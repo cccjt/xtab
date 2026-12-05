@@ -1,1 +1,16 @@
-import{J as h}from'./vendor-vue-QiEyXJYV.js';export default {render(){return h('div',{class:'setting-panel'},[h('h2',null,'xTab 新标签页'),h('p',null,'界面基于用户提供的 iTab 2.4.12 参考包适配。'),h('p',null,'账号及桌面云同步：云创未来 ycwlsoft-java。'),h('p',null,'天气、热搜、电影等在线内容尚未接入；当前保留原版组件布局。')]);}};
+import {_ as h} from './vendor-vue-QiEyXJYV.js';
+
+// 产品介绍与设置页保持相同排版，不在界面暴露实现和构建细节。
+export default {
+ name: 'XtabAbout',
+ render() {
+  return h('section', {class:'setting-panel xtab-about'}, [
+   h('img', {src:'/icons/icon128.png',alt:'xTab',width:64,height:64,style:'border-radius:16px;margin-bottom:16px'}),
+   h('h2', {style:'font-size:22px;font-weight:600;margin-bottom:8px'}, 'xTab 新标签页'),
+   h('p', {class:'d-sub',style:'margin-bottom:24px'}, '版本 1.1.0'),
+   h('p', {style:'line-height:1.8'}, '让常用网址、桌面组件和备忘录，陪你开始每一天。'),
+   h('p', {class:'d-sub',style:'line-height:1.8;margin-top:12px'}, '使用云创未来账号，备份与同步你的桌面。'),
+   h('a', {href:'https://www.ycwlsoft.com',target:'_blank',rel:'noopener noreferrer',class:'link',style:'display:inline-block;margin-top:24px'}, '云创未来'),
+  ]);
+ },
+};

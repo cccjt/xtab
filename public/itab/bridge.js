@@ -1,6 +1,7 @@
 import {installLocalNetworkPolicy} from './network-policy.js';
 import {migrateBuiltins} from './chunks/builtin-migration.js';
 import {migrateItabNotes} from './chunks/itab-notes-data.js';
+import {migrateBranding} from './chunks/branding.js';
 // 在加载任何原版模块前收紧传输层；原版运行时只读本地资源，不调用业务接口。
 installLocalNetworkPolicy();
 // 原版运行时适配：只传桌面快照，不接触父页后台会话令牌。
@@ -49,13 +50,15 @@ window.addEventListener('message',async event=>{
   const migration=migrateBuiltins(message.snapshot);let snapshot=migration.snapshot;
   // 在加载原版表及卡片前迁入便签，避免首次打开空白或后续旧备份覆盖新内容。
   migrateItabNotes(snapshot);
+  // 只迁移默认品牌入口及原样新手便签，个人内容不做字符串替换。
+  migrateBranding(snapshot);
   // 合并正文可能扩大快照，超出宿主容量时整体回退，保留原入口和数据。
   if(new TextEncoder().encode(JSON.stringify(snapshot)).length>1048576){snapshot=JSON.parse(JSON.stringify(message.snapshot));migration.warning='备忘录迁移后超出桌面容量，已保留原数据；请先备份并精简内容后重试。';}
   localStorage.setItem('baseConfig',JSON.stringify(snapshot.baseConfig));localStorage.setItem('navConfig',JSON.stringify(snapshot.navConfig));
   for(const [key,value] of Object.entries(snapshot.storage))if(allowed.includes(key))localStorage.setItem(key,JSON.stringify(value));
   localStorage.setItem('collectAnalytics','false');localStorage.setItem('showAddIconFlag','true');
   if(message.profile)localStorage.setItem('userInfo',JSON.stringify({_id:message.profile.userId,nickname:message.profile.nickname||message.profile.username||'云创未来用户'}));
-  if(!window.chrome?.runtime)window.chrome={...(window.chrome||{}),runtime:{onMessage:{addListener(){}},sendMessage(_message,callback){callback?.({});return Promise.resolve({});},getManifest:()=>({version:'2.4.12'}),id:undefined}};
+  if(!window.chrome?.runtime)window.chrome={...(window.chrome||{}),runtime:{onMessage:{addListener(){}},sendMessage(_message,callback){callback?.({});return Promise.resolve({});},getManifest:()=>({version:'1.1.0'}),id:undefined}};
   const db=await import('./chunks/indexdbAppStore-BP0kO0fJ.js');notesTable=db.appStoreNotes;
   await notesTable.db.transaction('rw',notesTable,async()=>{await notesTable.clear();if(snapshot.notes.length)await notesTable.bulkPut(snapshot.notes);await notesTable.put({id:'__itabNotesMeta__',_meta:'sync',since:1});});
   // 与传入快照比较，确保转换后的源码通过已有版本校验保存到宿主。

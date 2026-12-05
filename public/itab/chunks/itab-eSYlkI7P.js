@@ -1,1 +1,1 @@
-import d from './native-defaults.js';export const getDefaultNavConfig=async()=>({data:structuredClone(d.navConfig)}),getDefaultBaseConfig=async()=>({data:structuredClone(d.baseConfig)}),getDefaultUnionConfig=async()=>({data:[]}),getVersion=async()=>({data:{version:'2.4.12'}});
+import d from './native-defaults.js';export const getDefaultNavConfig=async()=>({data:structuredClone(d.navConfig)}),getDefaultBaseConfig=async()=>({data:structuredClone(d.baseConfig)}),getDefaultUnionConfig=async()=>({data:[]}),getVersion=async()=>({data:{version:'1.1.0'}});

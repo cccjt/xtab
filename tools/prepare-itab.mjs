@@ -1,3 +1,4 @@
+import {patchBranding} from './patch-branding.mjs';
 import {patchItabNotes} from './patch-itab-notes.mjs';
 import {patchItabWeather} from './patch-itab-weather.mjs';
 import {patchItabTopsearch} from './patch-itab-topsearch.mjs';
@@ -146,3 +147,6 @@ await patchItabWeather(target);
 
 // 原版备忘录使用统一列表和多格式编辑器。
 await patchItabNotes(target);
+
+// 最后统一产品展示，保留历史兼容协议和第三方许可。
+await patchBranding(target);

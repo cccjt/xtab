@@ -55,7 +55,7 @@ onBeforeUnmount(()=>{window.removeEventListener('message',receive);window.remove
    <button @click="exportBackup"><Download :size="18"/><span>导出备份<small>将当前桌面保存为 JSON 文件</small></span></button>
    <button :disabled="busy" @click="fileInput?.click()"><Upload :size="18"/><span>导入备份<small>替换前自动保留当前桌面的恢复副本</small></span></button><input ref="fileInput" hidden type="file" accept="application/json,.json" @change="importBackup">
    <button :disabled="busy||!state.document.backup" @click="state.document.backup&&replaceDesktop(state.document.backup)"><RotateCcw :size="18"/><span>恢复上一次桌面<small>恢复导入或云端替换前的副本</small></span></button>
-   <button :disabled="busy" @click="replaceDesktop(createDesktop())"><RotateCcw :size="18"/><span>恢复原版默认布局<small>恢复六个分组与默认组件，当前桌面保留为恢复副本</small></span></button>
+   <button :disabled="busy" @click="replaceDesktop(createDesktop())"><RotateCcw :size="18"/><span>恢复默认布局<small>恢复六个分组与默认组件，当前桌面保留为恢复副本</small></span></button>
    <button @click="panel='account'"><Cloud :size="18"/><span>账号与云同步<small>{{isExtension?'连接云创未来账号':'安装扩展后连接云创未来账号'}}</small></span></button>
   </section></div>
  </main>

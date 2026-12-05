@@ -1,6 +1,6 @@
 # xTab 新标签页
 
-基于用户提供的 iTab 2.4.12 CRX 编译前端适配的 Chrome / Edge Manifest V3 扩展。桌面布局、组件样式、交互和设置页沿用原版实现；账号、备份与桌面云同步使用云创未来 ycwlsoft-java。原包没有提供未编译的 Vue 源工程，参考资源和改动边界见 `NOTICE.md`。
+Chrome / Edge Manifest V3 新标签页扩展，支持自定义桌面、网址分组、实用组件和 Markdown 备忘录。账号、备份与云同步使用云创未来服务。第三方资源来源与适配说明见 [NOTICE.md](NOTICE.md)。
 
 ## 安装与运行
 

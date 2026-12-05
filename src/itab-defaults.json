@@ -236,7 +236,7 @@
               "url": "https://www.ycwlsoft.com",
               "type": "icon",
               "name": "云创未来",
-              "src": "/itab/catalog/010.svg",
+              "src": "/icons/icon128.png",
               "backgroundColor": "#1581ff",
               "view": 1
             },
@@ -357,7 +357,7 @@
           "view": 1
         },
         {
-          "url": "https://dis.csqixiang.cn/unpo/jmitab.html",
+          "url": "https://jimeng.jianying.com/",
           "type": "icon",
           "name": "即梦AI",
           "src": "/itab/catalog/022.png",
@@ -425,7 +425,7 @@
       "children": [
         {
           "id": "xLiON51K5",
-          "url": "https://www.apifox.cn/a1itabweb",
+          "url": "https://www.apifox.cn/",
           "type": "icon",
           "name": "Apifox",
           "src": "/itab/catalog/029.svg",
@@ -1000,7 +1000,7 @@
           "id": "Ns2VOBuus1ji4JxQXlHHL7006"
         },
         {
-          "url": "https://dis.csqixiang.cn/unpo/jmitab.html",
+          "url": "https://jimeng.jianying.com/",
           "type": "icon",
           "name": "即梦AI",
           "src": "/itab/catalog/022.png",
@@ -1027,7 +1027,7 @@
           "iconText": ""
         },
         {
-          "url": "https://www.mindshow.fun/#/home?inviteCode=itab",
+          "url": "https://www.mindshow.fun/#/home",
           "type": "icon",
           "name": "mindshow",
           "src": "/itab/catalog/092.svg",
