@@ -2,13 +2,20 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import ts from 'typescript';
 
+/** Windows 索引或杀毒可能短暂占用刚复制的文件，写入失败时重试而不是中断生成。 */
+async function writeFile(file,text){
+ for(let attempt=0;attempt<12;attempt++){
+  try{return await fs.writeFile(file,text);}
+  catch(error){if(!['UNKNOWN','EPERM','EBUSY'].includes(error.code)||attempt===11)throw error;await new Promise(resolve=>setTimeout(resolve,250));}
+ }
+}
 /** 定位 AST 中明确的原版联网函数，版本变化时失败，避免静默漏删。 */
 async function replaceFunction(file,contains,replacement){
  const text=await fs.readFile(file,'utf8'),root=ts.createSourceFile(file,text,ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);let match;
  function visit(node){if(ts.isFunctionLike(node)&&node.getText(root).includes(contains))match=node;ts.forEachChild(node,visit);}
  visit(root);if(!match)throw Error('找不到原版联网函数：'+file+' / '+contains);
  const output=typeof replacement==='function'?replacement(match):replacement;
- await fs.writeFile(file,text.slice(0,match.getStart(root))+output+text.slice(match.end));
+ await writeFile(file,text.slice(0,match.getStart(root))+output+text.slice(match.end));
 }
 /** 移除独立接口实现，保留原组件导出协议；资源 URL 使用本地占位，禁止第三方 CDN 回退。 */
 export async function sanitizeNetwork(target){
@@ -16,7 +23,7 @@ export async function sanitizeNetwork(target){
  const offlineAssets=JSON.parse(await fs.readFile('native/offline-assets.json','utf8'));
  // 图片随仓库交付；生成脚本不访问 CDN，缺文件必须先修复资源包。
  for(const local of Object.values(offlineAssets))await fs.access(path.join(target,local.slice('/itab/'.length)));
- const write=(name,text)=>fs.writeFile(path.join(chunks,name),text);
+ const write=(name,text)=>writeFile(path.join(chunks,name),text);
  await fs.copyFile('native/network-policy.js',path.join(target,'network-policy.js'));
  await fs.copyFile('native/disabled-client.js',path.join(chunks,'vendor-axios-DPPXISNf.js'));
  const disabled=`import{unavailable as unavailable}from'./vendor-axios-DPPXISNf.js';`;
@@ -41,9 +48,9 @@ export async function sanitizeNetwork(target){
  }
  // 删除原版服务常量；未知原版相对路径不能被拼成自有服务的假接口。
  const constants=path.join(chunks,'d-text-icon-Do2nJjph.js');
- await fs.writeFile(constants,(await fs.readFile(constants,'utf8')).replaceAll('https://base.itab.link/','xtab-disabled:').replaceAll('https://api.itab.link/','xtab-disabled:').replaceAll('https://files.itab.link/','/itab/'));
+ await writeFile(constants,(await fs.readFile(constants,'utf8')).replaceAll('https://base.itab.link/','xtab-disabled:').replaceAll('https://api.itab.link/','xtab-disabled:').replaceAll('https://files.itab.link/','/itab/'));
  // 原版静态图片精确映射到离线包；未知动态图片使用中性占位，不能回退到远程接口。
- await fs.writeFile(path.join(target,'offline/unavailable.svg'),'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#8a94a6"/><path d="M17 45V19h30v26H17Zm3-3h24L34 29l-8 9-4-4-2 8Z" fill="#fff"/></svg>');
+ await writeFile(path.join(target,'offline/unavailable.svg'),'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#8a94a6"/><path d="M17 45V19h30v26H17Zm3-3h24L34 29l-8 9-4-4-2 8Z" fill="#fff"/></svg>');
  async function localize(dir){for(const entry of await fs.readdir(dir,{withFileTypes:true})){const file=path.join(dir,entry.name);if(entry.isDirectory())await localize(file);else if(/\.(js|css|html)$/.test(file)){
   let text=await fs.readFile(file,'utf8');
   // 搜索图标由 key 动态生成，使用明确的本地映射，保留默认搜索框外观。
@@ -53,7 +60,7 @@ export async function sanitizeNetwork(target){
   // 未随原包提供的两款在线字体回退到本地字体，不能把图片伪装成字体文件。
   text=text.replaceAll('https://files.itab.link/fonts/Bungee_Hairline.ttf','/itab/webfont/TrainOne-Regular.woff').replaceAll('https://files.itab.link/fonts/SFUI.ttc','/itab/webfont/HarmonyOS_Sans.woff');
   text=text.replace(/https?:\/\/(?:files\.itab\.link|files\.codelife\.cc)\/[^\s"'`<>\\)]*/g,url=>offlineAssets[url.split('?')[0]]||'/itab/offline/unavailable.svg');
-  await fs.writeFile(file,text);
+  await writeFile(file,text);
  }}}
  await localize(target);
 }

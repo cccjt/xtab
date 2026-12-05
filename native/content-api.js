@@ -1,8 +1,12 @@
 import defaults from './native-defaults.js';
-// 本地目录保持离线；热搜仅通过宿主调用自有后端，不访问平台接口。
+// 本地目录保持离线；热搜与壁纸仅通过宿主调用自有后端，扩展内壁纸列表可直连公开源。
 const sites=defaults.navConfig.flatMap(group=>group.children.flatMap(item=>item.children||[item])).filter(item=>item.url&&item.type==='icon');
 const widgets=Object.entries({notes:'备忘录',todo:'待办事项',calendar:'日历',clock:'时钟',countdown:'下班倒计时',daysMatter:'倒数日',calculator:'计算器',timestamp:'时间戳',eat:'今天吃什么',worldClock:'世界时钟','2048':'2048',dino:'小恐龙'}).map(([component,name])=>({component,name,type:'component',size:'2x2',_id:component,description:'本地组件',downloadCount:0}));
 const hotResponses=new Map(),hotPending=new Map();
+const extension=!!globalThis.chrome?.runtime?.id;
+const wallpaperIcon='/itab/setting/icon_wallpaper.svg';
+const wallpaperCategories=[{name:'必应壁纸',source:'bing',icon:wallpaperIcon},{name:'动态壁纸（暂未接入）',source:'video',type:'2',icon:wallpaperIcon},{name:'Wallhaven',source:'wallhaven',icon:wallpaperIcon}];
+const wallhavenCategories=[{label:'热门',id:''},{label:'4K',id:'4k'},{label:'风景',id:'landscape'},{label:'自然',id:'nature'},{label:'日漫',id:'anime'},{label:'极简',id:'minimal'},{label:'图案',id:'pattern'},{label:'Cosplay',id:'cosplay'}];
 /** 数值热度统一换算为一位小数的万，缺失值保持空白，非数值标签保留原意。 */
 function formatHotValue(value){
  const text=String(value??'').replace(/热度/g,'').trim();
@@ -26,6 +30,101 @@ async function hotRequest(path,refresh){
 }
 /** 为原版分页列表保持 count / data 协议，分页不会重复返回整份目录。 */
 function page(items,query){const size=Math.min(Number(query.size)||16,100),start=((Number(query.page)||1)-1)*size;return {data:items.slice(start,start+size),count:items.length};}
+/** 壁纸操作只走宿主固定动作，文件上传另走结构化消息。 */
+function wall(action,params={}){return window.__XTAB_SERVICE('wallpaper',{action,...params});}
+/** 扩展内直连公开源；网页版没有 CORS 权限，统一走自有后端代理。 */
+async function publicJson(url){
+ const response=await fetch(url,{credentials:'omit',redirect:'error',signal:AbortSignal.timeout(12000)});
+ if(!response.ok)throw Error('壁纸数据源暂不可用');
+ return response.json();
+}
+/** 必应官方接口只提供最近八天，必须如实返回有限条数。 */
+function bingItems(images){return (Array.isArray(images)?images:[]).map((image,index)=>{
+ const raw='https://www.bing.com'+(image.url||'');
+ return {_id:'bing-'+(image.startdate||index),raw,thumb:raw+'&w=360&h=202',name:image.title||image.enddate||'必应壁纸',type:1};
+}).filter(item=>item.raw.startsWith('https://www.bing.com/th?'));}
+async function bingList(query){
+ if(extension){
+  try{
+   const data=await publicJson('https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=8&mkt=zh-CN');
+   const items=bingItems(data.images);
+   return {status:items.length?'ok':'unavailable',data:items,count:items.length,message:items.length?null:'必应壁纸暂不可用'};
+  }catch{/* 网络失败时回落到自有后端。 */}
+ }
+ return wall('bing',{page:query.page,size:Math.min(Number(query.size)||16,8)});
+}
+/** 必应今日卡片与列表共用同一公开接口。 */
+window.__XTAB_BING_TODAY=()=>bingToday();
+async function bingToday(){
+ if(extension){
+  try{
+   const data=await publicJson('https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=zh-CN');
+   const item=bingItems(data.images)[0];
+   if(item)return {fullSrc:item.raw,urlbase:item.raw.replace('https://www.bing.com','').replace(/_1920x1080\.jpg.*$/,''),copyright:item.name,enddate:item.name,title:item.name,status:'ok'};
+  }catch{/* 使用自有后端。 */}
+ }
+ return wall('bingToday');
+}
+/** 原版分类 ID 兼容到 Wallhaven 固定查询，禁止把任意字符串拼到上游。 */
+function wallhavenCategory(value){
+ const id=String(value||'').toLowerCase();
+ if(id.startsWith('id:'))return ({'2278':'minimal','1':'anime','12757':'cosplay','869':'pattern','711':'landscape','37':'nature','65348':'4k'})[id.slice(3)]||'';
+ return ['4k','anime','people','general','landscape','nature','minimal','pattern','cosplay'].includes(id)?id:'';
+}
+function wallhavenQuery(query){
+ const category=wallhavenCategory(query.q);
+ const parts=['purity=100','page='+Math.max(1,Math.min(Number(query.page)||1,1000))];
+ parts.push(category==='4k'?'categories=111&atleast=3840x2160':category==='anime'?'categories=010&atleast=1920x1080':category==='people'?'categories=001&atleast=1920x1080':category==='general'?'categories=100&atleast=1920x1080':category?`categories=111&q=${encodeURIComponent(category==='minimal'?'minimalism':category)}&atleast=1920x1080`:'categories=111&atleast=1920x1080');
+ const random=query.sortKey==='random';
+ parts.push(random?'sorting=random&seed='+String(query._t||Date.now()).replace(/\D/g,'').slice(-9):'sorting=toplist');
+ return {category,random,qs:parts.join('&')};
+}
+/** Wallhaven 公开 SFW 榜单，图片直接由第三方 CDN 展示。 */
+function wallhavenItems(data,random){
+ const items=[];
+ for(const image of Array.isArray(data?.data)?data.data:[]){
+  const raw=String(image.path||''),thumb=String(image.thumbs?.large||image.thumbs?.original||'');
+  if(!raw.startsWith('https://w.wallhaven.cc/full/'))continue;
+  items.push({_id:String(image.id||''),raw,thumb,name:String(image.resolution||'Wallhaven'),type:1});
+ }
+ return {status:items.length?'ok':'unavailable',data:items,count:random?items.length:(Number(data?.meta?.total)||items.length),message:items.length?null:'Wallhaven 暂不可用'};
+}
+async function wallhavenList(query){
+ const mapped=wallhavenQuery(query);
+ if(extension){
+  try{return wallhavenItems(await publicJson('https://wallhaven.cc/api/v1/search?'+mapped.qs),mapped.random);}catch{/* 回落到自有后端。 */}
+ }
+ return wall('wallhaven',{page:query.page,size:Math.min(Number(query.size)||24,48),category:mapped.category,sort:query.sortKey,seed:String(query._t||'').replace(/\D/g,'').slice(-9)});
+}
+/** 原版纯色卡片需要 gradient/deg 结构，把后端保存的 CSS 渐变还原。 */
+function gradientFields(value){
+ const match=String(value||'').match(/^linear-gradient\((-?\d+)deg,\s*(.+)\)$/);
+ if(!match)return {};
+ const gradient=match[2].split(',').map(part=>{const item=part.trim().match(/^(\S+)\s+(\d+(?:\.\d+)?)%$/);return item?{color:item[1],pos:Number(item[2])}:null;}).filter(Boolean);
+ return gradient.length?{deg:Number(match[1]),gradient}:{};
+}
+/** 从图片地址判断收藏来源，未知地址不伪造来源。 */
+function wallpaperSource(raw){
+ try{
+  const url=new URL(raw);
+  if(/(^|\.)bing\.com$/.test(url.hostname)&&url.pathname==='/th')return 'bing';
+  if(/(^|\.)wallhaven\.cc$/.test(url.hostname))return 'wallhaven';
+  if(url.hostname==='api.ycwlsoft.com'&&url.pathname.startsWith('/app/xtab/wallpapers/images/'))return 'custom';
+ }catch{}
+ return '';
+}
+/** 自定义壁纸资产 ID 只接受公开接口路径，不接受任意 URL。 */
+function customAssetId(raw){
+ try{const url=new URL(raw);const match=url.pathname.match(/^\/app\/xtab\/wallpapers\/images\/([0-9a-f]{32})$/);return url.hostname==='api.ycwlsoft.com'&&match?match[1]:'';}catch{return '';}
+}
+async function wallpaperLike(query){
+ if(query.event==='unlike')return wall('unfavorite',{id:String(query._id||query.id||'')});
+ const raw=String(query.raw||''),thumb=String(query.thumb||raw),type=String(query.type||'1');
+ if(type==='3'||raw.startsWith('linear-gradient('))return wall('favorite',{source:'color',name:String(query.name||'纯色壁纸'),type:3,raw,thumb});
+ const source=wallpaperSource(raw);
+ if(!source)throw Error('此壁纸来源暂不支持收藏');
+ return wall('favorite',{source,id:source==='custom'?customAssetId(raw):'',name:String(query.name||'壁纸'),type:Number(type)||1,raw,thumb});
+}
 async function local(path,options={}){
  path='/'+path.replace(/^\//,'');
  const query=options.params||{};
@@ -42,6 +141,21 @@ async function local(path,options={}){
   // 卡片与详情共用显示格式，不改写服务原始响应或缓存。
   return path.endsWith('/list')?{...result,data:(result.data||[]).map(item=>({...item,hotValue:formatHotValue(item.hotValue)}))}:result;
  }
+ if(path==='/wallpaper/category')return {data:wallpaperCategories,status:'ok'};
+ if(path==='/wallpaper/main-category')return {data:[{name:'必应',id:'bing'}]};
+ if(path==='/wallhaven/category')return {data:wallhavenCategories};
+ if(path==='/wallpaper/list')return {data:[],count:0,status:'unavailable',message:'官方壁纸暂未接入'};
+ if(path==='/wallpaper/video/list')return {data:[],count:0,status:'unavailable',message:'动态壁纸暂未接入'};
+ if(path==='/wallpaper/video/use')return {data:null};
+ if(path==='/wallpaper/use')return {data:null};
+ if(path==='/wallpaper/random')return {data:null,status:'unavailable',message:'随机壁纸暂未接入'};
+ if(path==='/wallpaper/unsplash'||path==='/wallpaper/unsplash/category')return {data:[],count:0,status:'unavailable'};
+ if(path==='/wallpaper/collect/exists')return {data:{exists:false}};
+ if(path==='/wallpaper/collect/list'){try{const result=await wall('favorites',{page:query.page,size:query.size});return {...result,data:(result.data||[]).map(row=>String(row.type)==='3'?{...row,...gradientFields(row.raw)}:row)};}catch{return {data:[],count:0,status:'unavailable',message:'登录后可查看壁纸收藏'};}}
+ if(path==='/wallpaper/like')return wallpaperLike(query);
+ if(path==='/wallpaper/wallhaven')return wallhavenList(query);
+ if(path==='/bing/list')return bingList(query);
+ if(path==='/bing/today'||path==='/api/bing/today')return bingToday();
  if(path==='/tomato/audio/list')return {data:[]};
  if(path==='/widget/list'||path==='/widget/random')return page(widgets.filter(item=>!query.name||item.name.includes(query.name)),query);
  if(path==='/tg/app/add'||path==='/widget/downCount')return {data:[],count:0};

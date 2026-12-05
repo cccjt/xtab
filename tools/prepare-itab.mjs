@@ -7,12 +7,18 @@ import {patchItabWeather} from './patch-itab-weather.mjs';
 import {patchItabTopsearch} from './patch-itab-topsearch.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+// Windows 索引/杀毒可能短暂占用刚生成的文件；统一重试，避免生成到一半失败。
+for(const name of ['writeFile','copyFile','cp','mkdir','rename']){
+ const original=fs[name];
+ fs[name]=async(...args)=>{for(let attempt=0;attempt<12;attempt++){try{return await original.call(fs,...args);}catch(error){if(!['UNKNOWN','EPERM','EBUSY'].includes(error.code)||attempt===11)throw error;await new Promise(resolve=>setTimeout(resolve,250));}}};
+}
 import vm from 'node:vm';
 import {sanitizeNetwork} from './sanitize-itab-network.mjs';
 import {patchGridDrag} from './patch-grid-drag.mjs';
 import {patchIconSettings} from './patch-icon-settings.mjs';
 import {patchDesktopMenu} from './patch-desktop-menu.mjs';
 import {patchFolderPreview} from './patch-folder-preview.mjs';
+import {patchItabWallpaper} from './patch-itab-wallpaper.mjs';
 
 // 只读取原包静态配置字面量；不执行原包后台、统计或账号代码。
 const source=path.resolve('artifacts/itab-reference'),target=path.resolve('public/itab');
@@ -56,7 +62,7 @@ await fs.writeFile(path.join(target,'chunks/sync-DeCUHgh9.js'),`const save=()=>w
 await fs.copyFile('native/notes-table.js',path.join(target,'chunks/indexdbAppStore-BP0kO0fJ.js'));
 await fs.writeFile(path.join(target,'chunks/statistics-DB6MPaFZ.js'),'export const customAnalytics=()=>{},googleAnalytics=()=>{};');
 await fs.writeFile(path.join(target,'chunks/openFeedback-gGw9JCIW.js'),`export const b=()=> 'https://www.ycwlsoft.com',o=()=>window.open('https://www.ycwlsoft.com','_blank','noopener');`);
-await fs.writeFile(path.join(target,'chunks/public-api-DNkK_Q9M.js'),`const save=()=>window.dispatchEvent(new Event('xtab-capture'));const bing=async()=>({fullSrc:'/itab/catalog/000.webp'});const sync=async()=>({});export const A=sync,g=bing,s=save,w=()=>{};export const p={saveConfig:save,getTodayBing:bing,getUserInfo:()=>{},asyncConfig:sync,delIcon:async()=>{}};`);
+await fs.writeFile(path.join(target,'chunks/public-api-DNkK_Q9M.js'),`const save=()=>window.dispatchEvent(new Event('xtab-capture'));const bing=async()=>{try{return await window.__XTAB_BING_TODAY()}catch{return {fullSrc:'',urlbase:'',copyright:'',enddate:'',title:'',status:'unavailable'}}};const sync=async()=>({});export const A=sync,g=bing,s=save,w=()=>{};export const p={saveConfig:save,getTodayBing:bing,getUserInfo:()=>{},asyncConfig:sync,delIcon:async()=>{}};`);
 await fs.copyFile('native/content-api.js',path.join(target,'chunks/baseRequest-DlPPdrYi.js'));
 // 默认配置直接本地读取；无需请求原版默认配置接口。
 await fs.writeFile(path.join(target,'chunks/defaultNavConfig-CfvaLjhI.js'),`import data from './native-defaults.js';export default async()=>structuredClone(data.navConfig);`);
@@ -66,7 +72,7 @@ await fs.writeFile(path.join(target,'chunks/itab-eSYlkI7P.js'),`import d from '.
 await fs.writeFile(path.join(target,'chunks/indexdb-CuZbTRpV.js'),`const db={async set(k='',v='',ttl){localStorage.setItem('db:'+k,JSON.stringify(ttl?{exp:Date.now()+ttl,data:v}:v));return v;},async get(k,expire=true){let v=JSON.parse(localStorage.getItem('db:'+k)||'null');if(v?.exp){if(expire&&v.exp<Date.now())return null;return v.data;}return v;},async getItem(k){let v=JSON.parse(localStorage.getItem('db:'+k)||'null');return v?.exp?{data:v.data,isExp:v.exp<Date.now()}:{data:v,isExp:!v};},async keys(){return Object.keys(localStorage).filter(k=>k.startsWith('db:')).map(k=>k.slice(3));},async removeItem(k){localStorage.removeItem('db:'+k);}};export default db;`);
 let html=await fs.readFile(path.join(source,'newtab.html'),'utf8');
 html=html.replace(/<script[\s\S]*?<\/script>/g,'').replace(/(src|href)="\//g,'$1="/itab/').replace('<title>新标签页</title>','<title>xTab 新标签页</title>');
-html=html.replace('<head>',`<head><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data:; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; frame-src 'self'; form-action 'none'; object-src 'none'; base-uri 'self'"><link rel="stylesheet" href="/itab/adapter.css"><link rel="stylesheet" href="/itab/component-library.css"><script type="module" src="/itab/bridge.js"></script>`);
+html=html.replace('<head>',`<head><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data: https://www.bing.com https://wallhaven.cc; img-src 'self' data: blob: https://api.ycwlsoft.com https://www.bing.com https://cn.bing.com https://th.wallhaven.cc https://w.wallhaven.cc; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; frame-src 'self'; form-action 'none'; object-src 'none'; base-uri 'self'"><link rel="stylesheet" href="/itab/adapter.css"><link rel="stylesheet" href="/itab/component-library.css"><script type="module" src="/itab/bridge.js"></script>`);
 await fs.writeFile(path.join(target,'index.html'),html);
 await fs.copyFile('native/bridge.js',path.join(target,'bridge.js'));
 await fs.copyFile('native/adapter.css',path.join(target,'adapter.css'));
@@ -140,6 +146,7 @@ await patchGridDrag(target);
 await patchIconSettings(target);
 await patchDesktopMenu(target);
 await patchFolderPreview(target);
+await patchItabWallpaper(target);
 console.log('Prepared iTab 2.4.12 frontend, original network services removed; assets:',assetUrls.size);
 
 // 保留热搜原版界面，应用本地空状态及多实例修复。

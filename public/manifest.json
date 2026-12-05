@@ -12,7 +12,11 @@
     "bookmarks"
   ],
   "host_permissions": [
-    "https://api.ycwlsoft.com/*"
+    "https://api.ycwlsoft.com/*",
+    "https://www.bing.com/*",
+    "https://wallhaven.cc/*",
+    "https://th.wallhaven.cc/*",
+    "https://w.wallhaven.cc/*"
   ],
   "background": {
     "service_worker": "background.js",
@@ -30,7 +34,7 @@
     "128": "icons/icon128.png"
   },
   "content_security_policy": {
-    "extension_pages": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.ycwlsoft.com blob: data:; img-src 'self' https://api.ycwlsoft.com data: blob:; media-src 'self' https://api.ycwlsoft.com blob: data:; font-src 'self' data:; worker-src 'self' blob:; frame-src 'self'; form-action 'none'; object-src 'none'; base-uri 'self'",
+    "extension_pages": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.ycwlsoft.com https://www.bing.com https://wallhaven.cc blob: data:; img-src 'self' https://api.ycwlsoft.com https://www.bing.com https://cn.bing.com https://th.wallhaven.cc https://w.wallhaven.cc data: blob:; media-src 'self' https://api.ycwlsoft.com blob: data:; font-src 'self' data:; worker-src 'self' blob:; frame-src 'self'; form-action 'none'; object-src 'none'; base-uri 'self'",
     "sandbox": "sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'"
   },
   "sandbox": {

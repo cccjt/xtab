@@ -25,9 +25,9 @@ it('交付资源不再包含原版 API 主机、JSONP 注入或 OSS 上传实现
 });
 it('安装包策略限制网络接口、脚本、子页面和表单出口',()=>{
  const manifest=JSON.parse(fs.readFileSync('public/manifest.json','utf8'));
- expect(manifest.host_permissions).toEqual(['https://api.ycwlsoft.com/*']);
+ expect(manifest.host_permissions).toEqual(['https://api.ycwlsoft.com/*','https://www.bing.com/*','https://wallhaven.cc/*','https://th.wallhaven.cc/*','https://w.wallhaven.cc/*']);
  const csp=manifest.content_security_policy.extension_pages;
- expect(csp).toContain("connect-src 'self' https://api.ycwlsoft.com blob: data:");
+ expect(csp).toContain("connect-src 'self' https://api.ycwlsoft.com https://www.bing.com https://wallhaven.cc blob: data:");
  expect(csp).toContain("form-action 'none'");
  expect(csp).toContain("frame-src 'self'");
 });
@@ -57,6 +57,11 @@ it('本地资源入口拒绝外部 API、伪造同源与重定向，保留本机
  for(const value of ['https://evil.example/icon.png','//evil.example/icon.png','https://preview.example.evil/itab/i.png','https://preview.example@evil.example/itab/i.png','/app/xtab/desktop','/itab/icon.svg?proxy=evil','blob:https://evil.example/id','/itab/../../api','/itab/../app/login'])expect(()=>context.localResourceUrl(value)).toThrow();
  for(const value of ['/itab/catalog/000.webp','blob:https://preview.example/id','data:image/png;base64,AAAA'])expect(()=>context.localResourceUrl(value)).not.toThrow();
  expect(()=>context.localResourceUrl('/itab/catalog/000.webp','chrome-extension://abc/itab/index.html')).not.toThrow();
+ // 壁纸公开源只在扩展上下文放行固定 JSON 路径，网页版仍只能走自有后端。
+ const extension=vm.createContext({URL,Request,Error,location:{href:'chrome-extension://abc/itab/index.html'},chrome:{runtime:{id:'abc'}}});
+ vm.runInContext(source,extension);
+ for(const value of ['https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=8','https://wallhaven.cc/api/v1/search?purity=100&page=1'])expect(()=>extension.localResourceUrl(value)).not.toThrow();
+ for(const value of ['https://www.bing.com/evil','https://wallhaven.cc/other','https://wallhaven.cc.evil/api/v1/search','https://wallhaven.cc/api/v1/../admin'])expect(()=>extension.localResourceUrl(value)).toThrow();
  const request=vi.fn().mockResolvedValue(new Response('ok'));
  const scope={fetch:request,location:{href:'https://preview.example/newtab.html'},XMLHttpRequest:class{open(){}}};
  context.installLocalNetworkPolicy(scope);

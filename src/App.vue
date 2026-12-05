@@ -4,6 +4,7 @@ import {X,Cloud,Download,Upload,RotateCcw} from 'lucide-vue-next';
 import accountStyles from './account-inline.css?url';
 import AccountPanel from './components/AccountPanel.vue';
 import {request,requestWidget} from './bridge';
+import {uploadWallpaper} from './wallpaper-service';
 import {createDesktop,validateDesktop,portableDesktop,type Desktop} from './native-model';
 import type {ViewState} from './coordinator';
 import {writeExitCheckpoint,clearExitCheckpoint,readExitCheckpoints} from './exit-checkpoint';
@@ -30,6 +31,8 @@ function mountAccount(){const doc=frame.value?.contentDocument,target=doc?.getEl
 function receive(event:MessageEvent){if(event.source!==frame.value?.contentWindow||event.origin!==location.origin)return;const data=event.data;
  if(data?.type==='xtab:handshake')initialize();
  if(data?.type!=='xtab:handshake'&&data?.instance!==revision)return;
+ // 上传包含二进制 File，不能走 JSON 消息通道；由宿主直接持有会话上传。
+ if(data?.type==='xtab:wallpaperUpload'&&state.value){const generation=revision,id=data.id;if(typeof id!=='string'||id.length>80)return;void uploadWallpaper(data.file).then(value=>{if(generation===revision)send({type:'xtab:serviceResult',instance:generation,id,value});},e=>{if(generation===revision)send({type:'xtab:serviceResult',instance:generation,id,error:String(e.message||e).slice(0,200)});});return;}
  if(data?.type==='xtab:service'&&state.value){const generation=revision,id=data.id;if(typeof id!=='string'||id.length>80)return;void requestWidget({type:'widgetService',key:state.value.key,service:data.service,params:data.params}).then(value=>{if(generation===revision)send({type:'xtab:serviceResult',instance:generation,id,value});},e=>{if(generation===revision)send({type:'xtab:serviceResult',instance:generation,id,error:String(e.message||e).slice(0,200)});});return;}
  if(data?.type==='xtab:ready'){ready.value=true;if(reopenAccount||location.hash==='#account'){send({type:'xtab:settings',account:true});reopenAccount=false;}else if(location.hash==='#settings')send({type:'xtab:settings'});}
  if(data?.type==='xtab:open'){if(data.panel==='account-mount')mountAccount();else if(data.panel==='account-unmount')accountTarget.value=null;else void openPanel(data.panel);}
