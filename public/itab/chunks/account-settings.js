@@ -10,10 +10,8 @@ export default {
   mounted(()=>open('account-mount'));
   unmounted(()=>open('account-unmount'));
   return ()=>h('div',{class:'xtab-account-settings'},[
-   h('section',{class:'xtab-account-section'},[
-    h('h3',null,'账号与同步'),
-    h('div',{id:'xtab-account-host'}),
-   ]),
+   // 账号和同步各自的标题与卡片由宿主统一渲染。
+   h('div',{id:'xtab-account-host'}),
    h('section',{class:'xtab-account-section'},[
     h('h3',null,'备份与恢复'),
     h('div',{class:'setting-panel xtab-account-row'},[
