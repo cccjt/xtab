@@ -73,3 +73,6 @@
 .xtab-selection-confirm button{border:0;border-radius:8px;padding:8px 16px;background:#8882;cursor:pointer}.xtab-selection-confirm .danger{background:#ef4444;color:white}
 .xtab-selection-toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:10035;display:flex;align-items:center;gap:16px;padding:12px 16px;border-radius:10px;background:#20272ff2;color:#fff;box-shadow:0 4px 20px #0003;font-size:13px}
 .xtab-selection-toast button{border:0;background:none;color:#69b8ff;cursor:pointer;white-space:nowrap}.xtab-selection-toast button:last-child{color:#fff9}
+
+/* 将图片与其配置底色整体裁切，避免圆角处分别抗锯齿产生浅色边线。 */
+.app-item .app-item-icon>img.app-item-img{clip-path:inset(0 round var(--icon-radius))}
