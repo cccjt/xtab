@@ -21,7 +21,7 @@ register([Line,Grid,Canvas]);
 // 交付包导出的是 createVNode；对文本和子节点提供 h 的两参数重载。
 function h(type,props,children){return typeof props==='string'||typeof props==='number'||Array.isArray(props)?vnode(type,null,props):vnode(type,props,children?.__v_isVNode?[children]:children);}
 // 样式单独加载，独立应用页和桌面弹窗使用同一份实现。
-if(!document.querySelector('link[data-weather-detail]')){const link=document.createElement('link');link.rel='stylesheet';link.href='/itab/assets/xtab-weather.css?v=0a43e537';link.dataset.weatherDetail='';document.head.append(link);}
+if(!document.querySelector('link[data-weather-detail]')){const link=document.createElement('link');link.rel='stylesheet';link.href='/itab/assets/xtab-weather.css?v=54a15c1c';link.dataset.weatherDetail='';document.head.append(link);}
 const icon=(component,size=16)=>h(component,{size,'stroke-width':1.5,'aria-hidden':true});
 const image=(src,label,className='')=>h('img',{src:src||'/builtin/weather-icons/not-available.svg',alt:label||'',class:className});
 const show=(value,unit='')=>value==null||value==='—'?'—':`${value}${unit}`;
@@ -86,14 +86,24 @@ export default {setup(){
   const updated=data.updateTime?new Intl.DateTimeFormat('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(data.updateTime):'—';
   // 详情沿用卡片同一套天气背景类，昼夜由天气数据自身的 moment 决定。
   const background=weatherBackground(now.cond_code,data.moment);
+  // 顶部实况摘要：空气质量描述、风力文案、七日高低温曲线。
+  const airNote=(()=>{const n=Number(data.air_now_city?.aqi);if(!Number.isFinite(n))return '';if(n<=50)return '空气质量令人满意，基本无空气污染。';if(n<=100)return '空气质量可接受，但某些污染物可能对极少数异常敏感人群健康有较弱影响。';if(n<=150)return '易感人群症状有轻度加剧，健康人群出现刺激症状。';if(n<=200)return '进一步加剧易感人群症状，可能对健康人群心脏、呼吸系统有影响。';return '心脏病和肺病患者症状显著加剧，运动耐受力降低。';})();
+  const windText=[now.wind_dir,now.wind_sc||(now.windSpeed!=null?Math.round(now.windSpeed)+' km/h':null)].filter(Boolean).join(' ');
+  const highs=days.map(day=>typeof day.tmp_max==='number'?day.tmp_max:null),lows=days.map(day=>typeof day.tmp_min==='number'?day.tmp_min:null),weekValues=[...highs,...lows].filter(value=>value!==null);
+  const weekChart={animation:false,grid:{left:0,right:0,top:22,bottom:22},xAxis:{type:'category',boundaryGap:true,data:days.map((day,index)=>dayName(day,index)),axisLine:{show:false},axisTick:{show:false},axisLabel:{show:false}},yAxis:{type:'value',show:false,scale:true,min:weekValues.length?Math.min(...weekValues)-2:0,max:weekValues.length?Math.max(...weekValues)+2:1},series:[{type:'line',data:highs,connectNulls:true,clip:false,symbol:'circle',symbolSize:5,lineStyle:{width:1.6,color:'rgba(255,255,255,.92)'},itemStyle:{color:'#fff'},label:{show:true,position:'top',distance:6,color:'#fff',fontSize:12,fontWeight:500,formatter:point=>point.value==null?'':Math.round(point.value)+'°'}},{type:'line',data:lows,connectNulls:true,clip:false,symbol:'circle',symbolSize:5,lineStyle:{width:1.6,color:'rgba(255,255,255,.6)'},itemStyle:{color:'#fff'},label:{show:true,position:'bottom',distance:6,color:'rgba(255,255,255,.86)',fontSize:12,fontWeight:500,formatter:point=>point.value==null?'':Math.round(point.value)+'°'}}]};
   // 城市标题使用标准链接，在新标签页搜索当前城市并隔离来源窗口。
   return h('article',{class:'wx-detail'+(background?' '+background:''),'aria-label':'天气详情','aria-busy':busy.value},[
    h('header',{class:'wx-header'},[h('div',{class:'wx-heading'},[data.autoLocate&&location.isAuto?h('span',{class:'wx-location-icon',title:'IP 自动定位'},icon(MapPin,20)):null,h('div',[h('div',{class:'wx-title-row'},[h('h2',location.name&&location.coords?[h('a',{class:'wx-city-link',href:'https://www.baidu.com/s?wd='+encodeURIComponent(location.name),target:'_blank',rel:'noopener noreferrer',title:'百度搜索'+location.name},`${location.name}天气`)]:`${location.name||'选择城市'}天气`),error.value?h('span',{class:'wx-error',role:'alert'},error.value):null]),h('p',`${[location.adm1,location.country].filter(Boolean).join(' · ')} · ${updated} 实况`)])]),h('div',{class:'wx-actions'},[h('div',{class:'wx-city-anchor',ref:cityAnchor},[button('切换城市',Search,toggleCities,{text:'切换城市','aria-expanded':search.value,'aria-controls':'wx-city-popover'}),cityPopover()]),button('刷新天气',Refresh,()=>load(undefined,true),{disabled:busy.value,class:busy.value?'is-loading':''}),button('关闭天气',Close,()=>dialogApp.visible=false,{class:'wx-close'})])]),
-   h('div',{class:'wx-main'},[
-    h('section',{class:'wx-current wx-panel'},[h('h3','当前天气'),h('div',{class:'wx-current-summary'},[h('div',[h('div',{class:'wx-temperature'},[h('strong',show(temp(now.tmp),'°')),h('b',now.cond_txt||'暂无数据')]),h('div',{class:'wx-current-caption'},[h('span',`今日 ${show(temp(today.tmp_min),'°')} / ${show(temp(today.tmp_max),'°')}`),data.air_now_city?.aqi!=='—'&&data.air_now_city?.aqi!=null?h('span',{class:'wx-aqi'},`AQI ${data.air_now_city.aqi} · ${data.air_now_city.qlty}`):null])]),image(now.iconSrc,now.cond_txt,'wx-current-image')]),
-     h('div',{class:'wx-metrics'},[metricBox('体感',now.feelsLike,'°',Thermometer),metricBox('湿度',now.hum,'%',Droplet),metricBox('预计雨量',now.pcpn,' mm',Drops),metricBox(now.wind_dir||'风速',now.windSpeed,' km/h',Wind),metricBox('气压',now.pres,' hPa',Gauge),metricBox('能见度',now.visibility,' km',Eye)]),
-     h('div',{class:'wx-sun'},[h('span',[icon(Sunrise,14),'日出 ',h('b',data.sun?.rise||'—')]),h('span',[icon(Sunset,14),'日落 ',h('b',data.sun?.set||'—')])])]),
-    h('section',{class:'wx-daily wx-panel'},[h('div',{class:'wx-section-title'},[h('h3',[icon(Calendar,15),'多日预报']),h('span','最低 / 最高')]),days.length?h('div',days.map((day,index)=>{const range=temperatureRange(day,days);return h('div',{class:'wx-day'},[h('b',dayName(day,index)),image(day.iconSrc,day.cond_txt_d),h('span',{class:'wx-condition',title:day.cond_txt_d},day.cond_txt_d),h('span',{class:'wx-low'},show(temp(day.tmp_min),'°')),h('span',{class:'wx-range'},range?h('i',{style:{left:range.left+'%',width:range.width+'%'}}):null),h('strong',show(temp(day.tmp_max),'°'))]);})):h('p',{class:'wx-empty'},'暂无多日预报')])
+   h('section',{class:'wx-hero'},[
+    h('div',{class:'wx-hero-top'},[
+     h('strong',{class:'wx-hero-temp'},show(temp(now.tmp),'°')),
+     h('div',{class:'wx-hero-meta'},[
+      data.air_now_city?.qlty?h('p',{class:'wx-hero-aqi'},[icon(Drops,14),`${data.air_now_city.qlty} / ${data.air_now_city.aqi??'—'}`]):null,
+      h('p',{class:'wx-hero-cond'},[image(now.iconSrc,now.cond_txt),h('span',now.cond_txt||'暂无数据'),windText?h('span',windText):null])
+     ])
+    ]),
+    airNote?h('p',{class:'wx-hero-note'},airNote):null,
+    h('ul',{class:'wx-hero-stats'},[['温度',`${show(temp(today.tmp_min),'°')}~${show(temp(today.tmp_max),'°')}`],['湿度',show(now.hum,'%')],['气压',show(now.pres,'hPa')],['降水',show(now.pcpn,'mm')],['日出',data.sun?.rise||'—'],['日落',data.sun?.set||'—']].map(([label,value])=>h('li',[h('span',label),h('b',value)])))
    ]),
    h('section',{class:'wx-hourly wx-panel'},[
     h('div',{class:'wx-hourly-head'},[
@@ -107,7 +117,15 @@ export default {setup(){
     h('div',{ref:hourHost,class:'wx-hours-host',onPointerdown:dragStart,onPointerup:dragEnd,onPointercancel:()=>{dragStartX=null;},onWheel:wheelHours},visible.length?[
      h('div',{class:'wx-hours',style:{gridTemplateColumns:`repeat(${visible.length},minmax(0,1fr))`}},visible.map(hour=>h('div',[h('span',hour.fxTime),image(hour.iconSrc,hour.text)]))),
      h(Chart,{class:'wx-chart',style:{height:'92px',width:'100%'},autoresize:true,option:chart,'update-options':{notMerge:true}})
-    ]:h('p',{class:'wx-empty'},busy.value?'正在加载逐小时预报…':'暂无逐小时预报'))])
+    ]:h('p',{class:'wx-empty'},busy.value?'正在加载逐小时预报…':'暂无逐小时预报'))]),
+   h('section',{class:'wx-week wx-panel'},[
+    h('div',{class:'wx-section-title'},[h('h3',[icon(Calendar,15),'7日天气预报'])]),
+    days.length?h('div',{class:'wx-week-body'},[
+     h('div',{class:'wx-week-head',style:{gridTemplateColumns:`repeat(${days.length},minmax(0,1fr))`}},days.map((day,index)=>h('div',{class:['wx-week-col',index===0?'is-today':'']},[h('b',dayName(day,index)),h('span',{class:'wx-week-date'},String(day.date||'').slice(5).replace('-','/')),h('span',{class:'wx-week-cond'},[image(day.iconSrc,day.cond_txt_d),h('span',day.cond_txt_d||'—')])]))),
+     h(Chart,{class:'wx-chart wx-week-chart',style:{height:'150px',width:'100%'},autoresize:true,option:weekChart,'update-options':{notMerge:true}}),
+     h('div',{class:'wx-week-wind',style:{gridTemplateColumns:`repeat(${days.length},minmax(0,1fr))`}},days.map(day=>h('span',[icon(Wind,12),day.wind_sc||'—'])))
+    ]):h('p',{class:'wx-empty'},'暂无多日预报')
+   ]),
   ]);
  };
 }};

@@ -78,7 +78,8 @@ it('详情首次渲染及空数据可渲染，单个图标和温度条必须作�
  vm.runInContext(fs.readFileSync('native/weather-detail.js','utf8').replace(/^import .*;\r?\n/gm,'').replace('export default','globalThis.Detail='),sandbox);
  const render=sandbox.Detail.setup(),result=render();
  expect(result.props.class).toBe('wx-detail weather-rain_n');
- expect(JSON.stringify(result)).toContain('wx-range');
+ expect(JSON.stringify(result)).toContain('wx-week');
+ expect(JSON.stringify(result)).toContain('7日天气预报');
  // 逐小时为单块折线：图标指标切换、数值标在点上、点与列中心对齐。
  data.hourly=[{fxTime:'21时',temp:18,pop:20,windSpeed:12,iconSrc:'',text:'晴'},{fxTime:'22时',temp:17,pop:30,windSpeed:9,iconSrc:'',text:'晴'}];
  const hourly=JSON.stringify(render());
