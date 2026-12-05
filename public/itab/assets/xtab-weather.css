@@ -14,7 +14,7 @@
 #weather-dialog{width:min(1080px,calc(100vw - 32px))!important;border:1px solid #ffffff33!important;border-radius:22px!important;background:#101623!important;box-shadow:0 24px 70px #0009!important;overflow:hidden;max-height:calc(100vh - 32px)}
 #weather-dialog .d-dialog-header{display:none!important}
 #weather-dialog .d-dialog-body{height:auto!important;max-height:calc(100vh - 34px);overflow:auto}
-.wx-detail{padding:22px 24px 24px;color:#eef2f8;background-color:#101623;background-image:linear-gradient(180deg,rgba(8,12,20,.42),rgba(8,12,20,.58)),var(--wx-bg,none);background-size:cover;background-position:center;background-repeat:no-repeat;font:14px/1.45 Arial,'Microsoft YaHei',sans-serif;text-align:left;position:relative;min-height:100%;box-sizing:border-box}
+.wx-detail{padding:22px 24px 24px;color:#eef2f8;background-color:#101623;background-image:linear-gradient(180deg,rgba(8,12,20,.55),rgba(8,12,20,.70)),var(--wx-bg,none);background-size:cover;background-position:center;background-repeat:no-repeat;font:14px/1.45 Arial,'Microsoft YaHei',sans-serif;text-align:left;position:relative;min-height:100%;box-sizing:border-box}
 /* 背景透视更多后，直接压在天气图上的标题保留轻微投影。 */
 .wx-heading h2,.wx-heading p,.wx-temperature,.wx-panel h3{text-shadow:0 1px 3px #0006}
 /* 与原版卡片一致的昼夜天气背景。 */
@@ -113,3 +113,6 @@
 .wx-detail .wx-hour-step:disabled{opacity:.3;background:transparent;cursor:default}
 .wx-hourly .wx-hours-host{touch-action:pan-y;user-select:none}
 .wx-hourly .wx-hours-host img{-webkit-user-drag:none;user-drag:none}
+
+/* 小时区支持滚轮横向翻页，滚动不带动弹窗纵向跳动。 */
+.wx-hourly .wx-hours-host{overscroll-behavior:contain}
