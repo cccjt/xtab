@@ -14,6 +14,8 @@ export function nativeWidgetRoute(path:unknown):{path:string;query:Record<string
   case '/api/exchange/history':route='exchange/history';copy('base','currency');query.days=String(({week:7,month:30,quarter:90,year:365,'48h':2,'1w':7,'1m':30,'3m':90,'6m':180,'1y':365} as Record<string,number>)[url.searchParams.get('period')||'month']||30);break;
   case '/api/muse/artworks/recommendations':route='artworks';break;
   case '/api/dictionary':route='dictionary';copy('word');break;
+  case '/api/top/category':route='hot/categories';break;
+  case '/api/top/list':route='hot/list';copy('id','size');break;
   default:throw Error('此组件的数据提供方尚未配置，请在自有服务端接入后使用');
  }
  return {path:'/app/xtab/widgets/'+route,query};

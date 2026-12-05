@@ -1,4 +1,4 @@
-/* 榜单尚未接入时保留原版卡片结构并说明状态，不填充示例新闻。 */
-.xtab-itab-topsearch .topsearch-icon-content:empty::after{content:'热搜服务暂未接入';display:block;color:#b3b6bb;font-size:12px;padding-top:14px}
+/* 空榜单展示后端状态，加载和受限情况不使用示例新闻占位。 */
+.xtab-itab-topsearch .topsearch-icon-content:empty::after{content:attr(data-message);display:block;color:#b3b6bb;font-size:12px;padding-top:14px}
 .xtab-itab-topsearch .topsearch-icon-content{scrollbar-width:none}
 .xtab-itab-topsearch .topsearch-icon-content::-webkit-scrollbar{width:0;height:0}
