@@ -28,7 +28,7 @@ export function createPicsumGallery({ref,h},Card,options={}){
     if(options.mixed){
      const size=8,[bing,wallhaven,commons]=await Promise.allSettled([
       target===1?window.__XTAB_SERVICE('wallpaper',{action:'bing',page:1,size}):Promise.resolve({status:'ok',data:[]}),
-      window.__XTAB_SERVICE('wallpaper',{action:'wallhaven',page:target,size,category:'',sort:'toplist'}),
+      window.__XTAB_SERVICE('wallpaper',{action:'wallhaven',page:target,size,category:'',sort:'toplist'}).catch(()=>fetch('/itab/data/wallhaven.json').then(response=>response.json())),
       commonsItems(target,size)
      ]);
      const groups=[

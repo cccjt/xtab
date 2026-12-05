@@ -125,7 +125,17 @@ async function wallhavenList(query){
  if(extension){
   try{return remember(wallhavenItems(await publicJson('https://wallhaven.cc/api/v1/search?'+mapped.qs),mapped.random));}catch{/* 回落到自有后端。 */}
  }
- return remember(await wall('wallhaven',{page:query.page,size:Math.min(Number(query.size)||24,48),category:mapped.category,sort:query.sortKey,seed:String(query._t||'').replace(/\D/g,'').slice(-9)}));
+ try{
+  const result=await wall('wallhaven',{page:query.page,size:Math.min(Number(query.size)||24,48),category:mapped.category,sort:query.sortKey,seed:String(query._t||'').replace(/\D/g,'').slice(-9)});
+  return remember(result);
+ }catch{
+  // 服务端上游不可达时使用随构建发布的固定榜单快照，保持列表可用且来源可辨。
+  try{
+   const snapshot=await publicJson('/itab/data/wallhaven.json');
+   const items=(Array.isArray(snapshot?.data)?snapshot.data:[]).filter(item=>String(item?.raw||'').startsWith('https://w.wallhaven.cc/full/'));
+   return remember({status:items.length?'ok':'unavailable',data:items,count:items.length,source:'wallhaven-snapshot',message:items.length?null:'Wallhaven 暂不可用'});
+  }catch{return {status:'unavailable',data:[],count:0,message:'Wallhaven 数据源暂不可用'};}
+ }
 }
 /** 原版纯色卡片需要 gradient/deg 结构，把后端保存的 CSS 渐变还原。 */
 function gradientFields(value){
