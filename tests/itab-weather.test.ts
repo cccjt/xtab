@@ -66,18 +66,18 @@ it('手动刷新绕过天气缓存，正常卡片与详情请求仍共享缓存'
 });
 
 it('详情首次渲染及空数据可渲染，单个图标和温度条必须作为真实子节点',()=>{
- const data:any={location:{name:'成都',coords:'104,30'},now:{tmp:0,cond_txt:'晴'},daily_forecast:[{date:'2026-12-05',tmp_min:0,tmp_max:10}],hourly:[]};
+ const data:any={location:{name:'成都',coords:'104,30'},now:{tmp:0,cond_txt:'晴',cond_code:95},moment:'n',daily_forecast:[{date:'2026-12-05',tmp_min:0,tmp_max:10}],hourly:[]};
  const vnode=(type:any,props:any,children:any)=>{
   if(props!==null&&props!==undefined&&(typeof props!=='object'||Array.isArray(props)))throw Error('非法 VNode props');
   if(children?.__v_isVNode)throw Error('单个 VNode 未包装为子节点数组');
   return {__v_isVNode:true,type,props,children};
  };
  const shared={value:data},write=vi.fn();
- const sandbox=vm.createContext({vnode,ref:(value:any)=>({value}),mounted:()=>{},unmounted:()=>{},register:()=>{},Line:'Line',Grid:'Grid',Canvas:'Canvas',Chart:'Chart',useWeather:()=>shared,storage:{set:write},clearTimeout,document:{querySelector:()=>true},compactTemperature,temp:compactTemperature,temperatureRange,recentWeatherCities});
+ const sandbox=vm.createContext({vnode,ref:(value:any)=>({value}),mounted:()=>{},unmounted:()=>{},register:()=>{},Line:'Line',Grid:'Grid',Canvas:'Canvas',Chart:'Chart',useWeather:()=>shared,storage:{set:write},clearTimeout,document:{querySelector:()=>true},compactTemperature,temp:compactTemperature,temperatureRange,recentWeatherCities,weatherBackground:(code:any,moment:any)=>code?'weather-rain_'+(moment||'d'):''});
  for(const name of ['MapPin','Refresh','Search','Close','Calendar','Clock','Left','Right','Droplet','Eye','Thermometer','Gauge','Wind','Sunrise','Sunset','Drops'])sandbox[name]=name;
  vm.runInContext(fs.readFileSync('native/weather-detail.js','utf8').replace(/^import .*;\r?\n/gm,'').replace('export default','globalThis.Detail='),sandbox);
  const render=sandbox.Detail.setup(),result=render();
- expect(result.props.class).toBe('wx-detail');
+ expect(result.props.class).toBe('wx-detail weather-rain_n');
  expect(JSON.stringify(result)).toContain('wx-range');
  expect(JSON.stringify(result)).toContain('暂无逐小时预报');
  expect(JSON.stringify(result)).not.toContain('wx-location-icon');
