@@ -29,7 +29,7 @@ const dayName=(day,index)=>index===0?'今天':index===1?'明天':index===2?'后�
 
 export default {setup(){
  const shared=useWeather(),weather=ref(shared.value),recent=ref(shared.value.recentCities||recentWeatherCities([],shared.value)),busy=ref(false),error=ref(''),cities=ref([]),search=ref(false),query=ref(''),searching=ref(false),metric=ref('temp'),offset=ref(0),hourWidth=ref(980),hourHost=ref(),cityAnchor=ref(),cityInput=ref();
- let request=0,searchRequest=0,timer,observer,disposed=false,dragStartX=null;
+ let request=0,searchRequest=0,timer,observer,disposed=false,dragStartX=null,wheelDelta=0,wheelAt=0;
  // 结果只提交给仍处于当前城市的请求；切换失败时保留原城市及原数据。
  async function load(location,force=false,automatic){
   const id=++request;busy.value=true;error.value='';
@@ -52,6 +52,17 @@ export default {setup(){
  function page(step){const count=Math.max(4,Math.floor(hourWidth.value/61)),maxOffset=Math.max(0,(weather.value?.hourly||[]).length-count);offset.value=Math.max(0,Math.min(maxOffset,offset.value+step));}
  function dragStart(event){if(event.pointerType==='mouse'&&event.button!==0)return;dragStartX=event.clientX;}
  function dragEnd(event){if(dragStartX===null)return;const delta=event.clientX-dragStartX;dragStartX=null;if(Math.abs(delta)<28)return;page(delta<0?Math.max(4,Math.floor(hourWidth.value/61)):-Math.max(4,Math.floor(hourWidth.value/61)));}
+ // 滚轮按小时平移：累计 40px 走一格，静止 240ms 后重新计步。
+ function wheelHours(event){
+  const delta=Math.abs(event.deltaX)>Math.abs(event.deltaY)?event.deltaX:event.deltaY;
+  if(!delta)return;
+  event.preventDefault();
+  const now=Date.now();
+  if(now-wheelAt>240)wheelDelta=0;
+  wheelAt=now;wheelDelta+=delta;
+  if(Math.abs(wheelDelta)<40)return;
+  const step=wheelDelta>0?1:-1;wheelDelta=0;page(step);
+ }
  mounted(()=>{load();observer=new ResizeObserver(entries=>{hourWidth.value=entries[0].contentRect.width;});if(hourHost.value)observer.observe(hourHost.value);document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape,true);});
  unmounted(()=>{disposed=true;request++;searchRequest++;clearTimeout(timer);observer?.disconnect();document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape,true);});
  function button(label,component,action,extra={}){return h('button',{type:'button',title:label,'aria-label':label,onClick:action,...extra},[icon(component),extra.text||null]);}
@@ -93,7 +104,7 @@ export default {setup(){
      ]),
      h('div',{class:'wx-metric-tabs',role:'tablist','aria-label':'预报指标'},[['temp',Cloud,'气温'],['pop',Droplet,'降水概率'],['windSpeed',Wind,'风速']].map(([value,Component,label])=>h('button',{type:'button',role:'tab',title:label,'aria-label':label,'aria-selected':metric.value===value,class:metric.value===value?'active':'',onClick:()=>metric.value=value},[icon(Component,16)])))
     ]),
-    h('div',{ref:hourHost,class:'wx-hours-host',onPointerdown:dragStart,onPointerup:dragEnd,onPointercancel:()=>{dragStartX=null;}},visible.length?[
+    h('div',{ref:hourHost,class:'wx-hours-host',onPointerdown:dragStart,onPointerup:dragEnd,onPointercancel:()=>{dragStartX=null;},onWheel:wheelHours},visible.length?[
      h('div',{class:'wx-hours',style:{gridTemplateColumns:`repeat(${visible.length},minmax(0,1fr))`}},visible.map(hour=>h('div',[h('span',hour.fxTime),image(hour.iconSrc,hour.text)]))),
      h(Chart,{class:'wx-chart',style:{height:'92px',width:'100%'},autoresize:true,option:chart,'update-options':{notMerge:true}})
     ]:h('p',{class:'wx-empty'},busy.value?'正在加载逐小时预报…':'暂无逐小时预报'))])
