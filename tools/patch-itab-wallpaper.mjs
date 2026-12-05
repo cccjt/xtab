@@ -46,6 +46,14 @@ export async function patchItabWallpaper(target){
  await replaceFunction(index,'se({path:i,file:l.file})',
 `async function m(e){if(e.size/1024/1024>20)return void te.error("不能超过20MB!");if(!Bo.includes(e.raw.type))return void te.error("不支持的类型文件!");const l=await pe(e.raw,{width:3840,quality:.96});ne("上传中...","loading");try{const t=await window.__XTAB_UPLOAD(l.file);a.value.wallpaper.src=t.url,a.value.wallpaper.thumb=t.url,a.value.wallpaper.type=4,a.value.wallpaper.name=t.name||"自定义壁纸",a.value.wallpaper.time=0,ne("上传成功","check"),Y("baseConfig"),window.__XTAB_WALLPAPERS_CHANGED&&window.__XTAB_WALLPAPERS_CHANGED()}catch(err){te.error((null==err?void 0:err.message)||"上传失败")}}`);
 
+ const wallpaper=path.join(target,'chunks/wallpaper-Bj-bbvdk.js');
+ // 网页版没有桌面壁纸切换按钮，移除对应的开关行，避免设置里出现无效项。
+ await replaceOnce(wallpaper,',x("div",X,[I(o,{async:"",title:"桌面显示壁纸切换按钮",modelValue:V(W).wallpaper.switchBtn,"onUpdate:modelValue":s[5]||(s[5]=e=>V(W).wallpaper.switchBtn=e)},null,8,["modelValue"])])','');
+
+ const wallpaper=path.join(target,'chunks/wallpaper-Bj-bbvdk.js');
+ // 网页版没有桌面壁纸切换按钮，移除对应的开关行，避免设置里出现无效项。
+ await replaceOnce(wallpaper,',x("div",X,[I(o,{async:"",title:"桌面显示壁纸切换按钮",modelValue:V(W).wallpaper.switchBtn,"onUpdate:modelValue":s[5]||(s[5]=e=>V(W).wallpaper.switchBtn=e)},null,8,["modelValue"])])','');
+
  const localVideo=path.join(target,'chunks/localVideo-DdtOwsjc.js');
  // 云端列表独立保存，避免被本机 manifest 过滤；渲染时合并本机与云端。
  await replaceOnce(localVideo,'U=null,E=[];',
