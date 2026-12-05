@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-/** 归并导航入口和配置传参，同时预加载三个原面板的样式，重复运行保持幂等。 */
+/** 归并导航入口和配置传参，保留历史入口兼容，重复运行保持幂等。 */
 export async function patchAppearanceSettings(target='public/itab'){
  const file=path.join(target,'chunks/index-Bx-SdUO7.js');
  let code=await fs.readFile(file,'utf8');
@@ -15,6 +15,8 @@ export async function patchAppearanceSettings(target='public/itab'){
    .replace(/\{name:"[^"]+",p:"[^"]*",id:"layout"\}/,'{name:"桌面外观",p:"布局、时间日期、主题与壁纸",id:"layout"}')
    .replace('data:"lang"==t.activeComp.id?n.baseConfig:','data:["lang","layout"].includes(t.activeComp.id)?n.baseConfig:');
  }
+ // 布局区块已移除，导航描述与当前展示内容保持一致。
+ code=code.replace('p:"布局、时间日期、主题与壁纸"','p:"时间日期、主题与壁纸"');
  await fs.writeFile(file,code);
  await fs.copyFile('native/appearance-settings.js',path.join(target,'chunks/appearance-settings.js'));
  await fs.copyFile('native/appearance-settings.css',path.join(target,'appearance-settings.css'));
