@@ -145,3 +145,7 @@
 .wx-week-wind{display:grid;margin-top:2px;color:#a9b4c3;font-size:11px}
 .wx-week-wind span{display:flex;align-items:center;justify-content:center;gap:3px;min-width:0;white-space:nowrap;overflow:hidden}
 @media(max-width:760px){.wx-hero{gap:12px}.wx-hero-temp{font-size:56px;letter-spacing:-2px}.wx-hero-top{gap:14px}.wx-hero-stats{gap:6px 16px}.wx-week-col{padding:6px 2px}.wx-week-cond span{display:none}}
+
+/* 7 日面板与上方天气状况留出间距；小时区换页时用位移动画。 */
+.wx-week{margin-top:18px}
+.wx-hourly .wx-hours-host{will-change:transform,opacity}
