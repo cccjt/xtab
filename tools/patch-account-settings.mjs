@@ -3,6 +3,11 @@ import path from 'node:path';
 
 /** 归并设置分类并同步生成资源，重复运行不会重复插入样式或菜单。 */
 export async function patchAccountSettings(target){
+ // 自有账号无需旧版 GitHub 迁移检查；同时兼容浏览器缓存的旧入口，避免误弹绑定提示。
+ const mainFile=path.join(target,'chunks/main-Cup55hnY.js');
+ const main=await fs.readFile(mainFile,'utf8');
+ await fs.writeFile(mainFile,main.replace(/,i\(\(\)=>import\("\.\/githubChecker-QsuFCS1Z\.js"\),__vite__mapDeps\(\[[\d,]+\]\)\)\.then\(e=>e\.checkGithub\(\)\)/g,'').replace(/\r\n/g,'\n'));
+ await fs.writeFile(path.join(target,'chunks/githubChecker-QsuFCS1Z.js'),'// 自有账号不使用 GitHub 登录或旧账号迁移绑定流程。\nexport async function checkGithub() {}\n');
  const file=path.join(target,'chunks/index-Bx-SdUO7.js');
  let code=await fs.readFile(file,'utf8');
  for(const item of [
