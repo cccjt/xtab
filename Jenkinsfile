@@ -4,7 +4,6 @@ pipeline {
   options {
     // 同一时间只允许一个发布任务，避免多个构建同时切换 current 软链
     disableConcurrentBuilds()
-    timestamps()
   }
 
   parameters {
