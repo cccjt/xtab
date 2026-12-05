@@ -30,11 +30,9 @@ Compress-Archive -Path dist/* -DestinationPath artifacts/xtab-1.1.0.zip -Force
 
 ## 网页版发布
 
-网页版固定地址为 `https://xtab.ycwlsoft.com/`，由 GitHub Actions [`.github/workflows/deploy-web.yml`](.github/workflows/deploy-web.yml) 自动构建发布。推送 `main` 且改动涉及网页版源码时触发，也可在 Actions 页手动运行。
+网页版固定地址为 `https://xtab.ycwlsoft.com/`，由私有部署仓库 `cccjt/deploy` 自动构建发布。公开仓库不包含任何部署 workflow，服务器地址、发布目录与 SSH 凭据只在该私有仓库维护。
 
-- 发布目标：`deploy-host.invalid:2222` 的 `/datas/wwwroot/site.example.invalid`，与后端 Jenkins 使用同一套 SSH 账号密码认证。
-- GitHub Secrets 需配置 `S2_SSH_USER`、`S2_SSH_PASSWORD`；流水线用 `rsync --delete` 同步 `dist/`，并保留 `.well-known/` 证书校验目录。
-- 服务器 Nginx 已配置：站点根目录为上述发布目录，入口为 `newtab.html`；GitHub Actions 只同步静态文件，不修改 Nginx。
+- 私有仓库每 10 分钟检查一次 `main` 的最新提交，出现未部署过的提交时自动构建并发布；也可在私有仓库 Actions 页面手动运行。
 - 官网产品介绍页为 `https://www.ycwlsoft.com/products/xtab`（页面源码在 `ycwl-home-nuxt`）。
 - Web 版本地数据可用，登录与书签功能仍需安装扩展。
 
