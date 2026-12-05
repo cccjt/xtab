@@ -11,17 +11,6 @@
 
 验证：本地两个入口均正常出图并保留来源标记；测试 233 通过 / 2 跳过。
 
-## 2026-12-06 02:48:00 [fix] Wallhaven 502 的前端兜底
-
-- 排查：服务端 /app/xtab/widgets/wallpapers/wallhaven/list 所有参数组合均返回
-  502「官方数据源连接失败」；本机 curl 与同配置 JDK HttpClient 直连 Wallhaven 均 200，
-  属生产服务器到 wallhaven.cc 的出站环境问题，无法从当前工作区读取服务器日志。
-- 处理：随构建发布一份 Wallhaven 榜单快照 /itab/data/wallhaven.json；独立 Wallhaven
-  分类与精选合集在服务端调用失败时改用该快照，不再出现 502 空白。
-- 新增 tools/refresh-wallhaven.mjs 随时刷新快照（24 张，SFW，仅官方图片域名）。
-
-验证：本地两个入口均正常出图并保留来源标记；测试 233 通过 / 2 跳过。
-
 ## 2026-12-06 00:38:00 [feat] 新增必应 / 开源 / Wallhaven 混合精选
 
 - 新分类「精选合集」：同一网格按 必应 → 开源图库 → Wallhaven 顺序交错排列，卡片左上角标来源。
