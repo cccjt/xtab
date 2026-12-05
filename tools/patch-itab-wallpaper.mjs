@@ -28,6 +28,16 @@ export async function patchItabWallpaper(target){
  // 官方壁纸与 deepin 没有可用数据源，直接从分类列表移除，避免留下不可用入口。
  await dropSegment(index,/,{name:"官方壁纸[^"]*",source:"wallspic",icon:"photo"}/);
  await dropSegment(index,/,{name:"[Dd]eepin[^"]*",source:"deepin",icon:"steering-wheel"}/);
+ // 分类侧栏使用各自的本地图标，不再统一渲染占位图。
+ await replaceOnce(index,'style:B(`mask:url(/itab/offline/unavailable.svg) center/contain no-repeat`)','style:B(`mask:url(${e.icon||"/itab/setting/icon_wallpaper.svg"}) center/contain no-repeat`)');
+ await replaceOnce(index,'icon:"palette"','icon:"/itab/setting/icon-wallpaper-color.svg"');
+ await replaceOnce(index,'icon:"photo-edit"','icon:"/itab/setting/icon-wallpaper-custom.svg"');
+ await replaceOnce(index,'icon:"heart"','icon:"/itab/setting/icon-wallpaper-favorite.svg"');
+ // 分类侧栏使用各自的本地图标，不再统一渲染占位图。
+ await replaceOnce(index,'style:B(`mask:url(/itab/offline/unavailable.svg) center/contain no-repeat`)','style:B(`mask:url(${e.icon||"/itab/setting/icon_wallpaper.svg"}) center/contain no-repeat`)');
+ await replaceOnce(index,'icon:"palette"','icon:"/itab/setting/icon-wallpaper-color.svg"');
+ await replaceOnce(index,'icon:"photo-edit"','icon:"/itab/setting/icon-wallpaper-custom.svg"');
+ await replaceOnce(index,'icon:"heart"','icon:"/itab/setting/icon-wallpaper-favorite.svg"');
  // 旧版缓存可能仍含已下线的在线分类，打开壁纸库时强制刷新一次分类。
  await replaceOnce(index,'if(l(a),o.isExp){','if(l(a),!0){');
  await replaceOnce(index,'仅保存在本机，最多 ','图片登录后自动同步云端，本机最多 ');
