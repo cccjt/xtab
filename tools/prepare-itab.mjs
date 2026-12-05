@@ -3,7 +3,7 @@ import {syncDefaults} from './sync-defaults.mjs';
 import {patchAccountSettings} from './patch-account-settings.mjs';
 import {patchAppearanceSettings} from './patch-appearance-settings.mjs';
 import {patchItabNotes} from './patch-itab-notes.mjs';
-import {patchItabWeather} from './patch-itab-weather.mjs';
+import {patchItabWeather,weatherCssVersion} from './patch-itab-weather.mjs';
 import {patchItabTopsearch} from './patch-itab-topsearch.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -72,7 +72,9 @@ await fs.writeFile(path.join(target,'chunks/itab-eSYlkI7P.js'),`import d from '.
 await fs.writeFile(path.join(target,'chunks/indexdb-CuZbTRpV.js'),`const db={async set(k='',v='',ttl){localStorage.setItem('db:'+k,JSON.stringify(ttl?{exp:Date.now()+ttl,data:v}:v));return v;},async get(k,expire=true){let v=JSON.parse(localStorage.getItem('db:'+k)||'null');if(v?.exp){if(expire&&v.exp<Date.now())return null;return v.data;}return v;},async getItem(k){let v=JSON.parse(localStorage.getItem('db:'+k)||'null');return v?.exp?{data:v.data,isExp:v.exp<Date.now()}:{data:v,isExp:!v};},async keys(){return Object.keys(localStorage).filter(k=>k.startsWith('db:')).map(k=>k.slice(3));},async removeItem(k){localStorage.removeItem('db:'+k);}};export default db;`);
 let html=await fs.readFile(path.join(source,'newtab.html'),'utf8');
 html=html.replace(/<script[\s\S]*?<\/script>/g,'').replace(/(src|href)="\//g,'$1="/itab/').replace('<title>新标签页</title>','<title>xTab 新标签页</title>');
-html=html.replace('<head>',`<head><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data: https://www.bing.com https://wallhaven.cc; img-src 'self' data: blob: https://api.ycwlsoft.com https://www.bing.com https://cn.bing.com https://th.wallhaven.cc https://w.wallhaven.cc; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; frame-src 'self'; form-action 'none'; object-src 'none'; base-uri 'self'"><link rel="stylesheet" href="/itab/adapter.css"><link rel="stylesheet" href="/itab/component-library.css"><script type="module" src="/itab/bridge.js"></script>`);
+// 样式入口带内容哈希，绕开静态资源强缓存；运行时注入会复用该链接。
+const weatherCssHash=await weatherCssVersion();
+html=html.replace('<head>',`<head><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data: https://www.bing.com https://wallhaven.cc; img-src 'self' data: blob: https://api.ycwlsoft.com https://www.bing.com https://cn.bing.com https://th.wallhaven.cc https://w.wallhaven.cc; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; frame-src 'self'; form-action 'none'; object-src 'none'; base-uri 'self'"><link rel="stylesheet" href="/itab/assets/xtab-weather.css?v=${weatherCssHash}" data-weather-detail><link rel="stylesheet" href="/itab/adapter.css"><link rel="stylesheet" href="/itab/component-library.css"><script type="module" src="/itab/bridge.js"></script>`);
 await fs.writeFile(path.join(target,'index.html'),html);
 await fs.copyFile('native/bridge.js',path.join(target,'bridge.js'));
 await fs.copyFile('native/adapter.css',path.join(target,'adapter.css'));
