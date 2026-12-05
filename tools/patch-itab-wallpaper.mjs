@@ -10,6 +10,12 @@ async function replaceFunction(file,contains,replacement){
  visit(root);if(!match)throw Error('找不到壁纸函数：'+file+' / '+contains);
  await fs.writeFile(file,text.slice(0,match.getStart(root))+replacement+text.slice(match.end));
 }
+/** 正则删除固定分类条目，兼容重新生成后未标注的原始文案。 */
+async function dropSegment(file,pattern){
+ const text=await fs.readFile(file,'utf8'),re=new RegExp(pattern.source,'g');
+ if(!re.test(text))throw Error('找不到壁纸分类：'+pattern);
+ await fs.writeFile(file,text.replace(re,''));
+}
 /** 精确替换一次，找不到说明参考版本已变化。 */
 async function replaceOnce(file,from,to){
  const text=await fs.readFile(file,'utf8');
@@ -19,9 +25,9 @@ async function replaceOnce(file,from,to){
 
 export async function patchItabWallpaper(target){
  const index=path.join(target,'chunks/index-CnFXHz1c.js');
- // 未接入的原版分类保留入口但明确标注，不能显示成可用。
- await replaceOnce(index,'"官方壁纸"','"官方壁纸（暂未接入）"');
- await replaceOnce(index,'"Deepin"','"Deepin（暂未接入）"');
+ // 官方壁纸与 deepin 没有可用数据源，直接从分类列表移除，避免留下不可用入口。
+ await dropSegment(index,/,{name:"官方壁纸[^"]*",source:"wallspic",icon:"photo"}/);
+ await dropSegment(index,/,{name:"[Dd]eepin[^"]*",source:"deepin",icon:"steering-wheel"}/);
  // 旧版缓存可能仍含已下线的在线分类，打开壁纸库时强制刷新一次分类。
  await replaceOnce(index,'if(l(a),o.isExp){','if(l(a),!0){');
  await replaceOnce(index,'仅保存在本机，最多 ','图片登录后自动同步云端，本机最多 ');
