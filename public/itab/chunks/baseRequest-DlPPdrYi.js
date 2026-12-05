@@ -5,7 +5,9 @@ const widgets=Object.entries({notes:'备忘录',todo:'待办事项',calendar:'�
 const hotResponses=new Map(),hotPending=new Map();
 const extension=!!globalThis.chrome?.runtime?.id;
 const wallpaperIcon='/itab/setting/icon_wallpaper.svg';
-const wallpaperCategories=[{name:'摄影图库',source:'picsum',icon:'/itab/setting/icon-wallpaper-picsum.svg'},{name:'必应壁纸',source:'bing',icon:'/itab/setting/icon-wallpaper-bing.svg'},{name:'动态壁纸（暂未接入）',source:'video',type:'2',icon:'/itab/setting/icon-wallpaper-video.svg'},{name:'Wallhaven',source:'wallhaven',icon:'/itab/setting/icon-wallpaper-wallhaven.svg'}];
+const commonsCategories=[{name:'精选',id:''},{name:'自然',id:'nature'},{name:'城市',id:'city'},{name:'太空',id:'space'},{name:'动物',id:'animal'},{name:'极简',id:'minimal'}];
+const commonsCache=new Map();
+const wallpaperCategories=[{name:'开源图库',source:'commons',icon:'/itab/setting/icon-wallpaper-commons.svg'},{name:'摄影图库',source:'picsum',icon:'/itab/setting/icon-wallpaper-picsum.svg'},{name:'必应壁纸',source:'bing',icon:'/itab/setting/icon-wallpaper-bing.svg'},{name:'动态壁纸（暂未接入）',source:'video',type:'2',icon:'/itab/setting/icon-wallpaper-video.svg'},{name:'Wallhaven',source:'wallhaven',icon:'/itab/setting/icon-wallpaper-wallhaven.svg'}];
 const wallhavenCategories=[{label:'热门',id:''},{label:'4K',id:'4k'},{label:'风景',id:'landscape'},{label:'自然',id:'nature'},{label:'日漫',id:'anime'},{label:'极简',id:'minimal'},{label:'图案',id:'pattern'},{label:'Cosplay',id:'cosplay'}];
 /** 数值热度统一换算为一位小数的万，缺失值保持空白，非数值标签保留原意。 */
 function formatHotValue(value){
@@ -94,6 +96,26 @@ function wallhavenItems(data,random){
  return {status:items.length?'ok':'unavailable',data:items,count:random?items.length:(Number(data?.meta?.total)||items.length),message:items.length?null:'Wallhaven 暂不可用'};
 }
 const wallhavenCache=new Map();
+/** Wikimedia Commons 无需 Key，浏览器带 origin=* 即可跨域；只取位图与上传站原图。 */
+function commonsList(query){
+ const page=Math.max(1,Math.min(1000,Math.trunc(Number(query.page)||1))),size=Math.min(Math.max(Math.trunc(Number(query.size)||16),1),24);
+ const topic=String(query.category??query.q??''),keyword=(commonsCategories.some(item=>item.id===topic)?topic:'landscape')+' filetype:bitmap';
+ const qs=new URLSearchParams({action:'query',format:'json',origin:'*',generator:'search',gsrsearch:keyword,gsrnamespace:'6',gsrlimit:String(size),gsroffset:String((page-1)*size),prop:'imageinfo',iiprop:'url|size|mime',iiurlwidth:'480'});
+ const key=qs.toString(),cached=commonsCache.get(key);
+ if(cached&&Date.now()-cached.at<300000)return cached.value;
+ const result=publicJson('https://commons.wikimedia.org/w/api.php?'+qs).then(data=>{
+  const items=Object.values(data?.query?.pages||{}).map(entry=>{
+   const info=(entry.imageinfo||[])[0],raw=String(info?.url||'');
+   if(!info||!/^image\/(jpeg|png|webp)$/.test(String(info.mime||'')))return null;
+   if(!raw.startsWith('https://upload.wikimedia.org/'))return null;
+   return {_id:'commons-'+entry.pageid,raw,thumb:String(info.thumburl||raw),name:String(entry.title||'').replace(/^File:/i,'').replace(/\.[a-z0-9]+$/i,''),type:1};
+  }).filter(Boolean);
+  return {status:items.length?'ok':'unavailable',data:items,count:(page-1)*size+items.length+(items.length===size?1:0),message:items.length?null:'暂无图片'};
+ }).catch(()=>({status:'unavailable',data:[],count:0,message:'开源图库暂不可用'}));
+ if(commonsCache.size>40)commonsCache.clear();
+ commonsCache.set(key,{at:Date.now(),value:result});
+ return result;
+}
 async function wallhavenList(query){
  const mapped=wallhavenQuery(query),cacheKey=mapped.qs;
  // 匿名访问限速很低，同一页五分钟内复用结果，滚动与来回切换不再打上游。
@@ -118,6 +140,7 @@ function wallpaperSource(raw){
   const url=new URL(raw);
   if(/(^|\.)bing\.com$/.test(url.hostname)&&url.pathname==='/th')return 'bing';
   if(url.hostname==='picsum.photos'&&/^\/id\/\d+\/\d+\/\d+$/.test(url.pathname))return 'picsum';
+  if(url.hostname==='upload.wikimedia.org')return 'commons';
   if(/(^|\.)wallhaven\.cc$/.test(url.hostname))return 'wallhaven';
   if(url.hostname==='api.ycwlsoft.com'&&url.pathname.startsWith('/app/xtab/wallpapers/images/'))return 'custom';
  }catch{}
@@ -152,9 +175,9 @@ async function local(path,options={}){
   return path.endsWith('/list')?{...result,data:(result.data||[]).map(item=>({...item,hotValue:formatHotValue(item.hotValue)}))}:result;
  }
  if(path==='/wallpaper/category')return {data:wallpaperCategories,status:'ok'};
- if(path==='/wallpaper/main-category')return {data:[{name:'必应',id:'bing'}]};
+ if(path==='/wallpaper/main-category')return {data:commonsCategories};
  if(path==='/wallhaven/category')return {data:wallhavenCategories};
- if(path==='/wallpaper/list')return {data:[],count:0,status:'unavailable',message:'官方壁纸暂未接入'};
+ if(path==='/wallpaper/list')return commonsList(query);
  if(path==='/wallpaper/video/list')return {data:[],count:0,status:'unavailable',message:'动态壁纸暂未接入'};
  if(path==='/wallpaper/video/use')return {data:null};
  if(path==='/wallpaper/use')return {data:null};

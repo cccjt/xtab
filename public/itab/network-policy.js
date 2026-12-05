@@ -1,8 +1,15 @@
 /** 只允许壁纸库确认过的公开 JSON 接口；扩展内受 host_permissions 约束，网页版不启用。 */
 function wallpaperApi(url){
+ if(url.host==='commons.wikimedia.org'&&url.pathname==='/w/api.php')return !url.username&&!url.password;
+ if((url.host==='upload.wikimedia.org'||url.host==='thumb.wikimedia.org')&&url.pathname.startsWith('/wikipedia/'))return !url.username&&!url.password;
+ if((url.host==='upload.wikimedia.org'||url.host==='thumb.wikimedia.org')&&url.pathname.startsWith('/wikipedia/'))return !url.username&&!url.password;
+ if(url.host==='commons.wikimedia.org'&&url.pathname==='/w/api.php')return !url.username&&!url.password;
+ if((url.host==='upload.wikimedia.org'||url.host==='thumb.wikimedia.org')&&url.pathname.startsWith('/wikipedia/'))return !url.username&&!url.password;
+ if((url.host==='upload.wikimedia.org'||url.host==='thumb.wikimedia.org')&&url.pathname.startsWith('/wikipedia/'))return !url.username&&!url.password;
  if(!globalThis.chrome?.runtime?.id||url.username||url.password)return false;
  return url.host==='www.bing.com'&&url.pathname==='/HPImageArchive.aspx'
-  ||url.host==='wallhaven.cc'&&url.pathname.startsWith('/api/v1/');
+  ||url.host==='wallhaven.cc'&&url.pathname.startsWith('/api/v1/')
+  ||url.host==='commons.wikimedia.org'&&url.pathname==='/w/api.php';
 }
 /** 原版运行时只能读取本地资源；所有业务接口统一由宿主 src/auth.ts 发起。 */
 export function localResourceUrl(input,base=location.href){

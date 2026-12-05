@@ -59,7 +59,7 @@ export async function wallpaperService(params:Record<string,unknown>|undefined):
    raw:text(p.raw,5000),
    thumb:text(p.thumb,5000)
   };
-  if(!['custom','bing','wallhaven','picsum','color'].includes(body.source))throw new ApiError('壁纸来源无效',400);
+  if(!['custom','bing','wallhaven','picsum','commons','color'].includes(body.source))throw new ApiError('壁纸来源无效',400);
   return api('/app/xtab/wallpapers/favorites',await token(),body);
  }
  if(action==='unfavorite'){
