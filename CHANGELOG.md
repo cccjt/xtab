@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-05 23:44:00 [feat] 换壁纸改为打开壁纸库
+
+- 需求：桌面右键「换壁纸」应打开壁纸库，而不是直接随机换一张。
+- 处理：菜单动作从 `getRandomWall()` 改为 `setDialogApp({component:"wallpaper",insetType:"component"})`，与 Ctrl+G 打开的是同一个面板。
+- 补丁：patch-desktop-menu 增加这条替换，重新生成原包保持相同行为。
+
 ## 2026-12-05 23:33:35 [feat] 接入免注册 Picsum 摄影图库
 
 - 需求：对接免费免注册壁纸源，按用户确认的列表浏览范围，不新增一键随机换壁纸。
