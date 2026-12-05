@@ -28,6 +28,14 @@ New-Item -ItemType Directory -Force artifacts
 Compress-Archive -Path dist/* -DestinationPath artifacts/xtab-1.1.0.zip -Force
 ```
 
+## 网页版发布
+
+网页版固定地址为 `https://xtab.ycwlsoft.com/`，由 CODING 流水线 [`Jenkinsfile`](Jenkinsfile) 构建并发布，Nginx 站点配置见 [`deploy/nginx/xtab.ycwlsoft.com.conf`](deploy/nginx/xtab.ycwlsoft.com.conf)。
+
+- 流水线参数：`REMOTE_HOST`、`REMOTE_SSH_PORT`、`REMOTE_PATH`、`REMOTE_CRED`（SSH 账号密码凭据 ID）。
+- 发布方式：每次构建上传到 `${REMOTE_PATH}/releases/<构建号>`，再原子切换 `current` 软链；旧目录保留用于回滚。
+- 首次部署需在服务器创建发布目录、启用 Nginx 配置并签发 `xtab.ycwlsoft.com` 证书；Web 版本地数据可用，登录与书签功能仍需安装扩展。
+
 ## 原版界面与适配范围
 
 - 原版壁纸、字体、六个分组、搜索、时钟、混合尺寸网格、文件夹、右键菜单、拖拽与设置面板。
