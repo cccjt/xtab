@@ -189,6 +189,32 @@ interface Desktop {
 - 保持用户订阅 ID 稳定：现有默认百度 `Jb0vmloB1G`、微博 `KqndgxeLl9`、抖音 `DpQvNABoNE`；知乎目录 ID 为 `zhihu`。可增加平台，但不能重用旧 ID 指向另一榜单。未知旧订阅应明确不可用。
 - `updatedAt` 表示实际取数时间，`sourceUrl` 标明原始平台；无法读取时不得继续把旧数据当作实时结果。
 
+### 壁纸库
+
+壁纸库是参考前端的图片消费协议，公开列表接口返回 `{status,data,count,message,updatedAt}`；`data` 每项为 `{_id,raw,thumb,name,type}`，`type` 为 1=静态、3=纯色、4=自定义。扩展内安装包允许直连以下两个公开源，网页版必须经自有后端代理：
+
+| 方法与路径 | 查询参数 | 说明 |
+| --- | --- | --- |
+| `GET /app/xtab/widgets/wallpapers/bing/list` | `page`、`size` | 必应官方每日图，只有最近 8 天，不伪造历史分页 |
+| `GET /app/xtab/widgets/wallpapers/bing/today` | 无 | 今日必应壁纸与版权信息 |
+| `GET /app/xtab/widgets/wallpapers/wallhaven/list` | `page`、`size`、`category`、`sort`、`seed` | Wallhaven 公开 SFW 榜单，固定 `purity=100`；分类为 4k/landscape/nature/anime/minimal/pattern/cosplay |
+
+第三方图片只允许 `www.bing.com`、`cn.bing.com` 的 `/th` 路径和 `w.wallhaven.cc`、`th.wallhaven.cc` 的 `/full`、`/lg`、`/orig`、`/small` 路径；服务端不代理任意 URL，也不跟随跳转。
+
+收藏、上传与自定义列表需要 Bearer 令牌：
+
+| 方法与路径 | 请求 | 响应 data |
+| --- | --- | --- |
+| `GET /app/xtab/wallpapers/mine` | 无 | `{items:[{id,url,thumb,name,createdAt}]}`，当前账号上传的自定义壁纸 |
+| `POST /app/xtab/wallpapers/upload` | multipart：`file`，可选 `name`，最多 20 MB，JPG/PNG/WebP/GIF/AVIF | `{id,url,thumb,name,type}` |
+| `POST /app/xtab/wallpapers/mine/delete` | `{id}` | 删除本人自定义壁纸及收藏引用 |
+| `GET /app/xtab/wallpapers/favorites` | 查询 `page`、`size` | iTab 列表协议 `{data:[{_id,type,raw,thumb,name,source}],count}` |
+| `POST /app/xtab/wallpapers/favorites` | `{source,id,name,type,raw,thumb}`；`source` 为 custom/bing/wallhaven/color | 收藏重复时幂等返回；线上壁纸由服务端下载原图到自有存储，纯色只保存渐变 |
+| `POST /app/xtab/wallpapers/favorites/delete` | `{id}` | 取消收藏 |
+| `GET /app/xtab/wallpapers/images/{id}` | 无，公开 | 图片二进制；`id` 为 32 位不可枚举公开 ID，不返回存储对象名，也不接受令牌参数 |
+
+自定义图片写入现有存储后端（阿里云 OSS / 本地磁盘 / 百度网盘），服务端记录写入时的存储快照，切换存储后仍按原后端读取。图片接口不要求登录，因此不得把个人图片当作访问控制对象；ID 只用于降低枚举概率。删除自定义壁纸会同时删除引用它的收藏记录。收藏原图和自定义图片都受 20 MB 上限，收藏的第三方地址只接受上述固定主机。该接口不新增独立文件系统、不写 Redis，也不返回对象存储 key。
+
 ### 服务器监控
 
 `GET /app/server/nodes` 需要 Bearer 令牌，仅返回当前账号有权读取的节点。响应 data 是数组，每项为：

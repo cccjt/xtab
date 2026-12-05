@@ -1,0 +1,87 @@
+import {api,ApiError} from './auth';
+import {readStore} from './storage';
+export interface WallpaperSession {token:string;profile:{userId:string}}
+const ORIGIN='https://api.ycwlsoft.com';
+/** 后端只返回自有图片相对路径，iframe 需要绝对地址才能显示。 */
+function absolute(path:unknown):string{
+ if(typeof path!=='string')return '';
+ return path.startsWith('/app/xtab/wallpapers/images/')?ORIGIN+path:path;
+}
+/** 收藏列表中的渐变保持原样，图片地址统一补全自有域名。 */
+function normalize(item:Record<string,unknown>):Record<string,unknown>{
+ return {...item,raw:absolute(item.raw),thumb:absolute(item.thumb)};
+}
+async function token():Promise<string>{
+ const session=await readStore<WallpaperSession|null>('session');
+ if(!session?.token)throw new ApiError('请先登录后使用壁纸收藏',401);
+ return session.token;
+}
+function page(value:unknown,fallback=1):string{
+ const n=Number(value);
+ return String(Number.isFinite(n)?Math.max(1,Math.min(1000,Math.trunc(n))):fallback);
+}
+function size(value:unknown,fallback=16):string{
+ const n=Number(value);
+ return String(Number.isFinite(n)?Math.max(1,Math.min(100,Math.trunc(n))):fallback);
+}
+function text(value:unknown,max:number):string{
+ return typeof value==='string'?value.slice(0,max):'';
+}
+/** 壁纸数据操作只走明确动作，不接受任意 URL 或令牌。 */
+export async function wallpaperService(params:Record<string,unknown>|undefined):Promise<unknown>{
+ const p=params||{},action=text(p.action,30);
+ if(action==='bing')return api('/app/xtab/widgets/wallpapers/bing/list',undefined,undefined,{page:page(p.page),size:size(p.size,16)});
+ if(action==='bingToday')return api('/app/xtab/widgets/wallpapers/bing/today');
+ if(action==='wallhaven')return api('/app/xtab/widgets/wallpapers/wallhaven/list',undefined,undefined,{
+  page:page(p.page),size:size(p.size,24),category:text(p.category,30),sort:text(p.sort,12),seed:text(p.seed,9)
+ });
+ if(action==='mine'){
+  const result=await api<{items?:Record<string,unknown>[]}>('/app/xtab/wallpapers/mine',await token());
+  return {items:(result.items||[]).map(item=>({...item,url:absolute(item.url),thumb:absolute(item.thumb)}))};
+ }
+ if(action==='deleteMine'){
+  const id=text(p.id,80);
+  if(!/^[0-9a-f]{32}$/.test(id))throw new ApiError('壁纸标识无效',400);
+  return api('/app/xtab/wallpapers/mine/delete',await token(),{id});
+ }
+ if(action==='favorites'){
+  const result=await api<{data?:Record<string,unknown>[];count?:number}>('/app/xtab/wallpapers/favorites',await token(),undefined,{page:page(p.page),size:size(p.size,16)});
+  return {data:(result.data||[]).map(normalize),count:Number(result.count)||0};
+ }
+ if(action==='favorite'){
+  const body={
+   source:text(p.source,20),
+   id:text(p.id,80),
+   name:text(p.name,120),
+   type:Number(p.type)||1,
+   raw:text(p.raw,5000),
+   thumb:text(p.thumb,5000)
+  };
+  if(!['custom','bing','wallhaven','color'].includes(body.source))throw new ApiError('壁纸来源无效',400);
+  return api('/app/xtab/wallpapers/favorites',await token(),body);
+ }
+ if(action==='unfavorite'){
+  const id=text(p.id,80);
+  if(!id)throw new ApiError('收藏标识无效',400);
+  return api('/app/xtab/wallpapers/favorites/delete',await token(),{id});
+ }
+ throw new ApiError('不支持的壁纸操作',400);
+}
+/** 上传使用 multipart，不把图片转成文本；令牌仍只在宿主页面使用。 */
+export async function uploadWallpaper(file:File):Promise<{id:string;url:string;name:string}>{
+ if(!(file instanceof File)||file.size<=0)throw new ApiError('请选择要上传的图片',400);
+ if(file.size>20*1024*1024)throw new ApiError('图片不能超过 20 MB',400);
+ if(!['image/png','image/jpeg','image/webp','image/gif','image/avif'].includes(file.type))throw new ApiError('仅支持 JPG、PNG、WebP、GIF 或 AVIF 图片',400);
+ const session=await readStore<WallpaperSession|null>('session');
+ if(!session?.token)throw new ApiError('请先登录后上传壁纸',401);
+ const form=new FormData();
+ form.append('file',file,file.name||'wallpaper');
+ const response=await fetch(ORIGIN+'/app/xtab/wallpapers/upload',{
+  method:'POST',headers:{Authorization:`Bearer ${session.token}`},body:form,
+  credentials:'omit',redirect:'error',signal:AbortSignal.timeout(30000)
+ });
+ const result=await response.json().catch(()=>({message:'壁纸服务暂不可用'}));
+ if(!response.ok||result.code!==200)throw new ApiError(result.message||'壁纸上传失败',response.ok?result.code:response.status);
+ const data=result.data||{};
+ return {id:String(data.id||''),url:absolute(data.url),name:String(data.name||file.name||'自定义壁纸')};
+}

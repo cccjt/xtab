@@ -2,14 +2,16 @@ import {api,type Session} from './auth';
 import {readStore} from './storage';
 import {isNativeMonitorPath,nativeMonitorService} from './native-monitor-service';
 import {nativeWidgetService} from './native-widget-service';
+import {wallpaperService} from './wallpaper-service';
 
-const services=new Set(['weather','hot','sports','monitor','stocks','rates','scenery','painting','native']);
+const services=new Set(['weather','hot','sports','monitor','stocks','rates','scenery','painting','native','wallpaper']);
 export interface WidgetRequest {type:'widgetService';key:string;service:string;params?:Record<string,unknown>}
 const unavailable=(message:string)=>({status:'unavailable',message});
 /** 只开放已核实的只读业务，不接受地址、令牌或任意接口路径。 */
 export async function widgetService(message:WidgetRequest):Promise<unknown>{
  if(!message||!services.has(message.service))throw Error('不支持此组件服务');
  if(JSON.stringify(message.params??{}).length>2048)throw Error('组件参数过长');
+ if(message.service==='wallpaper')return wallpaperService(message.params);
  if(message.service==='native'){if(isNativeMonitorPath(message.params?.path))return nativeMonitorService(message.params?.path,message.key);return nativeWidgetService(message.params?.path);}
  if(message.service!=='monitor')return unavailable('此数据服务尚未接入 ycwlsoft-java');
  const session=await readStore<Session|null>('session');

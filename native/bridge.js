@@ -20,6 +20,8 @@ window.__XTAB_OPEN=panel=>send({type:'xtab:open',panel});
 // 只承载受控组件服务；账号凭据留在宿主与后台，不进入原版或脚本运行页。
 const servicePending=new Map();
 window.__XTAB_SERVICE=(service,params={})=>new Promise((resolve,reject)=>{if(servicePending.size>=8){reject(Error('组件服务请求过多，请稍后再试'));return;}const id=crypto.randomUUID(),timer=setTimeout(()=>{servicePending.delete(id);reject(Error('组件服务请求超时'));},20000);servicePending.set(id,{resolve,reject,timer});send({type:'xtab:service',id,service,params});});
+// 上传携带 File，必须是结构化克隆；不能经 send 的 JSON 序列化。
+window.__XTAB_UPLOAD=file=>new Promise((resolve,reject)=>{if(servicePending.size>=4){reject(Error('上传请求过多，请稍后再试'));return;}const id=crypto.randomUUID(),timer=setTimeout(()=>{servicePending.delete(id);reject(Error('壁纸上传超时'));},35000);servicePending.set(id,{resolve,reject,timer});parent.postMessage({type:'xtab:wallpaperUpload',id,file,instance},location.origin);});
 // 每个桌面独立工作副本；实际持久化只经父页版本校验，避免跨标签页提前覆盖。
 function isolate(){
  const values=new Map();
@@ -67,7 +69,7 @@ window.addEventListener('message',async event=>{
   localStorage.setItem('baseConfig',JSON.stringify(snapshot.baseConfig));localStorage.setItem('navConfig',JSON.stringify(snapshot.navConfig));
   for(const [key,value] of Object.entries(snapshot.storage))if(allowed.includes(key))localStorage.setItem(key,JSON.stringify(value));
   localStorage.setItem('collectAnalytics','false');localStorage.setItem('showAddIconFlag','true');
-  if(message.profile)localStorage.setItem('userInfo',JSON.stringify({_id:message.profile.userId,nickname:message.profile.nickname||message.profile.username||'云创未来用户'}));
+  if(message.profile){localStorage.setItem('userInfo',JSON.stringify({_id:message.profile.userId,nickname:message.profile.nickname||message.profile.username||'云创未来用户'}));localStorage.setItem('token','host-session');}else localStorage.removeItem('token');
   if(!window.chrome?.runtime)window.chrome={...(window.chrome||{}),runtime:{onMessage:{addListener(){}},sendMessage(_message,callback){callback?.({});return Promise.resolve({});},getManifest:()=>({version:'1.1.0'}),id:undefined}};
   const db=await import('./chunks/indexdbAppStore-BP0kO0fJ.js');notesTable=db.appStoreNotes;
   await notesTable.db.transaction('rw',notesTable,async()=>{await notesTable.clear();if(snapshot.notes.length)await notesTable.bulkPut(snapshot.notes);await notesTable.put({id:'__itabNotesMeta__',_meta:'sync',since:1});});
