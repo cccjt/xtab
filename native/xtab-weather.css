@@ -116,3 +116,32 @@
 
 /* 小时区支持滚轮横向翻页，滚动不带动弹窗纵向跳动。 */
 .wx-hourly .wx-hours-host{overscroll-behavior:contain}
+
+/* 顶部实况改成整行排布：大号温度 + 空气质量 + 风力 + 关键指标。 */
+.wx-hero{padding:6px 4px 18px}
+.wx-hero-top{display:flex;align-items:flex-start;gap:20px}
+.wx-hero-temp{font-size:72px;line-height:.95;font-weight:600;letter-spacing:-3px;text-shadow:0 3px 14px #0005}
+.wx-hero-meta{display:flex;flex-direction:column;gap:9px;padding-top:8px;min-width:0}
+.wx-detail .wx-hero-aqi,.wx-detail .wx-hero-cond{display:flex;align-items:center;gap:7px;color:#e6ecf6;font-size:13px;margin:0}
+.wx-hero-cond img{width:22px;height:22px;object-fit:contain}
+.wx-hero-cond span{white-space:nowrap}
+.wx-hero-cond span:last-child{color:#c3ccda}
+.wx-hero-note{margin:12px 0 0;color:#bcc6d4;font-size:12px;line-height:18px}
+.wx-hero-stats{display:flex;flex-wrap:wrap;gap:8px 22px;margin:12px 0 0;padding:0;list-style:none;color:#a9b4c3;font-size:12px}
+.wx-hero-stats li{display:flex;align-items:baseline;gap:7px;white-space:nowrap}
+.wx-hero-stats b{color:#f4f7fc;font-weight:600}
+/* 7 日预报：日期列 + 高低温双折线 + 风力行。 */
+.wx-week{padding:18px 20px}
+.wx-week .wx-section-title{margin-bottom:8px}
+.wx-week-head{display:grid}
+.wx-week-col{display:flex;flex-direction:column;align-items:center;gap:5px;padding:8px 4px;border-radius:12px;min-width:0}
+.wx-week-col.is-today{background:#ffffff12}
+.wx-week-col b{font-size:13px;font-weight:600}
+.wx-week-date{font-size:11px;color:#a9b4c3}
+.wx-week-cond{display:flex;align-items:center;gap:4px;font-size:11px;color:#dfe6f0;max-width:100%;overflow:hidden}
+.wx-week-cond img{width:18px;height:18px;flex-shrink:0}
+.wx-week-cond span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wx-week-chart{border-top:0;margin:0}
+.wx-week-wind{display:grid;margin-top:2px;color:#a9b4c3;font-size:11px}
+.wx-week-wind span{display:flex;align-items:center;justify-content:center;gap:3px;min-width:0;white-space:nowrap;overflow:hidden}
+@media(max-width:760px){.wx-hero{gap:12px}.wx-hero-temp{font-size:56px;letter-spacing:-2px}.wx-hero-top{gap:14px}.wx-hero-stats{gap:6px 16px}.wx-week-col{padding:6px 2px}.wx-week-cond span{display:none}}
