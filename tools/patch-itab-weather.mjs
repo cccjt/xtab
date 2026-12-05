@@ -32,4 +32,10 @@ export async function patchItabWeather(target='public/itab'){
   return source.replace('c(e.tmp_min)+"~"+c(e.tmp_max)','c(compactTemp(e.tmp_min))+"° / "+c(compactTemp(e.tmp_max))+"°"');
  });
  await patch('index-5DP5mM4w.js',source=>source.replace('"default-width":502','width:1080,height:"720px",glass:!1,fullscreenBtn:!1').replace('title:"i天气"','title:"天气"'));
+ // 原版天气卡片已由自有详情取代，清掉遗留的夜间雷电背景声明，避免重复。
+ for(const name of await fs.readdir(path.join(target,'assets'))){
+  if(!/^Content-.*\.css$/.test(name))continue;
+  const file=path.join(target,'assets',name),css=await fs.readFile(file,'utf8'),cleaned=css.replace(/\.weather-thunder_n\{background-image:url\([^)]*\)\}/g,'');
+  if(cleaned!==css)await fs.writeFile(file,cleaned);
+ }
 }
