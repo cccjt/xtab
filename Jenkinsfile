@@ -19,7 +19,8 @@ pipeline {
     stage('构建网页版') {
       agent {
         docker {
-          image 'node:22-alpine'
+          // 使用完整版 node:22（自带 git），保证 Jenkins 在容器内能完成 SCM 检出
+          image 'node:22'
           // 容器内用 root 执行，避免 Jenkins 工作区挂载后的权限问题
           args '-u root'
         }
