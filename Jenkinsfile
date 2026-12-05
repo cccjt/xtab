@@ -43,6 +43,9 @@ pipeline {
           rm -f xtab-web.tar.gz
           tar -czf xtab-web.tar.gz -C dist .
         '''
+
+        // 构建容器与部署节点的 workspace 不同，用 stash 把压缩包带到部署阶段
+        stash name: 'xtab-web', includes: 'xtab-web.tar.gz'
       }
     }
 
@@ -50,6 +53,9 @@ pipeline {
     stage('发布到 xtab.ycwlsoft.com') {
       agent any
       steps {
+        // 取回构建阶段暂存的静态站压缩包
+        unstash 'xtab-web'
+
         script {
           def remote = [:]
           remote.name = params.REMOTE_HOST

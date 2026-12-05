@@ -3,7 +3,7 @@
 ## 2026-12-05 13:42:59 [feat] 网页版发布流水线与 1.1.0 离线包
 
 - 需求：官网增加 xTab 项目介绍页；网页版部署到独立子域名 `xtab.ycwlsoft.com`；离线包发布到 GitHub Release。
-- 新增 `Jenkinsfile`：Node 22 容器内安装依赖、跑测试并构建 `dist`，打包后经 SSH 上传到 `${REMOTE_PATH}/releases/<构建号>`，再原子切换 `current` 软链，旧版本保留用于回滚。
+- 新增 `Jenkinsfile`：Node 22 容器内安装依赖、跑测试并构建 `dist`，通过 `stash/unstash` 把压缩包带到部署节点，再经 SSH 上传到 `${REMOTE_PATH}/releases/<构建号>`，原子切换 `current` 软链，旧版本保留用于回滚。
 - 新增 `deploy/nginx/xtab.ycwlsoft.com.conf`：静态站根目录指向 `current`，入口 `newtab.html`，带 hash 的 `assets` 长缓存，入口与 `manifest.json` 不缓存，并附 HTTPS 配置示例。
 - README 补充网页版发布说明；重新生成 `artifacts/xtab-1.1.0.zip`（30,047,201 字节，根目录含 manifest.json，未签名开发者加载包）。
 - 验证：30 个测试文件、167 项测试通过；`vue-tsc --noEmit` 与 Vite 生产构建通过。CODING 凭据与服务器 Nginx 尚需需求方配置后触发首次发布。
