@@ -1,0 +1,22 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+
+/** 归并设置分类并同步生成资源，重复运行不会重复插入样式或菜单。 */
+export async function patchAccountSettings(target){
+ const file=path.join(target,'chunks/index-Bx-SdUO7.js');
+ let code=await fs.readFile(file,'utf8');
+ for(const item of [
+  '{name:"备份与恢复",p:"数据保存至云端，享受多设备同步",id:"backup"},',
+  '{name:"重置设置",p:"恢复成默认设置",id:"reset"},',
+ ])code=code.replace(item,'');
+ code=code.replaceAll('p:"云创未来账号与桌面同步"','p:"账号登录、云同步、备份恢复与重置"')
+  .replaceAll('{name:"个人信息",id:"account"}','{name:"账号与同步",p:"账号登录、云同步、备份恢复与重置",id:"account"}');
+ await fs.writeFile(file,code);
+ // 分类和个人资料入口复用同一页面，保留原有登录与备份消息协议。
+ await fs.copyFile('native/account-settings.js',path.join(target,'chunks/account-settings.js'));
+ for(const name of ['account-D3PT2p50.js','subscription-DdN_kwq3.js'])await fs.writeFile(path.join(target,'chunks',name),"export {default} from './account-settings.js';\n");
+ await fs.copyFile('native/account-settings.css',path.join(target,'account-settings.css'));
+ const entry=path.join(target,'index.html');let html=await fs.readFile(entry,'utf8');
+ if(!html.includes('/itab/account-settings.css'))html=html.replace('</head>','<link rel="stylesheet" href="/itab/account-settings.css">\n  </head>');
+ await fs.writeFile(entry,html);
+}

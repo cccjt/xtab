@@ -1,0 +1,10 @@
+/* 沿用设置白色卡片和蓝色操作按钮，各分区在同一滚动区域内排列。 */
+.xtab-account-settings{display:flex;flex-direction:column;gap:24px}
+.xtab-account-section>h3{margin:0 0 10px 12px;font-size:13px;font-weight:400;color:var(--d-main)}
+.xtab-account-row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:80px}
+.xtab-account-row p{margin:0;line-height:1.6}
+.xtab-account-row .d-sub{font-size:12px;margin-top:4px}
+.xtab-account-action{flex-shrink:0;border:0;border-radius:6px;background:#1890ff;color:#fff;padding:6px 12px;font:inherit;font-size:12px;line-height:1.5;cursor:pointer}
+.xtab-account-action:hover{background:#40a9ff}
+.xtab-account-action:focus-visible{outline:2px solid #1890ff;outline-offset:3px}
+@media(max-width:600px){.xtab-account-row{align-items:flex-start;flex-direction:column;gap:10px}}
