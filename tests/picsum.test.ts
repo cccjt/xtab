@@ -12,7 +12,7 @@ it('匿名获取分页，原图与缩略图使用相同 ID，并合并缓存请�
  expect(fetcher).toHaveBeenCalledTimes(1);expect(a).toEqual(b);
  expect(fetcher.mock.calls[0][0]).toBe('https://picsum.photos/v2/list?page=2&limit=24');
  expect(fetcher.mock.calls[0][1]).toMatchObject({credentials:'omit',redirect:'error'});
- expect(a.data[0]).toMatchObject({_id:'picsum-42',raw:'https://picsum.photos/id/42/4000/3000',thumb:'https://picsum.photos/id/42/480/270',name:'摄影师',type:1});
+ expect(a.data[0]).toMatchObject({_id:'picsum-42',raw:'https://picsum.photos/id/42/1920/1440',thumb:'https://picsum.photos/id/42/480/270',name:'摄影师',type:1});
  expect(a.hasMore).toBe(true);await picsumList(2,24);expect(fetcher).toHaveBeenCalledTimes(1);
 });
 it('末页停止翻页，过滤非法 ID 和无效尺寸',async()=>{
