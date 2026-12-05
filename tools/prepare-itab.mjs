@@ -1,4 +1,5 @@
 import {patchBranding} from './patch-branding.mjs';
+import {syncDefaults} from './sync-defaults.mjs';
 import {patchAccountSettings} from './patch-account-settings.mjs';
 import {patchAppearanceSettings} from './patch-appearance-settings.mjs';
 import {patchItabNotes} from './patch-itab-notes.mjs';
@@ -41,7 +42,8 @@ for(const file of ['tide.png','todo-done.png','videoposter.webp','favicon.ico'])
 function rewriteAssets(text){for(const [url,local] of Object.entries(assetMap))text=text.split(url).join(local);return text;}
 async function rewriteTree(dir){for(const entry of await fs.readdir(dir,{withFileTypes:true})){const file=path.join(dir,entry.name);if(entry.isDirectory())await rewriteTree(file);else if(/\.(?:js|css)$/.test(file)){let text=await fs.readFile(file,'utf8');text=rewriteAssets(text).replace(/(["'`(])\/(chunks|assets|webfont|weather|app|audio|logo|icon|js|setting|img|login|sponsor)\//g,'$1/itab/$2/');if(entry.name==='preload-helper-Bj79fh9f.js')text=text.replace('return"/"+e','return"/itab/"+e');if(entry.name==='indexdbAppStore-BP0kO0fJ.js')text=text.replace('new a("appStore")','new a("xtab-notes-"+window.__XTAB_NAMESPACE)');await fs.writeFile(file,text);}}}
 await rewriteTree(target);
-const defaults=JSON.parse(rewriteAssets(JSON.stringify({schemaVersion:2,baseConfig:base,navConfig:nav,storage:{showAddIconFlag:true,notesEnableV2:true},notes:[]})));
+// 保留用户确定的项目默认配置，重新准备参考资源时不得恢复旧布局。
+const defaults=JSON.parse(await fs.readFile('src/itab-defaults.json','utf8'));
 await fs.writeFile('src/itab-defaults.json',JSON.stringify(defaults,null,2));
 await fs.writeFile(path.join(target,'defaults.json'),JSON.stringify(defaults));
 // 自有账号、备份由父级可信界面处理，原版模块只发送无凭据的操作意图。
@@ -154,3 +156,5 @@ await patchItabNotes(target);
 await patchBranding(target);
 await patchAccountSettings(target);
 await patchAppearanceSettings(target);
+
+await syncDefaults(target);
