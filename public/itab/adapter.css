@@ -76,3 +76,21 @@
 
 /* 将图片与其配置底色整体裁切，避免圆角处分别抗锯齿产生浅色边线。 */
 .app-item .app-item-icon>img.app-item-img{clip-path:inset(0 round var(--icon-radius))}
+
+/* 日历详情按日期层级着色，避免周末红色和跨月透明度叠加降低可读性。 */
+.calendar-wrap{--xtab-date-text:#222225;--xtab-date-muted:#747478;--xtab-date-accent:#ff4c55;--xtab-date-selected:#202022;--xtab-date-selected-text:#fff}
+.dark .calendar-wrap{--xtab-date-text:#ededf0;--xtab-date-muted:#a4a4ac;--xtab-date-accent:#ff747c;--xtab-date-selected:#ededf0;--xtab-date-selected-text:#202022}
+.calendar-wrap .app-calendar-body .widget-calendar .d-calendar-body .otherMonth{opacity:1}
+.calendar-wrap .app-calendar-body .calendar-day{color:var(--xtab-date-text);background:transparent!important;border-color:transparent}
+.calendar-wrap .app-calendar-body .calendar-day .app-calendar-body-day{color:var(--xtab-date-text)!important;font-weight:700!important}
+.calendar-wrap .app-calendar-body .calendar-day .app-calendar-body-holiday{color:var(--xtab-date-text);font-weight:500}
+.calendar-wrap .app-calendar-body .otherMonth .calendar-day .app-calendar-body-day,.calendar-wrap .app-calendar-body .otherMonth .calendar-day .app-calendar-body-holiday{color:var(--xtab-date-muted)!important}
+.calendar-wrap .app-calendar-body .calendar-day .app-calendar-body-holiday.jieriTarget{color:var(--xtab-date-accent)!important}
+.calendar-wrap .app-calendar-body .calendar-day .isRest{background:#42cfe9;color:#fff}
+.calendar-wrap .app-calendar-body .calendar-day .isWork{background:#777e8d;color:#fff}
+.calendar-wrap .app-calendar-body .widget-calendar .d-calendar-body .isSelect .calendar-day{background:var(--xtab-date-selected)!important;border-color:var(--xtab-date-selected)!important;border-radius:12px}
+.calendar-wrap .app-calendar-body .widget-calendar .isSelect .calendar-day .app-calendar-body-day,.calendar-wrap .app-calendar-body .widget-calendar .isSelect .calendar-day .app-calendar-body-holiday{color:var(--xtab-date-selected-text)!important}
+/* 今天与选中日期通过日期块表达，不在各个子节点重复绘制“今”角标。 */
+.calendar-wrap .app-calendar-body .widget-calendar .isToday .calendar-day ::before{display:none!important}
+.calendar-wrap .app-calendar-body .widget-calendar .isToday:not(.isSelect) .calendar-day{border-color:var(--xtab-date-muted)}
+.calendar-wrap .app-calendar-body .widget-calendar .calendar-day:hover{border-color:var(--xtab-date-muted)}
