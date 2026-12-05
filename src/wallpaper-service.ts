@@ -1,4 +1,5 @@
 import {api,ApiError} from './auth';
+import {picsumList} from './picsum';
 import {readStore} from './storage';
 export interface WallpaperSession {token:string;profile:{userId:string}}
 const ORIGIN='https://api.ycwlsoft.com';
@@ -30,6 +31,7 @@ function text(value:unknown,max:number):string{
 /** 壁纸数据操作只走明确动作，不接受任意 URL 或令牌。 */
 export async function wallpaperService(params:Record<string,unknown>|undefined):Promise<unknown>{
  const p=params||{},action=text(p.action,30);
+ if(action==='picsum')return picsumList(Number(page(p.page)),Number(size(p.size,24)));
  if(action==='bing')return api('/app/xtab/widgets/wallpapers/bing/list',undefined,undefined,{page:page(p.page),size:size(p.size,16)});
  if(action==='bingToday')return api('/app/xtab/widgets/wallpapers/bing/today');
  if(action==='wallhaven')return api('/app/xtab/widgets/wallpapers/wallhaven/list',undefined,undefined,{
@@ -57,7 +59,7 @@ export async function wallpaperService(params:Record<string,unknown>|undefined):
    raw:text(p.raw,5000),
    thumb:text(p.thumb,5000)
   };
-  if(!['custom','bing','wallhaven','color'].includes(body.source))throw new ApiError('壁纸来源无效',400);
+  if(!['custom','bing','wallhaven','picsum','color'].includes(body.source))throw new ApiError('壁纸来源无效',400);
   return api('/app/xtab/wallpapers/favorites',await token(),body);
  }
  if(action==='unfavorite'){
