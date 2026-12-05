@@ -1,0 +1,193 @@
+# 后端接口约定
+
+本文描述扩展需要的 HTTP 协议。服务端可使用任意语言、框架和存储方式实现，不依赖特定后端项目、模块或表结构。本地桌面、备忘录和文件备份无需服务端；登录与云同步需要实现认证及桌面接口，在线组件按需实现。
+
+## 基础约定
+
+- 使用 HTTPS。下文路径均相对于 API 根地址，JSON 请求使用 `Content-Type: application/json`。
+- 需要登录的接口使用 `Authorization: Bearer <token>`；服务端从令牌识别用户，不接受客户端指定数据归属用户。客户端不发送 cookie。
+- 除图片外，成功响应为 `{"code":200,"message":"成功","data":...}`。表格和示例中的响应结构均指外层 `data`，不能省略外层包装。
+- 错误响应为 `{"code":401,"message":"登录已过期","data":null}`。建议 HTTP 状态码与错误码一致；客户端也识别 HTTP 200 中非 200 的业务错误码。约定 400 参数错误、401 会话失效、403 无权限、404 不存在、409 同步冲突、429 限流、502/503 数据服务不可用。
+- 客户端请求超时为 15 秒，拒绝 HTTP 重定向。服务端应在此时间内返回结果或明确错误，不返回登录 HTML。
+- 网页版需支持指定站点的 CORS 预检：`GET`、`POST`、`OPTIONS`，允许 `Content-Type` 和 `Authorization` 请求头。按实际部署配置来源，勿依赖 cookie 登录。
+- 时间戳使用带时区的 ISO 8601 字符串；只有日期的字段使用 `YYYY-MM-DD`。缺失测量值用 `null`，不要用假数据或零代替。
+
+## 登录与退出
+
+| 方法与路径 | 请求 JSON | 响应 data |
+| --- | --- | --- |
+| `POST /app/auth/initialize` | `{}` | `{publicKey:string}` |
+| `POST /app/auth/sms/send` | `{phone:string}`，字段为密文 | `null` |
+| `POST /app/auth/sms/login` | `{phone:string,smsCode:string}`，每个字段分别加密 | 登录结果 |
+| `POST /app/auth/password-login` | `{username:string,password:string}`，每个字段分别加密 | 登录结果 |
+| `POST /app/auth/logout` | `{}`，携带 Bearer 令牌 | `null` |
+
+公钥使用 PEM 包装或纯 Base64 的 SPKI 格式。加密方式为 RSA-OAEP，摘要与 MGF1 摘要均为 SHA-256、空 label；各字段原文先编码为 UTF-8，加密后以 Base64 发送。私钥只保留在服务端。
+
+当前界面接受大陆 11 位手机号（`1[3-9]` 开头）、6 位短信验证码和最多 100 字符的密码。密码登录的 `username` 字段也是手机号。服务端负责输入校验、短信发送限流、验证码校验及一次性消费。短信验证成功后，未注册手机号创建账号，已注册手机号返回已有账号；密码登录不自动注册。
+
+登录结果示例（外层仍需 `code/message/data`）：
+
+```json
+{
+  "token": "opaque-session-token",
+  "userId": "user-123",
+  "nickname": "用户昵称",
+  "phone": "13800000000",
+  "role": "user"
+}
+```
+
+`token` 和 `userId` 必填，其他字段可省略。`userId` 应保持稳定，客户端用它区分各账号的本地配置；推荐字符串。退出接口需撤销对应会话。访客桌面独立保存在本机，不因登录自动覆盖账号桌面。
+
+## 桌面云同步
+
+两个接口均需要登录。
+
+### GET /app/xtab/desktop
+
+没有云端桌面时返回：
+
+```json
+{"revision":0,"schemaVersion":2,"snapshot":null,"updatedAt":null}
+```
+
+已有桌面时返回 `{revision:number,schemaVersion:2,snapshot:Desktop,updatedAt:string|null}`。`revision` 为 JavaScript 安全整数范围内的非负整数，有快照的版本大于 0。
+
+### POST /app/xtab/desktop
+
+请求为 `{baseRevision:number,schemaVersion:2,snapshot:Desktop}`。`baseRevision` 是客户端上次读取的云端版本；首次保存为 0。
+
+- 服务端必须原子比较版本并写入：匹配时保存快照，版本加 1；不匹配返回 HTTP 409，不能覆盖其他设备的修改。
+- 同一账号并发首次保存时，只能有一次成功；失败请求应返回 409。
+- 成功返回与 GET 相同的结构，版本和快照必须对应本次实际写入。客户端遇到 409 会重新 GET，由用户决定保留哪个版本。
+- 不能用客户端时间戳决定覆盖顺序，也不能把不同用户的数据合并。
+
+`Desktop` 的 v2 结构：
+
+```typescript
+type Json = null | boolean | number | string | Json[] | {[key:string]:Json};
+interface Desktop {
+  schemaVersion: 2;
+  baseConfig: Record<string, Json>;
+  navConfig: Record<string, Json>[];
+  storage: Record<string, Json>;
+  notes: Json[];
+}
+```
+
+`baseConfig` 保存桌面设置，`navConfig` 保存分组及图标，`storage` 保存允许同步的组件状态，`notes` 保存备忘录。字段须完整往返，不能仅保存布局或丢弃组件配置。
+
+完整有效示例见 [默认桌面快照](../src/itab-defaults.json)，校验规则及存储键白名单见 [快照模型](../src/native-model.ts) 的 `validateDesktop` 和 `STORAGE_KEYS`。实现其他语言的服务端时，应按这些规则校验：JSON 编码最大 1 MiB、最多 30 个分组、每组最多 200 个图标、全局唯一 ID、禁止嵌套文件夹、凭据字段及执行型 URL，并检查设置结构、便签内容和组件存储白名单。不要把示例中的字段替换成空对象后当作合法快照。
+
+客户端可读取并迁移历史 `schemaVersion:1`，兼容其结构的定义见 [旧快照模型](../src/model.ts)；新服务可仅接收 v2 写入。令牌、密码、验证码、本机附件及本地同步元数据不属于云端快照，本机壁纸地址会在上传前转换。
+
+## 在线组件接口（按需实现）
+
+以下接口除监控外均不要求登录。没有接入的数据源应返回明确错误或组件约定的不可用状态，不能生成示例新闻、天气或行情冒充结果。请求数量、超时、缓存及上游凭据由服务端控制。
+
+### 天气
+
+| 方法与路径 | 查询参数 | 响应 data |
+| --- | --- | --- |
+| `GET /app/xtab/widgets/weather/cities` | `q`：城市关键词，2–80 字符 | `{query,source,status,cities:City[]}`，最多 20 项 |
+| `GET /app/xtab/widgets/weather` | `latitude`、`longitude`：有效经纬度 | 天气对象 |
+
+`City` 字段：`id`、`name`、`admin1`、`country`、`countryCode`、`latitude`、`longitude`、`timezone`。名称和时区是字符串，经纬度是有限数字；时区使用 IANA 名称，例如 `Asia/Shanghai`。
+
+天气对象包含 `source`、`sourceUrl`、`license`、`status`（`ok` 或 `partial`）、`message`、`latitude`、`longitude`、`timezone`、`updatedAt`，以及：
+
+| 字段 | 内容 |
+| --- | --- |
+| `current` | `time, temperature, weatherCode, isDay, feelsLike, humidity, pressure, windSpeed, windDirection, precipitationAmount` |
+| `hourly` | 最多 24 项，每项 `time, temperature, weatherCode, isDay, precipitationProbability, windSpeed, windDirection` |
+| `forecast` | 最多 7 项，每项 `date, weatherCode, low, high, sunrise, sunset, windSpeed, precipitationProbability` |
+| `precipitation` | `{resolution:"hourly",hours:[{time,probability,amount}]}` |
+| `airQuality` | 缺少数据时为 `{value:null,status:"unavailable"}`，同时使用 `status:"partial"` 并说明原因 |
+
+`isDay` 为布尔值，`weatherCode` 为 WMO 天气代码；温度为摄氏度、风速 km/h、风向度数、湿度及降水概率为 0–100、气压 hPa、降水量 mm。
+
+### 汇率
+
+| 方法与路径 | 查询参数 | 响应 data |
+| --- | --- | --- |
+| `GET /app/xtab/widgets/exchange/rates` | `base`：基准币种；`symbols`：逗号分隔币种 | `{base,date,rates,source,status,updatedAt,refreshAfterSeconds}` |
+| `GET /app/xtab/widgets/exchange/history` | `base,currency,days`，days 为 1–366 | `{base,currency,source,status,updatedAt,resolution:"daily",points:[{timestamp,rate}]}` |
+
+币种使用大写代码。`rates` 为币种到正数汇率的映射，例如 `{"USD":0.14}`；含义是 **1 单位 base 可兑换多少目标货币**。历史 `rate` 也使用同一方向；客户端负责按组件需要反向展示。`date` 为实际数据日期，`updatedAt` 为取数时间。当前组件展示每日参考汇率，不将其标成实时交易报价或小时走势。
+
+### 英语词典
+
+`GET /app/xtab/widgets/dictionary?word=hello`，word 接受最多 60 字符的英语单词及连接符。响应 data 是数组：
+
+```json
+[
+  {
+    "word": "hello",
+    "phonetic": "həˈləʊ",
+    "phonetics": [],
+    "meanings": [
+      {
+        "partOfSpeech": "interjection",
+        "definitions": [
+          {"definition":"A greeting.","example":"Hello, friend!","synonyms":[],"antonyms":[]}
+        ],
+        "synonyms": [],
+        "antonyms": []
+      }
+    ],
+    "license": {"name":"实际许可名称","url":"https://provider.example/license"},
+    "sourceUrls": ["https://provider.example/word/hello"]
+  }
+]
+```
+
+以上仅为结构示例。实现时填写真实释义、许可和来源；缺少许可时可返回 `license:null`，不能伪造归属。当前前端的例句校验器限制来源域名，替换词典提供方时需同步检查组件的来源校验。没有结果返回 404；当前不需要实现音频代理。
+
+### 名画
+
+`GET /app/xtab/widgets/artworks` 返回 `{source,status,updatedAt,items:Artwork[]}`。
+
+`Artwork` 字段：`id`、`title`、`artist`、`date`、`medium`、`collection`、`credit`、`license`、`licenseURL`、`sourceURL`、`apiURL`、`image`。文字字段使用字符串，`id` 为稳定的数字标识（图片路径白名单仅接受数字 ID）。当前组件按公有领域藏品展示，服务端应提供对应真实授权及来源。
+
+`image` 为自有 API 的相对路径，例如 `/app/xtab/widgets/artworks/435882/image`。对应 `GET /app/xtab/widgets/artworks/{id}/image` 返回 `image/jpeg` 二进制，不包装 JSON，也不重定向到第三方域名。未找到图片返回 404。前端目前将未知图片宽高保持为 `null`。
+
+### 热搜
+
+| 方法与路径 | 查询参数 | 响应 data |
+| --- | --- | --- |
+| `GET /app/xtab/widgets/hot/categories` | 无 | `{status:"ok",data:Board[]}` |
+| `GET /app/xtab/widgets/hot/list` | `id`：榜单 ID；`size`：1–50，默认 50 | `{status,data:HotItem[],message,updatedAt,sourceUrl,refreshAfterSeconds}` |
+
+这里的 `data` 数组在业务对象内部，完整响应为 `{"code":200,"message":"成功","data":{"status":"ok","data":[...]}}`，不要少解包或多解包一层。
+
+- `Board`：`id,name,type,category,icon,status,message,sourceUrl`。名称、类型、分类均为字符串；`icon` 使用已打包资源路径或允许的图片 data URL，不能直接引用第三方图片。
+- `HotItem`：`id,index,title,link,hotValue`。`index` 是从 1 开始的排名，`hotValue` 为可直接展示的热度字符串，`link` 为可安全打开的 HTTP(S) 网页。
+- 目录中可用榜单 `status:"available"`，不可用为 `"unavailable"`。列表成功使用 `status:"ok"`；不可用时返回 `status:"unavailable",data:[],message:"具体原因",updatedAt:null`。
+- 保持用户订阅 ID 稳定：现有默认百度 `Jb0vmloB1G`、微博 `KqndgxeLl9`、抖音 `DpQvNABoNE`；知乎目录 ID 为 `zhihu`。可增加平台，但不能重用旧 ID 指向另一榜单。未知旧订阅应明确不可用。
+- `updatedAt` 表示实际取数时间，`sourceUrl` 标明原始平台；无法读取时不得继续把旧数据当作实时结果。
+
+### 服务器监控
+
+`GET /app/server/nodes` 需要 Bearer 令牌，仅返回当前账号有权读取的节点。响应 data 是数组，每项为：
+
+```json
+{"name":"服务器","online":true,"lastCpu":12.5,"lastMem":43.2,"lastDisk":61.0,"lastReportAt":"2026-12-05T08:00:00Z"}
+```
+
+利用率字段为 0–100 的数字或 `null`。不需要向扩展提供主机地址、密码或运维配置。当前原生组件最多展示前 8 个节点，脚本监控最多取前 50 个；未提供的历史及吞吐量保持为空。
+
+股票、赛事等尚无前端消费协议，不需要为了接入本扩展实现占位接口。新增能力时须先约定路径与字段，再添加宿主路由白名单。
+
+## 接入自己的服务地址
+
+当前构建默认使用 `https://api.ycwlsoft.com`，不是设置页可动态修改的地址。使用自己的后端时，至少同步调整：
+
+1. [src/auth.ts](../src/auth.ts) 的 `ORIGIN`：JSON 接口根地址。
+2. [src/native-widget-service.ts](../src/native-widget-service.ts) 的名画图片地址拼接；若更换数据提供方，还需核对其中固定的来源字段和组件校验器。
+3. [public/manifest.json](../public/manifest.json) 的 `host_permissions`，以及 CSP 的 `connect-src`、`img-src`、`media-src` 白名单。
+4. [native/builtin-runtime.js](../native/builtin-runtime.js) 的图片请求来源白名单，以及 [tools/prepare-native-widgets.mjs](../tools/prepare-native-widgets.mjs) 生成的组件页 CSP；运行 `node tools/prepare-native-widgets.mjs` 同步 `public/builtin/` 交付资源，不能只改生成文件。
+5. 服务端及网页部署层的 CORS / CSP：放行自己的网页来源及 API 域名，不使用任意来源通配。
+6. 更新与域名相关的测试断言，执行 `pnpm test` 和 `pnpm build`，重新加载扩展。
+
+组件内部的 `/api/...` 是本地桥接标识，不是要额外实现的 HTTP 接口；实际请求由宿主映射到本文的 `/app/...` 路径。请保持宿主白名单和脚本隔离，不通过开放任意 URL 代理完成适配。

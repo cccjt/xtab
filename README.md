@@ -1,6 +1,6 @@
 # xTab 新标签页
 
-Chrome / Edge Manifest V3 新标签页扩展，支持自定义桌面、网址分组、实用组件和 Markdown 备忘录。账号、备份与云同步使用云创未来服务。第三方资源来源与适配说明见 [NOTICE.md](NOTICE.md)。
+Chrome / Edge Manifest V3 新标签页扩展，支持自定义桌面、网址分组、实用组件和 Markdown 备忘录。账号与云同步通过 HTTP 接口接入，服务端可自行实现。第三方资源来源与适配说明见 [NOTICE.md](NOTICE.md)。
 
 官网：https://www.ycwlsoft.com/products/xtab
 
@@ -46,7 +46,7 @@ Compress-Archive -Path dist/* -DestinationPath artifacts/xtab-1.1.0.zip -Force
 - 自有账号登录、按用户隔离的桌面、完整便签和待办保存、版本冲突提示、JSON 备份及恢复副本。
 - 自动迁移上一版桌面的分组、网站、便签和待办，迁移前保留原数据。
 
-原版热搜、电影、AI、订阅支付、在线壁纸库等服务没有接入；新增原生天气等服务已有自有接口源码但尚未部署；相关内容显示不可用，不会伪造实时结果。组件目录提供本地可用项目，并非原版完整在线市场。网络内容、账号流程与原版存在这些明确差异，不能视为所有功能已经 1:1 完成。
+天气、汇率、词典、名画和热搜需要对应的后端接口；未提供数据时显示不可用。电影、AI、订阅支付、在线壁纸库等未提供完整在线服务。组件目录包含本地可用项目，具体接口范围见下文。
 
 本地上传壁纸按用户分别保存在浏览器 OPFS，只有本机可用；云端和导出备份使用内置壁纸替代本机文件地址。访客和账号桌面分开保存，登录后可主动导入访客桌面。令牌、密码、验证码、账号资料不进入快照。
 
@@ -54,9 +54,9 @@ Compress-Archive -Path dist/* -DestinationPath artifacts/xtab-1.1.0.zip -Force
 
 原版运行时在单独 iframe 文档中加载；其 localStorage 与便签表是每个页面独立的工作副本，只有通过父页和后台版本检查才能落盘。该同源 iframe 用于运行环境分隔，并非安全沙箱。
 
-所有业务接口统一经宿主 `src/auth.ts` 访问 `https://api.ycwlsoft.com/app/*`，禁止绝对 URL、路径穿越及 HTTP 重定向。新增在线能力必须先在 `ycwlsoft-java` 实现明确的 Controller 协议，再由宿主接入；不要转发原版路径，也不要加入任意 URL 代理。
+所有业务接口统一经宿主 `src/auth.ts` 访问 `https://api.ycwlsoft.com/app/*`，禁止绝对 URL、路径穿越及 HTTP 重定向。新增在线能力应先定义明确的 HTTP 接口协议，再由宿主接入；不要转发原版路径，也不要加入任意 URL 代理。
 
-原版股票直连、搜索联想、测速、JSONP、OSS 上传/取色/缩放、版本检查、访客签名、订阅支付传输实现已移除；原 axios 替换为明确报错的兼容入口。原版内容适配器只提供本地目录，iframe 的 fetch/XHR 只允许本地资源，安装包 CSP 再限制接口域名及脚本、图片、字体、媒体等出口。搜索和网站快捷方式仍可正常打开外部网页。
+原版股票直连、搜索联想、测速、JSONP、OSS 上传/取色/缩放、版本检查、访客签名、订阅支付传输实现已移除；原 axios 替换为明确报错的兼容入口。内容适配器提供本地目录，并通过宿主获取已接入的在线数据，iframe 的 fetch/XHR 只允许本地资源，安装包 CSP 再限制接口域名及脚本、图片、字体、媒体等出口。搜索和网站快捷方式仍可正常打开外部网页。
 
 补充的 54 张静态图片随扩展离线交付；未打包的动态图片使用本地占位。两款原在线字体使用本地替代；PDF 的原在线 CMap / 字体资源尚未接入，会明确报错。此清理不会把未接入的在线功能标记为已实现。
 
@@ -78,7 +78,7 @@ pnpm build
 
 已知未经修改的旧模板自动迁移，保留 ID、位置、尺寸、布局范围和原始数据；用户编辑过的脚本不覆盖。原生状态保存到 `config.nativeStorage`，每实例上限 256 KiB，整份桌面仍受 1 MiB 限制。书签目录、待办、笔记正文等进入快照；书籍文件和笔记附件仍为本机 IndexedDB 数据，不包含在云同步中。
 
-`native/builtin-widget.js` 为 Vue 宿主，`native/builtin-runtime.js` 为固定模块运行入口；`native/panda-vendor` 是本地适配的参考资源，`tools/prepare-native-widgets.mjs` 离线生成 `public/builtin`。原生 iframe 是可信同源模块，不是用户脚本沙箱。原生接口经 `native-widget-service.ts` / `native-monitor-service.ts` 转到自有 Java 服务。
+`native/builtin-widget.js` 为 Vue 宿主，`native/builtin-runtime.js` 为固定模块运行入口；`native/panda-vendor` 是本地适配的参考资源，`tools/prepare-native-widgets.mjs` 离线生成 `public/builtin`。原生 iframe 是可信同源模块，不是用户脚本沙箱。原生接口经 `native-widget-service.ts` / `native-monitor-service.ts` 转到配置的后端服务。
 
 以下源码编辑能力仅针对自定义脚本：
 
@@ -93,30 +93,29 @@ pnpm build
 - 这是桌面卡片脚本能力，不是完整油猴运行环境；不支持其他网页注入、`@match`、`@require`、`GM_xmlhttpRequest` 或扩展 API。脚本不接收账号令牌及父页存储，业务接口仍由宿主接入自有后端。
 - 运行页使用无同源权限的独立 iframe 和 Manifest sandbox，CSP 禁止 fetch/XHR、外部资源及嵌套框架。脚本仍是可执行代码，没有 CPU/内存配额；死循环或大量分配可能卡住页面，当前尚未验证真实扩展下的进程隔离。
 
-自定义源码和存储沿用现有桌面快照/备份；原生在线组件新增 `/app/xtab/widgets/*` 接口。真实扩展安装及账号云同步联调尚未完成。沙箱约定参见 [Chrome Manifest sandbox](https://developer.chrome.com/docs/extensions/reference/manifest/sandbox)。
+自定义源码和存储沿用现有桌面快照/备份；原生在线组件使用 `/app/xtab/widgets/*` 接口。沙箱约定参见 [Chrome Manifest sandbox](https://developer.chrome.com/docs/extensions/reference/manifest/sandbox)。
 
-## 自有后端
+## 后端接口
 
-**唯一后端为同级 `ycwlsoft-java`**。Controller 位于 `app` 模块，Entity / Mapper / Service 位于 `account` 模块，由既有 `server` 聚合启动。扩展目录不维护第二套 Java 源码；此前用于交付的六个重复副本已核对一致后移除。
+服务端可使用任意语言、框架和数据库实现，只需遵守 [后端接口约定](docs/backend-api.md)。本地桌面与文件备份不依赖服务端；在线能力按需接入。
 
-扩展只访问 `https://api.ycwlsoft.com`。认证沿用 `/app/auth/*`，RSA-OAEP SHA-256；普通用户可登录，管理员沿用已有客户端限制。
+| 能力 | 需要实现的接口 |
+| --- | --- |
+| 注册、登录与退出 | `POST /app/auth/initialize`、`/app/auth/sms/send`、`/app/auth/sms/login`、`/app/auth/password-login`、`/app/auth/logout` |
+| 桌面云同步 | `GET /app/xtab/desktop`、`POST /app/xtab/desktop` |
+| 天气、汇率、词典、名画、热搜 | 按需实现 `/app/xtab/widgets/*` 对应接口 |
+| 服务器监控 | `GET /app/server/nodes`，需要登录 |
 
-新增 `GET/POST /app/xtab/desktop`：服务端从登录态确定用户，POST 携带 `baseRevision` 并执行条件更新，版本不符返回 409。新增实体 `home_tab_desktop` 使用项目现有自动建表机制，每个用户一行，快照最大 1 MiB。协议支持旧版 schemaVersion=1 和原版结构 schemaVersion=2；新增 v2 校验与扩展保持一致。
-
-**后端源码已写入并编译，尚未部署。** 正式启用云同步需要按现有流程部署后端，启动时创建新表，再用普通用户完成真实双设备联调。当前没有启动连接生产库的后端，也没有创建新表或写入生产业务数据。上线前扩展仍可离线使用；未部署时同步会显示接口错误并保留本地修改。
-
-旧模块核查：原目录没有旧源码；生产库只读查询没有发现名称含 `xtab` / `newtab` 的表。无可删除目标，没有执行 DROP 或数据删除；保留 `xtab_config` 退役保护及共用账号、云盘。
+文档包含请求参数、响应结构、RSA 加密约定、同步版本冲突处理、组件数据格式和更换 API 地址的方法，不要求使用特定服务端工程或表结构。
 
 ## 目录与验证
 
 - `src/`：原版宿主、v2 模型、旧格式迁移、后台消息协调、认证和同步。
 - `public/`：Manifest、图标、参考前端与本地静态目录。
 - `tests/`：快照验证、同步策略、后台协调器和加密测试。
-- `tools/`：资源生成、只读旧表核查、无数据库的 Java 校验用例。
+- `tools/`：资源生成与验证工具。
 - `docs/verification.md`：实际检查结果和未覆盖事项。
 
 开发 API 参考：[Chrome Service Worker](https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/basics)、[Chrome Storage](https://developer.chrome.com/docs/extensions/reference/api/storage)。
-
-工作区旧版残留检查见 [核查记录](docs/legacy-audit.md)。
 
 迁移保护补充：有自定义词库、旧书本文本/页码、旧棋局等无法等价转换的数据时，保留该旧脚本实例；新添加的内置组件仍为原生。快捷链接、书签及当日木鱼计数已映射到原生存储。
