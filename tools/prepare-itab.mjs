@@ -1,5 +1,6 @@
 import {patchBranding} from './patch-branding.mjs';
 import {patchAccountSettings} from './patch-account-settings.mjs';
+import {patchAppearanceSettings} from './patch-appearance-settings.mjs';
 import {patchItabNotes} from './patch-itab-notes.mjs';
 import {patchItabWeather} from './patch-itab-weather.mjs';
 import {patchItabTopsearch} from './patch-itab-topsearch.mjs';
@@ -152,3 +153,4 @@ await patchItabNotes(target);
 // 最后统一产品展示，保留历史兼容协议和第三方许可。
 await patchBranding(target);
 await patchAccountSettings(target);
+await patchAppearanceSettings(target);

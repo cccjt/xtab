@@ -1,0 +1,3 @@
+/* 合并页沿用设置面板的卡片、字号及滚动区域，仅补充分区间距。 */
+.xtab-appearance-settings{display:flex;flex-direction:column;gap:24px}
+.xtab-appearance-title{margin:0 0 10px 12px;font-size:13px;font-weight:400;color:var(--d-main)}
