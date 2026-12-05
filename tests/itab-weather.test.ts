@@ -83,6 +83,8 @@ it('详情首次渲染及空数据可渲染，单个图标和温度条必须作�
  data.hourly=[{fxTime:'21时',temp:18,pop:20,windSpeed:12,iconSrc:'',text:'晴'},{fxTime:'22时',temp:17,pop:30,windSpeed:9,iconSrc:'',text:'晴'}];
  const hourly=JSON.stringify(render());
  expect(hourly).toContain('wx-metric-tabs');
+ expect(hourly).toContain('前几小时');expect(hourly).toContain('后几小时');
+ expect(hourly).toContain('前几小时');expect(hourly).toContain('后几小时');
  expect(hourly).toContain('"boundaryGap":true');
  expect(hourly).toContain('"label":{"show":true');
  expect(hourly).toContain('"left":0,"right":0');

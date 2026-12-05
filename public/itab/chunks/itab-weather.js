@@ -10,7 +10,7 @@ import WidgetMoveHandle from './widget-move-handle.js';
 
 const Weather=asyncComponent(()=>preload(()=>import('./icon-1sUqpUZr.js'),['assets/icon-DOYfpMb0.css']));
 // 卡片与详情共用局部样式，不依赖先打开详情才能修正预报布局。
-if(!document.querySelector('link[data-weather-detail]')){const link=document.createElement('link');link.rel='stylesheet';link.href='/itab/assets/xtab-weather.css?v=00cae29f';link.dataset.weatherDetail='';document.head.append(link);}
+if(!document.querySelector('link[data-weather-detail]')){const link=document.createElement('link');link.rel='stylesheet';link.href='/itab/assets/xtab-weather.css?v=bd3a53c9';link.dataset.weatherDetail='';document.head.append(link);}
 export default {props:{data:Object,preview:Boolean},setup(props){
  const anchor=ref(),hovered=ref(false);
  // 首次回到原版时沿用旧组件保存的城市，不覆盖已经在原版选定的城市或原始数据。
