@@ -29,7 +29,7 @@ const dayName=(day,index)=>index===0?'今天':index===1?'明天':index===2?'后�
 
 export default {setup(){
  const shared=useWeather(),weather=ref(shared.value),recent=ref(shared.value.recentCities||recentWeatherCities([],shared.value)),busy=ref(false),error=ref(''),cities=ref([]),search=ref(false),query=ref(''),searching=ref(false),metric=ref('temp'),offset=ref(0),hourWidth=ref(980),hourHost=ref(),cityAnchor=ref(),cityInput=ref();
- let request=0,searchRequest=0,timer,observer,disposed=false,dragStartX=null,wheelDelta=0,wheelAt=0;
+ let request=0,searchRequest=0,timer,observer,disposed=false,dragStartX=null,wheelDelta=0,wheelAt=0,sliding=false;
  // 结果只提交给仍处于当前城市的请求；切换失败时保留原城市及原数据。
  async function load(location,force=false,automatic){
   const id=++request;busy.value=true;error.value='';
@@ -49,7 +49,25 @@ export default {setup(){
  function outside(event){if(search.value&&!cityAnchor.value?.contains(event.target))search.value=false;}
  function escape(event){if(search.value&&event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();search.value=false;cityAnchor.value?.querySelector('button')?.focus();}}
  // 轻滑动与箭头同粒度：一次翻一组可见小时，位移不足 28px 视为点击。
- function page(step){const count=Math.max(4,Math.floor(hourWidth.value/61)),maxOffset=Math.max(0,(weather.value?.hourly||[]).length-count);offset.value=Math.max(0,Math.min(maxOffset,offset.value+step));}
+ function page(step){
+  const count=Math.max(4,Math.floor(hourWidth.value/61)),maxOffset=Math.max(0,(weather.value?.hourly||[]).length-count),next=Math.max(0,Math.min(maxOffset,offset.value+step));
+  if(next===offset.value)return;
+  const host=hourHost.value;
+  if(!host||sliding){offset.value=next;return;}
+  // 旧内容轻微滑出，换页后从反方向滑入，滚轮与箭头都有位移感。
+  const direction=next>offset.value?-1:1;
+  sliding=true;
+  host.style.transition='transform .16s ease,opacity .16s ease';
+  host.style.transform=`translateX(${direction*24}px)`;host.style.opacity='.35';
+  setTimeout(()=>{
+   offset.value=next;
+   host.style.transition='none';host.style.transform=`translateX(${-direction*24}px)`;host.style.opacity='.35';
+   requestAnimationFrame(()=>{
+    host.style.transition='transform .2s cubic-bezier(.22,.61,.36,1),opacity .2s ease';host.style.transform='translateX(0)';host.style.opacity='1';
+    setTimeout(()=>{sliding=false;},210);
+   });
+  },160);
+ }
  function dragStart(event){if(event.pointerType==='mouse'&&event.button!==0)return;dragStartX=event.clientX;}
  function dragEnd(event){if(dragStartX===null)return;const delta=event.clientX-dragStartX;dragStartX=null;if(Math.abs(delta)<28)return;page(delta<0?Math.max(4,Math.floor(hourWidth.value/61)):-Math.max(4,Math.floor(hourWidth.value/61)));}
  // 滚轮按小时平移：累计 40px 走一格，静止 240ms 后重新计步。
@@ -88,7 +106,7 @@ export default {setup(){
   const background=weatherBackground(now.cond_code,data.moment);
   // 顶部实况摘要：空气质量描述、风力文案、七日高低温曲线。
   const airNote=(()=>{const n=Number(data.air_now_city?.aqi);if(!Number.isFinite(n))return '';if(n<=50)return '空气质量令人满意，基本无空气污染。';if(n<=100)return '空气质量可接受，但某些污染物可能对极少数异常敏感人群健康有较弱影响。';if(n<=150)return '易感人群症状有轻度加剧，健康人群出现刺激症状。';if(n<=200)return '进一步加剧易感人群症状，可能对健康人群心脏、呼吸系统有影响。';return '心脏病和肺病患者症状显著加剧，运动耐受力降低。';})();
-  const windText=[now.wind_dir,now.wind_sc||(now.windSpeed!=null?Math.round(now.windSpeed)+' km/h':null)].filter(Boolean).join(' ');
+  const windText=[now.wind_dir,now.wind_sc!=null?now.wind_sc+'级':(now.windSpeed!=null?Math.round(now.windSpeed)+' km/h':null)].filter(Boolean).join(' ');
   const highs=days.map(day=>typeof day.tmp_max==='number'?day.tmp_max:null),lows=days.map(day=>typeof day.tmp_min==='number'?day.tmp_min:null),weekValues=[...highs,...lows].filter(value=>value!==null);
   const weekChart={animation:false,grid:{left:0,right:0,top:22,bottom:22},xAxis:{type:'category',boundaryGap:true,data:days.map((day,index)=>dayName(day,index)),axisLine:{show:false},axisTick:{show:false},axisLabel:{show:false}},yAxis:{type:'value',show:false,scale:true,min:weekValues.length?Math.min(...weekValues)-2:0,max:weekValues.length?Math.max(...weekValues)+2:1},series:[{type:'line',data:highs,connectNulls:true,clip:false,symbol:'circle',symbolSize:5,lineStyle:{width:1.6,color:'rgba(255,255,255,.92)'},itemStyle:{color:'#fff'},label:{show:true,position:'top',distance:6,color:'#fff',fontSize:12,fontWeight:500,formatter:point=>point.value==null?'':Math.round(point.value)+'°'}},{type:'line',data:lows,connectNulls:true,clip:false,symbol:'circle',symbolSize:5,lineStyle:{width:1.6,color:'rgba(255,255,255,.6)'},itemStyle:{color:'#fff'},label:{show:true,position:'bottom',distance:6,color:'rgba(255,255,255,.86)',fontSize:12,fontWeight:500,formatter:point=>point.value==null?'':Math.round(point.value)+'°'}}]};
   // 城市标题使用标准链接，在新标签页搜索当前城市并隔离来源窗口。
@@ -123,7 +141,7 @@ export default {setup(){
     days.length?h('div',{class:'wx-week-body'},[
      h('div',{class:'wx-week-head',style:{gridTemplateColumns:`repeat(${days.length},minmax(0,1fr))`}},days.map((day,index)=>h('div',{class:['wx-week-col',index===0?'is-today':'']},[h('b',dayName(day,index)),h('span',{class:'wx-week-date'},String(day.date||'').slice(5).replace('-','/')),h('span',{class:'wx-week-cond'},[image(day.iconSrc,day.cond_txt_d),h('span',day.cond_txt_d||'—')])]))),
      h(Chart,{class:'wx-chart wx-week-chart',style:{height:'150px',width:'100%'},autoresize:true,option:weekChart,'update-options':{notMerge:true}}),
-     h('div',{class:'wx-week-wind',style:{gridTemplateColumns:`repeat(${days.length},minmax(0,1fr))`}},days.map(day=>h('span',[icon(Wind,12),day.wind_sc||'—'])))
+     h('div',{class:'wx-week-wind',style:{gridTemplateColumns:`repeat(${days.length},minmax(0,1fr))`}},days.map(day=>h('span',day.wind_sc==null?'—':day.wind_sc+'级')))
     ]):h('p',{class:'wx-empty'},'暂无多日预报')
    ]),
   ]);
