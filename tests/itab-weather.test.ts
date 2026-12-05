@@ -74,11 +74,18 @@ it('详情首次渲染及空数据可渲染，单个图标和温度条必须作�
  };
  const shared={value:data},write=vi.fn();
  const sandbox=vm.createContext({vnode,ref:(value:any)=>({value}),mounted:()=>{},unmounted:()=>{},register:()=>{},Line:'Line',Grid:'Grid',Canvas:'Canvas',Chart:'Chart',useWeather:()=>shared,storage:{set:write},clearTimeout,document:{querySelector:()=>true},compactTemperature,temp:compactTemperature,temperatureRange,recentWeatherCities,weatherBackground:(code:any,moment:any)=>code?'weather-rain_'+(moment||'d'):''});
- for(const name of ['MapPin','Refresh','Search','Close','Calendar','Clock','Left','Right','Droplet','Eye','Thermometer','Gauge','Wind','Sunrise','Sunset','Drops'])sandbox[name]=name;
+ for(const name of ['MapPin','Refresh','Search','Close','Calendar','Clock','Left','Right','Droplet','Eye','Thermometer','Gauge','Wind','Sunrise','Sunset','Drops','Cloud'])sandbox[name]=name;
  vm.runInContext(fs.readFileSync('native/weather-detail.js','utf8').replace(/^import .*;\r?\n/gm,'').replace('export default','globalThis.Detail='),sandbox);
  const render=sandbox.Detail.setup(),result=render();
  expect(result.props.class).toBe('wx-detail weather-rain_n');
  expect(JSON.stringify(result)).toContain('wx-range');
+ // 逐小时为单块折线：图标指标切换、数值标在点上、点与列中心对齐。
+ data.hourly=[{fxTime:'21时',temp:18,pop:20,windSpeed:12,iconSrc:'',text:'晴'},{fxTime:'22时',temp:17,pop:30,windSpeed:9,iconSrc:'',text:'晴'}];
+ const hourly=JSON.stringify(render());
+ expect(hourly).toContain('wx-metric-tabs');
+ expect(hourly).toContain('"boundaryGap":true');
+ expect(hourly).toContain('"label":{"show":true');
+ expect(hourly).toContain('"left":0,"right":0');
  expect(JSON.stringify(result)).toContain('暂无逐小时预报');
  expect(JSON.stringify(result)).not.toContain('wx-location-icon');
  data.autoLocate=true;data.location.isAuto=true;

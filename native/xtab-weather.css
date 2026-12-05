@@ -92,3 +92,17 @@
 .wx-auto-location{color:#c3cad6}.wx-auto-location button{background:#ffffff2e}
 .wx-city-link:hover{color:#8ec5ff}
 .wx-detail ::-webkit-scrollbar-thumb{background:#ffffff40}
+
+/* 逐小时预报改为单块折线：左侧标题、右侧图标指标，数值直接标在点上。 */
+.wx-hourly{padding:18px 20px}
+.wx-hourly-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.wx-hourly-head h3{font-size:14px;font-weight:600;display:flex;align-items:center;gap:7px;margin:0}
+.wx-detail .wx-metric-tabs{display:flex;gap:2px;padding:3px;border-radius:13px;background:#ffffff14;border:1px solid #ffffff1f}
+.wx-detail .wx-metric-tabs button{width:34px;height:26px;padding:0;border:0;border-radius:9px;background:transparent;color:#c3cad6;line-height:0}
+.wx-detail .wx-metric-tabs button:hover{background:#ffffff1a;color:#fff}
+.wx-detail .wx-metric-tabs button.active{background:#ffffff2e;color:#fff}
+.wx-hourly .wx-hours{margin:14px 0 2px;font-size:12px}
+.wx-hourly .wx-hours>div{gap:7px}
+.wx-hourly .wx-hours span{color:#cfd6e2}
+.wx-hourly .wx-hours img{width:24px;height:24px}
+.wx-hourly .wx-chart{border-top:0;margin-top:0}

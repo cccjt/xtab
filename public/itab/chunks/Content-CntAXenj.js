@@ -10,18 +10,16 @@ import {I as Search} from './IconSearch-Coz0_PzW.js';
 import {I as Close} from './IconX-DJVZ_F96.js';
 import {I as Calendar} from './IconCalendar-C86Ov0Aj.js';
 import {I as Clock} from './IconClockHour3-gYzg9k1R.js';
-import {I as Left} from './IconChevronLeft-C0mOdawt.js';
-import {I as Right} from './IconChevronRight-ML1sMPDY.js';
 import {I as Droplet} from './IconDropletFilled-hjPKTIfL.js';
 import {I as Eye} from './IconEye-0Q538NDI.js';
-import {Thermometer,Gauge,Wind,Sunrise,Sunset,Drops} from './weather-ui-icons.js';
+import {Thermometer,Gauge,Wind,Sunrise,Sunset,Drops,Cloud} from './weather-ui-icons.js';
 import {ae as register,aw as Chart,ar as Line,as as Grid,at as Canvas} from './vendor-echarts-C6JVX30v.js';
 
 register([Line,Grid,Canvas]);
 // 交付包导出的是 createVNode；对文本和子节点提供 h 的两参数重载。
 function h(type,props,children){return typeof props==='string'||typeof props==='number'||Array.isArray(props)?vnode(type,null,props):vnode(type,props,children?.__v_isVNode?[children]:children);}
 // 样式单独加载，独立应用页和桌面弹窗使用同一份实现。
-if(!document.querySelector('link[data-weather-detail]')){const link=document.createElement('link');link.rel='stylesheet';link.href='/itab/assets/xtab-weather.css?v=039a0306';link.dataset.weatherDetail='';document.head.append(link);}
+if(!document.querySelector('link[data-weather-detail]')){const link=document.createElement('link');link.rel='stylesheet';link.href='/itab/assets/xtab-weather.css?v=00cae29f';link.dataset.weatherDetail='';document.head.append(link);}
 const icon=(component,size=16)=>h(component,{size,'stroke-width':1.5,'aria-hidden':true});
 const image=(src,label,className='')=>h('img',{src:src||'/builtin/weather-icons/not-available.svg',alt:label||'',class:className});
 const show=(value,unit='')=>value==null||value==='—'?'—':`${value}${unit}`;
@@ -65,8 +63,9 @@ export default {setup(){
  return ()=>{
   const data=weather.value||{},now=data.now||{},location=data.location||{},days=(data.daily_forecast||[]).slice(0,7),today=days[0]||{},hours=data.hourly||[];
   const count=Math.max(4,Math.floor(hourWidth.value/61)),maxOffset=Math.max(0,hours.length-count),start=Math.min(offset.value,maxOffset),visible=hours.slice(start,start+count);
-  const unit=metric.value==='temp'?'°':metric.value==='pop'?'%':' km/h',values=visible.map(item=>typeof item[metric.value]==='number'?item[metric.value]:null),valid=values.filter(v=>v!==null);
-  const chart={animation:false,grid:{left:30,right:30,top:12,bottom:0},xAxis:{type:'category',show:false,boundaryGap:false,data:visible.map(hour=>hour.fxTime)},yAxis:{type:'value',show:false,min:valid.length?Math.min(...valid)-2:0,max:valid.length?Math.max(...valid)+2:1},series:[{type:'line',data:values,connectNulls:false,symbol:'circle',symbolSize:3,lineStyle:{width:1.8,color:'#b47317'},itemStyle:{color:'#b47317'},areaStyle:{color:'rgba(180,115,23,.12)'}}]};
+  const unit=metric.value==='temp'?'°':metric.value==='pop'?'%':'',values=visible.map(item=>typeof item[metric.value]==='number'?item[metric.value]:null),valid=values.filter(v=>v!==null);
+  // 温度/降水/风速共用一条折线：数值直接标在点上，图标与时间由 DOM 网格对齐。
+  const chart={animation:false,grid:{left:0,right:0,top:26,bottom:6},xAxis:{type:'category',boundaryGap:true,data:visible.map(hour=>hour.fxTime),axisLine:{show:false},axisTick:{show:false},axisLabel:{show:false}},yAxis:{type:'value',show:false,scale:true,min:valid.length?Math.min(...valid)-(metric.value==='temp'?1:0):0,max:valid.length?(Math.max(...valid)===Math.min(...valid)?Math.max(...valid)+1:Math.max(...valid)+(metric.value==='temp'?1:0)):1},series:[{type:'line',data:values,connectNulls:false,clip:false,symbol:'circle',symbolSize:5,lineStyle:{width:1.6,color:'rgba(255,255,255,.9)'},itemStyle:{color:'#fff',borderColor:'rgba(15,20,30,.65)',borderWidth:1},label:{show:true,position:'top',distance:8,color:'#fff',fontSize:12,fontWeight:500,formatter:point=>point.value==null?'':Math.round(point.value)+unit},emphasis:{disabled:true}}]};
   const updated=data.updateTime?new Intl.DateTimeFormat('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(data.updateTime):'—';
   // 详情沿用卡片同一套天气背景类，昼夜由天气数据自身的 moment 决定。
   const background=weatherBackground(now.cond_code,data.moment);
@@ -79,8 +78,15 @@ export default {setup(){
      h('div',{class:'wx-sun'},[h('span',[icon(Sunrise,14),'日出 ',h('b',data.sun?.rise||'—')]),h('span',[icon(Sunset,14),'日落 ',h('b',data.sun?.set||'—')])])]),
     h('section',{class:'wx-daily wx-panel'},[h('div',{class:'wx-section-title'},[h('h3',[icon(Calendar,15),'多日预报']),h('span','最低 / 最高')]),days.length?h('div',days.map((day,index)=>{const range=temperatureRange(day,days);return h('div',{class:'wx-day'},[h('b',dayName(day,index)),image(day.iconSrc,day.cond_txt_d),h('span',{class:'wx-condition',title:day.cond_txt_d},day.cond_txt_d),h('span',{class:'wx-low'},show(temp(day.tmp_min),'°')),h('span',{class:'wx-range'},range?h('i',{style:{left:range.left+'%',width:range.width+'%'}}):null),h('strong',show(temp(day.tmp_max),'°'))]);})):h('p',{class:'wx-empty'},'暂无多日预报')])
    ]),
-   h('section',{class:'wx-hourly wx-panel'},[h('div',{class:'wx-section-title'},[h('h3',[icon(Clock,15),'逐小时预报']),h('div',{class:'wx-hourly-actions'},[h('div',{class:'wx-tabs',role:'tablist','aria-label':'预报指标'},[['temp','气温'],['pop','降水概率'],['windSpeed','风速']].map(([value,label])=>h('button',{type:'button',role:'tab','aria-selected':metric.value===value,class:metric.value===value?'active':'',onClick:()=>metric.value=value},label))),button('前一组预报',Left,()=>offset.value=Math.max(0,start-count),{disabled:start===0}),button('后一组预报',Right,()=>offset.value=Math.min(maxOffset,start+count),{disabled:start>=maxOffset})])]),
-    h('div',{ref:hourHost,class:'wx-hours-host'},visible.length?[h('div',{class:'wx-hours',style:{gridTemplateColumns:`repeat(${visible.length},minmax(0,1fr))`}},visible.map((hour,index)=>h('div',[h('span',hour.fxTime),image(hour.iconSrc,hour.text),h('b',show(values[index]===null?null:Math.round(values[index]),unit))]))),h(Chart,{class:'wx-chart',style:{height:'74px',width:'100%'},autoresize:true,option:chart,'update-options':{notMerge:true}})]:h('p',{class:'wx-empty'},busy.value?'正在加载逐小时预报…':'暂无逐小时预报'))])
+   h('section',{class:'wx-hourly wx-panel'},[
+    h('div',{class:'wx-hourly-head'},[
+     h('h3',[icon(Clock,16),'天气状况']),
+     h('div',{class:'wx-metric-tabs',role:'tablist','aria-label':'预报指标'},[['temp',Cloud,'气温'],['pop',Droplet,'降水概率'],['windSpeed',Wind,'风速']].map(([value,Component,label])=>h('button',{type:'button',role:'tab',title:label,'aria-label':label,'aria-selected':metric.value===value,class:metric.value===value?'active':'',onClick:()=>metric.value=value},[icon(Component,16)])))
+    ]),
+    h('div',{ref:hourHost,class:'wx-hours-host'},visible.length?[
+     h('div',{class:'wx-hours',style:{gridTemplateColumns:`repeat(${visible.length},minmax(0,1fr))`}},visible.map(hour=>h('div',[h('span',hour.fxTime),image(hour.iconSrc,hour.text)]))),
+     h(Chart,{class:'wx-chart',style:{height:'92px',width:'100%'},autoresize:true,option:chart,'update-options':{notMerge:true}})
+    ]:h('p',{class:'wx-empty'},busy.value?'正在加载逐小时预报…':'暂无逐小时预报'))])
   ]);
  };
 }};
