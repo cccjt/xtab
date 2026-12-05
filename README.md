@@ -2,6 +2,8 @@
 
 Chrome / Edge Manifest V3 新标签页扩展，支持自定义桌面、网址分组、实用组件和 Markdown 备忘录。账号、备份与云同步使用云创未来服务。第三方资源来源与适配说明见 [NOTICE.md](NOTICE.md)。
 
+官网：https://www.ycwlsoft.com/products/xtab
+
 ## 安装与运行
 
 1. 在 Chrome 的 `chrome://extensions` 或 Edge 的 `edge://extensions` 开启开发者模式。
