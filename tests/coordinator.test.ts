@@ -1,15 +1,55 @@
 import {beforeEach,afterEach,describe,it,expect,vi} from 'vitest';
 import {createDesktop} from '../src/native-model';
+import {withoutNotes} from '../src/notes-sync';
 import {createDesktop as legacyDesktop} from '../src/model';
-const fixtures=vi.hoisted(()=>({store:new Map<string,unknown>(),api:vi.fn(),login:vi.fn(),beforeWrite:vi.fn()}));
+const fixtures=vi.hoisted(()=>({store:new Map<string,unknown>(),api:vi.fn(),notesApi:vi.fn(),login:vi.fn(),beforeWrite:vi.fn()}));
 vi.mock('../src/storage',async importOriginal=>({...await importOriginal<object>(),readStore:async(key:string)=>structuredClone(fixtures.store.get(key)),writeStore:async(key:string,value:unknown)=>{await fixtures.beforeWrite(key);fixtures.store.set(key,structuredClone(value));}}));
-vi.mock('../src/auth',async importOriginal=>({...await importOriginal<object>(),api:fixtures.api,login:fixtures.login}));
+vi.mock('../src/auth',async importOriginal=>({...await importOriginal<object>(),api:(...args:unknown[])=>args[0]==='/app/xtab/notes'?fixtures.notesApi(...args):fixtures.api(...args),login:fixtures.login}));
 /** 每个用例独立模拟持久层和网络，避免真实账号或生产写入。 */
-beforeEach(()=>{vi.resetModules();vi.useFakeTimers();fixtures.store.clear();fixtures.api.mockReset();fixtures.login.mockReset();fixtures.beforeWrite.mockReset();vi.stubGlobal('chrome',{alarms:{create:vi.fn().mockResolvedValue(undefined)}});});
+beforeEach(()=>{vi.resetModules();vi.useFakeTimers();fixtures.store.clear();fixtures.api.mockReset();fixtures.notesApi.mockReset();fixtures.notesApi.mockImplementation(async(_path:string,_token:string,body?:{notes:unknown[]})=>({revision:body?1:0,notes:body?.notes||[]}));fixtures.login.mockReset();fixtures.beforeWrite.mockReset();vi.stubGlobal('chrome',{alarms:{create:vi.fn().mockResolvedValue(undefined)}});});
 afterEach(()=>{vi.clearAllTimers();vi.useRealTimers();vi.unstubAllGlobals();});
 /** 构造与现有后端一致的会话形状。 */
 function session(){fixtures.store.set('session',{token:'test-only',profile:{userId:'42',nickname:'测试用户'}});}
 describe('后台协调器',()=>{
+ it('只改备忘录在 3 秒后只提交独立接口，关闭可以提前补交',async()=>{
+  session();const snapshot=createDesktop();snapshot.notes=[{id:'memo',title:'测试',content:'原内容'}];
+  fixtures.store.set('user:42',{snapshot,version:1,baseRevision:1,dirty:false,notesSync:{initialized:true,baseRevision:1,dirty:false}});
+  fixtures.api.mockResolvedValue({revision:1,schemaVersion:2,snapshot:withoutNotes(createDesktop())});
+  fixtures.notesApi.mockResolvedValueOnce({revision:1,notes:snapshot.notes}).mockImplementationOnce(async(_p,_t,body)=>({revision:2,notes:body.notes}));
+  const {dispatch}=await import('../src/coordinator');const edited=structuredClone(snapshot);edited.notes=[{id:'memo',title:'测试',content:'最新正文'}];
+  await dispatch({type:'save',key:'user:42',version:1,desktop:edited});
+  expect((fixtures.store.get('user:42') as any).dirty).toBe(false);expect((fixtures.store.get('user:42') as any).notesSync.dirty).toBe(true);
+  await vi.advanceTimersByTimeAsync(2999);expect(fixtures.notesApi).not.toHaveBeenCalled();
+  await dispatch({type:'exit',key:'user:42'});
+  expect(fixtures.api.mock.calls.every(call=>call[2]===undefined)).toBe(true);
+  expect(fixtures.notesApi.mock.calls[1][2].notes).toEqual(edited.notes);
+  expect((await dispatch({type:'load'})).document.dirty).toBe(false);
+ });
+ it('独立接口不可用时不清除旧云端正文，也不假报迁移成功',async()=>{
+  session();const snapshot=createDesktop();snapshot.notes=[{id:'memo',title:'旧数据',content:'不能丢失'}];
+  fixtures.store.set('user:42',{snapshot,version:1,baseRevision:1,dirty:true});
+  fixtures.api.mockResolvedValue({revision:1,schemaVersion:2,snapshot});fixtures.notesApi.mockRejectedValue(Error('not deployed'));
+  const {dispatch}=await import('../src/coordinator');const result=await dispatch({type:'sync'});
+  expect(result.document.snapshot.notes).toEqual(snapshot.notes);expect(result.document.notesSync?.initialized).toBe(false);
+  expect(fixtures.api).toHaveBeenCalledTimes(1);expect(result.document.dirty).toBe(true);
+ });
+ it('旧云端正文迁移确认后才清理桌面内容，配置拉取不覆盖独立正文',async()=>{
+  session();const cloud=createDesktop();cloud.notes=[{id:'memo',title:'旧数据',content:'旧云端正文'}];
+  fixtures.api.mockResolvedValueOnce({revision:1,schemaVersion:2,snapshot:cloud}).mockImplementationOnce(async(_p,_t,body)=>({revision:2,schemaVersion:2,snapshot:body.snapshot}));
+  const {dispatch}=await import('../src/coordinator');const result=await dispatch({type:'sync'});
+  expect(result.document.snapshot.notes).toEqual(cloud.notes);expect(result.document.notesSync?.initialized).toBe(true);
+  expect(fixtures.notesApi.mock.calls[1][2].notes).toEqual(cloud.notes);expect(fixtures.api.mock.calls[1][2].snapshot.notes).toEqual([]);
+ });
+ it('备忘录冲突选择云端不会替换本机布局',async()=>{
+  session();const snapshot=createDesktop();snapshot.navConfig[0].name='本机布局';snapshot.notes=[{id:'memo',title:'测试',content:'本机正文'}];
+  fixtures.store.set('user:42',{snapshot,version:1,baseRevision:1,dirty:false,notesSync:{initialized:true,baseRevision:1,dirty:true}});
+  const remoteNotes=[{id:'memo',title:'测试',content:'云端正文'}];
+  fixtures.api.mockResolvedValue({revision:1,schemaVersion:2,snapshot:createDesktop()});fixtures.notesApi.mockResolvedValue({revision:2,notes:remoteNotes});
+  const {dispatch}=await import('../src/coordinator');const conflict=await dispatch({type:'sync'});
+  expect(conflict.document.conflict).toBeDefined();const resolved=await dispatch({type:'resolve',key:'user:42',version:conflict.document.version,choice:'cloud'});
+  expect(resolved.document.snapshot.navConfig[0].name).toBe('本机布局');expect(resolved.document.snapshot.notes).toEqual(remoteNotes);
+ });
+
  it('关闭前保存跳过防抖立即上传，完成后不会被旧计时器再次上传',async()=>{
   session();const {dispatch}=await import('../src/coordinator');const initial=await dispatch({type:'load'});
   fixtures.api.mockResolvedValueOnce({revision:0,schemaVersion:2,snapshot:null}).mockResolvedValueOnce({revision:1,schemaVersion:2,snapshot:createDesktop(),md5:'a'.repeat(32)});
@@ -38,7 +78,7 @@ describe('后台协调器',()=>{
   expect((await dispatch({type:'load'})).document.snapshot).toEqual(desktop);
  });
  it('MD5 与基线版本匹配时接受无正文响应，有本地修改仍上传最终设置',async()=>{
-  session();const md5='a'.repeat(32);fixtures.store.set('user:42',{snapshot:createDesktop(),version:1,baseRevision:3,cloudMd5:md5,dirty:false});
+  session();const md5='a'.repeat(32);fixtures.store.set('user:42',{snapshot:createDesktop(),version:1,baseRevision:3,cloudMd5:md5,dirty:false,notesSync:{initialized:true,baseRevision:0,dirty:false}});
   fixtures.api.mockResolvedValue({revision:3,schemaVersion:2,snapshot:null,unchanged:true,md5});
   const {dispatch}=await import('../src/coordinator');const idle=await dispatch({type:'sync'});
   expect(idle.document.error).toBeUndefined();expect(fixtures.api.mock.calls[0][3]).toEqual({knownMd5:md5,knownRevision:'3'});expect(fixtures.api).toHaveBeenCalledTimes(1);
@@ -46,7 +86,7 @@ describe('后台协调器',()=>{
   fixtures.api.mockResolvedValueOnce({revision:3,schemaVersion:2,snapshot:null,unchanged:true,md5}).mockResolvedValueOnce({revision:4,schemaVersion:2,snapshot:desktop,md5:'b'.repeat(32)});
   await vi.advanceTimersByTimeAsync(3000);
   expect((fixtures.store.get('user:42') as {cloudMd5:string}).cloudMd5).toBe('b'.repeat(32));
-  expect(fixtures.api.mock.calls[2][2].snapshot).toEqual(desktop);
+  expect(fixtures.api.mock.calls[2][2].snapshot).toEqual(withoutNotes(desktop));
  });
  it('摘要或版本不匹配的无正文响应不能伪装同步成功',async()=>{
   session();fixtures.store.set('user:42',{snapshot:createDesktop(),version:1,baseRevision:3,cloudMd5:'a'.repeat(32),dirty:true});
