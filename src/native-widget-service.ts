@@ -9,6 +9,7 @@ export function nativeWidgetRoute(path:unknown):{path:string;query:Record<string
  let route='';
  switch(url.pathname){
   case '/api/weather/cities':route='weather/cities';copy('q');break;
+  case '/api/weather/location':route='weather/location';break;
   case '/api/weather':route='weather';copy('latitude','longitude');break;
   case '/api/exchange/rates':route='exchange/rates';copy('base','symbols');break;
   case '/api/exchange/history':route='exchange/history';copy('base','currency');query.days=String(({week:7,month:30,quarter:90,year:365,'48h':2,'1w':7,'1m':30,'3m':90,'6m':180,'1y':365} as Record<string,number>)[url.searchParams.get('period')||'month']||30);break;

@@ -24,8 +24,30 @@ export function weatherShape(data){
  const time=input=>{if(!input||!Number.isFinite(Date.parse(input)))return '—';try{return new Intl.DateTimeFormat('en-GB',{timeZone:zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(input));}catch{return '—';}};
  const info=condition(current.weatherCode,current.isDay),forecast=Array.isArray(data.forecast)?data.forecast:[];
  return {status:'ok',moment:current.isDay===false?'n':'d',updateTime:Number.isFinite(Date.parse(data.updatedAt))?Date.parse(data.updatedAt):null,
-  now:{tmp:value(current.temperature),cond_code:info.code,cond_txt:info.label,iconSrc:info.icon,hum:value(current.humidity),pres:value(current.pressure),pcpn:value(current.precipitationAmount),wind_dir:direction(current.windDirection),wind_sc:wind(current.windSpeed)},
+  now:{tmp:value(current.temperature),feelsLike:value(current.feelsLike),visibility:value(current.visibility),windSpeed:value(current.windSpeed),cond_code:info.code,cond_txt:info.label,iconSrc:info.icon,hum:value(current.humidity),pres:value(current.pressure),pcpn:value(current.precipitationAmount),wind_dir:direction(current.windDirection),wind_sc:wind(current.windSpeed)},
   daily_forecast:forecast.map(day=>{const info=condition(day.weatherCode);return {date:day.date,tmp_min:value(day.low),tmp_max:value(day.high),cond_code_d:info.code,cond_txt_d:info.label,iconSrc:info.icon,wind_sc:wind(day.windSpeed)};}),
-  hourly:(Array.isArray(data.hourly)?data.hourly:[]).map(hour=>{const info=condition(hour.weatherCode,hour.isDay);return {fxTime:time(hour.time),temp:typeof hour.temperature==='number'?hour.temperature:null,text:info.label,icon:info.code,iconSrc:info.icon,pop:hour.precipitationProbability??null,pcpn:hour.precipitationAmount??null,wind_sc:wind(hour.windSpeed),wind_dir:direction(hour.windDirection)};}),
+  hourly:(Array.isArray(data.hourly)?data.hourly:[]).map(hour=>{const info=condition(hour.weatherCode,hour.isDay);return {fxTime:time(hour.time),temp:typeof hour.temperature==='number'?hour.temperature:null,text:info.label,icon:info.code,iconSrc:info.icon,pop:hour.precipitationProbability??null,pcpn:hour.precipitationAmount??null,windSpeed:typeof hour.windSpeed==='number'?hour.windSpeed:null,wind_sc:wind(hour.windSpeed),wind_dir:direction(hour.windDirection)};}),
   air_now_city:{qlty:'暂无',aqi:'—'},sun:{rise:time(forecast[0]?.sunrise),set:time(forecast[0]?.sunset)},rain:null,lifestyle:[]};
+}
+
+/** 卡片温度取整以适配窄列；缺失值不能被 Number 转成零。 */
+export function compactTemperature(number){return typeof number==='number'&&Number.isFinite(number)?Math.round(number):'—';}
+/** 多日温度条共用一个刻度，只有完整数值才绘制。 */
+export function temperatureRange(day,days){
+ const numbers=days.flatMap(item=>[item.tmp_min,item.tmp_max]).filter(n=>typeof n==='number'&&Number.isFinite(n));
+ if(!numbers.length||![day.tmp_min,day.tmp_max].every(n=>typeof n==='number'&&Number.isFinite(n)))return null;
+ const min=Math.min(...numbers),span=Math.max(1,Math.max(...numbers)-min);
+ return {left:100*(day.tmp_min-min)/span,width:Math.max(2,100*(day.tmp_max-day.tmp_min)/span)};
+}
+
+/** 最近城市只保存显示摘要，按坐标去重，随当前账号的天气配置持久化。 */
+export function recentWeatherCities(previous,current){
+ const rows=[current,...(Array.isArray(previous)?previous:[])],seen=new Set(),result=[];
+ for(const row of rows){
+  const location=row?.location;if(!weatherCoordinates(location?.coords)||seen.has(location.coords))continue;
+  seen.add(location.coords);
+  result.push({location:{...location},now:{tmp:row.now?.tmp??'—',cond_txt:row.now?.cond_txt||'暂无天气',iconSrc:row.now?.iconSrc||'/builtin/weather-icons/not-available.svg'},daily_forecast:(row.daily_forecast||[]).slice(0,1).map(day=>({tmp_min:day.tmp_min??'—',tmp_max:day.tmp_max??'—'}))});
+  if(result.length>=6)break;
+ }
+ return result;
 }

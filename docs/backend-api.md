@@ -91,6 +91,7 @@ interface Desktop {
 | 方法与路径 | 查询参数 | 响应 data |
 | --- | --- | --- |
 | `GET /app/xtab/widgets/weather/cities` | `q`：城市关键词，2–80 字符 | `{query,source,status,cities:City[]}`，最多 20 项 |
+| `GET /app/xtab/widgets/weather/location` | 无，由服务端解析当前请求 IP | `{status:"ok",source:"ip",city:City}`；无法定位时 `{status:"unavailable",city:null,message}`，响应须 `Cache-Control: no-store` |
 | `GET /app/xtab/widgets/weather` | `latitude`、`longitude`：有效经纬度 | 天气对象 |
 
 `City` 字段：`id`、`name`、`admin1`、`country`、`countryCode`、`latitude`、`longitude`、`timezone`。名称和时区是字符串，经纬度是有限数字；时区使用 IANA 名称，例如 `Asia/Shanghai`。

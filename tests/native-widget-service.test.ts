@@ -36,3 +36,7 @@ it('适配后的真实接口形状通过原生组件自身校验器',()=>{
  const history=normalizeNativeResponse('/api/exchange/history?period=1m',{source:'frankfurter',status:'ok',base:'CNY',currency:'USD',updatedAt,points:[{timestamp:'2026-12-03T00:00:00Z',rate:0.15},{timestamp:'2026-12-04T00:00:00Z',rate:0.14991}]});
  expect(scope.ot(history,'USD','1m',now,'CNY')).not.toBeNull();
 });
+
+it('IP 定位仅映射固定接口，不转发用户提供的 IP 或 URL',()=>{
+ expect(nativeWidgetRoute('/api/weather/location?ip=1.2.3.4&url=https://evil.example')).toEqual({path:'/app/xtab/widgets/weather/location',query:{}});
+});

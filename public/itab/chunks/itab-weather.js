@@ -1,4 +1,5 @@
-import {_ as h,ae as asyncComponent,s as ref,v as unmounted} from './vendor-vue-QiEyXJYV.js';
+import {_ as h,ae as asyncComponent,s as ref,v as unmounted,n as mounted} from './vendor-vue-QiEyXJYV.js';
+import {refreshWeather} from './weather-controller.js';
 import {_ as preload} from './preload-helper-Bj79fh9f.js';
 import {setDialogApp} from './global-DJKr6lOz.js';
 import {contentSize} from './icon-size.js';
@@ -8,10 +9,13 @@ import {cityShape} from './itab-weather-model.js';
 import WidgetMoveHandle from './widget-move-handle.js';
 
 const Weather=asyncComponent(()=>preload(()=>import('./icon-1sUqpUZr.js'),['assets/icon-DOYfpMb0.css']));
+// 卡片与详情共用局部样式，不依赖先打开详情才能修正预报布局。
+if(!document.querySelector('link[data-weather-detail]')){const link=document.createElement('link');link.rel='stylesheet';link.href='/itab/assets/xtab-weather.css';link.dataset.weatherDetail='';document.head.append(link);}
 export default {props:{data:Object,preview:Boolean},setup(props){
  const anchor=ref(),hovered=ref(false);
  // 首次回到原版时沿用旧组件保存的城市，不覆盖已经在原版选定的城市或原始数据。
  const weather=useWeather();
+ mounted(()=>{if(!props.preview)refreshWeather(weather).catch(()=>{});});
  if(!props.preview&&!weather.value.location?.id){
   let city;try{city=JSON.parse(props.data.config.nativeStorage?.['newtab:v2:weather-city']||'null')?.city;}catch{}
   const location=cityShape(city||{id:1815286,name:'成都',admin1:'四川',country:'中国',latitude:30.66667,longitude:104.06667});

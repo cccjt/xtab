@@ -5,7 +5,7 @@ import vm from 'node:vm';
 // 与现有交付模块测试保持一致：执行真实 JS，注入宿主通道而不访问网络。
 const scope=vm.createContext({URLSearchParams,Intl});
 for(const name of ['itab-weather-condition','itab-weather-model','itab-weather-api'])vm.runInContext(fs.readFileSync('native/'+name+'.js','utf8').replace(/^import .*;\r?\n/gm,'').replaceAll('export ',''),scope);
-const {cityShape,weatherShape,weatherCoordinates,getWeatherApi,getWeather24HApi,getCityLookup}=scope;
+const {cityShape,weatherShape,weatherCoordinates,getWeatherApi,getWeather24HApi,getCityLookup,compactTemperature,temperatureRange,recentWeatherCities}=scope;
 
 it('城市保留经纬度且拒绝无效坐标，不把城市编号当经纬度',()=>{
  const city=cityShape({id:1,name:'成都',admin1:'四川',latitude:30.67,longitude:104.07});
@@ -26,6 +26,19 @@ it('空响应不能转换为晴天、零温度或伪造预报',()=>{
  expect(()=>weatherShape({})).toThrow();
  expect(()=>weatherShape({current:{temperature:null,weatherCode:0}})).toThrow();
 });
+it('窄卡片取整且多日温度条共用刻度，缺失温度不冒充零',()=>{
+ expect(compactTemperature(10.2)).toBe(10);expect(compactTemperature(-2.7)).toBe(-3);
+ expect(compactTemperature(null)).toBe('—');expect(compactTemperature('—')).toBe('—');
+ const days=[{tmp_min:0,tmp_max:10},{tmp_min:5,tmp_max:20}];
+ expect(temperatureRange(days[0],days)).toEqual({left:0,width:50});
+ expect(temperatureRange(days[1],days)).toEqual({left:25,width:75});
+ expect(temperatureRange({tmp_min:null,tmp_max:10},days)).toBeNull();
+});
+it('详情保留体感和实际风速，不把风级作为 km/h 或伪造能见度',()=>{
+ const result=weatherShape({current:{temperature:20,feelsLike:18.4,windSpeed:12.3},hourly:[{windSpeed:0,temperature:null}]});
+ expect(result.now).toMatchObject({feelsLike:18.4,windSpeed:12.3,visibility:'—'});
+ expect(result.hourly[0]).toMatchObject({windSpeed:0,temp:null});
+});
 it('卡片及逐小时预报复用自有请求，拒绝无坐标的旧城市编号',async()=>{
  const service=vi.fn().mockResolvedValue({current:{temperature:15,weatherCode:0},hourly:[]});
  scope.window={__XTAB_SERVICE:service};
@@ -43,4 +56,73 @@ it('城市搜索通过自有通道且接口失败返回可渲染的空状态',as
  expect(service).toHaveBeenCalledWith('native',{path:'/api/weather/cities?q=%E6%88%90%E9%83%BD'});
  expect(await getWeatherApi({coords:'0,0'})).toEqual({data:null});
  expect(await getWeather24HApi({coords:'0,0'})).toEqual({data:{hourly:[]}});
+});
+
+it('手动刷新绕过天气缓存，正常卡片与详情请求仍共享缓存',async()=>{
+ const service=vi.fn().mockResolvedValue({current:{temperature:15}});scope.window={__XTAB_SERVICE:service};
+ await getWeatherApi({coords:'102,31'});await getWeatherApi({coords:'102,31'});
+ expect(service).toHaveBeenCalledTimes(1);
+ await getWeatherApi({coords:'102,31',force:true});expect(service).toHaveBeenCalledTimes(2);
+});
+
+it('详情首次渲染及空数据可渲染，单个图标和温度条必须作为真实子节点',()=>{
+ const data:any={location:{name:'成都',coords:'104,30'},now:{tmp:0,cond_txt:'晴'},daily_forecast:[{date:'2026-12-05',tmp_min:0,tmp_max:10}],hourly:[]};
+ const vnode=(type:any,props:any,children:any)=>{
+  if(props!==null&&props!==undefined&&(typeof props!=='object'||Array.isArray(props)))throw Error('非法 VNode props');
+  if(children?.__v_isVNode)throw Error('单个 VNode 未包装为子节点数组');
+  return {__v_isVNode:true,type,props,children};
+ };
+ const shared={value:data},write=vi.fn();
+ const sandbox=vm.createContext({vnode,ref:(value:any)=>({value}),mounted:()=>{},unmounted:()=>{},register:()=>{},Line:'Line',Grid:'Grid',Canvas:'Canvas',Chart:'Chart',useWeather:()=>shared,storage:{set:write},clearTimeout,document:{querySelector:()=>true},compactTemperature,temp:compactTemperature,temperatureRange,recentWeatherCities});
+ for(const name of ['MapPin','Refresh','Search','Close','Calendar','Clock','Left','Right','Droplet','Eye','Thermometer','Gauge','Wind','Sunrise','Sunset','Drops'])sandbox[name]=name;
+ vm.runInContext(fs.readFileSync('native/weather-detail.js','utf8').replace(/^import .*;\r?\n/gm,'').replace('export default','globalThis.Detail='),sandbox);
+ const render=sandbox.Detail.setup(),result=render();
+ expect(result.props.class).toBe('wx-detail');
+ expect(JSON.stringify(result)).toContain('wx-range');
+ expect(JSON.stringify(result)).toContain('暂无逐小时预报');
+ expect(JSON.stringify(result)).not.toContain('wx-location-icon');
+ data.autoLocate=true;data.location.isAuto=true;
+ expect(JSON.stringify(render())).toContain('wx-location-icon');
+ // 点击历史删除只写历史，不触发切换城市；浏览器原生历史提示关闭。
+ const nodes=(node:any):any[]=>node&&typeof node==='object'?[node,...(Array.isArray(node.children)?node.children.flatMap(nodes):[])]:[];
+ nodes(render()).find(node=>node.props?.['aria-label']==='切换城市').props.onClick();
+ const opened=nodes(render());
+ expect(opened.find(node=>node.type==='input').props.autocomplete).toBe('off');
+ opened.find(node=>node.props?.['aria-label']==='删除成都的历史记录').props.onClick();
+ expect(shared.value.recentCities).toEqual([]);expect(shared.value.location.name).toBe('成都');expect(write).toHaveBeenCalled();
+});
+
+it('最近城市按坐标去重并保留六条摘要，不保存整段逐小时天气',()=>{
+ const city=(i:number)=>({location:{name:'城市'+i,coords:`${i},30`},now:{tmp:i},daily_forecast:[{tmp_min:0,tmp_max:10}],hourly:[{temp:30}]});
+ const rows=recentWeatherCities(Array.from({length:8},(_,i)=>city(i)),city(3));
+ expect(rows).toHaveLength(6);expect(rows[0].location.name).toBe('城市3');
+ expect(rows.filter((row:any)=>row.location.coords==='3,30')).toHaveLength(1);
+ expect(rows[0].hourly).toBeUndefined();expect(rows[0].daily_forecast[0].tmp_min).toBe(0);
+ expect(recentWeatherCities([],{})).toEqual([]);
+});
+
+// 控制器测试模拟定位与天气通道，覆盖自动/手动切换和迟到响应。
+function controllerHarness(initial:any,locate=vi.fn().mockResolvedValue({name:'武汉',coords:'114,30'})){
+ const shared={value:initial},writes:any[]=[];
+ const sandbox=vm.createContext({getIpCity:locate,getWeatherApi:vi.fn().mockResolvedValue({data:{now:{tmp:22},hourly:[],daily_forecast:[]}}),recentWeatherCities,storage:{set:(_:string,value:any)=>writes.push(value)}});
+ vm.runInContext(fs.readFileSync('native/weather-controller.js','utf8').replace(/^import .*;\r?\n/gm,'').replaceAll('export ',''),sandbox);
+ return {shared,locate,refresh:(options={})=>sandbox.refreshWeather(shared,options),writes};
+}
+it('自动定位与手动城市分别保存，关闭后恢复手动城市；手选城市自动退出定位',async()=>{
+ const city={name:'深圳',coords:'114,22'},state=controllerHarness({location:city});
+ await state.refresh({automatic:true});expect(state.shared.value).toMatchObject({autoLocate:true,manualLocation:city,location:{name:'武汉'}});
+ await state.refresh({automatic:false});expect(state.shared.value.location).toMatchObject(city);expect(state.locate).toHaveBeenCalledTimes(1);
+ await state.refresh({manual:{name:'成都',coords:'104,30'}});expect(state.shared.value).toMatchObject({autoLocate:false,manualLocation:{name:'成都'}});
+});
+it('定位失败保留手动城市并报告真实错误，迟到的定位不覆盖新选择',async()=>{
+ const city={name:'深圳',coords:'114,22'},failed=controllerHarness({location:city},vi.fn().mockResolvedValue(null));
+ await expect(failed.refresh({automatic:true})).rejects.toThrow('自动定位暂不可用');expect(failed.shared.value.manualLocation).toEqual(city);
+ let finish:any;const state=controllerHarness({location:city},vi.fn(()=>new Promise(resolve=>finish=resolve)));
+ const pending=state.refresh({automatic:true});await state.refresh({manual:city});finish({name:'武汉',coords:'114,30'});await pending;
+ expect(state.shared.value).toMatchObject({autoLocate:false,location:city});
+});
+it('删除当前城市的历史后刷新或重新打开不会再插入，显式选择才加入',async()=>{
+ const city={name:'深圳',coords:'114,22'},state=controllerHarness({location:city,recentCities:[]});
+ await state.refresh();expect(state.shared.value.recentCities).toEqual([]);
+ await state.refresh({manual:city});expect(state.shared.value.recentCities).toHaveLength(1);
 });
