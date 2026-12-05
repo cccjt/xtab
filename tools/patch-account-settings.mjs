@@ -13,6 +13,15 @@ export async function patchAccountSettings(target){
   .replaceAll('{name:"个人信息",id:"account"}','{name:"账号与同步",p:"账号登录、云同步、备份恢复与重置",id:"account"}');
  // 登录入口重复打开时仍切回账号分类，避免停留在上次选择的外观设置。
  code=code.replace('1==t&&(a.activeComp=','(1==t||3==t)&&(a.activeComp=');
+ // 去掉重复的顶部账号按钮和分隔线，统一使用账号分类并保持选中状态。
+ code=code.replace('{name:"账号与同步",p:"账号登录、云同步、备份恢复与重置",id:"subscription"}',
+  '{name:"账号与同步",p:"账号登录、云同步、备份恢复与重置",id:"account"}');
+ const userStart=code.indexOf('h("p",{class:C(["setting-user"');
+ if(userStart>=0){
+  const tabsStart=code.indexOf('x(f,{modelValue:t.activeComp.id',userStart);
+  if(tabsStart<0)throw Error('设置账号按钮补丁缺少导航锚点');
+  code=code.slice(0,userStart)+code.slice(tabsStart);
+ }
  await fs.writeFile(file,code);
  // 分类和个人资料入口复用同一页面，保留原有登录与备份消息协议。
  await fs.copyFile('native/account-settings.js',path.join(target,'chunks/account-settings.js'));
