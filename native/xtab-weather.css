@@ -106,3 +106,10 @@
 .wx-hourly .wx-hours span{color:#cfd6e2}
 .wx-hourly .wx-hours img{width:24px;height:24px}
 .wx-hourly .wx-chart{border-top:0;margin-top:0}
+/* 标题左侧的翻页箭头与轻滑动共用同一翻页粒度。 */
+.wx-hourly-title{display:flex;align-items:center;gap:6px}
+.wx-detail .wx-hour-step{width:26px;height:26px;padding:0;border:0;border-radius:50%;background:transparent;color:#aab2bf;line-height:0}
+.wx-detail .wx-hour-step:hover{background:#ffffff1a;color:#fff}
+.wx-detail .wx-hour-step:disabled{opacity:.3;background:transparent;cursor:default}
+.wx-hourly .wx-hours-host{touch-action:pan-y;user-select:none}
+.wx-hourly .wx-hours-host img{-webkit-user-drag:none;user-drag:none}
