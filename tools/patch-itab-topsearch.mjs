@@ -43,4 +43,8 @@ export async function patchItabTopsearch(target='public/itab'){
   .replace('数据来自平台公开热榜 · 每 5 分钟更新','数据来自平台公开热榜 · 缓存 5 分钟')
   .replace(/t\[10\]\|\|\(t\[10\]=f\("footer",\{class:"--d-label-2 h-\[20px\][\s\S]*?,-1\)\)/,'f("footer",{class:"--d-label-2 h-[20px] shrink-0 text-center text-[11px] leading-[20px]",title:"平台公开热榜经自有服务转接并短时缓存；受限平台显示不可用，链接打开原始平台。"},h(y.serviceMessage),1)');
  await fs.writeFile(detail,source);
+ // 标题悬停不再折叠热度栏，保持列表与多栏视图的数字位置稳定。
+ const styles=path.join(target,'assets/index-CpuhuQ1K.css');
+ const css=await fs.readFile(styles,'utf8');
+ await fs.writeFile(styles,css.replace(/\.ts-item \.ts-item-title:hover\+em\[data-v-[\w]+\]\{[^}]*\}/g,''));
 }

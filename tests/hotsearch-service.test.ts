@@ -19,7 +19,7 @@ function adapter(service:unknown){
 it('榜单与目录经自有服务通道，保留状态和来源时间',async()=>{
  const response={data:[{id:'1',index:1,title:'真实热点',link:'https://www.baidu.com/s?wd=test',hotValue:'100万'}],status:'ok',updatedAt:'2026-12-05T08:00:00Z'};
  const service=vi.fn().mockResolvedValue(response),api=adapter(service);
- expect(await api.get('/api/top/list',{params:{id:'Jb0vmloB1G',size:20,url:'https://evil.example'}})).toEqual(response);
+ expect(await api.get('/api/top/list',{params:{id:'Jb0vmloB1G',size:20,url:'https://evil.example'}})).toEqual({...response,data:[{...response.data[0],hotValue:'100.0万'}]});
  expect(service).toHaveBeenCalledWith('native',{path:'/api/top/list?id=Jb0vmloB1G&size=20'});
  await api.get('/api/top/category');expect(service).toHaveBeenLastCalledWith('native',{path:'/api/top/category'});
 });
@@ -40,13 +40,28 @@ it('资源补丁重复运行保持一致，不叠加状态属性或重新接回�
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'xtab-hot-test-'));
  try{
   fs.mkdirSync(path.join(dir,'chunks'));
+  fs.mkdirSync(path.join(dir,'assets'));
+  const cssName='assets/index-CpuhuQ1K.css';
+  fs.copyFileSync('public/itab/'+cssName,path.join(dir,cssName));
   const names=['icon-Bd_tbDna.js','index-BAzQNMi2.js'];
   for(const name of names)fs.copyFileSync('public/itab/chunks/'+name,path.join(dir,'chunks',name));
   await patchItabTopsearch(dir);
   const once=names.map(name=>fs.readFileSync(path.join(dir,'chunks',name),'utf8'));
+  const css=fs.readFileSync(path.join(dir,cssName),'utf8');
   await patchItabTopsearch(dir);
   expect(names.map(name=>fs.readFileSync(path.join(dir,'chunks',name),'utf8'))).toEqual(once);
   expect(once[0]).not.toContain('_.get("hotSearch")');
   expect(once[1]).not.toContain('searchTopCategory');
+  expect(css).not.toContain('.ts-item-title:hover+em');
+  expect(fs.readFileSync(path.join(dir,cssName),'utf8')).toEqual(css);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+it('热度兼容原始数字与万亿单位，保留缺失值和非数字标签',async()=>{
+ const values=[7713363,'7,613,096','100万','1.25亿',0,null,'','置顶','12345热度'];
+ const response={status:'ok',data:values.map(hotValue=>({hotValue}))};
+ const api=adapter(vi.fn().mockResolvedValue(response));
+ const result=await api.get('/api/top/list',{params:{id:'baidu'}});
+ expect(result.data.map((item:{hotValue:string})=>item.hotValue)).toEqual(['771.3万','761.3万','100.0万','12500.0万','0.0万','','','置顶','1.2万']);
+ expect(response.data.map(item=>item.hotValue)).toEqual(values);
 });

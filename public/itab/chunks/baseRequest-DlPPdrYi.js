@@ -3,6 +3,15 @@ import defaults from './native-defaults.js';
 const sites=defaults.navConfig.flatMap(group=>group.children.flatMap(item=>item.children||[item])).filter(item=>item.url&&item.type==='icon');
 const widgets=Object.entries({notes:'备忘录',todo:'待办事项',calendar:'日历',clock:'时钟',countdown:'下班倒计时',daysMatter:'倒数日',calculator:'计算器',timestamp:'时间戳',eat:'今天吃什么',worldClock:'世界时钟','2048':'2048',dino:'小恐龙'}).map(([component,name])=>({component,name,type:'component',size:'2x2',_id:component,description:'本地组件',downloadCount:0}));
 const hotResponses=new Map(),hotPending=new Map();
+/** 数值热度统一换算为一位小数的万，缺失值保持空白，非数值标签保留原意。 */
+function formatHotValue(value){
+ const text=String(value??'').replace(/热度/g,'').trim();
+ if(!text)return '';
+ const match=text.replace(/[,，\s]/g,'').match(/^(\d+(?:\.\d+)?)\s*([万亿]?)$/);
+ if(!match)return text;
+ const amount=Number(match[1])*(match[2]==='亿'?10000:match[2]==='万'?1:0.0001);
+ return Number.isFinite(amount)?amount.toFixed(1)+'万':text;
+}
 /** 同窗口共享短缓存和在途请求，避免多个卡片、悬停切换重复请求。 */
 async function hotRequest(path,refresh){
  const hit=hotResponses.get(path);if(!refresh&&hit?.until>Date.now())return hit.value;
@@ -29,7 +38,9 @@ async function local(path,options={}){
   // 仅构造已允许的参数；网络错误转换为界面状态，避免异步加载未处理异常。
   const params=new URLSearchParams();
   if(path.endsWith('/list')){params.set('id',String(query.id||''));params.set('size',String(query.size||50));}
-  return hotRequest(path+(params.size?'?'+params:''),Boolean(query.refresh));
+  const result=await hotRequest(path+(params.size?'?'+params:''),Boolean(query.refresh));
+  // 卡片与详情共用显示格式，不改写服务原始响应或缓存。
+  return path.endsWith('/list')?{...result,data:(result.data||[]).map(item=>({...item,hotValue:formatHotValue(item.hotValue)}))}:result;
  }
  if(path==='/tomato/audio/list')return {data:[]};
  if(path==='/widget/list'||path==='/widget/random')return page(widgets.filter(item=>!query.name||item.name.includes(query.name)),query);
