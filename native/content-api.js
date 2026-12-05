@@ -93,12 +93,17 @@ function wallhavenItems(data,random){
  }
  return {status:items.length?'ok':'unavailable',data:items,count:random?items.length:(Number(data?.meta?.total)||items.length),message:items.length?null:'Wallhaven 暂不可用'};
 }
+const wallhavenCache=new Map();
 async function wallhavenList(query){
- const mapped=wallhavenQuery(query);
+ const mapped=wallhavenQuery(query),cacheKey=mapped.qs;
+ // 匿名访问限速很低，同一页五分钟内复用结果，滚动与来回切换不再打上游。
+ const cached=wallhavenCache.get(cacheKey);
+ if(cached&&Date.now()-cached.at<300000)return cached.value;
+ const remember=value=>{if(wallhavenCache.size>40)wallhavenCache.clear();wallhavenCache.set(cacheKey,{at:Date.now(),value});return value;};
  if(extension){
-  try{return wallhavenItems(await publicJson('https://wallhaven.cc/api/v1/search?'+mapped.qs),mapped.random);}catch{/* 回落到自有后端。 */}
+  try{return remember(wallhavenItems(await publicJson('https://wallhaven.cc/api/v1/search?'+mapped.qs),mapped.random));}catch{/* 回落到自有后端。 */}
  }
- return wall('wallhaven',{page:query.page,size:Math.min(Number(query.size)||24,48),category:mapped.category,sort:query.sortKey,seed:String(query._t||'').replace(/\D/g,'').slice(-9)});
+ return remember(await wall('wallhaven',{page:query.page,size:Math.min(Number(query.size)||24,48),category:mapped.category,sort:query.sortKey,seed:String(query._t||'').replace(/\D/g,'').slice(-9)}));
 }
 /** 原版纯色卡片需要 gradient/deg 结构，把后端保存的 CSS 渐变还原。 */
 function gradientFields(value){
