@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import {onMounted,onBeforeUnmount,ref} from 'vue';
+import {onMounted,onBeforeUnmount,ref,shallowRef} from 'vue';
 import {X,Cloud,Download,Upload,RotateCcw} from 'lucide-vue-next';
+import accountStyles from './account-inline.css?url';
 import AccountPanel from './components/AccountPanel.vue';
-import {request,requestWidget,isExtension} from './bridge';
+import {request,requestWidget} from './bridge';
 import {createDesktop,validateDesktop,portableDesktop,type Desktop} from './native-model';
 import type {ViewState} from './coordinator';
 const frame=ref<HTMLIFrameElement>(),state=ref<ViewState>(),panel=ref(''),error=ref(''),busy=ref(false),ready=ref(false),fileInput=ref<HTMLInputElement>();
+const accountTarget=shallowRef<HTMLElement|null>(null),accountBusy=ref(false);let reopenAccount=false;
 let pending:Desktop|undefined,draft:Desktop|undefined,saveTask:Promise<void>|undefined,saving=false,editing=false,blocked=false,revision=0,poll:ReturnType<typeof setInterval>,lastSnapshot='',previousFocus:Element|null=null;
 let flushFrame: (()=>void)|undefined;
 /** 可信父页掌握版本与会话，原版页面只接收布局数据。 */
@@ -13,20 +15,22 @@ function send(value:unknown){frame.value?.contentWindow?.postMessage(JSON.parse(
 /** 初始化只传公开展示资料，不传登录凭据。 */
 function initialize(){if(state.value)send({type:'xtab:init',key:state.value.key,instance:revision,profile:state.value.profile?{userId:state.value.profile.userId,nickname:state.value.profile.nickname}:null,version:state.value.document.version,snapshot:state.value.document.snapshot});}
 /** 切换用户或云端桌面时重新创建运行环境，释放旧用户状态。 */
-function reloadDesktop(){ready.value=false;editing=false;draft=undefined;revision++;lastSnapshot=JSON.stringify(state.value?.document.snapshot);if(frame.value)frame.value.src='/itab/index.html?revision='+revision;}
+function reloadDesktop(){reopenAccount=!!accountTarget.value;accountTarget.value=null;ready.value=false;editing=false;draft=undefined;revision++;lastSnapshot=JSON.stringify(state.value?.document.snapshot);if(frame.value)frame.value.src='/itab/index.html?revision='+revision;}
 /** 连续编辑串行提交，后一轮使用前一轮确认的本地版本。 */
 function flush():Promise<void>{if(saveTask)return saveTask;if(!state.value||blocked||!pending)return Promise.resolve();saving=true;const generation=revision;saveTask=(async()=>{try{while(pending&&state.value&&generation===revision){const desktop=pending;pending=undefined;const next=await request({type:'save',key:state.value.key,version:state.value.document.version,desktop});if(generation!==revision)return;state.value=next;lastSnapshot=JSON.stringify(desktop);send({type:'xtab:ack',version:next.document.version});}}catch(e){if(generation===revision){blocked=true;error.value=(e as Error).message+'；请先导出当前编辑再刷新。';}}finally{saving=false;saveTask=undefined;}})();return saveTask;}
 /** 打开账号或备份前刷新原版组件的延迟写入。 */
 async function settleDesktop(){if(ready.value){await new Promise<void>((resolve,reject)=>{const timer=setTimeout(()=>{flushFrame=undefined;reject(Error('桌面仍在保存，请稍后重试'));},5000);flushFrame=()=>{clearTimeout(timer);flushFrame=undefined;resolve();};send({type:'xtab:flush'});});}await flush();}
 /** 对话框阻止继续编辑，待桌面保存后再执行账号切换。 */
-async function openPanel(name:string){previousFocus=document.activeElement;busy.value=true;try{await settleDesktop();panel.value=name==='backup'?'backup':'account';}catch(e){error.value=(e as Error).message;}finally{busy.value=false;}}
+async function openPanel(name:string){previousFocus=document.activeElement;busy.value=true;try{await settleDesktop();if(name==='backup')panel.value='backup';else{panel.value='';send({type:'xtab:settings',account:true});}}catch(e){error.value=(e as Error).message;}finally{busy.value=false;}}
+/** 只挂载到当前同源设置页的固定插槽，表单逻辑和认证请求仍由宿主管理。 */
+function mountAccount(){const doc=frame.value?.contentDocument,target=doc?.getElementById('xtab-account-host');if(!doc||!target)return;if(!doc.getElementById('xtab-account-style')){const link=doc.createElement('link');link.id='xtab-account-style';link.rel='stylesheet';link.href=new URL(accountStyles,location.href).href;doc.head.append(link);}accountTarget.value=target;}
 /** 只信任当前同源 iframe 的消息，认证凭据不会通过此通道传递。 */
 function receive(event:MessageEvent){if(event.source!==frame.value?.contentWindow||event.origin!==location.origin)return;const data=event.data;
  if(data?.type==='xtab:handshake')initialize();
  if(data?.type!=='xtab:handshake'&&data?.instance!==revision)return;
  if(data?.type==='xtab:service'&&state.value){const generation=revision,id=data.id;if(typeof id!=='string'||id.length>80)return;void requestWidget({type:'widgetService',key:state.value.key,service:data.service,params:data.params}).then(value=>{if(generation===revision)send({type:'xtab:serviceResult',instance:generation,id,value});},e=>{if(generation===revision)send({type:'xtab:serviceResult',instance:generation,id,error:String(e.message||e).slice(0,200)});});return;}
- if(data?.type==='xtab:ready'){ready.value=true;if(location.hash==='#settings')send({type:'xtab:settings'});}
- if(data?.type==='xtab:open')void openPanel(data.panel);
+ if(data?.type==='xtab:ready'){ready.value=true;if(reopenAccount||location.hash==='#account'){send({type:'xtab:settings',account:true});reopenAccount=false;}else if(location.hash==='#settings')send({type:'xtab:settings'});}
+ if(data?.type==='xtab:open'){if(data.panel==='account-mount')mountAccount();else if(data.panel==='account-unmount')accountTarget.value=null;else void openPanel(data.panel);}
  if(data?.type==='xtab:flushed')flushFrame?.();
  if(data?.type==='xtab:editing')editing=!!data.editing;
  if(data?.type==='xtab:error')error.value=String(data.message);
@@ -40,11 +44,11 @@ function exportBackup(){const snapshot=draft||state.value?.document.snapshot;if(
 async function replaceDesktop(snapshot:Desktop){if(!state.value)return;busy.value=true;try{await flush();state.value=await request({type:'import',key:state.value.key,version:state.value.document.version,desktop:snapshot});pending=undefined;blocked=false;reloadDesktop();}catch(e){error.value=(e as Error).message;}finally{busy.value=false;}}
 async function importBackup(event:Event){const file=(event.target as HTMLInputElement).files?.[0];if(!file)return;try{if(file.size>1048576)throw Error('备份不能超过 1 MiB');await replaceDesktop(validateDesktop(JSON.parse(await file.text())));}catch(e){error.value=(e as Error).message;}(event.target as HTMLInputElement).value='';}
 /** 正在编辑或保存时不应用后台刷新，防止覆盖尚未提交的草稿。 */
-async function refresh(){if(saving||pending||editing||panel.value||blocked||busy.value)return;const generation=revision;try{const next=await request({type:'load'});if(!state.value||generation!==revision||saving||pending||editing||panel.value||blocked||busy.value)return;const changed=next.key!==state.value.key||JSON.stringify(next.document.snapshot)!==lastSnapshot;state.value=next;if(changed)reloadDesktop();}catch{/* 离线保留已加载桌面。 */}}
+async function refresh(){if(saving||pending||editing||panel.value||accountTarget.value||accountBusy.value||blocked||busy.value)return;const generation=revision;try{const next=await request({type:'load'});if(!state.value||generation!==revision||saving||pending||editing||panel.value||accountTarget.value||accountBusy.value||blocked||busy.value)return;const changed=next.key!==state.value.key||JSON.stringify(next.document.snapshot)!==lastSnapshot;state.value=next;if(changed)reloadDesktop();}catch{/* 离线保留已加载桌面。 */}}
 /** 网络恢复时重试当前账号；先落盘桌面编辑，再请求云端，访客不发起同步。 */
-async function reconnect(){if(!state.value?.profile||busy.value||panel.value||blocked)return;const key=state.value.key;try{await settleDesktop();if(blocked||state.value?.key!==key)return;await request({type:'sync',key});await refresh();}catch{/* 同步错误由持久化状态展示，下次恢复网络或手动同步重试。 */}}
+async function reconnect(){if(!state.value?.profile||busy.value||panel.value||accountTarget.value||accountBusy.value||blocked)return;const key=state.value.key;try{await settleDesktop();if(blocked||state.value?.key!==key)return;await request({type:'sync',key});await refresh();}catch{/* 同步错误由持久化状态展示，下次恢复网络或手动同步重试。 */}}
 function keyboard(event:KeyboardEvent){if(event.key==='Escape'){close();return;}if(event.key==='Tab'&&panel.value){const elements=Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"] button,[role="dialog"] input')).filter(el=>!el.hasAttribute('disabled'));const first=elements[0],last=elements.at(-1);if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}}
-onMounted(async()=>{window.addEventListener('message',receive);window.addEventListener('keydown',keyboard);window.addEventListener('online',reconnect);try{state.value=await request({type:'load'});lastSnapshot=JSON.stringify(state.value.document.snapshot);initialize();if(location.hash==='#account')panel.value='account';poll=setInterval(refresh,2000);}catch(e){error.value=(e as Error).message;}});
+onMounted(async()=>{window.addEventListener('message',receive);window.addEventListener('keydown',keyboard);window.addEventListener('online',reconnect);try{state.value=await request({type:'load'});lastSnapshot=JSON.stringify(state.value.document.snapshot);initialize();poll=setInterval(refresh,2000);}catch(e){error.value=(e as Error).message;}});
 onBeforeUnmount(()=>{window.removeEventListener('message',receive);window.removeEventListener('keydown',keyboard);window.removeEventListener('online',reconnect);clearInterval(poll);});
 </script>
 <template>
@@ -52,13 +56,13 @@ onBeforeUnmount(()=>{window.removeEventListener('message',receive);window.remove
   <div v-if="(!ready||busy)&&!error" class="native-loading">{{busy?'正在保存桌面…':'正在打开桌面…'}}</div>
   <button v-if="state?.document.conflict||state?.document.error" class="sync-alert" @click="openPanel('account')"><Cloud :size="14"/>{{state.document.conflict?'同步冲突':'同步未完成'}}</button>
   <div v-if="error" class="native-error" role="alert"><span>{{error}}</span><button @click="exportBackup">导出桌面</button><button aria-label="关闭提示" @click="error=''"><X :size="16"/></button></div>
-  <AccountPanel v-if="state&&panel==='account'" :state="state" @close="close" @state="accountState" @export="exportBackup"/>
+  <Teleport v-if="state&&accountTarget" :to="accountTarget"><AccountPanel :state="state" :prepare="settleDesktop" @busy="accountBusy=$event" @state="accountState" @export="exportBackup"/></Teleport>
   <div v-if="state&&panel==='backup'" class="backup-overlay" @click.self="close"><section class="native-backup" role="dialog" aria-modal="true" aria-label="备份与恢复"><header><h2>备份与恢复</h2><button aria-label="关闭备份" @click="close"><X :size="20"/></button></header><p>保存完整桌面、分组、组件设置、待办和备忘录。</p>
    <button @click="exportBackup"><Download :size="18"/><span>导出备份<small>将当前桌面保存为 JSON 文件</small></span></button>
    <button :disabled="busy" @click="fileInput?.click()"><Upload :size="18"/><span>导入备份<small>替换前自动保留当前桌面的恢复副本</small></span></button><input ref="fileInput" hidden type="file" accept="application/json,.json" @change="importBackup">
    <button :disabled="busy||!state.document.backup" @click="state.document.backup&&replaceDesktop(state.document.backup)"><RotateCcw :size="18"/><span>恢复上一次桌面<small>恢复导入或云端替换前的副本</small></span></button>
    <button :disabled="busy" @click="replaceDesktop(createDesktop())"><RotateCcw :size="18"/><span>恢复默认布局<small>恢复六个分组与默认组件，当前桌面保留为恢复副本</small></span></button>
-   <button @click="panel='account'"><Cloud :size="18"/><span>账号与云同步<small>{{isExtension?'连接云创未来账号':'安装扩展后连接云创未来账号'}}</small></span></button>
+   <button @click="openPanel('account')"><Cloud :size="18"/><span>账号与云同步<small>连接云创未来账号</small></span></button>
   </section></div>
  </main>
 </template>

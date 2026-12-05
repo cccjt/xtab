@@ -41,7 +41,8 @@ window.addEventListener('pagehide',()=>void flushRuntime());
 window.addEventListener('message',async event=>{
  if(event.source!==parent||event.origin!==location.origin)return;
  const message=event.data;if(message?.type==='xtab:serviceResult'&&message.instance===instance){const task=servicePending.get(message.id);if(task){clearTimeout(task.timer);servicePending.delete(message.id);if(message.error)task.reject(Error(message.error));else task.resolve(message.value);}return;}if(message?.type==='xtab:ack'){version=message.version;return;}
- if(message?.type==='xtab:settings'&&ready){const globals=await import('./chunks/global-DJKr6lOz.js');globals.settingHandle.visible=true;return;}
+ // 所有登录入口统一进入设置账号页；递增触发值可从任意设置分类重新切回账号。
+ if(message?.type==='xtab:settings'&&ready){const globals=await import('./chunks/global-DJKr6lOz.js');if(message.account)globals.settingHandle.active=globals.settingHandle.active===1?3:1;globals.settingHandle.visible=true;return;}
  if(message?.type==='xtab:flush'){await flushRuntime();send({type:'xtab:flushed'});return;}
  if(message?.type!=='xtab:init'||initialized)return;initialized=true;
  try{

@@ -11,6 +11,8 @@ export async function patchAccountSettings(target){
  ])code=code.replace(item,'');
  code=code.replaceAll('p:"云创未来账号与桌面同步"','p:"账号登录、云同步、备份恢复与重置"')
   .replaceAll('{name:"个人信息",id:"account"}','{name:"账号与同步",p:"账号登录、云同步、备份恢复与重置",id:"account"}');
+ // 登录入口重复打开时仍切回账号分类，避免停留在上次选择的外观设置。
+ code=code.replace('1==t&&(a.activeComp=','(1==t||3==t)&&(a.activeComp=');
  await fs.writeFile(file,code);
  // 分类和个人资料入口复用同一页面，保留原有登录与备份消息协议。
  await fs.copyFile('native/account-settings.js',path.join(target,'chunks/account-settings.js'));

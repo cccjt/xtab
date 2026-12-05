@@ -1,0 +1,38 @@
+/* 样式仅作用于宿主挂载的账号表单，不改变设置页及原生组件的全局样式。 */
+.account-inline{display:flex;flex-direction:column;gap:16px;padding:20px;border-radius:12px;background:var(--modal-bg-color,#fff);color:var(--d-main,#333);font-size:13px}
+.account-inline *{box-sizing:border-box}
+.account-inline p{margin:0}
+.account-inline button,.account-inline input{font:inherit}
+.account-inline button{cursor:pointer}
+.account-inline button:disabled{opacity:.45;cursor:not-allowed}
+.account-inline button:focus-visible{outline:2px solid #1890ff;outline-offset:3px}
+.account-inline .segmented{display:flex;gap:4px;padding:4px;background:rgba(128,128,128,.08);border-radius:8px}
+.account-inline .segmented button{flex:1;padding:9px 8px;border:0;border-radius:6px;background:transparent;color:var(--d-sub,#888)}
+.account-inline .segmented button.active{background:var(--modal-bg-color,#fff);color:#1890ff;box-shadow:0 1px 5px #0000000a}
+.account-inline .login-form{display:flex;flex-direction:column;gap:16px}
+.account-inline .login-form label{display:flex;flex-direction:column;gap:7px;font-size:12px}
+.account-inline .login-form input{width:100%;height:40px;padding:0 12px;border:1px solid #8883;border-radius:6px;outline:none;background:transparent;color:inherit}
+.account-inline .login-form input:focus{border-color:#1890ff}
+.account-inline .login-form input::placeholder{color:#aaa}
+.account-inline .input-with-button{position:relative}
+.account-inline .input-with-button input{padding-right:110px}
+.account-inline .input-with-button button{position:absolute;right:12px;top:0;height:40px;border:0;background:none;font-size:12px;color:#1890ff}
+.account-inline .primary{display:flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:10px 16px;border:0;border-radius:6px;background:#1890ff;color:#fff}
+.account-inline .primary:hover{background:#40a9ff}
+.account-inline .login-hint,.account-inline .muted{font-size:12px;line-height:1.7;color:var(--d-sub,#999)}
+.account-inline .local-status.compact{order:5;border-top:1px solid #8882;padding-top:12px;color:var(--d-sub,#999)}
+.account-inline .sync-box{display:flex;align-items:center;gap:10px}
+.account-inline .sync-box strong{font-size:12px;font-weight:400}
+.account-inline .sync-box p{font-size:12px;line-height:1.7;color:var(--d-sub,#999);margin-top:5px}
+.account-inline .local-status.compact svg{width:15px;height:15px}
+.account-inline .account-summary{display:flex;justify-content:space-between;align-items:center}
+.account-inline .account-summary span{font-size:12px;color:#1890ff}
+.account-inline .account-actions{display:flex;flex-direction:column;gap:12px}
+.account-inline .account-actions button,.account-inline .button-row button{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px;border:1px solid #8882;border-radius:6px;background:transparent;color:inherit}
+.account-inline .button-row{display:flex;gap:12px;margin-top:12px}
+.account-inline .text-button{display:flex;align-items:center;gap:6px;padding:0;border:0;background:none;color:#1890ff;text-align:left}
+.account-inline .conflict-box,.account-inline .notice,.account-inline .form-error{padding:12px;border-radius:6px;font-size:12px;line-height:1.7;background:#1890ff0d}
+.account-inline .conflict-box h3{font-size:14px;margin:0 0 8px}
+.account-inline .conflict-box .text-button{margin-top:12px}
+.account-inline .form-error{color:#d4380d;background:#fff1f0}
+@media(max-width:600px){.account-inline{padding:16px}}

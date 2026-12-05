@@ -1,6 +1,6 @@
 import {createDesktop,validateDesktop,portableDesktop,type Desktop} from './native-model';
 import {readStore,writeStore,withStoreLock} from './storage';
-import {api,ApiError,encryptFields,login,type Session,type Profile} from './auth';
+import {api,ApiError,sendSms,login,type Session,type Profile} from './auth';
 import {decideSync,type LocalDocument,type Remote} from './sync';
 export interface ViewState {key:string;document:LocalDocument;profile:Profile|null}
 export type Message={type:'load'|'sync'|'logout'|'sendSms'|'login'|'save'|'import'|'resolve'|'importGuest';key?:string;version?:number;desktop?:Desktop;account?:string;secret?:string;mode?:'password'|'sms';choice?:'local'|'cloud'};
@@ -39,7 +39,7 @@ async function handle(m:Message):Promise<ViewState>{let ctx=await context();
  if(m.type==='sync')return synchronize(ctx);
  if(m.type==='resolve'){if(m.key!==ctx.key)throw Error('账号已切换');if(!m.choice)throw Error('请选择保留版本');return synchronize(ctx,m.choice);}
  if(m.type==='login'){const session=await login(m.mode??'password',m.account??'',m.secret??'');await writeStore('session',session);ctx=await context();openedKey=ctx.key;delete ctx.document.authExpired;schedule(ctx.key);return synchronize(ctx);}
- if(m.type==='sendSms'){await api('/app/auth/sms/send',undefined,await encryptFields({phone:m.account??''}));return view(ctx);}
+ if(m.type==='sendSms'){await sendSms(m.account??'');return view(ctx);}
  if(m.type==='logout'){clearTimeout(debounce);debounce=undefined;if(ctx.session)try{await api('/app/auth/logout',ctx.session.token,{});}catch{/* 离线退出仍清除本地会话。 */}await writeStore('session',null);openedKey='guest';return view(await context());}
  if(m.type==='importGuest'){if(!ctx.session)throw Error('请先登录');const guest=await readStore<LocalDocument>('guest');if(!guest)throw Error('没有可导入的访客桌面');ctx.document.backup=validateDesktop(ctx.document.snapshot);ctx.document.snapshot=validateDesktop(guest.snapshot);ctx.document.dirty=true;ctx.document.version++;ctx.document.localSavedAt=new Date().toISOString();await persist(ctx);return synchronize(ctx);}
  throw Error('不支持的操作');
