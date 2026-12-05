@@ -11,7 +11,21 @@
 .account-inline button:focus-visible{outline:2px solid #1890ff;outline-offset:3px}
 /* 已连接状态：头像、昵称、连接信息与退出按钮排成一行，信息密度高于原来的两段式布局。 */
 .account-inline .identity-row{display:flex;align-items:center;gap:12px}
-.account-inline .identity-avatar{flex-shrink:0;display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;background:#1890ff24;color:#1890ff;font-size:16px;font-weight:500;line-height:1;text-transform:uppercase}
+/* 头像即入口：可点击更换，悬停显示相机遮罩，不做额外的“更换头像”按钮。 */
+.account-inline .identity-avatar{position:relative;flex-shrink:0;display:flex;align-items:center;justify-content:center;width:40px;height:40px;padding:0;border:0;border-radius:50%;overflow:hidden;background:#1890ff24;color:#1890ff;font-size:16px;font-weight:500;line-height:1;text-transform:uppercase}
+.account-inline .identity-avatar img,.account-inline .identity-avatar svg{display:block;width:100%;height:100%;object-fit:cover}
+.account-inline .avatar-initial{line-height:1}
+.account-inline .avatar-mask{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#00000073;color:#fff;opacity:0;transition:opacity .2s}
+.account-inline .identity-avatar:hover .avatar-mask,.account-inline .identity-avatar:focus-visible .avatar-mask{opacity:1}
+/* 头像选择区在卡片内展开，与上方信息用细线分隔。 */
+.account-inline .avatar-picker{margin-top:14px;padding-top:14px;border-top:1px solid var(--d-card-border-color,#f2f2f2)}
+.account-inline .preset-grid{display:flex;flex-wrap:wrap;gap:8px}
+.account-inline .preset-item{width:36px;height:36px;padding:0;border:0;border-radius:50%;overflow:hidden;background:none;transition:transform .15s,box-shadow .15s}
+.account-inline .preset-item svg{display:block;width:100%;height:100%}
+.account-inline .preset-item:hover:not(:disabled){transform:translateY(-1px)}
+/* 选中态用 outline：圆形容器有 overflow:hidden，box-shadow 会被裁掉。 */
+.account-inline .preset-item.active{outline:2px solid #1890ff;outline-offset:2px}
+.account-inline .picker-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:12px}
 .account-inline .identity-text{flex:1;min-width:0}
 .account-inline .identity-text strong{display:block;font-size:14px;font-weight:500;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .account-inline .identity-text p{margin-top:4px;font-size:12px;line-height:1.5;color:var(--d-sub,#999);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

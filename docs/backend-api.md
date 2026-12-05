@@ -20,6 +20,7 @@
 | `POST /app/auth/sms/send` | `{phone:string}`，字段为密文 | `null` |
 | `POST /app/auth/sms/login` | `{phone:string,smsCode:string}`，每个字段分别加密 | 登录结果 |
 | `POST /app/auth/password-login` | `{username:string,password:string}`，每个字段分别加密 | 登录结果 |
+| `POST /app/auth/avatar` | `{avatar:string}`，携带 Bearer 令牌 | `null` |
 | `POST /app/auth/logout` | `{}`，携带 Bearer 令牌 | `null` |
 
 公钥使用 PEM 包装或纯 Base64 的 SPKI 格式。加密方式为 RSA-OAEP，摘要与 MGF1 摘要均为 SHA-256、空 label；各字段原文先编码为 UTF-8，加密后以 Base64 发送。私钥只保留在服务端。
@@ -39,6 +40,20 @@
 ```
 
 `token` 和 `userId` 必填，其他字段可省略。`userId` 应保持稳定，客户端用它区分各账号的本地配置；推荐字符串。退出接口需撤销对应会话。访客桌面独立保存在本机，不因登录自动覆盖账号桌面。
+
+### 头像
+
+登录结果与 `GET /app/auth/me` 的 `avatar` 字段是**字符串或 null**，客户端按以下两种形态渲染：
+
+| 取值 | 含义 |
+| --- | --- |
+| `preset:1` … `preset:8` | 客户端内置的预设头像标识，图片资源在客户端，服务端只存标识 |
+| `data:image/png\|jpeg\|webp;base64,…` | 客户端裁切压缩后的图片（160×160，通常不足 20 KB） |
+| `null` 或省略 | 未设置，客户端显示昵称首字母 |
+
+`POST /app/auth/avatar` 请求 `{avatar:string}`，只作用于令牌对应的用户，不接受指定用户；传空串表示恢复默认头像（字段置空）。服务端应校验取值形状并限制长度（建议 ≤ 200 000 字符），拒绝 SVG、`http` 外链及其他任意字符串，避免把可执行内容或未受控的外链写进账号资料。成功返回 `data:null`，客户端随后重新渲染头像。
+
+该接口上线前，客户端调用会失败并提示；旧版本客户端不认识 `avatar` 字段，会忽略它，不影响登录与同步。
 
 ## 桌面云同步
 

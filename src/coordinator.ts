@@ -1,9 +1,9 @@
 import {createDesktop,validateDesktop,portableDesktop,type Desktop} from './native-model';
 import {readStore,writeStore,withStoreLock} from './storage';
-import {api,ApiError,sendSms,login,type Session,type Profile} from './auth';
+import {api,ApiError,sendSms,login,avatarOf,type Session,type Profile} from './auth';
 import {decideSync,type LocalDocument,type Remote} from './sync';
 export interface ViewState {key:string;document:LocalDocument;profile:Profile|null}
-export type Message={type:'load'|'sync'|'logout'|'sendSms'|'login'|'save'|'import'|'resolve'|'importGuest'|'exit'|'recover';key?:string;version?:number;desktop?:Desktop;account?:string;secret?:string;mode?:'password'|'sms';choice?:'local'|'cloud';automatic?:boolean;startup?:boolean;closing?:boolean;baseline?:Desktop};
+export type Message={type:'load'|'sync'|'logout'|'sendSms'|'login'|'save'|'import'|'resolve'|'importGuest'|'avatar'|'exit'|'recover';key?:string;version?:number;desktop?:Desktop;account?:string;secret?:string;mode?:'password'|'sms';choice?:'local'|'cloud';avatar?:string|null;automatic?:boolean;startup?:boolean;closing?:boolean;baseline?:Desktop};
 let queue:Promise<unknown>=Promise.resolve();let debounce:ReturnType<typeof setTimeout>|undefined;let openedKey:string|undefined;
 /** 后台队列与网页跨标签页锁共同保护读取、版本校验和落盘这一完整操作。 */
 export function dispatch(message:Message):Promise<ViewState>{const result=queue.then(()=>withStoreLock(()=>handle(message)));queue=result.catch(()=>undefined);return result;}
@@ -56,5 +56,7 @@ async function handle(m:Message):Promise<ViewState>{let ctx=await context();
  if(m.type==='sendSms'){await sendSms(m.account??'');return view(ctx);}
  if(m.type==='logout'){clearTimeout(debounce);debounce=undefined;if(ctx.session)try{await api('/app/auth/logout',ctx.session.token,{});}catch{/* 离线退出仍清除本地会话。 */}await writeStore('session',null);openedKey='guest';return view(await context());}
  if(m.type==='importGuest'){if(!ctx.session)throw Error('请先登录');const guest=await readStore<LocalDocument>('guest');if(!guest)throw Error('没有可导入的访客桌面');ctx.document.backup=validateDesktop(ctx.document.snapshot);ctx.document.snapshot=validateDesktop(guest.snapshot);ctx.document.dirty=true;ctx.document.version++;ctx.document.localSavedAt=new Date().toISOString();await persist(ctx);return synchronize(ctx);}
+ // 头像属于账号资料：只改调用者自己，成功后同步本地会话，避免下次打开面板又显示旧头像。
+ if(m.type==='avatar'){if(!ctx.session)throw Error('请先登录');const value=m.avatar??'';await api('/app/auth/avatar',ctx.session.token,{avatar:value});const profile={...ctx.session.profile,avatar:avatarOf(value)};await writeStore('session',{...ctx.session,profile});return view({...ctx,profile});}
  throw Error('不支持的操作');
 }

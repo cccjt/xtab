@@ -1,4 +1,4 @@
-export interface Profile {userId:string;nickname?:string;phone?:string;role?:string}
+export interface Profile {userId:string;nickname?:string;phone?:string;role?:string;avatar?:string|null}
 export interface Session {token:string;profile:Profile}
 const ORIGIN='https://api.ycwlsoft.com';
 export class ApiError extends Error {constructor(message:string,public status:number){super(message);}}
@@ -14,4 +14,6 @@ export function validateLogin(mode:'password'|'sms',account:string,secret:string
 /** 发码复用自有客户端入口，手机号仅以 RSA 密文发送。 */
 export async function sendSms(account:string):Promise<void>{await api('/app/auth/sms/send',undefined,await encryptFields({phone:validatePhone(account)}));}
 /** 短信首次登录由服务端自动注册，只保留展示资料和令牌，不存储密码或验证码。 */
-export async function login(mode:'password'|'sms',account:string,secret:string):Promise<Session>{validateLogin(mode,account,secret);const phone=account.trim();const fields:Record<string,string>=mode==='password'?{username:phone,password:secret}:{phone,smsCode:secret.trim()};const payload=await encryptFields(fields);const raw=await api<Profile&{token:string}>('/app/auth/'+(mode==='password'?'password-login':'sms/login'),undefined,payload);if(!raw||typeof raw.token!=='string'||!raw.token.trim()||!['string','number'].includes(typeof raw.userId)||!String(raw.userId).trim())throw Error('登录响应缺少会话信息');return {token:raw.token,profile:{userId:String(raw.userId),nickname:raw.nickname,phone:raw.phone,role:raw.role}};}
+export async function login(mode:'password'|'sms',account:string,secret:string):Promise<Session>{validateLogin(mode,account,secret);const phone=account.trim();const fields:Record<string,string>=mode==='password'?{username:phone,password:secret}:{phone,smsCode:secret.trim()};const payload=await encryptFields(fields);const raw=await api<Profile&{token:string}>('/app/auth/'+(mode==='password'?'password-login':'sms/login'),undefined,payload);if(!raw||typeof raw.token!=='string'||!raw.token.trim()||!['string','number'].includes(typeof raw.userId)||!String(raw.userId).trim())throw Error('登录响应缺少会话信息');return {token:raw.token,profile:{userId:String(raw.userId),nickname:raw.nickname,phone:raw.phone,role:raw.role,avatar:avatarOf(raw.avatar)}};}
+/** 头像只接受预设标识或图片数据 URL，并限制长度，异常响应不进入本地会话。 */
+export function avatarOf(value:unknown):string|null{if(typeof value!=='string')return null;const text=value.trim();if(!text||text.length>200000)return null;return /^preset:[1-8]$/.test(text)||/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(text)?text:null;}

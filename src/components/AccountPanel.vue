@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import {ref,computed,onBeforeUnmount,watch} from 'vue';
-import {Cloud as CloudCheck,RefreshCw,LogOut,ArrowRight,Download,HardDrive} from 'lucide-vue-next';
+import {Cloud as CloudCheck,RefreshCw,LogOut,ArrowRight,Download,HardDrive,Camera} from 'lucide-vue-next';
 import {request} from '../bridge';
 import {validateLogin,validatePhone} from '../auth';
+import {avatarPresets,findPreset} from '../avatar-presets';
+import {shrinkAvatar} from '../avatar-image';
 import type {ViewState,Message} from '../coordinator';
 const props=defineProps<{state:ViewState;prepare?:()=>Promise<void>}>();const emit=defineEmits<{busy:[value:boolean];state:[state:ViewState];export:[]}>();
 const mode=ref<'password'|'sms'>('sms');const account=ref('');const secret=ref('');const busy=ref(false);const error=ref('');const sent=ref(false),remaining=ref(0);let countdown:ReturnType<typeof setInterval>|undefined,active=true;
+const editingAvatar=ref(false),fileInput=ref<HTMLInputElement>();
 const needsLogin=computed(()=>!props.state.profile||props.state.document.authExpired);
 // 切换分类或关闭设置时清空敏感输入并释放计时器，忽略已卸载页面的异步结果。
 watch(mode,()=>{secret.value='';error.value='';});
@@ -17,6 +20,15 @@ const username=computed(()=>props.state.profile?.nickname||props.state.profile?.
 const initial=computed(()=>username.value.trim().slice(0,1).toUpperCase()||'X');
 // 手机号按国内号码习惯脱敏，只作身份提示；非手机号字段不展示。
 const maskedPhone=computed(()=>{const phone=props.state.profile?.phone||'';return /^\d{11}$/.test(phone)?phone.slice(0,3)+'****'+phone.slice(7):'';});
+// 头像三种来源：上传的图片、内置预设、昵称首字母占位。
+const avatarSrc=computed(()=>{const value=props.state.profile?.avatar;return value&&value.startsWith('data:image/')?value:'';});
+const avatarPreset=computed(()=>findPreset(props.state.profile?.avatar));
+/** 保存头像后收起选择面板；失败保留面板并显示原因，用户可重新选择。 */
+async function saveAvatar(value:string){if(busy.value)return;busy.value=true;emit('busy',true);error.value='';try{await props.prepare?.();if(!active)return;const next=await request({type:'avatar',key:props.state.key,avatar:value});if(!active)return;emit('state',next);editingAvatar.value=false;}catch(e){error.value=e instanceof Error?e.message:'头像保存失败';}finally{busy.value=false;emit('busy',false);}}
+/** 本地图片先在浏览器内裁切压缩，原图不上传也不落盘。 */
+async function onFile(event:Event){const input=event.target as HTMLInputElement;const file=input.files?.[0];input.value='';if(!file)return;try{await saveAvatar(await shrinkAvatar(file));}catch(e){error.value=e instanceof Error?e.message:'图片处理失败';}}
+/** 触发系统文件选择，仅接受位图。 */
+function pickFile(){fileInput.value?.click();}
 // 云端状态与最近同步时间合并为一行说明，减少重复的两段式文案。
 const syncTitle=computed(()=>{const d=props.state.document;return d.conflict?'需要处理同步冲突':d.error?'暂未同步':d.dirty?'已保存，等待自动同步':'已同步到云端';});
 const syncDetail=computed(()=>{const d=props.state.document;return d.error||(d.lastSynced?'最近同步 '+new Date(d.lastSynced).toLocaleString('zh-CN'):'设置修改后会自动同步到云端');});
@@ -40,12 +52,41 @@ function resolve(choice:'local'|'cloud'){void run({type:'resolve',key:props.stat
     <!-- 已连接状态用头像、昵称与连接信息一行呈现，操作按钮与设置页其它行保持同一尺寸。 -->
     <template v-if="!needsLogin">
      <div class="identity-row">
-      <span class="identity-avatar" aria-hidden="true">{{initial}}</span>
+      <!-- 头像可点击更换：图片优先，其次内置预设，都没有时回退昵称首字母。 -->
+      <button type="button" class="identity-avatar" :disabled="busy" :title="editingAvatar?'收起头像设置':'更换头像'" :aria-expanded="editingAvatar" @click="editingAvatar=!editingAvatar">
+       <img v-if="avatarSrc" :src="avatarSrc" alt="账号头像">
+       <svg v-else-if="avatarPreset" viewBox="0 0 48 48" role="img" aria-label="预设头像">
+        <defs><linearGradient :id="'av-'+avatarPreset.key" x1="0" y1="0" x2="1" y2="1"><stop offset="0" :stop-color="avatarPreset.from"/><stop offset="1" :stop-color="avatarPreset.to"/></linearGradient></defs>
+        <rect width="48" height="48" :fill="'url(#av-'+avatarPreset.key+')'"/>
+        <g fill="#fff" opacity=".92"><path v-for="(shape,index) in avatarPreset.paths" :key="index" :d="shape"/></g>
+       </svg>
+       <span v-else class="avatar-initial">{{initial}}</span>
+       <span class="avatar-mask" aria-hidden="true"><Camera :size="14"/></span>
+      </button>
       <div class="identity-text">
        <strong>{{username}}</strong>
        <p>已连接{{maskedPhone?' · '+maskedPhone:''}}</p>
       </div>
       <button type="button" class="row-action ghost" :disabled="busy" @click="run({type:'logout'})"><LogOut :size="14"/>退出登录</button>
+     </div>
+     <!-- 头像选择在卡片内展开，不叠浮层，避免设置页滚动区域裁剪。 -->
+     <div v-if="editingAvatar" class="avatar-picker">
+      <div class="preset-grid" role="group" aria-label="预设头像">
+       <button v-for="preset in avatarPresets" :key="preset.id" type="button" class="preset-item" :class="{active:state.profile?.avatar===preset.id}" :disabled="busy" :title="'使用预设头像 '+preset.key.slice(1)" @click="saveAvatar(preset.id)">
+        <svg viewBox="0 0 48 48" aria-hidden="true">
+         <defs><linearGradient :id="'avp-'+preset.key" x1="0" y1="0" x2="1" y2="1"><stop offset="0" :stop-color="preset.from"/><stop offset="1" :stop-color="preset.to"/></linearGradient></defs>
+         <rect width="48" height="48" :fill="'url(#avp-'+preset.key+')'"/>
+         <g fill="#fff" opacity=".92"><path v-for="(shape,index) in preset.paths" :key="index" :d="shape"/></g>
+        </svg>
+       </button>
+      </div>
+      <div class="picker-actions">
+       <button type="button" class="row-action" :disabled="busy" @click="pickFile">{{busy?'处理中…':'上传图片'}}</button>
+       <button type="button" class="row-action ghost" :disabled="busy||!state.profile?.avatar" @click="saveAvatar('')">恢复默认</button>
+       <button type="button" class="text-button" @click="editingAvatar=false">收起</button>
+      </div>
+      <p class="card-note">支持 JPG、PNG、WebP，选图后自动裁成正方形并压缩，保存到账号后多设备一致。</p>
+      <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden @change="onFile">
      </div>
      <p class="card-note">退出后恢复访客桌面，此账号的本地配置继续保留。</p>
     </template>
