@@ -21,7 +21,7 @@ register([Line,Grid,Canvas]);
 // 交付包导出的是 createVNode；对文本和子节点提供 h 的两参数重载。
 function h(type,props,children){return typeof props==='string'||typeof props==='number'||Array.isArray(props)?vnode(type,null,props):vnode(type,props,children?.__v_isVNode?[children]:children);}
 // 样式单独加载，独立应用页和桌面弹窗使用同一份实现。
-if(!document.querySelector('link[data-weather-detail]')){const link=document.createElement('link');link.rel='stylesheet';link.href='/itab/assets/xtab-weather.css?v=5f896418';link.dataset.weatherDetail='';document.head.append(link);}
+if(!document.querySelector('link[data-weather-detail]')){const link=document.createElement('link');link.rel='stylesheet';link.href='/itab/assets/xtab-weather.css?v=039a0306';link.dataset.weatherDetail='';document.head.append(link);}
 const icon=(component,size=16)=>h(component,{size,'stroke-width':1.5,'aria-hidden':true});
 const image=(src,label,className='')=>h('img',{src:src||'/builtin/weather-icons/not-available.svg',alt:label||'',class:className});
 const show=(value,unit='')=>value==null||value==='—'?'—':`${value}${unit}`;
