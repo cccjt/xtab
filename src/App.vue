@@ -11,7 +11,7 @@ import {writeExitCheckpoint,clearExitCheckpoint,readExitCheckpoints} from './exi
 const frame=ref<HTMLIFrameElement>(),state=ref<ViewState>(),panel=ref(''),error=ref(''),busy=ref(false),ready=ref(false),fileInput=ref<HTMLInputElement>();
 const accountTarget=shallowRef<HTMLElement|null>(null),accountBusy=ref(false);let reopenAccount=false;
 let pending:Desktop|undefined,draft:Desktop|undefined,saveTask:Promise<void>|undefined,saving=false,editing=false,blocked=false,revision=0,poll:ReturnType<typeof setInterval>,lastSnapshot='',previousFocus:Element|null=null;
-const checkpointId=crypto.randomUUID();let leaving:Promise<void>|undefined;
+const checkpointId=crypto.randomUUID();
 let flushFrame: (()=>void)|undefined;
 /** 可信父页掌握版本与会话，原版页面只接收布局数据。 */
 function send(value:unknown){frame.value?.contentWindow?.postMessage(JSON.parse(JSON.stringify(value)),location.origin);}
@@ -20,7 +20,7 @@ function initialize(){if(state.value)send({type:'xtab:init',key:state.value.key,
 /** 切换用户或云端桌面时重新创建运行环境，释放旧用户状态。 */
 function reloadDesktop(){reopenAccount=!!accountTarget.value;accountTarget.value=null;ready.value=false;editing=false;draft=undefined;revision++;lastSnapshot=JSON.stringify(state.value?.document.snapshot);if(frame.value)frame.value.src='/itab/index.html?revision='+revision;}
 /** 连续编辑串行提交，后一轮使用前一轮确认的本地版本。 */
-function flush(closing=false):Promise<void>{if(saveTask)return saveTask;if(!state.value||blocked||!pending)return Promise.resolve();saving=true;const generation=revision;saveTask=(async()=>{try{while(pending&&state.value&&generation===revision){const desktop=pending;pending=undefined;const checkpoint=writeExitCheckpoint(checkpointId,state.value.key,state.value.document.version,JSON.parse(lastSnapshot),desktop);const next=await request({type:'save',key:state.value.key,version:state.value.document.version,desktop,closing});if(generation!==revision)return;state.value=next;clearExitCheckpoint(checkpoint);lastSnapshot=JSON.stringify(desktop);send({type:'xtab:ack',version:next.document.version});}}catch(e){if(generation===revision){blocked=true;error.value=(e as Error).message+'；请先导出当前编辑再刷新。';}}finally{saving=false;saveTask=undefined;}})();return saveTask;}
+function flush():Promise<void>{if(saveTask)return saveTask;if(!state.value||blocked||!pending)return Promise.resolve();saving=true;const generation=revision;saveTask=(async()=>{try{while(pending&&state.value&&generation===revision){const desktop=pending;pending=undefined;const checkpoint=writeExitCheckpoint(checkpointId,state.value.key,state.value.document.version,JSON.parse(lastSnapshot),desktop);const next=await request({type:'save',key:state.value.key,version:state.value.document.version,desktop});if(generation!==revision)return;state.value=next;clearExitCheckpoint(checkpoint);lastSnapshot=JSON.stringify(desktop);send({type:'xtab:ack',version:next.document.version});}}catch(e){if(generation===revision){blocked=true;error.value=(e as Error).message+'；请先导出当前编辑再刷新。';}}finally{saving=false;saveTask=undefined;}})();return saveTask;}
 /** 打开账号或备份前刷新原版组件的延迟写入。 */
 async function settleDesktop(){if(ready.value){await new Promise<void>((resolve,reject)=>{const timer=setTimeout(()=>{flushFrame=undefined;reject(Error('桌面仍在保存，请稍后重试'));},5000);flushFrame=()=>{clearTimeout(timer);flushFrame=undefined;resolve();};send({type:'xtab:flush'});});}await flush();}
 /** 对话框阻止继续编辑，待桌面保存后再执行账号切换。 */
@@ -63,29 +63,7 @@ async function refresh(){
 }
 /** 网络恢复时重试当前账号；先落盘桌面编辑，再请求云端，访客不发起同步。 */
 async function reconnect(){if(!state.value?.profile||busy.value||accountBusy.value||blocked)return;const key=state.value.key;try{await settleDesktop();if(blocked||state.value?.key!==key)return;await request({type:'sync',key,automatic:true});await refresh();}catch{/* 同步错误由持久化状态展示，下次恢复网络或手动同步重试。 */}}
-/** 页面隐藏或关闭时先同步留下恢复记录，再立即落盘并提交，不等待 3 秒防抖。 */
-function leaveDesktop(){
- if(!state.value||!ready.value||blocked)return;
- try{
-  const runtime=frame.value?.contentWindow as (Window&{__XTAB_CHECKPOINT?:()=>{instance:number;snapshot:Desktop}|null})|null;
-  const current=runtime?.__XTAB_CHECKPOINT?.();
-  if(current?.instance===revision){
-   const snapshot=validateDesktop(current.snapshot);
-   if(JSON.stringify(snapshot)!==lastSnapshot){
-    writeExitCheckpoint(checkpointId,state.value.key,state.value.document.version,JSON.parse(lastSnapshot),snapshot);
-    draft=snapshot;pending=snapshot;
-   }
-  }
- }catch(e){error.value='关闭前保存失败：'+(e as Error).message;return;}
- if(leaving)return;
- const key=state.value.key;
- // 已落盘的待提交设置先提交，不等待编辑器的异步刷新；随后补交刷新产生的新修改。
- const submit=async()=>{if(!blocked&&state.value?.key===key&&state.value.document.dirty){const next=await request({type:'exit',key});if(state.value?.key===key)state.value=next;}};
- leaving=(async()=>{try{await flush(true);await submit();await settleDesktop();await submit();}catch(e){error.value=(e as Error).message;}finally{leaving=undefined;}})();
-}
-/** 隐藏是浏览器可靠的最后保存时机之一，保留关闭事件作为补充。 */
-function visibility(){if(document.visibilityState==='hidden')leaveDesktop();}
-/** 恢复同账号退出记录；版本冲突时保留记录和导出内容，不覆盖另一标签页。 */
+/** 恢复同账号未确认的保存记录；版本冲突时保留记录和导出内容，不覆盖另一标签页。 */
 async function recoverExit(){
  if(!state.value)return;
  for(const checkpoint of readExitCheckpoints(state.value.key)){
@@ -94,8 +72,8 @@ async function recoverExit(){
  }
 }
 function keyboard(event:KeyboardEvent){if(event.key==='Escape'){close();return;}if(event.key==='Tab'&&panel.value){const elements=Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"] button,[role="dialog"] input')).filter(el=>!el.hasAttribute('disabled'));const first=elements[0],last=elements.at(-1);if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}}
-onMounted(async()=>{window.addEventListener('message',receive);window.addEventListener('keydown',keyboard);window.addEventListener('online',reconnect);document.addEventListener('visibilitychange',visibility);window.addEventListener('pagehide',leaveDesktop);window.addEventListener('beforeunload',leaveDesktop);try{state.value=await request({type:'load',startup:true});await recoverExit();lastSnapshot=JSON.stringify(state.value.document.snapshot);initialize();poll=setInterval(refresh,2000);}catch(e){error.value=(e as Error).message;}});
-onBeforeUnmount(()=>{window.removeEventListener('message',receive);window.removeEventListener('keydown',keyboard);window.removeEventListener('online',reconnect);document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',leaveDesktop);window.removeEventListener('beforeunload',leaveDesktop);clearInterval(poll);});
+onMounted(async()=>{window.addEventListener('message',receive);window.addEventListener('keydown',keyboard);window.addEventListener('online',reconnect);try{state.value=await request({type:'load',startup:true});await recoverExit();lastSnapshot=JSON.stringify(state.value.document.snapshot);initialize();poll=setInterval(refresh,2000);}catch(e){error.value=(e as Error).message;}});
+onBeforeUnmount(()=>{window.removeEventListener('message',receive);window.removeEventListener('keydown',keyboard);window.removeEventListener('online',reconnect);clearInterval(poll);});
 </script>
 <template>
  <main class="native-host"><iframe ref="frame" src="/itab/index.html" title="xTab 新标签页桌面" @load="initialize"/>

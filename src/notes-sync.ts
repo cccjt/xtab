@@ -42,11 +42,9 @@ async function mergeLegacy(local:Json[],legacy:Json[]):Promise<Json[]>{
  return [...rows.values()];
 }
 /** 独立同步备忘录，失败只更新错误状态，正文继续留在本地。 */
-export async function syncNotes(document:LocalDocument,token:string,legacy:Json[]=[],choice?:'local'|'cloud',closing=false):Promise<void>{
+export async function syncNotes(document:LocalDocument,token:string,legacy:Json[]=[],choice?:'local'|'cloud'):Promise<void>{
  const state=document.notesSync??={initialized:false,baseRevision:0,dirty:noteRows(document.snapshot).length>0};
- // 关闭只补交未提交内容，不拉取无本地编辑的远端正文，避免退出期间替换编辑器内容。
- if(closing&&state.initialized&&!state.dirty&&!legacy.length)return;
- const call=(body?:unknown,query?:Record<string,string>)=>api<NotesRemote>('/app/xtab/notes',token,body,query,{keepalive:closing});
+ const call=(body?:unknown,query?:Record<string,string>)=>api<NotesRemote>('/app/xtab/notes',token,body,query);
  try{
   const remote=valid(await call(undefined,!choice&&state.initialized&&state.cloudMd5?{knownMd5:state.cloudMd5,knownRevision:String(state.baseRevision)}:undefined),state);
   let rows=noteRows(document.snapshot);

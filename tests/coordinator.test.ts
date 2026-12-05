@@ -11,7 +11,7 @@ afterEach(()=>{vi.clearAllTimers();vi.useRealTimers();vi.unstubAllGlobals();});
 /** 构造与现有后端一致的会话形状。 */
 function session(){fixtures.store.set('session',{token:'test-only',profile:{userId:'42',nickname:'测试用户'}});}
 describe('后台协调器',()=>{
- it('只改备忘录在 3 秒后只提交独立接口，关闭可以提前补交',async()=>{
+ it('只改备忘录在 3 秒后只提交独立接口',async()=>{
   session();const snapshot=createDesktop();snapshot.notes=[{id:'memo',title:'测试',content:'原内容'}];
   fixtures.store.set('user:42',{snapshot,version:1,baseRevision:1,dirty:false,notesSync:{initialized:true,baseRevision:1,dirty:false}});
   fixtures.api.mockResolvedValue({revision:1,schemaVersion:2,snapshot:withoutNotes(createDesktop())});
@@ -20,7 +20,7 @@ describe('后台协调器',()=>{
   await dispatch({type:'save',key:'user:42',version:1,desktop:edited});
   expect((fixtures.store.get('user:42') as any).dirty).toBe(false);expect((fixtures.store.get('user:42') as any).notesSync.dirty).toBe(true);
   await vi.advanceTimersByTimeAsync(2999);expect(fixtures.notesApi).not.toHaveBeenCalled();
-  await dispatch({type:'exit',key:'user:42'});
+  await vi.advanceTimersByTimeAsync(1);
   expect(fixtures.api.mock.calls.every(call=>call[2]===undefined)).toBe(true);
   expect(fixtures.notesApi.mock.calls[1][2].notes).toEqual(edited.notes);
   expect((await dispatch({type:'load'})).document.dirty).toBe(false);
@@ -50,25 +50,16 @@ describe('后台协调器',()=>{
   expect(resolved.document.snapshot.navConfig[0].name).toBe('本机布局');expect(resolved.document.snapshot.notes).toEqual(remoteNotes);
  });
 
- it('关闭前保存跳过防抖立即上传，完成后不会被旧计时器再次上传',async()=>{
-  session();const {dispatch}=await import('../src/coordinator');const initial=await dispatch({type:'load'});
-  fixtures.api.mockResolvedValueOnce({revision:0,schemaVersion:2,snapshot:null}).mockResolvedValueOnce({revision:1,schemaVersion:2,snapshot:createDesktop(),md5:'a'.repeat(32)});
-  const desktop=createDesktop();desktop.navConfig[0].name='关闭前最终设置';
-  const saved=await dispatch({type:'save',key:initial.key,version:initial.document.version,desktop,closing:true});
-  expect(saved.document.dirty).toBe(false);expect(saved.document.cloudMd5).toBe('a'.repeat(32));
-  expect(fixtures.api.mock.calls[1][2].snapshot.navConfig[0].name).toBe('关闭前最终设置');
-  await vi.advanceTimersByTimeAsync(4000);expect(fixtures.api).toHaveBeenCalledTimes(2);
- });
- it('关闭同步失败保留待提交状态，下次启动补交',async()=>{
+ it('同步失败保留待提交状态，下次启动补交',async()=>{
   session();fixtures.store.set('user:42',{snapshot:createDesktop(),version:1,baseRevision:1,dirty:true});
   fixtures.api.mockRejectedValueOnce(new TypeError('offline'));
-  let {dispatch}=await import('../src/coordinator');expect((await dispatch({type:'exit',key:'user:42'})).document.dirty).toBe(true);
+  let {dispatch}=await import('../src/coordinator');expect((await dispatch({type:'sync',key:'user:42'})).document.dirty).toBe(true);
   vi.resetModules();({dispatch}=await import('../src/coordinator'));
   fixtures.api.mockResolvedValueOnce({revision:1,schemaVersion:2,snapshot:createDesktop()}).mockResolvedValueOnce({revision:2,schemaVersion:2,snapshot:createDesktop()});
   await dispatch({type:'load',startup:true});await vi.advanceTimersByTimeAsync(3000);
   expect((fixtures.store.get('user:42') as {dirty:boolean}).dirty).toBe(false);
  });
- it('退出记录恢复幂等且不覆盖其他标签页的新版本',async()=>{
+ it('未确认保存记录恢复幂等且不覆盖其他标签页的新版本',async()=>{
   const {dispatch}=await import('../src/coordinator');const initial=await dispatch({type:'load'}),desktop=createDesktop();desktop.navConfig[0].name='恢复设置';
   const message={type:'recover' as const,key:'guest',version:0,baseline:initial.document.snapshot,desktop};
   const restored=await dispatch(message);expect(restored.document.snapshot).toEqual(desktop);expect(restored.document.backup).toEqual(initial.document.snapshot);
