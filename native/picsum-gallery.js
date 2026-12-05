@@ -1,6 +1,6 @@
 /** 复用现有壁纸卡片，按固定图片 ID 分页选择，不提供随机切换。 */
-export function createPicsumGallery({defineComponent,ref,h},Card){
- return defineComponent({name:'PicsumGallery',setup(){
+export function createPicsumGallery({ref,h},Card){
+ return {name:'PicsumGallery',setup(){
   const rows=ref([]),page=ref(1),hasMore=ref(false),loading=ref(false),error=ref('');let wanted=1;
   // 翻页失败保留原列表和页码，重试仍请求失败的目标页。
   async function load(target){
@@ -13,7 +13,6 @@ export function createPicsumGallery({defineComponent,ref,h},Card){
   }
   void load(1);
   return ()=>h('section',{class:'picsum-gallery','aria-label':'摄影图库'},[
-   h('header',{class:'picsum-gallery-header'},[h('span',null,'摄影图库 · Picsum'),h('span',{class:'d-sub'},'点击图片设为壁纸')]),
    error.value?h('div',{class:'picsum-gallery-error',role:'alert'},[h('span',null,error.value),h('button',{type:'button',onClick:()=>load(wanted)},'重试')]):null,
    h('div',{class:'picsum-gallery-grid','aria-busy':loading.value},rows.value.map(row=>h('div',{key:row._id,class:'picsum-gallery-item'},[
     h(Card,{class:'d-paper-image',data:row,type:'1',src:row.raw,thumb:row.thumb,source:'picsum',name:row.name,height:'120px'}),
@@ -26,5 +25,5 @@ export function createPicsumGallery({defineComponent,ref,h},Card){
     h('button',{type:'button',disabled:loading.value||!hasMore.value,onClick:()=>load(page.value+1)},'下一页')
    ])
   ]);
- }});
+ }};
 }

@@ -5,7 +5,7 @@ const cache=new Map<string,{until:number;value:PicsumPage}>(),pending=new Map<st
 function items(rows:unknown):PicsumPage['data']{
  if(!Array.isArray(rows))throw Error('摄影图库响应无效');
  return rows.filter(row=>row&&/^\d{1,10}$/.test(String(row.id))&&Number.isInteger(row.width)&&Number.isInteger(row.height)&&row.width>0&&row.height>0).map(row=>{
-  const scale=Math.min(1,5000/Math.max(row.width,row.height));
+  const scale=Math.min(1,1920/Math.max(row.width,row.height));
   return {_id:'picsum-'+row.id,raw:`https://picsum.photos/id/${row.id}/${Math.max(1,Math.round(row.width*scale))}/${Math.max(1,Math.round(row.height*scale))}`,thumb:`https://picsum.photos/id/${row.id}/480/270`,name:String(row.author||'摄影作品').slice(0,120),type:1};
  });
 }
