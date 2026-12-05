@@ -34,7 +34,7 @@ Compress-Archive -Path dist/* -DestinationPath artifacts/xtab-1.1.0.zip -Force
 
 - 发布目标：`deploy-host.invalid:2222` 的 `/datas/wwwroot/site.example.invalid`，与后端 Jenkins 使用同一套 SSH 账号密码认证。
 - GitHub Secrets 需配置 `S2_SSH_USER`、`S2_SSH_PASSWORD`；流水线用 `rsync --delete` 同步 `dist/`，并保留 `.well-known/` 证书校验目录。
-- 首次部署需确认目标目录存在、SSH 账号可写，Nginx 站点根目录指向该目录并以 `newtab.html` 为入口；站点配置示例见 [`deploy/nginx/xtab.ycwlsoft.com.conf`](deploy/nginx/xtab.ycwlsoft.com.conf)。
+- 服务器 Nginx 已配置：站点根目录为上述发布目录，入口为 `newtab.html`；GitHub Actions 只同步静态文件，不修改 Nginx。
 - 官网产品介绍页为 `https://www.ycwlsoft.com/products/xtab`（页面源码在 `ycwl-home-nuxt`）。
 - Web 版本地数据可用，登录与书签功能仍需安装扩展。
 

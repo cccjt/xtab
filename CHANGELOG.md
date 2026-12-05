@@ -24,7 +24,7 @@
 
 - 需求：网页端使用 GitHub CI 自动部署到 `deploy-host.invalid` 的 `/datas/wwwroot/site.example.invalid`；认证参考后端 Jenkinsfile 的 SSH 账号密码方式。
 - 新增 `.github/workflows/deploy-web.yml`：推送 main（仅网页版源码路径）或手动触发，安装 pnpm / Node 22，执行测试与构建，用 `sshpass + rsync --delete` 同步 `dist/` 到目标目录，并保留 `.well-known/`。
-- 删除 CODING `Jenkinsfile`；README 与 Nginx 示例改为新发布目录；GitHub Secrets 需配置 `S2_SSH_USER`、`S2_SSH_PASSWORD`。
+- 删除 CODING `Jenkinsfile` 与 `deploy/nginx/xtab.ycwlsoft.com.conf`（服务器 Nginx 已由需求方配置）；README 改为新发布目录；GitHub Secrets 需配置 `S2_SSH_USER`、`S2_SSH_PASSWORD`。
 - 验证：workflow YAML 解析通过；本地 30 个测试文件、167 项测试、类型检查与 Vite 生产构建通过；实际发布需在 GitHub 配置 Secrets 后由 Actions 执行。
 
 ## 2026-12-05 13:42:59 [feat] 网页版发布流水线与 1.1.0 离线包
