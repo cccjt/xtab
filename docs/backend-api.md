@@ -54,6 +54,10 @@
 
 已有桌面时返回 `{revision:number,schemaVersion:2,snapshot:Desktop,updatedAt:string|null}`。`revision` 为 JavaScript 安全整数范围内的非负整数，有快照的版本大于 0。
 
+支持可选查询参数 `knownMd5`（32 位小写十六进制）与 `knownRevision`（上次确认的云端版本）。服务端对快照 JSON 的对象键递归排序后，以 UTF-8 编码计算 MD5，读取及保存响应均返回 `md5`；空云端为 `null`。MD5 仅用于判断变化，认证和写入并发控制仍使用令牌与版本号。
+
+两个参数都匹配时返回 `{revision,schemaVersion,md5,unchanged:true,snapshot:null,updatedAt}`，省略快照正文；参数缺失、摘要不同或版本不同则返回完整快照及 `unchanged:false`。即使摘要相同，版本变化也需要完整响应，以保持冲突检测准确。客户端只在摘要和版本均与本地保存的云端基线一致时接受省略正文。旧服务端未返回 MD5 时继续按完整快照同步。
+
 ### POST /app/xtab/desktop
 
 请求为 `{baseRevision:number,schemaVersion:2,snapshot:Desktop}`。`baseRevision` 是客户端上次读取的云端版本；首次保存为 0。

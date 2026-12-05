@@ -6,7 +6,15 @@ import {migrateBranding} from './chunks/branding.js';
 installLocalNetworkPolicy();
 // 原版运行时适配：只传桌面快照，不接触父页后台会话令牌。
 const allowed=['menuActiveId','app-openFolder','todo','todoFolder','noteSortBy','calculatorSortBy','app-worldClock','app-worldClock-tzList','app-clock-isShowSecond','app-countdown-dayoff','daysmatter-festival','eatMenus','itab-city','weather','weather-default-city','weather-list','topsearchViewMode','searchTopCategory','search-custom-href','searchHistory','searchList','showAddIconFlag','db:todo','db:todoFolder','db:notes','notesEnableV2','isNotesInited'];
-let version=0,instance=0,initialized=false,ready=false,timer,notesTable,last='',capturing=false,again=false;
+let version=0,instance=0,initialized=false,ready=false,timer,notesTable,liveNotes,cachedNotes=[],last='',capturing=false,again=false;
+// 同源宿主在关闭事件中同步取得最新设置，避免等待 postMessage 或数据库事务后页面已销毁。
+window.__XTAB_CHECKPOINT=()=>{
+ if(!ready)return null;
+ const read=key=>JSON.parse(localStorage.getItem(key)||'null'),storage={};
+ for(const key of allowed){const value=read(key);if(value!==null)storage[key]=value;}
+ const notes=liveNotes?.ready?[...liveNotes.list,...cachedNotes.filter(note=>note._meta==='sync')]:cachedNotes;
+ return {instance,snapshot:JSON.parse(JSON.stringify({schemaVersion:2,baseConfig:read('baseConfig'),navConfig:read('navConfig'),storage,notes}))};
+};
 const send=data=>parent.postMessage({...data,instance},location.origin);
 window.__XTAB_OPEN=panel=>send({type:'xtab:open',panel});
 // 只承载受控组件服务；账号凭据留在宿主与后台，不进入原版或脚本运行页。
@@ -26,7 +34,8 @@ async function capture(){
  try{const read=key=>{try{return JSON.parse(localStorage.getItem(key)||'null');}catch{return null;}};
   const baseConfig=read('baseConfig'),navConfig=read('navConfig');if(!baseConfig||!navConfig)return;
   const storage={};for(const key of allowed){const value=read(key);if(value!==null)storage[key]=value;}
-  const snapshot={schemaVersion:2,baseConfig,navConfig,storage,notes:notesTable?await notesTable.toArray():[]};
+  cachedNotes=notesTable?await notesTable.toArray():[];
+  const snapshot={schemaVersion:2,baseConfig,navConfig,storage,notes:cachedNotes};
   const serialized=JSON.stringify(snapshot);if(serialized===last)return;last=serialized;send({type:'xtab:change',snapshot,version});
  }catch(error){send({type:'xtab:error',message:error.message});}finally{capturing=false;if(again){again=false;schedule();}}
 }
@@ -65,6 +74,8 @@ window.addEventListener('message',async event=>{
   // 与传入快照比较，确保转换后的源码通过已有版本校验保存到宿主。
   last=JSON.stringify(message.snapshot);
   await import('./chunks/main-Cup55hnY.js');
+  // 关闭时可直接取便签的内存状态，不遗漏尚未完成数据库落盘的正文。
+  cachedNotes=snapshot.notes;liveNotes=(await import('./chunks/store-Cj-xEE5r.js')).useNotesStore();
   // 框选在桌面与共享状态初始化之后安装，不提前读取空快照。
   const selection=await import('./chunks/desktop-selection.js');selection.installDesktopSelection();
   ready=true;schedule();send({type:'xtab:ready'});

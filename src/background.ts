@@ -6,3 +6,6 @@ chrome.runtime.onMessage.addListener((message:Message|WidgetRequest,sender,respo
 chrome.alarms.onAlarm.addListener(alarm=>{if(alarm.name==='xtab-sync')void dispatch({type:'sync',automatic:true});});
 // 限制存储区域只对受信扩展上下文可见。
 void chrome.storage.local.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'});
+
+// 每次浏览器启动都检查账号云端版本，并恢复未提交修改；访客不会联网。
+chrome.runtime.onStartup.addListener(()=>{void dispatch({type:'load',startup:true}).catch(()=>undefined);});

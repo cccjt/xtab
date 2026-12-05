@@ -10,6 +10,50 @@ afterEach(()=>{vi.clearAllTimers();vi.useRealTimers();vi.unstubAllGlobals();});
 /** 构造与现有后端一致的会话形状。 */
 function session(){fixtures.store.set('session',{token:'test-only',profile:{userId:'42',nickname:'测试用户'}});}
 describe('后台协调器',()=>{
+ it('关闭前保存跳过防抖立即上传，完成后不会被旧计时器再次上传',async()=>{
+  session();const {dispatch}=await import('../src/coordinator');const initial=await dispatch({type:'load'});
+  fixtures.api.mockResolvedValueOnce({revision:0,schemaVersion:2,snapshot:null}).mockResolvedValueOnce({revision:1,schemaVersion:2,snapshot:createDesktop(),md5:'a'.repeat(32)});
+  const desktop=createDesktop();desktop.navConfig[0].name='关闭前最终设置';
+  const saved=await dispatch({type:'save',key:initial.key,version:initial.document.version,desktop,closing:true});
+  expect(saved.document.dirty).toBe(false);expect(saved.document.cloudMd5).toBe('a'.repeat(32));
+  expect(fixtures.api.mock.calls[1][2].snapshot.navConfig[0].name).toBe('关闭前最终设置');
+  await vi.advanceTimersByTimeAsync(4000);expect(fixtures.api).toHaveBeenCalledTimes(2);
+ });
+ it('关闭同步失败保留待提交状态，下次启动补交',async()=>{
+  session();fixtures.store.set('user:42',{snapshot:createDesktop(),version:1,baseRevision:1,dirty:true});
+  fixtures.api.mockRejectedValueOnce(new TypeError('offline'));
+  let {dispatch}=await import('../src/coordinator');expect((await dispatch({type:'exit',key:'user:42'})).document.dirty).toBe(true);
+  vi.resetModules();({dispatch}=await import('../src/coordinator'));
+  fixtures.api.mockResolvedValueOnce({revision:1,schemaVersion:2,snapshot:createDesktop()}).mockResolvedValueOnce({revision:2,schemaVersion:2,snapshot:createDesktop()});
+  await dispatch({type:'load',startup:true});await vi.advanceTimersByTimeAsync(3000);
+  expect((fixtures.store.get('user:42') as {dirty:boolean}).dirty).toBe(false);
+ });
+ it('退出记录恢复幂等且不覆盖其他标签页的新版本',async()=>{
+  const {dispatch}=await import('../src/coordinator');const initial=await dispatch({type:'load'}),desktop=createDesktop();desktop.navConfig[0].name='恢复设置';
+  const message={type:'recover' as const,key:'guest',version:0,baseline:initial.document.snapshot,desktop};
+  const restored=await dispatch(message);expect(restored.document.snapshot).toEqual(desktop);expect(restored.document.backup).toEqual(initial.document.snapshot);
+  expect((await dispatch(message)).document.version).toBe(restored.document.version);
+  const stale=createDesktop();stale.navConfig[0].name='另一份未提交设置';
+  await expect(dispatch({...message,desktop:stale})).rejects.toThrow('恢复记录已保留');
+  expect((await dispatch({type:'load'})).document.snapshot).toEqual(desktop);
+ });
+ it('MD5 与基线版本匹配时接受无正文响应，有本地修改仍上传最终设置',async()=>{
+  session();const md5='a'.repeat(32);fixtures.store.set('user:42',{snapshot:createDesktop(),version:1,baseRevision:3,cloudMd5:md5,dirty:false});
+  fixtures.api.mockResolvedValue({revision:3,schemaVersion:2,snapshot:null,unchanged:true,md5});
+  const {dispatch}=await import('../src/coordinator');const idle=await dispatch({type:'sync'});
+  expect(idle.document.error).toBeUndefined();expect(fixtures.api.mock.calls[0][3]).toEqual({knownMd5:md5,knownRevision:'3'});expect(fixtures.api).toHaveBeenCalledTimes(1);
+  const desktop=createDesktop();desktop.navConfig[0].name='新设置';await dispatch({type:'save',key:idle.key,version:idle.document.version,desktop});
+  fixtures.api.mockResolvedValueOnce({revision:3,schemaVersion:2,snapshot:null,unchanged:true,md5}).mockResolvedValueOnce({revision:4,schemaVersion:2,snapshot:desktop,md5:'b'.repeat(32)});
+  await vi.advanceTimersByTimeAsync(3000);
+  expect((fixtures.store.get('user:42') as {cloudMd5:string}).cloudMd5).toBe('b'.repeat(32));
+  expect(fixtures.api.mock.calls[2][2].snapshot).toEqual(desktop);
+ });
+ it('摘要或版本不匹配的无正文响应不能伪装同步成功',async()=>{
+  session();fixtures.store.set('user:42',{snapshot:createDesktop(),version:1,baseRevision:3,cloudMd5:'a'.repeat(32),dirty:true});
+  fixtures.api.mockResolvedValue({revision:4,schemaVersion:2,snapshot:null,unchanged:true,md5:'a'.repeat(32)});
+  const {dispatch}=await import('../src/coordinator');const state=await dispatch({type:'sync'});
+  expect(state.document.dirty).toBe(true);expect(state.document.error).toContain('响应无效');expect(fixtures.api).toHaveBeenCalledTimes(1);
+ });
  it('登录后连续修改设置重置 3 秒计时，仅上传最后一次快照',async()=>{
   session();
   fixtures.store.set('user:42',{snapshot:createDesktop(),version:0,baseRevision:1,dirty:false});
