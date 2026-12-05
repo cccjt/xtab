@@ -1,14 +1,20 @@
 /* 天气卡片使用等宽列及紧凑温度，避免小数挤压相邻日期。 */
-.xtab-itab-weather .icon-2x4 ul{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;align-items:center;text-align:center;font-size:11px!important;line-height:1.5}
+.xtab-itab-weather .icon-2x4 ul{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;align-items:center;text-align:center;font-size:13px!important;line-height:1.35}
 .xtab-itab-weather .icon-2x4 li{min-width:0;white-space:nowrap}
-.xtab-itab-weather .icon-2x4 li p:last-child{font-variant-numeric:tabular-nums;font-size:10px}
+.xtab-itab-weather .icon-2x4 li p:last-child{font-variant-numeric:tabular-nums;font-size:12px}
+/* 卡片图标与文字整体放大一级，仍受容器查询控制列数。 */
+.xtab-itab-weather .icon-2x4 ul img{width:19px;height:19px}
+.xtab-itab-weather .icon-2x4 [class*="text-xs"]{font-size:13px!important}
+.xtab-itab-weather .icon-2x4 img[class*="size-[22px]"]{width:28px;height:28px}
+.xtab-itab-weather .icon-2x2 [class*="text-[0.6em]"]{font-size:.7em}
+.xtab-itab-weather .icon-2x2 img[class*="size-[1em]"]{width:1.2em;height:1.2em}
 .xtab-itab-weather{container-type:inline-size}
 @container (max-width:270px){.xtab-itab-weather .icon-2x4 ul{grid-template-columns:repeat(3,minmax(0,1fr))}.xtab-itab-weather .icon-2x4 li:nth-child(n+4){display:none}}
-/* 详情为独立浅色面板，不继承桌面的磨砂背景与绝对定位工具栏。 */
-#weather-dialog{width:min(1080px,calc(100vw - 32px))!important;border:1px solid #d9d9de!important;border-radius:22px!important;background:#f5f5f7!important;overflow:hidden;max-height:calc(100vh - 32px)}
+/* 详情沿用桌面磨砂玻璃背景，与天气卡片外侧保持同一视觉基底。 */
+#weather-dialog{width:min(1080px,calc(100vw - 32px))!important;border:1px solid #ffffff26!important;border-radius:22px!important;background:rgba(13,17,25,.82)!important;-webkit-backdrop-filter:blur(18px) saturate(125%);backdrop-filter:blur(18px) saturate(125%);box-shadow:0 24px 70px #0009!important;overflow:hidden;max-height:calc(100vh - 32px)}
 #weather-dialog .d-dialog-header{display:none!important}
 #weather-dialog .d-dialog-body{height:auto!important;max-height:calc(100vh - 34px);overflow:auto}
-.wx-detail{padding:22px 24px 24px;color:#252527;background:#f5f5f7;font:14px/1.45 Arial,'Microsoft YaHei',sans-serif;text-align:left;position:relative;min-height:100%;box-sizing:border-box}
+.wx-detail{padding:22px 24px 24px;color:#e9edf5;background:transparent;font:14px/1.45 Arial,'Microsoft YaHei',sans-serif;text-align:left;position:relative;min-height:100%;box-sizing:border-box}
 .wx-detail *{box-sizing:border-box}.wx-detail p,.wx-detail h2,.wx-detail h3{margin:0}.wx-detail button{font:inherit;cursor:pointer;color:inherit;border:1px solid #dddde1;border-radius:12px;background:#ededf0;padding:8px 11px;display:inline-flex;align-items:center;justify-content:center;gap:6px;line-height:18px}.wx-detail button:hover{background:#e4e4e8}.wx-detail button:disabled{opacity:.4;cursor:default}.wx-detail button:focus-visible,.wx-detail input:focus-visible{outline:2px solid #1995ff;outline-offset:2px}.wx-header,.wx-heading,.wx-actions,.wx-section-title,.wx-hourly-actions{display:flex;align-items:center}.wx-header{justify-content:space-between;margin-bottom:16px;gap:12px}.wx-heading{gap:12px;min-width:0}.wx-heading h2{font-size:18px;font-weight:700}.wx-heading p{font-size:12px;color:#818187;margin-top:1px}.wx-location-icon{display:grid;place-items:center;flex-shrink:0;width:36px;height:36px;border-radius:12px;background:#ededf0;border:1px solid #dddde1;color:#77777e}.wx-actions{gap:8px}.wx-actions button{font-size:12px;color:#73737b;white-space:nowrap}.wx-actions .wx-close{border:0;background:none;margin-left:2px;padding-right:0}.wx-main{display:grid;grid-template-columns:1.17fr 1fr;gap:16px}.wx-panel{border:1px solid #dedee3;border-radius:19px;padding:20px;background:#f4f4f6;min-width:0}.wx-panel h3{font-size:14px;font-weight:600;display:flex;align-items:center;gap:7px}.wx-current-summary{display:flex;align-items:center;justify-content:space-between;height:108px;margin-bottom:16px}.wx-temperature{display:flex;align-items:baseline;gap:14px}.wx-temperature>strong{font-size:68px;line-height:1.1;font-weight:600;letter-spacing:-4px}.wx-temperature>b{font-size:16px;font-weight:600}.wx-current-caption{display:flex;align-items:center;flex-wrap:wrap;gap:10px;color:#7c7c84;font-size:12px;margin-top:4px}.wx-aqi{border:1px solid #dddde1;background:#eeeef0;padding:2px 7px;border-radius:20px;color:#444}.wx-current-image{height:94px;width:94px;object-fit:contain;margin-right:0}.wx-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.wx-metric{border:1px solid #e5e5e8;background:#fafafa;border-radius:12px;padding:10px 11px;min-height:60px}.wx-metric>div{display:flex;align-items:center;gap:5px;color:#85858d;font-size:12px;white-space:nowrap}.wx-metric p{margin-top:3px;line-height:1.1}.wx-metric strong{font-size:18px;font-weight:600}.wx-metric p span{font-size:12px;color:#7c7c84}.wx-sun{border-top:1px solid #dedee3;margin-top:19px;padding-top:11px;display:flex;gap:18px;font-size:12px;color:#83838b}.wx-sun>span{display:flex;align-items:center;gap:5px}.wx-sun b{color:#303034;font-weight:500}.wx-section-title{justify-content:space-between;gap:8px}.wx-section-title>span{font-size:12px;color:#85858b}.wx-day{display:grid;grid-template-columns:40px 24px minmax(50px,1fr) 32px minmax(48px,1.1fr) 30px;align-items:center;gap:8px;height:42px;border-bottom:1px solid #dedee3;font-size:13px}.wx-day:last-child{border-bottom:0}.wx-day b,.wx-day strong{font-weight:600}.wx-day img{width:24px;height:24px}.wx-condition{color:#85858c;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.wx-day .wx-low{color:#85858c;text-align:right}.wx-day strong{text-align:right}.wx-range{height:5px;background:#dedee1;border-radius:5px;position:relative;overflow:hidden}.wx-range i{position:absolute;height:100%;border-radius:5px;background:linear-gradient(90deg,#40749b,#b6751c)}.wx-daily .wx-section-title{margin-bottom:9px}.wx-hourly{margin-top:14px;padding-top:18px;padding-bottom:18px}.wx-hourly-actions{gap:6px}.wx-hourly-actions>button{width:30px;height:30px;border-radius:50%;padding:5px;color:#85858c}.wx-tabs{display:flex;background:#eaeaec;padding:3px;border:1px solid #dddde1;border-radius:12px;margin-right:2px}.wx-tabs button{padding:3px 10px;border:0;background:transparent;color:#85858c;font-size:12px;border-radius:8px}.wx-tabs button.active{background:white;color:#333;box-shadow:0 1px 3px #0002}.wx-hours{display:grid;margin:14px 0 12px;text-align:center;font-size:12px}.wx-hours>div{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}.wx-hours span{color:#83838a}.wx-hours img{width:25px;height:25px}.wx-hours b{font-weight:600;font-size:13px;white-space:nowrap}.wx-chart{border-top:1px solid #dedee3}.wx-empty{padding:38px 8px;text-align:center;color:#85858c}.wx-error{margin-bottom:12px!important;color:#a64135;font-size:13px}.wx-city-search{margin:0 0 16px;padding:16px;background:white;border:1px solid #dddde1;border-radius:14px}.wx-city-search label{display:block;font-size:13px;margin-bottom:8px}.wx-city-search input{width:100%;border:1px solid #dddde1;border-radius:8px;padding:9px;background:#f8f8fa;color:#252527}.wx-city-results{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;font-size:12px;color:#808089}.wx-city-results button{background:#f4f4f6}.wx-detail ::-webkit-scrollbar{width:4px;height:4px}.wx-detail ::-webkit-scrollbar-thumb{background:#9995;border-radius:4px}
 @media(max-width:760px){#weather-dialog{width:calc(100vw - 16px)!important}.wx-detail{padding:16px}.wx-main{grid-template-columns:1fr}.wx-heading h2{font-size:16px}.wx-heading p{font-size:10px}.wx-location-icon{display:none}.wx-actions{gap:4px}.wx-actions button{padding:6px}.wx-panel{padding:16px}.wx-hourly .wx-section-title{align-items:flex-start;flex-wrap:wrap}.wx-temperature>strong{font-size:60px}.wx-hourly-actions{margin-left:auto}.wx-tabs button{padding:3px 7px}.wx-day{grid-template-columns:36px 24px minmax(48px,1fr) 26px minmax(40px,1fr) 28px;gap:6px}}
 /* 城市选择是按钮下方的浮窗，不参与详情栅格排版。 */
@@ -36,3 +42,34 @@
 
 /* 城市标题保持原有排版，悬停及键盘聚焦时提示可点击。 */
 .wx-city-link{color:inherit;text-decoration:none}.wx-city-link:hover{color:#1890ff}.wx-city-link:focus-visible{outline:2px solid #1890ff;outline-offset:3px;border-radius:3px}
+
+/* 深色玻璃详情：与天气卡片外侧共用暗色基底，浅色文字配半透明分组。 */
+.wx-detail button{border-color:#ffffff24;background:#ffffff14;color:#e9edf5}
+.wx-detail button:hover{background:#ffffff26}
+.wx-detail button:focus-visible,.wx-detail input:focus-visible{outline-color:#79b8ff}
+.wx-heading p,.wx-current-caption,.wx-sun,.wx-section-title>span,.wx-hours span,.wx-empty{color:#9aa3b2}
+.wx-location-icon{background:#ffffff14;border-color:#ffffff26;color:#c3cad6}
+.wx-actions button{color:#c3cad6}
+.wx-panel{border-color:#ffffff1f;background:#ffffff0f}
+.wx-aqi{border-color:#ffffff26;background:#ffffff1a;color:#e9edf5}
+.wx-metric{border-color:#ffffff1a;background:#ffffff0a}
+.wx-metric>div,.wx-metric p span,.wx-condition,.wx-day .wx-low{color:#9aa3b2}
+.wx-sun{border-top-color:#ffffff1f}.wx-sun b{color:#e9edf5}
+.wx-day{border-bottom-color:#ffffff1a}
+.wx-range{background:#ffffff26}
+.wx-tabs{background:#ffffff0f;border-color:#ffffff1f}.wx-tabs button{color:#aab2bf}.wx-tabs button.active{background:#ffffff26;color:#fff;box-shadow:0 1px 3px #0006}
+.wx-chart{border-top-color:#ffffff1f}
+.wx-error{color:#ff9d90}
+.wx-city-search{background:rgba(22,27,38,.96);border-color:#ffffff26;color:#e9edf5;box-shadow:0 18px 44px #0009}
+.wx-city-input{background:#ffffff0f;border-color:#ffffff26;color:#9aa3b2}.wx-city-input input{color:#e9edf5}
+.wx-city-results{color:#9aa3b2}.wx-city-results button:hover{background:#ffffff1a;color:#8ec5ff}
+.wx-recent>p{color:#8d96a5}
+.wx-actions .wx-recent-city{background:#ffffff0f;border-color:#ffffff1f;color:#dfe5ee}
+.wx-actions .wx-recent-city:hover{background:#ffffff1a}
+.wx-actions .wx-recent-city.selected{background:#3b82f62e;border-color:#3b82f666;color:#cfe4ff}
+.wx-recent-bottom{color:#9aa3b2}
+.wx-city-search .wx-recent-remove{background:#2a3140;border-color:#ffffff26;color:#b9c1cf}
+.wx-city-search .wx-recent-remove:hover{background:#3a4353;color:#fff}
+.wx-auto-location{color:#c3cad6}.wx-auto-location button{background:#ffffff2e}
+.wx-city-link:hover{color:#8ec5ff}
+.wx-detail ::-webkit-scrollbar-thumb{background:#ffffff40}

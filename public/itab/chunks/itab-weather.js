@@ -25,7 +25,7 @@ export default {props:{data:Object,preview:Boolean},setup(props){
  function configure(event){if(event.detail?.id===props.data.id)open();}
  window.addEventListener('xtab:builtin-config',configure);
  unmounted(()=>window.removeEventListener('xtab:builtin-config',configure));
- return ()=>h('section',{ref:anchor,class:'xtab-itab-weather',style:{width:'100%',height:'100%',fontSize:'22px',overflow:'hidden',borderRadius:'inherit'},onMouseenter:()=>hovered.value=true,onMouseleave:()=>hovered.value=false,onClick:event=>{event.stopPropagation();open();}},[
+ return ()=>h('section',{ref:anchor,class:'xtab-itab-weather',style:{width:'100%',height:'100%',fontSize:'24px',overflow:'hidden',borderRadius:'inherit'},onMouseenter:()=>hovered.value=true,onMouseleave:()=>hovered.value=false,onClick:event=>{event.stopPropagation();open();}},[
   h(Weather,{size:contentSize(props.data.size||'2x2'),preview:props.preview}),
   !props.preview?h(WidgetMoveHandle,{anchor:()=>anchor.value,hovered:hovered.value}):null
  ]);
