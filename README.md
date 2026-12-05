@@ -30,11 +30,13 @@ Compress-Archive -Path dist/* -DestinationPath artifacts/xtab-1.1.0.zip -Force
 
 ## 网页版发布
 
-网页版固定地址为 `https://xtab.ycwlsoft.com/`，由 CODING 流水线 [`Jenkinsfile`](Jenkinsfile) 构建并发布，Nginx 站点配置见 [`deploy/nginx/xtab.ycwlsoft.com.conf`](deploy/nginx/xtab.ycwlsoft.com.conf)。官网产品介绍页为 `https://www.ycwlsoft.com/products/xtab`（页面源码在 `ycwl-home-nuxt`）。
+网页版固定地址为 `https://xtab.ycwlsoft.com/`，由 GitHub Actions [`.github/workflows/deploy-web.yml`](.github/workflows/deploy-web.yml) 自动构建发布。推送 `main` 且改动涉及网页版源码时触发，也可在 Actions 页手动运行。
 
-- 流水线参数：`REMOTE_HOST`、`REMOTE_SSH_PORT`、`REMOTE_PATH`、`REMOTE_CRED`（SSH 账号密码凭据 ID）。
-- 发布方式：每次构建上传到 `${REMOTE_PATH}/releases/<构建号>`，再原子切换 `current` 软链；旧目录保留用于回滚。
-- 首次部署需在服务器创建发布目录、启用 Nginx 配置并签发 `xtab.ycwlsoft.com` 证书；Web 版本地数据可用，登录与书签功能仍需安装扩展。
+- 发布目标：`deploy-host.invalid:2222` 的 `/datas/wwwroot/site.example.invalid`，与后端 Jenkins 使用同一套 SSH 账号密码认证。
+- GitHub Secrets 需配置 `S2_SSH_USER`、`S2_SSH_PASSWORD`；流水线用 `rsync --delete` 同步 `dist/`，并保留 `.well-known/` 证书校验目录。
+- 首次部署需确认目标目录存在、SSH 账号可写，Nginx 站点根目录指向该目录并以 `newtab.html` 为入口；站点配置示例见 [`deploy/nginx/xtab.ycwlsoft.com.conf`](deploy/nginx/xtab.ycwlsoft.com.conf)。
+- 官网产品介绍页为 `https://www.ycwlsoft.com/products/xtab`（页面源码在 `ycwl-home-nuxt`）。
+- Web 版本地数据可用，登录与书签功能仍需安装扩展。
 
 ## 原版界面与适配范围
 
