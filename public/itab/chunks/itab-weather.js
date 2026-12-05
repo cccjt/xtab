@@ -1,0 +1,28 @@
+import {_ as h,ae as asyncComponent,s as ref,v as unmounted} from './vendor-vue-QiEyXJYV.js';
+import {_ as preload} from './preload-helper-Bj79fh9f.js';
+import {setDialogApp} from './global-DJKr6lOz.js';
+import {contentSize} from './icon-size.js';
+import {u as useWeather} from './preview-tKMRTAj7.js';
+import {l as storage} from './globStorageState-Ci2MglOw.js';
+import {cityShape} from './itab-weather-model.js';
+import WidgetMoveHandle from './widget-move-handle.js';
+
+const Weather=asyncComponent(()=>preload(()=>import('./icon-1sUqpUZr.js'),['assets/icon-DOYfpMb0.css']));
+export default {props:{data:Object,preview:Boolean},setup(props){
+ const anchor=ref(),hovered=ref(false);
+ // 首次回到原版时沿用旧组件保存的城市，不覆盖已经在原版选定的城市或原始数据。
+ const weather=useWeather();
+ if(!props.preview&&!weather.value.location?.id){
+  let city;try{city=JSON.parse(props.data.config.nativeStorage?.['newtab:v2:weather-city']||'null')?.city;}catch{}
+  const location=cityShape(city||{id:1815286,name:'成都',admin1:'四川',country:'中国',latitude:30.66667,longitude:104.06667});
+  if(location){weather.value={...weather.value,location};storage.set('weather',weather.value);}
+ }
+ function open(){if(!props.preview)setDialogApp({...props.data,component:'weather',insetType:'component'});}
+ function configure(event){if(event.detail?.id===props.data.id)open();}
+ window.addEventListener('xtab:builtin-config',configure);
+ unmounted(()=>window.removeEventListener('xtab:builtin-config',configure));
+ return ()=>h('section',{ref:anchor,class:'xtab-itab-weather',style:{width:'100%',height:'100%',fontSize:'22px',overflow:'hidden',borderRadius:'inherit'},onMouseenter:()=>hovered.value=true,onMouseleave:()=>hovered.value=false,onClick:event=>{event.stopPropagation();open();}},[
+  h(Weather,{size:contentSize(props.data.size||'2x2'),preview:props.preview}),
+  !props.preview?h(WidgetMoveHandle,{anchor:()=>anchor.value,hovered:hovered.value}):null
+ ]);
+}};

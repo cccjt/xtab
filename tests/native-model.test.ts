@@ -1,0 +1,17 @@
+import {describe,it,expect} from 'vitest';
+import {createDesktop,validateDesktop,migrateLegacy,portableDesktop} from '../src/native-model';
+import {createDesktop as legacyDesktop} from '../src/model';
+
+describe('原版结构与账号边界',()=>{
+ it('默认六分组和原版尺寸通过校验',()=>{const d=validateDesktop(createDesktop());expect(d.navConfig.map(g=>g.name)).toEqual(['主页','编程','设计','产品','AI','摸鱼']);expect(d.baseConfig.icon).toMatchObject({iconSize:60,iconX:30,iconY:30,iconRadius:18,width:1350});});
+ it('拒绝凭据混入组件配置',()=>{const d=createDesktop();d.navConfig[0].token='secret';expect(()=>validateDesktop(d)).toThrow('凭据');});
+ it('拒绝脚本网址和原型污染',()=>{const d=createDesktop();d.navConfig[0].children=[{id:'unsafe',type:'icon',name:'危险',url:'javascript:alert(1)'}];expect(()=>validateDesktop(d)).toThrow();expect(()=>validateDesktop(JSON.parse(JSON.stringify(createDesktop()).replace('"schemaVersion":2','"__proto__":{},"schemaVersion":2')))).toThrow();});
+ it('拒绝未知组件存储项和超限快照',()=>{const d=createDesktop();d.storage.userInfo={phone:'123'};expect(()=>validateDesktop(d)).toThrow();delete d.storage.userInfo;d.notes=['x'.repeat(1048576)];expect(()=>validateDesktop(d)).toThrow('1 MiB');});
+ it('便签保留全文并拒绝执行型 HTML',()=>{const d=createDesktop();d.notes=[{id:'note1',title:'我的便签',content:'<p>正文</p>'}];expect(validateDesktop(d).notes).toEqual(d.notes);d.notes=[{id:'note1',content:'<img onerror="alert(1)">'}];expect(()=>validateDesktop(d)).toThrow();});
+ it('旧版站点和便签可迁移且不修改原备份',()=>{const old=legacyDesktop();const before=JSON.stringify(old);const d=migrateLegacy(old);expect(d.navConfig[0].name).toBe(old.groups[0].name);expect(d.notes.length).toBeGreaterThan(0);expect(JSON.stringify(old)).toBe(before);});
+ it('原版自定义文字图标可保存',()=>{const d=createDesktop();(d.navConfig[0].children as unknown[]).push({id:'custom',type:'text',name:'自建站',url:'https://example.com',iconText:'自'});expect(validateDesktop(d)).toEqual(d);});
+ it('拒绝导致原版组件崩溃的搜索配置和无效尺寸',()=>{const d=createDesktop();d.baseConfig.topSearch=[];expect(()=>validateDesktop(d)).toThrow('搜索配置');const other=createDesktop();(other.baseConfig.icon as Record<string,number>).iconSize=0;expect(()=>validateDesktop(other)).toThrow('布局尺寸');});
+ it('拒绝会导致初始化失败或被覆盖的便签',()=>{const d=createDesktop();d.notes=[null];expect(()=>validateDesktop(d)).toThrow();d.notes=[{id:'same',title:'1',content:'1'},{id:'same',title:'2',content:'2'}];expect(()=>validateDesktop(d)).toThrow('重复');});
+ it('本机壁纸地址不进入备份且不改变本地选择',()=>{const d=createDesktop();d.baseConfig.wallpaper={src:'opfs:xtab-wallpaper-guest/example',source:'local-image'};expect(portableDesktop(d).baseConfig.wallpaper).toEqual(createDesktop().baseConfig.wallpaper);expect(d.baseConfig.wallpaper).toMatchObject({source:'local-image'});});
+ it('旧版待办迁移为原版 content 字段',()=>{const old=legacyDesktop();old.widgets=[{id:'todo',kind:'todo',title:'待办',size:'wide',todos:[{id:'t1',text:'迁移内容',done:false}]}];expect(migrateLegacy(old).storage['db:todo']).toMatchObject([{content:'迁移内容',folderId:'',done:false}]);});
+});

@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 1,
+  "assets": [
+    {
+      "id": "motorbike",
+      "file": "motorbike.json",
+      "bytes": 305784,
+      "sha256": "0cbcf5452fa434d64dd69edd8b268bcf509a406986938d018f58bd8e64f3ebd6",
+      "sourcePath": "apps/web/src/features/widgets/demos/assets/motorbike.json",
+      "legacySourcePath": "NewTab/src/asset/motorbike.json",
+      "license": "MIT",
+      "licenseFile": "LICENSE-MIT.txt",
+      "copyright": "Copyright (c) 2022 wisdompandamaster (NewTab repository)",
+      "creator": null,
+      "notes": "Unmodified existing NewTab asset; original animation creator is not identified in the bundled file."
+    },
+    {
+      "id": "rocket",
+      "file": "rocket.json",
+      "bytes": 81575,
+      "sha256": "2b6daf24cee4de340073838a7d97d07c097f2d3919b676d0e4e5fed8a2f23453",
+      "sourceUrl": "https://fonts.gstatic.com/s/e/notoemoji/latest/1f680/lottie.json",
+      "collection": "Animated Noto Emoji",
+      "creator": "Google",
+      "license": "CC-BY-4.0",
+      "licenseFile": "CC-BY-4.0.txt",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "licenseStatementUrl": "https://googlefonts.github.io/noto-emoji-files/?view=docs",
+      "retrievedOn": "2026-11-13",
+      "retrievedTimezone": "Asia/Shanghai",
+      "sourceVersion": null,
+      "notes": "Original bytes pinned by SHA-256; latest CDN URL is mutable. Only application display size and playback speed are adjusted."
+    },
+    {
+      "id": "coffee",
+      "file": "coffee.json",
+      "bytes": 36778,
+      "sha256": "9514ec6c99f204705f85e0dfe709ee179c1334464d4a262fb58a03f2a0015781",
+      "sourceUrl": "https://fonts.gstatic.com/s/e/notoemoji/latest/2615/lottie.json",
+      "collection": "Animated Noto Emoji",
+      "creator": "Google",
+      "license": "CC-BY-4.0",
+      "licenseFile": "CC-BY-4.0.txt",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "licenseStatementUrl": "https://googlefonts.github.io/noto-emoji-files/?view=docs",
+      "retrievedOn": "2026-11-13",
+      "retrievedTimezone": "Asia/Shanghai",
+      "sourceVersion": null,
+      "notes": "Original bytes pinned by SHA-256; latest CDN URL is mutable. Only application display size and playback speed are adjusted."
+    },
+    {
+      "id": "seedling",
+      "file": "seedling.json",
+      "bytes": 53145,
+      "sha256": "7d5c259025d4e80f24ac8f529b6107f02e2faa6da578729c721b9e73c7f456ce",
+      "sourceUrl": "https://fonts.gstatic.com/s/e/notoemoji/latest/1f331/lottie.json",
+      "collection": "Animated Noto Emoji",
+      "creator": "Google",
+      "license": "CC-BY-4.0",
+      "licenseFile": "CC-BY-4.0.txt",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "licenseStatementUrl": "https://googlefonts.github.io/noto-emoji-files/?view=docs",
+      "retrievedOn": "2026-11-13",
+      "retrievedTimezone": "Asia/Shanghai",
+      "sourceVersion": null,
+      "notes": "Original bytes pinned by SHA-256; latest CDN URL is mutable. Only application display size and playback speed are adjusted."
+    },
+    {
+      "id": "planet",
+      "file": "planet.json",
+      "bytes": 48934,
+      "sha256": "cdfe772cf54d9012d294151f977e8b3bd0f06911eb79327b69c4dacbb36d44d8",
+      "sourceUrl": "https://fonts.gstatic.com/s/e/notoemoji/latest/1fa90/lottie.json",
+      "collection": "Animated Noto Emoji",
+      "creator": "Google",
+      "license": "CC-BY-4.0",
+      "licenseFile": "CC-BY-4.0.txt",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "licenseStatementUrl": "https://googlefonts.github.io/noto-emoji-files/?view=docs",
+      "retrievedOn": "2026-11-13",
+      "retrievedTimezone": "Asia/Shanghai",
+      "sourceVersion": null,
+      "notes": "Original bytes pinned by SHA-256; latest CDN URL is mutable. Only application display size and playback speed are adjusted."
+    },
+    {
+      "id": "books",
+      "file": "books.json",
+      "bytes": 127896,
+      "sha256": "56a1307cebcdaf2635d8422af4df5cdf0b144aaeacea61d1c7f08f512350e35a",
+      "sourceUrl": "https://fonts.gstatic.com/s/e/notoemoji/latest/1f4da/lottie.json",
+      "collection": "Animated Noto Emoji",
+      "creator": "Google",
+      "license": "CC-BY-4.0",
+      "licenseFile": "CC-BY-4.0.txt",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "licenseStatementUrl": "https://googlefonts.github.io/noto-emoji-files/?view=docs",
+      "retrievedOn": "2026-11-13",
+      "retrievedTimezone": "Asia/Shanghai",
+      "sourceVersion": null,
+      "notes": "Original bytes pinned by SHA-256; latest CDN URL is mutable. Only application display size and playback speed are adjusted."
+    }
+  ],
+  "licenses": [
+    {
+      "id": "CC-BY-4.0",
+      "file": "CC-BY-4.0.txt",
+      "bytes": 18657,
+      "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+      "sourceUrl": "https://creativecommons.org/licenses/by/4.0/legalcode.txt"
+    },
+    {
+      "id": "MIT",
+      "file": "LICENSE-MIT.txt",
+      "bytes": 1074,
+      "sha256": "7000a469d88a0eef829f53f0b3030243cd482dd6bda5c05f990dddfb0bf2636b",
+      "sourcePath": "LICENSE"
+    }
+  ]
+}

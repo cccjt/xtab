@@ -1,0 +1,1 @@
+import{_ as t}from"./tailwind-DoLYHrtb.js";import{H as s,I as i}from"./vendor-vue-QiEyXJYV.js";const o={class:"size-full bg-white object-contain",src:"/itab/offline/1a022cf91b048c56.svg",alt:""};const a=t({},[["render",function(t,a){return s(),i("img",o)}]]);export{a as default};

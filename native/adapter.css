@@ -1,0 +1,75 @@
+/* 未接入的在线内容明确显示状态，保留原版组件尺寸和排版。 */
+.weather-icon img:not([src]),.weather-icon img[src=""]{visibility:hidden}
+.topsearch-icon-content:empty::after{content:"热搜服务未接入";display:block;padding:22px 0;text-align:center;opacity:.55;font-size:12px}
+.weather-icon>div:nth-child(2){opacity:.45}
+/* 单图标比例滑块留在菜单内，拖动时不关闭菜单。 */
+.d-contextmenu:has(.xtab-size-controls){width:230px!important;max-width:calc(100vw - 16px)}
+.xtab-size-controls{width:100%;flex-basis:100%;padding:2px 0;white-space:normal}
+.xtab-size-slider{display:flex;align-items:center;gap:6px;min-height:28px;font-size:12px}
+.xtab-size-slider input{flex:1;min-width:50px;appearance:none;-webkit-appearance:none;height:3px;border:0;border-radius:2px;cursor:pointer;background:linear-gradient(to right,#1890ff 0 var(--xtab-progress),#e4e7ed var(--xtab-progress) 100%);padding:0;margin:0}
+.xtab-size-slider input::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:14px;height:14px;border:2px solid #1890ff;border-radius:50%;background:#fff;box-sizing:border-box;cursor:grab}
+.xtab-size-slider input::-moz-range-thumb{width:10px;height:10px;border:2px solid #1890ff;border-radius:50%;background:#fff;cursor:grab}
+.xtab-size-slider input:focus-visible{outline:2px solid #1890ff;outline-offset:5px}
+.xtab-size-slider output{min-width:18px;text-align:right;font-variant-numeric:tabular-nums}
+.d-contextmenu-item:has(.xtab-size-controls){flex-wrap:wrap;height:auto!important}
+
+/* 仅显示宽高名称，为细滑块留出更多操作空间。 */
+.xtab-size-slider>span{min-width:28px;white-space:nowrap}
+
+/* 设置以居中磨砂弹窗展示，分类与内容各自滚动，不再占满右侧屏幕。 */
+.xtab-settings-modal .el-overlay-dialog{display:flex;align-items:center;justify-content:center;padding:16px}
+.xtab-settings-modal .el-dialog{width:840px;max-width:100%;height:680px;max-height:90vh;margin:0!important;padding:0;display:flex;flex-direction:column;overflow:hidden;border-radius:16px;background:rgba(var(--alpha-bg,255,255,255),.88);backdrop-filter:blur(24px);box-shadow:0 12px 40px #0005}
+.xtab-settings-modal .el-dialog__header{padding:20px 52px 16px 22px;flex-shrink:0;margin:0;border-bottom:1px solid rgba(var(--alpha-color,0,0,0),.06)}
+.xtab-settings-modal .xtab-settings-heading{margin:0;min-height:34px}
+.xtab-settings-modal .xtab-settings-heading h3{font-size:17px;font-weight:500}
+.xtab-settings-modal .setting-logo{display:none}
+.xtab-settings-modal .el-dialog__body{padding:14px;flex:1;min-height:0;overflow:hidden}
+.xtab-settings-modal .xtab-settings-layout{height:100%;min-height:0;gap:12px}
+.xtab-settings-modal .setting-aside{width:150px;flex:0 0 150px;overflow:auto;min-height:0}
+.xtab-settings-modal .setting-content{height:100%;min-width:0;padding:16px 20px;border-radius:12px;background:rgba(var(--alpha-bg,255,255,255),.5);overscroll-behavior:contain}
+.xtab-settings-modal .setting-close{left:auto!important;right:14px;top:15px;width:26px;height:26px;border:0;border-radius:8px;cursor:pointer;background:#0003;color:#fff;z-index:1}
+.xtab-settings-modal .setting-close:focus-visible{outline:2px solid #1890ff;outline-offset:2px}
+@media(max-width:600px){.xtab-settings-modal .el-overlay-dialog{padding:8px}.xtab-settings-modal .el-dialog{max-height:94vh}.xtab-settings-modal .el-dialog__header{padding:16px 44px 12px 16px}.xtab-settings-modal .el-dialog__body{padding:8px}.xtab-settings-modal .xtab-settings-layout{gap:6px}.xtab-settings-modal .setting-aside{width:136px;flex-basis:136px}.xtab-settings-modal .setting-content{padding:12px 10px}}
+/* 叠放目标保持稳定背景，不使用原包的循环闪烁或淡入动画。 */
+.app-item.will-folder::before,.app-item.will-folder.open-folder::before{animation:none!important;opacity:1}
+/* 拖动过程中让指针穿过组件浮层，避免 iframe 截获移动事件造成断续。 */
+.grid-dragging iframe{pointer-events:none!important}
+/* 文件夹拖出时遮罩透传指针，弹窗本身仍可接收内部排序和拖回操作。 */
+.grid-dragging .icon-dialog-model,.grid-dragging .icon-dialog-model>.el-overlay-dialog{pointer-events:none!important}
+.grid-dragging .icon-dialog-model .icon-folder-dialog{pointer-events:auto}
+/* 图标设置前两个分区保持与其他设置分区一致的垂直间距。 */
+.xtab-icon-style-panel{margin-top:20px}
+/* 桌面与文件夹禁止误选文字，保留搜索和重命名等编辑操作。 */
+#app,#app *,.icon-folder-dialog,.icon-folder-dialog *{-webkit-user-select:none!important;user-select:none!important}
+#app :is(input,textarea,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]),#app :is([contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]) *,.icon-folder-dialog :is(input,textarea,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]),.icon-folder-dialog :is([contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]) *{-webkit-user-select:text!important;user-select:text!important}
+#app img,.icon-folder-dialog img{-webkit-user-drag:none}
+/* 移动入口保持轻量，悬浮显示；拖动时隐藏并透传，避免挡住放置检测。 */
+.xtab-widget-move{position:fixed;z-index:6;width:24px;height:24px;padding:4px;border:0;border-radius:7px;background:#25313ddd;color:#fff;box-shadow:0 1px 4px #0002;display:grid;place-items:center;opacity:0;cursor:grab;touch-action:none;user-select:none;transition:opacity .12s ease}
+.xtab-widget-move.is-visible,.xtab-widget-move:hover,.xtab-widget-move:focus-visible{opacity:1}
+.xtab-widget-move:active{cursor:grabbing}
+.xtab-widget-move:focus-visible{outline:2px solid #1890ff;outline-offset:2px}
+.grid-dragging .xtab-widget-move{opacity:0;pointer-events:none}
+/* 文件夹按子图标配置排列固定尺寸单元，剩余空间留白，不再百分比拉伸。 */
+.app-item-folder.xtab-folder-preview{grid-template-columns:repeat(auto-fill,var(--xtab-folder-cell));grid-template-rows:none;grid-auto-columns:var(--xtab-folder-cell);grid-auto-rows:var(--xtab-folder-cell);gap:var(--xtab-folder-gap);padding:var(--xtab-folder-padding);align-content:start;justify-content:start;overflow:hidden}
+.app-item-folder.xtab-folder-preview>li{padding:0;min-width:0;min-height:0}
+.app-item-folder.xtab-folder-preview>li .app-item-folder-section{border-radius:var(--icon-radius)}
+.app-item-folder.xtab-folder-preview.is-compact>li .app-item-folder-section{border-radius:calc(var(--icon-radius) / 4)}
+/* 框选浮层位于组件卡片之上，完全透传点击，保持独立菜单的磨砂风格。 */
+.xtab-selection-layer{position:fixed;inset:0;z-index:8;pointer-events:none}
+.xtab-selection-box,.xtab-selection-outline{position:absolute;box-sizing:border-box;border:1px solid #1890ff;background:#1890ff20;border-radius:6px}
+.xtab-selection-outline{border:2px solid #1890ff;background:#1890ff0d;border-radius:calc(var(--icon-radius,18px) + 3px);box-shadow:0 0 0 2px #fff4}
+.xtab-selecting,.xtab-selecting *{cursor:crosshair!important;user-select:none!important}
+.xtab-selecting iframe,.xtab-selecting .xtab-widget-move{pointer-events:none!important}
+.xtab-selection-menu{position:fixed;z-index:10030;min-width:174px;padding:6px;border:1px solid #ffffff16;border-radius:12px;background:#20272fef;color:#fff;backdrop-filter:blur(20px);box-shadow:0 6px 24px #0004;font-size:12px}
+.xtab-selection-count{padding:7px 10px;color:#ffffff8c;border-bottom:1px solid #ffffff14;margin-bottom:3px}
+.xtab-selection-menu button{display:flex;align-items:center;gap:10px;width:100%;height:34px;padding:0 10px;border:0;border-radius:7px;text-align:left;color:inherit;background:transparent;font:inherit;cursor:pointer}
+.xtab-selection-menu button>span:first-child{width:16px;text-align:center;font-size:16px}
+.xtab-selection-menu button:hover:not(:disabled),.xtab-selection-menu button:focus-visible{background:#ffffff16;outline:none}
+.xtab-selection-menu button:disabled{opacity:.35;cursor:default}
+.xtab-selection-confirm{position:fixed;inset:0;z-index:10040;background:#0005;backdrop-filter:blur(6px);display:grid;place-items:center}
+.xtab-selection-confirm section{width:360px;max-width:calc(100vw - 32px);padding:24px;border-radius:18px;background:rgba(var(--alpha-bg,255,255,255),.94);color:rgba(var(--alpha-color,0,0,0),.85);box-shadow:0 12px 40px #0004}
+.xtab-selection-confirm h3{font-size:16px;margin:0 0 12px}.xtab-selection-confirm p{font-size:13px;line-height:1.7;margin:0 0 20px;opacity:.75}
+.xtab-selection-confirm section>div{display:flex;justify-content:flex-end;gap:10px}
+.xtab-selection-confirm button{border:0;border-radius:8px;padding:8px 16px;background:#8882;cursor:pointer}.xtab-selection-confirm .danger{background:#ef4444;color:white}
+.xtab-selection-toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:10035;display:flex;align-items:center;gap:16px;padding:12px 16px;border-radius:10px;background:#20272ff2;color:#fff;box-shadow:0 4px 20px #0003;font-size:13px}
+.xtab-selection-toast button{border:0;background:none;color:#69b8ff;cursor:pointer;white-space:nowrap}.xtab-selection-toast button:last-child{color:#fff9}

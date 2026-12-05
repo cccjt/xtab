@@ -1,0 +1,2 @@
+// 原版网页覆盖搜索依赖全站权限和后台脚本，已移除；快照只经宿主保存。
+const no=async()=>false;export const checkAuthorized=no,enableOverlay=no,hasAllURLHostPermission=no,hasRequestBaiduHostPermission=no,isOverlayEnabled=()=>false,requestAuthorized=async()=>{throw Error('全站覆盖搜索未启用');},syncDataToChromeStorage=()=>window.dispatchEvent(new Event('xtab-capture'));

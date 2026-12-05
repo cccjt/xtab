@@ -1,0 +1,1 @@
+import{c as o,u as t}from"./globStorageState-Ci2MglOw.js";import"./preload-helper-Bj79fh9f.js";import"./vendor-vue-QiEyXJYV.js";import"./d-text-icon-Do2nJjph.js";import"./tailwind-DoLYHrtb.js";const e=o(()=>t("userInfo",{},{listenToStorageChanges:!1}));export{e as useUserInfo};

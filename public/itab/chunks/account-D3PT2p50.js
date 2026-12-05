@@ -1,0 +1,1 @@
+import{J as h}from'./vendor-vue-QiEyXJYV.js';const open=(panel='account')=>window.__XTAB_OPEN(panel);export default {render(){return h('div',{class:'setting-panel'},[h('p',null,'使用云创未来账号保存与同步桌面'),h('button',{class:'link',onClick:()=>open('account')},'登录 / 账号与同步')]);}};

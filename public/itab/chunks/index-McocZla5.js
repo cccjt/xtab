@@ -1,0 +1,1 @@
+import{c as s}from"./size-ePZhWdr3.js";import{c as r}from"./index-BXhtDqKR.js";import{k as e,c as o,u as a}from"./vendor-vue-QiEyXJYV.js";const i=r({type:String,values:s,required:!1}),t=Symbol("size"),m=()=>{const s=e(t,{});return o(()=>a(s.size)||"")};export{t as S,m as a,i as u};

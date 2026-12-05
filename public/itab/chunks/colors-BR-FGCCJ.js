@@ -1,0 +1,1 @@
+function n(n){if(!n)return"";const r=n.MktNum??n.f13,t=n.Code??n.f12;return null==r||null==t||""===t?"":`${r}.${t}`}const r="229, 53, 61",t="0, 151, 51",u="#e5353d",s="#009733";function a(n){return 0==n||null==n||""===n?"133, 145, 173":n>0?r:t}function e(n){return`rgb(${a(n)})`}function o(n,r){return`rgba(${a(n)}, ${r})`}export{s as D,u as U,r as a,t as b,e as c,o as d,n as s};

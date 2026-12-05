@@ -1,0 +1,1 @@
+const save=()=>window.dispatchEvent(new Event('xtab-capture'));export const notesUpgrade={checking:false,needed:false,upgrading:false,synced:false},ensureNotesSyncStarted=save,onNotesUserChanged=save,peekNotesCloudEmpty=async()=>true,runNotesSyncNow=save,scheduleNotesSync=save,stopNotesSync=()=>{},upgradeNotesV2=save;

@@ -1,0 +1,1 @@
+const open=(panel='account')=>window.__XTAB_OPEN(panel);export default ()=>open();

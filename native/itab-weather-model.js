@@ -1,0 +1,31 @@
+import {weatherCondition} from './itab-weather-condition.js';
+
+/** 只接受明确的经纬度，城市 ID 不能充当坐标或请求地址。 */
+export function weatherCoordinates(value){
+ if(typeof value!=='string'||!/^[-+]?\d+(?:\.\d+)?,[-+]?\d+(?:\.\d+)?$/.test(value))return null;
+ const [longitude,latitude]=value.split(',').map(Number);
+ return Number.isFinite(longitude)&&Number.isFinite(latitude)&&Math.abs(longitude)<=180&&Math.abs(latitude)<=90?{longitude,latitude}:null;
+}
+/** 自有服务的城市字段转换为 iTab 城市选择器格式。 */
+export function cityShape(city){
+ const coords=`${city.longitude},${city.latitude}`;if(!weatherCoordinates(coords))return null;
+ return {id:String(city.id??coords),name:city.name||'所选城市',adm1:city.admin1||'',adm2:'',country:city.country||'',coords,label:[city.name,city.admin1,city.country].filter(Boolean).join(' · ')};
+}
+const value=n=>typeof n==='number'&&Number.isFinite(n)?Math.round(n*10)/10:'—';
+// 原版背景按和风条件组选择，图标与中文描述复用本地已有的官方天气代码表。
+function condition(code,isDay=true){const data=weatherCondition(code,isDay);return {...data,code:code===0?'100':[1,2].includes(code)?'101':code===3?'104':[45,48].includes(code)?'500':code>=95?'302':code>=71&&code<=77||[85,86].includes(code)?'400':code>=51&&code<=82?'305':''};}
+/** 服务端风速单位为 km/h，按蒲福风级阈值换算，不把风速误作风级。 */
+function wind(speed){if(typeof speed!=='number'||!Number.isFinite(speed)||speed<0)return '—';return [1,6,12,20,29,39,50,62,75,89,103,118,Infinity].findIndex(limit=>speed<limit);}
+function direction(degrees){return typeof degrees==='number'&&Number.isFinite(degrees)?['北','东北','东','东南','南','西南','西','西北'][Math.round(((degrees%360)+360)%360/45)%8]+'风':'—';}
+/** 保留真实缺失状态；空气质量、降水和预报没有数据时不合成数值。 */
+export function weatherShape(data){
+ const current=data?.current;if(!current||!Number.isFinite(current.temperature))throw Error('天气暂不可用');
+ const zone=data.timezone||'Asia/Shanghai';
+ const time=input=>{if(!input||!Number.isFinite(Date.parse(input)))return '—';try{return new Intl.DateTimeFormat('en-GB',{timeZone:zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(input));}catch{return '—';}};
+ const info=condition(current.weatherCode,current.isDay),forecast=Array.isArray(data.forecast)?data.forecast:[];
+ return {status:'ok',moment:current.isDay===false?'n':'d',updateTime:Number.isFinite(Date.parse(data.updatedAt))?Date.parse(data.updatedAt):null,
+  now:{tmp:value(current.temperature),cond_code:info.code,cond_txt:info.label,iconSrc:info.icon,hum:value(current.humidity),pres:value(current.pressure),pcpn:value(current.precipitationAmount),wind_dir:direction(current.windDirection),wind_sc:wind(current.windSpeed)},
+  daily_forecast:forecast.map(day=>{const info=condition(day.weatherCode);return {date:day.date,tmp_min:value(day.low),tmp_max:value(day.high),cond_code_d:info.code,cond_txt_d:info.label,iconSrc:info.icon,wind_sc:wind(day.windSpeed)};}),
+  hourly:(Array.isArray(data.hourly)?data.hourly:[]).map(hour=>{const info=condition(hour.weatherCode,hour.isDay);return {fxTime:time(hour.time),temp:typeof hour.temperature==='number'?hour.temperature:null,text:info.label,icon:info.code,iconSrc:info.icon,pop:hour.precipitationProbability??null,pcpn:hour.precipitationAmount??null,wind_sc:wind(hour.windSpeed),wind_dir:direction(hour.windDirection)};}),
+  air_now_city:{qlty:'暂无',aqi:'—'},sun:{rise:time(forecast[0]?.sunrise),set:time(forecast[0]?.sunset)},rain:null,lifestyle:[]};
+}

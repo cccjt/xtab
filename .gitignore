@@ -1,0 +1,8 @@
+node_modules/
+.pnpm-store/
+dist/
+artifacts/
+.superpowers/
+*.crx
+*.log
+.env.local

@@ -1,0 +1,1 @@
+const save=()=>window.dispatchEvent(new Event('xtab-capture'));const bing=async()=>({fullSrc:'/itab/catalog/000.webp'});const sync=async()=>({});export const A=sync,g=bing,s=save,w=()=>{};export const p={saveConfig:save,getTodayBing:bing,getUserInfo:()=>{},asyncConfig:sync,delIcon:async()=>{}};

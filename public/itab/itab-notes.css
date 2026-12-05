@@ -1,0 +1,15 @@
+/* 源码按钮悬浮于右上角，不占正文行高。 */
+.xtab-notes-editor{position:relative;min-height:350px;height:100%;padding:0!important}
+.xtab-notes-source-toggle{position:absolute;right:12px;top:8px;z-index:3;display:flex;align-items:center;justify-content:center;width:28px;height:28px;border:0;border-radius:6px;color:var(--d-label-2,#888);background:var(--d-card-bg-color,#fff);cursor:pointer}
+.xtab-notes-source-toggle:hover,.xtab-notes-source-toggle[aria-pressed=true]{color:#1890ff;background:#eaf5ff}
+.xtab-notes-source-toggle:focus-visible{outline:2px solid #1890ff;outline-offset:2px}
+.xtab-notes-editor-body{min-height:350px;position:relative;padding:12px 46px 12px 18px;user-select:text;-webkit-user-select:text}
+.xtab-notes-editor-body .markdown-body{min-height:350px;outline:0}
+.xtab-notes-source{display:block;width:100%;min-height:440px;resize:vertical;background:transparent;color:var(--d-label,#333);border:0;outline:0;font:14px/1.8 Consolas,monospace;user-select:text;-webkit-user-select:text}
+.xtab-notes-source::-webkit-scrollbar{width:4px;height:4px}
+.xtab-notes-source::-webkit-scrollbar-thumb{background:#8885;border-radius:4px}
+.xtab-itab-notes .notes-icon{height:100%;width:100%}
+.xtab-notes-menu{position:fixed;z-index:2147483646;width:234px;padding:5px;border:1px solid var(--d-card-border-color,#e9e9ed);border-radius:10px;background:var(--d-card-bg-color,#fff);color:var(--d-label,#333);box-shadow:0 8px 28px #0002;font-size:13px;max-height:calc(100vh - 16px);overflow:auto}
+.xtab-notes-menu button{display:flex;justify-content:space-between;align-items:center;width:100%;height:32px;padding:0 10px;border:0;border-radius:5px;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer}
+.xtab-notes-menu button:hover,.xtab-notes-menu button:focus-visible{outline:0;background:#1890ff12;color:#1890ff}
+.xtab-notes-menu kbd{font:11px/1.4 system-ui;color:var(--d-label-2,#999)}

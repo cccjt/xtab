@@ -1,0 +1,40 @@
+NEW TAB ANIMATION ASSETS
+
+Google Animated Noto Emoji
+Copyright Google.
+
+rocket.json, coffee.json, seedling.json, planet.json and books.json are Animated
+Noto Emoji by Google, licensed under Creative Commons Attribution 4.0 International
+(CC BY 4.0).
+
+Official collection and license statement:
+https://googlefonts.github.io/noto-emoji-files/?view=docs
+
+License:
+https://creativecommons.org/licenses/by/4.0/
+The complete license text is included in CC-BY-4.0.txt.
+
+Original files:
+https://fonts.gstatic.com/s/e/notoemoji/latest/1f680/lottie.json
+https://fonts.gstatic.com/s/e/notoemoji/latest/2615/lottie.json
+https://fonts.gstatic.com/s/e/notoemoji/latest/1f331/lottie.json
+https://fonts.gstatic.com/s/e/notoemoji/latest/1fa90/lottie.json
+https://fonts.gstatic.com/s/e/notoemoji/latest/1f4da/lottie.json
+
+The animation JSON files are redistributed without modification. NewTab adjusts
+only their display size and playback speed in application code. The accompanying
+Chinese words are NewTab's presentation text, not part of the original artwork.
+No endorsement by Google is implied.
+
+Legacy NewTab motorcycle animation
+
+motorbike.json is copied unchanged from the existing NewTab animation at
+apps/web/src/features/widgets/demos/assets/motorbike.json, originally bundled as
+NewTab/src/asset/motorbike.json. The NewTab repository carries the MIT License,
+Copyright (c) 2022 wisdompandamaster; its unmodified license text is retained in
+LICENSE-MIT.txt and the repository's LICENSE. The bundled file does not identify
+its original animation creator. It is not a Google Noto asset and is not included
+in the CC BY 4.0 attribution above.
+
+For original byte lengths, SHA-256 digests and per-file provenance, see
+sources.json and sources.md in this directory.

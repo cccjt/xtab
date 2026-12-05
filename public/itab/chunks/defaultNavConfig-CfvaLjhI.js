@@ -1,0 +1,1 @@
+import data from './native-defaults.js';export default async()=>structuredClone(data.navConfig);

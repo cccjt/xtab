@@ -1,0 +1,66 @@
+import {afterEach,expect,it,vi} from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import ts from 'typescript';
+import {api} from '../src/auth';
+
+afterEach(()=>vi.unstubAllGlobals());
+it('拒绝非自有接口路径，不能向网络发送凭据',async()=>{
+ const request=vi.fn();vi.stubGlobal('fetch',request);
+ for(const url of ['https://evil.example/api','//evil.example/api','/\\evil.example/api','/app/../proxy','/app/%2e%2e/proxy','/app/auth/login\n'])await expect(api(url,'secret')).rejects.toThrow();
+ expect(request).not.toHaveBeenCalled();
+});
+it('自有接口固定域名且禁止重定向，保留真实响应',async()=>{
+ const request=vi.fn().mockResolvedValue(new Response(JSON.stringify({code:200,data:{revision:3}})));
+ vi.stubGlobal('fetch',request);
+ await expect(api('/app/xtab/desktop','session')).resolves.toEqual({revision:3});
+ expect(request).toHaveBeenCalledWith('https://api.ycwlsoft.com/app/xtab/desktop',expect.objectContaining({redirect:'error',credentials:'omit',headers:expect.objectContaining({Authorization:'Bearer session'})}));
+});
+it('交付资源不再包含原版 API 主机、JSONP 注入或 OSS 上传实现',()=>{
+ const root='public/itab';const violations:string[]=[];
+ // 检查交付物而非忽略的原始参考包，防止重新生成时带回旧接口。
+ function scan(dir:string){for(const entry of fs.readdirSync(dir,{withFileTypes:true})){const file=path.join(dir,entry.name);if(entry.isDirectory())scan(file);else if(/\.(js|html|css)$/.test(file)){const text=fs.readFileSync(file,'utf8');if(/(?:base|api|files)\.itab\.link|files\.codelife\.cc|gtimg\.c[nm]|push2delay\.eastmoney|suggestion\.baidu|baidu\.com\/sugrec|baidu_sugrec|downpack\.baidu|accessKeySecret|callbackParam/.test(text))violations.push(file);}}}
+ scan(root);expect(violations).toEqual([]);
+});
+it('安装包策略限制网络接口、脚本、子页面和表单出口',()=>{
+ const manifest=JSON.parse(fs.readFileSync('public/manifest.json','utf8'));
+ expect(manifest.host_permissions).toEqual(['https://api.ycwlsoft.com/*']);
+ const csp=manifest.content_security_policy.extension_pages;
+ expect(csp).toContain("connect-src 'self' https://api.ycwlsoft.com blob: data:");
+ expect(csp).toContain("form-action 'none'");
+ expect(csp).toContain("frame-src 'self'");
+});
+it('全部生成模块语法有效，动态组件不会在打开时才发现语法错误',()=>{
+ const errors:string[]=[];
+ for(const name of fs.readdirSync('public/itab/chunks')){
+  const file=ts.createSourceFile(name,fs.readFileSync('public/itab/chunks/'+name,'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
+  // TypeScript 的语法诊断独立于未压缩宿主的类型检查，覆盖静态复制资源。
+  if((file as typeof file&{parseDiagnostics:unknown[]}).parseDiagnostics.length)errors.push(name);
+ }
+ expect(errors).toEqual([]);
+});
+it('离线图片完整且倒计时使用原图，旧传输层不包含网络实现',()=>{
+ const mapping=JSON.parse(fs.readFileSync('native/offline-assets.json','utf8')) as Record<string,string>;
+ for(const file of Object.values(mapping))expect(fs.statSync('public'+file).size).toBeGreaterThan(0);
+ const countdown=Object.entries(mapping).find(([url])=>url.endsWith('/offwork-1.png'));
+ expect(countdown).toBeDefined();
+ const code=fs.readdirSync('public/itab/chunks').map(file=>fs.readFileSync('public/itab/chunks/'+file,'utf8')).join('\n');
+ expect(code).toContain(countdown![1]);
+ expect(fs.readFileSync('public/itab/chunks/vendor-axios-DPPXISNf.js','utf8')).not.toMatch(/fetch\(|XMLHttpRequest/);
+ expect(fs.readFileSync('public/itab/chunks/overlay-BdcW4Q1m.js','utf8')).not.toMatch(/all_urls|chrome\.storage|permissions\.request/);
+});
+it('本地资源入口拒绝外部 API、伪造同源与重定向，保留本机壁纸',async()=>{
+ const source=fs.readFileSync('native/network-policy.js','utf8').replaceAll('export function','function');
+ const context=vm.createContext({URL,Request,Error,location:{href:'https://preview.example/newtab.html'}});
+ vm.runInContext(source,context);
+ for(const value of ['https://evil.example/icon.png','//evil.example/icon.png','https://preview.example.evil/itab/i.png','https://preview.example@evil.example/itab/i.png','/app/xtab/desktop','/itab/icon.svg?proxy=evil','blob:https://evil.example/id','/itab/../../api','/itab/../app/login'])expect(()=>context.localResourceUrl(value)).toThrow();
+ for(const value of ['/itab/catalog/000.webp','blob:https://preview.example/id','data:image/png;base64,AAAA'])expect(()=>context.localResourceUrl(value)).not.toThrow();
+ expect(()=>context.localResourceUrl('/itab/catalog/000.webp','chrome-extension://abc/itab/index.html')).not.toThrow();
+ const request=vi.fn().mockResolvedValue(new Response('ok'));
+ const scope={fetch:request,location:{href:'https://preview.example/newtab.html'},XMLHttpRequest:class{open(){}}};
+ context.installLocalNetworkPolicy(scope);
+ await expect(scope.fetch('https://evil.example')).rejects.toThrow();expect(request).not.toHaveBeenCalled();
+ await scope.fetch('/itab/catalog/000.webp');
+ expect(request).toHaveBeenCalledWith('https://preview.example/itab/catalog/000.webp',expect.objectContaining({redirect:'error',credentials:'omit'}));
+});

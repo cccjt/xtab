@@ -1,0 +1,1 @@
+import{J as h}from'./vendor-vue-QiEyXJYV.js';export default {render(){return h('div',{class:'setting-panel'},[h('h2',null,'xTab 新标签页'),h('p',null,'界面基于用户提供的 iTab 2.4.12 参考包适配。'),h('p',null,'账号及桌面云同步：云创未来 ycwlsoft-java。'),h('p',null,'天气、热搜、电影等在线内容尚未接入；当前保留原版组件布局。')]);}};
