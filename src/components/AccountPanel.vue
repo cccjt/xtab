@@ -13,6 +13,15 @@ onBeforeUnmount(()=>{active=false;clearInterval(countdown);secret.value='';emit(
 /** 发码成功后按实际时间倒计时，后台标签页节流不会延长提示。 */
 function startCountdown(){sent.value=true;const until=Date.now()+60000;remaining.value=60;clearInterval(countdown);countdown=setInterval(()=>{remaining.value=Math.max(0,Math.ceil((until-Date.now())/1000));if(!remaining.value)clearInterval(countdown);},250);}
 const username=computed(()=>props.state.profile?.nickname||props.state.profile?.phone||'xTab 用户');
+// 头像只取昵称首字符，避免在设置页额外请求或缓存用户头像。
+const initial=computed(()=>username.value.trim().slice(0,1).toUpperCase()||'X');
+// 手机号按国内号码习惯脱敏，只作身份提示；非手机号字段不展示。
+const maskedPhone=computed(()=>{const phone=props.state.profile?.phone||'';return /^\d{11}$/.test(phone)?phone.slice(0,3)+'****'+phone.slice(7):'';});
+// 云端状态与最近同步时间合并为一行说明，减少重复的两段式文案。
+const syncTitle=computed(()=>{const d=props.state.document;return d.conflict?'需要处理同步冲突':d.error?'暂未同步':d.dirty?'已保存，等待自动同步':'已同步到云端';});
+const syncDetail=computed(()=>{const d=props.state.document;return d.error||(d.lastSynced?'最近同步 '+new Date(d.lastSynced).toLocaleString('zh-CN'):'设置修改后会自动同步到云端');});
+// 本机保存行统一标题，说明里区分账号配置与访客配置，并给出最近保存时间。
+const localDetail=computed(()=>{const prefix=props.state.profile?'当前账号配置':'访客配置';const saved=props.state.document.localSavedAt;return prefix+(saved?' · 最近保存 '+new Date(saved).toLocaleString('zh-CN'):' · 设置修改后自动保存在此浏览器');});
 /** 账号操作完成后由父级刷新桌面，失败时保持输入和当前数据。 */
 async function run(message:Message){if(busy.value)return;busy.value=true;emit('busy',true);error.value='';try{await props.prepare?.();if(!active)return;const state=await request({...message,key:props.state.key,version:props.state.document.version});if(!active)return;emit('state',state);if(message.type==='login')secret.value='';if(message.type==='sendSms')startCountdown();}catch(e){error.value=e instanceof Error?e.message:'请求失败';}finally{busy.value=false;emit('busy',false);}}
 /** 根据用户选择的登录方式提交表单。 */
@@ -25,22 +34,65 @@ function resolve(choice:'local'|'cloud'){void run({type:'resolve',key:props.stat
 <template>
  <div class="account-inline" aria-label="账号与同步">
   <!-- 账号资料及登录退出独立成区，同步与存储操作统一下移。 -->
-  <section class="account-group" aria-label="账号"><h3>账号</h3><div class="account-card">
-  <!-- 登录表单直接展示在设置页，不再叠加欢迎区或独立登录弹窗。 -->
-  <div v-if="!needsLogin" class="account-summary"><strong>{{username}}</strong><span>账号已连接</span></div>
-  <p v-if="state.document.authExpired" class="notice">登录已过期，请重新验证账号。</p>
-  <!-- 普通用户登录复用现有密码及短信接口，不模拟成功。 -->
-  <template v-if="needsLogin"><div class="segmented"><button :class="{active:mode==='password'}" :disabled="busy" @click="mode='password'">密码登录</button><button :class="{active:mode==='sms'}" :disabled="busy" @click="mode='sms'">短信注册 / 登录</button></div><form class="login-form" @submit.prevent="submit"><label>手机号<input v-model="account" name="username" type="tel" autocomplete="username" placeholder="请输入手机号" :disabled="busy" required maxlength="11" inputmode="tel"></label><label>{{mode==='password'?'密码':'验证码'}}<div class="input-with-button"><input v-model="secret" :type="mode==='password'?'password':'text'" :autocomplete="mode==='password'?'current-password':'one-time-code'" :placeholder="mode==='password'?'请输入密码':'6 位验证码'" :disabled="busy" :inputmode="mode==='sms'?'numeric':'text'" required :maxlength="mode==='password'?100:6"><button v-if="mode==='sms'" type="button" :disabled="busy||remaining>0||!/^1[3-9]\d{9}$/.test(account.trim())" @click="sendSms">{{remaining?remaining+' 秒后重发':sent?'重新发送':'发送验证码'}}</button></div></label><button class="primary" :disabled="busy">{{busy?'正在连接…':mode==='sms'?'注册 / 登录并同步':'登录并同步'}}<ArrowRight :size="16"/></button></form><p class="login-hint">首次短信验证自动注册。访客桌面保留，登录后可手动导入。</p><button v-if="state.document.authExpired" class="text-button" :disabled="busy" @click="run({type:'logout'})">退出账号，返回访客桌面</button></template>
-  <template v-else><div class="account-actions"><button :disabled="busy" @click="run({type:'logout'})"><LogOut :size="16"/>退出登录，返回访客桌面</button><p class="muted">退出后恢复访客桌面，此账号的本地配置继续保留。</p></div></template>
-  </div></section>
-  <section class="account-group" aria-label="同步与存储"><h3>同步与存储</h3><div class="account-card">
-  <!-- 本地保存与云端同步分开展示，未登录也明确说明配置的保存位置。 -->
-  <div class="sync-box local-status"><HardDrive :size="23"/><div><strong>{{state.profile?'当前账号配置 · 已保存到本机':'访客配置 · 已保存到本机'}}</strong><p v-if="!needsLogin">{{state.document.localSavedAt?'最近保存 '+new Date(state.document.localSavedAt).toLocaleString('zh-CN'):'设置修改后自动保存在此浏览器'}}</p></div></div>
-  <template v-if="!needsLogin"><div class="sync-box"><CloudCheck :size="23"/><div><strong>{{state.document.conflict?'需要处理同步冲突':state.document.error?'暂未同步':state.document.dirty?'设置已保存，等待自动同步':'已同步到云端'}}</strong><p>{{state.document.error||(state.document.lastSynced?'最近同步 '+new Date(state.document.lastSynced).toLocaleString('zh-CN'):'设置修改后会自动同步到云端')}}</p></div></div><button class="primary" :disabled="busy" @click="run({type:'sync'})"><RefreshCw :size="16" :class="{spin:busy}"/>{{busy?'正在同步…':'立即同步'}}</button>
-   <div v-if="state.document.conflict" class="conflict-box"><h3>两端都有更新</h3><p>选择保留哪一份桌面。替换前自动保留一份本地恢复副本，也可以先导出备份。</p><div class="button-row"><button :disabled="busy" @click="resolve('local')">使用本机</button><button :disabled="busy||!state.document.conflict.snapshot" @click="resolve('cloud')">使用云端</button></div><button class="text-button" @click="emit('export')"><Download :size="14"/>先导出本机备份</button></div>
-   <div class="account-actions"><button :disabled="busy" @click="run({type:'importGuest'})">导入访客桌面到当前账号<ArrowRight :size="15"/></button><p class="muted">账号与访客数据分开保存。导入前会保留当前桌面副本。</p></div></template>
-  <p v-if="needsLogin" class="muted">{{state.document.authExpired?'重新登录后可继续同步当前账号桌面。':'访客配置只保存在本机，登录后可使用云同步。'}}</p>
-  </div></section>
+  <section class="account-group" aria-label="账号">
+   <h3>账号</h3>
+   <div class="account-card">
+    <!-- 已连接状态用头像、昵称与连接信息一行呈现，操作按钮与设置页其它行保持同一尺寸。 -->
+    <template v-if="!needsLogin">
+     <div class="identity-row">
+      <span class="identity-avatar" aria-hidden="true">{{initial}}</span>
+      <div class="identity-text">
+       <strong>{{username}}</strong>
+       <p>已连接{{maskedPhone?' · '+maskedPhone:''}}</p>
+      </div>
+      <button type="button" class="row-action ghost" :disabled="busy" @click="run({type:'logout'})"><LogOut :size="14"/>退出登录</button>
+     </div>
+     <p class="card-note">退出后恢复访客桌面，此账号的本地配置继续保留。</p>
+    </template>
+    <!-- 普通用户登录复用现有密码及短信接口，不模拟成功。 -->
+    <template v-else>
+     <p v-if="state.document.authExpired" class="notice">登录已过期，请重新验证账号。</p>
+     <div class="segmented"><button :class="{active:mode==='password'}" :disabled="busy" @click="mode='password'">密码登录</button><button :class="{active:mode==='sms'}" :disabled="busy" @click="mode='sms'">短信注册 / 登录</button></div>
+     <form class="login-form" @submit.prevent="submit">
+      <label>手机号<input v-model="account" name="username" type="tel" autocomplete="username" placeholder="请输入手机号" :disabled="busy" required maxlength="11" inputmode="tel"></label>
+      <label>{{mode==='password'?'密码':'验证码'}}<div class="input-with-button"><input v-model="secret" :type="mode==='password'?'password':'text'" :autocomplete="mode==='password'?'current-password':'one-time-code'" :placeholder="mode==='password'?'请输入密码':'6 位验证码'" :disabled="busy" :inputmode="mode==='sms'?'numeric':'text'" required :maxlength="mode==='password'?100:6"><button v-if="mode==='sms'" type="button" :disabled="busy||remaining>0||!/^1[3-9]\d{9}$/.test(account.trim())" @click="sendSms">{{remaining?remaining+' 秒后重发':sent?'重新发送':'发送验证码'}}</button></div></label>
+      <button class="primary" :disabled="busy">{{busy?'正在连接…':mode==='sms'?'注册 / 登录并同步':'登录并同步'}}<ArrowRight :size="16"/></button>
+     </form>
+     <p class="card-note">首次短信验证将自动注册账号。</p>
+     <button v-if="state.document.authExpired" class="text-button" :disabled="busy" @click="run({type:'logout'})">退出账号，返回访客桌面</button>
+    </template>
+   </div>
+  </section>
+  <section class="account-group" aria-label="同步与存储">
+   <h3>同步与存储</h3>
+   <div class="account-card row-list">
+    <!-- 云端同步是主操作，按钮与下方备份入口统一为行右侧小尺寸按钮。 -->
+    <div v-if="!needsLogin" class="setting-row">
+     <span class="row-icon" aria-hidden="true"><CloudCheck :size="18"/></span>
+     <div class="row-text"><strong>{{syncTitle}}</strong><p>{{syncDetail}}</p></div>
+     <button type="button" class="row-action" :disabled="busy" @click="run({type:'sync'})"><RefreshCw :size="14" :class="{spin:busy}"/>{{busy?'同步中':'立即同步'}}</button>
+    </div>
+    <!-- 本机保存行说明配置落点，未登录时也明确访客数据只在本机。 -->
+    <div class="setting-row">
+     <span class="row-icon" aria-hidden="true"><HardDrive :size="18"/></span>
+     <div class="row-text"><strong>本机保存</strong><p>{{localDetail}}</p></div>
+    </div>
+    <!-- 导入访客桌面与备份入口同风格，导入前保留当前桌面副本。 -->
+    <div v-if="!needsLogin" class="setting-row">
+     <span class="row-icon" aria-hidden="true"><Download :size="18"/></span>
+     <div class="row-text"><strong>导入访客桌面</strong><p>账号与访客数据分开保存，导入前会保留当前桌面副本。</p></div>
+     <button type="button" class="row-action" :disabled="busy" @click="run({type:'importGuest'})">导入</button>
+    </div>
+   </div>
+   <!-- 冲突处理沿用独立区块，替换前自动保留本地恢复副本。 -->
+   <div v-if="!needsLogin&&state.document.conflict" class="conflict-box">
+    <h3>两端都有更新</h3>
+    <p>选择保留哪一份桌面。替换前自动保留一份本地恢复副本，也可以先导出备份。</p>
+    <div class="button-row"><button :disabled="busy" @click="resolve('local')">使用本机</button><button :disabled="busy||!state.document.conflict.snapshot" @click="resolve('cloud')">使用云端</button></div>
+    <button class="text-button" @click="emit('export')"><Download :size="14"/>先导出本机备份</button>
+   </div>
+   <p v-if="needsLogin" class="group-note">{{state.document.authExpired?'重新登录后可继续同步当前账号桌面。':'访客配置只保存在本机，登录后可使用云同步。'}}</p>
+  </section>
   <p v-if="error" class="form-error" role="alert">{{error}}</p>
  </div>
 </template>
