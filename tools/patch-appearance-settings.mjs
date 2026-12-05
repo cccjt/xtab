@@ -12,11 +12,15 @@ export async function patchAppearanceSettings(target='public/itab'){
   const dependencies=[...new Set(loaders.flatMap(item=>item[1].split(',')))];
   code=code.replace(loaders[0][0],'"./setting/layout.vue":()=>t(()=>import("./appearance-settings.js"),__vite__mapDeps(['+dependencies.join(',')+']))');
   code=code.replace(/\{name:"[^"]+",p:"[^"]*",id:"(?:time|wallpaper)"\},/g,'')
-   .replace(/\{name:"[^"]+",p:"[^"]*",id:"layout"\}/,'{name:"桌面外观",p:"布局、时间日期、主题与壁纸",id:"layout"}')
-   .replace('data:"lang"==t.activeComp.id?n.baseConfig:','data:["lang","layout"].includes(t.activeComp.id)?n.baseConfig:');
+   .replace(/\{name:"[^"]+",p:"[^"]*",id:"layout"\}/,'{name:"桌面外观",p:"时间与日期",id:"layout"}')
+   .replace('data:"lang"==t.activeComp.id?n.baseConfig:','data:["lang","layout","wallpaper"].includes(t.activeComp.id)?n.baseConfig:');
  }
- // 布局区块已移除，导航描述与当前展示内容保持一致。
- code=code.replace('p:"布局、时间日期、主题与壁纸"','p:"时间日期、主题与壁纸"');
+ // 壁纸设置从桌面外观里拆出来，作为独立入口排在它后面；壁纸页需要完整 baseConfig。
+ if(!code.includes('id:"wallpaper"')){
+  code=code.replace(/\{name:"桌面外观",p:"[^"]*",id:"layout"\}/,match=>match+',{name:"壁纸设置",p:"主题、壁纸与遮罩",id:"wallpaper"}');
+ }
+ if(!code.includes('"wallpaper"].includes'))code=code.replace('["lang","layout"].includes','["lang","layout","wallpaper"].includes');
+ code=code.replace('p:"时间日期、主题与壁纸"','p:"时间与日期"');
  await fs.writeFile(file,code);
  await fs.copyFile('native/appearance-settings.js',path.join(target,'chunks/appearance-settings.js'));
  await fs.copyFile('native/appearance-settings.css',path.join(target,'appearance-settings.css'));
