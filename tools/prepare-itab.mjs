@@ -1,3 +1,4 @@
+import {patchPicsumGallery} from './patch-picsum-gallery.mjs';
 import {patchBranding} from './patch-branding.mjs';
 import {syncDefaults} from './sync-defaults.mjs';
 import {patchAccountSettings} from './patch-account-settings.mjs';
@@ -74,7 +75,7 @@ let html=await fs.readFile(path.join(source,'newtab.html'),'utf8');
 html=html.replace(/<script[\s\S]*?<\/script>/g,'').replace(/(src|href)="\//g,'$1="/itab/').replace('<title>新标签页</title>','<title>xTab 新标签页</title>');
 // 样式入口带内容哈希，绕开静态资源强缓存；运行时注入会复用该链接。
 const weatherCssHash=await weatherCssVersion();
-html=html.replace('<head>',`<head><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data: https://www.bing.com https://wallhaven.cc; img-src 'self' data: blob: https://api.ycwlsoft.com https://www.bing.com https://cn.bing.com https://th.wallhaven.cc https://w.wallhaven.cc; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; frame-src 'self'; form-action 'none'; object-src 'none'; base-uri 'self'"><link rel="stylesheet" href="/itab/assets/xtab-weather.css?v=${weatherCssHash}" data-weather-detail><link rel="stylesheet" href="/itab/adapter.css"><link rel="stylesheet" href="/itab/component-library.css"><script type="module" src="/itab/bridge.js"></script>`);
+html=html.replace('<head>',`<head><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data: https://www.bing.com https://wallhaven.cc; img-src 'self' data: blob: https://api.ycwlsoft.com https://www.bing.com https://cn.bing.com https://th.wallhaven.cc https://w.wallhaven.cc https://picsum.photos https://fastly.picsum.photos; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; frame-src 'self'; form-action 'none'; object-src 'none'; base-uri 'self'"><link rel="stylesheet" href="/itab/assets/xtab-weather.css?v=${weatherCssHash}" data-weather-detail><link rel="stylesheet" href="/itab/adapter.css"><link rel="stylesheet" href="/itab/component-library.css"><script type="module" src="/itab/bridge.js"></script>`);
 await fs.writeFile(path.join(target,'index.html'),html);
 await fs.copyFile('native/bridge.js',path.join(target,'bridge.js'));
 await fs.copyFile('native/adapter.css',path.join(target,'adapter.css'));
@@ -167,3 +168,5 @@ await patchAccountSettings(target);
 await patchAppearanceSettings(target);
 
 await syncDefaults(target);
+
+await patchPicsumGallery(target);

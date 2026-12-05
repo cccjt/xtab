@@ -45,3 +45,9 @@ it('自定义壁纸上传使用 multipart 且不把令牌写进表单',async()=>
  expect(options.headers).toEqual({Authorization:'Bearer secret'});
  expect(options.body).toBeInstanceOf(FormData);
 });
+/** 摄影图库收藏沿用现有账号鉴权，不向第三方发送令牌。 */
+it('Picsum 收藏发送到自有后端',async()=>{
+ vi.mocked(readStore).mockResolvedValue(session);vi.mocked(api).mockResolvedValue({msg:'收藏成功'});
+ await wallpaperService({action:'favorite',source:'picsum',raw:'https://picsum.photos/id/42/4000/3000',name:'作者'});
+ expect(api).toHaveBeenCalledWith('/app/xtab/wallpapers/favorites','secret',expect.objectContaining({source:'picsum',raw:'https://picsum.photos/id/42/4000/3000'}));
+});

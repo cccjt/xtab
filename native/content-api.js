@@ -5,7 +5,7 @@ const widgets=Object.entries({notes:'备忘录',todo:'待办事项',calendar:'�
 const hotResponses=new Map(),hotPending=new Map();
 const extension=!!globalThis.chrome?.runtime?.id;
 const wallpaperIcon='/itab/setting/icon_wallpaper.svg';
-const wallpaperCategories=[{name:'必应壁纸',source:'bing',icon:'/itab/setting/icon-wallpaper-bing.svg'},{name:'动态壁纸（暂未接入）',source:'video',type:'2',icon:'/itab/setting/icon-wallpaper-video.svg'},{name:'Wallhaven',source:'wallhaven',icon:'/itab/setting/icon-wallpaper-wallhaven.svg'}];
+const wallpaperCategories=[{name:'摄影图库',source:'picsum',icon:'/itab/setting/icon_wallpaper.svg'},{name:'必应壁纸',source:'bing',icon:'/itab/setting/icon-wallpaper-bing.svg'},{name:'动态壁纸（暂未接入）',source:'video',type:'2',icon:'/itab/setting/icon-wallpaper-video.svg'},{name:'Wallhaven',source:'wallhaven',icon:'/itab/setting/icon-wallpaper-wallhaven.svg'}];
 const wallhavenCategories=[{label:'热门',id:''},{label:'4K',id:'4k'},{label:'风景',id:'landscape'},{label:'自然',id:'nature'},{label:'日漫',id:'anime'},{label:'极简',id:'minimal'},{label:'图案',id:'pattern'},{label:'Cosplay',id:'cosplay'}];
 /** 数值热度统一换算为一位小数的万，缺失值保持空白，非数值标签保留原意。 */
 function formatHotValue(value){
@@ -117,6 +117,7 @@ function wallpaperSource(raw){
  try{
   const url=new URL(raw);
   if(/(^|\.)bing\.com$/.test(url.hostname)&&url.pathname==='/th')return 'bing';
+  if(url.hostname==='picsum.photos'&&/^\/id\/\d+\/\d+\/\d+$/.test(url.pathname))return 'picsum';
   if(/(^|\.)wallhaven\.cc$/.test(url.hostname))return 'wallhaven';
   if(url.hostname==='api.ycwlsoft.com'&&url.pathname.startsWith('/app/xtab/wallpapers/images/'))return 'custom';
  }catch{}

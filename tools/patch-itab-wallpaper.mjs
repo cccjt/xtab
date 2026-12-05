@@ -33,11 +33,6 @@ export async function patchItabWallpaper(target){
  await replaceOnce(index,'icon:"palette"','icon:"/itab/setting/icon-wallpaper-color.svg"');
  await replaceOnce(index,'icon:"photo-edit"','icon:"/itab/setting/icon-wallpaper-custom.svg"');
  await replaceOnce(index,'icon:"heart"','icon:"/itab/setting/icon-wallpaper-favorite.svg"');
- // 分类侧栏使用各自的本地图标，不再统一渲染占位图。
- await replaceOnce(index,'style:B(`mask:url(/itab/offline/unavailable.svg) center/contain no-repeat`)','style:B(`mask:url(${e.icon||"/itab/setting/icon_wallpaper.svg"}) center/contain no-repeat`)');
- await replaceOnce(index,'icon:"palette"','icon:"/itab/setting/icon-wallpaper-color.svg"');
- await replaceOnce(index,'icon:"photo-edit"','icon:"/itab/setting/icon-wallpaper-custom.svg"');
- await replaceOnce(index,'icon:"heart"','icon:"/itab/setting/icon-wallpaper-favorite.svg"');
  // 旧版缓存可能仍含已下线的在线分类，打开壁纸库时强制刷新一次分类。
  await replaceOnce(index,'if(l(a),o.isExp){','if(l(a),!0){');
  await replaceOnce(index,'仅保存在本机，最多 ','图片登录后自动同步云端，本机最多 ');
@@ -45,10 +40,6 @@ export async function patchItabWallpaper(target){
  // 原版 OSS 上传已移除；自定义壁纸改走宿主 multipart 上传并同步到自有存储。
  await replaceFunction(index,'se({path:i,file:l.file})',
 `async function m(e){if(e.size/1024/1024>20)return void te.error("不能超过20MB!");if(!Bo.includes(e.raw.type))return void te.error("不支持的类型文件!");const l=await pe(e.raw,{width:3840,quality:.96});ne("上传中...","loading");try{const t=await window.__XTAB_UPLOAD(l.file);a.value.wallpaper.src=t.url,a.value.wallpaper.thumb=t.url,a.value.wallpaper.type=4,a.value.wallpaper.name=t.name||"自定义壁纸",a.value.wallpaper.time=0,ne("上传成功","check"),Y("baseConfig"),window.__XTAB_WALLPAPERS_CHANGED&&window.__XTAB_WALLPAPERS_CHANGED()}catch(err){te.error((null==err?void 0:err.message)||"上传失败")}}`);
-
- const wallpaper=path.join(target,'chunks/wallpaper-Bj-bbvdk.js');
- // 网页版没有桌面壁纸切换按钮，移除对应的开关行，避免设置里出现无效项。
- await replaceOnce(wallpaper,',x("div",X,[I(o,{async:"",title:"桌面显示壁纸切换按钮",modelValue:V(W).wallpaper.switchBtn,"onUpdate:modelValue":s[5]||(s[5]=e=>V(W).wallpaper.switchBtn=e)},null,8,["modelValue"])])','');
 
  const wallpaper=path.join(target,'chunks/wallpaper-Bj-bbvdk.js');
  // 网页版没有桌面壁纸切换按钮，移除对应的开关行，避免设置里出现无效项。
