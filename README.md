@@ -50,6 +50,8 @@ Compress-Archive -Path dist/* -DestinationPath artifacts/xtab-1.1.0.zip -Force
 
 本地上传壁纸按用户分别保存在浏览器 OPFS，只有本机可用；云端和导出备份使用内置壁纸替代本机文件地址。访客和账号桌面分开保存，登录后可主动导入访客桌面。令牌、密码、验证码、账号资料不进入快照。
 
+设置优先保存在本机，账号面板显示当前分区及最近保存时间；重新打开账号桌面和恢复网络后重试云同步。存储分区、跨标签页保护、同步元数据及文件范围见 [本地设置与云同步](docs/local-settings.md)。
+
 原版运行时在单独 iframe 文档中加载；其 localStorage 与便签表是每个页面独立的工作副本，只有通过父页和后台版本检查才能落盘。该同源 iframe 用于运行环境分隔，并非安全沙箱。
 
 所有业务接口统一经宿主 `src/auth.ts` 访问 `https://api.ycwlsoft.com/app/*`，禁止绝对 URL、路径穿越及 HTTP 重定向。新增在线能力必须先在 `ycwlsoft-java` 实现明确的 Controller 协议，再由宿主接入；不要转发原版路径，也不要加入任意 URL 代理。

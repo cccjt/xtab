@@ -1,0 +1,12 @@
+import {afterEach,beforeEach,expect,it,vi} from 'vitest';
+import {readStore,writeStore,withStoreLock} from '../src/storage';
+
+const values=new Map<string,string>();
+// 模拟浏览器持久层，使用真实序列化逻辑验证分区及失败保护。
+beforeEach(()=>{values.clear();vi.stubGlobal('chrome',undefined);vi.stubGlobal('localStorage',{getItem:(key:string)=>values.get(key)??null,setItem:(key:string,value:string)=>values.set(key,value)});});
+afterEach(()=>vi.unstubAllGlobals());
+it('网页端访客和不同账号独立持久化，读取值不会污染已保存副本',async()=>{await writeStore('guest',{width:900});await writeStore('user:42',{width:1200});await writeStore('user:84',{width:1500});const guest=await readStore<{width:number}>('guest');guest!.width=10;expect(await readStore('guest')).toEqual({width:900});expect(await readStore('user:42')).toEqual({width:1200});expect(await readStore('user:84')).toEqual({width:1500});});
+it('扩展设置只写 chrome.storage.local',async()=>{const local=new Map();vi.stubGlobal('chrome',{storage:{local:{get:async(key:string)=>({[key]:structuredClone(local.get(key))}),set:async(value:object)=>Object.entries(value).forEach(([key,item])=>local.set(key,structuredClone(item)))}}});await writeStore('user:42',{width:1000});expect(await readStore('user:42')).toEqual({width:1000});expect(values.size).toBe(0);});
+it('存储损坏明确报错并保留原始数据，不恢复默认覆盖',async()=>{values.set('xtab:guest','broken-json');await expect(readStore('guest')).rejects.toThrow('本地配置读取失败');expect(values.get('xtab:guest')).toBe('broken-json');});
+it('容量不足明确报错，旧配置仍然可读',async()=>{await writeStore('guest',{width:900});vi.stubGlobal('localStorage',{getItem:(key:string)=>values.get(key)??null,setItem:()=>{throw new DOMException('full','QuotaExceededError');}});await expect(writeStore('guest',{width:1200})).rejects.toThrow('本地存储空间不足');expect(await readStore('guest')).toEqual({width:900});});
+it('跨页面的读改写操作使用同一把浏览器锁',async()=>{let chain=Promise.resolve<unknown>(undefined);const names:string[]=[];vi.stubGlobal('navigator',{locks:{request:(name:string,operation:()=>Promise<unknown>)=>{names.push(name);const result=chain.then(operation);chain=result.catch(()=>undefined);return result;}}});await writeStore('guest',0);await Promise.all([withStoreLock(async()=>{const n=await readStore<number>('guest');await Promise.resolve();await writeStore('guest',n!+1);}),withStoreLock(async()=>{const n=await readStore<number>('guest');await writeStore('guest',n!+1);})]);expect(await readStore('guest')).toBe(2);expect(new Set(names).size).toBe(1);expect(names.length).toBe(2);});

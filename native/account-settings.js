@@ -10,7 +10,7 @@ export default {
    h('section',{class:'xtab-account-section'},[
     h('h3',null,'账号与同步'),
     h('div',{class:'setting-panel xtab-account-row'},[
-     h('div',null,[h('p',null,'云创未来账号'),h('p',{class:'d-sub'},'登录账号，保存并同步你的桌面')]),
+     h('div',null,[h('p',null,'云创未来账号'),h('p',{class:'d-sub'},'设置自动保存在本机，访客与账号独立；登录后同步到云端')]),
      h('button',{type:'button',class:'xtab-account-action',onClick:()=>open('account')},'管理账号'),
     ]),
    ]),
