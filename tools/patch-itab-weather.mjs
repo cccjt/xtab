@@ -16,6 +16,9 @@ export async function patchItabWeather(target='public/itab'){
  const version=await weatherCssVersion();
  // 运行时注入同样带哈希；index.html 已预置带 data-weather-detail 的链接时不会再注入。
  for(const name of ['itab-weather.js','Content-CntAXenj.js'])await fs.writeFile(path.join(target,'chunks',name),(await fs.readFile(path.join(target,'chunks',name),'utf8')).replaceAll("'/itab/assets/xtab-weather.css'",`'/itab/assets/xtab-weather.css?v=${version}'`));
+ // 入口已预置该链接时同步更新哈希，避免样式改动后仍指向旧地址。
+ const index=path.join(target,'index.html');
+ try{await fs.writeFile(index,(await fs.readFile(index,'utf8')).replace(/xtab-weather\.css\?v=[a-f0-9]{8}/g,`xtab-weather.css?v=${version}`));}catch(error){if(error.code!=='ENOENT')throw error;}
  const patch=async(name,transform)=>{const file=path.join(target,'chunks',name);await fs.writeFile(file,transform(await fs.readFile(file,'utf8')));};
  await patch('preview-tKMRTAj7.js',source=>source.replace('now:{tmp:"—",cond_txt:"天气服务未接入"},daily_forecast:[{}],air_now_city:{}','now:{tmp:"—",cond_txt:"天气暂不可用",iconSrc:"/builtin/weather-icons/not-available.svg",hum:"—",pres:"—",pcpn:"—",wind_dir:"—",wind_sc:"—"},daily_forecast:[],air_now_city:{qlty:"暂无",aqi:"—"}').replace('sun:{},rain:{}','sun:{rise:"—",set:"—"},rain:null'));
  // 卡片缓存刷新会重新规范化天气对象，保留详情保存的最近城市列表。
