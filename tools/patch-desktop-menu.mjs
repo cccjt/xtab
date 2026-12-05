@@ -3,6 +3,10 @@ import path from 'node:path';
 
 /** 精简桌面菜单，整行与右侧图标执行同一布局切换动作。 */
 export async function patchDesktopMenu(target='public/itab'){
+ // 单图标右键菜单移除全主页编辑入口，保留图标编辑与尺寸调整。
+ const mainFile=path.join(target,'chunks/main-Cup55hnY.js');
+ const main=await fs.readFile(mainFile,'utf8');
+ await fs.writeFile(mainFile,main.replace('{name:"编辑主页",key:"batchEdit",icon:"IconSubtitlesEdit"},',''));
  const file=path.join(target,'chunks/HomeContextmenu-DaP3BUm0.js');let code=await fs.readFile(file,'utf8');
  if(code.includes('/* xtab desktop menu */'))return;
  const first='"switchWallpaper"===e.key?',last=':"sortIcons"===e.key?';

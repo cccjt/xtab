@@ -2,8 +2,8 @@
 .weather-icon img:not([src]),.weather-icon img[src=""]{visibility:hidden}
 .topsearch-icon-content:empty::after{content:"热搜服务未接入";display:block;padding:22px 0;text-align:center;opacity:.55;font-size:12px}
 .weather-icon>div:nth-child(2){opacity:.45}
-/* 单图标比例滑块留在菜单内，拖动时不关闭菜单。 */
-.d-contextmenu:has(.xtab-size-controls){width:230px!important;max-width:calc(100vw - 16px)}
+/* 单图标菜单保持紧凑，比例滑块仍在菜单内操作。 */
+.d-contextmenu:has(.xtab-size-controls){width:190px!important;max-width:calc(100vw - 16px)}
 .xtab-size-controls{width:100%;flex-basis:100%;padding:2px 0;white-space:normal}
 .xtab-size-slider{display:flex;align-items:center;gap:6px;min-height:28px;font-size:12px}
 .xtab-size-slider input{flex:1;min-width:50px;appearance:none;-webkit-appearance:none;height:3px;border:0;border-radius:2px;cursor:pointer;background:linear-gradient(to right,#1890ff 0 var(--xtab-progress),#e4e7ed var(--xtab-progress) 100%);padding:0;margin:0}
