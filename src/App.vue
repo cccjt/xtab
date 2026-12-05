@@ -57,7 +57,7 @@ async function refresh(){
  }catch{/* 离线保留已加载桌面。 */}
 }
 /** 网络恢复时重试当前账号；先落盘桌面编辑，再请求云端，访客不发起同步。 */
-async function reconnect(){if(!state.value?.profile||busy.value||accountBusy.value||blocked)return;const key=state.value.key;try{await settleDesktop();if(blocked||state.value?.key!==key)return;await request({type:'sync',key});await refresh();}catch{/* 同步错误由持久化状态展示，下次恢复网络或手动同步重试。 */}}
+async function reconnect(){if(!state.value?.profile||busy.value||accountBusy.value||blocked)return;const key=state.value.key;try{await settleDesktop();if(blocked||state.value?.key!==key)return;await request({type:'sync',key,automatic:true});await refresh();}catch{/* 同步错误由持久化状态展示，下次恢复网络或手动同步重试。 */}}
 function keyboard(event:KeyboardEvent){if(event.key==='Escape'){close();return;}if(event.key==='Tab'&&panel.value){const elements=Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"] button,[role="dialog"] input')).filter(el=>!el.hasAttribute('disabled'));const first=elements[0],last=elements.at(-1);if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}}
 onMounted(async()=>{window.addEventListener('message',receive);window.addEventListener('keydown',keyboard);window.addEventListener('online',reconnect);try{state.value=await request({type:'load'});lastSnapshot=JSON.stringify(state.value.document.snapshot);initialize();poll=setInterval(refresh,2000);}catch(e){error.value=(e as Error).message;}});
 onBeforeUnmount(()=>{window.removeEventListener('message',receive);window.removeEventListener('keydown',keyboard);window.removeEventListener('online',reconnect);clearInterval(poll);});

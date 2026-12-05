@@ -10,7 +10,7 @@ afterEach(()=>{vi.clearAllTimers();vi.useRealTimers();vi.unstubAllGlobals();});
 /** 构造与现有后端一致的会话形状。 */
 function session(){fixtures.store.set('session',{token:'test-only',profile:{userId:'42',nickname:'测试用户'}});}
 describe('后台协调器',()=>{
- it('登录后连续修改设置自动合并上传最终快照，无需手动同步',async()=>{
+ it('登录后连续修改设置重置 3 秒计时，仅上传最后一次快照',async()=>{
   session();
   fixtures.store.set('user:42',{snapshot:createDesktop(),version:0,baseRevision:1,dirty:false});
   fixtures.api.mockResolvedValueOnce({revision:1,schemaVersion:2,snapshot:createDesktop()}).mockResolvedValueOnce({revision:2,schemaVersion:2,snapshot:createDesktop()});
@@ -20,7 +20,9 @@ describe('后台协调器',()=>{
   await vi.advanceTimersByTimeAsync(1500);
   const final=createDesktop();(final.baseConfig.icon as {width:number}).width=1400;
   await dispatch({type:'save',key:'user:42',version:1,desktop:final});
-  await vi.advanceTimersByTimeAsync(1999);
+  // 扩展定时补偿也不能提前提交防抖窗口内的设置。
+  await dispatch({type:'sync',key:'user:42',automatic:true});
+  await vi.advanceTimersByTimeAsync(2999);
   expect(fixtures.api).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(1);
   const state=await dispatch({type:'load'});
@@ -34,7 +36,7 @@ describe('后台协调器',()=>{
  it('落盘失败不返回保存成功，也不安排云端上传',async()=>{session();const {dispatch}=await import('../src/coordinator');const initial=await dispatch({type:'load'});const desktop=createDesktop();desktop.navConfig[0].name='不能落盘的新设置';fixtures.beforeWrite.mockRejectedValueOnce(Error('本地存储空间不足'));await expect(dispatch({type:'save',key:initial.key,version:initial.document.version,desktop})).rejects.toThrow('本地存储空间不足');expect((await dispatch({type:'load'})).document.snapshot.navConfig[0].name).toBe(initial.document.snapshot.navConfig[0].name);expect(fixtures.api).not.toHaveBeenCalled();});
  it('访客保存记录落盘时间，重启后恢复且不请求云端',async()=>{let {dispatch}=await import('../src/coordinator');const initial=await dispatch({type:'load'});const desktop=createDesktop();desktop.navConfig[0].name='访客独立设置';const saved=await dispatch({type:'save',key:initial.key,version:initial.document.version,desktop});expect(saved.document.localSavedAt).toEqual(expect.any(String));vi.resetModules();({dispatch}=await import('../src/coordinator'));const restored=await dispatch({type:'load'});expect(restored.document.snapshot).toEqual(desktop);expect(restored.document.dirty).toBe(true);await vi.advanceTimersByTimeAsync(3000);expect(fixtures.api).not.toHaveBeenCalled();});
  it('离线登录及退出保持访客和两个账号的独立配置',async()=>{const {dispatch}=await import('../src/coordinator');const save=async(name:string)=>{const state=await dispatch({type:'load'});const desktop=createDesktop();desktop.navConfig[0].name=name;return dispatch({type:'save',key:state.key,version:state.document.version,desktop});};await save('访客设置');fixtures.api.mockRejectedValue(new TypeError('offline'));for(const id of ['42','84']){fixtures.login.mockResolvedValue({token:'test-'+id,profile:{userId:id}});await dispatch({type:'login'});await save('账号'+id);const guest=await dispatch({type:'logout'});expect(guest.document.snapshot.navConfig[0].name).toBe('访客设置');}fixtures.login.mockResolvedValue({token:'test-42-new',profile:{userId:'42'}});const restored=await dispatch({type:'login'});expect(restored.document.snapshot.navConfig[0].name).toBe('账号42');expect(restored.document.dirty).toBe(true);expect((fixtures.store.get('user:84') as {snapshot:ReturnType<typeof createDesktop>}).snapshot.navConfig[0].name).toBe('账号84');});
- it('重新打开账号桌面自动重试待同步修改，不被轮询重复排队',async()=>{session();fixtures.store.set('user:42',{snapshot:createDesktop(),version:2,baseRevision:1,dirty:true});fixtures.api.mockResolvedValueOnce({revision:1,schemaVersion:2,snapshot:createDesktop()}).mockResolvedValueOnce({revision:2,schemaVersion:2,snapshot:createDesktop()});const {dispatch}=await import('../src/coordinator');await dispatch({type:'load'});await dispatch({type:'load'});await vi.advanceTimersByTimeAsync(2100);const state=await dispatch({type:'load'});expect(state.document.dirty).toBe(false);expect(state.document.baseRevision).toBe(2);await vi.advanceTimersByTimeAsync(2100);expect(fixtures.api).toHaveBeenCalledTimes(2);});
+ it('重新打开账号桌面自动重试待同步修改，不被轮询重复排队',async()=>{session();fixtures.store.set('user:42',{snapshot:createDesktop(),version:2,baseRevision:1,dirty:true});fixtures.api.mockResolvedValueOnce({revision:1,schemaVersion:2,snapshot:createDesktop()}).mockResolvedValueOnce({revision:2,schemaVersion:2,snapshot:createDesktop()});const {dispatch}=await import('../src/coordinator');await dispatch({type:'load'});await dispatch({type:'load'});await vi.advanceTimersByTimeAsync(3100);const state=await dispatch({type:'load'});expect(state.document.dirty).toBe(false);expect(state.document.baseRevision).toBe(2);await vi.advanceTimersByTimeAsync(3100);expect(fixtures.api).toHaveBeenCalledTimes(2);});
  it('过期账号面板的同步和访客导入不会影响新账号',async()=>{session();const {dispatch}=await import('../src/coordinator');await dispatch({type:'load'});fixtures.store.set('session',{token:'new-account',profile:{userId:'84'}});await expect(dispatch({type:'sync',key:'user:42'})).rejects.toThrow('账号已切换');await expect(dispatch({type:'importGuest',key:'user:42',version:0})).rejects.toThrow('账号已切换');expect(fixtures.api).not.toHaveBeenCalled();});
  it('过期冲突选择不能覆盖后来保存的本地编辑',async()=>{session();fixtures.store.set('user:42',{snapshot:createDesktop(),version:3,baseRevision:1,dirty:true});const {dispatch}=await import('../src/coordinator');await expect(dispatch({type:'resolve',key:'user:42',version:2,choice:'cloud'})).rejects.toThrow('另一标签页');expect(fixtures.api).not.toHaveBeenCalled();});
  it('首次打开便持久化默认桌面',async()=>{const {dispatch}=await import('../src/coordinator');await dispatch({type:'load'});expect(fixtures.store.has('guest')).toBe(true);});
