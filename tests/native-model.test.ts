@@ -3,6 +3,7 @@ import {createDesktop,validateDesktop,migrateLegacy,portableDesktop} from '../sr
 import {createDesktop as legacyDesktop} from '../src/model';
 
 describe('原版结构与账号边界',()=>{
+ it('天气城市与状态进入本地及云端快照，刷新后不丢失选择',()=>{const desktop=createDesktop();desktop.storage.weather={location:{id:'1',name:'成都',coords:'104.06667,30.66667'},now:{tmp:15}};expect(validateDesktop(desktop).storage.weather).toEqual(desktop.storage.weather);expect(portableDesktop(desktop).storage.weather).toEqual(desktop.storage.weather);});
  it('默认六分组和原版尺寸通过校验',()=>{const d=validateDesktop(createDesktop());expect(d.navConfig.map(g=>g.name)).toEqual(['主页','编程','设计','产品','AI','摸鱼']);expect(d.baseConfig.icon).toMatchObject({iconSize:60,iconX:30,iconY:30,iconRadius:18,width:1350});});
  it('拒绝凭据混入组件配置',()=>{const d=createDesktop();d.navConfig[0].token='secret';expect(()=>validateDesktop(d)).toThrow('凭据');});
  it('拒绝脚本网址和原型污染',()=>{const d=createDesktop();d.navConfig[0].children=[{id:'unsafe',type:'icon',name:'危险',url:'javascript:alert(1)'}];expect(()=>validateDesktop(d)).toThrow();expect(()=>validateDesktop(JSON.parse(JSON.stringify(createDesktop()).replace('"schemaVersion":2','"__proto__":{},"schemaVersion":2')))).toThrow();});

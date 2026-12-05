@@ -13,7 +13,7 @@ export async function widgetService(message:WidgetRequest):Promise<unknown>{
  if(message.service==='native'){if(isNativeMonitorPath(message.params?.path))return nativeMonitorService(message.params?.path,message.key);return nativeWidgetService(message.params?.path);}
  if(message.service!=='monitor')return unavailable('此数据服务尚未接入 ycwlsoft-java');
  const session=await readStore<Session|null>('session');
- if(!session)return unavailable('安装扩展并登录后查看服务器监控');
+ if(!session)return unavailable('登录账号后查看服务器监控');
  if(message.key!=='user:'+session.profile.userId)throw Error('账号已切换，请重新打开组件');
  const rows=await api<unknown>('/app/server/nodes',session.token);
  const current=await readStore<Session|null>('session');

@@ -3,7 +3,7 @@ import {validateDesktop as validateLegacy} from './model';
 
 export type Json = null | boolean | number | string | Json[] | {[key:string]:Json};
 export interface Desktop {schemaVersion:2;baseConfig:Record<string,Json>;navConfig:Record<string,Json>[];storage:Record<string,Json>;notes:Json[]}
-export const STORAGE_KEYS=['menuActiveId','app-openFolder','todo','todoFolder','noteSortBy','calculatorSortBy','app-worldClock','app-worldClock-tzList','app-clock-isShowSecond','app-countdown-dayoff','daysmatter-festival','eatMenus','itab-city','weather-default-city','weather-list','topsearchViewMode','searchTopCategory','search-custom-href','searchHistory','searchList','showAddIconFlag','db:todo','db:todoFolder','db:notes','notesEnableV2','isNotesInited'];
+export const STORAGE_KEYS=['menuActiveId','app-openFolder','todo','todoFolder','noteSortBy','calculatorSortBy','app-worldClock','app-worldClock-tzList','app-clock-isShowSecond','app-countdown-dayoff','daysmatter-festival','eatMenus','itab-city','weather','weather-default-city','weather-list','topsearchViewMode','searchTopCategory','search-custom-href','searchHistory','searchList','showAddIconFlag','db:todo','db:todoFolder','db:notes','notesEnableV2','isNotesInited'];
 /** 原版默认数据由参考包静态配置生成，所有用户凭据不属于此对象。 */
 export function createDesktop():Desktop{return structuredClone(defaults) as Desktop;}
 /** 对原版可扩展组件配置逐层限界，禁止原型污染、凭据及可执行 URL。 */

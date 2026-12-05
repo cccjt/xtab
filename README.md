@@ -21,7 +21,7 @@ pnpm build
 pnpm dev
 ```
 
-网页预览地址为 `http://127.0.0.1:5173/newtab.html`。网页预览只使用本地数据，登录和浏览器书签功能需安装扩展。修改代码后重新 build，再在扩展管理页点击重新加载。
+网页预览地址为 `http://127.0.0.1:5173/newtab.html`。网页和扩展均支持短信注册 / 登录及密码登录；浏览器书签功能需安装扩展。修改代码后重新 build，再在扩展管理页点击重新加载。
 
 重新生成分发包：
 
@@ -36,7 +36,7 @@ Compress-Archive -Path dist/* -DestinationPath artifacts/xtab-1.1.0.zip -Force
 
 - 私有仓库每 10 分钟检查一次 `main` 的最新提交，出现未部署过的提交时自动构建并发布；也可在私有仓库 Actions 页面手动运行。
 - 官网产品介绍页为 `https://www.ycwlsoft.com/products/xtab`（页面源码在 `ycwl-home-nuxt`）。
-- Web 版本地数据可用，登录与书签功能仍需安装扩展。
+- Web 版支持本地数据和自有账号登录，浏览器书签需安装扩展。
 
 ## 原版界面与适配范围
 

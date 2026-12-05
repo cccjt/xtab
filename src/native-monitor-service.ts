@@ -12,7 +12,7 @@ export async function nativeMonitorService(path:unknown,key:string):Promise<unkn
  const route=new URL(path,'https://internal.invalid'),session=await readStore<Session|null>('session');
  if(session&&key!=='user:'+session.profile.userId)throw Error('账号已切换，请重新打开组件');
  if(route.pathname.endsWith('/status'))return {enabled:true,authenticated:!!session,grafanaAvailable:false};
- if(!session)throw Error('安装扩展并登录后查看服务器监控');
+ if(!session)throw Error('登录账号后查看服务器监控');
  const rows=await api<unknown>('/app/server/nodes',session.token);
  const current=await readStore<Session|null>('session');
  if(current?.token!==session.token||current?.profile.userId!==session.profile.userId)throw Error('账号已切换，已丢弃旧监控结果');
