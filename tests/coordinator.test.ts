@@ -10,6 +10,26 @@ afterEach(()=>{vi.clearAllTimers();vi.useRealTimers();vi.unstubAllGlobals();});
 /** 构造与现有后端一致的会话形状。 */
 function session(){fixtures.store.set('session',{token:'test-only',profile:{userId:'42',nickname:'测试用户'}});}
 describe('后台协调器',()=>{
+ it('登录后连续修改设置自动合并上传最终快照，无需手动同步',async()=>{
+  session();
+  fixtures.store.set('user:42',{snapshot:createDesktop(),version:0,baseRevision:1,dirty:false});
+  fixtures.api.mockResolvedValueOnce({revision:1,schemaVersion:2,snapshot:createDesktop()}).mockResolvedValueOnce({revision:2,schemaVersion:2,snapshot:createDesktop()});
+  const {dispatch}=await import('../src/coordinator');
+  const first=createDesktop();(first.baseConfig.icon as {width:number}).width=1300;
+  await dispatch({type:'save',key:'user:42',version:0,desktop:first});
+  await vi.advanceTimersByTimeAsync(1500);
+  const final=createDesktop();(final.baseConfig.icon as {width:number}).width=1400;
+  await dispatch({type:'save',key:'user:42',version:1,desktop:final});
+  await vi.advanceTimersByTimeAsync(1999);
+  expect(fixtures.api).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  const state=await dispatch({type:'load'});
+  expect(fixtures.api).toHaveBeenCalledTimes(2);
+  expect(fixtures.api.mock.calls[1][2].snapshot.baseConfig.icon.width).toBe(1400);
+  expect(state.document.dirty).toBe(false);
+  expect(state.document.lastSynced).toEqual(expect.any(String));
+  expect(state.document.baseRevision).toBe(2);
+ });
  it('两个独立页面同时保存同一版本时只接纳一个，不覆盖较新的设置',async()=>{let lockQueue=Promise.resolve<unknown>(undefined);vi.stubGlobal('navigator',{locks:{request:(_name:string,operation:()=>Promise<unknown>)=>{const result=lockQueue.then(operation);lockQueue=result.catch(()=>undefined);return result;}}});const first=await import('../src/coordinator');await first.dispatch({type:'load'});vi.resetModules();const second=await import('../src/coordinator');const a=createDesktop(),b=createDesktop();a.navConfig[0].name='页面一';b.navConfig[0].name='页面二';const results=await Promise.allSettled([first.dispatch({type:'save',key:'guest',version:0,desktop:a}),second.dispatch({type:'save',key:'guest',version:0,desktop:b})]);expect(results.map(result=>result.status)).toEqual(['fulfilled','rejected']);expect((await second.dispatch({type:'load'})).document.snapshot.navConfig[0].name).toBe('页面一');});
  it('落盘失败不返回保存成功，也不安排云端上传',async()=>{session();const {dispatch}=await import('../src/coordinator');const initial=await dispatch({type:'load'});const desktop=createDesktop();desktop.navConfig[0].name='不能落盘的新设置';fixtures.beforeWrite.mockRejectedValueOnce(Error('本地存储空间不足'));await expect(dispatch({type:'save',key:initial.key,version:initial.document.version,desktop})).rejects.toThrow('本地存储空间不足');expect((await dispatch({type:'load'})).document.snapshot.navConfig[0].name).toBe(initial.document.snapshot.navConfig[0].name);expect(fixtures.api).not.toHaveBeenCalled();});
  it('访客保存记录落盘时间，重启后恢复且不请求云端',async()=>{let {dispatch}=await import('../src/coordinator');const initial=await dispatch({type:'load'});const desktop=createDesktop();desktop.navConfig[0].name='访客独立设置';const saved=await dispatch({type:'save',key:initial.key,version:initial.document.version,desktop});expect(saved.document.localSavedAt).toEqual(expect.any(String));vi.resetModules();({dispatch}=await import('../src/coordinator'));const restored=await dispatch({type:'load'});expect(restored.document.snapshot).toEqual(desktop);expect(restored.document.dirty).toBe(true);await vi.advanceTimersByTimeAsync(3000);expect(fixtures.api).not.toHaveBeenCalled();});

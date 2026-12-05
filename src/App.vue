@@ -43,10 +43,21 @@ function close(){panel.value='';if(previousFocus instanceof HTMLElement)previous
 function exportBackup(){const snapshot=draft||state.value?.document.snapshot;if(!snapshot)return;const url=URL.createObjectURL(new Blob([JSON.stringify(portableDesktop(snapshot),null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='xtab-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 async function replaceDesktop(snapshot:Desktop){if(!state.value)return;busy.value=true;try{await flush();state.value=await request({type:'import',key:state.value.key,version:state.value.document.version,desktop:snapshot});pending=undefined;blocked=false;reloadDesktop();}catch(e){error.value=(e as Error).message;}finally{busy.value=false;}}
 async function importBackup(event:Event){const file=(event.target as HTMLInputElement).files?.[0];if(!file)return;try{if(file.size>1048576)throw Error('备份不能超过 1 MiB');await replaceDesktop(validateDesktop(JSON.parse(await file.text())));}catch(e){error.value=(e as Error).message;}(event.target as HTMLInputElement).value='';}
-/** 正在编辑或保存时不应用后台刷新，防止覆盖尚未提交的草稿。 */
-async function refresh(){if(saving||pending||editing||panel.value||accountTarget.value||accountBusy.value||blocked||busy.value)return;const generation=revision;try{const next=await request({type:'load'});if(!state.value||generation!==revision||saving||pending||editing||panel.value||accountTarget.value||accountBusy.value||blocked||busy.value)return;const changed=next.key!==state.value.key||JSON.stringify(next.document.snapshot)!==lastSnapshot;state.value=next;if(changed)reloadDesktop();}catch{/* 离线保留已加载桌面。 */}}
+/** 设置页打开时也刷新同步结果；涉及桌面或账号变化则等待编辑结束，避免覆盖草稿。 */
+async function refresh(){
+ if(saving||pending||accountBusy.value||blocked||busy.value)return;
+ const generation=revision;
+ try{
+  const next=await request({type:'load'});
+  if(!state.value||generation!==revision||saving||pending||accountBusy.value||blocked||busy.value)return;
+  const changed=next.key!==state.value.key||JSON.stringify(next.document.snapshot)!==lastSnapshot;
+  if(changed&&(editing||panel.value||accountTarget.value))return;
+  state.value=next;
+  if(changed)reloadDesktop();
+ }catch{/* 离线保留已加载桌面。 */}
+}
 /** 网络恢复时重试当前账号；先落盘桌面编辑，再请求云端，访客不发起同步。 */
-async function reconnect(){if(!state.value?.profile||busy.value||panel.value||accountTarget.value||accountBusy.value||blocked)return;const key=state.value.key;try{await settleDesktop();if(blocked||state.value?.key!==key)return;await request({type:'sync',key});await refresh();}catch{/* 同步错误由持久化状态展示，下次恢复网络或手动同步重试。 */}}
+async function reconnect(){if(!state.value?.profile||busy.value||accountBusy.value||blocked)return;const key=state.value.key;try{await settleDesktop();if(blocked||state.value?.key!==key)return;await request({type:'sync',key});await refresh();}catch{/* 同步错误由持久化状态展示，下次恢复网络或手动同步重试。 */}}
 function keyboard(event:KeyboardEvent){if(event.key==='Escape'){close();return;}if(event.key==='Tab'&&panel.value){const elements=Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"] button,[role="dialog"] input')).filter(el=>!el.hasAttribute('disabled'));const first=elements[0],last=elements.at(-1);if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}}
 onMounted(async()=>{window.addEventListener('message',receive);window.addEventListener('keydown',keyboard);window.addEventListener('online',reconnect);try{state.value=await request({type:'load'});lastSnapshot=JSON.stringify(state.value.document.snapshot);initialize();poll=setInterval(refresh,2000);}catch(e){error.value=(e as Error).message;}});
 onBeforeUnmount(()=>{window.removeEventListener('message',receive);window.removeEventListener('keydown',keyboard);window.removeEventListener('online',reconnect);clearInterval(poll);});
