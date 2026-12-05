@@ -7,7 +7,7 @@ import {avatarPresets,findPreset} from '../avatar-presets';
 import {shrinkAvatar} from '../avatar-image';
 import type {ViewState,Message} from '../coordinator';
 const props=defineProps<{state:ViewState;prepare?:()=>Promise<void>}>();const emit=defineEmits<{busy:[value:boolean];state:[state:ViewState];export:[]}>();
-const mode=ref<'password'|'sms'>('sms');const account=ref('');const secret=ref('');const busy=ref(false);const error=ref('');const sent=ref(false),remaining=ref(0);let countdown:ReturnType<typeof setInterval>|undefined,active=true;
+const mode=ref<'password'|'sms'>('password');const account=ref('');const secret=ref('');const busy=ref(false);const error=ref('');const sent=ref(false),remaining=ref(0);let countdown:ReturnType<typeof setInterval>|undefined,active=true;
 const editingAvatar=ref(false),fileInput=ref<HTMLInputElement>();
 const needsLogin=computed(()=>!props.state.profile||props.state.document.authExpired);
 // 切换分类或关闭设置时清空敏感输入并释放计时器，忽略已卸载页面的异步结果。
@@ -99,7 +99,7 @@ function resolve(choice:'local'|'cloud'){void run({type:'resolve',key:props.stat
       <label>{{mode==='password'?'密码':'验证码'}}<div class="input-with-button"><input v-model="secret" :type="mode==='password'?'password':'text'" :autocomplete="mode==='password'?'current-password':'one-time-code'" :placeholder="mode==='password'?'请输入密码':'6 位验证码'" :disabled="busy" :inputmode="mode==='sms'?'numeric':'text'" required :maxlength="mode==='password'?100:6"><button v-if="mode==='sms'" type="button" :disabled="busy||remaining>0||!/^1[3-9]\d{9}$/.test(account.trim())" @click="sendSms">{{remaining?remaining+' 秒后重发':sent?'重新发送':'发送验证码'}}</button></div></label>
       <button class="primary" :disabled="busy">{{busy?'正在连接…':mode==='sms'?'注册 / 登录并同步':'登录并同步'}}<ArrowRight :size="16"/></button>
      </form>
-     <p class="card-note">首次短信验证将自动注册账号。</p>
+     <p v-if="mode==='sms'" class="card-note">首次短信验证将自动注册账号。</p>
      <button v-if="state.document.authExpired" class="text-button" :disabled="busy" @click="run({type:'logout'})">退出账号，返回访客桌面</button>
     </template>
    </div>
