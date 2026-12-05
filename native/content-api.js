@@ -44,6 +44,10 @@ function bingItems(images){return (Array.isArray(images)?images:[]).map((image,i
  return {_id:'bing-'+(image.startdate||index),raw,thumb:raw+'&w=360&h=202',name:image.title||image.enddate||'必应壁纸',type:1};
 }).filter(item=>item.raw.startsWith('https://www.bing.com/th?'));}
 async function bingList(query){
+ // 必应只提供最近 8 天且接口没有翻页参数：第一页返回全部，后续页返回空，
+ // 否则列表组件会把同一批图片不断追加，看起来像在循环。
+ const page=Math.max(1,Number(query.page)||1);
+ if(page>1)return {status:'ok',data:[],count:8,message:null};
  if(extension){
   try{
    const data=await publicJson('https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=8&mkt=zh-CN');
@@ -51,7 +55,7 @@ async function bingList(query){
    return {status:items.length?'ok':'unavailable',data:items,count:items.length,message:items.length?null:'必应壁纸暂不可用'};
   }catch{/* 网络失败时回落到自有后端。 */}
  }
- return wall('bing',{page:query.page,size:Math.min(Number(query.size)||16,8)});
+ return wall('bing',{page:1,size:8});
 }
 /** 必应今日卡片与列表共用同一公开接口。 */
 window.__XTAB_BING_TODAY=()=>bingToday();
