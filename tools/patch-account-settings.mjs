@@ -23,6 +23,8 @@ export async function patchAccountSettings(target){
   code=code.slice(0,userStart)+code.slice(tabsStart);
  }
  await fs.writeFile(file,code);
+ // 合并后的账号分类使用独立标识，补齐对应本地图标，避免导航出现破图。
+ await fs.copyFile(path.join(target,'setting/icon_backup.svg'),path.join(target,'setting/icon_account.svg'));
  // 分类和个人资料入口复用同一页面，保留原有登录与备份消息协议。
  await fs.copyFile('native/account-settings.js',path.join(target,'chunks/account-settings.js'));
  for(const name of ['account-D3PT2p50.js','subscription-DdN_kwq3.js'])await fs.writeFile(path.join(target,'chunks',name),"export {default} from './account-settings.js';\n");
