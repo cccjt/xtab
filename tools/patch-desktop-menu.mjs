@@ -8,6 +8,10 @@ export async function patchDesktopMenu(target='public/itab'){
  const main=await fs.readFile(mainFile,'utf8');
  await fs.writeFile(mainFile,main.replace('{name:"编辑主页",key:"batchEdit",icon:"IconSubtitlesEdit"},',''));
  const file=path.join(target,'chunks/HomeContextmenu-DaP3BUm0.js');let code=await fs.readFile(file,'utf8');
+ // 换壁纸直接打开壁纸库，而不是随机换一张。
+ code=code.replace('import{setDialogIcon as D,settingHandle as O}from"./global-DJKr6lOz.js";','import{setDialogIcon as D,settingHandle as O,setDialogApp as SD}from"./global-DJKr6lOz.js";')
+          .replace('"switchWallpaper"==t)M();','"switchWallpaper"==t)SD({component:"wallpaper",insetType:"component"});');
+ await fs.writeFile(file,code);
  if(code.includes('/* xtab desktop menu */'))return;
  const first='"switchWallpaper"===e.key?',last=':"sortIcons"===e.key?';
  const start=code.indexOf(first),end=code.indexOf(last,start);
