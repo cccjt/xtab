@@ -53,10 +53,7 @@ for(const file of ['tide.png','todo-done.png','videoposter.webp','favicon.ico'])
 function rewriteAssets(text){for(const [url,local] of Object.entries(assetMap))text=text.split(url).join(local);return text;}
 async function rewriteTree(dir){for(const entry of await fs.readdir(dir,{withFileTypes:true})){const file=path.join(dir,entry.name);if(entry.isDirectory())await rewriteTree(file);else if(/\.(?:js|css)$/.test(file)){let text=await fs.readFile(file,'utf8');text=rewriteAssets(text).replace(/(["'`(])\/(chunks|assets|webfont|weather|app|audio|logo|icon|js|setting|img|login|sponsor)\//g,'$1/itab/$2/');if(entry.name==='preload-helper-Bj79fh9f.js')text=text.replace('return"/"+e','return"/itab/"+e');if(entry.name==='indexdbAppStore-BP0kO0fJ.js')text=text.replace('new a("appStore")','new a("xtab-notes-"+window.__XTAB_NAMESPACE)');await fs.writeFile(file,text);}}}
 await rewriteTree(target);
-// 保留用户确定的项目默认配置，重新准备参考资源时不得恢复旧布局。
-const defaults=JSON.parse(await fs.readFile('src/itab-defaults.json','utf8'));
-await fs.writeFile('src/itab-defaults.json',JSON.stringify(defaults,null,2));
-await fs.writeFile(path.join(target,'defaults.json'),JSON.stringify(defaults));
+// 默认桌面、组件目录与壁纸快照改由服务端初始化配置下发，客户端只保留时间与搜索骨架。
 // 自有账号、备份由父级可信界面处理，原版模块只发送无凭据的操作意图。
 const intent=`const open=(panel='account')=>window.__XTAB_OPEN(panel);`;
 await fs.writeFile(path.join(target,'chunks/create_login-CGJ4KXRL.js'),intent+`export default ()=>open();`);
@@ -69,9 +66,8 @@ await fs.writeFile(path.join(target,'chunks/statistics-DB6MPaFZ.js'),'export con
 await fs.writeFile(path.join(target,'chunks/openFeedback-gGw9JCIW.js'),`export const b=()=> 'https://www.ycwlsoft.com',o=()=>window.open('https://www.ycwlsoft.com','_blank','noopener');`);
 await fs.writeFile(path.join(target,'chunks/public-api-DNkK_Q9M.js'),`const save=()=>window.dispatchEvent(new Event('xtab-capture'));const bing=async()=>{try{return await window.__XTAB_BING_TODAY()}catch{return {fullSrc:'',urlbase:'',copyright:'',enddate:'',title:'',status:'unavailable'}}};const sync=async()=>({});export const A=sync,g=bing,s=save,w=()=>{};export const p={saveConfig:save,getTodayBing:bing,getUserInfo:()=>{},asyncConfig:sync,delIcon:async()=>{}};`);
 await fs.copyFile('native/content-api.js',path.join(target,'chunks/baseRequest-DlPPdrYi.js'));
-// 默认配置直接本地读取；无需请求原版默认配置接口。
+// 默认配置直接本地读取骨架；完整默认值由宿主随初始化消息下发。
 await fs.writeFile(path.join(target,'chunks/defaultNavConfig-CfvaLjhI.js'),`import data from './native-defaults.js';export default async()=>structuredClone(data.navConfig);`);
-await fs.writeFile(path.join(target,'chunks/native-defaults.js'),`export default ${JSON.stringify(defaults)};`);
 await fs.writeFile(path.join(target,'chunks/itab-eSYlkI7P.js'),`import d from './native-defaults.js';export const getDefaultNavConfig=async()=>({data:structuredClone(d.navConfig)}),getDefaultBaseConfig=async()=>({data:structuredClone(d.baseConfig)}),getDefaultUnionConfig=async()=>({data:[]}),getVersion=async()=>({data:{version:'2.4.12'}});`);
 // 组件持久层使用按用户命名空间的本地存储，便于完整同步待办。
 await fs.writeFile(path.join(target,'chunks/indexdb-CuZbTRpV.js'),`const db={async set(k='',v='',ttl){localStorage.setItem('db:'+k,JSON.stringify(ttl?{exp:Date.now()+ttl,data:v}:v));return v;},async get(k,expire=true){let v=JSON.parse(localStorage.getItem('db:'+k)||'null');if(v?.exp){if(expire&&v.exp<Date.now())return null;return v.data;}return v;},async getItem(k){let v=JSON.parse(localStorage.getItem('db:'+k)||'null');return v?.exp?{data:v.data,isExp:v.exp<Date.now()}:{data:v,isExp:!v};},async keys(){return Object.keys(localStorage).filter(k=>k.startsWith('db:')).map(k=>k.slice(3));},async removeItem(k){localStorage.removeItem('db:'+k);}};export default db;`);

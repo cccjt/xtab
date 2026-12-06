@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-06 19:45:13 [feat] 初始化配置改为接口下发，客户端不再内置默认数据
+
+- 需求：插件版与网页版启动时从接口获取初始化配置数据，项目中不内置配置数据。
+- 后端：`ycwlsoft-java` 新增公开只读 `GET /app/xtab/config`，从 `xtab/src/main/resources/xtab/*.json` 下发默认桌面、33 个组件目录与 Wallhaven 快照；Wallhaven 列表上游失败时改用服务端快照，不再依赖前端打包副本。
+- 前端：新增 `src/init-config.ts`，本地缓存 `initConfig` 为空时才请求接口，成功后落盘并长期复用；已有本地桌面（含升级用户）原样保留，不重新拉取也不覆盖。
+- 启动顺序：缓存为空时先渲染只有时间和搜索框的骨架桌面（`src/bootstrap-defaults.json`），配置到达后替换未编辑的骨架；读取失败保留骨架并显示可点击重试的提示，不使用任何内置兜底数据。
+- 移除内置数据：删除 `src/itab-defaults.json`、`public/itab/defaults.json`、`public/itab/data/wallhaven.json`；组件名称/描述/分类/尺寸改为服务端目录驱动，本地只保留实现源码，原版 iframe 经初始化消息接收默认桌面、目录与快照。
+- 入口调整：恢复默认布局、“重置图标”与旧版同步目录都改用缓存中的服务端默认值；`tools/refresh-wallhaven.mjs` 改为写入后端资源。
+- 验证：前端测试 247 通过 / 2 跳过（新增初始化配置、骨架替换、失败重试与产物无内置数据用例），类型检查与生产构建通过；`dist` 无 `itab/defaults.json` 与 `itab/data`；后端 `xtab` 模块及依赖 Java 21 `clean compile` 通过。后端接口需发布后生效。
+- 交付：重新生成 `public/itab` 与 `dist`，仅本地提交；扩展需在扩展管理页重新加载。
+
 ## 2026-12-06 18:42:39 [fix] 修复添加组件弹窗预览滚动跳动
 
 - 需求：添加组件弹窗滚动时，时钟、计算器等组件预览一卡一卡。

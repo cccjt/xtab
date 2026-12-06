@@ -28,7 +28,7 @@ public class ValidateDesktopHarness {
         )){try{validate.invoke(service,parse(invalid));throw new AssertionError("不应接受畸形快照");}catch(InvocationTargetException e){if(!(e.getCause() instanceof ApiException failure)||failure.getStatus()!=400)throw e;}checked++;}
         var nativeClass=Class.forName("com.ycwlsoft.home.account.service.impl.XtabNativeSnapshotValidator");
         var nativeValidate=nativeClass.getDeclaredMethod("validate",Map.class,ObjectMapper.class);nativeValidate.setAccessible(true);
-        String nativeJson=java.nio.file.Files.readString(java.nio.file.Path.of("src/itab-defaults.json"));
+        String nativeJson=java.nio.file.Files.readString(java.nio.file.Path.of(args.length>0?args[0]:"../ycwlsoft-java/xtab/src/main/resources/xtab/default-desktop.json"));
         nativeValidate.invoke(null,parse(nativeJson),JSON);checked++;
         for(int index=0;index<6;index++){
             Map<String,Object> data=parse(nativeJson);

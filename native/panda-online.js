@@ -39,8 +39,9 @@ function onlineWidget(options){
  const saved=object(GM_getValue('preferences',{})),old=object(initial.config),defaults={city:text(old.city||initial.city,'成都'),platform:'zhihu',sport:'basketball',symbols:'000300,000001,399006',base:'CNY',node:''};
  let preferences={...defaults};for(const key of Object.keys(defaults))if(typeof saved[key]==='string')preferences[key]=saved[key].slice(0,64);
  let serial=0,lastData=null,page=0,amount=1;
- const head=el('div',undefined,'row between toolbar'),title=el('h3',options.name+(info.preview===true?' · 示例':initial.serviceData?' · 自定义':'')),controls=el('div',undefined,'row'),content=el('div',undefined,'content'),footer=el('div',undefined,'footer');
- head.append(title,controls);controls.append(button('↻',()=>load()));controls.children[0].setAttribute('aria-label','刷新'+options.name);root.append(head);
+ const label=options.name||info.name||service;
+ const head=el('div',undefined,'row between toolbar'),title=el('h3',label+(info.preview===true?' · 示例':initial.serviceData?' · 自定义':'')),controls=el('div',undefined,'row'),content=el('div',undefined,'content'),footer=el('div',undefined,'footer');
+ head.append(title,controls);controls.append(button('↻',()=>load()));controls.children[0].setAttribute('aria-label','刷新'+label);root.append(head);
  // 偏好先落到独立存储再发请求，存储失败不半更新当前查询。
  function save(next){try{GM_setValue('preferences',next);preferences=next;page=0;load();return true;}catch{footer.textContent='设置未保存，请检查组件存储空间';return false;}}
  // 查询表单默认折叠；卡片标题按钮展开编辑，保存成功后收起。
@@ -89,7 +90,7 @@ function onlineWidget(options){
   }else{
    const image=text(data.image).startsWith('data:')&&typeof data.image==='string'&&data.image.length<=1500000&&/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(data.image)?data.image:'';
    if(!image&&!text(data.title)){empty('服务未接入',service==='painting'?'等待自有画作服务':'等待自有风景服务');return;}
-   if(service==='painting')content.className='content painting';const art=el('div',undefined,'art');if(image){const img=el('img');img.setAttribute('src',image);img.setAttribute('alt',text(data.title));art.append(img);}const caption=el('div',undefined,'art-caption');caption.append(el('strong',text(data.title,options.name)),el('small',text(data.subtitle)||text(data.credit)||(!image?'图片尚未提供':'')));art.append(caption);content.append(art);
+   if(service==='painting')content.className='content painting';const art=el('div',undefined,'art');if(image){const img=el('img');img.setAttribute('src',image);img.setAttribute('alt',text(data.title));art.append(img);}const caption=el('div',undefined,'art-caption');caption.append(el('strong',text(data.title,label)),el('small',text(data.subtitle)||text(data.credit)||(!image?'图片尚未提供':'')));art.append(caption);content.append(art);
   }
  }
  // 仅组件库预览调用此处；卡片运行永远不会读取演示行情。
@@ -108,14 +109,15 @@ function onlineWidget(options){
 /** 只返回本模块的八个完整模板；保留旧模板标识以便宿主精确迁移。 */
 export function pandaOnlineTemplates(existing=[]){
  const definitions=[
-  ['weather','天气','出门之前，看一眼天气','生活','2x4','weather','☀'],
-  ['topsearch','话题热榜','把关心的榜单，放在手边','工具','2x4','hot','☷'],
-  ['pandaSports','比赛信息','从球场到棋盘，关注今日赛事','娱乐','2x4','sports','♜'],
-  ['pandaMonitor','服务器监控','服务器状态与资源趋势，一眼可见','工具','2x4','monitor','▤'],
-  ['pandaStocks','股市','一眼查看自选指数与行情','工具','3x3','stocks','↗'],
-  ['pandaRates','实时汇率','世界货币，自由切换每一组汇率','工具','2x4','rates','◎'],
-  ['pandaScenery','风景','让一次新开页，遇见另一处风景','生活','2x4','scenery','△'],
-  ['pandaPainting','每日一画','每天欣赏一幅馆藏画作','生活','2x4','painting','▧']
+  ['weather','weather','☀'],
+  ['topsearch','hot','☷'],
+  ['pandaSports','sports','♜'],
+  ['pandaMonitor','monitor','▤'],
+  ['pandaStocks','stocks','↗'],
+  ['pandaRates','rates','◎'],
+  ['pandaScenery','scenery','△'],
+  ['pandaPainting','painting','▧']
  ];
- return definitions.map(([id,name,description,category,size,service,icon])=>({id,component:existing.find(item=>item.id===id)?.component||id,name,description,category,size,source:`// ==UserScript==\n// @name ${name}\n// @version 4\n// ==/UserScript==\n// 仅调用 GM_getService 自有服务桥接；缺少服务时显示真实状态。\n// GM_info.preview 为 true 时才启用示例。可修改脚本定制展示。\n(${onlineWidget.toString()})(${JSON.stringify({service,name,icon})});\n`}));
+ // 只保留服务标识与展示符号；组件名称、描述、分类和尺寸由服务端目录下发。
+ return definitions.map(([id,service,icon])=>({id,component:existing.find(item=>item.id===id)?.component||id,source:`// ==UserScript==\n// @name ${id}\n// @version 4\n// ==/UserScript==\n// 仅调用 GM_getService 自有服务桥接；缺少服务时显示真实状态。\n// GM_info.preview 为 true 时才启用示例。可修改脚本定制展示。\n(${onlineWidget.toString()})(${JSON.stringify({service,icon})});\n`}));
 }

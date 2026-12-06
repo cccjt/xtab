@@ -96,8 +96,7 @@ function worldClock(){
 }
 
 const coreDefinitions={clock,calendar,todo,notes,daysMatter,worldClock};
-const coreSizes={clock:'2x4',calendar:'2x4',todo:'2x4',notes:'2x2',daysMatter:'2x2',worldClock:'2x4'};
-/** 替换同类模板内容；保留其他模板对象以及现有分类、名称和组件标识。 */
+/** 替换同类模板内容；组件名称、分类和尺寸由服务端目录下发，本地只保留实现。 */
 export function pandaCoreTemplates(existingTemplates){
- return existingTemplates.map(template=>{const implementation=Object.hasOwn(coreDefinitions,template.id)?coreDefinitions[template.id]:null;if(!implementation)return template;return {...template,size:coreSizes[template.id],source:`// ==UserScript==\n// @name ${template.name}\n// @version 2\n// ==/UserScript==\n// 浅色基础组件，可直接编辑；旧数据与本实例修改存储继续沿用。\nconst initial = GM_info.data || {};\nconst config = initial.config || {};\nconst ui = (${coreKit.toString()})();\n(${implementation.toString()})();\n`};});
+ return existingTemplates.map(template=>{const implementation=Object.hasOwn(coreDefinitions,template.id)?coreDefinitions[template.id]:null;if(!implementation)return template;return {...template,source:`// ==UserScript==\n// @name ${template.id}\n// @version 2\n// ==/UserScript==\n// 浅色基础组件，可直接编辑；旧数据与本实例修改存储继续沿用。\nconst initial = GM_info.data || {};\nconst config = initial.config || {};\nconst ui = (${coreKit.toString()})();\n(${implementation.toString()})();\n`};});
 }

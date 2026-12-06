@@ -1,7 +1,10 @@
-import defaults from './native-defaults.js';
 // 本地目录保持离线；热搜与壁纸仅通过宿主调用自有后端，扩展内壁纸列表可直连公开源。
-const sites=defaults.navConfig.flatMap(group=>group.children.flatMap(item=>item.children||[item])).filter(item=>item.url&&item.type==='icon');
-const widgets=Object.entries({notes:'备忘录',todo:'待办事项',calendar:'日历',clock:'时钟',countdown:'下班倒计时',daysMatter:'倒数日',calculator:'计算器',timestamp:'时间戳',eat:'今天吃什么',worldClock:'世界时钟','2048':'2048',dino:'小恐龙'}).map(([component,name])=>({component,name,type:'component',size:'2x2',_id:component,description:'本地组件',downloadCount:0}));
+const desktop=globalThis.__XTAB_DESKTOP||{navConfig:[]};
+const sites=(Array.isArray(desktop.navConfig)?desktop.navConfig:[]).flatMap(group=>(group.children||[]).flatMap(item=>item.children||[item])).filter(item=>item.url&&item.type==='icon');
+// 组件名称与描述由服务端目录下发，本地只保留可离线运行的组件标识。
+const legacyWidgets=['notes','todo','calendar','clock','countdown','daysMatter','calculator','timestamp','eat','worldClock','2048','dino'];
+const componentCatalog=Array.isArray(globalThis.__XTAB_CATALOG)?globalThis.__XTAB_CATALOG:[];
+const widgets=legacyWidgets.map(id=>componentCatalog.find(item=>item.id===id)).filter(Boolean).map(item=>({component:item.id,name:item.name,type:'component',size:item.size||'2x2',_id:item.id,description:item.description||'本地组件',downloadCount:0}));
 const hotResponses=new Map(),hotPending=new Map();
 const extension=!!globalThis.chrome?.runtime?.id;
 const wallpaperIcon='/itab/setting/icon_wallpaper.svg';
@@ -129,9 +132,9 @@ async function wallhavenList(query){
   const result=await wall('wallhaven',{page:query.page,size:Math.min(Number(query.size)||24,48),category:mapped.category,sort:query.sortKey,seed:String(query._t||'').replace(/\D/g,'').slice(-9)});
   return remember(result);
  }catch{
-  // 服务端上游不可达时使用随构建发布的固定榜单快照，保持列表可用且来源可辨。
+  // 服务端上游不可达时使用初始化配置中的固定榜单快照，保持列表可用且来源可辨。
   try{
-   const snapshot=await publicJson('/itab/data/wallhaven.json');
+   const snapshot=globalThis.__XTAB_WALLHAVEN;
    const items=(Array.isArray(snapshot?.data)?snapshot.data:[]).filter(item=>String(item?.raw||'').startsWith('https://w.wallhaven.cc/full/'));
    return remember({status:items.length?'ok':'unavailable',data:items,count:items.length,source:'wallhaven-snapshot',message:items.length?null:'Wallhaven 暂不可用'});
   }catch{return {status:'unavailable',data:[],count:0,message:'Wallhaven 数据源暂不可用'};}

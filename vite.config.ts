@@ -1,4 +1,4 @@
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 // 扩展后台需要固定文件名，页面共享代码随 Vite 打包到本地。
-export default defineConfig({plugins:[vue()],base:'./',define:{__XTAB_BUILD__:JSON.stringify(Date.now().toString(36))},build:{rollupOptions:{input:{newtab:'newtab.html',popup:'popup.html',background:'src/background.ts'},output:{entryFileNames:chunk=>chunk.name==='background'?'background.js':'assets/[name]-[hash].js'}}}});
+export default defineConfig({plugins:[vue()],base:'./',define:{__XTAB_BUILD__:JSON.stringify(Date.now().toString(36))},test:{setupFiles:['tests/setup.ts']},build:{rollupOptions:{input:{newtab:'newtab.html',popup:'popup.html',background:'src/background.ts'},output:{entryFileNames:chunk=>chunk.name==='background'?'background.js':'assets/[name]-[hash].js'}}}});

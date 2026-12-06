@@ -1,6 +1,6 @@
-import {pandaCoreTemplates} from './panda-core.js?v=mxbpn6oc';
-import {PANDA_EXTRAS} from './panda-extras.js?v=mxbpn6oc';
-import {pandaOnlineTemplates} from './panda-online.js?v=mxbpn6oc';
+import {pandaCoreTemplates} from './panda-core.js?v=mxbrxtzx';
+import {PANDA_EXTRAS} from './panda-extras.js?v=mxbrxtzx';
+import {pandaOnlineTemplates} from './panda-online.js?v=mxbrxtzx';
 // 模板函数仅序列化为源码；实际执行全部发生在通用脚本沙箱。
 function widgetKit(){
  GM_addStyle(`
@@ -129,24 +129,24 @@ function offline(){
 }
 
 const definitions=[
- ['clock','时钟','为桌面留一块专注时间的空间','生活',clock,'2x2'],
- ['calendar','日历','日期、农历与月历，一眼可见','生活',calendar,'2x2'],
- ['calculator','计算器','简单计算，随时开始','工具',calculator,'3x3'],
- ['worldClock','世界时钟','把不同时区放在同一张桌面','工具',worldClock,'3x3'],
- ['notes','备忘录','随手记下灵感与重要的小事','效率',notes,'2x2'],
- ['todo','待办事项','让今天的每一件事都有着落','效率',todo,'3x3'],
- ['countdown','下班倒计时','距离休息还有多久','生活',countdown,'2x4'],
- ['daysMatter','倒数日','记住值得期待的日子','生活',daysMatter,'2x2'],
- ['timestamp','时间戳','时间与时间戳转换','工具',timestamp,'3x3'],
- ['eat','今天吃什么','给纠结的午餐一个灵感','生活',eat,'2x2'],
- ['2048','2048','休息一下，试试数字拼图','娱乐',game2048,'3x3'],
- ['dino','小恐龙','一段轻松的桌面小游戏','娱乐',dino,'2x4'],
- ['weather','天气','天气服务状态，可编辑展示脚本','生活',offline,'2x2'],
- ['topsearch','热搜榜','热搜服务状态，可编辑展示脚本','工具',offline,'2x4'],
- ['movieCalendar','电影日历','电影服务状态，可编辑展示脚本','生活',offline,'2x2']
+ ['clock',clock],
+ ['calendar',calendar],
+ ['calculator',calculator],
+ ['worldClock',worldClock],
+ ['notes',notes],
+ ['todo',todo],
+ ['countdown',countdown],
+ ['daysMatter',daysMatter],
+ ['timestamp',timestamp],
+ ['eat',eat],
+ ['2048',game2048],
+ ['dino',dino],
+ ['weather',offline],
+ ['topsearch',offline],
+ ['movieCalendar',offline]
 ];
-// 源码包含公共辅助函数和完整实现，不依赖宿主私有组件或动态导入。
-export const LEGACY_BUILTINS=definitions.map(([id,name,description,category,implementation,size])=>({id,component:id,name,description,category,size,source:`// ==UserScript==\n// @name ${name}\n// @version 1\n// ==/UserScript==\n// 可直接修改本脚本；仅影响当前桌面组件。\n// GM_info.data 保留转换前的数据；GM_setValue 保存本实例的修改。\nconst initial = GM_info.data || {};\nconst config = initial.config || {};\nconst ui = (${widgetKit.toString()})();\n(${implementation.toString()})();\n`}));
+// 只保留实现源码；组件名称、描述、分类和尺寸由服务端初始化配置下发。
+export const LEGACY_BUILTINS=definitions.map(([id,implementation])=>({id,component:id,source:`// ==UserScript==\n// @name ${id}\n// @version 1\n// ==/UserScript==\n// 可直接修改本脚本；仅影响当前桌面组件。\n// GM_info.data 保留转换前的数据；GM_setValue 保存本实例的修改。\nconst initial = GM_info.data || {};\nconst config = initial.config || {};\nconst ui = (${widgetKit.toString()})();\n(${implementation.toString()})();\n`}));
 
 // 同名模板替换为新外观，独有功能保留；所有实例仍保存完整脚本。
 const pandaTemplates=[...pandaCoreTemplates(LEGACY_BUILTINS),...pandaOnlineTemplates(LEGACY_BUILTINS),...PANDA_EXTRAS];

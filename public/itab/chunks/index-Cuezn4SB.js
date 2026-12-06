@@ -1,4 +1,4 @@
-var e=Object.defineProperty,t=(t,i,r)=>((t,i,r)=>i in t?e(t,i,{enumerable:!0,configurable:!0,writable:!0,value:r}):t[i]=r)(t,"symbol"!=typeof i?i+"":i,r);import{F as i}from"./vendor-ffmpeg-Dj02sDgP.js?v=mxbpn6oc";import{EventBus as r}from"./eventBus-CfGKOygQ.js?v=mxbpn6oc";import{r as a,w as s,c as n}from"./staleAssetReload.lazy-CpYZwQoa.js?v=mxbpn6oc";
+var e=Object.defineProperty,t=(t,i,r)=>((t,i,r)=>i in t?e(t,i,{enumerable:!0,configurable:!0,writable:!0,value:r}):t[i]=r)(t,"symbol"!=typeof i?i+"":i,r);import{F as i}from"./vendor-ffmpeg-Dj02sDgP.js?v=mxbrxtzx";import{EventBus as r}from"./eventBus-CfGKOygQ.js?v=mxbrxtzx";import{r as a,w as s,c as n}from"./staleAssetReload.lazy-CpYZwQoa.js?v=mxbrxtzx";
 /*!
  * Copyright (c) 2026-present, Vanilagy and contributors
  *

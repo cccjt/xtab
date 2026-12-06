@@ -7,18 +7,6 @@ export interface Widget {id:string;kind:'calendar'|'todo'|'note'|'countdown';tit
 export interface Settings {wallpaper:'alpine'|'dusk'|'forest'|'ocean';blur:number;shade:number;iconSize:number;gap:number;showSeconds:boolean;newWindow:boolean;engine:'bing'|'baidu'|'google';showWidgets:boolean}
 export interface Desktop {schemaVersion:1;groups:Group[];widgets:Widget[];settings:Settings}
 export const MAX_BYTES=1024*1024;
-/** 不复用原扩展推广链接，所有站点直达公开主页。 */
-export function createDesktop():Desktop {
- const link=(id:string,name:string,url:string,color:string,glyph:string):LinkItem=>({id,kind:'link',name,url,color,glyph});
- return {schemaVersion:1,groups:[{id:'home',name:'我的主页',icon:'home',items:[
- link('bilibili','哔哩哔哩','https://www.bilibili.com','#f47ba5','哔'),link('github','GitHub','https://github.com','#24292f','GH'),link('zhihu','知乎','https://www.zhihu.com','#2586fb','知'),link('douban','豆瓣','https://www.douban.com','#42bd56','豆'),link('taobao','淘宝','https://www.taobao.com','#ff6a20','淘'),link('jd','京东','https://www.jd.com','#e94c4c','京'),link('xiaohongshu','小红书','https://www.xiaohongshu.com','#ff3158','红'),link('music','网易云音乐','https://music.163.com','#e64950','♪'),
- {id:'tools',kind:'folder',name:'常用工具',color:'#e4ecfb',children:[link('translate','翻译','https://translate.google.com','#548ae6','译'),link('figma','Figma','https://www.figma.com','#333849','F'),link('notion','Notion','https://www.notion.so','#202329','N'),link('map','高德地图','https://www.amap.com','#43abf2','↗')]},link('youtube','YouTube','https://www.youtube.com','#f34141','▶'),link('juejin','掘金','https://juejin.cn','#2877fb','掘'),link('wechat','微信读书','https://weread.qq.com','#3686e8','读')
- ]},{id:'work',name:'工作空间',icon:'work',items:[link('gitee','Gitee','https://gitee.com','#c71d23','G'),link('feishu','飞书','https://www.feishu.cn','#3882f6','飞'),link('yuque','语雀','https://www.yuque.com','#36b378','语')]},{id:'design',name:'设计灵感',icon:'design',items:[link('dribbble','Dribbble','https://dribbble.com','#df6c9a','D'),link('huaban','花瓣','https://huaban.com','#ee5c6b','花'),link('unsplash','Unsplash','https://unsplash.com','#23272d','U')]}],widgets:[
- {id:'calendar',kind:'calendar',title:'日历',size:'normal'},
- {id:'note',kind:'note',title:'随手记',text:'留一点空白，\n给今天的好想法。',size:'normal'},
- {id:'todo',kind:'todo',title:'今日待办',todos:[],size:'wide'},
- {id:'countdown',kind:'countdown',title:'期待下一次出发',date:new Date(Date.now()+30*86400000).toISOString().slice(0,10),size:'normal'}],settings:{wallpaper:'alpine',blur:0,shade:18,iconSize:60,gap:28,showSeconds:false,newWindow:true,engine:'bing',showWidgets:true}};
-}
 /** 只接受普通网页协议，并为省略协议的域名补齐 HTTPS。 */
 export function normalizeUrl(value:string):string {let raw=value.trim();if(!raw)throw Error('请输入网址');if(!/^[a-z][a-z\d+.-]*:/i.test(raw))raw='https://'+raw;const url=new URL(raw);if(!['https:','http:'].includes(url.protocol)||!url.hostname||url.username||url.password)throw Error('仅支持 http / https 网站地址');return url.href;}
 /** 严格校验外部备份和云快照，再通过 JSON 克隆去除响应式代理。 */
