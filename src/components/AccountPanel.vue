@@ -95,11 +95,12 @@ function resolve(choice:'local'|'cloud'){void run({type:'resolve',key:props.stat
      <p v-if="state.document.authExpired" class="notice">登录已过期，请重新验证账号。</p>
      <div class="segmented"><button :class="{active:mode==='password'}" :disabled="busy" @click="mode='password'">密码登录</button><button :class="{active:mode==='sms'}" :disabled="busy" @click="mode='sms'">短信注册 / 登录</button></div>
      <form class="login-form" @submit.prevent="submit">
-      <label>手机号<input v-model="account" name="username" type="tel" autocomplete="username" placeholder="请输入手机号" :disabled="busy" required maxlength="11" inputmode="tel"></label>
+      <label>{{mode==='password'?'手机号 / 管理员账号':'手机号'}}<input v-model="account" name="username" :type="mode==='password'?'text':'tel'" autocomplete="username" :placeholder="mode==='password'?'手机号或管理员账号':'请输入手机号'" :disabled="busy" required :maxlength="mode==='password'?32:11" :inputmode="mode==='password'?'text':'tel'"></label>
       <label>{{mode==='password'?'密码':'验证码'}}<div class="input-with-button"><input v-model="secret" :type="mode==='password'?'password':'text'" :autocomplete="mode==='password'?'current-password':'one-time-code'" :placeholder="mode==='password'?'请输入密码':'6 位验证码'" :disabled="busy" :inputmode="mode==='sms'?'numeric':'text'" required :maxlength="mode==='password'?100:6"><button v-if="mode==='sms'" type="button" :disabled="busy||remaining>0||!/^1[3-9]\d{9}$/.test(account.trim())" @click="sendSms">{{remaining?remaining+' 秒后重发':sent?'重新发送':'发送验证码'}}</button></div></label>
       <button class="primary" :disabled="busy">{{busy?'正在连接…':mode==='sms'?'注册 / 登录并同步':'登录并同步'}}<ArrowRight :size="16"/></button>
      </form>
      <p v-if="mode==='sms'" class="card-note">首次短信验证将自动注册账号。</p>
+     <p v-else-if="account.trim()&&!/^1[3-9]\d{9}$/.test(account.trim())" class="card-note">管理员账号登录后，保存的桌面将作为新用户的默认配置（便签、待办等个人内容不会下发）。</p>
      <button v-if="state.document.authExpired" class="text-button" :disabled="busy" @click="run({type:'logout'})">退出账号，返回访客桌面</button>
     </template>
    </div>

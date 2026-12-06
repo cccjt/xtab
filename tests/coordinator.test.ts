@@ -161,4 +161,23 @@ describe('后台协调器',()=>{
   await vi.waitFor(()=>expect(fixtures.store.get('initConfig')).toBeTruthy());
   expect((await dispatch({type:'load'})).document.snapshot.navConfig.map(group=>group.name)).toContain('服务端分组');
  });
+ it('管理员云端为空时不自动上传骨架桌面，编辑后才上传',async()=>{
+  fixtures.store.set('session',{token:'test-only',profile:{userId:'super-admin',nickname:'超级管理员',role:'admin'}});
+  fixtures.api.mockResolvedValueOnce({revision:0,schemaVersion:2,snapshot:null});
+  const {dispatch}=await import('../src/coordinator');
+  const first=await dispatch({type:'sync'});
+  // 只读取云端版本，不把未编辑的骨架桌面当作默认配置上传。
+  expect(fixtures.api).toHaveBeenCalledTimes(1);
+  expect(first.document.snapshot.navConfig.map(group=>group.name)).toEqual(['主页']);
+  expect(first.document.baseRevision).toBe(0);
+
+  const edited=createDesktop();edited.navConfig[0].name='管理员配置';
+  await dispatch({type:'save',key:'user:super-admin',version:first.document.version,desktop:edited});
+  fixtures.api.mockResolvedValueOnce({revision:0,schemaVersion:2,snapshot:null})
+   .mockResolvedValueOnce({revision:1,schemaVersion:2,snapshot:edited});
+  const synced=await dispatch({type:'sync'});
+  expect(fixtures.api).toHaveBeenCalledTimes(3);
+  expect(synced.document.baseRevision).toBe(1);
+  expect(synced.document.dirty).toBe(false);
+ });
 });

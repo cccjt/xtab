@@ -32,7 +32,7 @@
 
 - `client`：服务端回显从 `X-XTab-Client` 解析出的客户端渠道（如 `web`、`ext-chrome`），便于核对联调结果；客户端不使用该字段，也不因此缓存不同配置。
 
-- `desktop`：完整 v2 默认桌面，用于首次启动、恢复默认布局和重置图标，结构与下方桌面接口一致，按同一套规则校验。
+- `desktop`：完整 v2 默认桌面，用于首次启动、恢复默认布局和重置图标，结构与下方桌面接口一致，按同一套规则校验。管理员（环境账号）登录 xTab 后保存的桌面优先作为该值，只保留外观与分组，便签、待办、天气城市等个人内容和本机壁纸地址会被剔除；管理员尚未保存时使用服务端内置或挂载目录中的默认文件。
 - `catalog`：组件库目录，每项为 `{id,component,name,description,category,size,kind}`；`size` 形如 `2x2`，`id` 对应客户端内置的实现源码。目录只描述元数据，不下发脚本源码。
 - `wallhaven`：Wallhaven 榜单快照，结构与 `/app/xtab/widgets/wallpapers/wallhaven/list` 的响应一致，仅在上游不可达时用于兜底。
 - 响应应带 `Cache-Control: no-store`；任一字段缺失或不合法时客户端按“配置未就绪”处理，先展示只有时间和搜索框的骨架桌面并允许手动重试，不使用任何内置默认数据。
@@ -46,12 +46,15 @@
 | `POST /app/auth/sms/send` | `{phone:string}`，字段为密文 | `null` |
 | `POST /app/auth/sms/login` | `{phone:string,smsCode:string}`，每个字段分别加密 | 登录结果 |
 | `POST /app/auth/password-login` | `{username:string,password:string}`，每个字段分别加密 | 登录结果 |
+| `POST /app/xtab/auth/password-login` | 同上；xTab 客户端密码登录走这个入口 | 登录结果 |
 | `POST /app/auth/avatar` | `{avatar:string}`，携带 Bearer 令牌 | `null` |
 | `POST /app/auth/logout` | `{}`，携带 Bearer 令牌 | `null` |
 
 公钥使用 PEM 包装或纯 Base64 的 SPKI 格式。加密方式为 RSA-OAEP，摘要与 MGF1 摘要均为 SHA-256、空 label；各字段原文先编码为 UTF-8，加密后以 Base64 发送。私钥只保留在服务端。
 
 当前界面接受大陆 11 位手机号（`1[3-9]` 开头）、6 位短信验证码和最多 100 字符的密码。密码登录的 `username` 字段也是手机号。服务端负责输入校验、短信发送限流、验证码校验及一次性消费。短信验证成功后，未注册手机号创建账号，已注册手机号返回已有账号；密码登录不自动注册。
+
+xTab 的密码登录单独走 `POST /app/xtab/auth/password-login`，来源标定为 xTab：普通用户正常登录，环境管理员也能在这里登录以维护默认初始化配置；PC 客户端 / 手机 App 的管理员限制不变。管理员用户名不是手机号，登录表单允许 3–32 位字母数字下划线账号。
 
 登录结果示例（外层仍需 `code/message/data`）：
 

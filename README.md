@@ -29,6 +29,8 @@ pnpm dev
 
 恢复默认布局、重置图标与组件库目录都使用缓存中的服务端配置；清空浏览器存储后重新打开会再次拉取。服务端内置配置在 `ycwlsoft-java` 的 `xtab/src/main/resources/xtab/`，运行期由容器挂载目录 `/app/xtab/config` 中的同名文件优先覆盖（宿主 `${REMOTE_PATH}/xtab`）；前端仓库只保留 `src/bootstrap-defaults.json` 这份骨架。
 
+管理员账号（服务端环境账号）可以直接在 xTab 里用“密码登录”登录并调整桌面：保存后，这份桌面即成为所有新用户的默认初始化配置（实时生效，无需发版）。下发时只保留外观与分组，便签、待办、天气城市等个人内容以及本机壁纸地址会被剔除；管理员未配置过桌面时，继续使用内置或挂载目录中的默认文件。
+
 所有自有后端请求都携带 `X-XTab-Client` 请求头，网页版为 `web`，扩展按浏览器区分为 `ext-chrome`、`ext-edge`、`ext-firefox`、`ext-opera`、`ext-brave`、`ext-vivaldi`、`ext-yandex`、`ext-360`、`ext-qq`、`ext-sogou` 或 `ext-other`。识别逻辑在 `src/client-channel.ts`，服务端只作展示与兼容性判断，不参与鉴权；取值清单见 [后端接口约定](docs/backend-api.md)。
 
 重新生成分发包：
@@ -110,7 +112,7 @@ pnpm build
 | 能力 | 需要实现的接口 |
 | --- | --- |
 | 初始化配置（默认桌面、组件目录、壁纸快照） | `GET /app/xtab/config`，公开只读，首次启动读取一次 |
-| 注册、登录与退出 | `POST /app/auth/initialize`、`/app/auth/sms/send`、`/app/auth/sms/login`、`/app/auth/password-login`、`/app/auth/logout` |
+| 注册、登录与退出 | `POST /app/auth/initialize`、`/app/auth/sms/send`、`/app/auth/sms/login`、`/app/xtab/auth/password-login`、`/app/auth/logout` |
 | 桌面云同步 | `GET /app/xtab/desktop`、`POST /app/xtab/desktop` |
 | 天气、汇率、词典、名画、热搜 | 按需实现 `/app/xtab/widgets/*` 对应接口 |
 | 壁纸库 | 公开源代理、自定义上传、收藏与图片接口，见后端接口约定 |
