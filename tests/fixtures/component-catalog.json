@@ -1,0 +1,299 @@
+[
+  {
+    "id": "clock",
+    "component": "clock",
+    "name": "时钟",
+    "description": "为桌面留一块专注时间的空间",
+    "category": "生活",
+    "size": "2x4",
+    "kind": "clock"
+  },
+  {
+    "id": "calendar",
+    "component": "calendar",
+    "name": "日历",
+    "description": "日期、农历与月历，一眼可见",
+    "category": "生活",
+    "size": "2x4",
+    "kind": "calendar"
+  },
+  {
+    "id": "calculator",
+    "component": "calculator",
+    "name": "计算器",
+    "description": "简单计算，随时开始",
+    "category": "工具",
+    "size": "3x3",
+    "kind": "calculator"
+  },
+  {
+    "id": "worldClock",
+    "component": "worldClock",
+    "name": "世界时钟",
+    "description": "把不同时区放在同一张桌面",
+    "category": "工具",
+    "size": "2x4",
+    "kind": "world-clock"
+  },
+  {
+    "id": "notes",
+    "component": "notes",
+    "name": "备忘录",
+    "description": "随手记下灵感与重要的小事",
+    "category": "效率",
+    "size": "2x2",
+    "kind": "notes"
+  },
+  {
+    "id": "todo",
+    "component": "todo",
+    "name": "待办事项",
+    "description": "让今天的每一件事都有着落",
+    "category": "效率",
+    "size": "2x4",
+    "kind": "todo"
+  },
+  {
+    "id": "countdown",
+    "component": "countdown",
+    "name": "下班倒计时",
+    "description": "距离休息还有多久",
+    "category": "生活",
+    "size": "2x4",
+    "kind": "countdown"
+  },
+  {
+    "id": "daysMatter",
+    "component": "daysMatter",
+    "name": "倒数日",
+    "description": "记住值得期待的日子",
+    "category": "生活",
+    "size": "2x2",
+    "kind": "countdown"
+  },
+  {
+    "id": "timestamp",
+    "component": "timestamp",
+    "name": "时间戳",
+    "description": "时间与时间戳转换",
+    "category": "工具",
+    "size": "3x3",
+    "kind": "timestamp"
+  },
+  {
+    "id": "eat",
+    "component": "eat",
+    "name": "今天吃什么",
+    "description": "给纠结的午餐一个灵感",
+    "category": "生活",
+    "size": "2x2",
+    "kind": "eat"
+  },
+  {
+    "id": "2048",
+    "component": "2048",
+    "name": "2048",
+    "description": "休息一下，试试数字拼图",
+    "category": "娱乐",
+    "size": "3x3",
+    "kind": "2048"
+  },
+  {
+    "id": "dino",
+    "component": "dino",
+    "name": "小恐龙",
+    "description": "一段轻松的桌面小游戏",
+    "category": "娱乐",
+    "size": "2x4",
+    "kind": "dino"
+  },
+  {
+    "id": "weather",
+    "component": "weather",
+    "name": "天气",
+    "description": "查看城市天气，数据经自有服务转接",
+    "category": "生活",
+    "size": "2x4",
+    "kind": "weather"
+  },
+  {
+    "id": "topsearch",
+    "component": "topsearch",
+    "name": "话题热榜",
+    "description": "浏览平台热榜，数据经自有服务转接",
+    "category": "工具",
+    "size": "2x4",
+    "kind": "news"
+  },
+  {
+    "id": "movieCalendar",
+    "component": "movieCalendar",
+    "name": "电影日历",
+    "description": "每日电影灵感与日期",
+    "category": "生活",
+    "size": "2x2",
+    "kind": "movieCalendar"
+  },
+  {
+    "id": "pandaSports",
+    "component": "pandaSports",
+    "name": "比赛信息",
+    "description": "从球场到棋盘，关注今日赛事",
+    "category": "娱乐",
+    "size": "2x4",
+    "kind": "competition"
+  },
+  {
+    "id": "pandaMonitor",
+    "component": "pandaMonitor",
+    "name": "服务器监控",
+    "description": "服务器状态与资源趋势，一眼可见",
+    "category": "工具",
+    "size": "2x4",
+    "kind": "server-monitor"
+  },
+  {
+    "id": "pandaStocks",
+    "component": "pandaStocks",
+    "name": "股市",
+    "description": "一眼查看自选指数与行情",
+    "category": "工具",
+    "size": "3x3",
+    "kind": "stock-market"
+  },
+  {
+    "id": "pandaRates",
+    "component": "pandaRates",
+    "name": "汇率",
+    "description": "世界货币，自由切换每一组汇率",
+    "category": "工具",
+    "size": "2x4",
+    "kind": "exchange-rate"
+  },
+  {
+    "id": "pandaScenery",
+    "component": "pandaScenery",
+    "name": "风景",
+    "description": "让一次新开页，遇见另一处风景",
+    "category": "生活",
+    "size": "2x4",
+    "kind": "scenery"
+  },
+  {
+    "id": "pandaPainting",
+    "component": "pandaPainting",
+    "name": "每日一画",
+    "description": "每天欣赏一幅馆藏画作",
+    "category": "生活",
+    "size": "2x4",
+    "kind": "daily-muse"
+  },
+  {
+    "id": "pandaAnimation",
+    "component": "pandaAnimation",
+    "name": "演示",
+    "description": "选择桌面动效，打开详情体验",
+    "category": "娱乐",
+    "size": "2x4",
+    "kind": "demos"
+  },
+  {
+    "id": "pandaWoodfish",
+    "component": "pandaWoodfish",
+    "name": "电子木鱼",
+    "description": "轻敲木鱼，记录每日次数",
+    "category": "生活",
+    "size": "2x2",
+    "kind": "wooden-fish"
+  },
+  {
+    "id": "pandaHabits",
+    "component": "pandaHabits",
+    "name": "打卡",
+    "description": "记录每日习惯与打卡历史",
+    "category": "效率",
+    "size": "2x4",
+    "kind": "habit"
+  },
+  {
+    "id": "pandaWords",
+    "component": "pandaWords",
+    "name": "英语单词",
+    "description": "每日单词与英语学习",
+    "category": "效率",
+    "size": "2x4",
+    "kind": "english-words"
+  },
+  {
+    "id": "pandaLinks",
+    "component": "pandaLinks",
+    "name": "快捷链接",
+    "description": "把常用网页放在顺手的位置",
+    "category": "工具",
+    "size": "2x4",
+    "kind": "links"
+  },
+  {
+    "id": "pandaRandom",
+    "component": "pandaRandom",
+    "name": "随机实验室",
+    "description": "骰子、转盘和自定义抽签",
+    "category": "娱乐",
+    "size": "2x4",
+    "kind": "random-lab"
+  },
+  {
+    "id": "pandaBooks",
+    "component": "pandaBooks",
+    "name": "书架",
+    "description": "书架与阅读进度",
+    "category": "生活",
+    "size": "2x4",
+    "kind": "bookshelf"
+  },
+  {
+    "id": "pandaBookmarks",
+    "component": "pandaBookmarks",
+    "name": "书签库",
+    "description": "搜索与管理常用书签",
+    "category": "工具",
+    "size": "2x2",
+    "kind": "bookmarks"
+  },
+  {
+    "id": "pandaGames",
+    "component": "pandaGames",
+    "name": "游戏",
+    "description": "选择并打开桌面小游戏",
+    "category": "娱乐",
+    "size": "3x3",
+    "kind": "games"
+  },
+  {
+    "id": "pandaBoard",
+    "component": "pandaBoard",
+    "name": "对弈",
+    "description": "围棋棋盘与对局",
+    "category": "娱乐",
+    "size": "3x3",
+    "kind": "go-game"
+  },
+  {
+    "id": "pandaTransfer",
+    "component": "pandaTransfer",
+    "kind": "file-transfer",
+    "name": "文件传输",
+    "description": "设备间文件传输，服务状态以详情为准",
+    "category": "工具",
+    "size": "2x2"
+  },
+  {
+    "id": "pandaLandlord",
+    "component": "pandaLandlord",
+    "kind": "landlord",
+    "name": "斗地主",
+    "description": "打开牌桌，在线能力以服务状态为准",
+    "category": "娱乐",
+    "size": "2x2"
+  }
+]
