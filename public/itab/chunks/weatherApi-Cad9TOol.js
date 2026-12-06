@@ -1,7 +1,7 @@
 import {cityShape,weatherShape,weatherCoordinates} from './itab-weather-model.js';
 
 const cache=new Map();
-/** 原版所有天气查询均通过已有宿主通道转接 ycwlsoft-java，不使用原 iTab API。 */
+/** 原版所有天气查询均通过已有宿主通道转接 ycwlsoft-java，不使用旧版在线 API。 */
 async function load(params){
  const coords=weatherCoordinates(params.coords);if(!coords)return null;
  const key=`${coords.latitude},${coords.longitude}`,entry=cache.get(key);if(!params.force&&entry&&entry.expires>Date.now())return entry.promise;
