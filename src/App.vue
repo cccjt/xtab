@@ -8,7 +8,7 @@ import {uploadWallpaper} from './wallpaper-service';
 import {createDesktop,validateDesktop,portableDesktop,type Desktop} from './native-model';
 import type {ViewState} from './coordinator';
 import {writeExitCheckpoint,clearExitCheckpoint,readExitCheckpoints} from './exit-checkpoint';
-const frame=ref<HTMLIFrameElement>(),state=ref<ViewState>(),panel=ref(''),error=ref(''),busy=ref(false),ready=ref(false),fileInput=ref<HTMLInputElement>();
+const frame=ref<HTMLIFrameElement>(),frameSrc=ref('/itab/index.html?v='+__XTAB_BUILD__),state=ref<ViewState>(),panel=ref(''),error=ref(''),busy=ref(false),ready=ref(false),fileInput=ref<HTMLInputElement>();
 const accountTarget=shallowRef<HTMLElement|null>(null),accountBusy=ref(false);let reopenAccount=false;
 let pending:Desktop|undefined,draft:Desktop|undefined,saveTask:Promise<void>|undefined,saving=false,editing=false,blocked=false,revision=0,poll:ReturnType<typeof setInterval>,lastSnapshot='',previousFocus:Element|null=null;
 const checkpointId=crypto.randomUUID();
@@ -18,7 +18,7 @@ function send(value:unknown){frame.value?.contentWindow?.postMessage(JSON.parse(
 /** 初始化只传公开展示资料，不传登录凭据。 */
 function initialize(){if(state.value)send({type:'xtab:init',key:state.value.key,instance:revision,profile:state.value.profile?{userId:state.value.profile.userId,nickname:state.value.profile.nickname}:null,version:state.value.document.version,snapshot:state.value.document.snapshot});}
 /** 切换用户或云端桌面时重新创建运行环境，释放旧用户状态。 */
-function reloadDesktop(){reopenAccount=!!accountTarget.value;accountTarget.value=null;ready.value=false;editing=false;draft=undefined;revision++;lastSnapshot=JSON.stringify(state.value?.document.snapshot);if(frame.value)frame.value.src='/itab/index.html?revision='+revision;}
+function reloadDesktop(){reopenAccount=!!accountTarget.value;accountTarget.value=null;ready.value=false;editing=false;draft=undefined;revision++;lastSnapshot=JSON.stringify(state.value?.document.snapshot);frameSrc.value='/itab/index.html?v='+__XTAB_BUILD__+'&revision='+revision;if(frame.value)frame.value.src=frameSrc.value;}
 /** 连续编辑串行提交，后一轮使用前一轮确认的本地版本。 */
 function flush():Promise<void>{if(saveTask)return saveTask;if(!state.value||blocked||!pending)return Promise.resolve();saving=true;const generation=revision;saveTask=(async()=>{try{while(pending&&state.value&&generation===revision){const desktop=pending;pending=undefined;const checkpoint=writeExitCheckpoint(checkpointId,state.value.key,state.value.document.version,JSON.parse(lastSnapshot),desktop);const next=await request({type:'save',key:state.value.key,version:state.value.document.version,desktop});if(generation!==revision)return;state.value=next;clearExitCheckpoint(checkpoint);lastSnapshot=JSON.stringify(desktop);send({type:'xtab:ack',version:next.document.version});}}catch(e){if(generation===revision){blocked=true;error.value=(e as Error).message+'；请先导出当前编辑再刷新。';}}finally{saving=false;saveTask=undefined;}})();return saveTask;}
 /** 打开账号或备份前刷新原版组件的延迟写入。 */
@@ -76,7 +76,7 @@ onMounted(async()=>{window.addEventListener('message',receive);window.addEventLi
 onBeforeUnmount(()=>{window.removeEventListener('message',receive);window.removeEventListener('keydown',keyboard);window.removeEventListener('online',reconnect);clearInterval(poll);});
 </script>
 <template>
- <main class="native-host"><iframe ref="frame" src="/itab/index.html" title="xTab 新标签页桌面" @load="initialize"/>
+ <main class="native-host"><iframe ref="frame" :src="frameSrc" title="xTab 新标签页桌面" @load="initialize"/>
   <div v-if="(!ready||busy)&&!error" class="native-loading">{{busy?'正在保存桌面…':'正在打开桌面…'}}</div>
   <button v-if="state?.document.conflict||state?.document.error" class="sync-alert" @click="openPanel('account')"><Cloud :size="14"/>{{state.document.conflict?'同步冲突':'同步未完成'}}</button>
   <div v-if="error" class="native-error" role="alert"><span>{{error}}</span><button @click="exportBackup">导出桌面</button><button aria-label="关闭提示" @click="error=''"><X :size="16"/></button></div>

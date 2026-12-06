@@ -1,27 +1,27 @@
-import {_ as vnode,s as ref,n as mounted,v as unmounted} from './vendor-vue-QiEyXJYV.js';
-import {u as useWeather,I as MapPin,w as weatherBackground} from './preview-tKMRTAj7.js';
-import {l as storage} from './globStorageState-Ci2MglOw.js';
-import {dialogApp} from './global-DJKr6lOz.js';
-import {getCityLookup} from './weatherApi-Cad9TOol.js';
-import {refreshWeather} from './weather-controller.js';
-import {compactTemperature as temp,temperatureRange,recentWeatherCities} from './itab-weather-model.js';
-import {I as Refresh} from './IconRefresh-ClBVKnVI.js';
-import {I as Search} from './IconSearch-Coz0_PzW.js';
-import {I as Close} from './IconX-DJVZ_F96.js';
-import {I as Calendar} from './IconCalendar-C86Ov0Aj.js';
-import {I as Clock} from './IconClockHour3-gYzg9k1R.js';
-import {I as Droplet} from './IconDropletFilled-hjPKTIfL.js';
-import {I as Left} from './IconChevronLeft-C0mOdawt.js';
-import {I as Right} from './IconChevronRight-ML1sMPDY.js';
-import {I as Eye} from './IconEye-0Q538NDI.js';
-import {Thermometer,Gauge,Wind,Sunrise,Sunset,Drops,Cloud} from './weather-ui-icons.js';
-import {ae as register,aw as Chart,ar as Line,as as Grid,at as Canvas} from './vendor-echarts-C6JVX30v.js';
+import {_ as vnode,s as ref,n as mounted,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=mxboaymd';
+import {u as useWeather,I as MapPin,w as weatherBackground} from './preview-tKMRTAj7.js?v=mxboaymd';
+import {l as storage} from './globStorageState-Ci2MglOw.js?v=mxboaymd';
+import {dialogApp} from './global-DJKr6lOz.js?v=mxboaymd';
+import {getCityLookup} from './weatherApi-Cad9TOol.js?v=mxboaymd';
+import {refreshWeather} from './weather-controller.js?v=mxboaymd';
+import {compactTemperature as temp,temperatureRange,recentWeatherCities} from './itab-weather-model.js?v=mxboaymd';
+import {I as Refresh} from './IconRefresh-ClBVKnVI.js?v=mxboaymd';
+import {I as Search} from './IconSearch-Coz0_PzW.js?v=mxboaymd';
+import {I as Close} from './IconX-DJVZ_F96.js?v=mxboaymd';
+import {I as Calendar} from './IconCalendar-C86Ov0Aj.js?v=mxboaymd';
+import {I as Clock} from './IconClockHour3-gYzg9k1R.js?v=mxboaymd';
+import {I as Droplet} from './IconDropletFilled-hjPKTIfL.js?v=mxboaymd';
+import {I as Left} from './IconChevronLeft-C0mOdawt.js?v=mxboaymd';
+import {I as Right} from './IconChevronRight-ML1sMPDY.js?v=mxboaymd';
+import {I as Eye} from './IconEye-0Q538NDI.js?v=mxboaymd';
+import {Thermometer,Gauge,Wind,Sunrise,Sunset,Drops,Cloud} from './weather-ui-icons.js?v=mxboaymd';
+import {ae as register,aw as Chart,ar as Line,as as Grid,at as Canvas} from './vendor-echarts-C6JVX30v.js?v=mxboaymd';
 
 register([Line,Grid,Canvas]);
 // 交付包导出的是 createVNode；对文本和子节点提供 h 的两参数重载。
 function h(type,props,children){return typeof props==='string'||typeof props==='number'||Array.isArray(props)?vnode(type,null,props):vnode(type,props,children?.__v_isVNode?[children]:children);}
 // 样式单独加载，独立应用页和桌面弹窗使用同一份实现。
-if(!document.querySelector('link[data-weather-detail]')){const link=document.createElement('link');link.rel='stylesheet';link.href='/itab/assets/xtab-weather.css?v=cb529706';link.dataset.weatherDetail='';document.head.append(link);}
+if(!document.querySelector('link[data-weather-detail]')){const link=document.createElement('link');link.rel='stylesheet';link.href='/itab/assets/xtab-weather.css?v=mxboaymd';link.dataset.weatherDetail='';document.head.append(link);}
 const icon=(component,size=16)=>h(component,{size,'stroke-width':1.5,'aria-hidden':true});
 const image=(src,label,className='')=>h('img',{src:src||'/builtin/weather-icons/not-available.svg',alt:label||'',class:className});
 const show=(value,unit='')=>value==null||value==='—'?'—':`${value}${unit}`;

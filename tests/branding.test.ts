@@ -31,9 +31,10 @@ it('只更新原样新手便签，保留用户修改过的同名便签', async()
 
 it('发布界面使用 xTab，关于及订阅模块保持生成源一致',async()=>{
  const read=(file:string)=>readFile(file,'utf8');
- expect(await read('public/itab/chunks/about-BKchE2hv.js')).toBe(await read('native/about.js'));
- expect(await read('public/itab/chunks/subscription-BttK-6lN.js')).toBe(await read('native/account-entry.js'));
- expect(await read('public/itab/chunks/branding.js')).toBe(await read('native/branding.js'));
+ const clean=(text:string)=>text.replace(/\?v=[a-z0-9]+/g,'');
+ expect(clean(await read('public/itab/chunks/about-BKchE2hv.js'))).toBe(await read('native/about.js'));
+ expect(clean(await read('public/itab/chunks/subscription-BttK-6lN.js'))).toBe(await read('native/account-entry.js'));
+ expect(clean(await read('public/itab/chunks/branding.js'))).toBe(await read('native/branding.js'));
  const forbidden = new RegExp(B + '|itab新标签页|https://(?:www\\.)?itab\\.link/');
  for(const name of ['about-BKchE2hv','app-gxzPn4RB','index-7qM_2eKi','index-Bz0MuV5X','Content-C6DtyRH6','Remind-_UbusMVc','sponsor-DaYlumDO','subscription-BttK-6lN']) {
   expect(await read(`public/itab/chunks/${name}.js`)).not.toMatch(forbidden);
