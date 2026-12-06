@@ -10,6 +10,8 @@ let defaultDesktop:Desktop|undefined;
 export function setDefaultDesktop(value:Desktop):void{defaultDesktop=structuredClone(value);}
 /** 仅保留时间与搜索框的骨架，供本地缓存为空且配置尚未就绪时渲染。 */
 export function createDesktop():Desktop{return structuredClone(defaultDesktop??bootstrap) as Desktop;}
+/** 登录用户没有缓存时只显示骨架，真正的默认副本由后端初始化。 */
+export function createBootstrapDesktop():Desktop{return structuredClone(bootstrap) as Desktop;}
 /** 对原版可扩展组件配置逐层限界，禁止原型污染、凭据及可执行 URL。 */
 function walk(value:unknown,key='',depth=0):void {
  if(depth>25)throw Error('桌面嵌套过深');

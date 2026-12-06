@@ -1,1 +1,1 @@
-import{unavailable as unavailable}from'./vendor-axios-DPPXISNf.js?v=mxbvg4vs';export const ossUpload=unavailable;
+import{unavailable as unavailable}from'./vendor-axios-DPPXISNf.js?v=mxbwdahg';export const ossUpload=unavailable;

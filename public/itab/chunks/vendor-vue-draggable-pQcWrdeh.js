@@ -1,4 +1,4 @@
-import{l as t,m as e,d as n,c as o,f as i,p as r,n as a,h as l}from"./vendor-vue-QiEyXJYV.js?v=mxbvg4vs";
+import{l as t,m as e,d as n,c as o,f as i,p as r,n as a,h as l}from"./vendor-vue-QiEyXJYV.js?v=mxbwdahg";
 /*!
   * vue-draggable-next v2.3.0
   * (c) 2025 Anish George

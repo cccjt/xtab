@@ -3,21 +3,23 @@ import {onMounted,onBeforeUnmount,ref,shallowRef} from 'vue';
 import {X,Cloud,Download,Upload,RotateCcw} from 'lucide-vue-next';
 import accountStyles from './account-inline.css?url';
 import AccountPanel from './components/AccountPanel.vue';
+import StartupDesktop from './components/StartupDesktop.vue';
+import {afterFirstPaint} from './startup';
 import {request,requestWidget} from './bridge';
 import {uploadWallpaper} from './wallpaper-service';
-import {createDesktop,validateDesktop,portableDesktop,type Desktop} from './native-model';
-import {readInitConfig,type InitConfig} from './init-config';
+import {validateDesktop,portableDesktop,type Desktop} from './native-model';
+import {readRuntimeConfig,ensureDefaultConfig,type RuntimeConfig} from './init-config';
 import type {ViewState} from './coordinator';
 import {writeExitCheckpoint,clearExitCheckpoint,readExitCheckpoints} from './exit-checkpoint';
-const frame=ref<HTMLIFrameElement>(),frameSrc=ref('/itab/index.html?v='+__XTAB_BUILD__),state=ref<ViewState>(),panel=ref(''),error=ref(''),busy=ref(false),ready=ref(false),initBusy=ref(false),initConfig=ref<InitConfig>(),fileInput=ref<HTMLInputElement>();
+const frame=ref<HTMLIFrameElement>(),frameSrc=ref('/itab/index.html?v='+__XTAB_BUILD__),state=ref<ViewState>(),panel=ref(''),error=ref(''),busy=ref(false),ready=ref(false),initBusy=ref(false),initConfig=ref<RuntimeConfig>(),fileInput=ref<HTMLInputElement>();
 const accountTarget=shallowRef<HTMLElement|null>(null),accountBusy=ref(false);let reopenAccount=false;
 let pending:Desktop|undefined,draft:Desktop|undefined,saveTask:Promise<void>|undefined,saving=false,editing=false,blocked=false,revision=0,poll:ReturnType<typeof setInterval>,lastSnapshot='',previousFocus:Element|null=null;
 const checkpointId=crypto.randomUUID();
-let flushFrame: (()=>void)|undefined;
+let flushFrame: (()=>void)|undefined,localReady=false;
 /** 可信父页掌握版本与会话，原版页面只接收布局数据。 */
 function send(value:unknown){frame.value?.contentWindow?.postMessage(JSON.parse(JSON.stringify(value)),location.origin);}
 /** 初始化只传公开展示资料，不传登录凭据；默认配置与组件目录来自服务端缓存。 */
-function initialize(){if(state.value)send({type:'xtab:init',key:state.value.key,instance:revision,profile:state.value.profile?{userId:state.value.profile.userId,nickname:state.value.profile.nickname}:null,version:state.value.document.version,snapshot:state.value.document.snapshot,defaults:initConfig.value?.desktop,catalog:initConfig.value?.catalog,wallhaven:initConfig.value?.wallhaven});}
+function initialize(){if(localReady&&state.value)send({type:'xtab:init',key:state.value.key,instance:revision,profile:state.value.profile?{userId:state.value.profile.userId,nickname:state.value.profile.nickname}:null,version:state.value.document.version,snapshot:state.value.document.snapshot,defaults:initConfig.value?.desktop,catalog:initConfig.value?.catalog,wallhaven:initConfig.value?.wallhaven});}
 /** 切换用户或云端桌面时重新创建运行环境，释放旧用户状态。 */
 function reloadDesktop(){reopenAccount=!!accountTarget.value;accountTarget.value=null;ready.value=false;editing=false;draft=undefined;revision++;lastSnapshot=JSON.stringify(state.value?.document.snapshot);frameSrc.value='/itab/index.html?v='+__XTAB_BUILD__+'&revision='+revision;if(frame.value)frame.value.src=frameSrc.value;}
 /** 连续编辑串行提交，后一轮使用前一轮确认的本地版本。 */
@@ -34,7 +36,8 @@ function receive(event:MessageEvent){if(event.source!==frame.value?.contentWindo
  if(data?.type!=='xtab:handshake'&&data?.instance!==revision)return;
  // 上传包含二进制 File，不能走 JSON 消息通道；由宿主直接持有会话上传。
  if(data?.type==='xtab:wallpaperUpload'&&state.value){const generation=revision,id=data.id;if(typeof id!=='string'||id.length>80)return;void uploadWallpaper(data.file).then(value=>{if(generation===revision)send({type:'xtab:serviceResult',instance:generation,id,value});},e=>{if(generation===revision)send({type:'xtab:serviceResult',instance:generation,id,error:String(e.message||e).slice(0,200)});});return;}
- if(data?.type==='xtab:service'&&state.value){const generation=revision,id=data.id;if(typeof id!=='string'||id.length>80)return;void requestWidget({type:'widgetService',key:state.value.key,service:data.service,params:data.params}).then(value=>{if(generation===revision)send({type:'xtab:serviceResult',instance:generation,id,value});},e=>{if(generation===revision)send({type:'xtab:serviceResult',instance:generation,id,error:String(e.message||e).slice(0,200)});});return;}
+ // 默认布局仅在用户重置时按需读取，由可信宿主访问固定公开接口。
+ if(data?.type==='xtab:service'&&state.value){const generation=revision,id=data.id;if(typeof id!=='string'||id.length>80)return;const task=data.service==='defaults'?ensureDefaultConfig().then(config=>config.desktop):requestWidget({type:'widgetService',key:state.value.key,service:data.service,params:data.params});void task.then(value=>{if(generation===revision)send({type:'xtab:serviceResult',instance:generation,id,value});},e=>{if(generation===revision){if(data.service==='defaults')error.value=String(e.message||e);send({type:'xtab:serviceResult',instance:generation,id,error:String(e.message||e).slice(0,200)});}});return;}
  // 运行时确认首帧已绘制后才恢复网络任务，不参与本地桌面的初始化等待。
  if(data?.type==='xtab:ready'){if(!ready.value){ready.value=true;void request({type:'load',startup:true}).then(()=>refresh()).catch(()=>undefined);}if(reopenAccount||location.hash==='#account'){send({type:'xtab:settings',account:true});reopenAccount=false;}else if(location.hash==='#settings')send({type:'xtab:settings'});}
  if(data?.type==='xtab:open'){if(data.panel==='account-mount')mountAccount();else if(data.panel==='account-unmount')accountTarget.value=null;else void openPanel(data.panel);}
@@ -61,7 +64,7 @@ async function refresh(){
   if(changed&&(editing||panel.value||accountTarget.value))return;
   // 首次配置到达后重新加载一次原版页面，让组件目录与重置默认值生效。
   if(next.init?.ready&&!wasReady){
-   const cached=await readInitConfig();
+   const cached=await readRuntimeConfig();
    if(cached)initConfig.value=cached;
    state.value=next;reloadDesktop();return;
   }
@@ -69,8 +72,8 @@ async function refresh(){
   if(changed)reloadDesktop();
  }catch{/* 离线保留已加载桌面。 */}
 }
-/** 恢复默认桌面使用服务端下发的配置；缓存尚未就绪时保留当前骨架。 */
-async function resetDesktop(){const cached=await readInitConfig();if(cached)initConfig.value=cached;await replaceDesktop(cached?.desktop??createDesktop());}
+/** 显式恢复默认时才按需获取默认桌面；失败保留现有内容，不用骨架代替。 */
+async function resetDesktop(){busy.value=true;try{const cached=await ensureDefaultConfig();initConfig.value=cached;await replaceDesktop(cached.desktop);}catch(e){error.value=(e as Error).message;}finally{busy.value=false;}}
 /** 初始化配置失败后手动重试；实际结果仍由轮询刷新。 */
 async function retryInit(){if(initBusy.value)return;initBusy.value=true;try{state.value=await request({type:'init'});}catch(e){error.value=(e as Error).message;}finally{initBusy.value=false;}}
 /** 网络恢复时重试当前账号；先落盘桌面编辑，再请求云端，访客不发起同步。 */
@@ -85,14 +88,15 @@ async function recoverExit(){
 }
 function keyboard(event:KeyboardEvent){if(event.key==='Escape'){close();return;}if(event.key==='Tab'&&panel.value){const elements=Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"] button,[role="dialog"] input')).filter(el=>!el.hasAttribute('disabled'));const first=elements[0],last=elements.at(-1);if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}}
 // 缓存读取和未确认编辑恢复都在本机完成；联网由首帧通知单独触发。
-onMounted(async()=>{window.addEventListener('message',receive);window.addEventListener('keydown',keyboard);window.addEventListener('online',reconnect);try{state.value=await request({type:'load',localOnly:true});initConfig.value=await readInitConfig();await recoverExit();lastSnapshot=JSON.stringify(state.value.document.snapshot);initialize();poll=setInterval(refresh,2000);}catch(e){error.value=(e as Error).message;}});
+onMounted(async()=>{window.addEventListener('message',receive);window.addEventListener('keydown',keyboard);window.addEventListener('online',reconnect);try{await afterFirstPaint();state.value=await request({type:'load',localOnly:true});initConfig.value=await readRuntimeConfig();await recoverExit();lastSnapshot=JSON.stringify(state.value.document.snapshot);localReady=true;initialize();poll=setInterval(refresh,2000);}catch(e){error.value=(e as Error).message;}});
 onBeforeUnmount(()=>{window.removeEventListener('message',receive);window.removeEventListener('keydown',keyboard);window.removeEventListener('online',reconnect);clearInterval(poll);});
 </script>
 <template>
  <main class="native-host"><iframe ref="frame" :src="frameSrc" title="xTab 新标签页桌面" @load="initialize"/>
+  <StartupDesktop v-if="!ready"/>
   <div v-if="busy&&!error" class="native-loading">正在保存桌面…</div>
   <button v-if="state?.document.conflict||state?.document.error" class="sync-alert" @click="openPanel('account')"><Cloud :size="14"/>{{state.document.conflict?'同步冲突':'同步未完成'}}</button>
-  <button v-if="state?.init?.error&&!error" class="sync-alert init-alert" @click="retryInit"><RotateCcw :size="14"/>{{initBusy?'正在重试配置…':'默认配置加载失败，重试'}}</button>
+  <button v-if="state?.init?.error&&!error" class="sync-alert init-alert" @click="retryInit"><RotateCcw :size="14"/>{{initBusy?'正在重试配置…':'配置资料加载失败，重试'}}</button>
   <div v-if="error" class="native-error" role="alert"><span>{{error}}</span><button @click="exportBackup">导出桌面</button><button aria-label="关闭提示" @click="error=''"><X :size="16"/></button></div>
   <Teleport v-if="state&&accountTarget" :to="accountTarget"><AccountPanel :state="state" :prepare="settleDesktop" @busy="accountBusy=$event" @state="accountState" @export="exportBackup"/></Teleport>
   <div v-if="state&&panel==='backup'" class="backup-overlay" @click.self="close"><section class="native-backup" role="dialog" aria-modal="true" aria-label="备份与恢复"><header><h2>备份与恢复</h2><button aria-label="关闭备份" @click="close"><X :size="20"/></button></header><p>保存完整桌面、分组、组件设置、待办和备忘录。</p>
