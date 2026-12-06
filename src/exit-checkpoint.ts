@@ -12,6 +12,12 @@ export function clearExitCheckpoint(value:ExitCheckpoint):void {
  const current=localStorage.getItem(name);
  if(current&&JSON.parse(current).token===value.token)localStorage.removeItem(name);
 }
+/** 切换账号或退出登录时清除旧配置的未确认记录，避免恢复已清空的数据。 */
+export function clearExitCheckpoints(key:string):void{
+ if(!key)return;
+ const prefix=PREFIX+encodeURIComponent(key)+':';
+ for(let i=localStorage.length-1;i>=0;i--){const name=localStorage.key(i);if(name?.startsWith(prefix))localStorage.removeItem(name);}
+}
 /** 按账号读取关闭前记录，多标签页独立记录并按保存时间依次尝试恢复。 */
 export function readExitCheckpoints(key:string):ExitCheckpoint[]{
  const prefix=PREFIX+encodeURIComponent(key)+':',values:ExitCheckpoint[]=[];

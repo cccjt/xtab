@@ -17,7 +17,7 @@ function runtimeSnapshot(snapshot:ReturnType<typeof createDesktop>){
 
 // 只使用模拟持久层与接口核对已确认的流程，不访问真实账号或服务。
 const fixture=vi.hoisted(()=>({store:new Map<string,unknown>(),api:vi.fn()}));
-vi.mock('../src/storage',async original=>({...await original<object>(),readStore:async(key:string)=>structuredClone(fixture.store.get(key)),writeStore:async(key:string,value:unknown)=>{fixture.store.set(key,structuredClone(value));}}));
+vi.mock('../src/storage',async original=>({...await original<object>(),readStore:async(key:string)=>structuredClone(fixture.store.get(key)),writeStore:async(key:string,value:unknown)=>{fixture.store.set(key,structuredClone(value));},removeStore:async(key:string)=>{fixture.store.delete(key);}}));
 vi.mock('../src/auth',async original=>({...await original<object>(),api:(...args:unknown[])=>fixture.api(...args)}));
 beforeEach(()=>{vi.resetModules();vi.useFakeTimers();fixture.store.clear();fixture.api.mockReset();vi.stubGlobal('chrome',{});});
 afterEach(()=>{vi.clearAllTimers();vi.useRealTimers();vi.unstubAllGlobals();});
@@ -114,7 +114,7 @@ it('访客骨架自动保存不会阻止迟到的默认配置，但真实编辑�
  expect(local.document.dirty).toBe(true);expect(local.document.seed).toBeUndefined();
 });
 
-it('访客默认请求返回前登录，迟到的默认配置不能覆盖用户骨架或标记 dirty',async()=>{
+it('访客默认请求返回前登录，未编辑的本机配置仍应用迟到的默认配置',async()=>{
  const defaults=config();defaults.desktop.navConfig[0].name='迟到的访客默认';
  let release!:(value:unknown)=>void;fixture.api.mockReturnValue(new Promise(resolve=>{release=resolve;}));
  const {dispatch}=await import('../src/coordinator');
@@ -123,8 +123,9 @@ it('访客默认请求返回前登录，迟到的默认配置不能覆盖用户�
  await dispatch({type:'load',localOnly:true});release(defaults);
  await vi.waitFor(()=>expect(fixture.store.has('initConfig')).toBe(true));
  const result=await dispatch({type:'load',localOnly:true});
- expect(result.document.snapshot.navConfig[0].name).not.toBe('迟到的访客默认');
- expect(result.document.dirty).toBe(false);expect(result.document.seed).toBe(true);
+ // 单一本机配置仍是未编辑骨架，登录不会阻止默认配置到达；真实编辑仍会先清除 seed。
+ expect(result.document.snapshot.navConfig[0].name).toBe('迟到的访客默认');
+ expect(result.document.dirty).toBe(false);expect(result.document.seed).toBeUndefined();
 });
 
 it('目录补取只缓存运行资料，不能写入或替换桌面',async()=>{

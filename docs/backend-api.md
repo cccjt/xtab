@@ -24,14 +24,14 @@
 
 ## 初始化配置
 
-扩展与网页版启动先显示可用的时间和搜索桌面，再恢复当前账号或访客的本地配置。桌面显示后，已登录用户获取自己的云端桌面；访客仅在缺少本地桌面时获取默认配置。组件目录、壁纸资料与组件网络请求均不阻塞桌面显示，失败保留本地内容。
+扩展与网页版启动先显示可用的时间和搜索桌面，再恢复唯一一份本机配置。桌面显示后，已登录用户与自己的云端桌面同步；本机配置尚未初始化时才获取默认配置。组件目录、壁纸资料与组件网络请求均不阻塞桌面显示，失败保留本地内容。
 
 | 方法与路径 | 请求 | 响应 data |
 | --- | --- | --- |
 | `GET /app/xtab/config` | 无参数，不需要登录 | `{version:string,desktop:Desktop,catalog:CatalogItem[],wallhaven:object,client:string}` |
 | `GET /app/xtab/catalog` | 无参数，不需要登录 | `{version:string,catalog:CatalogItem[],wallhaven:object}` |
 
-已有桌面或已登录时，如缺组件资料缓存，只调用 `/catalog`，不读取默认桌面。用户显式恢复默认布局或重置图标时，才按需调用 `/config`；成功前保留当前配置。
+本机配置已有内容时，如缺组件资料缓存，只调用 `/catalog`，不读取默认桌面。本机配置仍是未编辑骨架、或用户显式恢复默认布局/重置图标时，才按需调用 `/config`；成功前保留当前配置。
 
 - `client`：服务端回显从 `X-XTab-Client` 解析出的客户端渠道（如 `web`、`ext-chrome`），便于核对联调结果；客户端不使用该字段，也不因此缓存不同配置。
 
@@ -71,7 +71,7 @@ xTab 的密码登录单独走 `POST /app/xtab/auth/password-login`，来源标�
 }
 ```
 
-`token` 和 `userId` 必填，其他字段可省略。`userId` 应保持稳定，客户端用它区分各账号的本地配置；推荐字符串。退出接口需撤销对应会话。访客桌面独立保存在本机，不因登录自动覆盖账号桌面。
+`token` 和 `userId` 必填，其他字段可省略。`userId` 应保持稳定，客户端用它区分云端账号与组件服务归属；推荐字符串。退出接口需撤销对应会话。客户端本机只保留一份配置：登录时由云端覆盖或上传，退出后清空并恢复默认桌面。
 
 ### 头像
 
@@ -93,9 +93,9 @@ xTab 的密码登录单独走 `POST /app/xtab/auth/password-login`，来源标�
 
 ### GET /app/xtab/desktop
 
-返回 `{revision:number,schemaVersion:2,snapshot:Desktop,updatedAt:string|null}`。用户记录不存在时，后端深复制当前默认桌面并保存为该用户独立记录（revision=1），然后返回；历史空快照记录使用版本条件更新。并发首次读取通过用户唯一键和版本条件保护，返回实际写入成功的配置，不覆盖已有用户内容。之后默认配置改变不会联动修改已初始化用户。
+返回 `{revision:number,schemaVersion:2,snapshot:Desktop,updatedAt:string|null}`。用户记录不存在或历史快照为空时返回 `revision=0/snapshot=null`，不自动创建默认副本；客户端登录后若本机有真实编辑就上传，没有编辑则保留本机默认配置。首次保存使用 `baseRevision=0` 插入 revision=1；历史空记录允许以当前行版本做一次 CAS 初始化。之后默认配置改变不会联动修改已保存用户。
 
-`revision` 为 JavaScript 安全整数范围内的正整数。初始化失败返回错误；旧后端仍返回 revision=0 / snapshot=null 时，客户端保留未编辑的启动骨架并提示重试，绝不将骨架上传作为用户初始化配置。
+`revision` 为 JavaScript 安全整数范围内的正整数；`revision=0` 只在尚无用户配置时返回。客户端不会把未编辑的默认配置当作个人配置上传，云端有快照时才覆盖本机。
 
 支持可选查询参数 `knownMd5`（32 位小写十六进制）与 `knownRevision`（上次确认的云端版本）。服务端对快照 JSON 的对象键递归排序后，以 UTF-8 编码计算 MD5，读取及保存响应均返回 `md5`。MD5 仅用于判断变化，认证和写入并发控制仍使用令牌与版本号。
 

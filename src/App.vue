@@ -10,7 +10,7 @@ import {desktopChanged} from './notes-sync';
 import {watchStore} from './storage';
 import {readRuntimeConfig,ensureDefaultConfig,type RuntimeConfig} from './init-config';
 import type {ViewState} from './coordinator';
-import {writeExitCheckpoint,clearExitCheckpoint,readExitCheckpoints} from './exit-checkpoint';
+import {writeExitCheckpoint,clearExitCheckpoint,clearExitCheckpoints,readExitCheckpoints} from './exit-checkpoint';
 const frame=ref<HTMLIFrameElement>(),frameSrc=ref('/itab/index.html?v='+__XTAB_BUILD__),state=ref<ViewState>(),panel=ref(''),error=ref(''),busy=ref(false),ready=ref(false),initBusy=ref(false),initConfig=ref<RuntimeConfig>(),fileInput=ref<HTMLInputElement>();
 const accountTarget=shallowRef<HTMLElement|null>(null),accountBusy=ref(false);let reopenAccount=false;
 let pending:Desktop|undefined,draft:Desktop|undefined,saveTask:Promise<void>|undefined,saving=false,editing=false,blocked=false,revision=0,poll:ReturnType<typeof setInterval>,lastSnapshot='',previousFocus:Element|null=null;
@@ -59,8 +59,8 @@ function receive(event:MessageEvent){if(event.source!==frame.value?.contentWindo
  if(data?.type==='xtab:error')error.value=String(data.message);
  if(data?.type==='xtab:change'){try{draft=validateDesktop(data.snapshot);pending=draft;void flush();}catch(e){error.value=(e as Error).message;}}
 }
-/** 账号操作返回后应用相应分区，丢弃旧运行环境的待提交消息。 */
-function accountState(next:ViewState){const changed=next.key!==state.value?.key||JSON.stringify(next.document.snapshot)!==lastSnapshot;state.value=next;pending=undefined;blocked=false;if(changed)reloadDesktop();}
+/** 账号操作返回后应用唯一本机配置，丢弃旧运行环境的待提交消息。 */
+function accountState(next:ViewState){const previousKey=state.value?.key,changed=next.key!==previousKey||JSON.stringify(next.document.snapshot)!==lastSnapshot;state.value=next;pending=undefined;blocked=false;if(previousKey&&next.key!==previousKey){clearExitCheckpoints(previousKey);clearExitCheckpoints(next.key);}if(changed)reloadDesktop();}
 function close(){panel.value='';if(previousFocus instanceof HTMLElement)previousFocus.focus();}
 /** 导出仅包含桌面快照，不包含账号令牌。 */
 function exportBackup(){const snapshot=draft||state.value?.document.snapshot;if(!snapshot)return;const url=URL.createObjectURL(new Blob([JSON.stringify(portableDesktop(snapshot),null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='xtab-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
@@ -74,8 +74,10 @@ async function refresh(){
  try{
   const next=await request({type:'load'});
   if(!state.value||state.value!==initialState||lastSnapshot!==initialSnapshot||generation!==revision||saving||pending||accountBusy.value||blocked||busy.value)return;
-  const changed=next.key!==state.value.key||JSON.stringify(next.document.snapshot)!==lastSnapshot;
+  const previousKey=state.value.key,changed=next.key!==previousKey||JSON.stringify(next.document.snapshot)!==lastSnapshot;
   if(changed&&(editing||panel.value||accountTarget.value))return;
+  // 账号变化后旧分区不会再被读取，清掉其未确认记录，避免下次启动误恢复已清空的数据。
+  if(next.key!==previousKey){clearExitCheckpoints(previousKey);clearExitCheckpoints(next.key);}
   // 首次配置到达后重新加载一次原版页面，让组件目录与重置默认值生效。
   if(next.init?.ready&&!wasReady){
    const cached=await readRuntimeConfig();
@@ -104,7 +106,7 @@ async function recoverExit(){
 }
 function keyboard(event:KeyboardEvent){if(event.key==='Escape'){close();return;}if(event.key==='Tab'&&panel.value){const elements=Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"] button,[role="dialog"] input')).filter(el=>!el.hasAttribute('disabled'));const first=elements[0],last=elements.at(-1);if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}}
 // 立即用本地缓存启动真实桌面，不绘制过渡页；联网仍由真实桌面首帧通知触发。
-onMounted(async()=>{window.addEventListener('message',receive);window.addEventListener('keydown',keyboard);window.addEventListener('online',reconnect);unwatchStore=watchStore(key=>{if(key===state.value?.key||['session','initConfig','runtimeConfig'].includes(key))void refresh();});try{state.value=await request({type:'load',localOnly:true});initConfig.value=await readRuntimeConfig();await recoverExit();lastSnapshot=JSON.stringify(state.value.document.snapshot);localReady=true;initialize();poll=setInterval(refresh,2000);}catch(e){error.value=(e as Error).message;}});
+onMounted(async()=>{window.addEventListener('message',receive);window.addEventListener('keydown',keyboard);window.addEventListener('online',reconnect);unwatchStore=watchStore(key=>{if(key===state.value?.key||['guest','session','initConfig','runtimeConfig'].includes(key))void refresh();});try{state.value=await request({type:'load',localOnly:true});initConfig.value=await readRuntimeConfig();await recoverExit();lastSnapshot=JSON.stringify(state.value.document.snapshot);localReady=true;initialize();poll=setInterval(refresh,2000);}catch(e){error.value=(e as Error).message;}});
 onBeforeUnmount(()=>{window.removeEventListener('message',receive);window.removeEventListener('keydown',keyboard);window.removeEventListener('online',reconnect);unwatchStore?.();clearInterval(poll);});
 </script>
 <template>

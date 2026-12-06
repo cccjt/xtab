@@ -3,7 +3,7 @@ import {createDesktop} from '../src/native-model';
 import {withoutNotes} from '../src/notes-sync';
 import {legacyDesktop} from './fixtures/legacy';
 const fixtures=vi.hoisted(()=>({store:new Map<string,unknown>(),api:vi.fn(),notesApi:vi.fn(),login:vi.fn(),beforeWrite:vi.fn()}));
-vi.mock('../src/storage',async importOriginal=>({...await importOriginal<object>(),readStore:async(key:string)=>structuredClone(fixtures.store.get(key)),writeStore:async(key:string,value:unknown)=>{await fixtures.beforeWrite(key);fixtures.store.set(key,structuredClone(value));}}));
+vi.mock('../src/storage',async importOriginal=>({...await importOriginal<object>(),readStore:async(key:string)=>structuredClone(fixtures.store.get(key)),writeStore:async(key:string,value:unknown)=>{await fixtures.beforeWrite(key);fixtures.store.set(key,structuredClone(value));},removeStore:async(key:string)=>{fixtures.store.delete(key);}}));
 vi.mock('../src/auth',async importOriginal=>({...await importOriginal<object>(),api:(...args:unknown[])=>args[0]==='/app/xtab/notes'?fixtures.notesApi(...args):fixtures.api(...args),login:fixtures.login}));
 /** 初始化配置已在本地缓存，协调器不会为这些用例额外请求配置接口。 */
 const initConfig=()=>({version:'test',desktop:createDesktop(),catalog:[{id:'clock',component:'clock',name:'时钟',description:'',category:'生活',size:'2x4',kind:'clock'}],wallhaven:{status:'ok',data:[]}});
@@ -51,7 +51,7 @@ describe('后台协调器',()=>{
   fixtures.notesApi.mockResolvedValueOnce({revision:1,notes:snapshot.notes}).mockImplementationOnce(async(_p,_t,body)=>({revision:2,notes:body.notes}));
   const {dispatch}=await import('../src/coordinator');const edited=structuredClone(snapshot);edited.notes=[{id:'memo',title:'测试',content:'最新正文'}];
   await dispatch({type:'save',key:'user:42',version:1,desktop:edited});
-  expect((fixtures.store.get('user:42') as any).dirty).toBe(false);expect((fixtures.store.get('user:42') as any).notesSync.dirty).toBe(true);
+  expect((fixtures.store.get('guest') as any).dirty).toBe(false);expect((fixtures.store.get('guest') as any).notesSync.dirty).toBe(true);
   await vi.advanceTimersByTimeAsync(2999);expect(fixtures.notesApi).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(1);
   expect(fixtures.api.mock.calls.every(call=>call[2]===undefined)).toBe(true);
@@ -90,7 +90,7 @@ describe('后台协调器',()=>{
   vi.resetModules();({dispatch}=await import('../src/coordinator'));
   fixtures.api.mockResolvedValueOnce({revision:1,schemaVersion:2,snapshot:createDesktop()}).mockResolvedValueOnce({revision:2,schemaVersion:2,snapshot:createDesktop()});
   await dispatch({type:'load',startup:true});await vi.advanceTimersByTimeAsync(3000);
-  expect((fixtures.store.get('user:42') as {dirty:boolean}).dirty).toBe(false);
+  expect((fixtures.store.get('guest') as {dirty:boolean}).dirty).toBe(false);
  });
  it('未确认保存记录恢复幂等且不覆盖其他标签页的新版本',async()=>{
   const {dispatch}=await import('../src/coordinator');const initial=await dispatch({type:'load'}),desktop=createDesktop();desktop.navConfig[0].name='恢复设置';
@@ -109,7 +109,7 @@ describe('后台协调器',()=>{
   const desktop=createDesktop();desktop.navConfig[0].name='新设置';await dispatch({type:'save',key:idle.key,version:idle.document.version,desktop});
   fixtures.api.mockResolvedValueOnce({revision:3,schemaVersion:2,snapshot:null,unchanged:true,md5}).mockResolvedValueOnce({revision:4,schemaVersion:2,snapshot:desktop,md5:'b'.repeat(32)});
   await vi.advanceTimersByTimeAsync(3000);
-  expect((fixtures.store.get('user:42') as {cloudMd5:string}).cloudMd5).toBe('b'.repeat(32));
+  expect((fixtures.store.get('guest') as {cloudMd5:string}).cloudMd5).toBe('b'.repeat(32));
   expect(fixtures.api.mock.calls[2][2].snapshot).toEqual(withoutNotes(desktop));
  });
  it('摘要或版本不匹配的无正文响应不能伪装同步成功',async()=>{
@@ -143,15 +143,95 @@ describe('后台协调器',()=>{
  it('两个独立页面同时保存同一版本时只接纳一个，不覆盖较新的设置',async()=>{let lockQueue=Promise.resolve<unknown>(undefined);vi.stubGlobal('navigator',{locks:{request:(_name:string,operation:()=>Promise<unknown>)=>{const result=lockQueue.then(operation);lockQueue=result.catch(()=>undefined);return result;}}});const first=await import('../src/coordinator');await first.dispatch({type:'load'});vi.resetModules();const second=await import('../src/coordinator');const a=createDesktop(),b=createDesktop();a.navConfig[0].name='页面一';b.navConfig[0].name='页面二';const results=await Promise.allSettled([first.dispatch({type:'save',key:'guest',version:0,desktop:a}),second.dispatch({type:'save',key:'guest',version:0,desktop:b})]);expect(results.map(result=>result.status)).toEqual(['fulfilled','rejected']);expect((await second.dispatch({type:'load'})).document.snapshot.navConfig[0].name).toBe('页面一');});
  it('落盘失败不返回保存成功，也不安排云端上传',async()=>{session();const {dispatch}=await import('../src/coordinator');const initial=await dispatch({type:'load'});const desktop=createDesktop();desktop.navConfig[0].name='不能落盘的新设置';fixtures.beforeWrite.mockRejectedValueOnce(Error('本地存储空间不足'));await expect(dispatch({type:'save',key:initial.key,version:initial.document.version,desktop})).rejects.toThrow('本地存储空间不足');expect((await dispatch({type:'load'})).document.snapshot.navConfig[0].name).toBe(initial.document.snapshot.navConfig[0].name);expect(fixtures.api).not.toHaveBeenCalled();});
  it('访客保存记录落盘时间，重启后恢复且不请求云端',async()=>{let {dispatch}=await import('../src/coordinator');const initial=await dispatch({type:'load'});const desktop=createDesktop();desktop.navConfig[0].name='访客独立设置';const saved=await dispatch({type:'save',key:initial.key,version:initial.document.version,desktop});expect(saved.document.localSavedAt).toEqual(expect.any(String));vi.resetModules();({dispatch}=await import('../src/coordinator'));const restored=await dispatch({type:'load'});expect(restored.document.snapshot).toEqual(desktop);expect(restored.document.dirty).toBe(true);await vi.advanceTimersByTimeAsync(3000);expect(fixtures.api).not.toHaveBeenCalled();});
- it('离线登录及退出保持访客和两个账号的独立配置',async()=>{const {dispatch}=await import('../src/coordinator');const save=async(name:string)=>{const state=await dispatch({type:'load'});const desktop=createDesktop();desktop.navConfig[0].name=name;return dispatch({type:'save',key:state.key,version:state.document.version,desktop});};await save('访客设置');fixtures.api.mockRejectedValue(new TypeError('offline'));for(const id of ['42','84']){fixtures.login.mockResolvedValue({token:'test-'+id,profile:{userId:id}});await dispatch({type:'login'});await save('账号'+id);const guest=await dispatch({type:'logout'});expect(guest.document.snapshot.navConfig[0].name).toBe('访客设置');}fixtures.login.mockResolvedValue({token:'test-42-new',profile:{userId:'42'}});const restored=await dispatch({type:'login'});expect(restored.document.snapshot.navConfig[0].name).toBe('账号42');expect(restored.document.dirty).toBe(true);expect((fixtures.store.get('user:84') as {snapshot:ReturnType<typeof createDesktop>}).snapshot.navConfig[0].name).toBe('账号84');});
+ it('登录时云端为空只上传真实编辑，退出同步失败可强制退出并恢复默认配置',async()=>{
+  const {dispatch}=await import('../src/coordinator');
+  const initial=await dispatch({type:'load'}),desktop=createDesktop();desktop.navConfig[0].name='访客设置';
+  await dispatch({type:'save',key:initial.key,version:initial.document.version,desktop});
+  fixtures.login.mockResolvedValue({token:'test-42',profile:{userId:'42'}});
+  fixtures.api.mockRejectedValue(new TypeError('offline'));
+  const logged=await dispatch({type:'login'});
+  expect(logged.key).toBe('user:42');expect(logged.document.snapshot.navConfig[0].name).toBe('访客设置');expect(logged.document.dirty).toBe(true);
+  // 退出前同步失败必须中止，保留登录状态与未上传修改。
+  await expect(dispatch({type:'logout'})).rejects.toThrow('未上传');
+  expect((fixtures.store.get('session') as {profile:{userId:string}}).profile.userId).toBe('42');
+  // 强制退出后不保留账号内容，恢复默认桌面并清除会话。
+  const guest=await dispatch({type:'logout',force:true});
+  expect(guest.key).toBe('guest');expect(guest.document.snapshot).toEqual(createDesktop());expect(guest.document.dirty).toBe(false);
+  expect(fixtures.store.get('session')).toBeNull();expect(fixtures.store.has('user:42')).toBe(false);
+ });
+ it('登录时云端没有配置，把本机真实编辑上传为账号配置',async()=>{
+  const {dispatch}=await import('../src/coordinator');
+  const initial=await dispatch({type:'load'}),edited=createDesktop();edited.navConfig[0].name='本机编辑';
+  await dispatch({type:'save',key:initial.key,version:initial.document.version,desktop:edited});
+  fixtures.login.mockResolvedValue({token:'test-only',profile:{userId:'42'}});
+  fixtures.api.mockImplementation(async(path:string,_token:string,body?:{snapshot?:ReturnType<typeof createDesktop>})=>{
+   if(path==='/app/xtab/desktop')return body?{baseRevision:body.snapshot?1:0,revision:1,schemaVersion:2,snapshot:body.snapshot}:{revision:0,schemaVersion:2,snapshot:null};
+   throw Error(path);
+  });
+  const state=await dispatch({type:'login'});
+  expect(state.document.snapshot.navConfig[0].name).toBe('本机编辑');expect(state.document.dirty).toBe(false);expect(state.document.baseRevision).toBe(1);
+  const upload=fixtures.api.mock.calls.find(([path,_token,body])=>path==='/app/xtab/desktop'&&body);
+  expect(upload![2].snapshot.navConfig[0].name).toBe('本机编辑');
+ });
+ it('登录时云端没有配置且本机未编辑，不上传默认配置也不报错',async()=>{
+  const {dispatch}=await import('../src/coordinator');await dispatch({type:'load'});
+  fixtures.login.mockResolvedValue({token:'test-only',profile:{userId:'42'}});
+  fixtures.api.mockImplementation(async(path:string)=>{if(path==='/app/xtab/desktop')return {revision:0,schemaVersion:2,snapshot:null};throw Error(path);});
+  const state=await dispatch({type:'login'});
+  expect(state.document.dirty).toBe(false);expect(state.document.error).toBeUndefined();
+  expect(fixtures.api.mock.calls.some(([path,_token,body])=>path==='/app/xtab/desktop'&&body)).toBe(false);
+ });
+ it('登录时云端已有配置则覆盖本机并保留恢复副本',async()=>{
+  const {dispatch}=await import('../src/coordinator');
+  const initial=await dispatch({type:'load'}),local=createDesktop();local.navConfig[0].name='本机编辑';
+  await dispatch({type:'save',key:initial.key,version:initial.document.version,desktop:local});
+  const cloud=createDesktop();cloud.navConfig[0].name='云端配置';
+  fixtures.login.mockResolvedValue({token:'test-only',profile:{userId:'42'}});
+  fixtures.api.mockImplementation(async(path:string)=>{if(path==='/app/xtab/desktop')return {revision:1,schemaVersion:2,snapshot:cloud};throw Error(path);});
+  const state=await dispatch({type:'login'});
+  expect(state.document.snapshot.navConfig[0].name).toBe('云端配置');expect(state.document.dirty).toBe(false);
+  expect(state.document.backup?.navConfig[0].name).toBe('本机编辑');
+  expect(fixtures.api.mock.calls.some(([path,_token,body])=>path==='/app/xtab/desktop'&&body)).toBe(false);
+ });
+ it('登录时云端有便签才覆盖本机便签，云端为空则保留并上传本机便签',async()=>{
+  const {dispatch}=await import('../src/coordinator');
+  const initial=await dispatch({type:'load'}),local=createDesktop();local.notes=[{id:'local',title:'本机',content:'本机正文'}];
+  await dispatch({type:'save',key:initial.key,version:initial.document.version,desktop:local});
+  fixtures.login.mockResolvedValue({token:'test-only',profile:{userId:'42'}});
+  const cloud=createDesktop();cloud.navConfig[0].name='云端配置';
+  fixtures.api.mockImplementation(async(path:string)=>{if(path==='/app/xtab/desktop')return {revision:1,schemaVersion:2,snapshot:cloud};throw Error(path);});
+  fixtures.notesApi.mockImplementation(async(_path:string,_token:string,body?:{notes:unknown[]})=>body?{revision:2,notes:body.notes}:{revision:1,notes:[{id:'cloud',title:'云端',content:'云端正文'}]});
+  const pulled=await dispatch({type:'login'});
+  expect(pulled.document.snapshot.notes).toEqual([{id:'cloud',title:'云端',content:'云端正文'}]);
+
+  // 再以云端便签为空登录：保留本机便签并通过独立接口上传。
+  await dispatch({type:'logout',force:true});
+  const edited=createDesktop();edited.notes=[{id:'local-2',title:'保留',content:'保留正文'}];
+  const current=await dispatch({type:'load'});
+  await dispatch({type:'save',key:current.key,version:current.document.version,desktop:edited});
+  fixtures.notesApi.mockImplementation(async(_path:string,_token:string,body?:{notes:unknown[]})=>body?{revision:1,notes:body.notes}:{revision:0,notes:[]});
+  const kept=await dispatch({type:'login'});
+  expect(kept.document.snapshot.notes).toEqual([{id:'local-2',title:'保留',content:'保留正文'}]);
+  const pushed=fixtures.notesApi.mock.calls.find(([path,_token,body])=>path==='/app/xtab/notes'&&body);
+  expect(pushed![2].notes).toEqual([{id:'local-2',title:'保留',content:'保留正文'}]);
+ });
+ it('升级时把当前账号旧分区迁移为唯一本机配置并删除旧键',async()=>{
+  session();const legacy=createDesktop();legacy.navConfig[0].name='旧账号配置';
+  fixtures.store.set('user:42',{snapshot:legacy,version:3,baseRevision:1,dirty:false});
+  const {dispatch}=await import('../src/coordinator');
+  const state=await dispatch({type:'load'});
+  expect(state.key).toBe('user:42');expect(state.document.snapshot.navConfig[0].name).toBe('旧账号配置');
+  expect(fixtures.store.has('user:42')).toBe(false);
+  expect((fixtures.store.get('guest') as {snapshot:ReturnType<typeof createDesktop>}).snapshot.navConfig[0].name).toBe('旧账号配置');
+ });
  it('重新打开账号桌面自动重试待同步修改，不被轮询重复排队',async()=>{session();fixtures.store.set('user:42',{snapshot:createDesktop(),version:2,baseRevision:1,dirty:true});fixtures.api.mockResolvedValueOnce({revision:1,schemaVersion:2,snapshot:createDesktop()}).mockResolvedValueOnce({revision:2,schemaVersion:2,snapshot:createDesktop()});const {dispatch}=await import('../src/coordinator');await dispatch({type:'load'});await dispatch({type:'load'});await vi.advanceTimersByTimeAsync(3100);const state=await dispatch({type:'load'});expect(state.document.dirty).toBe(false);expect(state.document.baseRevision).toBe(2);await vi.advanceTimersByTimeAsync(3100);expect(fixtures.api).toHaveBeenCalledTimes(2);});
- it('过期账号面板的同步和访客导入不会影响新账号',async()=>{session();const {dispatch}=await import('../src/coordinator');await dispatch({type:'load'});fixtures.store.set('session',{token:'new-account',profile:{userId:'84'}});await expect(dispatch({type:'sync',key:'user:42'})).rejects.toThrow('账号已切换');await expect(dispatch({type:'importGuest',key:'user:42',version:0})).rejects.toThrow('账号已切换');expect(fixtures.api).not.toHaveBeenCalled();});
+ it('过期账号面板的同步不会影响新账号',async()=>{session();const {dispatch}=await import('../src/coordinator');await dispatch({type:'load'});fixtures.store.set('session',{token:'new-account',profile:{userId:'84'}});await expect(dispatch({type:'sync',key:'user:42'})).rejects.toThrow('账号已切换');expect(fixtures.api).not.toHaveBeenCalled();});
  it('过期冲突选择不能覆盖后来保存的本地编辑',async()=>{session();fixtures.store.set('user:42',{snapshot:createDesktop(),version:3,baseRevision:1,dirty:true});const {dispatch}=await import('../src/coordinator');await expect(dispatch({type:'resolve',key:'user:42',version:2,choice:'cloud'})).rejects.toThrow('另一标签页');expect(fixtures.api).not.toHaveBeenCalled();});
  it('首次打开便持久化默认桌面',async()=>{const {dispatch}=await import('../src/coordinator');await dispatch({type:'load'});expect(fixtures.store.has('guest')).toBe(true);});
  it('拒绝旧标签页版本，保留较新编辑',async()=>{const {dispatch}=await import('../src/coordinator');const state=await dispatch({type:'load'});const next=createDesktop();next.navConfig[0].name='新桌面';await dispatch({type:'save',key:'guest',version:state.document.version,desktop:next});await expect(dispatch({type:'save',key:'guest',version:0,desktop:createDesktop()})).rejects.toThrow('另一标签页');expect((await dispatch({type:'load'})).document.snapshot.navConfig[0].name).toBe('新桌面');});
  it('云端冲突不上传且保留本机快照',async()=>{session();const d=createDesktop();d.navConfig[0].name='本地更改';fixtures.store.set('user:42',{snapshot:d,version:4,baseRevision:2,dirty:true});fixtures.api.mockResolvedValue({revision:3,schemaVersion:1,snapshot:createDesktop()});const {dispatch}=await import('../src/coordinator');const out=await dispatch({type:'sync'});expect(out.document.conflict?.revision).toBe(3);expect(out.document.snapshot.navConfig[0].name).toBe('本地更改');expect(fixtures.api).toHaveBeenCalledTimes(1);});
  it('过期会话停止后续自动请求，并保留本地更改',async()=>{session();const {ApiError}=await import('../src/auth');fixtures.api.mockRejectedValue(new ApiError('expired',401));const {dispatch}=await import('../src/coordinator');await dispatch({type:'sync'});await dispatch({type:'sync'});expect(fixtures.api).toHaveBeenCalledTimes(1);expect((await dispatch({type:'load'})).document.error).toContain('登录已过期');});
- it('后端尚未初始化时不上传骨架，也不假报同步成功',async()=>{session();fixtures.api.mockResolvedValueOnce({revision:0,schemaVersion:2,snapshot:null});const {dispatch}=await import('../src/coordinator');const out=await dispatch({type:'sync'});expect(fixtures.api).toHaveBeenCalledTimes(1);expect(out.document.baseRevision).toBe(0);expect(out.document.seed).toBe(true);expect(out.document.error).toContain('尚未初始化');expect(out.document.lastSynced).toBeUndefined();});
+ it('云端为空且本机未编辑时不上传默认配置，也不报错',async()=>{session();fixtures.api.mockResolvedValueOnce({revision:0,schemaVersion:2,snapshot:null});const {dispatch}=await import('../src/coordinator');const out=await dispatch({type:'sync'});expect(fixtures.api).toHaveBeenCalledTimes(1);expect(out.document.baseRevision).toBe(0);expect(out.document.dirty).toBe(false);expect(out.document.error).toBeUndefined();});
  it('退出后旧账号的延迟保存不能写进访客分区',async()=>{session();fixtures.api.mockResolvedValue(null);const {dispatch}=await import('../src/coordinator');await dispatch({type:'logout'});await expect(dispatch({type:'save',key:'user:42',version:0,desktop:createDesktop()})).rejects.toThrow('另一标签页');expect((await dispatch({type:'load'})).key).toBe('guest');});
  it('导入保留原桌面恢复副本，凭据不进入快照',async()=>{const {dispatch}=await import('../src/coordinator');const original=await dispatch({type:'load'});const imported=createDesktop();imported.navConfig[0].name='导入桌面';const out=await dispatch({type:'import',key:'guest',version:0,desktop:imported});expect(out.document.backup).toEqual(original.document.snapshot);expect(JSON.stringify(out.document.snapshot)).not.toContain('test-only');});
  it('网络失败保留 dirty 状态',async()=>{session();fixtures.store.set('user:42',{snapshot:createDesktop(),version:1,baseRevision:1,dirty:true});fixtures.api.mockRejectedValue(new TypeError('Failed to fetch'));const {dispatch}=await import('../src/coordinator');const out=await dispatch({type:'sync'});expect(out.document.dirty).toBe(true);expect(out.document.error).toContain('fetch');});
