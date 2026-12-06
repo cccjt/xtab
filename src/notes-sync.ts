@@ -52,7 +52,7 @@ async function mergeLegacy(local:Json[],legacy:Json[]):Promise<Json[]>{
  return [...rows.values()];
 }
 /** 独立同步备忘录，失败只更新错误状态，正文继续留在本地。 */
-export async function syncNotes(document:LocalDocument,token:string,legacy:Json[]=[],choice?:'local'|'cloud'):Promise<void>{
+export async function syncNotes(document:LocalDocument,token:string,legacy:Json[]=[],choice?:'local'|'cloud',overwriteCloud=false):Promise<void>{
  const state=document.notesSync??={initialized:false,baseRevision:0,dirty:noteRows(document.snapshot).length>0};
  const call=(body?:unknown,query?:Record<string,string>)=>api<NotesRemote>('/app/xtab/notes',token,body,query);
  try{
@@ -64,6 +64,8 @@ export async function syncNotes(document:LocalDocument,token:string,legacy:Json[
   else if(remote.notes&&stable(rows)===stable(remote.notes))action='idle';
   else if(!state.initialized)action=remote.revision===0?'push':rows.length?'conflict':'pull';
   else action=remote.revision<state.baseRevision?'conflict':state.dirty?(remote.revision===state.baseRevision?'push':'conflict'):(remote.revision>state.baseRevision?'pull':'idle');
+  // 登录时云端有配置：云端有便签才覆盖本机，云端为空时保留本机便签并上传，避免丢失个人内容。
+  if(overwriteCloud&&!choice)action=remote.notes?.length?'pull':(rows.length?'push':'idle');
   if(choice){if(choice==='cloud'&&!remote.notes)throw Error('没有可恢复的云端备忘录');document.backup=validateDesktop(document.snapshot);action=choice==='local'?'push':'pull';}
   if(action==='conflict'){state.conflict=remote;state.error='备忘录在其他设备上也有修改，请选择保留本机或云端';return;}
   let confirmed=remote;

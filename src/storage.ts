@@ -10,6 +10,12 @@ export async function writeStore(key:string,value:unknown):Promise<void>{
  // 原生 storage 事件只通知其他页面；同一页面也需在配置成功落盘后立即刷新桌面。
  if(typeof window!=='undefined')window.dispatchEvent(new CustomEvent('xtab:store-changed',{detail:key}));
 }
+/** 删除旧分区；升级迁移失败时保留原数据，不把删除当成静默成功。 */
+export async function removeStore(key:string):Promise<void>{
+ try{if(globalThis.chrome?.storage?.local){await chrome.storage.local.remove(key);return;}localStorage.removeItem('xtab:'+key);}
+ catch{throw Error('本地配置删除失败，请检查浏览器存储权限。');}
+ if(typeof window!=='undefined')window.dispatchEvent(new CustomEvent('xtab:store-changed',{detail:key}));
+}
 /** 统一订阅同页、跨标签页和扩展后台的落盘通知，页面退出时释放监听。 */
 export function watchStore(changed:(key:string)=>void):()=>void {
  if(globalThis.chrome?.storage?.onChanged){

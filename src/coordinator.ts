@@ -1,11 +1,13 @@
-import {createDesktop,createBootstrapDesktop,validateDesktop,portableDesktop,type Desktop} from './native-model';
+import {createDesktop,validateDesktop,portableDesktop,type Desktop} from './native-model';
 import {readInitConfig,fetchInitConfig,persistInitConfig,normalizeInitConfig,readRuntimeConfig,fetchRuntimeConfig,persistRuntimeConfig,normalizeRuntimeConfig,type InitConfig,type RuntimeConfig} from './init-config';
-import {readStore,writeStore,withStoreLock} from './storage';
+import {readStore,writeStore,removeStore,withStoreLock} from './storage';
 import {api,ApiError,sendSms,login,avatarOf,type Session,type Profile} from './auth';
 import {decideSync,type LocalDocument,type Remote} from './sync';
 import {syncNotes,withoutNotes,noteRows,markChanges,stable,desktopChanged} from './notes-sync';
 export interface ViewState {key:string;document:LocalDocument;profile:Profile|null;init?:{ready:boolean;version?:string;error?:string}}
-export type Message={type:'load'|'sync'|'logout'|'sendSms'|'login'|'save'|'import'|'resolve'|'importGuest'|'avatar'|'recover'|'init'|'applyInit'|'applyCatalog';key?:string;version?:number;desktop?:Desktop;config?:InitConfig;catalogConfig?:RuntimeConfig;account?:string;secret?:string;mode?:'password'|'sms';choice?:'local'|'cloud';avatar?:string|null;automatic?:boolean;startup?:boolean;localOnly?:boolean;baseline?:Desktop};
+export type Message={type:'load'|'sync'|'logout'|'sendSms'|'login'|'save'|'import'|'resolve'|'avatar'|'recover'|'init'|'applyInit'|'applyCatalog';key?:string;version?:number;desktop?:Desktop;config?:InitConfig;catalogConfig?:RuntimeConfig;account?:string;secret?:string;mode?:'password'|'sms';choice?:'local'|'cloud';avatar?:string|null;automatic?:boolean;startup?:boolean;localOnly?:boolean;force?:boolean;baseline?:Desktop};
+/** 访客与登录账号共用同一份本机配置；账号只决定云端同步对象。 */
+const LOCAL_KEY='guest';
 let queue:Promise<unknown>=Promise.resolve();let debounce:ReturnType<typeof setTimeout>|undefined;let openedKey:string|undefined;
 /** 服务端初始化配置只成功缓存一次；失败保留骨架桌面并允许重试。 */
 let initConfig:InitConfig|undefined,initLoading=false,initError='',initRetryAt=0;
@@ -17,9 +19,10 @@ function enqueue(message:Message):Promise<ViewState>{const result=queue.then(()=
 /** 已落盘的当前版本缓存只读直出，不等待其他页面或后台正在执行的慢网络请求。 */
 export async function dispatch(message:Message):Promise<ViewState>{
  if(message.type==='load'&&message.localOnly){
-  const session=await readStore<Session|null>('session'),key=session?'user:'+session.profile.userId:'guest';
-  const document=await readStore<LocalDocument>(key);
-  if(document?.snapshot.schemaVersion===2&&!document.seed){
+  const session=await readStore<Session|null>('session'),key=session?'user:'+session.profile.userId:LOCAL_KEY;
+  const document=await readStore<LocalDocument>(LOCAL_KEY);
+  // 旧账号分区存在时交给队列完成一次性迁移；其余只读缓存立即返回。
+  if(document?.snapshot.schemaVersion===2&&!document.seed&&!(session&&await readStore<LocalDocument>('user:'+session.profile.userId))){
    await restoreConfig();
    return view({key,document,profile:session?.profile??null});
   }
@@ -27,30 +30,47 @@ export async function dispatch(message:Message):Promise<ViewState>{
  // 创建、升级迁移和骨架替换涉及写入，继续通过同一队列和跨页锁保护。
  return enqueue(message);
 }
-/** 为访客及每个用户读取独立桌面分区；首次启动使用服务端配置，未就绪时先给骨架。 */
-async function context():Promise<ViewState&{session?:Session}>{const session=await readStore<Session|null>('session');const key=session?'user:'+session.profile.userId:'guest';await restoreConfig();let document=await readStore<LocalDocument>(key);if(document&&Number(document.snapshot.schemaVersion)===1){await writeStore('legacy:'+key,document);document.snapshot=validateDesktop(document.snapshot);document.version++;document.dirty=true;await writeStore(key,document);}if(!document){document={snapshot:validateDesktop(session?createBootstrapDesktop():createDesktop()),version:0,baseRevision:0,dirty:false,seed:!!session||!initConfig};await writeStore(key,document);}return {key,document,profile:session?.profile??null,session:session??undefined};}
+/** 读取唯一本机配置；升级时把当前账号的旧分区迁移过来，并为主页与账号提供独立公开 key。 */
+async function context(migrate=true):Promise<ViewState&{session?:Session}>{
+ const session=await readStore<Session|null>('session'),key=session?'user:'+session.profile.userId:LOCAL_KEY;
+ await restoreConfig();
+ let document=await readStore<LocalDocument>(LOCAL_KEY),adopted=false,changed=false;
+ if(migrate&&session){
+  const legacy=await readStore<LocalDocument>(key);
+  if(legacy){
+   // 旧版登录用户实际看到的是账号分区，迁移时把原访客配置保留为恢复副本。
+   if(document&&stable(document.snapshot)!==stable(legacy.snapshot))legacy.backup=validateDesktop(document.snapshot);
+   document=legacy;adopted=true;
+  }
+ }
+ if(document&&Number(document.snapshot.schemaVersion)===1){await writeStore('legacy:'+key,document);document.snapshot=validateDesktop(document.snapshot);document.version++;document.dirty=true;changed=true;}
+ if(!document){document={snapshot:validateDesktop(createDesktop()),version:0,baseRevision:0,dirty:false,seed:!initConfig};await writeStore(LOCAL_KEY,document);}
+ else if(adopted||changed)await writeStore(LOCAL_KEY,document);
+ if(adopted)await removeStore(key);
+ return {key,document,profile:session?.profile??null,session:session??undefined};
+}
 /** 公开状态不包含令牌。 */
 function view(ctx:ViewState):ViewState{const d=ctx.document,n=d.notesSync;return {key:ctx.key,document:{...d,dirty:d.dirty||!!n?.dirty,error:d.error||n?.error,conflict:d.conflict||(n?.conflict?{revision:n.conflict.revision,schemaVersion:2,snapshot:n.conflict.notes?{...d.snapshot,notes:n.conflict.notes}:null,updatedAt:n.conflict.updatedAt||null}:undefined)},profile:ctx.profile,init:{ready:!!runtimeConfig,version:runtimeConfig?.version,error:initError||undefined}};}
 /** 标记本地修改并保留版本，标签页之间通过 storage 事件刷新。 */
-async function persist(ctx:ViewState):Promise<ViewState>{await writeStore(ctx.key,ctx.document);return view(ctx);}
+async function persist(ctx:ViewState):Promise<ViewState>{await writeStore(LOCAL_KEY,ctx.document);return view(ctx);}
 /** 修改后等待 3 秒再同步，新修改重置计时，只上传最后一次完整设置。 */
 function schedule(key:string):void {clearTimeout(debounce);debounce=setTimeout(()=>{debounce=undefined;void dispatch({type:'sync',key}).catch(()=>undefined);},3000);if(globalThis.chrome?.alarms)void chrome.alarms.create('xtab-sync',{periodInMinutes:1});}
 /** 校验服务端快照完整性，避免错误接口响应覆盖本地桌面。 */
 function remoteValid(value:Remote,local?:LocalDocument):Remote {if(!value||!Number.isSafeInteger(value.revision)||value.revision<0||![1,2].includes(value.schemaVersion)||(value.revision>0&&!value.snapshot&&!(value.unchanged===true&&local&&value.revision===local.baseRevision&&value.md5===local.cloudMd5&&typeof value.md5==='string'&&/^[a-f0-9]{32}$/.test(value.md5))))throw Error('云端桌面响应无效');if(value.snapshot)value.snapshot=validateDesktop(value.snapshot);return value;}
-/** 只有缺少桌面的访客获取默认桌面；其余场景仅补组件目录，不参与用户配置同步。 */
+/** 唯一本机配置仍是骨架时补取默认桌面；已有配置只补组件目录。 */
 function startInit(ctx:ViewState):void{
- const defaults=!ctx.profile&&!!ctx.document.seed;
+ const defaults=!!ctx.document.seed;
  if((defaults?initConfig:runtimeConfig)||initLoading||Date.now()<initRetryAt)return;
  initLoading=true;
  void(async()=>{try{if(defaults){const config=await fetchInitConfig();await dispatch({type:'applyInit',config});}else{const catalogConfig=await fetchRuntimeConfig();await dispatch({type:'applyCatalog',catalogConfig});}}catch(error){initError=error instanceof Error?error.message:'初始化配置加载失败';initRetryAt=Date.now()+30000;}finally{initLoading=false;}})();
 }
-/** 首次启动配置到达后替换未编辑的骨架桌面；已有桌面只更新配置缓存。 */
+/** 首次启动配置到达后替换未编辑的骨架桌面；已有桌面或真实编辑只更新配置缓存。 */
 async function applyInit(ctx:ViewState&{session?:Session},config:InitConfig):Promise<ViewState>{
  const normalized=normalizeInitConfig(config);
  await persistInitConfig(normalized);
  initConfig=normalized;runtimeConfig=normalized;initError='';initRetryAt=0;
- // 访客请求返回时可能已经登录；默认配置永远不能替换用户分区。
- if(!ctx.session&&ctx.document.seed){
+ // 单一本机配置仍标记为未初始化时才应用默认值；真实编辑会先清除 seed。
+ if(ctx.document.seed){
   ctx.document.snapshot=validateDesktop(normalized.desktop);
   ctx.document.version++;ctx.document.dirty=false;ctx.document.localSavedAt=new Date().toISOString();
   delete ctx.document.seed;
@@ -59,23 +79,23 @@ async function applyInit(ctx:ViewState&{session?:Session},config:InitConfig):Pro
  return view(ctx);
 }
 /** 同步时先检查云端版本；异常只改变状态，保留用户本地数据。 */
-async function synchronize(ctx:Awaited<ReturnType<typeof context>>,choice?:'local'|'cloud'):Promise<ViewState>{if(!ctx.session||ctx.document.authExpired)return view(ctx);const d=ctx.document,beforeSync=validateDesktop(ctx.document.snapshot);
- // 便签冲突只作用于便签，桌面冲突只作用于布局，不能用同一次选择覆盖无关内容。
+async function synchronize(ctx:Awaited<ReturnType<typeof context>>,choice?:'local'|'cloud',login=false):Promise<ViewState>{if(!ctx.session||ctx.document.authExpired)return view(ctx);const d=ctx.document,beforeSync=validateDesktop(ctx.document.snapshot);
+ // 便签冲突只作用于便签，桌面冲突只作用于布局，不能用同一次选择覆盖无关数据。
  const notesChoice=choice&&!d.conflict&&d.notesSync?.conflict?choice:undefined;
  const desktopChoice=notesChoice?undefined:choice;
- const query=!desktopChoice&&d.cloudMd5&&d.notesSync?.initialized?{knownMd5:d.cloudMd5,knownRevision:String(d.baseRevision)}:undefined;
+ // 登录换号时不能沿用上一账号的云端摘要基线，必须读取完整快照。
+ const query=!login&&!desktopChoice&&d.cloudMd5&&d.notesSync?.initialized?{knownMd5:d.cloudMd5,knownRevision:String(d.baseRevision)}:undefined;
  const call=(body?:unknown,params?:Record<string,string>)=>api<Remote>('/app/xtab/desktop',ctx.session!.token,body,params);
  let notesAttempted=false;
  try{
-  const remote=remoteValid(await call(undefined,query),d);
-  // 兼容后端尚未更新或初始化失败：保留骨架并提示重试，绝不把它上传为用户配置。
-  if(remote.revision===0&&d.seed&&!d.dirty)throw Error('用户桌面尚未初始化，请稍后重试');
-  // 先把旧云端正文交给独立接口，确认后才允许剥离桌面正文。
-  notesAttempted=true;await syncNotes(d,ctx.session.token,remote.snapshot?noteRows(remote.snapshot):[],notesChoice);
+  const remote=remoteValid(await call(undefined,query),d),emptyCloud=remote.revision===0;
+  // 登录动作以云端为准：云端有配置就覆盖本机；云端为空时只有真实编辑才上传，未编辑的默认配置保持本机。
+  notesAttempted=true;await syncNotes(d,ctx.session.token,remote.snapshot?noteRows(remote.snapshot):[],notesChoice,login&&!emptyCloud);
   await persist(ctx);
-  // 管理员的云端桌面就是默认初始化配置：云端为空时不自动上传尚未编辑的本地骨架，避免把默认配置冲成空桌面。
-  const adminOwner=ctx.profile?.userId==='super-admin';
-  let action=remote.revision===0&&d.baseRevision===0?((adminOwner||d.seed)&&!d.dirty?'idle':'push'):decideSync(d,remote.revision);
+  let action:'push'|'pull'|'conflict'|'idle';
+  if(login)action=emptyCloud?(d.dirty?'push':'idle'):'pull';
+  else if(remote.revision===0&&d.baseRevision===0)action=d.dirty?'push':'idle';
+  else action=decideSync(d,remote.revision);
   if(desktopChoice){d.backup=validateDesktop(d.snapshot);if(desktopChoice==='cloud'&&!remote.snapshot)throw Error('云端尚无桌面，不能替换本地数据');action=desktopChoice==='local'?'push':'pull';}
   if(action==='conflict'){d.conflict=remote;d.error='检测到其他设备的修改，请选择要保留的版本';}
   else if(action==='pull'){
@@ -98,14 +118,26 @@ async function synchronize(ctx:Awaited<ReturnType<typeof context>>,choice?:'loca
  return persist(ctx);
 }
 /** 执行限定命令，任何页面传入的账号分区必须与当前会话一致。 */
-async function handle(m:Message):Promise<ViewState>{let ctx=await context();
+async function handle(m:Message):Promise<ViewState>{
+ // 登录先切换会话再读取唯一本机配置；这个时机不能迁移旧账号分区，否则会跳过当前访客内容。
+ if(m.type==='login'){
+  const session=await login(m.mode??'password',m.account??'',m.secret??'');
+  await writeStore('session',session);
+  const ctx=await context(false);
+  openedKey=ctx.key;delete ctx.document.authExpired;
+  // 新账号重新建立同步基线；真实编辑保留，云端有配置时由登录同步直接覆盖。
+  ctx.document.baseRevision=0;delete ctx.document.cloudMd5;delete ctx.document.conflict;delete ctx.document.error;delete ctx.document.notesSync;
+  startInit(ctx);schedule(ctx.key);
+  return synchronize(ctx,undefined,true);
+ }
+ let ctx=await context();
  // 账号面板或定时器可能来自旧会话，不能将其命令套用到新账号。
- if(['sync','resolve','importGuest','logout','recover'].includes(m.type)&&m.key!==undefined&&m.key!==ctx.key)throw Error('账号已切换，请重新打开账号面板');
- if(['resolve','importGuest'].includes(m.type)&&m.version!==ctx.document.version)throw Error('桌面已在另一标签页更新，请重新打开账号面板后重试');
+ if(['sync','resolve','logout','recover'].includes(m.type)&&m.key!==undefined&&m.key!==ctx.key)throw Error('账号已切换，请重新打开账号面板');
+ if(m.type==='resolve'&&m.version!==ctx.document.version)throw Error('桌面已在另一标签页更新，请重新打开账号面板后重试');
  // 首帧只恢复本地数据；宿主收到桌面绘制通知后才启动配置补取和云同步。
- if(m.type==='load'){if(!m.localOnly){if(m.startup||openedKey!==ctx.key){openedKey=ctx.key;if(ctx.session&&!ctx.document.authExpired)schedule(ctx.key);}startInit(ctx);}return !ctx.session&&initConfig&&ctx.document.seed?await applyInit(ctx,initConfig):view(ctx);}
+ if(m.type==='load'){if(!m.localOnly){if(m.startup||openedKey!==ctx.key){openedKey=ctx.key;if(ctx.session&&!ctx.document.authExpired)schedule(ctx.key);}startInit(ctx);}return initConfig&&ctx.document.seed?await applyInit(ctx,initConfig):view(ctx);}
  // 初始化配置只在本地缓存为空时请求；手动重试立即清空退避时间。
- if(m.type==='init'){initError='';initRetryAt=0;startInit(ctx);return !ctx.session&&initConfig&&ctx.document.seed?await applyInit(ctx,initConfig):view(ctx);}
+ if(m.type==='init'){initError='';initRetryAt=0;startInit(ctx);return initConfig&&ctx.document.seed?await applyInit(ctx,initConfig):view(ctx);}
  if(m.type==='applyInit'){if(!m.config)throw Error('缺少初始化配置');return applyInit(ctx,m.config);}
  // 组件目录响应只更新运行资料，不改变桌面、版本或 dirty 标记。
  if(m.type==='applyCatalog'){const config=normalizeRuntimeConfig(m.catalogConfig);await persistRuntimeConfig(config);runtimeConfig=config;initError='';initRetryAt=0;return view(ctx);}
@@ -124,10 +156,23 @@ async function handle(m:Message):Promise<ViewState>{let ctx=await context();
  // 后台定时补偿和恢复网络不能打断正在等待的编辑防抖；手动同步仍可立即执行。
  if(m.type==='sync'){if(m.automatic&&debounce)return view(ctx);return synchronize(ctx);}
  if(m.type==='resolve'){if(m.key!==ctx.key)throw Error('账号已切换');if(!m.choice)throw Error('请选择保留版本');return synchronize(ctx,m.choice);}
- if(m.type==='login'){const session=await login(m.mode??'password',m.account??'',m.secret??'');await writeStore('session',session);ctx=await context();openedKey=ctx.key;delete ctx.document.authExpired;startInit(ctx);schedule(ctx.key);return synchronize(ctx);}
  if(m.type==='sendSms'){await sendSms(m.account??'');return view(ctx);}
- if(m.type==='logout'){clearTimeout(debounce);debounce=undefined;if(ctx.session)try{await api('/app/auth/logout',ctx.session.token,{});}catch{/* 离线退出仍清除本地会话。 */}await writeStore('session',null);openedKey='guest';return view(await context());}
- if(m.type==='importGuest'){if(!ctx.session)throw Error('请先登录');const guest=await readStore<LocalDocument>('guest');if(!guest)throw Error('没有可导入的访客桌面');ctx.document.backup=validateDesktop(ctx.document.snapshot);markChanges(ctx.document,guest.snapshot);ctx.document.snapshot=validateDesktop(guest.snapshot);ctx.document.version++;delete ctx.document.seed;ctx.document.localSavedAt=new Date().toISOString();await persist(ctx);return synchronize(ctx);}
+ if(m.type==='logout'){
+  clearTimeout(debounce);debounce=undefined;
+  const dirty=!!ctx.document.dirty||!!ctx.document.notesSync?.dirty;
+  // 退出前先上传未同步修改；失败保留登录状态，由账号面板二次确认后强制退出。
+  if(!m.force&&ctx.session&&!ctx.document.authExpired&&dirty){
+   const synced=await synchronize(ctx);
+   if(!ctx.document.authExpired&&(synced.document.dirty||synced.document.conflict||synced.document.error))throw Error('仍有未上传的修改，已保留本机配置；请联网或处理冲突后重试，或强制退出');
+  }
+  if(ctx.session)try{await api('/app/auth/logout',ctx.session.token,{});}catch{/* 离线退出仍清除本地会话。 */}
+  await writeStore('session',null);
+  // 退出后不保留账号内容：清空同步元数据并恢复默认桌面；默认配置缺失时由下次启动补取。
+  ctx.document={snapshot:validateDesktop(createDesktop()),version:ctx.document.version+1,baseRevision:0,dirty:false,seed:!initConfig,localSavedAt:new Date().toISOString()};
+  await writeStore(LOCAL_KEY,ctx.document);
+  delete ctx.session;ctx.profile=null;ctx.key=LOCAL_KEY;openedKey=LOCAL_KEY;
+  return view(ctx);
+ }
  // 头像属于账号资料：只改调用者自己，成功后同步本地会话，避免下次打开面板又显示旧头像。
  if(m.type==='avatar'){if(!ctx.session)throw Error('请先登录');const value=m.avatar??'';await api('/app/auth/avatar',ctx.session.token,{avatar:value});const profile={...ctx.session.profile,avatar:avatarOf(value)};await writeStore('session',{...ctx.session,profile});return view({...ctx,profile});}
  throw Error('不支持的操作');

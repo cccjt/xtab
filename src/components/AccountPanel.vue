@@ -7,7 +7,7 @@ import {avatarPresets,findPreset} from '../avatar-presets';
 import {shrinkAvatar} from '../avatar-image';
 import type {ViewState,Message} from '../coordinator';
 const props=defineProps<{state:ViewState;prepare?:()=>Promise<void>}>();const emit=defineEmits<{busy:[value:boolean];state:[state:ViewState];export:[]}>();
-const mode=ref<'password'|'sms'>('password');const account=ref('');const secret=ref('');const busy=ref(false);const error=ref('');const sent=ref(false),remaining=ref(0);let countdown:ReturnType<typeof setInterval>|undefined,active=true;
+const mode=ref<'password'|'sms'>('password');const account=ref('');const secret=ref('');const busy=ref(false);const error=ref('');const forceLogout=ref(false);const sent=ref(false),remaining=ref(0);let countdown:ReturnType<typeof setInterval>|undefined,active=true;
 const editingAvatar=ref(false),fileInput=ref<HTMLInputElement>();
 const needsLogin=computed(()=>!props.state.profile||props.state.document.authExpired);
 // 切换分类或关闭设置时清空敏感输入并释放计时器，忽略已卸载页面的异步结果。
@@ -32,10 +32,10 @@ function pickFile(){fileInput.value?.click();}
 // 云端状态与最近同步时间合并为一行说明，减少重复的两段式文案。
 const syncTitle=computed(()=>{const d=props.state.document;return d.conflict?'需要处理同步冲突':d.error?'暂未同步':d.dirty?'已保存，等待自动同步':'已同步到云端';});
 const syncDetail=computed(()=>{const d=props.state.document;return d.error||(d.lastSynced?'最近同步 '+new Date(d.lastSynced).toLocaleString('zh-CN'):'设置修改后会自动同步到云端');});
-// 本机保存行统一标题，说明里区分账号配置与访客配置，并给出最近保存时间。
-const localDetail=computed(()=>{const prefix=props.state.profile?'当前账号配置':'访客配置';const saved=props.state.document.localSavedAt;return prefix+(saved?' · 最近保存 '+new Date(saved).toLocaleString('zh-CN'):' · 设置修改后自动保存在此浏览器');});
+// 本机保存行只说明唯一一份配置的落盘情况与最近保存时间。
+const localDetail=computed(()=>{const saved=props.state.document.localSavedAt;return '本机配置'+(saved?' · 最近保存 '+new Date(saved).toLocaleString('zh-CN'):' · 设置修改后自动保存在此浏览器');});
 /** 账号操作完成后由父级刷新桌面，失败时保持输入和当前数据。 */
-async function run(message:Message){if(busy.value)return;busy.value=true;emit('busy',true);error.value='';try{await props.prepare?.();if(!active)return;const state=await request({...message,key:props.state.key,version:props.state.document.version});if(!active)return;emit('state',state);if(message.type==='login')secret.value='';if(message.type==='sendSms')startCountdown();}catch(e){error.value=e instanceof Error?e.message:'请求失败';}finally{busy.value=false;emit('busy',false);}}
+async function run(message:Message){if(busy.value)return;busy.value=true;emit('busy',true);error.value='';forceLogout.value=false;try{await props.prepare?.();if(!active)return;const state=await request({...message,key:props.state.key,version:props.state.document.version});if(!active)return;emit('state',state);if(message.type==='login')secret.value='';if(message.type==='sendSms')startCountdown();}catch(e){error.value=e instanceof Error?e.message:'请求失败';if(message.type==='logout')forceLogout.value=true;}finally{busy.value=false;emit('busy',false);}}
 /** 根据用户选择的登录方式提交表单。 */
 function submit(){try{validateLogin(mode.value,account.value,secret.value);void run({type:'login',mode:mode.value,account:account.value,secret:secret.value});}catch(e){error.value=(e as Error).message;}}
 /** 发码由服务器统一限流，客户端不自行生成验证码。 */
@@ -88,7 +88,13 @@ function resolve(choice:'local'|'cloud'){void run({type:'resolve',key:props.stat
       <p class="card-note">支持 JPG、PNG、WebP，选图后自动裁成正方形并压缩，保存到账号后多设备一致。</p>
       <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden @change="onFile">
      </div>
-     <p class="card-note">退出后恢复访客桌面，此账号的本地配置继续保留。</p>
+     <p class="card-note">退出后会清空本机配置并恢复默认桌面；未同步的修改会先尝试上传。</p>
+     <!-- 同步失败时保留登录状态，二次确认后才丢弃未上传编辑并强制退出。 -->
+     <div v-if="forceLogout" class="notice">
+      <p>仍有未上传的修改。强制退出会丢弃这些本机修改。</p>
+      <div class="button-row"><button type="button" :disabled="busy" @click="run({type:'logout',force:true})">强制退出</button></div>
+      <button type="button" class="text-button" :disabled="busy" @click="forceLogout=false">取消</button>
+     </div>
     </template>
     <!-- 普通用户登录复用现有密码及短信接口，不模拟成功。 -->
     <template v-else>
@@ -101,7 +107,7 @@ function resolve(choice:'local'|'cloud'){void run({type:'resolve',key:props.stat
      </form>
      <p v-if="mode==='sms'" class="card-note">首次短信验证将自动注册账号。</p>
      <p v-else-if="account.trim()&&!/^1[3-9]\d{9}$/.test(account.trim())" class="card-note">管理员账号登录后，保存的桌面将作为新用户的默认配置（便签、待办等个人内容不会下发）。</p>
-     <button v-if="state.document.authExpired" class="text-button" :disabled="busy" @click="run({type:'logout'})">退出账号，返回访客桌面</button>
+     <button v-if="state.document.authExpired" class="text-button" :disabled="busy" @click="run({type:'logout'})">退出账号，恢复默认桌面</button>
     </template>
    </div>
   </section>
@@ -114,16 +120,10 @@ function resolve(choice:'local'|'cloud'){void run({type:'resolve',key:props.stat
      <div class="row-text"><strong>{{syncTitle}}</strong><p>{{syncDetail}}</p></div>
      <button type="button" class="row-action" :disabled="busy" @click="run({type:'sync'})"><RefreshCw :size="14" :class="{spin:busy}"/>{{busy?'同步中':'立即同步'}}</button>
     </div>
-    <!-- 本机保存行说明配置落点，未登录时也明确访客数据只在本机。 -->
+    <!-- 本机只保留一份配置，登录状态只决定是否与云端同步。 -->
     <div class="setting-row">
      <span class="row-icon" aria-hidden="true"><HardDrive :size="18"/></span>
      <div class="row-text"><strong>本机保存</strong><p>{{localDetail}}</p></div>
-    </div>
-    <!-- 导入访客桌面与备份入口同风格，导入前保留当前桌面副本。 -->
-    <div v-if="!needsLogin" class="setting-row">
-     <span class="row-icon" aria-hidden="true"><Download :size="18"/></span>
-     <div class="row-text"><strong>导入访客桌面</strong><p>账号与访客数据分开保存，导入前会保留当前桌面副本。</p></div>
-     <button type="button" class="row-action" :disabled="busy" @click="run({type:'importGuest'})">导入</button>
     </div>
    </div>
    <!-- 冲突处理沿用独立区块，替换前自动保留本地恢复副本。 -->
@@ -133,7 +133,7 @@ function resolve(choice:'local'|'cloud'){void run({type:'resolve',key:props.stat
     <div class="button-row"><button :disabled="busy" @click="resolve('local')">使用本机</button><button :disabled="busy||!state.document.conflict.snapshot" @click="resolve('cloud')">使用云端</button></div>
     <button class="text-button" @click="emit('export')"><Download :size="14"/>先导出本机备份</button>
    </div>
-   <p v-if="needsLogin" class="group-note">{{state.document.authExpired?'重新登录后可继续同步当前账号桌面。':'访客配置只保存在本机，登录后可使用云同步。'}}</p>
+   <p v-if="needsLogin" class="group-note">{{state.document.authExpired?'重新登录后可继续同步账号桌面。':'未登录时配置只保存在本机，登录后与云端同步。'}}</p>
   </section>
   <p v-if="error" class="form-error" role="alert">{{error}}</p>
  </div>
