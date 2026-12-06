@@ -1,6 +1,6 @@
-import {_ as h} from './vendor-vue-QiEyXJYV.js?v=mxboipiw';
-import IconSettings from './icon-D1J0ceWc.js?v=mxboipiw';
-import OpenSettings from './open-CuzRWda0.js?v=mxboipiw';
+import {_ as h} from './vendor-vue-QiEyXJYV.js?v=mxbpfyjc';
+import IconSettings from './icon-D1J0ceWc.js?v=mxbpfyjc';
+import OpenSettings from './open-CuzRWda0.js?v=mxbpfyjc';
 
 /** 图标页合并打开方式，原图标设置与数据绑定全部保留。 */
 export default {

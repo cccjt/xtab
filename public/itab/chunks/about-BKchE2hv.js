@@ -1,4 +1,4 @@
-import {_ as h} from './vendor-vue-QiEyXJYV.js?v=mxboipiw';
+import {_ as h} from './vendor-vue-QiEyXJYV.js?v=mxbpfyjc';
 
 // 产品介绍与设置页保持相同排版，不在界面暴露实现和构建细节。
 export default {

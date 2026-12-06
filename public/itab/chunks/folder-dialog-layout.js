@@ -1,6 +1,6 @@
-import {s as ref,b as watch,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=mxboipiw';
-import {i as grid} from './globStorageState-Ci2MglOw.js?v=mxboipiw';
-import {folderDialogLayout} from './icon-size.js?v=mxboipiw';
+import {s as ref,b as watch,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=mxbpfyjc';
+import {i as grid} from './globStorageState-Ci2MglOw.js?v=mxbpfyjc';
+import {folderDialogLayout} from './icon-size.js?v=mxbpfyjc';
 
 /** 跟随文件夹实际内容区变化，组件使用独立跨度而非统一单格。 */
 export function useFolderLayout(root){

@@ -1,6 +1,6 @@
-import {_ as h} from './vendor-vue-QiEyXJYV.js?v=mxboipiw';
-import TimeSettings from './time-DerGsqWw.js?v=mxboipiw';
-import SearchSettings from './search-CVdFS_gd.js?v=mxboipiw';
+import {_ as h} from './vendor-vue-QiEyXJYV.js?v=mxbpfyjc';
+import TimeSettings from './time-DerGsqWw.js?v=mxbpfyjc';
+import SearchSettings from './search-CVdFS_gd.js?v=mxbpfyjc';
 
 /** 桌面外观包含时间与搜索栏；壁纸设置已独立成页。 */
 export default {
