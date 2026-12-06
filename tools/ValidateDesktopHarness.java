@@ -1,5 +1,5 @@
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ycwlsoft.home.account.service.impl.XtabDesktopServiceImpl;
+import com.ycwlsoft.home.xtab.service.impl.XtabDesktopServiceImpl;
 import com.ycwlsoft.home.common.web.ApiException;
 import java.lang.reflect.*;
 import java.util.*;
@@ -26,7 +26,7 @@ public class ValidateDesktopHarness {
             VALID.replace("\"todos\":[]","\"todos\":[],\"date\":\"2026-02-31\""),
             VALID.replace("\"wallpaper\":\"alpine\"","\"wallpaper\":\"alpine\",\"token\":\"must-not-sync\"")
         )){try{validate.invoke(service,parse(invalid));throw new AssertionError("不应接受畸形快照");}catch(InvocationTargetException e){if(!(e.getCause() instanceof ApiException failure)||failure.getStatus()!=400)throw e;}checked++;}
-        var nativeClass=Class.forName("com.ycwlsoft.home.account.service.impl.XtabNativeSnapshotValidator");
+        var nativeClass=Class.forName("com.ycwlsoft.home.xtab.service.impl.XtabNativeSnapshotValidator");
         var nativeValidate=nativeClass.getDeclaredMethod("validate",Map.class,ObjectMapper.class);nativeValidate.setAccessible(true);
         String nativeJson=java.nio.file.Files.readString(java.nio.file.Path.of(args.length>0?args[0]:"../ycwlsoft-java/xtab/src/main/resources/xtab/default-desktop.json"));
         nativeValidate.invoke(null,parse(nativeJson),JSON);checked++;

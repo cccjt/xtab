@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-06 19:59:17 [docs] 同步服务端 xTab 持久化目录说明
+
+- 后端把初始化配置、自定义壁纸与备忘录统一落到容器 `/app/xtab`（宿主 `${REMOTE_PATH}/xtab` 挂载），外部同名配置优先、缺失回退镜像内置资源。
+- 更新 README 与 `docs/backend-api.md` 的配置来源说明，客户端行为与接口结构不变。
+- 顺带修正 `tools/ValidateDesktopHarness.java` 的过期包名（Xtab 模块独立后类已迁到 `xtab.service.impl`），可重新运行，19 项通过。
+
 ## 2026-12-06 19:52:07 [feat] 自有接口统一携带客户端渠道请求头
 
 - 需求：API 请求增加请求头，告知服务端当前客户端是网页版还是哪个浏览器的扩展。
