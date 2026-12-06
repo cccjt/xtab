@@ -54,7 +54,9 @@ async function synchronize(ctx:Awaited<ReturnType<typeof context>>,choice?:'loca
   // 先把旧云端正文交给独立接口，确认后才允许剥离桌面正文。
   notesAttempted=true;await syncNotes(d,ctx.session.token,remote.snapshot?noteRows(remote.snapshot):[],notesChoice);
   await persist(ctx);
-  let action=remote.revision===0&&d.baseRevision===0?'push':decideSync(d,remote.revision);
+  // 管理员的云端桌面就是默认初始化配置：云端为空时不自动上传尚未编辑的本地骨架，避免把默认配置冲成空桌面。
+  const adminOwner=ctx.profile?.userId==='super-admin';
+  let action=remote.revision===0&&d.baseRevision===0?(adminOwner&&!d.dirty?'idle':'push'):decideSync(d,remote.revision);
   if(desktopChoice){d.backup=validateDesktop(d.snapshot);if(desktopChoice==='cloud'&&!remote.snapshot)throw Error('云端尚无桌面，不能替换本地数据');action=desktopChoice==='local'?'push':'pull';}
   if(action==='conflict'){d.conflict=remote;d.error='检测到其他设备的修改，请选择要保留的版本';}
   else if(action==='pull'){
