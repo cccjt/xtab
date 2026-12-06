@@ -25,6 +25,10 @@ function layoutContent(snapshot:Desktop):Desktop {
  for(const key of ['notesEnableV2','isNotesInited','showAddIconFlag'])delete value.storage[key];
  return value;
 }
+/** 判断真实桌面编辑，供宿主跳过初始化自动捕获，并识别旧的无编辑恢复记录。 */
+export function desktopChanged(before:Desktop,after:Desktop):boolean {
+ return notesChanged(before,after)||stable(layoutContent(before))!==stable(layoutContent(after));
+}
 /** 所有修改入口使用同一规则，备忘录编辑不把桌面布局标记为待上传。 */
 export function markChanges(document:LocalDocument,next:Desktop):void {
  if(notesChanged(document.snapshot,next)){document.notesSync??={initialized:false,baseRevision:0,dirty:false};document.notesSync.dirty=true;}

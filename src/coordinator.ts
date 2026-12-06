@@ -3,7 +3,7 @@ import {readInitConfig,fetchInitConfig,persistInitConfig,normalizeInitConfig,rea
 import {readStore,writeStore,withStoreLock} from './storage';
 import {api,ApiError,sendSms,login,avatarOf,type Session,type Profile} from './auth';
 import {decideSync,type LocalDocument,type Remote} from './sync';
-import {syncNotes,withoutNotes,noteRows,markChanges,stable} from './notes-sync';
+import {syncNotes,withoutNotes,noteRows,markChanges,stable,desktopChanged} from './notes-sync';
 export interface ViewState {key:string;document:LocalDocument;profile:Profile|null;init?:{ready:boolean;version?:string;error?:string}}
 export type Message={type:'load'|'sync'|'logout'|'sendSms'|'login'|'save'|'import'|'resolve'|'importGuest'|'avatar'|'recover'|'init'|'applyInit'|'applyCatalog';key?:string;version?:number;desktop?:Desktop;config?:InitConfig;catalogConfig?:RuntimeConfig;account?:string;secret?:string;mode?:'password'|'sms';choice?:'local'|'cloud';avatar?:string|null;automatic?:boolean;startup?:boolean;localOnly?:boolean;baseline?:Desktop};
 let queue:Promise<unknown>=Promise.resolve();let debounce:ReturnType<typeof setTimeout>|undefined;let openedKey:string|undefined;
@@ -112,6 +112,8 @@ async function handle(m:Message):Promise<ViewState>{let ctx=await context();
  // 未确认的保存记录仅恢复到原账号及未变化的本地基线；重复恢复已落盘快照是幂等操作。
  if(m.type==='recover'){
   const next=validateDesktop(m.desktop);
+  // 旧版可能把初始化标记记为未确认编辑；没有实际修改时接受当前配置，不恢复旧骨架。
+  if(m.baseline&&!desktopChanged(validateDesktop(m.baseline),next))return view(ctx);
   if(JSON.stringify(next)===JSON.stringify(ctx.document.snapshot))return view(ctx);
   if(m.key!==ctx.key||(m.version!==ctx.document.version&&JSON.stringify(validateDesktop(m.baseline))!==JSON.stringify(ctx.document.snapshot)))throw Error('待恢复的设置与当前桌面不同，恢复记录已保留，请先导出');
   ctx.document.backup=validateDesktop(ctx.document.snapshot);markChanges(ctx.document,next);ctx.document.snapshot=next;ctx.document.version++;if(ctx.document.dirty||ctx.document.notesSync?.dirty)delete ctx.document.seed;ctx.document.localSavedAt=new Date().toISOString();
