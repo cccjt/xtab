@@ -1,16 +1,16 @@
-import {_ as h,ae as asyncComponent,s as ref,v as unmounted,n as mounted} from './vendor-vue-QiEyXJYV.js?v=mxboaymd';
-import {refreshWeather} from './weather-controller.js?v=mxboaymd';
-import {_ as preload} from './preload-helper-Bj79fh9f.js?v=mxboaymd';
-import {setDialogApp} from './global-DJKr6lOz.js?v=mxboaymd';
-import {contentSize} from './icon-size.js?v=mxboaymd';
-import {u as useWeather} from './preview-tKMRTAj7.js?v=mxboaymd';
-import {l as storage} from './globStorageState-Ci2MglOw.js?v=mxboaymd';
-import {cityShape} from './itab-weather-model.js?v=mxboaymd';
-import WidgetMoveHandle from './widget-move-handle.js?v=mxboaymd';
+import {_ as h,ae as asyncComponent,s as ref,v as unmounted,n as mounted} from './vendor-vue-QiEyXJYV.js?v=mxboipiw';
+import {refreshWeather} from './weather-controller.js?v=mxboipiw';
+import {_ as preload} from './preload-helper-Bj79fh9f.js?v=mxboipiw';
+import {setDialogApp} from './global-DJKr6lOz.js?v=mxboipiw';
+import {contentSize} from './icon-size.js?v=mxboipiw';
+import {u as useWeather} from './preview-tKMRTAj7.js?v=mxboipiw';
+import {l as storage} from './globStorageState-Ci2MglOw.js?v=mxboipiw';
+import {cityShape} from './itab-weather-model.js?v=mxboipiw';
+import WidgetMoveHandle from './widget-move-handle.js?v=mxboipiw';
 
-const Weather=asyncComponent(()=>preload(()=>import('./icon-1sUqpUZr.js?v=mxboaymd'),['assets/icon-DOYfpMb0.css?v=mxboaymd']));
+const Weather=asyncComponent(()=>preload(()=>import('./icon-1sUqpUZr.js?v=mxboipiw'),['assets/icon-DOYfpMb0.css?v=mxboipiw']));
 // 卡片与详情共用局部样式，不依赖先打开详情才能修正预报布局。
-if(!document.querySelector('link[data-weather-detail]')){const link=document.createElement('link');link.rel='stylesheet';link.href='/itab/assets/xtab-weather.css?v=mxboaymd';link.dataset.weatherDetail='';document.head.append(link);}
+if(!document.querySelector('link[data-weather-detail]')){const link=document.createElement('link');link.rel='stylesheet';link.href='/itab/assets/xtab-weather.css?v=mxboipiw';link.dataset.weatherDetail='';document.head.append(link);}
 export default {props:{data:Object,preview:Boolean},setup(props){
  const anchor=ref(),hovered=ref(false);
  // 首次回到原版时沿用旧组件保存的城市，不覆盖已经在原版选定的城市或原始数据。
