@@ -1,6 +1,6 @@
-import {J as h,s as ref,b as watch,f as mounted,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=mxbrxtzx';
-import {i as grid} from './globStorageState-Ci2MglOw.js?v=mxbrxtzx';
-import {parseSize,measureSizeLimits,layoutBounds,fitLayout} from './icon-size.js?v=mxbrxtzx';
+import {J as h,s as ref,b as watch,f as mounted,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=mxbvg4vs';
+import {i as grid} from './globStorageState-Ci2MglOw.js?v=mxbvg4vs';
+import {parseSize,measureSizeLimits,layoutBounds,fitLayout} from './icon-size.js?v=mxbvg4vs';
 /** 右键菜单内仅改变当前图标尺寸，复用原版布局及保存事件。 */
 export default {props:{active:String,visible:Boolean,bounds:Object},emits:['resize'],setup(props,{emit}){
  const value=ref(parseSize(props.active)),limits=ref({w:1,h:1});let observer;

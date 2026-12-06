@@ -13,6 +13,37 @@ afterEach(()=>{vi.clearAllTimers();vi.useRealTimers();vi.unstubAllGlobals();});
 /** 构造与现有后端一致的会话形状。 */
 function session(){fixtures.store.set('session',{token:'test-only',profile:{userId:'42',nickname:'测试用户'}});}
 describe('后台协调器',()=>{
+ it('已有同步请求挂起时，刷新仍能直接读取已落盘缓存',async()=>{
+  session();const snapshot=createDesktop();snapshot.navConfig[0].name='慢网络下的缓存';
+  fixtures.store.set('user:42',{snapshot,version:1,baseRevision:1,dirty:false});
+  let release!:(value:unknown)=>void;fixtures.api.mockReturnValue(new Promise(resolve=>{release=resolve;}));
+  const {dispatch}=await import('../src/coordinator');
+  const syncing=dispatch({type:'sync'});
+  await vi.waitFor(()=>expect(fixtures.api).toHaveBeenCalled());
+  let local:any;const reading=dispatch({type:'load',localOnly:true}).then(value=>{local=value;});
+  // 同步一直未返回，只读启动仍须完成。
+  try{await vi.waitFor(()=>expect(local?.document.snapshot.navConfig[0].name).toBe('慢网络下的缓存'),{timeout:100});}
+  finally{release({revision:1,schemaVersion:2,snapshot});await syncing;await reading;}
+ });
+ it('桌面首帧前只读取本地缓存，显示后才启动同步',async()=>{
+  session();const snapshot=createDesktop();snapshot.navConfig[0].name='缓存桌面';
+  fixtures.store.set('user:42',{snapshot,version:1,baseRevision:1,dirty:false});
+  fixtures.api.mockResolvedValue({revision:1,schemaVersion:2,snapshot});
+  const {dispatch}=await import('../src/coordinator');
+  const local=await dispatch({type:'load',localOnly:true});
+  expect(local.document.snapshot.navConfig[0].name).toBe('缓存桌面');
+  await vi.advanceTimersByTimeAsync(10000);expect(fixtures.api).not.toHaveBeenCalled();
+  await dispatch({type:'load',startup:true});await vi.advanceTimersByTimeAsync(3000);
+  expect(fixtures.api).toHaveBeenCalled();
+ });
+ it('缺少初始化缓存也等桌面显示后才请求配置',async()=>{
+  fixtures.store.delete('initConfig');fixtures.api.mockReturnValue(new Promise(()=>{}));
+  const {dispatch}=await import('../src/coordinator');
+  expect((await dispatch({type:'load',localOnly:true})).document.seed).toBe(true);
+  expect(fixtures.api).not.toHaveBeenCalled();
+  await dispatch({type:'load',startup:true});
+  expect(fixtures.api).toHaveBeenCalledWith('/app/xtab/config');
+ });
  it('只改备忘录在 3 秒后只提交独立接口',async()=>{
   session();const snapshot=createDesktop();snapshot.notes=[{id:'memo',title:'测试',content:'原内容'}];
   fixtures.store.set('user:42',{snapshot,version:1,baseRevision:1,dirty:false,notesSync:{initialized:true,baseRevision:1,dirty:false}});

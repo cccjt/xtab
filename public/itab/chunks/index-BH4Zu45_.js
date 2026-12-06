@@ -1,1 +1,1 @@
-import{b as a}from"./index-BXhtDqKR.js?v=mxbrxtzx";import{p as r}from"./vendor-lodash-BL5VrjP4.js?v=mxbrxtzx";const i=a({ariaLabel:String,ariaOrientation:{type:String,values:["horizontal","vertical","undefined"]},ariaControls:String}),o=a=>r(i,a);export{o as u};
+import{b as a}from"./index-BXhtDqKR.js?v=mxbvg4vs";import{p as r}from"./vendor-lodash-BL5VrjP4.js?v=mxbvg4vs";const i=a({ariaLabel:String,ariaOrientation:{type:String,values:["horizontal","vertical","undefined"]},ariaControls:String}),o=a=>r(i,a);export{o as u};

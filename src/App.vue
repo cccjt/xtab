@@ -35,7 +35,8 @@ function receive(event:MessageEvent){if(event.source!==frame.value?.contentWindo
  // 上传包含二进制 File，不能走 JSON 消息通道；由宿主直接持有会话上传。
  if(data?.type==='xtab:wallpaperUpload'&&state.value){const generation=revision,id=data.id;if(typeof id!=='string'||id.length>80)return;void uploadWallpaper(data.file).then(value=>{if(generation===revision)send({type:'xtab:serviceResult',instance:generation,id,value});},e=>{if(generation===revision)send({type:'xtab:serviceResult',instance:generation,id,error:String(e.message||e).slice(0,200)});});return;}
  if(data?.type==='xtab:service'&&state.value){const generation=revision,id=data.id;if(typeof id!=='string'||id.length>80)return;void requestWidget({type:'widgetService',key:state.value.key,service:data.service,params:data.params}).then(value=>{if(generation===revision)send({type:'xtab:serviceResult',instance:generation,id,value});},e=>{if(generation===revision)send({type:'xtab:serviceResult',instance:generation,id,error:String(e.message||e).slice(0,200)});});return;}
- if(data?.type==='xtab:ready'){ready.value=true;if(reopenAccount||location.hash==='#account'){send({type:'xtab:settings',account:true});reopenAccount=false;}else if(location.hash==='#settings')send({type:'xtab:settings'});}
+ // 运行时确认首帧已绘制后才恢复网络任务，不参与本地桌面的初始化等待。
+ if(data?.type==='xtab:ready'){if(!ready.value){ready.value=true;void request({type:'load',startup:true}).then(()=>refresh()).catch(()=>undefined);}if(reopenAccount||location.hash==='#account'){send({type:'xtab:settings',account:true});reopenAccount=false;}else if(location.hash==='#settings')send({type:'xtab:settings'});}
  if(data?.type==='xtab:open'){if(data.panel==='account-mount')mountAccount();else if(data.panel==='account-unmount')accountTarget.value=null;else void openPanel(data.panel);}
  if(data?.type==='xtab:flushed')flushFrame?.();
  if(data?.type==='xtab:editing')editing=!!data.editing;
@@ -51,7 +52,7 @@ async function replaceDesktop(snapshot:Desktop){if(!state.value)return;busy.valu
 async function importBackup(event:Event){const file=(event.target as HTMLInputElement).files?.[0];if(!file)return;try{if(file.size>1048576)throw Error('备份不能超过 1 MiB');await replaceDesktop(validateDesktop(JSON.parse(await file.text())));}catch(e){error.value=(e as Error).message;}(event.target as HTMLInputElement).value='';}
 /** 设置页打开时也刷新同步结果；涉及桌面或账号变化则等待编辑结束，避免覆盖草稿。 */
 async function refresh(){
- if(saving||pending||accountBusy.value||blocked||busy.value)return;
+ if(!ready.value||saving||pending||accountBusy.value||blocked||busy.value)return;
  const generation=revision,wasReady=!!initConfig.value;
  try{
   const next=await request({type:'load'});
@@ -83,12 +84,13 @@ async function recoverExit(){
  }
 }
 function keyboard(event:KeyboardEvent){if(event.key==='Escape'){close();return;}if(event.key==='Tab'&&panel.value){const elements=Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"] button,[role="dialog"] input')).filter(el=>!el.hasAttribute('disabled'));const first=elements[0],last=elements.at(-1);if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}}
-onMounted(async()=>{window.addEventListener('message',receive);window.addEventListener('keydown',keyboard);window.addEventListener('online',reconnect);try{state.value=await request({type:'load',startup:true});initConfig.value=await readInitConfig();await recoverExit();lastSnapshot=JSON.stringify(state.value.document.snapshot);initialize();poll=setInterval(refresh,2000);}catch(e){error.value=(e as Error).message;}});
+// 缓存读取和未确认编辑恢复都在本机完成；联网由首帧通知单独触发。
+onMounted(async()=>{window.addEventListener('message',receive);window.addEventListener('keydown',keyboard);window.addEventListener('online',reconnect);try{state.value=await request({type:'load',localOnly:true});initConfig.value=await readInitConfig();await recoverExit();lastSnapshot=JSON.stringify(state.value.document.snapshot);initialize();poll=setInterval(refresh,2000);}catch(e){error.value=(e as Error).message;}});
 onBeforeUnmount(()=>{window.removeEventListener('message',receive);window.removeEventListener('keydown',keyboard);window.removeEventListener('online',reconnect);clearInterval(poll);});
 </script>
 <template>
  <main class="native-host"><iframe ref="frame" :src="frameSrc" title="xTab 新标签页桌面" @load="initialize"/>
-  <div v-if="(!ready||busy)&&!error" class="native-loading">{{busy?'正在保存桌面…':'正在打开桌面…'}}</div>
+  <div v-if="busy&&!error" class="native-loading">正在保存桌面…</div>
   <button v-if="state?.document.conflict||state?.document.error" class="sync-alert" @click="openPanel('account')"><Cloud :size="14"/>{{state.document.conflict?'同步冲突':'同步未完成'}}</button>
   <button v-if="state?.init?.error&&!error" class="sync-alert init-alert" @click="retryInit"><RotateCcw :size="14"/>{{initBusy?'正在重试配置…':'默认配置加载失败，重试'}}</button>
   <div v-if="error" class="native-error" role="alert"><span>{{error}}</span><button @click="exportBackup">导出桌面</button><button aria-label="关闭提示" @click="error=''"><X :size="16"/></button></div>
