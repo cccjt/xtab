@@ -7,15 +7,17 @@ import ts from 'typescript';
 const bridge=readFileSync('native/bridge.js','utf8');
 const host=readFileSync('src/App.vue','utf8');
 
-// 执行宿主真实挂载回调，确保本地读取被首屏绘制让出，而不是先 await 数据再显示。
-it('基础桌面先显示，首帧结束之前不开始本地读取',async()=>{
+// 执行宿主真实挂载回调：立即加载本地桌面，不等待过渡页或动画帧。
+it('启动立即读取本地缓存并初始化真实桌面，不等待过渡页绘制',async()=>{
  const callback=host.slice(host.indexOf('onMounted(async()=>'),host.indexOf('onBeforeUnmount(()=>'));
- let mounted!:()=>Promise<void>,paint!:()=>void;
- const request=vi.fn().mockReturnValue(new Promise(()=>{}));
- vm.runInNewContext(ts.transpileModule(callback,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,{onMounted:(fn:()=>Promise<void>)=>{mounted=fn;},window:{addEventListener(){}},receive(){},keyboard(){},reconnect(){},afterFirstPaint:()=>new Promise<void>(resolve=>{paint=resolve;}),state:{},request,error:{}});
- void mounted();expect(request).not.toHaveBeenCalled();
- expect(host).toContain('<StartupDesktop v-if="!ready"');
- paint();await vi.waitFor(()=>expect(request).toHaveBeenCalledWith({type:'load',localOnly:true}));
+ let mounted!:()=>Promise<void>;
+ const cached={key:'guest',document:{snapshot:{navConfig:[{id:'local',name:'本地桌面'}]}}};
+ const request=vi.fn().mockResolvedValue(cached),initialize=vi.fn(),state={value:undefined};
+ const context=vm.createContext({onMounted:(fn:()=>Promise<void>)=>{mounted=fn;},window:{addEventListener(){}},receive(){},keyboard(){},reconnect(){},afterFirstPaint:()=>new Promise<void>(()=>{}),state,request,error:{},initConfig:{},readRuntimeConfig:async()=>undefined,recoverExit:async()=>{},lastSnapshot:'',localReady:false,initialize,poll:undefined,setInterval:vi.fn(),refresh(){}});
+ vm.runInContext(ts.transpileModule(callback,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context);
+ const task=mounted();expect(request).toHaveBeenCalledWith({type:'load',localOnly:true});
+ await task;expect(state.value).toBe(cached);expect(context.localReady).toBe(true);expect(initialize).toHaveBeenCalledOnce();
+ expect(request).toHaveBeenCalledTimes(1);
 });
 
 // 执行真实模板，防止缓存桌面再次被启动遮罩覆盖。
@@ -23,6 +25,8 @@ it('桌面启动期间不显示全屏加载提示，保存时仍显示',()=>{
  const template=host.match(/<template>([\s\S]*)<\/template>/)![1];
  const {code}=compileTemplate({source:template,filename:'App.vue',id:'startup'});
  expect(code).not.toContain('正在打开桌面');
+ expect(code).not.toContain('StartupDesktop');
+ expect(template).toContain('<iframe ref="frame"');
  expect(template).toContain('v-if="busy&&!error"');
 });
 
