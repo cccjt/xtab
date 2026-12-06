@@ -14,13 +14,16 @@
 #weather-dialog{width:min(1080px,calc(100vw - 32px))!important;border:1px solid #ffffff33!important;border-radius:22px!important;background:#101623!important;box-shadow:0 24px 70px #0009!important;overflow:hidden;max-height:calc(100vh - 32px)}
 #weather-dialog .d-dialog-header{display:none!important}
 #weather-dialog .d-dialog-body{height:auto!important;max-height:calc(100vh - 34px);overflow:auto}
-.wx-detail{padding:20px 24px 24px;color:#eef2f8;background-color:#101623;background-image:linear-gradient(180deg,rgba(8,12,20,.55),rgba(8,12,20,.70)),var(--wx-bg,none);background-size:cover;background-position:center;background-repeat:no-repeat;font:14px/1.45 Arial,'Microsoft YaHei',sans-serif;text-align:left;position:relative;min-height:100%;box-sizing:border-box}
+.wx-detail{padding:20px 24px 24px;color:#eef2f8;background-color:#101623;background-image:var(--wx-bg,none);background-size:cover;background-position:center;background-repeat:no-repeat;font:14px/1.45 Arial,'Microsoft YaHei',sans-serif;text-align:left;position:relative;min-height:100%;box-sizing:border-box}
 /* 背景透视更多后，直接压在天气图上的标题保留轻微投影。 */
 .wx-heading h2,.wx-heading p,.wx-temperature,.wx-panel h3{text-shadow:0 1px 3px #0006}
 /* 与原版卡片一致的昼夜天气背景。 */
 .wx-detail.weather-sunny_d{--wx-bg:linear-gradient(35deg,#154280 30%,#335693,#a8b3d2)}
 .wx-detail.weather-sunny_n{--wx-bg:linear-gradient(45deg,#000012 20%,#29334e)}
 .wx-detail.weather-cloudy_d{--wx-bg:linear-gradient(35deg,#054989 30%,#72ade0)}
+/* 多云详情沿用原版云朵装饰，放在内容下层，避免只剩纯渐变。 */
+.wx-detail.weather-cloudy_d{isolation:isolate}
+.wx-detail.weather-cloudy_d::before{content:"";position:absolute;inset:0;background:url(/itab/weather/cloud.webp) no-repeat right top;opacity:.6;pointer-events:none;z-index:-1}
 .wx-detail.weather-cloudy_n{--wx-bg:linear-gradient(35deg,#191a2e 30%,#4c5f7f)}
 .wx-detail.weather-yin_d{--wx-bg:linear-gradient(35deg,#354564 30%,#4c5f7f,#8b9bb8)}
 .wx-detail.weather-yin_n{--wx-bg:linear-gradient(45deg,#211e22 20%,#383a3e)}
