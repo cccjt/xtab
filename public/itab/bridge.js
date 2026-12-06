@@ -74,33 +74,4 @@ window.addEventListener('message',async event=>{
   setInterval(capture,2000);
  }catch(error){send({type:'xtab:error',message:error.message});document.body.textContent='桌面载入失败：'+error.message;}
 });
-// 旧版缓存分块可能仍带旧品牌提示：在错误组件内兜底替换，避免用户看到旧名称。
-const OLD_BRAND=['i','Tab'].join('');
-const LEGACY_ERROR_TEXT=[[`当前${OLD_BRAND}版本过低`,'当前版本暂不支持此组件'],['请到官网升级到最新版','请查看 xTab 的最新版本']];
-function fixLegacyBrand(){
- const roots=document.querySelectorAll('.text-gray-600.leading-4.bg-white.f13');
- for(const root of roots){
-  const stale=root.textContent.includes(OLD_BRAND)||root.textContent.includes('请到官网升级到最新版');
-  if(!stale)continue;
-  for(const link of root.querySelectorAll('a[href*="itab.link"]'))link.href='https://www.ycwlsoft.com';
-  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
-  for(let node;node=walker.nextNode();){
-   let value=node.nodeValue;
-   for(const [from,to] of LEGACY_ERROR_TEXT)if(value.includes(from))value=value.split(from).join(to);
-   if(value!==node.nodeValue)node.nodeValue=value;
-  }
- }
-}
-let brandFixQueued=false;
-function scheduleBrandFix(){if(brandFixQueued)return;brandFixQueued=true;requestAnimationFrame(()=>{brandFixQueued=false;fixLegacyBrand();});}
-new MutationObserver(records=>{
- for(const record of records){
-  if(record.type==='characterData'){if((record.target.nodeValue||'').includes(OLD_BRAND)){scheduleBrandFix();return;}continue;}
-  for(const node of record.addedNodes){
-   if(node.nodeType===1&&(node.matches?.('.text-gray-600.leading-4.bg-white.f13')||node.querySelector?.('.text-gray-600.leading-4.bg-white.f13'))){scheduleBrandFix();return;}
-   if(node.nodeType===3&&(node.nodeValue||'').includes(OLD_BRAND)){scheduleBrandFix();return;}
-  }
- }
-}).observe(document.documentElement,{childList:true,subtree:true,characterData:true});
-fixLegacyBrand();
 send({type:'xtab:handshake'});
