@@ -5,7 +5,10 @@ export const DEFAULT_SITE_LINKS = [
  ['https://www.mindshow.fun/#/home?inviteCode=itab', 'https://www.mindshow.fun/#/home'],
 ];
 
-/** 仅升级默认品牌入口，不修改用户笔记、脚本、分组和自定义标题。 */
+/**
+ * 仅升级默认品牌入口，不修改用户笔记、脚本、分组和自定义标题。
+ * 下方匹配串来自原版参考包的旧默认名称，只用于识别旧数据，展示文案统一为 xTab。
+ */
 export function migrateBranding(snapshot) {
  const visit = items => {
   for (const item of items || []) {

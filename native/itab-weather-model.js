@@ -6,7 +6,7 @@ export function weatherCoordinates(value){
  const [longitude,latitude]=value.split(',').map(Number);
  return Number.isFinite(longitude)&&Number.isFinite(latitude)&&Math.abs(longitude)<=180&&Math.abs(latitude)<=90?{longitude,latitude}:null;
 }
-/** 自有服务的城市字段转换为 iTab 城市选择器格式。 */
+/** 自有服务的城市字段转换为 xTab 城市选择器格式。 */
 export function cityShape(city){
  const coords=`${city.longitude},${city.latitude}`;if(!weatherCoordinates(coords))return null;
  return {id:String(city.id??coords),name:city.name||'所选城市',adm1:city.admin1||'',adm2:'',country:city.country||'',coords,label:[city.name,city.admin1,city.country].filter(Boolean).join(' · ')};

@@ -57,7 +57,7 @@ await fs.writeFile(path.join(target,'defaults.json'),JSON.stringify(defaults));
 const intent=`const open=(panel='account')=>window.__XTAB_OPEN(panel);`;
 await fs.writeFile(path.join(target,'chunks/create_login-CGJ4KXRL.js'),intent+`export default ()=>open();`);
 for(const name of ['account-D3PT2p50.js','backup-C1x4bM5H.js','subscription-DdN_kwq3.js'])await fs.writeFile(path.join(target,'chunks',name),`import{J as h}from'./vendor-vue-QiEyXJYV.js';${intent}export default {render(){return h('div',{class:'setting-panel'},[h('p',null,'使用云创未来账号保存与同步桌面'),h('button',{class:'link',onClick:()=>open('${name.startsWith('backup')?'backup':'account'}')},'${name.startsWith('backup')?'备份、恢复与云同步':'登录 / 账号与同步'}')]);}};`);
-await fs.writeFile(path.join(target,'chunks/about-BKchE2hv.js'),`import{J as h}from'./vendor-vue-QiEyXJYV.js';export default {render(){return h('div',{class:'setting-panel'},[h('h2',null,'xTab 新标签页'),h('p',null,'界面基于用户提供的 iTab 2.4.12 参考包适配。'),h('p',null,'账号及桌面云同步：云创未来 ycwlsoft-java。'),h('p',null,'天气、热搜、电影等在线内容尚未接入；当前保留原版组件布局。')]);}};`);
+await fs.writeFile(path.join(target,'chunks/about-BKchE2hv.js'),`import{J as h}from'./vendor-vue-QiEyXJYV.js';export default {render(){return h('div',{class:'setting-panel'},[h('h2',null,'xTab 新标签页'),h('p',null,'界面基于用户提供的 2.4.12 参考包适配。'),h('p',null,'账号及桌面云同步：云创未来 ycwlsoft-java。'),h('p',null,'天气、热搜、电影等在线内容尚未接入；当前保留原版组件布局。')]);}};`);
 // 便签的远程同步由统一桌面协议承接，禁止原版账号轮询。
 await fs.writeFile(path.join(target,'chunks/sync-DeCUHgh9.js'),`const save=()=>window.dispatchEvent(new Event('xtab-capture'));export const notesUpgrade={checking:false,needed:false,upgrading:false,synced:false},ensureNotesSyncStarted=save,onNotesUserChanged=save,peekNotesCloudEmpty=async()=>true,runNotesSyncNow=save,scheduleNotesSync=save,stopNotesSync=()=>{},upgradeNotesV2=save;`);
 await fs.copyFile('native/notes-table.js',path.join(target,'chunks/indexdbAppStore-BP0kO0fJ.js'));
@@ -150,7 +150,7 @@ await patchIconSettings(target);
 await patchDesktopMenu(target);
 await patchFolderPreview(target);
 await patchItabWallpaper(target);
-console.log('Prepared iTab 2.4.12 frontend, original network services removed; assets:',assetUrls.size);
+console.log('Prepared xTab frontend from the 2.4.12 reference; original network services removed; assets:',assetUrls.size);
 
 // 保留热搜原版界面，应用本地空状态及多实例修复。
 await fs.copyFile('native/itab-topsearch.css',path.join(target,'itab-topsearch.css'));

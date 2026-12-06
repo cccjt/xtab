@@ -12,7 +12,7 @@ import {notesClipPath} from './notes-surfaces.js';
 
 /** 固定原生模块宿主；全屏画布裁切为卡片，详情打开时取消裁切，避免弹窗被格子截断。 */
 export default {props:{data:Object,preview:Boolean},setup(props){
- // 日历使用原 iTab 模块，保留原实例配置和旧数据，其他组件仍使用独立宿主。
+ // 日历使用原版内置模块，保留原实例配置和旧数据，其他组件仍使用独立宿主。
  if(props.data.config.builtinTemplate==='calendar')return ()=>h(ItabCalendar,{data:props.data,preview:props.preview});
  // 热搜同样使用原版卡片和详情，禁止回退到 Panda 新闻组件。
  if(props.data.config.builtinTemplate==='topsearch')return ()=>h(ItabTopsearch,{data:props.data,preview:props.preview});
