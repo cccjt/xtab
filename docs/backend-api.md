@@ -36,6 +36,7 @@
 - `catalog`：组件库目录，每项为 `{id,component,name,description,category,size,kind}`；`size` 形如 `2x2`，`id` 对应客户端内置的实现源码。目录只描述元数据，不下发脚本源码。
 - `wallhaven`：Wallhaven 榜单快照，结构与 `/app/xtab/widgets/wallpapers/wallhaven/list` 的响应一致，仅在上游不可达时用于兜底。
 - 响应应带 `Cache-Control: no-store`；任一字段缺失或不合法时客户端按“配置未就绪”处理，先展示只有时间和搜索框的骨架桌面并允许手动重试，不使用任何内置默认数据。
+- 服务端实现建议把这三个文件放在可挂载的持久化目录（本项目为 `/app/xtab/config`），存在同名文件时优先于镜像内置资源，便于运维改配置而不重新发版；文件损坏或缺失时回退内置版本。
 
 ## 登录与退出
 
