@@ -2,6 +2,8 @@ import {beforeEach,afterEach,it,expect,vi} from 'vitest';
 import {createDesktop} from '../src/native-model';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import ts from 'typescript';
+import * as changes from '../src/notes-sync';
 
 // 执行实际便签迁移与桥接初始化写入，重现首帧后的自动保存。
 function runtimeSnapshot(snapshot:ReturnType<typeof createDesktop>){
@@ -20,6 +22,36 @@ vi.mock('../src/auth',async original=>({...await original<object>(),api:(...args
 beforeEach(()=>{vi.resetModules();vi.useFakeTimers();fixture.store.clear();fixture.api.mockReset();vi.stubGlobal('chrome',{});});
 afterEach(()=>{vi.clearAllTimers();vi.useRealTimers();vi.unstubAllGlobals();});
 const config=()=>({version:'test',desktop:createDesktop(),catalog:[{id:'clock',component:'clock',name:'时钟',description:'',category:'生活',size:'2x4',kind:'clock'}],wallhaven:{data:[]}});
+
+// 真实宿主与协调器组合复现：默认配置先落盘，旧 iframe 随后自动捕获初始化标记。
+it.each(['automatic','layout','notes'])('配置先返回再捕获 %s：自动变化直接应用，真实编辑保留冲突',async(kind)=>{
+ const {dispatch}=await import('../src/coordinator'),{readRuntimeConfig}=await import('../src/init-config');
+ const local=await dispatch({type:'load',localOnly:true}),defaults=config();defaults.desktop.navConfig[0].name='已获取的配置';
+ await dispatch({type:'applyInit',config:defaults});
+ const source=readFileSync('src/App.vue','utf8');
+ const code=source.slice(source.indexOf('function reloadDesktop('),source.indexOf('/** 打开账号'))+source.slice(source.indexOf('async function refresh('),source.indexOf('/** 显式恢复默认'));
+ const writeExitCheckpoint=vi.fn().mockReturnValue({});
+ const captured=runtimeSnapshot(local.document.snapshot);
+ if(kind==='layout')captured.navConfig[0].name='真实分组编辑';
+ if(kind==='notes')captured.notes.push({id:'edit',title:'真实便签',content:'不能被覆盖'});
+ const context=vm.createContext({state:{value:local},pending:captured,draft:captured,saveTask:undefined,saving:false,editing:false,blocked:false,revision:0,lastSnapshot:JSON.stringify(local.document.snapshot),error:{value:''},ready:{value:true},busy:{value:false},accountBusy:{value:false},initConfig:{value:undefined},panel:{value:''},accountTarget:{value:null},refreshing:false,checkpointId:'race',writeExitCheckpoint,clearExitCheckpoint:vi.fn(),request:dispatch,send:vi.fn(),frameSrc:{value:''},frame:{value:undefined},reopenAccount:false,__XTAB_BUILD__:'test',readRuntimeConfig,...changes});
+ vm.runInContext(ts.transpileModule(code,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context);
+ await vm.runInContext('flush()',context);await vm.runInContext('refresh()',context);
+ if(kind!=='automatic'){
+  expect(context.blocked).toBe(true);expect(context.revision).toBe(0);expect(context.draft).toEqual(captured);expect(writeExitCheckpoint).toHaveBeenCalledOnce();return;
+ }
+ expect(context.blocked).toBe(false);expect(context.error.value).toBe('');expect(writeExitCheckpoint).not.toHaveBeenCalled();
+ expect(context.state.value.document.snapshot.navConfig[0].name).toBe('已获取的配置');expect(context.revision).toBe(1);expect(context.frameSrc.value).toContain('revision=1');
+});
+
+it('旧版本自动保存留下的无编辑恢复记录应丢弃，真实编辑仍保留冲突',async()=>{
+ const {dispatch}=await import('../src/coordinator');const local=await dispatch({type:'load',localOnly:true});
+ const defaults=config();defaults.desktop.navConfig[0].name='最新配置';await dispatch({type:'applyInit',config:defaults});
+ const recovered=await dispatch({type:'recover',key:local.key,version:local.document.version,baseline:local.document.snapshot,desktop:runtimeSnapshot(local.document.snapshot)});
+ expect(recovered.document.snapshot.navConfig[0].name).toBe('最新配置');
+ const edited=runtimeSnapshot(local.document.snapshot);edited.navConfig[0].name='真实编辑';
+ await expect(dispatch({type:'recover',key:local.key,version:local.document.version,baseline:local.document.snapshot,desktop:edited})).rejects.toThrow('恢复记录');
+});
 
 it('流程要求：访客已有本地桌面时不再请求网络默认配置',async()=>{
  fixture.store.set('guest',{snapshot:createDesktop(),version:1,baseRevision:0,dirty:false});

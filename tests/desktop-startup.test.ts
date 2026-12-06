@@ -10,14 +10,16 @@ const host=readFileSync('src/App.vue','utf8');
 // 执行宿主真实挂载回调：立即加载本地桌面，不等待过渡页或动画帧。
 it('启动立即读取本地缓存并初始化真实桌面，不等待过渡页绘制',async()=>{
  const callback=host.slice(host.indexOf('onMounted(async()=>'),host.indexOf('onBeforeUnmount(()=>'));
- let mounted!:()=>Promise<void>;
+ let mounted!:()=>Promise<void>,changed!:(key:string)=>void;
  const cached={key:'guest',document:{snapshot:{navConfig:[{id:'local',name:'本地桌面'}]}}};
- const request=vi.fn().mockResolvedValue(cached),initialize=vi.fn(),state={value:undefined};
- const context=vm.createContext({onMounted:(fn:()=>Promise<void>)=>{mounted=fn;},window:{addEventListener(){}},receive(){},keyboard(){},reconnect(){},afterFirstPaint:()=>new Promise<void>(()=>{}),state,request,error:{},initConfig:{},readRuntimeConfig:async()=>undefined,recoverExit:async()=>{},lastSnapshot:'',localReady:false,initialize,poll:undefined,setInterval:vi.fn(),refresh(){}});
+ const request=vi.fn().mockResolvedValue(cached),initialize=vi.fn(),refresh=vi.fn(),state={value:undefined};
+ const context=vm.createContext({onMounted:(fn:()=>Promise<void>)=>{mounted=fn;},window:{addEventListener(){}},receive(){},keyboard(){},reconnect(){},afterFirstPaint:()=>new Promise<void>(()=>{}),state,request,error:{},initConfig:{},readRuntimeConfig:async()=>undefined,recoverExit:async()=>{},lastSnapshot:'',localReady:false,initialize,poll:undefined,setInterval:vi.fn(),refresh,watchStore:(listener:typeof changed)=>{changed=listener;return ()=>{};},unwatchStore:undefined});
  vm.runInContext(ts.transpileModule(callback,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context);
  const task=mounted();expect(request).toHaveBeenCalledWith({type:'load',localOnly:true});
  await task;expect(state.value).toBe(cached);expect(context.localReady).toBe(true);expect(initialize).toHaveBeenCalledOnce();
  expect(request).toHaveBeenCalledTimes(1);
+ changed('guest');changed('initConfig');expect(refresh).toHaveBeenCalledTimes(2);
+ changed('user:someone-else');expect(refresh).toHaveBeenCalledTimes(2);
 });
 
 // 执行真实模板，防止缓存桌面再次被启动遮罩覆盖。
