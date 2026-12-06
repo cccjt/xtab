@@ -106,8 +106,12 @@
 .wx-hourly .wx-hours span{color:#cfd6e2}
 .wx-hourly .wx-hours img{width:24px;height:24px}
 .wx-hourly .wx-chart{border-top:0;margin-top:0}
-/* 标题左侧的翻页箭头与轻滑动共用同一翻页粒度。 */
+/* 标题行只保留标题与指标切换，翻页箭头移到预报两侧。 */
 .wx-hourly-title{display:flex;align-items:center;gap:6px}
+/* 小时区左右翻页按钮与内容垂直居中，箭头不随换页位移。 */
+.wx-hour-body{display:flex;align-items:center;gap:8px}
+.wx-hour-body .wx-hours-host{flex:1;min-width:0}
+.wx-hour-body .wx-hour-step{flex-shrink:0}
 .wx-detail .wx-hour-step{width:26px;height:26px;padding:0;border:0;border-radius:50%;background:transparent;color:#aab2bf;line-height:0}
 .wx-detail .wx-hour-step:hover{background:#ffffff1a;color:#fff}
 .wx-detail .wx-hour-step:disabled{opacity:.3;background:transparent;cursor:default}
