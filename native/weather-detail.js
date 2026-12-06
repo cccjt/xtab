@@ -29,7 +29,7 @@ const dayName=(day,index)=>index===0?'今天':index===1?'明天':index===2?'后�
 
 export default {setup(){
  const shared=useWeather(),weather=ref(shared.value),recent=ref(shared.value.recentCities||recentWeatherCities([],shared.value)),busy=ref(false),error=ref(''),cities=ref([]),search=ref(false),query=ref(''),searching=ref(false),metric=ref('temp'),offset=ref(0),hourWidth=ref(980),hourHost=ref(),cityAnchor=ref(),cityInput=ref();
- let request=0,searchRequest=0,timer,observer,disposed=false,dragStartX=null,wheelDelta=0,wheelAt=0,sliding=false;
+ let request=0,searchRequest=0,timer,observer,disposed=false,dragStartX=null,wheelDelta=0,wheelAt=0,hourAnim=null;
  // 结果只提交给仍处于当前城市的请求；切换失败时保留原城市及原数据。
  async function load(location,force=false,automatic){
   const id=++request;busy.value=true;error.value='';
@@ -49,24 +49,18 @@ export default {setup(){
  function outside(event){if(search.value&&!cityAnchor.value?.contains(event.target))search.value=false;}
  function escape(event){if(search.value&&event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();search.value=false;cityAnchor.value?.querySelector('button')?.focus();}}
  // 轻滑动与箭头同粒度：一次翻一组可见小时，位移不足 28px 视为点击。
+ // 翻页只做位移：新内容从翻页方向滑入，不改变透明度，滚轮时文字不会闪一下。
  function page(step){
   const count=Math.max(4,Math.floor(hourWidth.value/61)),maxOffset=Math.max(0,(weather.value?.hourly||[]).length-count),next=Math.max(0,Math.min(maxOffset,offset.value+step));
   if(next===offset.value)return;
+  const side=next>offset.value?1:-1;
+  offset.value=next;
   const host=hourHost.value;
-  if(!host||sliding){offset.value=next;return;}
-  // 旧内容轻微滑出，换页后从反方向滑入，滚轮与箭头都有位移感。
-  const direction=next>offset.value?-1:1;
-  sliding=true;
-  host.style.transition='transform .16s ease,opacity .16s ease';
-  host.style.transform=`translateX(${direction*24}px)`;host.style.opacity='.35';
-  setTimeout(()=>{
-   offset.value=next;
-   host.style.transition='none';host.style.transform=`translateX(${-direction*24}px)`;host.style.opacity='.35';
-   requestAnimationFrame(()=>{
-    host.style.transition='transform .2s cubic-bezier(.22,.61,.36,1),opacity .2s ease';host.style.transform='translateX(0)';host.style.opacity='1';
-    setTimeout(()=>{sliding=false;},210);
-   });
-  },160);
+  if(!host||hourAnim)return;
+  // 位移距离比原版更大，配合外层裁切形成整列滑动的手感。
+  hourAnim=host.animate([{transform:`translateX(${side*48}px)`},{transform:'translateX(0)'}],{duration:220,easing:'cubic-bezier(.22,.61,.36,1)'});
+  const done=()=>{hourAnim=null;};
+  hourAnim.onfinish=done;hourAnim.oncancel=done;
  }
  function dragStart(event){if(event.pointerType==='mouse'&&event.button!==0)return;dragStartX=event.clientX;}
  function dragEnd(event){if(dragStartX===null)return;const delta=event.clientX-dragStartX;dragStartX=null;if(Math.abs(delta)<28)return;page(delta<0?Math.max(4,Math.floor(hourWidth.value/61)):-Math.max(4,Math.floor(hourWidth.value/61)));}
