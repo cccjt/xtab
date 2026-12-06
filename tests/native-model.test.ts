@@ -1,10 +1,16 @@
 import {describe,it,expect} from 'vitest';
-import {createDesktop,validateDesktop,migrateLegacy,portableDesktop} from '../src/native-model';
-import {createDesktop as legacyDesktop} from '../src/model';
+import fs from 'node:fs';
+import {createDesktop,setDefaultDesktop,validateDesktop,migrateLegacy,portableDesktop} from '../src/native-model';
+import {legacyDesktop} from './fixtures/legacy';
+
+/** 服务端默认桌面资源放在后端仓库；测试直接从该文件读取，不再维护第二份内置副本。 */
+const remoteDefault=fs.existsSync('../ycwlsoft-java/xtab/src/main/resources/xtab/default-desktop.json')?JSON.parse(fs.readFileSync('../ycwlsoft-java/xtab/src/main/resources/xtab/default-desktop.json','utf8')):null;
 
 describe('原版结构与账号边界',()=>{
  it('天气城市与状态进入本地及云端快照，刷新后不丢失选择',()=>{const desktop=createDesktop();desktop.storage.weather={location:{id:'1',name:'成都',coords:'104.06667,30.66667'},now:{tmp:15}};expect(validateDesktop(desktop).storage.weather).toEqual(desktop.storage.weather);expect(portableDesktop(desktop).storage.weather).toEqual(desktop.storage.weather);});
- it('默认六分组和原版尺寸通过校验',()=>{const d=validateDesktop(createDesktop());expect(d.navConfig.map(g=>g.name)).toEqual(['主页','编程','设计','产品','AI','摸鱼']);expect(d.baseConfig.icon).toMatchObject({iconSize:60,iconX:30,iconY:30,iconRadius:18,width:1540});});
+ it('本地无配置时只启动时间与搜索骨架，不内置分组和图标',()=>{const d=validateDesktop(createDesktop());expect(d.navConfig.map(g=>g.name)).toEqual(['主页']);expect(d.navConfig[0].children).toEqual([]);expect(d.baseConfig.search).toMatchObject({show:true});expect(d.baseConfig.icon).toMatchObject({iconSize:60,iconX:30,iconY:30,iconRadius:18,width:1540});});
+ it('服务端默认桌面通过同一套校验',()=>{if(!remoteDefault)return;const d=validateDesktop(remoteDefault);expect(d.navConfig.map(g=>g.name)).toEqual(['主页','编程','设计','产品','AI','摸鱼']);expect(JSON.parse(JSON.stringify(d))).toEqual(remoteDefault);});
+ it('配置到达后默认桌面只影响后续新建，不覆盖已有桌面',()=>{if(!remoteDefault)return;setDefaultDesktop(validateDesktop(remoteDefault));expect(validateDesktop(createDesktop())).toEqual(remoteDefault);setDefaultDesktop(validateDesktop(JSON.parse(fs.readFileSync('src/bootstrap-defaults.json','utf8'))));});
  it('拒绝凭据混入组件配置',()=>{const d=createDesktop();d.navConfig[0].token='secret';expect(()=>validateDesktop(d)).toThrow('凭据');});
  it('拒绝脚本网址和原型污染',()=>{const d=createDesktop();d.navConfig[0].children=[{id:'unsafe',type:'icon',name:'危险',url:'javascript:alert(1)'}];expect(()=>validateDesktop(d)).toThrow();expect(()=>validateDesktop(JSON.parse(JSON.stringify(createDesktop()).replace('"schemaVersion":2','"__proto__":{},"schemaVersion":2')))).toThrow();});
  it('拒绝未知组件存储项和超限快照',()=>{const d=createDesktop();d.storage.userInfo={phone:'123'};expect(()=>validateDesktop(d)).toThrow();delete d.storage.userInfo;d.notes=['x'.repeat(1048576)];expect(()=>validateDesktop(d)).toThrow('1 MiB');});
@@ -17,16 +23,15 @@ describe('原版结构与账号边界',()=>{
  it('旧版待办迁移为原版 content 字段',()=>{const old=legacyDesktop();old.widgets=[{id:'todo',kind:'todo',title:'待办',size:'wide',todos:[{id:'t1',text:'迁移内容',done:false}]}];expect(migrateLegacy(old).storage['db:todo']).toMatchObject([{content:'迁移内容',folderId:'',done:false}]);});
 });
 
-
-it('首次启动与重置使用同一默认配置，默认值不携带个人内容和天气缓存',async()=>{
- const {readFile}=await import('node:fs/promises'),d=createDesktop();
- expect(JSON.parse(await readFile('public/itab/defaults.json','utf8'))).toEqual(d);
+it('构建产物不再内置默认桌面、组件目录和壁纸快照',async()=>{
+ const {readFile,access}=await import('node:fs/promises');
+ for(const file of ['public/itab/defaults.json','public/itab/data/wallhaven.json'])await expect(access(file)).rejects.toBeTruthy();
  const module=await readFile('public/itab/chunks/native-defaults.js','utf8');
- expect(JSON.parse(module.replace(/^export default /,'').replace(/;\s*$/,''))).toEqual(d);
+ expect(module).toContain('globalThis.__XTAB_DEFAULTS');
+ expect(JSON.parse(module.replace(/^const fallback=/,'').split(';\nexport default')[0])).toEqual(JSON.parse(await readFile('src/bootstrap-defaults.json','utf8')));
  const storageModule=await readFile('public/itab/chunks/globStorageState-Ci2MglOw.js','utf8');
- expect(JSON.parse(storageModule.split('},h=')[1].split(',d=Object.freeze')[0])).toEqual(d.baseConfig);
- expect(d.notes).toEqual([]);expect(d.storage.todo).toBeUndefined();expect(d.storage.searchHistory).toBeUndefined();
- expect(d.storage.weather).toMatchObject({recentCities:[],hourly:[],daily_forecast:[]});
- const notes=(d.navConfig[0].children as any[]).find(item=>item.config?.builtinTemplate==='notes');
- expect(notes.config.scriptData.notes).toEqual([]);
+ const base=JSON.parse(storageModule.split('},h=')[1].split(',d=Object.freeze')[0]);
+ expect(base.navConfig).toBeUndefined();
+ const skeleton=JSON.parse(await readFile('src/bootstrap-defaults.json','utf8'));
+ expect(base).toEqual(skeleton.baseConfig);
 });

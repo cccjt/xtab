@@ -1,11 +1,15 @@
-import defaults from './itab-defaults.json';
+import bootstrap from './bootstrap-defaults.json';
 import {validateDesktop as validateLegacy} from './model';
 
 export type Json = null | boolean | number | string | Json[] | {[key:string]:Json};
 export interface Desktop {schemaVersion:2;baseConfig:Record<string,Json>;navConfig:Record<string,Json>[];storage:Record<string,Json>;notes:Json[]}
 export const STORAGE_KEYS=['menuActiveId','app-openFolder','todo','todoFolder','noteSortBy','calculatorSortBy','app-worldClock','app-worldClock-tzList','app-clock-isShowSecond','app-countdown-dayoff','daysmatter-festival','eatMenus','itab-city','weather','weather-default-city','weather-list','topsearchViewMode','searchTopCategory','search-custom-href','searchHistory','searchList','showAddIconFlag','db:todo','db:todoFolder','db:notes','notesEnableV2','isNotesInited'];
-/** 使用项目保存的默认桌面，每次复制独立对象，所有用户凭据不属于默认配置。 */
-export function createDesktop():Desktop{return structuredClone(defaults) as Desktop;}
+/** 首次启动先用骨架桌面，服务端初始化配置到达后再替换；已有本地桌面不覆盖。 */
+let defaultDesktop:Desktop|undefined;
+/** 由首次启动配置缓存设置默认桌面，避免各入口重复读取内置数据。 */
+export function setDefaultDesktop(value:Desktop):void{defaultDesktop=structuredClone(value);}
+/** 仅保留时间与搜索框的骨架，供本地缓存为空且配置尚未就绪时渲染。 */
+export function createDesktop():Desktop{return structuredClone(defaultDesktop??bootstrap) as Desktop;}
 /** 对原版可扩展组件配置逐层限界，禁止原型污染、凭据及可执行 URL。 */
 function walk(value:unknown,key='',depth=0):void {
  if(depth>25)throw Error('桌面嵌套过深');

@@ -1,12 +1,14 @@
 import {beforeEach,afterEach,describe,it,expect,vi} from 'vitest';
 import {createDesktop} from '../src/native-model';
 import {withoutNotes} from '../src/notes-sync';
-import {createDesktop as legacyDesktop} from '../src/model';
+import {legacyDesktop} from './fixtures/legacy';
 const fixtures=vi.hoisted(()=>({store:new Map<string,unknown>(),api:vi.fn(),notesApi:vi.fn(),login:vi.fn(),beforeWrite:vi.fn()}));
 vi.mock('../src/storage',async importOriginal=>({...await importOriginal<object>(),readStore:async(key:string)=>structuredClone(fixtures.store.get(key)),writeStore:async(key:string,value:unknown)=>{await fixtures.beforeWrite(key);fixtures.store.set(key,structuredClone(value));}}));
 vi.mock('../src/auth',async importOriginal=>({...await importOriginal<object>(),api:(...args:unknown[])=>args[0]==='/app/xtab/notes'?fixtures.notesApi(...args):fixtures.api(...args),login:fixtures.login}));
+/** 初始化配置已在本地缓存，协调器不会为这些用例额外请求配置接口。 */
+const initConfig=()=>({version:'test',desktop:createDesktop(),catalog:[{id:'clock',component:'clock',name:'时钟',description:'',category:'生活',size:'2x4',kind:'clock'}],wallhaven:{status:'ok',data:[]}});
 /** 每个用例独立模拟持久层和网络，避免真实账号或生产写入。 */
-beforeEach(()=>{vi.resetModules();vi.useFakeTimers();fixtures.store.clear();fixtures.api.mockReset();fixtures.notesApi.mockReset();fixtures.notesApi.mockImplementation(async(_path:string,_token:string,body?:{notes:unknown[]})=>({revision:body?1:0,notes:body?.notes||[]}));fixtures.login.mockReset();fixtures.beforeWrite.mockReset();vi.stubGlobal('chrome',{alarms:{create:vi.fn().mockResolvedValue(undefined)}});});
+beforeEach(()=>{vi.resetModules();vi.useFakeTimers();fixtures.store.clear();fixtures.store.set('initConfig',initConfig());fixtures.api.mockReset();fixtures.notesApi.mockReset();fixtures.notesApi.mockImplementation(async(_path:string,_token:string,body?:{notes:unknown[]})=>({revision:body?1:0,notes:body?.notes||[]}));fixtures.login.mockReset();fixtures.beforeWrite.mockReset();vi.stubGlobal('chrome',{alarms:{create:vi.fn().mockResolvedValue(undefined)}});});
 afterEach(()=>{vi.clearAllTimers();vi.useRealTimers();vi.unstubAllGlobals();});
 /** 构造与现有后端一致的会话形状。 */
 function session(){fixtures.store.set('session',{token:'test-only',profile:{userId:'42',nickname:'测试用户'}});}
@@ -124,4 +126,39 @@ describe('后台协调器',()=>{
  it('网络失败保留 dirty 状态',async()=>{session();fixtures.store.set('user:42',{snapshot:createDesktop(),version:1,baseRevision:1,dirty:true});fixtures.api.mockRejectedValue(new TypeError('Failed to fetch'));const {dispatch}=await import('../src/coordinator');const out=await dispatch({type:'sync'});expect(out.document.dirty).toBe(true);expect(out.document.error).toContain('fetch');});
  it('升级迁移与新编辑排队，不被延迟 load 覆盖',async()=>{fixtures.store.set('guest',{snapshot:legacyDesktop(),version:0,baseRevision:0,dirty:false});let release!:()=>void;const barrier=new Promise<void>(resolve=>{release=resolve;});fixtures.beforeWrite.mockImplementation((key:string)=>key==='legacy:guest'?barrier:undefined);const {dispatch}=await import('../src/coordinator');const loading=dispatch({type:'load'});const edited=createDesktop();edited.navConfig[0].name='升级后的编辑';const saving=dispatch({type:'save',key:'guest',version:1,desktop:edited});release();await loading;await saving;expect((await dispatch({type:'load'})).document.snapshot.navConfig[0].name).toBe('升级后的编辑');expect(fixtures.store.has('legacy:guest')).toBe(true);});
  it('上传替换 OPFS 地址但保留本机壁纸',async()=>{session();const desktop=createDesktop();desktop.baseConfig.wallpaper={src:'opfs:xtab-wallpaper-user42/image',source:'local-image'};fixtures.store.set('user:42',{snapshot:desktop,version:1,baseRevision:0,dirty:true});fixtures.api.mockResolvedValueOnce({revision:0,schemaVersion:2,snapshot:null}).mockResolvedValueOnce({revision:1,schemaVersion:2,snapshot:createDesktop()});const {dispatch}=await import('../src/coordinator');const result=await dispatch({type:'sync'});expect(JSON.stringify(fixtures.api.mock.calls[1][2])).not.toContain('opfs:');expect(result.document.snapshot.baseConfig.wallpaper).toEqual(desktop.baseConfig.wallpaper);});
+ it('本地无配置时先给骨架桌面，配置到达后替换并缓存',async()=>{
+  fixtures.store.delete('initConfig');
+  const config=initConfig();config.desktop.navConfig.push({id:'remote',name:'服务端分组',children:[]});
+  let release!:(value:unknown)=>void;
+  fixtures.api.mockReturnValue(new Promise(resolve=>{release=resolve;}));
+  const {dispatch}=await import('../src/coordinator');
+  const {readInitConfig}=await import('../src/init-config');
+  const first=await dispatch({type:'load',startup:true});
+  expect(first.document.snapshot.navConfig.map(group=>group.name)).toEqual(['主页']);
+  expect(first.init?.ready).toBe(false);
+  expect(fixtures.api).toHaveBeenCalledWith('/app/xtab/config');
+  release(config);
+  await vi.waitFor(async()=>expect(await readInitConfig()).toBeTruthy());
+  const second=await dispatch({type:'load'});
+  expect(second.init?.ready).toBe(true);
+  expect(second.document.snapshot.navConfig.map(group=>group.name)).toContain('服务端分组');
+  // 缓存命中后不再请求配置接口。
+  expect(fixtures.api).toHaveBeenCalledTimes(1);
+  expect((await readInitConfig())?.version).toBe('test');
+ });
+ it('配置接口失败保留骨架桌面，手动重试成功后替换',async()=>{
+  fixtures.store.delete('initConfig');
+  const config=initConfig();config.desktop.navConfig.push({id:'remote',name:'服务端分组',children:[]});
+  fixtures.api.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue(config);
+  const {dispatch}=await import('../src/coordinator');
+  const first=await dispatch({type:'load',startup:true});
+  expect(first.document.snapshot.navConfig.map(group=>group.name)).toEqual(['主页']);
+  await vi.waitFor(()=>expect(fixtures.api).toHaveBeenCalledTimes(1));
+  const failed=await dispatch({type:'load'});
+  expect(failed.init?.error).toContain('fetch');
+  expect(failed.document.snapshot.navConfig.map(group=>group.name)).toEqual(['主页']);
+  await dispatch({type:'init'});
+  await vi.waitFor(()=>expect(fixtures.store.get('initConfig')).toBeTruthy());
+  expect((await dispatch({type:'load'})).document.snapshot.navConfig.map(group=>group.name)).toContain('服务端分组');
+ });
 });

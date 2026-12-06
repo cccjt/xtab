@@ -1,0 +1,52 @@
+import {beforeEach,describe,it,expect,vi} from 'vitest';
+import fs from 'node:fs';
+import {normalizeInitConfig,readInitConfig,fetchInitConfig,persistInitConfig,INIT_CONFIG_KEY} from '../src/init-config';
+import {createDesktop,validateDesktop} from '../src/native-model';
+
+/** 直接读取后端资源构造响应；前端仓库不再维护完整默认桌面副本。 */
+const resource=new URL('../../ycwlsoft-java/xtab/src/main/resources/xtab/',import.meta.url);
+const hasBackendResources=fs.existsSync(new URL('default-desktop.json',resource));
+const desktop=()=>JSON.parse(fs.readFileSync(new URL('default-desktop.json',resource),'utf8'));
+const catalog=()=>JSON.parse(fs.readFileSync(new URL('component-catalog.json',resource),'utf8'));
+const wallhaven=()=>JSON.parse(fs.readFileSync(new URL('wallhaven.json',resource),'utf8'));
+const config=()=>({version:'1',desktop:desktop(),catalog:catalog(),wallhaven:wallhaven()});
+const store=vi.hoisted(()=>({data:new Map<string,unknown>()}));
+vi.mock('../src/storage',()=>({
+ readStore:async(key:string)=>structuredClone(store.data.get(key)),
+ writeStore:async(key:string,value:unknown)=>{store.data.set(key,structuredClone(value));}
+}));
+
+beforeEach(()=>{store.data.clear();});
+
+describe.skipIf(!hasBackendResources)('初始化配置',()=>{
+ it('服务端配置通过校验并成为新建桌面默认值',()=>{
+  const value=normalizeInitConfig(config());
+  expect(value.catalog.length).toBeGreaterThanOrEqual(33);
+  expect(value.catalog[0]).toMatchObject({id:expect.any(String),name:expect.any(String),size:expect.any(String)});
+  expect(validateDesktop(createDesktop())).toEqual(desktop());
+ });
+ it('拒绝缺字段、超大目录与非法尺寸，不写入半份配置',()=>{
+  expect(()=>normalizeInitConfig({desktop:desktop(),catalog:[],wallhaven:{}})).toThrow();
+  expect(()=>normalizeInitConfig({...config(),catalog:[{id:'x',name:'x',size:'bad',description:'',category:'',component:'x'}]})).toThrow('尺寸');
+  expect(()=>normalizeInitConfig({...config(),catalog:[{id:'x',size:'2x2'}]})).toThrow();
+  expect(()=>normalizeInitConfig({...config(),desktop:{schemaVersion:2}})).toThrow();
+  // 校验失败的响应不能把默认值改坏。
+  expect(validateDesktop(createDesktop())).toEqual(desktop());
+ });
+ it('缓存命中后不再请求接口，缓存损坏时返回未初始化',async()=>{
+  expect(await readInitConfig()).toBeUndefined();
+  await persistInitConfig(normalizeInitConfig(config()));
+  expect((await readInitConfig())?.version).toBe('1');
+  store.data.set(INIT_CONFIG_KEY,{version:'1',desktop:{},catalog:[]});
+  expect(await readInitConfig()).toBeUndefined();
+ });
+ it('只请求公开配置接口，不携带会话',async()=>{
+  const api=vi.fn().mockResolvedValue(config());
+  vi.doMock('../src/auth',()=>({api}));
+  vi.resetModules();
+  const {fetchInitConfig:load}=await import('../src/init-config');
+  const value=await load();
+  expect(api).toHaveBeenCalledWith('/app/xtab/config');
+  expect(value.desktop.navConfig.length).toBe(6);
+ });
+});

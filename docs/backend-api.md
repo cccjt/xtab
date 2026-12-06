@@ -12,6 +12,19 @@
 - 网页版需支持指定站点的 CORS 预检：`GET`、`POST`、`OPTIONS`，允许 `Content-Type` 和 `Authorization` 请求头。按实际部署配置来源，勿依赖 cookie 登录。
 - 时间戳使用带时区的 ISO 8601 字符串；只有日期的字段使用 `YYYY-MM-DD`。缺失测量值用 `null`，不要用假数据或零代替。
 
+## 初始化配置
+
+扩展与网页版都不内置默认桌面、组件目录和壁纸快照，首次启动时从固定公开接口读取一次并缓存在本机；缓存存在后不再请求，已初始化的桌面也不会被覆盖。
+
+| 方法与路径 | 请求 | 响应 data |
+| --- | --- | --- |
+| `GET /app/xtab/config` | 无参数，不需要登录 | `{version:string,desktop:Desktop,catalog:CatalogItem[],wallhaven:object}` |
+
+- `desktop`：完整 v2 默认桌面，用于首次启动、恢复默认布局和重置图标，结构与下方桌面接口一致，按同一套规则校验。
+- `catalog`：组件库目录，每项为 `{id,component,name,description,category,size,kind}`；`size` 形如 `2x2`，`id` 对应客户端内置的实现源码。目录只描述元数据，不下发脚本源码。
+- `wallhaven`：Wallhaven 榜单快照，结构与 `/app/xtab/widgets/wallpapers/wallhaven/list` 的响应一致，仅在上游不可达时用于兜底。
+- 响应应带 `Cache-Control: no-store`；任一字段缺失或不合法时客户端按“配置未就绪”处理，先展示只有时间和搜索框的骨架桌面并允许手动重试，不使用任何内置默认数据。
+
 ## 登录与退出
 
 | 方法与路径 | 请求 JSON | 响应 data |
@@ -99,7 +112,7 @@ interface Desktop {
 
 `baseConfig` 保存桌面设置，`navConfig` 保存分组及图标，`storage` 保存允许同步的组件状态，`notes` 保存备忘录。字段须完整往返，不能仅保存布局或丢弃组件配置。
 
-完整有效示例见 [默认桌面快照](../src/itab-defaults.json)，校验规则及存储键白名单见 [快照模型](../src/native-model.ts) 的 `validateDesktop` 和 `STORAGE_KEYS`。实现其他语言的服务端时，应按这些规则校验：JSON 编码最大 1 MiB、最多 30 个分组、每组最多 200 个图标、全局唯一 ID、禁止嵌套文件夹、凭据字段及执行型 URL，并检查设置结构、便签内容和组件存储白名单。不要把示例中的字段替换成空对象后当作合法快照。
+完整有效示例见 [服务端默认桌面资源](../../ycwlsoft-java/xtab/src/main/resources/xtab/default-desktop.json)，校验规则及存储键白名单见 [快照模型](../src/native-model.ts) 的 `validateDesktop` 和 `STORAGE_KEYS`。实现其他语言的服务端时，应按这些规则校验：JSON 编码最大 1 MiB、最多 30 个分组、每组最多 200 个图标、全局唯一 ID、禁止嵌套文件夹、凭据字段及执行型 URL，并检查设置结构、便签内容和组件存储白名单。不要把示例中的字段替换成空对象后当作合法快照。
 
 客户端可读取并迁移历史 `schemaVersion:1`，兼容其结构的定义见 [旧快照模型](../src/model.ts)；新服务可仅接收 v2 写入。令牌、密码、验证码、本机附件及本地同步元数据不属于云端快照，本机壁纸地址会在上传前转换。
 

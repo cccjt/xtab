@@ -6,17 +6,18 @@ import AccountPanel from './components/AccountPanel.vue';
 import {request,requestWidget} from './bridge';
 import {uploadWallpaper} from './wallpaper-service';
 import {createDesktop,validateDesktop,portableDesktop,type Desktop} from './native-model';
+import {readInitConfig,type InitConfig} from './init-config';
 import type {ViewState} from './coordinator';
 import {writeExitCheckpoint,clearExitCheckpoint,readExitCheckpoints} from './exit-checkpoint';
-const frame=ref<HTMLIFrameElement>(),frameSrc=ref('/itab/index.html?v='+__XTAB_BUILD__),state=ref<ViewState>(),panel=ref(''),error=ref(''),busy=ref(false),ready=ref(false),fileInput=ref<HTMLInputElement>();
+const frame=ref<HTMLIFrameElement>(),frameSrc=ref('/itab/index.html?v='+__XTAB_BUILD__),state=ref<ViewState>(),panel=ref(''),error=ref(''),busy=ref(false),ready=ref(false),initBusy=ref(false),initConfig=ref<InitConfig>(),fileInput=ref<HTMLInputElement>();
 const accountTarget=shallowRef<HTMLElement|null>(null),accountBusy=ref(false);let reopenAccount=false;
 let pending:Desktop|undefined,draft:Desktop|undefined,saveTask:Promise<void>|undefined,saving=false,editing=false,blocked=false,revision=0,poll:ReturnType<typeof setInterval>,lastSnapshot='',previousFocus:Element|null=null;
 const checkpointId=crypto.randomUUID();
 let flushFrame: (()=>void)|undefined;
 /** 可信父页掌握版本与会话，原版页面只接收布局数据。 */
 function send(value:unknown){frame.value?.contentWindow?.postMessage(JSON.parse(JSON.stringify(value)),location.origin);}
-/** 初始化只传公开展示资料，不传登录凭据。 */
-function initialize(){if(state.value)send({type:'xtab:init',key:state.value.key,instance:revision,profile:state.value.profile?{userId:state.value.profile.userId,nickname:state.value.profile.nickname}:null,version:state.value.document.version,snapshot:state.value.document.snapshot});}
+/** 初始化只传公开展示资料，不传登录凭据；默认配置与组件目录来自服务端缓存。 */
+function initialize(){if(state.value)send({type:'xtab:init',key:state.value.key,instance:revision,profile:state.value.profile?{userId:state.value.profile.userId,nickname:state.value.profile.nickname}:null,version:state.value.document.version,snapshot:state.value.document.snapshot,defaults:initConfig.value?.desktop,catalog:initConfig.value?.catalog,wallhaven:initConfig.value?.wallhaven});}
 /** 切换用户或云端桌面时重新创建运行环境，释放旧用户状态。 */
 function reloadDesktop(){reopenAccount=!!accountTarget.value;accountTarget.value=null;ready.value=false;editing=false;draft=undefined;revision++;lastSnapshot=JSON.stringify(state.value?.document.snapshot);frameSrc.value='/itab/index.html?v='+__XTAB_BUILD__+'&revision='+revision;if(frame.value)frame.value.src=frameSrc.value;}
 /** 连续编辑串行提交，后一轮使用前一轮确认的本地版本。 */
@@ -51,16 +52,26 @@ async function importBackup(event:Event){const file=(event.target as HTMLInputEl
 /** 设置页打开时也刷新同步结果；涉及桌面或账号变化则等待编辑结束，避免覆盖草稿。 */
 async function refresh(){
  if(saving||pending||accountBusy.value||blocked||busy.value)return;
- const generation=revision;
+ const generation=revision,wasReady=!!initConfig.value;
  try{
   const next=await request({type:'load'});
   if(!state.value||generation!==revision||saving||pending||accountBusy.value||blocked||busy.value)return;
   const changed=next.key!==state.value.key||JSON.stringify(next.document.snapshot)!==lastSnapshot;
   if(changed&&(editing||panel.value||accountTarget.value))return;
+  // 首次配置到达后重新加载一次原版页面，让组件目录与重置默认值生效。
+  if(next.init?.ready&&!wasReady){
+   const cached=await readInitConfig();
+   if(cached)initConfig.value=cached;
+   state.value=next;reloadDesktop();return;
+  }
   state.value=next;
   if(changed)reloadDesktop();
  }catch{/* 离线保留已加载桌面。 */}
 }
+/** 恢复默认桌面使用服务端下发的配置；缓存尚未就绪时保留当前骨架。 */
+async function resetDesktop(){const cached=await readInitConfig();if(cached)initConfig.value=cached;await replaceDesktop(cached?.desktop??createDesktop());}
+/** 初始化配置失败后手动重试；实际结果仍由轮询刷新。 */
+async function retryInit(){if(initBusy.value)return;initBusy.value=true;try{state.value=await request({type:'init'});}catch(e){error.value=(e as Error).message;}finally{initBusy.value=false;}}
 /** 网络恢复时重试当前账号；先落盘桌面编辑，再请求云端，访客不发起同步。 */
 async function reconnect(){if(!state.value?.profile||busy.value||accountBusy.value||blocked)return;const key=state.value.key;try{await settleDesktop();if(blocked||state.value?.key!==key)return;await request({type:'sync',key,automatic:true});await refresh();}catch{/* 同步错误由持久化状态展示，下次恢复网络或手动同步重试。 */}}
 /** 恢复同账号未确认的保存记录；版本冲突时保留记录和导出内容，不覆盖另一标签页。 */
@@ -72,20 +83,21 @@ async function recoverExit(){
  }
 }
 function keyboard(event:KeyboardEvent){if(event.key==='Escape'){close();return;}if(event.key==='Tab'&&panel.value){const elements=Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"] button,[role="dialog"] input')).filter(el=>!el.hasAttribute('disabled'));const first=elements[0],last=elements.at(-1);if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}}
-onMounted(async()=>{window.addEventListener('message',receive);window.addEventListener('keydown',keyboard);window.addEventListener('online',reconnect);try{state.value=await request({type:'load',startup:true});await recoverExit();lastSnapshot=JSON.stringify(state.value.document.snapshot);initialize();poll=setInterval(refresh,2000);}catch(e){error.value=(e as Error).message;}});
+onMounted(async()=>{window.addEventListener('message',receive);window.addEventListener('keydown',keyboard);window.addEventListener('online',reconnect);try{state.value=await request({type:'load',startup:true});initConfig.value=await readInitConfig();await recoverExit();lastSnapshot=JSON.stringify(state.value.document.snapshot);initialize();poll=setInterval(refresh,2000);}catch(e){error.value=(e as Error).message;}});
 onBeforeUnmount(()=>{window.removeEventListener('message',receive);window.removeEventListener('keydown',keyboard);window.removeEventListener('online',reconnect);clearInterval(poll);});
 </script>
 <template>
  <main class="native-host"><iframe ref="frame" :src="frameSrc" title="xTab 新标签页桌面" @load="initialize"/>
   <div v-if="(!ready||busy)&&!error" class="native-loading">{{busy?'正在保存桌面…':'正在打开桌面…'}}</div>
   <button v-if="state?.document.conflict||state?.document.error" class="sync-alert" @click="openPanel('account')"><Cloud :size="14"/>{{state.document.conflict?'同步冲突':'同步未完成'}}</button>
+  <button v-if="state?.init?.error&&!error" class="sync-alert init-alert" @click="retryInit"><RotateCcw :size="14"/>{{initBusy?'正在重试配置…':'默认配置加载失败，重试'}}</button>
   <div v-if="error" class="native-error" role="alert"><span>{{error}}</span><button @click="exportBackup">导出桌面</button><button aria-label="关闭提示" @click="error=''"><X :size="16"/></button></div>
   <Teleport v-if="state&&accountTarget" :to="accountTarget"><AccountPanel :state="state" :prepare="settleDesktop" @busy="accountBusy=$event" @state="accountState" @export="exportBackup"/></Teleport>
   <div v-if="state&&panel==='backup'" class="backup-overlay" @click.self="close"><section class="native-backup" role="dialog" aria-modal="true" aria-label="备份与恢复"><header><h2>备份与恢复</h2><button aria-label="关闭备份" @click="close"><X :size="20"/></button></header><p>保存完整桌面、分组、组件设置、待办和备忘录。</p>
    <button @click="exportBackup"><Download :size="18"/><span>导出备份<small>将当前桌面保存为 JSON 文件</small></span></button>
    <button :disabled="busy" @click="fileInput?.click()"><Upload :size="18"/><span>导入备份<small>替换前自动保留当前桌面的恢复副本</small></span></button><input ref="fileInput" hidden type="file" accept="application/json,.json" @change="importBackup">
    <button :disabled="busy||!state.document.backup" @click="state.document.backup&&replaceDesktop(state.document.backup)"><RotateCcw :size="18"/><span>恢复上一次桌面<small>恢复导入或云端替换前的副本</small></span></button>
-   <button :disabled="busy" @click="replaceDesktop(createDesktop())"><RotateCcw :size="18"/><span>恢复默认布局<small>恢复六个分组与默认组件，当前桌面保留为恢复副本</small></span></button>
+   <button :disabled="busy" @click="resetDesktop"><RotateCcw :size="18"/><span>恢复默认布局<small>恢复服务端下发的默认桌面，当前桌面保留为恢复副本</small></span></button>
    <button @click="openPanel('account')"><Cloud :size="18"/><span>账号与云同步<small>连接云创未来账号</small></span></button>
   </section></div>
  </main>

@@ -117,16 +117,16 @@ function board(){
 }
 
 const definitions=[
- ['pandaAnimation','演示','原创 CSS 小景，切换与暂停','娱乐','2x4',animation],
- ['pandaWoodfish','电子木鱼','轻敲木鱼，记录每日次数','生活','2x2',woodfish],
- ['pandaHabits','打卡','每天坚持一点，回看八周习惯','效率','2x4',habits],
- ['pandaWords','英语单词','本地精选词库与拼写练习','效率','2x4',words],
- ['pandaLinks','快捷链接','把常用网页放在顺手的位置','工具','2x4',linkCollection,false],
- ['pandaRandom','随机实验室','骰子、转盘和自定义抽签','娱乐','2x4',randomLab],
- ['pandaBooks','书架','导入短篇 TXT，继续上次阅读','生活','2x4',books],
- ['pandaBookmarks','书签库','搜索与管理，支持书签 HTML 导入','工具','2x2',linkCollection,true],
- ['pandaGames','游戏','熄灯：每一步改变身边五格','娱乐','3x3',games],
- ['pandaBoard','对弈','五子棋，对战简单本地 AI','娱乐','3x3',board]
+ ['pandaAnimation',animation],
+ ['pandaWoodfish',woodfish],
+ ['pandaHabits',habits],
+ ['pandaWords',words],
+ ['pandaLinks',linkCollection,false],
+ ['pandaRandom',randomLab],
+ ['pandaBooks',books],
+ ['pandaBookmarks',linkCollection,true],
+ ['pandaGames',games],
+ ['pandaBoard',board]
 ];
-// 每份源码包含完整公共工具与实现，添加后无模块、远程资源或宿主私有依赖。
-export const PANDA_EXTRAS=definitions.map(([id,name,description,category,size,implementation,arg])=>({id,component:id,name,description,category,size,source:`// ==UserScript==\n// @name ${name}\n// @version 4\n// ==/UserScript==\n// 本地独立脚本，修改仅影响当前卡片；存储上限 16 KiB。\nconst ui = (${extrasKit.toString()})();\n(${implementation.toString()})(${arg===undefined?'':JSON.stringify(arg)});\n`}));
+// 只保留实现源码；组件名称、描述、分类和尺寸由服务端初始化配置下发。
+export const PANDA_EXTRAS=definitions.map(([id,implementation,arg])=>({id,component:id,source:`// ==UserScript==\n// @name ${id}\n// @version 4\n// ==/UserScript==\n// 本地独立脚本，修改仅影响当前卡片；存储上限 16 KiB。\nconst ui = (${extrasKit.toString()})();\n(${implementation.toString()})(${arg===undefined?'':JSON.stringify(arg)});\n`}));

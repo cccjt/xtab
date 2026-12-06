@@ -1,4 +1,4 @@
-import {cityShape,weatherShape,weatherCoordinates} from './itab-weather-model.js?v=mxbpn6oc';
+import {cityShape,weatherShape,weatherCoordinates} from './itab-weather-model.js?v=mxbrxtzx';
 
 const cache=new Map();
 /** 原版所有天气查询均通过已有宿主通道转接 ycwlsoft-java，不使用旧版在线 API。 */

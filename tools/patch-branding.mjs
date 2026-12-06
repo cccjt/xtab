@@ -66,12 +66,7 @@ export async function patchBranding(target) {
  const htmlFile = path.join(target, 'index.html');
  const html = await fs.readFile(htmlFile, 'utf8');
  await fs.writeFile(htmlFile, html.replaceAll('href="favicon.ico"', 'href="/icons/icon128.png"').replaceAll('href="logo/logo.svg"', 'href="/icons/icon128.png"'));
- // 默认目录三种载体同时更新，确保恢复默认及本地网址列表显示一致。
- for (const file of ['src/itab-defaults.json', path.join(target, 'defaults.json')]) {
-  let code = await fs.readFile(file, 'utf8');
-  for (const [from, to] of [...labels, ...links]) code = code.split(from).join(to);
-  await fs.writeFile(file, code);
- }
+ // 默认桌面与组件目录已由服务端资源下发，客户端只保留品牌无关的骨架。
  // 旧的同步默认目录改为复用已清理目录，避免书签导入等次级入口拿到推广配置。
  await fs.writeFile(path.join(chunks, 'defaultNavConfig-B7uRQ5vb.js'), "import defaults from './native-defaults.js';export default defaults.navConfig;\n");
  // 浏览器引导不能再跳转到第三方扩展商店条目。

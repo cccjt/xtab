@@ -23,6 +23,12 @@ pnpm dev
 
 网页预览地址为 `http://127.0.0.1:5173/newtab.html`。网页和扩展均支持短信注册 / 登录及密码登录；浏览器书签功能需安装扩展。修改代码后重新 build，再在扩展管理页点击重新加载。
 
+## 初始化配置
+
+客户端不内置默认桌面、组件目录和壁纸快照。首次启动（本机缓存为空）时先显示只有时间和搜索框的骨架桌面，再请求公开接口 `GET /app/xtab/config` 取得默认桌面、33 个组件的名称/分类/尺寸/描述与 Wallhaven 榜单快照，成功后写入本机缓存并替换骨架；此后启动直接使用缓存，不再请求，也不会覆盖已初始化的桌面。配置读取失败时保留骨架桌面并显示可点击重试的提示。
+
+恢复默认布局、重置图标与组件库目录都使用缓存中的服务端配置；清空浏览器存储后重新打开会再次拉取。服务端配置存放位置见 `ycwlsoft-java` 的 `xtab/src/main/resources/xtab/`，前端仓库只保留 `src/bootstrap-defaults.json` 这份骨架。
+
 重新生成分发包：
 
 ```powershell
@@ -101,6 +107,7 @@ pnpm build
 
 | 能力 | 需要实现的接口 |
 | --- | --- |
+| 初始化配置（默认桌面、组件目录、壁纸快照） | `GET /app/xtab/config`，公开只读，首次启动读取一次 |
 | 注册、登录与退出 | `POST /app/auth/initialize`、`/app/auth/sms/send`、`/app/auth/sms/login`、`/app/auth/password-login`、`/app/auth/logout` |
 | 桌面云同步 | `GET /app/xtab/desktop`、`POST /app/xtab/desktop` |
 | 天气、汇率、词典、名画、热搜 | 按需实现 `/app/xtab/widgets/*` 对应接口 |

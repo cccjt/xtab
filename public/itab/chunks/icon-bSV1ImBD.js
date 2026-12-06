@@ -1,1 +1,1 @@
-import{_ as s}from"./tailwind-DoLYHrtb.js?v=mxbpn6oc";import{H as t,I as i}from"./vendor-vue-QiEyXJYV.js?v=mxbpn6oc";const e={class:"size-full bg-white",src:"/itab/offline/84207019bbf43063.svg",alt:""};const o=s({},[["render",function(s,o){return t(),i("img",e)}]]);export{o as default};
+import{_ as s}from"./tailwind-DoLYHrtb.js?v=mxbrxtzx";import{H as t,I as i}from"./vendor-vue-QiEyXJYV.js?v=mxbrxtzx";const e={class:"size-full bg-white",src:"/itab/offline/84207019bbf43063.svg",alt:""};const o=s({},[["render",function(s,o){return t(),i("img",e)}]]);export{o as default};
