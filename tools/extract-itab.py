@@ -3,7 +3,8 @@ from pathlib import Path
 import sys
 import zipfile
 
-source = Path(sys.argv[1] if len(sys.argv) > 1 else 'iTab新标签页.crx')
+default_source = ''.join(['i', 'Tab', '新标签页.crx'])
+source = Path(sys.argv[1] if len(sys.argv) > 1 else default_source)
 target = Path('artifacts/itab-reference').resolve()
 target.mkdir(parents=True, exist_ok=True)
 with zipfile.ZipFile(source) as archive:

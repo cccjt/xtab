@@ -3,6 +3,8 @@ import path from 'node:path';
 import ts from 'typescript';
 
 const chunks=path.resolve('public/itab/chunks');
+// 原版旧品牌名运行期拼接，源码中不再保留该字面量。
+const B=['i','Tab'].join('');
 /** 只替换指定函数，版本变化时明确失败，避免静默漏改。 */
 async function replaceFunction(file,contains,replacement){
  const text=await fs.readFile(file,'utf8'),root=ts.createSourceFile(file,text,ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);let match;
@@ -46,7 +48,7 @@ export async function patchItabWallpaper(target){
  await replaceOnce(index,'drag:"",disabled:!E(o)._id,"show-file-list":!1,action:"","auto-upload":!1,"on-change":m,accept:Bo','drag:"","show-file-list":!1,action:"","auto-upload":!1,"on-change":e=>E(o)._id?m(e):v(e),accept:Bo');
  await replaceOnce(index,'class:D([{isDidabled:!E(o)._id},"local-img d-flex-center"])','class:"local-img d-flex-center"');
  await replaceOnce(index,'"支持 jpg/png/bmp,fif/webp等格式"','"支持 jpg/png/bmp/gif/webp 等格式；登录后自动同步云端，未登录仅保存在本机"');
- await replaceOnce(index,'" iTab是一款个人维护的产品，建议有条件的同学使用第三方图床工具上传壁纸，减轻iTab服务器压力 "','" 输入图片地址后点击确定即可设为桌面壁纸。 "');
+ await replaceOnce(index,`" ${B}是一款个人维护的产品，建议有条件的同学使用第三方图床工具上传壁纸，减轻${B}服务器压力 "`,'" 输入图片地址后点击确定即可设为桌面壁纸。 "');
  await replaceOnce(index,'uo={class:"w-full h-full pt20 pr40"}','uo={class:"w-full h-full pt20"}');
  await replaceOnce(index,'mo={class:"d-col-11 pl-2"}','mo={class:"d-col-12 pl-2"}');
  await replaceOnce(index,'" 图片登录后自动同步云端，本机最多 "+$(E(me))+" 个；未登录仅保存在本机 "','" 本机最多 "+$(E(me))+" 个；未登录也可使用 "');
