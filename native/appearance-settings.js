@@ -1,13 +1,15 @@
 import {_ as h} from './vendor-vue-QiEyXJYV.js';
 import TimeSettings from './time-DerGsqWw.js';
+import SearchSettings from './search-CVdFS_gd.js';
 
-/** 桌面外观只保留时间与日期；壁纸设置已独立成页。 */
+/** 桌面外观包含时间与搜索栏；壁纸设置已独立成页。 */
 export default {
  name:'XtabAppearanceSettings',
  props:{data:{type:Object,required:true}},
  setup(props){
   return ()=>h('div',{class:'xtab-appearance-settings'},[
    ['time','时间 / 日期',TimeSettings],
+   ['search','搜索栏',SearchSettings],
   ].map(([key,title,component])=>h('section',{key,class:'xtab-appearance-section','aria-label':title},[
    h('h3',{class:'xtab-appearance-title'},title),
    h(component,{data:props.data[key]}),
