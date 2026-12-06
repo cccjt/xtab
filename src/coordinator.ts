@@ -5,12 +5,25 @@ import {api,ApiError,sendSms,login,avatarOf,type Session,type Profile} from './a
 import {decideSync,type LocalDocument,type Remote} from './sync';
 import {syncNotes,withoutNotes,noteRows,markChanges,stable} from './notes-sync';
 export interface ViewState {key:string;document:LocalDocument;profile:Profile|null;init?:{ready:boolean;version?:string;error?:string}}
-export type Message={type:'load'|'sync'|'logout'|'sendSms'|'login'|'save'|'import'|'resolve'|'importGuest'|'avatar'|'recover'|'init'|'applyInit';key?:string;version?:number;desktop?:Desktop;config?:InitConfig;account?:string;secret?:string;mode?:'password'|'sms';choice?:'local'|'cloud';avatar?:string|null;automatic?:boolean;startup?:boolean;baseline?:Desktop};
+export type Message={type:'load'|'sync'|'logout'|'sendSms'|'login'|'save'|'import'|'resolve'|'importGuest'|'avatar'|'recover'|'init'|'applyInit';key?:string;version?:number;desktop?:Desktop;config?:InitConfig;account?:string;secret?:string;mode?:'password'|'sms';choice?:'local'|'cloud';avatar?:string|null;automatic?:boolean;startup?:boolean;localOnly?:boolean;baseline?:Desktop};
 let queue:Promise<unknown>=Promise.resolve();let debounce:ReturnType<typeof setTimeout>|undefined;let openedKey:string|undefined;
 /** 服务端初始化配置只成功缓存一次；失败保留骨架桌面并允许重试。 */
 let initConfig:InitConfig|undefined,initLoading=false,initError='',initRetryAt=0;
 /** 后台队列与网页跨标签页锁共同保护读取、版本校验和落盘这一完整操作。 */
-export function dispatch(message:Message):Promise<ViewState>{const result=queue.then(()=>withStoreLock(()=>handle(message)));queue=result.catch(()=>undefined);return result;}
+function enqueue(message:Message):Promise<ViewState>{const result=queue.then(()=>withStoreLock(()=>handle(message)));queue=result.catch(()=>undefined);return result;}
+/** 已落盘的当前版本缓存只读直出，不等待其他页面或后台正在执行的慢网络请求。 */
+export async function dispatch(message:Message):Promise<ViewState>{
+ if(message.type==='load'&&message.localOnly){
+  const session=await readStore<Session|null>('session'),key=session?'user:'+session.profile.userId:'guest';
+  const document=await readStore<LocalDocument>(key);
+  if(document?.snapshot.schemaVersion===2&&!document.seed){
+   if(!initConfig)initConfig=await readInitConfig();
+   return view({key,document,profile:session?.profile??null});
+  }
+ }
+ // 创建、升级迁移和骨架替换涉及写入，继续通过同一队列和跨页锁保护。
+ return enqueue(message);
+}
 /** 为访客及每个用户读取独立桌面分区；首次启动使用服务端配置，未就绪时先给骨架。 */
 async function context():Promise<ViewState&{session?:Session}>{const session=await readStore<Session|null>('session');const key=session?'user:'+session.profile.userId:'guest';if(!initConfig){const cached=await readInitConfig();if(cached)initConfig=cached;}let document=await readStore<LocalDocument>(key);if(document&&Number(document.snapshot.schemaVersion)===1){await writeStore('legacy:'+key,document);document.snapshot=validateDesktop(document.snapshot);document.version++;document.dirty=true;await writeStore(key,document);}if(!document){document={snapshot:validateDesktop(createDesktop()),version:0,baseRevision:0,dirty:false,seed:!initConfig};await writeStore(key,document);}return {key,document,profile:session?.profile??null,session:session??undefined};}
 /** 公开状态不包含令牌。 */
@@ -83,8 +96,8 @@ async function handle(m:Message):Promise<ViewState>{let ctx=await context();
  // 账号面板或定时器可能来自旧会话，不能将其命令套用到新账号。
  if(['sync','resolve','importGuest','logout','recover'].includes(m.type)&&m.key!==undefined&&m.key!==ctx.key)throw Error('账号已切换，请重新打开账号面板');
  if(['resolve','importGuest'].includes(m.type)&&m.version!==ctx.document.version)throw Error('桌面已在另一标签页更新，请重新打开账号面板后重试');
- // 首次加载先返回本地配置，再恢复同步；普通轮询不反复发起网络请求。
- if(m.type==='load'){if(m.startup||openedKey!==ctx.key){openedKey=ctx.key;if(ctx.session&&!ctx.document.authExpired)schedule(ctx.key);}if(!initConfig)startInit();return initConfig&&ctx.document.seed?await applyInit(ctx,initConfig):view(ctx);}
+ // 首帧只恢复本地数据；宿主收到桌面绘制通知后才启动配置补取和云同步。
+ if(m.type==='load'){if(!m.localOnly){if(m.startup||openedKey!==ctx.key){openedKey=ctx.key;if(ctx.session&&!ctx.document.authExpired)schedule(ctx.key);}if(!initConfig)startInit();}return initConfig&&ctx.document.seed?await applyInit(ctx,initConfig):view(ctx);}
  // 初始化配置只在本地缓存为空时请求；手动重试立即清空退避时间。
  if(m.type==='init'){initError='';initRetryAt=0;startInit();return initConfig&&ctx.document.seed?await applyInit(ctx,initConfig):view(ctx);}
  if(m.type==='applyInit'){if(!m.config)throw Error('缺少初始化配置');return applyInit(ctx,m.config);}
