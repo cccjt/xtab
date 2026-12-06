@@ -39,7 +39,19 @@ export async function patchItabWallpaper(target){
  await replaceOnce(index,'个，不同步、不能收藏 ','个；未登录仅保存在本机 ');
  // 原版 OSS 上传已移除；自定义壁纸改走宿主 multipart 上传并同步到自有存储。
  await replaceFunction(index,'se({path:i,file:l.file})',
-`async function m(e){if(e.size/1024/1024>20)return void te.error("不能超过20MB!");if(!Bo.includes(e.raw.type))return void te.error("不支持的类型文件!");const l=await pe(e.raw,{width:3840,quality:.96});ne("上传中...","loading");try{const t=await window.__XTAB_UPLOAD(l.file);a.value.wallpaper.src=t.url,a.value.wallpaper.thumb=t.url,a.value.wallpaper.type=4,a.value.wallpaper.name=t.name||"自定义壁纸",a.value.wallpaper.time=0,ne("上传成功","check"),Y("baseConfig"),window.__XTAB_WALLPAPERS_CHANGED&&window.__XTAB_WALLPAPERS_CHANGED()}catch(err){te.error((null==err?void 0:err.message)||"上传失败")}}`);
+`async function m(e){if(e.size/1024/1024>20)return void te.error("不能超过20MB!");if(!Bo.includes(e.raw.type))return void te.error("不支持的类型文件!");const l=await pe(e.raw,{width:3840,quality:.96});ne("上传中...","loading");try{const t=await window.__XTAB_UPLOAD(l.file);a.value.wallpaper.src=t.url,a.value.wallpaper.thumb=t.url,a.value.wallpaper.type=4,a.value.wallpaper.name=t.name||"自定义壁纸",a.value.wallpaper.time=0,ne("上传成功","check"),Y("baseConfig"),window.__XTAB_WALLPAPERS_CHANGED&&window.__XTAB_WALLPAPERS_CHANGED()}catch(err){v(e),te.error("云端同步失败，已保存到本机")}}`);
+ // 自定义壁纸页取消登录提示：顶部上传登录后走云端，未登录落到本机，不再拦截。
+ await replaceOnce(index,'E(o)._id?L("",!0):(h(),y("span",bo,[p[6]||(p[6]=z(" 请登录后使用壁纸上传功能 ")),x(c,{class:"ml-1",size:"default",onClick:p[1]||(p[1]=e=>E(ue)("login")),type:"primary"},{default:C(()=>p[5]||(p[5]=[z("登录")])),_:1,__:[5]})])),','');
+ await replaceOnce(index,'p[9]||(p[9]=w("p",null,"使用自定义壁纸",-1))','p[9]||(p[9]=w("p",null,"上传壁纸",-1))');
+ await replaceOnce(index,'drag:"",disabled:!E(o)._id,"show-file-list":!1,action:"","auto-upload":!1,"on-change":m,accept:Bo','drag:"","show-file-list":!1,action:"","auto-upload":!1,"on-change":e=>E(o)._id?m(e):v(e),accept:Bo');
+ await replaceOnce(index,'class:D([{isDidabled:!E(o)._id},"local-img d-flex-center"])','class:"local-img d-flex-center"');
+ await replaceOnce(index,'"支持 jpg/png/bmp,fif/webp等格式"','"支持 jpg/png/bmp/gif/webp 等格式；登录后自动同步云端，未登录仅保存在本机"');
+ await replaceOnce(index,'" iTab是一款个人维护的产品，建议有条件的同学使用第三方图床工具上传壁纸，减轻iTab服务器压力 "','" 输入图片地址后点击确定即可设为桌面壁纸。 "');
+ await replaceOnce(index,'uo={class:"w-full h-full pt20 pr40"}','uo={class:"w-full h-full pt20"}');
+ await replaceOnce(index,'mo={class:"d-col-11 pl-2"}','mo={class:"d-col-12 pl-2"}');
+ await replaceOnce(index,'" 图片登录后自动同步云端，本机最多 "+$(E(me))+" 个；未登录仅保存在本机 "','" 本机最多 "+$(E(me))+" 个；未登录也可使用 "');
+ // 顶部上传已覆盖图片/视频入口，本地列表不再重复放上传格子。
+ await replaceOnce(index,'x(E(re),{class:"local-media-upload",disabled:r.value||i.value,"show-file-list":!1,action:"#",multiple:"","auto-upload":!1,"on-change":v,accept:"image/*,video/*,.jpg,.jpeg,.png,.gif,.webp,.bmp,.avif,.mp4,.webm,.ogg,.mov,.m4v"},{default:C(()=>[w("div",{class:D(["local-upload-cell",{isDidabled:r.value||i.value}])},[x(d,{size:22},{default:C(()=>[x(E(Ce))]),_:1}),w("span",Co,$(i.value?"已满":"上传"),1)],2)]),_:1},8,["disabled"]),','');
 
  const wallpaper=path.join(target,'chunks/wallpaper-Bj-bbvdk.js');
  // 网页版没有桌面壁纸切换按钮，移除对应的开关行，避免设置里出现无效项。
