@@ -1,27 +1,27 @@
-import {_ as vnode,s as ref,n as mounted,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=mxbpfyjc';
-import {u as useWeather,I as MapPin,w as weatherBackground} from './preview-tKMRTAj7.js?v=mxbpfyjc';
-import {l as storage} from './globStorageState-Ci2MglOw.js?v=mxbpfyjc';
-import {dialogApp} from './global-DJKr6lOz.js?v=mxbpfyjc';
-import {getCityLookup} from './weatherApi-Cad9TOol.js?v=mxbpfyjc';
-import {refreshWeather} from './weather-controller.js?v=mxbpfyjc';
-import {compactTemperature as temp,temperatureRange,recentWeatherCities} from './itab-weather-model.js?v=mxbpfyjc';
-import {I as Refresh} from './IconRefresh-ClBVKnVI.js?v=mxbpfyjc';
-import {I as Search} from './IconSearch-Coz0_PzW.js?v=mxbpfyjc';
-import {I as Close} from './IconX-DJVZ_F96.js?v=mxbpfyjc';
-import {I as Calendar} from './IconCalendar-C86Ov0Aj.js?v=mxbpfyjc';
-import {I as Clock} from './IconClockHour3-gYzg9k1R.js?v=mxbpfyjc';
-import {I as Droplet} from './IconDropletFilled-hjPKTIfL.js?v=mxbpfyjc';
-import {I as Left} from './IconChevronLeft-C0mOdawt.js?v=mxbpfyjc';
-import {I as Right} from './IconChevronRight-ML1sMPDY.js?v=mxbpfyjc';
-import {I as Eye} from './IconEye-0Q538NDI.js?v=mxbpfyjc';
-import {Thermometer,Gauge,Wind,Sunrise,Sunset,Drops,Cloud} from './weather-ui-icons.js?v=mxbpfyjc';
-import {ae as register,aw as Chart,ar as Line,as as Grid,at as Canvas} from './vendor-echarts-C6JVX30v.js?v=mxbpfyjc';
+import {_ as vnode,s as ref,n as mounted,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=mxbpn6oc';
+import {u as useWeather,I as MapPin,w as weatherBackground} from './preview-tKMRTAj7.js?v=mxbpn6oc';
+import {l as storage} from './globStorageState-Ci2MglOw.js?v=mxbpn6oc';
+import {dialogApp} from './global-DJKr6lOz.js?v=mxbpn6oc';
+import {getCityLookup} from './weatherApi-Cad9TOol.js?v=mxbpn6oc';
+import {refreshWeather} from './weather-controller.js?v=mxbpn6oc';
+import {compactTemperature as temp,temperatureRange,recentWeatherCities} from './itab-weather-model.js?v=mxbpn6oc';
+import {I as Refresh} from './IconRefresh-ClBVKnVI.js?v=mxbpn6oc';
+import {I as Search} from './IconSearch-Coz0_PzW.js?v=mxbpn6oc';
+import {I as Close} from './IconX-DJVZ_F96.js?v=mxbpn6oc';
+import {I as Calendar} from './IconCalendar-C86Ov0Aj.js?v=mxbpn6oc';
+import {I as Clock} from './IconClockHour3-gYzg9k1R.js?v=mxbpn6oc';
+import {I as Droplet} from './IconDropletFilled-hjPKTIfL.js?v=mxbpn6oc';
+import {I as Left} from './IconChevronLeft-C0mOdawt.js?v=mxbpn6oc';
+import {I as Right} from './IconChevronRight-ML1sMPDY.js?v=mxbpn6oc';
+import {I as Eye} from './IconEye-0Q538NDI.js?v=mxbpn6oc';
+import {Thermometer,Gauge,Wind,Sunrise,Sunset,Drops,Cloud} from './weather-ui-icons.js?v=mxbpn6oc';
+import {ae as register,aw as Chart,ar as Line,as as Grid,at as Canvas} from './vendor-echarts-C6JVX30v.js?v=mxbpn6oc';
 
 register([Line,Grid,Canvas]);
 // 交付包导出的是 createVNode；对文本和子节点提供 h 的两参数重载。
 function h(type,props,children){return typeof props==='string'||typeof props==='number'||Array.isArray(props)?vnode(type,null,props):vnode(type,props,children?.__v_isVNode?[children]:children);}
 // 样式单独加载，独立应用页和桌面弹窗使用同一份实现。
-if(!document.querySelector('link[data-weather-detail]')){const link=document.createElement('link');link.rel='stylesheet';link.href='/itab/assets/xtab-weather.css?v=mxbpfyjc';link.dataset.weatherDetail='';document.head.append(link);}
+if(!document.querySelector('link[data-weather-detail]')){const link=document.createElement('link');link.rel='stylesheet';link.href='/itab/assets/xtab-weather.css?v=mxbpn6oc';link.dataset.weatherDetail='';document.head.append(link);}
 const icon=(component,size=16)=>h(component,{size,'stroke-width':1.5,'aria-hidden':true});
 const image=(src,label,className='')=>h('img',{src:src||'/builtin/weather-icons/not-available.svg',alt:label||'',class:className});
 const show=(value,unit='')=>value==null||value==='—'?'—':`${value}${unit}`;

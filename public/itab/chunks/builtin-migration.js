@@ -1,6 +1,6 @@
-import {BUILTINS as SCRIPT_BUILTINS,LEGACY_BUILTINS} from './builtin-scripts.js?v=mxbpfyjc';
-import {BUILTINS} from './builtin-catalog.js?v=mxbpfyjc';
-import {canMigrateBuiltinData} from './builtin-data.js?v=mxbpfyjc';
+import {BUILTINS as SCRIPT_BUILTINS,LEGACY_BUILTINS} from './builtin-scripts.js?v=mxbpn6oc';
+import {BUILTINS} from './builtin-catalog.js?v=mxbpn6oc';
+import {canMigrateBuiltinData} from './builtin-data.js?v=mxbpn6oc';
 export {BUILTINS};
 const clone=value=>JSON.parse(JSON.stringify(value));
 const templates=new Map(BUILTINS.map(item=>[item.id,item]));

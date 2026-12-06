@@ -1,4 +1,4 @@
-import {BUILTINS as SCRIPT_BUILTINS} from './builtin-scripts.js?v=mxbpfyjc';
+import {BUILTINS as SCRIPT_BUILTINS} from './builtin-scripts.js?v=mxbpn6oc';
 // 原生目录只暴露元数据；旧源码仅用于识别未改动的历史实例。
 export const BUILTIN_KINDS={clock:'clock',calendar:'calendar',todo:'todo',notes:'notes',daysMatter:'countdown',worldClock:'world-clock',weather:'weather',topsearch:'news',pandaSports:'competition',pandaMonitor:'server-monitor',pandaStocks:'stock-market',pandaRates:'exchange-rate',pandaScenery:'scenery',pandaPainting:'daily-muse',pandaAnimation:'demos',pandaWoodfish:'wooden-fish',pandaHabits:'habit',pandaWords:'english-words',pandaLinks:'links',pandaRandom:'random-lab',pandaBooks:'bookshelf',pandaBookmarks:'bookmarks',pandaGames:'games',pandaBoard:'go-game',pandaTransfer:'file-transfer',pandaLandlord:'landlord'};
 const descriptions={weather:'查看城市天气，数据经自有服务转接',topsearch:'浏览平台热榜，数据经自有服务转接',movieCalendar:'每日电影灵感与日期',pandaAnimation:'选择桌面动效，打开详情体验',pandaHabits:'记录每日习惯与打卡历史',pandaWords:'每日单词与英语学习',pandaBooks:'书架与阅读进度',pandaBookmarks:'搜索与管理常用书签',pandaGames:'选择并打开桌面小游戏',pandaBoard:'围棋棋盘与对局' };

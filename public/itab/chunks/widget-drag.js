@@ -1,4 +1,4 @@
-import {widgetInteract,gridDraggableState} from './draggable-BlkQp43N.js?v=mxbpfyjc';
+import {widgetInteract,gridDraggableState} from './draggable-BlkQp43N.js?v=mxbpn6oc';
 
 /** 浮层手柄转交给所属网格，复用排序、自由布局、跨分组及保存流程。 */
 export function bindWidgetDrag(element,getAnchor){
