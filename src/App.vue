@@ -3,8 +3,6 @@ import {onMounted,onBeforeUnmount,ref,shallowRef} from 'vue';
 import {X,Cloud,Download,Upload,RotateCcw} from 'lucide-vue-next';
 import accountStyles from './account-inline.css?url';
 import AccountPanel from './components/AccountPanel.vue';
-import StartupDesktop from './components/StartupDesktop.vue';
-import {afterFirstPaint} from './startup';
 import {request,requestWidget} from './bridge';
 import {uploadWallpaper} from './wallpaper-service';
 import {validateDesktop,portableDesktop,type Desktop} from './native-model';
@@ -87,13 +85,12 @@ async function recoverExit(){
  }
 }
 function keyboard(event:KeyboardEvent){if(event.key==='Escape'){close();return;}if(event.key==='Tab'&&panel.value){const elements=Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"] button,[role="dialog"] input')).filter(el=>!el.hasAttribute('disabled'));const first=elements[0],last=elements.at(-1);if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}}
-// 缓存读取和未确认编辑恢复都在本机完成；联网由首帧通知单独触发。
-onMounted(async()=>{window.addEventListener('message',receive);window.addEventListener('keydown',keyboard);window.addEventListener('online',reconnect);try{await afterFirstPaint();state.value=await request({type:'load',localOnly:true});initConfig.value=await readRuntimeConfig();await recoverExit();lastSnapshot=JSON.stringify(state.value.document.snapshot);localReady=true;initialize();poll=setInterval(refresh,2000);}catch(e){error.value=(e as Error).message;}});
+// 立即用本地缓存启动真实桌面，不绘制过渡页；联网仍由真实桌面首帧通知触发。
+onMounted(async()=>{window.addEventListener('message',receive);window.addEventListener('keydown',keyboard);window.addEventListener('online',reconnect);try{state.value=await request({type:'load',localOnly:true});initConfig.value=await readRuntimeConfig();await recoverExit();lastSnapshot=JSON.stringify(state.value.document.snapshot);localReady=true;initialize();poll=setInterval(refresh,2000);}catch(e){error.value=(e as Error).message;}});
 onBeforeUnmount(()=>{window.removeEventListener('message',receive);window.removeEventListener('keydown',keyboard);window.removeEventListener('online',reconnect);clearInterval(poll);});
 </script>
 <template>
  <main class="native-host"><iframe ref="frame" :src="frameSrc" title="xTab 新标签页桌面" @load="initialize"/>
-  <StartupDesktop v-if="!ready"/>
   <div v-if="busy&&!error" class="native-loading">正在保存桌面…</div>
   <button v-if="state?.document.conflict||state?.document.error" class="sync-alert" @click="openPanel('account')"><Cloud :size="14"/>{{state.document.conflict?'同步冲突':'同步未完成'}}</button>
   <button v-if="state?.init?.error&&!error" class="sync-alert init-alert" @click="retryInit"><RotateCcw :size="14"/>{{initBusy?'正在重试配置…':'配置资料加载失败，重试'}}</button>
