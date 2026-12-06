@@ -1,6 +1,6 @@
-import {pandaCoreTemplates} from './panda-core.js?v=mxboaymd';
-import {PANDA_EXTRAS} from './panda-extras.js?v=mxboaymd';
-import {pandaOnlineTemplates} from './panda-online.js?v=mxboaymd';
+import {pandaCoreTemplates} from './panda-core.js?v=mxboipiw';
+import {PANDA_EXTRAS} from './panda-extras.js?v=mxboipiw';
+import {pandaOnlineTemplates} from './panda-online.js?v=mxboipiw';
 // 模板函数仅序列化为源码；实际执行全部发生在通用脚本沙箱。
 function widgetKit(){
  GM_addStyle(`
@@ -118,9 +118,9 @@ function game2048(){
 
 /** 小恐龙使用本地画布；暂停与编辑由通用卡片工具条处理。 */
 function dino(){
- GM_addStyle(':root{background:#f7f7f7}#root{padding:8px;display:flex;flex-direction:column}canvas{width:100%;flex:1;min-height:40px}');root.tabIndex=0;const canvas=ui.el('canvas',null,{width:480,height:180}),status=ui.el('small','点击或空格跳跃'),context=canvas.getContext('2d');root.append(status,canvas);let y=0,velocity=0,x=480,score=0,playing=false,last=0;
+ GM_addStyle(':root{background:#f7f7f7}#root{padding:8px;display:flex;flex-direction:column}canvas{width:100%;flex:1;min-height:40px}');root.tabIndex=0;const canvas=ui.el('canvas',null,{width:480,height:180}),status=ui.el('small','点击或空格跳跃'),ctx=canvas.getContext('2d');root.append(status,canvas);let y=0,velocity=0,x=480,score=0,playing=false,last=0;
  function jump(){if(!playing){playing=true;x=480;score=0;y=0;}if(y===0)velocity=9;root.focus();}canvas.onclick=jump;root.onkeydown=e=>{if(e.code==='Space'){e.preventDefault();jump();}};
- function frame(time){const delta=Math.min(2,(time-last)/16||1);last=time;if(playing){y=Math.max(0,y+velocity*delta);velocity-=.5*delta;x-=(4+score/100)*delta;if(x<-20){x=480+Math.random()*100;score++;}if(x<65&&x>25&&y<25){playing=false;ui.save('best',Math.max(score,GM_getValue('best',0)));}}context.clearRect(0,0,480,180);context.fillStyle='#777';context.fillRect(0,150,480,2);context.fillStyle='#505a50';context.fillRect(40,120-y,24,30);context.fillRect(55,110-y,20,15);context.fillStyle='#60865c';context.fillRect(x,120,12,30);status.textContent=`得分 ${score} · 最佳 ${GM_getValue('best',0)} · ${playing?'空格跳跃':'点击开始'}`;requestAnimationFrame(frame);}requestAnimationFrame(frame);
+ function frame(time){const delta=Math.min(2,(time-last)/16||1);last=time;if(playing){y=Math.max(0,y+velocity*delta);velocity-=.5*delta;x-=(4+score/100)*delta;if(x<-20){x=480+Math.random()*100;score++;}if(x<65&&x>25&&y<25){playing=false;ui.save('best',Math.max(score,GM_getValue('best',0)));}}ctx.clearRect(0,0,480,180);ctx.fillStyle='#777';ctx.fillRect(0,150,480,2);ctx.fillStyle='#505a50';ctx.fillRect(40,120-y,24,30);ctx.fillRect(55,110-y,20,15);ctx.fillStyle='#60865c';ctx.fillRect(x,120,12,30);status.textContent=`得分 ${score} · 最佳 ${GM_getValue('best',0)} · ${playing?'空格跳跃':'点击开始'}`;requestAnimationFrame(frame);}requestAnimationFrame(frame);
 }
 
 /** 未接入的在线组件保留状态，可在源码内自行编写展示内容。 */

@@ -1,1 +1,1 @@
-import defaults from './native-defaults.js?v=mxboaymd';export default defaults.navConfig;
+import defaults from './native-defaults.js?v=mxboipiw';export default defaults.navConfig;

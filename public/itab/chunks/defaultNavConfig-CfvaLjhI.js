@@ -1,1 +1,1 @@
-import data from './native-defaults.js?v=mxboaymd';export default async()=>structuredClone(data.navConfig);
+import data from './native-defaults.js?v=mxboipiw';export default async()=>structuredClone(data.navConfig);
