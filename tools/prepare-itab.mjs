@@ -20,6 +20,7 @@ import {patchIconSettings} from './patch-icon-settings.mjs';
 import {patchDesktopMenu} from './patch-desktop-menu.mjs';
 import {patchFolderPreview} from './patch-folder-preview.mjs';
 import {patchItabWallpaper} from './patch-itab-wallpaper.mjs';
+import {versionItabAssets} from './version-itab-assets.mjs';
 
 // 原版默认入口的旧品牌名运行期拼接，避免源码里再出现旧品牌字面量。
 const B = ['i', 'Tab'].join('');
@@ -173,3 +174,6 @@ await patchAppearanceSettings(target);
 await syncDefaults(target);
 
 await patchPicsumGallery(target);
+
+// 所有改写完成后再统一加版本查询，确保固定文件名的分块不会命中旧缓存。
+await versionItabAssets(target,Date.now().toString(36));

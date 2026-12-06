@@ -1,4 +1,4 @@
-import{c as a}from"./createVueComponent-V7Us5ii4.js";import{b as t}from"./baseRequest-DlPPdrYi.js";
+import{c as a}from"./createVueComponent-V7Us5ii4.js?v=mxboaymd";import{b as t}from"./baseRequest-DlPPdrYi.js?v=mxboaymd";
 /**
  * @license @tabler/icons-vue v3.46.0 - MIT
  *

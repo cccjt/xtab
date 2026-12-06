@@ -1,11 +1,11 @@
-import {_ as h,_ as v,T as Teleport,s as ref,c as computed,b as watch,n as nextTick,v as unmounted} from './vendor-vue-QiEyXJYV.js';
-import {dialogIcon} from './global-DJKr6lOz.js';
-import {b as nav,m as active,i as grid} from './globStorageState-Ci2MglOw.js';
-import ScriptWidget from './script-widget.js';
-import BuiltinWidget from './builtin-widget.js';
-import {BUILTINS,createBuiltin} from './builtin-migration.js';
-import {parseSize,layoutBounds,fitLayout,changeLayoutBound,measureSizeLimits} from './icon-size.js';
-import {websiteUrl,scriptSource,SCRIPT_EXAMPLE} from './script-model.js';
+import {_ as h,_ as v,T as Teleport,s as ref,c as computed,b as watch,n as nextTick,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=mxboaymd';
+import {dialogIcon} from './global-DJKr6lOz.js?v=mxboaymd';
+import {b as nav,m as active,i as grid} from './globStorageState-Ci2MglOw.js?v=mxboaymd';
+import ScriptWidget from './script-widget.js?v=mxboaymd';
+import BuiltinWidget from './builtin-widget.js?v=mxboaymd';
+import {BUILTINS,createBuiltin} from './builtin-migration.js?v=mxboaymd';
+import {parseSize,layoutBounds,fitLayout,changeLayoutBound,measureSizeLimits} from './icon-size.js?v=mxboaymd';
+import {websiteUrl,scriptSource,SCRIPT_EXAMPLE} from './script-model.js?v=mxboaymd';
 
 // 只展示现有离线目录，新增在线组件必须先接入自有服务端。
 const catalog=BUILTINS;
@@ -25,7 +25,7 @@ export default {setup(){
  watch(()=>dialogIcon.visible,async visible=>{if(!visible){preview.value=null;document.body.style.overflow=bodyOverflow;return;}bodyOverflow=document.body.style.overflow;document.body.style.overflow='hidden';previousFocus=document.activeElement;reset();const item=dialogIcon.data?.editCustom||dialogIcon.data?.editScript;if(item)edit(item);dialogIcon.data=null;await nextTick();dialog.value?.focus();},{immediate:true});
  function keyboard(event){if(!dialogIcon.visible)return;if(event.key==='Escape'){event.stopPropagation();close();}if(event.key==='Tab'){const nodes=[...dialog.value.querySelectorAll('button,input,select,textarea,[tabindex="0"]')].filter(el=>!el.disabled&&el.getClientRects().length);const first=nodes[0],last=nodes.at(-1);if(event.shiftKey&&(document.activeElement===first||document.activeElement===dialog.value)){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}}
  window.addEventListener('keydown',keyboard);unmounted(()=>{window.removeEventListener('keydown',keyboard);window.removeEventListener('resize',measure);document.body.style.overflow=bodyOverflow;clearTimeout(noticeTimer);});
- async function addItem(item){const group=groups.value.find(group=>group.id===target.value);if(!group)throw Error('请选择添加分组');if(group.children.length>=200)throw Error('此分组最多添加 200 个图标');active.value=target.value;const {default:add}=await import('./addToDesk-DdSV-SpL.js');add(item);}
+ async function addItem(item){const group=groups.value.find(group=>group.id===target.value);if(!group)throw Error('请选择添加分组');if(group.children.length>=200)throw Error('此分组最多添加 200 个图标');active.value=target.value;const {default:add}=await import('./addToDesk-DdSV-SpL.js?v=mxboaymd');add(item);}
  async function addBuiltin(item){if(busy.value)return;busy.value=true;error.value='';try{measure();const data=createBuiltin(item.id),range=layoutBounds(null,capacity.value),size=fitLayout(parseSize(selectedSizes.value[item.id]),range,capacity.value);data.size=`${size.h}x${size.w}`;data.layoutBounds=range;await addItem(data);added.value=item.name;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>added.value='',2500);}catch(e){error.value=e.message;}finally{busy.value=false;}}
  function runPreview(){error.value='';try{preview.value={id:crypto.randomUUID(),name:name.value||'脚本预览',type:'component',component:'xtabScript',config:{sourceScript:scriptSource(source.value),scriptData:JSON.parse(JSON.stringify(editor.value?.config?.scriptData||{})),scriptStorage:JSON.parse(JSON.stringify(editor.value?.config?.scriptStorage||{})),scriptEnabled:true}};}catch(e){error.value=e.message;}}
  // 范围与图标一起保存；编辑时复用原版尺寸调整，保持网格碰撞处理。
@@ -34,7 +34,7 @@ export default {setup(){
   const size=fitLayout(parseSize(editor.value?.size||(kind.value==='url'?'1x1':'2x3')),range,capacity.value);
   const fields=kind.value==='url'?{type:'text',name:title,url:websiteUrl(url.value),iconText:glyph.value.trim().slice(0,2)||title.slice(0,2),backgroundColor:color.value}:{type:'component',component:'xtabScript',name:title,config:{...(editor.value?.config||{scriptStorage:{},scriptEnabled:true}),sourceScript:scriptSource(source.value),scriptEnabled:enabled.value}};
   Object.assign(fields,{customIcon:true,layoutBounds:range});
-  if(editor.value){Object.assign(editor.value,fields);const {contextClick}=await import('./homeIcon-D1cK9kkC.js');await contextClick(`${size.h}x${size.w}`,editor.value);}else await addItem({...fields,size:`${size.h}x${size.w}`});close();
+  if(editor.value){Object.assign(editor.value,fields);const {contextClick}=await import('./homeIcon-D1cK9kkC.js?v=mxboaymd');await contextClick(`${size.h}x${size.w}`,editor.value);}else await addItem({...fields,size:`${size.h}x${size.w}`});close();
  }catch(e){error.value=e.message;}finally{busy.value=false;}}
  // 四个滑块使用桌面布局菜单相同的细线样式，修改端点自动避免范围倒置。
  function layoutForm(){
