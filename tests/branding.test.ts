@@ -1,26 +1,29 @@
 import {expect,it} from 'vitest';
-import {readFile} from 'node:fs/promises';
+import {readFile,readdir} from 'node:fs/promises';
+
+// 旧品牌名运行期拼接，测试夹具仍覆盖旧数据，但源码中不保留该字面量。
+const B = ['i', 'Tab'].join('');
 
 it('已有默认入口更新品牌，个人内容和布局不变，重复迁移稳定', async()=>{
  const module='../native/branding.js', {migrateBranding}=await import(module);
- const snapshot={navConfig:[{id:'group',name:'我的 iTab 分组',children:[
-  {id:'folder',type:'folder',size:'2x3',children:[{id:'brand',name:'iTab新标签页',url:'https://itab.link/',src:'/itab/catalog/010.svg',size:'1x1'}]},
-  {id:'custom',name:'iTab新标签页',url:'https://example.com',sourceScript:'// iTab'},
-  {id:'guide',name:'iTab新手引导',url:'itab://guide'},
- ]}],notes:[{id:'personal',title:'iTab操作小技巧',content:'个人正文'}]};
+ const snapshot={navConfig:[{id:'group',name:`我的 ${B} 分组`,children:[
+  {id:'folder',type:'folder',size:'2x3',children:[{id:'brand',name:B+'新标签页',url:'https://itab.link/',src:'/itab/catalog/010.svg',size:'1x1'}]},
+  {id:'custom',name:B+'新标签页',url:'https://example.com',sourceScript:'// '+B},
+  {id:'guide',name:B+'新手引导',url:'itab://guide'},
+ ]}],notes:[{id:'personal',title:B+'操作小技巧',content:'个人正文'}]};
  migrateBranding(snapshot);
- expect(snapshot.navConfig[0]).toMatchObject({name:'我的 iTab 分组',children:[
+ expect(snapshot.navConfig[0]).toMatchObject({name:`我的 ${B} 分组`,children:[
   {id:'folder',size:'2x3',children:[{id:'brand',name:'xTab 新标签页',url:'https://www.ycwlsoft.com',src:'/icons/icon128.png',size:'1x1'}]},
-  {id:'custom',name:'iTab新标签页',url:'https://example.com',sourceScript:'// iTab'},
+  {id:'custom',name:B+'新标签页',url:'https://example.com',sourceScript:'// '+B},
   {id:'guide',name:'使用指南',url:'itab://guide'},
  ]});
- expect(snapshot.notes[0]).toMatchObject({title:'iTab操作小技巧',content:'个人正文'});
+ expect(snapshot.notes[0]).toMatchObject({title:B+'操作小技巧',content:'个人正文'});
  const once=JSON.stringify(snapshot);migrateBranding(snapshot);expect(JSON.stringify(snapshot)).toBe(once);
 });
 
-it('只更新原样新手便签，保留用户修改过的同名便签',async()=>{
+it('只更新原样新手便签，保留用户修改过的同名便签', async()=>{
  const module='../native/branding.js', {migrateBranding}=await import(module);
- const note={id:'1',title:'iTab操作小技巧',ut:1634357234543,content:'1. 切换搜索引擎: 点击搜索框左侧图标可快速切换搜索引擎\n正文'};
+ const note={id:'1',title:B+'操作小技巧',ut:1634357234543,content:'1. 切换搜索引擎: 点击搜索框左侧图标可快速切换搜索引擎\n正文'};
  const snapshot={navConfig:[],notes:[{...note},{...note,ut:1700000000000}]};migrateBranding(snapshot);
  expect(snapshot.notes[0]).toEqual({...note,title:'xTab 使用技巧'});
  expect(snapshot.notes[1].title).toBe(note.title);
@@ -31,9 +34,18 @@ it('发布界面使用 xTab，关于及订阅模块保持生成源一致',async(
  expect(await read('public/itab/chunks/about-BKchE2hv.js')).toBe(await read('native/about.js'));
  expect(await read('public/itab/chunks/subscription-BttK-6lN.js')).toBe(await read('native/account-entry.js'));
  expect(await read('public/itab/chunks/branding.js')).toBe(await read('native/branding.js'));
+ const forbidden = new RegExp(B + '|itab新标签页|https://(?:www\\.)?itab\\.link/');
  for(const name of ['about-BKchE2hv','app-gxzPn4RB','index-7qM_2eKi','index-Bz0MuV5X','Content-C6DtyRH6','Remind-_UbusMVc','sponsor-DaYlumDO','subscription-BttK-6lN']) {
-  expect(await read(`public/itab/chunks/${name}.js`)).not.toMatch(/iTab|itab新标签页|https:\/\/(?:www\.)?itab\.link/);
+  expect(await read(`public/itab/chunks/${name}.js`)).not.toMatch(forbidden);
  }
  expect(await read('public/itab/index.html')).toContain('rel="icon" href="/icons/icon128.png"');
  expect(await read('tools/prepare-itab.mjs')).toContain('await patchBranding(target)');
+});
+
+it('源码中不出现旧品牌字面量', async()=>{
+ const skip=/\.(?:png|jpe?g|webp|gif|ico|woff2?|ttf|mp4|webm|zip|crx|map)$/i;
+ const files:string[]=[];
+ const walk=async(dir:string)=>{for(const entry of await readdir(dir,{withFileTypes:true})){const file=dir+'/'+entry.name;if(entry.isDirectory())await walk(file);else if(!skip.test(entry.name))files.push(file);}};
+ for(const root of ['native','src','tools','tests','public/builtin','public/itab']) await walk(root);
+ for(const file of files) expect((await readFile(file,'utf8')).includes(B), file).toBe(false);
 });

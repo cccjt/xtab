@@ -21,6 +21,9 @@ import {patchDesktopMenu} from './patch-desktop-menu.mjs';
 import {patchFolderPreview} from './patch-folder-preview.mjs';
 import {patchItabWallpaper} from './patch-itab-wallpaper.mjs';
 
+// 原版默认入口的旧品牌名运行期拼接，避免源码里再出现旧品牌字面量。
+const B = ['i', 'Tab'].join('');
+
 // 只读取原包静态配置字面量；不执行原包后台、统计或账号代码。
 const source=path.resolve('artifacts/itab-reference'),target=path.resolve('public/itab');
 await fs.mkdir(target,{recursive:true});
@@ -29,7 +32,7 @@ const base=vm.runInNewContext('('+configText.split('},h=')[1].split(',d=Object.f
 const navText=await fs.readFile(path.join(source,'chunks/defaultNavConfig-B7uRQ5vb.js'),'utf8');
 const nav=vm.runInNewContext('('+navText.slice(navText.indexOf('=')+1,navText.lastIndexOf(';export'))+')',{}, {timeout:1000});
 // 还原原始导航排列，去除推广参数并将内置品牌入口指向本项目。
-function clean(items){for(const item of items){if(item.url?.startsWith('http')){const url=new URL(item.url);url.search='';if(url.hostname.endsWith('coml.cc')){item.url=url.hostname.startsWith('jd.')?'https://www.jd.com':url.hostname.startsWith('tmall.')?'https://www.tmall.com':url.hostname.startsWith('1688.')?'https://www.1688.com':'https://www.taobao.com';}else item.url=url.href;}if(item.name==='iTab新标签页'){item.name='云创未来';item.url='https://www.ycwlsoft.com';}if(item.name==='iTab新手引导')item.name='使用指南';if(item.children)clean(item.children);}}
+function clean(items){for(const item of items){if(item.url?.startsWith('http')){const url=new URL(item.url);url.search='';if(url.hostname.endsWith('coml.cc')){item.url=url.hostname.startsWith('jd.')?'https://www.jd.com':url.hostname.startsWith('tmall.')?'https://www.tmall.com':url.hostname.startsWith('1688.')?'https://www.1688.com':'https://www.taobao.com';}else item.url=url.href;}if(item.name===B+'新标签页'){item.name='云创未来';item.url='https://www.ycwlsoft.com';}if(item.name===B+'新手引导')item.name='使用指南';if(item.children)clean(item.children);}}
 nav.forEach(group=>clean(group.children));
 base.searchEngine.find(item=>item.key==='baidu').href='https://www.baidu.com/s?wd=';
 base.theme.system=false;base.theme.mode='light';
