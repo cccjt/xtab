@@ -11,6 +11,16 @@
 - 客户端请求超时为 15 秒，拒绝 HTTP 重定向。服务端应在此时间内返回结果或明确错误，不返回登录 HTML。
 - 网页版需支持指定站点的 CORS 预检：`GET`、`POST`、`OPTIONS`，允许 `Content-Type` 和 `Authorization` 请求头。按实际部署配置来源，勿依赖 cookie 登录。
 - 时间戳使用带时区的 ISO 8601 字符串；只有日期的字段使用 `YYYY-MM-DD`。缺失测量值用 `null`，不要用假数据或零代替。
+- 所有发往自有后端的请求都携带 `X-XTab-Client` 请求头，用于告知服务端当前客户端形态，只作展示与兼容性判断，不参与鉴权：
+
+  | 取值 | 含义 |
+  | --- | --- |
+  | `web` | 网页版（HTML），包括本地预览与 `xtab.ycwlsoft.com` |
+  | `ext-chrome` / `ext-edge` / `ext-firefox` / `ext-opera` / `ext-brave` | 对应浏览器的扩展 |
+  | `ext-vivaldi` / `ext-yandex` / `ext-360` / `ext-qq` / `ext-sogou` | 对应国产或衍生 Chromium 浏览器的扩展 |
+  | `ext-other` | 无法识别浏览器的扩展 |
+
+  服务端应把未知或缺失的值视为 `unknown`，不能据此拒绝请求。浏览器跨域部署时，预检响应需要允许该请求头（本项目 Spring 配置已用 `allowedHeaders("*")` 反射请求头）。
 
 ## 初始化配置
 
@@ -18,7 +28,9 @@
 
 | 方法与路径 | 请求 | 响应 data |
 | --- | --- | --- |
-| `GET /app/xtab/config` | 无参数，不需要登录 | `{version:string,desktop:Desktop,catalog:CatalogItem[],wallhaven:object}` |
+| `GET /app/xtab/config` | 无参数，不需要登录 | `{version:string,desktop:Desktop,catalog:CatalogItem[],wallhaven:object,client:string}` |
+
+- `client`：服务端回显从 `X-XTab-Client` 解析出的客户端渠道（如 `web`、`ext-chrome`），便于核对联调结果；客户端不使用该字段，也不因此缓存不同配置。
 
 - `desktop`：完整 v2 默认桌面，用于首次启动、恢复默认布局和重置图标，结构与下方桌面接口一致，按同一套规则校验。
 - `catalog`：组件库目录，每项为 `{id,component,name,description,category,size,kind}`；`size` 形如 `2x2`，`id` 对应客户端内置的实现源码。目录只描述元数据，不下发脚本源码。

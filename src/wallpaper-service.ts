@@ -1,4 +1,5 @@
 import {api,ApiError} from './auth';
+import {CLIENT_HEADER,clientChannel} from './client-channel';
 import {picsumList} from './picsum';
 import {readStore} from './storage';
 export interface WallpaperSession {token:string;profile:{userId:string}}
@@ -79,7 +80,7 @@ export async function uploadWallpaper(file:File):Promise<{id:string;url:string;n
  const form=new FormData();
  form.append('file',file,file.name||'wallpaper');
  const response=await fetch(ORIGIN+'/app/xtab/wallpapers/upload',{
-  method:'POST',headers:{Authorization:`Bearer ${session.token}`},body:form,
+  method:'POST',headers:{Authorization:`Bearer ${session.token}`,[CLIENT_HEADER]:clientChannel()},body:form,
   credentials:'omit',redirect:'error',signal:AbortSignal.timeout(30000)
  });
  const result=await response.json().catch(()=>({message:'壁纸服务暂不可用'}));

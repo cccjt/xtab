@@ -42,7 +42,7 @@ it('自定义壁纸上传使用 multipart 且不把令牌写进表单',async()=>
  expect(result.url).toBe('https://api.ycwlsoft.com/app/xtab/wallpapers/images/0123456789abcdef0123456789abcdef');
  const [url,options]=request.mock.calls[0];
  expect(url).toBe('https://api.ycwlsoft.com/app/xtab/wallpapers/upload');
- expect(options.headers).toEqual({Authorization:'Bearer secret'});
+ expect(options.headers).toEqual({Authorization:'Bearer secret','X-XTab-Client':'web'});
  expect(options.body).toBeInstanceOf(FormData);
 });
 /** 摄影图库收藏沿用现有账号鉴权，不向第三方发送令牌。 */

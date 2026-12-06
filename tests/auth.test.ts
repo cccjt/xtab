@@ -9,7 +9,7 @@ it('关闭提交只为小请求启用 keepalive，普通同步不受影响',asyn
   await api('/app/xtab/desktop','test-only');
   const calls=fetchMock.mock.calls as unknown as [string,RequestInit][];
   expect(calls.map(call=>call[1].keepalive)).toEqual([true,false,false]);
-  expect(calls[0][1].headers).toMatchObject({Authorization:'Bearer test-only'});
+  expect(calls[0][1].headers).toMatchObject({Authorization:'Bearer test-only','X-XTab-Client':'web'});
  }finally{vi.unstubAllGlobals();}
 });
 it('账号输入在请求前校验手机号、密码和验证码',()=>{expect(()=>validateLogin('sms','13800000000','123456')).not.toThrow();expect(()=>validateLogin('password','13800000000','a secure password')).not.toThrow();expect(()=>validateLogin('sms','123','123456')).toThrow('手机号');expect(()=>validateLogin('sms','13800000000','12345')).toThrow('6 位');expect(()=>validateLogin('password','13800000000','')).toThrow('密码');});
