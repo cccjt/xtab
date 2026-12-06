@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-06 19:52:07 [feat] 自有接口统一携带客户端渠道请求头
+
+- 需求：API 请求增加请求头，告知服务端当前客户端是网页版还是哪个浏览器的扩展。
+- 新增 `src/client-channel.ts`：固定请求头 `X-XTab-Client`，网页版为 `web`，扩展按 UA 区分 `ext-chrome`、`ext-edge`、`ext-firefox`、`ext-opera`、`ext-brave`、`ext-vivaldi`、`ext-yandex`、`ext-360`、`ext-qq`、`ext-sogou`、`ext-other`；结果按页面缓存。
+- `src/auth.ts` 的所有业务请求与 `src/wallpaper-service.ts` 的 multipart 上传都携带该请求头；公共图片源直连请求不添加，避免第三方跨域预检失败。
+- 后端同步新增 `ClientChannel` 解析与白名单校验，并在 `/app/xtab/config` 回显 `client`；接口约定补充取值表。
+- 验证：新增客户端渠道用例，`pnpm test` 251 通过 / 2 跳过，类型检查与生产构建通过；后端 `clean compile` 与 `tools/VerifyXtabClientChannel`（9 项）通过。
+- 交付：重新构建 `dist`，仅本地提交；扩展需重新加载。
+
 ## 2026-12-06 19:45:13 [feat] 初始化配置改为接口下发，客户端不再内置默认数据
 
 - 需求：插件版与网页版启动时从接口获取初始化配置数据，项目中不内置配置数据。

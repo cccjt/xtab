@@ -29,6 +29,8 @@ pnpm dev
 
 恢复默认布局、重置图标与组件库目录都使用缓存中的服务端配置；清空浏览器存储后重新打开会再次拉取。服务端配置存放位置见 `ycwlsoft-java` 的 `xtab/src/main/resources/xtab/`，前端仓库只保留 `src/bootstrap-defaults.json` 这份骨架。
 
+所有自有后端请求都携带 `X-XTab-Client` 请求头，网页版为 `web`，扩展按浏览器区分为 `ext-chrome`、`ext-edge`、`ext-firefox`、`ext-opera`、`ext-brave`、`ext-vivaldi`、`ext-yandex`、`ext-360`、`ext-qq`、`ext-sogou` 或 `ext-other`。识别逻辑在 `src/client-channel.ts`，服务端只作展示与兼容性判断，不参与鉴权；取值清单见 [后端接口约定](docs/backend-api.md)。
+
 重新生成分发包：
 
 ```powershell
