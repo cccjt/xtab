@@ -1,7 +1,7 @@
-import {_ as h,s as ref,b as watch,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=mxboipiw';
-import {SAVE_CONFIG} from './save_config-IJEg7Ryt.js?v=mxboipiw';
-import {widgetStorage,scriptMessage,scriptSource,scriptService,websiteUrl} from './script-model.js?v=mxboipiw';
-import WidgetMoveHandle from './widget-move-handle.js?v=mxboipiw';
+import {_ as h,s as ref,b as watch,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=mxbpfyjc';
+import {SAVE_CONFIG} from './save_config-IJEg7Ryt.js?v=mxbpfyjc';
+import {widgetStorage,scriptMessage,scriptSource,scriptService,websiteUrl} from './script-model.js?v=mxbpfyjc';
+import WidgetMoveHandle from './widget-move-handle.js?v=mxbpfyjc';
 /** 一张卡片对应一个独立沙箱；预览也使用相同运行边界。 */
 export default {props:{data:Object,preview:Boolean},setup(props){
  const anchor=ref(),hovered=ref(false),frame=ref(),revision=ref(0),error=ref(''),status=ref('准备运行');let run=crypto.randomUUID(),timeout,lastService=0,lastOpen=0;

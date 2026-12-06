@@ -17,6 +17,8 @@ export async function versionItabAssets(target='public/itab',version=Date.now().
  await walk(root);
  for(const file of files){
   let code=await fs.readFile(file,'utf8');
+  // 预加载器必须按路径后缀识别 CSS，查询参数和片段不能使样式退化为模块预加载。
+  if(path.basename(file).startsWith('preload-helper'))code=code.replace('t.endsWith(".css")','t.split(/[?#]/,1)[0].endsWith(".css")');
   code=code.replace(/(from\s*["'])(\.{1,2}\/[^"']+?\.(?:js|css))(["'])/g,`$1$2${query}$3`)
    .replace(/(import\s*\(\s*["'])(\.{1,2}\/[^"']+?\.(?:js|css))(["']\s*\))/g,`$1$2${query}$3`)
    .replace(/(["'])((?:chunks|assets|webfont|weather|app|audio|js|logo|icon|setting|img|login|sponsor)\/[^"']+?\.(?:js|css))(["'])/g,`$1$2${query}$3`)

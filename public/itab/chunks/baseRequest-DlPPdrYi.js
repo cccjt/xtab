@@ -1,4 +1,4 @@
-import defaults from './native-defaults.js?v=mxboipiw';
+import defaults from './native-defaults.js?v=mxbpfyjc';
 // 本地目录保持离线；热搜与壁纸仅通过宿主调用自有后端，扩展内壁纸列表可直连公开源。
 const sites=defaults.navConfig.flatMap(group=>group.children.flatMap(item=>item.children||[item])).filter(item=>item.url&&item.type==='icon');
 const widgets=Object.entries({notes:'备忘录',todo:'待办事项',calendar:'日历',clock:'时钟',countdown:'下班倒计时',daysMatter:'倒数日',calculator:'计算器',timestamp:'时间戳',eat:'今天吃什么',worldClock:'世界时钟','2048':'2048',dino:'小恐龙'}).map(([component,name])=>({component,name,type:'component',size:'2x2',_id:component,description:'本地组件',downloadCount:0}));
