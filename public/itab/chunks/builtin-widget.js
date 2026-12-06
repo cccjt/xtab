@@ -1,14 +1,14 @@
-import {_ as h,T as Teleport,s as ref,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=mxbpfyjc';
-import {SAVE_CONFIG} from './save_config-IJEg7Ryt.js?v=mxbpfyjc';
-import {initialNativeStorage} from './builtin-data.js?v=mxbpfyjc';
-import {nativeKind} from './builtin-catalog.js?v=mxbpfyjc';
-import WidgetMoveHandle from './widget-move-handle.js?v=mxbpfyjc';
-import {widgetLayer} from './widget-layer.js?v=mxbpfyjc';
-import ItabCalendar from './itab-calendar.js?v=mxbpfyjc';
-import ItabTopsearch from './itab-topsearch.js?v=mxbpfyjc';
-import ItabWeather from './itab-weather.js?v=mxbpfyjc';
-import ItabNotes from './itab-notes.js?v=mxbpfyjc';
-import {notesClipPath} from './notes-surfaces.js?v=mxbpfyjc';
+import {_ as h,T as Teleport,s as ref,f as onMounted,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=mxbpn6oc';
+import {SAVE_CONFIG} from './save_config-IJEg7Ryt.js?v=mxbpn6oc';
+import {initialNativeStorage} from './builtin-data.js?v=mxbpn6oc';
+import {nativeKind} from './builtin-catalog.js?v=mxbpn6oc';
+import WidgetMoveHandle from './widget-move-handle.js?v=mxbpn6oc';
+import {widgetLayer} from './widget-layer.js?v=mxbpn6oc';
+import ItabCalendar from './itab-calendar.js?v=mxbpn6oc';
+import ItabTopsearch from './itab-topsearch.js?v=mxbpn6oc';
+import ItabWeather from './itab-weather.js?v=mxbpn6oc';
+import ItabNotes from './itab-notes.js?v=mxbpn6oc';
+import {notesClipPath} from './notes-surfaces.js?v=mxbpn6oc';
 
 /** 固定原生模块宿主；全屏画布裁切为卡片，详情打开时取消裁切，避免弹窗被格子截断。 */
 export default {props:{data:Object,preview:Boolean},setup(props){
@@ -21,10 +21,18 @@ export default {props:{data:Object,preview:Boolean},setup(props){
  // 备忘录使用原版统一列表及编辑弹窗，卡片不再承载独立脚本。
  if(props.data.config.builtinTemplate==='notes')return ()=>h(ItabNotes,{data:props.data,preview:props.preview});
  const anchor=ref(),frame=ref(),visible=ref(false),expanded=ref(false),position=ref({}),error=ref(''),hovered=ref(false);
- const run=crypto.randomUUID();let lastRect='',timer,loaded=false,saveTimer,noteSurfaces=[];
+ const run=crypto.randomUUID();let lastRect='',timer,loaded=false,saveTimer,noteSurfaces=[],resizeObserver,visibilityObserver;
  const send=value=>frame.value?.contentWindow?.postMessage(JSON.parse(JSON.stringify({...value,run})),location.origin);
+ // 目录 iframe 位于卡片内，使用局部坐标，滚动由浏览器处理，无需跨文档追踪位置。
+ function previewBounds(){return {x:0,y:0,width:anchor.value.clientWidth,height:anchor.value.clientHeight};}
  function measure(){
-  const el=anchor.value;if(!el)return;const rect=el.getBoundingClientRect();
+  const el=anchor.value;if(!el)return;
+  if(props.preview){
+   const bounds=previewBounds(),key=JSON.stringify(bounds);if(lastRect===key)return;lastRect=key;
+   position.value={position:'absolute',inset:0,width:'100%',height:'100%',border:0,background:'transparent',pointerEvents:'none',borderRadius:'inherit'};
+   if(loaded)send({type:'xtab-builtin:layout',bounds});return;
+  }
+  const rect=el.getBoundingClientRect();
   // 浮层预览必须服从组件库滚动容器的裁切范围，不能越过弹窗边缘。
   const clip={top:Math.max(0,rect.top),right:Math.min(innerWidth,rect.right),bottom:Math.min(innerHeight,rect.bottom),left:Math.max(0,rect.left)};
   for(let parent=el.parentElement;parent&&parent!==document.body;parent=parent.parentElement){const css=getComputedStyle(parent);if(/hidden|auto|scroll|clip/.test(css.overflow+css.overflowX+css.overflowY)){const area=parent.getBoundingClientRect();clip.top=Math.max(clip.top,area.top);clip.right=Math.min(clip.right,area.right);clip.bottom=Math.min(clip.bottom,area.bottom);clip.left=Math.max(clip.left,area.left);}}
@@ -38,7 +46,8 @@ export default {props:{data:Object,preview:Boolean},setup(props){
   position.value={position:'fixed',inset:'0',width:'100vw',height:'100vh',border:0,background:'transparent',zIndex:expanded.value?2147483000:layer,visibility:show||expanded.value?'visible':'hidden',clipPath};
   if(loaded)send({type:'xtab-builtin:layout',bounds});
  }
- function initialize(){loaded=true;const rect=anchor.value.getBoundingClientRect();send({type:'xtab-builtin:init',kind:nativeKind(props.data.config.builtinTemplate),template:props.data.config.builtinTemplate,storage:initialNativeStorage(props.data),legacy:{data:props.data.config.scriptData||{},storage:props.data.config.scriptStorage||{}},namespace:props.preview?'preview:'+props.data.config.builtinTemplate:(window.__XTAB_NAMESPACE||'local')+':'+props.data.id,preview:!!props.preview,bounds:{x:rect.left,y:rect.top,width:rect.width,height:rect.height}});}
+ // 目录使用局部尺寸，桌面继续保留全屏画布坐标，支持独立详情弹窗。
+ function initialize(){loaded=true;const rect=props.preview?null:anchor.value.getBoundingClientRect();send({type:'xtab-builtin:init',kind:nativeKind(props.data.config.builtinTemplate),template:props.data.config.builtinTemplate,storage:initialNativeStorage(props.data),legacy:{data:props.data.config.scriptData||{},storage:props.data.config.scriptStorage||{}},namespace:props.preview?'preview:'+props.data.config.builtinTemplate:(window.__XTAB_NAMESPACE||'local')+':'+props.data.id,preview:!!props.preview,bounds:props.preview?previewBounds():{x:rect.left,y:rect.top,width:rect.width,height:rect.height}});}
  function receive(event){
   if(event.source!==frame.value?.contentWindow||event.origin!==location.origin)return;
   if(event.data?.type==='xtab-builtin:ready'){initialize();return;}
@@ -60,10 +69,17 @@ export default {props:{data:Object,preview:Boolean},setup(props){
  }
  function configure(event){if(event.detail?.id===props.data.id)send({type:'xtab-builtin:configure'});}
  window.addEventListener('message',receive);window.addEventListener('xtab:builtin-config',configure);
- timer=setInterval(measure,120);
- unmounted(()=>{clearInterval(timer);clearTimeout(saveTimer);window.removeEventListener('message',receive);window.removeEventListener('xtab:builtin-config',configure);});
- return ()=>h('section',{ref:anchor,class:'xtab-native-widget',style:{width:'100%',height:'100%'},onClick:e=>e.stopPropagation()},[
-  visible.value?h(Teleport,{to:'body'},[h('iframe',{ref:frame,src:'/builtin/index.html',title:props.preview?props.data.name+'预览':props.data.name,style:position.value,referrerpolicy:'no-referrer',allow:"camera 'none'; microphone 'none'; geolocation 'none'",onLoad:initialize,onMouseenter:()=>hovered.value=true,onMouseleave:()=>hovered.value=false})]):null,
+ // 目录仅在首次进入可视区时加载，离屏保留实例；尺寸观察替代所有预览的位置轮询。
+ if(props.preview)onMounted(()=>{
+  measure();resizeObserver=new ResizeObserver(measure);resizeObserver.observe(anchor.value);
+  visibilityObserver=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)){visible.value=true;visibilityObserver.disconnect();}});
+  visibilityObserver.observe(anchor.value);
+ });else timer=setInterval(measure,120);
+ unmounted(()=>{clearInterval(timer);clearTimeout(saveTimer);resizeObserver?.disconnect();visibilityObserver?.disconnect();window.removeEventListener('message',receive);window.removeEventListener('xtab:builtin-config',configure);});
+ // 预览直接嵌入滚动内容；只有桌面实例需要 Teleport 承载详情浮层。
+ function renderFrame(){const node=h('iframe',{ref:frame,src:'/builtin/index.html',title:props.preview?props.data.name+'预览':props.data.name,style:position.value,referrerpolicy:'no-referrer',allow:"camera 'none'; microphone 'none'; geolocation 'none'",onLoad:initialize,onMouseenter:()=>hovered.value=true,onMouseleave:()=>hovered.value=false});return props.preview?node:h(Teleport,{to:'body'},[node]);}
+ return ()=>h('section',{ref:anchor,class:'xtab-native-widget',style:{width:'100%',height:'100%',...(props.preview?{position:'relative',overflow:'hidden',borderRadius:'18px'}:{})},onClick:e=>e.stopPropagation()},[
+  visible.value?renderFrame():null,
   !props.preview?h(WidgetMoveHandle,{anchor:()=>anchor.value,hovered:hovered.value,disabled:expanded.value||!visible.value}):null,
   error.value?h('span',{role:'alert',class:'xtab-script-error'},error.value):null
  ]);
