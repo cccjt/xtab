@@ -1,2 +1,11 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["chunks/defaultNavConfig-CfvaLjhI.js?v=mxbvg4vs","chunks/preload-helper-Bj79fh9f.js?v=mxbvg4vs","chunks/itab-eSYlkI7P.js?v=mxbvg4vs","chunks/baseRequest-DlPPdrYi.js?v=mxbvg4vs","chunks/vendor-axios-DPPXISNf.js?v=mxbvg4vs","chunks/d-text-icon-Do2nJjph.js?v=mxbvg4vs","chunks/tailwind-DoLYHrtb.js?v=mxbvg4vs","assets/tailwind-CIMBKJ8D.css?v=mxbvg4vs","chunks/vendor-vue-QiEyXJYV.js?v=mxbvg4vs","assets/d-text-icon-CXX6ZX7A.css?v=mxbvg4vs","chunks/globStorageState-Ci2MglOw.js?v=mxbvg4vs","chunks/getClientId-Dak--7DJ.js?v=mxbvg4vs","chunks/userInfo-1AiSjoSi.js?v=mxbvg4vs","chunks/index.browser-DjdYu-xF.js?v=mxbvg4vs","chunks/version-C6sBjQzu.js?v=mxbvg4vs","chunks/getUrlQuery-B6J2BDpi.js?v=mxbvg4vs"])))=>i.map(i=>d[i]);
-import{_ as e}from"./preload-helper-Bj79fh9f.js?v=mxbvg4vs";import{s as a,j as t,b as s,a as o}from"./globStorageState-Ci2MglOw.js?v=mxbvg4vs";import{b as r}from"./vendor-lodash-BL5VrjP4.js?v=mxbvg4vs";const n=o(),h=s(),l=s=>{"icon"==s?e(()=>import("./defaultNavConfig-CfvaLjhI.js?v=mxbvg4vs"),__vite__mapDeps([0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15])).then(e=>{e.default().then(e=>{a("1"),h.value=e,t()})}):e(()=>import("./globStorageState-Ci2MglOw.js?v=mxbvg4vs").then(e=>e.D),__vite__mapDeps([10,1,8,5,6,7,9])).then(a=>{let t=r(a.default);n.value=t,e(()=>import("./itab-eSYlkI7P.js?v=mxbvg4vs"),__vite__mapDeps([2,3,4,5,6,7,8,9,1,10,11,12,13,14])).then(async e=>{let{data:a}=await e.getDefaultBaseConfig();a&&(a.useSearch&&(n.value.useSearch=a.useSearch),a.searchEngine&&(n.value.searchEngine=a.searchEngine),a.topSearch&&(n.value.topSearch=a.topSearch))})})};export{l as R};
+import {s as activate,j as save,b as navState,a as baseState} from './globStorageState-Ci2MglOw.js?v=mxbwdahg';
+const nav=navState(),base=baseState();
+// 显式重置才读取服务端默认值；成功前不修改当前配置，错误由宿主展示。
+async function reset(kind){
+ try{
+  const defaults=await window.__XTAB_SERVICE('defaults');
+  if(kind==='icon'){nav.value=structuredClone(defaults.navConfig);activate(nav.value[0]?.id||'home');save();}
+  else base.value=structuredClone(defaults.baseConfig);
+ }catch{/* 宿主已展示失败原因，保留当前桌面。 */}
+}
+export {reset as R};

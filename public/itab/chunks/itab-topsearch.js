@@ -1,11 +1,11 @@
-import {_ as h,ae as asyncComponent,s as ref,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=mxbvg4vs';
-import {_ as preload} from './preload-helper-Bj79fh9f.js?v=mxbvg4vs';
-import {setDialogApp} from './global-DJKr6lOz.js?v=mxbvg4vs';
-import {contentSize} from './icon-size.js?v=mxbvg4vs';
-import WidgetMoveHandle from './widget-move-handle.js?v=mxbvg4vs';
+import {_ as h,ae as asyncComponent,s as ref,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=mxbwdahg';
+import {_ as preload} from './preload-helper-Bj79fh9f.js?v=mxbwdahg';
+import {setDialogApp} from './global-DJKr6lOz.js?v=mxbwdahg';
+import {contentSize} from './icon-size.js?v=mxbwdahg';
+import WidgetMoveHandle from './widget-move-handle.js?v=mxbwdahg';
 
 // 复用原版深色榜单卡片，点击空白处打开原版热搜详情，新闻链接保持独立打开。
-const Topsearch=asyncComponent(()=>preload(()=>import('./icon-Bd_tbDna.js?v=mxbvg4vs'),['assets/icon-djGKopPC.css?v=mxbvg4vs','itab-topsearch.css']));
+const Topsearch=asyncComponent(()=>preload(()=>import('./icon-Bd_tbDna.js?v=mxbwdahg'),['assets/icon-djGKopPC.css?v=mxbwdahg','itab-topsearch.css']));
 export default {props:{data:Object,preview:Boolean},setup(props){
  const anchor=ref(),hovered=ref(false);
  function open(){if(!props.preview)setDialogApp({...props.data,component:'topsearch',insetType:'component'});}

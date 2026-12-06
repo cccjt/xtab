@@ -1,5 +1,5 @@
-import {_ as h,f as mounted,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=mxbvg4vs';
-import ResetSettings from './reset-DJCmQX6A.js?v=mxbvg4vs';
+import {_ as h,f as mounted,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=mxbwdahg';
+import ResetSettings from './reset-DJCmQX6A.js?v=mxbwdahg';
 
 // 同一分类集中管理账号、备份和重置，复用已有宿主操作及重置确认流程。
 export default {

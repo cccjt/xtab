@@ -19,10 +19,16 @@ export function withoutNotes(snapshot:Desktop):Desktop {
 }
 /** 只有实际正文或元数据变化才标记备忘录待同步。 */
 export function notesChanged(before:Desktop,after:Desktop):boolean{return stable(noteRows(before))!==stable(noteRows(after));}
+/** 运行时初始化标记不属于布局编辑；保留其本地值，但不触发云冲突或骨架上传。 */
+function layoutContent(snapshot:Desktop):Desktop {
+ const value=withoutNotes(snapshot);
+ for(const key of ['notesEnableV2','isNotesInited','showAddIconFlag'])delete value.storage[key];
+ return value;
+}
 /** 所有修改入口使用同一规则，备忘录编辑不把桌面布局标记为待上传。 */
 export function markChanges(document:LocalDocument,next:Desktop):void {
  if(notesChanged(document.snapshot,next)){document.notesSync??={initialized:false,baseRevision:0,dirty:false};document.notesSync.dirty=true;}
- if(stable(withoutNotes(document.snapshot))!==stable(withoutNotes(next)))document.dirty=true;
+ if(stable(layoutContent(document.snapshot))!==stable(layoutContent(next)))document.dirty=true;
 }
 /** 校验独立响应，禁止把异常空正文或旧版错误响应当作迁移成功。 */
 function valid(value:NotesRemote,state:NotesSync):NotesRemote {

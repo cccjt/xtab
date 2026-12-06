@@ -1,1 +1,1 @@
-import data from './native-defaults.js?v=mxbvg4vs';export default async()=>structuredClone(data.navConfig);
+export default async()=>structuredClone((await window.__XTAB_SERVICE('defaults')).navConfig);

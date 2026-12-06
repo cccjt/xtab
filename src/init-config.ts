@@ -5,9 +5,11 @@ import {setDefaultDesktop,validateDesktop,type Desktop} from './native-model';
 /** 服务端下发的组件目录项，客户端不再内置名称、描述、分类和尺寸。 */
 export interface CatalogItem {id:string;component:string;name:string;description:string;category:string;size:string;kind:string}
 /** 首次启动配置：默认桌面、组件目录与壁纸快照。 */
-export interface InitConfig {version:string;desktop:Desktop;catalog:CatalogItem[];wallhaven?:Record<string,unknown>}
+export interface RuntimeConfig {version:string;desktop?:Desktop;catalog:CatalogItem[];wallhaven?:Record<string,unknown>}
+export interface InitConfig extends RuntimeConfig {desktop:Desktop}
 
 export const INIT_CONFIG_KEY='initConfig';
+const RUNTIME_CONFIG_KEY='runtimeConfig';
 const CATALOG_ID=/^[A-Za-z0-9_-]{1,100}$/;
 const SIZE=/^\d{1,2}x\d{1,2}$/;
 
@@ -28,13 +30,21 @@ function catalogItem(value:unknown):CatalogItem {
 }
 
 /** 校验服务端响应或本地缓存，任何异常都视为未初始化，不使用半份配置。 */
-export function normalizeInitConfig(value:unknown):InitConfig {
+export function normalizeRuntimeConfig(value:unknown):RuntimeConfig {
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('初始化配置格式无效');
- const row=value as Record<string,unknown>,desktop=validateDesktop(row.desktop);
+ const row=value as Record<string,unknown>;
  if(!Array.isArray(row.catalog)||!row.catalog.length||row.catalog.length>200)throw Error('初始化组件目录无效');
  const catalog=row.catalog.map(catalogItem);
  if(!row.wallhaven||typeof row.wallhaven!=='object'||Array.isArray(row.wallhaven))throw Error('初始化壁纸快照无效');
- const config:InitConfig={version:text(row.version,100),desktop,catalog,wallhaven:structuredClone(row.wallhaven as Record<string,unknown>)};
+ const config:RuntimeConfig={version:text(row.version,100),catalog,wallhaven:structuredClone(row.wallhaven as Record<string,unknown>)};
+ if(new TextEncoder().encode(JSON.stringify(config)).length>2*1024*1024)throw Error('初始化配置过大');
+ return config;
+}
+
+/** 默认桌面独立校验；目录资料不能意外成为用户桌面的来源。 */
+export function normalizeInitConfig(value:unknown):InitConfig {
+ const runtime=normalizeRuntimeConfig(value),desktop=validateDesktop((value as Record<string,unknown>).desktop);
+ const config:InitConfig={...runtime,desktop};
  if(new TextEncoder().encode(JSON.stringify(config)).length>2*1024*1024)throw Error('初始化配置过大');
  setDefaultDesktop(desktop);
  return config;
@@ -56,4 +66,27 @@ export async function fetchInitConfig():Promise<InitConfig> {
 export async function persistInitConfig(config:InitConfig):Promise<void> {
  await writeStore(INIT_CONFIG_KEY,config);
  setDefaultDesktop(config.desktop);
+}
+
+/** 兼容已有完整初始化缓存；没有默认桌面时只读取独立目录缓存。 */
+export async function readRuntimeConfig():Promise<RuntimeConfig|undefined> {
+ const defaults=await readInitConfig();if(defaults)return defaults;
+ const value=await readStore<unknown>(RUNTIME_CONFIG_KEY);if(value===undefined)return undefined;
+ try{return normalizeRuntimeConfig(value);}catch{return undefined;}
+}
+
+/** 已有桌面或已登录时只补运行资料，不请求默认桌面。 */
+export async function fetchRuntimeConfig():Promise<RuntimeConfig> {
+ return normalizeRuntimeConfig(await api<unknown>('/app/xtab/catalog'));
+}
+
+/** 缓存只包含白名单运行资料，不接收随响应夹带的桌面数据。 */
+export async function persistRuntimeConfig(config:RuntimeConfig):Promise<void> {
+ await writeStore(RUNTIME_CONFIG_KEY,normalizeRuntimeConfig(config));
+}
+
+let defaultRequest:Promise<InitConfig>|undefined;
+/** 显式重置才补取默认桌面；合并并发请求，失败后允许重试且不缓存骨架。 */
+export function ensureDefaultConfig():Promise<InitConfig> {
+ return defaultRequest??= (async()=>{const cached=await readInitConfig();if(cached)return cached;const config=await fetchInitConfig();await persistInitConfig(config);return config;})().finally(()=>{defaultRequest=undefined;});
 }
