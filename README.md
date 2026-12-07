@@ -1,16 +1,17 @@
 # xTab 新标签页
 
-Chrome / Edge Manifest V3 新标签页扩展，支持自定义桌面、网址分组、实用组件和 Markdown 备忘录。账号与云同步通过 HTTP 接口接入，服务端可自行实现。第三方资源来源与适配说明见 [NOTICE.md](NOTICE.md)。
+Chromium 系（Chrome / Edge / Opera / Brave / Vivaldi / Yandex / 360 / QQ / 搜狗）与 Firefox 的 Manifest V3 新标签页扩展，支持自定义桌面、网址分组、实用组件和 Markdown 备忘录。账号与云同步通过 HTTP 接口接入，服务端可自行实现。第三方资源来源与适配说明见 [NOTICE.md](NOTICE.md)。
 
 官网：https://www.ycwlsoft.com/products/xtab
 
 ## 安装与运行
 
-1. 在 Chrome 的 `chrome://extensions` 或 Edge 的 `edge://extensions` 开启开发者模式。
-2. 选择“加载已解压的扩展程序”，选择本项目的 **dist** 目录。
-3. 新开标签页即可使用；浏览器询问是否保留新标签页变更时选择保留。
+1. 在 Chrome 的 `chrome://extensions`、Edge 的 `edge://extensions`（Opera / Brave / Vivaldi / Yandex / 360 / QQ / 搜狗 的扩展管理页同理）开启开发者模式。
+2. 使用 `artifacts/browser/xtab-<版本>-chromium-mv3.zip`：解压后选择“加载已解压的扩展程序”，指向包含 `manifest.json` 的目录；也可以直接选本项目的 **dist** 目录。
+3. Firefox 115+ 打开 `about:debugging` → “此 Firefox” → “临时载入附加组件”，选择 `artifacts/browser/xtab-<版本>-firefox-mv3.zip`（或解压后的 `manifest.json`）。
+4. 新开标签页即可使用；浏览器询问是否保留新标签页变更时选择保留。
 
-当前发布包为 `artifacts/xtab-1.1.2.zip`，解压后选择包含 `manifest.json` 的目录。它是未签名的扩展 ZIP，也可用于 Chrome 商店上传；商店审核状态以开发者控制台为准。
+两份包都是未签名的 Manifest V3 扩展。Chromium 包沿用原 manifest；Firefox 包补了扩展 ID，并用后台页面加载 ES 模块脚本。Firefox 商店审核还需处理沙箱 CSP 中的 `'unsafe-eval'`，当前按未签名包分发；Chrome 商店状态以开发者控制台为准。
 
 开发环境：Node.js 22.12+、pnpm 11.10.0。
 
@@ -33,18 +34,23 @@ pnpm dev
 
 所有自有后端请求都携带 `X-XTab-Client` 请求头，网页版为 `web`，扩展按浏览器区分为 `ext-chrome`、`ext-edge`、`ext-firefox`、`ext-opera`、`ext-brave`、`ext-vivaldi`、`ext-yandex`、`ext-360`、`ext-qq`、`ext-sogou` 或 `ext-other`。识别逻辑在 `src/client-channel.ts`，服务端只作展示与兼容性判断，不参与鉴权；取值清单见 [后端接口约定](docs/backend-api.md)。
 
-重新生成分发包：
+`pnpm build` 会同时产出网页 `dist` 与两份扩展包：
 
 ```powershell
-New-Item -ItemType Directory -Force artifacts
-Compress-Archive -Path dist/* -DestinationPath artifacts/xtab-1.1.2.zip -Force
+pnpm build
+# artifacts/browser/xtab-1.1.2-chromium-mv3.zip
+# artifacts/browser/xtab-1.1.2-firefox-mv3.zip
+# 已有 dist 只需重新打包：node tools/build-browser-packages.mjs
 ```
+
+打包脚本只依赖 Node 内置模块；Firefox 包额外生成 `background.html`，不会改写网页版 `dist/manifest.json`。
 
 ## 网页版发布
 
 网页版固定地址为 `https://xtab.ycwlsoft.com/`，由私有部署仓库 `cccjt/deploy` 自动构建发布。公开仓库不包含任何部署 workflow，服务器地址、发布目录与 SSH 凭据只在该私有仓库维护。
 
 - 源仓库推送后，在私有仓库 Actions 手动触发 `xtab-web.yml`（或调用 workflow_dispatch API）；当前没有定时轮询。流水线测试、构建通过后发布，并按源码提交去重。
+- 同一流水线还会上传 Chromium / Firefox 扩展包为 Actions artifacts；配置 `DEPLOY_PAT` 时同步挂到 `cccjt/xtab` 的 `latest-build` Release。
 - 官网产品介绍页为 `https://www.ycwlsoft.com/products/xtab`（页面源码在 `ycwl-home-nuxt`）。
 - Web 版支持本地数据和自有账号登录，浏览器书签需安装扩展。
 

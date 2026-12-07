@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-08 03:47:50 [feat] 构建同时产出 Chromium 与 Firefox 扩展包
+
+- 需求：xTab 编译除网页 HTML 之外还要产出浏览器插件，尽量适配各种浏览器。
+- 改动：新增 `tools/build-browser-packages.mjs`，仅用 Node 内置模块把 `dist` 打成两份 MV3 zip；`pnpm build` 自动打包，`package:browsers` 可单独重打。Chromium 包沿用原 manifest，覆盖 Chrome / Edge / Opera / Brave / Vivaldi / Yandex / 360 / QQ / 搜狗；Firefox 包补 `browser_specific_settings.gecko`，用后台页面加载 ES 模块脚本，最低 Firefox 115。
+- 兼容：`src/background.ts` 对 `chrome.storage.local.setAccessLevel` 做特性检测，Firefox 缺失该 API 时跳过，不改变 Chrome 行为。
+- 验证：新增 2 项打包回归；全量 333 通过 / 2 项生产联调跳过，类型检查与构建通过；用 zipfile 校验两份包可解压、含 1718 / 1719 个文件且 manifest 正确，重复打包 SHA256 一致。
+- 边界：未在真实浏览器安装或走商店审核；Firefox 沙箱 CSP 仍含 `'unsafe-eval'`，正式上架 AMO 需另行处理政策与签名。
+
 ## 2026-12-08 03:28:40 [chore] 发布 1.1.2 并暂停 Chrome 商店上架
 
 - 需求：用户明确允许推送 main 并发布，覆盖此前仅本地提交限制；同时决定暂不上架 Chrome 商店，确认第三方资源分发授权尚未取得，先保留材料。
