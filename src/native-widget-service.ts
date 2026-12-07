@@ -1,5 +1,8 @@
 import {api} from './auth';
 
+// 只合并公开组件数据的在途请求；结束即释放，不改变刷新时效或涉及登录态。
+const pendingRequests=new Map<string,Promise<unknown>>();
+
 /** 原生模块只可选择明确的数据操作；地址与查询字段均由宿主重新构造。 */
 export function nativeWidgetRoute(path:unknown):{path:string;query:Record<string,string>} {
  if(typeof path!=='string'||path.length>1000||!path.startsWith('/api/')||/[\\\u0000-\u0020]/.test(path))throw Error('组件服务参数无效');
@@ -24,7 +27,14 @@ export function nativeWidgetRoute(path:unknown):{path:string;query:Record<string
 /** 参考组件的数据结构在此与自有 Java 接口对齐，不保存第三方会话或地址。 */
 export async function nativeWidgetService(path:unknown):Promise<unknown>{
  const route=nativeWidgetRoute(path);
- const result=await api<unknown>(route.path,undefined,undefined,route.query);
+ const key=JSON.stringify([route.path,route.query]);
+ let pending=pendingRequests.get(key);
+ if(!pending){
+  pending=api<unknown>(route.path,undefined,undefined,route.query).finally(()=>pendingRequests.delete(key));
+  pendingRequests.set(key,pending);
+ }
+ const result=await pending;
+ // 等价查询可以共享传输，展示周期等调用方参数仍分别转换。
  return normalizeNativeResponse(String(path),result);
 }
 /** 后端数据转为固定组件的公开展示结构，便于验证真实样本。 */

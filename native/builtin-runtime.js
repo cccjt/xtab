@@ -4,7 +4,13 @@ let mounted=null,mountedProps=null,hostActive=true;
 const pending=new Map(),nativeFetch=window.fetch.bind(window),root=document.getElementById('root');
 root.textContent='正在打开组件…';
 const send=(type,value,extra={})=>parent.postMessage({type,run,value,...extra},location.origin);
-const local={get length(){return storage.size;},key:index=>[...storage.keys()][index]??null,getItem:key=>storage.get(String(key))??null,setItem(key,value){key=String(key);if(!key.startsWith('newtab')&&key!=='apps')return;const next=new Map(storage);next.set(key,String(value));if(new TextEncoder().encode(JSON.stringify(Object.fromEntries(next))).length>262144)throw new DOMException('组件存储已满','QuotaExceededError');storage=next;send('xtab-builtin:store',Object.fromEntries(storage));},removeItem(key){storage.delete(String(key));send('xtab-builtin:store',Object.fromEntries(storage));},clear(){storage.clear();send('xtab-builtin:store',{});}};
+const local={get length(){return storage.size;},key:index=>[...storage.keys()][index]??null,getItem:key=>storage.get(String(key))??null,
+ /** 同值写入跳过全量复制与通知；先验证候选快照配额，再替换原存储。 */
+ setItem(key,value){key=String(key);if(!key.startsWith('newtab')&&key!=='apps')return;value=String(value);if(storage.get(key)===value)return;const next=new Map(storage);next.set(key,value);const snapshot=Object.fromEntries(next);if(new TextEncoder().encode(JSON.stringify(snapshot)).length>262144)throw new DOMException('组件存储已满','QuotaExceededError');storage=next;send('xtab-builtin:store',snapshot);},
+ /** 仅实际删除键后同步宿主，避免重复发送未变化的完整状态。 */
+ removeItem(key){if(!storage.delete(String(key)))return;send('xtab-builtin:store',Object.fromEntries(storage));},
+ /** 空存储无需再次通知，实际清空仍立即生效。 */
+ clear(){if(!storage.size)return;storage.clear();send('xtab-builtin:store',{});}};
 Object.defineProperty(window,'localStorage',{value:local});
 Object.defineProperty(window,'sessionStorage',{value:local});
 /** 限定资源和数据通道，参考站 API 只作为内部操作标识，不发送给参考站。 */

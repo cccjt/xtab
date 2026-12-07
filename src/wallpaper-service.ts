@@ -20,42 +20,53 @@ async function token():Promise<string>{
 }
 /** 匿名访问票据缓存：未登录也必须持有，提前一分钟续领。 */
 let officialTicketCache:{value:string;expiresAt:number}|null=null;
+let officialTicketPending:Promise<string>|null=null;
+let officialFingerprint='';
 /** 客户端指纹：首次访问生成后固定，服务端据此签发资源地址。 */
 function fingerprint():string{
+ if(officialFingerprint)return officialFingerprint;
  const key='xtab-fp';
  let value='';
- try{value=localStorage.getItem(key)||'';}catch{/* 隐私模式读不到时退回本次生成 */}
+ try{value=localStorage.getItem(key)||'';}catch{/* 隐私模式读不到时使用本页内存指纹 */}
  if(!/^[0-9a-f]{32}$/.test(value)){
   value=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
   try{localStorage.setItem(key,value);}catch{/* 写不进去也不影响本次请求 */}
  }
- return value;
+ officialFingerprint=value;
+ return officialFingerprint;
 }
-/** 领取或复用匿名票据；服务端只接受 32 位十六进制指纹。 */
+/** 并发领票共用一个请求；成功复用有效票据，失败释放后允许重试。 */
 async function officialTicket():Promise<string>{
  if(officialTicketCache&&officialTicketCache.expiresAt>Date.now())return officialTicketCache.value;
- const result=await api<{ticket:string;expires:number}>('/app/xtab/wallpapers/official/ticket',undefined,{fingerprint:fingerprint()});
- const expiresAt=(Number(result.expires)||0)*1000-60000;
- officialTicketCache={value:String(result.ticket||''),expiresAt:expiresAt>Date.now()?expiresAt:Date.now()+60000};
- return officialTicketCache.value;
+ if(!officialTicketPending){
+  officialTicketPending=api<{ticket:string;expires:number}>('/app/xtab/wallpapers/official/ticket',undefined,{fingerprint:fingerprint()}).then(result=>{
+   const expiresAt=(Number(result.expires)||0)*1000-60000;
+   officialTicketCache={value:String(result.ticket||''),expiresAt:expiresAt>Date.now()?expiresAt:Date.now()+60000};
+   return officialTicketCache.value;
+  }).finally(()=>{officialTicketPending=null;});
+ }
+ return officialTicketPending;
 }
-/** 拉取官方壁纸列表；票据过期时清缓存重领一次，避免用户手动刷新。 */
-async function officialList(query:Record<string,string>):Promise<{data?:Record<string,unknown>[];count?:number}>{
- const call=async()=>api<{data?:Record<string,unknown>[];count?:number}>('/app/xtab/wallpapers/official/list',undefined,undefined,query,{headers:{'X-Xtab-Ticket':await officialTicket()}});
- try{return await call();}
+/** 官方只读请求遇到 401 重试一次；旧响应不得清除其他请求刚刷新的票据。 */
+async function officialRequest<T>(path:string,query:Record<string,string>):Promise<T>{
+ const ticket=await officialTicket();
+ const call=(value:string)=>api<T>(path,undefined,undefined,query,{headers:{'X-Xtab-Ticket':value}});
+ try{return await call(ticket);}
  catch(e){
-  if(e instanceof ApiError&&e.status===401){officialTicketCache=null;return await call();}
+  if(e instanceof ApiError&&e.status===401){
+   if(officialTicketCache?.value===ticket)officialTicketCache=null;
+   return await call(await officialTicket());
+  }
   throw e;
  }
+}
+/** 拉取官方壁纸列表，复用匿名票据的刷新策略。 */
+async function officialList(query:Record<string,string>):Promise<{data?:Record<string,unknown>[];count?:number}>{
+ return officialRequest('/app/xtab/wallpapers/official/list',query);
 }
 /** 按 ID 换取新的资源签名；桌面里保存的地址十分钟后失效，重新打开时用它续期。 */
 async function officialResolve(id:string):Promise<{url?:string;thumb?:string}>{
- const call=async()=>api<{url?:string;thumb?:string}>('/app/xtab/wallpapers/official/resolve',undefined,undefined,{id},{headers:{'X-Xtab-Ticket':await officialTicket()}});
- try{return await call();}
- catch(e){
-  if(e instanceof ApiError&&e.status===401){officialTicketCache=null;return await call();}
-  throw e;
- }
+ return officialRequest('/app/xtab/wallpapers/official/resolve',{id});
 }
 function page(value:unknown,fallback=1):string{
  const n=Number(value);

@@ -5,6 +5,35 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 vi.mock('../src/auth',()=>({api:vi.fn()}));
 afterEach(()=>vi.resetAllMocks());
+
+/** 多组件同时读取相同公开数据时只发一次请求，完成后的刷新仍读取新数据。 */
+it('十个相同在途组件请求合并，完成后立即释放且不同参数独立',async()=>{
+ let resolve!:(value:unknown)=>void;
+ vi.mocked(api).mockReturnValue(new Promise(done=>{resolve=done;}));
+ const tasks=Array.from({length:10},()=>nativeWidgetService('/api/weather?latitude=30&longitude=104'));
+ expect(api).toHaveBeenCalledTimes(1);
+ resolve({status:'ok',now:{temperature:20}});
+ expect(await Promise.all(tasks)).toHaveLength(10);
+ vi.mocked(api).mockResolvedValue({status:'ok'});
+ await nativeWidgetService('/api/weather?latitude=30&longitude=104');
+ expect(api).toHaveBeenCalledTimes(2);
+ await Promise.all([nativeWidgetService('/api/weather?latitude=31&longitude=104'),nativeWidgetService('/api/weather?latitude=32&longitude=104')]);
+ expect(api).toHaveBeenCalledTimes(4);
+});
+
+it('共享请求失败后可重试，响应仍按每个调用方的周期分别转换',async()=>{
+ vi.mocked(api).mockRejectedValueOnce(Error('离线'));
+ const failures=await Promise.allSettled([nativeWidgetService('/api/dictionary?word=hello'),nativeWidgetService('/api/dictionary?word=hello')]);
+ expect(failures.every(item=>item.status==='rejected')).toBe(true);
+ expect(api).toHaveBeenCalledTimes(1);
+ vi.mocked(api).mockResolvedValue({status:'ok'});
+ await expect(nativeWidgetService('/api/dictionary?word=hello')).resolves.toEqual({status:'ok'});
+ expect(api).toHaveBeenCalledTimes(2);
+ vi.mocked(api).mockClear().mockResolvedValue({base:'CNY',currency:'USD',points:[]});
+ const values:any[]=await Promise.all([nativeWidgetService('/api/exchange/history?period=month'),nativeWidgetService('/api/exchange/history?period=1m')]);
+ expect(api).toHaveBeenCalledTimes(1);
+ expect(values.map(value=>value.period)).toEqual(['month','1m']);
+});
 it('原生接口严格限定路径并重建查询参数',()=>{
  for(const path of ['https://evil.example/api/weather','//evil.example/api/weather','/api/../account','/api/weather\\x','/api/private','/api/weather\n'])expect(()=>nativeWidgetRoute(path)).toThrow();
  expect(nativeWidgetRoute('/api/weather?latitude=30&longitude=104&url=https://evil.example')).toEqual({path:'/app/xtab/widgets/weather',query:{latitude:'30',longitude:'104'}});
