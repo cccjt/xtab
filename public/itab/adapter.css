@@ -79,6 +79,9 @@ html.el-popup-parent--hidden,body.el-popup-parent--hidden{padding-right:0!import
 /* 将图片与其配置底色整体裁切，避免圆角处分别抗锯齿产生浅色边线。 */
 .app-item .app-item-icon>img.app-item-img{clip-path:inset(0 round var(--icon-radius))}
 
+/* 悬停阴影在深色图标与深色壁纸上几乎不可见：略加深并下移，另叠一圈极淡亮边，保证每个图标都有可感知的悬停反馈。 */
+.app-item .app-item-icon:hover{box-shadow:0 4px 16px #0000005e,0 0 0 1px #ffffff33!important}
+
 /* 日历详情按日期层级着色，避免周末红色和跨月透明度叠加降低可读性。 */
 .calendar-wrap{--xtab-date-text:#222225;--xtab-date-muted:#747478;--xtab-date-accent:#ff4c55;--xtab-date-selected:#202022;--xtab-date-selected-text:#fff}
 .dark .calendar-wrap{--xtab-date-text:#ededf0;--xtab-date-muted:#a4a4ac;--xtab-date-accent:#ff747c;--xtab-date-selected:#ededf0;--xtab-date-selected-text:#202022}
