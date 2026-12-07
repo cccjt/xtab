@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-07 17:42:05 [fix] 设置弹窗滚动条占位复查：线上仍是旧产物
+
+- 现象：设置弹窗打开后整页被压窄约 10px，看起来像滚动条占用了页面位置。
+- 根因：iTab 的 `.setting-content` 用 `scrollbar-width:none` 隐藏滚动条，但 Element Plus 通过临时元素测到的 `::-webkit-scrollbar` 宽度仍是 10px，滚动锁因此给 `body` 写入内联 `width:calc(100% - 10px)`；`scrollbar-width` 不影响这段测量。
+- 结论：本地新构建（`adapter.css?v=scrollbarfix20261207`）的 `*::-webkit-scrollbar{width:0}` 同时作用于测量元素，实测设置弹窗打开时 `body` 无内联宽度、宽度等于视口，设置内容区滚动条占位为 0；线上 `https://xtab.ycwlsoft.com/itab/adapter.css` 仍返回旧版本 `settingfix20261207` 且不含隐藏规则，发布后才会生效。
+- 无代码改动；网页版需发布 `dist`，扩展需重新加载 `dist`。
+
 ## 2026-12-07 17:34:33 [fix] 全局隐藏原生滚动条
 
 - 需求：新标签页各滚动区域（设置弹窗、壁纸图库、便签、侧栏、历史/备份弹窗、工具栏弹窗）仍显示原生滚动条，要求全部隐藏。
