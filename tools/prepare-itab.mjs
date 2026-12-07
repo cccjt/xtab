@@ -21,6 +21,7 @@ import {patchDesktopMenu} from './patch-desktop-menu.mjs';
 import {patchItabHistory} from './patch-itab-history.mjs';
 import {patchFolderPreview} from './patch-folder-preview.mjs';
 import {patchItabWallpaper} from './patch-itab-wallpaper.mjs';
+import {patchSearchSettings} from './patch-search-settings.mjs';
 import {versionItabAssets} from './version-itab-assets.mjs';
 
 // 原版默认入口的旧品牌名运行期拼接，避免源码里再出现旧品牌字面量。
@@ -154,6 +155,8 @@ await patchDesktopMenu(target);
 await patchItabHistory(target);
 await patchFolderPreview(target);
 await patchItabWallpaper(target);
+// 翻译与全局页签搜索依赖已停用的原版在线能力，设置和搜索入口一并移除。
+await patchSearchSettings(target);
 console.log('Prepared xTab frontend from the 2.4.12 reference; original network services removed; assets:',assetUrls.size);
 
 // 保留热搜原版界面，应用本地空状态及多实例修复。

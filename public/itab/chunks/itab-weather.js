@@ -1,16 +1,16 @@
-import {_ as h,ae as asyncComponent,s as ref,v as unmounted,n as mounted} from './vendor-vue-QiEyXJYV.js?v=mxcycc4l';
-import {refreshWeather} from './weather-controller.js?v=mxcycc4l';
-import {_ as preload} from './preload-helper-Bj79fh9f.js?v=mxcycc4l';
-import {setDialogApp} from './global-DJKr6lOz.js?v=mxcycc4l';
-import {contentSize} from './icon-size.js?v=mxcycc4l';
-import {u as useWeather} from './preview-tKMRTAj7.js?v=mxcycc4l';
-import {l as storage} from './globStorageState-Ci2MglOw.js?v=mxcycc4l';
-import {cityShape} from './itab-weather-model.js?v=mxcycc4l';
-import WidgetMoveHandle from './widget-move-handle.js?v=mxcycc4l';
+import {_ as h,ae as asyncComponent,s as ref,v as unmounted,n as mounted} from './vendor-vue-QiEyXJYV.js?v=searchfix20261207';
+import {refreshWeather} from './weather-controller.js?v=searchfix20261207';
+import {_ as preload} from './preload-helper-Bj79fh9f.js?v=searchfix20261207';
+import {setDialogApp} from './global-DJKr6lOz.js?v=searchfix20261207';
+import {contentSize} from './icon-size.js?v=searchfix20261207';
+import {u as useWeather} from './preview-tKMRTAj7.js?v=searchfix20261207';
+import {l as storage} from './globStorageState-Ci2MglOw.js?v=searchfix20261207';
+import {cityShape} from './itab-weather-model.js?v=searchfix20261207';
+import WidgetMoveHandle from './widget-move-handle.js?v=searchfix20261207';
 
-const Weather=asyncComponent(()=>preload(()=>import('./icon-1sUqpUZr.js?v=mxcycc4l'),['assets/icon-DOYfpMb0.css?v=mxcycc4l']));
+const Weather=asyncComponent(()=>preload(()=>import('./icon-1sUqpUZr.js?v=searchfix20261207'),['assets/icon-DOYfpMb0.css?v=searchfix20261207']));
 // 卡片与详情共用局部样式，不依赖先打开详情才能修正预报布局。
-if(!document.querySelector('link[data-weather-detail]')){const link=document.createElement('link');link.rel='stylesheet';link.href='/itab/assets/xtab-weather.css?v=mxcycc4l';link.dataset.weatherDetail='';document.head.append(link);}
+if(!document.querySelector('link[data-weather-detail]')){const link=document.createElement('link');link.rel='stylesheet';link.href='/itab/assets/xtab-weather.css?v=searchfix20261207';link.dataset.weatherDetail='';document.head.append(link);}
 export default {props:{data:Object,preview:Boolean},setup(props){
  const anchor=ref(),hovered=ref(false);
  // 首次回到原版时沿用旧组件保存的城市，不覆盖已经在原版选定的城市或原始数据。

@@ -1,4 +1,4 @@
-import {weatherCondition} from './itab-weather-condition.js?v=mxcycc4l';
+import {weatherCondition} from './itab-weather-condition.js?v=searchfix20261207';
 
 /** 只接受明确的经纬度，城市 ID 不能充当坐标或请求地址。 */
 export function weatherCoordinates(value){

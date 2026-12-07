@@ -1,27 +1,27 @@
-import {_ as vnode,s as ref,n as mounted,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=mxcycc4l';
-import {u as useWeather,I as MapPin,w as weatherBackground} from './preview-tKMRTAj7.js?v=mxcycc4l';
-import {l as storage} from './globStorageState-Ci2MglOw.js?v=mxcycc4l';
-import {dialogApp} from './global-DJKr6lOz.js?v=mxcycc4l';
-import {getCityLookup} from './weatherApi-Cad9TOol.js?v=mxcycc4l';
-import {refreshWeather} from './weather-controller.js?v=mxcycc4l';
-import {compactTemperature as temp,temperatureRange,recentWeatherCities} from './itab-weather-model.js?v=mxcycc4l';
-import {I as Refresh} from './IconRefresh-ClBVKnVI.js?v=mxcycc4l';
-import {I as Search} from './IconSearch-Coz0_PzW.js?v=mxcycc4l';
-import {I as Close} from './IconX-DJVZ_F96.js?v=mxcycc4l';
-import {I as Calendar} from './IconCalendar-C86Ov0Aj.js?v=mxcycc4l';
-import {I as Clock} from './IconClockHour3-gYzg9k1R.js?v=mxcycc4l';
-import {I as Droplet} from './IconDropletFilled-hjPKTIfL.js?v=mxcycc4l';
-import {I as Left} from './IconChevronLeft-C0mOdawt.js?v=mxcycc4l';
-import {I as Right} from './IconChevronRight-ML1sMPDY.js?v=mxcycc4l';
-import {I as Eye} from './IconEye-0Q538NDI.js?v=mxcycc4l';
-import {Thermometer,Gauge,Wind,Sunrise,Sunset,Drops,Cloud} from './weather-ui-icons.js?v=mxcycc4l';
-import {ae as register,aw as Chart,ar as Line,as as Grid,at as Canvas} from './vendor-echarts-C6JVX30v.js?v=mxcycc4l';
+import {_ as vnode,s as ref,n as mounted,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=searchfix20261207';
+import {u as useWeather,I as MapPin,w as weatherBackground} from './preview-tKMRTAj7.js?v=searchfix20261207';
+import {l as storage} from './globStorageState-Ci2MglOw.js?v=searchfix20261207';
+import {dialogApp} from './global-DJKr6lOz.js?v=searchfix20261207';
+import {getCityLookup} from './weatherApi-Cad9TOol.js?v=searchfix20261207';
+import {refreshWeather} from './weather-controller.js?v=searchfix20261207';
+import {compactTemperature as temp,temperatureRange,recentWeatherCities} from './itab-weather-model.js?v=searchfix20261207';
+import {I as Refresh} from './IconRefresh-ClBVKnVI.js?v=searchfix20261207';
+import {I as Search} from './IconSearch-Coz0_PzW.js?v=searchfix20261207';
+import {I as Close} from './IconX-DJVZ_F96.js?v=searchfix20261207';
+import {I as Calendar} from './IconCalendar-C86Ov0Aj.js?v=searchfix20261207';
+import {I as Clock} from './IconClockHour3-gYzg9k1R.js?v=searchfix20261207';
+import {I as Droplet} from './IconDropletFilled-hjPKTIfL.js?v=searchfix20261207';
+import {I as Left} from './IconChevronLeft-C0mOdawt.js?v=searchfix20261207';
+import {I as Right} from './IconChevronRight-ML1sMPDY.js?v=searchfix20261207';
+import {I as Eye} from './IconEye-0Q538NDI.js?v=searchfix20261207';
+import {Thermometer,Gauge,Wind,Sunrise,Sunset,Drops,Cloud} from './weather-ui-icons.js?v=searchfix20261207';
+import {ae as register,aw as Chart,ar as Line,as as Grid,at as Canvas} from './vendor-echarts-C6JVX30v.js?v=searchfix20261207';
 
 register([Line,Grid,Canvas]);
 // 交付包导出的是 createVNode；对文本和子节点提供 h 的两参数重载。
 function h(type,props,children){return typeof props==='string'||typeof props==='number'||Array.isArray(props)?vnode(type,null,props):vnode(type,props,children?.__v_isVNode?[children]:children);}
 // 样式单独加载，独立应用页和桌面弹窗使用同一份实现。
-if(!document.querySelector('link[data-weather-detail]')){const link=document.createElement('link');link.rel='stylesheet';link.href='/itab/assets/xtab-weather.css?v=mxcycc4l';link.dataset.weatherDetail='';document.head.append(link);}
+if(!document.querySelector('link[data-weather-detail]')){const link=document.createElement('link');link.rel='stylesheet';link.href='/itab/assets/xtab-weather.css?v=searchfix20261207';link.dataset.weatherDetail='';document.head.append(link);}
 const icon=(component,size=16)=>h(component,{size,'stroke-width':1.5,'aria-hidden':true});
 const image=(src,label,className='')=>h('img',{src:src||'/builtin/weather-icons/not-available.svg',alt:label||'',class:className});
 const show=(value,unit='')=>value==null||value==='—'?'—':`${value}${unit}`;
