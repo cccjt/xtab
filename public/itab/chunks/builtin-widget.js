@@ -1,14 +1,14 @@
-import {_ as h,T as Teleport,s as ref,f as onMounted,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=mxbwdahg';
-import {SAVE_CONFIG} from './save_config-IJEg7Ryt.js?v=mxbwdahg';
-import {initialNativeStorage} from './builtin-data.js?v=mxbwdahg';
-import {nativeKind} from './builtin-catalog.js?v=mxbwdahg';
-import WidgetMoveHandle from './widget-move-handle.js?v=mxbwdahg';
-import {widgetLayer} from './widget-layer.js?v=mxbwdahg';
-import ItabCalendar from './itab-calendar.js?v=mxbwdahg';
-import ItabTopsearch from './itab-topsearch.js?v=mxbwdahg';
-import ItabWeather from './itab-weather.js?v=mxbwdahg';
-import ItabNotes from './itab-notes.js?v=mxbwdahg';
-import {notesClipPath} from './notes-surfaces.js?v=mxbwdahg';
+import {_ as h,T as Teleport,s as ref,f as onMounted,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=mxcycc4l';
+import {SAVE_CONFIG} from './save_config-IJEg7Ryt.js?v=mxcycc4l';
+import {initialNativeStorage} from './builtin-data.js?v=mxcycc4l';
+import {nativeKind} from './builtin-catalog.js?v=mxcycc4l';
+import WidgetMoveHandle from './widget-move-handle.js?v=mxcycc4l';
+import {widgetLayer} from './widget-layer.js?v=mxcycc4l';
+import ItabCalendar from './itab-calendar.js?v=mxcycc4l';
+import ItabTopsearch from './itab-topsearch.js?v=mxcycc4l';
+import ItabWeather from './itab-weather.js?v=mxcycc4l';
+import ItabNotes from './itab-notes.js?v=mxcycc4l';
+import {notesClipPath} from './notes-surfaces.js?v=mxcycc4l';
 
 /** 固定原生模块宿主；全屏画布裁切为卡片，详情打开时取消裁切，避免弹窗被格子截断。 */
 export default {props:{data:Object,preview:Boolean},setup(props){

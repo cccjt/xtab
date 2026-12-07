@@ -3,6 +3,7 @@ import {onMounted,onBeforeUnmount,ref,shallowRef} from 'vue';
 import {X,Cloud,Download,Upload,RotateCcw} from 'lucide-vue-next';
 import accountStyles from './account-inline.css?url';
 import AccountPanel from './components/AccountPanel.vue';
+import HistoryPanel from './components/HistoryPanel.vue';
 import {request,requestWidget} from './bridge';
 import {uploadWallpaper,uploadOfficialWallpaper} from './wallpaper-service';
 import {validateDesktop,portableDesktop,type Desktop} from './native-model';
@@ -52,8 +53,9 @@ function receive(event:MessageEvent){if(event.source!==frame.value?.contentWindo
  // 默认布局仅在用户重置时按需读取，由可信宿主访问固定公开接口。
  if(data?.type==='xtab:service'&&state.value){const generation=revision,id=data.id;if(typeof id!=='string'||id.length>80)return;const task=data.service==='defaults'?ensureDefaultConfig().then(config=>config.desktop):requestWidget({type:'widgetService',key:state.value.key,service:data.service,params:data.params});void task.then(value=>{if(generation===revision)send({type:'xtab:serviceResult',instance:generation,id,value});},e=>{if(generation===revision){if(data.service==='defaults')error.value=String(e.message||e);send({type:'xtab:serviceResult',instance:generation,id,error:String(e.message||e).slice(0,200)});}});return;}
  // 运行时确认首帧已绘制后才恢复网络任务，不参与本地桌面的初始化等待。
- if(data?.type==='xtab:ready'){if(!ready.value){ready.value=true;void request({type:'load',startup:true}).then(()=>refresh()).catch(()=>undefined);}if(reopenAccount||location.hash==='#account'){send({type:'xtab:settings',account:true});reopenAccount=false;}else if(location.hash==='#settings')send({type:'xtab:settings'});}
- if(data?.type==='xtab:open'){if(data.panel==='account-mount')mountAccount();else if(data.panel==='account-unmount')accountTarget.value=null;else void openPanel(data.panel);}
+ if(data?.type==='xtab:ready'){if(!ready.value){ready.value=true;void request({type:'load',startup:true}).then(()=>refresh()).catch(()=>undefined);}if(reopenAccount||location.hash==='#account'){send({type:'xtab:settings',account:true});reopenAccount=false;}else if(location.hash==='#settings')send({type:'xtab:settings'});else if(location.hash==='#history'){previousFocus=document.activeElement;panel.value='history';}}
+ // 桌面里的内置页面图标（chrome://history 等）由宿主接管，原版只发送无凭据的面板意图。
+ if(data?.type==='xtab:open'){if(data.panel==='account-mount')mountAccount();else if(data.panel==='account-unmount')accountTarget.value=null;else if(data.panel==='history'){previousFocus=document.activeElement;panel.value='history';}else void openPanel(data.panel);}
  if(data?.type==='xtab:flushed')flushFrame?.();
  if(data?.type==='xtab:editing')editing=!!data.editing;
  if(data?.type==='xtab:error')error.value=String(data.message);
@@ -124,6 +126,7 @@ onBeforeUnmount(()=>{window.removeEventListener('message',receive);window.remove
   <button v-if="state?.init?.error&&!error" class="sync-alert init-alert" @click="retryInit"><RotateCcw :size="14"/>{{initBusy?'正在重试配置…':'配置资料加载失败，重试'}}</button>
   <div v-if="error" class="native-error" role="alert"><span>{{error}}</span><button @click="exportBackup">导出桌面</button><button aria-label="关闭提示" @click="error=''"><X :size="16"/></button></div>
   <Teleport v-if="state&&accountTarget" :to="accountTarget"><AccountPanel :state="state" :prepare="settleDesktop" @busy="accountBusy=$event" @state="accountState" @export="exportBackup"/></Teleport>
+  <HistoryPanel v-if="panel==='history'" @close="close"/>
   <div v-if="state&&panel==='backup'" class="backup-overlay" @click.self="close"><section class="native-backup" role="dialog" aria-modal="true" aria-label="备份与恢复"><header><h2>备份与恢复</h2><button aria-label="关闭备份" @click="close"><X :size="20"/></button></header><p>保存完整桌面、分组、组件设置、待办和备忘录。</p>
    <button @click="exportBackup"><Download :size="18"/><span>导出备份<small>将当前桌面保存为 JSON 文件</small></span></button>
    <button :disabled="busy" @click="fileInput?.click()"><Upload :size="18"/><span>导入备份<small>替换前自动保留当前桌面的恢复副本</small></span></button><input ref="fileInput" hidden type="file" accept="application/json,.json" @change="importBackup">

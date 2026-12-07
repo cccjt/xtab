@@ -1,6 +1,6 @@
-import {getWeatherApi,getIpCity} from './weatherApi-Cad9TOol.js?v=mxbwdahg';
-import {recentWeatherCities} from './itab-weather-model.js?v=mxbwdahg';
-import {l as storage} from './globStorageState-Ci2MglOw.js?v=mxbwdahg';
+import {getWeatherApi,getIpCity} from './weatherApi-Cad9TOol.js?v=mxcycc4l';
+import {recentWeatherCities} from './itab-weather-model.js?v=mxcycc4l';
+import {l as storage} from './globStorageState-Ci2MglOw.js?v=mxcycc4l';
 
 let revision=0;
 // 卡片与详情共用请求序号，旧定位响应不能覆盖后来选择的手动城市。
