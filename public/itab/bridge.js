@@ -28,7 +28,8 @@ window.__XTAB_UPLOAD=(file,meta={})=>new Promise((resolve,reject)=>{
 // 每个桌面独立工作副本；实际持久化只经父页版本校验，避免跨标签页提前覆盖。
 function isolate(){
  const values=new Map();
- const api={getItem:key=>values.get(String(key))??null,setItem(key,value){values.set(String(key),String(value));schedule();},removeItem(key){values.delete(String(key));schedule();},key:index=>[...values.keys()][index]??null,clear(){values.clear();schedule();},get length(){return values.size;}};
+ // 相同值不触发全量捕获；原版组件重复写缓存时不再解析、克隆整个桌面。
+ const api={getItem:key=>values.get(String(key))??null,setItem(key,value){key=String(key);value=String(value);if(values.get(key)===value)return;values.set(key,value);schedule();},removeItem(key){if(values.delete(String(key)))schedule();},key:index=>[...values.keys()][index]??null,clear(){if(!values.size)return;values.clear();schedule();},get length(){return values.size;}};
  const storage=new Proxy(api,{ownKeys:()=>[...values.keys()],getOwnPropertyDescriptor:(_target,key)=>values.has(key)?{configurable:true,enumerable:true,value:values.get(key)}:undefined,get:(target,key)=>key in target?target[key]:values.get(key),set:(_target,key,value)=>{api.setItem(key,value);return true;}});
  Object.defineProperty(window,'localStorage',{value:storage});
 }
@@ -85,7 +86,7 @@ window.addEventListener('message',async event=>{
   window.__XTAB_DESKTOP=snapshot;
   if(message.profile){localStorage.setItem('userInfo',JSON.stringify({_id:message.profile.userId,nickname:message.profile.nickname||message.profile.username||'云创未来用户'}));localStorage.setItem('token','host-session');}else localStorage.removeItem('token');
   if(!window.chrome?.runtime)window.chrome={...(window.chrome||{}),runtime:{onMessage:{addListener(){}},sendMessage(_message,callback){callback?.({});return Promise.resolve({});},getManifest:()=>({version:'1.1.1'}),id:undefined}};
-  const db=await import('./chunks/indexdbAppStore-BP0kO0fJ.js?v=mxbwdahg');notesTable=db.appStoreNotes;
+  const db=await import('./chunks/indexdbAppStore-BP0kO0fJ.js?v=de32a203cc6e');notesTable=db.appStoreNotes;
   await notesTable.db.transaction('rw',notesTable,async()=>{await notesTable.clear();if(snapshot.notes.length)await notesTable.bulkPut(snapshot.notes);await notesTable.put({id:'__itabNotesMeta__',_meta:'sync',since:1});});
   // 与传入快照比较，确保转换后的源码通过已有版本校验保存到宿主。
   last=JSON.stringify(message.snapshot);
@@ -95,8 +96,7 @@ window.addEventListener('message',async event=>{
   const selection=await import('./chunks/desktop-selection.js?v=mxbwdahg');selection.installDesktopSelection();
   ready=true;schedule();send({type:'xtab:ready'});releaseServices();
   if(migration.warning)send({type:'xtab:error',message:migration.warning});
-  // 便签事务可能晚于摘要更新，用低频补偿捕获数据库最终内容。
-  setInterval(capture,2000);
+  // 配置写入与便签事务完成均通知 schedule，空闲时无需扫描正文和序列化桌面。
  }catch(error){send({type:'xtab:error',message:error.message});document.body.textContent='桌面载入失败：'+error.message;}
 });
 send({type:'xtab:handshake'});

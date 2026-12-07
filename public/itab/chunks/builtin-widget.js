@@ -21,8 +21,10 @@ export default {props:{data:Object,preview:Boolean},setup(props){
  // 备忘录使用原版统一列表及编辑弹窗，卡片不再承载独立脚本。
  if(props.data.config.builtinTemplate==='notes')return ()=>h(ItabNotes,{data:props.data,preview:props.preview});
  const anchor=ref(),frame=ref(),visible=ref(false),expanded=ref(false),position=ref({}),error=ref(''),hovered=ref(false);
- const run=crypto.randomUUID();let lastRect='',timer,loaded=false,saveTimer,noteSurfaces=[],resizeObserver,visibilityObserver;
+ const run=crypto.randomUUID();let lastRect='',timer,loaded=false,saveTimer,noteSurfaces=[],resizeObserver,visibilityObserver,inView=false,active=false;
  const send=value=>frame.value?.contentWindow?.postMessage(JSON.parse(JSON.stringify({...value,run})),location.origin);
+ // 离屏只暂停活动，不销毁 iframe，保留游戏、表单与预览的当前状态。
+ function updateActivity(){const next=!document.hidden&&(inView||expanded.value);if(next===active)return;active=next;if(loaded)send({type:'xtab-builtin:active',value:active});}
  // 目录 iframe 位于卡片内，使用局部坐标，滚动由浏览器处理，无需跨文档追踪位置。
  function previewBounds(){return {x:0,y:0,width:anchor.value.clientWidth,height:anchor.value.clientHeight};}
  function measure(){
@@ -37,6 +39,7 @@ export default {props:{data:Object,preview:Boolean},setup(props){
   const clip={top:Math.max(0,rect.top),right:Math.min(innerWidth,rect.right),bottom:Math.min(innerHeight,rect.bottom),left:Math.max(0,rect.left)};
   for(let parent=el.parentElement;parent&&parent!==document.body;parent=parent.parentElement){const css=getComputedStyle(parent);if(/hidden|auto|scroll|clip/.test(css.overflow+css.overflowX+css.overflowY)){const area=parent.getBoundingClientRect();clip.top=Math.max(clip.top,area.top);clip.right=Math.min(clip.right,area.right);clip.bottom=Math.min(clip.bottom,area.bottom);clip.left=Math.max(clip.left,area.left);}}
   const show=clip.right>clip.left&&clip.bottom>clip.top&&!!el.getClientRects().length;
+  inView=show;updateActivity();
   if(props.preview&&!expanded.value)visible.value=show;else if(show)visible.value=true;
   const bounds={x:rect.left,y:rect.top,width:rect.width,height:rect.height};
   const layer=widgetLayer(el,props.preview?10012:5);
@@ -47,7 +50,7 @@ export default {props:{data:Object,preview:Boolean},setup(props){
   if(loaded)send({type:'xtab-builtin:layout',bounds});
  }
  // 目录使用局部尺寸，桌面继续保留全屏画布坐标，支持独立详情弹窗。
- function initialize(){loaded=true;const rect=props.preview?null:anchor.value.getBoundingClientRect();send({type:'xtab-builtin:init',kind:nativeKind(props.data.config.builtinTemplate),template:props.data.config.builtinTemplate,storage:initialNativeStorage(props.data),legacy:{data:props.data.config.scriptData||{},storage:props.data.config.scriptStorage||{}},namespace:props.preview?'preview:'+props.data.config.builtinTemplate:(window.__XTAB_NAMESPACE||'local')+':'+props.data.id,preview:!!props.preview,bounds:props.preview?previewBounds():{x:rect.left,y:rect.top,width:rect.width,height:rect.height}});}
+ function initialize(){loaded=true;const rect=props.preview?null:anchor.value.getBoundingClientRect();send({type:'xtab-builtin:init',kind:nativeKind(props.data.config.builtinTemplate),template:props.data.config.builtinTemplate,storage:initialNativeStorage(props.data),legacy:{data:props.data.config.scriptData||{},storage:props.data.config.scriptStorage||{}},namespace:props.preview?'preview:'+props.data.config.builtinTemplate:(window.__XTAB_NAMESPACE||'local')+':'+props.data.id,preview:!!props.preview,active,bounds:props.preview?previewBounds():{x:rect.left,y:rect.top,width:rect.width,height:rect.height}});}
  function receive(event){
   if(event.source!==frame.value?.contentWindow||event.origin!==location.origin)return;
   if(event.data?.type==='xtab-builtin:ready'){initialize();return;}
@@ -69,13 +72,16 @@ export default {props:{data:Object,preview:Boolean},setup(props){
  }
  function configure(event){if(event.detail?.id===props.data.id)send({type:'xtab-builtin:configure'});}
  window.addEventListener('message',receive);window.addEventListener('xtab:builtin-config',configure);
- // 目录仅在首次进入可视区时加载，离屏保留实例；尺寸观察替代所有预览的位置轮询。
+ // 标签页隐藏后取消桌面布局轮询；恢复时立即对齐浮层并恢复组件活动。
+ function visibilityChanged(){clearInterval(timer);timer=undefined;if(!props.preview&&!document.hidden){measure();timer=setInterval(measure,120);}updateActivity();}
+ document.addEventListener('visibilitychange',visibilityChanged);
+ // 目录首次可见才加载，继续观察离屏状态以暂停活动；尺寸观察替代预览位置轮询。
  if(props.preview)onMounted(()=>{
   measure();resizeObserver=new ResizeObserver(measure);resizeObserver.observe(anchor.value);
-  visibilityObserver=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)){visible.value=true;visibilityObserver.disconnect();}});
+  visibilityObserver=new IntersectionObserver(entries=>{inView=entries.some(entry=>entry.isIntersecting);if(inView)visible.value=true;updateActivity();});
   visibilityObserver.observe(anchor.value);
- });else timer=setInterval(measure,120);
- unmounted(()=>{clearInterval(timer);clearTimeout(saveTimer);resizeObserver?.disconnect();visibilityObserver?.disconnect();window.removeEventListener('message',receive);window.removeEventListener('xtab:builtin-config',configure);});
+ });else onMounted(visibilityChanged);
+ unmounted(()=>{clearInterval(timer);clearTimeout(saveTimer);resizeObserver?.disconnect();visibilityObserver?.disconnect();document.removeEventListener('visibilitychange',visibilityChanged);window.removeEventListener('message',receive);window.removeEventListener('xtab:builtin-config',configure);});
  // 预览直接嵌入滚动内容；只有桌面实例需要 Teleport 承载详情浮层。
  function renderFrame(){const node=h('iframe',{ref:frame,src:'/builtin/index.html',title:props.preview?props.data.name+'预览':props.data.name,style:position.value,referrerpolicy:'no-referrer',allow:"camera 'none'; microphone 'none'; geolocation 'none'",onLoad:initialize,onMouseenter:()=>hovered.value=true,onMouseleave:()=>hovered.value=false});return props.preview?node:h(Teleport,{to:'body'},[node]);}
  return ()=>h('section',{ref:anchor,class:'xtab-native-widget',style:{width:'100%',height:'100%',...(props.preview?{position:'relative',overflow:'hidden',borderRadius:'18px'}:{})},onClick:e=>e.stopPropagation()},[

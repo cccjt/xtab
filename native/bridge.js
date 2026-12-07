@@ -14,12 +14,22 @@ const servicePending=new Map();
 let releaseServices;
 const desktopPainted=new Promise(resolve=>{releaseServices=resolve;});
 window.__XTAB_SERVICE=async(service,params={})=>{await desktopPainted;return new Promise((resolve,reject)=>{if(servicePending.size>=8){reject(Error('组件服务请求过多，请稍后再试'));return;}const id=crypto.randomUUID(),timer=setTimeout(()=>{servicePending.delete(id);reject(Error('组件服务请求超时'));},20000);servicePending.set(id,{resolve,reject,timer});send({type:'xtab:service',id,service,params});});};
-// 上传携带 File，必须是结构化克隆；不能经 send 的 JSON 序列化。
-window.__XTAB_UPLOAD=file=>new Promise((resolve,reject)=>{if(servicePending.size>=4){reject(Error('上传请求过多，请稍后再试'));return;}const id=crypto.randomUUID(),timer=setTimeout(()=>{servicePending.delete(id);reject(Error('壁纸上传超时'));},35000);servicePending.set(id,{resolve,reject,timer});parent.postMessage({type:'xtab:wallpaperUpload',id,file,instance},location.origin);});
+// 上传携带 File，必须是结构化克隆；不能经 send 的 JSON 序列化。官方壁纸可附带封面与名称。
+window.__XTAB_UPLOAD=(file,meta={})=>new Promise((resolve,reject)=>{
+ if(servicePending.size>=4){reject(Error('上传请求过多，请稍后再试'));return;}
+ const id=crypto.randomUUID(),official=meta?.kind==='official';
+ const timer=setTimeout(()=>{servicePending.delete(id);reject(Error(official?'官方壁纸上传超时':'壁纸上传超时'));},official?660000:35000);
+ servicePending.set(id,{resolve,reject,timer});
+ parent.postMessage({type:'xtab:wallpaperUpload',id,file,instance,
+  kind:official?'official':undefined,
+  cover:official?(meta.cover instanceof File?meta.cover:null):undefined,
+  name:official&&typeof meta.name==='string'?meta.name.slice(0,120):undefined},location.origin);
+});
 // 每个桌面独立工作副本；实际持久化只经父页版本校验，避免跨标签页提前覆盖。
 function isolate(){
  const values=new Map();
- const api={getItem:key=>values.get(String(key))??null,setItem(key,value){values.set(String(key),String(value));schedule();},removeItem(key){values.delete(String(key));schedule();},key:index=>[...values.keys()][index]??null,clear(){values.clear();schedule();},get length(){return values.size;}};
+ // 相同值不触发全量捕获；原版组件重复写缓存时不再解析、克隆整个桌面。
+ const api={getItem:key=>values.get(String(key))??null,setItem(key,value){key=String(key);value=String(value);if(values.get(key)===value)return;values.set(key,value);schedule();},removeItem(key){if(values.delete(String(key)))schedule();},key:index=>[...values.keys()][index]??null,clear(){if(!values.size)return;values.clear();schedule();},get length(){return values.size;}};
  const storage=new Proxy(api,{ownKeys:()=>[...values.keys()],getOwnPropertyDescriptor:(_target,key)=>values.has(key)?{configurable:true,enumerable:true,value:values.get(key)}:undefined,get:(target,key)=>key in target?target[key]:values.get(key),set:(_target,key,value)=>{api.setItem(key,value);return true;}});
  Object.defineProperty(window,'localStorage',{value:storage});
 }
@@ -86,8 +96,7 @@ window.addEventListener('message',async event=>{
   const selection=await import('./chunks/desktop-selection.js');selection.installDesktopSelection();
   ready=true;schedule();send({type:'xtab:ready'});releaseServices();
   if(migration.warning)send({type:'xtab:error',message:migration.warning});
-  // 便签事务可能晚于摘要更新，用低频补偿捕获数据库最终内容。
-  setInterval(capture,2000);
+  // 配置写入与便签事务完成均通知 schedule，空闲时无需扫描正文和序列化桌面。
  }catch(error){send({type:'xtab:error',message:error.message});document.body.textContent='桌面载入失败：'+error.message;}
 });
 send({type:'xtab:handshake'});

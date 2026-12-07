@@ -1,6 +1,6 @@
 // 原生运行入口：只导入扩展自带的固定模块；与用户脚本沙箱完全分离。
 let run='',ready=false,preview=false,expanded=false,kind='',surfaceFrame=0,lastSurfaces='',storage=new Map(),bounds={x:0,y:0,width:165,height:165};
-let mounted=null,mountedProps=null;
+let mounted=null,mountedProps=null,hostActive=true;
 const pending=new Map(),nativeFetch=window.fetch.bind(window),root=document.getElementById('root');
 root.textContent='正在打开组件…';
 const send=(type,value,extra={})=>parent.postMessage({type,run,value,...extra},location.origin);
@@ -23,6 +23,9 @@ for(const key of ['WebSocket','EventSource','RTCPeerConnection'])Object.definePr
 navigator.sendBeacon=()=>false;
 /** 画布始终保持页面尺寸，卡片仅在指定矩形渲染，详情保持原站桌面断点。 */
 function layout(value){bounds=value;const size=value.width>value.height*1.35?'wide':'small';if(mounted&&mountedProps.size!==size){mountedProps={...mountedProps,size};mounted.update(mountedProps);}Object.assign(root.style,{position:'absolute',left:value.x+'px',top:value.y+'px',width:value.width+'px',height:value.height+'px'});root.style.setProperty('--widget-scale',String(Math.max(.4,Math.min(value.height/165,value.width/(value.width>value.height*1.35?352:165)))));}
+/** 使用组件既有 active 协议暂停离屏动画和请求，保留实例与用户编辑状态。 */
+function updateActivity(){const active=hostActive&&!document.hidden;if(mounted&&mountedProps.active!==active){mountedProps={...mountedProps,active};mounted.update(mountedProps);}}
+document.addEventListener('visibilitychange',updateActivity);
 /** 浮动便签按实际矩形同步点击区域；合并同帧变化，静止时不持续轮询布局。 */
 function reportNoteSurfaces(){
  surfaceFrame=0;
@@ -35,13 +38,13 @@ window.addEventListener('message',async event=>{
  if(event.source!==parent||event.origin!==location.origin)return;
  const data=event.data;if(!data||typeof data.type!=='string')return;
  if(data.type==='xtab-builtin:init'&&!ready){
-  ready=true;run=data.run;preview=!!data.preview;kind=data.kind;document.documentElement.dataset.kind=kind;storage=new Map(Object.entries(data.storage||{}));layout(data.bounds);
+  ready=true;run=data.run;preview=!!data.preview;hostActive=data.active!==false;kind=data.kind;document.documentElement.dataset.kind=kind;storage=new Map(Object.entries(data.storage||{}));layout(data.bounds);
   // 原生数据库按账号与组件隔离；不读取参考站或其他桌面的数据库。
   const prefix='xtab-native:'+data.namespace+':',open=indexedDB.open.bind(indexedDB),remove=indexedDB.deleteDatabase.bind(indexedDB);indexedDB.open=(name,version)=>open(prefix+name,version);indexedDB.deleteDatabase=name=>remove(prefix+name);
   try{
    const [{nativeWidgets},{mountNativeWidget}]=await Promise.all([import('./assets/widgets-board-DoOa9tEK.js'),import('./assets/entry-8baiCy28.js')]);
    const Component=nativeWidgets[data.kind];
-   if(Component){mountedProps={kind:data.kind,size:data.bounds.width>data.bounds.height*1.35?'wide':'small',appearance:{color:'theme',opacity:1,frosted:false,blur:0},active:true,disabled:false};mounted=mountNativeWidget(root,Component,mountedProps);}
+   if(Component){mountedProps={kind:data.kind,size:bounds.width>bounds.height*1.35?'wide':'small',appearance:{color:'theme',opacity:1,frosted:false,blur:0},active:hostActive&&!document.hidden,disabled:false};mounted=mountNativeWidget(root,Component,mountedProps);}
    else{root.textContent='';const {mountLegacyBuiltin}=await import('./legacy-builtins.js');mountLegacyBuiltin(data.template,root,data.legacy,local);}
    new MutationObserver(records=>{if(records.some(record=>record.attributeName!=='style'||kind==='notes'&&record.target.closest('.notes-desktop')))inspectDialogs();}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['data-state','class','style']});
    inspectDialogs();
@@ -50,6 +53,7 @@ window.addEventListener('message',async event=>{
   return;
  }
  if(data.run!==run)return;
+ if(data.type==='xtab-builtin:active'){hostActive=data.value===true;updateActivity();}
  if(data.type==='xtab-builtin:layout')layout(data.bounds);
  if(data.type==='xtab-builtin:configure'){const button=root.querySelector('button[aria-haspopup="dialog"],button');button?.click();}
  if(data.type==='xtab-builtin:result'){const job=pending.get(data.id);if(!job)return;clearTimeout(job.timer);pending.delete(data.id);if(job.signal?.aborted)job.reject(new DOMException('请求已取消','AbortError'));else if(data.error)job.reject(Error(data.error));else job.resolve(new Response(JSON.stringify(data.value),{headers:{'Content-Type':'application/json'}}));}

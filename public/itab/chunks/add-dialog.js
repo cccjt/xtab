@@ -2,7 +2,7 @@ import {_ as h,_ as v,T as Teleport,s as ref,c as computed,b as watch,n as nextT
 import {dialogIcon} from './global-DJKr6lOz.js?v=mxbwdahg';
 import {b as nav,m as active,i as grid} from './globStorageState-Ci2MglOw.js?v=mxbwdahg';
 import ScriptWidget from './script-widget.js?v=mxbwdahg';
-import BuiltinWidget from './builtin-widget.js?v=mxbwdahg';
+import BuiltinWidget from './builtin-widget.js?v=ae64e967e119';
 import {BUILTINS,createBuiltin} from './builtin-migration.js?v=mxbwdahg';
 import {parseSize,layoutBounds,fitLayout,changeLayoutBound,measureSizeLimits} from './icon-size.js?v=mxbwdahg';
 import {websiteUrl,scriptSource,SCRIPT_EXAMPLE} from './script-model.js?v=mxbwdahg';

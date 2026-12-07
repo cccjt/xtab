@@ -25,9 +25,10 @@ it('空 flush 后继续编辑仍然提交，并允许后续多轮保存',async()
 });
 
 // 生命周期变化不能额外保存或绕过正常同步防抖。
-it('宿主与运行时不注册关闭或隐藏保存事件',()=>{
+it('宿主与运行时不注册关闭保存事件，隐藏只管理刷新轮询',()=>{
  const bridge=readFileSync(new URL('../native/bridge.js',import.meta.url),'utf8');
- for(const code of [source,bridge])expect(code).not.toMatch(/addEventListener\(['"](?:beforeunload|pagehide|visibilitychange)['"]/);
+ for(const code of [source,bridge])expect(code).not.toMatch(/addEventListener\(['"](?:beforeunload|pagehide)['"]/);
+ expect(bridge).not.toMatch(/addEventListener\(['"]visibilitychange['"]/);
 });
 
 // 配置资料读取期间编辑可能已经保存完毕，不能只检查 saving/pending 瞬时标记。

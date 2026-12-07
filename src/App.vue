@@ -13,7 +13,7 @@ import type {ViewState} from './coordinator';
 import {writeExitCheckpoint,clearExitCheckpoint,clearExitCheckpoints,readExitCheckpoints} from './exit-checkpoint';
 const frame=ref<HTMLIFrameElement>(),frameSrc=ref('/itab/index.html?v='+__XTAB_BUILD__),state=ref<ViewState>(),panel=ref(''),error=ref(''),busy=ref(false),ready=ref(false),initBusy=ref(false),initConfig=ref<RuntimeConfig>(),fileInput=ref<HTMLInputElement>();
 const accountTarget=shallowRef<HTMLElement|null>(null),accountBusy=ref(false);let reopenAccount=false;
-let pending:Desktop|undefined,draft:Desktop|undefined,saveTask:Promise<void>|undefined,saving=false,editing=false,blocked=false,revision=0,poll:ReturnType<typeof setInterval>,lastSnapshot='',previousFocus:Element|null=null;
+let pending:Desktop|undefined,draft:Desktop|undefined,saveTask:Promise<void>|undefined,saving=false,editing=false,blocked=false,revision=0,stopPolling:(()=>void)|undefined,lastSnapshot='',previousFocus:Element|null=null;
 const checkpointId=crypto.randomUUID();
 let flushFrame: (()=>void)|undefined,localReady=false,refreshing=false,unwatchStore:(()=>void)|undefined;
 /** 可信父页掌握版本与会话，原版页面只接收布局数据。 */
@@ -105,9 +105,17 @@ async function recoverExit(){
  }
 }
 function keyboard(event:KeyboardEvent){if(event.key==='Escape'){close();return;}if(event.key==='Tab'&&panel.value){const elements=Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"] button,[role="dialog"] input')).filter(el=>!el.hasAttribute('disabled'));const first=elements[0],last=elements.at(-1);if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}}
+/** 存储通知负责即时更新；仅可见页面低频补偿，隐藏后释放计时器，返回立即校对。 */
+function startRefreshPolling():()=>void {
+ let timer:ReturnType<typeof setInterval>|undefined;
+ const resume=()=>{clearInterval(timer);timer=undefined;if(!document.hidden)timer=setInterval(()=>void refresh(),30000);};
+ const visible=()=>{resume();if(!document.hidden)void refresh();};
+ document.addEventListener('visibilitychange',visible);resume();
+ return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',visible);};
+}
 // 立即用本地缓存启动真实桌面，不绘制过渡页；联网仍由真实桌面首帧通知触发。
-onMounted(async()=>{window.addEventListener('message',receive);window.addEventListener('keydown',keyboard);window.addEventListener('online',reconnect);unwatchStore=watchStore(key=>{if(key===state.value?.key||['guest','session','initConfig','runtimeConfig'].includes(key))void refresh();});try{state.value=await request({type:'load',localOnly:true});initConfig.value=await readRuntimeConfig();await recoverExit();lastSnapshot=JSON.stringify(state.value.document.snapshot);localReady=true;initialize();poll=setInterval(refresh,2000);}catch(e){error.value=(e as Error).message;}});
-onBeforeUnmount(()=>{window.removeEventListener('message',receive);window.removeEventListener('keydown',keyboard);window.removeEventListener('online',reconnect);unwatchStore?.();clearInterval(poll);});
+onMounted(async()=>{window.addEventListener('message',receive);window.addEventListener('keydown',keyboard);window.addEventListener('online',reconnect);unwatchStore=watchStore(key=>{if(!document.hidden&&(key===state.value?.key||['guest','session','initConfig','runtimeConfig'].includes(key)))void refresh();});try{state.value=await request({type:'load',localOnly:true});initConfig.value=await readRuntimeConfig();await recoverExit();lastSnapshot=JSON.stringify(state.value.document.snapshot);localReady=true;initialize();stopPolling=startRefreshPolling();}catch(e){error.value=(e as Error).message;}});
+onBeforeUnmount(()=>{window.removeEventListener('message',receive);window.removeEventListener('keydown',keyboard);window.removeEventListener('online',reconnect);unwatchStore?.();stopPolling?.();});
 </script>
 <template>
  <main class="native-host"><iframe ref="frame" :src="frameSrc" title="xTab 新标签页桌面" @load="initialize"/>

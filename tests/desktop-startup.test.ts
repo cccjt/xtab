@@ -13,7 +13,7 @@ it('启动立即读取本地缓存并初始化真实桌面，不等待过渡页�
  let mounted!:()=>Promise<void>,changed!:(key:string)=>void;
  const cached={key:'guest',document:{snapshot:{navConfig:[{id:'local',name:'本地桌面'}]}}};
  const request=vi.fn().mockResolvedValue(cached),initialize=vi.fn(),refresh=vi.fn(),state={value:undefined};
- const context=vm.createContext({onMounted:(fn:()=>Promise<void>)=>{mounted=fn;},window:{addEventListener(){}},receive(){},keyboard(){},reconnect(){},afterFirstPaint:()=>new Promise<void>(()=>{}),state,request,error:{},initConfig:{},readRuntimeConfig:async()=>undefined,recoverExit:async()=>{},lastSnapshot:'',localReady:false,initialize,poll:undefined,setInterval:vi.fn(),refresh,watchStore:(listener:typeof changed)=>{changed=listener;return ()=>{};},unwatchStore:undefined});
+ const context=vm.createContext({document:{hidden:false},startRefreshPolling:()=>()=>{},stopPolling:undefined,onMounted:(fn:()=>Promise<void>)=>{mounted=fn;},window:{addEventListener(){}},receive(){},keyboard(){},reconnect(){},afterFirstPaint:()=>new Promise<void>(()=>{}),state,request,error:{},initConfig:{},readRuntimeConfig:async()=>undefined,recoverExit:async()=>{},lastSnapshot:'',localReady:false,initialize,poll:undefined,setInterval:vi.fn(),refresh,watchStore:(listener:typeof changed)=>{changed=listener;return ()=>{};},unwatchStore:undefined});
  vm.runInContext(ts.transpileModule(callback,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context);
  const task=mounted();expect(request).toHaveBeenCalledWith({type:'load',localOnly:true});
  await task;expect(state.value).toBe(cached);expect(context.localReady).toBe(true);expect(initialize).toHaveBeenCalledOnce();
