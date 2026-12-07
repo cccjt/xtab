@@ -18,6 +18,36 @@ async function token():Promise<string>{
  if(!session?.token)throw new ApiError('请先登录后使用壁纸收藏',401);
  return session.token;
 }
+/** 匿名访问票据缓存：未登录也必须持有，提前一分钟续领。 */
+let officialTicketCache:{value:string;expiresAt:number}|null=null;
+/** 客户端指纹：首次访问生成后固定，服务端据此签发资源地址。 */
+function fingerprint():string{
+ const key='xtab-fp';
+ let value='';
+ try{value=localStorage.getItem(key)||'';}catch{/* 隐私模式读不到时退回本次生成 */}
+ if(!/^[0-9a-f]{32}$/.test(value)){
+  value=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+  try{localStorage.setItem(key,value);}catch{/* 写不进去也不影响本次请求 */}
+ }
+ return value;
+}
+/** 领取或复用匿名票据；服务端只接受 32 位十六进制指纹。 */
+async function officialTicket():Promise<string>{
+ if(officialTicketCache&&officialTicketCache.expiresAt>Date.now())return officialTicketCache.value;
+ const result=await api<{ticket:string;expires:number}>('/app/xtab/wallpapers/official/ticket',undefined,{fingerprint:fingerprint()});
+ const expiresAt=(Number(result.expires)||0)*1000-60000;
+ officialTicketCache={value:String(result.ticket||''),expiresAt:expiresAt>Date.now()?expiresAt:Date.now()+60000};
+ return officialTicketCache.value;
+}
+/** 拉取官方壁纸列表；票据过期时清缓存重领一次，避免用户手动刷新。 */
+async function officialList(query:Record<string,string>):Promise<{data?:Record<string,unknown>[];count?:number}>{
+ const call=async()=>api<{data?:Record<string,unknown>[];count?:number}>('/app/xtab/wallpapers/official/list',undefined,undefined,query,{headers:{'X-Xtab-Ticket':await officialTicket()}});
+ try{return await call();}
+ catch(e){
+  if(e instanceof ApiError&&e.status===401){officialTicketCache=null;return await call();}
+  throw e;
+ }
+}
 function page(value:unknown,fallback=1):string{
  const n=Number(value);
  return String(Number.isFinite(n)?Math.max(1,Math.min(1000,Math.trunc(n))):fallback);
@@ -34,9 +64,9 @@ export async function wallpaperService(params:Record<string,unknown>|undefined):
  const p=params||{},action=text(p.action,30);
  if(action==='picsum')return picsumList(Number(page(p.page)),Number(size(p.size,24)));
  if(action==='bing')return api('/app/xtab/widgets/wallpapers/bing/list',undefined,undefined,{page:page(p.page),size:size(p.size,16)});
- // 官方壁纸：公开列表，视频与封面地址补全自有域名后才能被 iframe 直接引用。
+ // 官方壁纸：需匿名票据；后端返回的资源地址已带短时签名，这里只补全自有域名。
  if(action==='official'){
-  const result=await api<{data?:Record<string,unknown>[];count?:number}>('/app/xtab/wallpapers/official/list',undefined,undefined,{page:page(p.page),size:size(p.size,24)});
+  const result=await officialList({page:page(p.page),size:size(p.size,24)});
   return {data:(result.data||[]).map(item=>({...item,url:absolute(item.url),thumb:absolute(item.thumb),poster:absolute(item.poster)})),count:Number(result.count)||0};
  }
  if(action==='officialPermission')return api('/app/xtab/wallpapers/official/permission');
