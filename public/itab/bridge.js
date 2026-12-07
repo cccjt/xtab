@@ -128,7 +128,7 @@ window.addEventListener('message',async event=>{
   await import('./chunks/main-Cup55hnY.js?v=settingsfix20261207');
   await waitForDesktopPaint();
   // 框选在桌面与共享状态初始化之后安装，不提前读取空快照。
-  const selection=await import('./chunks/desktop-selection.js?v=mxcycc4l');selection.installDesktopSelection();
+  const selection=await import('./chunks/desktop-selection.js?v=toastfix20261207');selection.installDesktopSelection();
   ready=true;schedule();send({type:'xtab:ready'});releaseServices();
   if(migration.warning)send({type:'xtab:error',message:migration.warning});
   // 配置写入与便签事务完成均通知 schedule，空闲时无需扫描正文和序列化桌面。

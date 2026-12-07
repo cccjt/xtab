@@ -25,6 +25,18 @@ it('组件与网址混合合并保留原生数据、脚本源码和独立尺寸'
  expect(result[0].children).toEqual([native,script,url]);expect(result[0].children[0]).toBe(native);expect(result[0].children[1]).toBe(script);
  expect(m.canMergeSelection([native,script])).toBe(true);expect(m.canMergeSelection([native,{type:'icon',url:'itab://add'}])).toBe(false);
 });
+it('批量操作提示 3 秒后自动关闭，撤销与手动关闭都清掉计时器',()=>{
+ const src=fs.readFileSync('native/desktop-selection.js','utf8');
+ // 提示必须自己定时消失，否则删除/合并后一直挂在桌面上。
+ expect(src).toContain('toastTimer=setTimeout(dismissToast,3000)');
+ expect(src).toMatch(/function dismissToast\(\)\{clearTimeout\(toastTimer\)/);
+ // 撤销与关闭按钮都要走 dismissToast，避免残留计时器误删后续提示。
+ expect(src).toContain('button.onclick=()=>{action();dismissToast();}');
+ expect(src).toContain('close.onclick=dismissToast');
+ // 生成产物需与源同步，防止只改一处导致线上仍不自动关闭。
+ const norm=(s:string)=>s.replace(/\r\n/g,'\n').replace(/\?v=[\w.-]*/g,'');
+ expect(norm(fs.readFileSync('public/itab/chunks/desktop-selection.js','utf8'))).toBe(norm(src));
+});
 it('删除仅移除选中项，撤销按原位置插回且不覆盖后来新增数据',()=>{
  const m=model(),a={id:'a'},b={id:'b'},c={id:'c'},d={id:'d'};const result=m.removeItems([a,b,c],['a','c']);
  expect(result.items).toEqual([b]);expect(m.restoreItems([b,d],result.removed)).toEqual([a,b,c,d]);

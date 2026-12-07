@@ -5,7 +5,7 @@ import {selectInRect,collectUrls,canMergeSelection,mergeItems,removeItems,restor
 
 /** 桌面框选独立于拖动排序；仅从当前分组空白区域开始，组件 iframe 期间透传。 */
 export function installDesktopSelection(){
- const nav=useNav();let selected=new Set(),gesture=null,menu=null,dialog=null,undo=null,toast=null,raf=0,suppressClick=false;
+ const nav=useNav();let selected=new Set(),gesture=null,menu=null,dialog=null,undo=null,toast=null,toastTimer=0,raf=0,suppressClick=false;
  const layer=document.createElement('div');layer.className='xtab-selection-layer';layer.setAttribute('aria-hidden','true');document.body.append(layer);
  const group=()=>nav.value.find(item=>String(item.id)===String(activeId.value));
  const chosen=()=>group()?.children.filter(item=>selected.has(item.id))||[];
@@ -39,10 +39,13 @@ export function installDesktopSelection(){
   gesture.started=true;document.body.classList.add('xtab-selecting');selected=new Set(selectInRect(gesture.boxes,gesture.start,gesture.end,gesture.previous));schedulePaint();event.preventDefault();
  }
  function pointerUp(event){if(!gesture||event.pointerId!==gesture.id)return;suppressClick=gesture.started;stop();if(suppressClick)setTimeout(()=>{suppressClick=false;},0);}
+ /** 提示 3 秒后自动关闭；撤销、手动关闭或换成新提示都先清掉旧计时器。 */
+ function dismissToast(){clearTimeout(toastTimer);toastTimer=0;toast?.remove();toast=null;}
  function notice(text,action){
-  toast?.remove();toast=document.createElement('div');toast.className='xtab-selection-toast';toast.setAttribute('role','status');const label=document.createElement('span');label.textContent=text;toast.append(label);
-  if(action){const button=document.createElement('button');button.textContent='撤销';button.onclick=()=>{action();toast?.remove();toast=null;};toast.append(button);}
-  const close=document.createElement('button');close.textContent='×';close.setAttribute('aria-label','关闭提示');close.onclick=()=>{toast?.remove();toast=null;};toast.append(close);document.body.append(toast);
+  dismissToast();toast=document.createElement('div');toast.className='xtab-selection-toast';toast.setAttribute('role','status');const label=document.createElement('span');label.textContent=text;toast.append(label);
+  if(action){const button=document.createElement('button');button.textContent='撤销';button.onclick=()=>{action();dismissToast();};toast.append(button);}
+  const close=document.createElement('button');close.textContent='×';close.setAttribute('aria-label','关闭提示');close.onclick=dismissToast;toast.append(close);document.body.append(toast);
+  toastTimer=setTimeout(dismissToast,3000);
  }
  function save(target,items){target.children=items;for(const item of items)initializeItem(item);if(isDense())packItems(items);else fitItems(items);SAVE_CONFIG('navConfig',true);clear();}
  function confirmDelete(){
