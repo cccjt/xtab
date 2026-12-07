@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-08 04:26:21 [chore] 准备 1.1.3 发布与多浏览器扩展包
+
+- 版本：`package.json` 与扩展 manifest 统一升级为 1.1.3；README 与商店资料中的安装包名同步更新，商店仍保持暂停上架状态。
+- 产物：`pnpm build` 同时生成网页 `dist` 与 `artifacts/browser/xtab-1.1.3-{chromium,firefox}-mv3.zip`，Firefox 包用后台页面与扩展 ID 适配，Chromium 包覆盖 Chrome / Edge / Opera / Brave / Vivaldi / Yandex / 360 / QQ / 搜狗。
+- 验证：全量 333 项通过 / 2 项生产联调跳过，类型检查与生产构建通过；两份 ZIP 可解压且 manifest 版本一致。
+- 边界：本次先准备发布提交，标签、Release 与流水线触发结果将在发布记录中补充。
+
 ## 2026-12-08 03:47:50 [feat] 构建同时产出 Chromium 与 Firefox 扩展包
 
 - 需求：xTab 编译除网页 HTML 之外还要产出浏览器插件，尽量适配各种浏览器。

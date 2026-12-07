@@ -1,6 +1,6 @@
 # xTab Chrome 商店上架资料
 
-版本：1.1.2。2026-12-08 用户决定暂不上架，保留以下准备资料；用户确认第三方资源分发授权尚未取得。记录不代表已提交或审核通过，后续正式提交前须补齐授权并核对数据声明和测试入口。
+版本：1.1.3。2026-12-08 用户决定暂不上架，保留以下准备资料；用户确认第三方资源分发授权尚未取得。记录不代表已提交或审核通过，后续正式提交前须补齐授权并核对数据声明和测试入口。
 
 ## 商品信息
 
@@ -11,7 +11,7 @@
 - 官网：https://www.ycwlsoft.com/products/xtab
 - 体验：https://xtab.ycwlsoft.com/
 - 隐私：https://xtab.ycwlsoft.com/privacy.html（须先完成本次网页部署并确认可访问）
-- 安装包：`artifacts/xtab-1.1.2.zip`，ZIP 根目录包含 manifest.json。
+- 安装包：`artifacts/browser/xtab-1.1.3-chromium-mv3.zip`（Release 另存为 `xtab-1.1.3.zip`），ZIP 根目录包含 manifest.json；Firefox 用 `xtab-1.1.3-firefox-mv3.zip`。
 
 ## 详细说明
 

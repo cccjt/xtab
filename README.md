@@ -38,8 +38,8 @@ pnpm dev
 
 ```powershell
 pnpm build
-# artifacts/browser/xtab-1.1.2-chromium-mv3.zip
-# artifacts/browser/xtab-1.1.2-firefox-mv3.zip
+# artifacts/browser/xtab-1.1.3-chromium-mv3.zip
+# artifacts/browser/xtab-1.1.3-firefox-mv3.zip
 # 已有 dist 只需重新打包：node tools/build-browser-packages.mjs
 ```
 
