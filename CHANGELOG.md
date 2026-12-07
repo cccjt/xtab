@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-08 04:28:34 [chore] 发布 1.1.3 与多浏览器扩展包
+
+- 推送：`xtab-crx` main 已推送到 `56a16bd`（含多浏览器扩展构建、Firefox 兼容与 1.1.3 升版），标签 `v1.1.3` 指向该提交。
+- Release：https://github.com/cccjt/xtab/releases/tag/v1.1.3 已公开，附件为 `xtab-1.1.3.zip`、`xtab-1.1.3-chromium-mv3.zip`、`xtab-1.1.3-firefox-mv3.zip`、SHA256 与构建记录；服务端摘要与本地一致。
+- 流水线：已触发 `cccjt/deploy` 的 `xtab-web.yml`，运行编号 `47911788409`，用于发布网页并把扩展包挂到 `latest-build` Release；最终结果以 Actions 运行记录为准。
+- 边界：`deploy` 仓库推送前变基到远端新增的 `xtab-crx.yml` 工作流之后，未强推；Chrome 商店仍暂不上架，Firefox 为未签名包。
+
 ## 2026-12-08 04:26:21 [chore] 准备 1.1.3 发布与多浏览器扩展包
 
 - 版本：`package.json` 与扩展 manifest 统一升级为 1.1.3；README 与商店资料中的安装包名同步更新，商店仍保持暂停上架状态。
