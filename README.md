@@ -10,7 +10,7 @@ Chrome / Edge Manifest V3 新标签页扩展，支持自定义桌面、网址分
 2. 选择“加载已解压的扩展程序”，选择本项目的 **dist** 目录。
 3. 新开标签页即可使用；浏览器询问是否保留新标签页变更时选择保留。
 
-交付包为 `artifacts/xtab-1.1.0.zip`，解压后选择包含 `manifest.json` 的目录。它是未签名的开发者加载包，不是应用商店签名 CRX。
+当前发布包为 `artifacts/xtab-1.1.2.zip`，解压后选择包含 `manifest.json` 的目录。它是未签名的扩展 ZIP，也可用于 Chrome 商店上传；商店审核状态以开发者控制台为准。
 
 开发环境：Node.js 22.12+、pnpm 11.10.0。
 
@@ -37,16 +37,18 @@ pnpm dev
 
 ```powershell
 New-Item -ItemType Directory -Force artifacts
-Compress-Archive -Path dist/* -DestinationPath artifacts/xtab-1.1.0.zip -Force
+Compress-Archive -Path dist/* -DestinationPath artifacts/xtab-1.1.2.zip -Force
 ```
 
 ## 网页版发布
 
 网页版固定地址为 `https://xtab.ycwlsoft.com/`，由私有部署仓库 `cccjt/deploy` 自动构建发布。公开仓库不包含任何部署 workflow，服务器地址、发布目录与 SSH 凭据只在该私有仓库维护。
 
-- 私有仓库每 10 分钟检查一次 `main` 的最新提交，出现未部署过的提交时自动构建并发布；也可在私有仓库 Actions 页面手动运行。
+- 源仓库推送后，在私有仓库 Actions 手动触发 `xtab-web.yml`（或调用 workflow_dispatch API）；当前没有定时轮询。流水线测试、构建通过后发布，并按源码提交去重。
 - 官网产品介绍页为 `https://www.ycwlsoft.com/products/xtab`（页面源码在 `ycwl-home-nuxt`）。
 - Web 版支持本地数据和自有账号登录，浏览器书签需安装扩展。
+
+Chrome 商店填写资料见 [上架资料](docs/chrome-web-store.md)，隐私说明随静态站点发布为 `/privacy.html`。外部数据入口见 [完整外部地址清单](docs/external-requests.md)。
 
 ## 原版界面与适配范围
 
