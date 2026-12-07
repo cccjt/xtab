@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-07 17:34:33 [fix] 全局隐藏原生滚动条
+
+- 需求：新标签页各滚动区域（设置弹窗、壁纸图库、便签、侧栏、历史/备份弹窗、工具栏弹窗）仍显示原生滚动条，要求全部隐藏。
+- 范围：仅隐藏原生滚动条，滚轮、触摸与键盘滚动保持可用；内置组件卡片的浮动细滑块（`native/widget-scrollbars.js`）按需求不隐藏。
+- 改动：`native/adapter.css`（同步 `public/itab/adapter.css`）与 `src/style.css` 增加全局 `scrollbar-width:none` 与 `::-webkit-scrollbar{display:none;width:0;height:0}`，滚动条不再占位。
+- 缓存：`public/itab/index.html` 的 `adapter.css` 版本提升为 `scrollbarfix20261207`，避免网页版继续使用缓存的旧样式。
+- 验证：真实 Chrome headless 对比，滚动容器滚动条占位 17px → 2px（仅剩 1px 边框），`scrollTop` 仍保持 50，隐藏后仍可滚动；新增 1 项回归测试（原生样式与交付副本一致），全量 308 通过 / 2 项生产联调跳过，`vue-tsc` 与生产构建通过。
+- 交付：`dist` 已重新构建；仅本地提交，不推送、不部署。
+
 ## 2026-12-07 15:50:27 [fix] 桌面批量操作提示 3 秒后自动关闭
 
 - 需求：桌面框选删除后弹出的「已删除 N 项 / 撤销」提示一直挂着不消失，需要 3 秒后自动关闭。

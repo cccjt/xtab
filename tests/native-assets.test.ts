@@ -27,3 +27,12 @@ it('原生存储接收快捷链接键，拒绝无关键和超额写入',()=>{
  expect(()=>vm.runInContext("local.setItem('newtab:large','x'.repeat(262144))",scope)).toThrow();
  expect(vm.runInContext("local.getItem('newtab:large')",scope)).toBeNull();
 });
+// 原生滚动条只在视觉上隐藏，滚动仍由原有 overflow 处理；内置组件的浮动滑块脚本不在此规则内。
+it('新标签页与宿主全局隐藏原生滚动条，交付副本与源文件一致',()=>{
+ const css=fs.readFileSync('native/adapter.css','utf8');
+ expect(fs.readFileSync('public/itab/adapter.css','utf8')).toBe(css);
+ for(const source of [css,fs.readFileSync('src/style.css','utf8')]){
+  expect(source).toMatch(/\*\{scrollbar-width:none!important\}/);
+  expect(source).toMatch(/\*::-webkit-scrollbar\{display:none!important;width:0!important;height:0!important\}/);
+ }
+});
