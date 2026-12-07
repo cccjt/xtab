@@ -13,7 +13,15 @@ const servicePending=new Map();
 // 挂载中的组件可先读取缓存；在线数据统一等桌面首帧之后，等待不计入请求超时。
 let releaseServices;
 const desktopPainted=new Promise(resolve=>{releaseServices=resolve;});
-window.__XTAB_SERVICE=async(service,params={})=>{await desktopPainted;return new Promise((resolve,reject)=>{if(servicePending.size>=8){reject(Error('组件服务请求过多，请稍后再试'));return;}const id=crypto.randomUUID(),timer=setTimeout(()=>{servicePending.delete(id);reject(Error('组件服务请求超时'));},20000);servicePending.set(id,{resolve,reject,timer});send({type:'xtab:service',id,service,params});});};
+// 组件服务唯一通道：桌面首帧前的内部调用直接复用，不再重复等待绘制。
+function callService(service,params={},timeout=20000){
+ return new Promise((resolve,reject)=>{
+  if(servicePending.size>=8){reject(Error('组件服务请求过多，请稍后再试'));return;}
+  const id=crypto.randomUUID(),timer=setTimeout(()=>{servicePending.delete(id);reject(Error('组件服务请求超时'));},timeout);
+  servicePending.set(id,{resolve,reject,timer});send({type:'xtab:service',id,service,params});
+ });
+}
+window.__XTAB_SERVICE=async(service,params={})=>{await desktopPainted;return callService(service,params);};
 // 上传携带 File，必须是结构化克隆；不能经 send 的 JSON 序列化。官方壁纸可附带封面与名称。
 window.__XTAB_UPLOAD=(file,meta={})=>new Promise((resolve,reject)=>{
  if(servicePending.size>=4){reject(Error('上传请求过多，请稍后再试'));return;}
@@ -34,6 +42,31 @@ function isolate(){
  Object.defineProperty(window,'localStorage',{value:storage});
 }
 function schedule(){if(!ready)return;clearTimeout(timer);timer=setTimeout(capture,400);}
+// 官方壁纸地址带十分钟签名；桌面里保存的旧地址需要按 ID 续期，比较时忽略查询串。
+const officialMedia=/\/app\/xtab\/wallpapers\/official\/(?:media|cover)\/([0-9a-f]{32})/;
+/** 去掉官方壁纸地址的签名参数，避免每次续期都被当成用户编辑。 */
+function signatureFree(snapshot){
+ const wallpaper=snapshot&&snapshot.baseConfig&&snapshot.baseConfig.wallpaper;
+ if(!wallpaper)return snapshot;
+ const strip=value=>{const text=String(value||''),match=text.match(officialMedia);return match?text.slice(0,match.index+match[0].length):text;};
+ const src=strip(wallpaper.src),thumb=strip(wallpaper.thumb);
+ if(src===String(wallpaper.src||'')&&thumb===String(wallpaper.thumb||''))return snapshot;
+ return {...snapshot,baseConfig:{...snapshot.baseConfig,wallpaper:{...wallpaper,src,thumb}}};
+}
+/** 按 ID 换取新的签名地址；失败保留原地址，封面仍可显示，不阻塞桌面。 */
+async function renewWallpaper(snapshot){
+ const wallpaper=snapshot&&snapshot.baseConfig&&snapshot.baseConfig.wallpaper;
+ const match=wallpaper?officialMedia.exec(String(wallpaper.src||'')):null;
+ if(!match)return;
+ const expires=Number((/[?&]e=(\d+)/.exec(String(wallpaper.src))||[])[1]||0);
+ // 地址仍在有效期内时跳过，避免每次打开都多一次请求。
+ if(expires*1000>Date.now()+60000)return;
+ try{
+  const value=await callService('wallpaper',{action:'officialResolve',id:match[1]},3000);
+  if(value&&typeof value.url==='string'&&value.url)wallpaper.src=value.url;
+  if(value&&typeof value.thumb==='string'&&value.thumb)wallpaper.thumb=value.thumb;
+ }catch{/* 离线或接口异常时保留原地址 */}
+}
 // 获取完整便签，而不是原版 localStorage 的前 3 条摘要。
 async function capture(){
  if(!ready)return;if(capturing){again=true;return;}capturing=true;
@@ -42,7 +75,7 @@ async function capture(){
   const storage={};for(const key of allowed){const value=read(key);if(value!==null)storage[key]=value;}
   const notes=notesTable?await notesTable.toArray():[];
   const snapshot={schemaVersion:2,baseConfig,navConfig,storage,notes};
-  const serialized=JSON.stringify(snapshot);if(serialized===last)return;last=serialized;send({type:'xtab:change',snapshot,version});
+  const serialized=JSON.stringify(signatureFree(snapshot));if(serialized===last)return;last=serialized;send({type:'xtab:change',snapshot,version});
  }catch(error){send({type:'xtab:error',message:error.message});}finally{capturing=false;if(again){again=false;schedule();}}
 }
 // 自有账号入口可被旧版不同组件调用，所有入口均转向父页。
@@ -79,6 +112,8 @@ window.addEventListener('message',async event=>{
   migrateBranding(snapshot);
   // 合并正文可能扩大快照，超出宿主容量时整体回退，保留原入口和数据。
   if(new TextEncoder().encode(JSON.stringify(snapshot)).length>1048576){snapshot=JSON.parse(JSON.stringify(message.snapshot));migration.warning='备忘录迁移后超出桌面容量，已保留原数据；请先备份并精简内容后重试。';}
+  // 桌面里存的官方壁纸地址十分钟后失效，渲染前按 ID 换取新签名。
+  await renewWallpaper(snapshot);
   localStorage.setItem('baseConfig',JSON.stringify(snapshot.baseConfig));localStorage.setItem('navConfig',JSON.stringify(snapshot.navConfig));
   for(const [key,value] of Object.entries(snapshot.storage))if(allowed.includes(key))localStorage.setItem(key,JSON.stringify(value));
   localStorage.setItem('collectAnalytics','false');localStorage.setItem('showAddIconFlag','true');
@@ -88,8 +123,8 @@ window.addEventListener('message',async event=>{
   if(!window.chrome?.runtime)window.chrome={...(window.chrome||{}),runtime:{onMessage:{addListener(){}},sendMessage(_message,callback){callback?.({});return Promise.resolve({});},getManifest:()=>({version:'1.1.1'}),id:undefined}};
   const db=await import('./chunks/indexdbAppStore-BP0kO0fJ.js?v=de32a203cc6e');notesTable=db.appStoreNotes;
   await notesTable.db.transaction('rw',notesTable,async()=>{await notesTable.clear();if(snapshot.notes.length)await notesTable.bulkPut(snapshot.notes);await notesTable.put({id:'__itabNotesMeta__',_meta:'sync',since:1});});
-  // 与传入快照比较，确保转换后的源码通过已有版本校验保存到宿主。
-  last=JSON.stringify(message.snapshot);
+  // 与传入快照比较，确保转换后的源码通过已有版本校验保存到宿主；壁纸签名差异不算编辑。
+  last=JSON.stringify(signatureFree(message.snapshot));
   await import('./chunks/main-Cup55hnY.js?v=settingsfix20261207');
   await waitForDesktopPaint();
   // 框选在桌面与共享状态初始化之后安装，不提前读取空快照。

@@ -48,6 +48,15 @@ async function officialList(query:Record<string,string>):Promise<{data?:Record<s
   throw e;
  }
 }
+/** 按 ID 换取新的资源签名；桌面里保存的地址十分钟后失效，重新打开时用它续期。 */
+async function officialResolve(id:string):Promise<{url?:string;thumb?:string}>{
+ const call=async()=>api<{url?:string;thumb?:string}>('/app/xtab/wallpapers/official/resolve',undefined,undefined,{id},{headers:{'X-Xtab-Ticket':await officialTicket()}});
+ try{return await call();}
+ catch(e){
+  if(e instanceof ApiError&&e.status===401){officialTicketCache=null;return await call();}
+  throw e;
+ }
+}
 function page(value:unknown,fallback=1):string{
  const n=Number(value);
  return String(Number.isFinite(n)?Math.max(1,Math.min(1000,Math.trunc(n))):fallback);
@@ -70,6 +79,13 @@ export async function wallpaperService(params:Record<string,unknown>|undefined):
   return {data:(result.data||[]).map(item=>({...item,url:absolute(item.url),thumb:absolute(item.thumb),poster:absolute(item.poster)})),count:Number(result.count)||0};
  }
  if(action==='officialPermission')return api('/app/xtab/wallpapers/official/permission');
+ // 已保存的官方壁纸只有十分钟签名；渲染前按 ID 续期，返回补全域名的绝对地址。
+ if(action==='officialResolve'){
+  const id=text(p.id,80);
+  if(!/^[0-9a-f]{32}$/.test(id))throw new ApiError('壁纸标识无效',400);
+  const item=await officialResolve(id);
+  return {id,url:absolute(item.url),thumb:absolute(item.thumb||item.url)};
+ }
  if(action==='officialDelete'){
   const id=text(p.id,80);
   if(!/^[0-9a-f]{32}$/.test(id))throw new ApiError('壁纸标识无效',400);

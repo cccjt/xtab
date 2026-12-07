@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-07 15:26:00 [fix] 官方壁纸点击使用后只显示封面，动态视频被页面 CSP 拦截
+
+- 需求：官方壁纸全部是 MP4，点击「设为壁纸」后应播放动态视频，实际看到的却是视频封面（截图）。
+- 根因：`public/itab/index.html` 内联的 `Content-Security-Policy` 里 `media-src 'self' data: blob:` 没有放行自有域名，`<video>` 被判为 `Media load rejected by URL safety check`，只有 poster 可见；扩展 manifest 的 CSP 本来已放行，问题只出在 iTab 页面这一层。
+- 修复：`media-src` 增加 `https://api.ycwlsoft.com`；同步改生成器 `tools/prepare-itab.mjs`，避免下次重新生成参考包时丢失。
+- 续期：官方壁纸地址带 10~20 分钟 HMAC 签名，桌面里保存的地址过期后视频与封面都会 403；`native/bridge.js`（并同步 `public/itab/bridge.js`）在写入 baseConfig 之前按 ID 调 `officialResolve` 换新地址，3 秒超时、失败保留原地址；比较桌面时用 `signatureFree` 忽略签名参数，续期不会被当成用户编辑反复保存。
+- 服务层：`src/wallpaper-service.ts` 新增 `officialResolve` 动作（复用匿名票据，401 自动重领一次），只接受 32 位十六进制 ID。
+- 后端：新增 `GET /app/xtab/wallpapers/official/resolve`，按 ID 重新签发视频与封面地址（需 `X-Xtab-Ticket`）。
+- 验证：新增桥接续期 4 项与接口 1 项回归，全量 298 通过 / 2 项生产联调跳过，类型检查与生产构建通过。真实浏览器加载网页版产物：点击官方壁纸后 `<video>` `readyState=4`、`currentTime` 递增、无 error；把本机桌面里的签名去掉再重新打开，桥接自动续期并恢复播放（本地 mock 补齐未部署的续期接口）。
+- 交付：后端需先发布（新接口），网页版重新发布 `dist`；扩展重新加载 `dist` 后生效。未推送、未部署。
+
 ## 2026-12-07 14:49:22 [fix] 修复图标设置异常导致后续设置分类空白
 
 - 需求：修复截图中图标、桌面外观、壁纸设置内容区空白及修改设置报错。

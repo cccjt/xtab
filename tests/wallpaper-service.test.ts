@@ -51,3 +51,15 @@ it('Picsum 收藏发送到自有后端',async()=>{
  await wallpaperService({action:'favorite',source:'picsum',raw:'https://picsum.photos/id/42/4000/3000',name:'作者'});
  expect(api).toHaveBeenCalledWith('/app/xtab/wallpapers/favorites','secret',expect.objectContaining({source:'picsum',raw:'https://picsum.photos/id/42/4000/3000'}));
 });
+/** 桌面保存的官方壁纸只有十分钟签名，渲染前按 ID 续期；地址补全自有域名。 */
+it('官方壁纸续期携带匿名票据并补全域名',async()=>{
+ const id='0123456789abcdef0123456789abcdef';
+ vi.mocked(api).mockImplementation(async (path:string)=>path.endsWith('/ticket')
+  ?{ticket:'ticket-value',expires:Math.floor(Date.now()/1000)+1800}
+  :{url:`/app/xtab/wallpapers/official/media/${id}?e=99&f=fp&s=sig`,thumb:`/app/xtab/wallpapers/official/cover/${id}?e=99&f=fp&s=sig`});
+ const result:any=await wallpaperService({action:'officialResolve',id});
+ expect(api).toHaveBeenCalledWith('/app/xtab/wallpapers/official/resolve',undefined,undefined,{id},{headers:{'X-Xtab-Ticket':'ticket-value'}});
+ expect(result.url).toBe(`https://api.ycwlsoft.com/app/xtab/wallpapers/official/media/${id}?e=99&f=fp&s=sig`);
+ expect(result.thumb).toBe(`https://api.ycwlsoft.com/app/xtab/wallpapers/official/cover/${id}?e=99&f=fp&s=sig`);
+ await expect(wallpaperService({action:'officialResolve',id:'../../etc/passwd'})).rejects.toThrow('壁纸标识无效');
+});
