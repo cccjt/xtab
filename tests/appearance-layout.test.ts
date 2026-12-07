@@ -40,6 +40,7 @@ it('桌面外观页首位渲染主题外观，并传入 themeOnly',()=>{
 it('壁纸设置移除主题外观，侧边栏分类副标题同步',()=>{
  const wall=readFileSync('public/itab/chunks/wallpaper-Bj-bbvdk.js','utf8');
  expect(wall).toContain('themeOnly:{type:Boolean,default:!1}');
+ expect(wall).toContain('g(async function(){if(d.themeOnly)return;');
  expect(wall).toContain('d.themeOnly?x("div",$,');
  expect(wall).toContain('d.themeOnly?E("",!0):x("div",L,[');
  expect(wall).toContain('d.themeOnly?E("",!0):x("div",T,[');

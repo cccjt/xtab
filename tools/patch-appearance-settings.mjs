@@ -41,6 +41,7 @@ export async function patchAppearanceSettings(target='public/itab'){
  if(!wall.includes('themeOnly:{type:Boolean')){
   const changes=[
    ['props:{data:{type:Object,default:()=>{}}}','props:{data:{type:Object,default:()=>{}},themeOnly:{type:Boolean,default:!1}}'],
+   ['g(async function(){','g(async function(){if(d.themeOnly)return;'],
    ['[x("div",$,','[d.themeOnly?x("div",$,'],
    [',x("div",L,[',':E("",!0),d.themeOnly?E("",!0):x("div",L,['],
    [',x("div",T,[',',d.themeOnly?E("",!0):x("div",T,[']
