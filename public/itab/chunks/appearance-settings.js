@@ -1,7 +1,7 @@
-import {_ as h} from './vendor-vue-QiEyXJYV.js?v=searchfix20261207';
-import ThemeSettings from './wallpaper-Bj-bbvdk.js?v=searchfix20261207';
-import TimeSettings from './time-DerGsqWw.js?v=searchfix20261207';
-import SearchSettings from './search-CVdFS_gd.js?v=searchfix20261207';
+import {_ as h} from './vendor-vue-QiEyXJYV.js?v=layoutfix20261207';
+import ThemeSettings from './wallpaper-Bj-bbvdk.js?v=layoutfix20261207';
+import TimeSettings from './time-DerGsqWw.js?v=layoutfix20261207';
+import SearchSettings from './search-CVdFS_gd.js?v=layoutfix20261207';
 
 const sections=[
  ['time','时间 / 日期',TimeSettings],

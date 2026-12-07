@@ -1,1 +1,1 @@
-export {default} from './account-settings.js?v=searchfix20261207';
+export {default} from './account-settings.js?v=layoutfix20261207';

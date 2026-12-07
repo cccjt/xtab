@@ -1,4 +1,4 @@
-import{c as e,g as n}from"./vendor-dayjs-DmUC2_nr.js?v=searchfix20261207";import{c as t}from"./_commonjs-dynamic-modules-BHR_E30J.js?v=searchfix20261207";function r(e,n){for(var t=0;t<n.length;t++){const r=n[t];if("string"!=typeof r&&!Array.isArray(r))for(const n in r)if("default"!==n&&!(n in e)){const t=Object.getOwnPropertyDescriptor(r,n);t&&Object.defineProperty(e,n,t.get?t:{enumerable:!0,get:()=>r[n]})}}return Object.freeze(Object.defineProperty(e,Symbol.toStringTag,{value:"Module"}))}var o,i={exports:{}};
+import{c as e,g as n}from"./vendor-dayjs-DmUC2_nr.js?v=layoutfix20261207";import{c as t}from"./_commonjs-dynamic-modules-BHR_E30J.js?v=layoutfix20261207";function r(e,n){for(var t=0;t<n.length;t++){const r=n[t];if("string"!=typeof r&&!Array.isArray(r))for(const n in r)if("default"!==n&&!(n in e)){const t=Object.getOwnPropertyDescriptor(r,n);t&&Object.defineProperty(e,n,t.get?t:{enumerable:!0,get:()=>r[n]})}}return Object.freeze(Object.defineProperty(e,Symbol.toStringTag,{value:"Module"}))}var o,i={exports:{}};
 /*!
     localForage -- Offline Storage, Improved
     Version 1.10.0

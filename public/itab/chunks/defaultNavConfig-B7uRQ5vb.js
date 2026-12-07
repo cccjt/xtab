@@ -1,1 +1,1 @@
-import defaults from './native-defaults.js?v=searchfix20261207';export default defaults.navConfig;
+import defaults from './native-defaults.js?v=layoutfix20261207';export default defaults.navConfig;

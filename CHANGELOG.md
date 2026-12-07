@@ -5,6 +5,7 @@
 - 需求：把壁纸设置里的「外观」分组（浅色/深色、跟随系统、主题色）移到「桌面外观」设置页，并作为第一项。
 - 改动：壁纸组件 `wallpaper-Bj-bbvdk.js` 新增 `themeOnly` 开关，主题分组与壁纸/自动轮换分组按开关二选一渲染，主题模式下跳过壁纸分类加载；`native/appearance-settings.js`（同步 public）引入壁纸组件并以 `themeOnly:true` 渲染在时间、搜索栏之前，仍复用原组件的样式与数据绑定。
 - 文案：桌面外观副标题改为「主题、时间与搜索栏」，壁纸设置改为「壁纸、遮罩与轮换」；`tools/patch-appearance-settings.mjs` 同步这两处文案和拆分逻辑。
+- 版本：iTab 资源 `?v` 全链统一为 `layoutfix20261207`，避免网页版继续执行缓存的旧模块。
 - 验证：新增 `tests/appearance-layout.test.ts`，用真实 Vue 渲染确认主题分组在首位且收到 `themeOnly`，并静态确认壁纸页按开关隐藏主题分组。全量 312 通过 / 2 项生产联调跳过，`vue-tsc` 与生产构建通过。
 - 交付：`dist` 已重新构建；仅本地提交，不推送、不部署。
 
