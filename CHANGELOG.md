@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-07 14:43:00 [feat] 图标设置移除重复的重置图标布局入口
+
+- 需求：账号与同步页已提供恢复默认桌面，图标页的「重置图标布局」是重复入口，移除以免误触。
+- 改动：`public/itab/chunks/icon-D1J0ceWc.js` 把「重置图标布局」按钮节点改为 `null`（渲染为注释节点、不占位），重置用的 `z` 逻辑保留不动；紧随其后的「打开方式」分区自动上移。
+- 验证：`node --check` 通过；`pnpm build` 通过（1588 modules，入口 `newtab-BdF9biYy.js`），`dist` 与 `public` 的 icon chunk 一致且不再包含该按钮；线上同名文件除该按钮外与本地一致（10152 → 10056 字符）。
+- 上线：网页版需手动触发 `gh workflow run xtab-web.yml --repo cccjt/deploy --ref main`；扩展版在 `chrome://extensions` 重新加载 `dist`。
+
 ## 2026-12-07 14:37:13 [fix] 降低 Chrome 插件空闲资源开销并暂停离屏组件
 
 - 需求：检查 xTab 插件版的资源占用，尽量减少浏览器开销，主要使用 Chrome。
