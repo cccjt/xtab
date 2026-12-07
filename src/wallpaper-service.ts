@@ -7,7 +7,7 @@ const ORIGIN='https://api.ycwlsoft.com';
 /** 后端只返回自有图片相对路径，iframe 需要绝对地址才能显示。 */
 function absolute(path:unknown):string{
  if(typeof path!=='string')return '';
- return path.startsWith('/app/xtab/wallpapers/images/')?ORIGIN+path:path;
+ return path.startsWith('/app/xtab/wallpapers/')?ORIGIN+path:path;
 }
 /** 收藏列表中的渐变保持原样，图片地址统一补全自有域名。 */
 function normalize(item:Record<string,unknown>):Record<string,unknown>{
@@ -34,6 +34,25 @@ export async function wallpaperService(params:Record<string,unknown>|undefined):
  const p=params||{},action=text(p.action,30);
  if(action==='picsum')return picsumList(Number(page(p.page)),Number(size(p.size,24)));
  if(action==='bing')return api('/app/xtab/widgets/wallpapers/bing/list',undefined,undefined,{page:page(p.page),size:size(p.size,16)});
+ // 官方壁纸：公开列表，视频与封面地址补全自有域名后才能被 iframe 直接引用。
+ if(action==='official'){
+  const result=await api<{data?:Record<string,unknown>[];count?:number}>('/app/xtab/wallpapers/official/list',undefined,undefined,{page:page(p.page),size:size(p.size,24)});
+  return {data:(result.data||[]).map(item=>({...item,url:absolute(item.url),thumb:absolute(item.thumb),poster:absolute(item.poster)})),count:Number(result.count)||0};
+ }
+ if(action==='officialPermission')return api('/app/xtab/wallpapers/official/permission');
+ if(action==='officialDelete'){
+  const id=text(p.id,80);
+  if(!/^[0-9a-f]{32}$/.test(id))throw new ApiError('壁纸标识无效',400);
+  return api('/app/xtab/wallpapers/official/delete',await token(),{id});
+ }
+ if(action==='officialUpdate'){
+  const id=text(p.id,80);
+  if(!/^[0-9a-f]{32}$/.test(id))throw new ApiError('壁纸标识无效',400);
+  const body:Record<string,unknown>={id};
+  if(typeof p.name==='string')body.name=text(p.name,120);
+  if(p.sort!==undefined&&Number.isFinite(Number(p.sort)))body.sort=Number(p.sort);
+  return api('/app/xtab/wallpapers/official/update',await token(),body);
+ }
  if(action==='bingToday')return api('/app/xtab/widgets/wallpapers/bing/today');
  if(action==='wallhaven')return api('/app/xtab/widgets/wallpapers/wallhaven/list',undefined,undefined,{
   page:page(p.page),size:size(p.size,24),category:text(p.category,30),sort:text(p.sort,12),seed:text(p.seed,9)
@@ -73,7 +92,7 @@ export async function wallpaperService(params:Record<string,unknown>|undefined):
 /** 上传使用 multipart，不把图片转成文本；令牌仍只在宿主页面使用。 */
 export async function uploadWallpaper(file:File):Promise<{id:string;url:string;name:string}>{
  if(!(file instanceof File)||file.size<=0)throw new ApiError('请选择要上传的图片',400);
- if(file.size>20*1024*1024)throw new ApiError('图片不能超过 20 MB',400);
+ if(file.size>2*1024*1024*1024)throw new ApiError('文件不能超过 2 GB',400);
  if(!['image/png','image/jpeg','image/webp','image/gif','image/avif'].includes(file.type))throw new ApiError('仅支持 JPG、PNG、WebP、GIF 或 AVIF 图片',400);
  const session=await readStore<WallpaperSession|null>('session');
  if(!session?.token)throw new ApiError('请先登录后上传壁纸',401);
@@ -87,4 +106,24 @@ export async function uploadWallpaper(file:File):Promise<{id:string;url:string;n
  if(!response.ok||result.code!==200)throw new ApiError(result.message||'壁纸上传失败',response.ok?result.code:response.status);
  const data=result.data||{};
  return {id:String(data.id||''),url:absolute(data.url),name:String(data.name||file.name||'自定义壁纸')};
+}
+/** 管理员上传官方壁纸：视频必填、封面可选，multipart 直传；2 GB 上限对应更长超时。 */
+export async function uploadOfficialWallpaper(file:File,cover:File|null,name?:string):Promise<{id:string;url:string;name:string}>{
+ if(!(file instanceof File)||file.size<=0)throw new ApiError('请选择要上传的视频',400);
+ if(file.size>2*1024*1024*1024)throw new ApiError('视频不能超过 2 GB',400);
+ if(file.type!=='video/mp4'&&!/\.mp4$/i.test(file.name))throw new ApiError('仅支持 MP4 视频',400);
+ const session=await readStore<WallpaperSession|null>('session');
+ if(!session?.token)throw new ApiError('请先登录后上传壁纸',401);
+ const form=new FormData();
+ form.append('file',file,file.name||'wallpaper.mp4');
+ if(name)form.append('name',String(name).slice(0,120));
+ if(cover instanceof File&&cover.size>0)form.append('cover',cover,cover.name||'cover.jpg');
+ const response=await fetch(ORIGIN+'/app/xtab/wallpapers/official/upload',{
+  method:'POST',headers:{Authorization:`Bearer ${session.token}`,[CLIENT_HEADER]:clientChannel()},body:form,
+  credentials:'omit',redirect:'error',signal:AbortSignal.timeout(600000)
+ });
+ const result=await response.json().catch(()=>({message:'壁纸服务暂不可用'}));
+ if(!response.ok||result.code!==200)throw new ApiError(result.message||'壁纸上传失败',response.ok?result.code:response.status);
+ const data=result.data||{};
+ return {id:String(data._id||data.id||''),url:absolute(data.url),name:String(data.name||file.name||'官方壁纸')};
 }

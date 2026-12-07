@@ -10,7 +10,7 @@ const extension=!!globalThis.chrome?.runtime?.id;
 const wallpaperIcon='/itab/setting/icon_wallpaper.svg';
 const commonsCategories=[{name:'精选',id:''},{name:'自然',id:'nature'},{name:'城市',id:'city'},{name:'太空',id:'space'},{name:'动物',id:'animal'},{name:'极简',id:'minimal'}];
 const commonsCache=new Map();
-const wallpaperCategories=[{name:'精选合集',source:'mixed',icon:'/itab/setting/icon-wallpaper-mixed.svg'},{name:'开源图库',source:'commons',icon:'/itab/setting/icon-wallpaper-commons.svg'},{name:'摄影图库',source:'picsum',icon:'/itab/setting/icon-wallpaper-picsum.svg'},{name:'必应壁纸',source:'bing',icon:'/itab/setting/icon-wallpaper-bing.svg'},{name:'动态壁纸（暂未接入）',source:'video',type:'2',icon:'/itab/setting/icon-wallpaper-video.svg'},{name:'Wallhaven',source:'wallhaven',icon:'/itab/setting/icon-wallpaper-wallhaven.svg'}];
+const wallpaperCategories=[{name:'精选合集',source:'mixed',icon:'/itab/setting/icon-wallpaper-mixed.svg'},{name:'开源图库',source:'commons',icon:'/itab/setting/icon-wallpaper-commons.svg'},{name:'摄影图库',source:'picsum',icon:'/itab/setting/icon-wallpaper-picsum.svg'},{name:'必应壁纸',source:'bing',icon:'/itab/setting/icon-wallpaper-bing.svg'},{name:'官方壁纸',source:'video',type:'2',icon:'/itab/setting/icon-wallpaper-video.svg'},{name:'Wallhaven',source:'wallhaven',icon:'/itab/setting/icon-wallpaper-wallhaven.svg'}];
 const wallhavenCategories=[{label:'热门',id:''},{label:'4K',id:'4k'},{label:'风景',id:'landscape'},{label:'自然',id:'nature'},{label:'日漫',id:'anime'},{label:'极简',id:'minimal'},{label:'图案',id:'pattern'},{label:'Cosplay',id:'cosplay'}];
 /** 数值热度统一换算为一位小数的万，缺失值保持空白，非数值标签保留原意。 */
 function formatHotValue(value){
@@ -191,7 +191,14 @@ async function local(path,options={}){
  if(path==='/wallpaper/main-category')return {data:commonsCategories};
  if(path==='/wallhaven/category')return {data:wallhavenCategories};
  if(path==='/wallpaper/list')return commonsList(query);
- if(path==='/wallpaper/video/list')return {data:[],count:0,status:'unavailable',message:'动态壁纸暂未接入'};
+ if(path==='/wallpaper/video/list'){
+  // 官方壁纸由管理员上传到自有后端，列表公开可读；失败时返回空列表而不是抛错。
+  try{
+   const result=await wall('official',{page:query.page,size:query.size});
+   const data=Array.isArray(result.data)?result.data:[];
+   return {data,count:Number(result.count)||data.length,status:data.length?'ok':'unavailable',message:data.length?null:'暂无官方壁纸'};
+  }catch{return {data:[],count:0,status:'unavailable',message:'官方壁纸暂不可用'};}
+ }
  if(path==='/wallpaper/video/use')return {data:null};
  if(path==='/wallpaper/use')return {data:null};
  if(path==='/wallpaper/random')return {data:null,status:'unavailable',message:'随机壁纸暂未接入'};

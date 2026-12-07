@@ -14,8 +14,17 @@ const servicePending=new Map();
 let releaseServices;
 const desktopPainted=new Promise(resolve=>{releaseServices=resolve;});
 window.__XTAB_SERVICE=async(service,params={})=>{await desktopPainted;return new Promise((resolve,reject)=>{if(servicePending.size>=8){reject(Error('组件服务请求过多，请稍后再试'));return;}const id=crypto.randomUUID(),timer=setTimeout(()=>{servicePending.delete(id);reject(Error('组件服务请求超时'));},20000);servicePending.set(id,{resolve,reject,timer});send({type:'xtab:service',id,service,params});});};
-// 上传携带 File，必须是结构化克隆；不能经 send 的 JSON 序列化。
-window.__XTAB_UPLOAD=file=>new Promise((resolve,reject)=>{if(servicePending.size>=4){reject(Error('上传请求过多，请稍后再试'));return;}const id=crypto.randomUUID(),timer=setTimeout(()=>{servicePending.delete(id);reject(Error('壁纸上传超时'));},35000);servicePending.set(id,{resolve,reject,timer});parent.postMessage({type:'xtab:wallpaperUpload',id,file,instance},location.origin);});
+// 上传携带 File，必须是结构化克隆；不能经 send 的 JSON 序列化。官方壁纸可附带封面与名称。
+window.__XTAB_UPLOAD=(file,meta={})=>new Promise((resolve,reject)=>{
+ if(servicePending.size>=4){reject(Error('上传请求过多，请稍后再试'));return;}
+ const id=crypto.randomUUID(),official=meta?.kind==='official';
+ const timer=setTimeout(()=>{servicePending.delete(id);reject(Error(official?'官方壁纸上传超时':'壁纸上传超时'));},official?660000:35000);
+ servicePending.set(id,{resolve,reject,timer});
+ parent.postMessage({type:'xtab:wallpaperUpload',id,file,instance,
+  kind:official?'official':undefined,
+  cover:official?(meta.cover instanceof File?meta.cover:null):undefined,
+  name:official&&typeof meta.name==='string'?meta.name.slice(0,120):undefined},location.origin);
+});
 // 每个桌面独立工作副本；实际持久化只经父页版本校验，避免跨标签页提前覆盖。
 function isolate(){
  const values=new Map();

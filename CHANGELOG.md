@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-12-07 12:32:00 [feat] 壁纸面板接入官方壁纸，管理员可上传维护
+
+- 需求：把壁纸库的「动态壁纸（暂未接入）」占位分类改为「官方壁纸」，内容改为自有服务端壁纸；管理员登录后显示上传入口，可对列表增删改并显示上传时间，普通用户只读列表。
+- 数据层：`public/itab/chunks/baseRequest-DlPPdrYi.js` 分类改名，`/wallpaper/video/list` 改为调用宿主 `wallpaper` 服务的 `official` 动作；请求失败返回空列表而不是抛错，列表仍可渲染。
+- 服务层：`src/wallpaper-service.ts` 新增 `official`、`officialPermission`、`officialDelete`、`officialUpdate` 动作与 `uploadOfficialWallpaper`；`absolute()` 前缀放宽到 `/app/xtab/wallpapers/`，视频与封面地址统一补全自有域名。
+- 界面：`public/itab/chunks/index-CnFXHz1c.js` 的 `video` 组件增加管理员上传按钮（先选 MP4 再补选封面）、卡片右上角删除（二次确认）、左下角上传日期；非管理员不渲染任何管理控件。
+- 上传通道：`public/itab/bridge.js` 的 `__XTAB_UPLOAD` 支持 `kind:'official'`，可同时携带视频、封面与名称，超时放宽到 11 分钟；`App.vue` 按 kind 分派到官方壁纸上传。
+- 上限：壁纸上传上限由 20 MB 调整为 2 GB（本机 IndexedDB 壁纸仍保留 8 MB 限制）。
+- 验证：类型检查与生产构建通过；vitest 283 通过 / 2 跳过，与改动前基线一致；`dist` 已确认包含上述改动。仅本地修改，不推送、不部署。
+
 ## 2026-12-06 23:50:00 [fix] 本机配置合并为一份并按登录状态与云端同步
 
 - 需求：未登录时缺少初始化配置才获取，之后使用本地缓存；登录后云端没有配置时上传本机真实编辑，云端有配置时覆盖本机；退出登录清空本机配置并恢复默认。
