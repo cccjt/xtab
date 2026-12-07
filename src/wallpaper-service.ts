@@ -78,7 +78,11 @@ export async function wallpaperService(params:Record<string,unknown>|undefined):
   const result=await officialList({page:page(p.page),size:size(p.size,24)});
   return {data:(result.data||[]).map(item=>({...item,url:absolute(item.url),thumb:absolute(item.thumb),poster:absolute(item.poster)})),count:Number(result.count)||0};
  }
- if(action==='officialPermission')return api('/app/xtab/wallpapers/official/permission');
+ // 权限查询允许访客访问；已登录时携带会话，由后端判断是否管理员。
+ if(action==='officialPermission'){
+  const session=await readStore<WallpaperSession|null>('session');
+  return api('/app/xtab/wallpapers/official/permission',session?.token);
+ }
  // 已保存的官方壁纸只有十分钟签名；渲染前按 ID 续期，返回补全域名的绝对地址。
  if(action==='officialResolve'){
   const id=text(p.id,80);

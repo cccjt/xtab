@@ -21,6 +21,7 @@ import {patchDesktopMenu} from './patch-desktop-menu.mjs';
 import {patchItabHistory} from './patch-itab-history.mjs';
 import {patchFolderPreview} from './patch-folder-preview.mjs';
 import {patchItabWallpaper} from './patch-itab-wallpaper.mjs';
+import {patchOfficialWallpaper} from './patch-official-wallpaper.mjs';
 import {patchSearchSettings} from './patch-search-settings.mjs';
 import {versionItabAssets} from './version-itab-assets.mjs';
 
@@ -155,6 +156,8 @@ await patchDesktopMenu(target);
 await patchItabHistory(target);
 await patchFolderPreview(target);
 await patchItabWallpaper(target);
+// 参考包的 video 面板在通用壁纸补丁之后接入官方维护源，避免重新生成丢失功能。
+await patchOfficialWallpaper(target);
 // 翻译与全局页签搜索依赖已停用的原版在线能力，设置和搜索入口一并移除。
 await patchSearchSettings(target);
 console.log('Prepared xTab frontend from the 2.4.12 reference; original network services removed; assets:',assetUrls.size);

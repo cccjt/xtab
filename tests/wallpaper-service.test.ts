@@ -6,6 +6,19 @@ vi.mock('../src/auth',()=>({api:vi.fn(),ApiError:class ApiError extends Error{co
 vi.mock('../src/storage',()=>({readStore:vi.fn()}));
 afterEach(()=>vi.resetAllMocks());
 const session={token:'secret',profile:{userId:'1'}};
+// 权限接口公开可读，但登录用户必须携带当前令牌才能被服务端识别。
+it.each([true,false])('官方壁纸权限查询携带会话并保留服务端权限结果：admin=%s',async(admin)=>{
+ vi.mocked(readStore).mockResolvedValue(session);
+ vi.mocked(api).mockResolvedValue({admin});
+ await expect(wallpaperService({action:'officialPermission'})).resolves.toEqual({admin});
+ expect(api).toHaveBeenCalledWith('/app/xtab/wallpapers/official/permission',session.token);
+});
+it('访客可匿名查询官方壁纸权限，不触发登录错误',async()=>{
+ vi.mocked(readStore).mockResolvedValue(null);
+ vi.mocked(api).mockResolvedValue({admin:false});
+ await expect(wallpaperService({action:'officialPermission'})).resolves.toEqual({admin:false});
+ expect(api).toHaveBeenCalledWith('/app/xtab/wallpapers/official/permission',undefined);
+});
 it('网页版壁纸列表只走自有公开接口',async()=>{
  vi.mocked(api).mockResolvedValue({data:[],count:0});
  await wallpaperService({action:'bing',page:2,size:120});
