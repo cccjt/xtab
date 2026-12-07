@@ -90,7 +90,7 @@ window.addEventListener('message',async event=>{
   await notesTable.db.transaction('rw',notesTable,async()=>{await notesTable.clear();if(snapshot.notes.length)await notesTable.bulkPut(snapshot.notes);await notesTable.put({id:'__itabNotesMeta__',_meta:'sync',since:1});});
   // 与传入快照比较，确保转换后的源码通过已有版本校验保存到宿主。
   last=JSON.stringify(message.snapshot);
-  await import('./chunks/main-Cup55hnY.js?v=mxbwdahg');
+  await import('./chunks/main-Cup55hnY.js?v=settingsfix20261207');
   await waitForDesktopPaint();
   // 框选在桌面与共享状态初始化之后安装，不提前读取空快照。
   const selection=await import('./chunks/desktop-selection.js?v=mxbwdahg');selection.installDesktopSelection();
