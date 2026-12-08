@@ -6,3 +6,5 @@ artifacts/
 *.crx
 *.log
 .env.local
+/CHANGELOG.md
+/design-qa.md
