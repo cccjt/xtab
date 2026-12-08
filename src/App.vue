@@ -1,138 +1,537 @@
 <script setup lang="ts">
-import {onMounted,onBeforeUnmount,ref,shallowRef} from 'vue';
-import {X,Cloud,Download,Upload,RotateCcw} from 'lucide-vue-next';
-import accountStyles from './account-inline.css?url';
-import AccountPanel from './components/AccountPanel.vue';
-import HistoryPanel from './components/HistoryPanel.vue';
-import {request,requestWidget} from './bridge';
-import {uploadWallpaper,uploadOfficialWallpaper} from './wallpaper-service';
-import {validateDesktop,portableDesktop,type Desktop} from './native-model';
-import {desktopChanged} from './notes-sync';
-import {watchStore} from './storage';
-import {readRuntimeConfig,ensureDefaultConfig,type RuntimeConfig} from './init-config';
-import type {ViewState} from './coordinator';
-import {writeExitCheckpoint,clearExitCheckpoint,clearExitCheckpoints,readExitCheckpoints} from './exit-checkpoint';
-const frame=ref<HTMLIFrameElement>(),frameSrc=ref('/itab/index.html?v='+__XTAB_BUILD__),state=ref<ViewState>(),panel=ref(''),error=ref(''),busy=ref(false),ready=ref(false),initBusy=ref(false),initConfig=ref<RuntimeConfig>(),fileInput=ref<HTMLInputElement>();
-const accountTarget=shallowRef<HTMLElement|null>(null),accountBusy=ref(false);let reopenAccount=false;
-let pending:Desktop|undefined,draft:Desktop|undefined,saveTask:Promise<void>|undefined,saving=false,editing=false,blocked=false,revision=0,stopPolling:(()=>void)|undefined,lastSnapshot='',previousFocus:Element|null=null;
-const checkpointId=crypto.randomUUID();
-let flushFrame: (()=>void)|undefined,localReady=false,refreshing=false,unwatchStore:(()=>void)|undefined;
+import { onMounted, onBeforeUnmount, ref, shallowRef } from 'vue'
+import { X, Cloud, Download, Upload, RotateCcw } from 'lucide-vue-next'
+import accountStyles from './account-inline.css?url'
+import AccountPanel from './components/AccountPanel.vue'
+import HistoryPanel from './components/HistoryPanel.vue'
+import WebLinks from './components/WebLinks.vue'
+import { isExtension, request, requestWidget } from './bridge'
+import { uploadWallpaper, uploadOfficialWallpaper } from './wallpaper-service'
+import { validateDesktop, portableDesktop, type Desktop } from './native-model'
+import { desktopChanged } from './notes-sync'
+import { watchStore } from './storage'
+import { readRuntimeConfig, ensureDefaultConfig, type RuntimeConfig } from './init-config'
+import type { ViewState } from './coordinator'
+import { writeExitCheckpoint, clearExitCheckpoint, clearExitCheckpoints, readExitCheckpoints } from './exit-checkpoint'
+const frame = ref<HTMLIFrameElement>(),
+  frameSrc = ref('/itab/index.html?v=' + __XTAB_BUILD__),
+  state = ref<ViewState>(),
+  panel = ref(''),
+  error = ref(''),
+  busy = ref(false),
+  ready = ref(false),
+  initBusy = ref(false),
+  initConfig = ref<RuntimeConfig>(),
+  fileInput = ref<HTMLInputElement>()
+const accountTarget = shallowRef<HTMLElement | null>(null),
+  accountBusy = ref(false)
+let reopenAccount = false
+let pending: Desktop | undefined,
+  draft: Desktop | undefined,
+  saveTask: Promise<void> | undefined,
+  saving = false,
+  editing = false,
+  blocked = false,
+  revision = 0,
+  stopPolling: (() => void) | undefined,
+  lastSnapshot = '',
+  previousFocus: Element | null = null
+const checkpointId = crypto.randomUUID()
+let flushFrame: (() => void) | undefined,
+  localReady = false,
+  refreshing = false,
+  unwatchStore: (() => void) | undefined
 /** 可信父页掌握版本与会话，原版页面只接收布局数据。 */
-function send(value:unknown){frame.value?.contentWindow?.postMessage(JSON.parse(JSON.stringify(value)),location.origin);}
+function send(value: unknown) {
+  frame.value?.contentWindow?.postMessage(JSON.parse(JSON.stringify(value)), location.origin)
+}
 /** 初始化只传公开展示资料，不传登录凭据；默认配置与组件目录来自服务端缓存。 */
-function initialize(){if(localReady&&state.value)send({type:'xtab:init',key:state.value.key,instance:revision,profile:state.value.profile?{userId:state.value.profile.userId,nickname:state.value.profile.nickname}:null,version:state.value.document.version,snapshot:state.value.document.snapshot,defaults:initConfig.value?.desktop,catalog:initConfig.value?.catalog,wallhaven:initConfig.value?.wallhaven});}
+function initialize() {
+  if (localReady && state.value)
+    send({
+      type: 'xtab:init',
+      key: state.value.key,
+      instance: revision,
+      profile: state.value.profile ? { userId: state.value.profile.userId, nickname: state.value.profile.nickname } : null,
+      version: state.value.document.version,
+      snapshot: state.value.document.snapshot,
+      defaults: initConfig.value?.desktop,
+      catalog: initConfig.value?.catalog,
+      wallhaven: initConfig.value?.wallhaven,
+    })
+}
 /** 切换用户或云端桌面时重新创建运行环境，释放旧用户状态。 */
-function reloadDesktop(){reopenAccount=!!accountTarget.value;accountTarget.value=null;ready.value=false;editing=false;draft=undefined;revision++;lastSnapshot=JSON.stringify(state.value?.document.snapshot);frameSrc.value='/itab/index.html?v='+__XTAB_BUILD__+'&revision='+revision;if(frame.value)frame.value.src=frameSrc.value;}
+function reloadDesktop() {
+  reopenAccount = !!accountTarget.value
+  accountTarget.value = null
+  ready.value = false
+  editing = false
+  draft = undefined
+  revision++
+  lastSnapshot = JSON.stringify(state.value?.document.snapshot)
+  frameSrc.value = '/itab/index.html?v=' + __XTAB_BUILD__ + '&revision=' + revision
+  if (frame.value) frame.value.src = frameSrc.value
+}
 /** 连续编辑串行提交，后一轮使用前一轮确认的本地版本。 */
-function flush():Promise<void>{
- if(saveTask)return saveTask;if(!state.value||blocked||!pending)return Promise.resolve();
- // 旧 iframe 的初始化标记不是编辑，不能用旧版本保存或生成恢复记录；直接读取已到达的配置。
- if(!desktopChanged(JSON.parse(lastSnapshot),pending)){pending=undefined;draft=undefined;return refresh();}
- saving=true;const generation=revision;
- saveTask=(async()=>{try{while(pending&&state.value&&generation===revision){
-  const desktop=pending;pending=undefined;
-  if(!desktopChanged(JSON.parse(lastSnapshot),desktop))continue;
-  const checkpoint=writeExitCheckpoint(checkpointId,state.value.key,state.value.document.version,JSON.parse(lastSnapshot),desktop);
-  const next=await request({type:'save',key:state.value.key,version:state.value.document.version,desktop});if(generation!==revision)return;
-  state.value=next;clearExitCheckpoint(checkpoint);lastSnapshot=JSON.stringify(desktop);send({type:'xtab:ack',version:next.document.version});
- }}catch(e){if(generation===revision){blocked=true;error.value=(e as Error).message+'；请先导出当前编辑再刷新。';}}
- finally{saving=false;saveTask=undefined;void refresh();}})();return saveTask;
+function flush(): Promise<void> {
+  if (saveTask) return saveTask
+  if (!state.value || blocked || !pending) return Promise.resolve()
+  // 旧 iframe 的初始化标记不是编辑，不能用旧版本保存或生成恢复记录；直接读取已到达的配置。
+  if (!desktopChanged(JSON.parse(lastSnapshot), pending)) {
+    pending = undefined
+    draft = undefined
+    return refresh()
+  }
+  saving = true
+  const generation = revision
+  saveTask = (async () => {
+    try {
+      while (pending && state.value && generation === revision) {
+        const desktop = pending
+        pending = undefined
+        if (!desktopChanged(JSON.parse(lastSnapshot), desktop)) continue
+        const checkpoint = writeExitCheckpoint(
+          checkpointId,
+          state.value.key,
+          state.value.document.version,
+          JSON.parse(lastSnapshot),
+          desktop,
+        )
+        const next = await request({ type: 'save', key: state.value.key, version: state.value.document.version, desktop })
+        if (generation !== revision) return
+        state.value = next
+        clearExitCheckpoint(checkpoint)
+        lastSnapshot = JSON.stringify(desktop)
+        send({ type: 'xtab:ack', version: next.document.version })
+      }
+    } catch (e) {
+      if (generation === revision) {
+        blocked = true
+        error.value = (e as Error).message + '；请先导出当前编辑再刷新。'
+      }
+    } finally {
+      saving = false
+      saveTask = undefined
+      void refresh()
+    }
+  })()
+  return saveTask
 }
 /** 打开账号或备份前刷新原版组件的延迟写入。 */
-async function settleDesktop(){if(ready.value){await new Promise<void>((resolve,reject)=>{const timer=setTimeout(()=>{flushFrame=undefined;reject(Error('桌面仍在保存，请稍后重试'));},5000);flushFrame=()=>{clearTimeout(timer);flushFrame=undefined;resolve();};send({type:'xtab:flush'});});}await flush();}
+async function settleDesktop() {
+  if (ready.value) {
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        flushFrame = undefined
+        reject(Error('桌面仍在保存，请稍后重试'))
+      }, 5000)
+      flushFrame = () => {
+        clearTimeout(timer)
+        flushFrame = undefined
+        resolve()
+      }
+      send({ type: 'xtab:flush' })
+    })
+  }
+  await flush()
+}
 /** 对话框阻止继续编辑，待桌面保存后再执行账号切换。 */
-async function openPanel(name:string){previousFocus=document.activeElement;busy.value=true;try{await settleDesktop();if(name==='backup')panel.value='backup';else{panel.value='';send({type:'xtab:settings',account:true});}}catch(e){error.value=(e as Error).message;}finally{busy.value=false;}}
+async function openPanel(name: string) {
+  previousFocus = document.activeElement
+  busy.value = true
+  try {
+    await settleDesktop()
+    if (name === 'backup') panel.value = 'backup'
+    else {
+      panel.value = ''
+      send({ type: 'xtab:settings', account: true })
+    }
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    busy.value = false
+  }
+}
 /** 只挂载到当前同源设置页的固定插槽，表单逻辑和认证请求仍由宿主管理。 */
-function mountAccount(){const doc=frame.value?.contentDocument,target=doc?.getElementById('xtab-account-host');if(!doc||!target)return;if(!doc.getElementById('xtab-account-style')){const link=doc.createElement('link');link.id='xtab-account-style';link.rel='stylesheet';link.href=new URL(accountStyles,location.href).href;doc.head.append(link);}accountTarget.value=target;}
+function mountAccount() {
+  const doc = frame.value?.contentDocument,
+    target = doc?.getElementById('xtab-account-host')
+  if (!doc || !target) return
+  if (!doc.getElementById('xtab-account-style')) {
+    const link = doc.createElement('link')
+    link.id = 'xtab-account-style'
+    link.rel = 'stylesheet'
+    link.href = new URL(accountStyles, location.href).href
+    doc.head.append(link)
+  }
+  accountTarget.value = target
+}
 /** 只信任当前同源 iframe 的消息，认证凭据不会通过此通道传递。 */
-function receive(event:MessageEvent){if(event.source!==frame.value?.contentWindow||event.origin!==location.origin)return;const data=event.data;
- if(data?.type==='xtab:handshake')initialize();
- if(data?.type!=='xtab:handshake'&&data?.instance!==revision)return;
- // 上传包含二进制 File，不能走 JSON 消息通道；由宿主直接持有会话上传。
- if(data?.type==='xtab:wallpaperUpload'&&state.value){const generation=revision,id=data.id;if(typeof id!=='string'||id.length>80)return;const task=data.kind==='official'?uploadOfficialWallpaper(data.file,data.cover||null,data.name):uploadWallpaper(data.file);void task.then(value=>{if(generation===revision)send({type:'xtab:serviceResult',instance:generation,id,value});},e=>{if(generation===revision)send({type:'xtab:serviceResult',instance:generation,id,error:String(e.message||e).slice(0,200)});});return;}
- // 默认布局仅在用户重置时按需读取，由可信宿主访问固定公开接口。
- if(data?.type==='xtab:service'&&state.value){const generation=revision,id=data.id;if(typeof id!=='string'||id.length>80)return;const task=data.service==='defaults'?ensureDefaultConfig().then(config=>config.desktop):requestWidget({type:'widgetService',key:state.value.key,service:data.service,params:data.params});void task.then(value=>{if(generation===revision)send({type:'xtab:serviceResult',instance:generation,id,value});},e=>{if(generation===revision){if(data.service==='defaults')error.value=String(e.message||e);send({type:'xtab:serviceResult',instance:generation,id,error:String(e.message||e).slice(0,200)});}});return;}
- // 运行时确认首帧已绘制后才恢复网络任务，不参与本地桌面的初始化等待。
- if(data?.type==='xtab:ready'){if(!ready.value){ready.value=true;void request({type:'load',startup:true}).then(()=>refresh()).catch(()=>undefined);}if(reopenAccount||location.hash==='#account'){send({type:'xtab:settings',account:true});reopenAccount=false;}else if(location.hash==='#settings')send({type:'xtab:settings'});else if(location.hash==='#history'){previousFocus=document.activeElement;panel.value='history';}}
- // 桌面里的内置页面图标（chrome://history 等）由宿主接管，原版只发送无凭据的面板意图。
- if(data?.type==='xtab:open'){if(data.panel==='account-mount')mountAccount();else if(data.panel==='account-unmount')accountTarget.value=null;else if(data.panel==='history'){previousFocus=document.activeElement;panel.value='history';}else void openPanel(data.panel);}
- if(data?.type==='xtab:flushed')flushFrame?.();
- if(data?.type==='xtab:editing')editing=!!data.editing;
- if(data?.type==='xtab:error')error.value=String(data.message);
- if(data?.type==='xtab:change'){try{draft=validateDesktop(data.snapshot);pending=draft;void flush();}catch(e){error.value=(e as Error).message;}}
+function receive(event: MessageEvent) {
+  if (event.source !== frame.value?.contentWindow || event.origin !== location.origin) return
+  const data = event.data
+  if (data?.type === 'xtab:handshake') initialize()
+  if (data?.type !== 'xtab:handshake' && data?.instance !== revision) return
+  // 上传包含二进制 File，不能走 JSON 消息通道；由宿主直接持有会话上传。
+  if (data?.type === 'xtab:wallpaperUpload' && state.value) {
+    const generation = revision,
+      id = data.id
+    if (typeof id !== 'string' || id.length > 80) return
+    const task = data.kind === 'official' ? uploadOfficialWallpaper(data.file, data.cover || null, data.name) : uploadWallpaper(data.file)
+    void task.then(
+      (value) => {
+        if (generation === revision) send({ type: 'xtab:serviceResult', instance: generation, id, value })
+      },
+      (e) => {
+        if (generation === revision)
+          send({ type: 'xtab:serviceResult', instance: generation, id, error: String(e.message || e).slice(0, 200) })
+      },
+    )
+    return
+  }
+  // 默认布局仅在用户重置时按需读取，由可信宿主访问固定公开接口。
+  if (data?.type === 'xtab:service' && state.value) {
+    const generation = revision,
+      id = data.id
+    if (typeof id !== 'string' || id.length > 80) return
+    const task =
+      data.service === 'defaults'
+        ? ensureDefaultConfig().then((config) => config.desktop)
+        : requestWidget({ type: 'widgetService', key: state.value.key, service: data.service, params: data.params })
+    void task.then(
+      (value) => {
+        if (generation === revision) send({ type: 'xtab:serviceResult', instance: generation, id, value })
+      },
+      (e) => {
+        if (generation === revision) {
+          if (data.service === 'defaults') error.value = String(e.message || e)
+          send({ type: 'xtab:serviceResult', instance: generation, id, error: String(e.message || e).slice(0, 200) })
+        }
+      },
+    )
+    return
+  }
+  // 运行时确认首帧已绘制后才恢复网络任务，不参与本地桌面的初始化等待。
+  if (data?.type === 'xtab:ready') {
+    if (!ready.value) {
+      ready.value = true
+      void request({ type: 'load', startup: true })
+        .then(() => refresh())
+        .catch(() => undefined)
+    }
+    if (reopenAccount || location.hash === '#account') {
+      send({ type: 'xtab:settings', account: true })
+      reopenAccount = false
+    } else if (location.hash === '#settings') send({ type: 'xtab:settings' })
+    else if (location.hash === '#history') {
+      previousFocus = document.activeElement
+      panel.value = 'history'
+    }
+  }
+  // 桌面里的内置页面图标（chrome://history 等）由宿主接管，原版只发送无凭据的面板意图。
+  if (data?.type === 'xtab:open') {
+    if (data.panel === 'account-mount') mountAccount()
+    else if (data.panel === 'account-unmount') accountTarget.value = null
+    else if (data.panel === 'history') {
+      previousFocus = document.activeElement
+      panel.value = 'history'
+    } else void openPanel(data.panel)
+  }
+  if (data?.type === 'xtab:flushed') flushFrame?.()
+  if (data?.type === 'xtab:editing') editing = !!data.editing
+  if (data?.type === 'xtab:error') error.value = String(data.message)
+  if (data?.type === 'xtab:change') {
+    try {
+      draft = validateDesktop(data.snapshot)
+      pending = draft
+      void flush()
+    } catch (e) {
+      error.value = (e as Error).message
+    }
+  }
 }
 /** 账号操作返回后应用唯一本机配置，丢弃旧运行环境的待提交消息。 */
-function accountState(next:ViewState){const previousKey=state.value?.key,changed=next.key!==previousKey||JSON.stringify(next.document.snapshot)!==lastSnapshot;state.value=next;pending=undefined;blocked=false;if(previousKey&&next.key!==previousKey){clearExitCheckpoints(previousKey);clearExitCheckpoints(next.key);}if(changed)reloadDesktop();}
-function close(){panel.value='';if(previousFocus instanceof HTMLElement)previousFocus.focus();}
-/** 导出仅包含桌面快照，不包含账号令牌。 */
-function exportBackup(){const snapshot=draft||state.value?.document.snapshot;if(!snapshot)return;const url=URL.createObjectURL(new Blob([JSON.stringify(portableDesktop(snapshot),null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='xtab-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-async function replaceDesktop(snapshot:Desktop){if(!state.value)return;busy.value=true;try{await flush();state.value=await request({type:'import',key:state.value.key,version:state.value.document.version,desktop:snapshot});pending=undefined;blocked=false;reloadDesktop();}catch(e){error.value=(e as Error).message;}finally{busy.value=false;}}
-async function importBackup(event:Event){const file=(event.target as HTMLInputElement).files?.[0];if(!file)return;try{if(file.size>1048576)throw Error('备份不能超过 1 MiB');await replaceDesktop(validateDesktop(JSON.parse(await file.text())));}catch(e){error.value=(e as Error).message;}(event.target as HTMLInputElement).value='';}
-/** 设置页打开时也刷新同步结果；涉及桌面或账号变化则等待编辑结束，避免覆盖草稿。 */
-async function refresh(){
- if(!ready.value||saving||pending||accountBusy.value||blocked||busy.value||refreshing)return;
- refreshing=true;
- const generation=revision,wasReady=!!initConfig.value,initialState=state.value,initialSnapshot=lastSnapshot;
- try{
-  const next=await request({type:'load'});
-  if(!state.value||state.value!==initialState||lastSnapshot!==initialSnapshot||generation!==revision||saving||pending||accountBusy.value||blocked||busy.value)return;
-  const previousKey=state.value.key,changed=next.key!==previousKey||JSON.stringify(next.document.snapshot)!==lastSnapshot;
-  if(changed&&(editing||panel.value||accountTarget.value))return;
-  // 账号变化后旧分区不会再被读取，清掉其未确认记录，避免下次启动误恢复已清空的数据。
-  if(next.key!==previousKey){clearExitCheckpoints(previousKey);clearExitCheckpoints(next.key);}
-  // 首次配置到达后重新加载一次原版页面，让组件目录与重置默认值生效。
-  if(next.init?.ready&&!wasReady){
-   const cached=await readRuntimeConfig();
-   // 读取期间编辑可能已保存完毕；同时核对基线，不能只看正在保存的瞬时标记。
-   if(state.value!==initialState||lastSnapshot!==initialSnapshot||generation!==revision||saving||pending||accountBusy.value||blocked||busy.value||editing||panel.value||accountTarget.value)return;
-   if(cached)initConfig.value=cached;
-   state.value=next;reloadDesktop();return;
+function accountState(next: ViewState) {
+  const previousKey = state.value?.key,
+    changed = next.key !== previousKey || JSON.stringify(next.document.snapshot) !== lastSnapshot
+  state.value = next
+  pending = undefined
+  blocked = false
+  if (previousKey && next.key !== previousKey) {
+    clearExitCheckpoints(previousKey)
+    clearExitCheckpoints(next.key)
   }
-  state.value=next;
-  if(changed)reloadDesktop();
- }catch{/* 离线保留已加载桌面。 */}finally{refreshing=false;}
+  if (changed) reloadDesktop()
+}
+function close() {
+  panel.value = ''
+  if (previousFocus instanceof HTMLElement) previousFocus.focus()
+}
+/** 导出仅包含桌面快照，不包含账号令牌。 */
+function exportBackup() {
+  const snapshot = draft || state.value?.document.snapshot
+  if (!snapshot) return
+  const url = URL.createObjectURL(new Blob([JSON.stringify(portableDesktop(snapshot), null, 2)], { type: 'application/json' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'xtab-' + new Date().toISOString().slice(0, 10) + '.json'
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+async function replaceDesktop(snapshot: Desktop) {
+  if (!state.value) return
+  busy.value = true
+  try {
+    await flush()
+    state.value = await request({ type: 'import', key: state.value.key, version: state.value.document.version, desktop: snapshot })
+    pending = undefined
+    blocked = false
+    reloadDesktop()
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    busy.value = false
+  }
+}
+async function importBackup(event: Event) {
+  const file = (event.target as HTMLInputElement).files?.[0]
+  if (!file) return
+  try {
+    if (file.size > 1048576) throw Error('备份不能超过 1 MiB')
+    await replaceDesktop(validateDesktop(JSON.parse(await file.text())))
+  } catch (e) {
+    error.value = (e as Error).message
+  }
+  ;(event.target as HTMLInputElement).value = ''
+}
+/** 设置页打开时也刷新同步结果；涉及桌面或账号变化则等待编辑结束，避免覆盖草稿。 */
+async function refresh() {
+  if (!ready.value || saving || pending || accountBusy.value || blocked || busy.value || refreshing) return
+  refreshing = true
+  const generation = revision,
+    wasReady = !!initConfig.value,
+    initialState = state.value,
+    initialSnapshot = lastSnapshot
+  try {
+    const next = await request({ type: 'load' })
+    if (
+      !state.value ||
+      state.value !== initialState ||
+      lastSnapshot !== initialSnapshot ||
+      generation !== revision ||
+      saving ||
+      pending ||
+      accountBusy.value ||
+      blocked ||
+      busy.value
+    )
+      return
+    const previousKey = state.value.key,
+      changed = next.key !== previousKey || JSON.stringify(next.document.snapshot) !== lastSnapshot
+    if (changed && (editing || panel.value || accountTarget.value)) return
+    // 账号变化后旧分区不会再被读取，清掉其未确认记录，避免下次启动误恢复已清空的数据。
+    if (next.key !== previousKey) {
+      clearExitCheckpoints(previousKey)
+      clearExitCheckpoints(next.key)
+    }
+    // 首次配置到达后重新加载一次原版页面，让组件目录与重置默认值生效。
+    if (next.init?.ready && !wasReady) {
+      const cached = await readRuntimeConfig()
+      // 读取期间编辑可能已保存完毕；同时核对基线，不能只看正在保存的瞬时标记。
+      if (
+        state.value !== initialState ||
+        lastSnapshot !== initialSnapshot ||
+        generation !== revision ||
+        saving ||
+        pending ||
+        accountBusy.value ||
+        blocked ||
+        busy.value ||
+        editing ||
+        panel.value ||
+        accountTarget.value
+      )
+        return
+      if (cached) initConfig.value = cached
+      state.value = next
+      reloadDesktop()
+      return
+    }
+    state.value = next
+    if (changed) reloadDesktop()
+  } catch {
+    /* 离线保留已加载桌面。 */
+  } finally {
+    refreshing = false
+  }
 }
 /** 显式恢复默认时才按需获取默认桌面；失败保留现有内容，不用骨架代替。 */
-async function resetDesktop(){busy.value=true;try{const cached=await ensureDefaultConfig();initConfig.value=cached;await replaceDesktop(cached.desktop);}catch(e){error.value=(e as Error).message;}finally{busy.value=false;}}
-/** 初始化配置失败后手动重试；实际结果仍由轮询刷新。 */
-async function retryInit(){if(initBusy.value)return;initBusy.value=true;try{state.value=await request({type:'init'});}catch(e){error.value=(e as Error).message;}finally{initBusy.value=false;}}
-/** 网络恢复时重试当前账号；先落盘桌面编辑，再请求云端，访客不发起同步。 */
-async function reconnect(){if(!state.value?.profile||busy.value||accountBusy.value||blocked)return;const key=state.value.key;try{await settleDesktop();if(blocked||state.value?.key!==key)return;await request({type:'sync',key,automatic:true});await refresh();}catch{/* 同步错误由持久化状态展示，下次恢复网络或手动同步重试。 */}}
-/** 恢复同账号未确认的保存记录；版本冲突时保留记录和导出内容，不覆盖另一标签页。 */
-async function recoverExit(){
- if(!state.value)return;
- for(const checkpoint of readExitCheckpoints(state.value.key)){
-  try{state.value=await request({type:'recover',key:checkpoint.key,version:checkpoint.version,desktop:checkpoint.snapshot,baseline:checkpoint.baseline});clearExitCheckpoint(checkpoint);}
-  catch(e){draft=checkpoint.snapshot;blocked=true;error.value=(e as Error).message;break;}
- }
+async function resetDesktop() {
+  busy.value = true
+  try {
+    const cached = await ensureDefaultConfig()
+    initConfig.value = cached
+    await replaceDesktop(cached.desktop)
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    busy.value = false
+  }
 }
-function keyboard(event:KeyboardEvent){if(event.key==='Escape'){close();return;}if(event.key==='Tab'&&panel.value){const elements=Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"] button,[role="dialog"] input')).filter(el=>!el.hasAttribute('disabled'));const first=elements[0],last=elements.at(-1);if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}}
+/** 初始化配置失败后手动重试；实际结果仍由轮询刷新。 */
+async function retryInit() {
+  if (initBusy.value) return
+  initBusy.value = true
+  try {
+    state.value = await request({ type: 'init' })
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    initBusy.value = false
+  }
+}
+/** 网络恢复时重试当前账号；先落盘桌面编辑，再请求云端，访客不发起同步。 */
+async function reconnect() {
+  if (!state.value?.profile || busy.value || accountBusy.value || blocked) return
+  const key = state.value.key
+  try {
+    await settleDesktop()
+    if (blocked || state.value?.key !== key) return
+    await request({ type: 'sync', key, automatic: true })
+    await refresh()
+  } catch {
+    /* 同步错误由持久化状态展示，下次恢复网络或手动同步重试。 */
+  }
+}
+/** 恢复同账号未确认的保存记录；版本冲突时保留记录和导出内容，不覆盖另一标签页。 */
+async function recoverExit() {
+  if (!state.value) return
+  for (const checkpoint of readExitCheckpoints(state.value.key)) {
+    try {
+      state.value = await request({
+        type: 'recover',
+        key: checkpoint.key,
+        version: checkpoint.version,
+        desktop: checkpoint.snapshot,
+        baseline: checkpoint.baseline,
+      })
+      clearExitCheckpoint(checkpoint)
+    } catch (e) {
+      draft = checkpoint.snapshot
+      blocked = true
+      error.value = (e as Error).message
+      break
+    }
+  }
+}
+function keyboard(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    close()
+    return
+  }
+  if (event.key === 'Tab' && panel.value) {
+    const elements = Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"] button,[role="dialog"] input')).filter(
+      (el) => !el.hasAttribute('disabled'),
+    )
+    const first = elements[0],
+      last = elements.at(-1)
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault()
+      last?.focus()
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault()
+      first?.focus()
+    }
+  }
+}
 /** 存储通知负责即时更新；仅可见页面低频补偿，隐藏后释放计时器，返回立即校对。 */
-function startRefreshPolling():()=>void {
- let timer:ReturnType<typeof setInterval>|undefined;
- const resume=()=>{clearInterval(timer);timer=undefined;if(!document.hidden)timer=setInterval(()=>void refresh(),30000);};
- const visible=()=>{resume();if(!document.hidden)void refresh();};
- document.addEventListener('visibilitychange',visible);resume();
- return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',visible);};
+function startRefreshPolling(): () => void {
+  let timer: ReturnType<typeof setInterval> | undefined
+  const resume = () => {
+    clearInterval(timer)
+    timer = undefined
+    if (!document.hidden) timer = setInterval(() => void refresh(), 30000)
+  }
+  const visible = () => {
+    resume()
+    if (!document.hidden) void refresh()
+  }
+  document.addEventListener('visibilitychange', visible)
+  resume()
+  return () => {
+    clearInterval(timer)
+    document.removeEventListener('visibilitychange', visible)
+  }
 }
 // 立即用本地缓存启动真实桌面，不绘制过渡页；联网仍由真实桌面首帧通知触发。
-onMounted(async()=>{window.addEventListener('message',receive);window.addEventListener('keydown',keyboard);window.addEventListener('online',reconnect);unwatchStore=watchStore(key=>{if(!document.hidden&&(key===state.value?.key||['guest','session','initConfig','runtimeConfig'].includes(key)))void refresh();});try{state.value=await request({type:'load',localOnly:true});initConfig.value=await readRuntimeConfig();await recoverExit();lastSnapshot=JSON.stringify(state.value.document.snapshot);localReady=true;initialize();stopPolling=startRefreshPolling();}catch(e){error.value=(e as Error).message;}});
-onBeforeUnmount(()=>{window.removeEventListener('message',receive);window.removeEventListener('keydown',keyboard);window.removeEventListener('online',reconnect);unwatchStore?.();stopPolling?.();});
+onMounted(async () => {
+  window.addEventListener('message', receive)
+  window.addEventListener('keydown', keyboard)
+  window.addEventListener('online', reconnect)
+  unwatchStore = watchStore((key) => {
+    if (!document.hidden && (key === state.value?.key || ['guest', 'session', 'initConfig', 'runtimeConfig'].includes(key))) void refresh()
+  })
+  try {
+    state.value = await request({ type: 'load', localOnly: true })
+    initConfig.value = await readRuntimeConfig()
+    await recoverExit()
+    lastSnapshot = JSON.stringify(state.value.document.snapshot)
+    localReady = true
+    initialize()
+    stopPolling = startRefreshPolling()
+  } catch (e) {
+    error.value = (e as Error).message
+  }
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('message', receive)
+  window.removeEventListener('keydown', keyboard)
+  window.removeEventListener('online', reconnect)
+  unwatchStore?.()
+  stopPolling?.()
+})
 </script>
 <template>
- <main class="native-host"><iframe ref="frame" :src="frameSrc" title="xTab 新标签页桌面" @load="initialize"/>
-  <div v-if="busy&&!error" class="native-loading">正在保存桌面…</div>
-  <button v-if="state?.document.conflict||state?.document.error" class="sync-alert" @click="openPanel('account')"><Cloud :size="14"/>{{state.document.conflict?'同步冲突':'同步未完成'}}</button>
-  <button v-if="state?.init?.error&&!error" class="sync-alert init-alert" @click="retryInit"><RotateCcw :size="14"/>{{initBusy?'正在重试配置…':'配置资料加载失败，重试'}}</button>
-  <div v-if="error" class="native-error" role="alert"><span>{{error}}</span><button @click="exportBackup">导出桌面</button><button aria-label="关闭提示" @click="error=''"><X :size="16"/></button></div>
-  <Teleport v-if="state&&accountTarget" :to="accountTarget"><AccountPanel :state="state" :prepare="settleDesktop" @busy="accountBusy=$event" @state="accountState" @export="exportBackup"/></Teleport>
-  <HistoryPanel v-if="panel==='history'" @close="close"/>
-  <div v-if="state&&panel==='backup'" class="backup-overlay" @click.self="close"><section class="native-backup" role="dialog" aria-modal="true" aria-label="备份与恢复"><header><h2>备份与恢复</h2><button aria-label="关闭备份" @click="close"><X :size="20"/></button></header><p>保存完整桌面、分组、组件设置、待办和备忘录。</p>
-   <button @click="exportBackup"><Download :size="18"/><span>导出备份<small>将当前桌面保存为 JSON 文件</small></span></button>
-   <button :disabled="busy" @click="fileInput?.click()"><Upload :size="18"/><span>导入备份<small>替换前自动保留当前桌面的恢复副本</small></span></button><input ref="fileInput" hidden type="file" accept="application/json,.json" @change="importBackup">
-   <button :disabled="busy||!state.document.backup" @click="state.document.backup&&replaceDesktop(state.document.backup)"><RotateCcw :size="18"/><span>恢复上一次桌面<small>恢复导入或云端替换前的副本</small></span></button>
-   <button :disabled="busy" @click="resetDesktop"><RotateCcw :size="18"/><span>恢复默认布局<small>恢复服务端下发的默认桌面，当前桌面保留为恢复副本</small></span></button>
-   <button @click="openPanel('account')"><Cloud :size="18"/><span>账号与云同步<small>连接云创未来账号</small></span></button>
-  </section></div>
- </main>
+  <main class="native-host"
+    ><iframe ref="frame" :src="frameSrc" title="xTab 新标签页桌面" @load="initialize" />
+    <!-- 网页版右上角保留官网与各浏览器下载入口；扩展内已有自己的入口，不重复展示。 -->
+    <WebLinks v-if="!isExtension" />
+    <div v-if="busy && !error" class="native-loading">正在保存桌面…</div>
+    <button v-if="state?.document.conflict || state?.document.error" class="sync-alert" @click="openPanel('account')"
+      ><Cloud :size="14" />{{ state.document.conflict ? '同步冲突' : '同步未完成' }}</button
+    >
+    <button v-if="state?.init?.error && !error" class="sync-alert init-alert" @click="retryInit"
+      ><RotateCcw :size="14" />{{ initBusy ? '正在重试配置…' : '配置资料加载失败，重试' }}</button
+    >
+    <div v-if="error" class="native-error" role="alert"
+      ><span>{{ error }}</span
+      ><button @click="exportBackup">导出桌面</button><button aria-label="关闭提示" @click="error = ''"><X :size="16" /></button
+    ></div>
+    <Teleport v-if="state && accountTarget" :to="accountTarget"
+      ><AccountPanel :state="state" :prepare="settleDesktop" @busy="accountBusy = $event" @state="accountState" @export="exportBackup"
+    /></Teleport>
+    <HistoryPanel v-if="panel === 'history'" @close="close" />
+    <div v-if="state && panel === 'backup'" class="backup-overlay" @click.self="close"
+      ><section class="native-backup" role="dialog" aria-modal="true" aria-label="备份与恢复"
+        ><header
+          ><h2>备份与恢复</h2><button aria-label="关闭备份" @click="close"><X :size="20" /></button></header
+        ><p>保存完整桌面、分组、组件设置、待办和备忘录。</p>
+        <button @click="exportBackup"
+          ><Download :size="18" /><span>导出备份<small>将当前桌面保存为 JSON 文件</small></span></button
+        >
+        <button :disabled="busy" @click="fileInput?.click()"
+          ><Upload :size="18" /><span>导入备份<small>替换前自动保留当前桌面的恢复副本</small></span></button
+        ><input ref="fileInput" hidden type="file" accept="application/json,.json" @change="importBackup" />
+        <button :disabled="busy || !state.document.backup" @click="state.document.backup && replaceDesktop(state.document.backup)"
+          ><RotateCcw :size="18" /><span>恢复上一次桌面<small>恢复导入或云端替换前的副本</small></span></button
+        >
+        <button :disabled="busy" @click="resetDesktop"
+          ><RotateCcw :size="18" /><span>恢复默认布局<small>恢复服务端下发的默认桌面，当前桌面保留为恢复副本</small></span></button
+        >
+        <button @click="openPanel('account')"
+          ><Cloud :size="18" /><span>账号与云同步<small>连接云创未来账号</small></span></button
+        >
+      </section></div
+    >
+  </main>
 </template>

@@ -1,7 +1,35 @@
-import type {Desktop} from './native-model';
-import type {NotesSync} from './notes-sync';
-export interface Remote {revision:number;schemaVersion:1|2;snapshot:Desktop|null;updatedAt:string|null;md5?:string|null;unchanged?:boolean}
+import type { Desktop } from './native-model'
+import type { NotesSync } from './notes-sync'
+export interface Remote {
+  revision: number
+  schemaVersion: 1 | 2
+  snapshot: Desktop | null
+  updatedAt: string | null
+  md5?: string | null
+  unchanged?: boolean
+}
 // 本地落盘时间独立于云端同步时间；本地元数据不进入远端快照协议。
-export interface LocalDocument {snapshot:Desktop;version:number;baseRevision:number;dirty:boolean;seed?:boolean;localSavedAt?:string;lastSynced?:string;error?:string;authExpired?:boolean;conflict?:Remote;backup?:Desktop;cloudMd5?:string;notesSync?:NotesSync}
+export interface LocalDocument {
+  snapshot: Desktop
+  version: number
+  baseRevision: number
+  dirty: boolean
+  seed?: boolean
+  localSavedAt?: string
+  lastSynced?: string
+  error?: string
+  authExpired?: boolean
+  conflict?: Remote
+  backup?: Desktop
+  cloudMd5?: string
+  notesSync?: NotesSync
+}
 /** 云端回退或双方同时变化均需要人工解决，不能以时间戳覆盖。 */
-export function decideSync(local:Pick<LocalDocument,'dirty'|'baseRevision'>,remoteRevision:number):'push'|'pull'|'conflict'|'idle' {if(remoteRevision<local.baseRevision)return 'conflict';if(local.dirty)return remoteRevision===local.baseRevision?'push':'conflict';return remoteRevision>local.baseRevision?'pull':'idle';}
+export function decideSync(
+  local: Pick<LocalDocument, 'dirty' | 'baseRevision'>,
+  remoteRevision: number,
+): 'push' | 'pull' | 'conflict' | 'idle' {
+  if (remoteRevision < local.baseRevision) return 'conflict'
+  if (local.dirty) return remoteRevision === local.baseRevision ? 'push' : 'conflict'
+  return remoteRevision > local.baseRevision ? 'pull' : 'idle'
+}

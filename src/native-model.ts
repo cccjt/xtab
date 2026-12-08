@@ -1,62 +1,255 @@
-import bootstrap from './bootstrap-defaults.json';
-import {validateDesktop as validateLegacy} from './model';
+import bootstrap from './bootstrap-defaults.json'
+import { validateDesktop as validateLegacy } from './model'
 
-export type Json = null | boolean | number | string | Json[] | {[key:string]:Json};
-export interface Desktop {schemaVersion:2;baseConfig:Record<string,Json>;navConfig:Record<string,Json>[];storage:Record<string,Json>;notes:Json[]}
-export const STORAGE_KEYS=['menuActiveId','app-openFolder','todo','todoFolder','noteSortBy','calculatorSortBy','app-worldClock','app-worldClock-tzList','app-clock-isShowSecond','app-countdown-dayoff','daysmatter-festival','eatMenus','itab-city','weather','weather-default-city','weather-list','topsearchViewMode','searchTopCategory','search-custom-href','searchHistory','searchList','showAddIconFlag','db:todo','db:todoFolder','db:notes','notesEnableV2','isNotesInited'];
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
+export interface Desktop {
+  schemaVersion: 2
+  baseConfig: Record<string, Json>
+  navConfig: Record<string, Json>[]
+  storage: Record<string, Json>
+  notes: Json[]
+}
+export const STORAGE_KEYS = [
+  'menuActiveId',
+  'app-openFolder',
+  'todo',
+  'todoFolder',
+  'noteSortBy',
+  'calculatorSortBy',
+  'app-worldClock',
+  'app-worldClock-tzList',
+  'app-clock-isShowSecond',
+  'app-countdown-dayoff',
+  'daysmatter-festival',
+  'eatMenus',
+  'itab-city',
+  'weather',
+  'weather-default-city',
+  'weather-list',
+  'topsearchViewMode',
+  'searchTopCategory',
+  'search-custom-href',
+  'searchHistory',
+  'searchList',
+  'showAddIconFlag',
+  'db:todo',
+  'db:todoFolder',
+  'db:notes',
+  'notesEnableV2',
+  'isNotesInited',
+]
 /** 首次启动先用骨架桌面，服务端初始化配置到达后再替换；已有本地桌面不覆盖。 */
-let defaultDesktop:Desktop|undefined;
+let defaultDesktop: Desktop | undefined
 /** 由首次启动配置缓存设置默认桌面，避免各入口重复读取内置数据。 */
-export function setDefaultDesktop(value:Desktop):void{defaultDesktop=structuredClone(value);}
+export function setDefaultDesktop(value: Desktop): void {
+  defaultDesktop = structuredClone(value)
+}
 /** 仅保留时间与搜索框的骨架，供本地缓存为空且配置尚未就绪时渲染。 */
-export function createDesktop():Desktop{return structuredClone(defaultDesktop??bootstrap) as Desktop;}
+export function createDesktop(): Desktop {
+  return structuredClone(defaultDesktop ?? bootstrap) as Desktop
+}
 /** 登录用户没有缓存时只显示骨架，真正的默认副本由后端初始化。 */
-export function createBootstrapDesktop():Desktop{return structuredClone(bootstrap) as Desktop;}
+export function createBootstrapDesktop(): Desktop {
+  return structuredClone(bootstrap) as Desktop
+}
 /** 对原版可扩展组件配置逐层限界，禁止原型污染、凭据及可执行 URL。 */
-function walk(value:unknown,key='',depth=0):void {
- if(depth>25)throw Error('桌面嵌套过深');
- if(typeof value==='string'){
-  if(value.length>200000)throw Error('桌面文本过长');
-  if(/^(?:src|url|href|iframeSrc|thumb|bgColor)$/i.test(key)&&/^\s*(?:javascript|vbscript|file):/i.test(value.replace(/[\u0000-\u0020\u007f]/g,'')))throw Error('禁止执行型网址');
-  if(/^(?:src|url|href|iframeSrc|thumb)$/i.test(key)&&/^\s*data:/i.test(value)&&!/^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(value))throw Error('不支持此数据地址');
-  if(key==='content'&&/<\s*(?:script|iframe|object|embed)|\son\w+\s*=|javascript\s*:/i.test(value))throw Error('便签包含不安全内容');
-  return;
- }
- if(value===null||typeof value==='boolean')return;
- if(typeof value==='number'){if(!Number.isFinite(value))throw Error('无效数值');return;}
- if(Array.isArray(value)){if(value.length>1000)throw Error('桌面项目过多');value.forEach(item=>walk(item,key,depth+1));return;}
- if(typeof value!=='object')throw Error('无效桌面数据');
- const entries=Object.entries(value);if(entries.length>300)throw Error('桌面字段过多');
- for(const [field,item] of entries){if(/^(?:__proto__|prototype|constructor|token|accessToken|refreshToken|password|smsCode|authorization)$/i.test(field))throw Error('桌面不能包含凭据或危险字段');walk(item,field,depth+1);}
+function walk(value: unknown, key = '', depth = 0): void {
+  if (depth > 25) throw Error('桌面嵌套过深')
+  if (typeof value === 'string') {
+    if (value.length > 200000) throw Error('桌面文本过长')
+    if (
+      /^(?:src|url|href|iframeSrc|thumb|bgColor)$/i.test(key) &&
+      /^\s*(?:javascript|vbscript|file):/i.test(value.replace(/[\u0000-\u0020\u007f]/g, ''))
+    )
+      throw Error('禁止执行型网址')
+    if (
+      /^(?:src|url|href|iframeSrc|thumb)$/i.test(key) &&
+      /^\s*data:/i.test(value) &&
+      !/^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(value)
+    )
+      throw Error('不支持此数据地址')
+    if (key === 'content' && /<\s*(?:script|iframe|object|embed)|\son\w+\s*=|javascript\s*:/i.test(value)) throw Error('便签包含不安全内容')
+    return
+  }
+  if (value === null || typeof value === 'boolean') return
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) throw Error('无效数值')
+    return
+  }
+  if (Array.isArray(value)) {
+    if (value.length > 1000) throw Error('桌面项目过多')
+    value.forEach((item) => walk(item, key, depth + 1))
+    return
+  }
+  if (typeof value !== 'object') throw Error('无效桌面数据')
+  const entries = Object.entries(value)
+  if (entries.length > 300) throw Error('桌面字段过多')
+  for (const [field, item] of entries) {
+    if (/^(?:__proto__|prototype|constructor|token|accessToken|refreshToken|password|smsCode|authorization)$/i.test(field))
+      throw Error('桌面不能包含凭据或危险字段')
+    walk(item, field, depth + 1)
+  }
 }
 /** v2 保留原版布局结构，同时保证导入和云端数据满足基础约束。 */
-export function validateDesktop(input:unknown):Desktop {
- if(!input||typeof input!=='object'||Array.isArray(input))throw Error('桌面格式无效');
- const value=input as Desktop;
- if(Number(value.schemaVersion)===1)return migrateLegacy(input);
- if(value.schemaVersion!==2||Object.keys(value).sort().join(',')!=='baseConfig,navConfig,notes,schemaVersion,storage')throw Error('桌面版本或字段无效');
- if(new TextEncoder().encode(JSON.stringify(value)).length>1048576)throw Error('桌面不能超过 1 MiB');walk(value);
- if(!value.baseConfig||Array.isArray(value.baseConfig)||!Array.isArray(value.navConfig)||!value.navConfig.length||value.navConfig.length>30||!value.storage||Array.isArray(value.storage)||!Array.isArray(value.notes))throw Error('桌面结构无效');
- for(const key of ['icon','time','search','sidebar','wallpaper','layout','theme','open'])if(!value.baseConfig[key]||typeof value.baseConfig[key]!=='object'||Array.isArray(value.baseConfig[key]))throw Error('缺少桌面设置');
- for(const [key,fields] of [['searchEngine',['key','href']],['topSearch',['id','name']]] as const){const items=value.baseConfig[key];if(!Array.isArray(items)||!items.length||items.length>30||items.some(item=>!item||typeof item!=='object'||Array.isArray(item)||fields.some(field=>typeof item[field]!=='string'||!item[field])))throw Error('搜索配置无效');}
- for(const [section,key,min,max] of [['icon','iconSize',1,500],['icon','iconX',0,500],['icon','iconY',0,500],['icon','width',1,10000],['time','size',0,500],['sidebar','width',0,500],['search','height',1,500]] as const){const n=(value.baseConfig[section] as Record<string,Json>)[key];if(typeof n!=='number'||n<min||n>max)throw Error('布局尺寸无效');}
- const ids=new Set<string>();
- const identity=(item:Record<string,Json>)=>{if(typeof item.id!=='string'||!item.id||item.id.length>100||ids.has(item.id))throw Error('桌面标识无效或重复');ids.add(item.id);};
- const itemCheck=(item:Json,nested=false)=>{if(!item||typeof item!=='object'||Array.isArray(item))throw Error('图标结构无效');identity(item);if(!['icon','text','component','folder'].includes(String(item.type))||typeof item.name!=='string'||item.name.length>100)throw Error('图标内容无效');if(item.type==='folder'){if(nested||!Array.isArray(item.children)||item.children.length>200)throw Error('文件夹结构无效');item.children.forEach(child=>itemCheck(child,true));}};
- for(const group of value.navConfig){identity(group);if(typeof group.name!=='string'||!group.name.trim()||group.name.length>40||!Array.isArray(group.children)||group.children.length>200)throw Error('分组结构无效');group.children.forEach(item=>itemCheck(item));}
- if(Object.keys(value.storage).some(key=>!STORAGE_KEYS.includes(key)))throw Error('组件存储字段无效');
- const noteIds=new Set<string>();
- for(const note of value.notes){if(!note||typeof note!=='object'||Array.isArray(note)||!['string','number'].includes(typeof note.id)||!String(note.id)||String(note.id).length>100||noteIds.has(String(note.id)))throw Error('便签标识无效或重复');noteIds.add(String(note.id));if(note._meta==='sync'){if(note.id!=='__itabNotesMeta__')throw Error('便签元数据无效');}else if(typeof note.title!=='string'||typeof note.content!=='string')throw Error('便签内容无效');}
- return JSON.parse(JSON.stringify(value));
+export function validateDesktop(input: unknown): Desktop {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('桌面格式无效')
+  const value = input as Desktop
+  if (Number(value.schemaVersion) === 1) return migrateLegacy(input)
+  if (value.schemaVersion !== 2 || Object.keys(value).sort().join(',') !== 'baseConfig,navConfig,notes,schemaVersion,storage')
+    throw Error('桌面版本或字段无效')
+  if (new TextEncoder().encode(JSON.stringify(value)).length > 1048576) throw Error('桌面不能超过 1 MiB')
+  walk(value)
+  if (
+    !value.baseConfig ||
+    Array.isArray(value.baseConfig) ||
+    !Array.isArray(value.navConfig) ||
+    !value.navConfig.length ||
+    value.navConfig.length > 30 ||
+    !value.storage ||
+    Array.isArray(value.storage) ||
+    !Array.isArray(value.notes)
+  )
+    throw Error('桌面结构无效')
+  for (const key of ['icon', 'time', 'search', 'sidebar', 'wallpaper', 'layout', 'theme', 'open'])
+    if (!value.baseConfig[key] || typeof value.baseConfig[key] !== 'object' || Array.isArray(value.baseConfig[key]))
+      throw Error('缺少桌面设置')
+  for (const [key, fields] of [
+    ['searchEngine', ['key', 'href']],
+    ['topSearch', ['id', 'name']],
+  ] as const) {
+    const items = value.baseConfig[key]
+    if (
+      !Array.isArray(items) ||
+      !items.length ||
+      items.length > 30 ||
+      items.some(
+        (item) =>
+          !item ||
+          typeof item !== 'object' ||
+          Array.isArray(item) ||
+          fields.some((field) => typeof item[field] !== 'string' || !item[field]),
+      )
+    )
+      throw Error('搜索配置无效')
+  }
+  for (const [section, key, min, max] of [
+    ['icon', 'iconSize', 1, 500],
+    ['icon', 'iconX', 0, 500],
+    ['icon', 'iconY', 0, 500],
+    ['icon', 'width', 1, 10000],
+    ['time', 'size', 0, 500],
+    ['sidebar', 'width', 0, 500],
+    ['search', 'height', 1, 500],
+  ] as const) {
+    const n = (value.baseConfig[section] as Record<string, Json>)[key]
+    if (typeof n !== 'number' || n < min || n > max) throw Error('布局尺寸无效')
+  }
+  const ids = new Set<string>()
+  const identity = (item: Record<string, Json>) => {
+    if (typeof item.id !== 'string' || !item.id || item.id.length > 100 || ids.has(item.id)) throw Error('桌面标识无效或重复')
+    ids.add(item.id)
+  }
+  const itemCheck = (item: Json, nested = false) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) throw Error('图标结构无效')
+    identity(item)
+    if (!['icon', 'text', 'component', 'folder'].includes(String(item.type)) || typeof item.name !== 'string' || item.name.length > 100)
+      throw Error('图标内容无效')
+    if (item.type === 'folder') {
+      if (nested || !Array.isArray(item.children) || item.children.length > 200) throw Error('文件夹结构无效')
+      item.children.forEach((child) => itemCheck(child, true))
+    }
+  }
+  for (const group of value.navConfig) {
+    identity(group)
+    if (
+      typeof group.name !== 'string' ||
+      !group.name.trim() ||
+      group.name.length > 40 ||
+      !Array.isArray(group.children) ||
+      group.children.length > 200
+    )
+      throw Error('分组结构无效')
+    group.children.forEach((item) => itemCheck(item))
+  }
+  if (Object.keys(value.storage).some((key) => !STORAGE_KEYS.includes(key))) throw Error('组件存储字段无效')
+  const noteIds = new Set<string>()
+  for (const note of value.notes) {
+    if (
+      !note ||
+      typeof note !== 'object' ||
+      Array.isArray(note) ||
+      !['string', 'number'].includes(typeof note.id) ||
+      !String(note.id) ||
+      String(note.id).length > 100 ||
+      noteIds.has(String(note.id))
+    )
+      throw Error('便签标识无效或重复')
+    noteIds.add(String(note.id))
+    if (note._meta === 'sync') {
+      if (note.id !== '__itabNotesMeta__') throw Error('便签元数据无效')
+    } else if (typeof note.title !== 'string' || typeof note.content !== 'string') throw Error('便签内容无效')
+  }
+  return JSON.parse(JSON.stringify(value))
 }
 /** 本机文件地址不进入云端或备份；完整本机选择继续留在本地桌面。 */
-export function portableDesktop(input:Desktop):Desktop {const value=validateDesktop(input),wallpaper=value.baseConfig.wallpaper as Record<string,Json>;if(typeof wallpaper.src==='string'&&/^(?:blob|opfs):/.test(wallpaper.src))value.baseConfig.wallpaper=structuredClone(createDesktop().baseConfig.wallpaper);return value;}
+export function portableDesktop(input: Desktop): Desktop {
+  const value = validateDesktop(input),
+    wallpaper = value.baseConfig.wallpaper as Record<string, Json>
+  if (typeof wallpaper.src === 'string' && /^(?:blob|opfs):/.test(wallpaper.src))
+    value.baseConfig.wallpaper = structuredClone(createDesktop().baseConfig.wallpaper)
+  return value
+}
 /** 将上一版的站点、分组和本地组件内容转入原版结构，避免升级清空用户数据。 */
-export function migrateLegacy(input:unknown):Desktop {
- const old=validateLegacy(input),next=createDesktop();
- next.navConfig=old.groups.map(group=>({id:group.id,name:group.name,icon:group.icon,children:group.items.map((item):Json=>item.kind==='folder'?{id:item.id,type:'folder',name:item.name,size:'2x2',children:item.children.map(link=>({id:link.id,type:'text',name:link.name,url:link.url,iconText:link.glyph||link.name.slice(0,2),backgroundColor:link.color,size:'1x1'}))}:{id:item.id,type:'text',name:item.name,url:item.url,iconText:item.glyph||item.name.slice(0,2),backgroundColor:item.color,size:'1x1'})}));
- next.notes=old.widgets.filter(item=>item.kind==='note').map(item=>({id:item.id,title:item.title,content:item.text||'',ct:Date.now(),ut:Date.now(),deleted:false}));
- next.storage['db:todo']=old.widgets.flatMap(item=>item.todos||[]).map(item=>({id:item.id,content:item.text,folderId:'',expire:'',color:'',done:item.done,ct:Date.now(),ut:Date.now()}));
- next.baseConfig.open={searchBlank:old.settings.newWindow,iconBlank:old.settings.newWindow};
- return validateDesktop(next);
+export function migrateLegacy(input: unknown): Desktop {
+  const old = validateLegacy(input),
+    next = createDesktop()
+  next.navConfig = old.groups.map((group) => ({
+    id: group.id,
+    name: group.name,
+    icon: group.icon,
+    children: group.items.map((item): Json =>
+      item.kind === 'folder'
+        ? {
+            id: item.id,
+            type: 'folder',
+            name: item.name,
+            size: '2x2',
+            children: item.children.map((link) => ({
+              id: link.id,
+              type: 'text',
+              name: link.name,
+              url: link.url,
+              iconText: link.glyph || link.name.slice(0, 2),
+              backgroundColor: link.color,
+              size: '1x1',
+            })),
+          }
+        : {
+            id: item.id,
+            type: 'text',
+            name: item.name,
+            url: item.url,
+            iconText: item.glyph || item.name.slice(0, 2),
+            backgroundColor: item.color,
+            size: '1x1',
+          },
+    ),
+  }))
+  next.notes = old.widgets
+    .filter((item) => item.kind === 'note')
+    .map((item) => ({ id: item.id, title: item.title, content: item.text || '', ct: Date.now(), ut: Date.now(), deleted: false }))
+  next.storage['db:todo'] = old.widgets
+    .flatMap((item) => item.todos || [])
+    .map((item) => ({
+      id: item.id,
+      content: item.text,
+      folderId: '',
+      expire: '',
+      color: '',
+      done: item.done,
+      ct: Date.now(),
+      ut: Date.now(),
+    }))
+  next.baseConfig.open = { searchBlank: old.settings.newWindow, iconBlank: old.settings.newWindow }
+  return validateDesktop(next)
 }

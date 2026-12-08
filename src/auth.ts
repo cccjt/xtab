@@ -1,22 +1,122 @@
-import {CLIENT_HEADER,clientChannel} from './client-channel';
-export interface Profile {userId:string;nickname?:string;phone?:string;role?:string;avatar?:string|null}
-export interface Session {token:string;profile:Profile}
-const ORIGIN='https://api.ycwlsoft.com';
-export class ApiError extends Error {constructor(message:string,public status:number){super(message);}}
+import { CLIENT_HEADER, clientChannel } from './client-channel'
+export interface Profile {
+  userId: string
+  nickname?: string
+  phone?: string
+  role?: string
+  avatar?: string | null
+}
+export interface Session {
+  token: string
+  profile: Profile
+}
+const ORIGIN = 'https://api.ycwlsoft.com'
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
+    super(message)
+  }
+}
 /** 只向固定自有后端请求；超时或业务失败均不可当作同步成功。 */
-export async function api<T>(path:string,token?:string,body?:unknown,query?:Record<string,string>,options?:{keepalive?:boolean;headers?:Record<string,string>}):Promise<T>{// 只接受规范业务路径，拒绝绝对 URL、路径穿越、转义字符及控制字符。
-if(!/^\/app\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(path))throw new ApiError('接口路径无效',400);const payload=body===undefined?undefined:JSON.stringify(body);const response=await fetch(ORIGIN+path+(query?'?'+new URLSearchParams(query).toString():''),{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',[CLIENT_HEADER]:clientChannel(),...(options?.headers||{}),...(token?{Authorization:`Bearer ${token}`}:{})},body:payload,keepalive:!!options?.keepalive&&(!payload||new TextEncoder().encode(payload).length<60000),signal:AbortSignal.timeout(15000),credentials:'omit',redirect:'error'});const result=await response.json().catch(()=>({message:'服务暂不可用'}));if(!response.ok||result.code!==200)throw new ApiError(result.message||'请求失败',response.ok?result.code:response.status);return result.data as T;}
+export async function api<T>(
+  path: string,
+  token?: string,
+  body?: unknown,
+  query?: Record<string, string>,
+  options?: { keepalive?: boolean; headers?: Record<string, string> },
+): Promise<T> {
+  // 只接受规范业务路径，拒绝绝对 URL、路径穿越、转义字符及控制字符。
+  if (!/^\/app\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(path)) throw new ApiError('接口路径无效', 400)
+  const payload = body === undefined ? undefined : JSON.stringify(body)
+  const response = await fetch(ORIGIN + path + (query ? '?' + new URLSearchParams(query).toString() : ''), {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      [CLIENT_HEADER]: clientChannel(),
+      ...(options?.headers || {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: payload,
+    keepalive: !!options?.keepalive && (!payload || new TextEncoder().encode(payload).length < 60000),
+    signal: AbortSignal.timeout(15000),
+    credentials: 'omit',
+    redirect: 'error',
+  })
+  const result = await response.json().catch(() => ({ message: '服务暂不可用' }))
+  if (!response.ok || result.code !== 200) throw new ApiError(result.message || '请求失败', response.ok ? result.code : response.status)
+  return result.data as T
+}
 /** 使用与服务端一致的 SPKI 公钥及 OAEP SHA-256 加密字段。 */
-export async function encryptFields(fields:Record<string,string>):Promise<Record<string,string>> {const {publicKey}=await api<{publicKey:string}>('/app/auth/initialize',undefined,{});const binary=atob(publicKey.replace(/-----[^-]+-----|\s/g,''));const key=await crypto.subtle.importKey('spki',Uint8Array.from(binary,c=>c.charCodeAt(0)),{name:'RSA-OAEP',hash:'SHA-256'},false,['encrypt']);const out:Record<string,string>={};for(const [name,value] of Object.entries(fields)){const bytes=await crypto.subtle.encrypt('RSA-OAEP',key,new TextEncoder().encode(value));out[name]=btoa(String.fromCharCode(...new Uint8Array(bytes)));}return out;}
+export async function encryptFields(fields: Record<string, string>): Promise<Record<string, string>> {
+  const { publicKey } = await api<{ publicKey: string }>('/app/auth/initialize', undefined, {})
+  const binary = atob(publicKey.replace(/-----[^-]+-----|\s/g, ''))
+  const key = await crypto.subtle.importKey(
+    'spki',
+    Uint8Array.from(binary, (c) => c.charCodeAt(0)),
+    { name: 'RSA-OAEP', hash: 'SHA-256' },
+    false,
+    ['encrypt'],
+  )
+  const out: Record<string, string> = {}
+  for (const [name, value] of Object.entries(fields)) {
+    const bytes = await crypto.subtle.encrypt('RSA-OAEP', key, new TextEncoder().encode(value))
+    out[name] = btoa(String.fromCharCode(...new Uint8Array(bytes)))
+  }
+  return out
+}
 /** 与后端普通用户手机号规则保持一致，拒绝无效输入后再发请求。 */
-export function validatePhone(account:string):string{const phone=account.trim();if(!/^1[3-9]\d{9}$/.test(phone))throw Error('请输入正确的 11 位手机号');return phone;}
+export function validatePhone(account: string): string {
+  const phone = account.trim()
+  if (!/^1[3-9]\d{9}$/.test(phone)) throw Error('请输入正确的 11 位手机号')
+  return phone
+}
 /** 密码登录允许管理员用户名（字母数字下划线等），短信登录仍只接受手机号。 */
-export function validateAccount(mode:'password'|'sms',account:string):string{const value=account.trim();if(mode==='sms'||/^1[3-9]\d{9}$/.test(value))return validatePhone(value);if(/^[A-Za-z0-9_.-]{3,32}$/.test(value))return value;throw Error('请输入正确的手机号或管理员账号');}
+export function validateAccount(mode: 'password' | 'sms', account: string): string {
+  const value = account.trim()
+  if (mode === 'sms' || /^1[3-9]\d{9}$/.test(value)) return validatePhone(value)
+  if (/^[A-Za-z0-9_.-]{3,32}$/.test(value)) return value
+  throw Error('请输入正确的手机号或管理员账号')
+}
 /** 密码不裁剪空格，验证码只接受六位数字；服务端仍执行最终认证及限流。 */
-export function validateLogin(mode:'password'|'sms',account:string,secret:string):void{validateAccount(mode,account);if(mode==='sms'&&!/^\d{6}$/.test(secret.trim()))throw Error('请输入 6 位短信验证码');if(mode==='password'&&(!secret||secret.length>100))throw Error('请输入密码，最多 100 个字符');}
+export function validateLogin(mode: 'password' | 'sms', account: string, secret: string): void {
+  validateAccount(mode, account)
+  if (mode === 'sms' && !/^\d{6}$/.test(secret.trim())) throw Error('请输入 6 位短信验证码')
+  if (mode === 'password' && (!secret || secret.length > 100)) throw Error('请输入密码，最多 100 个字符')
+}
 /** 发码复用自有客户端入口，手机号仅以 RSA 密文发送。 */
-export async function sendSms(account:string):Promise<void>{await api('/app/auth/sms/send',undefined,await encryptFields({phone:validatePhone(account)}));}
+export async function sendSms(account: string): Promise<void> {
+  await api('/app/auth/sms/send', undefined, await encryptFields({ phone: validatePhone(account) }))
+}
 /** 短信首次登录由服务端自动注册；密码登录走 xTab 专用入口，管理员可在此维护默认配置。 */
-export async function login(mode:'password'|'sms',account:string,secret:string):Promise<Session>{validateLogin(mode,account,secret);const name=validateAccount(mode,account),fields:Record<string,string>=mode==='password'?{username:name,password:secret}:{phone:name,smsCode:secret.trim()};const payload=await encryptFields(fields);const raw=await api<Profile&{token:string}>(mode==='password'?'/app/xtab/auth/password-login':'/app/auth/sms/login',undefined,payload);if(!raw||typeof raw.token!=='string'||!raw.token.trim()||!['string','number'].includes(typeof raw.userId)||!String(raw.userId).trim())throw Error('登录响应缺少会话信息');return {token:raw.token,profile:{userId:String(raw.userId),nickname:raw.nickname,phone:raw.phone,role:raw.role,avatar:avatarOf(raw.avatar)}};}
+export async function login(mode: 'password' | 'sms', account: string, secret: string): Promise<Session> {
+  validateLogin(mode, account, secret)
+  const name = validateAccount(mode, account),
+    fields: Record<string, string> = mode === 'password' ? { username: name, password: secret } : { phone: name, smsCode: secret.trim() }
+  const payload = await encryptFields(fields)
+  const raw = await api<Profile & { token: string }>(
+    mode === 'password' ? '/app/xtab/auth/password-login' : '/app/auth/sms/login',
+    undefined,
+    payload,
+  )
+  if (
+    !raw ||
+    typeof raw.token !== 'string' ||
+    !raw.token.trim() ||
+    !['string', 'number'].includes(typeof raw.userId) ||
+    !String(raw.userId).trim()
+  )
+    throw Error('登录响应缺少会话信息')
+  return {
+    token: raw.token,
+    profile: { userId: String(raw.userId), nickname: raw.nickname, phone: raw.phone, role: raw.role, avatar: avatarOf(raw.avatar) },
+  }
+}
 /** 头像只接受预设标识或图片数据 URL，并限制长度，异常响应不进入本地会话。 */
-export function avatarOf(value:unknown):string|null{if(typeof value!=='string')return null;const text=value.trim();if(!text||text.length>200000)return null;return /^preset:[1-8]$/.test(text)||/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(text)?text:null;}
+export function avatarOf(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const text = value.trim()
+  if (!text || text.length > 200000) return null
+  return /^preset:[1-8]$/.test(text) || /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(text) ? text : null
+}

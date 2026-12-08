@@ -1,0 +1,11 @@
+# Prettier 要求 LF；防止 Windows 上 core.autocrlf 把已格式化源码检出为 CRLF。
+/src/** text eol=lf
+/tests/**/*.ts text eol=lf
+/tools/**/*.mjs text eol=lf
+/newtab.html text eol=lf
+/popup.html text eol=lf
+/vite.config.ts text eol=lf
+/tsconfig.json text eol=lf
+/package.json text eol=lf
+/eslint.config.js text eol=lf
+/prettier.config.cjs text eol=lf
