@@ -8,7 +8,7 @@ chrome.runtime.onMessage.addListener((message:Message|WidgetRequest|UpdateReques
  let operation:Promise<unknown>;
  if(message.type==='componentUpdates'||message.type==='componentUpdatesOnline'){
   if(!isTrustedUpdateSender(sender,chrome.runtime))return false;
-  operation=message.type==='componentUpdatesOnline'?startUpdateScheduler():handleUpdateRequest(message.action);
+  operation=message.type==='componentUpdatesOnline'?startUpdateScheduler('online'):handleUpdateRequest(message.action);
  }else operation=message.type==='widgetService'?widgetService(message):dispatch(message);
  operation.then(data=>respond({ok:true,data}),error=>respond({ok:false,error:error instanceof Error?error.message:'操作失败'}));return true;
 });

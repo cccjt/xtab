@@ -8,9 +8,9 @@
     "../ycwlsoft-java/xtab/src/main/resources/xtab"
   ],
   "notice": "离线字面 URL 盘点，不代表运行时请求。包含注释、许可、命名空间、导航、禁用代码、拼接前缀及 CSP 通配符；模板字符串在首个反引号结束，动态表达式可能不是有效 URL。认证查询值已遮蔽。未扫描配置秘密、账号、dist、node_modules、测试。实际入口及完整参数以 external-requests.md 为准。",
-  "scannedFiles": 1725,
-  "uniqueLiterals": 439,
-  "uniqueHosts": 206,
+  "scannedFiles": 1736,
+  "uniqueLiterals": 443,
+  "uniqueHosts": 208,
   "entries": [
     {
       "literal": "http://${C.url}",
@@ -8601,6 +8601,22 @@
       ]
     },
     {
+      "literal": "https://newtab.wisdompanda.com/",
+      "host": "newtab.wisdompanda.com",
+      "occurrences": [
+        {
+          "file": "public/NOTICE.txt",
+          "line": 13,
+          "column": 20
+        },
+        {
+          "file": "public/NOTICE.txt",
+          "line": 18,
+          "column": 15
+        }
+      ]
+    },
+    {
       "literal": "https://open-meteo.com/",
       "host": "open-meteo.com",
       "occurrences": [
@@ -11629,6 +11645,22 @@
           "file": "public/itab/chunks/index-Bx-SdUO7.js",
           "line": 2,
           "column": 3060
+        },
+        {
+          "file": "public/privacy.html",
+          "line": 30,
+          "column": 37
+        }
+      ]
+    },
+    {
+      "literal": "https://www.ycwlsoft.com/products/xtab",
+      "host": "www.ycwlsoft.com",
+      "occurrences": [
+        {
+          "file": "public/privacy.html",
+          "line": 33,
+          "column": 18
         }
       ]
     },
@@ -11764,6 +11796,28 @@
           "file": "../ycwlsoft-java/xtab/src/main/resources/xtab/default-desktop.json",
           "line": 1284,
           "column": 19
+        }
+      ]
+    },
+    {
+      "literal": "https://xtab.ycwlsoft.com/component-assets/v1/",
+      "host": "xtab.ycwlsoft.com",
+      "occurrences": [
+        {
+          "file": "src/component-updates/config.ts",
+          "line": 5,
+          "column": 36
+        }
+      ]
+    },
+    {
+      "literal": "https://xtab.ycwlsoft.com/component-updates/v1/stable/index.json",
+      "host": "xtab.ycwlsoft.com",
+      "occurrences": [
+        {
+          "file": "src/component-updates/config.ts",
+          "line": 4,
+          "column": 32
         }
       ]
     },

@@ -40,6 +40,34 @@ describe('统一更新事件调度',()=>{
   expect(s.fetcher).not.toHaveBeenCalled();s.setOnline(true);await s.scheduler.restore();
   s.advance(150000);await s.scheduler.fire();expect(s.fetcher).toHaveBeenCalledTimes(1);
  });
+ it('检查返回前已有恢复 alarm，新 worker 能在旧租约失效后继续',async()=>{
+  const s=await fixture(1000000);let release!:(response:Response)=>void;
+  s.fetcher.mockImplementationOnce(()=>new Promise(resolve=>{release=resolve;}));
+  const pending=s.scheduler.fire();await vi.waitFor(()=>expect(s.fetcher).toHaveBeenCalledTimes(1));
+  const state=await s.store.readUpdateState();expect(state.lease).toBeDefined();
+  // 模拟已消费到期 alarm 后旧 worker 尚在请求中，恢复唤醒必须先落地。
+  expect(s.options.arm).toHaveBeenCalledWith(1060000);
+  s.advance(60000);await createUpdateScheduler(s.options).restore();
+  expect((await s.store.readUpdateState()).lease).toBeUndefined();
+  release(new Response(null,{status:500}));await pending;
+  s.advance(240000);await createUpdateScheduler(s.options).fire();
+  expect(s.fetcher).toHaveBeenCalledTimes(2);
+ });
+ it('离线错过原错峰后联网重新随机分散，重复 online 不延长期限',async()=>{
+  const s=await fixture();await s.scheduler.restore();s.setOnline(false);s.advance(180000);
+  await s.scheduler.restore();s.setOnline(true);
+  await s.scheduler.restore('online');
+  expect((await s.store.readUpdateState()).nextCheckAt).toBe(1330000);
+  await Promise.all(Array.from({length:10},()=>createUpdateScheduler(s.options).restore('online')));
+  expect((await s.store.readUpdateState()).nextCheckAt).toBe(1330000);expect(s.fetcher).not.toHaveBeenCalled();
+ });
+ it('没有打开页面发送 online 通知时，后台恢复 alarm 也重新错峰',async()=>{
+  const s=await fixture();await s.scheduler.restore();s.setOnline(false);s.advance(180000);
+  await s.scheduler.fire();s.setOnline(true);s.advance(300000);
+  await createUpdateScheduler(s.options).fire();
+  expect(s.fetcher).not.toHaveBeenCalled();
+  expect((await s.store.readUpdateState()).nextCheckAt).toBe(1630000);
+ });
  it('无已安装组件或配置禁用，不建立空转 alarm',async()=>{
   const s=await fixture();await createUpdateScheduler({...s.options,readInstalled:async()=>[]}).restore();
   expect(s.options.arm).not.toHaveBeenCalled();expect(s.options.cancel).toHaveBeenCalled();

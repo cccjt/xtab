@@ -11,7 +11,7 @@
 - 浏览器第三方 JSON：4 个主机、5 种完整地址形式（Bing 的 n=1/n=8 分开计；Wallhaven 参数分支计一个模板）。其余组件业务由固定自有主机 `api.ycwlsoft.com` 处理。
 - Java `xtab` 第三方上游：16 个模板、15 个主机，包含 Met 动态图片路径；不包含仅供用户点击的来源地址。
 - 自有前端调用：40 个不同路径模板（36 个业务接口与 4 个媒体路径），含图片/视频资源，方法差异不重复计数；另外 2 个仅后端公开的入口在后文单列。
-- [字面 URL 目录](external-url-inventory.json) 保存 `src/`、`native/`、`public/`（含 `builtin/assets`、`itab/chunks`）及 `../ycwlsoft-java/xtab/src/main/java/`、`../ycwlsoft-java/xtab/src/main/resources/xtab/` 中每个 URL 字面片段的位置。当前扫描 1,725 个文件、439 个不同片段。206 个解析出的 hostname **不是实际请求主机数量**：其中有示例、占位符、XML 命名空间和 CSP 通配符。
+- [字面 URL 目录](external-url-inventory.json) 保存 `src/`、`native/`、`public/`（含 `builtin/assets`、`itab/chunks`）及 `../ycwlsoft-java/xtab/src/main/java/`、`../ycwlsoft-java/xtab/src/main/resources/xtab/` 中每个 URL 字面片段的位置。2026-12-08 重新扫描 1,736 个文件、443 个不同片段。208 个解析出的 hostname **不是实际请求主机数量**：其中有示例、占位符、许可与隐私文档链接、XML 命名空间和 CSP 通配符；包含尚未启用的组件更新地址。
 - 在 `xtab-crx` 执行 `node tools/audit-external-urls.mjs` 可重新生成。脚本只读固定目录并写 JSON，不联网、不执行被扫描代码；敏感查询参数值会遮蔽。扫描为字面定位，不是完整 JS/Java 数据流分析，拼接后的完整参数由本文补齐。
 - 本文源码位置以仓库根目录为基准。下文 `W` = `../ycwlsoft-java/xtab/src/main/java/com/ycwlsoft/home/xtab/service/impl/XtabWidgetServiceImpl.java`；`H` = `../ycwlsoft-java/xtab/src/main/java/com/ycwlsoft/home/xtab/service/XtabHotSearchService.java`；`C` = `../ycwlsoft-java/xtab/src/main/java/com/ycwlsoft/home/xtab/controller/`。压缩 JS 行号很长时，JSON 另附列号。
 

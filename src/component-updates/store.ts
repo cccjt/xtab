@@ -4,7 +4,7 @@ import type {UpdateState,UpdateStatePatch} from './types';
 export const LEASE_MS=60000;
 export type StateTransaction<T>=(state:UpdateState)=>{state?:UpdateState;value:T};
 export type TransactionAdapter=<T>(change:StateTransaction<T>)=>Promise<T>;
-const PATCH_KEYS=new Set(['lastAttempt','lastSuccess','nextCheckAt','retryAfterUntil','failureCount','index','envelope','etag','wakeScheduled']);
+const PATCH_KEYS=new Set(['lastAttempt','lastSuccess','nextCheckAt','retryAfterUntil','failureCount','index','envelope','etag','wakeScheduled','offlineObserved']);
 
 /** 数据库独立于个人配置；每个浏览器配置文件/扩展来源自然隔离。 */
 export function indexedTransactions(name='xtab-component-updates-v1'):TransactionAdapter {

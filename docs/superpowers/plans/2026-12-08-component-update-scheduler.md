@@ -1,6 +1,6 @@
 # 组件统一更新调度 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans or superpowers:subagent-driven-development to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans or superpowers:subagent-driven-development to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** 实现每个扩展配置文件共用的 6 小时组件版本检查，输出经过验证的候选更新，避免组件和标签页独立轮询。
 
@@ -50,55 +50,55 @@
 **Files:** 新建 types/policy 及 `tests/component-update-policy.test.ts`。
 **Interfaces:** `nextAutomaticAt(now:number,random:number):number`；`retryAt(now:number,failures:number,random:number,retryAfter?:number):number`；`canCheck(state:UpdateCheckState,trigger:UpdateTrigger,now:number,online:boolean):boolean`。`UpdateTrigger` 即 manager 的三种 trigger；`UpdateCheckState` 至少含 lastAttempt、lastSuccess、nextCheckAt、retryAfterUntil、failureCount。
 
-- [ ] 写红测：random 为 0/0.5/1 时正常延迟分别为 17,280,000 / 21,600,000 / 25,920,000 ms；离线恒不检查，手动 59,999 ms 被阻止，60,000 ms 可检查但 Retry-After 尚未到期仍被阻止。
-- [ ] 运行 `pnpm exec vitest run tests/component-update-policy.test.ts`，确认因缺少实现失败。
-- [ ] 实现纯函数，限制无效随机数/持久化时间输入；检测系统时间显著倒退或异常远期时重新安排一次错峰检查，禁止零间隔重试循环。
-- [ ] 补足失败序列、Retry-After 与时间跳变断言，再运行同一测试通过。
-- [ ] 本地提交 `feat: 增加统一组件更新的六小时调度策略`。
+- [x] 写红测：random 为 0/0.5/1 时正常延迟分别为 17,280,000 / 21,600,000 / 25,920,000 ms；离线恒不检查，手动 59,999 ms 被阻止，60,000 ms 可检查但 Retry-After 尚未到期仍被阻止。
+- [x] 运行 `pnpm exec vitest run tests/component-update-policy.test.ts`，确认因缺少实现失败。
+- [x] 实现纯函数，限制无效随机数/持久化时间输入；检测系统时间显著倒退或异常远期时重新安排一次错峰检查，禁止零间隔重试循环。
+- [x] 补足失败序列、Retry-After 与时间跳变断言，再运行同一测试通过。
+- [x] 本地提交 `feat: 增加统一组件更新的六小时调度策略`。
 
 ### Task 2: 持久化状态与跨上下文租约
 
 **Files:** store 与 `tests/component-update-store.test.ts`。
 **Interfaces:** `readUpdateState():Promise<UpdateState>`；`acquireUpdateLease(owner:string,now:number):Promise<boolean>`；`commitUpdateResult(owner:string,revision:number,patch:UpdateStatePatch):Promise<boolean>`；`releaseUpdateLease(owner:string):Promise<void>`。`UpdateState` 包含 Task 1 状态、单调递增 revision、可选 `{owner,expiresAt}` 租约及已验证清单/ETag，`UpdateStatePatch` 为可变业务状态白名单，不允许外部改 owner/revision。
 
-- [ ] 写红测：并发两次获取只有一个成功；60 秒租约过期后可接管；旧 owner 或过期 revision 不得覆盖新结果；提交/释放失败不能删除最后成功清单。
-- [ ] 运行 `pnpm exec vitest run tests/component-update-store.test.ts`，确认缺少实现失败。
-- [ ] 用 IndexedDB readwrite 短事务实现获取/提交；网络不在事务内；检查请求超时 20 秒，小于租约有效期。测试使用可注入事务适配器验证逻辑，并在最终真实浏览器验证原生事务竞争，不能只用两个内存对象冒充跨标签页测试。
-- [ ] 测试实例重建后 nextCheckAt/ETag 仍保留、遗留租约恢复及系统时间修正，再运行同一测试通过。
-- [ ] 本地提交 `feat: 持久化组件检查状态并协调跨页面任务`。
+- [x] 写红测：并发两次获取只有一个成功；60 秒租约过期后可接管；旧 owner 或过期 revision 不得覆盖新结果；提交/释放失败不能删除最后成功清单。
+- [x] 运行 `pnpm exec vitest run tests/component-update-store.test.ts`，确认缺少实现失败。
+- [x] 用 IndexedDB readwrite 短事务实现获取/提交；网络不在事务内；检查请求超时 20 秒，小于租约有效期。测试使用可注入事务适配器验证逻辑，并在最终真实浏览器验证原生事务竞争，不能只用两个内存对象冒充跨标签页测试。
+- [x] 测试实例重建后 nextCheckAt/ETag 仍保留、遗留租约恢复及系统时间修正，再运行同一测试通过。
+- [x] 本地提交 `feat: 持久化组件检查状态并协调跨页面任务`。
 
 ### Task 3: 签名清单与统一检查管理器
 
 **Files:** manifest/config/manager、清单生成工具及对应 manifest/manager 测试。
 **Interfaces:** `verifyIndex(envelope:unknown,keys:TrustedKey[],minimumRevision:number):Promise<ComponentIndex>`；`selectUpdates(index:ComponentIndex,installed:InstalledComponent[],hostSdk:number):UpdateCandidate[]`。信封固定 `{keyId,algorithm:'ECDSA-P256-SHA256',payload:base64url,signature:base64url}`，签名验证覆盖 payload 原始 UTF-8 字节；验证后再解析 payload。`TrustedKey={keyId,jwk:JsonWebKey}`；`ComponentIndex` 固定协议版本 1、stable 渠道、递增 revision、发布时间与最多 200 条组件记录，每条包含兼容 SDK 的候选版本/依赖。响应上限 256 KiB。
 
-- [ ] 写红测：相同摘要/同版本无候选；只安装两个组件只返回相关兼容更新；坏签名、倒退 revision、不兼容 SDK、依赖缺失、非法/越界 URL、超大响应全部不激活。生成测试专用密钥，不混入生产信任根。
-- [ ] 运行 `pnpm exec vitest run tests/component-update-manifest.test.ts tests/component-update-manager.test.ts`，确认缺少实现失败。
-- [ ] 实现受限类型/路径校验、Web Crypto 验证、ETag 条件 GET 与 Task 1/2 门控。固定 URL、credentials omit、禁止重定向、AbortController 20 秒超时；只有校验/持久化成功才保存新 ETag/revision。
-- [ ] 写并通过 manager 红绿回归：33 组件只 1 次 GET；10 个并发调用只 1 次网络；304 有缓存零包下载；304 无缓存仅一次无条件恢复 GET；恢复再失败则退避；离线/错误响应/存储失败不覆盖已验证清单；429/503 Retry-After 支持秒数与 HTTP 日期。
-- [ ] 工具从本地组件发布描述生成清单信封，生产私钥仅由显式外部文件或 CI secret 输入，不写仓库、不打印；未提供时明确失败。当前无生产公钥/发布端点，运行时返回 disabled，不自动尝试未知服务地址。
-- [ ] 本地提交 `feat: 通过签名静态清单统一发现组件更新`。
+- [x] 写红测：相同摘要/同版本无候选；只安装两个组件只返回相关兼容更新；坏签名、倒退 revision、不兼容 SDK、依赖缺失、非法/越界 URL、超大响应全部不激活。生成测试专用密钥，不混入生产信任根。
+- [x] 运行 `pnpm exec vitest run tests/component-update-manifest.test.ts tests/component-update-manager.test.ts`，确认缺少实现失败。
+- [x] 实现受限类型/路径校验、Web Crypto 验证、ETag 条件 GET 与 Task 1/2 门控。固定 URL、credentials omit、禁止重定向、AbortController 20 秒超时；只有校验/持久化成功才保存新 ETag/revision。
+- [x] 写并通过 manager 红绿回归：33 组件只 1 次 GET；10 个并发调用只 1 次网络；304 有缓存零包下载；304 无缓存仅一次无条件恢复 GET；恢复再失败则退避；离线/错误响应/存储失败不覆盖已验证清单；429/503 Retry-After 支持秒数与 HTTP 日期。
+- [x] 工具从本地组件发布描述生成清单信封，生产私钥仅由显式外部文件或 CI secret 输入，不写仓库、不打印；未提供时明确失败。当前无生产公钥/发布端点，运行时返回 disabled，不自动尝试未知服务地址。
+- [x] 本地提交 `feat: 通过签名静态清单统一发现组件更新`。
 
 ### Task 4: 后台、桥接与事件集成
 
 **Files:** scheduler、background、bridge 与 `tests/component-update-scheduler.test.ts`。
 **Interfaces:** 消息为 `{type:'componentUpdates';action:'status'|'check'}`；已安装列表从可信本机安装登记读取，不由沙箱/消息调用方提供。定义安装器接口 `readInstalledComponents():Promise<InstalledComponent[]>`，未安装任何动态组件时返回空数组；不把所有内置组件虚构为已下载安装。
 
-- [ ] 写红测：启动未到期仅恢复 alarm；到期合并启动/在线/手动触发；xtab-sync 仍调用原同步路径；非本扩展 sender 不可触发更新；页面数量不增加检查次数。
-- [ ] 运行 `pnpm exec vitest run tests/component-update-scheduler.test.ts`，确认失败。
-- [ ] 使用既有 chrome API 风格注册顶层 alarm listener，通过异步恢复检查 alarm 与存储；不用常驻 interval 保活。网页走同一 manager 租约及一次性到期定时器，online/visibility 事件只进入门控，并提供解绑函数供页面卸载清理。
-- [ ] bridge 增加 `requestComponentUpdates(action:'status'|'check'):Promise<UpdateResult>`；原 Message/WidgetRequest 路径保持兼容。安装登记适配器使用独立组件存储 key，后续安装器按同一契约接入。
-- [ ] 同步 runtimeconfig 未提供有效更新信任根/端点时不创建无效请求；有信任根的测试环境使用真实签名 fixture 验证事件流。跑通过定向测试后本地提交 `feat: 接入后台统一组件更新调度与页面查询入口`。
-- [ ] 增加无已安装动态组件时的回归：自动任务不产生更新请求，组件市场的显式目录读取与更新器区分，后续首次安装成功再启用周期检查；不以全量内置目录冒充安装登记。
+- [x] 写红测：启动未到期仅恢复 alarm；到期合并启动/在线/手动触发；xtab-sync 仍调用原同步路径；非本扩展 sender 不可触发更新；页面数量不增加检查次数。
+- [x] 运行 `pnpm exec vitest run tests/component-update-scheduler.test.ts`，确认失败。
+- [x] 使用既有 chrome API 风格注册顶层 alarm listener，通过异步恢复检查 alarm 与存储；不用常驻 interval 保活。网页走同一 manager 租约及一次性到期定时器，online/visibility 事件只进入门控，并提供解绑函数供页面卸载清理。
+- [x] bridge 增加 `requestComponentUpdates(action:'status'|'check'):Promise<UpdateResult>`；原 Message/WidgetRequest 路径保持兼容。安装登记适配器使用独立组件存储 key，后续安装器按同一契约接入。
+- [x] 同步 runtimeconfig 未提供有效更新信任根/端点时不创建无效请求；有信任根的测试环境使用真实签名 fixture 验证事件流。跑通过定向测试后本地提交 `feat: 接入后台统一组件更新调度与页面查询入口`。
+- [x] 增加无已安装动态组件时的回归：自动任务不产生更新请求，组件市场的显式目录读取与更新器区分，后续首次安装成功再启用周期检查；不以全量内置目录冒充安装登记。
 
 ### Task 5: 回归、缓存交付与验收记录
 
 **Files:** 更新权限/外部地址/发布说明（只有启用正式端点时才增加相应 host/connect 权限）；CHANGELOG。后续组件中心 UI 复用 Task 4 接口，不能另起轮询。
 
-- [ ] 运行 `pnpm test`、`pnpm typecheck`、`pnpm build`，记录真实通过/跳过数，不沿用历史数字。
-- [ ] 在真实 Chromium 扩展环境验证多新标签页、后台停止恢复、重启、断网和 304 恢复；Firefox 分别验证。使用可控签名测试清单，不改生产组件或用户数据；不可用的平台明确记录未验证。
-- [ ] 用部署配置样例描述清单 ETag/5 分钟公共缓存与 hash 包 immutable；本地验证先上传包再切换索引的发布工具输出。生产发布和 CDN 配置在后续发布任务完成，不能为了测试擅自推送。
-- [ ] 记录请求量、异常路径与未完成项；核对 `git diff --check` 和工作区，进行最终独立代码审查后仅本地提交。
+- [x] 运行 `pnpm test`、`pnpm typecheck`、`pnpm build`，记录真实通过/跳过数，不沿用历史数字。
+- [x] 在真实 Chromium 扩展环境验证多新标签页、后台停止恢复、重启、断网和 304 恢复；Firefox 分别验证。使用可控签名测试清单，不改生产组件或用户数据；不可用的平台明确记录未验证。
+- [x] 用部署配置样例描述清单 ETag/5 分钟公共缓存与 hash 包 immutable；本地验证先上传包再切换索引的发布工具输出。生产发布和 CDN 配置在后续发布任务完成，不能为了测试擅自推送。
+- [x] 记录请求量、异常路径与未完成项；核对 `git diff --check` 和工作区，进行最终独立代码审查后仅本地提交。
 
 ## 后续连接与完成口径
 

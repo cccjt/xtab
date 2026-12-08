@@ -21,20 +21,23 @@ export function createUpdateScheduler(options:SchedulerOptions){
   const pending=queue.then(operation);queue=pending.catch(()=>undefined);return pending;
  }
  /** 只修复/恢复一次性期限，不在启动或可见性回调里直接联网。 */
- async function restoreDeadline():Promise<void>{
+ async function restoreDeadline(reason:'startup'|'online'):Promise<void>{
   if(disposed)return;
   if(!manager.enabled||!(await options.readInstalled()).length){await cancel();return;}
-  if(!online()){await arm(now()+START_SPREAD);return;}
   const owner=crypto.randomUUID();let acquired=false;let when=now()+LEASE_MS;
   try{
    acquired=await store.acquireUpdateLease(owner,now());
    const state=await store.readUpdateState();
    if(!acquired){when=Math.max(now()+1000,state.lease?.expiresAt??when);}
-   else{
+   else if(!online()){
+    // 后台没有页面 online 通知时，也能在下一次恢复 alarm 识别新的联网周期。
+    if(!state.offlineObserved&&!await store.commitUpdateResult(owner,state.revision,{offlineObserved:true}))throw new Error('离线状态未持久化');
+    when=now()+START_SPREAD;
+   }else{
     const repaired=repairClock(state,now(),random());
-    const patch:UpdateStatePatch={};
+    const patch:UpdateStatePatch=state.offlineObserved?{offlineObserved:false}:{};
     if(repaired!==state)Object.assign(patch,{lastAttempt:repaired.lastAttempt,lastSuccess:repaired.lastSuccess,failureCount:0,retryAfterUntil:0,nextCheckAt:repaired.nextCheckAt,wakeScheduled:true});
-    else if(state.nextCheckAt<=now()&&!state.wakeScheduled){
+    else if(state.nextCheckAt<=now()&&(!state.wakeScheduled||reason==='online'||state.offlineObserved)){
      // 标记持久化后，worker 在到期 alarm 唤醒时不会反复重新错峰。
      patch.nextCheckAt=Math.max(now()+Math.max(1000,Math.round(START_SPREAD*boundedRandom(random()))),state.retryAfterUntil);
      patch.wakeScheduled=true;
@@ -46,19 +49,29 @@ export function createUpdateScheduler(options:SchedulerOptions){
   if(!disposed)await arm(when);
  }
  /** 事件错误只延后调度，不向组件界面抛网络错误。 */
- async function safeRestore():Promise<void>{
-  try{await restoreDeadline();}catch{if(!disposed)await arm(now()+START_SPREAD).catch(()=>undefined);}
+ async function safeRestore(reason:'startup'|'online'='startup'):Promise<void>{
+  try{await restoreDeadline(reason);}catch{if(!disposed)await arm(now()+START_SPREAD).catch(()=>undefined);}
+ }
+ /** 一次性 alarm 被消费后先预留恢复唤醒，再允许管理器写租约或联网。 */
+ async function prepareCheck():Promise<InstalledComponent[]>{
+  const installed=await options.readInstalled();
+  if(manager.enabled&&installed.length&&!disposed)await arm(now()+LEASE_MS);
+  return installed;
  }
  return {
-  restore:()=>serial(safeRestore),
+  restore:(reason:'startup'|'online'='startup')=>serial(()=>safeRestore(reason)),
   /** alarm/timer 到期仍通过统一门控；离线不请求也不清空旧索引。 */
   fire:()=>serial(async()=>{
    if(disposed)return;
-   try{await manager.checkUpdates('automatic',await options.readInstalled());}finally{await safeRestore();}
+   try{
+    const installed=await prepareCheck();
+    if(manager.enabled&&installed.length&&online()&&(await store.readUpdateState()).offlineObserved)await restoreDeadline('online');
+    await manager.checkUpdates('automatic',installed);
+   }finally{await safeRestore();}
   }),
   /** 手动检查复用冷却和服务器退避，完成后同步下一次 alarm。 */
   check:()=>serial(async():Promise<UpdateResult>=>{
-   try{return await manager.checkUpdates('manual',await options.readInstalled());}finally{await safeRestore();}
+   try{return await manager.checkUpdates('manual',await prepareCheck());}finally{await safeRestore();}
   }),
   /** 查询不触发联网或重置期限。 */
   status:async()=>manager.readUpdateStatus(await options.readInstalled()),
@@ -102,17 +115,18 @@ export async function handleUpdateRequest(action:'status'|'check'):Promise<Updat
  return {status:'unavailable',nextCheckAt:0,candidates:[]};
 }
 /** 恢复启动期限并订阅已安装列表；网页卸载时由 stop 统一解绑。 */
-export async function startUpdateScheduler():Promise<void>{
+export async function startUpdateScheduler(reason:'startup'|'online'='startup'):Promise<void>{
  const instance=currentScheduler();
  if(!cleanup){
   const restore=()=>{void instance.restore();};
+  const online=()=>{void instance.restore('online');};
   const visibility=()=>{if(document.visibilityState==='visible')restore();};
   const unwatch=watchStore(key=>{if(key===INSTALLED_COMPONENTS_KEY)restore();});
-  globalThis.addEventListener?.('online',restore);
+  globalThis.addEventListener?.('online',online);
   if(typeof document!=='undefined')document.addEventListener('visibilitychange',visibility);
-  cleanup=()=>{unwatch();globalThis.removeEventListener?.('online',restore);if(typeof document!=='undefined')document.removeEventListener('visibilitychange',visibility);};
+  cleanup=()=>{unwatch();globalThis.removeEventListener?.('online',online);if(typeof document!=='undefined')document.removeEventListener('visibilitychange',visibility);};
  }
- await instance.restore();
+ await instance.restore(reason);
 }
 /** 页面卸载/HMR 释放监听和 timer；不清除持久化检查状态。 */
 export async function stopUpdateScheduler():Promise<void>{

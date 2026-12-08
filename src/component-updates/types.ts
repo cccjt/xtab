@@ -17,6 +17,6 @@ export interface ComponentIndex {
 export interface SignedIndex {keyId:string;algorithm:'ECDSA-P256-SHA256';payload:string;signature:string}
 export interface TrustedKey {keyId:string;jwk:JsonWebKey}
 export interface UpdateState extends UpdateCheckState {
- revision:number;wakeScheduled?:boolean;lease?:{owner:string;expiresAt:number};index?:ComponentIndex;envelope?:SignedIndex;etag?:string;
+ revision:number;wakeScheduled?:boolean;offlineObserved?:boolean;lease?:{owner:string;expiresAt:number};index?:ComponentIndex;envelope?:SignedIndex;etag?:string;
 }
-export type UpdateStatePatch=Partial<UpdateCheckState & Pick<UpdateState,'index'|'envelope'|'etag'|'wakeScheduled'>>;
+export type UpdateStatePatch=Partial<UpdateCheckState & Pick<UpdateState,'index'|'envelope'|'etag'|'wakeScheduled'|'offlineObserved'>>;
