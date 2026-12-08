@@ -28,7 +28,8 @@ it('构建产物不再内置默认桌面、组件目录和壁纸快照',async()=
  for(const file of ['public/itab/defaults.json','public/itab/data/wallhaven.json'])await expect(access(file)).rejects.toBeTruthy();
  const module=await readFile('public/itab/chunks/native-defaults.js','utf8');
  expect(module).toContain('globalThis.__XTAB_DEFAULTS');
- expect(JSON.parse(module.replace(/^const fallback=/,'').split(';\nexport default')[0])).toEqual(JSON.parse(await readFile('src/bootstrap-defaults.json','utf8')));
+ // Windows 检出可能使用 CRLF，资源内容校验不依赖行尾格式。
+ expect(JSON.parse(module.replace(/^const fallback=/,'').split(/;\r?\nexport default/)[0])).toEqual(JSON.parse(await readFile('src/bootstrap-defaults.json','utf8')));
  const storageModule=await readFile('public/itab/chunks/globStorageState-Ci2MglOw.js','utf8');
  const base=JSON.parse(storageModule.split('},h=')[1].split(',d=Object.freeze')[0]);
  expect(base.navConfig).toBeUndefined();
