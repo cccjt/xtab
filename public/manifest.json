@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "xTab 新标签页",
-  "version": "1.1.3",
+  "version": "1.1.4",
   "description": "自由安排你的每一天。自定义桌面、实用组件与云端同步。",
   "minimum_chrome_version": "120",
   "permissions": [
