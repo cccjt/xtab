@@ -85,7 +85,7 @@ it('城市搜索通过自有通道且接口失败返回可渲染的空状态', a
   scope.window = { __XTAB_SERVICE: service }
   expect(await getCityLookup({ location: '成都' })).toEqual({ data: [] })
   expect(service).toHaveBeenCalledWith('native', { path: '/api/weather/cities?q=%E6%88%90%E9%83%BD' })
-  expect(await getWeatherApi({ coords: '0,0' })).toEqual({ data: null })
+  expect(await getWeatherApi({ coords: '0,0' })).toEqual({ data: null, fetchedAt: null })
   expect(await getWeather24HApi({ coords: '0,0' })).toEqual({ data: { hourly: [] } })
 })
 
@@ -114,6 +114,8 @@ it('详情首次渲染及空数据可渲染，单个图标和温度条必须作�
   }
   const shared = { value: data },
     write = vi.fn()
+  let fresh = true
+  const refreshWeather = vi.fn().mockResolvedValue(undefined)
   const sandbox = vm.createContext({
     vnode,
     ref: (value: any) => ({ value }),
@@ -126,12 +128,15 @@ it('详情首次渲染及空数据可渲染，单个图标和温度条必须作�
     Chart: 'Chart',
     useWeather: () => shared,
     storage: { set: write },
+    setTimeout,
     clearTimeout,
     document: { querySelector: () => true },
     compactTemperature,
     temp: compactTemperature,
     temperatureRange,
     recentWeatherCities,
+    refreshWeather,
+    weatherIsFresh: () => fresh,
     weatherBackground: (code: any, moment: any) => (code ? 'weather-rain_' + (moment || 'd') : ''),
   })
   for (const name of [
@@ -197,6 +202,17 @@ it('详情首次渲染及空数据可渲染，单个图标和温度条必须作�
   expect(shared.value.recentCities).toEqual([])
   expect(shared.value.location.name).toBe('成都')
   expect(write).toHaveBeenCalled()
+  // 两小时内点刷新只提示，不发请求；过期后才真正重新拉取。
+  nodes(render())
+    .find((node) => node.props?.['aria-label'] === '刷新天气')
+    .props.onClick()
+  expect(JSON.stringify(render())).toContain('数据已是最新')
+  expect(refreshWeather).not.toHaveBeenCalled()
+  fresh = false
+  nodes(render())
+    .find((node) => node.props?.['aria-label'] === '刷新天气')
+    .props.onClick()
+  expect(refreshWeather).toHaveBeenCalledTimes(1)
 })
 
 it('最近城市按坐标去重并保留六条摘要，不保存整段逐小时天气', () => {
@@ -222,9 +238,13 @@ it('最近城市按坐标去重并保留六条摘要，不保存整段逐小时�
 function controllerHarness(initial: any, locate = vi.fn().mockResolvedValue({ name: '武汉', coords: '114,30' })) {
   const shared = { value: initial },
     writes: any[] = []
+  const getWeather = vi.fn().mockResolvedValue({
+    data: { now: { tmp: 22 }, hourly: [], daily_forecast: [] },
+    fetchedAt: Date.now(),
+  })
   const sandbox = vm.createContext({
     getIpCity: locate,
-    getWeatherApi: vi.fn().mockResolvedValue({ data: { now: { tmp: 22 }, hourly: [], daily_forecast: [] } }),
+    getWeatherApi: getWeather,
     recentWeatherCities,
     storage: { set: (_: string, value: any) => writes.push(value) },
   })
@@ -235,7 +255,15 @@ function controllerHarness(initial: any, locate = vi.fn().mockResolvedValue({ na
       .replaceAll('export ', ''),
     sandbox,
   )
-  return { shared, locate, refresh: (options = {}) => sandbox.refreshWeather(shared, options), writes }
+  return {
+    shared,
+    locate,
+    getWeather,
+    isFresh: (value: any) => sandbox.weatherIsFresh(value),
+    delay: (value: any) => sandbox.weatherRefreshDelay(value),
+    refresh: (options = {}) => sandbox.refreshWeather(shared, options),
+    writes,
+  }
 }
 it('自动定位与手动城市分别保存，关闭后恢复手动城市；手选城市自动退出定位', async () => {
   const city = { name: '深圳', coords: '114,22' },
@@ -271,4 +299,28 @@ it('删除当前城市的历史后刷新或重新打开不会再插入，显式�
   expect(state.shared.value.recentCities).toEqual([])
   await state.refresh({ manual: city })
   expect(state.shared.value.recentCities).toHaveLength(1)
+})
+it('本地两小时内复用已保存天气，过期或换城才重新请求，缓存命中不顺延有效期', async () => {
+  const city = { name: '深圳', coords: '114,22' }
+  const fresh = controllerHarness({ location: city, manualLocation: city, fetchedAt: Date.now() - 1000 })
+  expect(fresh.isFresh(fresh.shared.value)).toBe(true)
+  await fresh.refresh()
+  expect(fresh.getWeather).not.toHaveBeenCalled()
+  const stale = controllerHarness({ location: city, manualLocation: city, fetchedAt: Date.now() - 7200001 })
+  expect(stale.isFresh(stale.shared.value)).toBe(false)
+  await stale.refresh()
+  expect(stale.getWeather).toHaveBeenCalledTimes(1)
+  await stale.refresh({ manual: { name: '成都', coords: '104,30' } })
+  expect(stale.getWeather).toHaveBeenCalledTimes(2)
+  const fetchedAt = stale.shared.value.fetchedAt
+  await stale.refresh({ manual: { name: '成都', coords: '104,30' } })
+  expect(stale.getWeather).toHaveBeenCalledTimes(3)
+  expect(stale.shared.value.fetchedAt).toBe(fetchedAt)
+})
+it('自动刷新间隔按本地成功时间计算并限制在两小时内', () => {
+  const state = controllerHarness({})
+  expect(state.delay({})).toBe(0)
+  expect(state.delay({ fetchedAt: Date.now() - 60000 })).toBeGreaterThan(7000000)
+  expect(state.delay({ fetchedAt: Date.now() - 7200000 })).toBe(0)
+  expect(state.delay({ fetchedAt: Date.now() + 86400000 })).toBe(7200000)
 })

@@ -3,7 +3,7 @@ import {u as useWeather,I as MapPin,w as weatherBackground} from './preview-tKMR
 import {l as storage} from './globStorageState-Ci2MglOw.js?v=mxd517yx';
 import {dialogApp} from './global-DJKr6lOz.js?v=mxd517yx';
 import {getCityLookup} from './weatherApi-Cad9TOol.js?v=mxd517yx';
-import {refreshWeather} from './weather-controller.js?v=mxd517yx';
+import {refreshWeather,weatherIsFresh} from './weather-controller.js?v=mxd517yx';
 import {compactTemperature as temp,temperatureRange,recentWeatherCities} from './itab-weather-model.js?v=mxd517yx';
 import {I as Refresh} from './IconRefresh-ClBVKnVI.js?v=mxd517yx';
 import {I as Search} from './IconSearch-Coz0_PzW.js?v=mxd517yx';
@@ -28,20 +28,25 @@ const show=(value,unit='')=>value==null||value==='—'?'—':`${value}${unit}`;
 const dayName=(day,index)=>index===0?'今天':index===1?'明天':index===2?'后天':'周'+['日','一','二','三','四','五','六'][new Date(day.date+'T12:00:00').getDay()];
 
 export default {setup(){
- const shared=useWeather(),weather=ref(shared.value),recent=ref(shared.value.recentCities||recentWeatherCities([],shared.value)),busy=ref(false),error=ref(''),cities=ref([]),search=ref(false),query=ref(''),searching=ref(false),metric=ref('temp'),offset=ref(0),hourWidth=ref(980),hourHost=ref(),cityAnchor=ref(),cityInput=ref();
- let request=0,searchRequest=0,timer,observer,disposed=false,dragStartX=null,wheelDelta=0,wheelAt=0,hourAnim=null;
+ const shared=useWeather(),weather=ref(shared.value),recent=ref(shared.value.recentCities||recentWeatherCities([],shared.value)),busy=ref(false),error=ref(''),notice=ref(''),cities=ref([]),search=ref(false),query=ref(''),searching=ref(false),metric=ref('temp'),offset=ref(0),hourWidth=ref(980),hourHost=ref(),cityAnchor=ref(),cityInput=ref();
+ let request=0,searchRequest=0,timer,noticeTimer,observer,disposed=false,dragStartX=null,wheelDelta=0,wheelAt=0,hourAnim=null;
  // 结果只提交给仍处于当前城市的请求；切换失败时保留原城市及原数据。
  async function load(location,force=false,automatic){
-  const id=++request;busy.value=true;error.value='';
+  const id=++request;busy.value=true;error.value='';notice.value='';clearTimeout(noticeTimer);
   try{await refreshWeather(shared,{manual:location,force,automatic});if(disposed||id!==request)return;offset.value=0;
   }catch(e){if(!disposed&&id===request)error.value=e.message;}finally{if(!disposed&&id===request){weather.value=shared.value;recent.value=shared.value.recentCities||[];busy.value=false;}}
+ }
+ // 两小时内点击刷新只提示，不发请求；过期后才重新拉取。
+ function refreshNow(){
+  if(weatherIsFresh(shared.value)){notice.value='数据已是最新';clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>{notice.value='';},2000);return;}
+  load(undefined,true);
  }
  // 城市查询去抖，并丢弃旧搜索响应。
  function lookup(value){query.value=value;clearTimeout(timer);const id=++searchRequest;cities.value=[];searching.value=false;
   if(value.trim().length<2)return;
   searching.value=true;timer=setTimeout(async()=>{const result=await getCityLookup({location:value.trim()});if(!disposed&&id===searchRequest){cities.value=result.data;searching.value=false;}},250);
  }
- function select(city){search.value=false;query.value='';cities.value=[];searchRequest++;load(city,true);}
+ function select(city){search.value=false;query.value='';cities.value=[];searchRequest++;load(city);}
  // 删除历史不切换当前城市；持久化空数组，避免下次打开重新生成记录。
  function removeRecent(city){recent.value=recent.value.filter(row=>row.location.coords!==city.coords);shared.value={...shared.value,recentCities:recent.value};weather.value=shared.value;storage.set('weather',shared.value);}
  // 城市浮窗锚定切换按钮；关闭浮窗不影响天气详情及输入焦点之外的桌面。
@@ -76,12 +81,12 @@ export default {setup(){
   const step=wheelDelta>0?1:-1;wheelDelta=0;page(step);
  }
  mounted(()=>{load();observer=new ResizeObserver(entries=>{hourWidth.value=entries[0].contentRect.width;});if(hourHost.value)observer.observe(hourHost.value);document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape,true);});
- unmounted(()=>{disposed=true;request++;searchRequest++;clearTimeout(timer);observer?.disconnect();document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape,true);});
+ unmounted(()=>{disposed=true;request++;searchRequest++;clearTimeout(timer);clearTimeout(noticeTimer);observer?.disconnect();document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape,true);});
  function button(label,component,action,extra={}){return h('button',{type:'button',title:label,'aria-label':label,onClick:action,...extra},[icon(component),extra.text||null]);}
  function metricBox(label,value,unit,component){return h('div',{class:'wx-metric'},[h('div',[icon(component,14),label]),h('p',[h('strong',show(value)),h('span',value==='—'||value==null?'':unit)])]);}
  function cityPopover(){return search.value?h('section',{class:'wx-city-search',id:'wx-city-popover',role:'dialog','aria-label':'切换城市'},[
   h('div',{class:'wx-city-title'},[h('label',{for:'wx-city-input'},'切换城市'),
-  h('div',{class:'wx-auto-location'},[h('span','自动定位'),h('button',{type:'button',role:'switch','aria-label':'自动定位','aria-checked':shared.value.autoLocate===true,disabled:busy.value,onClick:()=>load(undefined,true,!shared.value.autoLocate)},h('i'))])]),
+  h('div',{class:'wx-auto-location'},[h('span','自动定位'),h('button',{type:'button',role:'switch','aria-label':'自动定位','aria-checked':shared.value.autoLocate===true,disabled:busy.value,onClick:()=>{const on=!shared.value.autoLocate;load(undefined,on,on);}},h('i'))])]),
   h('div',{class:'wx-city-input'},[icon(Search,15),h('input',{ref:cityInput,id:'wx-city-input',type:'search',name:'weather-city-query',autocomplete:'off',autocorrect:'off',autocapitalize:'off',spellcheck:false,placeholder:'输入城市、乡镇',value:query.value,onInput:e=>lookup(e.target.value)})]),
   query.value.trim()?h('div',{class:'wx-city-results','aria-live':'polite'},searching.value?'正在搜索…':cities.value.length?cities.value.map(city=>h('button',{type:'button',onClick:()=>select(city)},[icon(MapPin,15),h('span',city.label)])):query.value.trim().length>=2?'未找到城市，请换个名称重试':'请输入至少两个字'):
   h('div',{class:'wx-recent'},[h('p','最近使用'),...recent.value.map(row=>{const selected=row.location.coords===weather.value.location?.coords,day=row.daily_forecast[0]||{};return h('div',{class:'wx-recent-row'},[h('button',{type:'button',class:'wx-recent-city'+(selected?' selected':''),'aria-label':'切换到'+row.location.name,onClick:()=>select(row.location)},[
@@ -105,7 +110,7 @@ export default {setup(){
   const weekChart={animation:false,grid:{left:0,right:0,top:22,bottom:22},xAxis:{type:'category',boundaryGap:true,data:days.map((day,index)=>dayName(day,index)),axisLine:{show:false},axisTick:{show:false},axisLabel:{show:false}},yAxis:{type:'value',show:false,scale:true,min:weekValues.length?Math.min(...weekValues)-2:0,max:weekValues.length?Math.max(...weekValues)+2:1},series:[{type:'line',data:highs,connectNulls:true,clip:false,symbol:'circle',symbolSize:5,lineStyle:{width:1.6,color:'rgba(255,255,255,.92)'},itemStyle:{color:'#fff'},label:{show:true,position:'top',distance:6,color:'#fff',fontSize:12,fontWeight:500,formatter:point=>point.value==null?'':Math.round(point.value)+'°'}},{type:'line',data:lows,connectNulls:true,clip:false,symbol:'circle',symbolSize:5,lineStyle:{width:1.6,color:'rgba(255,255,255,.6)'},itemStyle:{color:'#fff'},label:{show:true,position:'bottom',distance:6,color:'rgba(255,255,255,.86)',fontSize:12,fontWeight:500,formatter:point=>point.value==null?'':Math.round(point.value)+'°'}}]};
   // 城市标题使用标准链接，在新标签页搜索当前城市并隔离来源窗口。
   return h('article',{class:'wx-detail'+(background?' '+background:''),'aria-label':'天气详情','aria-busy':busy.value},[
-   h('header',{class:'wx-header'},[h('div',{class:'wx-heading'},[data.autoLocate&&location.isAuto?h('span',{class:'wx-location-icon',title:'IP 自动定位'},icon(MapPin,20)):null,h('div',[h('div',{class:'wx-title-row'},[h('h2',location.name&&location.coords?[h('a',{class:'wx-city-link',href:'https://www.baidu.com/s?wd='+encodeURIComponent(location.name),target:'_blank',rel:'noopener noreferrer',title:'百度搜索'+location.name},`${location.name}天气`)]:`${location.name||'选择城市'}天气`),error.value?h('span',{class:'wx-error',role:'alert'},error.value):null]),h('p',`${[location.adm1,location.country].filter(Boolean).join(' · ')} · ${updated} 实况`)])]),h('div',{class:'wx-actions'},[h('div',{class:'wx-city-anchor',ref:cityAnchor},[button('切换城市',Search,toggleCities,{text:'切换城市','aria-expanded':search.value,'aria-controls':'wx-city-popover'}),cityPopover()]),button('刷新天气',Refresh,()=>load(undefined,true),{disabled:busy.value,class:busy.value?'is-loading':''}),button('关闭天气',Close,()=>dialogApp.visible=false,{class:'wx-close'})])]),
+   h('header',{class:'wx-header'},[h('div',{class:'wx-heading'},[data.autoLocate&&location.isAuto?h('span',{class:'wx-location-icon',title:'IP 自动定位'},icon(MapPin,20)):null,h('div',[h('div',{class:'wx-title-row'},[h('h2',location.name&&location.coords?[h('a',{class:'wx-city-link',href:'https://www.baidu.com/s?wd='+encodeURIComponent(location.name),target:'_blank',rel:'noopener noreferrer',title:'百度搜索'+location.name},`${location.name}天气`)]:`${location.name||'选择城市'}天气`),error.value?h('span',{class:'wx-error',role:'alert'},error.value):notice.value?h('span',{class:'wx-notice',role:'status'},notice.value):null]),h('p',`${[location.adm1,location.country].filter(Boolean).join(' · ')} · ${updated} 实况`)])]),h('div',{class:'wx-actions'},[h('div',{class:'wx-city-anchor',ref:cityAnchor},[button('切换城市',Search,toggleCities,{text:'切换城市','aria-expanded':search.value,'aria-controls':'wx-city-popover'}),cityPopover()]),button('刷新天气',Refresh,refreshNow,{disabled:busy.value,class:busy.value?'is-loading':''}),button('关闭天气',Close,()=>dialogApp.visible=false,{class:'wx-close'})])]),
    h('section',{class:'wx-hero'},[
     h('div',{class:'wx-hero-top'},[
      h('strong',{class:'wx-hero-temp'},show(temp(now.tmp),'°')),

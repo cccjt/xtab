@@ -156,3 +156,6 @@
 /* 7 日面板与上方天气状况留出间距；小时区换页只做位移，并裁切滑出面板的部分。 */
 .wx-week{margin-top:18px}
 .wx-hourly .wx-hours-host{overflow:hidden;will-change:transform}
+
+/* 刷新提示与错误提示同位置展示，使用次要文字色，不抢城市标题。 */
+.wx-title-row .wx-notice{margin:0;font-size:12px;font-weight:400;line-height:20px;color:#9aa3b2}

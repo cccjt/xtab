@@ -1,5 +1,5 @@
 import {_ as h,ae as asyncComponent,s as ref,v as unmounted,n as mounted} from './vendor-vue-QiEyXJYV.js?v=mxd517yx';
-import {refreshWeather} from './weather-controller.js?v=mxd517yx';
+import {refreshWeather,weatherRefreshDelay} from './weather-controller.js?v=mxd517yx';
 import {_ as preload} from './preload-helper-Bj79fh9f.js?v=mxd517yx';
 import {setDialogApp} from './global-DJKr6lOz.js?v=mxd517yx';
 import {contentSize} from './icon-size.js?v=mxd517yx';
@@ -15,7 +15,20 @@ export default {props:{data:Object,preview:Boolean},setup(props){
  const anchor=ref(),hovered=ref(false);
  // 首次回到原版时沿用旧组件保存的城市，不覆盖已经在原版选定的城市或原始数据。
  const weather=useWeather();
- mounted(()=>{if(!props.preview)refreshWeather(weather).catch(()=>{});});
+ // 页面常开时按本地成功时间每两小时刷新一次；失败后十分钟重试，避免离线时高频请求。
+ const RETRY_DELAY=600000;
+ let timer;
+ function schedule(delay){
+  clearTimeout(timer);
+  timer=setTimeout(async()=>{
+   // 详情已刷新或刚切换城市时按最新时间顺延，不提前请求。
+   if(weatherRefreshDelay(weather.value)>0){schedule(weatherRefreshDelay(weather.value));return;}
+   try{await refreshWeather(weather);schedule(weatherRefreshDelay(weather.value));}
+   catch{schedule(RETRY_DELAY);}
+  },delay);
+ }
+ mounted(()=>{if(props.preview)return;refreshWeather(weather).then(()=>schedule(weatherRefreshDelay(weather.value)),()=>schedule(RETRY_DELAY));});
+ unmounted(()=>clearTimeout(timer));
  if(!props.preview&&!weather.value.location?.id){
   let city;try{city=JSON.parse(props.data.config.nativeStorage?.['newtab:v2:weather-city']||'null')?.city;}catch{}
   const location=cityShape(city||{id:1815286,name:'成都',admin1:'四川',country:'中国',latitude:30.66667,longitude:104.06667});
