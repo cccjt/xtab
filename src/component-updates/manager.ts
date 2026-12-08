@@ -63,7 +63,7 @@ export function createUpdateManager(options:ManagerOptions){
    }
    if(!canCheck(state,trigger,now(),online()))return {status:online()?'deferred':'offline',state,index:valid};
    const failures=Math.min(5,state.failureCount+1);
-   const attempt:UpdateStatePatch={lastAttempt:now(),failureCount:failures,nextCheckAt:retryAt(now(),failures,random(),state.retryAfterUntil)};
+   const attempt:UpdateStatePatch={lastAttempt:now(),failureCount:failures,nextCheckAt:retryAt(now(),failures,random(),state.retryAfterUntil),wakeScheduled:false};
    if(!await store.commitUpdateResult(owner,revision,attempt))throw new Error('检查状态未持久化');
    state={...state,...attempt};revision++;
    const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),20000);
