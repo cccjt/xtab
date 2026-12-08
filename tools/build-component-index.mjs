@@ -17,7 +17,7 @@ async function main(){
  if(index.schema!==1||index.channel!=='stable'||!Number.isSafeInteger(index.revision)||index.revision<1
   ||typeof index.publishedAt!=='string'||!Number.isFinite(Date.parse(index.publishedAt))
   ||!Array.isArray(index.components)||index.components.length>200)throw new Error('无效发布协议');
- const assets=await realpath(values.assets);const seen=new Set();
+ const assets=await realpath(values.assets);const seen=new Set();const rollbacks=new Set();
  const version=/^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/;
  for(const item of index.components){
   const prefix=`https://xtab.ycwlsoft.com/component-assets/v1/${item.sha256}/`;
@@ -28,6 +28,16 @@ async function main(){
    ||!item.dependencies||typeof item.dependencies!=='object'||Array.isArray(item.dependencies)||Object.keys(item.dependencies).length>32
    ||Object.entries(item.dependencies).some(([id,v])=>!/^[a-z][a-z0-9-]{0,63}$/.test(id)||id===item.id||!version.test(v)))throw new Error('无效组件发布描述');
   const id=item.id+'@'+item.version;if(seen.has(id))throw new Error('重复发布版本');seen.add(id);
+  // 回滚声明必须唯一且只针对比目标更高的稳定版本。
+  if(item.rollbackFrom!==undefined){
+   if(!Array.isArray(item.rollbackFrom)||item.rollbackFrom.length>32)throw new Error('无效回滚声明');
+   for(const from of item.rollbackFrom){
+    if(typeof from!=='string'||!version.test(from))throw new Error('无效回滚版本');
+    const left=from.split('.').map(Number),right=item.version.split('.').map(Number);
+    const difference=left.map((part,i)=>part-right[i]).find(part=>part!==0)??0;
+    const key=item.id+'@'+from;if(difference<=0||rollbacks.has(key))throw new Error('歧义回滚声明');rollbacks.add(key);
+   }
+  }
   // realpath 同时约束符号链接，发布索引只能引用指定资源目录内的实际文件。
   const artifact=await realpath(resolve(assets,item.sha256,item.descriptorUrl.slice(prefix.length)));
   const rel=relative(assets,artifact);

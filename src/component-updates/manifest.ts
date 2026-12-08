@@ -26,7 +26,7 @@ export function validateIndex(value:unknown,minimumRevision=0):ComponentIndex {
   ||Number(value.revision)<Math.max(1,minimumRevision)||typeof value.publishedAt!=='string'
   ||value.publishedAt.length>40||!Number.isFinite(Date.parse(value.publishedAt))
   ||!Array.isArray(value.components)||value.components.length>200)throw new Error('无效组件索引');
- const seen=new Set<string>();const components:ComponentRelease[]=[];
+ const seen=new Set<string>();const rollbacks=new Set<string>();const components:ComponentRelease[]=[];
  for(const entry of value.components){
   if(!record(entry)||typeof entry.id!=='string'||!ID.test(entry.id)||!validVersion(entry.version)
    ||typeof entry.sha256!=='string'||!HASH.test(entry.sha256)||!validDescriptor(entry.descriptorUrl,entry.sha256)
@@ -35,13 +35,22 @@ export function validateIndex(value:unknown,minimumRevision=0):ComponentIndex {
    ||Object.keys(entry.dependencies).length>32)throw new Error('无效组件版本');
   const unique=entry.id+'@'+entry.version;
   if(seen.has(unique))throw new Error('重复组件版本');seen.add(unique);
+  // 高发布序号显式指定需要回滚的故障版本，禁止同一版本出现歧义目标。
+  if(entry.rollbackFrom!==undefined){
+   if(!Array.isArray(entry.rollbackFrom)||entry.rollbackFrom.length>32)throw new Error('无效组件回滚');
+   for(const version of entry.rollbackFrom){
+    const key=entry.id+'@'+version;
+    if(!validVersion(version)||compareVersions(version,entry.version)<=0||rollbacks.has(key))throw new Error('无效组件回滚');
+    rollbacks.add(key);
+   }
+  }
   const dependencies:Record<string,string>={};
   for(const [id,version] of Object.entries(entry.dependencies)){
    if(!ID.test(id)||id===entry.id||!validVersion(version))throw new Error('无效组件依赖');
    Object.defineProperty(dependencies,id,{value:version,enumerable:true,writable:true,configurable:true});
   }
   components.push({id:entry.id,version:entry.version,sha256:entry.sha256,descriptorUrl:entry.descriptorUrl,
-   minSdk:Number(entry.minSdk),maxSdk:Number(entry.maxSdk),dependencies});
+   minSdk:Number(entry.minSdk),maxSdk:Number(entry.maxSdk),dependencies,...(entry.rollbackFrom?{rollbackFrom:entry.rollbackFrom as string[]}:{})});
  }
  return {schema:1,channel:'stable',revision:Number(value.revision),publishedAt:value.publishedAt,components};
 }
@@ -67,10 +76,12 @@ export function selectUpdates(index:ComponentIndex,installed:InstalledComponent[
  const selected=new Map<string,ComponentRelease>();
  for(const entry of index.components){
   const old=current.get(entry.id);
-  if(!old||entry.minSdk>hostSdk||entry.maxSdk<hostSdk||compareVersions(entry.version,old.version)<=0||entry.sha256===old.sha256)continue;
+  if(!old||entry.minSdk>hostSdk||entry.maxSdk<hostSdk||entry.sha256===old.sha256)continue;
+  const rollback=entry.rollbackFrom?.includes(old.version);
+  if(!rollback&&compareVersions(entry.version,old.version)<=0)continue;
   if(!Object.entries(entry.dependencies).every(([id,version])=>{const dependency=current.get(id);return dependency&&compareVersions(dependency.version,version)>=0;}))continue;
   const prior=selected.get(entry.id);
-  if(!prior||compareVersions(entry.version,prior.version)>0)selected.set(entry.id,entry);
+  if(!prior||rollback||(!prior.rollbackFrom?.includes(old.version)&&compareVersions(entry.version,prior.version)>0))selected.set(entry.id,entry);
  }
  return [...selected.values()].map(({id,version,descriptorUrl,sha256})=>({id,version,descriptorUrl,sha256}));
 }

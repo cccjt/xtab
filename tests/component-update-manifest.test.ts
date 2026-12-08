@@ -30,4 +30,12 @@ describe('可信组件清单',()=>{
   expect(selectUpdates(source,[{id:'weather',version:'1.0.0'},{id:'news',version:'1.0.0'}],1).map(x=>[x.id,x.version])).toEqual([['weather','2.0.0'],['news','2.0.0']]);
   expect(selectUpdates(source,[{id:'weather',version:'2.0.0'},{id:'news',version:'1.0.0',sha256:hash}],1)).toEqual([]);
  });
+ it('更高发布序号可明确回滚指定故障版本，普通旧版本不能自动降级',async()=>{
+  const {key,sign}=await signingFixture();
+  const rollback={...release('weather','1.0.0'),rollbackFrom:['2.0.0']};
+  const source=await verifyIndex(await sign(index([rollback,release('weather','3.0.0')],5)),[key],4);
+  expect(selectUpdates(source,[{id:'weather',version:'2.0.0'}],1)[0]?.version).toBe('1.0.0');
+  expect(selectUpdates(index([release('weather','1.0.0')]),[{id:'weather',version:'2.0.0'}],1)).toEqual([]);
+  await expect(verifyIndex(await sign(index([rollback,{...release('weather','1.1.0'),rollbackFrom:['2.0.0']}],5)),[key],4)).rejects.toThrow();
+ });
 });

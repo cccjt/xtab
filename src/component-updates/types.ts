@@ -9,7 +9,7 @@ export interface UpdateCheckState {
  lastAttempt:number;lastSuccess:number;nextCheckAt:number;retryAfterUntil:number;failureCount:number;
 }
 export interface ComponentRelease extends UpdateCandidate {
- minSdk:number;maxSdk:number;dependencies:Record<string,string>;
+ minSdk:number;maxSdk:number;dependencies:Record<string,string>;rollbackFrom?:string[];
 }
 export interface ComponentIndex {
  schema:1;channel:'stable';revision:number;publishedAt:string;components:ComponentRelease[];

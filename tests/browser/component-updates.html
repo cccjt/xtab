@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>组件更新原生存储验收</title></head>
+<body><h1>组件更新原生存储验收</h1>
+<p>仅操作独立测试数据库。以相同 run 参数打开两个标签页，再启动竞争。</p>
+<button id="race">开始双标签页竞争</button>
+<button id="read">读取已持久化结果</button>
+<button id="recover">模拟租约过期并接管</button>
+<button id="signed">验签、离线与 304 回退</button>
+<pre id="output" role="status">正在初始化</pre>
+<script type="module" src="./component-updates.ts"></script></body></html>
