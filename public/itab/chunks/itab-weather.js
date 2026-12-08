@@ -17,9 +17,10 @@ export default {props:{data:Object,preview:Boolean},setup(props){
  const weather=useWeather();
  // 页面常开时按本地成功时间每两小时刷新一次；失败后十分钟重试，避免离线时高频请求。
  const RETRY_DELAY=600000;
- let timer;
+ let timer,disposed=false;
  function schedule(delay){
   clearTimeout(timer);
+  if(disposed)return;
   timer=setTimeout(async()=>{
    // 详情已刷新或刚切换城市时按最新时间顺延，不提前请求。
    if(weatherRefreshDelay(weather.value)>0){schedule(weatherRefreshDelay(weather.value));return;}
@@ -28,7 +29,7 @@ export default {props:{data:Object,preview:Boolean},setup(props){
   },delay);
  }
  mounted(()=>{if(props.preview)return;refreshWeather(weather).then(()=>schedule(weatherRefreshDelay(weather.value)),()=>schedule(RETRY_DELAY));});
- unmounted(()=>clearTimeout(timer));
+ unmounted(()=>{disposed=true;clearTimeout(timer);});
  if(!props.preview&&!weather.value.location?.id){
   let city;try{city=JSON.parse(props.data.config.nativeStorage?.['newtab:v2:weather-city']||'null')?.city;}catch{}
   const location=cityShape(city||{id:1815286,name:'成都',admin1:'四川',country:'中国',latitude:30.66667,longitude:104.06667});
