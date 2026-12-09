@@ -5,9 +5,9 @@ it('关闭提交只为小请求启用 keepalive，普通同步不受影响', asy
   const fetchMock = vi.fn(async () => new Response(JSON.stringify({ code: 200, data: {} })))
   vi.stubGlobal('fetch', fetchMock)
   try {
-    await api('/app/xtab/desktop', 'test-only', { text: '设置' }, undefined, { keepalive: true })
-    await api('/app/xtab/desktop', 'test-only', { text: '中'.repeat(20000) }, undefined, { keepalive: true })
-    await api('/app/xtab/desktop', 'test-only')
+    await api('/xtab/desktop', 'test-only', { text: '设置' }, undefined, { keepalive: true })
+    await api('/xtab/desktop', 'test-only', { text: '中'.repeat(20000) }, undefined, { keepalive: true })
+    await api('/xtab/desktop', 'test-only')
     const calls = fetchMock.mock.calls as unknown as [string, RequestInit][]
     expect(calls.map((call) => call[1].keepalive)).toEqual([true, false, false])
     expect(calls[0][1].headers).toMatchObject({ Authorization: 'Bearer test-only', 'X-XTab-Client': 'web' })
@@ -55,7 +55,7 @@ it('密码登录走 xTab 专用入口，管理员与普通用户共用同一响�
   )
   try {
     const session = await login('password', 'admin', 'a secure password')
-    expect(paths).toContain('/app/xtab/auth/password-login')
+    expect(paths).toContain('/xtab/auth/password-login')
     expect(paths).not.toContain('/app/auth/password-login')
     expect(session.profile.userId).toBe('super-admin')
   } finally {

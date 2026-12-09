@@ -28,7 +28,7 @@ export async function api<T>(
   options?: { keepalive?: boolean; headers?: Record<string, string> },
 ): Promise<T> {
   // 只接受规范业务路径，拒绝绝对 URL、路径穿越、转义字符及控制字符。
-  if (!/^\/app\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(path)) throw new ApiError('接口路径无效', 400)
+  if (!/^\/(?:app|xtab)\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(path)) throw new ApiError('接口路径无效', 400)
   const payload = body === undefined ? undefined : JSON.stringify(body)
   const response = await fetch(ORIGIN + path + (query ? '?' + new URLSearchParams(query).toString() : ''), {
     method: body === undefined ? 'GET' : 'POST',
@@ -96,7 +96,7 @@ export async function login(mode: 'password' | 'sms', account: string, secret: s
     fields: Record<string, string> = mode === 'password' ? { username: name, password: secret } : { phone: name, smsCode: secret.trim() }
   const payload = await encryptFields(fields)
   const raw = await api<Profile & { token: string }>(
-    mode === 'password' ? '/app/xtab/auth/password-login' : '/app/auth/sms/login',
+    mode === 'password' ? '/xtab/auth/password-login' : '/app/auth/sms/login',
     undefined,
     payload,
   )

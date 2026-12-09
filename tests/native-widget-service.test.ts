@@ -58,25 +58,25 @@ it('原生接口严格限定路径并重建查询参数', () => {
   ])
     expect(() => nativeWidgetRoute(path)).toThrow()
   expect(nativeWidgetRoute('/api/weather?latitude=30&longitude=104&url=https://evil.example')).toEqual({
-    path: '/app/xtab/widgets/weather',
+    path: '/xtab/widgets/weather',
     query: { latitude: '30', longitude: '104' },
   })
   expect(nativeWidgetRoute('/api/exchange/history?base=USD&currency=CNY&period=year')).toEqual({
-    path: '/app/xtab/widgets/exchange/history',
+    path: '/xtab/widgets/exchange/history',
     query: { base: 'USD', currency: 'CNY', days: '365' },
   })
 })
 it('艺术图片经自有服务转接且保留未知尺寸', async () => {
   vi.mocked(api).mockResolvedValue({
-    items: [{ id: 435882, title: '作品', artist: '作者', image: '/app/xtab/widgets/artworks/435882/image', license: 'CC0' }],
+    items: [{ id: 435882, title: '作品', artist: '作者', image: '/xtab/widgets/artworks/435882/image', license: 'CC0' }],
   })
   const result: any = await nativeWidgetService('/api/muse/artworks/recommendations')
-  expect(api).toHaveBeenCalledWith('/app/xtab/widgets/artworks', undefined, undefined, {})
+  expect(api).toHaveBeenCalledWith('/xtab/widgets/artworks', undefined, undefined, {})
   expect(result.artworks[0]).toMatchObject({
     id: '435882',
     imageWidth: null,
     imageHeight: null,
-    imageUrl: 'https://api.ycwlsoft.com/app/xtab/widgets/artworks/435882/image',
+    imageUrl: 'https://api.ycwlsoft.com/xtab/widgets/artworks/435882/image',
   })
 })
 it('官方参考汇率转为每一外币兑基准货币，历史时间转为毫秒', () => {
@@ -132,7 +132,7 @@ it('适配后的真实接口形状通过原生组件自身校验器', () => {
 
 it('IP 定位仅映射固定接口，不转发用户提供的 IP 或 URL', () => {
   expect(nativeWidgetRoute('/api/weather/location?ip=1.2.3.4&url=https://evil.example')).toEqual({
-    path: '/app/xtab/widgets/weather/location',
+    path: '/xtab/widgets/weather/location',
     query: {},
   })
 })

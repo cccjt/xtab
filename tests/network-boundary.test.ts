@@ -23,9 +23,9 @@ it('拒绝非自有接口路径，不能向网络发送凭据', async () => {
 it('自有接口固定域名且禁止重定向，保留真实响应', async () => {
   const request = vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: 200, data: { revision: 3 } })))
   vi.stubGlobal('fetch', request)
-  await expect(api('/app/xtab/desktop', 'session')).resolves.toEqual({ revision: 3 })
+  await expect(api('/xtab/desktop', 'session')).resolves.toEqual({ revision: 3 })
   expect(request).toHaveBeenCalledWith(
-    'https://api.ycwlsoft.com/app/xtab/desktop',
+    'https://api.ycwlsoft.com/xtab/desktop',
     expect.objectContaining({
       redirect: 'error',
       credentials: 'omit',
@@ -114,7 +114,7 @@ it('本地资源入口拒绝外部 API、伪造同源与重定向，保留本机
     '//evil.example/icon.png',
     'https://preview.example.evil/itab/i.png',
     'https://preview.example@evil.example/itab/i.png',
-    '/app/xtab/desktop',
+    '/xtab/desktop',
     '/itab/icon.svg?proxy=evil',
     'blob:https://evil.example/id',
     '/itab/../../api',

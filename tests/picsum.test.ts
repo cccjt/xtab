@@ -51,7 +51,7 @@ it('直连失败回落固定后端；失败不缓存，允许重试', async () =
   vi.mocked(api).mockResolvedValue({ status: 'ok', data: [], page: 1, hasMore: false })
   expect((await picsumList(1, 24)).data).toEqual([])
   expect(fetcher).toHaveBeenCalledTimes(2)
-  expect(api).toHaveBeenLastCalledWith('/app/xtab/widgets/wallpapers/picsum/list', undefined, undefined, { page: '1', size: '24' })
+  expect(api).toHaveBeenLastCalledWith('/xtab/widgets/wallpapers/picsum/list', undefined, undefined, { page: '1', size: '24' })
 })
 it('无效上游响应不能伪装为空图库', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}')))

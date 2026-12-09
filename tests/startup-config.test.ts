@@ -146,7 +146,7 @@ it('流程要求：访客已有本地桌面时不再请求网络默认配置', a
   const { dispatch } = await import('../src/coordinator')
   await dispatch({ type: 'load', localOnly: true })
   await dispatch({ type: 'load', startup: true })
-  expect(fixture.api.mock.calls.some(([path]) => path === '/app/xtab/config')).toBe(false)
+  expect(fixture.api.mock.calls.some(([path]) => path === '/xtab/config')).toBe(false)
 })
 
 it('流程要求：已登录且无本地配置时应应用已有用户配置，而不是产生默认配置冲突', async () => {
@@ -156,10 +156,10 @@ it('流程要求：已登录且无本地配置时应应用已有用户配置，�
   const cloud = createDesktop()
   cloud.navConfig[0].name = '用户自己的云端配置'
   fixture.api.mockImplementation(async (path: string) => {
-    if (path === '/app/xtab/config') return defaults
-    if (path === '/app/xtab/catalog') return defaults
-    if (path === '/app/xtab/desktop') return { revision: 4, schemaVersion: 2, snapshot: cloud }
-    if (path === '/app/xtab/notes') return { revision: 0, notes: [] }
+    if (path === '/xtab/config') return defaults
+    if (path === '/xtab/catalog') return defaults
+    if (path === '/xtab/desktop') return { revision: 4, schemaVersion: 2, snapshot: cloud }
+    if (path === '/xtab/notes') return { revision: 0, notes: [] }
     throw Error(path)
   })
   const { dispatch } = await import('../src/coordinator')
@@ -175,11 +175,11 @@ it('流程要求：已登录且无本地配置时应应用已有用户配置，�
 it('流程要求：默认配置请求未完成时不能把空骨架上传作为用户初始化配置', async () => {
   fixture.store.set('session', { token: 'audit-only', profile: { userId: '42' } })
   fixture.api.mockImplementation(async (path: string, _token: string, body?: any) => {
-    if (path === '/app/xtab/config') return new Promise(() => {})
-    if (path === '/app/xtab/catalog') return new Promise(() => {})
-    if (path === '/app/xtab/desktop')
+    if (path === '/xtab/config') return new Promise(() => {})
+    if (path === '/xtab/catalog') return new Promise(() => {})
+    if (path === '/xtab/desktop')
       return body ? { revision: 1, schemaVersion: 2, snapshot: body.snapshot } : { revision: 0, schemaVersion: 2, snapshot: null }
-    if (path === '/app/xtab/notes') return { revision: 0, notes: [] }
+    if (path === '/xtab/notes') return { revision: 0, notes: [] }
     throw Error(path)
   })
   const { dispatch } = await import('../src/coordinator')
@@ -187,7 +187,7 @@ it('流程要求：默认配置请求未完成时不能把空骨架上传作为�
   await dispatch({ type: 'save', key: local.key, version: local.document.version, desktop: runtimeSnapshot(local.document.snapshot) })
   await dispatch({ type: 'load', startup: true })
   await vi.advanceTimersByTimeAsync(3500)
-  const uploads = fixture.api.mock.calls.filter(([path, _token, body]) => path === '/app/xtab/desktop' && body)
+  const uploads = fixture.api.mock.calls.filter(([path, _token, body]) => path === '/xtab/desktop' && body)
   expect(uploads).toHaveLength(0)
 })
 
@@ -244,7 +244,7 @@ it('目录补取只缓存运行资料，不能写入或替换桌面', async () =
   const { dispatch } = await import('../src/coordinator')
   await dispatch({ type: 'load', startup: true })
   await vi.waitFor(() => expect(fixture.store.has('runtimeConfig')).toBe(true))
-  expect(fixture.api).toHaveBeenCalledWith('/app/xtab/catalog')
+  expect(fixture.api).toHaveBeenCalledWith('/xtab/catalog')
   expect(fixture.store.has('initConfig')).toBe(false)
   expect(fixture.store.get('runtimeConfig')).not.toHaveProperty('desktop')
   expect((await dispatch({ type: 'load', localOnly: true })).document).toMatchObject({ version: 3, dirty: false, snapshot })
@@ -272,5 +272,5 @@ it('首次显式重置补取并缓存默认值，并发调用合并，失败后�
   expect(one).toEqual(two)
   await ensureDefaultConfig()
   expect(fixture.api).toHaveBeenCalledTimes(2)
-  expect(fixture.api).toHaveBeenLastCalledWith('/app/xtab/config')
+  expect(fixture.api).toHaveBeenLastCalledWith('/xtab/config')
 })

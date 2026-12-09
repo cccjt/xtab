@@ -28,8 +28,8 @@
 
 | 方法与路径 | 请求 | 响应 data |
 | --- | --- | --- |
-| `GET /app/xtab/config` | 无参数，不需要登录 | `{version:string,desktop:Desktop,catalog:CatalogItem[],wallhaven:object,client:string}` |
-| `GET /app/xtab/catalog` | 无参数，不需要登录 | `{version:string,catalog:CatalogItem[],wallhaven:object}` |
+| `GET /xtab/config` | 无参数，不需要登录 | `{version:string,desktop:Desktop,catalog:CatalogItem[],wallhaven:object,client:string}` |
+| `GET /xtab/catalog` | 无参数，不需要登录 | `{version:string,catalog:CatalogItem[],wallhaven:object}` |
 
 本机配置已有内容时，如缺组件资料缓存，只调用 `/catalog`，不读取默认桌面。本机配置仍是未编辑骨架、或用户显式恢复默认布局/重置图标时，才按需调用 `/config`；成功前保留当前配置。
 
@@ -37,9 +37,9 @@
 
 - `desktop`：完整 v2 默认桌面，用于首次启动、恢复默认布局和重置图标，结构与下方桌面接口一致，按同一套规则校验。管理员（环境账号）登录 xTab 后保存的桌面优先作为该值，只保留外观与分组，便签、待办、天气城市等个人内容和本机壁纸地址会被剔除；管理员尚未保存时使用服务端内置或挂载目录中的默认文件。
 - `catalog`：组件库目录，每项为 `{id,component,name,description,category,size,kind}`；`size` 形如 `2x2`，`id` 对应客户端内置的实现源码。目录只描述元数据，不下发脚本源码。
-- `wallhaven`：Wallhaven 榜单快照，结构与 `/app/xtab/widgets/wallpapers/wallhaven/list` 的响应一致，仅在上游不可达时用于兜底。
+- `wallhaven`：Wallhaven 榜单快照，结构与 `/xtab/widgets/wallpapers/wallhaven/list` 的响应一致，仅在上游不可达时用于兜底。
 - 响应应带 `Cache-Control: no-store`；任一字段缺失或不合法时客户端按“配置未就绪”处理，先展示只有时间和搜索框的骨架桌面并允许手动重试，不使用任何内置默认数据。
-- 服务端实现建议把这三个文件放在可挂载的持久化目录（本项目为 `/app/xtab/config`），存在同名文件时优先于镜像内置资源，便于运维改配置而不重新发版；文件损坏或缺失时回退内置版本。
+- 服务端实现建议把这三个文件放在可挂载的持久化目录（本项目为 `/xtab/config`），存在同名文件时优先于镜像内置资源，便于运维改配置而不重新发版；文件损坏或缺失时回退内置版本。
 
 ## 登录与退出
 
@@ -49,7 +49,7 @@
 | `POST /app/auth/sms/send` | `{phone:string}`，字段为密文 | `null` |
 | `POST /app/auth/sms/login` | `{phone:string,smsCode:string}`，每个字段分别加密 | 登录结果 |
 | `POST /app/auth/password-login` | `{username:string,password:string}`，每个字段分别加密 | 登录结果 |
-| `POST /app/xtab/auth/password-login` | 同上；xTab 客户端密码登录走这个入口 | 登录结果 |
+| `POST /xtab/auth/password-login` | 同上；xTab 客户端密码登录走这个入口 | 登录结果 |
 | `POST /app/auth/avatar` | `{avatar:string}`，携带 Bearer 令牌 | `null` |
 | `POST /app/auth/logout` | `{}`，携带 Bearer 令牌 | `null` |
 
@@ -57,7 +57,7 @@
 
 当前界面接受大陆 11 位手机号（`1[3-9]` 开头）、6 位短信验证码和最多 100 字符的密码。密码登录的 `username` 字段也是手机号。服务端负责输入校验、短信发送限流、验证码校验及一次性消费。短信验证成功后，未注册手机号创建账号，已注册手机号返回已有账号；密码登录不自动注册。
 
-xTab 的密码登录单独走 `POST /app/xtab/auth/password-login`，来源标定为 xTab：普通用户正常登录，环境管理员也能在这里登录以维护默认初始化配置；PC 客户端 / 手机 App 的管理员限制不变。管理员用户名不是手机号，登录表单允许 3–32 位字母数字下划线账号。
+xTab 的密码登录单独走 `POST /xtab/auth/password-login`，来源标定为 xTab：普通用户正常登录，环境管理员也能在这里登录以维护默认初始化配置；PC 客户端 / 手机 App 的管理员限制不变。管理员用户名不是手机号，登录表单允许 3–32 位字母数字下划线账号。
 
 登录结果示例（外层仍需 `code/message/data`）：
 
@@ -91,7 +91,7 @@ xTab 的密码登录单独走 `POST /app/xtab/auth/password-login`，来源标�
 
 两个接口均需要登录。
 
-### GET /app/xtab/desktop
+### GET /xtab/desktop
 
 返回 `{revision:number,schemaVersion:2,snapshot:Desktop,updatedAt:string|null}`。用户记录不存在或历史快照为空时返回 `revision=0/snapshot=null`，不自动创建默认副本；客户端登录后若本机有真实编辑就上传，没有编辑则保留本机默认配置。首次保存使用 `baseRevision=0` 插入 revision=1；历史空记录允许以当前行版本做一次 CAS 初始化。之后默认配置改变不会联动修改已保存用户。
 
@@ -101,7 +101,7 @@ xTab 的密码登录单独走 `POST /app/xtab/auth/password-login`，来源标�
 
 两个参数都匹配时返回 `{revision,schemaVersion,md5,unchanged:true,snapshot:null,updatedAt}`，省略快照正文；参数缺失、摘要不同或版本不同则返回完整快照及 `unchanged:false`。即使摘要相同，版本变化也需要完整响应，以保持冲突检测准确。客户端只在摘要和版本均与本地保存的云端基线一致时接受省略正文。旧服务端未返回 MD5 时继续按完整快照同步。
 
-### POST /app/xtab/desktop
+### POST /xtab/desktop
 
 请求为 `{baseRevision:number,schemaVersion:2,snapshot:Desktop}`。`baseRevision` 是客户端上次读取的云端版本；首次保存为 0。
 
@@ -139,9 +139,9 @@ interface Desktop {
 
 | 方法与路径 | 查询参数 | 响应 data |
 | --- | --- | --- |
-| `GET /app/xtab/widgets/weather/cities` | `q`：城市关键词，2–80 字符 | `{query,source,status,cities:City[]}`，最多 20 项 |
-| `GET /app/xtab/widgets/weather/location` | 无，由服务端解析当前请求 IP | `{status:"ok",source:"ip",city:City}`；无法定位时 `{status:"unavailable",city:null,message}`，响应须 `Cache-Control: no-store` |
-| `GET /app/xtab/widgets/weather` | `latitude`、`longitude`：有效经纬度 | 天气对象 |
+| `GET /xtab/widgets/weather/cities` | `q`：城市关键词，2–80 字符 | `{query,source,status,cities:City[]}`，最多 20 项 |
+| `GET /xtab/widgets/weather/location` | 无，由服务端解析当前请求 IP | `{status:"ok",source:"ip",city:City}`；无法定位时 `{status:"unavailable",city:null,message}`，响应须 `Cache-Control: no-store` |
+| `GET /xtab/widgets/weather` | `latitude`、`longitude`：有效经纬度 | 天气对象 |
 
 `City` 字段：`id`、`name`、`admin1`、`country`、`countryCode`、`latitude`、`longitude`、`timezone`。名称和时区是字符串，经纬度是有限数字；时区使用 IANA 名称，例如 `Asia/Shanghai`。
 
@@ -161,14 +161,14 @@ interface Desktop {
 
 | 方法与路径 | 查询参数 | 响应 data |
 | --- | --- | --- |
-| `GET /app/xtab/widgets/exchange/rates` | `base`：基准币种；`symbols`：逗号分隔币种 | `{base,date,rates,source,status,updatedAt,refreshAfterSeconds}` |
-| `GET /app/xtab/widgets/exchange/history` | `base,currency,days`，days 为 1–366 | `{base,currency,source,status,updatedAt,resolution:"daily",points:[{timestamp,rate}]}` |
+| `GET /xtab/widgets/exchange/rates` | `base`：基准币种；`symbols`：逗号分隔币种 | `{base,date,rates,source,status,updatedAt,refreshAfterSeconds}` |
+| `GET /xtab/widgets/exchange/history` | `base,currency,days`，days 为 1–366 | `{base,currency,source,status,updatedAt,resolution:"daily",points:[{timestamp,rate}]}` |
 
 币种使用大写代码。`rates` 为币种到正数汇率的映射，例如 `{"USD":0.14}`；含义是 **1 单位 base 可兑换多少目标货币**。历史 `rate` 也使用同一方向；客户端负责按组件需要反向展示。`date` 为实际数据日期，`updatedAt` 为取数时间。当前组件展示每日参考汇率，不将其标成实时交易报价或小时走势。
 
 ### 英语词典
 
-`GET /app/xtab/widgets/dictionary?word=hello`，word 接受最多 60 字符的英语单词及连接符。响应 data 是数组：
+`GET /xtab/widgets/dictionary?word=hello`，word 接受最多 60 字符的英语单词及连接符。响应 data 是数组：
 
 ```json
 [
@@ -196,18 +196,18 @@ interface Desktop {
 
 ### 名画
 
-`GET /app/xtab/widgets/artworks` 返回 `{source,status,updatedAt,items:Artwork[]}`。
+`GET /xtab/widgets/artworks` 返回 `{source,status,updatedAt,items:Artwork[]}`。
 
 `Artwork` 字段：`id`、`title`、`artist`、`date`、`medium`、`collection`、`credit`、`license`、`licenseURL`、`sourceURL`、`apiURL`、`image`。文字字段使用字符串，`id` 为稳定的数字标识（图片路径白名单仅接受数字 ID）。当前组件按公有领域藏品展示，服务端应提供对应真实授权及来源。
 
-`image` 为自有 API 的相对路径，例如 `/app/xtab/widgets/artworks/435882/image`。对应 `GET /app/xtab/widgets/artworks/{id}/image` 返回 `image/jpeg` 二进制，不包装 JSON，也不重定向到第三方域名。未找到图片返回 404。前端目前将未知图片宽高保持为 `null`。
+`image` 为自有 API 的相对路径，例如 `/xtab/widgets/artworks/435882/image`。对应 `GET /xtab/widgets/artworks/{id}/image` 返回 `image/jpeg` 二进制，不包装 JSON，也不重定向到第三方域名。未找到图片返回 404。前端目前将未知图片宽高保持为 `null`。
 
 ### 热搜
 
 | 方法与路径 | 查询参数 | 响应 data |
 | --- | --- | --- |
-| `GET /app/xtab/widgets/hot/categories` | 无 | `{status:"ok",data:Board[]}` |
-| `GET /app/xtab/widgets/hot/list` | `id`：榜单 ID；`size`：1–50，默认 50 | `{status,data:HotItem[],message,updatedAt,sourceUrl,refreshAfterSeconds}` |
+| `GET /xtab/widgets/hot/categories` | 无 | `{status:"ok",data:Board[]}` |
+| `GET /xtab/widgets/hot/list` | `id`：榜单 ID；`size`：1–50，默认 50 | `{status,data:HotItem[],message,updatedAt,sourceUrl,refreshAfterSeconds}` |
 
 这里的 `data` 数组在业务对象内部，完整响应为 `{"code":200,"message":"成功","data":{"status":"ok","data":[...]}}`，不要少解包或多解包一层。
 
@@ -223,9 +223,9 @@ interface Desktop {
 
 | 方法与路径 | 查询参数 | 说明 |
 | --- | --- | --- |
-| `GET /app/xtab/widgets/wallpapers/bing/list` | `page`、`size` | 必应官方每日图，只有最近 8 天，不伪造历史分页 |
-| `GET /app/xtab/widgets/wallpapers/bing/today` | 无 | 今日必应壁纸与版权信息 |
-| `GET /app/xtab/widgets/wallpapers/wallhaven/list` | `page`、`size`、`category`、`sort`、`seed` | Wallhaven 公开 SFW 榜单，固定 `purity=100`；分类为 4k/landscape/nature/anime/minimal/pattern/cosplay |
+| `GET /xtab/widgets/wallpapers/bing/list` | `page`、`size` | 必应官方每日图，只有最近 8 天，不伪造历史分页 |
+| `GET /xtab/widgets/wallpapers/bing/today` | 无 | 今日必应壁纸与版权信息 |
+| `GET /xtab/widgets/wallpapers/wallhaven/list` | `page`、`size`、`category`、`sort`、`seed` | Wallhaven 公开 SFW 榜单，固定 `purity=100`；分类为 4k/landscape/nature/anime/minimal/pattern/cosplay |
 
 第三方图片只允许 `www.bing.com`、`cn.bing.com` 的 `/th` 路径和 `w.wallhaven.cc`、`th.wallhaven.cc` 的 `/full`、`/lg`、`/orig`、`/small` 路径；服务端不代理任意 URL，也不跟随跳转。
 
@@ -233,13 +233,13 @@ interface Desktop {
 
 | 方法与路径 | 请求 | 响应 data |
 | --- | --- | --- |
-| `GET /app/xtab/wallpapers/mine` | 无 | `{items:[{id,url,thumb,name,createdAt}]}`，当前账号上传的自定义壁纸 |
-| `POST /app/xtab/wallpapers/upload` | multipart：`file`，可选 `name`，最多 20 MB，JPG/PNG/WebP/GIF/AVIF | `{id,url,thumb,name,type}` |
-| `POST /app/xtab/wallpapers/mine/delete` | `{id}` | 删除本人自定义壁纸及收藏引用 |
-| `GET /app/xtab/wallpapers/favorites` | 查询 `page`、`size` | iTab 列表协议 `{data:[{_id,type,raw,thumb,name,source}],count}` |
-| `POST /app/xtab/wallpapers/favorites` | `{source,id,name,type,raw,thumb}`；`source` 为 custom/bing/wallhaven/color | 收藏重复时幂等返回；线上壁纸由服务端下载原图到自有存储，纯色只保存渐变 |
-| `POST /app/xtab/wallpapers/favorites/delete` | `{id}` | 取消收藏 |
-| `GET /app/xtab/wallpapers/images/{id}` | 无，公开 | 图片二进制；`id` 为 32 位不可枚举公开 ID，不返回存储对象名，也不接受令牌参数 |
+| `GET /xtab/wallpapers/mine` | 无 | `{items:[{id,url,thumb,name,createdAt}]}`，当前账号上传的自定义壁纸 |
+| `POST /xtab/wallpapers/upload` | multipart：`file`，可选 `name`，最多 20 MB，JPG/PNG/WebP/GIF/AVIF | `{id,url,thumb,name,type}` |
+| `POST /xtab/wallpapers/mine/delete` | `{id}` | 删除本人自定义壁纸及收藏引用 |
+| `GET /xtab/wallpapers/favorites` | 查询 `page`、`size` | iTab 列表协议 `{data:[{_id,type,raw,thumb,name,source}],count}` |
+| `POST /xtab/wallpapers/favorites` | `{source,id,name,type,raw,thumb}`；`source` 为 custom/bing/wallhaven/color | 收藏重复时幂等返回；线上壁纸由服务端下载原图到自有存储，纯色只保存渐变 |
+| `POST /xtab/wallpapers/favorites/delete` | `{id}` | 取消收藏 |
+| `GET /xtab/wallpapers/images/{id}` | 无，公开 | 图片二进制；`id` 为 32 位不可枚举公开 ID，不返回存储对象名，也不接受令牌参数 |
 
 自定义图片写入现有存储后端（阿里云 OSS / 本地磁盘 / 百度网盘），服务端记录写入时的存储快照，切换存储后仍按原后端读取。图片接口不要求登录，因此不得把个人图片当作访问控制对象；ID 只用于降低枚举概率。删除自定义壁纸会同时删除引用它的收藏记录。收藏原图和自定义图片都受 20 MB 上限，收藏的第三方地址只接受上述固定主机。该接口不新增独立文件系统、不写 Redis，也不返回对象存储 key。
 
@@ -272,7 +272,7 @@ interface Desktop {
 
 认证沿用 Bearer 令牌，用户身份只能由服务端确定，接口不接受用户 ID、磁盘路径或客户端指定文件名。响应 `Cache-Control: no-store`。此接口的版本和 MD5 与桌面配置完全独立。
 
-### GET /app/xtab/notes
+### GET /xtab/notes
 
 可选查询参数：`knownRevision`、`knownMd5`。完整响应：
 
@@ -282,7 +282,7 @@ interface Desktop {
 
 空账户返回 `revision:0, notes:[], md5:null, updatedAt:null`。已知版本和摘要均一致时返回 `unchanged:true, notes:null`，其余字段保留；不一致必须返回完整集合。读取故障、损坏索引或缺失正文文件返回错误，不能伪装为空集合。
 
-### POST /app/xtab/notes
+### POST /xtab/notes
 
 请求 `{baseRevision:number,notes:Note[]}`，成功响应与完整读取相同，新版本必须为 `baseRevision+1`。版本不匹配返回 HTTP 409，不能无条件覆盖。保存回执中的正文必须与提交一致。当前接口按集合提交；每篇在服务端保存为独立 JSON 文件，包含正文和元数据，未变化的文件可以复用。
 
@@ -295,7 +295,7 @@ interface Desktop {
 
 ### Picsum 摄影图库
 
-`GET /app/xtab/widgets/wallpapers/picsum/list?page=1&size=24`，公开接口，无需登录。页码限制 1–1000，size 限制 1–100。响应 data 为 `{status:"ok",data:[{_id,raw,thumb,name,type:1}],page,hasMore}`，没有虚构的总数。满页可继续请求，空页结束；上游错误返回失败，不作为空图库缓存。
+`GET /xtab/widgets/wallpapers/picsum/list?page=1&size=24`，公开接口，无需登录。页码限制 1–1000，size 限制 1–100。响应 data 为 `{status:"ok",data:[{_id,raw,thumb,name,type:1}],page,hasMore}`，没有虚构的总数。满页可继续请求，空页结束；上游错误返回失败，不作为空图库缓存。
 
 客户端可以匿名直接调用 `https://picsum.photos/v2/list`（支持 CORS），失败再调用此接口。图片固定到 `/id/{id}/{width}/{height}`；保留作者名，不提供随机切换。相同分页结果缓存五分钟，并合并并发请求。
 

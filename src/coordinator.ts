@@ -239,7 +239,7 @@ async function synchronize(ctx: Awaited<ReturnType<typeof context>>, choice?: 'l
     !login && !desktopChoice && d.cloudMd5 && d.notesSync?.initialized
       ? { knownMd5: d.cloudMd5, knownRevision: String(d.baseRevision) }
       : undefined
-  const call = (body?: unknown, params?: Record<string, string>) => api<Remote>('/app/xtab/desktop', ctx.session!.token, body, params)
+  const call = (body?: unknown, params?: Record<string, string>) => api<Remote>('/xtab/desktop', ctx.session!.token, body, params)
   let notesAttempted = false
   try {
     const remote = remoteValid(await call(undefined, query), d),
@@ -313,7 +313,7 @@ async function synchronize(ctx: Awaited<ReturnType<typeof context>>, choice?: 'l
     d.error = d.authExpired ? '登录已过期，请重新登录' : e instanceof Error ? e.message : '同步失败'
     if (e instanceof ApiError && e.status === 409) {
       try {
-        d.conflict = remoteValid(await api<Remote>('/app/xtab/desktop', ctx.session.token))
+        d.conflict = remoteValid(await api<Remote>('/xtab/desktop', ctx.session.token))
       } catch {
         /* 下次同步重试读取冲突版本。 */
       }

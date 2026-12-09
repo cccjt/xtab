@@ -53,7 +53,7 @@ export async function picsumList(page: number, size: number): Promise<PicsumPage
         link = response.headers.get('Link')
       result = { status: 'ok', data, page: current, hasMore: link !== null ? /rel="?next"?/.test(link) : rows.length === limit }
     } catch {
-      result = await api<PicsumPage>('/app/xtab/widgets/wallpapers/picsum/list', undefined, undefined, {
+      result = await api<PicsumPage>('/xtab/widgets/wallpapers/picsum/list', undefined, undefined, {
         page: String(current),
         size: String(limit),
       })

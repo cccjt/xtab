@@ -8,9 +8,9 @@ import { patchItabTopsearch } from '../tools/patch-itab-topsearch.mjs'
 import { nativeWidgetRoute } from '../src/native-widget-service'
 
 it('热搜路由只转发榜单标识与数量，不接受上游网址', () => {
-  expect(nativeWidgetRoute('/api/top/category')).toEqual({ path: '/app/xtab/widgets/hot/categories', query: {} })
+  expect(nativeWidgetRoute('/api/top/category')).toEqual({ path: '/xtab/widgets/hot/categories', query: {} })
   expect(nativeWidgetRoute('/api/top/list?id=Jb0vmloB1G&size=20&url=https://evil.example')).toEqual({
-    path: '/app/xtab/widgets/hot/list',
+    path: '/xtab/widgets/hot/list',
     query: { id: 'Jb0vmloB1G', size: '20' },
   })
 })

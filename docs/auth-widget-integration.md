@@ -8,7 +8,7 @@
 
 ## 组件与实际检查
 
-2026-12-05 已只读请求线上 `https://api.ycwlsoft.com/app/xtab/widgets`：城市、七日天气、参考汇率、汇率历史、英语词典、名画均返回 HTTP 200 / code 200。前端真实适配器已将天气、汇率及名画数据交给原生消费方校验通过，名画图片为有效 JPEG。空气质量及小时交易行情仍明确不可用。
+2026-12-05 已只读请求线上 `https://api.ycwlsoft.com/xtab/widgets`：城市、七日天气、参考汇率、汇率历史、英语词典、名画均返回 HTTP 200 / code 200。前端真实适配器已将天气、汇率及名画数据交给原生消费方校验通过，名画图片为有效 JPEG。空气质量及小时交易行情仍明确不可用。
 
 发现并修正词典协议缺口：原生组件的例句选择器要求授权与来源，而旧后端剔除了这些字段。后端现保留 `license` 和 `sourceUrls`，来源仅允许 Wiktionary、Creative Commons、Dictionary API 的 HTTPS 地址，不转接音频；独立 Java 实例的新响应已通过前端例句消费校验。官方接口说明：[Free Dictionary API](https://dictionaryapi.dev/)。
 
@@ -16,7 +16,7 @@
 
 ## 跨域与待发布项
 
-检查时线上 `https://xtab.ycwlsoft.com` 的登录 OPTIONS 预检返回 403。后端新增仅适用于 `/app/auth/**`、`/app/xtab/**` 的限定来源规则：正式 xTab 域名，以及 localhost / 127.0.0.1 的 5173、5174、5175 预览端口；保留原有来源及鉴权，不扩大全局其他业务路由。可通过 `home.cors.xtab-origins` 覆盖。
+检查时线上 `https://xtab.ycwlsoft.com` 的登录 OPTIONS 预检返回 403。后端新增仅适用于 `/app/auth/**`、`/xtab/**` 的限定来源规则：正式 xTab 域名，以及 localhost / 127.0.0.1 的 5173、5174、5175 预览端口；保留原有来源及鉴权，不扩大全局其他业务路由。可通过 `home.cors.xtab-origins` 覆盖。
 
 新规则已用真实 Spring CORS 配置校验：指定来源通过，任意外站和其他业务路由拒绝。**代码尚未发布到生产，网页跨域及词典修复须发布后生效。** 本轮未发送真实短信、创建用户、提交真实密码，也未启动连接生产库的 Spring 应用。真实短信注册 / 登录及多设备同步验收需要用户操作。
 

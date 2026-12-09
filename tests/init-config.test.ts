@@ -52,7 +52,7 @@ describe.skipIf(!hasBackendResources)('初始化配置', () => {
     vi.resetModules()
     const { fetchInitConfig: load } = await import('../src/init-config')
     const value = await load()
-    expect(api).toHaveBeenCalledWith('/app/xtab/config')
+    expect(api).toHaveBeenCalledWith('/xtab/config')
     expect(value.desktop.navConfig.length).toBe(6)
   })
 })

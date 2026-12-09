@@ -14,7 +14,7 @@
 
 ## 官方接口
 
-| 功能 | Java 路径（前缀 /app/xtab/widgets） | 实际状态 |
+| 功能 | Java 路径（前缀 /xtab/widgets） | 实际状态 |
 | --- | --- | --- |
 | 城市、天气 | /weather/cities、/weather | Open-Meteo 实网通过；没有 AQI 的字段明确缺失 |
 | 汇率、历史 | /exchange/rates、/exchange/history | Frankfurter 实网通过，日参考汇率；前端适配报价方向和时间，不提供小时交易行情 |

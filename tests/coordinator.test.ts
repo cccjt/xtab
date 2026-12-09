@@ -22,7 +22,7 @@ vi.mock('../src/storage', async (importOriginal) => ({
 }))
 vi.mock('../src/auth', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  api: (...args: unknown[]) => (args[0] === '/app/xtab/notes' ? fixtures.notesApi(...args) : fixtures.api(...args)),
+  api: (...args: unknown[]) => (args[0] === '/xtab/notes' ? fixtures.notesApi(...args) : fixtures.api(...args)),
   login: fixtures.login,
 }))
 /** 初始化配置已在本地缓存，协调器不会为这些用例额外请求配置接口。 */
@@ -107,7 +107,7 @@ describe('后台协调器', () => {
     expect((await dispatch({ type: 'load', localOnly: true })).document.seed).toBe(true)
     expect(fixtures.api).not.toHaveBeenCalled()
     await dispatch({ type: 'load', startup: true })
-    expect(fixtures.api).toHaveBeenCalledWith('/app/xtab/config')
+    expect(fixtures.api).toHaveBeenCalledWith('/xtab/config')
   })
   it('只改备忘录在 3 秒后只提交独立接口', async () => {
     session()
@@ -366,7 +366,7 @@ describe('后台协调器', () => {
     await dispatch({ type: 'save', key: initial.key, version: initial.document.version, desktop: edited })
     fixtures.login.mockResolvedValue({ token: 'test-only', profile: { userId: '42' } })
     fixtures.api.mockImplementation(async (path: string, _token: string, body?: { snapshot?: ReturnType<typeof createDesktop> }) => {
-      if (path === '/app/xtab/desktop')
+      if (path === '/xtab/desktop')
         return body
           ? { baseRevision: body.snapshot ? 1 : 0, revision: 1, schemaVersion: 2, snapshot: body.snapshot }
           : { revision: 0, schemaVersion: 2, snapshot: null }
@@ -376,7 +376,7 @@ describe('后台协调器', () => {
     expect(state.document.snapshot.navConfig[0].name).toBe('本机编辑')
     expect(state.document.dirty).toBe(false)
     expect(state.document.baseRevision).toBe(1)
-    const upload = fixtures.api.mock.calls.find(([path, _token, body]) => path === '/app/xtab/desktop' && body)
+    const upload = fixtures.api.mock.calls.find(([path, _token, body]) => path === '/xtab/desktop' && body)
     expect(upload![2].snapshot.navConfig[0].name).toBe('本机编辑')
   })
   it('登录时云端没有配置且本机未编辑，不上传默认配置也不报错', async () => {
@@ -384,13 +384,13 @@ describe('后台协调器', () => {
     await dispatch({ type: 'load' })
     fixtures.login.mockResolvedValue({ token: 'test-only', profile: { userId: '42' } })
     fixtures.api.mockImplementation(async (path: string) => {
-      if (path === '/app/xtab/desktop') return { revision: 0, schemaVersion: 2, snapshot: null }
+      if (path === '/xtab/desktop') return { revision: 0, schemaVersion: 2, snapshot: null }
       throw Error(path)
     })
     const state = await dispatch({ type: 'login' })
     expect(state.document.dirty).toBe(false)
     expect(state.document.error).toBeUndefined()
-    expect(fixtures.api.mock.calls.some(([path, _token, body]) => path === '/app/xtab/desktop' && body)).toBe(false)
+    expect(fixtures.api.mock.calls.some(([path, _token, body]) => path === '/xtab/desktop' && body)).toBe(false)
   })
   it('登录时云端已有配置则覆盖本机并保留恢复副本', async () => {
     const { dispatch } = await import('../src/coordinator')
@@ -402,14 +402,14 @@ describe('后台协调器', () => {
     cloud.navConfig[0].name = '云端配置'
     fixtures.login.mockResolvedValue({ token: 'test-only', profile: { userId: '42' } })
     fixtures.api.mockImplementation(async (path: string) => {
-      if (path === '/app/xtab/desktop') return { revision: 1, schemaVersion: 2, snapshot: cloud }
+      if (path === '/xtab/desktop') return { revision: 1, schemaVersion: 2, snapshot: cloud }
       throw Error(path)
     })
     const state = await dispatch({ type: 'login' })
     expect(state.document.snapshot.navConfig[0].name).toBe('云端配置')
     expect(state.document.dirty).toBe(false)
     expect(state.document.backup?.navConfig[0].name).toBe('本机编辑')
-    expect(fixtures.api.mock.calls.some(([path, _token, body]) => path === '/app/xtab/desktop' && body)).toBe(false)
+    expect(fixtures.api.mock.calls.some(([path, _token, body]) => path === '/xtab/desktop' && body)).toBe(false)
   })
   it('登录时云端有便签才覆盖本机便签，云端为空则保留并上传本机便签', async () => {
     const { dispatch } = await import('../src/coordinator')
@@ -421,7 +421,7 @@ describe('后台协调器', () => {
     const cloud = createDesktop()
     cloud.navConfig[0].name = '云端配置'
     fixtures.api.mockImplementation(async (path: string) => {
-      if (path === '/app/xtab/desktop') return { revision: 1, schemaVersion: 2, snapshot: cloud }
+      if (path === '/xtab/desktop') return { revision: 1, schemaVersion: 2, snapshot: cloud }
       throw Error(path)
     })
     fixtures.notesApi.mockImplementation(async (_path: string, _token: string, body?: { notes: unknown[] }) =>
@@ -441,7 +441,7 @@ describe('后台协调器', () => {
     )
     const kept = await dispatch({ type: 'login' })
     expect(kept.document.snapshot.notes).toEqual([{ id: 'local-2', title: '保留', content: '保留正文' }])
-    const pushed = fixtures.notesApi.mock.calls.find(([path, _token, body]) => path === '/app/xtab/notes' && body)
+    const pushed = fixtures.notesApi.mock.calls.find(([path, _token, body]) => path === '/xtab/notes' && body)
     expect(pushed![2].notes).toEqual([{ id: 'local-2', title: '保留', content: '保留正文' }])
   })
   it('升级时把当前账号旧分区迁移为唯一本机配置并删除旧键', async () => {
@@ -605,7 +605,7 @@ describe('后台协调器', () => {
     const first = await dispatch({ type: 'load', startup: true })
     expect(first.document.snapshot.navConfig.map((group) => group.name)).toEqual(['主页'])
     expect(first.init?.ready).toBe(false)
-    expect(fixtures.api).toHaveBeenCalledWith('/app/xtab/config')
+    expect(fixtures.api).toHaveBeenCalledWith('/xtab/config')
     release(config)
     await vi.waitFor(async () => expect(await readInitConfig()).toBeTruthy())
     const second = await dispatch({ type: 'load' })

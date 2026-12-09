@@ -10,7 +10,7 @@ const ORIGIN = 'https://api.ycwlsoft.com'
 /** 后端只返回自有图片相对路径，iframe 需要绝对地址才能显示。 */
 function absolute(path: unknown): string {
   if (typeof path !== 'string') return ''
-  return path.startsWith('/app/xtab/wallpapers/') ? ORIGIN + path : path
+  return path.startsWith('/xtab/wallpapers/') ? ORIGIN + path : path
 }
 /** 收藏列表中的渐变保持原样，图片地址统一补全自有域名。 */
 function normalize(item: Record<string, unknown>): Record<string, unknown> {
@@ -50,7 +50,7 @@ function fingerprint(): string {
 async function officialTicket(): Promise<string> {
   if (officialTicketCache && officialTicketCache.expiresAt > Date.now()) return officialTicketCache.value
   if (!officialTicketPending) {
-    officialTicketPending = api<{ ticket: string; expires: number }>('/app/xtab/wallpapers/official/ticket', undefined, {
+    officialTicketPending = api<{ ticket: string; expires: number }>('/xtab/wallpapers/official/ticket', undefined, {
       fingerprint: fingerprint(),
     })
       .then((result) => {
@@ -80,11 +80,11 @@ async function officialRequest<T>(path: string, query: Record<string, string>): 
 }
 /** 拉取官方壁纸列表，复用匿名票据的刷新策略。 */
 async function officialList(query: Record<string, string>): Promise<{ data?: Record<string, unknown>[]; count?: number }> {
-  return officialRequest('/app/xtab/wallpapers/official/list', query)
+  return officialRequest('/xtab/wallpapers/official/list', query)
 }
 /** 按 ID 换取新的资源签名；桌面里保存的地址十分钟后失效，重新打开时用它续期。 */
 async function officialResolve(id: string): Promise<{ url?: string; thumb?: string }> {
-  return officialRequest('/app/xtab/wallpapers/official/resolve', { id })
+  return officialRequest('/xtab/wallpapers/official/resolve', { id })
 }
 function page(value: unknown, fallback = 1): string {
   const n = Number(value)
@@ -103,7 +103,7 @@ export async function wallpaperService(params: Record<string, unknown> | undefin
     action = text(p.action, 30)
   if (action === 'picsum') return picsumList(Number(page(p.page)), Number(size(p.size, 24)))
   if (action === 'bing')
-    return api('/app/xtab/widgets/wallpapers/bing/list', undefined, undefined, { page: page(p.page), size: size(p.size, 16) })
+    return api('/xtab/widgets/wallpapers/bing/list', undefined, undefined, { page: page(p.page), size: size(p.size, 16) })
   // 官方壁纸：需匿名票据；后端返回的资源地址已带短时签名，这里只补全自有域名。
   if (action === 'official') {
     const result = await officialList({ page: page(p.page), size: size(p.size, 24) })
@@ -120,7 +120,7 @@ export async function wallpaperService(params: Record<string, unknown> | undefin
   // 权限查询允许访客访问；已登录时携带会话，由后端判断是否管理员。
   if (action === 'officialPermission') {
     const session = await readStore<WallpaperSession | null>('session')
-    return api('/app/xtab/wallpapers/official/permission', session?.token)
+    return api('/xtab/wallpapers/official/permission', session?.token)
   }
   // 已保存的官方壁纸只有十分钟签名；渲染前按 ID 续期，返回补全域名的绝对地址。
   if (action === 'officialResolve') {
@@ -132,7 +132,7 @@ export async function wallpaperService(params: Record<string, unknown> | undefin
   if (action === 'officialDelete') {
     const id = text(p.id, 80)
     if (!/^[0-9a-f]{32}$/.test(id)) throw new ApiError('壁纸标识无效', 400)
-    return api('/app/xtab/wallpapers/official/delete', await token(), { id })
+    return api('/xtab/wallpapers/official/delete', await token(), { id })
   }
   if (action === 'officialUpdate') {
     const id = text(p.id, 80)
@@ -140,11 +140,11 @@ export async function wallpaperService(params: Record<string, unknown> | undefin
     const body: Record<string, unknown> = { id }
     if (typeof p.name === 'string') body.name = text(p.name, 120)
     if (p.sort !== undefined && Number.isFinite(Number(p.sort))) body.sort = Number(p.sort)
-    return api('/app/xtab/wallpapers/official/update', await token(), body)
+    return api('/xtab/wallpapers/official/update', await token(), body)
   }
-  if (action === 'bingToday') return api('/app/xtab/widgets/wallpapers/bing/today')
+  if (action === 'bingToday') return api('/xtab/widgets/wallpapers/bing/today')
   if (action === 'wallhaven')
-    return api('/app/xtab/widgets/wallpapers/wallhaven/list', undefined, undefined, {
+    return api('/xtab/widgets/wallpapers/wallhaven/list', undefined, undefined, {
       page: page(p.page),
       size: size(p.size, 24),
       category: text(p.category, 30),
@@ -152,17 +152,17 @@ export async function wallpaperService(params: Record<string, unknown> | undefin
       seed: text(p.seed, 9),
     })
   if (action === 'mine') {
-    const result = await api<{ items?: Record<string, unknown>[] }>('/app/xtab/wallpapers/mine', await token())
+    const result = await api<{ items?: Record<string, unknown>[] }>('/xtab/wallpapers/mine', await token())
     return { items: (result.items || []).map((item) => ({ ...item, url: absolute(item.url), thumb: absolute(item.thumb) })) }
   }
   if (action === 'deleteMine') {
     const id = text(p.id, 80)
     if (!/^[0-9a-f]{32}$/.test(id)) throw new ApiError('壁纸标识无效', 400)
-    return api('/app/xtab/wallpapers/mine/delete', await token(), { id })
+    return api('/xtab/wallpapers/mine/delete', await token(), { id })
   }
   if (action === 'favorites') {
     const result = await api<{ data?: Record<string, unknown>[]; count?: number }>(
-      '/app/xtab/wallpapers/favorites',
+      '/xtab/wallpapers/favorites',
       await token(),
       undefined,
       { page: page(p.page), size: size(p.size, 16) },
@@ -179,12 +179,12 @@ export async function wallpaperService(params: Record<string, unknown> | undefin
       thumb: text(p.thumb, 5000),
     }
     if (!['custom', 'bing', 'wallhaven', 'picsum', 'commons', 'color'].includes(body.source)) throw new ApiError('壁纸来源无效', 400)
-    return api('/app/xtab/wallpapers/favorites', await token(), body)
+    return api('/xtab/wallpapers/favorites', await token(), body)
   }
   if (action === 'unfavorite') {
     const id = text(p.id, 80)
     if (!id) throw new ApiError('收藏标识无效', 400)
-    return api('/app/xtab/wallpapers/favorites/delete', await token(), { id })
+    return api('/xtab/wallpapers/favorites/delete', await token(), { id })
   }
   throw new ApiError('不支持的壁纸操作', 400)
 }
@@ -198,7 +198,7 @@ export async function uploadWallpaper(file: File): Promise<{ id: string; url: st
   if (!session?.token) throw new ApiError('请先登录后上传壁纸', 401)
   const form = new FormData()
   form.append('file', file, file.name || 'wallpaper')
-  const response = await fetch(ORIGIN + '/app/xtab/wallpapers/upload', {
+  const response = await fetch(ORIGIN + '/xtab/wallpapers/upload', {
     method: 'POST',
     headers: { Authorization: `Bearer ${session.token}`, [CLIENT_HEADER]: clientChannel() },
     body: form,
@@ -226,7 +226,7 @@ export async function uploadOfficialWallpaper(
   form.append('file', file, file.name || 'wallpaper.mp4')
   if (name) form.append('name', String(name).slice(0, 120))
   if (cover instanceof File && cover.size > 0) form.append('cover', cover, cover.name || 'cover.jpg')
-  const response = await fetch(ORIGIN + '/app/xtab/wallpapers/official/upload', {
+  const response = await fetch(ORIGIN + '/xtab/wallpapers/official/upload', {
     method: 'POST',
     headers: { Authorization: `Bearer ${session.token}`, [CLIENT_HEADER]: clientChannel() },
     body: form,

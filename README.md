@@ -37,16 +37,16 @@ pnpm format:check
 
 ## 初始化与后端接口
 
-- 本机缓存为空时先显示只有时间和搜索框的骨架桌面，再读取公开 `GET /app/xtab/config`（默认桌面、33 个组件目录、壁纸快照）并缓存，失败时可点击重试，不覆盖已初始化桌面；恢复默认与重置图标也取缓存中的服务端配置。管理员登录 xTab 保存的桌面会剔除便签、待办、天气城市等个人内容及本机壁纸地址，成为所有新用户的默认值。服务端配置在 `ycwlsoft-java` 的 `xtab/src/main/resources/xtab/`，运行期挂载目录优先。
+- 本机缓存为空时先显示只有时间和搜索框的骨架桌面，再读取公开 `GET /xtab/config`（默认桌面、33 个组件目录、壁纸快照）并缓存，失败时可点击重试，不覆盖已初始化桌面；恢复默认与重置图标也取缓存中的服务端配置。管理员登录 xTab 保存的桌面会剔除便签、待办、天气城市等个人内容及本机壁纸地址，成为所有新用户的默认值。服务端配置在 `ycwlsoft-java` 的 `xtab/src/main/resources/xtab/`，运行期挂载目录优先。
 - 所有自有请求带 `X-XTab-Client`（`web`、`ext-chrome`、`ext-edge`、`ext-firefox` 等），仅用于展示与兼容判断，不参与鉴权。
 - 组件统一更新检查默认 6 小时错峰、离线退避并校验签名清单；生产公钥未配置时检查器禁用，详见 [组件更新交付](docs/component-update-delivery.md)。
 
 | 能力 | 接口 |
 | --- | --- |
-| 初始化配置 | `GET /app/xtab/config`（公开，首次读取一次） |
-| 注册 / 登录 / 退出 | `POST /app/auth/initialize`、`/app/auth/sms/send`、`/app/auth/sms/login`、`/app/xtab/auth/password-login`、`/app/auth/logout` |
-| 桌面云同步 | `GET /app/xtab/desktop`、`POST /app/xtab/desktop` |
-| 内置组件数据 | 按需实现 `/app/xtab/widgets/*` |
+| 初始化配置 | `GET /xtab/config`（公开，首次读取一次） |
+| 注册 / 登录 / 退出 | `POST /app/auth/initialize`、`/app/auth/sms/send`、`/app/auth/sms/login`、`/xtab/auth/password-login`、`/app/auth/logout` |
+| 桌面云同步 | `GET /xtab/desktop`、`POST /xtab/desktop` |
+| 内置组件数据 | 按需实现 `/xtab/widgets/*` |
 | 壁纸库 | 公开源代理、自定义上传、收藏与图片接口 |
 | 服务器监控 | `GET /app/server/nodes`（需登录） |
 

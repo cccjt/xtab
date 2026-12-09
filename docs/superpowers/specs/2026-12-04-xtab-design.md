@@ -65,7 +65,7 @@
 
 ## 云同步协议（源码已实现，待部署）
 
-建议新增 `GET /app/xtab/desktop` 和 `POST /app/xtab/desktop`，均要求登录。数据按服务端当前用户隔离，不接受客户端指定 userId。
+建议新增 `GET /xtab/desktop` 和 `POST /xtab/desktop`，均要求登录。数据按服务端当前用户隔离，不接受客户端指定 userId。
 
 - GET 返回 `{ revision, schemaVersion, snapshot, updatedAt }`。未创建快照返回 revision=0、snapshot=null。
 - POST 接收 `{ baseRevision, schemaVersion, snapshot }`；在数据库按用户与 revision 原子更新，成功后 revision 加一。

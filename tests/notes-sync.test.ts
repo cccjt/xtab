@@ -26,7 +26,7 @@ it('首次迁移调用独立接口，成功后记录备忘录版本', async () =
   await syncNotes(d, 'test')
   expect(d.notesSync?.initialized).toBe(true)
   expect(d.notesSync?.dirty).toBe(false)
-  expect(mocks.api.mock.calls.map((c) => c[0])).toEqual(['/app/xtab/notes', '/app/xtab/notes'])
+  expect(mocks.api.mock.calls.map((c) => c[0])).toEqual(['/xtab/notes', '/xtab/notes'])
   expect(mocks.api.mock.calls[1][2].notes).toEqual([note()])
 })
 it('旧云端正文迁入空本地和空独立接口，不遗漏旧数据', async () => {

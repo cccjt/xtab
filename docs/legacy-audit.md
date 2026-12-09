@@ -28,7 +28,7 @@
 
 ## 新版后端调用关系
 
-`xtab-crx/src/auth.ts` 固定访问 `https://api.ycwlsoft.com`，Manifest 仅授予该后端域名访问权限。认证复用 `/app/auth/*`，同步经后台协调器请求 `GET/POST /app/xtab/desktop`。
+`xtab-crx/src/auth.ts` 固定访问 `https://api.ycwlsoft.com`，Manifest 仅授予该后端域名访问权限。认证复用 `/app/auth/*`，同步经后台协调器请求 `GET/POST /xtab/desktop`。
 
 Java 实现在 `ycwlsoft-java`：
 

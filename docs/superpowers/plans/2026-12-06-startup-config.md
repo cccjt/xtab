@@ -27,7 +27,7 @@
 ### Task 1: 后端初始化与组件资料接口
 
 **Files:** ycwlsoft-java/xtab 下 XtabDesktopServiceImpl、XtabConfigService/Impl、XtabConfigController；tools/VerifyXtabDesktopInitialization.java。
-**Interfaces:** GET /app/xtab/desktop 返回持久化用户快照；GET /app/xtab/catalog 返回 version/catalog/wallhaven，不包含 desktop。
+**Interfaces:** GET /xtab/desktop 返回持久化用户快照；GET /xtab/catalog 返回 version/catalog/wallhaven，不包含 desktop。
 - [x] 增加离线验证：空用户初始化、已有用户保留、默认深拷贝、并发插入、空记录 CAS。
 - [x] read 缺失时复制并验证默认桌面，依靠唯一索引和 CAS 保存；增加目录资料接口。
 - [x] Java 21 编译 xtab 依赖模块，运行初始化、默认配置、摘要验证。

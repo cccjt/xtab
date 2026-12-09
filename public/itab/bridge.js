@@ -45,7 +45,7 @@ function isolate(){
 }
 function schedule(){if(!ready)return;clearTimeout(timer);timer=setTimeout(capture,400);}
 // 官方壁纸地址带十分钟签名；桌面里保存的旧地址需要按 ID 续期，比较时忽略查询串。
-const officialMedia=/\/app\/xtab\/wallpapers\/official\/(?:media|cover)\/([0-9a-f]{32})/;
+const officialMedia=/\/xtab\/wallpapers\/official\/(?:media|cover)\/([0-9a-f]{32})/;
 /** 去掉官方壁纸地址的签名参数，避免每次续期都被当成用户编辑。 */
 function signatureFree(snapshot){
  const wallpaper=snapshot&&snapshot.baseConfig&&snapshot.baseConfig.wallpaper;

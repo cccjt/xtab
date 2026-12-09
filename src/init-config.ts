@@ -92,7 +92,7 @@ export async function readInitConfig(): Promise<InitConfig | undefined> {
 
 /** 只在本地缓存为空时请求固定公开接口，不携带账号令牌。 */
 export async function fetchInitConfig(): Promise<InitConfig> {
-  return normalizeInitConfig(await api<unknown>('/app/xtab/config'))
+  return normalizeInitConfig(await api<unknown>('/xtab/config'))
 }
 
 /** 写入缓存成功后才切换内存默认值，避免缓存失败却表现为已初始化。 */
@@ -116,7 +116,7 @@ export async function readRuntimeConfig(): Promise<RuntimeConfig | undefined> {
 
 /** 已有桌面或已登录时只补运行资料，不请求默认桌面。 */
 export async function fetchRuntimeConfig(): Promise<RuntimeConfig> {
-  return normalizeRuntimeConfig(await api<unknown>('/app/xtab/catalog'))
+  return normalizeRuntimeConfig(await api<unknown>('/xtab/catalog'))
 }
 
 /** 缓存只包含白名单运行资料，不接收随响应夹带的桌面数据。 */

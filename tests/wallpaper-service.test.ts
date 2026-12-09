@@ -21,20 +21,20 @@ it.each([true, false])('官方壁纸权限查询携带会话并保留服务端�
   vi.mocked(readStore).mockResolvedValue(session)
   vi.mocked(api).mockResolvedValue({ admin })
   await expect(wallpaperService({ action: 'officialPermission' })).resolves.toEqual({ admin })
-  expect(api).toHaveBeenCalledWith('/app/xtab/wallpapers/official/permission', session.token)
+  expect(api).toHaveBeenCalledWith('/xtab/wallpapers/official/permission', session.token)
 })
 it('访客可匿名查询官方壁纸权限，不触发登录错误', async () => {
   vi.mocked(readStore).mockResolvedValue(null)
   vi.mocked(api).mockResolvedValue({ admin: false })
   await expect(wallpaperService({ action: 'officialPermission' })).resolves.toEqual({ admin: false })
-  expect(api).toHaveBeenCalledWith('/app/xtab/wallpapers/official/permission', undefined)
+  expect(api).toHaveBeenCalledWith('/xtab/wallpapers/official/permission', undefined)
 })
 it('网页版壁纸列表只走自有公开接口', async () => {
   vi.mocked(api).mockResolvedValue({ data: [], count: 0 })
   await wallpaperService({ action: 'bing', page: 2, size: 120 })
-  expect(api).toHaveBeenCalledWith('/app/xtab/widgets/wallpapers/bing/list', undefined, undefined, { page: '2', size: '100' })
+  expect(api).toHaveBeenCalledWith('/xtab/widgets/wallpapers/bing/list', undefined, undefined, { page: '2', size: '100' })
   await wallpaperService({ action: 'wallhaven', page: 1, size: 24, category: 'landscape', sort: 'toplist', seed: '123' })
-  expect(api).toHaveBeenCalledWith('/app/xtab/widgets/wallpapers/wallhaven/list', undefined, undefined, {
+  expect(api).toHaveBeenCalledWith('/xtab/widgets/wallpapers/wallhaven/list', undefined, undefined, {
     page: '1',
     size: '24',
     category: 'landscape',
@@ -50,15 +50,15 @@ it('收藏图片地址补全自有域名并保持渐变', async () => {
       {
         _id: 'a',
         type: 1,
-        raw: '/app/xtab/wallpapers/images/0123456789abcdef0123456789abcdef',
-        thumb: '/app/xtab/wallpapers/images/0123456789abcdef0123456789abcdef',
+        raw: '/xtab/wallpapers/images/0123456789abcdef0123456789abcdef',
+        thumb: '/xtab/wallpapers/images/0123456789abcdef0123456789abcdef',
       },
       { _id: 'b', type: 3, raw: 'linear-gradient(0deg,#fff 0%,#000 100%)', thumb: 'linear-gradient(0deg,#fff 0%,#000 100%)' },
     ],
   })
   const result: any = await wallpaperService({ action: 'favorites', page: 1, size: 16 })
-  expect(api).toHaveBeenCalledWith('/app/xtab/wallpapers/favorites', 'secret', undefined, { page: '1', size: '16' })
-  expect(result.data[0].raw).toBe('https://api.ycwlsoft.com/app/xtab/wallpapers/images/0123456789abcdef0123456789abcdef')
+  expect(api).toHaveBeenCalledWith('/xtab/wallpapers/favorites', 'secret', undefined, { page: '1', size: '16' })
+  expect(result.data[0].raw).toBe('https://api.ycwlsoft.com/xtab/wallpapers/images/0123456789abcdef0123456789abcdef')
   expect(result.data[1].raw).toBe('linear-gradient(0deg,#fff 0%,#000 100%)')
 })
 it('收藏与自定义列表都要求登录并拒绝未知来源', async () => {
@@ -75,7 +75,7 @@ it('收藏与自定义列表都要求登录并拒绝未知来源', async () => {
     raw: 'https://w.wallhaven.cc/full/ab/wallhaven-abcd.jpg',
     thumb: 'https://th.wallhaven.cc/lg/ab/ab.jpg',
   })
-  expect(api).toHaveBeenCalledWith('/app/xtab/wallpapers/favorites', 'secret', {
+  expect(api).toHaveBeenCalledWith('/xtab/wallpapers/favorites', 'secret', {
     source: 'wallhaven',
     id: '',
     name: '壁纸',
@@ -92,7 +92,7 @@ it('自定义壁纸上传使用 multipart 且不把令牌写进表单', async ()
         code: 200,
         data: {
           id: '0123456789abcdef0123456789abcdef',
-          url: '/app/xtab/wallpapers/images/0123456789abcdef0123456789abcdef',
+          url: '/xtab/wallpapers/images/0123456789abcdef0123456789abcdef',
           name: '自定义壁纸',
         },
       }),
@@ -101,9 +101,9 @@ it('自定义壁纸上传使用 multipart 且不把令牌写进表单', async ()
   vi.stubGlobal('fetch', request)
   const file = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xdb])], 'wallpaper.jpg', { type: 'image/jpeg' })
   const result = await uploadWallpaper(file)
-  expect(result.url).toBe('https://api.ycwlsoft.com/app/xtab/wallpapers/images/0123456789abcdef0123456789abcdef')
+  expect(result.url).toBe('https://api.ycwlsoft.com/xtab/wallpapers/images/0123456789abcdef0123456789abcdef')
   const [url, options] = request.mock.calls[0]
-  expect(url).toBe('https://api.ycwlsoft.com/app/xtab/wallpapers/upload')
+  expect(url).toBe('https://api.ycwlsoft.com/xtab/wallpapers/upload')
   expect(options.headers).toEqual({ Authorization: 'Bearer secret', 'X-XTab-Client': 'web' })
   expect(options.body).toBeInstanceOf(FormData)
 })
@@ -113,7 +113,7 @@ it('Picsum 收藏发送到自有后端', async () => {
   vi.mocked(api).mockResolvedValue({ msg: '收藏成功' })
   await wallpaperService({ action: 'favorite', source: 'picsum', raw: 'https://picsum.photos/id/42/4000/3000', name: '作者' })
   expect(api).toHaveBeenCalledWith(
-    '/app/xtab/wallpapers/favorites',
+    '/xtab/wallpapers/favorites',
     'secret',
     expect.objectContaining({ source: 'picsum', raw: 'https://picsum.photos/id/42/4000/3000' }),
   )
@@ -125,19 +125,19 @@ it('官方壁纸续期携带匿名票据并补全域名', async () => {
     path.endsWith('/ticket')
       ? { ticket: 'ticket-value', expires: Math.floor(Date.now() / 1000) + 1800 }
       : {
-          url: `/app/xtab/wallpapers/official/media/${id}?e=99&f=fp&s=sig`,
-          thumb: `/app/xtab/wallpapers/official/cover/${id}?e=99&f=fp&s=sig`,
+          url: `/xtab/wallpapers/official/media/${id}?e=99&f=fp&s=sig`,
+          thumb: `/xtab/wallpapers/official/cover/${id}?e=99&f=fp&s=sig`,
         },
   )
   const result: any = await wallpaperService({ action: 'officialResolve', id })
   expect(api).toHaveBeenCalledWith(
-    '/app/xtab/wallpapers/official/resolve',
+    '/xtab/wallpapers/official/resolve',
     undefined,
     undefined,
     { id },
     { headers: { 'X-Xtab-Ticket': 'ticket-value' } },
   )
-  expect(result.url).toBe(`https://api.ycwlsoft.com/app/xtab/wallpapers/official/media/${id}?e=99&f=fp&s=sig`)
-  expect(result.thumb).toBe(`https://api.ycwlsoft.com/app/xtab/wallpapers/official/cover/${id}?e=99&f=fp&s=sig`)
+  expect(result.url).toBe(`https://api.ycwlsoft.com/xtab/wallpapers/official/media/${id}?e=99&f=fp&s=sig`)
+  expect(result.thumb).toBe(`https://api.ycwlsoft.com/xtab/wallpapers/official/cover/${id}?e=99&f=fp&s=sig`)
   await expect(wallpaperService({ action: 'officialResolve', id: '../../etc/passwd' })).rejects.toThrow('壁纸标识无效')
 })

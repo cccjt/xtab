@@ -53,10 +53,10 @@ Wallhaven 查询分支（参数顺序不影响语义）：
 | `https://upload.wikimedia.org/{imageinfo.url或thumburl返回路径及查询串}` | Commons 原图/缩略图；普通列表只接受 jpeg/png/webp 原图，混合图库接受 image 类型并可能把缩略宽度换成 1280px | `native/content-api.js:110`；`native/picsum-gallery.js:8` |
 | `https://thumb.wikimedia.org/{上游缩略图路径及查询串}` | 仅属于媒体策略允许的动态目标；没有在本地代码中构造固定请求，是否出现取决于响应 | `public/itab/index.html:11`；`native/network-policy.js:4` |
 | `https://cn.bing.com/{服务返回或已保存的Bing图片路径及查询串}` | 仅图片 CSP 放行；源码生成地址采用 www.bing.com，不应把 cn 主机声称为固定 JSON 调用 | `public/manifest.json:43`；`public/itab/index.html:11` |
-| `https://api.ycwlsoft.com/app/xtab/widgets/artworks/{436535或436532或436121或435882}/image` | 藏品图片先经自有后端，浏览器不直接取 Met 图片；原生组件 fetch 允许此路径 | `src/native-widget-service.ts:61`；`native/builtin-runtime.js:20`；`C/XtabWidgetController.java:42` |
-| `https://api.ycwlsoft.com/app/xtab/wallpapers/images/{32位十六进制ID}` | 用户上传壁纸；可由 CSS 背景或 img 加载 | `C/XtabWallpaperController.java:51`；`src/wallpaper-service.ts:7` |
-| `https://api.ycwlsoft.com/app/xtab/wallpapers/official/media/{32位十六进制ID}?e={到期Unix秒}&f={32位指纹}&s={HMAC签名}` | 官方视频；可能多次 Range 请求，路径/参数相同 | `C/XtabOfficialWallpaperController.java:107`；`service/impl/XtabOfficialWallpaperSigner.java:169`（同 W 所在模块） |
-| `https://api.ycwlsoft.com/app/xtab/wallpapers/official/cover/{32位十六进制ID}?e={到期Unix秒}&f={32位指纹}&s={HMAC签名}` | 官方封面；无封面时为空，不请求 | `C/XtabOfficialWallpaperController.java:119`；`service/impl/XtabOfficialWallpaperServiceImpl.java:191` |
+| `https://api.ycwlsoft.com/xtab/widgets/artworks/{436535或436532或436121或435882}/image` | 藏品图片先经自有后端，浏览器不直接取 Met 图片；原生组件 fetch 允许此路径 | `src/native-widget-service.ts:61`；`native/builtin-runtime.js:20`；`C/XtabWidgetController.java:42` |
+| `https://api.ycwlsoft.com/xtab/wallpapers/images/{32位十六进制ID}` | 用户上传壁纸；可由 CSS 背景或 img 加载 | `C/XtabWallpaperController.java:51`；`src/wallpaper-service.ts:7` |
+| `https://api.ycwlsoft.com/xtab/wallpapers/official/media/{32位十六进制ID}?e={到期Unix秒}&f={32位指纹}&s={HMAC签名}` | 官方视频；可能多次 Range 请求，路径/参数相同 | `C/XtabOfficialWallpaperController.java:107`；`service/impl/XtabOfficialWallpaperSigner.java:169`（同 W 所在模块） |
+| `https://api.ycwlsoft.com/xtab/wallpapers/official/cover/{32位十六进制ID}?e={到期Unix秒}&f={32位指纹}&s={HMAC签名}` | 官方封面；无封面时为空，不请求 | `C/XtabOfficialWallpaperController.java:119`；`service/impl/XtabOfficialWallpaperServiceImpl.java:191` |
 
 打包 Wallhaven 快照的每条完整原图和缩略图地址也在 JSON 盘点中（`../ycwlsoft-java/xtab/src/main/resources/xtab/wallhaven.json`），这些是回退候选，不是页面启动时必定加载的全集。
 
@@ -71,41 +71,41 @@ Wallhaven 查询分支（参数顺序不影响语义）：
 | POST | `https://api.ycwlsoft.com/app/auth/initialize` | `{}`，领取密码加密公钥 | `src/auth.ts:10` |
 | POST | `https://api.ycwlsoft.com/app/auth/sms/send` | RSA 加密 phone | `src/auth.ts:18` |
 | POST | `https://api.ycwlsoft.com/app/auth/sms/login` | RSA 加密 phone、smsCode | `src/auth.ts:20` |
-| POST | `https://api.ycwlsoft.com/app/xtab/auth/password-login` | RSA 加密 username、password | `src/auth.ts:20` |
+| POST | `https://api.ycwlsoft.com/xtab/auth/password-login` | RSA 加密 username、password | `src/auth.ts:20` |
 | POST | `https://api.ycwlsoft.com/app/auth/logout` | `{}`，会话头 | `src/coordinator.ts:168` |
 | POST | `https://api.ycwlsoft.com/app/auth/avatar` | avatar，仅预设或受限 data URL | `src/coordinator.ts:177` |
-| GET | `https://api.ycwlsoft.com/app/xtab/config` | 无查询 | `src/init-config.ts:62` |
-| GET | `https://api.ycwlsoft.com/app/xtab/catalog` | 无查询 | `src/init-config.ts:80` |
-| GET / POST | `https://api.ycwlsoft.com/app/xtab/desktop` | GET 可加 `?knownMd5={摘要}&knownRevision={版本}`；POST baseRevision、schemaVersion、snapshot | `src/coordinator.ts:87` |
-| GET / POST | `https://api.ycwlsoft.com/app/xtab/notes` | GET 可加 `?knownMd5={摘要}&knownRevision={版本}`；POST baseRevision、notes | `src/notes-sync.ts:57` |
+| GET | `https://api.ycwlsoft.com/xtab/config` | 无查询 | `src/init-config.ts:62` |
+| GET | `https://api.ycwlsoft.com/xtab/catalog` | 无查询 | `src/init-config.ts:80` |
+| GET / POST | `https://api.ycwlsoft.com/xtab/desktop` | GET 可加 `?knownMd5={摘要}&knownRevision={版本}`；POST baseRevision、schemaVersion、snapshot | `src/coordinator.ts:87` |
+| GET / POST | `https://api.ycwlsoft.com/xtab/notes` | GET 可加 `?knownMd5={摘要}&knownRevision={版本}`；POST baseRevision、notes | `src/notes-sync.ts:57` |
 | GET | `https://api.ycwlsoft.com/app/server/nodes` | 无查询；监控卡片只读 | `src/native-monitor-service.ts:16`；`src/widget-service.ts:20` |
-| GET | `https://api.ycwlsoft.com/app/xtab/widgets/weather/location` | 无查询；后端读请求 IP，经离线 GeoIP 库匹配城市，必要时查城市上游 | `src/native-widget-service.ts:15` |
-| GET | `https://api.ycwlsoft.com/app/xtab/widgets/weather/cities?q={城市关键词}` | q | `src/native-widget-service.ts:14` |
-| GET | `https://api.ycwlsoft.com/app/xtab/widgets/weather?latitude={纬度}&longitude={经度}` | latitude、longitude | `src/native-widget-service.ts:16` |
-| GET | `https://api.ycwlsoft.com/app/xtab/widgets/exchange/rates?base={基准币种}&symbols={逗号分隔币种}` | base、symbols，URLSearchParams 编码逗号 | `src/native-widget-service.ts:17` |
-| GET | `https://api.ycwlsoft.com/app/xtab/widgets/exchange/history?base={基准币种}&currency={目标币种}&days={天数}` | period 转 days：48h=2、week/1w=7、month/1m=30、quarter/3m=90、6m=180、year/1y=365；默认30 | `src/native-widget-service.ts:18` |
-| GET | `https://api.ycwlsoft.com/app/xtab/widgets/artworks` | 无有效查询字段 | `src/native-widget-service.ts:19` |
-| GET | `https://api.ycwlsoft.com/app/xtab/widgets/dictionary?word={英文单词}` | word | `src/native-widget-service.ts:20` |
-| GET | `https://api.ycwlsoft.com/app/xtab/widgets/hot/categories` | 无有效查询字段 | `src/native-widget-service.ts:21` |
-| GET | `https://api.ycwlsoft.com/app/xtab/widgets/hot/list?id={榜单ID}&size={1..50}` | id、size | `src/native-widget-service.ts:22` |
-| GET | `https://api.ycwlsoft.com/app/xtab/widgets/wallpapers/bing/list?page={页码}&size={数量}` | 后端最多8项；前端对页码/数量有限制 | `src/wallpaper-service.ts` action=bing；`C/XtabWidgetController.java:45` |
-| GET | `https://api.ycwlsoft.com/app/xtab/widgets/wallpapers/bing/today` | 无查询 | `src/wallpaper-service.ts` action=bingToday；`C/XtabWidgetController.java:48` |
-| GET | `https://api.ycwlsoft.com/app/xtab/widgets/wallpapers/wallhaven/list?page={页码}&size={数量}&category={分类}&sort={排序}&seed={种子}` | 所列5字段；缺省文本为 `''`，URL 中可出现空值 | `src/wallpaper-service.ts` action=wallhaven；`C/XtabWidgetController.java:51` |
-| GET | `https://api.ycwlsoft.com/app/xtab/widgets/wallpapers/picsum/list?page={页码}&size={数量}` | 直连 Picsum 失败时回退 | `src/picsum.ts:25` |
-| GET | `https://api.ycwlsoft.com/app/xtab/wallpapers/mine` | 会话头，无查询 | `C/XtabWallpaperController.java:26` |
-| POST | `https://api.ycwlsoft.com/app/xtab/wallpapers/upload` | multipart file；当前前端没有额外 name 字段 | `src/wallpaper-service.ts` uploadWallpaper；`C/XtabWallpaperController.java:29` |
-| POST | `https://api.ycwlsoft.com/app/xtab/wallpapers/mine/delete` | id | `C/XtabWallpaperController.java:39` |
-| GET / POST | `https://api.ycwlsoft.com/app/xtab/wallpapers/favorites` | GET `?page={页码}&size={数量}`；POST source、id、name、type、raw、thumb | `C/XtabWallpaperController.java:42`、`:45` |
-| POST | `https://api.ycwlsoft.com/app/xtab/wallpapers/favorites/delete` | id | `C/XtabWallpaperController.java:48` |
-| POST | `https://api.ycwlsoft.com/app/xtab/wallpapers/official/ticket` | fingerprint；返回匿名票据 | `C/XtabOfficialWallpaperController.java:41` |
-| GET | `https://api.ycwlsoft.com/app/xtab/wallpapers/official/list?page={页码}&size={数量}` | 匿名票据头 | `C/XtabOfficialWallpaperController.java:50` |
-| GET | `https://api.ycwlsoft.com/app/xtab/wallpapers/official/resolve?id={32位十六进制ID}` | 匿名票据头；换新媒体签名 | `C/XtabOfficialWallpaperController.java:61` |
-| GET | `https://api.ycwlsoft.com/app/xtab/wallpapers/official/permission` | 访客或带会话头的管理员权限查询 | `C/XtabOfficialWallpaperController.java:71` |
-| POST | `https://api.ycwlsoft.com/app/xtab/wallpapers/official/upload` | multipart file、可选 cover/name | `C/XtabOfficialWallpaperController.java:78` |
-| POST | `https://api.ycwlsoft.com/app/xtab/wallpapers/official/delete` | id | `C/XtabOfficialWallpaperController.java:92` |
-| POST | `https://api.ycwlsoft.com/app/xtab/wallpapers/official/update` | id、可选 name/sort | `C/XtabOfficialWallpaperController.java:99` |
+| GET | `https://api.ycwlsoft.com/xtab/widgets/weather/location` | 无查询；后端读请求 IP，经离线 GeoIP 库匹配城市，必要时查城市上游 | `src/native-widget-service.ts:15` |
+| GET | `https://api.ycwlsoft.com/xtab/widgets/weather/cities?q={城市关键词}` | q | `src/native-widget-service.ts:14` |
+| GET | `https://api.ycwlsoft.com/xtab/widgets/weather?latitude={纬度}&longitude={经度}` | latitude、longitude | `src/native-widget-service.ts:16` |
+| GET | `https://api.ycwlsoft.com/xtab/widgets/exchange/rates?base={基准币种}&symbols={逗号分隔币种}` | base、symbols，URLSearchParams 编码逗号 | `src/native-widget-service.ts:17` |
+| GET | `https://api.ycwlsoft.com/xtab/widgets/exchange/history?base={基准币种}&currency={目标币种}&days={天数}` | period 转 days：48h=2、week/1w=7、month/1m=30、quarter/3m=90、6m=180、year/1y=365；默认30 | `src/native-widget-service.ts:18` |
+| GET | `https://api.ycwlsoft.com/xtab/widgets/artworks` | 无有效查询字段 | `src/native-widget-service.ts:19` |
+| GET | `https://api.ycwlsoft.com/xtab/widgets/dictionary?word={英文单词}` | word | `src/native-widget-service.ts:20` |
+| GET | `https://api.ycwlsoft.com/xtab/widgets/hot/categories` | 无有效查询字段 | `src/native-widget-service.ts:21` |
+| GET | `https://api.ycwlsoft.com/xtab/widgets/hot/list?id={榜单ID}&size={1..50}` | id、size | `src/native-widget-service.ts:22` |
+| GET | `https://api.ycwlsoft.com/xtab/widgets/wallpapers/bing/list?page={页码}&size={数量}` | 后端最多8项；前端对页码/数量有限制 | `src/wallpaper-service.ts` action=bing；`C/XtabWidgetController.java:45` |
+| GET | `https://api.ycwlsoft.com/xtab/widgets/wallpapers/bing/today` | 无查询 | `src/wallpaper-service.ts` action=bingToday；`C/XtabWidgetController.java:48` |
+| GET | `https://api.ycwlsoft.com/xtab/widgets/wallpapers/wallhaven/list?page={页码}&size={数量}&category={分类}&sort={排序}&seed={种子}` | 所列5字段；缺省文本为 `''`，URL 中可出现空值 | `src/wallpaper-service.ts` action=wallhaven；`C/XtabWidgetController.java:51` |
+| GET | `https://api.ycwlsoft.com/xtab/widgets/wallpapers/picsum/list?page={页码}&size={数量}` | 直连 Picsum 失败时回退 | `src/picsum.ts:25` |
+| GET | `https://api.ycwlsoft.com/xtab/wallpapers/mine` | 会话头，无查询 | `C/XtabWallpaperController.java:26` |
+| POST | `https://api.ycwlsoft.com/xtab/wallpapers/upload` | multipart file；当前前端没有额外 name 字段 | `src/wallpaper-service.ts` uploadWallpaper；`C/XtabWallpaperController.java:29` |
+| POST | `https://api.ycwlsoft.com/xtab/wallpapers/mine/delete` | id | `C/XtabWallpaperController.java:39` |
+| GET / POST | `https://api.ycwlsoft.com/xtab/wallpapers/favorites` | GET `?page={页码}&size={数量}`；POST source、id、name、type、raw、thumb | `C/XtabWallpaperController.java:42`、`:45` |
+| POST | `https://api.ycwlsoft.com/xtab/wallpapers/favorites/delete` | id | `C/XtabWallpaperController.java:48` |
+| POST | `https://api.ycwlsoft.com/xtab/wallpapers/official/ticket` | fingerprint；返回匿名票据 | `C/XtabOfficialWallpaperController.java:41` |
+| GET | `https://api.ycwlsoft.com/xtab/wallpapers/official/list?page={页码}&size={数量}` | 匿名票据头 | `C/XtabOfficialWallpaperController.java:50` |
+| GET | `https://api.ycwlsoft.com/xtab/wallpapers/official/resolve?id={32位十六进制ID}` | 匿名票据头；换新媒体签名 | `C/XtabOfficialWallpaperController.java:61` |
+| GET | `https://api.ycwlsoft.com/xtab/wallpapers/official/permission` | 访客或带会话头的管理员权限查询 | `C/XtabOfficialWallpaperController.java:71` |
+| POST | `https://api.ycwlsoft.com/xtab/wallpapers/official/upload` | multipart file、可选 cover/name | `C/XtabOfficialWallpaperController.java:78` |
+| POST | `https://api.ycwlsoft.com/xtab/wallpapers/official/delete` | id | `C/XtabOfficialWallpaperController.java:92` |
+| POST | `https://api.ycwlsoft.com/xtab/wallpapers/official/update` | id、可选 name/sort | `C/XtabOfficialWallpaperController.java:99` |
 
-另有上节的 4 个自有媒体路径。后端还公开 `https://api.ycwlsoft.com/app/xtab/widgets/exchange?base={基准币种}&symbols={币种列表}`（rates 的别名，`C/XtabWidgetController.java:30`）及 `https://api.ycwlsoft.com/app/xtab/widgets/providers`（`:57`），本次没有在当前前端发现对应调用，不能计为自动发生的请求。
+另有上节的 4 个自有媒体路径。后端还公开 `https://api.ycwlsoft.com/xtab/widgets/exchange?base={基准币种}&symbols={币种列表}`（rates 的别名，`C/XtabWidgetController.java:30`）及 `https://api.ycwlsoft.com/xtab/widgets/providers`（`:57`），本次没有在当前前端发现对应调用，不能计为自动发生的请求。
 
 ## 四、Java 后端向第三方发出的上游请求
 

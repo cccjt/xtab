@@ -125,7 +125,7 @@ export async function syncNotes(
   overwriteCloud = false,
 ): Promise<void> {
   const state = (document.notesSync ??= { initialized: false, baseRevision: 0, dirty: noteRows(document.snapshot).length > 0 })
-  const call = (body?: unknown, query?: Record<string, string>) => api<NotesRemote>('/app/xtab/notes', token, body, query)
+  const call = (body?: unknown, query?: Record<string, string>) => api<NotesRemote>('/xtab/notes', token, body, query)
   try {
     const remote = valid(
       await call(

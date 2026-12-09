@@ -155,7 +155,7 @@ function wallpaperSource(raw){
   if(url.hostname==='picsum.photos'&&/^\/id\/\d+\/\d+\/\d+$/.test(url.pathname))return 'picsum';
   if(url.hostname==='upload.wikimedia.org')return 'commons';
   if(/(^|\.)wallhaven\.cc$/.test(url.hostname))return 'wallhaven';
-  if(url.hostname==='api.ycwlsoft.com'&&url.pathname.startsWith('/app/xtab/wallpapers/images/'))return 'custom';
+  if(url.hostname==='api.ycwlsoft.com'&&url.pathname.startsWith('/xtab/wallpapers/images/'))return 'custom';
  }catch{}
  return '';
 }

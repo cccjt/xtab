@@ -19,8 +19,8 @@ public class VerifyXtabBackend {
         var field=CorsConfig.class.getDeclaredField("xtabOrigins");field.setAccessible(true);String raw=field.getAnnotation(Value.class).value();field.set(config,raw.substring(raw.indexOf(':')+1,raw.length()-1));
         var registry=new Registry();config.addCorsMappings(registry);var rules=registry.values();
         // Spring 按注册顺序寻找首个匹配项，具体路径必须先于全局通配。
-        check(new ArrayList<>(rules.keySet()).equals(List.of("/app/auth/**","/app/xtab/**","/**")),"跨域路径优先级错误");
-        for(String route:List.of("/app/auth/**","/app/xtab/**")){var rule=rules.get(route);for(String origin:List.of("https://xtab.ycwlsoft.com","http://127.0.0.1:5175","http://localhost:5175","https://www.ycwlsoft.com"))check(origin.equals(rule.checkOrigin(origin)),"允许来源未通过: "+route);check(rule.checkOrigin("https://evil.invalid")==null,"意外放行其他来源");}
+        check(new ArrayList<>(rules.keySet()).equals(List.of("/app/auth/**","/xtab/**","/**")),"跨域路径优先级错误");
+        for(String route:List.of("/app/auth/**","/xtab/**")){var rule=rules.get(route);for(String origin:List.of("https://xtab.ycwlsoft.com","http://127.0.0.1:5175","http://localhost:5175","https://www.ycwlsoft.com"))check(origin.equals(rule.checkOrigin(origin)),"允许来源未通过: "+route);check(rule.checkOrigin("https://evil.invalid")==null,"意外放行其他来源");}
         check(rules.get("/**").checkOrigin("https://xtab.ycwlsoft.com")==null,"其他业务跨域规则被扩大");
         System.out.println("CORS: xTab 正式站、本地预览、原白名单通过；其他来源及其他业务拒绝");
         var json=new ObjectMapper();var service=new XtabWidgetServiceImpl();var mapper=XtabWidgetServiceImpl.class.getDeclaredField("json");mapper.setAccessible(true);mapper.set(service,json);

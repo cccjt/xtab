@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest'
 const bridge = readFileSync('native/bridge.js', 'utf8')
 const code = bridge.slice(bridge.indexOf('const officialMedia='), bridge.indexOf('// 获取完整便签'))
 const id = '0123456789abcdef0123456789abcdef'
-const url = (kind: string, query: string) => `https://api.ycwlsoft.com/app/xtab/wallpapers/official/${kind}/${id}${query}`
+const url = (kind: string, query: string) => `https://api.ycwlsoft.com/xtab/wallpapers/official/${kind}/${id}${query}`
 
 function load(callService: ReturnType<typeof vi.fn>) {
   const context = vm.createContext({ callService })

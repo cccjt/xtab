@@ -62,7 +62,7 @@ export function nativeWidgetRoute(path: unknown): { path: string; query: Record<
     default:
       throw Error('此组件的数据提供方尚未配置，请在自有服务端接入后使用')
   }
-  return { path: '/app/xtab/widgets/' + route, query }
+  return { path: '/xtab/widgets/' + route, query }
 }
 /** 参考组件的数据结构在此与自有 Java 接口对齐，不保存第三方会话或地址。 */
 export async function nativeWidgetService(path: unknown): Promise<unknown> {
