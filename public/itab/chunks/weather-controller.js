@@ -1,6 +1,6 @@
-import {getWeatherApi,getIpCity} from './weatherApi-Cad9TOol.js?v=mxd517yx';
-import {recentWeatherCities} from './itab-weather-model.js?v=mxd517yx';
-import {l as storage} from './globStorageState-Ci2MglOw.js?v=mxd517yx';
+import {getWeatherApi,getIpCity} from './weatherApi-Cad9TOol.js?v=v118';
+import {recentWeatherCities} from './itab-weather-model.js?v=v118';
+import {l as storage} from './globStorageState-Ci2MglOw.js?v=v118';
 
 /** 本地天气有效期：与后端两小时缓存对齐，有效期内不重复请求。 */
 export const WEATHER_TTL=7200000;

@@ -1,1 +1,1 @@
-import{J as h}from'./vendor-vue-QiEyXJYV.js?v=mxd517yx';const open=(panel='account')=>window.__XTAB_OPEN(panel);export default {render(){return h('div',{class:'setting-panel'},[h('p',null,'使用云创未来账号保存与同步桌面'),h('button',{class:'link',onClick:()=>open('backup')},'备份、恢复与云同步')]);}};
+import{J as h}from'./vendor-vue-QiEyXJYV.js?v=v118';const open=(panel='account')=>window.__XTAB_OPEN(panel);export default {render(){return h('div',{class:'setting-panel'},[h('p',null,'使用云创未来账号保存与同步桌面'),h('button',{class:'link',onClick:()=>open('backup')},'备份、恢复与云同步')]);}};

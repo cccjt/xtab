@@ -1,12 +1,12 @@
-import {_ as h,_ as v,T as Teleport,s as ref,c as computed,b as watch,n as nextTick,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=mxd517yx';
-import {dialogIcon} from './global-DJKr6lOz.js?v=mxd517yx';
-import {b as nav,m as active,i as grid} from './globStorageState-Ci2MglOw.js?v=mxd517yx';
-import ScriptWidget from './script-widget.js?v=mxd517yx';
-import BuiltinWidget from './builtin-widget.js?v=mxd517yx';
-import {BUILTINS,createBuiltin} from './builtin-migration.js?v=mxd517yx';
-import {parseSize,layoutBounds,fitLayout,changeLayoutBound,measureSizeLimits} from './icon-size.js?v=mxd517yx';
-import {componentSizeBounds} from './icon-size-controls.js?v=mxd517yx';
-import {websiteUrl,scriptSource,scriptMetadata,SCRIPT_EXAMPLE,SCRIPT_AI_PROMPT} from './script-model.js?v=mxd517yx';
+import {_ as h,_ as v,T as Teleport,s as ref,c as computed,b as watch,n as nextTick,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=v118';
+import {dialogIcon} from './global-DJKr6lOz.js?v=v118';
+import {b as nav,m as active,i as grid} from './globStorageState-Ci2MglOw.js?v=v118';
+import ScriptWidget from './script-widget.js?v=v118';
+import BuiltinWidget from './builtin-widget.js?v=v118';
+import {BUILTINS,createBuiltin} from './builtin-migration.js?v=v118';
+import {parseSize,layoutBounds,fitLayout,changeLayoutBound,measureSizeLimits} from './icon-size.js?v=v118';
+import {componentSizeBounds} from './icon-size-controls.js?v=v118';
+import {websiteUrl,scriptSource,scriptMetadata,SCRIPT_EXAMPLE,SCRIPT_AI_PROMPT} from './script-model.js?v=v118';
 
 // 只展示现有离线目录，新增在线组件必须先接入自有服务端。
 const catalog=BUILTINS;
@@ -30,7 +30,7 @@ export default {setup(){
  // 原生详情弹层自行管理 Esc 与焦点，避免同时关闭外层编辑器。
  function keyboard(event){if(!dialogIcon.visible||dialog.value?.querySelector('.xtab-script-surface.is-detail[open]'))return;if(event.key==='Escape'){event.stopPropagation();close();}if(event.key==='Tab'){const nodes=[...dialog.value.querySelectorAll('button,input,select,textarea,[tabindex="0"]')].filter(el=>!el.disabled&&el.getClientRects().length);const first=nodes[0],last=nodes.at(-1);if(event.shiftKey&&(document.activeElement===first||document.activeElement===dialog.value)){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}}
  window.addEventListener('keydown',keyboard);unmounted(()=>{window.removeEventListener('keydown',keyboard);window.removeEventListener('resize',measure);document.body.style.overflow=bodyOverflow;clearTimeout(noticeTimer);clearTimeout(specTimer);clearTimeout(copyTimer);});
- async function addItem(item){const group=groups.value.find(group=>group.id===target.value);if(!group)throw Error('请选择添加分组');if(group.children.length>=200)throw Error('此分组最多添加 200 个图标');active.value=target.value;const {default:add}=await import('./addToDesk-DdSV-SpL.js?v=mxd517yx');add(item);}
+ async function addItem(item){const group=groups.value.find(group=>group.id===target.value);if(!group)throw Error('请选择添加分组');if(group.children.length>=200)throw Error('此分组最多添加 200 个图标');active.value=target.value;const {default:add}=await import('./addToDesk-DdSV-SpL.js?v=v118');add(item);}
  async function addBuiltin(item){if(busy.value)return;busy.value=true;error.value='';try{measure();const data=createBuiltin(item.id),range=layoutBounds(null,capacity.value),size=fitLayout(parseSize(selectedSizes.value[item.id]),range,capacity.value);data.size=`${size.h}x${size.w}`;data.layoutBounds=range;await addItem(data);added.value=item.name;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>added.value='',2500);}catch(e){error.value=e.message;}finally{busy.value=false;}}
  // 编辑预览读取当前本地业务副本，不使用迁移时留在桌面快照中的旧值。
  async function runPreview(){error.value='';try{const code=scriptSource(source.value),metadata=scriptMetadata(code),current=editor.value;
@@ -44,7 +44,7 @@ export default {setup(){
   const size=fitLayout(parseSize(editor.value?.size||(kind.value==='url'?'1x1':'2x3')),range,range.max);
   const fields=kind.value==='url'?{type:'text',name:title,url:websiteUrl(url.value),iconText:glyph.value.trim().slice(0,2)||title.slice(0,2),backgroundColor:color.value}:{type:'component',component:'xtabScript',name:title,description:metadata.description,config:{...(editor.value?.config||{scriptStorage:{},scriptEnabled:true}),sourceScript:scriptSource(source.value),scriptEnabled:enabled.value}};
   Object.assign(fields,{customIcon:true,layoutBounds:range});
-  if(editor.value){Object.assign(editor.value,fields);const {contextClick}=await import('./homeIcon-D1cK9kkC.js?v=mxd517yx');await contextClick(`${size.h}x${size.w}`,editor.value);}else await addItem({...fields,size:`${size.h}x${size.w}`});close();
+  if(editor.value){Object.assign(editor.value,fields);const {contextClick}=await import('./homeIcon-D1cK9kkC.js?v=v118');await contextClick(`${size.h}x${size.w}`,editor.value);}else await addItem({...fields,size:`${size.h}x${size.w}`});close();
  }catch(e){error.value=e.message;}finally{busy.value=false;}}
  // 底部单行布局范围：每个方向一个双端点滑块，左右端点即最小值与最大值。
  function layoutForm(){

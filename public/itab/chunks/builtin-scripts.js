@@ -1,6 +1,6 @@
-import {pandaCoreTemplates} from './panda-core.js?v=mxd517yx';
-import {PANDA_EXTRAS} from './panda-extras.js?v=mxd517yx';
-import {pandaOnlineTemplates} from './panda-online.js?v=mxd517yx';
+import {pandaCoreTemplates} from './panda-core.js?v=v118';
+import {PANDA_EXTRAS} from './panda-extras.js?v=v118';
+import {pandaOnlineTemplates} from './panda-online.js?v=v118';
 // 模板函数仅序列化为源码；实际执行全部发生在通用脚本沙箱。
 function widgetKit(){
  GM_addStyle(`
