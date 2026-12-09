@@ -1,6 +1,6 @@
 # xTab 脚本组件开发文档
 
-xTab 脚本组件是运行在桌面卡片中的小型应用。一个组件由一个 JavaScript 文件组成，包含脚本信息、界面、样式和交互逻辑。你可以使用内置 Vue 3 编写模板，也可以使用纯 JavaScript 操作 DOM；两种方式均可通过 GM API 保存数据、直接请求网络、加载在线库和打开网页。
+xTab 脚本组件是运行在桌面卡片中的小型应用。一个组件由一个 JavaScript 文件组成，包含脚本信息、界面、样式和交互逻辑。你可以使用纯 JavaScript 操作 DOM，也可以在头部声明使用内置 Vue 3，或自行加载 Vue 3 库。所有写法均可通过 GM API 保存数据、直接请求网络、加载在线库和打开网页。
 
 ## 快速开始
 
@@ -12,17 +12,18 @@ xTab 脚本组件是运行在桌面卡片中的小型应用。一个组件由一
 
 名称和说明统一在脚本头部定义。修改组件名称或说明时，编辑对应的头部字段并保存。
 
-选择适合组件的写法即可，无需声明运行模式。下面两种写法都包含必填头部、本地保存和错误提示，不依赖账号或网络。
+所有组件使用同一种 JavaScript 源码格式，按需选择界面库。下面两种写法都包含必填头部、本地保存和错误提示，不依赖账号或网络。
 
 ### 方式一：内置 Vue 3
 
-使用模板、双向绑定和计算属性组织界面。
+在头部添加 `// @require vue3`，运行环境会在执行脚本前准备好内置 Vue 3。脚本通过全局 `Vue` 使用模板、双向绑定和计算属性，自行创建并挂载应用。
 
 ```javascript
 // ==UserScript==
 // @name Vue 计数器
 // @description 使用 Vue 模板显示计数，并按组件保存数据
 // @version 1.0.0
+// @require vue3
 // ==/UserScript==
 
 const { createApp, ref, computed } = Vue;
@@ -146,12 +147,14 @@ button.addEventListener('click', () => {
 | `@description` | 是 | 组件说明，去掉首尾空白后非空，说明用途与主要功能 |
 | `@version` | 否 | 脚本版本，建议使用 `1.0.0` 形式 |
 | `@author` | 否 | 作者名称 |
+| `@require` | 否 | 填写 `vue3` 时，在脚本执行前加载内置 Vue 3；不填写时不自动加载 Vue |
 
 - 头部以 `// ==UserScript==` 开始，以 `// ==/UserScript==` 结束，两者各占一行。
 - 文件开头允许 BOM 和空白行，头部必须位于第一个非空位置。换行支持 LF 和 CRLF。
 - 字段名区分大小写，每个已知字段只能出现一次；字段值为单行文本，不含控制字符。
 - 名称和说明均不能为空。缺失、重复、格式错误或未闭合的头部会阻止预览、保存和运行。
-- 其他字段作为注释保存，不授予权限、不加载依赖，也不控制脚本执行范围。
+- `@require vue3` 是可选的内置依赖声明，值区分大小写。其他值会提示无法识别的内置依赖；在线地址通过脚本中的 `GM_loadLibrary(url)` 加载。
+- 其他未知字段作为注释保存，不授予权限、不加载依赖，也不控制脚本执行范围。
 - 预览标题、桌面名称和 `GM_info.name` 取自 `@name`；组件说明和 `GM_info.description` 取自 `@description`。
 - 修改名称和说明不会改变组件实例 ID，也不会改变该组件的数据归属。
 
@@ -174,23 +177,82 @@ button.addEventListener('click', () => {
 
 ### Vue 3
 
-运行环境内置 Vue 3.5.26，包含运行时和模板编译器，通过全局 `Vue` 或 `window.Vue` 访问。使用 `Vue.version` 可以读取版本。
+Vue 3 有两种加载方式，加载完成后都通过全局 `Vue` 或 `window.Vue` 访问，使用 `Vue.version` 读取版本。
+
+| 加载方式 | 写法 | 何时可用 |
+| --- | --- | --- |
+| 内置库 | 头部填写 `// @require vue3` | 运行环境加载 Vue 3.5.26 完整全局构建，包含运行时和模板编译器；脚本开始执行时已可用 |
+| 自行加载 | 不填写 `@require vue3`，在脚本中调用 `await GM_loadLibrary(url)` | 等待指定 Vue 3 浏览器全局构建执行后可用，版本由该地址决定 |
+
+不声明也不自行加载时，运行环境不提供 `Vue`。两种加载方式择一使用，避免在已创建应用后覆盖全局 Vue。内置库准备失败时显示依赖错误，不执行依赖该库的脚本。
 
 - 使用 `createApp({ setup, template }).mount(root)` 挂载应用。
 - 支持 `ref`、`reactive`、`computed`、`watch`、组件、插槽以及 `v-if`、`v-for`、`v-model`、`@click` 等模板语法。
-- Vue 无需登录或在线下载。扩展中可离线使用；网页版需要能够加载站点资源。
+- 声明的内置 Vue 无需登录或在线下载。扩展中可离线使用；网页版需要能够加载站点资源。自行加载的 Vue 遵循在线库的联网规则。
 - 每张卡片有独立的 Vue 应用和状态。组件不共享桌面的路由、状态管理、UI 组件库或样式。
 - `setup()` 中可以调用 GM API；模板需要的状态和方法应从 `setup()` 返回。
 - 响应式状态不会自动持久化。保存时提取普通 JSON 数据，不把 ref 或响应式代理直接交给存储接口。
 - 在线 Vue 插件通过 `GM_loadLibrary` 加载，在挂载前按插件说明调用 `app.use()` 或注册组件。插件的额外样式需要自行通过 `GM_addStyle` 提供。
 
-模板使用开发者编写的静态字符串；接口或用户输入的文本用 `{{ value }}` 展示。不要把外部 HTML 编译为模板或直接交给 `v-html`。
+模板可写在 `template` 字符串中，也可先将静态 HTML 写入 `root.innerHTML`，然后使用 Vue 挂载。接口或用户输入的文本用 `{{ value }}` 展示。不要把外部 HTML 编译为模板或直接交给 `v-html`。
+
+### 自行加载 Vue 3
+
+下面的完整脚本没有声明 `@require vue3`。填写固定版本的 `vue.global.prod.js` 地址后即可运行；使用 `template` 或挂载容器中的 HTML 时，应选择包含模板编译器的完整全局构建。`vue.runtime.global.prod.js` 适合使用渲染函数或已编译模板的脚本。
+
+```javascript
+// ==UserScript==
+// @name 自定义 Vue 计数器
+// @description 加载指定版本的 Vue 3 并显示计数器
+// ==/UserScript==
+
+const VUE_URL = ''; // 填写固定版本的 Vue 3 完整浏览器全局构建地址。
+root.textContent = VUE_URL ? '正在加载 Vue…' : '请先配置 Vue 库地址';
+
+async function initialize() {
+  if (!VUE_URL) return;
+  try {
+    await GM_loadLibrary(VUE_URL);
+    const framework = window.Vue;
+    if (!framework || !/^3\./.test(framework.version) || typeof framework.createApp !== 'function') {
+      throw Error('未找到 Vue 3 全局入口，请检查库文件格式');
+    }
+    const app = framework.createApp({
+      setup() {
+        const count = framework.ref(0);
+        return { count };
+      },
+      template: '<button type="button" @click="count++">已点击 {{ count }} 次</button>',
+    });
+    // 将 Vue 捕获的渲染与生命周期异常交给运行环境显示。
+    app.config.errorHandler = (error) => {
+      setTimeout(() => { throw error; }, 0);
+    };
+    app.mount(root);
+  } catch (error) {
+    root.textContent = '初始化失败：' + (error instanceof Error ? error.message : '请重试');
+  }
+}
+void initialize();
+```
+
+Vue 的 ESM、CommonJS 和浏览器全局构建是不同的分发格式。通过 `GM_loadLibrary` 加载时使用向 `window.Vue` 导出的浏览器全局构建；在 IDE 工程中使用构建工具时，可把业务模块编译成普通 JavaScript，并让产物引用内置或自行加载的全局 Vue。开发工具的选择不改变最终提交一个 JavaScript 脚本的方式。参考 [Vue 工具与构建说明](https://vuejs.org/guide/scaling-up/tooling.html)。
 
 ### 纯 JavaScript
 
 使用 `document.createElement`、`append`、`addEventListener` 和 `textContent` 等标准 DOM API 构建界面。也可以先将开发者编写的静态 HTML 放入 `root.innerHTML`，再查询元素并绑定事件。
 
 纯 JavaScript 与 Vue 写法使用相同的 `root`、GM API、存储和生命周期。选择一种方式管理同一片 DOM；使用 Vue 时，通过响应式状态更新其挂载区域。纯 JavaScript 中自行维护状态并更新元素，组件不需要调用任何 Vue API。
+
+### 在 IDE 中开发
+
+将完整源码保存为 `.js` 文件，在 IDE 中直接编辑、格式化和调试。必填头部与业务代码保存在同一个文件中；修改后将完整源码放入 xTab 编辑器运行预览，不需要转换为专用组件格式。
+
+本地浏览器预览页需要创建 `root`，提供脚本所用的 GM API 适配器，再按头部声明准备 Vue 并执行脚本。适配器中的测试数据与桌面数据分开；网络仍使用浏览器直连，普通本地网页受 CORS 约束。仅将 `.js` 放入一个空白 HTML 页面，不会自动获得 xTab 的 GM API 或内置库。
+
+使用 Vue 时，本地调试可选开发版全局构建，以便查看警告和 Vue Devtools；版本应与实际使用的内置库或自定义库一致。使用 Vite 等工具组织开发工程时，由工程负责开发环境、依赖处理和调试映射；提交给 xTab 的仍是包含头部的普通 JavaScript，CSS 可通过 `GM_addStyle` 注入，Vue 由头部声明或脚本自行加载。构建时保留头部，不在工程配置中另设组件名称和说明。
+
+最终在 xTab 中运行同一份脚本，检查组件尺寸、预览数据、网络权限和保存行为。本地模拟成功不代表账号云端存储或扩展权限已完成联调。
 
 ### 样式与布局
 
@@ -206,7 +268,8 @@ CSS 选择器建议以 `#root` 限定范围。使用系统字体；图片可使�
 
 | 能力 | 桌面运行 | 编辑器预览 |
 | --- | --- | --- |
-| Vue、DOM、CSS | 可用 | 可用 |
+| DOM、CSS | 可用 | 可用 |
+| Vue 3 | 头部声明或自行加载后可用 | 头部声明或自行加载后可用 |
 | 本地存储 | 读写当前组件数据 | 读写临时副本 |
 | `GM_fetch` | 可用，无需登录 xTab | 可用，无需登录 xTab |
 | `GM_cloudStorage` | 登录后可用 | 不可用 |
@@ -232,7 +295,7 @@ CSS 选择器建议以 `#root` 限定范围。使用系统字体；图片可使�
 | API | 返回值 | 用途 |
 | --- | --- | --- |
 | `root` | `HTMLElement` | 卡片根容器 |
-| `Vue` | Vue 3 全局对象 | 模板与响应式界面 |
+| `Vue` | Vue 3 全局对象 | 通过头部声明或自行加载后提供，用于模板与响应式界面 |
 | `GM_info` | 元信息对象 | 名称、说明、预览标记与初始数据 |
 | `GM_addStyle(css)` | `HTMLStyleElement` | 添加样式 |
 | `GM_getValue(key, fallback?)` | 已保存的值或默认值 | 读取本地数据 |
@@ -488,7 +551,7 @@ async function submitRecord(url, token, record, signal, showStatus) {
 
 接收完整 HTTP/HTTPS JavaScript 文件地址，返回 `Promise<void>`。由浏览器直接下载，并在当前沙箱全局环境执行成功后，按库的文档访问 `window.库名`。返回值不包含模块导出。
 
-桌面与预览均可使用，无需登录 xTab。下载采用与 `GM_fetch` 相同的浏览器直连通道、站点权限及 CORS 规则。Vue 已内置，无需通过此方法加载。在线库与当前组件共用沙箱和 DOM，不获得扩展 API、账号令牌或额外联网权限。
+桌面与预览均可使用，无需登录 xTab。下载采用与 `GM_fetch` 相同的浏览器直连通道、站点权限及 CORS 规则。此方法可以加载 Vue 3 或其他浏览器库；头部已声明 `@require vue3` 时，直接使用内置 Vue 即可。在线库与当前组件共用沙箱和 DOM，不获得扩展 API、账号令牌或额外联网权限。
 
 GM 方法提供给用户脚本，不会自动成为在线库可访问的全局变量。库需要存储或请求能力时，应通过其参数或回调显式传入对应 GM 方法，不依赖 `window.GM_fetch` 等入口。经回调调用的 API 具有与脚本直接调用相同的行为。
 
@@ -574,6 +637,7 @@ root.append(button);
 | --- | --- |
 | 头部校验失败 | 检查起始位置、结束标记、必填字段和重复字段 |
 | 脚本未完成初始化 | 检查同步计算、循环及初始化阶段返回的耗时 Promise，先渲染首屏 |
+| Vue is not defined | 检查是否在头部声明 `@require vue3`，或是否已等待自定义 Vue 库加载完成 |
 | 网络请求失败 | 检查地址、站点权限、目标服务、浏览器 CORS 或本地网络策略，以及取消和超时状态 |
 | 预览中出现真实业务数据变化 | 检查是否调用了写入接口，按业务选择测试地址、演示数据或用户确认后提交 |
 | 云端存储失败 | 检查桌面登录状态、账号、网络及服务端错误；预览中使用本地副本或演示数据 |
@@ -588,7 +652,8 @@ root.append(button);
 ### 自测要点
 
 - 头部完整，预览标题、桌面名称和脚本元信息一致。
-- Vue 或纯 JavaScript 写法独立可运行，不依赖桌面页面中的变量或 UI 组件。
+- 内置 Vue、自行加载 Vue 或纯 JavaScript 写法独立可运行，不依赖桌面页面中的变量或 UI 组件。
+- 使用内置 Vue 的脚本包含 `@require vue3`；自行加载的脚本等待库准备完成，纯 JavaScript 脚本无需 Vue。
 - 预览的真实请求或演示数据符合预期，本地修改不会写入桌面组件。
 - 网络和在线库在未登录 xTab 时可用；使用云端存储时有未登录提示。
 - 加载中、空数据、取消、超时、网络失败和存储失败都有明确提示。
@@ -609,7 +674,7 @@ root.append(button);
 脚本说明：
 主要功能与交互：
 界面风格与尺寸：
-界面写法（内置 Vue 3 / 纯 JavaScript）：
+界面写法（纯 JavaScript / 头部声明内置 Vue 3 / 自行加载 Vue 3）：
 数据来源及接口响应样例：
 请求方法、鉴权、正文格式与超时策略：
 本地存储内容：
@@ -620,7 +685,7 @@ root.append(button);
 
 编写要求：
 1. 文件头部必须包含唯一、非空的 @name 和 @description，名称与说明只在头部定义。
-2. 根据选择使用内置 Vue 3 的 setup() + template，或使用纯 JavaScript DOM API；样式通过 GM_addStyle 添加。
+2. 所有写法均提交 JavaScript。使用内置 Vue 3 时在头部添加 @require vue3；自行加载 Vue 3 时通过 GM_loadLibrary 等待浏览器全局构建执行完成；纯 JavaScript 无需声明 Vue。
 3. 只输出一个 JavaScript 文件，不输出 .vue、TypeScript 或 JSX，不使用顶层 await。
 4. 先渲染本地内容；预览可用 GM_fetch 和 GM_loadLibrary，真实请求会产生实际效果；预览不使用云端存储或打开网页。
 5. 网络通过 GM_fetch 从浏览器直连，无需登录 xTab；在线库通过 GM_loadLibrary 加载后再使用其全局入口。
