@@ -2,7 +2,7 @@
 
 > **状态：待确认稿，2026-12-09。** 本次仅整理文档，不修改运行时、编辑器或官网。确认后再按文末交付范围实施。
 >
-> 本文根据当前工作区代码核对，不代表线上版本已经具备全部能力。**`GM_loadLibrary` 为本次新增设计，尚未实现**；其余 API 为现有能力。旧版文档中的 `GM_getService` 已移除；请勿继续生成该调用。第 1–10 节为拟发布正文，第 11 节为审阅与实施说明。
+> 本文根据当前工作区代码核对，不代表线上版本已经具备全部能力。**`GM_loadLibrary` 和沙箱内置 `Vue` 为新增设计，尚未实现**；其余 API 为现有能力。旧版文档中的 `GM_getService` 已移除；请勿继续生成该调用。第 1–10 节为拟发布正文，第 11 节为审阅与实施说明。
 
 ## 1. 先了解组件
 
@@ -14,6 +14,7 @@
 | --- | --- |
 | 脚本 | 单文件 JavaScript，非空，最多 50,000 个 JavaScript 字符串长度单位 |
 | 界面 | 在 `root` 内创建 DOM，使用 `GM_addStyle` 添加样式 |
+| Vue 3（待实现） | 沙箱内置完整 Vue 3，支持 `setup() + template`、响应式数据及模板指令，无需登录或下载在线库 |
 | 本地数据 | 每个组件实例最多 1 MiB，计入整份桌面快照 4 MiB |
 | 云端数据 | 登录后可用，按账号和组件实例隔离，单组件总计 50 MiB |
 | 网络 | 登录后通过 `GM_fetch` 请求符合规则的 HTTPS 公网地址 |
@@ -93,6 +94,86 @@ UserScript 头部**可选**，建议写 `@name`、`@author`、`@version` 和 `@d
 - 在线 JavaScript 库统一由 `GM_loadLibrary` 引入（待实现，详见第 6 节）；不自行插入远程 script、用 `GM_fetch` 下载后执行，或使用动态导入。外部 CSS、字体仍不支持。
 - 脚本业务代码不直接使用 `eval`、`new Function` 执行字符串。内置库加载器将在当前沙箱内完成库代码执行，不向宿主注入代码。这是脚本编写约束，不能把它理解成每种写法都会被宿主逐项检测。
 
+### 用 Vue 3 编写卡片（新增设计，待实现）
+
+建议把 Vue 3 作为沙箱内置能力，让复杂界面直接使用 Vue 模板。**主页面使用 Vue 3，不代表当前脚本已经可以调用 Vue**：脚本运行在独立 iframe，需要随产品提供一份可在沙箱内运行的本地 Vue 构建；不从父页面读取 Vue、组件、状态或应用实例。
+
+拟定使用方式：
+
+- 脚本开始运行前，沙箱已准备好全局 `Vue` / `window.Vue`，可以直接解构 `createApp`、`ref`、`reactive`、`computed`、`watch` 等公开 API。
+- 内置带模板编译器的生产版 `vue.global.prod.js`，支持 JavaScript 字符串形式的 `template`；不能换成缺少编译器的 `vue.runtime.*` 构建。
+- 以项目当前锁定的 Vue **3.5.26** 为初始基线，随产品版本统一升级，脚本可用 `Vue.version` 检查版本。无需调用 `GM_loadLibrary` 加载 Vue，无需登录，扩展离线也能使用；网页版需先能加载自身本地资源，不额外承诺网站离线缓存。
+- 每张卡片独立 `createApp(...).mount(root)`，各自拥有组件状态。使用内置 Vue 的脚本不要再通过在线库覆盖 `window.Vue`，也不要依赖宿主的 Vue Router、Pinia、UI 库或 CSS。
+- 支持 `template`、`setup()`、Options API、组件注册、插槽、`v-if`、`v-for`、`v-model`、`@click` 等常规 Vue 写法。选择器和挂载节点限定在当前沙箱内。
+- 第一版仍是单个 JavaScript 文件，不直接接收 `.vue` 单文件、`<script setup>`、TypeScript、JSX、npm 导入或自动构建。CSS 继续使用 `GM_addStyle`，不提供 SFC 的 `<style scoped>` 转换。
+- 模板只使用自己编写的静态字符串；远程文本通过 `{{ value }}` 展示。不要把接口返回的 HTML 当作 Vue 模板编译，或直接用 `v-html` 渲染不可信内容。
+
+`setup()` 内可直接调用当前脚本的 GM 方法；模板中要用的状态和方法由 `setup()` 返回。`ref/reactive` 不会自动持久化，保存时使用 `GM_setValue` 等接口，并先转换为符合存储规则的普通 JSON 数据，不能把 ref 或响应式代理直接交给跨窗口调用。
+
+首次挂载应同步完成；网络、云端或额外库的异步操作放在已捕获错误的函数中，不用异步 `setup()` 等待首屏。预览中可正常运行 Vue，但业务数据仍用演示值，遵守 `GM_info.preview` 的限制。
+
+#### Vue 计数器示例（内置 Vue 实现后可用）
+
+```javascript
+// ==UserScript==
+// @name Vue 计数器
+// @version 1.0.0
+// ==/UserScript==
+
+const { createApp, ref, computed } = Vue;
+GM_addStyle(`
+  #root { height:100%; padding:16px; overflow:auto; background:#eff6ff; color:#183153; }
+  #root .counter { display:grid; gap:12px; }
+  #root input, #root button { font:inherit; padding:8px; }
+  #root strong { font-size:32px; }
+  #root button:focus-visible { outline:2px solid #183153; outline-offset:2px; }
+`);
+
+// Vue 负责模板和响应式渲染；GM API 负责保存数据。
+const app = createApp({
+  setup() {
+    const cached = GM_getValue('count', 0);
+    const count = ref(Number.isSafeInteger(cached) && cached >= 0 ? cached : 0);
+    const title = ref('今天又前进了一步');
+    const doubled = computed(() => count.value * 2);
+    const message = ref(GM_info.preview ? '预览数据不会保存到桌面' : '数据属于当前组件');
+
+    function increment() {
+      try {
+        const next = count.value + 1;
+        if (!Number.isSafeInteger(next)) throw Error('计数已达到上限');
+        GM_setValue('count', next);
+        count.value = next;
+        message.value = GM_info.preview ? '仅修改预览数据' : '本地已更新';
+      } catch (error) {
+        message.value = error instanceof Error ? error.message : '保存失败';
+      }
+    }
+    return { count, title, doubled, message, increment };
+  },
+  template: `
+    <section class="counter">
+      <label>标题 <input v-model="title" maxlength="40"></label>
+      <h3>{{ title }}</h3>
+      <strong aria-live="polite">{{ count }}</strong>
+      <span>两倍计数：{{ doubled }}</span>
+      <button type="button" @click="increment">+ 1</button>
+      <small v-if="message" role="status">{{ message }}</small>
+    </section>
+  `,
+});
+
+// 将 Vue 捕获的渲染与生命周期异常交给现有沙箱错误提示。
+app.config.errorHandler = (error) => {
+  setTimeout(() => { throw error; }, 0);
+};
+app.mount(root);
+```
+
+这里的标题只是响应式 UI 示例，不会保存；计数显式保存到组件本地数据。模板更新由 Vue 完成，无需手动拼接 HTML、查询元素或在每次更新时绑定事件。
+
+同一脚本主动替换整个 Vue 应用时，应先 `app.unmount()` 再挂载新的应用，避免重复实例。自己创建的轮询、监听和资源可在 `onUnmounted` 清理。**宿主销毁 iframe 不等同于调用 `app.unmount()`**，不承诺因此触发 Vue 卸载钩子；重要数据应在用户操作时保存，不能等关闭页面才写入。第一版不新增宿主生命周期 API。
+
 ### 初始化与重建
 
 先读取本地数据、渲染可用界面、绑定事件，再执行异步操作。异步逻辑放进有错误处理的 `async` 函数。
@@ -112,6 +193,7 @@ UserScript 头部**可选**，建议写 `@name`、`@author`、`@version` 和 `@d
 | API | 返回值 | 用途 |
 | --- | --- | --- |
 | `root` | `HTMLElement` | 当前卡片的 `<main id="root">` |
+| `Vue`（待实现） | Vue 3 全局对象 | 包含模板编译器，使用 `createApp(...).mount(root)` 编写界面 |
 | `GM_addStyle(css)` | `HTMLStyleElement` | 向当前沙箱插入样式 |
 | `GM_getValue(key, fallback?)` | 已保存的值，或 fallback | 同步读取本地数据 |
 | `GM_setValue(key, value)` | `undefined` | 同步更新沙箱本地数据并通知宿主保存 |
@@ -263,6 +345,8 @@ GM_loadLibrary(url: string): Promise<void>;
 | 生命周期 | 仅缓存到当前 iframe 销毁；修改源码、重开预览或刷新桌面后重新加载，不承诺离线可用 |
 
 库自身如果继续加载分包、Worker、CSS、字体或联网，仍受现有沙箱限制。使用单文件浏览器构建；外部资源需求不由本方法自动补齐。库若依赖当前脚本才有的 `root` 或 GM 函数，应由组件代码显式传参，不把这些能力自动注入库的全局作用域。
+
+Vue 3 拟由产品本地内置，不需要经过在线库加载，也不受在线库需登录的要求影响。第三方 Vue 插件仍需符合本节格式、版本和沙箱约束，加载后按插件说明在挂载前 `app.use(...)` 或注册组件；插件所需样式不会自动下载。
 
 #### 重复调用与失败
 
@@ -450,6 +534,8 @@ render(GM_info.preview ? '预览演示，不访问真实数据' : API_URL ? '可
 | 图片不显示 | 远程 URL 被拦截，检查允许的 data/blob 图片及 MIME |
 | 点击后链接没打开 | 直接在真实事件中调用，避免先 await；检查预览、网址和弹窗限制 |
 | `GM_loadLibrary is not defined` | 新方法尚未实现或当前安装版本不支持；不能靠修改文档让旧版具备该能力 |
+| `Vue is not defined` | 当前版本尚未内置沙箱 Vue；主页面使用 Vue 不代表脚本环境提供 Vue |
+| Vue 提示没有模板编译器 | 必须使用内置完整构建，不能用 runtime-only 文件覆盖它 |
 | 在线库加载失败（新方法实施后） | 检查登录、HTTPS 直达文件地址、JavaScript MIME、文件大小与经典脚本格式 |
 | 库加载成功却没有预期对象（新方法实施后） | 核对浏览器构建和库的全局入口名称；加载器不返回模块导出对象 |
 
@@ -464,6 +550,7 @@ render(GM_info.preview ? '预览演示，不访问真实数据' : API_URL ? '可
 - 修改源码、暂停恢复后不会建立重复轮询；不把页面内定时器当后台服务。
 - 新方法实施后：预览可以加载库并用演示数据渲染，但业务请求仍被拒绝；同 URL 并发及重复调用只执行一次，两个组件的库状态独立。
 - 新方法实施后：未登录、下载失败、MIME 错误、库执行错误和缺少预期全局入口都有可见提示；下载失败可重试，执行失败须重启，不执行旧实例返回的源码。
+- 内置 Vue 实施后：未登录预览和扩展离线环境仍可运行模板；验证双向绑定、列表和条件渲染、GM 数据保存、实例隔离、主动卸载及 Vue 异常提示。
 
 ## 10. 交给 AI 的需求模板
 
@@ -473,6 +560,7 @@ render(GM_info.preview ? '预览演示，不访问真实数据' : API_URL ? '可
 请按这份 xTab 自定义脚本开发文档生成组件。
 
 目标：
+界面写法：内置 Vue 3 的 setup() + template（实现后可用）/ 原生 DOM
 数据来源：本地 / 云端 / 真实 HTTPS 接口（附 URL、请求方式、响应样例）
 在线库：不需要 / 固定版本的 HTTPS 文件地址、全局入口及调用方式
 主要操作：
@@ -484,6 +572,8 @@ render(GM_info.preview ? '预览演示，不访问真实数据' : API_URL ? '可
 
 输出一个可直接粘贴的完整 JavaScript 文件。
 包含可选 UserScript 注释头、GM_addStyle、DOM、事件和错误处理。
+Vue 方式直接使用内置 Vue，不再从在线库下载；用模板指令处理界面，数据显式通过 GM API 保存。
+仍输出单个 JavaScript，不输出 .vue、script setup、TypeScript 或 JSX。
 先渲染本地内容，预览跳过 GM_fetch 与云端操作；新方法实施后可在预览加载在线库。
 只使用当前版本已实现的公开 API，不使用顶层 await。
 需要在线库时，仅在 GM_loadLibrary 实现后使用该方法；库加载完成再调用其全局入口。
@@ -497,17 +587,19 @@ render(GM_info.preview ? '预览演示，不访问真实数据' : API_URL ? '可
 
 ### 文档方案
 
-用户已提出新增“引入在线库”的内置方法；方法名称、登录要求、预览行为与具体契约按本稿建议，仍等待整份文档确认。
+用户已提出新增“引入在线库”的内置方法，并希望使用 Vue 3 简化 HTML 编写。本稿建议内置完整 Vue 3，以 `setup() + template` 编写脚本；在线库方法名称、登录要求、预览行为及 Vue 接入契约仍等待整份文档确认。
 
 | 方案 | 取舍 |
 | --- | --- |
 | 只润色原文 | 改动小，但重复内容、错误语义和示例问题仍容易遗漏 |
-| **重组开发文档并增加在线库加载契约（本稿建议）** | 保留现有 API，新增 `GM_loadLibrary`，明确预览、格式、缓存和失败语义 |
+| **内置 Vue 3，并提供在线库加载（本稿建议）** | Vue 模板无需登录、可离线运行；额外库按需在线加载，增加一份本地 Vue 资源 |
 | 将脚本升级为小程序平台再编写文档 | 涉及权限、生命周期、路由、后台任务等新设计，超出本次文档优化范围 |
 
 当前官网的“小程序规划”应独立放入规划区，标注未实现、尚无交付承诺，不与可复制的开发规范混排。不要提前承诺兼容策略或新的存储额度。
 
 在线库的加载路径建议由宿主复用现有 HTTPS 代理下载，源码只在当前沙箱执行。相较直接放开沙箱联网，这样能继续沿用现有地址、大小、超时与登录校验；相较只预置固定库，又能让用户自行指定在线库地址。代价是首次加载依赖账号和网络，暂不提供匿名加载、ESM 或持久离线缓存。
+
+Vue 接入也可使用在线库方法下载，但会让基础 UI 依赖登录和网络，因此本稿推荐内置；共享主页面 Vue 不符合现有沙箱边界。支持完整 `.vue` 文件需要额外解析、编译与错误定位，本轮先用模板字符串解决 HTML 编写问题。
 
 ### 这次修正的关键口径
 
@@ -519,17 +611,21 @@ render(GM_info.preview ? '预览演示，不访问真实数据' : API_URL ? '可
 6. 示例均处理预览与异常；不再把占位接口写成复制后即可联网的完整示例。
 7. 不声称客户端无并发限制等于服务端无限容量，不把编写建议写成已强制执行的限制。
 8. 统一使用 xTab 自定义脚本的产品表述；将“禁止外部依赖”调整为“在线 JavaScript 库经 `GM_loadLibrary` 引入”，并标明该能力尚未实现。
+9. 内置 Vue 3 是基础界面能力，在线库加载用于额外依赖；两者分别说明，不让计数器等本地组件依赖账号登录。
 
 ### 确认后实施，不在本轮执行
 
 - 以确认后的正文统一 `native/script-model.js` 中的编辑器开发文档与 AI 复制内容，保持完整 API 约束和可运行示例。
+- 为沙箱提供项目锁定 Vue 版本的本地 `vue.global.prod.js`，包含运行时与模板编译器，在 runner 和用户脚本执行前加载。纳入现有资源生成与打包链路，确保重建不丢失；随扩展交付，网页版使用本站静态文件。保持父页面与沙箱实例隔离，不新增 Vue 依赖、不暴露宿主应用状态、不开放新的联网权限。
+- 运行前校验 Vue 资源加载成功，否则提示运行环境初始化失败，不执行依赖 Vue 的脚本。公开 `Vue` / `window.Vue` 和 `Vue.version`；文档推荐保留 `app.config.errorHandler` 将 Vue 捕获的异常接回现有沙箱提示，并强调异步 GM 错误仍由业务捕获。
 - 新增 `GM_loadLibrary`：`native/script-runner.js` 负责注入方法、按 URL 合并任务、响应校验及当前沙箱内的经典脚本全局执行；库顶层 `this` / `globalThis` 语义应与浏览器经典脚本相符，不用改变导出行为的普通函数包装冒充全局执行。
 - `native/script-model.js`、`native/script-widget.js`、`native/bridge.js`、`src/widget-service.ts` 增加专用 `library` 请求链路，脚本只提交 URL，宿主固定为 GET 并复核参数。复用 `/xtab/script-fetch` 下载，不新增后端业务接口；预览仅放行此专用请求，不能直接放开预览的 `fetch/cloud`。除请求开始时的账号校验外，回传库源码前再次核对当前账号与会话是否仍匹配请求开始时的会话；沙箱执行前核对运行标识，过期结果不执行。
 - 代理返回的源码在宿主只当作数据传递，不能在主页面、后台或宿主全局执行。沙箱维持无同源权限和禁止直连；按第 6 节执行 MIME 与大小校验。下载结果本身不证明库可信，脚本作者应选用可信来源。
-- 同步生成的 `public/itab/chunks/script-model.js`、`script-widget.js`、`public/sandbox/runner.js` 与 `public/itab/bridge.js`；如需要调整文档展示，沿用现有入口与组件结构。
+- 同步生成的 `public/itab/chunks/script-model.js`、`script-widget.js`、`public/sandbox/runner.js`、沙箱页面与本地 Vue 资源、`public/itab/bridge.js`；如需要调整文档展示，沿用现有入口与组件结构。
 - 在官网仓库同步 `app/utils/xtabWidgetDoc.ts` 及文档页：统一内容、示例、版本口径，规划内容独立标注。完成时移除审阅稿状态说明，记录实际验证版本，不沿用未经核实的“1.1.4+”。
-- 本稿新增一个公开 API，不改变存储额度、不安装产品依赖、不改变后端协议。进一步扩展库格式、CSS 或离线缓存时再补充契约。
+- 本稿新增一个在线库 API 和内置 Vue 全局对象，不改变存储额度、不安装新的产品依赖、不改变后端协议。进一步扩展库格式、SFC 编译、CSS 或在线库离线缓存时再补充契约。
 - 验收编辑器悬浮文档与复制文本、官网目录和代码块；验证两个完整示例及在线库示意接入真实固定版本库后的行为。新增库加载测试覆盖格式与响应拒绝、登录、预览仅放行库、全局导出、顺序依赖、重复/并发去重、下载重试、执行失败不重试、实例隔离、旧响应失效。验证网页版、Chromium 与 Firefox 的实际沙箱兼容性；不把文档设计等同于发布验证。
+- 单独验收 Vue 示例、模板编译、`v-model/v-if/v-for/@click`、响应式更新、未登录与预览、扩展断网重开、两卡片状态隔离、渲染异常提示、主动 `app.unmount()` 与重建。保留原生 DOM 脚本兼容性，确认资源构建后的版本与项目锁定版本一致。
 - 依照工作区约定只做本地提交；发布与推送另行处理。
 
 ### 现状核对依据
@@ -541,3 +637,4 @@ render(GM_info.preview ? '预览演示，不访问真实数据' : API_URL ? '可
 - 相邻官网仓库：`ycwl-home-nuxt/app/utils/xtabWidgetDoc.ts`、`app/pages/products/xtab-widget-doc.vue`。
 - 相邻后端仓库：`ycwlsoft-java/xtab/src/main/java/com/ycwlsoft/xtab/` 下的 `controller/XtabScriptController.java`、`service/impl/XtabScriptStorageServiceImpl.java`、`service/impl/XtabProxyServiceImpl.java`。
 - 平台依据：[Chrome 沙箱清单说明](https://developer.chrome.com/docs/extensions/reference/manifest/sandbox)、[在沙箱 iframe 中执行代码](https://developer.chrome.com/docs/extensions/how-to/security/sandboxing-eval)。官方说明沙箱有独立 CSP，不能直接访问扩展 API；本稿据此设计仅在隔离沙箱执行在线库。具体浏览器兼容性仍由实现阶段验证。
+- Vue 依据：[免构建与全局版本用法](https://vuejs.org/guide/quick-start)、[构建版本和模板编译器](https://vuejs.org/guide/scaling-up/tooling.html)、[应用挂载与卸载](https://vuejs.org/api/application)。本稿采用完整全局构建及字符串模板，不把 `.vue` 文件编译能力写成现有功能。
