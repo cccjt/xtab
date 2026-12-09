@@ -56,9 +56,9 @@ html.el-popup-parent--hidden,body.el-popup-parent--hidden{padding-right:0!import
 .app-item-folder.xtab-folder-preview>li{padding:0;min-width:0;min-height:0}
 .app-item-folder.xtab-folder-preview>li .app-item-folder-section{border-radius:var(--icon-radius)}
 .app-item-folder.xtab-folder-preview.is-compact>li .app-item-folder-section{border-radius:calc(var(--icon-radius) / 4)}
-/* 框选浮层位于组件卡片之上，完全透传点击，保持独立菜单的磨砂风格。 */
+/* 框选浮层位于组件卡片之上，完全透传点击，保持独立菜单的磨砂风格；拖动框选框使用直角。 */
 .xtab-selection-layer{position:fixed;inset:0;z-index:8;pointer-events:none}
-.xtab-selection-box,.xtab-selection-outline{position:absolute;box-sizing:border-box;border:1px solid #1890ff;background:#1890ff20;border-radius:6px}
+.xtab-selection-box,.xtab-selection-outline{position:absolute;box-sizing:border-box;border:1px solid #1890ff;background:#1890ff20;border-radius:0}
 .xtab-selection-outline{border:2px solid #1890ff;background:#1890ff0d;border-radius:calc(var(--icon-radius,18px) + 3px);box-shadow:0 0 0 2px #fff4}
 .xtab-selecting,.xtab-selecting *{cursor:crosshair!important;user-select:none!important}
 .xtab-selecting iframe,.xtab-selecting .xtab-widget-move{pointer-events:none!important}
