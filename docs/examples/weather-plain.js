@@ -4,44 +4,42 @@
 // @version 1.0.0
 // ==/UserScript==
 
+// 随宿主容器流式排版，字号同时参考宽高，不设置卡片像素尺寸或布局断点。
 GM_addStyle(`
-  #root { height:100%; overflow:auto; background:#edf5ff; color:#183153;
+  #root { width:100%; height:100%; min-width:0; min-height:0; box-sizing:border-box;
+    overflow:auto; background:#edf5ff; color:#183153;
     container:plain-weather / size; }
   #root [hidden] { display:none!important; }
   #root button { font:inherit; cursor:pointer; }
   #root button:focus-visible { outline:2px solid #245b9e; outline-offset:-3px; }
   #root .card { display:flex; flex-direction:column; align-items:center;
     justify-content:safe center; width:100%; height:100%; overflow:auto;
-    box-sizing:border-box; gap:4px; padding:8px; border:0; color:inherit;
-    background:transparent; font-size:clamp(11px, 3.5cqw, 14px); }
+    box-sizing:border-box; gap:.4em; padding:.6em; border:0; color:inherit;
+    background:transparent; font-size:clamp(12px, min(4cqw, 6cqh), 16px); line-height:1.3; }
   #root .card > * { max-width:100%; min-width:0; flex-shrink:0; }
+  #root .summary { width:100%; display:flex; flex-wrap:wrap; align-items:center;
+    justify-content:center; gap:.5em; }
+  #root .location { flex:1 1 7em; min-width:0; max-width:100%;
+    display:flex; flex-direction:column; gap:.3em; overflow-wrap:anywhere; }
   #root .city { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  #root .temperature { font-size:clamp(24px, 14cqw, 48px); line-height:1.1; }
-  #root .extra, #root .forecast { display:none; }
+  #root .temperature { max-width:100%; overflow-wrap:anywhere;
+    font-size:clamp(24px, min(14cqw, 22cqh), 48px); line-height:1.1; }
+  #root .hint { overflow-wrap:anywhere; }
   #root .detail { padding:20px; }
   #root .cities { display:flex; flex-wrap:wrap; gap:8px; }
   #root [role="alert"] { color:#a52727; }
-  @container plain-weather (min-width:220px) and (max-height:190px) {
-    #root .card { display:grid; grid-template-columns:1fr 1fr; align-content:safe center; }
-    #root .card .temperature { grid-column:1; grid-row:1 / span 2; }
-    #root .card .hint { grid-column:1 / -1; }
-  }
-  @container plain-weather (min-width:120px) and (min-height:191px) {
-    #root .extra { display:block; }
-  }
-  @container plain-weather (min-width:220px) and (min-height:220px) {
-    #root .forecast { display:block; }
-  }
 `);
 
 // 静态 HTML 只创建一次；数据通过 textContent 更新，不拼接外部内容。
 root.innerHTML = `
   <button type="button" class="card" data-card aria-label="查看天气详情">
-    <span class="city" data-city></span>
-    <strong class="temperature" data-temperature></strong>
-    <span data-condition></span>
-    <span class="extra" data-metrics></span>
-    <span class="forecast" data-range></span>
+    <span class="summary">
+      <strong class="temperature" data-temperature></strong>
+      <span class="location">
+        <span class="city" data-city></span>
+        <span data-condition></span>
+      </span>
+    </span>
     <small class="hint">演示数据 · 点击查看详情</small>
     <small class="hint" data-status role="status"></small>
   </button>

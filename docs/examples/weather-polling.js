@@ -8,12 +8,16 @@
 // 此例约定返回 { "temp": 26, "condition": "多云" }，接入时按实际接口调整校验与转换。
 const WEATHER_URL = '';
 
+// 根容器跟随用户设置，内容自然换行，空间不足时在卡片内部滚动。
 GM_addStyle(`
-  #root { height:100%; overflow:auto; background:#edf5ff; color:#183153; }
-  .weather { min-height:100%; box-sizing:border-box; padding:10px;
-    display:flex; flex-direction:column; gap:8px; justify-content:safe center; }
-  .temperature { font-size:clamp(24px, 10vw, 44px); }
-  .actions { display:flex; flex-wrap:wrap; gap:8px; }
+  #root { width:100%; height:100%; min-width:0; min-height:0; box-sizing:border-box;
+    overflow:auto; background:#edf5ff; color:#183153; container:poll-weather / size; }
+  .weather { width:100%; min-height:100%; box-sizing:border-box; padding:.6em;
+    display:flex; flex-direction:column; gap:.5em; justify-content:safe center;
+    font-size:clamp(12px, min(4cqw, 6cqh), 16px); overflow-wrap:anywhere; }
+  .weather > * { min-width:0; max-width:100%; }
+  .temperature { font-size:clamp(24px, min(12cqw, 18cqh), 44px); }
+  .actions { display:flex; flex-wrap:wrap; gap:.5em; }
   button { font:inherit; cursor:pointer; }
   button:focus-visible { outline:2px solid #245b9e; outline-offset:2px; }
   [role="alert"] { color:#a52727; }

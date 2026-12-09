@@ -35,7 +35,7 @@
 
 | 对象或方法 | 说明 |
 | --- | --- |
-| `root` | 当前组件的根容器，默认宽高均为 100%；卡片与详情都在其中渲染 |
+| `root` | 当前组件的根容器，宽高由宿主随用户设置实时更新；卡片与详情都在其中渲染 |
 | `GM_info` | 只读运行信息：`name`、`description`、`preview`、`view`、`data` |
 | `GM_addStyle(css)` | 添加 CSS，返回可自行删除的 `<style>` 元素 |
 | `GM_openDetail()` | 打开当前组件的详情弹层，返回 `Promise<void>` |
@@ -126,19 +126,17 @@
 
 ## 3. 卡片显示规范
 
-卡片宽度和高度均至少 **2 格**，最小为 **2×2**。本文尺寸统一按“宽×高”表示；宽、高可分别选择 2、3、4 格及桌面允许的更大值，不要求正方形。
+卡片宽度和高度均至少 **2 格**，最小为 **2×2**。用户可以动态设置宽高，分别选择 2、3、4 格及桌面允许的更大值，不要求正方形。格数只是桌面的布局单位，不对应固定像素，也不决定脚本的布局模式。
 
-| 宽×高 | 天气卡片的适配方式 |
-| --- | --- |
-| 2×2 | 紧凑摘要，优先显示城市、温度和天气状况 |
-| 3×2、4×2 | 横向布局，利用宽度排列摘要，避免纵向堆叠挤出卡片 |
-| 2×3、2×4 | 纵向布局，有空间时增加高低温、湿度等信息 |
-| 3×3、3×4、4×3、4×4 及更大尺寸 | 分区展示摘要、辅助指标和简短预报，保持适当留白 |
+采用**随容器变化的流式布局**：宿主为沙箱和 `root` 提供实时、明确的可用宽高；脚本用 `width:100%; height:100%; box-sizing:border-box` 填充容器，不写死卡片像素宽高、宽高比或最小像素尺寸。内容不能反向撑大桌面卡片。
 
-一格的实际像素大小会随桌面设置、间距和可用空间变化。应按 `root` 的实际宽高适配，使用 CSS 容器查询或 `ResizeObserver`，同时考虑宽度与高度，不能只按宽度判断。尺寸变化时即时调整布局与信息量，不重新执行脚本、不丢失当前状态。空间不足时先隐藏辅助信息，保留核心内容与详情入口，避免文字重叠或控件被裁切。
+- 内容用 flex 自动换行或 grid 自适应列排列，空间足够时并排，不足时自然换行；不要按 2×2、3×2 等组合枚举模板，也不按格数推算像素。
+- `root` 设置 `container-type:size` 后，内部可用 `cqw`、`cqh` 配合 `clamp()` 调整字号与间距；同时参考宽度和高度，避免宽而矮的卡片字号过大。字号上下限是可读性约束，不是卡片尺寸。
+- DOM 布局由 CSS 自动更新；图表、Canvas 等需要尺寸计算时使用 `ResizeObserver` 监听 `root` 的实际内容宽高，尺寸为零时暂停绘制，界面卸载时取消监听。不要只在初始化时测量，也不要只监听浏览器窗口变化。
+- 用户连续调整宽高时保持同一个脚本实例、DOM 和数据，只重新排版或重绘；不重新挂载应用、不重建 GM_poll 任务、不发起网络请求。长文本换行或省略，空间仍不足时在容器内部滚动，保证详情入口和错误提示可访问。
 
 - **显示摘要**：天气卡片显示城市、当前温度、天气状况和更新时间；逐小时预报、趋势与设置放在详情。
-- **适应尺寸**：内容填满 `root`，采用 flex/grid、百分比和自适应字号。至少检查上述 2、3、4 格的宽高组合，以及长城市名、加载和失败状态；长内容省略或在组件内部滚动。
+- **适应尺寸**：检查 2×2、3×2、4×2、2×3、2×4、3×3、3×4、4×3、4×4 及更大尺寸；还应改变桌面单格大小和间距，并连续调整卡片宽高，检查长城市名、加载和失败状态。详情关闭后适应卡片当时的实际尺寸。
 - **点击行为**：需要详情时，由脚本在点击事件中调用 `GM_openDetail()`。整张卡片可使用 button；内部另有按钮或链接时，使用独立控件并阻止事件冒泡，不嵌套 button。
 - **状态反馈**：加载、空数据和失败均显示简短提示；刷新失败时保留已有数据。演示数据必须明确标注，不能表现为实时结果。
 - **样式与交互**：通过 `GM_addStyle` 添加样式，保留按钮焦点与输入标签。外部文本使用 `textContent` 或 Vue 插值，避免直接拼入 HTML。
@@ -162,7 +160,7 @@
 
 以下脚本使用两座城市的**演示天气数据**，无需真实接口即可演示：卡片摘要 → 点击详情 → 切换城市 → 返回卡片。头部声明加载内置 Vue 3；选择的城市通过本地存储保存。
 
-示例通过容器查询适配紧凑、横向、纵向和较大卡片。CSS 中的像素断点是内容能否放下的判断值，不代表固定的格数换算；可根据实际内容调整。
+示例使用百分比填充、flex 自动换行和同时参考容器宽高的字号，不设置卡片像素尺寸或布局断点。卡片显示核心摘要，辅助指标和预报放在详情；用户调整宽高时 CSS 自动重新排版。
 
 ```javascript
 // ==UserScript==
@@ -175,31 +173,25 @@
 const { createApp, ref, computed, onMounted, onBeforeUnmount } = Vue;
 
 GM_addStyle(`
-  #root { height:100%; overflow:hidden; color:#183153; background:#edf5ff;
+  #root { width:100%; height:100%; min-width:0; min-height:0; box-sizing:border-box;
+    overflow:hidden; color:#183153; background:#edf5ff;
     container:weather / size; }
-  .weather { height:100%; overflow:auto; }
+  .weather { width:100%; height:100%; min-width:0; min-height:0; overflow:auto; }
   .weather button { font:inherit; cursor:pointer; }
   .weather button:focus-visible { outline:2px solid #245b9e; outline-offset:-3px; }
   .weather .card { width:100%; height:100%; display:flex; flex-direction:column;
-    align-items:center; justify-content:safe center; gap:4px; padding:8px; box-sizing:border-box;
+    align-items:center; justify-content:safe center; gap:.4em; padding:.6em; box-sizing:border-box;
     border:0; background:transparent; color:inherit; overflow:auto;
-    font-size:clamp(11px, 3.5cqw, 14px); line-height:1.2; }
+    font-size:clamp(12px, min(4cqw, 6cqh), 16px); line-height:1.3; }
   .weather .card > * { max-width:100%; min-width:0; flex-shrink:0; }
+  .weather .summary { width:100%; display:flex; flex-wrap:wrap; align-items:center;
+    justify-content:center; gap:.5em; }
+  .weather .location { flex:1 1 7em; min-width:0; max-width:100%;
+    display:flex; flex-direction:column; gap:.3em; overflow-wrap:anywhere; }
   .weather .city { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .weather .card .temperature { font-size:clamp(24px, 14cqw, 48px); line-height:1.1; }
-  .weather .card-extra, .weather .card-forecast { display:none; }
-  @container weather (min-width:220px) and (max-height:190px) {
-    .weather .card { display:grid; grid-template-columns:1fr 1fr; align-content:safe center; gap:4px 12px; }
-    .weather .card .temperature { grid-column:1; grid-row:1 / span 2; }
-    .weather .card .hint, .weather .card .error { grid-column:1 / -1; }
-  }
-  @container weather (min-width:120px) and (min-height:191px) {
-    .weather .card-extra { display:block; }
-  }
-  @container weather (min-width:220px) and (min-height:220px) {
-    .weather .card-forecast { display:block; }
-  }
-  .weather .temperature { font-size:clamp(24px, 10vw, 48px); }
+  .weather .temperature { max-width:100%; overflow-wrap:anywhere;
+    font-size:clamp(24px, min(14cqw, 22cqh), 48px); line-height:1.1; }
+  .weather .hint, .weather .error { overflow-wrap:anywhere; }
   .weather .detail { padding:20px; }
   .weather .cities, .weather .metrics { display:flex; flex-wrap:wrap; gap:12px; }
   .weather .metrics div { padding:12px; background:#fff; border-radius:12px; }
@@ -269,11 +261,13 @@ const app = createApp({
     <section class="weather">
       <button v-if="view === 'card'" type="button" class="card"
         aria-label="查看天气详情" @click="changeView('detail')">
-        <span class="city" :title="city">{{ city }}</span>
-        <strong class="temperature">{{ weather.temp }}°C</strong>
-        <span>{{ weather.condition }}</span>
-        <span class="card-extra">湿度 {{ weather.humidity }}% · {{ weather.wind }}</span>
-        <span class="card-forecast">今天 {{ weather.days[0].low }}～{{ weather.days[0].high }}°C</span>
+        <span class="summary">
+          <strong class="temperature">{{ weather.temp }}°C</strong>
+          <span class="location">
+            <span class="city" :title="city">{{ city }}</span>
+            <span>{{ weather.condition }}</span>
+          </span>
+        </span>
         <small class="hint">演示数据 · 点击查看详情</small>
         <small v-if="busy" class="hint" role="status">正在处理城市设置…</small>
         <small v-if="error" class="error" role="alert">{{ error }}</small>
