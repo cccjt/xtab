@@ -16,7 +16,11 @@ Object.defineProperty(window,'sessionStorage',{value:local});
 /** 限定资源和数据通道，参考站 API 只作为内部操作标识，不发送给参考站。 */
 window.fetch=async(input,options={})=>{
  const url=new URL(typeof input==='string'||input instanceof URL?String(input):input.url,location.href);
- if(url.origin===location.origin&&url.pathname.startsWith('/builtin/')&&!url.pathname.includes('..'))return nativeFetch(input,options);
+ if(url.origin===location.origin&&url.pathname.startsWith('/builtin/')&&!url.pathname.includes('..')){
+  // 词库等外置 JSON 优先从本机资源库读取；未外置的组件资源仍走扩展内文件。
+  if(window.__XTAB_FETCH_ASSET__)return window.__XTAB_FETCH_ASSET__(url.pathname,options);
+  return nativeFetch(input,options);
+ }
  if(url.origin==='https://api.ycwlsoft.com'&&/^\/app\/xtab\/widgets\/artworks\/\d+\/image$/.test(url.pathname))return nativeFetch(url.href,{credentials:'omit',redirect:'error',signal:options.signal});
  let path=url.pathname+url.search;
  if(url.hostname==='api.dictionaryapi.dev'&&/^\/api\/v2\/entries\/en\/[a-zA-Z-]+$/.test(url.pathname))path='/api/dictionary?word='+encodeURIComponent(url.pathname.split('/').pop());
@@ -46,7 +50,15 @@ window.addEventListener('message',async event=>{
  if(data.type==='xtab-builtin:init'&&!ready){
   ready=true;run=data.run;preview=!!data.preview;hostActive=data.active!==false;kind=data.kind;document.documentElement.dataset.kind=kind;storage=new Map(Object.entries(data.storage||{}));layout(data.bounds);
   // 原生数据库按账号与组件隔离；不读取参考站或其他桌面的数据库。
-  const prefix='xtab-native:'+data.namespace+':',open=indexedDB.open.bind(indexedDB),remove=indexedDB.deleteDatabase.bind(indexedDB);indexedDB.open=(name,version)=>open(prefix+name,version);indexedDB.deleteDatabase=name=>remove(prefix+name);
+  const nativeIdbOpen=indexedDB.open.bind(indexedDB);
+  const prefix='xtab-native:'+data.namespace+':',open=nativeIdbOpen,remove=indexedDB.deleteDatabase.bind(indexedDB);indexedDB.open=(name,version)=>open(prefix+name,version);indexedDB.deleteDatabase=name=>remove(prefix+name);
+  // 月相按需异步读取本机资源，恐龙贴图在游戏组件渲染前同步解析；词库请求由上面的 fetch 适配读取本机资源。
+  try{
+   const assets=await import('../shared/asset-store.js');
+   assets.setAssetFetch(nativeFetch);assets.setAssetIndexedDB({open:nativeIdbOpen});
+   window.__XTAB_ASSET_URL__=assets.resolveAssetUrlSync;window.__XTAB_ASSET_URL_ASYNC__=assets.resolveAssetUrl;window.__XTAB_FETCH_ASSET__=assets.fetchAssetResponse;
+   if(kind==='games')await assets.preloadAssetUrls({group:'builtin-image'});
+  }catch{}
   try{
    const [{nativeWidgets},{mountNativeWidget}]=await Promise.all([import('./assets/widgets-board-DoOa9tEK.js'),import('./assets/entry-8baiCy28.js')]);
    const Component=nativeWidgets[data.kind];

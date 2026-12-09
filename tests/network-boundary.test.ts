@@ -59,6 +59,7 @@ it('安装包策略限制网络接口、脚本、子页面和表单出口', () =
   const manifest = JSON.parse(fs.readFileSync('public/manifest.json', 'utf8'))
   expect(manifest.host_permissions).toEqual([
     'https://api.ycwlsoft.com/*',
+    'https://xtab.ycwlsoft.com/*',
     'https://www.bing.com/*',
     'https://wallhaven.cc/*',
     'https://th.wallhaven.cc/*',
@@ -71,7 +72,7 @@ it('安装包策略限制网络接口、脚本、子页面和表单出口', () =
   ])
   const csp = manifest.content_security_policy.extension_pages
   expect(csp).toContain(
-    "connect-src 'self' https://api.ycwlsoft.com https://www.bing.com https://wallhaven.cc https://picsum.photos https://commons.wikimedia.org blob: data:",
+    "connect-src 'self' https://api.ycwlsoft.com https://xtab.ycwlsoft.com https://www.bing.com https://wallhaven.cc https://picsum.photos https://commons.wikimedia.org blob: data:",
   )
   expect(csp).toContain("form-action 'none'")
   expect(csp).toContain("frame-src 'self'")

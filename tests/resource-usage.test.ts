@@ -151,6 +151,11 @@ it('桌面空闲不扫描便签，隐藏期间完成的延迟事务仍被完整�
     installLocalNetworkPolicy() {},
     migrateItabNotes() {},
     migrateBranding() {},
+    fetch: async () => ({ ok: false, status: 404 }),
+    setAssetFetch() {},
+    resolveAssetUrlSync: (value: string) => value,
+    resolveAssetUrl: async (value: string) => value,
+    preloadAssetUrls: async () => 0,
   })
   context.window = context
   vm.runInContext(readFileSync('native/notes-table.js', 'utf8').replace('export const appStoreNotes=', 'globalThis.table='), context)

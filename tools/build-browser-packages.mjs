@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { deflateRawSync } from 'node:zlib'
+import { buildAssetManifest, isExternalAsset } from './asset-externalization.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DEFAULT_DIST = path.join(ROOT, 'dist')
@@ -125,7 +126,12 @@ export function createBrowserPackages(distDir = DEFAULT_DIST, outDir = DEFAULT_O
   const manifestPath = path.join(distDir, 'manifest.json')
   if (!existsSync(manifestPath)) throw new Error(`找不到扩展 manifest：${manifestPath}，请先执行 pnpm build`)
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
-  const files = listFiles(distDir).sort((a, b) => (a === 'manifest.json' ? -1 : b === 'manifest.json' ? 1 : a.localeCompare(b)))
+  // 先生成资源清单：扩展包只排除清单内的非执行资源，网页 dist 仍保留原文件。
+  const assetManifest = buildAssetManifest(distDir)
+  const externalized = new Set(assetManifest.assets.map((asset) => asset.path.slice(1)))
+  const files = listFiles(distDir)
+    .filter((file) => !externalized.has(file))
+    .sort((a, b) => (a === 'manifest.json' ? -1 : b === 'manifest.json' ? 1 : a.localeCompare(b)))
   mkdirSync(outDir, { recursive: true })
   const targets = [
     { label: 'chromium', name: `xtab-${manifest.version}-chromium-mv3.zip`, patch: chromiumManifest, extra: [] },
@@ -146,7 +152,7 @@ export function createBrowserPackages(distDir = DEFAULT_DIST, outDir = DEFAULT_O
     ]
     const output = path.join(outDir, name)
     writeFileSync(output, buildZip(entries))
-    console.log(`已生成 ${label} 扩展包：${path.relative(ROOT, output)}（${entries.length} 个文件）`)
+    console.log(`已生成 ${label} 扩展包：${path.relative(ROOT, output)}（${entries.length} 个文件，外置 ${externalized.size} 个资源）`)
     return output
   })
 }

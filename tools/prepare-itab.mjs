@@ -32,6 +32,7 @@ import { patchFolderPreview } from './patch-folder-preview.mjs'
 import { patchItabWallpaper } from './patch-itab-wallpaper.mjs'
 import { patchOfficialWallpaper } from './patch-official-wallpaper.mjs'
 import { patchSearchSettings } from './patch-search-settings.mjs'
+import { patchItabChunks, externalOfflinePaths } from './patch-asset-externalization.mjs'
 import { versionItabAssets } from './version-itab-assets.mjs'
 
 // 原版默认入口的旧品牌名运行期拼接，避免源码里再出现旧品牌字面量。
@@ -177,7 +178,7 @@ html = html
 const weatherCssHash = await weatherCssVersion()
 html = html.replace(
   '<head>',
-  `<head><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data: https://www.bing.com https://wallhaven.cc https://picsum.photos https://fastly.picsum.photos https://commons.wikimedia.org; img-src 'self' data: blob: https://api.ycwlsoft.com https://www.bing.com https://cn.bing.com https://th.wallhaven.cc https://w.wallhaven.cc https://picsum.photos https://fastly.picsum.photos https://commons.wikimedia.org https://upload.wikimedia.org https://thumb.wikimedia.org; media-src 'self' data: blob: https://api.ycwlsoft.com; font-src 'self' data:; worker-src 'self' blob:; frame-src 'self'; form-action 'none'; object-src 'none'; base-uri 'self'"><link rel="stylesheet" href="/itab/assets/xtab-weather.css?v=${weatherCssHash}" data-weather-detail><link rel="stylesheet" href="/itab/adapter.css"><link rel="stylesheet" href="/itab/component-library.css"><script type="module" src="/itab/bridge.js"></script>`,
+  `<head><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data: https://xtab.ycwlsoft.com https://www.bing.com https://wallhaven.cc https://picsum.photos https://fastly.picsum.photos https://commons.wikimedia.org; img-src 'self' data: blob: https://api.ycwlsoft.com https://xtab.ycwlsoft.com https://www.bing.com https://cn.bing.com https://th.wallhaven.cc https://w.wallhaven.cc https://picsum.photos https://fastly.picsum.photos https://commons.wikimedia.org https://upload.wikimedia.org https://thumb.wikimedia.org; media-src 'self' data: blob: https://api.ycwlsoft.com; font-src 'self' data:; worker-src 'self' blob:; frame-src 'self'; form-action 'none'; object-src 'none'; base-uri 'self'"><link rel="stylesheet" href="/itab/assets/xtab-weather.css?v=${weatherCssHash}" data-weather-detail><link rel="stylesheet" href="/itab/adapter.css"><link rel="stylesheet" href="/itab/component-library.css"><script type="module" src="/itab/bridge.js"></script>`,
 )
 await fs.writeFile(path.join(target, 'index.html'), html)
 await fs.copyFile('native/bridge.js', path.join(target, 'bridge.js'))
@@ -207,6 +208,8 @@ for (const [url, local] of Object.entries(assetMap)) {
   }
 }
 await sanitizeNetwork(target)
+// 外置的大图在分块中改为查询本机资源库；网页版解析器原样返回路径。
+await patchItabChunks(target, await externalOfflinePaths(path.join(target, 'offline')))
 // 单图标任意整数比例：保留原版行x列协议、排布碰撞处理与保存通道。
 for (const name of ['icon-size.js', 'icon-size-controls.js']) await fs.copyFile('native/' + name, path.join(target, 'chunks', name))
 await patch(

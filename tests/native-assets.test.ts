@@ -23,7 +23,8 @@ it('原生交付模块均可解析，固定旧组件不依赖动态代码执行'
 it('原生入口不加载远程脚本，资源策略保持自有服务边界', () => {
   const html = fs.readFileSync('public/builtin/index.html', 'utf8')
   expect(html).not.toMatch(/<script[^>]+https?:/)
-  expect(html).toContain("connect-src 'self' https://api.ycwlsoft.com blob: data:")
+  expect(html).toContain("connect-src 'self' https://api.ycwlsoft.com https://xtab.ycwlsoft.com blob: data:")
+  expect(html).toContain("img-src 'self' https://api.ycwlsoft.com https://xtab.ycwlsoft.com data: blob:")
   expect(html).not.toContain('unsafe-eval')
 })
 it('原生存储接收快捷链接键，拒绝无关键和超额写入', () => {

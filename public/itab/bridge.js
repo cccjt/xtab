@@ -1,7 +1,9 @@
 import {installLocalNetworkPolicy} from './network-policy.js?v=mxd517yx';
 import {migrateItabNotes} from './chunks/itab-notes-data.js?v=mxd517yx';
 import {migrateBranding} from './chunks/branding.js?v=mxd517yx';
+import {preloadAssetUrls,resolveAssetUrl,resolveAssetUrlSync,setAssetFetch} from '../shared/asset-store.js?v=mxd517yx';
 // 在加载任何原版模块前收紧传输层；原版运行时只读本地资源，不调用业务接口。
+const __xtabNativeFetch=typeof window.fetch==='function'?window.fetch.bind(window):null;
 installLocalNetworkPolicy();
 // 原版运行时适配：只传桌面快照，不接触父页后台会话令牌。
 const allowed=['menuActiveId','app-openFolder','todo','todoFolder','noteSortBy','calculatorSortBy','app-worldClock','app-worldClock-tzList','app-clock-isShowSecond','app-countdown-dayoff','daysmatter-festival','eatMenus','itab-city','weather','weather-default-city','weather-list','topsearchViewMode','searchTopCategory','search-custom-href','searchHistory','searchList','showAddIconFlag','db:todo','db:todoFolder','db:notes','notesEnableV2','isNotesInited'];
@@ -119,12 +121,17 @@ window.addEventListener('message',async event=>{
   localStorage.setItem('collectAnalytics','false');localStorage.setItem('showAddIconFlag','true');
   // 原版本地目录与壁纸兜底读取当前快照，不再引用内置默认站点。
   window.__XTAB_DESKTOP=snapshot;
+  // 外置壁纸与月相在页面启动阶段解析；资源库只访问随扩展交付的清单与固定 CDN。
+  setAssetFetch(__xtabNativeFetch);window.__XTAB_ASSET_URL__=resolveAssetUrlSync;window.__XTAB_ASSET_URL_ASYNC__=resolveAssetUrl;
+  try{const pending=window.chrome?.runtime?.sendMessage?.({type:'assetPrefetch'});pending?.catch?.(()=>{});}catch{}
   if(message.profile){localStorage.setItem('userInfo',JSON.stringify({_id:message.profile.userId,nickname:message.profile.nickname||message.profile.username||'云创未来用户'}));localStorage.setItem('token','host-session');}else localStorage.removeItem('token');
   if(!window.chrome?.runtime)window.chrome={...(window.chrome||{}),runtime:{onMessage:{addListener(){}},sendMessage(_message,callback){callback?.({});return Promise.resolve({});},getManifest:()=>({version:'1.1.4'}),id:undefined}};
   const db=await import('./chunks/indexdbAppStore-BP0kO0fJ.js?v=mxd517yx');notesTable=db.appStoreNotes;
   await notesTable.db.transaction('rw',notesTable,async()=>{await notesTable.clear();if(snapshot.notes.length)await notesTable.bulkPut(snapshot.notes);await notesTable.put({id:'__itabNotesMeta__',_meta:'sync',since:1});});
   // 与传入快照比较，确保转换后的源码通过已有版本校验保存到宿主；壁纸签名差异不算编辑。
   last=JSON.stringify(signatureFree(message.snapshot));
+  // 默认壁纸数组在模块初始化时读取地址，必须先把本机对象 URL 准备好。
+  await preloadAssetUrls({group:'itab-offline'});
   await import('./chunks/main-Cup55hnY.js?v=mxd517yx');
   await waitForDesktopPaint();
   // 框选在桌面与共享状态初始化之后安装，不提前读取空快照。
