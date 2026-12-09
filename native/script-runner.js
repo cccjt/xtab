@@ -44,11 +44,30 @@ function widgetStorage(value){
    if(typeof event.data.code!=='string'||event.data.code.length>50000)throw Error('脚本源码无效');
    // 初始数据仅属于当前组件；独立复制后交给脚本，修改不会回写迁移原件。
    const info=Object.freeze({name:String(event.data.name||''),preview:event.data.preview===true,data:clone(event.data.initialData||{})});
-   const service=(name,params={})=>new Promise((resolve,reject)=>{if(requests.size>=2){reject(Error('请等待当前组件请求完成'));return;}const id=String(++nextRequest),timer=setTimeout(()=>{
- requests.delete(id);reject(Error('组件服务请求超时'));},22000);requests.set(id,{resolve,reject,timer});send('service',{id,service:name,params});});
+   // 所有请求共用递增编号；脚本可并发发起，不再限制同时请求数量。
+   const request=(service,params,timeout)=>new Promise((resolve,reject)=>{const id=String(++nextRequest),timer=setTimeout(()=>{
+ requests.delete(id);reject(Error(service==='fetch'?'网络请求超时':'云端存储请求超时'));},timeout);requests.set(id,{resolve,reject,timer});send('service',{id,service,params});});
+   // 网络请求统一经服务端代理，沙箱自身仍不允许直连或读取宿主凭据。
+   const fetch=(url,options={})=>request('fetch',{url,options},32000).then(result=>{
+    const response=result&&typeof result==='object'?result:{};
+    if(!Number.isInteger(response.status))throw Error('网络响应无效');
+    const body=typeof response.body==='string'?response.body:'',encoding=response.encoding==='base64'?'base64':'text';
+    return Object.freeze({status:response.status,ok:response.ok===true,
+     headers:Object.freeze(response.headers&&typeof response.headers==='object'&&!Array.isArray(response.headers)?{...response.headers}:{}),
+     text:async()=>encoding==='text'?body:'',
+     json:async()=>{if(encoding!=='text')throw Error('响应不是文本');return JSON.parse(body);},
+     base64:async()=>encoding==='base64'?body:''});
+   });
+   // 云端存储按当前组件隔离；组件标识由宿主补充，脚本不能指定其他组件。
+   const cloudStorage=Object.freeze({
+    getItem:key=>request('cloud',{action:'get',key},25000).then(result=>result&&typeof result==='object'&&Object.hasOwn(result,'value')?result.value:null),
+    setItem:(key,value)=>request('cloud',{action:'set',key,value},35000).then(()=>undefined),
+    removeItem:key=>request('cloud',{action:'remove',key},25000).then(()=>undefined),
+    keys:()=>request('cloud',{action:'keys'},25000).then(result=>Array.isArray(result?.keys)?result.keys.map(String):[])
+   });
    const open=href=>{if(Date.now()>gestureUntil)throw Error('请点击链接后打开');gestureUntil=0;send('open',String(href));};
-   const execute=new Function('root','GM_addStyle','GM_getValue','GM_setValue','GM_deleteValue','GM_info','GM_getService','GM_openURL','"use strict";\n'+event.data.code);
-   await execute(document.getElementById('root'),style,get,set,del,info,service,open);send('ready');
+   const execute=new Function('root','GM_addStyle','GM_getValue','GM_setValue','GM_deleteValue','GM_info','GM_fetch','GM_cloudStorage','GM_openURL','"use strict";\n'+event.data.code);
+   await execute(document.getElementById('root'),style,get,set,del,info,fetch,cloudStorage,open);send('ready');
   }catch(reason){error(reason);}
  });
 })();

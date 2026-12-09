@@ -2,7 +2,7 @@ import { dispatch, type Message, type ViewState } from './coordinator'
 import { widgetService, type WidgetRequest } from './widget-service'
 import type { UpdateResult } from './component-updates/types'
 export const isExtension = !!globalThis.chrome?.runtime?.id
-/** 沙箱服务只能经可信宿主进入固定的业务白名单。 */
+/** 沙箱能力只能经可信宿主进入已核实的内部路由、云端存储与网络代理。 */
 export async function requestWidget(message: WidgetRequest): Promise<unknown> {
   if (!isExtension) return widgetService(message)
   const result = await chrome.runtime.sendMessage(message)

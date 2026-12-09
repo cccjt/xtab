@@ -15,15 +15,15 @@ const servicePending=new Map();
 // 挂载中的组件可先读取缓存；在线数据统一等桌面首帧之后，等待不计入请求超时。
 let releaseServices;
 const desktopPainted=new Promise(resolve=>{releaseServices=resolve;});
-// 组件服务唯一通道：桌面首帧前的内部调用直接复用，不再重复等待绘制。
+// 组件服务唯一通道：桌面首帧前的内部调用直接复用，不再重复等待绘制；脚本请求不设并发上限。
 function callService(service,params={},timeout=20000){
  return new Promise((resolve,reject)=>{
-  if(servicePending.size>=8){reject(Error('组件服务请求过多，请稍后再试'));return;}
   const id=crypto.randomUUID(),timer=setTimeout(()=>{servicePending.delete(id);reject(Error('组件服务请求超时'));},timeout);
   servicePending.set(id,{resolve,reject,timer});send({type:'xtab:service',id,service,params});
  });
 }
-window.__XTAB_SERVICE=async(service,params={})=>{await desktopPainted;return callService(service,params);};
+// 网络代理与云端存储需要更长的等待时间，其余内部调用保持原超时。
+window.__XTAB_SERVICE=async(service,params={})=>{await desktopPainted;return callService(service,params,service==='fetch'?32000:service==='cloud'?35000:20000);};
 // 上传携带 File，必须是结构化克隆；不能经 send 的 JSON 序列化。官方壁纸可附带封面与名称。
 window.__XTAB_UPLOAD=(file,meta={})=>new Promise((resolve,reject)=>{
  if(servicePending.size>=4){reject(Error('上传请求过多，请稍后再试'));return;}

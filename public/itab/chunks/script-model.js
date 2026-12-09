@@ -25,12 +25,54 @@ export function widgetStorage(value){
 }
 /** 只接收当前沙箱的已知消息，旧实例及其他窗口不能写入组件。 */
 export function scriptMessage(event,source,run){return !!source&&event.source===source&&event.origin==='null'&&event.data?.run===run&&['xtab-script:store','xtab-script:error','xtab-script:ready','xtab-script:context','xtab-script:service','xtab-script:open'].includes(event.data?.type);}
-/** 服务名及简单查询字段白名单，不允许脚本指定请求地址或凭据。 */
-export function scriptService(value){
- if(!value||!['weather','hot','sports','monitor','stocks','rates','scenery','painting'].includes(value.service))throw Error('不支持此组件服务');
- const params=value.params??{};if(typeof params!=='object'||Array.isArray(params)||JSON.stringify(params).length>2048)throw Error('组件参数无效');
- for(const [key,item] of Object.entries(params)){if(!/^(city|platform|league|symbol|symbols|base|from|to|currency|query|page|id|refresh)$/.test(key))throw Error('不支持此查询字段');if(!(typeof item==='string'&&item.length<=200||typeof item==='number'&&Number.isFinite(item)||typeof item==='boolean'||Array.isArray(item)&&item.length<=12&&item.every(n=>typeof n==='string'&&n.length<=30)))throw Error('组件参数无效');}
- return {service:value.service,params:JSON.parse(JSON.stringify(params))};
+/** 脚本网络请求只允许 HTTPS 公网地址、有限方法与文本请求头，地址和凭据由宿主复核。 */
+export function scriptFetch(value){
+ const raw=typeof value?.url==='string'?value.url.trim():'';
+ if(!raw||raw.length>2000||/[\u0000-\u0020\u007f]/.test(raw))throw Error('请输入有效的 HTTPS 请求地址');
+ let url;try{url=new URL(raw);}catch{throw Error('请输入有效的 HTTPS 请求地址');}
+ if(url.protocol!=='https:'||url.username||url.password||!url.hostname)throw Error('GM_fetch 只支持 HTTPS 地址');
+ const options=value?.options??{};
+ if(!options||typeof options!=='object'||Array.isArray(options))throw Error('请求选项无效');
+ const method=String(options.method||'GET').toUpperCase();
+ if(!['GET','POST','PUT','PATCH','DELETE','HEAD'].includes(method))throw Error('不支持此请求方法');
+ const headers=options.headers??{};
+ if(!headers||typeof headers!=='object'||Array.isArray(headers))throw Error('请求头无效');
+ const entries=Object.entries(headers);if(entries.length>10)throw Error('请求头过多');
+ const safe={};
+ for(const [name,item] of entries){
+  if(!/^(?:accept|content-type|accept-language)$/i.test(name))throw Error('不支持此请求头');
+  if(typeof item!=='string'||item.length>500||/[\r\n]/.test(item))throw Error('请求头无效');
+  safe[name]=item;
+ }
+ let body=options.body;
+ if(body!==undefined){
+  if(typeof body!=='string'||body.length>262144)throw Error('请求正文必须是 256 KiB 以内的字符串');
+  if(method==='GET'||method==='HEAD')throw Error(method+' 请求不能包含正文');
+ }
+ return {url:url.href,method,headers:safe,body};
+}
+/** 云端存储参数：只允许四种动作、128 字符键和 5 MiB 以内的 JSON 值。 */
+export function scriptCloud(value){
+ const action=value?.action;
+ if(!['get','set','remove','keys'].includes(action))throw Error('不支持此云存储操作');
+ let key='';
+ if(action!=='keys'){
+  key=value?.key;
+  if(typeof key!=='string'||!key||key.length>128||/[\u0000-\u001f\u007f]/.test(key))throw Error('云存储键无效');
+  if(/^(?:__proto__|prototype|constructor)$/i.test(key))throw Error('不支持此云存储键');
+ }
+ if(action!=='set')return {action,key};
+ if(!Object.hasOwn(value,'value'))throw Error('云存储值无效');
+ let data;try{data=JSON.parse(JSON.stringify(value.value));}catch{throw Error('云存储只支持 JSON 数据');}
+ if(new TextEncoder().encode(JSON.stringify(data)).length>5242880)throw Error('云存储不能超过 5 MiB');
+ return {action,key,value:data};
+}
+/** 脚本只可发起网络请求和云端存储，固定业务服务名单已移除。 */
+export function scriptRequest(value){
+ if(!value||typeof value!=='object')throw Error('组件请求无效');
+ if(value.service==='fetch')return {service:'fetch',params:scriptFetch(value.params)};
+ if(value.service==='cloud')return {service:'cloud',params:scriptCloud(value.params)};
+ throw Error('不支持此组件服务');
 }
 /** 源码只作为数据保存，由隔离运行页执行。 */
 export function scriptSource(value){if(typeof value!=='string'||!value.trim()||value.length>50000)throw Error('请输入脚本，最多 50,000 字符');return value;}
@@ -66,6 +108,7 @@ export const SCRIPT_AI_PROMPT=`xTab 自定义脚本组件开发文档
 - 脚本以 "use strict" 执行，不支持顶层 await；异步逻辑请放进 async 函数并 try/catch。
 - 初始化必须在 8 秒内完成，否则卡片提示“脚本未完成初始化”。
 - 卡片尺寸由用户桌面布局决定并且会变化，root 默认铺满卡片。
+- 沙箱本身不能直接联网，也不能使用 localStorage；网络与云端数据必须使用 GM_fetch 和 GM_cloudStorage。
 
 三、脚本头部规范
 脚本开头建议写 UserScript 注释头，方便识别和维护；引擎只把它当注释，不会执行：
@@ -89,16 +132,22 @@ export const SCRIPT_AI_PROMPT=`xTab 自定义脚本组件开发文档
 2) GM_addStyle(css: string): HTMLStyleElement
    把 CSS 插入沙箱文档 head，返回 style 元素。示例：GM_addStyle('#root{height:100%}');
 3) GM_getValue(key: string, fallback?: any): any
-   读取当前组件独立存储；key 不存在时返回 fallback（默认 null）；返回 JSON 深拷贝，修改返回值不会自动保存。
+   读取当前组件本地存储；key 不存在时返回 fallback（默认 null）；返回 JSON 深拷贝，修改返回值不会自动保存。
 4) GM_setValue(key: string, value: any): void
-   写入当前组件独立存储，value 必须是可 JSON 序列化的数据。
+   写入当前组件本地存储，value 必须是可 JSON 序列化的数据。
 5) GM_deleteValue(key: string): void
-   删除当前组件存储中的 key。
+   删除当前组件本地存储中的 key。
 6) GM_info: { name: string; preview: boolean; data: any }
    name 是组件名称；preview 表示当前是否在编辑器预览中；data 是组件创建时保存的原始数据（scriptData，默认空对象）。
-7) GM_getService(service: string, params?: object): Promise<any>
-   组件唯一的网络请求通道，必须 await 并处理 reject。
-8) GM_openURL(url: string): void
+7) GM_fetch(url: string, options?: object): Promise<GMResponse>
+   经 xTab 服务端代理发起 HTTPS 请求，必须 await 并处理 reject；详细限制见第七节。
+8) GM_cloudStorage: 云端键值存储
+   getItem(key: string): Promise<any | null>
+   setItem(key: string, value: any): Promise<void>
+   removeItem(key: string): Promise<void>
+   keys(): Promise<string[]>
+   只有登录用户可用，数据按“登录用户 + 当前组件”隔离；详细限制见第八节。
+9) GM_openURL(url: string): void
    在新标签页打开 http/https 链接。
 
 六、本地存储
@@ -110,56 +159,115 @@ export const SCRIPT_AI_PROMPT=`xTab 自定义脚本组件开发文档
 - src/url/href/iframeSrc/thumb/bgColor 等字段禁止 javascript:、vbscript:、file: 等执行型地址；data: 只允许 png/jpeg/webp/gif 的 base64 图片。
 - 修改后立即调用 GM_setValue 保存；读取时用 GM_getValue('key', 默认值) 兜底。
 
-七、网络请求
-- 不能使用 fetch、XMLHttpRequest、WebSocket、EventSource、cookie、localStorage、sessionStorage 直接联网。
-- 需要在线数据只能调用 GM_getService(service, params)，返回 Promise。
-- 可用 service：weather（天气）、hot（热榜）、sports（赛事）、monitor（服务器监控）、stocks（股票）、rates（汇率）、scenery（风景图）、painting（每日名画）。
-- params 只支持这些字段：city、platform、league、symbol、symbols、base、from、to、currency、query、page、id、refresh；值只能是字符串（≤200 字符）、有限数字、布尔值，或字符串数组（≤12 项、每项≤30 字符）。
-- 限制：同时最多 2 个请求；1 秒内最多发起 1 次；22 秒超时；编辑器预览（GM_info.preview）中禁止请求。
+七、网络请求（GM_fetch）
+- 不能直接使用 fetch、XMLHttpRequest、WebSocket、EventSource、cookie 联网；统一使用 GM_fetch。
+- GM_fetch 由 xTab 服务端代理发出，需要登录账号；未登录会抛出“请先登录账号后再使用 GM_fetch”。
+- 只支持 HTTPS 公网地址，不支持 http、localhost、内网或保留地址。
+- method 只支持 GET、POST、PUT、PATCH、DELETE、HEAD；GET 和 HEAD 不能包含正文。
+- options.headers 只支持 Accept、Content-Type、Accept-Language，值不超过 500 字符；不能传 Cookie、Authorization、Host 等请求头。
+- options.body 必须是字符串，最多 256 KiB。
+- 请求 20 秒超时；不自动跟随 3xx 跳转；响应正文最多 5 MiB。
+- 编辑器预览（GM_info.preview）中禁止发起 GM_fetch，应改用示例数据或静态占位。
+- 返回对象：
+  status: number（HTTP 状态码）
+  ok: boolean（2xx 为 true）
+  headers: object（content-type、cache-control、last-modified、etag、location）
+  text(): Promise<string>（文本正文）
+  json(): Promise<any>（解析 JSON）
+  base64(): Promise<string>（二进制正文的 Base64）
 - 示例：
   try {
-    const data = await GM_getService('weather', { city: '成都' });
+    const res = await GM_fetch('https://api.example.com/data?city=chengdu', {
+      headers: { Accept: 'application/json' }
+    });
+    if (!res.ok) throw Error('HTTP ' + res.status);
+    const data = await res.json();
+    root.textContent = JSON.stringify(data);
   } catch (error) {
-    // 显示失败状态或稍后重试
+    root.textContent = '加载失败，请稍后重试';
   }
+- 不要在初始化时高频请求；组件刷新或用户操作时再取数，并处理失败状态。
 
-八、打开链接
+八、云端存储（GM_cloudStorage）
+- 只有登录用户可用；未登录会抛出“请先登录账号后再使用云端存储”。
+- 数据按“登录用户 + 当前组件实例”隔离，其他组件和其他账号读不到。
+- 单组件总容量 5 MiB（按 UTF-8 计算），键和值都计入容量。
+- 只支持 JSON 数据：对象、数组、字符串、有限数字、布尔、null；不能存函数、undefined、Symbol、NaN、Infinity。
+- 键为 1–128 字符，不含控制字符；禁止 __proto__、prototype、constructor。
+- 嵌套不超过 32 层；单个对象字段或数组项目不超过 10,000。
+- 四个方法都返回 Promise，必须 await；编辑器预览（GM_info.preview）中禁止使用。
+- 同一键在多台设备同时写入时以最后一次保存为准；需要合并的数据请先 getItem 再 setItem。
+- 示例：
+  try {
+    const favorites = (await GM_cloudStorage.getItem('favorites')) || [];
+    favorites.push({ title: '新条目', at: Date.now() });
+    await GM_cloudStorage.setItem('favorites', favorites);
+    const keys = await GM_cloudStorage.keys();
+    root.textContent = '已保存 ' + favorites.length + ' 条，键：' + keys.join('、');
+  } catch (error) {
+    root.textContent = error.message;
+  }
+- 云端存储适合收藏、跨设备偏好和小型 JSON；图片、音视频等大文件不要放云端。
+
+九、打开链接
 - 只能调用 GM_openURL('https://example.com')。
 - 必须在真实的 click 或 keydown 事件处理函数中调用；初始化时自动调用会报错“请点击链接后打开”。
 - 编辑器预览中禁止打开；只支持 http/https，不接受 javascript: 等协议。
 
-九、安全与生命周期
+十、安全与生命周期
 - 禁止 eval、new Function、Web Worker、WebAssembly、动态 import 和外部脚本。
 - 不要访问 parent/top，也不要尝试与宿主 postMessage 通信；只使用上面的 API。
-- 初始化阶段只创建 DOM、读取存储和绑定事件，不要自动弹窗、跳转或请求网络。
+- 初始化阶段只创建 DOM、读取本地存储和绑定事件，不要自动弹窗、跳转、请求网络或读写云端。
 - 所有异常都要捕获：同步 try/catch，异步 async/await + try/catch；未捕获的错误会显示“脚本运行出错”。
 - 组件关闭或刷新时 iframe 会重建，事件请绑定在 root 内的元素上，不需要手动清理全局事件。
 
-十、布局建议
+十一、布局建议
 - #root 设置 height:100%、box-sizing:border-box、overflow:auto。
 - 使用 flex、grid、百分比、clamp 自适应；不要写死大块像素尺寸。
 - 卡片可能被用户缩小或放大，内容应保持可点击、可滚动。
 
-十一、完整示例
+十二、完整示例
 // ==UserScript==
-// @name 我的计数器
+// @name 每日一句
 // @author xTab
 // @version 1.0.0
-// @description 点击按钮计数并按组件保存
+// @description 读取公开接口，并把收藏保存到云端
 // ==/UserScript==
-GM_addStyle('#root{height:100%;box-sizing:border-box;display:grid;place-content:center;text-align:center;background:#eff6ff;color:#183153;font-family:inherit} .card button{border:0;border-radius:12px;padding:10px 18px;background:#1890ff;color:#fff;cursor:pointer} .card strong{font-size:40px;display:block;margin:8px}');
-root.innerHTML = '<div class="card"><small>今天又前进了一步</small><strong></strong><button type="button">+ 1</button></div>';
-let count = GM_getValue('count', 0);
-const number = root.querySelector('strong');
-number.textContent = count;
-root.querySelector('button').onclick = () => {
-  number.textContent = ++count;
-  GM_setValue('count', count);
+GM_addStyle('#root{height:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;padding:16px;background:#f7f9fb;color:#26323d;font-family:inherit} #root p{flex:1;margin:0;line-height:1.6;overflow:auto} #root button{border:0;border-radius:10px;padding:8px 12px;background:#1890ff;color:#fff;cursor:pointer} #root small{color:#71808f}');
+root.innerHTML = '<p>正在加载...</p><button type="button">收藏</button><small></small>';
+let quote = '';
+async function load() {
+  try {
+    const res = await GM_fetch('https://api.example.com/quote', {
+      headers: { Accept: 'application/json' }
+    });
+    if (!res.ok) throw Error('HTTP ' + res.status);
+    const data = await res.json();
+    quote = String(data.text || '').slice(0, 500);
+    root.querySelector('p').textContent = quote || '暂无内容';
+  } catch (error) {
+    root.querySelector('p').textContent = '加载失败，请稍后重试';
+  }
+}
+root.querySelector('button').onclick = async () => {
+  if (!quote) return;
+  try {
+    const favorites = (await GM_cloudStorage.getItem('favorites')) || [];
+    favorites.push({ text: quote, at: Date.now() });
+    await GM_cloudStorage.setItem('favorites', favorites);
+    root.querySelector('small').textContent = '已收藏 ' + favorites.length + ' 条';
+  } catch (error) {
+    root.querySelector('small').textContent = error.message;
+  }
 };
+load();
 
-十二、常见错误
-- 使用 fetch 或外部图片：会被沙箱拦截，改为 GM_getService 或内联 SVG。
-- 使用 localStorage：沙箱不可用，改用 GM_getValue / GM_setValue。
+十三、常见错误
+- 直接使用 fetch 或 XMLHttpRequest：沙箱会拦截，改用 GM_fetch。
+- 使用 localStorage：沙箱不可用，改用 GM_getValue / GM_setValue；跨设备数据用 GM_cloudStorage。
+- GM_fetch 请求 http、localhost 或内网地址：只支持 HTTPS 公网地址。
+- 未登录调用 GM_fetch 或 GM_cloudStorage：会抛出错误，请先登录账号。
+- 忘记 await GM_cloudStorage 的方法：会拿到 Promise 而不是数据。
 - 在初始化时调用 GM_openURL：必须放到 click/keydown 事件处理函数里。
 - 忘记处理 Promise 异常：会显示“脚本运行出错”。
 

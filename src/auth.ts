@@ -25,7 +25,7 @@ export async function api<T>(
   token?: string,
   body?: unknown,
   query?: Record<string, string>,
-  options?: { keepalive?: boolean; headers?: Record<string, string> },
+  options?: { keepalive?: boolean; headers?: Record<string, string>; timeout?: number },
 ): Promise<T> {
   // 只接受规范业务路径，拒绝绝对 URL、路径穿越、转义字符及控制字符。
   if (!/^\/(?:app|xtab)\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(path)) throw new ApiError('接口路径无效', 400)
@@ -40,7 +40,7 @@ export async function api<T>(
     },
     body: payload,
     keepalive: !!options?.keepalive && (!payload || new TextEncoder().encode(payload).length < 60000),
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(options?.timeout ?? 15000),
     credentials: 'omit',
     redirect: 'error',
   })

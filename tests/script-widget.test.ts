@@ -35,16 +35,38 @@ it('消息限定实际子窗口、运行 ID、无同源权限及已知动作', (
   ])
     expect(m.scriptMessage({ ...e, ...patch }, source, 'a')).toBe(false)
 })
-it('脚本服务限制业务名称和查询字段，不能指定地址及认证信息', () => {
+it('脚本只允许 HTTPS 网络请求，拒绝 http、内网凭据与危险请求头', () => {
   const m = model()
-  expect(m.scriptService({ service: 'weather', params: { city: '成都' } })).toEqual({ service: 'weather', params: { city: '成都' } })
+  expect(
+    m.scriptFetch({
+      url: 'https://example.com/a?b=1',
+      options: { method: 'post', headers: { Accept: 'application/json' } },
+    }),
+  ).toMatchObject({ url: 'https://example.com/a?b=1', method: 'POST', headers: { Accept: 'application/json' } })
   for (const value of [
-    { service: 'fetch', params: {} },
-    { service: 'weather', params: { url: 'https://evil.example' } },
-    { service: 'monitor', params: { token: 'secret' } },
-    { service: 'weather', params: { city: { x: 'nested' } } },
+    { url: 'http://example.com' },
+    { url: 'https://u:p@example.com' },
+    { url: 'https://example.com', options: { method: 'TRACE' } },
+    { url: 'https://example.com', options: { headers: { Authorization: 'x' } } },
+    { url: 'https://example.com', options: { method: 'GET', body: 'x' } },
   ])
-    expect(() => m.scriptService(value)).toThrow()
+    expect(() => m.scriptFetch(value)).toThrow()
+})
+it('云端存储只接受四种动作和当前组件的 JSON 值', () => {
+  const m = model()
+  expect(m.scriptCloud({ action: 'get', key: 'favorites' })).toEqual({ action: 'get', key: 'favorites' })
+  expect(m.scriptCloud({ action: 'set', key: 'a', value: { count: 2 } })).toEqual({ action: 'set', key: 'a', value: { count: 2 } })
+  expect(m.scriptCloud({ action: 'keys' })).toEqual({ action: 'keys', key: '' })
+  for (const value of [
+    { action: 'clear' },
+    { action: 'get' },
+    { action: 'set', key: 'a' },
+    { action: 'set', key: '__proto__', value: 1 },
+    { action: 'set', key: 'a', value: undefined },
+  ])
+    expect(() => m.scriptCloud(value)).toThrow()
+  expect(m.scriptRequest({ service: 'fetch', params: { url: 'https://example.com' } }).service).toBe('fetch')
+  expect(() => m.scriptRequest({ service: 'weather', params: {} })).toThrow()
 })
 it('脚本源码及独立存储可通过现有桌面快照往返', () => {
   const desktop = createDesktop()
@@ -175,4 +197,65 @@ it('迁移初始数据只读入沙箱副本，脚本修改不会污染原快照'
   expect(root.textContent).toBe('原始标题')
   expect(initialData.notes[0].title).toBe('原始标题')
   expect(messages[0].value).toEqual({ newTitle: '修改标题' })
+})
+it('沙箱只注入 GM_fetch 与 GM_cloudStorage，并按请求编号回传结果', async () => {
+  const messages: any[] = [],
+    handlers: Record<string, Function> = {}
+  const parent = { postMessage: (data: any) => messages.push(data) }
+  const root: any = {}
+  const ctx = vm.createContext({
+    TextEncoder,
+    setTimeout,
+    clearTimeout,
+    parent,
+    window: { addEventListener: (type: string, fn: Function) => (handlers[type] = fn) },
+    document: { addEventListener: () => {}, getElementById: () => root, createElement: () => ({}), head: { append: () => {} } },
+  })
+  vm.runInContext(fs.readFileSync('native/script-runner.js', 'utf8'), ctx)
+  await handlers.message!({
+    source: parent,
+    data: {
+      type: 'xtab-script:init',
+      run: 'net',
+      storage: {},
+      code: `root.legacy=typeof GM_getService;
+        GM_fetch('https://example.com/data',{headers:{Accept:'application/json'}}).then(async res=>{
+          root.fetchStatus=res.status;root.fetchBody=await res.text();root.fetchJson=await res.json();
+        });
+        GM_cloudStorage.setItem('a',{b:1}).then(()=>GM_cloudStorage.getItem('a')).then(value=>{root.cloud=value;});`,
+    },
+  })
+  const fetchRequest = messages.find((m) => m.type === 'xtab-script:service' && m.value?.service === 'fetch')
+  expect(fetchRequest.value.params).toMatchObject({
+    url: 'https://example.com/data',
+    options: { headers: { Accept: 'application/json' } },
+  })
+  await handlers.message!({
+    source: parent,
+    data: {
+      type: 'xtab-script:serviceResult',
+      run: 'net',
+      id: fetchRequest.value.id,
+      value: { status: 200, ok: true, headers: { 'content-type': 'application/json' }, encoding: 'text', body: '{"ok":1}' },
+    },
+  })
+  const firstCloud = messages.find((m) => m.type === 'xtab-script:service' && m.value?.service === 'cloud')
+  expect(firstCloud.value.params).toMatchObject({ action: 'set', key: 'a', value: { b: 1 } })
+  await handlers.message!({
+    source: parent,
+    data: { type: 'xtab-script:serviceResult', run: 'net', id: firstCloud.value.id, value: { ok: true } },
+  })
+  for (let i = 0; i < 10; i++) await Promise.resolve()
+  const secondCloud = messages.filter((m) => m.type === 'xtab-script:service' && m.value?.service === 'cloud')[1]
+  expect(secondCloud.value.params).toEqual({ action: 'get', key: 'a' })
+  await handlers.message!({
+    source: parent,
+    data: { type: 'xtab-script:serviceResult', run: 'net', id: secondCloud.value.id, value: { value: { b: 1 } } },
+  })
+  for (let i = 0; i < 10; i++) await Promise.resolve()
+  expect(root.legacy).toBe('undefined')
+  expect(root.fetchStatus).toBe(200)
+  expect(root.fetchBody).toBe('{"ok":1}')
+  expect(root.fetchJson).toEqual({ ok: 1 })
+  expect(root.cloud).toEqual({ b: 1 })
 })
