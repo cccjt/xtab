@@ -91,8 +91,19 @@
 
 ## 3. 卡片显示规范
 
+卡片宽度和高度均至少 **2 格**，最小为 **2×2**。本文尺寸统一按“宽×高”表示；宽、高可分别选择 2、3、4 格及桌面允许的更大值，不要求正方形。
+
+| 宽×高 | 天气卡片的适配方式 |
+| --- | --- |
+| 2×2 | 紧凑摘要，优先显示城市、温度和天气状况 |
+| 3×2、4×2 | 横向布局，利用宽度排列摘要，避免纵向堆叠挤出卡片 |
+| 2×3、2×4 | 纵向布局，有空间时增加高低温、湿度等信息 |
+| 3×3、3×4、4×3、4×4 及更大尺寸 | 分区展示摘要、辅助指标和简短预报，保持适当留白 |
+
+一格的实际像素大小会随桌面设置、间距和可用空间变化。应按 `root` 的实际宽高适配，使用 CSS 容器查询或 `ResizeObserver`，同时考虑宽度与高度，不能只按宽度判断。尺寸变化时即时调整布局与信息量，不重新执行脚本、不丢失当前状态。空间不足时先隐藏辅助信息，保留核心内容与详情入口，避免文字重叠或控件被裁切。
+
 - **显示摘要**：天气卡片显示城市、当前温度、天气状况和更新时间；逐小时预报、趋势与设置放在详情。
-- **适应尺寸**：内容填满 `root`，采用 flex/grid、百分比和自适应字号。适应用户调整卡片宽高，避免写死桌面像素尺寸；长内容省略或在组件内部滚动。
+- **适应尺寸**：内容填满 `root`，采用 flex/grid、百分比和自适应字号。至少检查上述 2、3、4 格的宽高组合，以及长城市名、加载和失败状态；长内容省略或在组件内部滚动。
 - **点击行为**：需要详情时，由脚本在点击事件中调用 `GM_openDetail()`。整张卡片可使用 button；内部另有按钮或链接时，使用独立控件并阻止事件冒泡，不嵌套 button。
 - **状态反馈**：加载、空数据和失败均显示简短提示；刷新失败时保留已有数据。演示数据必须明确标注，不能表现为实时结果。
 - **样式与交互**：通过 `GM_addStyle` 添加样式，保留按钮焦点与输入标签。外部文本使用 `textContent` 或 Vue 插值，避免直接拼入 HTML。
@@ -101,7 +112,7 @@
 
 ## 4. 点击后的详情显示规范
 
-详情是覆盖桌面的弹层，不局限于卡片矩形。宿主提供遮罩、以 `@name` 为默认标题的标题栏、关闭按钮和响应式尺寸；脚本在 `root` 中显示详情正文，无需自行实现桌面级遮罩。
+详情是覆盖桌面的弹层，不局限于卡片矩形，也不受卡片格数约束。宿主提供遮罩、以 `@name` 为默认标题的标题栏、关闭按钮和响应式尺寸；脚本按详情容器的实际宽高显示正文，无需自行实现桌面级遮罩。
 
 1. 用户点击卡片，脚本调用 `GM_openDetail()`；宿主扩展当前组件的显示区域，将 `GM_info.view` 更新为 `'detail'`，并通知视图监听者。
 2. 脚本根据视图显示详情布局，例如城市切换、当前天气指标、逐小时与未来几天预报。长内容在详情正文内滚动，小屏幕自动换行。
@@ -114,6 +125,8 @@
 
 以下脚本使用两座城市的**演示天气数据**，无需真实接口即可演示：卡片摘要 → 点击详情 → 切换城市 → 返回卡片。头部声明加载内置 Vue 3；选择的城市通过本地存储保存。
 
+示例通过容器查询适配紧凑、横向、纵向和较大卡片。CSS 中的像素断点是内容能否放下的判断值，不代表固定的格数换算；可根据实际内容调整。
+
 ```javascript
 // ==UserScript==
 // @name 天气示例
@@ -125,13 +138,30 @@
 const { createApp, ref, computed, onBeforeUnmount } = Vue;
 
 GM_addStyle(`
-  #root { height:100%; overflow:hidden; color:#183153; background:#edf5ff; }
+  #root { height:100%; overflow:hidden; color:#183153; background:#edf5ff;
+    container:weather / size; }
   .weather { height:100%; overflow:auto; }
   .weather button { font:inherit; cursor:pointer; }
   .weather button:focus-visible { outline:2px solid #245b9e; outline-offset:-3px; }
   .weather .card { width:100%; height:100%; display:flex; flex-direction:column;
-    align-items:center; justify-content:center; gap:8px; padding:12px; box-sizing:border-box;
-    border:0; background:transparent; color:inherit; }
+    align-items:center; justify-content:safe center; gap:4px; padding:8px; box-sizing:border-box;
+    border:0; background:transparent; color:inherit; overflow:auto;
+    font-size:clamp(11px, 3.5cqw, 14px); line-height:1.2; }
+  .weather .card > * { max-width:100%; min-width:0; flex-shrink:0; }
+  .weather .city { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .weather .card .temperature { font-size:clamp(24px, 14cqw, 48px); line-height:1.1; }
+  .weather .card-extra, .weather .card-forecast { display:none; }
+  @container weather (min-width:220px) and (max-height:190px) {
+    .weather .card { display:grid; grid-template-columns:1fr 1fr; align-content:safe center; gap:4px 12px; }
+    .weather .card .temperature { grid-column:1; grid-row:1 / span 2; }
+    .weather .card .hint, .weather .card .error { grid-column:1 / -1; }
+  }
+  @container weather (min-width:120px) and (min-height:191px) {
+    .weather .card-extra { display:block; }
+  }
+  @container weather (min-width:220px) and (min-height:220px) {
+    .weather .card-forecast { display:block; }
+  }
   .weather .temperature { font-size:clamp(24px, 10vw, 48px); }
   .weather .detail { padding:20px; }
   .weather .cities, .weather .metrics { display:flex; flex-wrap:wrap; gap:12px; }
@@ -186,10 +216,12 @@ const app = createApp({
     <section class="weather">
       <button v-if="view === 'card'" type="button" class="card"
         aria-label="查看天气详情" @click="changeView('detail')">
-        <span>{{ city }}</span>
+        <span class="city" :title="city">{{ city }}</span>
         <strong class="temperature">{{ weather.temp }}°C</strong>
         <span>{{ weather.condition }}</span>
-        <small>演示数据 · 点击查看详情</small>
+        <span class="card-extra">湿度 {{ weather.humidity }}% · {{ weather.wind }}</span>
+        <span class="card-forecast">今天 {{ weather.days[0].low }}～{{ weather.days[0].high }}°C</span>
+        <small class="hint">演示数据 · 点击查看详情</small>
         <small v-if="error" class="error" role="alert">{{ error }}</small>
       </button>
       <article v-else class="detail">
