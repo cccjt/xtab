@@ -47,7 +47,7 @@
 
 ### 存储
 
-本地存储使用 `GM_storage`，云端存储使用 `GM_cloudStorage`。两者的方法、参数和返回值一致，均通过 `await` 调用。
+**推荐使用 `GM_cloudStorage` 保存城市选择、偏好等用户数据**：已登录时读写当前账号的云端数据，每次修改实时同步；未登录时自动调用对应的 `GM_storage` 本地方法。脚本无需判断登录状态，两者的方法、参数和返回值一致，均通过 `await` 调用。
 
 | 本地方法 | 云端方法 | 返回值与行为 |
 | --- | --- | --- |
@@ -58,7 +58,17 @@
 
 键使用字符串，值使用普通 JSON：null、布尔、有限数字、字符串、数组或普通对象，不包含函数、循环引用、BigInt 或 Vue 响应式代理。不同组件实例的数据相互隔离，改名不改变数据归属。
 
-`GM_storage` 无需登录，写入或删除完成表示宿主的本地存储操作已成功，不代表桌面云同步完成；预览中只完成临时副本操作。`GM_cloudStorage` 需要登录，按账号和组件实例隔离，写入或删除完成表示服务端已完成操作。同一键后写覆盖，不自动合并；参数、读取、保存等失败均拒绝 Promise，使用 `try/catch` 处理，保存失败保留原数据。读取结果修改后须显式写回；需要区分已保存的 null 和缺失键时，可用 `keys()` 检查。
+| 运行状态 | GM_cloudStorage 的行为 |
+| --- | --- |
+| 已登录 | 按账号和组件实例读写云端；setItem、removeItem 立即发起同步，Promise 完成表示服务端确认成功，无需等待桌面整体保存 |
+| 未登录 | getItem、setItem、removeItem、keys 分别调用 GM_storage 的同名方法，使用同一份本地数据；写入或删除完成表示本地保存成功 |
+| 编辑器预览 | 两个存储对象均操作同一份临时本地副本，不修改桌面数据或账号云端数据 |
+
+宿主在每次调用时判断登录状态；调用开始后固定账号与存储目标，账号变化时不将进行中的写入转交给另一个账号。登录后的读取以当前账号云端数据为准，未登录期间的本地数据保留，不自动覆盖云端数据。实时同步指修改立即提交云端；脚本内已经读取的数据不会自动变成响应式对象，需要时再次调用 getItem 获取。
+
+`GM_storage` 始终读写本地，适合设备相关设置和缓存，方法完成不代表桌面云同步完成。`GM_poll` 的请求缓存仍保存在本地，不随每次天气更新写入云端。
+
+同一键后写覆盖，不自动合并；参数、读取、保存等失败均拒绝 Promise，使用 `try/catch` 处理，保存失败保留原数据。已登录时的网络或鉴权失败会报告错误，不作为“未登录”静默改写本地。读取结果修改后须显式写回；需要区分已保存的 null 和缺失键时，可用 `keys()` 检查。
 
 ### 网络与在线库
 
@@ -122,7 +132,7 @@
 
 ### 预览与错误提示
 
-编辑器预览支持卡片、详情、Vue、网络和在线库，本地存储使用临时副本，云端存储不可用，`GM_openURL` 不打开网页。预览中的网络请求会真实发送，调试写接口时使用测试数据。同步操作使用 `try/catch`，异步操作使用 `await` 与 `try/catch`，失败信息应在界面可见。
+编辑器预览支持卡片、详情、Vue、网络和在线库，`GM_storage` 与 `GM_cloudStorage` 共用临时本地副本，`GM_openURL` 不打开网页。预览中的网络请求会真实发送，调试写接口时使用测试数据。同步操作使用 `try/catch`，异步操作使用 `await` 与 `try/catch`，失败信息应在界面可见。
 
 ## 3. 卡片显示规范
 
@@ -158,7 +168,7 @@
 
 ### 使用内置 Vue 3
 
-以下脚本使用两座城市的**演示天气数据**，无需真实接口即可演示：卡片摘要 → 点击详情 → 切换城市 → 返回卡片。头部声明加载内置 Vue 3；选择的城市通过本地存储保存。
+以下脚本使用两座城市的**演示天气数据**：卡片摘要 → 点击详情 → 切换城市 → 返回卡片。头部声明加载内置 Vue 3；选择的城市通过 `GM_cloudStorage` 保存，登录时实时同步云端，未登录时保存在本地，预览时使用临时副本。
 
 示例使用百分比填充、flex 自动换行和同时参考容器宽高的字号，不设置卡片像素尺寸或布局断点。卡片显示核心摘要，辅助指标和预报放在详情；用户调整宽高时 CSS 自动重新排版。
 
@@ -216,10 +226,10 @@ const app = createApp({
     const error = ref('');
     const busy = ref(true);
 
-    // 先显示界面，再异步读取本地设置。
+    // 先显示界面，再读取设置；宿主根据登录状态选择云端或本地。
     onMounted(async () => {
       try {
-        const saved = await GM_storage.getItem('weather.city');
+        const saved = await GM_cloudStorage.getItem('weather.city');
         if (typeof saved === 'string' && Object.hasOwn(samples, saved)) city.value = saved;
       } catch (reason) {
         error.value = '读取城市失败：' + (reason instanceof Error ? reason.message : '请重试');
@@ -247,7 +257,7 @@ const app = createApp({
       busy.value = true;
       error.value = '';
       try {
-        await GM_storage.setItem('weather.city', nextCity);
+        await GM_cloudStorage.setItem('weather.city', nextCity);
         city.value = nextCity;
       } catch (reason) {
         error.value = reason instanceof Error ? reason.message : '城市保存失败';
@@ -310,6 +320,6 @@ app.mount(root);
 
 [查看完整的纯 JavaScript 天气示例](examples/weather-plain.js)，复制文件全部内容即可放入组件编辑器。示例不声明 `@require vue3`，不加载任何外部库，通过原生 DOM、`textContent` 和事件监听更新界面。
 
-该示例同样包含 2×2 起的宽高自适应、卡片与详情切换、城市选择、异步 `GM_storage` 读写，以及加载和失败提示。天气数据明确标为演示数据；卡片与详情共用状态，打开详情不会重复执行脚本。
+该示例同样包含 2×2 起的宽高自适应、卡片与详情切换、城市选择、异步 `GM_cloudStorage` 读写，以及加载和失败提示；未登录时自动使用本地存储。天气数据明确标为演示数据；卡片与详情共用状态，打开详情不会重复执行脚本。
 
 需要真实接口与定时刷新时，参考 [GM_poll 天气示例](examples/weather-polling.js)，将 onData 中的数据交给当前脚本的渲染函数即可。

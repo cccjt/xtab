@@ -107,7 +107,8 @@ async function changeCity(nextCity) {
   if (busy || !Object.hasOwn(samples, nextCity)) return;
   busy = true; error = ''; render();
   try {
-    await GM_storage.setItem('weather.city', nextCity);
+    // 登录时实时同步云端，未登录时使用同名本地存储方法。
+    await GM_cloudStorage.setItem('weather.city', nextCity);
     city = nextCity;
   } catch (reason) {
     error = reason instanceof Error ? reason.message : '城市保存失败';
@@ -129,7 +130,7 @@ const stopViewListener = GM_onViewChange(nextView => { view = nextView; render()
 async function initialize() {
   render();
   try {
-    const saved = await GM_storage.getItem('weather.city');
+    const saved = await GM_cloudStorage.getItem('weather.city');
     if (typeof saved === 'string' && Object.hasOwn(samples, saved)) city = saved;
   } catch (reason) {
     error = '读取城市失败：' + (reason instanceof Error ? reason.message : '请重试');
