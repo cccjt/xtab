@@ -2,7 +2,7 @@
 
 > **状态：待确认稿，2026-12-09。** 本次仅整理文档，不修改运行时、编辑器或官网。确认后再按文末交付范围实施。
 >
-> 本文根据当前工作区代码核对，不代表线上版本已经具备全部能力。**`GM_loadLibrary` 和沙箱内置 `Vue` 为新增设计，尚未实现**；其余 API 为现有能力。旧版文档中的 `GM_getService` 已移除；请勿继续生成该调用。第 1–10 节为拟发布正文，第 11 节为审阅与实施说明。
+> 本文根据当前工作区代码核对，不代表线上版本已经具备全部能力。**强制脚本头部、从头部读取名称与说明、`GM_info.description`、`GM_loadLibrary` 和沙箱内置 `Vue` 均为待实现设计**。其中头部必填及取消独立名称输入已由用户明确要求，仍待整份文档确认后实施。旧版文档中的 `GM_getService` 已移除；请勿继续生成该调用。第 1–10 节为拟发布正文，第 11 节为审阅与实施说明。
 
 ## 1. 先了解组件
 
@@ -13,6 +13,7 @@
 | 项目 | 当前能力 |
 | --- | --- |
 | 脚本 | 单文件 JavaScript，非空，最多 50,000 个 JavaScript 字符串长度单位 |
+| 脚本元信息（待实现） | 头部必写，`@name` 为名称、`@description` 为说明；脚本编辑器不再提供独立名称或说明输入框 |
 | 界面 | 在 `root` 内创建 DOM，使用 `GM_addStyle` 添加样式 |
 | Vue 3（待实现） | 沙箱内置完整 Vue 3，支持 `setup() + template`、响应式数据及模板指令，无需登录或下载在线库 |
 | 本地数据 | 每个组件实例最多 1 MiB，计入整份桌面快照 4 MiB |
@@ -30,7 +31,7 @@
 ### 添加与调试
 
 1. 打开组件库，选择「+ 自定义组件」，类型选择「脚本」。
-2. 在名称输入框填写 1–20 字符的名称，粘贴完整 JavaScript。
+2. 粘贴完整 JavaScript，并在文件头部填写 `@name` 和 `@description`。脚本模式不再单独填写名称或说明；网址模式保留原有名称输入。
 3. 点击「运行预览」，检查布局、按钮和空状态。
 4. 调整底部宽、高布局范围，点击「添加到桌面」。
 5. 网络和云端功能需要添加到桌面、登录账号后再验证。编辑已有组件时，可以通过运行开关暂停脚本。
@@ -39,7 +40,7 @@
 
 ## 2. 可直接运行的最小示例
 
-以下计数器不依赖账号或网络，可以直接粘贴到编辑器。数据验证、保存失败提示和预览提示都包含在示例中。
+以下计数器不依赖账号或网络，包含必需的脚本名称和说明。数据验证、保存失败提示和预览提示也包含在示例中。头部驱动的编辑流程需待实现后使用，当前版本的运行时还不会解析它。
 
 ```javascript
 // ==UserScript==
@@ -83,9 +84,51 @@ root.querySelector('button').addEventListener('click', () => {
 
 ## 3. 文件结构与运行方式
 
-### 头部、样式与 HTML
+### 必填脚本头部（新规则，待实现）
 
-UserScript 头部**可选**，建议写 `@name`、`@author`、`@version` 和 `@description`，方便人工阅读。当前引擎不解析头部：`@name` 不会填写或覆盖名称输入框；`@grant`、`@require`、`@match` 不会授予权限、加载依赖或控制运行范围。
+每份脚本都必须以以下元信息注释块开头，**名称和说明只在这里定义**：
+
+```javascript
+// ==UserScript==
+// @name 我的组件
+// @description 说明这个组件的用途与主要功能
+// @version 1.0.0
+// @author 作者名称
+// ==/UserScript==
+```
+
+| 字段 | 是否必填 | 拟定规则 |
+| --- | --- | --- |
+| `@name` | 是 | 脚本名称，去掉首尾空白后 1–20 个 JavaScript 字符串长度单位，沿用现有名称上限 |
+| `@description` | 是 | 脚本说明，去掉首尾空白后 1–200 个 JavaScript 字符串长度单位；200 为本稿建议上限 |
+| `@version` | 否 | 脚本版本，建议 `1.0.0` 形式；不控制产品版本或自动更新 |
+| `@author` | 否 | 作者名称 |
+
+头部解析与编辑规则：
+
+- 文件开头可有 UTF-8 BOM、空白行；首个非空内容必须是独立一行的 `// ==UserScript==`，并有对应的 `// ==/UserScript==`。兼容 LF 与 CRLF；源码上限包含头部。
+- 字段写成 `// @字段名 值`，字段名区分大小写。每个已知字段最多出现一次，`@name` 与 `@description` 必须存在且非空；值限单行，不接受控制字符，不拼接后续注释行作为说明。
+- 只解析文件起始的头部块，不从普通注释、字符串或脚本执行结果提取名称。名称与说明按纯文本展示，不执行其中的 HTML。
+- 未识别字段保留为注释，不产生行为；`@grant`、`@require`、`@match` 不会授予权限、加载依赖或控制运行范围。
+- 「运行预览」「添加到桌面」「保存修改」和正式运行前都使用同一份头部解析结果。缺少头部、缺字段、空值、重复已知字段、未闭合或超长时，明确提示字段与原因，阻止本次预览、保存或执行，不覆盖已有脚本和数据。
+- 脚本模式移除独立的名称、说明输入入口。预览标题、桌面组件名称及 `GM_info.name` 使用 `@name`；说明展示及拟新增的 `GM_info.description` 使用 `@description`。如展示元信息摘要，只能是从源码派生的只读内容，不可独立编辑。
+- 编辑头部后，下一次运行预览使用新值；成功保存后同步桌面显示和后续运行信息。头部改名不改变组件 ID，不新建组件，也不影响已有本地或云端数据。
+
+为兼容桌面现有数据结构，宿主仍可保存派生的显示字段，但必须在同一次保存中从源码重新生成；它们不是第二个配置来源。与头部冲突时以有效头部为准，不允许外部改名操作单独覆盖脚本名称。修改名称与说明统一打开脚本编辑器，在头部修改。
+
+**旧脚本与导入处理建议：**所有入口遵守同一头部规则，不设置“历史脚本可免填”的运行豁免，也不信任数据中自称旧版的标记。升级不批量覆盖旧源码或删除数据；缺合规头部的已有卡片显示“请补齐脚本名称和说明”，在补齐前不执行。旧名称仅用于辨认待修复卡片与生成编辑草稿，不作为脚本运行时名称来源。
+
+| 来源 | 处理方式 |
+| --- | --- |
+| 新建或粘贴脚本 | 预览与保存前严格校验，不合规则不创建组件 |
+| 编辑已有脚本 | 缺失字段可由现有名称和已有说明生成草稿；预览与保存前必须补齐 |
+| 本机升级后的旧组件 | 保留源码、ID、存储、布局；头部不合规时提示修复并停止执行 |
+| 完整桌面备份恢复、云同步下载 | 沿用原有数据导入校验，保留旧脚本与数据；恢复后每张卡片执行前再校验头部，不合规的卡片不运行，不因此丢弃其他桌面数据 |
+| 单独新增导入一份脚本源码 | 与新建规则相同，不接受无合规头部的源码 |
+
+迁移编辑草稿时，缺少说明就留空并提示补填，不编造业务描述。已有不完整头部只补缺项，不追加重复头部；已有重复字段或结构损坏时提示人工修正，不猜测取值。取消编辑不修改原件，成功保存后保留原组件 ID 和存储。
+
+### 样式与 HTML
 
 - JavaScript 直接写在文件主体中，按严格模式执行。不支持顶层 `await`、静态 `import` 或 `export`。
 - CSS 放在 `GM_addStyle(css)` 的字符串中，也可设置元素 `style`。建议以 `#root` 限定选择器。
@@ -117,6 +160,7 @@ UserScript 头部**可选**，建议写 `@name`、`@author`、`@version` 和 `@d
 ```javascript
 // ==UserScript==
 // @name Vue 计数器
+// @description 使用 Vue 模板显示计数，并按组件保存数据
 // @version 1.0.0
 // ==/UserScript==
 
@@ -134,7 +178,7 @@ const app = createApp({
   setup() {
     const cached = GM_getValue('count', 0);
     const count = ref(Number.isSafeInteger(cached) && cached >= 0 ? cached : 0);
-    const title = ref('今天又前进了一步');
+    const greeting = ref('今天又前进了一步');
     const doubled = computed(() => count.value * 2);
     const message = ref(GM_info.preview ? '预览数据不会保存到桌面' : '数据属于当前组件');
 
@@ -149,12 +193,12 @@ const app = createApp({
         message.value = error instanceof Error ? error.message : '保存失败';
       }
     }
-    return { count, title, doubled, message, increment };
+    return { count, greeting, doubled, message, increment };
   },
   template: `
     <section class="counter">
-      <label>标题 <input v-model="title" maxlength="40"></label>
-      <h3>{{ title }}</h3>
+      <label>问候语 <input v-model="greeting" maxlength="40"></label>
+      <h3>{{ greeting }}</h3>
       <strong aria-live="polite">{{ count }}</strong>
       <span>两倍计数：{{ doubled }}</span>
       <button type="button" @click="increment">+ 1</button>
@@ -170,7 +214,7 @@ app.config.errorHandler = (error) => {
 app.mount(root);
 ```
 
-这里的标题只是响应式 UI 示例，不会保存；计数显式保存到组件本地数据。模板更新由 Vue 完成，无需手动拼接 HTML、查询元素或在每次更新时绑定事件。
+这里的问候语只是卡片内响应式 UI 示例，不是脚本名称，也不会保存；脚本名称仍只在 `@name` 定义，计数显式保存到组件本地数据。模板更新由 Vue 完成，无需手动拼接 HTML、查询元素或在每次更新时绑定事件。
 
 同一脚本主动替换整个 Vue 应用时，应先 `app.unmount()` 再挂载新的应用，避免重复实例。自己创建的轮询、监听和资源可在 `onUnmounted` 清理。**宿主销毁 iframe 不等同于调用 `app.unmount()`**，不承诺因此触发 Vue 卸载钩子；重要数据应在用户操作时保存，不能等关闭页面才写入。第一版不新增宿主生命周期 API。
 
@@ -198,7 +242,7 @@ app.mount(root);
 | `GM_getValue(key, fallback?)` | 已保存的值，或 fallback | 同步读取本地数据 |
 | `GM_setValue(key, value)` | `undefined` | 同步更新沙箱本地数据并通知宿主保存 |
 | `GM_deleteValue(key)` | `undefined` | 删除本地键，缺失时无操作 |
-| `GM_info` | `{ name, preview, data }` | 名称、预览标记、初始业务数据 |
+| `GM_info` | `{ name, description, preview, data }` | 头部名称与说明、预览标记、初始业务数据；头部解析和 description 待实现 |
 | `GM_fetch(url, options?)` | `Promise<GMResponse>` | 服务端 HTTPS 代理请求 |
 | `GM_loadLibrary(url)`（待实现） | `Promise<void>` | 加载并执行在线 JavaScript 库，完成后从 `window` 访问库的全局入口 |
 | `GM_cloudStorage.getItem(key)` | `Promise<JSONValue>` | 读取云端键，不存在返回 `null` |
@@ -213,7 +257,8 @@ app.mount(root);
 
 ### `GM_info`
 
-- `name: string`：编辑器填写的组件名称，不从 UserScript 注释头读取。
+- `name: string`：新规则下为有效头部 `@name` 的解析值；当前代码仍读取旧的独立名称字段，待实现后统一。不合规脚本不会执行，不回退到外部名称。
+- `description: string`（待实现）：有效头部 `@description` 的解析值；缺少说明时先修复头部，不注入空说明继续运行。
 - `preview: boolean`：是否运行在编辑器预览中。它不是登录标记，不能据此判断账号是否已登录。
 - `data: JSONValue`：宿主提供的 `scriptData` 副本，默认 `{}`；用于既有业务或迁移数据，不是网络响应、本地存储或云端存储。普通新建脚本不必依赖它。
 
@@ -364,6 +409,11 @@ Vue 3 拟由产品本地内置，不需要经过在线库加载，也不受在�
 以下地址和全局变量名是占位示意，使用前替换成真实库的文件地址和入口；未填写时不发请求。预览和桌面使用同样的库加载逻辑，接口失败时保留原生 DOM 提示。
 
 ```javascript
+// ==UserScript==
+// @name 在线库示例
+// @description 加载指定的在线库并显示格式化后的演示数据
+// ==/UserScript==
+
 const LIBRARY_URL = ''; // 填写固定版本的 HTTPS 浏览器库文件地址。
 root.textContent = LIBRARY_URL ? '正在加载组件依赖…' : '请先配置在线库地址';
 
@@ -524,7 +574,8 @@ render(GM_info.preview ? '预览演示，不访问真实数据' : API_URL ? '可
 | --- | --- |
 | 预览报“预览不访问网络或云端存储” | 用 `GM_info.preview` 分支展示演示数据，跳过业务请求；在线库仅经新方法加载 |
 | “请先登录账号”或“账号已切换” | 登录后刷新或重新打开现有组件，不要通过新建同名组件找回云端数据 |
-| 修改 `@name` 后标题没变 | 在编辑器名称输入框修改；注释头不被解析 |
+| 头部缺失或名称、说明校验失败 | 在文件开头补齐唯一的 `@name` 和 `@description`，满足长度与格式后再预览或保存 |
+| 修改 `@name` 后桌面名称没变 | 新规则实施后需保存修改才更新桌面；预览用当前代码，新版本不提供独立改名输入框 |
 | `headers.get` / `res.blob` 不存在 | 使用普通 headers 对象与 text/json/base64 方法 |
 | HTTP 成功但 `json()` 失败 | 检查 Content-Type 和实际正文，可能是 HTML、空响应或无效 JSON |
 | 卡片显示“脚本运行出错” | 检查同步异常和未处理的 Promise；错误覆盖层不代表所有任务已自动停止 |
@@ -541,6 +592,7 @@ render(GM_info.preview ? '预览演示，不访问真实数据' : API_URL ? '可
 
 提交一个脚本前，至少核对：
 
+- 头部必填规则实施后：新建、预览、编辑保存、新增导入与正式执行使用相同规则；备份和云同步恢复保留数据，不合规卡片不运行；名称和说明只从头部读取，没有第二个输入入口；改名保留实例 ID 与存储。
 - 预览不调用 `GM_fetch` 和云端接口，不打开网页；新方法实施后仅允许在线库加载。重复运行预览不会留下真实业务数据。
 - 未登录、请求失败、空结果、无效 JSON、云端缺失和超额均有可见提示。
 - API 数据与旧存储先验证再渲染，外部文本没有直接拼成 HTML。
@@ -560,6 +612,8 @@ render(GM_info.preview ? '预览演示，不访问真实数据' : API_URL ? '可
 请按这份 xTab 自定义脚本开发文档生成组件。
 
 目标：
+脚本名称（写入 @name）：
+脚本说明（写入 @description）：
 界面写法：内置 Vue 3 的 setup() + template（实现后可用）/ 原生 DOM
 数据来源：本地 / 云端 / 真实 HTTPS 接口（附 URL、请求方式、响应样例）
 在线库：不需要 / 固定版本的 HTTPS 文件地址、全局入口及调用方式
@@ -571,7 +625,8 @@ render(GM_info.preview ? '预览演示，不访问真实数据' : API_URL ? '可
 加载、空数据、未登录和失败提示：
 
 输出一个可直接粘贴的完整 JavaScript 文件。
-包含可选 UserScript 注释头、GM_addStyle、DOM、事件和错误处理。
+必须在文件开头包含 UserScript 注释头，且唯一地填写非空 @name 与 @description。
+名称与说明只在头部定义，不生成另一套命名配置；包含 GM_addStyle、DOM、事件和错误处理。
 Vue 方式直接使用内置 Vue，不再从在线库下载；用模板指令处理界面，数据显式通过 GM API 保存。
 仍输出单个 JavaScript，不输出 .vue、script setup、TypeScript 或 JSX。
 先渲染本地内容，预览跳过 GM_fetch 与云端操作；新方法实施后可在预览加载在线库。
@@ -587,7 +642,7 @@ Vue 方式直接使用内置 Vue，不再从在线库下载；用模板指令处
 
 ### 文档方案
 
-用户已提出新增“引入在线库”的内置方法，并希望使用 Vue 3 简化 HTML 编写。本稿建议内置完整 Vue 3，以 `setup() + template` 编写脚本；在线库方法名称、登录要求、预览行为及 Vue 接入契约仍等待整份文档确认。
+用户已明确要求头部必写，脚本名称和说明写在头部，取消外部独立名称定义；此前还提出在线库方法与 Vue 3 编写方式。本稿据此补充头部解析与历史兼容，建议内置完整 Vue 3，以 `setup() + template` 编写脚本。说明 200 字符上限、历史迁移细则、`GM_info.description`、在线库登录要求等为本稿建议，仍等待整份文档确认后实施。
 
 | 方案 | 取舍 |
 | --- | --- |
@@ -603,7 +658,7 @@ Vue 接入也可使用在线库方法下载，但会让基础 UI 依赖登录和
 
 ### 这次修正的关键口径
 
-1. 头部可选且不解析，编辑器名称才决定 `GM_info.name`。
+1. 头部必填，`@name` 与 `@description` 是名称、说明的唯一来源；脚本模式移除外部输入入口，`GM_info` 使用解析后的元信息。
 2. 桌面初始化可异步取业务数据，预览必须跳过业务请求；在线库加载作为新增的预览例外。8 秒检查与网络超时分开解释。
 3. 本地同步 API 没有落盘回执；云端 Promise 成功、失败和超时分别说明。
 4. `GMResponse` 与原生 Response 分开，明确二进制与文本读取行为。
@@ -616,6 +671,8 @@ Vue 接入也可使用在线库方法下载，但会让基础 UI 依赖登录和
 ### 确认后实施，不在本轮执行
 
 - 以确认后的正文统一 `native/script-model.js` 中的编辑器开发文档与 AI 复制内容，保持完整 API 约束和可运行示例。
+- 在 `native/script-model.js` 增加统一头部解析与校验；`native/add-dialog.js` 的脚本模式移除独立名称输入，预览与保存均使用源码元信息，网址模式保留现有表单。脚本的其他改名入口统一转到源码头部编辑，派生展示字段不得成为第二来源；旧脚本按第 3 节形成可取消的迁移草稿。
+- 宿主在预览和正式运行前校验头部并传递解析后的名称、说明，runner 扩展 `GM_info.description`。更新模板与完整示例，保证所有新建脚本都有名称和说明；头部变更和派生字段在同一次保存中更新，保持组件 ID、存储与布局不变。桌面恢复/同步保留旧数据，头部不合规卡片显示修复提示且不发送执行请求；不设置历史资格或客户端豁免标记。
 - 为沙箱提供项目锁定 Vue 版本的本地 `vue.global.prod.js`，包含运行时与模板编译器，在 runner 和用户脚本执行前加载。纳入现有资源生成与打包链路，确保重建不丢失；随扩展交付，网页版使用本站静态文件。保持父页面与沙箱实例隔离，不新增 Vue 依赖、不暴露宿主应用状态、不开放新的联网权限。
 - 运行前校验 Vue 资源加载成功，否则提示运行环境初始化失败，不执行依赖 Vue 的脚本。公开 `Vue` / `window.Vue` 和 `Vue.version`；文档推荐保留 `app.config.errorHandler` 将 Vue 捕获的异常接回现有沙箱提示，并强调异步 GM 错误仍由业务捕获。
 - 新增 `GM_loadLibrary`：`native/script-runner.js` 负责注入方法、按 URL 合并任务、响应校验及当前沙箱内的经典脚本全局执行；库顶层 `this` / `globalThis` 语义应与浏览器经典脚本相符，不用改变导出行为的普通函数包装冒充全局执行。
@@ -623,9 +680,10 @@ Vue 接入也可使用在线库方法下载，但会让基础 UI 依赖登录和
 - 代理返回的源码在宿主只当作数据传递，不能在主页面、后台或宿主全局执行。沙箱维持无同源权限和禁止直连；按第 6 节执行 MIME 与大小校验。下载结果本身不证明库可信，脚本作者应选用可信来源。
 - 同步生成的 `public/itab/chunks/script-model.js`、`script-widget.js`、`public/sandbox/runner.js`、沙箱页面与本地 Vue 资源、`public/itab/bridge.js`；如需要调整文档展示，沿用现有入口与组件结构。
 - 在官网仓库同步 `app/utils/xtabWidgetDoc.ts` 及文档页：统一内容、示例、版本口径，规划内容独立标注。完成时移除审阅稿状态说明，记录实际验证版本，不沿用未经核实的“1.1.4+”。
-- 本稿新增一个在线库 API 和内置 Vue 全局对象，不改变存储额度、不安装新的产品依赖、不改变后端协议。进一步扩展库格式、SFC 编译、CSS 或在线库离线缓存时再补充契约。
+- 本稿新增强制头部规则、`GM_info.description`、一个在线库 API 和内置 Vue 全局对象，不改变存储额度、不安装新的产品依赖。派生元信息优先沿用桌面现有可保存结构；如快照校验需要同步调整，按已核实的后端契约处理，不另建名称或说明业务接口。进一步扩展库格式、SFC 编译、CSS 或在线库离线缓存时再补充契约。
 - 验收编辑器悬浮文档与复制文本、官网目录和代码块；验证两个完整示例及在线库示意接入真实固定版本库后的行为。新增库加载测试覆盖格式与响应拒绝、登录、预览仅放行库、全局导出、顺序依赖、重复/并发去重、下载重试、执行失败不重试、实例隔离、旧响应失效。验证网页版、Chromium 与 Firefox 的实际沙箱兼容性；不把文档设计等同于发布验证。
 - 单独验收 Vue 示例、模板编译、`v-model/v-if/v-for/@click`、响应式更新、未登录与预览、扩展断网重开、两卡片状态隔离、渲染异常提示、主动 `app.unmount()` 与重建。保留原生 DOM 脚本兼容性，确认资源构建后的版本与项目锁定版本一致。
+- 验收头部缺失、必填字段缺失/空值/重复/超长、CRLF/BOM、起始位置与未闭合等情况；确保所有脚本名称和说明由同一解析器得到，校验失败保留旧源码、元信息与数据。验证脚本模式无独立名称/说明输入、网址名称不受影响、改名不丢存储、旧脚本迁移取消不落盘及再次编辑不重复添加头部。
 - 依照工作区约定只做本地提交；发布与推送另行处理。
 
 ### 现状核对依据
@@ -633,7 +691,7 @@ Vue 接入也可使用在线库方法下载，但会让基础 UI 依赖登录和
 本稿核对的是工作区代码，未声称经过线上发布验证：
 
 - [脚本参数与存储校验](../native/script-model.js)、[沙箱 API 实现](../native/script-runner.js)、[组件宿主与预览限制](../native/script-widget.js)。
-- [编辑器名称与预览副本](../native/add-dialog.js)、[服务路由与登录要求](../src/widget-service.ts)、[沙箱页面与资源限制](../public/sandbox/widget.html)。
+- [现有编辑表单与预览副本（头部规则实施时需调整）](../native/add-dialog.js)、[服务路由与登录要求](../src/widget-service.ts)、[沙箱页面与资源限制](../public/sandbox/widget.html)。
 - 相邻官网仓库：`ycwl-home-nuxt/app/utils/xtabWidgetDoc.ts`、`app/pages/products/xtab-widget-doc.vue`。
 - 相邻后端仓库：`ycwlsoft-java/xtab/src/main/java/com/ycwlsoft/xtab/` 下的 `controller/XtabScriptController.java`、`service/impl/XtabScriptStorageServiceImpl.java`、`service/impl/XtabProxyServiceImpl.java`。
 - 平台依据：[Chrome 沙箱清单说明](https://developer.chrome.com/docs/extensions/reference/manifest/sandbox)、[在沙箱 iframe 中执行代码](https://developer.chrome.com/docs/extensions/how-to/security/sandboxing-eval)。官方说明沙箱有独立 CSP，不能直接访问扩展 API；本稿据此设计仅在隔离沙箱执行在线库。具体浏览器兼容性仍由实现阶段验证。
