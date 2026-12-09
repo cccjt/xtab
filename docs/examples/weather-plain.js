@@ -125,7 +125,8 @@ cityButtons.forEach(button => {
 
 // 宿主关闭按钮、遮罩和 Esc 也会通知视图变化。
 const stopViewListener = GM_onViewChange(nextView => { view = nextView; render(); });
-// 若脚本主动卸载此界面，应先调用 stopViewListener() 取消监听。
+// 宿主停止实例时取消监听；主动拆除界面时也可直接调用 stopViewListener()。
+GM_onDispose(stopViewListener);
 
 async function initialize() {
   render();

@@ -90,5 +90,6 @@ if (!WEATHER_URL) {
   root.querySelector('[data-refresh]').addEventListener('click', () => { void refresh(false); });
   root.querySelector('[data-force]').addEventListener('click', () => { void refresh(true); });
   buttons.forEach(button => { button.disabled = false; });
-  // 主动拆除界面时调用 task.stop()；宿主停止任务后保留缓存和 nextRunAt，供下次恢复。
+  // 停止后保留缓存和 nextRunAt；主动拆除界面时也可直接调用 task.stop()。
+  GM_onDispose(() => task.stop());
 }
