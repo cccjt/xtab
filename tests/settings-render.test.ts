@@ -85,6 +85,14 @@ function renderIcon(source = readFileSync('public/itab/chunks/icon-D1J0ceWc.js',
   return { errors, text: () => text(root), unmount: () => app.unmount() }
 }
 
+it('图标页复用原版开关时按具名导出导入', () => {
+  const settings = readFileSync('public/itab/chunks/icon-settings.js', 'utf8')
+  const dswitch = readFileSync('public/itab/chunks/d-switch-CM3806Fi.js', 'utf8')
+  expect(settings).toMatch(/import\s*\{\s*D\s+as\s+Switch\s*\}\s*from\s*'\.\/d-switch-CM3806Fi\.js/)
+  expect(settings).not.toMatch(/import\s+Switch\s+from\s*'\.\/d-switch-CM3806Fi\.js/)
+  expect(dswitch).toMatch(/export\s*\{[^}]*\bD\b[^}]*\}/)
+  expect(dswitch).not.toContain('export default')
+})
 it('图标设置移除重置入口后仍正常渲染，关闭时不留下损坏的组件树', () => {
   const result = renderIcon()
   expect(result.errors).toEqual([])

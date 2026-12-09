@@ -1,7 +1,7 @@
 import {_ as h} from './vendor-vue-QiEyXJYV.js';
 import IconSettings from './icon-D1J0ceWc.js';
 import OpenSettings from './open-CuzRWda0.js';
-import Switch from './d-switch-CM3806Fi.js';
+import {D as Switch} from './d-switch-CM3806Fi.js';
 
 /** 图标页合并打开方式，原图标设置与数据绑定全部保留。 */
 export default {
