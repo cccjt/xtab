@@ -1,73 +1,134 @@
-// 此文件只在无同源权限的 sandbox 页面执行，不导入桌面模块或账号资料。
+// 无同源权限的独立沙箱：宿主只接受带当前运行 ID 的 RPC，不向脚本暴露账号令牌。
 (()=>{
- // 与宿主执行同一存储验证，UTF-8 容量和内容错误同步抛给编辑器。
-function widgetStorage(value){
- if(!value||typeof value!=='object'||Array.isArray(value))throw Error('组件存储必须为对象');
- // 与桌面快照的通用字段规则保持兼容，拒绝后保留旧存储。
- function check(item,key='',depth=0){
-  if(depth>12)throw Error('组件存储层级过深');
-  if(typeof item==='string'){
-   if(/^(?:src|url|href|iframeSrc|thumb|bgColor)$/i.test(key)&&/^\s*(?:javascript|vbscript|file):/i.test(item.replace(/[\u0000-\u0020\u007f]/g,'')))throw Error('禁止执行型网址');
-   if(/^(?:src|url|href|iframeSrc|thumb)$/i.test(key)&&/^\s*data:/i.test(item)&&!/^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(item))throw Error('不支持此数据地址');
-   if(key==='content'&&/<\s*(?:script|iframe|object|embed)|\son\w+\s*=|javascript\s*:/i.test(item))throw Error('存储内容不符合桌面规则');return;
-  }
-  if(item===null||typeof item==='boolean'||typeof item==='number'&&Number.isFinite(item))return;
-  if(Array.isArray(item)){if(item.length>1000)throw Error('组件存储项目过多');item.forEach(entry=>check(entry,key,depth+1));return;}
-  if(typeof item!=='object')throw Error('只支持 JSON 存储');
-  const entries=Object.entries(item);if(entries.length>300)throw Error('组件存储字段过多');
-  for(const [field,entry] of entries){if(/^(?:__proto__|prototype|constructor|token|accessToken|refreshToken|password|smsCode|authorization)$/i.test(field))throw Error('存储不能包含凭据或危险字段');check(entry,field,depth+1);}
- }
- check(value);const json=JSON.stringify(value);if(new TextEncoder().encode(json).length>1048576)throw Error('组件存储不能超过 1 MiB');return JSON.parse(json);
-}
-
- let started=false,run='',data={};
- const requests=new Map();let nextRequest=0,gestureUntil=0;
+ let started=false,disposed=false,run='',serial=0,view='card',gestureUntil=0,previousFocus;
+ const requests=new Map(),disposers=new Set(),viewListeners=new Set(),storageListeners={local:new Set(),cloud:new Set()},polls=new Map(),loads=new Map(),libraries=new Map();
  const send=(type,value)=>parent.postMessage({type:'xtab-script:'+type,run,value},'*');
- const error=reason=>send('error',String(reason?.message||reason||'脚本运行失败').slice(0,500));
- window.addEventListener('error',event=>error(event.error||event.message));
- window.addEventListener('unhandledrejection',event=>error(event.reason));
- // 框架转发右键位置，桌面仍可调整脚本卡片比例与删除。
+ const named=(name,message)=>Object.assign(Error(message),{name});
+ const abort=()=>named('AbortError','组件或任务已停止');
+ const report=reason=>{if(!disposed)send('error',String(reason?.message||reason||'脚本运行失败'));};
+ const invoke=(callback,...args)=>{try{Promise.resolve(callback(...args)).catch(report);}catch(error){report(error);}};
+ // 校验 JSON 后复制，拒绝被 stringify 静默截断的函数、undefined、非有限数字和循环引用。
+ function clone(value){
+  const active=new Set();function check(item){
+   if(item===null||typeof item==='string'||typeof item==='boolean'||typeof item==='number'&&Number.isFinite(item))return;
+   if(!item||typeof item!=='object'||active.has(item))throw Error('只支持普通 JSON 数据');
+   if(window.Vue?.isProxy?.(item))throw Error('请先将 Vue 响应式数据转换为普通 JSON');
+   const proto=Object.getPrototypeOf(item);if(!Array.isArray(item)&&proto!==null&&proto?.constructor?.name!=='Object')throw Error('只支持普通 JSON 对象');
+   active.add(item);for(const key of Object.keys(item)){const d=Object.getOwnPropertyDescriptor(item,key);if(!Object.hasOwn(d,'value'))throw Error('JSON 不能包含访问器');check(d.value);}
+   if(Array.isArray(item))for(let i=0;i<item.length;i++)if(!Object.hasOwn(item,i))throw Error('JSON 数组不能包含空项');active.delete(item);
+  }check(value);return JSON.parse(JSON.stringify(value));
+ }
+ function request(service,params,signal){
+  if(disposed||signal?.aborted)return Promise.reject(abort());
+  return new Promise((resolve,reject)=>{
+   const id=String(++serial),cancel=()=>{if(!requests.has(id))return;requests.delete(id);send('cancel',{id});reject(named('AbortError','请求已取消'));};
+   signal?.addEventListener('abort',cancel,{once:true});
+   requests.set(id,{resolve,reject,cleanup:()=>signal?.removeEventListener('abort',cancel)});
+   send('service',{id,service,params});
+  });
+ }
+ // 先在浏览器中编码正文，FormData 的 boundary 与 Content-Type 使用浏览器生成值。
+ async function gmFetch(url,options={}){
+  if(options.signal?.aborted)throw named('AbortError','请求已取消');
+  const timeout=options.timeout??0;if(!Number.isFinite(timeout)||timeout<0)throw Error('超时必须是非负毫秒数');
+  const req=new Request(url,{...options,credentials:options.credentials??'omit'});
+  if(!/^https?:/.test(req.url))throw Error('只支持 HTTP/HTTPS 地址');
+  const body=req.body?Array.from(new Uint8Array(await req.arrayBuffer())):null;
+  const response=await request('fetch',{url:req.url,options:{method:req.method,headers:Object.fromEntries(req.headers),body,credentials:req.credentials,mode:req.mode,redirect:req.redirect,cache:req.cache,timeout}},options.signal);
+  const bytes=new Uint8Array(response.body||[]),headers=Object.freeze({...response.headers});
+  return Object.freeze({status:response.status,statusText:response.statusText||'',ok:response.ok,url:response.url||req.url,redirected:!!response.redirected,type:response.type||'basic',headers,
+   text:async()=>new TextDecoder().decode(bytes),json:async()=>JSON.parse(new TextDecoder().decode(bytes)),
+   arrayBuffer:async()=>bytes.slice().buffer,blob:async()=>new Blob([bytes],{type:headers['content-type']||''}),
+   base64:async()=>{let result='';for(let i=0;i<bytes.length;i+=8192)result+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(result);}});
+ }
+ function storage(kind){
+  const keyCheck=key=>{if(typeof key!=='string')throw Error('存储键必须是字符串');};
+  return Object.freeze({
+   async getItem(key){keyCheck(key);return request('storage',{kind,action:'get',key});},
+   async setItem(key,value){keyCheck(key);await request('storage',{kind,action:'set',key,value:clone(value)});},
+   async removeItem(key){keyCheck(key);await request('storage',{kind,action:'remove',key});},
+   async keys(){return request('storage',{kind,action:'keys'});},
+   onChange(callback){if(typeof callback!=='function')throw Error('监听必须是函数');if(disposed)throw abort();const set=storageListeners[kind];set.add(callback);if(set.size===1)void request('storage',{kind,action:'subscribe'}).catch(report);return ()=>{if(!set.delete(callback)||set.size)return;void request('storage',{kind,action:'unsubscribe'}).catch(error=>{if(!disposed)report(error);});};},
+  });
+ }
+ // 任务函数留在沙箱；框架负责唤醒时通过消息调用，不把用户函数存入本地存储。
+ function poll(options){
+  if(disposed)throw abort();
+  if(!options||typeof options.key!=='string'||!options.key||!Number.isFinite(options.interval)||options.interval<=0||!Number.isFinite(options.retryInterval??options.interval)||(options.retryInterval??options.interval)<=0||typeof options.load!=='function'||typeof options.onData!=='function'||options.onError!==undefined&&typeof options.onError!=='function')throw Error('GM_poll 参数无效');
+  if(polls.has(options.key))return polls.get(options.key).handle;
+  const taskId=String(++serial),entry={taskId,options,stopped:false,handle:null,ready:null};
+  let rejectStopped;const stopped=new Promise((_,reject)=>{rejectStopped=reject;});stopped.catch(()=>{});
+  entry.handle=Object.freeze({
+   async refresh(settings={}){if(entry.stopped||disposed)throw abort();await Promise.race([entry.ready.then(()=>{if(entry.stopped||disposed)throw abort();return request('poll',{action:'refresh',taskId,force:settings.force===true});}),stopped]);},
+   stop(){if(entry.stopped)return;entry.stopped=true;rejectStopped(abort());polls.delete(options.key);for(const [callId,load]of loads)if(load.taskId===taskId){load.controller.abort();loads.delete(callId);}if(!disposed)void request('poll',{action:'stop',taskId}).catch(report);},
+  });
+  polls.set(options.key,entry);entry.ready=request('poll',{action:'register',taskId,key:options.key,interval:options.interval,retryInterval:options.retryInterval??options.interval});entry.ready.catch(error=>{if(!entry.stopped)report(error);});return entry.handle;
+ }
+ async function loadLibrary(url){
+  const href=new URL(url).href;if(libraries.has(href))return libraries.get(href);
+  let executing=false;
+  const task=(async()=>{const response=await gmFetch(href);if(!response.ok)throw Error('在线库下载失败：HTTP '+response.status);const source=await response.text();if(!source.trim())throw Error('在线库内容为空');if(disposed)throw abort();executing=true;(0,eval)(source+'\n//# sourceURL='+href.replace(/[\r\n]/g,''));})();
+  libraries.set(href,task);try{await task;}catch(error){if(!executing)libraries.delete(href);throw error;}
+ }
+ // 销毁顺序固定；通知结束前允许清理逻辑取消注册，拒绝启动新异步工作。
+ function dispose(){
+  if(disposed)return;disposed=true;for(const entry of polls.values())entry.handle.stop();
+  // 清理异常仍报告到当前组件，但不会中断后续清理。
+  const reportCleanup=error=>send('error',String(error?.message||error));
+  for(const callback of disposers)try{Promise.resolve(callback()).catch(reportCleanup);}catch(error){reportCleanup(error);}disposers.clear();
+  for(const task of requests.values()){task.cleanup();task.reject(abort());}requests.clear();
+  viewListeners.clear();storageListeners.local.clear();storageListeners.cloud.clear();send('disposed');
+ }
+ window.addEventListener('error',event=>report(event.error||event.message));
+ window.addEventListener('unhandledrejection',event=>report(event.reason));
  document.addEventListener('contextmenu',event=>{event.preventDefault();send('context',{x:event.clientX,y:event.clientY});});
- // 只有实际点击或键盘操作能请求打开网页，阻止初始化脚本自动弹出窗口。
  for(const type of ['click','keydown'])document.addEventListener(type,event=>{if(event.isTrusted)gestureUntil=Date.now()+500;},true);
+ document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!event.defaultPrevented&&view==='detail'&&!document.querySelector?.('dialog:modal')){event.preventDefault();send('escape');}});
+ window.addEventListener('pagehide',dispose);
+ // iframe 从 DOM 移除时部分浏览器只发送 unload，仍保证同步清理至多一次。
+ window.addEventListener('unload',dispose);
  window.addEventListener('message',async event=>{
-  if(event.source===parent&&event.data?.type==='xtab-script:serviceResult'&&event.data.run===run){const task=requests.get(event.data.id);if(task){clearTimeout(task.timer);requests.delete(event.data.id);if(event.data.error)task.reject(Error(event.data.error));else task.resolve(event.data.value);}return;}
-  if(started||event.source!==parent||event.data?.type!=='xtab-script:init')return;
-  started=true;run=event.data.run;data=widgetStorage(event.data.storage||{});
-  const clone=value=>JSON.parse(JSON.stringify(value));
-  // 持久化请求仅回传本组件数据，由可信外层再次验证限额与字段。
-  const set=(key,value)=>{if(['__proto__','constructor','prototype'].includes(String(key)))throw Error('不支持此存储键');const next=widgetStorage({...data,[key]:clone(value)});data=next;send('store',data);};
-  const get=(key,fallback=null)=>Object.hasOwn(data,key)?clone(data[key]):fallback;
-  const del=key=>{delete data[key];send('store',data);};
-  const style=css=>{const node=document.createElement('style');node.textContent=String(css);document.head.append(node);return node;};
+  if(event.source!==parent)return;const message=event.data;
+  if(started&&message?.run===run){
+   if(message.type==='xtab-script:dispose'){dispose();return;}
+   if(disposed)return;
+   if(message.type==='xtab-script:serviceResult'){const task=requests.get(message.id);if(task){requests.delete(message.id);task.cleanup();message.error?task.reject(named(message.errorName||'Error',message.error)):task.resolve(message.value);}return;}
+   if(message.type==='xtab-script:view'){if(view===message.view)return;if(message.view==='detail')previousFocus=document.activeElement;view=message.view;for(const callback of viewListeners)invoke(callback,view);if(view==='card')queueMicrotask(()=>previousFocus?.isConnected&&previousFocus.focus());return;}
+   if(message.type==='xtab-script:storageChange'){for(const callback of storageListeners[message.kind]||[])invoke(callback,clone(message.event));return;}
+   const entry=[...polls.values()].find(item=>item.taskId===message.taskId);
+   if(message.type==='xtab-script:pollAbort'){loads.get(message.callId)?.controller.abort();loads.delete(message.callId);return;}
+   if(!entry||entry.stopped)return;
+   if(message.type==='xtab-script:pollData'){invoke(entry.options.onData,clone(message.data),message.info);return;}
+   if(message.type==='xtab-script:pollError'){const error=named(message.errorName||'Error',message.error);entry.options.onError?invoke(entry.options.onError,error):report(error);return;}
+   if(message.type==='xtab-script:pollLoad'){
+    const controller=new AbortController();loads.set(message.callId,{controller,taskId:entry.taskId});
+    try{const data=clone(await entry.options.load({signal:controller.signal}));if(!controller.signal.aborted&&!disposed)send('pollResult',{callId:message.callId,data});}
+    catch(error){if(!controller.signal.aborted&&!disposed)send('pollResult',{callId:message.callId,error:String(error?.message||error),errorName:error?.name});}finally{loads.delete(message.callId);}return;
+   }
+  }
+  if(started||message?.type!=='xtab-script:init')return;
+  started=true;run=message.run;
   try{
-   if(typeof event.data.code!=='string'||event.data.code.length>50000)throw Error('脚本源码无效');
-   // 初始数据仅属于当前组件；独立复制后交给脚本，修改不会回写迁移原件。
-   const info=Object.freeze({name:String(event.data.name||''),preview:event.data.preview===true,data:clone(event.data.initialData||{})});
-   // 所有请求共用递增编号；脚本可并发发起，不再限制同时请求数量。
-   const request=(service,params,timeout)=>new Promise((resolve,reject)=>{const id=String(++nextRequest),timer=setTimeout(()=>{
- requests.delete(id);reject(Error(service==='fetch'?'网络请求超时':'云端存储请求超时'));},timeout);requests.set(id,{resolve,reject,timer});send('service',{id,service,params});});
-   // 网络请求统一经服务端代理，沙箱自身仍不允许直连或读取宿主凭据。
-   const fetch=(url,options={})=>request('fetch',{url,options},32000).then(result=>{
-    const response=result&&typeof result==='object'?result:{};
-    if(!Number.isInteger(response.status))throw Error('网络响应无效');
-    const body=typeof response.body==='string'?response.body:'',encoding=response.encoding==='base64'?'base64':'text';
-    return Object.freeze({status:response.status,ok:response.ok===true,
-     headers:Object.freeze(response.headers&&typeof response.headers==='object'&&!Array.isArray(response.headers)?{...response.headers}:{}),
-     text:async()=>encoding==='text'?body:'',
-     json:async()=>{if(encoding!=='text')throw Error('响应不是文本');return JSON.parse(body);},
-     base64:async()=>encoding==='base64'?body:''});
-   });
-   // 云端存储按当前组件隔离；组件标识由宿主补充，脚本不能指定其他组件。
-   const cloudStorage=Object.freeze({
-    getItem:key=>request('cloud',{action:'get',key},60000).then(result=>result&&typeof result==='object'&&Object.hasOwn(result,'value')?result.value:null),
-    setItem:(key,value)=>request('cloud',{action:'set',key,value},120000).then(()=>undefined),
-    removeItem:key=>request('cloud',{action:'remove',key},30000).then(()=>undefined),
-    keys:()=>request('cloud',{action:'keys'},30000).then(result=>Array.isArray(result?.keys)?result.keys.map(String):[])
-   });
-   const open=href=>{if(Date.now()>gestureUntil)throw Error('请点击链接后打开');gestureUntil=0;send('open',String(href));};
-   const execute=new Function('root','GM_addStyle','GM_getValue','GM_setValue','GM_deleteValue','GM_info','GM_fetch','GM_cloudStorage','GM_openURL','"use strict";\n'+event.data.code);
-   await execute(document.getElementById('root'),style,get,set,del,info,fetch,cloudStorage,open);send('ready');
-  }catch(reason){error(reason);}
+   const metadata=message.metadata||{};
+   if(metadata.vue)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='./vue.global.prod.js';script.onload=resolve;script.onerror=()=>reject(Error('内置 Vue 加载失败'));document.head.append(script);});
+   if(disposed)return;
+   const info=Object.freeze({name:metadata.name,description:metadata.description,preview:!!message.preview,get view(){return view;},data:clone(message.initialData||{})});
+   const api={root:document.getElementById('root'),GM_info:info,GM_addStyle(css){const node=document.createElement('style');node.textContent=String(css);document.head.append(node);return node;},GM_storage:storage('local'),GM_cloudStorage:storage('cloud'),GM_fetch:gmFetch,GM_loadLibrary:loadLibrary,GM_poll:poll,
+    GM_openDetail:()=>request('detail',{view:'detail'}).then(()=>undefined),GM_closeDetail:()=>request('detail',{view:'card'}).then(()=>undefined),
+    GM_onViewChange(callback){if(typeof callback!=='function')throw Error('监听必须是函数');viewListeners.add(callback);return ()=>viewListeners.delete(callback);},
+    GM_onDispose(callback){if(typeof callback!=='function')throw Error('清理回调必须是函数');if(disposed)throw abort();disposers.add(callback);return ()=>disposers.delete(callback);},
+    GM_openURL(url){if(Date.now()>gestureUntil)throw Error('请在点击或键盘事件中打开网页');const href=new URL(url);if(!['http:','https:'].includes(href.protocol))throw Error('只支持 HTTP/HTTPS');gestureUntil=0;send('open',href.href);},
+   };
+   if(metadata.vue)api.Vue=window.Vue;
+   // 固定历史内置模板保留同步读取界面；数据仍走新的持久化通道，失败按组件错误报告。
+   if(message.legacyBuiltin){
+    const saved=Object.create(null);for(const key of await api.GM_storage.keys())saved[key]=await api.GM_storage.getItem(key);
+    api.GM_getValue=(key,fallback=null)=>Object.hasOwn(saved,key)?clone(saved[key]):fallback;
+    api.GM_setValue=(key,value)=>{const copy=clone(value);saved[key]=copy;void api.GM_storage.setItem(String(key),copy).catch(report);};
+    api.GM_deleteValue=key=>{delete saved[key];void api.GM_storage.removeItem(String(key)).catch(report);};
+   }
+   if(disposed)return;
+   new Function(...Object.keys(api),'"use strict";\n'+message.code+'\n//# sourceURL=xtab-script-'+encodeURIComponent(metadata.name||'script')+'.js')(...Object.values(api));send('ready');
+  }catch(error){report(error);}
  });
 })();

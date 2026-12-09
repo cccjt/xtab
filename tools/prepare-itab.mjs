@@ -284,6 +284,8 @@ await patch(
 for (const name of [
   'script-model.js',
   'script-widget.js',
+  'script-host.js',
+  'script-scheduler.js',
   'add-dialog.js',
   'builtin-scripts.js',
   'builtin-migration.js',
@@ -306,6 +308,7 @@ await fs.copyFile('native/component-library.css', path.join(target, 'component-l
 await fs.mkdir('public/sandbox', { recursive: true })
 await fs.copyFile('native/script-runner.html', 'public/sandbox/widget.html')
 await fs.copyFile('native/script-runner.js', 'public/sandbox/runner.js')
+await fs.copyFile('node_modules/vue/dist/vue.global.prod.js', 'public/sandbox/vue.global.prod.js')
 await fs.copyFile('native/widget-scrollbars.js', 'public/sandbox/scrollbars.js')
 await fs.writeFile(path.join(target, 'chunks/index-CzxY-0d1.js'), "export{default}from'./add-dialog.js';")
 await patch(
@@ -347,19 +350,19 @@ await patch(
   'h("",!0)',
 )
 // 自定义图标布局范围传递到菜单，尺寸更新再次按范围限界。
-await patch('d-contextmenu-CbzAeAFB.js', 'active:String,uid:', 'active:String,bounds:Object,uid:')
+await patch('d-contextmenu-CbzAeAFB.js', 'active:String,uid:', 'active:String,bounds:Object,component:String,uid:')
 await patch(
   'd-contextmenu-CbzAeAFB.js',
   '{active:w.active,visible:c(S).visible,onResize:',
-  '{active:w.active,bounds:w.bounds,visible:c(S).visible,onResize:',
+  '{active:w.active,bounds:w.bounds,component:w.component,visible:c(S).visible,onResize:',
 )
-await patch('d-contextmenu-CbzAeAFB.js', '["active","visible"]', '["active","bounds","visible"]')
+await patch('d-contextmenu-CbzAeAFB.js', '["active","visible"]', '["active","bounds","component","visible"]')
 await patch(
   'main-Cup55hnY.js',
   'uid:"homeIcon_3d233b",active:K(u).activeName',
-  'uid:"homeIcon_3d233b",bounds:c.value?.layoutBounds,active:K(u).activeName',
+  'uid:"homeIcon_3d233b",bounds:c.value?.layoutBounds,component:c.value?.component,active:K(u).activeName',
 )
-await patch('main-Cup55hnY.js', 'ref:s},null,8,["active","data"]', 'ref:s},null,8,["active","data","bounds"]')
+await patch('main-Cup55hnY.js', 'ref:s},null,8,["active","data"]', 'ref:s},null,8,["active","data","bounds","component"]')
 await patch(
   'homeIcon-D1cK9kkC.js',
   'import{validSize as xtabValidSize}',
@@ -373,7 +376,7 @@ await patch(
 await patch(
   'homeIcon-D1cK9kkC.js',
   'dialogIcon.data={editScript:r};dialogIcon.visible=true;return;}if((xtabValidSize(d)',
-  'dialogIcon.data={editCustom:r};dialogIcon.visible=true;return;}p&&p(d,r);if(xtabValidSize(d)&&r.layoutBounds){const size=xtabFitLayout(xtabParseSize(d),r.layoutBounds,xtabMeasureSizeLimits(l.value));d=`${size.h}x${size.w}`;}if((xtabValidSize(d)',
+  'dialogIcon.data={editCustom:r};dialogIcon.visible=true;return;}p&&p(d,r);if(xtabValidSize(d)&&(r.layoutBounds||r.component==="xtabScript")){const size=xtabFitLayout(xtabParseSize(d),r.layoutBounds,xtabMeasureSizeLimits(l.value));if(r.component==="xtabScript"){size.w=Math.max(2,size.w);size.h=Math.max(2,size.h);}d=`${size.h}x${size.w}`;}if((xtabValidSize(d)',
 )
 // 设置复用原有内容模块，外层从侧边抽屉切换为居中弹窗。
 await fs.copyFile('native/settings-dialog.js', path.join(target, 'chunks/settings-dialog.js'))

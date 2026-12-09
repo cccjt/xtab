@@ -7,23 +7,15 @@
   "permissions": [
     "storage",
     "alarms",
-    "history"
+    "history",
+    "unlimitedStorage"
   ],
   "optional_permissions": [
     "bookmarks"
   ],
   "host_permissions": [
-    "https://api.ycwlsoft.com/*",
-    "https://xtab.ycwlsoft.com/*",
-    "https://www.bing.com/*",
-    "https://wallhaven.cc/*",
-    "https://th.wallhaven.cc/*",
-    "https://w.wallhaven.cc/*",
-    "https://picsum.photos/*",
-    "https://fastly.picsum.photos/*",
-    "https://commons.wikimedia.org/*",
-    "https://upload.wikimedia.org/*",
-    "https://thumb.wikimedia.org/*"
+    "http://*/*",
+    "https://*/*"
   ],
   "background": {
     "service_worker": "background.js",
@@ -41,8 +33,8 @@
     "128": "icons/icon128.png"
   },
   "content_security_policy": {
-    "extension_pages": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.ycwlsoft.com https://xtab.ycwlsoft.com https://www.bing.com https://wallhaven.cc https://picsum.photos https://commons.wikimedia.org blob: data:; img-src 'self' https://api.ycwlsoft.com https://xtab.ycwlsoft.com https://www.bing.com https://cn.bing.com https://th.wallhaven.cc https://w.wallhaven.cc https://picsum.photos https://fastly.picsum.photos https://commons.wikimedia.org https://upload.wikimedia.org https://thumb.wikimedia.org data: blob:; media-src 'self' https://api.ycwlsoft.com blob: data:; font-src 'self' data:; worker-src 'self'; frame-src 'self'; form-action 'none'; object-src 'none'; base-uri 'self'",
-    "sandbox": "sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'"
+    "extension_pages": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' http: https: blob: data:; img-src 'self' https://api.ycwlsoft.com https://xtab.ycwlsoft.com https://www.bing.com https://cn.bing.com https://th.wallhaven.cc https://w.wallhaven.cc https://picsum.photos https://fastly.picsum.photos https://commons.wikimedia.org https://upload.wikimedia.org https://thumb.wikimedia.org data: blob:; media-src 'self' https://api.ycwlsoft.com blob: data:; font-src 'self' data:; worker-src 'self'; frame-src 'self'; form-action 'none'; object-src 'none'; base-uri 'self'",
+    "sandbox": "sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-eval'; style-src 'unsafe-inline'; img-src http: https: data: blob:; font-src http: https: data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'"
   },
   "sandbox": {
     "pages": [

@@ -1,275 +1,71 @@
-/** 网址图标只打开普通网页，省略协议时默认 HTTPS。 */
+/** 网址仅接受浏览器可打开的 HTTP(S) 协议。 */
 export function websiteUrl(value){
- const raw=String(value||'').trim();if(!raw||raw.length>300||/[\u0000-\u0020\u007f]/.test(raw))throw Error('请输入有效网址（最多 300 字符）');
+ const raw=String(value||'').trim();if(!raw||/[\u0000-\u0020\u007f]/.test(raw))throw Error('请输入有效网址');
  const url=new URL(/^[a-z][a-z\d+.-]*:/i.test(raw)?raw:'https://'+raw);
  if(!['http:','https:'].includes(url.protocol)||url.username||url.password||!url.hostname)throw Error('只支持不含账号密码的 http / https 网址');return url.href;
 }
-/** 独立存储限额 1 MiB，禁止原型键、非 JSON 数值和过深对象。 */
-export function widgetStorage(value){
- if(!value||typeof value!=='object'||Array.isArray(value))throw Error('组件存储必须为对象');
- // 与桌面快照的通用字段规则保持兼容，拒绝后保留旧存储。
- function check(item,key='',depth=0){
-  if(depth>12)throw Error('组件存储层级过深');
-  if(typeof item==='string'){
-   if(/^(?:src|url|href|iframeSrc|thumb|bgColor)$/i.test(key)&&/^\s*(?:javascript|vbscript|file):/i.test(item.replace(/[\u0000-\u0020\u007f]/g,'')))throw Error('禁止执行型网址');
-   if(/^(?:src|url|href|iframeSrc|thumb)$/i.test(key)&&/^\s*data:/i.test(item)&&!/^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(item))throw Error('不支持此数据地址');
-   if(key==='content'&&/<\s*(?:script|iframe|object|embed)|\son\w+\s*=|javascript\s*:/i.test(item))throw Error('存储内容不符合桌面规则');return;
-  }
-  if(item===null||typeof item==='boolean'||typeof item==='number'&&Number.isFinite(item))return;
-  if(Array.isArray(item)){if(item.length>1000)throw Error('组件存储项目过多');item.forEach(entry=>check(entry,key,depth+1));return;}
-  if(typeof item!=='object')throw Error('只支持 JSON 存储');
-  const entries=Object.entries(item);if(entries.length>300)throw Error('组件存储字段过多');
-  for(const [field,entry] of entries){if(/^(?:__proto__|prototype|constructor|token|accessToken|refreshToken|password|smsCode|authorization)$/i.test(field))throw Error('存储不能包含凭据或危险字段');check(entry,field,depth+1);}
+/** 校验普通 JSON，不截断内容，不把用户数据中的字段当作宿主配置。 */
+export function jsonValue(value){
+ const active=new Set();
+ function check(item){
+  if(item===null||typeof item==='string'||typeof item==='boolean'||typeof item==='number'&&Number.isFinite(item))return;
+  if(!item||typeof item!=='object'||active.has(item))throw Error('只支持无循环引用的普通 JSON 数据');
+  const proto=Object.getPrototypeOf(item);if(!Array.isArray(item)&&proto!==null&&proto?.constructor?.name!=='Object')throw Error('只支持普通 JSON 对象');
+  active.add(item);
+  for(const descriptor of Object.values(Object.getOwnPropertyDescriptors(item))){if(!descriptor.enumerable)continue;if(!Object.hasOwn(descriptor,'value'))throw Error('JSON 不能包含访问器');check(descriptor.value);}
+  if(Array.isArray(item))for(let i=0;i<item.length;i++)if(!Object.hasOwn(item,i))throw Error('JSON 数组不能包含空项');
+  active.delete(item);
  }
- check(value);const json=JSON.stringify(value);if(new TextEncoder().encode(json).length>1048576)throw Error('组件存储不能超过 1 MiB');return JSON.parse(json);
+ check(value);return JSON.parse(JSON.stringify(value));
 }
-/** 只接收当前沙箱的已知消息，旧实例及其他窗口不能写入组件。 */
-export function scriptMessage(event,source,run){return !!source&&event.source===source&&event.origin==='null'&&event.data?.run===run&&['xtab-script:store','xtab-script:error','xtab-script:ready','xtab-script:context','xtab-script:service','xtab-script:open'].includes(event.data?.type);}
-/** 脚本网络请求只允许 HTTPS 公网地址、有限方法与文本请求头，地址和凭据由宿主复核。 */
+export function widgetStorage(value){if(!value||typeof value!=='object'||Array.isArray(value))throw Error('组件存储必须为对象');return jsonValue(value);}
+/** 元信息只从源码首部提取，保证保存、预览和运行使用相同名称。 */
+export function scriptMetadata(value){
+ if(typeof value!=='string')throw Error('请输入脚本');
+ const match=/^\s*\/\/\s*==UserScript==\s*\r?\n([\s\S]*?)^\/\/\s*==\/UserScript==\s*$/m.exec(value);
+ if(!match||match.index!==0)throw Error('脚本开头必须包含完整头部');
+ const fields=new Map();
+ for(const line of match[1].split(/\r?\n/)){
+  if(!line.trim())continue;
+  if(!/^\s*\/\//.test(line))throw Error('头部每行必须使用 // 注释');
+  const field=/^\s*\/\/\s*@([\w-]+)(?:\s+(.*))?$/.exec(line);if(!field)continue;
+  const [,key,text='']=field;if(!['name','description','version','author','require'].includes(key))continue;
+  if(fields.has(key))throw Error('头部字段重复：@'+key);fields.set(key,text.trim());
+ }
+ if(!fields.get('name')||!fields.get('description'))throw Error('头部必须填写 @name 和 @description');
+ if(fields.has('require')&&fields.get('require')!=='vue3')throw Error('@require 支持 vue3');
+ return {name:fields.get('name'),description:fields.get('description'),version:fields.get('version')||'',author:fields.get('author')||'',vue:fields.has('require')};
+}
+export function scriptSource(value){scriptMetadata(value);return value;}
+/** 运行 ID 和窗口来源防止旧实例继续调用宿主。 */
+export function scriptMessage(event,source,run){return !!source&&event.source===source&&event.origin==='null'&&event.data?.run===run&&['xtab-script:error','xtab-script:ready','xtab-script:context','xtab-script:service','xtab-script:cancel','xtab-script:open','xtab-script:pollResult','xtab-script:disposed','xtab-script:escape'].includes(event.data?.type);}
+/** 使用浏览器 Fetch 的校验，开放 HTTP、鉴权头与浏览器支持的请求正文。 */
 export function scriptFetch(value){
- const raw=typeof value?.url==='string'?value.url.trim():'';
- if(!raw||raw.length>2000||/[\u0000-\u0020\u007f]/.test(raw))throw Error('请输入有效的 HTTPS 请求地址');
- let url;try{url=new URL(raw);}catch{throw Error('请输入有效的 HTTPS 请求地址');}
- if(url.protocol!=='https:'||url.username||url.password||!url.hostname)throw Error('GM_fetch 只支持 HTTPS 地址');
- const options=value?.options??{};
- if(!options||typeof options!=='object'||Array.isArray(options))throw Error('请求选项无效');
- const method=String(options.method||'GET').toUpperCase();
- if(!['GET','POST','PUT','PATCH','DELETE','HEAD'].includes(method))throw Error('不支持此请求方法');
- const headers=options.headers??{};
- if(!headers||typeof headers!=='object'||Array.isArray(headers))throw Error('请求头无效');
- const entries=Object.entries(headers);if(entries.length>10)throw Error('请求头过多');
- const safe={};
- for(const [name,item] of entries){
-  if(!/^(?:accept|content-type|accept-language)$/i.test(name))throw Error('不支持此请求头');
-  if(typeof item!=='string'||item.length>500||/[\r\n]/.test(item))throw Error('请求头无效');
-  safe[name]=item;
- }
- let body=options.body;
- if(body!==undefined){
-  if(typeof body!=='string'||body.length>262144)throw Error('请求正文必须是 256 KiB 以内的字符串');
-  if(method==='GET'||method==='HEAD')throw Error(method+' 请求不能包含正文');
- }
- return {url:url.href,method,headers:safe,body};
+ const url=new URL(value?.url);if(!['http:','https:'].includes(url.protocol))throw Error('GM_fetch 只支持 HTTP/HTTPS');
+ const options=value?.options??{};const request=new Request(url,options);
+ return {url:request.url,method:request.method,headers:Object.fromEntries(request.headers),body:options.body};
 }
-/** 云端存储参数：只允许四种动作、128 字符键和 50 MiB 以内的 JSON 值。 */
 export function scriptCloud(value){
- const action=value?.action;
- if(!['get','set','remove','keys'].includes(action))throw Error('不支持此云存储操作');
- let key='';
- if(action!=='keys'){
-  key=value?.key;
-  if(typeof key!=='string'||!key||key.length>128||/[\u0000-\u001f\u007f]/.test(key))throw Error('云存储键无效');
-  if(/^(?:__proto__|prototype|constructor)$/i.test(key))throw Error('不支持此云存储键');
- }
- if(action!=='set')return {action,key};
- if(!Object.hasOwn(value,'value'))throw Error('云存储值无效');
- let data;try{data=JSON.parse(JSON.stringify(value.value));}catch{throw Error('云存储只支持 JSON 数据');}
- if(new TextEncoder().encode(JSON.stringify(data)).length>52428800)throw Error('云存储不能超过 50 MiB');
- return {action,key,value:data};
+ const action=value?.action;if(!['get','set','remove','keys','poll'].includes(action))throw Error('不支持此存储操作');
+ const key=action==='keys'||action==='poll'?'':value.key;if(typeof key!=='string')throw Error('存储键必须是字符串');
+ return action==='set'?{action,key,value:jsonValue(value.value)}:{action,key};
 }
-/** 脚本只可发起网络请求和云端存储，固定业务服务名单已移除。 */
 export function scriptRequest(value){
  if(!value||typeof value!=='object')throw Error('组件请求无效');
  if(value.service==='fetch')return {service:'fetch',params:scriptFetch(value.params)};
- if(value.service==='cloud')return {service:'cloud',params:scriptCloud(value.params)};
+ if(value.service==='storage')return {service:'storage',params:scriptCloud(value.params)};
  throw Error('不支持此组件服务');
 }
-/** 源码只作为数据保存，由隔离运行页执行。 */
-export function scriptSource(value){if(typeof value!=='string'||!value.trim()||value.length>50000)throw Error('请输入脚本，最多 50,000 字符');return value;}
 export const SCRIPT_EXAMPLE=`// ==UserScript==
 // @name 我的计数器
+// @description 点击按钮记录次数，登录后同步数据
 // ==/UserScript==
-// root 是当前卡片容器；数据仅属于当前组件。
-GM_addStyle(\`
-  #root { height:100%; display:grid; place-content:center; text-align:center;
-    background:#eff6ff; color:#183153; font-family:inherit; }
-  button { border:0; border-radius:12px; padding:10px 18px;
-    background:#1890ff; color:white; cursor:pointer; }
-  strong { font-size:40px; display:block; margin:8px; }
-\`);
-let count = GM_getValue('count', 0);
-root.innerHTML = '<small>今天又前进了一步</small><strong></strong><button>+ 1</button>';
-const number = root.querySelector('strong');
-number.textContent = count;
-root.querySelector('button').onclick = () => {
-  number.textContent = ++count;
-  GM_setValue('count', count);
-};`;
-
-/** 复制给 AI 的完整开发规范：说明运行边界、CSS/JS/HTML 位置与全部 UserScript API。 */
-export const SCRIPT_AI_PROMPT=`xTab 自定义脚本组件开发文档
-在线文档（可提供给 AI）：https://www.ycwlsoft.com/products/xtab-widget-doc
-
-一、概述
-自定义脚本组件把一段 JavaScript 运行在独立沙箱中，用 HTML/CSS/JS 绘制一张桌面卡片。一个组件就是一个 JavaScript 文件（最长 50,000 字符），没有单独的 HTML/CSS 文件，也不能引入外部依赖。
-
-二、运行环境
-- 独立沙箱 iframe（sandbox="allow-scripts"），与桌面页面跨域隔离，不能访问父页面、桌面数据或账号。
-- 安全策略：script-src 'self' 'unsafe-eval'；style-src 'unsafe-inline'；img-src data: blob:；font-src data:；connect-src 'none'；frame-src 'none'；worker-src 'none'。
-- 脚本以 "use strict" 执行，不支持顶层 await；异步逻辑请放进 async 函数并 try/catch。
-- 初始化必须在 8 秒内完成，否则卡片提示“脚本未完成初始化”。
-- 卡片尺寸由用户桌面布局决定并且会变化，root 默认铺满卡片。
-- 沙箱本身不能直接联网，也不能使用 localStorage；网络与云端数据必须使用 GM_fetch 和 GM_cloudStorage。
-
-三、脚本头部规范
-脚本开头建议写 UserScript 注释头，方便识别和维护；引擎只把它当注释，不会执行：
-// ==UserScript==
-// @name 每日喝水
-// @author 你的名字
-// @version 1.0.0
-// @description 记录每天喝水次数，按天重置
-// ==/UserScript==
-可用字段：@name（必填，组件名称）、@author、@version、@description；其他字段可以写，但当前不生效。头部之后直接写代码。
-
-四、CSS / HTML / JS 写在哪里
-- JS：全部写在脚本主体中。
-- CSS：写在 GM_addStyle('...') 的字符串里，一次调用可以写多条规则；也可以使用元素内联 style。选择器请以 #root 或自定义类名开头，避免互相影响。
-- HTML：用 root.innerHTML = '...' 或 document.createElement 创建，挂到 root 内；不要写 <html>、<head>、<body>，不要创建 iframe、script 标签。
-- 图片只能使用内联 SVG、data:image/png|jpeg|webp|gif;base64 或 blob；不能引用远程图片、字体或样式文件。
-
-五、全局 API
-1) root: HTMLElement
-   卡片根容器（<main id="root">），宽高默认 100%。
-2) GM_addStyle(css: string): HTMLStyleElement
-   把 CSS 插入沙箱文档 head，返回 style 元素。示例：GM_addStyle('#root{height:100%}');
-3) GM_getValue(key: string, fallback?: any): any
-   读取当前组件本地存储；key 不存在时返回 fallback（默认 null）；返回 JSON 深拷贝，修改返回值不会自动保存。
-4) GM_setValue(key: string, value: any): void
-   写入当前组件本地存储，value 必须是可 JSON 序列化的数据。
-5) GM_deleteValue(key: string): void
-   删除当前组件本地存储中的 key。
-6) GM_info: { name: string; preview: boolean; data: any }
-   name 是组件名称；preview 表示当前是否在编辑器预览中；data 是组件创建时保存的原始数据（scriptData，默认空对象）。
-7) GM_fetch(url: string, options?: object): Promise<GMResponse>
-   经 xTab 服务端代理发起 HTTPS 请求，必须 await 并处理 reject；详细限制见第七节。
-8) GM_cloudStorage: 云端键值存储
-   getItem(key: string): Promise<any | null>
-   setItem(key: string, value: any): Promise<void>
-   removeItem(key: string): Promise<void>
-   keys(): Promise<string[]>
-   只有登录用户可用，数据按“登录用户 + 当前组件”隔离；详细限制见第八节。
-9) GM_openURL(url: string): void
-   在新标签页打开 http/https 链接。
-
-六、本地存储
-- 每个组件独立存储，互不影响，并随桌面配置保存、同步。
-- 总容量 1 MiB（按 UTF-8 计算），键和值都计入容量；整份桌面快照上限为 4 MiB，请为其他组件留出空间。
-- 只支持 JSON 数据：对象、数组、字符串、有限数字、布尔、null；不允许 NaN、Infinity、函数、undefined、Symbol。
-- 嵌套不超过 12 层；对象字段不超过 300 个；数组不超过 1000 项。
-- 禁止键名：__proto__、prototype、constructor、token、accessToken、refreshToken、password、smsCode、authorization。
-- src/url/href/iframeSrc/thumb/bgColor 等字段禁止 javascript:、vbscript:、file: 等执行型地址；data: 只允许 png/jpeg/webp/gif 的 base64 图片。
-- 修改后立即调用 GM_setValue 保存；读取时用 GM_getValue('key', 默认值) 兜底。
-
-七、网络请求（GM_fetch）
-- 不能直接使用 fetch、XMLHttpRequest、WebSocket、EventSource、cookie 联网；统一使用 GM_fetch。
-- GM_fetch 由 xTab 服务端代理发出，需要登录账号；未登录会抛出“请先登录账号后再使用 GM_fetch”。
-- 只支持 HTTPS 公网地址，不支持 http、localhost、内网或保留地址。
-- method 只支持 GET、POST、PUT、PATCH、DELETE、HEAD；GET 和 HEAD 不能包含正文。
-- options.headers 只支持 Accept、Content-Type、Accept-Language，值不超过 500 字符；不能传 Cookie、Authorization、Host 等请求头。
-- options.body 必须是字符串，最多 256 KiB。
-- 请求 20 秒超时；不自动跟随 3xx 跳转；响应正文最多 5 MiB。
-- 编辑器预览（GM_info.preview）中禁止发起 GM_fetch，应改用示例数据或静态占位。
-- 返回对象：
-  status: number（HTTP 状态码）
-  ok: boolean（2xx 为 true）
-  headers: object（content-type、cache-control、last-modified、etag、location）
-  text(): Promise<string>（文本正文）
-  json(): Promise<any>（解析 JSON）
-  base64(): Promise<string>（二进制正文的 Base64）
-- 示例：
-  try {
-    const res = await GM_fetch('https://api.example.com/data?city=chengdu', {
-      headers: { Accept: 'application/json' }
-    });
-    if (!res.ok) throw Error('HTTP ' + res.status);
-    const data = await res.json();
-    root.textContent = JSON.stringify(data);
-  } catch (error) {
-    root.textContent = '加载失败，请稍后重试';
-  }
-- 不要在初始化时高频请求；组件刷新或用户操作时再取数，并处理失败状态。
-
-八、云端存储（GM_cloudStorage）
-- 只有登录用户可用；未登录会抛出“请先登录账号后再使用云端存储”。
-- 数据按“登录用户 + 当前组件实例”隔离，其他组件和其他账号读不到。
-- 单组件总容量 50 MiB（按 UTF-8 计算），键和值都计入容量。
-- 只支持 JSON 数据：对象、数组、字符串、有限数字、布尔、null；不能存函数、undefined、Symbol、NaN、Infinity。
-- 键为 1–128 字符，不含控制字符；禁止 __proto__、prototype、constructor。
-- 嵌套不超过 32 层；单个对象字段或数组项目不超过 10,000。
-- 四个方法都返回 Promise，必须 await；编辑器预览（GM_info.preview）中禁止使用。
-- 同一键在多台设备同时写入时以最后一次保存为准；需要合并的数据请先 getItem 再 setItem。
-- 示例：
-  try {
-    const favorites = (await GM_cloudStorage.getItem('favorites')) || [];
-    favorites.push({ title: '新条目', at: Date.now() });
-    await GM_cloudStorage.setItem('favorites', favorites);
-    const keys = await GM_cloudStorage.keys();
-    root.textContent = '已保存 ' + favorites.length + ' 条，键：' + keys.join('、');
-  } catch (error) {
-    root.textContent = error.message;
-  }
-- 云端存储适合收藏、跨设备偏好和小型 JSON；图片、音视频等大文件不要放云端。
-
-九、打开链接
-- 只能调用 GM_openURL('https://example.com')。
-- 必须在真实的 click 或 keydown 事件处理函数中调用；初始化时自动调用会报错“请点击链接后打开”。
-- 编辑器预览中禁止打开；只支持 http/https，不接受 javascript: 等协议。
-
-十、安全与生命周期
-- 禁止 eval、new Function、Web Worker、WebAssembly、动态 import 和外部脚本。
-- 不要访问 parent/top，也不要尝试与宿主 postMessage 通信；只使用上面的 API。
-- 初始化阶段只创建 DOM、读取本地存储和绑定事件，不要自动弹窗、跳转、请求网络或读写云端。
-- 所有异常都要捕获：同步 try/catch，异步 async/await + try/catch；未捕获的错误会显示“脚本运行出错”。
-- 组件关闭或刷新时 iframe 会重建，事件请绑定在 root 内的元素上，不需要手动清理全局事件。
-
-十一、布局建议
-- #root 设置 height:100%、box-sizing:border-box、overflow:auto。
-- 使用 flex、grid、百分比、clamp 自适应；不要写死大块像素尺寸。
-- 卡片可能被用户缩小或放大，内容应保持可点击、可滚动。
-
-十二、完整示例
-// ==UserScript==
-// @name 每日一句
-// @author xTab
-// @version 1.0.0
-// @description 读取公开接口，并把收藏保存到云端
-// ==/UserScript==
-GM_addStyle('#root{height:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;padding:16px;background:#f7f9fb;color:#26323d;font-family:inherit} #root p{flex:1;margin:0;line-height:1.6;overflow:auto} #root button{border:0;border-radius:10px;padding:8px 12px;background:#1890ff;color:#fff;cursor:pointer} #root small{color:#71808f}');
-root.innerHTML = '<p>正在加载...</p><button type="button">收藏</button><small></small>';
-let quote = '';
-async function load() {
-  try {
-    const res = await GM_fetch('https://api.example.com/quote', {
-      headers: { Accept: 'application/json' }
-    });
-    if (!res.ok) throw Error('HTTP ' + res.status);
-    const data = await res.json();
-    quote = String(data.text || '').slice(0, 500);
-    root.querySelector('p').textContent = quote || '暂无内容';
-  } catch (error) {
-    root.querySelector('p').textContent = '加载失败，请稍后重试';
-  }
-}
-root.querySelector('button').onclick = async () => {
-  if (!quote) return;
-  try {
-    const favorites = (await GM_cloudStorage.getItem('favorites')) || [];
-    favorites.push({ text: quote, at: Date.now() });
-    await GM_cloudStorage.setItem('favorites', favorites);
-    root.querySelector('small').textContent = '已收藏 ' + favorites.length + ' 条';
-  } catch (error) {
-    root.querySelector('small').textContent = error.message;
-  }
-};
-load();
-
-十三、常见错误
-- 直接使用 fetch 或 XMLHttpRequest：沙箱会拦截，改用 GM_fetch。
-- 使用 localStorage：沙箱不可用，改用 GM_getValue / GM_setValue；跨设备数据用 GM_cloudStorage。
-- GM_fetch 请求 http、localhost 或内网地址：只支持 HTTPS 公网地址。
-- 未登录调用 GM_fetch 或 GM_cloudStorage：会抛出错误，请先登录账号。
-- 忘记 await GM_cloudStorage 的方法：会拿到 Promise 而不是数据。
-- 在初始化时调用 GM_openURL：必须放到 click/keydown 事件处理函数里。
-- 忘记处理 Promise 异常：会显示“脚本运行出错”。
-
-使用方式：把本文档复制到 AI 对话框，并在末尾补充你的组件需求，让 AI 输出一个完整脚本。`;
+GM_addStyle(\`#root{height:100%;display:grid;place-content:center;text-align:center;overflow:auto}button{font:inherit;padding:.6em}strong{font-size:2em}\`);
+root.innerHTML='<strong>…</strong><button disabled>+ 1</button><small role="status"></small>';
+const number=root.querySelector('strong'),button=root.querySelector('button'),status=root.querySelector('small');
+let count=0;
+async function initialize(){try{const saved=await GM_cloudStorage.getItem('count');count=Number.isFinite(saved)?saved:0;number.textContent=count;}catch(error){status.textContent=error.message;}finally{button.disabled=false;}}
+button.onclick=async()=>{button.disabled=true;try{await GM_cloudStorage.setItem('count',count+1);number.textContent=++count;status.textContent='';}catch(error){status.textContent=error.message;}finally{button.disabled=false;}};
+void initialize();`;
+// 构建时由开发文档生成，编辑器与公开文档共用唯一规范。
+export const SCRIPT_AI_PROMPT="# xTab 脚本组件开发文档\n\n一个组件就是一个普通 JavaScript 脚本，包含头部信息、界面、样式与交互，可以调用 xTab 提供的 GM 方法。将完整脚本粘贴到组件编辑器中，即可预览并添加到桌面。\n\n## 1. 头部规范与支持范围\n\n```javascript\n// ==UserScript==\n// @name 天气示例\n// @description 在卡片显示天气摘要，点击查看天气详情\n// @version 1.0.0\n// @author 作者名称\n// @require vue3\n// ==/UserScript==\n```\n\n| 字段 | 必填 | 说明 |\n| --- | --- | --- |\n| `@name` | 是 | 组件名称，也是默认详情标题 |\n| `@description` | 是 | 组件用途说明 |\n| `@version` | 否 | 脚本版本 |\n| `@author` | 否 | 作者名称 |\n| `@require vue3` | 否 | 执行脚本前加载内置 Vue 3.5.26 完整全局构建，包含模板编译器 |\n\n头部必须位于源码开头，允许前置 BOM 或空白行。每个已知字段只写一次，字段名与 `vue3` 区分大小写，名称和说明去掉首尾空白后不能为空，字段值为单行文本。名称和说明只在头部定义，不在编辑器其他位置重复配置。头部缺失、重复或格式错误时提示错误，不执行脚本。\n\n- **只接收 JavaScript**：可直接操作 DOM，或使用 Vue 的 `setup()`、`template` 和响应式 API；不直接编译 `.vue`、TypeScript 或 JSX。异步逻辑写在 `async` 函数中，不使用顶层 `await` 或静态 `import/export`。\n- **内置 Vue**：声明 `@require vue3` 后通过 `Vue` / `window.Vue` 使用内置库；不声明时不自动加载。按常规 Vue 写法创建界面，业务代码可直接调用 GM 方法。\n- **独立运行**：每个组件拥有独立沙箱、DOM 和数据。脚本通过 GM API 请求网络与保存数据，不能直接读取桌面 DOM、账号令牌或扩展 API。\n- **容量**：源码、本地存储、云端存储及桌面快照不设置额外固定大小额度，实际受浏览器与服务端可用资源影响。保存失败应显示原因并保留已保存内容，不截断数据。\n\n## 2. 可用对象与内置方法\n\n### 界面与运行信息\n\n| 对象或方法 | 说明 |\n| --- | --- |\n| `root` | 当前组件的根容器，宽高由宿主随用户设置实时更新；卡片与详情都在其中渲染 |\n| `GM_info` | 只读运行信息：`name`、`description`、`preview`、`view`、`data` |\n| `GM_addStyle(css)` | 添加 CSS，返回可自行删除的 `<style>` 元素 |\n| `GM_openDetail()` | 打开当前组件的详情弹层，返回 `Promise<void>` |\n| `GM_closeDetail()` | 关闭详情并回到卡片，返回 `Promise<void>` |\n| `GM_onViewChange(callback)` | 视图切换后调用 `callback(view)`，返回取消监听的函数；注册时不立即回调 |\n| `GM_onDispose(callback)` | 注册当前运行实例的清理回调，同步返回取消注册函数；用于卸载 Vue、断开观察器及清理自建资源 |\n| `GM_openURL(url)` | 在真实点击或键盘事件中打开 HTTP/HTTPS 网页，返回 `undefined` |\n\n`GM_info.view` 是当前视图，值为 `'card'` 或 `'detail'`，初始为 `'card'`，切换后读取到最新值；Vue 中可用 `ref` 配合 `GM_onViewChange` 更新模板。`GM_info.preview` 表示是否处于编辑器预览。`GM_info.data` 是初始业务数据副本，修改它不会自动保存。\n\n脚本在 root 就绪、声明的内置库加载完成后执行一次。重新运行源码、停用或删除组件、结束预览时，宿主先停止旧实例派发任务，再调用 GM_onDispose 回调并销毁沙箱；调整尺寸或关闭详情不触发清理。清理回调按注册顺序各执行一次，同步完成，不等待异步保存；单个回调抛错不影响其他清理。宿主自动释放该实例的 GM 监听与调度任务。浏览器强制关闭或崩溃时不保证回调执行，业务数据应在修改时保存。\n\n### 存储\n\n**推荐使用 `GM_cloudStorage` 保存城市选择、偏好等用户数据**：已登录时读写当前账号的云端数据，每次修改实时同步；未登录时自动调用对应的 `GM_storage` 本地方法。脚本无需判断登录状态，两者的方法、参数和返回值一致；读写通过 `await` 调用，监听方法同步返回取消函数。\n\n| 本地方法 | 云端方法 | 返回值与行为 |\n| --- | --- | --- |\n| `GM_storage.getItem(key)` | `GM_cloudStorage.getItem(key)` | `Promise<JSONValue>`；读取数据副本，缺失返回 null |\n| `GM_storage.setItem(key, value)` | `GM_cloudStorage.setItem(key, value)` | `Promise<void>`；保存数据 |\n| `GM_storage.removeItem(key)` | `GM_cloudStorage.removeItem(key)` | `Promise<void>`；删除键，键不存在时无操作 |\n| `GM_storage.keys()` | `GM_cloudStorage.keys()` | `Promise<string[]>`；列出键，不保证顺序 |\n| `GM_storage.onChange(callback)` | `GM_cloudStorage.onChange(callback)` | 同步返回取消监听函数；数据或当前存储目标变化时通知 callback(event) |\n\n键使用字符串，值使用普通 JSON：null、布尔、有限数字、字符串、数组或普通对象，不包含函数、循环引用、BigInt 或 Vue 响应式代理。不同组件实例的数据相互隔离，改名不改变数据归属。\n\n| 运行状态 | GM_cloudStorage 的行为 |\n| --- | --- |\n| 已登录 | 按账号和组件实例读写云端；setItem、removeItem 立即发起同步，Promise 完成表示服务端确认成功，无需等待桌面整体保存 |\n| 未登录 | 读写和监听使用 GM_storage 的对应方法及同一份本地数据；写入或删除完成表示本地保存成功 |\n| 编辑器预览 | 两个存储对象均操作同一份临时本地副本，不修改桌面数据或账号云端数据 |\n\n宿主在每次调用时判断登录状态；调用开始后固定账号与存储目标，账号变化时不将进行中的写入转交给另一个账号。登录后的读取以当前账号云端数据为准，未登录期间的本地数据保留，不自动覆盖云端数据。实时同步指修改立即提交云端；脚本内已经读取的数据不会自动变成响应式对象，可通过 onChange 收到通知后再次 getItem 并更新界面。\n\n`onChange` 注册时不立即回调，event 包含 `key`（变化的键）和 `remote`（是否来自当前脚本以外）。本实例成功写入或删除时 remote 为 false，其他标签页的本地变更或收到其他设备的云端更新时为 true；保存失败不发送成功通知。登录、退出、切换账号或断线重连后的整批刷新，云存储监听收到 `{ key:null, remote:true }`，表示需要重新读取所需数据；监听自动跟随当前账号或本地目标，不转发旧账号的迟到通知。未登录时本地和云存储对象监听同一数据源，每个注册的回调只通知一次。\n\n通知用于提示重新读取，不是操作日志；断线期间不保证逐条补发，恢复后以当前数据为准。先注册监听再读取初始值，异步重读时避免较早的读取结果覆盖较新的结果；回调只更新界面，不无条件写回同一键。取消函数可重复调用，回调抛错或返回的 Promise 拒绝由组件错误提示显示，不撤销已成功的保存。\n\n`GM_storage` 始终读写本地，适合设备相关设置和缓存，方法完成不代表桌面云同步完成。`GM_poll` 的请求缓存仍保存在本地，不随每次天气更新写入云端。\n\n同一键后写覆盖，不自动合并；参数、读取、保存等失败均拒绝 Promise，使用 `try/catch` 处理，保存失败保留原数据。已登录时的网络或鉴权失败会报告错误，不作为“未登录”静默改写本地。读取结果修改后须显式写回；需要区分已保存的 null 和缺失键时，可用 `keys()` 检查。\n\n### 网络与在线库\n\n| 方法 | 说明 |\n| --- | --- |\n| `GM_fetch(url, options?)` | 浏览器直连 HTTP/HTTPS 地址，返回 `Promise<GMResponse>`，无需登录 xTab，不经过服务端代理 |\n| `GM_loadLibrary(url)` | 下载并执行浏览器全局 JavaScript 库，返回 `Promise<void>`；完成后从 `window.库名` 访问导出 |\n\n`GM_fetch` 支持以下选项：\n\n| 选项 | 说明 |\n| --- | --- |\n| `method` | 默认 GET，支持浏览器 Fetch 接受的 HTTP 方法；GET/HEAD 不传正文 |\n| `headers` | Headers、键值对数组或普通对象，支持 Authorization、自定义鉴权头；Cookie 等浏览器管理的头遵循浏览器规则 |\n| `body` | 字符串、URLSearchParams、FormData、Blob、ArrayBuffer、二进制视图或 null；JSON 自行序列化，FormData 的 Content-Type 由浏览器生成 |\n| `credentials` | 默认 omit，可选 same-origin / include；是否携带目标站点凭据由浏览器策略决定 |\n| `mode` / `redirect` / `cache` | 遵循 Fetch 语义，分别默认为 cors / follow / default |\n| `signal` / `timeout` | AbortSignal 主动取消；timeout 为非负有限毫秒数，默认 0，不设置额外超时 |\n\n响应提供 `status`、`statusText`、`ok`、`url`、`redirected`、`type` 和小写键名的 `headers` 普通对象，以及可重复调用的 `text()`、`json()`、`base64()`、`blob()`、`arrayBuffer()`。完整接收正文后返回，取消与超时覆盖正文接收过程。HTTP 错误通过 `ok` 判断；网络失败、取消和超时拒绝 Promise，后两者的错误名称为 `AbortError` 和 `TimeoutError`。\n\n扩展跨域请求取决于浏览器授予的站点权限；普通网页受 CORS 约束。支持公网、本机和局域网地址，实际仍遵循浏览器的协议、权限与网络策略。不设置额外域名白名单、请求与响应大小额度；正文读取受可用内存影响。浏览器不透明响应不暴露状态、头部与正文，`no-cors` 不能使正文可读。\n\n在线库通过 GET 直连下载，默认不带浏览器凭据并跟随浏览器允许的跳转；应返回 HTTP 2xx 的非空 JavaScript 文本。使用 UMD、IIFE 或普通全局脚本，加载完成后按库的常规用法使用。相同 URL 在当前组件中只执行一次，有依赖关系的库顺序 `await`。下载失败可重试，执行中途出错后重新运行组件；GM 方法不会自动成为库的全局变量，库需要时通过参数或回调传入。\n\n建议使用带明确版本号的库地址，避免上游更新改变脚本行为；始终 await 加载完成后再访问导出。多个调用同时加载同一 URL 时共用一次加载，失败后可再次调用；库仅在当前沙箱执行，重新运行脚本时重新初始化。\n\n### 定时更新与本地缓存\n\n`GM_poll(options)` 向框架的统一调度器注册一个带本地缓存的任务，返回 `{ refresh, stop }`。适合天气、汇率等定期更新的数据，纯 JavaScript 与 Vue 使用相同方法。脚本只提供取数和展示逻辑，计时器、到期判断、缓存与恢复均由框架负责，无需自行使用 setInterval 或 setTimeout 轮询。\n\n| 参数 | 说明 |\n| --- | --- |\n| `key` | 非空字符串，标识本组件的一份缓存，例如 `weather:hangzhou:celsius:v1`；城市、单位或数据格式不同应使用不同 key |\n| `interval` | 数据有效期及成功更新后的刷新间隔，单位毫秒，正有限数值 |\n| `retryInterval` | 失败后的重试间隔，单位毫秒，正有限数值，默认与 interval 相同 |\n| `load({ signal })` | 异步取数函数，返回经过业务校验的普通 JSON 数据；可调用 `GM_fetch` 并传入 signal |\n| `onData(data, info)` | 收到缓存或新数据时更新界面；info 包含 `updatedAt`（毫秒时间戳）、`fromCache`、`stale`（是否过期） |\n| `onError(error)` | 读取缓存、取数或写入缓存失败时通知脚本，用于显示错误；不会清空已有数据 |\n\n`load`、`onData` 为必填函数，`onError` 可选，未提供时错误由组件错误提示显示。参数无效时同步抛错；注册后的自动执行错误通过 `onError` 反馈，不产生无人处理的 Promise 拒绝。\n\n| 场景 | 系统行为 |\n| --- | --- |\n| 首次运行，没有缓存 | 立即取数，成功保存到本地后通知 onData |\n| 缓存未到期 | 直接通知 onData，并在剩余有效期结束后请求；读取缓存不延长有效期 |\n| 缓存已到期 | 先通知 onData 展示旧数据并标记 stale；没有重试等待时发起一次刷新 |\n| 刷新成功 | 数据、成功时间 updatedAt 和下次执行时间 nextRunAt 一起写入本地，清除重试状态，再通知 onData |\n| 请求或缓存写入失败 | 保留原数据和成功时间，通知 onError，记录重试状态与绝对重试时间 nextRunAt，到期后重试 |\n| 打开详情或调整尺寸 | 使用当前数据和任务，不额外请求、不重建定时器 |\n| 浏览器重开、页面重开或休眠恢复 | 恢复本地 nextRunAt，与系统当前时间比较；未到期等待剩余时间，已到期执行一次，不重置间隔、不补发错过的每一轮请求 |\n\n**框架调度规则**：\n\n- 同一桌面运行环境内的所有 GM_poll 任务由宿主统一管理，按最近的 nextRunAt 安排唤醒，不给每张卡片创建独立循环计时器。到期后由框架通知仍在运行的脚本执行 load；同一任务执行中不重复派发。\n- 时间依据是宿主的系统时间 `Date.now()`，保存毫秒时间戳，不保存剩余倒计时。成功时设置 `nextRunAt = updatedAt + interval`；失败时设置 `nextRunAt = 失败时的系统时间 + retryInterval`，不修改原 updatedAt。\n- 调度器每次唤醒都重新比较系统时间与 nextRunAt，等待时间为 `Math.max(0, nextRunAt - Date.now())`。重新打开浏览器、注册同一任务、读取缓存、切换详情都不把 nextRunAt 改成“现在 + interval”。\n- 框架在恢复运行、页面重新可见时检查到期任务，并统一定期校准系统时间，处理休眠、计时器延迟和系统校时。系统时间前进导致过期时只执行一次，回拨时等待保存的绝对时间；时区变化不改变时间戳。计时器仅用于唤醒，不通过累计 tick 判断是否到期。\n\n例如 10:00 更新成功、间隔 2 小时，保存 nextRunAt 为 12:00；11:30 重开浏览器只等待 30 分钟，13:00 重开则立即更新一次。若 13:00 请求失败、重试间隔 10 分钟，则保存 13:10；13:05 再次打开仍在 13:10 重试。\n\n缓存数据、updatedAt、nextRunAt、失败时间及生效的 interval/retryInterval 按“持久化组件 ID + key”保存在框架本地存储中，与 `GM_storage` 的业务键独立；组件 ID 不因浏览器重启或脚本重新运行改变。读取失败时报告错误并尝试取数，无效缓存按缺失处理。本地存储不可用时，当前运行期间仍按内存中的时间调度，重新打开后无法保证恢复缓存及执行时间。预览使用临时缓存与独立调度记录，不写入桌面组件。\n\n重新注册时若间隔配置改变，正常任务以原 updatedAt 加新 interval 计算 nextRunAt，重试任务以原失败时间加新 retryInterval 计算；已经到期则执行一次，不以注册时间重新计时。数据格式改变时使用新的 key，避免把旧缓存当成新格式。\n\n任务只在组件运行时执行；关闭页面、浏览器或停用组件会释放当前运行任务，保留本地缓存和 nextRunAt，不暂停或顺延绝对到期时间。再次运行脚本时，GM_poll 重新绑定 load、onData 等回调并恢复调度；不持久化函数，也不在浏览器关闭期间执行请求。\n\n- `task.refresh()` 返回 `Promise<void>`：未到期时使用缓存，到期时请求；处于重试等待时展示已有缓存，没有缓存则拒绝为 RetryPendingError，并通过 onError 提示重试时间。`task.refresh({ force:true })` 可忽略有效期与重试等待主动请求。完成表示本次数据已交给 onData，失败会通知 onError 并拒绝 Promise，调用方需处理异常。\n- 同一脚本实例内相同 key 共用一个任务和进行中的请求。重复注册返回已有任务，不替换原配置与回调；在初始化时注册一次，后续使用返回的句柄。不同标签页不保证合并请求。\n- 初始化的缓存读取、手动刷新和缓存写回由同一任务协调；初始化期间的 refresh 等待读取完成后再判断，进行中的取数共用一次请求，迟到的旧缓存或旧响应不能覆盖新结果。\n- `task.stop()` 返回 `undefined`，可重复调用：从调度器注销当前任务、取消进行中的请求，保留缓存及 nextRunAt。停止后丢弃未完成请求的结果，不再更新缓存或回调；等待中及随后通过旧句柄调用的 refresh 均拒绝为 AbortError，主动停止不触发 onError。旧句柄不能重启任务，也不影响相同 key 新注册的任务。\n- 切换城市时先停止旧任务，再使用新城市的 key 注册任务；取数函数捕获固定城市参数，避免迟到响应覆盖新城市。Vue 应用卸载或脚本主动拆除界面时调用 stop，关闭详情无需停止。\n- onData 或 onError 回调自身抛错按脚本错误显示，不再次调用 onError，不回滚缓存，也不触发重复网络请求。refresh 的成功或失败由缓存和取数操作决定，不受界面回调异常影响。\n\n[查看不依赖 Vue 的定时天气示例](examples/weather-polling.js)：每 2 小时更新，失败后 10 分钟重试，展示缓存时间、过期提示和手动刷新。示例需要填写真实接口地址与对应的数据字段。\n\n### 预览与错误提示\n\n编辑器预览支持卡片、详情、Vue、网络和在线库，`GM_storage` 与 `GM_cloudStorage` 共用临时本地副本，`GM_openURL` 不打开网页。预览中的网络请求会真实发送，调试写接口时使用测试数据。同步操作使用 `try/catch`，异步操作使用 `await` 与 `try/catch`，失败信息应在界面可见。\n\n在 IDE 中维护普通 `.js` 文件。使用本地 HTML 或 Vite 预览时，创建可调整宽高的 root，通过开发专用适配层提供脚本用到的 GM 方法；本地适配层的存储和网络行为由开发者模拟，不接入真实账号。可在开发页面加载 Vue 全局构建，业务脚本仍按相同方式调用 API。最终只将包含头部的业务脚本交给 xTab，开发适配层不随脚本提交；容器布局在 xTab 预览中验证，扩展网络权限、真实云同步和持久化调度在桌面中验证。\n\n调试直接使用 console.log / warn / error 和浏览器开发者工具；同步异常、未处理的 Promise 拒绝及 GM 回调错误由宿主关联到当前组件显示。异步初始化需自行 await，并在界面中显示加载状态。\n\n## 3. 卡片显示规范\n\n卡片宽度和高度均至少 **2 格**，最小为 **2×2**。用户可以动态设置宽高，分别选择 2、3、4 格及桌面允许的更大值，不要求正方形。格数只是桌面的布局单位，不对应固定像素，也不决定脚本的布局模式。\n\n采用**随容器变化的流式布局**：宿主为沙箱和 `root` 提供实时、明确的可用宽高；脚本用 `width:100%; height:100%; box-sizing:border-box` 填充容器，不写死卡片像素宽高、宽高比或最小像素尺寸。内容不能反向撑大桌面卡片。\n\n- 内容用 flex 自动换行或 grid 自适应列排列，空间足够时并排，不足时自然换行；不要按 2×2、3×2 等组合枚举模板，也不按格数推算像素。\n- `root` 设置 `container-type:size` 后，内部可用 `cqw`、`cqh` 配合 `clamp()` 调整字号与间距；同时参考宽度和高度，避免宽而矮的卡片字号过大。字号上下限是可读性约束，不是卡片尺寸。\n- DOM 布局由 CSS 自动更新；图表、Canvas 等需要尺寸计算时使用 `ResizeObserver` 监听 `root` 的实际内容宽高，尺寸为零时暂停绘制，界面卸载时取消监听。不要只在初始化时测量，也不要只监听浏览器窗口变化。\n- 用户连续调整宽高时保持同一个脚本实例、DOM 和数据，只重新排版或重绘；不重新挂载应用、不重建 GM_poll 任务、不发起网络请求。长文本换行或省略，空间仍不足时在容器内部滚动，保证详情入口和错误提示可访问。\n\n- **显示摘要**：天气卡片显示城市、当前温度、天气状况和更新时间；逐小时预报、趋势与设置放在详情。\n- **适应尺寸**：检查 2×2、3×2、4×2、2×3、2×4、3×3、3×4、4×3、4×4 及更大尺寸；还应改变桌面单格大小和间距，并连续调整卡片宽高，检查长城市名、加载和失败状态。详情关闭后适应卡片当时的实际尺寸。\n- **点击行为**：需要详情时，由脚本在点击事件中调用 `GM_openDetail()`。整张卡片可使用 button；内部另有按钮或链接时，使用独立控件并阻止事件冒泡，不嵌套 button。\n- **状态反馈**：加载、空数据和失败均显示简短提示；刷新失败时保留已有数据。演示数据必须明确标注，不能表现为实时结果。\n- **样式与交互**：通过 `GM_addStyle` 添加样式，保留按钮焦点与输入标签。外部文本使用 `textContent` 或 Vue 插值，避免直接拼入 HTML。\n\n组件只负责自己的内容。桌面的拖动、右键菜单和尺寸调整由宿主处理；脚本不覆盖这些桌面操作，也不访问外层页面来制造弹层。\n\n## 4. 点击后的详情显示规范\n\n详情是覆盖桌面的弹层，不局限于卡片矩形，也不受卡片格数约束。宿主提供遮罩、以 `@name` 为默认标题的标题栏、关闭按钮和响应式尺寸；脚本按详情容器的实际宽高显示正文，无需自行实现桌面级遮罩。\n\n1. 用户点击卡片，脚本调用 `GM_openDetail()`；宿主扩展当前组件的显示区域，将 `GM_info.view` 更新为 `'detail'`，并通知视图监听者。\n2. 脚本根据视图显示详情布局，例如城市切换、当前天气指标、逐小时与未来几天预报。长内容在详情正文内滚动，小屏幕自动换行。\n3. 用户点击宿主关闭按钮、遮罩、按 Esc，或脚本调用 `GM_closeDetail()` 后，视图回到 `'card'`。宿主管理弹层焦点，关闭后恢复到触发控件；有内层弹窗时 Esc 先关闭最上层。\n4. 卡片与详情共用同一个脚本实例、内存状态和数据，不重复执行源码。详情中切换城市后，返回卡片立即显示新城市；需要跨刷新保留的状态仍须显式保存。\n\n`GM_openDetail()` 与 `GM_closeDetail()` 在布局及视图状态切换完成、通知监听者后完成 Promise；Vue 的 DOM 更新可继续等待 `nextTick()`。重复打开或关闭已处于目标视图的组件不会创建额外实例，状态未改变时不重复通知；失败时拒绝 Promise，保留原视图。视图监听需在应用卸载时取消。关闭详情不销毁组件；页面关闭或源码重新运行会重建组件，不要依赖关闭页面时保存数据。\n\n## 5. 天气组件示例\n\n### 使用内置 Vue 3\n\n以下脚本使用两座城市的**演示天气数据**：卡片摘要 → 点击详情 → 切换城市 → 返回卡片。头部声明加载内置 Vue 3；选择的城市通过 `GM_cloudStorage` 保存，登录时实时同步云端，未登录时保存在本地，预览时使用临时副本。\n\n示例使用百分比填充、flex 自动换行和同时参考容器宽高的字号，不设置卡片像素尺寸或布局断点。卡片显示核心摘要，辅助指标和预报放在详情；用户调整宽高时 CSS 自动重新排版。\n\n```javascript\n// ==UserScript==\n// @name 天气示例\n// @description 卡片显示天气摘要，点击查看详情和切换城市\n// @version 1.0.0\n// @require vue3\n// ==/UserScript==\n\nconst { createApp, ref, computed, onMounted, onBeforeUnmount } = Vue;\n\nGM_addStyle(`\n  #root { width:100%; height:100%; min-width:0; min-height:0; box-sizing:border-box;\n    overflow:hidden; color:#183153; background:#edf5ff;\n    container:weather / size; }\n  .weather { width:100%; height:100%; min-width:0; min-height:0; overflow:auto; }\n  .weather button { font:inherit; cursor:pointer; }\n  .weather button:focus-visible { outline:2px solid #245b9e; outline-offset:-3px; }\n  .weather .card { width:100%; height:100%; display:flex; flex-direction:column;\n    align-items:center; justify-content:safe center; gap:.4em; padding:.6em; box-sizing:border-box;\n    border:0; background:transparent; color:inherit; overflow:auto;\n    font-size:clamp(12px, min(4cqw, 6cqh), 16px); line-height:1.3; }\n  .weather .card > * { max-width:100%; min-width:0; flex-shrink:0; }\n  .weather .summary { width:100%; display:flex; flex-wrap:wrap; align-items:center;\n    justify-content:center; gap:.5em; }\n  .weather .location { flex:1 1 7em; min-width:0; max-width:100%;\n    display:flex; flex-direction:column; gap:.3em; overflow-wrap:anywhere; }\n  .weather .city { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }\n  .weather .temperature { max-width:100%; overflow-wrap:anywhere;\n    font-size:clamp(24px, min(14cqw, 22cqh), 48px); line-height:1.1; }\n  .weather .hint, .weather .error { overflow-wrap:anywhere; }\n  .weather .detail { padding:20px; }\n  .weather .cities, .weather .metrics { display:flex; flex-wrap:wrap; gap:12px; }\n  .weather .metrics div { padding:12px; background:#fff; border-radius:12px; }\n  .weather table { width:100%; border-collapse:collapse; }\n  .weather th, .weather td { padding:10px 4px; text-align:left; }\n  .weather .error { color:#a52727; }\n`);\n\n// 示例数据仅用于展示交互；接入真实接口后替换此数据来源。\nconst samples = {\n  杭州: { temp:26, condition:'多云', humidity:65, wind:'东风 2 级',\n    days:[{ day:'今天', low:22, high:28 }, { day:'明天', low:23, high:29 }] },\n  北京: { temp:21, condition:'晴', humidity:38, wind:'北风 3 级',\n    days:[{ day:'今天', low:14, high:23 }, { day:'明天', low:15, high:24 }] },\n};\n\nconst app = createApp({\n  setup() {\n    const city = ref('杭州');\n    const weather = computed(() => samples[city.value]);\n    const view = ref(GM_info.view);\n    const error = ref('');\n    const busy = ref(true);\n\n    // 先显示界面，再读取设置；宿主根据登录状态选择云端或本地。\n    onMounted(async () => {\n      try {\n        const saved = await GM_cloudStorage.getItem('weather.city');\n        if (typeof saved === 'string' && Object.hasOwn(samples, saved)) city.value = saved;\n      } catch (reason) {\n        error.value = '读取城市失败：' + (reason instanceof Error ? reason.message : '请重试');\n      } finally {\n        busy.value = false;\n      }\n    });\n\n    // 宿主关闭按钮、遮罩和 Esc 也通过同一个通知更新界面。\n    const stop = GM_onViewChange((nextView) => { view.value = nextView; });\n    onBeforeUnmount(stop);\n\n    async function changeView(target) {\n      error.value = '';\n      try {\n        if (target === 'detail') await GM_openDetail();\n        else await GM_closeDetail();\n      } catch (reason) {\n        error.value = reason instanceof Error ? reason.message : '视图切换失败';\n      }\n    }\n\n    async function changeCity(nextCity) {\n      if (busy.value) return;\n      busy.value = true;\n      error.value = '';\n      try {\n        await GM_cloudStorage.setItem('weather.city', nextCity);\n        city.value = nextCity;\n      } catch (reason) {\n        error.value = reason instanceof Error ? reason.message : '城市保存失败';\n      } finally {\n        busy.value = false;\n      }\n    }\n    return { city, weather, view, error, busy, changeCity, changeView };\n  },\n  template: `\n    <section class=\"weather\">\n      <button v-if=\"view === 'card'\" type=\"button\" class=\"card\"\n        aria-label=\"查看天气详情\" @click=\"changeView('detail')\">\n        <span class=\"summary\">\n          <strong class=\"temperature\">{{ weather.temp }}°C</strong>\n          <span class=\"location\">\n            <span class=\"city\" :title=\"city\">{{ city }}</span>\n            <span>{{ weather.condition }}</span>\n          </span>\n        </span>\n        <small class=\"hint\">演示数据 · 点击查看详情</small>\n        <small v-if=\"busy\" class=\"hint\" role=\"status\">正在处理城市设置…</small>\n        <small v-if=\"error\" class=\"error\" role=\"alert\">{{ error }}</small>\n      </button>\n      <article v-else class=\"detail\">\n        <h2>{{ city }}天气</h2>\n        <p>演示数据，不代表实时天气。</p>\n        <div class=\"cities\" aria-label=\"切换城市\">\n          <button type=\"button\" :disabled=\"busy\" :aria-pressed=\"city === '杭州'\" @click=\"changeCity('杭州')\">杭州</button>\n          <button type=\"button\" :disabled=\"busy\" :aria-pressed=\"city === '北京'\" @click=\"changeCity('北京')\">北京</button>\n        </div>\n        <p class=\"temperature\">{{ weather.temp }}°C · {{ weather.condition }}</p>\n        <div class=\"metrics\">\n          <div>湿度 {{ weather.humidity }}%</div>\n          <div>{{ weather.wind }}</div>\n        </div>\n        <h3>未来天气</h3>\n        <table>\n          <thead><tr><th>日期</th><th>最低温</th><th>最高温</th></tr></thead>\n          <tbody><tr v-for=\"day in weather.days\" :key=\"day.day\">\n            <td>{{ day.day }}</td><td>{{ day.low }}°C</td><td>{{ day.high }}°C</td>\n          </tr></tbody>\n        </table>\n        <p v-if=\"busy\" role=\"status\">正在处理城市设置…</p>\n        <p v-if=\"error\" class=\"error\" role=\"alert\">{{ error }}</p>\n        <button type=\"button\" @click=\"changeView('card')\">返回卡片</button>\n      </article>\n    </section>\n  `,\n});\n\n// 将 Vue 捕获的渲染与生命周期异常交给组件错误提示。\napp.config.errorHandler = (error) => { setTimeout(() => { throw error; }, 0); };\napp.mount(root);\n// 宿主停止或重新运行脚本时卸载应用，触发 onBeforeUnmount 清理。\nGM_onDispose(() => app.unmount());\n```\n\n接入真实天气时，在组件初始化时创建 `GM_poll` 任务，用 `load` 调用 `GM_fetch`，在 `onData` 中更新响应式状态。卡片与详情使用同一份数据和任务，不在每次渲染、打开详情时重新请求。应用卸载时调用任务的 `stop()`。\n\n### 纯 JavaScript\n\n[查看完整的纯 JavaScript 天气示例](examples/weather-plain.js)，复制文件全部内容即可放入组件编辑器。示例不声明 `@require vue3`，不加载任何外部库，通过原生 DOM、`textContent` 和事件监听更新界面。\n\n该示例同样包含 2×2 起的宽高自适应、卡片与详情切换、城市选择、异步 `GM_cloudStorage` 读写，以及加载和失败提示；未登录时自动使用本地存储。天气数据明确标为演示数据；卡片与详情共用状态，打开详情不会重复执行脚本。\n\n需要真实接口与定时刷新时，参考 [GM_poll 天气示例](examples/weather-polling.js)，将 onData 中的数据交给当前脚本的渲染函数即可。\n";

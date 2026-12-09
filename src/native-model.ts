@@ -53,10 +53,25 @@ export function createBootstrapDesktop(): Desktop {
   return structuredClone(bootstrap) as Desktop
 }
 /** 对原版可扩展组件配置逐层限界，禁止原型污染、凭据及可执行 URL。 */
-function walk(value: unknown, key = '', depth = 0): void {
+function walk(value: unknown, key = '', depth = 0, scriptConfigs = new Set<unknown>(), scriptData = false): void {
+  // 脚本数据只在隔离环境解释，不应用桌面 URL/凭据字段规则，也不限制容量。
+  if (scriptData) {
+    const seen = new Set<object>()
+    const check = (item: unknown): void => {
+      if (item === null || typeof item === 'string' || typeof item === 'boolean' || (typeof item === 'number' && Number.isFinite(item)))
+        return
+      if (!item || typeof item !== 'object' || seen.has(item)) throw Error('脚本存储必须是普通 JSON')
+      const proto = Object.getPrototypeOf(item)
+      if (!Array.isArray(item) && proto !== null && proto !== Object.prototype) throw Error('脚本存储必须是普通 JSON')
+      seen.add(item)
+      Object.values(item).forEach(check)
+      seen.delete(item)
+    }
+    check(value)
+    return
+  }
   if (depth > 25) throw Error('桌面嵌套过深')
   if (typeof value === 'string') {
-    if (value.length > 1048576) throw Error('桌面文本过长')
     if (
       /^(?:src|url|href|iframeSrc|thumb|bgColor)$/i.test(key) &&
       /^\s*(?:javascript|vbscript|file):/i.test(value.replace(/[\u0000-\u0020\u007f]/g, ''))
@@ -78,7 +93,7 @@ function walk(value: unknown, key = '', depth = 0): void {
   }
   if (Array.isArray(value)) {
     if (value.length > 1000) throw Error('桌面项目过多')
-    value.forEach((item) => walk(item, key, depth + 1))
+    value.forEach((item) => walk(item, key, depth + 1, scriptConfigs))
     return
   }
   if (typeof value !== 'object') throw Error('无效桌面数据')
@@ -87,7 +102,7 @@ function walk(value: unknown, key = '', depth = 0): void {
   for (const [field, item] of entries) {
     if (/^(?:__proto__|prototype|constructor|token|accessToken|refreshToken|password|smsCode|authorization)$/i.test(field))
       throw Error('桌面不能包含凭据或危险字段')
-    walk(item, field, depth + 1)
+    walk(item, field, depth + 1, scriptConfigs, scriptConfigs.has(value) && ['scriptStorage', 'scriptData'].includes(field))
   }
 }
 /** v2 保留原版布局结构，同时保证导入和云端数据满足基础约束。 */
@@ -97,8 +112,19 @@ export function validateDesktop(input: unknown): Desktop {
   if (Number(value.schemaVersion) === 1) return migrateLegacy(input)
   if (value.schemaVersion !== 2 || Object.keys(value).sort().join(',') !== 'baseConfig,navConfig,notes,schemaVersion,storage')
     throw Error('桌面版本或字段无效')
-  if (new TextEncoder().encode(JSON.stringify(value)).length > 4194304) throw Error('桌面不能超过 4 MiB')
-  walk(value)
+  // 仅桌面实际脚本卡片的 config 数据采用普通 JSON 规则，其他位置不能借字段名绕过校验。
+  const scriptConfigs = new Set<unknown>()
+  const collect = (items: unknown, nested = false): void => {
+    if (!Array.isArray(items)) return
+    for (const item of items) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+      if (item.type === 'component' && item.component === 'xtabScript' && item.config && typeof item.config === 'object')
+        scriptConfigs.add(item.config)
+      if (!nested && item.type === 'folder') collect(item.children, true)
+    }
+  }
+  if (Array.isArray(value.navConfig)) for (const group of value.navConfig) if (group && typeof group === 'object') collect(group.children)
+  walk(value, '', 0, scriptConfigs)
   if (
     !value.baseConfig ||
     Array.isArray(value.baseConfig) ||
@@ -152,7 +178,11 @@ export function validateDesktop(input: unknown): Desktop {
   const itemCheck = (item: Json, nested = false) => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) throw Error('图标结构无效')
     identity(item)
-    if (!['icon', 'text', 'component', 'folder'].includes(String(item.type)) || typeof item.name !== 'string' || item.name.length > 100)
+    if (
+      !['icon', 'text', 'component', 'folder'].includes(String(item.type)) ||
+      typeof item.name !== 'string' ||
+      (item.component !== 'xtabScript' && item.name.length > 100)
+    )
       throw Error('图标内容无效')
     if (item.type === 'folder') {
       if (nested || !Array.isArray(item.children) || item.children.length > 200) throw Error('文件夹结构无效')

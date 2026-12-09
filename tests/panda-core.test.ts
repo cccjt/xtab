@@ -43,7 +43,7 @@ async function templates() {
     })),
   )
 }
-async function run(id: string, data: any = {}, storage: any = {}, time?: string) {
+async function run(id: string, data: any = {}, storage: any = {}, time?: string, failWrite = false) {
   const template = (await templates()).find((t: any) => t.id === id),
     root = new Element('main'),
     stores: any = structuredClone(storage),
@@ -71,6 +71,7 @@ async function run(id: string, data: any = {}, storage: any = {}, time?: string)
     GM_addStyle: (css: string) => styles.push(css),
     GM_getValue: (key: string, fallback: any) => (Object.hasOwn(stores, key) ? structuredClone(stores[key]) : fallback),
     GM_setValue: (key: string, value: any) => {
+      if (failWrite) throw Error('本地存储写入失败')
       const next = model.widgetStorage({ ...stores, [key]: value })
       Object.keys(stores).forEach((k) => delete stores[k])
       Object.assign(stores, next)
@@ -164,7 +165,7 @@ it('新增便签持久化后可继续编辑；容量不足保留编辑内容且�
   reloaded.field('便签正文').value = '第一段第二段'
   reloaded.button('保存').onclick!()
   expect(reloaded.stores['note:' + r.stores.addedNotes[0].id].contentPatches.at(-1).insert).toBe('第二段')
-  const full = await run('notes')
+  const full = await run('notes', {}, {}, undefined, true)
   full.button('+').onclick!()
   full.field('便签正文').value = 'x'.repeat(1048577)
   full.button('保存').onclick!()

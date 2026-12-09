@@ -42,4 +42,67 @@ const main = await fs.readFile('public/itab/chunks/main-Cup55hnY.js', 'utf8')
 const version = /\.js\?v=([\w-]+)/.exec(main)?.[1] || 'mxd517yx'
 const bridge = await fs.readFile('native/bridge.js', 'utf8')
 await fs.writeFile('public/itab/bridge.js', versionImports(bridge, version))
-console.log(`已同步 ${copies.length + 1} 个共享模块（桌面版本 ${version}）`)
+const documentation = await fs.readFile('docs/custom-script-development.md', 'utf8')
+// 脚本宿主及沙箱一起交付；完整 Vue 构建只在脚本声明需要时加载。
+for (const name of [
+  'script-model.js',
+  'script-host.js',
+  'script-scheduler.js',
+  'script-widget.js',
+  'add-dialog.js',
+  'icon-size-controls.js',
+  'builtin-migration.js',
+]) {
+  let source = await fs.readFile('native/' + name, 'utf8')
+  if (name === 'script-model.js')
+    source = source.replace(
+      /export const SCRIPT_AI_PROMPT=[^\r\n]+/,
+      () => 'export const SCRIPT_AI_PROMPT=' + JSON.stringify(documentation) + ';',
+    )
+  await fs.writeFile('public/itab/chunks/' + name, versionImports(source, version))
+}
+for (const [source, target] of [
+  ['native/component-library.css', 'public/itab/component-library.css'],
+  ['native/script-runner.html', 'public/sandbox/widget.html'],
+  ['native/script-runner.js', 'public/sandbox/runner.js'],
+  ['node_modules/vue/dist/vue.global.prod.js', 'public/sandbox/vue.global.prod.js'],
+])
+  await fs.copyFile(source, target)
+// 将新增的组件类型传到已有桌面尺寸菜单；只替换精确接线片段，可重复执行。
+for (const [file, edits] of [
+  [
+    'd-contextmenu-CbzAeAFB.js',
+    [
+      ['active:String,bounds:Object,uid:', 'active:String,bounds:Object,component:String,uid:'],
+      ['{active:w.active,bounds:w.bounds,visible:', '{active:w.active,bounds:w.bounds,component:w.component,visible:'],
+      ['["active","bounds","visible"]', '["active","bounds","component","visible"]'],
+    ],
+  ],
+  [
+    'main-Cup55hnY.js',
+    [
+      ['bounds:c.value?.layoutBounds,active:', 'bounds:c.value?.layoutBounds,component:c.value?.component,active:'],
+      ['["active","data","bounds"]', '["active","data","bounds","component"]'],
+    ],
+  ],
+  [
+    'homeIcon-D1cK9kkC.js',
+    [
+      ['if(xtabValidSize(d)&&r.layoutBounds)', 'if(xtabValidSize(d)&&(r.layoutBounds||r.component==="xtabScript"))'],
+      [
+        'd=`${size.h}x${size.w}`;',
+        'if(r.component==="xtabScript"){size.w=Math.max(2,size.w);size.h=Math.max(2,size.h);}d=`${size.h}x${size.w}`;',
+      ],
+    ],
+  ],
+]) {
+  const filePath = 'public/itab/chunks/' + file
+  let source = await fs.readFile(filePath, 'utf8')
+  for (const [before, after] of edits) {
+    if (source.includes(after)) continue
+    if (!source.includes(before)) throw Error('桌面尺寸接线未找到：' + file)
+    source = source.replace(before, after)
+  }
+  await fs.writeFile(filePath, source)
+}
+console.log(`已同步共享模块与脚本运行时（桌面版本 ${version}）`)

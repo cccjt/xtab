@@ -1,0 +1,418 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import fs from 'node:fs'
+import vm from 'node:vm'
+
+const cleanups: (() => void)[] = []
+afterEach(() => {
+  for (const stop of cleanups.splice(0)) stop()
+  vi.useRealTimers()
+})
+
+// 同时执行交付的宿主、协议与调度器，服务替身只负责可控存储和离线故障。
+function setup() {
+  vi.useFakeTimers()
+  const window = new EventTarget(),
+    document = Object.assign(new EventTarget(), { hidden: false })
+  const values: Record<string, any> = { local: {}, 'cloud:alice': {}, 'cloud:bob': {} }
+  const schedules = new Map<string, any>()
+  let target = 'local',
+    failPoll = false,
+    failAfterWrite = false,
+    switchAfterWrite = ''
+  const call = vi.fn(async (name: string, params: any) => {
+    if (name === 'scriptSchedule') {
+      if (params.action === 'get') return structuredClone(schedules.get(params.id))
+      schedules.set(params.id, structuredClone(params.value))
+      return
+    }
+    if (name !== 'scriptStorage') return
+    const selected = params.kind === 'local' ? 'local' : target
+    const data = values[selected]!
+    if (params.action === 'seed') return
+    if (params.action === 'poll') {
+      if (failPoll) throw Error('snapshot offline')
+      return { target: selected, values: structuredClone(data) }
+    }
+    if (params.action === 'get') return data[params.key] ?? null
+    if (params.action === 'keys') return Object.keys(data)
+    if (params.action === 'set') data[params.key] = structuredClone(params.value)
+    if (params.action === 'remove') delete data[params.key]
+    if (failAfterWrite) failPoll = true
+    if (switchAfterWrite) target = switchAfterWrite
+    if (params.withTarget) return { target: selected, value: undefined }
+  })
+  Object.assign(window, { __XTAB_SERVICE: call })
+  const ctx = vm.createContext({ window, document, console, AbortController, DOMException, setTimeout, clearTimeout, URL, Request })
+  for (const file of ['script-model', 'script-scheduler', 'script-host'])
+    vm.runInContext(
+      fs
+        .readFileSync(`native/${file}.js`, 'utf8')
+        .replace(/^import .*;\s*$/gm, '')
+        .replaceAll('export function', 'function')
+        .replaceAll('export const', 'const'),
+      ctx,
+    )
+  let run = 0
+  function host(preview = false) {
+    const send = vi.fn(),
+      onError = vi.fn()
+    const api = ctx.createScriptHost({ component: 'card', runId: String(++run), preview, send, onError, onDetail: async () => {}, call })
+    cleanups.push(() => api.stop())
+    return {
+      api,
+      send,
+      onError,
+      storage: (kind: string, action: string, extra = {}) => api.handle('storage', 'storage', { kind, action, ...extra }),
+      poll: (action: string, extra = {}) =>
+        api.handle('poll', 'poll', { action, taskId: 'task', key: 'weather', interval: 1000, ...extra }),
+      events: () => send.mock.calls.map(([message]) => message).filter((message) => message.type === 'xtab-script:storageChange'),
+      loads: () => send.mock.calls.map(([message]) => message).filter((message) => message.type === 'xtab-script:pollLoad'),
+    }
+  }
+  return {
+    host,
+    window,
+    values,
+    schedules,
+    call,
+    target: (value: string) => {
+      target = value
+    },
+    offline: (value: boolean) => {
+      failPoll = value
+    },
+    failAfterWrite: () => {
+      failAfterWrite = true
+    },
+    switchAfterWrite: (value: string) => {
+      switchAfterWrite = value
+    },
+  }
+}
+
+// 异步回执明确由测试控制，清空有限微任务链不推进轮询时钟。
+async function settle() {
+  for (let i = 0; i < 70; i++) await Promise.resolve()
+}
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((yes) => {
+    resolve = yes
+  })
+  return { promise, resolve }
+}
+
+it('非法轮询结果拒绝共享刷新，不抛出桥接异常或留下永久等待', async () => {
+  const s = setup(),
+    host = s.host(true)
+  await host.poll('register')
+  await settle()
+  const refresh = host.poll('refresh'),
+    rejected = expect(refresh).rejects.toThrow('JSON')
+  expect(() => host.api.result({ callId: host.loads()[0].callId, data: undefined })).not.toThrow()
+  await rejected
+  expect(host.send.mock.calls.some(([message]) => message.type === 'xtab-script:pollError')).toBe(true)
+})
+
+it('已成功写入不因后续通知快照读取失败而拒绝，并发送自身成功通知', async () => {
+  const s = setup(),
+    host = s.host()
+  await host.storage('local', 'subscribe')
+  s.failAfterWrite()
+  await expect(host.storage('local', 'set', { key: 'city', value: '杭州' })).resolves.toBeUndefined()
+  expect(s.values.local.city).toBe('杭州')
+  expect(host.events()).toEqual([{ type: 'xtab-script:storageChange', kind: 'local', event: { key: 'city', remote: false } }])
+  expect(host.onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'snapshot offline' }))
+})
+
+it('本地与未登录云存储各收到一次自身通知，其他实例只收到远端通知', async () => {
+  const s = setup(),
+    owner = s.host(),
+    other = s.host()
+  await owner.storage('local', 'subscribe')
+  await owner.storage('cloud', 'subscribe')
+  await other.storage('local', 'subscribe')
+  await other.storage('cloud', 'subscribe')
+  await owner.storage('local', 'set', { key: 'city', value: '杭州' })
+  await settle()
+  await owner.api.check()
+  await other.api.check()
+  expect(owner.events().map((message) => [message.kind, message.event])).toEqual([
+    ['local', { key: 'city', remote: false }],
+    ['cloud', { key: 'city', remote: false }],
+  ])
+  expect(other.events().map((message) => [message.kind, message.event])).toEqual([
+    ['local', { key: 'city', remote: true }],
+    ['cloud', { key: 'city', remote: true }],
+  ])
+})
+
+it('账号切换发送整批刷新，旧账号写入回执不会发成新账号自身变更', async () => {
+  const s = setup(),
+    host = s.host()
+  s.target('cloud:alice')
+  await host.storage('cloud', 'subscribe')
+  s.switchAfterWrite('cloud:bob')
+  await host.storage('cloud', 'set', { key: 'city', value: '杭州' })
+  expect(s.values['cloud:alice'].city).toBe('杭州')
+  expect(s.values['cloud:bob']).toEqual({})
+  expect(host.events()).toEqual([{ type: 'xtab-script:storageChange', kind: 'cloud', event: { key: null, remote: true } }])
+  await host.api.check()
+  expect(host.events()).toHaveLength(1)
+})
+
+it('断线恢复与联网事件通知云存储整批刷新，即使数据值没变', async () => {
+  const s = setup(),
+    host = s.host()
+  s.target('cloud:alice')
+  await host.storage('cloud', 'subscribe')
+  s.offline(true)
+  await host.api.check()
+  s.offline(false)
+  await host.api.check()
+  expect(host.events().map((message) => message.event)).toEqual([{ key: null, remote: true }])
+  s.window.dispatchEvent(new Event('online'))
+  await settle()
+  expect(host.events().map((message) => message.event)).toEqual([
+    { key: null, remote: true },
+    { key: null, remote: true },
+  ])
+})
+
+it('取消监听期间迟到的注册快照不得重新绑定监听', async () => {
+  const s = setup(),
+    host = s.host(),
+    reading = deferred<any>()
+  await settle()
+  s.call.mockImplementationOnce(() => reading.promise)
+  const subscribing = host.storage('local', 'subscribe')
+  await settle()
+  await host.storage('local', 'unsubscribe')
+  reading.resolve({ target: 'local', values: {} })
+  await subscribing
+  s.values.local.city = '杭州'
+  await host.api.check()
+  expect(host.events()).toEqual([])
+})
+
+it('停止轮询取消等待刷新和沙箱请求，迟到结果不写入持久缓存', async () => {
+  const s = setup(),
+    host = s.host()
+  await host.poll('register')
+  await settle()
+  const callId = host.loads()[0].callId,
+    refreshing = host.poll('refresh')
+  const rejected = expect(refreshing).rejects.toMatchObject({ name: 'AbortError' })
+  await host.poll('stop')
+  await rejected
+  host.api.result({ callId, data: { late: true } })
+  await settle()
+  expect(s.schedules.size).toBe(0)
+  expect(host.send.mock.calls.some(([message]) => message.type === 'xtab-script:pollAbort')).toBe(true)
+  expect(host.send.mock.calls.some(([message]) => message.type === 'xtab-script:pollData')).toBe(false)
+  host.api.stop()
+  await expect(host.storage('local', 'get', { key: 'city' })).rejects.toMatchObject({ name: 'AbortError' })
+})
+
+it('同组件的并行预览各自取数与缓存，存储和调度均不写桌面服务', async () => {
+  const s = setup(),
+    first = s.host(true),
+    second = s.host(true)
+  await first.storage('cloud', 'set', { key: 'city', value: '杭州' })
+  expect(await first.storage('local', 'get', { key: 'city' })).toBe('杭州')
+  expect(await second.storage('local', 'get', { key: 'city' })).toBeNull()
+  await first.poll('register')
+  await second.poll('register')
+  await settle()
+  expect(first.loads()).toHaveLength(1)
+  expect(second.loads()).toHaveLength(1)
+  first.api.result({ callId: first.loads()[0].callId, data: { city: '杭州' } })
+  second.api.result({ callId: second.loads()[0].callId, data: { city: '北京' } })
+  await settle()
+  expect(s.call).not.toHaveBeenCalled()
+})
+
+it('自身保存回执等待期间的轮询不将本次写入误报为远端更新', async () => {
+  const s = setup(),
+    host = s.host(),
+    saved = deferred<void>()
+  await host.storage('local', 'subscribe')
+  const original = s.call.getMockImplementation()!
+  s.call.mockImplementation(async (name, params) => {
+    const result = await original(name, params)
+    if (name === 'scriptStorage' && params.action === 'set') await saved.promise
+    return result
+  })
+  const writing = host.storage('local', 'set', { key: 'city', value: '杭州' })
+  await settle()
+  await host.api.check()
+  expect(host.events()).toEqual([])
+  saved.resolve()
+  await writing
+  await settle()
+  expect(host.events().map((message) => message.event)).toEqual([{ key: 'city', remote: false }])
+})
+
+it('保存期间发生的其他键变更仍作为远端更新通知，不被新基线吞掉', async () => {
+  const s = setup(),
+    host = s.host()
+  await host.storage('local', 'subscribe')
+  const original = s.call.getMockImplementation()!
+  s.call.mockImplementation(async (name, params) => {
+    const result = await original(name, params)
+    if (name === 'scriptStorage' && params.action === 'set') s.values.local.remote = 'changed'
+    return result
+  })
+  await host.storage('local', 'set', { key: 'city', value: '杭州' })
+  expect(host.events().map((message) => message.event)).toEqual([
+    { key: 'city', remote: false },
+    { key: 'remote', remote: true },
+  ])
+})
+
+it('写入不等待额外账号快照，停用和切换账号后不会向新账号迟发写入', async () => {
+  const s = setup(),
+    host = s.host(),
+    oldSnapshot = deferred<any>()
+  s.target('cloud:alice')
+  await settle()
+  const original = s.call.getMockImplementation()!
+  s.call.mockImplementation((name, params) => (params.action === 'poll' ? oldSnapshot.promise : original(name, params)))
+  const writing = host.storage('cloud', 'set', { key: 'city', value: '杭州' })
+  await settle()
+  host.api.stop()
+  s.target('cloud:bob')
+  oldSnapshot.resolve({ target: 'cloud:alice', values: {} })
+  await writing
+  expect(s.values['cloud:bob']).toEqual({})
+  expect(s.values['cloud:alice']).toEqual({ city: '杭州' })
+  expect(s.call.mock.calls.filter(([, params]) => params.action === 'poll')).toHaveLength(0)
+  expect(s.call).toHaveBeenCalledWith('scriptStorage', expect.objectContaining({ action: 'set', withTarget: true }))
+})
+
+it('初始化期间已提交的写入固定原账号，停用后的新写入不发送', async () => {
+  const s = setup(),
+    ready = deferred<any>()
+  s.target('cloud:alice')
+  s.call.mockImplementationOnce(() => ready.promise)
+  const host = s.host(),
+    writing = host.storage('cloud', 'set', { key: 'city', value: '杭州' })
+  const result = writing.catch((error: unknown) => error)
+  await settle()
+  host.api.stop()
+  s.target('cloud:bob')
+  await expect(host.storage('cloud', 'set', { key: 'late', value: true })).rejects.toMatchObject({ name: 'AbortError' })
+  ready.resolve(undefined)
+  expect(await result).toBeUndefined()
+  expect(s.call.mock.calls.filter(([, params]) => params.action === 'set')).toHaveLength(1)
+  expect(s.values['cloud:alice']).toEqual({ city: '杭州' })
+  expect(s.values['cloud:bob']).toEqual({})
+})
+
+it('首次监听快照失败后保留订阅意图，恢复读取时发送整批刷新', async () => {
+  const s = setup(),
+    host = s.host()
+  s.target('cloud:alice')
+  s.offline(true)
+  await expect(host.storage('cloud', 'subscribe')).rejects.toThrow('snapshot offline')
+  expect(host.events()).toEqual([])
+  s.offline(false)
+  s.values['cloud:alice'].city = '杭州'
+  await host.api.check()
+  expect(host.events().map((message) => message.event)).toEqual([{ key: null, remote: true }])
+  s.values['cloud:alice'].city = '北京'
+  await host.api.check()
+  expect(host.events().map((message) => message.event)).toEqual([
+    { key: null, remote: true },
+    { key: 'city', remote: true },
+  ])
+})
+
+it('云写回执到达后无法确认当前账号时不转发旧账号的自身通知', async () => {
+  const s = setup(),
+    host = s.host()
+  s.target('cloud:alice')
+  await host.storage('cloud', 'subscribe')
+  s.failAfterWrite()
+  s.switchAfterWrite('cloud:bob')
+  await host.storage('cloud', 'set', { key: 'city', value: '杭州' })
+  expect(s.values['cloud:alice'].city).toBe('杭州')
+  expect(host.events()).toEqual([])
+  s.offline(false)
+  await host.api.check()
+  expect(host.events().map((message) => message.event)).toEqual([{ key: null, remote: true }])
+})
+
+it('前次写入通知等待期间发起的第二次写入立即绑定调用时账号', async () => {
+  const s = setup(),
+    host = s.host(),
+    notifying = deferred<any>()
+  s.target('cloud:alice')
+  await host.storage('cloud', 'subscribe')
+  const original = s.call.getMockImplementation()!
+  let firstSnapshot = true
+  s.call.mockImplementation((name, params) => {
+    if (params.action === 'poll' && firstSnapshot) {
+      firstSnapshot = false
+      return notifying.promise
+    }
+    return original(name, params)
+  })
+  const first = host.storage('cloud', 'set', { key: 'first', value: 1 })
+  await settle()
+  const second = host.storage('cloud', 'set', { key: 'second', value: 2 })
+  await settle()
+  s.target('cloud:bob')
+  notifying.resolve({ target: 'cloud:alice', values: { first: 1, second: 2 } })
+  await Promise.all([first, second])
+  expect(s.values['cloud:alice']).toEqual({ first: 1, second: 2 })
+  expect(s.values['cloud:bob']).toEqual({})
+})
+
+it('初始化尚未完成时读取与列键也在调用时绑定账号', async () => {
+  const s = setup(),
+    ready = deferred<any>()
+  s.target('cloud:alice')
+  s.values['cloud:alice'].city = '杭州'
+  s.values['cloud:bob'].different = true
+  s.call.mockImplementationOnce(() => ready.promise)
+  const host = s.host(),
+    reading = host.storage('cloud', 'get', { key: 'city' }),
+    listing = host.storage('cloud', 'keys')
+  s.target('cloud:bob')
+  ready.resolve(undefined)
+  expect(await reading).toBe('杭州')
+  expect(await listing).toEqual(['city'])
+})
+
+it('两个自身并发写入不同键时各只通知自身成功，不重复误报远端变化', async () => {
+  const s = setup(),
+    host = s.host()
+  await host.storage('local', 'subscribe')
+  await Promise.all([host.storage('local', 'set', { key: 'first', value: 1 }), host.storage('local', 'set', { key: 'second', value: 2 })])
+  expect(host.events().map((message) => message.event)).toEqual([
+    { key: 'first', remote: false },
+    { key: 'second', remote: false },
+  ])
+})
+
+it('排队的自身写入失败时不能吞掉同键真实远端变化', async () => {
+  const s = setup(),
+    host = s.host()
+  await host.storage('local', 'subscribe')
+  const original = s.call.getMockImplementation()!
+  s.call.mockImplementation((name, params) => {
+    if (params.action === 'set' && params.key === 'second') {
+      s.values.local.second = 'external'
+      return Promise.reject(Error('own write failed'))
+    }
+    return original(name, params)
+  })
+  const first = host.storage('local', 'set', { key: 'first', value: 1 })
+  const second = expect(host.storage('local', 'set', { key: 'second', value: 'own' })).rejects.toThrow('own write failed')
+  await Promise.all([first, second])
+  expect(host.events().map((message) => message.event)).toEqual([
+    { key: 'first', remote: false },
+    { key: 'second', remote: true },
+  ])
+})

@@ -109,7 +109,7 @@ it('交付分块已改用资源库解析，共享模块与源文件一致', () =
 
 it('扩展清单与两个页面 CSP 放行固定资源域名', () => {
   const manifest = JSON.parse(fs.readFileSync('public/manifest.json', 'utf8'))
-  expect(manifest.host_permissions).toContain('https://xtab.ycwlsoft.com/*')
+  expect(manifest.host_permissions).toContain('https://*/*')
   expect(manifest.content_security_policy.extension_pages).toContain('https://xtab.ycwlsoft.com')
   const itab = fs.readFileSync('public/itab/index.html', 'utf8')
   expect(itab).toContain("connect-src 'self' blob: data: https://xtab.ycwlsoft.com")

@@ -7,9 +7,13 @@ import HistoryPanel from './components/HistoryPanel.vue'
 import WebLinks from './components/WebLinks.vue'
 import { isExtension, request, requestWidget } from './bridge'
 import { uploadWallpaper, uploadOfficialWallpaper } from './wallpaper-service'
-import { validateDesktop, portableDesktop, type Desktop } from './native-model'
+import { validateDesktop, type Desktop } from './native-model'
+import { exportScriptBackup, restoreScriptBackup } from './script-backup'
+import { createScriptWriteBarrier } from './script-write-barrier'
 import { desktopChanged } from './notes-sync'
 import { watchStore } from './storage'
+import { scriptNetwork, disposeScriptNetwork } from './script-network'
+import { scriptScheduleStore } from './script-schedule-store'
 import { readRuntimeConfig, ensureDefaultConfig, type RuntimeConfig } from './init-config'
 import type { ViewState } from './coordinator'
 import { writeExitCheckpoint, clearExitCheckpoint, clearExitCheckpoints, readExitCheckpoints } from './exit-checkpoint'
@@ -37,6 +41,7 @@ let pending: Desktop | undefined,
   lastSnapshot = '',
   previousFocus: Element | null = null
 const checkpointId = crypto.randomUUID()
+const scriptWrites = createScriptWriteBarrier()
 let flushFrame: (() => void) | undefined,
   localReady = false,
   refreshing = false,
@@ -62,6 +67,7 @@ function initialize() {
 }
 /** 切换用户或云端桌面时重新创建运行环境，释放旧用户状态。 */
 function reloadDesktop() {
+  disposeScriptNetwork()
   reopenAccount = !!accountTarget.value
   accountTarget.value = null
   ready.value = false
@@ -195,9 +201,15 @@ function receive(event: MessageEvent) {
       id = data.id
     if (typeof id !== 'string' || id.length > 80) return
     const task =
-      data.service === 'defaults'
-        ? ensureDefaultConfig().then((config) => config.desktop)
-        : requestWidget({ type: 'widgetService', key: state.value.key, service: data.service, params: data.params })
+      data.service === 'scriptFetch'
+        ? scriptNetwork(data.params ?? {})
+        : data.service === 'scriptSchedule'
+          ? scriptScheduleStore(data.params ?? {})
+          : data.service === 'defaults'
+            ? ensureDefaultConfig().then((config) => config.desktop)
+            : requestWidget({ type: 'widgetService', key: state.value.key, service: data.service, params: data.params })
+    // 跨 iframe 版本保留在途写入，避免后台迟到写入覆盖随后导入的备份。
+    if (data.service === 'scriptStorage' && ['seed', 'set', 'remove'].includes(data.params?.action)) scriptWrites.track(task)
     void task.then(
       (value) => {
         if (generation === revision) send({ type: 'xtab:serviceResult', instance: generation, id, value })
@@ -205,7 +217,7 @@ function receive(event: MessageEvent) {
       (e) => {
         if (generation === revision) {
           if (data.service === 'defaults') error.value = String(e.message || e)
-          send({ type: 'xtab:serviceResult', instance: generation, id, error: String(e.message || e).slice(0, 200) })
+          send({ type: 'xtab:serviceResult', instance: generation, id, error: String(e.message || e), errorName: e.name })
         }
       },
     )
@@ -267,29 +279,82 @@ function close() {
   panel.value = ''
   if (previousFocus instanceof HTMLElement) previousFocus.focus()
 }
-/** 导出仅包含桌面快照，不包含账号令牌。 */
-function exportBackup() {
+/** 导出桌面及脚本独立本地数据；不读取账号令牌或云端业务数据。 */
+async function exportBackup() {
   const snapshot = draft || state.value?.document.snapshot
   if (!snapshot) return
-  const url = URL.createObjectURL(new Blob([JSON.stringify(portableDesktop(snapshot), null, 2)], { type: 'application/json' }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = 'xtab-' + new Date().toISOString().slice(0, 10) + '.json'
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  try {
+    const backup = await exportScriptBackup(snapshot)
+    const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'xtab-' + new Date().toISOString().slice(0, 10) + '.json'
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch (e) {
+    error.value = (e as Error).message
+  }
 }
+/** 导入前停止旧脚本，等待同一桌面实例确认，防止迟到写入覆盖恢复的数据。 */
+async function stopScriptsForImport() {
+  const source = frame.value?.contentWindow
+  if (!source || !ready.value) return
+  const id = crypto.randomUUID(),
+    generation = revision
+  await new Promise<void>((resolve, reject) => {
+    const finish = (reason?: Error) => {
+      clearTimeout(timer)
+      window.removeEventListener('message', receive)
+      if (reason) reject(reason)
+      else resolve()
+    }
+    const receive = (event: MessageEvent) => {
+      if (
+        event.source !== source ||
+        event.origin !== location.origin ||
+        event.data?.instance !== generation ||
+        event.data?.id !== id ||
+        event.data?.type !== 'xtab:scriptsDisposed'
+      )
+        return
+      finish()
+    }
+    const timer = setTimeout(() => finish(Error('脚本停止确认超时，未导入备份，请重试。')), 5000)
+    window.addEventListener('message', receive)
+    send({ type: 'xtab:dispose-scripts', id, instance: generation })
+  })
+}
+/** 先恢复脚本记录再提交桌面；提交失败回滚记录，最后重建运行环境读取确认后的数据。 */
 async function replaceDesktop(snapshot: Desktop) {
   if (!state.value) return
   busy.value = true
+  let suspended = false
   try {
     await flush()
-    state.value = await request({ type: 'import', key: state.value.key, version: state.value.document.version, desktop: snapshot })
+    if (blocked) throw Error('当前桌面尚未保存，请先导出当前编辑再导入备份。')
+    suspended = true
+    await stopScriptsForImport()
+    await scriptWrites.drain()
+    const current = state.value
+    state.value = await restoreScriptBackup(
+      snapshot,
+      (desktop, backup) =>
+        request({
+          type: 'import',
+          key: current.key,
+          version: current.document.version,
+          desktop,
+          backup,
+        }),
+      current.document.snapshot,
+    )
     pending = undefined
     blocked = false
-    reloadDesktop()
+    error.value = ''
   } catch (e) {
     error.value = (e as Error).message
   } finally {
+    if (suspended) reloadDesktop()
     busy.value = false
   }
 }
@@ -297,7 +362,6 @@ async function importBackup(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0]
   if (!file) return
   try {
-    if (file.size > 4194304) throw Error('备份不能超过 4 MiB')
     await replaceDesktop(validateDesktop(JSON.parse(await file.text())))
   } catch (e) {
     error.value = (e as Error).message
@@ -484,6 +548,9 @@ onMounted(async () => {
   }
 })
 onBeforeUnmount(() => {
+  // 先切换代际再取消网络，拒绝回调不会发送到已经卸载的桌面。
+  revision++
+  disposeScriptNetwork()
   window.removeEventListener('message', receive)
   window.removeEventListener('keydown', keyboard)
   window.removeEventListener('online', reconnect)

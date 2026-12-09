@@ -47,13 +47,23 @@ describe('原版结构与账号边界', () => {
       validateDesktop(JSON.parse(JSON.stringify(createDesktop()).replace('"schemaVersion":2', '"__proto__":{},"schemaVersion":2'))),
     ).toThrow()
   })
-  it('拒绝未知组件存储项和超限快照', () => {
+  it('拒绝未知组件存储项，完整大快照可保存', () => {
     const d = createDesktop()
     d.storage.userInfo = { phone: '123' }
     expect(() => validateDesktop(d)).toThrow()
     delete d.storage.userInfo
-    d.notes = ['x'.repeat(4194305)]
-    expect(() => validateDesktop(d)).toThrow('4 MiB')
+    d.notes = [{ id: 'large', title: '完整正文', content: 'x'.repeat(4194305) }]
+    expect(validateDesktop(d).notes).toEqual(d.notes)
+  })
+  it('普通桌面字段不能冒用脚本存储名绕过校验', () => {
+    const d = createDesktop()
+    d.baseConfig.scriptStorage = { url: 'javascript:alert(1)' }
+    expect(() => validateDesktop(d)).toThrow('执行型网址')
+    delete d.baseConfig.scriptStorage
+    d.navConfig[0].children = [
+      { id: 'fake', type: 'component', component: 'other', name: '其他', config: { scriptData: { password: 'value' } } },
+    ]
+    expect(() => validateDesktop(d)).toThrow('凭据')
   })
   it('便签保留全文并拒绝执行型 HTML', () => {
     const d = createDesktop()

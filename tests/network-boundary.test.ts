@@ -55,24 +55,12 @@ it('交付资源不再包含原版 API 主机、JSONP 注入或 OSS 上传实现
   scan(root)
   expect(violations).toEqual([])
 })
-it('安装包策略限制网络接口、脚本、子页面和表单出口', () => {
+it('脚本请求允许 HTTP/HTTPS 直连，执行代码与页面出口仍隔离', () => {
   const manifest = JSON.parse(fs.readFileSync('public/manifest.json', 'utf8'))
-  expect(manifest.host_permissions).toEqual([
-    'https://api.ycwlsoft.com/*',
-    'https://xtab.ycwlsoft.com/*',
-    'https://www.bing.com/*',
-    'https://wallhaven.cc/*',
-    'https://th.wallhaven.cc/*',
-    'https://w.wallhaven.cc/*',
-    'https://picsum.photos/*',
-    'https://fastly.picsum.photos/*',
-    'https://commons.wikimedia.org/*',
-    'https://upload.wikimedia.org/*',
-    'https://thumb.wikimedia.org/*',
-  ])
+  expect(manifest.host_permissions).toEqual(['http://*/*', 'https://*/*'])
   const csp = manifest.content_security_policy.extension_pages
   expect(csp).toContain(
-    "connect-src 'self' https://api.ycwlsoft.com https://xtab.ycwlsoft.com https://www.bing.com https://wallhaven.cc https://picsum.photos https://commons.wikimedia.org blob: data:",
+    "connect-src 'self' http: https: blob: data:",
   )
   expect(csp).toContain("form-action 'none'")
   expect(csp).toContain("frame-src 'self'")

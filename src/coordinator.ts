@@ -39,6 +39,7 @@ export type Message = {
   key?: string
   version?: number
   desktop?: Desktop
+  backup?: Desktop
   config?: InitConfig
   catalogConfig?: RuntimeConfig
   account?: string
@@ -405,7 +406,8 @@ async function handle(m: Message): Promise<ViewState> {
   if (m.type === 'save' || m.type === 'import') {
     if (m.key !== ctx.key || m.version !== ctx.document.version) throw Error('桌面已在另一标签页更新，已保留你的编辑，请刷新后重试')
     const next = validateDesktop(m.desktop)
-    if (m.type === 'import') ctx.document.backup = validateDesktop(ctx.document.snapshot)
+    // 显式导入携带已汇入脚本独立本地数据的恢复副本，仍执行完整桌面校验。
+    if (m.type === 'import') ctx.document.backup = validateDesktop(m.backup ?? ctx.document.snapshot)
     markChanges(ctx.document, next)
     ctx.document.snapshot = next
     ctx.document.version++

@@ -550,6 +550,22 @@ describe('后台协调器', () => {
     expect(out.document.backup).toEqual(original.document.snapshot)
     expect(JSON.stringify(out.document.snapshot)).not.toContain('test-only')
   })
+  it('导入保存附带最新脚本本地数据的恢复副本，并拒绝无效副本', async () => {
+    const { dispatch } = await import('../src/coordinator')
+    const original = await dispatch({ type: 'load' })
+    const backup = structuredClone(original.document.snapshot)
+    backup.navConfig[0].children = [
+      { id: 'script-backup', type: 'component', component: 'xtabScript', name: '脚本', config: { scriptStorage: { count: 88 } } },
+    ]
+    const out = await dispatch({ type: 'import', key: 'guest', version: 0, desktop: createDesktop(), backup })
+    expect(out.document.backup).toEqual(backup)
+    const invalid = structuredClone(backup)
+    invalid.navConfig = []
+    await expect(
+      dispatch({ type: 'import', key: 'guest', version: out.document.version, desktop: createDesktop(), backup: invalid }),
+    ).rejects.toThrow()
+    expect((await dispatch({ type: 'load' })).document.backup).toEqual(backup)
+  })
   it('网络失败保留 dirty 状态', async () => {
     session()
     fixtures.store.set('user:42', { snapshot: createDesktop(), version: 1, baseRevision: 1, dirty: true })

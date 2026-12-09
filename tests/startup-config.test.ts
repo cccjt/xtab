@@ -80,6 +80,7 @@ it.each(['automatic', 'layout', 'notes'])('配置先返回再捕获 %s：自动�
     editing: false,
     blocked: false,
     revision: 0,
+    disposeScriptNetwork: vi.fn(),
     lastSnapshot: JSON.stringify(local.document.snapshot),
     error: { value: '' },
     ready: { value: true },

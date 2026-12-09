@@ -30,7 +30,7 @@ function initialData(item,snapshot){
  if(item.component==='countdown')data.dayoff=clone(storage['app-countdown-dayoff']||[]);
  return data;
 }
-/** 转换保持布局和旧配置；超限时原子回退，绝不截断用户数据。 */
+/** 转换保持布局和旧配置，完整保留用户数据。 */
 export function migrateBuiltins(input){
  const snapshot=clone(input);let count=0;
  function convert(items){for(const item of items){if(item.type==='folder'){convert(item.children||[]);continue;}
@@ -66,6 +66,5 @@ export function migrateBuiltins(input){
   Object.assign(item,{component:next.component,customIcon:true,config:{...next.config,legacyBuiltin:legacy}});count++;
  }}
  for(const group of snapshot.navConfig||[])convert(group.children||[]);
- if(new TextEncoder().encode(JSON.stringify(snapshot)).length>4194304)return {snapshot:clone(input),count:0,warning:'桌面容量不足，暂未转换内置组件；原数据已保留，请备份并精简桌面后重试。'};
  return {snapshot,count,warning:''};
 }

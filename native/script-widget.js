@@ -1,32 +1,73 @@
-import {_ as h,s as ref,b as watch,v as unmounted} from './vendor-vue-QiEyXJYV.js';
-import {SAVE_CONFIG} from './save_config-IJEg7Ryt.js';
-import {widgetStorage,scriptMessage,scriptSource,scriptRequest,websiteUrl} from './script-model.js';
+import {_ as h,s as ref,b as watch,v as unmounted,n as nextTick} from './vendor-vue-QiEyXJYV.js';
+import {scriptMessage,scriptSource,scriptMetadata,websiteUrl} from './script-model.js';
+import {createScriptHost} from './script-host.js';
+import {BUILTINS,LEGACY_BUILTINS} from './builtin-scripts.js';
 import WidgetMoveHandle from './widget-move-handle.js';
-/** 一张卡片对应一个独立沙箱；预览也使用相同运行边界。 */
+
+/** dialog 顶层提升显示区域而不搬动 iframe，详情与卡片始终共用一个文档。 */
 export default {props:{data:Object,preview:Boolean},setup(props){
- const anchor=ref(),hovered=ref(false),frame=ref(),revision=ref(0),error=ref(''),status=ref('准备运行');let run=crypto.randomUUID(),timeout,lastOpen=0;
- function restart(){run=crypto.randomUUID();error.value='';status.value='准备运行';revision.value++;clearTimeout(timeout);}
- function initialize(){try{const code=scriptSource(props.data.config.sourceScript),storage=widgetStorage(props.data.config.scriptStorage||{});status.value='运行中';frame.value?.contentWindow?.postMessage({type:'xtab-script:init',run,code,storage,name:props.data.name,preview:!!props.preview,initialData:JSON.parse(JSON.stringify(props.data.config.scriptData||{}))},'*');timeout=setTimeout(()=>{error.value='脚本未完成初始化，可暂停后检查代码';},8000);}catch(e){error.value=e.message;}}
- function receive(event){
-  if(!scriptMessage(event,frame.value?.contentWindow,run))return;
-  const {type,value}=event.data;
-  if(type==='xtab-script:service'){
-   const current=run,id=value?.id;if(typeof id!=='string'||id.length>80)return;
-   const reply=payload=>{if(run===current)frame.value?.contentWindow?.postMessage({type:'xtab-script:serviceResult',run,id,...payload},'*');};
-   try{if(props.preview)throw Error('预览不访问网络或云端存储');const query=scriptRequest(value);const params=query.service==='cloud'?{...query.params,component:props.data.id}:query.params;Promise.resolve(window.__XTAB_SERVICE(query.service,params)).then(result=>reply({value:result}),e=>reply({error:String(e.message||e).slice(0,200)}));}catch(e){reply({error:e.message});}return;
-  }
-  if(type==='xtab-script:open'){try{if(props.preview||Date.now()-lastOpen<1000)return;const href=websiteUrl(value);lastOpen=Date.now();window.open(href,'_blank','noopener,noreferrer');}catch(e){error.value=e.message;}return;}
-  if(type==='xtab-script:store'){try{const storage=widgetStorage(value);props.data.config.scriptStorage=storage;if(!props.preview)SAVE_CONFIG('navConfig');}catch(e){error.value=e.message;}}
-  if(type==='xtab-script:error'){clearTimeout(timeout);error.value=String(value||'脚本运行失败').slice(0,500);}
-  if(type==='xtab-script:ready'){clearTimeout(timeout);status.value='运行中';}
-  if(type==='xtab-script:context'&&!props.preview&&Number.isFinite(value?.x)&&Number.isFinite(value?.y)){const rect=frame.value.getBoundingClientRect();frame.value.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:rect.left+Math.max(0,Math.min(rect.width,value.x)),clientY:rect.top+Math.max(0,Math.min(rect.height,value.y))}));}
+ const anchor=ref(),hovered=ref(false),frame=ref(),dialog=ref(),revision=ref(0),error=ref(''),view=ref('card'),metadata=ref({name:'脚本组件'}),running=ref(props.data.config.scriptEnabled!==false);
+ let run=crypto.randomUUID(),host,previousFocus,restarting=false,stopping,disposedReply,cleanupTimer,activeWindow,destroying=false;
+ const post=value=>frame.value?.contentWindow?.postMessage({run,...value},'*');
+ async function changeView(target){
+  if(!['card','detail'].includes(target))throw Error('视图无效');if(view.value===target)return;
+  const element=dialog.value;if(!element)throw Error('组件尚未就绪');
+  const previous=view.value;
+  try{
+   if(target==='detail'){previousFocus=document.activeElement;element.close();element.showModal();}
+   else{element.close();element.show();}
+   view.value=target;await nextTick();post({type:'xtab-script:view',view:target});
+   if(target==='detail')element.querySelector('[data-close-detail]')?.focus();else if(previousFocus?.isConnected)previousFocus.focus();
+  }catch(reason){view.value=previous;if(!element.open)element.show();throw reason;}
  }
- // 编辑和运行开关统一放在右键编辑弹窗，卡片不渲染悬浮工具条。
+ // 等待沙箱完成同步清理后再移除 iframe；无响应的脚本不能永久阻止桌面删除。
+ function stop(){
+  host?.stop();host=null;if(stopping)return stopping;
+  const target=activeWindow||frame.value?.contentWindow;if(!target)return Promise.resolve();
+  stopping=new Promise(resolve=>{disposedReply=()=>{clearTimeout(cleanupTimer);disposedReply=null;resolve();};cleanupTimer=setTimeout(()=>disposedReply?.(),1000);target.postMessage({type:'xtab-script:dispose',run},'*');});return stopping;
+ }
+ function stopForImport(){void stop();}
+ async function restart(){if(restarting||destroying)return;restarting=true;await stop();if(destroying)return;if(dialog.value?.open&&view.value==='detail'){dialog.value.close();dialog.value.show();}view.value='card';run=crypto.randomUUID();stopping=null;activeWindow=null;error.value='';running.value=props.data.config.scriptEnabled!==false;revision.value++;restarting=false;}
+ function initialize(event){
+  if(destroying||restarting||stopping||host||!running.value||event?.target&&event.target!==frame.value)return;activeWindow=frame.value?.contentWindow;
+  try{const source=props.data.config.sourceScript;
+   // 仅识别项目交付过且逐字未改的内置模板，保留无法转换为原生组件的历史业务数据。
+   const normalize=text=>typeof text==='string'?text.replace(/\r\n/g,'\n'):text;
+   const legacy=[...BUILTINS,...LEGACY_BUILTINS].find(item=>item.id===props.data.config.builtinTemplate&&normalize(item.source)===normalize(source));
+   const code=legacy?source:scriptSource(source);metadata.value=legacy?{name:props.data.name||legacy.name,description:legacy.description||legacy.name}:scriptMetadata(code);
+   const currentRun=run,target=activeWindow;
+   host=createScriptHost({component:props.data.id,runId:run,preview:!!props.preview,initialStorage:props.data.config.scriptStorage||{},send:value=>{if(run===currentRun)target?.postMessage({run:currentRun,...value},'*');},onDetail:changeView,onError:reason=>{if(run===currentRun)error.value=String(reason?.message||reason);}});
+   post({type:'xtab-script:init',code,metadata:metadata.value,preview:!!props.preview,legacyBuiltin:!!legacy,initialData:props.data.config.scriptData||{}});
+  }catch(reason){error.value=String(reason?.message||reason);}
+ }
+ function receive(event){
+  if(!scriptMessage(event,activeWindow||frame.value?.contentWindow,run))return;const {type,value}=event.data;
+  if(type==='xtab-script:disposed'){disposedReply?.();return;}
+  if(type==='xtab-script:service'){
+   const current=run,currentHost=host,id=value?.id;if(typeof id!=='string'||!currentHost)return;
+   Promise.resolve().then(()=>currentHost.handle(id,value.service,value.params)).then(result=>{if(current===run)post({type:'xtab-script:serviceResult',id,value:result});},reason=>{if(current===run)post({type:'xtab-script:serviceResult',id,error:String(reason?.message||reason),errorName:reason?.name});});return;
+  }
+  if(type==='xtab-script:cancel'){host?.cancel(value?.id);return;}
+  if(type==='xtab-script:pollResult'){try{host?.result(value);}catch(reason){error.value=reason.message;}return;}
+  if(type==='xtab-script:error'){error.value=String(value||'脚本运行失败');return;}
+  if(type==='xtab-script:escape'){void changeView('card').catch(reason=>error.value=reason.message);return;}
+  if(type==='xtab-script:open'){try{if(!props.preview)window.open(websiteUrl(value),'_blank','noopener,noreferrer');}catch(reason){error.value=reason.message;}return;}
+  if(type==='xtab-script:context'&&!props.preview&&view.value==='card'&&Number.isFinite(value?.x)&&Number.isFinite(value?.y)){
+   const rect=frame.value.getBoundingClientRect();anchor.value.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:rect.left+Math.max(0,Math.min(rect.width,value.x)),clientY:rect.top+Math.max(0,Math.min(rect.height,value.y))}));
+  }
+ }
  watch(()=>[props.data.config.sourceScript,props.data.config.scriptEnabled],restart);window.addEventListener('message',receive);
- unmounted(()=>{clearTimeout(timeout);window.removeEventListener('message',receive);});
- return ()=>h('section',{ref:anchor,class:['xtab-script-widget',props.preview?'is-preview':''],onMouseenter:()=>hovered.value=true,onMouseleave:()=>hovered.value=false,onClick:event=>event.stopPropagation()},[
-  !props.preview?h(WidgetMoveHandle,{anchor:()=>anchor.value,hovered:hovered.value}):null,
-  props.data.config.scriptEnabled===false?h('div',{class:'xtab-script-paused'},'脚本已暂停'):h('iframe',{key:revision.value,ref:frame,src:'/sandbox/widget.html',sandbox:'allow-scripts',referrerpolicy:'no-referrer',loading:props.preview?'lazy':'eager',title:props.preview?'脚本组件预览':props.data.name,allow:"camera 'none'; microphone 'none'; geolocation 'none'",onLoad:initialize}),
-  error.value?h('div',{class:'xtab-script-error',role:'alert'},[h('strong',null,'脚本运行出错'),h('span',null,error.value)]):null
+ window.addEventListener('xtab:dispose-scripts',stopForImport);
+ unmounted(()=>{destroying=true;window.removeEventListener('xtab:dispose-scripts',stopForImport);if(dialog.value?.open)dialog.value.close();void stop().finally(()=>window.removeEventListener('message',receive));});
+ return ()=>{const node=h('section',{ref:anchor,class:['xtab-script-widget',props.preview?'is-preview':''],onMouseenter:()=>hovered.value=true,onMouseleave:()=>hovered.value=false,onClick:event=>event.stopPropagation()},[
+  !props.preview&&view.value==='card'?h(WidgetMoveHandle,{anchor:()=>anchor.value,hovered:hovered.value}):null,
+  !running.value?h('div',{class:'xtab-script-paused'},'脚本已暂停'):h('dialog',{ref:dialog,open:true,class:['xtab-script-surface',view.value==='detail'?'is-detail':''], 'aria-label':metadata.value.name,
+   onCancel:event=>{event.preventDefault();void changeView('card');},onClick:event=>{if(event.target===dialog.value&&view.value==='detail'){const rect=dialog.value.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)void changeView('card');}}},[
+    h('header',{class:'xtab-script-detail-header',style:{display:view.value==='detail'?'flex':'none'}},[h('strong',null,metadata.value.name),h('button',{'data-close-detail':'',type:'button','aria-label':'关闭详情',onClick:()=>void changeView('card')},'×')]),
+    h('iframe',{key:revision.value,ref:frame,src:'/sandbox/widget.html',sandbox:'allow-scripts',referrerpolicy:'no-referrer',title:metadata.value.name,allow:"camera 'none'; microphone 'none'; geolocation 'none'",onLoad:initialize}),
+    error.value?h('div',{class:'xtab-script-error',role:'alert'},[h('strong',null,'脚本运行出错'),h('span',null,error.value),h('button',{type:'button',onClick:()=>error.value=''},'关闭提示')]):null,
+   ]),
  ]);
+ // 使用渲染器的离场钩子延迟真实 DOM 移除，组件清理期间保留沙箱文档。
+ node.transition={persisted:false,beforeEnter(){},enter(){},leave:(_element,remove)=>{void stop().finally(remove);}};return node;};
 }};

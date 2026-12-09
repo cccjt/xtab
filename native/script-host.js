@@ -1,0 +1,135 @@
+import {createScriptScheduler} from './script-scheduler.js';
+import {jsonValue,widgetStorage} from './script-model.js';
+
+const previewRecords=new Map(),hosts=new Set();let watchTimer;
+const service=(name,params)=>window.__XTAB_SERVICE(name,params);
+// 所有组件共用一个系统时间调度器，记录存放于独立持久化命名空间。
+const scheduler=createScriptScheduler({
+ read:id=>id.startsWith('preview:')?Promise.resolve(previewRecords.get(id)):service('scriptSchedule',{action:'get',id}),
+ write:async(id,value)=>{if(id.startsWith('preview:'))previewRecords.set(id,value);else await service('scriptSchedule',{action:'set',id,value});},
+ onError:(error,id)=>{for(const host of hosts)host.schedulerError(id,error);},
+});
+// 存储变化集中检查，页面恢复可见或联网后立刻校准；失败保留最后快照。
+function wake(event){scheduler.wake();for(const host of hosts)void host.check({reconnect:event?.type==='online'});}
+function scheduleWatch(){clearTimeout(watchTimer);if(hosts.size)watchTimer=setTimeout(()=>{wake();scheduleWatch();},15000);}
+if(typeof window!=='undefined'){window.addEventListener('online',wake);window.addEventListener('focus',wake);document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake();});}
+const errorInfo=error=>({error:String(error?.message||error),errorName:error?.name||'Error'});
+const named=(name,text)=>Object.assign(Error(text),{name});
+
+/** 每次沙箱运行独立持有 RPC 生命周期，共享宿主调度器而不共享脚本函数。 */
+export function createScriptHost({component,runId,preview=false,initialStorage={},send,onDetail,onError,call=service}){
+ let alive=true,sequence=0,local=widgetStorage(initialStorage),checking=false,checkAgain=false,writing=0,writeQueue=Promise.resolve();
+ const tasks=new Map(),loads=new Map(),network=new Set(),subscriptions=new Set(),snapshots=new Map(),subscriptionVersions=new Map(),reconnects=new Set(),pendingWrites=new Set();
+ const prefix=preview?'preview:'+component+':'+runId+':':'desktop:'+component+':';
+ const networkPrefix=component+':'+runId+':';
+ // 错误展示不改变已完成的存储或调度结果。
+ const report=error=>{if(!alive)return;try{Promise.resolve(onError?.(error)).catch(()=>{});}catch{}};
+ const ready=preview?Promise.resolve():call('scriptStorage',{component,kind:'local',action:'seed',value:local});ready.catch(report);
+ const snapshot=async kind=>preview?{target:'local',values:jsonValue(local)}:call('scriptStorage',{component,kind,action:'poll'});
+ const changed=(kind,event)=>{if(alive&&subscriptions.has(kind))send({type:'xtab-script:storageChange',kind,event});};
+ // 联网或曾经读取失败后，云存储整批通知，避免把恢复当成普通单键更新。
+ async function check({reconnect=false}={}){
+  if(reconnect&&subscriptions.has('cloud'))reconnects.add('cloud');
+  if(!alive||!subscriptions.size)return;if(checking||writing){checkAgain=true;return;}checking=true;
+  try{await ready;for(const kind of subscriptions){const version=subscriptionVersions.get(kind);
+   try{const next=await snapshot(kind);if(!alive)return;if(writing){checkAgain=true;continue;}if(!subscriptions.has(kind)||subscriptionVersions.get(kind)!==version)continue;
+    const previous=snapshots.get(kind);snapshots.set(kind,next);
+    if(previous&&next.target!==previous.target||reconnects.has(kind)){reconnects.delete(kind);changed(kind,{key:null,remote:true});continue;}
+    if(!previous)continue;
+    for(const key of new Set([...Object.keys(previous.values),...Object.keys(next.values)]))if(JSON.stringify(previous.values[key])!==JSON.stringify(next.values[key]))changed(kind,{key,remote:true});
+   }catch(error){if(kind==='cloud')reconnects.add(kind);report(error);}
+  }}catch(error){report(error);}finally{checking=false;if(checkAgain&&alive){checkAgain=false;void check();}}
+ }
+ // 业务调用立即交给可信服务绑定账号；只将已提交写入的回执与通知串行化。
+ function storage(params){
+  if(['subscribe','unsubscribe'].includes(params.action))return storageOperation(params);
+  if(!alive)throw named('AbortError','组件已停止');const {kind,action,key}=params;
+  if(!['local','cloud'].includes(kind))throw Error('存储类型无效');
+  if(!['get','set','remove','keys'].includes(action))throw Error('存储操作无效');
+  if(action!=='keys'&&typeof key!=='string')throw Error('存储键必须是字符串');
+  const value=action==='set'?jsonValue(params.value):undefined,mutating=['set','remove'].includes(action);
+  let submitted;
+  if(preview){
+   if(action==='get')return Promise.resolve(Object.hasOwn(local,key)?jsonValue(local[key]):null);
+   if(action==='keys')return Promise.resolve(Object.keys(local));
+   const next=Object.fromEntries(Object.entries(local));if(action==='set')Object.defineProperty(next,key,{value,enumerable:true,writable:true,configurable:true});else delete next[key];local=next;
+   submitted=Promise.resolve({target:'local'});
+  }else submitted=Promise.resolve(call('scriptStorage',{component,kind,action,key,value,...(mutating?{withTarget:true}:{})}));
+  if(!mutating)return submitted;
+  // 后一回执可能先到达；记录实际成功目标，避免前次快照把后次自身写入误报为远端。
+  const ownWrite={key,target:null,success:false};pendingWrites.add(ownWrite);
+  ownWrite.settled=submitted.then(receipt=>{ownWrite.success=true;ownWrite.target=receipt?.target;},()=>{});
+  writing++;const pending=writeQueue.catch(()=>{}).then(()=>storageOperation({kind,action,key,value},submitted)).finally(()=>{pendingWrites.delete(ownWrite);writing--;if(!writing&&checkAgain&&alive){checkAgain=false;void check();}});writeQueue=pending;return pending;
+ }
+ async function storageOperation(params,submitted){
+  // seed 已在创建宿主时先提交；业务目标无需等初始化或旧通知完成后再选择。
+  if(!submitted){await ready;if(!alive)throw named('AbortError','组件已停止');}const {kind,action,key}=params;
+  if(!['local','cloud'].includes(kind))throw Error('存储类型无效');
+  // 先记订阅意图；首次读取失败也能由统一检查重试，取消注册仍以版本隔离迟到结果。
+  if(action==='subscribe'){const version=(subscriptionVersions.get(kind)||0)+1;subscriptionVersions.set(kind,version);subscriptions.add(kind);
+   try{const value=await snapshot(kind);if(!alive||subscriptionVersions.get(kind)!==version)return;snapshots.set(kind,value);return;}
+   catch(error){if(alive&&subscriptionVersions.get(kind)===version)reconnects.add(kind);throw error;}
+  }
+  if(action==='unsubscribe'){subscriptionVersions.set(kind,(subscriptionVersions.get(kind)||0)+1);subscriptions.delete(kind);snapshots.delete(kind);reconnects.delete(kind);return;}
+  const receipt=await submitted,writtenTarget=receipt?.target,value=params.value;
+  if(alive){
+   // 保存回执与监听快照分开处理；通知读取失败不能撤销成功写入。
+   for(const watched of subscriptions){const previous=snapshots.get(watched),version=(subscriptionVersions.get(watched)||0)+1;subscriptionVersions.set(watched,version);
+    try{const next=await snapshot(watched);if(!alive)break;if(!subscriptions.has(watched)||subscriptionVersions.get(watched)!==version)continue;snapshots.set(watched,next);
+     if(previous&&previous.target!==next.target){reconnects.delete(watched);changed(watched,{key:null,remote:true});continue;}
+     if(next.target===writtenTarget)changed(watched,{key,remote:false});
+     // 同一次快照中的其他键仍属于外部更新，不能随自身基线推进一起吞掉。
+     if(previous)for(const changedKey of new Set([...Object.keys(previous.values),...Object.keys(next.values)])){
+      if(changedKey===key&&next.target===writtenTarget)continue;
+      if(JSON.stringify(previous.values[changedKey])===JSON.stringify(next.values[changedKey]))continue;
+      let ownPending=false;
+      // 仅排除同键且回执确认成功、目标相同的请求；失败请求不得吞掉真实远端变化。
+      for(const pending of pendingWrites){if(pending.key!==changedKey)continue;await pending.settled;if(pending.success&&pending.target===next.target)ownPending=true;}
+      if(!ownPending)changed(watched,{key:changedKey,remote:true});
+     }
+    }catch(error){if(watched==='cloud')reconnects.add(watched);report(error);
+     if(alive&&(watched==='local'||preview)&&subscriptions.has(watched)&&subscriptionVersions.get(watched)===version&&previous?.target===writtenTarget){
+      // 本地目标稳定可推进已确认键；云目标无法确认时等待重连整批刷新，禁止旧账号迟到通知。
+      const values=Object.fromEntries(Object.entries(previous.values));if(action==='set')Object.defineProperty(values,key,{value,enumerable:true,writable:true,configurable:true});else delete values[key];
+      snapshots.set(watched,{target:writtenTarget,values});changed(watched,{key,remote:false});
+     }
+    }
+   }
+   for(const host of hosts)if(host!==hostApi)void host.check();
+  }
+ }
+ async function handle(id,name,params={}){
+  if(!alive)throw named('AbortError','组件已停止');
+  if(name==='storage')return storage(params);
+  if(name==='detail')return onDetail(params.view);
+  if(name==='fetch'){
+   const requestKey=networkPrefix+id;network.add(requestKey);
+   try{return await call('scriptFetch',{...params,requestKey});}finally{network.delete(requestKey);}
+  }
+  if(name!=='poll')throw Error('不支持此脚本服务');
+  if(params.action==='register'){
+   const taskId=params.taskId;if(typeof taskId!=='string'||tasks.has(taskId))throw Error('任务标识无效');
+   const cacheId=prefix+JSON.stringify(params.key);
+   const task=scheduler.register(cacheId,{key:params.key,interval:params.interval,retryInterval:params.retryInterval,
+    load:({signal})=>new Promise((resolve,reject)=>{
+     const callId=String(++sequence),cancel=()=>{loads.delete(callId);send({type:'xtab-script:pollAbort',taskId,callId});reject(named('AbortError','任务已停止'));};
+     signal.addEventListener('abort',cancel,{once:true});loads.set(callId,{resolve,reject,cleanup:()=>signal.removeEventListener('abort',cancel)});send({type:'xtab-script:pollLoad',taskId,callId});
+    }),
+    onData:(data,info)=>{if(alive)send({type:'xtab-script:pollData',taskId,data,info});},
+    onError:error=>{if(alive)send({type:'xtab-script:pollError',taskId,...errorInfo(error)});},
+   });tasks.set(taskId,{task,cacheId});return;
+  }
+  const current=tasks.get(params.taskId);if(!current){if(params.action==='stop')return;throw named('AbortError','任务已停止');}
+  if(params.action==='stop'){current.task.stop();tasks.delete(params.taskId);return;}
+  if(params.action==='refresh')return current.task.refresh({force:params.force===true});
+  throw Error('调度操作无效');
+ }
+ const hostApi={handle,check,
+  schedulerError(id,error){if(id.startsWith(prefix))report(error);},
+  cancel(id){void call('scriptFetch',{action:'abort',requestKey:networkPrefix+id}).catch(()=>{});},
+  // 校验失败必须拒绝对应请求，不能先移除 pending 再让异常逃出桥接层。
+  result(value){const task=loads.get(value?.callId);if(!task)return;loads.delete(value.callId);task.cleanup();try{value.error?task.reject(named(value.errorName||'Error',value.error)):task.resolve(jsonValue(value.data));}catch(error){task.reject(error);}},
+  stop(){if(!alive)return;alive=false;for(const {task}of tasks.values())task.stop();tasks.clear();for(const pending of loads.values()){pending.cleanup();pending.reject(named('AbortError','组件已停止'));}loads.clear();for(const requestKey of network)void call('scriptFetch',{action:'abort',requestKey}).catch(()=>{});subscriptions.clear();hosts.delete(hostApi);if(preview)for(const key of previewRecords.keys())if(key.startsWith(prefix))previewRecords.delete(key);scheduleWatch();},
+ };
+ hosts.add(hostApi);scheduleWatch();return hostApi;
+}

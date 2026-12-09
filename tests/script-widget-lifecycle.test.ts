@@ -1,0 +1,100 @@
+import { expect, it } from 'vitest'
+import fs from 'node:fs'
+import vm from 'node:vm'
+
+// 执行宿主真实生命周期，保留跨窗口清理回执的异步边界。
+function widget() {
+  const messages: any[] = [],
+    hosts: any[] = [],
+    listeners = new Map<string, Function>()
+  let restart!: Function, unmount!: Function
+  const source = { postMessage: (value: any) => messages.push(value) }
+  const props = { data: { id: 'test', config: { sourceScript: 'code', scriptEnabled: true } }, preview: true }
+  const context = vm.createContext({
+    h: (tag: any, attrs: any, children: any) => ({ tag, attrs, children }),
+    ref: (value: any) => ({ value }),
+    watch: (_read: any, fn: Function) => {
+      restart = fn
+    },
+    unmounted: (fn: Function) => {
+      unmount = fn
+    },
+    nextTick: async () => {},
+    crypto,
+    setTimeout,
+    clearTimeout,
+    document: {},
+    window: {
+      addEventListener: (name: string, fn: Function) => listeners.set(name, fn),
+      removeEventListener: (name: string) => listeners.delete(name),
+    },
+    BUILTINS: [],
+    LEGACY_BUILTINS: [],
+    WidgetMoveHandle: {},
+    scriptSource: (v: any) => v,
+    scriptMetadata: () => ({ name: '测试' }),
+    scriptMessage: (event: any, target: any, run: string) => event.source === target && event.data.run === run,
+    createScriptHost: () => {
+      const host = {
+        stopped: false,
+        stop() {
+          this.stopped = true
+        },
+      }
+      hosts.push(host)
+      return host
+    },
+  })
+  vm.runInContext(
+    fs
+      .readFileSync('native/script-widget.js', 'utf8')
+      .replace(/^import .*;\r?\n/gm, '')
+      .replace('export default', 'globalThis.Widget='),
+    context,
+  )
+  const render = context.Widget.setup(props),
+    tree = render(),
+    surface = tree.children[1],
+    frame = surface.children[1]
+  frame.attrs.ref.value = { contentWindow: source }
+  const reply = () =>
+    listeners.get('message')?.({
+      source,
+      data: { type: 'xtab-script:disposed', run: messages.find((m) => m.type === 'xtab-script:dispose').run },
+    })
+  return { props, render, tree, frame, messages, hosts, restart: () => restart(), unmount: () => unmount(), reply }
+}
+it('清理等待期间的旧 iframe load 不创建新宿主', async () => {
+  const w = widget(),
+    pending = w.restart()
+  w.frame.attrs.onLoad()
+  expect(w.hosts).toHaveLength(0)
+  expect(w.messages.map((m) => m.type)).toEqual(['xtab-script:dispose'])
+  w.reply()
+  await pending
+})
+it('暂停和删除等待清理回执后才移除 DOM，重复 load 不重复初始化', async () => {
+  const w = widget()
+  w.frame.attrs.onLoad()
+  w.frame.attrs.onLoad()
+  expect(w.hosts).toHaveLength(1)
+  w.props.data.config.scriptEnabled = false
+  const pending = w.restart()
+  expect(w.render().children[1].tag).toBe('dialog')
+  w.reply()
+  await pending
+  expect(w.render().children[1].tag).toBe('div')
+  const other = widget()
+  other.frame.attrs.onLoad()
+  other.unmount()
+  let removed = false
+  other.tree.transition.leave({}, () => {
+    removed = true
+  })
+  await Promise.resolve()
+  expect(removed).toBe(false)
+  other.reply()
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(removed).toBe(true)
+  expect(other.hosts[0].stopped).toBe(true)
+})

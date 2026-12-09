@@ -86,14 +86,14 @@ it('大便签不受独立修改存储的 16 KiB 限制，原始数据保留', as
   expect(item.config.scriptStorage).toEqual({})
   expect(validateDesktop(result.snapshot)).toEqual(result.snapshot)
 })
-it('转换超出快照容量时保持原桌面，不截断内容', async () => {
+it('大快照完整转换内置组件且不截断正文', async () => {
   const { migrateBuiltins } = await load(),
     d: any = legacyDesktop()
   d.notes = Array.from({ length: 6 }, (_, i) => ({ id: String(i), title: '大便签', content: 'a'.repeat(800000) }))
   const result = migrateBuiltins(d)
-  expect(result.count).toBe(0)
-  expect(result.warning).toContain('容量')
-  expect(result.snapshot).toEqual(d)
+  expect(result.count).toBe(1)
+  expect(result.warning).toBe('')
+  expect(result.snapshot.notes).toEqual(d.notes)
 })
 it('组件库和生成脚本接入同一模板来源', () => {
   expect(fs.readFileSync('native/add-dialog.js', 'utf8')).toContain('createBuiltin')
