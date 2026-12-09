@@ -23,7 +23,7 @@ function callService(service,params={},timeout=20000){
  });
 }
 // 网络代理与云端存储需要更长的等待时间，其余内部调用保持原超时。
-window.__XTAB_SERVICE=async(service,params={})=>{await desktopPainted;return callService(service,params,service==='fetch'?32000:service==='cloud'?35000:20000);};
+window.__XTAB_SERVICE=async(service,params={})=>{await desktopPainted;return callService(service,params,service==='fetch'?32000:service==='cloud'?120000:20000);};
 // 上传携带 File，必须是结构化克隆；不能经 send 的 JSON 序列化。官方壁纸可附带封面与名称。
 window.__XTAB_UPLOAD=(file,meta={})=>new Promise((resolve,reject)=>{
  if(servicePending.size>=4){reject(Error('上传请求过多，请稍后再试'));return;}
@@ -113,7 +113,7 @@ window.addEventListener('message',async event=>{
   // 只迁移默认品牌入口及原样新手便签，个人内容不做字符串替换。
   migrateBranding(snapshot);
   // 合并正文可能扩大快照，超出宿主容量时整体回退，保留原入口和数据。
-  if(new TextEncoder().encode(JSON.stringify(snapshot)).length>1048576){snapshot=JSON.parse(JSON.stringify(message.snapshot));migration.warning='备忘录迁移后超出桌面容量，已保留原数据；请先备份并精简内容后重试。';}
+  if(new TextEncoder().encode(JSON.stringify(snapshot)).length>4194304){snapshot=JSON.parse(JSON.stringify(message.snapshot));migration.warning='备忘录迁移后超出桌面容量，已保留原数据；请先备份并精简内容后重试。';}
   // 桌面里存的官方壁纸地址十分钟后失效，渲染前按 ID 换取新签名。
   await renewWallpaper(snapshot);
   localStorage.setItem('baseConfig',JSON.stringify(snapshot.baseConfig));localStorage.setItem('navConfig',JSON.stringify(snapshot.navConfig));

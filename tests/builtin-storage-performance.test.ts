@@ -65,17 +65,17 @@ it('同值判断保留字符串转换，非法键不转换值也不写入', () =
   expect(storage.cost()).toEqual({ messages: 1, serializations: 1 })
 })
 
-it('256KiB配额按UTF-8计算，失败写入保留原值和已有其他键', () => {
+it('1MiB配额按UTF-8计算，失败写入保留原值和已有其他键', () => {
   const storage = createStorage()
-  storage.run("local.setItem('apps','x'.repeat(262133))")
+  storage.run("local.setItem('apps','x'.repeat(1048565))")
   expect(storage.messages).toHaveLength(1)
-  expect(() => storage.run("local.setItem('apps','x'.repeat(262134))")).toThrow(expect.objectContaining({ name: 'QuotaExceededError' }))
-  expect(storage.run("local.getItem('apps').length")).toBe(262133)
+  expect(() => storage.run("local.setItem('apps','x'.repeat(1048566))")).toThrow(expect.objectContaining({ name: 'QuotaExceededError' }))
+  expect(storage.run("local.getItem('apps').length")).toBe(1048565)
   expect(() => storage.run("local.setItem('newtab:note','正文')")).toThrow(expect.objectContaining({ name: 'QuotaExceededError' }))
   expect(storage.run("[local.length,local.getItem('newtab:note')]")).toEqual([1, null])
   expect(storage.messages).toHaveLength(1)
   storage.run("local.setItem('apps','[]')")
-  expect(() => storage.run("local.setItem('newtab:note','中'.repeat(90000))")).toThrow(
+  expect(() => storage.run("local.setItem('newtab:note','中'.repeat(360000))")).toThrow(
     expect.objectContaining({ name: 'QuotaExceededError' }),
   )
   expect(storage.run("local.getItem('apps')")).toBe('[]')

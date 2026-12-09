@@ -65,7 +65,7 @@ export function normalizeRuntimeConfig(value: unknown): RuntimeConfig {
     catalog,
     wallhaven: structuredClone(row.wallhaven as Record<string, unknown>),
   }
-  if (new TextEncoder().encode(JSON.stringify(config)).length > 2 * 1024 * 1024) throw Error('初始化配置过大')
+  if (new TextEncoder().encode(JSON.stringify(config)).length > 5 * 1024 * 1024) throw Error('初始化配置过大')
   return config
 }
 
@@ -74,7 +74,7 @@ export function normalizeInitConfig(value: unknown): InitConfig {
   const runtime = normalizeRuntimeConfig(value),
     desktop = validateDesktop((value as Record<string, unknown>).desktop)
   const config: InitConfig = { ...runtime, desktop }
-  if (new TextEncoder().encode(JSON.stringify(config)).length > 2 * 1024 * 1024) throw Error('初始化配置过大')
+  if (new TextEncoder().encode(JSON.stringify(config)).length > 5 * 1024 * 1024) throw Error('初始化配置过大')
   setDefaultDesktop(desktop)
   return config
 }

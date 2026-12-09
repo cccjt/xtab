@@ -66,6 +66,6 @@ export function migrateBuiltins(input){
   Object.assign(item,{component:next.component,customIcon:true,config:{...next.config,legacyBuiltin:legacy}});count++;
  }}
  for(const group of snapshot.navConfig||[])convert(group.children||[]);
- if(new TextEncoder().encode(JSON.stringify(snapshot)).length>1048576)return {snapshot:clone(input),count:0,warning:'桌面容量不足，暂未转换内置组件；原数据已保留，请备份并精简桌面后重试。'};
+ if(new TextEncoder().encode(JSON.stringify(snapshot)).length>4194304)return {snapshot:clone(input),count:0,warning:'桌面容量不足，暂未转换内置组件；原数据已保留，请备份并精简桌面后重试。'};
  return {snapshot,count,warning:''};
 }

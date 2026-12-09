@@ -59,7 +59,7 @@ export default {props:{data:Object,preview:Boolean},setup(props){
   if(type==='xtab-builtin:expanded'){expanded.value=!!value;lastRect='';measure();}
   if(type==='xtab-builtin:notes-surfaces'&&props.data.config.builtinTemplate==='notes'&&Array.isArray(value)&&value.length<=128){noteSurfaces=value;measure();}
   if(type==='xtab-builtin:store'){
-   try{if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length>150||Object.entries(value).some(([key,v])=>(!key.startsWith('newtab')&&key!=='apps')||typeof v!=='string'||v.length>200000)||new TextEncoder().encode(JSON.stringify(value)).length>262144)throw Error('组件数据超过保存容量，请导出并精简内容');props.data.config.nativeStorage=value;if(!props.preview){clearTimeout(saveTimer);SAVE_CONFIG('navConfig',true);}}catch(e){error.value=e.message;send({type:'xtab-builtin:storageError',value:e.message});}
+   try{if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length>150||Object.entries(value).some(([key,v])=>(!key.startsWith('newtab')&&key!=='apps')||typeof v!=='string'||v.length>1048576)||new TextEncoder().encode(JSON.stringify(value)).length>1048576)throw Error('组件数据超过保存容量，请导出并精简内容');props.data.config.nativeStorage=value;if(!props.preview){clearTimeout(saveTimer);SAVE_CONFIG('navConfig',true);}}catch(e){error.value=e.message;send({type:'xtab-builtin:storageError',value:e.message});}
   }
   if(type==='xtab-builtin:service'){
    if(typeof id!=='string'||id.length>80)return;

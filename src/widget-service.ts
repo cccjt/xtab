@@ -89,17 +89,17 @@ export async function widgetService(message: WidgetRequest): Promise<unknown> {
       session.token,
       undefined,
       { component: query.component, key: query.key },
-      { timeout: 20000 },
+      { timeout: 60000 },
     )
   if (query.action === 'keys')
-    return api('/xtab/script-storage/keys', session.token, undefined, { component: query.component }, { timeout: 20000 })
+    return api('/xtab/script-storage/keys', session.token, undefined, { component: query.component }, { timeout: 30000 })
   if (query.action === 'remove')
     return api(
       '/xtab/script-storage/delete',
       session.token,
       { component: query.component, key: query.key },
       undefined,
-      { timeout: 20000 },
+      { timeout: 30000 },
     )
   if (!query.hasValue) throw Error('云存储值无效')
   return api(
@@ -107,6 +107,6 @@ export async function widgetService(message: WidgetRequest): Promise<unknown> {
     session.token,
     { component: query.component, key: query.key, value: query.value },
     undefined,
-    { timeout: 30000 },
+    { timeout: 120000 },
   )
 }

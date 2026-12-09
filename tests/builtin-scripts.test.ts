@@ -89,7 +89,7 @@ it('大便签不受独立修改存储的 16 KiB 限制，原始数据保留', as
 it('转换超出快照容量时保持原桌面，不截断内容', async () => {
   const { migrateBuiltins } = await load(),
     d: any = legacyDesktop()
-  d.notes = Array.from({ length: 6 }, (_, i) => ({ id: String(i), title: '大便签', content: 'a'.repeat(140000) }))
+  d.notes = Array.from({ length: 6 }, (_, i) => ({ id: String(i), title: '大便签', content: 'a'.repeat(800000) }))
   const result = migrateBuiltins(d)
   expect(result.count).toBe(0)
   expect(result.warning).toContain('容量')

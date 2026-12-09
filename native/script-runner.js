@@ -17,7 +17,7 @@ function widgetStorage(value){
   const entries=Object.entries(item);if(entries.length>300)throw Error('组件存储字段过多');
   for(const [field,entry] of entries){if(/^(?:__proto__|prototype|constructor|token|accessToken|refreshToken|password|smsCode|authorization)$/i.test(field))throw Error('存储不能包含凭据或危险字段');check(entry,field,depth+1);}
  }
- check(value);const json=JSON.stringify(value);if(new TextEncoder().encode(json).length>262144)throw Error('组件存储不能超过 256 KiB');return JSON.parse(json);
+ check(value);const json=JSON.stringify(value);if(new TextEncoder().encode(json).length>1048576)throw Error('组件存储不能超过 1 MiB');return JSON.parse(json);
 }
 
  let started=false,run='',data={};
@@ -60,10 +60,10 @@ function widgetStorage(value){
    });
    // 云端存储按当前组件隔离；组件标识由宿主补充，脚本不能指定其他组件。
    const cloudStorage=Object.freeze({
-    getItem:key=>request('cloud',{action:'get',key},25000).then(result=>result&&typeof result==='object'&&Object.hasOwn(result,'value')?result.value:null),
-    setItem:(key,value)=>request('cloud',{action:'set',key,value},35000).then(()=>undefined),
-    removeItem:key=>request('cloud',{action:'remove',key},25000).then(()=>undefined),
-    keys:()=>request('cloud',{action:'keys'},25000).then(result=>Array.isArray(result?.keys)?result.keys.map(String):[])
+    getItem:key=>request('cloud',{action:'get',key},60000).then(result=>result&&typeof result==='object'&&Object.hasOwn(result,'value')?result.value:null),
+    setItem:(key,value)=>request('cloud',{action:'set',key,value},120000).then(()=>undefined),
+    removeItem:key=>request('cloud',{action:'remove',key},30000).then(()=>undefined),
+    keys:()=>request('cloud',{action:'keys'},30000).then(result=>Array.isArray(result?.keys)?result.keys.map(String):[])
    });
    const open=href=>{if(Date.now()>gestureUntil)throw Error('请点击链接后打开');gestureUntil=0;send('open',String(href));};
    const execute=new Function('root','GM_addStyle','GM_getValue','GM_setValue','GM_deleteValue','GM_info','GM_fetch','GM_cloudStorage','GM_openURL','"use strict";\n'+event.data.code);

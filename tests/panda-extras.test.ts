@@ -201,8 +201,8 @@ it('组件存储上限提升后，超过 16 KiB 的词库仍能正常保存', as
   expect(words.stores.state.words).toHaveLength(100)
   expect(words.stores.state.words[0][1]).toBe('释'.repeat(100))
 })
-it('超过 256 KiB 时拒绝写入并保留已保存的书架数据', async () => {
-  const big = { state: { books: [{ id: 'big', name: 'big.txt', text: '文'.repeat(90000), page: 0 }] } }
+it('超过 1 MiB 时拒绝写入并保留已保存的书架数据', async () => {
+  const big = { state: { books: [{ id: 'big', name: 'big.txt', text: '文'.repeat(400000), page: 0 }] } }
   const r = await run('pandaBooks', big)
   const upload = async (name: string) => {
     r.field('导入 TXT').files = [{ name, size: 9000, text: async () => '文'.repeat(3000) }]
@@ -211,7 +211,7 @@ it('超过 256 KiB 时拒绝写入并保留已保存的书架数据', async () =
   const before = JSON.stringify(r.stores)
   await upload('first.txt')
   expect(JSON.stringify(r.stores)).toBe(before)
-  expect(r.all().some((n) => n.textContent.includes('256 KiB'))).toBe(true)
+  expect(r.all().some((n) => n.textContent.includes('1 MiB'))).toBe(true)
   r.button('big.txt').onclick!()
   expect(r.all().some((n) => n.textContent.startsWith('文文文'))).toBe(true)
 })

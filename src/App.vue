@@ -297,7 +297,7 @@ async function importBackup(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0]
   if (!file) return
   try {
-    if (file.size > 1048576) throw Error('备份不能超过 1 MiB')
+    if (file.size > 4194304) throw Error('备份不能超过 4 MiB')
     await replaceDesktop(validateDesktop(JSON.parse(await file.text())))
   } catch (e) {
     error.value = (e as Error).message

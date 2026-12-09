@@ -52,8 +52,8 @@ describe('原版结构与账号边界', () => {
     d.storage.userInfo = { phone: '123' }
     expect(() => validateDesktop(d)).toThrow()
     delete d.storage.userInfo
-    d.notes = ['x'.repeat(1048576)]
-    expect(() => validateDesktop(d)).toThrow('1 MiB')
+    d.notes = ['x'.repeat(4194305)]
+    expect(() => validateDesktop(d)).toThrow('4 MiB')
   })
   it('便签保留全文并拒绝执行型 HTML', () => {
     const d = createDesktop()

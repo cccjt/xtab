@@ -127,7 +127,7 @@ interface Desktop {
 
 `baseConfig` 保存桌面设置，`navConfig` 保存分组及图标，`storage` 保存允许同步的组件状态，`notes` 保存备忘录。字段须完整往返，不能仅保存布局或丢弃组件配置。
 
-完整有效示例见 [服务端默认桌面资源](../../ycwlsoft-java/xtab/src/main/resources/xtab/default-desktop.json)，校验规则及存储键白名单见 [快照模型](../src/native-model.ts) 的 `validateDesktop` 和 `STORAGE_KEYS`。实现其他语言的服务端时，应按这些规则校验：JSON 编码最大 1 MiB、最多 30 个分组、每组最多 200 个图标、全局唯一 ID、禁止嵌套文件夹、凭据字段及执行型 URL，并检查设置结构、便签内容和组件存储白名单。不要把示例中的字段替换成空对象后当作合法快照。
+完整有效示例见 [服务端默认桌面资源](../../ycwlsoft-java/xtab/src/main/resources/xtab/default-desktop.json)，校验规则及存储键白名单见 [快照模型](../src/native-model.ts) 的 `validateDesktop` 和 `STORAGE_KEYS`。实现其他语言的服务端时，应按这些规则校验：JSON 编码最大 4 MiB、最多 30 个分组、每组最多 200 个图标、全局唯一 ID、禁止嵌套文件夹、凭据字段及执行型 URL，并检查设置结构、便签内容和组件存储白名单。不要把示例中的字段替换成空对象后当作合法快照。
 
 客户端可读取并迁移历史 `schemaVersion:1`，兼容其结构的定义见 [旧快照模型](../src/model.ts)；新服务可仅接收 v2 写入。令牌、密码、验证码、本机附件及本地同步元数据不属于云端快照，本机壁纸地址会在上传前转换。
 

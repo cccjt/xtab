@@ -4,7 +4,7 @@ export function websiteUrl(value){
  const url=new URL(/^[a-z][a-z\d+.-]*:/i.test(raw)?raw:'https://'+raw);
  if(!['http:','https:'].includes(url.protocol)||url.username||url.password||!url.hostname)throw Error('只支持不含账号密码的 http / https 网址');return url.href;
 }
-/** 独立存储限额 256 KiB，禁止原型键、非 JSON 数值和过深对象。 */
+/** 独立存储限额 1 MiB，禁止原型键、非 JSON 数值和过深对象。 */
 export function widgetStorage(value){
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('组件存储必须为对象');
  // 与桌面快照的通用字段规则保持兼容，拒绝后保留旧存储。
@@ -21,7 +21,7 @@ export function widgetStorage(value){
   const entries=Object.entries(item);if(entries.length>300)throw Error('组件存储字段过多');
   for(const [field,entry] of entries){if(/^(?:__proto__|prototype|constructor|token|accessToken|refreshToken|password|smsCode|authorization)$/i.test(field))throw Error('存储不能包含凭据或危险字段');check(entry,field,depth+1);}
  }
- check(value);const json=JSON.stringify(value);if(new TextEncoder().encode(json).length>262144)throw Error('组件存储不能超过 256 KiB');return JSON.parse(json);
+ check(value);const json=JSON.stringify(value);if(new TextEncoder().encode(json).length>1048576)throw Error('组件存储不能超过 1 MiB');return JSON.parse(json);
 }
 /** 只接收当前沙箱的已知消息，旧实例及其他窗口不能写入组件。 */
 export function scriptMessage(event,source,run){return !!source&&event.source===source&&event.origin==='null'&&event.data?.run===run&&['xtab-script:store','xtab-script:error','xtab-script:ready','xtab-script:context','xtab-script:service','xtab-script:open'].includes(event.data?.type);}
@@ -51,7 +51,7 @@ export function scriptFetch(value){
  }
  return {url:url.href,method,headers:safe,body};
 }
-/** 云端存储参数：只允许四种动作、128 字符键和 5 MiB 以内的 JSON 值。 */
+/** 云端存储参数：只允许四种动作、128 字符键和 50 MiB 以内的 JSON 值。 */
 export function scriptCloud(value){
  const action=value?.action;
  if(!['get','set','remove','keys'].includes(action))throw Error('不支持此云存储操作');
@@ -64,7 +64,7 @@ export function scriptCloud(value){
  if(action!=='set')return {action,key};
  if(!Object.hasOwn(value,'value'))throw Error('云存储值无效');
  let data;try{data=JSON.parse(JSON.stringify(value.value));}catch{throw Error('云存储只支持 JSON 数据');}
- if(new TextEncoder().encode(JSON.stringify(data)).length>5242880)throw Error('云存储不能超过 5 MiB');
+ if(new TextEncoder().encode(JSON.stringify(data)).length>52428800)throw Error('云存储不能超过 50 MiB');
  return {action,key,value:data};
 }
 /** 脚本只可发起网络请求和云端存储，固定业务服务名单已移除。 */
@@ -98,6 +98,7 @@ root.querySelector('button').onclick = () => {
 
 /** 复制给 AI 的完整开发规范：说明运行边界、CSS/JS/HTML 位置与全部 UserScript API。 */
 export const SCRIPT_AI_PROMPT=`xTab 自定义脚本组件开发文档
+在线文档（可提供给 AI）：https://www.ycwlsoft.com/products/xtab-widget-doc
 
 一、概述
 自定义脚本组件把一段 JavaScript 运行在独立沙箱中，用 HTML/CSS/JS 绘制一张桌面卡片。一个组件就是一个 JavaScript 文件（最长 50,000 字符），没有单独的 HTML/CSS 文件，也不能引入外部依赖。
@@ -152,7 +153,7 @@ export const SCRIPT_AI_PROMPT=`xTab 自定义脚本组件开发文档
 
 六、本地存储
 - 每个组件独立存储，互不影响，并随桌面配置保存、同步。
-- 总容量 256 KiB（按 UTF-8 计算），键和值都计入容量；整份桌面快照上限为 1 MiB，请为其他组件留出空间。
+- 总容量 1 MiB（按 UTF-8 计算），键和值都计入容量；整份桌面快照上限为 4 MiB，请为其他组件留出空间。
 - 只支持 JSON 数据：对象、数组、字符串、有限数字、布尔、null；不允许 NaN、Infinity、函数、undefined、Symbol。
 - 嵌套不超过 12 层；对象字段不超过 300 个；数组不超过 1000 项。
 - 禁止键名：__proto__、prototype、constructor、token、accessToken、refreshToken、password、smsCode、authorization。
@@ -191,7 +192,7 @@ export const SCRIPT_AI_PROMPT=`xTab 自定义脚本组件开发文档
 八、云端存储（GM_cloudStorage）
 - 只有登录用户可用；未登录会抛出“请先登录账号后再使用云端存储”。
 - 数据按“登录用户 + 当前组件实例”隔离，其他组件和其他账号读不到。
-- 单组件总容量 5 MiB（按 UTF-8 计算），键和值都计入容量。
+- 单组件总容量 50 MiB（按 UTF-8 计算），键和值都计入容量。
 - 只支持 JSON 数据：对象、数组、字符串、有限数字、布尔、null；不能存函数、undefined、Symbol、NaN、Infinity。
 - 键为 1–128 字符，不含控制字符；禁止 __proto__、prototype、constructor。
 - 嵌套不超过 32 层；单个对象字段或数组项目不超过 10,000。

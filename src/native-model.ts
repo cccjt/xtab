@@ -56,7 +56,7 @@ export function createBootstrapDesktop(): Desktop {
 function walk(value: unknown, key = '', depth = 0): void {
   if (depth > 25) throw Error('桌面嵌套过深')
   if (typeof value === 'string') {
-    if (value.length > 200000) throw Error('桌面文本过长')
+    if (value.length > 1048576) throw Error('桌面文本过长')
     if (
       /^(?:src|url|href|iframeSrc|thumb|bgColor)$/i.test(key) &&
       /^\s*(?:javascript|vbscript|file):/i.test(value.replace(/[\u0000-\u0020\u007f]/g, ''))
@@ -97,7 +97,7 @@ export function validateDesktop(input: unknown): Desktop {
   if (Number(value.schemaVersion) === 1) return migrateLegacy(input)
   if (value.schemaVersion !== 2 || Object.keys(value).sort().join(',') !== 'baseConfig,navConfig,notes,schemaVersion,storage')
     throw Error('桌面版本或字段无效')
-  if (new TextEncoder().encode(JSON.stringify(value)).length > 1048576) throw Error('桌面不能超过 1 MiB')
+  if (new TextEncoder().encode(JSON.stringify(value)).length > 4194304) throw Error('桌面不能超过 4 MiB')
   walk(value)
   if (
     !value.baseConfig ||

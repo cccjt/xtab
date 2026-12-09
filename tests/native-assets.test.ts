@@ -43,7 +43,7 @@ it('原生存储接收快捷链接键，拒绝无关键和超额写入', () => {
   expect(vm.runInContext("local.getItem('apps')", scope)).toBe('[]')
   expect(vm.runInContext("local.getItem('unrelated')", scope)).toBeNull()
   expect(messages).toHaveLength(1)
-  expect(() => vm.runInContext("local.setItem('newtab:large','x'.repeat(262144))", scope)).toThrow()
+  expect(() => vm.runInContext("local.setItem('newtab:large','x'.repeat(1048577))", scope)).toThrow()
   expect(vm.runInContext("local.getItem('newtab:large')", scope)).toBeNull()
 })
 // 原生滚动条只在视觉上隐藏，滚动仍由原有 overflow 处理；内置组件的浮动滑块脚本不在此规则内。
