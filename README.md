@@ -27,9 +27,9 @@ pnpm format:check
 
 - 原版壁纸、字体、六个分组、搜索、时钟、混合尺寸网格、文件夹、右键菜单与拖拽均保留；单图标可调整宽/高跨度，主题外观在“桌面外观”设置首位。
 - 33 个固定原生组件覆盖参考站 26 类与 7 个独有组件；卡片详情与右键编辑走组件自身设置。旧桌面自动迁移分组、网站、便签和待办并保留原数据；无法等价转换的旧脚本保留实例。
-- 自定义脚本支持 `root`、`GM_addStyle(css)`、`GM_getValue` / `GM_setValue` / `GM_deleteValue`、`GM_fetch(url, options)`、`GM_cloudStorage` 和 `GM_openURL(url)`；源码最多 50,000 字符，本地存储 1 MiB，登录用户的云端存储按“账号 + 组件”隔离、单组件 50 MiB（整份桌面快照 4 MiB）。脚本运行在 Manifest sandbox 的独立 iframe，无同源权限、禁直接 fetch/XHR；网络与云端数据分别经自有代理和云存储接口访问，不是完整油猴环境。
+- 自定义脚本支持 `root`、`GM_addStyle(css)`、`GM_getValue` / `GM_setValue` / `GM_deleteValue`、`GM_fetch(url, options)`、`GM_cloudStorage` 和 `GM_openURL(url)`；源码最多 50,000 字符，本地存储 1 MiB，登录用户的云端存储按“账号 + 组件”隔离、单组件 50 MiB（整份桌面快照 4 MiB）。脚本运行在 Manifest sandbox 的独立 iframe，无同源权限、禁直接 fetch/XHR；网络与云端数据分别经自有代理和云存储接口访问。
 - 组件开发文档（可直接提供给 AI）：https://www.ycwlsoft.com/products/xtab-widget-doc，覆盖全部 GM API、参数、存储额度与复杂组件示例。
-- 自定义脚本文档优化稿：[开发文档（待确认）](docs/custom-script-development.md)。确认后再同步编辑器与官网，当前运行行为保持不变。
+- 自定义脚本文档优化稿：[开发文档（待确认）](docs/custom-script-development.md)，含拟新增的在线库加载方法 `GM_loadLibrary(url)`。确认后再实现并同步编辑器与官网，当前运行行为保持不变。
 - 天气：本地缓存与后端缓存均为 2 小时；卡片挂载且非预览时按剩余时间自动刷新，失败 10 分钟后重试，卸载后不再建定时器；详情页 2 小时内点刷新只提示“数据已是最新”，不重复请求；切城、自动定位与显式刷新仍即时取数。
 - 壁纸已接入必应每日图和 Wallhaven 公开 SFW 榜单；登录后自定义壁纸上传与收藏走自有后端并跨设备同步，访客仅存本机，纯色壁纸本地生成。官方壁纸与 Deepin 无可用数据源，动态壁纸入口保留并标注“暂未接入”。
 - 搜索引擎可自定义，添加弹窗会列出已添加项并对缺失图标提供本地回退；网页版右上角显示官网、源码仓库及 Chrome / Firefox / Edge 下载入口。
