@@ -101,6 +101,18 @@ it('关闭自动换行时按总占格缩进最大宽度，低于 24px 保底并�
   expect(parseFloat(overflow.width)).toBeGreaterThan(1000)
   expect(h.singleRowMetrics({ columns: 0, width: 1000, size: 60 })).toBeNull()
 })
+it('换行模式下窄屏图标最小缩放到 0.72，比原版 0.8 小 10%', () => {
+  const expected = {
+    'public/itab/chunks/globStorageState-Ci2MglOw.js': 'e<.72&&(e=.72)',
+    'public/itab/chunks/App-uYcCyvUX.js': 'a<.72&&(a=.72)',
+    'public/itab/chunks/staleAssetReload.lazy-CpYZwQoa.js': 't<.72&&(t=.72)',
+  }
+  for (const [file, snippet] of Object.entries(expected)) {
+    const source = fs.readFileSync(file, 'utf8')
+    expect(source).toContain(snippet)
+    expect(source).not.toContain(snippet.replaceAll('.72', '.8'))
+  }
+})
 it('交付的图标页包含自动换行开关，网格指标暴露开关状态', () => {
   const settings = fs.readFileSync('public/itab/chunks/icon-settings.js', 'utf8')
   expect(settings).toContain('自动换行')

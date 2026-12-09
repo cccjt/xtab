@@ -248,6 +248,14 @@ await patch(
   'e.pos instanceof R||se(e);const i=e.pos.clone()',
   'e.pos instanceof R||se(e);const xtabSize=ne(e.size);e.pos.setSize(xtabSize.w,xtabSize.h);const i=e.pos.clone()',
 )
+// 换行模式下窗口变窄时图标最小缩放到 0.72，比原版 0.8 再小 10%。
+for (const [name, from, to] of [
+  ['globStorageState-Ci2MglOw.js', 'e<.8&&(e=.8)', 'e<.72&&(e=.72)'],
+  ['App-uYcCyvUX.js', 'a<.8&&(a=.8)', 'a<.72&&(a=.72)'],
+  ['staleAssetReload.lazy-CpYZwQoa.js', 't<.8&&(t=.8)', 't<.72&&(t=.72)'],
+]) {
+  await patch(name, from, to)
+}
 await patch(
   'main-Cup55hnY.js',
   'const __vite__mapDeps=',
