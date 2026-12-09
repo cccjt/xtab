@@ -77,6 +77,37 @@ it('文件夹子图标按自身跨度和桌面图标尺寸排版，不使用父�
   expect(h.folderPreviewMetrics('4x6', 60)).toEqual(h.folderPreviewMetrics('2x2', 60))
   expect(h.folderPreviewMetrics('1x1', 60).cell).toBeLessThan(30)
 })
+it('关闭自动换行时按总占格缩进最大宽度，低于 24px 保底并允许溢出滚动', () => {
+  const h = helpers()
+  // 单行总占格较少时保持原图标尺寸，只把列数收敛为总占格。
+  expect(h.singleRowMetrics({ columns: 10, width: 1000, size: 60, gapX: 30, gapY: 20, radius: 18 })).toEqual({
+    column: 10,
+    radius: 18,
+    size: 60,
+    x: 30,
+    y: 20,
+    width: '870px',
+    gridTemplateColumns: 'repeat(10, 60px)',
+    gridAutoRows: '60px',
+  })
+  // 图标较多时按可用宽度等比缩小尺寸、间距和圆角。
+  const fitted = h.singleRowMetrics({ columns: 30, width: 1200, size: 60, gapX: 30, gapY: 20, radius: 18 })
+  expect(fitted.size).toBeLessThan(60)
+  expect(fitted.size).toBeGreaterThanOrEqual(24)
+  expect(parseFloat(fitted.width)).toBeLessThanOrEqual(1200)
+  // 缩到 24px 仍放不下时保留最小尺寸，由容器横向滚动承接。
+  const overflow = h.singleRowMetrics({ columns: 100, width: 1000, size: 60, gapX: 30, gapY: 20, radius: 18 })
+  expect(overflow.size).toBe(24)
+  expect(parseFloat(overflow.width)).toBeGreaterThan(1000)
+  expect(h.singleRowMetrics({ columns: 0, width: 1000, size: 60 })).toBeNull()
+})
+it('交付的图标页包含自动换行开关，网格指标暴露开关状态', () => {
+  const settings = fs.readFileSync('public/itab/chunks/icon-settings.js', 'utf8')
+  expect(settings).toContain('自动换行')
+  expect(settings).toContain('props.data.icon.autoWrap!==false')
+  const storage = fs.readFileSync('public/itab/chunks/globStorageState-Ci2MglOw.js', 'utf8')
+  expect(storage).toContain('autoWrap:t.autoWrap!==false')
+})
 it('展开文件夹按子项独立尺寸排版，宽度收进容器但不改变保存值', () => {
   const h = helpers(),
     grid = { size: 60, x: 20, y: 30 }

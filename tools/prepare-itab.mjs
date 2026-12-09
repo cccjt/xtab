@@ -26,6 +26,7 @@ import vm from 'node:vm'
 import { sanitizeNetwork } from './sanitize-itab-network.mjs'
 import { patchGridDrag } from './patch-grid-drag.mjs'
 import { patchIconSettings } from './patch-icon-settings.mjs'
+import { patchIconAutoWrap } from './patch-icon-autowrap.mjs'
 import { patchDesktopMenu } from './patch-desktop-menu.mjs'
 import { patchItabHistory } from './patch-itab-history.mjs'
 import { patchFolderPreview } from './patch-folder-preview.mjs'
@@ -393,6 +394,7 @@ await patch(
 await import('./prepare-native-widgets.mjs')
 await patchGridDrag(target)
 await patchIconSettings(target)
+await patchIconAutoWrap(target)
 await patchDesktopMenu(target)
 // 内置页面图标改由宿主面板打开，保留原版其余跳转逻辑。
 await patchItabHistory(target)

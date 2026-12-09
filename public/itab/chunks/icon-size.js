@@ -42,6 +42,17 @@ export function changeLayoutBound(bounds,edge,axis,value,limits){
  const next=layoutBounds(bounds,limits);next[edge][axis]=Math.max(1,Math.min(limits[axis],Math.floor(value)||1));
  if(edge==='min')next.max[axis]=Math.max(next.max[axis],next.min[axis]);else next.min[axis]=Math.min(next.min[axis],next.max[axis]);return next;
 }
+/** 关闭自动换行时按分组总占格把图标等比缩进最大宽度；低于 24px 保留最小值交给横向滚动。 */
+export function singleRowMetrics({columns,width,size,gapX,gapY,radius,min=24}){
+ if(!(columns>0)||!(width>0)||!(size>0))return null;
+ const gapRatio=Math.max(0,gapX||0)/size;
+ let next=Math.max(min,Math.min(size,Math.floor(width/(columns+gapRatio*Math.max(columns-1,0)))));
+ let ratio=next/size,gap=Math.max(0,Math.round((gapX||0)*ratio));
+ // 间距圆整后单行宽度可能多出几像素，逐个收紧尺寸直到落回可用宽度。
+ while(next>min&&next*columns+gap*(columns-1)>width){next-=1;ratio=next/size;gap=Math.max(0,Math.round((gapX||0)*ratio));}
+ return {column:columns,radius:Math.max(0,Math.round((radius||0)*ratio)),size:next,x:gap,y:Math.max(0,Math.round((gapY||0)*ratio)),width:next*columns+gap*(columns-1)+'px',gridTemplateColumns:`repeat(${columns}, ${next}px)`,gridAutoRows:`${next}px`};
+}
+
 /** 添加表单与右键滑块使用同一个实际网格测量口径。 */
 export function measureSizeLimits(grid){
  const scroll=[...document.querySelectorAll('.icon-grid-scroll')].find(el=>el.getBoundingClientRect().width>0&&el.getBoundingClientRect().height>0);

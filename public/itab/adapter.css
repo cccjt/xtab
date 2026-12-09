@@ -76,6 +76,12 @@ html.el-popup-parent--hidden,body.el-popup-parent--hidden{padding-right:0!import
 .xtab-selection-toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:10035;display:flex;align-items:center;gap:16px;padding:12px 16px;border-radius:10px;background:#20272ff2;color:#fff;box-shadow:0 4px 20px #0003;font-size:13px}
 .xtab-selection-toast button{border:0;background:none;color:#69b8ff;cursor:pointer;white-space:nowrap}.xtab-selection-toast button:last-child{color:#fff9}
 
+/* 关闭自动换行后图标排成一行，超出容器时允许横向滚动查看。 */
+.icon-grid-scroll.xtab-no-wrap{overflow-x:auto!important}
+/* 文件夹预览单元跟随缩放后的桌面图标尺寸，避免内部图标溢出被裁切。 */
+.icon-grid-scroll.xtab-no-wrap .xtab-folder-preview.is-compact{--xtab-folder-cell:calc(var(--icon-size) * .32)!important;--xtab-folder-gap:calc(var(--icon-size) * .06)!important;--xtab-folder-padding:calc(var(--icon-size) * .1)!important}
+.icon-grid-scroll.xtab-no-wrap .xtab-folder-preview:not(.is-compact){--xtab-folder-cell:var(--icon-size)!important;--xtab-folder-gap:6px!important;--xtab-folder-padding:calc(var(--icon-size) * .13)!important}
+
 /* 将图片与其配置底色整体裁切，避免圆角处分别抗锯齿产生浅色边线。 */
 .app-item .app-item-icon>img.app-item-img{clip-path:inset(0 round var(--icon-radius))}
 
