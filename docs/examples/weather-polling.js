@@ -51,7 +51,8 @@ if (!WEATHER_URL) {
   weatherNode.textContent = '正在读取天气…';
   statusNode.textContent = '优先读取本地缓存';
 
-  // 初始化时只注册一次，渲染和详情切换均不创建新任务。
+  // 向框架调度器注册一次；框架按系统时间恢复持久化的 nextRunAt。
+  // 重开浏览器不从头倒计时，渲染和详情切换不注册新任务，无需自建计时器。
   const task = GM_poll({
     key: 'weather:hangzhou:celsius:v1',
     interval: 2 * 60 * 60 * 1000,
@@ -89,5 +90,5 @@ if (!WEATHER_URL) {
   root.querySelector('[data-refresh]').addEventListener('click', () => { void refresh(false); });
   root.querySelector('[data-force]').addEventListener('click', () => { void refresh(true); });
   buttons.forEach(button => { button.disabled = false; });
-  // 若主动拆除本界面，先调用 task.stop()；组件停止运行时宿主自动停止任务。
+  // 主动拆除界面时调用 task.stop()；宿主停止任务后保留缓存和 nextRunAt，供下次恢复。
 }
