@@ -40,6 +40,17 @@ export async function patchItabNotes(target) {
   let dialog = await fs.readFile(content, 'utf8')
   dialog = dialog.replace('import W from"./tiptap-iMnSy1eP.js"', 'import W from"./notes-editor.js"')
   await fs.writeFile(content, dialog)
+  // 左侧列表标题项减小圆角，正文内容区收紧内外边距。
+  const dialogCss = path.join(target, 'assets/Content-BBz1DjTU.css')
+  let css = await fs.readFile(dialogCss, 'utf8')
+  css = css.replaceAll('border-radius:16px', 'border-radius:8px')
+  const contentCss =
+    '/* 备忘录正文内容区收紧内外边距，正文与标题左缘基本对齐。 */\n' +
+    '.xtab-notes-editor-body{padding:8px 46px 8px 12px}\n' +
+    '.xtab-notes-editor-body .tiptap.ProseMirror{padding:8px 12px 8px 0}\n' +
+    '.xtab-notes-editor-body .tiptap.ProseMirror>*{margin-left:8px}'
+  if (!css.includes('.xtab-notes-editor-body{padding:8px 46px 8px 12px}')) css = css.trimEnd() + '\n' + contentCss + '\n'
+  await fs.writeFile(dialogCss, css)
   // 仅开放菜单所需排版命令，沿用原版选区与撤销栈。
   if (!code.includes('applyFormat:(command,arg)=>')) {
     const anchor = 't({getHTML:'

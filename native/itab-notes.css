@@ -1,3 +1,10 @@
+/* 左侧备忘录列表项减小圆角，与整体页面的直角风格一致。 */
+.app-notes .notes-tabs .notes-tabs-body .notes-tabs-item:hover,.app-notes .notes-tabs .notes-tabs-body .notes-tabs-item.active{border-radius:8px!important}
+/* 正文内容区收紧内外边距，正文与标题左缘基本对齐。 */
+.xtab-notes-editor-body{padding:8px 46px 8px 12px}
+.xtab-notes-editor-body .tiptap.ProseMirror{padding:8px 12px 8px 0}
+.xtab-notes-editor-body .tiptap.ProseMirror>*{margin-left:8px}
+
 /* 源码按钮悬浮于右上角，不占正文行高。 */
 .xtab-notes-editor{position:relative;min-height:350px;height:100%;padding:0!important}
 .xtab-notes-source-toggle{position:absolute;right:12px;top:8px;z-index:3;display:flex;align-items:center;justify-content:center;width:28px;height:28px;border:0;border-radius:6px;color:var(--d-label-2,#888);background:var(--d-card-bg-color,#fff);cursor:pointer}
