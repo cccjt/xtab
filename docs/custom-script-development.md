@@ -47,19 +47,18 @@
 
 ### 存储
 
-| 方法 | 返回值与行为 |
-| --- | --- |
-| `GM_getValue(key, fallback = null)` | 同步读取本组件的本地值；存在时返回 JSON 深拷贝，缺失时直接返回 fallback |
-| `GM_setValue(key, value)` | 同步更新本地状态并通知宿主保存，返回 `undefined` |
-| `GM_deleteValue(key)` | 删除本地键，返回 `undefined`；键不存在时无操作 |
-| `GM_cloudStorage.getItem(key)` | `Promise<JSONValue>`；读取云端值，缺失返回 null |
-| `GM_cloudStorage.setItem(key, value)` | `Promise<void>`；写入云端值 |
-| `GM_cloudStorage.removeItem(key)` | `Promise<void>`；删除云端键 |
-| `GM_cloudStorage.keys()` | `Promise<string[]>`；列出云端键 |
+本地存储使用 `GM_storage`，云端存储使用 `GM_cloudStorage`。两者的方法、参数和返回值一致，均通过 `await` 调用。
+
+| 本地方法 | 云端方法 | 返回值与行为 |
+| --- | --- | --- |
+| `GM_storage.getItem(key)` | `GM_cloudStorage.getItem(key)` | `Promise<JSONValue>`；读取数据副本，缺失返回 null |
+| `GM_storage.setItem(key, value)` | `GM_cloudStorage.setItem(key, value)` | `Promise<void>`；保存数据 |
+| `GM_storage.removeItem(key)` | `GM_cloudStorage.removeItem(key)` | `Promise<void>`；删除键，键不存在时无操作 |
+| `GM_storage.keys()` | `GM_cloudStorage.keys()` | `Promise<string[]>`；列出键，不保证顺序 |
 
 键使用字符串，值使用普通 JSON：null、布尔、有限数字、字符串、数组或普通对象，不包含函数、循环引用、BigInt 或 Vue 响应式代理。不同组件实例的数据相互隔离，改名不改变数据归属。
 
-本地写入校验失败时同步抛错；成功返回不代表磁盘写入或桌面同步完成，后续保存失败由宿主显示。云端存储需要登录，按账号和组件实例隔离，写入成功表示服务端已完成操作；同一键后写覆盖，不自动合并。异步失败通过 Promise 拒绝反馈。
+`GM_storage` 无需登录，写入或删除完成表示宿主的本地存储操作已成功，不代表桌面云同步完成；预览中只完成临时副本操作。`GM_cloudStorage` 需要登录，按账号和组件实例隔离，写入或删除完成表示服务端已完成操作。同一键后写覆盖，不自动合并；参数、读取、保存等失败均拒绝 Promise，使用 `try/catch` 处理，保存失败保留原数据。读取结果修改后须显式写回；需要区分已保存的 null 和缺失键时，可用 `keys()` 检查。
 
 ### 网络与在线库
 
@@ -135,7 +134,7 @@
 // @require vue3
 // ==/UserScript==
 
-const { createApp, ref, computed, onBeforeUnmount } = Vue;
+const { createApp, ref, computed, onMounted, onBeforeUnmount } = Vue;
 
 GM_addStyle(`
   #root { height:100%; overflow:hidden; color:#183153; background:#edf5ff;
@@ -181,11 +180,23 @@ const samples = {
 
 const app = createApp({
   setup() {
-    const saved = GM_getValue('weather.city', '杭州');
-    const city = ref(typeof saved === 'string' && Object.hasOwn(samples, saved) ? saved : '杭州');
+    const city = ref('杭州');
     const weather = computed(() => samples[city.value]);
     const view = ref(GM_info.view);
     const error = ref('');
+    const busy = ref(true);
+
+    // 先显示界面，再异步读取本地设置。
+    onMounted(async () => {
+      try {
+        const saved = await GM_storage.getItem('weather.city');
+        if (typeof saved === 'string' && Object.hasOwn(samples, saved)) city.value = saved;
+      } catch (reason) {
+        error.value = '读取城市失败：' + (reason instanceof Error ? reason.message : '请重试');
+      } finally {
+        busy.value = false;
+      }
+    });
 
     // 宿主关闭按钮、遮罩和 Esc 也通过同一个通知更新界面。
     const stop = GM_onViewChange((nextView) => { view.value = nextView; });
@@ -201,16 +212,20 @@ const app = createApp({
       }
     }
 
-    function changeCity(nextCity) {
+    async function changeCity(nextCity) {
+      if (busy.value) return;
+      busy.value = true;
+      error.value = '';
       try {
-        GM_setValue('weather.city', nextCity);
+        await GM_storage.setItem('weather.city', nextCity);
         city.value = nextCity;
-        error.value = '';
       } catch (reason) {
         error.value = reason instanceof Error ? reason.message : '城市保存失败';
+      } finally {
+        busy.value = false;
       }
     }
-    return { city, weather, view, error, changeCity, changeView };
+    return { city, weather, view, error, busy, changeCity, changeView };
   },
   template: `
     <section class="weather">
@@ -222,14 +237,15 @@ const app = createApp({
         <span class="card-extra">湿度 {{ weather.humidity }}% · {{ weather.wind }}</span>
         <span class="card-forecast">今天 {{ weather.days[0].low }}～{{ weather.days[0].high }}°C</span>
         <small class="hint">演示数据 · 点击查看详情</small>
+        <small v-if="busy" class="hint" role="status">正在处理城市设置…</small>
         <small v-if="error" class="error" role="alert">{{ error }}</small>
       </button>
       <article v-else class="detail">
         <h2>{{ city }}天气</h2>
         <p>演示数据，不代表实时天气。</p>
         <div class="cities" aria-label="切换城市">
-          <button type="button" :aria-pressed="city === '杭州'" @click="changeCity('杭州')">杭州</button>
-          <button type="button" :aria-pressed="city === '北京'" @click="changeCity('北京')">北京</button>
+          <button type="button" :disabled="busy" :aria-pressed="city === '杭州'" @click="changeCity('杭州')">杭州</button>
+          <button type="button" :disabled="busy" :aria-pressed="city === '北京'" @click="changeCity('北京')">北京</button>
         </div>
         <p class="temperature">{{ weather.temp }}°C · {{ weather.condition }}</p>
         <div class="metrics">
@@ -243,6 +259,7 @@ const app = createApp({
             <td>{{ day.day }}</td><td>{{ day.low }}°C</td><td>{{ day.high }}°C</td>
           </tr></tbody>
         </table>
+        <p v-if="busy" role="status">正在处理城市设置…</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <button type="button" @click="changeView('card')">返回卡片</button>
       </article>
