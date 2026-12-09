@@ -20,7 +20,7 @@ it('网址只允许普通 http/https，不接受脚本、凭据或控制字符',
 it('组件存储拒绝危险键和超额数据，保留普通 JSON', () => {
   const m = model()
   expect(m.widgetStorage({ count: 2 })).toEqual({ count: 2 })
-  for (const data of [JSON.parse('{"__proto__":1}'), { data: 'x'.repeat(17000) }, ['bad']]) expect(() => m.widgetStorage(data)).toThrow()
+  for (const data of [JSON.parse('{"__proto__":1}'), { data: 'x'.repeat(262145) }, ['bad']]) expect(() => m.widgetStorage(data)).toThrow()
 })
 it('消息限定实际子窗口、运行 ID、无同源权限及已知动作', () => {
   const m = model(),
@@ -141,7 +141,7 @@ it('真实运行页同步拒绝超额中文与非法字段，拒绝后旧值保�
       type: 'xtab-script:init',
       run: 'limits',
       storage: { title: '旧值' },
-      code: 'let failed=0;for(const value of [{title:"中".repeat(6000)},{password:"secret"}]){try{GM_setValue("draft",value)}catch{failed++}}root.textContent=failed+":"+GM_getValue("title");',
+      code: 'let failed=0;for(const value of [{title:"中".repeat(90000)},{password:"secret"}]){try{GM_setValue("draft",value)}catch{failed++}}root.textContent=failed+":"+GM_getValue("title");',
     },
   })
   expect(root.textContent).toBe('2:旧值')

@@ -4,7 +4,7 @@ export function websiteUrl(value){
  const url=new URL(/^[a-z][a-z\d+.-]*:/i.test(raw)?raw:'https://'+raw);
  if(!['http:','https:'].includes(url.protocol)||url.username||url.password||!url.hostname)throw Error('只支持不含账号密码的 http / https 网址');return url.href;
 }
-/** 独立存储限额 16 KiB，禁止原型键、非 JSON 数值和过深对象。 */
+/** 独立存储限额 256 KiB，禁止原型键、非 JSON 数值和过深对象。 */
 export function widgetStorage(value){
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('组件存储必须为对象');
  // 与桌面快照的通用字段规则保持兼容，拒绝后保留旧存储。
@@ -21,7 +21,7 @@ export function widgetStorage(value){
   const entries=Object.entries(item);if(entries.length>300)throw Error('组件存储字段过多');
   for(const [field,entry] of entries){if(/^(?:__proto__|prototype|constructor|token|accessToken|refreshToken|password|smsCode|authorization)$/i.test(field))throw Error('存储不能包含凭据或危险字段');check(entry,field,depth+1);}
  }
- check(value);const json=JSON.stringify(value);if(new TextEncoder().encode(json).length>16384)throw Error('组件存储不能超过 16 KiB');return JSON.parse(json);
+ check(value);const json=JSON.stringify(value);if(new TextEncoder().encode(json).length>262144)throw Error('组件存储不能超过 256 KiB');return JSON.parse(json);
 }
 /** 只接收当前沙箱的已知消息，旧实例及其他窗口不能写入组件。 */
 export function scriptMessage(event,source,run){return !!source&&event.source===source&&event.origin==='null'&&event.data?.run===run&&['xtab-script:store','xtab-script:error','xtab-script:ready','xtab-script:context','xtab-script:service','xtab-script:open'].includes(event.data?.type);}
@@ -103,7 +103,7 @@ export const SCRIPT_AI_PROMPT=`xTab 自定义脚本组件开发文档
 
 六、本地存储
 - 每个组件独立存储，互不影响，并随桌面配置保存、同步。
-- 总容量 16 KiB（按 UTF-8 计算），键和值都计入容量。
+- 总容量 256 KiB（按 UTF-8 计算），键和值都计入容量；整份桌面快照上限为 1 MiB，请为其他组件留出空间。
 - 只支持 JSON 数据：对象、数组、字符串、有限数字、布尔、null；不允许 NaN、Infinity、函数、undefined、Symbol。
 - 嵌套不超过 12 层；对象字段不超过 300 个；数组不超过 1000 项。
 - 禁止键名：__proto__、prototype、constructor、token、accessToken、refreshToken、password、smsCode、authorization。

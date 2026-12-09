@@ -166,10 +166,10 @@ it('新增便签持久化后可继续编辑；容量不足保留编辑内容且�
   expect(reloaded.stores['note:' + r.stores.addedNotes[0].id].contentPatches.at(-1).insert).toBe('第二段')
   const full = await run('notes')
   full.button('+').onclick!()
-  full.field('便签正文').value = 'x'.repeat(20000)
+  full.field('便签正文').value = 'x'.repeat(262145)
   full.button('保存').onclick!()
   expect(full.stores).toEqual({})
-  expect(full.field('便签正文').value).toHaveLength(20000)
+  expect(full.field('便签正文').value).toHaveLength(262145)
   expect(full.all().some((n) => n.attributes.role === 'alert')).toBe(true)
 })
 

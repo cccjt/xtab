@@ -17,7 +17,7 @@ function widgetStorage(value){
   const entries=Object.entries(item);if(entries.length>300)throw Error('组件存储字段过多');
   for(const [field,entry] of entries){if(/^(?:__proto__|prototype|constructor|token|accessToken|refreshToken|password|smsCode|authorization)$/i.test(field))throw Error('存储不能包含凭据或危险字段');check(entry,field,depth+1);}
  }
- check(value);const json=JSON.stringify(value);if(new TextEncoder().encode(json).length>16384)throw Error('组件存储不能超过 16 KiB');return JSON.parse(json);
+ check(value);const json=JSON.stringify(value);if(new TextEncoder().encode(json).length>262144)throw Error('组件存储不能超过 256 KiB');return JSON.parse(json);
 }
 
  let started=false,run='',data={};

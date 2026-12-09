@@ -191,27 +191,29 @@ it('书签导入去重并拒绝危险协议，非锚点 HTML 不进入 DOM', asy
   r.field('搜索书签').oninput!()
   expect(r.all().some((n) => n.textContent === '没有匹配的书签')).toBe(true)
 })
-it('总容量超出 16 KiB 时不覆盖书架或词库的已保存数据', async () => {
-  const r = await run('pandaBooks')
-  const upload = async (name: string) => {
-    r.field('导入 TXT').files = [{ name, size: 9000, text: async () => '文'.repeat(3000) }]
-    await r.field('导入 TXT').onchange!()
-  }
-  await upload('first.txt')
-  const before = JSON.stringify(r.stores)
-  await upload('second.txt')
-  expect(JSON.stringify(r.stores)).toBe(before)
-  expect(r.all().some((n) => n.textContent.includes('16 KiB'))).toBe(true)
-  r.button('first').onclick!()
-  expect(r.all().some((n) => n.textContent.startsWith('文文文'))).toBe(true)
+it('组件存储上限提升后，超过 16 KiB 的词库仍能正常保存', async () => {
   const words = await run('pandaWords')
   words.button('词库').onclick!()
   words.field('自定义词库').value = Array(100)
     .fill('vocabulary | ' + '释'.repeat(100))
     .join('\n')
   words.button('保存词库').onclick!()
-  expect(words.stores.state).toBeUndefined()
-  expect(words.all().some((n) => n.textContent.includes('16 KiB'))).toBe(true)
+  expect(words.stores.state.words).toHaveLength(100)
+  expect(words.stores.state.words[0][1]).toBe('释'.repeat(100))
+})
+it('超过 256 KiB 时拒绝写入并保留已保存的书架数据', async () => {
+  const big = { state: { books: [{ id: 'big', name: 'big.txt', text: '文'.repeat(90000), page: 0 }] } }
+  const r = await run('pandaBooks', big)
+  const upload = async (name: string) => {
+    r.field('导入 TXT').files = [{ name, size: 9000, text: async () => '文'.repeat(3000) }]
+    await r.field('导入 TXT').onchange!()
+  }
+  const before = JSON.stringify(r.stores)
+  await upload('first.txt')
+  expect(JSON.stringify(r.stores)).toBe(before)
+  expect(r.all().some((n) => n.textContent.includes('256 KiB'))).toBe(true)
+  r.button('big.txt').onclick!()
+  expect(r.all().some((n) => n.textContent.startsWith('文文文'))).toBe(true)
 })
 it('五子棋 AI 优先完成五连、其次阻挡；刷新与失败保存保留旧局面', async () => {
   const win = await run('pandaBoard', { state: { history: [0, 9, 1, 10, 2, 11, 30, 12] } })
