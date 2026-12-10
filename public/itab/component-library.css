@@ -73,6 +73,8 @@
 .xtab-url-field{display:flex;flex-direction:column;gap:6px;font-size:13px;margin-bottom:14px}.xtab-url-field:last-child{margin-bottom:0}
 .xtab-url-field>span,.xtab-url-colors>span{opacity:.75}.xtab-url-input{display:flex;align-items:center;gap:8px;border-radius:14px;background:rgba(var(--alpha-bg,255,255,255),.4);padding:0 10px;min-height:34px}
 .xtab-url-input>svg{flex:none;opacity:.45}.xtab-url-input input{min-width:0;width:100%;border:0;background:none;color:inherit;padding:7px 0;outline-offset:2px}.xtab-url-input input::placeholder{color:inherit;opacity:.35}
+/* 固定协议与可编辑网址紧邻，窄屏时优先压缩输入区域。 */
+.xtab-url-input>.xtab-url-prefix{flex:none;opacity:.65;margin-right:-8px;user-select:none}
 .xtab-url-input:focus-within{box-shadow:0 0 0 2px #1890ff88}.xtab-library .xtab-url-input input:focus-visible{outline:none}
 .xtab-url-input button{flex:none;background:none;border:0;color:inherit;padding:6px 0 6px 8px;font-size:12px;white-space:nowrap}
 .xtab-url-tiles{display:flex;align-items:flex-start;gap:10px;margin-bottom:16px}.xtab-url-tile{display:flex;flex-direction:column;align-items:center;gap:7px;border:0;background:none;color:inherit;padding:0;font-size:12px!important}

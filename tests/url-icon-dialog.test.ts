@@ -20,6 +20,7 @@ function dialog(item?: any) {
     document: { activeElement: null },
     URL,
     crypto,
+    AbortController,
     IconX: 'x',
     IconLink: 'link',
     IconPencil: 'pencil',
@@ -97,4 +98,25 @@ it('编辑现有图标保留 ID、位置与尺寸，非法网址不能保存', a
   await d.click('保存')
   expect(item).toMatchObject({ id: 'existing', name: '新名', url: 'https://new.example/', size: '2x2', pos: { x: 3, y: 4 }, type: 'icon' })
   expect(d.saved).toHaveLength(1)
+})
+
+it.each(['http://163.com', 'https://163.com', 'HTTPS://163.com', 'https://http://163.com'])(
+  '网址框去除输入的协议并用固定 HTTPS 前缀保存：%s',
+  async (value) => {
+    const d = dialog()
+    d.field('网址', value)
+    expect(d.nodes().find((n) => n.props['aria-label'] === '网址').props.value).toBe('163.com')
+    expect(d.nodes().some((n) => n.type === 'span' && n.children === 'https://')).toBe(true)
+    d.field('名称', '网易')
+    await d.click('保存')
+    expect(d.saved[0].url).toBe('https://163.com/')
+  },
+)
+
+it('编辑已有网址时输入框不重复显示协议，获取图标后可保存', async () => {
+  const d = dialog({ url: 'https://163.com/', name: '' })
+  expect(d.nodes().find((n) => n.props['aria-label'] === '网址').props.value).toBe('163.com/')
+  await d.click('获取图标')
+  await d.click('保存')
+  expect(d.saved[0]).toMatchObject({ url: 'https://163.com/', type: 'icon', name: '网站标题' })
 })

@@ -14,7 +14,11 @@ export async function prepareIconImage(blob){
 
 // 复用宿主直连通道，不携带账号凭据；网页仍遵循目标站点的 CORS 策略。
 export async function fetchWebsiteIcon(value,signal){
- const url=websiteUrl(value),candidates=[new URL('/favicon.ico',url).href];let name='';
+ const url=websiteUrl(value),site=new URL(url),candidates=[new URL('/favicon.ico',url).href];let name='';
+ // 部分裸域会跳转到 HTTP 的 www 站点；补试其 HTTPS 图标，避免混合内容阻断。
+ if(!site.hostname.startsWith('www.')&&/\.[a-z]/i.test(site.hostname)){
+  const www=new URL('/favicon.ico',url);www.protocol='https:';www.hostname='www.'+site.hostname;candidates.push(www.href);
+ }
  async function request(target){
   if(signal.aborted)throw Error('已取消获取');const requestKey='url-icon:'+crypto.randomUUID();
   const abort=()=>{void window.__XTAB_SERVICE('scriptFetch',{action:'abort',requestKey}).catch(()=>{});};
@@ -25,8 +29,11 @@ export async function fetchWebsiteIcon(value,signal){
  try{
   const page=await request(url),html=new TextDecoder().decode(new Uint8Array(page.body)),doc=new DOMParser().parseFromString(html,'text/html');
   name=doc.querySelector('title')?.textContent?.trim().slice(0,40)||'';
-  for(const link of [...doc.querySelectorAll('link[rel]')].filter(link=>/^(?:shortcut )?icon$|^apple-touch-icon$/i.test(link.getAttribute('rel')||'')).slice(0,3)){
-   try{candidates.unshift(websiteUrl(new URL(link.getAttribute('href'),page.url||url).href));}catch{}
+  // 相对图标以最终页面地址解析；HTTPS 输入不随上游重定向降级到 HTTP。
+  const base=new URL(page.url||url);if(site.protocol==='https:')base.protocol='https:';
+  candidates.unshift(new URL('/favicon.ico',base).href);
+  for(const link of [...doc.querySelectorAll('link[rel]')].filter(link=>(link.getAttribute('rel')||'').split(/\s+/).some(rel=>/^(?:icon|apple-touch-icon(?:-precomposed)?)$/i.test(rel))).slice(0,3)){
+   try{const href=link.getAttribute('href');if(!href)continue;const icon=new URL(href,base);if(site.protocol==='https:'&&icon.protocol==='http:')icon.protocol='https:';candidates.unshift(websiteUrl(icon.href));}catch{}
   }
  }catch{if(signal.aborted)throw Error('已取消获取');}
  for(const target of [...new Set(candidates)]){
