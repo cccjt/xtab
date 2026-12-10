@@ -37,7 +37,6 @@
 .xtab-builtin-preview select{border:0;border-radius:10px;background:var(--add-card);font-size:11px;padding:2px 8px;color:inherit}
 /* 兼容旧模块缓存，悬停与聚焦都不显示组件工具条。 */
 .xtab-script-toolbar{display:none!important}
-.xtab-script-enabled{display:flex;align-items:center;gap:7px;margin-top:14px;font-size:12px;color:inherit}.xtab-script-enabled input{accent-color:var(--primary-color,#1890ff)}
 /* AI 提示词按钮与悬浮开发规范；浮层提升到弹窗之上，方便滚动查看。 */
 .xtab-pane-title button{cursor:pointer}.xtab-pane-title button.copied{color:#3fae6a}
 .xtab-prompt-popover{position:fixed;z-index:4100;overflow:auto;padding:12px 14px;border-radius:12px;border:1px solid #ffffff2e;background:#20272ff2;color:#fff;box-shadow:0 12px 32px #0005;backdrop-filter:blur(16px);font-size:12px;line-height:1.7}
