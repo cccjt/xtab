@@ -52,6 +52,7 @@ for (const name of [
   'script-scheduler.js',
   'script-widget.js',
   'add-dialog.js',
+  'code-scrollbars.js',
   'url-icon-dialog.js',
   'url-icon-image.js',
   'settings-dialog.js',

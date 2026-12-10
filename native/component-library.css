@@ -112,11 +112,11 @@
 .xtab-script-dialog .xtab-code-pane .xtab-pane-title{background:#202630;border-bottom:1px solid #ffffff08}
 .xtab-script-dialog .xtab-code-pane .xtab-pane-title button{color:#79bdff}
 /* 整体调整输入区高度，行号与文本保持同步；超出弹窗时由内容区滚动。 */
-.xtab-code-editor{display:flex;flex:none;height:clamp(180px,36vh,340px);min-height:160px;resize:vertical;overflow:hidden;padding-bottom:6px;box-sizing:border-box;color-scheme:dark}
+.xtab-code-editor{position:relative;display:flex;flex:none;height:clamp(180px,36vh,340px);min-height:160px;resize:vertical;overflow:hidden;padding-bottom:6px;box-sizing:border-box;color-scheme:dark}
 /* 行号列以略亮底色区分，缩短行号与首字符之间的距离。 */
 .xtab-code-gutter{flex:none;width:40px;overflow:hidden;background:#1b212a;color:#627084;text-align:right;user-select:none}
 .xtab-code-gutter pre{margin:0;padding:12px 6px 12px 0;font:12px/21px Consolas,'Courier New',monospace;white-space:pre}
-.xtab-script-dialog .xtab-code-pane textarea{flex:1;min-width:0;min-height:0;resize:none;background:#161b22;color:#d7dee8;caret-color:#fff;padding:12px 14px 12px 3px;font:12px/21px Consolas,'Courier New',monospace;white-space:pre;tab-size:2;scrollbar-width:thin;scrollbar-color:#485467 #161b22;color-scheme:dark}
+.xtab-script-dialog .xtab-code-pane textarea{flex:1;min-width:0;min-height:0;resize:none;background:#161b22;color:#d7dee8;caret-color:#fff;padding:12px 18px 18px 3px;font:12px/21px Consolas,'Courier New',monospace;white-space:pre;tab-size:2;overflow:auto;scrollbar-width:none;color-scheme:dark}
 /* 代码输入区聚焦时保持深色编辑面板的无边框外观。 */
 .xtab-script-dialog .xtab-code-pane textarea:focus-visible{outline:none}
 .xtab-script-dialog .xtab-custom-footer{padding-top:14px;margin-top:0}
@@ -125,3 +125,17 @@
 /* 帮助文档链接可点击且可选中，保持纯文本段落的紧凑排版。 */
 .xtab-prompt-popover a{color:#9acbff;text-decoration:underline;text-underline-offset:3px;user-select:text;-webkit-user-select:text}
 .xtab-prompt-popover a:hover{color:#c9e5ff}.xtab-prompt-popover a:focus-visible{outline:2px solid #79bdff;outline-offset:2px}
+
+/* 编辑器自绘半透明滚动条；轨道覆盖边缘，右下角留出尺寸拖拽位置。 */
+.xtab-code-scrollbar{position:absolute;z-index:2;border-radius:8px;background:transparent;touch-action:none;user-select:none;cursor:default;transition:background .15s}
+.xtab-code-scrollbar[hidden]{display:none}
+.xtab-code-scrollbar.is-vertical{top:4px;bottom:20px;right:2px;width:12px}
+.xtab-code-scrollbar.is-horizontal{left:44px;right:20px;bottom:6px;height:12px}
+.xtab-code-scrollbar-thumb{position:absolute;display:block;border-radius:8px;background:rgba(190,205,225,.32);transition:background .15s}
+.is-vertical>.xtab-code-scrollbar-thumb{left:3px;top:0;width:6px}
+.is-horizontal>.xtab-code-scrollbar-thumb{left:0;top:3px;height:6px}
+.xtab-code-scrollbar:hover,.xtab-code-scrollbar:focus-visible,.xtab-code-scrollbar[data-dragging="true"]{background:rgba(190,205,225,.06)}
+.xtab-code-scrollbar:hover>.xtab-code-scrollbar-thumb,.xtab-code-scrollbar:focus-visible>.xtab-code-scrollbar-thumb,.xtab-code-scrollbar[data-dragging="true"]>.xtab-code-scrollbar-thumb{background:rgba(190,205,225,.6)}
+.xtab-code-scrollbar:focus-visible{outline:1px solid #79bdff80;outline-offset:-1px}
+.xtab-script-dialog .xtab-code-pane textarea::-webkit-scrollbar{display:none;width:0;height:0}
+@media(prefers-reduced-motion:reduce){.xtab-code-scrollbar,.xtab-code-scrollbar-thumb{transition:none}}

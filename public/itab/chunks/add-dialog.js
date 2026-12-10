@@ -9,6 +9,7 @@ import {parseSize,layoutBounds,fitLayout,measureSizeLimits} from './icon-size.js
 import {componentSizeBounds} from './icon-size-controls.js?v=v1112';
 import {scriptSource,scriptMetadata,SCRIPT_EXAMPLE,SCRIPT_AI_PROMPT,SCRIPT_DOC_URL} from './script-model.js?v=v1112';
 import {createDebugSession,scriptDebugPrompt} from './script-debug.js?v=v1112';
+import {attachCodeScrollbars} from './code-scrollbars.js?v=v1112';
 
 // 只展示现有离线目录，新增在线组件必须先接入自有服务端。
 const catalog=BUILTINS;
@@ -24,6 +25,12 @@ export default {setup(){
  const groups=nav(),mode=ref('library'),kind=ref('script'),query=ref(''),category=ref('全部'),target=ref(active.value),source=ref(SCRIPT_EXAMPLE),error=ref(''),added=ref(''),preview=ref(null),editor=ref(null),busy=ref(false),dialog=ref();let previousFocus,noticeTimer,bodyOverflow='',specTimer,copyTimer;
  const spec=ref({open:false,left:0,top:0,width:420,maxHeight:420}),copied=ref(false);
  const debugStatus=ref({status:'closed'}),previewHost=ref(),previewBox=ref(),previewLayout=ref({});let debugSession=null,previewRequest=0,sourceVersion=0;
+ let codeInput=null,codeScrollbars=null;
+ // 编辑区挂载时创建覆盖滚动条，误关弹窗时释放，恢复后重新绑定。
+ function bindCodeInput(node){if(node===codeInput)return;codeScrollbars?.destroy();codeInput=node;codeScrollbars=node?attachCodeScrollbars(node):null;}
+ // AI 推送或粘贴改变内容尺寸后，等待文本落入 DOM 再更新滑块。
+ watch(source,async()=>{await nextTick();codeScrollbars?.update();});
+ unmounted(()=>bindCodeInput(null));
  // 误关仅隐藏编辑器；取消、保存或切换编辑目标才销毁会话。
  function stopDebug(){previewRequest++;debugSession?.stop();debugSession=null;dialogIcon.keepAlive=false;}
  // 父组件保留本实例接收本机命令，旧会话回调不能访问新草稿。
@@ -120,7 +127,7 @@ export default {setup(){
   ]),
   h('section',{class:'xtab-code-pane'},[
    h('div',{class:'xtab-pane-title'},[h('strong',null,'JavaScript'),h('div',{class:'xtab-script-help'},[h('button',{type:'button',title:'查看自定义组件帮助','aria-expanded':spec.value.open,'aria-controls':'xtab-script-help-content',onMouseenter:showSpec,onMouseleave:hideSpec,onFocus:showSpec,onBlur:hideSpec,onClick:focusSpec,onKeydown:helpKeyboard},'帮助'),debugIndicator()])]),
-   h('div',{class:'xtab-code-editor',title:'拖动右下角调整代码输入区高度'},[h('div',{class:'xtab-code-gutter','aria-hidden':'true'},[h('pre',null,source.value.split('\n').map((_,index)=>index+1).join('\n'))]),h('textarea',{'aria-label':'组件脚本代码',spellcheck:false,autocapitalize:'off',autocomplete:'off',wrap:'off',value:source.value,onInput:event=>source.value=event.target.value,onScroll:event=>{const gutter=event.target.previousElementSibling?.firstElementChild;if(gutter)gutter.style.transform='translateY(-'+event.target.scrollTop+'px)';},onKeydown:event=>{if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){event.preventDefault();void runPreview();}}})])
+   h('div',{class:'xtab-code-editor',title:'拖动右下角调整代码输入区高度'},[h('div',{class:'xtab-code-gutter','aria-hidden':'true'},[h('pre',null,source.value.split('\n').map((_,index)=>index+1).join('\n'))]),h('textarea',{ref:bindCodeInput,id:'xtab-script-code','aria-label':'组件脚本代码',spellcheck:false,autocapitalize:'off',autocomplete:'off',wrap:'off',value:source.value,onInput:event=>source.value=event.target.value,onKeydown:event=>{if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){event.preventDefault();void runPreview();}}})])
   ])
  ]),h('footer',{class:'xtab-custom-footer'},[!editor.value?groupSelect():null,h('div',{class:'xtab-footer-actions'},[h('button',{class:'xtab-secondary',onClick:leaveCustom},'取消'),h('button',{class:'xtab-primary',disabled:busy.value,onClick:save},busy.value?'正在保存…':editor.value?'保存修改':'添加到桌面')])])];}
  // 弹窗沿用原版磨砂壁纸和紧凑工具栏，不增加独立的视觉主题。
