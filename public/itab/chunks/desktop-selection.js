@@ -1,7 +1,7 @@
-import {b as useNav,m as activeId,h as initializeItem,g as fitItems,z as packItems,r as isDense} from './globStorageState-Ci2MglOw.js?v=v1117';
-import {b as watch} from './vendor-vue-QiEyXJYV.js?v=v1117';
-import {SAVE_CONFIG} from './save_config-IJEg7Ryt.js?v=v1117';
-import {selectInRect,collectUrls,canMergeSelection,mergeItems,removeItems,restoreItems} from './desktop-selection-model.js?v=v1117';
+import {b as useNav,m as activeId,h as initializeItem,g as fitItems,z as packItems,r as isDense} from './globStorageState-Ci2MglOw.js?v=v1118';
+import {b as watch} from './vendor-vue-QiEyXJYV.js?v=v1118';
+import {SAVE_CONFIG} from './save_config-IJEg7Ryt.js?v=v1118';
+import {selectInRect,collectUrls,canMergeSelection,mergeItems,removeItems,restoreItems} from './desktop-selection-model.js?v=v1118';
 
 /** 桌面框选独立于拖动排序；仅从当前分组空白区域开始，组件 iframe 期间透传。 */
 export function installDesktopSelection(){

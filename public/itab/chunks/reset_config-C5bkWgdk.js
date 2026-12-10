@@ -1,4 +1,4 @@
-import {s as activate,j as save,b as navState,a as baseState} from './globStorageState-Ci2MglOw.js?v=v1117';
+import {s as activate,j as save,b as navState,a as baseState} from './globStorageState-Ci2MglOw.js?v=v1118';
 const nav=navState(),base=baseState();
 // 显式重置才读取服务端默认值；成功前不修改当前配置，错误由宿主展示。
 async function reset(kind){
