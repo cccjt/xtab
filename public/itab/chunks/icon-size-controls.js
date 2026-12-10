@@ -1,6 +1,6 @@
-import {J as h,s as ref,b as watch,f as mounted,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=v1113';
-import {i as grid} from './globStorageState-Ci2MglOw.js?v=v1113';
-import {parseSize,measureSizeLimits,layoutBounds,fitLayout} from './icon-size.js?v=v1113';
+import {J as h,s as ref,b as watch,f as mounted,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=v1116';
+import {i as grid} from './globStorageState-Ci2MglOw.js?v=v1116';
+import {parseSize,measureSizeLimits,layoutBounds,fitLayout} from './icon-size.js?v=v1116';
 /** 脚本最少占两格；旧范围同样归一化，不把普通图标的最小尺寸抬高。 */
 export function componentSizeBounds(bounds,limits,component){
  if(component!=='xtabScript')return layoutBounds(bounds,limits);
