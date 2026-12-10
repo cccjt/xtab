@@ -124,7 +124,7 @@ it('添加弹窗忽略遮罩点击和 Esc，关闭按钮仍可关闭', () => {
 
 it('AI 提示词是短段落，含文档和两种调试模式及当前窗口凭据', async () => {
   const ui = editor()
-  const button = ui.button('复制AI提示词')
+  const button = ui.button('帮助')
   button.props.onFocus({ currentTarget: { getBoundingClientRect: () => ({ bottom: 140, top: 120, right: 600 }) } })
   const tooltip = ui.nodes().find((node) => node.props.role === 'tooltip')!
   expect(tooltip.children).toHaveLength(1)
