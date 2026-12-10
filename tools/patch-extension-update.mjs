@@ -32,7 +32,7 @@ export async function patchExtensionUpdate(target = 'public/itab') {
   for (const name of await fs.readdir(chunks)) {
     if (!/^index-.*\.js$/.test(name)) continue
     const text = await fs.readFile(path.join(chunks, name), 'utf8')
-    if (text.includes('isNewVersion=t.data&&t.data>')) {
+    if (text.includes('isNewVersion=t.data&&t.data>') || text.includes('isNewVersion=!!(t.data&&t.data.updateAvailable)')) {
       sidebarName = name
       sidebar = text
       break
@@ -42,18 +42,22 @@ export async function patchExtensionUpdate(target = 'public/itab') {
 
   const before = 'n({type:"update"}).then(t=>{let e=c.split(".").join("");a.isNewVersion=t.data&&t.data>e})'
   const after = 'n({type:"update"}).then(t=>{a.isNewVersion=!!(t.data&&t.data.updateAvailable)})'
-  if (sidebar.includes(before)) {
+  const applied = 'a.isNewVersion=!!(t.data&&t.data.updateAvailable)'
+  if (sidebar.includes(applied)) {
+    // 已接入过，重复执行保持幂等，便于发版时再跑一次版本同步。
+  } else if (sidebar.includes(before)) {
     sidebar = sidebar.replace(before, after)
   } else if (sidebar.includes('a.isNewVersion=t.data&&t.data>e')) {
     // 压缩变量名变化时保留最小替换，避免整段匹配失败。
-    sidebar = sidebar.replace('a.isNewVersion=t.data&&t.data>e', 'a.isNewVersion=!!(t.data&&t.data.updateAvailable)')
+    sidebar = sidebar.replace('a.isNewVersion=t.data&&t.data>e', applied)
   } else {
     throw Error('侧栏更新判断片段不匹配：' + sidebarName)
   }
 
   const badge = 'href:"https://www.ycwlsoft.com/"'
-  if (!sidebar.includes(badge)) throw Error('侧栏 New 徽标链接未找到：' + sidebarName)
-  sidebar = sidebar.replace(badge, 'href:"https://www.ycwlsoft.com/products/xtab"')
+  const product = 'href:"https://www.ycwlsoft.com/products/xtab"'
+  if (sidebar.includes(badge)) sidebar = sidebar.replace(badge, product)
+  else if (!sidebar.includes(product)) throw Error('侧栏 New 徽标链接未找到：' + sidebarName)
 
   await fs.writeFile(path.join(chunks, sidebarName), sidebar)
 }
