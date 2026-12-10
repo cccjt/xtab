@@ -97,6 +97,8 @@ window.addEventListener('message',async event=>{
  const message=event.data;if(message?.type==='xtab:serviceResult'&&message.instance===instance){const task=servicePending.get(message.id);if(task){clearTimeout(task.timer);servicePending.delete(message.id);if(message.error)task.reject(Object.assign(Error(message.error),{name:message.errorName||'Error'}));else task.resolve(message.value);}return;}if(message?.type==='xtab:ack'){version=message.version;return;}
  // 所有登录入口统一进入设置账号页；递增触发值可从任意设置分类重新切回账号。
  if(message?.type==='xtab:settings'&&ready){const globals=await import('./chunks/global-DJKr6lOz.js');if(message.account)globals.settingHandle.active=globals.settingHandle.active===1?3:1;globals.settingHandle.visible=true;return;}
+ // 头像只更新UserInfo中的图片地址，由响应式存储直接刷新侧栏头像，不触发桌面保存。
+ if(message?.type==='xtab:avatar'&&ready){const {useUserInfo}=await import('./chunks/userInfo-1AiSjoSi.js');useUserInfo().value.avatar=String(message.avatar||'');return;}
  if(message?.type==='xtab:flush'){await flushRuntime();send({type:'xtab:flushed'});return;}
  // 导入业务存储前先停下旧脚本，回执后才允许覆盖同一组件的数据。
  if(message?.type==='xtab:dispose-scripts'){window.dispatchEvent(new Event('xtab:dispose-scripts'));send({type:'xtab:scriptsDisposed',id:message.id});return;}
@@ -124,7 +126,7 @@ window.addEventListener('message',async event=>{
   // 外置壁纸与月相在页面启动阶段解析；资源库只访问随扩展交付的清单与固定 CDN。
   setAssetFetch(__xtabNativeFetch);window.__XTAB_ASSET_URL__=resolveAssetUrlSync;window.__XTAB_ASSET_URL_ASYNC__=resolveAssetUrl;
   try{const pending=window.chrome?.runtime?.sendMessage?.({type:'assetPrefetch'});pending?.catch?.(()=>{});}catch{}
-  if(message.profile){localStorage.setItem('userInfo',JSON.stringify({_id:message.profile.userId,nickname:message.profile.nickname||message.profile.username||'云创未来用户'}));localStorage.setItem('token','host-session');}else localStorage.removeItem('token');
+  if(message.profile){localStorage.setItem('userInfo',JSON.stringify({_id:message.profile.userId,nickname:message.profile.nickname||message.profile.username||'云创未来用户',avatar:message.profile.avatar||''}));localStorage.setItem('token','host-session');}else localStorage.removeItem('token');
   if(!window.chrome?.runtime)window.chrome={...(window.chrome||{}),runtime:{onMessage:{addListener(){}},sendMessage(_message,callback){callback?.({});return Promise.resolve({});},getManifest:()=>({version:'1.1.12'}),id:undefined}};
   const db=await import('./chunks/indexdbAppStore-BP0kO0fJ.js');notesTable=db.appStoreNotes;
   await notesTable.db.transaction('rw',notesTable,async()=>{await notesTable.clear();if(snapshot.notes.length)await notesTable.bulkPut(snapshot.notes);await notesTable.put({id:'__itabNotesMeta__',_meta:'sync',since:1});});

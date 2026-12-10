@@ -8,6 +8,7 @@ import WebLinks from './components/WebLinks.vue'
 import { isExtension, request, requestWidget } from './bridge'
 import { uploadWallpaper, uploadOfficialWallpaper } from './wallpaper-service'
 import { validateDesktop, type Desktop } from './native-model'
+import { avatarImageUrl } from './avatar-url'
 import { exportScriptBackup, restoreScriptBackup } from './script-backup'
 import { createScriptWriteBarrier } from './script-write-barrier'
 import { desktopChanged } from './notes-sync'
@@ -57,7 +58,13 @@ function initialize() {
       type: 'xtab:init',
       key: state.value.key,
       instance: revision,
-      profile: state.value.profile ? { userId: state.value.profile.userId, nickname: state.value.profile.nickname } : null,
+      profile: state.value.profile
+        ? {
+            userId: state.value.profile.userId,
+            nickname: state.value.profile.nickname,
+            avatar: avatarImageUrl(state.value.profile.avatar),
+          }
+        : null,
       version: state.value.document.version,
       snapshot: state.value.document.snapshot,
       defaults: initConfig.value?.desktop,
@@ -265,6 +272,7 @@ function receive(event: MessageEvent) {
 /** 账号操作返回后应用唯一本机配置，丢弃旧运行环境的待提交消息。 */
 function accountState(next: ViewState) {
   const previousKey = state.value?.key,
+    previousAvatar = state.value?.profile?.avatar,
     changed = next.key !== previousKey || JSON.stringify(next.document.snapshot) !== lastSnapshot
   state.value = next
   pending = undefined
@@ -273,6 +281,9 @@ function accountState(next: ViewState) {
     clearExitCheckpoints(previousKey)
     clearExitCheckpoints(next.key)
   }
+  // 头像变化不必重建桌面：只同步侧栏展示用的图片地址，避免打断正在进行的编辑。
+  if (next.profile && next.profile.avatar !== previousAvatar && !changed)
+    send({ type: 'xtab:avatar', avatar: avatarImageUrl(next.profile.avatar) })
   if (changed) reloadDesktop()
 }
 function close() {
