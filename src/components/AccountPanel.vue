@@ -7,12 +7,16 @@ import { avatarPresets, findPreset } from '../avatar-presets'
 import { shrinkAvatar } from '../avatar-image'
 import type { ViewState, Message } from '../coordinator'
 const props = defineProps<{ state: ViewState; prepare?: () => Promise<void> }>()
-const emit = defineEmits<{ busy: [value: boolean]; state: [state: ViewState]; export: [] }>()
+const emit = defineEmits<{
+  busy: [value: boolean]
+  state: [state: ViewState]
+  export: []
+  error: [message: string]
+}>()
 const mode = ref<'password' | 'sms'>('password')
 const account = ref('')
 const secret = ref('')
 const busy = ref(false)
-const error = ref('')
 const forceLogout = ref(false)
 const sent = ref(false),
   remaining = ref(0)
@@ -24,7 +28,7 @@ const needsLogin = computed(() => !props.state.profile || props.state.document.a
 // 切换分类或关闭设置时清空敏感输入并释放计时器，忽略已卸载页面的异步结果。
 watch(mode, () => {
   secret.value = ''
-  error.value = ''
+  emit('error', '')
 })
 onBeforeUnmount(() => {
   active = false
@@ -62,7 +66,7 @@ async function saveAvatar(value: string) {
   if (busy.value) return
   busy.value = true
   emit('busy', true)
-  error.value = ''
+  emit('error', '')
   try {
     await props.prepare?.()
     if (!active) return
@@ -71,7 +75,7 @@ async function saveAvatar(value: string) {
     emit('state', next)
     editingAvatar.value = false
   } catch (e) {
-    error.value = e instanceof Error ? e.message : '头像保存失败'
+    emit('error', e instanceof Error ? e.message : '头像保存失败')
   } finally {
     busy.value = false
     emit('busy', false)
@@ -86,7 +90,7 @@ async function onFile(event: Event) {
   try {
     await saveAvatar(await shrinkAvatar(file))
   } catch (e) {
-    error.value = e instanceof Error ? e.message : '图片处理失败'
+    emit('error', e instanceof Error ? e.message : '图片处理失败')
   }
 }
 /** 触发系统文件选择，仅接受位图。 */
@@ -112,7 +116,7 @@ async function run(message: Message) {
   if (busy.value) return
   busy.value = true
   emit('busy', true)
-  error.value = ''
+  emit('error', '')
   forceLogout.value = false
   try {
     await props.prepare?.()
@@ -123,7 +127,7 @@ async function run(message: Message) {
     if (message.type === 'login') secret.value = ''
     if (message.type === 'sendSms') startCountdown()
   } catch (e) {
-    error.value = e instanceof Error ? e.message : '请求失败'
+    emit('error', e instanceof Error ? e.message : '请求失败')
     if (message.type === 'logout') forceLogout.value = true
   } finally {
     busy.value = false
@@ -136,7 +140,7 @@ function submit() {
     validateLogin(mode.value, account.value, secret.value)
     void run({ type: 'login', mode: mode.value, account: account.value, secret: secret.value })
   } catch (e) {
-    error.value = (e as Error).message
+    emit('error', (e as Error).message)
   }
 }
 /** 发码由服务器统一限流，客户端不自行生成验证码。 */
@@ -146,7 +150,7 @@ function sendSms() {
     validatePhone(account.value)
     void run({ type: 'sendSms', account: account.value })
   } catch (e) {
-    error.value = (e as Error).message
+    emit('error', (e as Error).message)
   }
 }
 /** 冲突处理前显式保留用户选中的一端。 */
@@ -331,6 +335,5 @@ function resolve(choice: 'local' | 'cloud') {
         state.document.authExpired ? '重新登录后可继续同步账号桌面。' : '未登录时配置只保存在本机，登录后与云端同步。'
       }}</p>
     </section>
-    <p v-if="error" class="form-error" role="alert">{{ error }}</p>
   </div>
 </template>

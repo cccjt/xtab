@@ -575,8 +575,15 @@ onBeforeUnmount(() => {
       ><button @click="exportBackup">导出桌面</button><button aria-label="关闭提示" @click="error = ''"><X :size="16" /></button
     ></div>
     <Teleport v-if="state && accountTarget" :to="accountTarget"
-      ><AccountPanel :state="state" :prepare="settleDesktop" @busy="accountBusy = $event" @state="accountState" @export="exportBackup"
-    /></Teleport>
+      ><AccountPanel
+        :state="state"
+        :prepare="settleDesktop"
+        @busy="accountBusy = $event"
+        @state="accountState"
+        @export="exportBackup"
+        @error="error = $event"
+      />
+    </Teleport>
     <HistoryPanel v-if="panel === 'history'" @close="close" />
     <div v-if="state && panel === 'backup'" class="backup-overlay" @click.self="close"
       ><section class="native-backup" role="dialog" aria-modal="true" aria-label="备份与恢复"

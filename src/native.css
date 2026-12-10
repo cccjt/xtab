@@ -20,7 +20,7 @@
 .native-error {
   position: fixed;
   z-index: 20000;
-  bottom: 24px;
+  top: 24px;
   left: 50%;
   transform: translateX(-50%);
   max-width: calc(100vw - 40px);
