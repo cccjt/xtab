@@ -1,4 +1,4 @@
-import {b as watch} from './vendor-vue-QiEyXJYV.js?v=v1116';
+import {b as watch} from './vendor-vue-QiEyXJYV.js?v=v1117';
 
 // 兼容旧模块导出，订阅入口统一进入宿主账号面板，不加载第三方支付。
 export const D = '', a = '';

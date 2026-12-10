@@ -1,6 +1,6 @@
-import {_ as h,s as ref,f as onMounted} from './vendor-vue-QiEyXJYV.js?v=v1116';
-import {v as version} from './version-C6sBjQzu.js?v=v1116';
-import {getVersion} from './itab-eSYlkI7P.js?v=v1116';
+import {_ as h,s as ref,f as onMounted} from './vendor-vue-QiEyXJYV.js?v=v1117';
+import {v as version} from './version-C6sBjQzu.js?v=v1117';
+import {getVersion} from './itab-eSYlkI7P.js?v=v1117';
 
 // 产品介绍与设置页保持相同排版，不在界面暴露实现和构建细节。
 export default {
