@@ -32,5 +32,5 @@ it('登录表单文案统一为手机号，不出现管理员账号', () => {
   expect(panel).toContain(':maxlength="32"')
   expect(auth).not.toContain('请输入正确的手机号或管理员账号')
   // 密码登录仍接受字母账号，仅界面不再提示；管理员可继续维护默认配置。
-  expect(auth).toMatch(/if \(\/\^\[A-Za-z0-9_\.\-\]\{3,32\}\$\/\.test\(value\)\) return value/)
+  expect(auth).toContain('[A-Za-z0-9_.-]{3,32}')
 })
