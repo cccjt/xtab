@@ -10,6 +10,8 @@
 - 错误响应为 `{"code":401,"message":"登录已过期","data":null}`。建议 HTTP 状态码与错误码一致；客户端也识别 HTTP 200 中非 200 的业务错误码。约定 400 参数错误、401 会话失效、403 无权限、404 不存在、409 同步冲突、429 限流、502/503 数据服务不可用。
 - 客户端请求超时为 15 秒，拒绝 HTTP 重定向。服务端应在此时间内返回结果或明确错误，不返回登录 HTML。
 - 网页版需支持指定站点的 CORS 预检：`GET`、`POST`、`OPTIONS`，允许 `Content-Type` 和 `Authorization` 请求头。按实际部署配置来源，勿依赖 cookie 登录。
+- 扩展版的 POST 同样会携带 `Origin`。后端 `home.cors.xtab-extension-origins` 可配置逗号分隔的精确来源（`chrome-extension://实际扩展ID` 或 `moz-extension://实际内部UUID`），默认不放行扩展，不接受通配符。Chrome / Edge 在扩展管理页开启开发者模式后查看 ID；Firefox 使用 `about:debugging` 的内部 UUID，而非 manifest 的扩展名称。解压目录或安装实例改变时需要重新核对。
+- 该扩展白名单只作用于 `/xtab/**` 和 `/app/auth/**`，票据与 Bearer 鉴权仍照常执行。配置生效需要部署并重启后端；重新打包扩展不能修复服务端的 `Invalid CORS request`。验证时先检查 `/xtab/wallpapers/official/ticket` 和 `/resolve` 成功，再确认封面与视频返回 200 / 206。
 - 时间戳使用带时区的 ISO 8601 字符串；只有日期的字段使用 `YYYY-MM-DD`。缺失测量值用 `null`，不要用假数据或零代替。
 - 所有发往自有后端的请求都携带 `X-XTab-Client` 请求头，用于告知服务端当前客户端形态，只作展示与兼容性判断，不参与鉴权：
 
