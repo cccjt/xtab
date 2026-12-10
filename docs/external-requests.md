@@ -54,7 +54,7 @@ Wallhaven 查询分支（参数顺序不影响语义）：
 | `https://thumb.wikimedia.org/{上游缩略图路径及查询串}` | 仅属于媒体策略允许的动态目标；没有在本地代码中构造固定请求，是否出现取决于响应 | `public/itab/index.html:11`；`native/network-policy.js:4` |
 | `https://cn.bing.com/{服务返回或已保存的Bing图片路径及查询串}` | 仅图片 CSP 放行；源码生成地址采用 www.bing.com，不应把 cn 主机声称为固定 JSON 调用 | `public/manifest.json:43`；`public/itab/index.html:11` |
 | `https://api.ycwlsoft.com/xtab/widgets/artworks/{436535或436532或436121或435882}/image` | 藏品图片先经自有后端，浏览器不直接取 Met 图片；原生组件 fetch 允许此路径 | `src/native-widget-service.ts:61`；`native/builtin-runtime.js:20`；`C/XtabWidgetController.java:42` |
-| `https://api.ycwlsoft.com/xtab/wallpapers/images/{32位十六进制ID}` | 用户上传壁纸；可由 CSS 背景或 img 加载 | `C/XtabWallpaperController.java:51`；`src/wallpaper-service.ts:7` |
+| `https://api.ycwlsoft.com/xtab/wallpapers/images/{32位十六进制ID}` | 用户上传壁纸；可由 CSS 背景、img 或 video 加载，视频支持 Range | `C/XtabWallpaperController.java:51`；`src/wallpaper-service.ts:7` |
 | `https://api.ycwlsoft.com/xtab/wallpapers/official/media/{32位十六进制ID}?e={到期Unix秒}&f={32位指纹}&s={HMAC签名}` | 官方视频；可能多次 Range 请求，路径/参数相同 | `C/XtabOfficialWallpaperController.java:107`；`service/impl/XtabOfficialWallpaperSigner.java:169`（同 W 所在模块） |
 | `https://api.ycwlsoft.com/xtab/wallpapers/official/cover/{32位十六进制ID}?e={到期Unix秒}&f={32位指纹}&s={HMAC签名}` | 官方封面；无封面时为空，不请求 | `C/XtabOfficialWallpaperController.java:119`；`service/impl/XtabOfficialWallpaperServiceImpl.java:191` |
 

@@ -187,12 +187,13 @@ export async function wallpaperService(params: Record<string, unknown> | undefin
   }
   throw new ApiError('不支持的壁纸操作', 400)
 }
-/** 上传使用 multipart，不把图片转成文本；令牌仍只在宿主页面使用。 */
-export async function uploadWallpaper(file: File): Promise<{ id: string; url: string; name: string }> {
-  if (!(file instanceof File) || file.size <= 0) throw new ApiError('请选择要上传的图片', 400)
+/** 上传使用 multipart，不把图片/视频转成文本；令牌仍只在宿主页面使用。 */
+export async function uploadWallpaper(file: File): Promise<{ id: string; url: string; name: string; type: number; thumb: string }> {
+  if (!(file instanceof File) || file.size <= 0) throw new ApiError('请选择要上传的图片或视频', 400)
   if (file.size > 2 * 1024 * 1024 * 1024) throw new ApiError('文件不能超过 2 GB', 400)
-  if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif'].includes(file.type))
-    throw new ApiError('仅支持 JPG、PNG、WebP、GIF 或 AVIF 图片', 400)
+  const video = file.type === 'video/mp4' || /\.mp4$/i.test(file.name)
+  if (!video && !['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif'].includes(file.type))
+    throw new ApiError('仅支持 JPG、PNG、WebP、GIF、AVIF 图片或 MP4 视频', 400)
   const session = await readStore<WallpaperSession | null>('session')
   if (!session?.token) throw new ApiError('请先登录后上传壁纸', 401)
   const form = new FormData()
@@ -203,12 +204,19 @@ export async function uploadWallpaper(file: File): Promise<{ id: string; url: st
     body: form,
     credentials: 'omit',
     redirect: 'error',
-    signal: AbortSignal.timeout(30000),
+    // 视频体积大，沿用官方壁纸的十分钟超时；图片保持原来的三十秒。
+    signal: AbortSignal.timeout(video ? 600000 : 30000),
   })
   const result = await response.json().catch(() => ({ message: '壁纸服务暂不可用' }))
   if (!response.ok || result.code !== 200) throw new ApiError(result.message || '壁纸上传失败', response.ok ? result.code : response.status)
   const data = result.data || {}
-  return { id: String(data.id || ''), url: absolute(data.url), name: String(data.name || file.name || '自定义壁纸') }
+  return {
+    id: String(data.id || ''),
+    url: absolute(data.url),
+    name: String(data.name || file.name || '自定义壁纸'),
+    type: Number(data.type) === 2 || video ? 2 : 4,
+    thumb: absolute(data.thumb || data.url),
+  }
 }
 /** 管理员上传官方壁纸：视频必填、封面可选，multipart 直传；2 GB 上限对应更长超时。 */
 export async function uploadOfficialWallpaper(

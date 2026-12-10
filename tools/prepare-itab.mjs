@@ -32,6 +32,7 @@ import { patchDesktopMenu } from './patch-desktop-menu.mjs'
 import { patchItabHistory } from './patch-itab-history.mjs'
 import { patchFolderPreview } from './patch-folder-preview.mjs'
 import { patchItabWallpaper } from './patch-itab-wallpaper.mjs'
+import { patchWallpaperMp4 } from './patch-wallpaper-mp4.mjs'
 import { patchOfficialWallpaper } from './patch-official-wallpaper.mjs'
 import { patchSearchSettings } from './patch-search-settings.mjs'
 import { patchItabChunks, externalOfflinePaths } from './patch-asset-externalization.mjs'
@@ -415,7 +416,9 @@ await patchDesktopMenu(target)
 // 内置页面图标改由宿主面板打开，保留原版其余跳转逻辑。
 await patchItabHistory(target)
 await patchFolderPreview(target)
+// 原版壁纸库只保留自有上传；视频与图片共用同一入口。
 await patchItabWallpaper(target)
+await patchWallpaperMp4(target)
 // 参考包的 video 面板在通用壁纸补丁之后接入官方维护源，避免重新生成丢失功能。
 await patchOfficialWallpaper(target)
 // 翻译与全局页签搜索依赖已停用的原版在线能力，设置和搜索入口一并移除。

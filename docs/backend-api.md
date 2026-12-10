@@ -250,8 +250,8 @@ interface Desktop {
 
 | 方法与路径 | 请求 | 响应 data |
 | --- | --- | --- |
-| `GET /xtab/wallpapers/mine` | 无 | `{items:[{id,url,thumb,name,createdAt}]}`，当前账号上传的自定义壁纸 |
-| `POST /xtab/wallpapers/upload` | multipart：`file`，可选 `name`，最多 20 MB，JPG/PNG/WebP/GIF/AVIF | `{id,url,thumb,name,type}` |
+| `GET /xtab/wallpapers/mine` | 无 | `{items:[{id,url,thumb,name,type,createdAt}]}`，当前账号上传的自定义壁纸；`type=2` 视频、`4` 图片 |
+| `POST /xtab/wallpapers/upload` | multipart：`file`，可选 `name`，最多 2 GB，JPG/PNG/WebP/GIF/AVIF 图片或 MP4 视频 | `{id,url,thumb,name,type}`，视频 `type=2`、图片 `4` |
 | `POST /xtab/wallpapers/mine/delete` | `{id}` | 删除本人自定义壁纸及收藏引用 |
 | `GET /xtab/wallpapers/favorites` | 查询 `page`、`size` | iTab 列表协议 `{data:[{_id,type,raw,thumb,name,source}],count}` |
 | `POST /xtab/wallpapers/favorites` | `{source,id,name,type,raw,thumb}`；`source` 为 custom/bing/wallhaven/color | 收藏重复时幂等返回；线上壁纸由服务端下载原图到自有存储，纯色只保存渐变 |
