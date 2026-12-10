@@ -27,13 +27,13 @@
 
 ## Task 2: 后端验证与跨域
 
-- [ ] 修改 common CorsConfig 与 tools/VerifyXtabExtensionCors.java，验证任意扩展来源与其他业务隔离。
+- [x] 修改 common CorsConfig 与 tools/VerifyXtabExtensionCors.java，验证任意扩展来源与其他业务隔离。
 - [x] 新增 XtabClientProofService、实现与 Params；票据 Controller 先校验证明，保留原 signer。
-- [ ] 移除 dev/prod 中旧 ID 配置，新增公开协议配置资源；离线 Java 检查真实 JS 密文及错误/限流/重放路径。
+- [x] 移除 dev/prod 中旧 ID 配置；协议默认值和可覆盖属性由 Service 注入，无需额外配置资源；离线 Java 检查真实 JS 密文及错误/限流/重放路径。
 
 ## Task 3: 交付
 
-- [ ] 前端全量测试、类型检查、构建；后端 Maven 编译和离线验证；本地 HTTP 联调证明请求至票据至签名资源。
-- [ ] 独立审查，修复问题；更新接口说明和两仓 CHANGELOG，只提交本地。
+- [x] 前端全量测试、类型检查、构建；后端 Maven 编译和离线验证；本地 HTTP 联调证明请求至票据至签名资源。
+- [x] 独立审查，修复问题；更新接口说明和两仓 CHANGELOG，只提交本地。
 
-进度：CORS 自动审批拒绝后未执行任何相关修改，正在等待用户确认接口范围。实际 TS→Java 密文互通与离线校验 137 项通过；Maven test 阶段通过（无 JUnit 测试源）。尚未部署或安装到用户浏览器。
+进度：用户确认接口范围后完成 CORS 修改，66 项来源边界检查通过；实际 TS→Java 密文互通与离线校验 137 项通过；前端 535 项通过、2 项跳过。Maven test 阶段通过（无 JUnit 测试源），两个独立扩展安装 ID 的本机 Spring HTTP→签名下载→单槽缓存联调通过（模拟 Redis/图片存储）。尚未部署或安装到用户浏览器。
