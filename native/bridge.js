@@ -126,7 +126,8 @@ window.addEventListener('message',async event=>{
   // 外置壁纸与月相在页面启动阶段解析；资源库只访问随扩展交付的清单与固定 CDN。
   setAssetFetch(__xtabNativeFetch);window.__XTAB_ASSET_URL__=resolveAssetUrlSync;window.__XTAB_ASSET_URL_ASYNC__=resolveAssetUrl;
   try{const pending=window.chrome?.runtime?.sendMessage?.({type:'assetPrefetch'});pending?.catch?.(()=>{});}catch{}
-  if(message.profile){localStorage.setItem('userInfo',JSON.stringify({_id:message.profile.userId,nickname:message.profile.nickname||message.profile.username||'云创未来用户',avatar:message.profile.avatar||''}));localStorage.setItem('token','host-session');}else localStorage.removeItem('token');
+  // 退出登录必须同时清掉userInfo，否则侧栏会残留上一个账号的昵称和头像。
+  if(message.profile){localStorage.setItem('userInfo',JSON.stringify({_id:message.profile.userId,nickname:message.profile.nickname||message.profile.username||'云创未来用户',avatar:message.profile.avatar||''}));localStorage.setItem('token','host-session');}else{localStorage.removeItem('userInfo');localStorage.removeItem('token');}
   if(!window.chrome?.runtime)window.chrome={...(window.chrome||{}),runtime:{onMessage:{addListener(){}},sendMessage(_message,callback){callback?.({});return Promise.resolve({});},getManifest:()=>({version:'1.1.12'}),id:undefined}};
   const db=await import('./chunks/indexdbAppStore-BP0kO0fJ.js');notesTable=db.appStoreNotes;
   await notesTable.db.transaction('rw',notesTable,async()=>{await notesTable.clear();if(snapshot.notes.length)await notesTable.bulkPut(snapshot.notes);await notesTable.put({id:'__itabNotesMeta__',_meta:'sync',since:1});});

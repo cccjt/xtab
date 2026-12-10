@@ -29,4 +29,6 @@ it('宿主初始化与头像更新都向桌面传递图片地址', () => {
   expect(bridge).toContain("'xtab:avatar'")
   expect(bridge).toContain('useUserInfo().value.avatar')
   expect(bridge).toMatch(/userInfo[\s\S]{0,160}avatar:message\.profile\.avatar/)
+  // 退出登录若只删 token，侧栏会残留上一个账号的头像与昵称。
+  expect(bridge).toMatch(/else\{localStorage\.removeItem\('userInfo'\);localStorage\.removeItem\('token'\);\}/)
 })
