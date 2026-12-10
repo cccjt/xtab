@@ -41,7 +41,7 @@ it('签名仍有效时不额外请求，非官方壁纸不触发续期', async (
   expect(callService).not.toHaveBeenCalled()
 })
 
-it('续期失败保留原地址，不抛错阻塞桌面', async () => {
+it('续期失败显示本地静态壁纸，不再把过期封面与视频交给浏览器', async () => {
   const callService = vi.fn(async () => {
     throw Error('离线')
   })
@@ -49,7 +49,57 @@ it('续期失败保留原地址，不抛错阻塞桌面', async () => {
   const src = url('media', '?e=1&f=fp&s=old')
   context.snapshot = snapshot(src, '')
   await expect(vm.runInContext('renewWallpaper(snapshot)', context)).resolves.toBeUndefined()
-  expect((context.snapshot as { baseConfig: { wallpaper: { src: string } } }).baseConfig.wallpaper.src).toBe(src)
+  expect((context.snapshot as { baseConfig: { wallpaper: unknown } }).baseConfig.wallpaper).toMatchObject({
+    type: 1,
+    src: '/itab/assets/startup-wallpaper.svg',
+    thumb: '/itab/assets/startup-wallpaper.svg',
+  })
+})
+
+it('兜底只影响显示，捕获其他编辑时保留原壁纸，用户选新壁纸后按新选择保存', async () => {
+  const context = load(vi.fn().mockRejectedValue(Error('403')))
+  const original = snapshot(url('media', '?e=1&s=old'), url('cover', '?e=1&s=old'))
+  context.snapshot = structuredClone(original)
+  await vm.runInContext('renewWallpaper(snapshot)', context)
+  const saved = vm.runInContext('restoreWallpaper(snapshot)', context)
+  expect(saved).toEqual(original)
+  expect((context.snapshot as typeof original).baseConfig.wallpaper.src).toBe('/itab/assets/startup-wallpaper.svg')
+  ;(context.snapshot as typeof original).baseConfig.wallpaper.src = 'https://www.bing.com/new.jpg'
+  expect(vm.runInContext('restoreWallpaper(snapshot)', context)).toBe(context.snapshot)
+})
+
+it('续期返回空数据时也使用本地壁纸，且保留用户调整的遮罩', async () => {
+  const context = load(vi.fn().mockResolvedValue({}))
+  context.snapshot = snapshot(url('media', '?e=1'), url('cover', '?e=1'))
+  await vm.runInContext('renewWallpaper(snapshot)', context)
+  vm.runInContext('snapshot.baseConfig.wallpaper.mask=0.4', context)
+  expect(vm.runInContext('restoreWallpaper(snapshot).baseConfig.wallpaper', context)).toMatchObject({
+    src: url('media', '?e=1'),
+    mask: 0.4,
+  })
+  expect((context.snapshot as ReturnType<typeof snapshot>).baseConfig.wallpaper.src).toBe('/itab/assets/startup-wallpaper.svg')
+})
+
+it('真实桌面捕获发送原壁纸选择，不把临时兜底保存到宿主', async () => {
+  const context = load(vi.fn().mockRejectedValue(Error('403')))
+  const original = snapshot(url('media', '?e=1'), url('cover', '?e=1'))
+  context.snapshot = structuredClone(original)
+  await vm.runInContext('renewWallpaper(snapshot)', context)
+  const send = vi.fn()
+  Object.assign(context, {
+    ready: true,
+    capturing: false,
+    again: false,
+    allowed: [],
+    notesTable: null,
+    last: '',
+    version: 7,
+    send,
+    localStorage: { getItem: (key: string) => JSON.stringify((context.snapshot as Record<string, unknown>)[key]) },
+  })
+  vm.runInContext(bridge.slice(bridge.indexOf('async function capture('), bridge.indexOf('// 自有账号入口')), context)
+  await vm.runInContext('capture()', context)
+  expect(send).toHaveBeenCalledWith({ type: 'xtab:change', snapshot: original, version: 7 })
 })
 
 it('比较桌面时忽略签名参数，续期不会被当成用户编辑', () => {

@@ -46,6 +46,14 @@ function isolate(){
 function schedule(){if(!ready)return;clearTimeout(timer);timer=setTimeout(capture,400);}
 // 官方壁纸地址带十分钟签名；桌面里保存的旧地址需要按 ID 续期，比较时忽略查询串。
 const officialMedia=/\/xtab\/wallpapers\/official\/(?:media|cover)\/([0-9a-f]{32})/;
+const fallbackWallpaperUrl='/itab/assets/startup-wallpaper.svg';
+let originalWallpaper=null;
+/** 兜底只用于渲染；捕获桌面时恢复原选择，其他遮罩等编辑仍正常保存。 */
+function restoreWallpaper(snapshot){
+ const wallpaper=snapshot&&snapshot.baseConfig&&snapshot.baseConfig.wallpaper;
+ if(!originalWallpaper||!wallpaper||String(wallpaper.type)!=='1'||wallpaper.src!==fallbackWallpaperUrl||wallpaper.thumb!==fallbackWallpaperUrl)return snapshot;
+ return {...snapshot,baseConfig:{...snapshot.baseConfig,wallpaper:{...wallpaper,...originalWallpaper}}};
+}
 /** 去掉官方壁纸地址的签名参数，避免每次续期都被当成用户编辑。 */
 function signatureFree(snapshot){
  const wallpaper=snapshot&&snapshot.baseConfig&&snapshot.baseConfig.wallpaper;
@@ -55,8 +63,9 @@ function signatureFree(snapshot){
  if(src===String(wallpaper.src||'')&&thumb===String(wallpaper.thumb||''))return snapshot;
  return {...snapshot,baseConfig:{...snapshot.baseConfig,wallpaper:{...wallpaper,src,thumb}}};
 }
-/** 按 ID 换取新的签名地址；失败保留原地址，封面仍可显示，不阻塞桌面。 */
+/** 按 ID 续签；失败使用随包交付的小壁纸，不让过期视频和封面继续请求。 */
 async function renewWallpaper(snapshot){
+ originalWallpaper=null;
  const wallpaper=snapshot&&snapshot.baseConfig&&snapshot.baseConfig.wallpaper;
  const match=wallpaper?officialMedia.exec(String(wallpaper.src||'')):null;
  if(!match)return;
@@ -65,9 +74,12 @@ async function renewWallpaper(snapshot){
  if(expires*1000>Date.now()+60000)return;
  try{
   const value=await callService('wallpaper',{action:'officialResolve',id:match[1]},3000);
-  if(value&&typeof value.url==='string'&&value.url)wallpaper.src=value.url;
-  if(value&&typeof value.thumb==='string'&&value.thumb)wallpaper.thumb=value.thumb;
- }catch{/* 离线或接口异常时保留原地址 */}
+  if(value&&typeof value.url==='string'&&value.url&&typeof value.thumb==='string'&&value.thumb){
+   wallpaper.src=value.url;wallpaper.thumb=value.thumb;return;
+  }
+ }catch{/* 离线、403 或超时只影响壁纸，仍正常进入桌面。 */}
+ originalWallpaper={type:wallpaper.type,src:wallpaper.src,thumb:wallpaper.thumb};
+ wallpaper.type=1;wallpaper.src=fallbackWallpaperUrl;wallpaper.thumb=fallbackWallpaperUrl;
 }
 // 获取完整便签，而不是原版 localStorage 的前 3 条摘要。
 async function capture(){
@@ -76,7 +88,7 @@ async function capture(){
   const baseConfig=read('baseConfig'),navConfig=read('navConfig');if(!baseConfig||!navConfig)return;
   const storage={};for(const key of allowed){const value=read(key);if(value!==null)storage[key]=value;}
   const notes=notesTable?await notesTable.toArray():[];
-  const snapshot={schemaVersion:2,baseConfig,navConfig,storage,notes};
+  const snapshot=restoreWallpaper({schemaVersion:2,baseConfig,navConfig,storage,notes});
   const serialized=JSON.stringify(signatureFree(snapshot));if(serialized===last)return;last=serialized;send({type:'xtab:change',snapshot,version});
  }catch(error){send({type:'xtab:error',message:error.message});}finally{capturing=false;if(again){again=false;schedule();}}
 }

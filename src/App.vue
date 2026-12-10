@@ -11,7 +11,7 @@ import { validateDesktop, type Desktop } from './native-model'
 import { avatarImageUrl } from './avatar-url'
 import { exportScriptBackup, restoreScriptBackup } from './script-backup'
 import { createScriptWriteBarrier } from './script-write-barrier'
-import { desktopChanged } from './notes-sync'
+import { desktopChanged, stable } from './notes-sync'
 import { watchStore } from './storage'
 import { scriptNetwork, disposeScriptNetwork } from './script-network'
 import { scriptScheduleStore } from './script-schedule-store'
@@ -82,8 +82,8 @@ function reloadDesktop() {
   draft = undefined
   revision++
   lastSnapshot = JSON.stringify(state.value?.document.snapshot)
+  // 只交给 Vue 更新 src，直接赋值会让同一次切换重复导航并闪屏。
   frameSrc.value = '/itab/index.html?v=' + __XTAB_BUILD__ + '&revision=' + revision
-  if (frame.value) frame.value.src = frameSrc.value
 }
 /** 连续编辑串行提交，后一轮使用前一轮确认的本地版本。 */
 function flush(): Promise<void> {
@@ -273,7 +273,8 @@ function receive(event: MessageEvent) {
 function accountState(next: ViewState) {
   const previousKey = state.value?.key,
     previousAvatar = state.value?.profile?.avatar,
-    changed = next.key !== previousKey || JSON.stringify(next.document.snapshot) !== lastSnapshot
+    // 后台规范化会调整 JSON 键顺序，只有实际内容变化才重建桌面。
+    changed = next.key !== previousKey || stable(next.document.snapshot) !== stable(JSON.parse(lastSnapshot))
   state.value = next
   pending = undefined
   blocked = false
@@ -402,7 +403,8 @@ async function refresh() {
     )
       return
     const previousKey = state.value.key,
-      changed = next.key !== previousKey || JSON.stringify(next.document.snapshot) !== lastSnapshot
+      // 本机落盘后的键顺序变化不应触发重载，避免首次启动反复闪烁。
+      changed = next.key !== previousKey || stable(next.document.snapshot) !== stable(JSON.parse(lastSnapshot))
     if (changed && (editing || panel.value || accountTarget.value)) return
     // 账号变化后旧分区不会再被读取，清掉其未确认记录，避免下次启动误恢复已清空的数据。
     if (next.key !== previousKey) {

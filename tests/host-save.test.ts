@@ -3,7 +3,7 @@ import vm from 'node:vm'
 import ts from 'typescript'
 import { expect, it, vi } from 'vitest'
 import { createDesktop } from '../src/native-model'
-import { desktopChanged } from '../src/notes-sync'
+import { desktopChanged, stable } from '../src/notes-sync'
 
 // 执行宿主实际保存函数，覆盖无待保存内容时错误保留 Promise 的回归。
 const source = readFileSync(new URL('../src/App.vue', import.meta.url), 'utf8')
@@ -62,6 +62,7 @@ it('配置读取等待期间完成的编辑不会被较早响应覆盖', async (
         release = resolve
       }),
     reloadDesktop,
+    stable,
   })
   const task = vm.runInContext(
     ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText + '\nrefresh()',
@@ -74,4 +75,43 @@ it('配置读取等待期间完成的编辑不会被较早响应覆盖', async (
   await task
   expect(context.state.value).toEqual(after)
   expect(reloadDesktop).not.toHaveBeenCalled()
+})
+
+it.each(['refresh', 'accountState'])('%s 收到仅字段顺序不同的桌面不重载，真实编辑仍重载', async (action) => {
+  const code =
+    action === 'refresh'
+      ? source.slice(source.indexOf('async function refresh('), source.indexOf('/** 显式恢复默认'))
+      : source.slice(source.indexOf('function accountState('), source.indexOf('function close('))
+  const before = createDesktop()
+  // 模拟后台持久化按键排序，内容与当前运行桌面完全相同。
+  const snapshot = JSON.parse(stable(before))
+  const next = { key: 'guest', document: { snapshot } }
+  const reloadDesktop = vi.fn()
+  const context = vm.createContext({
+    state: { value: { key: 'guest', document: { snapshot: before } } },
+    ready: { value: true },
+    saving: false,
+    pending: undefined,
+    accountBusy: { value: false },
+    blocked: false,
+    busy: { value: false },
+    refreshing: false,
+    revision: 0,
+    initConfig: { value: {} },
+    lastSnapshot: JSON.stringify(before),
+    editing: false,
+    panel: { value: '' },
+    accountTarget: { value: null },
+    request: async () => next,
+    next,
+    reloadDesktop,
+    stable,
+  })
+  vm.runInContext(ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, context)
+  const invoke = () => vm.runInContext(action === 'refresh' ? 'refresh()' : 'accountState(next)', context)
+  await invoke()
+  expect(reloadDesktop).not.toHaveBeenCalled()
+  snapshot.navConfig[0].name = '真正修改的分组'
+  await invoke()
+  expect(reloadDesktop).toHaveBeenCalledOnce()
 })
