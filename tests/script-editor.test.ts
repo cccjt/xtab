@@ -7,6 +7,8 @@ type View = { type: unknown; props: Record<string, any>; children: any }
 // 执行编辑器实际事件处理器，仅替代浏览器渲染和桌面保存边界。
 function editor() {
   const created: any[] = []
+  const listeners: Record<string, (event: any) => void> = {}
+  const clipboard: string[] = []
   const h = (type: unknown, props: any, children: any): View => ({ type, props: props || {}, children })
   const context = vm.createContext({
     URL,
@@ -28,7 +30,16 @@ function editor() {
     watch() {},
     unmounted() {},
     nextTick: async () => {},
-    window: { addEventListener() {}, removeEventListener() {}, innerHeight: 900 },
+    innerWidth: 1200,
+    innerHeight: 900,
+    navigator: { clipboard: { writeText: async (text: string) => clipboard.push(text) } },
+    window: {
+      addEventListener(name: string, callback: (event: any) => void) {
+        listeners[name] = callback
+      },
+      removeEventListener() {},
+      innerHeight: 900,
+    },
     document: { body: { style: {} }, querySelectorAll: () => [] },
     dialogIcon: { visible: true },
     grid: { value: {} },
@@ -69,10 +80,59 @@ function editor() {
   const button = (label: string) => nodes().find((node) => node.type === 'button' && node.children === label)!
   button('+ 自定义组件').props.onClick()
   button('脚本').props.onClick()
-  return { context, created, nodes, button }
+  return { context, created, nodes, button, listeners, clipboard }
 }
 
 const code = '// ==UserScript==\n// @name 头部天气\n// @description 从头部读取名称\n// ==/UserScript==\nroot.textContent="天气";'
+
+it('添加弹窗忽略遮罩点击和 Esc，关闭按钮仍可关闭', () => {
+  const ui = editor()
+  const overlay = ui.nodes().find((node) => node.props.class === 'xtab-library-overlay')!
+  overlay.props.onClick?.({ target: overlay, currentTarget: overlay })
+  ui.listeners.keydown({ key: 'Escape', preventDefault() {}, stopPropagation() {} })
+  expect(ui.context.dialogIcon.visible).toBe(true)
+  ui.nodes()
+    .find((node) => node.props['aria-label'] === '关闭添加组件')!
+    .props.onClick()
+  expect(ui.context.dialogIcon.visible).toBe(false)
+})
+
+it('AI 提示词浮层和剪贴板只包含开发说明及在线文档地址', async () => {
+  const ui = editor()
+  const button = ui.button('复制AI提示词')
+  button.props.onFocus({ currentTarget: { getBoundingClientRect: () => ({ bottom: 140, top: 120, right: 600 }) } })
+  const prompt = '开发xTab自定义组件，文档地址 https://www.ycwlsoft.com/products/xtab-widget-doc'
+  const tooltip = ui.nodes().find((node) => node.props.role === 'tooltip')!
+  expect(tooltip.children).toHaveLength(1)
+  expect(tooltip.children[0]).toMatchObject({ type: 'p', children: prompt })
+  await button.props.onClick()
+  expect(ui.clipboard).toEqual([prompt])
+  ui.nodes()
+    .find((node) => node.props['aria-label'] === '关闭添加组件')!
+    .props.onClick()
+})
+
+it('设置专用弹窗禁用隐式关闭，保留原组件的 setup 和显式关闭接口', async () => {
+  const setup = () => ({ handleClose() {} })
+  const original = { props: { modelValue: Boolean, closeOnClickModal: { default: true } }, setup }
+  const context = vm.createContext({
+    defineAsyncComponent: (loader: () => Promise<unknown>) => loader,
+    preload: (loader: () => Promise<unknown>) => loader(),
+    loadModule: async () => ({ E: original }),
+  })
+  const source = fs
+    .readFileSync('native/settings-dialog.js', 'utf8')
+    .replace(/^import .*;\r?\n/gm, '')
+    .replace('export default', 'globalThis.loadDialog =')
+    .replace('import(', 'loadModule(')
+  vm.runInContext(source, context)
+  const dialog = await context.loadDialog()
+  expect(dialog.props.closeOnClickModal.default).toBe(false)
+  expect(dialog.props.closeOnPressEscape.default).toBe(false)
+  expect(dialog.props.modelValue).toBe(Boolean)
+  expect(dialog.setup).toBe(setup)
+  expect(original.props.closeOnClickModal.default).toBe(true)
+})
 
 it('脚本编辑器只用头部名称，长源码可预览和保存且至少占两格', async () => {
   const ui = editor()

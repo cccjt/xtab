@@ -41,8 +41,7 @@
 /* AI 提示词按钮与悬浮开发规范；浮层提升到弹窗之上，方便滚动查看。 */
 .xtab-pane-title button{cursor:pointer}.xtab-pane-title button.copied{color:#3fae6a}
 .xtab-prompt-popover{position:fixed;z-index:4100;overflow:auto;padding:12px 14px;border-radius:12px;border:1px solid #ffffff2e;background:#20272ff2;color:#fff;box-shadow:0 12px 32px #0005;backdrop-filter:blur(16px);font-size:12px;line-height:1.7}
-.xtab-prompt-popover>strong{display:block;margin-bottom:8px;font-size:12px;font-weight:500;color:#8fc7ff}
-.xtab-prompt-popover pre{margin:0;white-space:pre-wrap;word-break:break-word;font:12px/1.75 'Microsoft YaHei',sans-serif;color:inherit}
+.xtab-prompt-popover p{margin:0;white-space:pre-wrap;word-break:break-word;font:12px/1.75 'Microsoft YaHei',sans-serif;color:inherit}
 
 /* 卡片和详情使用同一 dialog 与 iframe，进入浏览器顶层后仅改变布局。 */
 .xtab-script-surface{box-sizing:border-box;position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:inherit;overflow:hidden;background:transparent;color:inherit}
