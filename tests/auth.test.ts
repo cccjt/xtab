@@ -26,8 +26,8 @@ it('账号输入在请求前校验手机号、密码和验证码', () => {
 it('密码登录允许管理员账号，短信登录仍要求手机号', () => {
   expect(() => validateLogin('password', 'admin', 'a secure password')).not.toThrow()
   expect(() => validateLogin('password', 'admin_01', 'a secure password')).not.toThrow()
-  expect(() => validateLogin('password', 'ad', 'a secure password')).toThrow('管理员账号')
-  expect(() => validateLogin('password', 'admin@example.com', 'a secure password')).toThrow('管理员账号')
+  expect(() => validateLogin('password', 'ad', 'a secure password')).toThrow('请输入正确的手机号')
+  expect(() => validateLogin('password', 'admin@example.com', 'a secure password')).toThrow('请输入正确的手机号')
   expect(() => validateLogin('sms', 'admin', '123456')).toThrow('手机号')
 })
 it('密码登录走 xTab 专用入口，管理员与普通用户共用同一响应校验', async () => {

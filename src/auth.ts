@@ -72,12 +72,12 @@ export function validatePhone(account: string): string {
   if (!/^1[3-9]\d{9}$/.test(phone)) throw Error('请输入正确的 11 位手机号')
   return phone
 }
-/** 密码登录允许管理员用户名（字母数字下划线等），短信登录仍只接受手机号。 */
+/** 密码登录仍接受管理员用户名（字母数字下划线等）以维护默认配置，短信登录只接受手机号。 */
 export function validateAccount(mode: 'password' | 'sms', account: string): string {
   const value = account.trim()
   if (mode === 'sms' || /^1[3-9]\d{9}$/.test(value)) return validatePhone(value)
   if (/^[A-Za-z0-9_.-]{3,32}$/.test(value)) return value
-  throw Error('请输入正确的手机号或管理员账号')
+  throw Error('请输入正确的手机号')
 }
 /** 密码不裁剪空格，验证码只接受六位数字；服务端仍执行最终认证及限流。 */
 export function validateLogin(mode: 'password' | 'sms', account: string, secret: string): void {

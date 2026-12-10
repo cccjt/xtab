@@ -252,16 +252,15 @@ function resolve(choice: 'local' | 'cloud') {
           >
           <form class="login-form" @submit.prevent="submit">
             <label
-              >{{ mode === 'password' ? '手机号 / 管理员账号' : '手机号'
-              }}<input
+              >手机号<input
                 v-model="account"
                 name="username"
                 :type="mode === 'password' ? 'text' : 'tel'"
                 autocomplete="username"
-                :placeholder="mode === 'password' ? '手机号或管理员账号' : '请输入手机号'"
+                placeholder="请输入手机号"
                 :disabled="busy"
                 required
-                :maxlength="mode === 'password' ? 32 : 11"
+                :maxlength="32"
                 :inputmode="mode === 'password' ? 'text' : 'tel'"
             /></label>
             <label
@@ -290,9 +289,6 @@ function resolve(choice: 'local' | 'cloud') {
             /></button>
           </form>
           <p v-if="mode === 'sms'" class="card-note">首次短信验证将自动注册账号。</p>
-          <p v-else-if="account.trim() && !/^1[3-9]\d{9}$/.test(account.trim())" class="card-note"
-            >管理员账号登录后，保存的桌面将作为新用户的默认配置（便签、待办等个人内容不会下发）。</p
-          >
           <button v-if="state.document.authExpired" class="text-button" :disabled="busy" @click="run({ type: 'logout' })"
             >退出账号，恢复默认桌面</button
           >
