@@ -1,6 +1,6 @@
-import {_ as h,T as Teleport,s as ref,b as watch,n as nextTick,f as mounted,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=v1110';
-import Tiptap from './tiptap-iMnSy1eP.js?v=v1110';
-import {noteFormats,noteShortcut,formatMarkdownSelection} from './notes-editing.js?v=v1110';
+import {_ as h,T as Teleport,s as ref,b as watch,n as nextTick,f as mounted,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=v1112';
+import Tiptap from './tiptap-iMnSy1eP.js?v=v1112';
+import {noteFormats,noteShortcut,formatMarkdownSelection} from './notes-editing.js?v=v1112';
 
 /** 默认所见即所得编辑 Markdown，仅通过右上角图标展开源码。 */
 export default {props:['modelValue','readonly','limit'],emits:['update:modelValue','input'],setup(props,{emit,expose}){

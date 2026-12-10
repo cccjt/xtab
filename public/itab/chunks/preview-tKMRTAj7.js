@@ -1,4 +1,4 @@
-import{c as n}from"./createVueComponent-V7Us5ii4.js?v=v1110";import{l as t}from"./globStorageState-Ci2MglOw.js?v=v1110";import{a as r}from"./vendor-dayjs-DmUC2_nr.js?v=v1110";import{w as a}from"./week-KVDV4f_0.js?v=v1110";import{d as o}from"./vendor-vue-QiEyXJYV.js?v=v1110";
+import{c as n}from"./createVueComponent-V7Us5ii4.js?v=v1112";import{l as t}from"./globStorageState-Ci2MglOw.js?v=v1112";import{a as r}from"./vendor-dayjs-DmUC2_nr.js?v=v1112";import{w as a}from"./week-KVDV4f_0.js?v=v1112";import{d as o}from"./vendor-vue-QiEyXJYV.js?v=v1112";
 /**
  * @license @tabler/icons-vue v3.46.0 - MIT
  *

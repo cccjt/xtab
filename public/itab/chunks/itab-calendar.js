@@ -1,11 +1,11 @@
-import {_ as h,ae as asyncComponent,s as ref,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=v1110';
-import {_ as preload} from './preload-helper-Bj79fh9f.js?v=v1110';
-import {setDialogApp} from './global-DJKr6lOz.js?v=v1110';
-import {contentSize} from './icon-size.js?v=v1110';
-import WidgetMoveHandle from './widget-move-handle.js?v=v1110';
+import {_ as h,ae as asyncComponent,s as ref,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=v1112';
+import {_ as preload} from './preload-helper-Bj79fh9f.js?v=v1112';
+import {setDialogApp} from './global-DJKr6lOz.js?v=v1112';
+import {contentSize} from './icon-size.js?v=v1112';
+import WidgetMoveHandle from './widget-move-handle.js?v=v1112';
 
 // 直接复用 CRX 中的日历实现及其样式，农历和月历计算均由原模块负责。
-const Calendar=asyncComponent(()=>preload(()=>import('./icon-Btm1_eyM.js?v=v1110'),['assets/icon-Co_iKyow.css?v=v1110']));
+const Calendar=asyncComponent(()=>preload(()=>import('./icon-Btm1_eyM.js?v=v1112'),['assets/icon-Co_iKyow.css?v=v1112']));
 export default {props:{data:Object,preview:Boolean},setup(props){
  const anchor=ref(),hovered=ref(false),fontSize=ref(24);let observer;
  function bind(el){

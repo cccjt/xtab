@@ -1,1 +1,1 @@
-export {default} from './account-settings.js?v=v1110';
+export {default} from './account-settings.js?v=v1112';
