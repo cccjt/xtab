@@ -81,6 +81,8 @@ for (const [file, edits] of [
   [
     'main-Cup55hnY.js',
     [
+      // 隐藏编辑器时保留调试接收者，结束会话后恢复原有卸载行为。
+      ['K(Ie).visible?(z(),M(K(u),{key:4}))', '(K(Ie).visible||K(Ie).keepAlive)?(z(),M(K(u),{key:4}))'],
       ['bounds:c.value?.layoutBounds,active:', 'bounds:c.value?.layoutBounds,component:c.value?.component,active:'],
       ['["active","data","bounds"]', '["active","data","bounds","component"]'],
     ],

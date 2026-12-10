@@ -1,6 +1,6 @@
 import {SCRIPT_AI_PROMPT} from './script-model.js?v=v1112';
 import {allowLocalDebug} from '../network-policy.js?v=v1112';
-// 本机调试协议：连接只存活于自定义编辑器，不进入桌面或账号存储。
+// 本机调试协议：连接随编辑会话存活，隐藏弹窗仍可恢复，不进入桌面或账号存储。
 export const DEBUG_PROTOCOL = 'xtab-debug/1';
 
 export function createDebugSession({onCommand,onState=()=>{},token=crypto.randomUUID()+crypto.randomUUID(),port=17321+crypto.getRandomValues(new Uint32Array(1))[0]%10000,fetchImpl=globalThis.fetch,WebSocketImpl=globalThis.WebSocket,retryMs=3000}) {
@@ -19,7 +19,7 @@ export function createDebugSession({onCommand,onState=()=>{},token=crypto.random
   if(!Array.isArray(commands))return;
   for(const command of commands.slice(0,100)){
    if(closed||!command||!Number.isSafeInteger(command.seq)||command.seq<1||typeof command.id!=='string'||typeof command.method!=='string')continue;
-   if(command.seq<=lastCommand){const cached=results.get(command.seq);publish(cached?.id===command.id?cached:{type:'result',id:command.id,commandSeq:command.seq,ok:false,error:'命令序号已使用；服务重启后请重新打开编辑器'});continue;}
+   if(command.seq<=lastCommand){const cached=results.get(command.seq);publish(cached?.id===command.id?cached:{type:'result',id:command.id,commandSeq:command.seq,ok:false,error:'命令序号已使用；服务重启后请返回组件列表再打开编辑器'});continue;}
    // 在入队前去重并限制待执行数量，慢操作不会积累重复闭包和源码。
    if(queued.has(command.seq)||queued.size>=100)continue;
    queued.add(command.seq);

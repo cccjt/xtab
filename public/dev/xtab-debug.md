@@ -1,6 +1,6 @@
 # xTab 本地脚本调试协议
 
-打开 xTab 的自定义组件窗口后，页面自动连接本机服务。AI IDE 从“帮助”浮层复制或选中提示词，读取当前调试会话中的 port（端口）、token（密钥）和 origin（允许来源），选择 HTTP 或 WebSocket，在自己的终端启动临时进程。关闭窗口后原连接失效；重新打开需要重新复制参数。源码和日志不经过云端。
+打开 xTab 的自定义组件窗口后，页面自动连接本机服务。AI IDE 从“帮助”浮层复制或选中提示词，读取当前调试会话中的 port（端口）、token（密钥）和 origin（允许来源），选择 HTTP 或 WebSocket，在自己的终端启动临时进程。点击右上角关闭按钮仅隐藏弹窗并停止预览，草稿和会话保留；下一条开发命令自动恢复弹窗，无需重新复制参数。源码和日志不经过云端。
 
 完整使用步骤见[官网开发文档 · AI 开发与本地调试](https://www.ycwlsoft.com/products/xtab-widget-doc#local-debug)。帮助后的灰色呼吸圆点表示等待连接，绿色表示已连接，悬停可查看详情。
 
@@ -33,15 +33,20 @@ AI 应用自己的终端启动和管理进程，不要求用户手动操作。�
 
 | method | params | 作用 |
 | --- | --- | --- |
+| `editor.open` | `{}` | 确保原编辑器打开，保留草稿，返回 `{editorOpen:true}`；不启动预览 |
 | `source.get` | `{}` | 读取编辑器源码和版本 |
 | `source.set` | `{"code":"完整 JavaScript 源码"}` | 更新编辑器并自动运行预览 |
-| `status` | `{}` | 获取源码版本、当前视图、运行状态和错误 |
+| `status` | `{}` | 获取 `editorOpen`、源码版本、当前视图、运行状态和错误；不唤起弹窗 |
 | `run` | `{}` | 重新运行当前编辑器源码 |
 | `stop` | `{}` | 停止预览 |
 | `view` | `{"view":"detail"}` 或 `{"view":"card"}` | 切换预览详情或卡片 |
 | `resize` | `{"width":320,"height":220}` | 设置预览容器，支持 80–4096 像素 |
 
 在自定义组件窗口中，`source.set` 更新下方代码编辑器并运行上方预览。普通网址使用独立的“添加图标”弹窗，不建立调试连接。组件头部和 GM 方法仍遵循[开发文档](https://www.ycwlsoft.com/products/xtab-widget-doc)。预览保持原有临时存储行为，最终添加或保存由用户完成。
+
+AI 每次开发操作前可发送 `status`，若 `editorOpen:false`，发送 `editor.open` 并等待成功结果，再继续操作。`source.get`、`source.set`、`run`、`view`、`resize` 也会先检查弹窗并自动恢复，避免检查与操作之间误关造成失败。`status`、`stop` 和事件轮询不会唤起弹窗。关闭时预览会销毁，恢复后需先 `run` 或 `source.set`，再使用 `view`、`resize`。
+
+“取消”、返回组件列表、保存成功或打开另一个编辑目标会结束旧会话，旧命令不能覆盖新编辑器。刷新或关闭整个 xTab 标签页也会结束会话，无法靠本地命令重新打开浏览器标签页；需重新打开自定义组件并复制新参数。仅关闭弹窗后，在同一页面手动重新打开无目标的添加入口也会恢复原草稿。
 
 `GET /events?after=0` 返回 `{events,cursor,dropped,connected}`。后续请求把 `after` 改为上次 `cursor`，建议每 0.5–1 秒读取。`connected` 表示近期收到浏览器消息。缓冲最多保留 512 条事件，`dropped:true` 表示游标以前的记录已截断。
 
@@ -74,6 +79,6 @@ console.log(queued); // 再读取 /events，等待同 id 的 result。
 2. HTTP：浏览器带 Bearer TOKEN，向 `/exchange` POST `{session,events,lastCommand}`。服务接收并去重事件，返回 `{ack,commands}`；`ack` 为已收到的浏览器事件最大 `seq`。无命令可等待约 750 毫秒再返回，必须在 15 秒内响应。
 3. WebSocket：浏览器连接 `ws://127.0.0.1:PORT/xtab-debug/socket`，首先发送 `{type:"auth",token,session,lastCommand}`。服务验证后回复 `{type:"ready"}`；随后发送 `{type:"commands",commands:[...]}`，接收 `{type:"events",events,lastCommand}` 并回复 `{type:"ack",seq}`。收到 `{type:"ping"}` 回复 `{type:"pong"}`。
 4. 两种模式中的命令都是 `{id:"唯一字符串",seq:正整数,method,params}`。`seq` 必须单调增加；排队顺序与序号一致，不能在同一会话中回退。结果包含对应 `commandSeq`，服务据此移除待执行命令。重复投递不会重复执行。
-5. 浏览器事件是 `{session,seq,time,type,...}`。服务按会话和序号去重并按顺序处理。断线重连时保留待执行命令与事件确认位置；服务进程重启请重新打开编辑器，建立新会话，不能复用旧序号。
+5. 浏览器事件是 `{session,seq,time,type,...}`。服务按会话和序号去重并按顺序处理。断线重连时保留待执行命令与事件确认位置；服务进程重启请先返回组件列表，再打开自定义组件并复制新参数，建立新会话，不能复用旧序号。
 
 连接密钥仅属于本次编辑会话，不是 xTab 账号令牌。脚本沙箱拿不到密钥。console 保留原输出；发送给 AI 的对象是有限深度快照，循环、访问器及过长内容有标记。调试过程中仍能在浏览器开发者工具里查看完整对象或设置断点。

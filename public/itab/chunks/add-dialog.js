@@ -24,20 +24,28 @@ export default {setup(){
  const groups=nav(),mode=ref('library'),kind=ref('script'),query=ref(''),category=ref('全部'),target=ref(active.value),source=ref(SCRIPT_EXAMPLE),error=ref(''),added=ref(''),preview=ref(null),editor=ref(null),busy=ref(false),dialog=ref();let previousFocus,noticeTimer,bodyOverflow='',specTimer,copyTimer;
  const spec=ref({open:false,left:0,top:0,width:420,maxHeight:420}),copied=ref(false);
  const debugStatus=ref({status:'closed'}),previewHost=ref(),previewBox=ref(),previewLayout=ref({});let debugSession=null,previewRequest=0,sourceVersion=0;
- // 自定义窗口即连接作用域；退出后旧命令和异步预览都不能写回。
- function stopDebug(){previewRequest++;debugSession?.stop();debugSession=null;}
- function startDebug(){if(debugSession)return;debugSession=createDebugSession({onCommand:debugCommand,onState:value=>debugStatus.value=value});debugSession.start();}
- function leaveCustom(){stopDebug();mode.value='library';preview.value=null;spec.value={...spec.value,open:false};clearTimeout(specTimer);}
+ // 误关仅隐藏编辑器；取消、保存或切换编辑目标才销毁会话。
+ function stopDebug(){previewRequest++;debugSession?.stop();debugSession=null;dialogIcon.keepAlive=false;}
+ // 父组件保留本实例接收本机命令，旧会话回调不能访问新草稿。
+ function startDebug(){if(debugSession)return;const session=createDebugSession({onCommand:(command,signal)=>debugCommand(command,signal,session),onState:value=>{if(debugSession===session)debugStatus.value=value;}});debugSession=session;dialogIcon.keepAlive=true;session.start();}
+ // 返回或取消明确结束开发，释放旧保存状态后回到组件列表。
+ function leaveCustom(){stopDebug();busy.value=false;mode.value='library';preview.value=null;spec.value={...spec.value,open:false};clearTimeout(specTimer);}
  function prompt(){return debugSession?scriptDebugPrompt(debugSession,location.origin):SCRIPT_AI_PROMPT;}
  // 展示层将文档地址渲染为链接，复制始终使用原始纯文本，避免带入 HTML 标签。
  function promptContent(){const content=prompt(),index=content.indexOf(SCRIPT_DOC_URL);if(index<0)return content;return [content.slice(0,index),h('a',{href:SCRIPT_DOC_URL,target:'_blank',rel:'noopener noreferrer',onKeydown:linkKeyboard},SCRIPT_DOC_URL),content.slice(index+SCRIPT_DOC_URL.length)];}
  // 帮助旁用呼吸圆点表示等待/已连接；键盘和鼠标均可查看状态说明。
  function debugIndicator(){const connected=debugStatus.value.status==='connected',label=connected?'调试已连接':'调试等待连接';return h('span',{class:['xtab-debug-status',connected?'is-connected':''],role:'img',tabindex:0,'aria-label':label,title:label+'：'+(debugStatus.value.message||'等待 AI IDE 启动本地服务')});}
  function debugReceiver(id){return event=>{if(preview.value?.id===id)debugSession?.publish({...event,preview:id,version:preview.value.config.debugVersion});};}
- async function debugCommand(command,signal){
-  if(signal.aborted||!dialogIcon.visible||mode.value!=='custom')throw Error('自定义窗口已关闭');
+ // 等待当前 UI 切换完成，再校验会话；查询与停止不弹窗，开发操作恢复原草稿。
+ async function debugCommand(command,signal,session){
+  await nextTick();
+  const valid=()=>!signal.aborted&&debugSession===session&&mode.value==='custom';
+  if(!valid())throw Error('调试会话已结束，请重新复制帮助中的会话参数');
   const params=command.params||{};
-  if(command.method==='status')return {kind:kind.value,version:sourceVersion,preview:previewHost.value?.status?.()||null,error:error.value};
+  if(command.method==='status')return {editorOpen:dialogIcon.visible,kind:kind.value,version:sourceVersion,preview:dialogIcon.visible?previewHost.value?.status?.()||null:null,error:error.value};
+  if(!['editor.open','source.get','source.set','run','stop','view','resize'].includes(command.method))throw Error('不支持的调试方法');
+  if(command.method!=='stop'&&!dialogIcon.visible){dialogIcon.visible=true;await nextTick();if(!valid()||!dialogIcon.visible)throw Error('调试会话已结束');}
+  if(command.method==='editor.open')return {editorOpen:true};
   if(command.method==='source.get')return {code:source.value,version:sourceVersion};
   if(editor.value&&editor.value.component!=='xtabScript')throw Error('当前正在编辑网址，请打开脚本组件');
   if(command.method==='source.set'){
@@ -55,15 +63,21 @@ export default {setup(){
   throw Error('不支持的调试方法');
  }
  const filtered=computed(()=>catalog.filter(item=>(category.value==='全部'||item.category===category.value)&&(!query.value||`${item.name}${item.description}`.includes(query.value.trim()))));
- function close(){stopDebug();dialogIcon.visible=false;preview.value=null;spec.value={...spec.value,open:false};copied.value=false;clearTimeout(specTimer);clearTimeout(copyTimer);if(previousFocus?.isConnected)previousFocus.focus();}
- function reset(){full.value=false;mode.value='library';query.value='';category.value='全部';target.value=active.value;error.value='';added.value='';preview.value=null;editor.value=null;}
+ // 关闭按钮保留草稿和连接，立即取消预览；用户明确完成时才停止会话。
+ function dismiss(){previewRequest++;dialogIcon.visible=false;preview.value=null;spec.value={...spec.value,open:false};copied.value=false;clearTimeout(specTimer);clearTimeout(copyTimer);if(previousFocus?.isConnected)previousFocus.focus();}
+ // 保存完成和普通图标关闭无需保留调试连接。
+ function close(){stopDebug();dismiss();}
+ // 新编辑目标从独立状态开始，不继承旧会话的保存中标记。
+ function reset(){full.value=false;busy.value=false;mode.value='library';query.value='';category.value='全部';target.value=active.value;error.value='';added.value='';preview.value=null;editor.value=null;}
  function custom(){measure();mode.value='custom';kind.value='script';source.value=SCRIPT_EXAMPLE;error.value='';preview.value=null;editor.value=null;previewLayout.value={};startDebug();}
  function edit(item){if(item.component==='xtabBuiltin'){close();window.dispatchEvent(new CustomEvent('xtab:builtin-config',{detail:item}));return;}if(item.component!=='xtabScript'){stopDebug();editor.value=item;mode.value='icon';return;}custom();source.value=item.config?.sourceScript||'';editor.value=item;}
- watch(()=>dialogIcon.visible,async visible=>{if(!visible){stopDebug();preview.value=null;document.body.style.overflow=bodyOverflow;return;}bodyOverflow=document.body.style.overflow;document.body.style.overflow='hidden';previousFocus=document.activeElement;reset();const item=dialogIcon.data?.editCustom||dialogIcon.data?.editScript;if(item)edit(item);else if(dialogIcon.data?.mode==='icon')mode.value='icon';dialogIcon.data=null;await nextTick();dialog.value?.focus();},{immediate:true});
+ // 原会话恢复时不重置源码、目标组件和分组；显式打开其他入口则结束旧会话。
+ watch(()=>dialogIcon.visible,async visible=>{if(!visible){previewRequest++;preview.value=null;spec.value={...spec.value,open:false};document.body.style.overflow=bodyOverflow;return;}bodyOverflow=document.body.style.overflow;document.body.style.overflow='hidden';previousFocus=document.activeElement;if(!debugSession||mode.value!=='custom'||dialogIcon.data){stopDebug();reset();const item=dialogIcon.data?.editCustom||dialogIcon.data?.editScript;if(item)edit(item);else if(dialogIcon.data?.mode==='icon')mode.value='icon';}dialogIcon.data=null;await nextTick();dialog.value?.focus();},{immediate:true});
  // 编辑器禁止 Esc 关闭；原生详情弹层仍自行管理 Esc 与焦点。
  function keyboard(event){if(mode.value==='icon'||!dialogIcon.visible||dialog.value?.querySelector('.xtab-script-surface.is-detail[open]'))return;if(event.key==='Escape'){event.preventDefault();event.stopPropagation();return;}if(event.key==='Tab'){const nodes=[...dialog.value.querySelectorAll('button,input,select,textarea,[tabindex="0"]'),...document.querySelectorAll('.xtab-prompt-popover button,.xtab-prompt-popover a')].filter(el=>!el.disabled&&el.getClientRects().length);const first=nodes[0],last=nodes.at(-1);if(event.shiftKey&&(document.activeElement===first||document.activeElement===dialog.value)){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}}
  window.addEventListener('keydown',keyboard);unmounted(()=>{stopDebug();window.removeEventListener('keydown',keyboard);window.removeEventListener('resize',measure);document.body.style.overflow=bodyOverflow;clearTimeout(noticeTimer);clearTimeout(specTimer);clearTimeout(copyTimer);});
- async function addItem(item){const group=groups.value.find(group=>group.id===target.value);if(!group)throw Error('请选择添加分组');if(group.children.length>=200)throw Error('此分组最多添加 200 个图标');active.value=target.value;const {default:add}=await import('./addToDesk-DdSV-SpL.js?v=v1112');add(item);}
+ // 异步加载完成后确认编辑会话仍有效，再向开始保存时选择的分组添加。
+ async function addItem(item,isCurrent=()=>true){const group=groups.value.find(group=>group.id===target.value);if(!group)throw Error('请选择添加分组');if(group.children.length>=200)throw Error('此分组最多添加 200 个图标');const {default:add}=await import('./addToDesk-DdSV-SpL.js?v=v1112');if(!isCurrent())return;active.value=group.id;add(item);}
  async function addBuiltin(item){if(busy.value)return;busy.value=true;error.value='';try{measure();const data=createBuiltin(item.id),range=layoutBounds(null,capacity.value),size=fitLayout(parseSize(selectedSizes.value[item.id]),range,capacity.value);data.size=`${size.h}x${size.w}`;data.layoutBounds=range;await addItem(data);added.value=item.name;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>added.value='',2500);}catch(e){error.value=e.message;}finally{busy.value=false;}}
  // 编辑预览读取当前本地业务副本，不使用迁移时留在桌面快照中的旧值。
  async function runPreview(){const request=++previewRequest;sourceVersion++;error.value='';try{const code=scriptSource(source.value),metadata=scriptMetadata(code),current=editor.value;
@@ -73,11 +87,12 @@ export default {setup(){
  await nextTick();return request===previewRequest;
  }catch(e){if(request===previewRequest){error.value=e.message;preview.value=null;}return false;}}
  // 尺寸由桌面控制，新增脚本采用默认尺寸；不再保存自定义布局范围。
- async function save(){if(busy.value)return;error.value='';busy.value=true;try{
-  const metadata=scriptMetadata(source.value);measure();const range=currentBounds(),size=fitLayout(parseSize(editor.value?.size||'2x3'),range,range.max);
-  const fields={type:'component',component:'xtabScript',name:metadata.name,description:metadata.description,customIcon:true,config:{...(editor.value?.config||{scriptStorage:{},scriptEnabled:true}),sourceScript:scriptSource(source.value),scriptEnabled:editor.value?.config?.scriptEnabled!==false}};
-  if(editor.value){Object.assign(editor.value,fields);delete editor.value.layoutBounds;const {contextClick}=await import('./homeIcon-D1cK9kkC.js?v=v1112');await contextClick(size.h+'x'+size.w,editor.value);}else await addItem({...fields,size:size.h+'x'+size.w});close();
- }catch(e){error.value=e.message;}finally{busy.value=false;}}
+ // 保存绑定开始时的组件与会话；异步完成不能修改或关闭后来打开的编辑器。
+ async function save(){if(busy.value)return;const session=debugSession,current=editor.value,isCurrent=()=>debugSession===session;error.value='';busy.value=true;try{
+  const metadata=scriptMetadata(source.value);measure();const range=currentBounds(),size=fitLayout(parseSize(current?.size||'2x3'),range,range.max);
+  const fields={type:'component',component:'xtabScript',name:metadata.name,description:metadata.description,customIcon:true,config:{...(current?.config||{scriptStorage:{},scriptEnabled:true}),sourceScript:scriptSource(source.value),scriptEnabled:current?.config?.scriptEnabled!==false}};
+  if(current){const {contextClick}=await import('./homeIcon-D1cK9kkC.js?v=v1112');if(!isCurrent())return;Object.assign(current,fields);delete current.layoutBounds;await contextClick(size.h+'x'+size.w,current);}else await addItem({...fields,size:size.h+'x'+size.w},isCurrent);if(isCurrent()){busy.value=false;close();}
+ }catch(e){if(isCurrent())error.value=e.message;}finally{if(isCurrent())busy.value=false;}}
  // 简短提示词浮层跟随按钮定位，便于查看和复制开发文档地址。
  function showSpec(event){clearTimeout(specTimer);const rect=event.currentTarget.getBoundingClientRect(),width=Math.min(440,innerWidth-24);let top=rect.bottom+8,maxHeight=Math.min(420,innerHeight-top-16);if(maxHeight<220){maxHeight=Math.min(420,rect.top-24);top=Math.max(12,rect.top-maxHeight-8);}spec.value={open:true,width,maxHeight,left:Math.max(12,Math.min(rect.right-width,innerWidth-width-12)),top};}
  // 点击或键盘进入帮助时直接访问复制按钮，避免浮层在 Tab 移动途中关闭。
@@ -109,5 +124,5 @@ export default {setup(){
   ])
  ]),h('footer',{class:'xtab-custom-footer'},[!editor.value?groupSelect():null,h('div',{class:'xtab-footer-actions'},[h('button',{class:'xtab-secondary',onClick:leaveCustom},'取消'),h('button',{class:'xtab-primary',disabled:busy.value,onClick:save},busy.value?'正在保存…':editor.value?'保存修改':'添加到桌面')])])];}
  // 弹窗沿用原版磨砂壁纸和紧凑工具栏，不增加独立的视觉主题。
- return ()=>dialogIcon.visible?(mode.value==='icon'?v(UrlIconDialog,{item:editor.value,onClose:close}):v(Teleport,{to:'body'},[h('div',{class:'xtab-library-overlay'},[h('section',{ref:dialog,class:['xtab-library',mode.value==='custom'?'xtab-script-dialog':'',full.value?'is-fullscreen':''],role:'dialog','aria-modal':'true','aria-label':mode.value==='library'?'添加组件':'添加自定义组件',tabindex:-1},[h('header',{class:'xtab-library-header'},[mode.value==='library'?searchBox():h('button',{class:'xtab-back',onClick:leaveCustom},'‹ 返回组件列表'),mode.value==='library'?groupSelect():h('span',{class:'xtab-custom-title'},editor.value?'编辑自定义组件':'添加自定义组件'),h('div',{class:'xtab-library-actions'},[mode.value==='library'?h('button',{class:'xtab-primary',onClick:custom},'+ 自定义组件'):null,h('button',{class:'xtab-window-tool','aria-label':full.value?'还原弹窗':'放大弹窗',onClick:()=>full.value=!full.value},full.value?'⛶':'⛶'),h('button',{class:'xtab-window-tool xtab-library-close','aria-label':'关闭添加组件',onClick:close},'×')])]),h('div',{class:['xtab-library-content',mode.value==='custom'?'xtab-custom-content':'']},mode.value==='library'?library():customForm()),error.value?h('div',{class:'xtab-library-feedback error',role:'alert'},error.value):null,added.value?h('div',{class:'xtab-library-feedback',role:'status'},`已添加「${added.value}」`):null])]),spec.value.open?h('div',{id:'xtab-script-help-content',class:'xtab-prompt-popover',role:'region','aria-label':'自定义组件帮助',style:{left:spec.value.left+'px',top:spec.value.top+'px',width:spec.value.width+'px',maxHeight:spec.value.maxHeight+'px'},onMouseenter:keepSpec,onMouseleave:hideSpec,onFocusin:keepSpec,onFocusout:hideSpec},[h('div',{class:'xtab-prompt-heading'},[h('span',null,'将这段内容复制给 AI，让 AI 帮助开发。'),h('button',{type:'button',class:'xtab-prompt-copy',title:copied.value?'已复制':'复制 AI 提示词','aria-label':copied.value?'已复制':'复制 AI 提示词',onClick:copyPrompt,onKeydown:copyKeyboard},[h('svg',{viewBox:'0 0 24 24',width:16,height:16,fill:'none',stroke:'currentColor','stroke-width':1.7,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'},copied.value?[h('path',{d:'m5 12 4 4L19 6'})]:[h('rect',{x:8,y:8,width:12,height:12,rx:2}),h('path',{d:'M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3'})])])]),h('p',null,promptContent())]):null])):null;
+ return ()=>dialogIcon.visible?(mode.value==='icon'?v(UrlIconDialog,{item:editor.value,onClose:close}):v(Teleport,{to:'body'},[h('div',{class:'xtab-library-overlay'},[h('section',{ref:dialog,class:['xtab-library',mode.value==='custom'?'xtab-script-dialog':'',full.value?'is-fullscreen':''],role:'dialog','aria-modal':'true','aria-label':mode.value==='library'?'添加组件':'添加自定义组件',tabindex:-1},[h('header',{class:'xtab-library-header'},[mode.value==='library'?searchBox():h('button',{class:'xtab-back',onClick:leaveCustom},'‹ 返回组件列表'),mode.value==='library'?groupSelect():h('span',{class:'xtab-custom-title'},editor.value?'编辑自定义组件':'添加自定义组件'),h('div',{class:'xtab-library-actions'},[mode.value==='library'?h('button',{class:'xtab-primary',onClick:custom},'+ 自定义组件'):null,h('button',{class:'xtab-window-tool','aria-label':full.value?'还原弹窗':'放大弹窗',onClick:()=>full.value=!full.value},full.value?'⛶':'⛶'),h('button',{class:'xtab-window-tool xtab-library-close','aria-label':'关闭添加组件',onClick:dismiss},'×')])]),h('div',{class:['xtab-library-content',mode.value==='custom'?'xtab-custom-content':'']},mode.value==='library'?library():customForm()),error.value?h('div',{class:'xtab-library-feedback error',role:'alert'},error.value):null,added.value?h('div',{class:'xtab-library-feedback',role:'status'},`已添加「${added.value}」`):null])]),spec.value.open?h('div',{id:'xtab-script-help-content',class:'xtab-prompt-popover',role:'region','aria-label':'自定义组件帮助',style:{left:spec.value.left+'px',top:spec.value.top+'px',width:spec.value.width+'px',maxHeight:spec.value.maxHeight+'px'},onMouseenter:keepSpec,onMouseleave:hideSpec,onFocusin:keepSpec,onFocusout:hideSpec},[h('div',{class:'xtab-prompt-heading'},[h('span',null,'将这段内容复制给 AI，让 AI 帮助开发。'),h('button',{type:'button',class:'xtab-prompt-copy',title:copied.value?'已复制':'复制 AI 提示词','aria-label':copied.value?'已复制':'复制 AI 提示词',onClick:copyPrompt,onKeydown:copyKeyboard},[h('svg',{viewBox:'0 0 24 24',width:16,height:16,fill:'none',stroke:'currentColor','stroke-width':1.7,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'},copied.value?[h('path',{d:'m5 12 4 4L19 6'})]:[h('rect',{x:8,y:8,width:12,height:12,rx:2}),h('path',{d:'M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3'})])])]),h('p',null,promptContent())]):null])):null;
 }};

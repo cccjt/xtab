@@ -1,8 +1,11 @@
-import { expect, it } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
+import { effectScope, ref, reactive, watch, nextTick } from 'vue'
 import fs from 'node:fs'
 import vm from 'node:vm'
 
 type View = { type: unknown; props: Record<string, any>; children: any }
+const scopes: ReturnType<typeof effectScope>[] = []
+afterEach(() => scopes.splice(0).forEach((scope) => scope.stop()))
 
 // 执行编辑器实际事件处理器，仅替代浏览器渲染和桌面保存边界。
 function editor() {
@@ -45,15 +48,15 @@ function editor() {
     h,
     v: h,
     Teleport: 'teleport',
-    ref: (value: any) => ({ value }),
+    ref,
     computed: (read: () => any) => ({
       get value() {
         return read()
       },
     }),
-    watch() {},
+    watch,
     unmounted() {},
-    nextTick: async () => {},
+    nextTick,
     innerWidth: 1200,
     innerHeight: 900,
     navigator: { clipboard: { writeText: async (text: string) => clipboard.push(text) } },
@@ -65,8 +68,8 @@ function editor() {
       innerHeight: 900,
     },
     document: { body: { style: {} }, querySelectorAll: () => [] },
-    dialogIcon: { visible: true },
-    grid: { value: {} },
+    dialogIcon: reactive({ visible: true }),
+    grid: ref({}),
     active: { value: 'main' },
     nav: () => ({ value: [{ id: 'main', name: '桌面', children: [] }] }),
     BUILTINS: [],
@@ -86,10 +89,14 @@ function editor() {
   vm.runInContext(read('native/script-debug.js').slice(read('native/script-debug.js').indexOf('function scriptDebugPrompt')), context)
   vm.runInContext(read('native/icon-size-controls.js').replace('export default', 'const SizeControls ='), context)
   context.measureSizeLimits = () => ({ w: 8, h: 6 })
-  vm.runInContext(
-    read('native/add-dialog.js').replace('export default', 'const Editor =').replaceAll('import(', 'loadModule(') +
-      '\nglobalThis.render = Editor.setup();',
-    context,
+  const scope = effectScope()
+  scopes.push(scope)
+  scope.run(() =>
+    vm.runInContext(
+      read('native/add-dialog.js').replace('export default', 'const Editor =').replaceAll('import(', 'loadModule(') +
+        '\nglobalThis.render = Editor.setup();',
+      context,
+    ),
   )
   const nodes = (): View[] => {
     const out: View[] = []
@@ -243,7 +250,86 @@ it('打开自定义编辑器自动连接，外部代码进入预览，返回列�
   ui.nodes()
     .find((n) => n.props['aria-label'] === '关闭添加组件')!
     .props.onClick()
-  expect(ui.sessions[1].active).toBe(false)
+  expect(ui.sessions[1].active).toBe(true)
+})
+
+it('误关保留草稿与会话，状态查询不弹窗，开发命令自动恢复且不重置代码', async () => {
+  const ui = editor()
+  const session = ui.sessions[0]
+  const send = (method: string, params = {}) => session.onCommand({ method, params }, new AbortController().signal)
+  await send('source.set', { code })
+  ui.nodes()
+    .find((n) => n.props['aria-label'] === '关闭添加组件')!
+    .props.onClick()
+  await nextTick()
+  expect(session.active).toBe(true)
+  expect(ui.context.dialogIcon.keepAlive).toBe(true)
+  expect(await send('status')).toMatchObject({ editorOpen: false, preview: null })
+  expect(ui.context.dialogIcon.visible).toBe(false)
+  await send('stop')
+  expect(ui.context.dialogIcon.visible).toBe(false)
+  expect(await send('editor.open')).toMatchObject({ editorOpen: true })
+  expect(ui.nodes().find((n) => n.type === 'textarea')!.props.value).toBe(code)
+  expect(ui.sessions).toHaveLength(1)
+  ui.nodes()
+    .find((n) => n.props['aria-label'] === '关闭添加组件')!
+    .props.onClick()
+  await nextTick()
+  await send('source.set', { code: code + '\nconsole.log("恢复")' })
+  expect(ui.nodes().find((n) => n.type === 'script-preview')!.props.data.config.sourceScript).toContain('恢复')
+  expect(await send('status')).toMatchObject({ editorOpen: true })
+})
+
+it('取消或打开另一个组件结束旧会话，旧命令不能恢复或覆盖新编辑器', async () => {
+  const ui = editor()
+  const old = ui.sessions[0]
+  ui.button('取消').props.onClick()
+  ui.button('+ 自定义组件').props.onClick()
+  await expect(old.onCommand({ method: 'source.set', params: { code } }, new AbortController().signal)).rejects.toThrow()
+  const current = ui.sessions[1]
+  ui.nodes()
+    .find((n) => n.props['aria-label'] === '关闭添加组件')!
+    .props.onClick()
+  await nextTick()
+  ui.context.dialogIcon.data = { editScript: { id: 'other', component: 'xtabScript', config: { sourceScript: code } } }
+  ui.context.dialogIcon.visible = true
+  await nextTick()
+  expect(current.active).toBe(false)
+  expect(ui.sessions).toHaveLength(3)
+  await expect(current.onCommand({ method: 'editor.open' }, new AbortController().signal)).rejects.toThrow()
+  expect(ui.nodes().find((n) => n.type === 'textarea')!.props.value).toBe(code)
+})
+
+it('保存完成结束会话，关闭弹窗不会让旧请求重开', async () => {
+  const ui = editor()
+  await ui.button('添加到桌面').props.onClick()
+  await nextTick()
+  expect(ui.sessions[0].active).toBe(false)
+  expect(ui.context.dialogIcon.keepAlive).toBe(false)
+  await expect(ui.sessions[0].onCommand({ method: 'run' }, new AbortController().signal)).rejects.toThrow()
+})
+
+it('旧保存等待期间切换编辑目标，不新增旧组件或关闭新会话', async () => {
+  const ui = editor()
+  let release!: (value: unknown) => void
+  ui.context.loadModule = () =>
+    new Promise((resolve) => {
+      release = resolve
+    })
+  const saving = ui.button('添加到桌面').props.onClick()
+  ui.nodes()
+    .find((n) => n.props['aria-label'] === '关闭添加组件')!
+    .props.onClick()
+  await nextTick()
+  ui.context.dialogIcon.data = { editScript: { id: 'other', component: 'xtabScript', config: { sourceScript: code } } }
+  ui.context.dialogIcon.visible = true
+  await nextTick()
+  release({ default: (item: any) => ui.created.push(item) })
+  await saving
+  expect(ui.created).toHaveLength(0)
+  expect(ui.context.dialogIcon.visible).toBe(true)
+  expect(ui.sessions[1].active).toBe(true)
+  expect(ui.button('保存修改').props.disabled).toBe(false)
 })
 
 it('设置专用弹窗禁用隐式关闭，保留原组件的 setup 和显式关闭接口', async () => {
