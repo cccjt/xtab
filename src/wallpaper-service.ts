@@ -1,5 +1,6 @@
 import { api, ApiError } from './auth'
 import { CLIENT_HEADER, clientChannel } from './client-channel'
+import { createWallpaperProof } from './client-proof'
 import { picsumList } from './picsum'
 import { readStore } from './storage'
 export interface WallpaperSession {
@@ -50,9 +51,9 @@ function fingerprint(): string {
 async function officialTicket(): Promise<string> {
   if (officialTicketCache && officialTicketCache.expiresAt > Date.now()) return officialTicketCache.value
   if (!officialTicketPending) {
-    officialTicketPending = api<{ ticket: string; expires: number }>('/xtab/wallpapers/official/ticket', undefined, {
-      fingerprint: fingerprint(),
-    })
+    // 加密也纳入共享 Promise，避免同时打开多个组件时重复领票。
+    officialTicketPending = createWallpaperProof(fingerprint())
+      .then((proof) => api<{ ticket: string; expires: number }>('/xtab/wallpapers/official/ticket', undefined, { proof }))
       .then((result) => {
         const expiresAt = (Number(result.expires) || 0) * 1000 - 60000
         officialTicketCache = { value: String(result.ticket || ''), expiresAt: expiresAt > Date.now() ? expiresAt : Date.now() + 60000 }
@@ -161,12 +162,10 @@ export async function wallpaperService(params: Record<string, unknown> | undefin
     return api('/xtab/wallpapers/mine/delete', await token(), { id })
   }
   if (action === 'favorites') {
-    const result = await api<{ data?: Record<string, unknown>[]; count?: number }>(
-      '/xtab/wallpapers/favorites',
-      await token(),
-      undefined,
-      { page: page(p.page), size: size(p.size, 16) },
-    )
+    const result = await api<{ data?: Record<string, unknown>[]; count?: number }>('/xtab/wallpapers/favorites', await token(), undefined, {
+      page: page(p.page),
+      size: size(p.size, 16),
+    })
     return { data: (result.data || []).map(normalize), count: Number(result.count) || 0 }
   }
   if (action === 'favorite') {

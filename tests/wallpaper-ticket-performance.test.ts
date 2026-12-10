@@ -27,7 +27,7 @@ it('十个官方壁纸并发请求共用一次领票，完成后复用有效票�
   vi.mocked(api).mockImplementation(async (path) => (path.endsWith('/ticket') ? pending : { url: '/video', thumb: '/cover' }))
   const { wallpaperService } = await import('../src/wallpaper-service')
   const tasks = Array.from({ length: 10 }, () => wallpaperService({ action: 'officialResolve', id }))
-  expect(vi.mocked(api).mock.calls.filter(([path]) => path.endsWith('/ticket'))).toHaveLength(1)
+  await vi.waitFor(() => expect(vi.mocked(api).mock.calls.filter(([path]) => path.endsWith('/ticket'))).toHaveLength(1))
   finish(ticket('shared'))
   await Promise.all(tasks)
   await wallpaperService({ action: 'officialResolve', id })
@@ -54,7 +54,9 @@ it('领票失败后重新领取，禁用本地存储时指纹仍保持稳定', a
   await expect(wallpaperService({ action: 'officialResolve', id })).resolves.toMatchObject({ url: '/video' })
   const calls = vi.mocked(api).mock.calls.filter(([path]) => path.endsWith('/ticket'))
   expect(calls).toHaveLength(2)
-  expect(calls[0][2]).toEqual(calls[1][2])
+  // 每次重试都需要新密文；指纹稳定与 nonce 更新由真实解密互通用例验证。
+  expect(calls[0][2]).toMatchObject({ proof: expect.any(String) })
+  expect(calls[0][2]).not.toEqual(calls[1][2])
 })
 
 it('迟到的旧票据 401 不清空其他请求已经刷新的票据', async () => {

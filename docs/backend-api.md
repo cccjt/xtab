@@ -24,6 +24,21 @@
 
   服务端应把未知或缺失的值视为 `unknown`，不能据此拒绝请求。浏览器跨域部署时，预检响应需要允许该请求头（本项目 Spring 配置已用 `allowedHeaders("*")` 反射请求头）。
 
+## 官方壁纸版本凭证（待前后端配套发布）
+
+`POST /xtab/wallpapers/official/ticket` 请求改为 `{proof:string}`。不再接受只有 `fingerprint` 的旧领票请求；已签发且未过期的票据仍可使用。响应仍是 `{ticket:string,expires:number}`，后续列表和续签携带 `X-Xtab-Ticket`，媒体继续使用短期签名 URL。
+
+- 算法：AES-256-GCM，随机 12 字节 IV、128 位 tag；`proof = v1.base64url(iv).base64url(ciphertext+tag)`，Base64URL 无填充。
+- AAD 为 UTF-8 `xtab:wallpaper-ticket:v1:POST:/xtab/wallpapers/official/ticket`。
+- 明文 JSON：`{version,timestamp,nonce,fingerprint}`。扩展版本来自实际安装 manifest，网页版来自构建 package；时间戳为 Unix 整数秒，nonce 为每次重新生成的 32 位小写十六进制随机数，fingerprint 为本机持久的同格式随机标识。
+- 服务端接受前后 120 秒时差；Redis 原子占用 nonce，241 秒后清理；按 fingerprint 每 60 秒最多 20 次。Redis 不可用返回 503，不能放弃重放检查。此限流不构成强防刷能力。
+- 默认最低兼容版本 `1.1.0`，采用数值比较，后续版本无需逐次登记。`xtab.client-proof.minimum-version` 可提高最低版本；`xtab.client-proof.key` 可覆盖 Base64 编码的 32 字节协议 key，必须与客户端同步更新。
+- 401 表示无证明、格式/认证失败、过期或重放，426 表示版本过低，429 表示过频，503 表示校验设施不可用。不发送明文凭证降级请求。
+
+协议 key 随公开客户端分发，可被提取，不能证明官方插件身份。它与仅保存在后端的壁纸 HMAC 签名 key 完全独立，不能用于登录或管理员操作。CORS 是单独的浏览器接入规则；当前扩大扩展来源范围尚待确认，不能仅部署凭证代码就宣称任意扩展 ID 可用。
+
+上线需前后端配套更新：旧前端只发送裸指纹，更新后端后会被拒绝；新前端访问旧后端也无法领取新票据。升级失败仍保留已有本地壁纸或内置背景；这不是网络鉴权成功。部署与浏览器更新顺序需在发布前协调，不能开放旧入口作为长期后门。
+
 ## 初始化配置
 
 扩展与网页版启动先显示可用的时间和搜索桌面，再恢复唯一一份本机配置。桌面显示后，已登录用户与自己的云端桌面同步；本机配置尚未初始化时才获取默认配置。组件目录、壁纸资料与组件网络请求均不阻塞桌面显示，失败保留本地内容。
