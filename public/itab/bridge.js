@@ -1,7 +1,7 @@
-import {installLocalNetworkPolicy} from './network-policy.js?v=v119';
-import {migrateItabNotes} from './chunks/itab-notes-data.js?v=v119';
-import {migrateBranding} from './chunks/branding.js?v=v119';
-import {preloadAssetUrls,resolveAssetUrl,resolveAssetUrlSync,setAssetFetch} from '../shared/asset-store.js?v=v119';
+import {installLocalNetworkPolicy} from './network-policy.js?v=v1110';
+import {migrateItabNotes} from './chunks/itab-notes-data.js?v=v1110';
+import {migrateBranding} from './chunks/branding.js?v=v1110';
+import {preloadAssetUrls,resolveAssetUrl,resolveAssetUrlSync,setAssetFetch} from '../shared/asset-store.js?v=v1110';
 // 在加载任何原版模块前收紧传输层；原版运行时只读本地资源，不调用业务接口。
 const __xtabNativeFetch=typeof window.fetch==='function'?window.fetch.bind(window):null;
 installLocalNetworkPolicy();
@@ -85,7 +85,7 @@ window.addEventListener('xtab-capture',schedule);
 window.addEventListener('input',()=>send({type:'xtab:editing',editing:true}));
 window.addEventListener('focusout',()=>{send({type:'xtab:editing',editing:false});schedule();});
 // 账号或备份操作前刷新组件的延迟写入。
-async function flushRuntime(){if(!ready)return;const store=await import('./chunks/store-Cj-xEE5r.js?v=v119'),todo=await import('./chunks/store-BVHxx8ql.js?v=v119');await store.useNotesStore().persistNow();await todo.u().persistNow();while(capturing)await new Promise(resolve=>setTimeout(resolve,10));await capture();}
+async function flushRuntime(){if(!ready)return;const store=await import('./chunks/store-Cj-xEE5r.js?v=v1110'),todo=await import('./chunks/store-BVHxx8ql.js?v=v1110');await store.useNotesStore().persistNow();await todo.u().persistNow();while(capturing)await new Promise(resolve=>setTimeout(resolve,10));await capture();}
 // 主模块会异步注册本地组件后才挂载，必须观察真实 DOM，再让浏览器完成一帧绘制。
 async function waitForDesktopPaint(){
  const root=document.getElementById('app');
@@ -96,7 +96,7 @@ window.addEventListener('message',async event=>{
  if(event.source!==parent||event.origin!==location.origin)return;
  const message=event.data;if(message?.type==='xtab:serviceResult'&&message.instance===instance){const task=servicePending.get(message.id);if(task){clearTimeout(task.timer);servicePending.delete(message.id);if(message.error)task.reject(Object.assign(Error(message.error),{name:message.errorName||'Error'}));else task.resolve(message.value);}return;}if(message?.type==='xtab:ack'){version=message.version;return;}
  // 所有登录入口统一进入设置账号页；递增触发值可从任意设置分类重新切回账号。
- if(message?.type==='xtab:settings'&&ready){const globals=await import('./chunks/global-DJKr6lOz.js?v=v119');if(message.account)globals.settingHandle.active=globals.settingHandle.active===1?3:1;globals.settingHandle.visible=true;return;}
+ if(message?.type==='xtab:settings'&&ready){const globals=await import('./chunks/global-DJKr6lOz.js?v=v1110');if(message.account)globals.settingHandle.active=globals.settingHandle.active===1?3:1;globals.settingHandle.visible=true;return;}
  if(message?.type==='xtab:flush'){await flushRuntime();send({type:'xtab:flushed'});return;}
  // 导入业务存储前先停下旧脚本，回执后才允许覆盖同一组件的数据。
  if(message?.type==='xtab:dispose-scripts'){window.dispatchEvent(new Event('xtab:dispose-scripts'));send({type:'xtab:scriptsDisposed',id:message.id});return;}
@@ -108,7 +108,7 @@ window.addEventListener('message',async event=>{
   window.__XTAB_CATALOG=Array.isArray(message.catalog)?message.catalog:[];
   window.__XTAB_WALLHAVEN=message.wallhaven||null;
   // 旧内容组件一次性转换为独立脚本；已有脚本及未知系统入口原样保留。
-  const {migrateBuiltins}=await import('./chunks/builtin-migration.js?v=v119');
+  const {migrateBuiltins}=await import('./chunks/builtin-migration.js?v=v1110');
   const migration=migrateBuiltins(message.snapshot);let snapshot=migration.snapshot;
   // 在加载原版表及卡片前迁入便签，避免首次打开空白或后续旧备份覆盖新内容。
   migrateItabNotes(snapshot);
@@ -125,17 +125,17 @@ window.addEventListener('message',async event=>{
   setAssetFetch(__xtabNativeFetch);window.__XTAB_ASSET_URL__=resolveAssetUrlSync;window.__XTAB_ASSET_URL_ASYNC__=resolveAssetUrl;
   try{const pending=window.chrome?.runtime?.sendMessage?.({type:'assetPrefetch'});pending?.catch?.(()=>{});}catch{}
   if(message.profile){localStorage.setItem('userInfo',JSON.stringify({_id:message.profile.userId,nickname:message.profile.nickname||message.profile.username||'云创未来用户'}));localStorage.setItem('token','host-session');}else localStorage.removeItem('token');
-  if(!window.chrome?.runtime)window.chrome={...(window.chrome||{}),runtime:{onMessage:{addListener(){}},sendMessage(_message,callback){callback?.({});return Promise.resolve({});},getManifest:()=>({version:'1.1.9'}),id:undefined}};
-  const db=await import('./chunks/indexdbAppStore-BP0kO0fJ.js?v=v119');notesTable=db.appStoreNotes;
+  if(!window.chrome?.runtime)window.chrome={...(window.chrome||{}),runtime:{onMessage:{addListener(){}},sendMessage(_message,callback){callback?.({});return Promise.resolve({});},getManifest:()=>({version:'1.1.10'}),id:undefined}};
+  const db=await import('./chunks/indexdbAppStore-BP0kO0fJ.js?v=v1110');notesTable=db.appStoreNotes;
   await notesTable.db.transaction('rw',notesTable,async()=>{await notesTable.clear();if(snapshot.notes.length)await notesTable.bulkPut(snapshot.notes);await notesTable.put({id:'__itabNotesMeta__',_meta:'sync',since:1});});
   // 与传入快照比较，确保转换后的源码通过已有版本校验保存到宿主；壁纸签名差异不算编辑。
   last=JSON.stringify(signatureFree(message.snapshot));
   // 默认壁纸数组在模块初始化时读取地址，必须先把本机对象 URL 准备好。
   await preloadAssetUrls({group:'itab-offline'});
-  await import('./chunks/main-Cup55hnY.js?v=v119');
+  await import('./chunks/main-Cup55hnY.js?v=v1110');
   await waitForDesktopPaint();
   // 框选在桌面与共享状态初始化之后安装，不提前读取空快照。
-  const selection=await import('./chunks/desktop-selection.js?v=v119');selection.installDesktopSelection();
+  const selection=await import('./chunks/desktop-selection.js?v=v1110');selection.installDesktopSelection();
   ready=true;schedule();send({type:'xtab:ready'});releaseServices();
   if(migration.warning)send({type:'xtab:error',message:migration.warning});
   // 配置写入与便签事务完成均通知 schedule，空闲时无需扫描正文和序列化桌面。

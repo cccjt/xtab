@@ -1,5 +1,5 @@
-import {createScriptScheduler} from './script-scheduler.js?v=v119';
-import {jsonValue,widgetStorage} from './script-model.js?v=v119';
+import {createScriptScheduler} from './script-scheduler.js?v=v1110';
+import {jsonValue,widgetStorage} from './script-model.js?v=v1110';
 
 const previewRecords=new Map(),hosts=new Set();let watchTimer;
 const service=(name,params)=>window.__XTAB_SERVICE(name,params);

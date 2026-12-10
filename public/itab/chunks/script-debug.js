@@ -1,5 +1,5 @@
-import {SCRIPT_AI_PROMPT} from './script-model.js?v=v119';
-import {allowLocalDebug} from '../network-policy.js?v=v119';
+import {SCRIPT_AI_PROMPT} from './script-model.js?v=v1110';
+import {allowLocalDebug} from '../network-policy.js?v=v1110';
 // 本机调试协议：连接只存活于自定义编辑器，不进入桌面或账号存储。
 export const DEBUG_PROTOCOL = 'xtab-debug/1';
 

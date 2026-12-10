@@ -1,4 +1,4 @@
-import{m as t}from"./vendor-vue-QiEyXJYV.js?v=v119";
+import{m as t}from"./vendor-vue-QiEyXJYV.js?v=v1110";
 /**
  * @license @tabler/icons-vue v3.46.0 - MIT
  *
