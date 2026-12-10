@@ -80,3 +80,12 @@ it('沙箱维持独立来源，不允许直接访问扩展权限', () => {
   expect(manifest.content_security_policy.extension_pages).not.toContain('unsafe-eval')
   expect(manifest.content_security_policy.sandbox).toContain("connect-src 'none'")
 })
+
+it('调试日志经过与其他沙箱消息相同的来源和运行 ID 校验', () => {
+  const m = model(),
+    source = {}
+  const event = { source, origin: 'null', data: { type: 'xtab-script:debug', run: 'current' } }
+  expect(m.scriptMessage(event, source, 'current')).toBe(true)
+  expect(m.scriptMessage(event, source, 'old')).toBe(false)
+  expect(m.scriptMessage({ ...event, source: {} }, source, 'current')).toBe(false)
+})

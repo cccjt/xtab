@@ -1,3 +1,10 @@
+// 仅当前编辑会话可访问其本机握手和消息接口，关闭后撤销。
+const debugPorts=new Map();
+export function allowLocalDebug(port){
+ if(!Number.isInteger(port)||port<1||port>65535)throw Error('本地调试端口无效');
+ debugPorts.set(port,(debugPorts.get(port)||0)+1);let active=true;
+ return ()=>{if(!active)return;active=false;const count=debugPorts.get(port)-1;if(count)debugPorts.set(port,count);else debugPorts.delete(port);};
+}
 /** 只允许壁纸库确认过的公开 JSON 接口；扩展内受 host_permissions 约束，网页版不启用。 */
 function wallpaperApi(url){
  if(url.host==='commons.wikimedia.org'&&url.pathname==='/w/api.php')return !url.username&&!url.password;
@@ -20,6 +27,7 @@ export function localResourceUrl(input,base=location.href){
  const localBlob=url.protocol==='blob:'&&(url.origin===page.origin||url.href.startsWith('blob:'+page.protocol+'//'+page.host+'/'));
  if(localBlob||/^data:(image|audio|video)\//i.test(raw))return url.href;
  if(wallpaperApi(url))return url.href;
+ if(url.protocol==='http:'&&url.hostname==='127.0.0.1'&&debugPorts.has(Number(url.port))&&!url.username&&!url.password&&['/xtab-debug/hello','/xtab-debug/exchange'].includes(url.pathname))return url.href;
  if(!sameHost||!url.pathname.startsWith('/itab/')||url.username||url.password||url.search)throw Error('第三方请求已移除，请通过云创未来服务端接入');
  return url.href;
 }

@@ -5,6 +5,7 @@ import path from 'node:path'
 const copies = [
   ['native/asset-store.js', 'public/shared/asset-store.js'],
   ['native/builtin-runtime.js', 'public/builtin/runtime.js'],
+  ['native/network-policy.js', 'public/itab/network-policy.js'],
 ]
 
 await fs.mkdir('public/shared', { recursive: true })
@@ -45,6 +46,7 @@ await fs.writeFile('public/itab/bridge.js', versionImports(bridge, version))
 // 脚本宿主及沙箱一起交付；完整 Vue 构建只在脚本声明需要时加载。
 for (const name of [
   'script-model.js',
+  'script-debug.js',
   'script-host.js',
   'script-scheduler.js',
   'script-widget.js',

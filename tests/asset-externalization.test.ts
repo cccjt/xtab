@@ -112,7 +112,10 @@ it('扩展清单与两个页面 CSP 放行固定资源域名', () => {
   expect(manifest.host_permissions).toContain('https://*/*')
   expect(manifest.content_security_policy.extension_pages).toContain('https://xtab.ycwlsoft.com')
   const itab = fs.readFileSync('public/itab/index.html', 'utf8')
-  expect(itab).toContain("connect-src 'self' blob: data: https://xtab.ycwlsoft.com")
+  const connect = /connect-src ([^;]+)/.exec(itab)![1].split(' ')
+  expect(connect).toEqual(
+    expect.arrayContaining(["'self'", 'blob:', 'data:', 'https://xtab.ycwlsoft.com', 'http://127.0.0.1:*', 'ws://127.0.0.1:*']),
+  )
   expect(itab).toContain("img-src 'self' data: blob: https://api.ycwlsoft.com https://xtab.ycwlsoft.com")
 })
 

@@ -5,10 +5,14 @@ import {BUILTINS,LEGACY_BUILTINS} from './builtin-scripts.js?v=v118';
 import WidgetMoveHandle from './widget-move-handle.js?v=v118';
 
 /** dialog 顶层提升显示区域而不搬动 iframe，详情与卡片始终共用一个文档。 */
-export default {props:{data:Object,preview:Boolean},setup(props){
+export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Function},setup(props,context){
+ const expose=context?.expose;
  const anchor=ref(),hovered=ref(false),frame=ref(),dialog=ref(),revision=ref(0),error=ref(''),view=ref('card'),metadata=ref({name:'脚本组件'}),running=ref(props.data.config.scriptEnabled!==false);
  let run=crypto.randomUUID(),host,previousFocus,restarting=false,stopping,disposedReply,cleanupTimer,activeWindow,destroying=false;
  const post=value=>frame.value?.contentWindow?.postMessage({run,...value},'*');
+ // 预览调试只向编辑器回传，桌面组件不采集日志或接受外部控制。
+ const debugEvent=value=>{if(props.preview&&props.debug&&!destroying)props.onDebug?.({...value,run});};
+ expose?.({changeView,stop:async()=>{await stop();running.value=false;},status:()=>({view:view.value,running:running.value,error:error.value,run})});
  async function changeView(target){
   if(!['card','detail'].includes(target))throw Error('视图无效');if(view.value===target)return;
   const element=dialog.value;if(!element)throw Error('组件尚未就绪');
@@ -37,19 +41,21 @@ export default {props:{data:Object,preview:Boolean},setup(props){
    const code=legacy?source:scriptSource(source);metadata.value=legacy?{name:props.data.name||legacy.name,description:legacy.description||legacy.name}:scriptMetadata(code);
    const currentRun=run,target=activeWindow;
    host=createScriptHost({component:props.data.id,runId:run,preview:!!props.preview,initialStorage:props.data.config.scriptStorage||{},send:value=>{if(run===currentRun)target?.postMessage({run:currentRun,...value},'*');},onDetail:changeView,onError:reason=>{if(run===currentRun)error.value=String(reason?.message||reason);}});
-   post({type:'xtab-script:init',code,metadata:metadata.value,preview:!!props.preview,legacyBuiltin:!!legacy,initialData:props.data.config.scriptData||{}});
-  }catch(reason){error.value=String(reason?.message||reason);}
+   post({type:'xtab-script:init',code,metadata:metadata.value,preview:!!props.preview,debug:!!props.debug,legacyBuiltin:!!legacy,initialData:props.data.config.scriptData||{}});
+  }catch(reason){error.value=String(reason?.message||reason);debugEvent({type:'error',message:error.value,stack:reason?.stack});}
  }
  function receive(event){
   if(!scriptMessage(event,activeWindow||frame.value?.contentWindow,run))return;const {type,value}=event.data;
   if(type==='xtab-script:disposed'){disposedReply?.();return;}
+  if(type==='xtab-script:debug'){debugEvent({type:'log',level:value?.level,args:value?.args,stack:value?.stack});return;}
+  if(type==='xtab-script:ready'){debugEvent({type:'ready'});return;}
   if(type==='xtab-script:service'){
    const current=run,currentHost=host,id=value?.id;if(typeof id!=='string'||!currentHost)return;
    Promise.resolve().then(()=>currentHost.handle(id,value.service,value.params)).then(result=>{if(current===run)post({type:'xtab-script:serviceResult',id,value:result});},reason=>{if(current===run)post({type:'xtab-script:serviceResult',id,error:String(reason?.message||reason),errorName:reason?.name});});return;
   }
   if(type==='xtab-script:cancel'){host?.cancel(value?.id);return;}
   if(type==='xtab-script:pollResult'){try{host?.result(value);}catch(reason){error.value=reason.message;}return;}
-  if(type==='xtab-script:error'){error.value=String(value||'脚本运行失败');return;}
+  if(type==='xtab-script:error'){error.value=String(value||'脚本运行失败');debugEvent({type:'error',message:error.value});return;}
   if(type==='xtab-script:escape'){void changeView('card').catch(reason=>error.value=reason.message);return;}
   if(type==='xtab-script:open'){try{if(!props.preview)window.open(websiteUrl(value),'_blank','noopener,noreferrer');}catch(reason){error.value=reason.message;}return;}
   if(type==='xtab-script:context'&&!props.preview&&view.value==='card'&&Number.isFinite(value?.x)&&Number.isFinite(value?.y)){

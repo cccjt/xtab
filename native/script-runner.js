@@ -5,7 +5,27 @@
  const send=(type,value)=>parent.postMessage({type:'xtab-script:'+type,run,value},'*');
  const named=(name,message)=>Object.assign(Error(message),{name});
  const abort=()=>named('AbortError','组件或任务已停止');
- const report=reason=>{if(!disposed)send('error',String(reason?.message||reason||'脚本运行失败'));};
+ let debugging=false;const consoles=new Map();
+ // 日志只复制有限结构，不触发 getter；循环对象和 BigInt 不会打断脚本。
+ function debugLog(level,args,stack=''){
+  if(!debugging||disposed)return;
+  try{let budget=16000,nodes=200;const seen=new WeakSet();
+   const text=value=>{const raw=String(value),out=raw.slice(0,Math.max(0,budget));budget-=out.length;return out.length<raw.length?out+'…[截断]':out;};
+   const copy=(value,depth=0)=>{
+    if(--nodes<0||budget<=0||depth>5)return '[截断]';
+    if(value===null||typeof value==='number'||typeof value==='boolean')return value;
+    if(typeof value!=='object')return text(value);
+    if(seen.has(value))return '[循环引用]';seen.add(value);
+    if(value instanceof Error)return {name:text(value.name),message:text(value.message),stack:text(value.stack||'')};
+    const out=Array.isArray(value)?[]:{};
+    for(const key of Object.keys(value).slice(0,30)){if(nodes<=0||budget<=0)break;const descriptor=Object.getOwnPropertyDescriptor(value,key);Object.defineProperty(out,text(key),{value:descriptor&&Object.hasOwn(descriptor,'value')?copy(descriptor.value,depth+1):'[访问器]',enumerable:true,configurable:true});}
+    return out;
+   };
+   send('debug',{level,args:Array.from(args).slice(0,20).map(value=>copy(value)),stack:text(stack)});
+  }catch{try{send('debug',{level,args:['[无法序列化日志]']});}catch{}}
+ }
+ function enableDebug(){debugging=true;for(const level of ['log','info','debug','warn','error','table']){const original=console[level];if(typeof original!=='function')continue;const wrapper=function(...args){original.apply(console,args);debugLog(level,args);};consoles.set(level,{original,wrapper});console[level]=wrapper;}}
+ const report=reason=>{if(!disposed){debugLog('error',[reason],reason?.stack||'');send('error',String(reason?.message||reason||'脚本运行失败'));}};
  const invoke=(callback,...args)=>{try{Promise.resolve(callback(...args)).catch(report);}catch(error){report(error);}};
  // 校验 JSON 后复制，拒绝被 stringify 静默截断的函数、undefined、非有限数字和循环引用。
  function clone(value){
@@ -73,6 +93,7 @@
  // 销毁顺序固定；通知结束前允许清理逻辑取消注册，拒绝启动新异步工作。
  function dispose(){
   if(disposed)return;disposed=true;for(const entry of polls.values())entry.handle.stop();
+  for(const [level,{original,wrapper}]of consoles)if(console[level]===wrapper)console[level]=original;consoles.clear();debugging=false;
   // 清理异常仍报告到当前组件，但不会中断后续清理。
   const reportCleanup=error=>send('error',String(error?.message||error));
   for(const callback of disposers)try{Promise.resolve(callback()).catch(reportCleanup);}catch(error){reportCleanup(error);}disposers.clear();
@@ -107,7 +128,7 @@
    }
   }
   if(started||message?.type!=='xtab-script:init')return;
-  started=true;run=message.run;
+  started=true;run=message.run;if(message.preview&&message.debug)enableDebug();
   try{
    const metadata=message.metadata||{};
    if(metadata.vue)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='./vue.global.prod.js';script.onload=resolve;script.onerror=()=>reject(Error('内置 Vue 加载失败'));document.head.append(script);});

@@ -9,6 +9,7 @@ function editor() {
   const created: any[] = []
   const listeners: Record<string, (event: any) => void> = {}
   const clipboard: string[] = []
+  const sessions: any[] = []
   const h = (type: unknown, props: any, children: any): View => ({ type, props: props || {}, children })
   const context = vm.createContext({
     URL,
@@ -16,6 +17,29 @@ function editor() {
     Headers,
     Request,
     crypto,
+    location: { origin: 'https://xtab.ycwlsoft.com' },
+    createDebugSession(options: any) {
+      const session = {
+        ...options,
+        token: 'test-token-' + sessions.length,
+        port: 17321,
+        active: false,
+        events: [] as any[],
+        start() {
+          this.active = true
+          options.onState({ status: 'waiting' })
+        },
+        stop() {
+          this.active = false
+          options.onState({ status: 'closed' })
+        },
+        publish(event: any) {
+          this.events.push(event)
+        },
+      }
+      sessions.push(session)
+      return session
+    },
     setTimeout,
     clearTimeout,
     h,
@@ -58,6 +82,7 @@ function editor() {
       .replaceAll('export function', 'function')
       .replaceAll('export const', 'const')
   vm.runInContext(read('native/icon-size.js') + '\n' + read('native/script-model.js'), context)
+  vm.runInContext(read('native/script-debug.js').slice(read('native/script-debug.js').indexOf('function scriptDebugPrompt')), context)
   vm.runInContext(read('native/icon-size-controls.js').replace('export default', 'const SizeControls ='), context)
   context.measureSizeLimits = () => ({ w: 8, h: 6 })
   vm.runInContext(
@@ -80,7 +105,7 @@ function editor() {
   const button = (label: string) => nodes().find((node) => node.type === 'button' && node.children === label)!
   button('+ 自定义组件').props.onClick()
   button('脚本').props.onClick()
-  return { context, created, nodes, button, listeners, clipboard }
+  return { context, created, nodes, button, listeners, clipboard, sessions }
 }
 
 const code = '// ==UserScript==\n// @name 头部天气\n// @description 从头部读取名称\n// ==/UserScript==\nroot.textContent="天气";'
@@ -97,19 +122,51 @@ it('添加弹窗忽略遮罩点击和 Esc，关闭按钮仍可关闭', () => {
   expect(ui.context.dialogIcon.visible).toBe(false)
 })
 
-it('AI 提示词浮层和剪贴板只包含开发说明及在线文档地址', async () => {
+it('AI 提示词是短段落，含文档和两种调试模式及当前窗口凭据', async () => {
   const ui = editor()
   const button = ui.button('复制AI提示词')
   button.props.onFocus({ currentTarget: { getBoundingClientRect: () => ({ bottom: 140, top: 120, right: 600 }) } })
-  const prompt = '开发xTab自定义组件，文档地址 https://www.ycwlsoft.com/products/xtab-widget-doc'
   const tooltip = ui.nodes().find((node) => node.props.role === 'tooltip')!
   expect(tooltip.children).toHaveLength(1)
-  expect(tooltip.children[0]).toMatchObject({ type: 'p', children: prompt })
+  const prompt = tooltip.children[0].children
+  expect(tooltip.children[0].type).toBe('p')
+  for (const text of [
+    '开发xTab自定义组件',
+    'https://www.ycwlsoft.com/products/xtab-widget-doc',
+    'HTTP',
+    'WebSocket',
+    'test-token-0',
+    '17321',
+  ])
+    expect(prompt).toContain(text)
+  expect(prompt.length).toBeLessThan(800)
   await button.props.onClick()
   expect(ui.clipboard).toEqual([prompt])
   ui.nodes()
     .find((node) => node.props['aria-label'] === '关闭添加组件')!
     .props.onClick()
+})
+
+it('打开自定义编辑器自动连接，外部代码进入预览，返回列表即停止并生成新凭据', async () => {
+  const ui = editor()
+  expect(ui.sessions[0].active).toBe(true)
+  expect(ui.nodes().some((n) => n.type === 'input' && n.props.type === 'checkbox')).toBe(false)
+  await ui.sessions[0].onCommand({ method: 'source.set', params: { code } }, new AbortController().signal)
+  expect(ui.nodes().find((n) => n.type === 'textarea')!.props.value).toBe(code)
+  const preview = ui.nodes().find((n) => n.type === 'script-preview')!
+  preview.props.onDebug({ type: 'log', args: ['hello'] })
+  expect(ui.sessions[0].events[0]).toMatchObject({ type: 'log', args: ['hello'], version: 1 })
+  ui.button('‹ 返回组件列表').props.onClick()
+  expect(ui.sessions[0].active).toBe(false)
+  preview.props.onDebug({ type: 'log', args: ['late'] })
+  expect(ui.sessions[0].events).toHaveLength(1)
+  ui.button('+ 自定义组件').props.onClick()
+  expect(ui.sessions[1].active).toBe(true)
+  expect(ui.sessions[1].token).not.toBe(ui.sessions[0].token)
+  ui.nodes()
+    .find((n) => n.props['aria-label'] === '关闭添加组件')!
+    .props.onClick()
+  expect(ui.sessions[1].active).toBe(false)
 })
 
 it('设置专用弹窗禁用隐式关闭，保留原组件的 setup 和显式关闭接口', async () => {

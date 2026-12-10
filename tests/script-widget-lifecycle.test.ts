@@ -52,7 +52,18 @@ function widget() {
       .replace('export default', 'globalThis.Widget='),
     context,
   )
-  const render = context.Widget.setup(props),
+  let exposed: any
+  // Vue 仅在 setup 声明两个参数时创建上下文，否则传入 null。
+  const render = context.Widget.setup(
+      props,
+      context.Widget.setup.length > 1
+        ? {
+            expose: (value: any) => {
+              exposed = value
+            },
+          }
+        : null,
+    ),
     tree = render(),
     surface = tree.children[1],
     frame = surface.children[1]
@@ -62,8 +73,14 @@ function widget() {
       source,
       data: { type: 'xtab-script:disposed', run: messages.find((m) => m.type === 'xtab-script:dispose').run },
     })
-  return { props, render, tree, frame, messages, hosts, restart: () => restart(), unmount: () => unmount(), reply }
+  return { exposed, props, render, tree, frame, messages, hosts, restart: () => restart(), unmount: () => unmount(), reply }
 }
+it('真实 Vue 调用约定下挂载预览并提供调试接口', () => {
+  const w = widget()
+  expect(w.exposed.status()).toMatchObject({ view: 'card', running: true })
+  expect(w.exposed.changeView).toBeTypeOf('function')
+  expect(w.exposed.stop).toBeTypeOf('function')
+})
 it('清理等待期间的旧 iframe load 不创建新宿主', async () => {
   const w = widget(),
     pending = w.restart()

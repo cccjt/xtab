@@ -59,9 +59,7 @@ it('脚本请求允许 HTTP/HTTPS 直连，执行代码与页面出口仍隔离'
   const manifest = JSON.parse(fs.readFileSync('public/manifest.json', 'utf8'))
   expect(manifest.host_permissions).toEqual(['http://*/*', 'https://*/*'])
   const csp = manifest.content_security_policy.extension_pages
-  expect(csp).toContain(
-    "connect-src 'self' http: https: blob: data:",
-  )
+  expect(csp).toContain("connect-src 'self' http: https: blob: data:")
   expect(csp).toContain("form-action 'none'")
   expect(csp).toContain("frame-src 'self'")
 })
@@ -149,4 +147,24 @@ it('本地资源入口拒绝外部 API、伪造同源与重定向，保留本机
     'https://preview.example/itab/catalog/000.webp',
     expect.objectContaining({ redirect: 'error', credentials: 'omit' }),
   )
+})
+
+it('本地调试仅放行已打开会话的指定端口和两个接口，关闭后撤销', () => {
+  const source = fs.readFileSync('native/network-policy.js', 'utf8').replaceAll('export function', 'function')
+  const ctx = vm.createContext({ URL, Request, Error, location: { href: 'https://xtab.ycwlsoft.com/itab/index.html' } })
+  vm.runInContext(source, ctx)
+  const endpoint = 'http://127.0.0.1:17321/xtab-debug/hello?challenge=x'
+  expect(() => ctx.localResourceUrl(endpoint)).toThrow()
+  const close = ctx.allowLocalDebug(17321)
+  expect(ctx.localResourceUrl(endpoint)).toBe(endpoint)
+  for (const url of [
+    'http://127.0.0.1:17322/xtab-debug/hello',
+    'http://127.0.0.1:17321/xtab-debug/command',
+    'http://localhost:17321/xtab-debug/hello',
+    'http://127.0.0.1:17321/other',
+  ])
+    expect(() => ctx.localResourceUrl(url)).toThrow()
+  close()
+  close()
+  expect(() => ctx.localResourceUrl(endpoint)).toThrow()
 })

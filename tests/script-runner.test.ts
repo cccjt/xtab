@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import fs from 'node:fs'
 import vm from 'node:vm'
 const flush = () => new Promise((resolve) => setImmediate(resolve))
-function runner() {
+function runner(debug = false) {
   const messages: any[] = [],
     handlers: Record<string, Function> = {},
     root: any = {}
@@ -38,11 +38,30 @@ function runner() {
     root,
     send,
     async start(code: string) {
-      await send({ type: 'xtab-script:init', code, metadata: { name: '测试', description: '测试' }, initialData: {} })
+      await send({
+        type: 'xtab-script:init',
+        code,
+        metadata: { name: '测试', description: '测试' },
+        initialData: {},
+        preview: debug,
+        debug,
+      })
       await flush()
     },
   }
 }
+it('仅调试预览回传 console 和错误堆栈，循环对象与 getter 不阻断运行', async () => {
+  const r = runner(true)
+  await r.start(
+    "const a={};a.self=a;Object.defineProperty(a,'getter',{enumerable:true,get(){throw Error('不能读取')}});console.log('hello',a,12n);throw Error('debug failure');",
+  )
+  const logs = r.messages.filter((m) => m.type === 'xtab-script:debug')
+  expect(logs.some((m) => m.value.level === 'log' && JSON.stringify(m.value.args).includes('hello'))).toBe(true)
+  expect(logs.some((m) => JSON.stringify(m.value).includes('debug failure') && m.value.stack)).toBe(true)
+  const plain = runner()
+  await plain.start("console.log('normal');")
+  expect(plain.messages.some((m) => m.type === 'xtab-script:debug')).toBe(false)
+})
 it('异步存储等待宿主回执，实时 view 和销毁清理只执行一次', async () => {
   const r = runner()
   await r.start(

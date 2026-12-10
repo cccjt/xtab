@@ -352,3 +352,7 @@ GM_onDispose(() => app.unmount());
 该示例同样包含 2×2 起的宽高自适应、卡片与详情切换、城市选择、异步 `GM_cloudStorage` 读写，以及加载和失败提示；未登录时自动使用本地存储。天气数据明确标为演示数据；卡片与详情共用状态，打开详情不会重复执行脚本。
 
 需要真实接口与定时刷新时，参考 [GM_poll 天气示例](examples/weather-polling.js)，将 onData 中的数据交给当前脚本的渲染函数即可。
+
+## 本地 AI 调试
+
+打开自定义组件窗口即自动等待本地调试服务，无需开关。复制 AI 提示词给 IDE，AI 根据环境选择 HTTP（Node.js 零依赖）或 WebSocket（Node.js + ws），自行启动临时进程，推送源码并读取预览日志。窗口关闭即断开，最终通过界面添加或保存。详见 [本地调试协议](https://xtab.ycwlsoft.com/dev/xtab-debug.md)。

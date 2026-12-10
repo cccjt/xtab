@@ -179,7 +179,7 @@ html = html
 const weatherCssHash = await weatherCssVersion()
 html = html.replace(
   '<head>',
-  `<head><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data: https://xtab.ycwlsoft.com https://www.bing.com https://wallhaven.cc https://picsum.photos https://fastly.picsum.photos https://commons.wikimedia.org; img-src 'self' data: blob: https://api.ycwlsoft.com https://xtab.ycwlsoft.com https://www.bing.com https://cn.bing.com https://th.wallhaven.cc https://w.wallhaven.cc https://picsum.photos https://fastly.picsum.photos https://commons.wikimedia.org https://upload.wikimedia.org https://thumb.wikimedia.org; media-src 'self' data: blob: https://api.ycwlsoft.com; font-src 'self' data:; worker-src 'self' blob:; frame-src 'self'; form-action 'none'; object-src 'none'; base-uri 'self'"><link rel="stylesheet" href="/itab/assets/xtab-weather.css?v=${weatherCssHash}" data-weather-detail><link rel="stylesheet" href="/itab/adapter.css"><link rel="stylesheet" href="/itab/component-library.css"><script type="module" src="/itab/bridge.js"></script>`,
+  `<head><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data: http://127.0.0.1:* ws://127.0.0.1:* https://xtab.ycwlsoft.com https://www.bing.com https://wallhaven.cc https://picsum.photos https://fastly.picsum.photos https://commons.wikimedia.org; img-src 'self' data: blob: https://api.ycwlsoft.com https://xtab.ycwlsoft.com https://www.bing.com https://cn.bing.com https://th.wallhaven.cc https://w.wallhaven.cc https://picsum.photos https://fastly.picsum.photos https://commons.wikimedia.org https://upload.wikimedia.org https://thumb.wikimedia.org; media-src 'self' data: blob: https://api.ycwlsoft.com; font-src 'self' data:; worker-src 'self' blob:; frame-src 'self'; form-action 'none'; object-src 'none'; base-uri 'self'"><link rel="stylesheet" href="/itab/assets/xtab-weather.css?v=${weatherCssHash}" data-weather-detail><link rel="stylesheet" href="/itab/adapter.css"><link rel="stylesheet" href="/itab/component-library.css"><script type="module" src="/itab/bridge.js"></script>`,
 )
 await fs.writeFile(path.join(target, 'index.html'), html)
 await fs.copyFile('native/bridge.js', path.join(target, 'bridge.js'))
@@ -283,6 +283,7 @@ await patch(
 // 添加弹窗和桌面脚本卡片使用手写适配层，源码仅在独立 sandbox 执行。
 for (const name of [
   'script-model.js',
+  'script-debug.js',
   'script-widget.js',
   'script-host.js',
   'script-scheduler.js',
