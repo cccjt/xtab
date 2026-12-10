@@ -8,7 +8,9 @@ import WidgetMoveHandle from './widget-move-handle.js';
 const Calendar=asyncComponent(()=>preload(()=>import('./icon-Btm1_eyM.js'),['assets/icon-Co_iKyow.css']));
 export default {props:{data:Object,preview:Boolean},setup(props){
  const anchor=ref(),hovered=ref(false),fontSize=ref(24);let observer;
+ // Vue 重绘会重复调用元素 ref；同一节点必须复用监听，避免字号更新再次触发初始尺寸通知。
  function bind(el){
+  if(el===anchor.value)return;
   observer?.disconnect();anchor.value=el;if(!el)return;
   // 原版采用 em 排版，仅按卡片实际高度缩放字号，不改写用户保存的布局。
   observer=new ResizeObserver(()=>{fontSize.value=Math.max(12,Math.min(36,el.clientHeight/6.8));});observer.observe(el);
