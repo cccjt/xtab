@@ -47,11 +47,11 @@ function schedule(){if(!ready)return;clearTimeout(timer);timer=setTimeout(captur
 // 官方壁纸地址带十分钟签名；桌面里保存的旧地址需要按 ID 续期，比较时忽略查询串。
 const officialMedia=/\/xtab\/wallpapers\/official\/(?:media|cover)\/([0-9a-f]{32})/;
 const fallbackWallpaperUrl='/itab/assets/startup-wallpaper.svg';
-let originalWallpaper=null;
-/** 兜底只用于渲染；捕获桌面时恢复原选择，其他遮罩等编辑仍正常保存。 */
+let originalWallpaper=null,renderedWallpaper=null,lastCachedWallpaper='';
+/** 本地对象地址和兜底只用于渲染；捕获时恢复原选择，遮罩等编辑仍正常保存。 */
 function restoreWallpaper(snapshot){
  const wallpaper=snapshot&&snapshot.baseConfig&&snapshot.baseConfig.wallpaper;
- if(!originalWallpaper||!wallpaper||String(wallpaper.type)!=='1'||wallpaper.src!==fallbackWallpaperUrl||wallpaper.thumb!==fallbackWallpaperUrl)return snapshot;
+ if(!originalWallpaper||!renderedWallpaper||!wallpaper||String(wallpaper.type)!==String(renderedWallpaper.type)||wallpaper.src!==renderedWallpaper.src||wallpaper.thumb!==renderedWallpaper.thumb)return snapshot;
  return {...snapshot,baseConfig:{...snapshot.baseConfig,wallpaper:{...wallpaper,...originalWallpaper}}};
 }
 /** 去掉官方壁纸地址的签名参数，避免每次续期都被当成用户编辑。 */
@@ -65,7 +65,7 @@ function signatureFree(snapshot){
 }
 /** 按 ID 续签；失败使用随包交付的小壁纸，不让过期视频和封面继续请求。 */
 async function renewWallpaper(snapshot){
- originalWallpaper=null;
+ originalWallpaper=null;renderedWallpaper=null;
  const wallpaper=snapshot&&snapshot.baseConfig&&snapshot.baseConfig.wallpaper;
  const match=wallpaper?officialMedia.exec(String(wallpaper.src||'')):null;
  if(!match)return;
@@ -80,12 +80,45 @@ async function renewWallpaper(snapshot){
  }catch{/* 离线、403 或超时只影响壁纸，仍正常进入桌面。 */}
  originalWallpaper={type:wallpaper.type,src:wallpaper.src,thumb:wallpaper.thumb};
  wallpaper.type=1;wallpaper.src=fallbackWallpaperUrl;wallpaper.thumb=fallbackWallpaperUrl;
+ renderedWallpaper={type:wallpaper.type,src:wallpaper.src,thumb:wallpaper.thumb};
+}
+/** 缓存身份不包含遮罩等展示设置，避免每次编辑都重复下载。 */
+function wallpaperCacheKey(snapshot){
+ const wallpaper=signatureFree(snapshot)?.baseConfig?.wallpaper||{};
+ return JSON.stringify([String(wallpaper.type),wallpaper.src,wallpaper.thumb]);
+}
+/** 启动先读本地二进制，命中时完全跳过官方签名与网络。 */
+async function prepareWallpaper(snapshot){
+ originalWallpaper=null;renderedWallpaper=null;lastCachedWallpaper='';
+ const wallpaper=snapshot?.baseConfig?.wallpaper;if(!wallpaper)return;
+ try{
+  const cached=await callService('wallpaperCache',{action:'read',wallpaper},3000);
+  if(cached?.src&&cached?.thumb){
+   lastCachedWallpaper=wallpaperCacheKey(snapshot);
+   originalWallpaper={type:wallpaper.type,src:wallpaper.src,thumb:wallpaper.thumb};
+   wallpaper.src=cached.src;wallpaper.thumb=cached.thumb;
+   renderedWallpaper={type:wallpaper.type,src:wallpaper.src,thumb:wallpaper.thumb};return;
+  }
+ }catch{/* 本地存储不可用时仍可在线打开桌面。 */}
+ await renewWallpaper(snapshot);
+}
+/** 首屏后和壁纸切换时下载；失败保留旧缓存，本次页面不循环重试。 */
+async function cacheWallpaper(snapshot){
+ const displayed=snapshot?.baseConfig?.wallpaper;
+ if(!displayed||(originalWallpaper&&displayed.src===fallbackWallpaperUrl))return;
+ const restored=restoreWallpaper(snapshot),wallpaper=restored.baseConfig.wallpaper,key=wallpaperCacheKey(restored);
+ if(key===lastCachedWallpaper)return;lastCachedWallpaper=key;
+ try{
+  const cached=await callService('wallpaperCache',{action:'read',wallpaper},3000);
+  if(!cached)await callService('wallpaperCache',{action:'save',wallpaper},0);
+ }catch{/* 下载或空间不足不阻塞编辑，也不把本地地址写入桌面。 */}
 }
 // 获取完整便签，而不是原版 localStorage 的前 3 条摘要。
 async function capture(){
  if(!ready)return;if(capturing){again=true;return;}capturing=true;
  try{const read=key=>{try{return JSON.parse(localStorage.getItem(key)||'null');}catch{return null;}};
   const baseConfig=read('baseConfig'),navConfig=read('navConfig');if(!baseConfig||!navConfig)return;
+  void cacheWallpaper({baseConfig});
   const storage={};for(const key of allowed){const value=read(key);if(value!==null)storage[key]=value;}
   const notes=notesTable?await notesTable.toArray():[];
   const snapshot=restoreWallpaper({schemaVersion:2,baseConfig,navConfig,storage,notes});
@@ -129,7 +162,7 @@ window.addEventListener('message',async event=>{
   // 只迁移默认品牌入口及原样新手便签，个人内容不做字符串替换。
   migrateBranding(snapshot);
   // 桌面里存的官方壁纸地址十分钟后失效，渲染前按 ID 换取新签名。
-  await renewWallpaper(snapshot);
+  await prepareWallpaper(snapshot);
   localStorage.setItem('baseConfig',JSON.stringify(snapshot.baseConfig));localStorage.setItem('navConfig',JSON.stringify(snapshot.navConfig));
   for(const [key,value] of Object.entries(snapshot.storage))if(allowed.includes(key))localStorage.setItem(key,JSON.stringify(value));
   localStorage.setItem('collectAnalytics','false');localStorage.setItem('showAddIconFlag','true');

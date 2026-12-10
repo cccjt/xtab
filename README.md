@@ -35,6 +35,7 @@ pnpm format:check
 - 33 个原生组件，卡片详情和右键编辑走组件自己的设置。
 - 自定义脚本：跑在独立的沙箱 iframe 里，用 `root` 画卡片，用 GM API 读写数据、发请求、打开网页。开发文档见 https://www.ycwlsoft.com/products/xtab-widget-doc ，也可以看 [docs/custom-script-development.md](docs/custom-script-development.md)。
 - 壁纸：接了必应每日图和 Wallhaven 公开榜单。登录后能上传、收藏并跨设备同步，访客只存本机。
+- 当前云端壁纸会在首屏后下载到浏览器本地 IndexedDB，仅保留一份（视频包含封面）；更换成功后原子覆盖，失败保留旧缓存。重开优先读取匹配的本地文件，官方签名过期也无需重新下载；未缓存且服务端拒绝访问时仍显示内置小壁纸。缓存对象地址不会写入云端桌面配置。
 - 账号：设置先存本机，登录后按云端情况同步。桌面快照上限 4 MiB，单个原生组件 1 MiB，令牌、密码、验证码不写进快照。
 
 天气、汇率、词典、名画、热搜需要对应的后端接口，没配就显示不可用；电影、AI、订阅支付还没做。自有接口一律经宿主请求 `https://api.ycwlsoft.com/app/*`，不允许绝对 URL、路径穿越和重定向。完整地址见 [docs/external-requests.md](docs/external-requests.md)。

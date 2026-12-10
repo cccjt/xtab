@@ -32,6 +32,7 @@ it('宿主空闲一分钟最多补偿刷新两次，隐藏后停止，返回立�
     reconnect() {},
     revision: 0,
     disposeScriptNetwork() {},
+    releaseWallpaperUrls() {},
     state: {},
     request: async () => ({ document: { snapshot: {} } }),
     error: {},

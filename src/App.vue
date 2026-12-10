@@ -7,6 +7,7 @@ import HistoryPanel from './components/HistoryPanel.vue'
 import WebLinks from './components/WebLinks.vue'
 import { isExtension, request, requestWidget } from './bridge'
 import { uploadWallpaper, uploadOfficialWallpaper } from './wallpaper-service'
+import { wallpaperCache, releaseWallpaperUrls } from './wallpaper-cache'
 import { validateDesktop, type Desktop } from './native-model'
 import { avatarImageUrl } from './avatar-url'
 import { exportScriptBackup, restoreScriptBackup } from './script-backup'
@@ -74,6 +75,7 @@ function initialize() {
 }
 /** 切换用户或云端桌面时重新创建运行环境，释放旧用户状态。 */
 function reloadDesktop() {
+  releaseWallpaperUrls()
   disposeScriptNetwork()
   reopenAccount = !!accountTarget.value
   accountTarget.value = null
@@ -212,9 +214,11 @@ function receive(event: MessageEvent) {
         ? scriptNetwork(data.params ?? {})
         : data.service === 'scriptSchedule'
           ? scriptScheduleStore(data.params ?? {})
-          : data.service === 'defaults'
-            ? ensureDefaultConfig().then((config) => config.desktop)
-            : requestWidget({ type: 'widgetService', key: state.value.key, service: data.service, params: data.params })
+          : data.service === 'wallpaperCache'
+            ? wallpaperCache(state.value.key, data.params ?? {})
+            : data.service === 'defaults'
+              ? ensureDefaultConfig().then((config) => config.desktop)
+              : requestWidget({ type: 'widgetService', key: state.value.key, service: data.service, params: data.params })
     // 跨 iframe 版本保留在途写入，避免后台迟到写入覆盖随后导入的备份。
     if (data.service === 'scriptStorage' && ['seed', 'set', 'remove'].includes(data.params?.action)) scriptWrites.track(task)
     void task.then(
@@ -563,6 +567,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   // 先切换代际再取消网络，拒绝回调不会发送到已经卸载的桌面。
   revision++
+  releaseWallpaperUrls()
   disposeScriptNetwork()
   window.removeEventListener('message', receive)
   window.removeEventListener('keydown', keyboard)

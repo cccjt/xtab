@@ -112,3 +112,27 @@ it('比较桌面时忽略签名参数，续期不会被当成用户编辑', () =
   context.plain = { baseConfig: { wallpaper: { src: 'https://www.bing.com/th?id=1', thumb: '' } } }
   expect(vm.runInContext('signatureFree(plain)', context)).toBe(context.plain)
 })
+
+it('启动优先使用持久壁纸，过期签名不续期，捕获时还原云端地址', async () => {
+  const callService = vi.fn().mockResolvedValue({ src: 'blob:local-media', thumb: 'blob:local-cover' })
+  const context = load(callService)
+  const original = snapshot(url('media', '?e=1'), url('cover', '?e=1'))
+  context.snapshot = structuredClone(original)
+  await vm.runInContext('prepareWallpaper(snapshot)', context)
+  expect(callService).toHaveBeenCalledTimes(1)
+  expect(callService.mock.calls[0][0]).toBe('wallpaperCache')
+  expect((context.snapshot as typeof original).baseConfig.wallpaper.src).toBe('blob:local-media')
+  expect(vm.runInContext('restoreWallpaper(snapshot)', context)).toEqual(original)
+})
+
+it('首次无缓存及切换壁纸都会下载，重复捕获遮罩编辑不会重复下载', async () => {
+  const callService = vi.fn().mockResolvedValue(null)
+  const context = load(callService)
+  context.snapshot = snapshot('https://www.bing.com/new.jpg', 'https://www.bing.com/new.jpg')
+  await vm.runInContext('cacheWallpaper(snapshot)', context)
+  await vm.runInContext('cacheWallpaper(snapshot)', context)
+  expect(callService.mock.calls.map((args) => args[1].action)).toEqual(['read', 'save'])
+  vm.runInContext("snapshot.baseConfig.wallpaper.src='https://www.bing.com/changed.jpg'", context)
+  await vm.runInContext('cacheWallpaper(snapshot)', context)
+  expect(callService.mock.calls.map((args) => args[1].action)).toEqual(['read', 'save', 'read', 'save'])
+})
