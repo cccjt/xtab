@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { patchAddMenu } from './patch-add-menu.mjs'
 
 // 页面共享模块与入口只在 native 维护一份，构建前同步到 public，避免两处实现漂移。
 const copies = [
@@ -51,6 +52,8 @@ for (const name of [
   'script-scheduler.js',
   'script-widget.js',
   'add-dialog.js',
+  'url-icon-dialog.js',
+  'url-icon-image.js',
   'settings-dialog.js',
   'icon-size-controls.js',
   'builtin-migration.js',
@@ -102,4 +105,5 @@ for (const [file, edits] of [
   }
   await fs.writeFile(filePath, source)
 }
+await patchAddMenu('public/itab')
 console.log(`已同步共享模块与脚本运行时（桌面版本 ${version}）`)

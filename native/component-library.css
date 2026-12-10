@@ -63,3 +63,45 @@
 .xtab-script-help{display:inline-flex;align-items:center;gap:8px;margin-left:auto}
 .xtab-debug-status{display:inline-flex;align-items:center;justify-content:center;flex:none;color:#87909b}
 .xtab-debug-status.is-connected{color:#16a34a}.xtab-debug-status svg{display:block}
+
+/* 网址图标是紧凑独立弹窗，不展示组件布局或脚本控件。 */
+.xtab-library.xtab-url-dialog{width:520px;height:auto;max-height:90vh}
+.xtab-url-header{display:flex;align-items:center;gap:16px;padding:18px 20px 14px;flex:none}
+.xtab-url-header h2{font-size:16px;font-weight:500;margin:0;flex:1}.xtab-url-close{display:grid;place-items:center;border:0;border-radius:7px;padding:4px;background:#00000012;color:inherit}
+.xtab-url-body{padding:0 16px 18px;overflow:auto;min-height:0;scrollbar-width:thin}
+.xtab-url-card{padding:16px;background:var(--add-card);border-radius:16px;margin-bottom:12px}
+.xtab-url-field{display:flex;flex-direction:column;gap:6px;font-size:13px;margin-bottom:14px}.xtab-url-field:last-child{margin-bottom:0}
+.xtab-url-field>span,.xtab-url-colors>span{opacity:.75}.xtab-url-input{display:flex;align-items:center;gap:8px;border-radius:14px;background:rgba(var(--alpha-bg,255,255,255),.4);padding:0 10px;min-height:34px}
+.xtab-url-input>svg{flex:none;opacity:.45}.xtab-url-input input{min-width:0;width:100%;border:0;background:none;color:inherit;padding:7px 0;outline-offset:2px}.xtab-url-input input::placeholder{color:inherit;opacity:.35}
+.xtab-url-input:focus-within{box-shadow:0 0 0 2px #1890ff88}.xtab-library .xtab-url-input input:focus-visible{outline:none}
+.xtab-url-input button{flex:none;background:none;border:0;color:inherit;padding:6px 0 6px 8px;font-size:12px;white-space:nowrap}
+.xtab-url-tiles{display:flex;align-items:flex-start;gap:10px;margin-bottom:16px}.xtab-url-tile{display:flex;flex-direction:column;align-items:center;gap:7px;border:0;background:none;color:inherit;padding:0;font-size:12px!important}
+.xtab-url-tile-image{position:relative;display:grid;place-items:center;width:62px;height:62px;border-radius:17px;border:1px solid #8883;color:#fff;font-size:23px;font-weight:500;box-sizing:border-box}
+.xtab-url-tile-image>img{width:100%;height:100%;object-fit:contain;border-radius:inherit}.xtab-url-tile.is-selected .xtab-url-tile-image{outline:2px solid #fff;outline-offset:-2px;box-shadow:0 3px 12px #0003}
+.xtab-url-selected{position:absolute;right:2px;bottom:2px;display:grid;place-items:center;width:16px;height:16px;border-radius:50%;background:white;color:var(--primary-color,#1890ff)}
+.xtab-url-upload{background:transparent!important;color:inherit}.xtab-url-upload>svg{width:22px;height:22px;opacity:.7}
+.xtab-url-card .xtab-url-field:has(input[aria-label="图标文字"]){flex-direction:row;align-items:center;margin-bottom:12px}.xtab-url-card .xtab-url-field:has(input[aria-label="图标文字"]) .xtab-url-input{max-width:200px;flex:1}
+.xtab-url-colors{display:flex;flex-direction:column;gap:10px}.xtab-url-swatches{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.xtab-url-swatch{width:19px;height:19px;border:0;border-radius:50%;padding:0}.xtab-url-swatch.is-selected{outline:2px solid var(--d-main,#444);outline-offset:3px}
+.xtab-url-swatch.is-transparent{background:conic-gradient(#fff 25%,#b9bdc1 0 50%,#fff 0 75%,#b9bdc1 0)!important}
+.xtab-url-custom-color{width:19px;height:19px;border-radius:50%;overflow:hidden;background:conic-gradient(red,#ff0,#0f0,#0ff,#00f,#f0f,red);cursor:pointer}.xtab-url-custom-color input{width:100%;height:100%;padding:0;border:0;opacity:0;cursor:pointer}
+.xtab-url-footer{display:flex;gap:12px;padding-top:7px}.xtab-url-footer .xtab-primary,.xtab-url-footer .xtab-secondary{min-width:120px;padding:9px 18px!important;border-radius:12px!important;font-size:14px!important}
+.xtab-url-footer .xtab-secondary{background:#eef7ff;color:#1890ff;border:1px solid #b7dbff}
+.xtab-url-feedback{font-size:12px;margin:0 2px 10px;color:inherit}.xtab-url-feedback.error{color:#b82e2e}
+
+/* 自定义组件按预览、代码上下排列，底部只保留添加分组及保存操作。 */
+.xtab-library.xtab-script-dialog{width:900px;height:780px;max-height:94vh}
+.xtab-script-dialog .xtab-custom-content{padding:16px 20px;overflow:hidden}
+.xtab-script-dialog .xtab-script-editor{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(150px,.9fr) minmax(180px,1.1fr);gap:14px;min-height:0}
+.xtab-script-dialog .xtab-preview-pane{min-height:0}.xtab-script-dialog .xtab-preview-stage{overflow:auto;min-height:0;align-items:safe center;justify-content:safe center;padding:12px}
+.xtab-script-dialog .xtab-script-preview-resize{height:180px;width:300px}
+.xtab-script-dialog .xtab-pane-title{flex:none;padding:10px 14px}
+.xtab-script-dialog .xtab-code-pane{background:#161b22;color:#d7dee8;min-height:0;border:1px solid #ffffff0d}
+.xtab-script-dialog .xtab-code-pane .xtab-pane-title{background:#202630;border-bottom:1px solid #ffffff08}
+.xtab-script-dialog .xtab-code-pane .xtab-pane-title button{color:#79bdff}
+.xtab-code-editor{display:flex;flex:1;min-height:0;overflow:hidden}
+.xtab-code-gutter{flex:none;width:46px;overflow:hidden;background:#161b22;color:#627084;text-align:right;user-select:none}
+.xtab-code-gutter pre{margin:0;padding:12px 10px 12px 0;font:12px/21px Consolas,'Courier New',monospace;white-space:pre}
+.xtab-script-dialog .xtab-code-pane textarea{flex:1;min-width:0;min-height:0;resize:none;background:#161b22;color:#d7dee8;caret-color:#fff;padding:12px 14px 12px 4px;font:12px/21px Consolas,'Courier New',monospace;white-space:pre;tab-size:2;scrollbar-width:thin;scrollbar-color:#485467 #161b22;color-scheme:dark}
+.xtab-script-dialog .xtab-custom-footer{padding-top:14px;margin-top:0}
+@media(max-width:650px){.xtab-library.xtab-script-dialog{height:94dvh;max-height:94dvh}.xtab-script-dialog .xtab-custom-content{padding:12px}.xtab-script-dialog .xtab-script-editor{grid-template-rows:minmax(120px,.8fr) minmax(160px,1.2fr)}.xtab-script-dialog .xtab-custom-footer{flex-wrap:nowrap;gap:8px}.xtab-script-dialog .xtab-footer-actions{width:auto;margin-left:auto;gap:8px}.xtab-url-header{padding:16px}.xtab-url-header .xtab-group-select>span{display:none}.xtab-url-body{padding:0 12px 14px}.xtab-url-card{padding:14px}.xtab-url-footer .xtab-primary,.xtab-url-footer .xtab-secondary{min-width:0;flex:1}}

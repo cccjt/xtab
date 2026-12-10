@@ -1,0 +1,53 @@
+import {_ as h,T as Teleport,s as ref,f as mounted,v as unmounted,n as nextTick} from './vendor-vue-QiEyXJYV.js';
+import {b as nav,m as active} from './globStorageState-Ci2MglOw.js';
+import {websiteUrl} from './script-model.js';
+import {prepareIconImage,fetchWebsiteIcon} from './url-icon-image.js';
+import {I as IconX} from './IconX-DJVZ_F96.js';
+import {I as IconLink} from './IconLink-S6kYeo-z.js';
+import {I as IconPencil} from './IconPencil-BvK0o8Ho.js';
+import {I as IconPlus} from './IconPlus-DiK14oFA.js';
+import {I as IconCheck} from './IconCheck-gt6b9-Wg.js';
+
+// 普通网址使用独立表单；新增固定一格，编辑保留原图标的位置和尺寸。
+export default {props:{item:Object},emits:['close'],setup(props,{emit}){
+ const groups=nav(),target=ref(active.value),url=ref(props.item?.url||''),name=ref(props.item?.name||''),text=ref(props.item?.iconText||'A'),color=ref(props.item?.backgroundColor||'#1890ff');
+ const source=ref(props.item?.src||''),type=ref(props.item?.type==='icon'?'icon':'text'),error=ref(''),notice=ref(''),saving=ref(false),loading=ref(false),uploading=ref(false),dialog=ref(),file=ref();
+ const palette=['#1890ff','#ffbe23','#ff484e','#5d443c','#80b16a','#003b7a','#c8a866','#44272d','#d72635','#0755ad','#a8dfc2','transparent'];
+ let disposed=false,revision=0,request,previousFocus;
+ function cancelImage(){revision++;request?.abort();request=null;loading.value=uploading.value=false;}
+ function close(){cancelImage();emit('close');}
+ function reset(){cancelImage();url.value=name.value='';text.value='A';source.value='';type.value='text';error.value='';if(file.value)file.value.value='';}
+ // 防止关闭、换网址、上传或切回文字后，迟到的获取结果覆盖用户选择。
+ async function getIcon(){cancelImage();const current=revision;error.value='';loading.value=true;request=new AbortController();try{
+  const result=await fetchWebsiteIcon(url.value,request.signal);if(disposed||current!==revision)return;
+  source.value=result.src;type.value='icon';if(!name.value)name.value=result.name||new URL(websiteUrl(url.value)).hostname;
+ }catch(reason){if(!disposed&&current===revision)error.value=reason.message;}finally{if(current===revision)loading.value=false;}}
+ async function upload(event){const selected=event.target.files?.[0];event.target.value='';if(!selected)return;cancelImage();const current=revision;uploading.value=true;error.value='';try{
+  const result=await prepareIconImage(selected);if(disposed||current!==revision)return;source.value=result;type.value='icon';
+ }catch(reason){if(!disposed&&current===revision)error.value=reason.message;}finally{if(current===revision)uploading.value=false;}}
+ async function save(keepOpen=false){if(saving.value||uploading.value||loading.value)return;error.value='';notice.value='';saving.value=true;try{
+  const href=websiteUrl(url.value),title=name.value.trim();if(!title)throw Error('请输入网站名称');
+  const fields={url:href,name:title,type:type.value,iconText:text.value.trim()||title.slice(0,2),backgroundColor:color.value,src:type.value==='icon'?source.value:'',customIcon:true};
+  if(type.value==='icon'&&!source.value)throw Error('请选择图标图片');
+  if(props.item){const {SAVE_CONFIG}=await import('./save_config-IJEg7Ryt.js');if(disposed)return;Object.assign(props.item,fields);await SAVE_CONFIG('navConfig');}
+  else{const group=groups.value.find(group=>group.id===target.value);if(!group)throw Error('请选择添加分组');if(group.children.length>=200)throw Error('此分组最多添加 200 个图标');const {default:add}=await import('./addToDesk-DdSV-SpL.js');if(disposed)return;active.value=target.value;await add({...fields,size:'1x1'});}
+  if(disposed)return;if(keepOpen&&!props.item){reset();notice.value='已添加，可继续添加下一个图标';await nextTick();dialog.value?.querySelector('input')?.focus();}else close();
+ }catch(reason){if(!disposed)error.value=String(reason.message||reason);}finally{saving.value=false;}}
+ // 与添加组件一致：只通过显式按钮关闭，Tab 焦点始终留在弹窗内。
+ function keyboard(event){if(event.key==='Escape'){event.preventDefault();event.stopPropagation();return;}if(event.key!=='Tab'||!dialog.value)return;const nodes=[...dialog.value.querySelectorAll('button,input,select')].filter(el=>!el.disabled&&el.getClientRects().length),first=nodes[0],last=nodes.at(-1);if(event.shiftKey&&(document.activeElement===first||document.activeElement===dialog.value)){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}
+ mounted(()=>{previousFocus=document.activeElement;dialog.value?.querySelector('input')?.focus();});window.addEventListener('keydown',keyboard);
+ unmounted(()=>{disposed=true;cancelImage();window.removeEventListener('keydown',keyboard);if(previousFocus?.isConnected)previousFocus.focus();});
+ const icon=(component)=>h(component,{size:16,'aria-hidden':'true'});
+ function field(label,value,options={}){return h('label',{class:'xtab-url-field'},[h('span',null,label),h('div',{class:'xtab-url-input'},[icon(label==='网址'?IconLink:IconPencil),h('input',{'aria-label':label,value:value.value,onInput:event=>{value.value=event.target.value;notice.value='';if(label==='网址')cancelImage();},...options}),label==='网址'?h('button',{type:'button',disabled:loading.value||saving.value,onClick:getIcon},loading.value?'获取中…':'获取图标'):null])]);}
+ function tile(kind,label,child){return h('button',{type:'button',class:['xtab-url-tile',type.value===kind?'is-selected':''],'aria-label':label,'aria-pressed':type.value===kind,onClick:()=>{cancelImage();type.value=kind;}},[h('span',{class:'xtab-url-tile-image',style:{background:color.value}},[child,type.value===kind?h('span',{class:'xtab-url-selected'},[icon(IconCheck)]):null]),h('span',null,label)]);}
+ return ()=>h(Teleport,{to:'body'},[h('div',{class:'xtab-library-overlay'},[h('section',{ref:dialog,class:'xtab-library xtab-url-dialog',role:'dialog','aria-modal':'true','aria-label':props.item?'编辑图标':'添加图标',tabindex:-1},[
+  h('header',{class:'xtab-url-header'},[h('h2',null,props.item?'编辑图标':'添加图标'),!props.item?h('label',{class:'xtab-group-select'},[h('span',null,'添加到'),h('select',{'aria-label':'添加到分组',value:target.value,onChange:event=>target.value=event.target.value},groups.value.map(group=>h('option',{value:group.id},group.name)))]):null,h('button',{type:'button',class:'xtab-url-close','aria-label':'关闭添加图标',disabled:saving.value,onClick:close},[icon(IconX)])]),
+  h('form',{class:'xtab-url-body',onSubmit:event=>{event.preventDefault();void save();}},[
+   h('div',{class:'xtab-url-card'},[field('网址',url,{placeholder:'https://',autocomplete:'url'}),field('名称',name,{placeholder:'网站名称',maxlength:40})]),
+   h('div',{class:'xtab-url-card'},[h('div',{class:'xtab-url-tiles'},[tile('text','文字图标',text.value||name.value.slice(0,2)||'A'),source.value?tile('icon','图片图标',h('img',{src:source.value,alt:''})):null,h('button',{type:'button',class:'xtab-url-tile',disabled:uploading.value||saving.value,onClick:()=>file.value?.click()},[h('span',{class:'xtab-url-tile-image xtab-url-upload'},[icon(IconPlus)]),h('span',null,uploading.value?'读取中…':'上传')]),h('input',{ref:file,type:'file',accept:'image/png,image/jpeg,image/webp,image/gif,image/svg+xml,image/x-icon',hidden:true,'aria-label':'上传图标',onChange:upload})]),
+    field('图标文字',text,{maxlength:4}),h('div',{class:'xtab-url-colors'},[h('span',null,'图标颜色'),h('div',{class:'xtab-url-swatches'},[...palette.map(value=>h('button',{type:'button',style:{background:value},class:['xtab-url-swatch',value==='transparent'?'is-transparent':'',color.value===value?'is-selected':''],'aria-label':value==='transparent'?'透明背景':'背景颜色 '+value,'aria-pressed':color.value===value,onClick:()=>color.value=value})),h('label',{class:'xtab-url-custom-color',title:'自定义颜色'},[h('input',{type:'color','aria-label':'自定义图标颜色',value:color.value==='transparent'?'#ffffff':color.value,onInput:event=>color.value=event.target.value})])])])]),
+   error.value?h('p',{class:'xtab-url-feedback error',role:'alert'},error.value):notice.value?h('p',{class:'xtab-url-feedback',role:'status'},notice.value):null,
+   h('footer',{class:'xtab-url-footer'},[h('button',{type:'submit',class:'xtab-primary',disabled:saving.value||loading.value||uploading.value,onClick:event=>{event?.preventDefault();return save();}},saving.value?'保存中…':'保存'),!props.item?h('button',{type:'button',class:'xtab-secondary',disabled:saving.value||loading.value||uploading.value,onClick:()=>save(true)},'保存并继续'):null]),
+  ]),
+ ])])]);
+}};

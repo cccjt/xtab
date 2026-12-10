@@ -39,7 +39,7 @@ AI 应用自己的终端启动和管理进程，不要求用户手动操作。�
 | `view` | `{"view":"detail"}` 或 `{"view":"card"}` | 切换预览详情或卡片 |
 | `resize` | `{"width":320,"height":220}` | 设置预览容器，支持 80–4096 像素 |
 
-新建自定义组件时，`source.set` 会自动切到脚本标签。编辑已有网址时不能将其转换为脚本。组件头部和 GM 方法仍遵循[开发文档](https://www.ycwlsoft.com/products/xtab-widget-doc)。预览保持原有临时存储行为，最终添加或保存由用户完成。
+在自定义组件窗口中，`source.set` 更新下方代码编辑器并运行上方预览。普通网址使用独立的“添加图标”弹窗，不建立调试连接。组件头部和 GM 方法仍遵循[开发文档](https://www.ycwlsoft.com/products/xtab-widget-doc)。预览保持原有临时存储行为，最终添加或保存由用户完成。
 
 `GET /events?after=0` 返回 `{events,cursor,dropped,connected}`。后续请求把 `after` 改为上次 `cursor`，建议每 0.5–1 秒读取。`connected` 表示近期收到浏览器消息。缓冲最多保留 512 条事件，`dropped:true` 表示游标以前的记录已截断。
 

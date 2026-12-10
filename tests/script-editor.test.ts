@@ -72,6 +72,7 @@ function editor() {
     BUILTINS: [],
     createBuiltin() {},
     ScriptWidget: 'script-preview',
+    UrlIconDialog: 'url-icon-dialog',
     BuiltinWidget: 'builtin',
     loadModule: async () => ({ default: (item: any) => created.push(item) }),
   })
@@ -104,7 +105,6 @@ function editor() {
   }
   const button = (label: string) => nodes().find((node) => node.type === 'button' && node.children === label)!
   button('+ 自定义组件').props.onClick()
-  button('脚本').props.onClick()
   return { context, created, nodes, button, listeners, clipboard, sessions }
 }
 
@@ -200,10 +200,11 @@ it('脚本编辑器只用头部名称，长源码可预览和保存且至少占�
   ui.button('▷ 运行预览').props.onClick()
   expect(ui.nodes().find((node) => node.type === 'script-preview')!.props.data.name).toBe('头部天气')
   await ui.button('添加到桌面').props.onClick()
-  expect(ui.created[0]).toMatchObject({ name: '头部天气', layoutBounds: { min: { w: 2, h: 2 } } })
+  expect(ui.created[0]).toMatchObject({ name: '头部天气', size: '2x3' })
+  expect(ui.created[0].layoutBounds).toBeUndefined()
 })
 
-it('名称仍由网址表单填写，脚本头部错误不创建组件', async () => {
+it('脚本头部错误不创建组件，网址由独立弹窗添加', async () => {
   const ui = editor()
   ui.nodes()
     .find((node) => node.type === 'textarea')!
@@ -211,8 +212,7 @@ it('名称仍由网址表单填写，脚本头部错误不创建组件', async (
   await ui.button('添加到桌面').props.onClick()
   expect(ui.created).toEqual([])
   expect(ui.nodes().some((node) => node.props.role === 'alert')).toBe(true)
-  ui.button('网址').props.onClick()
-  expect(ui.nodes().some((node) => node.type === 'label' && node.children?.[0]?.children === '名称')).toBe(true)
+  expect(ui.button('网址')).toBeUndefined()
 })
 
 it('旧脚本尺寸范围自动抬到两格，普通图标仍允许一格', () => {

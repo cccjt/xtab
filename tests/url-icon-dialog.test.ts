@@ -1,0 +1,100 @@
+import { expect, it } from 'vitest'
+import fs from 'node:fs'
+import vm from 'node:vm'
+
+// 执行弹窗保存逻辑，替代 DOM 渲染和最终桌面持久化边界。
+function dialog(item?: any) {
+  const saved: any[] = [],
+    closes: boolean[] = [],
+    listeners: Record<string, Function> = {}
+  const ctx = vm.createContext({
+    h: (type: any, props: any, children: any) => ({ type, props: props || {}, children }),
+    ref: (value: any) => ({ value }),
+    nextTick: async () => {},
+    mounted: () => {},
+    unmounted: () => {},
+    Teleport: 'teleport',
+    nav: () => ({ value: [{ id: 'main', name: '主页', children: [] }] }),
+    active: { value: 'main' },
+    window: { addEventListener: (name: string, fn: Function) => (listeners[name] = fn), removeEventListener() {} },
+    document: { activeElement: null },
+    URL,
+    crypto,
+    IconX: 'x',
+    IconLink: 'link',
+    IconPencil: 'pencil',
+    IconPlus: 'plus',
+    IconCheck: 'check',
+    prepareIconImage: async () => 'data:image/png;base64,AQ==',
+    fetchWebsiteIcon: async () => ({ src: 'data:image/png;base64,AQ==', name: '网站标题' }),
+    loadModule: async (path: string) =>
+      path.includes('addToDesk') ? { default: (value: any) => saved.push(value) } : { SAVE_CONFIG: async () => saved.push(item) },
+  })
+  const model = fs.readFileSync('native/script-model.js', 'utf8').replaceAll('export ', '')
+  const source = fs
+    .readFileSync('native/url-icon-dialog.js', 'utf8')
+    .replace(/^import .*;\r?\n/gm, '')
+    .replace('export default', 'globalThis.Dialog=')
+    .replaceAll('import(', 'loadModule(')
+  vm.runInContext(model + '\n' + source, ctx)
+  const render = ctx.Dialog.setup({ item }, { emit: () => closes.push(true) })
+  const nodes = () => {
+    const out: any[] = []
+    const walk = (n: any) => {
+      if (Array.isArray(n)) n.forEach(walk)
+      else if (n && typeof n === 'object') {
+        out.push(n)
+        walk(n.children)
+      }
+    }
+    walk(render())
+    return out
+  }
+  const field = (name: string, value: string) =>
+    nodes()
+      .find((n) => n.props['aria-label'] === name)
+      .props.onInput({ target: { value } })
+  const click = async (name: string) =>
+    nodes()
+      .find((n) => n.type === 'button' && (n.children === name || n.props['aria-label'] === name))
+      .props.onClick()
+  return { nodes, field, click, saved, closes, listeners }
+}
+
+it('网址图标保存规范网址及一格尺寸，连续保存重置表单且不关闭', async () => {
+  const d = dialog()
+  d.field('网址', 'example.com')
+  d.field('名称', '示例')
+  d.field('图标文字', '例')
+  await d.click('保存并继续')
+  expect(d.saved[0]).toMatchObject({ url: 'https://example.com/', name: '示例', type: 'text', iconText: '例', size: '1x1' })
+  expect(d.saved[0].layoutBounds).toBeUndefined()
+  expect(d.closes).toHaveLength(0)
+  expect(d.nodes().find((n) => n.props['aria-label'] === '网址').props.value).toBe('')
+  d.field('网址', 'https://second.example')
+  d.field('名称', '第二个')
+  await d.click('保存')
+  expect(d.saved).toHaveLength(2)
+  expect(d.closes).toHaveLength(1)
+})
+
+it('编辑现有图标保留 ID、位置与尺寸，非法网址不能保存', async () => {
+  const item = {
+    id: 'existing',
+    name: '旧名',
+    url: 'https://old.example/',
+    type: 'icon',
+    src: 'data:image/png;base64,AQ==',
+    size: '2x2',
+    pos: { x: 3, y: 4 },
+  }
+  const d = dialog(item)
+  d.field('网址', 'javascript:alert(1)')
+  await d.click('保存')
+  expect(d.saved).toHaveLength(0)
+  d.field('网址', 'new.example')
+  d.field('名称', '新名')
+  await d.click('保存')
+  expect(item).toMatchObject({ id: 'existing', name: '新名', url: 'https://new.example/', size: '2x2', pos: { x: 3, y: 4 }, type: 'icon' })
+  expect(d.saved).toHaveLength(1)
+})

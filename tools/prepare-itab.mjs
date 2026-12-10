@@ -288,6 +288,8 @@ for (const name of [
   'script-host.js',
   'script-scheduler.js',
   'add-dialog.js',
+  'url-icon-dialog.js',
+  'url-icon-image.js',
   'builtin-scripts.js',
   'builtin-migration.js',
   'panda-core.js',
@@ -438,4 +440,5 @@ await syncDefaults(target)
 await patchPicsumGallery(target)
 
 // 所有改写完成后再统一加版本查询，确保固定文件名的分块不会命中旧缓存。
+await (await import('./patch-add-menu.mjs')).patchAddMenu(target)
 await versionItabAssets(target, Date.now().toString(36))
