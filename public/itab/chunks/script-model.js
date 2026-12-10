@@ -68,4 +68,4 @@ async function initialize(){try{const saved=await GM_cloudStorage.getItem('count
 button.onclick=async()=>{button.disabled=true;try{await GM_cloudStorage.setItem('count',count+1);number.textContent=++count;status.textContent='';}catch(error){status.textContent=error.message;}finally{button.disabled=false;}};
 void initialize();`;
 // 构建时由开发文档生成，编辑器与公开文档共用唯一规范。
-export const SCRIPT_AI_PROMPT='开发xTab自定义组件，文档地址 https://www.ycwlsoft.com/products/xtab-widget-doc';
+export const SCRIPT_AI_PROMPT='帮我开发 xTab 自定义组件，开发文档地址是：https://www.ycwlsoft.com/products/xtab-widget-doc\n\n注意：未登录用户脚本只保存在当前浏览器，已登录用户会保存在云端。';

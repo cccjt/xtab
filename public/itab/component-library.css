@@ -39,8 +39,8 @@
 .xtab-script-toolbar{display:none!important}
 /* AI 提示词按钮与悬浮开发规范；浮层提升到弹窗之上，方便滚动查看。 */
 .xtab-pane-title button{cursor:pointer}.xtab-pane-title button.copied{color:#3fae6a}
-.xtab-prompt-popover{position:fixed;z-index:4100;overflow:auto;padding:12px 14px;border-radius:12px;border:1px solid #ffffff2e;background:#20272ff2;color:#fff;box-shadow:0 12px 32px #0005;backdrop-filter:blur(16px);font-size:12px;line-height:1.7}
-.xtab-prompt-popover p{margin:0;white-space:pre-wrap;word-break:break-word;font:12px/1.75 'Microsoft YaHei',sans-serif;color:inherit}
+.xtab-prompt-popover{user-select:text;-webkit-user-select:text;position:fixed;z-index:4100;overflow:auto;padding:12px 14px;border-radius:12px;border:1px solid #ffffff2e;background:#20272ff2;color:#fff;box-shadow:0 12px 32px #0005;backdrop-filter:blur(16px);font-size:12px;line-height:1.7}
+.xtab-prompt-popover p{user-select:text;-webkit-user-select:text;cursor:text;margin:0;white-space:pre-wrap;word-break:break-word;font:12px/1.75 'Microsoft YaHei',sans-serif;color:inherit}
 
 /* 卡片和详情使用同一 dialog 与 iframe，进入浏览器顶层后仅改变布局。 */
 .xtab-script-surface{box-sizing:border-box;position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:inherit;overflow:hidden;background:transparent;color:inherit}
@@ -61,8 +61,17 @@
 
 /* 帮助与调试状态相邻，状态图标不占用预览标题空间。 */
 .xtab-script-help{display:inline-flex;align-items:center;gap:8px;margin-left:auto}
-.xtab-debug-status{display:inline-flex;align-items:center;justify-content:center;flex:none;color:#87909b}
-.xtab-debug-status.is-connected{color:#16a34a}.xtab-debug-status svg{display:block}
+/* 圆点以轻微扩散提示连接状态，减少动态效果时保留静态颜色。 */
+.xtab-debug-status{display:inline-block;position:relative;flex:none;width:8px;height:8px;margin:4px;border-radius:50%;color:#87909b;background:currentColor}
+.xtab-debug-status::after{content:'';position:absolute;inset:-3px;border:1px solid currentColor;border-radius:50%;animation:xtab-debug-pulse 2s ease-out infinite;pointer-events:none}
+.xtab-debug-status.is-connected{color:#22c55e}
+.xtab-debug-status:focus-visible{outline:2px solid currentColor;outline-offset:5px}
+@keyframes xtab-debug-pulse{0%{transform:scale(.65);opacity:.65}100%{transform:scale(1.4);opacity:0}}
+@media(prefers-reduced-motion:reduce){.xtab-debug-status::after{animation:none;opacity:.3}}
+/* 帮助浮层中的复制按钮独立于正文，正文始终可拖选。 */
+.xtab-prompt-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;color:#b5c1cf;font-size:12px}
+.xtab-prompt-copy{display:grid;place-items:center;flex:none;width:28px;height:28px;padding:0;border:0;border-radius:6px;background:#ffffff10;color:#b9dcff;cursor:pointer}
+.xtab-prompt-copy:hover{background:#ffffff20}.xtab-prompt-copy:focus-visible{outline:2px solid #79bdff;outline-offset:2px}
 
 /* 网址图标是紧凑独立弹窗，不展示组件布局或脚本控件。 */
 .xtab-library.xtab-url-dialog{width:520px;height:auto;max-height:90vh}
@@ -93,17 +102,18 @@
 
 /* 自定义组件按预览、代码上下排列，底部只保留添加分组及保存操作。 */
 .xtab-library.xtab-script-dialog{width:900px;height:780px;max-height:94vh}
-.xtab-script-dialog .xtab-custom-content{padding:16px 20px;overflow:hidden}
-.xtab-script-dialog .xtab-script-editor{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(150px,.9fr) minmax(180px,1.1fr);gap:14px;min-height:0}
+.xtab-script-dialog .xtab-custom-content{padding:16px 20px;overflow:auto}
+.xtab-script-dialog .xtab-script-editor{grid-template-columns:minmax(0,1fr);grid-template-rows:212px auto;gap:14px;min-height:0;flex:1 0 auto;align-content:start}
 .xtab-script-dialog .xtab-preview-pane{min-height:0}.xtab-script-dialog .xtab-preview-stage{overflow:auto;min-height:0;align-items:safe center;justify-content:safe center;padding:12px}
-.xtab-script-dialog .xtab-script-preview-resize{height:180px;width:300px}
+.xtab-script-dialog .xtab-script-preview-resize{height:150px;width:330px}
 .xtab-script-dialog .xtab-pane-title{flex:none;padding:10px 14px}
 .xtab-script-dialog .xtab-code-pane{background:#161b22;color:#d7dee8;min-height:0;border:1px solid #ffffff0d}
 .xtab-script-dialog .xtab-code-pane .xtab-pane-title{background:#202630;border-bottom:1px solid #ffffff08}
 .xtab-script-dialog .xtab-code-pane .xtab-pane-title button{color:#79bdff}
-.xtab-code-editor{display:flex;flex:1;min-height:0;overflow:hidden}
+/* 整体调整输入区高度，行号与文本保持同步；超出弹窗时由内容区滚动。 */
+.xtab-code-editor{display:flex;flex:none;height:clamp(180px,36vh,340px);min-height:160px;resize:vertical;overflow:hidden;padding-bottom:6px;box-sizing:border-box;color-scheme:dark}
 .xtab-code-gutter{flex:none;width:46px;overflow:hidden;background:#161b22;color:#627084;text-align:right;user-select:none}
 .xtab-code-gutter pre{margin:0;padding:12px 10px 12px 0;font:12px/21px Consolas,'Courier New',monospace;white-space:pre}
 .xtab-script-dialog .xtab-code-pane textarea{flex:1;min-width:0;min-height:0;resize:none;background:#161b22;color:#d7dee8;caret-color:#fff;padding:12px 14px 12px 4px;font:12px/21px Consolas,'Courier New',monospace;white-space:pre;tab-size:2;scrollbar-width:thin;scrollbar-color:#485467 #161b22;color-scheme:dark}
 .xtab-script-dialog .xtab-custom-footer{padding-top:14px;margin-top:0}
-@media(max-width:650px){.xtab-library.xtab-script-dialog{height:94dvh;max-height:94dvh}.xtab-script-dialog .xtab-custom-content{padding:12px}.xtab-script-dialog .xtab-script-editor{grid-template-rows:minmax(120px,.8fr) minmax(160px,1.2fr)}.xtab-script-dialog .xtab-custom-footer{flex-wrap:nowrap;gap:8px}.xtab-script-dialog .xtab-footer-actions{width:auto;margin-left:auto;gap:8px}.xtab-url-header{padding:16px}.xtab-url-header .xtab-group-select>span{display:none}.xtab-url-body{padding:0 12px 14px}.xtab-url-card{padding:14px}.xtab-url-footer .xtab-primary,.xtab-url-footer .xtab-secondary{min-width:0;flex:1}}
+@media(max-width:650px){.xtab-library.xtab-script-dialog{height:94dvh;max-height:94dvh}.xtab-script-dialog .xtab-custom-content{padding:12px}.xtab-script-dialog .xtab-script-editor{grid-template-rows:212px auto}.xtab-script-dialog .xtab-custom-footer{flex-wrap:nowrap;gap:8px}.xtab-script-dialog .xtab-footer-actions{width:auto;margin-left:auto;gap:8px}.xtab-url-header{padding:16px}.xtab-url-header .xtab-group-select>span{display:none}.xtab-url-body{padding:0 12px 14px}.xtab-url-card{padding:14px}.xtab-url-footer .xtab-primary,.xtab-url-footer .xtab-secondary{min-width:0;flex:1}}

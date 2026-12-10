@@ -1,3 +1,4 @@
+import {SCRIPT_AI_PROMPT} from './script-model.js';
 import {allowLocalDebug} from '../network-policy.js';
 // 本机调试协议：连接只存活于自定义编辑器，不进入桌面或账号存储。
 export const DEBUG_PROTOCOL = 'xtab-debug/1';
@@ -91,8 +92,8 @@ export function createDebugSession({onCommand,onState=()=>{},token=crypto.random
  };
 }
 
-// 复制内容只提供任务、连接参数和独立协议入口，不内嵌开发文档。
+// 复制内容只提供任务、当前连接参数和官网文档地址。
 export function scriptDebugPrompt(session,origin){
- const host=/^https?:/.test(origin)?origin:'https://xtab.ycwlsoft.com';
- return `开发xTab自定义组件，文档地址 https://www.ycwlsoft.com/products/xtab-widget-doc。当前窗口已自动等待本地调试连接；请根据本机环境选择 HTTP（Node.js 零依赖）或 WebSocket（Node.js + ws），自行启动临时本地服务，无需用户安装工具。协议：${host}/dev/xtab-debug.md；参考服务：${host}/dev/xtab-debug.mjs。端口 ${session.port}，会话密钥 ${session.token}，允许来源 ${origin}。按协议推送脚本、读取日志和错误，修改后运行预览验证；关闭窗口后连接失效。`;
+ // 帮助只保留任务说明与当前会话参数，开发及调试流程统一查阅官网文档。
+ return `${SCRIPT_AI_PROMPT}\n\n当前调试会话：${JSON.stringify({port:session.port,token:session.token,origin})}`;
 }

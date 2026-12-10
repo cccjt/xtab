@@ -122,29 +122,93 @@ it('添加弹窗忽略遮罩点击和 Esc，关闭按钮仍可关闭', () => {
   expect(ui.context.dialogIcon.visible).toBe(false)
 })
 
-it('AI 提示词是短段落，含文档和两种调试模式及当前窗口凭据', async () => {
+it('帮助展开后可单独复制简短提示词，保留文档、存储说明和当前会话', async () => {
   const ui = editor()
   const button = ui.button('帮助')
   button.props.onFocus({ currentTarget: { getBoundingClientRect: () => ({ bottom: 140, top: 120, right: 600 }) } })
-  const tooltip = ui.nodes().find((node) => node.props.role === 'tooltip')!
-  expect(tooltip.children).toHaveLength(1)
-  const prompt = tooltip.children[0].children
-  expect(tooltip.children[0].type).toBe('p')
+  const tooltip = ui.nodes().find((node) => node.props.class === 'xtab-prompt-popover')!
+  const prompt = tooltip.children.find((node: View) => node.type === 'p').children
   for (const text of [
-    '开发xTab自定义组件',
+    '帮我开发 xTab 自定义组件',
     'https://www.ycwlsoft.com/products/xtab-widget-doc',
-    'HTTP',
-    'WebSocket',
+    '未登录用户脚本只保存在当前浏览器',
+    '已登录用户会保存在云端',
     'test-token-0',
     '17321',
   ])
     expect(prompt).toContain(text)
+  for (const text of ['HTTP', 'WebSocket', 'Node.js', '/dev/xtab-debug']) expect(prompt).not.toContain(text)
   expect(prompt.length).toBeLessThan(800)
-  await button.props.onClick()
+  await ui
+    .nodes()
+    .find((node) => node.props['aria-label'] === '复制 AI 提示词')!
+    .props.onClick()
   expect(ui.clipboard).toEqual([prompt])
+  expect(ui.nodes().some((node) => node.props['aria-label'] === '已复制')).toBe(true)
   ui.nodes()
     .find((node) => node.props['aria-label'] === '关闭添加组件')!
     .props.onClick()
+})
+
+it('帮助按钮通过点击或 Tab 将焦点交给复制按钮，阻止弹窗重复处理 Tab', async () => {
+  const ui = editor()
+  let focused = false
+  let prevented = false
+  let stopped = false
+  ui.context.document.querySelector = (selector: string) =>
+    selector === '.xtab-prompt-copy'
+      ? {
+          focus: () => {
+            focused = true
+          },
+        }
+      : null
+  const event = {
+    currentTarget: { getBoundingClientRect: () => ({ bottom: 140, top: 120, right: 600 }) },
+    key: 'Tab',
+    shiftKey: false,
+    preventDefault() {
+      prevented = true
+    },
+    stopPropagation() {
+      stopped = true
+    },
+  }
+  await ui.button('帮助').props.onClick(event)
+  expect(focused).toBe(true)
+  focused = false
+  ui.button('帮助').props.onKeydown(event)
+  // VM 与测试各有微任务队列，等待焦点更新完成后再断言。
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect([focused, prevented, stopped]).toEqual([true, true, true])
+  // 浮层之后仍能进入编辑器，反向导航可返回帮助。
+  let target = ''
+  ui.context.document.querySelector = (selector: string) => ({
+    focus: () => {
+      target = selector
+    },
+  })
+  const copy = ui.nodes().find((node) => node.props['aria-label'] === '复制 AI 提示词')!
+  copy.props.onKeydown(event)
+  expect(target).toBe('.xtab-debug-status')
+  copy.props.onKeydown({ ...event, shiftKey: true })
+  expect(target).toBe('.xtab-script-help button')
+  ui.nodes()
+    .find((node) => node.props['aria-label'] === '关闭添加组件')!
+    .props.onClick()
+})
+
+it('连接圆点随等待、成功和断开切换，并提供悬停提示', () => {
+  const ui = editor()
+  const indicator = () => ui.nodes().find((node) => Array.isArray(node.props.class) && node.props.class.includes('xtab-debug-status'))!
+  expect(indicator().props.title).toContain('等待连接')
+  expect(indicator().children).toBeUndefined()
+  ui.sessions[0].onState({ status: 'connected', message: 'HTTP' })
+  expect(indicator().props.class).toContain('is-connected')
+  expect(indicator().props.title).toContain('HTTP')
+  ui.sessions[0].onState({ status: 'waiting', message: '连接已断开' })
+  expect(indicator().props.class).not.toContain('is-connected')
+  expect(indicator().props.title).toContain('连接已断开')
 })
 
 it('打开自定义编辑器自动连接，外部代码进入预览，返回列表即停止并生成新凭据', async () => {
