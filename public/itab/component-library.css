@@ -121,3 +121,7 @@
 .xtab-script-dialog .xtab-code-pane textarea:focus-visible{outline:none}
 .xtab-script-dialog .xtab-custom-footer{padding-top:14px;margin-top:0}
 @media(max-width:650px){.xtab-library.xtab-script-dialog{height:auto;max-height:94dvh}.xtab-script-dialog .xtab-custom-content{padding:12px}.xtab-script-dialog .xtab-script-editor{grid-template-rows:212px auto}.xtab-script-dialog .xtab-custom-footer{flex-wrap:nowrap;gap:8px}.xtab-script-dialog .xtab-footer-actions{width:auto;margin-left:auto;gap:8px}.xtab-url-header{padding:16px}.xtab-url-header .xtab-group-select>span{display:none}.xtab-url-body{padding:0 12px 14px}.xtab-url-card{padding:14px}.xtab-url-footer .xtab-primary,.xtab-url-footer .xtab-secondary{min-width:0;flex:1}}
+
+/* 帮助文档链接可点击且可选中，保持纯文本段落的紧凑排版。 */
+.xtab-prompt-popover a{color:#9acbff;text-decoration:underline;text-underline-offset:3px;user-select:text;-webkit-user-select:text}
+.xtab-prompt-popover a:hover{color:#c9e5ff}.xtab-prompt-popover a:focus-visible{outline:2px solid #79bdff;outline-offset:2px}

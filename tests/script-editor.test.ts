@@ -127,7 +127,14 @@ it('帮助展开后可单独复制简短提示词，保留文档、存储说明�
   const button = ui.button('帮助')
   button.props.onFocus({ currentTarget: { getBoundingClientRect: () => ({ bottom: 140, top: 120, right: 600 }) } })
   const tooltip = ui.nodes().find((node) => node.props.class === 'xtab-prompt-popover')!
-  const prompt = tooltip.children.find((node: View) => node.type === 'p').children
+  const parts = tooltip.children.find((node: View) => node.type === 'p').children
+  const link = parts.find((part: any) => part.type === 'a')
+  expect(link.props).toMatchObject({
+    href: 'https://www.ycwlsoft.com/products/xtab-widget-doc',
+    target: '_blank',
+    rel: 'noopener noreferrer',
+  })
+  const prompt = parts.map((part: any) => (typeof part === 'string' ? part : part.children)).join('')
   for (const text of [
     '帮我开发 xTab 自定义组件',
     'https://www.ycwlsoft.com/products/xtab-widget-doc',
@@ -144,6 +151,7 @@ it('帮助展开后可单独复制简短提示词，保留文档、存储说明�
     .find((node) => node.props['aria-label'] === '复制 AI 提示词')!
     .props.onClick()
   expect(ui.clipboard).toEqual([prompt])
+  expect(ui.clipboard[0]).not.toMatch(/<\/?a[\s>]/)
   expect(ui.nodes().some((node) => node.props['aria-label'] === '已复制')).toBe(true)
   ui.nodes()
     .find((node) => node.props['aria-label'] === '关闭添加组件')!
@@ -190,7 +198,12 @@ it('帮助按钮通过点击或 Tab 将焦点交给复制按钮，阻止弹窗�
   })
   const copy = ui.nodes().find((node) => node.props['aria-label'] === '复制 AI 提示词')!
   copy.props.onKeydown(event)
+  expect(target).toBe('.xtab-prompt-popover a')
+  const link = ui.nodes().find((node) => node.type === 'a')!
+  link.props.onKeydown(event)
   expect(target).toBe('.xtab-debug-status')
+  link.props.onKeydown({ ...event, shiftKey: true })
+  expect(target).toBe('.xtab-prompt-copy')
   copy.props.onKeydown({ ...event, shiftKey: true })
   expect(target).toBe('.xtab-script-help button')
   ui.nodes()
