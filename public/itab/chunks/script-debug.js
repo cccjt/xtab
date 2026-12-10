@@ -95,5 +95,5 @@ export function createDebugSession({onCommand,onState=()=>{},token=crypto.random
 // 复制内容只提供任务、当前连接参数和官网文档地址。
 export function scriptDebugPrompt(session,origin){
  // 帮助只保留任务说明与当前会话参数，开发及调试流程统一查阅官网文档。
- return `${SCRIPT_AI_PROMPT}\n\n当前调试会话：${JSON.stringify({port:session.port,token:session.token,origin})}`;
+ return `${SCRIPT_AI_PROMPT}\n当前调试会话：${JSON.stringify({port:session.port,token:session.token,origin})}`;
 }
