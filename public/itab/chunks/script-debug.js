@@ -1,5 +1,5 @@
-import {SCRIPT_AI_PROMPT} from './script-model.js?v=v1112';
-import {allowLocalDebug} from '../network-policy.js?v=v1112';
+import {SCRIPT_AI_PROMPT} from './script-model.js?v=v1113';
+import {allowLocalDebug} from '../network-policy.js?v=v1113';
 // 本机调试协议：连接随编辑会话存活，隐藏弹窗仍可恢复，不进入桌面或账号存储。
 export const DEBUG_PROTOCOL = 'xtab-debug/1';
 

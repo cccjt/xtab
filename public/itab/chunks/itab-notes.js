@@ -1,11 +1,11 @@
-import {_ as h,ae as asyncComponent,s as ref,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=v1112';
-import {_ as preload} from './preload-helper-Bj79fh9f.js?v=v1112';
-import {setDialogApp} from './global-DJKr6lOz.js?v=v1112';
-import {contentSize} from './icon-size.js?v=v1112';
-import WidgetMoveHandle from './widget-move-handle.js?v=v1112';
+import {_ as h,ae as asyncComponent,s as ref,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=v1113';
+import {_ as preload} from './preload-helper-Bj79fh9f.js?v=v1113';
+import {setDialogApp} from './global-DJKr6lOz.js?v=v1113';
+import {contentSize} from './icon-size.js?v=v1113';
+import WidgetMoveHandle from './widget-move-handle.js?v=v1113';
 
 // 原版卡片整面可点击，详情使用原版列表弹窗，不再把编辑器塞进桌面格子。
-const Notes=asyncComponent(()=>preload(()=>import('./icon-CgZgjwBU.js?v=v1112'),['assets/icon-DVxHNw3s.css?v=v1112','itab-notes.css']));
+const Notes=asyncComponent(()=>preload(()=>import('./icon-CgZgjwBU.js?v=v1113'),['assets/icon-DVxHNw3s.css?v=v1113','itab-notes.css']));
 export default {props:{data:Object,preview:Boolean},setup(props){
  const anchor=ref(),hovered=ref(false);
  function open(){if(!props.preview)setDialogApp({...props.data,component:'notes',insetType:'component'});}

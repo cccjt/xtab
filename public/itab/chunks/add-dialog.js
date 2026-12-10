@@ -1,15 +1,15 @@
-import {_ as h,_ as v,T as Teleport,s as ref,c as computed,b as watch,n as nextTick,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=v1112';
-import {dialogIcon} from './global-DJKr6lOz.js?v=v1112';
-import {b as nav,m as active,i as grid} from './globStorageState-Ci2MglOw.js?v=v1112';
-import ScriptWidget from './script-widget.js?v=v1112';
-import UrlIconDialog from './url-icon-dialog.js?v=v1112';
-import BuiltinWidget from './builtin-widget.js?v=v1112';
-import {BUILTINS,createBuiltin} from './builtin-migration.js?v=v1112';
-import {parseSize,layoutBounds,fitLayout,measureSizeLimits} from './icon-size.js?v=v1112';
-import {componentSizeBounds} from './icon-size-controls.js?v=v1112';
-import {scriptSource,scriptMetadata,SCRIPT_EXAMPLE,SCRIPT_AI_PROMPT,SCRIPT_DOC_URL} from './script-model.js?v=v1112';
-import {createDebugSession,scriptDebugPrompt} from './script-debug.js?v=v1112';
-import {attachCodeScrollbars} from './code-scrollbars.js?v=v1112';
+import {_ as h,_ as v,T as Teleport,s as ref,c as computed,b as watch,n as nextTick,v as unmounted} from './vendor-vue-QiEyXJYV.js?v=v1113';
+import {dialogIcon} from './global-DJKr6lOz.js?v=v1113';
+import {b as nav,m as active,i as grid} from './globStorageState-Ci2MglOw.js?v=v1113';
+import ScriptWidget from './script-widget.js?v=v1113';
+import UrlIconDialog from './url-icon-dialog.js?v=v1113';
+import BuiltinWidget from './builtin-widget.js?v=v1113';
+import {BUILTINS,createBuiltin} from './builtin-migration.js?v=v1113';
+import {parseSize,layoutBounds,fitLayout,measureSizeLimits} from './icon-size.js?v=v1113';
+import {componentSizeBounds} from './icon-size-controls.js?v=v1113';
+import {scriptSource,scriptMetadata,SCRIPT_EXAMPLE,SCRIPT_AI_PROMPT,SCRIPT_DOC_URL} from './script-model.js?v=v1113';
+import {createDebugSession,scriptDebugPrompt} from './script-debug.js?v=v1113';
+import {attachCodeScrollbars} from './code-scrollbars.js?v=v1113';
 
 // 只展示现有离线目录，新增在线组件必须先接入自有服务端。
 const catalog=BUILTINS;
@@ -84,7 +84,7 @@ export default {setup(){
  function keyboard(event){if(mode.value==='icon'||!dialogIcon.visible||dialog.value?.querySelector('.xtab-script-surface.is-detail[open]'))return;if(event.key==='Escape'){event.preventDefault();event.stopPropagation();return;}if(event.key==='Tab'){const nodes=[...dialog.value.querySelectorAll('button,input,select,textarea,[tabindex="0"]'),...document.querySelectorAll('.xtab-prompt-popover button,.xtab-prompt-popover a')].filter(el=>!el.disabled&&el.getClientRects().length);const first=nodes[0],last=nodes.at(-1);if(event.shiftKey&&(document.activeElement===first||document.activeElement===dialog.value)){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}}
  window.addEventListener('keydown',keyboard);unmounted(()=>{stopDebug();window.removeEventListener('keydown',keyboard);window.removeEventListener('resize',measure);document.body.style.overflow=bodyOverflow;clearTimeout(noticeTimer);clearTimeout(specTimer);clearTimeout(copyTimer);});
  // 异步加载完成后确认编辑会话仍有效，再向开始保存时选择的分组添加。
- async function addItem(item,isCurrent=()=>true){const group=groups.value.find(group=>group.id===target.value);if(!group)throw Error('请选择添加分组');if(group.children.length>=200)throw Error('此分组最多添加 200 个图标');const {default:add}=await import('./addToDesk-DdSV-SpL.js?v=v1112');if(!isCurrent())return;active.value=group.id;add(item);}
+ async function addItem(item,isCurrent=()=>true){const group=groups.value.find(group=>group.id===target.value);if(!group)throw Error('请选择添加分组');if(group.children.length>=200)throw Error('此分组最多添加 200 个图标');const {default:add}=await import('./addToDesk-DdSV-SpL.js?v=v1113');if(!isCurrent())return;active.value=group.id;add(item);}
  async function addBuiltin(item){if(busy.value)return;busy.value=true;error.value='';try{measure();const data=createBuiltin(item.id),range=layoutBounds(null,capacity.value),size=fitLayout(parseSize(selectedSizes.value[item.id]),range,capacity.value);data.size=`${size.h}x${size.w}`;data.layoutBounds=range;await addItem(data);added.value=item.name;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>added.value='',2500);}catch(e){error.value=e.message;}finally{busy.value=false;}}
  // 编辑预览读取当前本地业务副本，不使用迁移时留在桌面快照中的旧值。
  async function runPreview(){const request=++previewRequest;sourceVersion++;error.value='';try{const code=scriptSource(source.value),metadata=scriptMetadata(code),current=editor.value;
@@ -98,7 +98,7 @@ export default {setup(){
  async function save(){if(busy.value)return;const session=debugSession,current=editor.value,isCurrent=()=>debugSession===session;error.value='';busy.value=true;try{
   const metadata=scriptMetadata(source.value);measure();const range=currentBounds(),size=fitLayout(parseSize(current?.size||'2x3'),range,range.max);
   const fields={type:'component',component:'xtabScript',name:metadata.name,description:metadata.description,customIcon:true,config:{...(current?.config||{scriptStorage:{},scriptEnabled:true}),sourceScript:scriptSource(source.value),scriptEnabled:current?.config?.scriptEnabled!==false}};
-  if(current){const {contextClick}=await import('./homeIcon-D1cK9kkC.js?v=v1112');if(!isCurrent())return;Object.assign(current,fields);delete current.layoutBounds;await contextClick(size.h+'x'+size.w,current);}else await addItem({...fields,size:size.h+'x'+size.w},isCurrent);if(isCurrent()){busy.value=false;close();}
+  if(current){const {contextClick}=await import('./homeIcon-D1cK9kkC.js?v=v1113');if(!isCurrent())return;Object.assign(current,fields);delete current.layoutBounds;await contextClick(size.h+'x'+size.w,current);}else await addItem({...fields,size:size.h+'x'+size.w},isCurrent);if(isCurrent()){busy.value=false;close();}
  }catch(e){if(isCurrent())error.value=e.message;}finally{if(isCurrent())busy.value=false;}}
  // 简短提示词浮层跟随按钮定位，便于查看和复制开发文档地址。
  function showSpec(event){clearTimeout(specTimer);const rect=event.currentTarget.getBoundingClientRect(),width=Math.min(440,innerWidth-24);let top=rect.bottom+8,maxHeight=Math.min(420,innerHeight-top-16);if(maxHeight<220){maxHeight=Math.min(420,rect.top-24);top=Math.max(12,rect.top-maxHeight-8);}spec.value={open:true,width,maxHeight,left:Math.max(12,Math.min(rect.right-width,innerWidth-width-12)),top};}

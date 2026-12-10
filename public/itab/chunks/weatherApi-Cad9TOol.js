@@ -1,4 +1,4 @@
-import {cityShape,weatherShape,weatherCoordinates} from './itab-weather-model.js?v=v1112';
+import {cityShape,weatherShape,weatherCoordinates} from './itab-weather-model.js?v=v1113';
 
 /** 本地天气有效期与后端缓存一致：两小时内同一坐标只请求一次。 */
 const TTL=7200000;

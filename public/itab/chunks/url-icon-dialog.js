@@ -1,12 +1,12 @@
-import {_ as h,T as Teleport,s as ref,f as mounted,v as unmounted,n as nextTick} from './vendor-vue-QiEyXJYV.js?v=v1112';
-import {b as nav,m as active} from './globStorageState-Ci2MglOw.js?v=v1112';
-import {websiteUrl} from './script-model.js?v=v1112';
-import {prepareIconImage,fetchWebsiteIcon} from './url-icon-image.js?v=v1112';
-import {I as IconX} from './IconX-DJVZ_F96.js?v=v1112';
-import {I as IconLink} from './IconLink-S6kYeo-z.js?v=v1112';
-import {I as IconPencil} from './IconPencil-BvK0o8Ho.js?v=v1112';
-import {I as IconPlus} from './IconPlus-DiK14oFA.js?v=v1112';
-import {I as IconCheck} from './IconCheck-gt6b9-Wg.js?v=v1112';
+import {_ as h,T as Teleport,s as ref,f as mounted,v as unmounted,n as nextTick} from './vendor-vue-QiEyXJYV.js?v=v1113';
+import {b as nav,m as active} from './globStorageState-Ci2MglOw.js?v=v1113';
+import {websiteUrl} from './script-model.js?v=v1113';
+import {prepareIconImage,fetchWebsiteIcon} from './url-icon-image.js?v=v1113';
+import {I as IconX} from './IconX-DJVZ_F96.js?v=v1113';
+import {I as IconLink} from './IconLink-S6kYeo-z.js?v=v1113';
+import {I as IconPencil} from './IconPencil-BvK0o8Ho.js?v=v1113';
+import {I as IconPlus} from './IconPlus-DiK14oFA.js?v=v1113';
+import {I as IconCheck} from './IconCheck-gt6b9-Wg.js?v=v1113';
 
 // 普通网址使用独立表单；新增固定一格，编辑保留原图标的位置和尺寸。
 export default {props:{item:Object},emits:['close'],setup(props,{emit}){
@@ -31,8 +31,8 @@ export default {props:{item:Object},emits:['close'],setup(props,{emit}){
   const href=websiteUrl(url.value),title=name.value.trim();if(!title)throw Error('请输入网站名称');
   const fields={url:href,name:title,type:type.value,iconText:text.value.trim()||title.slice(0,2),backgroundColor:color.value,src:type.value==='icon'?source.value:'',customIcon:true};
   if(type.value==='icon'&&!source.value)throw Error('请选择图标图片');
-  if(props.item){const {SAVE_CONFIG}=await import('./save_config-IJEg7Ryt.js?v=v1112');if(disposed)return;Object.assign(props.item,fields);await SAVE_CONFIG('navConfig');}
-  else{const group=groups.value.find(group=>group.id===target.value);if(!group)throw Error('请选择添加分组');if(group.children.length>=200)throw Error('此分组最多添加 200 个图标');const {default:add}=await import('./addToDesk-DdSV-SpL.js?v=v1112');if(disposed)return;active.value=target.value;await add({...fields,size:'1x1'});}
+  if(props.item){const {SAVE_CONFIG}=await import('./save_config-IJEg7Ryt.js?v=v1113');if(disposed)return;Object.assign(props.item,fields);await SAVE_CONFIG('navConfig');}
+  else{const group=groups.value.find(group=>group.id===target.value);if(!group)throw Error('请选择添加分组');if(group.children.length>=200)throw Error('此分组最多添加 200 个图标');const {default:add}=await import('./addToDesk-DdSV-SpL.js?v=v1113');if(disposed)return;active.value=target.value;await add({...fields,size:'1x1'});}
   if(disposed)return;if(keepOpen&&!props.item){reset();notice.value='已添加，可继续添加下一个图标';await nextTick();dialog.value?.querySelector('input')?.focus();}else close();
  }catch(reason){if(!disposed)error.value=String(reason.message||reason);}finally{saving.value=false;}}
  // 与添加组件一致：只通过显式按钮关闭，Tab 焦点始终留在弹窗内。
