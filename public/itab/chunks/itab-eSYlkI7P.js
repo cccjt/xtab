@@ -1,1 +1,2 @@
-export const getDefaultNavConfig=async()=>({data:structuredClone((await window.__XTAB_SERVICE('defaults')).navConfig)}),getDefaultBaseConfig=async()=>({data:structuredClone((await window.__XTAB_SERVICE('defaults')).baseConfig)}),getDefaultUnionConfig=async()=>({data:[]}),getVersion=async()=>({data:{version:'1.1.16'}});
+import {checkExtensionUpdate} from '../extension-update.js?v=v1116';
+export const getDefaultNavConfig=async()=>({data:structuredClone((await window.__XTAB_SERVICE('defaults')).navConfig)}),getDefaultBaseConfig=async()=>({data:structuredClone((await window.__XTAB_SERVICE('defaults')).baseConfig)}),getDefaultUnionConfig=async()=>({data:[]}),getVersion=async e=>e?.type==='update'?{data:await checkExtensionUpdate()}:{data:{version:'1.1.16'}};

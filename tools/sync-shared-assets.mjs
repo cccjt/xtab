@@ -7,6 +7,8 @@ const copies = [
   ['native/asset-store.js', 'public/shared/asset-store.js'],
   ['native/builtin-runtime.js', 'public/builtin/runtime.js'],
   ['native/network-policy.js', 'public/itab/network-policy.js'],
+  // 官网更新检查模块由版本接口动态导入，构建前同步到 itab 运行目录。
+  ['native/extension-update.js', 'public/itab/extension-update.js'],
 ]
 
 await fs.mkdir('public/shared', { recursive: true })

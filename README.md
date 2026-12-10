@@ -63,6 +63,7 @@ pnpm format:check
 - [脚本组件开发](docs/custom-script-development.md)
 - [本地设置与云同步](docs/local-settings.md)
 - [后端接口约定](docs/backend-api.md)
+- [扩展更新检查](docs/extension-update.md)
 - [外部地址清单](docs/external-requests.md)
 - [组件更新交付](docs/component-update-delivery.md)
 - [验证记录](docs/verification.md) / [原生组件记录](docs/panda-widgets.md) / [Chrome 上架资料](docs/chrome-web-store.md)
