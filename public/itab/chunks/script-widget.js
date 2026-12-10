@@ -1,8 +1,8 @@
-import {_ as h,s as ref,b as watch,v as unmounted,n as nextTick} from './vendor-vue-QiEyXJYV.js?v=v118';
-import {scriptMessage,scriptSource,scriptMetadata,websiteUrl} from './script-model.js?v=v118';
-import {createScriptHost} from './script-host.js?v=v118';
-import {BUILTINS,LEGACY_BUILTINS} from './builtin-scripts.js?v=v118';
-import WidgetMoveHandle from './widget-move-handle.js?v=v118';
+import {_ as h,s as ref,b as watch,v as unmounted,n as nextTick} from './vendor-vue-QiEyXJYV.js?v=v119';
+import {scriptMessage,scriptSource,scriptMetadata,websiteUrl} from './script-model.js?v=v119';
+import {createScriptHost} from './script-host.js?v=v119';
+import {BUILTINS,LEGACY_BUILTINS} from './builtin-scripts.js?v=v119';
+import WidgetMoveHandle from './widget-move-handle.js?v=v119';
 
 /** dialog 顶层提升显示区域而不搬动 iframe，详情与卡片始终共用一个文档。 */
 export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Function},setup(props,context){

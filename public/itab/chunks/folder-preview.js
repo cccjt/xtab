@@ -1,13 +1,13 @@
-import {_ as h} from './vendor-vue-QiEyXJYV.js?v=v118';
-import {i as grid} from './globStorageState-Ci2MglOw.js?v=v118';
-import {_ as TextIcon} from './d-text-icon-Do2nJjph.js?v=v118';
-import {folderItemLayout,folderPreviewMetrics,parseSize} from './icon-size.js?v=v118';
+import {_ as h} from './vendor-vue-QiEyXJYV.js?v=v119';
+import {i as grid} from './globStorageState-Ci2MglOw.js?v=v119';
+import {_ as TextIcon} from './d-text-icon-Do2nJjph.js?v=v119';
+import {folderItemLayout,folderPreviewMetrics,parseSize} from './icon-size.js?v=v119';
 
 /** 固定网格单元让文件夹扩容不放大子图标；仅预览排版，不改写 children 数据。 */
 export default {props:{size:String,data:{type:Array,default:()=>[]}},setup(props){
  function open(event,item){
   const {w,h}=parseSize(props.size);if(w===1&&h===1||item.component)return;
-  event.stopPropagation();import('./urlTo-B-ZNaSf5.js?v=v118').then(module=>module.default(event,item));
+  event.stopPropagation();import('./urlTo-B-ZNaSf5.js?v=v119').then(module=>module.default(event,item));
  }
  return ()=>{
   const metrics=folderPreviewMetrics(props.size,grid.value.size),{w,h:rows}=parseSize(props.size),compact=w===1&&rows===1;

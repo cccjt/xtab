@@ -1,4 +1,4 @@
-import {websiteUrl} from './script-model.js?v=v118';
+import {websiteUrl} from './script-model.js?v=v119';
 
 // 将上传或站点图标转为小尺寸 PNG，桌面快照不保存临时 blob 地址或外部图片依赖。
 export async function prepareIconImage(blob){
