@@ -7194,3 +7194,77 @@ body[data-page='library'] .mkt-dialog {
 [data-theme='dark'] .scroll-fade {
   background: linear-gradient(rgba(17, 24, 36, 0), rgba(17, 24, 36, 0.98) 70%);
 }
+
+/* 编辑器帮助弹窗 */
+.help-card {
+  width: 620px;
+}
+
+.help-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--soft);
+  color: #4c7098;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+[data-theme='dark'] .help-note {
+  color: #9bc8f5;
+  background: rgba(58, 160, 255, 0.1);
+}
+
+.help-note svg {
+  width: 13px;
+  height: 13px;
+  margin-top: 1px;
+  flex: none;
+}
+
+.help-note code {
+  font-family: Consolas, monospace;
+  font-size: 9.5px;
+  background: rgba(0, 0, 0, 0.06);
+  border-radius: 3px;
+  padding: 0 3px;
+}
+
+.help-history {
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  overflow: hidden;
+}
+
+.help-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.help-history-head h3 {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.help-history-head span {
+  font-size: 9px;
+  color: var(--muted);
+}
+
+.help-code {
+  margin: 0;
+  padding: 12px 14px;
+  max-height: 260px;
+  overflow: auto;
+  background: #151c27;
+  color: #cdd9e8;
+  font: 9.5px/1.7 Consolas, 'Courier New', monospace;
+  white-space: pre;
+}

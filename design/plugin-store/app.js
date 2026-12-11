@@ -456,6 +456,33 @@ previewSizes?.addEventListener('click', (event) => {
 recSizeSelect?.addEventListener('change', () => renderPreviewSizes(recSizeSelect.value));
 renderPreviewSizes(recSizeSelect?.value || '1x1');
 
+/* ---------- 编辑器帮助 ---------- */
+const helpCode = document.getElementById('help-code');
+if (helpCode) {
+  helpCode.textContent = `// ==UserScript==
+// @name 喝水提醒
+// @description 每 60 分钟提醒喝水
+// @version 0.9.0
+// @require vue3
+// ==/UserScript==
+
+const { createApp, ref } = Vue;
+
+createApp({
+  setup() {
+    const cups = ref(0);
+    const drink = () => cups.value += 1;
+    return { cups, drink };
+  },
+  template: \`<div class="water" @click="drink">{{ cups }} / 8</div>\`,
+}).mount(root);`;
+}
+
+document.getElementById('restore-help')?.addEventListener('click', () => {
+  closeModals();
+  toast('已恢复上次保存的代码');
+});
+
 /* ---------- 分享与导入 ---------- */
 document.getElementById('copy-link')?.addEventListener('click', async () => {
   const input = document.querySelector('#modal-share .copy-line input');
@@ -519,8 +546,9 @@ const initialView = params.get('view');
 setPage(['library', 'detail', 'create', 'upload'].includes(initialView) ? initialView : 'store');
 
 const initialModal = params.get('modal');
-if (initialModal === 'share' || initialModal === 'import') {
+if (['share', 'import', 'help'].includes(initialModal)) {
   if (initialModal === 'share' && body.dataset.page !== 'detail') setPage('detail');
+  if (initialModal === 'help' && body.dataset.page !== 'create') setPage('create');
   openModal(initialModal);
 }
 
