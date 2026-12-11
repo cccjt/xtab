@@ -33,6 +33,7 @@ function dialog(
     IconPencil: 'pencil',
     IconPlus: 'plus',
     IconCheck: 'check',
+    TextIcon: 'text-icon',
     prepareIconImage: async () => 'data:image/png;base64,AQ==',
     readIconBackground: async (src: string) => (src.endsWith('Ag==') ? '#ffffff' : '#000000'),
     fetchWebsiteIcon: fetchIcon,
@@ -133,7 +134,7 @@ it('获取多张候选后可切换并保存指定图片，保留原有图标', a
   const d = dialog({ url: 'https://example.com', name: '示例', type: 'icon', src: 'data:image/png;base64,Aw==' })
   await d.click('获取图标')
   expect(d.nodes().filter((n) => n.type === 'img')).toHaveLength(3)
-  expect(d.nodes().some((n) => n.type === 'button' && n.props['aria-label'] === '文字图标')).toBe(false)
+  expect(d.nodes().some((n) => n.type === 'button' && n.props['aria-label'] === '文字图标')).toBe(true)
   await d.click('候选图标 2')
   const selected = d.nodes().filter((n) => n.type === 'button' && n.props['aria-pressed'] && n.props.class?.includes('xtab-url-tile'))
   expect(selected).toHaveLength(1)
@@ -141,6 +142,51 @@ it('获取多张候选后可切换并保存指定图片，保留原有图标', a
   await d.click('保存')
   expect(d.saved[0].src).toBe('data:image/png;base64,Ag==')
   expect(d.saved[0]).toMatchObject({ backgroundColor: '#ffffff', iconBackgroundMode: 'auto' })
+})
+
+it('文字图标使用完整网站名称替代旧占位 A，选中后保存为文字类型', async () => {
+  const d = dialog({ url: 'https://www.bilibili.com/', name: '哔哩哔哩', type: 'icon', iconText: 'A', src: 'data:image/png;base64,Aw==' })
+  expect(d.nodes().find((n) => n.props['aria-label'] === '图标文字').props.value).toBe('哔哩哔哩')
+  await d.click('获取图标')
+  await d.click('文字图标')
+  await d.click('保存')
+  expect(d.saved[0]).toMatchObject({ type: 'text', iconText: '哔哩哔哩', src: '', backgroundColor: '#1890ff', iconTextMode: 'auto' })
+})
+
+it('抓取标题和修改名称会同步生成文字，手动改字后不再覆盖', async () => {
+  const d = dialog()
+  d.field('网址', 'example.com')
+  await d.click('获取图标')
+  expect(d.nodes().find((n) => n.props['aria-label'] === '图标文字').props.value).toBe('网站标题')
+  d.field('名称', '完整网站名称')
+  expect(d.nodes().find((n) => n.props['aria-label'] === '图标文字').props.value).toBe('完整网站名称')
+  d.field('图标文字', '自定义')
+  d.field('名称', '新名称')
+  await d.click('文字图标')
+  await d.click('保存')
+  expect(d.saved[0]).toMatchObject({ iconText: '自定义', iconTextMode: 'manual' })
+})
+
+it('图片都不达标时仍用已读取的网站标题生成可保存的文字图标', async () => {
+  const d = dialog(undefined, async () => {
+    throw Object.assign(Error('未找到清晰图标'), { siteName: '网站标题' })
+  })
+  d.field('网址', 'example.com')
+  await d.click('获取图标')
+  await d.click('文字图标')
+  await d.click('保存')
+  expect(d.saved[0]).toMatchObject({ name: '网站标题', iconText: '网站标题', type: 'text' })
+})
+
+it('当前图标固定保留，和新候选地址相同时不重复展示', async () => {
+  const d = dialog({ url: 'https://example.com', name: '示例', type: 'icon', src: 'data:image/png;base64,AQ==' })
+  await d.click('获取图标')
+  expect(d.nodes().filter((n) => n.type === 'img')).toHaveLength(2)
+  await d.click('候选图标 2')
+  await d.click('获取图标')
+  await d.click('当前图标')
+  await d.click('保存')
+  expect(d.saved[0].src).toBe('data:image/png;base64,AQ==')
 })
 
 it('自动匹配图标底色，手动颜色保留且可切回自动', async () => {

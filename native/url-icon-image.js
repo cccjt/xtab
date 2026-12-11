@@ -154,6 +154,7 @@ export async function fetchWebsiteIcon(value,signal){
  if(signal.aborted)throw Error('已取消获取');
  const clear=results.filter(image=>image&&(image.vector||image.resolution>=64)),icons=uniqueIconImages(clear);
  if(icons.length)return {name,src:icons[0],icons,filtered:results.filter(Boolean).length-clear.length};
- if(results.some(Boolean))throw Error('未找到清晰图标，已过滤低于 64px 的图片，请上传高清图标');
- throw Error('无法获取站点图标，请重试或上传图片');
+ // 图片不足时仍把已读取的标题交给表单，用于生成文字图标。
+ if(results.some(Boolean))throw Object.assign(Error('未找到清晰图标，已过滤低于 64px 的图片，可使用文字图标或上传高清图标'),{siteName:name});
+ throw Object.assign(Error('无法获取站点图标，可使用文字图标、重试或上传图片'),{siteName:name});
 }
