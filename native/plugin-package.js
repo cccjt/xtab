@@ -8,11 +8,11 @@ const MAX_TOTAL = 20 * 1024 * 1024
 const CATEGORIES = new Set(['效率', '生活', '资讯', '工具', '开发', '娱乐'])
 const SIZE = /^[1-9]\d{0,2}x[1-9]\d{0,2}$/
 
-/** 把 1×2 这类展示写法转换成桌面协议的 2x1。 */
+/** 把「2 1」「2×1」这类宽高写法转换成桌面协议的 1x2；缺省为 2 1。 */
 function normalizeSize(value) {
-  const text = String(value || '').replace(/[×*]/g, 'x').trim().toLowerCase()
+  const text = String(value || '').trim().replace(/[×*,\s]+/g, 'x').toLowerCase()
   const match = /^(\d{1,2})x(\d{1,2})$/.exec(text)
-  if (!match) return '1x1'
+  if (!match) return '1x2'
   return `${match[2]}x${match[1]}`
 }
 

@@ -175,7 +175,7 @@
 .xtab-store-primary{display:inline-flex;align-items:center;justify-content:center;gap:5px;border:0;background:linear-gradient(135deg,#3aa4ff,#1878f0);color:#fff;box-shadow:0 5px 14px rgba(24,144,255,.28),inset 0 1px 0 rgba(255,255,255,.28)}
 .xtab-store-primary:hover{filter:brightness(1.06);box-shadow:0 7px 18px rgba(24,144,255,.36)}
 .xtab-store-primary:disabled{opacity:1;background:#9db6cd;box-shadow:none;color:#fff}
-.xtab-store-ghost.block{width:100%}
+.xtab-store-ghost.xtab-store-full{display:inline-flex;width:100%}
 .xtab-library-note,.xtab-safe-note{display:flex;align-items:flex-start;gap:7px;margin:14px 0 0;padding:9px 12px;border-radius:10px;background:rgba(20,40,70,.04);font-size:11.5px;line-height:17px;color:#6f7f93}
 .dark .xtab-library-note,.dark .xtab-safe-note{background:#ffffff08;color:#9aabc2}
 .xtab-library-note svg,.xtab-safe-note svg{flex:none;margin-top:1px}
@@ -264,6 +264,8 @@
 .xtab-code-gutter{flex:none;width:42px;overflow:hidden;background:#1b212a;color:#627084;text-align:right;user-select:none}
 .xtab-code-gutter pre{margin:0;padding:12px 6px 12px 0;font:11.5px/21px Consolas,'Courier New',monospace;white-space:pre}
 .xtab-code-pane textarea{flex:1;min-width:0;min-height:0;resize:none;border:0;background:#161b22;color:#d7dee8;caret-color:#fff;padding:12px 18px 18px 3px;font:11.5px/21px Consolas,'Courier New',monospace;white-space:pre;tab-size:2;overflow:auto;scrollbar-width:none;color-scheme:dark;outline:none}
+/* 代码编辑器不使用焦点高亮，避免深色编辑区出现绿色或蓝色描边。 */
+.xtab-library .xtab-code-pane textarea:focus,.xtab-library .xtab-code-pane textarea:focus-visible,.xtab-code-pane:focus-within,.xtab-code-editor:focus-within{outline:none!important;box-shadow:none!important;border-color:#ffffff0d!important}
 .xtab-code-pane textarea::-webkit-scrollbar{display:none;width:0;height:0}
 .xtab-preview-pane .xtab-pane-head{align-items:flex-start;flex-wrap:wrap;gap:6px}
 .xtab-preview-pane .xtab-pane-head h3{display:flex;align-items:center;gap:6px}
