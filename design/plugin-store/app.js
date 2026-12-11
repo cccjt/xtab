@@ -285,7 +285,7 @@ const listDesc = document.getElementById('list-desc');
 const state = { source: 'all', cat: '全部', query: '' };
 
 const LIST_META = {
-  all: ['全部组件', '内置与社区组件统一展示，安装后离线可用'],
+  all: ['全部组件', '内置与社区组件统一展示，支持 1×1 / 2×1 / 2×2 预览'],
   builtin: ['内置组件', '随扩展提供，不需要安装'],
   community: ['社区精选', '由创作者上传并审核通过'],
 };
