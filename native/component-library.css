@@ -81,11 +81,24 @@
 .xtab-fchip.action{border:1px solid #e4ebf5;background:#fff;color:#46536a}
 .dark .xtab-fchip.action{background:#151d2b;border-color:#263143;color:#b9c5d8}
 .xtab-filter-right{display:flex;align-items:center;gap:8px;margin-left:auto;flex:none}
-.xtab-sort{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 8px;border:1px solid #e4ebf5;border-radius:8px;background:#fff;color:#6c7a91}
+.xtab-sort{position:relative;display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 8px;border:1px solid #e4ebf5;border-radius:8px;background:#fff;color:#6c7a91}
 .dark .xtab-sort{background:#151d2b;border-color:#263143;color:#8492a8}
-.xtab-sort select{border:0;background:none;color:inherit;font-size:12px;outline:none;padding-right:2px}
-.xtab-sort option{background:#fff;color:#182b45}
-.dark .xtab-sort option{background:#1b2433;color:#e5edf8}
+.xtab-sort-trigger{display:inline-flex;align-items:center;gap:3px;height:100%;padding:0;border:0;background:none;color:inherit;font-size:12px;white-space:nowrap}
+.xtab-sort-trigger:hover{color:#182235}
+.dark .xtab-sort-trigger:hover{color:#e8eef8}
+.xtab-sort-trigger svg{transition:transform .16s ease}
+.xtab-sort.is-open .xtab-sort-trigger svg{transform:rotate(180deg)}
+/* 自定义排序菜单，避免原生 select 的系统下拉样式。 */
+.xtab-sort-menu{position:absolute;top:calc(100% + 6px);right:0;z-index:30;min-width:108px;padding:4px;border:1px solid #e4ebf5;border-radius:10px;background:#fff;box-shadow:0 12px 28px rgba(20,40,70,.16)}
+.dark .xtab-sort-menu{background:#1b2433;border-color:#2d3a4d;box-shadow:0 12px 28px #0006}
+.xtab-sort-option{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;height:28px;padding:0 8px;border:0;border-radius:6px;background:none;color:#46536a;font-size:12px;text-align:left;white-space:nowrap}
+.dark .xtab-sort-option{color:#b9c5d8}
+.xtab-sort-option:hover{background:#f5f8fc;color:#182235}
+.dark .xtab-sort-option:hover{background:rgba(255,255,255,.08);color:#e8eef8}
+.xtab-sort-option.is-active{color:#1890ff}
+.dark .xtab-sort-option.is-active{color:#8cc3ff}
+.xtab-sort-option:focus-visible{outline:2px solid #1890ff;outline-offset:-2px}
+.xtab-sort-option svg{flex:none}
 
 /* 内容区：卡片网格、详情、我的插件、创建页共用同一滚动容器。 */
 .xtab-store-body{flex:1;min-height:0;overflow:auto;padding:18px 20px 26px;scrollbar-width:thin;overscroll-behavior:contain}

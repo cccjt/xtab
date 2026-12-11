@@ -92,7 +92,13 @@ function store(options: { builtins?: any[]; installed?: any[] } = {}) {
         return { id: params.id, installs: 0 }
       },
     },
-    document: { body: { style: {} }, querySelectorAll: () => [], querySelector: () => null },
+    document: {
+      body: { style: {} },
+      addEventListener() {},
+      removeEventListener() {},
+      querySelectorAll: () => [],
+      querySelector: () => null,
+    },
     dialogIcon: reactive({ visible: true }),
     grid: ref({}),
     active: { value: 'main' },
@@ -188,6 +194,21 @@ it('商城打开后显示内置组件、顶部筛选和底部操作', async () =
   expect(ui.byText('创建插件')).toBeTruthy()
   expect(ui.byText('上传插件包')).toBeTruthy()
   expect(ui.byText('导入链接')).toBeTruthy()
+})
+
+it('排序使用自定义下拉，不再渲染原生 select', async () => {
+  const ui = store()
+  await ui.boot()
+  expect(ui.nodes().some((node) => node.type === 'select' && node.props['aria-label'] === '排序')).toBe(false)
+  expect(ui.textOf(ui.byClass('xtab-sort-trigger')!.children)).toContain('最热')
+  ui.byClass('xtab-sort-trigger')!.props.onClick()
+  await nextTick()
+  const options = ui.nodes().filter((node) => node.props.role === 'option')
+  expect(options.map((node) => ui.textOf(node.children))).toEqual(['最热', '最新', '高分'])
+  options[1].props.onClick()
+  await ui.settle()
+  expect(ui.calls.some((call) => call.action === 'list' && call.sort === 'new')).toBe(true)
+  expect(ui.textOf(ui.byClass('xtab-sort-trigger')!.children)).toContain('最新')
 })
 
 it('卡片尺寸切换只改变预览容器，推荐尺寸保留星标', async () => {

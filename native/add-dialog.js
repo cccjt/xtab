@@ -16,6 +16,8 @@ import {readPluginPackage} from './plugin-package.js';
 const UNIT=58;
 // 尺寸协议是「行x列」，界面按宽×高展示；固定提供 1×1、2×1、1×2，再追加推荐尺寸。
 const PREVIEW_VALUES=['1x1','1x2','2x1'];
+// 排序项集中定义，自定义下拉与列表排序共用同一套取值。
+const SORT_OPTIONS=[['hot','最热'],['new','最新'],['rating','高分']];
 const CATEGORIES=['效率','生活','资讯','工具','开发','娱乐'];
 const ICONS={
  back:'<path d="M19 12H5m6-7-7 7 7 7"/>',
@@ -39,6 +41,7 @@ const ICONS={
  external:'<path d="M14 4h6v6M20 4l-8 8"/><path d="M18 14v4.5A1.5 1.5 0 0 1 16.5 20h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>',
  compass:'<circle cx="12" cy="12" r="9"/><path d="m16 8-2.2 5.8L8 16l2.2-5.8L16 8Z"/>',
  edit:'<path d="M4 20h4l10-10-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/>',
+ down:'<path d="m6 9 6 6 6-6"/>',
 };
 
 /** 用统一的内联图标，避免引入额外的图标资源；SVG 内容在挂载后写入。 */
@@ -71,7 +74,7 @@ export default {setup(){
  function currentBounds(value){return componentSizeBounds(value,capacity.value,'xtabScript');}
  window.addEventListener('resize',measure);watch(grid,measure,{deep:true});
 
- const mode=ref('store'),full=ref(false),query=ref(''),category=ref('全部'),sourceFilter=ref('all'),sort=ref('hot');
+ const mode=ref('store'),full=ref(false),query=ref(''),category=ref('全部'),sourceFilter=ref('all'),sort=ref('hot'),sortMenuOpen=ref(false),sortButton=ref();
  const community=ref([]),mine=ref([]),loading=ref(false),error=ref(''),current=ref(null),detailFrom=ref('store');
  const chosenSize=ref({}),notice=ref(null),busy=ref(false),dialog=ref(),shareOpen=ref(false),importOpen=ref(false),importValue=ref(''),importResult=ref(null),importError=ref('');
  let noticeTimer,previousFocus,bodyOverflow='';
@@ -249,7 +252,7 @@ export default {setup(){
   else error.value='没有找到可卸载的桌面实例';
  }
 
- function openStore(){mode.value='store';error.value='';preview.value=null;spec.value={...spec.value,open:false};}
+ function openStore(){mode.value='store';error.value='';preview.value=null;spec.value={...spec.value,open:false};sortMenuOpen.value=false;}
  function openLibrary(){mode.value='library';error.value='';void loadMine();}
  function openUpload(){mode.value='upload';error.value='';upload.value=null;uploadPlugin.value=null;void loadMine();}
  function back(){if(busy.value)return;if(mode.value==='detail'){mode.value=detailFrom.value||'store';error.value='';return;}if(mode.value==='create'){stopDebug();document.body.style.overflow=bodyOverflow;}openStore();}
@@ -265,7 +268,7 @@ export default {setup(){
  }
 
  /** 关闭和取消：保留草稿但立即停止预览，用户明确完成时才销毁调试会话。 */
- function dismiss(){previewRequest++;dialogIcon.visible=false;preview.value=null;spec.value={...spec.value,open:false};shareOpen.value=false;importOpen.value=false;copied.value=false;clearTimeout(specTimer);clearTimeout(copyTimer);clearTimeout(previewTimer);if(previousFocus?.isConnected)previousFocus.focus();}
+ function dismiss(){previewRequest++;dialogIcon.visible=false;preview.value=null;spec.value={...spec.value,open:false};shareOpen.value=false;importOpen.value=false;copied.value=false;sortMenuOpen.value=false;clearTimeout(specTimer);clearTimeout(copyTimer);clearTimeout(previewTimer);if(previousFocus?.isConnected)previousFocus.focus();}
  function close(){stopDebug();dismiss();}
 
  function schedulePreview(){clearTimeout(previewTimer);previewTimer=setTimeout(()=>{void runPreview();},550);}
@@ -445,6 +448,7 @@ watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.valu
  function keyboard(event){
   if(mode.value==='icon'||!dialogIcon.visible)return;
   if(event.key==='Escape'){
+   if(sortMenuOpen.value){event.preventDefault();event.stopPropagation();sortMenuOpen.value=false;sortButton.value?.focus();return;}
    if(shareOpen.value||importOpen.value){event.preventDefault();shareOpen.value=false;importOpen.value=false;return;}
    event.preventDefault();event.stopPropagation();
    if(mode.value==='create')return;
@@ -455,7 +459,10 @@ watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.valu
   if(event.key==='Tab'){const nodes=[...dialog.value.querySelectorAll('button,input,select,textarea,[tabindex="0"]'),...document.querySelectorAll('.xtab-prompt-popover button,.xtab-prompt-popover a')].filter(el=>!el.disabled&&el.getClientRects().length);const first=nodes[0],last=nodes.at(-1);if(event.shiftKey&&(document.activeElement===first||document.activeElement===dialog.value)){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}
  }
  window.addEventListener('keydown',keyboard);
- unmounted(()=>{stopDebug();window.removeEventListener('keydown',keyboard);window.removeEventListener('resize',measure);document.body.style.overflow=bodyOverflow;clearTimeout(noticeTimer);clearTimeout(specTimer);clearTimeout(copyTimer);clearTimeout(previewTimer);bindCodeInput(null);});
+ // 点击排序下拉以外的区域时收起菜单。
+ function outsideSort(event){if(sortMenuOpen.value&&!event.target.closest?.('.xtab-sort'))sortMenuOpen.value=false;}
+ document.addEventListener('pointerdown',outsideSort);
+ unmounted(()=>{stopDebug();window.removeEventListener('keydown',keyboard);window.removeEventListener('resize',measure);document.removeEventListener('pointerdown',outsideSort);document.body.style.overflow=bodyOverflow;clearTimeout(noticeTimer);clearTimeout(specTimer);clearTimeout(copyTimer);clearTimeout(previewTimer);bindCodeInput(null);});
 
  /** 当前卡片选中的预览尺寸；推荐尺寸本身也参与切换。 */
  function sizeOf(item){return chosenSize.value[item.id]||item.size;}
@@ -659,6 +666,26 @@ function sizeInputs(state){
 
  function checkRow(title,detail){return h('div',{class:'xtab-check-row'},[h('span',{class:'ck'},[icon('check',13)]),h('b',null,title),h('em',null,detail)]);}
 
+ /** 排序使用自定义下拉，避免原生 select 的系统菜单样式。 */
+ function sortSelect(){
+  const current=SORT_OPTIONS.find(([value])=>value===sort.value)||SORT_OPTIONS[0];
+  const optionNodes=()=>[...(dialog.value?.querySelectorAll('.xtab-sort-option')||[])];
+  const focusOption=index=>{const nodes=optionNodes();if(!nodes.length)return;nodes[(index+nodes.length)%nodes.length].focus();};
+  const openMenu=()=>{sortMenuOpen.value=true;const index=Math.max(0,SORT_OPTIONS.findIndex(([value])=>value===sort.value));nextTick(()=>focusOption(index));};
+  const choose=value=>{sortMenuOpen.value=false;sortButton.value?.focus();if(sort.value===value)return;sort.value=value;void loadCommunity();};
+  // 菜单内键盘导航与原生 select 保持一致：上下移动、Home/End 跳转、Esc 收起。
+  const move=(event)=>{
+   const nodes=optionNodes(),index=nodes.indexOf(document.activeElement);
+   if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();focusOption(index+(event.key==='ArrowDown'?1:-1));}
+   else if(event.key==='Home'||event.key==='End'){event.preventDefault();focusOption(event.key==='Home'?0:nodes.length-1);}
+   else if(event.key==='Escape'){event.preventDefault();event.stopPropagation();sortMenuOpen.value=false;sortButton.value?.focus();}
+  };
+  return h('div',{class:['xtab-sort',sortMenuOpen.value?'is-open':''],onFocusout:event=>{if(!event.currentTarget.contains(event.relatedTarget))sortMenuOpen.value=false;}},[
+   h('button',{type:'button',ref:sortButton,class:'xtab-sort-trigger','aria-label':'排序：'+current[1],'aria-haspopup':'listbox','aria-expanded':sortMenuOpen.value?'true':'false',onClick:()=>{sortMenuOpen.value=!sortMenuOpen.value;},onKeydown:event=>{if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();openMenu();}else if(event.key==='Escape'&&sortMenuOpen.value){event.preventDefault();event.stopPropagation();sortMenuOpen.value=false;}}},[icon('chart',14),current[1],icon('down',12)]),
+   sortMenuOpen.value?h('div',{class:'xtab-sort-menu',role:'listbox','aria-label':'排序',onKeydown:move},SORT_OPTIONS.map(([value,label])=>h('button',{type:'button',role:'option',class:['xtab-sort-option',value===sort.value?'is-active':''],'aria-selected':value===sort.value?'true':'false',tabindex:value===sort.value?'0':'-1',onClick:()=>choose(value)},[h('span',null,label),value===sort.value?icon('check',12):null]))):null,
+  ]);
+ }
+
  /** 顶部筛选固定放一条，来源与分类互斥，右侧是「我的插件」和排序。 */
  function filters(){
   const chip=(label,active,count,onClick)=>h('button',{type:'button',class:['xtab-fchip',active?'is-active':''],'aria-pressed':active?'true':'false',onClick},[label,count===undefined?null:h('em',null,count)]);
@@ -670,7 +697,7 @@ function sizeInputs(state){
    ]),
    h('div',{class:'xtab-filter-right'},[
     h('button',{class:'xtab-fchip action',type:'button',onClick:openLibrary},[icon('box',14),'我的插件',h('em',null,installedItems.value.length)]),
-    h('label',{class:'xtab-sort'},[icon('chart',14),h('select',{'aria-label':'排序',value:sort.value,onChange:event=>{sort.value=event.target.value;void loadCommunity();}},[h('option',{value:'hot'},'最热'),h('option',{value:'new'},'最新'),h('option',{value:'rating'},'高分')])]),
+    sortSelect(),
    ]),
   ]);
  }
