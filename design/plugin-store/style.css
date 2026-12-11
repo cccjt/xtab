@@ -7099,3 +7099,72 @@ body.is-closed .reopen {
 body[data-page='library'] .mkt-dialog {
   height: 590px;
 }
+
+/* 创建页：恢复三栏编辑器工作区 */
+.create-grid {
+  height: 620px;
+}
+
+.create-grid .create-preview {
+  margin-bottom: 0;
+}
+
+.create-grid .preview-stage {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  background: #eef1f5;
+  background-image: none;
+  padding: 16px;
+}
+
+[data-theme='dark'] .create-grid .preview-stage {
+  background: #1b2433;
+}
+
+.create-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 24px;
+  padding: 0 9px;
+  margin-left: 8px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 9.5px;
+  color: var(--muted);
+}
+
+.create-state i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #9aa7ba;
+}
+
+.create-state.is-published {
+  color: #1a9e63;
+  background: #e9f8f0;
+  border-color: transparent;
+}
+
+.create-state.is-published i {
+  background: #1a9e63;
+}
+
+/* 三栏高度内，代码编辑器和预览都填满所在栏 */
+.create-grid .code-pane,
+.create-grid .form-pane,
+.create-grid .preview-pane {
+  height: 100%;
+}
+
+.create-grid .preview-pane .pane-head {
+  flex: none;
+}
+
+.create-grid .preview-pane .preview-foot {
+  flex: none;
+}

@@ -501,8 +501,36 @@ document.getElementById('parse-btn')?.addEventListener('click', () => {
 document.getElementById('import-btn')?.addEventListener('click', () => openModal('import'));
 
 /* ---------- 其它按钮演示 ---------- */
-document.getElementById('submit-upload')?.addEventListener('click', () => toast('已提交审核，预计 1–2 个工作日'));
-document.getElementById('submit-create')?.addEventListener('click', () => toast('已提交审核'));
+
+// 上传页：已发布插件直接发布新版，保存只落本地。
+document.getElementById('save-upload')?.addEventListener('click', () => toast('已保存到本地'));
+document.getElementById('publish-upload')?.addEventListener('click', () => {
+  const stateEl = document.getElementById('upload-state');
+  if (stateEl) {
+    stateEl.innerHTML = '<i></i>已发布 v1.4.3';
+    stateEl.classList.add('is-published');
+  }
+  toast('新版已发布到市场');
+});
+
+// 创建页：保存只落本地；发布直接进入市场，发布后按钮变为“发布新版”。
+let published = false;
+document.getElementById('save-plugin')?.addEventListener('click', () => toast('已保存到本地'));
+document.getElementById('publish-plugin')?.addEventListener('click', () => {
+  if (published) {
+    toast('新版已发布到市场');
+    return;
+  }
+  published = true;
+  const label = document.getElementById('publish-label');
+  const stateEl = document.getElementById('create-state');
+  if (label) label.textContent = '发布新版';
+  if (stateEl) {
+    stateEl.innerHTML = '<i></i>已发布 v1.0.0';
+    stateEl.classList.add('is-published');
+  }
+  toast('已发布到市场');
+});
 
 /* ---------- 地址参数：设计稿截图与评审直达 ---------- */
 const params = new URLSearchParams(location.search);

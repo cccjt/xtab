@@ -375,23 +375,23 @@
               <em></em>
               <span class="step active"><i>2</i>编写与预览</span>
               <em></em>
-              <span class="step"><i>3</i>提交审核</span>
+              <span class="step"><i>3</i>发布</span>
             </div>
             <div class="seg" id="create-mode">
               <button class="is-active">脚本插件</button>
               <button>zip 插件包</button>
             </div>
+            <span class="create-state" id="create-state"><i></i>未发布</span>
           </div>
 
-          <div class="create-form">
-            <div class="form-line four">
+          <div class="create-grid">
+            <aside class="form-pane">
+              <div class="pane-head"><h3>基本信息</h3><span>6 项</span></div>
               <label class="field"><span>插件名称</span><input value="喝水提醒" /></label>
               <label class="field"><span>插件标识</span><input class="mono" value="com.mumu.water" /></label>
+              <label class="field"><span>一句话简介</span><input value="按你的作息提醒喝水，记录每天八杯水的进度。" /></label>
               <label class="field"><span>分类</span><select><option>生活</option><option>效率</option><option>工具</option></select></label>
               <label class="field"><span>推荐尺寸</span><select id="rec-size-select"><option value="1x1" selected>1×1</option><option value="1x2">1×2</option><option value="2x1">2×1</option><option value="2x2">2×2</option></select></label>
-            </div>
-            <div class="form-line two">
-              <label class="field"><span>一句话简介</span><input value="按你的作息提醒喝水，记录每天八杯水的进度。" /></label>
               <div class="field">
                 <span>图标</span>
                 <div class="icon-picker">
@@ -399,39 +399,15 @@
                   <div class="swatches"><i class="on" style="--c:#38bdf8"></i><i style="--c:#34d399"></i><i style="--c:#f59e0b"></i><i style="--c:#a78bfa"></i><i style="--c:#f472b6"></i></div>
                 </div>
               </div>
-            </div>
-            <div class="form-line checks-line">
-              <span class="checks-label">需要的能力</span>
-              <div class="checks">
-                <label><input type="checkbox" checked />本地存储</label>
-                <label><input type="checkbox" checked />发送通知</label>
-                <label><input type="checkbox" />访问网络</label>
-              </div>
-              <span class="checks-tip"><svg><use href="#i-shield"/></svg>代码在沙箱中运行</span>
-            </div>
-          </div>
+            </aside>
 
-          <div class="create-preview">
-            <div class="pane-head"><h3>实时预览 <em class="rec-hint">推荐 1×1</em></h3><div class="size-toggle" id="preview-size"><button data-size="1x1" class="is-active is-rec">1×1</button><button data-size="1x2">1×2</button><button data-size="2x1">2×1</button></div></div>
-            <div class="preview-stage compact">
-              <div class="preview-card is-1x1">
-                <span class="pv-title"><i class="p-icon tint-cyan sm"><svg><use href="#i-drop"/></svg></i>喝水提醒</span>
-                <div class="pv-drops"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div>
-                <b class="pv-num">5 / 8 杯</b>
-                <span class="pv-sub">今天已喝 1,250 ml</span>
-                <button class="pv-btn">喝了一杯</button>
+            <section class="code-pane">
+              <div class="pane-head dark">
+                <div class="file-tab"><svg><use href="#i-file"/></svg>main.js</div>
+                <div class="code-actions"><button class="ai-btn"><svg><use href="#i-ai"/></svg>AI 助手</button><button>格式化</button></div>
               </div>
-              <p class="preview-tip">预览使用真实沙箱，拖拽右下角可调整卡片尺寸。</p>
-            </div>
-          </div>
-
-          <div class="create-code">
-            <div class="pane-head dark">
-              <div class="file-tab"><svg><use href="#i-file"/></svg>main.js</div>
-              <div class="code-actions"><button class="ai-btn"><svg><use href="#i-ai"/></svg>AI 助手</button><button>格式化</button></div>
-            </div>
-            <div class="editor">
-              <pre class="gutter">1
+              <div class="editor">
+                <pre class="gutter">1
 2
 3
 4
@@ -445,29 +421,71 @@
 12
 13
 14
-15</pre>
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28</pre>
 <pre class="code"><code><span class="c">// ==UserScript==</span>
 <span class="c">// @name 喝水提醒</span>
 <span class="c">// @description 每 45 分钟提醒你喝一杯水</span>
-<span class="c">// @version 1.0.0 · @require vue3</span>
+<span class="c">// @version 1.0.0</span>
+<span class="c">// @author 木木</span>
+<span class="c">// @require vue3</span>
 <span class="c">// ==/UserScript==</span>
 
 <span class="k">const</span> { createApp, ref, computed } = Vue;
 
+<span class="fn">GM_addStyle</span>(<span class="s">`
+  .water { height: 100%; display: flex; flex-direction: column;
+           justify-content: center; align-items: center;
+           background: linear-gradient(160deg,#e0f6ff,#bfe9ff); }
+`</span>);
+
 <span class="fn">createApp</span>({
   <span class="fn">setup</span>() {
     <span class="k">const</span> cups = <span class="fn">ref</span>(<span class="n">5</span>);
+    <span class="k">const</span> pct = <span class="fn">computed</span>(() => cups.value / <span class="n">8</span> * <span class="n">100</span>);
     <span class="k">const</span> drink = <span class="k">async</span> () => {
       <span class="k">if</span> (cups.value >= <span class="n">8</span>) <span class="k">return</span>;
       cups.value += <span class="n">1</span>;
       <span class="k">await</span> <span class="fn">GM_setValue</span>(<span class="s">'cups'</span>, cups.value);
     };
-    <span class="k">return</span> { cups, drink };</code></pre>
-            </div>
-            <div class="editor-status">
-              <span><i class="status-dot"></i>沙箱运行正常 · 0 错误</span>
-              <span>Vue 3 内置 · UTF-8 · 1.2 KB</span>
-            </div>
+    <span class="k">return</span> { cups, pct, drink };
+  },
+}).<span class="fn">mount</span>(root);</code></pre>
+              </div>
+              <div class="editor-status">
+                <span><i class="status-dot"></i>沙箱运行正常 · 0 错误</span>
+                <span>Vue 3 内置 · UTF-8 · 1.2 KB</span>
+              </div>
+            </section>
+
+            <aside class="preview-pane create-preview">
+              <div class="pane-head"><h3>实时预览 <em class="rec-hint">推荐 1×1</em></h3><div class="size-toggle" id="preview-size"><button data-size="1x1" class="is-active is-rec">1×1</button><button data-size="1x2">1×2</button><button data-size="2x1">2×1</button></div></div>
+              <div class="preview-stage">
+                <div class="preview-card is-1x1">
+                  <span class="pv-title"><i class="p-icon tint-cyan sm"><svg><use href="#i-drop"/></svg></i>喝水提醒</span>
+                  <div class="pv-drops"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div>
+                  <b class="pv-num">5 / 8 杯</b>
+                  <span class="pv-sub">今天已喝 1,250 ml</span>
+                  <button class="pv-btn">喝了一杯</button>
+                </div>
+              </div>
+              <div class="preview-foot">
+                <button class="btn btn-ghost btn-block"><svg><use href="#i-play"/></svg>在桌面中试用</button>
+                <p>预览使用真实沙箱，拖拽右下角可调整卡片尺寸。</p>
+              </div>
+            </aside>
           </div>
         </div>
       </section>
@@ -476,7 +494,8 @@
       <section class="mkt-view" data-page="upload">
         <div class="mkt-content">
           <div class="upload-top">
-            <span class="top-hint"><svg><use href="#i-shield"/></svg>代码在沙箱运行，首次上架需要人工审核</span>
+            <span class="top-hint"><svg><use href="#i-shield"/></svg>代码在沙箱运行，发布后直接进入插件市场</span>
+            <span class="create-state is-published" id="upload-state"><i></i>已发布 v1.4.2</span>
             <button class="btn btn-ghost">阅读打包规范<svg><use href="#i-external"/></svg></button>
           </div>
 
@@ -490,7 +509,7 @@
 
           <div class="file-card" id="file-card">
             <span class="file-icon"><svg><use href="#i-file"/></svg></span>
-            <div class="file-info"><b>focus-timer-1.2.0.zip</b><span>1.8 MB · 8 个文件 · 刚刚上传</span></div>
+            <div class="file-info"><b>focus-timer-1.4.3.zip</b><span>1.8 MB · 8 个文件 · 刚刚上传</span></div>
             <span class="file-ok"><svg><use href="#i-check"/></svg>校验通过</span>
             <button class="icon-btn" title="移除"><svg><use href="#i-close"/></svg></button>
           </div>
@@ -517,15 +536,15 @@
               <span><i>1</i>代码沙箱运行</span>
               <span><i>2</i>禁止远程可执行代码</span>
               <span><i>3</i>权限需说明用途</span>
-              <span><i>4</i>首次上架人工审核</span>
+              <span><i>4</i>发布后进入市场</span>
             </div>
           </div>
 
           <div class="upload-recent">
             <span class="recent-label">最近上传</span>
-            <span class="recent-item"><i class="p-icon tint-orange sm"><svg><use href="#i-timer"/></svg></i>番茄专注<em class="chip ok">已上架</em></span>
-            <span class="recent-item"><i class="p-icon tint-cyan sm"><svg><use href="#i-drop"/></svg></i>喝水提醒<em class="chip wait">审核中</em></span>
-            <span class="recent-item"><i class="p-icon tint-green sm"><svg><use href="#i-coin"/></svg></i>汇率速览<em class="chip fail">已驳回</em></span>
+            <span class="recent-item"><i class="p-icon tint-orange sm"><svg><use href="#i-timer"/></svg></i>番茄专注<em class="chip ok">已发布</em></span>
+            <span class="recent-item"><i class="p-icon tint-cyan sm"><svg><use href="#i-drop"/></svg></i>喝水提醒<em class="chip wait">本地保存</em></span>
+            <span class="recent-item"><i class="p-icon tint-green sm"><svg><use href="#i-coin"/></svg></i>汇率速览<em class="chip">未发布</em></span>
           </div>
         </div>
       </section>
@@ -560,19 +579,18 @@
       </div>
 
       <div class="foot-block" data-foot="create">
-        <span class="foot-note"><svg><use href="#i-shield"/></svg>发布后会进入人工审核，通常需要 1–2 个工作日</span>
+        <span class="foot-note"><svg><use href="#i-shield"/></svg>保存后仅自己可见；发布后出现在插件市场</span>
         <div class="foot-actions">
-          <button class="btn btn-ghost">仅保存到本机</button>
-          <button class="btn btn-ghost">保存草稿</button>
-          <button class="btn btn-primary" id="submit-create">提交审核<svg><use href="#i-arrow"/></svg></button>
+          <button class="btn btn-ghost" id="save-plugin">保存</button>
+          <button class="btn btn-primary" id="publish-plugin"><span id="publish-label">发布到市场</span><svg><use href="#i-arrow"/></svg></button>
         </div>
       </div>
 
       <div class="foot-block" data-foot="upload">
-        <span class="foot-note"><svg><use href="#i-shield"/></svg>提交后 1–2 个工作日内完成审核</span>
+        <span class="foot-note"><svg><use href="#i-shield"/></svg>保存后仅自己可见；发布后出现在插件市场</span>
         <div class="foot-actions">
-          <button class="btn btn-ghost">保存草稿</button>
-          <button class="btn btn-primary" id="submit-upload">提交审核</button>
+          <button class="btn btn-ghost" id="save-upload">保存</button>
+          <button class="btn btn-primary" id="publish-upload"><span id="upload-publish-label">发布新版</span><svg><use href="#i-arrow"/></svg></button>
         </div>
       </div>
 
