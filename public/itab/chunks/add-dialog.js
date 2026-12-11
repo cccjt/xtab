@@ -48,10 +48,10 @@ function icon(name,size=16){
 }
 /** 尺寸协议转界面展示：2x4（行x列）显示为 4×2。 */
 function sizeLabel(value){const size=parseSize(value);return size.w+'×'+size.h;}
-/** 推荐尺寸输入框用「宽 高」展示，和桌面协议的「行x列」互换。 */
-function displaySize(value){const size=parseSize(value);return size.w+' '+size.h;}
-/** 解析「2 1」「2×1」「2x1」等写法，返回桌面协议尺寸；无效时返回空串。 */
-function parseSizeInput(value){const match=/^\s*(\d{1,2})\s*(?:[×xX*,\s]+)\s*(\d{1,2})\s*$/.exec(String(value||''));if(!match)return '';const w=Math.max(1,Math.min(9,Number(match[1]))),h=Math.max(1,Math.min(9,Number(match[2])));return h+'x'+w;}
+/** 推荐尺寸拆成宽、高两个输入值，和桌面协议的「行x列」互换。 */
+function sizeFields(value){const size=parseSize(value);return {sizeW:String(Math.max(1,Math.min(9,size.w))),sizeH:String(Math.max(1,Math.min(9,size.h)))};}
+/** 读取宽、高两个输入框，返回桌面协议尺寸；不合法时返回空串。 */
+function readSizeInput(state){const w=Number(state.sizeW),h=Number(state.sizeH);if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||w>9||h<1||h>9)return '';state.size=h+'x'+w;return state.size;}
 /** 预览卡按桌面格子比例缩放，1×1 与 4×2 都能完整落在灰色底板上。 */
 function tileStyle(value,scale=1){const size=parseSize(value);return {width:size.w*UNIT*scale+'px',height:size.h*UNIT*scale+'px'};}
 /** 详情预览按可用宽度收缩，避免宽卡片在窄弹窗里被裁切。 */
@@ -79,7 +79,7 @@ export default {setup(){
 
  // 脚本编辑器状态：发布信息与桌面实例分开保存，保存草稿和更新组件是两条路径。
  const source=ref(SCRIPT_EXAMPLE),preview=ref(null),previewError=ref(''),previewSize=ref('1x1');
- const form=ref({name:'',description:'',category:'效率',size:'1x2',sizeText:'2 1'});
+ const form=ref({name:'',description:'',category:'效率',size:'1x2',sizeW:'2',sizeH:'1'});
  const editorItem=ref(null),publishedInfo=ref(null);
  const upload=ref(null),uploadPlugin=ref(null);
  let previewTimer,specTimer,copyTimer;
@@ -288,13 +288,13 @@ export default {setup(){
    const code=item.config?.sourceScript||SCRIPT_EXAMPLE;
    let metadata={name:item.name||'自定义组件',description:item.description||''};
    try{metadata={...metadata,...scriptMetadata(code)};}catch{/* 保留桌面元信息 */}
-   form.value={name:metadata.name,description:metadata.description,category:'效率',size:item.size||'1x2',sizeText:displaySize(item.size||'1x2')};
+   form.value={name:metadata.name,description:metadata.description,category:'效率',size:item.size||'1x2',...sizeFields(item.size||'1x2')};
    source.value=code;editorItem.value=item;
    const id=item.config?.pluginId||'',known=id?mine.value.find(plugin=>plugin.id===id):null;
    publishedInfo.value=id?{id,version:known?.version||item.config?.pluginVersion||'1.0.0',published:known?!!known.published:true}:null;
   }else{
    const metadata=scriptMetadata(SCRIPT_EXAMPLE);
-   form.value={name:metadata.name,description:metadata.description,category:'效率',size:'1x2',sizeText:'2 1'};
+   form.value={name:metadata.name,description:metadata.description,category:'效率',size:'1x2',sizeW:'2',sizeH:'1'};
    source.value=SCRIPT_EXAMPLE;editorItem.value=null;publishedInfo.value=null;
   }
   previewSize.value=form.value.size;preview.value=null;previewError.value='';previewLayout.value={};
@@ -318,9 +318,8 @@ export default {setup(){
   try{metadata=scriptMetadata(source.value);}catch(reason){error.value=reason.message;return;}
   const name=(form.value.name||metadata.name).trim(),description=(form.value.description||metadata.description).trim();
   if(!name){error.value='请填写插件名称';return;}
-  const parsedSize=parseSizeInput(form.value.sizeText);
-  if(!parsedSize){error.value='推荐尺寸请填写「宽 高」，例如 2 1';return;}
-  const size=parsedSize;
+  const size=readSizeInput(form.value);
+  if(!size){error.value='推荐尺寸请填写 1-9 之间的宽和高';return;}
   form.value.size=size;
   busy.value=true;
   try{
@@ -348,8 +347,8 @@ export default {setup(){
   if(busy.value)return;busy.value=true;error.value='';
   try{
    const metadata=scriptMetadata(source.value);
-   const parsed=parseSizeInput(form.value.sizeText);
-   if(!parsed)throw Error('推荐尺寸请填写「宽 高」，例如 2 1');
+   const parsed=readSizeInput(form.value);
+   if(!parsed)throw Error('推荐尺寸请填写 1-9 之间的宽和高');
    form.value.size=parsed;measure();
    const range=currentBounds(),fit=fitLayout(parseSize(parsed),range,range.max);
    await addData({type:'component',component:'xtabScript',customIcon:true,name:metadata.name,description:metadata.description,size:fit.h+'x'+fit.w,config:{sourceScript:source.value,scriptEnabled:true,scriptStorage:{},scriptData:{}}});
@@ -368,15 +367,15 @@ export default {setup(){
   busy.value=true;
   try{
    const result=await readPluginPackage(file);
-   upload.value={file,...result,sizeText:displaySize(result.size)};
+   upload.value={file,...result,...sizeFields(result.size)};
   }catch(reason){upload.value=null;error.value=reason?.message||'插件包解析失败';}
   finally{busy.value=false;}
  }
 
  async function saveUpload(publish){
   if(!upload.value||busy.value)return;
-  const parsed=parseSizeInput(upload.value.sizeText);
-  if(!parsed){error.value='推荐尺寸请填写「宽 高」，例如 2 1';return;}
+  const parsed=readSizeInput(upload.value);
+  if(!parsed){error.value='推荐尺寸请填写 1-9 之间的宽和高';return;}
   upload.value.size=parsed;
   busy.value=true;error.value='';
   try{
@@ -438,7 +437,7 @@ export default {setup(){
 
  // 创建页代码变化后延迟运行，连续输入不会反复重启沙箱。
  watch(source,()=>{previewLayout.value={};schedulePreview();});
- watch(()=>form.value.size,value=>{form.value.sizeText=displaySize(value);if(!PREVIEW_VALUES.includes(previewSize.value))previewSize.value=value;});
+ watch(()=>form.value.size,value=>{if(!PREVIEW_VALUES.includes(previewSize.value))previewSize.value=value;});
 // 分享和导入弹窗打开时收起提示词浮层，避免两个浮层互相遮挡。
 watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.value={...spec.value,open:false};});
 
@@ -561,6 +560,12 @@ watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.valu
 
  function formField(label,node){return h('label',{class:'xtab-field'},[h('span',null,label),node]);}
 
+/** 推荐尺寸用宽、高两个输入框，中间以 × 连接；输入时同步桌面协议尺寸。 */
+function sizeInputs(state){
+ const part=(key,label,placeholder)=>h('input',{type:'text',inputmode:'numeric',maxlength:2,value:state[key],'aria-label':label,placeholder,onInput:event=>{state[key]=String(event.target.value||'').replace(/\D/g,'').slice(0,2);readSizeInput(state);},onBlur:()=>{const value=Math.max(1,Math.min(9,Number(state[key])||1));state[key]=String(value);readSizeInput(state);}});
+ return h('div',{class:'xtab-size-pair'},[part('sizeW','推荐尺寸宽','宽'),h('span',{class:'xtab-size-x','aria-hidden':'true'},'×'),part('sizeH','推荐尺寸高','高')]);
+}
+
  function createPage(){
   const lines=source.value.split('\n');
   const rec=form.value.size;
@@ -582,7 +587,7 @@ watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.valu
      formField('插件名称',h('input',{value:form.value.name,onInput:event=>form.value.name=event.target.value,placeholder:'例如：喝水提醒'})),
      formField('一句话简介',h('input',{value:form.value.description,onInput:event=>form.value.description=event.target.value,placeholder:'说明它能做什么'})),
      formField('分类',h('select',{value:form.value.category,onChange:event=>form.value.category=event.target.value},CATEGORIES.map(value=>h('option',{value},value)))),
-     formField('推荐尺寸',h('input',{value:form.value.sizeText,'aria-label':'推荐尺寸',placeholder:'例如 2 1',onInput:event=>{form.value.sizeText=event.target.value;const parsed=parseSizeInput(event.target.value);if(parsed)form.value.size=parsed;},onBlur:()=>{const parsed=parseSizeInput(form.value.sizeText);if(parsed)form.value.sizeText=displaySize(parsed);}})),
+     formField('推荐尺寸',sizeInputs(form.value)),
     ]),
     h('section',{class:'xtab-code-pane'},[
      h('div',{class:'xtab-pane-head dark'},[
@@ -645,7 +650,7 @@ watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.valu
     ]),
     h('div',{class:'xtab-form-line'},[
      formField('分类',h('select',{value:state.category,onChange:event=>state.category=event.target.value},CATEGORIES.map(value=>h('option',{value},value)))),
-     formField('推荐尺寸',h('input',{value:state.sizeText,'aria-label':'推荐尺寸',placeholder:'例如 2 1',onInput:event=>{state.sizeText=event.target.value;const parsed=parseSizeInput(event.target.value);if(parsed)state.size=parsed;},onBlur:()=>{const parsed=parseSizeInput(state.sizeText);if(parsed)state.sizeText=displaySize(parsed);}})),
+     formField('推荐尺寸',sizeInputs(state)),
     ]),
    ]):null,
    mine.value.length?h('div',{class:'xtab-upload-recent'},[h('span',{class:'recent-label'},'最近上传'),...mine.value.slice(0,3).map(item=>h('span',{class:'recent-item',key:item.id},[item.name,h('em',{class:['chip',item.published?'ok':'wait']},item.published?'已发布':'本地保存')]))]):null,
