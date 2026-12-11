@@ -7168,3 +7168,29 @@ body[data-page='library'] .mkt-dialog {
 .create-grid .preview-pane .preview-foot {
   flex: none;
 }
+
+/* 列表还有内容未露出时，在底栏上方显示渐变遮罩 */
+.mkt-dialog {
+  position: relative;
+}
+
+.scroll-fade {
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  bottom: 56px;
+  z-index: 6;
+  height: 56px;
+  opacity: 0;
+  pointer-events: none;
+  background: linear-gradient(rgba(250, 252, 255, 0), rgba(250, 252, 255, 0.97) 70%);
+  transition: opacity 0.15s;
+}
+
+.scroll-fade.is-visible {
+  opacity: 1;
+}
+
+[data-theme='dark'] .scroll-fade {
+  background: linear-gradient(rgba(17, 24, 36, 0), rgba(17, 24, 36, 0.98) 70%);
+}

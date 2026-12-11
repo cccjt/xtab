@@ -2,6 +2,7 @@
 
 const body = document.body;
 const mktBody = document.getElementById('mkt-body');
+const scrollFade = document.getElementById('scroll-fade');
 const views = [...document.querySelectorAll('.mkt-view')];
 const titleEl = document.getElementById('mkt-title');
 const subEl = document.getElementById('mkt-sub');
@@ -32,6 +33,7 @@ function setPage(name) {
   views.forEach((view) => view.classList.toggle('is-active', view === target));
   body.dataset.page = name;
   mktBody.scrollTop = 0;
+  requestAnimationFrame(updateScrollFade);
   titleEl.textContent = PAGE_META[name][0];
   subEl.textContent = PAGE_META[name][1];
 }
@@ -339,15 +341,7 @@ const searchInput = document.getElementById('search-input');
 const sortSelect = document.getElementById('sort-select');
 const grid = document.getElementById('all-grid');
 const empty = document.getElementById('search-empty');
-const listTitle = document.getElementById('list-title');
-const listCount = document.getElementById('list-count');
-const listDesc = document.getElementById('list-desc');
 const state = { source: 'all', cat: '全部', query: '' };
-
-const LIST_META = {
-  all: ['全部组件', '全部组件统一展示，支持 1×1 / 1×2 / 2×1 / 2×2 预览'],
-  community: ['社区精选', '由创作者上传和分享'],
-};
 
 /** 顶部筛选只有一组选中态：来源或分类二选一。 */
 function syncChips() {
@@ -376,23 +370,18 @@ function applyFilters() {
     if (show) visible += 1;
   });
 
-  let title = LIST_META.all[0];
-  let desc = LIST_META.all[1];
-  if (query) {
-    title = '搜索结果';
-    desc = `“${state.query}” 相关组件`;
-  } else if (state.source === 'community') {
-    [title, desc] = LIST_META.community;
-  } else if (state.cat !== '全部') {
-    title = `${state.cat}组件`;
-    desc = `按分类筛选，共 ${visible} 个组件`;
-  }
-
-  listTitle.textContent = title;
-  listDesc.textContent = desc;
-  listCount.textContent = visible;
   empty.hidden = visible !== 0;
+  updateScrollFade();
 }
+
+/** 列表还有内容未露出时，在底栏上方显示渐变遮罩。 */
+function updateScrollFade() {
+  const more = mktBody.scrollTop + mktBody.clientHeight < mktBody.scrollHeight - 6;
+  scrollFade.classList.toggle('is-visible', body.dataset.page === 'store' && more);
+}
+
+mktBody.addEventListener('scroll', updateScrollFade, { passive: true });
+window.addEventListener('resize', updateScrollFade);
 
 searchInput?.addEventListener('input', () => {
   state.query = searchInput.value.trim();
@@ -436,6 +425,7 @@ function sortPlugins(kind) {
     return originalOrder.indexOf(a) - originalOrder.indexOf(b);
   });
   cards.forEach((card) => grid.appendChild(card));
+  updateScrollFade();
 }
 
 sortSelect?.addEventListener('change', () => sortPlugins(sortSelect.value));
@@ -548,6 +538,7 @@ if (scrollTo) {
   requestAnimationFrame(() => {
     if (scrollTo === 'bottom') {
       mktBody.scrollTop = mktBody.scrollHeight;
+      updateScrollFade();
       return;
     }
     const target = document.getElementById(`section-${scrollTo}`);
