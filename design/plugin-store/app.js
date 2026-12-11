@@ -1,4 +1,4 @@
-/* xTab 插件商城交互原型：内置弹窗形态，筛选统一放在顶部，仅演示界面。 */
+/* xTab 插件商城交互原型：弹窗形态，筛选统一放在顶部，仅演示界面。 */
 
 const body = document.body;
 const mktBody = document.getElementById('mkt-body');
@@ -9,7 +9,7 @@ const toastEl = document.getElementById('toast');
 let toastTimer;
 
 const PAGE_META = {
-  store: ['插件商城', '4 个内置组件 · 128 个社区插件'],
+  store: ['插件商城', '发现好用的新标签页插件'],
   library: ['我的插件', '管理已安装的插件与本地数据'],
   detail: ['插件详情', '番茄专注 · 效率'],
   create: ['创建插件', '从一段脚本开始，或打包 zip 插件包'],
@@ -36,7 +36,7 @@ function setPage(name) {
   subEl.textContent = PAGE_META[name][1];
 }
 
-/** 关闭 / 打开弹窗，表现为新标签页里的一个内置页面。 */
+/** 关闭 / 打开弹窗，表现为新标签页里的一个插件页面。 */
 function closeDialog() {
   body.classList.add('is-closed');
 }
@@ -345,8 +345,7 @@ const listDesc = document.getElementById('list-desc');
 const state = { source: 'all', cat: '全部', query: '' };
 
 const LIST_META = {
-  all: ['全部组件', '内置与社区组件统一展示，支持 1×1 / 1×2 / 2×1 / 2×2 预览'],
-  builtin: ['内置组件', '随扩展提供，不需要安装'],
+  all: ['全部组件', '全部组件统一展示，支持 1×1 / 1×2 / 2×1 / 2×2 预览'],
   community: ['社区精选', '由创作者上传和分享'],
 };
 
@@ -362,7 +361,7 @@ function syncChips() {
   });
 }
 
-/** 内置与社区共用同一个网格，按来源、分类和关键词叠加过滤。 */
+/** 全部组件共用同一个网格，按来源、分类和关键词叠加过滤。 */
 function applyFilters() {
   const query = state.query.toLowerCase();
   let visible = 0;
@@ -382,8 +381,6 @@ function applyFilters() {
   if (query) {
     title = '搜索结果';
     desc = `“${state.query}” 相关组件`;
-  } else if (state.source === 'builtin') {
-    [title, desc] = LIST_META.builtin;
   } else if (state.source === 'community') {
     [title, desc] = LIST_META.community;
   } else if (state.cat !== '全部') {
