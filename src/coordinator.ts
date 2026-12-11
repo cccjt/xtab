@@ -480,7 +480,7 @@ async function handle(m: Message): Promise<ViewState> {
     initRetryAt = 0
     return view(ctx)
   }
-  // 未确认的保存记录仅恢复到原账号及未变化的本地基线；重复恢复已落盘快照是幂等操作。
+  // 未确认编辑只恢复到未变化的基线；发生冲突则静默保留副本，当前桌面继续使用和保存。
   if (m.type === 'recover') {
     const next = validateDesktop(m.desktop)
     // 旧版可能把初始化标记记为未确认编辑；没有实际修改时接受当前配置，不恢复旧骨架。
@@ -489,8 +489,11 @@ async function handle(m: Message): Promise<ViewState> {
     if (
       m.key !== ctx.key ||
       (m.version !== ctx.document.version && JSON.stringify(validateDesktop(m.baseline)) !== JSON.stringify(ctx.document.snapshot))
-    )
-      throw Error('待恢复的设置与当前桌面不同，恢复记录已保留，请先导出')
+    ) {
+      // 与导入/云同步的 backup 分开保存，避免后续自动同步立即覆盖旧编辑副本。
+      ctx.document.exitRecovery = next
+      return persist(ctx)
+    }
     ctx.document.backup = validateDesktop(ctx.document.snapshot)
     markChanges(ctx.document, next)
     ctx.document.snapshot = next

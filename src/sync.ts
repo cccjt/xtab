@@ -22,6 +22,7 @@ export interface LocalDocument {
   authNotice?: { id: string; message: string }
   loginSyncPending?: boolean
   accountRecovery?: Desktop
+  exitRecovery?: Desktop
   conflict?: Remote
   backup?: Desktop
   cloudMd5?: string

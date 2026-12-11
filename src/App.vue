@@ -504,7 +504,7 @@ async function reconnect() {
     /* 同步错误由持久化状态展示，下次恢复网络或手动同步重试。 */
   }
 }
-/** 恢复同账号未确认的保存记录；版本冲突时保留记录和导出内容，不覆盖另一标签页。 */
+/** 同账号旧编辑恢复或归档成功后清除待处理记录；版本冲突不再打断启动和自动保存。 */
 async function recoverExit() {
   if (!state.value) return
   for (const checkpoint of readExitCheckpoints(state.value.key)) {
@@ -650,6 +650,9 @@ onBeforeUnmount(() => {
         ><input ref="fileInput" hidden type="file" accept="application/json,.json" @change="importBackup" />
         <button :disabled="busy || !state.document.backup" @click="state.document.backup && replaceDesktop(state.document.backup)"
           ><RotateCcw :size="18" /><span>恢复上一次桌面<small>恢复导入或云端替换前的副本</small></span></button
+        >
+        <button v-if="state.document.exitRecovery" :disabled="busy" @click="replaceDesktop(state.document.exitRecovery)"
+          ><RotateCcw :size="18" /><span>恢复上次未保存的编辑<small>查看自动保留的旧编辑，恢复前会备份当前桌面</small></span></button
         >
         <button
           v-if="state.profile && state.document.accountRecovery"

@@ -122,7 +122,7 @@ it.each(['automatic', 'layout', 'notes'])('配置先返回再捕获 %s：自动�
   expect(context.frameSrc.value).toContain('revision=1')
 })
 
-it('旧版本自动保存留下的无编辑恢复记录应丢弃，真实编辑仍保留冲突', async () => {
+it('旧版本无编辑恢复记录直接忽略，真实旧编辑静默归档且不覆盖最新配置', async () => {
   const { dispatch } = await import('../src/coordinator')
   const local = await dispatch({ type: 'load', localOnly: true })
   const defaults = config()
@@ -138,9 +138,15 @@ it('旧版本自动保存留下的无编辑恢复记录应丢弃，真实编辑�
   expect(recovered.document.snapshot.navConfig[0].name).toBe('最新配置')
   const edited = runtimeSnapshot(local.document.snapshot)
   edited.navConfig[0].name = '真实编辑'
-  await expect(
-    dispatch({ type: 'recover', key: local.key, version: local.document.version, baseline: local.document.snapshot, desktop: edited }),
-  ).rejects.toThrow('恢复记录')
+  const archived = await dispatch({
+    type: 'recover',
+    key: local.key,
+    version: local.document.version,
+    baseline: local.document.snapshot,
+    desktop: edited,
+  })
+  expect(archived.document.snapshot.navConfig[0].name).toBe('最新配置')
+  expect(archived.document.exitRecovery).toEqual(edited)
 })
 
 it('流程要求：访客已有本地桌面时不再请求网络默认配置', async () => {

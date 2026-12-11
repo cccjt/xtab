@@ -10,6 +10,37 @@ const source = readFileSync(new URL('../src/App.vue', import.meta.url), 'utf8')
 const start = source.indexOf('function flush(')
 const end = source.indexOf('/** 打开账号', start)
 const implementation = ts.transpileModule(source.slice(start, end), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
+
+it('启动时旧编辑归档成功后清理记录，不弹提示、不阻塞保存，重试不重复恢复', async () => {
+  const begin = source.indexOf('async function recoverExit()')
+  const code = ts.transpileModule(source.slice(begin, source.indexOf('function keyboard(', begin)), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  }).outputText
+  const result = await vm.runInNewContext(
+    `(async()=>{
+    const current=createDesktop(),old=createDesktop();old.navConfig[0].name='旧编辑';
+    const state={value:{key:'guest',document:{snapshot:current,version:2}}},error={value:''};
+    let draft,blocked=false,calls=0;
+    const records=[{key:'guest',version:0,snapshot:old,baseline:createDesktop()}];
+    const readExitCheckpoints=()=>records;
+    const clearExitCheckpoint=value=>records.splice(records.indexOf(value),1);
+    const request=async()=>{calls++;return {...state.value,document:{...state.value.document,exitRecovery:old}}};
+    ${code}
+    await recoverExit();await recoverExit();
+    return {blocked,error:error.value,draft,remaining:records.length,calls,current:state.value.document.snapshot.navConfig[0].name};
+  })()`,
+    { createDesktop },
+  )
+  expect(result).toEqual({
+    blocked: false,
+    error: '',
+    draft: undefined,
+    remaining: 0,
+    calls: 1,
+    current: createDesktop().navConfig[0].name,
+  })
+})
+
 it('空 flush 后继续编辑仍然提交，并允许后续多轮保存', async () => {
   const result = await vm.runInNewContext(
     `(async()=>{

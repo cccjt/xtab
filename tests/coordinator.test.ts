@@ -318,8 +318,27 @@ describe('后台协调器', () => {
     expect((await dispatch(message)).document.version).toBe(restored.document.version)
     const stale = createDesktop()
     stale.navConfig[0].name = '另一份未提交设置'
-    await expect(dispatch({ ...message, desktop: stale })).rejects.toThrow('恢复记录已保留')
-    expect((await dispatch({ type: 'load' })).document.snapshot).toEqual(desktop)
+    const archived = await dispatch({ ...message, desktop: stale })
+    expect(archived.document.snapshot).toEqual(desktop)
+    expect(archived.document.exitRecovery).toEqual(stale)
+    expect(archived.document.backup).toEqual(initial.document.snapshot)
+    expect(archived.document.version).toBe(restored.document.version)
+    expect((await dispatch({ type: 'load' })).document.exitRecovery).toEqual(stale)
+    // 归档不制造版本冲突，当前桌面后续编辑仍能直接保存。
+    const edited = structuredClone(desktop)
+    edited.navConfig[0].name = '继续编辑'
+    const saved = await dispatch({ type: 'save', key: 'guest', version: archived.document.version, desktop: edited })
+    expect(saved.document.snapshot).toEqual(edited)
+    expect(saved.document.exitRecovery).toEqual(stale)
+    // 用户需要旧编辑时仍能通过已有导入流程恢复，替换前保存当前桌面。
+    const recovered = await dispatch({
+      type: 'import',
+      key: 'guest',
+      version: saved.document.version,
+      desktop: saved.document.exitRecovery,
+    })
+    expect(recovered.document.snapshot).toEqual(stale)
+    expect(recovered.document.backup).toEqual(edited)
   })
   it('MD5 与基线版本匹配时接受无正文响应，有本地修改仍上传最终设置', async () => {
     session()
