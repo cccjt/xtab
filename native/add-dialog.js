@@ -121,7 +121,7 @@ export default {setup(){
  let previewTimer,specTimer,copyTimer;
 
  const spec=ref({open:false,left:0,top:0,width:420,maxHeight:420}),copied=ref(false);
- const debugStatus=ref({status:'closed'}),previewHost=ref(),previewBox=ref(),previewLayout=ref({});let debugSession=null,previewRequest=0,sourceVersion=0;
+ const debugStatus=ref({status:'closed'}),previewHost=ref(),previewBox=ref(),previewLayout=ref({});let debugSession=null,debugEverConnected=false,previewRequest=0,sourceVersion=0;
  let codeInput=null,codeScrollbars=null;
  // 编辑区挂载时创建覆盖滚动条，误关弹窗时释放，恢复后重新绑定。
  function bindCodeInput(node){if(node===codeInput)return;codeScrollbars?.destroy();codeInput=node;codeScrollbars=node?attachCodeScrollbars(node):null;}
@@ -130,12 +130,28 @@ export default {setup(){
  // 误关仅隐藏编辑器；取消、保存或切换编辑目标才销毁会话。
  function stopDebug(){previewRequest++;debugSession?.stop();debugSession=null;dialogIcon.keepAlive=false;}
  // 父组件保留本实例接收本机命令，旧会话回调不能访问新草稿。
- function startDebug(){if(debugSession)return;const session=createDebugSession({onCommand:(command,signal)=>debugCommand(command,signal,session),onState:value=>{if(debugSession===session)debugStatus.value=value;}});debugSession=session;dialogIcon.keepAlive=true;session.start();}
+ function startDebug(){if(debugSession)return;debugEverConnected=false;debugStatus.value={status:'waiting'};const session=createDebugSession({onCommand:(command,signal)=>debugCommand(command,signal,session),onState:value=>{if(debugSession===session)updateDebugStatus(value);}});debugSession=session;dialogIcon.keepAlive=true;session.start();}
+ /** 只在连接状态跨越时通知；等待重试与重复握手不刷新提醒。 */
+ function updateDebugStatus(value){
+  const wasConnected=debugStatus.value.status==='connected',connected=value.status==='connected';
+  debugStatus.value=value;
+  if(connected&&!wasConnected){toast(debugEverConnected?'调试连接已恢复':'调试连接成功');debugEverConnected=true;}
+  else if(!connected&&wasConnected)toast(value.status==='closed'?'调试连接已断开':'调试连接已断开，正在重连','warning');
+ }
  function prompt(){return debugSession?scriptDebugPrompt(debugSession,location.origin):SCRIPT_AI_PROMPT;}
  // 展示层将文档地址渲染为链接，复制始终使用原始纯文本，避免带入 HTML 标签。
  function promptContent(){const content=prompt(),index=content.indexOf(SCRIPT_DOC_URL);if(index<0)return content;return [content.slice(0,index),h('a',{href:SCRIPT_DOC_URL,target:'_blank',rel:'noopener noreferrer',onKeydown:linkKeyboard},SCRIPT_DOC_URL),content.slice(index+SCRIPT_DOC_URL.length)];}
- // 帮助旁用呼吸圆点表示等待/已连接；键盘和鼠标均可查看状态说明。
- function debugIndicator(){const connected=debugStatus.value.status==='connected',label=connected?'调试已连接':'调试等待连接';return h('span',{class:['xtab-debug-status',connected?'is-connected':''],role:'img',tabindex:0,'aria-label':label,title:label+'：'+(debugStatus.value.message||'等待 AI IDE 启动本地服务')});}
+ // 悬停或键盘聚焦时即时显示说明，避免原生 title 延迟且无法控制展示位置。
+ function debugIndicator(){
+  const connected=debugStatus.value.status==='connected',disconnected=!connected&&debugEverConnected;
+  const label=connected?'调试已连接':disconnected?'调试已断开':'调试等待连接';
+  const transport=['HTTP','WebSocket'].includes(debugStatus.value.message)?'（'+debugStatus.value.message+'）':'';
+  const detail=connected?'已连接到本地调试服务'+transport+'，可同步代码并调试。':disconnected?(debugStatus.value.status==='closed'?'调试会话已结束。':'正在自动重连，请检查 AI IDE 的本地调试服务。'):'等待 AI IDE 启动本地服务，连接后可同步代码并调试。';
+  return h('span',{class:'xtab-debug-indicator'},[
+   h('span',{class:['xtab-debug-status',connected?'is-connected':'',disconnected?'is-disconnected':''],role:'img',tabindex:0,'aria-label':label,'aria-describedby':'xtab-debug-tooltip'}),
+   h('span',{id:'xtab-debug-tooltip',class:'xtab-debug-tooltip',role:'tooltip'},[h('strong',null,label),h('span',null,detail)]),
+  ]);
+ }
  function debugReceiver(id){return event=>{if(preview.value?.id===id)debugSession?.publish({...event,preview:id,version:sourceVersion});};}
  // AI 调试命令只作用于创建页；查询与停止不弹窗，开发操作恢复原草稿。
  async function debugCommand(command,signal,session){

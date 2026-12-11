@@ -422,6 +422,52 @@ it('帮助浮层展示文档与调试会话，复制按钮独立可用', async (
   expect(ui.clipboard[0]).toContain('test-token-0')
 })
 
+it('连接指示灯提供关联提示，连接、断开和恢复按状态变化提醒', async () => {
+  const ui = store()
+  await ui.boot()
+  ui.byText('创建插件')!.props.onClick()
+  const session = ui.sessions[0]
+  const tooltip = () => ui.nodes().find((node) => node.props.role === 'tooltip')!
+  expect(ui.byAria('调试等待连接')!.props['aria-describedby']).toBe(tooltip()?.props.id)
+  expect(ui.textOf(tooltip()?.children)).toContain('等待 AI IDE 启动本地服务')
+  expect(ui.byClass('xtab-store-toast')).toBeUndefined()
+  session.onState({ status: 'connected', message: 'WebSocket' })
+  expect(ui.byClass('xtab-store-toast')!.children).toBe('调试连接成功')
+  expect(ui.byAria('调试已连接')).toBeDefined()
+  expect(ui.textOf(tooltip().children)).toContain('WebSocket')
+  // 用保存后的通知检测重复状态是否抢占提示，执行实际保存处理器。
+  await ui.byText('保存')!.props.onClick()
+  await ui.settle()
+  session.onState({ status: 'connected', message: 'WebSocket' })
+  expect(ui.byClass('xtab-store-toast')!.children).toBe('已保存到本地')
+  session.onState({ status: 'waiting', message: 'Failed to fetch' })
+  expect(ui.byClass('xtab-store-toast')!.children).toBe('调试连接已断开，正在重连')
+  expect(ui.byAria('调试已断开')).toBeDefined()
+  expect(ui.textOf(tooltip().children)).toContain('正在自动重连')
+  await ui.byText('保存')!.props.onClick()
+  await ui.settle()
+  session.onState({ status: 'waiting', message: 'Failed to fetch' })
+  expect(ui.byClass('xtab-store-toast')!.children).toBe('已保存到本地')
+  session.onState({ status: 'connected', message: 'HTTP' })
+  expect(ui.byClass('xtab-store-toast')!.children).toBe('调试连接已恢复')
+})
+
+it('尚未连接时重试不提醒，新会话忽略旧会话的状态回调', async () => {
+  const ui = store()
+  await ui.boot()
+  ui.byText('创建插件')!.props.onClick()
+  const oldSession = ui.sessions[0]
+  oldSession.onState({ status: 'waiting', message: 'Failed to fetch' })
+  expect(ui.byClass('xtab-store-toast')).toBeUndefined()
+  ui.byAria('返回')!.props.onClick()
+  ui.byText('创建插件')!.props.onClick()
+  oldSession.onState({ status: 'connected', message: 'WebSocket' })
+  expect(ui.byAria('调试等待连接')).toBeDefined()
+  expect(ui.byClass('xtab-store-toast')).toBeUndefined()
+  ui.sessions[1].onState({ status: 'connected', message: 'WebSocket' })
+  expect(ui.byClass('xtab-store-toast')!.children).toBe('调试连接成功')
+})
+
 it('调试会话在创建页连接，返回商城即停止且旧命令失效', async () => {
   const ui = store()
   await ui.boot()

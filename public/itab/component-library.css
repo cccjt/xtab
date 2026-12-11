@@ -408,6 +408,7 @@
 /* 顶部短暂提示。 */
 .xtab-store-toast{position:fixed;left:50%;bottom:28px;z-index:4300;transform:translateX(-50%);padding:8px 16px;border-radius:18px;background:#182b45;color:#fff;font-size:12px;box-shadow:0 10px 30px #0005;pointer-events:none}
 .xtab-store-toast.error{background:#a5342b}
+.xtab-store-toast.warning{background:#895a13}
 
 /* AI 提示词浮层与调试圆点。 */
 .xtab-prompt-popover{user-select:text;-webkit-user-select:text;position:fixed;z-index:4100;overflow:auto;padding:12px 14px;border-radius:12px;border:1px solid #ffffff2e;background:#20272ff2;color:#fff;box-shadow:0 12px 32px #0005;backdrop-filter:blur(16px);font-size:12px;line-height:1.7}
@@ -421,6 +422,13 @@
 .xtab-debug-status{display:inline-block;position:relative;flex:none;width:8px;height:8px;margin:4px;border-radius:50%;color:#87909b;background:currentColor}
 .xtab-debug-status::after{content:'';position:absolute;inset:-3px;border:1px solid currentColor;border-radius:50%;animation:xtab-debug-pulse 2s ease-out infinite;pointer-events:none}
 .xtab-debug-status.is-connected{color:#22c55e}
+.xtab-debug-status.is-disconnected{color:#e5a640}
+/* 提示位于代码面板内部右上方；标题层高于代码输入层，避免被遮挡。 */
+.xtab-code-pane>.xtab-pane-head{position:relative;z-index:3}
+.xtab-debug-indicator{position:relative;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;flex:none}
+.xtab-debug-tooltip{display:none;position:absolute;right:0;top:calc(100% + 7px);width:240px;max-width:calc(100vw - 70px);padding:10px 12px;border:1px solid #435169;border-radius:8px;background:#253044;color:#dbe6f5;box-shadow:0 6px 20px #0005;font-size:12px;line-height:1.6;text-align:left;pointer-events:none;white-space:normal}
+.xtab-debug-tooltip strong{display:block;margin-bottom:3px;color:#fff;font-weight:600}
+.xtab-debug-indicator:hover .xtab-debug-tooltip,.xtab-debug-indicator:focus-within .xtab-debug-tooltip{display:block}
 .xtab-debug-status:focus-visible{outline:2px solid currentColor;outline-offset:5px}
 @keyframes xtab-debug-pulse{0%{transform:scale(.65);opacity:.65}100%{transform:scale(1.4);opacity:0}}
 @media(prefers-reduced-motion:reduce){.xtab-debug-status::after{animation:none;opacity:.3}.xtab-spinner{animation:none}}
