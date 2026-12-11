@@ -210,7 +210,6 @@ document.addEventListener('click', (event) => {
 /* ---------- 详情 ---------- */
 const detailName = document.getElementById('detail-name');
 const detailDesc = document.getElementById('detail-desc');
-const detailIcon = document.getElementById('detail-icon');
 const detailArt = document.getElementById('detail-art');
 const detailStage = detailArt.querySelector('.da-stage');
 const detailCodeText = document.getElementById('detail-code-text');
@@ -277,13 +276,11 @@ function formatInstalls(value) {
 document.querySelectorAll('.p-card').forEach((card) => {
   card.addEventListener('click', (event) => {
     if (event.target.closest('.add-btn') || event.target.closest('.size-switch')) return;
-    const { name, desc, author, version, cat, icon, tint } = card.dataset;
+    const { name, desc, author, version, cat } = card.dataset;
     currentPlugin = card.dataset.plugin;
 
     detailName.textContent = name;
     detailDesc.textContent = desc;
-    detailIcon.className = `dh-icon tint-${tint}`;
-    detailIcon.querySelector('use').setAttribute('href', `#${icon}`);
     const rec = (PREVIEW_SIZES[card.dataset.plugin] || '2x2').replace('x', '×');
     document.getElementById('detail-size').textContent = `推荐 ${rec}`;
     document.getElementById('detail-version').textContent = `v${version}`;
@@ -300,7 +297,7 @@ document.querySelectorAll('.p-card').forEach((card) => {
     if (authorEl) authorEl.textContent = author;
     if (authorAvatar) authorAvatar.textContent = author.slice(0, 1);
 
-    // 番茄专注使用完整计时预览，其余插件使用统一的大图标占位，避免伪造界面。
+    // 番茄专注使用完整计时预览，其余插件使用统一的信息占位，避免伪造界面。
     if (card.dataset.plugin === 'focus') {
       detailArt.querySelector('.da-generic')?.remove();
       detailStage.hidden = false;
@@ -312,10 +309,7 @@ document.querySelectorAll('.p-card').forEach((card) => {
         generic.className = 'da-generic';
         detailArt.appendChild(generic);
       }
-      generic.innerHTML = `
-        <span class="p-icon tint-${tint} lg"><svg><use href="#${icon}"/></svg></span>
-        <b>${name}</b>
-        <small>安装后在桌面查看完整界面 · 支持卡片与详情两种尺寸</small>`;
+      generic.innerHTML = `<b>${name}</b><small>安装后在桌面查看完整界面 · 支持卡片与详情两种尺寸</small>`;
     }
 
     const install = document.querySelector('[data-foot="detail"] .add-btn');
