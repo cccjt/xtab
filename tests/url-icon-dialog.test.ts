@@ -132,6 +132,7 @@ it('获取多张候选后可切换并保存指定图片，保留原有图标', a
   const d = dialog({ url: 'https://example.com', name: '示例', type: 'icon', src: 'data:image/png;base64,Aw==' })
   await d.click('获取图标')
   expect(d.nodes().filter((n) => n.type === 'img')).toHaveLength(3)
+  expect(d.nodes().some((n) => n.type === 'button' && n.props['aria-label'] === '文字图标')).toBe(false)
   await d.click('候选图标 2')
   const selected = d.nodes().filter((n) => n.type === 'button' && n.props['aria-pressed'] && n.props.class?.includes('xtab-url-tile'))
   expect(selected).toHaveLength(1)
@@ -140,7 +141,7 @@ it('获取多张候选后可切换并保存指定图片，保留原有图标', a
   expect(d.saved[0].src).toBe('data:image/png;base64,Ag==')
 })
 
-it('切回文字后迟到的多图结果不会覆盖选择', async () => {
+it('切换网址后迟到的多图结果不会覆盖选择', async () => {
   let finish!: (value: any) => void
   const d = dialog(
     undefined,
@@ -152,7 +153,7 @@ it('切回文字后迟到的多图结果不会覆盖选择', async () => {
   d.field('网址', 'example.com')
   d.field('名称', '示例')
   const pending = d.click('获取图标')
-  await d.click('文字图标')
+  d.field('网址', 'another.example.com')
   finish({ src: 'late', icons: ['late', 'later'], name: '迟到' })
   await pending
   expect(d.nodes().filter((n) => n.type === 'img')).toHaveLength(0)
