@@ -154,7 +154,7 @@ async function saveLocal(params: PluginInput, publish: boolean, author: string):
       description: '',
       category: '',
       author,
-      version: '1.0.0',
+      version: params.version || '1.0.0',
       size: '1x1',
       installs: 0,
       rating: 0,
@@ -172,7 +172,7 @@ async function saveLocal(params: PluginInput, publish: boolean, author: string):
       source: params.source,
       author: row?.author || author,
       // 新插件首次发布从 1.0.0 开始，之后再发布才递增补丁位。
-      version: row ? nextVersion(base.version, publish, row.published) : '1.0.0',
+      version: row ? nextVersion(base.version, publish, row.published) : params.version || '1.0.0',
       published: row ? row.published || publish : publish,
       updatedAt: new Date().toISOString(),
       local: true,

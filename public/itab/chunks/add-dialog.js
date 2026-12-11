@@ -323,6 +323,7 @@ export default {setup(){
    const wasPublished=!!publishedInfo.value?.published;
    const result=await service(publish?'publish':'save',{
     ...(publishedInfo.value?.id?{id:publishedInfo.value.id}:{}),
+    ...(publishedInfo.value?.version?{version:publishedInfo.value.version}:{}),
     name,description,category:form.value.category,size:form.value.size,source:source.value,
    });
    const plugin=result.plugin;
@@ -368,6 +369,7 @@ export default {setup(){
    const state=upload.value;
    const result=await service(publish?'publish':'save',{
     ...(uploadPlugin.value?.id?{id:uploadPlugin.value.id}:{}),
+    ...(uploadPlugin.value?.version?{version:uploadPlugin.value.version}:{}),
     name:state.name,description:state.description,category:state.category,size:state.size,source:state.source,
    });
    uploadPlugin.value=result.plugin;
@@ -719,7 +721,7 @@ watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.valu
     h('header',{class:'xtab-store-head'},[
      mode.value==='store'?null:h('button',{class:'xtab-icon-btn xtab-store-back',type:'button',title:'返回','aria-label':'返回',onClick:back},[icon('back',18)]),
      h('div',{class:'xtab-store-brand'},[h('span',{class:'xtab-store-logo'},[icon('grid',18)]),h('div',{class:'xtab-store-title'},[h('h1',null,title.value[0]),h('p',null,title.value[1])])]),
-     mode.value==='store'?h('label',{class:'xtab-store-search'},[icon('search',16),h('input',{value:query.value,placeholder:'搜索插件、作者或功能',autocomplete:'off',onInput:event=>query.value=event.target.value}),h('kbd',null,'⌘ K')]):null,
+     mode.value==='store'?h('label',{class:'xtab-store-search'},[icon('search',16),h('input',{value:query.value,'aria-label':'搜索插件',placeholder:'搜索插件、作者或功能',autocomplete:'off',onInput:event=>query.value=event.target.value}),h('kbd',{'aria-hidden':'true'},'⌘ K')]):null,
      h('div',{class:'xtab-store-actions'},[h('button',{class:'xtab-icon-btn',type:'button',title:'导入分享链接',onClick:()=>{importOpen.value=true;importResult.value=null;importError.value='';}},[icon('link',16)]),h('button',{class:'xtab-icon-btn xtab-store-close',type:'button',title:'关闭','aria-label':'关闭插件商城',onClick:dismiss},[icon('close',18)])]),
     ]),
     mode.value==='store'?filters():null,

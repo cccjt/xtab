@@ -323,6 +323,7 @@ export default {setup(){
    const wasPublished=!!publishedInfo.value?.published;
    const result=await service(publish?'publish':'save',{
     ...(publishedInfo.value?.id?{id:publishedInfo.value.id}:{}),
+    ...(publishedInfo.value?.version?{version:publishedInfo.value.version}:{}),
     name,description,category:form.value.category,size:form.value.size,source:source.value,
    });
    const plugin=result.plugin;
@@ -368,6 +369,7 @@ export default {setup(){
    const state=upload.value;
    const result=await service(publish?'publish':'save',{
     ...(uploadPlugin.value?.id?{id:uploadPlugin.value.id}:{}),
+    ...(uploadPlugin.value?.version?{version:uploadPlugin.value.version}:{}),
     name:state.name,description:state.description,category:state.category,size:state.size,source:state.source,
    });
    uploadPlugin.value=result.plugin;
