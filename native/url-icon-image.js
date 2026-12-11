@@ -14,11 +14,10 @@ export async function prepareIconImage(blob){
 
 // 复用宿主直连通道，不携带账号凭据；网页仍遵循目标站点的 CORS 策略。
 export async function fetchWebsiteIcon(value,signal){
- const url=websiteUrl(value),site=new URL(url),candidates=[new URL('/favicon.ico',url).href];let name='';
- // 部分裸域会跳转到 HTTP 的 www 站点；补试其 HTTPS 图标，避免混合内容阻断。
- if(!site.hostname.startsWith('www.')&&/\.[a-z]/i.test(site.hostname)){
-  const www=new URL('/favicon.ico',url);www.protocol='https:';www.hostname='www.'+site.hostname;candidates.push(www.href);
- }
+ const url=websiteUrl(value),site=new URL(url),candidates=[],fallbacks=[url],manifests=[],deadline=Date.now()+20000;let name='';
+ // 图标和清单只使用 HTTP(S)，保留原有 HTTPS 防降级规则。
+ function resolve(href,base){const target=new URL(href,base);if(site.protocol==='https:'&&target.protocol==='http:')target.protocol='https:';return websiteUrl(target.href);}
+ function add(href,base,list=candidates){if(!href)return;try{const target=resolve(href,base);if(!list.includes(target))list.push(target);}catch{}}
  async function request(target){
   if(signal.aborted)throw Error('已取消获取');const requestKey='url-icon:'+crypto.randomUUID();
   const abort=()=>{void window.__XTAB_SERVICE('scriptFetch',{action:'abort',requestKey}).catch(()=>{});};
@@ -30,15 +29,34 @@ export async function fetchWebsiteIcon(value,signal){
   const page=await request(url),html=new TextDecoder().decode(new Uint8Array(page.body)),doc=new DOMParser().parseFromString(html,'text/html');
   name=doc.querySelector('title')?.textContent?.trim().slice(0,40)||'';
   // 相对图标以最终页面地址解析；HTTPS 输入不随上游重定向降级到 HTTP。
-  const base=new URL(page.url||url);if(site.protocol==='https:')base.protocol='https:';
-  candidates.unshift(new URL('/favicon.ico',base).href);
-  for(const link of [...doc.querySelectorAll('link[rel]')].filter(link=>(link.getAttribute('rel')||'').split(/\s+/).some(rel=>/^(?:icon|apple-touch-icon(?:-precomposed)?)$/i.test(rel))).slice(0,3)){
-   try{const href=link.getAttribute('href');if(!href)continue;const icon=new URL(href,base);if(site.protocol==='https:'&&icon.protocol==='http:')icon.protocol='https:';candidates.unshift(websiteUrl(icon.href));}catch{}
+  let base=resolve(page.url||url,url);fallbacks.unshift(base);
+  try{const href=doc.querySelector('base[href]')?.getAttribute('href');if(href)base=resolve(href,base);}catch{}
+  for(const link of doc.querySelectorAll('link[rel]')){
+   const rel=(link.getAttribute('rel')||'').split(/\s+/),href=link.getAttribute('href');
+   if(rel.some(value=>/^(?:icon|apple-touch-icon(?:-precomposed)?|mask-icon)$/i.test(value)))add(href,base);
+   if(rel.some(value=>/^manifest$/i.test(value)))add(href,base,manifests);
   }
  }catch{if(signal.aborted)throw Error('已取消获取');}
- for(const target of [...new Set(candidates)]){
-  try{const response=await request(target),blob=new Blob([new Uint8Array(response.body)],{type:response.headers?.['content-type']||'image/x-icon'});return {name,src:await prepareIconImage(blob)};}
-  catch{if(signal.aborted)throw Error('已取消获取');}
+ // 清单图标相对清单最终地址解析；单个清单失败不影响网页图标。
+ for(const target of manifests.slice(0,2)){
+  if(Date.now()>=deadline)break;
+  try{const response=await request(target),manifest=JSON.parse(new TextDecoder().decode(new Uint8Array(response.body)));
+   if(Array.isArray(manifest.icons))for(const icon of manifest.icons.slice(0,24))add(icon?.src,response.url||target);
+  }catch{if(signal.aborted)throw Error('已取消获取');}
  }
+ // 常用路径兜底，裸域额外尝试 www；声明图标优先于猜测路径。
+ if(!site.hostname.startsWith('www.')&&/\.[a-z]/i.test(site.hostname)){const www=new URL(url);www.protocol='https:';www.hostname='www.'+site.hostname;fallbacks.push(www.href);}
+ for(const base of fallbacks)for(const path of ['/favicon.ico','/favicon.svg','/favicon.png','/apple-touch-icon.png','/apple-touch-icon-precomposed.png'])add(path,base);
+ // 最多四路并发、32 个地址；超过时间预算不启动新请求，结果按来源顺序稳定展示。
+ const targets=candidates.slice(0,32),results=new Array(targets.length);let cursor=0;
+ async function worker(){while(cursor<targets.length&&!signal.aborted&&Date.now()<deadline){const index=cursor++;
+  try{const response=await request(targets[index]),blob=new Blob([new Uint8Array(response.body)],{type:response.headers?.['content-type']||'image/x-icon'});
+   if(!signal.aborted)results[index]=await prepareIconImage(blob);
+  }catch{/* 不可访问或无法解码的候选不影响其他图标。 */}
+ }}
+ await Promise.all(Array.from({length:Math.min(4,targets.length)},()=>worker()));
+ if(signal.aborted)throw Error('已取消获取');
+ const icons=[...new Set(results.filter(Boolean))].slice(0,12);
+ if(icons.length)return {name,src:icons[0],icons};
  throw Error('无法获取站点图标，可使用文字图标或上传图片');
 }

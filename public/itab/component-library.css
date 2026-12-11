@@ -442,7 +442,8 @@
 .xtab-url-input:focus-within{box-shadow:0 0 0 2px #1890ff88}
 .xtab-library .xtab-url-input input:focus-visible{outline:none}
 .xtab-url-input button{flex:none;background:none;border:0;color:inherit;padding:6px 0 6px 8px;font-size:12px;white-space:nowrap}
-.xtab-url-tiles{display:flex;align-items:flex-start;gap:10px;margin-bottom:16px}
+/* 多张候选自动换行，窄屏不挤压图标。 */
+.xtab-url-tiles{display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px;margin-bottom:16px}
 .xtab-url-tile{display:flex;flex-direction:column;align-items:center;gap:7px;border:0;background:none;color:inherit;padding:0;font-size:12px!important}
 .xtab-url-tile-image{position:relative;display:grid;place-items:center;width:62px;height:62px;border-radius:17px;border:1px solid #8883;color:#fff;font-size:23px;font-weight:500;box-sizing:border-box}
 .xtab-url-tile-image>img{width:100%;height:100%;object-fit:contain;border-radius:inherit}

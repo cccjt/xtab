@@ -3,7 +3,14 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 
 // 执行弹窗保存逻辑，替代 DOM 渲染和最终桌面持久化边界。
-function dialog(item?: any) {
+function dialog(
+  item?: any,
+  fetchIcon = async () => ({
+    src: 'data:image/png;base64,AQ==',
+    name: '网站标题',
+    icons: ['data:image/png;base64,AQ==', 'data:image/png;base64,Ag=='],
+  }),
+) {
   const saved: any[] = [],
     closes: boolean[] = [],
     listeners: Record<string, Function> = {}
@@ -27,7 +34,7 @@ function dialog(item?: any) {
     IconPlus: 'plus',
     IconCheck: 'check',
     prepareIconImage: async () => 'data:image/png;base64,AQ==',
-    fetchWebsiteIcon: async () => ({ src: 'data:image/png;base64,AQ==', name: '网站标题' }),
+    fetchWebsiteIcon: fetchIcon,
     loadModule: async (path: string) =>
       path.includes('addToDesk') ? { default: (value: any) => saved.push(value) } : { SAVE_CONFIG: async () => saved.push(item) },
   })
@@ -119,4 +126,36 @@ it('编辑已有网址时输入框不重复显示协议，获取图标后可保�
   await d.click('获取图标')
   await d.click('保存')
   expect(d.saved[0]).toMatchObject({ url: 'https://163.com/', type: 'icon', name: '网站标题' })
+})
+
+it('获取多张候选后可切换并保存指定图片，保留原有图标', async () => {
+  const d = dialog({ url: 'https://example.com', name: '示例', type: 'icon', src: 'data:image/png;base64,Aw==' })
+  await d.click('获取图标')
+  expect(d.nodes().filter((n) => n.type === 'img')).toHaveLength(3)
+  await d.click('候选图标 2')
+  const selected = d.nodes().filter((n) => n.type === 'button' && n.props['aria-pressed'] && n.props.class?.includes('xtab-url-tile'))
+  expect(selected).toHaveLength(1)
+  expect(selected[0].props['aria-label']).toBe('候选图标 2')
+  await d.click('保存')
+  expect(d.saved[0].src).toBe('data:image/png;base64,Ag==')
+})
+
+it('切回文字后迟到的多图结果不会覆盖选择', async () => {
+  let finish!: (value: any) => void
+  const d = dialog(
+    undefined,
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+  )
+  d.field('网址', 'example.com')
+  d.field('名称', '示例')
+  const pending = d.click('获取图标')
+  await d.click('文字图标')
+  finish({ src: 'late', icons: ['late', 'later'], name: '迟到' })
+  await pending
+  expect(d.nodes().filter((n) => n.type === 'img')).toHaveLength(0)
+  await d.click('保存')
+  expect(d.saved[0]).toMatchObject({ type: 'text', src: '' })
 })

@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 
 /** 网络与图片解码为外部边界，实际执行候选发现、重试和取消逻辑。 */
-function loader(service: Function, links: Record<string, string>[] = []) {
+function loader(service: Function, links: Record<string, string>[] = [], base = '') {
   const scope = vm.createContext({
     window: { __XTAB_SERVICE: service },
     URL,
@@ -11,10 +11,12 @@ function loader(service: Function, links: Record<string, string>[] = []) {
     Blob,
     TextDecoder,
     Uint8Array,
+    decodeIcon: async (blob: Blob) => 'data:' + blob.type + ';base64,' + Buffer.from(await blob.arrayBuffer()).toString('base64'),
     DOMParser: class {
       parseFromString() {
         return {
-          querySelector: (selector: string) => (selector === 'title' ? { textContent: '网易' } : null),
+          querySelector: (selector: string) =>
+            selector === 'title' ? { textContent: '网易' } : selector === 'base[href]' && base ? { getAttribute: () => base } : null,
           querySelectorAll: () => links.map((link) => ({ getAttribute: (name: string) => link[name] ?? null })),
         }
       }
@@ -25,7 +27,7 @@ function loader(service: Function, links: Record<string, string>[] = []) {
     .readFileSync('native/url-icon-image.js', 'utf8')
     .replace(/^import .*;\r?\n/gm, '')
     .replaceAll('export ', '')
-  vm.runInContext(model + '\n' + image + '\nprepareIconImage=async blob=>"data:"+blob.type+";base64,AQ==";', scope)
+  vm.runInContext(model + '\n' + image + '\nprepareIconImage=decodeIcon;', scope)
   return (signal = new AbortController().signal) => scope.fetchWebsiteIcon('https://163.com', signal)
 }
 
@@ -46,7 +48,7 @@ it('从跳转后的站点发现 precomposed 图标，协议相对地址使用 HT
     throw Error('图标地址不正确')
   })
   const fetch = loader(service, [{ rel: 'apple-touch-icon-precomposed', href: '//static.ws.126.net/logo.png' }])
-  expect(await fetch()).toEqual({ name: '网易', src: 'data:image/png;base64,AQ==' })
+  expect(await fetch()).toMatchObject({ name: '网易', src: 'data:image/png;base64,AQ==' })
 })
 
 it('页面跳转后使用最终站点的 HTTPS favicon 路径兜底', async () => {
@@ -66,4 +68,58 @@ it('取消后不再尝试其他候选图标', async () => {
     throw Error('取消')
   })
   await expect(fetch(controller.signal)).rejects.toThrow('已取消获取')
+})
+
+it('获取超过前三个网页图标，按地址和解码内容去重并跳过失败候选', async () => {
+  const service = vi.fn(async (_name, params) => {
+    if (params.url === 'https://163.com/') return { ok: true, body: [], headers: {} }
+    const id = Number(new URL(params.url).pathname.match(/icon-(\d+)\.png/)?.[1])
+    if (!id || id === 2) throw Error('不可用图片')
+    return { ok: true, body: [id === 5 ? 1 : id], headers: { 'content-type': 'image/png' } }
+  })
+  const links = [1, 2, 3, 4, 5, 1].map((id) => ({ rel: 'icon', href: '/icon-' + id + '.png' }))
+  const result = await loader(service, links)()
+  expect(result.icons).toEqual(['data:image/png;base64,AQ==', 'data:image/png;base64,Aw==', 'data:image/png;base64,BA=='])
+  expect(result.src).toBe(result.icons[0])
+  expect(service.mock.calls.filter(([, p]) => p.url === 'https://163.com/icon-1.png')).toHaveLength(1)
+})
+
+it('读取 Manifest 图标，相对路径按最终 Manifest 地址解析并支持页面 base', async () => {
+  const service = vi.fn(async (_name, params) => {
+    if (params.url === 'https://163.com/') return { ok: true, body: [], headers: {} }
+    if (params.url === 'https://cdn.example/app/site.webmanifest')
+      return {
+        ok: true,
+        url: 'https://cdn.example/release/manifest.json',
+        body: [...new TextEncoder().encode(JSON.stringify({ icons: [{ src: 'small.png' }, { src: '/large.png' }] }))],
+      }
+    if (params.url === 'https://cdn.example/release/small.png') return { ok: true, body: [1], headers: { 'content-type': 'image/png' } }
+    if (params.url === 'https://cdn.example/large.png') return { ok: true, body: [2], headers: { 'content-type': 'image/png' } }
+    throw Error('无此资源')
+  })
+  const result = await loader(service, [{ rel: 'manifest', href: 'site.webmanifest' }], 'https://cdn.example/app/')()
+  expect(result.icons).toEqual(['data:image/png;base64,AQ==', 'data:image/png;base64,Ag=='])
+})
+
+it('候选下载最多四路并发，结果稳定排序且最多返回十二张', async () => {
+  let active = 0,
+    peak = 0
+  const service = vi.fn(async (_name, params) => {
+    if (params.url === 'https://163.com/') return { ok: true, body: [], headers: {} }
+    const id = Number(new URL(params.url).pathname.match(/icon-(\d+)\.png/)?.[1])
+    if (!id) throw Error('无此资源')
+    active++
+    peak = Math.max(peak, active)
+    await new Promise((resolve) => setTimeout(resolve, 20 - id))
+    active--
+    return { ok: true, body: [id], headers: { 'content-type': 'image/png' } }
+  })
+  const result = await loader(
+    service,
+    Array.from({ length: 16 }, (_, index) => ({ rel: 'icon', href: '/icon-' + (index + 1) + '.png' })),
+  )()
+  expect(peak).toBeGreaterThan(1)
+  expect(peak).toBeLessThanOrEqual(4)
+  expect(result.icons).toHaveLength(12)
+  expect(result.icons[0]).toBe('data:image/png;base64,AQ==')
 })
