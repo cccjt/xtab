@@ -1,5 +1,5 @@
 import {BUILTINS as SCRIPT_BUILTINS,LEGACY_BUILTINS} from './builtin-scripts.js?v=v1118';
-import {BUILTINS} from './builtin-catalog.js?v=v1118';
+import {BUILTINS,REMOVED_IDS} from './builtin-catalog.js?v=v1118';
 import {canMigrateBuiltinData} from './builtin-data.js?v=v1118';
 export {BUILTINS};
 const clone=value=>JSON.parse(JSON.stringify(value));
@@ -33,7 +33,14 @@ function initialData(item,snapshot){
 /** 转换保持布局和旧配置，完整保留用户数据。 */
 export function migrateBuiltins(input){
  const snapshot=clone(input);let count=0;
- function convert(items){for(const item of items){if(item.type==='folder'){convert(item.children||[]);continue;}
+ function convert(items){
+ // 已下架的组件模板从旧桌面移除；普通网址、文件夹和用户自定义脚本不受影响。
+ const kept=items.filter(item=>item.type==='folder'||!(
+  item.component==='xtabBuiltin'&&!templates.has(item.config?.builtinTemplate)||
+  item.component==='xtabScript'&&REMOVED_IDS.has(item.config?.builtinTemplate)
+ ));
+ if(kept.length!==items.length){items.splice(0,items.length,...kept);}
+ for(const item of items){if(item.type==='folder'){convert(item.children||[]);continue;}
   const config=item.config,template=templates.get(config?.builtinTemplate);
   // 已在本轮预览转为原生、但没有等价数据结构的实例恢复固定旧模板，业务修改继续可见。
   if(item.component==='xtabBuiltin'&&template&&!canMigrateBuiltinData(item)){

@@ -291,6 +291,7 @@ for (const name of [
   'script-host.js',
   'script-scheduler.js',
   'add-dialog.js',
+  'plugin-package.js',
   'url-icon-dialog.js',
   'url-icon-image.js',
   'builtin-scripts.js',

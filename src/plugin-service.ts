@@ -1,0 +1,295 @@
+import { api, ApiError, type Session } from './auth'
+import { readStore, withStoreLock, writeStore } from './storage'
+
+/** 插件商城记录：市场与详情共用一套白名单字段，源码只在详情/我的插件里返回。 */
+export interface PluginView {
+  id: string
+  name: string
+  description: string
+  category: string
+  author: string
+  version: string
+  size: string
+  installs: number
+  rating: number
+  published: boolean
+  updatedAt: string
+  source?: string
+  local?: boolean
+}
+
+/** 插件保存入参；id 为空表示新建。 */
+interface PluginInput {
+  id?: string
+  name: string
+  description: string
+  category: string
+  size: string
+  source: string
+  version?: string
+  author?: string
+}
+
+const ACTIONS = new Set(['list', 'detail', 'mine', 'save', 'publish', 'install', 'uninstall'])
+const CATEGORIES = new Set(['效率', '生活', '资讯', '工具', '开发', '娱乐'])
+const SIZE = /^\d{1,2}x\d{1,2}$/
+const KEY = /^[A-Za-z0-9_-]{1,40}$/
+const VERSION = /^\d{1,3}(?:\.\d{1,3}){0,2}$/
+const SOURCE_LIMIT = 200_000
+const DRAFT_KEY = 'pluginDrafts'
+const DRAFT_LIMIT = 24
+const DRAFT_BYTES = 3 * 1024 * 1024
+
+/** 只接受有界文本；超长或类型错误直接拒绝，不做静默截断。 */
+function text(value: unknown, max: number, required = false): string {
+  if (typeof value !== 'string') throw Error('插件字段格式无效')
+  const result = value.trim()
+  if (required && !result) throw Error('插件名称、简介和代码不能为空')
+  if (result.length > max) throw Error('插件字段超过长度限制')
+  return result
+}
+
+/** 源码保留原始空白与末尾换行，不能因为校验而改写用户代码。 */
+function source(value: unknown): string {
+  if (typeof value !== 'string' || !value.trim()) throw Error('插件代码不能为空')
+  if (value.length > SOURCE_LIMIT) throw Error('插件代码不能超过 200 KB')
+  return value
+}
+
+/** 服务端或本机记录统一白名单化，避免异常字段进入界面。 */
+function normalize(value: unknown): PluginView {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('插件数据无效')
+  const row = value as Record<string, unknown>
+  const id = text(row.id, 40, true)
+  if (!KEY.test(id)) throw Error('插件标识无效')
+  const sourceText = row.source === undefined ? undefined : source(row.source)
+  const updatedAt = typeof row.updatedAt === 'string' && row.updatedAt.length <= 40 ? row.updatedAt : ''
+  return {
+    id,
+    name: text(row.name, 60, true),
+    description: text(row.description, 500),
+    category: text(row.category, 20) || '工具',
+    author: text(row.author, 40) || '匿名作者',
+    version: text(row.version, 20) || '1.0.0',
+    size: typeof row.size === 'string' && SIZE.test(row.size) ? row.size : '1x1',
+    installs: Number.isFinite(Number(row.installs)) ? Math.max(0, Math.trunc(Number(row.installs))) : 0,
+    rating: Number.isFinite(Number(row.rating)) ? Math.min(5, Math.max(0, Number(row.rating))) : 0,
+    published: row.published === true,
+    updatedAt,
+    ...(sourceText === undefined ? {} : { source: sourceText }),
+    ...(row.local === true ? { local: true } : {}),
+  }
+}
+
+/** 兼容服务端返回数组或单条记录，其他结构一律视为无效。 */
+function listOf(value: unknown): PluginView[] {
+  if (!value || typeof value !== 'object' || !Array.isArray((value as { list?: unknown }).list)) throw Error('插件列表响应无效')
+  return ((value as { list: unknown[] }).list).map(normalize)
+}
+
+/** 保存 / 发布前统一校验，和创建编辑器同一套限制。 */
+function input(value: Record<string, unknown>): PluginInput {
+  const sourceText = source(value.source)
+  if (!sourceText.replace(/\r\n/g, '\n').startsWith('// ==UserScript==') || !sourceText.includes('\n// ==/UserScript=='))
+    throw Error('插件代码必须包含完整 UserScript 头部')
+  const name = text(value.name, 60, true)
+  const description = text(value.description, 500, true)
+  const category = text(value.category, 20) || '工具'
+  if (!CATEGORIES.has(category)) throw Error('插件分类无效')
+  const size = text(value.size, 10) || '1x1'
+  if (!SIZE.test(size)) throw Error('插件推荐尺寸无效')
+  const id = value.id === undefined || value.id === null || value.id === '' ? undefined : text(value.id, 40, true)
+  if (id !== undefined && !KEY.test(id)) throw Error('插件标识无效')
+  const version = text(value.version ?? '', 20)
+  if (version && !VERSION.test(version)) throw Error('插件版本号无效')
+  const author = text(value.author ?? '', 40)
+  return { ...(id === undefined ? {} : { id }), name, description, category, size, source: sourceText, version, author }
+}
+
+/** 当前会话；未登录或本地网页环境返回 null。 */
+async function session(): Promise<Session | null> {
+  try {
+    const value = await readStore<Session | null>('session')
+    return value && typeof value.token === 'string' && value.profile ? value : null
+  } catch {
+    return null
+  }
+}
+
+/** 本机草稿：未登录或后端不可用时保存，仍可在本机浏览、发布与详情查看。 */
+async function drafts(): Promise<PluginView[]> {
+  const value = await readStore<unknown>(DRAFT_KEY)
+  if (!Array.isArray(value)) return []
+  return value.slice(0, DRAFT_LIMIT).flatMap((row) => {
+    try {
+      return [normalize({ ...(row as Record<string, unknown>), local: true })]
+    } catch {
+      return []
+    }
+  })
+}
+
+/** 草稿总量按 UTF-8 字节限制，避免撑满浏览器存储。 */
+function draftBytes(list: PluginView[]): number {
+  return new TextEncoder().encode(JSON.stringify(list)).length
+}
+
+/** 发布新版才递增补丁位；未发布草稿首次发布沿用当前版本。 */
+function nextVersion(current: string, publish: boolean, wasPublished: boolean): string {
+  if (!publish || !wasPublished) return current || '1.0.0'
+  const parts = (current || '1.0.0').split('.')
+  const patch = Number(parts[2]) || 0
+  return `${Number(parts[0]) || 1}.${Number(parts[1]) || 0}.${patch + 1}`
+}
+
+/** 本机保存：新增或更新草稿，不改变发布状态。 */
+async function saveLocal(params: PluginInput, publish: boolean, author: string): Promise<PluginView> {
+  return withStoreLock(async () => {
+    const list = await drafts()
+    // 远端插件在本机没有草稿时落地为本地副本，网络恢复后仍可继续编辑。
+    let row = params.id ? list.find((item) => item.id === params.id) : undefined
+    const base = row ?? {
+      id: 'local-' + crypto.randomUUID().replace(/-/g, '').slice(0, 16),
+      name: '',
+      description: '',
+      category: '',
+      author,
+      version: '1.0.0',
+      size: '1x1',
+      installs: 0,
+      rating: 0,
+      published: false,
+      updatedAt: '',
+      source: '',
+      local: true,
+    }
+    const next: PluginView = {
+      ...base,
+      name: params.name,
+      description: params.description,
+      category: params.category,
+      size: params.size,
+      source: params.source,
+      author: row?.author || author,
+      // 新插件首次发布从 1.0.0 开始，之后再发布才递增补丁位。
+      version: row ? nextVersion(base.version, publish, row.published) : '1.0.0',
+      published: row ? row.published || publish : publish,
+      updatedAt: new Date().toISOString(),
+      local: true,
+    }
+    const merged = row ? list.map((item) => (item.id === row!.id ? next : item)) : [next, ...list]
+    if (merged.length > DRAFT_LIMIT) throw Error('本机草稿最多保存 24 个，请先发布或清理旧草稿')
+    if (draftBytes(merged) > DRAFT_BYTES) throw Error('本机草稿占用空间过大，请先发布或清理旧草稿')
+    await writeStore(DRAFT_KEY, merged)
+    return next
+  })
+}
+
+/** 合并远端与本机记录，按 id 去重；本机同名草稿不覆盖市场记录。 */
+function merge(remote: PluginView[], local: PluginView[], publishedOnly: boolean): PluginView[] {
+  const seen = new Set(remote.map((item) => item.id))
+  const extra = local.filter((item) => !seen.has(item.id) && (!publishedOnly || item.published))
+  return [...remote, ...extra]
+}
+
+/** 排序口径与后端一致：最热按安装量，最新按更新时间，高分按评分。 */
+function sortList(list: PluginView[], sort: string): PluginView[] {
+  const next = [...list]
+  if (sort === 'new') next.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
+  else if (sort === 'rating') next.sort((a, b) => b.rating - a.rating || b.installs - a.installs)
+  else next.sort((a, b) => b.installs - a.installs || String(b.updatedAt).localeCompare(String(a.updatedAt)))
+  return next
+}
+
+/** 远端失败时保留本机可用性；4xx 业务错误必须原样提示。 */
+function remoteFailure(reason: unknown): boolean {
+  return !(reason instanceof ApiError && reason.status >= 400 && reason.status < 500)
+}
+
+/** 插件商城服务入口：动作白名单，所有参数在宿主侧再次校验。 */
+export async function pluginService(message: { params?: Record<string, unknown> }): Promise<unknown> {
+  const params = message.params ?? {}
+  const action = params.action
+  if (typeof action !== 'string' || !ACTIONS.has(action)) throw Error('不支持的插件操作')
+  const current = await session()
+  const token = current?.token
+
+  if (action === 'list') {
+    const category = typeof params.category === 'string' ? params.category.slice(0, 20) : ''
+    const keyword = typeof params.keyword === 'string' ? params.keyword.slice(0, 40) : ''
+    const sort = typeof params.sort === 'string' ? params.sort.slice(0, 10) : 'hot'
+    const local = await drafts()
+    try {
+      const value = await api<unknown>('/xtab/plugin/list', undefined, undefined, {
+        ...(category && category !== '全部' ? { category } : {}),
+        ...(keyword ? { keyword } : {}),
+        sort,
+      })
+      return { list: sortList(merge(listOf(value), local, true), sort) }
+    } catch (reason) {
+      if (!remoteFailure(reason)) throw reason
+      return { list: sortList(local.filter((item) => item.published), sort) }
+    }
+  }
+
+  if (action === 'detail') {
+    const id = text(params.id, 40, true)
+    if (!KEY.test(id)) throw Error('插件标识无效')
+    try {
+      return { plugin: normalize(await api<unknown>('/xtab/plugin/detail', undefined, undefined, { id })) }
+    } catch (reason) {
+      const local = (await drafts()).find((item) => item.id === id)
+      if (local) return { plugin: local }
+      throw reason
+    }
+  }
+
+  if (action === 'mine') {
+    const local = await drafts()
+    if (!token) return { list: local }
+    try {
+      const value = await api<unknown>('/xtab/plugin/mine', token, undefined, undefined, { timeout: 30000 })
+      const remote = listOf(value)
+      const seen = new Set(remote.map((item) => item.id))
+      return { list: [...remote, ...local.filter((item) => !seen.has(item.id))] }
+    } catch (reason) {
+      if (!remoteFailure(reason)) throw reason
+      return { list: local }
+    }
+  }
+
+  if (action === 'save' || action === 'publish') {
+    const publish = action === 'publish'
+    const body = input(params)
+    const author = current?.profile?.nickname?.slice(0, 40) || '我'
+    if (!token) return { plugin: await saveLocal(body, publish, author) }
+    try {
+      const value = await api<unknown>(publish ? '/xtab/plugin/publish' : '/xtab/plugin/save', token, {
+        ...(body.id ? { id: body.id } : {}),
+        name: body.name,
+        description: body.description,
+        category: body.category,
+        size: body.size,
+        source: body.source,
+        author,
+        ...(body.version ? { version: body.version } : {}),
+      }, undefined, { timeout: 60000 })
+      return { plugin: normalize(value) }
+    } catch (reason) {
+      if (!remoteFailure(reason)) throw reason
+      return { plugin: await saveLocal(body, publish, author) }
+    }
+  }
+
+  const id = text(params.id, 40, true)
+  if (!KEY.test(id)) throw Error('插件标识无效')
+  if (!token) return { id, installs: 0 }
+  try {
+    return await api<unknown>(action === 'install' ? '/xtab/plugin/install' : '/xtab/plugin/uninstall', token, { id }, undefined, {
+      timeout: 15000,
+    })
+  } catch {
+    // 安装量只用于展示，网络失败不能阻断桌面安装/卸载。
+    return { id, installs: 0 }
+  }
+}

@@ -1,10 +1,11 @@
 import { isNativeMonitorPath, nativeMonitorService } from './native-monitor-service'
 import { nativeWidgetService } from './native-widget-service'
+import { pluginService } from './plugin-service'
 import { wallpaperService } from './wallpaper-service'
 import { scriptStorageService } from './script-storage'
 
-// 脚本网络由页面直连；这里仅保留原生业务服务及统一脚本存储。
-const services = new Set(['native', 'wallpaper', 'scriptStorage'])
+// 脚本网络由页面直连；这里保留原生业务服务、统一脚本存储与插件商城代理。
+const services = new Set(['native', 'wallpaper', 'scriptStorage', 'plugin'])
 export interface WidgetRequest {
   type: 'widgetService'
   key: string
@@ -16,6 +17,7 @@ export interface WidgetRequest {
 export async function widgetService(message: WidgetRequest): Promise<unknown> {
   if (!message || !services.has(message.service)) throw Error('不支持此组件服务')
   if (message.service === 'scriptStorage') return scriptStorageService(message)
+  if (message.service === 'plugin') return pluginService(message)
   if (message.service === 'wallpaper') return wallpaperService(message.params)
   if (isNativeMonitorPath(message.params?.path)) return nativeMonitorService(message.params?.path, message.key)
   return nativeWidgetService(message.params?.path)
