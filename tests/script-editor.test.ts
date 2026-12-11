@@ -16,9 +16,9 @@ function store(options: { builtins?: any[]; installed?: any[] } = {}) {
   const sessions: any[] = []
   const groups: any[] = options.installed ? [...options.installed] : []
   const h = (type: unknown, props: any, children: any): View => ({ type, props: props || {}, children })
-  const builtins =
-    options.builtins ??
-    [{ id: 'weather', name: '天气', description: '实时天气、空气质量与七日预报。', category: '生活', size: '2x4' }]
+  const builtins = options.builtins ?? [
+    { id: 'weather', name: '天气', description: '实时天气、空气质量与七日预报。', category: '生活', size: '2x4' },
+  ]
   const context = vm.createContext({
     URL,
     TextEncoder,
@@ -131,6 +131,7 @@ function store(options: { builtins?: any[]; installed?: any[] } = {}) {
       .replaceAll('export function', 'function')
       .replaceAll('export const', 'const')
   vm.runInContext(read('native/icon-size.js') + '\n' + read('native/script-model.js'), context)
+  vm.runInContext(read('native/script-highlight.js'), context)
   vm.runInContext(read('native/script-debug.js').slice(read('native/script-debug.js').indexOf('function scriptDebugPrompt')), context)
   vm.runInContext(read('native/icon-size-controls.js').replace('export default', 'const SizeControls ='), context)
   context.measureSizeLimits = () => ({ w: 8, h: 6 })
@@ -182,6 +183,104 @@ function store(options: { builtins?: any[]; installed?: any[] } = {}) {
 }
 
 const code = '// ==UserScript==\n// @name 头部天气\n// @description 从头部读取名称\n// ==/UserScript==\nroot.textContent="天气";'
+
+it('代码高亮区区分 JavaScript 语法并原样显示 HTML 字符串', async () => {
+  const ui = store()
+  await ui.boot()
+  ui.byText('创建插件')!.props.onClick()
+  const script =
+    code + '\n/* 注释 */\nconst html = "<img src=x onerror=alert(1)>";\nlet n = 42;\nconst tpl = `值 ${n + 1}`;\nconst re = /a[\\/]b+/gi;'
+  ui.byAria('组件脚本代码')!.props.onInput({ target: { value: script } })
+  const highlight = ui.byClass('xtab-code-highlight')
+  expect(highlight).toBeDefined()
+  expect(ui.textOf(highlight!.children)).toBe(script + '\n')
+  const tokens = (kind: string) =>
+    ui
+      .nodes()
+      .filter((node) => node.props.class === 'xtab-js-' + kind)
+      .map((node) => node.children)
+  expect(tokens('comment')).toContain('/* 注释 */')
+  expect(tokens('keyword')).toContain('const')
+  expect(tokens('string')).toContain('"<img src=x onerror=alert(1)>"')
+  expect(tokens('number')).toContain('42')
+  expect(tokens('number')).toContain('1')
+  expect(tokens('regex')).toContain('/a[\\/]b+/gi')
+  expect(ui.nodes().some((node) => node.type === 'img' || node.props.innerHTML)).toBe(false)
+})
+
+/** 通过真实输入事件检查表单、脚本和最终保存内容是否一致。 */
+it('左侧全部设置实时写入头部，保留正文与额外指令，保存内容一致', async () => {
+  const ui = store()
+  await ui.boot()
+  ui.byText('创建插件')!.props.onClick()
+  const editor = () => ui.byAria('组件脚本代码')!
+  const body = '\nconst text = "// @name 正文不变";\nroot.textContent = text;'
+  editor().props.onInput({ target: { value: code.split('\nroot.')[0] + '\n// 正文注释' + body } })
+  const field = (placeholder: string) => ui.nodes().find((node) => node.props.placeholder === placeholder)!
+  field('例如：喝水提醒').props.onInput({ target: { value: '新名称' } })
+  field('说明它能做什么').props.onInput({ target: { value: '新简介' } })
+  ui.nodes()
+    .find((node) => node.type === 'select')!
+    .props.onChange({ target: { value: '开发' } })
+  ui.byAria('推荐尺寸宽')!.props.onInput({ target: { value: '4' } })
+  ui.byAria('推荐尺寸高')!.props.onInput({ target: { value: '3' } })
+  expect(editor().props.value).toContain('// @name 新名称')
+  expect(editor().props.value).toContain('// @description 新简介')
+  expect(editor().props.value).toContain('// @category 开发')
+  expect(editor().props.value).toContain('// @size 3x4')
+  expect(editor().props.value).toContain('// 正文注释' + body)
+  await ui.byText('保存')!.props.onClick()
+  expect(ui.calls.find((call) => call.action === 'save')).toMatchObject({
+    name: '新名称',
+    description: '新简介',
+    category: '开发',
+    size: '3x4',
+    source: editor().props.value,
+  })
+})
+
+it('右侧头部逐字编辑和清空字段立即更新左侧，未完成输入不被旧值覆盖', async () => {
+  const ui = store()
+  await ui.boot()
+  ui.byText('创建插件')!.props.onClick()
+  const edited = code
+    .replace('头部天气', '新天气')
+    .replace('从头部读取名称', '')
+    .replace('// ==/UserScript==', '// @category 生活\n// @size 2x5\n// @require vue3\n// ==/UserScript==')
+  ui.byAria('组件脚本代码')!.props.onInput({ target: { value: edited } })
+  expect(ui.nodes().find((node) => node.props.placeholder === '例如：喝水提醒')!.props.value).toBe('新天气')
+  expect(ui.nodes().find((node) => node.props.placeholder === '说明它能做什么')!.props.value).toBe('')
+  expect(ui.nodes().find((node) => node.type === 'select')!.props.value).toBe('生活')
+  expect(ui.byAria('推荐尺寸宽')!.props.value).toBe('5')
+  expect(ui.byAria('推荐尺寸高')!.props.value).toBe('2')
+  await nextTick()
+  expect(ui.byAria('组件脚本代码')!.props.value).toBe(edited)
+  const partial = edited.replace('2x5', '2x')
+  ui.byAria('组件脚本代码')!.props.onInput({ target: { value: partial } })
+  expect(ui.byAria('推荐尺寸宽')!.props.value).toBe('')
+  expect(ui.byAria('组件脚本代码')!.props.value).toBe(partial)
+  await ui.byText('保存')!.props.onClick()
+  expect(ui.calls.some((call) => call.action === 'save')).toBe(false)
+})
+
+it('创建时补齐配置，调试器替换源码也同步左侧', async () => {
+  const ui = store()
+  await ui.boot()
+  ui.byText('创建插件')!.props.onClick()
+  const source = ui.byAria('组件脚本代码')!.props.value
+  expect(source).toContain('// @category 效率')
+  expect(source).toContain('// @size 1x2')
+  await ui.sessions[0].onCommand({ method: 'source.set', params: { code } }, new AbortController().signal)
+  expect(ui.nodes().find((node) => node.props.placeholder === '例如：喝水提醒')!.props.value).toBe('头部天气')
+  expect(ui.nodes().find((node) => node.props.placeholder === '说明它能做什么')!.props.value).toBe('从头部读取名称')
+  expect(ui.byAria('推荐尺寸宽')!.props.value).toBe('2')
+  expect(ui.byAria('推荐尺寸高')!.props.value).toBe('1')
+  await ui.byText('保存')!.props.onClick()
+  const saved = ui.calls.find((call) => call.action === 'save')
+  expect(saved).toMatchObject({ name: '头部天气', category: '效率', size: '1x2' })
+  expect(saved.source).toContain('// @category 效率')
+  expect(saved.source).toContain('// @size 1x2')
+})
 
 it('商城打开后显示内置组件、顶部筛选和底部操作', async () => {
   const ui = store()

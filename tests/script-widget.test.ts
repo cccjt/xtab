@@ -35,6 +35,35 @@ it('存储普通 JSON 不受旧容量和字段限制，拒绝非 JSON', () => {
   cycle.x = cycle
   expect(() => m.widgetStorage(cycle)).toThrow()
 })
+
+it('分类和尺寸头部兼容旧脚本，显式非法值与重复配置仍拒绝运行', () => {
+  const m = model()
+  const configured = header.replace('// ==/UserScript==', '// @category 开发\n// @size 3x4\n// ==/UserScript==')
+  expect(m.scriptMetadata(configured)).toMatchObject({ category: '开发', size: '3x4' })
+  expect(() => m.scriptSource(header)).not.toThrow()
+  for (const source of [
+    configured.replace('开发', '未知'),
+    configured.replace('3x4', '0x4'),
+    configured.replace('3x4', '3x'),
+    configured.replace('// @size 3x4', '// @size 3x4\n// @size 2x2'),
+  ]) {
+    expect(() => m.scriptSource(source)).toThrow()
+  }
+})
+
+it('表单头部更新保留 BOM、CRLF、额外指令及正文中的同名文本', () => {
+  const m = model()
+  const body = '\r\n\r\nconst text = "// @name 正文";\r\n'
+  const source = '\ufeff\r\n' + header.replace(/\n/g, '\r\n').trimEnd() + body
+  const updated = m.updateScriptHeader(source, { name: '新名称', category: '生活', size: '2x3' })
+  expect(updated).toBe(
+    '\ufeff\r\n// ==UserScript==\r\n// @name 新名称\r\n// @description 显示天气\r\n// @require vue3\r\n// @category 生活\r\n// @size 2x3\r\n// ==/UserScript==' +
+      body,
+  )
+  const incomplete = source.replace('// ==/UserScript==', '// ==/UserScr')
+  expect(m.updateScriptHeader(incomplete, { name: '忽略本次回写' })).toBe(incomplete)
+  expect(m.scriptHeaderFields(incomplete)).toBeNull()
+})
 it('请求支持 HTTP、局域网与鉴权头，同时遵守 Fetch 基础规则', () => {
   const m = model()
   expect(

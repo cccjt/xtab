@@ -19,6 +19,7 @@ class Node {
   parentElement?: Node
   previousElementSibling?: { firstElementChild: Node }
   captured = new Set<number>()
+  querySelector: (selector: string) => Node | null = () => null
   append(...nodes: Node[]) {
     this.children.push(...nodes)
   }
@@ -52,9 +53,12 @@ class Node {
 function setup() {
   const area = new Node(),
     host = new Node(),
-    gutter = new Node()
+    gutter = new Node(),
+    highlight = new Node()
   area.parentElement = host
   area.previousElementSibling = { firstElementChild: gutter }
+  host.querySelector = (selector) =>
+    selector === '.xtab-code-gutter pre' ? gutter : selector === '.xtab-code-highlight' ? highlight : null
   let resized!: () => void
   let disconnected = false
   const context = vm.createContext({
@@ -71,7 +75,7 @@ function setup() {
   })
   vm.runInContext(readFileSync('native/code-scrollbars.js', 'utf8').replace('export function', 'function'), context)
   const controller = context.attachCodeScrollbars(area)
-  return { area, host, gutter, controller, resized: () => resized(), disconnected: () => disconnected }
+  return { area, host, gutter, highlight, controller, resized: () => resized(), disconnected: () => disconnected }
 }
 const event = (extra = {}) => ({ button: 0, pointerId: 1, clientX: 10, clientY: 20, preventDefault() {}, stopPropagation() {}, ...extra })
 
@@ -85,6 +89,7 @@ it('双向滑块随范围与滚动更新，短内容隐藏，尺寸变化重新�
   ui.area.scrollLeft = 1200
   ui.area.events.scroll()
   expect(ui.gutter.style.transform).toBe('translateY(-800px)')
+  expect(ui.highlight.style.transform).toBe('translate(-1200px, -800px)')
   expect(vertical.attrs['aria-valuenow']).toBe('800')
   expect(horizontal.attrs['aria-valuenow']).toBe('1200')
   expect(vertical.children[0].style.transform).toBe('translateY(160px)')

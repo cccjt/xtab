@@ -7,9 +7,10 @@ import BuiltinWidget from './builtin-widget.js?v=v1118';
 import {BUILTINS,createBuiltin} from './builtin-migration.js?v=v1118';
 import {parseSize,layoutBounds,fitLayout,measureSizeLimits} from './icon-size.js?v=v1118';
 import {componentSizeBounds} from './icon-size-controls.js?v=v1118';
-import {scriptSource,scriptMetadata,SCRIPT_EXAMPLE,SCRIPT_AI_PROMPT,SCRIPT_DOC_URL} from './script-model.js?v=v1118';
+import {scriptSource,scriptMetadata,scriptHeaderFields,updateScriptHeader,SCRIPT_CATEGORIES,SCRIPT_EXAMPLE,SCRIPT_AI_PROMPT,SCRIPT_DOC_URL} from './script-model.js?v=v1118';
 import {createDebugSession,scriptDebugPrompt} from './script-debug.js?v=v1118';
 import {attachCodeScrollbars} from './code-scrollbars.js?v=v1118';
+import {javascriptTokens} from './script-highlight.js?v=v1118';
 import {readPluginPackage} from './plugin-package.js?v=v1118';
 
 // 插件商城是添加组件的唯一入口：内置组件与社区插件使用同一套卡片、详情和尺寸切换。
@@ -18,7 +19,7 @@ const UNIT=58;
 const PREVIEW_VALUES=['1x1','1x2','2x1'];
 // 排序项集中定义，自定义下拉与列表排序共用同一套取值。
 const SORT_OPTIONS=[['hot','最热'],['new','最新'],['rating','高分']];
-const CATEGORIES=['效率','生活','资讯','工具','开发','娱乐'];
+const CATEGORIES=SCRIPT_CATEGORIES;
 const ICONS={
  back:'<path d="M19 12H5m6-7-7 7 7 7"/>',
  search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>',
@@ -82,7 +83,39 @@ export default {setup(){
 
  // 脚本编辑器状态：发布信息与桌面实例分开保存，保存草稿和更新组件是两条路径。
  const source=ref(SCRIPT_EXAMPLE),preview=ref(null),previewError=ref(''),previewSize=ref('1x1');
+ // 配色只依赖源码，其他表单和预览变化复用缓存。
+ const highlighted=computed(()=>javascriptTokens(source.value));
  const form=ref({name:'',description:'',category:'效率',size:'1x2',sizeW:'2',sizeH:'1'});
+ let updatingHeader=false;
+ /** 源码输入（含调试器）立即更新表单；未闭合头部暂保留表单，不改写正在输入的源码。 */
+ function readEditorHeader(){
+  if(updatingHeader)return;
+  const fields=scriptHeaderFields(source.value);if(!fields)return;
+  form.value.name=fields.name??'';form.value.description=fields.description??'';
+  // 旧版脚本可省略分类和尺寸；显式空值才清空表单，缺失沿用当前设置。
+  if(Object.hasOwn(fields,'category'))form.value.category=fields.category;
+  if(Object.hasOwn(fields,'size')){
+   const size=fields.size,parts=size.split('x');
+   form.value.sizeH=parts[0]||'';form.value.sizeW=parts[1]||'';
+   if(/^[1-9]x[1-9]$/.test(size))form.value.size=size;
+  }
+ }
+ watch(source,readEditorHeader,{flush:'sync'});
+ /** 表单更新只写指定字段；同步标记避免回读时覆盖另一个正在输入的字段。 */
+ function writeEditorHeader(changes){
+  updatingHeader=true;
+  try{source.value=updateScriptHeader(source.value,changes);}finally{updatingHeader=false;}
+ }
+ /** 文本和分类输入共用同一回写入口。 */
+ function updateFormField(key,value){form.value[key]=value;writeEditorHeader({[key]:value});}
+ /** 提交或试用旧脚本时补齐可选配置，输入过程中不主动重写文本或移动光标。 */
+ function completeEditorHeader(){
+  const fields=scriptHeaderFields(source.value);if(!fields)return;
+  writeEditorHeader({
+   ...(!Object.hasOwn(fields,'category')?{category:form.value.category}:{}),
+   ...(!Object.hasOwn(fields,'size')?{size:form.value.sizeH+'x'+form.value.sizeW}:{}),
+  });
+ }
  const editorItem=ref(null),publishedInfo=ref(null);
  const upload=ref(null),uploadPlugin=ref(null);
  let previewTimer,specTimer,copyTimer;
@@ -277,28 +310,29 @@ export default {setup(){
   const request=++previewRequest;sourceVersion++;previewError.value='';
   try{
    const code=scriptSource(source.value),metadata=scriptMetadata(code);
-   if(!form.value.name)form.value.name=metadata.name;
-   if(!form.value.description)form.value.description=metadata.description;
    preview.value={id:'xtab-draft',name:metadata.name,description:metadata.description,type:'component',component:'xtabScript',config:{sourceScript:code,scriptEnabled:true,scriptStorage:{},scriptData:{}}};
    await nextTick();
    return request===previewRequest;
   }catch(reason){if(request===previewRequest){preview.value=null;previewError.value=reason.message;}return false;}
  }
 
+ /** 初始化创建或编辑草稿，兼容没有分类和推荐尺寸头部的旧脚本。 */
  function openCreate(item){
   measure();mode.value='create';error.value='';stopDebug();
   if(item){
    const code=item.config?.sourceScript||SCRIPT_EXAMPLE;
    let metadata={name:item.name||'自定义组件',description:item.description||''};
    try{metadata={...metadata,...scriptMetadata(code)};}catch{/* 保留桌面元信息 */}
-   form.value={name:metadata.name,description:metadata.description,category:'效率',size:item.size||'1x2',...sizeFields(item.size||'1x2')};
-   source.value=code;editorItem.value=item;
+   const fields=scriptHeaderFields(code)||{},size=fields.size||item.size||'1x2';
+   form.value={name:metadata.name,description:metadata.description,category:fields.category||'效率',size,...sizeFields(size)};
+   // 旧脚本进入编辑器时补齐表单配置，已有头部参数优先于桌面缩放尺寸。
+   source.value=updateScriptHeader(code,{name:metadata.name,description:metadata.description,category:form.value.category,size,...fields});editorItem.value=item;
    const id=item.config?.pluginId||'',known=id?mine.value.find(plugin=>plugin.id===id):null;
    publishedInfo.value=id?{id,version:known?.version||item.config?.pluginVersion||'1.0.0',published:known?!!known.published:true}:null;
   }else{
    const metadata=scriptMetadata(SCRIPT_EXAMPLE);
    form.value={name:metadata.name,description:metadata.description,category:'效率',size:'1x2',sizeW:'2',sizeH:'1'};
-   source.value=SCRIPT_EXAMPLE;editorItem.value=null;publishedInfo.value=null;
+   source.value=updateScriptHeader(SCRIPT_EXAMPLE,{category:'效率',size:'1x2'});editorItem.value=null;publishedInfo.value=null;
   }
   previewSize.value=form.value.size;preview.value=null;previewError.value='';previewLayout.value={};
   startDebug();schedulePreview();
@@ -318,7 +352,7 @@ export default {setup(){
  async function saveCurrent(publish){
   if(busy.value)return;error.value='';
   let metadata;
-  try{metadata=scriptMetadata(source.value);}catch(reason){error.value=reason.message;return;}
+  try{completeEditorHeader();metadata=scriptMetadata(source.value);}catch(reason){error.value=reason.message;return;}
   const name=(form.value.name||metadata.name).trim(),description=(form.value.description||metadata.description).trim();
   if(!name){error.value='请填写插件名称';return;}
   const size=readSizeInput(form.value);
@@ -349,7 +383,7 @@ export default {setup(){
  async function tryOnDesktop(){
   if(busy.value)return;busy.value=true;error.value='';
   try{
-   const metadata=scriptMetadata(source.value);
+   completeEditorHeader();const metadata=scriptMetadata(source.value);
    const parsed=readSizeInput(form.value);
    if(!parsed)throw Error('推荐尺寸请填写 1-9 之间的宽和高');
    form.value.size=parsed;measure();
@@ -574,7 +608,9 @@ watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.valu
 
 /** 推荐尺寸用宽、高两个输入框，中间以 × 连接；输入时同步桌面协议尺寸。 */
 function sizeInputs(state){
- const part=(key,label,placeholder)=>h('input',{type:'text',inputmode:'numeric',maxlength:2,value:state[key],'aria-label':label,placeholder,onInput:event=>{state[key]=String(event.target.value||'').replace(/\D/g,'').slice(0,2);readSizeInput(state);},onBlur:()=>{const value=Math.max(1,Math.min(9,Number(state[key])||1));state[key]=String(value);readSizeInput(state);}});
+ // 即使清空或输入越界，也同步原始宽高到头部；失焦后统一规范为 1-9。
+ const sync=()=>{readSizeInput(state);if(state===form.value)writeEditorHeader({size:state.sizeH+'x'+state.sizeW});};
+ const part=(key,label,placeholder)=>h('input',{type:'text',inputmode:'numeric',maxlength:2,value:state[key],'aria-label':label,placeholder,onInput:event=>{state[key]=String(event.target.value||'').replace(/\D/g,'').slice(0,2);sync();},onBlur:()=>{const value=Math.max(1,Math.min(9,Number(state[key])||1));state[key]=String(value);sync();}});
  return h('div',{class:'xtab-size-pair'},[part('sizeW','推荐尺寸宽','宽'),h('span',{class:'xtab-size-x','aria-hidden':'true'},'×'),part('sizeH','推荐尺寸高','高')]);
 }
 
@@ -597,9 +633,9 @@ function sizeInputs(state){
     h('div',{class:'xtab-create-left'},[
      h('aside',{class:'xtab-form-pane'},[
       h('div',{class:'xtab-pane-head'},[h('h3',null,'基本信息'),h('span',null,'4 项')]),
-      formField('插件名称',h('input',{value:form.value.name,onInput:event=>form.value.name=event.target.value,placeholder:'例如：喝水提醒'})),
-      formField('一句话简介',h('input',{value:form.value.description,onInput:event=>form.value.description=event.target.value,placeholder:'说明它能做什么'})),
-      formField('分类',h('select',{value:form.value.category,onChange:event=>form.value.category=event.target.value},CATEGORIES.map(value=>h('option',{value},value)))),
+      formField('插件名称',h('input',{value:form.value.name,onInput:event=>updateFormField('name',event.target.value),placeholder:'例如：喝水提醒'})),
+      formField('一句话简介',h('input',{value:form.value.description,onInput:event=>updateFormField('description',event.target.value),placeholder:'说明它能做什么'})),
+      formField('分类',h('select',{value:form.value.category,onChange:event=>updateFormField('category',event.target.value)},[...(!CATEGORIES.includes(form.value.category)?[h('option',{value:form.value.category},form.value.category||'请选择分类')]:[]),...CATEGORIES.map(value=>h('option',{value},value))])),
       formField('推荐尺寸',sizeInputs(form.value)),
      ]),
      h('aside',{class:'xtab-preview-pane'},[
@@ -623,6 +659,7 @@ function sizeInputs(state){
      ]),
      h('div',{class:'xtab-code-editor',title:'拖动右下角调整代码输入区高度'},[
       h('div',{class:'xtab-code-gutter','aria-hidden':'true'},[h('pre',null,lines.map((_,index)=>index+1).join('\n'))]),
+      h('div',{class:'xtab-code-colors','aria-hidden':'true'},[h('pre',{class:'xtab-code-highlight'},[...highlighted.value.map(token=>h('span',{class:'xtab-js-'+token.kind},token.text)),'\n'])]),
       h('textarea',{ref:bindCodeInput,id:'xtab-script-code','aria-label':'组件脚本代码',spellcheck:false,autocapitalize:'off',autocomplete:'off',wrap:'off',value:source.value,onInput:event=>{source.value=event.target.value;},onKeydown:event=>{if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){event.preventDefault();void runPreview();}}}),
      ]),
     ]),

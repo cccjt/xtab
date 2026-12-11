@@ -19,6 +19,34 @@ export function jsonValue(value){
  check(value);return JSON.parse(JSON.stringify(value));
 }
 export function widgetStorage(value){if(!value||typeof value!=='object'||Array.isArray(value))throw Error('组件存储必须为对象');return jsonValue(value);}
+export const SCRIPT_CATEGORIES=['效率','生活','资讯','工具','开发','娱乐'];
+// 仅识别开头完整的注释块；结束行不吞掉正文空白，便于原样保留脚本。
+const SCRIPT_HEADER=/^(\s*\/\/[^\S\r\n]*==UserScript==[^\S\r\n]*\r?\n)([\s\S]*?)(^\/\/[^\S\r\n]*==\/UserScript==[^\S\r\n]*(?=\r?$))/m;
+/** 编辑时允许空值和未完成的字段，严格校验仍交给预览与保存。 */
+export function scriptHeaderFields(value){
+ const match=SCRIPT_HEADER.exec(value);if(!match||match.index!==0)return null;
+ const fields={};
+ for(const line of match[2].split(/\r?\n/)){
+  const field=/^\s*\/\/[^\S\r\n]*@([\w-]+)(?:[^\S\r\n]+(.*))?$/.exec(line);
+  if(field&&['name','description','category','size'].includes(field[1])&&!Object.hasOwn(fields,field[1]))fields[field[1]]=(field[2]||'').trim();
+ }
+ return fields;
+}
+/** 表单只改对应头部行，保留其他指令、换行风格和全部正文。 */
+export function updateScriptHeader(value,changes){
+ const match=SCRIPT_HEADER.exec(value);if(!match||match.index!==0)return value;
+ const newline=match[1].endsWith('\r\n')?'\r\n':'\n';
+ let header=match[2];
+ for(const key of ['name','description','category','size']){
+  if(!Object.hasOwn(changes,key))continue;
+  const text=String(changes[key]??'').replace(/[\r\n\u2028\u2029]+/g,' ');
+  const pattern=new RegExp('^([\\t ]*//[\\t ]*@'+key+')(?=[\\t \\r\\n]|$)[^\\r\\n]*','gm');
+  let found=false;
+  header=header.replace(pattern,(_line,prefix)=>{found=true;return prefix+' '+text;});
+  if(!found)header+='// @'+key+' '+text+newline;
+ }
+ return match[1]+header+match[3]+value.slice(match[0].length);
+}
 /** 元信息只从源码首部提取，保证保存、预览和运行使用相同名称。 */
 export function scriptMetadata(value){
  if(typeof value!=='string')throw Error('请输入脚本');
@@ -29,12 +57,14 @@ export function scriptMetadata(value){
   if(!line.trim())continue;
   if(!/^\s*\/\//.test(line))throw Error('头部每行必须使用 // 注释');
   const field=/^\s*\/\/\s*@([\w-]+)(?:\s+(.*))?$/.exec(line);if(!field)continue;
-  const [,key,text='']=field;if(!['name','description','version','author','require'].includes(key))continue;
+  const [,key,text='']=field;if(!['name','description','version','author','require','category','size'].includes(key))continue;
   if(fields.has(key))throw Error('头部字段重复：@'+key);fields.set(key,text.trim());
  }
  if(!fields.get('name')||!fields.get('description'))throw Error('头部必须填写 @name 和 @description');
  if(fields.has('require')&&fields.get('require')!=='vue3')throw Error('@require 支持 vue3');
- return {name:fields.get('name'),description:fields.get('description'),version:fields.get('version')||'',author:fields.get('author')||'',vue:fields.has('require')};
+ if(fields.has('category')&&!SCRIPT_CATEGORIES.includes(fields.get('category')))throw Error('@category 请选择效率、生活、资讯、工具、开发或娱乐');
+ if(fields.has('size')&&!/^[1-9]x[1-9]$/.test(fields.get('size')))throw Error('@size 请填写行x列，宽高均为 1-9，例如 1x2 表示宽 2、高 1');
+ return {name:fields.get('name'),description:fields.get('description'),version:fields.get('version')||'',author:fields.get('author')||'',vue:fields.has('require'),...(fields.has('category')?{category:fields.get('category')}:{}),...(fields.has('size')?{size:fields.get('size')}:{})};
 }
 export function scriptSource(value){scriptMetadata(value);return value;}
 /** 运行 ID 和窗口来源防止旧实例继续调用宿主。 */

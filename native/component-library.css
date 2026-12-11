@@ -292,6 +292,21 @@
 /* 代码编辑器不使用焦点高亮，避免深色编辑区出现绿色或蓝色描边。 */
 .xtab-library .xtab-code-pane textarea:focus,.xtab-library .xtab-code-pane textarea:focus-visible,.xtab-code-pane:focus-within,.xtab-code-editor:focus-within{outline:none!important;box-shadow:none!important;border-color:#ffffff0d!important}
 .xtab-code-pane textarea::-webkit-scrollbar{display:none;width:0;height:0}
+/* 文本输入层与配色层共用字体和内边距，保留原生选区、输入法与撤销行为。 */
+.xtab-code-colors{position:absolute;inset:0 0 6px 42px;overflow:hidden;pointer-events:none}
+.xtab-code-highlight{margin:0;padding:12px 18px 18px 3px;font:11.5px/21px Consolas,'Courier New',monospace;white-space:pre;tab-size:2;color:#d4d4d4;min-width:100%;width:max-content;box-sizing:border-box}
+.xtab-code-pane textarea{position:relative;z-index:1;background:transparent;color:transparent;-webkit-text-fill-color:transparent;caret-color:#fff}
+.xtab-code-pane textarea::selection{background:rgba(70,130,200,.4)}
+.xtab-js-comment{color:#6a9955}
+.xtab-js-keyword{color:#c586c0}
+.xtab-js-string{color:#ce9178}
+.xtab-js-number{color:#b5cea8}
+.xtab-js-literal,.xtab-js-builtin{color:#569cd6}
+.xtab-js-function{color:#dcdcaa}
+.xtab-js-identifier,.xtab-js-property{color:#9cdcfe}
+.xtab-js-regex{color:#d16969}
+.xtab-js-operator,.xtab-js-punctuation{color:#d4d4d4}
+@media(forced-colors:active){.xtab-code-colors{display:none}.xtab-code-pane textarea{color:CanvasText;-webkit-text-fill-color:CanvasText;caret-color:CanvasText}}
 .xtab-preview-pane .xtab-pane-head{align-items:flex-start;flex-wrap:wrap;gap:6px}
 .xtab-preview-pane .xtab-pane-head h3{display:flex;align-items:center;gap:6px}
 .xtab-rec-hint{padding:1px 6px;border-radius:6px;background:#eaf4ff;color:#1476d4;font-size:9.5px;font-style:normal;white-space:nowrap}

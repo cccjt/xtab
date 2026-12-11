@@ -56,6 +56,7 @@ for (const name of [
   'script-widget.js',
   'add-dialog.js',
   'code-scrollbars.js',
+  'script-highlight.js',
   'url-icon-dialog.js',
   'url-icon-image.js',
   'settings-dialog.js',

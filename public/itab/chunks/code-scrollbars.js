@@ -6,7 +6,9 @@ export function attachCodeScrollbars(area) {
  // 滑块大小与位置按真实内容比例计算，行号始终跟随文本纵向偏移。
  function update(){
   if(destroyed)return;
-  const gutter=area.previousElementSibling?.firstElementChild;if(gutter)gutter.style.transform=`translateY(-${area.scrollTop}px)`;
+  // 行号只跟随纵轴，配色层同时跟随双轴；不依赖叠加层的兄弟节点顺序。
+  const gutter=host.querySelector('.xtab-code-gutter pre');if(gutter)gutter.style.transform=`translateY(-${area.scrollTop}px)`;
+  const highlight=host.querySelector('.xtab-code-highlight');if(highlight)highlight.style.transform=`translate(-${area.scrollLeft}px, -${area.scrollTop}px)`;
   for(const bar of bars){
    const viewport=bar.vertical?area.clientHeight:area.clientWidth,total=bar.vertical?area.scrollHeight:area.scrollWidth;
    bar.range=Math.max(0,total-viewport);bar.track.hidden=bar.range<=1;
