@@ -432,7 +432,12 @@ export default {setup(){
   if(!debugSession||mode.value!=='create'||dialogIcon.data){
    stopDebug();const data=dialogIcon.data;dialogIcon.data=null;
    if(data?.mode==='icon'){mode.value='icon';editorItem.value=data.editIcon||null;}
-   else if(data?.editCustom||data?.editScript)openCreate(data.editCustom||data.editScript);
+   else if(data?.editCustom||data?.editScript){
+    const item=data.editCustom||data.editScript;
+    // 右键入口共用 editCustom；网址图标复用添加表单，脚本组件仍进入代码编辑器。
+    if(item.component!=='xtabScript'&&(item.type==='icon'||item.type==='text'||item.customIcon)){mode.value='icon';editorItem.value=item;}
+    else openCreate(item);
+   }
    else{openStore();query.value='';category.value='全部';sourceFilter.value='all';sort.value='hot';chosenSize.value={};await loadCommunity();}
   }
   await nextTick();dialog.value?.focus();

@@ -351,6 +351,37 @@ it('网址图标仍由独立弹窗处理', async () => {
   expect(ui.nodes().some((node) => node.type === 'url-icon-dialog')).toBe(true)
 })
 
+it.each([
+  { type: 'icon' },
+  { type: 'text' },
+  { type: 'icon', customIcon: true },
+  { type: 'component', component: 'xtabScript', customIcon: true },
+])('右键编辑按真实桌面类型分流：%j', async (fields) => {
+  const ui = store()
+  await ui.boot()
+  ui.context.dialogIcon.visible = false
+  await nextTick()
+  const item = { id: 'existing', name: 'YouTube', url: 'https://www.youtube.com/', ...fields }
+  // 执行交付代码的编辑分支，覆盖右键参数到弹窗的接线，避免只测试手工拼装的 mode。
+  const source = fs.readFileSync('public/itab/chunks/homeIcon-D1cK9kkC.js', 'utf8')
+  const edit = source.match(/const E=(async\(d,r,p\)=>\{.*?)p&&p\(d,r\);/s)
+  expect(edit).not.toBeNull()
+  const context = vm.createContext({ loadModule: async () => ({ dialogIcon: ui.context.dialogIcon }) })
+  const contextClick = vm.runInContext('(' + edit![1].replaceAll('import(', 'loadModule(') + '})', context)
+  await contextClick({ key: 'edit' }, item)
+  await nextTick()
+  const dialog = ui.nodes().find((node) => node.type === 'url-icon-dialog')
+  if (fields.component === 'xtabScript') {
+    expect(dialog).toBeUndefined()
+    expect(ui.nodes().some((node) => node.type === 'textarea')).toBe(true)
+  } else {
+    expect(dialog).toBeDefined()
+    expect(dialog!.props.item).toMatchObject(item)
+    expect(ui.nodes().some((node) => node.type === 'textarea')).toBe(false)
+    expect(ui.sessions).toHaveLength(0)
+  }
+})
+
 it('设置专用弹窗禁用隐式关闭，保留原组件的 setup 和显式关闭接口', async () => {
   const setup = () => ({ handleClose() {} })
   const original = { props: { modelValue: Boolean, closeOnClickModal: { default: true } }, setup }
