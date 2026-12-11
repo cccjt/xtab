@@ -380,7 +380,7 @@
             <section class="code-pane">
               <div class="pane-head dark">
                 <div class="file-tab"><svg><use href="#i-file"/></svg>main.js</div>
-                <div class="code-actions"><button class="help-btn" data-modal-open="help"><svg><use href="#i-help"/></svg>帮助</button><button class="ai-btn"><svg><use href="#i-ai"/></svg>AI 助手</button><button>格式化</button></div>
+                <div class="code-actions"><button class="ai-btn"><svg><use href="#i-ai"/></svg>AI 助手</button><button>格式化</button><button class="help-btn" id="help-toggle">帮助<i class="help-dot"></i></button></div>
               </div>
               <div class="editor">
                 <pre class="gutter">1
@@ -439,6 +439,14 @@
     <span class="k">return</span> { cups, pct, drink };
   },
 }).<span class="fn">mount</span>(root);</code></pre>
+              </div>
+              <div class="help-popover" id="help-popover" hidden>
+                <button class="help-copy" id="copy-help" title="复制"><svg><use href="#i-copy"/></svg></button>
+                <p class="help-lead">将这段内容复制给 AI，让 AI 帮助开发。</p>
+                <p class="help-prompt">帮我开发 xTab 自定义组件，开发文档地址是：
+https://www.ycwlsoft.com/products/xtab-widget-doc
+注意：未登录用户脚本只保存在当前浏览器，已登录用户会保存在云端。
+当前调试会话：{"port":20859,"token":"4f8a2c91-6b2d-4a1e-9c3f-7d5e8a1b2c3d","origin":"chrome-extension://abcdefghijklmnopqrstuvwxyzabcdef"}</p>
               </div>
             </section>
 
@@ -631,27 +639,6 @@
   </div>
 </div>
 
-
-<!-- ============ 编辑器帮助弹窗 ============ -->
-<div class="modal masked" id="modal-help">
-  <div class="modal-card help-card">
-    <header class="modal-head">
-      <div><h2>编辑器帮助</h2><p>查看编辑器说明和上次保存的代码</p></div>
-      <button class="icon-btn" data-modal-close><svg><use href="#i-close"/></svg></button>
-    </header>
-    <div class="modal-body">
-      <div class="help-note"><svg><use href="#i-help"/></svg>脚本头部使用 <code>// ==UserScript==</code> 声明名称、描述和版本，代码在沙箱中运行。</div>
-      <div class="help-history">
-        <div class="help-history-head"><h3>之前的代码</h3><span>上次保存 12:31</span></div>
-        <pre class="help-code" id="help-code"></pre>
-      </div>
-    </div>
-    <footer class="modal-foot">
-      <button class="btn btn-ghost" data-modal-close>关闭</button>
-      <button class="btn btn-primary" id="restore-help">恢复此代码</button>
-    </footer>
-  </div>
-</div>
 
 <div class="toast" id="toast"></div>
 
