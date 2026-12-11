@@ -479,12 +479,11 @@ watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.valu
   return h('article',{class:'xtab-store-card',key:item.id,tabindex:0,onClick:()=>void openDetail(item),onKeydown:event=>{if(event.key==='Enter')void openDetail(item);}},[
    h('div',{class:'xtab-store-art'},[
     h('div',{class:'xtab-tile',style:tileStyle(sizeOf(item))},[tileContent(item,sizeOf(item))]),
-    sizeSwitch(item),
    ]),
    h('div',{class:'xtab-card-body'},[
-    h('div',{class:'xtab-store-name'},[h('h3',null,item.name),item.published===false?h('em',{class:'xtab-badge'},'草稿'):item.official?null:null]),
+    h('div',{class:'xtab-store-name'},[h('h3',null,item.name),item.published===false?h('em',{class:'xtab-badge'},'草稿'):null,sizeSwitch(item)]),
     h('p',{class:'xtab-store-desc'},item.description),
-     h('span',{class:'xtab-store-meta'},[
+    h('div',{class:'xtab-store-meta'},[
      h('span',{class:'rec'},'推荐 '+sizeLabel(item.size)),
      item.rating?h('span',null,[icon('star',12),item.rating.toFixed(1)]):h('span',null,'暂无评分'),
      item.installs?h('span',null,formatInstalls(item.installs)+' 安装'):null,
