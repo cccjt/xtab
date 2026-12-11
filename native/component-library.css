@@ -251,7 +251,9 @@
 .dark .xtab-field>span{color:#9aabc2}
 .xtab-field input,.xtab-field select{width:100%;height:32px;border:1px solid rgba(20,40,70,.09);border-radius:9px;background:rgba(255,255,255,.8);padding:0 9px;color:inherit;font-size:12px;outline:none}
 .dark .xtab-field input,.dark .xtab-field select{background:#ffffff0a;border-color:#ffffff12}
-.xtab-field input:focus,.xtab-field select:focus{border-color:#1890ff}
+/* 表单输入框不显示焦点框，聚焦与未聚焦保持同一描边。 */
+.xtab-field input:focus,.xtab-field input:focus-visible,.xtab-field select:focus,.xtab-field select:focus-visible{outline:none;box-shadow:none;border-color:rgba(20,40,70,.09)}
+.dark .xtab-field input:focus,.dark .xtab-field input:focus-visible,.dark .xtab-field select:focus,.dark .xtab-field select:focus-visible{border-color:#ffffff12}
 .xtab-field option{background:#fff;color:#182b45}
 .dark .xtab-field option{background:#1b2433;color:#e5edf8}
 /* 推荐尺寸：宽、高两个输入框并排，中间以 × 连接。 */
