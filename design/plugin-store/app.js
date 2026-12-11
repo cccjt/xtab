@@ -130,6 +130,49 @@ document.addEventListener('click', (event) => {
   toast(added ? '已从桌面移除' : '已添加到「主页」分组');
 });
 
+/* ---------- 组件预览：灰色底板 + 1×1 / 2×2 尺寸 ---------- */
+const PREVIEW_SIZES = { 天气: 2, 日历: 2, 新闻: 2, 备忘录: 1, focus: 2, github: 2, currency: 2, music: 1, water: 1, ai: 2 };
+
+/** 把卡片顶部预览包进带边距的方形组件卡，灰色预览底板由外层承担。 */
+function wrapPreviews() {
+  document.querySelectorAll('.b-art, .p-art').forEach((stage) => {
+    const card = stage.closest('.b-card, .p-card');
+    const key = card.dataset.plugin || card.dataset.name;
+    const size = PREVIEW_SIZES[key] || 2;
+    const art = [...stage.classList].find((name) => name.startsWith('art-'));
+    if (!art) return;
+
+    stage.classList.remove(art);
+    const tile = document.createElement('div');
+    tile.className = `widget-tile ${art} is-${size}x${size}`;
+    [...stage.childNodes].forEach((node) => {
+      // 精选角标留在灰色底板上，不进入组件卡。
+      if (node.nodeType === 1 && node.classList.contains('p-badge')) return;
+      tile.appendChild(node);
+    });
+
+    const switcher = document.createElement('div');
+    switcher.className = 'size-switch';
+    switcher.innerHTML = '<button type="button" data-size="1">1×1</button><button type="button" data-size="2">2×2</button>';
+    switcher.querySelector(`[data-size="${size}"]`).classList.add('is-active');
+    stage.append(tile, switcher);
+  });
+}
+
+wrapPreviews();
+
+document.addEventListener('click', (event) => {
+  const btn = event.target.closest('.size-switch button');
+  if (!btn) return;
+  event.stopPropagation();
+  const switcher = btn.parentElement;
+  const tile = switcher.parentElement.querySelector('.widget-tile');
+  const size = btn.dataset.size;
+  switcher.querySelectorAll('button').forEach((item) => item.classList.toggle('is-active', item === btn));
+  tile.classList.toggle('is-1x1', size === '1');
+  tile.classList.toggle('is-2x2', size === '2');
+});
+
 /* ---------- 详情 ---------- */
 const detailName = document.getElementById('detail-name');
 const detailDesc = document.getElementById('detail-desc');
@@ -140,7 +183,7 @@ let currentPlugin = 'focus';
 
 document.querySelectorAll('.p-card').forEach((card) => {
   card.addEventListener('click', (event) => {
-    if (event.target.closest('.add-btn')) return;
+    if (event.target.closest('.add-btn') || event.target.closest('.size-switch')) return;
     const { name, desc, author, version, cat, icon, tint } = card.dataset;
     currentPlugin = card.dataset.plugin;
 
@@ -281,6 +324,16 @@ function sortPlugins(kind) {
 }
 
 sortSelect?.addEventListener('change', () => sortPlugins(sortSelect.value));
+
+const previewCard = document.querySelector('.create-preview .preview-card');
+document.querySelectorAll('#preview-size button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const size = btn.dataset.size;
+    document.querySelectorAll('#preview-size button').forEach((item) => item.classList.toggle('is-active', item === btn));
+    previewCard.classList.toggle('is-1x1', size === '1');
+    previewCard.classList.toggle('is-2x2', size === '2');
+  });
+});
 
 /* ---------- 分享与导入 ---------- */
 document.getElementById('copy-link')?.addEventListener('click', async () => {

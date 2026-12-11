@@ -6187,3 +6187,519 @@ body.is-closed .reopen {
 .mkt-content .shot-row {
   margin-top: 28px;
 }
+
+/* ============================================================
+   组件预览：灰色底板 + 有边距的方形组件卡，支持 1×1 / 2×2
+   ============================================================ */
+
+.b-art,
+.p-art {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  background: #eef1f5;
+  overflow: hidden;
+}
+
+[data-theme='dark'] .b-art,
+[data-theme='dark'] .p-art {
+  background: #1b2433;
+}
+
+.b-art {
+  height: 132px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.p-art {
+  height: 116px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.widget-tile {
+  position: relative;
+  flex: none;
+  width: 108px;
+  height: 108px;
+  padding: 10px;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 8px 20px rgba(22, 45, 76, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  transition: width 0.18s ease, height 0.18s ease, padding 0.18s ease;
+}
+
+.p-art .widget-tile {
+  width: 96px;
+  height: 96px;
+  padding: 9px;
+  border-radius: 13px;
+}
+
+.widget-tile.is-1x1 {
+  width: 76px;
+  height: 76px;
+  padding: 7px;
+  border-radius: 11px;
+}
+
+.p-art .widget-tile.is-1x1 {
+  width: 70px;
+  height: 70px;
+  padding: 6px;
+}
+
+/* 尺寸切换放在灰色底板上，不进入组件卡 */
+.size-switch {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 4;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(22, 45, 76, 0.08);
+  backdrop-filter: blur(4px);
+}
+
+[data-theme='dark'] .size-switch {
+  background: rgba(22, 32, 48, 0.86);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.size-switch button {
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 7.5px;
+  color: #7d8a9c;
+  line-height: 16px;
+}
+
+.size-switch button.is-active {
+  color: #1476d4;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(20, 40, 70, 0.16);
+}
+
+[data-theme='dark'] .size-switch button.is-active {
+  color: #8cc3ff;
+  background: #26344a;
+}
+
+.p-art .p-badge {
+  left: 9px;
+  right: auto;
+  top: 9px;
+  z-index: 3;
+}
+
+/* 天气 */
+.widget-tile.art-weather .aw-main {
+  margin-top: 8px;
+}
+
+.widget-tile.art-weather .aw-main b {
+  font-size: 26px;
+}
+
+.widget-tile.art-weather .aw-days {
+  display: none;
+}
+
+.widget-tile.art-weather .aw-top {
+  font-size: 8px;
+}
+
+.widget-tile.art-weather.is-1x1 .aw-top span:last-child,
+.widget-tile.art-weather.is-1x1 .aw-main span {
+  display: none;
+}
+
+.widget-tile.art-weather.is-1x1 .aw-main {
+  margin-top: 6px;
+}
+
+.widget-tile.art-weather.is-1x1 .aw-main b {
+  font-size: 20px;
+}
+
+/* 日历 */
+.widget-tile.art-cal .ac-main b {
+  font-size: 24px;
+}
+
+.widget-tile.art-cal .ac-main span {
+  font-size: 7px;
+}
+
+.widget-tile.art-cal.is-1x1 .ac-grid {
+  display: none;
+}
+
+/* 新闻 */
+.widget-tile.art-news ol {
+  margin-top: 6px;
+  gap: 4px;
+}
+
+.widget-tile.art-news li {
+  font-size: 8px;
+  gap: 4px;
+}
+
+.widget-tile.art-news.is-1x1 li:nth-child(3) {
+  display: none;
+}
+
+/* 备忘录 */
+.widget-tile.art-notes .note-paper {
+  padding: 7px;
+  transform: none;
+}
+
+.widget-tile.art-notes .note-paper p {
+  margin: 5px 0;
+  height: auto;
+  font-size: 8.5px;
+}
+
+.widget-tile.art-notes.is-1x1 .note-paper i,
+.widget-tile.art-notes.is-1x1 .note-paper small {
+  display: none;
+}
+
+/* 番茄专注 */
+.widget-tile .ring-sm {
+  width: 66px;
+  height: 66px;
+  margin: 0;
+}
+
+.widget-tile .ring-sm b {
+  font-size: 14px;
+}
+
+.widget-tile .ring-sm small {
+  font-size: 6.5px;
+}
+
+.widget-tile.is-1x1 .ring-sm {
+  width: 48px;
+  height: 48px;
+}
+
+.widget-tile.is-1x1 .ring-sm b {
+  font-size: 11px;
+}
+
+.widget-tile.is-1x1 .ring-sm small {
+  display: none;
+}
+
+/* GitHub */
+.widget-tile.art-github {
+  gap: 5px;
+  padding: 9px;
+}
+
+.widget-tile.art-github .gh-row {
+  font-size: 8px;
+  gap: 5px;
+}
+
+.widget-tile.art-github.is-1x1 .gh-row:nth-child(3) {
+  display: none;
+}
+
+/* 汇率 */
+.widget-tile.art-currency {
+  gap: 5px;
+  padding: 9px;
+}
+
+.widget-tile.art-currency .cur-row span {
+  width: auto;
+  font-size: 7.5px;
+}
+
+.widget-tile.art-currency .cur-row b {
+  font-size: 9px;
+}
+
+.widget-tile.art-currency .cur-row em {
+  display: none;
+}
+
+.widget-tile.art-currency.is-1x1 .cur-row:nth-child(3) {
+  display: none;
+}
+
+/* 音乐：方形卡片改为纵向排列 */
+.widget-tile.art-music {
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  padding: 9px;
+}
+
+.widget-tile.art-music .mu-cover {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+
+.widget-tile.art-music .mu-cover svg {
+  width: 14px;
+  height: 14px;
+}
+
+.widget-tile.art-music .mu-info {
+  width: 100%;
+  text-align: center;
+}
+
+.widget-tile.art-music .mu-info b {
+  font-size: 8px;
+}
+
+.widget-tile.art-music .mu-info span {
+  font-size: 6.5px;
+}
+
+.widget-tile.art-music .mu-bar {
+  margin-top: 3px;
+}
+
+.widget-tile.art-music .mu-ctrl {
+  display: none;
+}
+
+.widget-tile.art-music.is-1x1 .mu-info {
+  display: none;
+}
+
+.widget-tile.art-music.is-1x1 .mu-cover {
+  width: 38px;
+  height: 38px;
+}
+
+/* 喝水 */
+.widget-tile.art-water {
+  padding: 8px;
+  gap: 3px;
+}
+
+.widget-tile.art-water .water-drops {
+  gap: 2px;
+}
+
+.widget-tile.art-water .water-drops i {
+  width: 6px;
+  height: 8px;
+}
+
+.widget-tile.art-water b {
+  font-size: 12px;
+}
+
+.widget-tile.art-water > span {
+  font-size: 7px;
+}
+
+.widget-tile.art-water.is-1x1 > span {
+  display: none;
+}
+
+.widget-tile.art-water.is-1x1 .water-drops {
+  gap: 1px;
+}
+
+.widget-tile.art-water.is-1x1 .water-drops i {
+  width: 5px;
+  height: 7px;
+}
+
+/* AI */
+.widget-tile.art-ai {
+  padding: 9px;
+  gap: 4px;
+}
+
+.widget-tile.art-ai .ai-msg {
+  font-size: 7.5px;
+  padding: 4px 6px;
+}
+
+.widget-tile.art-ai.is-1x1 .ai-right,
+.widget-tile.art-ai.is-1x1 .ai-typing {
+  display: none;
+}
+
+/* 创建页预览：同样的灰色底板 + 方形组件卡 */
+.create-preview .preview-stage.compact {
+  height: 186px;
+  background: #eef1f5;
+  background-image: none;
+  padding: 10px;
+}
+
+[data-theme='dark'] .create-preview .preview-stage.compact {
+  background: #1b2433;
+}
+
+.create-preview .preview-card {
+  width: 148px;
+  height: 148px;
+  padding: 10px;
+  gap: 5px;
+  border-radius: 16px;
+}
+
+.create-preview .preview-card.is-1x1 {
+  width: 106px;
+  height: 106px;
+  padding: 8px;
+}
+
+.create-preview .preview-card.is-1x1 .pv-sub {
+  display: none;
+}
+
+.create-preview .preview-card .pv-title {
+  font-size: 8.5px;
+}
+
+.create-preview .preview-card .pv-drops {
+  margin-top: 10px;
+}
+
+.create-preview .preview-card .pv-num {
+  font-size: 18px;
+}
+
+.create-preview .preview-card.is-1x1 .pv-num {
+  font-size: 14px;
+}
+
+.size-toggle {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.size-toggle button {
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 5px;
+  font-size: 9px;
+  color: var(--muted);
+}
+
+.size-toggle button.is-active {
+  color: var(--accent);
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(20, 40, 70, 0.12);
+}
+
+/* 详情大图：改为灰色底板 */
+.mkt-content .detail-art {
+  background: #eef1f5;
+  border-color: #e2e9f2;
+}
+
+[data-theme='dark'] .mkt-content .detail-art {
+  background: #1b2433;
+  border-color: #2a374b;
+}
+
+.size-tag {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  font-size: 8px;
+  color: #7d8a9c;
+  background: rgba(255, 255, 255, 0.75);
+  border: 1px solid rgba(22, 45, 76, 0.08);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+
+/* 灰色底板再明确一点，组件卡边界更清楚 */
+.b-art,
+.p-art {
+  background: #e7ebf0;
+}
+
+[data-theme='dark'] .b-art,
+[data-theme='dark'] .p-art {
+  background: #1a2331;
+}
+
+/* 天气方形卡：温度与高低温竖排，避免横向挤压 */
+.widget-tile.art-weather .aw-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+}
+
+.widget-tile.art-weather .aw-main span {
+  font-size: 6.5px;
+  white-space: nowrap;
+}
+
+/* 1×1 备忘录限制正文行数，避免文字被卡片裁掉 */
+.widget-tile.art-notes .note-paper p {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.widget-tile.art-notes.is-1x1 .note-paper p {
+  -webkit-line-clamp: 2;
+}
+
+/* 预览卡内部做轻度减法，方形小卡里文字不再互相挤压 */
+.widget-tile.art-news .an-top em,
+.widget-tile.art-news li i {
+  display: none;
+}
+
+.widget-tile.art-news li b {
+  width: 11px;
+  height: 11px;
+  font-size: 6.5px;
+}
+
+.widget-tile.art-github .gh-row em {
+  display: none;
+}
+
+/* 尺寸切换的选中态更明确 */
+.size-switch {
+  background: #fff;
+}
+
+.size-switch button.is-active {
+  color: #1476d4;
+  background: #e8f3ff;
+  font-weight: 600;
+  box-shadow: none;
+}
+
+[data-theme='dark'] .size-switch {
+  background: #202b3c;
+}
+
+[data-theme='dark'] .size-switch button.is-active {
+  color: #8cc3ff;
+  background: rgba(58, 160, 255, 0.2);
+}
