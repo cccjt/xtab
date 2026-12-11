@@ -6,9 +6,9 @@
 <title>xTab 插件商城 · 交互设计稿</title>
 <link rel="stylesheet" href="./style.css" />
 </head>
-<body data-view="store" data-modal="">
+<body data-page="store" data-modal="">
 
-<!-- 图标库：全部为内联 SVG，避免原型依赖外部资源 -->
+<!-- 图标库：全部内联 SVG，原型不依赖外部资源 -->
 <svg class="sprite" aria-hidden="true">
   <symbol id="i-logo" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2.4"/><rect x="13" y="3" width="8" height="8" rx="2.4"/><rect x="3" y="13" width="8" height="8" rx="2.4"/><rect x="13" y="13" width="8" height="8" rx="2.4"/></symbol>
   <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m16 8-2.2 5.8L8 16l2.2-5.8L16 8Z"/></symbol>
@@ -39,131 +39,74 @@
   <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></symbol>
   <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-6M22 20H2"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></symbol>
-  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M18.8 5.2l-1.6 1.6M6.8 17.2l-1.6 1.6"/></symbol>
-  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.4A8.5 8.5 0 0 1 9.6 4 8.5 8.5 0 1 0 20 14.4Z"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13.5a4 4 0 0 0 5.7 0l2.8-2.8a4 4 0 0 0-5.7-5.7l-1.6 1.6"/><path d="M14 10.5a4 4 0 0 0-5.7 0l-2.8 2.8a4 4 0 0 0 5.7 5.7l1.6-1.6"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4H6.5A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></symbol>
   <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></symbol>
-  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 13.5a7.8 7.8 0 0 0 0-3l1.6-1.2-1.7-3-1.9.8a7.7 7.7 0 0 0-2.6-1.5L14.5 3h-5l-.3 2.6A7.7 7.7 0 0 0 6.6 7L4.7 6.3l-1.7 3 1.6 1.2a7.8 7.8 0 0 0 0 3l-1.6 1.2 1.7 3 1.9-.8a7.7 7.7 0 0 0 2.6 1.5l.3 2.6h5l.3-2.6a7.7 7.7 0 0 0 2.6-1.5l1.9.8 1.7-3-1.6-1.2Z"/></symbol>
-  <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-8 8"/><path d="M18 14v4.5A1.5 1.5 0 0 1 16.5 20h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/></symbol>
-  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-9.4A4.1 4.1 0 0 1 12 7.4a4.1 4.1 0 0 1 7.5 3.2C19.5 15.4 12 20 12 20Z"/></symbol>
-  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 5.2a3.4 3.4 0 0 1 0 6.6M18 14.6a6 6 0 0 1 3.5 5.4"/></symbol>
-  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 1.8"/></symbol>
-  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></symbol>
-  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.7-4M4 13a8 8 0 0 0 14.7 4"/><path d="M20 4v7h-7M4 20v-7h7"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="m9 6 9 6-9 6V6Z"/></symbol>
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4l10-10-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8.5 10V7.5a3.5 3.5 0 0 1 7 0V10"/></symbol>
-  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.7-4M4 13a8 8 0 0 0 14.7 4"/><path d="M20 4v7h-7M4 20v-7h7"/></symbol>
-  <symbol id="i-play" viewBox="0 0 24 24"><path d="m9 6 9 6-9 6V6Z"/></symbol>
-  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v7.5A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-10Z"/></symbol>
-  <symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M9.5 4.5a2 2 0 1 1 4 0V6h3.5a1.5 1.5 0 0 1 1.5 1.5V11h1.5a2 2 0 1 1 0 4H18v3.5a1.5 1.5 0 0 1-1.5 1.5H13v-1.5a2 2 0 1 0-4 0V20H5.5A1.5 1.5 0 0 1 4 18.5V15h1.5a2 2 0 1 0 0-4H4V7.5A1.5 1.5 0 0 1 5.5 6h4V4.5Z"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-8 8"/><path d="M18 14v4.5A1.5 1.5 0 0 1 16.5 20h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/></symbol>
 </svg>
 
 <div class="backdrop" aria-hidden="true"></div>
 
-<!-- ============ 全屏插件商城 ============ -->
-<div class="app" id="app">
-  <aside class="side">
-    <div class="brand">
-      <span class="brand-mark"><svg><use href="#i-logo"/></svg></span>
-      <span class="brand-text"><strong>xTab</strong><small>插件商城</small></span>
-      <span class="brand-beta">BETA</span>
-    </div>
+<!-- 关闭弹窗后的桌面入口，用来体现「这是新标签页里的一个内置弹窗」 -->
+<button class="reopen" id="reopen">
+  <span class="reopen-mark"><svg><use href="#i-logo"/></svg></span>
+  <span><b>打开插件商城</b><small>xTab · 内置插件页</small></span>
+  <svg class="reopen-arrow"><use href="#i-arrow"/></svg>
+</button>
 
-    <nav class="side-nav">
-      <button class="side-item is-active" data-nav="store"><svg><use href="#i-compass"/></svg><span>发现</span></button>
-      <button class="side-item" data-scroll="builtin"><svg><use href="#i-grid"/></svg><span>内置组件</span><em>4</em></button>
-      <button class="side-item" data-scroll="community"><svg><use href="#i-spark"/></svg><span>社区精选</span></button>
-      <button class="side-item" data-nav="library"><svg><use href="#i-box"/></svg><span>我的插件</span><em class="dot">3</em></button>
-    </nav>
+<div class="mkt-layer" id="mkt-layer">
+  <section class="mkt-dialog" role="dialog" aria-label="插件商城" id="mkt-dialog">
 
-    <div class="side-label"><span>分类</span><button class="side-mini" title="筛选"><svg><use href="#i-filter"/></svg></button></div>
-    <div class="side-cats">
-      <button class="cat is-active" data-cat="全部">全部</button>
-      <button class="cat" data-cat="效率">效率</button>
-      <button class="cat" data-cat="生活">生活</button>
-      <button class="cat" data-cat="资讯">资讯</button>
-      <button class="cat" data-cat="工具">工具</button>
-      <button class="cat" data-cat="开发">开发</button>
-      <button class="cat" data-cat="娱乐">娱乐</button>
-    </div>
-
-    <div class="side-spacer"></div>
-
-    <div class="side-actions">
-      <button class="btn btn-primary btn-block" data-nav="create"><svg><use href="#i-plus"/></svg>创建插件</button>
-      <button class="btn btn-ghost btn-block" data-nav="upload"><svg><use href="#i-upload"/></svg>上传插件包</button>
-    </div>
-
-    <button class="account">
-      <span class="avatar avatar-sm">云</span>
-      <span class="account-text"><strong>云创未来</strong><small><i class="live-dot"></i>已登录</small></span>
-      <svg class="account-more"><use href="#i-chevron"/></svg>
-    </button>
-  </aside>
-
-  <div class="main">
-    <header class="topbar">
-      <label class="search">
+    <header class="mkt-head">
+      <button class="mkt-back" id="back-btn" title="返回商城"><svg><use href="#i-back"/></svg></button>
+      <div class="mkt-brand">
+        <span class="brand-mark"><svg><use href="#i-logo"/></svg></span>
+        <div class="mkt-title">
+          <h1 id="mkt-title">插件商城</h1>
+          <p id="mkt-sub">4 个内置组件 · 128 个社区插件</p>
+        </div>
+      </div>
+      <label class="mkt-search" id="mkt-search">
         <svg><use href="#i-search"/></svg>
         <input id="search-input" type="search" placeholder="搜索插件、作者或功能" autocomplete="off" />
         <kbd>⌘ K</kbd>
       </label>
-
-      <div class="sort" id="sort-group">
-        <button class="is-active" data-sort="hot">最热</button>
-        <button data-sort="new">最新</button>
-        <button data-sort="rating">高分</button>
-      </div>
-
-      <div class="top-actions">
-        <button class="icon-btn" id="import-btn" title="通过分享链接安装"><svg><use href="#i-link"/></svg></button>
-        <button class="icon-btn" id="theme-btn" title="切换深浅色"><svg><use href="#i-moon"/></svg></button>
-        <span class="top-divider"></span>
-        <button class="avatar avatar-top" title="账号">云</button>
+      <div class="mkt-head-actions">
+        <button class="icon-btn" id="import-btn" title="通过分享链接导入"><svg><use href="#i-link"/></svg></button>
+        <span class="avatar">云</span>
+        <button class="icon-btn close" id="close-btn" title="关闭"><svg><use href="#i-close"/></svg></button>
       </div>
     </header>
 
-    <div class="viewport" id="viewport">
+    <div class="mkt-filters" id="mkt-filters">
+      <div class="fchips" role="tablist" aria-label="插件分类">
+        <button class="fchip is-active" data-cat="全部">全部</button>
+        <button class="fchip" data-cat="内置">内置 <em>4</em></button>
+        <button class="fchip" data-cat="效率">效率</button>
+        <button class="fchip" data-cat="生活">生活</button>
+        <button class="fchip" data-cat="资讯">资讯</button>
+        <button class="fchip" data-cat="工具">工具</button>
+        <button class="fchip" data-cat="开发">开发</button>
+        <button class="fchip" data-cat="娱乐">娱乐</button>
+      </div>
+      <div class="filters-right">
+        <button class="fchip action" data-nav="library"><svg><use href="#i-box"/></svg>我的插件 <em>3</em></button>
+        <label class="sort-select"><svg><use href="#i-chart"/></svg><select id="sort-select"><option value="hot">最热</option><option value="new">最新</option><option value="rating">高分</option></select></label>
+      </div>
+    </div>
+
+    <div class="mkt-body" id="mkt-body">
 
       <!-- ---------- 商城首页 ---------- -->
-      <section class="view view-store" data-page="store">
-        <div class="page">
-          <section class="hero">
-            <div class="hero-copy">
-              <span class="eyebrow">PLUGIN STORE</span>
-              <h1>让新标签页，长成<br />你喜欢的样子</h1>
-              <p>天气、日历、新闻、备忘录已经内置。更多小工具来自社区，也可以由你亲手做出来。</p>
-              <div class="hero-actions">
-                <button class="btn btn-light" data-scroll="community">浏览社区插件<svg><use href="#i-arrow"/></svg></button>
-                <button class="btn btn-on-dark" data-nav="create"><svg><use href="#i-code"/></svg>创建我的插件</button>
-              </div>
-              <div class="hero-meta">
-                <span><b>24</b> 个新插件上架</span>
-                <i></i>
-                <span><b>1,286</b> 位创作者</span>
-                <i></i>
-                <span>全部代码在沙箱中运行</span>
-              </div>
-            </div>
-            <div class="hero-art" aria-hidden="true">
-              <div class="float-card fc-main">
-                <div class="fc-head"><span class="live-dot"></span>专注中 · 番茄专注</div>
-                <div class="ring"><span><b>18:42</b><small>剩余时间</small></span></div>
-                <div class="fc-foot"><span>今日第 3 个番茄</span><b>目标 8 个</b></div>
-              </div>
-              <div class="float-card fc-note">
-                <div class="note-bar"></div>
-                <b>备忘录</b>
-                <p>周五前整理好插件商城的验收清单</p>
-              </div>
-              <div class="float-chip"><svg><use href="#i-shield"/></svg>已通过签名校验</div>
-            </div>
-          </section>
-
-          <section class="section" id="section-builtin">
+      <section class="mkt-view" data-page="store">
+        <div class="mkt-content">
+          <section class="section first" id="section-builtin">
             <div class="section-head">
               <div>
                 <h2>内置组件 <span class="count">4</span></h2>
@@ -239,89 +182,43 @@
                 <h2>社区精选 <span class="count">6</span></h2>
                 <p>由创作者上传并审核通过，安装后离线可用</p>
               </div>
-              <button class="link-btn">查看全部<svg><use href="#i-arrow"/></svg></button>
+              <button class="link-btn" data-nav="library">我的插件<svg><use href="#i-arrow"/></svg></button>
             </div>
 
             <div class="plugin-grid" id="plugin-grid">
               <article class="p-card" data-plugin="focus" data-name="番茄专注" data-desc="用番茄工作法管理专注时间，自动记录每日节奏。" data-author="阿澈" data-rating="4.9" data-installs="32000" data-version="1.4.2" data-cat="效率" data-icon="i-timer" data-tint="orange">
-                <div class="p-art art-focus">
-                  <div class="ring ring-sm"><span><b>12:34</b><small>专注中</small></span></div>
-                  <span class="p-badge">精选</span>
-                </div>
-                <div class="p-body">
-                  <div class="p-title"><span class="p-icon tint-orange"><svg><use href="#i-timer"/></svg></span><h3>番茄专注</h3><em class="p-new">NEW</em></div>
-                  <p>用番茄工作法管理专注时间，自动记录每日节奏。</p>
-                  <div class="p-meta"><span><svg class="star"><use href="#i-star"/></svg>4.9</span><span>3.2 万安装</span><span>v1.4.2</span></div>
-                </div>
-                <div class="p-foot"><span class="by"><i class="avatar avatar-xs">澈</i>阿澈</span><button class="btn btn-soft add-btn">安装</button></div>
+                <div class="p-art art-focus"><div class="ring ring-sm"><span><b>12:34</b><small>专注中</small></span></div><span class="p-badge">精选</span></div>
+                <div class="p-body"><div class="p-title"><span class="p-icon tint-orange"><svg><use href="#i-timer"/></svg></span><h3>番茄专注</h3><em class="p-new">NEW</em></div><p>用番茄工作法管理专注时间，自动记录每日节奏。</p><div class="p-meta"><span><svg class="star"><use href="#i-star"/></svg>4.9</span><span>3.2 万安装</span><span>v1.4.2</span></div></div>
+                <div class="p-foot"><span class="by"><i class="avatar avatar-xs">澈</i>阿澈</span><button class="btn btn-soft add-btn" data-added="true">已添加</button></div>
               </article>
 
               <article class="p-card" data-plugin="github" data-name="GitHub 趋势" data-desc="每天更新热门仓库，按语言和方向筛选。" data-author="Neo" data-rating="4.8" data-installs="28000" data-version="2.0.1" data-cat="开发" data-icon="i-code" data-tint="slate">
-                <div class="p-art art-github">
-                  <div class="gh-row"><b>01</b><span>vitejs/vite</span><em>+1.2k</em></div>
-                  <div class="gh-row"><b>02</b><span>vuejs/core</span><em>+986</em></div>
-                  <div class="gh-row"><b>03</b><span>deepseek-ai/…</span><em>+744</em></div>
-                </div>
-                <div class="p-body">
-                  <div class="p-title"><span class="p-icon tint-slate"><svg><use href="#i-code"/></svg></span><h3>GitHub 趋势</h3></div>
-                  <p>每天更新热门仓库，按语言和方向筛选。</p>
-                  <div class="p-meta"><span><svg class="star"><use href="#i-star"/></svg>4.8</span><span>2.8 万安装</span><span>v2.0.1</span></div>
-                </div>
+                <div class="p-art art-github"><div class="gh-row"><b>01</b><span>vitejs/vite</span><em>+1.2k</em></div><div class="gh-row"><b>02</b><span>vuejs/core</span><em>+986</em></div><div class="gh-row"><b>03</b><span>deepseek-ai/…</span><em>+744</em></div></div>
+                <div class="p-body"><div class="p-title"><span class="p-icon tint-slate"><svg><use href="#i-code"/></svg></span><h3>GitHub 趋势</h3></div><p>每天更新热门仓库，按语言和方向筛选。</p><div class="p-meta"><span><svg class="star"><use href="#i-star"/></svg>4.8</span><span>2.8 万安装</span><span>v2.0.1</span></div></div>
                 <div class="p-foot"><span class="by"><i class="avatar avatar-xs">N</i>Neo</span><button class="btn btn-soft add-btn">安装</button></div>
               </article>
 
               <article class="p-card" data-plugin="currency" data-name="汇率速览" data-desc="常用货币实时换算，支持自定义基准币种。" data-author="小满" data-rating="4.7" data-installs="19000" data-version="1.2.0" data-cat="工具" data-icon="i-coin" data-tint="green">
-                <div class="p-art art-currency">
-                  <div class="cur-row"><span>USD / CNY</span><b>7.1210</b><em class="up">+0.12%</em></div>
-                  <div class="cur-row"><span>EUR / CNY</span><b>7.8604</b><em class="down">-0.04%</em></div>
-                  <div class="cur-row"><span>JPY / CNY</span><b>0.0471</b><em class="up">+0.08%</em></div>
-                </div>
-                <div class="p-body">
-                  <div class="p-title"><span class="p-icon tint-green"><svg><use href="#i-coin"/></svg></span><h3>汇率速览</h3><em class="p-new">更新</em></div>
-                  <p>常用货币实时换算，支持自定义基准币种。</p>
-                  <div class="p-meta"><span><svg class="star"><use href="#i-star"/></svg>4.7</span><span>1.9 万安装</span><span>v1.2.0</span></div>
-                </div>
+                <div class="p-art art-currency"><div class="cur-row"><span>USD / CNY</span><b>7.1210</b><em class="up">+0.12%</em></div><div class="cur-row"><span>EUR / CNY</span><b>7.8604</b><em class="down">-0.04%</em></div><div class="cur-row"><span>JPY / CNY</span><b>0.0471</b><em class="up">+0.08%</em></div></div>
+                <div class="p-body"><div class="p-title"><span class="p-icon tint-green"><svg><use href="#i-coin"/></svg></span><h3>汇率速览</h3><em class="p-new">更新</em></div><p>常用货币实时换算，支持自定义基准币种。</p><div class="p-meta"><span><svg class="star"><use href="#i-star"/></svg>4.7</span><span>1.9 万安装</span><span>v1.2.0</span></div></div>
                 <div class="p-foot"><span class="by"><i class="avatar avatar-xs">满</i>小满</span><button class="btn btn-soft add-btn">安装</button></div>
               </article>
 
               <article class="p-card" data-plugin="music" data-name="音乐控制" data-desc="控制正在播放的音乐，卡片上显示封面与进度。" data-author="Luna" data-rating="4.6" data-installs="15000" data-version="1.1.6" data-cat="娱乐" data-icon="i-music" data-tint="purple">
-                <div class="p-art art-music">
-                  <div class="mu-cover"><svg><use href="#i-music"/></svg></div>
-                  <div class="mu-info"><b>Midnight City</b><span>M83</span><div class="mu-bar"><i></i></div></div>
-                  <div class="mu-ctrl"><svg><use href="#i-play"/></svg></div>
-                </div>
-                <div class="p-body">
-                  <div class="p-title"><span class="p-icon tint-purple"><svg><use href="#i-music"/></svg></span><h3>音乐控制</h3></div>
-                  <p>控制正在播放的音乐，卡片上显示封面与进度。</p>
-                  <div class="p-meta"><span><svg class="star"><use href="#i-star"/></svg>4.6</span><span>1.5 万安装</span><span>v1.1.6</span></div>
-                </div>
+                <div class="p-art art-music"><div class="mu-cover"><svg><use href="#i-music"/></svg></div><div class="mu-info"><b>Midnight City</b><span>M83</span><div class="mu-bar"><i></i></div></div><div class="mu-ctrl"><svg><use href="#i-play"/></svg></div></div>
+                <div class="p-body"><div class="p-title"><span class="p-icon tint-purple"><svg><use href="#i-music"/></svg></span><h3>音乐控制</h3></div><p>控制正在播放的音乐，卡片上显示封面与进度。</p><div class="p-meta"><span><svg class="star"><use href="#i-star"/></svg>4.6</span><span>1.5 万安装</span><span>v1.1.6</span></div></div>
                 <div class="p-foot"><span class="by"><i class="avatar avatar-xs">L</i>Luna</span><button class="btn btn-soft add-btn">安装</button></div>
               </article>
 
               <article class="p-card" data-plugin="water" data-name="喝水提醒" data-desc="按你的作息提醒喝水，记录每天八杯水的进度。" data-author="木木" data-rating="4.9" data-installs="9800" data-version="1.0.0" data-cat="生活" data-icon="i-drop" data-tint="cyan">
-                <div class="p-art art-water">
-                  <div class="water-drops"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div>
-                  <b>5 / 8 杯</b><span>今天已喝 1,250 ml</span>
-                </div>
-                <div class="p-body">
-                  <div class="p-title"><span class="p-icon tint-cyan"><svg><use href="#i-drop"/></svg></span><h3>喝水提醒</h3><em class="p-new">NEW</em></div>
-                  <p>按你的作息提醒喝水，记录每天八杯水的进度。</p>
-                  <div class="p-meta"><span><svg class="star"><use href="#i-star"/></svg>4.9</span><span>9,800 安装</span><span>v1.0.0</span></div>
-                </div>
+                <div class="p-art art-water"><div class="water-drops"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div><b>5 / 8 杯</b><span>今天已喝 1,250 ml</span></div>
+                <div class="p-body"><div class="p-title"><span class="p-icon tint-cyan"><svg><use href="#i-drop"/></svg></span><h3>喝水提醒</h3><em class="p-new">NEW</em></div><p>按你的作息提醒喝水，记录每天八杯水的进度。</p><div class="p-meta"><span><svg class="star"><use href="#i-star"/></svg>4.9</span><span>9,800 安装</span><span>v1.0.0</span></div></div>
                 <div class="p-foot"><span class="by"><i class="avatar avatar-xs">木</i>木木</span><button class="btn btn-soft add-btn">安装</button></div>
               </article>
 
               <article class="p-card" data-plugin="ai" data-name="AI 周报" data-desc="把本周的待办和笔记整理成一封周报，周一自动生成。" data-author="云创未来" data-rating="4.8" data-installs="7600" data-version="0.9.3" data-cat="效率" data-icon="i-ai" data-tint="blue">
-                <div class="p-art art-ai">
-                  <div class="ai-msg ai-left">本周完成了 12 项任务</div>
-                  <div class="ai-msg ai-right">帮我写一段总结</div>
-                  <div class="ai-typing"><i></i><i></i><i></i></div>
-                </div>
-                <div class="p-body">
-                  <div class="p-title"><span class="p-icon tint-blue"><svg><use href="#i-ai"/></svg></span><h3>AI 周报</h3><em class="p-new">官方</em></div>
-                  <p>把本周的待办和笔记整理成一封周报，周一自动生成。</p>
-                  <div class="p-meta"><span><svg class="star"><use href="#i-star"/></svg>4.8</span><span>7,600 安装</span><span>v0.9.3</span></div>
-                </div>
+                <div class="p-art art-ai"><div class="ai-msg ai-left">本周完成了 12 项任务</div><div class="ai-msg ai-right">帮我写一段总结</div><div class="ai-typing"><i></i><i></i><i></i></div></div>
+                <div class="p-body"><div class="p-title"><span class="p-icon tint-blue"><svg><use href="#i-ai"/></svg></span><h3>AI 周报</h3><em class="p-new">官方</em></div><p>把本周的待办和笔记整理成一封周报，周一自动生成。</p><div class="p-meta"><span><svg class="star"><use href="#i-star"/></svg>4.8</span><span>7,600 安装</span><span>v0.9.3</span></div></div>
                 <div class="p-foot"><span class="by"><i class="avatar avatar-xs">云</i>云创未来</span><button class="btn btn-soft add-btn">安装</button></div>
               </article>
             </div>
@@ -334,33 +231,18 @@
             </div>
           </section>
 
-          <section class="creator-banner">
-            <div class="cb-copy">
-              <span class="eyebrow">CREATOR</span>
-              <h3>把你的小工具，分享给十万个新标签页</h3>
-              <p>支持单文件脚本，也支持带资源的 zip 插件包。代码在沙箱中运行，权限与数据由你声明。</p>
-            </div>
-            <div class="cb-actions">
-              <button class="btn btn-light" data-nav="create"><svg><use href="#i-code"/></svg>创建插件</button>
-              <button class="btn btn-on-dark" data-nav="upload"><svg><use href="#i-upload"/></svg>上传 zip</button>
-            </div>
-          </section>
         </div>
       </section>
 
       <!-- ---------- 我的插件 ---------- -->
-      <section class="view view-library" data-page="library">
-        <div class="page">
-          <div class="page-head">
+      <section class="mkt-view" data-page="library">
+        <div class="mkt-content">
+          <div class="view-head">
             <div>
-              <span class="crumb">我的插件</span>
-              <h1>已安装 <span class="count">3</span></h1>
+              <h2>已安装 <span class="count">3</span></h2>
               <p>插件数据保存在本机；换设备后重新安装即可，桌面配置会随账号同步。</p>
             </div>
-            <div class="head-actions">
-              <button class="btn btn-ghost"><svg><use href="#i-refresh"/></svg>检查更新</button>
-              <button class="btn btn-primary" data-nav="store"><svg><use href="#i-plus"/></svg>去商城看看</button>
-            </div>
+            <button class="btn btn-ghost" id="check-update"><svg><use href="#i-refresh"/></svg>检查更新</button>
           </div>
 
           <div class="storage-bar">
@@ -394,11 +276,11 @@
               <div class="lib-actions"><button class="btn btn-primary">更新</button><button class="btn btn-ghost">卸载</button></div>
             </article>
 
-            <article class="lib-card lib-card-add" data-nav="store">
+            <button class="lib-card lib-card-add" data-nav="store">
               <span class="add-circle"><svg><use href="#i-plus"/></svg></span>
               <h3>安装更多插件</h3>
               <p>从社区精选里挑一个，或者上传你自己的插件包。</p>
-            </article>
+            </button>
           </div>
 
           <div class="section-head compact">
@@ -412,39 +294,39 @@
             <span><i class="p-icon tint-yellow sm"><svg><use href="#i-edit"/></svg></i>备忘录</span>
           </div>
 
-          <div class="section-head compact">
-            <div><h2>你可能还喜欢</h2><p>根据已安装插件推荐</p></div>
-            <button class="link-btn" data-nav="store">去商城看看<svg><use href="#i-arrow"/></svg></button>
+          <div class="update-card">
+            <div class="pane-head"><h3>最近更新</h3><span class="pane-hint">1 个插件有新版本</span></div>
+            <div class="update-row">
+              <span class="p-icon tint-green sm"><svg><use href="#i-coin"/></svg></span>
+              <div><b>汇率速览 <em>v1.1.4 → v1.2.0</em></b><small>支持自定义基准币种，新增 3 个常用货币</small></div>
+              <span class="update-time">3 天前</span>
+              <button class="btn btn-soft">更新</button>
+            </div>
+            <div class="update-row">
+              <span class="p-icon tint-orange sm"><svg><use href="#i-timer"/></svg></span>
+              <div><b>番茄专注 v1.4.2</b><small>修复计时圆环锯齿，提示音不再重复</small></div>
+              <span class="update-time">12-08</span>
+              <span class="chip ok">已是最新</span>
+            </div>
           </div>
-          <div class="plugin-grid reco-grid">
-            <article class="p-card" data-no-filter data-plugin="water" data-name="喝水提醒" data-desc="按你的作息提醒喝水，记录每天八杯水的进度。" data-author="木木" data-rating="4.9" data-installs="9800" data-version="1.0.0" data-cat="生活" data-icon="i-drop" data-tint="cyan">
-              <div class="p-art art-water"><div class="water-drops"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div><b>5 / 8 杯</b><span>今天已喝 1,250 ml</span></div>
-              <div class="p-body"><div class="p-title"><span class="p-icon tint-cyan"><svg><use href="#i-drop"/></svg></span><h3>喝水提醒</h3><em class="p-new">NEW</em></div><p>按你的作息提醒喝水，记录每天八杯水的进度。</p><div class="p-meta"><span><svg class="star"><use href="#i-star"/></svg>4.9</span><span>9,800 安装</span><span>v1.0.0</span></div></div>
-              <div class="p-foot"><span class="by"><i class="avatar avatar-xs">木</i>木木</span><button class="btn btn-soft add-btn">安装</button></div>
-            </article>
-            <article class="p-card" data-no-filter data-plugin="music" data-name="音乐控制" data-desc="控制正在播放的音乐，卡片上显示封面与进度。" data-author="Luna" data-rating="4.6" data-installs="15000" data-version="1.1.6" data-cat="娱乐" data-icon="i-music" data-tint="purple">
-              <div class="p-art art-music"><div class="mu-cover"><svg><use href="#i-music"/></svg></div><div class="mu-info"><b>Midnight City</b><span>M83</span><div class="mu-bar"><i></i></div></div><div class="mu-ctrl"><svg><use href="#i-play"/></svg></div></div>
-              <div class="p-body"><div class="p-title"><span class="p-icon tint-purple"><svg><use href="#i-music"/></svg></span><h3>音乐控制</h3></div><p>控制正在播放的音乐，卡片上显示封面与进度。</p><div class="p-meta"><span><svg class="star"><use href="#i-star"/></svg>4.6</span><span>1.5 万安装</span><span>v1.1.6</span></div></div>
-              <div class="p-foot"><span class="by"><i class="avatar avatar-xs">L</i>Luna</span><button class="btn btn-soft add-btn">安装</button></div>
-            </article>
-            <article class="p-card" data-no-filter data-plugin="ai" data-name="AI 周报" data-desc="把本周的待办和笔记整理成一封周报，周一自动生成。" data-author="云创未来" data-rating="4.8" data-installs="7600" data-version="0.9.3" data-cat="效率" data-icon="i-ai" data-tint="blue">
-              <div class="p-art art-ai"><div class="ai-msg ai-left">本周完成了 12 项任务</div><div class="ai-msg ai-right">帮我写一段总结</div><div class="ai-typing"><i></i><i></i><i></i></div></div>
-              <div class="p-body"><div class="p-title"><span class="p-icon tint-blue"><svg><use href="#i-ai"/></svg></span><h3>AI 周报</h3><em class="p-new">官方</em></div><p>把本周的待办和笔记整理成一封周报，周一自动生成。</p><div class="p-meta"><span><svg class="star"><use href="#i-star"/></svg>4.8</span><span>7,600 安装</span><span>v0.9.3</span></div></div>
-              <div class="p-foot"><span class="by"><i class="avatar avatar-xs">云</i>云创未来</span><button class="btn btn-soft add-btn">安装</button></div>
-            </article>
+
+          <p class="library-note"><svg><use href="#i-shield"/></svg>卸载插件不会删除你的桌面布局；重新安装后可继续使用之前的配置。</p>
+
+          <div class="library-sync">
+            <span><svg><use href="#i-refresh"/></svg>桌面配置已同步到账号</span>
+            <em>上次同步 09:38</em>
+            <button class="link-btn" id="sync-btn">立即同步</button>
           </div>
         </div>
       </section>
 
       <!-- ---------- 插件详情 ---------- -->
-      <section class="view view-detail" data-page="detail">
-        <div class="page">
-          <button class="back-btn" data-nav="store"><svg><use href="#i-back"/></svg>返回商城</button>
-
+      <section class="mkt-view" data-page="detail">
+        <div class="mkt-content">
           <div class="detail-hero">
             <div class="dh-icon tint-orange" id="detail-icon"><svg><use href="#i-timer"/></svg></div>
             <div class="dh-main">
-              <div class="dh-title"><h1 id="detail-name">番茄专注</h1><span class="verified"><svg><use href="#i-check"/></svg>已审核</span></div>
+              <div class="dh-title"><h2 id="detail-name">番茄专注</h2><em class="p-new" id="detail-badge">NEW</em><span class="verified"><svg><use href="#i-check"/></svg>已通过审核</span></div>
               <p id="detail-desc">用番茄工作法管理专注时间，自动记录每日节奏。</p>
               <div class="dh-meta">
                 <span class="author"><i class="avatar avatar-xs">澈</i><b>阿澈</b><em>认证创作者</em></span>
@@ -453,161 +335,130 @@
                 <i class="sep"></i>
                 <span><b>3.2 万</b> 安装</span>
                 <i class="sep"></i>
-                <span>v1.4.2 · 3 天前更新</span>
+                <span id="detail-version">v1.4.2 · 3 天前更新</span>
               </div>
-            </div>
-            <div class="dh-actions">
-              <button class="btn btn-primary btn-lg add-btn" data-added="true">已添加</button>
-              <button class="btn btn-ghost btn-lg" data-modal-open="share"><svg><use href="#i-share"/></svg>分享</button>
-              <button class="icon-btn bordered" title="更多"><svg><use href="#i-more"/></svg></button>
             </div>
           </div>
 
-          <div class="detail-layout">
-            <div class="detail-main">
-              <div class="detail-art" id="detail-art">
-                <div class="da-stage">
-                  <div class="da-card da-timer">
-                    <div class="ring"><span><b>18:42</b><small>专注中</small></span></div>
-                    <div class="da-timer-foot"><span>第 3 个番茄</span><b>暂停</b></div>
-                  </div>
-                  <div class="da-card da-side">
-                    <div class="da-side-head">今日专注 <b>1h 24m</b></div>
-                    <div class="da-bars"><i style="--h:38%"></i><i style="--h:62%"></i><i style="--h:48%"></i><i class="now" style="--h:88%"></i><i style="--h:22%"></i><i style="--h:54%"></i><i style="--h:30%"></i></div>
-                    <div class="da-side-foot"><span>共 6 个番茄</span><span>目标 8 个</span></div>
-                  </div>
-                </div>
-                <span class="da-hint"><svg><use href="#i-eye"/></svg>点击卡片查看大图</span>
+          <div class="detail-art" id="detail-art">
+            <div class="da-stage">
+              <div class="da-card da-timer">
+                <div class="ring"><span><b>18:42</b><small>专注中</small></span></div>
+                <div class="da-timer-foot"><span>第 3 个番茄</span><b>暂停</b></div>
               </div>
-
-              <div class="tabs" id="detail-tabs">
-                <button class="is-active" data-tab="intro">介绍</button>
-                <button data-tab="changelog">更新日志</button>
-                <button data-tab="reviews">评价 <em>128</em></button>
-                <button data-tab="permissions">权限 <em>3</em></button>
-              </div>
-
-              <div class="tab-panel is-active" data-panel="intro">
-                <h3>把专注变成一件看得见的事</h3>
-                <p>番茄专注把 25 分钟的工作节奏放进新标签页：开始、休息、再开始。每次完成都会留下记录，晚上回看时，你会清楚时间花在了哪里。</p>
-                <ul class="feature-list">
-                  <li><span><svg><use href="#i-check"/></svg></span><div><b>自动切换工作与休息</b><p>25 分钟专注 + 5 分钟休息，长休息可单独设置。</p></div></li>
-                  <li><span><svg><use href="#i-check"/></svg></span><div><b>每日与每周统计</b><p>专注时长、完成数量、连续天数，一眼看到趋势。</p></div></li>
-                  <li><span><svg><use href="#i-check"/></svg></span><div><b>不打断你的桌面</b><p>卡片常驻桌面，详情页里可以调整节奏和提示音。</p></div></li>
-                </ul>
-                <div class="shot-row">
-                  <div class="shot shot-1"><span>专注中</span><div class="mini-ring"><b>24:08</b></div></div>
-                  <div class="shot shot-2"><span>今日统计</span><div class="mini-bars"><i></i><i></i><i></i><i></i><i></i></div></div>
-                  <div class="shot shot-3"><span>偏好设置</span><div class="mini-form"><i></i><i></i><i></i></div></div>
-                </div>
-              </div>
-
-              <div class="tab-panel" data-panel="changelog">
-                <div class="timeline">
-                  <div class="tl-item"><span class="tl-dot"></span><div><b>1.4.2</b><em>2026-12-08</em><p>修复高 DPI 屏幕下计时圆环的锯齿；休息结束提示音不再重复播放。</p></div></div>
-                  <div class="tl-item"><span class="tl-dot"></span><div><b>1.4.0</b><em>2026-11-26</em><p>新增每周统计与连续天数；支持自定义工作时长和长休息间隔。</p></div></div>
-                  <div class="tl-item"><span class="tl-dot"></span><div><b>1.3.1</b><em>2026-11-02</em><p>适配 xTab 1.1.16 的插件包加载方式，减小首次安装体积。</p></div></div>
-                </div>
-              </div>
-
-              <div class="tab-panel" data-panel="reviews">
-                <div class="review">
-                  <div class="rv-head"><i class="avatar avatar-xs">林</i><b>林深</b><span class="stars">★★★★★</span><em>2 天前</em></div>
-                  <p>终于能在新标签页里直接开番茄钟了，统计也做得挺克制，不会一打开就压迫感。</p>
-                </div>
-                <div class="review">
-                  <div class="rv-head"><i class="avatar avatar-xs">K</i><b>Kevin</b><span class="stars">★★★★★</span><em>5 天前</em></div>
-                  <p>提示音很好听，希望之后能加一个白噪音。</p>
-                </div>
-                <div class="review">
-                  <div class="rv-head"><i class="avatar avatar-xs">周</i><b>周末不加班</b><span class="stars">★★★★☆</span><em>1 周前</em></div>
-                  <p>功能很稳，就是希望卡片能再小一点。</p>
-                </div>
-              </div>
-
-              <div class="tab-panel" data-panel="permissions">
-                <div class="perm-list">
-                  <div class="perm"><span class="perm-icon"><svg><use href="#i-db"/></svg></span><div><b>本地存储</b><p>保存计时状态、专注记录和你的偏好设置。数据只保存在本机。</p></div><em class="perm-ok">必须</em></div>
-                  <div class="perm"><span class="perm-icon"><svg><use href="#i-bell"/></svg></span><div><b>发送通知</b><p>专注结束或休息结束时提醒你，可在插件设置里关闭。</p></div><em>可选</em></div>
-                  <div class="perm"><span class="perm-icon"><svg><use href="#i-globe"/></svg></span><div><b>访问网络</b><p>仅请求 <code>api.ycwlsoft.com</code> 同步每日统计；不读取浏览记录。</p></div><em>可选</em></div>
-                </div>
-                <div class="perm-note"><svg><use href="#i-shield"/></svg>插件代码运行在独立沙箱中，无法读取桌面、账号令牌或其他插件数据。</div>
+              <div class="da-card da-side">
+                <div class="da-side-head">今日专注 <b>1h 24m</b></div>
+                <div class="da-bars"><i style="--h:38%"></i><i style="--h:62%"></i><i style="--h:48%"></i><i class="now" style="--h:88%"></i><i style="--h:22%"></i><i style="--h:54%"></i><i style="--h:30%"></i></div>
+                <div class="da-side-foot"><span>共 6 个番茄</span><span>目标 8 个</span></div>
               </div>
             </div>
-
-            <aside class="detail-aside">
-              <div class="info-card">
-                <h4>插件信息</h4>
-                <dl>
-                  <div><dt>版本</dt><dd id="info-version">1.4.2</dd></div>
-                  <div><dt>插件包大小</dt><dd>1.8 MB</dd></div>
-                  <div><dt>更新时间</dt><dd>2026-12-08</dd></div>
-                  <div><dt>分类</dt><dd id="info-cat">效率</dd></div>
-                  <div><dt>兼容版本</dt><dd>xTab 1.1.18+</dd></div>
-                  <div><dt>插件 ID</dt><dd class="mono">com.ache.focus</dd></div>
-                </dl>
-              </div>
-
-              <div class="info-card">
-                <h4>权限与数据 <span class="tiny-badge">3 项</span></h4>
-                <ul class="perm-mini">
-                  <li><svg><use href="#i-db"/></svg>本地存储</li>
-                  <li><svg><use href="#i-bell"/></svg>发送通知</li>
-                  <li><svg><use href="#i-globe"/></svg>访问网络</li>
-                </ul>
-                <button class="text-btn" data-tab-jump="permissions">查看权限说明<svg><use href="#i-chevron"/></svg></button>
-              </div>
-
-              <div class="info-card dev-card">
-                <div class="dev-head"><i class="avatar">澈</i><div><b>阿澈</b><span>独立开发者 · 6 个插件</span></div></div>
-                <div class="dev-stats"><span><b>4.9</b>平均评分</span><span><b>7.6 万</b>总安装</span></div>
-                <button class="btn btn-ghost btn-block">查看开发者主页</button>
-              </div>
-
-              <div class="aside-links">
-                <button><svg><use href="#i-share"/></svg>分享插件</button>
-                <button><svg><use href="#i-external"/></svg>举报问题</button>
-              </div>
-
-              <p class="verify-note"><svg><use href="#i-shield"/></svg>此插件已通过人工审核与签名校验<br /><span>最近校验：2026-12-08</span></p>
-            </aside>
+            <span class="da-hint"><svg><use href="#i-eye"/></svg>点击卡片查看大图</span>
           </div>
+
+          <div class="tabs" id="detail-tabs">
+            <button class="is-active" data-tab="intro">介绍</button>
+            <button data-tab="changelog">更新日志</button>
+            <button data-tab="reviews">评价 <em>128</em></button>
+            <button data-tab="permissions">权限 <em>3</em></button>
+          </div>
+
+          <div class="tab-panel is-active" data-panel="intro">
+            <h3>把专注变成一件看得见的事</h3>
+            <p>番茄专注把 25 分钟的工作节奏放进新标签页：开始、休息、再开始。每次完成都会留下记录，晚上回看时，你会清楚时间花在了哪里。</p>
+            <ul class="feature-list">
+              <li><span><svg><use href="#i-check"/></svg></span><div><b>自动切换工作与休息</b><p>25 分钟专注 + 5 分钟休息，长休息可单独设置。</p></div></li>
+              <li><span><svg><use href="#i-check"/></svg></span><div><b>每日与每周统计</b><p>专注时长、完成数量、连续天数，一眼看到趋势。</p></div></li>
+              <li><span><svg><use href="#i-check"/></svg></span><div><b>不打断你的桌面</b><p>卡片常驻桌面，详情页里可以调整节奏和提示音。</p></div></li>
+            </ul>
+            <div class="shot-row">
+              <div class="shot shot-1"><span>专注中</span><div class="mini-ring"><b>24:08</b></div></div>
+              <div class="shot shot-2"><span>今日统计</span><div class="mini-bars"><i></i><i></i><i></i><i></i><i></i></div></div>
+              <div class="shot shot-3"><span>偏好设置</span><div class="mini-form"><i></i><i></i><i></i></div></div>
+            </div>
+          </div>
+
+          <div class="tab-panel" data-panel="changelog">
+            <div class="timeline">
+              <div class="tl-item"><span class="tl-dot"></span><div><b>1.4.2</b><em>2026-12-08</em><p>修复高 DPI 屏幕下计时圆环的锯齿；休息结束提示音不再重复播放。</p></div></div>
+              <div class="tl-item"><span class="tl-dot"></span><div><b>1.4.0</b><em>2026-11-26</em><p>新增每周统计与连续天数；支持自定义工作时长和长休息间隔。</p></div></div>
+              <div class="tl-item"><span class="tl-dot"></span><div><b>1.3.1</b><em>2026-11-02</em><p>适配 xTab 1.1.16 的插件包加载方式，减小首次安装体积。</p></div></div>
+            </div>
+          </div>
+
+          <div class="tab-panel" data-panel="reviews">
+            <div class="review"><div class="rv-head"><i class="avatar avatar-xs">林</i><b>林深</b><span class="stars">★★★★★</span><em>2 天前</em></div><p>终于能在新标签页里直接开番茄钟了，统计也做得挺克制，不会一打开就压迫感。</p></div>
+            <div class="review"><div class="rv-head"><i class="avatar avatar-xs">K</i><b>Kevin</b><span class="stars">★★★★★</span><em>5 天前</em></div><p>提示音很好听，希望之后能加一个白噪音。</p></div>
+            <div class="review"><div class="rv-head"><i class="avatar avatar-xs">周</i><b>周末不加班</b><span class="stars">★★★★☆</span><em>1 周前</em></div><p>功能很稳，就是希望卡片能再小一点。</p></div>
+          </div>
+
+          <div class="tab-panel" data-panel="permissions">
+            <div class="perm-list">
+              <div class="perm"><span class="perm-icon"><svg><use href="#i-db"/></svg></span><div><b>本地存储</b><p>保存计时状态、专注记录和你的偏好设置。数据只保存在本机。</p></div><em class="perm-ok">必须</em></div>
+              <div class="perm"><span class="perm-icon"><svg><use href="#i-bell"/></svg></span><div><b>发送通知</b><p>专注结束或休息结束时提醒你，可在插件设置里关闭。</p></div><em>可选</em></div>
+              <div class="perm"><span class="perm-icon"><svg><use href="#i-globe"/></svg></span><div><b>访问网络</b><p>仅请求 <code>api.ycwlsoft.com</code> 同步每日统计；不读取浏览记录。</p></div><em>可选</em></div>
+            </div>
+            <div class="perm-note"><svg><use href="#i-shield"/></svg>插件代码运行在独立沙箱中，无法读取桌面、账号令牌或其他插件数据。</div>
+          </div>
+
+          <div class="detail-info-grid">
+            <div class="info-card">
+              <h4>插件信息</h4>
+              <dl>
+                <div><dt>版本</dt><dd id="info-version">1.4.2</dd></div>
+                <div><dt>插件包大小</dt><dd>1.8 MB</dd></div>
+                <div><dt>更新时间</dt><dd>2026-12-08</dd></div>
+                <div><dt>分类</dt><dd id="info-cat">效率</dd></div>
+                <div><dt>兼容版本</dt><dd>xTab 1.1.18+</dd></div>
+                <div><dt>插件 ID</dt><dd class="mono">com.ache.focus</dd></div>
+              </dl>
+            </div>
+
+            <div class="info-card">
+              <h4>权限与数据 <span class="tiny-badge">3 项</span></h4>
+              <ul class="perm-mini">
+                <li><svg><use href="#i-db"/></svg>本地存储</li>
+                <li><svg><use href="#i-bell"/></svg>发送通知</li>
+                <li><svg><use href="#i-globe"/></svg>访问网络</li>
+              </ul>
+              <button class="text-btn" data-tab-jump="permissions">查看权限说明<svg><use href="#i-chevron"/></svg></button>
+            </div>
+
+            <div class="info-card dev-card">
+              <div class="dev-head"><i class="avatar">澈</i><div><b>阿澈</b><span>独立开发者 · 6 个插件</span></div></div>
+              <div class="dev-stats"><span><b>4.9</b>平均评分</span><span><b>7.6 万</b>总安装</span></div>
+              <button class="btn btn-ghost btn-block">查看开发者主页</button>
+            </div>
+          </div>
+
+          <p class="verify-note"><svg><use href="#i-shield"/></svg>此插件已通过人工审核与签名校验，最近校验 2026-12-08；插件代码运行在独立沙箱中。</p>
         </div>
       </section>
 
       <!-- ---------- 创建插件 ---------- -->
-      <section class="view view-create" data-page="create">
-        <div class="page page-full">
-          <div class="work-head">
-            <div class="wh-left">
-              <button class="icon-btn bordered" data-nav="store"><svg><use href="#i-back"/></svg></button>
-              <div><h1>创建插件</h1><p>从一段脚本开始，或者打包一个完整的 zip 插件包</p></div>
+      <section class="mkt-view" data-page="create">
+        <div class="mkt-content">
+          <div class="create-toolbar">
+            <div class="steps">
+              <span class="step done"><i><svg><use href="#i-check"/></svg></i>基本信息</span>
+              <em></em>
+              <span class="step active"><i>2</i>编写与预览</span>
+              <em></em>
+              <span class="step"><i>3</i>提交审核</span>
             </div>
-            <div class="wh-actions">
-              <div class="seg" id="create-mode">
-                <button class="is-active">脚本插件</button>
-                <button>zip 插件包</button>
-              </div>
-              <button class="btn btn-ghost">保存草稿</button>
+            <div class="seg" id="create-mode">
+              <button class="is-active">脚本插件</button>
+              <button>zip 插件包</button>
             </div>
           </div>
 
-          <div class="steps">
-            <span class="step done"><i><svg><use href="#i-check"/></svg></i>基本信息</span>
-            <em></em>
-            <span class="step active"><i>2</i>编写与预览</span>
-            <em></em>
-            <span class="step"><i>3</i>提交审核</span>
-          </div>
-
-          <div class="create-grid">
-            <aside class="form-pane">
-              <div class="pane-head"><h3>基本信息</h3><span>必填 4 项</span></div>
+          <div class="create-form">
+            <div class="form-line">
               <label class="field"><span>插件名称</span><input value="喝水提醒" /></label>
               <label class="field"><span>插件标识</span><input class="mono" value="com.mumu.water" /></label>
-              <label class="field"><span>一句话简介</span><textarea rows="2">按你的作息提醒喝水，记录每天八杯水的进度。</textarea></label>
               <label class="field"><span>分类</span><select><option>生活</option><option>效率</option><option>工具</option></select></label>
-
+            </div>
+            <div class="form-line two">
+              <label class="field"><span>一句话简介</span><input value="按你的作息提醒喝水，记录每天八杯水的进度。" /></label>
               <div class="field">
                 <span>图标</span>
                 <div class="icon-picker">
@@ -615,23 +466,39 @@
                   <div class="swatches"><i class="on" style="--c:#38bdf8"></i><i style="--c:#34d399"></i><i style="--c:#f59e0b"></i><i style="--c:#a78bfa"></i><i style="--c:#f472b6"></i></div>
                 </div>
               </div>
-
-              <div class="field"><span>需要的能力</span>
-                <div class="checks">
-                  <label><input type="checkbox" checked />本地存储</label>
-                  <label><input type="checkbox" checked />发送通知</label>
-                  <label><input type="checkbox" />访问网络</label>
-                </div>
+            </div>
+            <div class="form-line checks-line">
+              <span class="checks-label">需要的能力</span>
+              <div class="checks">
+                <label><input type="checkbox" checked />本地存储</label>
+                <label><input type="checkbox" checked />发送通知</label>
+                <label><input type="checkbox" />访问网络</label>
               </div>
-            </aside>
+              <span class="checks-tip"><svg><use href="#i-shield"/></svg>代码在沙箱中运行</span>
+            </div>
+          </div>
 
-            <section class="code-pane">
-              <div class="pane-head dark">
-                <div class="file-tab"><svg><use href="#i-file"/></svg>main.js</div>
-                <div class="code-actions"><button class="ai-btn"><svg><use href="#i-ai"/></svg>AI 助手</button><button>格式化</button></div>
+          <div class="create-preview">
+            <div class="pane-head"><h3>实时预览</h3><select class="size-select"><option>2 × 2</option><option>3 × 2</option><option>1 × 1</option></select></div>
+            <div class="preview-stage compact">
+              <div class="preview-card">
+                <span class="pv-title"><i class="p-icon tint-cyan sm"><svg><use href="#i-drop"/></svg></i>喝水提醒</span>
+                <div class="pv-drops"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div>
+                <b class="pv-num">5 / 8 杯</b>
+                <span class="pv-sub">今天已喝 1,250 ml</span>
+                <button class="pv-btn">喝了一杯</button>
               </div>
-              <div class="editor">
-                <pre class="gutter">1
+              <p class="preview-tip">预览使用真实沙箱，拖拽右下角可调整卡片尺寸。</p>
+            </div>
+          </div>
+
+          <div class="create-code">
+            <div class="pane-head dark">
+              <div class="file-tab"><svg><use href="#i-file"/></svg>main.js</div>
+              <div class="code-actions"><button class="ai-btn"><svg><use href="#i-ai"/></svg>AI 助手</button><button>格式化</button></div>
+            </div>
+            <div class="editor">
+              <pre class="gutter">1
 2
 3
 4
@@ -645,295 +512,138 @@
 12
 13
 14
-15
-16
-17
-18
-19
-20
-21
-22
-23
-24</pre>
+15</pre>
 <pre class="code"><code><span class="c">// ==UserScript==</span>
 <span class="c">// @name 喝水提醒</span>
 <span class="c">// @description 每 45 分钟提醒你喝一杯水</span>
-<span class="c">// @version 1.0.0</span>
-<span class="c">// @author 木木</span>
-<span class="c">// @require vue3</span>
+<span class="c">// @version 1.0.0 · @require vue3</span>
 <span class="c">// ==/UserScript==</span>
 
 <span class="k">const</span> { createApp, ref, computed } = Vue;
 
-<span class="fn">GM_addStyle</span>(<span class="s">`
-  .water { height: 100%; display: flex; flex-direction: column;
-           justify-content: center; align-items: center; gap: 8px;
-           background: linear-gradient(160deg,#e0f6ff,#bfe9ff);
-           color: #0b4a66; }
-`</span>);
-
 <span class="fn">createApp</span>({
   <span class="fn">setup</span>() {
     <span class="k">const</span> cups = <span class="fn">ref</span>(<span class="n">5</span>);
-    <span class="k">const</span> pct = <span class="fn">computed</span>(() => cups.value / <span class="n">8</span> * <span class="n">100</span>);
     <span class="k">const</span> drink = <span class="k">async</span> () => {
       <span class="k">if</span> (cups.value >= <span class="n">8</span>) <span class="k">return</span>;
       cups.value += <span class="n">1</span>;
       <span class="k">await</span> <span class="fn">GM_setValue</span>(<span class="s">'cups'</span>, cups.value);
     };
-    <span class="k">return</span> { cups, pct, drink };
-  },</code></pre>
-              </div>
-              <div class="editor-status">
-                <span><i class="status-dot"></i>沙箱运行正常 · 0 错误</span>
-                <span>Vue 3 内置 · UTF-8 · 1.2 KB</span>
-              </div>
-            </section>
-
-            <aside class="preview-pane">
-              <div class="pane-head"><h3>实时预览</h3><select class="size-select"><option>2 × 2</option><option>3 × 2</option><option>1 × 1</option></select></div>
-              <div class="preview-stage">
-                <div class="preview-card art-preview-water">
-                  <span class="pv-title"><i class="p-icon tint-cyan sm"><svg><use href="#i-drop"/></svg></i>喝水提醒</span>
-                  <div class="pv-drops"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div>
-                  <b class="pv-num">5 / 8 杯</b>
-                  <span class="pv-sub">今天已喝 1,250 ml</span>
-                  <button class="pv-btn">喝了一杯</button>
-                </div>
-              </div>
-              <div class="preview-foot">
-                <button class="btn btn-ghost btn-block"><svg><use href="#i-play"/></svg>在桌面中试用</button>
-                <p>预览使用真实沙箱，拖拽右下角可调整卡片尺寸。</p>
-              </div>
-            </aside>
-          </div>
-
-          <div class="work-foot">
-            <span class="foot-hint"><svg><use href="#i-shield"/></svg>发布后会进入人工审核，通常需要 1–2 个工作日。</span>
-            <div class="foot-actions"><button class="btn btn-ghost">仅保存到本机</button><button class="btn btn-primary" id="submit-create">提交审核<svg><use href="#i-arrow"/></svg></button></div>
+    <span class="k">return</span> { cups, drink };</code></pre>
+            </div>
+            <div class="editor-status">
+              <span><i class="status-dot"></i>沙箱运行正常 · 0 错误</span>
+              <span>Vue 3 内置 · UTF-8 · 1.2 KB</span>
+            </div>
           </div>
         </div>
       </section>
 
       <!-- ---------- 上传插件包 ---------- -->
-      <section class="view view-upload" data-page="upload">
-        <div class="page">
-          <div class="page-head">
-            <div>
-              <span class="crumb">开发者</span>
-              <h1>上传插件包</h1>
-              <p>把已经写好的插件打包成 zip 上传，审核通过后即可在商城里被安装。</p>
+      <section class="mkt-view" data-page="upload">
+        <div class="mkt-content">
+          <div class="upload-top">
+            <span class="top-hint"><svg><use href="#i-shield"/></svg>代码在沙箱运行，首次上架需要人工审核</span>
+            <button class="btn btn-ghost">阅读打包规范<svg><use href="#i-external"/></svg></button>
+          </div>
+
+          <div class="dropzone">
+            <span class="dz-icon"><svg><use href="#i-upload"/></svg></span>
+            <h3>拖入插件包，或点击选择文件</h3>
+            <p>支持 .zip，单个包不超过 20 MB；入口与资源必须使用相对路径</p>
+            <button class="btn btn-soft">选择 zip 文件</button>
+            <small>包内需要 manifest.json、入口 JS 和可选 assets/；也可以直接粘贴单文件脚本</small>
+          </div>
+
+          <div class="file-card" id="file-card">
+            <span class="file-icon"><svg><use href="#i-file"/></svg></span>
+            <div class="file-info"><b>focus-timer-1.2.0.zip</b><span>1.8 MB · 8 个文件 · 刚刚上传</span></div>
+            <span class="file-ok"><svg><use href="#i-check"/></svg>校验通过</span>
+            <button class="icon-btn" title="移除"><svg><use href="#i-close"/></svg></button>
+          </div>
+
+          <div class="check-card">
+            <div class="check-row"><span class="ck"><svg><use href="#i-check"/></svg></span><b>manifest.json 可解析</b><em>名称、版本、入口均完整</em></div>
+            <div class="check-row"><span class="ck"><svg><use href="#i-check"/></svg></span><b>入口文件存在</b><em>main.js · 42.6 KB</em></div>
+            <div class="check-row"><span class="ck"><svg><use href="#i-check"/></svg></span><b>资源路径安全</b><em>6 个资源，无路径穿越</em></div>
+            <div class="check-row"><span class="ck"><svg><use href="#i-check"/></svg></span><b>图标规格</b><em>512 × 512 PNG</em></div>
+            <div class="check-row warn"><span class="ck"><svg><use href="#i-eye"/></svg></span><b>权限声明待确认</b><em>检测到「访问网络」，请在下方补充用途</em></div>
+          </div>
+
+          <div class="upload-form">
+            <div class="form-line two">
+              <label class="field"><span>分类</span><select><option>效率</option><option>生活</option></select></label>
+              <label class="field"><span>可见范围</span><select><option>公开上架</option><option>仅链接可见</option><option>仅自己可用</option></select></label>
             </div>
-            <div class="head-actions">
-              <button class="btn btn-ghost">阅读打包规范<svg><use href="#i-external"/></svg></button>
-              <button class="btn btn-primary" data-nav="create"><svg><use href="#i-code"/></svg>在线创建</button>
+            <div class="form-line two">
+              <label class="field"><span>本次更新说明</span><input value="修复高 DPI 屏幕下计时圆环的锯齿；休息结束提示音不再重复播放。" /></label>
+              <label class="field"><span>网络权限用途</span><input value="请求 api.ycwlsoft.com 同步每日专注统计" /></label>
+            </div>
+            <div class="upload-rules">
+              <span><i>1</i>代码沙箱运行</span>
+              <span><i>2</i>禁止远程可执行代码</span>
+              <span><i>3</i>权限需说明用途</span>
+              <span><i>4</i>首次上架人工审核</span>
             </div>
           </div>
 
-          <div class="upload-layout">
-            <div class="upload-main">
-              <div class="dropzone" id="dropzone">
-                <span class="dz-icon"><svg><use href="#i-upload"/></svg></span>
-                <h3>拖入插件包，或点击选择文件</h3>
-                <p>支持 .zip，单个包不超过 20 MB；入口与资源必须使用相对路径</p>
-                <button class="btn btn-soft">选择 zip 文件</button>
-                <small>也可以直接粘贴单文件脚本，在「创建插件」里完成</small>
-              </div>
-
-              <div class="file-card" id="file-card">
-                <span class="file-icon"><svg><use href="#i-file"/></svg></span>
-                <div class="file-info"><b>focus-timer-1.2.0.zip</b><span>1.8 MB · 8 个文件 · 刚刚上传</span></div>
-                <span class="file-ok"><svg><use href="#i-check"/></svg>校验通过</span>
-                <button class="icon-btn" title="移除"><svg><use href="#i-close"/></svg></button>
-              </div>
-
-              <div class="check-card">
-                <div class="check-row"><span class="ck"><svg><use href="#i-check"/></svg></span><b>manifest.json 可解析</b><em>名称、版本、入口均完整</em></div>
-                <div class="check-row"><span class="ck"><svg><use href="#i-check"/></svg></span><b>入口文件存在</b><em>main.js · 42.6 KB</em></div>
-                <div class="check-row"><span class="ck"><svg><use href="#i-check"/></svg></span><b>资源路径安全</b><em>6 个资源，无路径穿越</em></div>
-                <div class="check-row"><span class="ck"><svg><use href="#i-check"/></svg></span><b>图标规格</b><em>512 × 512 PNG</em></div>
-                <div class="check-row warn"><span class="ck"><svg><use href="#i-eye"/></svg></span><b>权限声明待确认</b><em>检测到「访问网络」，请在下方补充用途</em></div>
-              </div>
-
-              <div class="upload-form">
-                <div class="form-row">
-                  <label class="field"><span>分类</span><select><option>效率</option><option>生活</option></select></label>
-                  <label class="field"><span>可见范围</span><select><option>公开上架</option><option>仅链接可见</option><option>仅自己可用</option></select></label>
-                </div>
-                <label class="field"><span>本次更新说明</span><textarea rows="2">修复高 DPI 屏幕下计时圆环的锯齿；休息结束提示音不再重复播放。</textarea></label>
-                <label class="field"><span>网络权限用途</span><input placeholder="例如：请求 api.ycwlsoft.com 同步每日专注统计" value="请求 api.ycwlsoft.com 同步每日专注统计" /></label>
-                <div class="submit-row">
-                  <label class="agree"><input type="checkbox" checked />我确认插件代码在沙箱运行，且不包含远程加载的可执行代码</label>
-                  <button class="btn btn-primary btn-lg" id="submit-upload">提交审核</button>
-                </div>
-              </div>
-            </div>
-
-            <aside class="upload-aside">
-              <div class="info-card">
-                <h4>包结构</h4>
-                <pre class="tree">focus-timer-1.2.0.zip
-├─ manifest.json
-├─ main.js
-├─ icon.png
-├─ assets/
-│  ├─ chime.mp3
-│  └─ focus.svg
-└─ README.md</pre>
-                <p class="tree-note">只有 manifest.json 指向的入口会被执行；资源通过相对路径解析，不允许绝对 URL。</p>
-              </div>
-
-              <div class="info-card">
-                <h4>审核规则</h4>
-                <ul class="rule-list">
-                  <li><span>1</span>代码必须在沙箱中运行，不得读取账号令牌</li>
-                  <li><span>2</span>禁止远程加载可执行代码，资源需随包提交</li>
-                  <li><span>3</span>申请通知、网络等能力时必须说明用途</li>
-                  <li><span>4</span>首次上架与权限变更需要人工审核</li>
-                </ul>
-              </div>
-
-              <div class="info-card">
-                <h4>我的上传</h4>
-                <ul class="upload-list">
-                  <li><span class="p-icon tint-orange sm"><svg><use href="#i-timer"/></svg></span><div><b>番茄专注</b><small>v1.4.2 · 12-08</small></div><em class="chip ok">已上架</em></li>
-                  <li><span class="p-icon tint-cyan sm"><svg><use href="#i-drop"/></svg></span><div><b>喝水提醒</b><small>v1.0.0 · 12-11</small></div><em class="chip wait">审核中</em></li>
-                  <li><span class="p-icon tint-green sm"><svg><use href="#i-coin"/></svg></span><div><b>汇率速览</b><small>v0.9.1 · 12-06</small></div><em class="chip fail">已驳回</em></li>
-                </ul>
-              </div>
-
-              <div class="info-card">
-                <h4>发布流程</h4>
-                <ol class="flow-list">
-                  <li><i>1</i><div><b>机器校验</b><small>签名、包结构、路径与权限范围</small></div></li>
-                  <li><i>2</i><div><b>人工审核</b><small>通常 1–2 个工作日，权限变更会重新审核</small></div></li>
-                  <li><i>3</i><div><b>上架并生成分享链接</b><small>可在详情页分享给其他用户安装</small></div></li>
-                </ol>
-              </div>
-            </aside>
+          <div class="upload-recent">
+            <span class="recent-label">最近上传</span>
+            <span class="recent-item"><i class="p-icon tint-orange sm"><svg><use href="#i-timer"/></svg></i>番茄专注<em class="chip ok">已上架</em></span>
+            <span class="recent-item"><i class="p-icon tint-cyan sm"><svg><use href="#i-drop"/></svg></i>喝水提醒<em class="chip wait">审核中</em></span>
+            <span class="recent-item"><i class="p-icon tint-green sm"><svg><use href="#i-coin"/></svg></i>汇率速览<em class="chip fail">已驳回</em></span>
           </div>
         </div>
       </section>
 
     </div>
-  </div>
-</div>
 
-<!-- ============ 桌面 + 快速添加弹窗 ============ -->
-<div class="desktop" id="desktop" aria-hidden="true">
-  <div class="desk-side">
-    <span class="ds-logo"><svg><use href="#i-logo"/></svg></span>
-    <span class="ds-item is-active"><svg><use href="#i-grid"/></svg><small>主页</small></span>
-    <span class="ds-item"><svg><use href="#i-code"/></svg><small>编程</small></span>
-    <span class="ds-item"><svg><use href="#i-puzzle"/></svg><small>插件</small></span>
-    <span class="ds-item"><svg><use href="#i-server"/></svg><small>监控</small></span>
-    <span class="ds-gap"></span>
-    <span class="ds-item"><svg><use href="#i-settings"/></svg><small>设置</small></span>
-  </div>
+    <footer class="mkt-foot">
 
-  <div class="desk-clock"><b>09:41</b><span>12月11日 星期五 冬月初三</span></div>
-  <div class="desk-search"><svg><use href="#i-search"/></svg><span>输入搜索内容</span><kbd>⌘ K</kbd></div>
-
-  <div class="desk-icons">
-    <div class="di"><span class="di-weather"><svg><use href="#i-globe"/></svg></span><small>天气</small></div>
-    <div class="di"><span class="di-cal"><b>11</b></span><small>日历</small></div>
-    <div class="di"><span class="di-notes"><svg><use href="#i-edit"/></svg></span><small>备忘录</small></div>
-    <div class="di"><span class="di-news"><svg><use href="#i-chart"/></svg></span><small>新闻</small></div>
-    <div class="di"><span class="di-focus"><svg><use href="#i-timer"/></svg></span><small>番茄专注</small></div>
-    <div class="di"><span class="di-plugin"><svg><use href="#i-puzzle"/></svg></span><small>插件商城</small></div>
-  </div>
-
-  <div class="desk-quote">「把每一天，过成自己喜欢的样子。」</div>
-
-  <div class="quick-layer" id="quick-layer">
-    <div class="quick-dialog" role="dialog" aria-label="添加组件">
-      <header class="qd-head">
-        <h2>添加组件</h2>
-        <label class="qd-search"><svg><use href="#i-search"/></svg><input placeholder="搜索组件" /></label>
-        <div class="qd-group">添加到 <select><option>主页</option><option>编程</option></select></div>
-        <div class="qd-tools">
-          <button class="icon-btn" title="最小化"><svg><use href="#i-menu"/></svg></button>
-          <button class="icon-btn close" title="关闭" data-quick-close><svg><use href="#i-close"/></svg></button>
-        </div>
-      </header>
-
-      <div class="qd-body">
-        <aside class="qd-side">
-          <button class="qd-cat is-active">全部 <em>10</em></button>
-          <button class="qd-cat">内置 <em>4</em></button>
-          <button class="qd-cat">已安装 <em>3</em></button>
-          <div class="qd-sep"></div>
-          <button class="qd-cat">效率</button>
-          <button class="qd-cat">生活</button>
-          <button class="qd-cat">资讯</button>
-          <button class="qd-cat">工具</button>
-        </aside>
-
-        <div class="qd-content">
-          <div class="qd-section-head"><h3>内置组件</h3><span>免安装</span></div>
-          <div class="qd-builtins">
-            <article class="qb-card">
-              <div class="qb-art art-weather"><span>18°</span><small>多云</small></div>
-              <b>天气</b><button class="btn btn-soft add-btn" data-added="true">已添加</button>
-            </article>
-            <article class="qb-card">
-              <div class="qb-art art-cal"><b>11</b><small>星期五</small></div>
-              <b>日历</b><button class="btn btn-soft add-btn">添加</button>
-            </article>
-            <article class="qb-card">
-              <div class="qb-art art-news"><span>微博热搜</span><em>年轻人的第一块副屏</em><em>新标签页还能这样用</em></div>
-              <b>新闻</b><button class="btn btn-soft add-btn">添加</button>
-            </article>
-            <article class="qb-card">
-              <div class="qb-art art-notes"><i></i><i></i><i class="short"></i></div>
-              <b>备忘录</b><button class="btn btn-soft add-btn">添加</button>
-            </article>
-          </div>
-
-          <div class="qd-section-head"><h3>我的插件</h3><span>3 个已安装</span></div>
-          <div class="qd-mylist">
-            <div class="qd-my"><span class="p-icon tint-orange sm"><svg><use href="#i-timer"/></svg></span><b>番茄专注</b><small>v1.4.2</small><button class="btn btn-soft add-btn">添加到桌面</button></div>
-            <div class="qd-my"><span class="p-icon tint-slate sm"><svg><use href="#i-code"/></svg></span><b>GitHub 趋势</b><small>v2.0.1</small><button class="btn btn-soft add-btn">添加到桌面</button></div>
-            <div class="qd-my"><span class="p-icon tint-green sm"><svg><use href="#i-coin"/></svg></span><b>汇率速览</b><small>v1.1.4</small><button class="btn btn-soft">更新</button></div>
-          </div>
-
-          <div class="qd-section-head"><h3>社区精选</h3><button class="link-btn">查看更多<svg><use href="#i-chevron"/></svg></button></div>
-          <div class="qd-recos">
-            <article class="qr-card">
-              <div class="qr-art art-focus"><div class="ring ring-xs"><span><b>12:34</b></span></div></div>
-              <div><b>番茄专注</b><small>效率 · 3.2 万安装</small></div>
-              <button class="btn btn-soft add-btn">安装</button>
-            </article>
-            <article class="qr-card">
-              <div class="qr-art art-water"><div class="water-drops"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div></div>
-              <div><b>喝水提醒</b><small>生活 · 9,800 安装</small></div>
-              <button class="btn btn-soft add-btn">安装</button>
-            </article>
-            <article class="qr-card">
-              <div class="qr-art art-ai"><div class="ai-msg ai-left">本周完成了 12 项任务</div></div>
-              <div><b>AI 周报</b><small>效率 · 7,600 安装</small></div>
-              <button class="btn btn-soft add-btn">安装</button>
-            </article>
-          </div>
-
-          <div class="qd-promo">
-            <div class="qp-icon"><svg><use href="#i-compass"/></svg></div>
-            <div><b>商城里还有 128 个社区插件</b><span>效率、生活、开发工具，每周都有新的上架</span></div>
-            <button class="btn btn-primary" data-nav="store">打开插件商城<svg><use href="#i-arrow"/></svg></button>
-          </div>
+      <div class="foot-block" data-foot="store">
+        <span class="foot-note"><svg><use href="#i-shield"/></svg>插件代码在独立沙箱中运行，安装前会校验签名</span>
+        <div class="foot-actions">
+          <button class="btn btn-ghost" data-modal-open="import"><svg><use href="#i-link"/></svg>导入链接</button>
+          <button class="btn btn-ghost" data-nav="upload"><svg><use href="#i-upload"/></svg>上传插件包</button>
+          <button class="btn btn-primary" data-nav="create"><svg><use href="#i-plus"/></svg>创建插件</button>
         </div>
       </div>
 
-      <footer class="qd-foot">
-        <span class="qd-safety"><svg><use href="#i-shield"/></svg>插件在沙箱中运行</span>
-        <div class="qd-foot-actions">
-          <button class="btn btn-ghost" data-modal-open="import"><svg><use href="#i-link"/></svg>导入链接</button>
-          <button class="btn btn-ghost" data-nav="upload"><svg><use href="#i-upload"/></svg>上传</button>
-          <button class="btn btn-primary" data-nav="create"><svg><use href="#i-plus"/></svg>创建</button>
+      <div class="foot-block" data-foot="library">
+        <span class="foot-note"><svg><use href="#i-shield"/></svg>插件数据与桌面配置分开保存</span>
+        <div class="foot-actions">
+          <button class="btn btn-ghost" data-nav="store"><svg><use href="#i-compass"/></svg>返回商城</button>
+          <button class="btn btn-primary" data-nav="create"><svg><use href="#i-plus"/></svg>创建插件</button>
         </div>
-      </footer>
-    </div>
-  </div>
+      </div>
+
+      <div class="foot-block" data-foot="detail">
+        <span class="foot-note"><svg><use href="#i-shield"/></svg>分享只包含插件包本身，你的本地数据不会被发送</span>
+        <div class="foot-actions">
+          <button class="btn btn-ghost" data-modal-open="share"><svg><use href="#i-share"/></svg>分享插件</button>
+          <button class="btn btn-primary add-btn" data-added="true">已添加</button>
+        </div>
+      </div>
+
+      <div class="foot-block" data-foot="create">
+        <span class="foot-note"><svg><use href="#i-shield"/></svg>发布后会进入人工审核，通常需要 1–2 个工作日</span>
+        <div class="foot-actions">
+          <button class="btn btn-ghost">仅保存到本机</button>
+          <button class="btn btn-ghost">保存草稿</button>
+          <button class="btn btn-primary" id="submit-create">提交审核<svg><use href="#i-arrow"/></svg></button>
+        </div>
+      </div>
+
+      <div class="foot-block" data-foot="upload">
+        <span class="foot-note"><svg><use href="#i-shield"/></svg>提交后 1–2 个工作日内完成审核</span>
+        <div class="foot-actions">
+          <button class="btn btn-ghost">保存草稿</button>
+          <button class="btn btn-primary" id="submit-upload">提交审核</button>
+        </div>
+      </div>
+
+    </footer>
+  </section>
 </div>
 
 <!-- ============ 分享弹窗 ============ -->
@@ -975,7 +685,7 @@
   </div>
 </div>
 
-<!-- ============ 导入链接弹窗 ============ -->
+<!-- ============ 导入弹窗 ============ -->
 <div class="modal masked" id="modal-import">
   <div class="modal-card import-card">
     <header class="modal-head">

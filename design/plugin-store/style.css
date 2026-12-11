@@ -1133,12 +1133,13 @@ body[data-page='library'] .sort {
 .art-weather::after {
   content: '';
   position: absolute;
-  right: -20px;
-  top: -26px;
-  width: 96px;
-  height: 96px;
+  right: -34px;
+  top: -46px;
+  width: 82px;
+  height: 82px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 240, 190, 0.85), rgba(255, 226, 150, 0) 68%);
+  background: radial-gradient(circle, rgba(255, 240, 190, 0.8), rgba(255, 226, 150, 0) 68%);
+  pointer-events: none;
 }
 
 .aw-top {
@@ -1190,7 +1191,9 @@ body[data-page='library'] .sort {
   font-size: 8.5px;
   padding: 3px 5px;
   border-radius: 5px;
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.5);
+  color: #1b5680;
+  font-weight: 500;
   white-space: nowrap;
 }
 
@@ -1645,6 +1648,10 @@ body[data-page='library'] .sort {
 
 .ring-sm b {
   font-size: 17px;
+}
+
+.p-art .ring b {
+  color: #fff;
 }
 
 .ring-sm small {
@@ -5112,4 +5119,1071 @@ body[data-view='quick'] .desktop {
   .upload-layout {
     grid-template-columns: 1fr;
   }
+}
+
+/* ============================================================
+   v2：插件商城作为 xTab 内置弹窗，筛选全部放在顶部
+   ============================================================ */
+
+.mkt-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.mkt-dialog {
+  width: 1140px;
+  max-width: 100%;
+  height: 840px;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 20px;
+  background: rgba(250, 252, 255, 0.94);
+  backdrop-filter: blur(36px) saturate(1.18);
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  box-shadow: 0 36px 90px rgba(8, 18, 34, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+[data-theme='dark'] .mkt-dialog {
+  background: rgba(17, 24, 36, 0.95);
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 36px 90px rgba(0, 0, 0, 0.6);
+}
+
+.mkt-head {
+  flex: none;
+  height: 66px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.42);
+}
+
+[data-theme='dark'] .mkt-head {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.mkt-back {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: none;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--muted);
+}
+
+.mkt-back svg {
+  width: 16px;
+  height: 16px;
+}
+
+.mkt-back:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+body:not([data-page='store']) .mkt-back {
+  display: grid;
+}
+
+.mkt-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  min-width: 0;
+}
+
+.mkt-title h1 {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.mkt-title p {
+  margin-top: 2px;
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 300px;
+}
+
+.mkt-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 300px;
+  height: 34px;
+  margin-left: 14px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.mkt-search:focus-within {
+  border-color: #99c9f7;
+  box-shadow: 0 0 0 3px rgba(24, 144, 255, 0.1);
+}
+
+.mkt-search svg {
+  width: 15px;
+  height: 15px;
+}
+
+.mkt-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.mkt-search input::placeholder {
+  color: var(--muted);
+}
+
+.mkt-search kbd {
+  font-family: inherit;
+  font-size: 9px;
+  color: #96a4b8;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0 4px;
+  background: var(--surface-2);
+}
+
+body[data-page='library'] .mkt-search,
+body[data-page='detail'] .mkt-search,
+body[data-page='create'] .mkt-search,
+body[data-page='upload'] .mkt-search {
+  display: none;
+}
+
+.mkt-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  flex: none;
+}
+
+.mkt-head-actions .icon-btn.close:hover {
+  background: #e81123;
+  color: #fff;
+}
+
+.mkt-filters {
+  flex: none;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--line-soft);
+  background: rgba(255, 255, 255, 0.16);
+}
+
+body:not([data-page='store']) .mkt-filters {
+  display: none;
+}
+
+.fchips {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  overflow: auto;
+  scrollbar-width: none;
+}
+
+.fchips::-webkit-scrollbar {
+  display: none;
+}
+
+.fchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  transition: background 0.14s, color 0.14s;
+}
+
+.fchip:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.fchip.is-active {
+  color: var(--accent);
+  background: var(--soft);
+  font-weight: 500;
+}
+
+.fchip em {
+  font-style: normal;
+  font-size: 9.5px;
+  color: #9aa7ba;
+}
+
+.fchip.is-active em {
+  color: var(--accent);
+}
+
+.fchip svg {
+  width: 13px;
+  height: 13px;
+}
+
+.fchip.action {
+  color: var(--text-2);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.filters-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex: none;
+}
+
+.sort-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.sort-select svg {
+  width: 12px;
+  height: 12px;
+}
+
+.sort-select select {
+  border: 0;
+  background: transparent;
+  font-size: 11px;
+  color: var(--text-2);
+  padding-right: 2px;
+  cursor: pointer;
+}
+
+.mkt-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #b9c6d8 transparent;
+}
+
+.mkt-body::-webkit-scrollbar {
+  width: 8px;
+}
+
+.mkt-body::-webkit-scrollbar-thumb {
+  background: #b9c6d8;
+  border: 2px solid transparent;
+  background-clip: content-box;
+  border-radius: 8px;
+}
+
+.mkt-content {
+  padding: 18px 20px 26px;
+}
+
+.mkt-view {
+  display: none;
+}
+
+.mkt-view.is-active {
+  display: block;
+}
+
+.mkt-content .section.first {
+  margin-top: 0;
+}
+
+.mkt-content .section {
+  margin-top: 26px;
+}
+
+.mkt-foot {
+  flex: none;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  padding: 0 18px;
+  border-top: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.42);
+}
+
+[data-theme='dark'] .mkt-foot {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.foot-block {
+  display: none;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+}
+
+body[data-page='store'] [data-foot='store'],
+body[data-page='library'] [data-foot='library'],
+body[data-page='detail'] [data-foot='detail'],
+body[data-page='create'] [data-foot='create'],
+body[data-page='upload'] [data-foot='upload'] {
+  display: flex;
+}
+
+.foot-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9.5px;
+  color: var(--muted);
+  min-width: 0;
+}
+
+.foot-note svg {
+  width: 12px;
+  height: 12px;
+  color: #1a9e63;
+}
+
+.foot-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+  flex: none;
+}
+
+.foot-actions .btn {
+  height: 32px;
+  font-size: 11.5px;
+  border-radius: 9px;
+}
+
+/* 首页内的分区与横幅收紧，避免弹窗里出现过多留白 */
+.mkt-content .creator-banner {
+  margin-top: 24px;
+  padding: 18px 22px;
+  border-radius: 16px;
+}
+
+.mkt-content .cb-copy h3 {
+  font-size: 16px;
+}
+
+.mkt-content .cb-copy p {
+  font-size: 11px;
+  max-width: 620px;
+}
+
+.mkt-content .section-head h2 {
+  font-size: 15px;
+}
+
+/* 我的插件 */
+.view-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 14px;
+}
+
+.view-head.compact {
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.view-head .crumb {
+  font-size: 9px;
+  letter-spacing: 1.6px;
+  color: #9aa7ba;
+}
+
+.view-head h2 {
+  margin-top: 3px;
+  font-size: 21px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.view-head p {
+  margin-top: 5px;
+  max-width: 620px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.view-head .btn {
+  flex: none;
+  height: 32px;
+  font-size: 11px;
+}
+
+.library-note {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 18px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--soft);
+  font-size: 10px;
+  color: #4c7098;
+}
+
+[data-theme='dark'] .library-note {
+  color: #9bc8f5;
+  background: rgba(58, 160, 255, 0.1);
+}
+
+.library-note svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* 详情：全部单列，信息卡放在正文下方 */
+.crumbs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.crumbs i {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #c3cedd;
+}
+
+.dh-title h2 {
+  font-size: 21px;
+  font-weight: 600;
+}
+
+.mkt-content .detail-hero {
+  padding: 14px 16px;
+}
+
+.mkt-content .detail-art {
+  height: 286px;
+  margin-top: 12px;
+}
+
+.mkt-content .tabs {
+  margin-top: 16px;
+}
+
+.detail-info-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.detail-info-grid .info-card {
+  margin: 0;
+}
+
+.mkt-content .verify-note {
+  margin-top: 14px;
+}
+
+/* 创建：单列，基本信息 → 预览 → 代码 */
+.create-form,
+.upload-form,
+.package-card,
+.upload-history,
+.create-preview,
+.create-code {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.create-form {
+  padding: 4px 14px 10px;
+  margin-bottom: 12px;
+}
+
+.form-line {
+  display: grid;
+  grid-template-columns: 1.1fr 1.1fr 0.8fr;
+  gap: 10px;
+  padding: 6px 0;
+}
+
+.form-line.two {
+  grid-template-columns: 1.7fr 1fr;
+}
+
+.form-line .field {
+  padding: 0;
+}
+
+.create-form .field input,
+.create-form .field select,
+.upload-form .field input,
+.upload-form .field select {
+  height: 32px;
+  padding: 0 9px;
+}
+
+.checks-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line-soft);
+}
+
+.checks-label {
+  font-size: 10px;
+  color: var(--muted);
+  flex: none;
+}
+
+.checks-line .checks {
+  flex: 1;
+}
+
+.checks-tip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 9px;
+  color: #1a9e63;
+  flex: none;
+}
+
+.checks-tip svg {
+  width: 11px;
+  height: 11px;
+}
+
+.create-preview {
+  margin-bottom: 12px;
+}
+
+.create-preview .preview-stage.compact {
+  height: 156px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px;
+}
+
+.create-preview .preview-card {
+  width: 190px;
+  height: 118px;
+  gap: 3px;
+  border-radius: 14px;
+}
+
+.create-preview .preview-card .pv-title {
+  font-size: 8px;
+  left: 8px;
+  top: 7px;
+}
+
+.create-preview .preview-card .pv-drops {
+  margin-top: 9px;
+  gap: 4px;
+}
+
+.create-preview .preview-card .pv-drops i {
+  width: 8px;
+  height: 11px;
+}
+
+.create-preview .preview-card .pv-num {
+  font-size: 16px;
+}
+
+.create-preview .preview-card .pv-sub {
+  font-size: 8px;
+}
+
+.create-preview .preview-card .pv-btn {
+  height: 21px;
+  font-size: 8.5px;
+  padding: 0 10px;
+}
+
+.preview-tip {
+  font-size: 9px;
+  color: var(--muted);
+}
+
+.create-code {
+  background: #151c27;
+  border-color: #1f2a3b;
+}
+
+.create-code .editor {
+  height: 205px;
+  flex: none;
+  font-size: 9.5px;
+  line-height: 1.7;
+}
+
+.create-code .gutter {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+.create-code .code {
+  padding-top: 10px;
+}
+
+/* 上传：单列堆叠 */
+.mkt-content .dropzone {
+  margin-bottom: 10px;
+}
+
+.mkt-content .upload-form {
+  padding: 4px 14px 10px;
+  margin-bottom: 12px;
+}
+
+.mkt-content .upload-form .field {
+  padding: 0;
+}
+
+.package-card {
+  margin-bottom: 12px;
+}
+
+.upload-history {
+  margin-bottom: 4px;
+}
+
+.pane-hint {
+  font-size: 9px;
+  color: var(--muted);
+}
+
+.upload-rules {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.upload-rules span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9.5px;
+  color: var(--text-2);
+}
+
+.upload-rules i {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-size: 8px;
+  color: var(--accent);
+  background: var(--soft);
+  flex: none;
+}
+
+.upload-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 12px 12px;
+}
+
+.upload-list > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: var(--surface-2);
+}
+
+.upload-list > div b {
+  font-size: 10px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.upload-list > div small {
+  margin-left: auto;
+  font-size: 8.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.upload-list > div .chip {
+  flex: none;
+  font-size: 8px;
+  padding: 1px 5px;
+}
+
+.package-card .tree {
+  margin: 0 12px 12px;
+}
+
+/* 关闭弹窗后的桌面入口 */
+.reopen {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 5;
+  display: none;
+  align-items: center;
+  gap: 11px;
+  padding: 13px 16px;
+  border-radius: 14px;
+  color: #fff;
+  text-align: left;
+  background: rgba(18, 27, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 18px 50px rgba(5, 12, 24, 0.4);
+}
+
+.reopen-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #56c2ff, #1890ff 55%, #2168e8);
+  color: #fff;
+}
+
+.reopen-mark svg {
+  width: 17px;
+  height: 17px;
+}
+
+.reopen > span:nth-child(2) {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.reopen b {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.reopen small {
+  font-size: 9px;
+  color: rgba(220, 235, 250, 0.65);
+}
+
+.reopen-arrow {
+  width: 14px;
+  height: 14px;
+  margin-left: 8px;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+body.is-closed .mkt-layer {
+  display: none;
+}
+
+body.is-closed .reopen {
+  display: flex;
+}
+
+/* 窄屏时保持单列，不做左右分栏 */
+@media (max-width: 900px) {
+  .mkt-layer {
+    padding: 12px;
+  }
+
+  .mkt-dialog {
+    height: calc(100vh - 24px);
+    border-radius: 14px;
+  }
+
+  .mkt-search {
+    width: 180px;
+  }
+
+  .form-line,
+  .form-line.two {
+    grid-template-columns: 1fr;
+  }
+
+  .upload-rules,
+  .upload-list,
+  .detail-info-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .mkt-title p {
+    display: none;
+  }
+
+  .foot-note {
+    max-width: 40%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
+/* 去重页头后的紧凑工具行 */
+.create-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.create-toolbar .steps {
+  flex: 1;
+  margin: 0;
+}
+
+.create-toolbar .seg {
+  flex: none;
+}
+
+.upload-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 32px;
+  margin-bottom: 10px;
+}
+
+.upload-top .top-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9.5px;
+  color: var(--muted);
+}
+
+.upload-top .top-hint svg {
+  width: 12px;
+  height: 12px;
+  color: #1a9e63;
+}
+
+.upload-top .btn {
+  height: 30px;
+  margin-left: auto;
+  font-size: 10.5px;
+}
+
+/* 详情标题行的审核标记 */
+.dh-title .verified {
+  margin-left: 3px;
+}
+
+/* 我的插件：底部同步状态贴近弹窗底栏 */
+.mkt-view[data-page='library'].is-active {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.mkt-view[data-page='library'] .mkt-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.library-sync {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: auto;
+  padding: 11px 12px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: 10px;
+  color: var(--text-2);
+}
+
+.library-sync > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.library-sync svg {
+  width: 12px;
+  height: 12px;
+  color: #1a9e63;
+}
+
+.library-sync em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 9px;
+  color: var(--muted);
+}
+
+/* 天气光晕放到文字下层，避免盖住右上角的天气状态 */
+.art-weather::after {
+  display: none;
+}
+
+.art-weather > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* 给首页底部留出滚动余量，社区分区才能干净地滚到顶部 */
+.mkt-view[data-page='store'] .mkt-content {
+  padding-bottom: 110px;
+}
+
+/* 上传页的一行最近上传记录 */
+.upload-recent {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 10px;
+  color: var(--text-2);
+}
+
+.recent-label {
+  color: var(--muted);
+  font-size: 9.5px;
+  flex: none;
+}
+
+.recent-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.recent-item .chip {
+  font-size: 8px;
+  padding: 1px 5px;
+}
+
+/* 我的插件：最近更新列表，填补短页面的空白 */
+.update-card {
+  margin-top: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.update-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.update-row > div {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.update-row b {
+  font-size: 10.5px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.update-row b em {
+  font-style: normal;
+  font-size: 9px;
+  color: var(--accent);
+}
+
+.update-row small {
+  font-size: 9px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.update-time {
+  font-size: 8.5px;
+  color: var(--muted);
+  flex: none;
+}
+
+.update-row .btn {
+  height: 25px;
+  font-size: 9.5px;
+  padding: 0 9px;
+  border-radius: 7px;
+  flex: none;
+}
+
+.update-row .chip {
+  flex: none;
+  font-size: 8px;
+}
+
+/* 详情首屏不露出下一块内容的边缘，滚动后再显示截图 */
+.mkt-content .shot-row {
+  margin-top: 28px;
 }
