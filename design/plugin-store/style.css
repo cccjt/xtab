@@ -6729,3 +6729,109 @@ body.is-closed .reopen {
 [data-theme='dark'] .scroll-fade {
   background: linear-gradient(rgba(17, 24, 36, 0), rgba(17, 24, 36, 0.98) 70%);
 }
+
+/* 推荐尺寸标签 */
+.rec-size {
+  display: inline-flex;
+  align-items: center;
+  font-size: 8px;
+  font-weight: 500;
+  color: #1476d4;
+  background: #eaf3ff;
+  border: 1px solid rgba(24, 144, 255, 0.14);
+  border-radius: 4px;
+  padding: 1px 4px;
+  white-space: nowrap;
+}
+
+[data-theme='dark'] .rec-size {
+  color: #8cc3ff;
+  background: rgba(58, 160, 255, 0.14);
+  border-color: rgba(90, 178, 255, 0.18);
+}
+
+.p-meta .rec-size {
+  font-size: 8.5px;
+}
+
+.lib-meta .rec-size {
+  color: #1476d4;
+}
+
+/* 2×1 宽卡预览 */
+.p-art .widget-tile.is-2x1 {
+  width: 160px;
+  height: 80px;
+  padding: 9px;
+  border-radius: 12px;
+}
+
+.widget-tile.art-music.is-2x1 {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.widget-tile.art-music.is-2x1 .mu-info {
+  text-align: left;
+}
+
+.widget-tile.art-music.is-2x1 .mu-cover {
+  width: 30px;
+  height: 30px;
+}
+
+.widget-tile.art-music.is-2x1 .mu-ctrl {
+  display: none;
+}
+
+/* 创建页：推荐尺寸提示和 2×1 预览 */
+.rec-hint {
+  margin-left: 5px;
+  font-style: normal;
+  font-size: 8px;
+  font-weight: 500;
+  color: #1476d4;
+  background: #eaf3ff;
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+
+.create-preview .preview-card.is-2x1 {
+  width: 200px;
+  height: 100px;
+}
+
+.create-preview .preview-card.is-2x1 .pv-sub {
+  display: none;
+}
+
+.create-preview .preview-card.is-2x1 .pv-drops {
+  margin-top: 8px;
+}
+
+.create-preview .preview-card.is-2x1 .pv-num {
+  font-size: 15px;
+}
+
+/* 表单多列：创建页推荐尺寸、上传页推荐尺寸 */
+.form-line.four {
+  grid-template-columns: 1.1fr 1.1fr 0.8fr 0.7fr;
+}
+
+.form-line.three {
+  grid-template-columns: 1fr 1fr 0.8fr;
+}
+
+@media (max-width: 900px) {
+  .form-line.four,
+  .form-line.three {
+    grid-template-columns: 1fr;
+  }
+}
+
+.widget-tile.art-music.is-2x1 .mu-info {
+  width: auto;
+  flex: 1;
+  min-width: 0;
+}

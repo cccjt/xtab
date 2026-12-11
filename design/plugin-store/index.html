@@ -232,7 +232,7 @@
               <div class="lib-top"><span class="p-icon tint-orange lg"><svg><use href="#i-timer"/></svg></span><span class="state-chip on"><i></i>已启用</span></div>
               <h3>番茄专注</h3>
               <p>用番茄工作法管理专注时间，自动记录每日节奏。</p>
-              <div class="lib-meta"><span>v1.4.2</span><span>1.8 MB</span><span>3 个实例</span></div>
+              <div class="lib-meta"><span class="rec-size">推荐 2×2</span><span>v1.4.2</span><span>1.8 MB</span><span>3 个实例</span></div>
               <div class="lib-actions"><button class="btn btn-soft">设置</button><button class="btn btn-ghost">停用</button></div>
             </article>
 
@@ -240,7 +240,7 @@
               <div class="lib-top"><span class="p-icon tint-slate lg"><svg><use href="#i-code"/></svg></span><span class="state-chip on"><i></i>已启用</span></div>
               <h3>GitHub 趋势</h3>
               <p>每天更新热门仓库，按语言和方向筛选。</p>
-              <div class="lib-meta"><span>v2.0.1</span><span>0.4 MB</span><span>1 个实例</span></div>
+              <div class="lib-meta"><span class="rec-size">推荐 2×1</span><span>v2.0.1</span><span>0.4 MB</span><span>1 个实例</span></div>
               <div class="lib-actions"><button class="btn btn-soft">设置</button><button class="btn btn-ghost">停用</button></div>
             </article>
 
@@ -248,7 +248,7 @@
               <div class="lib-top"><span class="p-icon tint-green lg"><svg><use href="#i-coin"/></svg></span><span class="state-chip new"><i></i>可更新 v1.2.0</span></div>
               <h3>汇率速览</h3>
               <p>常用货币实时换算，支持自定义基准币种。</p>
-              <div class="lib-meta"><span>v1.1.4</span><span>0.2 MB</span><span>1 个实例</span></div>
+              <div class="lib-meta"><span class="rec-size">推荐 1×1</span><span>v1.1.4</span><span>0.2 MB</span><span>1 个实例</span></div>
               <div class="lib-actions"><button class="btn btn-primary">更新</button><button class="btn btn-ghost">卸载</button></div>
             </article>
 
@@ -317,7 +317,7 @@
                 <div class="da-side-foot"><span>共 6 个番茄</span><span>目标 8 个</span></div>
               </div>
             </div>
-            <span class="size-tag">2×2</span>
+            <span class="size-tag" id="detail-size">推荐 2×2</span>
             <span class="da-hint"><svg><use href="#i-eye"/></svg>点击卡片查看大图</span>
           </div>
 
@@ -374,6 +374,7 @@
                 <div><dt>插件包大小</dt><dd>1.8 MB</dd></div>
                 <div><dt>更新时间</dt><dd>2026-12-08</dd></div>
                 <div><dt>分类</dt><dd id="info-cat">效率</dd></div>
+                <div><dt>推荐尺寸</dt><dd id="info-rec">2×2</dd></div>
                 <div><dt>兼容版本</dt><dd>xTab 1.1.18+</dd></div>
                 <div><dt>插件 ID</dt><dd class="mono">com.ache.focus</dd></div>
               </dl>
@@ -418,10 +419,11 @@
           </div>
 
           <div class="create-form">
-            <div class="form-line">
+            <div class="form-line four">
               <label class="field"><span>插件名称</span><input value="喝水提醒" /></label>
               <label class="field"><span>插件标识</span><input class="mono" value="com.mumu.water" /></label>
               <label class="field"><span>分类</span><select><option>生活</option><option>效率</option><option>工具</option></select></label>
+              <label class="field"><span>推荐尺寸</span><select id="rec-size-select"><option value="1x1" selected>1×1</option><option value="2x1">2×1</option><option value="2x2">2×2</option></select></label>
             </div>
             <div class="form-line two">
               <label class="field"><span>一句话简介</span><input value="按你的作息提醒喝水，记录每天八杯水的进度。" /></label>
@@ -445,9 +447,9 @@
           </div>
 
           <div class="create-preview">
-            <div class="pane-head"><h3>实时预览</h3><div class="size-toggle" id="preview-size"><button data-size="1">1×1</button><button data-size="2" class="is-active">2×2</button></div></div>
+            <div class="pane-head"><h3>实时预览 <em class="rec-hint">推荐 1×1</em></h3><div class="size-toggle" id="preview-size"><button data-size="1x1" class="is-active">1×1</button><button data-size="2x1">2×1</button><button data-size="2x2">2×2</button></div></div>
             <div class="preview-stage compact">
-              <div class="preview-card is-2x2">
+              <div class="preview-card is-1x1">
                 <span class="pv-title"><i class="p-icon tint-cyan sm"><svg><use href="#i-drop"/></svg></i>喝水提醒</span>
                 <div class="pv-drops"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div>
                 <b class="pv-num">5 / 8 杯</b>
@@ -518,7 +520,7 @@
             <h3>拖入插件包，或点击选择文件</h3>
             <p>支持 .zip，单个包不超过 20 MB；入口与资源必须使用相对路径</p>
             <button class="btn btn-soft">选择 zip 文件</button>
-            <small>包内需要 manifest.json、入口 JS 和可选 assets/；也可以直接粘贴单文件脚本</small>
+            <small>包内需要 manifest.json（含推荐尺寸）、入口 JS 和可选 assets/；也可以直接粘贴单文件脚本</small>
           </div>
 
           <div class="file-card" id="file-card">
@@ -537,9 +539,10 @@
           </div>
 
           <div class="upload-form">
-            <div class="form-line two">
+            <div class="form-line three">
               <label class="field"><span>分类</span><select><option>效率</option><option>生活</option></select></label>
               <label class="field"><span>可见范围</span><select><option>公开上架</option><option>仅链接可见</option><option>仅自己可用</option></select></label>
+              <label class="field"><span>推荐尺寸</span><select><option>1×1</option><option>2×1</option><option selected>2×2</option></select></label>
             </div>
             <div class="form-line two">
               <label class="field"><span>本次更新说明</span><input value="修复高 DPI 屏幕下计时圆环的锯齿；休息结束提示音不再重复播放。" /></label>

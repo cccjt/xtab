@@ -133,7 +133,7 @@ document.addEventListener('click', (event) => {
 });
 
 /* ---------- 组件预览：灰色底板 + 1×1 / 2×2 尺寸 ---------- */
-const PREVIEW_SIZES = { weather: 2, calendar: 2, news: 2, notes: 1, focus: 2, github: 2, currency: 2, music: 1, water: 1, ai: 2 };
+const PREVIEW_SIZES = { weather: '2x2', calendar: '2x2', news: '2x1', notes: '1x1', focus: '2x2', github: '2x1', currency: '1x1', music: '2x1', water: '1x1', ai: '2x2' };
 
 /** 把卡片顶部预览包进带边距的方形组件卡，灰色预览底板由外层承担。 */
 function wrapPreviews() {
@@ -146,7 +146,7 @@ function wrapPreviews() {
 
     stage.classList.remove(art);
     const tile = document.createElement('div');
-    tile.className = `widget-tile ${art} is-${size}x${size}`;
+    tile.className = `widget-tile ${art} is-${size}`;
     [...stage.childNodes].forEach((node) => {
       // 精选角标留在灰色底板上，不进入组件卡。
       if (node.nodeType === 1 && node.classList.contains('p-badge')) return;
@@ -155,9 +155,18 @@ function wrapPreviews() {
 
     const switcher = document.createElement('div');
     switcher.className = 'size-switch';
-    switcher.innerHTML = '<button type="button" data-size="1">1×1</button><button type="button" data-size="2">2×2</button>';
+    switcher.innerHTML = '<button type="button" data-size="1x1">1×1</button><button type="button" data-size="2x1">2×1</button><button type="button" data-size="2x2">2×2</button>';
     switcher.querySelector(`[data-size="${size}"]`).classList.add('is-active');
     stage.append(tile, switcher);
+
+    // 推荐尺寸作为组件元数据展示，切换预览尺寸不会改掉推荐值。
+    const meta = card.querySelector('.p-meta');
+    if (meta && !meta.querySelector('.rec-size')) {
+      const tag = document.createElement('span');
+      tag.className = 'rec-size';
+      tag.textContent = `推荐 ${size.replace('x', '×')}`;
+      meta.prepend(tag);
+    }
   });
 }
 
@@ -171,8 +180,7 @@ document.addEventListener('click', (event) => {
   const tile = switcher.parentElement.querySelector('.widget-tile');
   const size = btn.dataset.size;
   switcher.querySelectorAll('button').forEach((item) => item.classList.toggle('is-active', item === btn));
-  tile.classList.toggle('is-1x1', size === '1');
-  tile.classList.toggle('is-2x2', size === '2');
+  ['1x1', '2x1', '2x2'].forEach((name) => tile.classList.toggle(`is-${name}`, name === size));
 });
 
 /* ---------- 详情 ---------- */
@@ -196,6 +204,9 @@ document.querySelectorAll('.p-card').forEach((card) => {
     document.getElementById('detail-badge').textContent = card.dataset.plugin === 'focus' ? 'NEW' : cat;
     document.getElementById('info-version').textContent = version;
     document.getElementById('info-cat').textContent = cat;
+    const rec = (PREVIEW_SIZES[card.dataset.plugin] || '2x2').replace('x', '×');
+    document.getElementById('detail-size').textContent = `推荐 ${rec}`;
+    document.getElementById('info-rec').textContent = rec;
     document.getElementById('detail-version').textContent = `v${version} · 3 天前更新`;
 
     const authorEl = document.querySelector('.dh-meta .author b');
@@ -388,9 +399,16 @@ document.querySelectorAll('#preview-size button').forEach((btn) => {
   btn.addEventListener('click', () => {
     const size = btn.dataset.size;
     document.querySelectorAll('#preview-size button').forEach((item) => item.classList.toggle('is-active', item === btn));
-    previewCard.classList.toggle('is-1x1', size === '1');
-    previewCard.classList.toggle('is-2x2', size === '2');
+    ['1x1', '2x1', '2x2'].forEach((name) => previewCard.classList.toggle(`is-${name}`, name === size));
   });
+});
+
+// 表单里的推荐尺寸变化时，预览自动跟到推荐尺寸。
+document.getElementById('rec-size-select')?.addEventListener('change', (event) => {
+  const size = event.target.value;
+  document.querySelector(`#preview-size button[data-size="${size}"]`)?.click();
+  const hint = document.querySelector('.rec-hint');
+  if (hint) hint.textContent = `推荐 ${size.replace('x', '×')}`;
 });
 
 /* ---------- 分享与导入 ---------- */
