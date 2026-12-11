@@ -192,6 +192,15 @@ const detailArt = document.getElementById('detail-art');
 const detailStage = detailArt.querySelector('.da-stage');
 let currentPlugin = 'focus';
 
+const UPDATED_AT = { weather: '2026-12-11', calendar: '2026-12-11', news: '2026-12-11', notes: '2026-12-11', focus: '2026-12-08', github: '2026-12-09', currency: '2026-12-06', music: '2026-12-05', water: '2026-12-11', ai: '2026-12-07' };
+
+/** 把安装量格式化成卡片上的短文本。 */
+function formatInstalls(value) {
+  const count = Number(value) || 0;
+  if (count >= 10000) return `${(count / 10000).toFixed(1).replace('.0', '')} 万`;
+  return count.toLocaleString('en-US');
+}
+
 document.querySelectorAll('.p-card').forEach((card) => {
   card.addEventListener('click', (event) => {
     if (event.target.closest('.add-btn') || event.target.closest('.size-switch')) return;
@@ -202,23 +211,21 @@ document.querySelectorAll('.p-card').forEach((card) => {
     detailDesc.textContent = desc;
     detailIcon.className = `dh-icon tint-${tint}`;
     detailIcon.querySelector('use').setAttribute('href', `#${icon}`);
-    document.getElementById('detail-badge').textContent = card.dataset.plugin === 'focus' ? 'NEW' : cat;
-    document.getElementById('info-version').textContent = version;
-    document.getElementById('info-cat').textContent = cat;
     const rec = (PREVIEW_SIZES[card.dataset.plugin] || '2x2').replace('x', '×');
     document.getElementById('detail-size').textContent = `推荐 ${rec}`;
-    document.getElementById('info-rec').textContent = rec;
-    document.getElementById('detail-version').textContent = `v${version} · 3 天前更新`;
+    document.getElementById('detail-version').textContent = `v${version}`;
+    document.getElementById('detail-updated').textContent = `最近更新 ${UPDATED_AT[card.dataset.plugin] || '2026-12-08'}`;
+    document.getElementById('detail-rating').textContent = card.dataset.rating;
+    document.getElementById('detail-installs').textContent = formatInstalls(card.dataset.installs);
+    document.getElementById('spec-version').textContent = version;
+    document.getElementById('spec-size').textContent = rec;
+    document.getElementById('spec-cat').textContent = cat;
+    document.getElementById('detail-intro').textContent = `${desc} 安装后可添加到桌面，支持 1×1 / 1×2 / 2×1 / 2×2 预览。`;
 
     const authorEl = document.querySelector('.dh-meta .author b');
     const authorAvatar = document.querySelector('.dh-meta .author .avatar');
     if (authorEl) authorEl.textContent = author;
     if (authorAvatar) authorAvatar.textContent = author.slice(0, 1);
-
-    const devName = document.querySelector('.dev-head b');
-    const devAvatar = document.querySelector('.dev-head .avatar');
-    if (devName) devName.textContent = author;
-    if (devAvatar) devAvatar.textContent = author.slice(0, 1);
 
     // 番茄专注使用完整计时预览，其余插件使用统一的大图标占位，避免伪造界面。
     if (card.dataset.plugin === 'focus') {
@@ -241,9 +248,6 @@ document.querySelectorAll('.p-card').forEach((card) => {
     const install = document.querySelector('[data-foot="detail"] .add-btn');
     setAdded(install, installed.has(currentPlugin));
 
-    document.querySelectorAll('#detail-tabs button').forEach((tab) => tab.classList.toggle('is-active', tab.dataset.tab === 'intro'));
-    document.querySelectorAll('.tab-panel').forEach((panel) => panel.classList.toggle('is-active', panel.dataset.panel === 'intro'));
-
     setPage('detail');
     const meta = PAGE_META.detail;
     titleEl.textContent = meta[0];
@@ -261,20 +265,6 @@ document.querySelector('[data-foot="detail"] .add-btn')?.addEventListener('click
   }, 0);
 });
 
-/* ---------- 详情标签页 ---------- */
-document.querySelectorAll('#detail-tabs button').forEach((tab) => {
-  tab.addEventListener('click', () => {
-    document.querySelectorAll('#detail-tabs button').forEach((item) => item.classList.toggle('is-active', item === tab));
-    document.querySelectorAll('.tab-panel').forEach((panel) => panel.classList.toggle('is-active', panel.dataset.panel === tab.dataset.tab));
-  });
-});
-
-document.querySelectorAll('[data-tab-jump]').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    document.querySelector(`#detail-tabs button[data-tab="${btn.dataset.tabJump}"]`)?.click();
-  });
-});
-
 /* ---------- 顶部筛选、搜索与排序 ---------- */
 const searchInput = document.getElementById('search-input');
 const sortSelect = document.getElementById('sort-select');
@@ -288,7 +278,7 @@ const state = { source: 'all', cat: '全部', query: '' };
 const LIST_META = {
   all: ['全部组件', '内置与社区组件统一展示，支持 1×1 / 1×2 / 2×1 / 2×2 预览'],
   builtin: ['内置组件', '随扩展提供，不需要安装'],
-  community: ['社区精选', '由创作者上传并审核通过'],
+  community: ['社区精选', '由创作者上传和分享'],
 };
 
 /** 顶部筛选只有一组选中态：来源或分类二选一。 */

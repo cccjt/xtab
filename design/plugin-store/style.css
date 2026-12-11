@@ -6855,3 +6855,84 @@ body.is-closed .reopen {
 .widget-tile.art-notes.is-1x2 .note-paper i {
   margin-bottom: 7px;
 }
+
+/* 精简后的插件详情说明区 */
+.detail-simple {
+  margin-top: 16px;
+}
+
+.detail-simple h3 {
+  font-size: 14px;
+  margin-bottom: 7px;
+}
+
+.detail-simple > p {
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--text-2);
+}
+
+.detail-perm-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 14px;
+}
+
+.perm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 9.5px;
+  color: var(--text-2);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.perm-pill svg {
+  width: 11px;
+  height: 11px;
+  color: var(--muted);
+}
+
+.perm-pill.safe {
+  color: #1a9e63;
+  background: #e9f8f0;
+  border-color: transparent;
+}
+
+[data-theme='dark'] .perm-pill.safe {
+  color: #6ee0a8;
+  background: rgba(34, 160, 107, 0.16);
+}
+
+.detail-spec {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.detail-spec b {
+  margin-left: 3px;
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+#detail-updated {
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+/* 详情内容精简后收紧弹窗高度，避免大片空白 */
+body[data-page='detail'] .mkt-dialog {
+  height: 760px;
+}
