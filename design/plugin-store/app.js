@@ -2,7 +2,6 @@
 
 const body = document.body;
 const mktBody = document.getElementById('mkt-body');
-const scrollFade = document.getElementById('scroll-fade');
 const views = [...document.querySelectorAll('.mkt-view')];
 const titleEl = document.getElementById('mkt-title');
 const subEl = document.getElementById('mkt-sub');
@@ -33,7 +32,6 @@ function setPage(name) {
   views.forEach((view) => view.classList.toggle('is-active', view === target));
   body.dataset.page = name;
   mktBody.scrollTop = 0;
-  requestAnimationFrame(updateScrollFade);
   titleEl.textContent = PAGE_META[name][0];
   subEl.textContent = PAGE_META[name][1];
 }
@@ -133,14 +131,15 @@ document.addEventListener('click', (event) => {
 });
 
 /* ---------- 组件预览：灰色底板 + 1×1 / 2×2 尺寸 ---------- */
-const PREVIEW_SIZES = { weather: '2x2', calendar: '2x2', news: '2x1', notes: '1x1', focus: '2x2', github: '2x1', currency: '1x1', music: '2x1', water: '1x1', ai: '2x2' };
+const DEFAULT_PREVIEW_SIZES = ['1x1', '1x2', '2x1'];
+const PREVIEW_SIZES = { weather: '2x2', calendar: '2x2', news: '2x1', notes: '1x2', focus: '2x2', github: '2x1', currency: '1x1', music: '2x1', water: '1x1', ai: '2x2' };
 
 /** 把卡片顶部预览包进带边距的方形组件卡，灰色预览底板由外层承担。 */
 function wrapPreviews() {
   document.querySelectorAll('.b-art, .p-art').forEach((stage) => {
     const card = stage.closest('.b-card, .p-card');
     const key = card.dataset.plugin || card.dataset.name;
-    const size = PREVIEW_SIZES[key] || 2;
+    const size = PREVIEW_SIZES[key] || '2x2';
     const art = [...stage.classList].find((name) => name.startsWith('art-'));
     if (!art) return;
 
@@ -155,8 +154,10 @@ function wrapPreviews() {
 
     const switcher = document.createElement('div');
     switcher.className = 'size-switch';
-    switcher.innerHTML = '<button type="button" data-size="1x1">1×1</button><button type="button" data-size="2x1">2×1</button><button type="button" data-size="2x2">2×2</button>';
-    switcher.querySelector(`[data-size="${size}"]`).classList.add('is-active');
+    const options = DEFAULT_PREVIEW_SIZES.includes(size) ? DEFAULT_PREVIEW_SIZES : [...DEFAULT_PREVIEW_SIZES, size];
+    switcher.innerHTML = options
+      .map((item) => `<button type="button" data-size="${item}" class="${item === size ? 'is-active is-rec' : ''}">${item.replace('x', '×')}</button>`)
+      .join('');
     stage.append(tile, switcher);
 
     // 推荐尺寸作为组件元数据展示，切换预览尺寸不会改掉推荐值。
@@ -180,7 +181,7 @@ document.addEventListener('click', (event) => {
   const tile = switcher.parentElement.querySelector('.widget-tile');
   const size = btn.dataset.size;
   switcher.querySelectorAll('button').forEach((item) => item.classList.toggle('is-active', item === btn));
-  ['1x1', '2x1', '2x2'].forEach((name) => tile.classList.toggle(`is-${name}`, name === size));
+  ['1x1', '1x2', '2x1', '2x2'].forEach((name) => tile.classList.toggle(`is-${name}`, name === size));
 });
 
 /* ---------- 详情 ---------- */
@@ -285,7 +286,7 @@ const listDesc = document.getElementById('list-desc');
 const state = { source: 'all', cat: '全部', query: '' };
 
 const LIST_META = {
-  all: ['全部组件', '内置与社区组件统一展示，支持 1×1 / 2×1 / 2×2 预览'],
+  all: ['全部组件', '内置与社区组件统一展示，支持 1×1 / 1×2 / 2×1 / 2×2 预览'],
   builtin: ['内置组件', '随扩展提供，不需要安装'],
   community: ['社区精选', '由创作者上传并审核通过'],
 };
@@ -335,17 +336,7 @@ function applyFilters() {
   listDesc.textContent = desc;
   listCount.textContent = visible;
   empty.hidden = visible !== 0;
-  updateScrollFade();
 }
-
-/** 列表还有内容未露出时，在底栏上方显示渐变遮罩。 */
-function updateScrollFade() {
-  const more = mktBody.scrollTop + mktBody.clientHeight < mktBody.scrollHeight - 6;
-  scrollFade.classList.toggle('is-visible', body.dataset.page === 'store' && more);
-}
-
-mktBody.addEventListener('scroll', updateScrollFade, { passive: true });
-window.addEventListener('resize', updateScrollFade);
 
 searchInput?.addEventListener('input', () => {
   state.query = searchInput.value.trim();
@@ -389,27 +380,35 @@ function sortPlugins(kind) {
     return originalOrder.indexOf(a) - originalOrder.indexOf(b);
   });
   cards.forEach((card) => grid.appendChild(card));
-  updateScrollFade();
 }
 
 sortSelect?.addEventListener('change', () => sortPlugins(sortSelect.value));
 
 const previewCard = document.querySelector('.create-preview .preview-card');
-document.querySelectorAll('#preview-size button').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    const size = btn.dataset.size;
-    document.querySelectorAll('#preview-size button').forEach((item) => item.classList.toggle('is-active', item === btn));
-    ['1x1', '2x1', '2x2'].forEach((name) => previewCard.classList.toggle(`is-${name}`, name === size));
-  });
+const previewSizes = document.getElementById('preview-size');
+const previewHint = document.querySelector('.rec-hint');
+const recSizeSelect = document.getElementById('rec-size-select');
+
+/** 创建页预览：默认 1×1 / 1×2 / 2×1，再补上当前选中的推荐尺寸。 */
+function renderPreviewSizes(rec) {
+  const options = DEFAULT_PREVIEW_SIZES.includes(rec) ? DEFAULT_PREVIEW_SIZES : [...DEFAULT_PREVIEW_SIZES, rec];
+  previewSizes.innerHTML = options
+    .map((item) => `<button type="button" data-size="${item}" class="${item === rec ? 'is-active is-rec' : ''}">${item.replace('x', '×')}</button>`)
+    .join('');
+  ['1x1', '1x2', '2x1', '2x2'].forEach((name) => previewCard.classList.toggle(`is-${name}`, name === rec));
+  previewHint.textContent = `推荐 ${rec.replace('x', '×')}`;
+}
+
+previewSizes?.addEventListener('click', (event) => {
+  const btn = event.target.closest('button[data-size]');
+  if (!btn) return;
+  const size = btn.dataset.size;
+  previewSizes.querySelectorAll('button').forEach((item) => item.classList.toggle('is-active', item === btn));
+  ['1x1', '1x2', '2x1', '2x2'].forEach((name) => previewCard.classList.toggle(`is-${name}`, name === size));
 });
 
-// 表单里的推荐尺寸变化时，预览自动跟到推荐尺寸。
-document.getElementById('rec-size-select')?.addEventListener('change', (event) => {
-  const size = event.target.value;
-  document.querySelector(`#preview-size button[data-size="${size}"]`)?.click();
-  const hint = document.querySelector('.rec-hint');
-  if (hint) hint.textContent = `推荐 ${size.replace('x', '×')}`;
-});
+recSizeSelect?.addEventListener('change', () => renderPreviewSizes(recSizeSelect.value));
+renderPreviewSizes(recSizeSelect?.value || '1x1');
 
 /* ---------- 分享与导入 ---------- */
 document.getElementById('copy-link')?.addEventListener('click', async () => {
@@ -464,7 +463,6 @@ if (scrollTo) {
   requestAnimationFrame(() => {
     if (scrollTo === 'bottom') {
       mktBody.scrollTop = mktBody.scrollHeight;
-      updateScrollFade();
       return;
     }
     const target = document.getElementById(`section-${scrollTo}`);

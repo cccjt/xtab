@@ -111,7 +111,7 @@
             <div class="section-head">
               <div>
                 <h2><span id="list-title">全部组件</span> <span class="count" id="list-count">10</span></h2>
-                <p id="list-desc">内置与社区组件统一展示，支持 1×1 / 2×1 / 2×2 预览</p>
+                <p id="list-desc">内置与社区组件统一展示，支持 1×1 / 1×2 / 2×1 / 2×2 预览</p>
               </div>
               <span class="section-note"><svg><use href="#i-shield"/></svg>全部在沙箱中运行</span>
             </div>
@@ -423,7 +423,7 @@
               <label class="field"><span>插件名称</span><input value="喝水提醒" /></label>
               <label class="field"><span>插件标识</span><input class="mono" value="com.mumu.water" /></label>
               <label class="field"><span>分类</span><select><option>生活</option><option>效率</option><option>工具</option></select></label>
-              <label class="field"><span>推荐尺寸</span><select id="rec-size-select"><option value="1x1" selected>1×1</option><option value="2x1">2×1</option><option value="2x2">2×2</option></select></label>
+              <label class="field"><span>推荐尺寸</span><select id="rec-size-select"><option value="1x1" selected>1×1</option><option value="1x2">1×2</option><option value="2x1">2×1</option><option value="2x2">2×2</option></select></label>
             </div>
             <div class="form-line two">
               <label class="field"><span>一句话简介</span><input value="按你的作息提醒喝水，记录每天八杯水的进度。" /></label>
@@ -447,7 +447,7 @@
           </div>
 
           <div class="create-preview">
-            <div class="pane-head"><h3>实时预览 <em class="rec-hint">推荐 1×1</em></h3><div class="size-toggle" id="preview-size"><button data-size="1x1" class="is-active">1×1</button><button data-size="2x1">2×1</button><button data-size="2x2">2×2</button></div></div>
+            <div class="pane-head"><h3>实时预览 <em class="rec-hint">推荐 1×1</em></h3><div class="size-toggle" id="preview-size"><button data-size="1x1" class="is-active is-rec">1×1</button><button data-size="1x2">1×2</button><button data-size="2x1">2×1</button></div></div>
             <div class="preview-stage compact">
               <div class="preview-card is-1x1">
                 <span class="pv-title"><i class="p-icon tint-cyan sm"><svg><use href="#i-drop"/></svg></i>喝水提醒</span>
@@ -542,7 +542,7 @@
             <div class="form-line three">
               <label class="field"><span>分类</span><select><option>效率</option><option>生活</option></select></label>
               <label class="field"><span>可见范围</span><select><option>公开上架</option><option>仅链接可见</option><option>仅自己可用</option></select></label>
-              <label class="field"><span>推荐尺寸</span><select><option>1×1</option><option>2×1</option><option selected>2×2</option></select></label>
+              <label class="field"><span>推荐尺寸</span><select><option>1×1</option><option>1×2</option><option>2×1</option><option selected>2×2</option></select></label>
             </div>
             <div class="form-line two">
               <label class="field"><span>本次更新说明</span><input value="修复高 DPI 屏幕下计时圆环的锯齿；休息结束提示音不再重复播放。" /></label>
@@ -612,7 +612,6 @@
       </div>
 
     </footer>
-    <div class="scroll-fade" id="scroll-fade" aria-hidden="true"></div>
   </section>
 </div>
 

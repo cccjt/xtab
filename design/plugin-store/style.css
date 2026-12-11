@@ -6214,7 +6214,7 @@ body.is-closed .reopen {
 }
 
 .p-art {
-  height: 116px;
+  height: 140px;
   border-bottom: 1px solid var(--line-soft);
 }
 
@@ -6704,31 +6704,6 @@ body.is-closed .reopen {
   background: rgba(58, 160, 255, 0.2);
 }
 
-/* 列表还有内容未露出时，在底栏上方显示渐变遮罩 */
-.mkt-dialog {
-  position: relative;
-}
-
-.scroll-fade {
-  position: absolute;
-  left: 1px;
-  right: 1px;
-  bottom: 56px;
-  z-index: 6;
-  height: 56px;
-  opacity: 0;
-  pointer-events: none;
-  background: linear-gradient(rgba(250, 252, 255, 0), rgba(250, 252, 255, 0.97) 70%);
-  transition: opacity 0.15s;
-}
-
-.scroll-fade.is-visible {
-  opacity: 1;
-}
-
-[data-theme='dark'] .scroll-fade {
-  background: linear-gradient(rgba(17, 24, 36, 0), rgba(17, 24, 36, 0.98) 70%);
-}
 
 /* 推荐尺寸标签 */
 .rec-size {
@@ -6834,4 +6809,49 @@ body.is-closed .reopen {
   width: auto;
   flex: 1;
   min-width: 0;
+}
+
+/* 1×2 高卡预览 */
+.p-art .widget-tile.is-1x2 {
+  width: 64px;
+  height: 128px;
+  padding: 8px;
+  border-radius: 11px;
+}
+
+/* 推荐尺寸按钮加星标，切换预览后仍然保留 */
+.size-switch button.is-rec,
+.size-toggle button.is-rec {
+  color: #1476d4;
+  font-weight: 600;
+}
+
+.size-switch button.is-rec::before,
+.size-toggle button.is-rec::before {
+  content: '★';
+  font-size: 6px;
+  margin-right: 1px;
+  line-height: 1;
+}
+
+/* 创建页 1×2 预览 */
+.create-preview .preview-card.is-1x2 {
+  width: 80px;
+  height: 160px;
+  padding: 9px;
+}
+
+.create-preview .preview-card.is-1x2 .pv-sub {
+  display: none;
+}
+
+/* 1×2 备忘录只保留标题与备忘线条，避免窄卡里正文逐字换行 */
+.widget-tile.art-notes.is-1x2 .note-paper p,
+.widget-tile.art-notes.is-1x2 .note-paper small,
+.widget-tile.art-notes.is-1x2 .np-head svg {
+  display: none;
+}
+
+.widget-tile.art-notes.is-1x2 .note-paper i {
+  margin-bottom: 7px;
 }
