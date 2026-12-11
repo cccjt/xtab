@@ -147,14 +147,15 @@ export async function fetchWebsiteIcon(value,signal){
  const targets=candidates.sort((a,b)=>(priorities.get(b)||0)-(priorities.get(a)||0)).slice(0,64),results=new Array(targets.length);let cursor=0;
  async function worker(){while(cursor<targets.length&&!signal.aborted&&Date.now()<deadline){const index=cursor++;
   try{const response=await request(targets[index]),blob=new Blob([new Uint8Array(response.body)],{type:response.headers?.['content-type']||'image/x-icon'});
-   if(!signal.aborted)results[index]=await prepareIconImage(blob,true);
+   // 记录下载原文件字节数，不使用响应头或转换后的 PNG 大小判断门槛。
+   if(!signal.aborted)results[index]={...await prepareIconImage(blob,true),byteSize:blob.size};
   }catch{/* 不可访问或无法解码的候选不影响其他图标。 */}
  }}
  await Promise.all(Array.from({length:Math.min(6,targets.length)},()=>worker()));
  if(signal.aborted)throw Error('已取消获取');
- const clear=results.filter(image=>image&&(image.vector||image.resolution>=64)),icons=uniqueIconImages(clear);
+ const clear=results.filter(image=>image&&image.byteSize>=16*1024&&(image.vector||image.resolution>=64)),icons=uniqueIconImages(clear);
  if(icons.length)return {name,src:icons[0],icons,filtered:results.filter(Boolean).length-clear.length};
  // 图片不足时仍把已读取的标题交给表单，用于生成文字图标。
- if(results.some(Boolean))throw Object.assign(Error('未找到清晰图标，已过滤低于 64px 的图片，可使用文字图标或上传高清图标'),{siteName:name});
+ if(results.some(Boolean))throw Object.assign(Error('未找到清晰图标，已过滤小于 16KB 或低于 64px 的图片，可使用文字图标或上传高清图标'),{siteName:name});
  throw Object.assign(Error('无法获取站点图标，可使用文字图标、重试或上传图片'),{siteName:name});
 }

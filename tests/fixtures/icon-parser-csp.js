@@ -21,7 +21,8 @@ window.__XTAB_SERVICE=async(service,params)=>{
  const isPage=params.url==='https://news.google.com/';
  if(!isPage&&params.url!=='https://news.google.com/assets/icon.svg?a=1&b=2')throw Error('无此图标');
  const body=isPage?html:'<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="blue"/></svg>';
- return {ok:true,url:params.url,body:[...new TextEncoder().encode(body)],headers:{'content-type':isPage?'text/html':'image/svg+xml'}};
+ // CSP 夹具的 SVG 补齐至文件门槛，保持关注解析安全而非文件大小。
+ return {ok:true,url:params.url,body:[...new TextEncoder().encode(isPage?body:body.padEnd(16*1024,' '))],headers:{'content-type':isPage?'text/html':'image/svg+xml'}};
 };
 document.querySelector('#run').onclick=async()=>{
  violations.length=requests.length=0;

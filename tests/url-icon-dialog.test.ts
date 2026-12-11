@@ -241,5 +241,5 @@ it('获取结果展示清晰候选数量和低清过滤数量', async () => {
   }))
   d.field('网址', 'example.com')
   await d.click('获取图标')
-  expect(d.nodes().find((n) => n.props.role === 'status')?.children).toBe('已获取 1 张清晰图标，已过滤 4 张低清图片')
+  expect(d.nodes().find((n) => n.props.role === 'status')?.children).toBe('已获取 1 张清晰图标，已过滤 4 张小于 16KB 或低清的图片')
 })

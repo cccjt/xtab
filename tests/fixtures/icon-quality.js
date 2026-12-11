@@ -9,6 +9,8 @@ document.querySelector('#run').onclick=async()=>{
    resources.set('/'+file+'.png',await new Promise(resolve=>canvas.toBlob(resolve)));
   }
   resources.set('/vector.svg',new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 64 64"><rect width="64" height="64" fill="#176ae9"/><path d="M20 12L50 32L20 52Z" fill="white"/></svg>'],{type:'image/svg+xml'}));
+  // 此夹具专测分辨率与来源；尾部补齐文件门槛，避免被大小规则提前排除。
+  for(const [path,blob] of resources)resources.set(path,new Blob([blob,' '.repeat(Math.max(0,16*1024-blob.size))],{type:blob.type}));
   const html='<title>高清筛选</title>'+['tiny','small','medium','padded','large'].map(file=>`<link rel="icon" sizes="512x512" href="/${file}.png">`).join('')+'<link rel="icon" href="/vector.svg"><img alt="site logo" src="/logo.png"><img src="/article.png"><script type="application/ld+json">{"@type":"Organization","logo":{"url":"/structured.png"}}</script>';
   window.__XTAB_SERVICE=async(_service,params)=>{if(params.action==='abort')return;requests.push(params.url);const url=new URL(params.url);const blob=url.hostname==='quality.example'&&url.pathname==='/'?new Blob([html],{type:'text/html'}):resources.get(url.pathname);if(!blob)throw Error('无此资源');return {ok:true,url:params.url,body:[...new Uint8Array(await blob.arrayBuffer())],headers:{'content-type':blob.type}};};
   const result=await fetchWebsiteIcon('https://quality.example/',new AbortController().signal);

@@ -2,6 +2,13 @@ import { expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import vm from 'node:vm'
 
+/** 模拟达到文件大小门槛的图片，首字节区分解码后的图案。 */
+function imageBody(id: number, size = 16 * 1024) {
+  const body = new Uint8Array(size)
+  body[0] = id
+  return body
+}
+
 /** 网络与图片解码为外部边界，实际执行候选发现、重试和取消逻辑。 */
 function loader(
   service: Function,
@@ -19,7 +26,7 @@ function loader(
     TextDecoder,
     Uint8Array,
     decodeIcon: async (blob: Blob) => ({
-      src: 'data:' + blob.type + ';base64,' + Buffer.from(await blob.arrayBuffer()).toString('base64'),
+      src: 'data:' + blob.type + ';base64,' + Buffer.from(await blob.arrayBuffer()).subarray(0, 1).toString('base64'),
       resolution,
       quality: resolution ** 2,
     }),
@@ -59,10 +66,32 @@ function loader(
 it('根域名请求失败后仍能获取 www 站点的 HTTPS 图标', async () => {
   const service = vi.fn(async (_name, params) => {
     if (params.url === 'https://www.163.com/favicon.ico')
-      return { ok: true, url: params.url, body: [1], headers: { 'content-type': 'image/x-icon' } }
+      return { ok: true, url: params.url, body: imageBody(1), headers: { 'content-type': 'image/x-icon' } }
     throw Error('Failed to fetch')
   })
   expect(await loader(service)()).toMatchObject({ src: 'data:image/x-icon;base64,AQ==' })
+})
+
+it.each(['image/png', 'image/svg+xml'])('按原始文件大小过滤 %s，保留恰好 16KB 和更大的图片', async (type) => {
+  const sizes = [16 * 1024 - 1, 16 * 1024, 16 * 1024 + 1]
+  const service = async (_name: string, params: any) => {
+    if (params.url === 'https://163.com/') return { ok: true, body: [] }
+    const id = Number(new URL(params.url).pathname.match(/size-(\d+)/)?.[1])
+    if (!id) throw Error('无此图片')
+    return { ok: true, body: imageBody(id, sizes[id - 1]), headers: { 'content-type': type, 'content-length': '999999' } }
+  }
+  const result = await loader(service, sizes.map((_, i) => ({ rel: 'icon', href: `/size-${i + 1}` })))()
+  expect(result.icons).toEqual([`data:${type};base64,Ag==`, `data:${type};base64,Aw==`])
+  expect(result.filtered).toBe(1)
+})
+
+it('全部图片小于 16KB 时提示大小门槛并保留网站标题', async () => {
+  const service = async (_name: string, params: any) => {
+    if (params.url === 'https://163.com/') return { ok: true, body: [] }
+    if (params.url.endsWith('/favicon.ico')) return { ok: true, body: imageBody(1, 16383) }
+    throw Error('无此图片')
+  }
+  await expect(loader(service)()).rejects.toMatchObject({ message: expect.stringContaining('16KB'), siteName: '网易' })
 })
 
 it('解析前禁用 base 和 link 的资源行为，保留属性与脚本原始文本边界', async () => {
@@ -73,7 +102,7 @@ it('解析前禁用 base 和 link 的资源行为，保留属性与脚本原始�
     async (_name: string, params: { url: string }) =>
       params.url === 'https://163.com/'
         ? { ok: true, body: [...new TextEncoder().encode(html)] }
-        : { ok: true, body: [1], headers: { 'content-type': 'image/png' } },
+        : { ok: true, body: imageBody(1), headers: { 'content-type': 'image/png' } },
     [],
     '',
     parse,
@@ -91,7 +120,7 @@ it('从跳转后的站点发现 precomposed 图标，协议相对地址使用 HT
   const service = vi.fn(async (_name, params) => {
     if (params.url === 'https://163.com/') return { ok: true, url: 'http://www.163.com/', body: [], headers: {} }
     if (params.url === 'https://static.ws.126.net/logo.png')
-      return { ok: true, url: params.url, body: [1], headers: { 'content-type': 'image/png' } }
+      return { ok: true, url: params.url, body: imageBody(1), headers: { 'content-type': 'image/png' } }
     throw Error('图标地址不正确')
   })
   const fetch = loader(service, [{ rel: 'apple-touch-icon-precomposed', href: '//static.ws.126.net/logo.png' }])
@@ -102,7 +131,7 @@ it('页面跳转后使用最终站点的 HTTPS favicon 路径兜底', async () =
   const service = vi.fn(async (_name, params) => {
     if (params.url === 'https://163.com/') return { ok: true, url: 'http://portal.163.com/news/', body: [], headers: {} }
     if (params.url === 'https://portal.163.com/favicon.ico')
-      return { ok: true, url: params.url, body: [1], headers: { 'content-type': 'image/x-icon' } }
+      return { ok: true, url: params.url, body: imageBody(1), headers: { 'content-type': 'image/x-icon' } }
     throw Error('未找到')
   })
   expect(await loader(service)()).toMatchObject({ name: '网易', src: 'data:image/x-icon;base64,AQ==' })
@@ -120,7 +149,7 @@ it('取消后不再尝试其他候选图标', async () => {
 it('子页面不可访问时继续读取站点首页的图标声明', async () => {
   const service = vi.fn(async (_name, params) => {
     if (params.url === 'https://163.com/') return { ok: true, body: [] }
-    if (params.url === 'https://163.com/home-logo.svg') return { ok: true, body: [1], headers: { 'content-type': 'image/svg+xml' } }
+    if (params.url === 'https://163.com/home-logo.svg') return { ok: true, body: imageBody(1), headers: { 'content-type': 'image/svg+xml' } }
     throw Error('无此资源')
   })
   const result = await loader(service, [{ rel: 'icon', href: '/home-logo.svg' }])(undefined, 'https://163.com/article/1')
@@ -133,7 +162,7 @@ it('获取超过前三个网页图标，按地址和解码内容去重并跳过�
     if (params.url === 'https://163.com/') return { ok: true, body: [], headers: {} }
     const id = Number(new URL(params.url).pathname.match(/icon-(\d+)\.png/)?.[1])
     if (!id || id === 2 || id > 5) throw Error('不可用图片')
-    return { ok: true, body: [id === 5 ? 1 : id], headers: { 'content-type': 'image/png' } }
+    return { ok: true, body: imageBody(id === 5 ? 1 : id), headers: { 'content-type': 'image/png' } }
   })
   const links = [1, 2, 3, 4, 5, 1].map((id) => ({ rel: 'icon', href: '/icon-' + id + '.png' }))
   const result = await loader(service, links)()
@@ -151,8 +180,8 @@ it('读取 Manifest 图标，相对路径按最终 Manifest 地址解析并支�
         url: 'https://cdn.example/release/manifest.json',
         body: [...new TextEncoder().encode(JSON.stringify({ icons: [{ src: 'small.png' }, { src: '/large.png' }] }))],
       }
-    if (params.url === 'https://cdn.example/release/small.png') return { ok: true, body: [1], headers: { 'content-type': 'image/png' } }
-    if (params.url === 'https://cdn.example/large.png') return { ok: true, body: [2], headers: { 'content-type': 'image/png' } }
+    if (params.url === 'https://cdn.example/release/small.png') return { ok: true, body: imageBody(1), headers: { 'content-type': 'image/png' } }
+    if (params.url === 'https://cdn.example/large.png') return { ok: true, body: imageBody(2), headers: { 'content-type': 'image/png' } }
     throw Error('无此资源')
   })
   const result = await loader(service, [{ rel: 'manifest', href: 'site.webmanifest' }], 'https://cdn.example/app/')()
@@ -170,7 +199,7 @@ it('扩大获取数量，最多六路并发且返回二十四张清晰图标', a
     peak = Math.max(peak, active)
     await new Promise((resolve) => setTimeout(resolve, 20 - id))
     active--
-    return { ok: true, body: [id], headers: { 'content-type': 'image/png' } }
+    return { ok: true, body: imageBody(id), headers: { 'content-type': 'image/png' } }
   })
   const result = await loader(
     service,
@@ -185,7 +214,7 @@ it('扩大获取数量，最多六路并发且返回二十四张清晰图标', a
 it('全部图片低于实际分辨率门槛时明确提示，不返回低清候选', async () => {
   const service = async (_name: string, params: any) => ({
     ok: true,
-    body: params.url === 'https://163.com/' ? [] : [1],
+    body: params.url === 'https://163.com/' ? [] : imageBody(1),
     headers: { 'content-type': 'image/png' },
   })
   await expect(loader(service, [{ rel: 'icon', href: '/large.png', sizes: '512x512' }], '', () => {}, {}, 32)()).rejects.toThrow(
@@ -199,7 +228,7 @@ it('补充页面 Logo、响应式 Logo、磁贴和结构化 Logo，不收集普�
     if (params.url === 'https://163.com/') return { ok: true, body: [] }
     const index = paths.indexOf(new URL(params.url).pathname)
     if (index < 0) throw Error('无此图片')
-    return { ok: true, body: [index + 1], headers: { 'content-type': 'image/png' } }
+    return { ok: true, body: imageBody(index + 1), headers: { 'content-type': 'image/png' } }
   }
   const result = await loader(service, [], '', () => {}, {
     img: [
@@ -223,7 +252,7 @@ it('探测常见高清图标路径，并且不被早到的六十四个小图声�
     calls.push(params.url)
     if (params.url === 'https://163.com/') return { ok: true, body: [] }
     if (params.url === 'https://163.com/hd.png' || params.url === 'https://163.com/android-chrome-192x192.png')
-      return { ok: true, body: [params.url.includes('hd') ? 1 : 2], headers: { 'content-type': 'image/png' } }
+      return { ok: true, body: imageBody(params.url.includes('hd') ? 1 : 2), headers: { 'content-type': 'image/png' } }
     throw Error('无此图标')
   }
   const links = [
