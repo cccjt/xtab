@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob:; base-uri 'self'">
+  <title>图标解析 CSP 回归验证</title>
+</head>
+<body>
+  <h1>图标解析 CSP 回归验证</h1>
+  <p>严格限制外部脚本及 base 地址，使用本地响应样本验证真实浏览器解析行为。</p>
+  <button id="run">运行验证</button>
+  <pre id="result">等待验证</pre>
+  <script type="module" src="./icon-parser-csp.js"></script>
+</body>
+</html>

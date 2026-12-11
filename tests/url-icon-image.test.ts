@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 
 /** 网络与图片解码为外部边界，实际执行候选发现、重试和取消逻辑。 */
-function loader(service: Function, links: Record<string, string>[] = [], base = '') {
+function loader(service: Function, links: Record<string, string>[] = [], base = '', onParse = (_html: string) => {}) {
   const scope = vm.createContext({
     window: { __XTAB_SERVICE: service },
     URL,
@@ -12,14 +12,24 @@ function loader(service: Function, links: Record<string, string>[] = [], base = 
     TextDecoder,
     Uint8Array,
     decodeIcon: async (blob: Blob) => 'data:' + blob.type + ';base64,' + Buffer.from(await blob.arrayBuffer()).toString('base64'),
-    DOMParser: class {
-      parseFromString() {
+    document: {
+      createElement(tag: string) {
+        expect(tag).toBe('template')
         return {
-          querySelector: (selector: string) =>
-            selector === 'title' ? { textContent: '网易' } : selector === 'base[href]' && base ? { getAttribute: () => base } : null,
-          querySelectorAll: () => links.map((link) => ({ getAttribute: (name: string) => link[name] ?? null })),
+          set innerHTML(html: string) {
+            onParse(html)
+          },
+          content: {
+            querySelector: (selector: string) =>
+              selector === 'title'
+                ? { textContent: '网易' }
+                : selector === 'xtab-icon-base[href]' && base
+                  ? { getAttribute: () => base }
+                  : null,
+            querySelectorAll: () => links.map((link) => ({ getAttribute: (name: string) => link[name] ?? null })),
+          },
         }
-      }
+      },
     },
   })
   const model = fs.readFileSync('native/script-model.js', 'utf8').replaceAll('export ', '')
@@ -38,6 +48,28 @@ it('根域名请求失败后仍能获取 www 站点的 HTTPS 图标', async () =
     throw Error('Failed to fetch')
   })
   expect(await loader(service)()).toMatchObject({ src: 'data:image/x-icon;base64,AQ==' })
+})
+
+it('解析前禁用 base 和 link 的资源行为，保留属性与脚本原始文本边界', async () => {
+  const html =
+    '<BASE href="https://news.google.com/"><LiNk rel="icon" href="/icon.svg?a=1&amp;b=2"><script>"<link rel=icon href=/fake>"</script>'
+  const parse = vi.fn()
+  const fetch = loader(
+    async (_name: string, params: { url: string }) =>
+      params.url === 'https://163.com/'
+        ? { ok: true, body: [...new TextEncoder().encode(html)] }
+        : { ok: true, body: [1], headers: { 'content-type': 'image/png' } },
+    [],
+    '',
+    parse,
+  )
+  await fetch()
+  expect(parse).toHaveBeenCalledOnce()
+  const parsed = parse.mock.calls[0][0]
+  expect(parsed).toContain('<xtab-icon-base href="https://news.google.com/">')
+  expect(parsed).toContain('<xtab-icon-link rel="icon" href="/icon.svg?a=1&amp;b=2">')
+  expect(parsed).toContain('<script>"<xtab-icon-link rel=icon href=/fake>"</script>')
+  expect(parsed).not.toMatch(/<(?:base|link)(?=[\s/>])/i)
 })
 
 it('从跳转后的站点发现 precomposed 图标，协议相对地址使用 HTTPS', async () => {

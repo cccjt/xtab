@@ -26,12 +26,14 @@ export async function fetchWebsiteIcon(value,signal){
   finally{signal.removeEventListener('abort',abort);}
  }
  try{
-  const page=await request(url),html=new TextDecoder().decode(new Uint8Array(page.body)),doc=new DOMParser().parseFromString(html,'text/html');
+  const page=await request(url),html=new TextDecoder().decode(new Uint8Array(page.body));
+  // base 在惰性文档中也可能检查 CSP；先将 base/link 改为无资源行为的标签，再解析模板且绝不插入页面。
+  const template=document.createElement('template');template.innerHTML=html.replace(/<(\/?)(base|link)(?=[\s/>])/gi,(_,close,tag)=>`<${close}xtab-icon-${tag.toLowerCase()}`);const doc=template.content;
   name=doc.querySelector('title')?.textContent?.trim().slice(0,40)||'';
   // 相对图标以最终页面地址解析；HTTPS 输入不随上游重定向降级到 HTTP。
   let base=resolve(page.url||url,url);fallbacks.unshift(base);
-  try{const href=doc.querySelector('base[href]')?.getAttribute('href');if(href)base=resolve(href,base);}catch{}
-  for(const link of doc.querySelectorAll('link[rel]')){
+  try{const href=doc.querySelector('xtab-icon-base[href]')?.getAttribute('href');if(href)base=resolve(href,base);}catch{}
+  for(const link of doc.querySelectorAll('xtab-icon-link[rel]')){
    const rel=(link.getAttribute('rel')||'').split(/\s+/),href=link.getAttribute('href');
    if(rel.some(value=>/^(?:icon|apple-touch-icon(?:-precomposed)?|mask-icon)$/i.test(value)))add(href,base);
    if(rel.some(value=>/^manifest$/i.test(value)))add(href,base,manifests);
