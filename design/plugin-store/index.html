@@ -217,9 +217,8 @@
           <div class="view-head">
             <div>
               <h2>已安装 <span class="count">3</span></h2>
-              <p>插件数据保存在本机；换设备后重新安装即可，桌面配置会随账号同步。</p>
+              <p>插件数据保存在本机；换设备后重新安装即可。</p>
             </div>
-            <button class="btn btn-ghost" id="check-update"><svg><use href="#i-refresh"/></svg>检查更新</button>
           </div>
 
           <div class="storage-bar">
@@ -229,27 +228,27 @@
 
           <div class="lib-grid">
             <article class="lib-card" data-plugin="focus">
-              <div class="lib-top"><span class="p-icon tint-orange lg"><svg><use href="#i-timer"/></svg></span><span class="state-chip on"><i></i>已启用</span></div>
+              <div class="lib-top"><span class="p-icon tint-orange lg"><svg><use href="#i-timer"/></svg></span></div>
               <h3>番茄专注</h3>
               <p>用番茄工作法管理专注时间，自动记录每日节奏。</p>
               <div class="lib-meta"><span class="rec-size">推荐 2×2</span><span>v1.4.2</span><span>1.8 MB</span><span>3 个实例</span></div>
-              <div class="lib-actions"><button class="btn btn-soft">设置</button><button class="btn btn-ghost">停用</button></div>
+              <div class="lib-actions"><button class="btn btn-soft" data-detail="focus">详情</button><button class="btn btn-ghost" data-uninstall="focus">卸载</button></div>
             </article>
 
             <article class="lib-card" data-plugin="github">
-              <div class="lib-top"><span class="p-icon tint-slate lg"><svg><use href="#i-code"/></svg></span><span class="state-chip on"><i></i>已启用</span></div>
+              <div class="lib-top"><span class="p-icon tint-slate lg"><svg><use href="#i-code"/></svg></span></div>
               <h3>GitHub 趋势</h3>
               <p>每天更新热门仓库，按语言和方向筛选。</p>
               <div class="lib-meta"><span class="rec-size">推荐 2×1</span><span>v2.0.1</span><span>0.4 MB</span><span>1 个实例</span></div>
-              <div class="lib-actions"><button class="btn btn-soft">设置</button><button class="btn btn-ghost">停用</button></div>
+              <div class="lib-actions"><button class="btn btn-soft" data-detail="github">详情</button><button class="btn btn-ghost" data-uninstall="github">卸载</button></div>
             </article>
 
             <article class="lib-card" data-plugin="currency">
-              <div class="lib-top"><span class="p-icon tint-green lg"><svg><use href="#i-coin"/></svg></span><span class="state-chip new"><i></i>可更新 v1.2.0</span></div>
+              <div class="lib-top"><span class="p-icon tint-green lg"><svg><use href="#i-coin"/></svg></span></div>
               <h3>汇率速览</h3>
               <p>常用货币实时换算，支持自定义基准币种。</p>
-              <div class="lib-meta"><span class="rec-size">推荐 1×1</span><span>v1.1.4</span><span>0.2 MB</span><span>1 个实例</span></div>
-              <div class="lib-actions"><button class="btn btn-primary">更新</button><button class="btn btn-ghost">卸载</button></div>
+              <div class="lib-meta"><span class="rec-size">推荐 1×1</span><span>v1.2.0</span><span>0.2 MB</span><span>1 个实例</span></div>
+              <div class="lib-actions"><button class="btn btn-soft" data-detail="currency">详情</button><button class="btn btn-ghost" data-uninstall="currency">卸载</button></div>
             </article>
 
             <button class="lib-card lib-card-add" data-nav="store">
@@ -259,29 +258,7 @@
             </button>
           </div>
 
-          <div class="update-card">
-            <div class="pane-head"><h3>最近更新</h3><span class="pane-hint">1 个插件有新版本</span></div>
-            <div class="update-row">
-              <span class="p-icon tint-green sm"><svg><use href="#i-coin"/></svg></span>
-              <div><b>汇率速览 <em>v1.1.4 → v1.2.0</em></b><small>支持自定义基准币种，新增 3 个常用货币</small></div>
-              <span class="update-time">3 天前</span>
-              <button class="btn btn-soft">更新</button>
-            </div>
-            <div class="update-row">
-              <span class="p-icon tint-orange sm"><svg><use href="#i-timer"/></svg></span>
-              <div><b>番茄专注 v1.4.2</b><small>修复计时圆环锯齿，提示音不再重复</small></div>
-              <span class="update-time">12-08</span>
-              <span class="chip ok">已是最新</span>
-            </div>
-          </div>
-
           <p class="library-note"><svg><use href="#i-shield"/></svg>卸载插件不会删除你的桌面布局；重新安装后可继续使用之前的配置。</p>
-
-          <div class="library-sync">
-            <span><svg><use href="#i-refresh"/></svg>桌面配置已同步到账号</span>
-            <em>上次同步 09:38</em>
-            <button class="link-btn" id="sync-btn">立即同步</button>
-          </div>
         </div>
       </section>
 
@@ -567,7 +544,7 @@
       </div>
 
       <div class="foot-block" data-foot="library">
-        <span class="foot-note"><svg><use href="#i-shield"/></svg>插件数据与桌面配置分开保存</span>
+        <span class="foot-note"><svg><use href="#i-refresh"/></svg>已添加的插件会自动更新</span>
         <div class="foot-actions">
           <button class="btn btn-ghost" data-nav="store"><svg><use href="#i-compass"/></svg>返回商城</button>
           <button class="btn btn-primary" data-nav="create"><svg><use href="#i-plus"/></svg>创建插件</button>

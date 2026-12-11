@@ -7094,3 +7094,8 @@ body.is-closed .reopen {
   width: 10px;
   height: 10px;
 }
+
+/* 我的插件精简后使用更短的弹窗 */
+body[data-page='library'] .mkt-dialog {
+  height: 590px;
+}

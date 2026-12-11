@@ -46,6 +46,29 @@ function openDialog() {
 
 /* ---------- 导航、关闭与弹窗 ---------- */
 document.addEventListener('click', (event) => {
+  // 我的插件卡片：详情直接复用商城卡片的详情逻辑。
+  const detailBtn = event.target.closest('[data-detail]');
+  if (detailBtn) {
+    document.querySelector(`.p-card[data-plugin="${detailBtn.dataset.detail}"]`)?.click();
+    return;
+  }
+
+  // 我的插件卡片：卸载只移除本地卡片，不改桌面布局。
+  const uninstallBtn = event.target.closest('[data-uninstall]');
+  if (uninstallBtn) {
+    const plugin = uninstallBtn.dataset.uninstall;
+    uninstallBtn.closest('.lib-card')?.remove();
+    installed.delete(plugin);
+    document.querySelectorAll(`.p-card[data-plugin="${plugin}"] .add-btn`).forEach((btn) => setAdded(btn, false));
+    const count = document.querySelectorAll('.lib-grid .lib-card[data-plugin]').length;
+    const countEl = document.querySelector('.view-head .count');
+    if (countEl) countEl.textContent = count;
+    const chipCount = document.querySelector('.fchip.action em');
+    if (chipCount) chipCount.textContent = count;
+    toast('插件已卸载');
+    return;
+  }
+
   const nav = event.target.closest('[data-nav]');
   if (nav) {
     setPage(nav.dataset.nav);
@@ -480,8 +503,6 @@ document.getElementById('import-btn')?.addEventListener('click', () => openModal
 /* ---------- 其它按钮演示 ---------- */
 document.getElementById('submit-upload')?.addEventListener('click', () => toast('已提交审核，预计 1–2 个工作日'));
 document.getElementById('submit-create')?.addEventListener('click', () => toast('已提交审核'));
-document.getElementById('check-update')?.addEventListener('click', () => toast('已是最新版本'));
-document.getElementById('sync-btn')?.addEventListener('click', () => toast('桌面配置已同步'));
 
 /* ---------- 地址参数：设计稿截图与评审直达 ---------- */
 const params = new URLSearchParams(location.search);
