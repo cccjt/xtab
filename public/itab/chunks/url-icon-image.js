@@ -1,15 +1,48 @@
 import {websiteUrl} from './script-model.js?v=v1118';
 
 // 将上传或站点图标转为小尺寸 PNG，桌面快照不保存临时 blob 地址或外部图片依赖。
-export async function prepareIconImage(blob){
+export async function prepareIconImage(blob,details=false){
  if(!(blob instanceof Blob)||!blob.size)throw Error('请选择有效图片');
  const source=URL.createObjectURL(blob),image=new Image();let timer;
  try{
   await new Promise((resolve,reject)=>{timer=setTimeout(()=>reject(Error('图片读取超时')),10000);image.onload=resolve;image.onerror=()=>reject(Error('无法读取图片，请选择 PNG、JPEG、WebP、GIF 或 SVG'));image.src=source;});
   const scale=Math.min(1,256/Math.max(image.naturalWidth,image.naturalHeight)),canvas=document.createElement('canvas');
   canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
-  canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/png');
+  canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+  const src=canvas.toDataURL('image/png');if(!details)return src;
+  // 比较时裁掉透明留白并统一到 32px；保存的图片保持原始比例和留白。
+  const data=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+  let left=canvas.width,top=canvas.height,right=-1,bottom=-1,maxAlpha=0;
+  for(let i=3;i<data.length;i+=4)maxAlpha=Math.max(maxAlpha,data[i]);
+  // 忽略低清图标边缘的半透明晕圈，避免留白边界随分辨率变化；半透明图标按自身最大透明度计算。
+  for(let y=0;y<canvas.height;y++)for(let x=0;x<canvas.width;x++)if(data[(y*canvas.width+x)*4+3]>=Math.max(1,maxAlpha/2)){left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);}
+  if(right<left)throw Error('图标图片为空');
+  const width=right-left+1,height=bottom-top+1,sample=document.createElement('canvas');sample.width=sample.height=32;
+  const context=sample.getContext('2d');context.imageSmoothingEnabled=true;context.imageSmoothingQuality='high';context.drawImage(canvas,left,top,width,height,0,0,32,32);
+  const pixels=context.getImageData(0,0,32,32).data;
+  // 预乘透明度，透明像素隐藏的 RGB 不参与比较，同时保留透明底与实色底的区别。
+  for(let i=0;i<pixels.length;i+=4)for(let channel=0;channel<3;channel++)pixels[i+channel]=Math.round(pixels[i+channel]*pixels[i+3]/255);
+  return {src,pixels,aspect:width/height,quality:width*height};
  }finally{clearTimeout(timer);image.onload=image.onerror=null;image.src='';URL.revokeObjectURL(source);}
+}
+
+/** 按归一化像素近似去重，允许缩放/抗锯齿误差，保留明显不同的配色与轮廓。 */
+export function uniqueIconImages(images){
+ function similar(a,b){
+  if(a.src===b.src)return true;
+  if(!a.pixels||!b.pixels||a.pixels.length!==b.pixels.length)return false;
+  if(a.aspect&&b.aspect&&Math.abs(Math.log(a.aspect/b.aspect))>.22)return false;
+  let total=0,changed=0;
+  for(let i=0;i<a.pixels.length;i+=4){let delta=0;for(let c=0;c<4;c++)delta+=Math.abs(a.pixels[i+c]-b.pixels[i+c]);delta/=4;total+=delta;if(delta>48)changed++;}
+  const count=a.pixels.length/4;return total/count<=14&&changed/count<=.1;
+ }
+ // 先用清晰版本作为比较基准，避免低清版本各自成组后留下重复项；显示仍按原来源顺序。
+ const ranked=images.filter(Boolean).map((image,order)=>({... (typeof image==='string'?{src:image}:image),order})).sort((a,b)=>(b.quality||0)-(a.quality||0)),unique=[];
+ for(const candidate of ranked){
+  const match=unique.find(item=>similar(item,candidate));
+  if(!match)unique.push(candidate);else match.order=Math.min(match.order,candidate.order);
+ }
+ return unique.sort((a,b)=>a.order-b.order).slice(0,12).map(image=>image.src);
 }
 
 // 复用宿主直连通道，不携带账号凭据；网页仍遵循目标站点的 CORS 策略。
@@ -53,12 +86,12 @@ export async function fetchWebsiteIcon(value,signal){
  const targets=candidates.slice(0,32),results=new Array(targets.length);let cursor=0;
  async function worker(){while(cursor<targets.length&&!signal.aborted&&Date.now()<deadline){const index=cursor++;
   try{const response=await request(targets[index]),blob=new Blob([new Uint8Array(response.body)],{type:response.headers?.['content-type']||'image/x-icon'});
-   if(!signal.aborted)results[index]=await prepareIconImage(blob);
+   if(!signal.aborted)results[index]=await prepareIconImage(blob,true);
   }catch{/* 不可访问或无法解码的候选不影响其他图标。 */}
  }}
  await Promise.all(Array.from({length:Math.min(4,targets.length)},()=>worker()));
  if(signal.aborted)throw Error('已取消获取');
- const icons=[...new Set(results.filter(Boolean))].slice(0,12);
+ const icons=uniqueIconImages(results);
  if(icons.length)return {name,src:icons[0],icons};
  throw Error('无法获取站点图标，可使用文字图标或上传图片');
 }
