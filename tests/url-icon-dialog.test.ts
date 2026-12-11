@@ -34,6 +34,7 @@ function dialog(
     IconPlus: 'plus',
     IconCheck: 'check',
     prepareIconImage: async () => 'data:image/png;base64,AQ==',
+    readIconBackground: async (src: string) => (src.endsWith('Ag==') ? '#ffffff' : '#000000'),
     fetchWebsiteIcon: fetchIcon,
     loadModule: async (path: string) =>
       path.includes('addToDesk') ? { default: (value: any) => saved.push(value) } : { SAVE_CONFIG: async () => saved.push(item) },
@@ -139,6 +140,30 @@ it('获取多张候选后可切换并保存指定图片，保留原有图标', a
   expect(selected[0].props['aria-label']).toBe('候选图标 2')
   await d.click('保存')
   expect(d.saved[0].src).toBe('data:image/png;base64,Ag==')
+  expect(d.saved[0]).toMatchObject({ backgroundColor: '#ffffff', iconBackgroundMode: 'auto' })
+})
+
+it('自动匹配图标底色，手动颜色保留且可切回自动', async () => {
+  const d = dialog({
+    url: 'https://example.com',
+    name: '示例',
+    type: 'icon',
+    src: 'data:image/png;base64,AQ==',
+    backgroundColor: '#1890ff',
+  })
+  await d.click('获取图标')
+  await d.click('保存')
+  expect(d.saved[0]).toMatchObject({ backgroundColor: '#000000', iconBackgroundMode: 'auto' })
+  const edited = dialog(d.saved[0])
+  await edited.click('背景颜色 #1890ff')
+  await edited.click('获取图标')
+  await edited.click('候选图标 2')
+  await edited.click('保存')
+  expect(edited.saved[0]).toMatchObject({ backgroundColor: '#1890ff', iconBackgroundMode: 'manual' })
+  const automatic = dialog(edited.saved[0])
+  await automatic.click('自动匹配背景')
+  await automatic.click('保存')
+  expect(automatic.saved[0]).toMatchObject({ backgroundColor: '#ffffff', iconBackgroundMode: 'auto' })
 })
 
 it('切换网址后迟到的多图结果不会覆盖选择', async () => {

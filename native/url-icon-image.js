@@ -1,5 +1,42 @@
 import {websiteUrl} from './script-model.js';
 
+// 取图片边缘的主底色延展卡片；透明或杂色边缘使用白底，不让中间 Logo 决定背景。
+export function iconBackground(pixels,width,height){
+ const bins=new Map(),border=Math.max(1,Math.round(Math.min(width,height)/16));let count=0,opaque=0;
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  if(x>=border&&x<width-border&&y>=border&&y<height-border)continue;count++;
+  const i=(y*width+x)*4;if(pixels[i+3]<240)continue;opaque++;
+  const rgb=[pixels[i],pixels[i+1],pixels[i+2]],key=rgb.map(value=>Math.round(value/24)).join(',');
+  const bin=bins.get(key)||{count:0,total:[0,0,0]};bin.count++;rgb.forEach((value,index)=>bin.total[index]+=value);bins.set(key,bin);
+ }
+ const dominant=[...bins.values()].sort((a,b)=>b.count-a.count)[0];
+ if(!dominant||opaque<count*.6||dominant.count<opaque*.6)return '#ffffff';
+ return '#'+dominant.total.map(value=>Math.round(value/dominant.count).toString(16).padStart(2,'0')).join('');
+}
+
+// 仅解码已保存的本地图片，不为配色发起第三方请求。
+export async function readIconBackground(src){
+ if(!String(src).startsWith('data:image/'))return '#ffffff';
+ const image=new Image();let timer;
+ try{
+  await new Promise((resolve,reject)=>{timer=setTimeout(()=>reject(Error('图片读取超时')),5000);image.onload=resolve;image.onerror=()=>reject(Error('无法读取图标'));image.src=src;});
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=32;
+  const context=canvas.getContext('2d');context.drawImage(image,0,0,32,32);
+  return iconBackground(context.getImageData(0,0,32,32).data,32,32);
+ }finally{clearTimeout(timer);image.onload=image.onerror=null;image.src='';}
+}
+
+// 首屏后修复旧表单遗留的默认蓝底；显式手动选色、非默认颜色及编辑中的图片均保留。
+export async function repairLegacyIconBackgrounds(items){
+ const pending=[];let changed=false,cursor=0;
+ const visit=rows=>{for(const item of rows||[]){if(item.customIcon&&item.type==='icon'&&!item.iconBackgroundMode&&(!item.backgroundColor||item.backgroundColor.toLowerCase()==='#1890ff')&&String(item.src).startsWith('data:image/'))pending.push(item);if(Array.isArray(item.children))visit(item.children);}};
+ visit(items);
+ async function worker(){while(cursor<pending.length){const item=pending[cursor++],src=item.src,color=item.backgroundColor;
+  try{const background=await readIconBackground(src);if(item.src===src&&item.type==='icon'&&item.backgroundColor===color&&!item.iconBackgroundMode){item.backgroundColor=background;item.iconBackgroundMode='auto';changed=true;}}catch{/* 损坏的旧图片不阻塞其他图标。 */}
+ }}
+ await Promise.all(Array.from({length:Math.min(4,pending.length)},worker));return changed;
+}
+
 // 将上传或站点图标转为小尺寸 PNG，桌面快照不保存临时 blob 地址或外部图片依赖。
 export async function prepareIconImage(blob,details=false){
  if(!(blob instanceof Blob)||!blob.size)throw Error('请选择有效图片');

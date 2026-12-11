@@ -185,6 +185,8 @@ window.addEventListener('message',async event=>{
   // 框选在桌面与共享状态初始化之后安装，不提前读取空快照。
   const selection=await import('./chunks/desktop-selection.js');selection.installDesktopSelection();
   ready=true;schedule();send({type:'xtab:ready'});releaseServices();
+  // 首屏后在响应式桌面上修复旧默认蓝底，完成后沿用现有保存链路，不卡住打开新标签页。
+  void(async()=>{const {repairLegacyIconBackgrounds}=await import('./chunks/url-icon-image.js'),{b:nav}=await import('./chunks/globStorageState-Ci2MglOw.js');if(await repairLegacyIconBackgrounds(nav().value)){const {SAVE_CONFIG}=await import('./chunks/save_config-IJEg7Ryt.js');await SAVE_CONFIG('navConfig');}})().catch(()=>{});
   if(migration.warning)send({type:'xtab:error',message:migration.warning});
   // 配置写入与便签事务完成均通知 schedule，空闲时无需扫描正文和序列化桌面。
  }catch(error){send({type:'xtab:error',message:error.message});document.body.textContent='桌面载入失败：'+error.message;}
