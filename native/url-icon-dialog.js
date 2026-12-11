@@ -30,7 +30,7 @@ export default {props:{item:Object},emits:['close'],setup(props,{emit}){
  async function getIcon(){cancelImage();const current=revision;error.value='';loading.value=true;request=new AbortController();try{
   const result=await fetchWebsiteIcon(url.value,request.signal);if(disposed||current!==revision)return;
   // 候选只留在表单中，桌面保存时仍只写入用户选中的一张图片。
-  retained.value=source.value;images.value=[...new Set(result.icons||[result.src])];source.value=result.src;type.value='icon';notice.value=`已获取 ${images.value.length} 张图标，点击选择`;if(!name.value)name.value=result.name||new URL(websiteUrl(url.value)).hostname;
+  retained.value=source.value;images.value=[...new Set(result.icons||[result.src])];source.value=result.src;type.value='icon';notice.value=`已获取 ${images.value.length} 张清晰图标${result.filtered?`，已过滤 ${result.filtered} 张低清图片`:'，点击选择'}`;if(!name.value)name.value=result.name||new URL(websiteUrl(url.value)).hostname;
   await matchColor(result.src);
  }catch(reason){if(!disposed&&current===revision)error.value=reason.message;}finally{if(current===revision)loading.value=false;}}
  async function upload(event){const selected=event.target.files?.[0];event.target.value='';if(!selected)return;cancelImage();const current=revision;uploading.value=true;error.value='';try{

@@ -185,3 +185,15 @@ it('切换网址后迟到的多图结果不会覆盖选择', async () => {
   await d.click('保存')
   expect(d.saved[0]).toMatchObject({ type: 'text', src: '' })
 })
+
+it('获取结果展示清晰候选数量和低清过滤数量', async () => {
+  const d = dialog(undefined, async () => ({
+    src: 'data:image/png;base64,AQ==',
+    icons: ['data:image/png;base64,AQ=='],
+    name: '网站',
+    filtered: 4,
+  }))
+  d.field('网址', 'example.com')
+  await d.click('获取图标')
+  expect(d.nodes().find((n) => n.props.role === 'status')?.children).toBe('已获取 1 张清晰图标，已过滤 4 张低清图片')
+})

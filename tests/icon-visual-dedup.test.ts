@@ -53,8 +53,8 @@ it('低清版本之间误差较大时，仍统一用后到的高清版本合并'
   expect(scope.uniqueIconImages(candidates)).toEqual(['high'])
 })
 
-it('先完成视觉去重再截取十二张，后到的清晰版本仍可替换首张', () => {
-  const candidates = Array.from({ length: 13 }, (_, i) => ({ src: String(i), quality: 1 }))
+it('先完成视觉去重再截取二十四张，后到的清晰版本仍可替换首张', () => {
+  const candidates = Array.from({ length: 25 }, (_, i) => ({ src: String(i), quality: 1 }))
   candidates.push({ src: '0', quality: 100 })
-  expect(scope.uniqueIconImages(candidates)).toEqual(Array.from({ length: 12 }, (_, i) => String(i)))
+  expect(scope.uniqueIconImages(candidates)).toEqual(Array.from({ length: 24 }, (_, i) => String(i)))
 })

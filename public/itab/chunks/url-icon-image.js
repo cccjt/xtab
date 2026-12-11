@@ -60,7 +60,8 @@ export async function prepareIconImage(blob,details=false){
   const pixels=context.getImageData(0,0,32,32).data;
   // 预乘透明度，透明像素隐藏的 RGB 不参与比较，同时保留透明底与实色底的区别。
   for(let i=0;i<pixels.length;i+=4)for(let channel=0;channel<3;channel++)pixels[i+channel]=Math.round(pixels[i+channel]*pixels[i+3]/255);
-  return {src,pixels,aspect:width/height,quality:width*height};
+  // 门槛按透明边界内的原始有效像素判断，不能靠留白、声明尺寸或放大画布冒充高清。
+  return {src,pixels,aspect:width/height,quality:width*height,resolution:Math.min(width,height)/scale,vector:/^image\/svg\+xml(?:;|$)/i.test(blob.type)};
  }finally{clearTimeout(timer);image.onload=image.onerror=null;image.src='';URL.revokeObjectURL(source);}
 }
 
@@ -81,56 +82,78 @@ export function uniqueIconImages(images){
   if(!match)unique.push(candidate);else match.order=Math.min(match.order,candidate.order);
  }
  // 清晰候选靠前并作为默认选择，只有分辨率相同时才按来源顺序展示。
- return unique.sort((a,b)=>(b.quality||0)-(a.quality||0)||a.order-b.order).slice(0,12).map(image=>image.src);
+ return unique.sort((a,b)=>(b.quality||0)-(a.quality||0)||a.order-b.order).slice(0,24).map(image=>image.src);
 }
 
 // 复用宿主直连通道，不携带账号凭据；网页仍遵循目标站点的 CORS 策略。
 export async function fetchWebsiteIcon(value,signal){
- const url=websiteUrl(value),site=new URL(url),candidates=[],fallbacks=[url],manifests=[],deadline=Date.now()+20000;let name='';
+ const url=websiteUrl(value),site=new URL(url),candidates=[],fallbacks=[url],manifests=[],priorities=new Map(),deadline=Date.now()+30000;let name='';
  // 图标和清单只使用 HTTP(S)，保留原有 HTTPS 防降级规则。
  function resolve(href,base){const target=new URL(href,base);if(site.protocol==='https:'&&target.protocol==='http:')target.protocol='https:';return websiteUrl(target.href);}
- function add(href,base,list=candidates){if(!href)return;try{const target=resolve(href,base);if(!list.includes(target))list.push(target);}catch{}}
+ function add(href,base,list=candidates,priority=128){if(!href||typeof href!=='string')return;try{const target=resolve(href,base);if(!list.includes(target)&&list.length<256)list.push(target);if(list===candidates)priorities.set(target,Math.max(priorities.get(target)||0,priority));}catch{}}
+ // 声明尺寸仅决定下载先后，真正的低清过滤必须等图片解码后执行。
+ function rank(sizes,href){if(/\bany\b/i.test(sizes||''))return 512;if(/\.svg(?:[?#]|$)/i.test(href||''))return 384;const values=[...String(sizes||'').matchAll(/(\d+)x(\d+)/gi)].map(match=>Math.min(Number(match[1]),Number(match[2])));return values.length?Math.min(512,Math.max(...values)):128;}
  async function request(target){
-  if(signal.aborted)throw Error('已取消获取');const requestKey='url-icon:'+crypto.randomUUID();
+  if(signal.aborted)throw Error('已取消获取');if(Date.now()>=deadline)throw Error('获取超时');const requestKey='url-icon:'+crypto.randomUUID();
   const abort=()=>{void window.__XTAB_SERVICE('scriptFetch',{action:'abort',requestKey}).catch(()=>{});};
   signal.addEventListener('abort',abort,{once:true});
-  try{const response=await window.__XTAB_SERVICE('scriptFetch',{requestKey,url:websiteUrl(target),options:{timeout:5000,credentials:'omit'}});if(signal.aborted)throw Error('已取消获取');if(!response.ok)throw Error('站点响应异常');return response;}
+  try{const response=await window.__XTAB_SERVICE('scriptFetch',{requestKey,url:websiteUrl(target),options:{timeout:Math.max(1,Math.min(5000,deadline-Date.now())),credentials:'omit'}});if(signal.aborted)throw Error('已取消获取');if(!response.ok)throw Error('站点响应异常');return response;}
   finally{signal.removeEventListener('abort',abort);}
  }
- try{
-  const page=await request(url),html=new TextDecoder().decode(new Uint8Array(page.body));
+ async function discover(pageUrl){try{
+  const page=await request(pageUrl),html=new TextDecoder().decode(new Uint8Array(page.body));
   // base 在惰性文档中也可能检查 CSP；先将 base/link 改为无资源行为的标签，再解析模板且绝不插入页面。
   const template=document.createElement('template');template.innerHTML=html.replace(/<(\/?)(base|link)(?=[\s/>])/gi,(_,close,tag)=>`<${close}xtab-icon-${tag.toLowerCase()}`);const doc=template.content;
-  name=doc.querySelector('title')?.textContent?.trim().slice(0,40)||'';
+  if(!name)name=doc.querySelector('title')?.textContent?.trim().slice(0,40)||'';
   // 相对图标以最终页面地址解析；HTTPS 输入不随上游重定向降级到 HTTP。
-  let base=resolve(page.url||url,url);fallbacks.unshift(base);
+  let base=resolve(page.url||pageUrl,pageUrl);fallbacks.unshift(base);
   try{const href=doc.querySelector('xtab-icon-base[href]')?.getAttribute('href');if(href)base=resolve(href,base);}catch{}
   for(const link of doc.querySelectorAll('xtab-icon-link[rel]')){
    const rel=(link.getAttribute('rel')||'').split(/\s+/),href=link.getAttribute('href');
-   if(rel.some(value=>/^(?:icon|apple-touch-icon(?:-precomposed)?|mask-icon)$/i.test(value)))add(href,base);
+   if(rel.some(value=>/^(?:icon|apple-touch-icon(?:-precomposed)?|mask-icon)$/i.test(value)))add(href,base,candidates,rank(link.getAttribute('sizes'),href));
    if(rel.some(value=>/^manifest$/i.test(value)))add(href,base,manifests);
   }
- }catch{if(signal.aborted)throw Error('已取消获取');}
+  // 只提取明确标为 Logo 的图片及其响应式资源，不混入文章封面和普通插图。
+  let logos=0;for(const img of doc.querySelectorAll('img')){
+   const hint=['alt','id','class','src','data-src','itemprop'].map(key=>img.getAttribute(key)||'').join(' ');
+   if(!/(?:^|[\s/_-])(?:logo|brand)(?:[\s/_.@-]|$)|标志|标识/i.test(hint))continue;if(logos++>=16)break;
+   for(const attr of ['src','data-src']){const href=img.getAttribute(attr);add(href,base,candidates,rank('',href));}
+   for(const part of (img.getAttribute('srcset')||img.getAttribute('data-srcset')||'').split(',').slice(0,8)){const href=part.trim().split(/\s+/)[0];add(href,base,candidates,rank('',href));}
+  }
+  for(const meta of doc.querySelectorAll('meta'))if(/^(?:msapplication-(?:TileImage|square\d+x\d+logo|wide\d+x\d+logo)|logo)$/i.test(meta.getAttribute('name')||meta.getAttribute('itemprop')||''))add(meta.getAttribute('content'),base);
+  // JSON-LD 仅解析数据，限定遍历深度与节点数，绝不执行目标网页的脚本。
+  let nodes=0;function structured(value,depth=0){if(!value||typeof value!=='object'||depth>8||nodes++>256)return;
+   if(value.logo){for(const logo of [value.logo].flat()){const href=typeof logo==='string'?logo:logo?.contentUrl||logo?.url;add(href,base,candidates,rank('',href));}}
+   for(const child of Object.values(value))if(child&&typeof child==='object')structured(child,depth+1);
+  }
+  for(const script of [...doc.querySelectorAll('script[type="application/ld+json"]')].slice(0,8))try{structured(JSON.parse(script.textContent));}catch{}
+  return true;
+ }catch{if(signal.aborted)throw Error('已取消获取');return false;}}
+ const discovered=await discover(url);
+ if(site.pathname!=='/'||site.search)await discover(site.origin+'/');
+ // 裸域不可用时读取 www 首页，继续复用同一凭据隔离和时间预算。
+ if(!site.hostname.startsWith('www.')&&/\.[a-z]/i.test(site.hostname)){const www=new URL(site.origin);www.protocol='https:';www.hostname='www.'+site.hostname;fallbacks.push(www.href);if(!discovered)await discover(www.href);}
+ if(!manifests.length)for(const path of ['/site.webmanifest','/manifest.webmanifest','/manifest.json'])add(path,fallbacks[0],manifests);
  // 清单图标相对清单最终地址解析；单个清单失败不影响网页图标。
- for(const target of manifests.slice(0,2)){
-  if(Date.now()>=deadline)break;
-  try{const response=await request(target),manifest=JSON.parse(new TextDecoder().decode(new Uint8Array(response.body)));
-   if(Array.isArray(manifest.icons))for(const icon of manifest.icons.slice(0,24))add(icon?.src,response.url||target);
-  }catch{if(signal.aborted)throw Error('已取消获取');}
- }
- // 常用路径兜底，裸域额外尝试 www；声明图标优先于猜测路径。
- if(!site.hostname.startsWith('www.')&&/\.[a-z]/i.test(site.hostname)){const www=new URL(url);www.protocol='https:';www.hostname='www.'+site.hostname;fallbacks.push(www.href);}
- for(const base of fallbacks)for(const path of ['/favicon.ico','/favicon.svg','/favicon.png','/apple-touch-icon.png','/apple-touch-icon-precomposed.png'])add(path,base);
- // 最多四路并发、32 个地址；超过时间预算不启动新请求，结果按来源顺序稳定展示。
- const targets=candidates.slice(0,32),results=new Array(targets.length);let cursor=0;
+ const manifestResponses=await Promise.all(manifests.slice(0,3).map(async target=>{
+  if(Date.now()>=deadline)return;
+  try{return {response:await request(target),target};}catch{if(signal.aborted)throw Error('已取消获取');}
+ }));
+ // 下载可以并发，收集仍按清单声明顺序，避免网络快慢改变同分辨率候选的默认顺序。
+ for(const item of manifestResponses)if(item)try{const manifest=JSON.parse(new TextDecoder().decode(new Uint8Array(item.response.body)));if(Array.isArray(manifest.icons))for(const icon of manifest.icons.slice(0,48))add(icon?.src,item.response.url||item.target,candidates,rank(icon?.sizes,icon?.src));}catch{}
+ // 补充常见高清资源；猜测路径的高清图也应排在明确声明的 16px 小图之前。
+ for(const base of [...new Set(fallbacks.map(value=>new URL(value).origin))])for(const path of ['/favicon.svg','/apple-touch-icon.png','/apple-touch-icon-precomposed.png','/apple-touch-icon-180x180.png','/apple-touch-icon-152x152.png','/android-chrome-192x192.png','/android-chrome-512x512.png','/icon-192.png','/icon-512.png','/favicon-96x96.png','/favicon-64x64.png','/logo.svg','/logo.png','/favicon.png','/favicon.ico'])add(path,base,candidates,path.endsWith('.ico')?32:96);
+ // 最多六路并发、64 个地址，优先获取高清声明；超过预算不再启动请求。
+ const targets=candidates.sort((a,b)=>(priorities.get(b)||0)-(priorities.get(a)||0)).slice(0,64),results=new Array(targets.length);let cursor=0;
  async function worker(){while(cursor<targets.length&&!signal.aborted&&Date.now()<deadline){const index=cursor++;
   try{const response=await request(targets[index]),blob=new Blob([new Uint8Array(response.body)],{type:response.headers?.['content-type']||'image/x-icon'});
    if(!signal.aborted)results[index]=await prepareIconImage(blob,true);
   }catch{/* 不可访问或无法解码的候选不影响其他图标。 */}
  }}
- await Promise.all(Array.from({length:Math.min(4,targets.length)},()=>worker()));
+ await Promise.all(Array.from({length:Math.min(6,targets.length)},()=>worker()));
  if(signal.aborted)throw Error('已取消获取');
- const icons=uniqueIconImages(results);
- if(icons.length)return {name,src:icons[0],icons};
- throw Error('无法获取站点图标，可使用文字图标或上传图片');
+ const clear=results.filter(image=>image&&(image.vector||image.resolution>=64)),icons=uniqueIconImages(clear);
+ if(icons.length)return {name,src:icons[0],icons,filtered:results.filter(Boolean).length-clear.length};
+ if(results.some(Boolean))throw Error('未找到清晰图标，已过滤低于 64px 的图片，请上传高清图标');
+ throw Error('无法获取站点图标，请重试或上传图片');
 }

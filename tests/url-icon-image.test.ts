@@ -3,7 +3,14 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 
 /** 网络与图片解码为外部边界，实际执行候选发现、重试和取消逻辑。 */
-function loader(service: Function, links: Record<string, string>[] = [], base = '', onParse = (_html: string) => {}) {
+function loader(
+  service: Function,
+  links: Record<string, string>[] = [],
+  base = '',
+  onParse = (_html: string) => {},
+  extras: Record<string, any[]> = {},
+  resolution = 128,
+) {
   const scope = vm.createContext({
     window: { __XTAB_SERVICE: service },
     URL,
@@ -11,7 +18,11 @@ function loader(service: Function, links: Record<string, string>[] = [], base = 
     Blob,
     TextDecoder,
     Uint8Array,
-    decodeIcon: async (blob: Blob) => 'data:' + blob.type + ';base64,' + Buffer.from(await blob.arrayBuffer()).toString('base64'),
+    decodeIcon: async (blob: Blob) => ({
+      src: 'data:' + blob.type + ';base64,' + Buffer.from(await blob.arrayBuffer()).toString('base64'),
+      resolution,
+      quality: resolution ** 2,
+    }),
     document: {
       createElement(tag: string) {
         expect(tag).toBe('template')
@@ -26,7 +37,11 @@ function loader(service: Function, links: Record<string, string>[] = [], base = 
                 : selector === 'xtab-icon-base[href]' && base
                   ? { getAttribute: () => base }
                   : null,
-            querySelectorAll: () => links.map((link) => ({ getAttribute: (name: string) => link[name] ?? null })),
+            querySelectorAll: (selector: string) =>
+              (selector === 'xtab-icon-link[rel]' ? links : extras[selector] || []).map((node) => ({
+                getAttribute: (name: string) => node[name] ?? null,
+                textContent: node.textContent || '',
+              })),
           },
         }
       },
@@ -38,7 +53,7 @@ function loader(service: Function, links: Record<string, string>[] = [], base = 
     .replace(/^import .*;\r?\n/gm, '')
     .replaceAll('export ', '')
   vm.runInContext(model + '\n' + image + '\nprepareIconImage=decodeIcon;', scope)
-  return (signal = new AbortController().signal) => scope.fetchWebsiteIcon('https://163.com', signal)
+  return (signal = new AbortController().signal, url = 'https://163.com') => scope.fetchWebsiteIcon(url, signal)
 }
 
 it('根域名请求失败后仍能获取 www 站点的 HTTPS 图标', async () => {
@@ -102,11 +117,22 @@ it('取消后不再尝试其他候选图标', async () => {
   await expect(fetch(controller.signal)).rejects.toThrow('已取消获取')
 })
 
+it('子页面不可访问时继续读取站点首页的图标声明', async () => {
+  const service = vi.fn(async (_name, params) => {
+    if (params.url === 'https://163.com/') return { ok: true, body: [] }
+    if (params.url === 'https://163.com/home-logo.svg') return { ok: true, body: [1], headers: { 'content-type': 'image/svg+xml' } }
+    throw Error('无此资源')
+  })
+  const result = await loader(service, [{ rel: 'icon', href: '/home-logo.svg' }])(undefined, 'https://163.com/article/1')
+  expect(result.icons).toEqual(['data:image/svg+xml;base64,AQ=='])
+  expect(service.mock.calls.some(([, params]) => params.url === 'https://163.com/')).toBe(true)
+})
+
 it('获取超过前三个网页图标，按地址和解码内容去重并跳过失败候选', async () => {
   const service = vi.fn(async (_name, params) => {
     if (params.url === 'https://163.com/') return { ok: true, body: [], headers: {} }
     const id = Number(new URL(params.url).pathname.match(/icon-(\d+)\.png/)?.[1])
-    if (!id || id === 2) throw Error('不可用图片')
+    if (!id || id === 2 || id > 5) throw Error('不可用图片')
     return { ok: true, body: [id === 5 ? 1 : id], headers: { 'content-type': 'image/png' } }
   })
   const links = [1, 2, 3, 4, 5, 1].map((id) => ({ rel: 'icon', href: '/icon-' + id + '.png' }))
@@ -133,7 +159,7 @@ it('读取 Manifest 图标，相对路径按最终 Manifest 地址解析并支�
   expect(result.icons).toEqual(['data:image/png;base64,AQ==', 'data:image/png;base64,Ag=='])
 })
 
-it('候选下载最多四路并发，结果稳定排序且最多返回十二张', async () => {
+it('扩大获取数量，最多六路并发且返回二十四张清晰图标', async () => {
   let active = 0,
     peak = 0
   const service = vi.fn(async (_name, params) => {
@@ -148,10 +174,63 @@ it('候选下载最多四路并发，结果稳定排序且最多返回十二张'
   })
   const result = await loader(
     service,
-    Array.from({ length: 16 }, (_, index) => ({ rel: 'icon', href: '/icon-' + (index + 1) + '.png' })),
+    Array.from({ length: 30 }, (_, index) => ({ rel: 'icon', href: '/icon-' + (index + 1) + '.png' })),
   )()
   expect(peak).toBeGreaterThan(1)
-  expect(peak).toBeLessThanOrEqual(4)
-  expect(result.icons).toHaveLength(12)
+  expect(peak).toBeLessThanOrEqual(6)
+  expect(result.icons).toHaveLength(24)
   expect(result.icons[0]).toBe('data:image/png;base64,AQ==')
+})
+
+it('全部图片低于实际分辨率门槛时明确提示，不返回低清候选', async () => {
+  const service = async (_name: string, params: any) => ({
+    ok: true,
+    body: params.url === 'https://163.com/' ? [] : [1],
+    headers: { 'content-type': 'image/png' },
+  })
+  await expect(loader(service, [{ rel: 'icon', href: '/large.png', sizes: '512x512' }], '', () => {}, {}, 32)()).rejects.toThrow(
+    '未找到清晰图标',
+  )
+})
+
+it('补充页面 Logo、响应式 Logo、磁贴和结构化 Logo，不收集普通文章图片', async () => {
+  const paths = ['/brand/logo.png', '/brand/logo@2x.png', '/tile.png', '/structured.svg']
+  const service = async (_name: string, params: any) => {
+    if (params.url === 'https://163.com/') return { ok: true, body: [] }
+    const index = paths.indexOf(new URL(params.url).pathname)
+    if (index < 0) throw Error('无此图片')
+    return { ok: true, body: [index + 1], headers: { 'content-type': 'image/png' } }
+  }
+  const result = await loader(service, [], '', () => {}, {
+    img: [
+      { src: '/brand/logo.png', alt: 'site logo', srcset: '/brand/logo@2x.png 2x' },
+      { src: '/article.jpg', alt: '文章图片' },
+    ],
+    meta: [
+      { name: 'msapplication-TileImage', content: '/tile.png' },
+      { property: 'og:image', content: '/article.jpg' },
+    ],
+    'script[type="application/ld+json"]': [
+      { textContent: JSON.stringify({ '@graph': [{ '@type': 'Organization', logo: { contentUrl: '/structured.svg' } }] }) },
+    ],
+  })()
+  expect(result.icons).toHaveLength(4)
+})
+
+it('探测常见高清图标路径，并且不被早到的六十四个小图声明挤掉高清图', async () => {
+  const calls: string[] = []
+  const service = async (_name: string, params: any) => {
+    calls.push(params.url)
+    if (params.url === 'https://163.com/') return { ok: true, body: [] }
+    if (params.url === 'https://163.com/hd.png' || params.url === 'https://163.com/android-chrome-192x192.png')
+      return { ok: true, body: [params.url.includes('hd') ? 1 : 2], headers: { 'content-type': 'image/png' } }
+    throw Error('无此图标')
+  }
+  const links = [
+    ...Array.from({ length: 64 }, (_, i) => ({ rel: 'icon', href: `/low-${i}.png`, sizes: '16x16' })),
+    { rel: 'icon', href: '/hd.png', sizes: '192x192' },
+  ]
+  const result = await loader(service, links)()
+  expect(result.icons).toHaveLength(2)
+  expect(calls.filter((url) => url !== 'https://163.com/').length).toBeLessThanOrEqual(70)
 })
