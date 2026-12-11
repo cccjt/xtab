@@ -589,12 +589,25 @@ function sizeInputs(state){
     h('span',{class:['xtab-create-state',publishedInfo.value?.published?'is-published':'' ]},[h('i'),publishedInfo.value?.published?'已发布 v'+publishedInfo.value.version:'未发布']),
    ]),
    h('div',{class:'xtab-create-grid'},[
-    h('aside',{class:'xtab-form-pane'},[
-     h('div',{class:'xtab-pane-head'},[h('h3',null,'基本信息'),h('span',null,'4 项')]),
-     formField('插件名称',h('input',{value:form.value.name,onInput:event=>form.value.name=event.target.value,placeholder:'例如：喝水提醒'})),
-     formField('一句话简介',h('input',{value:form.value.description,onInput:event=>form.value.description=event.target.value,placeholder:'说明它能做什么'})),
-     formField('分类',h('select',{value:form.value.category,onChange:event=>form.value.category=event.target.value},CATEGORIES.map(value=>h('option',{value},value)))),
-     formField('推荐尺寸',sizeInputs(form.value)),
+    h('div',{class:'xtab-create-left'},[
+     h('aside',{class:'xtab-form-pane'},[
+      h('div',{class:'xtab-pane-head'},[h('h3',null,'基本信息'),h('span',null,'4 项')]),
+      formField('插件名称',h('input',{value:form.value.name,onInput:event=>form.value.name=event.target.value,placeholder:'例如：喝水提醒'})),
+      formField('一句话简介',h('input',{value:form.value.description,onInput:event=>form.value.description=event.target.value,placeholder:'说明它能做什么'})),
+      formField('分类',h('select',{value:form.value.category,onChange:event=>form.value.category=event.target.value},CATEGORIES.map(value=>h('option',{value},value)))),
+      formField('推荐尺寸',sizeInputs(form.value)),
+     ]),
+     h('aside',{class:'xtab-preview-pane'},[
+      h('div',{class:'xtab-pane-head'},[h('h3',null,['实时预览 ',h('em',{class:'xtab-rec-hint'},'推荐 '+sizeLabel(rec))]),h('div',{class:'xtab-size-switch is-create'},options.map(value=>h('button',{type:'button',class:{'is-active':previewSize.value===value},'data-rec':value===rec?'true':undefined,onClick:()=>{previewSize.value=value;}},sizeLabel(value))))]),
+      h('div',{class:'xtab-preview-stage'},[
+       previewError.value?h('div',{class:'xtab-preview-message is-error'},[h('strong',null,'预览暂不可用'),h('span',null,previewError.value)]):null,
+       preview.value?h('div',{ref:previewBox,class:'xtab-create-frame',style:previewLayout.value.width?previewLayout.value:{width:parseSize(previewSize.value).w*UNIT*1.7+'px',height:parseSize(previewSize.value).h*UNIT*1.7+'px',maxWidth:'100%'}},[h(ScriptWidget,{ref:previewHost,key:'draft-preview',data:preview.value,preview:true,debug:!!debugSession,onDebug:debugReceiver(preview.value.id)})]):!previewError.value?h('div',{class:'xtab-preview-message'},[icon('play',22),h('span',null,'正在运行预览…')]):null,
+      ]),
+      h('div',{class:'xtab-preview-foot'},[
+       h('button',{class:'xtab-store-ghost xtab-store-full',type:'button',disabled:busy.value,onClick:tryOnDesktop},[icon('play',14),'在桌面中试用']),
+       h('p',null,'预览使用真实沙箱，拖拽右下角可调整卡片尺寸。'),
+      ]),
+     ]),
     ]),
     h('section',{class:'xtab-code-pane'},[
      h('div',{class:'xtab-pane-head dark'},[
@@ -606,17 +619,6 @@ function sizeInputs(state){
      h('div',{class:'xtab-code-editor',title:'拖动右下角调整代码输入区高度'},[
       h('div',{class:'xtab-code-gutter','aria-hidden':'true'},[h('pre',null,lines.map((_,index)=>index+1).join('\n'))]),
       h('textarea',{ref:bindCodeInput,id:'xtab-script-code','aria-label':'组件脚本代码',spellcheck:false,autocapitalize:'off',autocomplete:'off',wrap:'off',value:source.value,onInput:event=>{source.value=event.target.value;},onKeydown:event=>{if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){event.preventDefault();void runPreview();}}}),
-     ]),
-    ]),
-    h('aside',{class:'xtab-preview-pane'},[
-     h('div',{class:'xtab-pane-head'},[h('h3',null,['实时预览 ',h('em',{class:'xtab-rec-hint'},'推荐 '+sizeLabel(rec))]),h('div',{class:'xtab-size-switch is-create'},options.map(value=>h('button',{type:'button',class:{'is-active':previewSize.value===value},'data-rec':value===rec?'true':undefined,onClick:()=>{previewSize.value=value;}},sizeLabel(value))))]),
-     h('div',{class:'xtab-preview-stage'},[
-      previewError.value?h('div',{class:'xtab-preview-message is-error'},[h('strong',null,'预览暂不可用'),h('span',null,previewError.value)]):null,
-      preview.value?h('div',{ref:previewBox,class:'xtab-create-frame',style:previewLayout.value.width?previewLayout.value:{width:parseSize(previewSize.value).w*UNIT*1.7+'px',height:parseSize(previewSize.value).h*UNIT*1.7+'px',maxWidth:'100%'}},[h(ScriptWidget,{ref:previewHost,key:'draft-preview',data:preview.value,preview:true,debug:!!debugSession,onDebug:debugReceiver(preview.value.id)})]):!previewError.value?h('div',{class:'xtab-preview-message'},[icon('play',22),h('span',null,'正在运行预览…')]):null,
-     ]),
-     h('div',{class:'xtab-preview-foot'},[
-      h('button',{class:'xtab-store-ghost xtab-store-full',type:'button',disabled:busy.value,onClick:tryOnDesktop},[icon('play',14),'在桌面中试用']),
-      h('p',null,'预览使用真实沙箱，拖拽右下角可调整卡片尺寸。'),
      ]),
     ]),
    ]),

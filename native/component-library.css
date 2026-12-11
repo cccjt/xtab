@@ -231,7 +231,7 @@
 .xtab-detail-spec b{color:inherit;font-weight:600}
 .dark .xtab-detail-spec{border-top-color:#ffffff0d}
 
-/* 创建插件：基本信息 / 代码 / 实时预览三栏。 */
+/* 创建插件：左侧基本信息与实时预览上下排列，右侧代码编辑区。 */
 .xtab-create-page{display:flex;flex-direction:column;gap:12px;height:100%;min-height:0}
 .xtab-create-toolbar{display:flex;align-items:center;gap:14px;padding:4px 2px 0;flex:none}
 .xtab-steps{display:flex;align-items:center;gap:10px;font-size:11.5px;color:#7c8ba1}
@@ -248,7 +248,12 @@
 .xtab-create-state.is-published i{background:#2f9e63}
 .dark .xtab-create-state{background:#ffffff0d;color:#9aabc2}
 .dark .xtab-create-state.is-published{background:#163a27;color:#7fd8a4}
-.xtab-create-grid{display:grid;grid-template-columns:250px minmax(0,1fr) 288px;gap:14px;flex:1;min-height:0}
+.xtab-create-grid{display:grid;grid-template-columns:360px minmax(0,1fr);gap:14px;flex:1;min-height:0}
+/* 左栏信息量固定，空间不足时整列滚动；预览占满剩余高度。 */
+.xtab-create-left{display:flex;flex-direction:column;gap:12px;min-width:0;min-height:0;overflow:auto;scrollbar-width:thin}
+.xtab-create-left .xtab-form-pane{flex:none;overflow:visible}
+.xtab-create-left .xtab-preview-pane{flex:1;min-height:220px}
+.xtab-create-left .xtab-preview-stage{min-height:0}
 .xtab-form-pane,.xtab-code-pane,.xtab-preview-pane{display:flex;flex-direction:column;min-width:0;min-height:0;border-radius:13px;overflow:hidden;background:#fff;border:1px solid #e4ebf5}
 .dark .xtab-form-pane,.dark .xtab-preview-pane{background:#151d2b;border-color:#263143}
 .xtab-pane-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 13px;font-size:12px;color:#4d5e74;flex:none}
@@ -464,8 +469,7 @@
 .xtab-secondary{border:0;background:var(--add-card);color:inherit;border-radius:14px;padding:5px 16px;font-size:12px!important}
 
 @media(max-width:900px){
- .xtab-create-grid{grid-template-columns:220px minmax(0,1fr);grid-template-rows:auto auto}
- .xtab-preview-pane{grid-column:1/-1}
+ .xtab-create-grid{grid-template-columns:300px minmax(0,1fr)}
  .xtab-detail-stage{min-height:220px}
 }
 @media(max-width:720px){
@@ -477,7 +481,9 @@
  .xtab-filter-right{margin-left:0}
  .xtab-store-body{padding:12px 12px 18px}
  .xtab-plugin-grid{grid-template-columns:1fr}
- .xtab-create-grid{grid-template-columns:1fr;grid-template-rows:none}
+ .xtab-create-grid{grid-template-columns:1fr;grid-template-rows:auto auto}
+ .xtab-create-left{overflow:visible}
+ .xtab-create-left .xtab-preview-pane{min-height:260px}
  .xtab-code-pane{min-height:320px}
  .xtab-store-footer{height:auto;min-height:52px;padding:8px 12px;flex-wrap:wrap;gap:8px}
  .xtab-store-footer-actions{width:100%;justify-content:flex-end;margin-left:0}

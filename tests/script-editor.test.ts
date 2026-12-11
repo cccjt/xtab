@@ -211,6 +211,18 @@ it('排序使用自定义下拉，不再渲染原生 select', async () => {
   expect(ui.textOf(ui.byClass('xtab-sort-trigger')!.children)).toContain('最新')
 })
 
+it('创建页为左信息加预览、右代码两栏布局', async () => {
+  const ui = store()
+  await ui.boot()
+  ui.byText('创建插件')!.props.onClick()
+  await nextTick()
+  const grid = ui.byClass('xtab-create-grid')!
+  expect(grid.children).toHaveLength(2)
+  const left = ui.byClass('xtab-create-left')!
+  expect(left.children.map((node: any) => node.props.class)).toEqual(['xtab-form-pane', 'xtab-preview-pane'])
+  expect(grid.children[1].props.class).toBe('xtab-code-pane')
+})
+
 it('卡片尺寸切换只改变预览容器，推荐尺寸保留星标', async () => {
   const ui = store()
   await ui.boot()
