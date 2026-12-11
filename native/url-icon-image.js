@@ -6,7 +6,8 @@ export async function prepareIconImage(blob,details=false){
  const source=URL.createObjectURL(blob),image=new Image();let timer;
  try{
   await new Promise((resolve,reject)=>{timer=setTimeout(()=>reject(Error('图片读取超时')),10000);image.onload=resolve;image.onerror=()=>reject(Error('无法读取图片，请选择 PNG、JPEG、WebP、GIF 或 SVG'));image.src=source;});
-  const scale=Math.min(1,256/Math.max(image.naturalWidth,image.naturalHeight)),canvas=document.createElement('canvas');
+  // SVG 按目标像素直接绘制，避免先生成 16px PNG 再被桌面放大；位图不放大伪造清晰度。
+  const targetScale=256/Math.max(image.naturalWidth,image.naturalHeight),scale=/^image\/svg\+xml(?:;|$)/i.test(blob.type)?targetScale:Math.min(1,targetScale),canvas=document.createElement('canvas');
   canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
   canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
   const src=canvas.toDataURL('image/png');if(!details)return src;
@@ -36,13 +37,14 @@ export function uniqueIconImages(images){
   for(let i=0;i<a.pixels.length;i+=4){let delta=0;for(let c=0;c<4;c++)delta+=Math.abs(a.pixels[i+c]-b.pixels[i+c]);delta/=4;total+=delta;if(delta>48)changed++;}
   const count=a.pixels.length/4;return total/count<=14&&changed/count<=.1;
  }
- // 先用清晰版本作为比较基准，避免低清版本各自成组后留下重复项；显示仍按原来源顺序。
+ // 先用清晰版本作为比较基准，避免低清版本各自成组后留下重复项。
  const ranked=images.filter(Boolean).map((image,order)=>({... (typeof image==='string'?{src:image}:image),order})).sort((a,b)=>(b.quality||0)-(a.quality||0)),unique=[];
  for(const candidate of ranked){
   const match=unique.find(item=>similar(item,candidate));
   if(!match)unique.push(candidate);else match.order=Math.min(match.order,candidate.order);
  }
- return unique.sort((a,b)=>a.order-b.order).slice(0,12).map(image=>image.src);
+ // 清晰候选靠前并作为默认选择，只有分辨率相同时才按来源顺序展示。
+ return unique.sort((a,b)=>(b.quality||0)-(a.quality||0)||a.order-b.order).slice(0,12).map(image=>image.src);
 }
 
 // 复用宿主直连通道，不携带账号凭据；网页仍遵循目标站点的 CORS 策略。

@@ -447,6 +447,8 @@
 .xtab-url-tile{display:flex;flex-direction:column;align-items:center;gap:7px;border:0;background:none;color:inherit;padding:0;font-size:12px!important}
 .xtab-url-tile-image{position:relative;display:grid;place-items:center;width:62px;height:62px;border-radius:17px;border:1px solid #8883;color:#fff;font-size:23px;font-weight:500;box-sizing:border-box}
 .xtab-url-tile-image>img{width:100%;height:100%;object-fit:contain;border-radius:inherit}
+/* 获取/上传的图标已保存为 data 图片；宽桌面与文件夹中完整显示，避免旧渲染器按外链路径误判为封面裁切。 */
+.app-item-img[src^="data:image/"]{object-fit:contain!important}
 .xtab-url-tile.is-selected .xtab-url-tile-image{outline:2px solid #fff;outline-offset:-2px;box-shadow:0 3px 12px #0003}
 .xtab-url-selected{position:absolute;right:2px;bottom:2px;display:grid;place-items:center;width:16px;height:16px;border-radius:50%;background:white;color:var(--primary-color,#1890ff)}
 .xtab-url-upload{background:transparent!important;color:inherit}

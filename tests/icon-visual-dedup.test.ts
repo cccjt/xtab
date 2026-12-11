@@ -38,6 +38,12 @@ it('保留颜色、图案或透明底明显不同的图标', () => {
   expect(scope.uniqueIconImages([red, other, transparent])).toEqual(['red', 'other', 'transparent'])
 })
 
+it('不同图案也按真实分辨率优先展示，避免默认选中最早声明的小 favicon', () => {
+  const low = { src: 'favicon-16', pixels: pixels([255, 0, 0]), quality: 16 * 16 }
+  const high = { src: 'touch-192', pixels: pixels([0, 100, 255]), quality: 192 * 192 }
+  expect(scope.uniqueIconImages([low, high])).toEqual(['touch-192', 'favicon-16'])
+})
+
 it('低清版本之间误差较大时，仍统一用后到的高清版本合并', () => {
   const candidates = [
     { src: 'low-1', pixels: pixels([180, 0, 0]), quality: 256 },
