@@ -6083,7 +6083,7 @@ body.is-closed .reopen {
 
 /* 给首页底部留出滚动余量，社区分区才能干净地滚到顶部 */
 .mkt-view[data-page='store'] .mkt-content {
-  padding-bottom: 110px;
+  padding-bottom: 26px;
 }
 
 /* 上传页的一行最近上传记录 */
@@ -6702,4 +6702,30 @@ body.is-closed .reopen {
 [data-theme='dark'] .size-switch button.is-active {
   color: #8cc3ff;
   background: rgba(58, 160, 255, 0.2);
+}
+
+/* 列表还有内容未露出时，在底栏上方显示渐变遮罩 */
+.mkt-dialog {
+  position: relative;
+}
+
+.scroll-fade {
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  bottom: 56px;
+  z-index: 6;
+  height: 56px;
+  opacity: 0;
+  pointer-events: none;
+  background: linear-gradient(rgba(250, 252, 255, 0), rgba(250, 252, 255, 0.97) 70%);
+  transition: opacity 0.15s;
+}
+
+.scroll-fade.is-visible {
+  opacity: 1;
+}
+
+[data-theme='dark'] .scroll-fade {
+  background: linear-gradient(rgba(17, 24, 36, 0), rgba(17, 24, 36, 0.98) 70%);
 }

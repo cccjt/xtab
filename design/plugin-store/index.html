@@ -85,9 +85,10 @@
     </header>
 
     <div class="mkt-filters" id="mkt-filters">
-      <div class="fchips" role="tablist" aria-label="插件分类">
-        <button class="fchip is-active" data-cat="全部">全部</button>
-        <button class="fchip" data-cat="内置">内置 <em>4</em></button>
+      <div class="fchips" role="tablist" aria-label="组件筛选">
+        <button class="fchip is-active" data-source="all">全部组件 <em>10</em></button>
+        <button class="fchip" data-source="builtin">内置 <em>4</em></button>
+        <button class="fchip" data-source="community">社区精选 <em>6</em></button>
         <button class="fchip" data-cat="效率">效率</button>
         <button class="fchip" data-cat="生活">生活</button>
         <button class="fchip" data-cat="资讯">资讯</button>
@@ -106,44 +107,50 @@
       <!-- ---------- 商城首页 ---------- -->
       <section class="mkt-view" data-page="store">
         <div class="mkt-content">
-          <section class="section first" id="section-builtin">
+          <section class="section first" id="section-all">
             <div class="section-head">
               <div>
-                <h2>内置组件 <span class="count">4</span></h2>
-                <p>随扩展提供，不需要安装，添加后即可使用</p>
+                <h2><span id="list-title">全部组件</span> <span class="count" id="list-count">10</span></h2>
+                <p id="list-desc">内置与社区组件统一展示，安装后离线可用</p>
               </div>
-              <span class="section-note"><svg><use href="#i-check"/></svg>官方维护</span>
+              <span class="section-note"><svg><use href="#i-shield"/></svg>全部在沙箱中运行</span>
             </div>
 
-            <div class="builtin-grid" id="builtin-grid">
-              <article class="b-card" data-name="天气" data-cat="生活">
-                <div class="b-art art-weather">
+            <div class="plugin-grid" id="all-grid">
+              <article class="p-card" data-plugin="weather" data-source="builtin" data-name="天气" data-desc="实时天气、空气质量与七日预报。" data-author="xTab 官方" data-rating="4.9" data-installs="42000" data-version="1.0.0" data-cat="生活" data-icon="i-globe" data-tint="blue">
+                <div class="p-art art-weather">
                   <div class="aw-top"><span><svg><use href="#i-globe"/></svg>杭州</span><span>多云</span></div>
                   <div class="aw-main"><b>18°</b><span>最高 21° · 最低 12°</span></div>
                   <div class="aw-days"><span>周五 21°</span><span>周六 19°</span><span>周日 17°</span></div>
                 </div>
-                <div class="b-body">
-                  <h3>天气</h3>
-                  <p>实时天气、空气质量与七日预报</p>
-                  <div class="b-foot"><span class="meta"><b class="tag-inline">内置</b>免安装</span><button class="btn btn-soft add-btn" data-added="true">已添加</button></div>
-                </div>
+                <div class="p-body"><div class="p-title"><span class="p-icon tint-blue"><svg><use href="#i-globe"/></svg></span><h3>天气</h3></div><p>实时天气、空气质量与七日预报。</p><div class="p-meta"><span><svg class="star"><use href="#i-star"/></svg>4.9</span><span>4.2 万安装</span><span>v1.0.0</span></div></div>
+                <div class="p-foot"><span class="by"><i class="avatar avatar-xs">官</i>xTab 官方</span><button class="btn btn-soft add-btn" data-added="true">已添加</button></div>
               </article>
 
-              <article class="b-card" data-name="日历" data-cat="效率">
-                <div class="b-art art-cal">
+              <article class="p-card" data-plugin="focus" data-source="community" data-name="番茄专注" data-desc="用番茄工作法管理专注时间，自动记录每日节奏。" data-author="阿澈" data-rating="4.9" data-installs="32000" data-version="1.4.2" data-cat="效率" data-icon="i-timer" data-tint="orange">
+                <div class="p-art art-focus"><div class="ring ring-sm"><span><b>12:34</b><small>专注中</small></span></div><span class="p-badge">精选</span></div>
+                <div class="p-body"><div class="p-title"><span class="p-icon tint-orange"><svg><use href="#i-timer"/></svg></span><h3>番茄专注</h3><em class="p-new">NEW</em></div><p>用番茄工作法管理专注时间，自动记录每日节奏。</p><div class="p-meta"><span><svg class="star"><use href="#i-star"/></svg>4.9</span><span>3.2 万安装</span><span>v1.4.2</span></div></div>
+                <div class="p-foot"><span class="by"><i class="avatar avatar-xs">澈</i>阿澈</span><button class="btn btn-soft add-btn" data-added="true">已添加</button></div>
+              </article>
+
+              <article class="p-card" data-plugin="calendar" data-source="builtin" data-name="日历" data-desc="日期、农历与假期一目了然。" data-author="xTab 官方" data-rating="4.8" data-installs="29000" data-version="1.0.0" data-cat="效率" data-icon="i-grid" data-tint="red">
+                <div class="p-art art-cal">
                   <div class="ac-top">2026年12月</div>
                   <div class="ac-main"><b>11</b><span><strong>星期五</strong>冬月初三 · 第50周</span></div>
                   <div class="ac-grid"><i>30</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>10</i><i class="today">11</i><i>12</i><i>13</i></div>
                 </div>
-                <div class="b-body">
-                  <h3>日历</h3>
-                  <p>日期、农历与假期一目了然</p>
-                  <div class="b-foot"><span class="meta"><b class="tag-inline">内置</b>免安装</span><button class="btn btn-soft add-btn">添加</button></div>
-                </div>
+                <div class="p-body"><div class="p-title"><span class="p-icon tint-red"><svg><use href="#i-grid"/></svg></span><h3>日历</h3></div><p>日期、农历与假期一目了然。</p><div class="p-meta"><span><svg class="star"><use href="#i-star"/></svg>4.8</span><span>2.9 万安装</span><span>v1.0.0</span></div></div>
+                <div class="p-foot"><span class="by"><i class="avatar avatar-xs">官</i>xTab 官方</span><button class="btn btn-soft add-btn">安装</button></div>
               </article>
 
-              <article class="b-card" data-name="新闻" data-cat="资讯">
-                <div class="b-art art-news">
+              <article class="p-card" data-plugin="github" data-source="community" data-name="GitHub 趋势" data-desc="每天更新热门仓库，按语言和方向筛选。" data-author="Neo" data-rating="4.8" data-installs="28000" data-version="2.0.1" data-cat="开发" data-icon="i-code" data-tint="slate">
+                <div class="p-art art-github"><div class="gh-row"><b>01</b><span>vitejs/vite</span><em>+1.2k</em></div><div class="gh-row"><b>02</b><span>vuejs/core</span><em>+986</em></div><div class="gh-row"><b>03</b><span>deepseek-ai/…</span><em>+744</em></div></div>
+                <div class="p-body"><div class="p-title"><span class="p-icon tint-slate"><svg><use href="#i-code"/></svg></span><h3>GitHub 趋势</h3></div><p>每天更新热门仓库，按语言和方向筛选。</p><div class="p-meta"><span><svg class="star"><use href="#i-star"/></svg>4.8</span><span>2.8 万安装</span><span>v2.0.1</span></div></div>
+                <div class="p-foot"><span class="by"><i class="avatar avatar-xs">N</i>Neo</span><button class="btn btn-soft add-btn" data-added="true">已添加</button></div>
+              </article>
+
+              <article class="p-card" data-plugin="news" data-source="builtin" data-name="新闻" data-desc="热榜与资讯卡片，打开就知道发生了什么。" data-author="xTab 官方" data-rating="4.7" data-installs="24000" data-version="1.0.0" data-cat="资讯" data-icon="i-chart" data-tint="slate">
+                <div class="p-art art-news">
                   <div class="an-top"><span>微博热搜</span><em>实时</em></div>
                   <ol>
                     <li><b>1</b><span>年轻人的第一块副屏</span><i>沸</i></li>
@@ -151,15 +158,18 @@
                     <li><b>3</b><span>今年冬天第一场雪</span></li>
                   </ol>
                 </div>
-                <div class="b-body">
-                  <h3>新闻</h3>
-                  <p>热榜与资讯卡片，打开就知道发生了什么</p>
-                  <div class="b-foot"><span class="meta"><b class="tag-inline">内置</b>免安装</span><button class="btn btn-soft add-btn">添加</button></div>
-                </div>
+                <div class="p-body"><div class="p-title"><span class="p-icon tint-slate"><svg><use href="#i-chart"/></svg></span><h3>新闻</h3></div><p>热榜与资讯卡片，打开就知道发生了什么。</p><div class="p-meta"><span><svg class="star"><use href="#i-star"/></svg>4.7</span><span>2.4 万安装</span><span>v1.0.0</span></div></div>
+                <div class="p-foot"><span class="by"><i class="avatar avatar-xs">官</i>xTab 官方</span><button class="btn btn-soft add-btn">安装</button></div>
               </article>
 
-              <article class="b-card" data-name="备忘录" data-cat="效率">
-                <div class="b-art art-notes">
+              <article class="p-card" data-plugin="currency" data-source="community" data-name="汇率速览" data-desc="常用货币实时换算，支持自定义基准币种。" data-author="小满" data-rating="4.7" data-installs="19000" data-version="1.2.0" data-cat="工具" data-icon="i-coin" data-tint="green">
+                <div class="p-art art-currency"><div class="cur-row"><span>USD / CNY</span><b>7.1210</b><em class="up">+0.12%</em></div><div class="cur-row"><span>EUR / CNY</span><b>7.8604</b><em class="down">-0.04%</em></div><div class="cur-row"><span>JPY / CNY</span><b>0.0471</b><em class="up">+0.08%</em></div></div>
+                <div class="p-body"><div class="p-title"><span class="p-icon tint-green"><svg><use href="#i-coin"/></svg></span><h3>汇率速览</h3><em class="p-new">更新</em></div><p>常用货币实时换算，支持自定义基准币种。</p><div class="p-meta"><span><svg class="star"><use href="#i-star"/></svg>4.7</span><span>1.9 万安装</span><span>v1.2.0</span></div></div>
+                <div class="p-foot"><span class="by"><i class="avatar avatar-xs">满</i>小满</span><button class="btn btn-soft add-btn" data-added="true">已添加</button></div>
+              </article>
+
+              <article class="p-card" data-plugin="notes" data-source="builtin" data-name="备忘录" data-desc="随手记下待办与灵感，支持 Markdown。" data-author="xTab 官方" data-rating="4.8" data-installs="16000" data-version="1.0.0" data-cat="效率" data-icon="i-edit" data-tint="yellow">
+                <div class="p-art art-notes">
                   <div class="note-paper">
                     <div class="np-head"><span>备忘录</span><svg><use href="#i-edit"/></svg></div>
                     <p>周五前整理好插件商城的验收清单</p>
@@ -167,56 +177,23 @@
                     <small>12月11日 09:24</small>
                   </div>
                 </div>
-                <div class="b-body">
-                  <h3>备忘录</h3>
-                  <p>随手记下待办与灵感，支持 Markdown</p>
-                  <div class="b-foot"><span class="meta"><b class="tag-inline">内置</b>免安装</span><button class="btn btn-soft add-btn">添加</button></div>
-                </div>
-              </article>
-            </div>
-          </section>
-
-          <section class="section" id="section-community">
-            <div class="section-head">
-              <div>
-                <h2>社区精选 <span class="count">6</span></h2>
-                <p>由创作者上传并审核通过，安装后离线可用</p>
-              </div>
-              <button class="link-btn" data-nav="library">我的插件<svg><use href="#i-arrow"/></svg></button>
-            </div>
-
-            <div class="plugin-grid" id="plugin-grid">
-              <article class="p-card" data-plugin="focus" data-name="番茄专注" data-desc="用番茄工作法管理专注时间，自动记录每日节奏。" data-author="阿澈" data-rating="4.9" data-installs="32000" data-version="1.4.2" data-cat="效率" data-icon="i-timer" data-tint="orange">
-                <div class="p-art art-focus"><div class="ring ring-sm"><span><b>12:34</b><small>专注中</small></span></div><span class="p-badge">精选</span></div>
-                <div class="p-body"><div class="p-title"><span class="p-icon tint-orange"><svg><use href="#i-timer"/></svg></span><h3>番茄专注</h3><em class="p-new">NEW</em></div><p>用番茄工作法管理专注时间，自动记录每日节奏。</p><div class="p-meta"><span><svg class="star"><use href="#i-star"/></svg>4.9</span><span>3.2 万安装</span><span>v1.4.2</span></div></div>
-                <div class="p-foot"><span class="by"><i class="avatar avatar-xs">澈</i>阿澈</span><button class="btn btn-soft add-btn" data-added="true">已添加</button></div>
+                <div class="p-body"><div class="p-title"><span class="p-icon tint-yellow"><svg><use href="#i-edit"/></svg></span><h3>备忘录</h3></div><p>随手记下待办与灵感，支持 Markdown。</p><div class="p-meta"><span><svg class="star"><use href="#i-star"/></svg>4.8</span><span>1.6 万安装</span><span>v1.0.0</span></div></div>
+                <div class="p-foot"><span class="by"><i class="avatar avatar-xs">官</i>xTab 官方</span><button class="btn btn-soft add-btn">安装</button></div>
               </article>
 
-              <article class="p-card" data-plugin="github" data-name="GitHub 趋势" data-desc="每天更新热门仓库，按语言和方向筛选。" data-author="Neo" data-rating="4.8" data-installs="28000" data-version="2.0.1" data-cat="开发" data-icon="i-code" data-tint="slate">
-                <div class="p-art art-github"><div class="gh-row"><b>01</b><span>vitejs/vite</span><em>+1.2k</em></div><div class="gh-row"><b>02</b><span>vuejs/core</span><em>+986</em></div><div class="gh-row"><b>03</b><span>deepseek-ai/…</span><em>+744</em></div></div>
-                <div class="p-body"><div class="p-title"><span class="p-icon tint-slate"><svg><use href="#i-code"/></svg></span><h3>GitHub 趋势</h3></div><p>每天更新热门仓库，按语言和方向筛选。</p><div class="p-meta"><span><svg class="star"><use href="#i-star"/></svg>4.8</span><span>2.8 万安装</span><span>v2.0.1</span></div></div>
-                <div class="p-foot"><span class="by"><i class="avatar avatar-xs">N</i>Neo</span><button class="btn btn-soft add-btn">安装</button></div>
-              </article>
-
-              <article class="p-card" data-plugin="currency" data-name="汇率速览" data-desc="常用货币实时换算，支持自定义基准币种。" data-author="小满" data-rating="4.7" data-installs="19000" data-version="1.2.0" data-cat="工具" data-icon="i-coin" data-tint="green">
-                <div class="p-art art-currency"><div class="cur-row"><span>USD / CNY</span><b>7.1210</b><em class="up">+0.12%</em></div><div class="cur-row"><span>EUR / CNY</span><b>7.8604</b><em class="down">-0.04%</em></div><div class="cur-row"><span>JPY / CNY</span><b>0.0471</b><em class="up">+0.08%</em></div></div>
-                <div class="p-body"><div class="p-title"><span class="p-icon tint-green"><svg><use href="#i-coin"/></svg></span><h3>汇率速览</h3><em class="p-new">更新</em></div><p>常用货币实时换算，支持自定义基准币种。</p><div class="p-meta"><span><svg class="star"><use href="#i-star"/></svg>4.7</span><span>1.9 万安装</span><span>v1.2.0</span></div></div>
-                <div class="p-foot"><span class="by"><i class="avatar avatar-xs">满</i>小满</span><button class="btn btn-soft add-btn">安装</button></div>
-              </article>
-
-              <article class="p-card" data-plugin="music" data-name="音乐控制" data-desc="控制正在播放的音乐，卡片上显示封面与进度。" data-author="Luna" data-rating="4.6" data-installs="15000" data-version="1.1.6" data-cat="娱乐" data-icon="i-music" data-tint="purple">
+              <article class="p-card" data-plugin="music" data-source="community" data-name="音乐控制" data-desc="控制正在播放的音乐，卡片上显示封面与进度。" data-author="Luna" data-rating="4.6" data-installs="15000" data-version="1.1.6" data-cat="娱乐" data-icon="i-music" data-tint="purple">
                 <div class="p-art art-music"><div class="mu-cover"><svg><use href="#i-music"/></svg></div><div class="mu-info"><b>Midnight City</b><span>M83</span><div class="mu-bar"><i></i></div></div><div class="mu-ctrl"><svg><use href="#i-play"/></svg></div></div>
                 <div class="p-body"><div class="p-title"><span class="p-icon tint-purple"><svg><use href="#i-music"/></svg></span><h3>音乐控制</h3></div><p>控制正在播放的音乐，卡片上显示封面与进度。</p><div class="p-meta"><span><svg class="star"><use href="#i-star"/></svg>4.6</span><span>1.5 万安装</span><span>v1.1.6</span></div></div>
                 <div class="p-foot"><span class="by"><i class="avatar avatar-xs">L</i>Luna</span><button class="btn btn-soft add-btn">安装</button></div>
               </article>
 
-              <article class="p-card" data-plugin="water" data-name="喝水提醒" data-desc="按你的作息提醒喝水，记录每天八杯水的进度。" data-author="木木" data-rating="4.9" data-installs="9800" data-version="1.0.0" data-cat="生活" data-icon="i-drop" data-tint="cyan">
+              <article class="p-card" data-plugin="water" data-source="community" data-name="喝水提醒" data-desc="按你的作息提醒喝水，记录每天八杯水的进度。" data-author="木木" data-rating="4.9" data-installs="9800" data-version="1.0.0" data-cat="生活" data-icon="i-drop" data-tint="cyan">
                 <div class="p-art art-water"><div class="water-drops"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div><b>5 / 8 杯</b><span>今天已喝 1,250 ml</span></div>
                 <div class="p-body"><div class="p-title"><span class="p-icon tint-cyan"><svg><use href="#i-drop"/></svg></span><h3>喝水提醒</h3><em class="p-new">NEW</em></div><p>按你的作息提醒喝水，记录每天八杯水的进度。</p><div class="p-meta"><span><svg class="star"><use href="#i-star"/></svg>4.9</span><span>9,800 安装</span><span>v1.0.0</span></div></div>
                 <div class="p-foot"><span class="by"><i class="avatar avatar-xs">木</i>木木</span><button class="btn btn-soft add-btn">安装</button></div>
               </article>
 
-              <article class="p-card" data-plugin="ai" data-name="AI 周报" data-desc="把本周的待办和笔记整理成一封周报，周一自动生成。" data-author="云创未来" data-rating="4.8" data-installs="7600" data-version="0.9.3" data-cat="效率" data-icon="i-ai" data-tint="blue">
+              <article class="p-card" data-plugin="ai" data-source="community" data-name="AI 周报" data-desc="把本周的待办和笔记整理成一封周报，周一自动生成。" data-author="云创未来" data-rating="4.8" data-installs="7600" data-version="0.9.3" data-cat="效率" data-icon="i-ai" data-tint="blue">
                 <div class="p-art art-ai"><div class="ai-msg ai-left">本周完成了 12 项任务</div><div class="ai-msg ai-right">帮我写一段总结</div><div class="ai-typing"><i></i><i></i><i></i></div></div>
                 <div class="p-body"><div class="p-title"><span class="p-icon tint-blue"><svg><use href="#i-ai"/></svg></span><h3>AI 周报</h3><em class="p-new">官方</em></div><p>把本周的待办和笔记整理成一封周报，周一自动生成。</p><div class="p-meta"><span><svg class="star"><use href="#i-star"/></svg>4.8</span><span>7,600 安装</span><span>v0.9.3</span></div></div>
                 <div class="p-foot"><span class="by"><i class="avatar avatar-xs">云</i>云创未来</span><button class="btn btn-soft add-btn">安装</button></div>
@@ -225,9 +202,9 @@
 
             <div class="empty" id="search-empty" hidden>
               <span class="empty-icon"><svg><use href="#i-search"/></svg></span>
-              <h3>没有找到相关插件</h3>
-              <p>换个关键词试试，或者创建一个属于你的插件。</p>
-              <button class="btn btn-primary" data-nav="create"><svg><use href="#i-plus"/></svg>创建插件</button>
+              <h3>没有找到相关组件</h3>
+              <p>换个关键词试试，或者创建一个属于你的组件。</p>
+              <button class="btn btn-primary" data-nav="create"><svg><use href="#i-plus"/></svg>创建组件</button>
             </div>
           </section>
 
@@ -247,7 +224,6 @@
 
           <div class="storage-bar">
             <span><svg><use href="#i-db"/></svg>本地插件占用 <b>6.4 MB</b></span>
-            <span>内置组件：天气、日历、新闻、备忘录</span>
             <button class="link-btn">清理未使用资源</button>
           </div>
 
@@ -281,17 +257,6 @@
               <h3>安装更多插件</h3>
               <p>从社区精选里挑一个，或者上传你自己的插件包。</p>
             </button>
-          </div>
-
-          <div class="section-head compact">
-            <div><h2>内置组件</h2><p>跟随扩展更新，无法卸载</p></div>
-            <span class="section-note"><svg><use href="#i-check"/></svg>已全部启用</span>
-          </div>
-          <div class="builtin-line">
-            <span><i class="p-icon tint-blue sm"><svg><use href="#i-globe"/></svg></i>天气</span>
-            <span><i class="p-icon tint-red sm"><svg><use href="#i-grid"/></svg></i>日历</span>
-            <span><i class="p-icon tint-slate sm"><svg><use href="#i-chart"/></svg></i>新闻</span>
-            <span><i class="p-icon tint-yellow sm"><svg><use href="#i-edit"/></svg></i>备忘录</span>
           </div>
 
           <div class="update-card">
@@ -622,7 +587,7 @@
         <span class="foot-note"><svg><use href="#i-shield"/></svg>分享只包含插件包本身，你的本地数据不会被发送</span>
         <div class="foot-actions">
           <button class="btn btn-ghost" data-modal-open="share"><svg><use href="#i-share"/></svg>分享插件</button>
-          <button class="btn btn-primary add-btn" data-added="true">已添加</button>
+          <button class="btn btn-primary add-btn" data-added="true" data-label="安装">已添加</button>
         </div>
       </div>
 
@@ -644,6 +609,7 @@
       </div>
 
     </footer>
+    <div class="scroll-fade" id="scroll-fade" aria-hidden="true"></div>
   </section>
 </div>
 

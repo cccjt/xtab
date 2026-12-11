@@ -2,6 +2,7 @@
 
 const body = document.body;
 const mktBody = document.getElementById('mkt-body');
+const scrollFade = document.getElementById('scroll-fade');
 const views = [...document.querySelectorAll('.mkt-view')];
 const titleEl = document.getElementById('mkt-title');
 const subEl = document.getElementById('mkt-sub');
@@ -32,6 +33,7 @@ function setPage(name) {
   views.forEach((view) => view.classList.toggle('is-active', view === target));
   body.dataset.page = name;
   mktBody.scrollTop = 0;
+  requestAnimationFrame(updateScrollFade);
   titleEl.textContent = PAGE_META[name][0];
   subEl.textContent = PAGE_META[name][1];
 }
@@ -104,7 +106,7 @@ function closeModals() {
 }
 
 /* ---------- 安装状态 ---------- */
-const installed = new Set(['focus']);
+const installed = new Set(['focus', 'github', 'currency', 'weather']);
 
 document.querySelectorAll('.add-btn').forEach((btn) => {
   btn.dataset.label = btn.dataset.added === 'true' ? '添加' : btn.textContent.trim();
@@ -131,7 +133,7 @@ document.addEventListener('click', (event) => {
 });
 
 /* ---------- 组件预览：灰色底板 + 1×1 / 2×2 尺寸 ---------- */
-const PREVIEW_SIZES = { 天气: 2, 日历: 2, 新闻: 2, 备忘录: 1, focus: 2, github: 2, currency: 2, music: 1, water: 1, ai: 2 };
+const PREVIEW_SIZES = { weather: 2, calendar: 2, news: 2, notes: 1, focus: 2, github: 2, currency: 2, music: 1, water: 1, ai: 2 };
 
 /** 把卡片顶部预览包进带边距的方形组件卡，灰色预览底板由外层承担。 */
 function wrapPreviews() {
@@ -264,53 +266,108 @@ document.querySelectorAll('[data-tab-jump]').forEach((btn) => {
 /* ---------- 顶部筛选、搜索与排序 ---------- */
 const searchInput = document.getElementById('search-input');
 const sortSelect = document.getElementById('sort-select');
-const sectionBuiltin = document.getElementById('section-builtin');
-const sectionCommunity = document.getElementById('section-community');
+const grid = document.getElementById('all-grid');
 const empty = document.getElementById('search-empty');
-const state = { cat: '全部', query: '' };
+const listTitle = document.getElementById('list-title');
+const listCount = document.getElementById('list-count');
+const listDesc = document.getElementById('list-desc');
+const state = { source: 'all', cat: '全部', query: '' };
 
-function applyFilters() {
-  let builtinVisible = 0;
-  let communityVisible = 0;
-  const query = state.query;
+const LIST_META = {
+  all: ['全部组件', '内置与社区组件统一展示，安装后离线可用'],
+  builtin: ['内置组件', '随扩展提供，不需要安装'],
+  community: ['社区精选', '由创作者上传并审核通过'],
+};
 
-  document.querySelectorAll('.b-card').forEach((card) => {
-    const matchCat = state.cat === '全部' || state.cat === '内置' || card.dataset.cat === state.cat;
-    const matchQuery = !query || card.dataset.name.includes(query);
-    const show = matchCat && matchQuery;
-    card.hidden = !show;
-    if (show) builtinVisible += 1;
+/** 顶部筛选只有一组选中态：来源或分类二选一。 */
+function syncChips() {
+  document.querySelectorAll('.fchip[data-source]').forEach((chip) => {
+    const active = state.source === chip.dataset.source && state.cat === '全部';
+    chip.classList.toggle('is-active', active);
   });
-
-  document.querySelectorAll('.p-card').forEach((card) => {
-    const text = `${card.dataset.name}${card.dataset.desc}${card.dataset.author}`;
-    const matchCat = state.cat !== '内置' && (state.cat === '全部' || card.dataset.cat === state.cat);
-    const matchQuery = !query || text.includes(query);
-    const show = matchCat && matchQuery;
-    card.hidden = !show;
-    if (show) communityVisible += 1;
+  document.querySelectorAll('.fchip[data-cat]').forEach((chip) => {
+    const active = state.source === 'all' && state.cat === chip.dataset.cat;
+    chip.classList.toggle('is-active', active);
   });
-
-  sectionBuiltin.hidden = builtinVisible === 0;
-  sectionCommunity.hidden = communityVisible === 0;
-  empty.hidden = builtinVisible + communityVisible !== 0;
 }
+
+/** 内置与社区共用同一个网格，按来源、分类和关键词叠加过滤。 */
+function applyFilters() {
+  const query = state.query.toLowerCase();
+  let visible = 0;
+
+  grid.querySelectorAll('.p-card').forEach((card) => {
+    const text = `${card.dataset.name}${card.dataset.desc}${card.dataset.author}`.toLowerCase();
+    const sourceOk = state.source === 'all' || card.dataset.source === state.source;
+    const catOk = state.cat === '全部' || card.dataset.cat === state.cat;
+    const queryOk = !query || text.includes(query);
+    const show = sourceOk && catOk && queryOk;
+    card.hidden = !show;
+    if (show) visible += 1;
+  });
+
+  let title = LIST_META.all[0];
+  let desc = LIST_META.all[1];
+  if (query) {
+    title = '搜索结果';
+    desc = `“${state.query}” 相关组件`;
+  } else if (state.source === 'builtin') {
+    [title, desc] = LIST_META.builtin;
+  } else if (state.source === 'community') {
+    [title, desc] = LIST_META.community;
+  } else if (state.cat !== '全部') {
+    title = `${state.cat}组件`;
+    desc = `按分类筛选，共 ${visible} 个组件`;
+  }
+
+  listTitle.textContent = title;
+  listDesc.textContent = desc;
+  listCount.textContent = visible;
+  empty.hidden = visible !== 0;
+  updateScrollFade();
+}
+
+/** 列表还有内容未露出时，在底栏上方显示渐变遮罩。 */
+function updateScrollFade() {
+  const more = mktBody.scrollTop + mktBody.clientHeight < mktBody.scrollHeight - 6;
+  scrollFade.classList.toggle('is-visible', body.dataset.page === 'store' && more);
+}
+
+mktBody.addEventListener('scroll', updateScrollFade, { passive: true });
+window.addEventListener('resize', updateScrollFade);
 
 searchInput?.addEventListener('input', () => {
   state.query = searchInput.value.trim();
+  state.source = 'all';
+  state.cat = '全部';
+  syncChips();
   applyFilters();
 });
 
-document.querySelectorAll('.fchip[data-cat]').forEach((chip) => {
+document.querySelectorAll('.fchip[data-source]').forEach((chip) => {
   chip.addEventListener('click', () => {
-    document.querySelectorAll('.fchip[data-cat]').forEach((item) => item.classList.toggle('is-active', item === chip));
-    state.cat = chip.dataset.cat;
+    state.source = chip.dataset.source;
+    state.cat = '全部';
+    state.query = '';
+    searchInput.value = '';
+    syncChips();
     applyFilters();
     mktBody.scrollTop = 0;
   });
 });
 
-const grid = document.getElementById('plugin-grid');
+document.querySelectorAll('.fchip[data-cat]').forEach((chip) => {
+  chip.addEventListener('click', () => {
+    state.source = 'all';
+    state.cat = chip.dataset.cat;
+    state.query = '';
+    searchInput.value = '';
+    syncChips();
+    applyFilters();
+    mktBody.scrollTop = 0;
+  });
+});
+
 const originalOrder = [...grid.children];
 
 function sortPlugins(kind) {
@@ -321,6 +378,7 @@ function sortPlugins(kind) {
     return originalOrder.indexOf(a) - originalOrder.indexOf(b);
   });
   cards.forEach((card) => grid.appendChild(card));
+  updateScrollFade();
 }
 
 sortSelect?.addEventListener('change', () => sortPlugins(sortSelect.value));
@@ -380,11 +438,17 @@ if (initialModal === 'share' || initialModal === 'import') {
 if (params.get('closed') === '1') closeDialog();
 
 applyFilters();
+sortPlugins('hot');
 
 // 截图或评审时可直接滚到指定分区。
 const scrollTo = params.get('scroll');
 if (scrollTo) {
   requestAnimationFrame(() => {
+    if (scrollTo === 'bottom') {
+      mktBody.scrollTop = mktBody.scrollHeight;
+      updateScrollFade();
+      return;
+    }
     const target = document.getElementById(`section-${scrollTo}`);
     if (!target) return;
     const delta = target.getBoundingClientRect().top - mktBody.getBoundingClientRect().top;
