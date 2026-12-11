@@ -309,12 +309,8 @@
 
           <div class="detail-viewer">
             <div class="viewer-bar">
-              <div class="viewer-tabs" id="detail-view-tabs">
-                <button class="is-active" data-view="preview">预览</button>
-                <button data-view="code">代码</button>
-              </div>
+              <span class="viewer-label">预览</span>
               <span class="size-tag" id="detail-size">推荐 2×2</span>
-              <button class="viewer-copy" id="copy-code" hidden><svg><use href="#i-copy"/></svg>复制代码</button>
             </div>
 
             <div class="detail-art" id="detail-art">
@@ -331,7 +327,12 @@
               </div>
             </div>
 
-            <div class="detail-code" id="detail-code" hidden>
+            <div class="detail-code" id="detail-code">
+              <div class="code-bar">
+                <span class="code-label">代码</span>
+                <span class="file-tab"><svg><use href="#i-file"/></svg>main.js</span>
+                <button class="code-copy" id="copy-code"><svg><use href="#i-copy"/></svg>复制代码</button>
+              </div>
               <div class="editor">
                 <pre class="gutter">1
 2
@@ -363,7 +364,7 @@
               </div>
               <div class="editor-status">
                 <span><i class="status-dot"></i>只读 · 沙箱运行</span>
-                <span>main.js</span>
+                <span>UTF-8</span>
               </div>
             </div>
           </div>

@@ -6932,11 +6932,6 @@ body.is-closed .reopen {
   font-weight: 500;
 }
 
-/* 详情内容精简后收紧弹窗高度，避免大片空白 */
-body[data-page='detail'] .mkt-dialog {
-  height: 760px;
-}
-
 /* 详情预览 / 代码切换 */
 .detail-viewer {
   margin-top: 12px;
@@ -7037,4 +7032,65 @@ body[data-page='detail'] .mkt-dialog {
 
 .detail-code .editor-status {
   background: #1b2330;
+}
+
+/* 代码直接放在预览下方 */
+.viewer-label {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.detail-code {
+  margin-top: 10px;
+}
+
+.code-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px;
+  background: #1b2330;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  color: #c7d3e3;
+}
+
+.code-label {
+  font-size: 10px;
+  color: #94a7c1;
+}
+
+.code-bar .file-tab {
+  color: #c7d3e3;
+}
+
+.code-bar .file-tab svg {
+  width: 11px;
+  height: 11px;
+  color: #7da3d4;
+}
+
+.code-copy {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #b9cbe0;
+  font-size: 9px;
+}
+
+.code-copy:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.code-copy svg {
+  width: 10px;
+  height: 10px;
 }

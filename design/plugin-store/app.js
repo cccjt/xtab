@@ -190,9 +190,7 @@ const detailDesc = document.getElementById('detail-desc');
 const detailIcon = document.getElementById('detail-icon');
 const detailArt = document.getElementById('detail-art');
 const detailStage = detailArt.querySelector('.da-stage');
-const detailCode = document.getElementById('detail-code');
 const detailCodeText = document.getElementById('detail-code-text');
-const detailViewTabs = document.getElementById('detail-view-tabs');
 const copyCode = document.getElementById('copy-code');
 let currentPlugin = 'focus';
 
@@ -233,19 +231,6 @@ function updateDetailCode(name, desc, version, author) {
   const editor = detailCodeText.closest('.editor');
   if (editor) editor.scrollTop = 0;
 }
-
-/** 切换详情的预览 / 代码视图。 */
-function setDetailView(view) {
-  detailViewTabs.querySelectorAll('button').forEach((btn) => btn.classList.toggle('is-active', btn.dataset.view === view));
-  detailArt.hidden = view !== 'preview';
-  detailCode.hidden = view !== 'code';
-  copyCode.hidden = view !== 'code';
-}
-
-detailViewTabs.addEventListener('click', (event) => {
-  const btn = event.target.closest('button[data-view]');
-  if (btn) setDetailView(btn.dataset.view);
-});
 
 copyCode.addEventListener('click', async () => {
   const text = detailCodeText.textContent || '';
@@ -314,7 +299,6 @@ document.querySelectorAll('.p-card').forEach((card) => {
     setAdded(install, installed.has(currentPlugin));
 
     updateDetailCode(name, desc, version, author);
-    setDetailView('preview');
 
     setPage('detail');
     const meta = PAGE_META.detail;
@@ -511,7 +495,6 @@ if (initialModal === 'share' || initialModal === 'import') {
 }
 
 if (params.get('closed') === '1') closeDialog();
-if (params.get('code') === '1' && body.dataset.page === 'detail') setDetailView('code');
 
 const focusCard = document.querySelector('.p-card[data-plugin="focus"]');
 if (focusCard) updateDetailCode(focusCard.dataset.name, focusCard.dataset.desc, focusCard.dataset.version, focusCard.dataset.author);
