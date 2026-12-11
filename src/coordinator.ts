@@ -419,7 +419,11 @@ async function synchronize(ctx: Awaited<ReturnType<typeof context>>, choice?: 'l
   // 布局接口故障不阻断已迁移的独立备忘录；首次迁移仍需确认旧云端正文。
   if (!notesAttempted && d.notesSync?.initialized && !d.authExpired) await syncNotes(d, ctx.session.token, [], notesChoice)
   // 同一次同步同时拉取布局和便签时，恢复副本保留同步开始前的完整内容。
-  if (stable(d.snapshot) !== stable(beforeSync)) d.backup = beforeSync
+  if (stable(d.snapshot) !== stable(beforeSync)) {
+    d.backup = beforeSync
+    // 布局或便签实际应用后才发布更新标记，普通轮询和仅上传不触发提示。
+    d.cloudUpdateId = crypto.randomUUID()
+  }
   return persist(ctx)
 }
 /** 执行限定命令，任何页面传入的账号分区必须与当前会话一致。 */

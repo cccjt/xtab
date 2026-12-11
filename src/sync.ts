@@ -17,6 +17,8 @@ export interface LocalDocument {
   seed?: boolean
   localSavedAt?: string
   lastSynced?: string
+  /** 云端内容实际应用到本机的事件标记，仅供宿主弱提示去重。 */
+  cloudUpdateId?: string
   error?: string
   authExpired?: boolean
   authNotice?: { id: string; message: string }

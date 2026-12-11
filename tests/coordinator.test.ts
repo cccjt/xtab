@@ -72,6 +72,47 @@ function session() {
   fixtures.store.set('session', { token: 'test-only', profile: { userId: '42', nickname: '测试用户' } })
 }
 describe('后台协调器', () => {
+  it.each(['desktop', 'notes'])('云端 %s 实际更新本地后记录提示标记，无变化同步不重复记录', async (kind) => {
+    session()
+    const snapshot = createDesktop(),
+      cloud = createDesktop()
+    if (kind === 'desktop') cloud.navConfig[0].name = '云端更新'
+    const notes = kind === 'notes' ? [{ id: 'cloud', title: '云端', content: '新正文' }] : []
+    fixtures.store.set('guest', {
+      snapshot,
+      version: 1,
+      baseRevision: 1,
+      dirty: false,
+      notesSync: { initialized: true, baseRevision: 1, dirty: false },
+    })
+    fixtures.api.mockResolvedValue({ revision: 2, schemaVersion: 2, snapshot: cloud })
+    fixtures.notesApi.mockResolvedValue({ revision: 2, notes })
+    const { dispatch } = await import('../src/coordinator')
+    const first = await dispatch({ type: 'sync' })
+    expect(first.document.cloudUpdateId).toEqual(expect.any(String))
+    const id = first.document.cloudUpdateId
+    expect((await dispatch({ type: 'sync' })).document.cloudUpdateId).toBe(id)
+  })
+  it.each(['idle', 'same-content-pull', 'push', 'error', 'conflict'])('%s 未从云端应用内容时不记录更新提示', async (kind) => {
+    session()
+    fixtures.store.set('guest', {
+      snapshot: createDesktop(),
+      version: 1,
+      baseRevision: 1,
+      dirty: kind === 'push' || kind === 'conflict',
+      notesSync: { initialized: true, baseRevision: 1, dirty: false },
+    })
+    fixtures.notesApi.mockResolvedValue({ revision: 1, notes: [] })
+    if (kind === 'error') fixtures.api.mockRejectedValue(Error('离线'))
+    else
+      fixtures.api.mockImplementation(async (_path, _token, body) => ({
+        revision: body || kind === 'conflict' || kind === 'same-content-pull' ? 2 : 1,
+        schemaVersion: 2,
+        snapshot: createDesktop(),
+      }))
+    const { dispatch } = await import('../src/coordinator')
+    expect((await dispatch({ type: 'sync' })).document.cloudUpdateId).toBeUndefined()
+  })
   it('启动时自动接续同浏览器登录，首帧本地读取不等待网络', async () => {
     fixtures.browserEnabled.mockReturnValue(true)
     fixtures.browserCheck.mockResolvedValue({ session: { token: 'shared', profile: { userId: '42' } }, revision: 'r1' })

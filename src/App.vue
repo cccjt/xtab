@@ -25,6 +25,7 @@ const frame = ref<HTMLIFrameElement>(),
   panel = ref(''),
   error = ref(''),
   authNotice = ref<{ id: string; message: string }>(),
+  cloudNotice = ref(false),
   busy = ref(false),
   ready = ref(false),
   initBusy = ref(false),
@@ -34,6 +35,8 @@ const accountTarget = shallowRef<HTMLElement | null>(null),
   accountBusy = ref(false)
 let reopenAccount = false
 let dismissedAuthNotice = ''
+let lastCloudUpdate = '',
+  cloudNoticeTimer: ReturnType<typeof setTimeout> | undefined
 /** 提示单独于错误和编辑状态展示；关闭后持久确认，刷新或重开页面不重复弹出。 */
 function showAuthNotice(next: ViewState) {
   const notice = next.document.authNotice
@@ -50,6 +53,17 @@ async function dismissAuthNotice() {
   } catch {
     /* 本页不重复提示，后续可再次确认。 */
   }
+}
+/** 仅在新云端结果被本页接纳后提示；读取旧缓存或重复轮询不会延长提示。 */
+function showCloudUpdate(next: ViewState) {
+  const id = next.document.cloudUpdateId
+  if (!id || id === lastCloudUpdate) return
+  lastCloudUpdate = id
+  clearTimeout(cloudNoticeTimer)
+  cloudNotice.value = true
+  cloudNoticeTimer = setTimeout(() => {
+    cloudNotice.value = false
+  }, 3000)
 }
 let pending: Desktop | undefined,
   draft: Desktop | undefined,
@@ -298,6 +312,7 @@ function accountState(next: ViewState) {
     previousAvatar = state.value?.profile?.avatar,
     // 后台规范化会调整 JSON 键顺序，只有实际内容变化才重建桌面。
     changed = next.key !== previousKey || stable(next.document.snapshot) !== stable(JSON.parse(lastSnapshot))
+  showCloudUpdate(next)
   state.value = next
   pending = undefined
   blocked = false
@@ -454,10 +469,12 @@ async function refresh() {
       )
         return
       if (cached) initConfig.value = cached
+      showCloudUpdate(next)
       state.value = next
       reloadDesktop()
       return
     }
+    showCloudUpdate(next)
     state.value = next
     if (changed) reloadDesktop()
   } catch {
@@ -583,6 +600,8 @@ onMounted(async () => {
   })
   try {
     state.value = await request({ type: 'load', localOnly: true })
+    // 初始缓存只是历史状态；首帧之后收到的新云端更新才弹出提示。
+    lastCloudUpdate = state.value.document.cloudUpdateId || ''
     showAuthNotice(state.value)
     initConfig.value = await readRuntimeConfig()
     await recoverExit()
@@ -604,6 +623,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('online', reconnect)
   unwatchStore?.()
   stopPolling?.()
+  clearTimeout(cloudNoticeTimer)
 })
 </script>
 <template>
@@ -611,6 +631,9 @@ onBeforeUnmount(() => {
     ><iframe ref="frame" :src="frameSrc" title="xTab 新标签页桌面" @load="initialize" />
     <!-- 网页版右上角保留官网与各浏览器下载入口；扩展内已有自己的入口，不重复展示。 -->
     <WebLinks v-if="!isExtension" />
+    <div v-if="cloudNotice" class="native-cloud-notice" role="status" aria-live="polite"
+      ><Cloud :size="16" aria-hidden="true" /><span>已将云端数据更新到本地</span></div
+    >
     <div v-if="authNotice" class="native-auth-notice" role="alert"
       ><span>{{ authNotice.message }}</span
       ><button aria-label="关闭登录提示" @click="dismissAuthNotice"><X :size="16" /></button

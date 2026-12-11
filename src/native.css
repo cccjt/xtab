@@ -44,6 +44,25 @@
   top: auto;
   bottom: 24px;
 }
+/* 同步成功弱提示不遮罩、不抢焦点，也不阻挡桌面操作。 */
+.native-cloud-notice {
+  position: fixed;
+  z-index: 19000;
+  left: 50%;
+  bottom: 80px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 32px);
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: #222d3aeb;
+  color: #fff;
+  box-shadow: 0 4px 18px #0002;
+  font-size: 13px;
+  pointer-events: none;
+}
 .sync-alert {
   position: fixed;
   right: 18px;

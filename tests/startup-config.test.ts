@@ -92,6 +92,7 @@ it.each(['automatic', 'layout', 'notes'])('配置先返回再捕获 %s：自动�
     accountTarget: { value: null },
     refreshing: false,
     showAuthNotice: vi.fn(),
+    showCloudUpdate: vi.fn(),
     checkpointId: 'race',
     writeExitCheckpoint,
     clearExitCheckpoint: vi.fn(),
