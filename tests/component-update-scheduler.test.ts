@@ -188,7 +188,11 @@ describe('统一更新事件调度', () => {
         onStartup: { addListener: vi.fn() },
       },
       storage: { local: {}, onChanged: { addListener: vi.fn() } },
-      alarms: { onAlarm: { addListener: (fn: (typeof listeners)[number]) => listeners.push(fn) }, clear: vi.fn(async () => true) },
+      alarms: {
+        create: vi.fn(),
+        onAlarm: { addListener: (fn: (typeof listeners)[number]) => listeners.push(fn) },
+        clear: vi.fn(async () => true),
+      },
     })
     await import('../src/background')
     for (const listener of listeners) listener({ name: 'unrelated' })

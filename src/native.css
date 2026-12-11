@@ -17,7 +17,8 @@
   background: #171d28;
   pointer-events: auto;
 }
-.native-error {
+.native-error,
+.native-auth-notice {
   position: fixed;
   z-index: 20000;
   top: 24px;
@@ -34,9 +35,14 @@
   box-shadow: 0 4px 24px #0003;
   font-size: 13px;
 }
-.native-error > button {
+.native-error > button,
+.native-auth-notice > button {
   white-space: nowrap;
   color: #1890ff;
+}
+.native-auth-notice {
+  top: auto;
+  bottom: 24px;
 }
 .sync-alert {
   position: fixed;

@@ -24,6 +24,7 @@ const frame = ref<HTMLIFrameElement>(),
   state = ref<ViewState>(),
   panel = ref(''),
   error = ref(''),
+  authNotice = ref<{ id: string; message: string }>(),
   busy = ref(false),
   ready = ref(false),
   initBusy = ref(false),
@@ -32,6 +33,24 @@ const frame = ref<HTMLIFrameElement>(),
 const accountTarget = shallowRef<HTMLElement | null>(null),
   accountBusy = ref(false)
 let reopenAccount = false
+let dismissedAuthNotice = ''
+/** 提示单独于错误和编辑状态展示；关闭后持久确认，刷新或重开页面不重复弹出。 */
+function showAuthNotice(next: ViewState) {
+  const notice = next.document.authNotice
+  authNotice.value = notice?.id === dismissedAuthNotice ? undefined : notice
+}
+/** 只确认用户看到的那个版本，迟到的关闭不会消除新一次退出提示。 */
+async function dismissAuthNotice() {
+  const notice = authNotice.value
+  if (!notice) return
+  dismissedAuthNotice = notice.id
+  authNotice.value = undefined
+  try {
+    await request({ type: 'dismissAuthNotice', noticeId: notice.id })
+  } catch {
+    /* 本页不重复提示，后续可再次确认。 */
+  }
+}
 let pending: Desktop | undefined,
   draft: Desktop | undefined,
   saveTask: Promise<void> | undefined,
@@ -394,6 +413,7 @@ async function refresh() {
     initialSnapshot = lastSnapshot
   try {
     const next = await request({ type: 'load' })
+    showAuthNotice(next)
     if (
       !state.value ||
       state.value !== initialState ||
@@ -473,7 +493,7 @@ async function retryInit() {
 }
 /** 网络恢复时重试当前账号；先落盘桌面编辑，再请求云端，访客不发起同步。 */
 async function reconnect() {
-  if (!state.value?.profile || busy.value || accountBusy.value || blocked) return
+  if (!state.value || busy.value || accountBusy.value || blocked) return
   const key = state.value.key
   try {
     await settleDesktop()
@@ -528,14 +548,23 @@ function keyboard(event: KeyboardEvent) {
 /** 存储通知负责即时更新；仅可见页面低频补偿，隐藏后释放计时器，返回立即校对。 */
 function startRefreshPolling(): () => void {
   let timer: ReturnType<typeof setInterval> | undefined
+  let lastSync = 0
+  // 网页没有后台 alarm；可见时复用现有同步入口，每分钟检查会话并同步数据。
+  const tick = async () => {
+    if (!isExtension && Date.now() - lastSync >= 60000) {
+      lastSync = Date.now()
+      await reconnect()
+    }
+    await refresh()
+  }
   const resume = () => {
     clearInterval(timer)
     timer = undefined
-    if (!document.hidden) timer = setInterval(() => void refresh(), 30000)
+    if (!document.hidden) timer = setInterval(() => void tick(), 30000)
   }
   const visible = () => {
     resume()
-    if (!document.hidden) void refresh()
+    if (!document.hidden) void tick()
   }
   document.addEventListener('visibilitychange', visible)
   resume()
@@ -554,6 +583,7 @@ onMounted(async () => {
   })
   try {
     state.value = await request({ type: 'load', localOnly: true })
+    showAuthNotice(state.value)
     initConfig.value = await readRuntimeConfig()
     await recoverExit()
     lastSnapshot = JSON.stringify(state.value.document.snapshot)
@@ -581,6 +611,10 @@ onBeforeUnmount(() => {
     ><iframe ref="frame" :src="frameSrc" title="xTab 新标签页桌面" @load="initialize" />
     <!-- 网页版右上角保留官网与各浏览器下载入口；扩展内已有自己的入口，不重复展示。 -->
     <WebLinks v-if="!isExtension" />
+    <div v-if="authNotice" class="native-auth-notice" role="alert"
+      ><span>{{ authNotice.message }}</span
+      ><button aria-label="关闭登录提示" @click="dismissAuthNotice"><X :size="16" /></button
+    ></div>
     <div v-if="busy && !error" class="native-loading">正在保存桌面…</div>
     <button v-if="state?.document.conflict || state?.document.error" class="sync-alert" @click="openPanel('account')"
       ><Cloud :size="14" />{{ state.document.conflict ? '同步冲突' : '同步未完成' }}</button
@@ -616,6 +650,14 @@ onBeforeUnmount(() => {
         ><input ref="fileInput" hidden type="file" accept="application/json,.json" @change="importBackup" />
         <button :disabled="busy || !state.document.backup" @click="state.document.backup && replaceDesktop(state.document.backup)"
           ><RotateCcw :size="18" /><span>恢复上一次桌面<small>恢复导入或云端替换前的副本</small></span></button
+        >
+        <button
+          v-if="state.profile && state.document.accountRecovery"
+          :disabled="busy"
+          @click="replaceDesktop(state.document.accountRecovery)"
+          ><RotateCcw :size="18" /><span
+            >恢复此账号未同步内容<small>找回切换账号前保留的本机编辑，恢复前可先导出当前桌面</small></span
+          ></button
         >
         <button :disabled="busy" @click="resetDesktop"
           ><RotateCcw :size="18" /><span>恢复默认布局<small>恢复服务端下发的默认桌面，当前桌面保留为恢复副本</small></span></button

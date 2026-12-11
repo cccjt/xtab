@@ -69,3 +69,5 @@ chrome.runtime.onStartup.addListener(() => {
 })
 // worker 每次重建都恢复期限；不依赖新版本 Chrome 的 alarm 持久化属性。
 void startUpdateScheduler().catch(() => undefined)
+// 即使本端尚未登录也按分钟接续同浏览器会话；不要求网页或扩展页面保持打开。
+void chrome.alarms.create('xtab-sync', { periodInMinutes: 1 })

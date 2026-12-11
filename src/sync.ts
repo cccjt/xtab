@@ -19,6 +19,9 @@ export interface LocalDocument {
   lastSynced?: string
   error?: string
   authExpired?: boolean
+  authNotice?: { id: string; message: string }
+  loginSyncPending?: boolean
+  accountRecovery?: Desktop
   conflict?: Remote
   backup?: Desktop
   cloudMd5?: string

@@ -39,6 +39,7 @@ it('启动立即读取本地缓存并初始化真实桌面，不等待过渡页�
     lastSnapshot: '',
     localReady: false,
     initialize,
+    showAuthNotice: vi.fn(),
     poll: undefined,
     setInterval: vi.fn(),
     refresh,

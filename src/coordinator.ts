@@ -13,6 +13,7 @@ import {
 } from './init-config'
 import { readStore, writeStore, removeStore, withStoreLock } from './storage'
 import { api, ApiError, sendSms, login, avatarOf, type Session, type Profile } from './auth'
+import { browserSessionEnabled, checkBrowserSession, connectBrowserSession, endBrowserSession } from './browser-session'
 import { decideSync, type LocalDocument, type Remote } from './sync'
 import { syncNotes, withoutNotes, noteRows, markChanges, stable, desktopChanged } from './notes-sync'
 export interface ViewState {
@@ -36,6 +37,8 @@ export type Message = {
     | 'init'
     | 'applyInit'
     | 'applyCatalog'
+    | 'dismissAuthNotice'
+  noticeId?: string
   key?: string
   version?: number
   desktop?: Desktop
@@ -155,6 +158,97 @@ async function persist(ctx: ViewState): Promise<ViewState> {
   await writeStore(LOCAL_KEY, ctx.document)
   return view(ctx)
 }
+/** 所有登录入口统一重建基线；跨账号接续时隔离旧账号本机内容，禁止上传给新账号。 */
+async function activateSession(session: Session): Promise<Awaited<ReturnType<typeof context>>> {
+  const previous = await context(false)
+  const previousUser = previous.profile?.userId ?? (await readStore<string>('browserPreviousUser'))
+  if (previousUser && previousUser !== session.profile.userId) {
+    // 仅归档未上传内容；再次切换时不能用干净云端快照覆盖尚未恢复的旧编辑。
+    if (previous.document.dirty || previous.document.notesSync?.dirty)
+      await writeStore('browserRecovery:' + previousUser, previous.document)
+    await writeStore(LOCAL_KEY, {
+      snapshot: validateDesktop(createDesktop()),
+      version: previous.document.version + 1,
+      baseRevision: 0,
+      dirty: false,
+      seed: !initConfig,
+    } satisfies LocalDocument)
+  }
+  await writeStore('session', session)
+  await writeStore('browserPreviousUser', session.profile.userId)
+  const ctx = await context(false)
+  const recovery = await readStore<LocalDocument>('browserRecovery:' + session.profile.userId)
+  if (recovery) ctx.document.accountRecovery = validateDesktop(recovery.snapshot)
+  else delete ctx.document.accountRecovery
+  openedKey = ctx.key
+  delete ctx.document.authExpired
+  delete ctx.document.authNotice
+  ctx.document.baseRevision = 0
+  ctx.document.loginSyncPending = true
+  delete ctx.document.cloudMd5
+  delete ctx.document.conflict
+  delete ctx.document.error
+  delete ctx.document.notesSync
+  await persist(ctx)
+  startInit(ctx)
+  schedule(ctx.key)
+  return ctx
+}
+
+/** 被动退出只停止认证和云写入，未上传的本机内容继续保留，提示由用户关闭后持久消除。 */
+async function browserLoggedOut(ctx: Awaited<ReturnType<typeof context>>, reason: string | null): Promise<void> {
+  if (!ctx.session) return
+  clearTimeout(debounce)
+  debounce = undefined
+  await writeStore('browserPreviousUser', ctx.session.profile.userId)
+  await writeStore('session', null)
+  delete ctx.session
+  ctx.profile = null
+  ctx.key = LOCAL_KEY
+  openedKey = LOCAL_KEY
+  delete ctx.document.authExpired
+  delete ctx.document.error
+  delete ctx.document.conflict
+  delete ctx.document.loginSyncPending
+  ctx.document.authNotice = {
+    id: crypto.randomUUID(),
+    message:
+      reason === 'logout'
+        ? '本浏览器的另一端已退出登录，当前端也已退出。本机内容已保留。'
+        : '本浏览器的登录已失效，请重新登录。本机内容已保留。',
+  }
+  await persist(ctx)
+}
+
+/** 每个存储容器最多每分钟检查一次；同源网页共享锁与检查时间，故障不当作退出。 */
+async function reconcileBrowser(ctx: Awaited<ReturnType<typeof context>>, force = false): Promise<Awaited<ReturnType<typeof context>>> {
+  if (!browserSessionEnabled()) return ctx
+  const checkedAt = await readStore<number>('browserCheckedAt')
+  if (!force && checkedAt && Date.now() >= checkedAt && Date.now() - checkedAt < 60000) return ctx
+  await writeStore('browserCheckedAt', Date.now())
+  let remote
+  try {
+    remote = await checkBrowserSession(ctx.session ?? null)
+  } catch {
+    return ctx
+  }
+  if (!remote) return ctx
+  if (!remote.session) {
+    await browserLoggedOut(ctx, remote.reason)
+    return ctx
+  }
+  if (remote.session.token !== ctx.session?.token || ctx.document.authExpired) {
+    // 同账号更新凭据不重新覆盖正在编辑的桌面，首次接续或换号才重建云端基线。
+    if (ctx.profile?.userId !== remote.session.profile.userId) return activateSession(remote.session)
+    await writeStore('session', remote.session)
+    ctx.session = remote.session
+    ctx.profile = remote.session.profile
+    delete ctx.document.authExpired
+    delete ctx.document.error
+    await persist(ctx)
+  }
+  return ctx
+}
 /** 修改后等待 3 秒再同步，新修改重置计时，只上传最后一次完整设置。 */
 function schedule(key: string): void {
   clearTimeout(debounce)
@@ -230,6 +324,7 @@ async function applyInit(ctx: ViewState & { session?: Session }, config: InitCon
 /** 同步时先检查云端版本；异常只改变状态，保留用户本地数据。 */
 async function synchronize(ctx: Awaited<ReturnType<typeof context>>, choice?: 'local' | 'cloud', login = false): Promise<ViewState> {
   if (!ctx.session || ctx.document.authExpired) return view(ctx)
+  login = login || !!ctx.document.loginSyncPending
   const d = ctx.document,
     beforeSync = validateDesktop(ctx.document.snapshot)
   // 便签冲突只作用于便签，桌面冲突只作用于布局，不能用同一次选择覆盖无关数据。
@@ -294,6 +389,7 @@ async function synchronize(ctx: Awaited<ReturnType<typeof context>>, choice?: 'l
       delete d.conflict
       d.lastSynced = new Date().toISOString()
     }
+    if (!d.notesSync?.error) delete d.loginSyncPending
     // 清除旧桌面正文只在独立存储确认后安排，使用当前版本 CAS，不能提前删除旧云端副本。
     if (
       d.notesSync?.initialized &&
@@ -330,26 +426,29 @@ async function synchronize(ctx: Awaited<ReturnType<typeof context>>, choice?: 'l
 async function handle(m: Message): Promise<ViewState> {
   // 登录先切换会话再读取唯一本机配置；这个时机不能迁移旧账号分区，否则会跳过当前访客内容。
   if (m.type === 'login') {
-    const session = await login(m.mode ?? 'password', m.account ?? '', m.secret ?? '')
-    await writeStore('session', session)
-    const ctx = await context(false)
-    openedKey = ctx.key
-    delete ctx.document.authExpired
-    // 新账号重新建立同步基线；真实编辑保留，云端有配置时由登录同步直接覆盖。
-    ctx.document.baseRevision = 0
-    delete ctx.document.cloudMd5
-    delete ctx.document.conflict
-    delete ctx.document.error
-    delete ctx.document.notesSync
-    startInit(ctx)
-    schedule(ctx.key)
+    const session = await connectBrowserSession(await login(m.mode ?? 'password', m.account ?? '', m.secret ?? ''))
+    const ctx = await activateSession(session)
+    await writeStore('browserCheckedAt', Date.now())
     return synchronize(ctx, undefined, true)
   }
-  const ctx = await context()
+  let ctx = await context()
   // 账号面板或定时器可能来自旧会话，不能将其命令套用到新账号。
   if (['sync', 'resolve', 'logout', 'recover'].includes(m.type) && m.key !== undefined && m.key !== ctx.key)
     throw Error('账号已切换，请重新打开账号面板')
   if (m.type === 'resolve' && m.version !== ctx.document.version) throw Error('桌面已在另一标签页更新，请重新打开账号面板后重试')
+  // 身份检查先于云端写入；读取首帧、草稿落盘与提示确认都不等待网络。
+  if ((m.type === 'load' && !m.localOnly) || m.type === 'sync') {
+    const previousKey = ctx.key
+    ctx = await reconcileBrowser(ctx, m.type === 'sync' && !m.automatic)
+    if (ctx.key !== previousKey && m.type === 'sync') return view(ctx)
+  }
+  if (m.type === 'dismissAuthNotice') {
+    if (ctx.document.authNotice?.id === m.noticeId) {
+      delete ctx.document.authNotice
+      return persist(ctx)
+    }
+    return view(ctx)
+  }
   // 首帧只恢复本地数据；宿主收到桌面绘制通知后才启动配置补取和云同步。
   if (m.type === 'load') {
     if (!m.localOnly) {
@@ -420,7 +519,10 @@ async function handle(m: Message): Promise<ViewState> {
   // 后台定时补偿和恢复网络不能打断正在等待的编辑防抖；手动同步仍可立即执行。
   if (m.type === 'sync') {
     if (m.automatic && debounce) return view(ctx)
-    return synchronize(ctx)
+    const result = await synchronize(ctx)
+    // 退出发生在两次分钟检查之间时，401 立即复核浏览器记录，而非一直停在过期状态。
+    if (ctx.document.authExpired && browserSessionEnabled()) return view(await reconcileBrowser(ctx, true))
+    return result
   }
   if (m.type === 'resolve') {
     if (m.key !== ctx.key) throw Error('账号已切换')
@@ -441,7 +543,8 @@ async function handle(m: Message): Promise<ViewState> {
       if (!ctx.document.authExpired && (synced.document.dirty || synced.document.conflict || synced.document.error))
         throw Error('仍有未上传的修改，已保留本机配置；请联网或处理冲突后重试，或强制退出')
     }
-    if (ctx.session)
+    if (browserSessionEnabled()) await endBrowserSession(ctx.session ?? null)
+    else if (ctx.session)
       try {
         await api('/app/auth/logout', ctx.session.token, {})
       } catch {
@@ -458,6 +561,8 @@ async function handle(m: Message): Promise<ViewState> {
       localSavedAt: new Date().toISOString(),
     }
     await writeStore(LOCAL_KEY, ctx.document)
+    // 主动退出已重置桌面，后续访客编辑不再归属上一账号。
+    await removeStore('browserPreviousUser')
     delete ctx.session
     ctx.profile = null
     ctx.key = LOCAL_KEY

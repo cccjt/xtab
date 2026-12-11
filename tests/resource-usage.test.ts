@@ -30,6 +30,8 @@ it('宿主空闲一分钟最多补偿刷新两次，隐藏后停止，返回立�
     receive() {},
     keyboard() {},
     reconnect() {},
+    isExtension: true,
+    showAuthNotice: vi.fn(),
     revision: 0,
     disposeScriptNetwork() {},
     releaseWallpaperUrls() {},

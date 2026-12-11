@@ -4,8 +4,10 @@
   "version": "1.1.18",
   "description": "自由安排你的每一天。自定义桌面、实用组件与云端同步。",
   "minimum_chrome_version": "120",
+  "incognito": "not_allowed",
   "permissions": [
     "storage",
+    "cookies",
     "alarms",
     "history",
     "unlimitedStorage"

@@ -8,6 +8,16 @@ const fixtures = vi.hoisted(() => ({
   notesApi: vi.fn(),
   login: vi.fn(),
   beforeWrite: vi.fn(),
+  browserEnabled: vi.fn(),
+  browserCheck: vi.fn(),
+  browserConnect: vi.fn(),
+  browserEnd: vi.fn(),
+}))
+vi.mock('../src/browser-session', () => ({
+  browserSessionEnabled: fixtures.browserEnabled,
+  checkBrowserSession: fixtures.browserCheck,
+  connectBrowserSession: fixtures.browserConnect,
+  endBrowserSession: fixtures.browserEnd,
 }))
 vi.mock('../src/storage', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -46,6 +56,10 @@ beforeEach(() => {
   }))
   fixtures.login.mockReset()
   fixtures.beforeWrite.mockReset()
+  fixtures.browserEnabled.mockReset().mockReturnValue(false)
+  fixtures.browserCheck.mockReset().mockResolvedValue(undefined)
+  fixtures.browserConnect.mockReset().mockImplementation(async (session) => session)
+  fixtures.browserEnd.mockReset().mockResolvedValue(undefined)
   vi.stubGlobal('chrome', { alarms: { create: vi.fn().mockResolvedValue(undefined) } })
 })
 afterEach(() => {
@@ -58,6 +72,95 @@ function session() {
   fixtures.store.set('session', { token: 'test-only', profile: { userId: '42', nickname: '测试用户' } })
 }
 describe('后台协调器', () => {
+  it('启动时自动接续同浏览器登录，首帧本地读取不等待网络', async () => {
+    fixtures.browserEnabled.mockReturnValue(true)
+    fixtures.browserCheck.mockResolvedValue({ session: { token: 'shared', profile: { userId: '42' } }, revision: 'r1' })
+    const { dispatch } = await import('../src/coordinator')
+    expect((await dispatch({ type: 'load', localOnly: true })).profile).toBeNull()
+    expect(fixtures.browserCheck).not.toHaveBeenCalled()
+    expect((await dispatch({ type: 'load', startup: true })).key).toBe('user:42')
+    expect(fixtures.store.get('session')).toMatchObject({ token: 'shared' })
+    await dispatch({ type: 'load' })
+    expect(fixtures.browserCheck).toHaveBeenCalledTimes(1)
+  })
+  it('自动同步发现同浏览器已退出时停止上传，保留本机内容并只记录一次提示', async () => {
+    session()
+    const snapshot = createDesktop()
+    snapshot.navConfig[0].name = '尚未上传的编辑'
+    fixtures.store.set('guest', { snapshot, version: 4, baseRevision: 1, dirty: true })
+    fixtures.browserEnabled.mockReturnValue(true)
+    fixtures.browserCheck.mockResolvedValue({ session: null, revision: 'out', reason: 'logout' })
+    const { dispatch } = await import('../src/coordinator')
+    const next = await dispatch({ type: 'sync', automatic: true })
+    expect(next.profile).toBeNull()
+    expect(next.document.snapshot).toEqual(snapshot)
+    expect(next.document.authNotice?.message).toContain('本浏览器')
+    expect(fixtures.api).not.toHaveBeenCalled()
+    const id = next.document.authNotice!.id
+    await dispatch({ type: 'dismissAuthNotice', noticeId: id })
+    await vi.advanceTimersByTimeAsync(61000)
+    expect((await dispatch({ type: 'load' })).document.authNotice).toBeUndefined()
+  })
+  it('浏览器状态网络异常不会清空本地登录或发出退出提示', async () => {
+    session()
+    fixtures.browserEnabled.mockReturnValue(true)
+    fixtures.browserCheck.mockRejectedValue(new TypeError('offline'))
+    const { dispatch } = await import('../src/coordinator')
+    const next = await dispatch({ type: 'load', startup: true })
+    expect(next.key).toBe('user:42')
+    expect(next.document.authNotice).toBeUndefined()
+  })
+  it('服务端确认原 token 仍有效时清除本机过期标记，允许后续重试同步', async () => {
+    session()
+    fixtures.store.set('guest', {
+      snapshot: createDesktop(),
+      version: 1,
+      baseRevision: 0,
+      dirty: false,
+      authExpired: true,
+      error: '登录已过期',
+    })
+    fixtures.browserEnabled.mockReturnValue(true)
+    fixtures.browserCheck.mockResolvedValue({ session: fixtures.store.get('session'), revision: 'still-valid' })
+    const { dispatch } = await import('../src/coordinator')
+    const next = await dispatch({ type: 'load', startup: true })
+    expect(next.document.authExpired).toBeUndefined()
+    expect(next.document.error).toBeUndefined()
+  })
+  it('显式登录使用浏览器独立 token，退出不调用旧的通用注销入口', async () => {
+    fixtures.browserEnabled.mockReturnValue(true)
+    fixtures.login.mockResolvedValue({ token: 'legacy', profile: { userId: '42' } })
+    fixtures.browserConnect.mockResolvedValue({ token: 'isolated', profile: { userId: '42' } })
+    fixtures.api.mockResolvedValue({ revision: 0, schemaVersion: 2, snapshot: null })
+    const { dispatch } = await import('../src/coordinator')
+    await dispatch({ type: 'login' })
+    expect(fixtures.store.get('session')).toMatchObject({ token: 'isolated' })
+    await dispatch({ type: 'logout', force: true })
+    expect(fixtures.browserEnd).toHaveBeenCalledWith(expect.objectContaining({ token: 'isolated' }))
+    expect(fixtures.api.mock.calls.some(([path]) => path === '/app/auth/logout')).toBe(false)
+  })
+  it('A 未上传内容在切换 B 后不上传给 B，回到 A 时提供可恢复备份', async () => {
+    session()
+    const edited = createDesktop()
+    edited.navConfig[0].name = 'A 的未上传内容'
+    fixtures.store.set('guest', { snapshot: edited, version: 4, baseRevision: 2, dirty: true })
+    fixtures.browserEnabled.mockReturnValue(true)
+    fixtures.browserCheck.mockResolvedValue({ session: { token: 'b', profile: { userId: '84' } }, revision: 'b' })
+    const { dispatch } = await import('../src/coordinator')
+    const b = await dispatch({ type: 'load' })
+    expect(b.key).toBe('user:84')
+    expect(b.document.snapshot.navConfig[0].name).not.toBe('A 的未上传内容')
+    expect(b.document.dirty).toBe(false)
+    fixtures.login.mockResolvedValue({ token: 'a-new', profile: { userId: '42' } })
+    fixtures.api.mockResolvedValue({ revision: 0, schemaVersion: 2, snapshot: null })
+    const a = await dispatch({ type: 'login' })
+    expect(a.document.accountRecovery).toEqual(edited)
+    // 不恢复备份再次切换后，较旧但未上传的内容仍然可取回。
+    fixtures.login.mockResolvedValue({ token: 'b-new', profile: { userId: '84' } })
+    await dispatch({ type: 'login' })
+    fixtures.login.mockResolvedValue({ token: 'a-newer', profile: { userId: '42' } })
+    expect((await dispatch({ type: 'login' })).document.accountRecovery).toEqual(edited)
+  })
   it('已有同步请求挂起时，刷新仍能直接读取已落盘缓存', async () => {
     session()
     const snapshot = createDesktop()
