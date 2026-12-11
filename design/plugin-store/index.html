@@ -307,19 +307,65 @@
             </div>
           </div>
 
-          <div class="detail-art" id="detail-art">
-            <div class="da-stage">
-              <div class="da-card da-timer">
-                <div class="ring"><span><b>18:42</b><small>专注中</small></span></div>
-                <div class="da-timer-foot"><span>第 3 个番茄</span><b>暂停</b></div>
+          <div class="detail-viewer">
+            <div class="viewer-bar">
+              <div class="viewer-tabs" id="detail-view-tabs">
+                <button class="is-active" data-view="preview">预览</button>
+                <button data-view="code">代码</button>
               </div>
-              <div class="da-card da-side">
-                <div class="da-side-head">今日专注 <b>1h 24m</b></div>
-                <div class="da-bars"><i style="--h:38%"></i><i style="--h:62%"></i><i style="--h:48%"></i><i class="now" style="--h:88%"></i><i style="--h:22%"></i><i style="--h:54%"></i><i style="--h:30%"></i></div>
-                <div class="da-side-foot"><span>共 6 个番茄</span><span>目标 8 个</span></div>
+              <span class="size-tag" id="detail-size">推荐 2×2</span>
+              <button class="viewer-copy" id="copy-code" hidden><svg><use href="#i-copy"/></svg>复制代码</button>
+            </div>
+
+            <div class="detail-art" id="detail-art">
+              <div class="da-stage">
+                <div class="da-card da-timer">
+                  <div class="ring"><span><b>18:42</b><small>专注中</small></span></div>
+                  <div class="da-timer-foot"><span>第 3 个番茄</span><b>暂停</b></div>
+                </div>
+                <div class="da-card da-side">
+                  <div class="da-side-head">今日专注 <b>1h 24m</b></div>
+                  <div class="da-bars"><i style="--h:38%"></i><i style="--h:62%"></i><i style="--h:48%"></i><i class="now" style="--h:88%"></i><i style="--h:22%"></i><i style="--h:54%"></i><i style="--h:30%"></i></div>
+                  <div class="da-side-foot"><span>共 6 个番茄</span><span>目标 8 个</span></div>
+                </div>
               </div>
             </div>
-            <span class="size-tag" id="detail-size">推荐 2×2</span>
+
+            <div class="detail-code" id="detail-code" hidden>
+              <div class="editor">
+                <pre class="gutter">1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26</pre>
+                <pre class="code" id="detail-code-text"></pre>
+              </div>
+              <div class="editor-status">
+                <span><i class="status-dot"></i>只读 · 沙箱运行</span>
+                <span>main.js</span>
+              </div>
+            </div>
           </div>
 
           <div class="detail-simple">

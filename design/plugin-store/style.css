@@ -6936,3 +6936,105 @@ body.is-closed .reopen {
 body[data-page='detail'] .mkt-dialog {
   height: 760px;
 }
+
+/* 详情预览 / 代码切换 */
+.detail-viewer {
+  margin-top: 12px;
+}
+
+.viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.viewer-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.viewer-tabs button {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 5px;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.viewer-tabs button.is-active {
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(20, 40, 70, 0.12);
+}
+
+.viewer-bar .size-tag {
+  position: static;
+  margin-left: auto;
+}
+
+.viewer-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 9.5px;
+}
+
+.viewer-copy:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.viewer-copy svg {
+  width: 11px;
+  height: 11px;
+}
+
+.detail-viewer .detail-art {
+  height: 250px;
+}
+
+.detail-code {
+  height: 250px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid #1f2a3b;
+  background: #151c27;
+}
+
+.detail-code .editor {
+  flex: 1;
+  min-height: 0;
+  font-size: 9.5px;
+  line-height: 1.7;
+}
+
+.detail-code .gutter,
+.detail-code .code {
+  line-height: 1.7;
+}
+
+.detail-code .gutter {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+.detail-code .code {
+  padding-top: 10px;
+}
+
+.detail-code .editor-status {
+  background: #1b2330;
+}

@@ -190,7 +190,72 @@ const detailDesc = document.getElementById('detail-desc');
 const detailIcon = document.getElementById('detail-icon');
 const detailArt = document.getElementById('detail-art');
 const detailStage = detailArt.querySelector('.da-stage');
+const detailCode = document.getElementById('detail-code');
+const detailCodeText = document.getElementById('detail-code-text');
+const detailViewTabs = document.getElementById('detail-view-tabs');
+const copyCode = document.getElementById('copy-code');
 let currentPlugin = 'focus';
+
+/** 生成详情里的只读代码示例，头部信息跟随当前组件。 */
+function buildDetailCode(name, desc, version, author) {
+  return [
+    '<span class="c">// ==UserScript==</span>',
+    '<span class="c">// @name ' + name + '</span>',
+    '<span class="c">// @description ' + desc + '</span>',
+    '<span class="c">// @version ' + version + '</span>',
+    '<span class="c">// @author ' + author + '</span>',
+    '<span class="c">// @require vue3</span>',
+    '<span class="c">// ==/UserScript==</span>',
+    '',
+    '<span class="k">const</span> { createApp, ref } = Vue;',
+    '<span class="k">const</span> count = <span class="fn">ref</span>(<span class="fn">GM_getValue</span>(<span class="s">\'count\'</span>, <span class="n">0</span>));',
+    '',
+    '<span class="fn">GM_addStyle</span>(<span class="s">`</span>',
+    '  .card { height: 100%; display: grid; place-items: center;',
+    '          background: #fff; color: #183153; }',
+    '<span class="s">`</span>);',
+    '',
+    '<span class="fn">createApp</span>({',
+    '  <span class="fn">setup</span>() {',
+    '    <span class="k">const</span> add = () => {',
+    '      count.value += <span class="n">1</span>;',
+    '      <span class="fn">GM_setValue</span>(<span class="s">\'count\'</span>, count.value);',
+    '    };',
+    '    <span class="k">return</span> { count, add };',
+    '  },',
+    '  template: <span class="s">`<div class="card" @click="add">{{ count }}</div>`</span>',
+    '}).<span class="fn">mount</span>(root);'
+  ].join('\n');
+}
+
+function updateDetailCode(name, desc, version, author) {
+  detailCodeText.innerHTML = buildDetailCode(name, desc, version, author);
+  const editor = detailCodeText.closest('.editor');
+  if (editor) editor.scrollTop = 0;
+}
+
+/** 切换详情的预览 / 代码视图。 */
+function setDetailView(view) {
+  detailViewTabs.querySelectorAll('button').forEach((btn) => btn.classList.toggle('is-active', btn.dataset.view === view));
+  detailArt.hidden = view !== 'preview';
+  detailCode.hidden = view !== 'code';
+  copyCode.hidden = view !== 'code';
+}
+
+detailViewTabs.addEventListener('click', (event) => {
+  const btn = event.target.closest('button[data-view]');
+  if (btn) setDetailView(btn.dataset.view);
+});
+
+copyCode.addEventListener('click', async () => {
+  const text = detailCodeText.textContent || '';
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    // file:// 预览环境可能拒绝剪贴板，这里只保留提示不阻断。
+  }
+  toast('代码已复制');
+});
 
 const UPDATED_AT = { weather: '2026-12-11', calendar: '2026-12-11', news: '2026-12-11', notes: '2026-12-11', focus: '2026-12-08', github: '2026-12-09', currency: '2026-12-06', music: '2026-12-05', water: '2026-12-11', ai: '2026-12-07' };
 
@@ -247,6 +312,9 @@ document.querySelectorAll('.p-card').forEach((card) => {
 
     const install = document.querySelector('[data-foot="detail"] .add-btn');
     setAdded(install, installed.has(currentPlugin));
+
+    updateDetailCode(name, desc, version, author);
+    setDetailView('preview');
 
     setPage('detail');
     const meta = PAGE_META.detail;
@@ -443,6 +511,10 @@ if (initialModal === 'share' || initialModal === 'import') {
 }
 
 if (params.get('closed') === '1') closeDialog();
+if (params.get('code') === '1' && body.dataset.page === 'detail') setDetailView('code');
+
+const focusCard = document.querySelector('.p-card[data-plugin="focus"]');
+if (focusCard) updateDetailCode(focusCard.dataset.name, focusCard.dataset.desc, focusCard.dataset.version, focusCard.dataset.author);
 
 applyFilters();
 sortPlugins('hot');
