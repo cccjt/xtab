@@ -523,12 +523,15 @@ it('添加内置组件后卡片显示可用的从桌面移除按钮', async () =
   const ui = store()
   await ui.boot()
   const installButton = ui.byClass('xtab-store-install')!
+  expect(String(installButton.props.class)).not.toContain('is-remove')
   installButton.props.onClick({ stopPropagation() {} })
   await ui.settle()
   expect(ui.created).toHaveLength(1)
   expect(ui.groups).toHaveLength(1)
   expect(ui.byClass('xtab-store-install')!.children).toBe('从桌面移除')
   expect(ui.byClass('xtab-store-install')!.props.disabled).toBe(false)
+  // 已安装后移除按钮使用中性灰样式，与「添加到桌面」区分
+  expect(String(ui.byClass('xtab-store-install')!.props.class)).toContain('is-remove')
   ui.byClass('xtab-fchip action')!.props.onClick()
   await nextTick()
   expect(ui.byClass('xtab-lib-card')).toBeTruthy()

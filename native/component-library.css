@@ -151,6 +151,11 @@
 .xtab-store-install:disabled{opacity:1;border-color:rgba(20,40,70,.08);background:rgba(20,40,70,.04);color:#8d9aab}
 .dark .xtab-store-install{border-color:#2b5a86;background:#17304b;color:#8cc3ff}
 .dark .xtab-store-install:disabled{background:#ffffff0a;border-color:#ffffff0a;color:#8494a8}
+/* 已安装后的「从桌面移除」是次要操作，用中性灰，不与「添加到桌面」抢主色。 */
+.xtab-store-install.is-remove{border-color:#e4e8ef;background:#f2f4f7;color:#66758a}
+.xtab-store-install.is-remove:hover{background:#e9edf3;color:#4c5768}
+.dark .xtab-store-install.is-remove{border-color:#26313f;background:#1b2330;color:#9aabc2}
+.dark .xtab-store-install.is-remove:hover{background:#232d3d;color:#c8d4e4}
 
 /* 商城状态、空结果与错误提示。 */
 .xtab-store-state{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:90px 20px;color:#71839a}

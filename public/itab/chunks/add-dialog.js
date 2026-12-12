@@ -599,8 +599,8 @@ watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.valu
    ]),
    h('div',{class:'xtab-store-foot'},[
     library?null:h('span',{class:'xtab-store-author'},[h('i',null,authorInitial(item.author)),item.author||'匿名作者']),
-    item.owned?h('button',{class:'xtab-store-soft',type:'button',onClick:event=>{event.stopPropagation();void editOwned(item);}},'编辑'):null,
-    h('button',{class:'xtab-store-install',type:'button',disabled:busy.value,onClick:event=>{event?.stopPropagation();void toggleDesktop(item);}},entry?'从桌面移除':'添加到桌面'),
+    item.owned?h('button',{class:'xtab-store-ghost',type:'button',onClick:event=>{event.stopPropagation();void editOwned(item);}},'编辑'):null,
+    h('button',{class:entry?'xtab-store-install is-remove':'xtab-store-install',type:'button',disabled:busy.value,onClick:event=>{event?.stopPropagation();void toggleDesktop(item);}},entry?'从桌面移除':'添加到桌面'),
    ]),
   ]);
  }
