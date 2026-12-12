@@ -595,7 +595,7 @@ watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.valu
     item.owned&&publication(item).status===3&&item.reviewReason?h('p',{class:'xtab-review-reason'},'驳回原因：'+item.reviewReason):null,
    ]),
    h('div',{class:'xtab-store-foot'},[
-    library?h('button',{class:'xtab-store-soft',type:'button',onClick:event=>{event?.stopPropagation();void openDetail(item,'library');}},'详情'):h('span',{class:'xtab-store-author'},[h('i',null,authorInitial(item.author)),item.author||'匿名作者']),
+    library?null:h('span',{class:'xtab-store-author'},[h('i',null,authorInitial(item.author)),item.author||'匿名作者']),
     item.owned?h('button',{class:'xtab-store-soft',type:'button',onClick:event=>{event.stopPropagation();void editOwned(item);}},'编辑'):null,
     library&&entry?h('button',{class:'xtab-store-ghost',type:'button',disabled:busy.value,onClick:event=>{event?.stopPropagation();void uninstall(entry);}},'卸载'):h('button',{class:'xtab-store-install',type:'button',disabled:!!entry||busy.value,'aria-disabled':entry?'true':undefined,onClick:event=>{event.stopPropagation();void install(item);}},entry?'已添加':'安装'),
    ]),

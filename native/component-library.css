@@ -132,7 +132,8 @@
 .xtab-store-name{display:flex;align-items:center;gap:6px;min-width:0}
 .xtab-store-name h3{margin:0;flex:1;min-width:0;font-size:15px;line-height:21px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .xtab-badge{padding:0 5px;border-radius:5px;background:#fff2e2;color:#c4731a;font-size:9px;font-style:normal;line-height:15px;flex:none}
-.xtab-store-desc{margin:0;font-size:12px;line-height:18px;color:#6f7f93;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:36px}
+/* 简介按实际行数占位，单行内容不在推荐尺寸上方预留空行。 */
+.xtab-store-desc{margin:0;font-size:12px;line-height:18px;color:#6f7f93;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .dark .xtab-store-desc{color:#9aabc2}
 .xtab-store-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:10.5px;color:#7c8ba1;margin-top:2px}
 .xtab-store-meta>span{display:inline-flex;align-items:center;gap:2px;white-space:nowrap}
