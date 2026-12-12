@@ -168,17 +168,24 @@
 .xtab-view-head h2{margin:0;font-size:20px;line-height:26px;font-weight:600}
 .xtab-view-head h2 .count{margin-left:6px;padding:1px 8px;border-radius:10px;background:#eaf4ff;color:#1476d4;font-size:12px;font-weight:500;vertical-align:3px}
 .xtab-view-head p{margin:4px 0 0;font-size:12px;color:#7c8ba1}
-.xtab-lib-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
-.xtab-lib-card{display:flex;flex-direction:column;gap:7px;min-width:0;padding:15px;border-radius:16px;background:#fff;border:1px solid #e4ebf5}
-.dark .xtab-lib-card{background:#151d2b;border-color:#263143}
-.xtab-lib-card h3{margin:0;font-size:15px;line-height:21px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.xtab-lib-card p{margin:0;min-height:36px;font-size:12px;line-height:18px;color:#6f7f93;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.dark .xtab-lib-card p{color:#9aabc2}
-.xtab-lib-meta{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:10.5px;color:#7c8ba1}
-.xtab-lib-meta .rec{padding:1px 6px;border-radius:6px;background:#eaf4ff;color:#1476d4}
-.dark .xtab-lib-meta .rec{background:#17304b;color:#8cc3ff}
-.xtab-lib-actions{display:flex;gap:8px;margin-top:auto;padding-top:4px}
-.xtab-lib-actions button{flex:1;height:28px;border-radius:8px;font-size:11px}
+/* 两个列表共用卡片结构，管理页仅扩展操作按钮。 */
+.xtab-owned-section{margin-bottom:26px}
+.xtab-lib-card .xtab-store-foot>button{flex:1}
+.xtab-store-foot>.xtab-store-soft,.xtab-store-foot>.xtab-store-ghost{height:27px;padding:0 12px;border-radius:8px;font-size:11px}
+.xtab-owner-state{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:3px 0}
+.xtab-owned-label,.xtab-publication{display:inline-flex;padding:2px 7px;border-radius:6px;font-size:10px;line-height:16px;white-space:nowrap}
+.xtab-owned-label{background:#eaf4ff;color:#1476d4}
+.xtab-publication.is-draft{background:#eef1f5;color:#66758a}
+.xtab-publication.is-pending{background:#fff3db;color:#986107}
+.xtab-publication.is-published{background:#e5f6ec;color:#27834d}
+.xtab-publication.is-rejected{background:#ffeded;color:#b74646}
+.xtab-review-reason{margin:4px 0 8px;font-size:11px;line-height:17px;color:#b74646;overflow-wrap:anywhere;white-space:pre-wrap}
+.dark .xtab-owned-label{background:#17304b;color:#8cc3ff}
+.dark .xtab-publication.is-draft{background:#273143;color:#b7c4d7}
+.dark .xtab-publication.is-pending{background:#44371f;color:#f2ca7a}
+.dark .xtab-publication.is-published{background:#1c3b2d;color:#88d9a7}
+.dark .xtab-publication.is-rejected{background:#45292e;color:#f5a6a6}
+.dark .xtab-review-reason{color:#f5a6a6}
 .xtab-store-soft{border:1px solid rgba(24,144,255,.14);background:#edf5ff;color:#1476e0}
 .xtab-store-soft:hover{background:#e3f0ff}
 .dark .xtab-store-soft{border-color:rgba(90,178,255,.22);background:rgba(58,160,255,.14);color:#8cc8ff}

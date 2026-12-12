@@ -66,6 +66,10 @@ function formatInstalls(value){const count=Number(value)||0;return count>=10000?
 function formatDate(value){return typeof value==='string'&&value.length>=10?value.slice(0,10):'';}
 /** 官方作者用「官」作为头像，其他作者取名称首字。 */
 function authorInitial(value){return /^xTab/i.test(String(value||''))?'官':(String(value||'')||'匿').slice(0,1);}
+/** 审核状态兼容旧接口的 published 字段，本机副本始终保持未发布。 */
+function publication(item){const status=item?.local?0:([0,1,2,3].includes(item?.status)?item.status:item?.published?1:0);return {status,label:['未发布','已发布','已提交待审核','审核被驳回'][status],kind:['draft','published','pending','rejected'][status]};}
+/** 提交按钮明确告知审核步骤，重提仍由后端校验当前版本。 */
+function submitLabel(item){const status=publication(item).status;return status===1?'提交新版审核':status===2||status===3?'重新提交审核':'提交审核';}
 
 /** 插件商城和脚本编辑器；普通网址仍交给独立弹窗。 */
 export default {setup(){
@@ -117,6 +121,7 @@ export default {setup(){
   });
  }
  const editorItem=ref(null),publishedInfo=ref(null);
+ const trialIds=new Set();
  const upload=ref(null),uploadPlugin=ref(null);
  let previewTimer,specTimer,copyTimer;
 
@@ -182,9 +187,13 @@ export default {setup(){
  /** 顶部短暂提示，安装、复制、保存都走同一出口。 */
  function toast(text,kind='ok'){notice.value={text,kind};clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>{notice.value=null;},2200);}
 
- // 商城只显示服务端已发布插件；内置目录直接来自随包配置。
+ // 公开目录与当前作者的私有草稿合并；同一插件优先采用作者记录的源码及审核状态。
  const builtinItems=computed(()=>BUILTINS.map(item=>({...item,builtin:item.id,author:'xTab 官方',version:'1.0.0',installs:0,rating:0,updatedAt:'',published:true,official:true})));
- const storeItems=computed(()=>[...builtinItems.value,...community.value.map(item=>({...item,builtin:''}))]);
+ const storeItems=computed(()=>{
+  const plugins=new Map(community.value.map(item=>[item.id,{...item,builtin:''}]));
+  for(const item of ownedItems.value)plugins.set(item.id,item);
+  return [...builtinItems.value,...plugins.values()];
+ });
  const filtered=computed(()=>{
   const keyword=query.value.trim().toLowerCase();
   const list=storeItems.value.filter(item=>{
@@ -219,21 +228,27 @@ export default {setup(){
    if(!builtin&&!description){
     try{description=scriptMetadata(item.config.sourceScript).description;}catch{/* 保留桌面名称即可 */}
    }
-   map.set(key,{key,builtin:!!builtin,custom:!builtin&&!item.config?.pluginId,source:builtin?'':item.config?.sourceScript||'',name:template?.name||item.name||'脚本组件',description,size:item.size||template?.size||'1x1',version:builtin?'1.0.0':item.config?.pluginVersion||'1.0.0',count:1});
+   map.set(key,{key,builtin:!!builtin,custom:!builtin&&!item.config?.pluginId,desktop:item,source:builtin?'':item.config?.sourceScript||'',name:template?.name||item.name||'脚本组件',description,size:item.size||template?.size||'1x1',version:builtin?'1.0.0':item.config?.pluginVersion||'1.0.0',count:1});
   }};
   for(const group of groups.value||[])visit(group.children);
   return map;
  });
  const installedKeys=computed(()=>new Set(installedMap.value.keys()));
  const installedItems=computed(()=>[...installedMap.value.values()]);
+ // 我创建的包含已保存草稿和未关联市场的桌面脚本，不因卸载桌面实例而隐藏作者草稿。
+ const ownedItems=computed(()=>[
+  ...mine.value.map(item=>({...item,builtin:'',owned:true})),
+  ...installedItems.value.filter(entry=>entry.custom).map(entry=>({id:entry.key,name:entry.name,description:entry.description,category:scriptHeaderFields(entry.source)?.category||'工具',author:'我',version:entry.version,size:entry.size,installs:0,rating:0,published:false,status:0,updatedAt:'',source:entry.source,builtin:'',owned:true,desktop:entry.desktop})),
+ ]);
+ const libraryCount=computed(()=>new Set([...installedKeys.value,...ownedItems.value.map(item=>item.id)]).size);
 
- // 详情页使用当前插件；未发布草稿只在「我的插件」里出现。
+ // 详情页使用当前插件；自己的未发布草稿可以在两个列表中打开。
  const detailCode=computed(()=>{
   const item=current.value;if(!item)return '';
   if(item.builtin)return builtinCode(item);
   return item.source||'';
  });
- const title=computed(()=>mode.value==='library'?['我的插件','管理已安装的插件与本地数据']:mode.value==='detail'?['插件详情',`${current.value?.name||''} · ${current.value?.category||''}`]:mode.value==='create'?['创建插件','从一段脚本开始，或打包 zip 插件包']:mode.value==='upload'?['上传插件包','支持 zip 包与单文件脚本']:['插件商城','发现好用的新标签页插件']);
+ const title=computed(()=>mode.value==='library'?['我的插件','管理我创建的插件、已安装组件与本地数据']:mode.value==='detail'?['插件详情',`${current.value?.name||''} · ${current.value?.category||''}`]:mode.value==='create'?['创建插件','从一段脚本开始，或打包 zip 插件包']:mode.value==='upload'?['上传插件包','支持 zip 包与单文件脚本']:['插件商城','发现好用的新标签页插件']);
 
  /** 为内置组件生成只读说明，详情仍然满足「预览下方有代码」。 */
  function builtinCode(item){return ['// ==UserScript==','// @name '+(item.name||''),'// @description '+(item.description||''),'// @version 1.0.0','// @author xTab 官方','// ==/UserScript==','','// '+(item.name||'该组件')+' 由 xTab 原生实现，安装后可直接在桌面使用。','// 原生组件不依赖脚本沙箱，因此没有可编辑的脚本源码。'].join('\n');}
@@ -334,17 +349,19 @@ export default {setup(){
 
  /** 初始化创建或编辑草稿，兼容没有分类和推荐尺寸头部的旧脚本。 */
  function openCreate(item){
-  measure();mode.value='create';error.value='';stopDebug();
+  measure();mode.value='create';error.value='';stopDebug();trialIds.clear();
   if(item){
    const code=item.config?.sourceScript||SCRIPT_EXAMPLE;
    let metadata={name:item.name||'自定义组件',description:item.description||''};
    try{metadata={...metadata,...scriptMetadata(code)};}catch{/* 保留桌面元信息 */}
    const fields=scriptHeaderFields(code)||{},size=fields.size||item.size||'1x2';
-   form.value={name:metadata.name,description:metadata.description,category:fields.category||'效率',size,...sizeFields(size)};
+   form.value={name:metadata.name,description:metadata.description,category:fields.category||item.category||'效率',size,...sizeFields(size)};
    // 旧脚本进入编辑器时补齐表单配置，已有头部参数优先于桌面缩放尺寸。
    source.value=updateScriptHeader(code,{name:metadata.name,description:metadata.description,category:form.value.category,size,...fields});editorItem.value=item;
    const id=item.config?.pluginId||'',known=id?mine.value.find(plugin=>plugin.id===id):null;
-   publishedInfo.value=id?{id,version:known?.version||item.config?.pluginVersion||'1.0.0',published:known?!!known.published:true}:null;
+   publishedInfo.value=id?{...known,id,version:known?.version||item.config?.pluginVersion||'1.0.0',published:known?!!known.published:!id.startsWith('local-'),local:known?.local||id.startsWith('local-')}:null;
+   // 直接从桌面编辑时作者列表可能尚未加载；只补当前记录状态，不覆盖后续保存回执。
+   if(id&&!known){const initial=publishedInfo.value;void loadMine().then(()=>{const found=mine.value.find(plugin=>plugin.id===id);if(found&&publishedInfo.value===initial)publishedInfo.value={...found};});}
   }else{
    const metadata=scriptMetadata(SCRIPT_EXAMPLE);
    form.value={name:metadata.name,description:metadata.description,category:'效率',size:'1x2',sizeW:'2',sizeH:'1'};
@@ -364,7 +381,7 @@ export default {setup(){
   await contextClick(fit.h+'x'+fit.w,item);
  }
 
- /** 保存只落本地/草稿，发布才进入市场；已经发布的插件按钮变为「发布新版」。 */
+ /** 保存草稿、提交审核使用同一条记录，反馈以服务端回执为准。 */
  async function saveCurrent(publish){
   if(busy.value)return;error.value='';
   let metadata;
@@ -380,19 +397,31 @@ export default {setup(){
    if(!publish&&editorItem.value&&!publishedInfo.value){
     await writeBack(metadata);toast('已保存到本地');return;
    }
-   const wasPublished=!!publishedInfo.value?.published;
    const result=await service(publish?'publish':'save',{
     ...(publishedInfo.value?.id?{id:publishedInfo.value.id}:{}),
     ...(publishedInfo.value?.version?{version:publishedInfo.value.version}:{}),
     name,description,category:form.value.category,size,source:source.value,
    });
-   const plugin=result.plugin;
-   publishedInfo.value={id:plugin.id,version:plugin.version,published:!!plugin.published};
+   const plugin=result.plugin,previous=publishedInfo.value;
+   publishedInfo.value={...plugin};
+   // 离线保存远端插件产生独立副本，不迁走其他已安装实例；只迁移本机到账号的关联。
+   relinkInstalled(result.previousLocalId||(previous?.local&&!plugin.local&&previous.id!==plugin.id?previous.id:null),plugin,true);
    if(editorItem.value)await writeBack(metadata,plugin);
    await Promise.all([loadCommunity(),loadMine()]);
-   toast(publish?(wasPublished?'新版已发布到市场':'已发布到市场'):'已保存到本地');
+   savedNotice(plugin,publish);
   }catch(reason){error.value=reason?.message||'保存失败';}
   finally{busy.value=false;}
+ }
+ /** 离线回退只说明已保存在本机，绝不把未抵达服务端的提交标成待审核。 */
+ function savedNotice(plugin,publish){
+  const status=publication(plugin).status;
+  toast(publish?(plugin.local?'已保存为本机草稿，尚未提交；请登录并联网后重试':status===2?'已提交待审核':status===1?'已发布到市场':'已保存为未发布草稿'):(plugin.local?'已保存到本地':'草稿已保存'),publish&&plugin.local?'warning':'ok');
+ }
+ /** 本机草稿提交为账号插件后同步桌面关联，避免同一插件在列表中重复出现。 */
+ function relinkInstalled(previousId,plugin,includeTrials=false){
+  const visit=items=>{for(const item of items||[]){if(item.type==='folder')visit(item.children);else if(item.component==='xtabScript'&&((previousId&&item.config?.pluginId===previousId)||(includeTrials&&!item.config?.pluginId&&trialIds.has(item.id)))){item.config.pluginId=plugin.id;item.config.pluginVersion=plugin.version;}}};
+  for(const group of groups.value||[])visit(group.children);
+  if(includeTrials)trialIds.clear();
  }
 
  /** 试用只添加到桌面，不写入插件商城。 */
@@ -404,7 +433,10 @@ export default {setup(){
    if(!parsed)throw Error('推荐尺寸请填写 1-9 之间的宽和高');
    form.value.size=parsed;measure();
    const range=currentBounds(),fit=fitLayout(parseSize(parsed),range,range.max);
-   await addData({type:'component',component:'xtabScript',customIcon:true,name:metadata.name,description:metadata.description,size:fit.h+'x'+fit.w,config:{sourceScript:source.value,scriptEnabled:true,scriptStorage:{},scriptData:{}}});
+   const plugin=publishedInfo.value,data={type:'component',component:'xtabScript',customIcon:true,name:metadata.name,description:metadata.description,size:fit.h+'x'+fit.w,config:{sourceScript:source.value,scriptEnabled:true,scriptStorage:{},scriptData:{},...(plugin?{pluginId:plugin.id,pluginVersion:plugin.version}:{})}};
+   await addData(data);
+   // 同一编辑会话先试用后保存时，把这些实例关联到新草稿，避免重复自建条目。
+   if(!plugin&&data.id)trialIds.add(data.id);
    toast('已添加到桌面');
   }catch(reason){error.value=reason?.message||'添加失败';}
   finally{busy.value=false;}
@@ -438,9 +470,12 @@ export default {setup(){
     ...(uploadPlugin.value?.version?{version:uploadPlugin.value.version}:{}),
     name:state.name,description:state.description,category:state.category,size:state.size,source:state.source,
    });
+   const previous=uploadPlugin.value;
    uploadPlugin.value=result.plugin;
+   const previousLocalId=result.previousLocalId||(previous?.local&&!result.plugin.local&&previous.id!==result.plugin.id?previous.id:null);
+   if(previousLocalId)relinkInstalled(previousLocalId,result.plugin);
    await Promise.all([loadCommunity(),loadMine()]);
-   toast(publish?'新版已发布到市场':'已保存到本地');
+   savedNotice(result.plugin,publish);
   }catch(reason){error.value=reason?.message||'保存失败';}
   finally{busy.value=false;}
  }
@@ -488,7 +523,7 @@ export default {setup(){
     if(item.component!=='xtabScript'&&(item.type==='icon'||item.type==='text'||item.customIcon)){mode.value='icon';editorItem.value=item;}
     else openCreate(item);
    }
-   else{openStore();query.value='';category.value='全部';sourceFilter.value='all';sort.value='hot';chosenSize.value={};await loadCommunity();}
+   else{openStore();query.value='';category.value='全部';sourceFilter.value='all';sort.value='hot';chosenSize.value={};await Promise.all([loadCommunity(),loadMine()]);}
   }
   await nextTick();dialog.value?.focus();
  },{immediate:true});
@@ -523,7 +558,7 @@ watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.valu
  function sizeOf(item){return chosenSize.value[item.id]||item.size;}
  function sizeOptions(item){return PREVIEW_VALUES.includes(item.size)?PREVIEW_VALUES:[...PREVIEW_VALUES,item.size];}
 
- // 内置组件用真实原生预览，社区脚本在列表里用信息占位；详情会运行真实沙箱。
+ // 两个列表共用隔离预览，不向预览暴露桌面实例的私有存储。
  function tileContent(item,size){
   if(item?.builtin)return h(BuiltinWidget,{data:rows.get(item.builtin),preview:true,class:'xtab-tile-widget'});
   if(!item?.source)return h('div',{class:'xtab-tile-placeholder'},[h('b',null,item?.name||'脚本组件'),h('small',null,'脚本组件')]);
@@ -536,24 +571,33 @@ watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.valu
   return h('div',{class:'xtab-size-switch',onClick:event=>event.stopPropagation()},sizeOptions(item).map(value=>h('button',{type:'button',class:{'is-active':value===size},'data-rec':value===item.size?'true':undefined,'aria-label':sizeLabel(value),onClick:event=>{event.stopPropagation();chosenSize.value={...chosenSize.value,[item.id]:value};}},sizeLabel(value))));
  }
 
- function card(item){
-  return h('article',{class:'xtab-store-card',key:item.id,tabindex:0,onClick:()=>void openDetail(item),onKeydown:event=>{if(event.key==='Enter')void openDetail(item);}},[
+ /** 作者身份和四种审核状态单独成行，长状态文案不挤占名称与尺寸切换。 */
+ function ownerBadges(item){const state=publication(item);return item.owned?h('div',{class:'xtab-owner-state'},[h('span',{class:'xtab-owned-label'},'我创建的'),h('span',{class:['xtab-publication','is-'+state.kind]},state.label)]):null;}
+
+ /** 商城和我的插件使用同一张预览卡，管理页补充实例数量与卸载入口。 */
+ function card(item,library=false){
+  const entry=installedMap.value.get(item.id);
+  return h('article',{class:library?'xtab-store-card xtab-lib-card':'xtab-store-card',key:item.id,tabindex:0,onClick:()=>void openDetail(item),onKeydown:event=>{if(event.key==='Enter'&&event.target===event.currentTarget)void openDetail(item);}},[
    h('div',{class:'xtab-store-art'},[
     h('div',{class:'xtab-tile',style:tileStyle(sizeOf(item))},[tileContent(item,sizeOf(item))]),
    ]),
    h('div',{class:'xtab-card-body'},[
-    h('div',{class:'xtab-store-name'},[h('h3',null,item.name),item.published===false?h('em',{class:'xtab-badge'},'草稿'):null,sizeSwitch(item)]),
+    h('div',{class:'xtab-store-name'},[h('h3',null,item.name),sizeSwitch(item)]),
+    ownerBadges(item),
     h('p',{class:'xtab-store-desc'},item.description),
     h('div',{class:'xtab-store-meta'},[
      h('span',{class:'rec'},'推荐 '+sizeLabel(item.size)),
      item.rating?h('span',null,[icon('star',12),item.rating.toFixed(1)]):h('span',null,'暂无评分'),
      item.installs?h('span',null,formatInstalls(item.installs)+' 安装'):null,
      h('span',null,'v'+item.version),
+     library&&entry?h('span',null,entry.count+' 个实例'):null,
     ]),
+    item.owned&&publication(item).status===3&&item.reviewReason?h('p',{class:'xtab-review-reason'},'驳回原因：'+item.reviewReason):null,
    ]),
    h('div',{class:'xtab-store-foot'},[
-    h('span',{class:'xtab-store-author'},[h('i',null,authorInitial(item.author)),item.author||'匿名作者']),
-    h('button',{class:'xtab-store-install',type:'button',disabled:installedKeys.value.has(item.id)||busy.value,'aria-disabled':installedKeys.value.has(item.id)?'true':undefined,onClick:event=>{event.stopPropagation();void install(item);}},installedKeys.value.has(item.id)?'已添加':'安装'),
+    library?h('button',{class:'xtab-store-soft',type:'button',onClick:event=>{event?.stopPropagation();void openDetail(item,'library');}},'详情'):h('span',{class:'xtab-store-author'},[h('i',null,authorInitial(item.author)),item.author||'匿名作者']),
+    item.owned?h('button',{class:'xtab-store-soft',type:'button',onClick:event=>{event.stopPropagation();void editOwned(item);}},'编辑'):null,
+    library&&entry?h('button',{class:'xtab-store-ghost',type:'button',disabled:busy.value,onClick:event=>{event?.stopPropagation();void uninstall(entry);}},'卸载'):h('button',{class:'xtab-store-install',type:'button',disabled:!!entry||busy.value,'aria-disabled':entry?'true':undefined,onClick:event=>{event.stopPropagation();void install(item);}},entry?'已添加':'安装'),
    ]),
   ]);
  }
@@ -561,22 +605,18 @@ watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.valu
  function storePage(){
   if(loading.value)return h('div',{class:'xtab-store-state'},[h('span',{class:'xtab-spinner','aria-hidden':'true'}),h('p',null,'正在加载插件市场…')]);
   if(!filtered.value.length)return h('div',{class:'xtab-store-empty'},[h('span',{class:'xtab-store-empty-icon'},[icon('search',26)]),h('h3',null,'没有找到相关组件'),h('p',null,'换个关键词试试，或者创建一个属于你的组件。'),h('button',{class:'xtab-store-primary',type:'button',onClick:()=>openCreate()},[icon('plus',15),'创建组件'])]);
-  return h('div',{class:'xtab-plugin-grid'},filtered.value.map(card));
+  return h('div',{class:'xtab-plugin-grid'},filtered.value.map(item=>card(item)));
  }
 
  function libraryPage(){
-  const list=installedItems.value;
+  const own=ownedItems.value,ids=new Set(own.map(item=>item.id)),list=installedItems.value.filter(entry=>!ids.has(entry.key));
   return h('div',{class:'xtab-library-page'},[
-   h('div',{class:'xtab-view-head'},[h('div',null,[h('h2',null,['已安装 ',h('span',{class:'count'},list.length)]),h('p',null,'插件数据保存在本机；换设备后重新安装即可。')])]),
-   list.length?h('div',{class:'xtab-lib-grid'},list.map(entry=>h('article',{class:'xtab-lib-card',key:entry.key},[
-    h('h3',null,entry.name),
-    h('p',null,entry.description||'已添加到桌面'),
-    h('div',{class:'xtab-lib-meta'},[h('span',{class:'rec'},'推荐 '+sizeLabel(entry.size)),h('span',null,'v'+entry.version),h('span',null,entry.count+' 个实例')]),
-    h('div',{class:'xtab-lib-actions'},[
-     h('button',{class:'xtab-store-soft',type:'button',onClick:()=>void openDetail(libraryItem(entry),'library')},'详情'),
-     h('button',{class:'xtab-store-ghost',type:'button',disabled:busy.value,onClick:()=>void uninstall(entry)},'卸载'),
-    ]),
-   ]))):h('div',{class:'xtab-store-empty'},[h('span',{class:'xtab-store-empty-icon'},[icon('box',26)]),h('h3',null,'还没有已添加的插件'),h('p',null,'去商城挑一个，或者上传你自己的插件包。'),h('button',{class:'xtab-store-primary',type:'button',onClick:openStore},[icon('compass',15),'返回商城'])]),
+   own.length?h('section',{class:'xtab-owned-section'},[
+    h('div',{class:'xtab-view-head'},[h('div',null,[h('h2',null,['我创建的 ',h('span',{class:'count'},own.length)]),h('p',null,'保存的插件与自定义组件都在这里；提交审核后，通过审核才会公开上架。')])]),
+    h('div',{class:'xtab-plugin-grid'},own.map(item=>card(item,true))),
+   ]):null,
+   h('div',{class:'xtab-view-head'},[h('div',null,[h('h2',null,[own.length?'其他已安装 ':'已安装 ',h('span',{class:'count'},list.length)]),h('p',null,'插件数据保存在本机；换设备后重新安装即可。')])]),
+   list.length?h('div',{class:'xtab-plugin-grid'},list.map(entry=>card(libraryItem(entry),true))):h('div',{class:'xtab-store-empty'},[h('span',{class:'xtab-store-empty-icon'},[icon('box',26)]),h('h3',null,own.length?'没有其他已安装的插件':'还没有已添加的插件'),h('p',null,'去商城挑一个，或者上传你自己的插件包。'),h('button',{class:'xtab-store-primary',type:'button',onClick:openStore},[icon('compass',15),'返回商城'])]),
    h('p',{class:'xtab-library-note'},[icon('shield',14),'卸载会移除桌面上的组件；本地数据保留，重新安装后可继续使用。']),
   ]);
  }
@@ -584,8 +624,15 @@ watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.valu
  /** 我的插件条目转换成详情可用的记录；社区插件补上已拉取的源码。 */
  function libraryItem(entry){
   const known=storeItems.value.find(item=>item.id===entry.key);
-  if(known)return known;
+  if(known)return {...known,source:known.source||entry.source};
   return {id:entry.key,name:entry.name,description:entry.description,category:'',author:'',version:entry.version,size:entry.size,installs:0,rating:0,published:!entry.custom,updatedAt:'',builtin:entry.builtin?entry.key:'',source:entry.source||''};
+ }
+
+ /** 作者草稿直接进入编辑器；只有真实桌面脚本才走实例写回，避免修改虚拟对象。 */
+ async function editOwned(item){
+  if(item.desktop){openCreate(item.desktop);return;}
+  openCreate({name:item.name,description:item.description,category:item.category,size:item.size,config:{sourceScript:item.source,pluginId:item.id,pluginVersion:item.version}});
+  editorItem.value=null;publishedInfo.value={...item};
  }
 
  function detailPage(){
@@ -594,7 +641,7 @@ watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.valu
   const code=detailCode.value;
   return h('div',{class:'xtab-detail-page'},[
    h('div',{class:'xtab-detail-hero'},[
-    h('div',null,[h('h2',null,item.name),h('p',null,item.description)]),
+    h('div',null,[h('h2',null,item.name),h('p',null,item.description),ownerBadges(item),item.owned&&publication(item).status===3&&item.reviewReason?h('p',{class:'xtab-review-reason'},'驳回原因：'+item.reviewReason):null]),
     h('div',{class:'xtab-detail-meta'},[
      h('span',{class:'author'},[h('i',null,authorInitial(item.author)),h('b',null,item.author||'匿名作者')]),
      item.builtin?null:h('span',{class:'sep'}),
@@ -643,8 +690,9 @@ function sizeInputs(state){
      h('em'),
      h('span',{class:'step'},[h('i',null,'3'),'发布']),
     ]),
-    h('span',{class:['xtab-create-state',publishedInfo.value?.published?'is-published':'' ]},[h('i'),publishedInfo.value?.published?'已发布 v'+publishedInfo.value.version:'未发布']),
+    h('span',{class:['xtab-create-state',publishedInfo.value?.published?'is-published':'' ]},[h('i'),publication(publishedInfo.value).label+(publishedInfo.value?.version?' v'+publishedInfo.value.version:'')]),
    ]),
+   publishedInfo.value&&publication(publishedInfo.value).status===3&&publishedInfo.value.reviewReason?h('p',{class:'xtab-review-reason'},'驳回原因：'+publishedInfo.value.reviewReason):null,
    h('div',{class:'xtab-create-grid'},[
     h('div',{class:'xtab-create-left'},[
      h('aside',{class:'xtab-form-pane'},[
@@ -687,8 +735,8 @@ function sizeInputs(state){
   const state=upload.value;
   return h('div',{class:'xtab-upload-page'},[
    h('div',{class:'xtab-upload-top'},[
-    h('span',{class:'xtab-top-hint'},[icon('shield',14),'代码在沙箱运行，发布后直接进入插件市场']),
-    h('span',{class:['xtab-create-state',uploadPlugin.value?.published?'is-published':'' ]},[h('i'),uploadPlugin.value?(uploadPlugin.value.published?'已发布 v'+uploadPlugin.value.version:'已保存到本地'):'未发布']),
+    h('span',{class:'xtab-top-hint'},[icon('shield',14),'代码在沙箱运行，审核通过后公开上架']),
+    h('span',{class:['xtab-create-state',uploadPlugin.value?.published?'is-published':'' ]},[h('i'),publication(uploadPlugin.value).label+(uploadPlugin.value?.version?' v'+uploadPlugin.value.version:'')]),
    ]),
    h('label',{class:'xtab-dropzone'},[
     h('span',{class:'xtab-dz-icon'},[icon('upload',26)]),
@@ -708,7 +756,7 @@ function sizeInputs(state){
     checkRow('manifest.json 可解析','名称、版本、入口均完整'),
     checkRow('入口文件存在',state.entry),
     checkRow('资源路径安全',state.files+' 个文件，无路径穿越'),
-    h('div',{class:'xtab-check-row warn'},[h('span',{class:'ck'},[icon('eye',13)]),h('b',null,'本地保存待确认'),h('em',null,'保存只会写入本机，发布后才出现在市场')]),
+    h('div',{class:'xtab-check-row warn'},[h('span',{class:'ck'},[icon('eye',13)]),h('b',null,'本地保存待确认'),h('em',null,'保存为草稿，提交审核通过后才会公开上架')]),
    ]):null,
    state?h('div',{class:'xtab-upload-form'},[
     h('div',{class:'xtab-form-line'},[
@@ -720,7 +768,7 @@ function sizeInputs(state){
      formField('推荐尺寸',sizeInputs(state)),
     ]),
    ]):null,
-   mine.value.length?h('div',{class:'xtab-upload-recent'},[h('span',{class:'recent-label'},'最近上传'),...mine.value.slice(0,3).map(item=>h('span',{class:'recent-item',key:item.id},[item.name,h('em',{class:['chip',item.published?'ok':'wait']},item.published?'已发布':'本地保存')]))]):null,
+   mine.value.length?h('div',{class:'xtab-upload-recent'},[h('span',{class:'recent-label'},'最近上传'),...mine.value.slice(0,3).map(item=>h('span',{class:'recent-item',key:item.id},[item.name,h('em',{class:['chip',item.published?'ok':'wait']},publication(item).label)]))]):null,
   ]);
  }
 
@@ -756,19 +804,19 @@ function sizeInputs(state){
     ...CATEGORIES.map(value=>chip(value,sourceFilter.value==='all'&&category.value===value,undefined,()=>{sourceFilter.value='all';category.value=value;})),
    ]),
    h('div',{class:'xtab-filter-right'},[
-    h('button',{class:'xtab-fchip action',type:'button',onClick:openLibrary},[icon('box',14),'我的插件',h('em',null,installedItems.value.length)]),
+    h('button',{class:'xtab-fchip action',type:'button',onClick:openLibrary},[icon('box',14),'我的插件',h('em',null,libraryCount.value)]),
     sortSelect(),
    ]),
   ]);
  }
 
  function footer(){
-  const note=mode.value==='library'?'已添加的插件会自动更新':mode.value==='detail'?'分享只包含插件包本身，你的本地数据不会被发送':mode.value==='create'||mode.value==='upload'?'保存后仅自己可见；发布后出现在插件市场':'插件代码在独立沙箱中运行，安装前会校验来源';
+  const note=mode.value==='library'?'已添加的插件会自动更新':mode.value==='detail'?'分享只包含插件包本身，你的本地数据不会被发送':mode.value==='create'||mode.value==='upload'?'保存后仅自己可见；提交审核通过后公开上架':'插件代码在独立沙箱中运行，安装前会校验来源';
   let actions=[];
   if(mode.value==='library')actions=[h('button',{class:'xtab-store-ghost',type:'button',onClick:openStore},[icon('compass',14),'返回商城']),h('button',{class:'xtab-store-primary',type:'button',onClick:()=>openCreate()},[icon('plus',14),'创建插件'])];
   else if(mode.value==='detail')actions=[h('button',{class:'xtab-store-ghost',type:'button',disabled:current.value?.published===false,onClick:()=>{shareOpen.value=true;}},[icon('link',14),'分享插件']),h('button',{class:['xtab-store-primary','xtab-detail-install'],type:'button',disabled:busy.value||installedKeys.value.has(current.value?.id),onClick:()=>void install(current.value)},installedKeys.value.has(current.value?.id)?'已添加':'安装')];
-  else if(mode.value==='create')actions=[h('button',{class:'xtab-store-ghost',type:'button',disabled:busy.value,onClick:()=>void saveCurrent(false)},'保存'),h('button',{class:'xtab-store-primary',type:'button',disabled:busy.value,onClick:()=>void saveCurrent(true)},[publishedInfo.value?.published?'发布新版':'发布到市场',icon('arrow',13)])];
-  else if(mode.value==='upload')actions=[h('button',{class:'xtab-store-ghost',type:'button',disabled:busy.value||!upload.value,onClick:()=>void saveUpload(false)},'保存'),h('button',{class:'xtab-store-primary',type:'button',disabled:busy.value||!upload.value,onClick:()=>void saveUpload(true)},[uploadPlugin.value?.published?'发布新版':'发布到市场',icon('arrow',13)])];
+  else if(mode.value==='create')actions=[h('button',{class:'xtab-store-ghost',type:'button',disabled:busy.value,onClick:()=>void saveCurrent(false)},'保存'),h('button',{class:'xtab-store-primary',type:'button',disabled:busy.value,onClick:()=>void saveCurrent(true)},[submitLabel(publishedInfo.value),icon('arrow',13)])];
+  else if(mode.value==='upload')actions=[h('button',{class:'xtab-store-ghost',type:'button',disabled:busy.value||!upload.value,onClick:()=>void saveUpload(false)},'保存'),h('button',{class:'xtab-store-primary',type:'button',disabled:busy.value||!upload.value,onClick:()=>void saveUpload(true)},[submitLabel(uploadPlugin.value),icon('arrow',13)])];
   else actions=[h('button',{class:'xtab-store-ghost',type:'button',onClick:()=>{importOpen.value=true;importResult.value=null;importError.value='';}},[icon('link',14),'导入链接']),h('button',{class:'xtab-store-ghost',type:'button',onClick:openUpload},[icon('upload',14),'上传插件包']),h('button',{class:'xtab-store-primary',type:'button',onClick:()=>openCreate()},[icon('plus',14),'创建插件'])];
   return h('footer',{class:'xtab-store-footer'},[h('span',{class:'xtab-store-note'},[icon('shield',14),note]),h('div',{class:'xtab-store-footer-actions'},actions)]);
  }

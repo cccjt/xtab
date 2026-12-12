@@ -8,7 +8,7 @@ const scopes: ReturnType<typeof effectScope>[] = []
 afterEach(() => scopes.splice(0).forEach((scope) => scope.stop()))
 
 /** 执行插件商城实际事件处理器，仅替代浏览器渲染、桌面保存和宿主服务。 */
-function store(options: { builtins?: any[]; installed?: any[] } = {}) {
+function store(options: { builtins?: any[]; installed?: any[]; mine?: any[]; community?: any[] } = {}) {
   const created: any[] = []
   const calls: any[] = []
   const listeners: Record<string, (event: any) => void> = {}
@@ -72,9 +72,11 @@ function store(options: { builtins?: any[]; installed?: any[] } = {}) {
       async __XTAB_SERVICE(service: string, params: any = {}) {
         if (service !== 'plugin') return null
         calls.push({ ...params })
-        if (params.action === 'list' || params.action === 'mine') return { list: [] }
+        if (params.action === 'list') return { list: options.community || [] }
+        if (params.action === 'mine') return { list: options.mine || [] }
         if (params.action === 'save' || params.action === 'publish')
           return {
+            ...(params.id?.startsWith('local-') ? { previousLocalId: params.id } : {}),
             plugin: {
               id: 'p1',
               name: params.name ?? '插件',
@@ -85,7 +87,8 @@ function store(options: { builtins?: any[]; installed?: any[] } = {}) {
               size: params.size ?? '1x1',
               installs: 0,
               rating: 0,
-              published: params.action === 'publish',
+              published: false,
+              status: params.action === 'publish' ? 2 : 0,
               updatedAt: '2026-12-11T00:00:00.000Z',
             },
           }
@@ -118,6 +121,7 @@ function store(options: { builtins?: any[]; installed?: any[] } = {}) {
       if (String(path).includes('homeIcon')) return { contextClick: async () => undefined }
       return {
         default: (item: any) => {
+          item.id ||= 'created-' + created.length
           groups.push(item)
           created.push(item)
         },
@@ -183,6 +187,171 @@ function store(options: { builtins?: any[]; installed?: any[] } = {}) {
 }
 
 const code = '// ==UserScript==\n// @name 头部天气\n// @description 从头部读取名称\n// ==/UserScript==\nroot.textContent="天气";'
+
+it('保存前后的桌面试用都关联同一插件，本机草稿提交后同步实例标识', async () => {
+  const ui = store()
+  await ui.boot()
+  ui.byText('创建插件')!.props.onClick()
+  await ui.byText('在桌面中试用')!.props.onClick()
+  await ui.settle()
+  await ui.byText('保存')!.props.onClick()
+  await ui.settle()
+  await ui.byText('在桌面中试用')!.props.onClick()
+  await ui.settle()
+  expect(ui.groups).toHaveLength(2)
+  expect(ui.groups.every((item) => item.config.pluginId === 'p1')).toBe(true)
+
+  const local = {
+    id: 'local-own',
+    name: '自建',
+    description: '简介',
+    category: '工具',
+    author: '我',
+    size: '1x2',
+    version: '1.0.0',
+    source: code,
+    local: true,
+    status: 0,
+    published: false,
+  }
+  const migrated = store({
+    mine: [local],
+    installed: [{ id: 'i1', component: 'xtabScript', config: { pluginId: local.id, sourceScript: code } }],
+  })
+  await migrated.boot()
+  migrated.byText('编辑')!.props.onClick({ stopPropagation() {} })
+  await migrated.settle()
+  await migrated.byText('提交审核')!.props.onClick()
+  await migrated.settle()
+  expect(migrated.groups[0].config).toMatchObject({ pluginId: 'p1', pluginVersion: '1.0.0' })
+})
+
+it('直接从桌面编辑本机插件，即使作者列表不可用也按提交回执迁移所有实例', async () => {
+  const instances = ['i1', 'i2'].map((id) => ({
+    id,
+    name: '自建',
+    component: 'xtabScript',
+    size: '1x2',
+    config: { pluginId: 'local-own', sourceScript: code },
+  }))
+  const ui = store({ installed: instances })
+  // 在初次 visible 观察执行前设置右键入口，跳过商城加载作者列表的路径。
+  ui.context.dialogIcon.visible = false
+  await ui.boot()
+  ui.context.dialogIcon.data = { editScript: instances[0] }
+  ui.context.dialogIcon.visible = true
+  await ui.settle()
+  expect(ui.textOf(ui.byClass('xtab-create-state')!.children)).toContain('未发布')
+  await ui.byText('提交审核')!.props.onClick()
+  await ui.settle()
+  expect(ui.groups.map((item) => item.config.pluginId)).toEqual(['p1', 'p1'])
+})
+
+it('远端插件离线保存成副本时不迁移其他桌面实例', async () => {
+  const own = {
+    id: 'p1',
+    name: '自建',
+    description: '简介',
+    category: '工具',
+    author: '我',
+    size: '1x2',
+    version: '1.0.0',
+    source: code,
+    status: 1,
+    published: true,
+  }
+  const ui = store({
+    mine: [own],
+    installed: ['i1', 'i2'].map((id) => ({ id, component: 'xtabScript', config: { pluginId: 'p1', sourceScript: code } })),
+  })
+  const original = ui.context.window.__XTAB_SERVICE
+  // 模拟离线回退回执，桌面上既有的远端插件仍应保留原关联。
+  ui.context.window.__XTAB_SERVICE = async (service: string, params: any) =>
+    params.action === 'save'
+      ? { plugin: { ...own, id: 'local-offline', local: true, status: 0, published: false } }
+      : original(service, params)
+  await ui.boot()
+  ui.byText('编辑')!.props.onClick({ stopPropagation() {} })
+  await ui.settle()
+  await ui.byText('保存')!.props.onClick()
+  await ui.settle()
+  expect(ui.groups.map((item) => item.config.pluginId)).toEqual(['p1', 'p1'])
+})
+
+/** 作者列表与公开列表重叠时仍只显示一份，状态和预览使用作者自己的最新记录。 */
+it('全部组件合并自建插件并显示四种状态，未关联市场的桌面脚本也可发现', async () => {
+  const mine = [0, 2, 1, 3].map((status) => ({
+    id: 'p' + status,
+    name: '自建' + status,
+    description: '简介',
+    category: '工具',
+    author: '我',
+    size: '1x2',
+    version: '1.0.0',
+    source: code,
+    status,
+    published: status === 1,
+    reviewReason: status === 3 ? '请补充说明' : '',
+  }))
+  const ui = store({
+    mine,
+    community: [{ ...mine[2], source: undefined }],
+    installed: [{ id: 'local', component: 'xtabScript', name: '桌面脚本', size: '1x2', config: { sourceScript: code } }],
+  })
+  await ui.boot()
+  expect(ui.nodes().filter((node) => node.type === 'article')).toHaveLength(6)
+  const text = ui.textOf(ui.context.render())
+  for (const label of ['未发布', '已提交待审核', '已发布', '审核被驳回', '桌面脚本']) expect(text).toContain(label)
+  expect(ui.nodes().filter((node) => node.type === 'script-preview')).toHaveLength(5)
+  expect(ui.nodes().filter((node) => node.props.class === 'xtab-owned-label')).toHaveLength(5)
+})
+
+it('我的插件预览使用独立数据，自建草稿可编辑且卸载不删除作者记录', async () => {
+  const own = {
+    id: 'p1',
+    name: '自建',
+    description: '简介',
+    category: '工具',
+    author: '我',
+    size: '1x2',
+    version: '1.0.0',
+    source: code,
+    status: 3,
+    published: false,
+    reviewReason: '请补充说明',
+  }
+  const ui = store({
+    mine: [own],
+    installed: [
+      {
+        id: 'i1',
+        component: 'xtabScript',
+        name: '自建',
+        size: '2x4',
+        config: { pluginId: 'p1', sourceScript: code, scriptStorage: { secret: 'private' } },
+      },
+      { id: 'w1', component: 'xtabBuiltin', config: { builtinTemplate: 'weather' } },
+    ],
+  })
+  await ui.boot()
+  ui.byClass('xtab-fchip action')!.props.onClick()
+  await ui.settle()
+  expect(ui.textOf(ui.context.render())).toContain('我创建的')
+  expect(ui.nodes().filter((node) => node.props.class === 'xtab-store-art')).toHaveLength(2)
+  const preview = ui.nodes().find((node) => node.type === 'script-preview')!
+  expect(preview.props.preview).toBe(true)
+  expect(preview.props.data.config.scriptStorage).toEqual({})
+  await ui.byText('卸载')!.props.onClick()
+  await ui.settle()
+  expect(ui.textOf(ui.context.render())).toContain('自建')
+  ui.byText('编辑')!.props.onClick({ stopPropagation() {} })
+  await ui.settle()
+  expect(ui.byAria('组件脚本代码')!.props.value).toContain('头部天气')
+  expect(ui.textOf(ui.context.render())).toContain('请补充说明')
+  await ui.byText('保存')!.props.onClick()
+  await ui.settle()
+  expect(ui.calls.find((call) => call.action === 'save')?.id).toBe('p1')
+})
 
 it('代码高亮区区分 JavaScript 语法并原样显示 HTML 字符串', async () => {
   const ui = store()
@@ -386,7 +555,7 @@ it('卸载移除桌面实例并回到空状态', async () => {
   expect(ui.byClass('xtab-lib-card')).toBeUndefined()
 })
 
-it('创建页运行真实预览，保存落本地，发布后按钮变为发布新版', async () => {
+it('创建页运行真实预览，保存后提交进入待审核且可重新提交', async () => {
   const ui = store()
   await ui.boot()
   ui.byText('创建插件')!.props.onClick()
@@ -398,11 +567,11 @@ it('创建页运行真实预览，保存落本地，发布后按钮变为发布�
   await ui.byText('保存')!.props.onClick()
   await ui.settle()
   expect(ui.calls.some((call) => call.action === 'save')).toBe(true)
-  await ui.byText('发布到市场')!.props.onClick()
+  await ui.byText('提交审核')!.props.onClick()
   await ui.settle()
   expect(ui.calls.some((call) => call.action === 'publish')).toBe(true)
-  expect(ui.byText('发布新版')).toBeTruthy()
-  expect(ui.textOf(ui.byClass('xtab-create-state')!.children)).toBe('已发布 v1.0.0')
+  expect(ui.byText('重新提交审核')).toBeTruthy()
+  expect(ui.textOf(ui.byClass('xtab-create-state')!.children)).toBe('已提交待审核 v1.0.0')
 })
 
 it('帮助浮层展示文档与调试会话，复制按钮独立可用', async () => {
@@ -439,7 +608,7 @@ it('连接指示灯提供关联提示，连接、断开和恢复按状态变化�
   await ui.byText('保存')!.props.onClick()
   await ui.settle()
   session.onState({ status: 'connected', message: 'WebSocket' })
-  expect(ui.byClass('xtab-store-toast')!.children).toBe('已保存到本地')
+  expect(ui.byClass('xtab-store-toast')!.children).toBe('草稿已保存')
   session.onState({ status: 'waiting', message: 'Failed to fetch' })
   expect(ui.byClass('xtab-store-toast')!.children).toBe('调试连接已断开，正在重连')
   expect(ui.byAria('调试已断开')).toBeDefined()
@@ -447,7 +616,7 @@ it('连接指示灯提供关联提示，连接、断开和恢复按状态变化�
   await ui.byText('保存')!.props.onClick()
   await ui.settle()
   session.onState({ status: 'waiting', message: 'Failed to fetch' })
-  expect(ui.byClass('xtab-store-toast')!.children).toBe('已保存到本地')
+  expect(ui.byClass('xtab-store-toast')!.children).toBe('草稿已保存')
   session.onState({ status: 'connected', message: 'HTTP' })
   expect(ui.byClass('xtab-store-toast')!.children).toBe('调试连接已恢复')
 })

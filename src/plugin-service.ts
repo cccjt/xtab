@@ -13,6 +13,8 @@ export interface PluginView {
   installs: number
   rating: number
   published: boolean
+  status: 0 | 1 | 2 | 3
+  reviewReason: string
   updatedAt: string
   source?: string
   local?: boolean
@@ -64,6 +66,10 @@ function normalize(value: unknown): PluginView {
   if (!KEY.test(id)) throw Error('插件标识无效')
   const sourceText = row.source === undefined ? undefined : source(row.source)
   const updatedAt = typeof row.updatedAt === 'string' && row.updatedAt.length <= 40 ? row.updatedAt : ''
+  // 新接口状态优先，旧接口按 published 兼容；本机草稿从未真正上架。
+  const status = (
+    row.local === true ? 0 : [0, 1, 2, 3].includes(row.status as number) ? row.status : row.published === true ? 1 : 0
+  ) as PluginView['status']
   return {
     id,
     name: text(row.name, 60, true),
@@ -74,7 +80,9 @@ function normalize(value: unknown): PluginView {
     size: typeof row.size === 'string' && SIZE.test(row.size) ? row.size : '1x1',
     installs: Number.isFinite(Number(row.installs)) ? Math.max(0, Math.trunc(Number(row.installs))) : 0,
     rating: Number.isFinite(Number(row.rating)) ? Math.min(5, Math.max(0, Number(row.rating))) : 0,
-    published: row.published === true,
+    published: status === 1,
+    status,
+    reviewReason: status === 3 && typeof row.reviewReason === 'string' ? row.reviewReason.slice(0, 500) : '',
     updatedAt,
     ...(sourceText === undefined ? {} : { source: sourceText }),
     ...(row.local === true ? { local: true } : {}),
@@ -84,7 +92,7 @@ function normalize(value: unknown): PluginView {
 /** 兼容服务端返回数组或单条记录，其他结构一律视为无效。 */
 function listOf(value: unknown): PluginView[] {
   if (!value || typeof value !== 'object' || !Array.isArray((value as { list?: unknown }).list)) throw Error('插件列表响应无效')
-  return ((value as { list: unknown[] }).list).map(normalize)
+  return (value as { list: unknown[] }).list.map(normalize)
 }
 
 /** 保存 / 发布前统一校验，和创建编辑器同一套限制。 */
@@ -134,20 +142,12 @@ function draftBytes(list: PluginView[]): number {
   return new TextEncoder().encode(JSON.stringify(list)).length
 }
 
-/** 发布新版才递增补丁位；未发布草稿首次发布沿用当前版本。 */
-function nextVersion(current: string, publish: boolean, wasPublished: boolean): string {
-  if (!publish || !wasPublished) return current || '1.0.0'
-  const parts = (current || '1.0.0').split('.')
-  const patch = Number(parts[2]) || 0
-  return `${Number(parts[0]) || 1}.${Number(parts[1]) || 0}.${patch + 1}`
-}
-
-/** 本机保存：新增或更新草稿，不改变发布状态。 */
-async function saveLocal(params: PluginInput, publish: boolean, author: string): Promise<PluginView> {
+/** 本机回退只能保存未发布副本，审核与版本递增必须由服务端完成。 */
+async function saveLocal(params: PluginInput, author: string): Promise<PluginView> {
   return withStoreLock(async () => {
     const list = await drafts()
     // 远端插件在本机没有草稿时落地为本地副本，网络恢复后仍可继续编辑。
-    let row = params.id ? list.find((item) => item.id === params.id) : undefined
+    const row = params.id ? list.find((item) => item.id === params.id) : undefined
     const base = row ?? {
       id: 'local-' + crypto.randomUUID().replace(/-/g, '').slice(0, 16),
       name: '',
@@ -171,9 +171,10 @@ async function saveLocal(params: PluginInput, publish: boolean, author: string):
       size: params.size,
       source: params.source,
       author: row?.author || author,
-      // 新插件首次发布从 1.0.0 开始，之后再发布才递增补丁位。
-      version: row ? nextVersion(base.version, publish, row.published) : params.version || '1.0.0',
-      published: row ? row.published || publish : publish,
+      version: params.version || base.version,
+      published: false,
+      status: 0,
+      reviewReason: '',
       updatedAt: new Date().toISOString(),
       local: true,
     }
@@ -228,7 +229,12 @@ export async function pluginService(message: { params?: Record<string, unknown> 
       return { list: sortList(merge(listOf(value), local, true), sort) }
     } catch (reason) {
       if (!remoteFailure(reason)) throw reason
-      return { list: sortList(local.filter((item) => item.published), sort) }
+      return {
+        list: sortList(
+          local.filter((item) => item.published),
+          sort,
+        ),
+      }
     }
   }
 
@@ -262,22 +268,41 @@ export async function pluginService(message: { params?: Record<string, unknown> 
     const publish = action === 'publish'
     const body = input(params)
     const author = current?.profile?.nickname?.slice(0, 40) || '我'
-    if (!token) return { plugin: await saveLocal(body, publish, author) }
+    if (!token) return { plugin: await saveLocal(body, author) }
+    const local = body.id ? (await drafts()).find((item) => item.id === body.id) : undefined
     try {
-      const value = await api<unknown>(publish ? '/xtab/plugin/publish' : '/xtab/plugin/save', token, {
-        ...(body.id ? { id: body.id } : {}),
-        name: body.name,
-        description: body.description,
-        category: body.category,
-        size: body.size,
-        source: body.source,
-        author,
-        ...(body.version ? { version: body.version } : {}),
-      }, undefined, { timeout: 60000 })
-      return { plugin: normalize(value) }
+      const value = await api<unknown>(
+        publish ? '/xtab/plugin/publish' : '/xtab/plugin/save',
+        token,
+        {
+          // 本机草稿在服务端尚无记录，不能把 local-* 标识当作远端更新请求。
+          ...(body.id && !local ? { id: body.id } : {}),
+          name: body.name,
+          description: body.description,
+          category: body.category,
+          size: body.size,
+          source: body.source,
+          author,
+          ...(body.version ? { version: body.version } : {}),
+        },
+        undefined,
+        { timeout: 60000 },
+      )
+      const plugin = normalize(value)
+      // 清理失败不推翻已经收到的审核回执，避免误报离线并重复提交。
+      if (local)
+        await withStoreLock(async () => {
+          const currentDrafts = await drafts()
+          await writeStore(
+            DRAFT_KEY,
+            // 另一标签页若在请求期间改过草稿，保留较新的副本而非按 id 一概删除。
+            currentDrafts.filter((item) => item.id !== local.id || JSON.stringify(item) !== JSON.stringify(local)),
+          )
+        }).catch(() => undefined)
+      return { plugin, ...(local ? { previousLocalId: local.id } : {}) }
     } catch (reason) {
       if (!remoteFailure(reason)) throw reason
-      return { plugin: await saveLocal(body, publish, author) }
+      return { plugin: await saveLocal(body, author) }
     }
   }
 
