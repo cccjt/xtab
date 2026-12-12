@@ -188,18 +188,16 @@ function store(options: { builtins?: any[]; installed?: any[]; mine?: any[]; com
 
 const code = '// ==UserScript==\n// @name 头部天气\n// @description 从头部读取名称\n// ==/UserScript==\nroot.textContent="天气";'
 
-it('保存前后的桌面试用都关联同一插件，本机草稿提交后同步实例标识', async () => {
+it('保存草稿不改动桌面，本机草稿提交后同步实例标识', async () => {
   const ui = store()
   await ui.boot()
   ui.byText('创建插件')!.props.onClick()
-  await ui.byText('在桌面中试用')!.props.onClick()
-  await ui.settle()
   await ui.byText('保存')!.props.onClick()
   await ui.settle()
-  await ui.byText('在桌面中试用')!.props.onClick()
-  await ui.settle()
-  expect(ui.groups).toHaveLength(2)
-  expect(ui.groups.every((item) => item.config.pluginId === 'p1')).toBe(true)
+  expect(ui.calls.some((call) => call.action === 'save')).toBe(true)
+  // 编辑器不再提供「在桌面中试用」，保存只写插件记录，不往桌面加实例。
+  expect(ui.byText('在桌面中试用')).toBeUndefined()
+  expect(ui.groups).toHaveLength(0)
 
   const local = {
     id: 'local-own',

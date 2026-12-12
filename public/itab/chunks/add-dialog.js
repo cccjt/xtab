@@ -121,7 +121,6 @@ export default {setup(){
   });
  }
  const editorItem=ref(null),publishedInfo=ref(null);
- const trialIds=new Set();
  const upload=ref(null),uploadPlugin=ref(null);
  let previewTimer,specTimer,copyTimer;
 
@@ -373,7 +372,7 @@ export default {setup(){
 
  /** 初始化创建或编辑草稿，兼容没有分类和推荐尺寸头部的旧脚本。 */
  function openCreate(item){
-  measure();mode.value='create';error.value='';stopDebug();trialIds.clear();
+  measure();mode.value='create';error.value='';stopDebug();
   if(item){
    const code=item.config?.sourceScript||SCRIPT_EXAMPLE;
    let metadata={name:item.name||'自定义组件',description:item.description||''};
@@ -429,7 +428,7 @@ export default {setup(){
    const plugin=result.plugin,previous=publishedInfo.value;
    publishedInfo.value={...plugin};
    // 离线保存远端插件产生独立副本，不迁走其他已安装实例；只迁移本机到账号的关联。
-   relinkInstalled(result.previousLocalId||(previous?.local&&!plugin.local&&previous.id!==plugin.id?previous.id:null),plugin,true);
+   relinkInstalled(result.previousLocalId||(previous?.local&&!plugin.local&&previous.id!==plugin.id?previous.id:null),plugin);
    if(editorItem.value)await writeBack(metadata,plugin);
    await Promise.all([loadCommunity(),loadMine()]);
    savedNotice(plugin,publish);
@@ -442,28 +441,9 @@ export default {setup(){
   toast(publish?(plugin.local?'已保存为本机草稿，尚未提交；请登录并联网后重试':status===2?'已提交待审核':status===1?'已发布到市场':'已保存为未发布草稿'):(plugin.local?'已保存到本地':'草稿已保存'),publish&&plugin.local?'warning':'ok');
  }
  /** 本机草稿提交为账号插件后同步桌面关联，避免同一插件在列表中重复出现。 */
- function relinkInstalled(previousId,plugin,includeTrials=false){
-  const visit=items=>{for(const item of items||[]){if(item.type==='folder')visit(item.children);else if(item.component==='xtabScript'&&((previousId&&item.config?.pluginId===previousId)||(includeTrials&&!item.config?.pluginId&&trialIds.has(item.id)))){item.config.pluginId=plugin.id;item.config.pluginVersion=plugin.version;}}};
+ function relinkInstalled(previousId,plugin){
+  const visit=items=>{for(const item of items||[]){if(item.type==='folder')visit(item.children);else if(item.component==='xtabScript'&&previousId&&item.config?.pluginId===previousId){item.config.pluginId=plugin.id;item.config.pluginVersion=plugin.version;}}};
   for(const group of groups.value||[])visit(group.children);
-  if(includeTrials)trialIds.clear();
- }
-
- /** 试用只添加到桌面，不写入插件商城。 */
- async function tryOnDesktop(){
-  if(busy.value)return;busy.value=true;error.value='';
-  try{
-   completeEditorHeader();const metadata=scriptMetadata(source.value);
-   const parsed=readSizeInput(form.value);
-   if(!parsed)throw Error('推荐尺寸请填写 1-9 之间的宽和高');
-   form.value.size=parsed;measure();
-   const range=currentBounds(),fit=fitLayout(parseSize(parsed),range,range.max);
-   const plugin=publishedInfo.value,data={type:'component',component:'xtabScript',customIcon:true,name:metadata.name,description:metadata.description,size:fit.h+'x'+fit.w,config:{sourceScript:source.value,scriptEnabled:true,scriptStorage:{},scriptData:{},...(plugin?{pluginId:plugin.id,pluginVersion:plugin.version}:{})}};
-   await addData(data);
-   // 同一编辑会话先试用后保存时，把这些实例关联到新草稿，避免重复自建条目。
-   if(!plugin&&data.id)trialIds.add(data.id);
-   toast('已添加到桌面');
-  }catch(reason){error.value=reason?.message||'添加失败';}
-  finally{busy.value=false;}
  }
 
  /** 选择 zip 包后解析 manifest 与入口脚本，所有校验都在本机完成。 */
@@ -732,10 +712,6 @@ function sizeInputs(state){
       h('div',{class:'xtab-preview-stage'},[
        previewError.value?h('div',{class:'xtab-preview-message is-error'},[h('strong',null,'预览暂不可用'),h('span',null,previewError.value)]):null,
        preview.value?h('div',{ref:previewBox,class:'xtab-create-frame',style:previewLayout.value.width?previewLayout.value:{width:parseSize(previewSize.value).w*UNIT*1.7+'px',height:parseSize(previewSize.value).h*UNIT*1.7+'px',maxWidth:'100%'}},[h(ScriptWidget,{ref:previewHost,key:'draft-preview',data:preview.value,preview:true,debug:!!debugSession,onDebug:debugReceiver(preview.value.id)})]):!previewError.value?h('div',{class:'xtab-preview-message'},[icon('play',22),h('span',null,'正在运行预览…')]):null,
-      ]),
-      h('div',{class:'xtab-preview-foot'},[
-       h('button',{class:'xtab-store-ghost xtab-store-full',type:'button',disabled:busy.value,onClick:tryOnDesktop},[icon('play',14),'在桌面中试用']),
-       h('p',null,'预览使用真实沙箱，拖拽右下角可调整卡片尺寸。'),
       ]),
      ]),
     ]),

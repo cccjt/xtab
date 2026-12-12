@@ -202,7 +202,6 @@
 .xtab-store-primary{display:inline-flex;align-items:center;justify-content:center;gap:5px;border:0;background:linear-gradient(135deg,#3aa4ff,#1878f0);color:#fff;box-shadow:0 5px 14px rgba(24,144,255,.28),inset 0 1px 0 rgba(255,255,255,.28)}
 .xtab-store-primary:hover{filter:brightness(1.06);box-shadow:0 7px 18px rgba(24,144,255,.36)}
 .xtab-store-primary:disabled{opacity:1;background:#9db6cd;box-shadow:none;color:#fff}
-.xtab-store-ghost.xtab-store-full{display:inline-flex;width:100%}
 .xtab-library-note,.xtab-safe-note{display:flex;align-items:flex-start;gap:7px;margin:14px 0 0;padding:9px 12px;border-radius:10px;background:rgba(20,40,70,.04);font-size:11.5px;line-height:17px;color:#6f7f93}
 .dark .xtab-library-note,.dark .xtab-safe-note{background:#ffffff08;color:#9aabc2}
 .xtab-library-note svg,.xtab-safe-note svg{flex:none;margin-top:1px}
@@ -328,9 +327,6 @@
 .dark .xtab-preview-stage{background:#1b2433}
 .xtab-create-frame{position:relative;flex:none;overflow:hidden;border-radius:14px;resize:both;box-shadow:0 8px 22px rgba(22,45,76,.16)}
 .xtab-create-frame>.xtab-script-widget{width:100%;height:100%}
-.xtab-preview-foot{display:flex;flex-direction:column;gap:6px;padding:10px 12px 12px;flex:none}
-.xtab-preview-foot button{height:30px;border-radius:15px;font-size:11.5px}
-.xtab-preview-foot p{margin:0;font-size:10px;line-height:15px;color:#8b99ab;text-align:center}
 .xtab-preview-message{display:flex;flex-direction:column;align-items:center;gap:6px;color:#7c8ba1;font-size:11.5px;text-align:center;max-width:90%}
 .xtab-preview-message.is-error{color:#b5342b;position:absolute;left:12px;right:12px;bottom:10px;background:#fff2f0;border-radius:8px;padding:6px 8px;font-size:10.5px}
 .dark .xtab-preview-message.is-error{background:#3a1d1d;color:#ffb4aa}
