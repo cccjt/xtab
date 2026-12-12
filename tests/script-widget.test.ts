@@ -115,6 +115,18 @@ it('初始数据先复制成普通 JSON 再交给沙箱，桌面响应式代理�
   expect(fs.readFileSync('native/script-widget.js', 'utf8')).toContain('initialData:jsonValue(props.data.config.scriptData||{})')
 })
 
+it('脚本详情提供全屏按钮并适配手机全屏，运行页暴露共享账号函数', () => {
+  const widget = fs.readFileSync('native/script-widget.js', 'utf8')
+  expect(widget).toContain('is-fullscreen')
+  expect(widget).toContain('xtab-script-detail-full')
+  const runner = fs.readFileSync('native/script-runner.js', 'utf8')
+  expect(runner).toContain("GM_user:()=>request('user')")
+  expect(runner).toContain("GM_openAccount:()=>request('account')")
+  const css = fs.readFileSync('native/component-library.css', 'utf8')
+  expect(css).toContain('.xtab-script-surface.is-detail.is-fullscreen')
+  expect(css).toContain('.xtab-script-detail-actions .xtab-script-detail-full{display:none}')
+})
+
 it('沙箱维持独立来源，不允许直接访问扩展权限', () => {
   const manifest = JSON.parse(fs.readFileSync('public/manifest.json', 'utf8'))
   expect(manifest.sandbox.pages).toEqual(['sandbox/widget.html'])

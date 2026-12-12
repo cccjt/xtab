@@ -98,10 +98,25 @@ export function createScriptHost({component,runId,preview=false,initialStorage={
    for(const host of hosts)if(host!==hostApi)void host.check();
   }
  }
- async function handle(id,name,params={}){
-  if(!alive)throw named('AbortError','组件已停止');
-  if(name==='storage')return storage(params);
-  if(name==='detail')return onDetail(params.view);
+/** 桌面侧栏共享的账号资料：只返回展示字段，不暴露令牌、手机号和内部角色。 */
+function sharedUser(){
+ try{
+  const raw=globalThis.localStorage?.getItem('userInfo');if(!raw)return null;
+  const value=JSON.parse(raw);if(!value||typeof value._id!=='string'||!value._id)return null;
+  return {
+   id:value._id.slice(0,64),
+   name:String(value.nickname||'云创未来用户').slice(0,40),
+   avatar:typeof value.avatar==='string'&&/^data:image\//.test(value.avatar)?value.avatar.slice(0,300000):'',
+  };
+ }catch{return null}
+}
+
+async function handle(id,name,params={}){
+ if(!alive)throw named('AbortError','组件已停止');
+ if(name==='storage')return storage(params);
+ if(name==='user')return sharedUser();
+ if(name==='account'){window.__XTAB_OPEN?.('account');return;}
+ if(name==='detail')return onDetail(params.view);
   if(name==='fetch'){
    const requestKey=networkPrefix+id;network.add(requestKey);
    try{return await call('scriptFetch',{...params,requestKey});}finally{network.delete(requestKey);}

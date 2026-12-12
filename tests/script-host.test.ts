@@ -72,6 +72,7 @@ function setup() {
   return {
     host,
     window,
+    ctx,
     values,
     schedules,
     call,
@@ -415,4 +416,25 @@ it('排队的自身写入失败时不能吞掉同键真实远端变化', async (
     { key: 'first', remote: false },
     { key: 'second', remote: true },
   ])
+})
+
+it('账号资料与备忘录共用登录态，只返回展示字段并可打开账号面板', async () => {
+  const s = setup(),
+    host = s.host()
+  expect(await host.api.handle('user', 'user', {})).toBeNull()
+  ;(s.ctx as any).localStorage = {
+    getItem: (key: string) =>
+      key === 'userInfo'
+        ? JSON.stringify({ _id: 'u-1', nickname: '云创用户', avatar: 'data:image/svg+xml,%3Csvg%3E', token: 'secret' })
+        : null,
+  }
+  expect(await host.api.handle('user', 'user', {})).toEqual({
+    id: 'u-1',
+    name: '云创用户',
+    avatar: 'data:image/svg+xml,%3Csvg%3E',
+  })
+  const opened: string[] = []
+  ;(s.window as any).__XTAB_OPEN = (panel: string) => opened.push(panel)
+  await host.api.handle('account', 'account', {})
+  expect(opened).toEqual(['account'])
 })

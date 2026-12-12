@@ -99,4 +99,4 @@ button.onclick=async()=>{button.disabled=true;try{await GM_cloudStorage.setItem(
 void initialize();`;
 // 构建时由开发文档生成，编辑器与公开文档共用唯一规范。
 export const SCRIPT_DOC_URL='https://www.ycwlsoft.com/products/xtab-widget-doc';
-export const SCRIPT_AI_PROMPT=`帮我开发 xTab 自定义组件，开发文档地址是：${SCRIPT_DOC_URL}\n注意：未登录用户脚本只保存在当前浏览器，已登录用户会保存在云端。组件已在桌面时，优先让 AI 调试桌面卡片（desktop.attach），编辑器预览不能代替桌面运行。`;
+export const SCRIPT_AI_PROMPT=`帮我开发 xTab 自定义组件，开发文档地址是：${SCRIPT_DOC_URL}\n注意：未登录用户脚本只保存在当前浏览器，已登录用户会保存在云端。组件已在桌面时，优先让 AI 调试桌面卡片（desktop.attach），编辑器预览不能代替桌面运行。需要账号信息时用 GM_user()，未登录可调用 GM_openAccount()。`;

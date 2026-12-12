@@ -8,7 +8,7 @@ import WidgetMoveHandle from './widget-move-handle.js?v=v1118';
 /** dialog 顶层提升显示区域而不搬动 iframe，详情与卡片始终共用一个文档。 */
 export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Function},setup(props,context){
  const expose=context?.expose;
- const anchor=ref(),hovered=ref(false),frame=ref(),dialog=ref(),revision=ref(0),error=ref(''),view=ref('card'),metadata=ref({name:'脚本组件'}),running=ref(props.data.config.scriptEnabled!==false);
+ const anchor=ref(),hovered=ref(false),frame=ref(),dialog=ref(),revision=ref(0),error=ref(''),view=ref('card'),fullscreen=ref(false),metadata=ref({name:'脚本组件'}),running=ref(props.data.config.scriptEnabled!==false);
  let run=crypto.randomUUID(),host,previousFocus,restarting=false,restartQueued=false,stopping,disposedReply,cleanupTimer,activeWindow,destroying=false,debugSink=null,overrideSource='',unregisterCard=null;
  const post=value=>frame.value?.contentWindow?.postMessage({run,...value},'*');
  // 预览调试回传编辑器；桌面卡片只在调试会话连接后回传，正常使用不采集日志。
@@ -19,6 +19,7 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
   if(!['card','detail'].includes(target))throw Error('视图无效');if(view.value===target)return;
   const element=dialog.value;if(!element)throw Error('组件尚未就绪');
   const previous=view.value;
+  if(target==='card')fullscreen.value=false;
   try{
    if(target==='detail'){previousFocus=document.activeElement;element.close();element.showModal();}
    else{element.close();element.show();}
@@ -41,7 +42,7 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
   do{
    restartQueued=false;await stop();if(destroying)break;
    if(dialog.value?.open&&view.value==='detail'){dialog.value.close();dialog.value.show();}
-   view.value='card';run=crypto.randomUUID();stopping=null;activeWindow=null;error.value='';running.value=props.data.config.scriptEnabled!==false;revision.value++;
+   view.value='card';fullscreen.value=false;run=crypto.randomUUID();stopping=null;activeWindow=null;error.value='';running.value=props.data.config.scriptEnabled!==false;revision.value++;
   }while(restartQueued);
   restarting=false;
  }
@@ -89,11 +90,20 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
  watch(()=>[props.data.config.sourceScript,props.data.config.scriptEnabled],restart);window.addEventListener('message',receive);
  window.addEventListener('xtab:dispose-scripts',stopForImport);
  unmounted(()=>{destroying=true;unregisterCard?.();window.removeEventListener('xtab:dispose-scripts',stopForImport);if(dialog.value?.open)dialog.value.close();void stop().finally(()=>window.removeEventListener('message',receive));});
+ // 详情全屏按钮的四角图标；展开和收起共用同一套路径。
+ function fullscreenIcon(){
+  return h('svg',{viewBox:'0 0 16 16',width:16,height:16,'aria-hidden':'true',fill:'none',stroke:'currentColor','stroke-width':1.6,'stroke-linecap':'round','stroke-linejoin':'round'},[
+   h('path',{d:fullscreen.value?'M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4':'M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4'}),
+  ]);
+ }
  return ()=>{const node=h('section',{ref:anchor,class:['xtab-script-widget',props.preview?'is-preview':''],onMouseenter:()=>hovered.value=true,onMouseleave:()=>hovered.value=false,onClick:event=>event.stopPropagation()},[
   !props.preview&&view.value==='card'?h(WidgetMoveHandle,{anchor:()=>anchor.value,hovered:hovered.value}):null,
-  !running.value?h('div',{class:'xtab-script-paused'},'脚本已暂停'):h('dialog',{ref:dialog,open:true,class:['xtab-script-surface',view.value==='detail'?'is-detail':''], 'aria-label':metadata.value.name,
+  !running.value?h('div',{class:'xtab-script-paused'},'脚本已暂停'):h('dialog',{ref:dialog,open:true,class:['xtab-script-surface',view.value==='detail'?'is-detail':'',fullscreen.value?'is-fullscreen':''], 'aria-label':metadata.value.name,
    onCancel:event=>{event.preventDefault();void changeView('card');},onClick:event=>{if(event.target===dialog.value&&view.value==='detail'){const rect=dialog.value.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)void changeView('card');}}},[
-    h('header',{class:'xtab-script-detail-header',style:{display:view.value==='detail'?'flex':'none'}},[h('strong',null,metadata.value.name),h('button',{'data-close-detail':'',type:'button','aria-label':'关闭详情',onClick:()=>void changeView('card')},'×')]),
+    h('header',{class:'xtab-script-detail-header',style:{display:view.value==='detail'?'flex':'none'}},[h('strong',null,metadata.value.name),h('div',{class:'xtab-script-detail-actions'},[
+     h('button',{class:'xtab-script-detail-full',type:'button','aria-label':fullscreen.value?'退出全屏':'全屏','aria-pressed':fullscreen.value?'true':'false',title:fullscreen.value?'退出全屏':'全屏',onClick:()=>{fullscreen.value=!fullscreen.value;}},[fullscreenIcon()]),
+     h('button',{'data-close-detail':'',type:'button','aria-label':'关闭详情',onClick:()=>void changeView('card')},'×'),
+    ])]),
     h('iframe',{key:revision.value,ref:frame,src:'/sandbox/widget.html',sandbox:'allow-scripts',referrerpolicy:'no-referrer',title:metadata.value.name,allow:"camera 'none'; microphone 'none'; geolocation 'none'",onLoad:initialize}),
     error.value?h('div',{class:'xtab-script-error',role:'alert'},[h('strong',null,'脚本运行出错'),h('span',null,error.value),h('button',{type:'button',onClick:()=>error.value=''},'关闭提示')]):null,
    ]),

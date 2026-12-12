@@ -21,6 +21,13 @@
 .xtab-script-detail-header button{flex:none;width:32px;height:32px;border:0;border-radius:8px;background:#8882;color:inherit;font-size:24px;line-height:1;cursor:pointer}
 .xtab-script-detail-header button:focus-visible{outline:2px solid var(--primary-color,#1890ff);outline-offset:2px}
 .xtab-script-surface.is-detail>.xtab-script-error{inset:49px 0 0}
+.xtab-script-detail-actions{display:flex;align-items:center;gap:4px;flex:none}
+.xtab-script-detail-actions button{display:grid;place-items:center}
+.xtab-script-surface.is-detail.is-fullscreen{width:100vw;height:100dvh;max-width:none;max-height:none;border-radius:0}
+@media(max-width:720px){
+ .xtab-script-surface.is-detail{width:100%;height:100dvh;max-width:none;max-height:none;border-radius:0}
+ .xtab-script-detail-actions .xtab-script-detail-full{display:none}
+}
 /* 共享群组选择器仍由网址图标弹窗使用。 */
 .xtab-group-select{display:flex;align-items:center;gap:5px;font-size:12px;white-space:nowrap}
 .xtab-group-select select{padding:3px 22px 3px 9px;border-radius:14px;border:0;background:var(--add-card);color:inherit;font-size:12px;max-width:100px}
