@@ -571,7 +571,7 @@ watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.valu
   return h('div',{class:'xtab-size-switch',onClick:event=>event.stopPropagation()},sizeOptions(item).map(value=>h('button',{type:'button',class:{'is-active':value===size},'data-rec':value===item.size?'true':undefined,'aria-label':sizeLabel(value),onClick:event=>{event.stopPropagation();chosenSize.value={...chosenSize.value,[item.id]:value};}},sizeLabel(value))));
  }
 
- /** 作者身份和四种审核状态单独成行，长状态文案不挤占名称与尺寸切换。 */
+ /** 作者身份和审核状态共用标记，列表卡片固定在预览区左上角。 */
  function ownerBadges(item){const state=publication(item);return item.owned?h('div',{class:'xtab-owner-state'},[h('span',{class:'xtab-owned-label'},'我创建的'),h('span',{class:['xtab-publication','is-'+state.kind]},state.label)]):null;}
 
  /** 商城和我的插件使用同一张预览卡，管理页补充实例数量与卸载入口。 */
@@ -579,11 +579,11 @@ watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.valu
   const entry=installedMap.value.get(item.id);
   return h('article',{class:library?'xtab-store-card xtab-lib-card':'xtab-store-card',key:item.id,tabindex:0,onClick:()=>void openDetail(item),onKeydown:event=>{if(event.key==='Enter'&&event.target===event.currentTarget)void openDetail(item);}},[
    h('div',{class:'xtab-store-art'},[
+    ownerBadges(item),
     h('div',{class:'xtab-tile',style:tileStyle(sizeOf(item))},[tileContent(item,sizeOf(item))]),
    ]),
    h('div',{class:'xtab-card-body'},[
     h('div',{class:'xtab-store-name'},[h('h3',null,item.name),sizeSwitch(item)]),
-    ownerBadges(item),
     h('p',{class:'xtab-store-desc'},item.description),
     h('div',{class:'xtab-store-meta'},[
      h('span',{class:'rec'},'推荐 '+sizeLabel(item.size)),

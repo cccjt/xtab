@@ -139,9 +139,10 @@
 .xtab-store-meta>span{display:inline-flex;align-items:center;gap:2px;white-space:nowrap}
 .xtab-store-meta .rec{padding:1px 6px;border-radius:6px;background:#eaf4ff;color:#1476d4}
 .dark .xtab-store-meta .rec{background:#17304b;color:#8cc3ff}
-.xtab-store-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px 12px;border-top:1px solid rgba(20,40,70,.05);margin-top:auto}
+/* 操作按钮紧邻排列，作者信息独立靠左，不再把编辑和安装分散。 */
+.xtab-store-foot{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:10px 14px 12px;border-top:1px solid rgba(20,40,70,.05);margin-top:auto}
 .dark .xtab-store-foot{border-top-color:#ffffff0a}
-.xtab-store-author{display:inline-flex;align-items:center;gap:6px;min-width:0;font-size:11.5px;color:#69798d;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xtab-store-author{display:inline-flex;align-items:center;gap:6px;min-width:0;margin-right:auto;font-size:11.5px;color:#69798d;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dark .xtab-store-author{color:#9aabc2}
 .xtab-store-author i{display:grid;place-items:center;flex:none;width:21px;height:21px;border-radius:50%;background:#e5effa;color:#3473ad;font-style:normal;font-size:10px}
 .dark .xtab-store-author i{background:#22344c;color:#9fc7ef}
@@ -171,9 +172,10 @@
 .xtab-view-head p{margin:4px 0 0;font-size:12px;color:#7c8ba1}
 /* 两个列表共用卡片结构，管理页仅扩展操作按钮。 */
 .xtab-owned-section{margin-bottom:26px}
-.xtab-lib-card .xtab-store-foot>button{flex:1}
 .xtab-store-foot>.xtab-store-soft,.xtab-store-foot>.xtab-store-ghost{height:27px;padding:0 12px;border-radius:8px;font-size:11px}
 .xtab-owner-state{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:3px 0}
+/* 状态覆盖在预览左上角，不占用标题与简介之间的空间。 */
+.xtab-store-art>.xtab-owner-state{position:absolute;top:10px;left:12px;z-index:2;max-width:calc(100% - 24px);margin:0}
 .xtab-owned-label,.xtab-publication{display:inline-flex;padding:2px 7px;border-radius:6px;font-size:10px;line-height:16px;white-space:nowrap}
 .xtab-owned-label{background:#eaf4ff;color:#1476d4}
 .xtab-publication.is-draft{background:#eef1f5;color:#66758a}
