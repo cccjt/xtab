@@ -127,13 +127,15 @@ export default {setup(){
 
  const spec=ref({open:false,left:0,top:0,width:420,maxHeight:420}),copied=ref(false);
  const debugStatus=ref({status:'closed'}),previewHost=ref(),previewBox=ref(),previewLayout=ref({});let debugSession=null,debugEverConnected=false,previewRequest=0,sourceVersion=0;
+ // 调试已连接时关闭只把弹窗收成右下角迷你窗，草稿、预览与本机调试会话全部保留。
+ const minimized=ref(false);
  let codeInput=null,codeScrollbars=null;
  // 编辑区挂载时创建覆盖滚动条，误关弹窗时释放，恢复后重新绑定。
  function bindCodeInput(node){if(node===codeInput)return;codeScrollbars?.destroy();codeInput=node;codeScrollbars=node?attachCodeScrollbars(node):null;}
  watch(source,async()=>{await nextTick();codeScrollbars?.update();});
 
  // 误关仅隐藏编辑器；取消、保存或切换编辑目标才销毁会话。
- function stopDebug(){previewRequest++;debugSession?.stop();debugSession=null;dialogIcon.keepAlive=false;}
+ function stopDebug(){previewRequest++;debugSession?.stop();debugSession=null;dialogIcon.keepAlive=false;minimized.value=false;}
  // 父组件保留本实例接收本机命令，旧会话回调不能访问新草稿。
  function startDebug(){if(debugSession)return;debugEverConnected=false;debugStatus.value={status:'waiting'};const session=createDebugSession({onCommand:(command,signal)=>debugCommand(command,signal,session),onState:value=>{if(debugSession===session)updateDebugStatus(value);}});debugSession=session;dialogIcon.keepAlive=true;session.start();}
  /** 只在连接状态跨越时通知；等待重试与重复握手不刷新提醒。 */
@@ -164,9 +166,11 @@ export default {setup(){
   const valid=()=>!signal.aborted&&debugSession===session&&mode.value==='create';
   if(!valid())throw Error('调试会话已结束，请重新复制帮助中的会话参数');
   const params=command.params||{};
-  if(command.method==='status')return {editorOpen:dialogIcon.visible,kind:'script',version:sourceVersion,preview:dialogIcon.visible?previewHost.value?.status?.()||null:null,error:error.value};
+  // 最小化只是界面形态：编辑器、预览与草稿仍在运行，命令照常执行且不主动恢复窗口。
+  const open=dialogIcon.visible||minimized.value;
+  if(command.method==='status')return {editorOpen:open,kind:'script',version:sourceVersion,preview:open?previewHost.value?.status?.()||null:null,error:error.value};
   if(!['editor.open','source.get','source.set','run','stop','view','resize'].includes(command.method))throw Error('不支持的调试方法');
-  if(command.method!=='stop'&&!dialogIcon.visible){dialogIcon.visible=true;await nextTick();if(!valid()||!dialogIcon.visible)throw Error('调试会话已结束');}
+  if(command.method!=='stop'&&!open){dialogIcon.visible=true;await nextTick();if(!valid()||!dialogIcon.visible)throw Error('调试会话已结束');}
   if(command.method==='editor.open')return {editorOpen:true};
   if(command.method==='source.get')return {code:source.value,version:sourceVersion};
   if(command.method==='source.set'){
@@ -334,8 +338,25 @@ export default {setup(){
   }
  }
 
- /** 关闭和取消：保留草稿但立即停止预览，用户明确完成时才销毁调试会话。 */
- function dismiss(){previewRequest++;dialogIcon.visible=false;preview.value=null;spec.value={...spec.value,open:false};shareOpen.value=false;importOpen.value=false;copied.value=false;sortMenuOpen.value=false;clearTimeout(specTimer);clearTimeout(copyTimer);clearTimeout(previewTimer);if(previousFocus?.isConnected)previousFocus.focus();}
+ /** 关闭和取消：调试已连接时只最小化，否则保留草稿但立即停止预览。 */
+ function dismiss(){
+  if(mode.value==='create'&&debugStatus.value.status==='connected'){minimize();return;}
+  previewRequest++;dialogIcon.visible=false;preview.value=null;spec.value={...spec.value,open:false};shareOpen.value=false;importOpen.value=false;copied.value=false;sortMenuOpen.value=false;clearTimeout(specTimer);clearTimeout(copyTimer);clearTimeout(previewTimer);if(previousFocus?.isConnected)previousFocus.focus();
+ }
+ /** 最小化：只收起浮层，草稿、预览与调试会话都保留，AI 仍可继续同步源码并运行预览。 */
+ function minimize(){
+  minimized.value=true;dialogIcon.visible=false;
+  spec.value={...spec.value,open:false};shareOpen.value=false;importOpen.value=false;copied.value=false;sortMenuOpen.value=false;
+  clearTimeout(specTimer);clearTimeout(copyTimer);clearTimeout(previewTimer);
+  document.body.style.overflow=bodyOverflow;
+  toast('当前 AI 正在编辑插件，已最小化到右下角，点击可恢复');
+ }
+ /** 恢复完整编辑窗口：重新打开浮层（由可见性观察统一锁定滚动），焦点回到弹窗。 */
+ function restore(){
+  if(!minimized.value)return;
+  minimized.value=false;dialogIcon.visible=true;
+  void nextTick(()=>dialog.value?.focus());
+ }
  function close(){stopDebug();dismiss();}
 
  function schedulePreview(){clearTimeout(previewTimer);previewTimer=setTimeout(()=>{void runPreview();},550);}
@@ -515,8 +536,9 @@ export default {setup(){
 
  // 关闭时取消预览；重新打开先按入口决定页面，普通入口固定回到商城。
  watch(()=>dialogIcon.visible,async visible=>{
-  if(!visible){previewRequest++;preview.value=null;spec.value={...spec.value,open:false};document.body.style.overflow=bodyOverflow;return;}
-  bodyOverflow=document.body.style.overflow;document.body.style.overflow='hidden';previousFocus=document.activeElement;
+  // 最小化只收起浮层：草稿、预览与调试会话保持，等迷你窗或外部入口恢复。
+  if(!visible){if(minimized.value)return;previewRequest++;preview.value=null;spec.value={...spec.value,open:false};document.body.style.overflow=bodyOverflow;return;}
+  minimized.value=false;bodyOverflow=document.body.style.overflow;document.body.style.overflow='hidden';previousFocus=document.activeElement;
   if(!debugSession||mode.value!=='create'||dialogIcon.data){
    stopDebug();const data=dialogIcon.data;dialogIcon.data=null;
    if(data?.mode==='icon'){mode.value='icon';editorItem.value=data.editIcon||null;}
@@ -537,9 +559,9 @@ export default {setup(){
 // 分享和导入弹窗打开时收起提示词浮层，避免两个浮层互相遮挡。
 watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.value={...spec.value,open:false};});
 
- // 编辑器禁止 Esc 关闭；商城、详情与我的插件允许 Esc 返回或关闭。
+ // 编辑器禁止 Esc 关闭；商城、详情与我的插件允许 Esc 返回或关闭；最小化时不接管键盘。
  function keyboard(event){
-  if(mode.value==='icon'||!dialogIcon.visible)return;
+  if(mode.value==='icon'||!dialogIcon.visible||minimized.value)return;
   if(event.key==='Escape'){
    if(sortMenuOpen.value){event.preventDefault();event.stopPropagation();sortMenuOpen.value=false;sortButton.value?.focus();return;}
    if(shareOpen.value||importOpen.value){event.preventDefault();shareOpen.value=false;importOpen.value=false;return;}
@@ -867,9 +889,21 @@ function sizeInputs(state){
 
  function alertBar(){return error.value?h('div',{class:'xtab-store-alert',role:'alert'},[icon('shield',14),h('span',null,error.value),h('button',{type:'button','aria-label':'关闭提示',onClick:()=>error.value=''},[icon('close',13)])]):null;}
 
- // 弹窗沿用原版磨砂壁纸，商城自己控制顶部、内容与底栏三段。
- return ()=>dialogIcon.visible?(mode.value==='icon'?h(UrlIconDialog,{item:editorItem.value,onClose:close}):h(Teleport,{to:'body'},[
-  h('div',{class:'xtab-library-overlay xtab-store-overlay',onClick:event=>{if(event.target===event.currentTarget&&mode.value!=='create')dismiss();}},[
+ /** 顶部短暂提示；最小化时也用它说明当前状态。 */
+ function toastNode(){return notice.value?h('div',{class:['xtab-store-toast',notice.value.kind],role:'status'},notice.value.text):null;}
+
+ /** 右下角迷你窗：显示插件名与 AI 编辑状态，点击（或回车、空格）恢复完整编辑窗口。 */
+ function miniDock(){
+  const name=(form.value.name||'').trim()||'未命名插件';
+  return h('div',{class:'xtab-store-mini',role:'button',tabindex:0,'aria-label':'AI 正在编辑插件，点击恢复编辑窗口',onClick:restore,onKeydown:event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();restore();}}},[
+   h('span',{class:'xtab-store-mini-icon','aria-hidden':'true'},[icon('edit',16)]),
+   h('div',{class:'xtab-store-mini-info'},[h('strong',null,name),h('small',null,'AI 正在编辑插件'),h('span',null,'点击恢复编辑窗口')]),
+  ]);
+ }
+
+ // 弹窗沿用原版磨砂壁纸，商城自己控制顶部、内容与底栏三段；最小化时只留下迷你窗。
+ return ()=>(dialogIcon.visible||minimized.value)?(mode.value==='icon'?h(UrlIconDialog,{item:editorItem.value,onClose:close}):h(Teleport,{to:'body'},[
+  h('div',{class:['xtab-library-overlay','xtab-store-overlay',minimized.value?'is-minimized':''],onClick:event=>{if(event.target===event.currentTarget&&mode.value!=='create')dismiss();}},[
    h('section',{ref:dialog,class:['xtab-library','xtab-store-dialog',full.value?'is-fullscreen':''],role:'dialog','aria-modal':'true','aria-label':title.value[0],tabindex:-1},[
     h('header',{class:'xtab-store-head'},[
      mode.value==='store'?null:h('button',{class:'xtab-icon-btn xtab-store-back',type:'button',title:'返回','aria-label':'返回',onClick:back},[icon('back',18)]),
@@ -882,7 +916,8 @@ function sizeInputs(state){
     footer(),
    ]),
   ]),
+  minimized.value?miniDock():null,
   helpPopover(),shareModal(),importModal(),
-  notice.value?h('div',{class:['xtab-store-toast',notice.value.kind],role:'status'},notice.value.text):null,
+  toastNode(),
  ])):null;
 }};

@@ -683,6 +683,60 @@ it('调试会话在创建页连接，返回商城即停止且旧命令失效', a
   await expect(session.onCommand({ method: 'run' }, new AbortController().signal)).rejects.toThrow()
 })
 
+it('调试已连接时关闭只最小化到右下角，点击迷你窗恢复且不中断调试', async () => {
+  const ui = store()
+  await ui.boot()
+  ui.byText('创建插件')!.props.onClick()
+  await nextTick()
+  const session = ui.sessions[0]
+  session.onState({ status: 'connected', message: 'WebSocket' })
+  ui.byAria('关闭插件商城')!.props.onClick()
+  expect(ui.context.dialogIcon.visible).toBe(false)
+  expect(ui.byClass('xtab-store-toast')!.children).toBe('当前 AI 正在编辑插件，已最小化到右下角，点击可恢复')
+  expect(ui.byClass('xtab-library-overlay xtab-store-overlay is-minimized')).toBeDefined()
+  expect(ui.textOf(ui.byClass('xtab-store-mini')!.children)).toContain('AI 正在编辑插件')
+  // 断开连接和继续同步源码都不自动恢复窗口，调试会话保持可用。
+  session.onState({ status: 'waiting', message: 'Failed to fetch' })
+  await session.onCommand({ method: 'source.set', params: { code } }, new AbortController().signal)
+  expect(ui.byClass('xtab-store-mini')).toBeDefined()
+  expect(ui.nodes().find((node) => node.type === 'textarea')!.props.value).toBe(code)
+  ui.byClass('xtab-store-mini')!.props.onClick()
+  await ui.settle()
+  expect(ui.context.dialogIcon.visible).toBe(true)
+  expect(ui.byClass('xtab-store-mini')).toBeUndefined()
+  expect(ui.byClass('xtab-library-overlay xtab-store-overlay is-minimized')).toBeUndefined()
+  expect(session.active).toBe(true)
+})
+
+it('最小化期间右键编辑其它插件会恢复窗口并切换编辑目标', async () => {
+  const otherCode = code.replace('天气', '另一个组件')
+  const other = { id: 'other', name: '另一个组件', component: 'xtabScript', config: { sourceScript: otherCode } }
+  const ui = store({ installed: [other] })
+  await ui.boot()
+  ui.byText('创建插件')!.props.onClick()
+  await nextTick()
+  ui.sessions[0].onState({ status: 'connected', message: 'WebSocket' })
+  ui.byAria('关闭插件商城')!.props.onClick()
+  await ui.settle()
+  expect(ui.byClass('xtab-store-mini')).toBeDefined()
+  ui.context.dialogIcon.data = { editCustom: other }
+  ui.context.dialogIcon.visible = true
+  await ui.settle()
+  expect(ui.context.dialogIcon.visible).toBe(true)
+  expect(ui.byClass('xtab-store-mini')).toBeUndefined()
+  expect(ui.nodes().find((node) => node.type === 'textarea')!.props.value).toContain('另一个组件')
+})
+
+it('调试未连接时关闭仍然直接关闭弹窗', async () => {
+  const ui = store()
+  await ui.boot()
+  ui.byText('创建插件')!.props.onClick()
+  await nextTick()
+  ui.byAria('关闭插件商城')!.props.onClick()
+  expect(ui.context.dialogIcon.visible).toBe(false)
+  expect(ui.byClass('xtab-store-mini')).toBeUndefined()
+})
+
 it('网址图标仍由独立弹窗处理', async () => {
   const ui = store()
   ui.context.dialogIcon.visible = false
