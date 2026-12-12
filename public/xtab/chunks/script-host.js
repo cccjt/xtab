@@ -17,7 +17,7 @@ const errorInfo=error=>({error:String(error?.message||error),errorName:error?.na
 const named=(name,text)=>Object.assign(Error(text),{name});
 
 /** 每次沙箱运行独立持有 RPC 生命周期，共享宿主调度器而不共享脚本函数。 */
-export function createScriptHost({component,runId,preview=false,initialStorage={},send,onDetail,onError,call=service,onPage,onRoute,user}){
+export function createScriptHost({component,runId,preview=false,initialStorage={},send,onDetail,onError,call=service,onPage,onRoute,user,readFile}){
  let alive=true,sequence=0,local=widgetStorage(initialStorage),checking=false,checkAgain=false,writing=0,writeQueue=Promise.resolve();
  const tasks=new Map(),loads=new Map(),network=new Set(),subscriptions=new Set(),snapshots=new Map(),subscriptionVersions=new Map(),reconnects=new Set(),pendingWrites=new Set();
  const prefix=preview?'preview:'+component+':'+runId+':':'desktop:'+component+':';
@@ -119,6 +119,8 @@ async function handle(id,name,params={}){
  if(name==='detail')return onDetail(params.view);
  if(name==='page'){if(typeof onPage!=='function')throw Error('当前环境不支持组件页面');return onPage(params);}
  if(name==='route'){if(typeof onRoute!=='function')throw Error('当前环境不支持页面路由');return onRoute(params);}
+ // 插件包资源按相对路径读取；缓存缺失时由宿主给出明确错误。
+ if(name==='file'){if(typeof readFile!=='function')throw Error('当前组件没有资源包');return readFile(params);}
   if(name==='fetch'){
    const requestKey=networkPrefix+id;network.add(requestKey);
    try{return await call('scriptFetch',{...params,requestKey});}finally{network.delete(requestKey);}

@@ -3,8 +3,10 @@ import './plugin-page.css'
 import { isExtension, request, requestWidget } from './bridge'
 import { scriptNetwork } from './script-network'
 import { scriptScheduleStore } from './script-schedule-store'
+import { fetchPluginRuntime } from './plugin-package-service'
 import { avatarImageUrl } from './avatar-url'
 import { createScriptHost, type ScriptHost } from '../native/script-host.js'
+import { readPluginFile, resolvePluginSource } from '../native/plugin-package-store.js'
 import { scriptMessage, scriptMetadata, scriptPageCapable, websiteUrl } from '../native/script-model.js'
 import {
   decodeShare,
@@ -24,6 +26,9 @@ interface ScriptConfig {
   scriptData?: Record<string, unknown>
   scriptUid?: string
   pluginId?: string
+  pluginVersion?: string
+  pluginPackage?: boolean
+  pluginOpenSource?: boolean
   builtinTemplate?: string
 }
 interface ScriptItem {
@@ -44,6 +49,10 @@ let host: ScriptHost | undefined
 let frame: HTMLIFrameElement | undefined
 let currentRoute = ''
 let sharedPayload = ''
+let packageKey = ''
+let packageExpected = false
+let packageVersion = ''
+let packageOpenSource = true
 const run = crypto.randomUUID()
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -224,6 +233,11 @@ async function main() {
     instanceId = item.id || ''
     initialData = config.scriptData || {}
     initialStorage = config.scriptStorage || {}
+    // 独立页与桌面共用缓存键：市场组件用 pluginId，本机组件用 scriptUid。
+    packageKey = config.pluginId || config.scriptUid || uid
+    packageExpected = config.pluginPackage === true
+    packageVersion = config.pluginVersion || ''
+    packageOpenSource = config.pluginOpenSource !== false
     if (config.scriptEnabled === false) {
       renderPaused(shared?.name || item.name || '组件')
       return
@@ -320,16 +334,33 @@ function render(shared: ShareComponent | undefined) {
 }
 
 /** 首次加载时创建宿主；卡片与页面共用同一份组件存储命名空间。 */
-function initialize(event: Event) {
+async function initialize(event: Event) {
   if (!frame || event.target !== frame || host) return
   const target = frame.contentWindow
   if (!target) return
+  // 市场组件首次在独立页打开时补齐运行包；失败仍用现有源码继续。
+  if (packageExpected && !sharedPayload && /^[A-Za-z0-9_-]{8,40}$/.test(packageKey)) {
+    try {
+      await fetchPluginRuntime(packageKey, packageVersion, packageOpenSource)
+    } catch {
+      /* 离线或网络失败时保留桌面已保存的源码 */
+    }
+  }
+  let code = source
+  if (packageKey) {
+    try {
+      code = (await resolvePluginSource(packageKey, source)).code
+    } catch {
+      /* 没有缓存包时按原源码运行 */
+    }
+  }
   const component = sharedPayload ? 'tmp-' + uid : instanceId || uid
   host = createScriptHost({
     component: /^[A-Za-z0-9_-]{1,64}$/.test(component) ? component : 'tmp-' + uid,
     runId: run,
     preview: false,
     initialStorage,
+    readFile: (params) => readPluginFile(packageKey, String(params?.path || ''), params?.mode),
     send: (value) => target.postMessage({ run, ...value }, '*'),
     onDetail: () => undefined,
     onPage: routeAction,
@@ -348,7 +379,7 @@ function initialize(event: Event) {
     {
       run,
       type: 'xtab-script:init',
-      code: source,
+      code,
       metadata,
       preview: false,
       debug: false,
@@ -462,6 +493,13 @@ async function addSharedComponent() {
     if (service === 'scriptStorage') return requestWidget({ type: 'widgetService', key: stateKey, service, params })
     if (service === 'scriptFetch') return scriptNetwork(params)
     if (service === 'scriptSchedule') return scriptScheduleStore(params)
+    // 独立页同样可以按需下载并解密插件运行包，离线读取仍交给本机缓存。
+    if (service === 'pluginPackage') {
+      const id = typeof params.id === 'string' ? params.id.trim() : ''
+      if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) throw Error('插件标识无效')
+      if (params.action !== 'runtime') throw Error('不支持此插件包操作')
+      return fetchPluginRuntime(id, typeof params.version === 'string' ? params.version : '', params.openSource !== false)
+    }
     throw Error('不支持此组件服务')
   }
 ;(window as unknown as { __XTAB_OPEN?: (panel: string) => void }).__XTAB_OPEN = (panel) => openDesktop(panel ? '#' + panel : '')

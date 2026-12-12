@@ -12,7 +12,8 @@ import {decodeShare,encodeShare,newScriptUid,pageHash,shareLink as buildShareLin
 import {createDebugSession,scriptDebugPrompt} from './script-debug.js';
 import {attachCodeScrollbars} from './code-scrollbars.js';
 import {javascriptTokens} from './script-highlight.js';
-import {readPluginPackage} from './plugin-package.js';
+import {readPluginPackage,sha256Hex} from './plugin-package.js';
+import {savePluginPackage,deletePluginPackage} from './plugin-package-store.js';
 import {installDesktopDebug} from './script-desktop-debug.js';
 
 // 插件商城是添加组件的唯一入口：内置组件与社区插件使用同一套卡片、详情和尺寸切换。
@@ -103,7 +104,7 @@ export default {setup(){
  const source=ref(SCRIPT_EXAMPLE),preview=ref(null),previewError=ref(''),previewSize=ref('1x1');
  // 配色只依赖源码，其他表单和预览变化复用缓存。
  const highlighted=computed(()=>javascriptTokens(source.value));
- const form=ref({name:'',description:'',category:'效率',size:'1x2',sizeW:'2',sizeH:'1'});
+ const form=ref({name:'',description:'',category:'效率',size:'1x2',sizeW:'2',sizeH:'1',openSource:true});
  let updatingHeader=false;
  /** 源码输入（含调试器）立即更新表单；未闭合头部暂保留表单，不改写正在输入的源码。 */
  function readEditorHeader(){
@@ -126,6 +127,21 @@ export default {setup(){
  }
  /** 文本和分类输入共用同一回写入口。 */
  function updateFormField(key,value){form.value[key]=value;writeEditorHeader({[key]:value});}
+ /** 开源状态可随时切换：已保存到服务端的插件立即写入，不进入审核。 */
+ function toggleOpenSource(value){
+  form.value.openSource=value;
+  if(upload.value)upload.value.openSource=value;
+  const target=mode.value==='upload'?uploadPlugin.value:publishedInfo.value,id=target?.id||'';
+  if(!id||target?.local)return;
+  busy.value=true;
+  void service('visibility',{id,openSource:value}).then(result=>{
+   if(result?.plugin){
+    if(mode.value==='upload')uploadPlugin.value={...uploadPlugin.value,...result.plugin};
+    else publishedInfo.value={...publishedInfo.value,...result.plugin};
+   }
+   toast(value?'已设为开源，其他人可以查看源码和下载 zip':'已设为闭源，其他人只能使用');
+  }).catch(reason=>{form.value.openSource=!value;if(upload.value)upload.value.openSource=!value;error.value=reason?.message||'切换开源状态失败';}).finally(()=>{busy.value=false;});
+ }
  /** 提交或试用旧脚本时补齐可选配置，输入过程中不主动重写文本或移动光标。 */
  function completeEditorHeader(){
   const fields=scriptHeaderFields(source.value);if(!fields)return;
@@ -227,7 +243,7 @@ export default {setup(){
  function toast(text,kind='ok'){notice.value={text,kind};clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>{notice.value=null;},2200);}
 
  // 公开目录与当前作者的私有草稿合并；同一插件优先采用作者记录的源码及审核状态。
- const builtinItems=computed(()=>BUILTINS.map(item=>({...item,builtin:item.id,author:'xTab 官方',version:'1.0.0',installs:0,rating:0,updatedAt:'',published:true,official:true})));
+ const builtinItems=computed(()=>BUILTINS.map(item=>({...item,builtin:item.id,author:'xTab 官方',version:'1.0.0',installs:0,rating:0,updatedAt:'',published:true,official:true,openSource:true,hasPackage:false,packageSize:0})));
  const storeItems=computed(()=>{
   const plugins=new Map(community.value.map(item=>[item.id,{...item,builtin:''}]));
   for(const item of ownedItems.value)plugins.set(item.id,item);
@@ -277,7 +293,7 @@ export default {setup(){
  // 我创建的包含已保存草稿和未关联市场的桌面脚本，不因卸载桌面实例而隐藏作者草稿。
  const ownedItems=computed(()=>[
   ...mine.value.map(item=>({...item,builtin:'',owned:true})),
-  ...installedItems.value.filter(entry=>entry.custom).map(entry=>({id:entry.key,name:entry.name,description:entry.description,category:scriptHeaderFields(entry.source)?.category||'工具',author:'我',version:entry.version,size:entry.size,installs:0,rating:0,published:false,status:0,updatedAt:'',source:entry.source,builtin:'',owned:true,desktop:entry.desktop})),
+  ...installedItems.value.filter(entry=>entry.custom).map(entry=>({id:entry.key,name:entry.name,description:entry.description,category:scriptHeaderFields(entry.source)?.category||'工具',author:'我',version:entry.version,size:entry.size,installs:0,rating:0,published:false,status:0,updatedAt:'',source:entry.source,builtin:'',owned:true,openSource:entry.desktop?.config?.pluginOpenSource!==false,hasPackage:!!entry.desktop?.config?.pluginPackage,packageSize:0,desktop:entry.desktop})),
  ]);
  const libraryCount=computed(()=>new Set([...installedKeys.value,...ownedItems.value.map(item=>item.id)]).size);
 
@@ -285,6 +301,8 @@ export default {setup(){
  const detailCode=computed(()=>{
   const item=current.value;if(!item)return '';
   if(item.builtin)return builtinCode(item);
+  // 闭源只提供运行预览，不在代码面板返回任何源码文本。
+  if(item.openSource===false)return '';
   return item.source||'';
  });
  const title=computed(()=>mode.value==='library'?['我的插件','管理我创建的插件、已安装组件与本地数据']:mode.value==='detail'?['插件详情',`${current.value?.name||''} · ${current.value?.category||''}`]:mode.value==='create'?['创建插件','从一段脚本开始，或打包 zip 插件包']:mode.value==='upload'?['上传插件包','支持 zip 包与单文件脚本']:['插件商城','发现好用的新标签页插件']);
@@ -341,14 +359,20 @@ export default {setup(){
   if(webBlocked(item)){openExtension();return;}
   busy.value=true;error.value='';
   try{
-   let text=item.source;
-   if(!text&&!item.builtin){const result=await service('detail',{id:item.id});text=result.plugin?.source;if(!text)throw Error('插件代码不可用');}
+   let text=item.source,runtime=null;
+   // 市场组件按服务端运行包安装：闭源源码不在详情中返回，开源包也需要整包缓存资源。
+   const market=!item.builtin&&!item.shared&&item.local!==true&&/^[A-Za-z0-9_-]{8,40}$/.test(String(item.id||''));
+   if(market&&(item.hasPackage||!text)){
+    try{runtime=await ensureRuntime(item);}catch(reason){if(!text)throw reason;}
+    if(runtime?.source)text=runtime.source;
+   }
+   if(!text&&!item.builtin)throw Error('插件代码不可用');
    measure();
    const range=layoutBounds(null,capacity.value),size=fitLayout(parseSize(item.size),range,capacity.value);
    let data;
    // 分享链接导入的组件没有市场 ID，只保留唯一 ID 与源码本身。
    if(item.builtin)data=createBuiltin(item.builtin);
-   else{const metadata=scriptMetadata(text),shared=item.shared===true;data={type:'component',component:'xtabScript',customIcon:true,name:metadata.name,description:metadata.description,size:size.h+'x'+size.w,config:{sourceScript:text,scriptEnabled:true,scriptStorage:{},scriptData:{},scriptUid:item.scriptUid||newScriptUid(),...(shared?{}:{pluginId:item.id,pluginVersion:item.version})}};}
+   else{const metadata=scriptMetadata(text),shared=item.shared===true;data={type:'component',component:'xtabScript',customIcon:true,name:metadata.name,description:metadata.description,size:size.h+'x'+size.w,config:{sourceScript:text,scriptEnabled:true,scriptStorage:{},scriptData:{},scriptUid:item.scriptUid||newScriptUid(),pluginPackage:!!item.hasPackage,pluginOpenSource:item.openSource!==false,...(shared?{}:{pluginId:item.id,pluginVersion:item.version})}};}
    data.size=size.h+'x'+size.w;
    const group=await addData(data);
    if(!item.builtin&&!item.shared){
@@ -360,6 +384,11 @@ export default {setup(){
    toast('已添加到「'+group.name+'」');
   }catch(reason){error.value=reason?.message||'添加到桌面失败';}
   finally{busy.value=false;}
+ }
+ /** 通过宿主读取市场运行包；闭源由宿主解密并缓存，源码只在内存用于安装。 */
+ async function ensureRuntime(item){
+  if(typeof window.__XTAB_SERVICE!=='function')throw Error('插件服务暂不可用，请刷新后重试');
+  return window.__XTAB_SERVICE('pluginPackage',{action:'runtime',id:item.id,version:item.version||'',openSource:item.openSource!==false});
  }
 
  /** 卸载时移除桌面上的全部同类实例，本地数据仍保留在脚本存储里。 */
@@ -398,7 +427,12 @@ export default {setup(){
   detailFrom.value=from||(mode.value==='library'?'library':'store');
   current.value={...item};mode.value='detail';error.value='';
   if(!item.builtin&&!item.source){
-   try{const result=await service('detail',{id:item.id});current.value={...item,...result.plugin};}
+   try{
+    const market=item.local!==true&&/^[A-Za-z0-9_-]{8,40}$/.test(String(item.id||''));
+    // 闭源详情不返回源码；预览所需代码从运行时包在内存中获取，不进入代码面板。
+    if(market&&item.openSource===false){const runtime=await ensureRuntime(item);current.value={...current.value,previewSource:runtime?.source||''};}
+    else{const result=await service('detail',{id:item.id});current.value={...item,...result.plugin};}
+   }
    catch(reason){error.value=reason?.message||'插件详情加载失败';}
   }
  }
@@ -444,7 +478,7 @@ export default {setup(){
    let metadata={name:item.name||'自定义组件',description:item.description||''};
    try{metadata={...metadata,...scriptMetadata(code)};}catch{/* 保留桌面元信息 */}
    const fields=scriptHeaderFields(code)||{},size=fields.size||item.size||'1x2';
-   form.value={name:metadata.name,description:metadata.description,category:fields.category||item.category||'效率',size,...sizeFields(size)};
+   form.value={name:metadata.name,description:metadata.description,category:fields.category||item.category||'效率',size,...sizeFields(size),openSource:item.openSource!==false&&item.config?.pluginOpenSource!==false};
    // 旧脚本进入编辑器时补齐表单配置，已有头部参数优先于桌面缩放尺寸。
    source.value=updateScriptHeader(code,{name:metadata.name,description:metadata.description,category:form.value.category,size,...fields});editorItem.value=item;
    const id=item.config?.pluginId||'',known=id?mine.value.find(plugin=>plugin.id===id):null;
@@ -455,7 +489,7 @@ export default {setup(){
    if(id&&!known){const initial=publishedInfo.value;void loadMine().then(()=>{const found=mine.value.find(plugin=>plugin.id===id);if(found&&publishedInfo.value===initial){publishedInfo.value={...found};draftWritable=true;}});}
   }else{
    const metadata=scriptMetadata(SCRIPT_EXAMPLE);
-   form.value={name:metadata.name,description:metadata.description,category:'效率',size:'1x2',sizeW:'2',sizeH:'1'};
+   form.value={name:metadata.name,description:metadata.description,category:'效率',size:'1x2',sizeW:'2',sizeH:'1',openSource:true};
    source.value=updateScriptHeader(SCRIPT_EXAMPLE,{category:'效率',size:'1x2'});editorItem.value=null;publishedInfo.value=null;draftWritable=true;
   }
   previewSize.value=form.value.size;preview.value=null;previewError.value='';previewLayout.value={};
@@ -469,7 +503,7 @@ export default {setup(){
   measure();const range=currentBounds(),fit=fitLayout(parseSize(form.value.size),range,range.max);
   // 唯一 ID 首次保存时生成，后续编辑、发布和分享都保持同一个值。
   const uid=item.config?.scriptUid||newScriptUid();
-  Object.assign(item,{name:metadata.name,description:metadata.description,size:fit.h+'x'+fit.w,config:{...(item.config||{}),sourceScript:source.value,scriptEnabled:true,scriptUid:uid,...(plugin?{pluginId:plugin.id,pluginVersion:plugin.version}:{})}});
+  Object.assign(item,{name:metadata.name,description:metadata.description,size:fit.h+'x'+fit.w,config:{...(item.config||{}),sourceScript:source.value,scriptEnabled:true,scriptUid:uid,pluginOpenSource:form.value.openSource,...(plugin?{pluginId:plugin.id,pluginVersion:plugin.version}:{})}});
   delete item.layoutBounds;
   const {contextClick}=await import('./homeIcon-D1cK9kkC.js');
   await contextClick(fit.h+'x'+fit.w,item);
@@ -494,7 +528,7 @@ export default {setup(){
    const result=await service(publish?'publish':'save',{
     ...(publishedInfo.value?.id?{id:publishedInfo.value.id}:{}),
     ...(publishedInfo.value?.version?{version:publishedInfo.value.version}:{}),
-    name,description,category:form.value.category,size,source:source.value,
+    name,description,category:form.value.category,size,source:source.value,openSource:form.value.openSource,
    });
    const plugin=result.plugin,previous=publishedInfo.value;
    publishedInfo.value={...plugin};
@@ -539,7 +573,7 @@ export default {setup(){
   busy.value=true;
   try{
    const result=await readPluginPackage(file);
-   upload.value={file,...result,...sizeFields(result.size)};
+   upload.value={file,...result,...sizeFields(result.size),openSource:true};
   }catch(reason){upload.value=null;error.value=reason?.message||'插件包解析失败';}
   finally{busy.value=false;}
  }
@@ -555,14 +589,30 @@ export default {setup(){
    const result=await service(publish?'publish':'save',{
     ...(uploadPlugin.value?.id?{id:uploadPlugin.value.id}:{}),
     ...(uploadPlugin.value?.version?{version:uploadPlugin.value.version}:{}),
-    name:state.name,description:state.description,category:state.category,size:state.size,source:state.source,
+    name:state.name,description:state.description,category:state.category,size:state.size,source:state.source,openSource:state.openSource!==false,
    });
    const previous=uploadPlugin.value;
-   uploadPlugin.value=result.plugin;
-   const previousLocalId=result.previousLocalId||(previous?.local&&!result.plugin.local&&previous.id!==result.plugin.id?previous.id:null);
-   if(previousLocalId)relinkInstalled(previousLocalId,result.plugin);
+   let plugin=result.plugin||{};
+   uploadPlugin.value=plugin;
+   const previousLocalId=result.previousLocalId||(previous?.local&&!plugin.local&&previous.id!==plugin.id?previous.id:null);
+   if(previousLocalId)relinkInstalled(previousLocalId,plugin);
+   // 整包先落到本机缓存：作者编辑、离线预览和后续发布都不依赖网络。
+   if(state.file&&plugin.id){
+    const buffer=await state.file.arrayBuffer();
+    const digest=await sha256Hex(buffer);
+    // 本机缓存失败不影响已经保存到服务端的记录，下次安装会重新下载。
+    await savePluginPackage(plugin.id,buffer,{version:plugin.version||state.version||'',entry:state.entry||'main.js',openSource:plugin.openSource!==false,digest}).catch(()=>undefined);
+    if(previousLocalId&&previousLocalId!==plugin.id)await deletePluginPackage(previousLocalId).catch(()=>undefined);
+    // 登录且已落到服务端时同步上传 zip；入口会按已保存源码重写。
+    if(!plugin.local){
+     if(typeof window.__XTAB_SERVICE!=='function')throw Error('插件服务暂不可用，请刷新后重试');
+     const uploaded=await window.__XTAB_SERVICE('pluginPackage',{action:'upload',id:plugin.id,file:state.file});
+     plugin={...plugin,...uploaded};
+     uploadPlugin.value=plugin;
+    }
+   }
    await Promise.all([loadCommunity(),loadMine()]);
-   savedNotice(result.plugin,publish);
+   savedNotice(plugin,publish);
   }catch(reason){error.value=reason?.message||'保存失败';}
   finally{busy.value=false;}
  }
@@ -574,6 +624,17 @@ export default {setup(){
   toast(label);
  }
 
+ /** 开源组件下载原始 zip；闭源不显示入口，也不在客户端生成可分享包。 */
+ async function downloadPackage(item){
+  const target=item||current.value;if(!target)return;
+  if(target.openSource===false){error.value='闭源组件不提供 zip 下载';return;}
+  if(target.builtin||target.local||target.published!==true){error.value='只有已发布的开源组件可以下载 zip';return;}
+  try{
+   await window.__XTAB_SERVICE('pluginPackage',{action:'download',id:target.id,name:target.name||'widget'});
+   toast('zip 下载已开始');
+  }catch(reason){error.value=reason?.message||'下载插件包失败';}
+ }
+
  /** 已发布插件用市场链接；本机组件把源码压缩进链接，任何浏览器都能打开。 */
  async function openShare(target){
   const item=target||current.value;if(!item)return;
@@ -583,6 +644,8 @@ export default {setup(){
    // 只有真正发布到市场的插件才有稳定 ID；本机脚本、草稿和导入副本一律自带源码。
    const market=item.published===true&&!item.local&&!item.custom&&/^[A-Za-z0-9_-]{8,40}$/.test(marketId)&&!marketId.startsWith('script:');
    if(market){shareUrl.value='https://xtab.ycwlsoft.com/p/'+marketId;return;}
+   // 闭源自带组件无法通过链接交付源码与资源，只能发布到市场后分享安装链接。
+   if(item.openSource===false)throw Error('闭源组件不能通过链接分享，请先发布到插件市场');
    const source=item.source||item.desktop?.config?.sourceScript||'';
    if(!source)throw Error('组件源码不可用');
    const metadata=scriptMetadata(source);
@@ -596,7 +659,9 @@ export default {setup(){
  }
  /** 编辑器里的草稿直接分享当前源码，不需要先保存或发布。 */
  function shareEditor(){
-  const desktop=editorItem.value;
+  const desktop=editorItem.value,published=publishedInfo.value;
+  // 已发布组件优先分享市场安装链接，闭源也不会把源码放进 URL。
+  if(published?.published&&published.id&&!published.local)return openShare({...published,name:form.value.name,description:form.value.description,category:form.value.category,size:form.value.size,openSource:form.value.openSource});
   return openShare({
    id:'script:'+(desktop?.id||'draft'),
    custom:true,
@@ -607,6 +672,7 @@ export default {setup(){
    source:source.value,
    author:desktop?.config?.scriptAuthor||'',
    version:desktop?.config?.pluginVersion||'',
+   openSource:form.value.openSource,
    desktop,
   });
  }
@@ -707,8 +773,9 @@ watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.valu
  // 两个列表共用隔离预览，不向预览暴露桌面实例的私有存储。
  function tileContent(item,size){
   if(item?.builtin)return h(BuiltinWidget,{data:rows.get(item.builtin),preview:true,class:'xtab-tile-widget'});
-  if(!item?.source)return h('div',{class:'xtab-tile-placeholder'},[h('b',null,item?.name||'脚本组件'),h('small',null,'脚本组件')]);
-  const data={id:'market-'+item.id,name:item.name,description:item.description,type:'component',component:'xtabScript',config:{sourceScript:item.source,scriptEnabled:true,scriptStorage:{},scriptData:{}}};
+  const code=item?.source||item?.previewSource||'';
+  if(!code)return h('div',{class:'xtab-tile-placeholder'},[h('b',null,item?.name||'脚本组件'),h('small',null,item?.openSource===false?'闭源组件':'脚本组件')]);
+  const data={id:'market-'+item.id,name:item.name,description:item.description,type:'component',component:'xtabScript',config:{sourceScript:code,scriptEnabled:true,scriptStorage:{},scriptData:{},pluginId:item.id,pluginPackage:!!item.hasPackage,pluginOpenSource:item.openSource!==false}};
   return h(ScriptWidget,{data,preview:true,key:'market-'+item.id});
  }
 
@@ -809,20 +876,21 @@ watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.valu
  function libraryItem(entry){
   const known=storeItems.value.find(item=>item.id===entry.key);
   if(known)return {...known,source:known.source||entry.source};
-  return {id:entry.key,name:entry.name,description:entry.description,category:'',author:'',version:entry.version,size:entry.size,installs:0,rating:0,published:!entry.custom,updatedAt:'',builtin:entry.builtin?entry.key:'',source:entry.source||''};
+  return {id:entry.key,name:entry.name,description:entry.description,category:'',author:'',version:entry.version,size:entry.size,installs:0,rating:0,published:!entry.custom,updatedAt:'',builtin:entry.builtin?entry.key:'',source:entry.source||'',openSource:entry.openSource!==false,hasPackage:entry.hasPackage===true,packageSize:entry.packageSize||0};
  }
 
  /** 作者草稿直接进入编辑器；只有真实桌面脚本才走实例写回，避免修改虚拟对象。 */
  async function editOwned(item){
   if(item.desktop){openCreate(item.desktop);return;}
-  openCreate({name:item.name,description:item.description,category:item.category,size:item.size,config:{sourceScript:item.source,pluginId:item.id,pluginVersion:item.version}});
+  openCreate({name:item.name,description:item.description,category:item.category,size:item.size,openSource:item.openSource!==false,config:{sourceScript:item.source,pluginId:item.id,pluginVersion:item.version,saveAsDraft:true,pluginOpenSource:item.openSource!==false,pluginPackage:item.hasPackage===true}});
   editorItem.value=null;publishedInfo.value={...item};
  }
 
  function detailPage(){
   const item=current.value;
   if(!item)return null;
-  const code=detailCode.value;
+  const code=detailCode.value,open=item.openSource!==false;
+  const canDownload=open&&!item.builtin&&!item.local&&item.published===true;
   return h('div',{class:'xtab-detail-page'},[
    h('div',{class:'xtab-detail-hero'},[
     h('div',null,[h('h2',null,[item.name,webBadge(item)]),h('p',null,item.description),ownerBadges(item),webBlocked(item)?h('p',{class:'xtab-web-note'},'该插件需要安装 xTab 扩展后才能使用，网页版暂不支持网页操作能力。'):extensionOnly(item)?h('p',{class:'xtab-page-note'},'该插件会在匹配的网页上运行，安装后可通过页面右侧的浮动球查看与停用。'):null,item.owned&&publication(item).status===3&&item.reviewReason?h('p',{class:'xtab-review-reason'},'驳回原因：'+item.reviewReason):null]),
@@ -833,25 +901,35 @@ watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.valu
      item.rating?h('span',null,[icon('star',12),item.rating.toFixed(1)]):h('span',null,'暂无评分'),
      item.installs?h('span',null,formatInstalls(item.installs)+' 安装'):null,
      h('span',null,'v'+item.version),
+     item.builtin?null:h('span',null,open?'开源':'闭源'),
     ]),
    ]),
    h('div',{class:'xtab-detail-viewer'},[
     h('div',{class:'xtab-viewer-bar'},[h('span',null,'预览'),h('span',{class:'xtab-size-tag'},'推荐 '+sizeLabel(item.size))]),
     h('div',{class:'xtab-detail-stage'},[h('div',{class:'xtab-tile has-shadow',style:fitTileStyle(item.size,2)},[tileContent(item,item.size)])]),
-    h('div',{class:'xtab-detail-code'},[
-     h('div',{class:'xtab-detail-code-bar'},[h('span',null,'代码'),h('span',{class:'xtab-file-tab'},[icon('file',13),'main.js']),h('button',{class:'xtab-code-copy',type:'button',onClick:()=>void copyText(code,'代码已复制')},[icon('copy',13),'复制代码'])]),
+    open?h('div',{class:'xtab-detail-code'},[
+     h('div',{class:'xtab-detail-code-bar'},[h('span',null,'代码'),h('span',{class:'xtab-file-tab'},[icon('file',13),item.packageEntry||'main.js']),h('button',{class:'xtab-code-copy',type:'button',onClick:()=>void copyText(code,'代码已复制')},[icon('copy',13),'复制代码']),canDownload?h('button',{class:'xtab-code-copy',type:'button',onClick:()=>void downloadPackage(item)},[icon('down',13),'下载 zip']):null]),
      h('div',{class:'xtab-detail-code-body'},[h('pre',{class:'xtab-code-gutter'},code.split('\n').map((_,index)=>index+1).join('\n')),h('pre',{class:'xtab-code-text'},code)]),
-    ]),
+    ]):h('div',{class:'xtab-detail-code is-closed'},[h('div',{class:'xtab-detail-code-bar'},[h('span',null,'代码'),h('span',{class:'xtab-file-tab'},[icon('shield',13),'闭源组件'])]),h('div',{class:'xtab-closed-note'},[h('strong',null,'作者未开放源码'),h('p',null,'该组件可以正常添加到桌面使用，但不提供源码查看与 zip 下载。')])]),
    ]),
    h('div',{class:'xtab-detail-simple'},[
     h('h3',null,'介绍'),
     h('p',null,item.description+' 添加到桌面后，支持 1×1 / 2×1 / 1×2 等尺寸预览。'),
-    h('div',{class:'xtab-detail-spec'},[h('span',null,['版本 ',h('b',null,item.version)]),h('span',null,['推荐尺寸 ',h('b',null,sizeLabel(item.size))]),h('span',null,['分类 ',h('b',null,item.category||'—')]),h('span',null,['兼容 ',h('b',null,'xTab 1.1.18+')])]),
+    h('div',{class:'xtab-detail-spec'},[h('span',null,['版本 ',h('b',null,item.version)]),h('span',null,['推荐尺寸 ',h('b',null,sizeLabel(item.size))]),h('span',null,['分类 ',h('b',null,item.category||'—')]),h('span',null,['开源状态 ',h('b',null,open?'开源':'闭源')]),h('span',null,['兼容 ',h('b',null,'xTab 1.1.18+')])]),
    ]),
   ]);
  }
 
  function formField(label,node){return h('label',{class:'xtab-field'},[h('span',null,label),node]);}
+
+/** 开源开关：开源展示源码并允许下载 zip，闭源只允许使用；切换不进入审核。 */
+function openSourceField(state,onChange){
+ const open=state.openSource!==false;
+ return h('label',{class:'xtab-open-source'},[
+  h('input',{type:'checkbox',checked:open,onChange:event=>onChange(event.target.checked)}),
+  h('span',{class:'xtab-open-source-text'},[h('b',null,open?'开源组件':'闭源组件'),h('small',null,open?'其他用户可以查看源码、下载 zip':'其他用户只能使用，不能查看源码或下载 zip')]),
+ ]);
+}
 
 /** 推荐尺寸用宽、高两个输入框，中间以 × 连接；输入时同步桌面协议尺寸。 */
 function sizeInputs(state){
@@ -880,11 +958,12 @@ function sizeInputs(state){
    h('div',{class:'xtab-create-grid'},[
     h('div',{class:'xtab-create-left'},[
      h('aside',{class:'xtab-form-pane'},[
-      h('div',{class:'xtab-pane-head'},[h('h3',null,'基本信息'),h('span',null,'4 项')]),
+      h('div',{class:'xtab-pane-head'},[h('h3',null,'基本信息'),h('span',null,'5 项')]),
       formField('插件名称',h('input',{value:form.value.name,onInput:event=>updateFormField('name',event.target.value),placeholder:'例如：喝水提醒'})),
       formField('一句话简介',h('input',{value:form.value.description,onInput:event=>updateFormField('description',event.target.value),placeholder:'说明它能做什么'})),
       formField('分类',h('select',{value:form.value.category,onChange:event=>updateFormField('category',event.target.value)},[...(!CATEGORIES.includes(form.value.category)?[h('option',{value:form.value.category},form.value.category||'请选择分类')]:[]),...CATEGORIES.map(value=>h('option',{value},value))])),
       formField('推荐尺寸',sizeInputs(form.value)),
+      h('div',{class:'xtab-field'},[h('span',null,'开源状态'),openSourceField(form.value,toggleOpenSource)]),
      ]),
      h('aside',{class:'xtab-preview-pane'},[
       h('div',{class:'xtab-pane-head'},[h('h3',null,['实时预览 ',h('em',{class:'xtab-rec-hint'},'推荐 '+sizeLabel(rec))]),h('div',{class:'xtab-size-switch is-create'},options.map(value=>h('button',{type:'button',class:{'is-active':previewSize.value===value},'data-rec':value===rec?'true':undefined,onClick:()=>{previewSize.value=value;}},sizeLabel(value))))]),
@@ -928,14 +1007,14 @@ function sizeInputs(state){
    ]),
    state?h('div',{class:'xtab-file-card'},[
     h('span',{class:'xtab-file-icon'},[icon('file',20)]),
-    h('div',{class:'xtab-file-info'},[h('b',null,state.file.name),h('span',null,(state.file.size/1024/1024).toFixed(1)+' MB · '+state.files+' 个文件 · 校验通过')]),
+    h('div',{class:'xtab-file-info'},[h('b',null,state.file.name),h('span',null,(state.file.size/1024/1024).toFixed(1)+' MB · '+state.files+' 个文件'+(state.assets?.length?' · '+state.assets.length+' 个资源':'')+' · 校验通过')]),
     h('span',{class:'xtab-file-ok'},[icon('check',13),'校验通过']),
     h('button',{class:'xtab-icon-btn',type:'button',title:'移除','aria-label':'移除插件包',onClick:()=>{upload.value=null;uploadPlugin.value=null;}},[icon('close',14)]),
    ]):null,
    state?h('div',{class:'xtab-check-card'},[
     checkRow('manifest.json 可解析','名称、版本、入口均完整'),
     checkRow('入口文件存在',state.entry),
-    checkRow('资源路径安全',state.files+' 个文件，无路径穿越'),
+    checkRow('资源路径安全',state.files+' 个文件'+(state.assets?.length?'，'+state.assets.length+' 个资源可离线使用':'')+'，无路径穿越'),
     h('div',{class:'xtab-check-row warn'},[h('span',{class:'ck'},[icon('eye',13)]),h('b',null,'本地保存待确认'),h('em',null,'保存为草稿，提交审核通过后才会公开上架')]),
    ]):null,
    state?h('div',{class:'xtab-upload-form'},[
@@ -947,6 +1026,7 @@ function sizeInputs(state){
      formField('分类',h('select',{value:state.category,onChange:event=>state.category=event.target.value},CATEGORIES.map(value=>h('option',{value},value)))),
      formField('推荐尺寸',sizeInputs(state)),
     ]),
+    h('div',{class:'xtab-field'},[h('span',null,'开源状态'),openSourceField(state,toggleOpenSource)]),
    ]):null,
    mine.value.length?h('div',{class:'xtab-upload-recent'},[h('span',{class:'recent-label'},'最近上传'),...mine.value.slice(0,3).map(item=>h('span',{class:'recent-item',key:item.id},[item.name,h('em',{class:['chip',item.published?'ok':'wait']},publication(item).label)]))]):null,
   ]);
@@ -997,14 +1077,14 @@ function sizeInputs(state){
   else if(mode.value==='detail'){
    const item=current.value,desktop=item?.desktop,installed=!!item&&installedKeys.value.has(item.id);
    const next=[];
-   // 原生组件没有可分享的源码，只对自定义脚本提供链接。
-   if(!item?.builtin)next.push(h('button',{class:'xtab-store-ghost',type:'button',onClick:()=>void openShare()},[icon('link',14),'分享组件']));
+   // 原生组件没有可分享的源码，只对自定义脚本提供链接；闭源只有市场安装链接。
+   if(!item?.builtin&&(item?.openSource!==false||(item?.published&&!item?.local)))next.push(h('button',{class:'xtab-store-ghost',type:'button',onClick:()=>void openShare()},[icon('link',14),'分享组件']));
    if(installed&&desktop?.component==='xtabScript')next.push(h('button',{class:'xtab-store-ghost',type:'button',onClick:()=>openScriptPage(desktop)},'打开页面'));
    next.push(webBlocked(item)?h('button',{class:'xtab-store-primary xtab-detail-install is-locked',type:'button',onClick:openExtension},'安装扩展后可用'):h('button',{class:['xtab-store-primary','xtab-detail-install'],type:'button',disabled:busy.value||!item,onClick:()=>void toggleDesktop(item)},installed?'从桌面移除':'添加到桌面'));
    actions=next;
   }
   else if(mode.value==='create')actions=[
-   h('button',{class:'xtab-store-ghost',type:'button',disabled:busy.value,onClick:()=>void shareEditor()},[icon('link',14),'分享组件']),
+   form.value.openSource!==false||publishedInfo.value?.published?h('button',{class:'xtab-store-ghost',type:'button',disabled:busy.value,onClick:()=>void shareEditor()},[icon('link',14),'分享组件']):null,
    h('button',{class:'xtab-store-ghost',type:'button',disabled:busy.value,onClick:()=>void saveCurrent(false)},'保存'),
    h('button',{class:'xtab-store-primary',type:'button',disabled:busy.value,onClick:()=>void saveCurrent(true)},[submitLabel(publishedInfo.value),icon('arrow',13)])
   ];

@@ -59,6 +59,8 @@ for (const name of [
   'script-widget.js',
   'widget-error-boundary.js',
   'add-dialog.js',
+  'plugin-package.js',
+  'plugin-package-store.js',
   'code-scrollbars.js',
   'script-highlight.js',
   'url-icon-dialog.js',

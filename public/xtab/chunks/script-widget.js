@@ -5,6 +5,7 @@ import {createScriptHost} from './script-host.js?v=v1118';
 import {BUILTINS,LEGACY_BUILTINS} from './builtin-scripts.js?v=v1118';
 import {registerDesktopCard} from './script-desktop-debug.js?v=v1118';
 import WidgetMoveHandle from './widget-move-handle.js?v=v1118';
+import {resolvePluginSource,readPluginFile} from './plugin-package-store.js?v=v1118';
 
 // 网页版没有扩展注入能力，带匹配规则的组件只显示说明，不启动沙箱。
 const EXTENSION_INSTALL_URL='https://www.ycwlsoft.com/products/xtab';
@@ -18,7 +19,7 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
  /** 网页版只拦截带匹配规则的组件；预览与扩展内始终正常运行。 */
  function syncWebLocked(){webLocked.value=!props.preview&&!IS_EXTENSION&&scriptPageCapable(props.data.config.sourceScript);}
  syncWebLocked();
- let run=crypto.randomUUID(),host,previousFocus,restarting=false,restartQueued=false,stopping,disposedReply,cleanupTimer,activeWindow,destroying=false,debugSink=null,overrideSource='',unregisterCard=null;
+ let run=crypto.randomUUID(),host,previousFocus,restarting=false,restartQueued=false,stopping,disposedReply,cleanupTimer,activeWindow,destroying=false,debugSink=null,overrideSource='',unregisterCard=null,initializing=false;
  const post=value=>frame.value?.contentWindow?.postMessage({run,...value},'*');
  // 预览调试回传编辑器；桌面卡片只在调试会话连接后回传，正常使用不采集日志。
  const debugEvent=value=>{if(destroying)return;if(props.preview&&props.debug)props.onDebug?.({...value,run});debugSink?.({...value,run});};
@@ -57,18 +58,32 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
   }while(restartQueued);
   restarting=false;
  }
- function initialize(event){
-  if(webLocked.value||destroying||restarting||stopping||host||!running.value||event?.target&&event.target!==frame.value)return;activeWindow=frame.value?.contentWindow;
-  try{const source=overrideSource||props.data.config.sourceScript;
+ async function initialize(event){
+  if(webLocked.value||destroying||restarting||stopping||host||initializing||!running.value||event?.target&&event.target!==frame.value)return;activeWindow=frame.value?.contentWindow;
+  const currentRun=run,target=activeWindow;
+  initializing=true;
+  try{let source=overrideSource||props.data.config.sourceScript;
    // 仅识别项目交付过且逐字未改的内置模板，保留无法转换为原生组件的历史业务数据。
    const normalize=text=>typeof text==='string'?text.replace(/\r\n/g,'\n'):text;
    const legacy=[...BUILTINS,...LEGACY_BUILTINS].find(item=>item.id===props.data.config.builtinTemplate&&normalize(item.source)===normalize(source));
+   // 市场组件若声明带资源包，首次运行按需下载并缓存；失败仍用源码继续，资源通过 GM_readFile 报错。
+   if(!legacy&&props.data.config.pluginPackage&&!props.preview&&typeof window.__XTAB_SERVICE==='function'){
+    try{
+     const id=props.data.config.pluginId||'';
+     if(id){const runtime=await window.__XTAB_SERVICE('pluginPackage',{action:'runtime',id,version:props.data.config.pluginVersion||'',openSource:props.data.config.pluginOpenSource!==false});if(runtime?.source)source=runtime.source;}
+    }catch{/* 包下载失败不阻塞组件，源码仍可运行 */}
+   }
+   // 相对路径资源在运行前内联为本机数据；开发者源码保持原始相对路径不变。
+   const packageKey=props.data.config.pluginId||props.data.config.scriptUid||'';
+   if(packageKey&&typeof resolvePluginSource==='function'){
+    try{const resolved=await resolvePluginSource(packageKey,source);source=resolved.code;}catch{/* 资源缓存缺失时使用原源码 */}
+   }
+   if(run!==currentRun||destroying||stopping||restarting||!running.value)return;
    const code=legacy?source:scriptSource(source);metadata.value=legacy?{name:props.data.name||legacy.name,description:legacy.description||legacy.name}:scriptMetadata(code);
-   const currentRun=run,target=activeWindow;
-   host=createScriptHost({component:props.data.id,runId:run,preview:!!props.preview,initialStorage:props.data.config.scriptStorage||{},send:value=>{if(run===currentRun)target?.postMessage({run:currentRun,...value},'*');},onDetail:changeView,onPage:params=>{const action=params?.action;if(action==='open'||action==='set'){openPage(params.route||'');return;}throw Error('页面操作无效');},onRoute:params=>{const action=params?.action;if(action==='get')return '';if(action==='set'){openPage(params.route||'');return;}throw Error('页面路由操作无效');},onError:reason=>{if(run===currentRun){error.value=String(reason?.message||reason);debugEvent({type:'error',message:error.value});}}});
+   host=createScriptHost({component:props.data.id,runId:run,preview:!!props.preview,initialStorage:props.data.config.scriptStorage||{},readFile:params=>readPluginFile(packageKey,params?.path,params?.mode),send:value=>{if(run===currentRun)target?.postMessage({run:currentRun,...value},'*');},onDetail:changeView,onPage:params=>{const action=params?.action;if(action==='open'||action==='set'){openPage(params.route||'');return;}throw Error('页面操作无效');},onRoute:params=>{const action=params?.action;if(action==='get')return '';if(action==='set'){openPage(params.route||'');return;}throw Error('页面路由操作无效');},onError:reason=>{if(run===currentRun){error.value=String(reason?.message||reason);debugEvent({type:'error',message:error.value});}}});
    // 桌面配置中的 scriptData 会被 Vue 包装成响应式代理，postMessage 前先复制成普通 JSON。
    post({type:'xtab-script:init',code,metadata:metadata.value,preview:!!props.preview,debug:!!props.debug||!!debugSink,legacyBuiltin:!!legacy,initialData:jsonValue(props.data.config.scriptData||{})});
-  }catch(reason){error.value=String(reason?.message||reason);debugEvent({type:'error',message:error.value,stack:reason?.stack});}
+  }catch(reason){error.value=String(reason?.message||reason);debugEvent({type:'error',message:error.value,stack:reason?.stack});}finally{initializing=false;}
  }
  function receive(event){
   if(!scriptMessage(event,activeWindow||frame.value?.contentWindow,run))return;const {type,value}=event.data;

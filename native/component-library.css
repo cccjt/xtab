@@ -329,6 +329,25 @@
 .dark .xtab-field input:focus,.dark .xtab-field input:focus-visible,.dark .xtab-field select:focus,.dark .xtab-field select:focus-visible{border-color:#ffffff12}
 .xtab-field option{background:#fff;color:#182b45}
 .dark .xtab-field option{background:#1b2433;color:#e5edf8}
+/* 开源开关：勾选后展示源码与下载入口，取消后只允许使用。 */
+.xtab-open-source{display:flex;align-items:flex-start;gap:9px;padding:10px 12px;border-radius:10px;border:1px solid rgba(20,40,70,.08);background:rgba(255,255,255,.55);cursor:pointer}
+.dark .xtab-open-source{border-color:#ffffff12;background:#ffffff08}
+.xtab-open-source input{width:15px;height:15px;margin:2px 0 0;accent-color:#2f6fed;flex:none;cursor:pointer}
+.xtab-open-source-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.xtab-open-source-text b{font-size:12px;color:#25344a;font-weight:600}
+.xtab-open-source-text small{font-size:11px;line-height:1.5;color:#7b8a9e}
+.dark .xtab-open-source-text b{color:#e5edf8}
+.dark .xtab-open-source-text small{color:#93a4ba}
+/* 闭源详情不渲染代码正文，只说明当前状态。 */
+.xtab-detail-code.is-closed{background:#f6f8fb;color:#4a5a70;border-color:rgba(20,40,70,.08)}
+.xtab-detail-code.is-closed .xtab-detail-code-bar{background:#eef2f8;color:#5f7088;border-bottom-color:rgba(20,40,70,.06)}
+.xtab-closed-note{display:flex;flex-direction:column;gap:6px;padding:22px 18px;text-align:left}
+.xtab-closed-note strong{font-size:13px;color:#25344a}
+.xtab-closed-note p{margin:0;font-size:12px;line-height:1.6;color:#7b8a9e}
+.dark .xtab-detail-code.is-closed{background:#1b212a;color:#aebccd;border-color:#ffffff12}
+.dark .xtab-detail-code.is-closed .xtab-detail-code-bar{background:#202630;color:#93a4ba;border-bottom-color:#ffffff08}
+.dark .xtab-closed-note strong{color:#e5edf8}
+.dark .xtab-closed-note p{color:#93a4ba}
 /* 推荐尺寸：宽、高两个输入框并排，中间以 × 连接。 */
 .xtab-size-pair{display:flex;align-items:center;gap:6px}
 .xtab-size-pair input{flex:1;min-width:0;width:auto;text-align:center;padding:0 4px}

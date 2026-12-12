@@ -116,3 +116,24 @@ it('保存和发布把匹配规则算成 extensionOnly 一起提交，非法规�
     pluginService({ params: { action: 'save', ...draft, source: pageSource.replace('https://a.test/*', 'https://a.test') } }),
   ).rejects.toThrow('@match 格式无效')
 })
+
+it('开源状态缺省为开源，保存时随内容提交，闭源记录保留可见性字段', async () => {
+  state.set('session', { token: 'token', profile: {} })
+  vi.mocked(api).mockResolvedValue({ ...row, id: 'p1', openSource: false })
+  const saved = (await pluginService({ params: { action: 'save', ...draft, openSource: false } })) as any
+  expect(saved.plugin).toMatchObject({ openSource: false, hasPackage: false, packageSize: 0 })
+  expect(vi.mocked(api).mock.calls[0]?.[2]).toMatchObject({ openSource: false })
+  // 旧接口没有 openSource 时按开源展示，避免历史组件突然全部闭源。
+  vi.mocked(api).mockResolvedValue({ list: [{ ...row, id: 'legacy' }] })
+  const legacy = (await pluginService({ params: { action: 'mine' } })) as any
+  expect(legacy.list[0]).toMatchObject({ openSource: true, hasPackage: false })
+})
+
+it('切换开源状态走独立接口，不进入保存/发布流程', async () => {
+  state.set('session', { token: 'token', profile: {} })
+  vi.mocked(api).mockResolvedValue({ ...row, id: 'p1', openSource: true })
+  const result = (await pluginService({ params: { action: 'visibility', id: 'p1', openSource: true } })) as any
+  expect(result.plugin.openSource).toBe(true)
+  expect(vi.mocked(api).mock.calls[0]?.[0]).toBe('/xtab/plugin/visibility')
+  expect(vi.mocked(api).mock.calls[0]?.[2]).toEqual({ id: 'p1', openSource: true })
+})

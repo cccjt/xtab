@@ -293,6 +293,7 @@ for (const name of [
   'script-scheduler.js',
   'add-dialog.js',
   'plugin-package.js',
+  'plugin-package-store.js',
   'url-icon-dialog.js',
   'url-icon-image.js',
   'builtin-scripts.js',

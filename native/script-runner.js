@@ -54,8 +54,20 @@
   });
  }
  // 先在浏览器中编码正文，FormData 的 boundary 与 Content-Type 使用浏览器生成值。
+ function localFilePath(value){const text=String(value||'').trim();return /^[a-z][a-z0-9+.-]*:/i.test(text)?'':text.replace(/^\.\//,'')}
+ async function localFileBytes(path){const base64=await request('file',{path,mode:'base64'});const binary=atob(base64),bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);return bytes}
+ // 相对路径直接读取本机插件包；HTTP/HTTPS 地址仍走宿主网络代理。
+ function localResponse(bytes,url){
+  const headers=Object.freeze({'content-type':''});
+  return Object.freeze({status:200,statusText:'OK',ok:true,url,redirected:false,type:'basic',headers,
+   text:async()=>new TextDecoder().decode(bytes),json:async()=>JSON.parse(new TextDecoder().decode(bytes)),
+   arrayBuffer:async()=>bytes.slice().buffer,blob:async()=>new Blob([bytes]),
+   base64:async()=>{let result='';for(let i=0;i<bytes.length;i+=8192)result+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(result);}});
+ }
  async function gmFetch(url,options={}){
   if(options.signal?.aborted)throw named('AbortError','请求已取消');
+  const local=localFilePath(url);
+  if(local){if((options.method||'GET').toUpperCase()!=='GET')throw Error('相对路径资源只支持 GET');return localResponse(await localFileBytes(local),local);}
   const timeout=options.timeout??0;if(!Number.isFinite(timeout)||timeout<0)throw Error('超时必须是非负毫秒数');
   const req=new Request(url,{...options,credentials:options.credentials??'omit'});
   if(!/^https?:/.test(req.url))throw Error('只支持 HTTP/HTTPS 地址');
@@ -91,9 +103,11 @@
   polls.set(options.key,entry);entry.ready=request('poll',{action:'register',taskId,key:options.key,interval:options.interval,retryInterval:options.retryInterval??options.interval});entry.ready.catch(error=>{if(!entry.stopped)report(error);});return entry.handle;
  }
  async function loadLibrary(url){
-  const href=new URL(url).href;if(libraries.has(href))return libraries.get(href);
+  const local=localFilePath(url);
+  const href=local?'file:'+local:new URL(url).href;
+  if(libraries.has(href))return libraries.get(href);
   let executing=false;
-  const task=(async()=>{const response=await gmFetch(href);if(!response.ok)throw Error('在线库下载失败：HTTP '+response.status);const source=await response.text();if(!source.trim())throw Error('在线库内容为空');if(disposed)throw abort();executing=true;(0,eval)(source+'\n//# sourceURL='+href.replace(/[\r\n]/g,''));})();
+  const task=(async()=>{const source=local?await request('file',{path:local,mode:'text'}):await gmFetch(href).then(response=>{if(!response.ok)throw Error('在线库下载失败：HTTP '+response.status);return response.text();});if(!source.trim())throw Error('在线库内容为空');if(disposed)throw abort();executing=true;(0,eval)(source+'\n//# sourceURL='+href.replace(/[\r\n]/g,''));})();
   libraries.set(href,task);try{await task;}catch(error){if(!executing)libraries.delete(href);throw error;}
  }
  // 销毁顺序固定；通知结束前允许清理逻辑取消注册，拒绝启动新异步工作。
@@ -142,6 +156,8 @@
    if(disposed)return;
    const info=Object.freeze({name:metadata.name,description:metadata.description,preview:!!message.preview,get view(){return view;},get route(){return route;},data:clone(message.initialData||{})});
    const api={root:document.getElementById('root'),GM_info:info,GM_addStyle(css){const node=document.createElement('style');node.textContent=String(css);document.head.append(node);return node;},GM_storage:storage('local'),GM_cloudStorage:storage('cloud'),GM_fetch:gmFetch,GM_loadLibrary:loadLibrary,GM_poll:poll,
+    // 插件包资源统一按相对路径读取，返回 data 地址、文本或 base64；离线时由宿主本机缓存响应。
+    GM_readFile(path,options={}){const mode=['text','base64','dataurl'].includes(options?.mode)?options.mode:'dataurl';return request('file',{path:String(path),mode});},
     GM_openDetail:()=>request('detail',{view:'detail'}).then(()=>undefined),GM_closeDetail:()=>request('detail',{view:'card'}).then(()=>undefined),GM_user:()=>request('user'),GM_openAccount:()=>request('account'),
     // 卡片里调用会打开独立标签页；独立页里调用会保留当前标签页切换路由。
     GM_openPage:value=>request('page',{action:'open',route:pageRoute(value)}).then(()=>undefined),

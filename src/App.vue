@@ -17,6 +17,7 @@ import { createScriptWriteBarrier } from './script-write-barrier'
 import { desktopChanged, stable } from './notes-sync'
 import { watchStore } from './storage'
 import { scriptNetwork, disposeScriptNetwork } from './script-network'
+import { downloadPluginPackage, fetchPluginRuntime, uploadPluginPackage } from './plugin-package-service'
 import { renderWebsiteIcon, disposeWebsiteIconRenders } from './website-icon-client'
 import { scriptScheduleStore } from './script-schedule-store'
 import { readRuntimeConfig, ensureDefaultConfig, type RuntimeConfig } from './init-config'
@@ -276,6 +277,24 @@ function mountAccount() {
   }
   accountTarget.value = target
 }
+/** 插件包运行/上传/下载：上传包含 File，必须走宿主直连而非后台 JSON 通道。 */
+async function pluginPackageCommand(params: Record<string, any>): Promise<unknown> {
+  const action = params?.action
+  const id = typeof params?.id === 'string' ? params.id.trim() : ''
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) throw Error('插件标识无效')
+  if (action === 'runtime')
+    return fetchPluginRuntime(id, typeof params.version === 'string' ? params.version : '', params.openSource !== false)
+  if (action === 'upload') {
+    if (!(params.file instanceof Blob)) throw Error('插件包读取失败')
+    return uploadPluginPackage(id, params.file)
+  }
+  if (action === 'download') {
+    await downloadPluginPackage(id, typeof params.name === 'string' ? params.name : '')
+    return { id, downloaded: true }
+  }
+  throw Error('不支持的插件包操作')
+}
+
 /** 只信任当前同源 iframe 的消息，认证凭据不会通过此通道传递。 */
 function receive(event: MessageEvent) {
   if (event.source !== frame.value?.contentWindow || event.origin !== location.origin) return
@@ -327,7 +346,9 @@ function receive(event: MessageEvent) {
                 ? wallpaperCache(state.value.key, data.params ?? {})
                 : data.service === 'defaults'
                   ? ensureDefaultConfig().then((config) => config.desktop)
-                  : requestWidget({ type: 'widgetService', key: state.value.key, service: data.service, params: data.params })
+                  : data.service === 'pluginPackage'
+                    ? pluginPackageCommand(data.params ?? {})
+                    : requestWidget({ type: 'widgetService', key: state.value.key, service: data.service, params: data.params })
     // 跨 iframe 版本保留在途写入，避免后台迟到写入覆盖随后导入的备份。
     if (data.service === 'scriptStorage' && ['seed', 'set', 'remove'].includes(data.params?.action)) scriptWrites.track(task)
     void task.then(

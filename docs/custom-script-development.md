@@ -75,12 +75,28 @@
 | `GM_user()` | 返回 `Promise<{id, name, avatar} \| null>`；读取当前 xTab 账号，与备忘录共用登录态；访客返回 `null`，不返回令牌和手机号 |
 | `GM_openAccount()` | 打开 xTab 登录/账号面板，返回 `Promise<void>`；用于 `GM_user()` 为 `null` 时引导登录 |
 | `GM_openURL(url)` | 在真实点击或键盘事件中打开 HTTP/HTTPS 网页，返回 `undefined` |
+| `GM_readFile(path, options?)` | 按相对路径读取插件包资源；`options.mode` 为 `dataurl`（默认）、`text`、`base64`，返回 `Promise<string>` |
 
 `GM_user()` 的 `avatar` 是可直接用于 `img src` 的图片地址；`id`、`name`、`avatar` 只用于展示身份和判断是否登录，不是鉴权凭据。登录或切换账号后桌面组件会重新运行，重新读取即可；需要保护的数据请使用自己的后端鉴权。
 
 `GM_info.view` 是当前视图，值为 `'card'`、`'detail'` 或独立页里的 `'page'`，卡片初始为 `'card'`，切换后读取到最新值；Vue 中可用 `ref` 配合 `GM_onViewChange` 更新模板。`GM_info.route` 是当前独立页路由，卡片和详情中为空字符串。`GM_info.preview` 表示是否处于编辑器预览。`GM_info.data` 是初始业务数据副本，修改它不会自动保存。
 
 脚本在 root 就绪、声明的内置库加载完成后执行一次。重新运行源码、停用或删除组件、结束预览时，宿主先停止旧实例派发任务，再调用 GM_onDispose 回调并销毁沙箱；调整尺寸或关闭详情不触发清理。清理回调按注册顺序各执行一次，同步完成，不等待异步保存；单个回调抛错不影响其他清理。宿主自动释放该实例的 GM 监听与调度任务。浏览器强制关闭或崩溃时不保证回调执行，业务数据应在修改时保存。
+
+### 插件包与资源
+
+桌面组件除了单文件源码，还支持上传 zip 插件包：
+
+```
+manifest.json   名称、简介、版本、分类、推荐尺寸与 entry 入口
+main.js         entry 指向的入口脚本，必须带完整 UserScript 头部
+assets/...      可选资源，任意相对路径与文件类型
+```
+
+- 开发者始终写相对路径，例如 `<img src="./assets/logo.png">` 或 `GM_readFile('assets/data.json')`；上传后整包缓存到本机，断网也能使用。
+- 运行前宿主会把源码中静态写死的相对路径替换为本机 data 地址，不需要拼接服务器域名。拼接出来的动态路径用 `GM_readFile(path, options?)` 读取，`options.mode` 支持 `dataurl`（默认）、`text`、`base64`。`GM_fetch('assets/data.json')` 与 `GM_loadLibrary('assets/lib.js')` 也接受包内相对路径，其中 `GM_fetch` 的相对路径只支持 GET。
+- 插件的「开源状态」在编辑器与上传页切换，可随时修改、不进入审核。开源时其他用户可以在详情页查看源码并下载原始 zip；闭源时详情页不展示源码、不提供下载，只能安装使用。闭源运行包由服务端 AES 加密下发，客户端解密后执行，但浏览器端无法绝对防止有能力的用户提取，闭源只作为提高门槛的可见性控制。
+- 闭源插件不能通过 `#s=` 源码分享链接导出；已发布插件仍可分享市场安装链接。
 
 ### 存储
 

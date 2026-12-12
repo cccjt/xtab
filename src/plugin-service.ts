@@ -1,6 +1,7 @@
 import { api, ApiError, type Session } from './auth'
 import { readPageRules, validatePageRules } from './page-plugins/match'
 import { readStore, withStoreLock, writeStore } from './storage'
+import { hasPluginPackage } from '../native/plugin-package-store.js'
 
 /** 插件商城记录：市场与详情共用一套白名单字段，源码只在详情/我的插件里返回。 */
 export interface PluginView {
@@ -21,6 +22,12 @@ export interface PluginView {
   local?: boolean
   /** 需要扩展才能运行；网页版只允许查看，不能安装。 */
   extensionOnly: boolean
+  /** 是否开源：开源展示源码并允许下载 zip，闭源只允许使用。 */
+  openSource: boolean
+  /** 是否上传过 zip 插件包；有包时安装后需要缓存资源。 */
+  hasPackage: boolean
+  /** 插件包大小（字节），仅用于展示。 */
+  packageSize: number
 }
 
 /** 插件保存入参；id 为空表示新建。 */
@@ -34,9 +41,10 @@ interface PluginInput {
   version?: string
   author?: string
   extensionOnly: boolean
+  openSource: boolean
 }
 
-const ACTIONS = new Set(['list', 'detail', 'mine', 'save', 'publish', 'install', 'uninstall'])
+const ACTIONS = new Set(['list', 'detail', 'mine', 'save', 'publish', 'install', 'uninstall', 'visibility'])
 const CATEGORIES = new Set(['效率', '生活', '资讯', '工具', '开发', '娱乐'])
 const SIZE = /^\d{1,2}x\d{1,2}$/
 const KEY = /^[A-Za-z0-9_-]{1,40}$/
@@ -90,6 +98,9 @@ function normalize(value: unknown): PluginView {
     updatedAt,
     // 服务端字段优先；源码可用时按匹配规则兜底，兼容尚未补字段的历史记录。
     extensionOnly: row.extensionOnly === true || (sourceText !== undefined && readPageRules(sourceText).extensionOnly),
+    openSource: row.openSource !== false,
+    hasPackage: row.hasPackage === true || Number(row.packageSize) > 0,
+    packageSize: Number.isFinite(Number(row.packageSize)) ? Math.max(0, Math.trunc(Number(row.packageSize))) : 0,
     ...(sourceText === undefined ? {} : { source: sourceText }),
     ...(row.local === true ? { local: true } : {}),
   }
@@ -129,6 +140,8 @@ function input(value: Record<string, unknown>): PluginInput {
     version,
     author,
     extensionOnly: pageRules.extensionOnly,
+    // 开源状态只是可见性开关，不进入审核；缺省视为开源，兼容旧客户端。
+    openSource: value.openSource !== false,
   }
 }
 
@@ -146,13 +159,20 @@ async function session(): Promise<Session | null> {
 async function drafts(): Promise<PluginView[]> {
   const value = await readStore<unknown>(DRAFT_KEY)
   if (!Array.isArray(value)) return []
-  return value.slice(0, DRAFT_LIMIT).flatMap((row) => {
+  const list = value.slice(0, DRAFT_LIMIT).flatMap((row) => {
     try {
       return [normalize({ ...(row as Record<string, unknown>), local: true })]
     } catch {
       return []
     }
   })
+  // 本机草稿的 zip 存在 IndexedDB，记录本身不重复保存包体。
+  return Promise.all(
+    list.map(async (item) => ({
+      ...item,
+      hasPackage: item.hasPackage || (await hasPluginPackage(item.id).catch(() => false)),
+    })),
+  )
 }
 
 /** 草稿总量按 UTF-8 字节限制，避免撑满浏览器存储。 */
@@ -181,6 +201,9 @@ async function saveLocal(params: PluginInput, author: string): Promise<PluginVie
       source: '',
       local: true,
       extensionOnly: false,
+      openSource: true,
+      hasPackage: false,
+      packageSize: 0,
     }
     const next: PluginView = {
       ...base,
@@ -197,6 +220,9 @@ async function saveLocal(params: PluginInput, author: string): Promise<PluginVie
       updatedAt: new Date().toISOString(),
       local: true,
       extensionOnly: params.extensionOnly,
+      openSource: params.openSource,
+      hasPackage: row?.hasPackage === true,
+      packageSize: row?.packageSize || 0,
     }
     const merged = row ? list.map((item) => (item.id === row!.id ? next : item)) : [next, ...list]
     if (merged.length > DRAFT_LIMIT) throw Error('本机草稿最多保存 24 个，请先发布或清理旧草稿')
@@ -305,6 +331,7 @@ export async function pluginService(message: { params?: Record<string, unknown> 
           author,
           // 服务端据此让网页版拦截安装，审核后台仍可覆盖。
           extensionOnly: body.extensionOnly,
+          openSource: body.openSource,
           ...(body.version ? { version: body.version } : {}),
         },
         undefined,
@@ -330,6 +357,29 @@ export async function pluginService(message: { params?: Record<string, unknown> 
 
   const id = text(params.id, 40, true)
   if (!KEY.test(id)) throw Error('插件标识无效')
+  if (action === 'visibility') {
+    if (typeof params.openSource !== 'boolean') throw Error('请选择开源状态')
+    const openSource = params.openSource
+    if (!token) {
+      // 本机草稿直接改记录；找不到草稿时返回请求值，由调用方保留表单状态。
+      const value = await withStoreLock(async () => {
+        const list = await drafts()
+        const row = list.find((item) => item.id === id)
+        if (!row) return null
+        const next = list.map((item) => (item.id === id ? { ...item, openSource } : item))
+        await writeStore(DRAFT_KEY, next)
+        return { ...row, openSource }
+      })
+      return { plugin: value || { id, openSource } }
+    }
+    try {
+      return { plugin: normalize(await api<unknown>('/xtab/plugin/visibility', token, { id, openSource }, undefined, { timeout: 20000 })) }
+    } catch (reason) {
+      if (!remoteFailure(reason)) throw reason
+      const value = await drafts().then((list) => list.find((item) => item.id === id))
+      return { plugin: value ? { ...value, openSource } : { id, openSource } }
+    }
+  }
   if (!token) return { id, installs: 0 }
   try {
     return await api<unknown>(action === 'install' ? '/xtab/plugin/install' : '/xtab/plugin/uninstall', token, { id }, undefined, {

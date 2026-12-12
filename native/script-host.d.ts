@@ -10,6 +10,8 @@ export interface ScriptHostOptions {
   onRoute?: (params?: Record<string, unknown>) => unknown
   user?: () => { id: string; name: string; avatar: string } | null
   call?: (service: string, params?: Record<string, unknown>) => Promise<unknown>
+  /** 插件包资源读取；缺少包时由实现给出明确错误。 */
+  readFile?: (params?: { path?: string; mode?: 'dataurl' | 'text' | 'base64' }) => Promise<unknown>
 }
 export interface ScriptHost {
   handle(id: string, name: string, params?: Record<string, unknown>): Promise<unknown>

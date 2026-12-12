@@ -19,6 +19,10 @@ export class ApiError extends Error {
     super(message)
   }
 }
+/** 只接受规范业务路径，拒绝绝对 URL、路径穿越、转义字符及控制字符。 */
+function businessPath(path: string): void {
+  if (!/^\/(?:app|xtab)\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(path)) throw new ApiError('接口路径无效', 400)
+}
 /** 只向固定自有后端请求；超时或业务失败均不可当作同步成功。 */
 export async function api<T>(
   path: string,
@@ -27,8 +31,7 @@ export async function api<T>(
   query?: Record<string, string>,
   options?: { keepalive?: boolean; headers?: Record<string, string>; timeout?: number },
 ): Promise<T> {
-  // 只接受规范业务路径，拒绝绝对 URL、路径穿越、转义字符及控制字符。
-  if (!/^\/(?:app|xtab)\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(path)) throw new ApiError('接口路径无效', 400)
+  businessPath(path)
   const payload = body === undefined ? undefined : JSON.stringify(body)
   const response = await fetch(ORIGIN + path + (query ? '?' + new URLSearchParams(query).toString() : ''), {
     method: body === undefined ? 'GET' : 'POST',
@@ -41,6 +44,49 @@ export async function api<T>(
     body: payload,
     keepalive: !!options?.keepalive && (!payload || new TextEncoder().encode(payload).length < 60000),
     signal: AbortSignal.timeout(options?.timeout ?? 15000),
+    credentials: 'omit',
+    redirect: 'error',
+  })
+  const result = await response.json().catch(() => ({ message: '服务暂不可用' }))
+  if (!response.ok || result.code !== 200) throw new ApiError(result.message || '请求失败', response.ok ? result.code : response.status)
+  return result.data as T
+}
+/** 下载插件运行包等二进制内容；业务错误仍按 JSON 解析并抛出。 */
+export async function apiBinary(
+  path: string,
+  token?: string,
+  query?: Record<string, string>,
+  options?: { timeout?: number },
+): Promise<{ buffer: ArrayBuffer; type: string }> {
+  businessPath(path)
+  const response = await fetch(ORIGIN + path + (query ? '?' + new URLSearchParams(query).toString() : ''), {
+    method: 'GET',
+    headers: {
+      [CLIENT_HEADER]: clientChannel(),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    signal: AbortSignal.timeout(options?.timeout ?? 60000),
+    credentials: 'omit',
+    redirect: 'error',
+  })
+  const type = response.headers.get('content-type') || ''
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({ message: '服务暂不可用' }))
+    throw new ApiError(result.message || '请求失败', response.status)
+  }
+  return { buffer: await response.arrayBuffer(), type }
+}
+/** 上传插件包等多部件表单；Content-Type 由浏览器生成 boundary。 */
+export async function apiForm<T>(path: string, token: string, form: FormData, options?: { timeout?: number }): Promise<T> {
+  businessPath(path)
+  const response = await fetch(ORIGIN + path, {
+    method: 'POST',
+    headers: {
+      [CLIENT_HEADER]: clientChannel(),
+      Authorization: `Bearer ${token}`,
+    },
+    body: form,
+    signal: AbortSignal.timeout(options?.timeout ?? 60000),
     credentials: 'omit',
     redirect: 'error',
   })

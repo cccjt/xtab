@@ -23,7 +23,7 @@ function callService(service,params={},timeout=20000){
  });
 }
 // 脚本网络超时由调用方指定，存储等待真实回执，不叠加桥接层的固定超时。
-window.__XTAB_SERVICE=async(service,params={})=>{await desktopPainted;return callService(service,params,['scriptFetch','scriptStorage','scriptSchedule'].includes(service)?0:20000);};
+window.__XTAB_SERVICE=async(service,params={})=>{await desktopPainted;return callService(service,params,['scriptFetch','scriptStorage','scriptSchedule'].includes(service)?0:service==='pluginPackage'?120000:20000);};
 // 上传携带 File，必须是结构化克隆；不能经 send 的 JSON 序列化。官方壁纸可附带封面与名称。
 window.__XTAB_UPLOAD=(file,meta={})=>new Promise((resolve,reject)=>{
  if(servicePending.size>=4){reject(Error('上传请求过多，请稍后再试'));return;}
