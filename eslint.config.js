@@ -14,6 +14,8 @@ export default tseslint.config(
       'artifacts/**',
       'public/**',
       'native/**',
+      // 日历随包携带的上游压缩历法库；插件适配代码仍正常检查。
+      'plugins/calendar/assets/tyme.js',
       '.superpowers/**',
       'tests/fixtures/**',
       '*.crx',

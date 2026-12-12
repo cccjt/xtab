@@ -1,0 +1,6 @@
+日历插件的卡片和详情布局、历法调用迁移自本项目归档的 xTab 日历。
+参考模块：icon-Btm1_eyM.js、Content-QrOTiqmd.js、icon-Co_iKyow.css、Content-B7Z5nb0D.css。
+assets/tyme.js 来源于 vendor-tyme4ts-BxsKp675.js，仅将 ESM 出口转换为独立 IIFE 出口。
+历法库上游：tyme4ts（https://github.com/6tail/tyme4ts）。
+日历算法、内置节日和调休数据随插件离线提供；未来年份调休以库内数据为限，未包含的年份不推测法定调休。
+插件使用 xTab 提供的 Vue 3 和 GM API，不需要归档目录或旧版桌面运行时。
