@@ -81,6 +81,7 @@ it.each(['automatic', 'layout', 'notes'])('配置先返回再捕获 %s：自动�
     blocked: false,
     revision: 0,
     disposeScriptNetwork: vi.fn(),
+    disposeWebsiteIconRenders: vi.fn(),
     releaseWallpaperUrls: vi.fn(),
     lastSnapshot: JSON.stringify(local.document.snapshot),
     error: { value: '' },

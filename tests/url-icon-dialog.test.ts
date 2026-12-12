@@ -243,3 +243,19 @@ it('获取结果展示清晰候选数量和低清过滤数量', async () => {
   await d.click('获取图标')
   expect(d.nodes().find((n) => n.props.role === 'status')?.children).toBe('已获取 1 张清晰图标，已过滤 4 张小于 16KB 或低清的图片')
 })
+
+it('低清候选和当前图标都标注低清，仍可保存；换网址清除旧标记', async () => {
+  const d = dialog({ url: 'https://example.com/', name: '示例', type: 'icon', src: 'data:image/png;base64,AQ==' }, async () => ({
+    src: 'data:image/png;base64,AQ==',
+    icons: ['data:image/png;base64,AQ==', 'data:image/png;base64,Ag=='],
+    name: '网站',
+    lowQuality: true,
+  }))
+  await d.click('获取图标')
+  expect(d.nodes().find((n) => n.props.role === 'status')?.children).toContain('已保留 2 张低清图标')
+  await d.click('候选图标 2 · 低清')
+  d.field('网址', 'another.example.com')
+  expect(d.nodes().find((n) => n.props['aria-label'] === '当前图标')).toBeDefined()
+  await d.click('保存')
+  expect(d.saved[0].src).toBe('data:image/png;base64,Ag==')
+})

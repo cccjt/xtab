@@ -10,6 +10,9 @@ import {
   type UpdateWakeRequest,
 } from './component-updates/scheduler'
 import { prefetchAssets } from '../native/asset-store.js'
+import { createWebsiteIconRenderer, type WebsiteIconRequest } from './website-icon-renderer'
+
+const renderWebsiteIcon = createWebsiteIconRenderer(chrome)
 
 const ASSET_ALARM = 'xtab-asset-prefetch'
 // 安装时网络不可用就按分钟级退避重试，避免离线时每分钟发一次请求。
@@ -31,11 +34,17 @@ async function runAssetPrefetch() {
 }
 // 不向网页提供外部消息通道，所有消息必须来自本扩展页面。
 chrome.runtime.onMessage.addListener(
-  (message: Message | WidgetRequest | UpdateRequest | UpdateWakeRequest | { type: 'assetPrefetch' }, sender, respond) => {
+  (
+    message: Message | WidgetRequest | UpdateRequest | UpdateWakeRequest | WebsiteIconRequest | { type: 'assetPrefetch' },
+    sender,
+    respond,
+  ) => {
     if (sender.id !== chrome.runtime.id) return false
     // 更新消息不经过账号同步队列，且不能由沙箱或内容脚本直接调用。
     let operation: Promise<unknown>
-    if (message.type === 'assetPrefetch') {
+    if (message.type === 'websiteIconRender') {
+      operation = renderWebsiteIcon(message.params, sender)
+    } else if (message.type === 'assetPrefetch') {
       operation = runAssetPrefetch()
     } else if (message.type === 'componentUpdates' || message.type === 'componentUpdatesOnline') {
       if (!isTrustedUpdateSender(sender, chrome.runtime)) return false

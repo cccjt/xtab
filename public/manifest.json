@@ -10,6 +10,7 @@
     "cookies",
     "alarms",
     "history",
+    "scripting",
     "unlimitedStorage"
   ],
   "optional_permissions": [

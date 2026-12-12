@@ -19,23 +19,23 @@ export default {props:{item:Object},emits:['close'],setup(props,{emit}){
  const text=ref(textManual.value?props.item.iconText:name.value);
  function syncText(){if(!textManual.value)text.value=name.value.trim();}
  const source=ref(props.item?.src||''),type=ref(props.item?.type==='icon'?'icon':'text'),error=ref(''),notice=ref(''),saving=ref(false),loading=ref(false),uploading=ref(false),dialog=ref(),file=ref();
- const images=ref([]),retained=ref(source.value);
+ const images=ref([]),lowQualityImages=ref([]),retained=ref(source.value);
  // 旧默认蓝底视为自动色；其他已有颜色保持手动设置，后续选择会明确记录模式。
  const autoColor=ref(props.item?.iconBackgroundMode?props.item.iconBackgroundMode==='auto':!props.item?.backgroundColor||props.item.backgroundColor.toLowerCase()==='#1890ff'),backgrounds=ref({});
  const palette=['#1890ff','#ffbe23','#ff484e','#5d443c','#80b16a','#003b7a','#c8a866','#44272d','#d72635','#0755ad','#a8dfc2','transparent'];
  let disposed=false,revision=0,request,previousFocus;
  function cancelImage(){revision++;request?.abort();request=null;loading.value=uploading.value=false;}
  function close(){cancelImage();emit('close');}
- function reset(){cancelImage();url.value=name.value=text.value='';textManual.value=false;source.value=retained.value='';images.value=[];type.value='text';autoColor.value=true;color.value='#1890ff';backgrounds.value={};error.value='';if(file.value)file.value.value='';}
+ function reset(){cancelImage();url.value=name.value=text.value='';textManual.value=false;source.value=retained.value='';images.value=[];lowQualityImages.value=[];type.value='text';autoColor.value=true;color.value='#1890ff';backgrounds.value={};error.value='';if(file.value)file.value.value='';}
  // 配色只随当前选择更新；异步结果不能覆盖手动选色或后来选择的图片。
  async function imageColor(image){if(!image)return '#ffffff';if(backgrounds.value[image])return backgrounds.value[image];const value=await readIconBackground(image);backgrounds.value={...backgrounds.value,[image]:value};return value;}
  async function matchColor(image){try{const value=await imageColor(image);if(!disposed&&type.value==='icon'&&autoColor.value&&source.value===image)color.value=value;}catch{/* 取色失败仍可保存原图。 */}}
  function manualColor(value){autoColor.value=false;color.value=value;}
  // 防止关闭、换网址、上传或选择图片后，迟到的获取结果覆盖用户选择。
- async function getIcon(){cancelImage();const current=revision;error.value='';loading.value=true;request=new AbortController();try{
+ async function getIcon(){cancelImage();const current=revision;error.value='';notice.value='正在查找图标，无高清结果时将打开临时网页继续查找…';loading.value=true;request=new AbortController();try{
   const result=await fetchWebsiteIcon(url.value,request.signal);if(disposed||current!==revision)return;
   // 候选只留在表单中，桌面保存时仍只写入用户选中的一张图片。
-  images.value=[...new Set(result.icons||[result.src])];source.value=result.src;type.value='icon';notice.value=`已获取 ${images.value.length} 张清晰图标${result.filtered?`，已过滤 ${result.filtered} 张小于 16KB 或低清的图片`:'，点击选择'}`;if(!name.value)name.value=result.name||new URL(websiteUrl(url.value)).hostname;syncText();
+  images.value=[...new Set(result.icons||[result.src])];lowQualityImages.value=result.lowQuality?[...images.value]:[];source.value=result.src;type.value='icon';notice.value=result.lowQuality?`未找到高清图标，已保留 ${images.value.length} 张低清图标，可选择使用或上传高清图标`:`已获取 ${images.value.length} 张清晰图标${result.filtered?`，已过滤 ${result.filtered} 张小于 16KB 或低清的图片`:'，点击选择'}`;if(!name.value)name.value=result.name||new URL(websiteUrl(url.value)).hostname;syncText();
   await matchColor(result.src);
  }catch(reason){if(!disposed&&current===revision){error.value=reason.message;if(!name.value&&reason.siteName)name.value=reason.siteName;syncText();}}finally{if(current===revision)loading.value=false;}}
  async function upload(event){const selected=event.target.files?.[0];event.target.value='';if(!selected)return;cancelImage();const current=revision;uploading.value=true;error.value='';try{
@@ -57,10 +57,10 @@ export default {props:{item:Object},emits:['close'],setup(props,{emit}){
  unmounted(()=>{disposed=true;cancelImage();window.removeEventListener('keydown',keyboard);if(previousFocus?.isConnected)previousFocus.focus();});
  const icon=(component)=>h(component,{size:16,'aria-hidden':'true'});
  // 同步清理真实输入框，避免规范化后值未变时 Vue 跳过 DOM 更新。
- function field(label,value,options={}){return h('label',{class:'xtab-url-field'},[h('span',null,label),h('div',{class:'xtab-url-input'},[icon(label==='网址'?IconLink:IconPencil),label==='网址'?h('span',{class:'xtab-url-prefix','aria-hidden':'true'},'https://'):null,h('input',{'aria-label':label,value:value.value,onInput:event=>{value.value=label==='网址'?withoutProtocol(event.target.value):event.target.value;if(label==='网址'){event.target.value=value.value;cancelImage();images.value=[];}if(label==='名称')syncText();if(label==='图标文字'){textManual.value=!!value.value.trim();if(!textManual.value)syncText();}notice.value='';},...options}),label==='网址'?h('button',{type:'button',disabled:loading.value||saving.value,onClick:getIcon},loading.value?'获取中…':'获取图标'):null])]);}
+ function field(label,value,options={}){return h('label',{class:'xtab-url-field'},[h('span',null,label),h('div',{class:'xtab-url-input'},[icon(label==='网址'?IconLink:IconPencil),label==='网址'?h('span',{class:'xtab-url-prefix','aria-hidden':'true'},'https://'):null,h('input',{'aria-label':label,value:value.value,onInput:event=>{value.value=label==='网址'?withoutProtocol(event.target.value):event.target.value;if(label==='网址'){event.target.value=value.value;cancelImage();images.value=[];lowQualityImages.value=[];}if(label==='名称')syncText();if(label==='图标文字'){textManual.value=!!value.value.trim();if(!textManual.value)syncText();}notice.value='';},...options}),label==='网址'?h('button',{type:'button',disabled:loading.value||saving.value,onClick:getIcon},loading.value?'获取中…':'获取图标'):null])]);}
  // 图片按实际地址判断选中状态，避免多个候选同时出现勾选。
  function tileBackground(kind,image=''){return autoColor.value?(kind==='text'?'#1890ff':backgrounds.value[image]||'#ffffff'):color.value;}
- function tile(kind,label,child,image=''){const selected=type.value===kind&&(kind!=='icon'||source.value===image);return h('button',{key:kind+image,type:'button',class:['xtab-url-tile',selected?'is-selected':''],'aria-label':label,'aria-pressed':selected,onClick:()=>{cancelImage();type.value=kind;if(kind==='icon'){source.value=image;return matchColor(image);}if(autoColor.value)color.value='#1890ff';}},[h('span',{class:'xtab-url-tile-image',style:{background:tileBackground(kind,image)}},[child,selected?h('span',{class:'xtab-url-selected'},[icon(IconCheck)]):null]),h('span',null,label)]);}
+ function tile(kind,label,child,image=''){const selected=type.value===kind&&(kind!=='icon'||source.value===image);if(kind==='icon'&&lowQualityImages.value.includes(image))label+=' · 低清';return h('button',{key:kind+image,type:'button',class:['xtab-url-tile',selected?'is-selected':''],'aria-label':label,'aria-pressed':selected,onClick:()=>{cancelImage();type.value=kind;if(kind==='icon'){source.value=image;return matchColor(image);}if(autoColor.value)color.value='#1890ff';}},[h('span',{class:'xtab-url-tile-image',style:{background:tileBackground(kind,image)}},[child,selected?h('span',{class:'xtab-url-selected'},[icon(IconCheck)]):null]),h('span',null,label)]);}
  // 当前图片固定保留；同地址候选只展示一次，文字预览复用桌面自适应字体组件。
  function imageTiles(){return [retained.value?tile('icon','当前图标',h('img',{src:retained.value,alt:''}),retained.value):null,tile('text','文字图标',h(TextIcon,{text:text.value.trim()||name.value.trim()||'文字',bgColor:tileBackground('text')})),...images.value.map((image,index)=>image===retained.value?null:tile('icon',`候选图标 ${index+1}`,h('img',{src:image,alt:''}),image))];}
  return ()=>h(Teleport,{to:'body'},[h('div',{class:'xtab-library-overlay'},[h('section',{ref:dialog,class:'xtab-library xtab-url-dialog',role:'dialog','aria-modal':'true','aria-label':props.item?'编辑图标':'添加图标',tabindex:-1},[

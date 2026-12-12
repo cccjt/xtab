@@ -15,6 +15,7 @@ import { createScriptWriteBarrier } from './script-write-barrier'
 import { desktopChanged, stable } from './notes-sync'
 import { watchStore } from './storage'
 import { scriptNetwork, disposeScriptNetwork } from './script-network'
+import { renderWebsiteIcon, disposeWebsiteIconRenders } from './website-icon-client'
 import { scriptScheduleStore } from './script-schedule-store'
 import { readRuntimeConfig, ensureDefaultConfig, type RuntimeConfig } from './init-config'
 import type { ViewState } from './coordinator'
@@ -110,6 +111,7 @@ function initialize() {
 function reloadDesktop() {
   releaseWallpaperUrls()
   disposeScriptNetwork()
+  disposeWebsiteIconRenders()
   reopenAccount = !!accountTarget.value
   accountTarget.value = null
   ready.value = false
@@ -245,13 +247,15 @@ function receive(event: MessageEvent) {
     const task =
       data.service === 'scriptFetch'
         ? scriptNetwork(data.params ?? {})
-        : data.service === 'scriptSchedule'
-          ? scriptScheduleStore(data.params ?? {})
-          : data.service === 'wallpaperCache'
-            ? wallpaperCache(state.value.key, data.params ?? {})
-            : data.service === 'defaults'
-              ? ensureDefaultConfig().then((config) => config.desktop)
-              : requestWidget({ type: 'widgetService', key: state.value.key, service: data.service, params: data.params })
+        : data.service === 'websiteIconRender'
+          ? renderWebsiteIcon(data.params ?? {})
+          : data.service === 'scriptSchedule'
+            ? scriptScheduleStore(data.params ?? {})
+            : data.service === 'wallpaperCache'
+              ? wallpaperCache(state.value.key, data.params ?? {})
+              : data.service === 'defaults'
+                ? ensureDefaultConfig().then((config) => config.desktop)
+                : requestWidget({ type: 'widgetService', key: state.value.key, service: data.service, params: data.params })
     // 跨 iframe 版本保留在途写入，避免后台迟到写入覆盖随后导入的备份。
     if (data.service === 'scriptStorage' && ['seed', 'set', 'remove'].includes(data.params?.action)) scriptWrites.track(task)
     void task.then(
@@ -618,6 +622,7 @@ onBeforeUnmount(() => {
   revision++
   releaseWallpaperUrls()
   disposeScriptNetwork()
+  disposeWebsiteIconRenders()
   window.removeEventListener('message', receive)
   window.removeEventListener('keydown', keyboard)
   window.removeEventListener('online', reconnect)
