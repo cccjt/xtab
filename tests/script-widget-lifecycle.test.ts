@@ -33,6 +33,7 @@ function widget() {
     WidgetMoveHandle: {},
     scriptSource: (v: any) => v,
     scriptMetadata: () => ({ name: '测试' }),
+    pageUrl: () => 'plugin.html',
     scriptMessage: (event: any, target: any, run: string) => event.source === target && event.data.run === run,
     createScriptHost: () => {
       const host = {

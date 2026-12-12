@@ -1,10 +1,16 @@
 // 无同源权限的独立沙箱：宿主只接受带当前运行 ID 的 RPC，不向脚本暴露账号令牌。
 (()=>{
- let started=false,disposed=false,run='',serial=0,view='card',gestureUntil=0,previousFocus;
- const requests=new Map(),disposers=new Set(),viewListeners=new Set(),storageListeners={local:new Set(),cloud:new Set()},polls=new Map(),loads=new Map(),libraries=new Map();
+ let started=false,disposed=false,run='',serial=0,view='card',route='',gestureUntil=0,previousFocus;
+ const requests=new Map(),disposers=new Set(),viewListeners=new Set(),routeListeners=new Set(),storageListeners={local:new Set(),cloud:new Set()},polls=new Map(),loads=new Map(),libraries=new Map();
  const send=(type,value)=>parent.postMessage({type:'xtab-script:'+type,run,value},'*');
  const named=(name,message)=>Object.assign(Error(message),{name});
  const abort=()=>named('AbortError','组件或任务已停止');
+ // 页面路由由宿主写入地址栏，脚本只能提交短小的可见字符串。
+ function pageRoute(value){
+  const text=typeof value==='string'?value.trim():'';
+  if(text.length>200||/[\u0000-\u001f\u007f]/.test(text))throw Error('页面路由无效');
+  return text;
+ }
  let debugging=false;const consoles=new Map();
  // 日志只复制有限结构，不触发 getter；循环对象和 BigInt 不会打断脚本。
  function debugLog(level,args,stack=''){
@@ -98,7 +104,7 @@
   const reportCleanup=error=>send('error',String(error?.message||error));
   for(const callback of disposers)try{Promise.resolve(callback()).catch(reportCleanup);}catch(error){reportCleanup(error);}disposers.clear();
   for(const task of requests.values()){task.cleanup();task.reject(abort());}requests.clear();
-  viewListeners.clear();storageListeners.local.clear();storageListeners.cloud.clear();send('disposed');
+  viewListeners.clear();routeListeners.clear();storageListeners.local.clear();storageListeners.cloud.clear();send('disposed');
  }
  window.addEventListener('error',event=>report(event.error||event.message));
  window.addEventListener('unhandledrejection',event=>report(event.reason));
@@ -115,6 +121,7 @@
    if(disposed)return;
    if(message.type==='xtab-script:serviceResult'){const task=requests.get(message.id);if(task){requests.delete(message.id);task.cleanup();message.error?task.reject(named(message.errorName||'Error',message.error)):task.resolve(message.value);}return;}
    if(message.type==='xtab-script:view'){if(view===message.view)return;if(message.view==='detail')previousFocus=document.activeElement;view=message.view;for(const callback of viewListeners)invoke(callback,view);if(view==='card')queueMicrotask(()=>previousFocus?.isConnected&&previousFocus.focus());return;}
+   if(message.type==='xtab-script:route'){const next=pageRoute(message.route);if(route===next)return;route=next;for(const callback of routeListeners)invoke(callback,route);return;}
    if(message.type==='xtab-script:storageChange'){for(const callback of storageListeners[message.kind]||[])invoke(callback,clone(message.event));return;}
    const entry=[...polls.values()].find(item=>item.taskId===message.taskId);
    if(message.type==='xtab-script:pollAbort'){loads.get(message.callId)?.controller.abort();loads.delete(message.callId);return;}
@@ -128,14 +135,18 @@
    }
   }
   if(started||message?.type!=='xtab-script:init')return;
-  started=true;run=message.run;if(message.debug)enableDebug();
+  started=true;run=message.run;view=message.view==='page'?'page':'card';route=pageRoute(message.route||'');if(message.debug)enableDebug();
   try{
    const metadata=message.metadata||{};
    if(metadata.vue)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='./vue.global.prod.js';script.onload=resolve;script.onerror=()=>reject(Error('内置 Vue 加载失败'));document.head.append(script);});
    if(disposed)return;
-   const info=Object.freeze({name:metadata.name,description:metadata.description,preview:!!message.preview,get view(){return view;},data:clone(message.initialData||{})});
+   const info=Object.freeze({name:metadata.name,description:metadata.description,preview:!!message.preview,get view(){return view;},get route(){return route;},data:clone(message.initialData||{})});
    const api={root:document.getElementById('root'),GM_info:info,GM_addStyle(css){const node=document.createElement('style');node.textContent=String(css);document.head.append(node);return node;},GM_storage:storage('local'),GM_cloudStorage:storage('cloud'),GM_fetch:gmFetch,GM_loadLibrary:loadLibrary,GM_poll:poll,
     GM_openDetail:()=>request('detail',{view:'detail'}).then(()=>undefined),GM_closeDetail:()=>request('detail',{view:'card'}).then(()=>undefined),GM_user:()=>request('user'),GM_openAccount:()=>request('account'),
+    // 卡片里调用会打开独立标签页；独立页里调用会保留当前标签页切换路由。
+    GM_openPage:value=>request('page',{action:'open',route:pageRoute(value)}).then(()=>undefined),
+    GM_setRoute:value=>request('page',{action:'set',route:pageRoute(value)}).then(()=>undefined),
+    GM_onRouteChange(callback){if(typeof callback!=='function')throw Error('监听必须是函数');routeListeners.add(callback);return ()=>routeListeners.delete(callback);},
     GM_onViewChange(callback){if(typeof callback!=='function')throw Error('监听必须是函数');viewListeners.add(callback);return ()=>viewListeners.delete(callback);},
     GM_onDispose(callback){if(typeof callback!=='function')throw Error('清理回调必须是函数');if(disposed)throw abort();disposers.add(callback);return ()=>disposers.delete(callback);},
     GM_openURL(url){if(Date.now()>gestureUntil)throw Error('请在点击或键盘事件中打开网页');const href=new URL(url);if(!['http:','https:'].includes(href.protocol))throw Error('只支持 HTTP/HTTPS');gestureUntil=0;send('open',href.href);},

@@ -8,12 +8,16 @@ const scopes: ReturnType<typeof effectScope>[] = []
 afterEach(() => scopes.splice(0).forEach((scope) => scope.stop()))
 
 /** 执行插件商城实际事件处理器，仅替代浏览器渲染、桌面保存和宿主服务。 */
-function store(options: { builtins?: any[]; installed?: any[]; mine?: any[]; community?: any[] } = {}) {
+function store(
+  options: { builtins?: any[]; installed?: any[]; mine?: any[]; community?: any[]; pagePlugins?: any[]; extension?: boolean } = {},
+) {
   const created: any[] = []
   const calls: any[] = []
+  const pageCalls: any[] = []
   const listeners: Record<string, (event: any) => void> = {}
   const clipboard: string[] = []
   const sessions: any[] = []
+  const opened: string[] = []
   const groups: any[] = options.installed ? [...options.installed] : []
   const h = (type: unknown, props: any, children: any): View => ({ type, props: props || {}, children })
   const builtins = options.builtins ?? [
@@ -21,8 +25,16 @@ function store(options: { builtins?: any[]; installed?: any[]; mine?: any[]; com
   ]
   const context = vm.createContext({
     URL,
+    URLSearchParams,
     TextEncoder,
+    TextDecoder,
+    Blob,
+    CompressionStream,
+    DecompressionStream,
+    btoa,
+    atob,
     crypto,
+    ...(options.extension ? { chrome: { runtime: { id: 'test-extension' } } } : {}),
     location: { origin: 'https://xtab.ycwlsoft.com' },
     createDebugSession(settings: any) {
       const session = {
@@ -69,7 +81,14 @@ function store(options: { builtins?: any[]; installed?: any[]; mine?: any[]; com
       },
       removeEventListener() {},
       innerHeight: 900,
+      open(url: string) {
+        opened.push(url)
+      },
       async __XTAB_SERVICE(service: string, params: any = {}) {
+        if (service === 'pagePlugin') {
+          pageCalls.push({ ...params })
+          return { plugins: options.pagePlugins || [], capability: { available: true, reason: '' }, settings: {} }
+        }
         if (service !== 'plugin') return null
         calls.push({ ...params })
         if (params.action === 'list') return { list: options.community || [] }
@@ -132,9 +151,11 @@ function store(options: { builtins?: any[]; installed?: any[]; mine?: any[]; com
     fs
       .readFileSync(file, 'utf8')
       .replace(/^import .*;\r?\n/gm, '')
+      .replaceAll('export async function', 'async function')
       .replaceAll('export function', 'function')
       .replaceAll('export const', 'const')
   vm.runInContext(read('native/icon-size.js') + '\n' + read('native/script-model.js'), context)
+  vm.runInContext(read('native/script-share.js') + '\nglobalThis.buildShareLink = shareLink;', context)
   vm.runInContext(read('native/script-highlight.js'), context)
   vm.runInContext(read('native/script-debug.js').slice(read('native/script-debug.js').indexOf('function scriptDebugPrompt')), context)
   vm.runInContext(read('native/icon-size-controls.js').replace('export default', 'const SizeControls ='), context)
@@ -183,7 +204,7 @@ function store(options: { builtins?: any[]; installed?: any[]; mine?: any[]; com
     await new Promise((resolve) => setTimeout(resolve, 20))
     await nextTick()
   }
-  return { context, created, calls, groups, nodes, byClass, byText, byAria, listeners, clipboard, sessions, textOf, boot, settle }
+  return { context, created, calls, pageCalls, groups, nodes, byClass, byText, byAria, listeners, clipboard, sessions, opened, textOf, boot, settle }
 }
 
 const code = '// ==UserScript==\n// @name 头部天气\n// @description 从头部读取名称\n// ==/UserScript==\nroot.textContent="天气";'
@@ -847,4 +868,133 @@ it('脚本身份仍只来自头部，宽高范围保持两格下限', () => {
   expect(context.componentSizeBounds(old, { w: 8, h: 6 }, 'xtabScript')).toEqual({ min: { w: 2, h: 2 }, max: { w: 2, h: 4 } })
   expect(context.componentSizeBounds(old, { w: 8, h: 6 }, '')).toEqual(old)
   expect(context.componentSizeBounds(undefined, { w: 1, h: 1 }, 'xtabScript')).toEqual({ min: { w: 2, h: 2 }, max: { w: 2, h: 2 } })
+})
+
+it('网页版把仅扩展可用的插件标为只读，安装入口改为扩展引导', async () => {
+  const pagePlugin = {
+    id: 'page-plugin',
+    name: '页面脚本',
+    description: '在匹配的网页里运行',
+    category: '工具',
+    author: '我',
+    version: '1.0.0',
+    size: '1x1',
+    installs: 0,
+    rating: 0,
+    extensionOnly: true,
+  }
+  const ui = store({ community: [pagePlugin] })
+  await ui.boot()
+  expect(ui.textOf(ui.byClass('xtab-web-only')!.children)).toBe('仅扩展可用')
+  const install = ui.byText('安装扩展后可用')!
+  expect(install).toBeTruthy()
+  install.props.onClick({ stopPropagation() {} })
+  expect(ui.opened).toEqual(['https://www.ycwlsoft.com/products/xtab'])
+  expect(ui.groups).toHaveLength(0)
+  // 卡片仍可打开详情，详情页同样只读。
+  const card = ui.nodes().find((node) => node.props.class === 'xtab-store-card' && ui.textOf(node.children).includes('页面脚本'))!
+  card.props.onClick()
+  await nextTick()
+  expect(ui.byClass('xtab-detail-stage')).toBeTruthy()
+  expect(ui.nodes().some((node) => ui.textOf(node.children).includes('该插件需要安装 xTab 扩展后才能使用'))).toBe(true)
+  expect(ui.byText('安装扩展后可用')).toBeTruthy()
+  expect(ui.byText('添加到桌面')).toBeUndefined()
+})
+
+const pagePluginItem = {
+  id: 'page-plugin-2',
+  name: '页面脚本',
+  description: '在匹配的网页里运行',
+  category: '工具',
+  author: '我',
+  version: '1.0.0',
+  size: '1x1',
+  installs: 0,
+  rating: 0,
+  extensionOnly: true,
+  source: '// ==UserScript==\n// @name 页面脚本\n// @description 在匹配的网页里运行\n// @match https://a.test/*\n// ==/UserScript==\nroot.textContent="1";',
+}
+
+it('扩展内安装带匹配规则的插件时同时登记网页插件', async () => {
+  const ui = store({ extension: true, community: [pagePluginItem] })
+  await ui.boot()
+  const card = ui.nodes().find((node) => node.props.class === 'xtab-store-card' && ui.textOf(node.children).includes('页面脚本'))!
+  const inside: any[] = []
+  const visit = (value: any) => {
+    if (Array.isArray(value)) value.forEach(visit)
+    else if (value && typeof value === 'object') {
+      inside.push(value)
+      visit(value.children)
+    }
+  }
+  visit(card.children)
+  const install = inside.find((node) => node.props.class === 'xtab-store-install')!
+  expect(ui.textOf(install.children)).toBe('添加到桌面')
+  install.props.onClick({ stopPropagation() {} })
+  await ui.settle()
+  expect(ui.groups).toHaveLength(1)
+  expect(ui.pageCalls.some((call) => call.action === 'install' && call.id === 'page-plugin-2')).toBe(true)
+})
+
+it('我的插件显示网页插件分区，可单独启停与移除', async () => {
+  const ui = store({
+    extension: true,
+    pagePlugins: [
+      { id: 'page-plugin-2', name: '页面脚本', version: '1.0.0', matches: ['https://a.test/*'], enabled: true, siteDisabled: ['a.test'] },
+    ],
+  })
+  await ui.boot()
+  ui.byClass('xtab-fchip action')!.props.onClick()
+  await ui.settle()
+  expect(ui.textOf(ui.context.render())).toContain('网页插件')
+  expect(ui.textOf(ui.context.render())).toContain('已停用站点：a.test')
+  await ui.byText('恢复全部站点')!.props.onClick()
+  await ui.settle()
+  expect(ui.pageCalls.some((call) => call.action === 'clearSites')).toBe(true)
+  await ui.byText('移除网页插件')!.props.onClick()
+  await ui.settle()
+  expect(ui.pageCalls.some((call) => call.action === 'uninstall')).toBe(true)
+})
+
+it('本机脚本分享生成自带组件的链接，市场插件仍用插件 ID', async () => {
+  const script = {
+    id: 's1',
+    name: '本地订单',
+    component: 'xtabScript',
+    size: '2x2',
+    config: { sourceScript: code, scriptUid: 'c0123456789abcdef0123' },
+  }
+  const ui = store({ installed: [script] })
+  await ui.boot()
+  ui.byClass('xtab-fchip action')!.props.onClick()
+  await ui.settle()
+  ui.byClass('xtab-lib-card')!.props.onClick()
+  await ui.settle()
+  // 本机组件不发布也能分享：链接写入 #s= 载荷，并保留组件唯一 ID。
+  ui.byText('分享组件')!.props.onClick()
+  await ui.settle()
+  const copy = ui.byText('复制')!
+  expect(copy.props.disabled).toBe(false)
+  copy.props.onClick()
+  await ui.settle()
+  const link = ui.clipboard.at(-1)!
+  expect(link.startsWith('https://xtab.ycwlsoft.com/plugin.html#s=z')).toBe(true)
+  expect(await (ui.context.decodeShare as (value: string) => Promise<any>)(link.split('#s=')[1]!)).toMatchObject({
+    uid: 'c0123456789abcdef0123',
+    name: '本地订单',
+    source: code,
+  })
+
+  // 已发布插件保持市场链接，避免把源码塞进地址栏。
+  const market = store({ community: [{ id: 'abcdefgh1234', name: '市场插件', description: '市场', category: '工具', size: '1x1', source: code, author: '作者', version: '1.0.0', published: true, status: 1 }] })
+  await market.boot()
+  // 商城首张卡片是内置组件，这里按名称定位刚拿到的市场插件。
+  const card = market.nodes().find((node) => node.type === 'article' && market.textOf(node.children).includes('市场插件'))!
+  card.props.onClick()
+  await market.settle()
+  market.byText('分享组件')!.props.onClick()
+  await market.settle()
+  market.byText('复制')!.props.onClick()
+  await market.settle()
+  expect(market.clipboard.at(-1)).toBe('https://xtab.ycwlsoft.com/p/abcdefgh1234')
 })

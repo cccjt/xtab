@@ -66,3 +66,21 @@ it('便签迁移保留 HTML、差量编辑和原生 Markdown，重复迁移不�
   expect(snapshot.notes[0].content).toBe('后来编辑')
   expect(snapshot.notes).toHaveLength(3)
 })
+
+it('旧脚本组件补齐唯一 ID，已有合法 ID 不被改写', async () => {
+  const migration = '../native/builtin-migration.js'
+  const { migrateBuiltins } = await import(migration)
+  const legacy = { id: 's1', type: 'component', component: 'xtabScript', config: { sourceScript: 'code' } }
+  const kept = {
+    id: 's2',
+    type: 'component',
+    component: 'xtabScript',
+    config: { sourceScript: 'code', scriptUid: 'c0123456789abcdef0123' },
+  }
+  const result = migrateBuiltins({ navConfig: [{ children: [legacy, kept] }] }).snapshot.navConfig[0].children
+  expect(result[0].config.scriptUid).toMatch(/^c[0-9a-f]{20}$/)
+  expect(result[1].config.scriptUid).toBe('c0123456789abcdef0123')
+  // 重复迁移保持同一个 ID，分享链接不会失效。
+  const again = migrateBuiltins({ navConfig: [{ children: [result[0]] }] }).snapshot.navConfig[0].children
+  expect(again[0].config.scriptUid).toBe(result[0].config.scriptUid)
+})

@@ -137,11 +137,45 @@ async function waitForDesktopPaint(){
  if(!root.firstElementChild)await new Promise(resolve=>{const observer=new MutationObserver(()=>{if(root.firstElementChild){observer.disconnect();resolve();}});observer.observe(root,{childList:true});});
  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
 }
+/** AI 截图前定位组件：必要时切到目标分组，返回相对桌面视口的矩形。 */
+async function rectFor(message){
+ const itemId=String(message?.itemId||'');if(!itemId)return {found:false};
+ const groupId=String(message?.groupId||'');
+ if(groupId)try{const {s:setActive}=await import('./chunks/globStorageState-Ci2MglOw.js');setActive(groupId);}catch{}
+ let element;
+ for(let attempt=0;attempt<24;attempt++){
+  element=[...document.querySelectorAll('.app-item')].find(node=>node.getAttribute('data-dragid')===itemId);
+  if(element)break;
+  await new Promise(resolve=>setTimeout(resolve,60));
+ }
+ if(!element)return {found:false};
+ element.scrollIntoView({block:'nearest',inline:'nearest'});
+ await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+ const rect=element.getBoundingClientRect();
+ return {found:true,rect:{x:rect.x,y:rect.y,width:rect.width,height:rect.height},name:element.querySelector('.app-item-title')?.textContent?.trim()||''};
+}
+/** 分享链接自带组件源码：按桌面原生添加流程落位，只写组件与唯一 ID。 */
+async function importSharedComponent(payload){ try{
+  const {decodeShare}=await import('./chunks/script-share.js');
+  const data=await decodeShare(payload);
+  const {scriptMetadata}=await import('./chunks/script-model.js');
+  const metadata=scriptMetadata(data.source);
+  const {default:add}=await import('./chunks/addToDesk-DdSV-SpL.js');
+  add({type:'component',component:'xtabScript',customIcon:true,name:metadata.name,description:metadata.description,size:data.size||'2x2',config:{sourceScript:data.source,scriptEnabled:true,scriptStorage:{},scriptData:{},scriptUid:data.uid}});
+  setTimeout(()=>window.dispatchEvent(new Event('xtab-capture')),0);
+ }catch(error){send({type:'xtab:error',message:'导入分享组件失败：'+(error?.message||error)});}
+}
 window.addEventListener('message',async event=>{
  if(event.source!==parent||event.origin!==location.origin)return;
  const message=event.data;if(message?.type==='xtab:serviceResult'&&message.instance===instance){const task=servicePending.get(message.id);if(task){clearTimeout(task.timer);servicePending.delete(message.id);if(message.error)task.reject(Object.assign(Error(message.error),{name:message.errorName||'Error'}));else task.resolve(message.value);}return;}if(message?.type==='xtab:ack'){version=message.version;return;}
  // 所有登录入口统一进入设置账号页；递增触发值可从任意设置分类重新切回账号。
  if(message?.type==='xtab:settings'&&ready){const globals=await import('./chunks/global-DJKr6lOz.js');if(message.account)globals.settingHandle.active=globals.settingHandle.active===1?3:1;globals.settingHandle.visible=true;return;}
+ // 网页插件面板的「管理」直达「我的插件」，不再停在商城首页。
+ if(message?.type==='xtab:plugins'&&ready){const globals=await import('./chunks/global-DJKr6lOz.js');globals.dialogIcon.data={panel:'library'};globals.dialogIcon.visible=true;return;}
+ // AI 截图只返回组件位置，不发送桌面数据或脚本内容。
+ if(message?.type==='xtab:rect'&&ready){void rectFor(message).then(result=>send({type:'xtab:rectResult',id:message.id,...result})).catch(()=>send({type:'xtab:rectResult',id:message.id,found:false}));return;}
+ // AI 设置页跟随宿主状态实时刷新，不再由 iframe 轮询服务。
+ if(message?.type==='xtab:aiState'){window.dispatchEvent(new CustomEvent('xtab-ai-state',{detail:{settings:message.settings,state:message.state}}));return;}
  // 头像只更新UserInfo中的图片地址，由响应式存储直接刷新侧栏头像，不触发桌面保存。
  if(message?.type==='xtab:avatar'&&ready){const {useUserInfo}=await import('./chunks/userInfo-1AiSjoSi.js');useUserInfo().value.avatar=String(message.avatar||'');return;}
  if(message?.type==='xtab:flush'){await flushRuntime();send({type:'xtab:flushed'});return;}
@@ -185,6 +219,7 @@ window.addEventListener('message',async event=>{
   // 框选在桌面与共享状态初始化之后安装，不提前读取空快照。
   const selection=await import('./chunks/desktop-selection.js');selection.installDesktopSelection();
   ready=true;schedule();send({type:'xtab:ready'});releaseServices();
+  if(message.pendingShare)void importSharedComponent(message.pendingShare);
   // 首屏后在响应式桌面上修复旧默认蓝底，完成后沿用现有保存链路，不卡住打开新标签页。
   void(async()=>{const {repairLegacyIconBackgrounds}=await import('./chunks/url-icon-image.js'),{b:nav}=await import('./chunks/globStorageState-Ci2MglOw.js');if(await repairLegacyIconBackgrounds(nav().value)){const {SAVE_CONFIG}=await import('./chunks/save_config-IJEg7Ryt.js');await SAVE_CONFIG('navConfig');}})().catch(()=>{});
   if(migration.warning)send({type:'xtab:error',message:migration.warning});

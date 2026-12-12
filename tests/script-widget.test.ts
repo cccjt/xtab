@@ -122,6 +122,12 @@ it('脚本详情提供全屏按钮并适配手机全屏，运行页暴露共享�
   const runner = fs.readFileSync('native/script-runner.js', 'utf8')
   expect(runner).toContain("GM_user:()=>request('user')")
   expect(runner).toContain("GM_openAccount:()=>request('account')")
+  // 独立页：卡片打开新标签页，页面内切换路由，并支持监听路由变化。
+  expect(widget).toContain('xtab-script-detail-open')
+  expect(runner).toContain("GM_openPage:value=>request('page'")
+  expect(runner).toContain("GM_setRoute:value=>request('page'")
+  expect(runner).toContain('GM_onRouteChange(callback)')
+  expect(runner).toContain('get route(){return route;}')
   const css = fs.readFileSync('native/component-library.css', 'utf8')
   expect(css).toContain('.xtab-script-surface.is-detail.is-fullscreen')
   expect(css).toContain('.xtab-script-detail-actions .xtab-script-detail-full{display:none}')
@@ -141,4 +147,35 @@ it('调试日志经过与其他沙箱消息相同的来源和运行 ID 校验', 
   expect(m.scriptMessage(event, source, 'current')).toBe(true)
   expect(m.scriptMessage(event, source, 'old')).toBe(false)
   expect(m.scriptMessage({ ...event, source: {} }, source, 'current')).toBe(false)
+})
+
+it('网页匹配规则支持多行声明，并据此判定插件仅扩展可用', () => {
+  const m = model()
+  const page = header.replace(
+    '// ==/UserScript==',
+    '// @match https://a.test/*\n// @match *://*.b.test/*\n// @exclude https://a.test/private/*\n// @run-at document-start\n// ==/UserScript==',
+  )
+  expect(m.scriptMetadata(page)).toMatchObject({
+    matches: ['https://a.test/*', '*://*.b.test/*'],
+    excludes: ['https://a.test/private/*'],
+    runAt: 'document_start',
+    extensionOnly: true,
+  })
+  expect(m.scriptPageCapable(page)).toBe(true)
+  expect(m.scriptPageCapable(header)).toBe(false)
+  // 没有头部或规则非法时按普通组件处理，不阻断桌面渲染。
+  expect(m.scriptPageCapable('root.textContent=1')).toBe(false)
+  expect(() => m.scriptSource(page.replace('https://a.test/*', '不是规则'))).toThrow('@match 格式无效')
+  expect(() => m.scriptSource(page.replace('document-start', 'document-load'))).toThrow('@run-at')
+})
+
+it('网页版桌面为仅扩展组件显示遮罩，且不创建沙箱 iframe', () => {
+  const widget = fs.readFileSync('native/script-widget.js', 'utf8')
+  expect(widget).toContain('is-web-locked')
+  expect(widget).toContain('仅扩展可用')
+  expect(widget).toContain('安装 xTab 扩展后即可使用')
+  expect(widget).toContain('webLocked.value')
+  const css = fs.readFileSync('native/component-library.css', 'utf8')
+  expect(css).toContain('.xtab-ext-lock')
+  expect(css).toContain('.xtab-web-only')
 })

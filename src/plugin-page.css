@@ -1,0 +1,256 @@
+/* 组件独立页：顶部栏固定，正文整块交给沙箱 iframe。 */
+html,
+body,
+#plugin {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: #eef3ea;
+  color: var(--ink, #3c4d36);
+  font-family: 'Microsoft YaHei', 'PingFang SC', 'Segoe UI', sans-serif;
+  overflow: hidden;
+}
+
+.xtab-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.xtab-page-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 16px;
+  border-bottom: 1px solid #d8e2d2;
+  background: rgba(249, 251, 240, 0.94);
+  box-sizing: border-box;
+}
+
+.xtab-page-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.xtab-page-title b {
+  max-width: 48vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.xtab-page-title span {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #e3eddb;
+  color: #5c704f;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.xtab-page-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.xtab-page-action {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid #d3dfca;
+  border-radius: 8px;
+  background: #fff;
+  color: #44563c;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.xtab-page-action:hover {
+  background: #f2f7ec;
+}
+
+.xtab-page-action:focus-visible,
+.xtab-page-primary:focus-visible {
+  outline: 2px solid #1890ff;
+  outline-offset: 2px;
+}
+
+.xtab-page-action.is-primary {
+  border-color: #1890ff;
+  background: #1890ff;
+  color: #fff;
+}
+
+.xtab-page-action.is-primary:hover {
+  background: #0f7ce0;
+}
+
+.xtab-page-note {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 6px 16px;
+  border-bottom: 1px solid #e2ead9;
+  background: #f7faf2;
+  color: #6b7c60;
+  font-size: 11.5px;
+  line-height: 18px;
+}
+
+.xtab-page-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  background: #fff;
+}
+
+.xtab-page-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #fff;
+}
+
+.xtab-page-fatal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  padding: 24px;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.xtab-page-fatal strong {
+  font-size: 16px;
+}
+
+.xtab-page-fatal p {
+  margin: 0;
+  max-width: 460px;
+  color: #6b7c60;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.xtab-page-fatal-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.xtab-page-primary {
+  height: 32px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: #1890ff;
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.xtab-page-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translate(-50%, 8px);
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: #2b3a26;
+  color: #fff;
+  font-size: 12px;
+  line-height: 18px;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s ease;
+}
+
+.xtab-page-toast.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    background: #101820;
+    color: #d6e0d0;
+  }
+
+  .xtab-page-bar {
+    border-bottom-color: #25342a;
+    background: rgba(20, 30, 24, 0.94);
+  }
+
+  .xtab-page-title span {
+    background: #24331f;
+    color: #a9c39a;
+  }
+
+  .xtab-page-action {
+    border-color: #2c3d2a;
+    background: #18221a;
+    color: #d6e0d0;
+  }
+
+  .xtab-page-action:hover {
+    background: #213021;
+  }
+
+  .xtab-page-note {
+    border-bottom-color: #25342a;
+    background: #151f17;
+    color: #93a389;
+  }
+
+  .xtab-page-body,
+  .xtab-page-frame {
+    background: #141a13;
+  }
+
+  .xtab-page-fatal p {
+    color: #93a389;
+  }
+}
+
+@media (max-width: 640px) {
+  .xtab-page-bar {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .xtab-page-title b {
+    max-width: 34vw;
+    font-size: 13px;
+  }
+
+  .xtab-page-title span {
+    display: none;
+  }
+
+  .xtab-page-action {
+    height: 28px;
+    padding: 0 9px;
+    font-size: 11px;
+  }
+}

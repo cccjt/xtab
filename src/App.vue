@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, ref, shallowRef } from 'vue'
+import { onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { X, Cloud, Download, Upload, RotateCcw } from 'lucide-vue-next'
 import accountStyles from './account-inline.css?url'
 import AccountPanel from './components/AccountPanel.vue'
 import HistoryPanel from './components/HistoryPanel.vue'
+import AiBridgeOverlay from './components/AiBridgeOverlay.vue'
 import WebLinks from './components/WebLinks.vue'
 import { isExtension, request, requestWidget } from './bridge'
 import { uploadWallpaper, uploadOfficialWallpaper } from './wallpaper-service'
@@ -19,6 +20,7 @@ import { renderWebsiteIcon, disposeWebsiteIconRenders } from './website-icon-cli
 import { scriptScheduleStore } from './script-schedule-store'
 import { readRuntimeConfig, ensureDefaultConfig, type RuntimeConfig } from './init-config'
 import type { ViewState } from './coordinator'
+import { useAiBridgeStore } from './ai-ui'
 import { writeExitCheckpoint, clearExitCheckpoint, clearExitCheckpoints, readExitCheckpoints } from './exit-checkpoint'
 const frame = ref<HTMLIFrameElement>(),
   frameSrc = ref('/itab/index.html?v=' + __XTAB_BUILD__),
@@ -32,9 +34,22 @@ const frame = ref<HTMLIFrameElement>(),
   initBusy = ref(false),
   initConfig = ref<RuntimeConfig>(),
   fileInput = ref<HTMLInputElement>()
+const aiBridgeStore = useAiBridgeStore()
+// 设置页内嵌在 iframe，宿主状态变化时直接推送，避免组件轮询造成旧响应覆盖新状态。
+watch(
+  [aiBridgeStore.settings, aiBridgeStore.state],
+  () => {
+    if (!ready.value) return
+    send({ type: 'xtab:aiState', settings: aiBridgeStore.settings.value, state: aiBridgeStore.state.value })
+  },
+  { deep: true },
+)
+const rectPending = new Map<string, { resolve: (value: any) => void; reject: (error: Error) => void; timer: number }>()
+let myTabId: number | undefined
 const accountTarget = shallowRef<HTMLElement | null>(null),
   accountBusy = ref(false)
 let reopenAccount = false
+let pendingShare = ''
 let dismissedAuthNotice = ''
 let lastCloudUpdate = '',
   cloudNoticeTimer: ReturnType<typeof setTimeout> | undefined
@@ -93,6 +108,8 @@ function initialize() {
       type: 'xtab:init',
       key: state.value.key,
       instance: revision,
+      // 分享链接只在首次初始化时交给桌面，避免重建桌面时重复导入。
+      pendingShare: pendingShare || undefined,
       profile: state.value.profile
         ? {
             userId: state.value.profile.userId,
@@ -202,6 +219,41 @@ async function openPanel(name: string) {
     busy.value = false
   }
 }
+/** 设置页承载 AI 配置，指示器和首次引导只负责把用户带到这里。 */
+let aiSettingsPending = false
+function openAiSettingsPage() {
+  if (ready.value) {
+    send({ type: 'xtab:settings', account: true })
+    return
+  }
+  // 首次引导可能早于桌面 iframe 就绪，等桌面发出 ready 后再打开设置页。
+  if (aiSettingsPending) return
+  aiSettingsPending = true
+  let attempts = 0
+  const timer = setInterval(() => {
+    attempts++
+    if (ready.value) {
+      clearInterval(timer)
+      aiSettingsPending = false
+      send({ type: 'xtab:settings', account: true })
+    } else if (attempts > 50) {
+      clearInterval(timer)
+      aiSettingsPending = false
+    }
+  }, 100)
+}
+
+/** 原版设置页通过组件服务读写 AI 状态，避免再开一个宿主弹窗。 */
+function serveAiBridge(service: string, params: Record<string, any>): Promise<unknown> {
+  if (service === 'aiBridge.get') return aiBridgeStore.refresh()
+  if (service === 'aiBridge.update') return aiBridgeStore.update(params.patch && typeof params.patch === 'object' ? params.patch : params)
+  if (service === 'aiBridge.pair') return aiBridgeStore.pair()
+  if (service === 'aiBridge.rejectPairing') return aiBridgeStore.rejectPairing()
+  if (service === 'aiBridge.allowPairing') return aiBridgeStore.allowPairing()
+  if (service === 'aiBridge.unpair') return aiBridgeStore.unpair()
+  return Promise.reject(Error('不支持的 AI 连接操作'))
+}
+
 /** 只挂载到当前同源设置页的固定插槽，表单逻辑和认证请求仍由宿主管理。 */
 function mountAccount() {
   const doc = frame.value?.contentDocument,
@@ -239,23 +291,35 @@ function receive(event: MessageEvent) {
     )
     return
   }
+  // AI 截图先向桌面 iframe 询问组件矩形，再裁剪当前可见标签页。
+  if (data?.type === 'xtab:rectResult') {
+    const task = rectPending.get(String(data.id || ''))
+    if (task) {
+      clearTimeout(task.timer)
+      rectPending.delete(String(data.id || ''))
+      task.resolve(data)
+    }
+    return
+  }
   // 默认布局仅在用户重置时按需读取，由可信宿主访问固定公开接口。
   if (data?.type === 'xtab:service' && state.value) {
     const generation = revision,
       id = data.id
     if (typeof id !== 'string' || id.length > 80) return
     const task =
-      data.service === 'scriptFetch'
-        ? scriptNetwork(data.params ?? {})
-        : data.service === 'websiteIconRender'
-          ? renderWebsiteIcon(data.params ?? {})
-          : data.service === 'scriptSchedule'
-            ? scriptScheduleStore(data.params ?? {})
-            : data.service === 'wallpaperCache'
-              ? wallpaperCache(state.value.key, data.params ?? {})
-              : data.service === 'defaults'
-                ? ensureDefaultConfig().then((config) => config.desktop)
-                : requestWidget({ type: 'widgetService', key: state.value.key, service: data.service, params: data.params })
+      typeof data.service === 'string' && data.service.startsWith('aiBridge.')
+        ? serveAiBridge(data.service, data.params ?? {})
+        : data.service === 'scriptFetch'
+          ? scriptNetwork(data.params ?? {})
+          : data.service === 'websiteIconRender'
+            ? renderWebsiteIcon(data.params ?? {})
+            : data.service === 'scriptSchedule'
+              ? scriptScheduleStore(data.params ?? {})
+              : data.service === 'wallpaperCache'
+                ? wallpaperCache(state.value.key, data.params ?? {})
+                : data.service === 'defaults'
+                  ? ensureDefaultConfig().then((config) => config.desktop)
+                  : requestWidget({ type: 'widgetService', key: state.value.key, service: data.service, params: data.params })
     // 跨 iframe 版本保留在途写入，避免后台迟到写入覆盖随后导入的备份。
     if (data.service === 'scriptStorage' && ['seed', 'set', 'remove'].includes(data.params?.action)) scriptWrites.track(task)
     void task.then(
@@ -273,16 +337,21 @@ function receive(event: MessageEvent) {
   }
   // 运行时确认首帧已绘制后才恢复网络任务，不参与本地桌面的初始化等待。
   if (data?.type === 'xtab:ready') {
+    // 桌面确认完成初始化后才算收到分享载荷，避免发给尚未加载的 iframe 后丢失。
+    pendingShare = ''
     if (!ready.value) {
       ready.value = true
       void request({ type: 'load', startup: true })
         .then(() => refresh())
         .catch(() => undefined)
     }
+    send({ type: 'xtab:aiState', settings: aiBridgeStore.settings.value, state: aiBridgeStore.state.value })
     if (reopenAccount || location.hash === '#account') {
       send({ type: 'xtab:settings', account: true })
       reopenAccount = false
     } else if (location.hash === '#settings') send({ type: 'xtab:settings' })
+    else if (location.hash === '#plugins') send({ type: 'xtab:plugins' })
+    else if (location.hash === '#ai') openAiSettingsPage()
     else if (location.hash === '#history') {
       previousFocus = document.activeElement
       panel.value = 'history'
@@ -292,6 +361,7 @@ function receive(event: MessageEvent) {
   if (data?.type === 'xtab:open') {
     if (data.panel === 'account-mount') mountAccount()
     else if (data.panel === 'account-unmount') accountTarget.value = null
+    else if (data.panel === 'ai') openAiSettingsPage()
     else if (data.panel === 'history') {
       previousFocus = document.activeElement
       panel.value = 'history'
@@ -566,6 +636,97 @@ function keyboard(event: KeyboardEvent) {
     }
   }
 }
+function currentTab(): Promise<{ id?: number; windowId?: number } | undefined> {
+  return new Promise((resolve) => {
+    try {
+      globalThis.chrome.tabs.getCurrent((tab) => resolve(tab))
+    } catch {
+      resolve(undefined)
+    }
+  })
+}
+
+function captureVisible(windowId?: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    try {
+      globalThis.chrome.tabs.captureVisibleTab(windowId ?? globalThis.chrome.windows.WINDOW_ID_CURRENT, { format: 'png' }, (url) => {
+        const error = globalThis.chrome.runtime.lastError
+        if (error || !url) reject(Error(error?.message || '截取当前标签页失败'))
+        else resolve(url)
+      })
+    } catch (reason) {
+      reject(reason)
+    }
+  })
+}
+
+/** 桌面 iframe 负责切到目标分组并返回组件实际矩形。 */
+function iframeRect(itemId: string, groupId: string): Promise<any> {
+  return new Promise((resolve, reject) => {
+    if (!ready.value || !frame.value?.contentWindow) {
+      reject(Error('桌面尚未加载完成，请稍后再试'))
+      return
+    }
+    const id = crypto.randomUUID()
+    const timer = window.setTimeout(() => {
+      rectPending.delete(id)
+      reject(Error('查找组件超时，请确认组件在当前桌面分组中'))
+    }, 3500)
+    rectPending.set(id, { resolve, reject, timer })
+    send({ type: 'xtab:rect', id, itemId, groupId })
+  })
+}
+
+/** 只截目标组件局部；组件不在前台标签页时由后台先临时激活该标签页。 */
+async function screenshotItem(message: { itemId?: string; groupId?: string }) {
+  const itemId = String(message.itemId || '')
+  if (!itemId) throw Error('截图需要 itemId')
+  const result = await iframeRect(itemId, String(message.groupId || ''))
+  if (!result?.found || !result.rect || result.rect.width < 1 || result.rect.height < 1)
+    throw Error('组件不在当前桌面可见区域，请先打开对应分组')
+  const tab = await currentTab()
+  const imageUrl = await captureVisible(tab?.windowId)
+  const bitmap = await createImageBitmap(await (await fetch(imageUrl)).blob())
+  try {
+    const scale = bitmap.width / Math.max(1, window.innerWidth)
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(result.rect.width * scale))
+    canvas.height = Math.max(1, Math.round(result.rect.height * scale))
+    const context = canvas.getContext('2d')
+    if (!context) throw Error('截图裁剪失败')
+    context.drawImage(
+      bitmap,
+      Math.round(result.rect.x * scale),
+      Math.round(result.rect.y * scale),
+      canvas.width,
+      canvas.height,
+      0,
+      0,
+      canvas.width,
+      canvas.height,
+    )
+    return { dataUrl: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height, itemId, name: result.name || '' }
+  } finally {
+    bitmap.close?.()
+  }
+}
+
+function onRuntimeMessage(
+  message: { type?: string; tabId?: number; itemId?: string; groupId?: string },
+  _sender: unknown,
+  sendResponse: (response?: unknown) => void,
+) {
+  if (message?.type !== 'aiBridge:screenshot') return false
+  // 后台会先激活目标标签页；隐藏标签页不参与截图，避免多标签返回错误画面。
+  if (document.visibilityState !== 'visible') return false
+  if (message.tabId && myTabId && message.tabId !== myTabId) return false
+  void screenshotItem(message).then(
+    (data) => sendResponse({ ok: true, data }),
+    (reason) => sendResponse({ ok: false, error: String((reason as Error)?.message || reason) }),
+  )
+  return true
+}
+
 /** 存储通知负责即时更新；仅可见页面低频补偿，隐藏后释放计时器，返回立即校对。 */
 function startRefreshPolling(): () => void {
   let timer: ReturnType<typeof setInterval> | undefined
@@ -599,6 +760,18 @@ onMounted(async () => {
   window.addEventListener('message', receive)
   window.addEventListener('keydown', keyboard)
   window.addEventListener('online', reconnect)
+  if (isExtension) {
+    void currentTab().then((tab) => {
+      myTabId = tab?.id
+    })
+    globalThis.chrome.runtime.onMessage.addListener(onRuntimeMessage)
+  }
+  // 分享链接只在打开桌面时读取一次，随即从地址栏移除，刷新不会重复导入。
+  const startHash = globalThis.location?.hash || ''
+  if (startHash.startsWith('#import=')) {
+    pendingShare = startHash.slice('#import='.length)
+    globalThis.history?.replaceState(null, '', (globalThis.location?.pathname || '') + (globalThis.location?.search || ''))
+  }
   unwatchStore = watchStore((key) => {
     if (!document.hidden && (key === state.value?.key || ['guest', 'session', 'initConfig', 'runtimeConfig'].includes(key))) void refresh()
   })
@@ -626,6 +799,9 @@ onBeforeUnmount(() => {
   window.removeEventListener('message', receive)
   window.removeEventListener('keydown', keyboard)
   window.removeEventListener('online', reconnect)
+  if (isExtension) globalThis.chrome.runtime.onMessage.removeListener(onRuntimeMessage)
+  for (const task of rectPending.values()) clearTimeout(task.timer)
+  rectPending.clear()
   unwatchStore?.()
   stopPolling?.()
   clearTimeout(cloudNoticeTimer)
@@ -665,6 +841,7 @@ onBeforeUnmount(() => {
       />
     </Teleport>
     <HistoryPanel v-if="panel === 'history'" @close="close" />
+    <AiBridgeOverlay @open-settings-page="openAiSettingsPage" />
     <div v-if="state && panel === 'backup'" class="backup-overlay" @click.self="close"
       ><section class="native-backup" role="dialog" aria-modal="true" aria-label="备份与恢复"
         ><header

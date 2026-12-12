@@ -51,6 +51,7 @@ await fs.writeFile('public/itab/bridge.js', versionImports(bridge, version))
 // 脚本宿主及沙箱一起交付；完整 Vue 构建只在脚本声明需要时加载。
 for (const name of [
   'script-model.js',
+  'script-share.js',
   'script-debug.js',
   'script-desktop-debug.js',
   'script-host.js',

@@ -1,14 +1,23 @@
 import {_ as h,s as ref,b as watch,v as unmounted,n as nextTick} from './vendor-vue-QiEyXJYV.js?v=v1118';
-import {jsonValue,scriptMessage,scriptSource,scriptMetadata,websiteUrl} from './script-model.js?v=v1118';
+import {jsonValue,scriptMessage,scriptPageCapable,scriptSource,scriptMetadata,websiteUrl} from './script-model.js?v=v1118';
+import {pageUrl} from './script-share.js?v=v1118';
 import {createScriptHost} from './script-host.js?v=v1118';
 import {BUILTINS,LEGACY_BUILTINS} from './builtin-scripts.js?v=v1118';
 import {registerDesktopCard} from './script-desktop-debug.js?v=v1118';
 import WidgetMoveHandle from './widget-move-handle.js?v=v1118';
 
+// 网页版没有扩展注入能力，带匹配规则的组件只显示说明，不启动沙箱。
+const EXTENSION_INSTALL_URL='https://www.ycwlsoft.com/products/xtab';
+const IS_EXTENSION=!!globalThis.chrome?.runtime?.id;
+function openExtension(){if(typeof window.open==='function')window.open(EXTENSION_INSTALL_URL,'_blank','noopener,noreferrer');}
+
 /** dialog 顶层提升显示区域而不搬动 iframe，详情与卡片始终共用一个文档。 */
 export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Function},setup(props,context){
  const expose=context?.expose;
- const anchor=ref(),hovered=ref(false),frame=ref(),dialog=ref(),revision=ref(0),error=ref(''),view=ref('card'),fullscreen=ref(false),metadata=ref({name:'脚本组件'}),running=ref(props.data.config.scriptEnabled!==false);
+ const anchor=ref(),hovered=ref(false),frame=ref(),dialog=ref(),revision=ref(0),error=ref(''),view=ref('card'),fullscreen=ref(false),metadata=ref({name:'脚本组件'}),running=ref(props.data.config.scriptEnabled!==false),webLocked=ref(false);
+ /** 网页版只拦截带匹配规则的组件；预览与扩展内始终正常运行。 */
+ function syncWebLocked(){webLocked.value=!props.preview&&!IS_EXTENSION&&scriptPageCapable(props.data.config.sourceScript);}
+ syncWebLocked();
  let run=crypto.randomUUID(),host,previousFocus,restarting=false,restartQueued=false,stopping,disposedReply,cleanupTimer,activeWindow,destroying=false,debugSink=null,overrideSource='',unregisterCard=null;
  const post=value=>frame.value?.contentWindow?.postMessage({run,...value},'*');
  // 预览调试回传编辑器；桌面卡片只在调试会话连接后回传，正常使用不采集日志。
@@ -34,6 +43,8 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
   stopping=new Promise(resolve=>{disposedReply=()=>{clearTimeout(cleanupTimer);disposedReply=null;resolve();};cleanupTimer=setTimeout(()=>disposedReply?.(),1000);target.postMessage({type:'xtab-script:dispose',run},'*');});return stopping;
  }
  function stopForImport(){void stop();}
+ // 独立页沿用同一组件的桌面实例与存储；地址栏路由由页面宿主负责维护。
+ function openPage(route=''){try{const uid=props.data.config.scriptUid||props.data.id;const href=pageUrl({base:location.origin+'/',instance:props.data.id,uid,route});if(globalThis.chrome?.tabs?.create)void chrome.tabs.create({url:href});else window.open(href,'_blank','noopener,noreferrer');}catch(reason){error.value=reason.message;}}
  // 连续重启合并到当前循环，保证最后一次源码和调试状态生效。
  async function restart(){
   if(destroying)return;
@@ -47,14 +58,14 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
   restarting=false;
  }
  function initialize(event){
-  if(destroying||restarting||stopping||host||!running.value||event?.target&&event.target!==frame.value)return;activeWindow=frame.value?.contentWindow;
+  if(webLocked.value||destroying||restarting||stopping||host||!running.value||event?.target&&event.target!==frame.value)return;activeWindow=frame.value?.contentWindow;
   try{const source=overrideSource||props.data.config.sourceScript;
    // 仅识别项目交付过且逐字未改的内置模板，保留无法转换为原生组件的历史业务数据。
    const normalize=text=>typeof text==='string'?text.replace(/\r\n/g,'\n'):text;
    const legacy=[...BUILTINS,...LEGACY_BUILTINS].find(item=>item.id===props.data.config.builtinTemplate&&normalize(item.source)===normalize(source));
    const code=legacy?source:scriptSource(source);metadata.value=legacy?{name:props.data.name||legacy.name,description:legacy.description||legacy.name}:scriptMetadata(code);
    const currentRun=run,target=activeWindow;
-   host=createScriptHost({component:props.data.id,runId:run,preview:!!props.preview,initialStorage:props.data.config.scriptStorage||{},send:value=>{if(run===currentRun)target?.postMessage({run:currentRun,...value},'*');},onDetail:changeView,onError:reason=>{if(run===currentRun){error.value=String(reason?.message||reason);debugEvent({type:'error',message:error.value});}}});
+   host=createScriptHost({component:props.data.id,runId:run,preview:!!props.preview,initialStorage:props.data.config.scriptStorage||{},send:value=>{if(run===currentRun)target?.postMessage({run:currentRun,...value},'*');},onDetail:changeView,onPage:params=>{const action=params?.action;if(action==='open'||action==='set'){openPage(params.route||'');return;}throw Error('页面操作无效');},onRoute:params=>{const action=params?.action;if(action==='get')return '';if(action==='set'){openPage(params.route||'');return;}throw Error('页面路由操作无效');},onError:reason=>{if(run===currentRun){error.value=String(reason?.message||reason);debugEvent({type:'error',message:error.value});}}});
    // 桌面配置中的 scriptData 会被 Vue 包装成响应式代理，postMessage 前先复制成普通 JSON。
    post({type:'xtab-script:init',code,metadata:metadata.value,preview:!!props.preview,debug:!!props.debug||!!debugSink,legacyBuiltin:!!legacy,initialData:jsonValue(props.data.config.scriptData||{})});
   }catch(reason){error.value=String(reason?.message||reason);debugEvent({type:'error',message:error.value,stack:reason?.stack});}
@@ -87,20 +98,38 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
   stopDebug:()=>{overrideSource='';debugSink=null;return restart();},
   changeView:target=>changeView(target),
  });
- watch(()=>[props.data.config.sourceScript,props.data.config.scriptEnabled],restart);window.addEventListener('message',receive);
+ watch(()=>[props.data.config.sourceScript,props.data.config.scriptEnabled],()=>{syncWebLocked();restart()});window.addEventListener('message',receive);
  window.addEventListener('xtab:dispose-scripts',stopForImport);
  unmounted(()=>{destroying=true;unregisterCard?.();window.removeEventListener('xtab:dispose-scripts',stopForImport);if(dialog.value?.open)dialog.value.close();void stop().finally(()=>window.removeEventListener('message',receive));});
+ // 独立页按钮：把当前组件放到新标签页，保留卡片与详情。
+ function pageIcon(){
+  return h('svg',{viewBox:'0 0 16 16',width:16,height:16,'aria-hidden':'true',fill:'none',stroke:'currentColor','stroke-width':1.6,'stroke-linecap':'round','stroke-linejoin':'round'},[
+   h('path',{d:'M9 2h5v5M14 2 7.5 8.5M12 9.5V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3.5'}),
+  ]);
+ }
  // 详情全屏按钮的四角图标；展开和收起共用同一套路径。
  function fullscreenIcon(){
   return h('svg',{viewBox:'0 0 16 16',width:16,height:16,'aria-hidden':'true',fill:'none',stroke:'currentColor','stroke-width':1.6,'stroke-linecap':'round','stroke-linejoin':'round'},[
    h('path',{d:fullscreen.value?'M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4':'M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4'}),
   ]);
  }
- return ()=>{const node=h('section',{ref:anchor,class:['xtab-script-widget',props.preview?'is-preview':''],onMouseenter:()=>hovered.value=true,onMouseleave:()=>hovered.value=false,onClick:event=>event.stopPropagation()},[
+ return ()=>{
+  // 网页版只读说明：不创建沙箱 iframe，拖动与右键菜单仍由桌面层处理。
+  if(webLocked.value)return h('section',{ref:anchor,class:'xtab-script-widget is-web-locked',onClick:event=>event.stopPropagation()},[
+   !props.preview?h(WidgetMoveHandle,{anchor:()=>anchor.value,hovered:hovered.value}):null,
+   h('div',{class:'xtab-ext-lock',role:'note'},[
+    h('span',{class:'xtab-ext-lock-badge'},'仅扩展可用'),
+    h('strong',null,'安装 xTab 扩展后即可使用'),
+    h('p',null,'该插件会在匹配的网页上运行，网页版没有注入权限。'),
+    h('button',{class:'xtab-ext-lock-action',type:'button',onClick:event=>{event.stopPropagation();openExtension();}},'安装扩展'),
+   ]),
+  ]);
+  const node=h('section',{ref:anchor,class:['xtab-script-widget',props.preview?'is-preview':''],onMouseenter:()=>hovered.value=true,onMouseleave:()=>hovered.value=false,onClick:event=>event.stopPropagation()},[
   !props.preview&&view.value==='card'?h(WidgetMoveHandle,{anchor:()=>anchor.value,hovered:hovered.value}):null,
   !running.value?h('div',{class:'xtab-script-paused'},'脚本已暂停'):h('dialog',{ref:dialog,open:true,class:['xtab-script-surface',view.value==='detail'?'is-detail':'',fullscreen.value?'is-fullscreen':''], 'aria-label':metadata.value.name,
    onCancel:event=>{event.preventDefault();void changeView('card');},onClick:event=>{if(event.target===dialog.value&&view.value==='detail'){const rect=dialog.value.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)void changeView('card');}}},[
     h('header',{class:'xtab-script-detail-header',style:{display:view.value==='detail'?'flex':'none'}},[h('strong',null,metadata.value.name),h('div',{class:'xtab-script-detail-actions'},[
+     h('button',{class:'xtab-script-detail-open',type:'button','aria-label':'在标签页打开',title:'在标签页打开',onClick:()=>openPage('')},[pageIcon()]),
      h('button',{class:'xtab-script-detail-full',type:'button','aria-label':fullscreen.value?'退出全屏':'全屏','aria-pressed':fullscreen.value?'true':'false',title:fullscreen.value?'退出全屏':'全屏',onClick:()=>{fullscreen.value=!fullscreen.value;}},[fullscreenIcon()]),
      h('button',{'data-close-detail':'',type:'button','aria-label':'关闭详情',onClick:()=>void changeView('card')},'×'),
     ])]),

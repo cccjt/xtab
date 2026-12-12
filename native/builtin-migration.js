@@ -1,6 +1,7 @@
 import {BUILTINS as SCRIPT_BUILTINS,LEGACY_BUILTINS} from './builtin-scripts.js';
 import {BUILTINS,REMOVED_IDS} from './builtin-catalog.js';
 import {canMigrateBuiltinData} from './builtin-data.js';
+import {SCRIPT_UID,newScriptUid} from './script-share.js';
 export {BUILTINS};
 const clone=value=>JSON.parse(JSON.stringify(value));
 const templates=new Map(BUILTINS.map(item=>[item.id,item]));
@@ -42,6 +43,8 @@ export function migrateBuiltins(input){
  if(kept.length!==items.length){items.splice(0,items.length,...kept);}
  for(const item of items){if(item.type==='folder'){convert(item.children||[]);continue;}
   const config=item.config,template=templates.get(config?.builtinTemplate);
+  // 旧脚本没有独立页身份时补齐唯一 ID；已存在但格式失效的同样替换。
+  if(item.component==='xtabScript'&&config&&typeof config==='object'&&(typeof config.scriptUid!=='string'||!SCRIPT_UID.test(config.scriptUid))){config.scriptUid=newScriptUid();count++;}
   // 已在本轮预览转为原生、但没有等价数据结构的实例恢复固定旧模板，业务修改继续可见。
   if(item.component==='xtabBuiltin'&&template&&!canMigrateBuiltinData(item)){
    const original=config.sourceScript,version=config.legacyTemplateVersion;

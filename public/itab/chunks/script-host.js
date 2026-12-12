@@ -17,7 +17,7 @@ const errorInfo=error=>({error:String(error?.message||error),errorName:error?.na
 const named=(name,text)=>Object.assign(Error(text),{name});
 
 /** 每次沙箱运行独立持有 RPC 生命周期，共享宿主调度器而不共享脚本函数。 */
-export function createScriptHost({component,runId,preview=false,initialStorage={},send,onDetail,onError,call=service}){
+export function createScriptHost({component,runId,preview=false,initialStorage={},send,onDetail,onError,call=service,onPage,onRoute,user}){
  let alive=true,sequence=0,local=widgetStorage(initialStorage),checking=false,checkAgain=false,writing=0,writeQueue=Promise.resolve();
  const tasks=new Map(),loads=new Map(),network=new Set(),subscriptions=new Set(),snapshots=new Map(),subscriptionVersions=new Map(),reconnects=new Set(),pendingWrites=new Set();
  const prefix=preview?'preview:'+component+':'+runId+':':'desktop:'+component+':';
@@ -114,9 +114,11 @@ function sharedUser(){
 async function handle(id,name,params={}){
  if(!alive)throw named('AbortError','组件已停止');
  if(name==='storage')return storage(params);
- if(name==='user')return sharedUser();
+ if(name==='user')return typeof user==='function'?user():sharedUser();
  if(name==='account'){window.__XTAB_OPEN?.('account');return;}
  if(name==='detail')return onDetail(params.view);
+ if(name==='page'){if(typeof onPage!=='function')throw Error('当前环境不支持组件页面');return onPage(params);}
+ if(name==='route'){if(typeof onRoute!=='function')throw Error('当前环境不支持页面路由');return onRoute(params);}
   if(name==='fetch'){
    const requestKey=networkPrefix+id;network.add(requestKey);
    try{return await call('scriptFetch',{...params,requestKey});}finally{network.delete(requestKey);}
@@ -144,6 +146,8 @@ async function handle(id,name,params={}){
   cancel(id){void call('scriptFetch',{action:'abort',requestKey:networkPrefix+id}).catch(()=>{});},
   // 校验失败必须拒绝对应请求，不能先移除 pending 再让异常逃出桥接层。
   result(value){const task=loads.get(value?.callId);if(!task)return;loads.delete(value.callId);task.cleanup();try{value.error?task.reject(named(value.errorName||'Error',value.error)):task.resolve(jsonValue(value.data));}catch(error){task.reject(error);}},
+  // 独立页切换路由后主动通知沙箱，组件用 GM_onRouteChange 更新界面。
+  route(value){if(alive)send({type:'xtab-script:route',route:String(value||'')});},
   stop(){if(!alive)return;alive=false;for(const {task}of tasks.values())task.stop();tasks.clear();for(const pending of loads.values()){pending.cleanup();pending.reject(named('AbortError','组件已停止'));}loads.clear();for(const requestKey of network)void call('scriptFetch',{action:'abort',requestKey}).catch(()=>{});subscriptions.clear();hosts.delete(hostApi);if(preview)for(const key of previewRecords.keys())if(key.startsWith(prefix))previewRecords.delete(key);scheduleWatch();},
  };
  hosts.add(hostApi);scheduleWatch();return hostApi;
