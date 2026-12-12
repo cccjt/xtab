@@ -58,7 +58,7 @@ export async function createDebugServer({ token, port, origin, mode = 'http', We
       lastActivity = Date.now()
       if (req.method === 'POST' && url.pathname === '/xtab-debug/command') {
         const data = await body(req)
-        if (!['editor.open', 'source.get', 'source.set', 'status', 'run', 'stop', 'view', 'resize'].includes(data.method)) { json(res, 400, { error: '不支持的调试方法' }); return }
+        if (!['editor.open', 'source.get', 'source.set', 'status', 'run', 'stop', 'view', 'resize', 'desktop.list', 'desktop.attach', 'desktop.detach', 'desktop.view'].includes(data.method)) { json(res, 400, { error: '不支持的调试方法' }); return }
         if (commands.size >= 100) { json(res, 429, { error: '请先等待已提交命令完成' }); return }
         const command = { id: randomUUID(), seq: ++commandSeq, method: data.method, params: data.params || {} }
         commands.set(command.seq, command); dispatch(); json(res, 202, command); return

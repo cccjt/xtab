@@ -46,7 +46,7 @@ function client(fetchImpl: any, extra: any = {}) {
     ...extra,
   })
   cleanups.push(() => session.stop())
-  return { session, calls, states }
+  return { session, calls, states, ctx, setCommandHook: ctx.setDebugCommandHook, setEndHook: ctx.setDebugEndHook }
 }
 const proof = (url: string, token = 'test-token') =>
   createHmac('sha256', token).update(new URL(url).searchParams.get('challenge')!).digest('hex')
@@ -81,6 +81,28 @@ it('HTTP 验证服务身份后执行命令，重复命令只执行一次并回�
   expect(events.find((e) => e.type === 'result')).toMatchObject({ id: '1', ok: true, value: { code: 'ok' } })
   ui.session.stop()
   expect(ui.states.at(-1).status).toBe('closed')
+})
+
+it('命令钩子可以补充结果，会话停止时执行外部清理', async () => {
+  const events: any[] = []
+  const ui = client(async (url: string, init: any) => {
+    if (url.includes('/hello')) return Response.json({ protocol: 'xtab-debug/1', transport: 'http', proof: proof(url) })
+    if (url.endsWith('/exchange')) {
+      events.push(...JSON.parse(init.body).events)
+      return Response.json({ commands: [{ id: 'hook', seq: 1, method: 'status' }] })
+    }
+    throw Error(url)
+  })
+  let ended = false
+  ui.setEndHook(() => {
+    ended = true
+  })
+  ui.setCommandHook(async (_command: any, _signal: any, run: () => Promise<any>) => ({ ...(await run()), desktop: ['card'] }))
+  ui.session.start()
+  await until(() => events.some((event) => event.type === 'result'))
+  expect(events.find((event) => event.type === 'result')).toMatchObject({ id: 'hook', value: { code: 'ok', desktop: ['card'] } })
+  ui.session.stop()
+  expect(ended).toBe(true)
 })
 
 it('错误握手不发送密钥或执行命令，停止后不重连', async () => {

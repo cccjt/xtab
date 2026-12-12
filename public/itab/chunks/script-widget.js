@@ -2,17 +2,19 @@ import {_ as h,s as ref,b as watch,v as unmounted,n as nextTick} from './vendor-
 import {jsonValue,scriptMessage,scriptSource,scriptMetadata,websiteUrl} from './script-model.js?v=v1118';
 import {createScriptHost} from './script-host.js?v=v1118';
 import {BUILTINS,LEGACY_BUILTINS} from './builtin-scripts.js?v=v1118';
+import {registerDesktopCard} from './script-desktop-debug.js?v=v1118';
 import WidgetMoveHandle from './widget-move-handle.js?v=v1118';
 
 /** dialog 顶层提升显示区域而不搬动 iframe，详情与卡片始终共用一个文档。 */
 export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Function},setup(props,context){
  const expose=context?.expose;
  const anchor=ref(),hovered=ref(false),frame=ref(),dialog=ref(),revision=ref(0),error=ref(''),view=ref('card'),metadata=ref({name:'脚本组件'}),running=ref(props.data.config.scriptEnabled!==false);
- let run=crypto.randomUUID(),host,previousFocus,restarting=false,stopping,disposedReply,cleanupTimer,activeWindow,destroying=false;
+ let run=crypto.randomUUID(),host,previousFocus,restarting=false,restartQueued=false,stopping,disposedReply,cleanupTimer,activeWindow,destroying=false,debugSink=null,overrideSource='',unregisterCard=null;
  const post=value=>frame.value?.contentWindow?.postMessage({run,...value},'*');
- // 预览调试只向编辑器回传，桌面组件不采集日志或接受外部控制。
- const debugEvent=value=>{if(props.preview&&props.debug&&!destroying)props.onDebug?.({...value,run});};
- expose?.({changeView,stop:async()=>{await stop();running.value=false;},status:()=>({view:view.value,running:running.value,error:error.value,run})});
+ // 预览调试回传编辑器；桌面卡片只在调试会话连接后回传，正常使用不采集日志。
+ const debugEvent=value=>{if(destroying)return;if(props.preview&&props.debug)props.onDebug?.({...value,run});debugSink?.({...value,run});};
+ const status=()=>({view:view.value,running:running.value,error:error.value,run,debug:!!debugSink,override:!!overrideSource});
+ expose?.({changeView,stop:async()=>{await stop();running.value=false;},status});
  async function changeView(target){
   if(!['card','detail'].includes(target))throw Error('视图无效');if(view.value===target)return;
   const element=dialog.value;if(!element)throw Error('组件尚未就绪');
@@ -31,18 +33,29 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
   stopping=new Promise(resolve=>{disposedReply=()=>{clearTimeout(cleanupTimer);disposedReply=null;resolve();};cleanupTimer=setTimeout(()=>disposedReply?.(),1000);target.postMessage({type:'xtab-script:dispose',run},'*');});return stopping;
  }
  function stopForImport(){void stop();}
- async function restart(){if(restarting||destroying)return;restarting=true;await stop();if(destroying)return;if(dialog.value?.open&&view.value==='detail'){dialog.value.close();dialog.value.show();}view.value='card';run=crypto.randomUUID();stopping=null;activeWindow=null;error.value='';running.value=props.data.config.scriptEnabled!==false;revision.value++;restarting=false;}
+ // 连续重启合并到当前循环，保证最后一次源码和调试状态生效。
+ async function restart(){
+  if(destroying)return;
+  if(restarting){restartQueued=true;return;}
+  restarting=true;
+  do{
+   restartQueued=false;await stop();if(destroying)break;
+   if(dialog.value?.open&&view.value==='detail'){dialog.value.close();dialog.value.show();}
+   view.value='card';run=crypto.randomUUID();stopping=null;activeWindow=null;error.value='';running.value=props.data.config.scriptEnabled!==false;revision.value++;
+  }while(restartQueued);
+  restarting=false;
+ }
  function initialize(event){
   if(destroying||restarting||stopping||host||!running.value||event?.target&&event.target!==frame.value)return;activeWindow=frame.value?.contentWindow;
-  try{const source=props.data.config.sourceScript;
+  try{const source=overrideSource||props.data.config.sourceScript;
    // 仅识别项目交付过且逐字未改的内置模板，保留无法转换为原生组件的历史业务数据。
    const normalize=text=>typeof text==='string'?text.replace(/\r\n/g,'\n'):text;
    const legacy=[...BUILTINS,...LEGACY_BUILTINS].find(item=>item.id===props.data.config.builtinTemplate&&normalize(item.source)===normalize(source));
    const code=legacy?source:scriptSource(source);metadata.value=legacy?{name:props.data.name||legacy.name,description:legacy.description||legacy.name}:scriptMetadata(code);
    const currentRun=run,target=activeWindow;
-   host=createScriptHost({component:props.data.id,runId:run,preview:!!props.preview,initialStorage:props.data.config.scriptStorage||{},send:value=>{if(run===currentRun)target?.postMessage({run:currentRun,...value},'*');},onDetail:changeView,onError:reason=>{if(run===currentRun)error.value=String(reason?.message||reason);}});
+   host=createScriptHost({component:props.data.id,runId:run,preview:!!props.preview,initialStorage:props.data.config.scriptStorage||{},send:value=>{if(run===currentRun)target?.postMessage({run:currentRun,...value},'*');},onDetail:changeView,onError:reason=>{if(run===currentRun){error.value=String(reason?.message||reason);debugEvent({type:'error',message:error.value});}}});
    // 桌面配置中的 scriptData 会被 Vue 包装成响应式代理，postMessage 前先复制成普通 JSON。
-   post({type:'xtab-script:init',code,metadata:metadata.value,preview:!!props.preview,debug:!!props.debug,legacyBuiltin:!!legacy,initialData:jsonValue(props.data.config.scriptData||{})});
+   post({type:'xtab-script:init',code,metadata:metadata.value,preview:!!props.preview,debug:!!props.debug||!!debugSink,legacyBuiltin:!!legacy,initialData:jsonValue(props.data.config.scriptData||{})});
   }catch(reason){error.value=String(reason?.message||reason);debugEvent({type:'error',message:error.value,stack:reason?.stack});}
  }
  function receive(event){
@@ -63,9 +76,19 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
    const rect=frame.value.getBoundingClientRect();anchor.value.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:rect.left+Math.max(0,Math.min(rect.width,value.x)),clientY:rect.top+Math.max(0,Math.min(rect.height,value.y))}));
   }
  }
+ // 桌面卡片登记调试控制：调试会话可推送临时源码、读取错误并切换详情。
+ if(!props.preview)unregisterCard=registerDesktopCard({
+  id:props.data.id,
+  pluginId:()=>props.data.config.pluginId||'',
+  name:()=>metadata.value.name||props.data.name||'脚本组件',
+  status,
+  runDebug:(code,sink)=>{overrideSource=String(code||'');debugSink=typeof sink==='function'?sink:null;return restart();},
+  stopDebug:()=>{overrideSource='';debugSink=null;return restart();},
+  changeView:target=>changeView(target),
+ });
  watch(()=>[props.data.config.sourceScript,props.data.config.scriptEnabled],restart);window.addEventListener('message',receive);
  window.addEventListener('xtab:dispose-scripts',stopForImport);
- unmounted(()=>{destroying=true;window.removeEventListener('xtab:dispose-scripts',stopForImport);if(dialog.value?.open)dialog.value.close();void stop().finally(()=>window.removeEventListener('message',receive));});
+ unmounted(()=>{destroying=true;unregisterCard?.();window.removeEventListener('xtab:dispose-scripts',stopForImport);if(dialog.value?.open)dialog.value.close();void stop().finally(()=>window.removeEventListener('message',receive));});
  return ()=>{const node=h('section',{ref:anchor,class:['xtab-script-widget',props.preview?'is-preview':''],onMouseenter:()=>hovered.value=true,onMouseleave:()=>hovered.value=false,onClick:event=>event.stopPropagation()},[
   !props.preview&&view.value==='card'?h(WidgetMoveHandle,{anchor:()=>anchor.value,hovered:hovered.value}):null,
   !running.value?h('div',{class:'xtab-script-paused'},'脚本已暂停'):h('dialog',{ref:dialog,open:true,class:['xtab-script-surface',view.value==='detail'?'is-detail':''], 'aria-label':metadata.value.name,

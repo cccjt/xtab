@@ -41,8 +41,14 @@ AI 应用自己的终端启动和管理进程，不要求用户手动操作。�
 | `stop` | `{}` | 停止预览 |
 | `view` | `{"view":"detail"}` 或 `{"view":"card"}` | 切换预览详情或卡片 |
 | `resize` | `{"width":320,"height":220}` | 设置预览容器，支持 80–4096 像素 |
+| `desktop.list` | `{}` | 列出与当前编辑目标关联的桌面卡片：正在编辑的实例或同一插件 |
+| `desktop.attach` | `{}` | 把编辑器当前源码临时推送到关联卡片并转发日志与错误，不写入桌面配置 |
+| `desktop.detach` | `{}` | 恢复卡片已保存的源码并停止转发 |
+| `desktop.view` | `{"view":"detail"}` 或 `{"view":"card"}` | 切换桌面卡片的详情或卡片视图 |
 
 在自定义组件窗口中，`source.set` 更新下方代码编辑器并运行上方预览。普通网址使用独立的“添加图标”弹窗，不建立调试连接。组件头部和 GM 方法仍遵循[开发文档](https://www.ycwlsoft.com/products/xtab-widget-doc)。预览保持原有临时存储行为，最终添加或保存由用户完成。
+
+`status` 额外返回 `desktop` 数组，包含 `id`、`name`、`view`、`running`、`error`、`debug`、`override`。组件已经在桌面时，先检查 `desktop`；需要复现桌面错误时发送 `desktop.attach`，之后 `source.set` / `run` 会同时更新预览和已连接的桌面卡片，桌面卡片的 `ready`、`log`、`error` 事件带 `preview:"desktop"` 与 `desktopId`。`desktop.detach`、`stop`、保存或会话结束会恢复卡片已保存的源码；调试推送的源码不会写入桌面配置，最终仍需用户保存。没有关联卡片时返回空数组，需要先把组件添加到桌面。
 
 AI 每次开发操作前可发送 `status`，若 `editorOpen:false`，发送 `editor.open` 并等待成功结果，再继续操作。`source.get`、`source.set`、`run`、`view`、`resize` 也会先检查弹窗并自动恢复，避免检查与操作之间误关造成失败。`status`、`stop` 和事件轮询不会唤起弹窗。关闭时预览会销毁，恢复后需先 `run` 或 `source.set`，再使用 `view`、`resize`。
 
@@ -57,10 +63,10 @@ AI 结束编辑时（本地服务退出或连接断开）会自动保存一次�
 - `result`：操作结果，含 `id`、`commandSeq`、`ok`，成功有 `value`，失败有 `error`。
 - `ready`：脚本顶层代码执行结束；异步初始化仍可能随后失败。
 - `log`：console 输出或异常，含 `level`、`args`、可用时的 `stack`。
-- `error`：预览运行错误，含 `message`。
-- 预览事件附带 `preview`、`version`、`run`；旧版本日志不能作为新代码的执行结果。
+- `error`：预览或桌面卡片运行错误，含 `message`。
+- 预览与桌面卡片事件附带 `preview`、`version`、`run`；预览为 `xtab-draft`，桌面卡片为 `desktop` 并带 `desktopId`。旧版本日志不能作为新代码的执行结果。
 
-推荐循环：提交 `source.set` → 等待对应 `result` → 检查该版本的 `ready/log/error` → 需要时切换详情和尺寸 → 修改代码再次提交。AI 通过自己的文件读写能力开发，不需要专用 IDE 插件。
+推荐循环：提交 `source.set` → 等待对应 `result` → 检查该版本的 `ready/log/error` → 需要时切换详情和尺寸 → 修改代码再次提交。组件已在桌面时，先看 `status.desktop`；需要复现桌面错误时先 `desktop.attach`，再迭代源码，不要只用预览结果判断桌面。AI 通过自己的文件读写能力开发，不需要专用 IDE 插件。
 
 例如，用 Node.js 的 fetch 提交源码（以下是 AI 端代码）：
 

@@ -128,7 +128,7 @@
    }
   }
   if(started||message?.type!=='xtab-script:init')return;
-  started=true;run=message.run;if(message.preview&&message.debug)enableDebug();
+  started=true;run=message.run;if(message.debug)enableDebug();
   try{
    const metadata=message.metadata||{};
    if(metadata.vue)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='./vue.global.prod.js';script.onload=resolve;script.onerror=()=>reject(Error('内置 Vue 加载失败'));document.head.append(script);});

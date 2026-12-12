@@ -52,6 +52,7 @@ await fs.writeFile('public/itab/bridge.js', versionImports(bridge, version))
 for (const name of [
   'script-model.js',
   'script-debug.js',
+  'script-desktop-debug.js',
   'script-host.js',
   'script-scheduler.js',
   'script-widget.js',

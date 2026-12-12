@@ -2,6 +2,16 @@ import {SCRIPT_AI_PROMPT} from './script-model.js?v=v1118';
 import {allowLocalDebug} from '../network-policy.js?v=v1118';
 // 本机调试协议：连接随编辑会话存活，隐藏弹窗仍可恢复，不进入桌面或账号存储。
 export const DEBUG_PROTOCOL = 'xtab-debug/1';
+// 桌面卡片调试通过统一钩子接入，不改变原有命令处理流程。
+let commandHook = null;
+let endHook = null;
+/** 注册命令钩子：桌面调试可接管 desktop.* 并补充状态；返回 undefined 时仍走原处理器。 */
+export function setDebugCommandHook(fn) {
+  commandHook = typeof fn === 'function' ? fn : null;
+}/** 注册会话结束钩子：恢复桌面卡片已保存的源码。 */
+export function setDebugEndHook(fn) {
+  endHook = typeof fn === 'function' ? fn : null;
+}
 
 export function createDebugSession({onCommand,onState=()=>{},token=crypto.randomUUID()+crypto.randomUUID(),port=17321+crypto.getRandomValues(new Uint32Array(1))[0]%10000,fetchImpl=globalThis.fetch,WebSocketImpl=globalThis.WebSocket,retryMs=3000}) {
  const session=crypto.randomUUID(),base=`http://127.0.0.1:${port}/xtab-debug`;
@@ -27,7 +37,7 @@ export function createDebugSession({onCommand,onState=()=>{},token=crypto.random
    if(closed)return;
    if(command.seq<=lastCommand)throw Error('命令序号必须递增');
    let result;
-   try{const value=await onCommand(command,lifetime.signal);result={type:'result',id:command.id,commandSeq:command.seq,ok:true,value};}
+   try{const execute=()=>onCommand(command,lifetime.signal);const value=commandHook?await commandHook(command,lifetime.signal,execute,session):await execute();result={type:'result',id:command.id,commandSeq:command.seq,ok:true,value};}
    catch(error){result={type:'result',id:command.id,commandSeq:command.seq,ok:false,error:String(error?.message||error)};}
    if(closed)return;
    lastCommand=command.seq;results.set(command.seq,result);if(results.size>512)results.delete(results.keys().next().value);publish(result);
@@ -88,7 +98,7 @@ export function createDebugSession({onCommand,onState=()=>{},token=crypto.random
  }
  return {token,port,session,publish,
   start(){if(started||closed)return;started=true;revoke=allowLocalDebug(port);state('waiting');void connect();},
-  stop(){if(closed)return;closed=true;revoke?.();lifetime.abort();for(const request of requests)request.abort();requests.clear();clearTimeout(flushTimer);if(socket){socket.onclose?.();}events.length=0;results.clear();queued.clear();state('closed');}
+  stop(){if(closed)return;closed=true;try{endHook?.();}catch{}revoke?.();lifetime.abort();for(const request of requests)request.abort();requests.clear();clearTimeout(flushTimer);if(socket){socket.onclose?.();}events.length=0;results.clear();queued.clear();state('closed');}
  };
 }
 

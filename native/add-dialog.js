@@ -12,6 +12,7 @@ import {createDebugSession,scriptDebugPrompt} from './script-debug.js';
 import {attachCodeScrollbars} from './code-scrollbars.js';
 import {javascriptTokens} from './script-highlight.js';
 import {readPluginPackage} from './plugin-package.js';
+import {installDesktopDebug} from './script-desktop-debug.js';
 
 // 插件商城是添加组件的唯一入口：内置组件与社区插件使用同一套卡片、详情和尺寸切换。
 const UNIT=58;
@@ -197,6 +198,17 @@ export default {setup(){
   }
   throw Error('不支持的调试方法');
  }
+
+ // 桌面卡片调试通过统一命令钩子接入；测试环境未加载该模块时跳过。
+ if(typeof installDesktopDebug==='function')installDesktopDebug({
+  mode:()=>mode.value,
+  source:()=>source.value,
+  editorItem:()=>editorItem.value,
+  pluginId:()=>publishedInfo.value?.id||'',
+  version:()=>sourceVersion,
+  sessionId:()=>debugSession?.session||'',
+  publish:event=>{if(debugSession)debugSession.publish(event);},
+ });
 
  /** 顶部短暂提示，安装、复制、保存都走同一出口。 */
  function toast(text,kind='ok'){notice.value={text,kind};clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>{notice.value=null;},2200);}
