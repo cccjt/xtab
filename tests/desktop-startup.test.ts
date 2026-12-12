@@ -74,7 +74,8 @@ it('桌面启动期间不显示全屏加载提示，保存时仍显示', () => {
   const { code } = compileTemplate({ source: template, filename: 'App.vue', id: 'startup' })
   expect(code).not.toContain('正在打开桌面')
   expect(code).not.toContain('StartupDesktop')
-  expect(template).toContain('<iframe ref="frame"')
+  // 自研桌面外壳与原版 iframe 二选一渲染，这里只要求原版入口仍然存在且不被遮罩包裹。
+  expect(template).toMatch(/<iframe\s+ref="frame"/)
   expect(template).toMatch(/v-if="busy\s*&&\s*!error"/)
 })
 

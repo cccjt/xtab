@@ -53,6 +53,22 @@ export function legacyKey(suffix: string): string {
 export const LEGACY_NOTES_MIGRATED = LEGACY_BRAND + 'NotesMigrated'
 /** 旧版便签元数据记录标识，迁移后统一改为 xtab 前缀。 */
 export const LEGACY_NOTES_META = '__' + LEGACY_BRAND + 'NotesMeta__'
+/** 旧版资源目录根路径，历史快照里的壁纸与图标都指向这里。 */
+export function legacyResourceRoot(): string {
+  return '/' + LEGACY_BRAND + '/'
+}
+/** 递归把历史快照中的旧资源路径换到新目录，避免改名后壁纸与图标 404。 */
+function migrateResourcePaths(value: Json): Json {
+  const root = legacyResourceRoot()
+  if (typeof value === 'string') return value.startsWith(root) ? '/xtab/' + value.slice(root.length) : value
+  if (Array.isArray(value)) return value.map(migrateResourcePaths)
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, Json>
+    for (const key of Object.keys(record)) record[key] = migrateResourcePaths(record[key])
+    return record
+  }
+  return value
+}
 /** 首次启动先用骨架桌面，服务端初始化配置到达后再替换；已有本地桌面不覆盖。 */
 let defaultDesktop: Desktop | undefined
 /** 由首次启动配置缓存设置默认桌面，避免各入口重复读取内置数据。 */
@@ -165,6 +181,11 @@ export function validateDesktop(input: unknown): Desktop {
     !Array.isArray(value.notes)
   )
     throw Error('桌面结构无效')
+  // 历史快照仍指向旧资源目录，进入渲染前统一换到新路径，旧 iframe 与自研桌面都受益。
+  value.baseConfig = migrateResourcePaths(value.baseConfig) as Record<string, Json>
+  value.navConfig = migrateResourcePaths(value.navConfig) as Record<string, Json>[]
+  value.storage = migrateResourcePaths(value.storage) as Record<string, Json>
+  value.notes = migrateResourcePaths(value.notes) as Json[]
   for (const key of ['icon', 'time', 'search', 'sidebar', 'wallpaper', 'layout', 'theme', 'open'])
     if (!value.baseConfig[key] || typeof value.baseConfig[key] !== 'object' || Array.isArray(value.baseConfig[key]))
       throw Error('缺少桌面设置')

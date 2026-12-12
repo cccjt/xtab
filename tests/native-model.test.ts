@@ -7,6 +7,7 @@ import {
   migrateLegacy,
   portableDesktop,
   legacyKey,
+  legacyResourceRoot,
   LEGACY_NOTES_META,
 } from '../src/native-model'
 import { legacyDesktop } from './fixtures/legacy'
@@ -34,13 +35,23 @@ describe('原版结构与账号边界', () => {
     if (!remoteDefault) return
     const d = validateDesktop(remoteDefault)
     expect(d.navConfig.map((g) => g.name)).toEqual(['主页', '编程', '设计', '产品', 'AI', '摸鱼'])
-    expect(JSON.parse(JSON.stringify(d))).toEqual(remoteDefault)
+    // 服务端下发的默认桌面仍带旧资源目录，客户端校验时统一换到新路径。
+    expect(JSON.parse(JSON.stringify(d))).toEqual(JSON.parse(JSON.stringify(remoteDefault).replaceAll(legacyResourceRoot(), '/xtab/')))
   })
   it('配置到达后默认桌面只影响后续新建，不覆盖已有桌面', () => {
     if (!remoteDefault) return
-    setDefaultDesktop(validateDesktop(remoteDefault))
-    expect(validateDesktop(createDesktop())).toEqual(remoteDefault)
+    const normalized = validateDesktop(remoteDefault)
+    setDefaultDesktop(normalized)
+    expect(validateDesktop(createDesktop())).toEqual(normalized)
     setDefaultDesktop(validateDesktop(JSON.parse(fs.readFileSync('src/bootstrap-defaults.json', 'utf8'))))
+  })
+  it('历史快照里的旧资源路径迁移到新目录', () => {
+    const d = createDesktop()
+    ;(d.baseConfig.wallpaper as Record<string, unknown>).src = legacyResourceRoot() + 'catalog/000.webp'
+    d.navConfig[0].children = [{ id: 'icon-1', name: '淘宝', type: 'icon', src: legacyResourceRoot() + 'catalog/005.svg' }]
+    const next = validateDesktop(d)
+    expect((next.baseConfig.wallpaper as Record<string, unknown>).src).toBe('/xtab/catalog/000.webp')
+    expect((next.navConfig[0].children as Record<string, unknown>[])[0].src).toBe('/xtab/catalog/005.svg')
   })
   it('旧版城市键与便签元数据标识升级到新键，且不覆盖已有新值', () => {
     const legacyCity = legacyKey('-city')

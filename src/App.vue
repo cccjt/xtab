@@ -6,6 +6,7 @@ import AccountPanel from './components/AccountPanel.vue'
 import HistoryPanel from './components/HistoryPanel.vue'
 import AiBridgeOverlay from './components/AiBridgeOverlay.vue'
 import WebLinks from './components/WebLinks.vue'
+import DesktopShell from './desktop/DesktopShell.vue'
 import { isExtension, request, requestWidget } from './bridge'
 import { uploadWallpaper, uploadOfficialWallpaper } from './wallpaper-service'
 import { wallpaperCache, releaseWallpaperUrls } from './wallpaper-cache'
@@ -24,6 +25,8 @@ import { useAiBridgeStore } from './ai-ui'
 import { writeExitCheckpoint, clearExitCheckpoint, clearExitCheckpoints, readExitCheckpoints } from './exit-checkpoint'
 const frame = ref<HTMLIFrameElement>(),
   frameSrc = ref('/xtab/index.html?v=' + __XTAB_BUILD__),
+  // 自研桌面开关：?desktop=own 时渲染自有外壳，原版 iframe 继续作为对齐期回退。
+  ownDesktop = ref(new URLSearchParams(globalThis.location?.search || '').get('desktop') === 'own'),
   state = ref<ViewState>(),
   panel = ref(''),
   error = ref(''),
@@ -103,6 +106,11 @@ function send(value: unknown) {
 }
 /** 初始化只传公开展示资料，不传登录凭据；默认配置与组件目录来自服务端缓存。 */
 function initialize() {
+  // 自研桌面不经过 iframe，直接标记就绪，避免等待永远不会到达的首帧回执。
+  if (ownDesktop.value) {
+    ready.value = true
+    return
+  }
   if (localReady && state.value)
     send({
       type: 'xtab:init',
@@ -809,7 +817,13 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <main class="native-host"
-    ><iframe ref="frame" :src="frameSrc" title="xTab 新标签页桌面" @load="initialize" />
+    ><DesktopShell v-if="ownDesktop && state" :desktop="state.document.snapshot" /><iframe
+      ref="frame"
+      v-else
+      :src="frameSrc"
+      title="xTab 新标签页桌面"
+      @load="initialize"
+    />
     <!-- 网页版右上角保留官网与各浏览器下载入口；扩展内已有自己的入口，不重复展示。 -->
     <WebLinks v-if="!isExtension" />
     <div v-if="cloudNotice" class="native-cloud-notice" role="status" aria-live="polite"

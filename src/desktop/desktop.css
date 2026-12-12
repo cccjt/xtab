@@ -1,0 +1,274 @@
+/* 自研桌面运行时样式：只作用于自有外壳，与原版 iframe 并存互不影响。 */
+.own-desktop {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  color: #fff;
+  background: #171d28;
+  font-family: 'Microsoft YaHei', system-ui, sans-serif;
+  user-select: none;
+}
+.own-wallpaper {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+.own-mask {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+.own-groups {
+  position: fixed;
+  z-index: 3;
+  left: 0;
+  top: 50%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 8px;
+  transform: translateY(-50%);
+}
+.own-group {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  color: #ffffffcc;
+  background: #ffffff14;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.own-group:hover,
+.own-group.active {
+  background: #ffffff33;
+  color: #fff;
+}
+.own-group-glyph {
+  font-size: 13px;
+}
+.own-stage {
+  position: relative;
+  z-index: 2;
+  min-height: 100%;
+  padding: 40px clamp(24px, 6vw, 120px) 60px;
+}
+.own-desktop.has-sidebar .own-stage {
+  padding-left: clamp(64px, 8vw, 140px);
+}
+.own-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+  margin-bottom: 36px;
+}
+.own-clock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.1;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.25);
+}
+.own-meridiem {
+  font-size: 14px;
+  opacity: 0.8;
+}
+.own-time {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 2px;
+}
+.own-time small {
+  font-size: 0.45em;
+  opacity: 0.75;
+}
+.own-date {
+  margin-top: 6px;
+  font-size: 14px;
+  opacity: 0.85;
+}
+.own-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(560px, 100%);
+  padding: 0 16px;
+  border-radius: 23px;
+  color: #1f2733;
+  background: #fffffff2;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+}
+.own-search input {
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  border: 0;
+  outline: none;
+  font-size: 14px;
+  color: inherit;
+  background: transparent;
+}
+.own-search select {
+  border: 0;
+  outline: none;
+  font-size: 12px;
+  color: #5b6572;
+  background: transparent;
+  cursor: pointer;
+}
+.own-group-title {
+  margin: 0 0 14px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #ffffffd9;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.4);
+}
+.own-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 90px);
+  grid-auto-rows: 90px;
+  gap: 10px 0;
+  align-items: start;
+}
+.own-entry {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  padding: 4px;
+  border: 0;
+  border-radius: 12px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+}
+.own-entry:hover {
+  background: #ffffff14;
+}
+.own-entry:focus-visible {
+  outline: 2px solid #ffffff88;
+  outline-offset: -2px;
+}
+.own-icon {
+  width: 60px;
+  height: 60px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 18px;
+  font-size: 22px;
+  color: #fff;
+}
+.own-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.own-name {
+  max-width: 84px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+}
+.own-folder-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 3px;
+  width: 40px;
+  height: 40px;
+  font-size: 11px;
+}
+.own-folder-grid > span {
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  background: #ffffff26;
+}
+.own-entry-component {
+  grid-column: span 2;
+  grid-row: span 2;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+}
+.own-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 100%;
+  height: 100%;
+  padding: 14px;
+  border-radius: 16px;
+  text-align: left;
+  background: #ffffff14;
+  box-shadow: inset 0 0 0 1px #ffffff1f;
+  backdrop-filter: blur(6px);
+}
+.own-card-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+.own-card-hint {
+  font-size: 11px;
+  color: #ffffff8c;
+}
+.own-empty {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  color: #ffffffa6;
+}
+.own-folder-overlay {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(2px);
+}
+.own-folder {
+  width: min(520px, calc(100vw - 40px));
+  padding: 18px;
+  border-radius: 18px;
+  color: #fff;
+  background: #212936f2;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+}
+.own-folder > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+  font-size: 14px;
+}
+.own-folder > header > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.own-folder > header > button {
+  border: 0;
+  color: #ffffffcc;
+  background: transparent;
+  font-size: 20px;
+  cursor: pointer;
+}
+.own-folder-grid-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 90px);
+  gap: 10px;
+  max-height: 60vh;
+  overflow: auto;
+}

@@ -1,12 +1,14 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest'
 import fs from 'node:fs'
 import { normalizeInitConfig, readInitConfig, fetchInitConfig, persistInitConfig, INIT_CONFIG_KEY } from '../src/init-config'
-import { createDesktop, validateDesktop } from '../src/native-model'
+import { createDesktop, legacyResourceRoot, validateDesktop } from '../src/native-model'
 
 /** 直接读取后端资源构造响应；前端仓库不再维护完整默认桌面副本。 */
 const resource = new URL('../../ycwlsoft-java/xtab/src/main/resources/xtab/', import.meta.url)
 const hasBackendResources = fs.existsSync(new URL('default-desktop.json', resource))
-const desktop = () => JSON.parse(fs.readFileSync(new URL('default-desktop.json', resource), 'utf8'))
+// 后端默认桌面仍带旧资源目录，客户端校验会统一换到新路径，断言按迁移后的结果比对。
+const desktop = () =>
+  JSON.parse(fs.readFileSync(new URL('default-desktop.json', resource), 'utf8').replaceAll(legacyResourceRoot(), '/xtab/'))
 const catalog = () => JSON.parse(fs.readFileSync(new URL('component-catalog.json', resource), 'utf8'))
 const wallhaven = () => JSON.parse(fs.readFileSync(new URL('wallhaven.json', resource), 'utf8'))
 const config = () => ({ version: '1', desktop: desktop(), catalog: catalog(), wallhaven: wallhaven() })
