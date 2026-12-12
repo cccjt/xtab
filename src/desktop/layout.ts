@@ -15,7 +15,7 @@ export interface DesktopEntry {
   size: string
   /** 原版位置串，按列数分组：`列数:x,y;...`，坐标从 1 开始。 */
   pos: string
-  /** 原版显示类型，1 为图片图标，其余按文字图标绘制。 */
+  /** 保留历史配置；图片与文字渲染由 type 决定。 */
   view: number
   children: DesktopEntry[]
 }
@@ -39,14 +39,17 @@ export interface GridMetrics {
   columns: number
   /** 单个格子（图标）边长。 */
   cell: number
-  /** 格子间距，行列相同。 */
+  /** 列间距，对应原版 iconY / grid.x。 */
   gap: number
+  /** 行间距，对应原版 iconX / grid.y。 */
+  rowGap: number
   radius: number
   /** 网格内容宽度：列数 * 边长 + 间距。 */
   width: number
   sidebar: number
   /** 网格容器最大宽度，即 baseConfig.icon.width。 */
   maxWidth: number
+  frameWidth: string
 }
 
 /** 条目在网格里的位置，坐标从 1 开始。 */
@@ -136,13 +139,14 @@ export function groupEntries(desktop: Desktop, groupId: string): DesktopEntry[] 
   return group ? readEntries(group.children) : []
 }
 
-/** 解析「行 x 列」尺寸串；缺失或非法回退 1x1，范围限制在 1~9。 */
+/** 解析原版行 x 列尺寸；最多三位正整数，渲染时再按可见列数收紧宽度。 */
 export function entrySpan(entry: DesktopEntry): { rows: number; cols: number } {
-  const match = entry.size.match(/^(\d+)\s*x\s*(\d+)$/i)
+  const size = ({ mini: '1x1', small: '2x2', medium: '2x4' } as Record<string, string>)[entry.size] || entry.size
+  const match = size.match(/^([1-9]\d{0,2})x([1-9]\d{0,2})$/i)
   if (!match) return { rows: 1, cols: 1 }
   return {
-    rows: Math.min(9, Math.max(1, Number(match[1]))),
-    cols: Math.min(9, Math.max(1, Number(match[2]))),
+    rows: Number(match[1]),
+    cols: Number(match[2]),
   }
 }
 
@@ -160,7 +164,7 @@ export function gridMetrics(desktop: Desktop, viewportWidth: number): GridMetric
   let radius = numberOf(icon.iconRadius, 18),
     cell = numberOf(icon.iconSize, 60),
     gap = numberOf(icon.iconY, 30)
-  const gapX = numberOf(icon.iconX, 30)
+  let rowGap = numberOf(icon.iconX, 30)
   const frame = unit === 'px' ? Math.min(viewportWidth, maxWidth) : (viewportWidth * Number(maxWidth || 100)) / 100
   const content = Math.floor(frame - 2 * sidebar)
   // 视口比设定宽度小时整体等比缩放，最小 0.72；小屏再强制回落到 60/30。
@@ -169,22 +173,26 @@ export function gridMetrics(desktop: Desktop, viewportWidth: number): GridMetric
     radius *= ratio
     cell *= ratio
     gap *= ratio
+    rowGap *= ratio
   }
   if (viewportWidth < 568 && cell > 60) {
     cell = 60
     gap = 30
+    rowGap = 30
   }
-  // 行列间距取 iconX / iconY；参考实现用同一值参与列数计算，两者不同时以 iconY 为准。
-  const spacing = gapX === gap ? gap : gap
+  // 原版 iconY 决定列数与横向尺寸，iconX 独立决定行距，不能合并。
+  const spacing = gap
   const columns = Math.max(Math.floor((content + spacing) / (cell + spacing)), 4)
   return {
     columns,
     cell,
     gap: spacing,
+    rowGap,
     radius,
     width: cell * columns + spacing * (columns - 1),
     sidebar,
     maxWidth,
+    frameWidth: unit === 'px' ? maxWidth + 'px' : maxWidth + '%',
   }
 }
 
@@ -290,6 +298,11 @@ export function clockConfig(desktop: Desktop) {
     second: time.sec === true,
     size: Math.min(240, Math.max(24, size)),
     color: textOf(time.color) || '#fff',
+    font: textOf(time.font) || 'HarmonyOS_Sans',
+    fontWeight: numberOf(time.fontWeight, 400),
+    month: time.month === 'none' ? 'none' : 'inline',
+    week: time.week === 'none' ? 'none' : 'inline',
+    lunar: time.lunar === 'none' ? 'none' : 'inline',
   }
 }
 

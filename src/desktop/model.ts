@@ -127,13 +127,28 @@ export function removeEntry(desktop: Desktop, id: string): boolean {
   return true
 }
 
-/** 更新条目可编辑字段（名称、网址、背景色）。 */
-export function updateEntry(desktop: Desktop, id: string, patch: { name?: string; url?: string; backgroundColor?: string }): boolean {
+/** 释放文件夹时保留子项标识和配置，并按原版顺序追加到所属分组。 */
+export function releaseFolder(desktop: Desktop, id: string): boolean {
+  const found = findEntry(desktop, id)
+  if (!found || found.node.type !== 'folder' || found.folderId) return false
+  const items = children(found.node)
+  found.list.splice(found.index, 1)
+  found.list.push(...items)
+  return true
+}
+
+/** 更新条目可编辑字段；尺寸使用原版行x列协议，非法值不覆盖已存配置。 */
+export function updateEntry(
+  desktop: Desktop,
+  id: string,
+  patch: { name?: string; url?: string; backgroundColor?: string; size?: string },
+): boolean {
   const found = findEntry(desktop, id)
   if (!found) return false
   if (typeof patch.name === 'string' && patch.name.trim()) found.node.name = patch.name.trim()
   if (typeof patch.url === 'string') found.node.url = patch.url.trim()
   if (typeof patch.backgroundColor === 'string') found.node.backgroundColor = patch.backgroundColor
+  if (typeof patch.size === 'string' && /^[1-9]\d{0,2}x[1-9]\d{0,2}$/.test(patch.size)) found.node.size = patch.size
   return true
 }
 

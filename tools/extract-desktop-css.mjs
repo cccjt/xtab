@@ -3,7 +3,19 @@ import path from 'node:path'
 
 // 从参考构建的样式表里抽取桌面外壳所需的规则，落成自有样式文件；之后修改不再依赖原版产物。
 const dir = 'public/media/assets'
-const sources = ['main-hoR8XHF2.css','HomeNavGroup-Dg6lL5Bu.css','Content-DR_7IxJO.css','d-icon-B05F9kaq.css','d-text-icon-CXX6ZX7A.css','base-DXbYQzL0.css','common-CyrZFrqc.css']
+const sources = [
+  'main-hoR8XHF2.css',
+  'HomeNavGroup-Dg6lL5Bu.css',
+  'Content-DR_7IxJO.css',
+  'EngineBar-D3TwoXUK.css',
+  'IconFolderDialog-DqBJJDkx.css',
+  'd-contextmenu-CZGIAlVH.css',
+  '../adapter.css',
+  'd-icon-B05F9kaq.css',
+  'd-text-icon-CXX6ZX7A.css',
+  'base-DXbYQzL0.css',
+  'common-CyrZFrqc.css',
+]
 const OUT = 'src/desktop/reference-desktop.css'
 const tokens = [
   'app-header',
@@ -29,6 +41,12 @@ const tokens = [
   'se-clear',
   'se-submit',
   'se-engines',
+  'icon-folder',
+  'icon-dialog-model',
+  '#menufolder-dialog',
+  'd-contextmenu',
+  'xtab-size-controls',
+  'xtab-size-slider',
   'app-icon-grid',
   'app-icon-wrap',
   'app-icon-item',
@@ -84,7 +102,7 @@ const tokens = [
   '.leading-5',
   '.hover\\:opacity-9',
 ]
-const blocked = ['calendar-icon', 'weather-icon', 'notes-icon', 'topsearch-icon', 'xtab-xtab-', 'd-calendar', 'calendar-', 'widget-', 'folder-']
+const blocked = ['calendar-icon', 'weather-icon', 'notes-icon', 'topsearch-icon', 'xtab-xtab-', 'd-calendar', 'calendar-', 'widget-']
 const files = sources.filter((name) => fs.existsSync(path.join(dir, name)))
 const output = []
 
@@ -133,6 +151,11 @@ function collect(block, source, kept) {
   const open = block.indexOf('{')
   if (open < 0) return
   const prelude = block.slice(0, open).trim()
+  // 菜单的弹出动画也属于原版行为，不能只抽取选择器而丢掉关键帧。
+  if (source === 'd-contextmenu-CZGIAlVH.css' && prelude.startsWith('@keyframes')) {
+    kept.push({ source, text: block })
+    return
+  }
   if (prelude.startsWith('@media') || prelude.startsWith('@supports')) {
     const inner = block.slice(open + 1, block.lastIndexOf('}'))
     const lines = blocks(inner).filter((rule) => wanted(rule.slice(0, rule.indexOf('{'))))

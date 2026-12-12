@@ -86,7 +86,8 @@ export function uniqueIconImages(images){
 }
 
 // 复用宿主直连通道，不携带账号凭据；网页仍遵循目标站点的 CORS 策略。
-export async function fetchWebsiteIcon(value,signal){
+// 自有桌面可注入宿主服务，旧 iframe 保持原有默认桥接。
+export async function fetchWebsiteIcon(value,signal,service=window.__XTAB_SERVICE){
  const url=websiteUrl(value),site=new URL(url),candidates=[],fallbacks=[url],manifests=[],priorities=new Map();let deadline=Date.now()+20000,name='';
  // 图标和清单只使用 HTTP(S)，保留原有 HTTPS 防降级规则。
  function resolve(href,base){const target=new URL(href,base);if(site.protocol==='https:'&&target.protocol==='http:')target.protocol='https:';return websiteUrl(target.href);}
@@ -95,9 +96,9 @@ export async function fetchWebsiteIcon(value,signal){
  function rank(sizes,href){if(/\bany\b/i.test(sizes||''))return 512;if(/\.svg(?:[?#]|$)/i.test(href||''))return 384;const values=[...String(sizes||'').matchAll(/(\d+)x(\d+)/gi)].map(match=>Math.min(Number(match[1]),Number(match[2])));return values.length?Math.min(512,Math.max(...values)):128;}
  async function request(target){
   if(signal.aborted)throw Error('已取消获取');if(Date.now()>=deadline)throw Error('获取超时');const requestKey='url-icon:'+crypto.randomUUID();
-  const abort=()=>{void window.__XTAB_SERVICE('scriptFetch',{action:'abort',requestKey}).catch(()=>{});};
+  const abort=()=>{void service('scriptFetch',{action:'abort',requestKey}).catch(()=>{});};
   signal.addEventListener('abort',abort,{once:true});
-  try{const response=await window.__XTAB_SERVICE('scriptFetch',{requestKey,url:websiteUrl(target),options:{timeout:Math.max(1,Math.min(5000,deadline-Date.now())),credentials:'omit'}});if(signal.aborted)throw Error('已取消获取');if(!response.ok)throw Error('站点响应异常');return response;}
+  try{const response=await service('scriptFetch',{requestKey,url:websiteUrl(target),options:{timeout:Math.max(1,Math.min(5000,deadline-Date.now())),credentials:'omit'}});if(signal.aborted)throw Error('已取消获取');if(!response.ok)throw Error('站点响应异常');return response;}
   finally{signal.removeEventListener('abort',abort);}
  }
  async function discover(pageUrl){try{
@@ -161,10 +162,10 @@ export async function fetchWebsiteIcon(value,signal){
  await download();
  // 静态无高清时由扩展后台打开临时页执行站点 JS；扩展页面自身从不执行目标脚本。
  if(!signal.aborted&&!results.some(isClear)){
-  const requestKey='url-icon-render:'+crypto.randomUUID(),abort=()=>{void window.__XTAB_SERVICE('websiteIconRender',{action:'abort',requestKey}).catch(()=>{});};
+  const requestKey='url-icon-render:'+crypto.randomUUID(),abort=()=>{void service('websiteIconRender',{action:'abort',requestKey}).catch(()=>{});};
   signal.addEventListener('abort',abort,{once:true});
   try{
-   const rendered=await window.__XTAB_SERVICE('websiteIconRender',{requestKey,url});
+   const rendered=await service('websiteIconRender',{requestKey,url});
    if(signal.aborted)throw Error('已取消获取');
    if(rendered){deadline=Date.now()+10000;const base=resolve(rendered.url||url,url),dynamicCandidates=[];if(rendered.name)name=String(rendered.name).slice(0,40);
     for(const icon of (rendered.icons||[]).slice(0,128))add(icon?.href,base,dynamicCandidates,rank(icon?.sizes,icon?.href));

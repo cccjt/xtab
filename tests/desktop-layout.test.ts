@@ -82,6 +82,15 @@ describe('自研桌面渲染模型', () => {
     ])
   })
 
+  it('非同步间距分别保留行距与列距，百分比宽度不按像素解释', () => {
+    const desktop = createDesktop()
+    desktop.baseConfig.icon = { ...(desktop.baseConfig.icon as object), iconX: 45, iconY: 20 }
+    expect(gridMetrics(desktop, 1540)).toMatchObject({ gap: 20, rowGap: 45, columns: 18, width: 1420 })
+    expect(gridMetrics(desktop, 1100)).toMatchObject({ gap: 14.399999999999999, rowGap: 32.4 })
+    desktop.baseConfig.icon = { ...(desktop.baseConfig.icon as object), unit: '%', width: 80 }
+    expect(gridMetrics(desktop, 1500)).toMatchObject({ frameWidth: '80%', cell: 60, columns: 14, width: 1100 })
+  })
+
   it('搜索配置回退到第一个引擎并正确编码查询', () => {
     const desktop = createDesktop()
     const config = searchConfig(desktop)

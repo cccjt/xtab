@@ -1,6 +1,6 @@
 /* 桌面外壳样式：从参考构建的样式表抽取后落到自有仓库，后续修改直接改这里，不再依赖原版文件。 */
 
-/* 来源分块：main-hoR8XHF2.css、HomeNavGroup-Dg6lL5Bu.css、Content-DR_7IxJO.css、d-icon-B05F9kaq.css、d-text-icon-CXX6ZX7A.css、base-DXbYQzL0.css、common-CyrZFrqc.css */
+/* 来源分块：main-hoR8XHF2.css、HomeNavGroup-Dg6lL5Bu.css、Content-DR_7IxJO.css、EngineBar-D3TwoXUK.css、IconFolderDialog-DqBJJDkx.css、d-contextmenu-CZGIAlVH.css、../adapter.css、d-icon-B05F9kaq.css、d-text-icon-CXX6ZX7A.css、base-DXbYQzL0.css、common-CyrZFrqc.css */
 
 /* 作用域属性（data-v-*）与原版一致，模板里保留了对应属性，删除属性会导致样式失效。 */
 
@@ -50,31 +50,49 @@
 
 .app-item-folder.icon-size-1x2 li{padding:.4em}
 
+.app-item-folder.icon-size-1x2 li .app-item-folder-section{border-radius:calc(var(--icon-radius) / 2)}
+
 .app-item-folder.icon-size-1x1{grid-template-columns:50% 50%;grid-template-rows:50% 50%;padding:calc(var(--icon-size) / 10)}
 
 .app-item-folder.icon-size-1x1 li{padding:.3em}
+
+.app-item-folder.icon-size-1x1 li .app-item-folder-section{border-radius:calc(var(--icon-radius) / 4)}
 
 .app-item-folder.icon-size-2x1{grid-template-rows:33% 33% 33%;grid-template-columns:auto}
 
 .app-item-folder.icon-size-2x1 li{padding:.4em}
 
+.app-item-folder.icon-size-2x1 li .app-item-folder-section{border-radius:calc(var(--icon-radius) / 2)}
+
 .app-item-folder.icon-size-2x2{grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(4,1fr)}
 
 .app-item-folder.icon-size-2x2 li{padding:.3em;grid-column:span 1;grid-row:span 1;pointer-events:none}
 
+.app-item-folder.icon-size-2x2 li .app-item-folder-section{border-radius:calc(var(--icon-radius) / 2.5)}
+
 .app-item-folder.icon-size-2x2 li:nth-child(1),.app-item-folder.icon-size-2x2 li:nth-child(2),.app-item-folder.icon-size-2x2 li:nth-child(3){grid-column:span 2;grid-row:span 2;pointer-events:all;padding:.35em;margin:0}
+
+.app-item-folder.icon-size-2x2 li:nth-child(1) .app-item-folder-section,.app-item-folder.icon-size-2x2 li:nth-child(2) .app-item-folder-section,.app-item-folder.icon-size-2x2 li:nth-child(3) .app-item-folder-section{border-radius:calc(var(--icon-radius) / 1.2)}
 
 .app-item-folder.icon-size-2x2 .mini-group{grid-column:span 2;grid-row:span 2;display:grid;grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(2,1fr);padding:.35em;gap:.45em}
 
 .app-item-folder.icon-size-2x2 .mini-group li{grid-column:span 1;grid-row:span 1;pointer-events:none;padding:0}
 
+.app-item-folder.icon-size-2x2 .mini-group li .app-item-folder-section{border-radius:calc(var(--icon-radius) / 2.5)}
+
 .app-item-folder.icon-size-2x4{--folder-width: var(--icon-size) * 4 + var(--icon-gap-y) * 3;--folder-size: calc((var(--icon-size) * 2 + var(--icon-gap-x) - var(--icon-size) / 5) / 2);--folder-gap: calc(((var(--folder-width) - var(--icon-size) / 4) - 4 * var(--folder-size)) / 3);grid-template-rows:var(--folder-size) var(--folder-size);grid-template-columns:var(--folder-size) var(--folder-size) var(--folder-size) var(--folder-size);grid-gap:0 var(--folder-gap)}
 
 .app-item-folder.icon-size-2x4 li{padding:.5em}
 
+.app-item-folder.icon-size-2x4 li .app-item-folder-section{border-radius:calc(var(--icon-radius) / 1.2)}
+
 .app-item-folder{width:100%;height:100%;display:grid;grid-template-columns:50% 50%;grid-template-rows:50% 50%;padding:calc(var(--icon-size) / 7);border-radius:calc(var(--icon-radius));background-color:rgba(var(--alpha-bg),.6);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 
 .app-item-folder li{padding:.2em;list-style:none}
+
+.app-item-folder li .app-item-folder-section{transition:transform .2s;cursor:pointer;border-radius:calc(var(--icon-radius) / 10);width:100%;height:100%;overflow:hidden}
+
+.app-item-folder.hover li .app-item-folder-section:hover{transform:translateY(-3px)}
 
 .add-icon-from-store[data-v-365174a4]{background-color:#ffffff80;background-color:#fff;font-size:calc(var(--icon-size) / 2.5);color:#fff9;border:2px solid rgba(255,255,255,.2);border-radius:var(--icon-radius);z-index:10;cursor:pointer}
 
@@ -139,6 +157,8 @@
 .app-item.drag-cloned>.app-item-icon{box-shadow:0 0 10px #0000004d}
 
 .app-item.drag-cloned>.app-item-icon .app-item-folder li{pointer-events:none!important}
+
+.app-item.drag-cloned>.app-item-icon .app-item-folder li .app-item-folder-section{pointer-events:none!important}
 
 .app-item.drag-cloned .icon-item-delete{display:none!important}
 
@@ -263,6 +283,120 @@
 .clock-btn .d-icon[data-v-88261344]{opacity:.2;transition:opacity .2s}
 
 .clock-btn .d-icon[data-v-88261344]:hover{opacity:.8}
+
+.se-engines[data-v-ac9b97f2]{transform:scaleY(0);transition:.2s;border-radius:var(--search-radius);padding:0 10px;height:0;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);background-color:rgba(var(--alpha-bg),.8);box-shadow:0 0 10px 3px #00000029}
+
+.se-engines .se-engine[data-v-ac9b97f2]{width:64px;padding:6px 0;display:inline-block;cursor:pointer;position:relative;transition:background .2s;border-radius:8px}
+
+.se-engines .se-engine .se-engine-del[data-v-ac9b97f2]{text-align:center;display:none;top:-3px;right:-3px;width:12px;height:12px;position:absolute;background:var(--bg-info);box-shadow:0 0 4px 3px #0000000a;border-radius:50%;color:rgba(var(--alpha-color),.6);border:none;box-sizing:content-box}
+
+.se-engines .se-engine .se-engine-del[data-v-ac9b97f2]:hover{background:#e62828;color:#fff}
+
+.se-engines .se-engine .se-engine-title[data-v-ac9b97f2]{font-size:12px;color:var(--d-main);line-height:22px;text-align:center}
+
+.se-engines .se-engine .se-engine-icon[data-v-ac9b97f2]{color:rgba(var(--alpha-bg),.8);display:flex;align-items:center;justify-content:center;line-height:30px;margin:0 auto;height:36px;width:36px;border-radius:12px;border:1px solid var(--d-card-border-color);background-color:var(--d-bg-panel)}
+
+.se-engines .se-engine[data-v-ac9b97f2]:hover{background-color:var(--search-list-hover)}
+
+.se-engines .se-engine:hover .se-engine-del[data-v-ac9b97f2]{display:block}
+
+.se-engines .se-engine:hover .se-engine-icon[data-v-ac9b97f2]{box-shadow:0 0 10px 3px #0000000d}
+
+.se-engines.is-active[data-v-ac9b97f2]{margin:6px 0;padding:10px;height:auto;transform:scaleY(1)}
+
+#menufolder-dialog{z-index:9999}
+
+.icon-dialog-model{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+
+.icon-folder-dialog{--el-dialog-padding-primary: 0 !important;border-radius:42px!important}
+
+.icon-folder-dialog .el-dialog__body{background-color:rgba(var(--alpha-bg),.7);border-radius:42px;transition:.2s;border:1px solid rgba(255,255,255,.1)}
+
+.icon-folder-dialog .el-dialog__header{position:absolute;top:-60px;left:50%;width:210px;margin-left:-105px;text-align:center}
+
+.icon-folder-title[data-v-d4b44ddd]{background-color:transparent}
+
+.icon-folder-title[data-v-d4b44ddd]:focus,.icon-folder-title[data-v-d4b44ddd]:hover{-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transition:background .2s;background-color:rgba(var(--alpha-bg),.1);border:1px solid rgba(255,255,255,.1);line-height:36px}
+
+.app-item .app-item-title[data-v-d4b44ddd]{color:var(--d-main);filter:none}
+
+.app-grid[data-v-d4b44ddd]{grid-auto-flow:dense}
+
+.app-grid[data-v-d4b44ddd]>.app-item{grid-area:auto}
+
+@keyframes scale{0%{transform:scale(0);opacity:0}60%{transform:scale(1.03);opacity:1}to{transform:scale(1)}}
+
+.d-contextmenu{box-shadow:#00000080 0 10px 30px;width:var(--width, 145px);z-index:999;border-radius:12px;padding:4px;background-color:#0b0b0bb3;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.16)}
+
+.d-contextmenu.animation{animation:scale .2s both;transform-origin:0% 0%}
+
+.d-contextmenu-item{transition:background .2s;font-size:12px;line-height:30px;color:#fff;padding:0 4px;cursor:pointer;margin:4px 3px;border-radius:8px}
+
+.d-contextmenu-item .item-icon{display:inlnie-block;width:20px;vertical-align:-3px;font-size:14px}
+
+.d-contextmenu-item.hover:hover{background-color:#ffffff1a}
+
+.contextmenu-layout em.active{background-color:#ffffff4d}
+
+/* 单图标菜单保持紧凑，比例滑块仍在菜单内操作。 */
+.d-contextmenu:has(.xtab-size-controls){width:190px!important;max-width:calc(100vw - 16px)}
+
+.xtab-size-controls{width:100%;flex-basis:100%;padding:2px 0;white-space:normal}
+
+.xtab-size-slider{display:flex;align-items:center;gap:6px;min-height:28px;font-size:12px}
+
+.xtab-size-slider input{flex:1;min-width:50px;appearance:none;-webkit-appearance:none;height:3px;border:0;border-radius:2px;cursor:pointer;background:linear-gradient(to right,#1890ff 0 var(--xtab-progress),#e4e7ed var(--xtab-progress) 100%);padding:0;margin:0}
+
+.xtab-size-slider input::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:14px;height:14px;border:2px solid #1890ff;border-radius:50%;background:#fff;box-sizing:border-box;cursor:grab}
+
+.xtab-size-slider input::-moz-range-thumb{width:10px;height:10px;border:2px solid #1890ff;border-radius:50%;background:#fff;cursor:grab}
+
+.xtab-size-slider input:focus-visible{outline:2px solid #1890ff;outline-offset:5px}
+
+.xtab-size-slider output{min-width:18px;text-align:right;font-variant-numeric:tabular-nums}
+
+.d-contextmenu-item:has(.xtab-size-controls){flex-wrap:wrap;height:auto!important}
+
+/* 仅显示宽高名称，为细滑块留出更多操作空间。 */
+.xtab-size-slider>span{min-width:28px;white-space:nowrap}
+
+/* 叠放目标保持稳定背景，不使用原包的循环闪烁或淡入动画。 */
+.app-item.will-folder::before,.app-item.will-folder.open-folder::before{animation:none!important;opacity:1}
+
+/* 文件夹拖出时遮罩透传指针，弹窗本身仍可接收内部排序和拖回操作。 */
+.grid-dragging .icon-dialog-model,.grid-dragging .icon-dialog-model>.el-overlay-dialog{pointer-events:none!important}
+
+.grid-dragging .icon-dialog-model .icon-folder-dialog{pointer-events:auto}
+
+/* 桌面与文件夹禁止误选文字，保留搜索和重命名等编辑操作。 */
+#app,#app *,.icon-folder-dialog,.icon-folder-dialog *{-webkit-user-select:none!important;user-select:none!important}
+
+#app :is(input,textarea,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]),#app :is([contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]) *,.icon-folder-dialog :is(input,textarea,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]),.icon-folder-dialog :is([contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]) *{-webkit-user-select:text!important;user-select:text!important}
+
+#app img,.icon-folder-dialog img{-webkit-user-drag:none}
+
+/* 文件夹按子图标配置排列固定尺寸单元，剩余空间留白，不再百分比拉伸。 */
+.app-item-folder.xtab-folder-preview{grid-template-columns:repeat(auto-fill,var(--xtab-folder-cell));grid-template-rows:none;grid-auto-columns:var(--xtab-folder-cell);grid-auto-rows:var(--xtab-folder-cell);gap:var(--xtab-folder-gap);padding:var(--xtab-folder-padding);align-content:start;justify-content:start;overflow:hidden}
+
+.app-item-folder.xtab-folder-preview>li{padding:0;min-width:0;min-height:0}
+
+.app-item-folder.xtab-folder-preview>li .app-item-folder-section{border-radius:var(--icon-radius)}
+
+.app-item-folder.xtab-folder-preview.is-compact>li .app-item-folder-section{border-radius:calc(var(--icon-radius) / 4)}
+
+/* 关闭自动换行后图标排成一行，超出容器时允许横向滚动查看。 */
+.icon-grid-scroll.xtab-no-wrap{overflow-x:auto!important}
+
+/* 文件夹预览单元跟随缩放后的桌面图标尺寸，避免内部图标溢出被裁切。 */
+.icon-grid-scroll.xtab-no-wrap .xtab-folder-preview.is-compact{--xtab-folder-cell:calc(var(--icon-size) * .32)!important;--xtab-folder-gap:calc(var(--icon-size) * .06)!important;--xtab-folder-padding:calc(var(--icon-size) * .1)!important}
+
+.icon-grid-scroll.xtab-no-wrap .xtab-folder-preview:not(.is-compact){--xtab-folder-cell:var(--icon-size)!important;--xtab-folder-gap:6px!important;--xtab-folder-padding:calc(var(--icon-size) * .13)!important}
+
+/* 将图片与其配置底色整体裁切，避免圆角处分别抗锯齿产生浅色边线。 */
+.app-item .app-item-icon>img.app-item-img{clip-path:inset(0 round var(--icon-radius))}
+
+/* 悬停阴影在深色图标与深色壁纸上几乎不可见：略加深并下移，另叠一圈极淡亮边，保证每个图标都有可感知的悬停反馈。 */
+.app-item .app-item-icon:hover{box-shadow:0 4px 16px #0000005e,0 0 0 1px #ffffff33!important}
 
 .d-icon[data-v-761339c4]{cursor:pointer;width:1em;height:1em;vertical-align:-.15em;fill:currentColor;overflow:hidden}
 

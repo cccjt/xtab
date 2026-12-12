@@ -66,8 +66,23 @@ function loader(
     .replace(/^import .*;\r?\n/gm, '')
     .replaceAll('export ', '')
   vm.runInContext(model + '\n' + image + '\nprepareIconImage=decodeIcon;', scope)
-  return (signal = new AbortController().signal, url = 'https://163.com') => scope.fetchWebsiteIcon(url, signal)
+  return (signal = new AbortController().signal, url = 'https://163.com', injectedService?: Function) =>
+    scope.fetchWebsiteIcon(url, signal, injectedService)
 }
+
+it('自有桌面注入宿主服务后不访问 iframe 全局服务', async () => {
+  const legacy = vi.fn(() => {
+    throw Error('不应访问旧服务')
+  })
+  const own = vi.fn(async (_name, params) => {
+    if (params.url === 'https://www.163.com/favicon.ico')
+      return { ok: true, body: imageBody(1), headers: { 'content-type': 'image/x-icon' } }
+    throw Error('无此资源')
+  })
+  expect(await loader(legacy)(undefined, 'https://163.com', own)).toMatchObject({ src: 'data:image/x-icon;base64,AQ==' })
+  expect(own).toHaveBeenCalled()
+  expect(legacy).not.toHaveBeenCalled()
+})
 
 it('根域名请求失败后仍能获取 www 站点的 HTTPS 图标', async () => {
   const service = vi.fn(async (_name, params) => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { createDesktop } from '../src/native-model'
+import { createDesktop, type Json } from '../src/native-model'
 import {
   activeGroupId,
   addEntry,
@@ -11,6 +11,7 @@ import {
   moveIntoFolder,
   removeEntry,
   removeGroup,
+  releaseFolder,
   renameGroup,
   setActiveGroup,
   updateEntry,
@@ -32,6 +33,14 @@ const ids = (desktop: ReturnType<typeof fixture>, groupId = 'home') =>
   (desktop.navConfig.find((group) => group.id === groupId)?.children as { id: string }[]).map((item) => item.id)
 
 describe('桌面编辑操作', () => {
+  it('尺寸编辑保存行列跨度，拒绝非法尺寸且不影响同组条目', () => {
+    const desktop = fixture()
+    updateEntry(desktop, 'c', { size: '2x4' })
+    expect(findEntry(desktop, 'c')?.node.size).toBe('2x4')
+    updateEntry(desktop, 'c', { size: '0x2' })
+    expect(findEntry(desktop, 'c')?.node.size).toBe('2x4')
+    expect(findEntry(desktop, 'f')?.node.size).toBe('1x1')
+  })
   it('分组内排序、跨分组移动与追加到末尾', () => {
     const desktop = fixture()
     expect(moveEntry(desktop, 'b', 'home', 'a')).toBe(true)
@@ -69,6 +78,17 @@ describe('桌面编辑操作', () => {
     expect(ids(desktop)).toEqual(['a', 'b'])
     expect(findEntry(desktop, 'c')).toBeNull()
     expect(removeEntry(desktop, 'missing')).toBe(false)
+  })
+
+  it('释放文件夹只移除容器，子项按原版顺序追加且配置不变', () => {
+    const desktop = fixture()
+    const folder = findEntry(desktop, 'f')!.node
+    const original = JSON.stringify(folder.children)
+    expect(releaseFolder(desktop, 'f')).toBe(true)
+    expect(findEntry(desktop, 'f')).toBeNull()
+    expect(findEntry(desktop, 'c')?.folderId).toBeUndefined()
+    expect(JSON.stringify((desktop.navConfig[0].children as Json[]).slice(2))).toBe(original)
+    expect(releaseFolder(desktop, 'c')).toBe(false)
   })
 
   it('编辑名称、网址与背景色，空名称不覆盖', () => {

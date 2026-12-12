@@ -3,18 +3,19 @@
   position: fixed;
   inset: 0;
   overflow: hidden;
-  color: #fff;
+  color: #000;
   background: #171d28;
   font-family:
+    'PingFang SC',
+    -apple-system,
+    BlinkMacSystemFont,
     'Helvetica Neue',
     Helvetica,
-    'PingFang SC',
-    'Hiragino Sans GB',
-    'Microsoft YaHei',
-    '微软雅黑',
-    Arial,
     sans-serif;
   font-size: 14px;
+  font-synthesis: weight style small-caps;
+  text-rendering: auto;
+  -webkit-font-smoothing: auto;
   line-height: 1.5;
   user-select: none;
 }
@@ -30,332 +31,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-}
-.own-sidebar {
-  position: absolute;
-  z-index: 3;
-  left: 0;
-  top: 0;
-  bottom: 0;
-}
-.own-avatar {
-  display: block;
-  margin: 40px 0;
-  overflow: hidden;
-  color: #fff;
-  background: transparent;
-  font-size: 12px;
-  line-height: 16px;
-  text-align: center;
-}
-.own-avatar-img {
-  display: block;
-  width: 30px;
-  height: 30px;
-  margin: 0 auto;
-  border-radius: 50%;
-  object-fit: cover;
-}
-.own-avatar-name {
-  width: 100%;
-  margin: 0;
-  overflow: hidden;
-  font-size: 12px;
-  line-height: 16px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  opacity: 0.6;
-}
-.own-groups {
-  margin: 0;
-  padding: 4px 0 0;
-  list-style: none;
-}
-.own-groups > li {
-  margin: 0;
-}
-.own-groups > li + li {
-  margin-top: 4px;
-}
-.own-group {
-  width: 100%;
-  height: 50px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  padding: 0;
-  border: 0;
-  color: #fff;
-  background: transparent;
-  font: inherit;
-  cursor: pointer;
-  transition:
-    background-color 0.2s,
-    transform 0.2s;
-}
-.own-group-icon {
-  width: 22px;
-  height: 22px;
-  opacity: 0.6;
-  transition: transform 0.2s;
-}
-.own-group-title {
-  max-width: 100%;
-  overflow: hidden;
-  font-size: 12px;
-  line-height: 12px;
-  text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.own-group:hover .own-group-icon {
-  transform: scale(1.15);
-}
-.own-group:active {
-  transform: scale(0.92);
-}
-.own-group.active {
-  background-color: #fff3;
-}
-.own-group:focus-visible {
-  outline: 2px solid #ffffff80;
-  outline-offset: -2px;
-}
-.own-setting {
-  position: fixed;
-  left: 0;
-  bottom: 0;
-  height: 56px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  color: #fff;
-  background: transparent;
-  opacity: 0.6;
-  cursor: pointer;
-}
-.own-setting:hover {
-  opacity: 1;
-}
-.own-main {
-  position: relative;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-}
-.own-header {
-  flex: none;
-  height: 6vh;
-}
-.own-date-box {
-  flex: none;
-  text-align: center;
-}
-.own-time {
-  display: inline-block;
-  font-family:
-    HarmonyOS_Sans,
-    'PingFang SC',
-    -apple-system,
-    BlinkMacSystemFont,
-    'Helvetica Neue',
-    Helvetica,
-    sans-serif;
-  font-weight: 400;
-  line-height: 1;
-  letter-spacing: 0;
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
-  user-select: none;
-  /* 参考实现的时钟行高为 89px，但把冒号上移 7.4px，整行实际高 96.4px；这里用等量内边距复现。 */
-  padding-top: 7.4px;
-}
-.own-hh,
-.own-mm,
-.own-sec {
-  font-variant-numeric: tabular-nums;
-  font-weight: 400;
-}
-/* 冒号是两枚 10px 白点，不是文字：按参考样式用 50px 高、10px 左右内边距的容器承载。 */
-.own-colon {
-  position: relative;
-  display: inline-block;
-  width: 2.7px;
-  height: 50px;
-  padding: 0 10px;
-  vertical-align: middle;
-}
-.own-colon::before,
-.own-colon::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  width: 10px;
-  height: 10px;
-  margin-left: -5px;
-  border-radius: 50%;
-  background: #ffffffb3;
-}
-.own-colon::before {
-  top: 10px;
-}
-.own-colon::after {
-  bottom: 10px;
-}
-.own-date {
-  margin-top: -3px;
-  font-size: 14px;
-  line-height: 26px;
-  opacity: 0.88;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.16);
-}
-.own-month {
-  margin: 0 2px;
-}
-.own-week {
-  margin: 0 6px;
-}
-.own-search-wrap {
-  flex: none;
-  display: flex;
-  justify-content: center;
-  margin-top: 3vh;
-  margin-bottom: 20px;
-}
-.own-search {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  width: 600px;
-  max-width: calc(100vw - 32px);
-  height: 46px;
-  overflow: hidden;
-  border-radius: 23px;
-  color: #222;
-}
-.own-engine {
-  width: 50px;
-  height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  outline: none;
-  color: #222;
-  background: transparent;
-  cursor: pointer;
-}
-.own-engine-icon {
-  width: 20px;
-  height: 20px;
-}
-.own-search input {
-  flex: 1;
-  min-width: 0;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  outline: none;
-  color: #222;
-  background: transparent;
-  font-size: 14px;
-  line-height: 20px;
-  font-family: inherit;
-}
-.own-search input::placeholder {
-  color: rgba(34, 34, 34, 0.56);
-}
-.own-submit {
-  width: 50px;
-  height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  color: #222;
-  background: transparent;
-  cursor: pointer;
-}
-.own-clear {
-  position: absolute;
-  right: 50px;
-  top: 50%;
-  width: 24px;
-  height: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  color: rgba(34, 34, 34, 0.45);
-  background: transparent;
-  transform: translateY(-50%);
-  cursor: pointer;
-}
-.own-grid-wrap {
-  flex: 1;
-  margin: 0 auto;
-  overflow: auto;
-}
-.own-grid {
-  display: grid;
-  grid-auto-flow: dense;
-  margin: 0 auto;
-  padding-top: 2vh;
-  padding-bottom: 120px;
-}
-.own-entry {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  color: inherit;
-  background: transparent;
-  font: inherit;
-  cursor: pointer;
-  text-align: center;
-}
-.own-box {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-}
-.own-box img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  pointer-events: none;
-}
-.own-text {
-  position: absolute;
-  left: 50%;
-  color: #fff;
-  line-height: 1;
-  white-space: nowrap;
-  transform-origin: center center;
-}
-.own-name {
-  position: absolute;
-  left: 0;
-  display: block;
-  padding-top: 6px;
-  overflow: hidden;
-  line-height: 13.2px;
-  text-align: center;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  pointer-events: none;
-}
-.own-entry-component {
-  text-align: left;
+  backdrop-filter: blur(var(--wall-blur));
 }
 .own-card {
   display: block;
@@ -391,137 +67,6 @@
   display: block;
   height: 75%;
   background: var(--own-panel);
-}
-.own-folder-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 3px;
-  width: 66%;
-  height: 66%;
-  font-size: 10px;
-}
-.own-folder-grid > span {
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  border-radius: 4px;
-  background: #ffffff26;
-}
-.own-empty {
-  grid-column: 1 / -1;
-  margin: 0;
-  font-size: 13px;
-  color: #ffffffa6;
-}
-.own-folder-overlay {
-  position: fixed;
-  z-index: 20;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  background: rgba(0, 0, 0, 0.35);
-}
-.own-folder {
-  width: min(520px, calc(100vw - 40px));
-  padding: 18px;
-  border-radius: 18px;
-  color: #fff;
-  background: #212936f2;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
-}
-.own-folder > header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 14px;
-  font-size: 14px;
-}
-.own-folder > header > span {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.own-folder > header > button {
-  border: 0;
-  color: #ffffffcc;
-  background: transparent;
-  font-size: 20px;
-  cursor: pointer;
-}
-.own-folder-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, 90px);
-  gap: 10px;
-  max-height: 60vh;
-  overflow: auto;
-}
-
-/* 拖拽反馈：被拖条目半透明，接收目标显示描边，位置变化保持即时无动画。 */
-.own-entry.is-dragging {
-  opacity: 0.35;
-}
-.own-entry.is-drop-target .own-box {
-  box-shadow: 0 0 0 2px #ffffffcc;
-}
-.own-group-add {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.own-group-add-btn {
-  width: 34px;
-  height: 34px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 8px;
-  color: #ffffffb3;
-  background: #ffffff14;
-  cursor: pointer;
-}
-.own-group-add-btn:hover {
-  color: #fff;
-  background: #ffffff33;
-}
-
-/* 右键菜单：与原版一致的浅色卡片、32px 行高与 13px 文字。 */
-.own-menu {
-  position: fixed;
-  z-index: 40;
-  min-width: 132px;
-  margin: 0;
-  padding: 6px;
-  list-style: none;
-  border-radius: 10px;
-  color: #1f2733;
-  background: #fff;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
-}
-.own-menu-item {
-  width: 100%;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 6px;
-  color: inherit;
-  background: transparent;
-  font: inherit;
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-}
-.own-menu-item:hover {
-  background: #f2f4f7;
-}
-.own-menu-item.danger {
-  color: #e5484d;
-}
-.own-menu-divider {
-  height: 1px;
-  margin: 4px 6px;
-  background: #eceff3;
 }
 
 /* 编辑弹窗：与宿主账号弹窗保持同一视觉语言。 */
@@ -597,19 +142,6 @@
   color: #e5484d;
   background: #fdecec;
 }
-/* 搜索栏内边距与输入右侧留白：参考实现为 600 宽、左右各 1px 内缩，输入与提交之间留 20px 清空区。 */
-.own-search {
-  padding: 0 1px;
-}
-.own-search input {
-  margin-right: 20px;
-}
-.own-avatar-name {
-  margin-top: 4px;
-}
-.own-colon {
-  box-sizing: content-box;
-}
 
 /* 桌面内部使用到的工具类：只作用于自有桌面容器，避免影响宿主页面。 */
 .own-desktop .fixed {
@@ -672,6 +204,7 @@
 }
 .own-desktop .text-xs {
   font-size: 12px;
+  line-height: 16px;
 }
 .own-desktop .overflow-hidden {
   overflow: hidden;
@@ -737,13 +270,11 @@
 }
 
 /* 原版依赖 Tailwind 预置重置，这里只对桌面范围内的标题与列表做等价重置。 */
-.own-desktop p,
-.own-desktop ul,
-.own-desktop li {
+:where(.own-desktop) :where(p, ul, li) {
   margin: 0;
   padding: 0;
 }
-.own-desktop ul {
+:where(.own-desktop) ul {
   list-style: none;
 }
 
@@ -763,7 +294,193 @@
   line-height: 0;
 }
 /* 图标容器内的 svg 与容器同大小：原版由 tailwind 提供该规则。 */
+.own-desktop .d-icon {
+  --color: inherit;
+  height: 1em;
+  width: 1em;
+  line-height: 1em;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  fill: currentColor;
+  color: var(--color);
+  font-style: normal;
+}
 .own-desktop .d-icon svg {
   width: 1em;
   height: 1em;
+}
+
+/* 原版 Tailwind preflight 的桌面等价范围：输入框不能保留 UA 边框和内边距。 */
+.own-desktop .app-search-box input,
+.own-desktop .app-search-box button,
+.own-desktop .icon-folder-title {
+  margin: 0;
+  padding: 0;
+  border: 0 solid;
+  font-family: inherit;
+  font-weight: inherit;
+}
+.own-desktop button:hover {
+  opacity: 1;
+}
+.own-desktop button:active {
+  transform: none;
+}
+.own-desktop .text-white {
+  color: #fff;
+}
+.own-desktop .whitespace-nowrap {
+  white-space: nowrap;
+}
+.own-desktop .overflow-y-auto {
+  overflow-y: auto;
+}
+.own-desktop .app-sidebar-avatar p {
+  opacity: 0.6;
+}
+.own-desktop .app-item.is-dragging {
+  opacity: 0.35;
+}
+.own-desktop .app-item.is-drop-target > .app-item-icon {
+  box-shadow: 0 0 0 2px #ffffffcc;
+}
+.own-desktop .contents {
+  display: contents;
+}
+.own-desktop .origin-top {
+  transform-origin: top;
+}
+.own-desktop .h-0 {
+  height: 0;
+}
+.own-desktop .z-0 {
+  z-index: 0;
+}
+.own-desktop .f18 {
+  font-size: 18px;
+}
+.own-desktop .se-icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* Element 弹层基础规则只作用在桌面文件夹内，保留原版布局和 1px 边框。 */
+.own-desktop .el-overlay {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  background: rgba(0, 0, 0, 0.5);
+}
+.own-desktop .el-overlay-dialog {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+}
+.own-desktop .icon-folder-dialog {
+  position: relative;
+  width: var(--el-dialog-width);
+  max-width: 100%;
+  margin: var(--el-dialog-margin-top) auto 50px;
+  padding: 0;
+  background: var(--el-bg-color);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    0 12px 32px 4px #0000000a,
+    0 8px 20px #00000014;
+}
+.own-desktop .icon-folder-dialog .el-dialog__body {
+  padding: 0;
+  color: #606266;
+  font-size: 14px;
+  --icon-nameColor: #333;
+}
+.own-desktop .icon-folder-dialog .el-dialog__header {
+  padding: 0;
+  margin-right: 0;
+}
+.own-desktop .icon-folder-title {
+  height: 46px;
+  font-size: 24px;
+  line-height: 32px;
+  border-radius: 12px;
+  outline: none;
+}
+.own-desktop .icon-folder-dialog .p-4 {
+  padding: 16px;
+}
+.own-desktop .icon-folder-dialog .max-h-\[60vh\] {
+  max-height: 60vh;
+}
+.own-desktop .icon-folder-dialog .overflow-auto {
+  overflow: auto;
+}
+.own-desktop .icon-folder-dialog .app-grid {
+  padding-left: 20px;
+  padding-right: 20px;
+}
+
+/* 原版 568px 断点的外壳规则，不能把移动样式无条件应用到桌面。 */
+@media screen and (max-width: 568px) {
+  .own-desktop {
+    --time-size: 64px !important;
+    --time-fontWeight: 300 !important;
+    --search-height: 44px !important;
+  }
+  .own-desktop .app-header {
+    height: 40px !important;
+  }
+  .own-desktop .app-search-box {
+    padding: 0 26px !important;
+    margin-top: 16px !important;
+    margin-bottom: 16px !important;
+  }
+  .own-desktop .app-search-box .se-dropdown {
+    padding: 0 26px !important;
+  }
+  .own-desktop .app-search-box .se-engines .se-engine {
+    width: 50px !important;
+  }
+  .own-desktop .app-grid {
+    padding-top: 4px !important;
+  }
+  .own-desktop .app-sidebar {
+    width: 40px !important;
+  }
+  .own-desktop .app-sidebar-body {
+    font-size: 11px !important;
+  }
+  .own-desktop .app-icon-grid {
+    padding: 0 5px !important;
+  }
+  .own-desktop .app-date {
+    font-size: 14px !important;
+  }
+  .own-desktop .el-dialog {
+    --el-dialog-width: 100% !important;
+  }
+}
+
+/* 文件夹适配规则直接来自原版 adapter.css，与相同的预览 DOM 配套。 */
+.app-item-folder.xtab-folder-preview {
+  grid-template-columns: repeat(auto-fill, var(--xtab-folder-cell));
+  grid-template-rows: none;
+  grid-auto-columns: var(--xtab-folder-cell);
+  grid-auto-rows: var(--xtab-folder-cell);
+  gap: var(--xtab-folder-gap);
+  padding: var(--xtab-folder-padding);
+  align-content: start;
+  justify-content: start;
+  overflow: hidden;
+}
+.app-item-folder.xtab-folder-preview > li {
+  padding: 0;
+  min-width: 0;
+  min-height: 0;
+}
+.app-item-folder.xtab-folder-preview > li .app-item-folder-section {
+  border-radius: var(--icon-radius);
+}
+.app-item-folder.xtab-folder-preview.is-compact > li .app-item-folder-section {
+  border-radius: calc(var(--icon-radius) / 4);
 }
