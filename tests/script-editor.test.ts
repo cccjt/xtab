@@ -303,7 +303,8 @@ it('全部组件合并自建插件并显示四种状态，未关联市场的桌�
   const text = ui.textOf(ui.context.render())
   for (const label of ['未发布', '已提交待审核', '已发布', '审核被驳回', '桌面脚本']) expect(text).toContain(label)
   expect(ui.nodes().filter((node) => node.type === 'script-preview')).toHaveLength(5)
-  expect(ui.nodes().filter((node) => node.props.class === 'xtab-owned-label')).toHaveLength(5)
+  // 作者身份不再贴卡片标签，只保留审核状态标记
+  expect(ui.nodes().filter((node) => node.props.class === 'xtab-owned-label')).toHaveLength(0)
 })
 
 it('我的插件预览使用独立数据，自建草稿可编辑且卸载不删除作者记录', async () => {

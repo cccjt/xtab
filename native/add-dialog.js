@@ -574,8 +574,8 @@ watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.valu
   return h('div',{class:'xtab-size-switch',onClick:event=>event.stopPropagation()},sizeOptions(item).map(value=>h('button',{type:'button',class:{'is-active':value===size},'data-rec':value===item.size?'true':undefined,'aria-label':sizeLabel(value),onClick:event=>{event.stopPropagation();chosenSize.value={...chosenSize.value,[item.id]:value};}},sizeLabel(value))));
  }
 
- /** 作者身份和审核状态共用标记，列表卡片固定在预览区左上角。 */
- function ownerBadges(item){const state=publication(item);return item.owned?h('div',{class:'xtab-owner-state'},[h('span',{class:'xtab-owned-label'},'我创建的'),h('span',{class:['xtab-publication','is-'+state.kind]},state.label)]):null;}
+ /** 只保留审核状态标记并贴预览区左上角；作者身份已由管理页标题表达，不再重复贴标签。 */
+ function ownerBadges(item){const state=publication(item);return item.owned?h('div',{class:'xtab-owner-state'},[h('span',{class:['xtab-publication','is-'+state.kind]},state.label)]):null;}
 
  /** 商城和我的插件使用同一张预览卡，管理页补充实例数量与卸载入口。 */
  function card(item,library=false){

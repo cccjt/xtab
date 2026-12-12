@@ -174,16 +174,14 @@
 .xtab-owned-section{margin-bottom:26px}
 .xtab-store-foot>.xtab-store-soft,.xtab-store-foot>.xtab-store-ghost{height:27px;padding:0 12px;border-radius:8px;font-size:11px}
 .xtab-owner-state{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:3px 0}
-/* 状态覆盖在预览左上角，不占用标题与简介之间的空间。 */
-.xtab-store-art>.xtab-owner-state{position:absolute;top:10px;left:12px;z-index:2;max-width:calc(100% - 24px);margin:0}
-.xtab-owned-label,.xtab-publication{display:inline-flex;padding:2px 7px;border-radius:6px;font-size:10px;line-height:16px;white-space:nowrap}
-.xtab-owned-label{background:#eaf4ff;color:#1476d4}
+/* 状态贴预览左上角的最外侧，只占一个窄标记，不压住缩放后的预览卡片。 */
+.xtab-store-art>.xtab-owner-state{position:absolute;top:5px;left:6px;z-index:2;max-width:calc(100% - 12px);margin:0}
+.xtab-publication{display:inline-flex;padding:2px 7px;border-radius:6px;font-size:10px;line-height:16px;white-space:nowrap}
 .xtab-publication.is-draft{background:#eef1f5;color:#66758a}
 .xtab-publication.is-pending{background:#fff3db;color:#986107}
 .xtab-publication.is-published{background:#e5f6ec;color:#27834d}
 .xtab-publication.is-rejected{background:#ffeded;color:#b74646}
 .xtab-review-reason{margin:4px 0 8px;font-size:11px;line-height:17px;color:#b74646;overflow-wrap:anywhere;white-space:pre-wrap}
-.dark .xtab-owned-label{background:#17304b;color:#8cc3ff}
 .dark .xtab-publication.is-draft{background:#273143;color:#b7c4d7}
 .dark .xtab-publication.is-pending{background:#44371f;color:#f2ca7a}
 .dark .xtab-publication.is-published{background:#1c3b2d;color:#88d9a7}
