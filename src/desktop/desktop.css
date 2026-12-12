@@ -1,15 +1,23 @@
-/* 自研桌面运行时样式：只作用于自有外壳，与原版 iframe 并存互不影响。 */
+/* 自研桌面样式：数值按参考实现实测还原（1572×1260 视口下逐项比对）。 */
 .own-desktop {
   position: fixed;
   inset: 0;
-  overflow: auto;
+  overflow: hidden;
   color: #fff;
   background: #171d28;
-  font-family: 'Microsoft YaHei', system-ui, sans-serif;
+  font-family:
+    'PingFang SC',
+    -apple-system,
+    BlinkMacSystemFont,
+    'Helvetica Neue',
+    Helvetica,
+    sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
   user-select: none;
 }
 .own-wallpaper {
-  position: fixed;
+  position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
@@ -17,191 +25,228 @@
   pointer-events: none;
 }
 .own-mask {
-  position: fixed;
+  position: absolute;
   inset: 0;
   pointer-events: none;
 }
-.own-groups {
-  position: fixed;
+.own-sidebar {
+  position: absolute;
   z-index: 3;
   left: 0;
-  top: 50%;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px 8px;
-  transform: translateY(-50%);
+  top: 0;
+  bottom: 0;
 }
-.own-group {
-  width: 36px;
-  height: 36px;
+.own-avatar {
   display: grid;
   place-items: center;
-  border: 0;
-  border-radius: 10px;
-  color: #ffffffcc;
-  background: #ffffff14;
-  cursor: pointer;
-  transition: background 0.15s ease;
+  margin: 40px 0;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #ffffff1a;
+  font-size: 12px;
+  line-height: 16px;
 }
-.own-group:hover,
-.own-group.active {
-  background: #ffffff33;
+.own-avatar img {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.own-groups {
+  margin: 0;
+  padding: 4px 0 0;
+  list-style: none;
+}
+.own-groups > li {
+  margin: 0;
+}
+.own-groups > li + li {
+  margin-top: 4px;
+}
+.own-group {
+  width: 100%;
+  height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
   color: #fff;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  line-height: 12px;
+  cursor: pointer;
+}
+.own-group.active {
+  background: rgba(255, 255, 255, 0.2);
+}
+.own-group:focus-visible {
+  outline: 2px solid #ffffff80;
+  outline-offset: -2px;
 }
 .own-group-glyph {
-  font-size: 13px;
+  opacity: 0.9;
 }
-.own-stage {
+.own-main {
   position: relative;
-  z-index: 2;
-  min-height: 100%;
-  padding: 40px clamp(24px, 6vw, 120px) 60px;
-}
-.own-desktop.has-sidebar .own-stage {
-  padding-left: clamp(64px, 8vw, 140px);
-}
-.own-head {
+  height: 100%;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 22px;
-  margin-bottom: 36px;
 }
-.own-clock {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  line-height: 1.1;
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.25);
+.own-header {
+  flex: none;
+  height: 6vh;
 }
-.own-meridiem {
-  font-size: 14px;
-  opacity: 0.8;
+.own-date-box {
+  flex: none;
+  text-align: center;
 }
 .own-time {
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 2px;
+  display: inline-block;
+  font-family:
+    HarmonyOS_Sans,
+    'PingFang SC',
+    -apple-system,
+    BlinkMacSystemFont,
+    'Helvetica Neue',
+    Helvetica,
+    sans-serif;
+  font-weight: 400;
+  line-height: 1.083;
+  letter-spacing: 0;
 }
-.own-time small {
-  font-size: 0.45em;
-  opacity: 0.75;
+.own-hh,
+.own-mm,
+.own-sec {
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
 }
 .own-date {
-  margin-top: 6px;
+  margin-top: -3px;
   font-size: 14px;
-  opacity: 0.85;
+  line-height: 26px;
+}
+.own-month {
+  margin: 0 2px;
+}
+.own-week {
+  margin: 0 6px;
+}
+.own-search-wrap {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  margin-top: 3vh;
+  margin-bottom: 20px;
 }
 .own-search {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
-  gap: 10px;
-  width: min(560px, 100%);
-  padding: 0 16px;
+  width: 600px;
+  max-width: calc(100vw - 32px);
+  height: 46px;
+  overflow: hidden;
   border-radius: 23px;
-  color: #1f2733;
-  background: #fffffff2;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+}
+.own-engine {
+  width: 51px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  color: #222;
+  background: transparent;
+  font-size: 14px;
+  text-align: center;
+  cursor: pointer;
+  appearance: none;
 }
 .own-search input {
   flex: 1;
   min-width: 0;
   height: 46px;
+  padding: 0;
   border: 0;
   outline: none;
-  font-size: 14px;
-  color: inherit;
+  color: #222;
   background: transparent;
+  font-size: 14px;
+  font-family: inherit;
 }
-.own-search select {
+.own-submit {
+  width: 71px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  padding: 0;
   border: 0;
-  outline: none;
-  font-size: 12px;
   color: #5b6572;
   background: transparent;
   cursor: pointer;
 }
-.own-group-title {
-  margin: 0 0 14px;
-  font-size: 14px;
-  font-weight: 500;
-  color: #ffffffd9;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.4);
+.own-grid-wrap {
+  flex: 1;
+  margin: 0 auto;
+  overflow: auto;
 }
 .own-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, 90px);
-  grid-auto-rows: 90px;
-  gap: 10px 0;
-  align-items: start;
+  grid-auto-flow: dense;
+  margin: 0 auto;
+  padding-top: 2vh;
+  padding-bottom: 120px;
 }
 .own-entry {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
+  position: relative;
   width: 100%;
   height: 100%;
-  padding: 4px;
+  padding: 0;
   border: 0;
-  border-radius: 12px;
   color: inherit;
   background: transparent;
-  cursor: pointer;
   font: inherit;
+  cursor: pointer;
+  text-align: center;
 }
-.own-entry:hover {
-  background: #ffffff14;
-}
-.own-entry:focus-visible {
-  outline: 2px solid #ffffff88;
-  outline-offset: -2px;
-}
-.own-icon {
-  width: 60px;
-  height: 60px;
-  display: grid;
-  place-items: center;
+.own-box {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   overflow: hidden;
-  border-radius: 18px;
-  font-size: 22px;
-  color: #fff;
 }
-.own-icon img {
+.own-box img {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  pointer-events: none;
+}
+.own-text {
+  position: absolute;
+  left: 50%;
+  color: #fff;
+  line-height: 1;
+  white-space: nowrap;
+  transform-origin: center center;
 }
 .own-name {
-  max-width: 84px;
+  position: absolute;
+  left: 0;
+  display: block;
+  padding-top: 6px;
   overflow: hidden;
-  font-size: 12px;
-  line-height: 16px;
+  line-height: 13.2px;
   text-align: center;
-  text-overflow: ellipsis;
   white-space: nowrap;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
-}
-.own-folder-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 3px;
-  width: 40px;
-  height: 40px;
-  font-size: 11px;
-}
-.own-folder-grid > span {
-  display: grid;
-  place-items: center;
-  border-radius: 5px;
-  background: #ffffff26;
+  text-overflow: ellipsis;
+  pointer-events: none;
 }
 .own-entry-component {
-  grid-column: span 2;
-  grid-row: span 2;
-  align-items: stretch;
-  gap: 0;
-  padding: 0;
+  text-align: left;
 }
 .own-card {
   display: flex;
@@ -210,22 +255,34 @@
   width: 100%;
   height: 100%;
   padding: 14px;
-  border-radius: 16px;
-  text-align: left;
   background: #ffffff14;
   box-shadow: inset 0 0 0 1px #ffffff1f;
-  backdrop-filter: blur(6px);
 }
 .own-card-name {
-  font-size: 14px;
   font-weight: 600;
 }
 .own-card-hint {
   font-size: 11px;
-  color: #ffffff8c;
+  opacity: 0.6;
+}
+.own-folder-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 3px;
+  width: 66%;
+  height: 66%;
+  font-size: 10px;
+}
+.own-folder-grid > span {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #ffffff26;
 }
 .own-empty {
   grid-column: 1 / -1;
+  margin: 0;
   font-size: 13px;
   color: #ffffffa6;
 }
@@ -236,7 +293,6 @@
   display: grid;
   place-items: center;
   background: rgba(0, 0, 0, 0.35);
-  backdrop-filter: blur(2px);
 }
 .own-folder {
   width: min(520px, calc(100vw - 40px));
@@ -265,7 +321,7 @@
   font-size: 20px;
   cursor: pointer;
 }
-.own-folder-grid-list {
+.own-folder-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, 90px);
   gap: 10px;

@@ -7,10 +7,16 @@ export interface DesktopEntry {
   type: 'icon' | 'text' | 'component' | 'folder'
   url: string
   src: string
+  iconText: string
   background: string
   component: string
   template: string
+  /** 原版尺寸串，格式为「行 x 列」，如 1x1、1x2、2x4。 */
   size: string
+  /** 原版位置串，按列数分组：`列数:x,y;...`，坐标从 1 开始。 */
+  pos: string
+  /** 原版显示类型，1 为图片图标，其余按文字图标绘制。 */
+  view: number
   children: DesktopEntry[]
 }
 
@@ -28,6 +34,30 @@ export interface SearchEngine {
   href: string
 }
 
+/** 桌面网格度量，全部按参考实现的公式还原。 */
+export interface GridMetrics {
+  columns: number
+  /** 单个格子（图标）边长。 */
+  cell: number
+  /** 格子间距，行列相同。 */
+  gap: number
+  radius: number
+  /** 网格内容宽度：列数 * 边长 + 间距。 */
+  width: number
+  sidebar: number
+  /** 网格容器最大宽度，即 baseConfig.icon.width。 */
+  maxWidth: number
+}
+
+/** 条目在网格里的位置，坐标从 1 开始。 */
+export interface GridPlacement {
+  entry: DesktopEntry
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
 /** 原版结构里字段都是松散 JSON，读取前统一收敛为普通对象。 */
 function objectOf(value: Json | undefined): Record<string, Json> {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, Json>) : {}
@@ -36,6 +66,11 @@ function objectOf(value: Json | undefined): Record<string, Json> {
 /** 只接受字符串，数字与布尔一律忽略，避免把异常值拼进样式或地址。 */
 function textOf(value: Json | undefined): string {
   return typeof value === 'string' ? value : ''
+}
+
+/** 读取有限数字，异常值回退默认，防止负数或 NaN 破坏网格。 */
+function numberOf(value: Json | undefined, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback
 }
 
 /** 历史数据仍可能带旧资源根路径，渲染前统一换到新目录，避免整页 404。 */
@@ -58,10 +93,13 @@ export function readEntry(value: Json, nested = false): DesktopEntry | null {
     type,
     url: textOf(item.url),
     src: assetPath(textOf(item.src)),
+    iconText: textOf(item.iconText),
     background: textOf(item.backgroundColor),
     component: textOf(item.component),
     template: textOf(config.builtinTemplate),
     size: textOf(item.size),
+    pos: textOf(item.pos),
+    view: numberOf(item.view, 0),
     // 文件夹只展开一层，与原版结构保持一致，避免无限嵌套。
     children: type === 'folder' && !nested ? readEntries(item.children) : [],
   }
@@ -96,13 +134,135 @@ export function groupEntries(desktop: Desktop, groupId: string): DesktopEntry[] 
   return group ? readEntries(group.children) : []
 }
 
+/** 解析「行 x 列」尺寸串；缺失或非法回退 1x1，范围限制在 1~9。 */
+export function entrySpan(entry: DesktopEntry): { rows: number; cols: number } {
+  const match = entry.size.match(/^(\d+)\s*x\s*(\d+)$/i)
+  if (!match) return { rows: 1, cols: 1 }
+  return {
+    rows: Math.min(9, Math.max(1, Number(match[1]))),
+    cols: Math.min(9, Math.max(1, Number(match[2]))),
+  }
+}
+
 /**
- * 网格跨度：组件卡片占 2×2，图标与文件夹占 1×1。
- * 原版 `size`（如 2x4）描述的是参考实现的格子单位，这里只取"是否为大卡片"，
- * 精确还原留到布局对齐阶段再处理。
+ * 网格度量：完全按参考实现的公式还原。
+ * 内容宽 = min(视口宽, icon.width) - 2 * 侧栏宽；小屏时按比例缩放图标与间距（最小 0.72），
+ * 列数 = max(floor((内容宽 + 间距) / (图标 + 间距)), 4)。
  */
-export function entrySpan(entry: DesktopEntry): { columns: number; rows: number } {
-  return entry.type === 'component' ? { columns: 2, rows: 2 } : { columns: 1, rows: 1 }
+export function gridMetrics(desktop: Desktop, viewportWidth: number): GridMetrics {
+  const icon = objectOf(desktop.baseConfig.icon),
+    sidebarConfig = objectOf(desktop.baseConfig.sidebar)
+  const sidebar = numberOf(sidebarConfig.width, 50)
+  const unit = textOf(icon.unit) || 'px',
+    maxWidth = numberOf(icon.width, 1540)
+  let radius = numberOf(icon.iconRadius, 18),
+    cell = numberOf(icon.iconSize, 60),
+    gap = numberOf(icon.iconY, 30)
+  const gapX = numberOf(icon.iconX, 30)
+  const frame = unit === 'px' ? Math.min(viewportWidth, maxWidth) : (viewportWidth * Number(maxWidth || 100)) / 100
+  const content = Math.floor(frame - 2 * sidebar)
+  // 视口比设定宽度小时整体等比缩放，最小 0.72；小屏再强制回落到 60/30。
+  if (unit === 'px' && viewportWidth < maxWidth) {
+    const ratio = Math.min(1, Math.max(0.72, viewportWidth / maxWidth))
+    radius *= ratio
+    cell *= ratio
+    gap *= ratio
+  }
+  if (viewportWidth < 568 && cell > 60) {
+    cell = 60
+    gap = 30
+  }
+  // 行列间距取 iconX / iconY；参考实现用同一值参与列数计算，两者不同时以 iconY 为准。
+  const spacing = gapX === gap ? gap : gap
+  const columns = Math.max(Math.floor((content + spacing) / (cell + spacing)), 4)
+  return {
+    columns,
+    cell,
+    gap: spacing,
+    radius,
+    width: cell * columns + spacing * (columns - 1),
+    sidebar,
+    maxWidth,
+  }
+}
+
+/** 读取条目在指定列数下的原始坐标；非法坐标返回 null。 */
+function savedPosition(entry: DesktopEntry, columns: number): { x: number; y: number } | null {
+  const part = entry.pos
+    .split(';')
+    .map((item) => item.trim())
+    .find((item) => item.startsWith(columns + ':'))
+  if (!part) return null
+  const match = part.match(/^\d+\s*:\s*(\d+)\s*,\s*(\d+)$/)
+  if (!match) return null
+  const x = Number(match[1]),
+    y = Number(match[2])
+  return x > 0 && y > 0 ? { x, y } : null
+}
+
+/**
+ * 网格装箱：完全照搬参考实现的落位顺序。
+ * 1) 当前列数下保存的坐标可用且未被占用时直接使用；
+ * 2) 坐标被占用时在整张网格里找曼哈顿距离最近的空位（同距离时优先更靠上、更靠左）；
+ * 3) 没有可用坐标时从左上角按阅读顺序找第一个能放下的位置。
+ */
+export function placeEntries(entries: DesktopEntry[], columns: number): GridPlacement[] {
+  const occupied = new Map<string, string>()
+  const key = (x: number, y: number) => `${x},${y}`
+  const fits = (x: number, y: number, w: number, h: number) => {
+    if (x < 1 || y < 1 || x + w - 1 > columns) return false
+    for (let row = y; row < y + h; row++) for (let col = x; col < x + w; col++) if (occupied.has(key(col, row))) return false
+    return true
+  }
+  const take = (entry: DesktopEntry, x: number, y: number, w: number, h: number): GridPlacement => {
+    for (let row = y; row < y + h; row++) for (let col = x; col < x + w; col++) occupied.set(key(col, row), entry.id)
+    return { entry, x, y, w, h }
+  }
+  /** 当前已占用区域的最底行，用于限定就近搜索的范围。 */
+  const areaBottom = () => {
+    let bottom = 0
+    for (const cell of occupied.keys()) bottom = Math.max(bottom, Number(cell.split(',')[1]))
+    return bottom
+  }
+  /** 从左上角按阅读顺序找第一个空位。 */
+  const fitPosition = (w: number, h: number, startX = 1, startY = 1) => {
+    const width = Math.min(w, columns),
+      maxX = Math.max(columns - width + 1, 1)
+    for (let row = startY; ; row++)
+      for (let col = row === startY ? startX : 1; col <= maxX; col++) if (fits(col, row, width, h)) return { x: col, y: row }
+  }
+  /** 找与保存坐标曼哈顿距离最近的空位，平局时更靠上、更靠左优先。 */
+  const nearestEmptyPosition = (x: number, y: number, w: number, h: number) => {
+    const width = Math.min(w, columns),
+      maxX = Math.max(columns - width + 1, 1)
+    const startX = Math.min(Math.max(x || 1, 1), maxX),
+      startY = Math.max(y || 1, 1),
+      limit = Math.max(areaBottom(), startY) + h
+    let best: { x: number; y: number } | null = null,
+      bestDistance = Number.POSITIVE_INFINITY
+    for (let row = 1; row <= limit; row++)
+      for (let col = 1; col <= maxX; col++) {
+        if (!fits(col, row, width, h)) continue
+        const distance = Math.abs(col - startX) + Math.abs(row - startY)
+        if (distance < bestDistance || (distance === bestDistance && best && (row < best.y || (row === best.y && col < best.x)))) {
+          best = { x: col, y: row }
+          bestDistance = distance
+        }
+      }
+    return best ?? fitPosition(width, h)
+  }
+  const placements: GridPlacement[] = []
+  for (const entry of entries) {
+    const { rows, cols } = entrySpan(entry)
+    const saved = savedPosition(entry, columns)
+    if (saved && fits(saved.x, saved.y, cols, rows)) {
+      placements.push(take(entry, saved.x, saved.y, cols, rows))
+      continue
+    }
+    const spot = saved ? nearestEmptyPosition(saved.x, saved.y, cols, rows) : fitPosition(cols, rows)
+    placements.push(take(entry, spot.x, spot.y, cols, rows))
+  }
+  return placements
 }
 
 /** 壁纸地址：空值表示使用纯色兜底，其余地址原样交给浏览器解析（旧根路径先归一到新目录）。 */
@@ -149,7 +309,12 @@ export function dateText(date: Date): string {
 }
 
 /** 搜索引擎列表与当前选中项；缺省时回退到第一个可用引擎。 */
-export function searchConfig(desktop: Desktop): { engines: SearchEngine[]; active: string; blank: boolean } {
+export function searchConfig(desktop: Desktop): {
+  engines: SearchEngine[]
+  active: string
+  blank: boolean
+  alpha: number
+} {
   const base = desktop.baseConfig
   const engines = (Array.isArray(base.searchEngine) ? base.searchEngine : [])
     .map((item) => {
@@ -158,10 +323,12 @@ export function searchConfig(desktop: Desktop): { engines: SearchEngine[]; activ
     })
     .filter((engine) => engine.key && engine.href)
   const selected = textOf(base.useSearch)
+  const search = objectOf(base.search)
   return {
     engines,
     active: engines.some((engine) => engine.key === selected) ? selected : (engines[0]?.key ?? ''),
     blank: objectOf(base.open).searchBlank !== false,
+    alpha: Math.min(1, Math.max(0, numberOf(search.bgColor, 0.5))),
   }
 }
 

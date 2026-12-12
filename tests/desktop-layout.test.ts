@@ -5,7 +5,9 @@ import {
   dateText,
   desktopGroups,
   entrySpan,
+  gridMetrics,
   groupEntries,
+  placeEntries,
   readEntries,
   readEntry,
   searchConfig,
@@ -35,7 +37,7 @@ describe('自研桌面渲染模型', () => {
     expect(readEntries('not-an-array')).toEqual([])
   })
 
-  it('分组与条目按标识读取，组件卡片占 2×2', () => {
+  it('分组与条目按标识读取，尺寸按「行 x 列」解析', () => {
     const desktop = createDesktop()
     desktop.navConfig[0].children = [
       { id: 'icon-1', name: '淘宝', type: 'icon', url: 'https://www.taobao.com' },
@@ -45,9 +47,38 @@ describe('自研桌面渲染模型', () => {
     expect(desktopGroups(desktop)[0]).toMatchObject({ id: 'home', name: '主页' })
     const entries = groupEntries(desktop, 'home')
     expect(entries.map((entry) => entry.id)).toEqual(['icon-1', 'card-1', 'folder-1'])
-    expect(entrySpan(entries[1])).toEqual({ columns: 2, rows: 2 })
-    expect(entrySpan(entries[0])).toEqual({ columns: 1, rows: 1 })
+    expect(entrySpan(entries[1])).toEqual({ rows: 2, cols: 4 })
+    expect(entrySpan(entries[0])).toEqual({ rows: 1, cols: 1 })
+    expect(entrySpan({ ...entries[0], size: 'bad' })).toEqual({ rows: 1, cols: 1 })
     expect(groupEntries(desktop, 'missing')).toEqual([])
+  })
+
+  it('网格按参考公式计算列数与宽度', () => {
+    const desktop = createDesktop()
+    const metrics = gridMetrics(desktop, 1572)
+    // 1540 - 2*50 = 1440 内容宽；floor((1440+30)/(60+30)) = 16 列；16*60 + 15*30 = 1410。
+    expect(metrics).toMatchObject({ columns: 16, cell: 60, gap: 30, width: 1410, sidebar: 50, maxWidth: 1540 })
+    // 视口窄于设定宽度时按比例缩放，低于 0.72 时按 0.72 兜底。
+    const narrow = gridMetrics(desktop, 1100)
+    expect(narrow.cell).toBeCloseTo(60 * Math.max(0.72, 1100 / 1540), 5)
+  })
+
+  it('位置优先用保存坐标，冲突或缺失按阅读顺序补位', () => {
+    const desktop = createDesktop()
+    desktop.navConfig[0].children = [
+      { id: 'a', name: 'A', type: 'icon', size: '1x1', pos: '16:3,1' },
+      { id: 'b', name: 'B', type: 'icon', size: '1x1', pos: '16:3,1' },
+      { id: 'c', name: 'C', type: 'icon', size: '1x1' },
+      { id: 'd', name: 'D', type: 'component', size: '2x4', pos: '16:1,2' },
+    ]
+    const placements = placeEntries(groupEntries(desktop, 'home'), 16)
+    // b 的保存坐标被 a 占用，按参考实现找最近的空位：(2,1) 与 (4,1) 同距离时取更靠左的一个。
+    expect(placements.map(({ entry, x, y, w, h }) => [entry.id, x, y, w, h])).toEqual([
+      ['a', 3, 1, 1, 1],
+      ['b', 2, 1, 1, 1],
+      ['c', 1, 1, 1, 1],
+      ['d', 1, 2, 4, 2],
+    ])
   })
 
   it('搜索配置回退到第一个引擎并正确编码查询', () => {
