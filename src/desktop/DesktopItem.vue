@@ -11,7 +11,31 @@ const props = defineProps<{
   nameSize: number
   nameColor: string
 }>()
-const emit = defineEmits<{ open: [entry: DesktopEntry] }>()
+const emit = defineEmits<{
+  open: [entry: DesktopEntry]
+  menu: [event: MouseEvent, entry: DesktopEntry]
+  dragstart: [event: DragEvent, entry: DesktopEntry]
+  dragend: []
+  drop: [event: DragEvent, entry: DesktopEntry]
+}>()
+
+/** 组件卡片与图标都可拖动排序；拖动数据由外层统一处理。 */
+function onDragStart(event: DragEvent) {
+  event.dataTransfer?.setData('text/plain', props.entry.id)
+  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
+  emit('dragstart', event, props.entry)
+}
+/** 右键交给外层判断菜单内容（图标、文件夹、组件各不相同）。 */
+function onContextMenu(event: MouseEvent) {
+  event.preventDefault()
+  emit('menu', event, props.entry)
+}
+/** 图标之间互相接收拖动，用于排序、合并文件夹与移入文件夹。 */
+function onDrop(event: DragEvent) {
+  event.preventDefault()
+  event.stopPropagation()
+  emit('drop', event, props.entry)
+}
 
 /** 图片图标：原版 view=1 使用自定义图片，其余按文字图标绘制。 */
 const imageIcon = computed(() => props.entry.view === 1 && !!props.entry.src)
@@ -35,7 +59,13 @@ const cardFontSize = computed(() => (24 * (props.cell * 4 + props.gap * 3)) / 33
     class="own-entry"
     :class="['own-entry-' + entry.type, { 'own-entry-image': imageIcon, 'own-entry-text': !imageIcon }]"
     :aria-label="entry.name"
+    draggable="true"
     @click="emit('open', entry)"
+    @contextmenu="onContextMenu"
+    @dragstart="onDragStart"
+    @dragend="emit('dragend')"
+    @dragover.prevent
+    @drop="onDrop"
   >
     <span class="own-box" :style="{ borderRadius: radius + 'px', background: entry.background || 'rgba(255,255,255,.14)' }">
       <!-- 组件卡片：自研运行时尚未接入组件内部，先保持与原版一致的卡片尺寸与圆角。 -->
