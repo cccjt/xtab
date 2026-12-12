@@ -1,3 +1,4 @@
+import { referencePath } from '../tools/reference-path.mjs'
 import { expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -90,28 +91,32 @@ it('扩展包排除外置资源，网页 dist 与清单继续保留', () => {
 })
 
 it('交付分块已改用资源库解析，共享模块与源文件一致', () => {
-  const widgets = fs.readdirSync('public/builtin/assets').find((name) => name.startsWith('widgets-board-') && name.endsWith('.js'))
+  const widgets = fs
+    .readdirSync(referencePath('public/builtin/assets'))
+    .find((name) => name.startsWith('widgets-board-') && name.endsWith('.js'))
   expect(widgets).toBeTruthy()
-  const widgetsText = fs.readFileSync(path.join('public/builtin/assets', widgets as string), 'utf8')
+  const widgetsText = fs.readFileSync(path.join(referencePath('public/builtin/assets'), widgets as string), 'utf8')
   expect(widgetsText).toContain('__XTAB_ASSET_URL__')
   expect(widgetsText).toContain('__XTAB_ASSET_URL_ASYNC__')
-  const store = fs.readFileSync('public/xtab/chunks/store-CPSW4QZi.js', 'utf8')
+  const store = fs.readFileSync(referencePath('public/xtab/chunks/store-CPSW4QZi.js'), 'utf8')
   expect(store).toContain('__xtabAsset("/xtab/offline/42ed4e6abd053fb5.jpg")')
   expect(store).toContain('__xtabAsset("/xtab/offline/5802b83a592ba8c1.jpg")')
-  const icon = fs.readFileSync('public/xtab/chunks/icon-CRPMJXl6.js', 'utf8')
+  const icon = fs.readFileSync(referencePath('public/xtab/chunks/icon-CRPMJXl6.js'), 'utf8')
   expect(icon).toContain('"url("+__xtabAsset("/xtab/offline/ddd37fee3d378bd8.png")+")"')
   expect(fs.readFileSync('public/shared/asset-store.js', 'utf8')).toBe(fs.readFileSync('native/asset-store.js', 'utf8'))
-  expect(fs.readFileSync('public/builtin/runtime.js', 'utf8')).toBe(fs.readFileSync('native/builtin-runtime.js', 'utf8'))
+  expect(fs.readFileSync(referencePath('public/builtin/runtime.js'), 'utf8')).toBe(fs.readFileSync('native/builtin-runtime.js', 'utf8'))
   // bridge 的 import 会追加 桌面统一缓存版本，比较时忽略查询参数。
   const stripVersion = (text: string) => text.replace(/\?v=[\w-]+/g, '')
-  expect(stripVersion(fs.readFileSync('public/xtab/bridge.js', 'utf8'))).toBe(stripVersion(fs.readFileSync('native/bridge.js', 'utf8')))
+  expect(stripVersion(fs.readFileSync(referencePath('public/xtab/bridge.js'), 'utf8'))).toBe(
+    stripVersion(fs.readFileSync('native/bridge.js', 'utf8')),
+  )
 })
 
 it('扩展清单与两个页面 CSP 放行固定资源域名', () => {
   const manifest = JSON.parse(fs.readFileSync('public/manifest.json', 'utf8'))
   expect(manifest.host_permissions).toContain('https://*/*')
   expect(manifest.content_security_policy.extension_pages).toContain('https://xtab.ycwlsoft.com')
-  const xtab = fs.readFileSync('public/xtab/index.html', 'utf8')
+  const xtab = fs.readFileSync(referencePath('public/xtab/index.html'), 'utf8')
   const connect = /connect-src ([^;]+)/.exec(xtab)![1].split(' ')
   expect(connect).toEqual(
     expect.arrayContaining(["'self'", 'blob:', 'data:', 'https://xtab.ycwlsoft.com', 'http://127.0.0.1:*', 'ws://127.0.0.1:*']),

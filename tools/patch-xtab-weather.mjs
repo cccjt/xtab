@@ -1,3 +1,4 @@
+import { referencePath } from './reference-path.mjs'
 import fs from 'node:fs/promises'
 import crypto from 'node:crypto'
 import path from 'node:path'
@@ -8,7 +9,7 @@ export async function weatherCssVersion() {
   return crypto.createHash('sha1').update(css).digest('hex').slice(0, 8)
 }
 /** 同步天气卡片、详情及自有接口适配，生成步骤可重复执行。 */
-export async function patchXtabWeather(target = 'public/xtab') {
+export async function patchXtabWeather(target = referencePath('public/xtab')) {
   for (const name of [
     'xtab-weather.js',
     'xtab-weather-model.js',

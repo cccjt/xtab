@@ -1,9 +1,10 @@
+import { referencePath } from './reference-path.mjs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import ts from 'typescript'
 
 /** 旧参考包与已接入的交付组件统一替换为维护源，重复执行保持幂等。 */
-export async function patchOfficialWallpaper(target = 'public/xtab') {
+export async function patchOfficialWallpaper(target = referencePath('public/xtab')) {
   const file = path.join(target, 'chunks/index-CnFXHz1c.js')
   let code = await fs.readFile(file, 'utf8')
   if (!code.includes('createOfficialWallpaper({')) {

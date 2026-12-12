@@ -1,1 +1,0 @@
-export const b=()=> 'https://www.ycwlsoft.com',o=()=>window.open('https://www.ycwlsoft.com','_blank','noopener');

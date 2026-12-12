@@ -1,3 +1,4 @@
+import { referencePath } from './reference-path.mjs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
@@ -5,7 +6,7 @@ import path from 'node:path'
  * 桌面里的内置页面图标（chrome://history 等）在网页版无法打开，
  * 扩展中 chrome.tabs.create 也会被浏览器拒绝；统一改为由宿主打开内置历史记录弹窗。
  */
-export async function patchXtabHistory(target = 'public/xtab') {
+export async function patchXtabHistory(target = referencePath('public/xtab')) {
   const file = path.join(target, 'chunks/urlTo-B-ZNaSf5.js')
   let code = await fs.readFile(file, 'utf8')
   if (code.includes('__XTAB_OPEN("history")')) return

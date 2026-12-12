@@ -1,3 +1,4 @@
+import { referencePath } from '../tools/reference-path.mjs'
 import { expect, it } from 'vitest'
 import { readFile, readdir } from 'node:fs/promises'
 
@@ -63,9 +64,9 @@ it('只更新原样新手便签，保留用户修改过的同名便签', async (
 it('发布界面使用 xTab，关于及订阅模块保持生成源一致', async () => {
   const read = (file: string) => readFile(file, 'utf8')
   const clean = (text: string) => text.replace(/\?v=[a-z0-9]+/g, '')
-  expect(clean(await read('public/xtab/chunks/about-BKchE2hv.js'))).toBe(await read('native/about.js'))
-  expect(clean(await read('public/xtab/chunks/subscription-BttK-6lN.js'))).toBe(await read('native/account-entry.js'))
-  expect(clean(await read('public/xtab/chunks/branding.js'))).toBe(await read('native/branding.js'))
+  expect(clean(await read(referencePath('public/xtab/chunks/about-BKchE2hv.js')))).toBe(await read('native/about.js'))
+  expect(clean(await read(referencePath('public/xtab/chunks/subscription-BttK-6lN.js')))).toBe(await read('native/account-entry.js'))
+  expect(clean(await read(referencePath('public/xtab/chunks/branding.js')))).toBe(await read('native/branding.js'))
   const forbidden = new RegExp(B + '|xtab新标签页|https://(?:www\\.)?xtab\\.link/')
   for (const name of [
     'about-BKchE2hv',
@@ -77,9 +78,9 @@ it('发布界面使用 xTab，关于及订阅模块保持生成源一致', async
     'sponsor-DaYlumDO',
     'subscription-BttK-6lN',
   ]) {
-    expect(await read(`public/xtab/chunks/${name}.js`)).not.toMatch(forbidden)
+    expect(await read(referencePath(`public/xtab/chunks/${name}.js`))).not.toMatch(forbidden)
   }
-  expect(await read('public/xtab/index.html')).toContain('rel="icon" href="/icons/icon128.png"')
+  expect(await read(referencePath('public/xtab/index.html'))).toContain('rel="icon" href="/icons/icon128.png"')
   expect(await read('tools/prepare-xtab.mjs')).toContain('await patchBranding(target)')
 })
 
@@ -88,9 +89,9 @@ it('关于页与设置标题的版本号跟随扩展清单', async () => {
   const { version } = JSON.parse(await read('public/manifest.json'))
   expect(await read('native/about.js')).toContain("import {v as version} from './version-C6sBjQzu.js'")
   expect(await read('native/about.js')).toContain("'官网'")
-  expect(await read('public/xtab/chunks/version-C6sBjQzu.js')).toContain(`const v=${JSON.stringify(version)}`)
-  expect(await read('public/xtab/chunks/xtab-eSYlkI7P.js')).toContain(`version:'${version}'`)
-  expect(await read('public/xtab/bridge.js')).toContain(`getManifest:()=>({version:'${version}'})`)
+  expect(await read(referencePath('public/xtab/chunks/version-C6sBjQzu.js'))).toContain(`const v=${JSON.stringify(version)}`)
+  expect(await read(referencePath('public/xtab/chunks/xtab-eSYlkI7P.js'))).toContain(`version:'${version}'`)
+  expect(await read(referencePath('public/xtab/bridge.js'))).toContain(`getManifest:()=>({version:'${version}'})`)
   expect(await read('native/bridge.js')).toContain(`getManifest:()=>({version:'${version}'})`)
 })
 
@@ -106,7 +107,7 @@ it(
         else if (!skip.test(entry.name)) files.push(file)
       }
     }
-    for (const root of ['native', 'src', 'tools', 'tests', 'public/builtin', 'public/xtab']) await walk(root)
+    for (const root of ['native', 'src', 'tools', 'tests', referencePath('public/builtin'), referencePath('public/xtab')]) await walk(root)
     for (const file of files) expect((await readFile(file, 'utf8')).includes(B), file).toBe(false)
   },
   // 全量并发运行时该用例要顺序扫描整个交付目录，放宽单例超时避免误报。

@@ -1,3 +1,4 @@
+import { referencePath } from '../tools/reference-path.mjs'
 import { expect, it } from 'vitest'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -39,7 +40,7 @@ function renderSearch() {
       return {}
     },
   })
-  const source = readFileSync('public/xtab/chunks/search-CVdFS_gd.js', 'utf8')
+  const source = readFileSync(referencePath('public/xtab/chunks/search-CVdFS_gd.js'), 'utf8')
   vm.runInContext(
     ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText,
     scope,
@@ -89,11 +90,11 @@ function renderSearch() {
 
 // 翻译与全局页签搜索依赖的原版在线能力已停用，设置与搜索入口必须一起消失，避免出现无法生效的开关。
 it('搜索设置不再提供翻译与全局页签搜索，搜索栏也移除翻译入口', () => {
-  const settings = readFileSync('public/xtab/chunks/search-CVdFS_gd.js', 'utf8')
+  const settings = readFileSync(referencePath('public/xtab/chunks/search-CVdFS_gd.js'), 'utf8')
   for (const text of ['关闭翻译', '开启全局页签搜索', '默认翻译']) expect(settings).not.toContain(text)
-  const suggest = readFileSync('public/xtab/chunks/SuggestPanel-0YgyQZR7.js', 'utf8')
+  const suggest = readFileSync(referencePath('public/xtab/chunks/SuggestPanel-0YgyQZR7.js'), 'utf8')
   expect(suggest).not.toContain('showTranslateRow')
-  const main = readFileSync('public/xtab/chunks/main-Cup55hnY.js', 'utf8')
+  const main = readFileSync(referencePath('public/xtab/chunks/main-Cup55hnY.js'), 'utf8')
   expect(main).not.toContain('translateHide')
   expect(main).not.toContain('showTranslateRow')
   expect(main).not.toContain('开启全局页签搜索')
@@ -109,14 +110,15 @@ it('搜索设置不再提供翻译与全局页签搜索，搜索栏也移除翻�
 // 搜索引擎弹窗必须展示已添加项，并从本地资源加载图标，避免自建后端下列表为空或破图。
 it('搜索引擎弹窗显示已添加项并使用本地图标', () => {
   for (const name of ['SearchEngineList-C8zXxUNM.js', 'searchList-BtdDivFn.js']) {
-    const code = readFileSync(`public/xtab/chunks/${name}`, 'utf8')
+    const code = readFileSync(referencePath(`public/xtab/chunks/${name}`), 'utf8')
     expect(code).toContain('searchListDefaults')
     expect(code).toContain('searchListCurrent')
   }
-  const picker = readFileSync('public/xtab/chunks/SearchEnginePicker-KGlHNtGr.js', 'utf8')
+  const picker = readFileSync(referencePath('public/xtab/chunks/SearchEnginePicker-KGlHNtGr.js'), 'utf8')
   expect(picker).not.toContain('${y(o)}xtab/search/')
   expect(picker).toContain('/xtab/search/custom.svg')
-  for (const name of ['baidu', 'bing', '360', 'custom']) expect(existsSync(`public/xtab/search/${name}.svg`), name).toBe(true)
+  for (const name of ['baidu', 'bing', '360', 'custom'])
+    expect(existsSync(referencePath(`public/xtab/search/${name}.svg`)), name).toBe(true)
 })
 
 // 重新生成参考包后会再次执行补丁，已处理的产物必须保持原样。
@@ -132,7 +134,7 @@ it('重复执行搜索设置补丁保持幂等', async () => {
       'searchList-BtdDivFn.js',
       'SearchEngineList-C8zXxUNM.js',
     ]
-    for (const name of files) copyFileSync(path.join('public/xtab/chunks', name), path.join(directory, 'chunks', name))
+    for (const name of files) copyFileSync(path.join(referencePath('public/xtab/chunks'), name), path.join(directory, 'chunks', name))
     const before = files.map((name) => readFileSync(path.join(directory, 'chunks', name), 'utf8'))
     await patchSearchSettings(directory)
     expect(files.map((name) => readFileSync(path.join(directory, 'chunks', name), 'utf8'))).toEqual(before)

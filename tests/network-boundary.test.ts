@@ -1,3 +1,4 @@
+import { referencePath } from '../tools/reference-path.mjs'
 import { afterEach, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -34,7 +35,7 @@ it('自有接口固定域名且禁止重定向，保留真实响应', async () =
   )
 })
 it('交付资源不再包含原版 API 主机、JSONP 注入或 OSS 上传实现', () => {
-  const root = 'public/xtab'
+  const root = referencePath('public/xtab')
   const violations: string[] = []
   // 检查交付物而非忽略的原始参考包，防止重新生成时带回旧接口。
   function scan(dir: string) {
@@ -65,10 +66,10 @@ it('脚本请求允许 HTTP/HTTPS 直连，执行代码与页面出口仍隔离'
 })
 it('全部生成模块语法有效，动态组件不会在打开时才发现语法错误', () => {
   const errors: string[] = []
-  for (const name of fs.readdirSync('public/xtab/chunks')) {
+  for (const name of fs.readdirSync(referencePath('public/xtab/chunks'))) {
     const file = ts.createSourceFile(
       name,
-      fs.readFileSync('public/xtab/chunks/' + name, 'utf8'),
+      fs.readFileSync(referencePath('public/xtab/chunks/') + name, 'utf8'),
       ts.ScriptTarget.Latest,
       true,
       ts.ScriptKind.JS,
@@ -80,16 +81,18 @@ it('全部生成模块语法有效，动态组件不会在打开时才发现语�
 })
 it('离线图片完整且倒计时使用原图，旧传输层不包含网络实现', () => {
   const mapping = JSON.parse(fs.readFileSync('native/offline-assets.json', 'utf8')) as Record<string, string>
-  for (const file of Object.values(mapping)) expect(fs.statSync('public' + file).size).toBeGreaterThan(0)
+  for (const file of Object.values(mapping)) expect(fs.statSync('public' + file.replace('/xtab/', '/media/')).size).toBeGreaterThan(0)
   const countdown = Object.entries(mapping).find(([url]) => url.endsWith('/offwork-1.png'))
   expect(countdown).toBeDefined()
   const code = fs
-    .readdirSync('public/xtab/chunks')
-    .map((file) => fs.readFileSync('public/xtab/chunks/' + file, 'utf8'))
+    .readdirSync(referencePath('public/xtab/chunks'))
+    .map((file) => fs.readFileSync(referencePath('public/xtab/chunks/') + file, 'utf8'))
     .join('\n')
   expect(code).toContain(countdown![1])
-  expect(fs.readFileSync('public/xtab/chunks/vendor-axios-DPPXISNf.js', 'utf8')).not.toMatch(/fetch\(|XMLHttpRequest/)
-  expect(fs.readFileSync('public/xtab/chunks/overlay-BdcW4Q1m.js', 'utf8')).not.toMatch(/all_urls|chrome\.storage|permissions\.request/)
+  expect(fs.readFileSync(referencePath('public/xtab/chunks/vendor-axios-DPPXISNf.js'), 'utf8')).not.toMatch(/fetch\(|XMLHttpRequest/)
+  expect(fs.readFileSync(referencePath('public/xtab/chunks/overlay-BdcW4Q1m.js'), 'utf8')).not.toMatch(
+    /all_urls|chrome\.storage|permissions\.request/,
+  )
 })
 it('本地资源入口拒绝外部 API、伪造同源与重定向，保留本机壁纸', async () => {
   const source = fs.readFileSync('native/network-policy.js', 'utf8').replaceAll('export function', 'function')

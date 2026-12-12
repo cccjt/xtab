@@ -1,3 +1,4 @@
+import { referencePath } from '../tools/reference-path.mjs'
 import { afterEach, expect, it, vi } from 'vitest'
 import fs from 'node:fs/promises'
 import os from 'node:os'
@@ -45,7 +46,7 @@ it('生成流程包含官方维护组件补丁，旧组件与已生成资源均�
   directories.push(directory)
   await fs.mkdir(path.join(directory, 'chunks'))
   const target = path.join(directory, 'chunks/index-CnFXHz1c.js')
-  for (const source of ['tests/fixtures/official-wallpaper-legacy.js', 'public/xtab/chunks/index-CnFXHz1c.js']) {
+  for (const source of ['tests/fixtures/official-wallpaper-legacy.js', referencePath('public/xtab/chunks/index-CnFXHz1c.js')]) {
     await fs.copyFile(source, target)
     await patchOfficialWallpaper(directory)
     const first = await fs.readFile(target, 'utf8')

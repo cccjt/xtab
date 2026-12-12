@@ -1,3 +1,4 @@
+import { referencePath } from './reference-path.mjs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
@@ -5,7 +6,7 @@ import path from 'node:path'
  * 给扩展内的本地 JS/CSS 与入口统一追加版本查询，避免固定文件名被浏览器长期缓存。
  * 参考包分块文件名带的是旧内容哈希，补丁改写后文件名不变，必须靠查询参数强制刷新。
  */
-export async function versionXtabAssets(target = 'public/xtab', version = Date.now().toString(36)) {
+export async function versionXtabAssets(target = referencePath('public/xtab'), version = Date.now().toString(36)) {
   const root = path.resolve(target),
     files = []
   /** 只更新版本参数，保留其他查询参数与片段；重复执行不会追加第二个 v。 */

@@ -1,3 +1,4 @@
+import { referencePath } from './reference-path.mjs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
@@ -8,7 +9,7 @@ import path from 'node:path'
  * 这里改为读取 updateAvailable，并把徽标链接从首页改到 xTab 产品页。
  * 版本接口统一由 native/extension-update.js 请求官网，关于页复用同一结果。
  */
-export async function patchExtensionUpdate(target = 'public/xtab') {
+export async function patchExtensionUpdate(target = referencePath('public/xtab')) {
   const chunks = path.join(target, 'chunks')
 
   // 版本接口：非 update 调用保持原返回结构，update 调用交给官网检查模块。

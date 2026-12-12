@@ -1,8 +1,9 @@
+import { referencePath } from './reference-path.mjs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
 // 在共用 Icon 外层隔离异常，覆盖脚本、内置组件、异步组件及文件夹中的条目。
-export async function patchWidgetErrors(target = 'public/xtab', version = 'v1118') {
+export async function patchWidgetErrors(target = referencePath('public/xtab'), version = 'v1118') {
   const mainFile = path.join(target, 'chunks/main-Cup55hnY.js')
   let main = await fs.readFile(mainFile, 'utf8')
   if (!main.includes('const On=withWidgetBoundary(XtabRawIcon)')) {

@@ -1,8 +1,9 @@
+import { referencePath } from './reference-path.mjs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
 /** 将共享媒体加载逻辑接入实际桌面分块；精确替换且可重复执行。 */
-export async function patchWallpaperMedia(target = 'public/xtab', version = 'v1118') {
+export async function patchWallpaperMedia(target = referencePath('public/xtab'), version = 'v1118') {
   const mainPath = path.join(target, 'chunks/main-Cup55hnY.js')
   const indexPath = path.join(target, 'chunks/index-CnFXHz1c.js')
   let main = await fs.readFile(mainPath, 'utf8')

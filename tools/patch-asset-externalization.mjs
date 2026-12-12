@@ -1,3 +1,4 @@
+import { referencePath } from './reference-path.mjs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { assetGroup } from './asset-externalization.mjs'
@@ -7,7 +8,7 @@ import { assetGroup } from './asset-externalization.mjs'
 const STORE_HELPER = 'const __xtabAsset=p=>window.__XTAB_ASSET_URL__?window.__XTAB_ASSET_URL__(p):p;'
 
 /** 收集 原版离线目录中需要外置的大图路径，供生成补丁与打包排除共用。 */
-export async function externalOfflinePaths(root = 'public/xtab/offline') {
+export async function externalOfflinePaths(root = referencePath('public/xtab/offline')) {
   const result = []
   for (const name of (await fs.readdir(root)).sort()) {
     const file = path.join(root, name)
@@ -80,7 +81,10 @@ export async function patchXtabChunks(xtabDir, paths) {
 }
 
 /** 对已提交的 public 交付目录应用全部资源解析补丁，重复执行保持幂等。 */
-export async function patchAssetExternalization({ builtinDir = 'public/builtin', xtabDir = 'public/xtab' } = {}) {
+export async function patchAssetExternalization({
+  builtinDir = referencePath('public/builtin'),
+  xtabDir = referencePath('public/xtab'),
+} = {}) {
   const widgets = path.join(builtinDir, 'assets/widgets-board-DoOa9tEK.js')
   const paths = await externalOfflinePaths(path.join(xtabDir, 'offline'))
   const builtin = await patchBuiltinWidgets(widgets)

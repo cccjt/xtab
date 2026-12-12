@@ -1,1 +1,0 @@
-export default async()=>structuredClone((await window.__XTAB_SERVICE('defaults')).navConfig);

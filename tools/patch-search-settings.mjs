@@ -1,3 +1,4 @@
+import { referencePath } from './reference-path.mjs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
@@ -6,7 +7,7 @@ import path from 'node:path'
  * 这两个在线能力在自建后端下都没有可用接口：翻译依赖原版 /translate/*，
  * 全站覆盖搜索已在 overlay 适配层停用；保留设置只会让用户误以为可以开启。
  */
-export async function patchSearchSettings(target = 'public/xtab') {
+export async function patchSearchSettings(target = referencePath('public/xtab')) {
   const settings = path.join(target, 'chunks/search-CVdFS_gd.js')
   let code = await fs.readFile(settings, 'utf8')
   // 搜索设置只保留“显示搜索栏/尺寸/搜索历史”，移除关闭翻译、全局页签搜索与默认翻译。

@@ -1,3 +1,4 @@
+import { referencePath } from '../tools/reference-path.mjs'
 import { expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import vm from 'node:vm'
@@ -77,9 +78,9 @@ it('资源补丁重复运行保持一致，不叠加状态属性或重新接回�
     fs.mkdirSync(path.join(dir, 'chunks'))
     fs.mkdirSync(path.join(dir, 'assets'))
     const cssName = 'assets/index-CpuhuQ1K.css'
-    fs.copyFileSync('public/xtab/' + cssName, path.join(dir, cssName))
+    fs.copyFileSync(referencePath('public/xtab/') + cssName, path.join(dir, cssName))
     const names = ['icon-Bd_tbDna.js', 'index-BAzQNMi2.js']
-    for (const name of names) fs.copyFileSync('public/xtab/chunks/' + name, path.join(dir, 'chunks', name))
+    for (const name of names) fs.copyFileSync(referencePath('public/xtab/chunks/') + name, path.join(dir, 'chunks', name))
     await patchXtabTopsearch(dir)
     const once = names.map((name) => fs.readFileSync(path.join(dir, 'chunks', name), 'utf8'))
     const css = fs.readFileSync(path.join(dir, cssName), 'utf8')

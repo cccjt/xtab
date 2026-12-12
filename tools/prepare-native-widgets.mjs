@@ -1,12 +1,13 @@
+import { referencePath } from './reference-path.mjs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { BUILTINS } from '../native/builtin-scripts.js'
 import { patchBuiltinWidgets } from './patch-asset-externalization.mjs'
 
 // 原生组件资源只从本地经过适配的固定版本生成，构建不联网取代码。
-const target = 'public/builtin'
+const target = referencePath('public/builtin')
 await fs.mkdir(target, { recursive: true })
-await fs.cp('native/panda-vendor', target, { recursive: true })
+await fs.cp(referencePath('native/panda-vendor'), target, { recursive: true })
 // 大图外置后，月相与恐龙贴图在运行时从本机资源库解析。
 await patchBuiltinWidgets(path.join(target, 'assets/widgets-board-DoOa9tEK.js'))
 for (const [source, name] of [

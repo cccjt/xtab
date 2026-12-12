@@ -1,3 +1,4 @@
+import { referencePath } from '../tools/reference-path.mjs'
 import { expect, it } from 'vitest'
 import fs from 'node:fs'
 import ts from 'typescript'
@@ -6,22 +7,22 @@ import vm from 'node:vm'
 it('原生交付模块均可解析，固定旧组件不依赖动态代码执行', () => {
   const errors: string[] = []
   const files = [
-    'public/builtin/runtime.js',
-    'public/builtin/legacy-builtins.js',
+    referencePath('public/builtin/runtime.js'),
+    referencePath('public/builtin/legacy-builtins.js'),
     ...fs
-      .readdirSync('public/builtin/assets')
+      .readdirSync(referencePath('public/builtin/assets'))
       .filter((name) => name.endsWith('.js'))
-      .map((name) => 'public/builtin/assets/' + name),
+      .map((name) => referencePath('public/builtin/assets/') + name),
   ]
   for (const name of files) {
     const source = ts.createSourceFile(name, fs.readFileSync(name, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS)
     if ((source as typeof source & { parseDiagnostics: unknown[] }).parseDiagnostics.length) errors.push(name)
   }
   expect(errors).toEqual([])
-  expect(fs.readFileSync('public/builtin/legacy-builtins.js', 'utf8')).not.toMatch(/\b(?:eval|Function)\s*\(/)
+  expect(fs.readFileSync(referencePath('public/builtin/legacy-builtins.js'), 'utf8')).not.toMatch(/\b(?:eval|Function)\s*\(/)
 })
 it('原生入口不加载远程脚本，资源策略保持自有服务边界', () => {
-  const html = fs.readFileSync('public/builtin/index.html', 'utf8')
+  const html = fs.readFileSync(referencePath('public/builtin/index.html'), 'utf8')
   expect(html).not.toMatch(/<script[^>]+https?:/)
   expect(html).toContain("connect-src 'self' https://api.ycwlsoft.com https://xtab.ycwlsoft.com blob: data:")
   expect(html).toContain("img-src 'self' https://api.ycwlsoft.com https://xtab.ycwlsoft.com data: blob:")
@@ -49,7 +50,7 @@ it('原生存储接收快捷链接键，拒绝无关键和超额写入', () => {
 // 原生滚动条只在视觉上隐藏，滚动仍由原有 overflow 处理；内置组件的浮动滑块脚本不在此规则内。
 it('新标签页与宿主全局隐藏原生滚动条，交付副本与源文件一致', () => {
   const css = fs.readFileSync('native/adapter.css', 'utf8')
-  expect(fs.readFileSync('public/xtab/adapter.css', 'utf8')).toBe(css)
+  expect(fs.readFileSync(referencePath('public/xtab/adapter.css'), 'utf8')).toBe(css)
   for (const source of [css, fs.readFileSync('src/style.css', 'utf8')]) {
     // 原生副本为紧凑写法、源码经格式化后带空格，断言只校验语义等价。
     expect(source).toMatch(/\*\s*\{\s*scrollbar-width\s*:\s*none\s*!important;?\s*\}/)

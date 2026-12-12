@@ -1,8 +1,9 @@
+import { referencePath } from './reference-path.mjs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
 /** 最大宽度设置整体前置，保留数据绑定；重置统一使用账号页已有入口。 */
-export async function patchIconSettings(target = 'public/xtab') {
+export async function patchIconSettings(target = referencePath('public/xtab')) {
   const file = path.join(target, 'chunks/icon-D1J0ceWc.js')
   let code = await fs.readFile(file, 'utf8')
   // 为第二块图标样式面板添加独立间距标记，避免与最大宽度面板贴合。

@@ -1,8 +1,9 @@
+import { referencePath } from './reference-path.mjs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import ts from 'typescript'
 
-const chunks = path.resolve('public/xtab/chunks')
+const chunks = path.resolve(referencePath('public/xtab/chunks'))
 // 原版旧品牌名运行期拼接，源码中不再保留该字面量。
 const B = ['i', 'Tab'].join('')
 /** 只替换指定函数，版本变化时明确失败，避免静默漏改。 */

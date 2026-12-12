@@ -1,3 +1,4 @@
+import { referencePath } from '../tools/reference-path.mjs'
 import { expect, it } from 'vitest'
 import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -9,7 +10,7 @@ import * as vue from 'vue'
 import { patchIconSettings } from '../tools/patch-icon-settings.mjs'
 
 // 使用真实 Vue 渲染器执行交付组件，避免仅语法校验遗漏优化子节点里的裸 null。
-function renderIcon(source = readFileSync('public/xtab/chunks/icon-D1J0ceWc.js', 'utf8')) {
+function renderIcon(source = readFileSync(referencePath('public/xtab/chunks/icon-D1J0ceWc.js'), 'utf8')) {
   const control = { render: () => vue.h('input') }
   const aliases = {
     c: vue.computed,
@@ -86,8 +87,8 @@ function renderIcon(source = readFileSync('public/xtab/chunks/icon-D1J0ceWc.js',
 }
 
 it('图标页复用原版开关时按具名导出导入', () => {
-  const settings = readFileSync('public/xtab/chunks/icon-settings.js', 'utf8')
-  const dswitch = readFileSync('public/xtab/chunks/d-switch-CM3806Fi.js', 'utf8')
+  const settings = readFileSync(referencePath('public/xtab/chunks/icon-settings.js'), 'utf8')
+  const dswitch = readFileSync(referencePath('public/xtab/chunks/d-switch-CM3806Fi.js'), 'utf8')
   expect(settings).toMatch(/import\s*\{\s*D\s+as\s+Switch\s*\}\s*from\s*'\.\/d-switch-CM3806Fi\.js/)
   expect(settings).not.toMatch(/import\s+Switch\s+from\s*'\.\/d-switch-CM3806Fi\.js/)
   expect(dswitch).toMatch(/export\s*\{[^}]*\bD\b[^}]*\}/)
@@ -111,7 +112,7 @@ it.each(['null', 'p("div",{onClick:z,class:"setting-panel ac mt10",style:{paddin
     try {
       mkdirSync(path.join(directory, 'chunks'))
       const file = path.join(directory, 'chunks/icon-D1J0ceWc.js')
-      const source = readFileSync('public/xtab/chunks/icon-D1J0ceWc.js', 'utf8').replace(
+      const source = readFileSync(referencePath('public/xtab/chunks/icon-D1J0ceWc.js'), 'utf8').replace(
         ',g("",!0)]))}});export{k as default};',
         ',' + placeholder + ']))}});export{k as default};',
       )

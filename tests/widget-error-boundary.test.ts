@@ -1,3 +1,4 @@
+import { referencePath } from '../tools/reference-path.mjs'
 import { expect, it, vi } from 'vitest'
 import { createRenderer, h, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import fs from 'node:fs'
@@ -133,7 +134,7 @@ it('搜索框和时钟不存在时启动无异常，后续挂载仍能聚焦', (
     i: false,
   })
   const code = fs
-    .readFileSync('public/xtab/chunks/index-CvkvpQjR.js', 'utf8')
+    .readFileSync(referencePath('public/xtab/chunks/index-CvkvpQjR.js'), 'utf8')
     .replace(/import(?!\()[^;]+;/g, '')
     .replace(/export\{[^}]+\};?/, '')
   expect(() => vm.runInContext(code, context)).not.toThrow()

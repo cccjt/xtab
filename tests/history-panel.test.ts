@@ -1,3 +1,4 @@
+import { referencePath } from '../tools/reference-path.mjs'
 import { afterEach, expect, it, vi } from 'vitest'
 import path from 'node:path'
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
@@ -37,7 +38,7 @@ it('桌面内置页面图标改由宿主历史面板打开，补丁可重复执�
     rmSync(dir, { recursive: true, force: true })
   }
   // 交付产物本身必须已带补丁，否则点击图标仍然走 chrome.tabs.create。
-  expect(readFileSync('public/xtab/chunks/urlTo-B-ZNaSf5.js', 'utf8')).toContain('__XTAB_OPEN("history")')
+  expect(readFileSync(referencePath('public/xtab/chunks/urlTo-B-ZNaSf5.js'), 'utf8')).toContain('__XTAB_OPEN("history")')
 })
 
 it('扩展声明历史权限，宿主与工具栏都能打开历史面板', () => {
@@ -112,7 +113,7 @@ it('读取、删除与清空都调用扩展 API 并传递参数', async () => {
 it('补丁后的图标打开逻辑把 chrome://history 交给宿主，且不调用 tabs.create', async () => {
   const vm = await import('node:vm')
   // 去掉模块导入后直接在隔离上下文执行真实产物，避免只做文本断言。
-  const code = readFileSync('public/xtab/chunks/urlTo-B-ZNaSf5.js', 'utf8')
+  const code = readFileSync(referencePath('public/xtab/chunks/urlTo-B-ZNaSf5.js'), 'utf8')
     .replace(/import(?:\{[^}]*\}from)?"[^"]*";?/g, '')
     .replace(/export\{[^}]*\};?/g, '')
   const open = vi.fn(),

@@ -1,8 +1,9 @@
+import { referencePath } from './reference-path.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 
 // 从参考构建的样式表里抽取桌面外壳所需的规则，落成自有样式文件；之后修改不再依赖原版产物。
-const dir = 'public/media/assets'
+const dir = referencePath('public/media/assets')
 const sources = [
   'main-hoR8XHF2.css',
   'HomeNavGroup-Dg6lL5Bu.css',
@@ -132,7 +133,11 @@ const tokens = [
   '.hover\\:opacity-9',
 ]
 const blocked = ['calendar-icon', 'weather-icon', 'notes-icon', 'topsearch-icon', 'xtab-xtab-', 'd-calendar', 'calendar-', 'widget-']
-const files = sources.filter((name) => fs.existsSync(path.join(dir, name)))
+// 归档不完整时明确报错，避免生成缺少规则的样式后覆盖已对齐源码。
+const files = sources
+for (const name of files) {
+  if (!fs.existsSync(path.join(dir, name))) throw new Error('参考样式缺失：' + path.join(dir, name))
+}
 const output = []
 
 /** 按大括号深度切分顶层规则，@media/@supports 整块保留。 */

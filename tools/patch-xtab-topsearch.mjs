@@ -1,8 +1,9 @@
+import { referencePath } from './reference-path.mjs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
 /** 保留热搜布局，通过受控服务获取榜单并展示加载、失败状态。 */
-export async function patchXtabTopsearch(target = 'public/xtab') {
+export async function patchXtabTopsearch(target = referencePath('public/xtab')) {
   const card = path.join(target, 'chunks/icon-Bd_tbDna.js')
   let source = await fs.readFile(card, 'utf8')
   source = source

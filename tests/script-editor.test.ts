@@ -1,3 +1,4 @@
+import { referencePath } from '../tools/reference-path.mjs'
 import { afterEach, expect, it } from 'vitest'
 import { effectScope, ref, reactive, watch, nextTick } from 'vue'
 import fs from 'node:fs'
@@ -880,7 +881,7 @@ it.each([
   await nextTick()
   const item = { id: 'existing', name: 'YouTube', url: 'https://www.youtube.com/', ...fields }
   // 执行交付代码的编辑分支，覆盖右键参数到弹窗的接线，避免只测试手工拼装的 mode。
-  const source = fs.readFileSync('public/xtab/chunks/homeIcon-D1cK9kkC.js', 'utf8')
+  const source = fs.readFileSync(referencePath('public/xtab/chunks/homeIcon-D1cK9kkC.js'), 'utf8')
   const edit = source.match(/const E=(async\(d,r,p\)=>\{.*?)p&&p\(d,r\);/s)
   expect(edit).not.toBeNull()
   const context = vm.createContext({ loadModule: async () => ({ dialogIcon: ui.context.dialogIcon }) })

@@ -1,8 +1,9 @@
+import { referencePath } from './reference-path.mjs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
 /** 只补丁当前拖动资源，避免开发期间重新复制整套原包。 */
-export async function patchGridDrag(target = 'public/xtab') {
+export async function patchGridDrag(target = referencePath('public/xtab')) {
   const file = path.join(target, 'chunks/draggable-BlkQp43N.js')
   let code = await fs.readFile(file, 'utf8')
   if (!code.includes('this.dropInstance=')) {

@@ -1,8 +1,9 @@
+import { referencePath } from './reference-path.mjs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
 /** 合并桌面外观入口，并把壁纸页的主题外观拆到桌面外观页首位；重复运行保持幂等。 */
-export async function patchAppearanceSettings(target = 'public/xtab') {
+export async function patchAppearanceSettings(target = referencePath('public/xtab')) {
   const file = path.join(target, 'chunks/index-Bx-SdUO7.js')
   let code = await fs.readFile(file, 'utf8')
   if (!code.includes('import("./appearance-settings.js")')) {

@@ -1,3 +1,4 @@
+import { referencePath } from '../tools/reference-path.mjs'
 import { expect, it } from 'vitest'
 import fs from 'node:fs'
 import vm from 'node:vm'
@@ -70,7 +71,7 @@ it('批量操作提示 3 秒后自动关闭，撤销与手动关闭都清掉计�
   expect(src).toContain('close.onclick=dismissToast')
   // 生成产物需与源同步，防止只改一处导致线上仍不自动关闭。
   const norm = (s: string) => s.replace(/\r\n/g, '\n').replace(/\?v=[\w.-]*/g, '')
-  expect(norm(fs.readFileSync('public/xtab/chunks/desktop-selection.js', 'utf8'))).toBe(norm(src))
+  expect(norm(fs.readFileSync(referencePath('public/xtab/chunks/desktop-selection.js'), 'utf8'))).toBe(norm(src))
 })
 it('删除仅移除选中项，撤销按原位置插回且不覆盖后来新增数据', () => {
   const m = model(),

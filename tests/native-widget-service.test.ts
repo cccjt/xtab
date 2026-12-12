@@ -1,3 +1,4 @@
+import { referencePath } from '../tools/reference-path.mjs'
 import { afterEach, expect, it, vi } from 'vitest'
 import { nativeWidgetRoute, nativeWidgetService, normalizeNativeResponse } from '../src/native-widget-service'
 import { api } from '../src/auth'
@@ -101,7 +102,7 @@ it('官方参考汇率转为每一外币兑基准货币，历史时间转为毫�
 it('适配后的真实接口形状通过原生组件自身校验器', () => {
   // 使用已固定版本的真实消费方校验器，避免测试只镜像适配器实现。
   const source = fs
-    .readFileSync('native/panda-vendor/assets/world-clock-model-DpWKJaIC.js', 'utf8')
+    .readFileSync(referencePath('native/panda-vendor/assets/world-clock-model-DpWKJaIC.js'), 'utf8')
     .replace(/import[^;]+;/g, '')
     .replace(/export\{[^}]+\};?\s*$/, '')
   const scope = vm.createContext({ e: () => false, t: (value: unknown) => value })

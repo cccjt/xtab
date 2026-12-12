@@ -1,3 +1,4 @@
+import { referencePath } from '../tools/reference-path.mjs'
 import { expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
@@ -25,7 +26,7 @@ it('桌面外观页首位渲染主题外观，并传入 themeOnly', () => {
       return { default: child }
     },
   })
-  const source = readFileSync('public/xtab/chunks/appearance-settings.js', 'utf8')
+  const source = readFileSync(referencePath('public/xtab/chunks/appearance-settings.js'), 'utf8')
   vm.runInContext(
     ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText,
     scope,
@@ -79,13 +80,13 @@ it('桌面外观页首位渲染主题外观，并传入 themeOnly', () => {
 
 // 壁纸页用同一组件按 themeOnly 隐藏主题外观，只保留壁纸、遮罩与自动轮换。
 it('壁纸设置移除主题外观，侧边栏分类副标题同步', () => {
-  const wall = readFileSync('public/xtab/chunks/wallpaper-Bj-bbvdk.js', 'utf8')
+  const wall = readFileSync(referencePath('public/xtab/chunks/wallpaper-Bj-bbvdk.js'), 'utf8')
   expect(wall).toContain('themeOnly:{type:Boolean,default:!1}')
   expect(wall).toContain('g(async function(){if(d.themeOnly)return;')
   expect(wall).toContain('d.themeOnly?x("div",$,')
   expect(wall).toContain('d.themeOnly?E("",!0):x("div",L,[')
   expect(wall).toContain('d.themeOnly?E("",!0):x("div",T,[')
-  const sidebar = readFileSync('public/xtab/chunks/index-Bx-SdUO7.js', 'utf8')
+  const sidebar = readFileSync(referencePath('public/xtab/chunks/index-Bx-SdUO7.js'), 'utf8')
   expect(sidebar).toContain('name:"桌面外观",p:"主题、时间与搜索栏"')
   expect(sidebar).toContain('name:"壁纸设置",p:"壁纸、遮罩与轮换"')
 })

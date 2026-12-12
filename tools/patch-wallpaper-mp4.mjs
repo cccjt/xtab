@@ -1,3 +1,4 @@
+import { referencePath } from './reference-path.mjs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
@@ -15,7 +16,7 @@ async function replaceOnce(file, from, to, marker) {
   await fs.writeFile(file, text.split(from).join(to))
 }
 
-export async function patchWallpaperMp4(target = 'public/xtab') {
+export async function patchWallpaperMp4(target = referencePath('public/xtab')) {
   const index = path.join(target, 'chunks/index-CnFXHz1c.js')
   const localVideo = path.join(target, 'chunks/localVideo-DdtOwsjc.js')
 

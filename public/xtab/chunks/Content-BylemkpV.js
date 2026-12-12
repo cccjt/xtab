@@ -1,1 +1,0 @@
-import{J as h}from'./vendor-vue-QiEyXJYV.js?v=v1118';export default {render(){return h('div',{class:'p-8'},'测速服务尚未接入云创未来服务端');}};

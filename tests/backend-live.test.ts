@@ -1,10 +1,11 @@
+import { referencePath } from '../tools/reference-path.mjs'
 import { expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import { nativeWidgetService } from '../src/native-widget-service'
 // 后端独立 Java 程序产出的真实响应应通过原生词典组件的例句与归属校验。
 it.skipIf(process.env.XTAB_DICTIONARY_FIXTURE !== '1')('修正后的词典响应能显示带来源的真实例句', () => {
-  const board = readFileSync('native/panda-vendor/assets/widgets-board-DoOa9tEK.js', 'utf8')
+  const board = readFileSync(referencePath('native/panda-vendor/assets/widgets-board-DoOa9tEK.js'), 'utf8')
   const scope = vm.createContext({ URL })
   vm.runInContext(board.slice(board.indexOf('var zv='), board.indexOf('function $v(')), scope)
   const entries = JSON.parse(readFileSync('artifacts/backend-integration/dictionary-updated.json', 'utf8'))
@@ -37,14 +38,14 @@ it.skipIf(process.env.XTAB_LIVE !== '1')(
       )
     expect(weatherScope.weatherShape(weather).now.tmp).toEqual(expect.any(Number))
     expect(weatherScope.weatherShape(weather).daily_forecast).toHaveLength(7)
-    const clock = readFileSync('native/panda-vendor/assets/world-clock-model-DpWKJaIC.js', 'utf8')
+    const clock = readFileSync(referencePath('native/panda-vendor/assets/world-clock-model-DpWKJaIC.js'), 'utf8')
       .replace(/import[^;]+;/g, '')
       .replace(/export\{[^}]+\};?\s*$/, '')
     const exchange = vm.createContext({ e: () => false, t: (v: unknown) => v })
     vm.runInContext(clock, exchange)
     expect(exchange.it(rates, Date.now(), 'CNY')).not.toBeNull()
     expect(exchange.ot(history, 'USD', '1m', Date.now(), 'CNY')).not.toBeNull()
-    const board = readFileSync('native/panda-vendor/assets/widgets-board-DoOa9tEK.js', 'utf8')
+    const board = readFileSync(referencePath('native/panda-vendor/assets/widgets-board-DoOa9tEK.js'), 'utf8')
     const artScope = vm.createContext({ URL })
     vm.runInContext(
       board
