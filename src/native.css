@@ -77,6 +77,231 @@
   font-size: 12px;
   z-index: 100;
 }
+/* AI 连接状态条放在编辑器迷你窗上方，避免和右下角调试窗重叠。 */
+.ai-bridge-indicator {
+  position: fixed;
+  right: 18px;
+  bottom: 96px;
+  z-index: 9000;
+  font-size: 12px;
+}
+.ai-bridge-indicator .ai-bridge-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px 7px 10px;
+  border-radius: 999px;
+  background: #1d2634e8;
+  color: #e8eef7;
+  box-shadow: 0 6px 20px #0004;
+  backdrop-filter: blur(6px);
+  font-size: 12px;
+  line-height: 1.2;
+}
+.ai-bridge-indicator .ai-bridge-pill:hover {
+  background: #253246f2;
+}
+.ai-bridge-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: #87909b;
+}
+.ai-bridge-dot.is-online,
+.ai-bridge-indicator.is-online .ai-bridge-dot {
+  background: #22c55e;
+  box-shadow: 0 0 0 3px #22c55e2e;
+}
+.ai-bridge-dot.is-pairing,
+.ai-bridge-indicator.is-pairing .ai-bridge-dot {
+  background: #f0b23c;
+  box-shadow: 0 0 0 3px #f0b23c2e;
+}
+.ai-bridge-dot.is-error,
+.ai-bridge-indicator.is-error .ai-bridge-dot {
+  background: #ef4444;
+}
+.ai-bridge-dot.is-active,
+.ai-bridge-indicator.is-active .ai-bridge-dot {
+  background: #38bdf8;
+  box-shadow: 0 0 0 3px #38bdf82e;
+  animation: ai-bridge-pulse 1.6s ease-out infinite;
+}
+.ai-bridge-tip {
+  display: none;
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 9px);
+  width: 236px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #1d2634f5;
+  color: #dbe6f5;
+  box-shadow: 0 8px 24px #0005;
+  text-align: left;
+  line-height: 1.7;
+  pointer-events: none;
+}
+.ai-bridge-tip strong {
+  display: block;
+  color: #fff;
+  font-weight: 600;
+}
+.ai-bridge-tip span {
+  display: block;
+  color: #aebcd0;
+}
+.ai-bridge-tip .is-error {
+  color: #fca5a5;
+}
+.ai-bridge-indicator:hover .ai-bridge-tip,
+.ai-bridge-indicator:focus-within .ai-bridge-tip {
+  display: block;
+}
+@keyframes ai-bridge-pulse {
+  0% {
+    box-shadow: 0 0 0 0 #38bdf866;
+  }
+  100% {
+    box-shadow: 0 0 0 8px #38bdf800;
+  }
+}
+.ai-bridge-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0006;
+  backdrop-filter: blur(3px);
+}
+.ai-bridge-dialog {
+  width: 520px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 40px);
+  overflow: auto;
+  padding: 24px;
+  border-radius: 14px;
+  background: #fff;
+  color: #2d3748;
+  box-shadow: 0 24px 80px #0004;
+}
+.ai-bridge-dialog header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.ai-bridge-dialog h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  color: #1f2937;
+}
+.ai-bridge-badge {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #eaf4ff;
+  color: #1677c8;
+  font-size: 11px;
+}
+.ai-bridge-dialog > p {
+  margin: 0 0 14px;
+  color: #556070;
+  font-size: 13px;
+  line-height: 1.75;
+}
+.ai-bridge-list {
+  margin: 0 0 16px;
+  padding-left: 18px;
+  color: #556070;
+  font-size: 13px;
+  line-height: 1.9;
+}
+.ai-bridge-facts {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #f6f8fb;
+}
+.ai-bridge-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 12px;
+}
+.ai-bridge-facts dt {
+  color: #8a94a6;
+}
+.ai-bridge-facts dd {
+  margin: 0;
+  color: #334155;
+  text-align: right;
+  word-break: break-all;
+}
+.ai-bridge-dialog footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+.ai-bridge-primary,
+.ai-bridge-ghost {
+  padding: 9px 16px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1;
+}
+.ai-bridge-primary {
+  background: #1890ff;
+  color: #fff;
+}
+.ai-bridge-primary:hover {
+  background: #0f7ae5;
+}
+.ai-bridge-ghost {
+  border: 1px solid #dbe2ec;
+  background: #fff;
+  color: #4a5568;
+}
+.ai-bridge-ghost:hover {
+  border-color: #b9c8db;
+  background: #f7fafd;
+}
+.ai-bridge-ghost.is-danger {
+  color: #d14d4d;
+  border-color: #f0cfcf;
+}
+.ai-bridge-error {
+  margin-top: 12px !important;
+  color: #d14d4d !important;
+}
+.ai-bridge-note {
+  margin: 12px 0 0 !important;
+  color: #9aa4b4 !important;
+  font-size: 12px !important;
+  line-height: 1.7 !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-bridge-indicator.is-active .ai-bridge-dot {
+    animation: none;
+  }
+}
+@media (max-width: 560px) {
+  .ai-bridge-dialog {
+    padding: 18px;
+  }
+  .ai-bridge-indicator {
+    right: 12px;
+    bottom: 84px;
+  }
+}
 .init-alert {
   bottom: 56px;
 }

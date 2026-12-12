@@ -1,17 +1,132 @@
-import {_ as h,f as mounted,v as unmounted} from './vendor-vue-QiEyXJYV.js';
+﻿import {_ as h,h as getCurrentInstance,s as ref,f as mounted,v as unmounted} from './vendor-vue-QiEyXJYV.js';
 import ResetSettings from './reset-DJCmQX6A.js';
 
-// 同一分类集中管理账号、备份和重置，复用已有宿主操作及重置确认流程。
+// 同一分类集中管理账号、AI 连接、备份和重置，复用已有宿主操作及重置确认流程。
 export default {
  name:'XtabAccountSettings',
  setup(){
+  const instance=getCurrentInstance();
+  const forceUpdate=()=>{try{instance?.proxy?.$forceUpdate?.();}catch{}};
   const open=panel=>window.__XTAB_OPEN(panel);
+  const aiSettings=ref(null),aiState=ref(null),busy=ref(false),error=ref(''),copied=ref(false),portInput=ref(''),portEditing=ref(false);
+  let requestSeq=0;
+  const service=(name,params={})=>window.__XTAB_SERVICE(name,params);
+  const enabled=()=>!!aiSettings.value?.enabled;
+  const paired=()=>!!aiSettings.value?.paired;
+  const port=()=>aiSettings.value?.port||17333;
+  const browsers=()=>Array.isArray(aiState.value?.browsers)?aiState.value.browsers:[];
+  const browserLabel=()=>{const browser=aiState.value?.browser;return browser?(String(browser.label||'')+(browser.version?' '+browser.version:'')):''};
+  const connectedFor=()=>{const started=aiState.value?.sessionStartedAt;if(!started)return '';const seconds=Math.max(0,Math.floor((Date.now()-started)/1000));if(seconds<60)return seconds+' 秒';const minutes=Math.floor(seconds/60);return minutes<60?minutes+' 分钟':Math.floor(minutes/60)+' 小时 '+(minutes%60)+' 分钟'};
+  const statusTone=()=>{const status=aiState.value?.status;if(status==='active')return 'is-active';if(status==='connected')return 'is-online';if(status==='pairing')return 'is-pairing';if(status==='error')return 'is-error';return 'is-waiting'};
+  const statusText=()=>{
+   if(!enabled())return 'AI 连接已关闭';
+   if(aiState.value?.status==='pairing')return 'AI 待配对';
+   if(aiState.value?.status==='waiting'&&aiState.value?.bridge&&!paired())return 'AI 待配对';
+   if(aiState.value?.status==='active')return 'AI 正在操作 · '+browserLabel();
+   if(aiState.value?.status==='connected')return 'AI 已连接 · '+browserLabel();
+   if(aiState.value?.status==='error')return 'AI 连接异常';
+   return '等待 AI 桥接';
+  };
+  const statusDetail=()=>{
+   if(!enabled())return '未开启。开启后 AI 才能连接本机 xTab。';
+   if(aiState.value?.status==='pairing')return '已发现本机 AI 桥接，请在桌面弹窗中确认。';
+   if(aiState.value?.status==='connected'||aiState.value?.status==='active')return 'AI 已连接'+(connectedFor()?'，持续 '+connectedFor():'');
+   if(aiState.value?.status==='error')return aiState.value.error||'连接异常，请检查端口是否被其他程序占用';
+   if(aiState.value?.bridge&&!paired())return '已发现本机桥接，但还没有配对。点「重新配对」后再确认。';
+   return '等待 AI 启动本机桥接服务；在 AI 客户端中打开安装页即可。';
+  };
+  const installPrompt=()=>'请阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.md 并按页面说明接入 xTab AI 桥接（本机端口 '+port()+'）。接入后先读取已连接浏览器，再帮我创建或修改 xTab 组件。提交审核、删除组件或从桌面移除前，必须先问我。';
+  function applyAiState(data){
+   if(data?.settings)aiSettings.value=data.settings;
+   if(data?.state)aiState.value=data.state;
+   if(!portEditing.value)portInput.value=String(port());
+   forceUpdate();
+  }
+  function onAiState(event){requestSeq++;applyAiState(event?.detail);}
+  async function refreshAi(){
+   if(busy.value)return;
+   const seq=++requestSeq;
+   try{
+    const data=await service('aiBridge.get');
+    if(seq!==requestSeq)return;
+    error.value='';
+    applyAiState(data);
+   }catch(reason){if(seq===requestSeq){error.value=String(reason?.message||reason);forceUpdate();}}
+  }
+  async function callAi(name,params={}){
+   if(busy.value)return;
+   const seq=++requestSeq;
+   busy.value=true;error.value='';forceUpdate();
+   try{
+    const data=await service(name,params);
+    if(seq!==requestSeq)return;
+    applyAiState(data);
+   }catch(reason){if(seq===requestSeq)error.value=String(reason?.message||reason);}finally{busy.value=false;forceUpdate();}
+  }
+  const toggleEnabled=()=>callAi('aiBridge.update',{patch:{enabled:!enabled(),guideSeen:true}});
+  const toggleIndicator=()=>callAi('aiBridge.update',{patch:{showIndicator:!aiSettings.value?.showIndicator}});
+  const allowPairing=()=>callAi('aiBridge.allowPairing');
+  const unpair=()=>callAi('aiBridge.unpair');
+  async function savePort(){
+   const value=Number(portInput.value);
+   if(!Number.isInteger(value)||value<1024||value>65535){error.value='端口必须是 1024 到 65535 之间的整数';return;}
+   portEditing.value=false;
+   await callAi('aiBridge.update',{patch:{port:value}});
+  }
+  async function copyPrompt(){
+   try{
+    if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(installPrompt());
+    else{const area=document.createElement('textarea');area.value=installPrompt();document.body.appendChild(area);area.select();document.execCommand('copy');area.remove();}
+    copied.value=true;setTimeout(()=>{copied.value=false;},1800);
+   }catch{error.value='复制失败，请手动复制安装页链接';}
+  }
+  function openInstallPage(){window.open('https://xtab.ycwlsoft.com/dev/xtab-ai.md','_blank','noopener,noreferrer');}
   // 宿主将可信账号表单挂入设置页，凭据不通过桌面消息通道传递。
-  mounted(()=>open('account-mount'));
-  unmounted(()=>open('account-unmount'));
+  mounted(()=>{open('account-mount');window.addEventListener('xtab-ai-state',onAiState);void refreshAi();});
+  unmounted(()=>{open('account-unmount');window.removeEventListener('xtab-ai-state',onAiState);});
   return ()=>h('div',{class:'xtab-account-settings'},[
    // 账号和同步各自的标题与卡片由宿主统一渲染。
    h('div',{id:'xtab-account-host'}),
+   h('section',{class:'xtab-account-section'},[
+    h('h3',null,'AI 连接'),
+    h('div',{class:'setting-panel xtab-ai-panel'},[
+     h('div',{class:'xtab-ai-status'},[
+      h('span',{class:'xtab-ai-dot '+statusTone()}),
+      h('div',{class:'xtab-ai-status-text'},[h('p',null,statusText()),h('p',{class:'d-sub'},statusDetail())]),
+      paired()?h('button',{type:'button',class:'xtab-ai-danger',disabled:busy.value,onClick:unpair},'断开并撤销配对'):null,
+     ]),
+     h('label',{class:'xtab-ai-row'},[
+      h('span',null,[h('p',null,'允许 AI 连接'),h('p',{class:'d-sub'},'关闭后立即断开，AI 不能再操作桌面。')]),
+      h('input',{type:'checkbox',checked:enabled(),disabled:busy.value,onChange:toggleEnabled}),
+     ]),
+     h('label',{class:'xtab-ai-row'},[
+      h('span',null,[h('p',null,'在桌面显示连接状态'),h('p',{class:'d-sub'},'右下角显示当前浏览器与连接状态。')]),
+      h('input',{type:'checkbox',checked:!!aiSettings.value?.showIndicator,disabled:busy.value||!enabled(),onChange:toggleIndicator}),
+     ]),
+     h('div',{class:'xtab-ai-row'},[
+      h('span',null,[h('p',null,'桥接端口'),h('p',{class:'d-sub'},'AI 启动桥接时使用同一端口。')]),
+      h('div',{class:'xtab-ai-port'},[
+       h('input',{value:portInput.value,inputmode:'numeric','aria-label':'桥接端口',disabled:busy.value,onInput:event=>{portInput.value=event.target.value;portEditing.value=true;},onFocus:()=>{portEditing.value=true;},onBlur:()=>{portEditing.value=false;portInput.value=String(port());}}),
+       h('button',{type:'button',class:'xtab-ai-secondary',disabled:busy.value,onClick:savePort},'保存'),
+      ]),
+     ]),
+     browsers().length?h('div',{class:'xtab-ai-browsers'},[
+      h('p',{class:'xtab-ai-browsers-title'},'已连接的浏览器'),
+      ...browsers().map(item=>h('div',{class:'xtab-ai-browser-item'},[
+       h('span',{class:'xtab-ai-dot '+(item.id===aiState.value?.browser?.id?'is-online':'is-waiting')}),
+       h('span',null,String(item.label||'')+(item.version?' '+item.version:'')),
+       h('em',null,(item.kind==='web'?'网页版':'扩展')+' · '+(item.transport==='http'?'HTTP':'WebSocket')),
+      ])),
+     ]):null,
+     h('div',{class:'xtab-ai-actions'},[
+      h('button',{type:'button',class:'xtab-account-action',onClick:copyPrompt},copied.value?'已复制':'复制 AI 安装提示词'),
+      h('button',{type:'button',class:'xtab-ai-secondary',onClick:openInstallPage},'打开安装页'),
+      !paired()?h('button',{type:'button',class:'xtab-ai-secondary',disabled:busy.value||!enabled(),onClick:allowPairing},'重新配对'):null,
+     ]),
+     error.value?h('p',{class:'xtab-ai-error',role:'alert'},error.value):null,
+     h('p',{class:'xtab-ai-note'},'数据只在本机 127.0.0.1 传输；AI 提交审核、删除或移除组件前必须先征得你的同意。'),
+    ]),
+   ]),
    h('section',{class:'xtab-account-section'},[
     h('h3',null,'备份与恢复'),
     h('div',{class:'setting-panel xtab-account-row'},[
@@ -26,3 +141,6 @@ export default {
   ]);
  },
 };
+
+
+

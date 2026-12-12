@@ -1,0 +1,166 @@
+/** xTab AI 桥接的公开协议常量与前端共用类型。 */
+export const AI_BRIDGE_PROTOCOL = 'xtab-ai/1'
+export const AI_BRIDGE_DEFAULT_PORT = 17333
+export const AI_BRIDGE_STORAGE_KEY = 'aiBridge'
+/** 单次命令体上限；组件源码本身另有 200 KB 限制。 */
+export const AI_BRIDGE_MAX_BODY = 8 * 1024 * 1024
+
+export type AiBridgeMode = 'extension' | 'web'
+export type AiBridgeStatus = 'disabled' | 'waiting' | 'pairing' | 'connected' | 'active' | 'error'
+
+/** 浏览器身份只用于本机展示和 AI 选择目标，不参与鉴权。 */
+export interface AiBrowserInfo {
+  id: string
+  label: string
+  browser: string
+  version: string
+  platform: string
+  kind: AiBridgeMode
+  extensionVersion: string
+}
+
+export interface AiBridgeSettings {
+  enabled: boolean
+  showIndicator: boolean
+  guideSeen: boolean
+  port: number
+  browserId: string
+  token: string
+  bridgeId: string
+  rejectedBridgeId: string
+  pairedLabel: string
+}
+
+/** 页面只读取公开设置，配对令牌始终留在后台或网页脚本内部。 */
+export interface AiBridgePublicSettings {
+  enabled: boolean
+  showIndicator: boolean
+  guideSeen: boolean
+  port: number
+  paired: boolean
+  pairedLabel: string
+}
+
+export interface AiBridgeHello {
+  protocol: string
+  bridgeId: string
+  pairId: string
+  port: number
+  name: string
+  version: string
+  startedAt: number
+}
+
+export interface AiBridgeBrowser {
+  id: string
+  label: string
+  browser: string
+  version: string
+  platform: string
+  kind: AiBridgeMode
+  extensionVersion: string
+  connectedAt: number
+  lastSeen: number
+  activeAt: number
+  transport: 'websocket' | 'http'
+}
+
+export interface AiBridgeState {
+  enabled: boolean
+  showIndicator: boolean
+  guideSeen: boolean
+  status: AiBridgeStatus
+  port: number
+  paired: boolean
+  browser: AiBrowserInfo
+  browsers: AiBridgeBrowser[]
+  bridge?: { bridgeId: string; name: string; version: string; pairId: string }
+  sessionStartedAt?: number
+  lastActivity?: number
+  error?: string
+}
+
+export function defaultAiBridgeSettings(browserId = ''): AiBridgeSettings {
+  return {
+    enabled: false,
+    showIndicator: true,
+    guideSeen: false,
+    port: AI_BRIDGE_DEFAULT_PORT,
+    browserId,
+    token: '',
+    bridgeId: '',
+    rejectedBridgeId: '',
+    pairedLabel: '',
+  }
+}
+
+/** 端口只接受用户可输入的普通整数，避免把调试端口或系统端口当作桥接端口。 */
+export function normalizeBridgePort(value: unknown): number {
+  const port = typeof value === 'number' ? value : Number(String(value ?? '').trim())
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error('桥接端口必须是 1024 到 65535 之间的整数')
+  return port
+}
+
+/** 浏览器名称与服务端来源标识保持同一套 UA 规则，避免扩展内外显示不一致。 */
+export function browserNameOf(userAgent: string, brave = false): string {
+  if (/Firefox\//i.test(userAgent)) return 'firefox'
+  if (/Edg\//i.test(userAgent)) return 'edge'
+  if (/OPR\/|Opera\//i.test(userAgent)) return 'opera'
+  if (/Vivaldi\//i.test(userAgent)) return 'vivaldi'
+  if (/YaBrowser\//i.test(userAgent)) return 'yandex'
+  if (/QihooBrowser|QHBrowser|360SE|360EE/i.test(userAgent)) return '360'
+  if (/QQBrowser\//i.test(userAgent)) return 'qq'
+  if (/MetaSr|SogouMobileBrowser/i.test(userAgent)) return 'sogou'
+  if (brave) return 'brave'
+  if (/Chrome\/|Chromium\//i.test(userAgent)) return 'chrome'
+  return 'other'
+}
+
+const BROWSER_LABELS: Record<string, string> = {
+  chrome: 'Chrome',
+  edge: 'Edge',
+  firefox: 'Firefox',
+  opera: 'Opera',
+  vivaldi: 'Vivaldi',
+  yandex: 'Yandex',
+  '360': '360 浏览器',
+  qq: 'QQ 浏览器',
+  sogou: '搜狗浏览器',
+  brave: 'Brave',
+  web: '网页版',
+  other: '浏览器',
+}
+
+export function browserLabelOf(name: string, mode: AiBridgeMode = 'extension'): string {
+  if (mode === 'web') return BROWSER_LABELS.web
+  return BROWSER_LABELS[name] || BROWSER_LABELS.other
+}
+
+/** 版本只取主版本号，指示器不需要完整 UA 版本。 */
+export function browserVersionOf(userAgent: string): string {
+  const match =
+    /(?:Firefox|Edg|OPR|Opera|Vivaldi|YaBrowser|Chrome|Chromium)\/([\d.]+)/i.exec(userAgent) || /Version\/([\d.]+)/i.exec(userAgent)
+  return match ? match[1].split('.')[0] : ''
+}
+
+/** 指示器与设置页共用同一段状态文案。 */
+export function bridgeStatusText(state: AiBridgeState): string {
+  const label = state.browser.label + (state.browser.version ? ' ' + state.browser.version : '')
+  if (!state.enabled) return 'AI 连接已关闭'
+  if (state.status === 'pairing') return 'AI 待配对'
+  if (state.status === 'waiting' && state.bridge && !state.paired) return 'AI 待配对'
+  if (state.status === 'connected') return 'AI 已连接 · ' + label
+  if (state.status === 'active') return 'AI 正在操作 · ' + label
+  if (state.status === 'error') return 'AI 连接异常'
+  return '等待 AI 桥接'
+}
+
+export function formatConnectedDuration(startedAt?: number, now = Date.now()): string {
+  if (!startedAt) return ''
+  const seconds = Math.max(0, Math.floor((now - startedAt) / 1000))
+  if (seconds < 60) return seconds + ' 秒'
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return minutes + ' 分钟'
+  const hours = Math.floor(minutes / 60)
+  return hours + ' 小时 ' + (minutes % 60) + ' 分钟'
+}

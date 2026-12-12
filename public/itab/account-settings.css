@@ -7,4 +7,34 @@
 .xtab-account-action{flex-shrink:0;border:0;border-radius:6px;background:#1890ff;color:#fff;padding:6px 12px;font:inherit;font-size:12px;line-height:1.5;cursor:pointer}
 .xtab-account-action:hover{background:#40a9ff}
 .xtab-account-action:focus-visible{outline:2px solid #1890ff;outline-offset:3px}
-@media(max-width:600px){.xtab-account-row{align-items:flex-start;flex-direction:column;gap:10px}}
+/* AI 连接直接内嵌在设置页，沿用白色卡片和现有字号。 */
+.xtab-ai-panel{padding:4px 16px 12px;cursor:default;line-height:normal}
+.xtab-ai-status{display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid #f0f3f8}
+.xtab-ai-status-text{flex:1;min-width:0}
+.xtab-ai-status-text p,.xtab-ai-row p{margin:0;line-height:1.6}
+.xtab-ai-status-text .d-sub,.xtab-ai-row .d-sub{font-size:12px;margin-top:4px}
+.xtab-ai-dot{width:8px;height:8px;flex:none;border-radius:50%;background:#87909b}
+.xtab-ai-dot.is-online{background:#22c55e;box-shadow:0 0 0 3px #22c55e2e}
+.xtab-ai-dot.is-active{background:#38bdf8;box-shadow:0 0 0 3px #38bdf82e}
+.xtab-ai-dot.is-pairing{background:#f0b23c;box-shadow:0 0 0 3px #f0b23c2e}
+.xtab-ai-dot.is-error{background:#ef4444}
+.xtab-ai-danger{flex:none;border:1px solid #f0cfcf;border-radius:6px;background:#fff;color:#d14d4d;padding:6px 10px;font:inherit;font-size:12px;line-height:1.5;cursor:pointer}
+.xtab-ai-danger:hover{background:#fff5f5}
+.xtab-ai-danger:disabled{opacity:.55;cursor:not-allowed}
+.xtab-ai-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:13px 0;border-bottom:1px solid #f5f7fa}
+.xtab-ai-row>span{min-width:0}
+.xtab-ai-row input[type='checkbox']{width:38px;height:22px;flex:none;accent-color:#1890ff;cursor:pointer}
+.xtab-ai-port{display:flex;align-items:center;gap:8px;flex:none}
+.xtab-ai-port input{width:92px;padding:7px 10px;border:1px solid #dcdfe6;border-radius:6px;font:inherit;font-size:12px;text-align:center;outline:none}
+.xtab-ai-port input:focus{border-color:#1890ff}
+.xtab-ai-secondary{flex:none;border:1px solid #dcdfe6;border-radius:6px;background:#fff;color:#4a5568;padding:6px 12px;font:inherit;font-size:12px;line-height:1.5;cursor:pointer}
+.xtab-ai-secondary:hover{border-color:#b9c8db;background:#f7fafd}
+.xtab-ai-secondary:disabled{opacity:.55;cursor:not-allowed}
+.xtab-ai-browsers{padding:12px 0;border-bottom:1px solid #f5f7fa}
+.xtab-ai-browsers-title{margin:0 0 6px;font-size:12px;color:#8a94a6}
+.xtab-ai-browser-item{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:12px;color:#4a5568}
+.xtab-ai-browser-item em{margin-left:auto;color:#9aa4b4;font-style:normal}
+.xtab-ai-actions{display:flex;flex-wrap:wrap;gap:8px;padding:14px 0 0}
+.xtab-ai-error{margin:10px 0 0;color:#d14d4d;font-size:12px}
+.xtab-ai-note{margin:12px 0 0;color:#9aa4b4;font-size:12px;line-height:1.7}
+@media(max-width:600px){.xtab-account-row,.xtab-ai-row{align-items:flex-start;flex-direction:column;gap:10px}.xtab-ai-status{align-items:flex-start}.xtab-ai-status .xtab-ai-danger{margin-left:20px}}

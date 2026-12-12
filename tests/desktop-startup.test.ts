@@ -20,6 +20,9 @@ it('启动立即读取本地缓存并初始化真实桌面，不等待过渡页�
     state = { value: undefined }
   const context = vm.createContext({
     document: { hidden: false },
+    isExtension: false,
+    chrome: { runtime: { onMessage: { addListener() {}, removeListener() {} } } },
+    currentTab: async () => undefined,
     startRefreshPolling: () => () => {},
     stopPolling: undefined,
     onMounted: (fn: () => Promise<void>) => {

@@ -1,0 +1,694 @@
+import { readStore, writeStore } from './storage'
+import {
+  AI_BRIDGE_DEFAULT_PORT,
+  AI_BRIDGE_PROTOCOL,
+  AI_BRIDGE_STORAGE_KEY,
+  browserLabelOf,
+  browserNameOf,
+  browserVersionOf,
+  defaultAiBridgeSettings,
+  normalizeBridgePort,
+  type AiBridgeBrowser,
+  type AiBridgeHello,
+  type AiBridgePublicSettings,
+  type AiBridgeSettings,
+  type AiBridgeState,
+  type AiBrowserInfo,
+} from './ai-protocol'
+import { handleAiCommand } from './ai-commands'
+import { createDefaultDeps } from './ai-defaults'
+
+export interface AiBridgeClientOptions {
+  mode: 'extension' | 'web'
+  onState: (state: AiBridgeState) => void
+  screenshot?: (params: { itemId?: string; groupId?: string }) => Promise<unknown>
+  fetchImpl?: typeof fetch
+  WebSocketImpl?: typeof WebSocket
+  retryMs?: number
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+const COMMAND_STORAGE_KEY = 'aiBridgeCommand'
+const randomId = () =>
+  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : Math.random().toString(36).slice(2) + Date.now().toString(36)
+
+function publicSettings(settings: AiBridgeSettings): AiBridgePublicSettings {
+  return {
+    enabled: settings.enabled,
+    showIndicator: settings.showIndicator,
+    guideSeen: settings.guideSeen,
+    port: settings.port,
+    paired: !!settings.token,
+    pairedLabel: settings.pairedLabel,
+  }
+}
+
+/**
+ * 浏览器侧常连客户端：发现本机桥接、配对、鉴权、接收命令并回传结果。
+ * 扩展后台与网页版共用同一实现，网页版在 WebSocket 不可用时退回 HTTP 长轮询。
+ */
+export function createAiBridgeClient(options: AiBridgeClientOptions) {
+  const mode = options.mode
+  const retryMs = Math.max(1000, options.retryMs || 3000)
+  const fetchImpl = options.fetchImpl || globalThis.fetch?.bind(globalThis)
+  const WebSocketImpl = options.WebSocketImpl || globalThis.WebSocket
+  const deps = createDefaultDeps({ mode, browser: placeholderBrowser(), screenshot: options.screenshot })
+  let settings: AiBridgeSettings | undefined
+  let state: AiBridgeState | undefined
+  let running = false
+  let generation = 0
+  let loopTask: Promise<void> | undefined
+  let hello: AiBridgeHello | undefined
+  let socket: WebSocket | undefined
+  let socketAuthenticated = false
+  let pingTimer: ReturnType<typeof setInterval> | undefined
+  let idleTimer: ReturnType<typeof setTimeout> | undefined
+  let transport: 'websocket' | 'http' = 'websocket'
+  let httpTask: Promise<void> | undefined
+  let session = randomId()
+  let browsers: AiBridgeBrowser[] = []
+  let sessionStartedAt = 0
+  let lastActivity = 0
+  let lastCommandSeq = 0
+  let lastCommandTask: Promise<void> | undefined
+  let clientEventSeq = 0
+  let clientAck = 0
+  let clientEvents: any[] = []
+  let commandQueue: Promise<void> = Promise.resolve()
+  const results = new Map<number, any>()
+
+  function placeholderBrowser(): AiBrowserInfo {
+    return { id: '', label: '浏览器', browser: 'other', version: '', platform: '', kind: mode, extensionVersion: '' }
+  }
+
+  function browserInfo(): AiBrowserInfo {
+    const userAgent = typeof navigator === 'object' ? String(navigator.userAgent || '') : ''
+    const brave = typeof navigator === 'object' && !!(navigator as unknown as { brave?: unknown }).brave
+    const detected = browserNameOf(userAgent, brave)
+    const extensionVersion =
+      mode === 'extension' && globalThis.chrome?.runtime?.getManifest ? String(globalThis.chrome.runtime.getManifest().version || '') : ''
+    return {
+      id: settings?.browserId || '',
+      label: mode === 'web' ? browserLabelOf(detected) + ' · 网页版' : browserLabelOf(detected),
+      browser: detected,
+      version: browserVersionOf(userAgent),
+      platform: String(
+        (navigator as unknown as { userAgentData?: { platform?: string } })?.userAgentData?.platform || navigator.platform || '',
+      ),
+      kind: mode,
+      extensionVersion,
+    }
+  }
+
+  function publish(next?: Partial<AiBridgeState>) {
+    state = { ...(state || emptyState()), ...(next || {}) }
+    try {
+      options.onState(JSON.parse(JSON.stringify(state)))
+    } catch {
+      /* 页面关闭或后台重建时不阻断连接循环。 */
+    }
+  }
+
+  function emptyState(): AiBridgeState {
+    return {
+      enabled: false,
+      showIndicator: true,
+      guideSeen: false,
+      status: 'disabled',
+      port: AI_BRIDGE_DEFAULT_PORT,
+      paired: false,
+      browser: browserInfo(),
+      browsers: [],
+    }
+  }
+
+  function setStatus(status: AiBridgeState['status'], extra: Partial<AiBridgeState> = {}) {
+    publish({
+      status,
+      enabled: !!settings?.enabled,
+      showIndicator: settings?.showIndicator !== false,
+      guideSeen: !!settings?.guideSeen,
+      port: settings?.port || AI_BRIDGE_DEFAULT_PORT,
+      paired: !!settings?.token,
+      browser: browserInfo(),
+      browsers,
+      sessionStartedAt,
+      lastActivity,
+      ...extra,
+    })
+  }
+
+  async function loadSettings(): Promise<AiBridgeSettings> {
+    let stored: Partial<AiBridgeSettings> | undefined
+    try {
+      stored = await readStore<Partial<AiBridgeSettings>>(AI_BRIDGE_STORAGE_KEY)
+    } catch {
+      /* 存储不可用时使用内存默认值，仍允许本次会话连接。 */
+    }
+    const defaults = defaultAiBridgeSettings(stored?.browserId || randomId())
+    const merged: AiBridgeSettings = { ...defaults, ...(stored || {}) }
+    try {
+      merged.port = normalizeBridgePort(merged.port)
+    } catch {
+      merged.port = AI_BRIDGE_DEFAULT_PORT
+    }
+    if (!merged.browserId) merged.browserId = randomId()
+    if (typeof merged.token !== 'string') merged.token = ''
+    if (typeof merged.bridgeId !== 'string') merged.bridgeId = ''
+    if (typeof merged.rejectedBridgeId !== 'string') merged.rejectedBridgeId = ''
+    settings = merged
+    if (!stored?.browserId) await saveSettings(merged)
+    deps.browser = browserInfo()
+    return merged
+  }
+
+  async function saveSettings(next = settings) {
+    if (!next) return
+    settings = next
+    try {
+      await writeStore(AI_BRIDGE_STORAGE_KEY, next)
+    } catch {
+      /* 存储失败不丢弃本次运行状态；设置页会再次尝试。 */
+    }
+  }
+
+  /** 记住最后执行的命令序号，MV3 回收后不会重复执行同一条命令。 */
+  async function loadLastCommand() {
+    try {
+      const value = await readStore<{ seq?: number }>(COMMAND_STORAGE_KEY)
+      lastCommandSeq = Number.isSafeInteger(value?.seq) ? Number(value?.seq) : 0
+    } catch {
+      lastCommandSeq = 0
+    }
+  }
+
+  function persistLastCommand() {
+    if (lastCommandTask) return lastCommandTask
+    lastCommandTask = writeStore(COMMAND_STORAGE_KEY, { seq: lastCommandSeq })
+      .catch(() => undefined)
+      .finally(() => {
+        lastCommandTask = undefined
+      })
+    return lastCommandTask
+  }
+
+  function stopSocket() {
+    clearInterval(pingTimer)
+    pingTimer = undefined
+    clearTimeout(idleTimer)
+    idleTimer = undefined
+    socketAuthenticated = false
+    sessionStartedAt = 0
+    lastActivity = 0
+    browsers = []
+    const current = socket
+    socket = undefined
+    if (current) {
+      current.onopen = current.onmessage = current.onclose = current.onerror = null
+      try {
+        current.close()
+      } catch {
+        /* 已断开。 */
+      }
+    }
+  }
+
+  function idleLater() {
+    clearTimeout(idleTimer)
+    idleTimer = setTimeout(() => {
+      if (settings?.enabled) setStatus('connected')
+    }, 6000)
+  }
+
+  function sendSocket(value: unknown) {
+    if (socket && socket.readyState === 1) {
+      try {
+        socket.send(JSON.stringify(value))
+        return true
+      } catch {
+        return false
+      }
+    }
+    return false
+  }
+
+  function sendResult(command: any, ok: boolean, value?: unknown, error?: string) {
+    const result = {
+      type: 'result',
+      id: String(command.id || ''),
+      commandSeq: Number(command.seq || 0),
+      ok,
+      ...(ok ? { value } : { error: error || '命令执行失败' }),
+    }
+    results.set(result.commandSeq, result)
+    if (results.size > 512) results.delete(results.keys().next().value as number)
+    if (transport === 'websocket') sendSocket(result)
+    else queueClientEvent(result)
+  }
+
+  /** 同一命令序号只执行一次；断线重连时直接复用缓存结果。 */
+  function executeCommand(command: any) {
+    const seq = Number(command.seq || 0)
+    if (!Number.isSafeInteger(seq) || seq < 1 || typeof command.id !== 'string' || typeof command.method !== 'string') return
+    if (results.has(seq)) {
+      const cached = { ...results.get(seq), id: String(command.id || '') }
+      if (transport === 'websocket') sendSocket(cached)
+      else queueClientEvent(cached)
+      return
+    }
+    if (seq <= lastCommandSeq) {
+      sendResult(command, false, undefined, '命令序号已使用')
+      return
+    }
+    lastCommandSeq = seq
+    void persistLastCommand()
+    setStatus('active', { lastActivity: Date.now() })
+    lastActivity = Date.now()
+    commandQueue = commandQueue
+      .then(async () => {
+        try {
+          const value = await handleAiCommand(
+            deps,
+            command.method,
+            command.params && typeof command.params === 'object' ? command.params : {},
+          )
+          sendResult(command, true, value)
+        } catch (error) {
+          sendResult(command, false, undefined, String((error as Error)?.message || error))
+        }
+        idleLater()
+      })
+      .catch(() => undefined)
+  }
+
+  function acceptBrowsers(list: unknown) {
+    if (!Array.isArray(list)) return
+    browsers = list
+      .filter((item) => item && typeof item === 'object' && typeof item.id === 'string')
+      .map((item) => ({
+        id: item.id,
+        label: String(item.label || '浏览器'),
+        browser: String(item.browser || ''),
+        version: String(item.version || ''),
+        platform: String(item.platform || ''),
+        kind: item.kind === 'web' ? 'web' : 'extension',
+        extensionVersion: String(item.extensionVersion || ''),
+        connectedAt: Number(item.connectedAt || 0),
+        lastSeen: Number(item.lastSeen || 0),
+        activeAt: Number(item.activeAt || 0),
+        transport: item.transport === 'http' ? 'http' : 'websocket',
+      }))
+    setStatus(state?.status || 'waiting')
+  }
+
+  function connectSocket(currentHello: AiBridgeHello) {
+    if (!WebSocketImpl) {
+      transport = 'http'
+      return false
+    }
+    if (socket && (socket.readyState === 0 || socket.readyState === 1)) return true
+    const url = 'ws://127.0.0.1:' + currentHello.port + '/xtab-ai/socket'
+    let next: WebSocket
+    try {
+      next = new WebSocketImpl(url)
+    } catch {
+      transport = 'http'
+      return false
+    }
+    socket = next
+    transport = 'websocket'
+    socketAuthenticated = false
+    next.onopen = () => {
+      if (socket !== next || !settings) return
+      sendSocket({ type: 'auth', token: settings.token, browser: browserInfo(), session, lastCommand: lastCommandSeq })
+    }
+    next.onmessage = (event: MessageEvent) => {
+      if (socket !== next) return
+      let data: any
+      try {
+        data = JSON.parse(String(event.data || ''))
+      } catch {
+        return
+      }
+      if (data?.type === 'ready') {
+        socketAuthenticated = true
+        sessionStartedAt = Date.now()
+        lastActivity = Date.now()
+        clearInterval(pingTimer)
+        pingTimer = setInterval(() => {
+          if (socket === next && next.readyState === 1) sendSocket({ type: 'ping' })
+        }, 15000)
+        setStatus('connected')
+        return
+      }
+      if (data?.type === 'pairRequired') {
+        settings!.token = ''
+        settings!.bridgeId = ''
+        settings!.pairedLabel = ''
+        void saveSettings()
+        setStatus('pairing', {
+          bridge: { bridgeId: currentHello.bridgeId, name: currentHello.name, version: currentHello.version, pairId: currentHello.pairId },
+        })
+        stopSocket()
+        return
+      }
+      if (data?.type === 'commands') {
+        for (const command of Array.isArray(data.commands) ? data.commands : []) executeCommand(command)
+        return
+      }
+      if (data?.type === 'browsers') {
+        acceptBrowsers(data.browsers)
+        return
+      }
+    }
+    next.onclose = () => {
+      if (socket === next) {
+        if (mode === 'web' && !socketAuthenticated) transport = 'http'
+        stopSocket()
+        if (settings?.enabled) setStatus('waiting')
+      }
+    }
+    next.onerror = () => {
+      if (socket === next) {
+        if (mode === 'web' && !socketAuthenticated) transport = 'http'
+        stopSocket()
+        if (settings?.enabled) setStatus('waiting')
+      }
+    }
+    return true
+  }
+
+  function queueClientEvent(event: any) {
+    clientEvents.push({ ...event, seq: ++clientEventSeq, session, time: Date.now() })
+    if (clientEvents.length > 512) clientEvents.shift()
+  }
+
+  async function httpExchange(currentHello: AiBridgeHello, signal: AbortSignal) {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    if (settings?.token) headers.Authorization = 'Bearer ' + settings.token
+    const response = await fetchImpl!('http://127.0.0.1:' + currentHello.port + '/xtab-ai/exchange', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        browser: browserInfo(),
+        session,
+        events: clientEvents.filter((event) => event.seq > clientAck),
+        lastCommand: lastCommandSeq,
+      }),
+      signal,
+      cache: 'no-store',
+      credentials: 'omit',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+    })
+    if (response.status === 401) {
+      settings!.token = ''
+      settings!.bridgeId = ''
+      settings!.pairedLabel = ''
+      await saveSettings()
+      transport = 'websocket'
+      setStatus('pairing', {
+        bridge: { bridgeId: currentHello.bridgeId, name: currentHello.name, version: currentHello.version, pairId: currentHello.pairId },
+      })
+      return
+    }
+    if (!response.ok) throw Error('本机桥接 HTTP ' + response.status)
+    const data = await response.json()
+    if (typeof data.ack === 'number' && data.ack >= clientAck) {
+      clientAck = data.ack
+      clientEvents = clientEvents.filter((event) => event.seq > clientAck)
+    }
+    transport = 'http'
+    sessionStartedAt = sessionStartedAt || Date.now()
+    lastActivity = Date.now()
+    setStatus('connected')
+    if (Array.isArray(data.browsers)) acceptBrowsers(data.browsers)
+    for (const command of Array.isArray(data.commands) ? data.commands : []) executeCommand(command)
+  }
+
+  async function httpLoop(currentHello: AiBridgeHello, gen: number) {
+    if (httpTask) return httpTask
+    httpTask = (async () => {
+      while (running && gen === generation && settings?.enabled && settings.token && transport === 'http') {
+        const controller = new AbortController()
+        const timer = setTimeout(() => controller.abort(), 20000)
+        try {
+          await httpExchange(currentHello, controller.signal)
+        } catch (error) {
+          if (gen !== generation || !settings?.enabled) break
+          setStatus('waiting', { error: String((error as Error)?.message || error) })
+          await wait(retryMs)
+        } finally {
+          clearTimeout(timer)
+        }
+      }
+    })().finally(() => {
+      httpTask = undefined
+    })
+    return httpTask
+  }
+
+  async function discover(gen: number) {
+    if (!fetchImpl) throw Error('当前环境不支持本机网络请求')
+    if (!settings?.enabled) {
+      setStatus('disabled')
+      return
+    }
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 2500)
+    let currentHello: AiBridgeHello
+    try {
+      const response = await fetchImpl('http://127.0.0.1:' + settings.port + '/xtab-ai/hello', {
+        signal: controller.signal,
+        cache: 'no-store',
+        credentials: 'omit',
+        redirect: 'error',
+        referrerPolicy: 'no-referrer',
+      })
+      if (!response.ok) throw Error('本机端口返回 HTTP ' + response.status)
+      currentHello = (await response.json()) as AiBridgeHello
+    } finally {
+      clearTimeout(timer)
+    }
+    if (currentHello?.protocol !== AI_BRIDGE_PROTOCOL) throw Error('本机端口上的服务不是当前版本的 xTab AI 桥接')
+    hello = currentHello
+    if (settings.token && settings.bridgeId === currentHello.bridgeId) {
+      if (transport === 'http') {
+        void httpLoop(currentHello, gen)
+        return
+      }
+      const connected = connectSocket(currentHello)
+      if (!connected && mode === 'web') {
+        transport = 'http'
+        void httpLoop(currentHello, gen)
+      } else if (!connected) {
+        throw Error('浏览器不支持 WebSocket，无法连接本机 AI 桥接')
+      }
+      return
+    }
+    if (settings.rejectedBridgeId === currentHello.bridgeId) {
+      setStatus('waiting', {
+        bridge: { bridgeId: currentHello.bridgeId, name: currentHello.name, version: currentHello.version, pairId: currentHello.pairId },
+      })
+      return
+    }
+    setStatus('pairing', {
+      bridge: { bridgeId: currentHello.bridgeId, name: currentHello.name, version: currentHello.version, pairId: currentHello.pairId },
+    })
+  }
+
+  async function loop(gen: number) {
+    while (running && gen === generation) {
+      if (!settings) await loadSettings()
+      if (!settings?.enabled) {
+        setStatus('disabled')
+        await wait(1000)
+        continue
+      }
+      try {
+        await discover(gen)
+      } catch (error) {
+        if (gen !== generation) return
+        const message = String((error as Error)?.message || error)
+        // 本机服务未启动是最常见状态，不把它当作错误弹窗；只有协议不匹配才标红。
+        setStatus(/不是当前版本|不支持|HTTP 4|HTTP 5/.test(message) ? 'error' : 'waiting', { error: message })
+      }
+      await wait(retryMs)
+    }
+  }
+
+  async function start() {
+    if (running) return
+    running = true
+    generation++
+    settings = await loadSettings()
+    await loadLastCommand()
+    session = randomId()
+    if (!settings.enabled) {
+      setStatus('disabled')
+      running = false
+      return
+    }
+    setStatus('waiting')
+    // 常连循环在后台运行，start() 只负责完成初始化，不能等待永不结束的 loop。
+    loopTask = loop(generation).catch(() => undefined)
+  }
+
+  function stop() {
+    running = false
+    generation++
+    stopSocket()
+    loopTask = undefined
+    setStatus(settings?.enabled ? 'waiting' : 'disabled')
+  }
+
+  async function pair() {
+    if (!settings) settings = await loadSettings()
+    if (!hello) {
+      await start()
+      await wait(1500)
+    }
+    if (!hello) throw Error('还没有发现本机 AI 桥接，请确认 AI 已启动桥接服务')
+    if (!fetchImpl) throw Error('当前环境不支持本机网络请求')
+    const response = await fetchImpl('http://127.0.0.1:' + hello.port + '/xtab-ai/pair', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pairId: hello.pairId, browser: browserInfo() }),
+      cache: 'no-store',
+      credentials: 'omit',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+    })
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok || typeof data.token !== 'string' || !data.token) throw Error(data.error || '配对失败，请重新启动 AI 桥接')
+    settings.token = data.token
+    settings.bridgeId = data.bridgeId || hello.bridgeId
+    settings.rejectedBridgeId = ''
+    settings.pairedLabel = browserInfo().label
+    await saveSettings()
+    transport = 'websocket'
+    setStatus('waiting')
+    connectSocket(hello)
+  }
+
+  async function rejectPairing() {
+    if (!settings) settings = await loadSettings()
+    if (hello) {
+      settings.rejectedBridgeId = hello.bridgeId
+      await saveSettings()
+      setStatus('waiting', { bridge: { bridgeId: hello.bridgeId, name: hello.name, version: hello.version, pairId: hello.pairId } })
+    } else setStatus('waiting')
+  }
+
+  /** 用户拒绝或主动断开后再次允许配对；不重新启动桥接。 */
+  async function resetPairing() {
+    if (!settings) settings = await loadSettings()
+    settings.rejectedBridgeId = ''
+    await saveSettings()
+    if (hello)
+      setStatus('pairing', { bridge: { bridgeId: hello.bridgeId, name: hello.name, version: hello.version, pairId: hello.pairId } })
+    else setStatus('waiting')
+  }
+
+  async function unpair() {
+    if (!settings) settings = await loadSettings()
+    const previousBridgeId = settings.bridgeId || hello?.bridgeId || ''
+    // 先撤销桥接端的令牌，再清本机状态；网络失败也不阻止本地断开。
+    if (settings.token && fetchImpl) {
+      try {
+        await fetchImpl('http://127.0.0.1:' + (hello?.port || settings.port) + '/xtab-ai/unpair', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + settings.token },
+          body: JSON.stringify({ browser: browserInfo() }),
+          cache: 'no-store',
+          credentials: 'omit',
+          redirect: 'error',
+          referrerPolicy: 'no-referrer',
+          signal: AbortSignal.timeout?.(1500),
+        })
+      } catch {
+        /* 桥接已退出时直接清本机令牌。 */
+      }
+    }
+    settings.token = ''
+    settings.bridgeId = ''
+    settings.pairedLabel = ''
+    // 主动断开后不立刻弹出配对；用户点「重新配对」才恢复。
+    settings.rejectedBridgeId = previousBridgeId
+    await saveSettings()
+    stopSocket()
+    setStatus(
+      settings.enabled ? 'waiting' : 'disabled',
+      hello ? { bridge: { bridgeId: hello.bridgeId, name: hello.name, version: hello.version, pairId: hello.pairId } } : {},
+    )
+  }
+
+  type SettingsPatch = Partial<Pick<AiBridgeSettings, 'enabled' | 'showIndicator' | 'guideSeen' | 'port'>>
+
+  async function updateSettings(patch: SettingsPatch) {
+    if (!settings) settings = await loadSettings()
+    const next = { ...settings }
+    if (typeof patch.enabled === 'boolean') next.enabled = patch.enabled
+    if (typeof patch.showIndicator === 'boolean') next.showIndicator = patch.showIndicator
+    if (typeof patch.guideSeen === 'boolean') next.guideSeen = patch.guideSeen
+    if (patch.port !== undefined) next.port = normalizeBridgePort(patch.port)
+    const portChanged = next.port !== settings.port
+    const wasEnabled = settings.enabled
+    await saveSettings(next)
+    deps.browser = browserInfo()
+    // 只切换显示开关时保持现有连接状态，不能把已连接误报成等待。
+    const nextStatus = !next.enabled
+      ? 'disabled'
+      : portChanged || !wasEnabled
+        ? 'waiting'
+        : state?.status || 'waiting'
+    setStatus(nextStatus)
+    if (portChanged) {
+      running = false
+      generation++
+      stopSocket()
+      hello = undefined
+      transport = 'websocket'
+      if (next.enabled) {
+        running = false
+        void start()
+      }
+    } else if (next.enabled && !wasEnabled) {
+      void start()
+    } else if (!next.enabled && wasEnabled) {
+      stop()
+    }
+  }
+
+  async function getSettings(): Promise<AiBridgePublicSettings> {
+    if (!settings) settings = await loadSettings()
+    return publicSettings(settings)
+  }
+
+  function getState(): AiBridgeState {
+    return JSON.parse(JSON.stringify(state || emptyState()))
+  }
+
+  async function ensureStarted() {
+    if (!settings) settings = await loadSettings()
+    if (settings.enabled && !running) await start()
+  }
+
+  return {
+    start,
+    stop,
+    getSettings,
+    getState,
+    updateSettings,
+    pair,
+    rejectPairing,
+    resetPairing,
+    unpair,
+    ensureStarted,
+    browserInfo,
+  }
+}
+
+export type AiBridgeClient = ReturnType<typeof createAiBridgeClient>
