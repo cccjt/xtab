@@ -11,6 +11,9 @@ import {
 } from './component-updates/scheduler'
 import { prefetchAssets } from '../native/asset-store.js'
 import { createWebsiteIconRenderer, type WebsiteIconRequest } from './website-icon-renderer'
+import { clearTabSession, handlePagePluginPort, pagePluginService, type PagePluginMessage } from './page-plugins/service'
+import { syncRegistrations } from './page-plugins/register'
+import { ensureAiBridgeStarted, handleAiBridgeMessage, isAiBridgeMessage } from './ai-bridge'
 
 const renderWebsiteIcon = createWebsiteIconRenderer(chrome)
 
@@ -35,14 +38,18 @@ async function runAssetPrefetch() {
 // 不向网页提供外部消息通道，所有消息必须来自本扩展页面。
 chrome.runtime.onMessage.addListener(
   (
-    message: Message | WidgetRequest | UpdateRequest | UpdateWakeRequest | WebsiteIconRequest | { type: 'assetPrefetch' },
+    message: Message | WidgetRequest | UpdateRequest | UpdateWakeRequest | WebsiteIconRequest | PagePluginMessage | { type: 'assetPrefetch' },
     sender,
     respond,
   ) => {
     if (sender.id !== chrome.runtime.id) return false
     // 更新消息不经过账号同步队列，且不能由沙箱或内容脚本直接调用。
     let operation: Promise<unknown>
-    if (message.type === 'websiteIconRender') {
+    if (isAiBridgeMessage((message as { type?: string }).type)) {
+      operation = handleAiBridgeMessage(message as Record<string, unknown>)
+    } else if (message.type === 'pagePlugin') {
+      operation = pagePluginService(message, sender)
+    } else if (message.type === 'websiteIconRender') {
       operation = renderWebsiteIcon(message.params, sender)
     } else if (message.type === 'assetPrefetch') {
       operation = runAssetPrefetch()
@@ -59,7 +66,11 @@ chrome.runtime.onMessage.addListener(
 )
 // 定时重试遵守当前编辑防抖，避免在用户持续修改时提前上传。
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === 'xtab-sync') void dispatch({ type: 'sync', automatic: true, silent: true })
+  if (alarm.name === 'xtab-sync') {
+    void dispatch({ type: 'sync', automatic: true, silent: true })
+    // 分钟级闹钟同时兜底恢复被回收的 AI 常连。
+    void ensureAiBridgeStarted().catch(() => undefined)
+  }
   if (alarm.name === UPDATE_ALARM) void handleUpdateAlarm().catch(() => undefined)
   if (alarm.name === ASSET_ALARM) void runAssetPrefetch().catch(() => undefined)
 })
@@ -69,14 +80,32 @@ if (typeof chrome.storage.local.setAccessLevel === 'function') void chrome.stora
 // 首次安装（含更新）立即预取外置资源；离线时由 alarm 退避重试。
 chrome.runtime.onInstalled?.addListener(() => {
   void runAssetPrefetch().catch(() => undefined)
+  void syncRegistrations().catch(() => undefined)
+  void ensureAiBridgeStarted().catch(() => undefined)
 })
 // 每次浏览器启动都检查账号云端版本，并恢复未提交修改；访客不会联网。
 chrome.runtime.onStartup.addListener(() => {
   void dispatch({ type: 'load', startup: true }).catch(() => undefined)
   void startUpdateScheduler().catch(() => undefined)
   void runAssetPrefetch().catch(() => undefined)
+  void syncRegistrations().catch(() => undefined)
+  void ensureAiBridgeStarted().catch(() => undefined)
 })
 // worker 每次重建都恢复期限；不依赖新版本 Chrome 的 alarm 持久化属性。
 void startUpdateScheduler().catch(() => undefined)
+// 后台被回收后重新拉起时恢复 AI 常连；未开启时只读一次设置。
+void ensureAiBridgeStarted().catch(() => undefined)
+// 网页插件的注册随 worker 重建恢复，避免浏览器回收后台后脚本失效。
+void syncRegistrations().catch(() => undefined)
+// USER_SCRIPT 世界只能通过长连接与宿主通信；连接名与页面地址在服务层再次校验。
+chrome.runtime.onConnect?.addListener((port) => handlePagePluginPort(port))
+// Firefox 把用户脚本连接送到专用事件，Chrome 与 Firefox 各挂一次互不影响。
+;(chrome.runtime as unknown as { onUserScriptConnect?: { addListener(callback: (port: unknown) => void): void } })
+  .onUserScriptConnect?.addListener((port) => handlePagePluginPort(port))
+// 关闭标签页或跳转后清理菜单与错误缓存，避免会话存储无限增长。
+chrome.tabs?.onRemoved?.addListener((tabId) => void clearTabSession(tabId))
+chrome.tabs?.onUpdated?.addListener((tabId, change) => {
+  if (change.url) void clearTabSession(tabId)
+})
 // 即使本端尚未登录也按分钟接续同浏览器会话；不要求网页或扩展页面保持打开。
 void chrome.alarms.create('xtab-sync', { periodInMinutes: 1 })

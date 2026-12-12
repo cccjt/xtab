@@ -1,0 +1,124 @@
+import { beforeEach, expect, it, vi } from 'vitest'
+import { readStore, writeStore } from '../src/storage'
+import { handlePagePluginPort, pagePluginService } from '../src/page-plugins/service'
+
+vi.mock('../src/storage', () => ({
+  readStore: vi.fn(),
+  writeStore: vi.fn(),
+  withStoreLock: (run: () => unknown) => run(),
+}))
+vi.mock('../src/auth', () => ({
+  api: vi.fn(),
+  ApiError: class ApiError extends Error {
+    status = 400
+  },
+}))
+
+const state = new Map<string, unknown>()
+const tabMessages: Array<{ tabId: number; message: any }> = []
+const sessionStore = new Map<string, unknown>()
+const source =
+  '// ==UserScript==\n// @name 页面脚本\n// @description 演示\n// @match https://a.test/*\n// ==/UserScript==\nroot.textContent="1";'
+const extensionSender = {}
+const contentSender = { tab: { id: 1, url: 'https://a.test/home' } }
+
+beforeEach(() => {
+  state.clear()
+  tabMessages.length = 0
+  sessionStore.clear()
+  vi.mocked(readStore).mockImplementation(async (key) => structuredClone(state.get(key)) as never)
+  vi.mocked(writeStore).mockImplementation(async (key, value) => {
+    state.set(key, structuredClone(value))
+  })
+  ;(globalThis as any).chrome = {
+    runtime: { getURL: (path: string) => 'chrome-extension://test/' + path },
+    tabs: {
+      sendMessage: async (tabId: number, message: any) => {
+        tabMessages.push({ tabId, message })
+      },
+      query: async () => [{ id: 1 }],
+      create: async () => ({}),
+    },
+    storage: {
+      session: {
+        get: async (key: any) => (key === null ? Object.fromEntries(sessionStore) : { [key]: sessionStore.get(key) }),
+        set: async (items: any) => {
+          for (const [name, value] of Object.entries(items)) sessionStore.set(name, value)
+        },
+        remove: async (keys: string[]) => {
+          for (const key of keys) sessionStore.delete(key)
+        },
+      },
+    },
+  }
+})
+
+it('安装后状态只返回匹配页面的插件，站点停用按域名独立生效', async () => {
+  await pagePluginService({ type: 'pagePlugin', action: 'install', params: { id: 'p1', name: '页面脚本', version: '1.0.0', source } }, extensionSender)
+  const first = (await pagePluginService({ type: 'pagePlugin', action: 'state' }, contentSender)) as any
+  expect(first.plugins).toHaveLength(1)
+  expect(first.plugins[0]).toMatchObject({ id: 'p1', siteDisabled: false })
+  await pagePluginService({ type: 'pagePlugin', action: 'siteToggle', params: { id: 'p1', disabled: true } }, contentSender)
+  const second = (await pagePluginService({ type: 'pagePlugin', action: 'state' }, contentSender)) as any
+  expect(second.plugins[0].siteDisabled).toBe(true)
+  const other = (await pagePluginService({ type: 'pagePlugin', action: 'state' }, { tab: { id: 2, url: 'https://b.test/' } })) as any
+  expect(other.plugins).toEqual([])
+})
+
+it('网页上下文不能安装或全局启停，只能处理本页状态', async () => {
+  await expect(
+    pagePluginService({ type: 'pagePlugin', action: 'install', params: { id: 'p1', name: '页面脚本', version: '1.0.0', source } }, contentSender),
+  ).rejects.toThrow('只能在扩展页面')
+  await expect(pagePluginService({ type: 'pagePlugin', action: 'toggle', params: { id: 'p1', enabled: false } }, contentSender)).rejects.toThrow(
+    '只能在扩展页面',
+  )
+})
+
+it('外观设置收敛到可用范围并广播给所有页面', async () => {
+  const settings = (await pagePluginService(
+    { type: 'pagePlugin', action: 'settings', params: { settings: { size: 999, opacity: 0, side: 'left' } } },
+    extensionSender,
+  )) as any
+  expect(settings).toMatchObject({ size: 56, opacity: 0.4, side: 'left' })
+  expect(tabMessages.some(({ message }) => message.type === 'pagePlugin:settings')).toBe(true)
+})
+
+it('未匹配当前页面的用户脚本连接无法调用宿主能力', async () => {
+  await pagePluginService({ type: 'pagePlugin', action: 'install', params: { id: 'p1', name: '页面脚本', version: '1.0.0', source } }, extensionSender)
+  const replies: any[] = []
+  const listeners: Array<(message: any) => void> = []
+  handlePagePluginPort({
+    name: 'xtab-page-plugin:p1',
+    sender: { tab: { id: 1 }, url: 'https://b.test/' },
+    onMessage: { addListener: (fn: (message: any) => void) => listeners.push(fn) },
+    onDisconnect: { addListener() {} },
+    postMessage: (message: any) => replies.push(message),
+    disconnect() {},
+  })
+  listeners[0]!({ id: 1, type: 'storage', payload: { kind: 'local', action: 'keys' } })
+  await vi.waitFor(() => expect(replies).toHaveLength(1))
+  expect(replies[0]).toMatchObject({ id: 1, ok: false })
+})
+
+it('匹配页面的连接可以读写存储并登记菜单', async () => {
+  await pagePluginService({ type: 'pagePlugin', action: 'install', params: { id: 'p1', name: '页面脚本', version: '1.0.0', source } }, extensionSender)
+  const replies: any[] = []
+  const listeners: Array<(message: any) => void> = []
+  handlePagePluginPort({
+    name: 'xtab-page-plugin:p1',
+    sender: { tab: { id: 1 }, url: 'https://a.test/home' },
+    onMessage: { addListener: (fn: (message: any) => void) => listeners.push(fn) },
+    onDisconnect: { addListener() {} },
+    postMessage: (message: any) => replies.push(message),
+    disconnect() {},
+  })
+  listeners[0]!({ id: 1, type: 'storage', payload: { kind: 'local', action: 'set', key: 'city', value: '杭州' } })
+  await vi.waitFor(() => expect(replies).toHaveLength(1))
+  expect(replies[0]).toMatchObject({ id: 1, ok: true })
+  listeners[0]!({ id: 2, type: 'storage', payload: { kind: 'local', action: 'get', key: 'city' } })
+  await vi.waitFor(() => expect(replies).toHaveLength(2))
+  expect(replies[1]).toMatchObject({ id: 2, ok: true, data: '杭州' })
+  listeners[0]!({ id: 3, type: 'menu', payload: { command: 7, label: '打开设置' } })
+  await vi.waitFor(() => expect(replies).toHaveLength(3))
+  expect(tabMessages.some(({ message }) => message.type === 'pagePlugin:menus' && message.items.length === 1)).toBe(true)
+})

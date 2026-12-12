@@ -1,4 +1,5 @@
 import { api, ApiError, type Session } from './auth'
+import { readPageRules, validatePageRules } from './page-plugins/match'
 import { readStore, withStoreLock, writeStore } from './storage'
 
 /** 插件商城记录：市场与详情共用一套白名单字段，源码只在详情/我的插件里返回。 */
@@ -18,6 +19,8 @@ export interface PluginView {
   updatedAt: string
   source?: string
   local?: boolean
+  /** 需要扩展才能运行；网页版只允许查看，不能安装。 */
+  extensionOnly: boolean
 }
 
 /** 插件保存入参；id 为空表示新建。 */
@@ -30,6 +33,7 @@ interface PluginInput {
   source: string
   version?: string
   author?: string
+  extensionOnly: boolean
 }
 
 const ACTIONS = new Set(['list', 'detail', 'mine', 'save', 'publish', 'install', 'uninstall'])
@@ -84,6 +88,8 @@ function normalize(value: unknown): PluginView {
     status,
     reviewReason: status === 3 && typeof row.reviewReason === 'string' ? row.reviewReason.slice(0, 500) : '',
     updatedAt,
+    // 服务端字段优先；源码可用时按匹配规则兜底，兼容尚未补字段的历史记录。
+    extensionOnly: row.extensionOnly === true || (sourceText !== undefined && readPageRules(sourceText).extensionOnly),
     ...(sourceText === undefined ? {} : { source: sourceText }),
     ...(row.local === true ? { local: true } : {}),
   }
@@ -100,6 +106,8 @@ function input(value: Record<string, unknown>): PluginInput {
   const sourceText = source(value.source)
   if (!sourceText.replace(/\r\n/g, '\n').startsWith('// ==UserScript==') || !sourceText.includes('\n// ==/UserScript=='))
     throw Error('插件代码必须包含完整 UserScript 头部')
+  // 匹配规则在这里统一校验，非法规则不能进入草稿或提交审核。
+  const pageRules = validatePageRules(sourceText)
   const name = text(value.name, 60, true)
   const description = text(value.description, 500, true)
   const category = text(value.category, 20) || '工具'
@@ -111,7 +119,17 @@ function input(value: Record<string, unknown>): PluginInput {
   const version = text(value.version ?? '', 20)
   if (version && !VERSION.test(version)) throw Error('插件版本号无效')
   const author = text(value.author ?? '', 40)
-  return { ...(id === undefined ? {} : { id }), name, description, category, size, source: sourceText, version, author }
+  return {
+    ...(id === undefined ? {} : { id }),
+    name,
+    description,
+    category,
+    size,
+    source: sourceText,
+    version,
+    author,
+    extensionOnly: pageRules.extensionOnly,
+  }
 }
 
 /** 当前会话；未登录或本地网页环境返回 null。 */
@@ -162,6 +180,7 @@ async function saveLocal(params: PluginInput, author: string): Promise<PluginVie
       updatedAt: '',
       source: '',
       local: true,
+      extensionOnly: false,
     }
     const next: PluginView = {
       ...base,
@@ -177,6 +196,7 @@ async function saveLocal(params: PluginInput, author: string): Promise<PluginVie
       reviewReason: '',
       updatedAt: new Date().toISOString(),
       local: true,
+      extensionOnly: params.extensionOnly,
     }
     const merged = row ? list.map((item) => (item.id === row!.id ? next : item)) : [next, ...list]
     if (merged.length > DRAFT_LIMIT) throw Error('本机草稿最多保存 24 个，请先发布或清理旧草稿')
@@ -283,6 +303,8 @@ export async function pluginService(message: { params?: Record<string, unknown> 
           size: body.size,
           source: body.source,
           author,
+          // 服务端据此让网页版拦截安装，审核后台仍可覆盖。
+          extensionOnly: body.extensionOnly,
           ...(body.version ? { version: body.version } : {}),
         },
         undefined,

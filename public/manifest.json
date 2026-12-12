@@ -11,7 +11,8 @@
     "alarms",
     "history",
     "scripting",
-    "unlimitedStorage"
+    "unlimitedStorage",
+    "userScripts"
   ],
   "optional_permissions": [
     "bookmarks"
@@ -19,6 +20,19 @@
   "host_permissions": [
     "http://*/*",
     "https://*/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content/page-ball.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
   ],
   "background": {
     "service_worker": "background.js",

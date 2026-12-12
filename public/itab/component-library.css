@@ -10,6 +10,19 @@
 .xtab-script-error strong{font-size:12px}
 .xtab-script-widget.is-preview{height:100%;max-width:none;border-radius:14px;box-shadow:0 7px 25px #142d4c18;border:1px solid #dce5f0}
 .xtab-script-widget.is-preview .xtab-script-error{inset:0}
+/* 网页版桌面：带匹配规则的组件不启动沙箱，只显示扩展安装说明。 */
+.xtab-script-widget.is-web-locked{background:#f6f9fd}
+.dark .xtab-script-widget.is-web-locked{background:#141c29}
+.xtab-ext-lock{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;height:100%;padding:10px;text-align:center;overflow:hidden}
+.xtab-ext-lock-badge{align-self:flex-end;padding:1px 6px;border-radius:6px;background:#fff2e2;color:#a5620f;font-size:9px;line-height:14px;white-space:nowrap}
+.dark .xtab-ext-lock-badge{background:#3d2f18;color:#f0c177}
+.xtab-ext-lock strong{font-size:11px;line-height:15px;color:#3f4c5f}
+.dark .xtab-ext-lock strong{color:#d4dfee}
+.xtab-ext-lock p{margin:0;max-width:94%;font-size:9.5px;line-height:13px;color:#7c8ba1}
+.dark .xtab-ext-lock p{color:#8c9bb0}
+.xtab-ext-lock-action{margin-top:2px;height:22px;padding:0 10px;border:1px solid rgba(24,144,255,.14);border-radius:7px;background:#edf5ff;color:#1476e0;font-size:10px}
+.xtab-ext-lock-action:hover{background:#dcefff}
+.dark .xtab-ext-lock-action{border-color:#2b5a86;background:#17304b;color:#8cc3ff}
 /* 卡片和详情使用同一 dialog 与 iframe，进入浏览器顶层后仅改变布局。 */
 .xtab-script-surface{box-sizing:border-box;position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:inherit;overflow:hidden;background:transparent;color:inherit}
 .xtab-script-surface[open]{display:flex;flex-direction:column}
@@ -137,7 +150,8 @@
 .xtab-size-switch.is-create button{height:19px;font-size:9.5px;line-height:19px;padding:0 5px}
 .xtab-card-body{display:flex;flex-direction:column;gap:4px;flex:1;min-height:0;padding:10px 14px 0}
 .xtab-store-name{display:flex;align-items:center;gap:6px;min-width:0}
-.xtab-store-name h3{margin:0;flex:1;min-width:0;font-size:15px;line-height:21px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xtab-store-name h3{display:flex;align-items:center;gap:6px;margin:0;flex:1;min-width:0;font-size:15px;line-height:21px;font-weight:600}
+.xtab-store-name h3 .xtab-store-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .xtab-badge{padding:0 5px;border-radius:5px;background:#fff2e2;color:#c4731a;font-size:9px;font-style:normal;line-height:15px;flex:none}
 /* 简介按实际行数占位，单行内容不在推荐尺寸上方预留空行。 */
 .xtab-store-desc{margin:0;font-size:12px;line-height:18px;color:#6f7f93;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -163,6 +177,14 @@
 .xtab-store-install.is-remove:hover{background:#e9edf3;color:#4c5768}
 .dark .xtab-store-install.is-remove{border-color:#26313f;background:#1b2330;color:#9aabc2}
 .dark .xtab-store-install.is-remove:hover{background:#232d3d;color:#c8d4e4}
+/* 仅扩展可用：网页版不能安装，按钮只做扩展引导。 */
+.xtab-web-only{display:inline-flex;align-items:center;flex:none;padding:1px 7px;border-radius:6px;background:#fff2e2;color:#a5620f;font-size:10px;font-weight:500;line-height:16px;white-space:nowrap}
+.dark .xtab-web-only{background:#3d2f18;color:#f0c177}
+.xtab-store-install.is-locked{border-color:#f0d9bd;background:#fff7ec;color:#a5620f}
+.xtab-store-install.is-locked:hover{background:#ffefd9}
+.dark .xtab-store-install.is-locked{border-color:#4a3a22;background:#2c2418;color:#f0c177}
+.xtab-web-note{margin:6px 0 0!important;padding:6px 10px;border-radius:8px;background:#fff7ec;color:#a5620f!important;font-size:12px;line-height:18px}
+.dark .xtab-web-note{background:#2c2418;color:#f0c177!important}
 
 /* 商城状态、空结果与错误提示。 */
 .xtab-store-state{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:90px 20px;color:#71839a}
@@ -212,12 +234,26 @@
 .xtab-library-note,.xtab-safe-note{display:flex;align-items:flex-start;gap:7px;margin:14px 0 0;padding:9px 12px;border-radius:10px;background:rgba(20,40,70,.04);font-size:11.5px;line-height:17px;color:#6f7f93}
 .dark .xtab-library-note,.dark .xtab-safe-note{background:#ffffff08;color:#9aabc2}
 .xtab-library-note svg,.xtab-safe-note svg{flex:none;margin-top:1px}
+/* 网页插件分区：行式列表更适合开关与站点名单，和商城卡片区分。 */
+.xtab-page-plugins{margin:22px 0 8px;padding:16px 18px;border-radius:16px;background:#fff;border:1px solid #e4ebf5;box-shadow:0 6px 18px rgba(20,40,70,.05)}
+.dark .xtab-page-plugins{background:#151d2b;border-color:#263143;box-shadow:0 6px 18px #0004}
+.xtab-page-plugin-list{display:flex;flex-direction:column;gap:8px}
+.xtab-page-plugin-row{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:11px;background:#f6f9fd}
+.dark .xtab-page-plugin-row{background:#1b2433}
+.xtab-page-plugin-info{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.xtab-page-plugin-info strong{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
+.xtab-page-plugin-info strong em{font-style:normal;font-size:10px;color:#7c8ba1}
+.xtab-page-plugin-info small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:#7c8ba1}
+.xtab-page-plugin-switch{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:11px;color:#66758a;cursor:pointer}
+.dark .xtab-page-plugin-switch{color:#9aabc2}
+.xtab-page-note{margin:6px 0 0;padding:6px 10px;border-radius:8px;background:#eef6ff;color:#1a62a8;font-size:12px;line-height:18px}
+.dark .xtab-page-note{background:#16283d;color:#8cc3ff}
 
 /* 插件详情：预览在上、代码紧随其下。 */
 .xtab-detail-page{display:flex;flex-direction:column;gap:14px;padding-bottom:4px}
 .xtab-detail-hero{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:18px 20px;border-radius:18px;background:#fff;border:1px solid #e4ebf5;box-shadow:0 6px 18px rgba(20,40,70,.05)}
 .dark .xtab-detail-hero{background:#151d2b;border-color:#263143;box-shadow:0 6px 18px #0004}
-.xtab-detail-hero h2{margin:0;font-size:22px;line-height:28px;font-weight:600}
+.xtab-detail-hero h2{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0;font-size:22px;line-height:28px;font-weight:600}
 .xtab-detail-hero p{margin:4px 0 0;font-size:12.5px;line-height:19px;color:#6f7f93}
 .dark .xtab-detail-hero p{color:#9aabc2}
 .xtab-detail-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;font-size:11.5px;color:#7c8ba1}

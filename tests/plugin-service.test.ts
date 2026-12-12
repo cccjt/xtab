@@ -79,3 +79,40 @@ it('提交在途期间另一标签页的新草稿不会被成功回执清理', a
   await pluginService({ params: { action: 'publish', ...draft, id: 'local-own' } })
   expect(state.get('pluginDrafts')).toEqual([expect.objectContaining({ source: draft.source + '\n// 较新编辑' })])
 })
+
+const pageSource =
+  '// ==UserScript==\n// @name 页面脚本\n// @description 在网页里运行\n// @match https://a.test/*\n// ==/UserScript==\nroot.textContent="1";'
+
+it('匹配规则与扩展字段共同决定仅扩展可用，列表缺源码时依赖服务端字段', async () => {
+  state.set('session', { token: 'token', profile: {} })
+  vi.mocked(api).mockResolvedValue({
+    list: [
+      { ...row, id: 'page-source', source: pageSource },
+      { ...row, id: 'server-flag', extensionOnly: true },
+      { ...row, id: 'plain' },
+    ],
+  })
+  const result = (await pluginService({ params: { action: 'mine' } })) as any
+  expect(result.list.map((item: any) => [item.id, item.extensionOnly])).toEqual([
+    ['page-source', true],
+    ['server-flag', true],
+    ['plain', false],
+  ])
+  // 未登录草稿同样按源码推导，网页版刷新后仍能拦安装。
+  state.set('session', null)
+  const local = (await pluginService({ params: { action: 'save', ...draft, source: pageSource } })) as any
+  expect(local.plugin).toMatchObject({ extensionOnly: true, local: true })
+})
+
+it('保存和发布把匹配规则算成 extensionOnly 一起提交，非法规则直接拒绝', async () => {
+  state.set('session', { token: 'token', profile: {} })
+  vi.mocked(api).mockResolvedValue({ ...row, id: 'p1', extensionOnly: true })
+  await pluginService({ params: { action: 'publish', ...draft, source: pageSource } })
+  expect(vi.mocked(api).mock.calls[0]?.[2]).toMatchObject({ extensionOnly: true })
+  await expect(
+    pluginService({ params: { action: 'publish', ...draft, source: pageSource.replace('https://a.test/*', '不是规则') } }),
+  ).rejects.toThrow('@match 格式无效')
+  await expect(
+    pluginService({ params: { action: 'save', ...draft, source: pageSource.replace('https://a.test/*', 'https://a.test') } }),
+  ).rejects.toThrow('@match 格式无效')
+})

@@ -1,0 +1,73 @@
+import { expect, it } from 'vitest'
+import vm from 'node:vm'
+import { buildPagePluginCode } from '../src/page-plugins/bootstrap'
+
+const plugin = {
+  id: 'p1',
+  name: '测试插件',
+  version: '1.0.0',
+  description: '演示',
+  matches: ['https://a.test/*'],
+  excludes: [],
+  runAt: 'document_idle' as const,
+  source: '',
+}
+
+/** 在独立上下文里执行生成代码，模拟 USER_SCRIPT 世界的宿主端口。 */
+function run(source: string) {
+  const sent: any[] = []
+  const listeners: Array<(message: any) => void> = []
+  const styles: any[] = []
+  const port = {
+    postMessage(message: any) {
+      sent.push(message)
+    },
+    onMessage: { addListener: (fn: (message: any) => void) => listeners.push(fn) },
+    onDisconnect: { addListener() {} },
+    disconnect() {},
+  }
+  const context = vm.createContext({
+    chrome: { runtime: { connect: () => port } },
+    console,
+    location: { href: 'https://a.test/page' },
+    document: {
+      head: { append: (node: any) => styles.push(node) },
+      documentElement: { append() {} },
+      createElement: () => ({ textContent: '' }),
+    },
+    addEventListener() {},
+    setTimeout,
+    clearTimeout,
+  })
+  vm.runInContext(buildPagePluginCode({ ...plugin, source }), context)
+  return { context: context as any, sent, listeners, styles }
+}
+
+it('生成的代码把源码包进函数作用域，并注入 GM 对象而不是使用 eval', () => {
+  const code = buildPagePluginCode({ ...plugin, source: 'GM_addStyle("body{color:red}");' })
+  expect(code).toContain('GM_info')
+  expect(code).toContain('GM_registerMenuCommand')
+  expect(code).toContain('body{color:red}')
+  expect(code).not.toContain('eval(')
+  expect(code).not.toContain('new Function')
+})
+
+it('运行时可读取 GM_info、添加样式，异常会回传宿主', () => {
+  const ok = run('globalThis.__name = GM_info.name; GM_addStyle("a{}");')
+  expect(ok.context.__name).toBe('测试插件')
+  expect(ok.styles).toHaveLength(1)
+  expect(ok.sent).toEqual([])
+  const failed = run('throw new Error("运行失败")')
+  expect(failed.sent[0]).toMatchObject({ type: 'error', message: '运行失败' })
+})
+
+it('菜单注册后由宿主命令触发，插件之间互不影响', () => {
+  const { context, sent, listeners } = run('GM_registerMenuCommand("打招呼", () => { globalThis.__clicked = true });')
+  const menu = sent.find((item) => item.type === 'menu')
+  expect(menu.payload).toMatchObject({ label: '打招呼' })
+  listeners[0]!({ type: 'command', command: menu.payload.command })
+  expect(context.__clicked).toBe(true)
+  // 未注册的命令不执行任何回调。
+  listeners[0]!({ type: 'command', command: 999 })
+  expect(context.__clicked).toBe(true)
+})

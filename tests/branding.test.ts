@@ -94,16 +94,21 @@ it('关于页与设置标题的版本号跟随扩展清单', async () => {
   expect(await read('native/bridge.js')).toContain(`getManifest:()=>({version:'${version}'})`)
 })
 
-it('源码中不出现旧品牌字面量', async () => {
-  const skip = /\.(?:png|jpe?g|webp|gif|ico|woff2?|ttf|mp4|webm|zip|crx|map)$/i
-  const files: string[] = []
-  const walk = async (dir: string) => {
-    for (const entry of await readdir(dir, { withFileTypes: true })) {
-      const file = dir + '/' + entry.name
-      if (entry.isDirectory()) await walk(file)
-      else if (!skip.test(entry.name)) files.push(file)
+it(
+  '源码中不出现旧品牌字面量',
+  async () => {
+    const skip = /\.(?:png|jpe?g|webp|gif|ico|woff2?|ttf|mp4|webm|zip|crx|map)$/i
+    const files: string[] = []
+    const walk = async (dir: string) => {
+      for (const entry of await readdir(dir, { withFileTypes: true })) {
+        const file = dir + '/' + entry.name
+        if (entry.isDirectory()) await walk(file)
+        else if (!skip.test(entry.name)) files.push(file)
+      }
     }
-  }
-  for (const root of ['native', 'src', 'tools', 'tests', 'public/builtin', 'public/itab']) await walk(root)
-  for (const file of files) expect((await readFile(file, 'utf8')).includes(B), file).toBe(false)
-})
+    for (const root of ['native', 'src', 'tools', 'tests', 'public/builtin', 'public/itab']) await walk(root)
+    for (const file of files) expect((await readFile(file, 'utf8')).includes(B), file).toBe(false)
+  },
+  // 全量并发运行时该用例要顺序扫描整个交付目录，放宽单例超时避免误报。
+  15000,
+)

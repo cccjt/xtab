@@ -47,25 +47,49 @@ export function updateScriptHeader(value,changes){
  }
  return match[1]+header+match[3]+value.slice(match[0].length);
 }
+// 网页匹配规则与浏览器 match pattern 同语义，只放行 http、https 与通配 scheme。
+const PAGE_RUN_AT={'document-start':'document_start','document-end':'document_end','document-idle':'document_idle'};
+const PAGE_PATTERN=/^(\*|https?):\/\/([^/]*)(\/.*)$/i;
+const PAGE_HOST=/^(\*|\*\.[a-z\d-]+(?:\.[a-z\d-]+)*|[a-z\d-]+(?:\.[a-z\d-]+)*)$/i;
+const PAGE_MATCH_LIMIT=32;
+/** 校验单条匹配规则；非法规则在保存时报错，运行时按普通组件处理。 */
+function pageMatchPattern(value){
+ const text=String(value||'').trim();
+ if(text==='<all_urls>')return true;
+ const parts=PAGE_PATTERN.exec(text);
+ return !!parts&&PAGE_HOST.test(parts[2])&&!/\s/.test(parts[3]);
+}
 /** 元信息只从源码首部提取，保证保存、预览和运行使用相同名称。 */
 export function scriptMetadata(value){
  if(typeof value!=='string')throw Error('请输入脚本');
  const match=/^\s*\/\/\s*==UserScript==\s*\r?\n([\s\S]*?)^\/\/\s*==\/UserScript==\s*$/m.exec(value);
  if(!match||match.index!==0)throw Error('脚本开头必须包含完整头部');
- const fields=new Map();
+ const fields=new Map(),matches=[],excludes=[];
  for(const line of match[1].split(/\r?\n/)){
   if(!line.trim())continue;
   if(!/^\s*\/\//.test(line))throw Error('头部每行必须使用 // 注释');
   const field=/^\s*\/\/\s*@([\w-]+)(?:\s+(.*))?$/.exec(line);if(!field)continue;
-  const [,key,text='']=field;if(!['name','description','version','author','require','category','size'].includes(key))continue;
-  if(fields.has(key))throw Error('头部字段重复：@'+key);fields.set(key,text.trim());
+  const [,key,text='']=field;const current=text.trim();
+  // 匹配规则可以多行声明；其余字段仍只允许出现一次。
+  if(key==='match'||key==='exclude'){
+   if(!current)throw Error('@'+key+' 不能为空');
+   if(!pageMatchPattern(current))throw Error('@'+key+' 格式无效：'+current);
+   const list=key==='match'?matches:excludes;if(!list.includes(current))list.push(current);
+   if(list.length>PAGE_MATCH_LIMIT)throw Error('@'+key+' 最多填写 '+PAGE_MATCH_LIMIT+' 条');
+   continue;
+  }
+  if(!['name','description','version','author','require','category','size','run-at'].includes(key))continue;
+  if(fields.has(key))throw Error('头部字段重复：@'+key);fields.set(key,current);
  }
  if(!fields.get('name')||!fields.get('description'))throw Error('头部必须填写 @name 和 @description');
  if(fields.has('require')&&fields.get('require')!=='vue3')throw Error('@require 支持 vue3');
+ if(fields.has('run-at')&&!PAGE_RUN_AT[fields.get('run-at')])throw Error('@run-at 仅支持 document-start、document-end 或 document-idle');
  if(fields.has('category')&&!SCRIPT_CATEGORIES.includes(fields.get('category')))throw Error('@category 请选择效率、生活、资讯、工具、开发或娱乐');
  if(fields.has('size')&&!/^[1-9]x[1-9]$/.test(fields.get('size')))throw Error('@size 请填写行x列，宽高均为 1-9，例如 1x2 表示宽 2、高 1');
- return {name:fields.get('name'),description:fields.get('description'),version:fields.get('version')||'',author:fields.get('author')||'',vue:fields.has('require'),...(fields.has('category')?{category:fields.get('category')}:{}),...(fields.has('size')?{size:fields.get('size')}:{})};
+ return {name:fields.get('name'),description:fields.get('description'),version:fields.get('version')||'',author:fields.get('author')||'',vue:fields.has('require'),matches,excludes,runAt:PAGE_RUN_AT[fields.get('run-at')]||'document_idle',extensionOnly:matches.length>0,...(fields.has('category')?{category:fields.get('category')}:{}),...(fields.has('size')?{size:fields.get('size')}:{})};
 }
+/** 带匹配规则的插件只能在扩展里运行；解析失败按普通桌面组件处理，不阻断渲染。 */
+export function scriptPageCapable(value){try{return scriptMetadata(value).extensionOnly;}catch{return false;}}
 export function scriptSource(value){scriptMetadata(value);return value;}
 /** 运行 ID 和窗口来源防止旧实例继续调用宿主。 */
 export function scriptMessage(event,source,run){return !!source&&event.source===source&&event.origin==='null'&&event.data?.run===run&&['xtab-script:debug','xtab-script:error','xtab-script:ready','xtab-script:context','xtab-script:service','xtab-script:cancel','xtab-script:open','xtab-script:pollResult','xtab-script:disposed','xtab-script:escape'].includes(event.data?.type);}
