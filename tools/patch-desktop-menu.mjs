@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 
 /** 精简桌面菜单，整行与右侧图标执行同一布局切换动作。 */
-export async function patchDesktopMenu(target = 'public/itab') {
+export async function patchDesktopMenu(target = 'public/xtab') {
   // 单图标右键菜单移除全主页编辑入口，保留图标编辑与尺寸调整。
   const mainFile = path.join(target, 'chunks/main-Cup55hnY.js')
   const main = await fs.readFile(mainFile, 'utf8')

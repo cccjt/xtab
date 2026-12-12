@@ -34,7 +34,7 @@ it('自有接口固定域名且禁止重定向，保留真实响应', async () =
   )
 })
 it('交付资源不再包含原版 API 主机、JSONP 注入或 OSS 上传实现', () => {
-  const root = 'public/itab'
+  const root = 'public/xtab'
   const violations: string[] = []
   // 检查交付物而非忽略的原始参考包，防止重新生成时带回旧接口。
   function scan(dir: string) {
@@ -44,7 +44,7 @@ it('交付资源不再包含原版 API 主机、JSONP 注入或 OSS 上传实现
       else if (/\.(js|html|css)$/.test(file)) {
         const text = fs.readFileSync(file, 'utf8')
         if (
-          /(?:base|api|files)\.itab\.link|files\.codelife\.cc|gtimg\.c[nm]|push2delay\.eastmoney|suggestion\.baidu|baidu\.com\/sugrec|baidu_sugrec|downpack\.baidu|accessKeySecret|callbackParam/.test(
+          /(?:base|api|files)\.xtab\.link|files\.codelife\.cc|gtimg\.c[nm]|push2delay\.eastmoney|suggestion\.baidu|baidu\.com\/sugrec|baidu_sugrec|downpack\.baidu|accessKeySecret|callbackParam/.test(
             text,
           )
         )
@@ -65,10 +65,10 @@ it('脚本请求允许 HTTP/HTTPS 直连，执行代码与页面出口仍隔离'
 })
 it('全部生成模块语法有效，动态组件不会在打开时才发现语法错误', () => {
   const errors: string[] = []
-  for (const name of fs.readdirSync('public/itab/chunks')) {
+  for (const name of fs.readdirSync('public/xtab/chunks')) {
     const file = ts.createSourceFile(
       name,
-      fs.readFileSync('public/itab/chunks/' + name, 'utf8'),
+      fs.readFileSync('public/xtab/chunks/' + name, 'utf8'),
       ts.ScriptTarget.Latest,
       true,
       ts.ScriptKind.JS,
@@ -84,12 +84,12 @@ it('离线图片完整且倒计时使用原图，旧传输层不包含网络实�
   const countdown = Object.entries(mapping).find(([url]) => url.endsWith('/offwork-1.png'))
   expect(countdown).toBeDefined()
   const code = fs
-    .readdirSync('public/itab/chunks')
-    .map((file) => fs.readFileSync('public/itab/chunks/' + file, 'utf8'))
+    .readdirSync('public/xtab/chunks')
+    .map((file) => fs.readFileSync('public/xtab/chunks/' + file, 'utf8'))
     .join('\n')
   expect(code).toContain(countdown![1])
-  expect(fs.readFileSync('public/itab/chunks/vendor-axios-DPPXISNf.js', 'utf8')).not.toMatch(/fetch\(|XMLHttpRequest/)
-  expect(fs.readFileSync('public/itab/chunks/overlay-BdcW4Q1m.js', 'utf8')).not.toMatch(/all_urls|chrome\.storage|permissions\.request/)
+  expect(fs.readFileSync('public/xtab/chunks/vendor-axios-DPPXISNf.js', 'utf8')).not.toMatch(/fetch\(|XMLHttpRequest/)
+  expect(fs.readFileSync('public/xtab/chunks/overlay-BdcW4Q1m.js', 'utf8')).not.toMatch(/all_urls|chrome\.storage|permissions\.request/)
 })
 it('本地资源入口拒绝外部 API、伪造同源与重定向，保留本机壁纸', async () => {
   const source = fs.readFileSync('native/network-policy.js', 'utf8').replaceAll('export function', 'function')
@@ -98,24 +98,24 @@ it('本地资源入口拒绝外部 API、伪造同源与重定向，保留本机
   for (const value of [
     'https://evil.example/icon.png',
     '//evil.example/icon.png',
-    'https://preview.example.evil/itab/i.png',
-    'https://preview.example@evil.example/itab/i.png',
-    '/xtab/desktop',
-    '/itab/icon.svg?proxy=evil',
+    'https://preview.example.evil/xtab/i.png',
+    'https://preview.example@evil.example/xtab/i.png',
+    '/xtab/icon.svg?proxy=evil',
     'blob:https://evil.example/id',
-    '/itab/../../api',
-    '/itab/../app/login',
+    '/xtab/../../api',
+    '/xtab/../app/login',
   ])
     expect(() => context.localResourceUrl(value)).toThrow()
-  for (const value of ['/itab/catalog/000.webp', 'blob:https://preview.example/id', 'data:image/png;base64,AAAA'])
+  // 网页包目录与自有接口共用 /xtab/ 前缀，同步校验不再区分资源与接口路径；跨域、带查询串、路径穿越仍拒绝。
+  for (const value of ['/xtab/catalog/000.webp', '/xtab/desktop', 'blob:https://preview.example/id', 'data:image/png;base64,AAAA'])
     expect(() => context.localResourceUrl(value)).not.toThrow()
-  expect(() => context.localResourceUrl('/itab/catalog/000.webp', 'chrome-extension://abc/itab/index.html')).not.toThrow()
+  expect(() => context.localResourceUrl('/xtab/catalog/000.webp', 'chrome-extension://abc/xtab/index.html')).not.toThrow()
   // 壁纸公开源只在扩展上下文放行固定 JSON 路径，网页版仍只能走自有后端。
   const extension = vm.createContext({
     URL,
     Request,
     Error,
-    location: { href: 'chrome-extension://abc/itab/index.html' },
+    location: { href: 'chrome-extension://abc/xtab/index.html' },
     chrome: { runtime: { id: 'abc' } },
   })
   vm.runInContext(source, extension)
@@ -142,16 +142,16 @@ it('本地资源入口拒绝外部 API、伪造同源与重定向，保留本机
   context.installLocalNetworkPolicy(scope)
   await expect(scope.fetch('https://evil.example')).rejects.toThrow()
   expect(request).not.toHaveBeenCalled()
-  await scope.fetch('/itab/catalog/000.webp')
+  await scope.fetch('/xtab/catalog/000.webp')
   expect(request).toHaveBeenCalledWith(
-    'https://preview.example/itab/catalog/000.webp',
+    'https://preview.example/xtab/catalog/000.webp',
     expect.objectContaining({ redirect: 'error', credentials: 'omit' }),
   )
 })
 
 it('本地调试仅放行已打开会话的指定端口和两个接口，关闭后撤销', () => {
   const source = fs.readFileSync('native/network-policy.js', 'utf8').replaceAll('export function', 'function')
-  const ctx = vm.createContext({ URL, Request, Error, location: { href: 'https://xtab.ycwlsoft.com/itab/index.html' } })
+  const ctx = vm.createContext({ URL, Request, Error, location: { href: 'https://xtab.ycwlsoft.com/xtab/index.html' } })
   vm.runInContext(source, ctx)
   const endpoint = 'http://127.0.0.1:17321/xtab-debug/hello?challenge=x'
   expect(() => ctx.localResourceUrl(endpoint)).toThrow()

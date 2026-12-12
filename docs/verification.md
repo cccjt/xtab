@@ -38,7 +38,7 @@
 | --- | --- |
 | pnpm test | 6 个文件、33 项通过 |
 | pnpm build | vue-tsc 类型检查与 Vite 多入口构建通过 |
-| dist/itab 静态模块导入完整性 | 缺失 0 项 |
+| dist/xtab 静态模块导入完整性 | 缺失 0 项 |
 | Java 21 Maven -pl app -am -DskipTests compile | 退出码 0，不启动 Spring |
 | ValidateDesktopHarness | 19 项校验通过，不访问数据库/网络 |
 | 独立代码审查 | 7 类数据保存/隔离问题已修复，空 flush 保存回归有实际函数测试 |
@@ -56,7 +56,7 @@
 - 设置中的备份入口打开自有备份界面；恢复原版默认布局成功，保留测试前桌面的恢复副本；最终预览为默认桌面。
 - 天气、热搜和电影显示未接入状态；没有将测试数值当作在线数据。
 
-最终截图：artifacts/itab-fidelity-preview.png。
+最终截图：artifacts/xtab-fidelity-preview.png。
 
 ## 未覆盖与部署边界
 

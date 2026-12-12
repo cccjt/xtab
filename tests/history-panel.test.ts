@@ -14,7 +14,7 @@ import {
   historySupported,
 } from '../src/history-service'
 // @ts-expect-error 适配生成器为 JavaScript 模块。
-import { patchItabHistory } from '../tools/patch-itab-history.mjs'
+import { patchXtabHistory } from '../tools/patch-xtab-history.mjs'
 
 afterEach(() => {
   delete (globalThis as { chrome?: unknown }).chrome
@@ -26,18 +26,18 @@ it('桌面内置页面图标改由宿主历史面板打开，补丁可重复执�
   const file = path.join(dir, 'chunks/urlTo-B-ZNaSf5.js')
   writeFileSync(file, 'const d=t();function m(t,m,c){var p,v;if("folder"==m.type)return;return m.url?void 0:void 0;}')
   try {
-    await patchItabHistory(dir)
+    await patchXtabHistory(dir)
     const patched = readFileSync(file, 'utf8')
     expect(patched).toContain('__XTAB_OPEN("history")')
     expect(patched).toContain('^chrome:\\/\\/history')
     // 重复生成不能叠加拦截分支。
-    await patchItabHistory(dir)
+    await patchXtabHistory(dir)
     expect(readFileSync(file, 'utf8')).toBe(patched)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
   // 交付产物本身必须已带补丁，否则点击图标仍然走 chrome.tabs.create。
-  expect(readFileSync('public/itab/chunks/urlTo-B-ZNaSf5.js', 'utf8')).toContain('__XTAB_OPEN("history")')
+  expect(readFileSync('public/xtab/chunks/urlTo-B-ZNaSf5.js', 'utf8')).toContain('__XTAB_OPEN("history")')
 })
 
 it('扩展声明历史权限，宿主与工具栏都能打开历史面板', () => {
@@ -112,7 +112,7 @@ it('读取、删除与清空都调用扩展 API 并传递参数', async () => {
 it('补丁后的图标打开逻辑把 chrome://history 交给宿主，且不调用 tabs.create', async () => {
   const vm = await import('node:vm')
   // 去掉模块导入后直接在隔离上下文执行真实产物，避免只做文本断言。
-  const code = readFileSync('public/itab/chunks/urlTo-B-ZNaSf5.js', 'utf8')
+  const code = readFileSync('public/xtab/chunks/urlTo-B-ZNaSf5.js', 'utf8')
     .replace(/import(?:\{[^}]*\}from)?"[^"]*";?/g, '')
     .replace(/export\{[^}]*\};?/g, '')
   const open = vi.fn(),

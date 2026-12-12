@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 
 // 在共用 Icon 外层隔离异常，覆盖脚本、内置组件、异步组件及文件夹中的条目。
-export async function patchWidgetErrors(target = 'public/itab', version = 'v1118') {
+export async function patchWidgetErrors(target = 'public/xtab', version = 'v1118') {
   const mainFile = path.join(target, 'chunks/main-Cup55hnY.js')
   let main = await fs.readFile(mainFile, 'utf8')
   if (!main.includes('const On=withWidgetBoundary(XtabRawIcon)')) {
@@ -20,8 +20,8 @@ export async function patchWidgetErrors(target = 'public/itab', version = 'v1118
   const startupFile = path.join(target, 'chunks/index-CvkvpQjR.js')
   let startup = await fs.readFile(startupFile, 'utf8')
   const before =
-    'document.querySelector(".itab-date").addEventListener("click",()=>{p()}),document.querySelector("#app-search-wrap").addEventListener("click",()=>{p()})'
-  const after = 'document.addEventListener("click",event=>{if(event.target?.closest?.(".itab-date, #app-search-wrap"))p()})'
+    'document.querySelector(".xtab-date").addEventListener("click",()=>{p()}),document.querySelector("#app-search-wrap").addEventListener("click",()=>{p()})'
+  const after = 'document.addEventListener("click",event=>{if(event.target?.closest?.(".xtab-date, #app-search-wrap"))p()})'
   if (!startup.includes(after)) {
     if (!startup.includes(before)) throw Error('桌面空节点监听补丁锚点缺失')
     startup = startup.replace(before, after)

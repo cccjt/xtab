@@ -39,7 +39,7 @@ it('窄屏有效跨度限制到网格，放大后恢复原偏好', () => {
 })
 it('生成运行时解析任意尺寸，缩窗不会返回旧缓存宽度', () => {
   const h = helpers(),
-    source = fs.readFileSync('public/itab/chunks/globStorageState-Ci2MglOw.js', 'utf8')
+    source = fs.readFileSync('public/xtab/chunks/globStorageState-Ci2MglOw.js', 'utf8')
   h.xtabEffectiveSize = h.effectiveSize
   h.oe = { value: { column: 14 } }
   vm.runInContext(source.match(/function ne\(e="1x1"\)\{[^}]+\}/)![0], h)
@@ -103,9 +103,9 @@ it('关闭自动换行时按总占格缩进最大宽度，低于 24px 保底并�
 })
 it('换行模式下窄屏图标最小缩放到 0.72，比原版 0.8 小 10%', () => {
   const expected = {
-    'public/itab/chunks/globStorageState-Ci2MglOw.js': 'e<.72&&(e=.72)',
-    'public/itab/chunks/App-uYcCyvUX.js': 'a<.72&&(a=.72)',
-    'public/itab/chunks/staleAssetReload.lazy-CpYZwQoa.js': 't<.72&&(t=.72)',
+    'public/xtab/chunks/globStorageState-Ci2MglOw.js': 'e<.72&&(e=.72)',
+    'public/xtab/chunks/App-uYcCyvUX.js': 'a<.72&&(a=.72)',
+    'public/xtab/chunks/staleAssetReload.lazy-CpYZwQoa.js': 't<.72&&(t=.72)',
   }
   for (const [file, snippet] of Object.entries(expected)) {
     const source = fs.readFileSync(file, 'utf8')
@@ -114,10 +114,10 @@ it('换行模式下窄屏图标最小缩放到 0.72，比原版 0.8 小 10%', ()
   }
 })
 it('交付的图标页包含自动换行开关，网格指标暴露开关状态', () => {
-  const settings = fs.readFileSync('public/itab/chunks/icon-settings.js', 'utf8')
+  const settings = fs.readFileSync('public/xtab/chunks/icon-settings.js', 'utf8')
   expect(settings).toContain('自动换行')
   expect(settings).toContain('props.data.icon.autoWrap!==false')
-  const storage = fs.readFileSync('public/itab/chunks/globStorageState-Ci2MglOw.js', 'utf8')
+  const storage = fs.readFileSync('public/xtab/chunks/globStorageState-Ci2MglOw.js', 'utf8')
   expect(storage).toContain('autoWrap:t.autoWrap!==false')
 })
 it('展开文件夹按子项独立尺寸排版，宽度收进容器但不改变保存值', () => {

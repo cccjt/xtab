@@ -30,9 +30,9 @@ it('只外置四组非执行资源，小图标与脚本继续内置', () => {
   expect(assetGroup('builtin/calendar/moon-color-4k.jpg', 2_950_789)).toBe('builtin-calendar')
   expect(assetGroup('builtin/english-words/cet4.json', 640_898)).toBe('builtin-english-words')
   expect(assetGroup('builtin/assets/dino-card-Bpz1Pt1b.png', 1_193_563)).toBe('builtin-image')
-  expect(assetGroup('itab/offline/42ed4e6abd053fb5.jpg', 1_588_751)).toBe('itab-offline')
-  expect(assetGroup('itab/offline/unavailable.svg', 200)).toBe('')
-  expect(assetGroup('itab/offline/small.png', 4 * 1024)).toBe('')
+  expect(assetGroup('xtab/offline/42ed4e6abd053fb5.jpg', 1_588_751)).toBe('xtab-offline')
+  expect(assetGroup('xtab/offline/unavailable.svg', 200)).toBe('')
+  expect(assetGroup('xtab/offline/small.png', 4 * 1024)).toBe('')
   expect(assetGroup('builtin/assets/widgets-board-DoOa9tEK.js', 1_044_834)).toBe('')
 })
 
@@ -44,8 +44,8 @@ it('资源清单记录路径、大小与 SHA256，并写入 dist', () => {
     'builtin/english-words/cet4.json': '{"word":"test"}',
     'builtin/assets/dino-card-test.png': 'dino',
     'builtin/assets/app.js': 'console.log(1)',
-    'itab/offline/big.jpg': Buffer.alloc(60 * 1024, 1),
-    'itab/offline/small.png': Buffer.alloc(1024, 2),
+    'xtab/offline/big.jpg': Buffer.alloc(60 * 1024, 1),
+    'xtab/offline/small.png': Buffer.alloc(1024, 2),
   }
   for (const [name, content] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true })
@@ -57,7 +57,7 @@ it('资源清单记录路径、大小与 SHA256，并写入 dist', () => {
     '/builtin/assets/dino-card-test.png',
     '/builtin/calendar/moon.jpg',
     '/builtin/english-words/cet4.json',
-    '/itab/offline/big.jpg',
+    '/xtab/offline/big.jpg',
   ])
   const moon = manifest.assets.find((asset: { path: string }) => asset.path === '/builtin/calendar/moon.jpg')
   expect(moon.size).toBe(4)
@@ -95,28 +95,28 @@ it('交付分块已改用资源库解析，共享模块与源文件一致', () =
   const widgetsText = fs.readFileSync(path.join('public/builtin/assets', widgets as string), 'utf8')
   expect(widgetsText).toContain('__XTAB_ASSET_URL__')
   expect(widgetsText).toContain('__XTAB_ASSET_URL_ASYNC__')
-  const store = fs.readFileSync('public/itab/chunks/store-CPSW4QZi.js', 'utf8')
-  expect(store).toContain('__xtabAsset("/itab/offline/42ed4e6abd053fb5.jpg")')
-  expect(store).toContain('__xtabAsset("/itab/offline/5802b83a592ba8c1.jpg")')
-  const icon = fs.readFileSync('public/itab/chunks/icon-CRPMJXl6.js', 'utf8')
-  expect(icon).toContain('"url("+__xtabAsset("/itab/offline/ddd37fee3d378bd8.png")+")"')
+  const store = fs.readFileSync('public/xtab/chunks/store-CPSW4QZi.js', 'utf8')
+  expect(store).toContain('__xtabAsset("/xtab/offline/42ed4e6abd053fb5.jpg")')
+  expect(store).toContain('__xtabAsset("/xtab/offline/5802b83a592ba8c1.jpg")')
+  const icon = fs.readFileSync('public/xtab/chunks/icon-CRPMJXl6.js', 'utf8')
+  expect(icon).toContain('"url("+__xtabAsset("/xtab/offline/ddd37fee3d378bd8.png")+")"')
   expect(fs.readFileSync('public/shared/asset-store.js', 'utf8')).toBe(fs.readFileSync('native/asset-store.js', 'utf8'))
   expect(fs.readFileSync('public/builtin/runtime.js', 'utf8')).toBe(fs.readFileSync('native/builtin-runtime.js', 'utf8'))
   // bridge 的 import 会追加 桌面统一缓存版本，比较时忽略查询参数。
   const stripVersion = (text: string) => text.replace(/\?v=[\w-]+/g, '')
-  expect(stripVersion(fs.readFileSync('public/itab/bridge.js', 'utf8'))).toBe(stripVersion(fs.readFileSync('native/bridge.js', 'utf8')))
+  expect(stripVersion(fs.readFileSync('public/xtab/bridge.js', 'utf8'))).toBe(stripVersion(fs.readFileSync('native/bridge.js', 'utf8')))
 })
 
 it('扩展清单与两个页面 CSP 放行固定资源域名', () => {
   const manifest = JSON.parse(fs.readFileSync('public/manifest.json', 'utf8'))
   expect(manifest.host_permissions).toContain('https://*/*')
   expect(manifest.content_security_policy.extension_pages).toContain('https://xtab.ycwlsoft.com')
-  const itab = fs.readFileSync('public/itab/index.html', 'utf8')
-  const connect = /connect-src ([^;]+)/.exec(itab)![1].split(' ')
+  const xtab = fs.readFileSync('public/xtab/index.html', 'utf8')
+  const connect = /connect-src ([^;]+)/.exec(xtab)![1].split(' ')
   expect(connect).toEqual(
     expect.arrayContaining(["'self'", 'blob:', 'data:', 'https://xtab.ycwlsoft.com', 'http://127.0.0.1:*', 'ws://127.0.0.1:*']),
   )
-  expect(itab).toContain("img-src 'self' data: blob: https://api.ycwlsoft.com https://xtab.ycwlsoft.com")
+  expect(xtab).toContain("img-src 'self' data: blob: https://api.ycwlsoft.com https://xtab.ycwlsoft.com")
 })
 
 it('资源路径归一化只接受自有域名，摘要与浏览器实现一致', async () => {

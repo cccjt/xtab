@@ -92,14 +92,14 @@ describe('官网更新检查', () => {
 
 describe('更新入口接线', () => {
   it('版本接口接入官网检查，侧栏只在 updateAvailable 时显示 New 徽标', () => {
-    const api = fs.readFileSync('public/itab/chunks/itab-eSYlkI7P.js', 'utf8')
+    const api = fs.readFileSync('public/xtab/chunks/xtab-eSYlkI7P.js', 'utf8')
     expect(api).toContain('checkExtensionUpdate')
     expect(api).toContain("e?.type==='update'")
 
     const sidebar = fs
-      .readdirSync('public/itab/chunks')
+      .readdirSync('public/xtab/chunks')
       .filter((name) => /^index-.*\.js$/.test(name))
-      .map((name) => fs.readFileSync('public/itab/chunks/' + name, 'utf8'))
+      .map((name) => fs.readFileSync('public/xtab/chunks/' + name, 'utf8'))
       .find((text) => text.includes('isNewVersion'))
     expect(sidebar).toBeTruthy()
     expect(sidebar).toContain('a.isNewVersion=!!(t.data&&t.data.updateAvailable)')
@@ -107,7 +107,7 @@ describe('更新入口接线', () => {
   })
 
   it('关于页官网链接指向产品页，并展示更新入口', () => {
-    const about = fs.readFileSync('public/itab/chunks/about-BKchE2hv.js', 'utf8')
+    const about = fs.readFileSync('public/xtab/chunks/about-BKchE2hv.js', 'utf8')
     expect(about).toContain('https://www.ycwlsoft.com/products/xtab')
     expect(about).toContain('发现新版本')
     expect(about).toContain('前往官网更新')

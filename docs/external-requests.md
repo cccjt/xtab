@@ -11,7 +11,7 @@
 - 浏览器第三方 JSON：4 个主机、5 种完整地址形式（Bing 的 n=1/n=8 分开计；Wallhaven 参数分支计一个模板）。其余组件业务由固定自有主机 `api.ycwlsoft.com` 处理。
 - Java `xtab` 第三方上游：16 个模板、15 个主机，包含 Met 动态图片路径；不包含仅供用户点击的来源地址。
 - 自有前端调用：40 个不同路径模板（36 个业务接口与 4 个媒体路径），含图片/视频资源，方法差异不重复计数；另外 2 个仅后端公开的入口在后文单列。
-- [字面 URL 目录](external-url-inventory.json) 保存 `src/`、`native/`、`public/`（含 `builtin/assets`、`itab/chunks`）及 `../ycwlsoft-java/xtab/src/main/java/`、`../ycwlsoft-java/xtab/src/main/resources/xtab/` 中每个 URL 字面片段的位置。2026-12-08 重新扫描 1,736 个文件、443 个不同片段。208 个解析出的 hostname **不是实际请求主机数量**：其中有示例、占位符、许可与隐私文档链接、XML 命名空间和 CSP 通配符；包含尚未启用的组件更新地址。
+- [字面 URL 目录](external-url-inventory.json) 保存 `src/`、`native/`、`public/`（含 `builtin/assets`、`xtab/chunks`）及 `../ycwlsoft-java/xtab/src/main/java/`、`../ycwlsoft-java/xtab/src/main/resources/xtab/` 中每个 URL 字面片段的位置。2026-12-08 重新扫描 1,736 个文件、443 个不同片段。208 个解析出的 hostname **不是实际请求主机数量**：其中有示例、占位符、许可与隐私文档链接、XML 命名空间和 CSP 通配符；包含尚未启用的组件更新地址。
 - 在 `xtab-crx` 执行 `node tools/audit-external-urls.mjs` 可重新生成。脚本只读固定目录并写 JSON，不联网、不执行被扫描代码；敏感查询参数值会遮蔽。扫描为字面定位，不是完整 JS/Java 数据流分析，拼接后的完整参数由本文补齐。
 - 本文源码位置以仓库根目录为基准。下文 `W` = `../ycwlsoft-java/xtab/src/main/java/com/ycwlsoft/home/xtab/service/impl/XtabWidgetServiceImpl.java`；`H` = `../ycwlsoft-java/xtab/src/main/java/com/ycwlsoft/home/xtab/service/XtabHotSearchService.java`；`C` = `../ycwlsoft-java/xtab/src/main/java/com/ycwlsoft/home/xtab/controller/`。压缩 JS 行号很长时，JSON 另附列号。
 
@@ -49,10 +49,10 @@ Wallhaven 查询分支（参数顺序不影响语义）：
 | `https://th.wallhaven.cc/{上游thumbs.large或thumbs.original中的路径}` | Wallhaven 缩略图；后端明确检查此主机，前端直接结果保留上游 thumb，最终仍受 CSP 限制 | `native/content-api.js:95`；`W:265` |
 | `https://picsum.photos/id/{图片数字ID}/{宽}/{高}` | 摄影壁纸；宽高按原图等比缩放，长边不超过 1920 | `src/picsum.ts:7`、`:9` |
 | `https://picsum.photos/id/{图片数字ID}/480/270` | 摄影壁纸缩略图 | `src/picsum.ts:9` |
-| `https://fastly.picsum.photos/{图片服务实际重定向路径及查询串}` | 图片元素可跟随 Picsum 服务响应到此 CDN；源码只放行主机，没有固定 CDN 路径/HMAC，不能离线编造完整实际地址 | `public/manifest.json:22`、`:43`；`public/itab/index.html:11` |
+| `https://fastly.picsum.photos/{图片服务实际重定向路径及查询串}` | 图片元素可跟随 Picsum 服务响应到此 CDN；源码只放行主机，没有固定 CDN 路径/HMAC，不能离线编造完整实际地址 | `public/manifest.json:22`、`:43`；`public/xtab/index.html:11` |
 | `https://upload.wikimedia.org/{imageinfo.url或thumburl返回路径及查询串}` | Commons 原图/缩略图；普通列表只接受 jpeg/png/webp 原图，混合图库接受 image 类型并可能把缩略宽度换成 1280px | `native/content-api.js:110`；`native/picsum-gallery.js:8` |
-| `https://thumb.wikimedia.org/{上游缩略图路径及查询串}` | 仅属于媒体策略允许的动态目标；没有在本地代码中构造固定请求，是否出现取决于响应 | `public/itab/index.html:11`；`native/network-policy.js:4` |
-| `https://cn.bing.com/{服务返回或已保存的Bing图片路径及查询串}` | 仅图片 CSP 放行；源码生成地址采用 www.bing.com，不应把 cn 主机声称为固定 JSON 调用 | `public/manifest.json:43`；`public/itab/index.html:11` |
+| `https://thumb.wikimedia.org/{上游缩略图路径及查询串}` | 仅属于媒体策略允许的动态目标；没有在本地代码中构造固定请求，是否出现取决于响应 | `public/xtab/index.html:11`；`native/network-policy.js:4` |
+| `https://cn.bing.com/{服务返回或已保存的Bing图片路径及查询串}` | 仅图片 CSP 放行；源码生成地址采用 www.bing.com，不应把 cn 主机声称为固定 JSON 调用 | `public/manifest.json:43`；`public/xtab/index.html:11` |
 | `https://api.ycwlsoft.com/xtab/widgets/artworks/{436535或436532或436121或435882}/image` | 藏品图片先经自有后端，浏览器不直接取 Met 图片；原生组件 fetch 允许此路径 | `src/native-widget-service.ts:61`；`native/builtin-runtime.js:20`；`C/XtabWidgetController.java:42` |
 | `https://api.ycwlsoft.com/xtab/wallpapers/images/{32位十六进制ID}` | 用户上传壁纸；可由 CSS 背景、img 或 video 加载，视频支持 Range | `C/XtabWallpaperController.java:51`；`src/wallpaper-service.ts:7` |
 | `https://api.ycwlsoft.com/xtab/wallpapers/official/media/{32位十六进制ID}?e={到期Unix秒}&f={32位指纹}&s={HMAC签名}` | 官方视频；可能多次 Range 请求，路径/参数相同 | `C/XtabOfficialWallpaperController.java:107`；`service/impl/XtabOfficialWallpaperSigner.java:169`（同 W 所在模块） |
@@ -60,7 +60,7 @@ Wallhaven 查询分支（参数顺序不影响语义）：
 
 打包 Wallhaven 快照的每条完整原图和缩略图地址也在 JSON 盘点中（`../ycwlsoft-java/xtab/src/main/resources/xtab/wallhaven.json`），这些是回退候选，不是页面启动时必定加载的全集。
 
-图片 URL 来自实时响应、用户历史桌面、收藏、服务端初始化配置，集合不是静态有限列表。本文列出程序确定的路径模板、参数和允许主机；无法在不读取这些运行时数据的情况下给出每张图的实际 ID、文件名和签名。`blob:`、`data:`、扩展自身 `/itab/`、`/builtin/` 资源不向外网请求。字体、天气图标、热榜图标、动画和世界时钟地图为本地资源。
+图片 URL 来自实时响应、用户历史桌面、收藏、服务端初始化配置，集合不是静态有限列表。本文列出程序确定的路径模板、参数和允许主机；无法在不读取这些运行时数据的情况下给出每张图的实际 ID、文件名和签名。`blob:`、`data:`、扩展自身 `/xtab/`、`/builtin/` 资源不向外网请求。字体、天气图标、热榜图标、动画和世界时钟地图为本地资源。
 
 ## 三、浏览器请求自有业务 API（完整域名）
 
@@ -142,13 +142,13 @@ Wallhaven 查询分支（参数顺序不影响语义）：
 | `https://www.bing.com/search?q={搜索词}` | 默认搜索；`src/model.ts:36`、`src/bootstrap-defaults.json:19` |
 | `https://www.google.com/search?q={搜索词}` | 宿主搜索；`src/model.ts:36` |
 | `https://www.so.com/s?q={搜索词}` | 当前初始化默认搜索；`src/bootstrap-defaults.json:9` |
-| `https://www.baidu.com/s?&tn=15007414_23_dg&ie=utf-8&wd={搜索词}` | iTab 未配置搜索引擎时的内部默认候选；`public/itab/chunks/openEngineSearch-Cb8HTIiS.js:8` |
+| `https://www.baidu.com/s?&tn=15007414_23_dg&ie=utf-8&wd={搜索词}` | 参考产品 未配置搜索引擎时的内部默认候选；`public/xtab/chunks/openEngineSearch-Cb8HTIiS.js:8` |
 | `https://m.baidu.com/s?word={搜索词}&from=1027661t` | 同模块移动网页分支；`:8` |
-| `https://www.baidu.com/s?wd={一言内容}&tn={原组件配置}` | 一言组件点击；`public/itab/chunks/main-Cup55hnY.js:3` |
-| `https://www.doubao.com/chat/new-thread/?query={搜索词}` | 搜索引擎模板候选；`public/itab/chunks/App-uYcCyvUX.js:2` |
-| `https://www4.bing.com/{urlbase}_UHD.jpg` | 今日壁纸“下载4k”a 标签（模板额外的 `/` 保留原代码）；不是背景自动请求，且该主机不在图片 CSP 里；`public/itab/chunks/index-CnFXHz1c.js:16` |
-| `https://bing.com/`、`https://unsplash.com/`、`https://www.7uos.com/`、`https://www.deepin.org` | 壁纸来源/链接代码；Unsplash 数据接口已停用，存在来源链接不代表自动请求；`public/itab/chunks/index-CnFXHz1c.js:16` |
-| `https://www.ycwlsoft.com`、`https://www.ycwlsoft.com/` | 关于/品牌/浏览器帮助；`native/about.js:13`、`native/branding.js:18`、`public/itab/chunks/BrowserGuide-CAiiwWh7.js:1` |
+| `https://www.baidu.com/s?wd={一言内容}&tn={原组件配置}` | 一言组件点击；`public/xtab/chunks/main-Cup55hnY.js:3` |
+| `https://www.doubao.com/chat/new-thread/?query={搜索词}` | 搜索引擎模板候选；`public/xtab/chunks/App-uYcCyvUX.js:2` |
+| `https://www4.bing.com/{urlbase}_UHD.jpg` | 今日壁纸“下载4k”a 标签（模板额外的 `/` 保留原代码）；不是背景自动请求，且该主机不在图片 CSP 里；`public/xtab/chunks/index-CnFXHz1c.js:16` |
+| `https://bing.com/`、`https://unsplash.com/`、`https://www.7uos.com/`、`https://www.deepin.org` | 壁纸来源/链接代码；Unsplash 数据接口已停用，存在来源链接不代表自动请求；`public/xtab/chunks/index-CnFXHz1c.js:16` |
+| `https://www.ycwlsoft.com`、`https://www.ycwlsoft.com/` | 关于/品牌/浏览器帮助；`native/about.js:13`、`native/branding.js:18`、`public/xtab/chunks/BrowserGuide-CAiiwWh7.js:1` |
 | `https://jimeng.jianying.com/`、`https://www.apifox.cn/`、`https://www.mindshow.fun/#/home` | 原带推广参数链接经品牌迁移替换后的入口；`native/branding.js:3` |
 | `https://www.bilibili.com/video/{BV号}` | 热榜条目；`H:117` |
 | `https://www.toutiao.com/trending/{数字ID}/` | 热榜条目；`H:129` |
@@ -176,12 +176,12 @@ Wallhaven 查询分支（参数顺序不影响语义）：
 | `https://api.mymemory.translated.net/get?q={文本}&langpair=en%7Czh-CN&mt=1` | 参考英文组件残留翻译；pathname=/get 不属于 /api，宿主 fetch 在网络前拒绝，CSP 也未放行。`public/builtin/assets/widgets-board-DoOa9tEK.js:219`；`native/builtin-runtime.js:23` |
 | `https://api.openai.com/v1/responses` | 参考网站翻译 worker 残留 POST；不是 xTab 已接入服务，connect-src 不放行。`public/builtin/assets/website-translation.worker-AiwjbV7V.js:4`；`public/builtin/index.html:1` |
 | `https://icon.horse/icon/{编码后的主机}` | 参考导航的 favicon 默认地址；builtin img-src 仅 self、自有 API、data/blob，外图被 CSP 阻止。`public/builtin/assets/link-catalog-gB5QlQPh.js:1` |
-| `https://widget.itab.link/{component}/index.html?sdk_from=itab&{组件参数}` | 旧 iframe URL 模板；frame-src self 阻止外部 frame。`public/itab/chunks/index-CJBHT5J2.js:3` |
-| `https://widget.itab.link/aippt/`、`https://widget.itab.link/chinaedu/index.html`、`https://widget.itab.link/ffmpeg/` | 旧第三方工具残留；外 iframe/网络不被当前策略放行。`public/itab/chunks/Content-D07cMoYa.js:14`、`globStorageState-Ci2MglOw.js:31`、`index-Cuezn4SB.js:339` |
-| `https://lf1-cdn-tos.bytegoofy.com/goofy/ies/douyin_web/public/icons/hot/hot_top{rank}.png` | 旧热榜图标残留，img-src 不放行；现热榜图标本地。`public/itab/chunks/Content-sjzWIOVD.js:13` |
-| `https://picui.ogmua.cn/s1/2026/03/30/69c9e0c9d8af1.webp` | 分享样式残留背景图，img-src 不放行。`public/itab/assets/share-hkE7j2Uz.css:1` |
-| `https://fanyi.baidu.com/mtpe-individual/transText?query={文本}`、`https://www.deepl.com/zh/translator#zh/en/{文本}` | 搜索设置包仍留有文案/模板，当前翻译设置和行为已移除；不是自动 API。`public/itab/chunks/search-CVdFS_gd.js:1`；CHANGELOG 2026-12-07 18:09:13 |
-| `https://files.itab.link/{旧资源路径}` | 54 个精确旧地址是离线迁移映射键，替换成 `/itab/offline/...`；每条完整旧地址见 `native/offline-assets.json:2` 及 inventory，不是运行时下载清单 |
+| `https://widget.xtab.link/{component}/index.html?sdk_from=xtab&{组件参数}` | 旧 iframe URL 模板；frame-src self 阻止外部 frame。`public/xtab/chunks/index-CJBHT5J2.js:3` |
+| `https://widget.xtab.link/aippt/`、`https://widget.xtab.link/chinaedu/index.html`、`https://widget.xtab.link/ffmpeg/` | 旧第三方工具残留；外 iframe/网络不被当前策略放行。`public/xtab/chunks/Content-D07cMoYa.js:14`、`globStorageState-Ci2MglOw.js:31`、`index-Cuezn4SB.js:339` |
+| `https://lf1-cdn-tos.bytegoofy.com/goofy/ies/douyin_web/public/icons/hot/hot_top{rank}.png` | 旧热榜图标残留，img-src 不放行；现热榜图标本地。`public/xtab/chunks/Content-sjzWIOVD.js:13` |
+| `https://picui.ogmua.cn/s1/2026/03/30/69c9e0c9d8af1.webp` | 分享样式残留背景图，img-src 不放行。`public/xtab/assets/share-hkE7j2Uz.css:1` |
+| `https://fanyi.baidu.com/mtpe-individual/transText?query={文本}`、`https://www.deepl.com/zh/translator#zh/en/{文本}` | 搜索设置包仍留有文案/模板，当前翻译设置和行为已移除；不是自动 API。`public/xtab/chunks/search-CVdFS_gd.js:1`；CHANGELOG 2026-12-07 18:09:13 |
+| `https://files.xtab.link/{旧资源路径}` | 54 个精确旧地址是离线迁移映射键，替换成 `/xtab/offline/...`；每条完整旧地址见 `native/offline-assets.json:2` 及 inventory，不是运行时下载清单 |
 | `https://fonts.gstatic.com/s/e/notoemoji/latest/{1f680或2615或1f331或1fa90或1f4da}/lottie.json` | 本地动画来源声明；文件已随包附带，非在线动画加载。`native/panda-vendor/animations/NOTICE.txt:18` |
 | `https://github.com/evansiroky/timezone-boundary-builder/releases/download/2026f/timezones-with-oceans-now.geojson.zip` | 本地地图资源出处字段，不自动下载。`public/builtin/world-clock/utc-boundaries.json:1` |
 | `https://internal.invalid`、`https://newtab.invalid`、`https://newtab-favicon-cache-miss.invalid/` | URL 解析基准/缺失资源哨兵，不能误报为有效 API 主机；CSP 也不放行后两者。`src/native-widget-service.ts:9`；`public/builtin/assets/widgets-board-DoOa9tEK.js:239`；`dock-bookmark-control-Dx7sv17B.js:68` |
@@ -193,7 +193,7 @@ W3C/Adobe/XFA 命名空间、Vue/React/Element Plus 错误帮助、库许可证�
 ## 七、策略核对与完整性边界
 
 - 扩展 `public/manifest.json:15` 有 host_permissions，但权限列表是**许可范围**，不能据此认定所有路径都会请求。`extension_pages` CSP 在 `:43`：connect-src 允许 self、自有 API、Bing、Wallhaven、Picsum、Commons；img-src 另有各图片 CDN；media-src 只允许 self、自有 API、blob/data。
-- iTab `public/itab/index.html:11` 的 CSP 更细，业务不能直接 fetch 自有 API，改由消息交给宿主。`native/bridge.js:5` 在原模块加载前安装 `native/network-policy.js:28`，统一拦截 fetch/XHR，仅本地资源和已确认壁纸公开 API 例外。网页的 Bing/Wallhaven 直连被代码禁用，Commons 例外在网页仍可用。
+- 参考产品 `public/xtab/index.html:11` 的 CSP 更细，业务不能直接 fetch 自有 API，改由消息交给宿主。`native/bridge.js:5` 在原模块加载前安装 `native/network-policy.js:28`，统一拦截 fetch/XHR，仅本地资源和已确认壁纸公开 API 例外。网页的 Bing/Wallhaven 直连被代码禁用，Commons 例外在网页仍可用。
 - builtin `public/builtin/index.html:1` 的 connect/img 仅 self、自有 API、data/blob；`native/builtin-runtime.js:17` 拦截 fetch，允许本地资源、自有藏品图片，其他 `/api/` 以 postMessage 转给宿主。WebSocket/EventSource/RTCPeerConnection 构造器直接报错，sendBeacon 返回 false（`native/builtin-runtime.js:28`）。预览卡片不请求在线组件数据。
 - 用户脚本沙箱 `public/manifest.json:44`、`public/sandbox/widget.html` 禁止 connect/frame，图片仅 data/blob；用户自定义网址点击属于显式导航，不在固定自动请求集合中。
 - 浏览器可能为跨域 JSON 产生相同 URL 的 OPTIONS 预检；图片/视频可有重试、Range 和服务端重定向。固定 JSON fetch 与后端 HTTP 客户端禁止重定向，媒体元素不等同于 fetch；CDN 的具体重定向 URL 只有运行时响应能给出。
@@ -202,7 +202,7 @@ W3C/Adobe/XFA 命名空间、Vue/React/Element Plus 错误帮助、库许可证�
 
 ## 八、后端打包默认书签（点击导航，非自动 API）
 
-初始化接口在没有管理员覆盖时使用 `../ycwlsoft-java/xtab/src/main/resources/xtab/default-desktop.json`（`XtabConfigServiceImpl.java:75`）；管理员配置可替换它。前端 `src/bootstrap-defaults.json:110` 仅有空主页骨架。因此下面列的是可核实的打包回退默认书签，不声称等于线上用户当前桌面。相同完整 URL 去重，共 116 条；保留源中的 HTTP/HTTPS、推广路径和查询值原样，这些是公开导航参数，不是账号凭据。`chrome://` 与 `itab://` 是本机/应用操作，未计入外网 URL。
+初始化接口在没有管理员覆盖时使用 `../ycwlsoft-java/xtab/src/main/resources/xtab/default-desktop.json`（`XtabConfigServiceImpl.java:75`）；管理员配置可替换它。前端 `src/bootstrap-defaults.json:110` 仅有空主页骨架。因此下面列的是可核实的打包回退默认书签，不声称等于线上用户当前桌面。相同完整 URL 去重，共 116 条；保留源中的 HTTP/HTTPS、推广路径和查询值原样，这些是公开导航参数，不是账号凭据。`chrome://` 与 `xtab://` 是本机/应用操作，未计入外网 URL。
 
 | 名称 | 完整 URL | default-desktop.json 行号 |
 | --- | --- | --- |
@@ -323,4 +323,4 @@ W3C/Adobe/XFA 命名空间、Vue/React/Element Plus 错误帮助、库许可证�
 | emoji合成 | `https://tikolu.net/emojimix/` | 1643 |
 | 阿里巴巴 | `https://www.1688.com` | 1652 |
 
-无活动的 WebSocket/WSS 业务通道：内置运行时显式拒绝 WebSocket/EventSource/RTCPeerConnection，宿主源码没有建立 ws/wss 会话；iTab 与扩展 CSP 未允许任何外部 ws/wss 源。参考库中的实时对弈等代码存在不等于当前网络可通，HTTP 字面扫描目录也不被当成 WebSocket 证明。
+无活动的 WebSocket/WSS 业务通道：内置运行时显式拒绝 WebSocket/EventSource/RTCPeerConnection，宿主源码没有建立 ws/wss 会话；参考产品 与扩展 CSP 未允许任何外部 ws/wss 源。参考库中的实时对弈等代码存在不等于当前网络可通，HTTP 字面扫描目录也不被当成 WebSocket 证明。

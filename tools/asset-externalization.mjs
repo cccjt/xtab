@@ -14,7 +14,7 @@ export function assetGroup(file, size) {
   if (name.startsWith('builtin/calendar/')) return 'builtin-calendar'
   if (name.startsWith('builtin/english-words/')) return 'builtin-english-words'
   if (name.startsWith('builtin/assets/dino-card-')) return 'builtin-image'
-  if (name.startsWith('itab/offline/') && /\.(?:jpe?g|png)$/i.test(name) && size >= OFFLINE_IMAGE_MIN_BYTES) return 'itab-offline'
+  if (name.startsWith('xtab/offline/') && /\.(?:jpe?g|png)$/i.test(name) && size >= OFFLINE_IMAGE_MIN_BYTES) return 'xtab-offline'
   return ''
 }
 

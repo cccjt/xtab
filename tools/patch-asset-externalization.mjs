@@ -7,12 +7,12 @@ import { assetGroup } from './asset-externalization.mjs'
 const STORE_HELPER = 'const __xtabAsset=p=>window.__XTAB_ASSET_URL__?window.__XTAB_ASSET_URL__(p):p;'
 
 /** 收集 原版离线目录中需要外置的大图路径，供生成补丁与打包排除共用。 */
-export async function externalOfflinePaths(root = 'public/itab/offline') {
+export async function externalOfflinePaths(root = 'public/xtab/offline') {
   const result = []
   for (const name of (await fs.readdir(root)).sort()) {
     const file = path.join(root, name)
     const stat = await fs.stat(file)
-    if (stat.isFile() && assetGroup('itab/offline/' + name, stat.size) === 'itab-offline') result.push('/itab/offline/' + name)
+    if (stat.isFile() && assetGroup('xtab/offline/' + name, stat.size) === 'xtab-offline') result.push('/xtab/offline/' + name)
   }
   return result
 }
@@ -56,8 +56,8 @@ function wrapReference(text, assetPath) {
 }
 
 /** 扫描 原版分块，把外置大图的引用改为资源库解析。 */
-export async function patchItabChunks(itabDir, paths) {
-  const chunks = path.join(itabDir, 'chunks')
+export async function patchXtabChunks(xtabDir, paths) {
+  const chunks = path.join(xtabDir, 'chunks')
   let patched = 0
   for (const name of (await fs.readdir(chunks)).sort()) {
     if (!name.endsWith('.js')) continue
@@ -80,10 +80,10 @@ export async function patchItabChunks(itabDir, paths) {
 }
 
 /** 对已提交的 public 交付目录应用全部资源解析补丁，重复执行保持幂等。 */
-export async function patchAssetExternalization({ builtinDir = 'public/builtin', itabDir = 'public/itab' } = {}) {
+export async function patchAssetExternalization({ builtinDir = 'public/builtin', xtabDir = 'public/xtab' } = {}) {
   const widgets = path.join(builtinDir, 'assets/widgets-board-DoOa9tEK.js')
-  const paths = await externalOfflinePaths(path.join(itabDir, 'offline'))
+  const paths = await externalOfflinePaths(path.join(xtabDir, 'offline'))
   const builtin = await patchBuiltinWidgets(widgets)
-  const store = await patchItabChunks(itabDir, paths)
+  const store = await patchXtabChunks(xtabDir, paths)
   return { ...builtin, store, paths: paths.length }
 }

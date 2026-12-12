@@ -22,7 +22,7 @@
 ## Global Constraints
 
 - 不启动 Java 后端、不访问生产数据库、不推送。
-- 不引入 UI 框架；native 为源，public/itab 为可重复生成结果。
+- 不引入 UI 框架；native 为源，public/xtab 为可重复生成结果。
 - 注释中文；完成时更新 CHANGELOG、构建包并本地提交。
 
 ## Review Focus

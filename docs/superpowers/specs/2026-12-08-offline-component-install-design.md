@@ -29,7 +29,7 @@
 ## 现状与体积依据
 
 - `artifacts/browser/xtab-1.1.3-chromium-mv3.zip` 为 30,145,004 字节。
-- ZIP 条目压缩体积：`builtin/assets` 约 9.20 MiB、`itab/offline` 约 6.57 MiB、`builtin/calendar` 约 4.55 MiB、`builtin/english-words` 约 3.23 MiB。
+- ZIP 条目压缩体积：`builtin/assets` 约 9.20 MiB、`xtab/offline` 约 6.57 MiB、`builtin/calendar` 约 4.55 MiB、`builtin/english-words` 约 3.23 MiB。
 - 后三类约 14.35 MiB，约占现有包体一半。这是可调查的资源量，不能直接承诺全部可移除或最终减半。
 - `native/builtin-widget.js` 管理组件 iframe、状态与服务调用，部分日历/天气/热榜/备忘录走独立本地组件；不能把某个资源目录名等同于当前实际使用组件。
 - `native/builtin-runtime.js` 导入固定模块、接管 fetch/localStorage，并通过同源消息调用宿主。`tools/prepare-native-widgets.mjs` 从本地 vendor 生成交付文件。
@@ -81,7 +81,7 @@
 ### 旧资源拆分方案的清单约束（待新版设计整合）
 
 - 构建从受控本地源生成按组件/共享组分包的清单；字段至少包含格式版本、包 ID、资源版本、兼容的宿主版本范围、依赖组，以及每个文件的规范路径、类型、字节数、SHA256。
-- 第一阶段按实际引用分析拆分词库、月球贴图和大图片，其他资源是否外置由可达性与离线回归决定。`itab/offline` 必须区分默认壁纸、目录预览和其他依赖，保留小型默认背景/预览兜底；不能整目录排除后留下坏引用。
+- 第一阶段按实际引用分析拆分词库、月球贴图和大图片，其他资源是否外置由可达性与离线回归决定。`xtab/offline` 必须区分默认壁纸、目录预览和其他依赖，保留小型默认背景/预览兜底；不能整目录排除后留下坏引用。
 - 下载器仅接受随当前扩展发布的清单及固定类型白名单，不接受远程下发脚本、任意 URL、路径穿越或可执行描述语言。资源版本升级由随扩展更新的受信清单决定。
 - 拟使用已有官网静态站点 `https://xtab.ycwlsoft.com/component-assets/v1/<sha256>/<filename>` 托管不可变资源，不引入新业务接口或新域名。此地址是拟新增路径，当前未假定已上线。
 - 不携带登录 Cookie、会话令牌或匿名票据。对资源路径限制网络权限/CSP，下载不跟随跨域重定向；校验 HTTP 状态、大小、类型与 SHA256，拒绝错误页和不匹配响应。

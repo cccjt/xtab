@@ -9,7 +9,7 @@ import * as changes from '../src/notes-sync'
 function runtimeSnapshot(snapshot: ReturnType<typeof createDesktop>) {
   const next = structuredClone(snapshot)
   vm.runInNewContext(
-    readFileSync('native/itab-notes-data.js', 'utf8').replace('export function', 'function') + '\nmigrateItabNotes(snapshot)',
+    readFileSync('native/xtab-notes-data.js', 'utf8').replace('export function', 'function') + '\nmigrateXtabNotes(snapshot)',
     { snapshot: next },
   )
   const bridge = readFileSync('native/bridge.js', 'utf8')
@@ -19,7 +19,7 @@ function runtimeSnapshot(snapshot: ReturnType<typeof createDesktop>) {
     },
   }
   vm.runInNewContext(bridge.match(/localStorage.setItem\('collectAnalytics'[^\n]+/)![0], { localStorage: storage })
-  next.notes.push({ id: '__itabNotesMeta__', _meta: 'sync', since: 1 })
+  next.notes.push({ id: '__xtabNotesMeta__', _meta: 'sync', since: 1 })
   return next
 }
 

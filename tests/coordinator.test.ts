@@ -94,7 +94,7 @@ describe('后台协调器', () => {
       changed.storage.weather = { location: { id: 'bj', coords: '116,39' }, autoLocate: false }
       changed.storage['weather-list'] = [{ location: { id: 'bj' } }]
       changed.storage['weather-default-city'] = { location: { id: 'bj' } }
-      changed.storage['itab-city'] = 'bj'
+      changed.storage['xtab-city'] = 'bj'
     } else changed.navConfig[0].name = '临时修改'
     const saved = await dispatch({ type: 'save', key: 'user:42', version: 1, desktop: changed })
     if (kind === 'revert') await dispatch({ type: 'save', key: 'user:42', version: saved.document.version, desktop: snapshot })

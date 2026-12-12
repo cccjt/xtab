@@ -5,7 +5,7 @@ import path from 'node:path'
  * 图标「自动换行」开关：关闭后当前分组所有条目排成一行，按可用宽度等比缩小，低于 24px 时横向滚动。
  * 仅调整桌面 IconGrid 的本地网格指标，文件夹弹窗继续使用原版全局列数与尺寸。
  */
-export async function patchIconAutoWrap(target = 'public/itab') {
+export async function patchIconAutoWrap(target = 'public/xtab') {
   // 网格指标额外暴露自动换行开关，开关变化时触发原有深度监听重新计算。
   const storageFile = path.join(target, 'chunks/globStorageState-Ci2MglOw.js')
   let storage = await fs.readFile(storageFile, 'utf8')

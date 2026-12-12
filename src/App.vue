@@ -23,7 +23,7 @@ import type { ViewState } from './coordinator'
 import { useAiBridgeStore } from './ai-ui'
 import { writeExitCheckpoint, clearExitCheckpoint, clearExitCheckpoints, readExitCheckpoints } from './exit-checkpoint'
 const frame = ref<HTMLIFrameElement>(),
-  frameSrc = ref('/itab/index.html?v=' + __XTAB_BUILD__),
+  frameSrc = ref('/xtab/index.html?v=' + __XTAB_BUILD__),
   state = ref<ViewState>(),
   panel = ref(''),
   error = ref(''),
@@ -137,7 +137,7 @@ function reloadDesktop() {
   revision++
   lastSnapshot = JSON.stringify(state.value?.document.snapshot)
   // 只交给 Vue 更新 src，直接赋值会让同一次切换重复导航并闪屏。
-  frameSrc.value = '/itab/index.html?v=' + __XTAB_BUILD__ + '&revision=' + revision
+  frameSrc.value = '/xtab/index.html?v=' + __XTAB_BUILD__ + '&revision=' + revision
 }
 /** 连续编辑串行提交，后一轮使用前一轮确认的本地版本。 */
 function flush(): Promise<void> {

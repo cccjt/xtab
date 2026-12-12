@@ -23,7 +23,7 @@ function calendar() {
     },
   })
   vm.runInContext(
-    readFileSync('native/itab-calendar.js', 'utf8')
+    readFileSync('native/xtab-calendar.js', 'utf8')
       .replace(/^import .*;\r?\n/gm, '')
       .replace('export default', 'globalThis.component='),
     scope,

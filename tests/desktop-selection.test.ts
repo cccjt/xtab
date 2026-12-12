@@ -24,7 +24,7 @@ it('打开全部只收集合法网址，展开文件夹并跳过组件和系统�
       { url: 'https://a.test' },
       { type: 'folder', children: [{ url: 'https://a.test' }, { url: 'http://b.test' }] },
       { component: 'xtabBuiltin', url: 'https://c.test' },
-      { url: 'itab://setting' },
+      { url: 'xtab://setting' },
       { url: 'javascript:alert(1)' },
     ]),
   ).toEqual(['https://a.test/', 'http://b.test/'])
@@ -58,7 +58,7 @@ it('组件与网址混合合并保留原生数据、脚本源码和独立尺寸'
   expect(result[0].children[0]).toBe(native)
   expect(result[0].children[1]).toBe(script)
   expect(m.canMergeSelection([native, script])).toBe(true)
-  expect(m.canMergeSelection([native, { type: 'icon', url: 'itab://add' }])).toBe(false)
+  expect(m.canMergeSelection([native, { type: 'icon', url: 'xtab://add' }])).toBe(false)
 })
 it('批量操作提示 3 秒后自动关闭，撤销与手动关闭都清掉计时器', () => {
   const src = fs.readFileSync('native/desktop-selection.js', 'utf8')
@@ -70,7 +70,7 @@ it('批量操作提示 3 秒后自动关闭，撤销与手动关闭都清掉计�
   expect(src).toContain('close.onclick=dismissToast')
   // 生成产物需与源同步，防止只改一处导致线上仍不自动关闭。
   const norm = (s: string) => s.replace(/\r\n/g, '\n').replace(/\?v=[\w.-]*/g, '')
-  expect(norm(fs.readFileSync('public/itab/chunks/desktop-selection.js', 'utf8'))).toBe(norm(src))
+  expect(norm(fs.readFileSync('public/xtab/chunks/desktop-selection.js', 'utf8'))).toBe(norm(src))
 })
 it('删除仅移除选中项，撤销按原位置插回且不覆盖后来新增数据', () => {
   const m = model(),

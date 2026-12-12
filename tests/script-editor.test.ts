@@ -204,7 +204,24 @@ function store(
     await new Promise((resolve) => setTimeout(resolve, 20))
     await nextTick()
   }
-  return { context, created, calls, pageCalls, groups, nodes, byClass, byText, byAria, listeners, clipboard, sessions, opened, textOf, boot, settle }
+  return {
+    context,
+    created,
+    calls,
+    pageCalls,
+    groups,
+    nodes,
+    byClass,
+    byText,
+    byAria,
+    listeners,
+    clipboard,
+    sessions,
+    opened,
+    textOf,
+    boot,
+    settle,
+  }
 }
 
 const code = '// ==UserScript==\n// @name 头部天气\n// @description 从头部读取名称\n// ==/UserScript==\nroot.textContent="天气";'
@@ -821,7 +838,7 @@ it.each([
   await nextTick()
   const item = { id: 'existing', name: 'YouTube', url: 'https://www.youtube.com/', ...fields }
   // 执行交付代码的编辑分支，覆盖右键参数到弹窗的接线，避免只测试手工拼装的 mode。
-  const source = fs.readFileSync('public/itab/chunks/homeIcon-D1cK9kkC.js', 'utf8')
+  const source = fs.readFileSync('public/xtab/chunks/homeIcon-D1cK9kkC.js', 'utf8')
   const edit = source.match(/const E=(async\(d,r,p\)=>\{.*?)p&&p\(d,r\);/s)
   expect(edit).not.toBeNull()
   const context = vm.createContext({ loadModule: async () => ({ dialogIcon: ui.context.dialogIcon }) })
@@ -912,7 +929,8 @@ const pagePluginItem = {
   installs: 0,
   rating: 0,
   extensionOnly: true,
-  source: '// ==UserScript==\n// @name 页面脚本\n// @description 在匹配的网页里运行\n// @match https://a.test/*\n// ==/UserScript==\nroot.textContent="1";',
+  source:
+    '// ==UserScript==\n// @name 页面脚本\n// @description 在匹配的网页里运行\n// @match https://a.test/*\n// ==/UserScript==\nroot.textContent="1";',
 }
 
 it('扩展内安装带匹配规则的插件时同时登记网页插件', async () => {
@@ -986,7 +1004,22 @@ it('本机脚本分享生成自带组件的链接，市场插件仍用插件 ID'
   })
 
   // 已发布插件保持市场链接，避免把源码塞进地址栏。
-  const market = store({ community: [{ id: 'abcdefgh1234', name: '市场插件', description: '市场', category: '工具', size: '1x1', source: code, author: '作者', version: '1.0.0', published: true, status: 1 }] })
+  const market = store({
+    community: [
+      {
+        id: 'abcdefgh1234',
+        name: '市场插件',
+        description: '市场',
+        category: '工具',
+        size: '1x1',
+        source: code,
+        author: '作者',
+        version: '1.0.0',
+        published: true,
+        status: 1,
+      },
+    ],
+  })
   await market.boot()
   // 商城首张卡片是内置组件，这里按名称定位刚拿到的市场插件。
   const card = market.nodes().find((node) => node.type === 'article' && market.textOf(node.children).includes('市场插件'))!

@@ -163,7 +163,7 @@ it('桌面空闲不扫描便签，隐藏期间完成的延迟事务仍被完整�
     document: { hidden: false, getElementById: () => ({ firstElementChild: {} }) },
     requestAnimationFrame: (fn: Function) => queueMicrotask(() => fn()),
     installLocalNetworkPolicy() {},
-    migrateItabNotes() {},
+    migrateXtabNotes() {},
     migrateBranding() {},
     fetch: async () => ({ ok: false, status: 404 }),
     setAssetFetch() {},

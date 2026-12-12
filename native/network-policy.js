@@ -28,7 +28,7 @@ export function localResourceUrl(input,base=location.href){
  if(localBlob||/^data:(image|audio|video)\//i.test(raw))return url.href;
  if(wallpaperApi(url))return url.href;
  if(url.protocol==='http:'&&url.hostname==='127.0.0.1'&&debugPorts.has(Number(url.port))&&!url.username&&!url.password&&['/xtab-debug/hello','/xtab-debug/exchange'].includes(url.pathname))return url.href;
- if(!sameHost||!url.pathname.startsWith('/itab/')||url.username||url.password||url.search)throw Error('第三方请求已移除，请通过云创未来服务端接入');
+ if(!sameHost||!url.pathname.startsWith('/xtab/')||url.username||url.password||url.search)throw Error('第三方请求已移除，请通过云创未来服务端接入');
  return url.href;
 }
 /** 提供本地文件读取并禁止 HTTP 重定向，不能用资源入口代理外部接口。 */

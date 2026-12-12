@@ -1,12 +1,12 @@
 import {installLocalNetworkPolicy} from './network-policy.js';
-import {migrateItabNotes} from './chunks/itab-notes-data.js';
+import {migrateXtabNotes} from './chunks/xtab-notes-data.js';
 import {migrateBranding} from './chunks/branding.js';
 import {preloadAssetUrls,resolveAssetUrl,resolveAssetUrlSync,setAssetFetch} from '../shared/asset-store.js';
 // 在加载任何原版模块前收紧传输层；原版运行时只读本地资源，不调用业务接口。
 const __xtabNativeFetch=typeof window.fetch==='function'?window.fetch.bind(window):null;
 installLocalNetworkPolicy();
 // 原版运行时适配：只传桌面快照，不接触父页后台会话令牌。
-const allowed=['menuActiveId','app-openFolder','todo','todoFolder','noteSortBy','calculatorSortBy','app-worldClock','app-worldClock-tzList','app-clock-isShowSecond','app-countdown-dayoff','daysmatter-festival','eatMenus','itab-city','weather','weather-default-city','weather-list','topsearchViewMode','searchTopCategory','search-custom-href','searchHistory','searchList','showAddIconFlag','db:todo','db:todoFolder','db:notes','notesEnableV2','isNotesInited'];
+const allowed=['menuActiveId','app-openFolder','todo','todoFolder','noteSortBy','calculatorSortBy','app-worldClock','app-worldClock-tzList','app-clock-isShowSecond','app-countdown-dayoff','daysmatter-festival','eatMenus','xtab-city','weather','weather-default-city','weather-list','topsearchViewMode','searchTopCategory','search-custom-href','searchHistory','searchList','showAddIconFlag','db:todo','db:todoFolder','db:notes','notesEnableV2','isNotesInited'];
 let version=0,instance=0,initialized=false,ready=false,timer,notesTable,last='',capturing=false,again=false;
 const send=data=>parent.postMessage({...data,instance},location.origin);
 window.__XTAB_OPEN=panel=>send({type:'xtab:open',panel});
@@ -46,7 +46,7 @@ function isolate(){
 function schedule(){if(!ready)return;clearTimeout(timer);timer=setTimeout(capture,400);}
 // 官方壁纸地址带十分钟签名；桌面里保存的旧地址需要按 ID 续期，比较时忽略查询串。
 const officialMedia=/\/xtab\/wallpapers\/official\/(?:media|cover)\/([0-9a-f]{32})/;
-const fallbackWallpaperUrl='/itab/assets/startup-wallpaper.svg';
+const fallbackWallpaperUrl='/xtab/assets/startup-wallpaper.svg';
 let originalWallpaper=null,renderedWallpaper=null,lastCachedWallpaper='';
 /** 本地对象地址和兜底只用于渲染；捕获时恢复原选择，遮罩等编辑仍正常保存。 */
 function restoreWallpaper(snapshot){
@@ -192,7 +192,7 @@ window.addEventListener('message',async event=>{
   const {migrateBuiltins}=await import('./chunks/builtin-migration.js');
   const migration=migrateBuiltins(message.snapshot);let snapshot=migration.snapshot;
   // 在加载原版表及卡片前迁入便签，避免首次打开空白或后续旧备份覆盖新内容。
-  migrateItabNotes(snapshot);
+  migrateXtabNotes(snapshot);
   // 只迁移默认品牌入口及原样新手便签，个人内容不做字符串替换。
   migrateBranding(snapshot);
   // 桌面里存的官方壁纸地址十分钟后失效，渲染前按 ID 换取新签名。
@@ -209,11 +209,11 @@ window.addEventListener('message',async event=>{
   if(message.profile){localStorage.setItem('userInfo',JSON.stringify({_id:message.profile.userId,nickname:message.profile.nickname||message.profile.username||'云创未来用户',avatar:message.profile.avatar||''}));localStorage.setItem('token','host-session');}else{localStorage.removeItem('userInfo');localStorage.removeItem('token');}
   if(!window.chrome?.runtime)window.chrome={...(window.chrome||{}),runtime:{onMessage:{addListener(){}},sendMessage(_message,callback){callback?.({});return Promise.resolve({});},getManifest:()=>({version:'1.2.1'}),id:undefined}};
   const db=await import('./chunks/indexdbAppStore-BP0kO0fJ.js');notesTable=db.appStoreNotes;
-  await notesTable.db.transaction('rw',notesTable,async()=>{await notesTable.clear();if(snapshot.notes.length)await notesTable.bulkPut(snapshot.notes);await notesTable.put({id:'__itabNotesMeta__',_meta:'sync',since:1});});
+  await notesTable.db.transaction('rw',notesTable,async()=>{await notesTable.clear();if(snapshot.notes.length)await notesTable.bulkPut(snapshot.notes);await notesTable.put({id:'__xtabNotesMeta__',_meta:'sync',since:1});});
   // 与传入快照比较，确保转换后的源码通过已有版本校验保存到宿主；壁纸签名差异不算编辑。
   last=JSON.stringify(signatureFree(message.snapshot));
   // 默认壁纸数组在模块初始化时读取地址，必须先把本机对象 URL 准备好。
-  await preloadAssetUrls({group:'itab-offline'});
+  await preloadAssetUrls({group:'xtab-offline'});
   await import('./chunks/main-Cup55hnY.js');
   await waitForDesktopPaint();
   // 框选在桌面与共享状态初始化之后安装，不提前读取空快照。

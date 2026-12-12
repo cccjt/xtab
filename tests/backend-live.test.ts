@@ -28,7 +28,7 @@ it.skipIf(process.env.XTAB_LIVE !== '1')(
     ])) as any[]
     expect(cities.cities.length).toBeGreaterThan(0)
     const weatherScope = vm.createContext({ Intl })
-    for (const name of ['itab-weather-condition', 'itab-weather-model'])
+    for (const name of ['xtab-weather-condition', 'xtab-weather-model'])
       vm.runInContext(
         readFileSync('native/' + name + '.js', 'utf8')
           .replace(/^import .*;\r?\n/gm, '')

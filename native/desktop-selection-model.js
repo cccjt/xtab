@@ -9,7 +9,7 @@ export function collectUrls(items){
 }
 /** 文件夹可承载独立组件，系统添加入口仍不参与合并。 */
 export function canMergeSelection(items){
- const allowed=item=>item.type==='folder'?(item.children||[]).every(allowed):['icon','text','component'].includes(item.type)&&item.url!=='itab://add';
+ const allowed=item=>item.type==='folder'?(item.children||[]).every(allowed):['icon','text','component'].includes(item.type)&&item.url!=='xtab://add';
  return items.length>=2&&items.every(allowed);
 }
 /** 合并时扁平化已选文件夹，并保留每个子图标的配置、尺寸和先后顺序。 */

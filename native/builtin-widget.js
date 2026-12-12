@@ -4,22 +4,22 @@ import {initialNativeStorage} from './builtin-data.js';
 import {nativeKind} from './builtin-catalog.js';
 import WidgetMoveHandle from './widget-move-handle.js';
 import {widgetLayer} from './widget-layer.js';
-import ItabCalendar from './itab-calendar.js';
-import ItabTopsearch from './itab-topsearch.js';
-import ItabWeather from './itab-weather.js';
-import ItabNotes from './itab-notes.js';
+import XtabCalendar from './xtab-calendar.js';
+import XtabTopsearch from './xtab-topsearch.js';
+import XtabWeather from './xtab-weather.js';
+import XtabNotes from './xtab-notes.js';
 import {notesClipPath} from './notes-surfaces.js';
 
 /** 固定原生模块宿主；全屏画布裁切为卡片，详情打开时取消裁切，避免弹窗被格子截断。 */
 export default {props:{data:Object,preview:Boolean},setup(props){
  // 日历使用原版内置模块，保留原实例配置和旧数据，其他组件仍使用独立宿主。
- if(props.data.config.builtinTemplate==='calendar')return ()=>h(ItabCalendar,{data:props.data,preview:props.preview});
+ if(props.data.config.builtinTemplate==='calendar')return ()=>h(XtabCalendar,{data:props.data,preview:props.preview});
  // 热搜同样使用原版卡片和详情，禁止回退到 Panda 新闻组件。
- if(props.data.config.builtinTemplate==='topsearch')return ()=>h(ItabTopsearch,{data:props.data,preview:props.preview});
+ if(props.data.config.builtinTemplate==='topsearch')return ()=>h(XtabTopsearch,{data:props.data,preview:props.preview});
  // 原版天气界面通过适配器继续读取自有服务数据。
- if(props.data.config.builtinTemplate==='weather')return ()=>h(ItabWeather,{data:props.data,preview:props.preview});
+ if(props.data.config.builtinTemplate==='weather')return ()=>h(XtabWeather,{data:props.data,preview:props.preview});
  // 备忘录使用原版统一列表及编辑弹窗，卡片不再承载独立脚本。
- if(props.data.config.builtinTemplate==='notes')return ()=>h(ItabNotes,{data:props.data,preview:props.preview});
+ if(props.data.config.builtinTemplate==='notes')return ()=>h(XtabNotes,{data:props.data,preview:props.preview});
  const anchor=ref(),frame=ref(),visible=ref(false),expanded=ref(false),position=ref({}),error=ref(''),hovered=ref(false);
  const run=crypto.randomUUID();let lastRect='',timer,loaded=false,saveTimer,noteSurfaces=[],resizeObserver,visibilityObserver,inView=false,active=false;
  const send=value=>frame.value?.contentWindow?.postMessage(JSON.parse(JSON.stringify({...value,run})),location.origin);

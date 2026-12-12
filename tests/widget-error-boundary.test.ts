@@ -133,7 +133,7 @@ it('搜索框和时钟不存在时启动无异常，后续挂载仍能聚焦', (
     i: false,
   })
   const code = fs
-    .readFileSync('public/itab/chunks/index-CvkvpQjR.js', 'utf8')
+    .readFileSync('public/xtab/chunks/index-CvkvpQjR.js', 'utf8')
     .replace(/import(?!\()[^;]+;/g, '')
     .replace(/export\{[^}]+\};?/, '')
   expect(() => vm.runInContext(code, context)).not.toThrow()

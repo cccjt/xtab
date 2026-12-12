@@ -1,5 +1,5 @@
 import {getWeatherApi,getIpCity} from './weatherApi-Cad9TOol.js';
-import {recentWeatherCities} from './itab-weather-model.js';
+import {recentWeatherCities} from './xtab-weather-model.js';
 import {l as storage} from './globStorageState-Ci2MglOw.js';
 
 /** 本地天气有效期：与后端两小时缓存对齐，有效期内不重复请求。 */

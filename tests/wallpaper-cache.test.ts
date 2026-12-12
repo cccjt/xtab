@@ -89,6 +89,6 @@ it('空文件及错误页不能覆盖缓存，非网络壁纸不触发下载', a
   f.fetcher.mockResolvedValueOnce(new Response('<html>error</html>', { headers: { 'Content-Type': 'text/html' } }))
   await expect(f.cache('guest', { action: 'save', wallpaper: first })).rejects.toThrow()
   expect(f.record()).toBeUndefined()
-  expect(await f.cache('guest', { action: 'read', wallpaper: { src: '/itab/assets/startup-wallpaper.svg', type: 1 } })).toBeNull()
+  expect(await f.cache('guest', { action: 'read', wallpaper: { src: '/xtab/assets/startup-wallpaper.svg', type: 1 } })).toBeNull()
   expect(await f.cache('guest', { action: 'save', wallpaper: { src: 'blob:local', type: 1 } })).toBeNull()
 })

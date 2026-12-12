@@ -8,7 +8,7 @@ const B = ['i', 'Tab'].join('')
 const labels = [
   ['打开' + B + '快速悬浮框', '打开快捷面板'],
   [B + '新标签页', 'xTab 新标签页'],
-  ['itab新标签页', 'xTab 新标签页'],
+  ['xtab新标签页', 'xTab 新标签页'],
   ['自定义' + B + '桌面图标内容', '自定义桌面图标内容'],
   ['当前' + B + '版本过低', '当前xTab版本过低'],
   ['请到官网升级到最新版', '请查看 xTab 的最新版本'],
@@ -19,7 +19,7 @@ const labels = [
   ['`' + B + '?v=', '`xTab?v='],
   [B + '备份', 'xTab备份'],
   ['"' + B + '-"', '"xtab-"'],
-  ['"itab.link-"', '"xtab-"'],
+  ['"xtab.link-"', '"xtab-"'],
   [B + ' 喝水提醒', 'xTab 喝水提醒'],
   [B + '操作小技巧', 'xTab 使用技巧'],
   [B + '新手引导', '使用指南'],
@@ -31,18 +31,18 @@ const labels = [
 const links = [
   ...DEFAULT_SITE_LINKS,
   [
-    'https://www.doubao.com/chat/new-thread/?channel=itab&source=hw_dbsousuo_itab&query=%s',
+    'https://www.doubao.com/chat/new-thread/?channel=xtab&source=hw_dbsousuo_xtab&query=%s',
     'https://www.doubao.com/chat/new-thread/?query=%s',
   ],
-  ['https://www.itab.link/install/chrome.html', 'https://www.ycwlsoft.com'],
-  ['https://itab.link/changelog.html', 'https://www.ycwlsoft.com'],
-  ['https://go.itab.link/?open=sbti', 'https://www.ycwlsoft.com'],
-  ['https://go.itab.link/?open=eat', 'https://www.ycwlsoft.com'],
-  ['"https://www.itab.link/"', '"https://www.ycwlsoft.com/"'],
-  ['"https://itab.link/"', '"https://www.ycwlsoft.com/"'],
-  ['"https://itab.link"', '"https://www.ycwlsoft.com"'],
-  ['`' + '${p(P)}itab.link/logo/logo.svg`', '"/icons/icon128.png"'],
-  ['"/itab/catalog/010.svg"', '"/icons/icon128.png"'],
+  ['https://www.xtab.link/install/chrome.html', 'https://www.ycwlsoft.com'],
+  ['https://xtab.link/changelog.html', 'https://www.ycwlsoft.com'],
+  ['https://go.xtab.link/?open=sbti', 'https://www.ycwlsoft.com'],
+  ['https://go.xtab.link/?open=eat', 'https://www.ycwlsoft.com'],
+  ['"https://www.xtab.link/"', '"https://www.ycwlsoft.com/"'],
+  ['"https://xtab.link/"', '"https://www.ycwlsoft.com/"'],
+  ['"https://xtab.link"', '"https://www.ycwlsoft.com"'],
+  ['`' + '${p(P)}xtab.link/logo/logo.svg`', '"/icons/icon128.png"'],
+  ['"/xtab/catalog/010.svg"', '"/icons/icon128.png"'],
 ]
 
 /** 幂等清理最终发布资源，放在组件补丁之后，避免生成时重新带回旧品牌。 */
@@ -62,7 +62,7 @@ export async function patchBranding(target) {
   // 设置页标题及版本检测与扩展清单保持一致。
   const { version } = JSON.parse(await fs.readFile('public/manifest.json', 'utf8'))
   await fs.writeFile(path.join(chunks, 'version-C6sBjQzu.js'), `const v=${JSON.stringify(version)};const p={version:v};export{p,v};\n`)
-  const apiFile = path.join(chunks, 'itab-eSYlkI7P.js')
+  const apiFile = path.join(chunks, 'xtab-eSYlkI7P.js')
   await fs.writeFile(apiFile, (await fs.readFile(apiFile, 'utf8')).replace(/version:'[^']+'/g, `version:'${version}'`))
   // 网页版没有 chrome.runtime，桥接层模拟的清单版本同样跟随扩展清单。
   const bridgeFile = path.join(target, 'bridge.js')

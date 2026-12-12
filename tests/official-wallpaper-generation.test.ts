@@ -37,7 +37,7 @@ it('生成源的官方壁纸分类与列表实际调用宿主服务，失败时�
 })
 
 it('生成流程包含官方维护组件补丁，旧组件与已生成资源均可重复处理', async () => {
-  const prepare = await fs.readFile('tools/prepare-itab.mjs', 'utf8')
+  const prepare = await fs.readFile('tools/prepare-xtab.mjs', 'utf8')
   expect(prepare).toContain('await patchOfficialWallpaper(target)')
   // @ts-expect-error 适配生成工具使用 JavaScript。
   const { patchOfficialWallpaper } = await import('../tools/patch-official-wallpaper.mjs')
@@ -45,7 +45,7 @@ it('生成流程包含官方维护组件补丁，旧组件与已生成资源均�
   directories.push(directory)
   await fs.mkdir(path.join(directory, 'chunks'))
   const target = path.join(directory, 'chunks/index-CnFXHz1c.js')
-  for (const source of ['tests/fixtures/official-wallpaper-legacy.js', 'public/itab/chunks/index-CnFXHz1c.js']) {
+  for (const source of ['tests/fixtures/official-wallpaper-legacy.js', 'public/xtab/chunks/index-CnFXHz1c.js']) {
     await fs.copyFile(source, target)
     await patchOfficialWallpaper(directory)
     const first = await fs.readFile(target, 'utf8')

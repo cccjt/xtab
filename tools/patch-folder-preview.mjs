@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 
 /** 替换按百分比放大的旧文件夹预览，生成时保持同一独立布局实现。 */
-export async function patchFolderPreview(target = 'public/itab') {
+export async function patchFolderPreview(target = 'public/xtab') {
   const file = path.join(target, 'chunks/main-Cup55hnY.js')
   let code = await fs.readFile(file, 'utf8')
   if (!code.includes("import XtabFolderPreview from './folder-preview.js';")) {

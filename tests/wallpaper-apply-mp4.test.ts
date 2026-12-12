@@ -45,8 +45,8 @@ async function applyWallpaper(type: number, thumb: string) {
   })
   // 修复后的共享函数与真实分块一起执行，避免只测独立替身。
   vm.runInContext(readFileSync('native/wallpaper-media.js', 'utf8').replace(/export /g, ''), context)
-  const main = readFileSync('public/itab/chunks/main-Cup55hnY.js', 'utf8')
-  vm.runInContext(main.slice(main.indexOf('const an='), main.indexOf(';customElements.define("itab-wallpaper"')) + ';', context)
+  const main = readFileSync('public/xtab/chunks/main-Cup55hnY.js', 'utf8')
+  vm.runInContext(main.slice(main.indexOf('const an='), main.indexOf(';customElements.define("xtab-wallpaper"')) + ';', context)
   context.element = { classList: { add: vi.fn(), remove: vi.fn() } }
   context.wallpaper = wallpaper
   const result = await vm.runInContext('an(element,wallpaper)', context).then(
@@ -75,7 +75,7 @@ it.each([
   ['', 'video'],
   ['https://test/cover.jpg', 'image'],
 ])('视频列表封面 %s 使用 %s', (thumb, expected) => {
-  const code = readFileSync('public/itab/chunks/index-CnFXHz1c.js', 'utf8')
+  const code = readFileSync('public/xtab/chunks/index-CnFXHz1c.js', 'utf8')
   const node = (tag: unknown, props: unknown, children: unknown) => ({ tag, props, children })
   const context = vm.createContext({
     Q: (component: unknown) => component,
@@ -140,7 +140,7 @@ it.each(['https://test/video.mp4', '', 'https://test/cover.jpg'])('桌面视频 
     wallpaper: { type: 2, src: 'https://test/video.mp4', thumb },
   })
   vm.runInContext(readFileSync('native/wallpaper-media.js', 'utf8').replace(/export /g, ''), context)
-  const main = readFileSync('public/itab/chunks/main-Cup55hnY.js', 'utf8')
+  const main = readFileSync('public/xtab/chunks/main-Cup55hnY.js', 'utf8')
   vm.runInContext(main.slice(main.indexOf('function nn('), main.indexOf('class on ')) + 'nn(element,wallpaper)', context)
   expect(video.src).toBe('https://test/video.mp4')
   if (thumb.endsWith('.jpg')) expect(video.poster).toBe(thumb)

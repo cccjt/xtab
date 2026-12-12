@@ -54,7 +54,7 @@ function isKnownExternal(path) {
     path.startsWith('/builtin/calendar/') ||
     path.startsWith('/builtin/english-words/') ||
     path.startsWith('/builtin/assets/dino-card-') ||
-    /^\/itab\/offline\/.+\.(?:jpe?g|png)$/i.test(path)
+    /^\/xtab\/offline\/.+\.(?:jpe?g|png)$/i.test(path)
   )
 }
 

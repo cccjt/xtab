@@ -1,5 +1,5 @@
 import { api, ApiError } from './auth'
-import { createDesktop, validateDesktop, type Desktop, type Json } from './native-model'
+import { createDesktop, validateDesktop, LEGACY_NOTES_MIGRATED, type Desktop, type Json } from './native-model'
 import type { LocalDocument } from './sync'
 
 export interface NotesRemote {
@@ -46,7 +46,14 @@ export function withoutNotes(snapshot: Desktop): Desktop {
       if (!item || typeof item !== 'object' || Array.isArray(item)) continue
       if (Array.isArray(item.children)) visit(item.children)
       const c = item.config
-      if (!c || typeof c !== 'object' || Array.isArray(c) || c.builtinTemplate !== 'notes' || !c.itabNotesMigrated) continue
+      if (
+        !c ||
+        typeof c !== 'object' ||
+        Array.isArray(c) ||
+        c.builtinTemplate !== 'notes' ||
+        !(c.xtabNotesMigrated || c[LEGACY_NOTES_MIGRATED])
+      )
+        continue
       for (const name of ['scriptData', 'scriptStorage', 'nativeStorage']) {
         const data = c[name]
         if (!data || typeof data !== 'object' || Array.isArray(data)) continue
@@ -71,7 +78,7 @@ function localContent(snapshot: Desktop): Desktop {
 /** 天气数据（包括手动选城）不属于配置编辑，不触发云冲突或骨架上传。 */
 function layoutContent(snapshot: Desktop): Desktop {
   const value = localContent(snapshot)
-  for (const key of ['weather', 'weather-list', 'weather-default-city', 'itab-city']) delete value.storage[key]
+  for (const key of ['weather', 'weather-list', 'weather-default-city', 'xtab-city']) delete value.storage[key]
   return value
 }
 /** 配置摘要沿用实际编辑判断，跨重启识别改回原样的配置，只存摘要不复制整份桌面。 */

@@ -9,9 +9,9 @@
 ## 任务与验证
 
 - [x] 权限：先在 tests/wallpaper-service.test.ts 复现当前会话 token 丢失，修复 src/wallpaper-service.ts；覆盖访客只读与普通用户权限结果。
-- [x] 生成：先执行 native/content-api.js 复现官方列表为空；同步现有交付逻辑到 native，并把现有官方壁纸维护组件纳入独立幂等补丁，接到 prepare-itab.mjs。使用仓库内旧组件夹具验证重新生成、重复执行和当前交付资源均保持正确。
-- [x] 版本：在 tests/asset-versioning.test.ts 连续运行 old/new，覆盖静态 import/export、动态 import、预加载、绝对路径与 HTML，修复 tools/version-itab-assets.mjs；保留其他查询参数和片段，验证同版本重复执行不变。
-- [x] 验收：定向生成与统一版本更新；全量 321 项通过、2 项生产联调跳过，类型检查和生产构建通过；隔离目录完整运行 prepare-itab 成功；记录 CHANGELOG，随最终交付本地提交。
+- [x] 生成：先执行 native/content-api.js 复现官方列表为空；同步现有交付逻辑到 native，并把现有官方壁纸维护组件纳入独立幂等补丁，接到 prepare-xtab.mjs。使用仓库内旧组件夹具验证重新生成、重复执行和当前交付资源均保持正确。
+- [x] 版本：在 tests/asset-versioning.test.ts 连续运行 old/new，覆盖静态 import/export、动态 import、预加载、绝对路径与 HTML，修复 tools/version-xtab-assets.mjs；保留其他查询参数和片段，验证同版本重复执行不变。
+- [x] 验收：定向生成与统一版本更新；全量 321 项通过、2 项生产联调跳过，类型检查和生产构建通过；隔离目录完整运行 prepare-xtab 成功；记录 CHANGELOG，随最终交付本地提交。
 
 ## 执行发现
 

@@ -1,8 +1,8 @@
 // 精确匹配默认推广链接，保留站点本身和用户自行配置的其他地址。
 export const DEFAULT_SITE_LINKS = [
- ['https://dis.csqixiang.cn/unpo/jmitab.html', 'https://jimeng.jianying.com/'],
- ['https://www.apifox.cn/a1itabweb', 'https://www.apifox.cn/'],
- ['https://www.mindshow.fun/#/home?inviteCode=itab', 'https://www.mindshow.fun/#/home'],
+ ['https://dis.csqixiang.cn/unpo/jmxtab.html', 'https://jimeng.jianying.com/'],
+ ['https://www.apifox.cn/a1xtabweb', 'https://www.apifox.cn/'],
+ ['https://www.mindshow.fun/#/home?inviteCode=xtab', 'https://www.mindshow.fun/#/home'],
 ];
 
 /**
@@ -13,11 +13,11 @@ const OLD_BRAND = ['i', 'Tab'].join('');
 export function migrateBranding(snapshot) {
  const visit = items => {
   for (const item of items || []) {
-   if (item.src === '/itab/catalog/010.svg') item.src = '/icons/icon128.png';
-   if (item.name === OLD_BRAND + '新标签页' && /^https:\/\/(?:www\.)?itab\.link\/?$/.test(item.url || '')) {
+   if (item.src === '/xtab/catalog/010.svg') item.src = '/icons/icon128.png';
+   if (item.name === OLD_BRAND + '新标签页' && /^https:\/\/(?:www\.)?xtab\.link\/?$/.test(item.url || '')) {
     item.name = 'xTab 新标签页';item.url = 'https://www.ycwlsoft.com';
    }
-   if (item.name === OLD_BRAND + '新手引导' && item.url === 'itab://guide') item.name = '使用指南';
+   if (item.name === OLD_BRAND + '新手引导' && item.url === 'xtab://guide') item.name = '使用指南';
    for (const [from, to] of DEFAULT_SITE_LINKS) if (item.url === from) item.url = to;
    if (Array.isArray(item.children)) visit(item.children);
   }

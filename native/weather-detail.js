@@ -4,7 +4,7 @@ import {l as storage} from './globStorageState-Ci2MglOw.js';
 import {dialogApp} from './global-DJKr6lOz.js';
 import {getCityLookup} from './weatherApi-Cad9TOol.js';
 import {refreshWeather,weatherIsFresh} from './weather-controller.js';
-import {compactTemperature as temp,temperatureRange,recentWeatherCities} from './itab-weather-model.js';
+import {compactTemperature as temp,temperatureRange,recentWeatherCities} from './xtab-weather-model.js';
 import {I as Refresh} from './IconRefresh-ClBVKnVI.js';
 import {I as Search} from './IconSearch-Coz0_PzW.js';
 import {I as Close} from './IconX-DJVZ_F96.js';
@@ -21,7 +21,7 @@ register([Line,Grid,Canvas]);
 // 交付包导出的是 createVNode；对文本和子节点提供 h 的两参数重载。
 function h(type,props,children){return typeof props==='string'||typeof props==='number'||Array.isArray(props)?vnode(type,null,props):vnode(type,props,children?.__v_isVNode?[children]:children);}
 // 样式单独加载，独立应用页和桌面弹窗使用同一份实现。
-if(!document.querySelector('link[data-weather-detail]')){const link=document.createElement('link');link.rel='stylesheet';link.href='/itab/assets/xtab-weather.css';link.dataset.weatherDetail='';document.head.append(link);}
+if(!document.querySelector('link[data-weather-detail]')){const link=document.createElement('link');link.rel='stylesheet';link.href='/xtab/assets/xtab-weather.css';link.dataset.weatherDetail='';document.head.append(link);}
 const icon=(component,size=16)=>h(component,{size,'stroke-width':1.5,'aria-hidden':true});
 const image=(src,label,className='')=>h('img',{src:src||'/builtin/weather-icons/not-available.svg',alt:label||'',class:className});
 const show=(value,unit='')=>value==null||value==='—'?'—':`${value}${unit}`;

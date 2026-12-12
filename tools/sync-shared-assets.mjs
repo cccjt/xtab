@@ -8,9 +8,9 @@ import { patchWidgetErrors } from './patch-widget-errors.mjs'
 const copies = [
   ['native/asset-store.js', 'public/shared/asset-store.js'],
   ['native/builtin-runtime.js', 'public/builtin/runtime.js'],
-  ['native/network-policy.js', 'public/itab/network-policy.js'],
-  // 官网更新检查模块由版本接口动态导入，构建前同步到 itab 运行目录。
-  ['native/extension-update.js', 'public/itab/extension-update.js'],
+  ['native/network-policy.js', 'public/xtab/network-policy.js'],
+  // 官网更新检查模块由版本接口动态导入，构建前同步到 xtab 运行目录。
+  ['native/extension-update.js', 'public/xtab/extension-update.js'],
 ]
 
 await fs.mkdir('public/shared', { recursive: true })
@@ -44,10 +44,10 @@ function versionImports(text, version) {
 
 // bridge 的动态 import 必须与其余分块共用同一个版本参数，否则浏览器会执行两份模块，
 // 触发 customElements 重复注册。版本号沿用现有分块，避免整目录缓存键同时变化。
-const main = await fs.readFile('public/itab/chunks/main-Cup55hnY.js', 'utf8')
+const main = await fs.readFile('public/xtab/chunks/main-Cup55hnY.js', 'utf8')
 const version = /\.js\?v=([\w-]+)/.exec(main)?.[1] || 'mxd517yx'
 const bridge = await fs.readFile('native/bridge.js', 'utf8')
-await fs.writeFile('public/itab/bridge.js', versionImports(bridge, version))
+await fs.writeFile('public/xtab/bridge.js', versionImports(bridge, version))
 // 脚本宿主及沙箱一起交付；完整 Vue 构建只在脚本声明需要时加载。
 for (const name of [
   'script-model.js',
@@ -69,10 +69,10 @@ for (const name of [
   'builtin-migration.js',
 ]) {
   const source = await fs.readFile('native/' + name, 'utf8')
-  await fs.writeFile('public/itab/chunks/' + name, versionImports(source, version))
+  await fs.writeFile('public/xtab/chunks/' + name, versionImports(source, version))
 }
 for (const [source, target] of [
-  ['native/component-library.css', 'public/itab/component-library.css'],
+  ['native/component-library.css', 'public/xtab/component-library.css'],
   ['native/script-runner.html', 'public/sandbox/widget.html'],
   ['native/script-runner.js', 'public/sandbox/runner.js'],
   ['node_modules/vue/dist/vue.global.prod.js', 'public/sandbox/vue.global.prod.js'],
@@ -108,7 +108,7 @@ for (const [file, edits] of [
     ],
   ],
 ]) {
-  const filePath = 'public/itab/chunks/' + file
+  const filePath = 'public/xtab/chunks/' + file
   let source = await fs.readFile(filePath, 'utf8')
   for (const [before, after] of edits) {
     if (source.includes(after)) continue
@@ -117,7 +117,7 @@ for (const [file, edits] of [
   }
   await fs.writeFile(filePath, source)
 }
-await patchAddMenu('public/itab')
-await patchWallpaperMedia('public/itab', version)
-await patchWidgetErrors('public/itab', version)
+await patchAddMenu('public/xtab')
+await patchWallpaperMedia('public/xtab', version)
+await patchWidgetErrors('public/xtab', version)
 console.log(`已同步共享模块与脚本运行时（桌面版本 ${version}）`)

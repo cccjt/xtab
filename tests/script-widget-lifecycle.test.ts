@@ -85,7 +85,7 @@ it('真实 Vue 调用约定下挂载预览并提供调试接口', () => {
 it('桌面实际 Vue 克隆脚本根节点时保留独立离场钩子和清理等待', async () => {
   // 使用扩展交付的 Vue，覆盖透传属性导致 cloneVNode 克隆 transition 的真实路径。
   const context = vm.createContext({ console })
-  const vendor = fs.readFileSync('public/itab/chunks/vendor-vue-QiEyXJYV.js', 'utf8')
+  const vendor = fs.readFileSync('public/xtab/chunks/vendor-vue-QiEyXJYV.js', 'utf8')
   vm.runInContext(vendor.slice(0, vendor.lastIndexOf('export{')) + ';globalThis.api={cloneVNode:ao,h:lo};', context)
   const w = widget(),
     node = context.api.h('section')

@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 
 /** 只同步“时间与搜索框”骨架；完整配置由服务端下发，构建产物不再内置默认桌面。 */
-export async function syncDefaults(target = 'public/itab') {
+export async function syncDefaults(target = 'public/xtab') {
   const defaults = JSON.parse(await fs.readFile('src/bootstrap-defaults.json', 'utf8'))
   // 原版重置入口优先使用宿主传入的服务端默认配置，没有配置时才退回骨架。
   await fs.writeFile(

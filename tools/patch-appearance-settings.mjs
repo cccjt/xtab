@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 
 /** 合并桌面外观入口，并把壁纸页的主题外观拆到桌面外观页首位；重复运行保持幂等。 */
-export async function patchAppearanceSettings(target = 'public/itab') {
+export async function patchAppearanceSettings(target = 'public/xtab') {
   const file = path.join(target, 'chunks/index-Bx-SdUO7.js')
   let code = await fs.readFile(file, 'utf8')
   if (!code.includes('import("./appearance-settings.js")')) {
@@ -72,8 +72,8 @@ export async function patchAppearanceSettings(target = 'public/itab') {
   await fs.copyFile('native/appearance-settings.css', path.join(target, 'appearance-settings.css'))
   const entry = path.join(target, 'index.html')
   let html = await fs.readFile(entry, 'utf8')
-  if (!html.includes('/itab/appearance-settings.css'))
-    html = html.replace('</head>', '<link rel="stylesheet" href="/itab/appearance-settings.css">\n  </head>')
+  if (!html.includes('/xtab/appearance-settings.css'))
+    html = html.replace('</head>', '<link rel="stylesheet" href="/xtab/appearance-settings.css">\n  </head>')
   await fs.writeFile(entry, html)
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve('tools/patch-appearance-settings.mjs'))

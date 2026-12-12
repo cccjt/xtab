@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 
 /** 将共享媒体加载逻辑接入实际桌面分块；精确替换且可重复执行。 */
-export async function patchWallpaperMedia(target = 'public/itab', version = 'v1118') {
+export async function patchWallpaperMedia(target = 'public/xtab', version = 'v1118') {
   const mainPath = path.join(target, 'chunks/main-Cup55hnY.js')
   const indexPath = path.join(target, 'chunks/index-CnFXHz1c.js')
   let main = await fs.readFile(mainPath, 'utf8')
@@ -10,7 +10,7 @@ export async function patchWallpaperMedia(target = 'public/itab', version = 'v11
   // 切换视频时检查视频首帧；封面仅负责静态展示和配色提取。
   if (!main.includes('preloadWallpaper(o).then')) {
     const start = main.indexOf('const an=')
-    const end = main.indexOf(';customElements.define("itab-wallpaper"', start)
+    const end = main.indexOf(';customElements.define("xtab-wallpaper"', start)
     if (start < 0 || end < 0) throw Error('找不到桌面壁纸应用函数')
     let apply = main.slice(start, end)
     const replacements = [

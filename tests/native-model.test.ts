@@ -1,6 +1,14 @@
 import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
-import { createDesktop, setDefaultDesktop, validateDesktop, migrateLegacy, portableDesktop } from '../src/native-model'
+import {
+  createDesktop,
+  setDefaultDesktop,
+  validateDesktop,
+  migrateLegacy,
+  portableDesktop,
+  legacyKey,
+  LEGACY_NOTES_META,
+} from '../src/native-model'
 import { legacyDesktop } from './fixtures/legacy'
 
 /** 服务端默认桌面资源放在后端仓库；测试直接从该文件读取，不再维护第二份内置副本。 */
@@ -33,6 +41,23 @@ describe('原版结构与账号边界', () => {
     setDefaultDesktop(validateDesktop(remoteDefault))
     expect(validateDesktop(createDesktop())).toEqual(remoteDefault)
     setDefaultDesktop(validateDesktop(JSON.parse(fs.readFileSync('src/bootstrap-defaults.json', 'utf8'))))
+  })
+  it('旧版城市键与便签元数据标识升级到新键，且不覆盖已有新值', () => {
+    const legacyCity = legacyKey('-city')
+    const d = createDesktop()
+    d.storage[legacyCity] = 'cd'
+    d.notes.push({ id: LEGACY_NOTES_META, _meta: 'sync', since: 1 })
+    const next = validateDesktop(d)
+    expect(next.storage['xtab-city']).toBe('cd')
+    expect(next.storage).not.toHaveProperty(legacyCity)
+    const meta = next.notes.find((n) => n && typeof n === 'object' && !Array.isArray(n) && n._meta === 'sync') as
+      { id?: string } | undefined
+    expect(meta?.id).toBe('__xtabNotesMeta__')
+    const both = createDesktop()
+    both.storage[legacyCity] = 'old'
+    both.storage['xtab-city'] = 'new'
+    expect(validateDesktop(both).storage['xtab-city']).toBe('new')
+    expect(validateDesktop(both).storage).not.toHaveProperty(legacyCity)
   })
   it('拒绝凭据混入组件配置', () => {
     const d = createDesktop()
@@ -118,14 +143,14 @@ describe('原版结构与账号边界', () => {
 
 it('构建产物不再内置默认桌面、组件目录和壁纸快照', async () => {
   const { readFile, access } = await import('node:fs/promises')
-  for (const file of ['public/itab/defaults.json', 'public/itab/data/wallhaven.json']) await expect(access(file)).rejects.toBeTruthy()
-  const module = await readFile('public/itab/chunks/native-defaults.js', 'utf8')
+  for (const file of ['public/xtab/defaults.json', 'public/xtab/data/wallhaven.json']) await expect(access(file)).rejects.toBeTruthy()
+  const module = await readFile('public/xtab/chunks/native-defaults.js', 'utf8')
   expect(module).toContain('globalThis.__XTAB_DEFAULTS')
   // Windows 检出可能使用 CRLF，资源内容校验不依赖行尾格式。
   expect(JSON.parse(module.replace(/^const fallback=/, '').split(/;\r?\nexport default/)[0])).toEqual(
     JSON.parse(await readFile('src/bootstrap-defaults.json', 'utf8')),
   )
-  const storageModule = await readFile('public/itab/chunks/globStorageState-Ci2MglOw.js', 'utf8')
+  const storageModule = await readFile('public/xtab/chunks/globStorageState-Ci2MglOw.js', 'utf8')
   const base = JSON.parse(storageModule.split('},h=')[1].split(',d=Object.freeze')[0])
   expect(base.navConfig).toBeUndefined()
   const skeleton = JSON.parse(await readFile('src/bootstrap-defaults.json', 'utf8'))

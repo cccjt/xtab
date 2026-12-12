@@ -49,7 +49,7 @@ export async function patchAccountSettings(target) {
   await fs.copyFile('native/account-settings.css', path.join(target, 'account-settings.css'))
   const entry = path.join(target, 'index.html')
   let html = await fs.readFile(entry, 'utf8')
-  if (!html.includes('/itab/account-settings.css'))
-    html = html.replace('</head>', '<link rel="stylesheet" href="/itab/account-settings.css">\n  </head>')
+  if (!html.includes('/xtab/account-settings.css'))
+    html = html.replace('</head>', '<link rel="stylesheet" href="/xtab/account-settings.css">\n  </head>')
   await fs.writeFile(entry, html)
 }

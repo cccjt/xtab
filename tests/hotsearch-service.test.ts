@@ -4,7 +4,7 @@ import vm from 'node:vm'
 import os from 'node:os'
 import path from 'node:path'
 // @ts-expect-error 交付资源补丁是原生 JavaScript 模块
-import { patchItabTopsearch } from '../tools/patch-itab-topsearch.mjs'
+import { patchXtabTopsearch } from '../tools/patch-xtab-topsearch.mjs'
 import { nativeWidgetRoute } from '../src/native-widget-service'
 
 it('热搜路由只转发榜单标识与数量，不接受上游网址', () => {
@@ -77,13 +77,13 @@ it('资源补丁重复运行保持一致，不叠加状态属性或重新接回�
     fs.mkdirSync(path.join(dir, 'chunks'))
     fs.mkdirSync(path.join(dir, 'assets'))
     const cssName = 'assets/index-CpuhuQ1K.css'
-    fs.copyFileSync('public/itab/' + cssName, path.join(dir, cssName))
+    fs.copyFileSync('public/xtab/' + cssName, path.join(dir, cssName))
     const names = ['icon-Bd_tbDna.js', 'index-BAzQNMi2.js']
-    for (const name of names) fs.copyFileSync('public/itab/chunks/' + name, path.join(dir, 'chunks', name))
-    await patchItabTopsearch(dir)
+    for (const name of names) fs.copyFileSync('public/xtab/chunks/' + name, path.join(dir, 'chunks', name))
+    await patchXtabTopsearch(dir)
     const once = names.map((name) => fs.readFileSync(path.join(dir, 'chunks', name), 'utf8'))
     const css = fs.readFileSync(path.join(dir, cssName), 'utf8')
-    await patchItabTopsearch(dir)
+    await patchXtabTopsearch(dir)
     expect(names.map((name) => fs.readFileSync(path.join(dir, 'chunks', name), 'utf8'))).toEqual(once)
     expect(once[0]).not.toContain('_.get("hotSearch")')
     expect(once[1]).not.toContain('searchTopCategory')

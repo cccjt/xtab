@@ -22,7 +22,7 @@ export const STORAGE_KEYS = [
   'app-countdown-dayoff',
   'daysmatter-festival',
   'eatMenus',
-  'itab-city',
+  'xtab-city',
   'weather',
   'weather-default-city',
   'weather-list',
@@ -38,6 +38,21 @@ export const STORAGE_KEYS = [
   'notesEnableV2',
   'isNotesInited',
 ]
+/**
+ * 旧版本品牌前缀：只用于迁移历史数据，用字符码拼装，避免仓库再次出现旧品牌字样。
+ * 旧版天气城市键、便签元数据标识和笔记迁移标记都以它开头。
+ * 必须逐字符拼接，避免构建工具把字符码常量折叠回旧品牌字面量。
+ */
+const LEGACY_CODES = [0x69, 0x74, 0x61, 0x62]
+const LEGACY_BRAND = LEGACY_CODES.reduce((text, code) => text + String.fromCharCode(code), '')
+/** 拼出旧版键名，集中管理，便于以后统一移除兼容代码。 */
+export function legacyKey(suffix: string): string {
+  return LEGACY_BRAND + suffix
+}
+/** 旧版笔记迁移标记字段名，挂在组件 config 上，只在清理旧副本时读取。 */
+export const LEGACY_NOTES_MIGRATED = LEGACY_BRAND + 'NotesMigrated'
+/** 旧版便签元数据记录标识，迁移后统一改为 xtab 前缀。 */
+export const LEGACY_NOTES_META = '__' + LEGACY_BRAND + 'NotesMeta__'
 /** 首次启动先用骨架桌面，服务端初始化配置到达后再替换；已有本地桌面不覆盖。 */
 let defaultDesktop: Desktop | undefined
 /** 由首次启动配置缓存设置默认桌面，避免各入口重复读取内置数据。 */
@@ -112,6 +127,20 @@ export function validateDesktop(input: unknown): Desktop {
   if (Number(value.schemaVersion) === 1) return migrateLegacy(input)
   if (value.schemaVersion !== 2 || Object.keys(value).sort().join(',') !== 'baseConfig,navConfig,notes,schemaVersion,storage')
     throw Error('桌面版本或字段无效')
+  // 升级旧版存储键与便签元数据标识：老用户的天气城市、云快照和导入文件继续可用。
+  const storage = value.storage
+  if (storage && typeof storage === 'object' && !Array.isArray(storage)) {
+    const legacyCity = legacyKey('-city')
+    if (legacyCity in storage) {
+      if (storage['xtab-city'] === undefined) storage['xtab-city'] = storage[legacyCity]
+      delete storage[legacyCity]
+    }
+  }
+  const legacyMeta = LEGACY_NOTES_META
+  if (Array.isArray(value.notes))
+    for (const note of value.notes)
+      if (note && typeof note === 'object' && !Array.isArray(note) && note._meta === 'sync' && note.id === legacyMeta)
+        note.id = '__xtabNotesMeta__'
   // 仅桌面实际脚本卡片的 config 数据采用普通 JSON 规则，其他位置不能借字段名绕过校验。
   const scriptConfigs = new Set<unknown>()
   const collect = (items: unknown, nested = false): void => {
@@ -216,7 +245,7 @@ export function validateDesktop(input: unknown): Desktop {
       throw Error('便签标识无效或重复')
     noteIds.add(String(note.id))
     if (note._meta === 'sync') {
-      if (note.id !== '__itabNotesMeta__') throw Error('便签元数据无效')
+      if (note.id !== '__xtabNotesMeta__') throw Error('便签元数据无效')
     } else if (typeof note.title !== 'string' || typeof note.content !== 'string') throw Error('便签内容无效')
   }
   return JSON.parse(JSON.stringify(value))

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 
 // 执行实际拖动类，验证注册范围及跨分组生命周期，不依赖业务账号和桌面数据。
 function setup(options: any = {}) {
-  const code = readFileSync('public/itab/chunks/draggable-BlkQp43N.js', 'utf8')
+  const code = readFileSync('public/xtab/chunks/draggable-BlkQp43N.js', 'utf8')
   const registrations: any[] = []
   const interact = (target: any) => {
     const instance: any = {
@@ -78,7 +78,7 @@ it('桌面滚动容器的空白区域也能接收文件夹拖出的图标', () =
   expect(registrations.find((item) => item.drop).target).toBe(dropRoot)
 })
 it('文件夹成功拖出先保存再关闭，内部排序则保持弹窗', () => {
-  const source = readFileSync('public/itab/chunks/IconFolderDialog-rauPB0f1.js', 'utf8')
+  const source = readFileSync('public/xtab/chunks/IconFolderDialog-rauPB0f1.js', 'utf8')
   const handler = source.split('.on("dragend",')[1].split(').on("makefolder"')[0]
   const calls: string[] = [],
     state = { dragging: true }
@@ -124,19 +124,19 @@ it('销毁分组时同时清理拖动与放置实例', () => {
   expect(state.interactions.home).toBeUndefined()
 })
 it('已有文件夹接收独立尺寸图标与组件，不接收自身、文件夹或系统添加入口', () => {
-  const source = readFileSync('public/itab/chunks/main-Cup55hnY.js', 'utf8')
+  const source = readFileSync('public/xtab/chunks/main-Cup55hnY.js', 'utf8')
   const items: any = {
     folder: { id: 'folder', type: 'folder', children: [] },
     large: { id: 'large', type: 'icon', size: '2x3' },
     widget: { id: 'widget', type: 'component', component: 'xtabBuiltin' },
-    add: { id: 'add', type: 'icon', url: 'itab://add' },
+    add: { id: 'add', type: 'icon', url: 'xtab://add' },
     other: { id: 'other', type: 'folder' },
   }
   const can = vm.runInNewContext('(' + source.slice(source.indexOf('function Kn('), source.indexOf('function Hn(')) + ')', {
     u: (id: string) => items[id],
     De: { visible: false },
     _: () => ({ value: [] }),
-    Bn: (item: any) => item.url === 'itab://add',
+    Bn: (item: any) => item.url === 'xtab://add',
   })
   expect(can('large', 'folder')).toBe(true)
   expect(can('widget', 'folder')).toBe(true)
@@ -163,7 +163,7 @@ it('拖进已有文件夹中央即可进入合并状态，无需继续移动触�
   expect(grid.stepMergeIntent({ belowEl: target, belowId: 'folder' }, 199, 100).action).not.toBe('startMerge')
 })
 it('排序先读完全部位置再启动动画，取消上次动画不丢失当前视觉位置', () => {
-  const source = readFileSync('public/itab/chunks/globStorageState-Ci2MglOw.js', 'utf8')
+  const source = readFileSync('public/xtab/chunks/globStorageState-Ci2MglOw.js', 'utf8')
   const start = source.search(/class O\s*\{/)
   const Animator = vm.runInNewContext(source.slice(start, source.indexOf('function _(', start)) + ';O', {
     i: (obj: any, key: string, value: any) => (obj[key] = value),

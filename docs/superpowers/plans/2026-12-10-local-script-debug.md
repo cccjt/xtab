@@ -37,7 +37,7 @@ Interfaces: 预览新增 debug/onDebug 回调；编辑器调用 createDebugSessi
 
 ## Task 3: 交付验证
 
-Files: tools/sync-shared-assets.mjs, tools/prepare-itab.mjs, public/manifest.json, public/itab/index.html, docs/custom-script-development.md.
+Files: tools/sync-shared-assets.mjs, tools/prepare-xtab.mjs, public/manifest.json, public/xtab/index.html, docs/custom-script-development.md.
 - [x] 同步新增模块及回环连接 CSP；提供独立调试协议链接和参考服务。
 - [x] 运行全量 Vitest、vue-tsc、ESLint、Vite 构建、双浏览器打包及真实浏览器联调。
 - [x] 完成一次独立代码审查，处理重要问题；更新 CHANGELOG 并本地提交。

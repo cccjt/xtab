@@ -51,8 +51,8 @@ it('续期失败显示本地静态壁纸，不再把过期封面与视频交给�
   await expect(vm.runInContext('renewWallpaper(snapshot)', context)).resolves.toBeUndefined()
   expect((context.snapshot as { baseConfig: { wallpaper: unknown } }).baseConfig.wallpaper).toMatchObject({
     type: 1,
-    src: '/itab/assets/startup-wallpaper.svg',
-    thumb: '/itab/assets/startup-wallpaper.svg',
+    src: '/xtab/assets/startup-wallpaper.svg',
+    thumb: '/xtab/assets/startup-wallpaper.svg',
   })
 })
 
@@ -63,7 +63,7 @@ it('兜底只影响显示，捕获其他编辑时保留原壁纸，用户选新�
   await vm.runInContext('renewWallpaper(snapshot)', context)
   const saved = vm.runInContext('restoreWallpaper(snapshot)', context)
   expect(saved).toEqual(original)
-  expect((context.snapshot as typeof original).baseConfig.wallpaper.src).toBe('/itab/assets/startup-wallpaper.svg')
+  expect((context.snapshot as typeof original).baseConfig.wallpaper.src).toBe('/xtab/assets/startup-wallpaper.svg')
   ;(context.snapshot as typeof original).baseConfig.wallpaper.src = 'https://www.bing.com/new.jpg'
   expect(vm.runInContext('restoreWallpaper(snapshot)', context)).toBe(context.snapshot)
 })
@@ -77,7 +77,7 @@ it('续期返回空数据时也使用本地壁纸，且保留用户调整的遮�
     src: url('media', '?e=1'),
     mask: 0.4,
   })
-  expect((context.snapshot as ReturnType<typeof snapshot>).baseConfig.wallpaper.src).toBe('/itab/assets/startup-wallpaper.svg')
+  expect((context.snapshot as ReturnType<typeof snapshot>).baseConfig.wallpaper.src).toBe('/xtab/assets/startup-wallpaper.svg')
 })
 
 it('真实桌面捕获发送原壁纸选择，不把临时兜底保存到宿主', async () => {

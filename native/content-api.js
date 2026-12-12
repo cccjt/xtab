@@ -7,10 +7,10 @@ const componentCatalog=Array.isArray(globalThis.__XTAB_CATALOG)?globalThis.__XTA
 const widgets=legacyWidgets.map(id=>componentCatalog.find(item=>item.id===id)).filter(Boolean).map(item=>({component:item.id,name:item.name,type:'component',size:item.size||'2x2',_id:item.id,description:item.description||'本地组件',downloadCount:0}));
 const hotResponses=new Map(),hotPending=new Map();
 const extension=!!globalThis.chrome?.runtime?.id;
-const wallpaperIcon='/itab/setting/icon_wallpaper.svg';
+const wallpaperIcon='/xtab/setting/icon_wallpaper.svg';
 const commonsCategories=[{name:'精选',id:''},{name:'自然',id:'nature'},{name:'城市',id:'city'},{name:'太空',id:'space'},{name:'动物',id:'animal'},{name:'极简',id:'minimal'}];
 const commonsCache=new Map();
-const wallpaperCategories=[{name:'精选合集',source:'mixed',icon:'/itab/setting/icon-wallpaper-mixed.svg'},{name:'开源图库',source:'commons',icon:'/itab/setting/icon-wallpaper-commons.svg'},{name:'摄影图库',source:'picsum',icon:'/itab/setting/icon-wallpaper-picsum.svg'},{name:'必应壁纸',source:'bing',icon:'/itab/setting/icon-wallpaper-bing.svg'},{name:'官方壁纸',source:'video',type:'2',icon:'/itab/setting/icon-wallpaper-video.svg'},{name:'Wallhaven',source:'wallhaven',icon:'/itab/setting/icon-wallpaper-wallhaven.svg'}];
+const wallpaperCategories=[{name:'精选合集',source:'mixed',icon:'/xtab/setting/icon-wallpaper-mixed.svg'},{name:'开源图库',source:'commons',icon:'/xtab/setting/icon-wallpaper-commons.svg'},{name:'摄影图库',source:'picsum',icon:'/xtab/setting/icon-wallpaper-picsum.svg'},{name:'必应壁纸',source:'bing',icon:'/xtab/setting/icon-wallpaper-bing.svg'},{name:'官方壁纸',source:'video',type:'2',icon:'/xtab/setting/icon-wallpaper-video.svg'},{name:'Wallhaven',source:'wallhaven',icon:'/xtab/setting/icon-wallpaper-wallhaven.svg'}];
 const wallhavenCategories=[{label:'热门',id:''},{label:'4K',id:'4k'},{label:'风景',id:'landscape'},{label:'自然',id:'nature'},{label:'日漫',id:'anime'},{label:'极简',id:'minimal'},{label:'图案',id:'pattern'},{label:'Cosplay',id:'cosplay'}];
 /** 数值热度统一换算为一位小数的万，缺失值保持空白，非数值标签保留原意。 */
 function formatHotValue(value){
@@ -176,7 +176,7 @@ async function local(path,options={}){
  const query=options.params||{};
  if(path==='/api/getLocation')return {status:1,data:null};
  if(path==='/yiyan/random')return {data:{hitokoto:'把每一天，过成自己喜欢的样子。',from:'本地短句'}};
- if(path==='/itab/todayMovie')return {data:{mov_title:'电影服务未接入',mov_rating:'',mov_text:'',bgColor:'18334d'}};
+ if(path==='/xtab/todayMovie')return {data:{mov_title:'电影服务未接入',mov_rating:'',mov_text:'',bgColor:'18334d'}};
  if(path==='/website/list')return page(sites.filter(item=>!(query.keyword||query.name)||item.name.includes(query.keyword||query.name)),query);
  if(path==='/website/info')return {data:sites.find(item=>{try{return new URL(item.url).hostname===new URL(query.url).hostname;}catch{return false;}})||{type:0,icon:[]}};
  if(path==='/api/top/category'||path==='/api/top/list'){

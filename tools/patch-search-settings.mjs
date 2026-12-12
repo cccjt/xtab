@@ -6,7 +6,7 @@ import path from 'node:path'
  * 这两个在线能力在自建后端下都没有可用接口：翻译依赖原版 /translate/*，
  * 全站覆盖搜索已在 overlay 适配层停用；保留设置只会让用户误以为可以开启。
  */
-export async function patchSearchSettings(target = 'public/itab') {
+export async function patchSearchSettings(target = 'public/xtab') {
   const settings = path.join(target, 'chunks/search-CVdFS_gd.js')
   let code = await fs.readFile(settings, 'utf8')
   // 搜索设置只保留“显示搜索栏/尺寸/搜索历史”，移除关闭翻译、全局页签搜索与默认翻译。
@@ -75,15 +75,15 @@ export async function patchSearchSettings(target = 'public/itab') {
   // 搜索引擎图标改为本地资源；缺失时回退到通用图标，避免出现破图。
   const picker = path.join(target, 'chunks/SearchEnginePicker-KGlHNtGr.js')
   let pickerCode = await fs.readFile(picker, 'utf8')
-  if (pickerCode.includes('itab/search/')) {
-    pickerCode = pickerCode.split('${y(o)}itab/search/').join('${y(o)}search/')
+  if (pickerCode.includes('xtab/search/')) {
+    pickerCode = pickerCode.split('${y(o)}xtab/search/').join('${y(o)}search/')
     pickerCode = pickerCode.replace(
       'src:y(r)(e).icon||`${y(o)}search/${e.key}.svg`}',
-      'src:y(r)(e).icon||`${y(o)}search/${e.key}.svg`,onError:e=>{e.target.onerror=null,e.target.src="/itab/search/custom.svg"}}',
+      'src:y(r)(e).icon||`${y(o)}search/${e.key}.svg`,onError:e=>{e.target.onerror=null,e.target.src="/xtab/search/custom.svg"}}',
     )
     pickerCode = pickerCode.replace(
       'src:`${y(o)}search/custom.svg`}',
-      'src:`${y(o)}search/custom.svg`,onError:e=>{e.target.onerror=null,e.target.src="/itab/search/custom.svg"}}',
+      'src:`${y(o)}search/custom.svg`,onError:e=>{e.target.onerror=null,e.target.src="/xtab/search/custom.svg"}}',
     )
     await fs.writeFile(picker, pickerCode)
   }

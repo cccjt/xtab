@@ -50,11 +50,11 @@ it('非 MP4 视频仍被拒绝，错误文案包含图片与 MP4', async () => {
 })
 
 it('交付的壁纸库接受 MP4，并按 type 标记云端视频', () => {
-  const index = fs.readFileSync('public/itab/chunks/index-CnFXHz1c.js', 'utf8')
+  const index = fs.readFileSync('public/xtab/chunks/index-CnFXHz1c.js', 'utf8')
   expect(index).toContain('video/mp4')
   expect(index).toContain('const file=video?raw:')
   expect(index).toContain('2==E(a).wallpaper.type')
 
-  const localVideo = fs.readFileSync('public/itab/chunks/localVideo-DdtOwsjc.js', 'utf8')
+  const localVideo = fs.readFileSync('public/xtab/chunks/localVideo-DdtOwsjc.js', 'utf8')
   expect(localVideo).toContain('kind:Number(t.type)===2?"video":"image"')
 })
