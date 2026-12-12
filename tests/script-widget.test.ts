@@ -112,9 +112,7 @@ it('初始数据先复制成普通 JSON 再交给沙箱，桌面响应式代理�
   expect(() => structuredClone(initialData)).not.toThrow()
   expect(() => structuredClone(reactive)).toThrow()
   // 初始化消息必须使用复制后的数据，不能把桌面代理直接发给沙箱。
-  expect(fs.readFileSync('native/script-widget.js', 'utf8')).toContain(
-    'initialData:jsonValue(props.data.config.scriptData||{})',
-  )
+  expect(fs.readFileSync('native/script-widget.js', 'utf8')).toContain('initialData:jsonValue(props.data.config.scriptData||{})')
 })
 
 it('沙箱维持独立来源，不允许直接访问扩展权限', () => {
