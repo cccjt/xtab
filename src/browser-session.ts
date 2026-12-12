@@ -3,6 +3,8 @@ import { readStore, writeStore, removeStore } from './storage'
 
 const ORIGIN = 'https://api.ycwlsoft.com'
 const COOKIE = '__Host-xtab-browser-v1'
+/** Cookie 有效期与后端记录保持一致，取 Chrome 允许的上限并在每次检查时滑动续期。 */
+const COOKIE_MAX_AGE = 400 * 86400
 const LINK = 'browserSession'
 const OUTBOX = 'browserLogout'
 export interface BrowserSessionState {
@@ -76,7 +78,8 @@ async function call(action: 'status' | 'bind' | 'logout', body: object = {}, tok
   if (!response.ok || result.code !== 200)
     throw new ApiError(result.message || '浏览器会话暂不可用', response.ok ? result.code : response.status)
   const state = validate(result.data)
-  if (extension && (action === 'bind' || action === 'logout') && state.browserKey) {
+  // 每次拿到浏览器标识都重写一次 Cookie：有效期跟着服务端记录一起滑动续期（网页端由 Set-Cookie 续期）
+  if (extension && state.browserKey) {
     const saved = await chrome.cookies.set({
       url: ORIGIN + '/',
       name: COOKIE,
@@ -85,7 +88,7 @@ async function call(action: 'status' | 'bind' | 'logout', body: object = {}, tok
       secure: true,
       httpOnly: true,
       sameSite: 'lax',
-      expirationDate: Date.now() / 1000 + 30 * 86400,
+      expirationDate: Date.now() / 1000 + COOKIE_MAX_AGE,
     })
     if (!saved) throw Error('浏览器会话保存失败，请检查扩展 Cookie 权限')
   }

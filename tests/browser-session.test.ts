@@ -41,13 +41,17 @@ it('网页通过专用 Cookie 接续登录，不向普通接口自动附加 Cook
 it('扩展从当前浏览器 Cookie 读取标识，忽略存储里复制来的其他浏览器标识', async () => {
   store.set('browserSession', { browserKey: 'b'.repeat(64), revision: 'foreign', linked: true })
   const get = vi.fn().mockResolvedValue({ value: browserKey })
-  vi.stubGlobal('chrome', { runtime: { id: 'extension' }, cookies: { get, set: vi.fn() } })
+  const set = vi.fn().mockResolvedValue({ value: browserKey })
+  vi.stubGlobal('chrome', { runtime: { id: 'extension' }, cookies: { get, set } })
   const fetcher = vi.fn().mockResolvedValue(response(current()))
   vi.stubGlobal('fetch', fetcher)
   const { checkBrowserSession } = await import('../src/browser-session')
   await checkBrowserSession(null)
   expect(get).toHaveBeenCalledWith({ url: 'https://api.ycwlsoft.com/', name: '__Host-xtab-browser-v1' })
   expect(fetcher.mock.calls[0][1]).toMatchObject({ credentials: 'omit', headers: { 'X-XTab-Browser': browserKey } })
+  // 每次检查都重写 Cookie：有效期跟着服务端记录一起滑动续期
+  expect(set).toHaveBeenCalledWith(expect.objectContaining({ name: '__Host-xtab-browser-v1', value: browserKey }))
+  expect(set.mock.calls[0][0].expirationDate).toBeGreaterThan(Date.now() / 1000 + 399 * 86400)
 })
 
 it('扩展先登录会写入网页可使用的 host-only HttpOnly Cookie', async () => {

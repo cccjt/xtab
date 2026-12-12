@@ -16,9 +16,9 @@
 
 后端 `/xtab/auth/browser/status`、`/bind`、`/logout` 均为 JSON POST，需要 `X-XTab-Browser-Request: 1`，响应禁止缓存。
 
-浏览器凭证为后端生成的 256 位随机值，存于 api 主机的 `__Host-xtab-browser-v1` Cookie：Secure、HttpOnly、SameSite=Lax、Path=/、无 Domain、30 天。网页使用专用请求的 credentials=include；普通 API 保持 Bearer 与 credentials=omit。扩展经 cookies API 读取实际 Cookie，通过 `X-XTab-Browser` 仅发送至固定 API 主机，不使用本地存储里复制来的浏览器标识认证。
+浏览器凭证为后端生成的 256 位随机值，存于 api 主机的 `__Host-xtab-browser-v1` Cookie：Secure、HttpOnly、SameSite=Lax、Path=/、无 Domain、400 天（Chrome 允许的上限），每次 `status` 滑动续期。网页使用专用请求的 credentials=include；普通 API 保持 Bearer 与 credentials=omit。扩展经 cookies API 读取实际 Cookie，通过 `X-XTab-Browser` 仅发送至固定 API 主机，不使用本地存储里复制来的浏览器标识认证。
 
-Redis 保存凭证对应的版本、独立 token 或退出记录，所有写入原子设置 30 天 TTL。bind 必须先验证 Bearer；显式登录生成 isShare=false 的 Sa-Token，旧版首次迁移不覆盖已有记录。logout 对浏览器标识和观察版本执行 CAS，仅注销命中的 token。status 对真实账号重新验证，服务故障不返回伪退出。
+Redis 保存凭证对应的版本、独立 token 或退出记录，所有写入原子设置 400 天 TTL；`status` 命中有效会话时同时刷新记录 TTL 与 Set-Cookie。bind 必须先验证 Bearer；显式登录生成 isShare=false、`timeout=-1`（永久）的 Sa-Token，同一浏览器已有该账号有效 token 时直接复用，换票用的账号 token 在 bind 成功后作废；超级管理员仍按全局 7 天签发。旧版首次迁移不覆盖已有记录。logout 对浏览器标识和观察版本执行 CAS，仅注销命中的 token。status 对真实账号重新验证，服务故障不返回伪退出。
 
 ## 发布与验证
 
