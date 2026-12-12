@@ -38,11 +38,11 @@ let timer: ReturnType<typeof setInterval> | undefined, fontLink: HTMLLinkElement
 onMounted(() => {
   timer = setInterval(() => (now.value = new Date()), 1000)
   window.addEventListener('resize', measure)
-  // 原版时钟与标题使用包内 HarmonyOS_Sans，样式表随桌面一起注入，保证字体度量一致。
+  // 原版时钟与标题使用 HarmonyOS_Sans，字体从自有资源副本加载，保证字体度量一致。
   if (!document.querySelector('link[data-own-fonts]')) {
     fontLink = document.createElement('link')
     fontLink.rel = 'stylesheet'
-    fontLink.href = '/xtab/webfont/index.css'
+    fontLink.href = '/media/webfont/index.css'
     fontLink.dataset.ownFonts = '1'
     document.head.appendChild(fontLink)
   }

@@ -73,10 +73,12 @@ function numberOf(value: Json | undefined, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback
 }
 
-/** 历史数据仍可能带旧资源根路径，渲染前统一换到新目录，避免整页 404。 */
+/** 历史数据仍可能带旧资源根路径，渲染前统一换到新目录，并指向自有资源副本。 */
 function assetPath(value: string): string {
-  const root = legacyResourceRoot()
-  return value.startsWith(root) ? '/xtab/' + value.slice(root.length) : value
+  const legacy = legacyResourceRoot()
+  const migrated = value.startsWith(legacy) ? '/xtab/' + value.slice(legacy.length) : value
+  // 自研运行时只读 public/media 下的资源副本，后续替换素材不影响参考包目录。
+  return migrated.startsWith('/xtab/') ? '/media/' + migrated.slice('/xtab/'.length) : migrated
 }
 
 /** 把原版条目转成渲染模型；缺少标识或名称的条目视为坏数据并跳过。 */

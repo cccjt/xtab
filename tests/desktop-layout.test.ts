@@ -101,10 +101,10 @@ describe('自研桌面渲染模型', () => {
     expect(dateText(date)).toBe('12 月 12 日 星期六')
   })
 
-  it('壁纸地址原样返回，遮罩强度限制在 0~1', () => {
+  it('壁纸地址指向自有资源副本，遮罩强度限制在 0~1', () => {
     const desktop = createDesktop()
     desktop.baseConfig.wallpaper = { src: '/xtab/assets/startup-wallpaper.svg', mask: 8 }
-    expect(wallpaperSource(desktop)).toBe('/xtab/assets/startup-wallpaper.svg')
+    expect(wallpaperSource(desktop)).toBe('/media/assets/startup-wallpaper.svg')
     expect(wallpaperMask(desktop)).toBe(1)
     desktop.baseConfig.wallpaper = { src: '', mask: -3 }
     expect(wallpaperSource(desktop)).toBe('')
@@ -114,11 +114,13 @@ describe('自研桌面渲染模型', () => {
     expect(wallpaperMask(desktop)).toBe(0)
   })
 
-  it('渲染前把历史资源根路径归一到新目录', () => {
+  it('渲染前把历史资源根路径归一到自有资源副本', () => {
     const desktop = createDesktop()
     desktop.baseConfig.wallpaper = { src: legacyResourceRoot() + 'catalog/000.webp', mask: 0 }
-    expect(wallpaperSource(desktop)).toBe('/xtab/catalog/000.webp')
+    expect(wallpaperSource(desktop)).toBe('/media/catalog/000.webp')
     const entry = readEntry({ id: 'i1', name: '淘宝', type: 'icon', src: legacyResourceRoot() + 'catalog/005.svg' })
-    expect(entry?.src).toBe('/xtab/catalog/005.svg')
+    expect(entry?.src).toBe('/media/catalog/005.svg')
+    // 外部地址与 blob 不参与替换。
+    expect(readEntry({ id: 'i2', name: 'A', type: 'icon', src: 'https://example.com/a.png' })?.src).toBe('https://example.com/a.png')
   })
 })
