@@ -27,6 +27,11 @@
   user-select: none;
 }
 /* 分组弹层依赖的原版 preflight 与间距工具，避免浏览器 h5 默认外边距。 */
+.own-desktop .app-group-popover.el-popper.is-light {
+  /* 原版 Element 主题覆盖：透明边框与 10px 圆角，不使用默认浅灰描边。 */
+  border-color: transparent;
+  border-radius: 10px;
+}
 :is(.own-desktop, .own-drag-layer) .app-group-popover h5 {
   margin: 4px 0;
   font-size: inherit;

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { entrySpan, type DesktopEntry } from './layout'
+import { folderPreviewMetrics } from './folder-preview'
 import DesktopTextIcon from './DesktopTextIcon.vue'
 
 const props = defineProps<{ entry: DesktopEntry; cell: number }>()
@@ -10,14 +11,15 @@ watch(
   () => props.entry.src,
   () => (failed.value = false),
 )
-const compact = computed(() => props.entry.size === '1x1' || !props.entry.size)
-/** 文件夹预览与原版一致：单格缩略，多格按固定图标单元排布，保留子项跨度。 */
+const folderMetrics = computed(() => folderPreviewMetrics(props.entry, props.cell))
+const compact = computed(() => folderMetrics.value.compact)
+/** 多格文件夹使用缩略单元，子项跨度和直接点击行为保持不变。 */
 const folderStyle = computed(() => {
-  const span = entrySpan(props.entry)
+  const metrics = folderMetrics.value
   return {
-    '--xtab-folder-cell': (compact.value ? props.cell * 0.32 : props.cell) + 'px',
-    '--xtab-folder-gap': (compact.value ? props.cell * 0.06 : 6) + 'px',
-    '--xtab-folder-padding': (compact.value ? props.cell * 0.1 : span.cols === 1 || span.rows === 1 ? 0 : 8) + 'px',
+    '--xtab-folder-cell': metrics.cell + 'px',
+    '--xtab-folder-gap': metrics.gap + 'px',
+    '--xtab-folder-padding': metrics.padding + 'px',
   }
 })
 /** 原版只有工具图标及用户图标带背景时 contain，其余图片按 cover 裁切。 */

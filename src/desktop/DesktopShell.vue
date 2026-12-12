@@ -34,6 +34,7 @@ import { GridStore } from './grid-store.js'
 import { applyDrag, canMergeDrag, writePosition, setAutoSort } from './drag-model'
 import { entrySizeRange, resizeDesktopEntry } from './resize-model'
 import { installDesktopSelection } from './selection.js'
+import { installDesktopGridScroll } from './grid-scroll'
 import {
   activeGroupId,
   addEntry,
@@ -178,6 +179,8 @@ const viewportWidth = ref(typeof window === 'undefined' ? 1440 : window.innerWid
 const dragId = ref('')
 const desktopRoot = ref<HTMLElement>()
 const mainElement = ref<HTMLElement>()
+const groupAdd = ref<HTMLElement>()
+let desktopScroll: ReturnType<typeof installDesktopGridScroll> | undefined
 let restoreRoot: (() => void) | undefined
 /** 外壳使用 Vue 挂载容器本身，侧栏与主内容不再多包两层节点。 */
 onMounted(() => {
@@ -596,8 +599,24 @@ onMounted(() => {
   document.addEventListener('keydown', onDesktopKey)
   document.addEventListener('mousedown', onDesktopPointer)
   globalThis.chrome?.runtime?.onMessage?.addListener(onOverlayMessage)
+  // 原版滚轮只作用于桌面主区，文件夹和设置弹层保留自身滚动。
+  if (mainElement.value)
+    desktopScroll = installDesktopGridScroll({
+      main: mainElement.value,
+      active: () => activeGroup.value,
+      groups: () => groups.value,
+      config: () => ({
+        layout: { view: viewMode.value },
+        sidebar: { mouseGroup: (local.value.baseConfig.sidebar as Record<string, Json>)?.mouseGroup },
+        icon: { iconSize: (local.value.baseConfig.icon as Record<string, Json>)?.iconSize },
+      }),
+      blocked: () => !!props.blocked,
+      switchGroup,
+    })
 })
+watch([activeGroup, viewMode], () => desktopScroll?.reset(), { flush: 'post' })
 onBeforeUnmount(() => {
+  desktopScroll?.dispose()
   document.removeEventListener('keydown', onDesktopKey)
   document.removeEventListener('mousedown', onDesktopPointer)
   globalThis.chrome?.runtime?.onMessage?.removeListener(onOverlayMessage)
@@ -1450,7 +1469,7 @@ const dateLine = computed(() => {
             </div>
           </li>
         </ul>
-        <li class="app-group-item select-none" data-v-4f9cb841 id="appGroupAdd" @click="createGroup">
+        <li ref="groupAdd" class="app-group-item select-none" data-v-4f9cb841 id="appGroupAdd" @click="createGroup">
           <i class="d-icon f20 opacity-60" data-v-4f9cb841 data-v-761339c4>
             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
               <path d="M12 5v14" />
@@ -1812,6 +1831,7 @@ const dateLine = computed(() => {
   />
   <DesktopGroupEditor
     v-if="groupEditor !== undefined"
+    :anchor="groupAdd"
     :group="groupEditor || undefined"
     :placement="appearance.placement"
     @save="saveGroup"

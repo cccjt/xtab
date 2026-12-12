@@ -89,8 +89,8 @@ const root = ref<HTMLElement>(),
   left = ref(props.x),
   top = ref(props.y)
 
-/** 点击菜单外或按 Esc 关闭，与系统菜单行为一致。 */
-function onPointerDown(event: MouseEvent) {
+/** 沿用原版 click 关闭：框选会取消 pointerdown，抑制兼容 mousedown。 */
+function onDocumentClick(event: MouseEvent) {
   if (root.value && !root.value.contains(event.target as Node)) emit('close')
 }
 function onKeydown(event: KeyboardEvent) {
@@ -107,11 +107,11 @@ async function position() {
 watch(() => [props.x, props.y, props.items], position, { flush: 'post' })
 onMounted(() => {
   void position()
-  document.addEventListener('mousedown', onPointerDown)
+  document.addEventListener('click', onDocumentClick)
   document.addEventListener('keydown', onKeydown)
 })
 onBeforeUnmount(() => {
-  document.removeEventListener('mousedown', onPointerDown)
+  document.removeEventListener('click', onDocumentClick)
   document.removeEventListener('keydown', onKeydown)
 })
 </script>

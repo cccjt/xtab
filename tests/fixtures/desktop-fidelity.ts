@@ -33,6 +33,8 @@ if (query.has('hidden-header')) {
 }
 if (query.has('guide')) desktop.navConfig[0].children.push({ ...icon('guide', '使用指南'), url: 'xtab://guide' })
 if (query.has('groups')) desktop.navConfig.push({ id: 'second', name: '音乐', icon: 'music', children: [icon('second-icon', '第二分组')] })
+// 滚轮回归需要真实溢出网格，保持数据只存在于验收页。
+if (query.has('overflow')) desktop.navConfig[0].children.push(...Array.from({ length: 100 }, (_, index) => icon('overflow-' + index, '滚动图标' + index)))
 if (query.has('appearance')) {
   desktop.baseConfig.time = { ...(desktop.baseConfig.time as object), size: 64, fontWeight: 600, month: 'none', lunar: 'none' }
   desktop.baseConfig.sidebar = { ...(desktop.baseConfig.sidebar as object), placement: 'right', opacity: 0.65 }
