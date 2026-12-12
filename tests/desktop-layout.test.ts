@@ -7,6 +7,7 @@ import {
   entrySpan,
   gridMetrics,
   groupEntries,
+  lunarDayName,
   placeEntries,
   readEntries,
   readEntry,
@@ -98,7 +99,15 @@ describe('自研桌面渲染模型', () => {
     expect(noon).toEqual({ hour: '12', minute: '00', second: '', meridiem: '下午' })
     const morning = clockParts(new Date(2026, 11, 12, 0, 30, 0), false, false)
     expect(morning).toMatchObject({ hour: '12', meridiem: '上午' })
-    expect(dateText(date)).toBe('12 月 12 日 星期六')
+    expect(dateText(date)).toBe('12月12日 星期六')
+    // 农历日名与原版写法一致：初一…初十、十一…十九、二十、廿一…廿九、三十。
+    expect(lunarDayName(1)).toBe('初一')
+    expect(lunarDayName(10)).toBe('初十')
+    expect(lunarDayName(14)).toBe('十四')
+    expect(lunarDayName(20)).toBe('二十')
+    expect(lunarDayName(24)).toBe('廿四')
+    expect(lunarDayName(30)).toBe('三十')
+    expect(lunarDayName(0)).toBe('')
   })
 
   it('壁纸地址指向自有资源副本，遮罩强度限制在 0~1', () => {

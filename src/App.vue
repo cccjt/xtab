@@ -295,6 +295,17 @@ async function pluginPackageCommand(params: Record<string, any>): Promise<unknow
   throw Error('不支持的插件包操作')
 }
 
+/** 原版 iframe 与自研桌面共用同一条保存链路：校验、置为待提交、串行落盘。 */
+function commitDesktop(snapshot: unknown) {
+  try {
+    draft = validateDesktop(snapshot)
+    pending = draft
+    void flush()
+  } catch (e) {
+    error.value = (e as Error).message
+  }
+}
+
 /** 只信任当前同源 iframe 的消息，认证凭据不会通过此通道传递。 */
 function receive(event: MessageEvent) {
   if (event.source !== frame.value?.contentWindow || event.origin !== location.origin) return
@@ -399,15 +410,7 @@ function receive(event: MessageEvent) {
   if (data?.type === 'xtab:flushed') flushFrame?.()
   if (data?.type === 'xtab:editing') editing = !!data.editing
   if (data?.type === 'xtab:error') error.value = String(data.message)
-  if (data?.type === 'xtab:change') {
-    try {
-      draft = validateDesktop(data.snapshot)
-      pending = draft
-      void flush()
-    } catch (e) {
-      error.value = (e as Error).message
-    }
-  }
+  if (data?.type === 'xtab:change') commitDesktop(data.snapshot)
 }
 /** 账号操作返回后应用唯一本机配置，丢弃旧运行环境的待提交消息。 */
 function accountState(next: ViewState) {
@@ -838,7 +841,12 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <main class="native-host"
-    ><DesktopShell v-if="ownDesktop && state" :desktop="state.document.snapshot" /><iframe
+    ><DesktopShell
+      v-if="ownDesktop && state"
+      :desktop="state.document.snapshot"
+      :profile="state.profile"
+      @change="commitDesktop"
+    /><iframe
       ref="frame"
       v-else
       :src="frameSrc"

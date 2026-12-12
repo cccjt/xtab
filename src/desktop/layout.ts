@@ -304,10 +304,33 @@ export function clockParts(date: Date, hour24: boolean, second: boolean) {
   }
 }
 
-/** 日期行：x 月 x 日 星期几。 */
+/** 日期行：x月x日 星期几（与原版一致，不带空格）。 */
 export function dateText(date: Date): string {
   const week = ['日', '一', '二', '三', '四', '五', '六'][date.getDay()]
-  return `${date.getMonth() + 1} 月 ${date.getDate()} 日 星期${week}`
+  return `${date.getMonth() + 1}月${date.getDate()}日 星期${week}`
+}
+
+/** 农历日名：初一…三十，与原版月份后的写法一致。 */
+export function lunarDayName(day: number): string {
+  const digits = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
+  if (day <= 0 || day > 30) return ''
+  if (day <= 10) return '初' + digits[day]
+  if (day < 20) return '十' + digits[day - 10]
+  if (day === 20) return '二十'
+  if (day < 30) return '廿' + digits[day - 20]
+  return '三十'
+}
+
+/** 农历文本（如「十一月初四」）；运行环境不支持中国农历时返回空串，不阻塞日期显示。 */
+export function lunarText(date: Date): string {
+  try {
+    const parts = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', { month: 'long', day: 'numeric' }).formatToParts(date)
+    const month = parts.find((part) => part.type === 'month')?.value ?? ''
+    const day = Number(parts.find((part) => part.type === 'day')?.value ?? 0)
+    return month && day ? month + lunarDayName(day) : ''
+  } catch {
+    return ''
+  }
 }
 
 /** 搜索引擎列表与当前选中项；缺省时回退到第一个可用引擎。 */

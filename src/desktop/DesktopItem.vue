@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Folder } from 'lucide-vue-next'
 import type { DesktopEntry } from './layout'
 
@@ -37,8 +37,16 @@ function onDrop(event: DragEvent) {
   emit('drop', event, props.entry)
 }
 
-/** 图片图标：原版 view=1 使用自定义图片，其余按文字图标绘制。 */
-const imageIcon = computed(() => props.entry.view === 1 && !!props.entry.src)
+/** 图片图标：原版在有条目图片时直接用图片；没有图片才退回文字图标（加载失败时也会退文字）。 */
+const imageIcon = computed(() => props.entry.type === 'icon' && !!props.entry.src)
+/** 图片加载失败时退回文字图标，避免出现空白方块。 */
+const imageFailed = ref(false)
+watch(
+  () => props.entry.src,
+  () => (imageFailed.value = false),
+)
+/** 实际按图片渲染：有地址且没有加载失败。 */
+const showImage = computed(() => imageIcon.value && !imageFailed.value)
 /** 文件夹取前四个子项首字，取不到时退回文件夹图标。 */
 const folderGlyphs = computed(() => props.entry.children.slice(0, 4).map((child) => ({ id: child.id, glyph: child.name.slice(0, 1) })))
 /** 文字图标按格子高度等比缩放字号，保持与原版 60px 格子下的 22px 观感一致。 */
@@ -51,13 +59,11 @@ const textScale = computed(() => {
   const length = [...(props.entry.iconText || props.entry.name)].length
   return length <= 2 ? 0.94 : length === 3 ? 0.849 : length === 4 ? 0.62 : 0.55
 })
-/** 组件卡片字号随卡片宽度缩放，原版 330px 宽时为 24px。 */
-const cardFontSize = computed(() => (24 * (props.cell * 4 + props.gap * 3)) / 330)
 </script>
 <template>
   <button
     class="own-entry"
-    :class="['own-entry-' + entry.type, { 'own-entry-image': imageIcon, 'own-entry-text': !imageIcon }]"
+    :class="['own-entry-' + entry.type, { 'own-entry-image': showImage, 'own-entry-text': !showImage }]"
     :aria-label="entry.name"
     draggable="true"
     @click="emit('open', entry)"
@@ -68,12 +74,14 @@ const cardFontSize = computed(() => (24 * (props.cell * 4 + props.gap * 3)) / 33
     @drop="onDrop"
   >
     <span class="own-box" :style="{ borderRadius: radius + 'px', background: entry.background || 'rgba(255,255,255,.14)' }">
-      <!-- 组件卡片：自研运行时尚未接入组件内部，先保持与原版一致的卡片尺寸与圆角。 -->
-      <span v-if="entry.type === 'component'" class="own-card" :style="{ fontSize: cardFontSize + 'px' }">
-        <span class="own-card-name">{{ entry.name }}</span>
-        <span class="own-card-hint">组件接入中</span>
+      <!-- 组件卡片：只还原原版外壳（圆角、底色、备忘录标题条），卡片内容按需求暂不实现。 -->
+      <span v-if="entry.type === 'component'" class="own-card" :class="'own-card-' + (entry.template || 'other')">
+        <template v-if="entry.template === 'notes'">
+          <span class="own-card-head">{{ entry.name }}</span>
+          <span class="own-card-body" />
+        </template>
       </span>
-      <img v-else-if="imageIcon" :src="entry.src" :alt="entry.name" draggable="false" />
+      <img v-else-if="showImage" :src="entry.src" :alt="entry.name" draggable="false" @error="imageFailed = true" />
       <template v-else-if="entry.type === 'folder'">
         <span v-if="folderGlyphs.length" class="own-folder-grid"
           ><span v-for="child in folderGlyphs" :key="child.id">{{ child.glyph }}</span></span

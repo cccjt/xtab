@@ -42,7 +42,7 @@ onBeforeUnmount(() => {
   <ul ref="root" class="own-menu" role="menu" :style="{ left: left + 'px', top: top + 'px' }" @contextmenu.prevent>
     <template v-for="item in items" :key="item.key">
       <li v-if="item.divider" class="own-menu-divider" role="separator" />
-      <li v-else>
+      <li>
         <button
           class="own-menu-item"
           :class="{ danger: item.danger }"
