@@ -706,6 +706,49 @@ it('调试已连接时关闭只最小化到右下角，点击迷你窗恢复且�
   expect(session.active).toBe(true)
 })
 
+it('AI 调试结束后自动保存改动，未改动或重复断开都不再保存', async () => {
+  const ui = store()
+  await ui.boot()
+  ui.byText('创建插件')!.props.onClick()
+  await nextTick()
+  const session = ui.sessions[0]
+  const saves = () => ui.calls.filter((call) => call.action === 'save')
+  // 只连接后断开、没有改动：不写入插件记录。
+  session.onState({ status: 'connected', message: 'WebSocket' })
+  session.onState({ status: 'waiting', message: 'Failed to fetch' })
+  await ui.settle()
+  expect(saves()).toHaveLength(0)
+  session.onState({ status: 'connected', message: 'WebSocket' })
+  await session.onCommand({ method: 'source.set', params: { code } }, new AbortController().signal)
+  session.onState({ status: 'waiting', message: 'Failed to fetch' })
+  await ui.settle()
+  expect(saves()).toHaveLength(1)
+  expect(ui.byClass('xtab-store-toast')!.children).toBe('AI 编辑已自动保存')
+  // 重新连接但没有新改动，再次断开不重复保存。
+  session.onState({ status: 'connected', message: 'WebSocket' })
+  session.onState({ status: 'waiting', message: 'Failed to fetch' })
+  await ui.settle()
+  expect(saves()).toHaveLength(1)
+})
+
+it('AI 结束编辑本机自定义脚本时直接写回桌面', async () => {
+  const instance = { id: 'i1', name: '自建', component: 'xtabScript', size: '1x2', config: { sourceScript: code } }
+  const ui = store({ installed: [instance] })
+  ui.context.dialogIcon.visible = false
+  await ui.boot()
+  ui.context.dialogIcon.data = { editCustom: instance }
+  ui.context.dialogIcon.visible = true
+  await ui.settle()
+  const session = ui.sessions[0]
+  session.onState({ status: 'connected', message: 'HTTP' })
+  await session.onCommand({ method: 'source.set', params: { code: code.replace('天气', '更新') } }, new AbortController().signal)
+  session.onState({ status: 'waiting', message: 'Failed to fetch' })
+  await ui.settle()
+  expect(ui.groups[0].config.sourceScript).toContain('更新')
+  expect(ui.calls.some((call) => call.action === 'save')).toBe(false)
+  expect(ui.byClass('xtab-store-toast')!.children).toBe('AI 编辑已自动保存到本地')
+})
+
 it('最小化期间右键编辑其它插件会恢复窗口并切换编辑目标', async () => {
   const otherCode = code.replace('天气', '另一个组件')
   const other = { id: 'other', name: '另一个组件', component: 'xtabScript', config: { sourceScript: otherCode } }

@@ -123,6 +123,8 @@ export default {setup(){
  const editorItem=ref(null),publishedInfo=ref(null);
  const upload=ref(null),uploadPlugin=ref(null);
  let previewTimer,specTimer,copyTimer;
+ // AI 调试结束后自动保存：记录最近一次落盘内容，只保存真正有改动且可写的草稿。
+ let savedSource='',draftWritable=true;
 
  const spec=ref({open:false,left:0,top:0,width:420,maxHeight:420}),copied=ref(false);
  const debugStatus=ref({status:'closed'}),previewHost=ref(),previewBox=ref(),previewLayout=ref({});let debugSession=null,debugEverConnected=false,previewRequest=0,sourceVersion=0;
@@ -142,7 +144,16 @@ export default {setup(){
   const wasConnected=debugStatus.value.status==='connected',connected=value.status==='connected';
   debugStatus.value=value;
   if(connected&&!wasConnected){toast(debugEverConnected?'调试连接已恢复':'调试连接成功');debugEverConnected=true;}
-  else if(!connected&&wasConnected)toast(value.status==='closed'?'调试连接已断开':'调试连接已断开，正在重连','warning');
+  else if(!connected&&wasConnected){
+   toast(value.status==='closed'?'调试连接已断开':'调试连接已断开，正在重连','warning');
+   // 只处理 AI 结束或断线：主动离开编辑器（closed）不在这里落盘，避免覆盖新草稿的保存回执。
+   if(value.status!=='closed')void autoSaveDraft();
+  }
+ }
+ /** AI 编辑结束（连接断开）后把改动落盘，避免用户忘记点保存导致编辑丢失。 */
+ async function autoSaveDraft(){
+  if(mode.value!=='create'||busy.value||!draftWritable||source.value===savedSource)return;
+  await saveCurrent(false,true);
  }
  function prompt(){return debugSession?scriptDebugPrompt(debugSession,location.origin):SCRIPT_AI_PROMPT;}
  // 展示层将文档地址渲染为链接，复制始终使用原始纯文本，避免带入 HTML 标签。
@@ -383,14 +394,17 @@ export default {setup(){
    source.value=updateScriptHeader(code,{name:metadata.name,description:metadata.description,category:form.value.category,size,...fields});editorItem.value=item;
    const id=item.config?.pluginId||'',known=id?mine.value.find(plugin=>plugin.id===id):null;
    publishedInfo.value=id?{...known,id,version:known?.version||item.config?.pluginVersion||'1.0.0',published:known?!!known.published:!id.startsWith('local-'),local:known?.local||id.startsWith('local-')}:null;
+   // 只有新建草稿、本机草稿与本人插件可以落盘；别人的社区插件只读，不做自动保存。
+   draftWritable=!id||!!known||id.startsWith('local-');
    // 直接从桌面编辑时作者列表可能尚未加载；只补当前记录状态，不覆盖后续保存回执。
-   if(id&&!known){const initial=publishedInfo.value;void loadMine().then(()=>{const found=mine.value.find(plugin=>plugin.id===id);if(found&&publishedInfo.value===initial)publishedInfo.value={...found};});}
+   if(id&&!known){const initial=publishedInfo.value;void loadMine().then(()=>{const found=mine.value.find(plugin=>plugin.id===id);if(found&&publishedInfo.value===initial){publishedInfo.value={...found};draftWritable=true;}});}
   }else{
    const metadata=scriptMetadata(SCRIPT_EXAMPLE);
    form.value={name:metadata.name,description:metadata.description,category:'效率',size:'1x2',sizeW:'2',sizeH:'1'};
-   source.value=updateScriptHeader(SCRIPT_EXAMPLE,{category:'效率',size:'1x2'});editorItem.value=null;publishedInfo.value=null;
+   source.value=updateScriptHeader(SCRIPT_EXAMPLE,{category:'效率',size:'1x2'});editorItem.value=null;publishedInfo.value=null;draftWritable=true;
   }
   previewSize.value=form.value.size;preview.value=null;previewError.value='';previewLayout.value={};
+  savedSource=source.value;
   startDebug();schedulePreview();
  }
 
@@ -404,8 +418,8 @@ export default {setup(){
   await contextClick(fit.h+'x'+fit.w,item);
  }
 
- /** 保存草稿、提交审核使用同一条记录，反馈以服务端回执为准。 */
- async function saveCurrent(publish){
+ /** 保存草稿、提交审核使用同一条记录，反馈以服务端回执为准；auto 表示 AI 调试结束后的自动保存。 */
+ async function saveCurrent(publish,auto=false){
   if(busy.value)return;error.value='';
   let metadata;
   try{completeEditorHeader();metadata=scriptMetadata(source.value);}catch(reason){error.value=reason.message;return;}
@@ -418,7 +432,7 @@ export default {setup(){
   try{
    // 编辑已有的自定义脚本且从未发布：只更新桌面实例，不额外生成市场草稿。
    if(!publish&&editorItem.value&&!publishedInfo.value){
-    await writeBack(metadata);toast('已保存到本地');return;
+    await writeBack(metadata);savedSource=source.value;toast(auto?'AI 编辑已自动保存到本地':'已保存到本地');return;
    }
    const result=await service(publish?'publish':'save',{
     ...(publishedInfo.value?.id?{id:publishedInfo.value.id}:{}),
@@ -431,13 +445,15 @@ export default {setup(){
    relinkInstalled(result.previousLocalId||(previous?.local&&!plugin.local&&previous.id!==plugin.id?previous.id:null),plugin);
    if(editorItem.value)await writeBack(metadata,plugin);
    await Promise.all([loadCommunity(),loadMine()]);
-   savedNotice(plugin,publish);
+   savedSource=source.value;
+   savedNotice(plugin,publish,auto);
   }catch(reason){error.value=reason?.message||'保存失败';}
   finally{busy.value=false;}
  }
  /** 离线回退只说明已保存在本机，绝不把未抵达服务端的提交标成待审核。 */
- function savedNotice(plugin,publish){
+ function savedNotice(plugin,publish,auto=false){
   const status=publication(plugin).status;
+  if(auto){toast(plugin.local?'AI 编辑已自动保存到本机':'AI 编辑已自动保存',plugin.local?'warning':'ok');return;}
   toast(publish?(plugin.local?'已保存为本机草稿，尚未提交；请登录并联网后重试':status===2?'已提交待审核':status===1?'已发布到市场':'已保存为未发布草稿'):(plugin.local?'已保存到本地':'草稿已保存'),publish&&plugin.local?'warning':'ok');
  }
  /** 本机草稿提交为账号插件后同步桌面关联，避免同一插件在列表中重复出现。 */
