@@ -1,1 +1,1 @@
-const v="1.1.24";const p={version:v};export{p,v};
+const v="1.2.1";const p={version:v};export{p,v};
