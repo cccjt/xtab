@@ -198,7 +198,7 @@ describe('统一更新事件调度', () => {
     for (const listener of listeners) listener({ name: 'unrelated' })
     expect(dispatch).not.toHaveBeenCalled()
     for (const listener of listeners) listener({ name: 'xtab-sync' })
-    expect(dispatch).toHaveBeenCalledWith({ type: 'sync', automatic: true })
+    expect(dispatch).toHaveBeenCalledWith({ type: 'sync', automatic: true, silent: true })
     vi.doUnmock('../src/coordinator')
   })
 })

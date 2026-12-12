@@ -51,6 +51,8 @@ export type Message = {
   choice?: 'local' | 'cloud'
   avatar?: string | null
   automatic?: boolean
+  /** 自动同步失败时静默等待下次重试，不写入可展示的错误状态。 */
+  silent?: boolean
   startup?: boolean
   localOnly?: boolean
   force?: boolean
@@ -255,7 +257,7 @@ function schedule(key: string): void {
   clearTimeout(debounce)
   debounce = setTimeout(() => {
     debounce = undefined
-    void dispatch({ type: 'sync', key }).catch(() => undefined)
+    void dispatch({ type: 'sync', key, silent: true }).catch(() => undefined)
   }, 3000)
   if (globalThis.chrome?.alarms) void chrome.alarms.create('xtab-sync', { periodInMinutes: 1 })
 }
@@ -325,7 +327,12 @@ async function applyInit(ctx: ViewState & { session?: Session }, config: InitCon
   return view(ctx)
 }
 /** 同步时先检查云端版本；异常只改变状态，保留用户本地数据。 */
-async function synchronize(ctx: Awaited<ReturnType<typeof context>>, choice?: 'local' | 'cloud', login = false): Promise<ViewState> {
+async function synchronize(
+  ctx: Awaited<ReturnType<typeof context>>,
+  choice?: 'local' | 'cloud',
+  login = false,
+  silent = false,
+): Promise<ViewState> {
   if (!ctx.session || ctx.document.authExpired) return view(ctx)
   login = login || !!ctx.document.loginSyncPending
   const d = ctx.document,
@@ -340,6 +347,8 @@ async function synchronize(ctx: Awaited<ReturnType<typeof context>>, choice?: 'l
       : undefined
   const call = (body?: unknown, params?: Record<string, string>) => api<Remote>('/xtab/desktop', ctx.session!.token, body, params)
   let notesAttempted = false
+  // 本次布局同步是否确认成功；只有布局和便签都成功才允许记录同步时间。
+  let layoutSynced = false
   try {
     const remote = remoteValid(await call(undefined, query), d),
       emptyCloud = remote.revision === 0
@@ -384,24 +393,26 @@ async function synchronize(ctx: Awaited<ReturnType<typeof context>>, choice?: 'l
       d.dirty = false
       delete d.conflict
       delete d.error
-      d.lastSynced = new Date().toISOString()
-      d.localSavedAt = d.lastSynced
+      d.localSavedAt = new Date().toISOString()
+      layoutSynced = true
     } else if (action === 'push') {
       if (!d.notesSync?.initialized) throw Error('备忘录尚未迁移成功，已保留本地设置，请稍后重试')
       const result = remoteValid(
         await call({ baseRevision: remote.revision, schemaVersion: 2, snapshot: portableDesktop(withoutNotes(d.snapshot)) }),
       )
+      // 后端回执必须确认版本递增且摘要来自本次快照，否则写入未生效，不能当作同步成功。
+      if (result.revision !== remote.revision + 1) throw Error('云端保存回执与本次提交不一致')
       d.baseRevision = result.revision
       d.cloudMd5 = result.md5 || undefined
       d.dirty = false
       delete d.conflict
       delete d.error
-      d.lastSynced = new Date().toISOString()
+      layoutSynced = true
     } else {
       d.cloudMd5 = remote.md5 || undefined
       delete d.error
       delete d.conflict
-      d.lastSynced = new Date().toISOString()
+      layoutSynced = true
     }
     if (action !== 'conflict') d.syncedLayoutFingerprint = await layoutFingerprint(d.snapshot)
     if (!d.notesSync?.error) delete d.loginSyncPending
@@ -422,10 +433,12 @@ async function synchronize(ctx: Awaited<ReturnType<typeof context>>, choice?: 'l
     }
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) d.authExpired = true
+    // 先写入错误状态，静默清理放在末尾统一处理，避免误删冲突与登录过期提示。
     d.error = d.authExpired ? '登录已过期，请重新登录' : e instanceof Error ? e.message : '同步失败'
     if (e instanceof ApiError && e.status === 409) {
       try {
         d.conflict = remoteValid(await api<Remote>('/xtab/desktop', ctx.session.token))
+        d.error = '检测到其他设备的修改，请选择要保留的版本'
       } catch {
         /* 下次同步重试读取冲突版本。 */
       }
@@ -433,6 +446,15 @@ async function synchronize(ctx: Awaited<ReturnType<typeof context>>, choice?: 'l
   }
   // 布局接口故障不阻断已迁移的独立备忘录；首次迁移仍需确认旧云端正文。
   if (!notesAttempted && d.notesSync?.initialized && !d.authExpired) await syncNotes(d, ctx.session.token, [], notesChoice)
+  // 只有布局和便签本次都确认成功才记录同步时间；任一支失败都清除旧标记，避免显示同步成功。
+  const notesFailed = !!d.notesSync?.error || !!d.notesSync?.conflict
+  if (!layoutSynced || d.authExpired || !!d.error || !!d.conflict || notesFailed) delete d.lastSynced
+  else d.lastSynced = new Date().toISOString()
+  // 自动同步的偶发失败只留待下次重试，不留下可展示错误；冲突与登录过期仍需用户处理。
+  if (silent && !d.authExpired && !d.conflict && !d.notesSync?.conflict) {
+    delete d.error
+    if (d.notesSync) delete d.notesSync.error
+  }
   // 同一次同步同时拉取布局和便签时，恢复副本保留同步开始前的完整内容。
   if (stable(d.snapshot) !== stable(beforeSync)) {
     d.backup = beforeSync
@@ -541,7 +563,7 @@ async function handle(m: Message): Promise<ViewState> {
   // 后台定时补偿和恢复网络不能打断正在等待的编辑防抖；手动同步仍可立即执行。
   if (m.type === 'sync') {
     if (m.automatic && debounce) return view(ctx)
-    const result = await synchronize(ctx)
+    const result = await synchronize(ctx, undefined, false, !!m.silent)
     // 退出发生在两次分钟检查之间时，401 立即复核浏览器记录，而非一直停在过期状态。
     if (ctx.document.authExpired && browserSessionEnabled()) return view(await reconcileBrowser(ctx, true))
     return result

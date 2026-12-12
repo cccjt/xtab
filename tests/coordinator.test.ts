@@ -429,6 +429,36 @@ describe('后台协调器', () => {
     await dispatch({ type: 'load' })
     expect((fixtures.store.get('guest') as { dirty: boolean }).dirty).toBe(false)
   })
+  it('自动同步偶发失败静默无提示，手动同步失败仍给出反馈', async () => {
+    session()
+    fixtures.store.set('user:42', {
+      snapshot: createDesktop(),
+      version: 1,
+      baseRevision: 1,
+      dirty: true,
+      lastSynced: '2026-01-01T00:00:00.000Z',
+    })
+    const { dispatch } = await import('../src/coordinator')
+    fixtures.api.mockRejectedValueOnce(new TypeError('offline'))
+    const auto = await dispatch({ type: 'sync', silent: true })
+    expect(auto.document.error).toBeUndefined()
+    expect(auto.document.lastSynced).toBeUndefined()
+    expect(auto.document.dirty).toBe(true)
+    fixtures.api.mockRejectedValueOnce(new TypeError('offline'))
+    const manual = await dispatch({ type: 'sync' })
+    expect(manual.document.error).toBe('offline')
+  })
+  it('自动同步遇版本冲突仍保留可展示的冲突提示', async () => {
+    session()
+    const { ApiError } = await import('../src/auth')
+    fixtures.store.set('user:42', { snapshot: createDesktop(), version: 1, baseRevision: 1, dirty: true })
+    fixtures.api.mockRejectedValueOnce(new ApiError('冲突', 409))
+    fixtures.api.mockResolvedValueOnce({ revision: 5, schemaVersion: 2, snapshot: createDesktop() })
+    const { dispatch } = await import('../src/coordinator')
+    const state = await dispatch({ type: 'sync', silent: true })
+    expect(state.document.conflict).toBeDefined()
+    expect(state.document.error).toContain('其他设备')
+  })
   it('未确认保存记录恢复幂等且不覆盖其他标签页的新版本', async () => {
     const { dispatch } = await import('../src/coordinator')
     const initial = await dispatch({ type: 'load' }),
@@ -500,6 +530,42 @@ describe('后台协调器', () => {
     expect(state.document.dirty).toBe(true)
     expect(state.document.error).toContain('响应无效')
     expect(fixtures.api).toHaveBeenCalledTimes(1)
+  })
+  it('备忘录同步失败时不标记同步时间并清除旧的成功标记', async () => {
+    session()
+    fixtures.store.set('user:42', {
+      snapshot: createDesktop(),
+      version: 1,
+      baseRevision: 1,
+      dirty: false,
+      lastSynced: '2026-01-01T00:00:00.000Z',
+      notesSync: { initialized: true, baseRevision: 1, dirty: false },
+    })
+    fixtures.api.mockResolvedValue({ revision: 1, schemaVersion: 2, snapshot: createDesktop() })
+    fixtures.notesApi.mockRejectedValueOnce(new Error('服务暂不可用'))
+    const { dispatch } = await import('../src/coordinator')
+    const state = await dispatch({ type: 'sync' })
+    expect(state.document.error).toContain('备忘录同步失败')
+    expect(state.document.lastSynced).toBeUndefined()
+  })
+  it('云端保存回执版本未递增时按失败处理，不标记同步时间', async () => {
+    session()
+    const desktop = createDesktop()
+    fixtures.store.set('user:42', {
+      snapshot: desktop,
+      version: 1,
+      baseRevision: 1,
+      dirty: true,
+      lastSynced: '2026-01-01T00:00:00.000Z',
+      notesSync: { initialized: true, baseRevision: 1, dirty: false },
+    })
+    fixtures.api
+      .mockResolvedValueOnce({ revision: 1, schemaVersion: 2, snapshot: desktop })
+      .mockResolvedValueOnce({ revision: 1, schemaVersion: 2, snapshot: desktop })
+    const { dispatch } = await import('../src/coordinator')
+    const state = await dispatch({ type: 'sync' })
+    expect(state.document.error).toContain('保存回执')
+    expect(state.document.lastSynced).toBeUndefined()
   })
   it('登录后连续修改设置重置 3 秒计时，仅上传最后一次快照', async () => {
     session()

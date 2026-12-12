@@ -100,11 +100,17 @@ function pickFile() {
 // 云端状态与最近同步时间合并为一行说明，减少重复的两段式文案。
 const syncTitle = computed(() => {
   const d = props.state.document
-  return d.conflict ? '需要处理同步冲突' : d.error ? '暂未同步' : d.dirty ? '已保存，等待自动同步' : '已同步到云端'
+  if (d.conflict) return '需要处理同步冲突'
+  if (d.error) return '暂未同步'
+  if (d.dirty) return '已保存，等待自动同步'
+  // 没有成功回执时不显示"已同步"，偶发失败保持中性文案等待下次重试。
+  return d.lastSynced ? '已同步到云端' : '等待下次自动同步'
 })
 const syncDetail = computed(() => {
   const d = props.state.document
-  return d.error || (d.lastSynced ? '最近同步 ' + new Date(d.lastSynced).toLocaleString('zh-CN') : '设置修改后会自动同步到云端')
+  if (d.error) return d.error
+  if (d.lastSynced) return '最近同步 ' + new Date(d.lastSynced).toLocaleString('zh-CN')
+  return '设置修改后会自动同步到云端，偶发失败会自动重试'
 })
 // 本机保存行只说明唯一一份配置的落盘情况与最近保存时间。
 const localDetail = computed(() => {

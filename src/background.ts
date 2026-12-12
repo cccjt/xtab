@@ -59,7 +59,7 @@ chrome.runtime.onMessage.addListener(
 )
 // 定时重试遵守当前编辑防抖，避免在用户持续修改时提前上传。
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === 'xtab-sync') void dispatch({ type: 'sync', automatic: true })
+  if (alarm.name === 'xtab-sync') void dispatch({ type: 'sync', automatic: true, silent: true })
   if (alarm.name === UPDATE_ALARM) void handleUpdateAlarm().catch(() => undefined)
   if (alarm.name === ASSET_ALARM) void runAssetPrefetch().catch(() => undefined)
 })

@@ -519,10 +519,10 @@ async function reconnect() {
   try {
     await settleDesktop()
     if (blocked || state.value?.key !== key) return
-    await request({ type: 'sync', key, automatic: true })
+    await request({ type: 'sync', key, automatic: true, silent: true })
     await refresh()
   } catch {
-    /* 同步错误由持久化状态展示，下次恢复网络或手动同步重试。 */
+    /* 自动同步偶发失败静默等待重试；请求本身异常不打断桌面。 */
   }
 }
 /** 同账号旧编辑恢复或归档成功后清除待处理记录；版本冲突不再打断启动和自动保存。 */
