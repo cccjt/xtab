@@ -296,7 +296,7 @@ export default {setup(){
    const group=await addData(data);
    if(!item.builtin)void service('install',{id:item.id}).catch(()=>undefined);
    toast('已添加到「'+group.name+'」');
-  }catch(reason){error.value=reason?.message||'安装失败';}
+  }catch(reason){error.value=reason?.message||'添加到桌面失败';}
   finally{busy.value=false;}
  }
 
@@ -312,9 +312,12 @@ export default {setup(){
   if(busy.value)return;
   const removed=removeInstances(entry.key);
   if(!entry.builtin&&entry.key)void service('uninstall',{id:entry.key}).catch(()=>undefined);
-  if(removed)toast('已卸载「'+entry.name+'」');
-  else error.value='没有找到可卸载的桌面实例';
+  if(removed)toast('已从桌面移除「'+entry.name+'」');
+  else error.value='没有找到可移除的桌面实例';
  }
+
+ /** 卡片、详情和导入入口统一按当前桌面状态切换添加/移除，本地数据仍保留。 */
+ function toggleDesktop(item){if(!item)return;const entry=installedMap.value.get(item.id);return entry?uninstall(entry):install(item);}
 
  function openStore(){mode.value='store';error.value='';preview.value=null;spec.value={...spec.value,open:false};sortMenuOpen.value=false;}
  function openLibrary(){mode.value='library';error.value='';void loadMine();}
@@ -597,7 +600,7 @@ watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.valu
    h('div',{class:'xtab-store-foot'},[
     library?null:h('span',{class:'xtab-store-author'},[h('i',null,authorInitial(item.author)),item.author||'匿名作者']),
     item.owned?h('button',{class:'xtab-store-soft',type:'button',onClick:event=>{event.stopPropagation();void editOwned(item);}},'编辑'):null,
-    library&&entry?h('button',{class:'xtab-store-ghost',type:'button',disabled:busy.value,onClick:event=>{event?.stopPropagation();void uninstall(entry);}},'卸载'):h('button',{class:'xtab-store-install',type:'button',disabled:!!entry||busy.value,'aria-disabled':entry?'true':undefined,onClick:event=>{event.stopPropagation();void install(item);}},entry?'已添加':'安装'),
+    h('button',{class:'xtab-store-install',type:'button',disabled:busy.value,onClick:event=>{event?.stopPropagation();void toggleDesktop(item);}},entry?'从桌面移除':'添加到桌面'),
    ]),
   ]);
  }
@@ -617,7 +620,7 @@ watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.valu
    ]):null,
    h('div',{class:'xtab-view-head'},[h('div',null,[h('h2',null,[own.length?'其他已安装 ':'已安装 ',h('span',{class:'count'},list.length)]),h('p',null,'插件数据保存在本机；换设备后重新安装即可。')])]),
    list.length?h('div',{class:'xtab-plugin-grid'},list.map(entry=>card(libraryItem(entry),true))):h('div',{class:'xtab-store-empty'},[h('span',{class:'xtab-store-empty-icon'},[icon('box',26)]),h('h3',null,own.length?'没有其他已安装的插件':'还没有已添加的插件'),h('p',null,'去商城挑一个，或者上传你自己的插件包。'),h('button',{class:'xtab-store-primary',type:'button',onClick:openStore},[icon('compass',15),'返回商城'])]),
-   h('p',{class:'xtab-library-note'},[icon('shield',14),'卸载会移除桌面上的组件；本地数据保留，重新安装后可继续使用。']),
+   h('p',{class:'xtab-library-note'},[icon('shield',14),'从桌面移除会移除该组件的全部实例；本地数据保留，重新添加后可继续使用。']),
   ]);
  }
 
@@ -661,7 +664,7 @@ watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.valu
    ]),
    h('div',{class:'xtab-detail-simple'},[
     h('h3',null,'介绍'),
-    h('p',null,item.description+' 安装后可添加到桌面，支持 1×1 / 2×1 / 1×2 等尺寸预览。'),
+    h('p',null,item.description+' 添加到桌面后，支持 1×1 / 2×1 / 1×2 等尺寸预览。'),
     h('div',{class:'xtab-detail-spec'},[h('span',null,['版本 ',h('b',null,item.version)]),h('span',null,['推荐尺寸 ',h('b',null,sizeLabel(item.size))]),h('span',null,['分类 ',h('b',null,item.category||'—')]),h('span',null,['兼容 ',h('b',null,'xTab 1.1.18+')])]),
    ]),
   ]);
@@ -814,7 +817,7 @@ function sizeInputs(state){
   const note=mode.value==='library'?'已添加的插件会自动更新':mode.value==='detail'?'分享只包含插件包本身，你的本地数据不会被发送':mode.value==='create'||mode.value==='upload'?'保存后仅自己可见；提交审核通过后公开上架':'插件代码在独立沙箱中运行，安装前会校验来源';
   let actions=[];
   if(mode.value==='library')actions=[h('button',{class:'xtab-store-ghost',type:'button',onClick:openStore},[icon('compass',14),'返回商城']),h('button',{class:'xtab-store-primary',type:'button',onClick:()=>openCreate()},[icon('plus',14),'创建插件'])];
-  else if(mode.value==='detail')actions=[h('button',{class:'xtab-store-ghost',type:'button',disabled:current.value?.published===false,onClick:()=>{shareOpen.value=true;}},[icon('link',14),'分享插件']),h('button',{class:['xtab-store-primary','xtab-detail-install'],type:'button',disabled:busy.value||installedKeys.value.has(current.value?.id),onClick:()=>void install(current.value)},installedKeys.value.has(current.value?.id)?'已添加':'安装')];
+  else if(mode.value==='detail')actions=[h('button',{class:'xtab-store-ghost',type:'button',disabled:current.value?.published===false,onClick:()=>{shareOpen.value=true;}},[icon('link',14),'分享插件']),h('button',{class:['xtab-store-primary','xtab-detail-install'],type:'button',disabled:busy.value||!current.value,onClick:()=>void toggleDesktop(current.value)},installedKeys.value.has(current.value?.id)?'从桌面移除':'添加到桌面')];
   else if(mode.value==='create')actions=[h('button',{class:'xtab-store-ghost',type:'button',disabled:busy.value,onClick:()=>void saveCurrent(false)},'保存'),h('button',{class:'xtab-store-primary',type:'button',disabled:busy.value,onClick:()=>void saveCurrent(true)},[submitLabel(publishedInfo.value),icon('arrow',13)])];
   else if(mode.value==='upload')actions=[h('button',{class:'xtab-store-ghost',type:'button',disabled:busy.value||!upload.value,onClick:()=>void saveUpload(false)},'保存'),h('button',{class:'xtab-store-primary',type:'button',disabled:busy.value||!upload.value,onClick:()=>void saveUpload(true)},[submitLabel(uploadPlugin.value),icon('arrow',13)])];
   else actions=[h('button',{class:'xtab-store-ghost',type:'button',onClick:()=>{importOpen.value=true;importResult.value=null;importError.value='';}},[icon('link',14),'导入链接']),h('button',{class:'xtab-store-ghost',type:'button',onClick:openUpload},[icon('upload',14),'上传插件包']),h('button',{class:'xtab-store-primary',type:'button',onClick:()=>openCreate()},[icon('plus',14),'创建插件'])];
@@ -854,10 +857,10 @@ function sizeInputs(state){
     h('div',{class:'xtab-modal-body'},[
      h('div',{class:'xtab-field'},[h('span',null,'分享链接或插件 ID'),h('div',{class:'xtab-copy-line'},[h('input',{value:importValue.value,onInput:event=>{importValue.value=event.target.value;importError.value='';},placeholder:'https://xtab.ycwlsoft.com/p/xxx','aria-label':'分享链接或插件 ID'}),h('button',{class:'xtab-store-primary',type:'button',onClick:parseImport},'解析')])]),
      importError.value?h('p',{class:'xtab-form-error',role:'alert'},importError.value):null,
-     importResult.value?h('div',{class:'xtab-parse-result'},[h('div',null,[h('b',null,importResult.value.name),h('span',null,[importResult.value.author||'',importResult.value.version?' · '+importResult.value.version:'',importResult.value.category?' · '+importResult.value.category:''].join('')),h('small',null,[icon('shield',12),'来自插件市场'])]),h('button',{class:['xtab-store-primary','xtab-import-install'],type:'button',disabled:installedKeys.value.has(importResult.value.id),onClick:async()=>{await install(importResult.value);importOpen.value=false;}},installedKeys.value.has(importResult.value.id)?'已安装':'安装')]):null,
-     h('div',{class:'xtab-safe-note'},[icon('shield',14),'安装后会出现在「我的插件」里，可随时卸载。']),
+     importResult.value?h('div',{class:'xtab-parse-result'},[h('div',null,[h('b',null,importResult.value.name),h('span',null,[importResult.value.author||'',importResult.value.version?' · '+importResult.value.version:'',importResult.value.category?' · '+importResult.value.category:''].join('')),h('small',null,[icon('shield',12),'来自插件市场'])]),h('button',{class:['xtab-store-primary','xtab-import-install'],type:'button',disabled:busy.value,onClick:async()=>{await toggleDesktop(importResult.value);importOpen.value=false;}},installedKeys.value.has(importResult.value.id)?'从桌面移除':'添加到桌面')]):null,
+     h('div',{class:'xtab-safe-note'},[icon('shield',14),'添加后会出现在「我的插件」里，可随时从桌面移除。']),
     ]),
-    h('footer',{class:'xtab-modal-foot'},[h('button',{class:'xtab-store-ghost',type:'button',onClick:()=>importOpen.value=false},'取消'),h('button',{class:'xtab-store-primary',type:'button',disabled:!importResult.value,onClick:async()=>{await install(importResult.value);importOpen.value=false;}},'安装插件')]),
+    h('footer',{class:'xtab-modal-foot'},[h('button',{class:'xtab-store-ghost',type:'button',onClick:()=>importOpen.value=false},'取消'),h('button',{class:'xtab-store-primary',type:'button',disabled:busy.value||!importResult.value,onClick:async()=>{await toggleDesktop(importResult.value);importOpen.value=false;}},installedKeys.value.has(importResult.value?.id)?'从桌面移除':'添加到桌面')]),
    ]),
   ]);
  }

@@ -341,7 +341,7 @@ it('我的插件预览使用独立数据，自建草稿可编辑且卸载不删�
   const preview = ui.nodes().find((node) => node.type === 'script-preview')!
   expect(preview.props.preview).toBe(true)
   expect(preview.props.data.config.scriptStorage).toEqual({})
-  await ui.byText('卸载')!.props.onClick()
+  await ui.byText('从桌面移除')!.props.onClick()
   await ui.settle()
   expect(ui.textOf(ui.context.render())).toContain('自建')
   ui.byText('编辑')!.props.onClick({ stopPropagation() {} })
@@ -573,7 +573,7 @@ it('卸载移除桌面实例并回到空状态', async () => {
   ui.byClass('xtab-fchip action')!.props.onClick()
   await nextTick()
   expect(ui.byClass('xtab-lib-card')).toBeTruthy()
-  await ui.byText('卸载')!.props.onClick()
+  await ui.byText('从桌面移除')!.props.onClick()
   await ui.settle()
   expect(ui.groups).toHaveLength(0)
   expect(ui.byClass('xtab-lib-card')).toBeUndefined()
