@@ -1,5 +1,5 @@
 import {_ as h,s as ref,b as watch,v as unmounted,n as nextTick} from './vendor-vue-QiEyXJYV.js?v=v1118';
-import {scriptMessage,scriptSource,scriptMetadata,websiteUrl} from './script-model.js?v=v1118';
+import {jsonValue,scriptMessage,scriptSource,scriptMetadata,websiteUrl} from './script-model.js?v=v1118';
 import {createScriptHost} from './script-host.js?v=v1118';
 import {BUILTINS,LEGACY_BUILTINS} from './builtin-scripts.js?v=v1118';
 import WidgetMoveHandle from './widget-move-handle.js?v=v1118';
@@ -41,7 +41,8 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
    const code=legacy?source:scriptSource(source);metadata.value=legacy?{name:props.data.name||legacy.name,description:legacy.description||legacy.name}:scriptMetadata(code);
    const currentRun=run,target=activeWindow;
    host=createScriptHost({component:props.data.id,runId:run,preview:!!props.preview,initialStorage:props.data.config.scriptStorage||{},send:value=>{if(run===currentRun)target?.postMessage({run:currentRun,...value},'*');},onDetail:changeView,onError:reason=>{if(run===currentRun)error.value=String(reason?.message||reason);}});
-   post({type:'xtab-script:init',code,metadata:metadata.value,preview:!!props.preview,debug:!!props.debug,legacyBuiltin:!!legacy,initialData:props.data.config.scriptData||{}});
+   // 桌面配置中的 scriptData 会被 Vue 包装成响应式代理，postMessage 前先复制成普通 JSON。
+   post({type:'xtab-script:init',code,metadata:metadata.value,preview:!!props.preview,debug:!!props.debug,legacyBuiltin:!!legacy,initialData:jsonValue(props.data.config.scriptData||{})});
   }catch(reason){error.value=String(reason?.message||reason);debugEvent({type:'error',message:error.value,stack:reason?.stack});}
  }
  function receive(event){
