@@ -143,8 +143,8 @@ describe('真实 Shell 图标开页链路', () => {
   })
 })
 
-// 异步组件回调不能在导入替换桌面期间覆盖新快照；原版 flush 仍需接受保存。
-it('宿主忙碌时拒绝自研旧桌面提交，空闲及原版提交正常', () => {
+// 异步组件回调不能在导入替换桌面期间覆盖新快照。
+it('宿主忙碌时拒绝旧桌面提交，空闲提交正常', () => {
   const context = vm.createContext({
     ownDesktop: { value: true },
     busy: { value: true },
@@ -166,6 +166,6 @@ it('宿主忙碌时拒绝自研旧桌面提交，空闲及原版提交正常', (
   context.busy.value = true
   context.ownDesktop.value = false
   context.commitDesktop('iframe-flush')
-  expect(context.pending).toBe('iframe-flush')
-  expect(context.flush).toHaveBeenCalledTimes(2)
+  expect(context.pending).toBe('current')
+  expect(context.flush).toHaveBeenCalledTimes(1)
 })

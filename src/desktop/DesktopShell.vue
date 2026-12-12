@@ -85,6 +85,7 @@ const emit = defineEmits<{
   backup: []
   history: []
   shareConsumed: []
+  editing: [value: boolean]
 }>()
 const settingsOpen = ref(false),
   settingsTab = ref('account'),
@@ -180,6 +181,23 @@ const dragId = ref('')
 const desktopRoot = ref<HTMLElement>()
 const mainElement = ref<HTMLElement>()
 const groupAdd = ref<HTMLElement>()
+const groupWrap = ref<HTMLElement>()
+const groupHeight = ref(0)
+let groupObserver: ResizeObserver | undefined
+// 原版按容器 offsetHeight 的整数像素切组，避免百分比保留小数造成位移差。
+watch(
+  groupWrap,
+  (element) => {
+    groupObserver?.disconnect()
+    if (!element) return
+    const measureHeight = () => (groupHeight.value = element.offsetHeight)
+    measureHeight()
+    groupObserver = new ResizeObserver(measureHeight)
+    groupObserver.observe(element)
+  },
+  { flush: 'post' },
+)
+onBeforeUnmount(() => groupObserver?.disconnect())
 let desktopScroll: ReturnType<typeof installDesktopGridScroll> | undefined
 let restoreRoot: (() => void) | undefined
 /** 外壳使用 Vue 挂载容器本身，侧栏与主内容不再多包两层节点。 */
@@ -1401,6 +1419,27 @@ const dateLine = computed(() => {
     lunar: lunarText(date),
   }
 })
+/** 表单未提交或正在拖动时通知宿主，云端刷新不能卸载当前编辑界面。 */
+function reportEditing() {
+  emit(
+    'editing',
+    !!(
+      dialog.value ||
+      iconDialog.value !== undefined ||
+      groupEditor.value !== undefined ||
+      openFolder.value ||
+      dragId.value ||
+      searchEditor.value ||
+      settingsOpen.value ||
+      wallpaperOpen.value ||
+      componentsOpen.value
+    ),
+  )
+}
+watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settingsOpen, wallpaperOpen, componentsOpen], reportEditing, {
+  immediate: true,
+  flush: 'sync',
+})
 </script>
 <template>
   <DesktopWallpaper
@@ -1685,14 +1724,16 @@ const dateLine = computed(() => {
     <!-- 网格层级沿用原版：外层分配剩余高度，内层独立滚动，避免 flex 压缩头部。 -->
     <div id="app-icon-grid-wrap" class="app-icon-grid-wrap flex-1" data-v-8a77cb07 data-v-2dc54a20 style="flex: 1 1 0%">
       <div v-if="viewMode === 'widget'" class="app-icon-grid h-full overflow-hidden" data-v-8a77cb07>
-        <ul class="app-icon-wrap relative h-full" data-v-8a77cb07>
+        <ul ref="groupWrap" class="app-icon-wrap relative h-full" data-v-8a77cb07>
           <li
             v-for="(group, groupIndex) in groups"
             :key="group.id"
             class="app-icon-item"
             data-v-8a77cb07
             :name="group.id"
-            :style="{ transform: `translateY(${(groupIndex - groups.findIndex((item) => item.id === activeGroup)) * 100}%) scale(1)` }"
+            :style="{
+              transform: `translateY(${(groupIndex - groups.findIndex((item) => item.id === activeGroup)) * groupHeight}px) scale(1)`,
+            }"
           >
             <div
               class="w-full h-full d-scrollbar-hide overflow-hidden overflow-y-auto icon-grid-scroll"

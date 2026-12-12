@@ -1,6 +1,5 @@
-/* 原版桌面位于独立文档；仅自有账号与备份窗口使用此样式。 */
-.native-host,
-.native-host > iframe {
+/* 正式桌面直接挂载到宿主，账号与备份窗口共用此文档。 */
+.native-host {
   position: fixed;
   inset: 0;
   width: 100%;

@@ -13,7 +13,7 @@ const implementation = ts.transpileModule(source.slice(start, end), { compilerOp
 
 it('自有桌面保持较新的乐观草稿，旧回执期间继续编辑不会丢字段', () => {
   const begin = source.indexOf('function commitDesktop(')
-  const code = ts.transpileModule(source.slice(begin, source.indexOf('/** 只信任', begin)), {
+  const code = ts.transpileModule(source.slice(begin, source.indexOf('/** 账号操作返回', begin)), {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
   }).outputText
   const context = vm.createContext({

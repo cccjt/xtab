@@ -84,9 +84,6 @@ it('自有桌面截图定位走 Shell，无 iframe 时不会拒绝为桌面未�
   await expect(vm.runInContext('screenshotItem({itemId:"target",groupId:"second"})', context)).rejects.toThrow('组件不在当前桌面可见区域')
   expect(getItemRect).toHaveBeenCalledExactlyOnceWith('target', 'second')
   expect(iframeRect).not.toHaveBeenCalled()
-  context.ownDesktop.value = false
-  await expect(vm.runInContext('screenshotItem({itemId:"target"})', context)).rejects.toThrow('组件不在当前桌面可见区域')
-  expect(iframeRect).toHaveBeenCalledExactlyOnceWith('target', '')
 })
 
 it('自有元素定位切到目标分组、滚入视口并返回真实矩形，卸载后不返回旧节点', async () => {
@@ -156,4 +153,43 @@ it('忙碌期统一提交入口拒绝弹层和异步回调写入，保留当前�
   expect(mutate).not.toHaveBeenCalled()
   expect(context.local.value).toBe(desktop)
   expect(context.emit).not.toHaveBeenCalled()
+})
+
+it('桌面表单与文件夹标题编辑期间通知宿主延后云端重建，关闭后恢复', () => {
+  const emit = vi.fn()
+  const context = vm.createContext({
+    emit,
+    dialog: { value: undefined },
+    iconDialog: { value: undefined },
+    groupEditor: { value: undefined },
+    openFolder: { value: undefined },
+    dragId: { value: '' },
+    searchEditor: { value: false },
+    settingsOpen: { value: false },
+    wallpaperOpen: { value: false },
+    componentsOpen: { value: false },
+  })
+  vm.runInContext(functions('src/desktop/DesktopShell.vue', ['reportEditing']), context)
+  vm.runInContext('reportEditing()', context)
+  expect(emit).toHaveBeenLastCalledWith('editing', false)
+  for (const field of [
+    'dialog',
+    'iconDialog',
+    'groupEditor',
+    'openFolder',
+    'dragId',
+    'searchEditor',
+    'settingsOpen',
+    'wallpaperOpen',
+    'componentsOpen',
+  ]) {
+    const initial = context[field].value
+    // 新增图标/分组用 null 表示打开，不能误判成未编辑。
+    context[field].value = ['iconDialog', 'groupEditor'].includes(field) ? null : true
+    vm.runInContext('reportEditing()', context)
+    expect(emit).toHaveBeenLastCalledWith('editing', true)
+    context[field].value = initial
+    vm.runInContext('reportEditing()', context)
+    expect(emit).toHaveBeenLastCalledWith('editing', false)
+  }
 })

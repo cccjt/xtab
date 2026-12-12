@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { nextTick, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue'
 import { X, Cloud, Download, Upload, RotateCcw } from 'lucide-vue-next'
 import accountStyles from './account-inline.css?url'
 import AccountPanel from './components/AccountPanel.vue'
@@ -8,7 +8,6 @@ import AiBridgeOverlay from './components/AiBridgeOverlay.vue'
 import WebLinks from './components/WebLinks.vue'
 import DesktopShell from './desktop/DesktopShell.vue'
 import { isExtension, request, requestWidget } from './bridge'
-import { uploadWallpaper, uploadOfficialWallpaper } from './wallpaper-service'
 import { wallpaperCache, releaseWallpaperUrls } from './wallpaper-cache'
 import { releasePickerWallpaperUrls } from './desktop/wallpaper-local'
 import { validateDesktop, type Desktop } from './native-model'
@@ -25,11 +24,8 @@ import { readRuntimeConfig, ensureDefaultConfig, type RuntimeConfig } from './in
 import type { ViewState } from './coordinator'
 import { useAiBridgeStore } from './ai-ui'
 import { writeExitCheckpoint, clearExitCheckpoint, clearExitCheckpoints, readExitCheckpoints } from './exit-checkpoint'
-const frame = ref<HTMLIFrameElement>(),
-  frameSrc = ref('/xtab/index.html?v=' + __XTAB_BUILD__),
-  // 自研桌面开关：?desktop=own 时渲染自有外壳，原版 iframe 继续作为对齐期回退。
-  ownDesktop = ref(new URLSearchParams(globalThis.location?.search || '').get('desktop') === 'own'),
-  state = ref<ViewState>(),
+// 正式入口直接挂载自有桌面，所有 URL 共用同一条初始化与保存链路。
+const state = ref<ViewState>(),
   panel = ref(''),
   error = ref(''),
   authNotice = ref<{ id: string; message: string }>(),
@@ -43,16 +39,6 @@ const aiBridgeStore = useAiBridgeStore()
 const ownShell = ref<InstanceType<typeof DesktopShell>>()
 // 自有 Vue 桌面持续展示最新编辑，不被串行保存中较早一轮的回执回滚。
 const ownDraft = shallowRef<Desktop>()
-// 设置页内嵌在 iframe，宿主状态变化时直接推送，避免组件轮询造成旧响应覆盖新状态。
-watch(
-  [aiBridgeStore.settings, aiBridgeStore.state],
-  () => {
-    if (!ready.value) return
-    send({ type: 'xtab:aiState', settings: aiBridgeStore.settings.value, state: aiBridgeStore.state.value })
-  },
-  { deep: true },
-)
-const rectPending = new Map<string, { resolve: (value: any) => void; reject: (error: Error) => void; timer: number }>()
 let myTabId: number | undefined
 const accountTarget = shallowRef<HTMLElement | null>(null),
   accountBusy = ref(false)
@@ -101,53 +87,22 @@ let pending: Desktop | undefined,
   previousFocus: Element | null = null
 const checkpointId = crypto.randomUUID()
 const scriptWrites = createScriptWriteBarrier()
-let flushFrame: (() => void) | undefined,
-  localReady = false,
-  refreshing = false,
+let refreshing = false,
   unwatchStore: (() => void) | undefined
-/** 可信父页掌握版本与会话，原版页面只接收布局数据。 */
-function send(value: unknown) {
-  frame.value?.contentWindow?.postMessage(JSON.parse(JSON.stringify(value)), location.origin)
-}
-/** 初始化只传公开展示资料，不传登录凭据；默认配置与组件目录来自服务端缓存。 */
+/** 本地快照挂载后打开指定入口，再启动已有的后台刷新。 */
 function initialize() {
-  // 自研桌面不经过 iframe，直接标记就绪，避免等待永远不会到达的首帧回执。
-  if (ownDesktop.value) {
-    ready.value = true
-    void nextTick(() => {
-      // 解码成功回执前保留载荷，启动刷新重建商城时仍可继续导入。
-      if (pendingShare && ownShell.value) {
-        ownShell.value.openComponents(pendingShare)
-      } else if (['#account', '#settings', '#ai'].includes(location.hash) || reopenAccount) ownShell.value?.openSettings()
-      else if (location.hash === '#plugins') ownShell.value?.openComponents()
-      else if (location.hash === '#history') panel.value = 'history'
-      reopenAccount = false
-    })
-    void request({ type: 'load', startup: true })
-      .then(() => refresh())
-      .catch(() => undefined)
-    return
-  }
-  if (localReady && state.value)
-    send({
-      type: 'xtab:init',
-      key: state.value.key,
-      instance: revision,
-      // 分享链接只在首次初始化时交给桌面，避免重建桌面时重复导入。
-      pendingShare: pendingShare || undefined,
-      profile: state.value.profile
-        ? {
-            userId: state.value.profile.userId,
-            nickname: state.value.profile.nickname,
-            avatar: avatarImageUrl(state.value.profile.avatar),
-          }
-        : null,
-      version: state.value.document.version,
-      snapshot: state.value.document.snapshot,
-      defaults: initConfig.value?.desktop,
-      catalog: initConfig.value?.catalog,
-      wallhaven: initConfig.value?.wallhaven,
-    })
+  ready.value = true
+  void nextTick(() => {
+    // 分享解码成功前保留载荷，启动刷新重建商城时仍可继续导入。
+    if (pendingShare && ownShell.value) ownShell.value.openComponents(pendingShare)
+    else if (['#account', '#settings', '#ai'].includes(location.hash) || reopenAccount) ownShell.value?.openSettings()
+    else if (location.hash === '#plugins') ownShell.value?.openComponents()
+    else if (location.hash === '#history') panel.value = 'history'
+    reopenAccount = false
+  })
+  void request({ type: 'load', startup: true })
+    .then(() => refresh())
+    .catch(() => undefined)
 }
 /** 切换用户或云端桌面时重新创建运行环境，释放旧用户状态。 */
 function reloadDesktop() {
@@ -163,15 +118,14 @@ function reloadDesktop() {
   ownDraft.value = undefined
   revision++
   lastSnapshot = JSON.stringify(state.value?.document.snapshot)
-  // 只交给 Vue 更新 src，直接赋值会让同一次切换重复导航并闪屏。
-  frameSrc.value = '/xtab/index.html?v=' + __XTAB_BUILD__ + '&revision=' + revision
-  if (ownDesktop.value) void nextTick(initialize)
+  // key 的代次变化负责卸载旧桌面，等待新 Shell 挂载后恢复入口。
+  void nextTick(initialize)
 }
 /** 连续编辑串行提交，后一轮使用前一轮确认的本地版本。 */
 function flush(): Promise<void> {
   if (saveTask) return saveTask
   if (!state.value || blocked || !pending) return Promise.resolve()
-  // 旧 iframe 的初始化标记不是编辑，不能用旧版本保存或生成恢复记录；直接读取已到达的配置。
+  // 初始化标记不是编辑，不能用旧版本保存或生成恢复记录；直接读取已到达的配置。
   if (!desktopChanged(JSON.parse(lastSnapshot), pending)) {
     pending = undefined
     draft = undefined
@@ -197,7 +151,6 @@ function flush(): Promise<void> {
         state.value = next
         clearExitCheckpoint(checkpoint)
         lastSnapshot = JSON.stringify(desktop)
-        send({ type: 'xtab:ack', version: next.document.version })
       }
     } catch (e) {
       if (generation === revision) {
@@ -212,22 +165,8 @@ function flush(): Promise<void> {
   })()
   return saveTask
 }
-/** 打开账号或备份前刷新原版组件的延迟写入。 */
+/** 打开账号或备份前等待桌面已提交的串行写入。 */
 async function settleDesktop() {
-  if (ready.value && !ownDesktop.value) {
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        flushFrame = undefined
-        reject(Error('桌面仍在保存，请稍后重试'))
-      }, 5000)
-      flushFrame = () => {
-        clearTimeout(timer)
-        flushFrame = undefined
-        resolve()
-      }
-      send({ type: 'xtab:flush' })
-    })
-  }
   await flush()
 }
 /** 对话框阻止继续编辑，待桌面保存后再执行账号切换。 */
@@ -239,8 +178,7 @@ async function openPanel(name: string) {
     if (name === 'backup') panel.value = 'backup'
     else {
       panel.value = ''
-      if (ownDesktop.value) ownShell.value?.openSettings()
-      else send({ type: 'xtab:settings', account: true })
+      ownShell.value?.openSettings()
     }
   } catch (e) {
     error.value = (e as Error).message
@@ -249,34 +187,11 @@ async function openPanel(name: string) {
   }
 }
 /** 设置页承载 AI 配置，指示器和首次引导只负责把用户带到这里。 */
-let aiSettingsPending = false
 function openAiSettingsPage() {
-  if (ownDesktop.value) {
-    void nextTick(() => ownShell.value?.openSettings())
-    return
-  }
-  if (ready.value) {
-    send({ type: 'xtab:settings', account: true })
-    return
-  }
-  // 首次引导可能早于桌面 iframe 就绪，等桌面发出 ready 后再打开设置页。
-  if (aiSettingsPending) return
-  aiSettingsPending = true
-  let attempts = 0
-  const timer = setInterval(() => {
-    attempts++
-    if (ready.value) {
-      clearInterval(timer)
-      aiSettingsPending = false
-      send({ type: 'xtab:settings', account: true })
-    } else if (attempts > 50) {
-      clearInterval(timer)
-      aiSettingsPending = false
-    }
-  }, 100)
+  void nextTick(() => ownShell.value?.openSettings())
 }
 
-/** 原版设置页通过组件服务读写 AI 状态，避免再开一个宿主弹窗。 */
+/** 设置页通过宿主服务读写 AI 状态，保持同一账号边界。 */
 function serveAiBridge(service: string, params: Record<string, any>): Promise<unknown> {
   if (service === 'aiBridge.get') return aiBridgeStore.refresh()
   if (service === 'aiBridge.update') return aiBridgeStore.update(params.patch && typeof params.patch === 'object' ? params.patch : params)
@@ -287,14 +202,14 @@ function serveAiBridge(service: string, params: Record<string, any>): Promise<un
   return Promise.reject(Error('不支持的 AI 连接操作'))
 }
 
-/** 只挂载到当前同源设置页的固定插槽，表单逻辑和认证请求仍由宿主管理。 */
+/** 账号表单挂到当前设置页插槽，关闭时立即释放目标。 */
 function mountAccount(ownTarget?: HTMLElement | null) {
-  if (ownDesktop.value && !ownTarget) {
+  if (!ownTarget) {
     accountTarget.value = null
     return
   }
-  const doc = ownDesktop.value ? document : frame.value?.contentDocument,
-    target = ownDesktop.value ? ownTarget : doc?.getElementById('xtab-account-host')
+  const doc = document,
+    target = ownTarget
   if (!doc || !target) return
   if (!doc.getElementById('xtab-account-style')) {
     const link = doc.createElement('link')
@@ -305,20 +220,25 @@ function mountAccount(ownTarget?: HTMLElement | null) {
   }
   accountTarget.value = target
 }
-/** 自有桌面直接调用既有可信服务，保持与 iframe 路由一致的账号和版本边界。 */
+/** 桌面直接调用可信宿主服务，保持当前账号和版本边界。 */
 async function desktopService(service: string, params: Record<string, any> = {}): Promise<any> {
-  const current = state.value
+  const current = state.value,
+    generation = revision
   if (!current) throw Error('桌面尚未就绪')
-  if (service.startsWith('aiBridge.')) return serveAiBridge(service, params)
-  if (service === 'scriptFetch') return scriptNetwork(params)
-  if (service === 'websiteIconRender') return renderWebsiteIcon(params)
-  if (service === 'scriptSchedule') return scriptScheduleStore(params)
-  if (service === 'wallpaperCache') return wallpaperCache(current.key, params)
-  if (service === 'defaults') return (await ensureDefaultConfig()).desktop
-  if (service === 'pluginPackage') return pluginPackageCommand(params)
-  const task = requestWidget({ type: 'widgetService', key: current.key, service, params })
+  let task: Promise<unknown>
+  if (service.startsWith('aiBridge.')) task = serveAiBridge(service, params)
+  else if (service === 'scriptFetch') task = scriptNetwork(params)
+  else if (service === 'websiteIconRender') task = renderWebsiteIcon(params)
+  else if (service === 'scriptSchedule') task = scriptScheduleStore(params)
+  else if (service === 'wallpaperCache') task = wallpaperCache(current.key, params)
+  else if (service === 'defaults') task = ensureDefaultConfig().then((config) => config.desktop)
+  else if (service === 'pluginPackage') task = pluginPackageCommand(params)
+  else task = requestWidget({ type: 'widgetService', key: current.key, service, params })
   if (service === 'scriptStorage' && ['seed', 'set', 'remove'].includes(params.action)) scriptWrites.track(task)
-  return task
+  const result = await task
+  // 切换账号或重建桌面后，迟到的响应不能再交给旧桌面消费。
+  if (generation !== revision || current.key !== state.value?.key) throw Error('桌面已切换，请重试')
+  return result
 }
 /** 插件包运行/上传/下载：上传包含 File，必须走宿主直连而非后台 JSON 通道。 */
 async function pluginPackageCommand(params: Record<string, any>): Promise<unknown> {
@@ -338,10 +258,10 @@ async function pluginPackageCommand(params: Record<string, any>): Promise<unknow
   throw Error('不支持的插件包操作')
 }
 
-/** 原版 iframe 与自研桌面共用同一条保存链路：校验、置为待提交、串行落盘。 */
+/** 桌面保存链路：校验、置为待提交、串行落盘。 */
 function commitDesktop(snapshot: unknown) {
-  // 替换期间旧桌面的异步轮换/导入结果不能与新快照竞争；iframe 的 flush 仍正常接收。
-  if (ownDesktop.value && busy.value) return
+  // 替换期间旧桌面的异步轮换/导入结果不能与新快照竞争。
+  if (busy.value) return
   try {
     draft = validateDesktop(snapshot)
     ownDraft.value = draft
@@ -352,116 +272,9 @@ function commitDesktop(snapshot: unknown) {
   }
 }
 
-/** 只信任当前同源 iframe 的消息，认证凭据不会通过此通道传递。 */
-function receive(event: MessageEvent) {
-  if (event.source !== frame.value?.contentWindow || event.origin !== location.origin) return
-  const data = event.data
-  if (data?.type === 'xtab:handshake') initialize()
-  if (data?.type !== 'xtab:handshake' && data?.instance !== revision) return
-  // 上传包含二进制 File，不能走 JSON 消息通道；由宿主直接持有会话上传。
-  if (data?.type === 'xtab:wallpaperUpload' && state.value) {
-    const generation = revision,
-      id = data.id
-    if (typeof id !== 'string' || id.length > 80) return
-    const task = data.kind === 'official' ? uploadOfficialWallpaper(data.file, data.cover || null, data.name) : uploadWallpaper(data.file)
-    void task.then(
-      (value) => {
-        if (generation === revision) send({ type: 'xtab:serviceResult', instance: generation, id, value })
-      },
-      (e) => {
-        if (generation === revision)
-          send({ type: 'xtab:serviceResult', instance: generation, id, error: String(e.message || e).slice(0, 200) })
-      },
-    )
-    return
-  }
-  // AI 截图先向桌面 iframe 询问组件矩形，再裁剪当前可见标签页。
-  if (data?.type === 'xtab:rectResult') {
-    const task = rectPending.get(String(data.id || ''))
-    if (task) {
-      clearTimeout(task.timer)
-      rectPending.delete(String(data.id || ''))
-      task.resolve(data)
-    }
-    return
-  }
-  // 默认布局仅在用户重置时按需读取，由可信宿主访问固定公开接口。
-  if (data?.type === 'xtab:service' && state.value) {
-    const generation = revision,
-      id = data.id
-    if (typeof id !== 'string' || id.length > 80) return
-    const task =
-      typeof data.service === 'string' && data.service.startsWith('aiBridge.')
-        ? serveAiBridge(data.service, data.params ?? {})
-        : data.service === 'scriptFetch'
-          ? scriptNetwork(data.params ?? {})
-          : data.service === 'websiteIconRender'
-            ? renderWebsiteIcon(data.params ?? {})
-            : data.service === 'scriptSchedule'
-              ? scriptScheduleStore(data.params ?? {})
-              : data.service === 'wallpaperCache'
-                ? wallpaperCache(state.value.key, data.params ?? {})
-                : data.service === 'defaults'
-                  ? ensureDefaultConfig().then((config) => config.desktop)
-                  : data.service === 'pluginPackage'
-                    ? pluginPackageCommand(data.params ?? {})
-                    : requestWidget({ type: 'widgetService', key: state.value.key, service: data.service, params: data.params })
-    // 跨 iframe 版本保留在途写入，避免后台迟到写入覆盖随后导入的备份。
-    if (data.service === 'scriptStorage' && ['seed', 'set', 'remove'].includes(data.params?.action)) scriptWrites.track(task)
-    void task.then(
-      (value) => {
-        if (generation === revision) send({ type: 'xtab:serviceResult', instance: generation, id, value })
-      },
-      (e) => {
-        if (generation === revision) {
-          if (data.service === 'defaults') error.value = String(e.message || e)
-          send({ type: 'xtab:serviceResult', instance: generation, id, error: String(e.message || e), errorName: e.name })
-        }
-      },
-    )
-    return
-  }
-  // 运行时确认首帧已绘制后才恢复网络任务，不参与本地桌面的初始化等待。
-  if (data?.type === 'xtab:ready') {
-    // 桌面确认完成初始化后才算收到分享载荷，避免发给尚未加载的 iframe 后丢失。
-    pendingShare = ''
-    if (!ready.value) {
-      ready.value = true
-      void request({ type: 'load', startup: true })
-        .then(() => refresh())
-        .catch(() => undefined)
-    }
-    send({ type: 'xtab:aiState', settings: aiBridgeStore.settings.value, state: aiBridgeStore.state.value })
-    if (reopenAccount || location.hash === '#account') {
-      send({ type: 'xtab:settings', account: true })
-      reopenAccount = false
-    } else if (location.hash === '#settings') send({ type: 'xtab:settings' })
-    else if (location.hash === '#plugins') send({ type: 'xtab:plugins' })
-    else if (location.hash === '#ai') openAiSettingsPage()
-    else if (location.hash === '#history') {
-      previousFocus = document.activeElement
-      panel.value = 'history'
-    }
-  }
-  // 桌面里的内置页面图标（chrome://history 等）由宿主接管，原版只发送无凭据的面板意图。
-  if (data?.type === 'xtab:open') {
-    if (data.panel === 'account-mount') mountAccount()
-    else if (data.panel === 'account-unmount') accountTarget.value = null
-    else if (data.panel === 'ai') openAiSettingsPage()
-    else if (data.panel === 'history') {
-      previousFocus = document.activeElement
-      panel.value = 'history'
-    } else void openPanel(data.panel)
-  }
-  if (data?.type === 'xtab:flushed') flushFrame?.()
-  if (data?.type === 'xtab:editing') editing = !!data.editing
-  if (data?.type === 'xtab:error') error.value = String(data.message)
-  if (data?.type === 'xtab:change') commitDesktop(data.snapshot)
-}
 /** 账号操作返回后应用唯一本机配置，丢弃旧运行环境的待提交消息。 */
 function accountState(next: ViewState) {
   const previousKey = state.value?.key,
-    previousAvatar = state.value?.profile?.avatar,
     // 后台规范化会调整 JSON 键顺序，只有实际内容变化才重建桌面。
     changed = next.key !== previousKey || stable(next.document.snapshot) !== stable(JSON.parse(lastSnapshot))
   showCloudUpdate(next)
@@ -472,9 +285,7 @@ function accountState(next: ViewState) {
     clearExitCheckpoints(previousKey)
     clearExitCheckpoints(next.key)
   }
-  // 头像变化不必重建桌面：只同步侧栏展示用的图片地址，避免打断正在进行的编辑。
-  if (next.profile && next.profile.avatar !== previousAvatar && !changed)
-    send({ type: 'xtab:avatar', avatar: avatarImageUrl(next.profile.avatar) })
+  // 头像由响应式 profile 直接传入侧栏，无布局变化时不重建桌面。
   if (changed) reloadDesktop()
 }
 function close() {
@@ -497,35 +308,6 @@ async function exportBackup() {
     error.value = (e as Error).message
   }
 }
-/** 导入前停止旧脚本，等待同一桌面实例确认，防止迟到写入覆盖恢复的数据。 */
-async function stopScriptsForImport() {
-  const source = frame.value?.contentWindow
-  if (!source || !ready.value) return
-  const id = crypto.randomUUID(),
-    generation = revision
-  await new Promise<void>((resolve, reject) => {
-    const finish = (reason?: Error) => {
-      clearTimeout(timer)
-      window.removeEventListener('message', receive)
-      if (reason) reject(reason)
-      else resolve()
-    }
-    const receive = (event: MessageEvent) => {
-      if (
-        event.source !== source ||
-        event.origin !== location.origin ||
-        event.data?.instance !== generation ||
-        event.data?.id !== id ||
-        event.data?.type !== 'xtab:scriptsDisposed'
-      )
-        return
-      finish()
-    }
-    const timer = setTimeout(() => finish(Error('脚本停止确认超时，未导入备份，请重试。')), 5000)
-    window.addEventListener('message', receive)
-    send({ type: 'xtab:dispose-scripts', id, instance: generation })
-  })
-}
 /** 先恢复脚本记录再提交桌面；提交失败回滚记录，最后重建运行环境读取确认后的数据。 */
 async function replaceDesktop(snapshot: Desktop) {
   if (!state.value) return
@@ -535,7 +317,6 @@ async function replaceDesktop(snapshot: Desktop) {
     await flush()
     if (blocked) throw Error('当前桌面尚未保存，请先导出当前编辑再导入备份。')
     suspended = true
-    await stopScriptsForImport()
     await scriptWrites.drain()
     const current = state.value
     state.value = await restoreScriptBackup(
@@ -602,7 +383,7 @@ async function refresh() {
       clearExitCheckpoints(previousKey)
       clearExitCheckpoints(next.key)
     }
-    // 首次配置到达后重新加载一次原版页面，让组件目录与重置默认值生效。
+    // 首次配置到达后重新挂载桌面，让组件目录与重置默认值生效。
     if (next.init?.ready && !wasReady) {
       const cached = await readRuntimeConfig()
       // 读取期间编辑可能已保存完毕；同时核对基线，不能只看正在保存的瞬时标记。
@@ -745,30 +526,11 @@ function captureVisible(windowId?: number): Promise<string> {
   })
 }
 
-/** 桌面 iframe 负责切到目标分组并返回组件实际矩形。 */
-function iframeRect(itemId: string, groupId: string): Promise<any> {
-  return new Promise((resolve, reject) => {
-    if (!ready.value || !frame.value?.contentWindow) {
-      reject(Error('桌面尚未加载完成，请稍后再试'))
-      return
-    }
-    const id = crypto.randomUUID()
-    const timer = window.setTimeout(() => {
-      rectPending.delete(id)
-      reject(Error('查找组件超时，请确认组件在当前桌面分组中'))
-    }, 3500)
-    rectPending.set(id, { resolve, reject, timer })
-    send({ type: 'xtab:rect', id, itemId, groupId })
-  })
-}
-
 /** 只截目标组件局部；组件不在前台标签页时由后台先临时激活该标签页。 */
 async function screenshotItem(message: { itemId?: string; groupId?: string }) {
   const itemId = String(message.itemId || '')
   if (!itemId) throw Error('截图需要 itemId')
-  const result = ownDesktop.value
-    ? await ownShell.value?.getItemRect(itemId, String(message.groupId || ''))
-    : await iframeRect(itemId, String(message.groupId || ''))
+  const result = await ownShell.value?.getItemRect(itemId, String(message.groupId || ''))
   if (!result?.found || !result.rect || result.rect.width < 1 || result.rect.height < 1)
     throw Error('组件不在当前桌面可见区域，请先打开对应分组')
   const tab = await currentTab()
@@ -844,7 +606,6 @@ function startRefreshPolling(): () => void {
 }
 // 立即用本地缓存启动真实桌面，不绘制过渡页；联网仍由真实桌面首帧通知触发。
 onMounted(async () => {
-  window.addEventListener('message', receive)
   window.addEventListener('keydown', keyboard)
   window.addEventListener('keydown', guardBusyInput, true)
   window.addEventListener('online', reconnect)
@@ -871,7 +632,6 @@ onMounted(async () => {
     initConfig.value = await readRuntimeConfig()
     await recoverExit()
     lastSnapshot = JSON.stringify(state.value.document.snapshot)
-    localReady = true
     initialize()
     stopPolling = startRefreshPolling()
   } catch (e) {
@@ -885,13 +645,10 @@ onBeforeUnmount(() => {
   releaseWallpaperUrls()
   disposeScriptNetwork()
   disposeWebsiteIconRenders()
-  window.removeEventListener('message', receive)
   window.removeEventListener('keydown', keyboard)
   window.removeEventListener('keydown', guardBusyInput, true)
   window.removeEventListener('online', reconnect)
   if (isExtension) globalThis.chrome.runtime.onMessage.removeListener(onRuntimeMessage)
-  for (const task of rectPending.values()) clearTimeout(task.timer)
-  rectPending.clear()
   unwatchStore?.()
   stopPolling?.()
   clearTimeout(cloudNoticeTimer)
@@ -900,7 +657,7 @@ onBeforeUnmount(() => {
 <template>
   <DesktopShell
     ref="ownShell"
-    v-if="ownDesktop && state"
+    v-if="state"
     :key="state.key + ':' + revision"
     :desktop="ownDraft || state.document.snapshot"
     :blocked="busy"
@@ -910,11 +667,12 @@ onBeforeUnmount(() => {
     :service="desktopService"
     :namespace="encodeURIComponent(state.key)"
     @change="commitDesktop"
+    @editing="editing = $event"
     @share-consumed="!busy && (pendingShare = '')"
     @account-mount="mountAccount"
     @backup="openPanel('backup')"
     @history="panel = 'history'"
-  /><iframe ref="frame" v-else :src="frameSrc" title="xTab 新标签页桌面" @load="initialize" />
+  />
   <!-- 网页版右上角保留官网与各浏览器下载入口；扩展内已有自己的入口，不重复展示。 -->
   <WebLinks v-if="!isExtension" />
   <div v-if="cloudNotice" class="native-cloud-notice" role="status" aria-live="polite"

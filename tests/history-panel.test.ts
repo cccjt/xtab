@@ -44,7 +44,7 @@ it('扩展声明历史权限，宿主与工具栏都能打开历史面板', () =
   const manifest = JSON.parse(readFileSync('public/manifest.json', 'utf8')) as { permissions: string[] }
   expect(manifest.permissions).toContain('history')
   const app = readFileSync('src/App.vue', 'utf8')
-  expect(app).toMatch(/data\.panel\s*===\s*'history'/)
+  expect(app).toContain('@history="panel = \'history\'"')
   expect(app).toContain('<HistoryPanel')
   expect(app).toMatch(/location\.hash\s*===\s*'#history'/)
   expect(readFileSync('src/popup.ts', 'utf8')).toContain("open('history')")

@@ -24,8 +24,7 @@ it('宿主初始化与头像更新都向桌面传递图片地址', () => {
   const bridge = readFileSync('native/bridge.js', 'utf8')
 
   expect(app).toContain("import { avatarImageUrl } from './avatar-url'")
-  expect(app).toMatch(/profile: state\.value\.profile[\s\S]{0,220}avatar: avatarImageUrl/)
-  expect(app).toContain("send({ type: 'xtab:avatar', avatar: avatarImageUrl(next.profile.avatar) })")
+  expect(app).toContain(':profile="state.profile ? { ...state.profile, avatar: avatarImageUrl(state.profile.avatar) } : null"')
   expect(bridge).toContain("'xtab:avatar'")
   expect(bridge).toContain('useUserInfo().value.avatar')
   expect(bridge).toMatch(/userInfo[\s\S]{0,160}avatar:message\.profile\.avatar/)

@@ -17,6 +17,8 @@ Chromium 系（Chrome / Edge / Opera / Brave / Vivaldi / Yandex / 360 / QQ / 搜
 
 Node.js 22.12+，pnpm 11.10.0。
 
+`newtab.html` 现在直接启动自有桌面，不再需要 `?desktop=own`。旧参数链接仍可打开同一桌面；参考版只保留在 `tests/fixtures/desktop-fidelity.html?reference` 对照页中。当前迁移范围为桌面外壳与图标，组件卡片内部继续保留占位。
+
 ```powershell
 pnpm install --frozen-lockfile
 pnpm dev            # http://127.0.0.1:5173/newtab.html

@@ -76,7 +76,8 @@ it.each(['automatic', 'layout', 'notes'])('配置先返回再捕获 %s：自动�
     pending: captured,
     draft: captured,
     ownDraft: { value: captured },
-    ownDesktop: { value: false },
+    nextTick: vi.fn(),
+    initialize: vi.fn(),
     saveTask: undefined,
     saving: false,
     editing: false,
@@ -124,7 +125,7 @@ it.each(['automatic', 'layout', 'notes'])('配置先返回再捕获 %s：自动�
   expect(writeExitCheckpoint).not.toHaveBeenCalled()
   expect(context.state.value.document.snapshot.navConfig[0].name).toBe('已获取的配置')
   expect(context.revision).toBe(1)
-  expect(context.frameSrc.value).toContain('revision=1')
+  expect(context.nextTick).toHaveBeenCalledWith(context.initialize)
 })
 
 it('旧版本无编辑恢复记录直接忽略，真实旧编辑静默归档且不覆盖最新配置', async () => {

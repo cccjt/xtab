@@ -59,7 +59,6 @@ it('启动立即读取本地缓存并初始化真实桌面，不等待过渡页�
   expect(request).toHaveBeenCalledWith({ type: 'load', localOnly: true })
   await task
   expect(state.value).toBe(cached)
-  expect(context.localReady).toBe(true)
   expect(initialize).toHaveBeenCalledOnce()
   expect(request).toHaveBeenCalledTimes(1)
   changed('guest')
@@ -75,8 +74,9 @@ it('桌面启动期间不显示全屏加载提示，保存时仍显示', () => {
   const { code } = compileTemplate({ source: template, filename: 'App.vue', id: 'startup' })
   expect(code).not.toContain('正在打开桌面')
   expect(code).not.toContain('StartupDesktop')
-  // 自研桌面外壳与原版 iframe 二选一渲染，这里只要求原版入口仍然存在且不被遮罩包裹。
-  expect(template).toMatch(/<iframe\s+ref="frame"/)
+  // 正式入口不再用参数分流，加载本地快照后直接渲染桌面。
+  expect(template).toMatch(/<DesktopShell[\s\S]*?v-if="state"/)
+  expect(template).not.toMatch(/<iframe\s+ref="frame"/)
   expect(template).toMatch(/v-if="busy\s*&&\s*!error"/)
 })
 
