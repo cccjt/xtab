@@ -4,7 +4,7 @@ import { entrySpan, type DesktopEntry } from './layout'
 import DesktopTextIcon from './DesktopTextIcon.vue'
 
 const props = defineProps<{ entry: DesktopEntry; cell: number }>()
-const emit = defineEmits<{ open: [entry: DesktopEntry] }>()
+const emit = defineEmits<{ open: [entry: DesktopEntry, event?: MouseEvent] }>()
 const failed = ref(false)
 watch(
   () => props.entry.src,
@@ -30,7 +30,7 @@ const imageStyle = computed(() => ({
 function openChild(event: MouseEvent, entry: DesktopEntry) {
   if (compact.value || entry.type === 'component') return
   event.stopPropagation()
-  emit('open', entry)
+  emit('open', entry, event)
 }
 </script>
 <template>
@@ -54,7 +54,7 @@ function openChild(event: MouseEvent, entry: DesktopEntry) {
     >
       <section class="app-item-folder-section" :title="child.name" @click="openChild($event, child)">
         <DesktopTextIcon v-if="child.component" :text="child.name.slice(0, 2) || '组件'" background="#496780" />
-        <DesktopIcon v-else :entry="child" :cell="cell" @open="emit('open', $event)" />
+        <DesktopIcon v-else :entry="child" :cell="cell" @open="(child, event) => emit('open', child, event)" />
       </section>
     </li>
   </div>

@@ -12,29 +12,19 @@ const props = defineProps<{
   tag?: 'section' | 'li'
 }>()
 const emit = defineEmits<{
-  open: [entry: DesktopEntry]
+  open: [entry: DesktopEntry, event?: MouseEvent]
   menu: [event: MouseEvent, entry: DesktopEntry]
-  dragstart: [event: DragEvent, entry: DesktopEntry]
-  dragend: []
-  drop: [event: DragEvent, entry: DesktopEntry]
 }>()
-/** 原版条目为 section / 图标 div / 标题 p，事件留在条目上，不引入 button 默认样式。 */
-function onDragStart(event: DragEvent) {
-  event.dataTransfer?.setData('text/plain', props.entry.id)
-  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
-  emit('dragstart', event, props.entry)
-}
 /** 图标右键交给桌面菜单，防止再次冒泡为桌面空白菜单。 */
 function onContextMenu(event: MouseEvent) {
   event.preventDefault()
   event.stopPropagation()
   emit('menu', event, props.entry)
 }
-/** 保留现有移动数据链路，接收目标阻止空白网格重复处理。 */
-function onDrop(event: DragEvent) {
+/** 中键沿用原版新标签页行为。 */
+function middleOpen(event: MouseEvent) {
   event.preventDefault()
-  event.stopPropagation()
-  emit('drop', event, props.entry)
+  emit('open', props.entry, event)
 }
 </script>
 <template>
@@ -44,15 +34,11 @@ function onDrop(event: DragEvent) {
     :data-dragid="entry.id"
     :data-v-d4b44ddd="tag === 'li' ? '' : undefined"
     :aria-label="entry.name"
-    draggable="true"
-    @click="emit('open', entry)"
-    @contextmenu="onContextMenu"
-    @dragstart="onDragStart"
-    @dragend="emit('dragend')"
-    @dragover.prevent
-    @drop="onDrop"
   >
-    <div class="app-item-icon w-full h-full"><DesktopIcon class="w-full" :entry="entry" :cell="cell" @open="emit('open', $event)" /></div>
+    <!-- 原版点击与右键绑定在图标区域；标题不触发网址打开。 -->
+    <div class="app-item-icon w-full h-full" @click="emit('open', entry, $event)" @contextmenu="onContextMenu" @mouseup.middle="middleOpen">
+      <DesktopIcon class="w-full" :entry="entry" :cell="cell" @open="(child, event) => emit('open', child, event)" />
+    </div>
     <p class="app-item-title d-elip" :data-v-d4b44ddd="tag === 'li' ? '' : undefined">{{ entry.name }}</p>
   </component>
 </template>

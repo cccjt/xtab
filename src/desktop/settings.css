@@ -1,0 +1,4278 @@
+@import './settings-element-theme.css';
+/* 原版设置样式静态迁移，限定自有桌面设置，含媒体查询内选择器。 */
+
+.own-desktop.dark .xtab-settings-modal,
+.own-desktop .xtab-settings-modal .dark {
+  --bg-body: #0c0c0c;
+  --bg-card: #222;
+  --bg-info: #16161a;
+  --bg-input: #2c2c2c;
+  --bg-hover: #25252c;
+  --bg-btn: #303134;
+  --dividing-line: #333333;
+  --border-card: var(--dividing-line);
+  --d-main: #dfdddd;
+  --d-sub: #999;
+  --d-hover: rgba(var(--alpha-color), 0.6);
+}
+.own-desktop.light .xtab-settings-modal,
+.own-desktop .xtab-settings-modal .light {
+  --bg-body: #f1f0f5;
+  --bg-card: #fff;
+  --bg-info: #f5f5f5;
+  --bg-input: #f0f1f4;
+  --bg-hover: #e2e0e0;
+  --bg-btn: #dcdada;
+  --dividing-line: #f2f2f2;
+  --border-card: var(--dividing-line);
+  --d-main: #222;
+  --d-sub: #939393;
+  --d-hover: rgba(var(--alpha-color), 0.5);
+}
+.own-desktop .xtab-settings-modal .d-main {
+  color: var(--d-main);
+}
+.own-desktop .xtab-settings-modal .d-sub {
+  color: var(--d-sub);
+}
+.own-desktop.light .xtab-settings-modal,
+.own-desktop .xtab-settings-modal .light {
+  --alpha-color: 0, 0, 0;
+  --alpha-bg: 255, 255, 255;
+  --d-label: #222;
+  --d-label-2: rgba(60, 60, 67, 0.6);
+  --d-label-3: rgba(60, 60, 67, 0.3);
+  --d-label-4: rgba(60, 60, 67, 0.18);
+  --d-placeholder-text: var(--d-label-3);
+  --d-bg-page: #f2f2f7;
+  --d-bg-panel: #ffffff;
+  --d-bg-inset: #f2f2f7;
+  --d-border-color: rgba(60, 60, 67, 0.29);
+  --d-opaque-separator: #c6c6c8;
+  --d-card-border-color: #f2f2f2;
+  --d-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.08), 0 4px 16px rgba(0, 0, 0, 0.04);
+  --d-shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06);
+  --d-shadow-dialog: 0 16px 48px rgba(0, 0, 0, 0.18), 0 8px 16px rgba(0, 0, 0, 0.08);
+}
+.own-desktop.dark .xtab-settings-modal,
+.own-desktop .xtab-settings-modal .dark {
+  --alpha-color: 255, 255, 255;
+  --alpha-bg: 0, 0, 0;
+  --d-label: #efefef;
+  --d-label-2: rgba(235, 235, 245, 0.6);
+  --d-label-3: rgba(235, 235, 245, 0.3);
+  --d-label-4: rgba(235, 235, 245, 0.16);
+  --d-placeholder-text: var(--d-label-3);
+  --d-bg-page: #111;
+  --d-bg-panel: #1c1c1e;
+  --d-bg-inset: #2c2c2e;
+  --d-border-color: rgba(84, 84, 88, 0.65);
+  --d-opaque-separator: #38383a;
+  --d-card-border-color: rgba(84, 84, 88, 0.25);
+  --d-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.24);
+  --d-shadow-overlay: 0 8px 28px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.3);
+  --d-shadow-dialog: 0 16px 48px rgba(0, 0, 0, 0.55), 0 8px 16px rgba(0, 0, 0, 0.32);
+}
+.own-desktop .xtab-settings-modal .d-scrollbar-hide {
+  scrollbar-color: rgba(var(--alpha-bg), 0.4) transparent;
+  scrollbar-width: none;
+}
+.own-desktop .xtab-settings-modal .d-scrollbar-hide::-webkit-scrollbar {
+  width: 0;
+  height: 0px;
+}
+.own-desktop .xtab-settings-modal .d-scrollbar-hide::-webkit-scrollbar-track {
+  background-color: transparent;
+}
+.own-desktop .xtab-settings-modal .d-scrollbar-hide::-webkit-scrollbar-thumb {
+  background: #e8eaec;
+}
+.own-desktop .xtab-settings-modal .f12 {
+  font-size: 12px;
+}
+.own-desktop .xtab-settings-modal .f13 {
+  font-size: 13px;
+}
+.own-desktop .xtab-settings-modal .f18 {
+  font-size: 18px;
+}
+.own-desktop .xtab-settings-modal .f20 {
+  font-size: 20px;
+}
+.own-desktop .xtab-settings-modal .mt5 {
+  margin-top: 5px;
+}
+.own-desktop .xtab-settings-modal .mr5 {
+  margin-right: 5px;
+}
+.own-desktop .xtab-settings-modal .mt10 {
+  margin-top: 10px;
+}
+.own-desktop .xtab-settings-modal .mb10 {
+  margin-bottom: 10px;
+}
+.own-desktop .xtab-settings-modal .mt20 {
+  margin-top: 20px;
+}
+.own-desktop .xtab-settings-modal .ac {
+  text-align: center;
+}
+.own-desktop .xtab-settings-modal .bb {
+  border-bottom: 1px solid var(--dividing-line);
+}
+.own-desktop .xtab-settings-modal .d-layout {
+  display: flex;
+  flex: auto;
+  flex-direction: row;
+  min-height: 0;
+}
+.own-desktop .xtab-settings-modal .d-layout .d-layout-aside {
+  flex-shrink: 0;
+  overflow: auto;
+}
+.own-desktop .xtab-settings-modal .d-layout .d-layout-content {
+  flex: 1;
+  flex-basis: auto;
+  overflow: auto;
+}
+.own-desktop .xtab-settings-modal .d-flex {
+  display: flex;
+  flex-wrap: wrap;
+}
+.own-desktop .xtab-settings-modal .d-flex-center {
+  display: flex;
+  flex-flow: wrap;
+  align-items: center;
+  justify-content: center;
+}
+.own-desktop .xtab-settings-modal .d-flex-x {
+  display: flex;
+  justify-content: center;
+}
+.own-desktop .xtab-settings-modal .d-flex-y {
+  display: flex;
+  align-items: center;
+}
+.own-desktop .xtab-settings-modal .d-flex-start {
+  display: flex;
+  justify-content: flex-start;
+}
+.own-desktop .xtab-settings-modal .d-flex-end {
+  display: flex;
+  justify-content: flex-end;
+}
+.own-desktop .xtab-settings-modal .d-flex-around {
+  display: flex;
+  justify-content: space-around;
+}
+.own-desktop .xtab-settings-modal .d-flex-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.own-desktop .xtab-settings-modal .d-flex-column {
+  flex-direction: column;
+}
+.own-desktop .xtab-settings-modal .d-flex-top {
+  align-items: flex-start;
+}
+.own-desktop .xtab-settings-modal .d-flex-bottom {
+  align-items: flex-end;
+}
+.own-desktop .xtab-settings-modal .d-cell {
+  flex: 1;
+}
+.own-desktop .xtab-settings-modal .absolute {
+  position: absolute;
+}
+.own-desktop .xtab-settings-modal .relative {
+  position: relative;
+}
+.own-desktop .xtab-settings-modal .top-0 {
+  top: 0;
+}
+.own-desktop .xtab-settings-modal .right-0 {
+  right: 0;
+}
+.own-desktop .xtab-settings-modal .bottom-0 {
+  bottom: 0;
+}
+.own-desktop .xtab-settings-modal .left-0 {
+  left: 0;
+}
+.own-desktop .xtab-settings-modal .m-auto {
+  margin: auto;
+}
+.own-desktop .xtab-settings-modal .mt-1 {
+  margin-top: var(--spacing);
+}
+.own-desktop .xtab-settings-modal .mb-2 {
+  margin-bottom: calc(var(--spacing) * 2);
+}
+.own-desktop .xtab-settings-modal .mb-4 {
+  margin-bottom: calc(var(--spacing) * 4);
+}
+.own-desktop .xtab-settings-modal .mb-12 {
+  margin-bottom: calc(var(--spacing) * 12);
+}
+.own-desktop .xtab-settings-modal .ml-1 {
+  margin-left: var(--spacing);
+}
+.own-desktop .xtab-settings-modal .box-content {
+  box-sizing: content-box;
+}
+.own-desktop .xtab-settings-modal .flex {
+  display: flex;
+}
+.own-desktop .xtab-settings-modal .inline-flex {
+  display: inline-flex;
+}
+.own-desktop .xtab-settings-modal .size-6 {
+  width: calc(var(--spacing) * 6);
+  height: calc(var(--spacing) * 6);
+}
+.own-desktop .xtab-settings-modal .h-17\.5 {
+  height: calc(var(--spacing) * 17.5);
+}
+.own-desktop .xtab-settings-modal .h-\[30px\] {
+  height: 30px;
+}
+.own-desktop .xtab-settings-modal .h-\[50px\] {
+  height: 50px;
+}
+.own-desktop .xtab-settings-modal .h-full {
+  height: 100%;
+}
+.own-desktop .xtab-settings-modal .w-\[30px\] {
+  width: 30px;
+}
+.own-desktop .xtab-settings-modal .w-\[34px\] {
+  width: 34px;
+}
+.own-desktop .xtab-settings-modal .w-full {
+  width: 100%;
+}
+.own-desktop .xtab-settings-modal .flex-wrap {
+  flex-wrap: wrap;
+}
+.own-desktop .xtab-settings-modal .items-center {
+  align-items: center;
+}
+.own-desktop .xtab-settings-modal .justify-around {
+  justify-content: space-around;
+}
+.own-desktop .xtab-settings-modal .justify-between {
+  justify-content: space-between;
+}
+.own-desktop .xtab-settings-modal .overflow-hidden {
+  overflow: hidden;
+}
+.own-desktop .xtab-settings-modal .rounded-xl {
+  border-radius: var(--radius-xl);
+}
+.own-desktop .xtab-settings-modal .p-2 {
+  padding: calc(var(--spacing) * 2);
+}
+.own-desktop .xtab-settings-modal .text-center {
+  text-align: center;
+}
+.own-desktop .xtab-settings-modal .text-xs {
+  font-size: var(--text-xs);
+  line-height: var(--tw-leading, var(--text-xs--line-height));
+}
+.own-desktop .xtab-settings-modal .font-bold {
+  --tw-font-weight: var(--font-weight-bold);
+  font-weight: var(--font-weight-bold);
+}
+.own-desktop .xtab-settings-modal .setting-modal[data-v-02dfc663] {
+  position: relative;
+}
+.own-desktop .xtab-settings-modal .setting-modal[data-v-02dfc663] .el-drawer {
+  overflow: visible !important;
+}
+.own-desktop .xtab-settings-modal .setting-modal[data-v-02dfc663] .el-drawer__header {
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 20px;
+  padding: 20px;
+}
+.own-desktop .xtab-settings-modal .setting-modal .setting-user[data-v-02dfc663] {
+  position: relative;
+  margin: 0 8px 10px;
+  padding: 8px;
+  border-radius: 12px;
+}
+.own-desktop .xtab-settings-modal .setting-modal .setting-user[data-v-02dfc663]:hover {
+  background: rgba(var(--alpha-color), 0.04);
+  cursor: pointer;
+}
+.own-desktop .xtab-settings-modal .setting-modal .setting-user.active[data-v-02dfc663] {
+  background-color: #1890ff1a;
+}
+.own-desktop .xtab-settings-modal .setting-modal .setting-user.active[data-v-02dfc663]:before {
+  content: '';
+  position: absolute;
+  left: 0;
+  height: 16px;
+  top: 0;
+  bottom: 0;
+  margin: auto 0;
+  width: 3px;
+  border-radius: 4px;
+  background-color: var(--primary-color);
+}
+.own-desktop .xtab-settings-modal .setting-modal .setting-logo[data-v-02dfc663] {
+  border-radius: 60%;
+}
+.own-desktop .xtab-settings-modal .setting-modal .setting-close[data-v-02dfc663] {
+  --size: 36px;
+  left: -36px;
+  line-height: var(--size);
+  background-color: #0000001a;
+  transition: background 0.2s;
+}
+.own-desktop .xtab-settings-modal .setting-modal .setting-close[data-v-02dfc663]:hover {
+  background-color: #0006;
+}
+.own-desktop .xtab-settings-modal .setting-aside-item .item-icon[data-v-02dfc663] {
+  border-radius: 6px;
+  background-color: #313131;
+}
+.own-desktop .xtab-settings-modal [data-v-02dfc663] .d-tabs-item:hover {
+  background: rgba(var(--alpha-color), 0.04);
+  border-radius: 12px;
+}
+.own-desktop .xtab-settings-modal [data-v-02dfc663] .d-tabs-item.active .item-title {
+  color: var(--primary-color);
+}
+.own-desktop .xtab-settings-modal .setting-content[data-v-02dfc663] {
+  background-color: var(--bg-body);
+  border-radius: 16px;
+  padding: 10px 20px 10px 10px;
+  height: 100%;
+  overflow: auto;
+}
+.own-desktop .xtab-settings-modal .side-tabs[data-v-02dfc663] {
+  padding-top: 20px;
+  background-color: var(--bg-card);
+  box-shadow: 0 5px 5px #0000000d;
+  position: relative;
+  z-index: 9;
+}
+.own-desktop .xtab-settings-modal .d-tabs[data-v-527cc21e] {
+  color: var(--d-main);
+  font-size: var(--fontSize, 14px);
+}
+.own-desktop .xtab-settings-modal .d-tabs .d-tabs-active[data-v-527cc21e] {
+  position: absolute;
+  z-index: 0;
+  width: 100%;
+  height: var(--height, 32px);
+  top: var(--target-top, 0);
+  left: 0;
+  background: var(--active-bg, rgba(var(--alpha-color), 0.08));
+  border-radius: var(--bg-radius, 12px);
+  transition:
+    top 0.2s ease 0s,
+    height 0.2s ease 0s;
+}
+.own-desktop .xtab-settings-modal .d-tabs .d-tabs-active[data-v-527cc21e]:before {
+  content: '';
+  position: absolute;
+  left: 0;
+  height: 16px;
+  top: 0;
+  bottom: 0;
+  margin: auto 0;
+  width: 3px;
+  border-radius: 8px;
+  background-color: var(--primary-color);
+}
+.own-desktop .xtab-settings-modal .d-tabs .d-tabs-item[data-v-527cc21e] {
+  position: relative;
+  z-index: 1;
+  margin: var(--margin, 8px 0px);
+  padding: var(--padding, 8px 16px);
+}
+.own-desktop .xtab-settings-modal .d-tabs .d-tabs-item[data-v-527cc21e]:hover {
+  border-radius: var(--bg-radius, 12px);
+  background: var(--active-bg, rgba(var(--alpha-color), 0.08));
+  transition:
+    background 0.2s,
+    color 0.2s;
+  cursor: pointer;
+}
+.own-desktop .xtab-settings-modal .d-tabs .d-tabs-item.active[data-v-527cc21e] {
+  transition: color 0.2s;
+  color: var(--active-color, var(--primary-color));
+}
+@media screen and (max-width: 568px) {
+  .own-desktop .xtab-settings-modal .d-tabs {
+    --padding: 6px 8px !important;
+  }
+}
+.own-desktop .xtab-settings-modal .el-overlay {
+  z-index: 2000;
+  background-color: var(--el-overlay-color-lighter);
+  height: 100%;
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  overflow: auto;
+}
+.own-desktop .xtab-settings-modal .el-overlay .el-overlay-root {
+  height: 0;
+}
+.own-desktop .xtab-settings-modal {
+  --el-popup-modal-bg-color: var(--el-color-black);
+  --el-popup-modal-opacity: 0.5;
+}
+.own-desktop .xtab-settings-modal .v-modal-enter {
+  animation: v-modal-in var(--el-transition-duration-fast) ease;
+}
+.own-desktop .xtab-settings-modal .v-modal-leave {
+  animation: v-modal-out var(--el-transition-duration-fast) ease forwards;
+}
+@keyframes v-modal-in {
+  0% {
+    opacity: 0;
+  }
+}
+@keyframes v-modal-out {
+  to {
+    opacity: 0;
+  }
+}
+.own-desktop .xtab-settings-modal .v-modal {
+  width: 100%;
+  height: 100%;
+  opacity: var(--el-popup-modal-opacity);
+  background: var(--el-popup-modal-bg-color);
+  position: fixed;
+  top: 0;
+  left: 0;
+}
+.own-desktop .xtab-settings-modal .el-popup-parent--hidden {
+  overflow: hidden;
+}
+.own-desktop .xtab-settings-modal .el-dialog {
+  --el-dialog-width: 50%;
+  --el-dialog-margin-top: 15vh;
+  --el-dialog-bg-color: var(--el-bg-color);
+  --el-dialog-box-shadow: var(--el-box-shadow);
+  --el-dialog-title-font-size: var(--el-font-size-large);
+  --el-dialog-content-font-size: 14px;
+  --el-dialog-font-line-height: var(--el-font-line-height-primary);
+  --el-dialog-padding-primary: 16px;
+  --el-dialog-border-radius: var(--el-border-radius-base);
+  margin: var(--el-dialog-margin-top, 15vh) auto 50px;
+  background: var(--el-dialog-bg-color);
+  border-radius: var(--el-dialog-border-radius);
+  box-shadow: var(--el-dialog-box-shadow);
+  box-sizing: border-box;
+  padding: var(--el-dialog-padding-primary);
+  width: var(--el-dialog-width, 50%);
+  overflow-wrap: break-word;
+  position: relative;
+}
+.own-desktop .xtab-settings-modal .el-dialog:focus {
+  outline: none !important;
+}
+.own-desktop .xtab-settings-modal .el-dialog.is-align-center {
+  margin: auto;
+}
+.own-desktop .xtab-settings-modal .el-dialog.is-fullscreen {
+  --el-dialog-width: 100%;
+  --el-dialog-margin-top: 0;
+  border-radius: 0;
+  height: 100%;
+  margin-bottom: 0;
+  overflow: auto;
+}
+.own-desktop .xtab-settings-modal .el-dialog__wrapper {
+  margin: 0;
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  overflow: auto;
+}
+.own-desktop .xtab-settings-modal .el-dialog.is-draggable .el-dialog__header {
+  cursor: move;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.own-desktop .xtab-settings-modal .el-dialog__header {
+  padding-bottom: var(--el-dialog-padding-primary);
+}
+.own-desktop .xtab-settings-modal .el-dialog__header.show-close {
+  padding-right: calc(var(--el-dialog-padding-primary) + var(--el-message-close-size, 16px));
+}
+.own-desktop .xtab-settings-modal .el-dialog__headerbtn {
+  cursor: pointer;
+  width: 48px;
+  height: 48px;
+  font-size: var(--el-message-close-size, 16px);
+  background: 0 0;
+  border: none;
+  outline: none;
+  padding: 0;
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+.own-desktop .xtab-settings-modal .el-dialog__headerbtn .el-dialog__close {
+  color: var(--el-color-info);
+  font-size: inherit;
+}
+.own-desktop .xtab-settings-modal .el-dialog__headerbtn:focus .el-dialog__close,
+.own-desktop .xtab-settings-modal .el-dialog__headerbtn:hover .el-dialog__close {
+  color: var(--el-color-primary);
+}
+.own-desktop .xtab-settings-modal .el-dialog__title {
+  line-height: var(--el-dialog-font-line-height);
+  font-size: var(--el-dialog-title-font-size);
+  color: var(--el-text-color-primary);
+}
+.own-desktop .xtab-settings-modal .el-dialog__body {
+  color: var(--el-text-color-regular);
+  font-size: var(--el-dialog-content-font-size);
+}
+.own-desktop .xtab-settings-modal .el-dialog__footer {
+  padding-top: var(--el-dialog-padding-primary);
+  text-align: right;
+  box-sizing: border-box;
+}
+.own-desktop .xtab-settings-modal .el-dialog--center {
+  text-align: center;
+}
+.own-desktop .xtab-settings-modal .el-dialog--center .el-dialog__body {
+  text-align: initial;
+}
+.own-desktop .xtab-settings-modal .el-dialog--center .el-dialog__footer {
+  text-align: inherit;
+}
+.own-desktop .xtab-settings-modal .el-modal-dialog.is-penetrable {
+  pointer-events: none;
+}
+.own-desktop .xtab-settings-modal .el-modal-dialog.is-penetrable .el-dialog {
+  pointer-events: auto;
+}
+.own-desktop .xtab-settings-modal .el-overlay-dialog {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  overflow: auto;
+}
+.own-desktop .xtab-settings-modal .el-overlay-dialog.is-closing .el-dialog {
+  pointer-events: none;
+}
+.own-desktop .xtab-settings-modal .dialog-fade-enter-active {
+  animation: modal-fade-in var(--el-transition-duration);
+}
+.own-desktop .xtab-settings-modal .dialog-fade-enter-active .el-overlay-dialog {
+  animation: dialog-fade-in var(--el-transition-duration);
+}
+.own-desktop .xtab-settings-modal .dialog-fade-leave-active {
+  animation: modal-fade-out var(--el-transition-duration);
+}
+.own-desktop .xtab-settings-modal .dialog-fade-leave-active .el-overlay-dialog {
+  animation: dialog-fade-out var(--el-transition-duration);
+}
+@keyframes dialog-fade-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(0);
+  }
+}
+@keyframes dialog-fade-out {
+  0% {
+    opacity: 1;
+    transform: translate(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-20px);
+  }
+}
+@keyframes modal-fade-in {
+  0% {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes modal-fade-out {
+  0% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider {
+  --el-slider-main-bg-color: var(--el-color-primary);
+  --el-slider-runway-bg-color: var(--el-border-color-light);
+  --el-slider-stop-bg-color: var(--el-color-white);
+  --el-slider-disabled-color: var(--el-text-color-placeholder);
+  --el-slider-border-radius: 3px;
+  --el-slider-height: 6px;
+  --el-slider-button-size: 20px;
+  --el-slider-button-wrapper-size: 36px;
+  --el-slider-button-wrapper-offset: -15px;
+  align-items: center;
+  width: 100%;
+  height: 32px;
+  display: flex;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__runway {
+  height: var(--el-slider-height);
+  background-color: var(--el-slider-runway-bg-color);
+  border-radius: var(--el-slider-border-radius);
+  cursor: pointer;
+  flex: 1;
+  position: relative;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__runway.show-input {
+  width: auto;
+  margin-right: 30px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__runway.is-disabled {
+  cursor: default;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__runway.is-disabled .el-slider__bar {
+  background-color: var(--el-slider-disabled-color);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__runway.is-disabled .el-slider__button {
+  border-color: var(--el-slider-disabled-color);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__runway.is-disabled .el-slider__button-wrapper:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__runway.is-disabled .el-slider__button-wrapper.hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__runway.is-disabled .el-slider__button-wrapper.dragging {
+  cursor: not-allowed;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__runway.is-disabled .el-slider__button:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__runway.is-disabled .el-slider__button.hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__runway.is-disabled .el-slider__button.dragging {
+  cursor: not-allowed;
+  transform: scale(1);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__input {
+  flex-shrink: 0;
+  width: 130px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__bar {
+  height: var(--el-slider-height);
+  background-color: var(--el-slider-main-bg-color);
+  border-top-left-radius: var(--el-slider-border-radius);
+  border-bottom-left-radius: var(--el-slider-border-radius);
+  position: absolute;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__button-wrapper {
+  height: var(--el-slider-button-wrapper-size);
+  width: var(--el-slider-button-wrapper-size);
+  z-index: 1;
+  top: var(--el-slider-button-wrapper-offset);
+  text-align: center;
+  -webkit-user-select: none;
+  user-select: none;
+  background-color: #0000;
+  outline: none;
+  line-height: normal;
+  position: absolute;
+  transform: translate(-50%);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__button-wrapper:after {
+  content: '';
+  vertical-align: middle;
+  height: 100%;
+  display: inline-block;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__button-wrapper:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__button-wrapper.hover {
+  cursor: grab;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__button-wrapper.dragging {
+  cursor: grabbing;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__button {
+  width: var(--el-slider-button-size);
+  height: var(--el-slider-button-size);
+  vertical-align: middle;
+  border: solid 2px var(--el-slider-main-bg-color);
+  background-color: var(--el-color-white);
+  box-sizing: border-box;
+  transition: var(--el-transition-duration-fast);
+  -webkit-user-select: none;
+  user-select: none;
+  border-radius: 50%;
+  display: inline-block;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__button:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__button.hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__button.dragging {
+  transform: scale(1.2);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__button:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__button.hover {
+  cursor: grab;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__button.dragging {
+  cursor: grabbing;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__stop {
+  height: var(--el-slider-height);
+  width: var(--el-slider-height);
+  border-radius: var(--el-border-radius-circle);
+  background-color: var(--el-slider-stop-bg-color);
+  position: absolute;
+  transform: translate(-50%);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__marks {
+  width: 18px;
+  height: 100%;
+  top: 0;
+  left: 12px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__marks-text {
+  color: var(--el-color-info);
+  white-space: pre;
+  margin-top: 15px;
+  font-size: 14px;
+  position: absolute;
+  transform: translate(-50%);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider.is-vertical {
+  flex: 0;
+  width: auto;
+  height: 100%;
+  display: inline-flex;
+  position: relative;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider.is-vertical .el-slider__runway {
+  width: var(--el-slider-height);
+  height: 100%;
+  margin: 0 16px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider.is-vertical .el-slider__bar {
+  width: var(--el-slider-height);
+  border-radius: 0 0 3px 3px;
+  height: auto;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider.is-vertical .el-slider__button-wrapper {
+  top: auto;
+  left: var(--el-slider-button-wrapper-offset);
+  transform: translateY(50%);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider.is-vertical .el-slider__stop {
+  transform: translateY(50%);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider.is-vertical .el-slider__marks-text {
+  margin-top: 0;
+  left: 15px;
+  transform: translateY(50%);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider--large {
+  height: 40px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider--small {
+  height: 24px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number {
+  vertical-align: middle;
+  width: 150px;
+  line-height: 30px;
+  display: inline-flex;
+  position: relative;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number .el-input__wrapper {
+  padding-left: 42px;
+  padding-right: 42px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number .el-input__inner {
+  -webkit-appearance: none;
+  -moz-appearance: textfield;
+  text-align: center;
+  line-height: 1;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number .el-input__inner::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number .el-input__inner::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number.is-left .el-input__inner {
+  text-align: left;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number.is-right .el-input__inner {
+  text-align: right;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number.is-center .el-input__inner {
+  text-align: center;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number__increase,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number__decrease {
+  z-index: 1;
+  background: var(--el-fill-color-light);
+  width: 32px;
+  height: auto;
+  color: var(--el-text-color-regular);
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  justify-content: center;
+  align-items: center;
+  font-size: 13px;
+  display: flex;
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number__increase:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number__decrease:hover {
+  color: var(--el-color-primary);
+}
+.own-desktop
+  :is(.xtab-settings-modal, .own-wallpaper-picker)
+  .el-input-number__increase:hover
+  ~ .el-input:not(.is-disabled)
+  .el-input__wrapper,
+.own-desktop
+  :is(.xtab-settings-modal, .own-wallpaper-picker)
+  .el-input-number__decrease:hover
+  ~ .el-input:not(.is-disabled)
+  .el-input__wrapper {
+  box-shadow: 0 0 0 1px var(--el-input-focus-border-color, var(--el-color-primary)) inset;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number__increase.is-disabled,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number__decrease.is-disabled {
+  color: var(--el-disabled-text-color);
+  cursor: not-allowed;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number__increase {
+  border-radius: 0 var(--el-border-radius-base) var(--el-border-radius-base) 0;
+  border-left: var(--el-border);
+  right: 1px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number__decrease {
+  border-radius: var(--el-border-radius-base) 0 0 var(--el-border-radius-base);
+  border-right: var(--el-border);
+  left: 1px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number.is-disabled .el-input-number__increase,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number.is-disabled .el-input-number__decrease {
+  border-color: var(--el-disabled-border-color);
+  color: var(--el-disabled-border-color);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number.is-disabled .el-input-number__increase:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number.is-disabled .el-input-number__decrease:hover {
+  color: var(--el-disabled-border-color);
+  cursor: not-allowed;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number--large {
+  width: 180px;
+  line-height: 38px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number--large .el-input-number__increase,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number--large .el-input-number__decrease {
+  width: 40px;
+  font-size: 14px;
+}
+.own-desktop
+  :is(.xtab-settings-modal, .own-wallpaper-picker)
+  .el-input-number--large.is-controls-right
+  .el-input--large
+  .el-input__wrapper {
+  padding-right: 47px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number--large .el-input--large .el-input__wrapper {
+  padding-left: 47px;
+  padding-right: 47px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number--small {
+  width: 120px;
+  line-height: 22px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number--small .el-input-number__increase,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number--small .el-input-number__decrease {
+  width: 24px;
+  font-size: 12px;
+}
+.own-desktop
+  :is(.xtab-settings-modal, .own-wallpaper-picker)
+  .el-input-number--small.is-controls-right
+  .el-input--small
+  .el-input__wrapper {
+  padding-right: 31px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number--small .el-input--small .el-input__wrapper {
+  padding-left: 31px;
+  padding-right: 31px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number--small .el-input-number__increase [class*='el-icon'],
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number--small .el-input-number__decrease [class*='el-icon'] {
+  transform: scale(0.9);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number.is-without-controls .el-input__wrapper {
+  padding-left: 15px;
+  padding-right: 15px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number.is-controls-right .el-input__wrapper {
+  padding-left: 15px;
+  padding-right: 42px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number.is-controls-right .el-input-number__increase,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number.is-controls-right .el-input-number__decrease {
+  --el-input-number-controls-height: 15px;
+  height: var(--el-input-number-controls-height);
+  line-height: var(--el-input-number-controls-height);
+}
+.own-desktop
+  :is(.xtab-settings-modal, .own-wallpaper-picker)
+  .el-input-number.is-controls-right
+  .el-input-number__increase
+  [class*='el-icon'],
+.own-desktop
+  :is(.xtab-settings-modal, .own-wallpaper-picker)
+  .el-input-number.is-controls-right
+  .el-input-number__decrease
+  [class*='el-icon'] {
+  transform: scale(0.8);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number.is-controls-right .el-input-number__increase {
+  border-radius: 0 var(--el-border-radius-base) 0 0;
+  border-bottom: var(--el-border);
+  bottom: auto;
+  left: auto;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number.is-controls-right .el-input-number__decrease {
+  border-right: none;
+  border-left: var(--el-border);
+  border-radius: 0 0 var(--el-border-radius-base) 0;
+  top: auto;
+  left: auto;
+  right: 1px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number.is-controls-right[class*='large'] [class*='increase'],
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number.is-controls-right[class*='large'] [class*='decrease'] {
+  --el-input-number-controls-height: 19px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number.is-controls-right[class*='small'] [class*='increase'],
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number.is-controls-right[class*='small'] [class*='decrease'] {
+  --el-input-number-controls-height: 11px;
+}
+.own-desktop .xtab-settings-modal .el-textarea {
+  --el-input-text-color: var(--el-text-color-regular);
+  --el-input-border: var(--el-border);
+  --el-input-hover-border: var(--el-border-color-hover);
+  --el-input-focus-border: var(--el-color-primary);
+  --el-input-transparent-border: 0 0 0 1px transparent inset;
+  --el-input-border-color: var(--el-border-color);
+  --el-input-border-radius: var(--el-border-radius-base);
+  --el-input-bg-color: var(--el-fill-color-blank);
+  --el-input-icon-color: var(--el-text-color-placeholder);
+  --el-input-placeholder-color: var(--el-text-color-placeholder);
+  --el-input-hover-border-color: var(--el-border-color-hover);
+  --el-input-clear-hover-color: var(--el-text-color-secondary);
+  --el-input-focus-border-color: var(--el-color-primary);
+  --el-input-width: 100%;
+  vertical-align: bottom;
+  width: 100%;
+  font-size: var(--el-font-size-base);
+  display: inline-block;
+  position: relative;
+}
+.own-desktop .xtab-settings-modal .el-textarea__inner {
+  cursor: auto;
+  resize: vertical;
+  box-sizing: border-box;
+  width: 100%;
+  line-height: 1.5;
+  font-size: inherit;
+  color: var(--el-input-text-color, var(--el-text-color-regular));
+  background-color: var(--el-input-bg-color, var(--el-fill-color-blank));
+  -webkit-appearance: none;
+  box-shadow: 0 0 0 1px var(--el-input-border-color, var(--el-border-color)) inset;
+  border-radius: var(--el-input-border-radius, var(--el-border-radius-base));
+  transition: var(--el-transition-box-shadow);
+  background-image: none;
+  border: none;
+  padding: 5px 11px;
+  font-family: inherit;
+  display: block;
+  position: relative;
+}
+.own-desktop .xtab-settings-modal .el-textarea__inner.is-clearable {
+  padding: 5px 26px 5px 11px;
+}
+.own-desktop .xtab-settings-modal .el-textarea__inner::placeholder {
+  color: var(--el-input-placeholder-color, var(--el-text-color-placeholder));
+}
+.own-desktop .xtab-settings-modal .el-textarea__inner:hover {
+  box-shadow: 0 0 0 1px var(--el-input-hover-border-color) inset;
+}
+.own-desktop .xtab-settings-modal .el-textarea__inner:focus {
+  box-shadow: 0 0 0 1px var(--el-input-focus-border-color) inset;
+  outline: none;
+}
+.own-desktop .xtab-settings-modal .el-textarea__clear {
+  color: var(--el-input-icon-color);
+  cursor: pointer;
+  font-size: 14px;
+  position: absolute;
+  top: 15px;
+  right: 11px;
+  transform: translateY(-50%);
+}
+.own-desktop .xtab-settings-modal .el-textarea__clear:hover {
+  color: var(--el-input-clear-hover-color);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-textarea .el-input__count {
+  color: var(--el-color-info);
+  background: var(--el-fill-color-blank);
+  font-size: 12px;
+  line-height: 14px;
+  position: absolute;
+  bottom: 5px;
+  right: 10px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-textarea .el-input__count.is-outside {
+  top: 100%;
+  right: 0;
+  bottom: unset;
+  background: 0 0;
+  padding-top: 2px;
+  line-height: 1;
+  position: absolute;
+}
+.own-desktop .xtab-settings-modal .el-textarea.is-disabled .el-textarea__inner {
+  box-shadow: 0 0 0 1px var(--el-disabled-border-color) inset;
+  background-color: var(--el-disabled-bg-color);
+  color: var(--el-disabled-text-color);
+  cursor: not-allowed;
+}
+.own-desktop .xtab-settings-modal .el-textarea.is-disabled .el-textarea__inner::placeholder {
+  color: var(--el-text-color-placeholder);
+}
+.own-desktop .xtab-settings-modal .el-textarea.is-exceed .el-textarea__inner {
+  box-shadow: 0 0 0 1px var(--el-color-danger) inset;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-textarea.is-exceed .el-input__count {
+  color: var(--el-color-danger);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input {
+  --el-input-text-color: var(--el-text-color-regular);
+  --el-input-border: var(--el-border);
+  --el-input-hover-border: var(--el-border-color-hover);
+  --el-input-focus-border: var(--el-color-primary);
+  --el-input-transparent-border: 0 0 0 1px transparent inset;
+  --el-input-border-color: var(--el-border-color);
+  --el-input-border-radius: var(--el-border-radius-base);
+  --el-input-bg-color: var(--el-fill-color-blank);
+  --el-input-icon-color: var(--el-text-color-placeholder);
+  --el-input-placeholder-color: var(--el-text-color-placeholder);
+  --el-input-hover-border-color: var(--el-border-color-hover);
+  --el-input-clear-hover-color: var(--el-text-color-secondary);
+  --el-input-focus-border-color: var(--el-color-primary);
+  --el-input-width: 100%;
+  --el-input-height: var(--el-component-size);
+  font-size: var(--el-font-size-base);
+  width: var(--el-input-width);
+  line-height: var(--el-input-height);
+  box-sizing: border-box;
+  vertical-align: middle;
+  display: inline-flex;
+  position: relative;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input::-webkit-scrollbar {
+  z-index: 11;
+  width: 6px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input::-webkit-scrollbar:horizontal {
+  height: 6px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input::-webkit-scrollbar-thumb {
+  background: var(--el-text-color-disabled);
+  border-radius: 5px;
+  width: 6px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input::-webkit-scrollbar-corner {
+  background: var(--el-fill-color-blank);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input::-webkit-scrollbar-track {
+  background: var(--el-fill-color-blank);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input::-webkit-scrollbar-track-piece {
+  background: var(--el-fill-color-blank);
+  width: 6px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input .el-input__clear,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input .el-input__password {
+  color: var(--el-input-icon-color);
+  cursor: pointer;
+  font-size: 14px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input .el-input__clear:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input .el-input__password:hover {
+  color: var(--el-input-clear-hover-color);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input .el-input__count {
+  height: 100%;
+  color: var(--el-color-info);
+  align-items: center;
+  font-size: 12px;
+  display: inline-flex;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input .el-input__count .el-input__count-inner {
+  background: var(--el-fill-color-blank);
+  line-height: initial;
+  padding-left: 8px;
+  display: inline-block;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input .el-input__count.is-outside {
+  height: unset;
+  padding-top: 2px;
+  position: absolute;
+  top: 100%;
+  right: 0;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input .el-input__count.is-outside .el-input__count-inner {
+  background: 0 0;
+  padding-left: 0;
+  line-height: 1;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input__wrapper {
+  background-color: var(--el-input-bg-color, var(--el-fill-color-blank));
+  border-radius: var(--el-input-border-radius, var(--el-border-radius-base));
+  cursor: text;
+  transition: var(--el-transition-box-shadow);
+  box-shadow: 0 0 0 1px var(--el-input-border-color, var(--el-border-color)) inset;
+  background-image: none;
+  flex-grow: 1;
+  justify-content: center;
+  align-items: center;
+  padding: 1px 11px;
+  display: inline-flex;
+  transform: translate(0);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input__wrapper:hover {
+  box-shadow: 0 0 0 1px var(--el-input-hover-border-color) inset;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input__wrapper.is-focus {
+  box-shadow: 0 0 0 1px var(--el-input-focus-border-color) inset;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input {
+  --el-input-inner-height: calc(var(--el-input-height, 32px) - 2px);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input__inner {
+  -webkit-appearance: none;
+  width: 100%;
+  color: var(--el-input-text-color, var(--el-text-color-regular));
+  font-size: inherit;
+  height: var(--el-input-inner-height);
+  line-height: var(--el-input-inner-height);
+  box-sizing: border-box;
+  background: 0 0;
+  border: none;
+  outline: none;
+  flex-grow: 1;
+  padding: 0;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input__inner:focus {
+  outline: none;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input__inner::placeholder {
+  color: var(--el-input-placeholder-color, var(--el-text-color-placeholder));
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input__inner[type='password']::-ms-reveal {
+  display: none;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input__inner[type='number'] {
+  line-height: 1;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input__prefix {
+  white-space: nowrap;
+  height: 100%;
+  line-height: var(--el-input-inner-height);
+  text-align: center;
+  color: var(--el-input-icon-color, var(--el-text-color-placeholder));
+  transition: all var(--el-transition-duration);
+  pointer-events: none;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  display: inline-flex;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input__prefix-inner {
+  pointer-events: all;
+  justify-content: center;
+  align-items: center;
+  display: inline-flex;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input__prefix-inner > :last-child {
+  margin-right: 8px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input__prefix-inner > :first-child,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input__prefix-inner > :first-child.el-input__icon {
+  margin-left: 0;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input__suffix {
+  white-space: nowrap;
+  height: 100%;
+  line-height: var(--el-input-inner-height);
+  text-align: center;
+  color: var(--el-input-icon-color, var(--el-text-color-placeholder));
+  transition: all var(--el-transition-duration);
+  pointer-events: none;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  display: inline-flex;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input__suffix-inner {
+  pointer-events: all;
+  justify-content: center;
+  align-items: center;
+  display: inline-flex;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input__suffix-inner > :first-child {
+  margin-left: 8px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input .el-input__icon {
+  height: inherit;
+  line-height: inherit;
+  transition: all var(--el-transition-duration);
+  justify-content: center;
+  align-items: center;
+  margin-left: 8px;
+  display: flex;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input .el-input__clear {
+  transition: color var(--el-transition-duration);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input__validateIcon {
+  pointer-events: none;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input.is-active .el-input__wrapper {
+  box-shadow: 0 0 0 1px var(--el-input-focus-color,) inset;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input.is-disabled {
+  cursor: not-allowed;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input.is-disabled .el-input__wrapper {
+  background-color: var(--el-disabled-bg-color);
+  cursor: not-allowed;
+  box-shadow: 0 0 0 1px var(--el-disabled-border-color) inset;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input.is-disabled .el-input__inner {
+  color: var(--el-disabled-text-color);
+  -webkit-text-fill-color: var(--el-disabled-text-color);
+  cursor: not-allowed;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input.is-disabled .el-input__inner::placeholder {
+  color: var(--el-text-color-placeholder);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input.is-disabled .el-input__icon {
+  cursor: not-allowed;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input.is-disabled .el-input__prefix-inner,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input.is-disabled .el-input__suffix-inner {
+  pointer-events: none;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input.is-exceed .el-input__wrapper {
+  box-shadow: 0 0 0 1px var(--el-color-danger) inset;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input.is-exceed .el-input__suffix .el-input__count {
+  color: var(--el-color-danger);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input--large {
+  --el-input-height: var(--el-component-size-large);
+  font-size: 14px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input--large .el-input__wrapper {
+  padding: 1px 15px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input--large {
+  --el-input-inner-height: calc(var(--el-input-height, 40px) - 2px);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input--small {
+  --el-input-height: var(--el-component-size-small);
+  font-size: 12px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input--small .el-input__wrapper {
+  padding: 1px 7px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input--small {
+  --el-input-inner-height: calc(var(--el-input-height, 24px) - 2px);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-group {
+  align-items: stretch;
+  width: 100%;
+  display: inline-flex;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-group__append,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-group__prepend {
+  background-color: var(--el-fill-color-light);
+  color: var(--el-color-info);
+  border-radius: var(--el-input-border-radius);
+  white-space: nowrap;
+  justify-content: center;
+  align-items: center;
+  min-height: 100%;
+  padding: 0 20px;
+  display: inline-flex;
+  position: relative;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-group__append:focus,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-group__prepend:focus {
+  outline: none;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-group__append .el-select,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-group__append .el-button,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-group__prepend .el-select,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-group__prepend .el-button {
+  flex: 1;
+  margin: 0 -20px;
+  display: inline-block;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-group__append button.el-button,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-group__append button.el-button:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-group__append div.el-select .el-select__wrapper,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-group__append div.el-select:hover .el-select__wrapper,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-group__prepend button.el-button,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-group__prepend button.el-button:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-group__prepend div.el-select .el-select__wrapper,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-group__prepend div.el-select:hover .el-select__wrapper {
+  color: inherit;
+  background-color: #0000;
+  border-color: #0000;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-group__append .el-button,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-group__append .el-input,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-group__prepend .el-button,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-group__prepend .el-input {
+  font-size: inherit;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-group__prepend {
+  box-shadow:
+    1px 0 0 0 var(--el-input-border-color) inset,
+    0 1px 0 0 var(--el-input-border-color) inset,
+    0 -1px 0 0 var(--el-input-border-color) inset;
+  border-right: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-group__append {
+  box-shadow:
+    0 1px 0 0 var(--el-input-border-color) inset,
+    0 -1px 0 0 var(--el-input-border-color) inset,
+    -1px 0 0 0 var(--el-input-border-color) inset;
+  border-left: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-group--prepend > .el-input__wrapper {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.own-desktop
+  :is(.xtab-settings-modal, .own-wallpaper-picker)
+  .el-input-group--prepend
+  .el-input-group__prepend
+  .el-select
+  .el-select__wrapper {
+  box-shadow:
+    1px 0 0 0 var(--el-input-border-color) inset,
+    0 1px 0 0 var(--el-input-border-color) inset,
+    0 -1px 0 0 var(--el-input-border-color) inset;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-group--append > .el-input__wrapper {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.own-desktop
+  :is(.xtab-settings-modal, .own-wallpaper-picker)
+  .el-input-group--append
+  .el-input-group__append
+  .el-select
+  .el-select__wrapper {
+  box-shadow:
+    0 1px 0 0 var(--el-input-border-color) inset,
+    0 -1px 0 0 var(--el-input-border-color) inset,
+    -1px 0 0 0 var(--el-input-border-color) inset;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-hidden {
+  display: none !important;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch {
+  --el-switch-on-color: var(--el-color-primary);
+  --el-switch-off-color: var(--el-border-color);
+  vertical-align: middle;
+  align-items: center;
+  height: 32px;
+  font-size: 14px;
+  line-height: 20px;
+  display: inline-flex;
+  position: relative;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch.is-disabled .el-switch__core,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch.is-disabled .el-switch__label {
+  cursor: not-allowed;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch__label {
+  transition: var(--el-transition-duration-fast);
+  cursor: pointer;
+  vertical-align: middle;
+  height: 20px;
+  color: var(--el-text-color-primary);
+  font-size: 14px;
+  font-weight: 500;
+  display: inline-block;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch__label.is-active {
+  color: var(--el-color-primary);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch__label--left {
+  margin-right: 10px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch__label--right {
+  margin-left: 10px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch__label * {
+  font-size: 14px;
+  line-height: 1;
+  display: inline-block;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch__label .el-icon {
+  height: inherit;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch__label .el-icon svg {
+  vertical-align: middle;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch__input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+  margin: 0;
+  position: absolute;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch__input:focus-visible ~ .el-switch__core {
+  outline: 2px solid var(--el-switch-on-color);
+  outline-offset: 1px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch__core {
+  border: 1px solid var(--el-switch-border-color, var(--el-switch-off-color));
+  box-sizing: border-box;
+  background: var(--el-switch-off-color);
+  cursor: pointer;
+  min-width: 40px;
+  height: 20px;
+  transition:
+    border-color var(--el-transition-duration),
+    background-color var(--el-transition-duration);
+  border-radius: 10px;
+  outline: none;
+  align-items: center;
+  display: inline-flex;
+  position: relative;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch__core .el-switch__inner {
+  width: 100%;
+  transition: all var(--el-transition-duration);
+  justify-content: center;
+  align-items: center;
+  height: 16px;
+  padding: 0 4px 0 18px;
+  display: flex;
+  overflow: hidden;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch__core .el-switch__inner-wrapper {
+  color: var(--el-color-white);
+  -webkit-user-select: none;
+  user-select: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  align-items: center;
+  font-size: 12px;
+  display: flex;
+  overflow: hidden;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch__core .el-switch__action {
+  border-radius: var(--el-border-radius-circle);
+  transition: all var(--el-transition-duration);
+  background-color: var(--el-color-white);
+  width: 16px;
+  height: 16px;
+  color: var(--el-switch-off-color);
+  justify-content: center;
+  align-items: center;
+  display: flex;
+  position: absolute;
+  left: 1px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch.is-checked .el-switch__core {
+  border-color: var(--el-switch-border-color, var(--el-switch-on-color));
+  background-color: var(--el-switch-on-color);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch.is-checked .el-switch__core .el-switch__action {
+  color: var(--el-switch-on-color);
+  left: calc(100% - 17px);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch.is-checked .el-switch__core .el-switch__inner {
+  padding: 0 18px 0 4px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch.is-disabled {
+  opacity: 0.6;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch--wide .el-switch__label.el-switch__label--left span {
+  left: 10px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch--wide .el-switch__label.el-switch__label--right span {
+  right: 10px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch .label-fade-enter-from,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch .label-fade-leave-active {
+  opacity: 0;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch--large {
+  height: 40px;
+  font-size: 14px;
+  line-height: 24px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch--large .el-switch__label {
+  height: 24px;
+  font-size: 14px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch--large .el-switch__label * {
+  font-size: 14px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch--large .el-switch__core {
+  border-radius: 12px;
+  min-width: 50px;
+  height: 24px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch--large .el-switch__core .el-switch__inner {
+  height: 20px;
+  padding: 0 6px 0 22px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch--large .el-switch__core .el-switch__action {
+  width: 20px;
+  height: 20px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch--large.is-checked .el-switch__core .el-switch__action {
+  left: calc(100% - 21px);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch--large.is-checked .el-switch__core .el-switch__inner {
+  padding: 0 22px 0 6px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch--small {
+  height: 24px;
+  font-size: 12px;
+  line-height: 16px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch--small .el-switch__label {
+  height: 16px;
+  font-size: 12px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch--small .el-switch__label * {
+  font-size: 12px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch--small .el-switch__core {
+  border-radius: 8px;
+  min-width: 30px;
+  height: 16px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch--small .el-switch__core .el-switch__inner {
+  height: 12px;
+  padding: 0 2px 0 14px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch--small .el-switch__core .el-switch__action {
+  width: 12px;
+  height: 12px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch--small.is-checked .el-switch__core .el-switch__action {
+  left: calc(100% - 13px);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch--small.is-checked .el-switch__core .el-switch__inner {
+  padding: 0 14px 0 2px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select-dropdown.is-multiple .el-select-dropdown__item.is-selected:after {
+  content: '';
+  background-position: 50%;
+  background-repeat: no-repeat;
+  background-color: var(--el-color-primary);
+  -webkit-mask: url("data:image/svg+xml;utf8,%3Csvg class='icon' width='200' height='200' viewBox='0 0 1024 1024' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath fill='currentColor' d='M406.656 706.944L195.84 496.256a32 32 0 10-45.248 45.248l256 256 512-512a32 32 0 00-45.248-45.248L406.592 706.944z'%3E%3C/path%3E%3C/svg%3E")
+    0 0/100% 100% no-repeat;
+  mask: url("data:image/svg+xml;utf8,%3Csvg class='icon' width='200' height='200' viewBox='0 0 1024 1024' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath fill='currentColor' d='M406.656 706.944L195.84 496.256a32 32 0 10-45.248 45.248l256 256 512-512a32 32 0 00-45.248-45.248L406.592 706.944z'%3E%3C/path%3E%3C/svg%3E")
+    0 0/100% 100% no-repeat;
+  border-top: none;
+  border-right: none;
+  width: 12px;
+  height: 12px;
+  position: absolute;
+  top: 50%;
+  right: 20px;
+  transform: translateY(-50%);
+  -webkit-mask: url("data:image/svg+xml;utf8,%3Csvg class='icon' width='200' height='200' viewBox='0 0 1024 1024' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath fill='currentColor' d='M406.656 706.944L195.84 496.256a32 32 0 10-45.248 45.248l256 256 512-512a32 32 0 00-45.248-45.248L406.592 706.944z'%3E%3C/path%3E%3C/svg%3E")
+    0 0/100% 100% no-repeat;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select-dropdown {
+  z-index: calc(var(--el-index-top) + 1);
+  border-radius: var(--el-border-radius-base);
+  box-sizing: border-box;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select-dropdown .el-scrollbar.is-empty .el-select-dropdown__list {
+  padding: 0;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select-dropdown__loading,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select-dropdown__empty {
+  text-align: center;
+  color: var(--el-text-color-secondary);
+  font-size: var(--el-select-font-size);
+  margin: 0;
+  padding: 10px 0;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select-dropdown__wrap {
+  max-height: 274px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select-dropdown__list {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 6px 0;
+  list-style: none;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select-dropdown__list.el-vl__window {
+  margin: 6px 0;
+  padding: 0;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select-dropdown__header {
+  border-bottom: 1px solid var(--el-border-color-light);
+  padding: 10px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select-dropdown__footer {
+  border-top: 1px solid var(--el-border-color-light);
+  padding: 10px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select-dropdown__item {
+  font-size: var(--el-font-size-base);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--el-text-color-regular);
+  box-sizing: border-box;
+  cursor: pointer;
+  height: 34px;
+  padding: 0 32px 0 20px;
+  line-height: 34px;
+  position: relative;
+  overflow: hidden;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select-dropdown__item.is-hovering {
+  background-color: var(--el-fill-color-light);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select-dropdown__item.is-selected {
+  color: var(--el-color-primary);
+  font-weight: 700;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select-dropdown__item.is-disabled {
+  color: var(--el-text-color-placeholder);
+  cursor: not-allowed;
+  background-color: unset;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select-dropdown.is-multiple .el-select-dropdown__item.is-selected:after {
+  content: '';
+  background-position: 50%;
+  background-repeat: no-repeat;
+  background-color: var(--el-color-primary);
+  -webkit-mask: url("data:image/svg+xml;utf8,%3Csvg class='icon' width='200' height='200' viewBox='0 0 1024 1024' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath fill='currentColor' d='M406.656 706.944L195.84 496.256a32 32 0 10-45.248 45.248l256 256 512-512a32 32 0 00-45.248-45.248L406.592 706.944z'%3E%3C/path%3E%3C/svg%3E")
+    0 0/100% 100% no-repeat;
+  mask: url("data:image/svg+xml;utf8,%3Csvg class='icon' width='200' height='200' viewBox='0 0 1024 1024' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath fill='currentColor' d='M406.656 706.944L195.84 496.256a32 32 0 10-45.248 45.248l256 256 512-512a32 32 0 00-45.248-45.248L406.592 706.944z'%3E%3C/path%3E%3C/svg%3E")
+    0 0/100% 100% no-repeat;
+  border-top: none;
+  border-right: none;
+  width: 12px;
+  height: 12px;
+  position: absolute;
+  top: 50%;
+  right: 20px;
+  transform: translateY(-50%);
+  -webkit-mask: url("data:image/svg+xml;utf8,%3Csvg class='icon' width='200' height='200' viewBox='0 0 1024 1024' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath fill='currentColor' d='M406.656 706.944L195.84 496.256a32 32 0 10-45.248 45.248l256 256 512-512a32 32 0 00-45.248-45.248L406.592 706.944z'%3E%3C/path%3E%3C/svg%3E")
+    0 0/100% 100% no-repeat;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select-dropdown.is-multiple .el-select-dropdown__item.is-disabled:after {
+  background-color: var(--el-text-color-placeholder);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select-group {
+  margin: 0;
+  padding: 0;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select-group__wrap {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  position: relative;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select-group__title {
+  box-sizing: border-box;
+  color: var(--el-color-info);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 20px;
+  font-size: 12px;
+  line-height: 34px;
+  overflow: hidden;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select-group .el-select-dropdown__item {
+  padding-left: 20px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select {
+  --el-select-border-color-hover: var(--el-border-color-hover);
+  --el-select-disabled-color: var(--el-disabled-text-color);
+  --el-select-disabled-border: var(--el-disabled-border-color);
+  --el-select-font-size: var(--el-font-size-base);
+  --el-select-close-hover-color: var(--el-text-color-secondary);
+  --el-select-input-color: var(--el-text-color-placeholder);
+  --el-select-multiple-input-color: var(--el-text-color-regular);
+  --el-select-input-focus-border-color: var(--el-color-primary);
+  --el-select-input-font-size: 14px;
+  --el-select-width: 100%;
+  vertical-align: middle;
+  width: var(--el-select-width);
+  display: inline-block;
+  position: relative;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__wrapper {
+  box-sizing: border-box;
+  cursor: pointer;
+  text-align: left;
+  border-radius: var(--el-border-radius-base);
+  background-color: var(--el-fill-color-blank);
+  min-height: 32px;
+  transition: var(--el-transition-duration);
+  box-shadow: 0 0 0 1px var(--el-border-color) inset;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  font-size: 14px;
+  line-height: 24px;
+  display: flex;
+  position: relative;
+  transform: translate(0);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__wrapper.is-filterable {
+  cursor: text;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__wrapper.is-focused {
+  box-shadow: 0 0 0 1px var(--el-color-primary) inset;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__wrapper.is-hovering:not(.is-focused) {
+  box-shadow: 0 0 0 1px var(--el-border-color-hover) inset;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__wrapper.is-disabled {
+  cursor: not-allowed;
+  background-color: var(--el-fill-color-light);
+  color: var(--el-text-color-placeholder);
+  box-shadow: 0 0 0 1px var(--el-select-disabled-border) inset;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__wrapper.is-disabled:hover {
+  box-shadow: 0 0 0 1px var(--el-select-disabled-border) inset;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__wrapper.is-disabled.is-focus {
+  box-shadow: 0 0 0 1px var(--el-input-focus-border-color) inset;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__wrapper.is-disabled .el-select__selected-item {
+  color: var(--el-select-disabled-color);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__wrapper.is-disabled .el-select__caret,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__wrapper.is-disabled .el-tag,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__wrapper.is-disabled input {
+  cursor: not-allowed;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__wrapper.is-disabled .el-select__prefix,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__wrapper.is-disabled .el-select__suffix {
+  pointer-events: none;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__prefix,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__suffix {
+  color: var(--el-input-icon-color, var(--el-text-color-placeholder));
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  display: flex;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__caret {
+  color: var(--el-select-input-color);
+  font-size: var(--el-select-input-font-size);
+  transition: var(--el-transition-duration);
+  cursor: pointer;
+  transform: rotate(0);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__caret.is-reverse {
+  transform: rotate(180deg);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__clear {
+  cursor: pointer;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__clear:hover {
+  color: var(--el-select-close-hover-color);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__selection {
+  flex-wrap: wrap;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  display: flex;
+  position: relative;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__selection.is-near {
+  margin-left: -8px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__selection .el-tag {
+  cursor: pointer;
+  border-color: #0000;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__selection .el-tag.el-tag--plain {
+  border-color: var(--el-tag-border-color);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__selection .el-tag .el-tag__content {
+  min-width: 0;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__selected-item {
+  -webkit-user-select: none;
+  user-select: none;
+  flex-wrap: wrap;
+  display: flex;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__tags-text {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: normal;
+  display: block;
+  overflow: hidden;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__placeholder {
+  z-index: -1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  width: 100%;
+  color: var(--el-input-text-color, var(--el-text-color-regular));
+  display: block;
+  position: absolute;
+  top: 50%;
+  overflow: hidden;
+  transform: translateY(-50%);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__placeholder.is-transparent {
+  -webkit-user-select: none;
+  user-select: none;
+  color: var(--el-text-color-placeholder);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__popper.el-popper {
+  background: var(--el-bg-color-overlay);
+  border: 1px solid var(--el-border-color-light);
+  box-shadow: var(--el-box-shadow-light);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__popper.el-popper .el-popper__arrow:before {
+  border: 1px solid var(--el-border-color-light);
+}
+.own-desktop
+  :is(.xtab-settings-modal, .own-wallpaper-picker)
+  .el-select__popper.el-popper[data-popper-placement^='top']
+  .el-popper__arrow:before {
+  border-top-color: #0000;
+  border-left-color: #0000;
+}
+.own-desktop
+  :is(.xtab-settings-modal, .own-wallpaper-picker)
+  .el-select__popper.el-popper[data-popper-placement^='bottom']
+  .el-popper__arrow:before {
+  border-bottom-color: #0000;
+  border-right-color: #0000;
+}
+.own-desktop
+  :is(.xtab-settings-modal, .own-wallpaper-picker)
+  .el-select__popper.el-popper[data-popper-placement^='left']
+  .el-popper__arrow:before {
+  border-bottom-color: #0000;
+  border-left-color: #0000;
+}
+.own-desktop
+  :is(.xtab-settings-modal, .own-wallpaper-picker)
+  .el-select__popper.el-popper[data-popper-placement^='right']
+  .el-popper__arrow:before {
+  border-top-color: #0000;
+  border-right-color: #0000;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__input-wrapper {
+  flex: 1;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__input-wrapper.is-hidden {
+  opacity: 0;
+  z-index: -1;
+  position: absolute;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__input {
+  color: var(--el-select-multiple-input-color);
+  font-size: inherit;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  background-color: #0000;
+  border: none;
+  outline: none;
+  width: 100%;
+  height: 24px;
+  padding: 0;
+  font-family: inherit;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__input-calculator {
+  visibility: hidden;
+  white-space: pre;
+  max-width: 100%;
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select--large .el-select__wrapper {
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 16px;
+  font-size: 14px;
+  line-height: 24px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select--large .el-select__selection {
+  gap: 6px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select--large .el-select__selection.is-near {
+  margin-left: -8px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select--large .el-select__prefix,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select--large .el-select__suffix {
+  gap: 6px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select--large .el-select__input {
+  height: 24px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select--small .el-select__wrapper {
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 8px;
+  font-size: 12px;
+  line-height: 20px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select--small .el-select__selection {
+  gap: 4px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select--small .el-select__selection.is-near {
+  margin-left: -6px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select--small .el-select__prefix,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select--small .el-select__suffix {
+  gap: 4px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select--small .el-select__input {
+  height: 20px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-scrollbar {
+  --el-scrollbar-opacity: 0.3;
+  --el-scrollbar-bg-color: var(--el-text-color-secondary);
+  --el-scrollbar-hover-opacity: 0.5;
+  --el-scrollbar-hover-bg-color: var(--el-text-color-secondary);
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-scrollbar__wrap {
+  height: 100%;
+  overflow: auto;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-scrollbar__wrap--hidden-default {
+  scrollbar-width: none;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-scrollbar__wrap--hidden-default::-webkit-scrollbar {
+  display: none;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-scrollbar__thumb {
+  cursor: pointer;
+  border-radius: inherit;
+  background-color: var(--el-scrollbar-bg-color, var(--el-text-color-secondary));
+  width: 0;
+  height: 0;
+  transition: var(--el-transition-duration) background-color;
+  opacity: var(--el-scrollbar-opacity, 0.3);
+  display: block;
+  position: relative;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-scrollbar__thumb:hover {
+  background-color: var(--el-scrollbar-hover-bg-color, var(--el-text-color-secondary));
+  opacity: var(--el-scrollbar-hover-opacity, 0.5);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-scrollbar__bar {
+  z-index: 1;
+  border-radius: 4px;
+  position: absolute;
+  bottom: 2px;
+  right: 2px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-scrollbar__bar.is-vertical {
+  width: 6px;
+  top: 2px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-scrollbar__bar.is-vertical > div {
+  width: 100%;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-scrollbar__bar.is-horizontal {
+  height: 6px;
+  left: 2px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-scrollbar__bar.is-horizontal > div {
+  height: 100%;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-scrollbar-fade-enter-active {
+  transition: opacity 0.34s ease-out;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-scrollbar-fade-leave-active {
+  transition: opacity 0.12s ease-out;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-scrollbar-fade-enter-from,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-scrollbar-fade-leave-active {
+  opacity: 0;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button {
+  --el-button-font-weight: var(--el-font-weight-primary);
+  --el-button-border-color: var(--el-border-color);
+  --el-button-bg-color: var(--el-fill-color-blank);
+  --el-button-text-color: var(--el-text-color-regular);
+  --el-button-disabled-text-color: var(--el-disabled-text-color);
+  --el-button-disabled-bg-color: var(--el-fill-color-blank);
+  --el-button-disabled-border-color: var(--el-border-color-light);
+  --el-button-divide-border-color: #ffffff80;
+  --el-button-hover-text-color: var(--el-color-primary);
+  --el-button-hover-bg-color: var(--el-color-primary-light-9);
+  --el-button-hover-border-color: var(--el-color-primary-light-7);
+  --el-button-active-text-color: var(--el-button-hover-text-color);
+  --el-button-active-border-color: var(--el-color-primary);
+  --el-button-active-bg-color: var(--el-button-hover-bg-color);
+  --el-button-outline-color: var(--el-color-primary-light-5);
+  --el-button-hover-link-text-color: var(--el-text-color-secondary);
+  --el-button-active-color: var(--el-text-color-primary);
+  white-space: nowrap;
+  cursor: pointer;
+  height: 32px;
+  color: var(--el-button-text-color);
+  text-align: center;
+  box-sizing: border-box;
+  line-height: 1;
+  font-weight: var(--el-button-font-weight);
+  -webkit-user-select: none;
+  user-select: none;
+  vertical-align: middle;
+  -webkit-appearance: none;
+  background-color: var(--el-button-bg-color);
+  border: var(--el-border);
+  border-color: var(--el-button-border-color);
+  outline: none;
+  justify-content: center;
+  align-items: center;
+  transition: all 0.1s;
+  display: inline-flex;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button:hover {
+  color: var(--el-button-hover-text-color);
+  border-color: var(--el-button-hover-border-color);
+  background-color: var(--el-button-hover-bg-color);
+  outline: none;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button:active {
+  color: var(--el-button-active-text-color);
+  border-color: var(--el-button-active-border-color);
+  background-color: var(--el-button-active-bg-color);
+  outline: none;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button:focus-visible {
+  outline: 2px solid var(--el-button-outline-color);
+  outline-offset: 1px;
+  transition: outline-offset, outline;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button > span {
+  align-items: center;
+  display: inline-flex;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button + .el-button {
+  margin-left: 12px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button {
+  font-size: var(--el-font-size-base);
+  border-radius: var(--el-border-radius-base);
+  padding: 8px 15px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button.is-round {
+  padding: 8px 15px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button::-moz-focus-inner {
+  border: 0;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button [class*='el-icon'] + span {
+  margin-left: 6px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button [class*='el-icon'] svg {
+  vertical-align: bottom;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button.is-plain {
+  --el-button-hover-text-color: var(--el-color-primary);
+  --el-button-hover-bg-color: var(--el-fill-color-blank);
+  --el-button-hover-border-color: var(--el-color-primary);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button.is-active {
+  color: var(--el-button-active-text-color);
+  border-color: var(--el-button-active-border-color);
+  background-color: var(--el-button-active-bg-color);
+  outline: none;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button.is-disabled,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button.is-disabled:hover {
+  color: var(--el-button-disabled-text-color);
+  cursor: not-allowed;
+  background-image: none;
+  background-color: var(--el-button-disabled-bg-color);
+  border-color: var(--el-button-disabled-border-color);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button.is-loading {
+  pointer-events: none;
+  position: relative;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button.is-loading:before {
+  z-index: 1;
+  pointer-events: none;
+  content: '';
+  border-radius: inherit;
+  background-color: var(--el-mask-color-extra-light);
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: -1px;
+  right: -1px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button.is-round {
+  border-radius: var(--el-border-radius-round);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button.is-dashed {
+  --el-button-hover-text-color: var(--el-color-primary);
+  --el-button-hover-bg-color: var(--el-fill-color-blank);
+  --el-button-hover-border-color: var(--el-color-primary);
+  border-style: dashed;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button.is-circle {
+  border-radius: 50%;
+  width: 32px;
+  padding: 8px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button.is-text {
+  color: var(--el-button-text-color);
+  background-color: #0000;
+  border: 0 solid #0000;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button.is-text.is-disabled {
+  color: var(--el-button-disabled-text-color);
+  background-color: #0000 !important;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button.is-text:not(.is-disabled):hover {
+  background-color: var(--el-fill-color-light);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button.is-text:not(.is-disabled):focus-visible {
+  outline: 2px solid var(--el-button-outline-color);
+  outline-offset: 1px;
+  transition: outline-offset, outline;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button.is-text:not(.is-disabled):active {
+  background-color: var(--el-fill-color);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button.is-text:not(.is-disabled).is-has-bg {
+  background-color: var(--el-fill-color-light);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button.is-text:not(.is-disabled).is-has-bg:hover {
+  background-color: var(--el-fill-color);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button.is-text:not(.is-disabled).is-has-bg:active {
+  background-color: var(--el-fill-color-dark);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button__text--expand {
+  letter-spacing: 0.3em;
+  margin-right: -0.3em;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button.is-link {
+  color: var(--el-button-text-color);
+  background: 0 0;
+  border-color: #0000;
+  height: auto;
+  padding: 2px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button.is-link:hover {
+  color: var(--el-button-hover-link-text-color);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button.is-link.is-disabled {
+  color: var(--el-button-disabled-text-color);
+  background-color: #0000 !important;
+  border-color: #0000 !important;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button.is-link:not(.is-disabled):hover {
+  background-color: #0000;
+  border-color: #0000;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button.is-link:not(.is-disabled):active {
+  color: var(--el-button-active-color);
+  background-color: #0000;
+  border-color: #0000;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--text {
+  color: var(--el-color-primary);
+  background: 0 0;
+  border-color: #0000;
+  padding-left: 0;
+  padding-right: 0;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--text.is-disabled {
+  color: var(--el-button-disabled-text-color);
+  background-color: #0000 !important;
+  border-color: #0000 !important;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--text:not(.is-disabled):hover {
+  color: var(--el-color-primary-light-3);
+  background-color: #0000;
+  border-color: #0000;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--text:not(.is-disabled):active {
+  color: var(--el-color-primary-dark-2);
+  background-color: #0000;
+  border-color: #0000;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button__link--expand {
+  letter-spacing: 0.3em;
+  margin-right: -0.3em;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--primary {
+  --el-button-text-color: var(--el-color-white);
+  --el-button-bg-color: var(--el-color-primary);
+  --el-button-border-color: var(--el-color-primary);
+  --el-button-outline-color: var(--el-color-primary-light-5);
+  --el-button-active-color: var(--el-color-primary-dark-2);
+  --el-button-hover-text-color: var(--el-color-white);
+  --el-button-hover-link-text-color: var(--el-color-primary-light-5);
+  --el-button-hover-bg-color: var(--el-color-primary-light-3);
+  --el-button-hover-border-color: var(--el-color-primary-light-3);
+  --el-button-active-bg-color: var(--el-color-primary-dark-2);
+  --el-button-active-border-color: var(--el-color-primary-dark-2);
+  --el-button-disabled-text-color: var(--el-color-white);
+  --el-button-disabled-bg-color: var(--el-color-primary-light-5);
+  --el-button-disabled-border-color: var(--el-color-primary-light-5);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--primary.is-plain,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--primary.is-text,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--primary.is-link {
+  --el-button-text-color: var(--el-color-primary);
+  --el-button-bg-color: var(--el-color-primary-light-9);
+  --el-button-border-color: var(--el-color-primary-light-5);
+  --el-button-hover-text-color: var(--el-color-white);
+  --el-button-hover-bg-color: var(--el-color-primary);
+  --el-button-hover-border-color: var(--el-color-primary);
+  --el-button-active-text-color: var(--el-color-white);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--primary.is-plain.is-disabled,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--primary.is-plain.is-disabled:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--primary.is-plain.is-disabled:focus,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--primary.is-plain.is-disabled:active,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--primary.is-text.is-disabled,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--primary.is-text.is-disabled:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--primary.is-text.is-disabled:focus,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--primary.is-text.is-disabled:active,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--primary.is-link.is-disabled,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--primary.is-link.is-disabled:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--primary.is-link.is-disabled:focus,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--primary.is-link.is-disabled:active {
+  color: var(--el-color-primary-light-5);
+  background-color: var(--el-color-primary-light-9);
+  border-color: var(--el-color-primary-light-8);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--primary.is-dashed {
+  --el-button-text-color: var(--el-color-primary);
+  --el-button-bg-color: var(--el-color-primary-light-9);
+  --el-button-border-color: var(--el-color-primary-light-5);
+  --el-button-hover-text-color: var(--el-color-primary);
+  --el-button-hover-bg-color: var(--el-color-primary-light-9);
+  --el-button-hover-border-color: var(--el-color-primary-light-3);
+  --el-button-active-text-color: var(--el-color-primary-dark-2);
+  --el-button-active-bg-color: var(--el-color-primary-light-9);
+  --el-button-active-border-color: var(--el-color-primary-dark-2);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--primary.is-dashed.is-disabled,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--primary.is-dashed.is-disabled:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--primary.is-dashed.is-disabled:focus,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--primary.is-dashed.is-disabled:active {
+  color: var(--el-color-primary-light-5);
+  background-color: var(--el-color-primary-light-9);
+  border-color: var(--el-color-primary-light-8);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--success {
+  --el-button-text-color: var(--el-color-white);
+  --el-button-bg-color: var(--el-color-success);
+  --el-button-border-color: var(--el-color-success);
+  --el-button-outline-color: var(--el-color-success-light-5);
+  --el-button-active-color: var(--el-color-success-dark-2);
+  --el-button-hover-text-color: var(--el-color-white);
+  --el-button-hover-link-text-color: var(--el-color-success-light-5);
+  --el-button-hover-bg-color: var(--el-color-success-light-3);
+  --el-button-hover-border-color: var(--el-color-success-light-3);
+  --el-button-active-bg-color: var(--el-color-success-dark-2);
+  --el-button-active-border-color: var(--el-color-success-dark-2);
+  --el-button-disabled-text-color: var(--el-color-white);
+  --el-button-disabled-bg-color: var(--el-color-success-light-5);
+  --el-button-disabled-border-color: var(--el-color-success-light-5);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--success.is-plain,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--success.is-text,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--success.is-link {
+  --el-button-text-color: var(--el-color-success);
+  --el-button-bg-color: var(--el-color-success-light-9);
+  --el-button-border-color: var(--el-color-success-light-5);
+  --el-button-hover-text-color: var(--el-color-white);
+  --el-button-hover-bg-color: var(--el-color-success);
+  --el-button-hover-border-color: var(--el-color-success);
+  --el-button-active-text-color: var(--el-color-white);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--success.is-plain.is-disabled,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--success.is-plain.is-disabled:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--success.is-plain.is-disabled:focus,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--success.is-plain.is-disabled:active,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--success.is-text.is-disabled,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--success.is-text.is-disabled:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--success.is-text.is-disabled:focus,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--success.is-text.is-disabled:active,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--success.is-link.is-disabled,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--success.is-link.is-disabled:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--success.is-link.is-disabled:focus,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--success.is-link.is-disabled:active {
+  color: var(--el-color-success-light-5);
+  background-color: var(--el-color-success-light-9);
+  border-color: var(--el-color-success-light-8);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--success.is-dashed {
+  --el-button-text-color: var(--el-color-success);
+  --el-button-bg-color: var(--el-color-success-light-9);
+  --el-button-border-color: var(--el-color-success-light-5);
+  --el-button-hover-text-color: var(--el-color-success);
+  --el-button-hover-bg-color: var(--el-color-success-light-9);
+  --el-button-hover-border-color: var(--el-color-success-light-3);
+  --el-button-active-text-color: var(--el-color-success-dark-2);
+  --el-button-active-bg-color: var(--el-color-success-light-9);
+  --el-button-active-border-color: var(--el-color-success-dark-2);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--success.is-dashed.is-disabled,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--success.is-dashed.is-disabled:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--success.is-dashed.is-disabled:focus,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--success.is-dashed.is-disabled:active {
+  color: var(--el-color-success-light-5);
+  background-color: var(--el-color-success-light-9);
+  border-color: var(--el-color-success-light-8);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--warning {
+  --el-button-text-color: var(--el-color-white);
+  --el-button-bg-color: var(--el-color-warning);
+  --el-button-border-color: var(--el-color-warning);
+  --el-button-outline-color: var(--el-color-warning-light-5);
+  --el-button-active-color: var(--el-color-warning-dark-2);
+  --el-button-hover-text-color: var(--el-color-white);
+  --el-button-hover-link-text-color: var(--el-color-warning-light-5);
+  --el-button-hover-bg-color: var(--el-color-warning-light-3);
+  --el-button-hover-border-color: var(--el-color-warning-light-3);
+  --el-button-active-bg-color: var(--el-color-warning-dark-2);
+  --el-button-active-border-color: var(--el-color-warning-dark-2);
+  --el-button-disabled-text-color: var(--el-color-white);
+  --el-button-disabled-bg-color: var(--el-color-warning-light-5);
+  --el-button-disabled-border-color: var(--el-color-warning-light-5);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--warning.is-plain,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--warning.is-text,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--warning.is-link {
+  --el-button-text-color: var(--el-color-warning);
+  --el-button-bg-color: var(--el-color-warning-light-9);
+  --el-button-border-color: var(--el-color-warning-light-5);
+  --el-button-hover-text-color: var(--el-color-white);
+  --el-button-hover-bg-color: var(--el-color-warning);
+  --el-button-hover-border-color: var(--el-color-warning);
+  --el-button-active-text-color: var(--el-color-white);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--warning.is-plain.is-disabled,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--warning.is-plain.is-disabled:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--warning.is-plain.is-disabled:focus,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--warning.is-plain.is-disabled:active,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--warning.is-text.is-disabled,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--warning.is-text.is-disabled:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--warning.is-text.is-disabled:focus,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--warning.is-text.is-disabled:active,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--warning.is-link.is-disabled,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--warning.is-link.is-disabled:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--warning.is-link.is-disabled:focus,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--warning.is-link.is-disabled:active {
+  color: var(--el-color-warning-light-5);
+  background-color: var(--el-color-warning-light-9);
+  border-color: var(--el-color-warning-light-8);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--warning.is-dashed {
+  --el-button-text-color: var(--el-color-warning);
+  --el-button-bg-color: var(--el-color-warning-light-9);
+  --el-button-border-color: var(--el-color-warning-light-5);
+  --el-button-hover-text-color: var(--el-color-warning);
+  --el-button-hover-bg-color: var(--el-color-warning-light-9);
+  --el-button-hover-border-color: var(--el-color-warning-light-3);
+  --el-button-active-text-color: var(--el-color-warning-dark-2);
+  --el-button-active-bg-color: var(--el-color-warning-light-9);
+  --el-button-active-border-color: var(--el-color-warning-dark-2);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--warning.is-dashed.is-disabled,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--warning.is-dashed.is-disabled:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--warning.is-dashed.is-disabled:focus,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--warning.is-dashed.is-disabled:active {
+  color: var(--el-color-warning-light-5);
+  background-color: var(--el-color-warning-light-9);
+  border-color: var(--el-color-warning-light-8);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--danger {
+  --el-button-text-color: var(--el-color-white);
+  --el-button-bg-color: var(--el-color-danger);
+  --el-button-border-color: var(--el-color-danger);
+  --el-button-outline-color: var(--el-color-danger-light-5);
+  --el-button-active-color: var(--el-color-danger-dark-2);
+  --el-button-hover-text-color: var(--el-color-white);
+  --el-button-hover-link-text-color: var(--el-color-danger-light-5);
+  --el-button-hover-bg-color: var(--el-color-danger-light-3);
+  --el-button-hover-border-color: var(--el-color-danger-light-3);
+  --el-button-active-bg-color: var(--el-color-danger-dark-2);
+  --el-button-active-border-color: var(--el-color-danger-dark-2);
+  --el-button-disabled-text-color: var(--el-color-white);
+  --el-button-disabled-bg-color: var(--el-color-danger-light-5);
+  --el-button-disabled-border-color: var(--el-color-danger-light-5);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--danger.is-plain,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--danger.is-text,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--danger.is-link {
+  --el-button-text-color: var(--el-color-danger);
+  --el-button-bg-color: var(--el-color-danger-light-9);
+  --el-button-border-color: var(--el-color-danger-light-5);
+  --el-button-hover-text-color: var(--el-color-white);
+  --el-button-hover-bg-color: var(--el-color-danger);
+  --el-button-hover-border-color: var(--el-color-danger);
+  --el-button-active-text-color: var(--el-color-white);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--danger.is-plain.is-disabled,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--danger.is-plain.is-disabled:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--danger.is-plain.is-disabled:focus,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--danger.is-plain.is-disabled:active,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--danger.is-text.is-disabled,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--danger.is-text.is-disabled:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--danger.is-text.is-disabled:focus,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--danger.is-text.is-disabled:active,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--danger.is-link.is-disabled,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--danger.is-link.is-disabled:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--danger.is-link.is-disabled:focus,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--danger.is-link.is-disabled:active {
+  color: var(--el-color-danger-light-5);
+  background-color: var(--el-color-danger-light-9);
+  border-color: var(--el-color-danger-light-8);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--danger.is-dashed {
+  --el-button-text-color: var(--el-color-danger);
+  --el-button-bg-color: var(--el-color-danger-light-9);
+  --el-button-border-color: var(--el-color-danger-light-5);
+  --el-button-hover-text-color: var(--el-color-danger);
+  --el-button-hover-bg-color: var(--el-color-danger-light-9);
+  --el-button-hover-border-color: var(--el-color-danger-light-3);
+  --el-button-active-text-color: var(--el-color-danger-dark-2);
+  --el-button-active-bg-color: var(--el-color-danger-light-9);
+  --el-button-active-border-color: var(--el-color-danger-dark-2);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--danger.is-dashed.is-disabled,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--danger.is-dashed.is-disabled:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--danger.is-dashed.is-disabled:focus,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--danger.is-dashed.is-disabled:active {
+  color: var(--el-color-danger-light-5);
+  background-color: var(--el-color-danger-light-9);
+  border-color: var(--el-color-danger-light-8);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--info {
+  --el-button-text-color: var(--el-color-white);
+  --el-button-bg-color: var(--el-color-info);
+  --el-button-border-color: var(--el-color-info);
+  --el-button-outline-color: var(--el-color-info-light-5);
+  --el-button-active-color: var(--el-color-info-dark-2);
+  --el-button-hover-text-color: var(--el-color-white);
+  --el-button-hover-link-text-color: var(--el-color-info-light-5);
+  --el-button-hover-bg-color: var(--el-color-info-light-3);
+  --el-button-hover-border-color: var(--el-color-info-light-3);
+  --el-button-active-bg-color: var(--el-color-info-dark-2);
+  --el-button-active-border-color: var(--el-color-info-dark-2);
+  --el-button-disabled-text-color: var(--el-color-white);
+  --el-button-disabled-bg-color: var(--el-color-info-light-5);
+  --el-button-disabled-border-color: var(--el-color-info-light-5);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--info.is-plain,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--info.is-text,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--info.is-link {
+  --el-button-text-color: var(--el-color-info);
+  --el-button-bg-color: var(--el-color-info-light-9);
+  --el-button-border-color: var(--el-color-info-light-5);
+  --el-button-hover-text-color: var(--el-color-white);
+  --el-button-hover-bg-color: var(--el-color-info);
+  --el-button-hover-border-color: var(--el-color-info);
+  --el-button-active-text-color: var(--el-color-white);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--info.is-plain.is-disabled,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--info.is-plain.is-disabled:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--info.is-plain.is-disabled:focus,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--info.is-plain.is-disabled:active,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--info.is-text.is-disabled,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--info.is-text.is-disabled:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--info.is-text.is-disabled:focus,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--info.is-text.is-disabled:active,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--info.is-link.is-disabled,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--info.is-link.is-disabled:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--info.is-link.is-disabled:focus,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--info.is-link.is-disabled:active {
+  color: var(--el-color-info-light-5);
+  background-color: var(--el-color-info-light-9);
+  border-color: var(--el-color-info-light-8);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--info.is-dashed {
+  --el-button-text-color: var(--el-color-info);
+  --el-button-bg-color: var(--el-color-info-light-9);
+  --el-button-border-color: var(--el-color-info-light-5);
+  --el-button-hover-text-color: var(--el-color-info);
+  --el-button-hover-bg-color: var(--el-color-info-light-9);
+  --el-button-hover-border-color: var(--el-color-info-light-3);
+  --el-button-active-text-color: var(--el-color-info-dark-2);
+  --el-button-active-bg-color: var(--el-color-info-light-9);
+  --el-button-active-border-color: var(--el-color-info-dark-2);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--info.is-dashed.is-disabled,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--info.is-dashed.is-disabled:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--info.is-dashed.is-disabled:focus,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--info.is-dashed.is-disabled:active {
+  color: var(--el-color-info-light-5);
+  background-color: var(--el-color-info-light-9);
+  border-color: var(--el-color-info-light-8);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--large {
+  --el-button-size: 40px;
+  height: var(--el-button-size);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--large [class*='el-icon'] + span {
+  margin-left: 8px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--large {
+  font-size: var(--el-font-size-base);
+  border-radius: var(--el-border-radius-base);
+  padding: 12px 19px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--large.is-round {
+  padding: 12px 19px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--large.is-circle {
+  width: var(--el-button-size);
+  padding: 12px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--small {
+  --el-button-size: 24px;
+  height: var(--el-button-size);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--small [class*='el-icon'] + span {
+  margin-left: 4px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--small {
+  border-radius: calc(var(--el-border-radius-base) - 1px);
+  padding: 5px 11px;
+  font-size: 12px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--small.is-round {
+  padding: 5px 11px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button--small.is-circle {
+  width: var(--el-button-size);
+  padding: 5px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-popper {
+  --el-popper-border-radius: var(--el-popover-border-radius, 4px);
+  --el-popper-bg-color-light: var(--el-bg-color-overlay);
+  --el-popper-bg-color-dark: var(--el-text-color-primary);
+  border-radius: var(--el-popper-border-radius);
+  z-index: 2000;
+  overflow-wrap: break-word;
+  word-break: normal;
+  visibility: visible;
+  min-width: 10px;
+  padding: 5px 11px;
+  font-size: 12px;
+  line-height: 20px;
+  position: absolute;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-popper.is-dark {
+  --el-fill-color-blank: var(--el-popper-bg-color-dark);
+  color: var(--el-bg-color);
+  background: var(--el-popper-bg-color-dark);
+  border: 1px solid var(--el-text-color-primary);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-popper.is-dark > .el-popper__arrow:before {
+  border: 1px solid var(--el-text-color-primary);
+  background: var(--el-popper-bg-color-dark);
+  right: 0;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-popper.is-light {
+  --el-fill-color-blank: var(--el-popper-bg-color-light);
+  background: var(--el-popper-bg-color-light);
+  border: 1px solid var(--el-border-color-light);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-popper.is-light > .el-popper__arrow:before {
+  border: 1px solid var(--el-border-color-light);
+  background: var(--el-popper-bg-color-light);
+  right: 0;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-popper.is-pure {
+  padding: 0;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-popper__arrow {
+  z-index: -1;
+  width: 10px;
+  height: 10px;
+  position: absolute;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-popper__arrow:before {
+  z-index: -1;
+  content: ' ';
+  background: var(--el-text-color-primary);
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  position: absolute;
+  transform: rotate(45deg);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-popper[data-popper-placement^='top'] > .el-popper__arrow {
+  bottom: -5px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-popper[data-popper-placement^='top'] > .el-popper__arrow:before {
+  border-bottom-right-radius: 2px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-popper[data-popper-placement^='bottom'] > .el-popper__arrow {
+  top: -5px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-popper[data-popper-placement^='bottom'] > .el-popper__arrow:before {
+  border-top-left-radius: 2px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-popper[data-popper-placement^='left'] > .el-popper__arrow {
+  right: -5px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-popper[data-popper-placement^='left'] > .el-popper__arrow:before {
+  border-top-right-radius: 2px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-popper[data-popper-placement^='right'] > .el-popper__arrow {
+  left: -5px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-popper[data-popper-placement^='right'] > .el-popper__arrow:before {
+  border-bottom-left-radius: 2px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-popper[data-popper-placement^='top'] > .el-popper__arrow:before {
+  border-top-color: #0000 !important;
+  border-left-color: #0000 !important;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-popper[data-popper-placement^='bottom'] > .el-popper__arrow:before {
+  border-bottom-color: #0000 !important;
+  border-right-color: #0000 !important;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-popper[data-popper-placement^='left'] > .el-popper__arrow:before {
+  border-bottom-color: #0000 !important;
+  border-left-color: #0000 !important;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-popper[data-popper-placement^='right'] > .el-popper__arrow:before {
+  border-top-color: #0000 !important;
+  border-right-color: #0000 !important;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider__runway.show-input {
+  margin-right: 0;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-slider-title {
+  min-width: 60px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-slider-value {
+  text-align: right;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-slider .el-input-number {
+  position: relative;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-slider .el-input-number .el-input__wrapper {
+  --el-input-bg-color: transparent;
+  padding-left: 0 !important;
+  padding-right: 2px !important;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-slider .el-input-number .el-input-number__decrease {
+  right: 1px;
+  bottom: 1px;
+  top: auto;
+  left: auto;
+  border-right: none;
+  border-radius: 0 0 4px;
+  line-height: 13px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-slider .el-input-number .el-input-number__increase {
+  border-radius: 0 4px 0 0;
+  border-left: none;
+  line-height: 13px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-slider .el-input-number .el-icon {
+  display: none;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-slider .el-input-number:hover span[role='button'],
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-slider .el-input-number:focus span[role='button'] {
+  width: 15px !important;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-slider .el-input-number:hover .el-input__inner,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-slider .el-input-number:focus .el-input__inner {
+  padding-right: 15px !important;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-slider .el-input-number:hover .el-icon,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-slider .el-input-number:focus .el-icon {
+  opacity: 1 !important;
+  display: block;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-slider .el-input-number .el-input-number__decrease,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-slider .el-input-number .el-input-number__increase {
+  background: transparent;
+  width: 0px;
+  height: 11px;
+  right: 3px !important;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-slider .el-input-number .el-input-number__decrease .el-icon,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-slider .el-input-number .el-input-number__increase .el-icon {
+  transition: opacity 0.2s;
+  color: var(--d-2-label) !important;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-slider .el-input-number .el-input-number__decrease .el-icon:hover,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-slider .el-input-number .el-input-number__increase .el-icon:hover {
+  color: var(--d-label) !important;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-slider .el-slider__input {
+  width: 40px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-slider .el-input-number .el-input__inner {
+  padding: 0 2px 0 0;
+  text-align: right;
+  background: transparent;
+  transition: 0.2s;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .setting-li .el-switch__core {
+  width: 30px !important;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-switch[data-v-3a9ee98b] {
+  --el-color-primary: var(--primary-color);
+  --el-border-color-base: rgba(var(--alpha-color), 0.1);
+  --el-switch-button-size: 12px;
+  --el-switch-height: 16px;
+  --el-color-white: #fff;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-radio[data-v-055b9f07] {
+  position: relative;
+  width: var(--width, 60px);
+  height: var(--height, 40px);
+  line-height: var(--height, 40px);
+  border-radius: var(--raidus, 12px);
+  border: var(--border-width, 2px) solid var(--border-color, transparent);
+  background: var(--bg-card);
+  display: inline-block;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-radio .d-radio__input[data-v-055b9f07] {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  margin: 0;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-radio .d-radio__core[data-v-055b9f07] {
+  width: 100%;
+  height: 100%;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-radio .d-radio__title[data-v-055b9f07] {
+  display: inline-block;
+  font-size: 12px;
+  width: 50px;
+  height: 24px;
+  line-height: 24px;
+  border-radius: 12px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-radio.is-checked[data-v-055b9f07] {
+  border-color: var(--primary-color);
+  color: var(--primary-color);
+  transition: border 0.2s;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-radio.is-checked .d-radio__title[data-v-055b9f07] {
+  transition: background 0.2s;
+  background-color: var(--primary-color);
+  color: #fff;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker-panel {
+  --el-colorpicker-bg-color: var(--el-bg-color-overlay);
+  --el-fill-color-blank: var(--el-colorpicker-bg-color);
+  box-sizing: content-box;
+  background: var(--el-colorpicker-bg-color);
+  width: 300px;
+  padding: 12px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker-panel.is-border {
+  border: solid 1px var(--el-border-color-lighter);
+  border-radius: 4px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker-panel__wrapper {
+  margin-bottom: 6px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker-panel__footer {
+  text-align: right;
+  justify-content: space-between;
+  margin-top: 12px;
+  display: flex;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker-panel__footer .el-input {
+  color: #000;
+  width: 160px;
+  font-size: 12px;
+  line-height: 26px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker-panel.is-disabled .el-color-svpanel,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker-panel.is-disabled .el-color-hue-slider {
+  cursor: not-allowed;
+  opacity: 0.3;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker-panel.is-disabled .el-color-hue-slider__thumb {
+  cursor: not-allowed;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker-panel.is-disabled .el-color-alpha-slider,
+.own-desktop
+  :is(.xtab-settings-modal, .own-wallpaper-picker)
+  .el-color-picker-panel.is-disabled
+  .el-color-predefine
+  .el-color-predefine__color-selector {
+  cursor: not-allowed;
+  opacity: 0.3;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-predefine {
+  width: 280px;
+  margin-top: 8px;
+  font-size: 12px;
+  display: flex;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-predefine__colors {
+  flex-wrap: wrap;
+  flex: 1;
+  gap: 8px;
+  display: flex;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-predefine__color-selector {
+  border-radius: var(--el-border-radius-base);
+  cursor: pointer;
+  border: none;
+  outline: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  overflow: hidden;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-predefine__color-selector.selected {
+  box-shadow: 0 0 3px 2px var(--el-color-primary);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-predefine__color-selector:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 2px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-predefine__color-selector > div {
+  height: 100%;
+  display: flex;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-predefine__color-selector.is-alpha {
+  background-image: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAMCAIAAADZF8uwAAAAGUlEQVQYV2M4gwH+YwCGIasIUwhT25BVBADtzYNYrHvv4gAAAABJRU5ErkJggg==);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-hue-slider {
+  box-sizing: border-box;
+  float: right;
+  background-color: red;
+  width: 280px;
+  height: 12px;
+  padding: 0 2px;
+  position: relative;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-hue-slider__bar {
+  background: linear-gradient(90deg, red, #ff0 17%, #0f0 33%, #0ff, #00f 67%, #f0f 83%, red);
+  height: 100%;
+  position: relative;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-hue-slider__thumb {
+  cursor: pointer;
+  box-sizing: border-box;
+  border: 1px solid var(--el-border-color-lighter);
+  z-index: 1;
+  background: #fff;
+  border-radius: 1px;
+  width: 4px;
+  height: 100%;
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-shadow: 0 0 2px #0009;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-hue-slider__thumb:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 1px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-hue-slider.is-vertical {
+  width: 12px;
+  height: 180px;
+  padding: 2px 0;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-hue-slider.is-vertical .el-color-hue-slider__bar {
+  background: linear-gradient(red, #ff0 17%, #0f0 33%, #0ff, #00f 67%, #f0f 83%, red);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-hue-slider.is-vertical .el-color-hue-slider__thumb {
+  width: 100%;
+  height: 4px;
+  top: 0;
+  left: 0;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-svpanel {
+  background-image: linear-gradient(#0000, #000), linear-gradient(90deg, #fff, #fff0);
+  width: 280px;
+  height: 180px;
+  position: relative;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-svpanel__cursor {
+  cursor: pointer;
+  border-radius: 50%;
+  width: 4px;
+  height: 4px;
+  position: absolute;
+  transform: translate(-2px, -2px);
+  box-shadow:
+    0 0 0 1.5px #fff,
+    inset 0 0 1px 1px #0000004d,
+    0 0 1px 2px #0006;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-svpanel__cursor:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 2px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-alpha-slider {
+  box-sizing: border-box;
+  background-image:
+    linear-gradient(45deg, var(--el-color-picker-alpha-bg-a) 25%, var(--el-color-picker-alpha-bg-b) 25%),
+    linear-gradient(135deg, var(--el-color-picker-alpha-bg-a) 25%, var(--el-color-picker-alpha-bg-b) 25%),
+    linear-gradient(45deg, var(--el-color-picker-alpha-bg-b) 75%, var(--el-color-picker-alpha-bg-a) 75%),
+    linear-gradient(135deg, var(--el-color-picker-alpha-bg-b) 75%, var(--el-color-picker-alpha-bg-a) 75%);
+  background-position:
+    0 0,
+    6px 0,
+    6px -6px,
+    0 6px;
+  background-size: 12px 12px;
+  width: 280px;
+  height: 12px;
+  position: relative;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-alpha-slider.is-disabled .el-color-alpha-slider__thumb {
+  cursor: not-allowed;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-alpha-slider__bar {
+  background: linear-gradient(to right, #fff0 0%, var(--el-bg-color) 100%);
+  height: 100%;
+  position: relative;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-alpha-slider__thumb {
+  cursor: pointer;
+  box-sizing: border-box;
+  border: 1px solid var(--el-border-color-lighter);
+  z-index: 1;
+  background: #fff;
+  border-radius: 1px;
+  width: 4px;
+  height: 100%;
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-shadow: 0 0 2px #0009;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-alpha-slider__thumb:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 1px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-alpha-slider.is-vertical {
+  width: 20px;
+  height: 180px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-alpha-slider.is-vertical .el-color-alpha-slider__bar {
+  background: linear-gradient(#fff0, #fff);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-alpha-slider.is-vertical .el-color-alpha-slider__thumb {
+  width: 100%;
+  height: 4px;
+  top: 0;
+  left: 0;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker-panel {
+  --el-color-picker-alpha-bg-a: #ccc;
+  --el-color-picker-alpha-bg-b: transparent;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .dark .el-color-picker-panel {
+  --el-color-picker-alpha-bg-a: #333;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker {
+  outline: none;
+  width: 32px;
+  height: 32px;
+  line-height: normal;
+  display: inline-block;
+  position: relative;
+}
+.own-desktop
+  :is(.xtab-settings-modal, .own-wallpaper-picker)
+  .el-color-picker:hover:not(:-webkit-any(.is-disabled, .is-focused))
+  .el-color-picker__trigger {
+  border-color: var(--el-border-color-hover);
+}
+.own-desktop
+  :is(.xtab-settings-modal, .own-wallpaper-picker)
+  .el-color-picker:hover:not(:is(.is-disabled, .is-focused))
+  .el-color-picker__trigger {
+  border-color: var(--el-border-color-hover);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker:focus-visible:not(.is-disabled) .el-color-picker__trigger {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 1px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker.is-focused .el-color-picker__trigger {
+  border-color: var(--el-color-primary);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker.is-disabled .el-color-picker__trigger {
+  cursor: not-allowed;
+  background-color: var(--el-fill-color-light);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker.is-disabled .el-color-picker__color {
+  opacity: 0.3;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker--large {
+  width: 40px;
+  height: 40px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker--small {
+  width: 24px;
+  height: 24px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker--small .el-color-picker__icon,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker--small .el-color-picker__empty {
+  transform: scale(0.8);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker__trigger {
+  box-sizing: border-box;
+  border: 1px solid var(--el-border-color);
+  cursor: pointer;
+  border-radius: 4px;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 4px;
+  font-size: 0;
+  display: inline-flex;
+  position: relative;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker__color {
+  box-sizing: border-box;
+  border: 1px solid var(--el-text-color-secondary);
+  border-radius: var(--el-border-radius-small);
+  text-align: center;
+  width: 100%;
+  height: 100%;
+  display: block;
+  position: relative;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker__color.is-alpha {
+  background-image:
+    linear-gradient(45deg, var(--el-color-picker-alpha-bg-a) 25%, var(--el-color-picker-alpha-bg-b) 25%),
+    linear-gradient(135deg, var(--el-color-picker-alpha-bg-a) 25%, var(--el-color-picker-alpha-bg-b) 25%),
+    linear-gradient(45deg, var(--el-color-picker-alpha-bg-b) 75%, var(--el-color-picker-alpha-bg-a) 75%),
+    linear-gradient(135deg, var(--el-color-picker-alpha-bg-b) 75%, var(--el-color-picker-alpha-bg-a) 75%);
+  background-position:
+    0 0,
+    6px 0,
+    6px -6px,
+    0 6px;
+  background-size: 12px 12px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker__color-inner {
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  display: inline-flex;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker .el-color-picker__empty {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker .el-color-picker__icon {
+  color: #fff;
+  justify-content: center;
+  align-items: center;
+  font-size: 12px;
+  display: inline-flex;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker__panel {
+  border-radius: var(--el-border-radius-base);
+  box-shadow: var(--el-box-shadow-light);
+  background-color: #fff;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker__panel.el-popper {
+  border: 1px solid var(--el-border-color-lighter);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker__panel {
+  --el-color-picker-alpha-bg-a: #ccc;
+  --el-color-picker-alpha-bg-b: transparent;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .dark .el-color-picker,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .dark .el-color-picker__panel {
+  --el-color-picker-alpha-bg-a: #333;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-color .el-color-picker--small {
+  height: var(--size, 18px) !important;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-color .el-color-picker__trigger,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-color .el-color-picker__color {
+  border: none;
+  border-radius: 50%;
+  overflow: hidden;
+  padding: 0;
+  height: var(--size, 18px) !important;
+  width: var(--size, 18px) !important;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-color .el-color-picker__trigger .el-color-picker__color-inner,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-color .el-color-picker__color .el-color-picker__color-inner {
+  background: url(data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAIBAQEBAQIBAQECAgICAgQDAgICAgUEBAMEBgUGBgYFBgYGBwkIBgcJBwYGCAsICQoKCgoKBggLDAsKDAkKCgr/2wBDAQICAgICAgUDAwUKBwYHCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgr/wgARCAAoACgDAREAAhEBAxEB/8QAGwAAAgIDAQAAAAAAAAAAAAAABwgFCQECAwb/xAAbAQEAAgMBAQAAAAAAAAAAAAAHBQgEBgkCA//aAAwDAQACEAMQAAAAtDxz5W1UCFyvPjBIQ3DFlnlQSIjmYjFNq9UXBpsZ4z082a8AvOs5DAi8eCll17Fx33nreeBxljInF9fGdVbdb7EI+oXh8+aZq4cPoRWE8NMu9OXutT//xAAwEAABBAECAwcDAwUAAAAAAAABAgMEBREABgghMQcJEhMUIkFRYXEVUpGBweHx8v/aAAgBAQABPwDi84td0jcs3su7MbdyDGgrLNnZxTh514ZCm0K6oCTyKhhWQeYHXcz1hcFyZZz3n3lc1uyHCtRJ+SVEnW80+QF5T01a7ptdvThYUlrJiSWiFIfivKbWkjoQpJBB/rruzO9I30e0ur4cuIfdD1xXXb6Ye3r+evxSoks8m2HnOrqHFe0KVlYWtIJKelk7ItZ0iwmKK3ZDynHVk5JUo5Jz9zqTEICs9NdrjIq2HHDyH/P51vLc7YecAc6f4+2ou/JtBfRb+rlKalQJbchhxCiClxCgtJB+CCAdekJGPDr9Jcd9qU9dcbZ3PtXbEM0tJ6lEnzPUP+oSnyMKRj2nJVnOOXTVuL6Y+pctzw5+PCP7aVVKJytXPT9S9DluwpDZDjLim3AfhQOCP5GpTkasYL7vXXEbYK3Mw608vI/b/H4+mtx0CGH3EeXg/wCvvqt2jMv7uJQ1jBclTZTceM2gElTi1BKQAOpJI1xJcOF7HvJnaBsGqXLYlrLs2DHGXG3DzUtKRzWFHmQMkE631NnQluRJsV5hYOFIdQUKBGOoIBGu0F31SVk6vNq2txY+hpayRMfWQlLEZhS1qJwAAACSc/TXdi915v17tHq+IniE2u9UVlM+mXQUM5GJEuSnm286jq0hB9wSrCipKSQEjn//xAAlEQABBAEEAgIDAQAAAAAAAAABAAIDBAUGBxESITETIwhBUWH/2gAIAQIBAT8Ar365sDgrB3YpAAFh3d3BVqTLMBa4cgrcbbalWoOymNZ1LfLmj0R/QP0sdqf7eSVpLVcTpACVo2w27wQqzPiYrELbEJZKOQVDmbUb+wKx2tb9KXsF+Ou7ta+ZIckehbx1/wBUOrqU7eY/IQzrHD2pq89eUsKq13Sv44W30AxkgkHsrTeobIiHY+FWzj+PJW4W21uW669jm8tPsfxUMZLV+t7eCtPM+PhYS49o4Cfk52w9fRX/xAAkEQABBAICAgIDAQAAAAAAAAABAAIDBAURBiESMQcTCBRBUf/aAAgBAwEBPwDleVsgGCt6V1skFol6xXnN2sRDJIRpY+rZdB2Fk+OufETpcl4w9kRc0drBNlEv1riHGZrDA/SxXGCYfSODilGiFc4JXug9Li/42NyeVNqOTQHetLEfHEWFg+jw9JuHhg6a1Voopm7Co48OcuIV46ThsK9joJmecY7Ku1YqbC6Q6C4ZyyrHE2ncd469H+LENhmYJGHYKwsbmHtfuVqtIvlOgPZK+YflrFWaEmKxD/NzunPHoD/Af7tf/9k=)
+    no-repeat;
+  background-size: cover;
+  background-color: transparent !important;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-color .el-color-picker__icon {
+  position: absolute !important;
+  display: none !important;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-color .d-color-item[data-v-270468c0] {
+  --size: 18px;
+  position: relative;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  border: 1px solid transparent;
+  display: flex;
+  transition: transform 0.2s;
+  justify-content: center;
+  align-items: center;
+  background-color: var(--item-color);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-color .d-color-item .d-color-dot[data-v-270468c0] {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #fff;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-color .d-color-item.isWhite[data-v-270468c0] {
+  border-color: #0000004d;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-color .d-color-item.isWhite .d-icon[data-v-270468c0] {
+  color: #0000004d;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-color .d-color-item.colorTransparent[data-v-270468c0] {
+  background: url("data:image/svg+xml,%3c?xml%20version='1.0'%20encoding='UTF-8'?%3e%3csvg%20width='24px'%20height='24px'%20viewBox='0%200%2024%2024'%20version='1.1'%20xmlns='http://www.w3.org/2000/svg'%20xmlns:xlink='http://www.w3.org/1999/xlink'%3e%3c!--%20Generator:%20Sketch%2056.2%20(81672)%20-%20https://sketch.com%20--%3e%3ctitle%3eicon-background-transparent%3c/title%3e%3cdesc%3eCreated%20with%20Sketch.%3c/desc%3e%3cg%20id='icon-background-transparent'%20stroke='none'%20stroke-width='1'%20fill='none'%20fill-rule='evenodd'%3e%3cg%20id='\7f16\7ec4-2'%20fill-rule='nonzero'%3e%3crect%20id='Rectangle'%20fill='%23F5F5F5'%20x='0'%20y='0'%20width='24'%20height='24'%3e%3c/rect%3e%3crect%20id='Rectangle'%20fill='%23CFCFCF'%20x='0'%20y='0'%20width='12'%20height='12'%3e%3c/rect%3e%3crect%20id='Rectangle'%20fill='%23CFCFCF'%20x='12'%20y='12'%20width='12'%20height='12'%3e%3c/rect%3e%3c/g%3e%3c/g%3e%3c/svg%3e")
+    no-repeat;
+  background-position: center;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .d-color .d-color-item[data-v-270468c0]:hover {
+  transform: scale(1.2);
+}
+.own-desktop .xtab-settings-modal .sidebar-main[data-v-267c01c1] {
+  padding: 4px 0;
+}
+.own-desktop .xtab-settings-modal .sidebar-main .sidebar-item[data-v-267c01c1] {
+  border-radius: 8px;
+  background: rgba(var(--alpha-color), 0.06);
+  position: relative;
+  border: 1px solid transparent;
+  overflow: hidden;
+}
+.own-desktop .xtab-settings-modal .sidebar-main .sidebar-item span[data-v-267c01c1] {
+  display: block;
+  width: 10px;
+  height: 100%;
+  background: rgba(var(--alpha-color), 0.1);
+  position: relative;
+}
+.own-desktop .xtab-settings-modal .sidebar-main .sidebar-item span[data-v-267c01c1]:before {
+  content: '';
+  position: absolute;
+  top: 26px;
+  left: 2px;
+  width: 6px;
+  height: 2px;
+  border-radius: 2px;
+  background: rgba(var(--alpha-color), 0.3);
+  box-shadow:
+    0 10px rgba(var(--alpha-color), 0.3),
+    0 20px rgba(var(--alpha-color), 0.3);
+}
+.own-desktop .xtab-settings-modal .sidebar-main .sidebar-item span[data-v-267c01c1]:after {
+  content: '';
+  position: absolute;
+  left: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  top: 10px;
+  background: rgba(var(--alpha-color), 0.5);
+}
+.own-desktop .xtab-settings-modal .sidebar-main .sidebar-item.right span[data-v-267c01c1] {
+  position: absolute;
+  right: 0;
+}
+.own-desktop .xtab-settings-modal .d-toggle[data-v-60c55c1b] {
+  position: relative;
+  height: 18px;
+  width: var(--width, 60px);
+  height: var(--height, 40px);
+  line-height: var(--height, 40px);
+  border-radius: var(--raidus, 12px);
+  border: 1px solid transparent;
+  background: var(--bg-card);
+  transition: border 0.2s;
+}
+.own-desktop .xtab-settings-modal .d-toggle .d-toggle__input[data-v-60c55c1b] {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.own-desktop .xtab-settings-modal .d-toggle .d-toggle__core[data-v-60c55c1b] {
+  width: 100%;
+  height: 100%;
+  transition: 0.2s;
+}
+.own-desktop .xtab-settings-modal .d-toggle.is-checked[data-v-60c55c1b] {
+  border-color: var(--primary-color);
+  color: var(--primary-color);
+}
+.own-desktop .xtab-settings-modal .theme-mode-item .sidebar-item[data-v-067b0de8] {
+  width: 100%;
+  line-height: 20px;
+  border-radius: 16px;
+  background: var(--d-bg-inset);
+  position: relative;
+  border: 2px solid transparent;
+}
+.own-desktop .xtab-settings-modal .theme-mode-item .sidebar-item .title[data-v-067b0de8],
+.own-desktop .xtab-settings-modal .theme-mode-item .title[data-v-067b0de8] {
+  display: inline-block;
+  font-size: 12px;
+  width: 50px;
+  height: 24px;
+  line-height: 24px;
+  border-radius: 12px;
+}
+.own-desktop .xtab-settings-modal .theme-mode-item.active .sidebar-item[data-v-067b0de8] {
+  border-color: var(--primary-color);
+}
+.own-desktop .xtab-settings-modal .theme-mode-item.active .title[data-v-067b0de8] {
+  transition: background 0.2s;
+  background-color: var(--primary-color);
+  color: #fff;
+}
+.own-desktop .xtab-settings-modal .theme-mode-item p[data-v-067b0de8] {
+  width: 70%;
+  margin: 5px auto;
+  line-height: 0px;
+}
+.own-desktop .xtab-settings-modal .theme-mode-item p i[data-v-067b0de8] {
+  width: 8px;
+  height: 8px;
+  display: inline-block;
+  margin: 2px;
+  border-radius: 2px;
+  background: var(--d-label-4);
+}
+.own-desktop .xtab-settings-modal .theme-mode-item time[data-v-067b0de8] {
+  display: inline-block;
+  font-size: 12px;
+  line-height: 12px;
+  color: var(--d-label-2);
+}
+.own-desktop .xtab-settings-modal .theme-mode-item span[data-v-067b0de8] {
+  content: '';
+  display: block;
+  width: 60%;
+  height: 6px;
+  border-radius: 4px;
+  margin: 2px auto;
+  background-color: var(--d-label-4);
+  position: relative;
+}
+.own-desktop .xtab-settings-modal .category-tags[data-v-067b0de8] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.own-desktop .xtab-settings-modal .category-tags li[data-v-067b0de8] {
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 26px;
+  padding: 0 8px;
+  border-radius: 13px;
+  color: var(--d-label-2);
+  background: var(--d-bg-inset);
+  transition: 0.2s;
+}
+.own-desktop .xtab-settings-modal .category-tags li[data-v-067b0de8]:hover {
+  color: var(--d-label);
+}
+.own-desktop .xtab-settings-modal .category-tags li.active[data-v-067b0de8] {
+  background: var(--primary-color);
+  color: #fff;
+}
+.own-desktop .xtab-settings-modal .paper-img[data-v-067b0de8] {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  margin-bottom: 10px;
+  height: 140px;
+}
+.own-desktop .xtab-settings-modal .paper-img .el-image[data-v-067b0de8] {
+  transition: 0.2s;
+  display: block;
+  height: 100%;
+}
+.own-desktop .xtab-settings-modal .paper-img .wall-change[data-v-067b0de8] {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 10px;
+  width: 100%;
+  opacity: 1;
+  transition: 0.2s;
+}
+.own-desktop .xtab-settings-modal .paper-img .wall-change button[data-v-067b0de8] {
+  width: 100px;
+  line-height: 32px;
+  margin: 5px;
+  background-color: var(--d-bg-panel);
+  border-radius: 10px;
+  border: none;
+  color: var(--primary-color);
+  transition: 0.2s;
+}
+.own-desktop .xtab-settings-modal .paper-img .wall-change button[data-v-067b0de8]:hover {
+  cursor: pointer;
+  opacity: 0.9;
+}
+.own-desktop .xtab-settings-modal body {
+  --el-border-color-base: transparent;
+  --el-border-base: transparent;
+  --el-color-primary: var(--primary-color);
+  --el-border-color-lighter: transparent;
+  --el-text-color-placeholder: rgba(var(--alpha-color), 0.3);
+  --el-color-danger: #fe5f57;
+  --el-popover-border-radius: 10px;
+}
+.own-desktop .xtab-settings-modal .el-dark-var {
+  --el-fill-color-blank: transparent !important;
+  --el-menu-bg-color: transparent !important;
+  color-scheme: dark;
+  --el-color-primary: #409eff;
+  --el-color-primary-light-3: #3375b9;
+  --el-color-primary-light-5: #2a598a;
+  --el-color-primary-light-7: #213d5b;
+  --el-color-primary-light-8: #1d3043;
+  --el-color-primary-light-9: #18222c;
+  --el-color-primary-dark-2: #66b1ff;
+  --el-color-success: #67c23a;
+  --el-color-success-light-3: #4e8e2f;
+  --el-color-success-light-5: #3e6b27;
+  --el-color-success-light-7: #2d481f;
+  --el-color-success-light-8: #25371c;
+  --el-color-success-light-9: #1c2518;
+  --el-color-success-dark-2: #85ce61;
+  --el-color-warning: #e6a23c;
+  --el-color-warning-light-3: #a77730;
+  --el-color-warning-light-5: #7d5b28;
+  --el-color-warning-light-7: #533f20;
+  --el-color-warning-light-8: #3e301c;
+  --el-color-warning-light-9: #292218;
+  --el-color-warning-dark-2: #ebb563;
+  --el-color-danger: #f56c6c;
+  --el-color-danger-light-3: #b25252;
+  --el-color-danger-light-5: #854040;
+  --el-color-danger-light-7: #582e2e;
+  --el-color-danger-light-8: #412626;
+  --el-color-danger-light-9: #2b1d1d;
+  --el-color-danger-dark-2: #f78989;
+  --el-color-error: #f56c6c;
+  --el-color-error-light-3: #b25252;
+  --el-color-error-light-5: #854040;
+  --el-color-error-light-7: #582e2e;
+  --el-color-error-light-8: #412626;
+  --el-color-error-light-9: #2b1d1d;
+  --el-color-error-dark-2: #f78989;
+  --el-color-info: #909399;
+  --el-color-info-light-3: #6b6d71;
+  --el-color-info-light-5: #525457;
+  --el-color-info-light-7: #393a3c;
+  --el-color-info-light-8: #2d2d2f;
+  --el-color-info-light-9: #202121;
+  --el-color-info-dark-2: #a6a9ad;
+  --el-box-shadow: 0px 12px 32px 4px rgba(0, 0, 0, 0.36), 0px 8px 20px rgba(0, 0, 0, 0.72);
+  --el-box-shadow-light: 0px 0px 12px rgba(0, 0, 0, 0.72);
+  --el-box-shadow-lighter: 0px 0px 6px rgba(0, 0, 0, 0.72);
+  --el-box-shadow-dark: 0px 16px 48px 16px rgba(0, 0, 0, 0.72), 0px 12px 32px #000000, 0px 8px 16px -8px #000000;
+  --el-bg-color-page: #0a0a0a;
+  --el-bg-color: #141414;
+  --el-bg-color-overlay: #1d1e1f;
+  --el-text-color-primary: #e5eaf3;
+  --el-text-color-regular: #cfd3dc;
+  --el-text-color-secondary: #a3a6ad;
+  --el-text-color-placeholder: #8d9095;
+  --el-text-color-disabled: #6c6e72;
+  --el-border-color-darker: #636466;
+  --el-border-color-dark: #58585b;
+  --el-border-color: #4c4d4f;
+  --el-border-color-light: #414243;
+  --el-border-color-lighter: #363637;
+  --el-border-color-extra-light: #2b2b2c;
+  --el-fill-color-darker: #424243;
+  --el-fill-color-dark: #39393a;
+  --el-fill-color: #303030;
+  --el-fill-color-light: #262727;
+  --el-fill-color-lighter: #1d1d1d;
+  --el-fill-color-extra-light: #191919;
+  --el-fill-color-blank: transparent;
+  --el-mask-color: rgba(0, 0, 0, 0.8);
+  --el-mask-color-extra-light: rgba(0, 0, 0, 0.3);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) html.dark .el-button {
+  --el-button-disabled-text-color: rgba(255, 255, 255, 0.5);
+}
+.own-desktop .xtab-settings-modal html.dark .el-card {
+  --el-card-bg-color: var(--el-bg-color-overlay);
+}
+.own-desktop .xtab-settings-modal html.dark .el-empty {
+  --el-empty-fill-color-0: var(--el-color-black);
+  --el-empty-fill-color-1: #4b4b52;
+  --el-empty-fill-color-2: #36383d;
+  --el-empty-fill-color-3: #1e1e20;
+  --el-empty-fill-color-4: #262629;
+  --el-empty-fill-color-5: #202124;
+  --el-empty-fill-color-6: #212224;
+  --el-empty-fill-color-7: #1b1c1f;
+  --el-empty-fill-color-8: #1c1d1f;
+  --el-empty-fill-color-9: #18181a;
+}
+.own-desktop .xtab-settings-modal .el-light-var {
+  --el-color-white: #ffffff;
+  --el-color-black: #000000;
+  --el-color-primary-rgb: 64, 158, 255;
+  --el-color-success-rgb: 103, 194, 58;
+  --el-color-warning-rgb: 230, 162, 60;
+  --el-color-danger-rgb: 245, 108, 108;
+  --el-color-error-rgb: 245, 108, 108;
+  --el-color-info-rgb: 144, 147, 153;
+  color-scheme: light;
+  --el-color-primary: var(--primary-color);
+  --el-color-primary-light-3: #79bbff;
+  --el-color-primary-light-5: #a0cfff;
+  --el-color-primary-light-7: #c6e2ff;
+  --el-color-primary-light-8: #d9ecff;
+  --el-color-primary-light-9: #ecf5ff;
+  --el-color-primary-dark-2: #337ecc;
+  --el-color-success: #67c23a;
+  --el-color-success-light-3: #95d475;
+  --el-color-success-light-5: #b3e19d;
+  --el-color-success-light-7: #d1edc4;
+  --el-color-success-light-8: #e1f3d8;
+  --el-color-success-light-9: #f0f9eb;
+  --el-color-success-dark-2: #529b2e;
+  --el-color-warning: #e6a23c;
+  --el-color-warning-light-3: #eebe77;
+  --el-color-warning-light-5: #f3d19e;
+  --el-color-warning-light-7: #f8e3c5;
+  --el-color-warning-light-8: #faecd8;
+  --el-color-warning-light-9: #fdf6ec;
+  --el-color-warning-dark-2: #b88230;
+  --el-color-danger: #fe5f57;
+  --el-color-danger-light-3: #f89898;
+  --el-color-danger-light-5: #fab6b6;
+  --el-color-danger-light-7: #fcd3d3;
+  --el-color-danger-light-8: #fde2e2;
+  --el-color-danger-light-9: #fef0f0;
+  --el-color-danger-dark-2: #c45656;
+  --el-color-error: #f56c6c;
+  --el-color-error-light-3: #f89898;
+  --el-color-error-light-5: #fab6b6;
+  --el-color-error-light-7: #fcd3d3;
+  --el-color-error-light-8: #fde2e2;
+  --el-color-error-light-9: #fef0f0;
+  --el-color-error-dark-2: #c45656;
+  --el-color-info: #909399;
+  --el-color-info-light-3: #b1b3b8;
+  --el-color-info-light-5: #c8c9cc;
+  --el-color-info-light-7: #dedfe0;
+  --el-color-info-light-8: #e9e9eb;
+  --el-color-info-light-9: #f4f4f5;
+  --el-color-info-dark-2: #73767a;
+  --el-bg-color: #ffffff;
+  --el-bg-color-page: #f2f3f5;
+  --el-bg-color-overlay: #ffffff;
+  --el-text-color-primary: #303133;
+  --el-text-color-regular: #606266;
+  --el-text-color-secondary: #909399;
+  --el-text-color-placeholder: #a8abb2;
+  --el-text-color-disabled: #c0c4cc;
+  --el-border-color: #dcdfe6;
+  --el-border-color-light: #e4e7ed;
+  --el-border-color-lighter: #ebeef5;
+  --el-border-color-extra-light: #f2f6fc;
+  --el-border-color-dark: #d4d7de;
+  --el-border-color-darker: #cdd0d6;
+  --el-fill-color: #f0f2f5;
+  --el-fill-color-light: #f5f7fa;
+  --el-fill-color-lighter: #fafafa;
+  --el-fill-color-extra-light: #fafcff;
+  --el-fill-color-dark: #ebedf0;
+  --el-fill-color-darker: #e6e8eb;
+  --el-fill-color-blank: #ffffff;
+  --el-box-shadow: 0px 12px 32px 4px rgba(0, 0, 0, 0.04), 0px 8px 20px rgba(0, 0, 0, 0.08);
+  --el-box-shadow-light: 0px 0px 12px rgba(0, 0, 0, 0.12);
+  --el-box-shadow-lighter: 0px 0px 6px rgba(0, 0, 0, 0.12);
+  --el-box-shadow-dark: 0px 16px 48px 16px rgba(0, 0, 0, 0.08), 0px 12px 32px rgba(0, 0, 0, 0.12), 0px 8px 16px -8px rgba(0, 0, 0, 0.16);
+  --el-disabled-bg-color: var(--el-fill-color-light);
+  --el-disabled-text-color: var(--el-text-color-placeholder);
+  --el-disabled-border-color: var(--el-border-color-light);
+  --el-overlay-color: rgba(0, 0, 0, 0.8);
+  --el-overlay-color-light: rgba(0, 0, 0, 0.7);
+  --el-overlay-color-lighter: rgba(0, 0, 0, 0.5);
+  --el-mask-color: rgba(255, 255, 255, 0.9);
+  --el-mask-color-extra-light: rgba(255, 255, 255, 0.3);
+  --el-border-color-hover: var(--el-text-color-disabled);
+  --el-border: var(--el-border-width) var(--el-border-style) var(--el-border-color);
+  --el-svg-monochrome-grey: var(--el-border-color);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-popper.is-light {
+  color: #cecfd1;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number__decrease,
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input-number__increase {
+  background-color: rgba(var(--alpha-color), 0.04);
+  border: none !important;
+}
+.own-desktop .xtab-settings-modal .el-autocomplete__popper {
+  background: var(--bg-body) !important;
+}
+.own-desktop .xtab-settings-modal .el-drawer__body {
+  --el-drawer-padding-primary: 0;
+}
+.own-desktop .xtab-settings-modal .el-drawer__header {
+  color: var(--d-main) !important;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-input {
+  --el-fill-color-blank: var(--bg-input);
+  --el-border-color: transparent;
+  --el-color-primary: var(--el-border-color-hover);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider {
+  --el-slider-button-wrapper-offset: -16px !important;
+  --el-slider-height: 4px !important;
+  --el-slider-button-size: 14px !important;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-slider .el-slider__button:active {
+  border-width: 6px;
+}
+.own-desktop .xtab-settings-modal .el-image__placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.own-desktop .xtab-settings-modal .el-image__placeholder:before {
+  color: var(--d-sub);
+  content: '\52a0\8f7d\4e2d...';
+  display: inline-block;
+  font-size: 14px;
+}
+.own-desktop .xtab-settings-modal .el-image-viewer__wrapper {
+  --el-text-color-regular: rgba(0, 0, 0, 0.76);
+}
+.own-desktop .xtab-settings-modal .el-image-viewer__wrapper .el-image-viewer__btn el-image-viewer__actions {
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-button:active {
+  transform: scale(0.96);
+}
+.own-desktop .xtab-settings-modal .el-notification__group {
+  overflow: hidden;
+}
+.own-desktop .xtab-settings-modal .el-dialog {
+  --el-dialog-border-radius: 20px !important;
+  border: 1.2px solid rgba(var(--alpha-color), 0.13) !important;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-popover.el-popper {
+  min-width: auto !important;
+  --el-popover-border-radius: 10px;
+}
+.own-desktop .xtab-settings-modal .el-message-box {
+  --el-messagebox-border-radius: 16px !important;
+  border: 1.2px solid rgba(255, 255, 255, 0.1);
+}
+.own-desktop .xtab-settings-modal .el-carousel .el-carousel__arrow:active {
+  transform: translateY(-50%) scale(0.92);
+}
+.own-desktop .xtab-settings-modal {
+  --el-border-radius-base: 12px !important;
+} /* 合并页沿用设置面板的卡片、字号及滚动区域，仅补充分区间距。 */
+.own-desktop .xtab-settings-modal .xtab-appearance-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.own-desktop .xtab-settings-modal .xtab-appearance-title {
+  margin: 0 0 10px 12px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--d-main);
+} /* 沿用设置白色卡片和蓝色操作按钮，各分区在同一滚动区域内排列。 */
+.own-desktop .xtab-settings-modal .xtab-account-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.own-desktop .xtab-settings-modal .xtab-account-section > h3 {
+  margin: 0 0 10px 12px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--d-main);
+}
+.own-desktop .xtab-settings-modal .xtab-account-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 80px;
+}
+.own-desktop .xtab-settings-modal .xtab-account-row p {
+  margin: 0;
+  line-height: 1.6;
+}
+.own-desktop .xtab-settings-modal .xtab-account-row .d-sub {
+  font-size: 12px;
+  margin-top: 4px;
+}
+.own-desktop .xtab-settings-modal .xtab-account-action {
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 6px;
+  background: #1890ff;
+  color: #fff;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.own-desktop .xtab-settings-modal .xtab-account-action:hover {
+  background: #40a9ff;
+}
+.own-desktop .xtab-settings-modal .xtab-account-action:focus-visible {
+  outline: 2px solid #1890ff;
+  outline-offset: 3px;
+} /* AI 连接直接内嵌在设置页，沿用白色卡片和现有字号。 */
+.own-desktop .xtab-settings-modal .xtab-ai-panel {
+  padding: 4px 16px 12px;
+  cursor: default;
+  line-height: normal;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid #f0f3f8;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-status-text {
+  flex: 1;
+  min-width: 0;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-status-text p,
+.own-desktop .xtab-settings-modal .xtab-ai-row p {
+  margin: 0;
+  line-height: 1.6;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-status-text .d-sub,
+.own-desktop .xtab-settings-modal .xtab-ai-row .d-sub {
+  font-size: 12px;
+  margin-top: 4px;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: #87909b;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-dot.is-online {
+  background: #22c55e;
+  box-shadow: 0 0 0 3px #22c55e2e;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-dot.is-active {
+  background: #38bdf8;
+  box-shadow: 0 0 0 3px #38bdf82e;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-dot.is-pairing {
+  background: #f0b23c;
+  box-shadow: 0 0 0 3px #f0b23c2e;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-dot.is-error {
+  background: #ef4444;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-danger {
+  flex: none;
+  border: 1px solid #f0cfcf;
+  border-radius: 6px;
+  background: #fff;
+  color: #d14d4d;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-danger:hover {
+  background: #fff5f5;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-danger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 0;
+  border-bottom: 1px solid #f5f7fa;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-row > span {
+  min-width: 0;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-row input[type='checkbox'] {
+  width: 38px;
+  height: 22px;
+  flex: none;
+  accent-color: #1890ff;
+  cursor: pointer;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-port {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-port input {
+  width: 92px;
+  padding: 7px 10px;
+  border: 1px solid #dcdfe6;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
+  text-align: center;
+  outline: none;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-port input:focus {
+  border-color: #1890ff;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-secondary {
+  flex: none;
+  border: 1px solid #dcdfe6;
+  border-radius: 6px;
+  background: #fff;
+  color: #4a5568;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-secondary:hover {
+  border-color: #b9c8db;
+  background: #f7fafd;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-secondary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-browsers {
+  padding: 12px 0;
+  border-bottom: 1px solid #f5f7fa;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-browsers-title {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: #8a94a6;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-browser-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 12px;
+  color: #4a5568;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-browser-item em {
+  margin-left: auto;
+  color: #9aa4b4;
+  font-style: normal;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 0 0;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-error {
+  margin: 10px 0 0;
+  color: #d14d4d;
+  font-size: 12px;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-note {
+  margin: 12px 0 0;
+  color: #9aa4b4;
+  font-size: 12px;
+  line-height: 1.7;
+}
+@media (max-width: 600px) {
+  .own-desktop .xtab-settings-modal .xtab-account-row,
+  .own-desktop .xtab-settings-modal .xtab-ai-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .own-desktop .xtab-settings-modal .xtab-ai-status {
+    align-items: flex-start;
+  }
+  .own-desktop .xtab-settings-modal .xtab-ai-status .xtab-ai-danger {
+    margin-left: 20px;
+  }
+}
+.own-desktop .xtab-settings-modal a.setting-panel {
+  display: block;
+}
+.own-desktop .xtab-settings-modal a.setting-panel:hover {
+  color: #1890ff;
+}
+.own-desktop .xtab-settings-modal .setting-panel {
+  padding: 8px 16px;
+  background-color: var(--bg-card);
+  border-radius: 12px;
+  cursor: pointer;
+  line-height: 36px;
+  color: var(--d-main);
+}
+.own-desktop .xtab-settings-modal .setting-panel a {
+  position: relative;
+  color: var(--d-main);
+  display: block;
+}
+.own-desktop .xtab-settings-modal .setting-panel a:hover {
+  color: #1890ff;
+}
+.own-desktop .xtab-settings-modal .setting-panel a[href]:before {
+  content: '';
+  float: right;
+  height: 10px;
+  width: 10px;
+  background-image: url('data:image/svg+xml;charset=UTF-8,<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 32 32"><path d="M10 6v2h12.59L6 24.59L7.41 26L24 9.41V22h2V6H10z" fill="gray"></path></svg>');
+  margin-top: 8px;
+}
+.own-desktop .xtab-settings-modal .setting-panel a.link {
+  color: #1890ff;
+}
+.own-desktop .xtab-settings-modal .setting-panel a.link:hover {
+  font-weight: 700;
+}
+.own-desktop .xtab-settings-modal .setting-li-sub {
+  color: rgba(var(--alpha-color), 0.7);
+  padding: 0 0 6px 12px;
+}
+.own-desktop .xtab-settings-modal .el-overlay-dialog {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.own-desktop .xtab-settings-modal .el-dialog {
+  width: 840px;
+  max-width: 100%;
+  height: 680px;
+  max-height: 90vh;
+  margin: 0 !important;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 16px;
+  background: rgba(var(--alpha-bg, 255, 255, 255), 0.88);
+  backdrop-filter: blur(24px);
+  box-shadow: 0 12px 40px #0005;
+}
+.own-desktop .xtab-settings-modal .el-dialog__header {
+  padding: 20px 52px 16px 22px;
+  flex-shrink: 0;
+  margin: 0;
+  border-bottom: 1px solid rgba(var(--alpha-color, 0, 0, 0), 0.06);
+}
+.own-desktop .xtab-settings-modal .xtab-settings-heading {
+  margin: 0;
+  min-height: 34px;
+}
+.own-desktop .xtab-settings-modal .xtab-settings-heading h3 {
+  font-size: 17px;
+  font-weight: 500;
+}
+.own-desktop .xtab-settings-modal .setting-logo {
+  display: none;
+}
+.own-desktop .xtab-settings-modal .el-dialog__body {
+  padding: 14px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.own-desktop .xtab-settings-modal .xtab-settings-layout {
+  height: 100%;
+  min-height: 0;
+  gap: 12px;
+}
+.own-desktop .xtab-settings-modal .setting-aside {
+  width: 150px;
+  flex: 0 0 150px;
+  overflow: auto;
+  min-height: 0;
+}
+.own-desktop .xtab-settings-modal .setting-content {
+  height: 100%;
+  min-width: 0;
+  padding: 16px 20px;
+  border-radius: 12px;
+  background: rgba(var(--alpha-bg, 255, 255, 255), 0.5);
+  overscroll-behavior: contain;
+}
+.own-desktop .xtab-settings-modal .setting-close {
+  left: auto !important;
+  right: 14px;
+  top: 15px;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  background: #0003;
+  color: #fff;
+  z-index: 1;
+}
+.own-desktop .xtab-settings-modal .setting-close:focus-visible {
+  outline: 2px solid #1890ff;
+  outline-offset: 2px;
+}
+@media (max-width: 600px) {
+  .own-desktop .xtab-settings-modal .el-overlay-dialog {
+    padding: 8px;
+  }
+  .own-desktop .xtab-settings-modal .el-dialog {
+    max-height: 94vh;
+  }
+  .own-desktop .xtab-settings-modal .el-dialog__header {
+    padding: 16px 44px 12px 16px;
+  }
+  .own-desktop .xtab-settings-modal .el-dialog__body {
+    padding: 8px;
+  }
+  .own-desktop .xtab-settings-modal .xtab-settings-layout {
+    gap: 6px;
+  }
+  .own-desktop .xtab-settings-modal .setting-aside {
+    width: 136px;
+    flex-basis: 136px;
+  }
+  .own-desktop .xtab-settings-modal .setting-content {
+    padding: 12px 10px;
+  }
+} /* 原版 preflight 与全局变量落到设置根节点，避免影响账号宿主以外的页面。 */
+.own-desktop .xtab-settings-modal {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  --el-color-primary: var(--primary-color);
+  --el-border-color-base: transparent;
+  --el-border-base: transparent;
+  --el-border-color-lighter: transparent;
+  --el-text-color-placeholder: rgba(var(--alpha-color), 0.3);
+  --spacing: 4px;
+  --text-xs: 12px;
+  --text-xs--line-height: 1.333333;
+  --font-weight-bold: 700;
+  --radius-xl: 12px;
+  --color-white: #fff;
+}
+.own-desktop .xtab-settings-modal,
+.own-desktop .xtab-settings-modal * {
+  box-sizing: border-box;
+}
+.own-desktop .xtab-settings-modal :is(h1, h2, h3, h4, h5, h6) {
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
+}
+.own-desktop .xtab-settings-modal :is(p, ul) {
+  margin: 0;
+  padding: 0;
+}
+.own-desktop .xtab-settings-modal ul {
+  list-style: none;
+}
+.own-desktop .xtab-settings-modal button {
+  font: inherit;
+  cursor: pointer;
+}
+.own-desktop .xtab-settings-modal button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.own-desktop .xtab-settings-modal input {
+  font: inherit;
+}
+.own-desktop .xtab-settings-modal img {
+  vertical-align: middle;
+  max-width: 100%;
+  height: auto;
+}
+.own-desktop .xtab-settings-modal .xtab-settings-heading h3 {
+  font-size: 17px;
+  font-weight: 500;
+}
+.own-desktop .xtab-settings-modal .xtab-settings-heading .mt-1 {
+  margin-top: 4px;
+}
+.own-desktop .xtab-settings-modal .xtab-settings-heading .text-xs {
+  font-size: 12px;
+  line-height: 16px;
+}
+.own-desktop .xtab-settings-modal .d-tabs {
+  position: relative;
+}
+.own-desktop .xtab-settings-modal .d-tabs .d-tabs-item {
+  margin: 8px 0;
+  padding: 8px 10px;
+}
+.own-desktop .xtab-settings-modal .xtab-icon-style-panel {
+  margin-top: 20px;
+}
+.own-desktop .xtab-settings-modal .setting-li-sub {
+  padding: 0 0 6px 12px;
+}
+.own-desktop .xtab-settings-modal .mt20 {
+  margin-top: 20px;
+}
+.own-desktop .xtab-settings-modal .mt10 {
+  margin-top: 10px;
+}
+.own-desktop .xtab-settings-modal .mt5 {
+  margin-top: 5px;
+}
+.own-desktop .xtab-settings-modal .mb10 {
+  margin-bottom: 10px;
+}
+.own-desktop .xtab-settings-modal .mb-12 {
+  margin-bottom: 48px;
+}
+.own-desktop .xtab-settings-modal .mb-4 {
+  margin-bottom: 16px;
+}
+.own-desktop .xtab-settings-modal .mb-2 {
+  margin-bottom: 8px;
+}
+.own-desktop .xtab-settings-modal .ml-1 {
+  margin-left: 4px;
+}
+.own-desktop .xtab-settings-modal .ml-2 {
+  margin-left: 8px;
+}
+.own-desktop .xtab-settings-modal .f13 {
+  font-size: 13px;
+}
+.own-desktop .xtab-settings-modal .f12 {
+  font-size: 12px;
+}
+.own-desktop .xtab-settings-modal .f18 {
+  font-size: 18px;
+}
+.own-desktop .xtab-settings-modal .b {
+  font-weight: 700;
+}
+.own-desktop .xtab-settings-modal .d-sub {
+  color: var(--d-sub);
+}
+.own-desktop .xtab-settings-modal .d-main {
+  color: var(--d-main);
+}
+.own-desktop .xtab-settings-modal .size-6 {
+  height: 24px;
+  width: 24px;
+  flex: none;
+}
+.own-desktop .xtab-settings-modal .size-6 img {
+  width: 100%;
+  height: 100%;
+}
+.own-desktop .xtab-settings-modal .w-\[30px\] {
+  width: 30px;
+}
+.own-desktop .xtab-settings-modal .h-\[30px\] {
+  height: 30px;
+}
+.own-desktop .xtab-settings-modal .w-\[34px\] {
+  width: 34px;
+}
+.own-desktop .xtab-settings-modal .h-\[50px\] {
+  height: 50px;
+}
+.own-desktop .xtab-settings-modal .h-17\.5 {
+  height: 70px;
+}
+.own-desktop .xtab-settings-modal .paper-img .el-image {
+  height: 100%;
+}
+.own-desktop .xtab-settings-modal .paper-img .el-image__inner {
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-color-picker-panel {
+  box-sizing: content-box;
+}
+.own-desktop .xtab-settings-modal {
+  background-color: unset !important;
+}
+
+/* 原版通用行高及浮层圆角；选择器使用主题背景而非透明填充。 */
+.own-desktop .xtab-settings-modal .lh24 {
+  line-height: 24px;
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__wrapper {
+  background-color: var(--el-bg-color);
+}
+.own-desktop :is(.xtab-settings-modal, .own-wallpaper-picker) .el-select__popper {
+  --el-popover-border-radius: 12px;
+}
+
+/* 原版重置按钮组件样式。 */
+.own-desktop .xtab-settings-modal .d-button {
+  --d-button-padding: 8px 15px;
+  --d-button-height: 32px;
+  --d-button-radius: 6px;
+  --d-button-bg: var(--bg-input);
+  --d-button-color: var(--d-label);
+  --d-button-text-size: 14px;
+  --d-button-custon-bg: var(--c76e1972);
+}
+.own-desktop .xtab-settings-modal .d-button-size-large {
+  --d-button-padding: 12px 19px;
+  --d-button-height: 40px;
+}
+.own-desktop .xtab-settings-modal .d-button-size-small {
+  --d-button-padding: 5px 11px;
+  --d-button-height: 24px;
+  --d-button-text-size: 12px;
+}
+.own-desktop .xtab-settings-modal .d-button.is-round {
+  --d-button-radius: 20px;
+}
+.own-desktop .xtab-settings-modal .d-button-type-primary {
+  --d-button-bg: var(--primary-color);
+  --d-button-color: #fff;
+}
+.own-desktop .xtab-settings-modal .d-button[data-v-48078d4e] {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  line-height: 1;
+  height: var(--d-button-height);
+  white-space: nowrap;
+  cursor: pointer;
+  padding: var(--d-button-padding);
+  border-radius: var(--d-button-radius);
+  background: var(--d-button-custon-bg, var(--d-button-bg));
+  color: var(--d-button-color);
+  font-size: var(--d-button-text-size);
+  overflow: hidden;
+  position: relative;
+}
+.own-desktop .xtab-settings-modal .d-button.is-plain[data-v-48078d4e] {
+  background-color: transparent;
+  border: 1px solid var(--d-button-custon-bg, var(--d-button-bg));
+  color: var(--d-button-custon-bg, var(--d-button-bg));
+}
+.own-desktop .xtab-settings-modal .d-button.is-plain[data-v-48078d4e]:hover {
+  background-color: var(--d-button-custon-bg, var(--d-button-bg));
+  color: #fff;
+  opacity: 0.8;
+}
+.own-desktop .xtab-settings-modal .d-button span[data-v-48078d4e] {
+  line-height: var(--d-button-height);
+}
+.own-desktop .xtab-settings-modal .d-button[data-v-48078d4e]:hover:before {
+  opacity: 0.9;
+}
+.own-desktop .xtab-settings-modal .d-button-type-default[data-v-48078d4e]:hover {
+  color: #1890ff;
+}
+.own-desktop .xtab-settings-modal .d-button[data-v-48078d4e]:active:before {
+  opacity: 0.8;
+}

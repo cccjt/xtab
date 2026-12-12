@@ -2,6 +2,7 @@
  * 分组图标：路径数据取自参考运行时实际渲染的 Tabler 线性图标（MIT），
  * 与原版一致使用 24×24 视图、2.4 描边，保证侧栏图形完全相同。
  */
+import { GROUP_CATALOG } from './group-catalog'
 export interface GroupGlyph {
   paths: string[]
 }
@@ -57,6 +58,8 @@ const NAME_ALIAS: Record<string, string> = {
 /** 按图标名取路径，未知名称回退主页图标，避免侧栏出现空白。 */
 export function groupGlyph(icon: string, name = ''): GroupGlyph {
   const key = icon?.toLowerCase()
+  const original = GROUP_CATALOG.find(item => item.icon.toLowerCase() === key)
+  if (original) return { paths: original.paths }
   if (key && GLYPHS[key]) return GLYPHS[key]
   const alias = NAME_ALIAS[name?.trim().toLowerCase()] ?? NAME_ALIAS[name]
   return GLYPHS[alias ?? 'home'] ?? GLYPHS.home

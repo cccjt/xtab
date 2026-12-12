@@ -1,0 +1,903 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { createDesktop, type Desktop, type Json } from '../native-model'
+import { listLocalWallpapers, saveLocalWallpaper, removeLocalWallpaper, LOCAL_WALLPAPER_LIMIT } from './wallpaper-local'
+import WallpaperIcon from './wallpaper-icon.vue'
+import WallpaperConfirm from './wallpaper-confirm.vue'
+import { wallpaperGradients } from './wallpaper-gradients'
+import { clockConfig, clockParts, lunarText, searchConfig } from './layout'
+import { SettingsColor, SettingsSlider } from './settings-controls'
+import {
+  applyDesktopWallpaper,
+  defaultWallpaperPickerService,
+  loadWallpaperPage,
+  preloadPickerWallpaper,
+  wallpaperCategories,
+  type WallpaperCategory,
+  type WallpaperItem,
+  type WallpaperPickerService,
+} from './wallpaper-picker'
+
+const props = defineProps<{ desktop: Desktop; service?: WallpaperPickerService; namespace?: string }>()
+const emit = defineEmits<{ change: [desktop: Desktop]; close: [] }>()
+const category = ref<WallpaperCategory>('mixed')
+const rows = ref<WallpaperItem[]>([]),
+  page = ref(1),
+  more = ref(false),
+  loading = ref(false),
+  error = ref(''),
+  applying = ref('')
+const bingToday = ref<WallpaperItem & { copyright: string; urlbase: string }>()
+const fullscreen = ref(false),
+  setting = ref(false),
+  preview = ref(-1),
+  showDesktop = ref(true),
+  colorGroup = ref(''),
+  customColor = ref(''),
+  onlineUrl = ref('')
+const categoryFilter = ref(''),
+  random = ref(false),
+  fileInput = ref<HTMLInputElement>(),
+  uploadBusy = ref(false)
+const local = shallowRef(props.desktop)
+const namespace = computed(() => props.namespace || 'guest')
+const localCount = computed(() => rows.value.filter((item) => item.localPath).length)
+const onlineBackup = computed(() => local.value.storage.wallpaperOnlineFromCloud as Record<string, Json> | undefined)
+let uploadLocalOnly = false
+const service = computed(() => props.service || defaultWallpaperPickerService)
+const officialAdmin = ref(false),
+  officialUploadBusy = ref(false),
+  officialSort = ref('updateTime')
+const pendingDelete = ref<{ item: WallpaperItem; official: boolean }>()
+const deleteMessage = computed(() => {
+  const pending = pendingDelete.value
+  if (!pending) return ''
+  if (pending.official) return `删除后无法恢复，确定删除「${pending.item.name || '官方壁纸'}」？`
+  return wall.value.src === (pending.item.localPath || pending.item.src)
+    ? '正在使用这张壁纸，删除后会换成其他本地壁纸；没有其他壁纸时恢复默认壁纸。'
+    : '删除后无法恢复。'
+})
+const wall = computed(() => (local.value.baseConfig.wallpaper || {}) as Record<string, Json>)
+const colorGroups = ['', ...new Set(wallpaperGradients.flatMap((item) => item.group))]
+const colors = [
+  '#ffffff',
+  '#3b78dc',
+  '#00afc7',
+  '#3b4ba8',
+  '#8d24a0',
+  '#008b7d',
+  '#0f9251',
+  '#bbc934',
+  '#e2a600',
+  '#c83e32',
+  '#704f42',
+  '#58727f',
+]
+const filters = [
+  { name: '热门', id: '' },
+  { name: '4K', id: '4k' },
+  { name: '风景', id: 'landscape' },
+  { name: '自然', id: 'nature' },
+  { name: '日漫', id: 'anime' },
+  { name: '极简', id: 'minimal' },
+  { name: '图案', id: 'pattern' },
+  { name: 'Cosplay', id: 'cosplay' },
+]
+const cards = computed<WallpaperItem[]>(() =>
+  category.value === 'color'
+    ? wallpaperGradients
+        .filter((item) => !colorGroup.value || item.group.includes(colorGroup.value))
+        .map((item) => {
+          const src = `linear-gradient(${item.deg}deg,${item.gradient.map((stop) => `${stop.color} ${stop.pos}%`).join(', ')})`
+          return { id: item.index, name: item.name, src, thumb: src, type: 3, source: 'color' }
+        })
+    : rows.value,
+)
+const previewItems = computed(() => (category.value === 'bing' && bingToday.value ? [bingToday.value, ...cards.value] : cards.value))
+const currentPreview = computed(() => previewItems.value[preview.value])
+const galleryMode = computed(() => ['mixed', 'commons', 'picsum'].includes(category.value))
+const now = ref(new Date())
+const clock = computed(() => clockParts(now.value, clockConfig(local.value).hour24, false))
+const lunar = computed(() => lunarText(now.value))
+const previewEngine = computed(
+  () =>
+    ({ baidu: '/media/offline/71aec2c8a89d44f0.svg', bing: '/media/offline/84f188bef706a074.svg' })[
+      searchConfig(local.value).active as 'baidu' | 'bing'
+    ] || '/media/offline/cd26d57de65ec6a7.svg',
+)
+let requestId = 0,
+  timer: ReturnType<typeof setInterval> | undefined
+let alive = true
+let dragStart: { x: number; y: number; left: number; top: number } | undefined
+const offset = ref({ x: 0, y: 0 })
+const tabsElement = ref<HTMLElement>()
+const tabsIndicator = ref({ top: 0, height: 37 })
+/** 原版按真实页签 offsetTop/clientHeight 更新指示条，避免字体行高造成累计漂移。 */
+async function updateTabsIndicator() {
+  await nextTick()
+  const active = tabsElement.value?.querySelector<HTMLElement>('.d-tabs-item.active')
+  tabsIndicator.value = { top: active?.offsetTop || 0, height: active?.clientHeight || 37 }
+}
+watch(
+  () => props.desktop,
+  (value) => {
+    local.value = value
+  },
+)
+
+/** 快速切分类时只接收最后一次响应；失败保留当前页，可原页重试。 */
+async function load(target = 1, append = false) {
+  const id = ++requestId
+  loading.value = true
+  error.value = ''
+  try {
+    let result
+    if (category.value === 'local') {
+      // 游客正常展示本机清单；云端列表无权限不阻断本地上传。
+      const [device, cloud] = await Promise.allSettled([listLocalWallpapers(namespace.value), loadWallpaperPage('local', 1, service.value)])
+      const localItems = device.status === 'fulfilled' ? device.value : []
+      const remoteIds = new Set(localItems.map((item) => item.remoteId).filter(Boolean))
+      const cloudItems = cloud.status === 'fulfilled' ? cloud.value.items.filter((item) => !remoteIds.has(item.id)) : []
+      if (device.status === 'rejected') throw device.reason
+      result = { items: [...localItems, ...cloudItems], hasMore: false }
+    } else if (category.value === 'bing') {
+      const [listing, today] = await Promise.allSettled([
+        loadWallpaperPage('bing', target, service.value),
+        service.value.request({ action: 'bingToday' }),
+      ])
+      if (id !== requestId) return
+      if (today.status === 'fulfilled') {
+        const value = today.value as Record<string, unknown>
+        if (value.fullSrc)
+          bingToday.value = {
+            id: 'bing-today',
+            src: String(value.fullSrc),
+            thumb: String(value.fullSrc) + '&w=360&h=202',
+            name: String(value.enddate || ''),
+            type: 0,
+            source: 'bing',
+            copyright: String(value.copyright || ''),
+            urlbase: String(value.urlbase || ''),
+          }
+      }
+      if (listing.status === 'rejected') throw listing.reason
+      result = listing.value
+    } else result = await loadWallpaperPage(category.value, target, service.value, categoryFilter.value, random.value, officialSort.value)
+    if (id !== requestId) return
+    rows.value = append ? [...rows.value, ...result.items] : result.items
+    page.value = target
+    more.value = result.hasMore
+  } catch (reason) {
+    if (id === requestId) error.value = reason instanceof Error ? reason.message : '壁纸加载失败'
+  } finally {
+    if (id === requestId) loading.value = false
+  }
+}
+watch(category, () => {
+  void updateTabsIndicator()
+  rows.value = []
+  page.value = 1
+  preview.value = -1
+  categoryFilter.value = ''
+  random.value = false
+  if (category.value === 'video') {
+    officialSort.value = 'updateTime'
+    void checkOfficialPermission()
+  }
+  void load()
+})
+/** 管理员入口只由真实权限接口开启，失败按普通用户展示。 */
+async function checkOfficialPermission() {
+  officialAdmin.value = false
+  try {
+    const result = (await service.value.request({ action: 'officialPermission' })) as { admin?: boolean }
+    if (alive && category.value === 'video') officialAdmin.value = !!result?.admin
+  } catch {
+    /* 维护权限查询失败不阻断公开列表。 */
+  }
+}
+/** 原版切换最新/最热时从第一页重新加载，参数归图库组件所有。 */
+function sortOfficial(value: string) {
+  officialSort.value = value
+  void load()
+}
+/** 管理员先选择 MP4，再选择封面；上传使用既有鉴权 multipart 服务。 */
+function chooseOfficialUpload() {
+  if (!officialAdmin.value || officialUploadBusy.value) return
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.accept = 'video/mp4'
+  input.onchange = () => {
+    const file = input.files?.[0]
+    if (!file) return
+    const cover = document.createElement('input')
+    cover.type = 'file'
+    cover.accept = 'image/jpeg,image/png,image/webp'
+    cover.onchange = () => {
+      void uploadOfficial(file, cover.files?.[0] || null)
+    }
+    cover.click()
+  }
+  input.click()
+}
+/** 上传完成刷新当前官方列表，页面已关闭则不再修改本地状态。 */
+async function uploadOfficial(file: File, cover: File | null) {
+  if (officialUploadBusy.value) return
+  officialUploadBusy.value = true
+  try {
+    await (service.value.uploadOfficial || defaultWallpaperPickerService.uploadOfficial!)(file, cover, file.name.replace(/\.mp4$/i, ''))
+    if (alive && category.value === 'video') await load()
+  } catch (reason) {
+    if (alive) error.value = String(reason instanceof Error ? reason.message : reason).slice(0, 120)
+  } finally {
+    officialUploadBusy.value = false
+  }
+}
+
+/** 切换分类条件后重新请求，避免模板多语句被格式化成无效表达式。 */
+function chooseFilter(id: string) {
+  categoryFilter.value = id
+  void load()
+}
+function toggleRandom() {
+  random.value = !random.value
+  void load()
+}
+/** 成功选中后交给宿主统一保存，不直接改传入快照。 */
+function commit(snapshot: Desktop) {
+  if (!alive) return
+  local.value = snapshot
+  emit('change', snapshot)
+}
+async function select(item: WallpaperItem) {
+  if (applying.value) return
+  applying.value = item.id
+  error.value = ''
+  try {
+    await preloadPickerWallpaper(item)
+    commit(applyDesktopWallpaper(local.value, item))
+    preview.value = -1
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : '壁纸加载失败'
+  } finally {
+    applying.value = ''
+  }
+}
+/** 纯色和渐变与原版使用相同的 type=3 快照。 */
+function selectColor(color: string) {
+  void select({ id: color, src: color, thumb: color, name: '', type: 3, source: 'color' })
+}
+/** 在线地址只接受 HTTP(S)，避免将脚本或临时地址写入桌面快照。 */
+function selectOnline() {
+  try {
+    const url = new URL(onlineUrl.value.trim())
+    if (!['http:', 'https:'].includes(url.protocol)) throw Error('请输入有效的图片链接')
+    void select({ id: url.href, src: url.href, thumb: url.href, name: '', type: 1, source: 'custom' })
+  } catch {
+    error.value = '请输入有效的 HTTP 或 HTTPS 图片链接'
+  }
+}
+/** 顶部上传按原版优先云端，独立本机添加始终保存 OPFS。 */
+function chooseUpload(localOnly = false) {
+  uploadLocalOnly = localOnly
+  fileInput.value?.click()
+}
+/** 未登录或云端失败时回落本机，持久化成功后才切换壁纸。 */
+async function upload(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file || uploadBusy.value) return
+  uploadBusy.value = true
+  error.value = ''
+  try {
+    let item: WallpaperItem
+    if (uploadLocalOnly) item = await saveLocalWallpaper(namespace.value, file)
+    else {
+      try {
+        const result = await service.value.upload(file)
+        item = { id: result.id, src: result.url, thumb: result.thumb, name: result.name, type: result.type, source: 'custom' }
+      } catch {
+        item = await saveLocalWallpaper(namespace.value, file)
+      }
+    }
+    await select(item)
+    await load()
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : '上传失败'
+  } finally {
+    uploadBusy.value = false
+    input.value = ''
+  }
+}
+/** 收藏身份由来源协议确定，官方视频没有收藏接口，不展示无效操作。 */
+function canFavorite(item: WallpaperItem) {
+  return ['custom', 'bing', 'wallhaven', 'picsum', 'commons', 'color'].includes(item.source)
+}
+async function favorite(item: WallpaperItem) {
+  try {
+    await service.value.request(
+      category.value === 'userCollect'
+        ? { action: 'unfavorite', id: item.id }
+        : { action: 'favorite', id: item.id, raw: item.src, thumb: item.thumb, name: item.name, type: item.type, source: item.source },
+    )
+    if (category.value === 'userCollect') {
+      preview.value = -1
+      await load()
+    }
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : '收藏失败'
+  }
+}
+/** 恢复原版记录的最近在线选择，无记录时恢复默认壁纸。 */
+function restoreOnline() {
+  const snapshot = JSON.parse(JSON.stringify(local.value)) as Desktop
+  snapshot.baseConfig.wallpaper = {
+    ...wall.value,
+    ...(onlineBackup.value || (createDesktop().baseConfig.wallpaper as Record<string, Json>)),
+  }
+  commit(snapshot)
+}
+/** 原版本机删除使用 warning 消息框；确认前不发请求、不修改文件。 */
+function remove(item: WallpaperItem, official = false) {
+  if (official && !officialAdmin.value) return
+  pendingDelete.value = { item, official }
+}
+/** 删除当前本机壁纸时改选剩余项，最后一张删除后恢复在线选择。 */
+async function confirmDeletion() {
+  const pending = pendingDelete.value
+  pendingDelete.value = undefined
+  if (!pending) return
+  const item = pending.item
+  try {
+    if (pending.official) {
+      await service.value.request({ action: 'officialDelete', id: item.id })
+      if (alive && category.value === 'video') await load()
+      return
+    }
+    const active = wall.value.src === (item.localPath || item.src)
+    if (item.localPath) await removeLocalWallpaper(namespace.value, item.id)
+    else await service.value.request({ action: 'deleteMine', id: item.id })
+    await load()
+    if (active) {
+      const next = rows.value.find((row) => row.type !== 2) || rows.value[0]
+      if (next) await select(next)
+      else restoreOnline()
+    }
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : '删除失败'
+  }
+}
+/** 参数设置与原版一致：遮罩为 0–90%，模糊保存实际像素 0–40。 */
+function changeParameter(name: 'mask' | 'blur', value: number) {
+  const snapshot = JSON.parse(JSON.stringify(local.value)) as Desktop
+  snapshot.baseConfig.wallpaper = { ...wall.value, [name]: name === 'mask' ? value / 100 : value }
+  commit(snapshot)
+}
+/** 全屏预览支持原版左右键；Esc 按预览、参数面板、图库顺序关闭。 */
+function movePreview(delta: number) {
+  preview.value = (preview.value + delta + previewItems.value.length) % previewItems.value.length
+}
+/** 今日必应卡片在预览序列首项，历史卡片使用同一序列导航。 */
+function openPreview(index: number) {
+  preview.value = index + (category.value === 'bing' && bingToday.value ? 1 : 0)
+}
+function keydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    if (preview.value >= 0) preview.value = -1
+    else if (setting.value) setting.value = false
+    else emit('close')
+  }
+  if (preview.value >= 0 && event.key === 'ArrowLeft') movePreview(-1)
+  if (preview.value >= 0 && event.key === 'ArrowRight') movePreview(1)
+}
+/** 原版弹窗允许拖动头部；全屏时锁定位置。 */
+function startDrag(event: PointerEvent) {
+  if (fullscreen.value || (event.target as HTMLElement).closest('.d-dialog-tool')) return
+  dragStart = { x: event.clientX, y: event.clientY, left: offset.value.x, top: offset.value.y }
+  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+}
+function drag(event: PointerEvent) {
+  if (dragStart) offset.value = { x: dragStart.left + event.clientX - dragStart.x, y: dragStart.top + event.clientY - dragStart.y }
+}
+/** 滚动列表沿用原版继续加载，摄影/开源/精选则保留上下页。 */
+function scroll(event: Event) {
+  const element = event.target as HTMLElement
+  if (!galleryMode.value && more.value && !loading.value && element.scrollHeight - element.scrollTop - element.clientHeight < 80)
+    void load(page.value + 1, true)
+}
+onMounted(() => {
+  void updateTabsIndicator()
+  void load()
+  document.addEventListener('keydown', keydown)
+  timer = setInterval(() => {
+    now.value = new Date()
+  }, 1000)
+})
+onBeforeUnmount(() => {
+  alive = false
+  requestId++
+  document.removeEventListener('keydown', keydown)
+  clearInterval(timer)
+})
+</script>
+
+<template>
+  <!-- 原版 d-dialog / d-layout 外壳与静态作用域属性，运行时仅使用自有 Vue。 -->
+  <div class="own-wallpaper-picker el-overlay d-dialog-model app-wallpaper" :class="{ 'hide-app-wallpaper': setting }">
+    <div class="el-overlay-dialog" @click.self="emit('close')">
+      <div
+        class="el-dialog is-draggable el-dialog--center d-dialog glass"
+        :class="{ 'is-fullscreen': fullscreen }"
+        role="dialog"
+        aria-modal="true"
+        aria-label="壁纸库"
+        :style="{ transform: fullscreen ? '' : `translate(${offset.x}px,${offset.y}px)` }"
+      >
+        <header class="el-dialog__header" />
+        <div class="el-dialog__body">
+          <div class="d-dialog-header" @pointerdown="startDrag" @pointermove="drag" @pointerup="dragStart = undefined">
+            <div class="d-dialog-tool is-win">
+              <span
+                class="toggle-fullscreen"
+                title="放大/缩小"
+                role="button"
+                tabindex="0"
+                @click="fullscreen = !fullscreen"
+                @keydown.enter="fullscreen = !fullscreen"
+                ><i class="d-icon f14"><WallpaperIcon :name="fullscreen ? 'minimize' : 'maximize'" :stroke-width="3" /></i
+              ></span>
+              <span class="close-window" title="关闭" role="button" tabindex="0" @click="emit('close')" @keydown.enter="emit('close')"
+                ><i class="d-icon f14"><WallpaperIcon name="close" :stroke-width="3" /></i
+              ></span>
+            </div>
+            <div class="d-dialog-title" />
+          </div>
+          <div class="d-dialog-body" style="height: min(600px, 100vh)">
+            <div class="d-layout h-full wallpaper-tabs backdrop-blur-md bg-[rgba(var(--alpha-bg),0.7)]" data-v-9efd5603>
+              <div
+                class="d-layout-aside paper-tabs d-left-tabs px-3 !overflow-x-hidden"
+                width="14%"
+                style="min-width: 160px"
+                data-v-9efd5603
+              >
+                <h2 data-v-9efd5603>壁纸库</h2>
+                <div class="d-auto-y d-scrollbar-hide" style="height: calc(100% - 95px)" data-v-9efd5603>
+                  <ul
+                    ref="tabsElement"
+                    class="d-tabs relative"
+                    data-v-527cc21e
+                    :style="{
+                      '--padding': '8px 16px',
+                      '--target-top': `${tabsIndicator.top}px`,
+                      '--height': `${tabsIndicator.height}px`,
+                    }"
+                  >
+                    <span class="d-tabs-active" data-v-527cc21e />
+                    <li
+                      v-for="item in wallpaperCategories"
+                      :key="item.source"
+                      class="d-tabs-item"
+                      :class="{ active: category === item.source }"
+                      :name="item.name"
+                      data-v-527cc21e
+                      @click="category = item.source"
+                    >
+                      <div class="flex items-center d-main opacity-85" data-v-9efd5603
+                        ><span
+                          class="mr-1 size-4.5 bg-(--d-main)"
+                          :style="{ mask: `url(/media/setting/icon-wallpaper-${item.icon}.svg) center/contain no-repeat` }"
+                          data-v-9efd5603
+                        />
+                        {{ item.name }}</div
+                      >
+                    </li>
+                  </ul>
+                </div>
+                <i class="d-icon paper-setting" data-v-9efd5603 @click="setting = true"
+                  ><WallpaperIcon name="settings" /><span class="f14" data-v-9efd5603>参数设置</span></i
+                >
+              </div>
+              <div class="d-layout-content h-full p10 app-wallpeper bg-[rgba(255,255,255,0.1)]" data-v-9efd5603>
+                <!-- 纯色页逐层保留原版 layout / scrollbar / ul，卡片直接作为网格子节点。 -->
+                <div v-if="category === 'color'" class="d-layout w-full h-full" data-v-d5013e6b data-v-9efd5603>
+                  <div class="d-layout-content overflow-hidden" data-v-d5013e6b>
+                    <SettingsColor
+                      v-model="customColor"
+                      :colors="colors"
+                      title="自定义颜色"
+                      style="width: 500px; height: 30px"
+                      data-v-d5013e6b
+                      @change="selectColor"
+                    />
+                    <ul class="webGradients-group pt-1 flex flex-wrap items-center" data-v-d5013e6b>
+                      <li
+                        v-for="color in colorGroups"
+                        :key="color"
+                        :class="{ active: color === colorGroup }"
+                        data-v-d5013e6b
+                        @click="colorGroup = color"
+                        ><span :style="{ backgroundColor: color }" data-v-d5013e6b
+                      /></li>
+                    </ul>
+                    <div class="el-scrollbar d-scrollbar overflow-y-auto mt-2" data-v-d5013e6b>
+                      <div class="el-scrollbar__wrap el-scrollbar__wrap--hidden-default" style="height: calc(100% - 80px)">
+                        <div class="el-scrollbar__view">
+                          <ul class="d-paper-ul" data-v-d5013e6b>
+                            <div
+                              v-for="(item, index) in cards"
+                              :key="item.id"
+                              class="d-figure cursor-pointer d-paper-image"
+                              data-v-79f3b91c
+                              data-v-d5013e6b
+                              style="--62e27e96: 120px; --01865710: 100%"
+                            >
+                              <i
+                                class="paper-down flex items-center justify-center"
+                                title="预览"
+                                data-v-79f3b91c
+                                @click.stop="openPreview(index)"
+                                ><i class="el-icon" style="font-size: 16px" data-v-79f3b91c><WallpaperIcon name="eye" data-v-79f3b91c /></i
+                              ></i>
+                              <span data-v-79f3b91c />
+                              <div class="el-image" :style="{ background: item.src }" data-v-79f3b91c @click.stop="openPreview(index)" />
+                              <div class="d-image-select" title="设为壁纸" data-v-79f3b91c @click.stop="select(item)"
+                                ><button class="d-image-select-btn d-flex-center" data-v-79f3b91c :disabled="!!applying"
+                                  ><i class="d-icon f20" data-v-79f3b91c><WallpaperIcon name="check" data-v-79f3b91c /></i></button
+                              ></div>
+                            </div>
+                          </ul>
+                        </div>
+                      </div>
+                      <div class="el-scrollbar__bar is-horizontal" style="display: none"
+                        ><div class="el-scrollbar__thumb" style="transform: translateX(0%)"
+                      /></div>
+                      <div class="el-scrollbar__bar is-vertical" style="display: none"
+                        ><div class="el-scrollbar__thumb" style="transform: translateY(0%)"
+                      /></div>
+                    </div>
+                  </div>
+                </div>
+                <section v-else :class="galleryMode ? 'picsum-gallery' : 'wallpaper-category'" aria-label="壁纸图库">
+                  <div v-if="error" class="picsum-gallery-error" role="alert"
+                    ><span>{{ error }}</span
+                    ><button type="button" @click="load(page)">重试</button></div
+                  >
+                  <p
+                    v-if="category === 'video'"
+                    class="f13 d-elip mb5 d-pointer sort-ul"
+                    style="width: 80%; line-height: 16px"
+                    data-v-ad922bee
+                  >
+                    <span
+                      class="mr10"
+                      data-v-ad922bee
+                      :class="{ active: officialSort === 'updateTime' }"
+                      @click="sortOfficial('updateTime')"
+                      >最新</span
+                    >
+                    <span data-v-ad922bee :class="{ active: officialSort === 'useTotal' }" @click="sortOfficial('useTotal')">最热</span>
+                    <span
+                      v-if="officialAdmin"
+                      style="float: right; cursor: pointer; color: var(--primary-color)"
+                      @click="chooseOfficialUpload"
+                      >上传壁纸</span
+                    >
+                  </p>
+                  <p v-if="category === 'bing'" class="f12 d-sub mb10" data-v-855774b3>必应每日壁纸 可以使用快捷键Ctrl+G打开壁纸应用</p
+                  ><!-- 文件上传直连自有服务，地址输入使用同一选图事务。 -->
+                  <div v-if="category === 'local'" class="wallpaper-upload d-row">
+                    <div class="d-col-12 pl-2"
+                      ><p>使用在线图片链接</p><p class="f12 mt10 d-sub">输入图片地址后点击确定即可设为桌面壁纸。</p
+                      ><input v-model="onlineUrl" class="wallpaper-url" placeholder="请输入图片链接" @keydown.enter="selectOnline" /><button
+                        class="wallpaper-primary"
+                        :disabled="!onlineUrl"
+                        @click="selectOnline"
+                        >确定</button
+                      ></div
+                    >
+                    <div class="d-col-12 pl10"
+                      ><p>上传壁纸</p
+                      ><button class="local-img d-flex-center" data-v-bf7749ee :disabled="uploadBusy" @click="chooseUpload()"
+                        ><WallpaperIcon name="upload" :size="40" /><span>{{ uploadBusy ? '上传中…' : '选择图片或视频' }}</span></button
+                      ><p class="f12 d-sub">支持 jpg/png/bmp/gif/webp 图片和 MP4 视频；登录后自动同步云端，未登录仅保存在本机</p
+                      ><input
+                        ref="fileInput"
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/bmp,video/mp4"
+                        hidden
+                        @change="upload"
+                    /></div>
+                  </div>
+                  <div v-if="category === 'local'" class="local-media-hint f12" data-v-bf7749ee
+                    ><p>本地壁纸</p
+                    ><p class="d-sub"
+                      >本机最多 {{ LOCAL_WALLPAPER_LIMIT }} 个，已保存 {{ localCount }} 个<button
+                        v-if="onlineBackup &amp;&amp; String(wall.src).startsWith('opfs:')"
+                        class="local-online-switch"
+                        data-v-bf7749ee
+                        @click="restoreOnline"
+                        >恢复在线壁纸</button
+                      ></p
+                    ></div
+                  ><div v-if="category === 'wallhaven'" class="wallpaper-filter"
+                    ><ul class="wall-ul" data-v-3b7437a5
+                      ><li
+                        v-for="filter in filters"
+                        :key="filter.id"
+                        :class="{ active: categoryFilter === filter.id }"
+                        data-v-3b7437a5
+                        @click="chooseFilter(filter.id)"
+                        >{{ filter.name }}</li
+                      ></ul
+                    ><button class="wall-random" :class="{ active: random }" data-v-3b7437a5 @click="toggleRandom">随机</button></div
+                  >
+                  <div
+                    :class="galleryMode ? 'picsum-gallery-grid' : 'wallScroll d-paper-warp d-scrollbar'"
+                    :aria-busy="loading"
+                    @scroll="scroll"
+                  >
+                    <div :class="galleryMode ? 'wallpaper-gallery-contents' : 'd-paper-ul'">
+                      <div v-if="category === 'bing' && bingToday" class="paper-bing d-sub" data-v-855774b3>
+                        <div
+                          class="d-figure cursor-pointer paper-figure"
+                          data-v-79f3b91c
+                          data-v-855774b3
+                          style="--62e27e96: 120px; --01865710: 100%; max-width: 198px"
+                        >
+                          <i title="预览" class="paper-down flex items-center justify-center" data-v-79f3b91c @click.stop="preview = 0"
+                            ><WallpaperIcon name="eye" :size="16" /></i
+                          ><span data-v-79f3b91c />
+                          <div class="d-figure-preview" data-v-79f3b91c @click.stop="preview = 0"
+                            ><div class="el-image"
+                              ><img class="el-image__inner" :src="bingToday.thumb" :alt="bingToday.name" style="object-fit: cover" /></div
+                          ></div>
+                          <div class="d-image-select" title="设为壁纸" data-v-79f3b91c @click.stop="select(bingToday)"
+                            ><button class="d-image-select-btn d-flex-center" data-v-79f3b91c :disabled="!!applying"
+                              ><i class="d-icon f20" data-v-79f3b91c><WallpaperIcon name="check" :size="20" /></i></button
+                          ></div>
+                        </div>
+                        <div class="d-hidden" data-v-855774b3
+                          ><p class="f12 d-elip mb10" :title="bingToday.copyright" data-v-855774b3>{{ bingToday.copyright }}</p
+                          ><p class="f12" data-v-855774b3>选中此图像每天会自动更新壁纸</p
+                          ><p class="f12" data-v-403103ea data-v-855774b3
+                            >图像来源:
+                            <a href="https://bing.com/" target="_blank" rel="noopener" style="color: var(--primary-color)">必应</a
+                            ><a
+                              :href="`https://www4.bing.com/${bingToday.urlbase}_UHD.jpg`"
+                              download="bing"
+                              target="_blank"
+                              rel="noopener"
+                              class="ml10"
+                              style="color: var(--primary-color)"
+                              >点此下载4k高清壁纸</a
+                            ></p
+                          ></div
+                        >
+                      </div>
+                      <button
+                        v-if="category === 'local'"
+                        class="local-upload-cell"
+                        data-v-bf7749ee
+                        :disabled="uploadBusy || localCount >= LOCAL_WALLPAPER_LIMIT"
+                        @click="chooseUpload(true)"
+                        ><WallpaperIcon name="upload" :size="28" />添加本地壁纸</button
+                      ><div
+                        v-for="(item, index) in cards"
+                        :key="item.id"
+                        :class="galleryMode ? 'picsum-gallery-item' : category === 'video' ? 'official-cell' : 'local-media-card'"
+                        :style="category === 'video' ? { position: 'relative' } : undefined"
+                      >
+                        <div class="d-figure cursor-pointer d-paper-image" data-v-79f3b91c style="--62e27e96: 120px; --01865710: 100%">
+                          <i
+                            title="预览"
+                            class="paper-down flex items-center justify-center"
+                            data-v-79f3b91c
+                            @click.stop="openPreview(index)"
+                            ><WallpaperIcon name="eye" :size="16" /></i
+                          ><span data-v-79f3b91c />
+                          <div
+                            v-if="item.type === 3"
+                            class="el-image"
+                            :style="{ background: item.src }"
+                            data-v-79f3b91c
+                            @click.stop="openPreview(index)"
+                          />
+                          <div v-else class="d-figure-preview" data-v-79f3b91c @click.stop="openPreview(index)"
+                            ><video
+                              v-if="item.type === 2 && item.src === item.thumb"
+                              :src="item.src"
+                              muted
+                              playsinline
+                              preload="metadata" /><div v-else class="el-image"
+                              ><img
+                                class="el-image__inner"
+                                :src="item.thumb"
+                                :alt="item.name"
+                                loading="lazy"
+                                style="object-fit: cover" /></div
+                          ></div>
+                          <div class="d-image-select" title="设为壁纸" data-v-79f3b91c @click.stop="select(item)"
+                            ><button class="d-image-select-btn d-flex-center" data-v-79f3b91c :disabled="!!applying"
+                              ><i class="d-icon f20" data-v-79f3b91c><WallpaperIcon name="check" :size="20" /></i></button
+                          ></div>
+                        </div>
+                        <span
+                          v-if="category === 'video' && officialAdmin"
+                          style="
+                            position: absolute;
+                            top: 4px;
+                            right: 4px;
+                            z-index: 10;
+                            cursor: pointer;
+                            background: rgba(0, 0, 0, 0.55);
+                            color: #fff;
+                            border-radius: 4px;
+                            padding: 0 6px;
+                            font-size: 12px;
+                            line-height: 18px;
+                          "
+                          @click.stop="remove(item, true)"
+                          >删除</span
+                        >
+                        <span
+                          v-if="category === 'video'"
+                          style="
+                            position: absolute;
+                            left: 4px;
+                            bottom: 4px;
+                            z-index: 10;
+                            background: rgba(0, 0, 0, 0.5);
+                            color: #fff;
+                            border-radius: 4px;
+                            padding: 0 5px;
+                            font-size: 11px;
+                            line-height: 16px;
+                          "
+                          >{{ String(item.createTime || '').slice(0, 10) }}</span
+                        >
+                        <span v-if="item.label" class="picsum-gallery-source">{{ item.label }}</span><span
+                          v-if="galleryMode"
+                          class="picsum-gallery-author"
+                          :title="item.name"
+                          >{{ item.name }}</span
+                        >
+                        <button v-if="category === 'local'" class="local-del" data-v-bf7749ee title="删除" @click="remove(item)"
+                          ><WallpaperIcon name="close" :size="16"
+                        /></button>
+                        <i
+                          v-if="category === 'userCollect'"
+                          class="d-icon collect-btn"
+                          data-v-8446de6e
+                          title="取消收藏"
+                          @click="favorite(item)"
+                          ><WallpaperIcon name="heart" :size="20"
+                        /></i>
+                      </div>
+                    </div>
+                    <p v-if="!cards.length" class="d-sub" role="status">{{ loading ? '正在加载壁纸…' : error ? '' : '没有更多图片' }}</p>
+                    <button v-if="!galleryMode && more" class="wallpaper-load-more" :disabled="loading" @click="load(page + 1, true)">{{
+                      loading ? '加载中…' : '加载更多'
+                    }}</button>
+                  </div>
+                  <footer v-if="galleryMode" class="picsum-gallery-pages"
+                    ><button :disabled="loading || page === 1" @click="load(page - 1)">上一页</button
+                    ><span aria-live="polite">{{ loading ? '加载中…' : `第 ${page} 页` }}</span
+                    ><button :disabled="loading || !more" @click="load(page + 1)">下一页</button></footer
+                  >
+                </section>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- 原版参数抽屉隐藏图库，露出真实桌面即时预览。 -->
+  <div v-if="setting" class="own-wallpaper-picker el-overlay is-drawer paper-setting-modal el-modal-drawer wallpaper-setting-overlay"
+    ><div class="el-drawer btt open" role="dialog" aria-label="壁纸参数" style="height: 220px; --el-drawer-bg-color: none"
+      ><div class="el-drawer__body">
+        <div class="paper-setting-wrap" data-v-e5742c51
+          ><h1 class="b d-flex-between" data-v-e5742c51
+            ><span class="d-pointer" data-v-e5742c51 @click="setting = false"
+              ><i class="d-icon paper-back text-xl" data-v-e5742c51><WallpaperIcon name="left" :size="18" /></i> 壁纸</span
+            ><span class="d-flex-y paper-setting-close d-pointer" data-v-e5742c51 @click="emit('close')"
+              >完成 <WallpaperIcon name="right" /></span></h1
+          ><div class="paper-setting-item mt10" data-v-e5742c51
+            ><SettingsSlider
+              async
+              title="遮罩浓度"
+              :min="0"
+              :max="90"
+              :step="1"
+              unit="%"
+              :value="Number(wall.mask || 0) * 100"
+              :model-value="Number(wall.mask || 0) * 100"
+              @update:model-value="changeParameter('mask', $event)" /></div
+          ><div class="paper-setting-item mt10" data-v-e5742c51
+            ><SettingsSlider
+              async
+              title="模糊度"
+              :min="0"
+              :max="40"
+              unit="%"
+              :value="Number(wall.blur || 0) * 2.5"
+              :model-value="Number(wall.blur || 0)"
+              @update:model-value="changeParameter('blur', $event)" /></div
+        ></div>
+      </div> </div></div
+  ><!-- 全屏预览与桌面效果切换，仍然只在确认选图时更新快照。 -->
+  <div
+    v-if="currentPreview"
+    class="own-wallpaper-picker d-video-wallpaper-preview-modal wallpaper-preview"
+    role="dialog"
+    aria-modal="true"
+    aria-label="壁纸预览"
+  >
+    <div class="el-dialog d-video-wallpaper-preview-dialog"
+      ><header class="el-dialog__header"
+        ><button class="el-dialog__headerbtn" title="关闭" @click="preview = -1"><WallpaperIcon name="close" /></button></header
+      ><div class="el-dialog__body"
+        ><div v-if="currentPreview.type === 3" class="wallpaper-preview-media" :style="{ background: currentPreview.src }" /><video
+          v-else-if="currentPreview.type === 2"
+          class="wallpaper-preview-media"
+          :src="currentPreview.src"
+          :poster="currentPreview.thumb !== currentPreview.src ? currentPreview.thumb : undefined"
+          autoplay
+          loop
+          muted
+          playsinline
+        /><img v-else class="wallpaper-preview-media" :src="currentPreview.src" :alt="currentPreview.name" />
+        <button class="wallpaper-preview-left" title="上一个" @click="movePreview(-1)"><WallpaperIcon name="left" :size="28" /></button
+        ><button class="wallpaper-preview-right" title="下一个" @click="movePreview(1)"><WallpaperIcon name="right" :size="28" /></button>
+        <div class="d-wallpaper-preview-actions"
+          ><a
+            v-if="currentPreview.type !== 2 && currentPreview.type !== 3"
+            :href="currentPreview.src"
+            :download="currentPreview.name"
+            target="_blank"
+            rel="noopener"
+            title="下载壁纸"
+            ><WallpaperIcon name="download" :size="20" /></a
+          ><i title="上一张" @click="movePreview(-1)"><WallpaperIcon name="left" :size="22" /></i
+          ><i title="下一张" @click="movePreview(1)"><WallpaperIcon name="right" :size="22" /></i
+          ><i title="设为壁纸" @click="select(currentPreview)"><WallpaperIcon name="photo" :size="20" /></i
+          ><i
+            v-if="canFavorite(currentPreview) || category === 'userCollect'"
+            :title="category === 'userCollect' ? '取消收藏' : '收藏壁纸'"
+            @click="favorite(currentPreview)"
+            ><WallpaperIcon name="heart" :size="20" /></i
+          ><i :title="showDesktop ? '关闭预览效果' : '预览效果'" @click="showDesktop = !showDesktop"
+            ><WallpaperIcon name="eye" :size="20" /></i
+        ></div>
+        <div v-if="showDesktop" class="d-wallpaper-desktop-preview"
+          ><div class="d-wallpaper-desktop-preview__time"
+            ><div class="d-wallpaper-desktop-preview__clock"
+              ><time>{{ clock.hour }}</time
+              ><span>:</span><time>{{ clock.minute }}</time></div
+            ><div class="d-wallpaper-desktop-preview__date"
+              ><span>{{ now.getMonth() + 1 }}月{{ now.getDate() }}日</span><span>星期{{ '日一二三四五六'[now.getDay()] }}</span
+              ><span v-if="lunar">{{ lunar }}</span></div
+            ></div
+          ><div class="d-wallpaper-desktop-preview__search"
+            ><img class="d-wallpaper-desktop-preview__engine" :src="previewEngine" alt="" /><span
+              class="d-wallpaper-desktop-preview__placeholder"
+              >输入搜索内容</span
+            ><i class="d-icon d-wallpaper-desktop-preview__submit"><WallpaperIcon name="search" :size="20" /></i></div
+        ></div>
+        <p v-if="error" class="wallpaper-preview-error" role="alert">{{ error }}</p>
+      </div></div
+    >
+  </div>
+  <WallpaperConfirm
+    v-if="pendingDelete"
+    :title="pendingDelete.official ? '提示' : '删除本地壁纸？'"
+    :message="deleteMessage"
+    :confirm-text="pendingDelete.official ? '确定' : '删除'"
+    :danger="!pendingDelete.official"
+    @cancel="pendingDelete = undefined"
+    @confirm="confirmDeletion"
+  />
+</template>
+
+<style scoped src="./wallpaper-picker.css"></style>

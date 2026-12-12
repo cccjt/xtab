@@ -119,6 +119,16 @@ describe('自研桌面渲染模型', () => {
     expect(lunarDayName(0)).toBe('')
   })
 
+  it('自定义引擎替换关键词占位，清空编辑时仍保留启用状态', () => {
+    const desktop = createDesktop()
+    desktop.baseConfig.searchEngine = [{key:'custom',title:'自定义',href:'https://example.com/?q=%s&from=tab'}]
+    const config=searchConfig(desktop)
+    expect(searchUrl(config.engines,'custom','中文 a')).toBe('https://example.com/?q='+encodeURIComponent('中文 a')+'&from=tab')
+    desktop.baseConfig.searchEngine = [{key:'custom',title:'自定义',href:''}]
+    expect(searchConfig(desktop).engines).toHaveLength(1)
+    expect(searchUrl(searchConfig(desktop).engines,'custom','abc')).toBe('')
+  })
+
   it('壁纸地址指向自有资源副本，遮罩强度限制在 0~1', () => {
     const desktop = createDesktop()
     desktop.baseConfig.wallpaper = { src: '/xtab/assets/startup-wallpaper.svg', mask: 8 }

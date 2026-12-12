@@ -11,6 +11,48 @@ const start = source.indexOf('function flush(')
 const end = source.indexOf('/** 打开账号', start)
 const implementation = ts.transpileModule(source.slice(start, end), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
 
+it('自有桌面保持较新的乐观草稿，旧回执期间继续编辑不会丢字段', () => {
+  const begin = source.indexOf('function commitDesktop(')
+  const code = ts.transpileModule(source.slice(begin, source.indexOf('/** 只信任', begin)), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  }).outputText
+  const context = vm.createContext({
+    ownDesktop: { value: true },
+    busy: { value: false },
+    ownDraft: { value: undefined },
+    error: { value: '' },
+    validateDesktop: structuredClone,
+    flush: async () => {},
+    draft: undefined,
+    pending: undefined,
+  })
+  vm.runInContext(code, context)
+  const a = createDesktop(),
+    b = structuredClone(a)
+  b.baseConfig.time = { ...(b.baseConfig.time as object), size: 70 }
+  context.input = b
+  vm.runInContext('commitDesktop(input)', context)
+  // A 的落盘响应先回来，模板继续取 ownDraft，下一次修改从 B 产生。
+  const visible = context.ownDraft.value || a
+  const c = structuredClone(visible)
+  c.baseConfig.icon = { ...(c.baseConfig.icon as object), nameSize: 16 }
+  context.input = c
+  vm.runInContext('commitDesktop(input)', context)
+  expect(context.pending.baseConfig.time.size).toBe(70)
+  expect(context.pending.baseConfig.icon.nameSize).toBe(16)
+  expect(source).toContain(':desktop="ownDraft || state.document.snapshot"')
+  // 导入锁期间，旧异步回调不能把正在恢复的桌面覆盖成旧副本。
+  context.busy.value = true
+  context.input = a
+  vm.runInContext('commitDesktop(input)', context)
+  expect(context.pending.baseConfig.time.size).toBe(70)
+  expect(context.pending.baseConfig.icon.nameSize).toBe(16)
+  expect(context.ownDraft.value).toEqual(c)
+  context.busy.value = false
+  vm.runInContext('commitDesktop(input)', context)
+  expect(context.pending).toEqual(a)
+})
+
 it('启动时旧编辑归档成功后清理记录，不弹提示、不阻塞保存，重试不重复恢复', async () => {
   const begin = source.indexOf('async function recoverExit()')
   const code = ts.transpileModule(source.slice(begin, source.indexOf('function keyboard(', begin)), {

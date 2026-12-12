@@ -77,7 +77,7 @@ function numberOf(value: Json | undefined, fallback: number): number {
 }
 
 /** 历史数据仍可能带旧资源根路径，渲染前统一换到新目录，并指向自有资源副本。 */
-function assetPath(value: string): string {
+export function assetPath(value: string): string {
   const legacy = legacyResourceRoot()
   const migrated = value.startsWith(legacy) ? '/xtab/' + value.slice(legacy.length) : value
   // 自研运行时只读 public/media 下的资源副本，后续替换素材不影响参考包目录。
@@ -359,7 +359,7 @@ export function searchConfig(desktop: Desktop): {
       const engine = objectOf(item)
       return { key: textOf(engine.key), title: textOf(engine.title), href: textOf(engine.href) }
     })
-    .filter((engine) => engine.key && engine.href)
+    .filter((engine) => engine.key)
   const selected = textOf(base.useSearch)
   const search = objectOf(base.search)
   return {
@@ -375,5 +375,8 @@ export function searchUrl(engines: SearchEngine[], active: string, query: string
   const text = query.trim()
   if (!text) return ''
   const engine = engines.find((item) => item.key === active) ?? engines[0]
-  return engine ? engine.href + encodeURIComponent(text) : ''
+  if (!engine?.href) return ''
+  const encoded = encodeURIComponent(text)
+  // 原版自定义引擎使用 %s，未声明占位时兼容已有的地址前缀。
+  return engine.href.includes('%s') ? engine.href.replace(/%s/g, encoded) : engine.href + encoded
 }

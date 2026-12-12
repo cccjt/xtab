@@ -8,8 +8,14 @@
   border: 0;
   background: #171d28;
 }
+/* 自有桌面与 body 壁纸共享层级：宿主透明并置于壁纸之上，避免遮住图标和弹层。 */
+.native-host.native-own-host {
+  z-index: 1;
+  background: transparent;
+}
 .native-loading {
   position: fixed;
+  z-index: 19999;
   inset: 0;
   display: grid;
   place-items: center;

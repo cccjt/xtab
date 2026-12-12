@@ -3,6 +3,11 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import './confirm.css'
 
 const emit = defineEmits<{ cancel: []; confirm: [] }>()
+withDefaults(defineProps<{ title?: string; message?: string; confirmText?: string }>(), {
+  title: '删除文件夹',
+  message: '删除文件夹后文件夹内的图标也会一并删除, 如不想删除请先释放图标，是否删除?',
+  confirmText: '确认删除',
+})
 const confirm = ref<HTMLButtonElement>()
 let previous: Element | null = null
 /** 确认框独占 Escape 和 Tab，关闭后回到原焦点。 */
@@ -31,7 +36,7 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <div class="el-overlay is-message-box" style="z-index: 4001">
-    <div class="el-overlay-message-box" role="dialog" aria-modal="true" aria-label="删除文件夹" @click.self="emit('cancel')">
+    <div class="el-overlay-message-box" role="dialog" aria-modal="true" :aria-label="title" @click.self="emit('cancel')">
       <div class="el-message-box el-message-box--center" tabindex="-1">
         <div class="el-message-box__header show-close">
           <div class="el-message-box__title">
@@ -42,7 +47,7 @@ onBeforeUnmount(() => {
                   d="M512 64a448 448 0 1 1 0 896 448 448 0 0 1 0-896m0 192a58.43 58.43 0 0 0-58.24 63.744l23.36 256.384a35.072 35.072 0 0 0 69.76 0l23.296-256.384A58.43 58.43 0 0 0 512 256m0 512a51.2 51.2 0 1 0 0-102.4 51.2 51.2 0 0 0 0 102.4"
                 /></svg
             ></i>
-            <span>删除文件夹</span>
+            <span>{{ title }}</span>
           </div>
           <button type="button" class="el-message-box__headerbtn" aria-label="Close this dialog" @click="emit('cancel')"
             ><i class="el-icon el-message-box__close"
@@ -56,13 +61,15 @@ onBeforeUnmount(() => {
         <div class="el-message-box__content">
           <div class="el-message-box__container"
             ><div class="el-message-box__message"
-              ><p>删除文件夹后文件夹内的图标也会一并删除, 如不想删除请先释放图标，是否删除?</p></div
+              ><p>{{ message }}</p></div
             ></div
           >
         </div>
         <div class="el-message-box__btns">
           <button type="button" class="el-button" @click="emit('cancel')"><span>取消</span></button>
-          <button ref="confirm" type="button" class="el-button el-button--primary" @click="emit('confirm')"><span>确认删除</span></button>
+          <button ref="confirm" type="button" class="el-button el-button--primary" @click="emit('confirm')"
+            ><span>{{ confirmText }}</span></button
+          >
         </div>
       </div>
     </div>

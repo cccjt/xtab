@@ -5,3 +5,4 @@ export function folderDialogLayout(size: string, grid: { size: number; x: number
   width: string
   height: string
 }
+export function singleRowMetrics(options: { columns: number; width: number; size: number; gapX: number; gapY: number; radius: number; min?: number }): { column: number; radius: number; size: number; x: number; y: number; width: string; gridTemplateColumns: string; gridAutoRows: string } | null

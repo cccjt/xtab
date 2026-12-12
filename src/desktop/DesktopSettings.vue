@@ -1,0 +1,259 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from 'vue'
+import type { Desktop, Json } from '../native-model'
+import { resetSettingsSnapshot } from './settings-reset'
+import { version } from '../../package.json'
+import SettingsIcon from './settings-icon.js'
+import SettingsTime from './settings-time.js'
+import SettingsSearch from './settings-search.js'
+import SettingsSidebar from './settings-sidebar.js'
+import SettingsOpen from './settings-open.js'
+import SettingsAccount from './settings-account.js'
+import SettingsAbout from './settings-about.js'
+import SettingsTheme from './settings-theme.vue'
+import SettingsWallpaper from './settings-wallpaper.vue'
+import SettingsLogo from './settings-logo.vue'
+import { SettingsSwitch } from './settings-controls'
+import './settings.css'
+
+const props = defineProps<{
+  desktop: Desktop
+  initialTab?: string
+  defaults?: Desktop
+  wallpaperCategories?: { id: string; name: string }[]
+  service?: (name: string, params: Record<string, unknown>) => Promise<unknown>
+}>()
+const emit = defineEmits<{
+  change: [snapshot: Desktop]
+  close: []
+  backup: []
+  accountMount: [target: HTMLElement | null]
+  wallpaper: []
+}>()
+const tabs = [
+  { name: '账号与同步', p: '账号登录、云同步、备份恢复与重置', id: 'account' },
+  { name: '图标', p: '图标样式、间距与打开方式', id: 'icon' },
+  { name: '桌面外观', p: '主题、时间与搜索栏', id: 'layout' },
+  { name: '壁纸设置', p: '壁纸、遮罩与轮换', id: 'wallpaper' },
+  { name: '侧边栏', p: '侧边栏位置、是否隐藏、宽度', id: 'sidebar' },
+  { name: '关于', p: `版本：${version}`, id: 'about' },
+]
+const active = ref(tabs.some((tab) => tab.id === props.initialTab) ? props.initialTab! : 'account')
+const current = computed(() => tabs.find((tab) => tab.id === active.value)!)
+const draft = shallowRef<Desktop>(reactive(clone(props.desktop) as object) as Desktop)
+const dialog = ref<HTMLElement>()
+const content = ref<HTMLElement>()
+let previousFocus: HTMLElement | null = null
+let lastReceived = JSON.stringify(props.desktop)
+/** 桌面只在本地草稿中编辑，保证父级传入对象不被叶子组件直接修改。 */
+function clone(value: Desktop): Desktop {
+  return JSON.parse(JSON.stringify(value)) as Desktop
+}
+/** 补齐空分区时仅作用于草稿，不写用户缓存。 */
+function section(key: string): Record<string, Json> {
+  const value = draft.value.baseConfig[key]
+  if (!value || typeof value !== 'object' || Array.isArray(value)) draft.value.baseConfig[key] = {}
+  return draft.value.baseConfig[key] as Record<string, Json>
+}
+for (const key of ['icon', 'open', 'theme', 'time', 'search', 'sidebar', 'wallpaper']) section(key)
+watch(
+  () => props.desktop,
+  (value) => {
+    const next = JSON.stringify(value)
+    if (next === lastReceived) return
+    lastReceived = next
+    if (next !== JSON.stringify(draft.value)) draft.value = reactive(clone(value) as object) as Desktop
+  },
+  { deep: true },
+)
+watch(
+  draft,
+  (value) => {
+    const next = JSON.stringify(value)
+    if (next !== lastReceived) {
+      lastReceived = next
+      emit('change', clone(value))
+    }
+  },
+  { deep: true },
+)
+watch(active, async () => {
+  await nextTick()
+  if (content.value) content.value.scrollTop = 0
+})
+/** 备份、账号与壁纸操作由可信宿主接管，认证凭据不经过桌面配置。 */
+function open(panel: string, target?: HTMLElement) {
+  if (panel === 'account-mount') emit('accountMount', target || null)
+  else if (panel === 'account-unmount') emit('accountMount', null)
+  else if (panel === 'backup') emit('backup')
+}
+/** 保留原版“设置”和“图标”两种重置范围，确认由子页完成。 */
+async function reset(kind: 'base' | 'icon') {
+  // 与参考reset_config一致，明确确认后才按需请求默认值，成功前不改现有草稿。
+  const snapshot = await resetSettingsSnapshot(draft.value, kind, props.defaults, props.service)
+  draft.value = reactive(snapshot as object) as Desktop
+}
+provide('desktopSettingsContext', {
+  open,
+  reset,
+  get canReset() {
+    return !!props.defaults || !!props.service
+  },
+  get service() {
+    return props.service
+  },
+})
+/** 弹层禁 Esc，Tab 焦点限制在对话框内，与原版显式关闭行为一致。 */
+function keydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    event.stopPropagation()
+    return
+  }
+  if (event.key !== 'Tab' || !dialog.value) return
+  const focusable = [
+    ...dialog.value.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href], [tabindex="0"]',
+    ),
+  ].filter((element) => element.getClientRects().length)
+  const first = focusable[0],
+    last = focusable.at(-1)
+  if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog.value)) {
+    event.preventDefault()
+    last?.focus()
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault()
+    first?.focus()
+  }
+}
+onMounted(() => {
+  previousFocus = document.activeElement as HTMLElement
+  dialog.value?.focus()
+})
+onBeforeUnmount(() => {
+  emit('accountMount', null)
+  previousFocus?.focus()
+})
+</script>
+
+<template>
+  <!-- 保留原版遮罩、header/body 和侧边标签 DOM；仅右上角 X 关闭。 -->
+  <div
+    class="el-overlay setting-modal xtab-settings-modal el-modal-dialog"
+    style="z-index: 2003"
+    @keydown="keydown"
+    @pointerdown.stop
+    @contextmenu.stop
+    @wheel.stop
+  >
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="设置"
+      aria-describedby="own-settings-content"
+      class="el-overlay-dialog"
+      style="display: flex"
+    >
+      <div ref="dialog" class="el-dialog is-align-center" tabindex="-1" with-header="true" style="--el-dialog-width: 840px">
+        <header class="el-dialog__header"
+          ><div data-v-02dfc663 class="xtab-settings-heading"
+            ><h3 data-v-02dfc663 class="d-main">{{ current.name }}</h3
+            ><p data-v-02dfc663 class="text-xs d-sub mt-1">{{ current.p }}</p></div
+          ><SettingsLogo
+        /></header>
+        <div id="own-settings-content" class="el-dialog__body">
+          <button
+            data-v-02dfc663
+            type="button"
+            aria-label="关闭设置"
+            class="setting-close size-9 d-flex-center text-center absolute top-0 f18 text-white"
+            @click="emit('close')"
+            ><i data-v-02dfc663 class="icon-rotate d-icon f20 text-white"
+              ><svg
+                data-v-02dfc663
+                xmlns="http://www.w3.org/2000/svg"
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class="tabler-icon tabler-icon-x d-middle"
+              >
+                <path d="M18 6l-12 12"></path>
+                <path d="M6 6l12 12"></path></svg></i
+          ></button>
+          <div data-v-02dfc663 class="d-layout mask-shadow xtab-settings-layout">
+            <div data-v-02dfc663 class="d-layout-aside d-scrollbar-hide setting-aside">
+              <ul
+                data-v-527cc21e
+                data-v-02dfc663
+                class="d-tabs relative"
+                :style="{
+                  width: '120px',
+                  margin: '0px 10px',
+                  '--padding': '8px 10px',
+                  '--bg-radius': '12px',
+                  '--active-bg': 'rgba(24, 144, 255, 0.1)',
+                  '--target-top': `${tabs.findIndex((tab) => tab.id === active) * 48}px`,
+                  '--height': '40px',
+                }"
+              >
+                <span data-v-527cc21e class="d-tabs-active"></span>
+                <li
+                  v-for="tab in tabs"
+                  :key="tab.id"
+                  data-v-527cc21e
+                  :class="['d-tabs-item', { active: active === tab.id }]"
+                  :name="tab.name"
+                  tabindex="0"
+                  @click="active = tab.id"
+                  @keydown.enter="active = tab.id"
+                  ><div data-v-02dfc663 class="setting-aside-item d-flex-y"
+                    ><span data-v-02dfc663 class="item-icon size-6"
+                      ><img data-v-02dfc663 class="w-full h-full" :src="`/media/setting/icon_${tab.id}.svg`" alt="" /></span
+                    ><div data-v-02dfc663 class="ml-1 setting-tab-text"
+                      ><h5 data-v-02dfc663 class="f13 d-main item-title">{{ tab.name }}</h5></div
+                    ></div
+                  ></li
+                >
+              </ul>
+            </div>
+            <div ref="content" data-v-02dfc663 class="d-layout-content setting-content f13 d-main d-scrollbar-hide">
+              <SettingsAccount v-if="active === 'account'" />
+              <div v-else-if="active === 'icon'" class="xtab-appearance-settings xtab-icon-settings">
+                <SettingsIcon :data="section('icon')" />
+                <section class="xtab-appearance-section" aria-label="图标布局"
+                  ><h3 class="xtab-appearance-title">图标布局</h3
+                  ><div class="setting-panel"
+                    ><SettingsSwitch
+                      :model-value="section('icon').autoWrap !== false"
+                      title="自动换行"
+                      @update:model-value="section('icon').autoWrap = $event" /></div
+                ></section>
+                <section class="xtab-appearance-section" aria-label="打开方式"
+                  ><h3 class="xtab-appearance-title">打开方式</h3><SettingsOpen :data="section('open')"
+                /></section>
+              </div>
+              <div v-else-if="active === 'layout'" class="xtab-appearance-settings"
+                ><SettingsTheme :data="section('theme')" /><section class="xtab-appearance-section" aria-label="时间 / 日期"
+                  ><h3 class="xtab-appearance-title">时间 / 日期</h3><SettingsTime :data="section('time')" /></section
+                ><section class="xtab-appearance-section" aria-label="搜索栏"
+                  ><h3 class="xtab-appearance-title">搜索栏</h3><SettingsSearch :data="section('search')" /></section
+              ></div>
+              <SettingsWallpaper
+                v-else-if="active === 'wallpaper'"
+                :data="section('wallpaper')"
+                :categories="wallpaperCategories"
+                @wallpaper="emit('wallpaper')"
+              />
+              <SettingsSidebar v-else-if="active === 'sidebar'" :data="section('sidebar')" />
+              <SettingsAbout v-else-if="active === 'about'" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>

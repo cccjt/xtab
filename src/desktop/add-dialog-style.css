@@ -1,0 +1,2989 @@
+/* 商城及编辑器外壳原版样式静态副本；不包含组件运行器。 */
+/* 原版 Tailwind 表单预置限定在商城及其浮层内，清除浏览器默认内外边距与边框。 */
+:where(.xtab-store-overlay, .xtab-store-modal-mask, .xtab-prompt-popover, .xtab-store-mini, .xtab-store-toast),
+:where(.xtab-store-overlay, .xtab-store-modal-mask, .xtab-prompt-popover, .xtab-store-mini, .xtab-store-toast) *,
+:where(.xtab-store-overlay, .xtab-store-modal-mask, .xtab-prompt-popover, .xtab-store-mini, .xtab-store-toast) *::before,
+:where(.xtab-store-overlay, .xtab-store-modal-mask, .xtab-prompt-popover, .xtab-store-mini, .xtab-store-toast) *::after {
+  box-sizing: border-box;
+  border: 0 none;
+  margin: 0;
+  padding: 0;
+}
+:where(.xtab-store-overlay, .xtab-store-modal-mask, .xtab-prompt-popover, .xtab-store-mini) :is(button, input, select, optgroup, textarea) {
+  font: inherit;
+  font-feature-settings: inherit;
+  font-variation-settings: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  opacity: 1;
+  background-color: transparent;
+  border-radius: 0;
+}
+:where(.xtab-store-overlay, .xtab-store-modal-mask) textarea {
+  resize: vertical;
+}
+:where(.xtab-store-overlay, .xtab-store-modal-mask, .xtab-prompt-popover, .xtab-store-mini) button,
+:where(.xtab-store-overlay, .xtab-store-modal-mask) input:where([type='button'], [type='reset'], [type='submit']) {
+  appearance: button;
+}
+:where(.xtab-store-overlay, .xtab-store-modal-mask) input::-webkit-inner-spin-button,
+:where(.xtab-store-overlay, .xtab-store-modal-mask) input::-webkit-outer-spin-button {
+  height: auto;
+}
+:where(.xtab-store-overlay, .xtab-store-modal-mask) input::-webkit-search-decoration {
+  -webkit-appearance: none;
+}
+:where(.xtab-store-overlay, .xtab-store-modal-mask) ::placeholder {
+  opacity: 1;
+  color: color-mix(in oklab, currentColor 50%, transparent);
+}
+:where(.xtab-store-overlay, .xtab-store-modal-mask) ::file-selector-button {
+  box-sizing: border-box;
+  border: 0 solid;
+  margin: 0 4px 0 0;
+  padding: 0;
+  font: inherit;
+  font-feature-settings: inherit;
+  font-variation-settings: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  opacity: 1;
+  background-color: transparent;
+  border-radius: 0;
+  appearance: button;
+}
+/* 编辑器和辅助弹层同样继承原版基础字体、链接与媒体元素预置。 */
+:where(.xtab-store-overlay, .xtab-store-modal-mask, .xtab-prompt-popover, .xtab-store-mini) :is(h1, h2, h3, h4, h5, h6) {
+  font-size: inherit;
+  font-weight: inherit;
+}
+:where(.xtab-store-overlay, .xtab-store-modal-mask, .xtab-prompt-popover, .xtab-store-mini) a {
+  color: inherit;
+  text-decoration: inherit;
+}
+:where(.xtab-store-overlay, .xtab-store-modal-mask, .xtab-prompt-popover, .xtab-store-mini) :is(code, kbd, samp, pre) {
+  font-family: var(
+    --default-mono-font-family,
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Monaco,
+    Consolas,
+    'Liberation Mono',
+    'Courier New',
+    monospace
+  );
+  font-feature-settings: var(--default-mono-font-feature-settings, normal);
+  font-variation-settings: var(--default-mono-font-variation-settings, normal);
+  font-size: 1em;
+}
+:where(.xtab-store-overlay, .xtab-store-modal-mask, .xtab-prompt-popover, .xtab-store-mini) small {
+  font-size: 80%;
+}
+:where(.xtab-store-overlay, .xtab-store-modal-mask, .xtab-prompt-popover, .xtab-store-mini, .xtab-store-toast) :is(svg, img) {
+  vertical-align: middle;
+  display: block;
+}
+/* 插件商城沿用原添加弹窗的磨砂壁纸、半透明卡片和紧凑控件比例。 */
+.xtab-library-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 4000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: #0003;
+}
+.xtab-library {
+  --add-card: rgba(255, 255, 255, 0.35);
+  box-sizing: border-box;
+  width: 840px;
+  height: 600px;
+  max-width: 100%;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  background: rgba(var(--alpha-bg, 255, 255, 255), 0.6) var(--wall-thumb) center/cover no-repeat;
+  color: var(--d-main, #182b45);
+  border-radius: 16px;
+  box-shadow: 0 18px 60px #0007;
+  outline: none;
+  overflow: hidden;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.xtab-library:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  backdrop-filter: blur(24px);
+  background: rgba(var(--alpha-bg, 255, 255, 255), 0.55);
+  pointer-events: none;
+}
+.xtab-library > * {
+  position: relative;
+}
+.dark .xtab-library {
+  --add-card: rgba(255, 255, 255, 0.1);
+  color: #e5edf8;
+}
+.xtab-library.is-fullscreen {
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  border-radius: 0;
+}
+.xtab-library button,
+.xtab-library input,
+.xtab-library select,
+.xtab-library textarea {
+  font: inherit;
+  box-sizing: border-box;
+}
+.xtab-library button {
+  cursor: pointer;
+}
+.xtab-library button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.xtab-library button:focus-visible,
+.xtab-library input:focus-visible,
+.xtab-library textarea:focus-visible,
+.xtab-library select:focus-visible {
+  outline: 2px solid #1890ff;
+  outline-offset: 2px;
+}
+
+/* 商城弹窗比原组件库更宽，但仍然是页面内的一个弹窗。 */
+.xtab-library.xtab-store-dialog {
+  width: 1140px;
+  height: 840px;
+  max-width: calc(100vw - 48px);
+  max-height: calc(100dvh - 48px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  border-radius: 20px;
+  background: rgba(250, 252, 255, 0.94);
+  color: #182235;
+  box-shadow:
+    0 36px 90px rgba(8, 18, 34, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(36px) saturate(1.18);
+}
+.xtab-library.xtab-store-dialog:before {
+  display: none;
+}
+.dark .xtab-library.xtab-store-dialog {
+  background: rgba(17, 24, 36, 0.95);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #e8eef8;
+  box-shadow: 0 36px 90px rgba(0, 0, 0, 0.6);
+}
+.xtab-store-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 66px;
+  padding: 0 18px;
+  flex: none;
+  border-bottom: 1px solid rgba(20, 40, 70, 0.08);
+  background: rgba(255, 255, 255, 0.42);
+}
+.dark .xtab-store-head {
+  background: rgba(255, 255, 255, 0.03);
+  border-bottom-color: rgba(255, 255, 255, 0.06);
+}
+.xtab-store-back {
+  margin-right: -4px;
+}
+.xtab-store-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.xtab-store-logo {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 11px;
+  background: linear-gradient(145deg, #37a4ff, #1476d4);
+  color: #fff;
+  box-shadow: 0 6px 16px #1476d440;
+}
+.xtab-store-title {
+  min-width: 0;
+}
+.xtab-store-title h1 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.3;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.xtab-store-title p {
+  margin: 2px 0 0;
+  font-size: 10px;
+  line-height: 14px;
+  color: #6c7a91;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 300px;
+}
+.dark .xtab-store-title p {
+  color: #8492a8;
+}
+.xtab-store-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  width: 300px;
+  height: 34px;
+  margin-left: 14px;
+  padding: 0 11px;
+  border-radius: 9px;
+  background: #fff;
+  border: 1px solid #e4ebf5;
+  color: #6c7a91;
+}
+.dark .xtab-store-search {
+  background: #151d2b;
+  border-color: #263143;
+  color: #8492a8;
+}
+.xtab-store-search:focus-within {
+  border-color: #99c9f7;
+  box-shadow: 0 0 0 3px rgba(24, 144, 255, 0.1);
+}
+.xtab-store-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  outline: none;
+  color: inherit;
+  font-size: 12.5px;
+}
+.xtab-store-search input::placeholder {
+  color: inherit;
+  opacity: 0.72;
+}
+.xtab-store-search kbd {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(20, 40, 70, 0.06);
+  font: 10px/16px inherit;
+  color: #8b99ab;
+}
+.xtab-store-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  flex: none;
+}
+.xtab-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: rgba(20, 40, 70, 0.06);
+  color: inherit;
+}
+.xtab-icon-btn:hover {
+  background: rgba(20, 40, 70, 0.12);
+}
+.dark .xtab-icon-btn {
+  background: rgba(255, 255, 255, 0.1);
+}
+.dark .xtab-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+.xtab-store-close:hover {
+  background: #e81123;
+  color: #fff;
+}
+
+/* 筛选固定在顶部：来源、分类、我的插件与排序在同一行。 */
+.xtab-store-filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 18px;
+  flex: none;
+  flex-wrap: nowrap;
+  border-bottom: 1px solid rgba(20, 40, 70, 0.06);
+  background: rgba(255, 255, 255, 0.16);
+}
+.dark .xtab-store-filters {
+  background: rgba(255, 255, 255, 0.02);
+  border-bottom-color: rgba(255, 255, 255, 0.05);
+}
+.xtab-fchips {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow: auto;
+  scrollbar-width: none;
+}
+.xtab-fchips::-webkit-scrollbar {
+  display: none;
+}
+.xtab-fchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #6c7a91;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.dark .xtab-fchip {
+  color: #8492a8;
+}
+.xtab-fchip em {
+  font-style: normal;
+  font-size: 9.5px;
+  color: #9aa7ba;
+}
+.xtab-fchip:hover {
+  background: #f5f8fc;
+  color: #182235;
+}
+.dark .xtab-fchip:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #e8eef8;
+}
+.xtab-fchip.is-active {
+  background: #edf5ff;
+  color: #1890ff;
+  font-weight: 500;
+}
+.dark .xtab-fchip.is-active {
+  background: #1b2a3f;
+  color: #8cc3ff;
+}
+.xtab-fchip.is-active em {
+  color: #1890ff;
+}
+.dark .xtab-fchip.is-active em {
+  color: #8cc3ff;
+}
+.xtab-fchip.action {
+  border: 1px solid #e4ebf5;
+  background: #fff;
+  color: #46536a;
+}
+.dark .xtab-fchip.action {
+  background: #151d2b;
+  border-color: #263143;
+  color: #b9c5d8;
+}
+.xtab-filter-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex: none;
+}
+.xtab-sort {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid #e4ebf5;
+  border-radius: 8px;
+  background: #fff;
+  color: #6c7a91;
+}
+.dark .xtab-sort {
+  background: #151d2b;
+  border-color: #263143;
+  color: #8492a8;
+}
+.xtab-sort-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.xtab-sort-trigger:hover {
+  color: #182235;
+}
+.dark .xtab-sort-trigger:hover {
+  color: #e8eef8;
+}
+.xtab-sort-trigger svg {
+  transition: transform 0.16s ease;
+}
+.xtab-sort.is-open .xtab-sort-trigger svg {
+  transform: rotate(180deg);
+}
+/* 自定义排序菜单，避免原生 select 的系统下拉样式。 */
+.xtab-sort-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  min-width: 108px;
+  padding: 4px;
+  border: 1px solid #e4ebf5;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 12px 28px rgba(20, 40, 70, 0.16);
+}
+.dark .xtab-sort-menu {
+  background: #1b2433;
+  border-color: #2d3a4d;
+  box-shadow: 0 12px 28px #0006;
+}
+.xtab-sort-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: #46536a;
+  font-size: 12px;
+  text-align: left;
+  white-space: nowrap;
+}
+.dark .xtab-sort-option {
+  color: #b9c5d8;
+}
+.xtab-sort-option:hover {
+  background: #f5f8fc;
+  color: #182235;
+}
+.dark .xtab-sort-option:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #e8eef8;
+}
+.xtab-sort-option.is-active {
+  color: #1890ff;
+}
+.dark .xtab-sort-option.is-active {
+  color: #8cc3ff;
+}
+.xtab-sort-option:focus-visible {
+  outline: 2px solid #1890ff;
+  outline-offset: -2px;
+}
+.xtab-sort-option svg {
+  flex: none;
+}
+
+/* 内容区：卡片网格、详情、我的插件、创建页共用同一滚动容器。 */
+.xtab-store-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 18px 20px 26px;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.xtab-plugin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(286px, 1fr));
+  gap: 16px;
+  padding-bottom: 4px;
+}
+.xtab-store-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #e4ebf5;
+  box-shadow: 0 6px 18px rgba(20, 40, 70, 0.05);
+  cursor: pointer;
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.18s ease,
+    border-color 0.18s ease;
+  outline: none;
+}
+.dark .xtab-store-card {
+  background: #151d2b;
+  border-color: #263143;
+  box-shadow: 0 6px 18px #0004;
+}
+.xtab-store-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 16px 34px rgba(24, 50, 90, 0.12);
+  border-color: #d4e2f3;
+}
+.dark .xtab-store-card:hover {
+  border-color: #33506d;
+}
+.xtab-store-card:focus-visible {
+  box-shadow:
+    0 0 0 2px #1890ff,
+    0 8px 20px #0003;
+}
+.xtab-store-art {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 140px;
+  padding: 10px;
+  background: #eef1f5;
+  border-bottom: 1px solid rgba(20, 40, 70, 0.05);
+  overflow: hidden;
+}
+.dark .xtab-store-art {
+  background: #1b2433;
+  border-bottom-color: #ffffff0a;
+}
+.xtab-tile {
+  position: relative;
+  flex: none;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #fff;
+  box-shadow:
+    0 8px 20px rgba(22, 45, 76, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  transition:
+    width 0.18s ease,
+    height 0.18s ease;
+}
+.dark .xtab-tile {
+  background: #101722;
+  box-shadow:
+    0 8px 20px #0006,
+    inset 0 1px 0 #ffffff14;
+}
+.xtab-tile.has-shadow {
+  box-shadow:
+    0 16px 38px rgba(22, 45, 76, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+.xtab-tile-widget {
+  width: 100%;
+  height: 100%;
+}
+.xtab-tile .xtab-native-widget,
+.xtab-tile .xtab-script-widget.is-preview {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  box-shadow: none;
+  border-radius: inherit;
+}
+.xtab-tile-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  padding: 8px;
+  text-align: center;
+  background: linear-gradient(150deg, #e3f2ff, #cfe7ff);
+  color: #12599f;
+  overflow: hidden;
+}
+.dark .xtab-tile-placeholder {
+  background: linear-gradient(150deg, #1d3550, #122235);
+  color: #a9d2ff;
+}
+.xtab-tile-placeholder b {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.xtab-tile-placeholder small {
+  font-size: 9px;
+  line-height: 12px;
+  opacity: 0.72;
+}
+.xtab-size-switch {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: #f5f8fc;
+  border: 1px solid #e4ebf5;
+}
+.xtab-store-name .xtab-size-switch {
+  margin-left: auto;
+}
+.dark .xtab-size-switch {
+  background: #1b2433;
+  border-color: #263143;
+}
+.xtab-size-switch button {
+  height: 18px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: #7d8a9c;
+  font-size: 9px;
+  line-height: 18px;
+}
+.xtab-size-switch button[data-rec='true']::before {
+  content: '★';
+  margin-right: 1px;
+  font-size: 7px;
+  color: #f5a623;
+  vertical-align: 1px;
+}
+.xtab-size-switch button.is-active {
+  background: #fff;
+  color: #1476d4;
+  box-shadow: 0 1px 3px rgba(20, 40, 70, 0.16);
+  font-weight: 600;
+}
+.dark .xtab-size-switch button.is-active {
+  background: #26344a;
+  color: #8cc3ff;
+}
+.xtab-size-switch.is-create {
+  gap: 3px;
+  padding: 3px;
+}
+.xtab-size-switch.is-create button {
+  height: 19px;
+  font-size: 9.5px;
+  line-height: 19px;
+  padding: 0 5px;
+}
+.xtab-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-height: 0;
+  padding: 10px 14px 0;
+}
+.xtab-store-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.xtab-store-name h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 600;
+}
+.xtab-store-name h3 .xtab-store-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.xtab-badge {
+  padding: 0 5px;
+  border-radius: 5px;
+  background: #fff2e2;
+  color: #c4731a;
+  font-size: 9px;
+  font-style: normal;
+  line-height: 15px;
+  flex: none;
+}
+/* 简介按实际行数占位，单行内容不在推荐尺寸上方预留空行。 */
+.xtab-store-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: #6f7f93;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.dark .xtab-store-desc {
+  color: #9aabc2;
+}
+.xtab-store-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 10.5px;
+  color: #7c8ba1;
+  margin-top: 2px;
+}
+.xtab-store-meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+.xtab-store-meta .rec {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #eaf4ff;
+  color: #1476d4;
+}
+.dark .xtab-store-meta .rec {
+  background: #17304b;
+  color: #8cc3ff;
+}
+/* 操作按钮紧邻排列，作者信息独立靠左，不再把编辑和安装分散。 */
+.xtab-store-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 14px 12px;
+  border-top: 1px solid rgba(20, 40, 70, 0.05);
+  margin-top: auto;
+}
+.dark .xtab-store-foot {
+  border-top-color: #ffffff0a;
+}
+.xtab-store-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-right: auto;
+  font-size: 11.5px;
+  color: #69798d;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dark .xtab-store-author {
+  color: #9aabc2;
+}
+.xtab-store-author i {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: #e5effa;
+  color: #3473ad;
+  font-style: normal;
+  font-size: 10px;
+}
+.dark .xtab-store-author i {
+  background: #22344c;
+  color: #9fc7ef;
+}
+.xtab-store-install {
+  flex: none;
+  min-width: 64px;
+  height: 27px;
+  padding: 0 12px;
+  border: 1px solid rgba(24, 144, 255, 0.14);
+  border-radius: 8px;
+  background: #edf5ff;
+  color: #1476e0;
+  font-size: 11px;
+}
+.xtab-store-install:hover {
+  background: #dcefff;
+}
+.xtab-store-install:disabled {
+  opacity: 1;
+  border-color: rgba(20, 40, 70, 0.08);
+  background: rgba(20, 40, 70, 0.04);
+  color: #8d9aab;
+}
+.dark .xtab-store-install {
+  border-color: #2b5a86;
+  background: #17304b;
+  color: #8cc3ff;
+}
+.dark .xtab-store-install:disabled {
+  background: #ffffff0a;
+  border-color: #ffffff0a;
+  color: #8494a8;
+}
+/* 已安装后的「从桌面移除」是次要操作，用中性灰，不与「添加到桌面」抢主色。 */
+.xtab-store-install.is-remove {
+  border-color: #e4e8ef;
+  background: #f2f4f7;
+  color: #66758a;
+}
+.xtab-store-install.is-remove:hover {
+  background: #e9edf3;
+  color: #4c5768;
+}
+.dark .xtab-store-install.is-remove {
+  border-color: #26313f;
+  background: #1b2330;
+  color: #9aabc2;
+}
+.dark .xtab-store-install.is-remove:hover {
+  background: #232d3d;
+  color: #c8d4e4;
+}
+/* 仅扩展可用：网页版不能安装，按钮只做扩展引导。 */
+.xtab-web-only {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: #fff2e2;
+  color: #a5620f;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.dark .xtab-web-only {
+  background: #3d2f18;
+  color: #f0c177;
+}
+.xtab-store-install.is-locked {
+  border-color: #f0d9bd;
+  background: #fff7ec;
+  color: #a5620f;
+}
+.xtab-store-install.is-locked:hover {
+  background: #ffefd9;
+}
+.dark .xtab-store-install.is-locked {
+  border-color: #4a3a22;
+  background: #2c2418;
+  color: #f0c177;
+}
+.xtab-web-note {
+  margin: 6px 0 0 !important;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #fff7ec;
+  color: #a5620f !important;
+  font-size: 12px;
+  line-height: 18px;
+}
+.dark .xtab-web-note {
+  background: #2c2418;
+  color: #f0c177 !important;
+}
+
+/* 商城状态、空结果与错误提示。 */
+.xtab-store-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 90px 20px;
+  color: #71839a;
+}
+.xtab-spinner {
+  width: 22px;
+  height: 22px;
+  border: 2px solid #b9d6ef;
+  border-top-color: #1476d4;
+  border-radius: 50%;
+  animation: xtab-spin 0.8s linear infinite;
+}
+@keyframes xtab-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.xtab-store-empty {
+  grid-column: 1/-1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 70px 20px;
+  text-align: center;
+  color: #71839a;
+}
+.xtab-store-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  background: rgba(20, 40, 70, 0.05);
+  color: #8b9bb0;
+}
+.xtab-store-empty h3 {
+  margin: 4px 0 0;
+  font-size: 15px;
+  color: inherit;
+  font-weight: 600;
+}
+.xtab-store-empty p {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.8;
+}
+.xtab-store-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #fff2f0;
+  color: #a5342b;
+  font-size: 12px;
+}
+.xtab-store-alert > span {
+  flex: 1;
+  min-width: 0;
+}
+.xtab-store-alert button {
+  flex: none;
+  border: 0;
+  background: none;
+  color: inherit;
+  padding: 2px;
+  display: grid;
+  place-items: center;
+}
+.dark .xtab-store-alert {
+  background: #3a1d1d;
+  color: #ffb4aa;
+}
+
+/* 我的插件。 */
+.xtab-view-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 0 14px;
+}
+.xtab-view-head h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 600;
+}
+.xtab-view-head h2 .count {
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: #eaf4ff;
+  color: #1476d4;
+  font-size: 12px;
+  font-weight: 500;
+  vertical-align: 3px;
+}
+.xtab-view-head p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #7c8ba1;
+}
+/* 两个列表共用卡片结构，管理页仅扩展操作按钮。 */
+.xtab-owned-section {
+  margin-bottom: 26px;
+}
+.xtab-store-foot > .xtab-store-soft,
+.xtab-store-foot > .xtab-store-ghost {
+  height: 27px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+.xtab-owner-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 3px 0;
+}
+/* 状态贴预览左上角的最外侧，只占一个窄标记，不压住缩放后的预览卡片。 */
+.xtab-store-art > .xtab-owner-state {
+  position: absolute;
+  top: 5px;
+  left: 6px;
+  z-index: 2;
+  max-width: calc(100% - 12px);
+  margin: 0;
+}
+.xtab-publication {
+  display: inline-flex;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 10px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.xtab-publication.is-draft {
+  background: #eef1f5;
+  color: #66758a;
+}
+.xtab-publication.is-pending {
+  background: #fff3db;
+  color: #986107;
+}
+.xtab-publication.is-published {
+  background: #e5f6ec;
+  color: #27834d;
+}
+.xtab-publication.is-rejected {
+  background: #ffeded;
+  color: #b74646;
+}
+.xtab-review-reason {
+  margin: 4px 0 8px;
+  font-size: 11px;
+  line-height: 17px;
+  color: #b74646;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.dark .xtab-publication.is-draft {
+  background: #273143;
+  color: #b7c4d7;
+}
+.dark .xtab-publication.is-pending {
+  background: #44371f;
+  color: #f2ca7a;
+}
+.dark .xtab-publication.is-published {
+  background: #1c3b2d;
+  color: #88d9a7;
+}
+.dark .xtab-publication.is-rejected {
+  background: #45292e;
+  color: #f5a6a6;
+}
+.dark .xtab-review-reason {
+  color: #f5a6a6;
+}
+.xtab-store-soft {
+  border: 1px solid rgba(24, 144, 255, 0.14);
+  background: #edf5ff;
+  color: #1476e0;
+}
+.xtab-store-soft:hover {
+  background: #e3f0ff;
+}
+.dark .xtab-store-soft {
+  border-color: rgba(90, 178, 255, 0.22);
+  background: rgba(58, 160, 255, 0.14);
+  color: #8cc8ff;
+}
+.xtab-store-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid #e4ebf5;
+  background: #fff;
+  color: #46536a;
+}
+.xtab-store-ghost:hover {
+  background: #f5f8fc;
+  border-color: #cfdaea;
+  color: #182235;
+}
+.dark .xtab-store-ghost {
+  background: #151d2b;
+  border-color: #263143;
+  color: #b9c5d8;
+}
+.dark .xtab-store-ghost:hover {
+  background: #1b2a3f;
+}
+.xtab-store-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 0;
+  background: linear-gradient(135deg, #3aa4ff, #1878f0);
+  color: #fff;
+  box-shadow:
+    0 5px 14px rgba(24, 144, 255, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+.xtab-store-primary:hover {
+  filter: brightness(1.06);
+  box-shadow: 0 7px 18px rgba(24, 144, 255, 0.36);
+}
+.xtab-store-primary:disabled {
+  opacity: 1;
+  background: #9db6cd;
+  box-shadow: none;
+  color: #fff;
+}
+.xtab-library-note,
+.xtab-safe-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 14px 0 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(20, 40, 70, 0.04);
+  font-size: 11.5px;
+  line-height: 17px;
+  color: #6f7f93;
+}
+.dark .xtab-library-note,
+.dark .xtab-safe-note {
+  background: #ffffff08;
+  color: #9aabc2;
+}
+.xtab-library-note svg,
+.xtab-safe-note svg {
+  flex: none;
+  margin-top: 1px;
+}
+/* 网页插件分区：行式列表更适合开关与站点名单，和商城卡片区分。 */
+.xtab-page-plugins {
+  margin: 22px 0 8px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid #e4ebf5;
+  box-shadow: 0 6px 18px rgba(20, 40, 70, 0.05);
+}
+.dark .xtab-page-plugins {
+  background: #151d2b;
+  border-color: #263143;
+  box-shadow: 0 6px 18px #0004;
+}
+.xtab-page-plugin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.xtab-page-plugin-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: #f6f9fd;
+}
+.dark .xtab-page-plugin-row {
+  background: #1b2433;
+}
+.xtab-page-plugin-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.xtab-page-plugin-info strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.xtab-page-plugin-info strong em {
+  font-style: normal;
+  font-size: 10px;
+  color: #7c8ba1;
+}
+.xtab-page-plugin-info small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: #7c8ba1;
+}
+.xtab-page-plugin-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-size: 11px;
+  color: #66758a;
+  cursor: pointer;
+}
+.dark .xtab-page-plugin-switch {
+  color: #9aabc2;
+}
+.xtab-page-note {
+  margin: 6px 0 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #eef6ff;
+  color: #1a62a8;
+  font-size: 12px;
+  line-height: 18px;
+}
+.dark .xtab-page-note {
+  background: #16283d;
+  color: #8cc3ff;
+}
+
+/* 插件详情：预览在上、代码紧随其下。 */
+.xtab-detail-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 4px;
+}
+.xtab-detail-hero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px;
+  border-radius: 18px;
+  background: #fff;
+  border: 1px solid #e4ebf5;
+  box-shadow: 0 6px 18px rgba(20, 40, 70, 0.05);
+}
+.dark .xtab-detail-hero {
+  background: #151d2b;
+  border-color: #263143;
+  box-shadow: 0 6px 18px #0004;
+}
+.xtab-detail-hero h2 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 600;
+}
+.xtab-detail-hero p {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 19px;
+  color: #6f7f93;
+}
+.dark .xtab-detail-hero p {
+  color: #9aabc2;
+}
+.xtab-detail-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  font-size: 11.5px;
+  color: #7c8ba1;
+}
+.xtab-detail-meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.xtab-detail-meta .author {
+  font-size: 12px;
+  color: #4d5e74;
+}
+.dark .xtab-detail-meta .author {
+  color: #b6c4d6;
+}
+.xtab-detail-meta .author i {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #e5effa;
+  color: #3473ad;
+  font-style: normal;
+  font-size: 10px;
+}
+.xtab-detail-meta .sep {
+  width: 1px;
+  height: 11px;
+  background: rgba(20, 40, 70, 0.12);
+}
+.xtab-detail-viewer {
+  border-radius: 18px;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #e4ebf5;
+}
+.dark .xtab-detail-viewer {
+  background: #151d2b;
+  border-color: #263143;
+}
+.xtab-viewer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px 0;
+  font-size: 11.5px;
+  color: #7c8ba1;
+}
+.xtab-size-tag {
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: #eaf4ff;
+  color: #1476d4;
+}
+.dark .xtab-size-tag {
+  background: #17304b;
+  color: #8cc3ff;
+}
+.xtab-detail-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 300px;
+  margin: 10px 14px 14px;
+  padding: 16px;
+  border-radius: 12px;
+  background: #eef1f5;
+  overflow: auto;
+}
+.dark .xtab-detail-stage {
+  background: #1b2433;
+}
+.xtab-detail-code {
+  margin: 0 14px 14px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #161b22;
+  color: #d7dee8;
+  border: 1px solid #ffffff0d;
+}
+.xtab-detail-code-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  background: #202630;
+  border-bottom: 1px solid #ffffff08;
+  font-size: 11.5px;
+  color: #aebccd;
+}
+.xtab-file-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #ffffff0d;
+  color: #aebccd;
+  font-size: 11px;
+}
+.xtab-code-copy {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: #ffffff10;
+  color: #b9dcff;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+.xtab-code-copy:hover {
+  background: #ffffff1c;
+}
+.xtab-detail-code-body {
+  display: flex;
+  max-height: 240px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.xtab-detail-code-body .xtab-code-gutter {
+  margin: 0;
+  padding: 12px 6px 12px 10px;
+  min-width: 44px;
+  background: #1b212a;
+  color: #627084;
+  text-align: right;
+  font:
+    11.5px/20px Consolas,
+    'Courier New',
+    monospace;
+  user-select: none;
+  white-space: pre;
+}
+.xtab-detail-code-body .xtab-code-text {
+  margin: 0;
+  padding: 12px 16px 16px 10px;
+  font:
+    11.5px/20px Consolas,
+    'Courier New',
+    monospace;
+  white-space: pre;
+  color: #d7dee8;
+}
+.xtab-detail-simple {
+  padding: 0 2px;
+  border-radius: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.dark .xtab-detail-simple {
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.xtab-detail-simple h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.xtab-detail-simple p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 20px;
+  color: #5c6d83;
+}
+.dark .xtab-detail-simple p {
+  color: #9aabc2;
+}
+.xtab-detail-spec {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(20, 40, 70, 0.07);
+  font-size: 11.5px;
+  color: #7c8ba1;
+}
+.xtab-detail-spec b {
+  color: inherit;
+  font-weight: 600;
+}
+.dark .xtab-detail-spec {
+  border-top-color: #ffffff0d;
+}
+
+/* 创建插件：左侧基本信息与实时预览上下排列，右侧代码编辑区。 */
+.xtab-create-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  min-height: 0;
+}
+.xtab-create-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 2px 0;
+  flex: none;
+}
+.xtab-steps {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11.5px;
+  color: #7c8ba1;
+}
+.xtab-steps .step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.xtab-steps .step i {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(20, 40, 70, 0.06);
+  color: #7c8ba1;
+  font-style: normal;
+  font-size: 10px;
+}
+.xtab-steps .step.done {
+  color: #3c8f63;
+}
+.xtab-steps .step.done i {
+  background: #e2f4ea;
+  color: #2f8b57;
+}
+.xtab-steps .step.active {
+  color: #1476d4;
+  font-weight: 600;
+}
+.xtab-steps .step.active i {
+  background: #1476d4;
+  color: #fff;
+}
+.xtab-steps em {
+  width: 34px;
+  height: 1px;
+  background: rgba(20, 40, 70, 0.12);
+}
+.xtab-create-state {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 9px;
+  background: rgba(20, 40, 70, 0.05);
+  font-size: 11px;
+  color: #7c8ba1;
+  white-space: nowrap;
+}
+.xtab-create-state i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+.xtab-create-state.is-published {
+  background: #e8f7ee;
+  color: #2f8b57;
+}
+.xtab-create-state.is-published i {
+  background: #2f9e63;
+}
+.dark .xtab-create-state {
+  background: #ffffff0d;
+  color: #9aabc2;
+}
+.dark .xtab-create-state.is-published {
+  background: #163a27;
+  color: #7fd8a4;
+}
+.xtab-create-grid {
+  display: grid;
+  grid-template-columns: 360px minmax(0, 1fr);
+  gap: 14px;
+  flex: 1;
+  min-height: 0;
+}
+/* 左栏信息量固定，空间不足时整列滚动；预览占满剩余高度。 */
+.xtab-create-left {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.xtab-create-left .xtab-form-pane {
+  flex: none;
+  overflow: visible;
+}
+.xtab-create-left .xtab-preview-pane {
+  flex: 1;
+  min-height: 220px;
+}
+.xtab-create-left .xtab-preview-stage {
+  min-height: 0;
+}
+.xtab-form-pane,
+.xtab-code-pane,
+.xtab-preview-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 13px;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #e4ebf5;
+}
+.dark .xtab-form-pane,
+.dark .xtab-preview-pane {
+  background: #151d2b;
+  border-color: #263143;
+}
+.xtab-pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 13px;
+  font-size: 12px;
+  color: #4d5e74;
+  flex: none;
+}
+.dark .xtab-pane-head {
+  color: #b6c4d6;
+}
+.xtab-pane-head h3 {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.xtab-pane-head > span {
+  font-size: 10.5px;
+  color: #8b99ab;
+}
+.xtab-pane-head.dark {
+  background: #202630;
+  color: #aebccd;
+  border-bottom: 1px solid #ffffff08;
+}
+.xtab-form-pane {
+  padding-bottom: 12px;
+  overflow: auto;
+}
+.xtab-form-pane .xtab-pane-head {
+  border-bottom: 1px solid rgba(20, 40, 70, 0.05);
+}
+.xtab-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0 13px 12px;
+  font-size: 11.5px;
+  color: #6f7f93;
+}
+.dark .xtab-field {
+  color: #9aabc2;
+}
+.xtab-field > span {
+  color: #6f7f93;
+}
+.dark .xtab-field > span {
+  color: #9aabc2;
+}
+.xtab-field input,
+.xtab-field select {
+  width: 100%;
+  height: 32px;
+  border: 1px solid rgba(20, 40, 70, 0.09);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.8);
+  padding: 0 9px;
+  color: inherit;
+  font-size: 12px;
+  outline: none;
+}
+.dark .xtab-field input,
+.dark .xtab-field select {
+  background: #ffffff0a;
+  border-color: #ffffff12;
+}
+/* 表单输入框不显示焦点框，聚焦与未聚焦保持同一描边。 */
+.xtab-field input:focus,
+.xtab-field input:focus-visible,
+.xtab-field select:focus,
+.xtab-field select:focus-visible {
+  outline: none;
+  box-shadow: none;
+  border-color: rgba(20, 40, 70, 0.09);
+}
+.dark .xtab-field input:focus,
+.dark .xtab-field input:focus-visible,
+.dark .xtab-field select:focus,
+.dark .xtab-field select:focus-visible {
+  border-color: #ffffff12;
+}
+.xtab-field option {
+  background: #fff;
+  color: #182b45;
+}
+.dark .xtab-field option {
+  background: #1b2433;
+  color: #e5edf8;
+}
+/* 开源开关：勾选后展示源码与下载入口，取消后只允许使用。 */
+.xtab-open-source {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(20, 40, 70, 0.08);
+  background: rgba(255, 255, 255, 0.55);
+  cursor: pointer;
+}
+.dark .xtab-open-source {
+  border-color: #ffffff12;
+  background: #ffffff08;
+}
+.xtab-open-source input {
+  width: 15px;
+  height: 15px;
+  margin: 2px 0 0;
+  accent-color: #2f6fed;
+  flex: none;
+  cursor: pointer;
+}
+.xtab-open-source-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.xtab-open-source-text b {
+  font-size: 12px;
+  color: #25344a;
+  font-weight: 600;
+}
+.xtab-open-source-text small {
+  font-size: 11px;
+  line-height: 1.5;
+  color: #7b8a9e;
+}
+.dark .xtab-open-source-text b {
+  color: #e5edf8;
+}
+.dark .xtab-open-source-text small {
+  color: #93a4ba;
+}
+/* 闭源详情不渲染代码正文，只说明当前状态。 */
+.xtab-detail-code.is-closed {
+  background: #f6f8fb;
+  color: #4a5a70;
+  border-color: rgba(20, 40, 70, 0.08);
+}
+.xtab-detail-code.is-closed .xtab-detail-code-bar {
+  background: #eef2f8;
+  color: #5f7088;
+  border-bottom-color: rgba(20, 40, 70, 0.06);
+}
+.xtab-closed-note {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 22px 18px;
+  text-align: left;
+}
+.xtab-closed-note strong {
+  font-size: 13px;
+  color: #25344a;
+}
+.xtab-closed-note p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #7b8a9e;
+}
+.dark .xtab-detail-code.is-closed {
+  background: #1b212a;
+  color: #aebccd;
+  border-color: #ffffff12;
+}
+.dark .xtab-detail-code.is-closed .xtab-detail-code-bar {
+  background: #202630;
+  color: #93a4ba;
+  border-bottom-color: #ffffff08;
+}
+.dark .xtab-closed-note strong {
+  color: #e5edf8;
+}
+.dark .xtab-closed-note p {
+  color: #93a4ba;
+}
+/* 推荐尺寸：宽、高两个输入框并排，中间以 × 连接。 */
+.xtab-size-pair {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.xtab-size-pair input {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  text-align: center;
+  padding: 0 4px;
+}
+.xtab-size-pair .xtab-size-x {
+  flex: none;
+  color: #8b99ab;
+  font-size: 12px;
+}
+.xtab-code-pane {
+  background: #161b22;
+  color: #d7dee8;
+  border: 1px solid #ffffff0d;
+}
+.xtab-code-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.xtab-code-actions > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: none;
+  color: #79bdff;
+  padding: 2px;
+  font-size: 11.5px;
+}
+.xtab-code-actions > button:hover {
+  color: #a7d4ff;
+}
+.xtab-script-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.xtab-script-help > button {
+  border: 0;
+  background: none;
+  color: #79bdff;
+  font-size: 11.5px;
+  padding: 2px;
+}
+.xtab-script-help > button:hover {
+  color: #a7d4ff;
+}
+.xtab-code-editor {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 220px;
+  padding-bottom: 6px;
+  overflow: hidden;
+  background: #161b22;
+  color-scheme: dark;
+}
+.xtab-code-gutter {
+  flex: none;
+  width: 42px;
+  overflow: hidden;
+  background: #1b212a;
+  color: #627084;
+  text-align: right;
+  user-select: none;
+}
+.xtab-code-gutter pre {
+  margin: 0;
+  padding: 12px 6px 12px 0;
+  font:
+    11.5px/21px Consolas,
+    'Courier New',
+    monospace;
+  white-space: pre;
+}
+.xtab-code-pane textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  resize: none;
+  border: 0;
+  background: #161b22;
+  color: #d7dee8;
+  caret-color: #fff;
+  padding: 12px 18px 18px 3px;
+  font:
+    11.5px/21px Consolas,
+    'Courier New',
+    monospace;
+  white-space: pre;
+  tab-size: 2;
+  overflow: auto;
+  scrollbar-width: none;
+  color-scheme: dark;
+  outline: none;
+}
+/* 代码编辑器不使用焦点高亮，避免深色编辑区出现绿色或蓝色描边。 */
+.xtab-library .xtab-code-pane textarea:focus,
+.xtab-library .xtab-code-pane textarea:focus-visible,
+.xtab-code-pane:focus-within,
+.xtab-code-editor:focus-within {
+  outline: none !important;
+  box-shadow: none !important;
+  border-color: #ffffff0d !important;
+}
+.xtab-code-pane textarea::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+/* 文本输入层与配色层共用字体和内边距，保留原生选区、输入法与撤销行为。 */
+.xtab-code-colors {
+  position: absolute;
+  inset: 0 0 6px 42px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.xtab-code-highlight {
+  margin: 0;
+  padding: 12px 18px 18px 3px;
+  font:
+    11.5px/21px Consolas,
+    'Courier New',
+    monospace;
+  white-space: pre;
+  tab-size: 2;
+  color: #d4d4d4;
+  min-width: 100%;
+  width: max-content;
+  box-sizing: border-box;
+}
+.xtab-code-pane textarea {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  caret-color: #fff;
+}
+.xtab-code-pane textarea::selection {
+  background: rgba(70, 130, 200, 0.4);
+}
+.xtab-js-comment {
+  color: #6a9955;
+}
+.xtab-js-keyword {
+  color: #c586c0;
+}
+.xtab-js-string {
+  color: #ce9178;
+}
+.xtab-js-number {
+  color: #b5cea8;
+}
+.xtab-js-literal,
+.xtab-js-builtin {
+  color: #569cd6;
+}
+.xtab-js-function {
+  color: #dcdcaa;
+}
+.xtab-js-identifier,
+.xtab-js-property {
+  color: #9cdcfe;
+}
+.xtab-js-regex {
+  color: #d16969;
+}
+.xtab-js-operator,
+.xtab-js-punctuation {
+  color: #d4d4d4;
+}
+@media (forced-colors: active) {
+  .xtab-code-colors {
+    display: none;
+  }
+  .xtab-code-pane textarea {
+    color: CanvasText;
+    -webkit-text-fill-color: CanvasText;
+    caret-color: CanvasText;
+  }
+}
+.xtab-preview-pane .xtab-pane-head {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.xtab-preview-pane .xtab-pane-head h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.xtab-rec-hint {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #eaf4ff;
+  color: #1476d4;
+  font-size: 9.5px;
+  font-style: normal;
+  white-space: nowrap;
+}
+.dark .xtab-rec-hint {
+  background: #17304b;
+  color: #8cc3ff;
+}
+.xtab-preview-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-height: 240px;
+  margin: 0 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #eef1f5;
+  overflow: auto;
+}
+.dark .xtab-preview-stage {
+  background: #1b2433;
+}
+.xtab-create-frame {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  border-radius: 14px;
+  resize: both;
+  box-shadow: 0 8px 22px rgba(22, 45, 76, 0.16);
+}
+.xtab-create-frame > .xtab-script-widget {
+  width: 100%;
+  height: 100%;
+}
+.xtab-preview-message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: #7c8ba1;
+  font-size: 11.5px;
+  text-align: center;
+  max-width: 90%;
+}
+.xtab-preview-message.is-error {
+  color: #b5342b;
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 10px;
+  background: #fff2f0;
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 10.5px;
+}
+.dark .xtab-preview-message.is-error {
+  background: #3a1d1d;
+  color: #ffb4aa;
+}
+
+/* 上传插件包。 */
+.xtab-upload-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 4px;
+}
+.xtab-upload-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.xtab-top-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: #6f7f93;
+}
+.dark .xtab-top-hint {
+  color: #9aabc2;
+}
+.xtab-upload-top .xtab-create-state {
+  margin-left: auto;
+}
+.xtab-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 30px 20px;
+  border: 1.5px dashed #b9cde2;
+  border-radius: 14px;
+  background: #fff;
+  text-align: center;
+  cursor: pointer;
+}
+.dark .xtab-dropzone {
+  background: #151d2b;
+  border-color: #35506d;
+}
+.xtab-dropzone:hover {
+  border-color: #1476d4;
+  background: #f4faff;
+}
+.dark .xtab-dropzone:hover {
+  background: #ffffff0c;
+}
+.xtab-dropzone h3 {
+  margin: 2px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.xtab-dropzone p {
+  margin: 0;
+  font-size: 11.5px;
+  color: #7c8ba1;
+}
+.xtab-dropzone small {
+  font-size: 10.5px;
+  color: #8b99ab;
+}
+.xtab-dropzone input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.xtab-dz-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: #eaf4ff;
+  color: #1476d4;
+}
+.dark .xtab-dz-icon {
+  background: #17304b;
+  color: #8cc3ff;
+}
+.xtab-dropzone .xtab-store-soft {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 14px;
+  border-radius: 14px;
+  font-size: 11.5px;
+  margin-top: 4px;
+}
+.xtab-file-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid #e4ebf5;
+}
+.dark .xtab-file-card {
+  background: #151d2b;
+  border-color: #263143;
+}
+.xtab-file-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 10px;
+  background: #eaf4ff;
+  color: #1476d4;
+}
+.dark .xtab-file-icon {
+  background: #17304b;
+  color: #8cc3ff;
+}
+.xtab-file-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.xtab-file-info b {
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.xtab-file-info span {
+  font-size: 10.5px;
+  color: #7c8ba1;
+}
+.xtab-file-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 9px;
+  background: #e8f7ee;
+  color: #2f8b57;
+  font-size: 10.5px;
+}
+.dark .xtab-file-ok {
+  background: #163a27;
+  color: #7fd8a4;
+}
+.xtab-check-card {
+  padding: 4px 14px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid #e4ebf5;
+}
+.dark .xtab-check-card {
+  background: #151d2b;
+  border-color: #263143;
+}
+.xtab-check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(20, 40, 70, 0.05);
+  font-size: 11.5px;
+}
+.xtab-check-row:last-child {
+  border-bottom: 0;
+}
+.dark .xtab-check-row {
+  border-bottom-color: #ffffff0a;
+}
+.xtab-check-row .ck {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #e8f7ee;
+  color: #2f8b57;
+}
+.xtab-check-row b {
+  font-weight: 500;
+  color: inherit;
+  white-space: nowrap;
+}
+.xtab-check-row em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 10.5px;
+  color: #8b99ab;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.xtab-check-row.warn .ck {
+  background: #fff4e2;
+  color: #c4731a;
+}
+.xtab-upload-form {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 2px;
+}
+.xtab-form-line {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+}
+.xtab-form-line .xtab-field {
+  margin: 0;
+}
+.xtab-upload-recent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 2px;
+  font-size: 11.5px;
+  color: #7c8ba1;
+}
+.xtab-upload-recent .recent-label {
+  color: #8b99ab;
+}
+.xtab-upload-recent .recent-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.xtab-upload-recent .chip {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(20, 40, 70, 0.06);
+  color: #7c8ba1;
+  font-style: normal;
+  font-size: 9.5px;
+}
+.xtab-upload-recent .chip.ok {
+  background: #e8f7ee;
+  color: #2f8b57;
+}
+.xtab-upload-recent .chip.wait {
+  background: #fff4e2;
+  color: #c4731a;
+}
+
+/* 底栏随页面切换，保留左侧说明和右侧操作。 */
+.xtab-store-footer {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 56px;
+  padding: 0 18px;
+  flex: none;
+  border-top: 1px solid #e4ebf5;
+  background: rgba(255, 255, 255, 0.42);
+}
+.dark .xtab-store-footer {
+  border-top-color: #263143;
+  background: rgba(255, 255, 255, 0.03);
+}
+.xtab-store-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 10.5px;
+  color: #6c7a91;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dark .xtab-store-note {
+  color: #8492a8;
+}
+.xtab-store-note svg {
+  flex: none;
+}
+.xtab-store-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex: none;
+}
+.xtab-store-footer-actions button {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+/* 分享 / 导入弹窗。 */
+.xtab-store-modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 4200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: #0b162599;
+  backdrop-filter: blur(3px);
+}
+.xtab-store-modal {
+  width: min(480px, calc(100vw - 32px));
+  max-height: calc(100dvh - 40px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  background: #fff;
+  color: #182b45;
+  box-shadow: 0 22px 70px #0007;
+  overflow: hidden;
+}
+.dark .xtab-store-modal {
+  background: #1b2433;
+  color: #e5edf8;
+}
+.xtab-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 16px 10px;
+}
+.xtab-modal-head h2 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+}
+.xtab-modal-head p {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  line-height: 17px;
+  color: #7c8ba1;
+}
+.dark .xtab-modal-head p {
+  color: #9aabc2;
+}
+.xtab-modal-body {
+  padding: 2px 16px 14px;
+  overflow: auto;
+}
+.xtab-modal-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid rgba(20, 40, 70, 0.06);
+  background: rgba(20, 40, 70, 0.02);
+}
+.dark .xtab-modal-foot {
+  border-top-color: #ffffff0a;
+  background: #ffffff04;
+}
+.xtab-modal-foot button {
+  height: 32px;
+  padding: 0 16px;
+  border-radius: 16px;
+  font-size: 12px;
+}
+.xtab-share-plugin {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: rgba(20, 40, 70, 0.04);
+}
+.xtab-share-plugin b {
+  font-size: 13px;
+}
+.xtab-share-plugin span {
+  font-size: 11px;
+  color: #7c8ba1;
+}
+.xtab-copy-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.xtab-copy-line input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  border: 1px solid rgba(20, 40, 70, 0.1);
+  border-radius: 9px;
+  background: rgba(20, 40, 70, 0.03);
+  padding: 0 10px;
+  font-size: 11.5px;
+  color: inherit;
+}
+.dark .xtab-copy-line input {
+  background: #ffffff0a;
+  border-color: #ffffff14;
+}
+.xtab-copy-line button {
+  flex: none;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 9px;
+}
+.xtab-form-error {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  color: #b5342b;
+}
+.xtab-share-warn {
+  margin: 0 0 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: #fff4e2;
+  color: #a76516;
+  font-size: 11px;
+  line-height: 16px;
+}
+.xtab-parse-result {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(20, 40, 70, 0.04);
+}
+.xtab-parse-result > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.xtab-parse-result b {
+  font-size: 12.5px;
+}
+.xtab-parse-result span {
+  font-size: 10.5px;
+  color: #7c8ba1;
+}
+.xtab-parse-result small {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: #2f8b57;
+}
+.xtab-parse-result button {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 15px;
+}
+.xtab-field .xtab-copy-line {
+  width: 100%;
+}
+
+/* 顶部短暂提示。 */
+.xtab-store-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  z-index: 4300;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border-radius: 18px;
+  background: #182b45;
+  color: #fff;
+  font-size: 12px;
+  box-shadow: 0 10px 30px #0005;
+  pointer-events: none;
+}
+.xtab-store-toast.error {
+  background: #a5342b;
+}
+.xtab-store-toast.warning {
+  background: #895a13;
+}
+
+/* AI 提示词浮层与调试圆点。 */
+.xtab-prompt-popover {
+  user-select: text;
+  -webkit-user-select: text;
+  position: fixed;
+  z-index: 4100;
+  overflow: auto;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid #ffffff2e;
+  background: #20272ff2;
+  color: #fff;
+  box-shadow: 0 12px 32px #0005;
+  backdrop-filter: blur(16px);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.xtab-prompt-popover p {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font:
+    12px/1.75 'Microsoft YaHei',
+    sans-serif;
+  color: inherit;
+}
+.xtab-prompt-popover a {
+  color: #9acbff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.xtab-prompt-popover a:hover {
+  color: #c9e5ff;
+}
+.xtab-prompt-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  color: #b5c1cf;
+  font-size: 12px;
+}
+.xtab-prompt-copy {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: #ffffff10;
+  color: #b9dcff;
+  cursor: pointer;
+}
+.xtab-prompt-copy:hover {
+  background: #ffffff20;
+}
+.xtab-prompt-copy:focus-visible {
+  outline: 2px solid #79bdff;
+  outline-offset: 2px;
+}
+.xtab-debug-status {
+  display: inline-block;
+  position: relative;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 4px;
+  border-radius: 50%;
+  color: #87909b;
+  background: currentColor;
+}
+.xtab-debug-status::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  animation: xtab-debug-pulse 2s ease-out infinite;
+  pointer-events: none;
+}
+.xtab-debug-status.is-connected {
+  color: #22c55e;
+}
+.xtab-debug-status.is-disconnected {
+  color: #e5a640;
+}
+/* 提示位于代码面板内部右上方；标题层高于代码输入层，避免被遮挡。 */
+.xtab-code-pane > .xtab-pane-head {
+  position: relative;
+  z-index: 3;
+}
+.xtab-debug-indicator {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.xtab-debug-tooltip {
+  display: none;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 7px);
+  width: 240px;
+  max-width: calc(100vw - 70px);
+  padding: 10px 12px;
+  border: 1px solid #435169;
+  border-radius: 8px;
+  background: #253044;
+  color: #dbe6f5;
+  box-shadow: 0 6px 20px #0005;
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: left;
+  pointer-events: none;
+  white-space: normal;
+}
+.xtab-debug-tooltip strong {
+  display: block;
+  margin-bottom: 3px;
+  color: #fff;
+  font-weight: 600;
+}
+.xtab-debug-indicator:hover .xtab-debug-tooltip,
+.xtab-debug-indicator:focus-within .xtab-debug-tooltip {
+  display: block;
+}
+.xtab-debug-status:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 5px;
+}
+@keyframes xtab-debug-pulse {
+  0% {
+    transform: scale(0.65);
+    opacity: 0.65;
+  }
+  100% {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xtab-debug-status::after {
+    animation: none;
+    opacity: 0.3;
+  }
+  .xtab-spinner {
+    animation: none;
+  }
+}
+
+/* 调试已连接时关闭只最小化：浮层收起，右下角迷你窗点击恢复完整编辑窗口。 */
+.xtab-store-overlay.is-minimized {
+  display: none;
+}
+.xtab-store-mini {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 4200;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 240px;
+  min-height: 96px;
+  padding: 14px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  border-radius: 16px;
+  background: rgba(250, 252, 255, 0.96);
+  color: #182235;
+  box-shadow: 0 18px 44px rgba(8, 18, 34, 0.34);
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  backdrop-filter: blur(24px) saturate(1.15);
+  transition:
+    transform 0.16s ease,
+    box-shadow 0.16s ease;
+}
+.xtab-store-mini:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 22px 52px rgba(8, 18, 34, 0.42);
+}
+.xtab-store-mini:focus-visible {
+  outline: 2px solid #1476d4;
+  outline-offset: 2px;
+}
+.dark .xtab-store-mini {
+  background: rgba(17, 24, 36, 0.96);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #e8eef8;
+}
+.xtab-store-mini-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: linear-gradient(145deg, #37a4ff, #1476d4);
+  color: #fff;
+  box-shadow: 0 6px 16px #1476d440;
+}
+.xtab-store-mini-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.xtab-store-mini-info strong {
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.xtab-store-mini-info small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #5b6b80;
+}
+.dark .xtab-store-mini-info small {
+  color: #9fb0c6;
+}
+.xtab-store-mini-info small:before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 0 3px #22c55e26;
+}
+.xtab-store-mini-info span {
+  font-size: 11px;
+  color: #7c8aa0;
+}
+.dark .xtab-store-mini-info span {
+  color: #8b9ab0;
+}
+
+/* 代码编辑器自绘半透明滚动条。 */
+.xtab-code-scrollbar {
+  position: absolute;
+  z-index: 2;
+  border-radius: 8px;
+  background: transparent;
+  touch-action: none;
+  user-select: none;
+  cursor: default;
+  transition: background 0.15s;
+}
+.xtab-code-scrollbar[hidden] {
+  display: none;
+}
+.xtab-code-scrollbar.is-vertical {
+  top: 4px;
+  bottom: 20px;
+  right: 2px;
+  width: 12px;
+}
+.xtab-code-scrollbar.is-horizontal {
+  left: 44px;
+  right: 20px;
+  bottom: 6px;
+  height: 12px;
+}
+.xtab-code-scrollbar-thumb {
+  position: absolute;
+  display: block;
+  border-radius: 8px;
+  background: rgba(190, 205, 225, 0.32);
+  transition: background 0.15s;
+}
+.is-vertical > .xtab-code-scrollbar-thumb {
+  left: 3px;
+  top: 0;
+  width: 6px;
+}
+.is-horizontal > .xtab-code-scrollbar-thumb {
+  left: 0;
+  top: 3px;
+  height: 6px;
+}
+.xtab-code-scrollbar:hover,
+.xtab-code-scrollbar:focus-visible,
+.xtab-code-scrollbar[data-dragging='true'] {
+  background: rgba(190, 205, 225, 0.06);
+}
+.xtab-code-scrollbar:hover > .xtab-code-scrollbar-thumb,
+.xtab-code-scrollbar:focus-visible > .xtab-code-scrollbar-thumb,
+.xtab-code-scrollbar[data-dragging='true'] > .xtab-code-scrollbar-thumb {
+  background: rgba(190, 205, 225, 0.6);
+}
+.xtab-code-scrollbar:focus-visible {
+  outline: 1px solid #79bdff80;
+  outline-offset: -1px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .xtab-code-scrollbar,
+  .xtab-code-scrollbar-thumb {
+    transition: none;
+  }
+}
+
+.xtab-library button.xtab-primary,
+.xtab-card-add {
+  border: 0;
+  background: var(--primary-color, #1890ff);
+  color: white;
+  border-radius: 14px;
+  padding: 4px 12px;
+  font-size: 12px;
+  line-height: 18px;
+}
+.xtab-library button.xtab-primary:hover,
+.xtab-card-add:hover {
+  filter: brightness(1.07);
+}
+.xtab-secondary {
+  border: 0;
+  background: var(--add-card);
+  color: inherit;
+  border-radius: 14px;
+  padding: 5px 16px;
+  font-size: 12px !important;
+}
+
+@media (max-width: 900px) {
+  .xtab-create-grid {
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+  .xtab-detail-stage {
+    min-height: 220px;
+  }
+}
+@media (max-width: 720px) {
+  .xtab-library.xtab-store-dialog {
+    width: calc(100vw - 16px);
+    height: calc(100dvh - 16px);
+    max-width: calc(100vw - 16px);
+    max-height: calc(100dvh - 16px);
+    border-radius: 14px;
+  }
+  .xtab-store-head {
+    padding: 0 12px;
+    height: 60px;
+  }
+  .xtab-store-search {
+    display: none;
+  }
+  .xtab-store-filters {
+    flex-wrap: wrap;
+    min-height: 44px;
+    padding: 6px 12px;
+  }
+  .xtab-fchips {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .xtab-filter-right {
+    margin-left: 0;
+  }
+  .xtab-store-body {
+    padding: 12px 12px 18px;
+  }
+  .xtab-plugin-grid {
+    grid-template-columns: 1fr;
+  }
+  .xtab-create-grid {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto;
+  }
+  .xtab-create-left {
+    overflow: visible;
+  }
+  .xtab-create-left .xtab-preview-pane {
+    min-height: 260px;
+  }
+  .xtab-code-pane {
+    min-height: 320px;
+  }
+  .xtab-store-footer {
+    height: auto;
+    min-height: 52px;
+    padding: 8px 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .xtab-store-footer-actions {
+    width: 100%;
+    justify-content: flex-end;
+    margin-left: 0;
+  }
+  .xtab-store-note {
+    display: none;
+  }
+  .xtab-detail-code-body {
+    max-height: 200px;
+  }
+}

@@ -1,0 +1,61 @@
+<script setup lang="ts">
+import { inject, ref } from 'vue'
+import DesktopConfirm from './DesktopConfirm.vue'
+import DesktopMessage from './DesktopMessage.vue'
+const context = inject<{ reset: (kind: 'base' | 'icon') => Promise<void>; canReset: boolean }>('desktopSettingsContext')!
+const pending = ref<'base' | 'icon'>()
+const busy = ref(false),
+  error = ref('')
+/** 只有用户明确确认后才把重置快照交给宿主。 */
+async function confirm() {
+  const kind = pending.value
+  pending.value = undefined
+  if (!kind || busy.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    await context.reset(kind)
+  } catch (cause) {
+    error.value = String((cause as Error).message || cause)
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+<template>
+  <div class="d-flex-between setting-panel"
+    ><p class="mr5" style="line-height: 16px">重置设置<br /><span class="f12 d-sub">重置成默认配置，如壁纸、布局，但不会重置图标</span></p
+    ><button
+      data-v-48078d4e
+      type="button"
+      class="d-button d-button-size-small d-button-type-primary"
+      :disabled="busy || !context.canReset"
+      @click="pending = 'base'"
+      ><span data-v-48078d4e style="position: relative; z-index: 1">重置</span></button
+    ></div
+  >
+  <div class="d-flex-between setting-panel mt10"
+    ><p class="mr5" style="line-height: 16px">重置图标<br /><span class="f12 d-sub">重置您的图标成默认</span></p
+    ><button
+      data-v-48078d4e
+      type="button"
+      class="d-button d-button-size-small d-button-type-primary"
+      :disabled="busy || !context.canReset"
+      @click="pending = 'icon'"
+      ><span data-v-48078d4e style="position: relative; z-index: 1">重置</span></button
+    ></div
+  >
+  <p v-if="!context.canReset" class="d-sub f12">默认桌面尚未加载，暂时无法重置。</p>
+  <!-- 与图标删除共用原版确认框，重置仍由隔离草稿通知宿主。 -->
+  <DesktopConfirm
+    v-if="pending"
+    title="Tips"
+    :message="
+      (pending === 'icon' ? '此操作会重置您的图标成默认，' : '此操作会重置成默认配置，如壁纸、布局，但不会重置图标，') + '请谨慎操作'
+    "
+    confirm-text="确认"
+    @cancel="pending = undefined"
+    @confirm="confirm"
+  />
+  <DesktopMessage v-if="error" :message="error" type="error" @close="error = ''" />
+</template>

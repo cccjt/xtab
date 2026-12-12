@@ -8,12 +8,14 @@ export interface DesktopMenuItem {
   danger?: boolean
   divider?: boolean
   icon?: string
+  title?: string
 }
 
 const props = defineProps<{
   x: number
   y: number
   items: DesktopMenuItem[]
+  home?: boolean
   size?: { cols: number; rows: number; maxCols: number; maxRows: number }
 }>()
 const emit = defineEmits<{ select: [key: string]; close: []; resize: [axis: 'cols' | 'rows', value: number] }>()
@@ -40,7 +42,36 @@ const paths: Record<string, string[]> = {
     'M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3',
   ],
   add: ['M12 5l0 14', 'M5 12l14 0'],
+  components: [5, 12, 19].flatMap((y) => [4, 11, 18].map((x) => `M${x} ${y}a1 1 0 1 0 2 0a1 1 0 1 0 -2 0`)),
+  unlock: [
+    'M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2l0 -6',
+    'M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0',
+    'M8 11v-5a4 4 0 0 1 8 0',
+  ],
+  lock: [
+    'M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6',
+    'M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0',
+    'M8 11v-4a4 4 0 1 1 8 0v4',
+  ],
+  wallpaper: [
+    'M15 8h.01',
+    'M3 6a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-12',
+    'M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5',
+    'M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3',
+  ],
+  settings: [
+    'M19.875 6.27a2.225 2.225 0 0 1 1.125 1.948v7.284c0 .809 -.443 1.555 -1.158 1.948l-6.75 4.27a2.269 2.269 0 0 1 -2.184 0l-6.75 -4.27a2.225 2.225 0 0 1 -1.158 -1.948v-7.285c0 -.809 .443 -1.554 1.158 -1.947l6.75 -3.98a2.33 2.33 0 0 1 2.25 0l6.75 3.98h-.033',
+    'M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0',
+  ],
   release: ['M12 19h-7a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2h4l3 3h7a2 2 0 0 1 2 2v6', 'M16 19h6'],
+}
+const iconNames: Record<string, string> = {
+  add: 'plus',
+  components: 'grid-dots',
+  unlock: 'lock-open',
+  lock: 'lock',
+  wallpaper: 'photo',
+  settings: 'settings-2',
 }
 
 const root = ref<HTMLElement>(),
@@ -83,24 +114,58 @@ onBeforeUnmount(() => {
     <li
       v-for="item in items"
       :key="item.key"
+      :title="item.title"
       class="d-contextmenu-item"
       :class="{ hover: item.key !== 'layout' }"
       @click="item.key !== 'layout' && emit('select', item.key)"
     >
-      <i class="item-icon d-icon"
-        ><svg
-          width="24"
-          height="24"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <path v-for="path in paths[item.icon || item.key] || paths.edit" :key="path" :d="path" /></svg
-      ></i>
-      {{ ' ' + item.label + ' ' }}
+      <!-- 空白菜单的图标在文字右侧，布局项另有一层操作容器；不能套用图标菜单节点。 -->
+      <span v-if="home" class="home-menu-item" :class="{ 'd-flex-between': ['toggle-layout', 'wallpaper'].includes(item.key) }"
+        >{{ item.label + ' '
+        }}<span v-if="item.key === 'toggle-layout'" class="d-flex"
+          ><i :title="'切换为' + item.label" class="wall-icon d-flex-center d-icon"
+            ><svg
+              :class="'tabler-icon tabler-icon-' + (iconNames[item.icon || item.key] || item.icon || item.key)"
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path v-for="path in paths[item.icon || item.key]" :key="path" :d="path" /></svg></i></span
+        ><i v-else class="item-icon d-icon"
+          ><svg
+            :class="'tabler-icon tabler-icon-' + (iconNames[item.icon || item.key] || item.icon || item.key)"
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path v-for="path in paths[item.icon || item.key]" :key="path" :d="path" /></svg></i
+      ></span>
+      <template v-else
+        ><i class="item-icon d-icon"
+          ><svg
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path v-for="path in paths[item.icon || item.key] || paths.edit" :key="path" :d="path" /></svg
+        ></i>
+        {{ ' ' + item.label + ' ' }}
+      </template>
       <div v-if="item.key === 'layout' && size" class="xtab-size-controls">
         <label v-for="axis in ['cols', 'rows'] as const" :key="axis" class="xtab-size-slider"
           ><span>{{ axis === 'cols' ? '宽度' : '高度' }}</span

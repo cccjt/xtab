@@ -23,6 +23,10 @@ desktop.navConfig[0].children = [
 ]
 desktop.storage.menuActiveId = desktop.navConfig[0].id
 if (query.has('spacing')) desktop.baseConfig.icon = { ...(desktop.baseConfig.icon as object), iconX: 45, iconY: 20 }
+if (query.has('dark')) desktop.baseConfig.theme = { ...(desktop.baseConfig.theme as object), mode: 'dark', system: false }
+if (query.has('nowrap')) desktop.baseConfig.icon = { ...(desktop.baseConfig.icon as object), autoWrap: false }
+if (query.has('sparse')) desktop.baseConfig.icon = { ...(desktop.baseConfig.icon as object), autoSort: false }
+if (query.has('groups')) desktop.navConfig.push({ id: 'second', name: '音乐', icon: 'music', children: [icon('second-icon', '第二分组')] })
 if (query.has('appearance')) {
   desktop.baseConfig.time = { ...(desktop.baseConfig.time as object), size: 64, fontWeight: 600, month: 'none', lunar: 'none' }
   desktop.baseConfig.sidebar = { ...(desktop.baseConfig.sidebar as object), placement: 'right', opacity: 0.65 }
@@ -41,4 +45,4 @@ if (query.has('reference')) {
   })
   frame.src = '/xtab/index.html'
   document.body.append(frame)
-} else createApp({ render: () => h(DesktopShell, { desktop }) }).mount('#fixture')
+} else createApp({ render: () => h(DesktopShell, { desktop, defaults: desktop, namespace: 'fidelity-fixture' }) }).mount('#fixture')

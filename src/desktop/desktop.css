@@ -1,10 +1,17 @@
 /* 自研桌面样式：数值按参考实现实测还原（1572×1260 视口下逐项比对）。 */
 .own-desktop {
+  --el-bg-color-overlay: #fff;
+  --el-font-size-base: 14px;
+  --el-border-color-lighter: #ebeef5;
+  --el-text-color-primary: #303133;
+  --el-text-color-regular: #606266;
+  --bg-input: rgba(0, 0, 0, 0.05);
   position: fixed;
   inset: 0;
   overflow: hidden;
   color: #000;
-  background: #171d28;
+  z-index: 1;
+  background: transparent;
   font-family:
     'PingFang SC',
     -apple-system,
@@ -19,19 +26,26 @@
   line-height: 1.5;
   user-select: none;
 }
-.own-wallpaper {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  pointer-events: none;
+/* 分组弹层依赖的原版 preflight 与间距工具，避免浏览器 h5 默认外边距。 */
+:is(.own-desktop, .own-drag-layer) .app-group-popover h5 {
+  margin: 4px 0;
+  font-size: inherit;
+  font-weight: inherit;
 }
-.own-mask {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  backdrop-filter: blur(var(--wall-blur));
+:is(.own-desktop, .own-drag-layer) .app-group-popover .mt-1\.5 {
+  margin-top: 6px;
+}
+:is(.own-desktop, .own-drag-layer) .app-group-popover .ml-2 {
+  margin-left: 8px;
+}
+:is(.own-desktop, .own-drag-layer) .app-group-popover .opacity-80 {
+  opacity: 0.8;
+}
+:is(.own-desktop, .own-drag-layer) .app-group-popover .opacity-70 {
+  opacity: 0.7;
+}
+:is(.own-desktop, .own-drag-layer) .app-group-popover .d-button-type-default {
+  --d-button-color: #222;
 }
 .own-card {
   display: block;
@@ -144,118 +158,118 @@
 }
 
 /* 桌面内部使用到的工具类：只作用于自有桌面容器，避免影响宿主页面。 */
-.own-desktop .fixed {
+:is(.own-desktop, .own-drag-layer) .fixed {
   position: fixed;
 }
-.own-desktop .absolute {
+:is(.own-desktop, .own-drag-layer) .absolute {
   position: absolute;
 }
-.own-desktop .relative {
+:is(.own-desktop, .own-drag-layer) .relative {
   position: relative;
 }
-.own-desktop .top-0 {
+:is(.own-desktop, .own-drag-layer) .top-0 {
   top: 0;
 }
-.own-desktop .bottom-0 {
+:is(.own-desktop, .own-drag-layer) .bottom-0 {
   bottom: 0;
 }
-.own-desktop .left-0 {
+:is(.own-desktop, .own-drag-layer) .left-0 {
   left: 0;
 }
-.own-desktop .right-0 {
+:is(.own-desktop, .own-drag-layer) .right-0 {
   right: 0;
 }
-.own-desktop .top-1\/2 {
+:is(.own-desktop, .own-drag-layer) .top-1\/2 {
   top: 50%;
 }
-.own-desktop .right-0\.5 {
+:is(.own-desktop, .own-drag-layer) .right-0\.5 {
   right: 2px;
 }
-.own-desktop .mt-\[-5px\] {
+:is(.own-desktop, .own-drag-layer) .mt-\[-5px\] {
   margin-top: -5px;
 }
-.own-desktop .w-full {
+:is(.own-desktop, .own-drag-layer) .w-full {
   width: 100%;
 }
-.own-desktop .h-full {
+:is(.own-desktop, .own-drag-layer) .h-full {
   height: 100%;
 }
-.own-desktop .size-full {
+:is(.own-desktop, .own-drag-layer) .size-full {
   width: 100%;
   height: 100%;
 }
-.own-desktop .flex {
+:is(.own-desktop, .own-drag-layer) .flex {
   display: flex;
 }
-.own-desktop .flex-col {
+:is(.own-desktop, .own-drag-layer) .flex-col {
   flex-direction: column;
 }
-.own-desktop .items-center {
+:is(.own-desktop, .own-drag-layer) .items-center {
   align-items: center;
 }
-.own-desktop .justify-center {
+:is(.own-desktop, .own-drag-layer) .justify-center {
   justify-content: center;
 }
-.own-desktop .justify-between {
+:is(.own-desktop, .own-drag-layer) .justify-between {
   justify-content: space-between;
 }
-.own-desktop .text-center {
+:is(.own-desktop, .own-drag-layer) .text-center {
   text-align: center;
 }
-.own-desktop .text-xs {
+:is(.own-desktop, .own-drag-layer) .text-xs {
   font-size: 12px;
   line-height: 16px;
 }
-.own-desktop .overflow-hidden {
+:is(.own-desktop, .own-drag-layer) .overflow-hidden {
   overflow: hidden;
 }
-.own-desktop .cursor-pointer {
+:is(.own-desktop, .own-drag-layer) .cursor-pointer {
   cursor: pointer;
 }
-.own-desktop .select-none {
+:is(.own-desktop, .own-drag-layer) .select-none {
   user-select: none;
 }
-.own-desktop .z-10 {
+:is(.own-desktop, .own-drag-layer) .z-10 {
   z-index: 10;
 }
-.own-desktop .bg-transparent {
+:is(.own-desktop, .own-drag-layer) .bg-transparent {
   background: transparent;
 }
-.own-desktop .leading-5 {
+:is(.own-desktop, .own-drag-layer) .leading-5 {
   line-height: 20px;
 }
-.own-desktop .opacity-60 {
+:is(.own-desktop, .own-drag-layer) .opacity-60 {
   opacity: 0.6;
 }
-.own-desktop .f12 {
+:is(.own-desktop, .own-drag-layer) .f12 {
   font-size: 12px;
 }
-.own-desktop .f14 {
+:is(.own-desktop, .own-drag-layer) .f14 {
   font-size: 14px;
 }
-.own-desktop .f20 {
+:is(.own-desktop, .own-drag-layer) .f20 {
   font-size: 20px;
 }
-.own-desktop .f22 {
+:is(.own-desktop, .own-drag-layer) .f22 {
   font-size: 22px;
 }
-.own-desktop .ac {
+:is(.own-desktop, .own-drag-layer) .ac {
   text-align: center;
 }
-.own-desktop .d-elip {
+:is(.own-desktop, .own-drag-layer) .d-elip {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.own-desktop .d-flex-center {
+:is(.own-desktop, .own-drag-layer) .d-flex-center {
   display: flex;
   align-items: center;
   justify-content: center;
 }
-.own-desktop .d-scrollbar-hide {
+:is(.own-desktop, .own-drag-layer) .d-scrollbar-hide {
   scrollbar-width: none;
 }
-.own-desktop .el-avatar {
+:is(.own-desktop, .own-drag-layer) .el-avatar {
   width: var(--el-avatar-size, 30px);
   height: var(--el-avatar-size, 30px);
   display: inline-flex;
@@ -263,7 +277,7 @@
   border-radius: 50%;
   background: #ffffff26;
 }
-.own-desktop .el-avatar > img {
+:is(.own-desktop, .own-drag-layer) .el-avatar > img {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -279,22 +293,22 @@
 }
 
 /* 头像区与原版一致：30px 头像 + 4px 间距 + 16px 行高的登录文字，整体 50px。 */
-.own-desktop .app-sidebar-avatar p {
+:is(.own-desktop, .own-drag-layer) .app-sidebar-avatar p {
   margin-top: 4px;
   font-size: 12px;
   line-height: 16px;
 }
 /* 清空按钮占 20px，隐藏时只缩放不塌陷，保证输入框宽度与原版一致。 */
-.own-desktop .se-clear {
+:is(.own-desktop, .own-drag-layer) .se-clear {
   width: 20px;
 }
 /* 头像容器内层去掉行内盒空隙，保证 30px 头像 + 4px + 16px 文字正好 50px。 */
-.own-desktop .app-sidebar-avatar > span {
+:is(.own-desktop, .own-drag-layer) .app-sidebar-avatar > span {
   display: block;
   line-height: 0;
 }
 /* 图标容器内的 svg 与容器同大小：原版由 tailwind 提供该规则。 */
-.own-desktop .d-icon {
+:is(.own-desktop, .own-drag-layer) .d-icon {
   --color: inherit;
   height: 1em;
   width: 1em;
@@ -306,78 +320,78 @@
   color: var(--color);
   font-style: normal;
 }
-.own-desktop .d-icon svg {
+:is(.own-desktop, .own-drag-layer) .d-icon svg {
   width: 1em;
   height: 1em;
 }
 
 /* 原版 Tailwind preflight 的桌面等价范围：输入框不能保留 UA 边框和内边距。 */
-.own-desktop .app-search-box input,
-.own-desktop .app-search-box button,
-.own-desktop .icon-folder-title {
+:is(.own-desktop, .own-drag-layer) .app-search-box input,
+:is(.own-desktop, .own-drag-layer) .app-search-box button,
+:is(.own-desktop, .own-drag-layer) .icon-folder-title {
   margin: 0;
   padding: 0;
   border: 0 solid;
   font-family: inherit;
   font-weight: inherit;
 }
-.own-desktop button:hover {
+:is(.own-desktop, .own-drag-layer) button:hover {
   opacity: 1;
 }
-.own-desktop button:active {
+:is(.own-desktop, .own-drag-layer) button:active {
   transform: none;
 }
-.own-desktop .text-white {
+:is(.own-desktop, .own-drag-layer) .text-white {
   color: #fff;
 }
-.own-desktop .whitespace-nowrap {
+:is(.own-desktop, .own-drag-layer) .whitespace-nowrap {
   white-space: nowrap;
 }
-.own-desktop .overflow-y-auto {
+:is(.own-desktop, .own-drag-layer) .overflow-y-auto {
   overflow-y: auto;
 }
-.own-desktop .app-sidebar-avatar p {
+:is(.own-desktop, .own-drag-layer) .app-sidebar-avatar p {
   opacity: 0.6;
 }
-.own-desktop .app-item.is-dragging {
+:is(.own-desktop, .own-drag-layer) .app-item.is-dragging {
   opacity: 0.35;
 }
-.own-desktop .app-item.is-drop-target > .app-item-icon {
+:is(.own-desktop, .own-drag-layer) .app-item.is-drop-target > .app-item-icon {
   box-shadow: 0 0 0 2px #ffffffcc;
 }
-.own-desktop .contents {
+:is(.own-desktop, .own-drag-layer) .contents {
   display: contents;
 }
-.own-desktop .origin-top {
+:is(.own-desktop, .own-drag-layer) .origin-top {
   transform-origin: top;
 }
-.own-desktop .h-0 {
+:is(.own-desktop, .own-drag-layer) .h-0 {
   height: 0;
 }
-.own-desktop .z-0 {
+:is(.own-desktop, .own-drag-layer) .z-0 {
   z-index: 0;
 }
-.own-desktop .f18 {
+:is(.own-desktop, .own-drag-layer) .f18 {
   font-size: 18px;
 }
-.own-desktop .se-icon {
+:is(.own-desktop, .own-drag-layer) .se-icon {
   width: 20px;
   height: 20px;
 }
 
 /* Element 弹层基础规则只作用在桌面文件夹内，保留原版布局和 1px 边框。 */
-.own-desktop .el-overlay {
+:is(.own-desktop, .own-drag-layer) .el-overlay {
   position: fixed;
   inset: 0;
   overflow: auto;
   background: rgba(0, 0, 0, 0.5);
 }
-.own-desktop .el-overlay-dialog {
+:is(.own-desktop, .own-drag-layer) .el-overlay-dialog {
   position: fixed;
   inset: 0;
   overflow: auto;
 }
-.own-desktop .icon-folder-dialog {
+:is(.own-desktop, .own-drag-layer) .icon-folder-dialog {
   position: relative;
   width: var(--el-dialog-width);
   max-width: 100%;
@@ -389,33 +403,33 @@
     0 12px 32px 4px #0000000a,
     0 8px 20px #00000014;
 }
-.own-desktop .icon-folder-dialog .el-dialog__body {
+:is(.own-desktop, .own-drag-layer) .icon-folder-dialog .el-dialog__body {
   padding: 0;
   color: #606266;
   font-size: 14px;
   --icon-nameColor: #333;
 }
-.own-desktop .icon-folder-dialog .el-dialog__header {
+:is(.own-desktop, .own-drag-layer) .icon-folder-dialog .el-dialog__header {
   padding: 0;
   margin-right: 0;
 }
-.own-desktop .icon-folder-title {
+:is(.own-desktop, .own-drag-layer) .icon-folder-title {
   height: 46px;
   font-size: 24px;
   line-height: 32px;
   border-radius: 12px;
   outline: none;
 }
-.own-desktop .icon-folder-dialog .p-4 {
+:is(.own-desktop, .own-drag-layer) .icon-folder-dialog .p-4 {
   padding: 16px;
 }
-.own-desktop .icon-folder-dialog .max-h-\[60vh\] {
+:is(.own-desktop, .own-drag-layer) .icon-folder-dialog .max-h-\[60vh\] {
   max-height: 60vh;
 }
-.own-desktop .icon-folder-dialog .overflow-auto {
+:is(.own-desktop, .own-drag-layer) .icon-folder-dialog .overflow-auto {
   overflow: auto;
 }
-.own-desktop .icon-folder-dialog .app-grid {
+:is(.own-desktop, .own-drag-layer) .icon-folder-dialog .app-grid {
   padding-left: 20px;
   padding-right: 20px;
 }
@@ -427,36 +441,36 @@
     --time-fontWeight: 300 !important;
     --search-height: 44px !important;
   }
-  .own-desktop .app-header {
+  :is(.own-desktop, .own-drag-layer) .app-header {
     height: 40px !important;
   }
-  .own-desktop .app-search-box {
+  :is(.own-desktop, .own-drag-layer) .app-search-box {
     padding: 0 26px !important;
     margin-top: 16px !important;
     margin-bottom: 16px !important;
   }
-  .own-desktop .app-search-box .se-dropdown {
+  :is(.own-desktop, .own-drag-layer) .app-search-box .se-dropdown {
     padding: 0 26px !important;
   }
-  .own-desktop .app-search-box .se-engines .se-engine {
+  :is(.own-desktop, .own-drag-layer) .app-search-box .se-engines .se-engine {
     width: 50px !important;
   }
-  .own-desktop .app-grid {
+  :is(.own-desktop, .own-drag-layer) .app-grid {
     padding-top: 4px !important;
   }
-  .own-desktop .app-sidebar {
+  :is(.own-desktop, .own-drag-layer) .app-sidebar {
     width: 40px !important;
   }
-  .own-desktop .app-sidebar-body {
+  :is(.own-desktop, .own-drag-layer) .app-sidebar-body {
     font-size: 11px !important;
   }
-  .own-desktop .app-icon-grid {
+  :is(.own-desktop, .own-drag-layer) .app-icon-grid {
     padding: 0 5px !important;
   }
-  .own-desktop .app-date {
+  :is(.own-desktop, .own-drag-layer) .app-date {
     font-size: 14px !important;
   }
-  .own-desktop .el-dialog {
+  :is(.own-desktop, .own-drag-layer) .el-dialog {
     --el-dialog-width: 100% !important;
   }
 }
@@ -483,4 +497,219 @@
 }
 .app-item-folder.xtab-folder-preview.is-compact > li .app-item-folder-section {
   border-radius: calc(var(--icon-radius) / 4);
+}
+
+/* 搜索引擎弹层的原版工具类仅落在弹层内，避免污染宿主。 */
+.own-desktop .s-e-dialog h2,
+.own-desktop .s-e-dialog h3 {
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
+}
+.own-desktop .s-e-dialog .grid {
+  display: grid;
+}
+.own-desktop .s-e-dialog .grid-cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.own-desktop .s-e-dialog .gap-4 {
+  gap: 16px;
+}
+.own-desktop .s-e-dialog .mt-1 {
+  margin-top: 4px;
+}
+.own-desktop .s-e-dialog .mt-2 {
+  margin-top: 8px;
+}
+.own-desktop .s-e-dialog .my-2 {
+  margin-top: 8px;
+  margin-bottom: 8px;
+}
+.own-desktop .s-e-dialog .px-2 {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+.own-desktop .s-e-dialog .px-3 {
+  padding-left: 12px;
+  padding-right: 12px;
+}
+.own-desktop .s-e-dialog .py-5 {
+  padding-top: 20px;
+  padding-bottom: 20px;
+}
+.own-desktop .s-e-dialog .p-4 {
+  padding: 16px;
+}
+.own-desktop .s-e-dialog .rounded-2xl {
+  border-radius: 16px;
+}
+.own-desktop .s-e-dialog .rounded-full {
+  border-radius: 9999px;
+}
+.own-desktop .s-e-dialog .box-content {
+  box-sizing: content-box;
+}
+.own-desktop .s-e-dialog .size-8 {
+  width: 32px;
+  height: 32px;
+}
+.own-desktop .s-e-dialog .size-7 {
+  width: 28px;
+  height: 28px;
+}
+.own-desktop .s-e-dialog .size-5 {
+  width: 20px;
+  height: 20px;
+}
+.own-desktop .s-e-dialog .mr-4 {
+  margin-right: 16px;
+}
+.own-desktop .s-e-dialog .mr-2 {
+  margin-right: 8px;
+}
+.own-desktop .s-e-dialog .shrink-0 {
+  flex-shrink: 0;
+}
+.own-desktop .s-e-dialog .block {
+  display: block;
+}
+.own-desktop .s-e-dialog .text-sm {
+  font-size: 14px;
+  line-height: 20px;
+}
+.own-desktop .s-e-dialog .font-bold {
+  font-weight: 700;
+}
+.own-desktop .s-e-dialog .opacity-70 {
+  opacity: 0.7;
+}
+.own-desktop .s-e-dialog .overflow-x-hidden {
+  overflow-x: hidden;
+}
+.own-desktop .s-e-dialog .overflow-auto {
+  overflow: auto;
+}
+.own-desktop .s-e-dialog .d-label {
+  color: var(--d-label);
+}
+.own-desktop .s-e-dialog .d-label-2 {
+  color: var(--d-label-2);
+}
+.own-desktop .s-e-dialog img,
+.own-desktop .s-e-dialog svg {
+  display: block;
+  vertical-align: middle;
+}
+.own-desktop .s-e-dialog button,
+.own-desktop .s-e-dialog input {
+  font: inherit;
+  margin: 0;
+}
+.own-desktop .s-e-dialog .el-input__inner {
+  border: 0;
+  padding: 0;
+  outline: none;
+  background: transparent;
+}
+.own-desktop .s-e-dialog .el-dialog__headerbtn {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.own-desktop .s-e-dialog .flex-1 {
+  flex: 1 1 0%;
+}
+.own-desktop .s-e-dialog .d-flex-y {
+  display: flex;
+  align-items: center;
+}
+
+.own-desktop .s-e-dialog {
+  border: 1px solid rgba(0, 0, 0, 0.13);
+  border-radius: 20px;
+  box-shadow:
+    0 12px 32px 4px #0000000a,
+    0 8px 20px #00000014;
+  --el-font-weight-primary: 500;
+  --el-color-primary: #1890ff;
+  --el-font-line-height-primary: 24px;
+  --el-border-radius-base: 12px;
+}
+.own-desktop .s-e-dialog .d-label {
+  color: var(--d-main);
+}
+.own-desktop .s-e-dialog h3.f14 {
+  font-size: 14px;
+}
+.own-desktop .s-e-dialog .group:hover .group-hover\:scale-110 {
+  transform: scale(1.1);
+}
+
+.own-desktop .s-e-dialog {
+  --el-text-color-placeholder: #a8abb2;
+  --el-color-info: #909399;
+  --el-input-height: 24px;
+}
+.own-desktop .s-e-dialog .el-input {
+  line-height: 24px;
+}
+
+/* 全局搜索沿用原版工具类，局部 reset 防止宿主 h2/input 的默认样式改变尺寸。 */
+.own-desktop .home-menu-item .d-flex {
+  display: flex;
+}
+.own-desktop .global-search-model h2 {
+  font: inherit;
+  margin: 10px 0 0;
+}
+.own-desktop .global-search-model input {
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  outline: none;
+  font-family: inherit;
+}
+.own-desktop .global-search-model .text-xl {
+  font-size: 20px;
+  line-height: 28px;
+}
+.own-desktop .global-search-model .mr-2 {
+  margin-right: 8px;
+}
+.own-desktop .global-search-model .mr-3 {
+  margin-right: 12px;
+}
+.own-desktop .global-search-model .mr10 {
+  margin-right: 10px;
+}
+.own-desktop .global-search-model .mb-2 {
+  margin-bottom: 8px;
+}
+.own-desktop .global-search-model .px-4 {
+  padding-left: 16px;
+  padding-right: 16px;
+}
+.own-desktop .global-search-model .py-3 {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+.own-desktop .global-search-model .flex-1 {
+  flex: 1 1 0%;
+}
+.own-desktop .global-search-model .p-1 {
+  padding: 4px;
+}
+.own-desktop .global-search-model .box-content {
+  box-sizing: content-box;
+}
+.own-desktop .global-search-model .rounded-full {
+  border-radius: 9999px;
+}
+.own-desktop .global-search-model .bg-\[rgba\(255\,255\,255\,\.1\)\] {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+.own-desktop .global-search-model .hover\:bg-\[rgba\(255\,255\,255\,\.2\)\]:hover {
+  background-color: rgba(255, 255, 255, 0.2);
 }
