@@ -74,6 +74,7 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
     error.value?h('div',{class:'xtab-script-error',role:'alert'},[h('strong',null,'脚本运行出错'),h('span',null,error.value),h('button',{type:'button',onClick:()=>error.value=''},'关闭提示')]):null,
    ]),
  ]);
- // 使用渲染器的离场钩子延迟真实 DOM 移除，组件清理期间保留沙箱文档。
- node.transition={persisted:false,beforeEnter(){},enter(){},leave:(_element,remove)=>{void stop().finally(remove);}};return node;};
+ // Vue 透传属性会克隆 transition；每次克隆都保留同一宿主的清理等待。
+ function leaveHooks(){return{persisted:false,beforeEnter(){},enter(){},leave:(_element,remove)=>{void stop().finally(remove);},clone:leaveHooks};}
+ node.transition=leaveHooks();return node;};
 }};

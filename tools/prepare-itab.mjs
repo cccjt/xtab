@@ -288,6 +288,7 @@ for (const name of [
   'script-model.js',
   'script-debug.js',
   'script-widget.js',
+  'widget-error-boundary.js',
   'script-host.js',
   'script-scheduler.js',
   'add-dialog.js',
@@ -449,4 +450,5 @@ await patchPicsumGallery(target)
 
 // 所有改写完成后再统一加版本查询，确保固定文件名的分块不会命中旧缓存。
 await (await import('./patch-add-menu.mjs')).patchAddMenu(target)
+await (await import('./patch-widget-errors.mjs')).patchWidgetErrors(target)
 await versionItabAssets(target, Date.now().toString(36))

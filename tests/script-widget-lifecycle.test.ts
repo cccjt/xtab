@@ -81,6 +81,27 @@ it('真实 Vue 调用约定下挂载预览并提供调试接口', () => {
   expect(w.exposed.changeView).toBeTypeOf('function')
   expect(w.exposed.stop).toBeTypeOf('function')
 })
+it('桌面实际 Vue 克隆脚本根节点时保留独立离场钩子和清理等待', async () => {
+  // 使用扩展交付的 Vue，覆盖透传属性导致 cloneVNode 克隆 transition 的真实路径。
+  const context = vm.createContext({ console })
+  const vendor = fs.readFileSync('public/itab/chunks/vendor-vue-QiEyXJYV.js', 'utf8')
+  vm.runInContext(vendor.slice(0, vendor.lastIndexOf('export{')) + ';globalThis.api={cloneVNode:ao,h:lo};', context)
+  const w = widget(),
+    node = context.api.h('section')
+  node.transition = w.tree.transition
+  const cloned = context.api.cloneVNode(node, { class: 'desktop-card' }, false, true)
+  expect(cloned.transition).not.toBe(node.transition)
+  expect(() => context.api.cloneVNode(cloned, null, false, true)).not.toThrow()
+  let removed = false
+  cloned.transition.leave({}, () => {
+    removed = true
+  })
+  await Promise.resolve()
+  expect(removed).toBe(false)
+  w.reply()
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(removed).toBe(true)
+})
 it('清理等待期间的旧 iframe load 不创建新宿主', async () => {
   const w = widget(),
     pending = w.restart()
