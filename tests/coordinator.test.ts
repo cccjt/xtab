@@ -72,6 +72,85 @@ function session() {
   fixtures.store.set('session', { token: 'test-only', profile: { userId: '42', nickname: '测试用户' } })
 }
 describe('后台协调器', () => {
+  // 天气刷新与配置改回原样都没有待上传配置，云端新版应直接接管。
+  it.each(['weather', 'city', 'revert'])('%s 后没有实际配置修改时自动应用云端新版', async (kind) => {
+    session()
+    const snapshot = createDesktop()
+    snapshot.storage.weather = { location: { id: 'cd', coords: '104,30' }, now: { tmp: 15 }, fetchedAt: 1 }
+    fixtures.store.set('guest', { snapshot, version: 1, baseRevision: 1, dirty: false })
+    const { dispatch } = await import('../src/coordinator')
+    const changed = structuredClone(snapshot)
+    if (kind === 'weather')
+      changed.storage.weather = {
+        location: { id: 'cd', coords: '104,30' },
+        manualLocation: { id: 'cd', coords: '104,30' },
+        autoLocate: false,
+        now: { tmp: 20 },
+        fetchedAt: 2,
+        locationError: '',
+        recentCities: [],
+      }
+    else if (kind === 'city') {
+      changed.storage.weather = { location: { id: 'bj', coords: '116,39' }, autoLocate: false }
+      changed.storage['weather-list'] = [{ location: { id: 'bj' } }]
+      changed.storage['weather-default-city'] = { location: { id: 'bj' } }
+      changed.storage['itab-city'] = 'bj'
+    } else changed.navConfig[0].name = '临时修改'
+    const saved = await dispatch({ type: 'save', key: 'user:42', version: 1, desktop: changed })
+    if (kind === 'revert') await dispatch({ type: 'save', key: 'user:42', version: saved.document.version, desktop: snapshot })
+    // 重启协调器，验证基线确实落盘，不能只依赖当前页面内存。
+    vi.resetModules()
+    const restarted = await import('../src/coordinator')
+    const cloud = structuredClone(snapshot)
+    cloud.navConfig[0].name = '另一设备的新配置'
+    fixtures.api.mockResolvedValue({ revision: 2, schemaVersion: 2, snapshot: cloud })
+    const result = await restarted.dispatch({ type: 'sync' })
+    expect(result.document.snapshot.navConfig[0].name).toBe('另一设备的新配置')
+    expect(result.document.dirty).toBe(false)
+    expect(result.document.conflict).toBeUndefined()
+    expect(fixtures.api.mock.calls.every((call) => call[2] === undefined)).toBe(true)
+  })
+  // 旧版误标或上传回执丢失后，两端配置相同就应自动确认同步。
+  it('云端新版与本地配置相同，仅天气缓存不同不再报冲突', async () => {
+    session()
+    const snapshot = createDesktop()
+    snapshot.storage.weather = { location: { id: 'cd', coords: '104,30' }, now: { tmp: 15 } }
+    const cloud = structuredClone(snapshot)
+    cloud.storage.weather = { location: { id: 'cd', coords: '104,30' }, now: { tmp: 20 } }
+    fixtures.store.set('guest', { snapshot, version: 1, baseRevision: 1, dirty: true })
+    fixtures.api.mockResolvedValue({ revision: 2, schemaVersion: 2, snapshot: cloud })
+    const { dispatch } = await import('../src/coordinator')
+    const result = await dispatch({ type: 'sync' })
+    expect(result.document.conflict).toBeUndefined()
+    expect(result.document.dirty).toBe(false)
+    expect(result.document.baseRevision).toBe(2)
+    expect(fixtures.api).toHaveBeenCalledTimes(1)
+  })
+  // 真正的布局编辑仍然受保护，不能被排除天气状态的规则吞掉。
+  it('本地修改桌面分组遇到云端新版仍提示真实冲突', async () => {
+    session()
+    const snapshot = createDesktop()
+    snapshot.storage.weather = { location: { id: 'cd', coords: '104,30' }, now: { tmp: 15 } }
+    fixtures.store.set('guest', { snapshot, version: 1, baseRevision: 1, dirty: false })
+    const changed = structuredClone(snapshot)
+    changed.storage.weather = {
+      location: { id: 'bj', coords: '116,39' },
+      manualLocation: { id: 'bj', coords: '116,39' },
+      autoLocate: false,
+    }
+    changed.navConfig[0].name = '本地修改'
+    const { dispatch } = await import('../src/coordinator')
+    await dispatch({ type: 'save', key: 'user:42', version: 1, desktop: changed })
+    const cloud = structuredClone(snapshot)
+    cloud.navConfig[0].name = '云端修改'
+    fixtures.api.mockResolvedValue({ revision: 2, schemaVersion: 2, snapshot: cloud })
+    const result = await dispatch({ type: 'sync' })
+    expect(result.document.conflict?.revision).toBe(2)
+    expect(result.document.snapshot.storage.weather).toEqual(changed.storage.weather)
+    expect(result.document.snapshot.navConfig[0].name).toBe('本地修改')
+    expect(result.document.dirty).toBe(true)
+    expect(fixtures.api).toHaveBeenCalledTimes(1)
+  })
   it.each(['desktop', 'notes'])('云端 %s 实际更新本地后记录提示标记，无变化同步不重复记录', async (kind) => {
     session()
     const snapshot = createDesktop(),
@@ -242,6 +321,8 @@ describe('后台协调器', () => {
     expect(fixtures.api).not.toHaveBeenCalled()
     await dispatch({ type: 'load', startup: true })
     await vi.advanceTimersByTimeAsync(3000)
+    // 定时器只启动同步；排队读取等待摘要计算及持久化完成。
+    await dispatch({ type: 'load' })
     expect(fixtures.api).toHaveBeenCalled()
   })
   it('缺少初始化缓存也等桌面显示后才请求配置', async () => {
@@ -345,6 +426,7 @@ describe('后台协调器', () => {
       .mockResolvedValueOnce({ revision: 2, schemaVersion: 2, snapshot: createDesktop() })
     await dispatch({ type: 'load', startup: true })
     await vi.advanceTimersByTimeAsync(3000)
+    await dispatch({ type: 'load' })
     expect((fixtures.store.get('guest') as { dirty: boolean }).dirty).toBe(false)
   })
   it('未确认保存记录恢复幂等且不覆盖其他标签页的新版本', async () => {
@@ -405,6 +487,7 @@ describe('后台协调器', () => {
       .mockResolvedValueOnce({ revision: 3, schemaVersion: 2, snapshot: null, unchanged: true, md5 })
       .mockResolvedValueOnce({ revision: 4, schemaVersion: 2, snapshot: desktop, md5: 'b'.repeat(32) })
     await vi.advanceTimersByTimeAsync(3000)
+    await dispatch({ type: 'load' })
     expect((fixtures.store.get('guest') as { cloudMd5: string }).cloudMd5).toBe('b'.repeat(32))
     expect(fixtures.api.mock.calls[2][2].snapshot).toEqual(withoutNotes(desktop))
   })

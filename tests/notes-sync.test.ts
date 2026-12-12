@@ -3,12 +3,22 @@ import { createDesktop } from '../src/native-model'
 import type { LocalDocument } from '../src/sync'
 const mocks = vi.hoisted(() => ({ api: vi.fn() }))
 vi.mock('../src/auth', async (original) => ({ ...(await original<object>()), api: mocks.api }))
-import { syncNotes, withoutNotes, notesChanged } from '../src/notes-sync'
+import { syncNotes, withoutNotes, notesChanged, desktopChanged, markChanges } from '../src/notes-sync'
 beforeEach(() => {
   mocks.api.mockReset()
 })
 const note = (content = '正文') => ({ id: 'n1', title: '标题', content, fixed: true, ct: 1, ut: 2 })
 const doc = (): LocalDocument => ({ snapshot: { ...createDesktop(), notes: [note()] }, version: 1, baseRevision: 1, dirty: false })
+// 天气状态仍须落盘供下次打开使用，但不能因此产生配置冲突。
+it('天气选城允许本地保存但不标记配置待上传', async () => {
+  const d = doc()
+  const next = structuredClone(d.snapshot)
+  next.storage.weather = { location: { id: 'bj', coords: '116,39' } }
+  expect(desktopChanged(d.snapshot, next)).toBe(true)
+  await markChanges(d, next)
+  expect(d.dirty).toBe(false)
+  expect(d.notesSync?.dirty).not.toBe(true)
+})
 it('桌面上传剥离正文与旧摘要，本地备份保持完整', () => {
   const d = doc()
   d.snapshot.storage['db:notes'] = [note()]

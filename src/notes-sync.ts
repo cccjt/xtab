@@ -62,23 +62,36 @@ export function withoutNotes(snapshot: Desktop): Desktop {
 export function notesChanged(before: Desktop, after: Desktop): boolean {
   return stable(noteRows(before)) !== stable(noteRows(after))
 }
-/** 运行时初始化标记不属于布局编辑；保留其本地值，但不触发云冲突或骨架上传。 */
-function layoutContent(snapshot: Desktop): Desktop {
+/** 本地保存忽略初始化标记，但保留天气状态，避免选城后重新打开丢失。 */
+function localContent(snapshot: Desktop): Desktop {
   const value = withoutNotes(snapshot)
   for (const key of ['notesEnableV2', 'isNotesInited', 'showAddIconFlag']) delete value.storage[key]
   return value
 }
-/** 判断真实桌面编辑，供宿主跳过初始化自动捕获，并识别旧的无编辑恢复记录。 */
+/** 天气数据（包括手动选城）不属于配置编辑，不触发云冲突或骨架上传。 */
+function layoutContent(snapshot: Desktop): Desktop {
+  const value = localContent(snapshot)
+  for (const key of ['weather', 'weather-list', 'weather-default-city', 'itab-city']) delete value.storage[key]
+  return value
+}
+/** 配置摘要沿用实际编辑判断，跨重启识别改回原样的配置，只存摘要不复制整份桌面。 */
+export async function layoutFingerprint(snapshot: Desktop): Promise<string> {
+  return fingerprint(layoutContent(snapshot))
+}
+/** 判断需要本地保存的变化；云同步是否待上传由配置基线单独判断。 */
 export function desktopChanged(before: Desktop, after: Desktop): boolean {
-  return notesChanged(before, after) || stable(layoutContent(before)) !== stable(layoutContent(after))
+  return notesChanged(before, after) || stable(localContent(before)) !== stable(localContent(after))
 }
 /** 所有修改入口使用同一规则，备忘录编辑不把桌面布局标记为待上传。 */
-export function markChanges(document: LocalDocument, next: Desktop): void {
+export async function markChanges(document: LocalDocument, next: Desktop): Promise<void> {
   if (notesChanged(document.snapshot, next)) {
     document.notesSync ??= { initialized: false, baseRevision: 0, dirty: false }
     document.notesSync.dirty = true
   }
-  if (stable(layoutContent(document.snapshot)) !== stable(layoutContent(next))) document.dirty = true
+  // 旧文档只有明确无修改时才能建立基线，不能把未知的待上传编辑当作已同步。
+  if (!document.dirty && !document.syncedLayoutFingerprint) document.syncedLayoutFingerprint = await layoutFingerprint(document.snapshot)
+  if (document.syncedLayoutFingerprint) document.dirty = (await layoutFingerprint(next)) !== document.syncedLayoutFingerprint
+  else if (stable(layoutContent(document.snapshot)) !== stable(layoutContent(next))) document.dirty = true
 }
 /** 校验独立响应，禁止把异常空正文或旧版错误响应当作迁移成功。 */
 function valid(value: NotesRemote, state: NotesSync): NotesRemote {

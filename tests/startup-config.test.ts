@@ -178,6 +178,8 @@ it('流程要求：已登录且无本地配置时应应用已有用户配置，�
   await dispatch({ type: 'save', key: local.key, version: local.document.version, desktop: runtimeSnapshot(local.document.snapshot) })
   await dispatch({ type: 'load', startup: true })
   await vi.advanceTimersByTimeAsync(3500)
+  // 等待后台同步完成后再验证本地缓存，摘要计算不由假计时器驱动。
+  await dispatch({ type: 'load' })
   const result = await dispatch({ type: 'load', localOnly: true })
   expect(result.document.snapshot.navConfig[0].name).toBe('用户自己的云端配置')
   expect(result.document.conflict).toBeUndefined()
@@ -198,6 +200,7 @@ it('流程要求：默认配置请求未完成时不能把空骨架上传作为�
   await dispatch({ type: 'save', key: local.key, version: local.document.version, desktop: runtimeSnapshot(local.document.snapshot) })
   await dispatch({ type: 'load', startup: true })
   await vi.advanceTimersByTimeAsync(3500)
+  await dispatch({ type: 'load' })
   const uploads = fixture.api.mock.calls.filter(([path, _token, body]) => path === '/xtab/desktop' && body)
   expect(uploads).toHaveLength(0)
 })

@@ -15,7 +15,7 @@ import { readStore, writeStore, removeStore, withStoreLock } from './storage'
 import { api, ApiError, sendSms, login, avatarOf, type Session, type Profile } from './auth'
 import { browserSessionEnabled, checkBrowserSession, connectBrowserSession, endBrowserSession } from './browser-session'
 import { decideSync, type LocalDocument, type Remote } from './sync'
-import { syncNotes, withoutNotes, noteRows, markChanges, stable, desktopChanged } from './notes-sync'
+import { syncNotes, withoutNotes, noteRows, markChanges, stable, desktopChanged, layoutFingerprint } from './notes-sync'
 export interface ViewState {
   key: string
   document: LocalDocument
@@ -186,6 +186,7 @@ async function activateSession(session: Session): Promise<Awaited<ReturnType<typ
   ctx.document.baseRevision = 0
   ctx.document.loginSyncPending = true
   delete ctx.document.cloudMd5
+  delete ctx.document.syncedLayoutFingerprint
   delete ctx.document.conflict
   delete ctx.document.error
   delete ctx.document.notesSync
@@ -315,6 +316,8 @@ async function applyInit(ctx: ViewState & { session?: Session }, config: InitCon
     ctx.document.snapshot = validateDesktop(normalized.desktop)
     ctx.document.version++
     ctx.document.dirty = false
+    // 默认配置替换骨架后同步更新本地基线，不能把初始化本身当作编辑。
+    ctx.document.syncedLayoutFingerprint = await layoutFingerprint(ctx.document.snapshot)
     ctx.document.localSavedAt = new Date().toISOString()
     delete ctx.document.seed
     await persist(ctx)
@@ -344,10 +347,21 @@ async function synchronize(ctx: Awaited<ReturnType<typeof context>>, choice?: 'l
     notesAttempted = true
     await syncNotes(d, ctx.session.token, remote.snapshot ? noteRows(remote.snapshot) : [], notesChoice, login && !emptyCloud)
     await persist(ctx)
+    // dirty 只作兼容标记；有基线时按当前配置复核，撤销编辑后自动接受云端新版。
+    const currentFingerprint = await layoutFingerprint(d.snapshot)
+    if (d.syncedLayoutFingerprint) d.dirty = currentFingerprint !== d.syncedLayoutFingerprint
     let action: 'push' | 'pull' | 'conflict' | 'idle'
     if (login) action = emptyCloud ? (d.dirty ? 'push' : 'idle') : 'pull'
     else if (remote.revision === 0 && d.baseRevision === 0) action = d.dirty ? 'push' : 'idle'
     else action = decideSync(d, remote.revision)
+    // 旧版误标或上传回执丢失：配置内容相同可直接确认新版，云端回退仍保留保护。
+    if (
+      action === 'conflict' &&
+      remote.revision > d.baseRevision &&
+      remote.snapshot &&
+      (await layoutFingerprint(remote.snapshot)) === currentFingerprint
+    )
+      action = 'pull'
     if (desktopChoice) {
       d.backup = validateDesktop(d.snapshot)
       if (desktopChoice === 'cloud' && !remote.snapshot) throw Error('云端尚无桌面，不能替换本地数据')
@@ -389,6 +403,7 @@ async function synchronize(ctx: Awaited<ReturnType<typeof context>>, choice?: 'l
       delete d.conflict
       d.lastSynced = new Date().toISOString()
     }
+    if (action !== 'conflict') d.syncedLayoutFingerprint = await layoutFingerprint(d.snapshot)
     if (!d.notesSync?.error) delete d.loginSyncPending
     // 清除旧桌面正文只在独立存储确认后安排，使用当前版本 CAS，不能提前删除旧云端副本。
     if (
@@ -499,7 +514,7 @@ async function handle(m: Message): Promise<ViewState> {
       return persist(ctx)
     }
     ctx.document.backup = validateDesktop(ctx.document.snapshot)
-    markChanges(ctx.document, next)
+    await markChanges(ctx.document, next)
     ctx.document.snapshot = next
     ctx.document.version++
     if (ctx.document.dirty || ctx.document.notesSync?.dirty) delete ctx.document.seed
@@ -514,7 +529,7 @@ async function handle(m: Message): Promise<ViewState> {
     const next = validateDesktop(m.desktop)
     // 显式导入携带已汇入脚本独立本地数据的恢复副本，仍执行完整桌面校验。
     if (m.type === 'import') ctx.document.backup = validateDesktop(m.backup ?? ctx.document.snapshot)
-    markChanges(ctx.document, next)
+    await markChanges(ctx.document, next)
     ctx.document.snapshot = next
     ctx.document.version++
     if (m.type === 'import' || ctx.document.dirty || ctx.document.notesSync?.dirty) delete ctx.document.seed
