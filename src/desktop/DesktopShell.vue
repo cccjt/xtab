@@ -18,8 +18,12 @@ import DesktopLocalSearch from './DesktopLocalSearch.vue'
 import DesktopSettings from './DesktopSettings.vue'
 import DesktopWallpaperPicker from './DesktopWallpaperPicker.vue'
 import DesktopAddDialog from './DesktopAddDialog.vue'
+import DesktopGuide from './DesktopGuide.vue'
+import DesktopLayoutTips from './DesktopLayoutTips.vue'
 import WallpaperSwitch from './wallpaper-switch.vue'
 import WallpaperRotation from './wallpaper-rotation.vue'
+import { createWallpaperRecovery } from './wallpaper-recovery'
+import type { WallpaperColors, WallpaperFailure, WallpaperSwitchEnd } from './wallpaper-lifecycle'
 import { Sortable } from './sortable.js'
 import { THEME_VARIABLES } from './theme-variables'
 import { scriptNetwork } from '../script-network'
@@ -28,6 +32,7 @@ import { folderDialogLayout, singleRowMetrics } from '../../native/icon-size.js'
 import { GridDraggable, gridDraggableState, cancelGridDrag, type DragResult } from './grid-draggable.js'
 import { GridStore } from './grid-store.js'
 import { applyDrag, canMergeDrag, writePosition, setAutoSort } from './drag-model'
+import { entrySizeRange, resizeDesktopEntry } from './resize-model'
 import { installDesktopSelection } from './selection.js'
 import {
   activeGroupId,
@@ -53,6 +58,7 @@ import {
   lunarText,
   placeEntries,
   readEntry,
+  assetPath,
   searchConfig,
   searchUrl,
   wallpaperMask,
@@ -72,13 +78,21 @@ const props = defineProps<{
   service?: (name: string, params: Record<string, any>) => Promise<any>
   namespace?: string
 }>()
-const emit = defineEmits<{ change: [snapshot: Desktop]; accountMount: [target: HTMLElement | null]; backup: []; history: []; shareConsumed: [] }>()
+const emit = defineEmits<{
+  change: [snapshot: Desktop]
+  accountMount: [target: HTMLElement | null]
+  backup: []
+  history: []
+  shareConsumed: []
+}>()
 const settingsOpen = ref(false),
   settingsTab = ref('account'),
   wallpaperOpen = ref(false),
   componentsOpen = ref(false),
   componentShare = ref(''),
   componentEditing = shallowRef<Record<string, Json>>(),
+  guideOpen = ref(false),
+  layoutTipsOpen = ref(false),
   localSearchOpen = ref(false)
 /** 宿主和桌面入口共用弹层状态，不能依赖缺席的参考 iframe 消息。 */
 function openSettings(tab = 'account') {
@@ -92,7 +106,13 @@ function openComponents(share = '') {
   componentsOpen.value = true
   menu.value = undefined
 }
-defineExpose({ openSettings, openComponents })
+/** 关闭商城时同时清理本次分享和编辑目标。 */
+function closeComponents() {
+  componentsOpen.value = false
+  componentShare.value = ''
+  componentEditing.value = undefined
+}
+defineExpose({ openSettings, openComponents, getItemRect })
 
 /**
  * 本地编辑副本：修改后立即渲染并交给宿主保存，宿主校验回来的快照再覆盖本地，
@@ -107,6 +127,7 @@ watch(
 )
 
 const groups = computed<DesktopGroup[]>(() => desktopGroups(local.value))
+const viewMode = computed(() => (local.value.baseConfig.layout as Record<string, Json> | undefined)?.view || 'widget')
 const activeGroup = ref(activeGroupId(props.desktop) || desktopGroups(props.desktop)[0]?.id || '')
 const now = ref(new Date())
 const searchHistory = useSearchHistory(computed(() => (local.value.baseConfig.search as Record<string, Json>)?.history === true))
@@ -156,6 +177,39 @@ function folderItemStyle(entry: DesktopEntry) {
 const viewportWidth = ref(typeof window === 'undefined' ? 1440 : window.innerWidth)
 const dragId = ref('')
 const desktopRoot = ref<HTMLElement>()
+const mainElement = ref<HTMLElement>()
+let restoreRoot: (() => void) | undefined
+/** 外壳使用 Vue 挂载容器本身，侧栏与主内容不再多包两层节点。 */
+onMounted(() => {
+  const root = mainElement.value?.parentElement
+  if (!root) return
+  desktopRoot.value = root
+  const previousClass = root.getAttribute('class')
+  const previousStyle = root.getAttribute('style')
+  const previousInert = root.inert
+  root.classList.add('own-desktop', 'native-own-host')
+  const stop = watch(
+    [rootStyle, () => theme.value.mode, () => props.blocked],
+    () => {
+      root.classList.toggle('dark', theme.value.mode === 'dark')
+      root.classList.toggle('light', theme.value.mode === 'light')
+      // 片段根节点的弹层也是兄弟节点；保存/导入期间统一阻止键盘与鼠标输入。
+      root.inert = !!props.blocked
+      for (const [key, value] of Object.entries(rootStyle.value)) root.style.setProperty(key, value)
+    },
+    { immediate: true, flush: 'sync' },
+  )
+  restoreRoot = () => {
+    stop()
+    if (previousClass === null) root.removeAttribute('class')
+    else root.setAttribute('class', previousClass)
+    if (previousStyle === null) root.removeAttribute('style')
+    else root.setAttribute('style', previousStyle)
+    root.inert = previousInert
+    desktopRoot.value = undefined
+  }
+})
+onBeforeUnmount(() => restoreRoot?.())
 const dragInstances = new Map<HTMLElement, GridDraggable>()
 let navDraggable: GridDraggable | undefined
 let navDragging = false
@@ -188,11 +242,65 @@ onBeforeUnmount(() => {
 })
 
 const clock = computed(() => clockConfig(local.value))
-const parts = computed(() => clockParts(now.value, clock.value.hour24, clock.value.second))
+// 原版秒数持续更新，由 CSS 变量隐藏；指定字体使用基线对齐修正。
+const parts = computed(() => clockParts(now.value, clock.value.hour24, true))
+const clockFontAlign = computed(() => ['BungeeHairline', 'inherit', 'Silkscreen', 'Merriweather', 'SFUI'].includes(clock.value.font))
 const search = computed(() => searchConfig(local.value))
 const engines = computed(() => search.value.engines)
 const activeEngine = ref('')
 const wallpaper = computed(() => wallpaperSource(local.value))
+const wallpaperColors = ref<WallpaperColors>(readWallpaperColors())
+const wallpaperRecovery = createWallpaperRecovery({
+  desktop: () => local.value,
+  commit: acceptSnapshot,
+  blocked: () => !!props.blocked,
+  namespace: () => props.namespace || '',
+  defaults: () => props.defaults,
+})
+watch(
+  () => {
+    const wall = local.value.baseConfig.wallpaper as Record<string, Json> | undefined
+    return [wall?.src, wall?.type, wall?.thumb, props.blocked, props.namespace]
+  },
+  wallpaperRecovery.changed,
+  { flush: 'sync' },
+)
+onBeforeUnmount(wallpaperRecovery.dispose)
+/** 初始配色沿用原版 sidebarColor，图片首次显示不覆盖此值。 */
+function readWallpaperColors(): WallpaperColors {
+  try {
+    const color = JSON.parse(localStorage.getItem('sidebarColor') || 'null')
+    if (typeof color?.bg === 'string' && typeof color?.text === 'string') return { bg: color.bg, text: color.text }
+  } catch {
+    /* 存储不可用或损坏时沿用默认配色。 */
+  }
+  return { bg: '0, 0, 0', text: '#fff' }
+}
+/** 当前原版只有纯色切换持久化 sidebarColor；图片配色只更新本页变量。 */
+function applyWallpaperColors(colors: WallpaperColors) {
+  wallpaperColors.value = colors
+  if ((local.value.baseConfig.wallpaper as Record<string, Json>)?.type === 3) {
+    try {
+      localStorage.setItem('sidebarColor', JSON.stringify(colors))
+    } catch {
+      /* 本页样式仍然更新。 */
+    }
+  }
+}
+/** 切换状态由媒体预加载驱动，不能在地址写入后提前显示成功。 */
+function wallpaperSwitchStarted() {
+  desktopMessage.value = { text: '切换中...', type: 'info', duration: 0, close: false, id: Date.now() }
+}
+function wallpaperSwitchEnded(event: WallpaperSwitchEnd) {
+  if (event.status === 'applied') showDesktopMessage('切换成功', 'success')
+  else if (desktopMessage.value?.text === '切换中...') desktopMessage.value = undefined
+}
+/** 失败恢复经过最新快照合并；换设备、导入或用户再选图会取消旧恢复任务。 */
+function wallpaperFailed(failure: WallpaperFailure) {
+  if (props.blocked) return
+  showDesktopMessage(failure.local ? '本地壁纸已失效，正在恢复壁纸' : '壁纸切换失败，正在恢复壁纸', 'warning')
+  void wallpaperRecovery.failed(failure)
+}
 const mask = computed(() => wallpaperMask(local.value))
 const metrics = computed(() => gridMetrics(local.value, viewportWidth.value))
 const noWrap = computed(() => (local.value.baseConfig.icon as Record<string, Json>)?.autoWrap === false)
@@ -260,6 +368,7 @@ watch(engines, syncEngine, { immediate: true })
 
 /** 所有编辑先克隆再改，改完立即通知宿主保存；桌面快照是纯 JSON，用 JSON 深拷贝避开响应式代理。 */
 function commit(mutate: (desktop: Desktop) => void) {
+  if (props.blocked) return
   const next = JSON.parse(JSON.stringify(local.value)) as Desktop
   mutate(next)
   local.value = next
@@ -273,6 +382,50 @@ function commit(mutate: (desktop: Desktop) => void) {
 /** 子弹层返回完整快照，仍经过同一提交入口与文件夹刷新流程。 */
 function acceptSnapshot(snapshot: Desktop) {
   commit((desktop) => Object.assign(desktop, snapshot))
+}
+
+/** 时钟点击切换原版视图；首次提示兼容原版 db: 存储键，存储不可用时仍能切换。 */
+function toggleLayoutView() {
+  if (props.blocked) return
+  cancelDrag()
+  openFolder.value = undefined
+  menu.value = undefined
+  try {
+    const stored = JSON.parse(localStorage.getItem('db:layoutViewNotice') || 'null')
+    const seen = stored?.exp ? (stored.exp >= Date.now() ? stored.data : null) : stored
+    if (!seen) {
+      layoutTipsOpen.value = true
+      localStorage.setItem('db:layoutViewNotice', '1')
+    }
+  } catch {
+    layoutTipsOpen.value = true
+  }
+  commit((desktop) => {
+    const layout = (desktop.baseConfig.layout || {}) as Record<string, Json>
+    desktop.baseConfig.layout = { ...layout, view: layout.view === 'simple' ? 'widget' : 'simple' }
+  })
+}
+
+/** 截图宿主直接调用自有 DOM；切组后等待 Vue 和两帧布局，不再借道 iframe。 */
+async function getItemRect(itemId: string, groupId = '') {
+  if (props.blocked || !itemId || !desktopRoot.value) return { found: false }
+  if (groupId && groups.value.some((group) => group.id === groupId)) switchGroup(groupId)
+  await nextTick()
+  const element = [...(desktopRoot.value?.querySelectorAll<HTMLElement>('.app-item') || [])].find(
+    (node) => node.getAttribute('data-dragid') === itemId,
+  )
+  if (!element) return { found: false }
+  element.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+  // 切组的 transform 过渡尚未结束时矩形仍在移动，截图必须等待该组停稳。
+  await Promise.allSettled((element.closest?.('.app-icon-item')?.getAnimations?.() || []).map((animation) => animation.finished))
+  if (props.blocked || !desktopRoot.value?.contains(element)) return { found: false }
+  const rect = element.getBoundingClientRect()
+  return {
+    found: true,
+    rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+    name: element.querySelector('.app-item-title')?.textContent?.trim() || '',
+  }
 }
 
 /** 切换分组时写入 menuActiveId，刷新后停留在同一分组（与原版一致）。 */
@@ -328,19 +481,24 @@ function searchKeydown(event: KeyboardEvent) {
 /** 图标打开目标网址；文件夹展开浮层，组件卡片暂不响应。 */
 function openEntry(entry: DesktopEntry, event?: MouseEvent) {
   if (props.blocked || gridDraggableState.dragId || Date.now() < suppressOpenUntil) return
-  if (/^xtab:\/\/(?:add|store)(?:[/?#]|$)/.test(entry.url)) return openComponents()
-  if (/^xtab:\/\/setting(?:[/?#]|$)/.test(entry.url)) return openSettings()
-  if (/^(?:chrome|edge):\/\/history/.test(entry.url)) {
-    emit('history')
-    return
-  }
   if (entry.type === 'folder') {
     openFolder.value = entry
     return
   }
-  if (!['icon', 'text'].includes(entry.type) || !entry.url) return
-  // 普通点击、中键和 Ctrl/Command 点击共用原版开页规则。
+  // 鼠标入口统一交给开页分支，避免修饰键路径重复累计次数。
   if (event) return openSearchEntry(findEntry(local.value, entry.id)?.node || entry, event)
+  recordEntryOpen(entry.id)
+  if (/^xtab:\/\/(?:add|store)(?:[/?#]|$)/.test(entry.url)) return openComponents()
+  if (/^xtab:\/\/setting(?:[/?#]|$)/.test(entry.url)) return openSettings()
+  if (/^xtab:\/\/guide(?:[/?#]|$)/.test(entry.url)) {
+    guideOpen.value = true
+    return
+  }
+  if (/^(?:chrome|edge):\/\/history/.test(entry.url)) {
+    emit('history')
+    return
+  }
+  if (!['icon', 'text'].includes(entry.type) || !entry.url) return
   // 浏览器内部页只能通过扩展 tabs API 打开，与原版非 HTTP 分支一致。
   if (!entry.url.includes('http')) {
     if (globalThis.chrome?.tabs?.create) void globalThis.chrome.tabs.create({ url: entry.url })
@@ -348,6 +506,14 @@ function openEntry(entry: DesktopEntry, event?: MouseEvent) {
   }
   if (local.value.baseConfig.open && (local.value.baseConfig.open as Record<string, unknown>).iconBlank === false) location.href = entry.url
   else window.open(entry.url, '_blank', 'noopener')
+}
+/** 原版在打开非文件夹条目时累计 view，统一经过快照提交保留使用记录。 */
+function recordEntryOpen(id: string) {
+  if (!findEntry(local.value, id)) return
+  commit((desktop) => {
+    const node = findEntry(desktop, id)!.node
+    node.view = (Number(node.view) || 0) + 1
+  })
 }
 /** 全局搜索保留原版鼠标修饰键、条目 target 和扩展后台开页行为。 */
 function openSearchEntry(value: Record<string, any>, event: MouseEvent | KeyboardEvent) {
@@ -364,6 +530,7 @@ function openSearchEntry(value: Record<string, any>, event: MouseEvent | Keyboar
     return
   }
   if (!entry.url) return
+  recordEntryOpen(entry.id)
   const modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? event.metaKey : event.ctrlKey
   let target = (local.value.baseConfig.open as Record<string, unknown> | undefined)?.iconBlank ? '_blank' : '_self'
   if ('button' in event && ((modifier && event.button === 0) || event.button === 1)) {
@@ -420,13 +587,20 @@ function onDesktopPointer(event: MouseEvent) {
     historyVisible.value = false
   }
 }
+/** 扩展外部入口与 Ctrl+F 共用搜索覆盖层，并在卸载时移除监听。 */
+function onOverlayMessage(message: { type?: string }) {
+  if (message?.type === 'openXtabOverlay' && !props.blocked) localSearchOpen.value = !localSearchOpen.value
+  return false
+}
 onMounted(() => {
   document.addEventListener('keydown', onDesktopKey)
   document.addEventListener('mousedown', onDesktopPointer)
+  globalThis.chrome?.runtime?.onMessage?.addListener(onOverlayMessage)
 })
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', onDesktopKey)
   document.removeEventListener('mousedown', onDesktopPointer)
+  globalThis.chrome?.runtime?.onMessage?.removeListener(onOverlayMessage)
 })
 
 // ---------- 原版指针拖拽 ----------
@@ -558,7 +732,9 @@ function bindGrids() {
   }
 }
 let folderCloseTimer: ReturnType<typeof setTimeout> | undefined
-watch([() => groups.value.map((group) => group.id).join('|'), openFolder, layoutMode], () => nextTick(bindGrids), { flush: 'post' })
+watch([() => groups.value.map((group) => group.id).join('|'), openFolder, layoutMode, viewMode], () => nextTick(bindGrids), {
+  flush: 'post',
+})
 onMounted(bindGrids)
 onBeforeUnmount(() => {
   cancelDrag()
@@ -639,8 +815,10 @@ const menuSize = computed(() => {
   const height = Math.min(scroll?.clientHeight ?? innerHeight, innerHeight - Math.max(0, top))
   return {
     ...entrySpan(menu.value.entry),
-    maxCols: metrics.value.columns,
-    maxRows: Math.max(1, Math.floor((height - padding - label + metrics.value.rowGap) / (metrics.value.cell + metrics.value.rowGap))),
+    ...entrySizeRange(findEntry(local.value, menu.value.entry.id)?.node || {}, {
+      cols: metrics.value.columns,
+      rows: Math.max(1, Math.floor((height - padding - label + metrics.value.rowGap) / (metrics.value.cell + metrics.value.rowGap))),
+    }),
   }
 })
 /** 滑块即时改跨度并回写快照，菜单保持打开。 */
@@ -648,10 +826,15 @@ function resizeEntry(axis: 'cols' | 'rows', value: number) {
   const state = menu.value
   if (state?.kind !== 'entry' || !menuSize.value) return
   const span = entrySpan(state.entry)
-  span[axis] = Math.max(1, Math.min(value, axis === 'cols' ? menuSize.value.maxCols : menuSize.value.maxRows))
+  span[axis] = Math.max(
+    axis === 'cols' ? menuSize.value.minCols : menuSize.value.minRows,
+    Math.min(value, axis === 'cols' ? menuSize.value.maxCols : menuSize.value.maxRows),
+  )
   const size = `${span.rows}x${span.cols}`
-  commit((desktop) => updateEntry(desktop, state.entry.id, { size }))
-  menu.value = { ...state, entry: { ...state.entry, size } }
+  const capacity = { cols: menuSize.value.maxCols, rows: menuSize.value.maxRows }
+  commit((desktop) => resizeDesktopEntry(desktop, state.entry.id, size, capacity, metrics.value.columns, layoutMode.value))
+  const updated = findEntry(local.value, state.entry.id)
+  if (updated) menu.value = { ...state, entry: readEntry(updated.node)! }
 }
 
 /** 图标/文件夹右键：菜单内容相同，动作按条目类型分派。 */
@@ -721,7 +904,9 @@ onBeforeUnmount(() => {
 })
 /** 搜索引擎下拉：点引擎按钮展开，选中即切换。 */
 const engineOpen = ref(false)
+const engineReady = ref(false)
 function openEngineMenu() {
+  engineReady.value = true
   engineOpen.value = !engineOpen.value
   if (engineOpen.value) historyVisible.value = false
 }
@@ -762,7 +947,8 @@ function saveEngines(list: SearchEngine[]) {
 }
 const sortingLists: Sortable[] = []
 /** 搜索引擎使用原版 Sortable；先还原它移动的节点，再由 Vue 按快照重排。 */
-onMounted(() => {
+function bindEngineSorting() {
+  if (sortingLists.length) return
   for (const [selector, draggable] of [['.se-engines .contents', '.se-engine']]) {
     const root = desktopRoot.value?.querySelector<HTMLElement>(selector)
     if (!root) continue
@@ -782,7 +968,13 @@ onMounted(() => {
       }),
     )
   }
-  // 分组排序实际使用 GridDraggable，与图标共用指针状态机，而非引擎列表的 Sortable。
+}
+onMounted(bindEngineSorting)
+watch(engineReady, () => nextTick(bindEngineSorting), { flush: 'post' })
+/** 视图切回组件模式后侧栏重新挂载，必须重建它的指针排序绑定。 */
+function bindNav() {
+  navDraggable?.destroy()
+  navDraggable = undefined
   const navRoot = desktopRoot.value?.querySelector<HTMLElement>('.app-sidebar-ul')
   if (navRoot) {
     navDraggable = new GridDraggable({
@@ -813,7 +1005,9 @@ onMounted(() => {
         )
       })
   }
-})
+}
+onMounted(bindNav)
+watch(viewMode, () => nextTick(bindNav), { flush: 'post' })
 onBeforeUnmount(() => sortingLists.forEach((instance) => instance.destroy()))
 
 // ---------- 弹窗 ----------
@@ -1150,8 +1344,8 @@ const rootStyle = computed(() => ({
   '--time-lunar': clock.value.lunar,
   '--time-sec': clock.value.second ? 'inline' : 'none',
   ...theme.value.variables,
-  '--img-bg': '0, 0, 0',
-  '--img-text': '#fff',
+  '--img-bg': wallpaperColors.value.bg,
+  '--img-text': wallpaperColors.value.text,
   '--sidebar-opacity': String(appearance.value.sidebarOpacity),
   '--primary-color': String((local.value.baseConfig.theme as Record<string, Json>)?.color || '#1890ff'),
   '--search-height': searchMetrics.value.height + 'px',
@@ -1190,78 +1384,185 @@ const dateLine = computed(() => {
 })
 </script>
 <template>
-  <div ref="desktopRoot" class="own-desktop" :class="theme.mode" :style="rootStyle" :inert="blocked || undefined">
-    <DesktopWallpaper
-      v-if="wallpaper"
-      :source="wallpaper"
-      :type="Number((local.baseConfig.wallpaper as Record<string, Json>)?.type || 1)"
-      :thumb="String((local.baseConfig.wallpaper as Record<string, Json>)?.thumb || '')"
-      :blur="appearance.blur"
-      :mask="mask"
-    />
-    <WallpaperRotation :desktop="local" :namespace="namespace || 'fidelity-fixture'" @change="acceptSnapshot" />
-    <div
-      id="app-sidebar"
-      class="app-sidebar fixed top-0 bottom-0"
-      :class="['is-' + appearance.placement, { 'is-autoHide': appearance.autoHide, active: sidebarActive }]"
-      @mouseenter="enterSidebar"
-      @mouseleave="leaveSidebar"
-      data-v-4f9cb841
-      :style="{ width: metrics.sidebar + 'px' }"
-    >
-      <div class="app-sidebar-body text-center text-xs flex flex-col justify-center size-full" data-v-4f9cb841>
-        <div class="app-sidebar-avatar" data-v-4f9cb841 @click="openSettings('account')">
-          <span data-v-4f9cb841
-            ><span class="el-avatar el-avatar--circle" data-v-4f9cb841 :style="{ '--el-avatar-size': '30px' }"
-              ><img :src="avatarUrl" alt="" /></span
-            ><p class="d-elip opacity-60" data-v-4f9cb841>{{ avatarLabel }}</p></span
+  <DesktopWallpaper
+    v-if="wallpaper"
+    :key="namespace"
+    :source="wallpaper"
+    :type="Number((local.baseConfig.wallpaper as Record<string, Json>)?.type ?? 1)"
+    :thumb="assetPath(String((local.baseConfig.wallpaper as Record<string, Json>)?.thumb || ''))"
+    :blur="appearance.blur"
+    :mask="mask"
+    @colors="applyWallpaperColors"
+    @applied="wallpaperRecovery.applied"
+    @failure="wallpaperFailed"
+    @switch-start="wallpaperSwitchStarted"
+    @switch-end="wallpaperSwitchEnded"
+  />
+  <WallpaperRotation :desktop="local" :namespace="namespace || 'fidelity-fixture'" @change="acceptSnapshot" />
+  <div
+    v-if="viewMode === 'widget'"
+    id="app-sidebar"
+    :inert="blocked || undefined"
+    class="app-sidebar fixed top-0 bottom-0"
+    :class="['is-' + appearance.placement, { 'is-autoHide': appearance.autoHide, active: sidebarActive }]"
+    @mouseenter="enterSidebar"
+    @mouseleave="leaveSidebar"
+    data-v-4f9cb841
+    :style="{ width: metrics.sidebar + 'px' }"
+  >
+    <div class="app-sidebar-body text-center text-xs flex flex-col justify-center size-full" data-v-4f9cb841>
+      <div class="app-sidebar-avatar" data-v-4f9cb841 @click="openSettings('account')">
+        <span data-v-4f9cb841
+          ><span class="el-avatar el-avatar--circle" data-v-4f9cb841 :style="{ '--el-avatar-size': '30px' }"
+            ><img :src="avatarUrl" alt="" /></span
+          ><p class="d-elip opacity-60" data-v-4f9cb841>{{ avatarLabel }}</p></span
+        >
+      </div>
+      <div class="app-sidebar-group d-scrollbar-hide" data-v-4f9cb841>
+        <ul class="app-sidebar-ul" data-v-4f9cb841>
+          <li
+            v-for="group in groups"
+            :key="group.id"
+            class="app-group-item select-none"
+            :class="{ active: group.id === activeGroup }"
+            :data-dragid="group.id"
+            data-v-4f9cb841
+            @click="switchGroup(group.id)"
+            @contextmenu="openGroupMenu($event, group)"
+            @pointerenter="dragId && switchGroup(group.id)"
           >
-        </div>
-        <div class="app-sidebar-group d-scrollbar-hide" data-v-4f9cb841>
-          <ul class="app-sidebar-ul" data-v-4f9cb841>
-            <li
-              v-for="group in groups"
-              :key="group.id"
-              class="app-group-item select-none"
-              :class="{ active: group.id === activeGroup }"
-              :data-dragid="group.id"
-              data-v-4f9cb841
-              @click="switchGroup(group.id)"
-              @contextmenu="openGroupMenu($event, group)"
-              @pointerenter="dragId && switchGroup(group.id)"
+            <div class="opacity-60" :title="group.name" :id="group.id" data-v-4f9cb841>
+              <i class="d-icon f22" data-v-4f9cb841 data-v-761339c4>
+                <svg
+                  viewBox="0 0 24 24"
+                  width="24"
+                  height="24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.4"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path v-for="(path, index) in glyphFor(group).paths" :key="index" :d="path" />
+                </svg>
+              </i>
+              <p class="d-elip app-group-item-title select-none" data-v-4f9cb841>{{ group.name }}</p>
+            </div>
+          </li>
+        </ul>
+        <li class="app-group-item select-none" data-v-4f9cb841 id="appGroupAdd" @click="createGroup">
+          <i class="d-icon f20 opacity-60" data-v-4f9cb841 data-v-761339c4>
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M12 5v14" />
+              <path d="M5 12h14" />
+            </svg>
+          </i>
+        </li>
+      </div>
+      <div class="app-sidebar-setting d-flex-center opacity-60" data-v-4f9cb841 @click="openSettings()">
+        <p data-v-4f9cb841>
+          <i class="f22 d-icon" data-v-4f9cb841 data-v-761339c4>
+            <svg
+              viewBox="0 0 24 24"
+              width="24"
+              height="24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
             >
-              <div class="opacity-60" :title="group.name" :id="group.id" data-v-4f9cb841>
-                <i class="d-icon f22" data-v-4f9cb841 data-v-761339c4>
-                  <svg
-                    viewBox="0 0 24 24"
-                    width="24"
-                    height="24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2.4"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path v-for="(path, index) in glyphFor(group).paths" :key="index" :d="path" />
-                  </svg>
-                </i>
-                <p class="d-elip app-group-item-title select-none" data-v-4f9cb841>{{ group.name }}</p>
-              </div>
-            </li>
-          </ul>
-          <li class="app-group-item select-none" data-v-4f9cb841 id="appGroupAdd" @click="createGroup">
-            <i class="d-icon f20 opacity-60" data-v-4f9cb841 data-v-761339c4>
-              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-                <path d="M12 5v14" />
-                <path d="M5 12h14" />
+              <path
+                d="M19.875 6.27a2.225 2.225 0 0 1 1.125 1.948v7.284c0 .809 -.443 1.555 -1.158 1.948l-6.75 4.27a2.269 2.269 0 0 1 -2.184 0l-6.75 -4.27a2.225 2.225 0 0 1 -1.158 -1.948v-7.285c0 -.809 .443 -1.554 1.158 -1.947l6.75 -3.98a2.33 2.33 0 0 1 2.25 0l6.75 3.98h-.033"
+              />
+              <path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" />
+            </svg>
+          </i>
+        </p>
+      </div>
+    </div>
+  </div>
+  <div
+    id="app-main"
+    ref="mainElement"
+    :inert="blocked || undefined"
+    class="app-main relative h-full flex flex-col"
+    data-v-2dc54a20
+    @contextmenu="openBlankMenu"
+    @pointerdown="startLongPress"
+  >
+    <div
+      class="app-header relative"
+      data-v-13f94160
+      data-v-2dc54a20
+      :style="{ height: viewMode === 'simple' ? '18vh' : undefined, marginTop: appearance.searchVisible || clock.show ? '0vh' : '10vh' }"
+    />
+    <div v-show="clock.show" class="app-date-box ac xtab-date" data-v-8a8d9430 data-v-2dc54a20 style="font-family: auto">
+      <div class="app-time" :class="{ 'fontFamily-align': clockFontAlign }" data-v-8a8d9430 @click="toggleLayoutView">
+        <time class="hh" data-v-8a8d9430>{{ parts.hour }}</time><span class="colon" data-v-8a8d9430>:</span
+        ><time class="mm" data-v-8a8d9430>{{ parts.minute }}</time
+        ><span class="colon" data-v-8a8d9430 style="display: var(--time-sec)">:</span
+        ><span class="sec" data-v-8a8d9430>{{ parts.second }}</span>
+      </div>
+      <div class="app-date" data-v-8a8d9430>
+        <span class="time-month" data-v-8a8d9430>{{ dateLine.monthDay }}</span><span class="time-week" data-v-8a8d9430>{{
+          dateLine.week
+        }}</span
+        ><span class="time-lunar" data-v-8a8d9430>{{ dateLine.lunar }}</span>
+      </div>
+    </div>
+    <div v-show="appearance.searchVisible" id="app-search-wrap" class="w-full" data-v-e4fcc6ab data-v-2dc54a20>
+      <div class="app-search-box relative" data-v-e4fcc6ab>
+        <form class="se-form relative overflow-hidden flex items-center" :class="{ active: !!query }" data-v-e4fcc6ab @submit.prevent>
+          <div id="searchEngineBtn" class="se-engine-btn" data-v-e4fcc6ab @click="openEngineMenu">
+            <img
+              class="se-icon"
+              data-v-e4fcc6ab
+              :src="browserSearch ? '/media/offline/cd26d57de65ec6a7.svg' : engineIcon(activeEngine)"
+              alt=""
+              :style="{ width: '20px', height: '20px' }"
+            />
+            <i
+              class="d-icon select-icon-arrow f12 absolute top-1/2 mt-[-5px] right-0.5"
+              data-v-e4fcc6ab
+              :style="{ color: 'rgba(var(--alpha-color), 0.2)' }"
+            >
+              <svg
+                class="tabler-icon tabler-icon-caret-down-filled"
+                data-v-e4fcc6ab
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                width="24"
+                height="24"
+                fill="currentColor"
+                stroke="none"
+              >
+                <path :d="CARET_PATH" />
               </svg>
             </i>
-          </li>
-        </div>
-        <div class="app-sidebar-setting d-flex-center opacity-60" data-v-4f9cb841 @click="openSettings()">
-          <p data-v-4f9cb841>
-            <i class="f22 d-icon" data-v-4f9cb841 data-v-761339c4>
+          </div>
+          <input
+            id="searchInput"
+            autofocus
+            v-model.trim="query"
+            type="text"
+            class="se-input w-full h-full f14 bg-transparent leading-5"
+            data-v-e4fcc6ab
+            autocomplete="off"
+            maxlength="220"
+            placeholder="输入搜索内容"
+            @input="inputSearch"
+            @click="openSearchHistory"
+            @compositionstart="searchComposing = true"
+            @compositionend="searchHistory.compositionEnd"
+            @keydown="searchKeydown"
+          />
+          <div class="se-clear flex cursor-pointer" :class="{ active: !!query }" data-v-e4fcc6ab @click="clearSearch">
+            <i class="d-icon select-icon f20" data-v-e4fcc6ab>
               <svg
+                class="tabler-icon tabler-icon-x"
+                data-v-e4fcc6ab
+                xmlns="http://www.w3.org/2000/svg"
                 viewBox="0 0 24 24"
                 width="24"
                 height="24"
@@ -1271,348 +1572,291 @@ const dateLine = computed(() => {
                 stroke-linecap="round"
                 stroke-linejoin="round"
               >
-                <path
-                  d="M19.875 6.27a2.225 2.225 0 0 1 1.125 1.948v7.284c0 .809 -.443 1.555 -1.158 1.948l-6.75 4.27a2.269 2.269 0 0 1 -2.184 0l-6.75 -4.27a2.225 2.225 0 0 1 -1.158 -1.948v-7.285c0 -.809 .443 -1.554 1.158 -1.947l6.75 -3.98a2.33 2.33 0 0 1 2.25 0l6.75 3.98h-.033"
-                />
-                <path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" />
+                <path v-for="(path, index) in CLEAR_PATHS" :key="index" :d="path" />
               </svg>
             </i>
-          </p>
-        </div>
-      </div>
-    </div>
-    <div
-      id="app-main"
-      class="app-main relative h-full flex flex-col"
-      data-v-2dc54a20
-      @contextmenu="openBlankMenu"
-      @pointerdown="startLongPress"
-    >
-      <div class="app-header relative" data-v-13f94160 data-v-2dc54a20 style="margin-top: 0vh" />
-      <div v-show="clock.show" class="app-date-box ac xtab-date" data-v-8a8d9430 data-v-2dc54a20 style="font-family: auto">
-        <div class="app-time" data-v-8a8d9430 :style="{ color: clock.color }">
-          <time class="hh" data-v-8a8d9430>{{ parts.hour }}</time><span class="colon" data-v-8a8d9430>:</span
-          ><time class="mm" data-v-8a8d9430>{{ parts.minute }}</time
-          ><span class="colon" data-v-8a8d9430 :style="{ display: clock.second ? 'inline' : 'none' }">:</span
-          ><span class="sec" data-v-8a8d9430>{{ parts.second }}</span>
-        </div>
-        <div class="app-date" data-v-8a8d9430>
-          <span class="time-month" data-v-8a8d9430>{{ dateLine.monthDay }}</span><span class="time-week" data-v-8a8d9430>{{
-            dateLine.week
-          }}</span
-          ><span class="time-lunar" data-v-8a8d9430>{{ dateLine.lunar }}</span>
-        </div>
-      </div>
-      <div v-show="appearance.searchVisible" id="app-search-wrap" class="w-full" data-v-e4fcc6ab data-v-2dc54a20>
-        <div class="app-search-box relative" data-v-e4fcc6ab>
-          <form class="se-form relative overflow-hidden flex items-center" :class="{ active: !!query }" data-v-e4fcc6ab @submit.prevent>
-            <div id="searchEngineBtn" class="se-engine-btn" data-v-e4fcc6ab @click="openEngineMenu">
-              <img
-                class="se-icon"
-                data-v-e4fcc6ab
-                :src="browserSearch ? '/media/offline/cd26d57de65ec6a7.svg' : engineIcon(activeEngine)"
-                alt=""
-                :style="{ width: '20px', height: '20px' }"
-              />
-              <i
-                class="d-icon select-icon-arrow f12 absolute top-1/2 mt-[-5px] right-0.5"
-                data-v-e4fcc6ab
-                :style="{ color: 'rgba(var(--alpha-color), 0.2)' }"
-              >
-                <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" stroke="none">
-                  <path :d="CARET_PATH" />
-                </svg>
-              </i>
-            </div>
-            <input
-              id="searchInput"
-              v-model.trim="query"
-              type="text"
-              class="se-input w-full h-full f14 bg-transparent leading-5"
-              data-v-e4fcc6ab
-              autocomplete="off"
-              maxlength="220"
-              placeholder="输入搜索内容"
-              @input="inputSearch"
-              @click="openSearchHistory"
-              @compositionstart="searchComposing = true"
-              @compositionend="searchHistory.compositionEnd"
-              @keydown="searchKeydown"
-            />
-            <div class="se-clear flex cursor-pointer" :class="{ active: !!query }" data-v-e4fcc6ab @click="clearSearch">
-              <i class="d-icon select-icon f20" data-v-e4fcc6ab data-v-761339c4>
-                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-                  <path v-for="(path, index) in CLEAR_PATHS" :key="index" :d="path" />
-                </svg>
-              </i>
-            </div>
-            <button type="button" class="se-submit" data-v-e4fcc6ab @click="submitSearch()">
-              <i class="d-icon select-icon f20" data-v-e4fcc6ab data-v-761339c4>
-                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-                  <path v-for="(path, index) in SEARCH_PATHS" :key="index" :d="path" />
-                </svg>
-              </i>
-            </button>
-          </form>
-          <div class="se-dropdown absolute left-0 w-full z-10" data-v-e4fcc6ab>
-            <ul
-              class="se-engines h-0 overflow-hidden w-full z-0 origin-top flex"
-              :class="{ 'is-active': engineOpen }"
-              data-v-ac9b97f2
-              data-v-e4fcc6ab
-            >
-              <div class="contents" animation="200" data-v-ac9b97f2>
-                <li
-                  v-for="engine in engines"
-                  :key="engine.key"
-                  class="se-engine"
-                  :title="engine.title"
-                  data-v-ac9b97f2
-                  @click="selectEngine(engine.key)"
-                >
-                  <i class="f12 d-icon se-engine-del" title="删除" data-v-ac9b97f2 @click.stop="removeEngine(engine.key)">
-                    <svg
-                      viewBox="0 0 24 24"
-                      width="24"
-                      height="24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <path v-for="path in CLEAR_PATHS" :key="path" :d="path" />
-                    </svg>
-                  </i>
-                  <span class="se-engine-icon" :class="{ 'is-active': engine.key === activeEngine }" data-v-ac9b97f2
-                    ><img class="se-icon" :src="engineIcon(engine.key)" loading="lazy" data-v-ac9b97f2
-                  /></span>
-                  <p class="d-elip se-engine-title" data-v-ac9b97f2>{{ engine.key === '360' ? '综合搜索' : engine.title }}</p>
-                </li>
-              </div>
-              <li class="se-engine h-[70px]" title="添加" data-v-ac9b97f2 @click="addEngine">
-                <span class="se-engine-icon" style="color: var(--primary-color)" data-v-ac9b97f2
-                  ><i class="f18 d-icon" data-v-ac9b97f2
-                    ><svg
-                      viewBox="0 0 24 24"
-                      width="24"
-                      height="24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                    >
-                      <path d="M12 5l0 14" />
-                      <path d="M5 12l14 0" /></svg></i
-                ></span>
-                <p class="d-elip se-engine-title" data-v-ac9b97f2>添加</p>
-              </li>
-            </ul>
-            <DesktopSearchHistory
-              v-if="historyReady"
-              :items="historyItems"
-              :visible="historyVisible"
-              :selected="historyIndex"
-              :mobile="viewportWidth < 570"
-              @select="submitSearch"
-              @remove="searchHistory.remove"
-            />
           </div>
-        </div>
-      </div>
-      <!-- 网格层级沿用原版：外层分配剩余高度，内层独立滚动，避免 flex 压缩头部。 -->
-      <div id="app-icon-grid-wrap" class="app-icon-grid-wrap flex-1" data-v-8a77cb07 data-v-2dc54a20 style="flex: 1 1 0%">
-        <div class="app-icon-grid h-full overflow-hidden" data-v-8a77cb07>
-          <ul class="app-icon-wrap relative h-full" data-v-8a77cb07>
-            <li
-              v-for="(group, groupIndex) in groups"
-              :key="group.id"
-              class="app-icon-item"
-              data-v-8a77cb07
-              :name="group.id"
-              :style="{ transform: `translateY(${(groupIndex - groups.findIndex((item) => item.id === activeGroup)) * 100}%) scale(1)` }"
-            >
-              <div
-                class="w-full h-full d-scrollbar-hide overflow-hidden overflow-y-auto icon-grid-scroll"
-                :id="'app-grid_' + group.id"
-                scene="icon"
-                :class="{ 'xtab-no-wrap': noWrap }"
-                :style="gridStyle(group.id)"
+          <button type="button" class="se-submit" data-v-e4fcc6ab @click="submitSearch()">
+            <i class="d-icon select-icon f20" data-v-e4fcc6ab>
+              <svg
+                class="tabler-icon tabler-icon-search"
+                data-v-e4fcc6ab
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                width="24"
+                height="24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
               >
-                <main class="app-grid" :data-layout="layoutMode" :data-dragroot="group.id">
-                  <DesktopItem
-                    v-for="entry in group.id === activeGroup || dragId ? groupEntries(local, group.id) : []"
-                    :key="entry.id"
-                    :entry="entry"
-                    :cell="gridFor(group.id).cell"
-                    :gap="gridFor(group.id).gap"
-                    :radius="gridFor(group.id).radius"
-                    :name-size="iconConfig.nameSize"
-                    :name-color="iconConfig.nameColor"
-                    :style="mainItemStyle(entry, group.id)"
-                    @open="openEntry"
-                    @menu="openEntryMenu"
-                  />
-                </main>
-              </div>
+                <path v-for="(path, index) in SEARCH_PATHS" :key="index" :d="path" />
+              </svg>
+            </i>
+          </button>
+        </form>
+        <div class="se-dropdown absolute left-0 w-full z-10" data-v-e4fcc6ab>
+          <ul
+            v-if="engineReady"
+            class="se-engines h-0 overflow-hidden w-full z-0 origin-top flex"
+            :class="{ 'is-active': engineOpen }"
+            data-v-ac9b97f2
+            data-v-e4fcc6ab
+          >
+            <div class="contents" animation="200" data-v-ac9b97f2>
+              <li
+                v-for="engine in engines"
+                :key="engine.key"
+                class="se-engine"
+                :title="engine.title"
+                data-v-ac9b97f2
+                @click="selectEngine(engine.key)"
+              >
+                <i class="f12 d-icon se-engine-del" title="删除" data-v-ac9b97f2 @click.stop="removeEngine(engine.key)">
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="24"
+                    height="24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path v-for="path in CLEAR_PATHS" :key="path" :d="path" />
+                  </svg>
+                </i>
+                <span class="se-engine-icon" :class="{ 'is-active': engine.key === activeEngine }" data-v-ac9b97f2
+                  ><img v-if="engineOpen" class="se-icon" :src="engineIcon(engine.key)" loading="lazy" data-v-ac9b97f2
+                /></span>
+                <p class="d-elip se-engine-title" data-v-ac9b97f2>{{ engine.key === '360' ? '综合搜索' : engine.title }}</p>
+              </li>
+            </div>
+            <li class="se-engine h-[70px]" title="添加" data-v-ac9b97f2 @click="addEngine">
+              <span class="se-engine-icon" style="color: var(--primary-color)" data-v-ac9b97f2
+                ><i class="f18 d-icon" data-v-ac9b97f2
+                  ><svg
+                    viewBox="0 0 24 24"
+                    width="24"
+                    height="24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                  >
+                    <path d="M12 5l0 14" />
+                    <path d="M5 12l14 0" /></svg></i
+              ></span>
+              <p class="d-elip se-engine-title" data-v-ac9b97f2>添加</p>
             </li>
           </ul>
+          <DesktopSearchHistory
+            v-if="historyReady"
+            :items="historyItems"
+            :visible="historyVisible"
+            :selected="historyIndex"
+            :mobile="viewportWidth < 570"
+            @select="submitSearch"
+            @remove="searchHistory.remove"
+          />
         </div>
       </div>
     </div>
-    <!-- 原版文件夹弹层：透明标题、磨砂遮罩和自适应子项网格。 -->
-    <div v-if="openFolder" v-show="!folderHidden" class="el-overlay icon-dialog-model el-modal-dialog" style="z-index: 2004">
-      <div class="el-overlay-dialog" role="dialog" aria-modal="true" :aria-label="openFolder.name" @click.self="openFolder = undefined">
-        <div
-          class="el-dialog icon-folder-dialog max-w-full"
-          tabindex="-1"
-          style="--el-dialog-margin-top: 30vh; --el-dialog-width: 820px; --el-bg-color: transparent"
-        >
-          <header class="el-dialog__header">
-            <input
-              class="icon-folder-title w-full h-[46px] text-2xl text-center rounded-xl"
-              data-v-d4b44ddd
-              type="text"
-              maxlength="16"
-              :value="openFolder.name"
-              style="color: #fff"
-              @change="renameFolder"
-              @keydown.enter="($event.target as HTMLInputElement).blur()"
-            />
-          </header>
-          <div class="el-dialog__body">
-            <div class="p-4 max-h-[60vh] overflow-auto d-scrollbar-hide" data-v-d4b44ddd>
-              <ul
-                ref="folderGrid"
-                class="app-grid p20 pb-[120px] justify-center"
-                data-v-d4b44ddd
-                :data-dragroot="openFolder.id"
-                :style="{ gridTemplateColumns: `repeat(auto-fill, ${metrics.cell}px)`, gridAutoRows: metrics.cell + 'px' }"
-              >
+    <!-- 网格层级沿用原版：外层分配剩余高度，内层独立滚动，避免 flex 压缩头部。 -->
+    <div id="app-icon-grid-wrap" class="app-icon-grid-wrap flex-1" data-v-8a77cb07 data-v-2dc54a20 style="flex: 1 1 0%">
+      <div v-if="viewMode === 'widget'" class="app-icon-grid h-full overflow-hidden" data-v-8a77cb07>
+        <ul class="app-icon-wrap relative h-full" data-v-8a77cb07>
+          <li
+            v-for="(group, groupIndex) in groups"
+            :key="group.id"
+            class="app-icon-item"
+            data-v-8a77cb07
+            :name="group.id"
+            :style="{ transform: `translateY(${(groupIndex - groups.findIndex((item) => item.id === activeGroup)) * 100}%) scale(1)` }"
+          >
+            <div
+              class="w-full h-full d-scrollbar-hide overflow-hidden overflow-y-auto icon-grid-scroll"
+              :id="'app-grid_' + group.id"
+              scene="icon"
+              :class="{ 'xtab-no-wrap': noWrap }"
+              :style="gridStyle(group.id)"
+            >
+              <main class="app-grid" :data-layout="layoutMode" :data-dragroot="group.id">
                 <DesktopItem
-                  tag="li"
-                  v-for="child in openFolder.children"
-                  :key="child.id"
-                  :entry="child"
-                  :style="folderItemStyle(child)"
-                  :cell="metrics.cell"
-                  :gap="metrics.gap"
-                  :radius="metrics.radius"
+                  v-for="entry in group.id === activeGroup || dragId ? groupEntries(local, group.id) : []"
+                  :key="entry.id"
+                  :entry="entry"
+                  :cell="gridFor(group.id).cell"
+                  :gap="gridFor(group.id).gap"
+                  :radius="gridFor(group.id).radius"
                   :name-size="iconConfig.nameSize"
                   :name-color="iconConfig.nameColor"
-                  @open="openChild"
+                  :style="mainItemStyle(entry, group.id)"
+                  @open="openEntry"
                   @menu="openEntryMenu"
                 />
-              </ul>
+              </main>
             </div>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <!-- 原版文件夹弹层：透明标题、磨砂遮罩和自适应子项网格。 -->
+  <div v-if="openFolder" v-show="!folderHidden" class="el-overlay icon-dialog-model el-modal-dialog" style="z-index: 2004">
+    <div class="el-overlay-dialog" role="dialog" aria-modal="true" :aria-label="openFolder.name" @click.self="openFolder = undefined">
+      <div
+        class="el-dialog icon-folder-dialog max-w-full"
+        tabindex="-1"
+        style="--el-dialog-margin-top: 30vh; --el-dialog-width: 820px; --el-bg-color: transparent"
+      >
+        <header class="el-dialog__header">
+          <input
+            class="icon-folder-title w-full h-[46px] text-2xl text-center rounded-xl"
+            data-v-d4b44ddd
+            type="text"
+            maxlength="16"
+            :value="openFolder.name"
+            style="color: #fff"
+            @change="renameFolder"
+            @keydown.enter="($event.target as HTMLInputElement).blur()"
+          />
+        </header>
+        <div class="el-dialog__body">
+          <div class="p-4 max-h-[60vh] overflow-auto d-scrollbar-hide" data-v-d4b44ddd>
+            <ul
+              ref="folderGrid"
+              class="app-grid p20 pb-[120px] justify-center"
+              data-v-d4b44ddd
+              :data-dragroot="openFolder.id"
+              :style="{ gridTemplateColumns: `repeat(auto-fill, ${metrics.cell}px)`, gridAutoRows: metrics.cell + 'px' }"
+            >
+              <DesktopItem
+                tag="li"
+                v-for="child in openFolder.children"
+                :key="child.id"
+                :entry="child"
+                :style="folderItemStyle(child)"
+                :cell="metrics.cell"
+                :gap="metrics.gap"
+                :radius="metrics.radius"
+                :name-size="iconConfig.nameSize"
+                :name-color="iconConfig.nameColor"
+                @open="openChild"
+                @menu="openEntryMenu"
+              />
+            </ul>
           </div>
         </div>
       </div>
     </div>
-    <DesktopMenu
-      v-if="menu"
-      :id="openFolder ? 'menufolder-dialog' : undefined"
-      :x="menu.x"
-      :y="menu.y"
-      :items="menuItems"
-      :home="menu.kind === 'blank'"
-      :size="menuSize"
-      @resize="resizeEntry"
-      @select="onMenuSelect"
-      @close="menu = undefined"
-    />
-    <DesktopDialog
-      v-if="dialog"
-      :title="dialog.title"
-      :fields="dialogFields"
-      :deletable="dialog.deletable"
-      @save="onDialogSave"
-      @remove="onDialogRemove"
-      @cancel="dialog = undefined"
-    />
-    <DesktopIconDialog
-      v-if="iconDialog !== undefined"
-      :item="iconDialog"
-      :groups="local.navConfig"
-      :active="activeGroup"
-      :save-icon="saveIcon"
-      :service="iconService"
-      @close="iconDialog = undefined"
-    />
-    <DesktopConfirm v-if="deleteFolder" @cancel="deleteFolder = undefined" @confirm="confirmFolderRemoval" />
-    <DesktopMessage
-      v-if="desktopMessage"
-      :key="desktopMessage.id"
-      :message="desktopMessage.text"
-      :type="desktopMessage.type"
-      :duration="desktopMessage.duration"
-      :show-close="desktopMessage.close"
-      @close="desktopMessage = undefined"
-    />
-    <div v-if="removedIcon" class="el-notification un-icon-del left" role="alert" style="bottom: 16px; z-index: 2005">
-      <div class="el-notification__group"
-        ><div class="el-notification__content" style="margin-top: 0">
-          <p style="font-size: 13px; color: #efefef"
-            ><span>已删除"{{ removedIcon.item.name }}"</span
-            ><i style="color: #007fff; margin-left: 20px; cursor: pointer" @click="undoRemove">撤销</i></p
-          >
-        </div></div
-      >
-    </div>
-    <DesktopConfirm
-      v-if="deleteGroupTarget"
-      title="Tips"
-      message="此操作将会删除分组下的所有内容, 是否继续?"
-      confirm-text="确定"
-      @cancel="deleteGroupTarget = undefined"
-      @confirm="confirmGroupRemoval"
-    />
-    <DesktopGroupEditor
-      v-if="groupEditor !== undefined"
-      :group="groupEditor || undefined"
-      :placement="appearance.placement"
-      @save="saveGroup"
-      @close="groupEditor = undefined"
-    />
-    <DesktopSearchEngines v-if="searchEditor" :engines="engines" @change="saveEngines" @close="searchEditor = false" />
-    <DesktopLocalSearch v-if="localSearchOpen" :desktop="local" @close="localSearchOpen = false" @open="openSearchEntry" />
-    <DesktopSettings
-      v-if="settingsOpen"
-      :desktop="local"
-      :defaults="defaults"
-      :initial-tab="settingsTab"
-      :service="service"
-      @change="acceptSnapshot"
-      @close="settingsOpen = false"
-      @account-mount="emit('accountMount', $event)"
-      @backup="emit('backup')"
-      @wallpaper="wallpaperOpen = true"
-    />
-    <DesktopWallpaperPicker
-      v-if="wallpaperOpen"
-      :desktop="local"
-      :namespace="namespace || 'fidelity-fixture'"
-      @change="acceptSnapshot"
-      @close="wallpaperOpen = false"
-    />
-    <WallpaperSwitch
-      v-if="(local.baseConfig.wallpaper as Record<string, Json>)?.switchBtn"
-      :desktop="local"
-      :settings-visible="settingsOpen"
-      @change="acceptSnapshot"
-    />
-    <DesktopAddDialog
-      v-if="componentsOpen"
-      :desktop="local"
-      :active="activeGroup"
-      :catalog="catalog"
-      :pending-share="componentShare"
-      :editing-entry="componentEditing"
-      @share-consumed="emit('shareConsumed')"
-      :grid="{ size: metrics.cell, x: metrics.gap, y: metrics.rowGap, column: metrics.columns }"
-      :service="service"
-      @change="acceptSnapshot"
-      @close="componentsOpen = false; componentShare = ''; componentEditing = undefined"
-    />
   </div>
+  <DesktopMenu
+    v-if="menu"
+    :id="openFolder ? 'menufolder-dialog' : undefined"
+    :x="menu.x"
+    :y="menu.y"
+    :items="menuItems"
+    :home="menu.kind === 'blank'"
+    :size="menuSize"
+    @resize="resizeEntry"
+    @select="onMenuSelect"
+    @close="menu = undefined"
+  />
+  <DesktopDialog
+    v-if="dialog"
+    :title="dialog.title"
+    :fields="dialogFields"
+    :deletable="dialog.deletable"
+    @save="onDialogSave"
+    @remove="onDialogRemove"
+    @cancel="dialog = undefined"
+  />
+  <DesktopIconDialog
+    v-if="iconDialog !== undefined"
+    :item="iconDialog"
+    :groups="local.navConfig"
+    :active="activeGroup"
+    :save-icon="saveIcon"
+    :service="iconService"
+    @close="iconDialog = undefined"
+  />
+  <DesktopConfirm v-if="deleteFolder" @cancel="deleteFolder = undefined" @confirm="confirmFolderRemoval" />
+  <DesktopMessage
+    v-if="desktopMessage"
+    :key="desktopMessage.id"
+    :message="desktopMessage.text"
+    :type="desktopMessage.type"
+    :duration="desktopMessage.duration"
+    :show-close="desktopMessage.close"
+    @close="desktopMessage = undefined"
+  />
+  <div v-if="removedIcon" class="el-notification un-icon-del left" role="alert" style="bottom: 16px; z-index: 2005">
+    <div class="el-notification__group"
+      ><div class="el-notification__content" style="margin-top: 0">
+        <p style="font-size: 13px; color: #efefef"
+          ><span>已删除"{{ removedIcon.item.name }}"</span
+          ><i style="color: #007fff; margin-left: 20px; cursor: pointer" @click="undoRemove">撤销</i></p
+        >
+      </div></div
+    >
+  </div>
+  <DesktopConfirm
+    v-if="deleteGroupTarget"
+    title="Tips"
+    message="此操作将会删除分组下的所有内容, 是否继续?"
+    confirm-text="确定"
+    @cancel="deleteGroupTarget = undefined"
+    @confirm="confirmGroupRemoval"
+  />
+  <DesktopGroupEditor
+    v-if="groupEditor !== undefined"
+    :group="groupEditor || undefined"
+    :placement="appearance.placement"
+    @save="saveGroup"
+    @close="groupEditor = undefined"
+  />
+  <DesktopSearchEngines v-if="searchEditor" :engines="engines" @change="saveEngines" @close="searchEditor = false" />
+  <DesktopLocalSearch v-if="localSearchOpen" :desktop="local" @close="localSearchOpen = false" @open="openSearchEntry" />
+  <DesktopGuide v-if="guideOpen" @close="guideOpen = false" />
+  <DesktopLayoutTips v-if="layoutTipsOpen" :time="{ h: parts.hour, mm: parts.minute }" @close="layoutTipsOpen = false" />
+  <DesktopSettings
+    v-if="settingsOpen"
+    :desktop="local"
+    :defaults="defaults"
+    :initial-tab="settingsTab"
+    :service="service"
+    @change="acceptSnapshot"
+    @close="settingsOpen = false"
+    @account-mount="emit('accountMount', $event)"
+    @backup="emit('backup')"
+    @wallpaper="wallpaperOpen = true"
+  />
+  <DesktopWallpaperPicker
+    v-if="wallpaperOpen"
+    :desktop="local"
+    :namespace="namespace || 'fidelity-fixture'"
+    @change="acceptSnapshot"
+    @close="wallpaperOpen = false"
+  />
+  <WallpaperSwitch
+    v-if="(local.baseConfig.wallpaper as Record<string, Json>)?.switchBtn"
+    :desktop="local"
+    :settings-visible="settingsOpen"
+    @change="acceptSnapshot"
+  />
+  <DesktopAddDialog
+    v-if="componentsOpen"
+    :desktop="local"
+    :active="activeGroup"
+    :catalog="catalog"
+    :pending-share="componentShare"
+    :editing-entry="componentEditing"
+    @share-consumed="emit('shareConsumed')"
+    :grid="{ size: metrics.cell, x: metrics.gap, y: metrics.rowGap, column: metrics.columns }"
+    :service="service"
+    @change="acceptSnapshot"
+    @close="closeComponents"
+  />
 </template>

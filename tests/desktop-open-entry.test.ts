@@ -17,7 +17,7 @@ function functionsFrom(path: string, names: string[]) {
   }).outputText
 }
 
-const openCode = functionsFrom('src/desktop/DesktopShell.vue', ['openEntry', 'openSearchEntry', 'openChild'])
+const openCode = functionsFrom('src/desktop/DesktopShell.vue', ['openEntry', 'openSearchEntry', 'openChild', 'commit', 'recordEntryOpen'])
 const commitCode = functionsFrom('src/App.vue', ['commitDesktop'])
 const icon = { id: 'site', name: '网站', type: 'icon', url: 'https://example.com' }
 const click = { button: 0, ctrlKey: false, metaKey: false }
@@ -25,7 +25,7 @@ const click = { button: 0, ctrlKey: false, metaKey: false }
 /** 使用真实条目转换与查找，保留渲染模型没有携带的原始 target。 */
 function harness(nodes: Json[] = [icon], iconBlank = true) {
   const desktop = createDesktop()
-  desktop.navConfig[0].children = nodes
+  desktop.navConfig[0].children = structuredClone(nodes)
   desktop.baseConfig.open = { iconBlank }
   const context = vm.createContext({
     props: { blocked: false },
@@ -35,6 +35,7 @@ function harness(nodes: Json[] = [icon], iconBlank = true) {
     openFolder: { value: undefined },
     openComponents: vi.fn(),
     openSettings: vi.fn(),
+    guideOpen: { value: false },
     emit: vi.fn(),
     readEntry,
     findEntry,
@@ -48,6 +49,18 @@ function harness(nodes: Json[] = [icon], iconBlank = true) {
 }
 
 describe('真实 Shell 图标开页链路', () => {
+  it('指南走自有弹层，普通与修饰键点击每次只累计一次使用次数', () => {
+    const guide = { ...icon, id: 'guide', url: 'xtab://guide', view: 3 }
+    const context = harness([icon, guide])
+    context.openEntry(readEntry(guide), click)
+    expect(context.guideOpen.value).toBe(true)
+    expect(context.chrome.tabs.create).not.toHaveBeenCalled()
+    expect(findEntry(context.local.value, 'guide')!.node.view).toBe(4)
+    context.openEntry(readEntry(icon), click)
+    expect(findEntry(context.local.value, 'site')!.node.view).toBe(1)
+    context.openSearchEntry(icon, { ...click, ctrlKey: true })
+    expect(findEntry(context.local.value, 'site')!.node.view).toBe(2)
+  })
   it.each([true, false])('普通点击遵循 iconBlank=%s，显式 target 优先', (iconBlank) => {
     const targetNode = { ...icon, id: 'target', target: 'named-window' }
     const context = harness([icon, targetNode], iconBlank)
@@ -99,7 +112,7 @@ describe('真实 Shell 图标开页链路', () => {
     context.openSearchEntry({ ...icon, type: 'folder', children: [] }, click)
     expect(context.openSettings).toHaveBeenCalledOnce()
     expect(context.openComponents).toHaveBeenCalledOnce()
-    expect(context.emit).toHaveBeenCalledExactlyOnceWith('history')
+    expect(context.emit.mock.calls.filter(([name]: [string]) => name === 'history')).toEqual([['history']])
     expect(context.openFolder.value.type).toBe('folder')
     expect(context.window.open).not.toHaveBeenCalled()
     expect(context.chrome.tabs.create).not.toHaveBeenCalled()

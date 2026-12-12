@@ -1,0 +1,271 @@
+/* 原版指南、布局提示、容器与分类样式的独立副本。 */
+/* Element 默认变量只补到此弹层，保持参考包的浅色对话框与桌面主题文字。 */
+.desktop-help-overlay {
+  --el-bg-color: #fff;
+  --el-text-color-regular: #606266;
+  --el-color-info: #909399;
+  --el-color-primary: #1890ff;
+  --el-border-radius-base: 4px;
+  --el-box-shadow: 0px 12px 32px 4px #0000000a, 0px 8px 20px #00000014;
+  --el-overlay-color-lighter: #00000080;
+  --el-transition-duration: 0.3s;
+}
+.desktop-help-overlay .el-icon {
+  display: inline-flex;
+  width: 1em;
+  height: 1em;
+  align-items: center;
+  justify-content: center;
+}
+.desktop-help-overlay .el-dialog {
+  --el-dialog-border-radius: 20px !important;
+  border: 1.2px solid rgba(var(--alpha-color), 0.13) !important;
+}
+/* 原版 Tailwind 在 568px 断点将所有对话框扩展到视口宽度。 */
+@media screen and (max-width: 568px) {
+  .desktop-help-overlay .el-dialog {
+    --el-dialog-width: 100% !important;
+  }
+}
+.desktop-help-overlay .el-icon svg {
+  width: 1em;
+  height: 1em;
+}
+/* 原版 Tailwind / common 中此两张弹层实际使用的工具类，限定范围避免污染宿主。 */
+.app-guide .el-aside {
+  padding-left: 12px;
+}
+/* 原版 main 的预设边框类型来自其基础样式。 */
+.app-guide .el-main {
+  border-style: solid;
+  border-width: 0;
+}
+.app-guide h2 {
+  font-size: 18px;
+  font-weight: 700;
+  margin: 30px 0 0 16px;
+  color: var(--d-main);
+}
+.app-guide .d-tabs {
+  position: relative;
+  margin-top: 20px;
+}
+.app-guide .el-aside > a {
+  display: block;
+  font-size: 14px;
+  color: var(--d-main);
+  padding-left: 16px;
+  text-decoration: none;
+}
+.app-guide video {
+  display: block;
+  vertical-align: middle;
+  margin-top: 16px;
+  width: 100%;
+  height: 458px;
+}
+.desktop-layout-tips .el-dialog__body > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  --main-bg: rgba(0, 0, 0, 0.1);
+}
+.desktop-layout-tips .el-dialog__body > div > div {
+  position: relative;
+  width: 220px;
+  height: 150px;
+  text-align: center;
+}
+.desktop-layout-tips .el-dialog__body .d-icon {
+  position: absolute;
+  right: 20%;
+  z-index: 2;
+  font-size: 50px;
+  transition-property: top;
+  transition-delay: 1200ms;
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+.desktop-layout-tips .top-0\.75 {
+  top: 3px;
+}
+.desktop-layout-tips .top-8\.25 {
+  top: 33px;
+}
+.desktop-layout-tips time {
+  position: relative;
+  display: block;
+  font-size: 28px;
+  color: #606266;
+  transition: all 200ms;
+  font-family: var(--time-font);
+  font-weight: var(--time-fontWeight);
+}
+.desktop-layout-tips .mt-7\.5 {
+  margin-top: 30px;
+}
+.desktop-layout-tips time + span {
+  position: relative;
+  display: block;
+  margin: 8px auto;
+  height: 18px;
+  width: 70%;
+  border-radius: 10px;
+  background: var(--main-bg);
+}
+.desktop-layout-tips time ~ p i {
+  margin: 6px;
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  background: var(--main-bg);
+}
+.desktop-layout-tips .hidden {
+  display: none;
+}
+.desktop-layout-tips .el-dialog__body > div > p {
+  margin-top: 8px;
+}
+.desktop-layout-tips .el-dialog__body > div > p span {
+  font-weight: 700;
+  color: #136ef2;
+}
+.desktop-layout-tips .d-button {
+  min-width: 140px;
+  border: none;
+  font-weight: 500;
+  box-shadow: 0 8px 24px rgba(47, 134, 255, 0.4);
+  --d-button-color: #fff !important;
+  --d-button-bg: #2f86ff;
+  --d-button-height: 36px !important;
+  --d-button-padding: 0 16px !important;
+  --d-button-radius: 999px !important;
+  --d-button-text-size: 14px !important;
+  background: #2f86ff;
+}
+.el-aside {
+  box-sizing: border-box;
+  width: var(--el-aside-width, 300px);
+  flex-shrink: 0;
+  overflow: auto;
+}
+.el-container {
+  box-sizing: border-box;
+  flex-direction: row;
+  flex: auto;
+  min-width: 0;
+  display: flex;
+}
+.el-container.is-vertical {
+  flex-direction: column;
+}
+.el-footer {
+  --el-footer-padding: 0 20px;
+  --el-footer-height: 60px;
+  padding: var(--el-footer-padding);
+  box-sizing: border-box;
+  height: var(--el-footer-height);
+  flex-shrink: 0;
+}
+.el-header {
+  --el-header-padding: 0 20px;
+  --el-header-height: 60px;
+  padding: var(--el-header-padding);
+  box-sizing: border-box;
+  height: var(--el-header-height);
+  flex-shrink: 0;
+}
+.el-main {
+  --el-main-padding: 20px;
+  box-sizing: border-box;
+  padding: var(--el-main-padding);
+  flex: auto;
+  display: block;
+  overflow: auto;
+}
+
+.d-tabs[data-v-527cc21e] {
+  color: var(--d-main);
+  font-size: var(--fontSize, 14px);
+}
+.d-tabs .d-tabs-active[data-v-527cc21e] {
+  position: absolute;
+  z-index: 0;
+  width: 100%;
+  height: var(--height, 32px);
+  top: var(--target-top, 0);
+  left: 0;
+  background: var(--active-bg, rgba(var(--alpha-color), 0.08));
+  border-radius: var(--bg-radius, 12px);
+  transition:
+    top 0.2s ease 0s,
+    height 0.2s ease 0s;
+}
+.d-tabs .d-tabs-active[data-v-527cc21e]:before {
+  content: '';
+  position: absolute;
+  left: 0;
+  height: 16px;
+  top: 0;
+  bottom: 0;
+  margin: auto 0;
+  width: 3px;
+  border-radius: 8px;
+  background-color: var(--primary-color);
+}
+.d-tabs .d-tabs-item[data-v-527cc21e] {
+  position: relative;
+  z-index: 1;
+  margin: var(--margin, 8px 0px);
+  padding: var(--padding, 8px 16px);
+}
+.d-tabs .d-tabs-item[data-v-527cc21e]:hover {
+  border-radius: var(--bg-radius, 12px);
+  background: var(--active-bg, rgba(var(--alpha-color), 0.08));
+  transition:
+    background 0.2s,
+    color 0.2s;
+  cursor: pointer;
+}
+.d-tabs .d-tabs-item.active[data-v-527cc21e] {
+  transition: color 0.2s;
+  color: var(--active-color, var(--primary-color));
+}
+@media screen and (max-width: 568px) {
+  .d-tabs {
+    --padding: 6px 8px !important;
+  }
+}
+
+.app-guide-dialog .el-dialog__headerbtn {
+  width: 24px !important;
+  height: 24px !important;
+  right: 10px !important;
+  top: 10px;
+  background-color: var(--bg-input);
+  border-radius: 50%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.layout-tips-shake[data-v-65bc3f6a] {
+  animation: layout-tips-shake-65bc3f6a 1.5s linear infinite;
+}
+@keyframes layout-tips-shake-65bc3f6a {
+  0% {
+    transform: rotate(0);
+  }
+  5% {
+    transform: rotate(-15deg);
+  }
+  10% {
+    transform: rotate(0);
+  }
+  to {
+    transform: rotate(0);
+  }
+}

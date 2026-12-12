@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 /** 菜单项：key 用于回调区分，danger 用于删除类操作。 */
 export interface DesktopMenuItem {
@@ -16,9 +16,20 @@ const props = defineProps<{
   y: number
   items: DesktopMenuItem[]
   home?: boolean
-  size?: { cols: number; rows: number; maxCols: number; maxRows: number }
+  size?: { cols: number; rows: number; minCols?: number; minRows?: number; maxCols: number; maxRows: number }
 }>()
 const emit = defineEmits<{ select: [key: string]; close: []; resize: [axis: 'cols' | 'rows', value: number] }>()
+
+/** 滑块值、范围、进度和读屏文本共用限界结果，兼容普通图标的一格下限。 */
+const sliders = computed(() =>
+  (['cols', 'rows'] as const).map((axis) => {
+    const size = props.size
+    const min = (axis === 'cols' ? size?.minCols : size?.minRows) ?? 1
+    const max = Math.max(min, (axis === 'cols' ? size?.maxCols : size?.maxRows) ?? 1)
+    const value = Math.max(min, Math.min(max, size?.[axis] ?? min))
+    return { axis, min, max, value, progress: max > min ? ((value - min) / (max - min)) * 100 : 0 }
+  }),
+)
 
 /** 菜单使用参考运行时 Tabler 图标的原始路径。 */
 const paths: Record<string, string[]> = {
@@ -166,21 +177,22 @@ onBeforeUnmount(() => {
         ></i>
         {{ ' ' + item.label + ' ' }}
       </template>
-      <div v-if="item.key === 'layout' && size" class="xtab-size-controls">
-        <label v-for="axis in ['cols', 'rows'] as const" :key="axis" class="xtab-size-slider"
-          ><span>{{ axis === 'cols' ? '宽度' : '高度' }}</span
+      <div v-if="item.key === 'layout' && size" class="xtab-size-controls" @click.stop @pointerdown.stop>
+        <label v-for="slider in sliders" :key="slider.axis" class="xtab-size-slider"
+          ><span>{{ slider.axis === 'cols' ? '宽度' : '高度' }}</span
           ><input
             type="range"
-            min="1"
-            :max="axis === 'cols' ? size.maxCols : size.maxRows"
+            :min="slider.min"
+            :max="slider.max"
             step="1"
-            :value="size[axis]"
-            :aria-label="axis === 'cols' ? '图标宽度' : '图标高度'"
+            :value="slider.value"
+            :aria-label="slider.axis === 'cols' ? '图标宽度' : '图标高度'"
+            :aria-valuetext="`${slider.value} 格，范围 ${slider.min}–${slider.max} 格`"
             :style="{
-              '--xtab-progress': ((size[axis] - 1) / Math.max(1, (axis === 'cols' ? size.maxCols : size.maxRows) - 1)) * 100 + '%',
+              '--xtab-progress': slider.progress + '%',
             }"
-            @input="emit('resize', axis, Number(($event.target as HTMLInputElement).value))"
-          /><output>{{ size[axis] }}</output></label
+            @input="emit('resize', slider.axis, Number(($event.target as HTMLInputElement).value))"
+          /><output>{{ slider.value }}</output></label
         >
       </div>
     </li>

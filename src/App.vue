@@ -766,7 +766,9 @@ function iframeRect(itemId: string, groupId: string): Promise<any> {
 async function screenshotItem(message: { itemId?: string; groupId?: string }) {
   const itemId = String(message.itemId || '')
   if (!itemId) throw Error('截图需要 itemId')
-  const result = await iframeRect(itemId, String(message.groupId || ''))
+  const result = ownDesktop.value
+    ? await ownShell.value?.getItemRect(itemId, String(message.groupId || ''))
+    : await iframeRect(itemId, String(message.groupId || ''))
   if (!result?.found || !result.rect || result.rect.width < 1 || result.rect.height < 1)
     throw Error('组件不在当前桌面可见区域，请先打开对应分组')
   const tab = await currentTab()
@@ -896,88 +898,86 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <main class="native-host" :class="{ 'native-own-host': ownDesktop }"
-    ><DesktopShell
-      ref="ownShell"
-      v-if="ownDesktop && state"
-      :key="state.key + ':' + revision"
-      :desktop="ownDraft || state.document.snapshot"
-      :blocked="busy"
-      :profile="state.profile ? { ...state.profile, avatar: avatarImageUrl(state.profile.avatar) } : null"
-      :defaults="initConfig?.desktop"
-      :catalog="initConfig?.catalog"
-      :service="desktopService"
-      :namespace="encodeURIComponent(state.key)"
-      @change="commitDesktop"
-      @share-consumed="!busy && (pendingShare = '')"
-      @account-mount="mountAccount"
-      @backup="openPanel('backup')"
-      @history="panel = 'history'"
-    /><iframe ref="frame" v-else :src="frameSrc" title="xTab 新标签页桌面" @load="initialize" />
-    <!-- 网页版右上角保留官网与各浏览器下载入口；扩展内已有自己的入口，不重复展示。 -->
-    <WebLinks v-if="!isExtension" />
-    <div v-if="cloudNotice" class="native-cloud-notice" role="status" aria-live="polite"
-      ><Cloud :size="16" aria-hidden="true" /><span>已将云端数据更新到本地</span></div
-    >
-    <div v-if="authNotice" class="native-auth-notice" role="alert"
-      ><span>{{ authNotice.message }}</span
-      ><button aria-label="关闭登录提示" @click="dismissAuthNotice"><X :size="16" /></button
-    ></div>
-    <div v-if="busy && !error" class="native-loading">正在保存桌面…</div>
-    <button v-if="state?.document.conflict || state?.document.error" class="sync-alert" @click="openPanel('account')"
-      ><Cloud :size="14" />{{ state.document.conflict ? '同步冲突' : '同步未完成' }}</button
-    >
-    <button v-if="state?.init?.error && !error" class="sync-alert init-alert" @click="retryInit"
-      ><RotateCcw :size="14" />{{ initBusy ? '正在重试配置…' : '配置资料加载失败，重试' }}</button
-    >
-    <div v-if="error" class="native-error" role="alert"
-      ><span>{{ error }}</span
-      ><button @click="exportBackup">导出桌面</button><button aria-label="关闭提示" @click="error = ''"><X :size="16" /></button
-    ></div>
-    <Teleport v-if="state && accountTarget" :to="accountTarget"
-      ><AccountPanel
-        :state="state"
-        :prepare="settleDesktop"
-        @busy="accountBusy = $event"
-        @state="accountState"
-        @export="exportBackup"
-        @error="error = $event"
-      />
-    </Teleport>
-    <HistoryPanel v-if="panel === 'history'" @close="close" />
-    <AiBridgeOverlay @open-settings-page="openAiSettingsPage" />
-    <div v-if="state && panel === 'backup'" class="backup-overlay" @click.self="close"
-      ><section class="native-backup" role="dialog" aria-modal="true" aria-label="备份与恢复"
-        ><header
-          ><h2>备份与恢复</h2><button aria-label="关闭备份" @click="close"><X :size="20" /></button></header
-        ><p>保存完整桌面、分组、组件设置、待办和备忘录。</p>
-        <button @click="exportBackup"
-          ><Download :size="18" /><span>导出备份<small>将当前桌面保存为 JSON 文件</small></span></button
-        >
-        <button :disabled="busy" @click="fileInput?.click()"
-          ><Upload :size="18" /><span>导入备份<small>替换前自动保留当前桌面的恢复副本</small></span></button
-        ><input ref="fileInput" hidden type="file" accept="application/json,.json" @change="importBackup" />
-        <button :disabled="busy || !state.document.backup" @click="state.document.backup && replaceDesktop(state.document.backup)"
-          ><RotateCcw :size="18" /><span>恢复上一次桌面<small>恢复导入或云端替换前的副本</small></span></button
-        >
-        <button v-if="state.document.exitRecovery" :disabled="busy" @click="replaceDesktop(state.document.exitRecovery)"
-          ><RotateCcw :size="18" /><span>恢复上次未保存的编辑<small>查看自动保留的旧编辑，恢复前会备份当前桌面</small></span></button
-        >
-        <button
-          v-if="state.profile && state.document.accountRecovery"
-          :disabled="busy"
-          @click="replaceDesktop(state.document.accountRecovery)"
-          ><RotateCcw :size="18" /><span
-            >恢复此账号未同步内容<small>找回切换账号前保留的本机编辑，恢复前可先导出当前桌面</small></span
-          ></button
-        >
-        <button :disabled="busy" @click="resetDesktop"
-          ><RotateCcw :size="18" /><span>恢复默认布局<small>恢复服务端下发的默认桌面，当前桌面保留为恢复副本</small></span></button
-        >
-        <button @click="openPanel('account')"
-          ><Cloud :size="18" /><span>账号与云同步<small>连接云创未来账号</small></span></button
-        >
-      </section></div
-    >
-  </main>
+  <DesktopShell
+    ref="ownShell"
+    v-if="ownDesktop && state"
+    :key="state.key + ':' + revision"
+    :desktop="ownDraft || state.document.snapshot"
+    :blocked="busy"
+    :profile="state.profile ? { ...state.profile, avatar: avatarImageUrl(state.profile.avatar) } : null"
+    :defaults="initConfig?.desktop"
+    :catalog="initConfig?.catalog"
+    :service="desktopService"
+    :namespace="encodeURIComponent(state.key)"
+    @change="commitDesktop"
+    @share-consumed="!busy && (pendingShare = '')"
+    @account-mount="mountAccount"
+    @backup="openPanel('backup')"
+    @history="panel = 'history'"
+  /><iframe ref="frame" v-else :src="frameSrc" title="xTab 新标签页桌面" @load="initialize" />
+  <!-- 网页版右上角保留官网与各浏览器下载入口；扩展内已有自己的入口，不重复展示。 -->
+  <WebLinks v-if="!isExtension" />
+  <div v-if="cloudNotice" class="native-cloud-notice" role="status" aria-live="polite"
+    ><Cloud :size="16" aria-hidden="true" /><span>已将云端数据更新到本地</span></div
+  >
+  <div v-if="authNotice" class="native-auth-notice" role="alert"
+    ><span>{{ authNotice.message }}</span
+    ><button aria-label="关闭登录提示" @click="dismissAuthNotice"><X :size="16" /></button
+  ></div>
+  <div v-if="busy && !error" class="native-loading">正在保存桌面…</div>
+  <button v-if="state?.document.conflict || state?.document.error" class="sync-alert" @click="openPanel('account')"
+    ><Cloud :size="14" />{{ state.document.conflict ? '同步冲突' : '同步未完成' }}</button
+  >
+  <button v-if="state?.init?.error && !error" class="sync-alert init-alert" @click="retryInit"
+    ><RotateCcw :size="14" />{{ initBusy ? '正在重试配置…' : '配置资料加载失败，重试' }}</button
+  >
+  <div v-if="error" class="native-error" role="alert"
+    ><span>{{ error }}</span
+    ><button @click="exportBackup">导出桌面</button><button aria-label="关闭提示" @click="error = ''"><X :size="16" /></button
+  ></div>
+  <Teleport v-if="state && accountTarget" :to="accountTarget"
+    ><AccountPanel
+      :state="state"
+      :prepare="settleDesktop"
+      @busy="accountBusy = $event"
+      @state="accountState"
+      @export="exportBackup"
+      @error="error = $event"
+    />
+  </Teleport>
+  <HistoryPanel v-if="panel === 'history'" @close="close" />
+  <AiBridgeOverlay @open-settings-page="openAiSettingsPage" />
+  <div v-if="state && panel === 'backup'" class="backup-overlay" @click.self="close"
+    ><section class="native-backup" role="dialog" aria-modal="true" aria-label="备份与恢复"
+      ><header
+        ><h2>备份与恢复</h2><button aria-label="关闭备份" @click="close"><X :size="20" /></button></header
+      ><p>保存完整桌面、分组、组件设置、待办和备忘录。</p>
+      <button @click="exportBackup"
+        ><Download :size="18" /><span>导出备份<small>将当前桌面保存为 JSON 文件</small></span></button
+      >
+      <button :disabled="busy" @click="fileInput?.click()"
+        ><Upload :size="18" /><span>导入备份<small>替换前自动保留当前桌面的恢复副本</small></span></button
+      ><input ref="fileInput" hidden type="file" accept="application/json,.json" @change="importBackup" />
+      <button :disabled="busy || !state.document.backup" @click="state.document.backup && replaceDesktop(state.document.backup)"
+        ><RotateCcw :size="18" /><span>恢复上一次桌面<small>恢复导入或云端替换前的副本</small></span></button
+      >
+      <button v-if="state.document.exitRecovery" :disabled="busy" @click="replaceDesktop(state.document.exitRecovery)"
+        ><RotateCcw :size="18" /><span>恢复上次未保存的编辑<small>查看自动保留的旧编辑，恢复前会备份当前桌面</small></span></button
+      >
+      <button
+        v-if="state.profile && state.document.accountRecovery"
+        :disabled="busy"
+        @click="replaceDesktop(state.document.accountRecovery)"
+        ><RotateCcw :size="18" /><span
+          >恢复此账号未同步内容<small>找回切换账号前保留的本机编辑，恢复前可先导出当前桌面</small></span
+        ></button
+      >
+      <button :disabled="busy" @click="resetDesktop"
+        ><RotateCcw :size="18" /><span>恢复默认布局<small>恢复服务端下发的默认桌面，当前桌面保留为恢复副本</small></span></button
+      >
+      <button @click="openPanel('account')"
+        ><Cloud :size="18" /><span>账号与云同步<small>连接云创未来账号</small></span></button
+      >
+    </section></div
+  >
 </template>

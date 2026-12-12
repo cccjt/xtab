@@ -26,6 +26,12 @@ if (query.has('spacing')) desktop.baseConfig.icon = { ...(desktop.baseConfig.ico
 if (query.has('dark')) desktop.baseConfig.theme = { ...(desktop.baseConfig.theme as object), mode: 'dark', system: false }
 if (query.has('nowrap')) desktop.baseConfig.icon = { ...(desktop.baseConfig.icon as object), autoWrap: false }
 if (query.has('sparse')) desktop.baseConfig.icon = { ...(desktop.baseConfig.icon as object), autoSort: false }
+if (query.has('simple')) desktop.baseConfig.layout = { view: 'simple', yiyan: false }
+if (query.has('hidden-header')) {
+  desktop.baseConfig.time = { ...(desktop.baseConfig.time as object), show: false }
+  desktop.baseConfig.search = { ...(desktop.baseConfig.search as object), show: false }
+}
+if (query.has('guide')) desktop.navConfig[0].children.push({ ...icon('guide', '使用指南'), url: 'xtab://guide' })
 if (query.has('groups')) desktop.navConfig.push({ id: 'second', name: '音乐', icon: 'music', children: [icon('second-icon', '第二分组')] })
 if (query.has('appearance')) {
   desktop.baseConfig.time = { ...(desktop.baseConfig.time as object), size: 64, fontWeight: 600, month: 'none', lunar: 'none' }

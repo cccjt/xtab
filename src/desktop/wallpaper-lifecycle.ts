@@ -1,0 +1,63 @@
+export interface RenderedWallpaper {
+  src: string
+  type: number
+  thumb: string
+}
+export interface WallpaperColors {
+  bg: string
+  text: string
+}
+export interface WallpaperFailure {
+  wallpaper: RenderedWallpaper
+  previous: RenderedWallpaper | null
+  error: Error
+  local: boolean
+}
+export interface WallpaperSwitchEnd {
+  wallpaper: RenderedWallpaper
+  status: 'applied' | 'failed' | 'cancelled'
+}
+
+/** 当前参考 getMainColor 已禁用远程取色；纯色使用 an 分支的独立默认色。 */
+export function wallpaperColors(type: number): WallpaperColors {
+  return { bg: type === 3 ? '0,0,0' : '34,34,34', text: '#fff' }
+}
+
+/** 沿用 wallpaper-media 的解码标准，并支持取消被后续切换取代的探测。 */
+export function preloadDesktopWallpaper(wallpaper: RenderedWallpaper, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.reject(new DOMException('壁纸切换已取消', 'AbortError'))
+  if (wallpaper.type === 3) return Promise.resolve()
+  return new Promise((resolve, reject) => {
+    const video = wallpaper.type === 2
+    const media = video ? document.createElement('video') : new Image()
+    const event = video ? 'loadeddata' : 'load'
+    let settled = false
+    /** 所有出口统一释放监听、超时与媒体地址，卸载不留下后台下载。 */
+    const finish = (error?: Error) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      media.removeEventListener(event, ready)
+      media.removeEventListener('error', failed)
+      signal.removeEventListener('abort', abort)
+      media.removeAttribute('src')
+      if (video) (media as HTMLVideoElement).load()
+      if (error) reject(error)
+      else resolve()
+    }
+    const ready = () => finish()
+    const failed = () => finish(Error(video ? '视频无法播放' : '图片无法加载'))
+    const abort = () => finish(new DOMException('壁纸切换已取消', 'AbortError'))
+    const timer = setTimeout(failed, 30000)
+    media.addEventListener(event, ready)
+    media.addEventListener('error', failed)
+    signal.addEventListener('abort', abort, { once: true })
+    if (video) {
+      const element = media as HTMLVideoElement
+      element.preload = 'auto'
+      element.muted = true
+      element.playsInline = true
+    }
+    media.src = wallpaper.src
+  })
+}
