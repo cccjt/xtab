@@ -518,7 +518,7 @@ it('详情同时显示预览和代码，复制代码写入剪贴板', async () =
   expect(ui.clipboard[0]).toContain('@name 天气')
 })
 
-it('安装内置组件后卡片与我的插件同步为已添加', async () => {
+it('添加内置组件后卡片显示可用的从桌面移除按钮', async () => {
   const ui = store()
   await ui.boot()
   const installButton = ui.byClass('xtab-store-install')!
@@ -526,10 +526,34 @@ it('安装内置组件后卡片与我的插件同步为已添加', async () => {
   await ui.settle()
   expect(ui.created).toHaveLength(1)
   expect(ui.groups).toHaveLength(1)
-  expect(ui.byClass('xtab-store-install')!.children).toBe('已添加')
+  expect(ui.byClass('xtab-store-install')!.children).toBe('从桌面移除')
+  expect(ui.byClass('xtab-store-install')!.props.disabled).toBe(false)
   ui.byClass('xtab-fchip action')!.props.onClick()
   await nextTick()
   expect(ui.byClass('xtab-lib-card')).toBeTruthy()
+})
+
+it('商城卡片和详情可直接从桌面移除，移除后恢复添加按钮', async () => {
+  const ui = store()
+  await ui.boot()
+  ui.byText('添加到桌面')!.props.onClick({ stopPropagation() {} })
+  await ui.settle()
+  expect(ui.groups).toHaveLength(1)
+  ui.byText('从桌面移除')!.props.onClick({ stopPropagation() {} })
+  await ui.settle()
+  expect(ui.groups).toHaveLength(0)
+  expect(ui.byText('添加到桌面')).toBeDefined()
+  ui.byClass('xtab-store-card')!.props.onClick()
+  await ui.settle()
+  ui.byClass('xtab-detail-install')!.props.onClick()
+  await ui.settle()
+  expect(ui.groups).toHaveLength(1)
+  expect(ui.byClass('xtab-detail-install')!.children).toBe('从桌面移除')
+  expect(ui.byClass('xtab-detail-install')!.props.disabled).toBe(false)
+  ui.byClass('xtab-detail-install')!.props.onClick()
+  await ui.settle()
+  expect(ui.groups).toHaveLength(0)
+  expect(ui.byClass('xtab-detail-install')!.children).toBe('添加到桌面')
 })
 
 it('卸载移除桌面实例并回到空状态', async () => {
