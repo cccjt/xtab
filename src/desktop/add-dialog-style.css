@@ -1727,12 +1727,15 @@
   background: #1b2433;
   color: #e5edf8;
 }
-/* 开源开关：勾选后展示源码与下载入口，取消后只允许使用。 */
+/* 状态标签与开关在同一行，避免挤高创建页左栏；详细说明由悬停提示承载。 */
 .xtab-open-source {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 9px;
-  padding: 10px 12px;
+  padding: 7px 10px;
+  min-height: 32px;
+  flex: none;
+  white-space: nowrap;
   border-radius: 10px;
   border: 1px solid rgba(20, 40, 70, 0.08);
   background: rgba(255, 255, 255, 0.55);
@@ -1745,31 +1748,25 @@
 .xtab-open-source input {
   width: 15px;
   height: 15px;
-  margin: 2px 0 0;
+  margin: 0;
   accent-color: #2f6fed;
   flex: none;
   cursor: pointer;
 }
-.xtab-open-source-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.xtab-open-source-text b {
+.xtab-open-source b {
   font-size: 12px;
   color: #25344a;
   font-weight: 600;
 }
-.xtab-open-source-text small {
-  font-size: 11px;
-  line-height: 1.5;
+.xtab-open-source-label {
+  margin-right: auto;
+  font-size: 12px;
   color: #7b8a9e;
 }
-.dark .xtab-open-source-text b {
+.dark .xtab-open-source b {
   color: #e5edf8;
 }
-.dark .xtab-open-source-text small {
+.dark .xtab-open-source-label {
   color: #93a4ba;
 }
 /* 闭源详情不渲染代码正文，只说明当前状态。 */

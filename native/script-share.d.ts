@@ -6,6 +6,7 @@ export interface ShareComponent {
   name: string
   description?: string
   source: string
+  openSource?: boolean
   category?: string
   size?: string
   author?: string

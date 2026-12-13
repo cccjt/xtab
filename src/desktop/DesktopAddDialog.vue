@@ -23,9 +23,9 @@ import { javascriptTokens } from '../../native/script-highlight.js'
 import { readPluginPackage, sha256Hex } from '../../native/plugin-package.js'
 import { savePluginPackage, deletePluginPackage } from '../../native/plugin-package-store.js'
 
-// 插件商城是添加组件的唯一入口：内置组件与社区插件使用同一套卡片、详情和尺寸切换。
+// 组件商城是添加组件的唯一入口：内置组件与社区组件使用同一套卡片、详情和尺寸切换。
 const UNIT = 58
-// 网页版没有扩展能力，带匹配规则的插件只能查看，安装入口改为扩展引导。
+// 网页版没有扩展能力，带匹配规则的组件只能查看，安装入口改为扩展引导。
 const EXTENSION_INSTALL_URL = 'https://www.ycwlsoft.com/products/xtab'
 const IS_EXTENSION = !!globalThis.chrome?.runtime?.id
 /** 服务端字段优先，旧记录按源码里的 @match 兜底。 */
@@ -152,7 +152,7 @@ function submitLabel(item) {
   return status === 1 ? '提交新版审核' : status === 2 || status === 3 ? '重新提交审核' : '提交审核'
 }
 
-/** 插件商城和脚本编辑器；普通网址仍交给独立弹窗。 */
+/** 组件商城和脚本编辑器；普通网址仍交给独立弹窗。 */
 export default {
   name: 'DesktopAddDialog',
   props: {
@@ -225,10 +225,10 @@ export default {
     }
     /** 服务必须由当前宿主提供，退出后拒绝迟到回执，避免账号切换后继续保存。 */
     async function hostService(name, params) {
-      if (disposed) throw Error('插件商城已关闭')
-      if (typeof props.service !== 'function') throw Error('插件服务暂不可用，请刷新后重试')
+      if (disposed) throw Error('组件商城已关闭')
+      if (typeof props.service !== 'function') throw Error('组件服务暂不可用，请刷新后重试')
       const result = await props.service(name, params)
-      if (disposed) throw Error('插件商城已关闭')
+      if (disposed) throw Error('组件商城已关闭')
       return result
     }
     /** 所有桌面改动都发出完整快照，不直接改动宿主属性。 */
@@ -284,7 +284,7 @@ export default {
       importValue = ref(''),
       importResult = ref(null),
       importError = ref('')
-    // 网页插件与桌面组件双形态：启停与站点停用状态单独保存，安装动作共用。
+    // 网页组件与桌面组件双形态：启停与站点停用状态单独保存，安装动作共用。
     const pagePlugins = ref([]),
       pageCapability = ref({ available: true, reason: '' })
     let noticeTimer,
@@ -332,7 +332,7 @@ export default {
       form.value[key] = value
       writeEditorHeader({ [key]: value })
     }
-    /** 开源状态可随时切换：已保存到服务端的插件立即写入，不进入审核。 */
+    /** 开源状态可随时切换：已保存到服务端的组件立即写入，不进入审核。 */
     function toggleOpenSource(value) {
       form.value.openSource = value
       if (upload.value) upload.value.openSource = value
@@ -346,7 +346,7 @@ export default {
             if (mode.value === 'upload') uploadPlugin.value = { ...uploadPlugin.value, ...result.plugin }
             else publishedInfo.value = { ...publishedInfo.value, ...result.plugin }
           }
-          toast(value ? '已设为开源，其他人可以查看源码和下载 zip' : '已设为闭源，其他人只能使用')
+          toast(value ? '已设为开源，其他人可以查看源码和下载 zip' : '已设为闭源，其他人可以使用和分享，但不能查看源码')
         })
         .catch((reason) => {
           form.value.openSource = !value
@@ -554,7 +554,7 @@ export default {
       noticeTimer = setTimeout(() => (notice.value = null), 2200)
     }
 
-    // 公开目录与当前作者的私有草稿合并；同一插件优先采用作者记录的源码及审核状态。
+    // 公开目录与当前作者的私有草稿合并；同一组件优先采用作者记录的源码及审核状态。
     const builtinItems = computed(() =>
       BUILTINS.map((item) => ({
         ...item,
@@ -593,7 +593,7 @@ export default {
     })
     const communityCount = computed(() => storeItems.value.filter((item) => !item.builtin).length)
 
-    // 桌面上的已添加实例：内置按模板、脚本按插件标识归并。
+    // 桌面上的已添加实例：内置按模板、脚本按组件标识归并。
     const installedMap = computed(() => {
       const map = new Map()
       const visit = (items) => {
@@ -604,7 +604,7 @@ export default {
             continue
           }
           const builtin = item.component === 'xtabBuiltin' ? item.config?.builtinTemplate || '' : ''
-          // 未关联市场插件的自定义脚本也归入「我的插件」，用实例标识保证可单独卸载。
+          // 未关联市场组件的自定义脚本也归入「我的组件」，用实例标识保证可单独卸载。
           const key = builtin || (item.component === 'xtabScript' ? item.config?.pluginId || 'script:' + item.id : '')
           if (!key) continue
           const existing = map.get(key)
@@ -627,6 +627,8 @@ export default {
             custom: !builtin && !item.config?.pluginId,
             desktop: item,
             source: builtin ? '' : item.config?.sourceScript || '',
+            openSource: item.config?.pluginOpenSource !== false,
+            shared: item.config?.scriptShared === true,
             name: template?.name || item.name || '脚本组件',
             description,
             size: item.size || template?.size || '1x1',
@@ -644,7 +646,7 @@ export default {
     const ownedItems = computed(() => [
       ...mine.value.map((item) => ({ ...item, builtin: '', owned: true })),
       ...installedItems.value
-        .filter((entry) => entry.custom)
+        .filter((entry) => entry.custom && !entry.shared)
         .map((entry) => ({
           id: entry.key,
           name: entry.name,
@@ -669,7 +671,7 @@ export default {
     ])
     const libraryCount = computed(() => new Set([...installedKeys.value, ...ownedItems.value.map((item) => item.id)]).size)
 
-    // 详情页使用当前插件；自己的未发布草稿可以在两个列表中打开。
+    // 详情页使用当前组件；自己的未发布草稿可以在两个列表中打开。
     const detailCode = computed(() => {
       const item = current.value
       if (!item) return ''
@@ -680,14 +682,14 @@ export default {
     })
     const title = computed(() =>
       mode.value === 'library'
-        ? ['我的插件', '管理我创建的插件、已安装组件与本地数据']
+        ? ['我的组件', '管理我创建的组件、已安装组件与本地数据']
         : mode.value === 'detail'
-          ? ['插件详情', `${current.value?.name || ''} · ${current.value?.category || ''}`]
+          ? ['组件详情', `${current.value?.name || ''} · ${current.value?.category || ''}`]
           : mode.value === 'create'
-            ? ['创建插件', '从一段脚本开始，或打包 zip 插件包']
+            ? ['创建组件', '从一段脚本开始，或打包 zip 组件包']
             : mode.value === 'upload'
-              ? ['上传插件包', '支持 zip 包与单文件脚本']
-              : ['插件商城', '发现好用的新标签页插件'],
+              ? ['上传组件包', '支持 zip 包与单文件脚本']
+              : ['组件商城', '发现好用的新标签页组件'],
     )
 
     /** 为内置组件生成只读说明，详情仍然满足「预览下方有代码」。 */
@@ -705,7 +707,7 @@ export default {
       ].join('\n')
     }
 
-    /** 通过可信宿主代理访问插件商城接口。 */
+    /** 通过可信宿主代理访问组件商城接口。 */
     async function service(action, params = {}) {
       return hostService('plugin', { action, ...params })
     }
@@ -717,7 +719,7 @@ export default {
         const result = await service('list', { sort: sort.value })
         if (!disposed && request === listRequest) community.value = Array.isArray(result?.list) ? result.list : []
       } catch (reason) {
-        if (!disposed && request === listRequest) error.value = reason?.message || '插件市场加载失败'
+        if (!disposed && request === listRequest) error.value = reason?.message || '组件市场加载失败'
       } finally {
         if (!disposed && request === listRequest) loading.value = false
       }
@@ -729,7 +731,7 @@ export default {
       } catch {}
     }
 
-    /** 网页插件走同一宿主通道；列表只在「我的插件」里展示。 */
+    /** 网页组件走同一宿主通道；列表只在「我的组件」里展示。 */
     async function pageService(params = {}) {
       return hostService('pagePlugin', params)
     }
@@ -763,7 +765,7 @@ export default {
       if (disposed || busy.value || installedKeys.value.has(item.id)) return
       // 同一分享组件已在本机桌面时不再重复添加。
       if (item.shared && installedItems.value.some((entry) => entry.desktop?.config?.scriptUid === item.scriptUid)) return
-      // 网页版无法注入网页，带匹配规则的插件只引导安装扩展。
+      // 网页版无法注入网页，带匹配规则的组件只引导安装扩展。
       if (webBlocked(item)) {
         openExtension()
         return
@@ -783,7 +785,7 @@ export default {
           }
           if (runtime?.source) text = runtime.source
         }
-        if (!text && !item.builtin) throw Error('插件代码不可用')
+        if (!text && !item.builtin) throw Error('组件代码不可用')
         measure()
         const range = layoutBounds(null, capacity.value),
           size = fitLayout(parseSize(item.size), range, capacity.value)
@@ -808,6 +810,7 @@ export default {
               scriptUid: item.scriptUid || newScriptUid(),
               pluginPackage: !!item.hasPackage,
               pluginOpenSource: item.openSource !== false,
+              scriptShared: shared,
               ...(shared ? {} : { pluginId: item.id, pluginVersion: item.version }),
             },
           }
@@ -817,7 +820,7 @@ export default {
         const group = await addData(data)
         if (!item.builtin && !item.shared) {
           void service('install', { id: item.id }).catch(() => undefined)
-          // 双形态共用一次安装：声明了 @match 的插件同时登记为网页插件。
+          // 双形态共用一次安装：声明了 @match 的组件同时登记为网页组件。
           if (extensionOnly({ ...item, source: text }))
             void pageService({
               action: 'install',
@@ -881,7 +884,7 @@ export default {
       const removed = removeInstances(entry.key)
       if (!entry.builtin && entry.key) {
         void service('uninstall', { id: entry.key }).catch(() => undefined)
-        // 移除桌面形态时同步撤回网页注入；只保留网页插件可单独在列表里移除。
+        // 移除桌面形态时同步撤回网页注入；只保留网页组件可单独在列表里移除。
         if (/^[A-Za-z0-9_-]{1,64}$/.test(entry.key))
           void pageService({ action: 'uninstall', id: entry.key })
             .then(() => loadPagePlugins())
@@ -954,7 +957,7 @@ export default {
       openStore()
     }
 
-    /** 打开详情；社区插件按需拉取源码，避免列表一次传输全部代码。 */
+    /** 打开详情；社区组件按需拉取源码，避免列表一次传输全部代码。 */
     async function openDetail(item) {
       const request = ++detailRequest
       detailFrom.value = mode.value === 'library' ? 'library' : 'store'
@@ -966,7 +969,7 @@ export default {
         const result = await service('detail', { id: item.id })
         if (!disposed && request === detailRequest) current.value = { ...item, ...result.plugin }
       } catch (reason) {
-        if (!disposed && request === detailRequest) error.value = reason?.message || '插件详情加载失败'
+        if (!disposed && request === detailRequest) error.value = reason?.message || '组件详情加载失败'
       }
     }
 
@@ -1002,7 +1005,7 @@ export default {
       clearTimeout(copyTimer)
       clearTimeout(previewTimer)
       document.body.style.overflow = bodyOverflow
-      toast('当前 AI 正在编辑插件，已最小化到右下角，点击可恢复')
+      toast('当前 AI 正在编辑组件，已最小化到右下角，点击可恢复')
     }
     /** 恢复完整编辑窗口：重新打开浮层（由可见性观察统一锁定滚动），焦点回到弹窗。 */
     function restore() {
@@ -1047,6 +1050,32 @@ export default {
 
     /** 初始化创建或编辑草稿，兼容没有分类和推荐尺寸头部的旧脚本。 */
     function openCreate(item) {
+      // 闭源分享及未确认作者身份的市场组件先进入详情，不能经桌面右键暴露源码。
+      const marketId = item?.config?.pluginId || ''
+      const needsOwner = marketId && !marketId.startsWith('local-') && !mine.value.some((plugin) => plugin.id === marketId)
+      if (item?.config?.pluginOpenSource === false && (item.config.scriptShared === true || needsOwner)) {
+        void openDetail(
+          libraryItem({
+            key: marketId || 'script:' + item.id,
+            desktop: item,
+            name: item.name,
+            description: item.description,
+            size: item.size,
+            source: item.config.sourceScript,
+            openSource: false,
+            shared: item.config.scriptShared === true,
+            custom: !marketId,
+          }),
+        )
+        // 作者列表可能还未加载；确认是本人作品后才进入编辑器，切页或关闭后不再跳转。
+        const request = detailRequest
+        if (needsOwner && !item.config.scriptShared)
+          void loadMine().then(() => {
+            if (!disposed && mode.value === 'detail' && detailRequest === request && mine.value.some((plugin) => plugin.id === marketId))
+              openCreate(item)
+          })
+        return
+      }
       measure()
       mode.value = 'create'
       error.value = ''
@@ -1089,7 +1118,7 @@ export default {
               local: known?.local || id.startsWith('local-'),
             }
           : null
-        // 只有新建草稿、本机草稿与本人插件可以落盘；别人的社区插件只读，不做自动保存。
+        // 只有新建草稿、本机草稿与本人组件可以落盘；别人的社区组件只读，不做自动保存。
         draftWritable = !id || !!known || id.startsWith('local-')
         // 直接从桌面编辑时作者列表可能尚未加载；只补当前记录状态，不覆盖后续保存回执。
         if (id && !known) {
@@ -1178,7 +1207,7 @@ export default {
       const name = (form.value.name || metadata.name).trim(),
         description = (form.value.description || metadata.description).trim()
       if (!name) {
-        error.value = '请填写插件名称'
+        error.value = '请填写组件名称'
         return
       }
       const size = readSizeInput(form.value)
@@ -1209,7 +1238,7 @@ export default {
         const plugin = result.plugin,
           previous = publishedInfo.value
         publishedInfo.value = { ...plugin }
-        // 离线保存远端插件产生独立副本，不迁走其他已安装实例；只迁移本机到账号的关联。
+        // 离线保存远端组件产生独立副本，不迁走其他已安装实例；只迁移本机到账号的关联。
         relinkInstalled(
           result.previousLocalId || (previous?.local && !plugin.local && previous.id !== plugin.id ? previous.id : null),
           plugin,
@@ -1217,7 +1246,7 @@ export default {
         if (editorItem.value) await writeBack(metadata, plugin)
         await Promise.all([loadCommunity(), loadMine()])
         savedSource = source.value
-        // 已登记为网页插件时同步最新源码；取消 @match 后撤下网页形态。
+        // 已登记为网页组件时同步最新源码；取消 @match 后撤下网页形态。
         syncPagePlugin(plugin, source.value, metadata)
         savedNotice(plugin, publish, auto)
       } catch (reason) {
@@ -1248,7 +1277,7 @@ export default {
         publish && plugin.local ? 'warning' : 'ok',
       )
     }
-    /** 保存后同步网页形态：仅对已登记过的插件生效，避免普通组件被意外注入网页。 */
+    /** 保存后同步网页形态：仅对已登记过的组件生效，避免普通组件被意外注入网页。 */
     function syncPagePlugin(plugin, text, metadata) {
       if (!plugin?.id || !/^[A-Za-z0-9_-]{1,64}$/.test(plugin.id)) return
       if (!pagePlugins.value.some((item) => item.id === plugin.id)) return
@@ -1269,7 +1298,7 @@ export default {
         .catch(() => undefined)
     }
 
-    /** 本机草稿提交为账号插件后同步桌面关联，避免同一插件在列表中重复出现。 */
+    /** 本机草稿提交为账号组件后同步桌面关联，避免同一组件在列表中重复出现。 */
     function relinkInstalled(previousId, plugin) {
       if (disposed || !previousId) return
       const next = JSON.parse(JSON.stringify(snapshot.value))
@@ -1296,11 +1325,11 @@ export default {
       error.value = ''
       uploadPlugin.value = null
       if (!/\.zip$/i.test(file.name)) {
-        error.value = '请选择 .zip 插件包'
+        error.value = '请选择 .zip 组件包'
         return
       }
       if (file.size > 20 * 1024 * 1024) {
-        error.value = '插件包不能超过 20 MB'
+        error.value = '组件包不能超过 20 MB'
         return
       }
       busy.value = true
@@ -1309,7 +1338,7 @@ export default {
         upload.value = { file, ...result, ...sizeFields(result.size), openSource: true }
       } catch (reason) {
         upload.value = null
-        error.value = reason?.message || '插件包解析失败'
+        error.value = reason?.message || '组件包解析失败'
       } finally {
         busy.value = false
       }
@@ -1408,11 +1437,11 @@ export default {
         await hostService('pluginPackage', { action: 'download', id: target.id, name: target.name || 'widget' })
         toast('zip 下载已开始')
       } catch (reason) {
-        error.value = reason?.message || '下载插件包失败'
+        error.value = reason?.message || '下载组件包失败'
       }
     }
 
-    /** 已发布插件用市场链接；本机组件把源码压缩进链接，任何浏览器都能打开。 */
+    /** 已发布组件用市场链接；本机组件把源码压缩进链接，任何浏览器都能打开。 */
     async function openShare(target) {
       const item = target || current.value
       if (!item) return
@@ -1423,7 +1452,7 @@ export default {
       shareError.value = ''
       try {
         const marketId = String(item.id || '')
-        // 只有真正发布到市场的插件才有稳定 ID；本机脚本、草稿和导入副本一律自带源码。
+        // 只有真正发布到市场的组件才有稳定 ID；本机脚本、草稿和导入副本一律自带源码。
         const market =
           item.published === true &&
           !item.local &&
@@ -1434,8 +1463,7 @@ export default {
           shareUrl.value = 'https://xtab.ycwlsoft.com/p/' + marketId
           return
         }
-        // 闭源自带组件无法通过链接交付源码与资源，只能发布到市场后分享安装链接。
-        if (item.openSource === false) throw Error('闭源组件不能通过链接分享，请先发布到插件市场')
+        // 本机开源与闭源组件均可分享，链接保留开源状态供接收端控制源码入口。
         const source = item.source || item.desktop?.config?.sourceScript || ''
         if (!source) throw Error('组件源码不可用')
         const metadata = scriptMetadata(source)
@@ -1445,6 +1473,7 @@ export default {
           name: item.name || metadata.name,
           description: item.description || metadata.description,
           source,
+          openSource: item.openSource !== false,
           category: item.category || metadata.category || '',
           size: item.size || metadata.size || '',
           author: item.author || metadata.author || '',
@@ -1513,7 +1542,7 @@ export default {
       importResult.value = null
       const raw = importValue.value.trim()
       if (!raw) {
-        importError.value = '请输入分享链接或插件 ID'
+        importError.value = '请输入分享链接或组件 ID'
         return
       }
       // 自带组件的分享链接不依赖服务器，直接解压并进入安装流程。
@@ -1534,6 +1563,7 @@ export default {
             version: data.version || metadata.version || '1.0.0',
             author: data.author || metadata.author || '',
             source: data.source,
+            openSource: data.openSource !== false,
             builtin: '',
             local: true,
             published: false,
@@ -1546,7 +1576,7 @@ export default {
       }
       const id = (raw.split(/[?#]/)[0].split('/').filter(Boolean).pop() || '').trim()
       if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) {
-        importError.value = '链接或插件 ID 格式无效'
+        importError.value = '链接或组件 ID 格式无效'
         return
       }
       const local = storeItems.value.find((item) => item.id === id)
@@ -1558,7 +1588,7 @@ export default {
         const result = await service('detail', { id })
         importResult.value = { ...result.plugin, builtin: '' }
       } catch (reason) {
-        importError.value = '没有找到该插件，可能尚未发布：' + (reason?.message || '')
+        importError.value = '没有找到该组件，可能尚未发布：' + (reason?.message || '')
       }
     }
 
@@ -1576,7 +1606,16 @@ export default {
           name: metadata.name,
           description: metadata.description,
           size: data.size || '2x2',
-          config: { sourceScript: data.source, scriptEnabled: true, scriptStorage: {}, scriptData: {}, scriptUid: data.uid },
+          // 分享来源与开源状态一起持久化，重新打开桌面后仍隐藏闭源编辑入口。
+          config: {
+            sourceScript: data.source,
+            scriptEnabled: true,
+            scriptStorage: {},
+            scriptData: {},
+            scriptUid: data.uid,
+            pluginOpenSource: data.openSource !== false,
+            scriptShared: true,
+          },
         })
         emit('shareConsumed')
         dismiss()
@@ -1718,7 +1757,7 @@ export default {
       if (shareOpen.value || importOpen.value) spec.value = { ...spec.value, open: false }
     })
 
-    // 编辑器禁止 Esc 关闭；商城、详情与我的插件允许 Esc 返回或关闭；最小化时不接管键盘。
+    // 编辑器禁止 Esc 关闭；商城、详情与我的组件允许 Esc 返回或关闭；最小化时不接管键盘。
     function keyboard(event) {
       if (mode.value === 'icon' || !dialogIcon.visible || minimized.value) return
       if (event.key === 'Escape') {
@@ -1834,7 +1873,7 @@ export default {
         : null
     }
 
-    /** 商城和我的插件使用同一张预览卡，管理页补充实例数量与卸载入口。 */
+    /** 商城和我的组件使用同一张预览卡，管理页补充实例数量与卸载入口。 */
     function card(item, library = false) {
       const entry = installedMap.value.get(item.id)
       return h(
@@ -1937,7 +1976,7 @@ export default {
       if (loading.value)
         return h('div', { class: 'xtab-store-state' }, [
           h('span', { class: 'xtab-spinner', 'aria-hidden': 'true' }),
-          h('p', null, '正在加载插件市场…'),
+          h('p', null, '正在加载组件市场…'),
         ])
       if (!filtered.value.length)
         return h('div', { class: 'xtab-store-empty' }, [
@@ -1953,7 +1992,7 @@ export default {
       )
     }
 
-    /** 网页插件列表：启停、站点停用概览与单独移除。 */
+    /** 网页组件列表：启停、站点停用概览与单独移除。 */
     async function togglePagePlugin(item, enabled) {
       try {
         const result = await pageService({ action: 'toggle', id: item.id, enabled })
@@ -1961,7 +2000,7 @@ export default {
         pageCapability.value = result?.capability || pageCapability.value
         toast(enabled ? '已启用「' + item.name + '」' : '已停用「' + item.name + '」')
       } catch (reason) {
-        error.value = reason?.message || '网页插件操作失败'
+        error.value = reason?.message || '网页组件操作失败'
       }
     }
     async function removePagePlugin(item) {
@@ -1971,9 +2010,9 @@ export default {
         const result = await pageService({ action: 'uninstall', id: item.id })
         pagePlugins.value = result?.plugins || []
         pageCapability.value = result?.capability || pageCapability.value
-        toast('已移除网页插件「' + item.name + '」')
+        toast('已移除网页组件「' + item.name + '」')
       } catch (reason) {
-        error.value = reason?.message || '移除网页插件失败'
+        error.value = reason?.message || '移除网页组件失败'
       } finally {
         busy.value = false
       }
@@ -2005,17 +2044,17 @@ export default {
         item.siteDisabled && item.siteDisabled.length
           ? h('button', { class: 'xtab-store-ghost', type: 'button', onClick: () => void clearPageSites(item) }, '恢复全部站点')
           : null,
-        h('button', { class: 'xtab-store-ghost', type: 'button', onClick: () => void removePagePlugin(item) }, '移除网页插件'),
+        h('button', { class: 'xtab-store-ghost', type: 'button', onClick: () => void removePagePlugin(item) }, '移除网页组件'),
       ])
     }
-    /** 只有装过网页插件时才显示分区，普通组件用户不受影响。 */
+    /** 只有装过网页组件时才显示分区，普通组件用户不受影响。 */
     function pagePluginSection() {
       if (!pagePlugins.value.length) return null
       return h('section', { class: 'xtab-page-plugins' }, [
         h('div', { class: 'xtab-view-head' }, [
           h('div', null, [
-            h('h2', null, ['网页插件 ', h('span', { class: 'count' }, pagePlugins.value.length)]),
-            h('p', null, '这些插件会在匹配的网页上运行；页面右侧的浮动球可查看与临时停用。'),
+            h('h2', null, ['网页组件 ', h('span', { class: 'count' }, pagePlugins.value.length)]),
+            h('p', null, '这些组件会在匹配的网页上运行；页面右侧的浮动球可查看与临时停用。'),
           ]),
         ]),
         pageCapability.value.available ? null : h('p', { class: 'xtab-web-note' }, pageCapability.value.reason),
@@ -2033,7 +2072,7 @@ export default {
               h('div', { class: 'xtab-view-head' }, [
                 h('div', null, [
                   h('h2', null, ['我创建的 ', h('span', { class: 'count' }, own.length)]),
-                  h('p', null, '保存的插件与自定义组件都在这里；提交审核后，通过审核才会公开上架。'),
+                  h('p', null, '保存的组件都在这里；提交审核后，通过审核才会公开上架。'),
                 ]),
               ]),
               h(
@@ -2046,7 +2085,7 @@ export default {
         h('div', { class: 'xtab-view-head' }, [
           h('div', null, [
             h('h2', null, [own.length ? '其他已安装 ' : '已安装 ', h('span', { class: 'count' }, list.length)]),
-            h('p', null, '插件数据保存在本机；换设备后重新安装即可。'),
+            h('p', null, '组件数据保存在本机；换设备后重新安装即可。'),
           ]),
         ]),
         list.length
@@ -2057,8 +2096,8 @@ export default {
             )
           : h('div', { class: 'xtab-store-empty' }, [
               h('span', { class: 'xtab-store-empty-icon' }, [icon('box', 26)]),
-              h('h3', null, own.length ? '没有其他已安装的插件' : '还没有已添加的插件'),
-              h('p', null, '去商城挑一个，或者上传你自己的插件包。'),
+              h('h3', null, own.length ? '没有其他已安装的组件' : '还没有已添加的组件'),
+              h('p', null, '去商城挑一个，或者上传你自己的组件包。'),
               h('button', { class: 'xtab-store-primary', type: 'button', onClick: openStore }, [icon('compass', 15), '返回商城']),
             ]),
         pagePluginSection(),
@@ -2069,7 +2108,7 @@ export default {
       ])
     }
 
-    /** 我的插件条目转换成详情可用的记录；社区插件补上已拉取的源码。 */
+    /** 我的组件条目转换成详情可用的记录；社区组件补上已拉取的源码。 */
     function libraryItem(entry) {
       const known = storeItems.value.find((item) => item.id === entry.key)
       if (known) return { ...known, source: known.source || entry.source }
@@ -2087,6 +2126,11 @@ export default {
         updatedAt: '',
         builtin: entry.builtin ? entry.key : '',
         source: entry.source || '',
+        desktop: entry.desktop,
+        custom: entry.custom,
+        local: entry.custom || entry.shared,
+        shared: entry.shared,
+        scriptUid: entry.desktop?.config?.scriptUid,
         openSource: entry.openSource !== false,
         hasPackage: entry.hasPackage === true,
         packageSize: entry.packageSize || 0,
@@ -2131,9 +2175,9 @@ export default {
             h('p', null, item.description),
             ownerBadges(item),
             webBlocked(item)
-              ? h('p', { class: 'xtab-web-note' }, '该插件需要安装 xTab 扩展后才能使用，网页版暂不支持网页操作能力。')
+              ? h('p', { class: 'xtab-web-note' }, '该组件需要安装 xTab 扩展后才能使用，网页版暂不支持网页操作能力。')
               : extensionOnly(item)
-                ? h('p', { class: 'xtab-page-note' }, '该插件会在匹配的网页上运行，安装后可通过页面右侧的浮动球查看与停用。')
+                ? h('p', { class: 'xtab-page-note' }, '该组件会在匹配的网页上运行，安装后可通过页面右侧的浮动球查看与停用。')
                 : null,
             item.owned && publication(item).status === 3 && item.reviewReason
               ? h('p', { class: 'xtab-review-reason' }, '驳回原因：' + item.reviewReason)
@@ -2192,7 +2236,7 @@ export default {
                 ]),
                 h('div', { class: 'xtab-closed-note' }, [
                   h('strong', null, '作者未开放源码'),
-                  h('p', null, '该组件可以正常添加到桌面使用，但不提供源码查看与 zip 下载。'),
+                  h('p', null, '该组件可以正常使用和分享，但不提供源码查看与 zip 下载。'),
                 ]),
               ]),
         ]),
@@ -2214,16 +2258,18 @@ export default {
       return h('label', { class: 'xtab-field' }, [h('span', null, label), node])
     }
 
-    /** 开源开关：开源展示源码并允许下载 zip，闭源只允许使用；切换不进入审核。 */
+    /** 开源状态保持单行，详细说明用提示展示；闭源仍支持使用和分享。 */
     function openSourceField(state, onChange) {
       const open = state.openSource !== false
-      return h('label', { class: 'xtab-open-source' }, [
-        h('input', { type: 'checkbox', checked: open, onChange: (event) => onChange(event.target.checked) }),
-        h('span', { class: 'xtab-open-source-text' }, [
-          h('b', null, open ? '开源组件' : '闭源组件'),
-          h('small', null, open ? '其他用户可以查看源码、下载 zip' : '其他用户只能使用，不能查看源码或下载 zip'),
-        ]),
-      ])
+      return h(
+        'label',
+        { class: 'xtab-open-source', title: open ? '允许使用、分享、查看源码和下载 zip' : '允许使用和分享，不提供源码查看与 zip 下载' },
+        [
+          h('span', { class: 'xtab-open-source-label' }, '开源状态'),
+          h('input', { type: 'checkbox', checked: open, 'aria-label': '开源状态', onChange: (event) => onChange(event.target.checked) }),
+          h('b', null, open ? '开源' : '闭源'),
+        ],
+      )
     }
 
     /** 推荐尺寸用宽、高两个输入框，中间以 × 连接；输入时同步桌面协议尺寸。 */
@@ -2286,7 +2332,7 @@ export default {
             h('aside', { class: 'xtab-form-pane' }, [
               h('div', { class: 'xtab-pane-head' }, [h('h3', null, '基本信息'), h('span', null, '5 项')]),
               formField(
-                '插件名称',
+                '组件名称',
                 h('input', {
                   value: form.value.name,
                   onInput: (event) => updateFormField('name', event.target.value),
@@ -2311,7 +2357,7 @@ export default {
                 ]),
               ),
               formField('推荐尺寸', sizeInputs(form.value)),
-              h('div', { class: 'xtab-field' }, [h('span', null, '开源状态'), openSourceField(form.value, toggleOpenSource)]),
+              openSourceField(form.value, toggleOpenSource),
             ]),
             h('aside', { class: 'xtab-preview-pane' }, [
               h('div', { class: 'xtab-pane-head' }, [
@@ -2445,11 +2491,11 @@ export default {
         ]),
         h('label', { class: 'xtab-dropzone' }, [
           h('span', { class: 'xtab-dz-icon' }, [icon('upload', 26)]),
-          h('h3', null, '拖入插件包，或点击选择文件'),
+          h('h3', null, '拖入组件包，或点击选择文件'),
           h('p', null, '支持 .zip，单个包不超过 20 MB；入口与资源必须使用相对路径'),
           h('span', { class: 'xtab-store-soft' }, '选择 zip 文件'),
           h('small', null, '包内需要 manifest.json（含推荐尺寸）、入口 JS 和可选 assets/'),
-          h('input', { type: 'file', accept: '.zip,application/zip', onChange: choosePackage, 'aria-label': '选择插件包' }),
+          h('input', { type: 'file', accept: '.zip,application/zip', onChange: choosePackage, 'aria-label': '选择组件包' }),
         ]),
         state
           ? h('div', { class: 'xtab-file-card' }, [
@@ -2474,7 +2520,7 @@ export default {
                   class: 'xtab-icon-btn',
                   type: 'button',
                   title: '移除',
-                  'aria-label': '移除插件包',
+                  'aria-label': '移除组件包',
                   onClick: () => {
                     upload.value = null
                     uploadPlugin.value = null
@@ -2502,7 +2548,7 @@ export default {
         state
           ? h('div', { class: 'xtab-upload-form' }, [
               h('div', { class: 'xtab-form-line' }, [
-                formField('插件名称', h('input', { value: state.name, onInput: (event) => (state.name = event.target.value) })),
+                formField('组件名称', h('input', { value: state.name, onInput: (event) => (state.name = event.target.value) })),
                 formField(
                   '一句话简介',
                   h('input', { value: state.description, onInput: (event) => (state.description = event.target.value) }),
@@ -2519,7 +2565,7 @@ export default {
                 ),
                 formField('推荐尺寸', sizeInputs(state)),
               ]),
-              h('div', { class: 'xtab-field' }, [h('span', null, '开源状态'), openSourceField(state, toggleOpenSource)]),
+              openSourceField(state, toggleOpenSource),
             ])
           : null,
         mine.value.length
@@ -2645,7 +2691,7 @@ export default {
       )
     }
 
-    /** 顶部筛选固定放一条，来源与分类互斥，右侧是「我的插件」和排序。 */
+    /** 顶部筛选固定放一条，来源与分类互斥，右侧是「我的组件」和排序。 */
     function filters() {
       const chip = (label, active, count, onClick) =>
         h(
@@ -2673,7 +2719,7 @@ export default {
         h('div', { class: 'xtab-filter-right' }, [
           h('button', { class: 'xtab-fchip action', type: 'button', onClick: openLibrary }, [
             icon('box', 14),
-            '我的插件',
+            '我的组件',
             h('em', null, libraryCount.value),
           ]),
           sortSelect(),
@@ -2684,25 +2730,25 @@ export default {
     function footer() {
       const note =
         mode.value === 'library'
-          ? '已添加的插件会自动更新'
+          ? '已添加的组件会自动更新'
           : mode.value === 'detail'
-            ? '分享只包含插件包本身，你的本地数据不会被发送'
+            ? '分享只包含组件包本身，你的本地数据不会被发送'
             : mode.value === 'create' || mode.value === 'upload'
               ? '保存后仅自己可见；提交审核通过后公开上架'
-              : '插件代码在独立沙箱中运行，安装前会校验来源'
+              : '组件代码在独立沙箱中运行，安装前会校验来源'
       let actions = []
       if (mode.value === 'library')
         actions = [
           h('button', { class: 'xtab-store-ghost', type: 'button', onClick: openStore }, [icon('compass', 14), '返回商城']),
-          h('button', { class: 'xtab-store-primary', type: 'button', onClick: () => openCreate() }, [icon('plus', 14), '创建插件']),
+          h('button', { class: 'xtab-store-primary', type: 'button', onClick: () => openCreate() }, [icon('plus', 14), '创建组件']),
         ]
       else if (mode.value === 'detail') {
         const item = current.value,
           desktop = item?.desktop,
           installed = !!item && installedKeys.value.has(item.id)
         const next = []
-        // 原生组件没有可分享的源码，只对自定义脚本提供链接；闭源只有市场安装链接。
-        if (!item?.builtin && (item?.openSource !== false || (item?.published && !item?.local)))
+        // 自定义组件均可分享，开源状态只控制源码展示。
+        if (item && !item.builtin)
           next.push(
             h('button', { class: 'xtab-store-ghost', type: 'button', onClick: () => void openShare() }, [icon('link', 14), '分享组件']),
           )
@@ -2729,12 +2775,10 @@ export default {
         actions = next
       } else if (mode.value === 'create')
         actions = [
-          form.value.openSource !== false || publishedInfo.value?.published
-            ? h('button', { class: 'xtab-store-ghost', type: 'button', disabled: busy.value, onClick: () => void shareEditor() }, [
-                icon('link', 14),
-                '分享组件',
-              ])
-            : null,
+          h('button', { class: 'xtab-store-ghost', type: 'button', disabled: busy.value, onClick: () => void shareEditor() }, [
+            icon('link', 14),
+            '分享组件',
+          ]),
           h('button', { class: 'xtab-store-ghost', type: 'button', disabled: busy.value, onClick: () => void saveCurrent(false) }, '保存'),
           h('button', { class: 'xtab-store-primary', type: 'button', disabled: busy.value, onClick: () => void saveCurrent(true) }, [
             submitLabel(publishedInfo.value),
@@ -2769,8 +2813,8 @@ export default {
             },
             [icon('link', 14), '导入链接'],
           ),
-          h('button', { class: 'xtab-store-ghost', type: 'button', onClick: openUpload }, [icon('upload', 14), '上传插件包']),
-          h('button', { class: 'xtab-store-primary', type: 'button', onClick: () => openCreate() }, [icon('plus', 14), '创建插件']),
+          h('button', { class: 'xtab-store-ghost', type: 'button', onClick: openUpload }, [icon('upload', 14), '上传组件包']),
+          h('button', { class: 'xtab-store-primary', type: 'button', onClick: () => openCreate() }, [icon('plus', 14), '创建组件']),
         ]
       return h('footer', { class: 'xtab-store-footer' }, [
         h('span', { class: 'xtab-store-note' }, [icon('shield', 14), note]),
@@ -2885,7 +2929,7 @@ export default {
                 icon('shield', 14),
                 local
                   ? '链接包含组件源码，不会包含你的组件数据、设置和账号信息。'
-                  : '分享只包含插件包本身；你的组件数据、设置和账号信息不会被发送。',
+                  : '分享只包含组件包本身；你的组件数据、设置和账号信息不会被发送。',
               ]),
             ]),
             h('footer', { class: 'xtab-modal-foot' }, [
@@ -2907,16 +2951,16 @@ export default {
           },
         },
         [
-          h('div', { class: 'xtab-store-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': '导入插件' }, [
+          h('div', { class: 'xtab-store-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': '导入组件' }, [
             h('header', { class: 'xtab-modal-head' }, [
-              h('div', null, [h('h2', null, '导入插件'), h('p', null, '粘贴朋友分享的链接或插件 ID')]),
+              h('div', null, [h('h2', null, '导入组件'), h('p', null, '粘贴朋友分享的链接或组件 ID')]),
               h('button', { class: 'xtab-icon-btn', type: 'button', 'aria-label': '关闭', onClick: () => (importOpen.value = false) }, [
                 icon('close', 16),
               ]),
             ]),
             h('div', { class: 'xtab-modal-body' }, [
               h('div', { class: 'xtab-field' }, [
-                h('span', null, '分享链接或插件 ID'),
+                h('span', null, '分享链接或组件 ID'),
                 h('div', { class: 'xtab-copy-line' }, [
                   h('input', {
                     value: importValue.value,
@@ -2925,7 +2969,7 @@ export default {
                       importError.value = ''
                     },
                     placeholder: 'https://xtab.ycwlsoft.com/p/xxx',
-                    'aria-label': '分享链接或插件 ID',
+                    'aria-label': '分享链接或组件 ID',
                   }),
                   h('button', { class: 'xtab-store-primary', type: 'button', onClick: parseImport }, '解析'),
                 ]),
@@ -2944,7 +2988,7 @@ export default {
                           importResult.value.category ? ' · ' + importResult.value.category : '',
                         ].join(''),
                       ),
-                      h('small', null, [icon('shield', 12), importResult.value.shared ? '来自分享链接' : '来自插件市场']),
+                      h('small', null, [icon('shield', 12), importResult.value.shared ? '来自分享链接' : '来自组件市场']),
                     ]),
                     h(
                       'button',
@@ -2962,7 +3006,7 @@ export default {
                     ),
                   ])
                 : null,
-              h('div', { class: 'xtab-safe-note' }, [icon('shield', 14), '添加后会出现在「我的插件」里，可随时从桌面移除。']),
+              h('div', { class: 'xtab-safe-note' }, [icon('shield', 14), '添加后会出现在「我的组件」里，可随时从桌面移除。']),
             ]),
             h('footer', { class: 'xtab-modal-foot' }, [
               h('button', { class: 'xtab-store-ghost', type: 'button', onClick: () => (importOpen.value = false) }, '取消'),
@@ -3001,16 +3045,16 @@ export default {
       return notice.value ? h('div', { class: ['xtab-store-toast', notice.value.kind], role: 'status' }, notice.value.text) : null
     }
 
-    /** 右下角迷你窗：显示插件名与 AI 编辑状态，点击（或回车、空格）恢复完整编辑窗口。 */
+    /** 右下角迷你窗：显示组件名与 AI 编辑状态，点击（或回车、空格）恢复完整编辑窗口。 */
     function miniDock() {
-      const name = (form.value.name || '').trim() || '未命名插件'
+      const name = (form.value.name || '').trim() || '未命名组件'
       return h(
         'div',
         {
           class: 'xtab-store-mini',
           role: 'button',
           tabindex: 0,
-          'aria-label': 'AI 正在编辑插件，点击恢复编辑窗口',
+          'aria-label': 'AI 正在编辑组件，点击恢复编辑窗口',
           onClick: restore,
           onKeydown: (event) => {
             if (event.key === 'Enter' || event.key === ' ') {
@@ -3024,7 +3068,7 @@ export default {
           h('span', { class: 'xtab-store-mini-icon', 'aria-hidden': 'true' }, [icon('edit', 16)]),
           h('div', { class: 'xtab-store-mini-info' }, [
             h('strong', null, name),
-            h('small', null, 'AI 正在编辑插件'),
+            h('small', null, 'AI 正在编辑组件'),
             h('span', null, '点击恢复编辑窗口'),
           ]),
         ],
@@ -3072,8 +3116,8 @@ export default {
                             icon('search', 16),
                             h('input', {
                               value: query.value,
-                              'aria-label': '搜索插件',
-                              placeholder: '搜索插件、作者或功能',
+                              'aria-label': '搜索组件',
+                              placeholder: '搜索组件、作者或功能',
                               autocomplete: 'off',
                               onInput: (event) => (query.value = event.target.value),
                             }),
@@ -3101,7 +3145,7 @@ export default {
                             class: 'xtab-icon-btn xtab-store-close',
                             type: 'button',
                             title: '关闭',
-                            'aria-label': '关闭插件商城',
+                            'aria-label': '关闭组件商城',
                             onClick: dismiss,
                           },
                           [icon('close', 18)],

@@ -220,6 +220,8 @@ async function main() {
     sharedPayload = info.share
     source = shared.source
     uid = shared.uid
+    // 独立页转分享和添加到桌面时沿用原开源状态，不能默认恢复为开源。
+    packageOpenSource = shared.openSource !== false
   } else {
     const groups = state.document.snapshot.navConfig as unknown as ScriptItem[]
     item = findScript(groups, info.instance, info.uid)
@@ -453,6 +455,7 @@ async function shareComponent() {
       name: componentName,
       description: metadata.description,
       source,
+      openSource: packageOpenSource,
       category: metadata.category || '',
       size: componentSize,
       author: metadata.author || '',
@@ -473,6 +476,7 @@ async function addSharedComponent() {
       name: componentName,
       description: metadata.description,
       source,
+      openSource: packageOpenSource,
       category: metadata.category || '',
       size: componentSize,
       author: metadata.author || '',

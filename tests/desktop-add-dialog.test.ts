@@ -67,7 +67,7 @@ function desktop(): Desktop {
 }
 
 /** 使用 Vue 自定义渲染器点击真实渲染事件，不读取或改写组件私有函数。 */
-async function mount(data: Desktop, pendingShare?: string, editingEntry?: Record<string, any>) {
+async function mount(data: Desktop, pendingShare?: string, editingEntry?: Record<string, any>, owned: Record<string, any>[] = []) {
   vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {}, innerWidth: 1200 })
   vi.stubGlobal('document', {
     body: { style: { overflow: '' } },
@@ -120,7 +120,7 @@ async function mount(data: Desktop, pendingShare?: string, editingEntry?: Record
   const service = vi.fn(async (_name: string, params: Record<string, unknown>) =>
     params.action === 'save'
       ? { plugin: { id: 'local-draft', version: '1', local: true, source: params.source } }
-      : { list: [], plugins: [] },
+      : { list: params.action === 'mine' ? owned : [], plugins: [] },
   )
   const root = node(),
     app = renderer.createApp(DesktopAddDialog, {
@@ -236,6 +236,64 @@ it('无效 pendingShare 留在商城显示失败，不保存或关闭', async ()
   expect(view.change).not.toHaveBeenCalled()
   expect(view.close).not.toHaveBeenCalled()
   expect(view.shareConsumed).not.toHaveBeenCalled()
+  expect(view.errors).toEqual([])
+})
+
+it('闭源草稿通过编辑页分享，接收后保留闭源状态且不能进入源码编辑器', async () => {
+  const initial = desktop()
+  const entry = (initial.navConfig[0].children as Record<string, any>[])[1]
+  entry.config.pluginOpenSource = false
+  const author = await mount(initial, undefined, entry)
+  author.button('分享组件').props.onClick()
+  let link = ''
+  await vi.waitFor(() => {
+    link = author.nodes().find((el) => el.props['aria-label'] === '分享链接')?.props.value || ''
+    expect(link).toContain('#s=')
+  })
+  const payload = share.parsePageUrl(link).share
+  expect(await share.decodeShare(payload)).toMatchObject({ openSource: false })
+  const receiver = await mount(desktop(), payload)
+  await vi.waitFor(() => expect(receiver.change).toHaveBeenCalledTimes(1))
+  const saved = receiver.change.mock.calls[0][0] as Desktop
+  const received = (saved.navConfig[0].children as Record<string, any>[])[2]
+  expect(received.config).toMatchObject({ pluginOpenSource: false, scriptShared: true })
+  const detail = await mount(saved, undefined, received)
+  expect(detail.nodes().some((el) => el.tag === 'textarea')).toBe(false)
+  expect(detail.nodes().some((el) => el.text === '作者未开放源码')).toBe(true)
+  expect(detail.nodes().some((el) => el.text === '复制代码')).toBe(false)
+  detail.button('分享组件').props.onClick()
+  await vi.waitFor(() => expect(detail.nodes().find((el) => el.props['aria-label'] === '分享链接')?.props.value).toContain('#s='))
+  expect([...author.errors, ...receiver.errors, ...detail.errors]).toEqual([])
+})
+
+it('市场闭源组件从桌面编辑入口进入详情，不展示源码', async () => {
+  const initial = desktop()
+  const entry = (initial.navConfig[0].children as Record<string, any>[])[1]
+  entry.config.pluginOpenSource = false
+  entry.config.pluginId = 'marketClosed123'
+  const view = await mount(initial, undefined, entry)
+  await nextTick()
+  expect(view.nodes().some((el) => el.tag === 'textarea')).toBe(false)
+  expect(view.nodes().some((el) => el.text === '作者未开放源码')).toBe(true)
+  expect(view.errors).toEqual([])
+})
+
+it('确认市场闭源组件为本人作品后允许编辑源码', async () => {
+  const initial = desktop()
+  const entry = (initial.navConfig[0].children as Record<string, any>[])[1]
+  entry.config.pluginOpenSource = false
+  entry.config.pluginId = 'ownedClosed123'
+  const view = await mount(initial, undefined, entry, [
+    {
+      id: 'ownedClosed123',
+      name: entry.name,
+      source,
+      openSource: false,
+      published: true,
+    },
+  ])
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'textarea' && el.props.value.includes('@name 原名称'))).toBe(true))
+  view.button('分享组件')
   expect(view.errors).toEqual([])
 })
 

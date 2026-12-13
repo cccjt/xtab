@@ -71,7 +71,13 @@ describe('分享载荷', () => {
       size: '2x3',
       author: '我',
       version: '1.0.0',
+      openSource: true,
     })
+  })
+
+  it('闭源分享往返保留可运行源码和闭源状态', async () => {
+    const payload = await encodeShare({ uid: 'closed123', name: '闭源组件', source, openSource: false })
+    expect(await decodeShare(payload)).toMatchObject({ uid: 'closed123', source, openSource: false })
   })
 
   it('拒绝损坏、超长与缺少源码的载荷', async () => {
@@ -88,6 +94,6 @@ describe('分享载荷', () => {
     const uid = newScriptUid()
     const data = { v: 1, uid, name: 'a', description: '', source, category: '', size: '', author: '', version: '' }
     const text = 'u' + Buffer.from(JSON.stringify(data), 'utf8').toString('base64url')
-    expect(await decodeShare(text)).toMatchObject({ uid, name: 'a', source })
+    expect(await decodeShare(text)).toMatchObject({ uid, name: 'a', source, openSource: true })
   })
 })

@@ -94,6 +94,8 @@ export function normalizeShare(value) {
     name,
     description: String(value.description || '').trim().slice(0, 500),
     source,
+    // 旧分享默认开源；新分享保留作者选择，接收端据此隐藏源码入口。
+    openSource: value.openSource !== false,
     category: SHARE_CATEGORIES.has(value.category) ? value.category : '',
     size: SIZE.test(String(value.size || '')) ? String(value.size) : '',
     author: String(value.author || '').trim().slice(0, 40),
