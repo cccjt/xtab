@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createDesktop, type Json } from '../src/native-model'
-import { entrySizeRange, resizeDesktopEntry } from '../src/desktop/resize-model'
+import { dragResizeSpan, entrySizeRange, resizeDesktopEntry } from '../src/desktop/resize-model'
 
 /** 使用独立的已保存坐标，防止测试跟随被测装箱算法一起变化。 */
 function fixture() {
@@ -72,5 +72,34 @@ describe('尺寸编辑范围与自由布局保存', () => {
     expect(resizeDesktopEntry(desktop, 'target', '0x2', { cols: 4, rows: 4 }, 4, 'sparse')).toBe(false)
     expect(resizeDesktopEntry(desktop, 'missing', '2x2', { cols: 4, rows: 4 }, 4, 'sparse')).toBe(false)
     expect(JSON.stringify(desktop)).toBe(before)
+  })
+})
+
+describe('右下角拖拽的整格吸附', () => {
+  const metrics = { cell: 60, gap: 30, rowGap: 30, columns: 6 }
+  const range = { minCols: 1, minRows: 1, maxCols: 5, maxRows: 4 }
+
+  it('不足半格保持原尺寸，达到半格进一列/行', () => {
+    expect(dragResizeSpan({ cols: 2, rows: 1 }, { dx: 44, dy: 44 }, metrics, range)).toMatchObject({ cols: 2, rows: 1 })
+    expect(dragResizeSpan({ cols: 2, rows: 1 }, { dx: 45, dy: 45 }, metrics, range)).toMatchObject({ cols: 3, rows: 2 })
+  })
+  it('负位移按格收缩并停在下限', () => {
+    expect(dragResizeSpan({ cols: 3, rows: 2 }, { dx: -90, dy: -90 }, metrics, range)).toMatchObject({ cols: 2, rows: 1 })
+    expect(dragResizeSpan({ cols: 2, rows: 1 }, { dx: -600, dy: -600 }, metrics, range)).toMatchObject({ cols: 1, rows: 1 })
+  })
+  it('宽度同时受组件上限和网格列数限制', () => {
+    expect(dragResizeSpan({ cols: 4, rows: 1 }, { dx: 900, dy: 0 }, metrics, range)).toMatchObject({ cols: 5, rows: 1 })
+    expect(dragResizeSpan({ cols: 5, rows: 3 }, { dx: 0, dy: 900 }, { ...metrics, columns: 4 }, range)).toMatchObject({
+      cols: 4,
+      rows: 4,
+    })
+  })
+  it('预览像素尺寸与桌面条目宽度、高度公式一致', () => {
+    expect(dragResizeSpan({ cols: 3, rows: 2 }, { dx: 0, dy: 0 }, metrics, range)).toEqual({
+      cols: 3,
+      rows: 2,
+      width: 3 * 60 + 2 * 30,
+      height: 2 * 60 + 1 * 30,
+    })
   })
 })

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 /** 菜单项：key 用于回调区分，danger 用于删除类操作。 */
 export interface DesktopMenuItem {
@@ -19,20 +19,8 @@ const props = defineProps<{
   y: number
   items: DesktopMenuItem[]
   home?: boolean
-  size?: { cols: number; rows: number; minCols?: number; minRows?: number; maxCols: number; maxRows: number }
 }>()
-const emit = defineEmits<{ select: [key: string]; close: []; resize: [axis: 'cols' | 'rows', value: number] }>()
-
-/** 滑块值、范围、进度和读屏文本共用限界结果，兼容普通图标的一格下限。 */
-const sliders = computed(() =>
-  (['cols', 'rows'] as const).map((axis) => {
-    const size = props.size
-    const min = (axis === 'cols' ? size?.minCols : size?.minRows) ?? 1
-    const max = Math.max(min, (axis === 'cols' ? size?.maxCols : size?.maxRows) ?? 1)
-    const value = Math.max(min, Math.min(max, size?.[axis] ?? min))
-    return { axis, min, max, value, progress: max > min ? ((value - min) / (max - min)) * 100 : 0 }
-  }),
-)
+const emit = defineEmits<{ select: [key: string]; close: [] }>()
 
 /** 菜单使用参考运行时 Tabler 图标的原始路径。 */
 const paths: Record<string, string[]> = {
@@ -40,12 +28,6 @@ const paths: Record<string, string[]> = {
   pin: ['M16 3l5 5', 'M9 7l8 8', 'M19 6l-5 5', 'M7 9l-4 4l8 8l4 -4', 'M3 21l4 -4'],
   unpin: ['M3 3l18 18', 'M16 3l5 5', 'M19 6l-5 5', 'M7 9l-4 4l8 8l4 -4', 'M3 21l4 -4'],
   open: ['M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6', 'M11 13l9 -9', 'M15 4h5v5'],
-  layout: [
-    'M4 6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v1a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -1',
-    'M4 15a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -3',
-    'M14 6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -3',
-    'M14 17a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v1a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -1',
-  ],
   edit: [
     'M7 7h-1a2 2 0 0 0 -2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2 -2v-1',
     'M20.385 6.585a2.1 2.1 0 0 0 -2.97 -2.97l-8.415 8.385v3h3l8.385 -8.415',
@@ -162,11 +144,11 @@ onBeforeUnmount(() => {
       <li
         :title="item.title"
         class="d-contextmenu-item"
-        :class="{ hover: item.key !== 'layout' && !item.disabled, disabled: !!item.disabled }"
+        :class="{ hover: !item.disabled, danger: !!item.danger, disabled: !!item.disabled }"
         :aria-disabled="item.disabled || undefined"
-        @click="!item.disabled && item.key !== 'layout' && emit('select', item.key)"
+        @click="!item.disabled && emit('select', item.key)"
       >
-        <!-- 空白菜单的图标在文字右侧，布局项另有一层操作容器；不能套用图标菜单节点。 -->
+        <!-- 空白菜单的图标在文字右侧，普通图标菜单的图标在文字左侧；不能套用同一节点。 -->
         <span v-if="home" class="home-menu-item" :class="{ 'd-flex-between': ['toggle-layout', 'wallpaper'].includes(item.key) }"
           >{{ item.label + ' '
           }}<span v-if="item.key === 'toggle-layout'" class="d-flex"
@@ -213,24 +195,6 @@ onBeforeUnmount(() => {
           ></i>
           {{ ' ' + item.label + ' ' }}
         </template>
-        <div v-if="item.key === 'layout' && size" class="xtab-size-controls" @click.stop @pointerdown.stop>
-          <label v-for="slider in sliders" :key="slider.axis" class="xtab-size-slider"
-            ><span>{{ slider.axis === 'cols' ? '宽度' : '高度' }}</span
-            ><input
-              type="range"
-              :min="slider.min"
-              :max="slider.max"
-              step="1"
-              :value="slider.value"
-              :aria-label="slider.axis === 'cols' ? '图标宽度' : '图标高度'"
-              :aria-valuetext="`${slider.value} 格，范围 ${slider.min}–${slider.max} 格`"
-              :style="{
-                '--xtab-progress': slider.progress + '%',
-              }"
-              @input="emit('resize', slider.axis, Number(($event.target as HTMLInputElement).value))"
-            /><output>{{ slider.value }}</output></label
-          >
-        </div>
       </li>
     </template>
   </ul>

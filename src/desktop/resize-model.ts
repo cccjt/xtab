@@ -9,6 +9,36 @@ export interface ResizeCapacity {
   rows: number
 }
 
+/** 右下角拖拽使用的格子度量；列数用于限制宽度不超过当前网格。 */
+export interface ResizeMetrics {
+  cell: number
+  gap: number
+  rowGap: number
+  columns: number
+}
+
+/**
+ * 右下角拖拽按格子吸附：位移换算为列/行增量，再收紧到条目上下限。
+ * 返回跨度与预览像素尺寸，提交仍走 resizeDesktopEntry，保证碰撞规则一致。
+ */
+export function dragResizeSpan(
+  start: { cols: number; rows: number },
+  delta: { dx: number; dy: number },
+  metrics: ResizeMetrics,
+  range: { minCols: number; minRows: number; maxCols: number; maxRows: number },
+) {
+  const stepX = Math.max(1, metrics.cell + metrics.gap)
+  const stepY = Math.max(1, metrics.cell + metrics.rowGap)
+  const cols = Math.max(range.minCols, Math.min(range.maxCols, metrics.columns, start.cols + Math.round(delta.dx / stepX)))
+  const rows = Math.max(range.minRows, Math.min(range.maxRows, start.rows + Math.round(delta.dy / stepY)))
+  return {
+    cols,
+    rows,
+    width: cols * metrics.cell + (cols - 1) * metrics.gap,
+    height: rows * metrics.cell + (rows - 1) * metrics.rowGap,
+  }
+}
+
 /** 补充原版网格已有方法的类型，保持预编译算法本身不变。 */
 interface ResizeGrid extends GridStore {
   remove(id: string): void

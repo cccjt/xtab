@@ -32,7 +32,7 @@ import { folderDialogLayout, singleRowMetrics } from '../../native/icon-size.js'
 import { GridDraggable, gridDraggableState, cancelGridDrag, type DragResult } from './grid-draggable.js'
 import { GridStore } from './grid-store.js'
 import { applyDrag, canMergeDrag, writePosition } from './drag-model'
-import { entrySizeRange, resizeDesktopEntry } from './resize-model'
+import { dragResizeSpan, entrySizeRange, resizeDesktopEntry, type ResizeMetrics } from './resize-model'
 import { pinEntry, unpinEntry, reconcilePinnedEntries, pinnedEntries } from './pinning'
 import { canvasPlacements, canvasPoint, canvasHeight, setCanvasMode, moveCanvasEntry } from './canvas-layout'
 import { installPixelDrag } from './pixel-drag'
@@ -713,6 +713,7 @@ onBeforeUnmount(() => {
 function cancelDrag() {
   cancelGridDrag()
   pixelDrag?.cancel()
+  finishEntryResize(false)
   navDragging = false
   clearTimeout(folderCloseTimer)
   folderCloseTimer = undefined
@@ -1047,13 +1048,11 @@ const menuItems = computed<DesktopMenuItem[]>(() => {
   if (state.kind === 'entry') {
     if (state.entry.type === 'folder')
       return [
-        { key: 'layout', label: '布局' },
         { key: 'remove', label: '删除' },
         { key: 'release', label: '释放' },
       ]
     return [
       { key: 'open', label: '在新标签页打开' },
-      { key: 'layout', label: '布局' },
       { key: 'edit', label: '编辑图标' },
       ...(!findEntry(local.value, state.entry.id)?.folderId
         ? [{ key: 'toggle-pin', label: state.entry.pinnedId ? '取消固定' : '固定位置', icon: state.entry.pinnedId ? 'unpin' : 'pin' }]
@@ -1080,9 +1079,8 @@ const menuItems = computed<DesktopMenuItem[]>(() => {
   ]
 })
 
-/** 尺寸上限读取当前可见网格，保留标题和内边距所占空间。 */
-const menuSize = computed(() => {
-  if (menu.value?.kind !== 'entry') return undefined
+/** 当前可见网格的尺寸容量，图标属性与右下角拖拽共用同一测量口径。 */
+function visibleCapacity() {
   const scroll = document.querySelector('.own-desktop .icon-grid-scroll') as HTMLElement | null
   const main = scroll?.querySelector('.app-grid') as HTMLElement | null
   const top = scroll?.getBoundingClientRect().top ?? 0
@@ -1090,39 +1088,123 @@ const menuSize = computed(() => {
   const label = main?.querySelector('.app-item-title')?.getBoundingClientRect().height ?? 0
   const height = Math.min(scroll?.clientHeight ?? innerHeight, innerHeight - Math.max(0, top))
   return {
-    ...entrySpan(menu.value.entry),
-    ...entrySizeRange(findEntry(local.value, menu.value.entry.id)?.node || {}, {
-      cols: gridFor(activeGroup.value).columns,
-      rows: Math.max(1, Math.floor((height - padding - label + metrics.value.rowGap) / (metrics.value.cell + metrics.value.rowGap))),
-    }),
+    cols: gridFor(activeGroup.value).columns,
+    rows: Math.max(1, Math.floor((height - padding - label + metrics.value.rowGap) / (metrics.value.cell + metrics.value.rowGap))),
   }
-})
-/** 滑块即时改跨度并回写快照，菜单保持打开。 */
-function resizeEntry(axis: 'cols' | 'rows', value: number) {
-  const state = menu.value
-  if (state?.kind !== 'entry' || !menuSize.value) return
-  const span = entrySpan(state.entry)
-  span[axis] = Math.max(
-    axis === 'cols' ? menuSize.value.minCols : menuSize.value.minRows,
-    Math.min(value, axis === 'cols' ? menuSize.value.maxCols : menuSize.value.maxRows),
-  )
-  const size = `${span.rows}x${span.cols}`
-  const capacity = { cols: menuSize.value.maxCols, rows: menuSize.value.maxRows }
+}
+/** 尺寸提交统一入口：按条目范围收紧并沿用网格碰撞规则，固定项失败时给出提示。 */
+function applyEntrySize(id: string, size: string): boolean {
+  const found = findEntry(local.value, id)
+  if (!found) return false
+  const range = entrySizeRange(found.node, visibleCapacity())
   let resized = false
   commit((desktop) => {
     setCanvasMode(desktop, layoutMode.value === 'dense', layoutMetrics.value, placementCache.value)
     resized = resizeDesktopEntry(
       desktop,
-      state.entry.id,
+      id,
       size,
-      capacity,
+      { cols: range.maxCols, rows: range.maxRows },
       gridFor(activeGroup.value).columns,
       layoutMode.value === 'dense' ? 'sparse' : 'dense',
     )
   })
-  if (!resized && state.entry.pinnedId) showDesktopMessage('此尺寸超出固定位置可用空间，请先取消固定', 'warning')
-  const updated = findEntry(local.value, state.entry.id)
-  if (updated) menu.value = { ...state, entry: readEntry(updated.node)! }
+  if (!resized && found.node.pinnedId) showDesktopMessage('此尺寸超出固定位置可用空间，请先取消固定', 'warning')
+  return resized
+}
+
+/** 右下角拖拽会话：只预览宽高，松开时一次性提交，避免每格都保存快照。 */
+interface EntryResizeSession {
+  id: string
+  pointer: number
+  element: HTMLElement
+  startX: number
+  startY: number
+  metrics: ResizeMetrics
+  range: { minCols: number; minRows: number; maxCols: number; maxRows: number }
+  span: { cols: number; rows: number }
+  last: { cols: number; rows: number }
+  width: string
+  height: string
+  moved: boolean
+}
+let entryResize: EntryResizeSession | undefined
+
+/** 文件夹内的子项按弹层自身间距换算，桌面条目跟随当前网格。 */
+function resizeMetrics(folder: boolean): ResizeMetrics {
+  const grid = gridFor(activeGroup.value)
+  const source = folder ? metrics.value : grid
+  return { cell: source.cell, gap: source.gap, rowGap: source.rowGap, columns: grid.columns }
+}
+/** 开始右下角改尺寸；手柄未停留满 1 秒时 DesktopItem 不会发出该事件。 */
+function startEntryResize(event: PointerEvent, entry: DesktopEntry) {
+  if (props.blocked || entryResize || dragId.value || event.button !== 0 || event.isPrimary === false) return
+  const found = findEntry(local.value, entry.id)
+  const element = (event.target as HTMLElement | null)?.closest<HTMLElement>('.app-item')
+  if (!found || !element) return
+  const metrics = resizeMetrics(!!found.folderId)
+  const range = entrySizeRange(found.node, visibleCapacity())
+  const span = entrySpan(entry)
+  const start = {
+    cols: Math.max(range.minCols, Math.min(span.cols, range.maxCols, metrics.columns)),
+    rows: Math.max(range.minRows, Math.min(span.rows, range.maxRows)),
+  }
+  entryResize = {
+    id: entry.id,
+    pointer: event.pointerId,
+    element,
+    startX: event.clientX,
+    startY: event.clientY,
+    metrics,
+    range,
+    span: start,
+    last: start,
+    width: element.style.width,
+    height: element.style.height,
+    moved: false,
+  }
+  element.classList.add('is-resizing')
+  document.addEventListener('pointermove', moveEntryResize, { capture: true, passive: false })
+  document.addEventListener('pointerup', upEntryResize, true)
+  document.addEventListener('pointercancel', cancelEntryResize, true)
+  window.addEventListener('blur', cancelEntryResize)
+}
+/** 拖动时按格子吸附并直接改元素宽高，最终尺寸等松开后统一提交。 */
+function moveEntryResize(event: PointerEvent) {
+  const sessionState = entryResize
+  if (!sessionState || event.pointerId !== sessionState.pointer) return
+  const delta = { dx: event.clientX - sessionState.startX, dy: event.clientY - sessionState.startY }
+  if (!sessionState.moved && Math.hypot(delta.dx, delta.dy) < 3) return
+  sessionState.moved = true
+  const next = dragResizeSpan(sessionState.span, delta, sessionState.metrics, sessionState.range)
+  if (next.cols === sessionState.last.cols && next.rows === sessionState.last.rows) return
+  sessionState.last = { cols: next.cols, rows: next.rows }
+  event.preventDefault()
+  sessionState.element.style.width = next.width + 'px'
+  sessionState.element.style.height = next.height + 'px'
+}
+function upEntryResize(event: PointerEvent) {
+  if (entryResize?.pointer === event.pointerId) finishEntryResize(true)
+}
+function cancelEntryResize() {
+  finishEntryResize(false)
+}
+/** 结束会话时恢复原内联尺寸；有实际拖动才把最终跨度写回快照。 */
+function finishEntryResize(save: boolean) {
+  const sessionState = entryResize
+  if (!sessionState) return
+  entryResize = undefined
+  document.removeEventListener('pointermove', moveEntryResize, true)
+  document.removeEventListener('pointerup', upEntryResize, true)
+  document.removeEventListener('pointercancel', cancelEntryResize, true)
+  window.removeEventListener('blur', cancelEntryResize)
+  sessionState.element.classList.remove('is-resizing')
+  sessionState.element.style.width = sessionState.width
+  sessionState.element.style.height = sessionState.height
+  if (save && sessionState.moved) {
+    suppressOpenUntil = Date.now() + 350
+    applyEntrySize(sessionState.id, `${sessionState.last.rows}x${sessionState.last.cols}`)
+  }
 }
 
 /** 图标/文件夹右键：菜单内容相同，动作按条目类型分派。 */
@@ -1435,18 +1517,32 @@ function addIcon() {
   iconDialog.value = null
 }
 const iconDialog = ref<Record<string, Json> | null | undefined>()
-/** 图标表单复用原版输入与图片逻辑，保存由本地快照统一管理。 */
+/** 图标表单复用原版输入与图片逻辑，保存由本地快照统一管理；尺寸沿用桌面网格的碰撞规则。 */
 function saveIcon({ id, groupId, fields }: { id?: string; groupId: string; fields: Record<string, Json> }) {
+  let sizeRejected = false
   commit((desktop) => {
     if (id) {
       const found = findEntry(desktop, id)
-      if (found) Object.assign(found.node, fields)
+      if (!found) return
+      const { size, ...rest } = fields
+      Object.assign(found.node, rest)
+      if (typeof size !== 'string') return
+      const range = entrySizeRange(found.node, visibleCapacity())
+      sizeRejected = !resizeDesktopEntry(
+        desktop,
+        id,
+        size,
+        { cols: range.maxCols, rows: range.maxRows },
+        gridFor(activeGroup.value).columns,
+        layoutMode.value === 'dense' ? 'sparse' : 'dense',
+      )
     } else {
       addEntry(desktop, groupId, { ...createEntry(), ...fields })
       setActiveGroup(desktop, groupId)
       activeGroup.value = groupId
     }
   })
+  if (sizeRejected && iconDialog.value?.pinnedId) showDesktopMessage('此尺寸超出固定位置可用空间，请先取消固定', 'warning')
 }
 /** 图标获取直连已有宿主服务，不依赖参考 iframe 的全局变量。 */
 async function iconService(service: string, params: Record<string, any>) {
@@ -2137,6 +2233,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
             :style="pinnedItemStyle(entry)"
             @open="openEntry"
             @menu="openEntryMenu"
+            @resize-start="startEntryResize"
           />
         </div>
       </div>
@@ -2189,6 +2286,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
                     :style="mainItemStyle(entry, group.id)"
                     @open="openEntry"
                     @menu="openEntryMenu"
+                    @resize-start="startEntryResize"
                   />
                 </template>
               </main>
@@ -2240,6 +2338,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
                 :name-color="iconConfig.nameColor"
                 @open="openChild"
                 @menu="openEntryMenu"
+                @resize-start="startEntryResize"
               />
             </ul>
           </div>
@@ -2254,8 +2353,6 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
     :y="menu.y"
     :items="menuItems"
     :home="menu.kind === 'blank'"
-    :size="menuSize"
-    @resize="resizeEntry"
     @select="onMenuSelect"
     @close="menu = undefined"
   />

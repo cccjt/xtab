@@ -38,12 +38,7 @@ afterEach(() => {
 })
 
 /** 真实 Vue 组件接收浏览器事件边界；不用源码字符串断言事件类型。 */
-async function mountMenu(
-  items: Record<string, any>[] = [
-    { key: 'edit', label: '编辑' },
-    { key: 'layout', label: '尺寸' },
-  ],
-) {
+async function mountMenu(items: Record<string, any>[] = [{ key: 'edit', label: '编辑' }]) {
   const documentEvents = new EventTarget()
   vi.stubGlobal('document', documentEvents)
   vi.stubGlobal('innerWidth', 1200)
@@ -91,16 +86,13 @@ async function mountMenu(
     },
   })
   const close = vi.fn(),
-    select = vi.fn(),
-    resize = vi.fn()
+    select = vi.fn()
   const app = renderer.createApp(DesktopMenu, {
     x: 20,
     y: 30,
     items,
-    size: { cols: 1, rows: 1, maxCols: 4, maxRows: 4 },
     onClose: close,
     onSelect: select,
-    onResize: resize,
   })
   const host = node('host')
   app.provide(ssrContextKey, {})
@@ -114,7 +106,7 @@ async function mountMenu(
     Object.defineProperties(event, { target: { value: target }, key: { value: key } })
     documentEvents.dispatchEvent(event)
   }
-  return { close, select, resize, dispatch, nodes: all(host), outside: node('desktop'), unmount: () => unmounts.pop()!() }
+  return { close, select, dispatch, nodes: all(host), outside: node('desktop'), unmount: () => unmounts.pop()!() }
 }
 
 it('框选取消兼容 mousedown 后，桌面单击仍关闭右键菜单', async () => {
@@ -123,18 +115,13 @@ it('框选取消兼容 mousedown 后，桌面单击仍关闭右键菜单', async
   expect(view.close).toHaveBeenCalledTimes(1)
 })
 
-it('尺寸滑块内的点击保持菜单打开，菜单项仍可选择', async () => {
-  const view = await mountMenu()
-  const slider = view.nodes.find((el) => el.tag === 'input')!
-  view.dispatch('mousedown', slider)
-  slider.props.onInput({ target: { value: '3' } })
-  view.dispatch('click', slider)
-  expect(view.resize).toHaveBeenCalledWith('cols', 3)
-  expect(view.close).not.toHaveBeenCalled()
+it('尺寸菜单项改为右下角拖拽后，只保留普通点击回调且不渲染滑块', async () => {
+  const view = await mountMenu([{ key: 'layout', label: '尺寸' }])
+  expect(view.nodes.some((el) => el.tag === 'input')).toBe(false)
   const item = view.nodes.find((el) => el.tag === 'li')!
   item.props.onClick()
   view.dispatch('click', item)
-  expect(view.select).toHaveBeenCalledWith('edit')
+  expect(view.select).toHaveBeenCalledExactlyOnceWith('layout')
   expect(view.close).not.toHaveBeenCalled()
 })
 
