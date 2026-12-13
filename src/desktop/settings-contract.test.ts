@@ -8,6 +8,12 @@ import { resetSettingsSnapshot } from './settings-reset'
 import { createBootstrapDesktop } from '../native-model'
 import type { Desktop, Json } from '../native-model'
 
+// 渲染检查不启动真实 AI 桥接，连接行为由独立桥接测试覆盖。
+vi.mock('../ai-ui', async () => {
+  const { ref } = await import('vue')
+  return { useAiBridgeStore: () => ({ settings: ref(), state: ref() }) }
+})
+
 /** 冻结输入快照，防止设置叶子初始化时直接修改用户数据。 */
 function freeze(value: object): void {
   Object.freeze(value)
@@ -56,7 +62,7 @@ describe('独立设置页迁移契约', () => {
     expect(html).not.toContain('/xtab/chunks/')
   })
 
-  it('外观与侧边栏叶子可在自有Vue运行时渲染', async () => {
+  it('桌面外观包含侧边栏设置，旧侧边栏入口仍可打开合并页', async () => {
     vi.stubGlobal('document', { documentElement: { style: { getPropertyValue: () => '#1681ff' } } })
     const desktop = createBootstrapDesktop()
     const appearance = await renderToString(h(DesktopSettings, { desktop, initialTab: 'layout' }))
@@ -64,8 +70,29 @@ describe('独立设置页迁移契约', () => {
     expect(appearance).toContain('class="d-font-family d-flex-between"')
     expect(appearance).toMatch(/class="[^"]*el-select el-select--small[^"]*"/)
     expect(appearance).not.toContain('<select')
+    expect(appearance).toContain('鼠标滚轮滚动分组')
+    expect(appearance).toContain('aria-label="侧边栏"')
+    expect(appearance).not.toContain('name="侧边栏"')
     expect(sidebar).toContain('鼠标滚轮滚动分组')
+    expect(sidebar).toContain('aria-label="搜索栏"')
     expect(sidebar).toContain('data-v-267c01c1')
+  })
+
+  it('AI 连接通过独立菜单打开，账号页保留备份与重置', async () => {
+    const desktop = createBootstrapDesktop()
+    const account = await renderToString(h(DesktopSettings, { desktop, initialTab: 'account' }))
+    const ai = await renderToString(h(DesktopSettings, { desktop, initialTab: 'ai' }))
+    expect(account).toContain('name="AI 连接"')
+    expect(account).toContain('id="xtab-account-host"')
+    expect(account).toContain('管理备份')
+    expect(account).toContain('重置设置')
+    expect(account).not.toContain('允许 AI 连接')
+    expect(ai).toContain('允许 AI 连接')
+    expect(ai).toContain('桥接端口')
+    expect(ai).toContain('复制 AI 安装提示词')
+    expect(ai).not.toContain('id="xtab-account-host"')
+    expect(ai).not.toContain('管理备份')
+    expect(ai).not.toContain('/media/setting/icon_ai.svg')
   })
 
   it('滑块保留数值范围及小数精度，避免透明度显示口径漂移', async () => {

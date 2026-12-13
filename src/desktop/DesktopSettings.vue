@@ -9,6 +9,8 @@ import SettingsSearch from './settings-search.js'
 import SettingsSidebar from './settings-sidebar.js'
 import SettingsOpen from './settings-open.js'
 import SettingsAccount from './settings-account.js'
+import SettingsAi from './settings-ai.js'
+import { Bot } from 'lucide-vue-next'
 import SettingsAbout from './settings-about.js'
 import SettingsTheme from './settings-theme.vue'
 import SettingsWallpaper from './settings-wallpaper.vue'
@@ -33,12 +35,23 @@ const emit = defineEmits<{
 const tabs = [
   { name: '账号与同步', p: '账号登录、云同步、备份恢复与重置', id: 'account' },
   { name: '图标', p: '图标样式、间距与打开方式', id: 'icon' },
-  { name: '桌面外观', p: '主题、时间与搜索栏', id: 'layout' },
+  { name: '桌面外观', p: '主题、时间、搜索栏与侧边栏', id: 'layout' },
   { name: '壁纸设置', p: '壁纸、遮罩与轮换', id: 'wallpaper' },
-  { name: '侧边栏', p: '侧边栏位置、是否隐藏、宽度', id: 'sidebar' },
+  { name: 'AI 连接', p: '连接状态、配对与桥接设置', id: 'ai' },
   { name: '关于', p: `版本：${version}`, id: 'about' },
 ]
-const active = ref(tabs.some((tab) => tab.id === props.initialTab) ? props.initialTab! : 'account')
+/** 旧侧边栏入口指向桌面外观；宿主切换入口时同步当前设置页。 */
+function resolveTab(tab?: string) {
+  if (tab === 'sidebar') return 'layout'
+  return tabs.some((item) => item.id === tab) ? tab! : 'account'
+}
+const active = ref(resolveTab(props.initialTab))
+watch(
+  () => props.initialTab,
+  (tab) => {
+    active.value = resolveTab(tab)
+  },
+)
 const current = computed(() => tabs.find((tab) => tab.id === active.value)!)
 const draft = shallowRef<Desktop>(reactive(clone(props.desktop) as object) as Desktop)
 const dialog = ref<HTMLElement>()
@@ -212,7 +225,12 @@ onBeforeUnmount(() => {
                   @keydown.enter="active = tab.id"
                   ><div data-v-02dfc663 class="setting-aside-item d-flex-y"
                     ><span data-v-02dfc663 class="item-icon size-6"
-                      ><img data-v-02dfc663 class="w-full h-full" :src="`/media/setting/icon_${tab.id}.svg`" alt="" /></span
+                      ><Bot v-if="tab.id === 'ai'" :size="24" class="text-white" aria-hidden="true" /><img
+                        v-else
+                        data-v-02dfc663
+                        class="w-full h-full"
+                        :src="`/media/setting/icon_${tab.id}.svg`"
+                        alt="" /></span
                     ><div data-v-02dfc663 class="ml-1 setting-tab-text"
                       ><h5 data-v-02dfc663 class="f13 d-main item-title">{{ tab.name }}</h5></div
                     ></div
@@ -222,6 +240,7 @@ onBeforeUnmount(() => {
             </div>
             <div ref="content" data-v-02dfc663 class="d-layout-content setting-content f13 d-main d-scrollbar-hide">
               <SettingsAccount v-if="active === 'account'" />
+              <SettingsAi v-else-if="active === 'ai'" />
               <div v-else-if="active === 'icon'" class="xtab-appearance-settings xtab-icon-settings">
                 <SettingsIcon :data="section('icon')" />
                 <section class="xtab-appearance-section" aria-label="图标布局"
@@ -241,6 +260,9 @@ onBeforeUnmount(() => {
                   ><h3 class="xtab-appearance-title">时间 / 日期</h3><SettingsTime :data="section('time')" /></section
                 ><section class="xtab-appearance-section" aria-label="搜索栏"
                   ><h3 class="xtab-appearance-title">搜索栏</h3><SettingsSearch :data="section('search')" /></section
+                ><!-- 侧边栏与主题、时间、搜索栏共用桌面外观草稿和保存链路。 -->
+                <section class="xtab-appearance-section" aria-label="侧边栏"
+                  ><h3 class="xtab-appearance-title">侧边栏</h3><SettingsSidebar :data="section('sidebar')" /></section
               ></div>
               <SettingsWallpaper
                 v-else-if="active === 'wallpaper'"
@@ -248,7 +270,6 @@ onBeforeUnmount(() => {
                 :categories="wallpaperCategories"
                 @wallpaper="emit('wallpaper')"
               />
-              <SettingsSidebar v-else-if="active === 'sidebar'" :data="section('sidebar')" />
               <SettingsAbout v-else-if="active === 'about'" />
             </div>
           </div>

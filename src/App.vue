@@ -95,7 +95,8 @@ function initialize() {
   void nextTick(() => {
     // 分享解码成功前保留载荷，启动刷新重建商城时仍可继续导入。
     if (pendingShare && ownShell.value) ownShell.value.openComponents(pendingShare)
-    else if (['#account', '#settings', '#ai'].includes(location.hash) || reopenAccount) ownShell.value?.openSettings()
+    else if (['#account', '#settings', '#ai'].includes(location.hash) || reopenAccount)
+      ownShell.value?.openSettings(location.hash === '#ai' ? 'ai' : 'account')
     else if (location.hash === '#plugins') ownShell.value?.openComponents()
     else if (location.hash === '#history') panel.value = 'history'
     reopenAccount = false
@@ -186,9 +187,9 @@ async function openPanel(name: string) {
     busy.value = false
   }
 }
-/** 设置页承载 AI 配置，指示器和首次引导只负责把用户带到这里。 */
+/** 指示器和首次引导直接打开独立 AI 连接页。 */
 function openAiSettingsPage() {
-  void nextTick(() => ownShell.value?.openSettings())
+  void nextTick(() => ownShell.value?.openSettings('ai'))
 }
 
 /** 设置页通过宿主服务读写 AI 状态，保持同一账号边界。 */
