@@ -56,6 +56,8 @@ const ICONS = {
   back: '<path d="M19 12H5m6-7-7 7 7 7"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  maximize: '<rect x="4" y="4" width="16" height="16" rx="2"/>',
+  restore: '<rect x="4" y="8" width="12" height="12" rx="2"/><path d="M8 8V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2"/>',
   link: '<path d="M10 13.5a4 4 0 0 0 5.7 0l2.8-2.8a4 4 0 0 0-5.7-5.7l-1.6 1.6"/><path d="M14 10.5a4 4 0 0 0-5.7 0l-2.8 2.8a4 4 0 0 0 5.7 5.7l1.6-1.6"/>',
   box: '<path d="m12 3 8 4.3v9.4L12 21l-8-4.3V7.3L12 3Z"/><path d="m4.4 7.6 7.6 4.2 7.6-4.2M12 11.8V21"/>',
   grid: '<rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/>',
@@ -3130,14 +3132,14 @@ export default {
                           {
                             class: 'xtab-icon-btn',
                             type: 'button',
-                            title: '导入分享链接',
+                            title: full.value ? '还原' : '最大化',
+                            'aria-label': full.value ? '还原组件商城' : '最大化组件商城',
                             onClick: () => {
-                              importOpen.value = true
-                              importResult.value = null
-                              importError.value = ''
+                              // 复用商城全屏布局，点击同一按钮可还原窗口。
+                              full.value = !full.value
                             },
                           },
-                          [icon('link', 16)],
+                          [icon(full.value ? 'restore' : 'maximize', 16)],
                         ),
                         h(
                           'button',
