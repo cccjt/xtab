@@ -41,6 +41,17 @@
     '插件二维码分享功能正在规划中，当前以商城安装、分享链接与插件 ID 为主要方式；网页版受浏览器 CORS 限制，扩展环境内按站点权限访问网络。',
   ];
 
+  /** 创建引用共享 SVG sprite 的图标元素。 */
+  function icon(name) {
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'icon');
+    svg.setAttribute('aria-hidden', 'true');
+    var use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', 'assets/icons/sprite.svg#' + name);
+    svg.appendChild(use);
+    return svg;
+  }
+
   /** 生成带版本的离线包文件名。 */
   function zipName(version, browser) {
     return 'xtab-' + version + '-' + browser + '-mv3.zip';
@@ -190,7 +201,10 @@
       notesHost.textContent = '';
       notes.forEach(function (note) {
         var li = document.createElement('li');
-        li.textContent = note.replaceAll('{version}', version);
+        li.appendChild(icon('check'));
+        var text = document.createElement('span');
+        text.textContent = note.replaceAll('{version}', version);
+        li.appendChild(text);
         notesHost.appendChild(li);
       });
     }

@@ -17,6 +17,17 @@
     return node;
   }
 
+  /** 创建引用共享 SVG sprite 的图标元素。 */
+  function icon(name) {
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'icon');
+    svg.setAttribute('aria-hidden', 'true');
+    var use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', 'assets/icons/sprite.svg#' + name);
+    svg.appendChild(use);
+    return svg;
+  }
+
   /** 渲染文档正文中的单个内容块。 */
   function renderBlock(block) {
     if (block.type === 'h3') return el('h3', '', block.text);
@@ -33,7 +44,12 @@
 
     if (block.type === 'code') {
       var card = el('div', 'code-card');
-      if (block.title) card.appendChild(el('div', 'code-title', block.title));
+      if (block.title) {
+        var title = el('div', 'code-title');
+        title.appendChild(icon('code'));
+        title.appendChild(document.createTextNode(block.title));
+        card.appendChild(title);
+      }
       var pre = el('pre');
       pre.appendChild(el('code', '', block.text));
       card.appendChild(pre);
