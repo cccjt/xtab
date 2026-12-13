@@ -40,10 +40,10 @@ export default {
    h('div', {style:'margin-top:20px;padding:12px 16px;border-radius:10px;background:rgba(24,144,255,.08)'}, [
     h('p', {style:'margin:0;font-size:13px;line-height:1.7'}, updateText),
     update?.updateAvailable
-     ? h('a', {href:update.page || 'https://www.ycwlsoft.com/products/xtab',target:'_blank',rel:'noopener noreferrer',class:'link',style:'display:inline-block;margin-top:6px'}, '前往官网更新')
+     ? h('a', {href:update.page || 'https://xtab.ycwlsoft.com/site/',target:'_blank',rel:'noopener noreferrer',class:'link',style:'display:inline-block;margin-top:6px'}, '前往官网更新')
      : null,
    ]),
-   h('a', {href:'https://www.ycwlsoft.com/products/xtab',target:'_blank',rel:'noopener noreferrer',class:'link',style:'display:inline-block;margin-top:24px'}, '官网'),
+   h('a', {href:'https://xtab.ycwlsoft.com/site/',target:'_blank',rel:'noopener noreferrer',class:'link',style:'display:inline-block;margin-top:24px'}, '官网'),
   ]);
  },
 };

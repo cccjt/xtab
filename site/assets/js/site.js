@@ -1,0 +1,180 @@
+/*
+ * xTab 独立官网公共脚本（纯 JS，无依赖）：
+ * - 导航滚动/移动菜单；
+ * - 首屏在线预览等比缩放；
+ * - 从官网只读接口读取最新版本与下载地址，失败时使用兜底版本，保证离线也能展示。
+ */
+(function () {
+  'use strict';
+
+  var FALLBACK_VERSION = '1.1.16';
+  var DOWNLOAD_BASE = 'https://www.ycwlsoft.com/downloads/xtab';
+  var RELEASE_API = 'https://www.ycwlsoft.com/api/xtab/latest-version';
+
+  // 安装步骤与版本说明与 home 原产品数据保持一致，{file}/{version} 由实际版本替换。
+  var installGroups = [
+    {
+      browser: 'Chromium 系：Chrome / Edge / Opera / Brave / Vivaldi / Yandex / 360 / QQ / 搜狗',
+      package: 'chromium',
+      steps: [
+        '下载并解压 {file}。',
+        '打开浏览器扩展管理页（chrome://extensions 或 edge://extensions），开启开发者模式。',
+        '选择“加载已解压的扩展程序”，选中解压后包含 manifest.json 的目录。',
+      ],
+    },
+    {
+      browser: 'Firefox 115+',
+      package: 'firefox',
+      steps: [
+        '下载 {file}。',
+        '打开 about:debugging → “此 Firefox” → “临时载入附加组件”。',
+        '选择该 zip 或解压后的 manifest.json；Firefox 包为未签名构建。',
+      ],
+    },
+  ];
+
+  var notes = [
+    '当前版本 v{version}，提供 Chromium 系与 Firefox 115+ 两份 Manifest V3 包，Chromium 包最低 Chrome 120。',
+    '应用商店版本正在准备中；离线包是未签名的开发者加载包，不是应用商店签名 CRX。',
+    '插件在独立沙箱 iframe 中运行，保存后仅作者可见，审核通过才公开上架；安装时校验来源，源码按需拉取。',
+    '插件二维码分享在规划中，当前以商城安装、分享链接和插件 ID 为主；网页版受浏览器 CORS 限制，扩展内按站点权限访问网络。',
+  ];
+
+  /** 生成带版本的离线包文件名。 */
+  function zipName(version, browser) {
+    return 'xtab-' + version + '-' + browser + '-mv3.zip';
+  }
+
+  /** 生成官网托管目录的下载地址；本地文件缺失时由官网路由回退到 GitHub Release。 */
+  function downloadUrl(version, browser) {
+    return DOWNLOAD_BASE + '/' + zipName(version, browser);
+  }
+
+  /** 顶部导航：滚动加白底、移动端菜单展开收起。 */
+  function initNav() {
+    var nav = document.getElementById('site-nav');
+    var toggle = document.getElementById('menu-toggle');
+    var menu = document.getElementById('mobile-menu');
+    if (!nav) return;
+
+    var onScroll = function () {
+      nav.classList.toggle('scrolled', window.scrollY > 50);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+
+    if (toggle && menu) {
+      toggle.addEventListener('click', function () {
+        var open = menu.style.display === 'block';
+        menu.style.display = open ? 'none' : 'block';
+        nav.classList.toggle('menu-open', !open);
+      });
+      var links = menu.querySelectorAll('a');
+      Array.prototype.forEach.call(links, function (link) {
+        link.addEventListener('click', function () {
+          menu.style.display = 'none';
+          nav.classList.remove('menu-open');
+        });
+      });
+    }
+  }
+
+  /** 首屏预览：按容器宽度等比缩放 1440×900 的 iframe，保持桌面端排版。 */
+  function initPreview() {
+    var wrap = document.getElementById('preview-body');
+    var iframe = document.getElementById('preview-frame');
+    if (!wrap || !iframe) return;
+
+    var resize = function () {
+      var width = wrap.clientWidth;
+      if (width) iframe.style.transform = 'scale(' + width / 1440 + ')';
+    };
+    iframe.addEventListener('load', function () {
+      wrap.classList.add('loaded');
+      resize();
+    });
+    resize();
+    if (window.ResizeObserver) {
+      new ResizeObserver(resize).observe(wrap);
+    } else {
+      window.addEventListener('resize', resize);
+    }
+  }
+
+  /** 用版本与下载地址填充页面上的占位元素。 */
+  function applyRelease(release) {
+    var version = release.version || FALLBACK_VERSION;
+    Array.prototype.forEach.call(document.querySelectorAll('.js-version'), function (el) {
+      el.textContent = version;
+    });
+
+    var chromium = release.downloadUrl || downloadUrl(version, 'chromium');
+    var firefox = release.downloadUrlFirefox || downloadUrl(version, 'firefox');
+    var links = [
+      ['download-chromium', chromium],
+      ['download-chromium-link', chromium],
+      ['download-firefox', firefox],
+      ['download-firefox-link', firefox],
+    ];
+    links.forEach(function (pair) {
+      var el = document.getElementById(pair[0]);
+      if (el) el.href = pair[1];
+      var text = document.getElementById(pair[0] + '-url');
+      if (text) text.textContent = pair[1];
+    });
+
+    var installHost = document.getElementById('install-groups');
+    if (installHost) {
+      installHost.textContent = '';
+      installGroups.forEach(function (group) {
+        var col = document.createElement('div');
+        var title = document.createElement('h4');
+        title.textContent = group.browser;
+        var list = document.createElement('ol');
+        group.steps.forEach(function (step) {
+          var li = document.createElement('li');
+          var num = document.createElement('span');
+          num.textContent = String(list.children.length + 1);
+          var body = document.createElement('span');
+          body.textContent = step.replaceAll('{file}', zipName(version, group.package));
+          li.append(num, body);
+          list.appendChild(li);
+        });
+        col.append(title, list);
+        installHost.appendChild(col);
+      });
+    }
+
+    var notesHost = document.getElementById('release-notes');
+    if (notesHost) {
+      notesHost.textContent = '';
+      notes.forEach(function (note) {
+        var li = document.createElement('li');
+        li.textContent = note.replaceAll('{version}', version);
+        notesHost.appendChild(li);
+      });
+    }
+  }
+
+  /** 读取官网只读发布接口；GitHub 或接口异常时退回兜底版本，不阻断页面展示。 */
+  function initRelease() {
+    applyRelease({ version: FALLBACK_VERSION });
+    fetch(RELEASE_API, { cache: 'no-store' })
+      .then(function (response) {
+        if (!response.ok) throw new Error('release api unavailable');
+        return response.json();
+      })
+      .then(function (data) {
+        if (data && typeof data.version === 'string') applyRelease(data);
+      })
+      .catch(function () {
+        // 保持兜底版本，不向访客暴露第三方接口错误。
+      });
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    initNav();
+    initPreview();
+    initRelease();
+  });
+})();

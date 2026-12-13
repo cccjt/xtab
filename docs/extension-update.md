@@ -11,7 +11,7 @@
 
 ## 下载落点
 
-- 关于页「前往官网更新」与「官网」都指向 `https://www.ycwlsoft.com/products/xtab`。
+- 关于页「前往官网更新」与「官网」都指向 `https://xtab.ycwlsoft.com/site/`。
 - 官网安装包直链：`https://www.ycwlsoft.com/downloads/xtab/xtab-<版本>-chromium-mv3.zip` 与 `...-firefox-mv3.zip`，由官网 `/downloads/xtab/` 路由从只读挂载目录提供；文件尚未同步时 302 到同名 `latest-build` 资产。
 - 安装包由 `deploy` 仓库的 `xtab-web.yml` 在网页发布后同步到服务器 `/datas/downloads/xtab/`，不删除旧版本。
 

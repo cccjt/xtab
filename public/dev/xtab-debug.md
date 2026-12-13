@@ -2,7 +2,7 @@
 
 打开 xTab 的自定义组件窗口后，页面自动连接本机服务。AI IDE 从“帮助”浮层复制或选中提示词，读取当前调试会话中的 port（端口）、token（密钥）和 origin（允许来源），选择 HTTP 或 WebSocket，在自己的终端启动临时进程。点击右上角关闭按钮仅隐藏弹窗并停止预览，草稿和会话保留；下一条开发命令自动恢复弹窗，无需重新复制参数。源码和日志不经过云端。
 
-完整使用步骤见[官网开发文档 · AI 开发与本地调试](https://www.ycwlsoft.com/products/xtab-widget-doc#local-debug)。帮助后的灰色呼吸圆点表示等待连接，绿色表示已连接，悬停可查看详情。
+完整使用步骤见[官网开发文档 · AI 开发与本地调试](https://xtab.ycwlsoft.com/site/widget-doc.html#local-debug)。帮助后的灰色呼吸圆点表示等待连接，绿色表示已连接，悬停可查看详情。
 
 ## 启动参考服务
 
@@ -46,7 +46,7 @@ AI 应用自己的终端启动和管理进程，不要求用户手动操作。�
 | `desktop.detach` | `{}` | 恢复卡片已保存的源码并停止转发 |
 | `desktop.view` | `{"view":"detail"}` 或 `{"view":"card"}` | 切换桌面卡片的详情或卡片视图 |
 
-在自定义组件窗口中，`source.set` 更新下方代码编辑器并运行上方预览。普通网址使用独立的“添加图标”弹窗，不建立调试连接。组件头部和 GM 方法仍遵循[开发文档](https://www.ycwlsoft.com/products/xtab-widget-doc)。预览保持原有临时存储行为，最终添加或保存由用户完成。
+在自定义组件窗口中，`source.set` 更新下方代码编辑器并运行上方预览。普通网址使用独立的“添加图标”弹窗，不建立调试连接。组件头部和 GM 方法仍遵循[开发文档](https://xtab.ycwlsoft.com/site/widget-doc.html)。预览保持原有临时存储行为，最终添加或保存由用户完成。
 
 `status` 额外返回 `desktop` 数组，包含 `id`、`name`、`view`、`running`、`error`、`debug`、`override`。组件已经在桌面时，先检查 `desktop`；需要复现桌面错误时发送 `desktop.attach`，之后 `source.set` / `run` 会同时更新预览和已连接的桌面卡片，桌面卡片的 `ready`、`log`、`error` 事件带 `preview:"desktop"` 与 `desktopId`。`desktop.detach`、`stop`、保存或会话结束会恢复卡片已保存的源码；调试推送的源码不会写入桌面配置，最终仍需用户保存。没有关联卡片时返回空数组，需要先把组件添加到桌面。
 

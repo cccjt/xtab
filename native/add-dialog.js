@@ -19,7 +19,7 @@ import {installDesktopDebug} from './script-desktop-debug.js';
 // 插件商城是添加组件的唯一入口：内置组件与社区插件使用同一套卡片、详情和尺寸切换。
 const UNIT=58;
 // 网页版没有扩展能力，带匹配规则的插件只能查看，安装入口改为扩展引导。
-const EXTENSION_INSTALL_URL='https://www.ycwlsoft.com/products/xtab';
+const EXTENSION_INSTALL_URL='https://xtab.ycwlsoft.com/site/';
 const IS_EXTENSION=!!globalThis.chrome?.runtime?.id;
 /** 服务端字段优先，旧记录按源码里的 @match 兜底。 */
 function extensionOnly(item){return item?.extensionOnly===true||scriptPageCapable(item?.source||'');}

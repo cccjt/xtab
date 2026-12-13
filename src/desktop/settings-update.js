@@ -1,7 +1,7 @@
 import { version as ownVersion } from '../../package.json'
 // 官网更新检查：设置页打开时按需请求，6 小时内存缓存并合并并发请求。
 const UPDATE_URL = 'https://www.ycwlsoft.com/api/xtab/latest-version'
-const PRODUCT_PAGE = 'https://www.ycwlsoft.com/products/xtab'
+const PRODUCT_PAGE = 'https://xtab.ycwlsoft.com/site/'
 const CACHE_MS = 6 * 60 * 60 * 1000
 const TIMEOUT_MS = 5000
 

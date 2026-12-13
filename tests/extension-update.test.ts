@@ -12,7 +12,7 @@ interface ExtensionUpdateResult {
 }
 
 const modulePath = '../native/extension-update.js'
-const PRODUCT_PAGE = 'https://www.ycwlsoft.com/products/xtab'
+const PRODUCT_PAGE = 'https://xtab.ycwlsoft.com/site/'
 
 /** 模拟扩展/网页版读取到的当前版本 */
 function stubVersion(version = '1.1.16') {

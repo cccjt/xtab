@@ -8,7 +8,7 @@
 - 简短说明：自由安排你的每一天。自定义桌面、实用组件与云端同步。
 - 语言：简体中文
 - 分类：生产力（按控制台可用分类选择）
-- 官网：https://www.ycwlsoft.com/products/xtab
+- 官网：https://xtab.ycwlsoft.com/site/
 - 体验：https://xtab.ycwlsoft.com/
 - 隐私：https://xtab.ycwlsoft.com/privacy.html（须先完成本次网页部署并确认可访问）
 - 安装包：`artifacts/browser/xtab-0.1.2-chromium-mv3.zip`（Release 另存为 `xtab-0.1.2.zip`），ZIP 根目录包含 manifest.json；Firefox 用 `xtab-0.1.2-firefox-mv3.zip`。

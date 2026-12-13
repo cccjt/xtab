@@ -8,7 +8,7 @@ const host = readFileSync('src/App.vue', 'utf8')
 it('网页版右上角提供官网与各浏览器下载入口', () => {
   const hrefs = [...links.matchAll(/href: '([^']+)'/g)].map((match) => match[1])
   expect(hrefs).toEqual([
-    'https://www.ycwlsoft.com/products/xtab',
+    'https://xtab.ycwlsoft.com/site/',
     'https://github.com/cccjt/xtab',
     'https://github.com/cccjt/xtab/releases/latest',
     'https://github.com/cccjt/xtab/releases/latest',

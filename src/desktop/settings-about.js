@@ -42,7 +42,7 @@ export default {
           ? h(
               'a',
               {
-                href: update.page || 'https://www.ycwlsoft.com/products/xtab',
+                href: update.page || 'https://xtab.ycwlsoft.com/site/',
                 target: '_blank',
                 rel: 'noopener noreferrer',
                 class: 'link',
@@ -55,7 +55,7 @@ export default {
       h(
         'a',
         {
-          href: 'https://www.ycwlsoft.com/products/xtab',
+          href: 'https://xtab.ycwlsoft.com/site/',
           target: '_blank',
           rel: 'noopener noreferrer',
           class: 'link',

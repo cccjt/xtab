@@ -8,7 +8,7 @@ import WidgetMoveHandle from './widget-move-handle.js';
 import {resolvePluginSource,readPluginFile} from './plugin-package-store.js';
 
 // 网页版没有扩展注入能力，带匹配规则的组件只显示说明，不启动沙箱。
-const EXTENSION_INSTALL_URL='https://www.ycwlsoft.com/products/xtab';
+const EXTENSION_INSTALL_URL='https://xtab.ycwlsoft.com/site/';
 const IS_EXTENSION=!!globalThis.chrome?.runtime?.id;
 function openExtension(){if(typeof window.open==='function')window.open(EXTENSION_INSTALL_URL,'_blank','noopener,noreferrer');}
 

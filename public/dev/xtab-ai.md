@@ -161,7 +161,7 @@ Content-Type: application/json
 - 会先保存为「我创建的」草稿，再按 `groupId/index` 添加到桌面。
 - 返回 `plugin`、`item`、`group`、`desktop`。
 - `source` 不超过 200 KB；必须包含完整的 `// ==UserScript== ... // ==/UserScript==` 头部。
-- 组件开发规范见 https://www.ycwlsoft.com/products/xtab-widget-doc 。
+- 组件开发规范见 https://xtab.ycwlsoft.com/site/widget-doc.html 。
 
 ### 修改脚本组件
 

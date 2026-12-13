@@ -692,7 +692,7 @@ it('帮助浮层展示文档与调试会话，复制按钮独立可用', async (
   await nextTick()
   const tooltip = ui.byClass('xtab-prompt-popover')!
   const prompt = ui.textOf(tooltip.children)
-  for (const text of ['帮我开发 xTab 自定义组件', 'https://www.ycwlsoft.com/products/xtab-widget-doc', 'test-token-0', '17321'])
+  for (const text of ['帮我开发 xTab 自定义组件', 'https://xtab.ycwlsoft.com/site/widget-doc.html', 'test-token-0', '17321'])
     expect(prompt).toContain(text)
   await ui.byAria('复制 AI 提示词')!.props.onClick()
   expect(ui.clipboard[0]).toContain('test-token-0')
@@ -949,7 +949,7 @@ it('网页版把仅扩展可用的插件标为只读，安装入口改为扩展�
   const install = ui.byText('安装扩展后可用')!
   expect(install).toBeTruthy()
   install.props.onClick({ stopPropagation() {} })
-  expect(ui.opened).toEqual(['https://www.ycwlsoft.com/products/xtab'])
+  expect(ui.opened).toEqual(['https://xtab.ycwlsoft.com/site/'])
   expect(ui.groups).toHaveLength(0)
   // 卡片仍可打开详情，详情页同样只读。
   const card = ui.nodes().find((node) => node.props.class === 'xtab-store-card' && ui.textOf(node.children).includes('页面脚本'))!

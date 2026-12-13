@@ -3,7 +3,7 @@
 Chromium 系（Chrome / Edge / Opera / Brave / Vivaldi / Yandex / 360 / QQ / 搜狗）和 Firefox 115+ 的新标签页扩展，Manifest V3。可以装扩展，也可以直接用网页版。
 
 - 网页版：https://xtab.ycwlsoft.com/
-- 产品页：https://www.ycwlsoft.com/products/xtab
+- 产品页：https://xtab.ycwlsoft.com/site/
 - 第三方资源：见 [public/NOTICE.txt](public/NOTICE.txt)
 
 ## 安装
@@ -35,7 +35,7 @@ pnpm format:check
 
 - 桌面：壁纸、字体、六个分组、搜索、时钟、混合尺寸网格、文件夹、右键菜单和拖拽都有。单个图标能调宽高跨度，外观设置在“桌面外观”里。旧桌面会自动迁移分组、网站、便签和待办，转换不了的旧脚本保留实例。
 - 33 个原生组件，卡片详情和右键编辑走组件自己的设置。
-- 自定义脚本：跑在独立的沙箱 iframe 里，用 `root` 画卡片，用 GM API 读写数据、发请求、打开网页。声明 `@match` 的插件同时成为网页插件，安装后在匹配页面上运行；这类插件标记为“仅扩展可用”，网页版只能查看，不能添加或打开。支持上传 zip 插件包，包内资源按相对路径离线使用；组件可设为开源（可看源码、下载 zip）或闭源（只能使用）。开发文档见 https://www.ycwlsoft.com/products/xtab-widget-doc ，也可以看 [docs/custom-script-development.md](docs/custom-script-development.md)。
+- 自定义脚本：跑在独立的沙箱 iframe 里，用 `root` 画卡片，用 GM API 读写数据、发请求、打开网页。声明 `@match` 的插件同时成为网页插件，安装后在匹配页面上运行；这类插件标记为“仅扩展可用”，网页版只能查看，不能添加或打开。支持上传 zip 插件包，包内资源按相对路径离线使用；组件可设为开源（可看源码、下载 zip）或闭源（只能使用）。开发文档见 https://xtab.ycwlsoft.com/site/widget-doc.html ，也可以看 [docs/custom-script-development.md](docs/custom-script-development.md)。
 - 壁纸：接了必应每日图和 Wallhaven 公开榜单。登录后能上传 JPG/PNG/WebP/GIF/AVIF 图片或 MP4 视频、收藏并跨设备同步，访客只存本机。
 - 当前云端壁纸会在首屏后下载到浏览器本地 IndexedDB，仅保留一份（视频包含封面）；更换成功后原子覆盖，失败保留旧缓存。重开优先读取匹配的本地文件，官方签名过期也无需重新下载；未缓存且服务端拒绝访问时仍显示内置小壁纸。缓存对象地址不会写入云端桌面配置。
 - 账号：设置先存本机，登录后按云端情况同步。桌面快照上限 4 MiB，单个原生组件 1 MiB，令牌、密码、验证码不写进快照。
@@ -61,7 +61,7 @@ pnpm format:check
 
 ## 文档
 
-- [组件开发文档](https://www.ycwlsoft.com/products/xtab-widget-doc)（可以直接给 AI 用）
+- [组件开发文档](https://xtab.ycwlsoft.com/site/widget-doc.html)（可以直接给 AI 用）
 - [脚本组件开发](docs/custom-script-development.md)
 - [本地设置与云同步](docs/local-settings.md)
 - [后端接口约定](docs/backend-api.md)

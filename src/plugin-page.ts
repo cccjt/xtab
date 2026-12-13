@@ -43,7 +43,7 @@ interface ScriptItem {
 }
 
 const shell = document.getElementById('plugin')!
-const EXTENSION_INSTALL_URL = 'https://www.ycwlsoft.com/products/xtab'
+const EXTENSION_INSTALL_URL = 'https://xtab.ycwlsoft.com/site/'
 
 let host: ScriptHost | undefined
 let frame: HTMLIFrameElement | undefined

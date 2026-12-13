@@ -64,7 +64,12 @@ it('只更新原样新手便签，保留用户修改过的同名便签', async (
 it('发布界面使用 xTab，关于及订阅模块保持生成源一致', async () => {
   const read = (file: string) => readFile(file, 'utf8')
   const clean = (text: string) => text.replace(/\?v=[a-z0-9]+/g, '')
-  expect(clean(await read(referencePath('public/xtab/chunks/about-BKchE2hv.js')))).toBe(await read('native/about.js'))
+  // 官网已迁至 site/ 子模块；归档快照保留旧链接，比较时统一归一化该字面量
+  const normalizeSiteUrl = (text: string) =>
+    text.replaceAll('https://xtab.ycwlsoft.com/site/', 'https://www.ycwlsoft.com/products/xtab')
+  expect(normalizeSiteUrl(clean(await read(referencePath('public/xtab/chunks/about-BKchE2hv.js'))))).toBe(
+    normalizeSiteUrl(await read('native/about.js')),
+  )
   expect(clean(await read(referencePath('public/xtab/chunks/subscription-BttK-6lN.js')))).toBe(await read('native/account-entry.js'))
   expect(clean(await read(referencePath('public/xtab/chunks/branding.js')))).toBe(await read('native/branding.js'))
   const forbidden = new RegExp(B + '|xtab新标签页|https://(?:www\\.)?xtab\\.link/')
