@@ -1,0 +1,2096 @@
+{
+  "package": "xtab-1.2.1-chromium-mv3.zip",
+  "sha256": "3d22e71ecbb08418ba572292720360cbda03934535466b95626cd0f1e06738d7",
+  "zipBytes": 8909348,
+  "summary": {
+    "large_images": {
+      "files": 13,
+      "rawBytes": 6698290,
+      "zipEntryBytes": 6579877
+    },
+    "catalog_icons": {
+      "files": 124,
+      "rawBytes": 936469,
+      "zipEntryBytes": 782510
+    },
+    "unused_data": {
+      "files": 75,
+      "rawBytes": 430245,
+      "zipEntryBytes": 309927
+    },
+    "unused_worker": {
+      "files": 1,
+      "rawBytes": 1182430,
+      "zipEntryBytes": 358104
+    },
+    "developer_tools": {
+      "files": 4,
+      "rawBytes": 58726,
+      "zipEntryBytes": 22101
+    },
+    "keep": {
+      "files": 120,
+      "rawBytes": 1985514,
+      "zipEntryBytes": 856807
+    }
+  },
+  "projections": [
+    {
+      "afterRemoving": "large_images",
+      "remainingZipBytes": 2329471
+    },
+    {
+      "afterRemoving": "catalog_icons",
+      "remainingZipBytes": 1546961
+    },
+    {
+      "afterRemoving": "unused_data",
+      "remainingZipBytes": 1237034
+    },
+    {
+      "afterRemoving": "unused_worker",
+      "remainingZipBytes": 878930
+    },
+    {
+      "afterRemoving": "developer_tools",
+      "remainingZipBytes": 856829
+    }
+  ],
+  "groups": {
+    "large_images": [
+      {
+        "path": "media/offline/2034fe697f2089fa.jpg",
+        "rawBytes": 207630,
+        "compressedBytes": 189941,
+        "zipEntryBytes": 190085
+      },
+      {
+        "path": "media/offline/2ad4ef9d9997f6e9.png",
+        "rawBytes": 301291,
+        "compressedBytes": 300951,
+        "zipEntryBytes": 301095
+      },
+      {
+        "path": "media/offline/31b826f8fcf4429d.jpg",
+        "rawBytes": 108949,
+        "compressedBytes": 107805,
+        "zipEntryBytes": 107949
+      },
+      {
+        "path": "media/offline/38d9e73fd11e5f01.jpg",
+        "rawBytes": 758968,
+        "compressedBytes": 759033,
+        "zipEntryBytes": 759177
+      },
+      {
+        "path": "media/offline/3f3be28a884a478a.jpg",
+        "rawBytes": 83113,
+        "compressedBytes": 82761,
+        "zipEntryBytes": 82905
+      },
+      {
+        "path": "media/offline/42ed4e6abd053fb5.jpg",
+        "rawBytes": 1588751,
+        "compressedBytes": 1584110,
+        "zipEntryBytes": 1584254
+      },
+      {
+        "path": "media/offline/5802b83a592ba8c1.jpg",
+        "rawBytes": 816867,
+        "compressedBytes": 816134,
+        "zipEntryBytes": 816278
+      },
+      {
+        "path": "media/offline/734ca91b80cca60f.jpg",
+        "rawBytes": 101356,
+        "compressedBytes": 101307,
+        "zipEntryBytes": 101451
+      },
+      {
+        "path": "media/offline/7822784a40c3c58e.jpg",
+        "rawBytes": 1416260,
+        "compressedBytes": 1414449,
+        "zipEntryBytes": 1414593
+      },
+      {
+        "path": "media/offline/b6da75206023e90b.jpg",
+        "rawBytes": 684556,
+        "compressedBytes": 636359,
+        "zipEntryBytes": 636503
+      },
+      {
+        "path": "media/offline/baece94fe412bbc0.jpg",
+        "rawBytes": 215534,
+        "compressedBytes": 212372,
+        "zipEntryBytes": 212516
+      },
+      {
+        "path": "media/offline/bda35d7ebe0efa75.jpg",
+        "rawBytes": 83116,
+        "compressedBytes": 41093,
+        "zipEntryBytes": 41237
+      },
+      {
+        "path": "media/offline/ddd37fee3d378bd8.png",
+        "rawBytes": 331899,
+        "compressedBytes": 331690,
+        "zipEntryBytes": 331834
+      }
+    ],
+    "catalog_icons": [
+      {
+        "path": "media/catalog/000.webp",
+        "rawBytes": 32516,
+        "compressedBytes": 32452,
+        "zipEntryBytes": 32572
+      },
+      {
+        "path": "media/catalog/002.svg",
+        "rawBytes": 206,
+        "compressedBytes": 148,
+        "zipEntryBytes": 266
+      },
+      {
+        "path": "media/catalog/003.svg",
+        "rawBytes": 206,
+        "compressedBytes": 148,
+        "zipEntryBytes": 266
+      },
+      {
+        "path": "media/catalog/004.jpg",
+        "rawBytes": 47690,
+        "compressedBytes": 47454,
+        "zipEntryBytes": 47572
+      },
+      {
+        "path": "media/catalog/005.svg",
+        "rawBytes": 2042,
+        "compressedBytes": 1043,
+        "zipEntryBytes": 1161
+      },
+      {
+        "path": "media/catalog/006.svg",
+        "rawBytes": 11641,
+        "compressedBytes": 2437,
+        "zipEntryBytes": 2555
+      },
+      {
+        "path": "media/catalog/007.svg",
+        "rawBytes": 5343,
+        "compressedBytes": 2034,
+        "zipEntryBytes": 2152
+      },
+      {
+        "path": "media/catalog/008.jpg",
+        "rawBytes": 23077,
+        "compressedBytes": 22256,
+        "zipEntryBytes": 22374
+      },
+      {
+        "path": "media/catalog/009.svg",
+        "rawBytes": 206,
+        "compressedBytes": 148,
+        "zipEntryBytes": 266
+      },
+      {
+        "path": "media/catalog/011.svg",
+        "rawBytes": 2963,
+        "compressedBytes": 1064,
+        "zipEntryBytes": 1182
+      },
+      {
+        "path": "media/catalog/012.svg",
+        "rawBytes": 3294,
+        "compressedBytes": 1209,
+        "zipEntryBytes": 1327
+      },
+      {
+        "path": "media/catalog/013.svg",
+        "rawBytes": 4408,
+        "compressedBytes": 1933,
+        "zipEntryBytes": 2051
+      },
+      {
+        "path": "media/catalog/014.svg",
+        "rawBytes": 2938,
+        "compressedBytes": 1096,
+        "zipEntryBytes": 1214
+      },
+      {
+        "path": "media/catalog/015.svg",
+        "rawBytes": 2489,
+        "compressedBytes": 982,
+        "zipEntryBytes": 1100
+      },
+      {
+        "path": "media/catalog/016.png",
+        "rawBytes": 13773,
+        "compressedBytes": 12668,
+        "zipEntryBytes": 12786
+      },
+      {
+        "path": "media/catalog/017.webp",
+        "rawBytes": 11184,
+        "compressedBytes": 11189,
+        "zipEntryBytes": 11309
+      },
+      {
+        "path": "media/catalog/018.svg",
+        "rawBytes": 3334,
+        "compressedBytes": 1004,
+        "zipEntryBytes": 1122
+      },
+      {
+        "path": "media/catalog/019.svg",
+        "rawBytes": 14241,
+        "compressedBytes": 4703,
+        "zipEntryBytes": 4821
+      },
+      {
+        "path": "media/catalog/020.png",
+        "rawBytes": 27505,
+        "compressedBytes": 27100,
+        "zipEntryBytes": 27218
+      },
+      {
+        "path": "media/catalog/021.png",
+        "rawBytes": 9251,
+        "compressedBytes": 8139,
+        "zipEntryBytes": 8257
+      },
+      {
+        "path": "media/catalog/022.png",
+        "rawBytes": 48921,
+        "compressedBytes": 47758,
+        "zipEntryBytes": 47876
+      },
+      {
+        "path": "media/catalog/023.jpg",
+        "rawBytes": 23259,
+        "compressedBytes": 22647,
+        "zipEntryBytes": 22765
+      },
+      {
+        "path": "media/catalog/024.svg",
+        "rawBytes": 3340,
+        "compressedBytes": 1221,
+        "zipEntryBytes": 1339
+      },
+      {
+        "path": "media/catalog/025.svg",
+        "rawBytes": 1216,
+        "compressedBytes": 622,
+        "zipEntryBytes": 740
+      },
+      {
+        "path": "media/catalog/026.svg",
+        "rawBytes": 4191,
+        "compressedBytes": 1617,
+        "zipEntryBytes": 1735
+      },
+      {
+        "path": "media/catalog/027.svg",
+        "rawBytes": 1106,
+        "compressedBytes": 507,
+        "zipEntryBytes": 625
+      },
+      {
+        "path": "media/catalog/028.svg",
+        "rawBytes": 2314,
+        "compressedBytes": 1049,
+        "zipEntryBytes": 1167
+      },
+      {
+        "path": "media/catalog/029.svg",
+        "rawBytes": 3665,
+        "compressedBytes": 1520,
+        "zipEntryBytes": 1638
+      },
+      {
+        "path": "media/catalog/030.svg",
+        "rawBytes": 1388,
+        "compressedBytes": 669,
+        "zipEntryBytes": 787
+      },
+      {
+        "path": "media/catalog/031.svg",
+        "rawBytes": 233,
+        "compressedBytes": 171,
+        "zipEntryBytes": 289
+      },
+      {
+        "path": "media/catalog/032.svg",
+        "rawBytes": 6234,
+        "compressedBytes": 2423,
+        "zipEntryBytes": 2541
+      },
+      {
+        "path": "media/catalog/033.svg",
+        "rawBytes": 935,
+        "compressedBytes": 400,
+        "zipEntryBytes": 518
+      },
+      {
+        "path": "media/catalog/034.svg",
+        "rawBytes": 579,
+        "compressedBytes": 319,
+        "zipEntryBytes": 437
+      },
+      {
+        "path": "media/catalog/035.svg",
+        "rawBytes": 3755,
+        "compressedBytes": 1470,
+        "zipEntryBytes": 1588
+      },
+      {
+        "path": "media/catalog/036.svg",
+        "rawBytes": 1558,
+        "compressedBytes": 805,
+        "zipEntryBytes": 923
+      },
+      {
+        "path": "media/catalog/037.svg",
+        "rawBytes": 641,
+        "compressedBytes": 338,
+        "zipEntryBytes": 456
+      },
+      {
+        "path": "media/catalog/038.svg",
+        "rawBytes": 471,
+        "compressedBytes": 257,
+        "zipEntryBytes": 375
+      },
+      {
+        "path": "media/catalog/039.svg",
+        "rawBytes": 1559,
+        "compressedBytes": 741,
+        "zipEntryBytes": 859
+      },
+      {
+        "path": "media/catalog/040.svg",
+        "rawBytes": 1067,
+        "compressedBytes": 479,
+        "zipEntryBytes": 597
+      },
+      {
+        "path": "media/catalog/041.svg",
+        "rawBytes": 574,
+        "compressedBytes": 247,
+        "zipEntryBytes": 365
+      },
+      {
+        "path": "media/catalog/042.svg",
+        "rawBytes": 3199,
+        "compressedBytes": 1164,
+        "zipEntryBytes": 1282
+      },
+      {
+        "path": "media/catalog/043.svg",
+        "rawBytes": 768,
+        "compressedBytes": 411,
+        "zipEntryBytes": 529
+      },
+      {
+        "path": "media/catalog/044.svg",
+        "rawBytes": 5220,
+        "compressedBytes": 1876,
+        "zipEntryBytes": 1994
+      },
+      {
+        "path": "media/catalog/045.svg",
+        "rawBytes": 3431,
+        "compressedBytes": 1198,
+        "zipEntryBytes": 1316
+      },
+      {
+        "path": "media/catalog/046.svg",
+        "rawBytes": 3120,
+        "compressedBytes": 1203,
+        "zipEntryBytes": 1321
+      },
+      {
+        "path": "media/catalog/047.svg",
+        "rawBytes": 3087,
+        "compressedBytes": 1042,
+        "zipEntryBytes": 1160
+      },
+      {
+        "path": "media/catalog/048.svg",
+        "rawBytes": 1343,
+        "compressedBytes": 584,
+        "zipEntryBytes": 702
+      },
+      {
+        "path": "media/catalog/049.jpg",
+        "rawBytes": 5735,
+        "compressedBytes": 5357,
+        "zipEntryBytes": 5475
+      },
+      {
+        "path": "media/catalog/050.svg",
+        "rawBytes": 1507,
+        "compressedBytes": 736,
+        "zipEntryBytes": 854
+      },
+      {
+        "path": "media/catalog/051.svg",
+        "rawBytes": 1846,
+        "compressedBytes": 921,
+        "zipEntryBytes": 1039
+      },
+      {
+        "path": "media/catalog/052.svg",
+        "rawBytes": 206,
+        "compressedBytes": 148,
+        "zipEntryBytes": 266
+      },
+      {
+        "path": "media/catalog/053.svg",
+        "rawBytes": 2194,
+        "compressedBytes": 1098,
+        "zipEntryBytes": 1216
+      },
+      {
+        "path": "media/catalog/054.svg",
+        "rawBytes": 2837,
+        "compressedBytes": 1279,
+        "zipEntryBytes": 1397
+      },
+      {
+        "path": "media/catalog/055.svg",
+        "rawBytes": 2143,
+        "compressedBytes": 840,
+        "zipEntryBytes": 958
+      },
+      {
+        "path": "media/catalog/056.svg",
+        "rawBytes": 448,
+        "compressedBytes": 279,
+        "zipEntryBytes": 397
+      },
+      {
+        "path": "media/catalog/057.png",
+        "rawBytes": 93195,
+        "compressedBytes": 92428,
+        "zipEntryBytes": 92546
+      },
+      {
+        "path": "media/catalog/058.svg",
+        "rawBytes": 1255,
+        "compressedBytes": 586,
+        "zipEntryBytes": 704
+      },
+      {
+        "path": "media/catalog/059.svg",
+        "rawBytes": 2777,
+        "compressedBytes": 886,
+        "zipEntryBytes": 1004
+      },
+      {
+        "path": "media/catalog/060.svg",
+        "rawBytes": 3485,
+        "compressedBytes": 1519,
+        "zipEntryBytes": 1637
+      },
+      {
+        "path": "media/catalog/061.svg",
+        "rawBytes": 2640,
+        "compressedBytes": 1165,
+        "zipEntryBytes": 1283
+      },
+      {
+        "path": "media/catalog/062.svg",
+        "rawBytes": 4252,
+        "compressedBytes": 1745,
+        "zipEntryBytes": 1863
+      },
+      {
+        "path": "media/catalog/063.svg",
+        "rawBytes": 2015,
+        "compressedBytes": 889,
+        "zipEntryBytes": 1007
+      },
+      {
+        "path": "media/catalog/064.svg",
+        "rawBytes": 2419,
+        "compressedBytes": 969,
+        "zipEntryBytes": 1087
+      },
+      {
+        "path": "media/catalog/065.svg",
+        "rawBytes": 1610,
+        "compressedBytes": 664,
+        "zipEntryBytes": 782
+      },
+      {
+        "path": "media/catalog/066.png",
+        "rawBytes": 5596,
+        "compressedBytes": 3907,
+        "zipEntryBytes": 4025
+      },
+      {
+        "path": "media/catalog/067.jpg",
+        "rawBytes": 6055,
+        "compressedBytes": 5308,
+        "zipEntryBytes": 5426
+      },
+      {
+        "path": "media/catalog/068.png",
+        "rawBytes": 4773,
+        "compressedBytes": 4744,
+        "zipEntryBytes": 4862
+      },
+      {
+        "path": "media/catalog/069.svg",
+        "rawBytes": 2349,
+        "compressedBytes": 983,
+        "zipEntryBytes": 1101
+      },
+      {
+        "path": "media/catalog/070.png",
+        "rawBytes": 21719,
+        "compressedBytes": 21441,
+        "zipEntryBytes": 21559
+      },
+      {
+        "path": "media/catalog/071.svg",
+        "rawBytes": 851,
+        "compressedBytes": 398,
+        "zipEntryBytes": 516
+      },
+      {
+        "path": "media/catalog/072.svg",
+        "rawBytes": 4029,
+        "compressedBytes": 1447,
+        "zipEntryBytes": 1565
+      },
+      {
+        "path": "media/catalog/073.svg",
+        "rawBytes": 1892,
+        "compressedBytes": 794,
+        "zipEntryBytes": 912
+      },
+      {
+        "path": "media/catalog/074.svg",
+        "rawBytes": 3546,
+        "compressedBytes": 1523,
+        "zipEntryBytes": 1641
+      },
+      {
+        "path": "media/catalog/075.svg",
+        "rawBytes": 2579,
+        "compressedBytes": 984,
+        "zipEntryBytes": 1102
+      },
+      {
+        "path": "media/catalog/076.svg",
+        "rawBytes": 3330,
+        "compressedBytes": 1542,
+        "zipEntryBytes": 1660
+      },
+      {
+        "path": "media/catalog/077.svg",
+        "rawBytes": 1118,
+        "compressedBytes": 583,
+        "zipEntryBytes": 701
+      },
+      {
+        "path": "media/catalog/078.svg",
+        "rawBytes": 2161,
+        "compressedBytes": 1112,
+        "zipEntryBytes": 1230
+      },
+      {
+        "path": "media/catalog/079.svg",
+        "rawBytes": 2127,
+        "compressedBytes": 901,
+        "zipEntryBytes": 1019
+      },
+      {
+        "path": "media/catalog/080.svg",
+        "rawBytes": 2136,
+        "compressedBytes": 928,
+        "zipEntryBytes": 1046
+      },
+      {
+        "path": "media/catalog/081.svg",
+        "rawBytes": 6099,
+        "compressedBytes": 2528,
+        "zipEntryBytes": 2646
+      },
+      {
+        "path": "media/catalog/082.svg",
+        "rawBytes": 1528,
+        "compressedBytes": 659,
+        "zipEntryBytes": 777
+      },
+      {
+        "path": "media/catalog/083.svg",
+        "rawBytes": 1813,
+        "compressedBytes": 849,
+        "zipEntryBytes": 967
+      },
+      {
+        "path": "media/catalog/084.webp",
+        "rawBytes": 10026,
+        "compressedBytes": 10011,
+        "zipEntryBytes": 10131
+      },
+      {
+        "path": "media/catalog/085.svg",
+        "rawBytes": 1596,
+        "compressedBytes": 621,
+        "zipEntryBytes": 739
+      },
+      {
+        "path": "media/catalog/086.svg",
+        "rawBytes": 2051,
+        "compressedBytes": 835,
+        "zipEntryBytes": 953
+      },
+      {
+        "path": "media/catalog/087.png",
+        "rawBytes": 9783,
+        "compressedBytes": 9170,
+        "zipEntryBytes": 9288
+      },
+      {
+        "path": "media/catalog/088.webp",
+        "rawBytes": 17866,
+        "compressedBytes": 17876,
+        "zipEntryBytes": 17996
+      },
+      {
+        "path": "media/catalog/089.png",
+        "rawBytes": 17127,
+        "compressedBytes": 14719,
+        "zipEntryBytes": 14837
+      },
+      {
+        "path": "media/catalog/090.svg",
+        "rawBytes": 1806,
+        "compressedBytes": 877,
+        "zipEntryBytes": 995
+      },
+      {
+        "path": "media/catalog/091.svg",
+        "rawBytes": 3942,
+        "compressedBytes": 1738,
+        "zipEntryBytes": 1856
+      },
+      {
+        "path": "media/catalog/092.svg",
+        "rawBytes": 3873,
+        "compressedBytes": 1594,
+        "zipEntryBytes": 1712
+      },
+      {
+        "path": "media/catalog/093.png",
+        "rawBytes": 10375,
+        "compressedBytes": 10152,
+        "zipEntryBytes": 10270
+      },
+      {
+        "path": "media/catalog/094.png",
+        "rawBytes": 4597,
+        "compressedBytes": 4295,
+        "zipEntryBytes": 4413
+      },
+      {
+        "path": "media/catalog/095.svg",
+        "rawBytes": 3649,
+        "compressedBytes": 1658,
+        "zipEntryBytes": 1776
+      },
+      {
+        "path": "media/catalog/096.svg",
+        "rawBytes": 2136,
+        "compressedBytes": 928,
+        "zipEntryBytes": 1046
+      },
+      {
+        "path": "media/catalog/097.svg",
+        "rawBytes": 2412,
+        "compressedBytes": 946,
+        "zipEntryBytes": 1064
+      },
+      {
+        "path": "media/catalog/098.png",
+        "rawBytes": 70826,
+        "compressedBytes": 69993,
+        "zipEntryBytes": 70111
+      },
+      {
+        "path": "media/catalog/099.png",
+        "rawBytes": 47571,
+        "compressedBytes": 46913,
+        "zipEntryBytes": 47031
+      },
+      {
+        "path": "media/catalog/100.png",
+        "rawBytes": 33629,
+        "compressedBytes": 32181,
+        "zipEntryBytes": 32299
+      },
+      {
+        "path": "media/catalog/101.svg",
+        "rawBytes": 3869,
+        "compressedBytes": 1497,
+        "zipEntryBytes": 1615
+      },
+      {
+        "path": "media/catalog/102.png",
+        "rawBytes": 23588,
+        "compressedBytes": 22415,
+        "zipEntryBytes": 22533
+      },
+      {
+        "path": "media/catalog/103.png",
+        "rawBytes": 4108,
+        "compressedBytes": 4097,
+        "zipEntryBytes": 4215
+      },
+      {
+        "path": "media/catalog/104.svg",
+        "rawBytes": 3240,
+        "compressedBytes": 1262,
+        "zipEntryBytes": 1380
+      },
+      {
+        "path": "media/catalog/105.png",
+        "rawBytes": 29994,
+        "compressedBytes": 30004,
+        "zipEntryBytes": 30122
+      },
+      {
+        "path": "media/catalog/106.png",
+        "rawBytes": 10018,
+        "compressedBytes": 9399,
+        "zipEntryBytes": 9517
+      },
+      {
+        "path": "media/catalog/107.svg",
+        "rawBytes": 3423,
+        "compressedBytes": 1596,
+        "zipEntryBytes": 1714
+      },
+      {
+        "path": "media/catalog/108.svg",
+        "rawBytes": 1617,
+        "compressedBytes": 735,
+        "zipEntryBytes": 853
+      },
+      {
+        "path": "media/catalog/109.svg",
+        "rawBytes": 1307,
+        "compressedBytes": 563,
+        "zipEntryBytes": 681
+      },
+      {
+        "path": "media/catalog/110.svg",
+        "rawBytes": 6750,
+        "compressedBytes": 2323,
+        "zipEntryBytes": 2441
+      },
+      {
+        "path": "media/catalog/111.svg",
+        "rawBytes": 1266,
+        "compressedBytes": 635,
+        "zipEntryBytes": 753
+      },
+      {
+        "path": "media/catalog/112.svg",
+        "rawBytes": 2481,
+        "compressedBytes": 980,
+        "zipEntryBytes": 1098
+      },
+      {
+        "path": "media/catalog/113.svg",
+        "rawBytes": 2489,
+        "compressedBytes": 982,
+        "zipEntryBytes": 1100
+      },
+      {
+        "path": "media/catalog/114.svg",
+        "rawBytes": 855,
+        "compressedBytes": 383,
+        "zipEntryBytes": 501
+      },
+      {
+        "path": "media/catalog/115.svg",
+        "rawBytes": 1402,
+        "compressedBytes": 563,
+        "zipEntryBytes": 681
+      },
+      {
+        "path": "media/catalog/116.svg",
+        "rawBytes": 5061,
+        "compressedBytes": 2295,
+        "zipEntryBytes": 2413
+      },
+      {
+        "path": "media/catalog/117.svg",
+        "rawBytes": 6927,
+        "compressedBytes": 3190,
+        "zipEntryBytes": 3308
+      },
+      {
+        "path": "media/catalog/118.png",
+        "rawBytes": 6124,
+        "compressedBytes": 5697,
+        "zipEntryBytes": 5815
+      },
+      {
+        "path": "media/catalog/119.svg",
+        "rawBytes": 2086,
+        "compressedBytes": 804,
+        "zipEntryBytes": 922
+      },
+      {
+        "path": "media/catalog/120.png",
+        "rawBytes": 7325,
+        "compressedBytes": 7082,
+        "zipEntryBytes": 7200
+      },
+      {
+        "path": "media/catalog/121.svg",
+        "rawBytes": 663,
+        "compressedBytes": 354,
+        "zipEntryBytes": 472
+      },
+      {
+        "path": "media/catalog/122.svg",
+        "rawBytes": 2494,
+        "compressedBytes": 1076,
+        "zipEntryBytes": 1194
+      },
+      {
+        "path": "media/catalog/123.svg",
+        "rawBytes": 2226,
+        "compressedBytes": 958,
+        "zipEntryBytes": 1076
+      },
+      {
+        "path": "media/catalog/124.png",
+        "rawBytes": 8428,
+        "compressedBytes": 8330,
+        "zipEntryBytes": 8448
+      },
+      {
+        "path": "media/catalog/125.svg",
+        "rawBytes": 5717,
+        "compressedBytes": 2058,
+        "zipEntryBytes": 2176
+      }
+    ],
+    "unused_data": [
+      {
+        "path": "media/app/calculator/icon-angle.svg",
+        "rawBytes": 758,
+        "compressedBytes": 425,
+        "zipEntryBytes": 571
+      },
+      {
+        "path": "media/app/calculator/icon-area.svg",
+        "rawBytes": 913,
+        "compressedBytes": 415,
+        "zipEntryBytes": 559
+      },
+      {
+        "path": "media/app/calculator/icon-bmi.svg",
+        "rawBytes": 2457,
+        "compressedBytes": 1214,
+        "zipEntryBytes": 1356
+      },
+      {
+        "path": "media/app/calculator/icon-calculator.svg",
+        "rawBytes": 2138,
+        "compressedBytes": 808,
+        "zipEntryBytes": 964
+      },
+      {
+        "path": "media/app/calculator/icon-date.svg",
+        "rawBytes": 3203,
+        "compressedBytes": 1376,
+        "zipEntryBytes": 1520
+      },
+      {
+        "path": "media/app/calculator/icon-exchangerate.svg",
+        "rawBytes": 1325,
+        "compressedBytes": 631,
+        "zipEntryBytes": 791
+      },
+      {
+        "path": "media/app/calculator/icon-hex.svg",
+        "rawBytes": 2120,
+        "compressedBytes": 985,
+        "zipEntryBytes": 1127
+      },
+      {
+        "path": "media/app/calculator/icon-house.svg",
+        "rawBytes": 1286,
+        "compressedBytes": 618,
+        "zipEntryBytes": 764
+      },
+      {
+        "path": "media/app/calculator/icon-length.svg",
+        "rawBytes": 1880,
+        "compressedBytes": 883,
+        "zipEntryBytes": 1031
+      },
+      {
+        "path": "media/app/calculator/icon-power.svg",
+        "rawBytes": 1265,
+        "compressedBytes": 580,
+        "zipEntryBytes": 726
+      },
+      {
+        "path": "media/app/calculator/icon-pressure.svg",
+        "rawBytes": 1474,
+        "compressedBytes": 739,
+        "zipEntryBytes": 891
+      },
+      {
+        "path": "media/app/calculator/icon-relationship.svg",
+        "rawBytes": 4608,
+        "compressedBytes": 2055,
+        "zipEntryBytes": 2215
+      },
+      {
+        "path": "media/app/calculator/icon-speed.svg",
+        "rawBytes": 2626,
+        "compressedBytes": 1344,
+        "zipEntryBytes": 1490
+      },
+      {
+        "path": "media/app/calculator/icon-strength.svg",
+        "rawBytes": 1594,
+        "compressedBytes": 821,
+        "zipEntryBytes": 973
+      },
+      {
+        "path": "media/app/calculator/icon-tax.svg",
+        "rawBytes": 1862,
+        "compressedBytes": 720,
+        "zipEntryBytes": 862
+      },
+      {
+        "path": "media/app/calculator/icon-temperature.svg",
+        "rawBytes": 1352,
+        "compressedBytes": 723,
+        "zipEntryBytes": 881
+      },
+      {
+        "path": "media/app/calculator/icon-time.svg",
+        "rawBytes": 895,
+        "compressedBytes": 481,
+        "zipEntryBytes": 625
+      },
+      {
+        "path": "media/app/calculator/icon-uppercase.svg",
+        "rawBytes": 2413,
+        "compressedBytes": 894,
+        "zipEntryBytes": 1048
+      },
+      {
+        "path": "media/app/calculator/icon-volume.svg",
+        "rawBytes": 1413,
+        "compressedBytes": 638,
+        "zipEntryBytes": 786
+      },
+      {
+        "path": "media/app/calculator/icon-weight.svg",
+        "rawBytes": 1903,
+        "compressedBytes": 853,
+        "zipEntryBytes": 1001
+      },
+      {
+        "path": "media/app/calculator/icon-work.svg",
+        "rawBytes": 2685,
+        "compressedBytes": 1024,
+        "zipEntryBytes": 1168
+      },
+      {
+        "path": "media/app/muyu/hammer.webp",
+        "rawBytes": 5946,
+        "compressedBytes": 5951,
+        "zipEntryBytes": 6079
+      },
+      {
+        "path": "media/app/muyu/muyu.webp",
+        "rawBytes": 6604,
+        "compressedBytes": 6609,
+        "zipEntryBytes": 6733
+      },
+      {
+        "path": "media/app/muyu/muyu0.mp3",
+        "rawBytes": 2341,
+        "compressedBytes": 2191,
+        "zipEntryBytes": 2315
+      },
+      {
+        "path": "media/app/muyu/muyu1.mp3",
+        "rawBytes": 5923,
+        "compressedBytes": 4965,
+        "zipEntryBytes": 5089
+      },
+      {
+        "path": "media/app/muyu/muyu10.mp3",
+        "rawBytes": 10493,
+        "compressedBytes": 5277,
+        "zipEntryBytes": 5403
+      },
+      {
+        "path": "media/app/muyu/muyu2.mp3",
+        "rawBytes": 4360,
+        "compressedBytes": 3318,
+        "zipEntryBytes": 3442
+      },
+      {
+        "path": "media/app/muyu/muyu3.mp3",
+        "rawBytes": 10493,
+        "compressedBytes": 5122,
+        "zipEntryBytes": 5246
+      },
+      {
+        "path": "media/app/muyu/muyu4.mp3",
+        "rawBytes": 4878,
+        "compressedBytes": 4008,
+        "zipEntryBytes": 4132
+      },
+      {
+        "path": "media/app/muyu/muyu5.mp3",
+        "rawBytes": 10493,
+        "compressedBytes": 5354,
+        "zipEntryBytes": 5478
+      },
+      {
+        "path": "media/app/muyu/muyu6.mp3",
+        "rawBytes": 10493,
+        "compressedBytes": 5386,
+        "zipEntryBytes": 5510
+      },
+      {
+        "path": "media/app/muyu/muyu7.mp3",
+        "rawBytes": 5923,
+        "compressedBytes": 4972,
+        "zipEntryBytes": 5096
+      },
+      {
+        "path": "media/app/muyu/muyu8.mp3",
+        "rawBytes": 5923,
+        "compressedBytes": 4999,
+        "zipEntryBytes": 5123
+      },
+      {
+        "path": "media/app/muyu/muyu9.mp3",
+        "rawBytes": 10493,
+        "compressedBytes": 5243,
+        "zipEntryBytes": 5367
+      },
+      {
+        "path": "media/assets/bg-CJNxJb1Y.jpg",
+        "rawBytes": 5748,
+        "compressedBytes": 5639,
+        "zipEntryBytes": 5771
+      },
+      {
+        "path": "media/assets/dida-DXPjLSJj.mp3",
+        "rawBytes": 10467,
+        "compressedBytes": 10182,
+        "zipEntryBytes": 10318
+      },
+      {
+        "path": "media/assets/like-_AH1HjVf.png",
+        "rawBytes": 11351,
+        "compressedBytes": 11268,
+        "zipEntryBytes": 11404
+      },
+      {
+        "path": "media/assets/PDF-21-CZ-8NfjM.svg",
+        "rawBytes": 25602,
+        "compressedBytes": 10637,
+        "zipEntryBytes": 10777
+      },
+      {
+        "path": "media/assets/PDF-22-D7P0N7q6.svg",
+        "rawBytes": 26543,
+        "compressedBytes": 11050,
+        "zipEntryBytes": 11190
+      },
+      {
+        "path": "media/assets/PDF-24-DQQ0HGyC.svg",
+        "rawBytes": 19752,
+        "compressedBytes": 8262,
+        "zipEntryBytes": 8402
+      },
+      {
+        "path": "media/assets/thumb-BIjxUlrO.png",
+        "rawBytes": 5620,
+        "compressedBytes": 5013,
+        "zipEntryBytes": 5151
+      },
+      {
+        "path": "media/assets/translate-logo-Z2XXEDg4.svg",
+        "rawBytes": 11471,
+        "compressedBytes": 4443,
+        "zipEntryBytes": 4599
+      },
+      {
+        "path": "media/assets/x-icon-qPAB74ev.png",
+        "rawBytes": 6009,
+        "compressedBytes": 6014,
+        "zipEntryBytes": 6154
+      },
+      {
+        "path": "media/audio/complete.mp3",
+        "rawBytes": 7596,
+        "compressedBytes": 6917,
+        "zipEntryBytes": 7041
+      },
+      {
+        "path": "media/icon/edge.ico",
+        "rawBytes": 9662,
+        "compressedBytes": 1028,
+        "zipEntryBytes": 1142
+      },
+      {
+        "path": "media/img/bilibili.svg",
+        "rawBytes": 4118,
+        "compressedBytes": 951,
+        "zipEntryBytes": 1071
+      },
+      {
+        "path": "media/img/wechat.svg",
+        "rawBytes": 1677,
+        "compressedBytes": 747,
+        "zipEntryBytes": 863
+      },
+      {
+        "path": "media/login/qq.svg",
+        "rawBytes": 5920,
+        "compressedBytes": 2772,
+        "zipEntryBytes": 2884
+      },
+      {
+        "path": "media/login/weibo.svg",
+        "rawBytes": 3250,
+        "compressedBytes": 1376,
+        "zipEntryBytes": 1494
+      },
+      {
+        "path": "media/setting/icon_backup.svg",
+        "rawBytes": 943,
+        "compressedBytes": 547,
+        "zipEntryBytes": 681
+      },
+      {
+        "path": "media/setting/icon_experiment.svg",
+        "rawBytes": 1776,
+        "compressedBytes": 602,
+        "zipEntryBytes": 744
+      },
+      {
+        "path": "media/setting/icon_open.svg",
+        "rawBytes": 940,
+        "compressedBytes": 453,
+        "zipEntryBytes": 583
+      },
+      {
+        "path": "media/setting/icon_reset.svg",
+        "rawBytes": 2478,
+        "compressedBytes": 1146,
+        "zipEntryBytes": 1278
+      },
+      {
+        "path": "media/setting/icon_search.svg",
+        "rawBytes": 1928,
+        "compressedBytes": 799,
+        "zipEntryBytes": 933
+      },
+      {
+        "path": "media/setting/icon_sidebar.svg",
+        "rawBytes": 953,
+        "compressedBytes": 498,
+        "zipEntryBytes": 634
+      },
+      {
+        "path": "media/setting/icon_subscription.svg",
+        "rawBytes": 1644,
+        "compressedBytes": 845,
+        "zipEntryBytes": 991
+      },
+      {
+        "path": "media/setting/icon_theme.svg",
+        "rawBytes": 2448,
+        "compressedBytes": 1102,
+        "zipEntryBytes": 1234
+      },
+      {
+        "path": "media/setting/icon_time.svg",
+        "rawBytes": 1027,
+        "compressedBytes": 478,
+        "zipEntryBytes": 608
+      },
+      {
+        "path": "media/tide.png",
+        "rawBytes": 1970,
+        "compressedBytes": 1707,
+        "zipEntryBytes": 1811
+      },
+      {
+        "path": "media/todo-done.png",
+        "rawBytes": 23769,
+        "compressedBytes": 22739,
+        "zipEntryBytes": 22853
+      },
+      {
+        "path": "media/videoposter.webp",
+        "rawBytes": 1220,
+        "compressedBytes": 1143,
+        "zipEntryBytes": 1263
+      },
+      {
+        "path": "media/weather/cloud.webp",
+        "rawBytes": 10708,
+        "compressedBytes": 10713,
+        "zipEntryBytes": 10837
+      },
+      {
+        "path": "media/weather/cloudy_d.webp",
+        "rawBytes": 2892,
+        "compressedBytes": 2897,
+        "zipEntryBytes": 3027
+      },
+      {
+        "path": "media/weather/cloudy_n.webp",
+        "rawBytes": 2476,
+        "compressedBytes": 2481,
+        "zipEntryBytes": 2611
+      },
+      {
+        "path": "media/weather/foggy_d.webp",
+        "rawBytes": 3444,
+        "compressedBytes": 3449,
+        "zipEntryBytes": 3577
+      },
+      {
+        "path": "media/weather/foggy_n.webp",
+        "rawBytes": 18078,
+        "compressedBytes": 18088,
+        "zipEntryBytes": 18216
+      },
+      {
+        "path": "media/weather/rain_d.webp",
+        "rawBytes": 9886,
+        "compressedBytes": 9891,
+        "zipEntryBytes": 10017
+      },
+      {
+        "path": "media/weather/snow_d.webp",
+        "rawBytes": 7886,
+        "compressedBytes": 7891,
+        "zipEntryBytes": 8017
+      },
+      {
+        "path": "media/weather/snow_n.webp",
+        "rawBytes": 6304,
+        "compressedBytes": 6309,
+        "zipEntryBytes": 6435
+      },
+      {
+        "path": "media/weather/sunny_d.webp",
+        "rawBytes": 8314,
+        "compressedBytes": 8319,
+        "zipEntryBytes": 8447
+      },
+      {
+        "path": "media/weather/sunny_n.webp",
+        "rawBytes": 8356,
+        "compressedBytes": 8361,
+        "zipEntryBytes": 8489
+      },
+      {
+        "path": "media/weather/thunder_d.webp",
+        "rawBytes": 8026,
+        "compressedBytes": 8031,
+        "zipEntryBytes": 8163
+      },
+      {
+        "path": "media/weather/thunder_n.webp",
+        "rawBytes": 6588,
+        "compressedBytes": 6593,
+        "zipEntryBytes": 6725
+      },
+      {
+        "path": "media/weather/yin_d.webp",
+        "rawBytes": 3436,
+        "compressedBytes": 3441,
+        "zipEntryBytes": 3565
+      },
+      {
+        "path": "media/weather/yin_n.webp",
+        "rawBytes": 3436,
+        "compressedBytes": 3441,
+        "zipEntryBytes": 3565
+      }
+    ],
+    "unused_worker": [
+      {
+        "path": "media/assets/pdf.worker-CAsDwngN.js",
+        "rawBytes": 1182430,
+        "compressedBytes": 357958,
+        "zipEntryBytes": 358104
+      }
+    ],
+    "developer_tools": [
+      {
+        "path": "dev/xtab-ai.md",
+        "rawBytes": 9683,
+        "compressedBytes": 4530,
+        "zipEntryBytes": 4634
+      },
+      {
+        "path": "dev/xtab-ai.mjs",
+        "rawBytes": 30473,
+        "compressedBytes": 8485,
+        "zipEntryBytes": 8591
+      },
+      {
+        "path": "dev/xtab-debug.md",
+        "rawBytes": 9870,
+        "compressedBytes": 5106,
+        "zipEntryBytes": 5216
+      },
+      {
+        "path": "dev/xtab-debug.mjs",
+        "rawBytes": 8700,
+        "compressedBytes": 3548,
+        "zipEntryBytes": 3660
+      }
+    ],
+    "keep": [
+      {
+        "path": "manifest.json",
+        "rawBytes": 2099,
+        "compressedBytes": 880,
+        "zipEntryBytes": 982
+      },
+      {
+        "path": "asset-manifest.json",
+        "rawBytes": 73,
+        "compressedBytes": 69,
+        "zipEntryBytes": 183
+      },
+      {
+        "path": "assets/account-inline-Cq4no9Ik.css",
+        "rawBytes": 6775,
+        "compressedBytes": 1556,
+        "zipEntryBytes": 1700
+      },
+      {
+        "path": "assets/ai-client-CF2D0LXU.js",
+        "rawBytes": 27960,
+        "compressedBytes": 9965,
+        "zipEntryBytes": 10097
+      },
+      {
+        "path": "assets/content-api-kN6uu5Zo.js",
+        "rawBytes": 11058,
+        "compressedBytes": 4527,
+        "zipEntryBytes": 4663
+      },
+      {
+        "path": "assets/modulepreload-polyfill-B5Qt9EMX.js",
+        "rawBytes": 711,
+        "compressedBytes": 381,
+        "zipEntryBytes": 539
+      },
+      {
+        "path": "assets/newtab-BO6c2iSP.js",
+        "rawBytes": 648249,
+        "compressedBytes": 223795,
+        "zipEntryBytes": 223921
+      },
+      {
+        "path": "assets/newtab-COX3ySw5.css",
+        "rawBytes": 349917,
+        "compressedBytes": 56527,
+        "zipEntryBytes": 56655
+      },
+      {
+        "path": "assets/plugin-BROepwgM.js",
+        "rawBytes": 20534,
+        "compressedBytes": 7955,
+        "zipEntryBytes": 8081
+      },
+      {
+        "path": "assets/plugin-M_ijfjUN.css",
+        "rawBytes": 3267,
+        "compressedBytes": 1128,
+        "zipEntryBytes": 1256
+      },
+      {
+        "path": "assets/popup-CGDfFSrw.js",
+        "rawBytes": 708,
+        "compressedBytes": 493,
+        "zipEntryBytes": 617
+      },
+      {
+        "path": "assets/scheduler-BMytcnl_.js",
+        "rawBytes": 14293,
+        "compressedBytes": 5544,
+        "zipEntryBytes": 5676
+      },
+      {
+        "path": "assets/script-schedule-store-CmJgfiGW.js",
+        "rawBytes": 5855,
+        "compressedBytes": 2908,
+        "zipEntryBytes": 3064
+      },
+      {
+        "path": "assets/script-share-DOLsZ2oI.js",
+        "rawBytes": 102265,
+        "compressedBytes": 34952,
+        "zipEntryBytes": 35090
+      },
+      {
+        "path": "assets/style-BrDh4Jlb.js",
+        "rawBytes": 70006,
+        "compressedBytes": 27613,
+        "zipEntryBytes": 27737
+      },
+      {
+        "path": "assets/style-CtnIomvs.css",
+        "rawBytes": 23931,
+        "compressedBytes": 6234,
+        "zipEntryBytes": 6360
+      },
+      {
+        "path": "background.js",
+        "rawBytes": 12023,
+        "compressedBytes": 5039,
+        "zipEntryBytes": 5141
+      },
+      {
+        "path": "content/page-ball.js",
+        "rawBytes": 9684,
+        "compressedBytes": 3817,
+        "zipEntryBytes": 3933
+      },
+      {
+        "path": "icons/icon128.png",
+        "rawBytes": 2462,
+        "compressedBytes": 2467,
+        "zipEntryBytes": 2577
+      },
+      {
+        "path": "icons/icon48.png",
+        "rawBytes": 963,
+        "compressedBytes": 968,
+        "zipEntryBytes": 1076
+      },
+      {
+        "path": "media/assets/startup-wallpaper.svg",
+        "rawBytes": 606,
+        "compressedBytes": 374,
+        "zipEntryBytes": 518
+      },
+      {
+        "path": "media/catalog/001.png",
+        "rawBytes": 4765,
+        "compressedBytes": 4753,
+        "zipEntryBytes": 4871
+      },
+      {
+        "path": "media/offline/002de32e36924b84.svg",
+        "rawBytes": 1028,
+        "compressedBytes": 489,
+        "zipEntryBytes": 633
+      },
+      {
+        "path": "media/offline/023d06ac065d3cc7.jpg",
+        "rawBytes": 29457,
+        "compressedBytes": 29314,
+        "zipEntryBytes": 29458
+      },
+      {
+        "path": "media/offline/04ec6a54e309dfe9.svg",
+        "rawBytes": 1022,
+        "compressedBytes": 455,
+        "zipEntryBytes": 599
+      },
+      {
+        "path": "media/offline/04f88096e67c7dd6.svg",
+        "rawBytes": 670,
+        "compressedBytes": 340,
+        "zipEntryBytes": 484
+      },
+      {
+        "path": "media/offline/082247a9aaf3d4e9.svg",
+        "rawBytes": 9390,
+        "compressedBytes": 3122,
+        "zipEntryBytes": 3266
+      },
+      {
+        "path": "media/offline/172e46267b9b264e.svg",
+        "rawBytes": 4112,
+        "compressedBytes": 1775,
+        "zipEntryBytes": 1919
+      },
+      {
+        "path": "media/offline/1a022cf91b048c56.svg",
+        "rawBytes": 7072,
+        "compressedBytes": 2397,
+        "zipEntryBytes": 2541
+      },
+      {
+        "path": "media/offline/1e4ef807fb623627.svg",
+        "rawBytes": 6711,
+        "compressedBytes": 2999,
+        "zipEntryBytes": 3143
+      },
+      {
+        "path": "media/offline/2ea8ec431fbd2f40.svg",
+        "rawBytes": 1500,
+        "compressedBytes": 659,
+        "zipEntryBytes": 803
+      },
+      {
+        "path": "media/offline/3211d360b20b020d.svg",
+        "rawBytes": 926,
+        "compressedBytes": 515,
+        "zipEntryBytes": 659
+      },
+      {
+        "path": "media/offline/3fbce86b774811b3.svg",
+        "rawBytes": 1645,
+        "compressedBytes": 691,
+        "zipEntryBytes": 835
+      },
+      {
+        "path": "media/offline/4405a4fbc4d13d5c.svg",
+        "rawBytes": 2788,
+        "compressedBytes": 1312,
+        "zipEntryBytes": 1456
+      },
+      {
+        "path": "media/offline/51a1cd41a4b8dede.svg",
+        "rawBytes": 3799,
+        "compressedBytes": 1566,
+        "zipEntryBytes": 1710
+      },
+      {
+        "path": "media/offline/5659ac89f4054a1d.svg",
+        "rawBytes": 2967,
+        "compressedBytes": 1176,
+        "zipEntryBytes": 1320
+      },
+      {
+        "path": "media/offline/5757d51a58de9b0f.svg",
+        "rawBytes": 8452,
+        "compressedBytes": 2832,
+        "zipEntryBytes": 2976
+      },
+      {
+        "path": "media/offline/58c507565b1650ce.svg",
+        "rawBytes": 1422,
+        "compressedBytes": 645,
+        "zipEntryBytes": 789
+      },
+      {
+        "path": "media/offline/59543b1a1e9a4fac.jpg",
+        "rawBytes": 15232,
+        "compressedBytes": 14179,
+        "zipEntryBytes": 14323
+      },
+      {
+        "path": "media/offline/5ad28c62e729b468.png",
+        "rawBytes": 24188,
+        "compressedBytes": 22420,
+        "zipEntryBytes": 22564
+      },
+      {
+        "path": "media/offline/5d1023e41e0b840f.svg",
+        "rawBytes": 5179,
+        "compressedBytes": 2123,
+        "zipEntryBytes": 2267
+      },
+      {
+        "path": "media/offline/600c940d0e30288d.png",
+        "rawBytes": 12330,
+        "compressedBytes": 11746,
+        "zipEntryBytes": 11890
+      },
+      {
+        "path": "media/offline/60a7c84386104e1a.jpg",
+        "rawBytes": 35753,
+        "compressedBytes": 34985,
+        "zipEntryBytes": 35129
+      },
+      {
+        "path": "media/offline/68bbbecf1db58971.jpg",
+        "rawBytes": 40636,
+        "compressedBytes": 40423,
+        "zipEntryBytes": 40567
+      },
+      {
+        "path": "media/offline/6ea04ea4ac812215.svg",
+        "rawBytes": 2484,
+        "compressedBytes": 979,
+        "zipEntryBytes": 1123
+      },
+      {
+        "path": "media/offline/71aec2c8a89d44f0.svg",
+        "rawBytes": 2336,
+        "compressedBytes": 1000,
+        "zipEntryBytes": 1144
+      },
+      {
+        "path": "media/offline/777bba05cf5ee700.jpg",
+        "rawBytes": 26633,
+        "compressedBytes": 26550,
+        "zipEntryBytes": 26694
+      },
+      {
+        "path": "media/offline/8099d3ba171f9d1a.svg",
+        "rawBytes": 1687,
+        "compressedBytes": 804,
+        "zipEntryBytes": 948
+      },
+      {
+        "path": "media/offline/82740fa8e938036e.svg",
+        "rawBytes": 3113,
+        "compressedBytes": 1330,
+        "zipEntryBytes": 1474
+      },
+      {
+        "path": "media/offline/84207019bbf43063.svg",
+        "rawBytes": 820,
+        "compressedBytes": 422,
+        "zipEntryBytes": 566
+      },
+      {
+        "path": "media/offline/84f188bef706a074.svg",
+        "rawBytes": 2263,
+        "compressedBytes": 987,
+        "zipEntryBytes": 1131
+      },
+      {
+        "path": "media/offline/8956f165e75454fd.svg",
+        "rawBytes": 1490,
+        "compressedBytes": 729,
+        "zipEntryBytes": 873
+      },
+      {
+        "path": "media/offline/8e4b39725718351e.jpg",
+        "rawBytes": 29934,
+        "compressedBytes": 29779,
+        "zipEntryBytes": 29923
+      },
+      {
+        "path": "media/offline/8f100dc2d2d8ce9e.svg",
+        "rawBytes": 7845,
+        "compressedBytes": 2619,
+        "zipEntryBytes": 2763
+      },
+      {
+        "path": "media/offline/8f215ae4ad896856.png",
+        "rawBytes": 5033,
+        "compressedBytes": 5038,
+        "zipEntryBytes": 5182
+      },
+      {
+        "path": "media/offline/948c8aa4722cdaab.svg",
+        "rawBytes": 3391,
+        "compressedBytes": 1454,
+        "zipEntryBytes": 1598
+      },
+      {
+        "path": "media/offline/afaca8de044b2fb5.jpg",
+        "rawBytes": 50422,
+        "compressedBytes": 50367,
+        "zipEntryBytes": 50511
+      },
+      {
+        "path": "media/offline/b782fe8b8cd7acdc.svg",
+        "rawBytes": 4766,
+        "compressedBytes": 1812,
+        "zipEntryBytes": 1956
+      },
+      {
+        "path": "media/offline/bfb19f90438791c9.svg",
+        "rawBytes": 2758,
+        "compressedBytes": 1373,
+        "zipEntryBytes": 1517
+      },
+      {
+        "path": "media/offline/c22d3405864de7b9.svg",
+        "rawBytes": 1282,
+        "compressedBytes": 537,
+        "zipEntryBytes": 681
+      },
+      {
+        "path": "media/offline/cca7a7a35a7db48c.svg",
+        "rawBytes": 2736,
+        "compressedBytes": 1081,
+        "zipEntryBytes": 1225
+      },
+      {
+        "path": "media/offline/cd26d57de65ec6a7.svg",
+        "rawBytes": 5139,
+        "compressedBytes": 1225,
+        "zipEntryBytes": 1369
+      },
+      {
+        "path": "media/offline/f7ffd80dafdfa368.svg",
+        "rawBytes": 1055,
+        "compressedBytes": 510,
+        "zipEntryBytes": 654
+      },
+      {
+        "path": "media/offline/hotsearch/74KvxwokxM.png",
+        "rawBytes": 1671,
+        "compressedBytes": 1628,
+        "zipEntryBytes": 1780
+      },
+      {
+        "path": "media/offline/hotsearch/DpQvNABoNE.png",
+        "rawBytes": 1677,
+        "compressedBytes": 1648,
+        "zipEntryBytes": 1800
+      },
+      {
+        "path": "media/offline/hotsearch/Jb0vmloB1G.png",
+        "rawBytes": 892,
+        "compressedBytes": 897,
+        "zipEntryBytes": 1049
+      },
+      {
+        "path": "media/offline/hotsearch/KqndgxeLl9.png",
+        "rawBytes": 3070,
+        "compressedBytes": 3048,
+        "zipEntryBytes": 3200
+      },
+      {
+        "path": "media/offline/hotsearch/mproPpoq6O.png",
+        "rawBytes": 1777,
+        "compressedBytes": 1586,
+        "zipEntryBytes": 1738
+      },
+      {
+        "path": "media/offline/hotsearch/Om4ejxvxEN.png",
+        "rawBytes": 519,
+        "compressedBytes": 524,
+        "zipEntryBytes": 676
+      },
+      {
+        "path": "media/offline/hotsearch/toutiao.png",
+        "rawBytes": 898,
+        "compressedBytes": 903,
+        "zipEntryBytes": 1049
+      },
+      {
+        "path": "media/offline/hotsearch/Y2KeDGQdNP.png",
+        "rawBytes": 531,
+        "compressedBytes": 524,
+        "zipEntryBytes": 676
+      },
+      {
+        "path": "media/offline/unavailable.svg",
+        "rawBytes": 189,
+        "compressedBytes": 157,
+        "zipEntryBytes": 291
+      },
+      {
+        "path": "media/search/360.svg",
+        "rawBytes": 290,
+        "compressedBytes": 201,
+        "zipEntryBytes": 317
+      },
+      {
+        "path": "media/search/baidu.svg",
+        "rawBytes": 288,
+        "compressedBytes": 205,
+        "zipEntryBytes": 325
+      },
+      {
+        "path": "media/search/bing.svg",
+        "rawBytes": 286,
+        "compressedBytes": 198,
+        "zipEntryBytes": 316
+      },
+      {
+        "path": "media/search/custom.svg",
+        "rawBytes": 318,
+        "compressedBytes": 191,
+        "zipEntryBytes": 313
+      },
+      {
+        "path": "media/setting/icon_about.svg",
+        "rawBytes": 1784,
+        "compressedBytes": 878,
+        "zipEntryBytes": 1010
+      },
+      {
+        "path": "media/setting/icon_account.svg",
+        "rawBytes": 943,
+        "compressedBytes": 547,
+        "zipEntryBytes": 683
+      },
+      {
+        "path": "media/setting/icon_icon.svg",
+        "rawBytes": 555,
+        "compressedBytes": 325,
+        "zipEntryBytes": 455
+      },
+      {
+        "path": "media/setting/icon_layout.svg",
+        "rawBytes": 1753,
+        "compressedBytes": 738,
+        "zipEntryBytes": 872
+      },
+      {
+        "path": "media/setting/icon_wallpaper.svg",
+        "rawBytes": 2210,
+        "compressedBytes": 1086,
+        "zipEntryBytes": 1226
+      },
+      {
+        "path": "media/setting/icon-wallpaper-bing.svg",
+        "rawBytes": 264,
+        "compressedBytes": 164,
+        "zipEntryBytes": 314
+      },
+      {
+        "path": "media/setting/icon-wallpaper-color.svg",
+        "rawBytes": 207,
+        "compressedBytes": 135,
+        "zipEntryBytes": 287
+      },
+      {
+        "path": "media/setting/icon-wallpaper-commons.svg",
+        "rawBytes": 299,
+        "compressedBytes": 197,
+        "zipEntryBytes": 353
+      },
+      {
+        "path": "media/setting/icon-wallpaper-custom.svg",
+        "rawBytes": 286,
+        "compressedBytes": 176,
+        "zipEntryBytes": 330
+      },
+      {
+        "path": "media/setting/icon-wallpaper-favorite.svg",
+        "rawBytes": 351,
+        "compressedBytes": 244,
+        "zipEntryBytes": 402
+      },
+      {
+        "path": "media/setting/icon-wallpaper-mixed.svg",
+        "rawBytes": 274,
+        "compressedBytes": 178,
+        "zipEntryBytes": 330
+      },
+      {
+        "path": "media/setting/icon-wallpaper-picsum.svg",
+        "rawBytes": 376,
+        "compressedBytes": 205,
+        "zipEntryBytes": 359
+      },
+      {
+        "path": "media/setting/icon-wallpaper-video.svg",
+        "rawBytes": 228,
+        "compressedBytes": 163,
+        "zipEntryBytes": 315
+      },
+      {
+        "path": "media/setting/icon-wallpaper-wallhaven.svg",
+        "rawBytes": 225,
+        "compressedBytes": 160,
+        "zipEntryBytes": 320
+      },
+      {
+        "path": "media/webfont/AbrilFatface-Regular.woff",
+        "rawBytes": 4072,
+        "compressedBytes": 2264,
+        "zipEntryBytes": 2418
+      },
+      {
+        "path": "media/webfont/Aldrich-Regular.woff",
+        "rawBytes": 3596,
+        "compressedBytes": 1857,
+        "zipEntryBytes": 2001
+      },
+      {
+        "path": "media/webfont/Arial-Rounded-Bold.woff",
+        "rawBytes": 3344,
+        "compressedBytes": 2199,
+        "zipEntryBytes": 2349
+      },
+      {
+        "path": "media/webfont/Bebas.woff",
+        "rawBytes": 2692,
+        "compressedBytes": 1757,
+        "zipEntryBytes": 1881
+      },
+      {
+        "path": "media/webfont/ds-digi.woff",
+        "rawBytes": 2768,
+        "compressedBytes": 1242,
+        "zipEntryBytes": 1370
+      },
+      {
+        "path": "media/webfont/Expansiva.woff",
+        "rawBytes": 3304,
+        "compressedBytes": 1518,
+        "zipEntryBytes": 1650
+      },
+      {
+        "path": "media/webfont/HarmonyOS_Sans.woff",
+        "rawBytes": 2684,
+        "compressedBytes": 1531,
+        "zipEntryBytes": 1673
+      },
+      {
+        "path": "media/webfont/index.css",
+        "rawBytes": 1737,
+        "compressedBytes": 332,
+        "zipEntryBytes": 454
+      },
+      {
+        "path": "media/webfont/JetBrainsMono.woff",
+        "rawBytes": 4040,
+        "compressedBytes": 2149,
+        "zipEntryBytes": 2289
+      },
+      {
+        "path": "media/webfont/Merriweather-Regular.woff",
+        "rawBytes": 3972,
+        "compressedBytes": 2237,
+        "zipEntryBytes": 2391
+      },
+      {
+        "path": "media/webfont/MiSans-Normal.woff",
+        "rawBytes": 2816,
+        "compressedBytes": 1711,
+        "zipEntryBytes": 1851
+      },
+      {
+        "path": "media/webfont/Nabla.woff",
+        "rawBytes": 8400,
+        "compressedBytes": 8334,
+        "zipEntryBytes": 8458
+      },
+      {
+        "path": "media/webfont/Orbitron-VariableFont_wght.woff",
+        "rawBytes": 3844,
+        "compressedBytes": 1942,
+        "zipEntryBytes": 2108
+      },
+      {
+        "path": "media/webfont/PlusJakartaSans.woff",
+        "rawBytes": 4252,
+        "compressedBytes": 2186,
+        "zipEntryBytes": 2330
+      },
+      {
+        "path": "media/webfont/Silkscreen-Regular.woff",
+        "rawBytes": 3252,
+        "compressedBytes": 1473,
+        "zipEntryBytes": 1623
+      },
+      {
+        "path": "media/webfont/TrainOne-Regular.woff",
+        "rawBytes": 4568,
+        "compressedBytes": 2762,
+        "zipEntryBytes": 2908
+      },
+      {
+        "path": "newtab.html",
+        "rawBytes": 1001,
+        "compressedBytes": 456,
+        "zipEntryBytes": 554
+      },
+      {
+        "path": "NOTICE.txt",
+        "rawBytes": 2917,
+        "compressedBytes": 1848,
+        "zipEntryBytes": 1944
+      },
+      {
+        "path": "plugin.html",
+        "rawBytes": 757,
+        "compressedBytes": 392,
+        "zipEntryBytes": 490
+      },
+      {
+        "path": "popup.html",
+        "rawBytes": 535,
+        "compressedBytes": 292,
+        "zipEntryBytes": 388
+      },
+      {
+        "path": "privacy.html",
+        "rawBytes": 4723,
+        "compressedBytes": 2647,
+        "zipEntryBytes": 2747
+      },
+      {
+        "path": "sandbox/runner.js",
+        "rawBytes": 17870,
+        "compressedBytes": 6646,
+        "zipEntryBytes": 6756
+      },
+      {
+        "path": "sandbox/scrollbars.js",
+        "rawBytes": 4616,
+        "compressedBytes": 1985,
+        "zipEntryBytes": 2103
+      },
+      {
+        "path": "sandbox/vue.global.prod.js",
+        "rawBytes": 161444,
+        "compressedBytes": 59047,
+        "zipEntryBytes": 59175
+      },
+      {
+        "path": "sandbox/widget.html",
+        "rawBytes": 1185,
+        "compressedBytes": 636,
+        "zipEntryBytes": 750
+      },
+      {
+        "path": "shared/asset-store.js",
+        "rawBytes": 11738,
+        "compressedBytes": 4074,
+        "zipEntryBytes": 4192
+      },
+      {
+        "path": "wallpapers/alpine.svg",
+        "rawBytes": 1889,
+        "compressedBytes": 826,
+        "zipEntryBytes": 944
+      },
+      {
+        "path": "wallpapers/dusk.svg",
+        "rawBytes": 1889,
+        "compressedBytes": 826,
+        "zipEntryBytes": 940
+      },
+      {
+        "path": "wallpapers/forest.svg",
+        "rawBytes": 1889,
+        "compressedBytes": 824,
+        "zipEntryBytes": 942
+      },
+      {
+        "path": "wallpapers/ocean.svg",
+        "rawBytes": 1889,
+        "compressedBytes": 826,
+        "zipEntryBytes": 942
+      }
+    ]
+  },
+  "limitations": "仅估算从当前 ZIP 排除条目的收益；未计新增清单/缓存代码。unused 是静态候选，移除前须验证历史配置兼容。未改变产品或线上服务。"
+}
