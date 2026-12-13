@@ -3,6 +3,7 @@ import { createDesktop, type Desktop, type Json } from '../src/native-model'
 import { applyDrag, canMergeDrag, writePosition, setAutoSort } from '../src/desktop/drag-model'
 import type { DragResult } from '../src/desktop/grid-draggable'
 import { GridStore } from '../src/desktop/grid-store.js'
+import { groupEntries, placeEntries } from '../src/desktop/layout'
 
 /** 同时覆盖真实拖放落库、文件夹边界与自由布局碰撞，避免只测 DOM 类名。 */
 const icon = (id: string, size = '1x1') => ({ id, name: id, size, type: 'icon', url: 'https://example.com' })
@@ -115,5 +116,106 @@ describe('原版拖拽结果适配', () => {
     expect(moved.get('a')?.x).toBe(3)
     const [a, b] = moved.getAll()
     expect(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y).toBe(true)
+  })
+})
+
+/** 碰撞应按阅读顺序向右推移，不受拖入方向或左侧空位影响。 */
+describe('自由布局碰撞向右顺延', () => {
+  it.each([
+    [1, 2],
+    [5, 2],
+    [3, 1],
+    [3, 3],
+  ])('从 (%i, %i) 拖入时被碰撞图标都向右移动', (x, y) => {
+    const store = new GridStore(6)
+    store.add({ id: 'drag', x, y, w: 1, h: 1 })
+    store.add({ id: 'hit', x: 3, y: 2, w: 1, h: 1 })
+    expect(store.move('drag', 3, 2)).toEqual([
+      { id: 'drag', x: 3, y: 2, w: 1, h: 1 },
+      { id: 'hit', x: 4, y: 2, w: 1, h: 1 },
+    ])
+  })
+
+  it('连续碰撞逐个右移，行末换行并继续推动下一行图标', () => {
+    const store = new GridStore(4)
+    for (const cell of [
+      { id: 'drag', x: 1, y: 1 },
+      { id: 'hit', x: 3, y: 1 },
+      { id: 'right', x: 4, y: 1 },
+      { id: 'next-row', x: 1, y: 2 },
+      { id: 'far', x: 4, y: 4 },
+    ])
+      store.add({ ...cell, w: 1, h: 1 })
+    expect(store.move('drag', 3, 1)).toEqual([
+      { id: 'drag', x: 3, y: 1, w: 1, h: 1 },
+      { id: 'hit', x: 4, y: 1, w: 1, h: 1 },
+      { id: 'right', x: 1, y: 2, w: 1, h: 1 },
+      { id: 'next-row', x: 2, y: 2, w: 1, h: 1 },
+    ])
+    expect(store.get('far')).toEqual({ id: 'far', x: 4, y: 4, w: 1, h: 1 })
+  })
+
+  it('多格组件向右让位时保持完整尺寸并推动右侧图标', () => {
+    const store = new GridStore(8)
+    store.add({ id: 'drag', x: 1, y: 1, w: 2, h: 2 })
+    store.add({ id: 'wide', x: 3, y: 2, w: 2, h: 2 })
+    store.add({ id: 'right', x: 5, y: 2, w: 1, h: 1 })
+    expect(store.move('drag', 3, 2)).toEqual([
+      { id: 'drag', x: 3, y: 2, w: 2, h: 2 },
+      { id: 'wide', x: 5, y: 2, w: 2, h: 2 },
+      { id: 'right', x: 7, y: 2, w: 1, h: 1 },
+    ])
+  })
+
+  it('多格组件在右边界换行时避开拖动项仍占用的下一行', () => {
+    const store = new GridStore(4)
+    store.add({ id: 'drag', x: 1, y: 1, w: 4, h: 2 })
+    store.add({ id: 'wide', x: 3, y: 3, w: 2, h: 2 })
+    expect(store.move('drag', 1, 3)).toEqual([
+      { id: 'drag', x: 1, y: 3, w: 4, h: 2 },
+      { id: 'wide', x: 1, y: 5, w: 2, h: 2 },
+    ])
+  })
+
+  it('无碰撞仅移动拖动项，重复落位不产生移动记录', () => {
+    const store = new GridStore(4)
+    store.add({ id: 'drag', x: 1, y: 1, w: 1, h: 1 })
+    store.add({ id: 'far', x: 4, y: 4, w: 1, h: 1 })
+    expect(store.move('drag', 2, 2)).toEqual([{ id: 'drag', x: 2, y: 2, w: 1, h: 1 }])
+    expect(store.move('drag', 2, 2)).toEqual([])
+    expect(store.get('far')).toEqual({ id: 'far', x: 4, y: 4, w: 1, h: 1 })
+  })
+
+  it('同时碰撞多行图标按位置向右移动，不受列表顺序影响', () => {
+    const store = new GridStore(6)
+    store.add({ id: 'drag', x: 1, y: 1, w: 2, h: 2 })
+    store.add({ id: 'lower', x: 3, y: 3, w: 1, h: 1 })
+    store.add({ id: 'upper', x: 3, y: 2, w: 1, h: 1 })
+    expect(store.move('drag', 3, 2)).toEqual([
+      { id: 'drag', x: 3, y: 2, w: 2, h: 2 },
+      { id: 'upper', x: 5, y: 2, w: 1, h: 1 },
+      { id: 'lower', x: 5, y: 3, w: 1, h: 1 },
+    ])
+  })
+
+  it('右移后的碰撞链保存再渲染位置一致，其他屏幕的位置保留', () => {
+    const desktop = fixture()
+    desktop.navConfig[0].children = [
+      { ...icon('one'), pos: '8:1,1;4:1,2' },
+      { ...icon('two'), pos: '8:2,1;4:2,2' },
+      { ...icon('three'), pos: '8:3,1;4:3,2' },
+    ]
+    const store = new GridStore(8)
+    for (const cell of placeEntries(groupEntries(desktop, 'a'), 8)) {
+      store.add({ id: cell.entry.id, x: cell.x, y: cell.y, w: cell.w, h: cell.h })
+    }
+    const movedItems = store.move('one', 2, 1)
+    applyDrag(desktop, drop({ layoutMode: 'sparse', gridPlaced: true, toIndex: 0, movedItems }), 'a', 8)
+    expect(desktop.navConfig[0].children.map((item) => item.pos)).toEqual(['4:1,2;8:2,1', '4:2,2;8:3,1', '4:3,2;8:4,1'])
+    expect(placeEntries(groupEntries(desktop, 'a'), 8).map((cell) => [cell.entry.id, cell.x, cell.y])).toEqual([
+      ['one', 2, 1],
+      ['two', 3, 1],
+      ['three', 4, 1],
+    ])
   })
 })
