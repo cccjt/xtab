@@ -2244,16 +2244,16 @@ export default {
       return h('label', { class: 'xtab-field' }, [h('span', null, label), node])
     }
 
-    /** 开源状态保持单行，详细说明用提示展示；闭源仍支持使用和分享。 */
+    /** 开源开关与上方字段左对齐；勾选紧跟标签，状态说明用灰色小字。 */
     function openSourceField(state, onChange) {
       const open = state.openSource !== false
       return h(
         'label',
         { class: 'xtab-open-source', title: open ? '允许使用、分享、查看源码和下载 zip' : '允许使用和分享，不提供源码查看与 zip 下载' },
         [
-          h('span', { class: 'xtab-open-source-label' }, '开源状态'),
-          h('input', { type: 'checkbox', checked: open, 'aria-label': '开源状态', onChange: (event) => onChange(event.target.checked) }),
-          h('b', null, open ? '开源' : '闭源'),
+          h('span', { class: 'xtab-open-source-label' }, '开源'),
+          h('input', { type: 'checkbox', checked: open, 'aria-label': '开源', onChange: (event) => onChange(event.target.checked) }),
+          h('span', { class: 'xtab-open-source-note' }, open ? '其他人可以查看源码、下载 zip' : '其他人只能使用，不能查看源码'),
         ],
       )
     }

@@ -1727,23 +1727,19 @@
   background: #1b2433;
   color: #e5edf8;
 }
-/* 状态标签与开关在同一行，避免挤高创建页左栏；详细说明由悬停提示承载。 */
+/* 开源开关与上方字段共用左边距，勾选紧跟标签，状态说明用灰色小字。 */
 .xtab-open-source {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 7px 10px;
-  min-height: 32px;
+  gap: 7px;
+  margin: 0 13px 12px;
+  font-size: 11.5px;
+  color: #6f7f93;
   flex: none;
-  white-space: nowrap;
-  border-radius: 10px;
-  border: 1px solid rgba(20, 40, 70, 0.08);
-  background: rgba(255, 255, 255, 0.55);
   cursor: pointer;
 }
-.dark .xtab-open-source {
-  border-color: #ffffff12;
-  background: #ffffff08;
+.xtab-upload-form .xtab-open-source {
+  margin: 0;
 }
 .xtab-open-source input {
   width: 15px;
@@ -1753,21 +1749,21 @@
   flex: none;
   cursor: pointer;
 }
-.xtab-open-source b {
-  font-size: 12px;
-  color: #25344a;
-  font-weight: 600;
-}
 .xtab-open-source-label {
-  margin-right: auto;
-  font-size: 12px;
-  color: #7b8a9e;
+  flex: none;
+  font-size: 11.5px;
+  color: #6f7f93;
 }
-.dark .xtab-open-source b {
-  color: #e5edf8;
+.xtab-open-source-note {
+  font-size: 11px;
+  line-height: 1.5;
+  color: #8b99ab;
 }
 .dark .xtab-open-source-label {
-  color: #93a4ba;
+  color: #9aabc2;
+}
+.dark .xtab-open-source-note {
+  color: #7f90a6;
 }
 /* 闭源详情不渲染代码正文，只说明当前状态。 */
 .xtab-detail-code.is-closed {
