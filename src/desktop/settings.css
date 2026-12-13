@@ -3976,6 +3976,14 @@
   font-size: 17px;
   font-weight: 500;
 }
+/* 产品名后的版本号：小号灰色，深浅色主题复用 --d-sub。 */
+.own-desktop .xtab-settings-modal .xtab-settings-heading .xtab-settings-version {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--d-sub);
+  vertical-align: 1px;
+}
 .own-desktop .xtab-settings-modal .setting-logo {
   display: none;
 }

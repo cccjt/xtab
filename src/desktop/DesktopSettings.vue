@@ -169,7 +169,9 @@ onBeforeUnmount(() => {
       <div ref="dialog" class="el-dialog is-align-center" tabindex="-1" with-header="true" style="--el-dialog-width: 840px">
         <header class="el-dialog__header"
           ><div data-xtab-settings class="xtab-settings-heading"
-            ><h3 data-xtab-settings class="d-main">{{ current.name }}</h3
+            ><!-- 顶部固定展示产品名与版本，分区标题由左侧标签高亮承担。 -->
+            <h3 data-xtab-settings class="d-main"
+              >xTab 新标签页 <span data-xtab-settings class="xtab-settings-version">v{{ version }}</span></h3
             ><p data-xtab-settings class="text-xs d-sub mt-1">{{ current.p }}</p></div
           ><SettingsLogo
         /></header>
