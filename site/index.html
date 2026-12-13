@@ -3,12 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#060a12">
   <title>xTab 新标签页 - 新标签页只是载体，插件才是主角</title>
   <meta name="description" content="xTab 是长在浏览器新标签页上的插件平台：用 AI 写插件、即装即用，像小程序一样，不用买服务器也不用部署。">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="zh_CN">
   <meta property="og:url" content="https://xtab.ycwlsoft.com/site/">
-  <meta property="og:site_name" content="深圳宇诚网络科技有限公司">
+  <meta property="og:site_name" content="xTab">
   <meta property="og:title" content="xTab 新标签页 - 新标签页只是载体，插件才是主角">
   <meta property="og:description" content="插件像小程序一样即装即用，用 AI 编写、提交审核就能上架，不用买服务器也不用部署。">
   <meta property="og:image" content="https://xtab.ycwlsoft.com/site/assets/images/xtab-og.jpg">
@@ -28,67 +29,60 @@
   </script>
 </head>
 <body>
-  <!-- 顶部导航：与官网主站保持一致的栏目，重点指向「成功案例」 -->
-  <nav class="site-nav" id="site-nav">
-    <div class="container nav-inner">
-      <a class="brand" href="https://www.ycwlsoft.com/">
-        <img src="assets/images/logo.png" alt="深圳宇诚网络科技有限公司">
-        <span>深圳宇诚网络科技有限公司</span>
+  <!-- 顶部：只保留 xTab 品牌与站内导航，不再出现公司信息 -->
+  <header class="site-header" id="site-nav">
+    <div class="container header-inner">
+      <a class="brand" href="index.html">
+        <img src="assets/images/xtab-icon.png" alt="xTab">
+        <span>xTab</span>
+        <small>插件平台</small>
       </a>
-      <div class="nav-links">
-        <a href="https://www.ycwlsoft.com/#home">首页</a>
-        <a href="https://www.ycwlsoft.com/#about">关于我们</a>
-        <a href="https://www.ycwlsoft.com/#services">服务项目</a>
-        <a href="https://www.ycwlsoft.com/#cases" class="active">成功案例</a>
-        <a href="https://www.ycwlsoft.com/#team">团队介绍</a>
-        <a href="https://www.ycwlsoft.com/#estimator">预算估算</a>
-        <a href="https://www.ycwlsoft.com/#contact">联系我们</a>
+      <nav class="nav-links" aria-label="站点导航">
+        <a href="#plugins">插件平台</a>
+        <a href="#features">核心能力</a>
+        <a href="#screenshots">界面预览</a>
+        <a href="#download">下载</a>
+        <a href="widget-doc.html">开发文档</a>
+        <a href="https://github.com/cccjt/xtab" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+      <div class="header-actions">
+        <a class="btn btn-primary btn-sm" href="https://xtab.ycwlsoft.com/" target="_blank" rel="noopener noreferrer">打开插件商城</a>
+        <button class="menu-toggle" id="menu-toggle" type="button" aria-label="展开导航菜单">☰</button>
       </div>
-      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="展开导航菜单">☰</button>
     </div>
     <div class="mobile-menu" id="mobile-menu" style="display:none">
-      <a href="https://www.ycwlsoft.com/#home">首页</a>
-      <a href="https://www.ycwlsoft.com/#about">关于我们</a>
-      <a href="https://www.ycwlsoft.com/#services">服务项目</a>
-      <a href="https://www.ycwlsoft.com/#cases" class="active">成功案例</a>
-      <a href="https://www.ycwlsoft.com/#team">团队介绍</a>
-      <a href="https://www.ycwlsoft.com/#estimator">预算估算</a>
-      <a href="https://www.ycwlsoft.com/#contact">联系我们</a>
+      <a href="#plugins">插件平台</a>
+      <a href="#features">核心能力</a>
+      <a href="#screenshots">界面预览</a>
+      <a href="#download">下载</a>
+      <a href="widget-doc.html">开发文档</a>
+      <a href="https://github.com/cccjt/xtab" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a class="btn btn-primary btn-sm" href="https://xtab.ycwlsoft.com/" target="_blank" rel="noopener noreferrer">打开插件商城</a>
     </div>
-  </nav>
+  </header>
 
   <!-- 首屏：产品定位、入口与网页版在线预览 -->
   <section class="hero">
-    <div class="hero-blob a" aria-hidden="true"></div>
-    <div class="hero-blob b" aria-hidden="true"></div>
     <div class="container">
-      <nav class="breadcrumb" aria-label="面包屑">
-        <a href="https://www.ycwlsoft.com/">首页</a><span>/</span>
-        <a href="https://www.ycwlsoft.com/cases">案例中心</a><span>/</span>
-        <span>xTab 新标签页</span>
-      </nav>
       <div class="hero-grid">
         <div>
           <div class="badges">
-            <span class="badge badge-primary">◈ 插件平台</span>
-            <span class="badge badge-plain">v<span class="js-version">1.1.16</span></span>
+            <span class="badge badge-accent">◈ 插件平台</span>
+            <span class="badge">v<span class="js-version">1.1.16</span></span>
             <span class="badge badge-amber">应用商店发布准备中</span>
           </div>
-          <h1 class="product-title">
-            <img src="assets/images/xtab-icon.png" alt="xTab 图标">
-            <span>xTab 新标签页</span>
-          </h1>
+          <h1>xTab 新标签页</h1>
           <p class="tagline">新标签页只是载体，插件才是主角</p>
           <p class="description">xTab 是一个长在浏览器新标签页上的插件平台：插件像小程序一样即装即用，用 AI 编写、提交审核就能上架，不用买服务器也不用部署。普通小工具、数据看板、网页数据助手，甚至一整套管理面板，都能装进同一页。</p>
           <div class="tech-stack">
             <span>Chromium 系 / Firefox</span><span>Manifest V3</span><span>Vue 3</span><span>Vite 7</span><span>TypeScript</span>
           </div>
-          <!-- 商城入口直接使用插件/网页版内商城，官网不再单独维护商城页面 -->
+          <!-- 商城入口直接打开插件/网页版内商城，官网不单独维护商城页面 -->
           <div class="actions">
             <a class="btn btn-primary" href="https://xtab.ycwlsoft.com/" target="_blank" rel="noopener noreferrer">▦ 打开插件商城</a>
-            <a class="btn btn-outline" href="https://xtab.ycwlsoft.com/" target="_blank" rel="noopener noreferrer">↗ 在线体验</a>
-            <a class="btn btn-plain" href="#download">↓ 下载离线包</a>
-            <a class="btn btn-plain" href="https://github.com/cccjt/xtab" target="_blank" rel="noopener noreferrer">⌘ 查看源码</a>
+            <a class="btn btn-ghost" href="#download">↓ 下载插件</a>
+            <a class="btn btn-ghost" href="widget-doc.html">▤ 开发文档</a>
+            <a class="btn btn-quiet" href="https://github.com/cccjt/xtab" target="_blank" rel="noopener noreferrer">⌘ 源码仓库</a>
           </div>
           <p class="hero-note">插件在扩展内安装并运行，网页版可直接预览桌面与插件；登录、书签与云端同步需安装扩展，离线包为未签名的开发者加载包。</p>
         </div>
@@ -111,7 +105,8 @@
   <section id="plugins" class="section">
     <div class="container">
       <div class="section-head">
-        <h2>插件平台</h2><div class="bar"></div>
+        <span class="eyebrow">Plugin Platform</span>
+        <h2>插件平台</h2>
         <p>和微信小程序一样，xTab 提供运行环境、商城和审核，作者只负责写好那一段代码：写完随时预览，装进桌面就生效，不用为一个小功能单独上线一个网站。</p>
       </div>
       <div class="grid cols-3">
@@ -122,7 +117,7 @@
           <div class="tag-list"><span>打卡</span><span>提醒</span><span>换算</span></div>
         </div>
         <div class="card">
-          <div class="card-icon">板</div>
+          <div class="card-icon cyan">板</div>
           <h3>整套管理面板</h3>
           <p>在详情视图里铺开多级页面，表格、表单、图表和分页自己画，做成只给自己或团队用的管理台。</p>
           <div class="tag-list"><span>表格</span><span>表单</span><span>图表</span></div>
@@ -134,7 +129,7 @@
           <div class="tag-list"><span>接口</span><span>定时</span><span>看板</span></div>
         </div>
       </div>
-      <div class="panel-primary" style="margin-top:56px">
+      <div class="panel" style="margin-top:24px">
         <h3>从一段脚本到装进桌面</h3>
         <ol class="steps">
           <li><span class="step-num">1</span><strong>创建插件</strong><p>从一段脚本开始，或上传 zip 插件包（manifest.json 加入口 JS，单包上限 20 MB）。</p></li>
@@ -142,25 +137,26 @@
           <li><span class="step-num">3</span><strong>提交审核</strong><p>保存后仅自己可见；提交后进入审核，通过才会出现在插件商城。</p></li>
           <li><span class="step-num">4</span><strong>安装与分享</strong><p>用户从商城一键安装即生效，也能用分享链接或插件 ID 直接装给自己或别人。</p></li>
         </ol>
-        <p class="plugin-note"><span style="color:var(--primary-500)">▣</span><span>二维码分享在规划中：后续会像小程序一样扫码即用，当前以商城安装、分享链接和插件 ID 为主。</span></p>
+        <p class="plugin-note"><b>▣</b><span>二维码分享在规划中：后续会像小程序一样扫码即用，当前以商城安装、分享链接和插件 ID 为主。</span></p>
         <div class="link-row">
           <a class="btn btn-primary btn-sm" href="https://xtab.ycwlsoft.com/" target="_blank" rel="noopener noreferrer">▦ 打开插件商城</a>
-          <a class="btn btn-outline btn-sm" href="widget-doc.html">▤ 插件开发文档</a>
+          <a class="btn btn-ghost btn-sm" href="widget-doc.html">▤ 插件开发文档</a>
         </div>
       </div>
     </div>
   </section>
 
   <!-- 核心能力 -->
-  <section id="features" class="section gray">
+  <section id="features" class="section soft">
     <div class="container">
       <div class="section-head">
-        <h2>核心能力</h2><div class="bar"></div>
+        <span class="eyebrow">Capabilities</span>
+        <h2>核心能力</h2>
         <p>插件是主角，桌面、组件、壁纸和备忘录是承载它的底座。</p>
       </div>
       <div class="grid cols-3">
         <div class="card"><div class="card-icon">装</div><h3>插件即装即用</h3><p>在商城点一下安装就生效，不用部署服务器、不用重新打包扩展；插件代码在独立沙箱 iframe 里运行，安装前校验来源。</p></div>
-        <div class="card"><div class="card-icon">AI</div><h3>用 AI 写插件</h3><p>组件开发文档可以直接喂给 AI；编辑器内置本地调试协议，AI 写完的源码自动推进插件窗口运行、回读预览日志，关窗后还能缩到右下角继续调。</p></div>
+        <div class="card"><div class="card-icon cyan">AI</div><h3>用 AI 写插件</h3><p>组件开发文档可以直接喂给 AI；编辑器内置本地调试协议，AI 写完的源码自动推进插件窗口运行、回读预览日志，关窗后还能缩到右下角继续调。</p></div>
         <div class="card"><div class="card-icon">审</div><h3>商城与审核</h3><p>插件保存后只有自己可见，提交审核通过才会公开上架；也能用分享链接或插件 ID 直接安装，商城按分类、评分和安装量浏览。</p></div>
         <div class="card"><div class="card-icon">页</div><h3>卡片 + 详情两级界面</h3><p>插件用 Vue 或原生 JS 渲染：卡片放摘要，详情视图摊开成多级页面，表格、表单、筛选与图表都能自己画。</p></div>
         <div class="card"><div class="card-icon">网</div><h3>数据与网络能力</h3><p>GM_cloudStorage 登录后按账号同步、未登录存本机；GM_fetch 直连接口，GM_poll 交给宿主统一调度定时刷新，不用自己写轮询计时器。</p></div>
@@ -173,13 +169,14 @@
   <section id="screenshots" class="section">
     <div class="container">
       <div class="section-head">
-        <h2>界面预览</h2><div class="bar"></div>
+        <span class="eyebrow">Preview</span>
+        <h2>界面预览</h2>
         <p>以下截图来自当前版本实际界面：插件编辑器、插件商城、设置面板与 Markdown 备忘录。</p>
       </div>
       <div class="grid cols-2">
         <figure class="shot">
           <div class="shot-media"><img src="assets/images/xtab-script.webp" alt="xTab 插件编辑器" width="1140" height="760" loading="lazy"></div>
-          <figcaption><span>插件编辑器：写一段脚本或上传插件包，右侧实时预览卡片与详情</span><a class="btn btn-plain btn-sm" href="widget-doc.html">▤ 组件开发文档</a></figcaption>
+          <figcaption><span>插件编辑器：写一段脚本或上传插件包，右侧实时预览卡片与详情</span><a class="btn btn-ghost btn-sm" href="widget-doc.html">▤ 开发文档</a></figcaption>
         </figure>
         <figure class="shot">
           <div class="shot-media"><img src="assets/images/xtab-widgets.webp" alt="xTab 插件商城" width="1080" height="720" loading="lazy"></div>
@@ -198,10 +195,11 @@
   </section>
 
   <!-- 获取方式 -->
-  <section id="download" class="section gray">
+  <section id="download" class="section soft">
     <div class="container">
       <div class="section-head">
-        <h2>获取 xTab</h2><div class="bar"></div>
+        <span class="eyebrow">Download</span>
+        <h2>获取 xTab</h2>
         <p>现在可以通过网页版体验，或下载离线包在 Chromium 系浏览器与 Firefox 中加载完整扩展。</p>
       </div>
       <div class="download-grid">
@@ -220,12 +218,12 @@
       </div>
       <div class="install-panel">
         <div class="card-icon">↓</div>
-        <h3 style="margin:0 0 8px;font-size:18px;color:var(--dark-700)">离线安装包</h3>
-        <p style="margin:0 0 8px;font-size:14px;color:var(--dark-400)">v<span class="js-version">1.1.16</span> 开发者加载包，按浏览器选择；不是应用商店签名 CRX。</p>
+        <h3 style="margin:0 0 8px;font-size:18px">离线安装包</h3>
+        <p style="margin:0 0 8px;font-size:13px;color:var(--muted)">v<span class="js-version">1.1.16</span> 开发者加载包，按浏览器选择；不是应用商店签名 CRX。</p>
         <div class="install-grid" id="install-groups"></div>
         <div class="link-row">
           <a class="btn btn-primary btn-sm" id="download-chromium" href="https://www.ycwlsoft.com/downloads/xtab/xtab-1.1.16-chromium-mv3.zip" target="_blank" rel="noopener noreferrer">下载 Chromium 包 ↓</a>
-          <a class="btn btn-outline btn-sm" id="download-firefox" href="https://www.ycwlsoft.com/downloads/xtab/xtab-1.1.16-firefox-mv3.zip" target="_blank" rel="noopener noreferrer">下载 Firefox 包 ↓</a>
+          <a class="btn btn-ghost btn-sm" id="download-firefox" href="https://www.ycwlsoft.com/downloads/xtab/xtab-1.1.16-firefox-mv3.zip" target="_blank" rel="noopener noreferrer">下载 Firefox 包 ↓</a>
         </div>
       </div>
     </div>
@@ -235,18 +233,19 @@
   <section id="links" class="section">
     <div class="container">
       <div class="section-head">
-        <h2>官网与下载地址</h2><div class="bar"></div>
-        <p>产品官网、离线包和源码仓库集中放在这里，方便直接复制或跳转。</p>
+        <span class="eyebrow">Links</span>
+        <h2>官网与下载地址</h2>
+        <p>网页版、离线包和源码仓库集中放在这里，方便直接复制或跳转。</p>
       </div>
       <div class="grid cols-3">
-        <a class="card link-card" href="https://xtab.ycwlsoft.com/" target="_blank" rel="noopener noreferrer">
+        <a class="card url-card" href="https://xtab.ycwlsoft.com/" target="_blank" rel="noopener noreferrer">
           <div class="card-icon">网</div>
-          <h3>产品官网</h3>
-          <p>网页版在线体验与产品入口。</p>
-          <span class="more">打开官网 ↗</span>
+          <h3>网页版</h3>
+          <p>在线体验桌面与插件。</p>
+          <span class="more">打开网页版 ↗</span>
           <p class="url-text">https://xtab.ycwlsoft.com/</p>
         </a>
-        <div class="card">
+        <div class="card url-card">
           <div class="card-icon">↓</div>
           <h3>离线下载</h3>
           <p>v<span class="js-version">1.1.16</span> 开发者加载包，未签名。</p>
@@ -255,8 +254,8 @@
           <a class="more" id="download-firefox-link" href="https://www.ycwlsoft.com/downloads/xtab/xtab-1.1.16-firefox-mv3.zip" target="_blank" rel="noopener noreferrer">Firefox 安装包 ↗</a>
           <p class="url-text" id="download-firefox-url">https://www.ycwlsoft.com/downloads/xtab/xtab-1.1.16-firefox-mv3.zip</p>
         </div>
-        <a class="card link-card" href="https://github.com/cccjt/xtab" target="_blank" rel="noopener noreferrer">
-          <div class="card-icon dark">⌘</div>
+        <a class="card url-card" href="https://github.com/cccjt/xtab" target="_blank" rel="noopener noreferrer">
+          <div class="card-icon">⌘</div>
           <h3>源码仓库</h3>
           <p>GitHub · cccjt/xtab，包含源码与更新记录。</p>
           <span class="more">查看 GitHub ↗</span>
@@ -267,47 +266,29 @@
   </section>
 
   <!-- 版本边界说明 -->
-  <section class="section">
-    <div class="container" style="max-width:896px">
+  <section class="section" style="padding-top:0">
+    <div class="container" style="max-width:860px">
       <div class="notice">
-        <h2>ⓘ 当前版本说明</h2>
+        <h2>当前版本说明</h2>
         <ul id="release-notes"></ul>
-      </div>
-      <div class="bottom-actions">
-        <a class="btn btn-plain btn-sm" href="https://www.ycwlsoft.com/cases">← 返回案例中心</a>
-        <a class="btn btn-primary btn-sm" href="https://www.ycwlsoft.com/#contact">咨询类似项目 ↗</a>
       </div>
     </div>
   </section>
 
-  <!-- 页脚 -->
-  <footer class="site-footer">
+  <!-- 收尾 CTA：不是页脚，不再出现公司信息 -->
+  <section class="final-cta">
     <div class="container">
-      <div class="footer-grid">
-        <div>
-          <h4>深圳宇诚网络科技有限公司</h4>
-          <p>我们是一家专业的软件开发公司，致力于为企业提供高质量、定制化的软件解决方案，帮助企业实现数字化转型，提升核心竞争力。</p>
+      <div class="final-cta-inner">
+        <h2>把 xTab 装进你的新标签页</h2>
+        <p>逛插件商城、安装离线包，或者先看看组件开发文档，用 AI 写下第一个插件。</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="https://xtab.ycwlsoft.com/" target="_blank" rel="noopener noreferrer">▦ 打开插件商城</a>
+          <a class="btn btn-ghost" href="#download">↓ 下载离线包</a>
+          <a class="btn btn-quiet" href="widget-doc.html">▤ 开发文档</a>
         </div>
-        <div>
-          <h4>服务</h4>
-          <ul><li><a href="https://www.ycwlsoft.com/#services">Web开发</a></li><li><a href="https://www.ycwlsoft.com/#services">移动应用开发</a></li><li><a href="https://www.ycwlsoft.com/#services">AI解决方案</a></li><li><a href="https://www.ycwlsoft.com/#services">云服务</a></li></ul>
-        </div>
-        <div>
-          <h4>快速链接</h4>
-          <ul><li><a href="https://www.ycwlsoft.com/">首页</a></li><li><a href="https://www.ycwlsoft.com/cases">成功案例</a></li><li><a href="https://github.com/cccjt/xtab" target="_blank" rel="noopener noreferrer">xTab 源码</a></li><li><a href="https://www.ycwlsoft.com/#contact">联系我们</a></li></ul>
-        </div>
-        <div>
-          <h4>联系我们</h4>
-          <p>微信扫码联系我</p>
-          <img src="assets/images/logo.png" alt="深圳宇诚网络科技有限公司" style="max-width:120px;opacity:.8">
-        </div>
-      </div>
-      <div class="footer-bottom">
-        <span>© 2023 深圳宇诚网络科技有限公司. 保留所有权利。</span>
-        <span><a href="http://beian.miit.gov.cn" target="_blank" rel="noopener noreferrer">粤ICP备19112225号</a></span>
       </div>
     </div>
-  </footer>
+  </section>
 
   <script src="assets/js/site.js"></script>
 </body>

@@ -3,12 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>xTab 桌面组件开发文档 - API、存储与网络请求 - 深圳宇诚网络科技有限公司</title>
+  <meta name="theme-color" content="#060a12">
+  <title>xTab 桌面组件开发文档 - API、存储与网络请求</title>
   <meta name="description" content="xTab 脚本开发文档：头部、Vue 3、GM_fetch、GM_storage、GM_cloudStorage、GM_poll、动态卡片与详情及天气示例。">
   <meta property="og:type" content="article">
   <meta property="og:locale" content="zh_CN">
   <meta property="og:url" content="https://xtab.ycwlsoft.com/site/widget-doc.html">
-  <meta property="og:site_name" content="深圳宇诚网络科技有限公司">
+  <meta property="og:site_name" content="xTab">
   <meta property="og:title" content="xTab 桌面组件开发文档 - API、存储与网络请求">
   <meta property="og:description" content="xTab 脚本开发文档：头部、Vue 3、GM_fetch、GM_storage、GM_cloudStorage、GM_poll、动态卡片与详情及天气示例。">
   <link rel="canonical" href="https://xtab.ycwlsoft.com/site/widget-doc.html">
@@ -23,58 +24,58 @@
       "url": "https://xtab.ycwlsoft.com/site/widget-doc.html",
       "inLanguage": "zh-CN",
       "dateModified": "2026-12-12",
-      "author": { "@type": "Organization", "name": "深圳宇诚网络科技有限公司" }
+      "author": { "@type": "Organization", "name": "xTab" }
     }
   </script>
 </head>
 <body>
-  <!-- 顶部导航 -->
-  <nav class="site-nav" id="site-nav">
-    <div class="container nav-inner">
-      <a class="brand" href="https://www.ycwlsoft.com/">
-        <img src="assets/images/logo.png" alt="深圳宇诚网络科技有限公司">
-        <span>深圳宇诚网络科技有限公司</span>
+  <!-- 顶部：与首页一致的 xTab 站内导航，不出现公司信息 -->
+  <header class="site-header" id="site-nav">
+    <div class="container header-inner">
+      <a class="brand" href="index.html">
+        <img src="assets/images/xtab-icon.png" alt="xTab">
+        <span>xTab</span>
+        <small>插件平台</small>
       </a>
-      <div class="nav-links">
-        <a href="https://www.ycwlsoft.com/#home">首页</a>
-        <a href="https://www.ycwlsoft.com/#about">关于我们</a>
-        <a href="https://www.ycwlsoft.com/#services">服务项目</a>
-        <a href="https://www.ycwlsoft.com/#cases" class="active">成功案例</a>
-        <a href="https://www.ycwlsoft.com/#team">团队介绍</a>
-        <a href="https://www.ycwlsoft.com/#estimator">预算估算</a>
-        <a href="https://www.ycwlsoft.com/#contact">联系我们</a>
+      <nav class="nav-links" aria-label="站点导航">
+        <a href="index.html#plugins">插件平台</a>
+        <a href="index.html#features">核心能力</a>
+        <a href="index.html#screenshots">界面预览</a>
+        <a href="index.html#download">下载</a>
+        <a href="widget-doc.html" class="active">开发文档</a>
+        <a href="https://github.com/cccjt/xtab" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+      <div class="header-actions">
+        <a class="btn btn-primary btn-sm" href="https://xtab.ycwlsoft.com/" target="_blank" rel="noopener noreferrer">打开插件商城</a>
+        <button class="menu-toggle" id="menu-toggle" type="button" aria-label="展开导航菜单">☰</button>
       </div>
-      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="展开导航菜单">☰</button>
     </div>
     <div class="mobile-menu" id="mobile-menu" style="display:none">
-      <a href="https://www.ycwlsoft.com/#home">首页</a>
-      <a href="https://www.ycwlsoft.com/#about">关于我们</a>
-      <a href="https://www.ycwlsoft.com/#services">服务项目</a>
-      <a href="https://www.ycwlsoft.com/#cases" class="active">成功案例</a>
-      <a href="https://www.ycwlsoft.com/#team">团队介绍</a>
-      <a href="https://www.ycwlsoft.com/#estimator">预算估算</a>
-      <a href="https://www.ycwlsoft.com/#contact">联系我们</a>
+      <a href="index.html#plugins">插件平台</a>
+      <a href="index.html#features">核心能力</a>
+      <a href="index.html#screenshots">界面预览</a>
+      <a href="index.html#download">下载</a>
+      <a href="widget-doc.html" class="active">开发文档</a>
+      <a href="https://github.com/cccjt/xtab" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a class="btn btn-primary btn-sm" href="https://xtab.ycwlsoft.com/" target="_blank" rel="noopener noreferrer">打开插件商城</a>
     </div>
-  </nav>
+  </header>
 
   <main class="doc-main">
     <div class="container">
-      <nav class="breadcrumb" aria-label="面包屑">
-        <a href="https://www.ycwlsoft.com/">首页</a><span>/</span>
-        <a href="https://www.ycwlsoft.com/cases">案例中心</a><span>/</span>
-        <a href="index.html">xTab 新标签页</a><span>/</span>
-        <span>组件开发文档</span>
+      <nav class="doc-crumb" aria-label="面包屑">
+        <a href="index.html">xTab</a><span>/</span><span>组件开发文档</span>
       </nav>
 
       <!-- 文档首屏：固定链接可直接提供给 AI 作为参考资料 -->
       <section class="doc-hero">
-        <div class="doc-hero-blob" aria-hidden="true"></div>
         <h1>xTab 桌面组件开发文档</h1>
+        <p class="sub">从卡片与详情、Vue 3 渲染，到 GM 存储、网络与定时刷新，一页讲清插件脚本的开发规范。</p>
         <div class="doc-link-box">
           <code id="page-url">https://xtab.ycwlsoft.com/site/widget-doc.html</code>
           <div class="btn-row">
             <button class="btn btn-primary btn-sm" id="copy-url" type="button">复制本页链接</button>
-            <a class="btn btn-plain btn-sm" href="index.html">← 返回产品页</a>
+            <a class="btn btn-ghost btn-sm" href="index.html">← 返回首页</a>
           </div>
         </div>
       </section>
@@ -91,17 +92,13 @@
         <!-- 正文由 widget-doc.js 按数据渲染，代码块使用 textContent 保持原样 -->
         <article class="doc-article" id="doc-article"></article>
       </div>
-    </div>
-  </main>
 
-  <footer class="site-footer">
-    <div class="container">
-      <div class="footer-bottom">
-        <span>© 2023 深圳宇诚网络科技有限公司. 保留所有权利。</span>
-        <span><a href="http://beian.miit.gov.cn" target="_blank" rel="noopener noreferrer">粤ICP备19112225号</a></span>
+      <div class="doc-back">
+        <a class="btn btn-ghost btn-sm" href="index.html">← 返回 xTab 首页</a>
+        <a class="btn btn-primary btn-sm" href="https://xtab.ycwlsoft.com/" target="_blank" rel="noopener noreferrer">打开插件商城 ↗</a>
       </div>
     </div>
-  </footer>
+  </main>
 
   <script src="assets/js/site.js"></script>
   <script src="assets/js/widget-doc-data.js"></script>
