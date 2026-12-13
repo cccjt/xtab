@@ -1,4 +1,3 @@
-import type { InjectionKey } from 'vue'
 import type { Desktop, Json } from '../native-model'
 import clockSource from './open-widgets/clock.js?raw'
 import searchSource from './open-widgets/search.js?raw'
@@ -52,47 +51,6 @@ export const NATIVE_WIDGETS: NativeWidgetCatalogItem[] = [
 export function isNativeWidget(template: string): template is NativeWidgetTemplate {
   return template === 'native-clock' || template === 'native-search'
 }
-
-/** 时钟卡片所需状态，全部由 DesktopShell 通过响应式对象注入。 */
-export interface ClockWidgetController {
-  parts: { hour: string; minute: string; second: string; meridiem: string }
-  dateLine: { monthDay: string; week: string; lunar: string }
-  fontAlign: boolean
-}
-
-/** 搜索卡片所需状态与动作；保持与顶部原搜索框完全一致的交互能力。 */
-export interface SearchWidgetController {
-  blocked: boolean
-  engines: { key: string; title: string; href: string }[]
-  activeEngine: string
-  query: string
-  browserSearch: boolean
-  engineOpen: boolean
-  engineReady: boolean
-  historyVisible: boolean
-  historyReady: boolean
-  historyItems: string[]
-  historyIndex: number
-  composing: boolean
-  viewportWidth: number
-  setInput: (input: HTMLInputElement | null) => void
-  openEngineMenu: () => void
-  selectEngine: (key: string) => void
-  removeEngine: (key: string) => void
-  addEngine: () => void
-  submitSearch: (keyword?: string, disposition?: 'new' | 'current') => void
-  inputSearch: () => void
-  openSearchHistory: () => void
-  clearSearch: () => void
-  compositionEnd: () => void
-  removeHistory: (index: number) => void
-  searchKeydown: (event: KeyboardEvent) => void
-  openMenu: (event: MouseEvent) => void
-  sortEngines: (from: number, to: number) => void
-}
-
-export const CLOCK_WIDGET_KEY: InjectionKey<ClockWidgetController> = Symbol('xtab-clock-widget')
-export const SEARCH_WIDGET_KEY: InjectionKey<SearchWidgetController> = Symbol('xtab-search-widget')
 
 /** 读取模板的推荐跨度；非法模板返回空值。 */
 export function nativeWidgetSize(template: string): { rows: number; cols: number } | null {

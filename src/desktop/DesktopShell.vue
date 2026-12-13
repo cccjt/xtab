@@ -11,8 +11,6 @@ import DesktopIconDialog from './DesktopIconDialog.vue'
 import DesktopConfirm from './DesktopConfirm.vue'
 import DesktopWallpaper from './DesktopWallpaper.vue'
 import DesktopGroupEditor from './DesktopGroupEditor.vue'
-import DesktopSearchEngines, { type SearchEngine } from './DesktopSearchEngines.vue'
-import { useSearchHistory } from './search-history'
 import DesktopLocalSearch from './DesktopLocalSearch.vue'
 import DesktopSettings from './DesktopSettings.vue'
 import DesktopWallpaperPicker from './DesktopWallpaperPicker.vue'
@@ -40,7 +38,7 @@ import {
   type ResizeShift,
 } from './resize-model'
 import { pinEntry, unpinEntry, reconcilePinnedEntries, pinnedEntries } from './pinning'
-import { CLOCK_WIDGET_KEY, SEARCH_WIDGET_KEY, isNativeWidget } from './native-widgets'
+import { isNativeWidget } from './native-widgets'
 import { canvasPlacements, canvasPoint, canvasHeight, setCanvasMode, moveCanvasEntry } from './canvas-layout'
 import { installPixelDrag } from './pixel-drag'
 import { installDesktopSelection } from './selection.js'
@@ -61,18 +59,15 @@ import {
 } from './model'
 import {
   clockConfig,
-  clockParts,
   desktopGroups,
   entrySpan,
   freeGridMetrics,
   gridMetrics,
   groupEntries,
-  lunarText,
   placeEntries,
   readEntry,
   assetPath,
   searchConfig,
-  searchUrl,
   wallpaperMask,
   wallpaperSource,
   type DesktopEntry,
@@ -147,31 +142,6 @@ const groups = computed<DesktopGroup[]>(() => desktopGroups(local.value))
 /** 简洁模式已移除；旧快照里的 view=simple 也统一按组件视图渲染。 */
 const viewMode = computed<string>(() => 'widget')
 const activeGroup = ref(activeGroupId(props.desktop) || desktopGroups(props.desktop)[0]?.id || '')
-const now = ref(new Date())
-const searchHistory = useSearchHistory(computed(() => (local.value.baseConfig.search as Record<string, Json>)?.history === true))
-const {
-  query,
-  items: historyItems,
-  visible: historyVisible,
-  ready: historyReady,
-  keyIndex: historyIndex,
-  composing: searchComposing,
-} = searchHistory
-const browserSearch = ref(false)
-onMounted(() => {
-  try {
-    browserSearch.value = !!localStorage.getItem('use-chrome-search')
-    // 当前参考产物在安装信息回调中清除此旧标记，保持相同初始化行为。
-    if (browserSearch.value && globalThis.chrome?.search && globalThis.chrome.runtime?.sendMessage) {
-      globalThis.chrome.runtime.sendMessage({ type: 'getInstallReason' }, () => {
-        localStorage.removeItem('use-chrome-search')
-        browserSearch.value = false
-      })
-    }
-  } catch {
-    /* 无本机存储时使用配置的搜索引擎。 */
-  }
-})
 const openFolder = ref<DesktopEntry>()
 const folderHidden = ref(false)
 watch(openFolder, () => {
@@ -277,10 +247,9 @@ function measure() {
   canvasTop.value = Math.max(0, window.innerHeight * 0.04)
 }
 
-let timer: ReturnType<typeof setInterval> | undefined, fontLink: HTMLLinkElement | undefined
+let fontLink: HTMLLinkElement | undefined
 
 onMounted(() => {
-  timer = setInterval(() => (now.value = new Date()), 1000)
   window.addEventListener('resize', measure)
   // 原版时钟与标题使用 HarmonyOS_Sans，字体从自有资源副本加载，保证字体度量一致。
   if (!document.querySelector('link[data-own-fonts]')) {
@@ -292,18 +261,12 @@ onMounted(() => {
   }
 })
 onBeforeUnmount(() => {
-  clearInterval(timer)
   window.removeEventListener('resize', measure)
   fontLink?.remove()
 })
 
 const clock = computed(() => clockConfig(local.value))
-// 原版秒数持续更新，由 CSS 变量隐藏；指定字体使用基线对齐修正。
-const parts = computed(() => clockParts(now.value, clock.value.hour24, true))
-const clockFontAlign = computed(() => ['BungeeHairline', 'inherit', 'Silkscreen', 'Merriweather', 'SFUI'].includes(clock.value.font))
 const search = computed(() => searchConfig(local.value))
-const engines = computed(() => search.value.engines)
-const activeEngine = ref('')
 const wallpaper = computed(() => wallpaperSource(local.value))
 const wallpaperColors = ref<WallpaperColors>(readWallpaperColors())
 const wallpaperRecovery = createWallpaperRecovery({
@@ -454,12 +417,7 @@ const iconConfig = computed(() => {
 function syncGroup() {
   if (!groups.value.some((group) => group.id === activeGroup.value)) activeGroup.value = groups.value[0]?.id ?? ''
 }
-/** 引擎跟随桌面配置，配置变化时回退到第一个可用项。 */
-function syncEngine() {
-  activeEngine.value = search.value.active
-}
 watch(groups, syncGroup, { immediate: true })
-watch(engines, syncEngine, { immediate: true })
 
 /** 所有编辑先克隆再改，改完立即通知宿主保存；桌面快照是纯 JSON，用 JSON 深拷贝避开响应式代理。 */
 function commit(mutate: (desktop: Desktop) => void) {
@@ -516,50 +474,6 @@ function switchGroup(groupId: string) {
   if (activeGroupId(local.value) !== groupId) commit((desktop) => setActiveGroup(desktop, groupId))
 }
 
-/** 提交保留原版输入法保护、历史记录、Chrome默认引擎及500ms清空行为；右键可指定打开方式。 */
-function submitSearch(keyword = query.value, disposition?: 'new' | 'current') {
-  if (props.blocked || !searchHistory.canSubmit()) return
-  const text = keyword.trim()
-  const url = searchUrl(engines.value, activeEngine.value, text)
-  const chromeSearch = globalThis.chrome?.search
-  if (!text || (!url && !(browserSearch.value && chromeSearch))) return
-  searchHistory.save(text)
-  const blank = disposition ? disposition === 'new' : search.value.blank
-  if (browserSearch.value && chromeSearch) chromeSearch.query({ text, disposition: blank ? 'NEW_TAB' : 'CURRENT_TAB' })
-  else if (blank) window.open(url, '_blank', 'noopener')
-  else location.href = url
-  searchHistory.afterSearch()
-}
-/** 输入与引擎面板互斥，空输入时可以选择本机历史。 */
-function inputSearch() {
-  engineOpen.value = false
-  searchHistory.input()
-}
-function openSearchHistory() {
-  engineOpen.value = false
-  searchHistory.open()
-}
-function clearSearch() {
-  engineOpen.value = false
-  searchHistory.clear()
-}
-/** 上下键循环历史；Tab按原版循环引擎；IME确认键不发起搜索。 */
-function searchKeydown(event: KeyboardEvent) {
-  if (event.isComposing || searchComposing.value) return
-  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-    event.preventDefault()
-    engineOpen.value = false
-    searchHistory.select(event.key === 'ArrowDown' ? 1 : -1)
-  } else if (event.key === 'Tab') {
-    event.preventDefault()
-    const index = engines.value.findIndex((engine) => engine.key === activeEngine.value)
-    const next = engines.value[(index + 1) % engines.value.length]
-    if (next) selectEngine(next.key)
-  } else if (event.key === 'Enter') {
-    event.preventDefault()
-    submitSearch()
-  }
-}
 /** 图标打开目标网址；文件夹展开浮层，组件卡片暂不响应。 */
 function openEntry(entry: DesktopEntry, event?: MouseEvent) {
   if (props.blocked || resizingId.value || gridDraggableState.dragId || Date.now() < suppressOpenUntil) return
@@ -660,16 +574,10 @@ function onDesktopKey(event: KeyboardEvent) {
     cancelDrag()
     resizingId.value = ''
     openFolder.value = undefined
-    engineOpen.value = false
-    historyVisible.value = false
   }
 }
 function onDesktopPointer(event: MouseEvent) {
   const target = event.target as HTMLElement
-  if (!target.closest('.app-search-box')) {
-    engineOpen.value = false
-    historyVisible.value = false
-  }
   // 点击拖拽框之外即退出尺寸编辑；边框上的按下会继续保留状态。
   if (resizingId.value && !target.closest('.is-resize-target')) resizingId.value = ''
 }
@@ -727,23 +635,15 @@ const layoutMode = computed(() => ((local.value.baseConfig.icon as Record<string
 watch([activeGroup, viewMode, layoutMode], () => (resizingId.value = ''))
 /** 两种模式共用全屏画布度量，区别仅为网格吸附或逐像素移动。 */
 const layoutMetrics = computed(() => freeGridMetrics(local.value, viewportWidth.value))
-/** 时间/搜索的显示开关同时控制桌面上对应的原生组件；关闭时不渲染也不占格。 */
-function visibleEntry(entry: DesktopEntry) {
-  if (entry.template === 'native-clock') return clock.value.show
-  if (entry.template === 'native-search') return (local.value.baseConfig.search as Record<string, Json> | undefined)?.show !== false
-  return true
-}
+/** 分组条目按当前桌面快照读取；脚本组件自行决定是否显示内容。 */
 function visibleGroupEntries(desktop: Desktop, groupId: string) {
-  return groupEntries(desktop, groupId).filter(visibleEntry)
+  return groupEntries(desktop, groupId)
 }
 // 固定层和滚动占位共用一次排布结果，避免每个图标重复计算全页碰撞。
 const placementCache = computed(
   () =>
     new Map(
-      groups.value.map((group) => [
-        group.id,
-        canvasPlacements(local.value, group.id, gridFor(group.id), metrics.value, canvasTop.value, visibleEntry),
-      ]),
+      groups.value.map((group) => [group.id, canvasPlacements(local.value, group.id, gridFor(group.id), metrics.value, canvasTop.value)]),
     ),
 )
 /** 自由布局按当前列数恢复原版位置串；自动排序交给 CSS dense 网格。 */
@@ -1081,13 +981,9 @@ onMounted(() => {
 onBeforeUnmount(() => disposeSelection?.())
 
 // ---------- 右键菜单 ----------
-/** 搜索框输入节点：右键菜单的剪切/复制/粘贴和光标恢复共用。 */
-const searchInput = ref<HTMLInputElement>()
 type MenuState =
   | { kind: 'entry'; x: number; y: number; entry: DesktopEntry }
   | { kind: 'group'; x: number; y: number; group: DesktopGroup }
-  | { kind: 'engine'; x: number; y: number }
-  | { kind: 'search'; x: number; y: number; entry?: DesktopEntry }
   | { kind: 'blank'; x: number; y: number; addId?: string }
 const menu = ref<MenuState>()
 /** 右键「修改尺寸」激活的条目；固定项用关联标识，保证各页面副本显示同一拖拽框。 */
@@ -1120,35 +1016,6 @@ function previewBadge(entry: DesktopEntry) {
 const menuItems = computed<DesktopMenuItem[]>(() => {
   const state = menu.value
   if (!state) return []
-  if (state.kind === 'engine') return engines.value.map((engine) => ({ key: 'engine:' + engine.key, label: engine.title }))
-  // 搜索框右键只提供文本编辑与打开方式，不暴露桌面空白菜单。
-  if (state.kind === 'search') {
-    const input = searchInput.value
-    const hasSelection = !!input && input.selectionStart !== input.selectionEnd
-    const hasQuery = !!query.value.trim()
-    return [
-      { key: 'cut', label: '剪切', disabled: !hasSelection },
-      { key: 'copy', label: '复制', disabled: !hasSelection },
-      { key: 'paste', label: '粘贴' },
-      { key: 'select-all', label: '全选', disabled: !query.value },
-      { key: 'clear', label: '清除', disabled: !query.value },
-      { key: 'search-new', label: '新窗口打开', icon: 'open', divider: true, disabled: !hasQuery },
-      { key: 'search-current', label: '原窗口打开', icon: 'search', disabled: !hasQuery },
-      // 搜索框本身是桌面组件，管理入口并进同一菜单，避免只能通过几像素的卡片空白右键。
-      ...(state.entry
-        ? [
-            ...(!state.entry.pinnedId ? [{ key: 'resize', label: '修改尺寸', divider: true }] : []),
-            {
-              key: 'toggle-pin',
-              label: state.entry.pinnedId ? '取消固定' : '固定位置',
-              icon: state.entry.pinnedId ? 'unpin' : 'pin',
-              divider: !!state.entry.pinnedId,
-            },
-            { key: 'remove', label: '删除' },
-          ]
-        : []),
-    ]
-  }
   if (state.kind === 'entry') {
     let base: DesktopMenuItem[]
     if (state.entry.type === 'folder')
@@ -1383,91 +1250,6 @@ function openBlankMenu(event: MouseEvent) {
   event.stopPropagation()
   menu.value = { kind: 'blank', x: event.clientX, y: event.clientY }
 }
-/** 搜索框右键：改用文本编辑与打开方式菜单，不再冒泡到桌面空白菜单。 */
-function openSearchMenu(event: MouseEvent) {
-  event.preventDefault()
-  event.stopPropagation()
-  // 搜索框本身是桌面组件，一并带上组件的尺寸/固定/删除动作。
-  const entry = visibleGroupEntries(local.value, activeGroup.value).find((item) => item.template === 'native-search')
-  menu.value = { kind: 'search', x: event.clientX, y: event.clientY, entry }
-}
-/** 读取搜索框当前选区，供剪切与复制使用。 */
-function searchSelection() {
-  const input = searchInput.value
-  const start = input?.selectionStart ?? 0
-  const end = input?.selectionEnd ?? start
-  return { input, start, end, text: input ? input.value.slice(start, end) : '' }
-}
-/** 写剪贴板：优先 Clipboard API，被拒绝时退回隐藏文本框选中复制。 */
-async function writeClipboard(text: string) {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text)
-      return true
-    }
-  } catch {
-    /* 回退到选中复制。 */
-  }
-  const area = document.createElement('textarea')
-  area.value = text
-  area.setAttribute('readonly', '')
-  area.style.cssText = 'position:fixed;left:-9999px;top:0'
-  document.body.append(area)
-  area.select()
-  const ok = document.execCommand('copy')
-  area.remove()
-  return ok
-}
-/** 替换搜索框选区并同步历史面板，最后把光标放回输入框。 */
-function replaceSearchRange(start: number, end: number, text: string) {
-  const input = searchInput.value
-  if (!input) return
-  query.value = input.value.slice(0, start) + text + input.value.slice(end)
-  inputSearch()
-  void nextTick(() => {
-    input.focus()
-    input.setSelectionRange(start + text.length, start + text.length)
-  })
-}
-/** 剪切：复制成功后再删除选区，避免剪贴板失败时丢内容。 */
-async function cutSearchSelection() {
-  const { start, end, text } = searchSelection()
-  if (!text) return
-  if (!(await writeClipboard(text))) {
-    showDesktopMessage('剪切失败，请使用 Ctrl+X', 'warning')
-    return
-  }
-  replaceSearchRange(start, end, '')
-}
-/** 复制：成功后恢复输入框焦点和原选区。 */
-async function copySearchSelection() {
-  const { input, start, end, text } = searchSelection()
-  if (!input || !text) return
-  if (!(await writeClipboard(text))) {
-    showDesktopMessage('复制失败，请使用 Ctrl+C', 'warning')
-    return
-  }
-  input.focus()
-  input.setSelectionRange(start, end)
-}
-/** 粘贴：读取剪贴板文本并替换选区；浏览器拒绝读取时给出明确提示。 */
-async function pasteSearchClipboard() {
-  const input = searchInput.value
-  if (!input) return
-  const start = input.selectionStart ?? 0
-  const end = input.selectionEnd ?? start
-  let text: string | null = null
-  try {
-    text = (await navigator.clipboard?.readText?.()) ?? null
-  } catch {
-    text = null
-  }
-  if (text === null) {
-    showDesktopMessage('无法读取剪贴板，请使用 Ctrl+V 粘贴', 'warning')
-    return
-  }
-  replaceSearchRange(start, end, text)
-}
 let longPressTimer: ReturnType<typeof setTimeout> | undefined
 let longPressPoint: { x: number; y: number } | undefined
 let syntheticClickTimer: ReturnType<typeof setTimeout> | undefined
@@ -1514,57 +1296,6 @@ onBeforeUnmount(() => {
   document.removeEventListener('click', suppressTouchClick, true)
 })
 /** 搜索引擎下拉：点引擎按钮展开，选中即切换。 */
-const engineOpen = ref(false)
-const engineReady = ref(false)
-function openEngineMenu() {
-  engineReady.value = true
-  engineOpen.value = !engineOpen.value
-  if (engineOpen.value) historyVisible.value = false
-}
-/** 切换引擎同步保存，刷新后保留选择，与参考页一致。 */
-function selectEngine(key: string) {
-  activeEngine.value = key
-  browserSearch.value = false
-  try {
-    localStorage.removeItem('use-chrome-search')
-  } catch {
-    /* 内存选择仍可生效。 */
-  }
-  commit((desktop) => {
-    desktop.baseConfig.useSearch = key
-  })
-  engineOpen.value = false
-}
-/** 引擎管理仍走自有快照，避免只改变本次渲染。 */
-function removeEngine(key: string) {
-  if (key === activeEngine.value) {
-    showDesktopMessage('当前搜索正在使用,请先切换其他搜索', 'warning')
-    return
-  }
-  if (engines.value.length <= 1) return
-  commit((desktop) => {
-    desktop.baseConfig.searchEngine = (desktop.baseConfig.searchEngine as Record<string, Json>[]).filter((engine) => engine.key !== key)
-  })
-}
-function addEngine() {
-  searchEditor.value = true
-}
-const searchEditor = ref(false)
-/** 原版勾选引擎立即保存，关闭弹层时不再重复提交。 */
-function saveEngines(list: SearchEngine[]) {
-  commit((desktop) => {
-    desktop.baseConfig.searchEngine = list.map((engine) => ({ ...engine }))
-  })
-}
-/** 引擎拖拽排序由搜索卡片自己绑定，这里只负责按新下标提交快照。 */
-function sortEngines(from: number, to: number) {
-  if (!Number.isInteger(from) || !Number.isInteger(to) || from === to) return
-  commit((desktop) => {
-    const list = desktop.baseConfig.searchEngine as Json[]
-    if (!Array.isArray(list) || from < 0 || to < 0 || from >= list.length || to >= list.length) return
-    list.splice(to, 0, list.splice(from, 1)[0])
-  })
-}
 /** 视图切回组件模式后侧栏重新挂载，必须重建它的指针排序绑定。 */
 function bindNav() {
   navDraggable?.destroy()
@@ -1804,32 +1535,6 @@ function onMenuSelect(key: string) {
     invokeCardMenu(key)
     return
   }
-  if (key.startsWith('engine:')) {
-    activeEngine.value = key.slice('engine:'.length)
-    menu.value = undefined
-    return
-  }
-  // 搜索框菜单只处理文本编辑和打开方式，动作结束后不落入桌面分支。
-  if (state.kind === 'search') {
-    menu.value = undefined
-    if (key === 'cut') void cutSearchSelection()
-    else if (key === 'copy') void copySearchSelection()
-    else if (key === 'paste') void pasteSearchClipboard()
-    else if (key === 'select-all') {
-      searchInput.value?.focus()
-      searchInput.value?.select()
-    } else if (key === 'clear') {
-      clearSearch()
-      void nextTick(() => searchInput.value?.focus())
-    } else if (key === 'search-new') submitSearch(query.value, 'new')
-    else if (key === 'search-current') submitSearch(query.value, 'current')
-    else if (state.entry && (key === 'resize' || key === 'toggle-pin' || key === 'remove')) {
-      // 组件管理动作复用条目菜单分支，避免复制固定/删除逻辑。
-      menu.value = { kind: 'entry', x: state.x, y: state.y, entry: state.entry }
-      return onMenuSelect(key)
-    }
-    return
-  }
   if (key === 'add-entry') return addIcon()
   if (key === 'add-components') return openComponents()
   if (key === 'settings') return openSettings()
@@ -2032,78 +1737,6 @@ const rootStyle = computed(() => ({
   '--own-label': theme.value.label,
 }))
 
-/** 搜索引擎图标：使用参考资源里的同名图标（离线资源映射里的 search/*.svg）。 */
-const ENGINE_ICONS: Record<string, string> = {
-  '360': '/media/offline/cd26d57de65ec6a7.svg',
-  baidu: '/media/offline/71aec2c8a89d44f0.svg',
-  bing: '/media/offline/84f188bef706a074.svg',
-}
-function engineIcon(key: string) {
-  return ENGINE_ICONS[key] || `/media/search/${['360', 'baidu', 'bing'].includes(key) ? key : 'custom'}.svg`
-}
-
-/** 搜索栏图标路径：下拉箭头、放大镜、清空，取自参考运行时同一套 Tabler 图标。 */
-const CARET_PATH =
-  'M18 9c.852 0 1.297 .986 .783 1.623l-.076 .084l-6 6a1 1 0 0 1 -1.32 .083l-.094 -.083l-6 -6l-.083 -.094l-.054 -.077l-.054 -.096l-.017 -.036l-.027 -.067l-.032 -.108l-.01 -.053l-.01 -.06l-.004 -.057v-.118l.005 -.058l.009 -.06l.01 -.052l.032 -.108l.027 -.067l.07 -.132l.065 -.09l.073 -.081l.094 -.083l.077 -.054l.096 -.054l.036 -.017l.067 -.027l.108 -.032l.053 -.01l.06 -.01l.057 -.004l12.059 -.002z'
-const SEARCH_PATHS = ['M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0', 'M21 21l-6 -6']
-const CLEAR_PATHS = ['M18 6l-12 12', 'M6 6l12 12']
-
-/** 时间日期拆分：日期行由「月日」「星期」「农历」三段组成，与原版一致。 */
-const dateLine = computed(() => {
-  const date = now.value
-  return {
-    monthDay: `${date.getMonth() + 1}月${date.getDate()}日`,
-    week: `星期${['日', '一', '二', '三', '四', '五', '六'][date.getDay()]}`,
-    lunar: lunarText(date),
-  }
-})
-
-// ---------- 原生桌面组件 ----------
-/** 时钟卡片与搜索卡片共享 Shell 状态；reactive 会自动解包内部 ref/computed。 */
-provide(
-  CLOCK_WIDGET_KEY,
-  reactive({
-    parts,
-    dateLine,
-    fontAlign: clockFontAlign,
-  }),
-)
-/** 缓存搜索卡片里的输入框，右键菜单与快捷键仍由 Shell 统一操作。 */
-function setSearchInput(input: HTMLInputElement | null) {
-  searchInput.value = input || undefined
-}
-provide(
-  SEARCH_WIDGET_KEY,
-  reactive({
-    blocked: computed(() => !!props.blocked),
-    engines,
-    activeEngine,
-    query,
-    browserSearch,
-    engineOpen,
-    engineReady,
-    historyVisible,
-    historyReady,
-    historyItems,
-    historyIndex,
-    composing: searchComposing,
-    viewportWidth,
-    setInput: setSearchInput,
-    openEngineMenu,
-    selectEngine,
-    removeEngine,
-    addEngine,
-    submitSearch,
-    inputSearch,
-    openSearchHistory,
-    clearSearch,
-    compositionEnd: searchHistory.compositionEnd,
-    removeHistory: searchHistory.remove,
-    searchKeydown,
-    openMenu: openSearchMenu,
-    sortEngines,
-  }),
-)
 /** 表单未提交或正在拖动时通知宿主，云端刷新不能卸载当前编辑界面。 */
 function reportEditing() {
   emit(
@@ -2114,14 +1747,13 @@ function reportEditing() {
       groupEditor.value !== undefined ||
       openFolder.value ||
       dragId.value ||
-      searchEditor.value ||
       settingsOpen.value ||
       wallpaperOpen.value ||
       componentsOpen.value
     ),
   )
 }
-watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settingsOpen, wallpaperOpen, componentsOpen], reportEditing, {
+watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpaperOpen, componentsOpen], reportEditing, {
   immediate: true,
   flush: 'sync',
 })
@@ -2247,7 +1879,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
       <div v-if="viewMode === 'widget'" class="app-icon-grid app-pinned-layer" data-xtab-grid>
         <div class="app-grid" :style="{ ...gridStyle(activeGroup), pointerEvents: 'none' }">
           <DesktopItem
-            v-for="entry in pinnedEntries(local).filter(visibleEntry)"
+            v-for="entry in pinnedEntries(local)"
             :key="entry.pinnedId"
             :entry="entry"
             :cell="gridFor(activeGroup).cell"
@@ -2444,7 +2076,6 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
     @save="saveGroup"
     @close="groupEditor = undefined"
   />
-  <DesktopSearchEngines v-if="searchEditor" :engines="engines" @change="saveEngines" @close="searchEditor = false" />
   <DesktopLocalSearch v-if="localSearchOpen" :desktop="local" @close="localSearchOpen = false" @open="openSearchEntry" />
   <DesktopGuide v-if="guideOpen" @close="guideOpen = false" />
   <DesktopSettings
