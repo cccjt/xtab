@@ -152,8 +152,6 @@ async function renderWallpaper(onlyIfChanged = false) {
     })
   } finally {
     if (current === generation) {
-      // 与原有挂载 ready 区分：媒体已应用或失败回退后才允许首屏淡出。
-      window.dispatchEvent(new Event('xtab-wallpaper-settled'))
       pending = undefined
       background?.classList.remove('change')
       if (refreshAfterPending) {
@@ -194,7 +192,7 @@ onMounted(() => {
   const shadow = host.attachShadow({ mode: 'open' })
   background = document.createElement('div')
   background.className = 'wallpaper'
-  // 内置首屏始终同步可见，缓存读取或弱网下载完成前也不会出现空白。
+  // 内置透明灰背景同步可见，实际壁纸继续按原有缓存链路加载。
   background.style.backgroundImage = 'url("/media/assets/startup-wallpaper.svg")'
   const style = document.createElement('style')
   style.textContent = `

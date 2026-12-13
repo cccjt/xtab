@@ -5,9 +5,6 @@ import './native.css'
 import { isExtension, watchComponentUpdateNetwork } from './bridge'
 import { bindUpdatePageLifecycle } from './component-updates/page-lifecycle'
 import { startMediaUpdates } from './media-manifest'
-import { installStartupScreen } from './startup-screen'
-// 在 Vue 创建壁纸前监听首帧，避免本地缓存命中时错过完成事件。
-const disposeStartup = installStartupScreen()
 createApp(App).mount('#app')
 // 首屏之后复用轻量 init 通知，只有资源版本变化才读取索引。
 const stopMediaUpdates = isExtension ? startMediaUpdates() : () => {}
@@ -22,7 +19,6 @@ const disposeUpdates = bindUpdatePageLifecycle(window, async () => {
 })
 if (import.meta.hot)
   import.meta.hot.dispose(() => {
-    disposeStartup()
     stopMediaUpdates()
     void disposeUpdates()
   })
