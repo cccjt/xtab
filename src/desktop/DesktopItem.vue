@@ -13,6 +13,9 @@ const props = defineProps<{
   tag?: 'section' | 'li'
   /** 右键「修改尺寸」激活后显示四边拖拽框。 */
   resizing?: boolean
+  /** 正在拖动边框：加亮边框并按当前格数显示提示。 */
+  dragging?: boolean
+  badge?: string
 }>()
 const emit = defineEmits<{
   open: [entry: DesktopEntry, event?: MouseEvent]
@@ -51,7 +54,7 @@ function onResizeDown(event: PointerEvent, edge: ResizeEdge) {
   <component
     :is="tag || 'section'"
     class="app-item app-item-duration"
-    :class="{ 'is-resize-target': resizing }"
+    :class="{ 'is-resize-target': resizing, 'is-resizing': dragging }"
     :data-dragid="entry.id"
     :data-pinned-id="entry.pinnedId"
     :data-draggable="entry.pinnedId || resizing ? 'false' : undefined"
@@ -74,6 +77,8 @@ function onResizeDown(event: PointerEvent, edge: ResizeEdge) {
         @pointerdown="onResizeDown($event, edge)"
         @click.stop.prevent
       />
+      <!-- 拖动时显示实时宽高格数，不接收指针事件。 -->
+      <span v-if="dragging" class="app-item-resize-badge">{{ badge }}</span>
     </template>
     <!-- iframe 内部保留组件交互，顶层移动手柄提供两种布局共同的拖动入口。 -->
     <span

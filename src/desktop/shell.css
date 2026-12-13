@@ -680,7 +680,7 @@
 .app-item-resize-edge[data-edge='bottom'] {
   left: 0;
   right: 0;
-  height: 7px;
+  height: 10px;
   cursor: ns-resize;
 }
 .app-item-resize-edge[data-edge='top'] {
@@ -693,7 +693,7 @@
 .app-item-resize-edge[data-edge='right'] {
   top: 0;
   bottom: 0;
-  width: 7px;
+  width: 10px;
   cursor: ew-resize;
 }
 .app-item-resize-edge[data-edge='left'] {
@@ -702,9 +702,43 @@
 .app-item-resize-edge[data-edge='right'] {
   right: 0;
 }
+/* 拖动中按格跳变用短过渡衔接，避免整格跳动显得生硬；拖拽框同时加亮。 */
 .app-item.is-resizing {
   z-index: 7;
-  transition: none !important;
+  will-change: width, height, transform;
+  transition:
+    width 0.1s ease-out,
+    height 0.1s ease-out,
+    transform 0.1s ease-out !important;
+}
+.app-item.is-resizing > .app-item-icon {
+  box-shadow:
+    0 0 0 2px #4da3ff,
+    0 0 18px rgba(24, 144, 255, 0.75) !important;
+}
+.app-item.is-resizing > .app-item-resize-edge {
+  background: #4da3ff;
+  box-shadow: 0 0 10px rgba(77, 163, 255, 0.9);
+}
+.app-item.is-resizing .app-item-title {
+  opacity: 0.6;
+}
+/* 拖动时在条目下方显示实时格数，不接收指针事件。 */
+.app-item-resize-badge {
+  position: absolute;
+  left: 50%;
+  bottom: -26px;
+  z-index: 8;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: #1890ffe6;
+  color: #fff;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 4px 12px #0006;
 }
 .app-item.drag-dragging .app-item-resize-edge,
 .app-item.drag-cloned .app-item-resize-edge {

@@ -191,7 +191,20 @@ watch(folderGrid, (element) => {
 onBeforeUnmount(() => folderObserver?.disconnect())
 /** 与原版共用文件夹尺寸函数，横纵间距分别读取。 */
 function folderItemStyle(entry: DesktopEntry) {
-  return folderDialogLayout(entry.size, { size: metrics.value.cell, x: metrics.value.gap, y: metrics.value.rowGap }, folderWidth.value)
+  const style = folderDialogLayout(
+    entry.size,
+    { size: metrics.value.cell, x: metrics.value.gap, y: metrics.value.rowGap },
+    folderWidth.value,
+  )
+  const preview = previewFor(entry)
+  return preview
+    ? {
+        ...style,
+        width: preview.width + 'px',
+        height: preview.height + 'px',
+        ...(preview.offsetX || preview.offsetY ? { transform: `translate(${-preview.offsetX}px, ${-preview.offsetY}px)` } : {}),
+      }
+    : style
 }
 const viewportWidth = ref(typeof window === 'undefined' ? 1440 : window.innerWidth)
 const dragId = ref('')
@@ -397,11 +410,14 @@ function gridStyle(groupId: string) {
 function mainItemStyle(entry: DesktopEntry, groupId: string) {
   const grid = gridFor(groupId),
     span = entrySpan(entry),
-    cols = Math.min(span.cols, grid.columns)
+    cols = Math.min(span.cols, grid.columns),
+    preview = previewFor(entry)
   return {
     gridArea: itemGridArea(entry, groupId),
-    width: cols * grid.cell + (cols - 1) * grid.gap + 'px',
-    height: span.rows * grid.cell + (span.rows - 1) * grid.rowGap + 'px',
+    width: (preview ? preview.width : cols * grid.cell + (cols - 1) * grid.gap) + 'px',
+    height: (preview ? preview.height : span.rows * grid.cell + (span.rows - 1) * grid.rowGap) + 'px',
+    // 左/上边拖拽时整体反向平移，保证对边视觉固定。
+    ...(preview && (preview.offsetX || preview.offsetY) ? { transform: `translate(${-preview.offsetX}px, ${-preview.offsetY}px)` } : {}),
     ...(layoutMode.value === 'sparse'
       ? {
           position: 'absolute' as const,
@@ -1043,6 +1059,30 @@ const menu = ref<MenuState>()
 /** 右键「修改尺寸」激活的条目；固定项用关联标识，保证各页面副本显示同一拖拽框。 */
 const resizingId = ref('')
 const resizeKey = (entry: DesktopEntry) => entry.pinnedId || entry.id
+/**
+ * 拖拽中的尺寸预览走响应式状态，不直接写 DOM 内联样式。
+ * 桌面每秒重渲染会覆盖内联宽高，只有响应式值才能在重渲染之间保持预览。
+ */
+const resizePreview = ref<{
+  key: string
+  cols: number
+  rows: number
+  width: number
+  height: number
+  offsetX: number
+  offsetY: number
+}>()
+/** 读取条目对应的预览尺寸，固定项按关联标识匹配各页副本。 */
+function previewFor(entry: DesktopEntry) {
+  const preview = resizePreview.value
+  if (!preview) return undefined
+  return preview.key === entry.id || preview.key === entry.pinnedId ? preview : undefined
+}
+/** 拖动中的格数提示文案，例如「4 × 2」。 */
+function previewBadge(entry: DesktopEntry) {
+  const preview = previewFor(entry)
+  return preview ? `${preview.cols} × ${preview.rows}` : ''
+}
 const menuItems = computed<DesktopMenuItem[]>(() => {
   const state = menu.value
   if (!state) return []
@@ -1137,9 +1177,9 @@ function applyEntrySize(id: string, size: string, shift?: ResizeShift, grid?: Re
 /** 四边拖拽会话：只预览宽高与位移，松开时一次性提交，避免每格都保存快照。 */
 interface EntryResizeSession {
   id: string
+  key: string
   edge: ResizeEdge
   pointer: number
-  element: HTMLElement
   startX: number
   startY: number
   metrics: ResizeMetrics
@@ -1147,9 +1187,6 @@ interface EntryResizeSession {
   origin?: { x: number; y: number }
   span: { cols: number; rows: number }
   last: { cols: number; rows: number; shift: ResizeShift }
-  width: string
-  height: string
-  transform: string
   moved: boolean
 }
 let entryResize: EntryResizeSession | undefined
@@ -1165,8 +1202,7 @@ function startEdgeResize(event: PointerEvent, entry: DesktopEntry, edge: ResizeE
   if (props.blocked || entryResize || dragId.value || event.button !== 0 || event.isPrimary === false) return
   if (resizeKey(entry) !== resizingId.value) return
   const found = findEntry(local.value, entry.id)
-  const element = (event.target as HTMLElement | null)?.closest<HTMLElement>('.app-item')
-  if (!found || !element) return
+  if (!found) return
   const metrics = resizeMetrics(!!found.folderId)
   const range = entrySizeRange(found.node, visibleCapacity())
   const span = entrySpan(entry)
@@ -1179,9 +1215,9 @@ function startEdgeResize(event: PointerEvent, entry: DesktopEntry, edge: ResizeE
   )
   entryResize = {
     id: entry.id,
+    key: resizeKey(entry),
     edge,
     pointer: event.pointerId,
-    element,
     startX: event.clientX,
     startY: event.clientY,
     metrics,
@@ -1189,23 +1225,30 @@ function startEdgeResize(event: PointerEvent, entry: DesktopEntry, edge: ResizeE
     origin: cell ? { x: cell.x, y: cell.y } : undefined,
     span: start,
     last: { ...start, shift: { cols: 0, rows: 0 } },
-    width: element.style.width,
-    height: element.style.height,
-    transform: element.style.transform,
     moved: false,
   }
-  element.classList.add('is-resizing')
+  // 先给出起始尺寸，拖拽框立即出现当前格数提示。
+  resizePreview.value = {
+    key: entryResize.key,
+    cols: start.cols,
+    rows: start.rows,
+    width: start.cols * metrics.cell + (start.cols - 1) * metrics.gap,
+    height: start.rows * metrics.cell + (start.rows - 1) * metrics.rowGap,
+    offsetX: 0,
+    offsetY: 0,
+  }
   document.addEventListener('pointermove', moveEntryResize, { capture: true, passive: false })
   document.addEventListener('pointerup', upEntryResize, true)
   document.addEventListener('pointercancel', cancelEntryResize, true)
   window.addEventListener('blur', cancelEntryResize)
 }
-/** 拖动时按格吸附并直接改元素宽高；左/上边用位移保持对边视觉固定。 */
-function moveEntryResize(event: PointerEvent) {
-  const sessionState = entryResize
-  if (!sessionState || event.pointerId !== sessionState.pointer) return
-  const dx = event.clientX - sessionState.startX
-  const dy = event.clientY - sessionState.startY
+/**
+ * 按格吸附并预览宽高；左/上边用位移保持对边视觉固定。
+ * 只有格数变化才写响应式预览，指针在同一格内移动不触发重渲染。
+ */
+function previewEntryResize(sessionState: EntryResizeSession, clientX: number, clientY: number) {
+  const dx = clientX - sessionState.startX
+  const dy = clientY - sessionState.startY
   if (!sessionState.moved && Math.hypot(dx, dy) < 3) return
   sessionState.moved = true
   const horizontal = sessionState.edge === 'left' || sessionState.edge === 'right'
@@ -1221,12 +1264,21 @@ function moveEntryResize(event: PointerEvent) {
   if (next.cols === last.cols && next.rows === last.rows && next.shift.cols === last.shift.cols && next.shift.rows === last.shift.rows)
     return
   sessionState.last = { cols: next.cols, rows: next.rows, shift: next.shift }
+  resizePreview.value = {
+    key: sessionState.key,
+    cols: next.cols,
+    rows: next.rows,
+    width: next.width,
+    height: next.height,
+    offsetX: next.shift.cols * (sessionState.metrics.cell + sessionState.metrics.gap),
+    offsetY: next.shift.rows * (sessionState.metrics.cell + sessionState.metrics.rowGap),
+  }
+}
+function moveEntryResize(event: PointerEvent) {
+  const sessionState = entryResize
+  if (!sessionState || event.pointerId !== sessionState.pointer) return
   event.preventDefault()
-  sessionState.element.style.width = next.width + 'px'
-  sessionState.element.style.height = next.height + 'px'
-  const offsetX = next.shift.cols * (sessionState.metrics.cell + sessionState.metrics.gap)
-  const offsetY = next.shift.rows * (sessionState.metrics.cell + sessionState.metrics.rowGap)
-  sessionState.element.style.transform = offsetX || offsetY ? `translate(${-offsetX}px, ${-offsetY}px)` : ''
+  previewEntryResize(sessionState, event.clientX, event.clientY)
 }
 function upEntryResize(event: PointerEvent) {
   if (entryResize?.pointer === event.pointerId) finishEntryResize(true)
@@ -1234,7 +1286,7 @@ function upEntryResize(event: PointerEvent) {
 function cancelEntryResize() {
   finishEntryResize(false)
 }
-/** 结束会话时恢复原内联样式；有实际拖动才把跨度与起点位移写回快照。 */
+/** 结束会话时清理帧任务与预览；有实际拖动才把跨度与起点位移写回快照。 */
 function finishEntryResize(save: boolean) {
   const sessionState = entryResize
   if (!sessionState) return
@@ -1243,14 +1295,12 @@ function finishEntryResize(save: boolean) {
   document.removeEventListener('pointerup', upEntryResize, true)
   document.removeEventListener('pointercancel', cancelEntryResize, true)
   window.removeEventListener('blur', cancelEntryResize)
-  sessionState.element.classList.remove('is-resizing')
-  sessionState.element.style.width = sessionState.width
-  sessionState.element.style.height = sessionState.height
-  sessionState.element.style.transform = sessionState.transform
+  // 先提交再清空预览：同一轮渲染直接显示最终尺寸，不会闪回旧值。
   if (save && sessionState.moved) {
     suppressOpenUntil = Date.now() + 350
     applyEntrySize(sessionState.id, `${sessionState.last.rows}x${sessionState.last.cols}`, sessionState.last.shift, sessionState.metrics)
   }
+  resizePreview.value = undefined
 }
 
 /** 图标/文件夹右键：菜单内容相同，动作按条目类型分派。 */
@@ -2285,6 +2335,8 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
             :name-color="iconConfig.nameColor"
             :style="pinnedItemStyle(entry)"
             :resizing="resizingId === resizeKey(entry)"
+            :dragging="!!previewFor(entry)"
+            :badge="previewBadge(entry)"
             @open="openEntry"
             @menu="openEntryMenu"
             @resize-edge="startEdgeResize"
@@ -2339,6 +2391,8 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
                     :name-color="iconConfig.nameColor"
                     :style="mainItemStyle(entry, group.id)"
                     :resizing="resizingId === resizeKey(entry)"
+                    :dragging="!!previewFor(entry)"
+                    :badge="previewBadge(entry)"
                     @open="openEntry"
                     @menu="openEntryMenu"
                     @resize-edge="startEdgeResize"
@@ -2387,6 +2441,8 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
                 :entry="child"
                 :style="folderItemStyle(child)"
                 :resizing="resizingId === resizeKey(child)"
+                :dragging="!!previewFor(child)"
+                :badge="previewBadge(child)"
                 :cell="metrics.cell"
                 :gap="metrics.gap"
                 :radius="metrics.radius"
