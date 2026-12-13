@@ -1,5 +1,6 @@
 /*
  * xTab 独立官网公共脚本（纯 JS，无依赖）：
+ * - 浅色/深色主题切换（默认浅色，选择写入 localStorage）；
  * - 导航滚动/移动菜单；
  * - 首屏在线预览等比缩放；
  * - 从官网只读接口读取最新版本与下载地址，失败时使用兜底版本，保证离线也能展示。
@@ -48,6 +49,45 @@
   /** 生成官网托管目录的下载地址；本地文件缺失时由官网路由回退到 GitHub Release。 */
   function downloadUrl(version, browser) {
     return DOWNLOAD_BASE + '/' + zipName(version, browser);
+  }
+
+  /** 主题键：仅保存 light/dark，默认浅色。 */
+  var THEME_KEY = 'xtab-site-theme';
+
+  /** 应用主题并同步按钮的无障碍文案与浏览器地址栏颜色。 */
+  function applyTheme(theme) {
+    var next = theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', next);
+    var button = document.getElementById('theme-toggle');
+    if (button) {
+      var label = next === 'dark' ? '切换到浅色主题' : '切换到深色主题';
+      button.setAttribute('aria-label', label);
+      button.setAttribute('title', label);
+    }
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', next === 'dark' ? '#060a12' : '#ffffff');
+  }
+
+  /** 初始化主题：读取本地选择，默认浅色；点击按钮切换并持久化。 */
+  function initTheme() {
+    var saved = '';
+    try {
+      saved = localStorage.getItem(THEME_KEY) || '';
+    } catch (error) {
+      saved = '';
+    }
+    applyTheme(saved === 'dark' ? 'dark' : 'light');
+    var button = document.getElementById('theme-toggle');
+    if (!button) return;
+    button.addEventListener('click', function () {
+      var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      applyTheme(next);
+      try {
+        localStorage.setItem(THEME_KEY, next);
+      } catch (error) {
+        // 浏览器禁用本地存储时仅当前页面生效，不阻断切换。
+      }
+    });
   }
 
   /** 顶部导航：滚动加白底、移动端菜单展开收起。 */
@@ -173,6 +213,7 @@
   }
 
   document.addEventListener('DOMContentLoaded', function () {
+    initTheme();
     initNav();
     initPreview();
     initRelease();
