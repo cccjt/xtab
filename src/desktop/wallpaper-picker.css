@@ -1383,10 +1383,12 @@
   overflow: auto;
 }
 .own-wallpaper-picker .d-dialog-header {
-  height: 10px;
+  height: 30px;
 }
 .own-wallpaper-picker .d-dialog-body {
   height: min(600px, 100vh);
+  /* 顶部留出窗口按钮与拖动条的高度，避免和第一行壁纸重叠。 */
+  padding-top: 30px;
 }
 .own-wallpaper-picker .d-icon svg {
   width: 1em;
