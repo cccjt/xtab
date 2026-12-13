@@ -24,7 +24,7 @@
   <meta name="twitter:card" content="summary">
   <link rel="canonical" href="https://xtab.ycwlsoft.com/site/">
   <link rel="icon" href="assets/images/xtab-icon.png">
-  <link rel="stylesheet" href="assets/css/site.css?v=20261213c">
+  <link rel="stylesheet" href="assets/css/site.css?v=20261213d">
   <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -123,20 +123,17 @@
       </div>
       <div class="grid cols-3">
         <div class="card">
-          <div class="card-icon"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#wrench"></use></svg></div>
-          <h3>普通小工具</h3>
+          <div class="card-head"><div class="card-icon"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#wrench"></use></svg></div><h3>普通小工具</h3></div>
           <p>打卡、饮水提醒、倒数日、单位换算、单词卡等轻量工具，以单张卡片承载单一场景，安装后即可使用。</p>
           <div class="tag-list"><span>打卡</span><span>提醒</span><span>换算</span></div>
         </div>
         <div class="card">
-          <div class="card-icon cyan"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#layout-panel-left"></use></svg></div>
-          <h3>整套管理面板</h3>
+          <div class="card-head"><div class="card-icon cyan"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#layout-panel-left"></use></svg></div><h3>整套管理面板</h3></div>
           <p>在详情视图中构建多级页面，支持表格、表单、图表与分页，可作为个人或团队内部管理台。</p>
           <div class="tag-list"><span>表格</span><span>表单</span><span>图表</span></div>
         </div>
         <div class="card">
-          <div class="card-icon"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#cloud-download"></use></svg></div>
-          <h3>网页数据助手</h3>
+          <div class="card-head"><div class="card-icon"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#cloud-download"></use></svg></div><h3>网页数据助手</h3></div>
           <p>通过 GM_fetch 访问接口、GM_poll 定时拉取数据，将站点信息整理为桌面看板；扩展环境按站点权限访问网络，网页版受 CORS 限制。</p>
           <div class="tag-list"><span>接口</span><span>定时</span><span>看板</span></div>
         </div>
@@ -167,12 +164,12 @@
         <p>插件是平台的核心，桌面、组件、壁纸与备忘录构成其承载基础。</p>
       </div>
       <div class="grid cols-3">
-        <div class="card"><div class="card-icon"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#package-check"></use></svg></div><h3>插件即装即用</h3><p>在商城完成安装后立即生效，无需部署服务端或重新打包扩展。插件运行于独立沙箱 iframe，安装前校验来源。</p></div>
-        <div class="card"><div class="card-icon cyan"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#sparkles"></use></svg></div><h3>AI 辅助开发</h3><p>开发文档可直接作为 AI 上下文；编辑器内置本地调试协议，AI 生成的源码可推送至插件窗口运行并回读预览日志。窗口关闭后可缩至右下角继续调试。</p></div>
-        <div class="card"><div class="card-icon"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#shield-check"></use></svg></div><h3>商城与审核</h3><p>插件保存后仅作者可见，审核通过后公开展示。支持分享链接与插件 ID 安装，商城按分类、评分与安装量排序。</p></div>
-        <div class="card"><div class="card-icon"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#layout-dashboard"></use></svg></div><h3>卡片 + 详情两级界面</h3><p>插件可使用 Vue 或原生 JavaScript 渲染：卡片呈现摘要，详情视图承载多级页面，支持表格、表单、筛选与图表。</p></div>
-        <div class="card"><div class="card-icon"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#globe"></use></svg></div><h3>数据与网络能力</h3><p>GM_cloudStorage 在登录后按账号同步，未登录时存储于本机；GM_fetch 直连接口，GM_poll 由宿主统一调度定时刷新，无需自行维护轮询计时器。</p></div>
-        <div class="card"><div class="card-icon"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#monitor"></use></svg></div><h3>桌面基础能力</h3><p>内置 33 个原生组件、分组、壁纸与 Markdown 备忘录；插件与内置组件共用商城入口与桌面网格。</p></div>
+        <div class="card"><div class="card-head"><div class="card-icon"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#package-check"></use></svg></div><h3>插件即装即用</h3></div><p>在商城完成安装后立即生效，无需部署服务端或重新打包扩展。插件运行于独立沙箱 iframe，安装前校验来源。</p></div>
+        <div class="card"><div class="card-head"><div class="card-icon cyan"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#sparkles"></use></svg></div><h3>AI 辅助开发</h3></div><p>开发文档可直接作为 AI 上下文；编辑器内置本地调试协议，AI 生成的源码可推送至插件窗口运行并回读预览日志。窗口关闭后可缩至右下角继续调试。</p></div>
+        <div class="card"><div class="card-head"><div class="card-icon"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#shield-check"></use></svg></div><h3>商城与审核</h3></div><p>插件保存后仅作者可见，审核通过后公开展示。支持分享链接与插件 ID 安装，商城按分类、评分与安装量排序。</p></div>
+        <div class="card"><div class="card-head"><div class="card-icon"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#layout-dashboard"></use></svg></div><h3>卡片 + 详情两级界面</h3></div><p>插件可使用 Vue 或原生 JavaScript 渲染：卡片呈现摘要，详情视图承载多级页面，支持表格、表单、筛选与图表。</p></div>
+        <div class="card"><div class="card-head"><div class="card-icon"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#globe"></use></svg></div><h3>数据与网络能力</h3></div><p>GM_cloudStorage 在登录后按账号同步，未登录时存储于本机；GM_fetch 直连接口，GM_poll 由宿主统一调度定时刷新，无需自行维护轮询计时器。</p></div>
+        <div class="card"><div class="card-head"><div class="card-icon"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#monitor"></use></svg></div><h3>桌面基础能力</h3></div><p>内置 33 个原生组件、分组、壁纸与 Markdown 备忘录；插件与内置组件共用商城入口与桌面网格。</p></div>
       </div>
     </div>
   </section>
@@ -216,21 +213,18 @@
       </div>
       <div class="download-grid">
         <div class="card">
-          <div class="card-icon"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#globe"></use></svg></div>
-          <h3>网页版在线体验</h3>
+          <div class="card-head"><div class="card-icon"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#globe"></use></svg></div><h3>网页版在线体验</h3></div>
           <p>无需安装即可预览桌面、组件与设置；数据保存在当前浏览器本地，登录与书签功能需安装扩展。</p>
           <div class="link-row"><a class="btn btn-primary btn-sm" href="https://xtab.ycwlsoft.com/" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="assets/icons/sprite.svg#external-link"></use></svg>打开网页版</a></div>
         </div>
         <div class="card">
-          <div class="card-icon amber"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#store"></use></svg></div>
-          <h3>应用商店</h3>
+          <div class="card-head"><div class="card-icon amber"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#store"></use></svg></div><h3>应用商店</h3></div>
           <p>Chrome 应用商店与 Edge 加载项尚未上架，Firefox 包为未签名构建。当前版本以网页版与离线包为主要分发方式，上架后将在此更新安装入口。</p>
           <div class="link-row"><button class="btn btn-sm" type="button" disabled><svg class="icon" aria-hidden="true"><use href="assets/icons/sprite.svg#clock"></use></svg>应用商店发布准备中</button></div>
         </div>
       </div>
       <div class="install-panel">
-        <div class="card-icon"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#download"></use></svg></div>
-        <h3 style="margin:0 0 8px;font-size:18px">离线安装包</h3>
+        <div class="card-head"><div class="card-icon"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#download"></use></svg></div><h3>离线安装包</h3></div>
         <p style="margin:0 0 8px;font-size:13px;color:var(--muted)">v<span class="js-version">1.1.16</span> 开发者加载包，请按浏览器类型选择；该包并非应用商店签名 CRX。</p>
         <div class="install-grid" id="install-groups"></div>
         <div class="link-row">
@@ -251,15 +245,13 @@
       </div>
       <div class="grid cols-3">
         <a class="card url-card" href="https://xtab.ycwlsoft.com/" target="_blank" rel="noopener noreferrer">
-          <div class="card-icon"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#globe"></use></svg></div>
-          <h3>网页版</h3>
+          <div class="card-head"><div class="card-icon"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#globe"></use></svg></div><h3>网页版</h3></div>
           <p>在线体验桌面与插件。</p>
           <span class="more"><svg class="icon" aria-hidden="true"><use href="assets/icons/sprite.svg#external-link"></use></svg>打开网页版</span>
           <p class="url-text">https://xtab.ycwlsoft.com/</p>
         </a>
         <div class="card url-card">
-          <div class="card-icon"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#download"></use></svg></div>
-          <h3>离线下载</h3>
+          <div class="card-head"><div class="card-icon"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#download"></use></svg></div><h3>离线下载</h3></div>
           <p>v<span class="js-version">1.1.16</span> 开发者加载包，未签名。</p>
           <a class="more" id="download-chromium-link" href="https://www.ycwlsoft.com/downloads/xtab/xtab-1.1.16-chromium-mv3.zip" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="assets/icons/sprite.svg#download"></use></svg>Chromium 系安装包</a>
           <p class="url-text" id="download-chromium-url">https://www.ycwlsoft.com/downloads/xtab/xtab-1.1.16-chromium-mv3.zip</p>
@@ -267,8 +259,7 @@
           <p class="url-text" id="download-firefox-url">https://www.ycwlsoft.com/downloads/xtab/xtab-1.1.16-firefox-mv3.zip</p>
         </div>
         <a class="card url-card" href="https://github.com/cccjt/xtab" target="_blank" rel="noopener noreferrer">
-          <div class="card-icon"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#github"></use></svg></div>
-          <h3>源码仓库</h3>
+          <div class="card-head"><div class="card-icon"><svg class="icon icon-lg" aria-hidden="true"><use href="assets/icons/sprite.svg#github"></use></svg></div><h3>源码仓库</h3></div>
           <p>GitHub · cccjt/xtab，包含源码与更新记录。</p>
           <span class="more"><svg class="icon" aria-hidden="true"><use href="assets/icons/sprite.svg#github"></use></svg>查看 GitHub</span>
           <p class="url-text">https://github.com/cccjt/xtab</p>
@@ -302,6 +293,6 @@
     </div>
   </section>
 
-  <script src="assets/js/site.js?v=20261213c"></script>
+  <script src="assets/js/site.js?v=20261213d"></script>
 </body>
 </html>

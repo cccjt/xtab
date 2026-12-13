@@ -173,7 +173,7 @@ button { font: inherit; }
 }
 .site-header.scrolled, .site-header.menu-open { background: var(--header-bg-solid); border-bottom-color: var(--line-soft); }
 .header-inner { display: flex; align-items: center; justify-content: space-between; gap: 24px; height: 64px; }
-.brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; letter-spacing: -.01em; }
+.brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; letter-spacing: -.01em; white-space: nowrap; }
 .brand img { width: 28px; height: 28px; border-radius: 8px; }
 .brand small { font-size: 11px; font-weight: 500; color: var(--muted-2); letter-spacing: .08em; text-transform: uppercase; margin-left: 2px; }
 .nav-links { display: flex; align-items: center; gap: 28px; }
@@ -204,7 +204,7 @@ html:not([data-theme="dark"]) .theme-toggle .icon-sun { display: none; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   border-radius: 10px; padding: 12px 20px; font-size: 14px; font-weight: 600;
-  border: 1px solid transparent; cursor: pointer;
+  border: 1px solid transparent; cursor: pointer; white-space: nowrap;
   transition: background .2s, border-color .2s, color .2s, transform .2s, box-shadow .2s;
 }
 .btn-primary { background: var(--accent); color: #fff; box-shadow: var(--btn-shadow); }
@@ -239,7 +239,7 @@ html:not([data-theme="dark"]) .theme-toggle .icon-sun { display: none; }
 .hero-grid { display: grid; gap: 56px; align-items: center; }
 @media (min-width: 1024px) { .hero-grid { grid-template-columns: 1.02fr .98fr; } }
 .badges { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 22px; }
-.badge { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 600; color: var(--muted); background: var(--badge-bg); }
+.badge { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 600; color: var(--muted); background: var(--badge-bg); white-space: nowrap; }
 .badge .icon { width: 14px; height: 14px; }
 .badge-accent { border-color: var(--badge-accent-border); color: var(--badge-accent-text); background: var(--badge-accent-bg); }
 .badge-amber { border-color: var(--badge-amber-border); color: var(--amber); background: var(--badge-amber-bg); }
@@ -272,6 +272,10 @@ html:not([data-theme="dark"]) .theme-toggle .icon-sun { display: none; }
 .card-icon.amber { border-color: var(--icon-amber-border); background: var(--icon-amber-bg); color: var(--icon-amber-text); }
 .card h3 { margin: 0 0 8px; font-size: 17px; letter-spacing: -.01em; }
 .card p { margin: 0; font-size: 14px; color: var(--muted); }
+/* 卡片头部：图标与标题固定同一行，标题不换行 */
+.card-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.card-head .card-icon { margin-bottom: 0; }
+.card-head h3 { margin: 0; white-space: nowrap; }
 .tag-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
 .tag-list span { border: 1px solid var(--line-soft); border-radius: 999px; background: var(--badge-bg); padding: 2px 10px; font-size: 11px; color: var(--muted-2); }
 
@@ -310,7 +314,7 @@ figure.shot:hover { border-color: var(--card-hover-border); }
 
 /* 地址卡 */
 .url-card { display: flex; flex-direction: column; gap: 6px; }
-.url-card .more { display: inline-flex; align-items: center; gap: 4px; margin-top: 10px; font-size: 13px; font-weight: 600; color: var(--accent); }
+.url-card .more { display: inline-flex; align-items: center; gap: 4px; margin-top: 10px; font-size: 13px; font-weight: 600; color: var(--accent); white-space: nowrap; }
 .url-card .more:hover { color: var(--accent-strong); }
 .url-text { margin: 4px 0 0; font-size: 11px; color: var(--muted-2); word-break: break-all; }
 
