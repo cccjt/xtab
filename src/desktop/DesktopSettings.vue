@@ -138,6 +138,12 @@ function keydown(event: KeyboardEvent) {
     first?.focus()
   }
 }
+/** 点击遮罩空白处关闭设置；按下位置在弹窗内（含拖选文本）时不触发。 */
+function backdrop(event: PointerEvent) {
+  if (event.button !== 0 || !(event.target instanceof Node)) return
+  if (dialog.value?.contains(event.target)) return
+  emit('close')
+}
 onMounted(() => {
   previousFocus = document.activeElement as HTMLElement
   dialog.value?.focus()
@@ -149,12 +155,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <!-- 保留原版遮罩、header/body 和侧边标签 DOM；仅右上角 X 关闭。 -->
+  <!-- 保留原版遮罩、header/body 和侧边标签 DOM；右上角 X 或点击遮罩关闭。 -->
   <div
     class="el-overlay setting-modal xtab-settings-modal el-modal-dialog"
     style="z-index: 2003"
     @keydown="keydown"
-    @pointerdown.stop
+    @pointerdown.stop="backdrop"
     @contextmenu.stop
     @wheel.stop
   >
