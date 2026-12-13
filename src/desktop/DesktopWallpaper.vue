@@ -2,6 +2,8 @@
 import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { resolvePickerWallpaper } from './wallpaper-local'
 import { isRemoteMedia } from '../media-assets'
+import { officialPreviewId, resolveWallpaperPreview } from './wallpaper-preview'
+import { assetPath } from './layout'
 import {
   preloadDesktopWallpaper,
   wallpaperColors,
@@ -11,7 +13,7 @@ import {
   type WallpaperSwitchEnd,
 } from './wallpaper-lifecycle'
 
-const props = defineProps<{ source: string; type: number; thumb: string; blur: number; mask: number }>()
+const props = defineProps<{ source: string; type: number; thumb: string; blur: number; mask: number; owner?: string }>()
 const emit = defineEmits<{
   colors: [colors: WallpaperColors]
   applied: [wallpaper: RenderedWallpaper]
@@ -25,6 +27,15 @@ let background: HTMLDivElement | undefined
 let generation = 0
 let pending: { controller: AbortController; wallpaper: RenderedWallpaper; switching: boolean } | undefined
 let previous: RenderedWallpaper | null = null
+let appliedMedia: RenderedWallpaper | undefined
+let refreshAfterPending = false
+
+/** 解析实际显示地址，版本通知只比较本地结果，不先取消正在完成的首帧。 */
+function resolveWallpaper(wallpaper: RenderedWallpaper) {
+  return officialPreviewId(wallpaper.src)
+    ? resolveWallpaperPreview(wallpaper, false, undefined, props.owner)
+    : resolvePickerWallpaper(wallpaper, props.owner)
+}
 
 /** 原版事件由自有窗口发布，同时以 Vue 事件通知宿主；组件不修改业务快照。 */
 function endSwitch(wallpaper: RenderedWallpaper, status: WallpaperSwitchEnd['status']) {
@@ -69,8 +80,30 @@ function applyWallpaper(wallpaper: RenderedWallpaper) {
 }
 
 /** OPFS 解析和预加载都受代次约束；失败保留上一张，只把恢复请求交给宿主。 */
-async function renderWallpaper() {
+async function renderWallpaper(onlyIfChanged = false) {
   if (!host || !background) return
+  const wallpaper = { src: props.source, type: props.type, thumb: props.thumb }
+  let prepared: { src: string; thumb: string; type?: number } | undefined
+  if (onlyIfChanged) {
+    // 当前媒体先完成；合并这期间的通知，避免图标下载接连取消壁纸解码。
+    if (pending) {
+      refreshAfterPending = true
+      return
+    }
+    const checking = generation
+    try {
+      prepared = await resolveWallpaper(wallpaper)
+    } catch {
+      return
+    }
+    if (checking !== generation || !host) return
+    if (
+      appliedMedia?.src === prepared.src &&
+      appliedMedia.thumb === prepared.thumb &&
+      appliedMedia.type === (prepared.type ?? wallpaper.type)
+    )
+      return
+  }
   // 原版构造函数直接挂初始壁纸，只有后续 an 调用才启动切换动画。
   const initial = generation === 0
   const current = ++generation
@@ -80,7 +113,6 @@ async function renderWallpaper() {
     pending = undefined
   }
   background.classList.remove('change')
-  const wallpaper = { src: props.source, type: props.type, thumb: props.thumb }
   const controller = new AbortController()
   if (wallpaper.type !== 3) {
     pending = { controller, wallpaper, switching: !initial }
@@ -91,16 +123,18 @@ async function renderWallpaper() {
     }
   }
   try {
-    const media = await resolvePickerWallpaper(wallpaper)
+    const media = prepared || (await resolveWallpaper(wallpaper))
+    const mediaType = 'type' in media ? Number(media.type) || wallpaper.type : wallpaper.type
     if (current !== generation) return
     await preloadDesktopWallpaper({ ...wallpaper, ...media }, controller.signal)
     if (current !== generation) return
     applyWallpaper({ ...wallpaper, ...media })
+    appliedMedia = { ...wallpaper, ...media }
     previous = { ...wallpaper }
     // 首次普通壁纸保留已保存颜色；OPFS 首次解析与后续切换才执行取色分支。
     // 原版视频只有独立封面时更新配色；无封面保留上一组颜色。
-    if ((!initial || wallpaper.src.startsWith('opfs:')) && (wallpaper.type !== 2 || (media.thumb && media.thumb !== media.src))) {
-      const colors = wallpaperColors(wallpaper.type)
+    if ((!initial || wallpaper.src.startsWith('opfs:')) && (mediaType !== 2 || (media.thumb && media.thumb !== media.src))) {
+      const colors = wallpaperColors(mediaType)
       document.body.style.setProperty('--img-bg', colors.bg)
       document.body.style.setProperty('--img-text', colors.text)
       emit('colors', colors)
@@ -120,6 +154,10 @@ async function renderWallpaper() {
     if (current === generation) {
       pending = undefined
       background?.classList.remove('change')
+      if (refreshAfterPending) {
+        refreshAfterPending = false
+        void renderWallpaper(true)
+      }
     }
   }
 }
@@ -137,8 +175,16 @@ function visibilityChanged() {
   else void video.play().catch(() => {})
 }
 /** 恢复联网后重试外置素材，已缓存内容不会重复下载。 */
-function retryRemoteWallpaper() {
-  if (isRemoteMedia(props.source)) void renderWallpaper()
+function retryRemoteWallpaper(event: Event) {
+  const source = (event as CustomEvent<{ source?: string }>).detail?.source
+  // 本地逻辑路径、旧根目录和扩展绝对地址都对应同一素材；外部URL保留完整查询身份。
+  const key = (value: string) => {
+    if (/^(chrome|moz)-extension:/.test(value)) value = new URL(value).pathname
+    const path = assetPath(value)
+    return path.startsWith('/media/') ? path.split(/[?#]/)[0] : path
+  }
+  if (source && key(source) !== key(props.source) && key(source) !== key(props.thumb)) return
+  if (isRemoteMedia(props.source) || props.source.startsWith('https://')) void renderWallpaper(true)
 }
 onMounted(() => {
   if (!customElements.get('xtab-wallpaper')) customElements.define('xtab-wallpaper', class extends HTMLElement {})
@@ -146,6 +192,8 @@ onMounted(() => {
   const shadow = host.attachShadow({ mode: 'open' })
   background = document.createElement('div')
   background.className = 'wallpaper'
+  // 内置首屏始终同步可见，缓存读取或弱网下载完成前也不会出现空白。
+  background.style.backgroundImage = 'url("/media/assets/startup-wallpaper.svg")'
   const style = document.createElement('style')
   style.textContent = `
     .wallpaper{position:absolute;left:0;top:0;right:0;bottom:0;transition:background .3s,transform .3s,height .3s;background-size:cover;background-position:50%;z-index:0}
@@ -165,8 +213,12 @@ onMounted(() => {
   })
   document.addEventListener('visibilitychange', visibilityChanged)
   window.addEventListener('online', retryRemoteWallpaper)
+  window.addEventListener('xtab:media-updated', retryRemoteWallpaper)
 })
-watch(() => [props.source, props.type, props.thumb], renderWallpaper)
+watch(
+  () => [props.source, props.type, props.thumb, props.owner],
+  () => void renderWallpaper(),
+)
 watch(() => [props.blur, props.mask], updateEffects)
 onBeforeUnmount(() => {
   generation++
@@ -177,6 +229,7 @@ onBeforeUnmount(() => {
   pending = undefined
   document.removeEventListener('visibilitychange', visibilityChanged)
   window.removeEventListener('online', retryRemoteWallpaper)
+  window.removeEventListener('xtab:media-updated', retryRemoteWallpaper)
   releaseVideo()
   host?.remove()
   host = undefined

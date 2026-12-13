@@ -1,5 +1,6 @@
 {
   "schema": 1,
+  "version": "da822be0f38ceeff079b5bb7437f5f28340d9ec386dd6acfd35120674aa72f27",
   "base": "https://xtab.ycwlsoft.com/.well-known/xtab-media/v2/",
   "assets": [
     {

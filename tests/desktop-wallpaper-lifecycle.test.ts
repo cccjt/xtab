@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRenderer, h, nextTick, reactive, ssrContextKey } from 'vue'
 import DesktopWallpaper from '../src/desktop/DesktopWallpaper.vue'
 import { resolvePickerWallpaper } from '../src/desktop/wallpaper-local'
+import * as wallpaperPreview from '../src/desktop/wallpaper-preview'
 
 // 壁纸没有可见 Vue 模板；测试只执行真实 setup/生命周期，避免 SSR 编译模板警告。
 DesktopWallpaper.render = () => null
@@ -86,6 +87,7 @@ const cleanups: (() => void)[] = []
 afterEach(() => {
   cleanups.splice(0).forEach((dispose) => dispose())
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   vi.useRealTimers()
 })
 
@@ -172,6 +174,77 @@ async function mount(source = 'first.jpg', type = 1, thumb = '') {
 }
 
 describe('桌面壁纸真实生命周期', () => {
+  it.each([1, 2])('官方同ID媒体实际类型变为%s时，全局通知按解析类型比较而不重复应用', async (actualType) => {
+    const source = 'https://api.ycwlsoft.com/xtab/wallpapers/official/media/' + 'a'.repeat(32)
+    vi.spyOn(wallpaperPreview, 'resolveWallpaperPreview').mockResolvedValue({ src: 'blob:actual-media', thumb: '', type: actualType })
+    const view = await mount(source, actualType === 1 ? 2 : 1)
+    await view.finish('blob:actual-media', actualType === 2 ? 'loadeddata' : 'load')
+    expect(view.background.querySelector('video') !== null).toBe(actualType === 2)
+    for (let i = 0; i < 3; i++) {
+      window.dispatchEvent(new Event('xtab:media-updated'))
+      await flush()
+    }
+    expect(view.probe('blob:actual-media')).toBeUndefined()
+    expect(view.events.applied).toHaveBeenCalledOnce()
+    expect(view.events.start).not.toHaveBeenCalled()
+  })
+  it('无关图标通知不取消正在加载的壁纸，全局通知合并到加载完成后', async () => {
+    const source = 'https://example.com/wall.jpg'
+    const view = await mount(source)
+    const probe = view.probe(source)!
+    for (let i = 0; i < 5; i++) {
+      window.dispatchEvent(new CustomEvent('xtab:media-updated', { detail: { source: '/media/catalog/' + i + '.svg' } }))
+      window.dispatchEvent(new Event('xtab:media-updated'))
+    }
+    await flush()
+    expect(view.probe(source)).toBe(probe)
+    expect(probe.src).toBe(source)
+    expect(view.events.start).not.toHaveBeenCalled()
+    await view.finish(source)
+    expect(view.events.applied).toHaveBeenCalledOnce()
+    expect(view.events.start).not.toHaveBeenCalled()
+    expect(view.probe(source)).toBeUndefined()
+  })
+  it('当前视频地址不变的全局版本通知不再次解码或播放，实际更新才切换', async () => {
+    const source = 'https://example.com/wall.mp4'
+    const view = await mount(source, 2)
+    await view.finish(source, 'loadeddata')
+    const video = view.background.querySelector('video')!
+    const plays = video.play.mock.calls.length
+    window.dispatchEvent(new Event('xtab:media-updated'))
+    await flush()
+    expect(view.probe(source)).toBeUndefined()
+    expect(video.play).toHaveBeenCalledTimes(plays)
+    expect(view.events.start).not.toHaveBeenCalled()
+    vi.mocked(resolvePickerWallpaper).mockResolvedValueOnce({ src: 'blob:updated-video', thumb: '' })
+    window.dispatchEvent(new CustomEvent('xtab:media-updated', { detail: { source } }))
+    await flush()
+    await view.finish('blob:updated-video', 'loadeddata')
+    expect(video.src).toBe('blob:updated-video')
+    expect(view.events.start).toHaveBeenCalledOnce()
+    expect(view.events.applied).toHaveBeenCalledTimes(2)
+  })
+  it.each(['/xtab/offline/42ed4e6abd053fb5.jpg', 'chrome-extension://example/media/offline/42ed4e6abd053fb5.jpg'])(
+    '规范素材通知匹配旧路径与扩展绝对地址：%s',
+    async (source) => {
+      vi.stubGlobal('location', { protocol: 'chrome-extension:', host: 'example' })
+      const view = await mount(source)
+      await view.finish(source)
+      vi.mocked(resolvePickerWallpaper).mockResolvedValueOnce({ src: 'blob:new-media', thumb: '' })
+      window.dispatchEvent(new CustomEvent('xtab:media-updated', { detail: { source: '/media/offline/42ed4e6abd053fb5.jpg' } }))
+      await flush()
+      await view.finish('blob:new-media')
+      expect(view.background.style.cssText).toContain('blob:new-media')
+      expect(view.events.applied).toHaveBeenCalledTimes(2)
+    },
+  )
+  it('首次网络媒体未完成时立即显示内置背景，失败后仍保留背景', async () => {
+    const view = await mount('https://example.com/slow.jpg')
+    expect(view.background.style.backgroundImage).toContain('/media/assets/startup-wallpaper.svg')
+    await view.finish('https://example.com/slow.jpg', 'error')
+    expect(view.background.style.backgroundImage).toContain('/media/assets/startup-wallpaper.svg')
+    expect(view.events.applied).not.toHaveBeenCalled()
+  })
   it('首次普通壁纸预加载成功后确认应用，保留已有配色且不触发切换动画事件', async () => {
     const view = await mount()
     expect(view.background.style.cssText).not.toContain('first.jpg')

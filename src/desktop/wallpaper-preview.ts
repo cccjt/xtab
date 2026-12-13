@@ -1,6 +1,7 @@
 import { wallpaperService } from '../wallpaper-service'
 import { assetPath } from './layout'
 import { resolvePickerWallpaper } from './wallpaper-local'
+import { hasCachedRemoteMedia, resolvedRemoteMediaMime } from '../remote-media-cache'
 
 export interface WallpaperPreview {
   src: string
@@ -30,19 +31,43 @@ export async function resolveWallpaperPreview(
   wallpaper: Wallpaper,
   forceRenew = false,
   request: typeof wallpaperService = wallpaperService,
+  owner?: string,
 ): Promise<WallpaperPreview> {
-  let { src, thumb } = await resolvePickerWallpaper(wallpaper)
+  let src = mediaPath(String(wallpaper.src || '')),
+    thumb = mediaPath(String(wallpaper.thumb || ''))
   let type = Number(wallpaper.type) || 1
   const id = officialPreviewId(src)
   const expires = id ? Number(new URL(src, 'https://api.ycwlsoft.com').searchParams.get('e')) : 0
-  if (id && (forceRenew || !expires || expires * 1000 <= Date.now() + 60000)) {
+  const cached = id && (await hasCachedRemoteMedia(src, owner))
+  let renewed = false
+  /** 类型跟随本次返回的Blob，后台版本更新不能让旧快照把视频当图片解码。 */
+  const resolve = async () => {
+    const original = src
+    const media = await resolvePickerWallpaper({ src, thumb }, owner)
+    const mime = await resolvedRemoteMediaMime(original, owner)
+    if (mime.startsWith('video/')) type = 2
+    else if (mime.startsWith('image/')) type = 1
+    src = media.src
+    thumb = media.thumb
+  }
+  const renew = async () => {
     const renewed = (await request({ action: 'officialResolve', id })) as { url?: string; thumb?: string; type?: number }
     if (!renewed?.url) throw Error('壁纸地址刷新失败')
     src = renewed.url
     thumb = renewed.thumb || ''
     type = Number(renewed.type) || type
   }
-  src = mediaPath(src)
-  thumb = mediaPath(thumb)
+  if (id && !cached && (forceRenew || !expires || expires * 1000 <= Date.now() + 60000)) {
+    await renew()
+    renewed = true
+  }
+  try {
+    await resolve()
+  } catch (error) {
+    // 缓存缺失且签名无效时只续期一次；下载失败仍交给调用者，不改用户快照。
+    if (!id || renewed || cached) throw error
+    await renew()
+    await resolve()
+  }
   return { src, thumb: previewPoster(src, thumb, type), type }
 }

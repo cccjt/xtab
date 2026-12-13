@@ -20,6 +20,60 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def write_verified(sftp, target, data, owner, replace=False):
+    """临时文件回读校验后原子落盘；历史版本只允许内容一致的重复发布。"""
+    if not replace:
+        try:
+            with sftp.open(target, 'rb') as source:
+                if source.read() != data:
+                    raise ValueError('同名内容地址已有不同内容，拒绝覆盖')
+            return
+        except FileNotFoundError:
+            pass
+    temporary = target + '.part-' + uuid.uuid4().hex
+    with sftp.open(temporary, 'wb') as output:
+        output.write(data)
+    with sftp.open(temporary, 'rb') as source:
+        if source.read() != data:
+            raise ValueError('服务端临时文件摘要不符')
+    sftp.chmod(temporary, 0o644)
+    sftp.chown(temporary, owner.st_uid, owner.st_gid)
+    if replace:
+        sftp.posix_rename(temporary, target)
+    else:
+        sftp.rename(temporary, target)
+    with sftp.open(target, 'rb') as source:
+        if source.read() != data:
+            raise ValueError('服务端最终文件校验不符')
+
+
+def verify_json(base, name, expected):
+    """通过公开 HTTPS 入口核验发布索引与通知标记，不以 SFTP 成功代替可访问性。"""
+    request = urllib.request.Request(base + name, headers={'Cache-Control': 'no-cache'})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        actual = response.read(len(expected) + 1)
+        mime = response.headers.get_content_type()
+    if actual != expected or mime != 'application/json':
+        raise ValueError('HTTPS 发布元数据校验失败：' + name)
+
+
+def publish_metadata(sftp, owner, manifest_bytes, version_bytes, verify):
+    """素材验证完成后发布不可变版本索引；最后切换通知文件，防止客户端看到未就绪版本。"""
+    manifest = json.loads(manifest_bytes)
+    version = manifest.get('version', '')
+    expected = digest(json.dumps(manifest['assets'], ensure_ascii=False, separators=(',', ':')).encode('utf-8'))
+    if not re.fullmatch(r'[a-f0-9]{64}', version) or version != expected or json.loads(version_bytes) != {'version': version}:
+        raise ValueError('素材版本或通知标记与清单不一致')
+    name = 'manifest-' + version + '.json'
+    write_verified(sftp, REMOTE + '/' + name, manifest_bytes, owner)
+    verify(name, manifest_bytes)
+    write_verified(sftp, REMOTE + '/manifest.json', manifest_bytes, owner, replace=True)
+    verify('manifest.json', manifest_bytes)
+    write_verified(sftp, REMOTE + '/version.json', version_bytes, owner, replace=True)
+    verify('version.json', version_bytes)
+    return name
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--config', required=True, help='既有部署配置路径，内容不打印')
@@ -30,6 +84,7 @@ def main():
     directory = ROOT / 'artifacts/media-release'
     manifest_bytes = (directory / 'manifest.json').read_bytes()
     manifest = json.loads(manifest_bytes)
+    version_bytes = (directory / 'version.json').read_bytes()
     if manifest['base'] != 'https://xtab.ycwlsoft.com/.well-known/xtab-media/v2/':
         raise ValueError('资源基址无效')
     files = {}
@@ -41,8 +96,19 @@ def main():
         if len(data) != item['size'] or digest(data) != item['sha256']:
             raise ValueError('本地素材与清单不一致')
         files[name] = data
-    manifest_name = 'manifest-' + digest(manifest_bytes) + '.json'
-    files[manifest_name] = manifest_bytes
+
+    def verify(item):
+        """从用户实际使用的 HTTPS 入口复查，不能仅依赖 SFTP 成功。"""
+        with urllib.request.urlopen(manifest['base'] + item['url'], timeout=30) as response:
+            data = response.read(item['size'] + 1)
+            mime = response.headers.get_content_type()
+        accepted = {item['type']}
+        if item['type'] == 'image/x-icon':
+            accepted.add('image/vnd.microsoft.icon')
+        if len(data) != item['size'] or digest(data) != item['sha256'] or mime not in accepted:
+            raise ValueError('HTTPS 内容/类型校验失败：' + item['path'] + ' ' + mime)
+        return {'path': item['path'], 'url': manifest['base'] + item['url'], 'size': len(data), 'sha256': item['sha256'], 'type': mime}
+
     ssh = paramiko.SSHClient()
     ssh.load_system_host_keys()
     ssh.load_host_keys(str(Path.home() / '.ssh/known_hosts'))
@@ -78,31 +144,9 @@ def main():
                     if sftp.normalize(current) != current:
                         raise ValueError('分类目录不能是符号链接')
             for index, (name, data) in enumerate(files.items(), 1):
-                target = posixpath.join(REMOTE, name)
-                try:
-                    with sftp.open(target, 'rb') as f:
-                        existing = f.read()
-                    if digest(existing) != digest(data):
-                        raise ValueError('同名内容地址已有不同内容，拒绝覆盖')
-                except FileNotFoundError:
-                    temporary = target + '.part-' + uuid.uuid4().hex
-                    with sftp.open(temporary, 'wb') as f:
-                        f.write(data)
-                    with sftp.open(temporary, 'rb') as f:
-                        if digest(f.read()) != digest(data):
-                            raise ValueError('服务端临时文件摘要不符')
-                    sftp.rename(temporary, target)
-                    sftp.chmod(target, 0o644)
-                    sftp.chown(target, owner.st_uid, owner.st_gid)
+                write_verified(sftp, posixpath.join(REMOTE, name), data, owner)
                 if index % 25 == 0 or index == len(files):
                     print(f'uploaded_verified={index}/{len(files)}', flush=True)
-            # 发布索引是同目录原子替换；内容哈希历史清单同时保留。
-            index_temp = REMOTE + '/manifest.json.part-' + uuid.uuid4().hex
-            with sftp.open(index_temp, 'wb') as f:
-                f.write(manifest_bytes)
-            sftp.chmod(index_temp, 0o644)
-            sftp.chown(index_temp, owner.st_uid, owner.st_gid)
-            sftp.posix_rename(index_temp, REMOTE + '/manifest.json')
             # 仅把受保护的静态子目录映射到官方公开素材目录，不暴露其他官方文件。
             current = '/datas/wwwroot/xtab.ycwlsoft.com'
             if sftp.normalize(current) != current:
@@ -121,24 +165,17 @@ def main():
                     raise ValueError('虚拟目录已有其他目标，拒绝覆盖')
             except FileNotFoundError:
                 sftp.symlink(REMOTE, VIRTUAL)
+            # 发布通知之前完成实际素材的 HTTPS 核验；失败时原通知保持不变。
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                checked = list(pool.map(verify, manifest['assets']))
+            manifest_name = publish_metadata(
+                sftp, owner, manifest_bytes, version_bytes,
+                lambda name, data: verify_json(manifest['base'], name, data),
+            )
     finally:
         ssh.close()
 
-    def verify(item):
-        """从用户实际使用的 HTTPS 入口复查，不能仅依赖 SFTP 成功。"""
-        with urllib.request.urlopen(manifest['base'] + item['url'], timeout=30) as response:
-            data = response.read(item['size'] + 1)
-            mime = response.headers.get_content_type()
-        accepted = {item['type']}
-        if item['type'] == 'image/x-icon':
-            accepted.add('image/vnd.microsoft.icon')
-        if len(data) != item['size'] or digest(data) != item['sha256'] or mime not in accepted:
-            raise ValueError('HTTPS 内容/类型校验失败：' + item['path'] + ' ' + mime)
-        return {'path': item['path'], 'url': manifest['base'] + item['url'], 'size': len(data), 'sha256': item['sha256'], 'type': mime}
-
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        checked = list(pool.map(verify, manifest['assets']))
-    receipt = {'base': manifest['base'], 'directory': REMOTE, 'virtualDirectory': VIRTUAL, 'manifest': manifest_name, 'verified': checked}
+    receipt = {'base': manifest['base'], 'directory': REMOTE, 'virtualDirectory': VIRTUAL, 'manifest': manifest_name, 'version': manifest['version'], 'versionMarker': 'version.json', 'metadataVerified': True, 'verified': checked}
     (directory / 'upload-verified.json').write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
     print(f'https_verified={len(checked)}', flush=True)
 

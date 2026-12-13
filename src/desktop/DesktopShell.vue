@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
 import type { Desktop, Json } from '../native-model'
 import type { CatalogItem } from '../init-config'
 import { groupGlyph } from './group-icons'
@@ -87,6 +87,11 @@ const emit = defineEmits<{
   shareConsumed: []
   editing: [value: boolean]
 }>()
+// 图标和壁纸共用账号分区，跨账号私有媒体不能复用本地对象地址。
+provide(
+  'xtab-media-owner',
+  computed(() => props.namespace || 'guest'),
+)
 const settingsOpen = ref(false),
   settingsTab = ref('account'),
   wallpaperOpen = ref(false),
@@ -319,6 +324,11 @@ function wallpaperSwitchEnded(event: WallpaperSwitchEnd) {
 /** 失败恢复经过最新快照合并；换设备、导入或用户再选图会取消旧恢复任务。 */
 function wallpaperFailed(failure: WallpaperFailure) {
   if (props.blocked) return
+  // 网络暂不可用保留用户选择；组件已显示旧画面/内置背景，联网后再试。
+  if (failure.wallpaper.src.startsWith('https://')) {
+    showDesktopMessage('壁纸暂时无法加载，已保留当前设置', 'warning')
+    return
+  }
   showDesktopMessage(failure.local ? '本地壁纸已失效，正在恢复壁纸' : '壁纸切换失败，正在恢复壁纸', 'warning')
   void wallpaperRecovery.failed(failure)
 }
@@ -1445,6 +1455,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
   <DesktopWallpaper
     v-if="wallpaper"
     :key="namespace"
+    :owner="namespace || 'guest'"
     :source="wallpaper"
     :type="Number((local.baseConfig.wallpaper as Record<string, Json>)?.type ?? 1)"
     :thumb="assetPath(String((local.baseConfig.wallpaper as Record<string, Json>)?.thumb || ''))"

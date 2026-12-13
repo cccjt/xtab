@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type ObjectDirective } from 'vue'
 import { createDesktop, type Desktop, type Json } from '../native-model'
 import { listLocalWallpapers, saveLocalWallpaper, removeLocalWallpaper, LOCAL_WALLPAPER_LIMIT } from './wallpaper-local'
 import WallpaperIcon from './wallpaper-icon.vue'
@@ -7,6 +7,8 @@ import WallpaperConfirm from './wallpaper-confirm.vue'
 import { wallpaperGradients } from './wallpaper-gradients'
 import { clockConfig, clockParts, lunarText, searchConfig } from './layout'
 import { SettingsColor, SettingsSlider } from './settings-controls'
+import { useMediaImages } from './media-images'
+import { resolveWallpaperPreview } from './wallpaper-preview'
 import {
   applyDesktopWallpaper,
   defaultWallpaperPickerService,
@@ -95,6 +97,55 @@ const cards = computed<WallpaperItem[]>(() =>
 )
 const previewItems = computed(() => (category.value === 'bing' && bingToday.value ? [bingToday.value, ...cards.value] : cards.value))
 const currentPreview = computed(() => previewItems.value[preview.value])
+const visibleMedia = ref<string[]>([])
+const previewMedia = ref({ src: '', thumb: '', type: 1 })
+let previewGeneration = 0
+const mediaObservers = new WeakMap<Element, IntersectionObserver>()
+/** 卡片接近视口后仅加载封面；无封面视频只在主动预览或选择时下载。 */
+function observeMedia(element: Element, path: string) {
+  mediaObservers.get(element)?.disconnect()
+  if (!path) return
+  const load = () => {
+    if (!visibleMedia.value.includes(path)) visibleMedia.value = [...visibleMedia.value, path]
+    mediaObservers.get(element)?.disconnect()
+  }
+  if (typeof IntersectionObserver === 'undefined') {
+    load()
+    return
+  }
+  const observer = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) load()
+    },
+    { rootMargin: '150px' },
+  )
+  mediaObservers.set(element, observer)
+  observer.observe(element)
+}
+const vObserveMedia: ObjectDirective<Element, string> = {
+  mounted: (element, binding) => observeMedia(element, binding.value),
+  updated: (element, binding) => {
+    if (binding.value !== binding.oldValue) observeMedia(element, binding.value)
+  },
+  unmounted: (element) => mediaObservers.get(element)?.disconnect(),
+}
+/** 大预览解析本地文件和官方签名，显示地址始终与保存的选择分离。 */
+watch(currentPreview, async (item) => {
+  const generation = ++previewGeneration
+  previewMedia.value = { src: '', thumb: '', type: item?.type || 1 }
+  if (!item || item.type === 3) return
+  try {
+    const media = await resolveWallpaperPreview(
+      { ...item, src: item.localPath || item.src, thumb: item.localThumb || item.thumb },
+      false,
+      undefined,
+      namespace.value,
+    )
+    if (generation === previewGeneration) previewMedia.value = media
+  } catch (reason) {
+    if (generation === previewGeneration) error.value = reason instanceof Error ? reason.message : '壁纸加载失败'
+  }
+})
 const galleryMode = computed(() => ['mixed', 'commons', 'picsum'].includes(category.value))
 const now = ref(new Date())
 const clock = computed(() => clockParts(now.value, clockConfig(local.value).hour24, false))
@@ -105,6 +156,7 @@ const previewEngine = computed(
       searchConfig(local.value).active as 'baidu' | 'bing'
     ] || '/media/offline/cd26d57de65ec6a7.svg',
 )
+const cardMedia = useMediaImages(() => [...visibleMedia.value, previewEngine.value])
 let requestId = 0,
   timer: ReturnType<typeof setInterval> | undefined
 let alive = true
@@ -269,7 +321,16 @@ async function select(item: WallpaperItem) {
   applying.value = item.id
   error.value = ''
   try {
-    await preloadPickerWallpaper(item)
+    const media =
+      item.type === 3
+        ? item
+        : await resolveWallpaperPreview(
+            { ...item, src: item.localPath || item.src, thumb: item.localThumb || item.thumb },
+            false,
+            undefined,
+            namespace.value,
+          )
+    await preloadPickerWallpaper({ ...item, ...media })
     commit(applyDesktopWallpaper(local.value, item))
     preview.value = -1
   } catch (reason) {
@@ -431,6 +492,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   alive = false
+  previewGeneration++
   requestId++
   document.removeEventListener('keydown', keydown)
   clearInterval(timer)
@@ -552,13 +614,20 @@ onBeforeUnmount(() => {
                                 title="预览"
                                 data-xtab-wallpaper-card
                                 @click.stop="openPreview(index)"
-                                ><i class="el-icon" style="font-size: 16px" data-xtab-wallpaper-card><WallpaperIcon name="eye" data-xtab-wallpaper-card /></i
+                                ><i class="el-icon" style="font-size: 16px" data-xtab-wallpaper-card
+                                  ><WallpaperIcon name="eye" data-xtab-wallpaper-card /></i
                               ></i>
                               <span data-xtab-wallpaper-card />
-                              <div class="el-image" :style="{ background: item.src }" data-xtab-wallpaper-card @click.stop="openPreview(index)" />
+                              <div
+                                class="el-image"
+                                :style="{ background: item.src }"
+                                data-xtab-wallpaper-card
+                                @click.stop="openPreview(index)"
+                              />
                               <div class="d-image-select" title="设为壁纸" data-xtab-wallpaper-card @click.stop="select(item)"
                                 ><button class="d-image-select-btn d-flex-center" data-xtab-wallpaper-card :disabled="!!applying"
-                                  ><i class="d-icon f20" data-xtab-wallpaper-card><WallpaperIcon name="check" data-xtab-wallpaper-card /></i></button
+                                  ><i class="d-icon f20" data-xtab-wallpaper-card
+                                    ><WallpaperIcon name="check" data-xtab-wallpaper-card /></i></button
                               ></div>
                             </div>
                           </ul>
@@ -591,7 +660,9 @@ onBeforeUnmount(() => {
                       @click="sortOfficial('updateTime')"
                       >最新</span
                     >
-                    <span data-xtab-wallpaper-sort :class="{ active: officialSort === 'useTotal' }" @click="sortOfficial('useTotal')">最热</span>
+                    <span data-xtab-wallpaper-sort :class="{ active: officialSort === 'useTotal' }" @click="sortOfficial('useTotal')"
+                      >最热</span
+                    >
                     <span
                       v-if="officialAdmin"
                       style="float: right; cursor: pointer; color: var(--primary-color)"
@@ -645,7 +716,9 @@ onBeforeUnmount(() => {
                         @click="chooseFilter(filter.id)"
                         >{{ filter.name }}</li
                       ></ul
-                    ><button class="wall-random" :class="{ active: random }" data-xtab-wallpaper-categories @click="toggleRandom">随机</button></div
+                    ><button class="wall-random" :class="{ active: random }" data-xtab-wallpaper-categories @click="toggleRandom"
+                      >随机</button
+                    ></div
                   >
                   <div
                     :class="galleryMode ? 'picsum-gallery-grid' : 'wallScroll d-paper-warp d-scrollbar'"
@@ -660,12 +733,21 @@ onBeforeUnmount(() => {
                           data-xtab-bing
                           style="--62e27e96: 120px; --01865710: 100%; max-width: 198px"
                         >
-                          <i title="预览" class="paper-down flex items-center justify-center" data-xtab-wallpaper-card @click.stop="preview = 0"
+                          <i
+                            title="预览"
+                            class="paper-down flex items-center justify-center"
+                            data-xtab-wallpaper-card
+                            @click.stop="preview = 0"
                             ><WallpaperIcon name="eye" :size="16" /></i
                           ><span data-xtab-wallpaper-card />
                           <div class="d-figure-preview" data-xtab-wallpaper-card @click.stop="preview = 0"
                             ><div class="el-image"
-                              ><img class="el-image__inner" :src="bingToday.thumb" :alt="bingToday.name" style="object-fit: cover" /></div
+                              ><img
+                                v-observe-media="bingToday.thumb"
+                                class="el-image__inner"
+                                :src="cardMedia[bingToday.thumb] || '/media/assets/startup-wallpaper.svg'"
+                                :alt="bingToday.name"
+                                style="object-fit: cover" /></div
                           ></div>
                           <div class="d-image-select" title="设为壁纸" data-xtab-wallpaper-card @click.stop="select(bingToday)"
                             ><button class="d-image-select-btn d-flex-center" data-xtab-wallpaper-card :disabled="!!applying"
@@ -703,7 +785,11 @@ onBeforeUnmount(() => {
                         :class="galleryMode ? 'picsum-gallery-item' : category === 'video' ? 'official-cell' : 'local-media-card'"
                         :style="category === 'video' ? { position: 'relative' } : undefined"
                       >
-                        <div class="d-figure cursor-pointer d-paper-image" data-xtab-wallpaper-card style="--62e27e96: 120px; --01865710: 100%">
+                        <div
+                          class="d-figure cursor-pointer d-paper-image"
+                          data-xtab-wallpaper-card
+                          style="--62e27e96: 120px; --01865710: 100%"
+                        >
                           <i
                             title="预览"
                             class="paper-down flex items-center justify-center"
@@ -719,15 +805,17 @@ onBeforeUnmount(() => {
                             @click.stop="openPreview(index)"
                           />
                           <div v-else class="d-figure-preview" data-xtab-wallpaper-card @click.stop="openPreview(index)"
-                            ><video
-                              v-if="item.type === 2 && item.src === item.thumb"
-                              :src="item.src"
-                              muted
-                              playsinline
-                              preload="metadata" /><div v-else class="el-image"
+                            ><div v-if="item.type === 2 && (!item.thumb || item.src === item.thumb)" class="el-image"
                               ><img
                                 class="el-image__inner"
-                                :src="item.thumb"
+                                src="/media/assets/startup-wallpaper.svg"
+                                :alt="item.name + '，点击预览视频'"
+                                style="object-fit: cover" /></div
+                            ><div v-else class="el-image"
+                              ><img
+                                class="el-image__inner"
+                                v-observe-media="item.thumb"
+                                :src="cardMedia[item.thumb] || '/media/assets/startup-wallpaper.svg'"
                                 :alt="item.name"
                                 loading="lazy"
                                 style="object-fit: cover" /></div
@@ -854,21 +942,26 @@ onBeforeUnmount(() => {
         ><button class="el-dialog__headerbtn" title="关闭" @click="preview = -1"><WallpaperIcon name="close" /></button></header
       ><div class="el-dialog__body"
         ><div v-if="currentPreview.type === 3" class="wallpaper-preview-media" :style="{ background: currentPreview.src }" /><video
-          v-else-if="currentPreview.type === 2"
+          v-else-if="previewMedia.type === 2"
           class="wallpaper-preview-media"
-          :src="currentPreview.src"
-          :poster="currentPreview.thumb !== currentPreview.src ? currentPreview.thumb : undefined"
+          :src="previewMedia.src || undefined"
+          :poster="previewMedia.thumb || '/media/assets/startup-wallpaper.svg'"
           autoplay
           loop
           muted
           playsinline
-        /><img v-else class="wallpaper-preview-media" :src="currentPreview.src" :alt="currentPreview.name" />
+        /><img
+          v-else
+          class="wallpaper-preview-media"
+          :src="previewMedia.src || '/media/assets/startup-wallpaper.svg'"
+          :alt="currentPreview.name"
+        />
         <button class="wallpaper-preview-left" title="上一个" @click="movePreview(-1)"><WallpaperIcon name="left" :size="28" /></button
         ><button class="wallpaper-preview-right" title="下一个" @click="movePreview(1)"><WallpaperIcon name="right" :size="28" /></button>
         <div class="d-wallpaper-preview-actions"
           ><a
-            v-if="currentPreview.type !== 2 && currentPreview.type !== 3"
-            :href="currentPreview.src"
+            v-if="previewMedia.type !== 2 && currentPreview.type !== 3"
+            :href="previewMedia.src || undefined"
             :download="currentPreview.name"
             target="_blank"
             rel="noopener"
@@ -895,7 +988,7 @@ onBeforeUnmount(() => {
               ><span v-if="lunar">{{ lunar }}</span></div
             ></div
           ><div class="d-wallpaper-desktop-preview__search"
-            ><img class="d-wallpaper-desktop-preview__engine" :src="previewEngine" alt="" /><span
+            ><img class="d-wallpaper-desktop-preview__engine" :src="cardMedia[previewEngine] || undefined" alt="" /><span
               class="d-wallpaper-desktop-preview__placeholder"
               >输入搜索内容</span
             ><i class="d-icon d-wallpaper-desktop-preview__submit"><WallpaperIcon name="search" :size="20" /></i></div

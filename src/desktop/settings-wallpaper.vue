@@ -1,12 +1,13 @@
 <script setup lang="ts">
 /* eslint-disable vue/no-mutating-props -- data 是主壳隔离草稿，仅由主壳发送变更快照。 */
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import { officialPreviewId, resolveWallpaperPreview } from './wallpaper-preview'
 import SettingsSelect from './settings-select.vue'
 import { SettingsSlider } from './settings-controls'
 import type { Json } from '../native-model'
 const props = defineProps<{ data: Record<string, Json>; categories?: { id: string; name: string }[] }>()
 const emit = defineEmits<{ wallpaper: [] }>()
+const mediaOwner = inject('xtab-media-owner', ref('guest'))
 const preview = ref('')
 const mediaSource = ref('')
 const mediaType = ref(Number(props.data.type) || 1)
@@ -24,7 +25,7 @@ async function loadPreview(forceRenew = false) {
   previewError.value = ''
   mediaType.value = Number(props.data.type) || 1
   try {
-    const media = await resolveWallpaperPreview(props.data, forceRenew)
+    const media = await resolveWallpaperPreview(props.data, forceRenew, undefined, mediaOwner.value)
     if (sequence === previewSequence) {
       mediaSource.value = media.src
       preview.value = media.thumb
@@ -93,7 +94,7 @@ function setTime(value: string | number) {
 async function download() {
   const sequence = previewSequence
   try {
-    const media = await resolveWallpaperPreview(props.data, !!officialPreviewId(String(props.data.src || '')))
+    const media = await resolveWallpaperPreview(props.data, !!officialPreviewId(String(props.data.src || '')), undefined, mediaOwner.value)
     if (sequence !== previewSequence || !media.src) return
     const link = document.createElement('a')
     link.href = media.src

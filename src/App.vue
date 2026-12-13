@@ -361,7 +361,8 @@ async function refresh() {
     initialState = state.value,
     initialSnapshot = lastSnapshot
   try {
-    const next = await request({ type: 'load' })
+    // 存储通知和视图轮询只读取本地；联网由启动/自动同步的共享窗口统一安排。
+    const next = await request({ type: 'load', localOnly: true })
     showAuthNotice(next)
     if (
       !state.value ||
@@ -581,9 +582,9 @@ function onRuntimeMessage(
 function startRefreshPolling(): () => void {
   let timer: ReturnType<typeof setInterval> | undefined
   let lastSync = 0
-  // 网页没有后台 alarm；可见时复用现有同步入口，每分钟检查会话并同步数据。
+  // 可见页面每分钟唤醒共享调度，访客仅补取缺失配置；有账号时按五分钟窗口同步。
   const tick = async () => {
-    if (!isExtension && Date.now() - lastSync >= 60000) {
+    if (Date.now() - lastSync >= 60000) {
       lastSync = Date.now()
       await reconnect()
     }

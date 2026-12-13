@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { deflateRawSync } from 'node:zlib'
 import { buildAssetManifest, publishedMediaFiles } from './asset-externalization.mjs'
+import { assertOfflinePackage } from './offline-package-guard.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DEFAULT_DIST = path.join(ROOT, 'dist')
@@ -134,6 +135,7 @@ export function createBrowserPackages(distDir = DEFAULT_DIST, outDir = DEFAULT_O
   const files = listFiles(distDir)
     .filter((file) => !externalized.has(file) && !unused.has(file))
     .sort((a, b) => (a === 'manifest.json' ? -1 : b === 'manifest.json' ? 1 : a.localeCompare(b)))
+  assertOfflinePackage(distDir, files, manifest, externalized)
   mkdirSync(outDir, { recursive: true })
   const targets = [
     { label: 'chromium', name: `xtab-${manifest.version}-chromium-mv3.zip`, patch: chromiumManifest, extra: [] },

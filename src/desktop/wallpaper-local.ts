@@ -1,5 +1,6 @@
 import type { WallpaperItem } from './wallpaper-picker'
 import { resolveMediaAsset } from '../media-assets'
+import { resolveRemoteMedia } from '../remote-media-cache'
 
 export const LOCAL_WALLPAPER_LIMIT = 7
 interface LocalMeta {
@@ -191,11 +192,31 @@ export function removeLocalWallpaper(namespace: string, id: string): Promise<voi
 }
 
 /** 渲染时解析稳定地址；外置素材失败使用内置背景，不改写用户的壁纸配置。 */
-export async function resolvePickerWallpaper(wallpaper: { src?: unknown; thumb?: unknown }): Promise<{ src: string; thumb: string }> {
+export async function resolvePickerWallpaper(
+  wallpaper: { src?: unknown; thumb?: unknown },
+  owner?: string,
+): Promise<{ src: string; thumb: string }> {
   const src = String(wallpaper.src || ''),
     thumb = String(wallpaper.thumb || '')
   if (!src.startsWith('opfs:')) {
-    const [resolved, preview] = await Promise.all([resolveMediaAsset(src), resolveMediaAsset(thumb)])
+    // 网页跨域图片可能只能直接展示；扩展下载失败必须抛给宿主保留画面/续期。
+    const resolve = async (input: string) => {
+      if (!input.startsWith('https://') || typeof window === 'undefined') return resolveMediaAsset(input)
+      try {
+        return await resolveRemoteMedia(input, owner)
+      } catch (error) {
+        if (
+          typeof location !== 'undefined' &&
+          /^https?:$/.test(location.protocol) &&
+          !/^https:\/\/api\.ycwlsoft\.com\/xtab\/wallpapers\/official\//.test(input)
+        )
+          return input
+        throw error
+      }
+    }
+    const resolved = await resolve(src)
+    // 封面失败不应挡住已缓存的主媒体，更不能让视频把自身当作 poster。
+    const preview = thumb === src ? resolved : await resolve(thumb).catch(() => '')
     return { src: resolved || (src ? '/media/assets/startup-wallpaper.svg' : ''), thumb: preview }
   }
   const match = src.match(/^opfs:xtab-wallpaper-([^/]+)\/([^/?]+)(?:\?.*)?$/)

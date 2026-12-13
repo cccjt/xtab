@@ -31,8 +31,11 @@ export function prepareMediaRelease(publicDir, outputDir) {
       return { path: '/' + source, url, size: data.length, sha256, type: types[extension] }
     })
     .sort((a, b) => a.path.localeCompare(b.path))
-  const release = { schema: 1, base: 'https://xtab.ycwlsoft.com/.well-known/xtab-media/v2/', assets }
+  const version = createHash('sha256').update(JSON.stringify(assets)).digest('hex')
+  const release = { schema: 1, version, base: 'https://xtab.ycwlsoft.com/.well-known/xtab-media/v2/', assets }
   fs.writeFileSync(path.join(outputDir, 'manifest.json'), JSON.stringify(release, null, 2) + '\n')
+  // 后端 init 仅读此小文件；发布时最后原子切换标记，确保索引与素材已经就绪。
+  fs.writeFileSync(path.join(outputDir, 'version.json'), JSON.stringify({ version }) + '\n')
   return release
 }
 

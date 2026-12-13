@@ -192,45 +192,92 @@ describe('后台协调器', () => {
     const { dispatch } = await import('../src/coordinator')
     expect((await dispatch({ type: 'sync' })).document.cloudUpdateId).toBeUndefined()
   })
-  it('启动时自动接续同浏览器登录，首帧本地读取不等待网络', async () => {
+  it('访客反复启动和自动唤醒不探测浏览器 Cookie 登录状态', async () => {
     fixtures.browserEnabled.mockReturnValue(true)
     fixtures.browserCheck.mockResolvedValue({ session: { token: 'shared', profile: { userId: '42' } }, revision: 'r1' })
     const { dispatch } = await import('../src/coordinator')
-    expect((await dispatch({ type: 'load', localOnly: true })).profile).toBeNull()
+    for (let i = 0; i < 3; i++) {
+      expect((await dispatch({ type: 'load', startup: true })).profile).toBeNull()
+      await dispatch({ type: 'sync', automatic: true })
+      await vi.advanceTimersByTimeAsync(60000)
+    }
     expect(fixtures.browserCheck).not.toHaveBeenCalled()
-    expect((await dispatch({ type: 'load', startup: true })).key).toBe('user:42')
-    expect(fixtures.store.get('session')).toMatchObject({ token: 'shared' })
-    await dispatch({ type: 'load' })
-    expect(fixtures.browserCheck).toHaveBeenCalledTimes(1)
+    expect(fixtures.api).not.toHaveBeenCalled()
   })
-  it('自动同步发现同浏览器已退出时停止上传，保留本机内容并只记录一次提示', async () => {
+  it('五分钟同步遇到401才退出，保留本机编辑且提示仅生成一次', async () => {
     session()
+    fixtures.browserEnabled.mockReturnValue(true)
+    const { ApiError } = await import('../src/auth')
+    fixtures.api.mockResolvedValueOnce({ revision: 0, schemaVersion: 2, snapshot: null }).mockRejectedValue(new ApiError('未登录', 401))
+    const { dispatch } = await import('../src/coordinator')
+    await dispatch({ type: 'sync', automatic: true })
+    await vi.advanceTimersByTimeAsync(60000)
+    expect((await dispatch({ type: 'sync', automatic: true })).profile?.userId).toBe('42')
+    expect(fixtures.api).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(240000)
+    const next = await dispatch({ type: 'sync', automatic: true })
+    expect(next.profile).toBeNull()
+    expect(fixtures.store.get('session')).toBeNull()
+    expect(next.document.authNotice?.message).toContain('已退出')
+    const id = next.document.authNotice!.id
+    expect((await dispatch({ type: 'sync', automatic: true })).document.authNotice?.id).toBe(id)
+    await dispatch({ type: 'dismissAuthNotice', noticeId: id })
+    await dispatch({ type: 'load', startup: true })
+    expect((await dispatch({ type: 'sync', automatic: true })).document.authNotice).toBeUndefined()
+    expect(fixtures.api).toHaveBeenCalledTimes(2)
+    expect(fixtures.browserCheck).not.toHaveBeenCalled()
+  })
+  it.each(['network', 'server'])('%s 同步异常不清空本地登录或弹退出提示', async (failure) => {
+    session()
+    const { ApiError } = await import('../src/auth')
+    fixtures.api.mockRejectedValue(failure === 'network' ? new TypeError('offline') : new ApiError('服务错误', 503))
+    const { dispatch } = await import('../src/coordinator')
+    const next = await dispatch({ type: 'sync', automatic: true, silent: true })
+    expect(next.key).toBe('user:42')
+    expect(next.document.authNotice).toBeUndefined()
+    expect(fixtures.store.get('session')).toMatchObject({ token: 'test-only' })
+    expect(fixtures.browserCheck).not.toHaveBeenCalled()
+  })
+  it.each(['42', '84'])('旧请求迟到401不能注销已换为新令牌的账号 %s', async (userId) => {
+    session()
+    const { ApiError } = await import('../src/auth')
+    const replacement = { token: 'new-token', profile: { userId } }
+    let reject!: (reason: Error) => void
+    fixtures.api.mockImplementation(
+      () =>
+        new Promise((_resolve, fail) => {
+          reject = fail
+        }),
+    )
+    const { dispatch } = await import('../src/coordinator')
+    const pending = dispatch({ type: 'sync', automatic: true })
+    await vi.waitFor(() => expect(fixtures.api).toHaveBeenCalledTimes(1))
+    // 模拟请求在途时由另一上下文更新持久身份，旧响应不能清理它。
+    fixtures.store.set('session', replacement)
+    reject(new ApiError('旧令牌已失效', 401))
+    const result = await pending
+    expect(result.profile?.userId).toBe(userId)
+    expect(result.document.authNotice).toBeUndefined()
+    expect(fixtures.store.get('session')).toEqual(replacement)
+  })
+  it('便签同步401同样退出并保留脏编辑，不能继续上传桌面', async () => {
+    session()
+    const { ApiError } = await import('../src/auth')
     const snapshot = createDesktop()
     snapshot.navConfig[0].name = '尚未上传的编辑'
     fixtures.store.set('guest', { snapshot, version: 4, baseRevision: 1, dirty: true })
-    fixtures.browserEnabled.mockReturnValue(true)
-    fixtures.browserCheck.mockResolvedValue({ session: null, revision: 'out', reason: 'logout' })
+    fixtures.api.mockResolvedValue({ revision: 1, schemaVersion: 2, snapshot: createDesktop() })
+    fixtures.notesApi.mockRejectedValue(new ApiError('未登录', 401))
     const { dispatch } = await import('../src/coordinator')
-    const next = await dispatch({ type: 'sync', automatic: true })
-    expect(next.profile).toBeNull()
-    expect(next.document.snapshot).toEqual(snapshot)
-    expect(next.document.authNotice?.message).toContain('本浏览器')
-    expect(fixtures.api).not.toHaveBeenCalled()
-    const id = next.document.authNotice!.id
-    await dispatch({ type: 'dismissAuthNotice', noticeId: id })
-    await vi.advanceTimersByTimeAsync(61000)
-    expect((await dispatch({ type: 'load' })).document.authNotice).toBeUndefined()
+    const result = await dispatch({ type: 'sync', automatic: true })
+    expect(result.profile).toBeNull()
+    expect(result.document.snapshot).toEqual(snapshot)
+    expect(result.document.dirty).toBe(true)
+    expect(result.document.authNotice?.message).toContain('已退出')
+    expect(fixtures.api).toHaveBeenCalledTimes(1)
+    expect(fixtures.browserCheck).not.toHaveBeenCalled()
   })
-  it('浏览器状态网络异常不会清空本地登录或发出退出提示', async () => {
-    session()
-    fixtures.browserEnabled.mockReturnValue(true)
-    fixtures.browserCheck.mockRejectedValue(new TypeError('offline'))
-    const { dispatch } = await import('../src/coordinator')
-    const next = await dispatch({ type: 'load', startup: true })
-    expect(next.key).toBe('user:42')
-    expect(next.document.authNotice).toBeUndefined()
-  })
-  it('服务端确认原 token 仍有效时清除本机过期标记，允许后续重试同步', async () => {
+  it('旧版本过期标记不阻止用本地会话进行实际同步', async () => {
     session()
     fixtures.store.set('guest', {
       snapshot: createDesktop(),
@@ -240,12 +287,19 @@ describe('后台协调器', () => {
       authExpired: true,
       error: '登录已过期',
     })
-    fixtures.browserEnabled.mockReturnValue(true)
-    fixtures.browserCheck.mockResolvedValue({ session: fixtures.store.get('session'), revision: 'still-valid' })
+    fixtures.api.mockResolvedValue({ revision: 0, schemaVersion: 2, snapshot: null })
     const { dispatch } = await import('../src/coordinator')
-    const next = await dispatch({ type: 'load', startup: true })
+    // localOnly 快路径也必须只认本地会话，不能让账号面板误显示登录表单。
+    const firstFrame = await dispatch({ type: 'load', localOnly: true })
+    expect(firstFrame.profile?.userId).toBe('42')
+    expect(firstFrame.document.authExpired).toBeUndefined()
+    expect(firstFrame.document.error).toBeUndefined()
+    expect(fixtures.api).not.toHaveBeenCalled()
+    const next = await dispatch({ type: 'sync', automatic: true })
+    expect(next.profile?.userId).toBe('42')
     expect(next.document.authExpired).toBeUndefined()
     expect(next.document.error).toBeUndefined()
+    expect(fixtures.browserCheck).not.toHaveBeenCalled()
   })
   it('显式登录使用浏览器独立 token，退出不调用旧的通用注销入口', async () => {
     fixtures.browserEnabled.mockReturnValue(true)
@@ -265,9 +319,10 @@ describe('后台协调器', () => {
     edited.navConfig[0].name = 'A 的未上传内容'
     fixtures.store.set('guest', { snapshot: edited, version: 4, baseRevision: 2, dirty: true })
     fixtures.browserEnabled.mockReturnValue(true)
-    fixtures.browserCheck.mockResolvedValue({ session: { token: 'b', profile: { userId: '84' } }, revision: 'b' })
+    fixtures.login.mockResolvedValue({ token: 'b', profile: { userId: '84' } })
+    fixtures.api.mockResolvedValue({ revision: 0, schemaVersion: 2, snapshot: null })
     const { dispatch } = await import('../src/coordinator')
-    const b = await dispatch({ type: 'load' })
+    const b = await dispatch({ type: 'login' })
     expect(b.key).toBe('user:84')
     expect(b.document.snapshot.navConfig[0].name).not.toBe('A 的未上传内容')
     expect(b.document.dirty).toBe(false)
@@ -413,7 +468,7 @@ describe('后台协调器', () => {
     expect(resolved.document.snapshot.notes).toEqual(remoteNotes)
   })
 
-  it('同步失败保留待提交状态，下次启动补交', async () => {
+  it('同步失败保留待提交状态，重启后共享退避到期补交', async () => {
     session()
     fixtures.store.set('user:42', { snapshot: createDesktop(), version: 1, baseRevision: 1, dirty: true })
     fixtures.api.mockRejectedValueOnce(new TypeError('offline'))
@@ -426,6 +481,9 @@ describe('后台协调器', () => {
       .mockResolvedValueOnce({ revision: 2, schemaVersion: 2, snapshot: createDesktop() })
     await dispatch({ type: 'load', startup: true })
     await vi.advanceTimersByTimeAsync(3000)
+    expect(fixtures.api).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(27000)
+    await dispatch({ type: 'sync', automatic: true })
     await dispatch({ type: 'load' })
     expect((fixtures.store.get('guest') as { dirty: boolean }).dirty).toBe(false)
   })
@@ -833,7 +891,7 @@ describe('后台协调器', () => {
     await dispatch({ type: 'sync' })
     await dispatch({ type: 'sync' })
     expect(fixtures.api).toHaveBeenCalledTimes(1)
-    expect((await dispatch({ type: 'load' })).document.error).toContain('登录已过期')
+    expect((await dispatch({ type: 'load' })).document.authNotice?.message).toContain('已退出')
   })
   it('云端为空且本机未编辑时不上传默认配置，也不报错', async () => {
     session()
@@ -979,5 +1037,162 @@ describe('后台协调器', () => {
     expect(fixtures.api).toHaveBeenCalledTimes(3)
     expect(synced.document.baseRevision).toBe(1)
     expect(synced.document.dirty).toBe(false)
+  })
+})
+
+// 请求次数通过真实 dispatch 和持久存储验证，覆盖新标签与后台重启后的共享窗口。
+describe('启动共享请求窗口', () => {
+  it('访客配置失败后由自动唤醒补取，始终不请求云端桌面', async () => {
+    fixtures.store.delete('initConfig')
+    fixtures.api.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(initConfig())
+    const { dispatch } = await import('../src/coordinator')
+    await dispatch({ type: 'load', startup: true })
+    await vi.waitFor(() => expect(fixtures.store.get('requestWindow:config')).toMatchObject({ failures: 1 }))
+    await vi.advanceTimersByTimeAsync(60000)
+    await dispatch({ type: 'sync', automatic: true, silent: true })
+    await vi.waitFor(() => expect(fixtures.store.get('initConfig')).toBeDefined())
+    expect(fixtures.api.mock.calls.map((call) => call[0])).toEqual(['/xtab/config', '/xtab/config'])
+    expect(fixtures.notesApi).not.toHaveBeenCalled()
+  })
+  it('两个独立标签的协调器通过共享存储锁只发起一组自动同步请求', async () => {
+    session()
+    fixtures.api.mockResolvedValue({ revision: 0, schemaVersion: 2, snapshot: null })
+    let lock: Promise<unknown> = Promise.resolve()
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: (_name: string, operation: () => Promise<unknown>) => {
+          const next = lock.then(operation)
+          lock = next.catch(() => undefined)
+          return next
+        },
+      },
+    })
+    const first = await import('../src/coordinator')
+    vi.resetModules()
+    const second = await import('../src/coordinator')
+    await Promise.all([first.dispatch({ type: 'sync', automatic: true }), second.dispatch({ type: 'sync', automatic: true })])
+    expect(fixtures.api).toHaveBeenCalledTimes(1)
+    expect(fixtures.notesApi).toHaveBeenCalledTimes(1)
+  })
+  it('新标签、自动和手动同步均不探测登录状态，直接使用本地令牌', async () => {
+    session()
+    fixtures.browserEnabled.mockReturnValue(true)
+    fixtures.api.mockResolvedValue({ revision: 0, schemaVersion: 2, snapshot: null })
+    const { dispatch } = await import('../src/coordinator')
+    await dispatch({ type: 'load', startup: true })
+    await vi.advanceTimersByTimeAsync(3000)
+    await dispatch({ type: 'load', startup: true })
+    await vi.advanceTimersByTimeAsync(3000)
+    await dispatch({ type: 'load' })
+    expect(fixtures.browserCheck).not.toHaveBeenCalled()
+    expect(fixtures.api).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(54000)
+    await dispatch({ type: 'sync', automatic: true })
+    expect(fixtures.browserCheck).not.toHaveBeenCalled()
+    expect(fixtures.api).toHaveBeenCalledTimes(1)
+    await dispatch({ type: 'sync' })
+    expect(fixtures.browserCheck).not.toHaveBeenCalled()
+    expect(fixtures.api).toHaveBeenCalledTimes(2)
+  })
+  it('配置请求尚未完成时后台重启不重复下载；失败退避跨重启且手动重试立即', async () => {
+    fixtures.store.delete('initConfig')
+    let reject!: (reason: Error) => void
+    fixtures.api.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, fail) => {
+          reject = fail
+        }),
+    )
+    let coordinator = await import('../src/coordinator')
+    await coordinator.dispatch({ type: 'load', startup: true })
+    vi.resetModules()
+    coordinator = await import('../src/coordinator')
+    await coordinator.dispatch({ type: 'load', startup: true })
+    expect(fixtures.api).toHaveBeenCalledTimes(1)
+    reject(new Error('offline'))
+    await vi.waitFor(() => expect(fixtures.store.get('requestWindow:config')).toMatchObject({ failures: 1 }))
+    vi.resetModules()
+    coordinator = await import('../src/coordinator')
+    await coordinator.dispatch({ type: 'load', startup: true })
+    expect(fixtures.api).toHaveBeenCalledTimes(1)
+    fixtures.api.mockResolvedValue(initConfig())
+    await coordinator.dispatch({ type: 'init' })
+    await vi.waitFor(() => expect(fixtures.store.get('initConfig')).toBeDefined())
+    expect(fixtures.api).toHaveBeenCalledTimes(2)
+  })
+  it('失败窗口内的新编辑不被旧版本退避吞掉；显式登录和退出仍立即请求', async () => {
+    session()
+    fixtures.api.mockRejectedValueOnce(new Error('offline'))
+    const { dispatch } = await import('../src/coordinator')
+    const failed = await dispatch({ type: 'sync', automatic: true, silent: true })
+    const edited = structuredClone(failed.document.snapshot)
+    edited.navConfig[0].name = '失败后继续编辑'
+    fixtures.api.mockImplementation(async (_path: string, _token: string, body?: unknown) => ({
+      revision: body ? 1 : 0,
+      schemaVersion: 2,
+      snapshot: body ? createDesktop() : null,
+    }))
+    await dispatch({ type: 'save', key: failed.key, version: failed.document.version, desktop: edited })
+    await vi.advanceTimersByTimeAsync(3000)
+    await dispatch({ type: 'load' })
+    expect(fixtures.api.mock.calls.filter((call) => call[2])).toHaveLength(1)
+    fixtures.login.mockResolvedValue({ token: 'fresh', profile: { userId: '42' } })
+    await dispatch({ type: 'login' })
+    expect(fixtures.login).toHaveBeenCalledTimes(1)
+    expect(fixtures.api.mock.calls.filter((call) => call[0] === '/xtab/desktop')).toHaveLength(4)
+    await dispatch({ type: 'logout', force: true })
+    expect(fixtures.api).toHaveBeenLastCalledWith('/app/auth/logout', 'fresh', {})
+  })
+  it('重复并发启动、后台重启均复用五分钟同步窗口，到期才再次请求', async () => {
+    session()
+    fixtures.api.mockResolvedValue({ revision: 0, schemaVersion: 2, snapshot: null })
+    let coordinator = await import('../src/coordinator')
+    await Promise.all(Array.from({ length: 8 }, () => coordinator.dispatch({ type: 'load', startup: true })))
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(fixtures.api).toHaveBeenCalledTimes(1)
+    expect(fixtures.notesApi).toHaveBeenCalledTimes(1)
+    vi.resetModules()
+    coordinator = await import('../src/coordinator')
+    await coordinator.dispatch({ type: 'load', startup: true })
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(fixtures.api).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(300000)
+    await coordinator.dispatch({ type: 'sync', automatic: true })
+    expect(fixtures.api).toHaveBeenCalledTimes(2)
+  })
+  it('自动失败持久退避；手动同步立即绕过，并且新账号不继承旧账号窗口', async () => {
+    session()
+    fixtures.api.mockRejectedValue(new Error('offline'))
+    let coordinator = await import('../src/coordinator')
+    await coordinator.dispatch({ type: 'sync', automatic: true, silent: true })
+    vi.resetModules()
+    coordinator = await import('../src/coordinator')
+    await coordinator.dispatch({ type: 'sync', automatic: true, silent: true })
+    expect(fixtures.api).toHaveBeenCalledTimes(1)
+    await coordinator.dispatch({ type: 'sync', silent: true })
+    expect(fixtures.api).toHaveBeenCalledTimes(2)
+    fixtures.store.set('session', { token: 'other', profile: { userId: '99' } })
+    await coordinator.dispatch({ type: 'sync', automatic: true, silent: true })
+    expect(fixtures.api).toHaveBeenCalledTimes(3)
+    await vi.advanceTimersByTimeAsync(30000)
+    await coordinator.dispatch({ type: 'sync', automatic: true, silent: true })
+    expect(fixtures.api).toHaveBeenCalledTimes(4)
+  })
+  it('成功窗口内新的真实编辑仍按三秒防抖上传', async () => {
+    session()
+    fixtures.api.mockImplementation(async (_path: string, _token: string, body?: unknown) => ({
+      revision: body ? 1 : 0,
+      schemaVersion: 2,
+      snapshot: body ? createDesktop() : null,
+    }))
+    const { dispatch } = await import('../src/coordinator')
+    const state = await dispatch({ type: 'sync', automatic: true })
+    const edited = structuredClone(state.document.snapshot)
+    edited.navConfig[0].name = '新的本地编辑'
+    await dispatch({ type: 'save', key: state.key, version: state.document.version, desktop: edited })
+    await vi.advanceTimersByTimeAsync(3000)
+    await dispatch({ type: 'load', localOnly: false })
+    expect(fixtures.api.mock.calls.filter((call) => call[2])).toHaveLength(1)
+    expect(fixtures.api).toHaveBeenCalledTimes(3)
   })
 })
