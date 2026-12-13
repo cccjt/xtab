@@ -104,7 +104,7 @@ onBeforeUnmount(() => {
         /></p>
       </div>
       <p class="mt-2" style="color: rgb(96, 98, 102)" data-xtab-layout-tips
-        >点击时间可以快速<span class="font-bold text-[#136ef2]" data-xtab-layout-tips>隐藏或显示</span>图标</p
+        >点击时钟可以快速<span class="font-bold text-[#136ef2]" data-xtab-layout-tips>隐藏或显示</span>图标</p
       >
     </div>
     <template #footer="{ close }"

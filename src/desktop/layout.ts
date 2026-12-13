@@ -206,18 +206,52 @@ export function gridMetrics(desktop: Desktop, viewportWidth: number): GridMetric
   }
 }
 
-/** 读取条目在指定列数下的原始坐标；非法坐标返回 null。 */
-function savedPosition(entry: DesktopEntry, columns: number): { x: number; y: number } | null {
-  const part = entry.pos
-    .split(';')
-    .map((item) => item.trim())
-    .find((item) => item.startsWith(columns + ':'))
-  if (!part) return null
-  const match = part.match(/^\d+\s*:\s*(\d+)\s*,\s*(\d+)$/)
+/**
+ * 自由布局整页网格：不再受 icon.width 上限约束，按主区可用宽度（视口减去侧栏）铺满。
+ * 列数沿用图标尺寸与间距推算，剩余宽度均摊到列间距，保证左右边缘也能落位。
+ */
+export function freeGridMetrics(desktop: Desktop, viewportWidth: number): GridMetrics {
+  const base = gridMetrics(desktop, viewportWidth)
+  const available = Math.max(base.cell, viewportWidth - base.sidebar)
+  const columns = Math.max(Math.floor((available + base.gap) / (base.cell + base.gap)), 4)
+  // 列数确定后把剩余宽度均摊进列间距，网格宽度正好等于可用宽度。
+  const gap = columns > 1 ? Math.max(base.gap, (available - columns * base.cell) / (columns - 1)) : base.gap
+  return {
+    ...base,
+    columns,
+    gap,
+    width: base.cell * columns + gap * (columns - 1),
+  }
+}
+
+/** 解析单条位置串，非法坐标返回 null。 */
+function parsePosition(part: string): { columns: number; x: number; y: number } | null {
+  const match = part.match(/^(\d+)\s*:\s*(\d+)\s*,\s*(\d+)$/)
   if (!match) return null
-  const x = Number(match[1]),
-    y = Number(match[2])
-  return x > 0 && y > 0 ? { x, y } : null
+  const columns = Number(match[1]),
+    x = Number(match[2]),
+    y = Number(match[3])
+  return columns > 0 && x > 0 && y > 0 ? { columns, x, y } : null
+}
+
+/**
+ * 读取条目在指定列数下的原始坐标；非法坐标返回 null。
+ * fallback 为真时（自由布局整页后列数可能变化），优先沿用不大于当前列数的最大保存列数，
+ * 否则取最接近的保存列数，避免升级后原有自由布局整体回到左上角。
+ */
+function savedPosition(entry: DesktopEntry, columns: number, fallback = false): { x: number; y: number } | null {
+  const saved = entry.pos
+    .split(';')
+    .map((item) => parsePosition(item.trim()))
+    .filter((item): item is { columns: number; x: number; y: number } => !!item)
+  const exact = saved.find((item) => item.columns === columns)
+  if (exact) return { x: exact.x, y: exact.y }
+  if (!fallback || !saved.length) return null
+  // 同侧取最接近当前列数的保存项；小于等于当前列数优先，平局取较小列数。
+  const lower = saved.filter((item) => item.columns <= columns).sort((a, b) => b.columns - a.columns)[0]
+  const upper = saved.filter((item) => item.columns > columns).sort((a, b) => a.columns - b.columns)[0]
+  const picked = lower ?? upper
+  return picked ? { x: picked.x, y: picked.y } : null
 }
 
 /**
@@ -226,7 +260,7 @@ function savedPosition(entry: DesktopEntry, columns: number): { x: number; y: nu
  * 2) 坐标被占用时在整张网格里找曼哈顿距离最近的空位（同距离时优先更靠上、更靠左）；
  * 3) 没有可用坐标时从左上角按阅读顺序找第一个能放下的位置。
  */
-export function placeEntries(entries: DesktopEntry[], columns: number): GridPlacement[] {
+export function placeEntries(entries: DesktopEntry[], columns: number, fallbackPosition = false): GridPlacement[] {
   const occupied = new Map<string, string>()
   const key = (x: number, y: number) => `${x},${y}`
   const fits = (x: number, y: number, w: number, h: number) => {
@@ -274,12 +308,14 @@ export function placeEntries(entries: DesktopEntry[], columns: number): GridPlac
   const placements: GridPlacement[] = []
   for (const entry of entries) {
     const { rows, cols } = entrySpan(entry)
-    const saved = savedPosition(entry, columns)
-    if (saved && fits(saved.x, saved.y, cols, rows)) {
-      placements.push(take(entry, saved.x, saved.y, cols, rows))
+    const saved = savedPosition(entry, columns, fallbackPosition)
+    // 兼容旧列数时把越界横坐标收回到最右侧，保留条目相对右侧的位置。
+    const position = saved ? { x: Math.min(saved.x, Math.max(columns - cols + 1, 1)), y: saved.y } : null
+    if (position && fits(position.x, position.y, cols, rows)) {
+      placements.push(take(entry, position.x, position.y, cols, rows))
       continue
     }
-    const spot = saved ? nearestEmptyPosition(saved.x, saved.y, cols, rows) : fitPosition(cols, rows)
+    const spot = position ? nearestEmptyPosition(position.x, position.y, cols, rows) : fitPosition(cols, rows)
     placements.push(take(entry, spot.x, spot.y, cols, rows))
   }
   return placements

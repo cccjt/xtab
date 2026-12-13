@@ -66,7 +66,7 @@ export function resizeDesktopEntry(
   // 文件夹弹层始终为固定布局，子项改尺寸不参与桌面碰撞。
   if (mode === 'sparse' && !found.folderId) {
     const grid = new GridStore(columns) as ResizeGrid
-    for (const cell of placeEntries(readEntries(found.list), columns)) {
+    for (const cell of placeEntries(readEntries(found.list), columns, true)) {
       grid.add({ id: cell.entry.id, x: cell.x, y: cell.y, w: cell.w, h: cell.h })
     }
     const target = grid.get(id)

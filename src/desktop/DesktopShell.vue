@@ -54,6 +54,7 @@ import {
   clockParts,
   desktopGroups,
   entrySpan,
+  freeGridMetrics,
   gridMetrics,
   groupEntries,
   lunarText,
@@ -237,6 +238,8 @@ onMounted(() => {
 })
 onBeforeUnmount(() => restoreRoot?.())
 const dragInstances = new Map<HTMLElement, GridDraggable>()
+/** 记录每个拖拽实例实际使用的落点根；布局切换时落点范围变化需要重建实例。 */
+const dragDropRoots = new Map<HTMLElement, HTMLElement>()
 let navDraggable: GridDraggable | undefined
 let navDragging = false
 let suppressOpenUntil = 0
@@ -337,8 +340,8 @@ const metrics = computed(() => gridMetrics(local.value, viewportWidth.value))
 const noWrap = computed(() => (local.value.baseConfig.icon as Record<string, Json>)?.autoWrap === false)
 /** 不换行模式按每个分组的总跨度计算，复用原版圆整与最小 24px 算法。 */
 function gridFor(groupId: string) {
-  const base = metrics.value
-  if (!noWrap.value) return base
+  const base = layoutMetrics.value
+  if (layoutMode.value === 'sparse' || !noWrap.value) return base
   const row = singleRowMetrics({
     columns: groupEntries(local.value, groupId).reduce((sum, item) => sum + entrySpan(item).cols, 0),
     width: base.width,
@@ -357,7 +360,7 @@ function gridStyle(groupId: string) {
     '--app-grid-width': grid.width + 'px',
     '--app-grid-template-columns': `repeat(${grid.columns}, ${grid.cell}px)`,
     '--app-grid-auto-rows': grid.cell + 'px',
-    ...(noWrap.value
+    ...(noWrap.value || layoutMode.value === 'sparse'
       ? {
           '--icon-size': grid.cell + 'px',
           '--icon-radius': grid.radius + 'px',
@@ -662,9 +665,11 @@ function cancelDrag() {
   folderHidden.value = false
 }
 const layoutMode = computed(() => ((local.value.baseConfig.icon as Record<string, Json>)?.autoSort === false ? 'sparse' : 'dense'))
+/** 自由布局使用整页网格，固定布局保持原有居中网格；列数相关计算统一走这里。 */
+const layoutMetrics = computed(() => (layoutMode.value === 'sparse' ? freeGridMetrics(local.value, viewportWidth.value) : metrics.value))
 /** 自由布局按当前列数恢复原版位置串；自动排序交给 CSS dense 网格。 */
 function placements(groupId: string) {
-  return placeEntries(groupEntries(local.value, groupId), gridFor(groupId).columns)
+  return placeEntries(groupEntries(local.value, groupId), gridFor(groupId).columns, layoutMode.value === 'sparse')
 }
 function itemGridArea(entry: DesktopEntry, groupId: string) {
   const cell = placements(groupId).find((item) => item.entry.id === entry.id)
@@ -687,6 +692,31 @@ function finishDrag(result: DragResult) {
     }
   })
 }
+let lastDragPoint: { x: number; y: number } | undefined
+/**
+ * 自由布局下落点落在格子间隙时引擎不会产生新位置；
+ * 按指针最近的格子补一次落位，保证整页任意位置都能放下。
+ */
+function sparseGapDrop(result: DragResult, root: HTMLElement, folder: boolean) {
+  if (folder || layoutMode.value !== 'sparse' || result.movedItems?.length) return
+  if (result.willFolder || result.folderData || result.gridPlaced) return
+  if (result.toDraggableId !== result.fromDraggableId || !lastDragPoint) return
+  const found = findEntry(local.value, result.dragId)
+  if (!found || found.folderId) return
+  const rect = root.getBoundingClientRect(),
+    point = lastDragPoint
+  if (point.x < rect.left || point.x > rect.right || point.y < rect.top || point.y > rect.bottom) return
+  const grid = gridFor(activeGroup.value),
+    style = getComputedStyle(root),
+    x = point.x - rect.left - (parseFloat(style.paddingLeft) || 0),
+    y = point.y - rect.top - (parseFloat(style.paddingTop) || 0),
+    span = entrySpan(readEntry(found.node)!),
+    w = Math.min(span.cols, grid.columns),
+    // 以格子中心为基准取最近的一格，间隙两侧都能命中。
+    column = Math.max(1, Math.min(Math.round((x - grid.cell / 2) / (grid.cell + grid.gap)) + 1, grid.columns - w + 1)),
+    row = Math.max(1, Math.round((y - grid.cell / 2) / (grid.cell + grid.rowGap)) + 1)
+  result.movedItems = [{ id: result.dragId, x: column, y: row, w, h: span.rows }]
+}
 /** 原版引擎负责排序、悬停合并、自动滚动与自由布局碰撞。 */
 function bindGrids() {
   const roots = [...(desktopRoot.value?.querySelectorAll<HTMLElement>('.app-grid[data-dragroot]') || [])]
@@ -694,20 +724,30 @@ function bindGrids() {
     if (!roots.includes(root)) {
       instance.destroy()
       dragInstances.delete(root)
+      dragDropRoots.delete(root)
     }
   for (const root of roots) {
     const folder = root === folderGrid.value
     const id = folder ? 'folder' : root.dataset.dragroot!
-    if (dragInstances.has(root)) {
-      dragInstances.get(root)!.setLayout(folder ? 'dense' : layoutMode.value)
-      continue
-    }
     const scroll = root.parentElement!
+    // 自由布局把落点范围扩到整个主区，指针落在时钟、搜索或头部时也能放下；文件夹仍用自身滚动区。
+    const dropRoot = folder || layoutMode.value !== 'sparse' ? scroll : mainElement.value || scroll
+    const existing = dragInstances.get(root)
+    if (existing) {
+      if (dragDropRoots.get(root) !== dropRoot) {
+        existing.destroy()
+        dragInstances.delete(root)
+        dragDropRoots.delete(root)
+      } else {
+        existing.setLayout(folder ? 'dense' : layoutMode.value)
+        continue
+      }
+    }
     const instance = new GridDraggable({
       id,
       root,
       scrollContainer: scroll,
-      dropRoot: scroll,
+      dropRoot,
       selector: '.app-item',
       layout: folder ? 'dense' : layoutMode.value,
       appendToBody: true,
@@ -720,7 +760,7 @@ function bindGrids() {
         const item = findEntry(local.value, event.dragId)
         if (!item) return
         const span = entrySpan(readEntry(item.node)!)
-        event.setData({ w: Math.min(span.cols, metrics.value.columns), h: span.rows })
+        event.setData({ w: Math.min(span.cols, gridFor(activeGroup.value).columns), h: span.rows })
         // 原版克隆挂在 body，继承桌面变量和工具类，避免分组 transform 改变 fixed 坐标系。
         const clone = gridDraggableState.cloneElement
         if (clone && desktopRoot.value) {
@@ -733,6 +773,7 @@ function bindGrids() {
           clone.style.lineHeight = '1.5'
         }
         dragId.value = event.dragId
+        lastDragPoint = undefined
         pendingFolder = undefined
         menu.value = undefined
       })
@@ -740,9 +781,11 @@ function bindGrids() {
         const grid = gridFor(activeGroup.value)
         const store = new GridStore(grid.columns)
         for (const cell of placements(activeGroup.value)) store.add({ id: cell.entry.id, x: cell.x, y: cell.y, w: cell.w, h: cell.h })
+        // 自由布局网格铺满整页，行数至少覆盖当前滚动位置的可视区域，保证页面底部也能落位。
+        const visibleRows = Math.ceil((scroll.scrollTop + scroll.clientHeight + grid.rowGap) / (grid.cell + grid.rowGap)) + 2
         event.setData({
           columns: grid.columns,
-          rows: store.getArea().y + 2,
+          rows: folder || layoutMode.value !== 'sparse' ? store.getArea().y + 2 : Math.max(store.getArea().y + 2, visibleRows),
           cellWidth: grid.cell,
           cellHeight: grid.cell,
           gapX: grid.gap,
@@ -750,7 +793,10 @@ function bindGrids() {
           store,
         })
       })
-      .on('dragend', finishDrag)
+      .on('dragend', (event) => {
+        sparseGapDrop(event, root, folder)
+        finishDrag(event)
+      })
       .on('makefolder', (event) => {
         const target = findEntry(local.value, event.targetId)?.node
         if (!target) return
@@ -761,6 +807,7 @@ function bindGrids() {
         event.setData(pendingFolder)
       })
       .on('dragmove', (event) => {
+        lastDragPoint = { x: event.clientX, y: event.clientY }
         // 拖出文件夹范围时与原版一样延迟收起，允许将子项放回桌面。
         if (!openFolder.value) return
         const panel = folderGrid.value?.closest('.icon-folder-dialog')?.getBoundingClientRect()
@@ -776,6 +823,7 @@ function bindGrids() {
         }
       })
     dragInstances.set(root, instance)
+    dragDropRoots.set(root, dropRoot)
   }
 }
 let folderCloseTimer: ReturnType<typeof setTimeout> | undefined
@@ -787,6 +835,7 @@ onBeforeUnmount(() => {
   cancelDrag()
   navDraggable?.destroy()
   for (const instance of dragInstances.values()) instance.destroy()
+  dragDropRoots.clear()
 })
 let disposeSelection: (() => void) | undefined
 onMounted(() => {
@@ -798,9 +847,10 @@ onMounted(() => {
         const group = desktop.navConfig.find((group) => group.id === groupId)
         if (group) group.children = JSON.parse(JSON.stringify(items))
         // 原版保存框选结果后重排；位置串仍兼容其他列数。
-        for (const cell of placeEntries(groupEntries(desktop, groupId), metrics.value.columns)) {
+        const columns = gridFor(groupId).columns
+        for (const cell of placeEntries(groupEntries(desktop, groupId), columns, layoutMode.value === 'sparse')) {
           const node = findEntry(desktop, cell.entry.id)?.node
-          if (node) writePosition(node, metrics.value.columns, cell.x, cell.y)
+          if (node) writePosition(node, columns, cell.x, cell.y)
         }
       }),
   })
@@ -863,7 +913,7 @@ const menuSize = computed(() => {
   return {
     ...entrySpan(menu.value.entry),
     ...entrySizeRange(findEntry(local.value, menu.value.entry.id)?.node || {}, {
-      cols: metrics.value.columns,
+      cols: gridFor(activeGroup.value).columns,
       rows: Math.max(1, Math.floor((height - padding - label + metrics.value.rowGap) / (metrics.value.cell + metrics.value.rowGap))),
     }),
   }
@@ -879,7 +929,7 @@ function resizeEntry(axis: 'cols' | 'rows', value: number) {
   )
   const size = `${span.rows}x${span.cols}`
   const capacity = { cols: menuSize.value.maxCols, rows: menuSize.value.maxRows }
-  commit((desktop) => resizeDesktopEntry(desktop, state.entry.id, size, capacity, metrics.value.columns, layoutMode.value))
+  commit((desktop) => resizeDesktopEntry(desktop, state.entry.id, size, capacity, gridFor(activeGroup.value).columns, layoutMode.value))
   const updated = findEntry(local.value, state.entry.id)
   if (updated) menu.value = { ...state, entry: readEntry(updated.node)! }
 }
@@ -1329,7 +1379,10 @@ const theme = computed(() => {
   return { mode, variables, panel: variables['--d-bg-panel'], label: variables['--d-label'] }
 })
 // 沙箱中的组件主题跟随桌面手动设置，而不是只依赖系统主题。
-provide('xtab-widget-theme', computed(() => theme.value.mode))
+provide(
+  'xtab-widget-theme',
+  computed(() => theme.value.mode),
+)
 
 /** 外观配置直接驱动原版变量，不用固定值覆盖用户设置。 */
 const appearance = computed(() => {
@@ -1558,6 +1611,10 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
     ref="mainElement"
     :inert="blocked || undefined"
     class="app-main relative h-full flex flex-col"
+    :class="{
+      'is-sparse-layout': viewMode === 'widget' && layoutMode === 'sparse',
+      'is-sidebar-right': appearance.placement === 'right',
+    }"
     data-xtab-main
     @contextmenu="openBlankMenu"
     @pointerdown="startLongPress"
@@ -1575,7 +1632,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
         ><span class="colon" data-xtab-clock style="display: var(--time-sec)">:</span
         ><span class="sec" data-xtab-clock>{{ parts.second }}</span>
       </div>
-      <div class="app-date" data-xtab-clock>
+      <div class="app-date" data-xtab-clock @click="toggleLayoutView">
         <span class="time-month" data-xtab-clock>{{ dateLine.monthDay }}</span><span class="time-week" data-xtab-clock>{{
           dateLine.week
         }}</span
@@ -1928,7 +1985,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
     :pending-share="componentShare"
     :editing-entry="componentEditing"
     @share-consumed="emit('shareConsumed')"
-    :grid="{ size: metrics.cell, x: metrics.gap, y: metrics.rowGap, column: metrics.columns }"
+    :grid="{ size: layoutMetrics.cell, x: layoutMetrics.gap, y: layoutMetrics.rowGap, column: layoutMetrics.columns }"
     :service="service"
     @change="acceptSnapshot"
     @close="closeComponents"

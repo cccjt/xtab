@@ -6,6 +6,7 @@ import {
   dateText,
   desktopGroups,
   entrySpan,
+  freeGridMetrics,
   gridMetrics,
   groupEntries,
   lunarDayName,
@@ -102,6 +103,36 @@ describe('自研桌面渲染模型', () => {
     expect(gridMetrics(desktop, 1500)).toMatchObject({ frameWidth: '80%', cell: 60, columns: 14, width: 1100 })
   })
 
+  it('自由布局网格铺满主区可用宽度，并把余量均摊到列间距', () => {
+    const desktop = createDesktop()
+    const wide = freeGridMetrics(desktop, 1572)
+    // 视口 1572 - 侧栏 50 = 1522 可用宽；17 列，余量均摊后宽度正好 1522。
+    expect(wide).toMatchObject({ columns: 17, cell: 60, rowGap: 30, sidebar: 50 })
+    expect(wide.width).toBeCloseTo(1522, 5)
+    expect(wide.gap).toBeCloseTo((1522 - 17 * 60) / 16, 5)
+    const narrow = freeGridMetrics(desktop, 785)
+    expect(narrow.columns).toBe(11)
+    expect(narrow.width).toBeCloseTo(735, 5)
+  })
+
+  it('自由布局列数变化时沿用最接近的旧坐标，越界横坐标收回到最右侧', () => {
+    const desktop = createDesktop()
+    desktop.navConfig[0].children = [
+      { id: 'a', name: 'A', type: 'icon', size: '1x1', pos: '16:14,2' },
+      { id: 'b', name: 'B', type: 'icon', size: '1x1', pos: '11:1,1' },
+    ]
+    const entries = groupEntries(desktop, 'home')
+    // 固定布局仍只认当前列数；自由布局回退到旧列数并收回右边界。
+    expect(placeEntries(entries, 11).map(({ entry, x, y }) => [entry.id, x, y])).toEqual([
+      ['a', 1, 1],
+      ['b', 2, 1],
+    ])
+    expect(placeEntries(entries, 11, true).map(({ entry, x, y }) => [entry.id, x, y])).toEqual([
+      ['a', 11, 2],
+      ['b', 1, 1],
+    ])
+  })
+
   it('搜索配置回退到第一个引擎并正确编码查询', () => {
     const desktop = createDesktop()
     const config = searchConfig(desktop)
@@ -132,12 +163,12 @@ describe('自研桌面渲染模型', () => {
 
   it('自定义引擎替换关键词占位，清空编辑时仍保留启用状态', () => {
     const desktop = createDesktop()
-    desktop.baseConfig.searchEngine = [{key:'custom',title:'自定义',href:'https://example.com/?q=%s&from=tab'}]
-    const config=searchConfig(desktop)
-    expect(searchUrl(config.engines,'custom','中文 a')).toBe('https://example.com/?q='+encodeURIComponent('中文 a')+'&from=tab')
-    desktop.baseConfig.searchEngine = [{key:'custom',title:'自定义',href:''}]
+    desktop.baseConfig.searchEngine = [{ key: 'custom', title: '自定义', href: 'https://example.com/?q=%s&from=tab' }]
+    const config = searchConfig(desktop)
+    expect(searchUrl(config.engines, 'custom', '中文 a')).toBe('https://example.com/?q=' + encodeURIComponent('中文 a') + '&from=tab')
+    desktop.baseConfig.searchEngine = [{ key: 'custom', title: '自定义', href: '' }]
     expect(searchConfig(desktop).engines).toHaveLength(1)
-    expect(searchUrl(searchConfig(desktop).engines,'custom','abc')).toBe('')
+    expect(searchUrl(searchConfig(desktop).engines, 'custom', 'abc')).toBe('')
   })
 
   it('壁纸地址指向自有资源副本，遮罩强度限制在 0~1', () => {
