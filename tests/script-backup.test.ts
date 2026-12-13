@@ -2,6 +2,7 @@ import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { createDesktop, type Desktop, type Json } from '../src/native-model'
 import { readStore, writeStore, removeStore } from '../src/storage'
 import { exportScriptBackup, restoreScriptBackup } from '../src/script-backup'
+import { pinEntry, unpinEntry } from '../src/desktop/pinning'
 
 vi.mock('../src/storage', () => ({ readStore: vi.fn(), writeStore: vi.fn(), removeStore: vi.fn() }))
 let records: Map<string, unknown>
@@ -43,6 +44,35 @@ beforeEach(() => {
   vi.stubGlobal('chrome', undefined)
 })
 afterEach(() => vi.unstubAllGlobals())
+
+it('固定组件备份读取共享记录且不重复加锁，取消固定后恢复仍保留最新内容', async () => {
+  const source = desktop()
+  source.navConfig.push({ id: 'page2', name: '页面二', children: [] })
+  pinEntry(source, 'one', 4, 1, 1)
+  records.set('script-storage:one', { count: 88 })
+  const held = new Set<string>()
+  vi.stubGlobal('navigator', {
+    locks: {
+      request: async (key: string, task: () => Promise<unknown>) => {
+        if (held.has(key)) throw Error('重复加锁')
+        held.add(key)
+        try {
+          return await task()
+        } finally {
+          held.delete(key)
+        }
+      },
+    },
+  })
+  const backup = await exportScriptBackup(source)
+  const copy = (backup.navConfig[1].children as Record<string, Json>[])[0]
+  expect(copy.config).toEqual({ scriptStorage: { count: 88 } })
+  unpinEntry(backup, String(copy.id))
+  records.clear()
+  await restoreScriptBackup(backup, async () => undefined)
+  expect(records.get('script-storage:one')).toEqual({ count: 88 })
+  expect(records.has('script-storage:' + copy.id)).toBe(false)
+})
 
 it('导出递归读取真实脚本的本地数据，空记录优先于旧inline且不读取账号或云端', async () => {
   const source = desktop()

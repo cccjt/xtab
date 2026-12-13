@@ -37,7 +37,7 @@ async function locked<T>(keys: string[], operation: () => Promise<T>): Promise<T
 /** 仅补入本机组件数据；不读取会话、令牌、云存储或轮询缓存。 */
 async function hydrate(snapshot: Desktop): Promise<Desktop> {
   for (const item of scripts(snapshot)) {
-    const saved = await readStore(scriptStorageKey(String(item.id)))
+    const saved = await readStore(scriptStorageKey(String(item.scriptStorageId || item.id)))
     const config = item.config && typeof item.config === 'object' && !Array.isArray(item.config) ? item.config : {}
     config.scriptStorage = values(saved === undefined ? (config.scriptStorage === undefined ? {} : config.scriptStorage) : saved)
     item.config = config
@@ -48,9 +48,8 @@ async function hydrate(snapshot: Desktop): Promise<Desktop> {
 /** 导出副本保留现有可移植桌面规则，并嵌入最新独立本地记录。 */
 export async function exportScriptBackup(snapshot: Desktop): Promise<Desktop> {
   const copy = portableDesktop(snapshot)
-  const keys = scripts(copy)
-    .map((item) => scriptStorageKey(String(item.id)))
-    .sort()
+  // 多页入口可能引用同一存储，重复取得同名锁会死锁。
+  const keys = [...new Set(scripts(copy).map((item) => scriptStorageKey(String(item.scriptStorageId || item.id))))].sort()
   return locked(keys, () => hydrate(copy))
 }
 
@@ -106,9 +105,16 @@ export async function restoreScriptBackup<T>(
   const records: Record<string, unknown> = {}
   for (const item of scripts(copy)) {
     const config = item.config && typeof item.config === 'object' && !Array.isArray(item.config) ? item.config : {}
-    records[scriptStorageKey(String(item.id))] = values(config.scriptStorage === undefined ? {} : config.scriptStorage)
+    records[scriptStorageKey(String(item.scriptStorageId || item.id))] = values(
+      config.scriptStorage === undefined ? {} : config.scriptStorage,
+    )
   }
-  const keys = [...new Set([...Object.keys(records), ...scripts(previous ?? copy).map((item) => scriptStorageKey(String(item.id)))])].sort()
+  const keys = [
+    ...new Set([
+      ...Object.keys(records),
+      ...scripts(previous ?? copy).map((item) => scriptStorageKey(String(item.scriptStorageId || item.id))),
+    ]),
+  ].sort()
   return locked(keys, async () => {
     const old: Record<string, unknown> = {}
     for (const key of Object.keys(records)) old[key] = await readStore(key)

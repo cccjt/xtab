@@ -3,6 +3,7 @@ import vm from 'node:vm'
 import ts from 'typescript'
 import { expect, it, vi } from 'vitest'
 import { createDesktop } from '../src/native-model'
+import { reconcilePinnedEntries } from '../src/desktop/pinning'
 
 /** 执行 SFC 中实际声明，检查持久化状态和宿主分支，不复制待测算法。 */
 function functions(path: string, names: string[]) {
@@ -41,6 +42,7 @@ it('时钟切换保存 simple/widget 并只在首次展示提示，忙碌时不�
   const context = vm.createContext({
     props: { blocked: false },
     local: { value: desktop },
+    reconcilePinnedEntries,
     layoutTipsOpen: { value: false },
     localStorage: { getItem: (key: string) => storage.get(key), setItem: (key: string, value: string) => storage.set(key, value) },
     cancelDrag: vi.fn(),
@@ -109,6 +111,33 @@ it('自有元素定位切到目标分组、滚入视口并返回真实矩形，�
   expect(result).toEqual({ found: true, rect: { x: 10, y: 20, width: 80, height: 90 }, name: '测试图标' })
   context.desktopRoot.value = undefined
   expect(await vm.runInContext('getItemRect("target")', context)).toEqual({ found: false })
+})
+
+it('跨页固定副本截图使用显示层真实组件，忽略滚动网格的隐藏占位', async () => {
+  const placeholder = {
+    getAttribute: (key: string) => ({ 'data-dragid': 'copy', 'data-pinned-id': 'pin', 'aria-hidden': 'true' })[key],
+    scrollIntoView: vi.fn(),
+  }
+  const element = {
+    getAttribute: (key: string) => ({ 'data-dragid': 'original', 'data-pinned-id': 'pin' })[key],
+    scrollIntoView: vi.fn(),
+    getBoundingClientRect: () => ({ x: 50, y: 240, width: 80, height: 90 }),
+    querySelector: () => ({ textContent: '固定组件' }),
+  }
+  const context = vm.createContext({
+    props: { blocked: false },
+    desktopRoot: { value: { querySelectorAll: () => [element, placeholder], contains: () => true } },
+    groups: { value: [] },
+    nextTick: async () => {},
+    requestAnimationFrame: (fn: () => void) => fn(),
+  })
+  vm.runInContext(functions('src/desktop/DesktopShell.vue', ['getItemRect']), context)
+  expect(await vm.runInContext('getItemRect("copy")', context)).toEqual({
+    found: true,
+    rect: { x: 50, y: 240, width: 80, height: 90 },
+    name: '固定组件',
+  })
+  expect(placeholder.scrollIntoView).not.toHaveBeenCalled()
 })
 
 it('截图等待分组动画停稳，等待期间忙碌则不返回坐标', async () => {

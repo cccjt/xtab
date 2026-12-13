@@ -4,6 +4,8 @@ export interface GridCell {
   y: number
   w: number
   h: number
+  /** 固定占位不能参与拖动或碰撞推移。 */
+  fixed?: boolean
 }
 export class GridStore {
   constructor(columns: number)

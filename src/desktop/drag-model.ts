@@ -9,7 +9,7 @@ export function setAutoSort(desktop: Desktop, enabled: boolean, columnsFor: (id:
   for (const group of desktop.navConfig) {
     const id = String(group.id),
       columns = columnsFor(id)
-    const entries = groupEntries(desktop, id).map((entry) => ({ ...entry, pos: '' }))
+    const entries = groupEntries(desktop, id).map((entry) => (entry.pinnedId ? entry : { ...entry, pos: '' }))
     for (const cell of placeEntries(entries, columns)) {
       const node = findEntry(desktop, cell.entry.id)?.node
       if (node) writePosition(node, columns, cell.x, cell.y)
@@ -23,6 +23,8 @@ export function canMergeDrag(desktop: Desktop, sourceId: string, targetId: strin
   const source = findEntry(desktop, sourceId),
     target = findEntry(desktop, targetId)
   if (!source || !target || sourceId === targetId || source.node.url === 'xtab://add' || target.node.url === 'xtab://add') return false
+  // 固定项不能被合并或成为合并目标，需先取消固定。
+  if (source.node.pinnedId || target.node.pinnedId) return false
   if (target.node.type === 'folder') return ['icon', 'text', 'component'].includes(String(source.node.type)) && source.folderId !== targetId
   return (
     !source.folderId &&
@@ -43,7 +45,7 @@ export function writePosition(node: Record<string, Json>, columns: number, x: nu
 /** 接收原版引擎结果；快照层只处理数据移动，不重新计算指针意图。 */
 export function applyDrag(desktop: Desktop, result: DragResult, activeGroup: string, columns: number, folderId?: string) {
   const source = findEntry(desktop, result.dragId)
-  if (!source) return
+  if (!source || source.node.pinnedId) return
   const targetId = result.willFolder
     ? result.willFolderTargetId
     : result.toDraggableId === 'folder'
@@ -78,6 +80,6 @@ export function applyDrag(desktop: Desktop, result: DragResult, activeGroup: str
   if (result.layoutMode === 'sparse')
     for (const cell of result.movedItems || []) {
       const found = findEntry(desktop, cell.id)
-      if (found && !found.folderId) writePosition(found.node, columns, cell.x, cell.y)
+      if (found && !found.folderId && !found.node.pinnedId) writePosition(found.node, columns, cell.x, cell.y)
     }
 }

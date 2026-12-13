@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createDesktop, type Json } from '../src/native-model'
 import { readEntry } from '../src/desktop/layout'
 import { findEntry } from '../src/desktop/model'
+import { reconcilePinnedEntries } from '../src/desktop/pinning'
 
 /** 提取实际 SFC 函数执行，确保测试覆盖生产分支而非复制实现。 */
 function functionsFrom(path: string, names: string[]) {
@@ -39,6 +40,7 @@ function harness(nodes: Json[] = [icon], iconBlank = true) {
     emit: vi.fn(),
     readEntry,
     findEntry,
+    reconcilePinnedEntries,
     navigator: { platform: 'Win32' },
     window: { open: vi.fn() },
     location: { href: '' },

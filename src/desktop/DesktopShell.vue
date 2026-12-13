@@ -33,6 +33,7 @@ import { GridDraggable, gridDraggableState, cancelGridDrag, type DragResult } fr
 import { GridStore } from './grid-store.js'
 import { applyDrag, canMergeDrag, writePosition, setAutoSort } from './drag-model'
 import { entrySizeRange, resizeDesktopEntry } from './resize-model'
+import { pinEntry, unpinEntry, reconcilePinnedEntries, desktopPlacements, pinnedEntries } from './pinning'
 import { installDesktopSelection } from './selection.js'
 import { installDesktopGridScroll } from './grid-scroll'
 import {
@@ -342,8 +343,11 @@ const noWrap = computed(() => (local.value.baseConfig.icon as Record<string, Jso
 function gridFor(groupId: string) {
   const base = layoutMetrics.value
   if (layoutMode.value === 'sparse' || !noWrap.value) return base
+  // 不换行时固定项也必须共用网格尺寸，不能随各页图标数量缩放到不同位置。
+  const hasPins = local.value.navConfig.some((group) => groupEntries(local.value, String(group.id)).some((entry) => entry.pinnedId))
+  const spanFor = (id: string) => groupEntries(local.value, id).reduce((sum, item) => sum + entrySpan(item).cols, 0)
   const row = singleRowMetrics({
-    columns: groupEntries(local.value, groupId).reduce((sum, item) => sum + entrySpan(item).cols, 0),
+    columns: hasPins ? Math.max(...groups.value.map((group) => spanFor(group.id))) : spanFor(groupId),
     width: base.width,
     size: base.cell,
     gapX: base.gap,
@@ -381,6 +385,13 @@ function mainItemStyle(entry: DesktopEntry, groupId: string) {
     height: span.rows * grid.cell + (span.rows - 1) * grid.rowGap + 'px',
   }
 }
+/** 固定层抵消固定时的滚动偏移，之后不读取页面 scrollTop，切页和滚动都不会移动。 */
+function pinnedItemStyle(entry: DesktopEntry) {
+  return {
+    ...mainItemStyle(entry, activeGroup.value),
+    transform: `translate(${-Math.max(0, entry.pinnedOffset?.x || 0)}px, ${-Math.max(0, entry.pinnedOffset?.y || 0)}px)`,
+  }
+}
 const iconConfig = computed(() => {
   const icon = (local.value.baseConfig.icon ?? {}) as Record<string, unknown>
   return {
@@ -405,6 +416,8 @@ function commit(mutate: (desktop: Desktop) => void) {
   if (props.blocked) return
   const next = JSON.parse(JSON.stringify(local.value)) as Desktop
   mutate(next)
+  // 所有菜单、组件编辑、分组和框选操作共享固定项同步入口。
+  reconcilePinnedEntries(next, local.value)
   local.value = next
   // 文件夹弹层始终读取最新快照，子项编辑、删除和尺寸调整即时反映到弹层。
   if (openFolder.value) {
@@ -445,9 +458,15 @@ async function getItemRect(itemId: string, groupId = '') {
   if (props.blocked || !itemId || !desktopRoot.value) return { found: false }
   if (groupId && groups.value.some((group) => group.id === groupId)) switchGroup(groupId)
   await nextTick()
-  const element = [...(desktopRoot.value?.querySelectorAll<HTMLElement>('.app-item') || [])].find(
-    (node) => node.getAttribute('data-dragid') === itemId,
-  )
+  const elements = [...(desktopRoot.value?.querySelectorAll<HTMLElement>('.app-item') || [])]
+  let element = elements.find((node) => node.getAttribute('data-dragid') === itemId)
+  // 分页副本只有占位节点，截图定位到独立显示层中的同一个组件。
+  if (element?.getAttribute('aria-hidden') === 'true') {
+    const pinnedId = element.getAttribute('data-pinned-id')
+    element = pinnedId
+      ? elements.find((node) => node.getAttribute('data-pinned-id') === pinnedId && node.getAttribute('aria-hidden') !== 'true')
+      : undefined
+  }
   if (!element) return { found: false }
   element.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
@@ -667,13 +686,22 @@ function cancelDrag() {
 const layoutMode = computed(() => ((local.value.baseConfig.icon as Record<string, Json>)?.autoSort === false ? 'sparse' : 'dense'))
 /** 自由布局使用整页网格，固定布局保持原有居中网格；列数相关计算统一走这里。 */
 const layoutMetrics = computed(() => (layoutMode.value === 'sparse' ? freeGridMetrics(local.value, viewportWidth.value) : metrics.value))
+// 固定层和滚动占位共用一次排布结果，避免每个图标重复计算全页碰撞。
+const placementCache = computed(
+  () =>
+    new Map(groups.value.map((group) => [group.id, desktopPlacements(local.value, group.id, gridFor(group.id).columns, layoutMode.value)])),
+)
 /** 自由布局按当前列数恢复原版位置串；自动排序交给 CSS dense 网格。 */
 function placements(groupId: string) {
-  return placeEntries(groupEntries(local.value, groupId), gridFor(groupId).columns, layoutMode.value === 'sparse')
+  return placementCache.value.get(groupId) || []
 }
 function itemGridArea(entry: DesktopEntry, groupId: string) {
-  const cell = placements(groupId).find((item) => item.entry.id === entry.id)
-  if (layoutMode.value === 'sparse' && cell) return `${cell.y} / ${cell.x} / span ${cell.h} / span ${cell.w}`
+  // 固定层使用原条目身份，其他页面按关联标识寻找对应占位。
+  const cell = placements(groupId).find(
+    (item) => item.entry.id === entry.id || (!!entry.pinnedId && item.entry.pinnedId === entry.pinnedId),
+  )
+  const hasPins = groupEntries(local.value, groupId).some((item) => item.pinnedId)
+  if ((layoutMode.value === 'sparse' || hasPins) && cell) return `${cell.y} / ${cell.x} / span ${cell.h} / span ${cell.w}`
   return `span ${entrySpan(entry).rows} / span ${Math.min(entrySpan(entry).cols, gridFor(groupId).columns)}`
 }
 /** 落下后等待引擎清理克隆节点，再交给 Vue 更新快照，防止两者同时操作 DOM。 */
@@ -715,6 +743,13 @@ function sparseGapDrop(result: DragResult, root: HTMLElement, folder: boolean) {
     // 以格子中心为基准取最近的一格，间隙两侧都能命中。
     column = Math.max(1, Math.min(Math.round((x - grid.cell / 2) / (grid.cell + grid.gap)) + 1, grid.columns - w + 1)),
     row = Math.max(1, Math.round((y - grid.cell / 2) / (grid.cell + grid.rowGap)) + 1)
+  // 间隙落点补偿也必须避开固定占位，不能绕过引擎的固定项保护。
+  if (
+    placements(activeGroup.value).some(
+      (cell) => cell.entry.pinnedId && column < cell.x + cell.w && column + w > cell.x && row < cell.y + cell.h && row + span.rows > cell.y,
+    )
+  )
+    return
   result.movedItems = [{ id: result.dragId, x: column, y: row, w, h: span.rows }]
 }
 /** 原版引擎负责排序、悬停合并、自动滚动与自由布局碰撞。 */
@@ -780,7 +815,8 @@ function bindGrids() {
       .on('gridstate', (event) => {
         const grid = gridFor(activeGroup.value)
         const store = new GridStore(grid.columns)
-        for (const cell of placements(activeGroup.value)) store.add({ id: cell.entry.id, x: cell.x, y: cell.y, w: cell.w, h: cell.h })
+        for (const cell of placements(activeGroup.value))
+          store.add({ id: cell.entry.id, x: cell.x, y: cell.y, w: cell.w, h: cell.h, fixed: !!cell.entry.pinnedId })
         // 自由布局网格铺满整页，行数至少覆盖当前滚动位置的可视区域，保证页面底部也能落位。
         const visibleRows = Math.ceil((scroll.scrollTop + scroll.clientHeight + grid.rowGap) / (grid.cell + grid.rowGap)) + 2
         event.setData({
@@ -879,6 +915,9 @@ const menuItems = computed<DesktopMenuItem[]>(() => {
       { key: 'open', label: '在新标签页打开' },
       { key: 'layout', label: '布局' },
       { key: 'edit', label: '编辑图标' },
+      ...(!findEntry(local.value, state.entry.id)?.folderId
+        ? [{ key: 'toggle-pin', label: state.entry.pinnedId ? '取消固定' : '固定位置', icon: state.entry.pinnedId ? 'unpin' : 'pin' }]
+        : []),
       { key: 'remove', label: '删除' },
     ]
   }
@@ -929,7 +968,11 @@ function resizeEntry(axis: 'cols' | 'rows', value: number) {
   )
   const size = `${span.rows}x${span.cols}`
   const capacity = { cols: menuSize.value.maxCols, rows: menuSize.value.maxRows }
-  commit((desktop) => resizeDesktopEntry(desktop, state.entry.id, size, capacity, gridFor(activeGroup.value).columns, layoutMode.value))
+  let resized = false
+  commit((desktop) => {
+    resized = resizeDesktopEntry(desktop, state.entry.id, size, capacity, gridFor(activeGroup.value).columns, layoutMode.value)
+  })
+  if (!resized && state.entry.pinnedId) showDesktopMessage('此尺寸超出固定位置可用空间，请先取消固定', 'warning')
   const updated = findEntry(local.value, state.entry.id)
   if (updated) menu.value = { ...state, entry: readEntry(updated.node)! }
 }
@@ -1317,6 +1360,25 @@ function onMenuSelect(key: string) {
     return
   }
   if (key === 'edit' && state.kind === 'entry') return editEntry(state.entry)
+  if (key === 'toggle-pin' && state.kind === 'entry') {
+    menu.value = undefined
+    const cell = placements(activeGroup.value).find(
+      (item) => item.entry.id === state.entry.id || (!!state.entry.pinnedId && item.entry.pinnedId === state.entry.pinnedId),
+    )
+    if (!cell) return
+    const scroll = document.getElementById('app-grid_' + activeGroup.value)
+    let changed = false
+    commit((desktop) => {
+      changed = state.entry.pinnedId
+        ? unpinEntry(desktop, state.entry.id)
+        : pinEntry(desktop, state.entry.id, gridFor(activeGroup.value).columns, cell.x, cell.y, {
+            x: scroll?.scrollLeft || 0,
+            y: scroll?.scrollTop || 0,
+          })
+    })
+    if (!changed) showDesktopMessage('无法固定：请检查其他页面是否已达到 200 项上限', 'warning')
+    return
+  }
   if (key === 'copy' && state.kind === 'entry') return copyEntry(state.entry)
   if (key === 'remove' && state.kind === 'entry') {
     if (state.entry.type === 'folder') {
@@ -1793,6 +1855,24 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
     </div>
     <!-- 网格层级沿用原版：外层分配剩余高度，内层独立滚动，避免 flex 压缩头部。 -->
     <div id="app-icon-grid-wrap" class="app-icon-grid-wrap flex-1" data-xtab-grid data-xtab-main style="flex: 1 1 0%">
+      <!-- 固定层在分页 transform 与滚动容器之外，与搜索框一样保持屏幕位置。 -->
+      <div v-if="viewMode === 'widget'" class="app-icon-grid app-pinned-layer" data-xtab-grid>
+        <div class="app-grid" :style="{ ...gridStyle(activeGroup), pointerEvents: 'none' }">
+          <DesktopItem
+            v-for="entry in pinnedEntries(local)"
+            :key="entry.pinnedId"
+            :entry="entry"
+            :cell="gridFor(activeGroup).cell"
+            :gap="gridFor(activeGroup).gap"
+            :radius="gridFor(activeGroup).radius"
+            :name-size="iconConfig.nameSize"
+            :name-color="iconConfig.nameColor"
+            :style="pinnedItemStyle(entry)"
+            @open="openEntry"
+            @menu="openEntryMenu"
+          />
+        </div>
+      </div>
       <div v-if="viewMode === 'widget'" class="app-icon-grid h-full overflow-hidden" data-xtab-grid>
         <ul ref="groupWrap" class="app-icon-wrap relative h-full" data-xtab-grid>
           <li
@@ -1813,19 +1893,30 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
               :style="gridStyle(group.id)"
             >
               <main class="app-grid" :data-layout="layoutMode" :data-dragroot="group.id">
-                <DesktopItem
-                  v-for="entry in group.id === activeGroup || dragId ? groupEntries(local, group.id) : []"
-                  :key="entry.id"
-                  :entry="entry"
-                  :cell="gridFor(group.id).cell"
-                  :gap="gridFor(group.id).gap"
-                  :radius="gridFor(group.id).radius"
-                  :name-size="iconConfig.nameSize"
-                  :name-color="iconConfig.nameColor"
-                  :style="mainItemStyle(entry, group.id)"
-                  @open="openEntry"
-                  @menu="openEntryMenu"
-                />
+                <template v-for="entry in group.id === activeGroup || dragId ? groupEntries(local, group.id) : []" :key="entry.id">
+                  <!-- 占位保留拖动下标与页面布局；实际固定条目只在外部显示层渲染一次。 -->
+                  <section
+                    v-if="entry.pinnedId"
+                    class="app-item app-pinned-placeholder"
+                    :data-dragid="entry.id"
+                    :data-pinned-id="entry.pinnedId"
+                    data-draggable="false"
+                    aria-hidden="true"
+                    :style="mainItemStyle(entry, group.id)"
+                  />
+                  <DesktopItem
+                    v-else
+                    :entry="entry"
+                    :cell="gridFor(group.id).cell"
+                    :gap="gridFor(group.id).gap"
+                    :radius="gridFor(group.id).radius"
+                    :name-size="iconConfig.nameSize"
+                    :name-color="iconConfig.nameColor"
+                    :style="mainItemStyle(entry, group.id)"
+                    @open="openEntry"
+                    @menu="openEntryMenu"
+                  />
+                </template>
               </main>
             </div>
           </li>

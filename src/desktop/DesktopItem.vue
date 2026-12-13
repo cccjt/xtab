@@ -32,6 +32,8 @@ function middleOpen(event: MouseEvent) {
     :is="tag || 'section'"
     class="app-item app-item-duration"
     :data-dragid="entry.id"
+    :data-pinned-id="entry.pinnedId"
+    :data-draggable="entry.pinnedId ? 'false' : undefined"
     :data-xtab-folder="tag === 'li' ? '' : undefined"
     :aria-label="entry.name"
   >

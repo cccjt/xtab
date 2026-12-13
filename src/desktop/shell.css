@@ -584,7 +584,26 @@
 }
 
 .app-icon-grid-wrap[data-xtab-grid] {
+  position: relative;
   transition: 0.1s ease;
+}
+
+/* 固定层不参与分页位移或内容滚动；只让真实条目接收交互，空白仍可滚动和框选。 */
+.app-icon-grid.app-pinned-layer[data-xtab-grid] {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.app-pinned-layer .app-item {
+  pointer-events: auto;
+}
+
+.app-pinned-placeholder {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 /* 自由布局：网格铺满整个主区，时钟、搜索和头部浮在网格上方，空白处点击仍落到图标层。 */

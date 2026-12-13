@@ -3,6 +3,15 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 
 const cleanups: (() => void)[] = []
+it('跨页组件使用同一存储身份，但调度任务仍按各自实例隔离', async () => {
+  const s = setup()
+  const card = s.host(false, { component: 'copy', storageComponent: 'original' })
+  await card.storage('local', 'set', { key: 'memo', value: '内容' })
+  await card.storage('cloud', 'get', { key: 'memo' })
+  const requests = s.call.mock.calls.filter(([name]) => name === 'scriptStorage')
+  expect(requests.length).toBeGreaterThan(2)
+  expect(requests.every(([, params]) => params.component === 'original')).toBe(true)
+})
 it('自动预览不携带浏览器凭据或打开独立页面，正式桌面保留调用能力', async () => {
   const s = setup(),
     onPage = vi.fn(),

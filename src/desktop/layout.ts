@@ -18,6 +18,12 @@ export interface DesktopEntry {
   size: string
   /** 原版位置串，按列数分组：`列数:x,y;...`，坐标从 1 开始。 */
   pos: string
+  /** 跨页固定关联标识；各页面条目 ID 仍保持独立。 */
+  pinnedId?: string
+  /** 固定时的滚动偏移，显示层脱离页面滚动后抵消网格原位置。 */
+  pinnedOffset?: { x: number; y: number }
+  /** 多页组件入口共用业务存储，不复用 DOM/调度实例标识。 */
+  scriptStorageId?: string
   /** 保留历史配置；图片与文字渲染由 type 决定。 */
   view: number
   children: DesktopEntry[]
@@ -113,7 +119,12 @@ export function readEntry(value: Json, nested = false): DesktopEntry | null {
     config,
     template: textOf(config.builtinTemplate),
     size: textOf(item.size),
-    pos: textOf(item.pos),
+    pos: textOf(item.pinnedId ? item.pinnedPosition || item.pos : item.pos),
+    ...(textOf(item.pinnedId) ? { pinnedId: textOf(item.pinnedId) } : {}),
+    ...(textOf(item.pinnedId)
+      ? { pinnedOffset: { x: numberOf(objectOf(item.pinnedOffset).x, 0), y: numberOf(objectOf(item.pinnedOffset).y, 0) } }
+      : {}),
+    ...(textOf(item.scriptStorageId) ? { scriptStorageId: textOf(item.scriptStorageId) } : {}),
     view: numberOf(item.view, 0),
     // 文件夹只展开一层，与原版结构保持一致，避免无限嵌套。
     children: type === 'folder' && !nested ? readEntries(item.children) : [],
@@ -306,9 +317,13 @@ export function placeEntries(entries: DesktopEntry[], columns: number, fallbackP
     return best ?? fitPosition(width, h)
   }
   const placements: GridPlacement[] = []
-  for (const entry of entries) {
+  // 固定项按关联标识统一顺序预占位置，保证各页面普通条目不同也不会挤走固定项。
+  const ordered = [...entries].sort((a, b) =>
+    a.pinnedId && b.pinnedId ? a.pinnedId.localeCompare(b.pinnedId) : a.pinnedId ? -1 : b.pinnedId ? 1 : 0,
+  )
+  for (const entry of ordered) {
     const { rows, cols } = entrySpan(entry)
-    const saved = savedPosition(entry, columns, fallbackPosition)
+    const saved = savedPosition(entry, columns, fallbackPosition || !!entry.pinnedId)
     // 兼容旧列数时把越界横坐标收回到最右侧，保留条目相对右侧的位置。
     const position = saved ? { x: Math.min(saved.x, Math.max(columns - cols + 1, 1)), y: saved.y } : null
     if (position && fits(position.x, position.y, cols, rows)) {
@@ -318,7 +333,9 @@ export function placeEntries(entries: DesktopEntry[], columns: number, fallbackP
     const spot = position ? nearestEmptyPosition(position.x, position.y, cols, rows) : fitPosition(cols, rows)
     placements.push(take(entry, spot.x, spot.y, cols, rows))
   }
-  return placements
+  // 返回顺序继续匹配原条目列表，不改变 DOM 顺序和拖拽下标。
+  const byId = new Map(placements.map((cell) => [cell.entry.id, cell]))
+  return entries.map((entry) => byId.get(entry.id)!)
 }
 
 /** 壁纸地址：空值表示使用纯色兜底，其余地址原样交给浏览器解析（旧根路径先归一到新目录）。 */

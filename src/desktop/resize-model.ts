@@ -63,6 +63,23 @@ export function resizeDesktopEntry(
   const [rows, cols] = size.split('x').map(Number)
   const w = Math.max(range.minCols, Math.min(range.maxCols, cols))
   const h = Math.max(range.minRows, Math.min(range.maxRows, rows))
+  // 固定项只在原位置调整尺寸；越界或挤走其他固定项时拒绝，避免跨页锚点漂移。
+  if (found.node.pinnedId) {
+    const entries = readEntries(found.list)
+    const before = placeEntries(entries, columns, true).filter((cell) => cell.entry.pinnedId)
+    const after = placeEntries(
+      entries.map((entry) => (entry.id === id ? { ...entry, size: `${h}x${w}` } : entry)),
+      columns,
+      true,
+    )
+    if (
+      before.some((cell) => {
+        const next = after.find((item) => item.entry.id === cell.entry.id)!
+        return cell.x !== next.x || cell.y !== next.y
+      })
+    )
+      return false
+  }
   // 文件夹弹层始终为固定布局，子项改尺寸不参与桌面碰撞。
   if (mode === 'sparse' && !found.folderId) {
     const grid = new GridStore(columns) as ResizeGrid

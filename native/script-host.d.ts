@@ -1,5 +1,7 @@
 export interface ScriptHostOptions {
   component: string
+  /** 跨页入口共享业务数据，调度和网络仍按 component 隔离。 */
+  storageComponent?: string
   runId: string
   preview?: boolean
   initialStorage?: Record<string, unknown>

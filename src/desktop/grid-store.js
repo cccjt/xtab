@@ -5,7 +5,10 @@ class P{constructor(e){i(this,"cols",0),i(this,"items",[]),i(this,"itemMap",new 
 /** 拖动项固定在落点，碰撞项统一向右推移，行末放不下时换到下一行。 */
 move(id, x, y) {
   const source = this.get(id)
-  if (!source || (source.x === x && source.y === y)) return []
+  if (!source || source.fixed || (source.x === x && source.y === y)) return []
+  // 固定项是障碍：直接落到它上面时保留原位，碰撞链绕过固定占位。
+  const fixed = this.items.filter((cell) => cell.fixed)
+  if (fixed.some((cell) => this.isOverlapping({ ...source, x, y }, cell))) return []
   this.remove(id)
   const dragged = this.add({ ...source, x, y })
   const moved = [dragged]
@@ -25,7 +28,7 @@ move(id, x, y) {
         next.x = 1
         next.y++
       }
-    } while (moved.some((cell) => this.isOverlapping(next, cell)))
+    } while ([...moved, ...fixed].some((cell) => this.isOverlapping(next, cell)))
     const collided = this.getItemsInRect(next.x, next.y, next.w, next.h, next.id)
     this.add(next)
     moved.push(next)

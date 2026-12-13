@@ -33,6 +33,7 @@ interface ScriptConfig {
 }
 interface ScriptItem {
   id?: string
+  scriptStorageId?: string
   name?: string
   description?: string
   size?: string
@@ -182,6 +183,8 @@ let source = ''
 let metadata: ReturnType<typeof scriptMetadata>
 let initialData: Record<string, unknown> = {}
 let initialStorage: Record<string, unknown> = {}
+// 固定组件的独立页面也沿用原业务存储，保持与桌面入口一致。
+let storageComponent: string | undefined
 let profile: ViewState['profile']
 let stateKey = 'guest'
 
@@ -235,6 +238,7 @@ async function main() {
     instanceId = item.id || ''
     initialData = config.scriptData || {}
     initialStorage = config.scriptStorage || {}
+    storageComponent = typeof item.scriptStorageId === 'string' ? item.scriptStorageId : undefined
     // 独立页与桌面共用缓存键：市场组件用 pluginId，本机组件用 scriptUid。
     packageKey = config.pluginId || config.scriptUid || uid
     packageExpected = config.pluginPackage === true
@@ -362,6 +366,7 @@ async function initialize(event: Event) {
     runId: run,
     preview: false,
     initialStorage,
+    storageComponent,
     readFile: (params) => readPluginFile(packageKey, String(params?.path || ''), params?.mode),
     send: (value) => target.postMessage({ run, ...value }, '*'),
     onDetail: () => undefined,

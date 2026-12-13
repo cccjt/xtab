@@ -17,15 +17,15 @@ const errorInfo=error=>({error:String(error?.message||error),errorName:error?.na
 const named=(name,text)=>Object.assign(Error(text),{name});
 
 /** 每次沙箱运行独立持有 RPC 生命周期，共享宿主调度器而不共享脚本函数。 */
-export function createScriptHost({component,runId,preview=false,initialStorage={},send,onDetail,onError,call=service,onPage,onRoute,user,readFile}){
+export function createScriptHost({component,storageComponent=component,runId,preview=false,initialStorage={},send,onDetail,onError,call=service,onPage,onRoute,user,readFile}){
  let alive=true,sequence=0,local=widgetStorage(initialStorage),checking=false,checkAgain=false,writing=0,writeQueue=Promise.resolve();
  const tasks=new Map(),loads=new Map(),network=new Set(),subscriptions=new Set(),snapshots=new Map(),subscriptionVersions=new Map(),reconnects=new Set(),pendingWrites=new Set();
  const prefix=preview?'preview:'+component+':'+runId+':':'desktop:'+component+':';
  const networkPrefix=component+':'+runId+':';
  // 错误展示不改变已完成的存储或调度结果。
  const report=error=>{if(!alive)return;try{Promise.resolve(onError?.(error)).catch(()=>{});}catch{}};
- const ready=preview?Promise.resolve():call('scriptStorage',{component,kind:'local',action:'seed',value:local});ready.catch(report);
- const snapshot=async kind=>preview?{target:'local',values:jsonValue(local)}:call('scriptStorage',{component,kind,action:'poll'});
+ const ready=preview?Promise.resolve():call('scriptStorage',{component:storageComponent,kind:'local',action:'seed',value:local});ready.catch(report);
+ const snapshot=async kind=>preview?{target:'local',values:jsonValue(local)}:call('scriptStorage',{component:storageComponent,kind,action:'poll'});
  const changed=(kind,event)=>{if(alive&&subscriptions.has(kind))send({type:'xtab-script:storageChange',kind,event});};
  // 联网或曾经读取失败后，云存储整批通知，避免把恢复当成普通单键更新。
  async function check({reconnect=false}={}){
@@ -54,7 +54,7 @@ export function createScriptHost({component,runId,preview=false,initialStorage={
    if(action==='keys')return Promise.resolve(Object.keys(local));
    const next=Object.fromEntries(Object.entries(local));if(action==='set')Object.defineProperty(next,key,{value,enumerable:true,writable:true,configurable:true});else delete next[key];local=next;
    submitted=Promise.resolve({target:'local'});
-  }else submitted=Promise.resolve(call('scriptStorage',{component,kind,action,key,value,...(mutating?{withTarget:true}:{})}));
+  }else submitted=Promise.resolve(call('scriptStorage',{component:storageComponent,kind,action,key,value,...(mutating?{withTarget:true}:{})}));
   if(!mutating)return submitted;
   // 后一回执可能先到达；记录实际成功目标，避免前次快照把后次自身写入误报为远端。
   const ownWrite={key,target:null,success:false};pendingWrites.add(ownWrite);
