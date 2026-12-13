@@ -488,16 +488,17 @@ function switchGroup(groupId: string) {
   if (activeGroupId(local.value) !== groupId) commit((desktop) => setActiveGroup(desktop, groupId))
 }
 
-/** 提交保留原版输入法保护、历史记录、Chrome默认引擎及500ms清空行为。 */
-function submitSearch(keyword = query.value) {
+/** 提交保留原版输入法保护、历史记录、Chrome默认引擎及500ms清空行为；右键可指定打开方式。 */
+function submitSearch(keyword = query.value, disposition?: 'new' | 'current') {
   if (props.blocked || !searchHistory.canSubmit()) return
   const text = keyword.trim()
   const url = searchUrl(engines.value, activeEngine.value, text)
   const chromeSearch = globalThis.chrome?.search
   if (!text || (!url && !(browserSearch.value && chromeSearch))) return
   searchHistory.save(text)
-  if (browserSearch.value && chromeSearch) chromeSearch.query({ text, disposition: search.value.blank ? 'NEW_TAB' : 'CURRENT_TAB' })
-  else if (search.value.blank) window.open(url, '_blank', 'noopener')
+  const blank = disposition ? disposition === 'new' : search.value.blank
+  if (browserSearch.value && chromeSearch) chromeSearch.query({ text, disposition: blank ? 'NEW_TAB' : 'CURRENT_TAB' })
+  else if (blank) window.open(url, '_blank', 'noopener')
   else location.href = url
   searchHistory.afterSearch()
 }
@@ -894,16 +895,34 @@ onMounted(() => {
 onBeforeUnmount(() => disposeSelection?.())
 
 // ---------- 右键菜单 ----------
+/** 搜索框输入节点：右键菜单的剪切/复制/粘贴和光标恢复共用。 */
+const searchInput = ref<HTMLInputElement>()
 type MenuState =
   | { kind: 'entry'; x: number; y: number; entry: DesktopEntry }
   | { kind: 'group'; x: number; y: number; group: DesktopGroup }
   | { kind: 'engine'; x: number; y: number }
+  | { kind: 'search'; x: number; y: number }
   | { kind: 'blank'; x: number; y: number; addId?: string }
 const menu = ref<MenuState>()
 const menuItems = computed<DesktopMenuItem[]>(() => {
   const state = menu.value
   if (!state) return []
   if (state.kind === 'engine') return engines.value.map((engine) => ({ key: 'engine:' + engine.key, label: engine.title }))
+  // 搜索框右键只提供文本编辑与打开方式，不暴露桌面空白菜单。
+  if (state.kind === 'search') {
+    const input = searchInput.value
+    const hasSelection = !!input && input.selectionStart !== input.selectionEnd
+    const hasQuery = !!query.value.trim()
+    return [
+      { key: 'cut', label: '剪切', disabled: !hasSelection },
+      { key: 'copy', label: '复制', disabled: !hasSelection },
+      { key: 'paste', label: '粘贴' },
+      { key: 'select-all', label: '全选', disabled: !query.value },
+      { key: 'clear', label: '清除', disabled: !query.value },
+      { key: 'search-new', label: '新窗口打开', icon: 'open', divider: true, disabled: !hasQuery },
+      { key: 'search-current', label: '原窗口打开', icon: 'search', disabled: !hasQuery },
+    ]
+  }
   if (state.kind === 'entry') {
     if (state.entry.type === 'folder')
       return [
@@ -996,6 +1015,89 @@ function openBlankMenu(event: MouseEvent) {
   event.preventDefault()
   event.stopPropagation()
   menu.value = { kind: 'blank', x: event.clientX, y: event.clientY }
+}
+/** 搜索框右键：改用文本编辑与打开方式菜单，不再冒泡到桌面空白菜单。 */
+function openSearchMenu(event: MouseEvent) {
+  event.preventDefault()
+  event.stopPropagation()
+  menu.value = { kind: 'search', x: event.clientX, y: event.clientY }
+}
+/** 读取搜索框当前选区，供剪切与复制使用。 */
+function searchSelection() {
+  const input = searchInput.value
+  const start = input?.selectionStart ?? 0
+  const end = input?.selectionEnd ?? start
+  return { input, start, end, text: input ? input.value.slice(start, end) : '' }
+}
+/** 写剪贴板：优先 Clipboard API，被拒绝时退回隐藏文本框选中复制。 */
+async function writeClipboard(text: string) {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    /* 回退到选中复制。 */
+  }
+  const area = document.createElement('textarea')
+  area.value = text
+  area.setAttribute('readonly', '')
+  area.style.cssText = 'position:fixed;left:-9999px;top:0'
+  document.body.append(area)
+  area.select()
+  const ok = document.execCommand('copy')
+  area.remove()
+  return ok
+}
+/** 替换搜索框选区并同步历史面板，最后把光标放回输入框。 */
+function replaceSearchRange(start: number, end: number, text: string) {
+  const input = searchInput.value
+  if (!input) return
+  query.value = input.value.slice(0, start) + text + input.value.slice(end)
+  inputSearch()
+  void nextTick(() => {
+    input.focus()
+    input.setSelectionRange(start + text.length, start + text.length)
+  })
+}
+/** 剪切：复制成功后再删除选区，避免剪贴板失败时丢内容。 */
+async function cutSearchSelection() {
+  const { start, end, text } = searchSelection()
+  if (!text) return
+  if (!(await writeClipboard(text))) {
+    showDesktopMessage('剪切失败，请使用 Ctrl+X', 'warning')
+    return
+  }
+  replaceSearchRange(start, end, '')
+}
+/** 复制：成功后恢复输入框焦点和原选区。 */
+async function copySearchSelection() {
+  const { input, start, end, text } = searchSelection()
+  if (!input || !text) return
+  if (!(await writeClipboard(text))) {
+    showDesktopMessage('复制失败，请使用 Ctrl+C', 'warning')
+    return
+  }
+  input.focus()
+  input.setSelectionRange(start, end)
+}
+/** 粘贴：读取剪贴板文本并替换选区；浏览器拒绝读取时给出明确提示。 */
+async function pasteSearchClipboard() {
+  const input = searchInput.value
+  if (!input) return
+  const start = input.selectionStart ?? 0
+  const end = input.selectionEnd ?? start
+  let text: string | null = null
+  try {
+    text = (await navigator.clipboard?.readText?.()) ?? null
+  } catch {
+    text = null
+  }
+  if (text === null) {
+    showDesktopMessage('无法读取剪贴板，请使用 Ctrl+V 粘贴', 'warning')
+    return
+  }
+  replaceSearchRange(start, end, text)
 }
 let longPressTimer: ReturnType<typeof setTimeout> | undefined
 let longPressPoint: { x: number; y: number } | undefined
@@ -1335,6 +1437,22 @@ function onMenuSelect(key: string) {
   if (key.startsWith('engine:')) {
     activeEngine.value = key.slice('engine:'.length)
     menu.value = undefined
+    return
+  }
+  // 搜索框菜单只处理文本编辑和打开方式，动作结束后不落入桌面分支。
+  if (state.kind === 'search') {
+    menu.value = undefined
+    if (key === 'cut') void cutSearchSelection()
+    else if (key === 'copy') void copySearchSelection()
+    else if (key === 'paste') void pasteSearchClipboard()
+    else if (key === 'select-all') {
+      searchInput.value?.focus()
+      searchInput.value?.select()
+    } else if (key === 'clear') {
+      clearSearch()
+      void nextTick(() => searchInput.value?.focus())
+    } else if (key === 'search-new') submitSearch(query.value, 'new')
+    else if (key === 'search-current') submitSearch(query.value, 'current')
     return
   }
   if (key === 'add-entry') return addIcon()
@@ -1701,7 +1819,14 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
         ><span class="time-lunar" data-xtab-clock>{{ dateLine.lunar }}</span>
       </div>
     </div>
-    <div v-show="appearance.searchVisible" id="app-search-wrap" class="w-full" data-xtab-search data-xtab-main>
+    <div
+      v-show="appearance.searchVisible"
+      id="app-search-wrap"
+      class="w-full"
+      data-xtab-search
+      data-xtab-main
+      @contextmenu="openSearchMenu"
+    >
       <div class="app-search-box relative" data-xtab-search>
         <form class="se-form relative overflow-hidden flex items-center" :class="{ active: !!query }" data-xtab-search @submit.prevent>
           <div id="searchEngineBtn" class="se-engine-btn" data-xtab-search @click="openEngineMenu">
@@ -1733,6 +1858,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
           </div>
           <input
             id="searchInput"
+            ref="searchInput"
             autofocus
             v-model.trim="query"
             type="text"

@@ -12,7 +12,8 @@
     "history",
     "scripting",
     "unlimitedStorage",
-    "userScripts"
+    "userScripts",
+    "clipboardRead"
   ],
   "optional_permissions": [
     "bookmarks"

@@ -2658,6 +2658,20 @@
   background-color: #ffffff1a;
 }
 
+/* 不可用菜单项保留位置提示原因，但不显示悬停反馈。 */
+.d-contextmenu-item.disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* 菜单分组线：搜索框文本操作与打开方式之间的轻量分隔。 */
+.d-contextmenu-divider {
+  height: 1px;
+  margin: 4px 8px;
+  background: #ffffff1f;
+  list-style: none;
+}
+
 .contextmenu-layout em.active {
   background-color: #ffffff4d;
 }

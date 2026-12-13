@@ -173,6 +173,55 @@ it('截图等待分组动画停稳，等待期间忙碌则不返回坐标', asyn
   expect(rect).toHaveBeenCalledTimes(1)
 })
 
+it('搜索提交沿用设置，右键菜单可指定新窗口或原窗口打开', () => {
+  const open = vi.fn()
+  const save = vi.fn()
+  const afterSearch = vi.fn()
+  const context = vm.createContext({
+    props: { blocked: false },
+    query: { value: ' xtab ' },
+    engines: { value: [] },
+    activeEngine: { value: 'baidu' },
+    searchUrl: (_engines: unknown, _active: string, text: string) => 'https://search?q=' + text,
+    browserSearch: { value: false },
+    search: { value: { blank: false } },
+    window: { open },
+    location: {},
+    searchHistory: { canSubmit: () => true, save, afterSearch },
+  })
+  vm.runInContext(functions('src/desktop/DesktopShell.vue', ['submitSearch']), context)
+  vm.runInContext('submitSearch()', context)
+  expect(save).toHaveBeenLastCalledWith('xtab')
+  expect(context.location.href).toBe('https://search?q=xtab')
+  vm.runInContext('submitSearch("xtab", "new")', context)
+  expect(open).toHaveBeenCalledExactlyOnceWith('https://search?q=xtab', '_blank', 'noopener')
+  // 原窗口覆盖“新标签页”设置，仍走当前页跳转。
+  context.search.value.blank = true
+  context.location.href = ''
+  vm.runInContext('submitSearch("xtab", "current")', context)
+  expect(context.location.href).toBe('https://search?q=xtab')
+  expect(open).toHaveBeenCalledTimes(1)
+  // Chrome 默认搜索引擎同样按右键菜单指定方向打开。
+  const chromeQuery = vi.fn()
+  context.chrome = { search: { query: chromeQuery } }
+  context.browserSearch.value = true
+  vm.runInContext('submitSearch("xtab", "new")', context)
+  vm.runInContext('submitSearch("xtab", "current")', context)
+  expect(chromeQuery).toHaveBeenNthCalledWith(1, { text: 'xtab', disposition: 'NEW_TAB' })
+  expect(chromeQuery).toHaveBeenNthCalledWith(2, { text: 'xtab', disposition: 'CURRENT_TAB' })
+  expect(afterSearch).toHaveBeenCalledTimes(5)
+})
+
+it('搜索框右键阻止默认菜单与冒泡，只记录搜索菜单坐标', () => {
+  const event = { preventDefault: vi.fn(), stopPropagation: vi.fn(), clientX: 12, clientY: 34 }
+  const context = vm.createContext({ menu: { value: undefined }, event })
+  vm.runInContext(functions('src/desktop/DesktopShell.vue', ['openSearchMenu']), context)
+  vm.runInContext('openSearchMenu(event)', context)
+  expect(event.preventDefault).toHaveBeenCalledTimes(1)
+  expect(event.stopPropagation).toHaveBeenCalledTimes(1)
+  expect(context.menu.value).toEqual({ kind: 'search', x: 12, y: 34 })
+})
+
 it('文件夹标题可直接清空并仍提交，通用弹窗也允许空白名称', () => {
   const commit = vi.fn()
   const shell = vm.createContext({ openFolder: { value: { id: 'f', name: '文件夹' } }, commit })

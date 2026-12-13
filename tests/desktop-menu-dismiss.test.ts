@@ -38,7 +38,12 @@ afterEach(() => {
 })
 
 /** 真实 Vue 组件接收浏览器事件边界；不用源码字符串断言事件类型。 */
-async function mountMenu() {
+async function mountMenu(
+  items: Record<string, any>[] = [
+    { key: 'edit', label: '编辑' },
+    { key: 'layout', label: '尺寸' },
+  ],
+) {
   const documentEvents = new EventTarget()
   vi.stubGlobal('document', documentEvents)
   vi.stubGlobal('innerWidth', 1200)
@@ -91,10 +96,7 @@ async function mountMenu() {
   const app = renderer.createApp(DesktopMenu, {
     x: 20,
     y: 30,
-    items: [
-      { key: 'edit', label: '编辑' },
-      { key: 'layout', label: '尺寸' },
-    ],
+    items,
     size: { cols: 1, rows: 1, maxCols: 4, maxRows: 4 },
     onClose: close,
     onSelect: select,
@@ -145,4 +147,19 @@ it('Esc 关闭菜单，卸载后不再响应外部单击或键盘事件', async 
   view.dispatch('mousedown', view.outside)
   view.dispatch('keydown', view.outside, 'Escape')
   expect(view.close).toHaveBeenCalledTimes(1)
+})
+
+it('禁用项保留展示但不响应选择，分隔线不参与菜单项', async () => {
+  const view = await mountMenu([
+    { key: 'cut', label: '剪切', disabled: true },
+    { key: 'search-new', label: '新窗口打开', divider: true },
+  ])
+  const items = view.nodes.filter((el) => el.tag === 'li' && el.props.onClick)
+  expect(items).toHaveLength(2)
+  expect(items[0].props.class).toContain('disabled')
+  items[0].props.onClick()
+  expect(view.select).not.toHaveBeenCalled()
+  items[1].props.onClick()
+  expect(view.select).toHaveBeenCalledExactlyOnceWith('search-new')
+  expect(view.nodes.some((el) => el.tag === 'li' && el.props.class === 'd-contextmenu-divider')).toBe(true)
 })

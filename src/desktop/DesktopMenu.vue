@@ -6,7 +6,10 @@ export interface DesktopMenuItem {
   key: string
   label: string
   danger?: boolean
+  /** 在该项上方绘制分隔线，用于区分操作分组。 */
   divider?: boolean
+  /** 不可用项保留展示但不响应点击，例如未选中文字时的剪切/复制。 */
+  disabled?: boolean
   icon?: string
   title?: string
 }
@@ -78,6 +81,34 @@ const paths: Record<string, string[]> = {
     'M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0',
   ],
   release: ['M12 19h-7a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2h4l3 3h7a2 2 0 0 1 2 2v6', 'M16 19h6'],
+  // 搜索框右键的常用文本操作。
+  cut: [
+    'M6 6m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0',
+    'M6 18m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0',
+    'M8.12 8.12L12 12',
+    'M20 4L8.12 15.88',
+    'M14.47 14.48L20 20',
+    'M8.12 15.88L12 12',
+  ],
+  copy: [
+    'M7 7m0 2.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667z',
+    'M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1',
+  ],
+  paste: [
+    'M9 5h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-12a2 2 0 0 0 -2 -2h-2',
+    'M9 3m0 2a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v0a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2z',
+    'M9 12l6 0',
+    'M9 16l4 0',
+  ],
+  'select-all': [
+    'M8 8m0 1a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1z',
+    'M4 8v-2a2 2 0 0 1 2 -2h2',
+    'M4 16v2a2 2 0 0 0 2 2h2',
+    'M16 4h2a2 2 0 0 1 2 2v2',
+    'M16 20h2a2 2 0 0 0 2 -2v-2',
+  ],
+  clear: ['M18 6l-12 12', 'M6 6l12 12'],
+  search: ['M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0', 'M21 21l-6 -6'],
 }
 const iconNames: Record<string, string> = {
   add: 'plus',
@@ -125,19 +156,34 @@ onBeforeUnmount(() => {
     :style="{ left: left + 'px', top: top + 'px' }"
     @contextmenu.prevent
   >
-    <li
-      v-for="item in items"
-      :key="item.key"
-      :title="item.title"
-      class="d-contextmenu-item"
-      :class="{ hover: item.key !== 'layout' }"
-      @click="item.key !== 'layout' && emit('select', item.key)"
-    >
-      <!-- 空白菜单的图标在文字右侧，布局项另有一层操作容器；不能套用图标菜单节点。 -->
-      <span v-if="home" class="home-menu-item" :class="{ 'd-flex-between': ['toggle-layout', 'wallpaper'].includes(item.key) }"
-        >{{ item.label + ' '
-        }}<span v-if="item.key === 'toggle-layout'" class="d-flex"
-          ><i :title="'切换为' + item.label" class="wall-icon d-flex-center d-icon"
+    <template v-for="item in items" :key="item.key">
+      <!-- 分组分隔线只占一行，不参与菜单项回调。 -->
+      <li v-if="item.divider" class="d-contextmenu-divider" role="separator" aria-hidden="true" />
+      <li
+        :title="item.title"
+        class="d-contextmenu-item"
+        :class="{ hover: item.key !== 'layout' && !item.disabled, disabled: !!item.disabled }"
+        :aria-disabled="item.disabled || undefined"
+        @click="!item.disabled && item.key !== 'layout' && emit('select', item.key)"
+      >
+        <!-- 空白菜单的图标在文字右侧，布局项另有一层操作容器；不能套用图标菜单节点。 -->
+        <span v-if="home" class="home-menu-item" :class="{ 'd-flex-between': ['toggle-layout', 'wallpaper'].includes(item.key) }"
+          >{{ item.label + ' '
+          }}<span v-if="item.key === 'toggle-layout'" class="d-flex"
+            ><i :title="'切换为' + item.label" class="wall-icon d-flex-center d-icon"
+              ><svg
+                :class="'tabler-icon tabler-icon-' + (iconNames[item.icon || item.key] || item.icon || item.key)"
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path v-for="path in paths[item.icon || item.key]" :key="path" :d="path" /></svg></i></span
+          ><i v-else class="item-icon d-icon"
             ><svg
               :class="'tabler-icon tabler-icon-' + (iconNames[item.icon || item.key] || item.icon || item.key)"
               width="24"
@@ -149,55 +195,43 @@ onBeforeUnmount(() => {
               stroke-linecap="round"
               stroke-linejoin="round"
             >
-              <path v-for="path in paths[item.icon || item.key]" :key="path" :d="path" /></svg></i></span
-        ><i v-else class="item-icon d-icon"
-          ><svg
-            :class="'tabler-icon tabler-icon-' + (iconNames[item.icon || item.key] || item.icon || item.key)"
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
+              <path v-for="path in paths[item.icon || item.key]" :key="path" :d="path" /></svg></i
+        ></span>
+        <template v-else
+          ><i class="item-icon d-icon"
+            ><svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path v-for="path in paths[item.icon || item.key] || paths.edit" :key="path" :d="path" /></svg
+          ></i>
+          {{ ' ' + item.label + ' ' }}
+        </template>
+        <div v-if="item.key === 'layout' && size" class="xtab-size-controls" @click.stop @pointerdown.stop>
+          <label v-for="slider in sliders" :key="slider.axis" class="xtab-size-slider"
+            ><span>{{ slider.axis === 'cols' ? '宽度' : '高度' }}</span
+            ><input
+              type="range"
+              :min="slider.min"
+              :max="slider.max"
+              step="1"
+              :value="slider.value"
+              :aria-label="slider.axis === 'cols' ? '图标宽度' : '图标高度'"
+              :aria-valuetext="`${slider.value} 格，范围 ${slider.min}–${slider.max} 格`"
+              :style="{
+                '--xtab-progress': slider.progress + '%',
+              }"
+              @input="emit('resize', slider.axis, Number(($event.target as HTMLInputElement).value))"
+            /><output>{{ slider.value }}</output></label
           >
-            <path v-for="path in paths[item.icon || item.key]" :key="path" :d="path" /></svg></i
-      ></span>
-      <template v-else
-        ><i class="item-icon d-icon"
-          ><svg
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <path v-for="path in paths[item.icon || item.key] || paths.edit" :key="path" :d="path" /></svg
-        ></i>
-        {{ ' ' + item.label + ' ' }}
-      </template>
-      <div v-if="item.key === 'layout' && size" class="xtab-size-controls" @click.stop @pointerdown.stop>
-        <label v-for="slider in sliders" :key="slider.axis" class="xtab-size-slider"
-          ><span>{{ slider.axis === 'cols' ? '宽度' : '高度' }}</span
-          ><input
-            type="range"
-            :min="slider.min"
-            :max="slider.max"
-            step="1"
-            :value="slider.value"
-            :aria-label="slider.axis === 'cols' ? '图标宽度' : '图标高度'"
-            :aria-valuetext="`${slider.value} 格，范围 ${slider.min}–${slider.max} 格`"
-            :style="{
-              '--xtab-progress': slider.progress + '%',
-            }"
-            @input="emit('resize', slider.axis, Number(($event.target as HTMLInputElement).value))"
-          /><output>{{ slider.value }}</output></label
-        >
-      </div>
-    </li>
+        </div>
+      </li>
+    </template>
   </ul>
 </template>
