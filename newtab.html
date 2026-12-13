@@ -11,7 +11,7 @@
       html,
       body {
         margin: 0;
-        background: #171d28;
+        background: #f4f6f8;
       }
       #app {
         opacity: 1;
@@ -26,7 +26,8 @@
         inset: 0;
         z-index: 19998;
         overflow: hidden;
-        background: #171d28;
+        /* 浅色遮罩仅保留约 22% 不透明度，壁纸出现后尽量透出原背景。 */
+        background: #f4f6f838;
         opacity: 0;
         pointer-events: none;
         transition: opacity 280ms ease;
@@ -38,11 +39,15 @@
       .xtab-skeleton {
         position: absolute;
         inset: 0;
-        animation: xtab-skeleton-enter 180ms ease both;
+        opacity: 0;
+      }
+      .xtab-starting .xtab-skeleton {
+        /* 快速启动不显示占位块；退出时取消延迟，避免末尾又闪出骨架。 */
+        animation: xtab-skeleton-enter 180ms ease 400ms both;
       }
       .xtab-skeleton i {
         display: block;
-        background: #ffffff0d;
+        background: #94a3b80a;
         border-radius: 14px;
       }
       .xtab-skeleton-sidebar {
@@ -114,7 +119,7 @@
         #xtab-startup {
           transition: none;
         }
-        .xtab-skeleton {
+        .xtab-starting .xtab-skeleton {
           animation: none;
         }
       }
