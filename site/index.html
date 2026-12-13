@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#ffffff">
-  <title>xTab 新标签页 - 新标签页只是载体，插件才是主角</title>
+  <title>xTab 新标签页 - 以新标签页为入口的插件平台</title>
   <script>
     // 默认浅色；仅当访客手动选择过深色时，在首屏渲染前切换，避免主题闪烁。
     (function () {
@@ -13,31 +13,31 @@
       } catch (error) {}
     })();
   </script>
-  <meta name="description" content="xTab 是长在浏览器新标签页上的插件平台：用 AI 写插件、即装即用，像小程序一样，不用买服务器也不用部署。">
+  <meta name="description" content="xTab 是以浏览器新标签页为入口的插件平台，提供插件运行、分发与审核能力；开发者可借助 AI 完成插件开发，用户安装后即可使用。">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="zh_CN">
   <meta property="og:url" content="https://xtab.ycwlsoft.com/site/">
   <meta property="og:site_name" content="xTab">
-  <meta property="og:title" content="xTab 新标签页 - 新标签页只是载体，插件才是主角">
-  <meta property="og:description" content="插件像小程序一样即装即用，用 AI 编写、提交审核就能上架，不用买服务器也不用部署。">
+  <meta property="og:title" content="xTab 新标签页 - 以新标签页为入口的插件平台">
+  <meta property="og:description" content="以浏览器新标签页为入口的插件平台，提供插件运行、分发与审核能力。">
   <meta property="og:image" content="https://xtab.ycwlsoft.com/site/assets/images/xtab-og.jpg">
   <meta name="twitter:card" content="summary">
   <link rel="canonical" href="https://xtab.ycwlsoft.com/site/">
   <link rel="icon" href="assets/images/xtab-icon.png">
-  <link rel="stylesheet" href="assets/css/site.css?v=20261213">
+  <link rel="stylesheet" href="assets/css/site.css?v=20261213b">
   <script type="application/ld+json">
     {
       "@context": "https://schema.org",
       "@type": "Product",
       "name": "xTab 新标签页",
-      "description": "长在浏览器新标签页上的插件平台，插件像小程序一样即装即用。",
+      "description": "以浏览器新标签页为入口的插件平台，提供插件运行、分发与审核能力。",
       "url": "https://xtab.ycwlsoft.com/site/",
       "image": "https://xtab.ycwlsoft.com/site/assets/images/xtab-cover.webp"
     }
   </script>
 </head>
 <body>
-  <!-- 顶部：只保留 xTab 品牌与站内导航，不再出现公司信息 -->
+  <!-- 顶部：xTab 品牌与站内导航 -->
   <header class="site-header" id="site-nav">
     <div class="container header-inner">
       <a class="brand" href="index.html">
@@ -84,8 +84,8 @@
             <span class="badge badge-amber">应用商店发布准备中</span>
           </div>
           <h1>xTab 新标签页</h1>
-          <p class="tagline">新标签页只是载体，插件才是主角</p>
-          <p class="description">xTab 是一个长在浏览器新标签页上的插件平台：插件像小程序一样即装即用，用 AI 编写、提交审核就能上架，不用买服务器也不用部署。普通小工具、数据看板、网页数据助手，甚至一整套管理面板，都能装进同一页。</p>
+          <p class="tagline">以新标签页为入口的插件运行平台</p>
+          <p class="description">xTab 以浏览器新标签页为入口，提供插件运行环境、分发商城与审核流程。开发者可借助 AI 编写插件，经审核后发布；用户无需部署服务端即可安装使用。平台支持工具类插件、数据看板、网页数据助手及完整管理面板等形态。</p>
           <div class="tech-stack">
             <span>Chromium 系 / Firefox</span><span>Manifest V3</span><span>Vue 3</span><span>Vite 7</span><span>TypeScript</span>
           </div>
@@ -96,7 +96,7 @@
             <a class="btn btn-ghost" href="widget-doc.html">▤ 开发文档</a>
             <a class="btn btn-quiet" href="https://github.com/cccjt/xtab" target="_blank" rel="noopener noreferrer">⌘ 源码仓库</a>
           </div>
-          <p class="hero-note">插件在扩展内安装并运行，网页版可直接预览桌面与插件；登录、书签与云端同步需安装扩展，离线包为未签名的开发者加载包。</p>
+          <p class="hero-note">插件在扩展环境内安装并运行；网页版可用于预览桌面与插件，账号登录、书签及云端同步需安装扩展。离线包为未签名的开发者加载包。</p>
         </div>
         <div class="preview-frame">
           <div class="preview-bar">
@@ -119,37 +119,37 @@
       <div class="section-head">
         <span class="eyebrow">Plugin Platform</span>
         <h2>插件平台</h2>
-        <p>和微信小程序一样，xTab 提供运行环境、商城和审核，作者只负责写好那一段代码：写完随时预览，装进桌面就生效，不用为一个小功能单独上线一个网站。</p>
+        <p>xTab 提供统一的运行环境、分发商城与审核流程，开发者只需专注插件逻辑本身。插件可在编辑器内即时预览，安装后直接运行，无需为单一功能单独部署站点。</p>
       </div>
       <div class="grid cols-3">
         <div class="card">
           <div class="card-icon">工</div>
           <h3>普通小工具</h3>
-          <p>打卡、喝水提醒、倒数日、单位换算、单词卡——一张卡片解决一件小事，装上就能用。</p>
+          <p>打卡、饮水提醒、倒数日、单位换算、单词卡等轻量工具，以单张卡片承载单一场景，安装后即可使用。</p>
           <div class="tag-list"><span>打卡</span><span>提醒</span><span>换算</span></div>
         </div>
         <div class="card">
           <div class="card-icon cyan">板</div>
           <h3>整套管理面板</h3>
-          <p>在详情视图里铺开多级页面，表格、表单、图表和分页自己画，做成只给自己或团队用的管理台。</p>
+          <p>在详情视图中构建多级页面，支持表格、表单、图表与分页，可作为个人或团队内部管理台。</p>
           <div class="tag-list"><span>表格</span><span>表单</span><span>图表</span></div>
         </div>
         <div class="card">
           <div class="card-icon">云</div>
           <h3>网页数据助手</h3>
-          <p>用 GM_fetch 直连接口、GM_poll 定时抓取，把某个网站的数据整理成桌面看板；扩展内按站点权限访问，网页版仍受 CORS 限制。</p>
+          <p>通过 GM_fetch 访问接口、GM_poll 定时拉取数据，将站点信息整理为桌面看板；扩展环境按站点权限访问网络，网页版受 CORS 限制。</p>
           <div class="tag-list"><span>接口</span><span>定时</span><span>看板</span></div>
         </div>
       </div>
       <div class="panel" style="margin-top:24px">
-        <h3>从一段脚本到装进桌面</h3>
+        <h3>从脚本到桌面：插件发布流程</h3>
         <ol class="steps">
-          <li><span class="step-num">1</span><strong>创建插件</strong><p>从一段脚本开始，或上传 zip 插件包（manifest.json 加入口 JS，单包上限 20 MB）。</p></li>
-          <li><span class="step-num">2</span><strong>交给 AI 写</strong><p>把开发文档和编辑器里的 AI 提示词交给 AI，AI 自己起本地调试服务，源码直接推进插件窗口，边跑边看日志。</p></li>
-          <li><span class="step-num">3</span><strong>提交审核</strong><p>保存后仅自己可见；提交后进入审核，通过才会出现在插件商城。</p></li>
-          <li><span class="step-num">4</span><strong>安装与分享</strong><p>用户从商城一键安装即生效，也能用分享链接或插件 ID 直接装给自己或别人。</p></li>
+          <li><span class="step-num">1</span><strong>创建插件</strong><p>从单段脚本开始，或上传包含 manifest.json 与入口 JS 的 zip 插件包，单包上限 20 MB。</p></li>
+          <li><span class="step-num">2</span><strong>AI 辅助编写</strong><p>将开发文档与编辑器提示词提供给 AI，由 AI 启动本地调试服务；源码推送至插件窗口后可直接运行并查看日志。</p></li>
+          <li><span class="step-num">3</span><strong>提交审核</strong><p>插件保存后仅作者可见；提交审核并通过后，方可在插件商城公开展示。</p></li>
+          <li><span class="step-num">4</span><strong>安装与分享</strong><p>用户可从商城一键安装，也可通过分享链接或插件 ID 定向安装。</p></li>
         </ol>
-        <p class="plugin-note"><b>▣</b><span>二维码分享在规划中：后续会像小程序一样扫码即用，当前以商城安装、分享链接和插件 ID 为主。</span></p>
+        <p class="plugin-note"><b>▣</b><span>二维码分享功能正在规划中，后续将支持扫码安装；当前提供商城安装、分享链接与插件 ID 三种方式。</span></p>
         <div class="link-row">
           <a class="btn btn-primary btn-sm" href="https://xtab.ycwlsoft.com/" target="_blank" rel="noopener noreferrer">▦ 打开插件商城</a>
           <a class="btn btn-ghost btn-sm" href="widget-doc.html">▤ 插件开发文档</a>
@@ -164,15 +164,15 @@
       <div class="section-head">
         <span class="eyebrow">Capabilities</span>
         <h2>核心能力</h2>
-        <p>插件是主角，桌面、组件、壁纸和备忘录是承载它的底座。</p>
+        <p>插件是平台的核心，桌面、组件、壁纸与备忘录构成其承载基础。</p>
       </div>
       <div class="grid cols-3">
-        <div class="card"><div class="card-icon">装</div><h3>插件即装即用</h3><p>在商城点一下安装就生效，不用部署服务器、不用重新打包扩展；插件代码在独立沙箱 iframe 里运行，安装前校验来源。</p></div>
-        <div class="card"><div class="card-icon cyan">AI</div><h3>用 AI 写插件</h3><p>组件开发文档可以直接喂给 AI；编辑器内置本地调试协议，AI 写完的源码自动推进插件窗口运行、回读预览日志，关窗后还能缩到右下角继续调。</p></div>
-        <div class="card"><div class="card-icon">审</div><h3>商城与审核</h3><p>插件保存后只有自己可见，提交审核通过才会公开上架；也能用分享链接或插件 ID 直接安装，商城按分类、评分和安装量浏览。</p></div>
-        <div class="card"><div class="card-icon">页</div><h3>卡片 + 详情两级界面</h3><p>插件用 Vue 或原生 JS 渲染：卡片放摘要，详情视图摊开成多级页面，表格、表单、筛选与图表都能自己画。</p></div>
-        <div class="card"><div class="card-icon">网</div><h3>数据与网络能力</h3><p>GM_cloudStorage 登录后按账号同步、未登录存本机；GM_fetch 直连接口，GM_poll 交给宿主统一调度定时刷新，不用自己写轮询计时器。</p></div>
-        <div class="card"><div class="card-icon">桌</div><h3>桌面仍是载体</h3><p>33 个原生组件、分组、壁纸和 Markdown 备忘录都在；插件与内置组件共用同一个商城入口和同一张桌面网格。</p></div>
+        <div class="card"><div class="card-icon">装</div><h3>插件即装即用</h3><p>在商城完成安装后立即生效，无需部署服务端或重新打包扩展。插件运行于独立沙箱 iframe，安装前校验来源。</p></div>
+        <div class="card"><div class="card-icon cyan">AI</div><h3>AI 辅助开发</h3><p>开发文档可直接作为 AI 上下文；编辑器内置本地调试协议，AI 生成的源码可推送至插件窗口运行并回读预览日志。窗口关闭后可缩至右下角继续调试。</p></div>
+        <div class="card"><div class="card-icon">审</div><h3>商城与审核</h3><p>插件保存后仅作者可见，审核通过后公开展示。支持分享链接与插件 ID 安装，商城按分类、评分与安装量排序。</p></div>
+        <div class="card"><div class="card-icon">页</div><h3>卡片 + 详情两级界面</h3><p>插件可使用 Vue 或原生 JavaScript 渲染：卡片呈现摘要，详情视图承载多级页面，支持表格、表单、筛选与图表。</p></div>
+        <div class="card"><div class="card-icon">网</div><h3>数据与网络能力</h3><p>GM_cloudStorage 在登录后按账号同步，未登录时存储于本机；GM_fetch 直连接口，GM_poll 由宿主统一调度定时刷新，无需自行维护轮询计时器。</p></div>
+        <div class="card"><div class="card-icon">桌</div><h3>桌面基础能力</h3><p>内置 33 个原生组件、分组、壁纸与 Markdown 备忘录；插件与内置组件共用商城入口与桌面网格。</p></div>
       </div>
     </div>
   </section>
@@ -183,24 +183,24 @@
       <div class="section-head">
         <span class="eyebrow">Preview</span>
         <h2>界面预览</h2>
-        <p>以下截图来自当前版本实际界面：插件编辑器、插件商城、设置面板与 Markdown 备忘录。</p>
+        <p>以下截图来自当前版本的实际界面，包括插件编辑器、插件商城、设置面板与 Markdown 备忘录。</p>
       </div>
       <div class="grid cols-2">
         <figure class="shot">
           <div class="shot-media"><img src="assets/images/xtab-script.webp" alt="xTab 插件编辑器" width="1140" height="760" loading="lazy"></div>
-          <figcaption><span>插件编辑器：写一段脚本或上传插件包，右侧实时预览卡片与详情</span><a class="btn btn-ghost btn-sm" href="widget-doc.html">▤ 开发文档</a></figcaption>
+          <figcaption><span>插件编辑器：编写脚本或上传插件包，右侧实时预览卡片与详情视图</span><a class="btn btn-ghost btn-sm" href="widget-doc.html">▤ 开发文档</a></figcaption>
         </figure>
         <figure class="shot">
           <div class="shot-media"><img src="assets/images/xtab-widgets.webp" alt="xTab 插件商城" width="1080" height="720" loading="lazy"></div>
-          <figcaption><span>插件商城：内置组件与社区插件共用一套卡片，按分类浏览</span></figcaption>
+          <figcaption><span>插件商城：内置组件与社区插件采用统一卡片样式，支持分类浏览</span></figcaption>
         </figure>
         <figure class="shot">
           <div class="shot-media"><img src="assets/images/xtab-settings.webp" alt="xTab 设置面板" width="1140" height="760" loading="lazy"></div>
-          <figcaption><span>设置面板：账号同步、图标、桌面外观与壁纸集中配置</span></figcaption>
+          <figcaption><span>设置面板：集中管理账号同步、图标、桌面外观与壁纸</span></figcaption>
         </figure>
         <figure class="shot">
           <div class="shot-media"><img src="assets/images/xtab-notes.webp" alt="xTab Markdown 备忘录" width="1280" height="720" loading="lazy"></div>
-          <figcaption><span>Markdown 备忘录：即时编辑，随时切换源码与预览</span></figcaption>
+          <figcaption><span>Markdown 备忘录：即时编辑，支持源码与预览视图切换</span></figcaption>
         </figure>
       </div>
     </div>
@@ -212,26 +212,26 @@
       <div class="section-head">
         <span class="eyebrow">Download</span>
         <h2>获取 xTab</h2>
-        <p>现在可以通过网页版体验，或下载离线包在 Chromium 系浏览器与 Firefox 中加载完整扩展。</p>
+        <p>可通过网页版体验，或下载离线包，在 Chromium 系浏览器与 Firefox 中加载完整扩展。</p>
       </div>
       <div class="download-grid">
         <div class="card">
           <div class="card-icon">网</div>
           <h3>网页版在线体验</h3>
-          <p>无需安装即可预览桌面、组件和设置；数据保存在当前浏览器本地，登录与书签功能需安装扩展。</p>
+          <p>无需安装即可预览桌面、组件与设置；数据保存在当前浏览器本地，登录与书签功能需安装扩展。</p>
           <div class="link-row"><a class="btn btn-primary btn-sm" href="https://xtab.ycwlsoft.com/" target="_blank" rel="noopener noreferrer">打开网页版 ↗</a></div>
         </div>
         <div class="card">
           <div class="card-icon amber">店</div>
           <h3>应用商店</h3>
-          <p>Chrome 应用商店与 Edge 加载项尚未上架；Firefox 包为未签名构建。当前版本以网页版和离线包为主，上架后会在此更新安装入口。</p>
+          <p>Chrome 应用商店与 Edge 加载项尚未上架，Firefox 包为未签名构建。当前版本以网页版与离线包为主要分发方式，上架后将在此更新安装入口。</p>
           <div class="link-row"><button class="btn btn-sm" type="button" disabled>◷ 应用商店发布准备中</button></div>
         </div>
       </div>
       <div class="install-panel">
         <div class="card-icon">↓</div>
         <h3 style="margin:0 0 8px;font-size:18px">离线安装包</h3>
-        <p style="margin:0 0 8px;font-size:13px;color:var(--muted)">v<span class="js-version">1.1.16</span> 开发者加载包，按浏览器选择；不是应用商店签名 CRX。</p>
+        <p style="margin:0 0 8px;font-size:13px;color:var(--muted)">v<span class="js-version">1.1.16</span> 开发者加载包，请按浏览器类型选择；该包并非应用商店签名 CRX。</p>
         <div class="install-grid" id="install-groups"></div>
         <div class="link-row">
           <a class="btn btn-primary btn-sm" id="download-chromium" href="https://www.ycwlsoft.com/downloads/xtab/xtab-1.1.16-chromium-mv3.zip" target="_blank" rel="noopener noreferrer">下载 Chromium 包 ↓</a>
@@ -246,8 +246,8 @@
     <div class="container">
       <div class="section-head">
         <span class="eyebrow">Links</span>
-        <h2>官网与下载地址</h2>
-        <p>网页版、离线包和源码仓库集中放在这里，方便直接复制或跳转。</p>
+        <h2>入口与下载</h2>
+        <p>网页版、离线安装包与源码仓库集中列示，便于直接访问或复制。</p>
       </div>
       <div class="grid cols-3">
         <a class="card url-card" href="https://xtab.ycwlsoft.com/" target="_blank" rel="noopener noreferrer">
@@ -287,12 +287,12 @@
     </div>
   </section>
 
-  <!-- 收尾 CTA：不是页脚，不再出现公司信息 -->
+  <!-- 收尾行动入口 -->
   <section class="final-cta">
     <div class="container">
       <div class="final-cta-inner">
-        <h2>把 xTab 装进你的新标签页</h2>
-        <p>逛插件商城、安装离线包，或者先看看组件开发文档，用 AI 写下第一个插件。</p>
+        <h2>在新标签页中运行插件</h2>
+        <p>访问插件商城、下载离线安装包，或查阅组件开发文档，开始构建第一个插件。</p>
         <div class="actions">
           <a class="btn btn-primary" href="https://xtab.ycwlsoft.com/" target="_blank" rel="noopener noreferrer">▦ 打开插件商城</a>
           <a class="btn btn-ghost" href="#download">↓ 下载离线包</a>
@@ -302,6 +302,6 @@
     </div>
   </section>
 
-  <script src="assets/js/site.js?v=20261213"></script>
+  <script src="assets/js/site.js?v=20261213b"></script>
 </body>
 </html>
