@@ -23,11 +23,30 @@ function normalizeSize(value) {
   return `${match[2]}x${match[1]}`
 }
 
-/** 从 zip 名称读取中央目录；EOCD 只扫描末尾 64 KB 注释区。 */
+/** 检查字段范围，损坏输入不得越界读取或引用目录以外的文件数据。 */
+function requireRange(start, length, end) {
+  if (start < 0 || length < 0 || start + length > end) throw Error('插件包内容不完整')
+}
+
+/** 校验扩展字段结构；当前协议不接受 ZIP64，普通时间戳等扩展仍可使用。 */
+function checkExtra(view, start, length) {
+  const end = start + length
+  while (start < end) {
+    requireRange(start, 4, end)
+    const tag = view.getUint16(start, true)
+    const size = view.getUint16(start + 2, true)
+    requireRange(start + 4, size, end)
+    if (tag === 1) throw Error('暂不支持 zip64 插件包')
+    if (tag === 0x7075) throw Error('插件包不支持 Unicode 路径别名')
+    start += 4 + size
+  }
+}
+
+/** 从中央目录与本地头共同读取条目，拒绝多个解析器会产生不同结果的包。 */
 function centralDirectory(view, buffer) {
   let eocd = -1
   for (let i = buffer.byteLength - 22; i >= Math.max(0, buffer.byteLength - 22 - 65_536); i--) {
-    if (view.getUint32(i, true) === 0x06054b50) {
+    if (view.getUint32(i, true) === 0x06054b50 && i + 22 + view.getUint16(i + 20, true) === buffer.byteLength) {
       eocd = i
       break
     }
@@ -35,58 +54,135 @@ function centralDirectory(view, buffer) {
   if (eocd < 0) throw Error('不是有效的 zip 插件包')
   const count = view.getUint16(eocd + 10, true)
   const offset = view.getUint32(eocd + 16, true)
-  if (count === 0xffff || offset === 0xffffffff) throw Error('暂不支持 zip64 插件包')
+  const size = view.getUint32(eocd + 12, true)
+  if (count === 0xffff || offset === 0xffffffff || size === 0xffffffff) throw Error('暂不支持 zip64 插件包')
+  if (view.getUint16(eocd + 4, true) || view.getUint16(eocd + 6, true) || view.getUint16(eocd + 8, true) !== count) throw Error('不支持多磁盘插件包')
+  if (offset + size !== eocd) throw Error('插件包目录已损坏')
   if (!count) throw Error('插件包为空')
   if (count > MAX_FILES) throw Error('插件包文件数量超过 200 个')
   const entries = []
   let pointer = offset
   for (let i = 0; i < count; i++) {
+    requireRange(pointer, 46, eocd)
     if (view.getUint32(pointer, true) !== 0x02014b50) throw Error('插件包目录已损坏')
     const flags = view.getUint16(pointer + 8, true)
     const method = view.getUint16(pointer + 10, true)
+    const crc = view.getUint32(pointer + 16, true)
     const compressed = view.getUint32(pointer + 20, true)
     const uncompressed = view.getUint32(pointer + 24, true)
     const nameLength = view.getUint16(pointer + 28, true)
     const extraLength = view.getUint16(pointer + 30, true)
     const commentLength = view.getUint16(pointer + 32, true)
     const local = view.getUint32(pointer + 42, true)
-    const name = new TextDecoder(flags & 0x800 ? 'utf-8' : 'utf-8').decode(new Uint8Array(buffer, pointer + 46, nameLength))
-    entries.push({ name, method, compressed, uncompressed, local, directory: name.endsWith('/') })
+    if (flags & ~0x080e) throw Error('插件包使用了加密或不支持的标记')
+    if (method !== 0 && method !== 8) throw Error('插件包使用了不支持的压缩方式')
+    if (compressed === 0xffffffff || uncompressed === 0xffffffff || local === 0xffffffff) throw Error('暂不支持 zip64 插件包')
+    if (view.getUint16(pointer + 34, true)) throw Error('不支持多磁盘插件包')
+    const unixType = (view.getUint32(pointer + 38, true) >>> 16) & 0xf000
+    if (unixType && unixType !== 0x8000 && unixType !== 0x4000) throw Error('插件包不支持符号链接或特殊文件')
+    requireRange(pointer + 46, nameLength + extraLength + commentLength, eocd)
+    checkExtra(view, pointer + 46 + nameLength, extraLength)
+    const nameBytes = new Uint8Array(buffer, pointer + 46, nameLength)
+    const name = new TextDecoder('utf-8', { fatal: true }).decode(nameBytes)
+    const directory = name.replace(/\\/g, '/').endsWith('/')
+    if (!safePath(name, directory)) throw Error('插件包包含不安全路径：' + name)
+    if ((unixType === 0x4000 || (view.getUint32(pointer + 38, true) & 0x10)) && !directory) throw Error('插件包目录标记不一致')
+    if (directory && uncompressed) throw Error('插件包目录包含文件内容')
+    requireRange(local, 30, offset)
+    if (view.getUint32(local, true) !== 0x04034b50) throw Error('插件包文件头已损坏')
+    const localNameLength = view.getUint16(local + 26, true)
+    const localExtraLength = view.getUint16(local + 28, true)
+    requireRange(local + 30, localNameLength + localExtraLength, offset)
+    const localName = new Uint8Array(buffer, local + 30, localNameLength)
+    if (localNameLength !== nameLength || nameBytes.some((value, index) => value !== localName[index]) ||
+        view.getUint16(local + 6, true) !== flags || view.getUint16(local + 8, true) !== method) throw Error('插件包本地文件头与目录不一致')
+    checkExtra(view, local + 30 + localNameLength, localExtraLength)
+    // 流式 ZIP 的本地大小可为零；非零值必须与中央目录相同。
+    for (const [field, expected] of [[14, crc], [18, compressed], [22, uncompressed]]) {
+      const actual = view.getUint32(local + field, true)
+      if (actual !== expected && (!(flags & 8) || actual !== 0)) throw Error('插件包本地文件头与目录不一致')
+    }
+    const start = local + 30 + localNameLength + localExtraLength
+    requireRange(start, compressed, offset)
+    let end = start + compressed
+    if (flags & 8) {
+      requireRange(end, 12, offset)
+      // 数据描述符签名可选；两种形式均须核对 CRC 和大小。
+      const signed = view.getUint32(end, true) === 0x08074b50 && end + 16 <= offset &&
+        view.getUint32(end + 4, true) === crc && view.getUint32(end + 8, true) === compressed && view.getUint32(end + 12, true) === uncompressed
+      if (signed) end += 4
+      if (view.getUint32(end, true) !== crc || view.getUint32(end + 4, true) !== compressed || view.getUint32(end + 8, true) !== uncompressed) throw Error('插件包数据描述符不一致')
+      end += 12
+    }
+    entries.push({ name, method, compressed, uncompressed, crc, local, start, end, directory })
     pointer += 46 + nameLength + extraLength + commentLength
   }
+  if (pointer !== eocd) throw Error('插件包目录已损坏')
+  // 本地文件必须完整覆盖数据区，禁止隐藏文件、重叠引用与附加可执行前缀。
+  let localEnd = 0
+  for (const entry of [...entries].sort((a, b) => a.local - b.local)) {
+    if (entry.local !== localEnd) throw Error('插件包文件数据存在重叠或未声明内容')
+    localEnd = entry.end
+  }
+  if (localEnd !== offset) throw Error('插件包包含未声明内容')
   return entries
 }
 
 /** 校验包内路径，禁止绝对路径、盘符与路径穿越；同时统一反斜杠与 ./ 前缀。 */
-function safePath(name) {
-  if (!name || name.startsWith('/') || name.startsWith('\\') || /^[A-Za-z]:/.test(name)) return false
-  const parts = name.replace(/\\/g, '/').split('/')
-  return !parts.some((part) => part === '..')
+function safePath(name, directory = false) {
+  if (!name || /[:\x00-\x1f\x7f]/.test(name)) return false
+  const key = assetKey(name)
+  if (key.length > 1024) return false
+  const parts = (directory ? key.slice(0, -1) : key).split('/')
+  return !parts.some((part) => !part || part === '.' || part === '..')
 }
 
 /** 统一资源键：反斜杠转正斜杠，去掉开头的 ./。 */
 function assetKey(name) {
-  return name.replace(/\\/g, '/').replace(/^\.\//, '')
+  return name.replace(/\\/g, '/').replace(/^(?:\.\/)+/, '')
 }
 
-/** 读取单个条目并解压；总解压量在 read 时累计限制。 */
-async function readEntry(view, buffer, entry, total) {
-  if (entry.directory) return { bytes: new Uint8Array(0), total }
-  if (entry.compressed > MAX_FILE * 4 || entry.uncompressed > MAX_FILE) throw Error('插件包单文件超过 5 MB')
-  total += entry.uncompressed
-  if (total > MAX_TOTAL) throw Error('插件包解压后超过 20 MB')
-  if (view.getUint32(entry.local, true) !== 0x04034b50) throw Error('插件包文件头已损坏')
-  const nameLength = view.getUint16(entry.local + 26, true)
-  const extraLength = view.getUint16(entry.local + 28, true)
-  const start = entry.local + 30 + nameLength + extraLength
-  if (start + entry.compressed > buffer.byteLength) throw Error('插件包内容不完整')
-  const data = new Uint8Array(buffer, start, entry.compressed)
-  if (entry.method === 0) return { bytes: data, total }
-  if (entry.method !== 8) throw Error('插件包使用了不支持的压缩方式')
-  if (typeof DecompressionStream !== 'function') throw Error('当前浏览器不支持解压插件包')
-  const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))
-  const bytes = new Uint8Array(await new Response(stream).arrayBuffer())
-  return { bytes, total }
+/** 查表计算 CRC32，校验内容确实与 ZIP 元数据匹配。 */
+const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, value) => {
+  for (let bit = 0; bit < 8; bit++) value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1
+  return value >>> 0
+})
+
+/** 读取单个条目；每块实际输出先计量再保留，超限立即取消解压。 */
+async function readEntry(buffer, entry, total) {
+  if (entry.uncompressed > MAX_FILE) throw Error('插件包单文件超过 5 MB')
+  const data = new Uint8Array(buffer, entry.start, entry.compressed)
+  let stream = new Blob([data]).stream()
+  if (entry.method === 8) {
+    if (typeof DecompressionStream !== 'function') throw Error('当前浏览器不支持解压插件包')
+    stream = stream.pipeThrough(new DecompressionStream('deflate-raw'))
+  }
+  const reader = stream.getReader()
+  const chunks = []
+  let length = 0
+  let crc = 0xffffffff
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      length += value.byteLength
+      if (length > MAX_FILE) throw Error('插件包单文件超过 5 MB')
+      if (total + length > MAX_TOTAL) throw Error('插件包解压后超过 20 MB')
+      if (entry.directory && length) throw Error('插件包目录包含文件内容')
+      for (const byte of value) crc = CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8)
+      chunks.push(value)
+    }
+  } catch (error) {
+    await reader.cancel().catch(() => {})
+    throw error
+  } finally {
+    reader.releaseLock()
+  }
+  if (length !== entry.uncompressed || ((crc ^ 0xffffffff) >>> 0) !== entry.crc) throw Error('插件包文件大小或 CRC 校验失败')
+  const bytes = new Uint8Array(length)
+  let position = 0
+  for (const chunk of chunks) { bytes.set(chunk, position); position += chunk.length }
+  return { bytes, total: total + length }
 }
 
 /** 生成缺失的 UserScript 头部，让单文件脚本可以直接在沙箱运行。 */
@@ -141,15 +237,27 @@ export async function parsePluginPackage(buffer) {
   if (bytes.byteLength > MAX_BYTES) throw Error('插件包不能超过 20 MB')
   const view = new DataView(buffer)
   const entries = centralDirectory(view, buffer)
-  for (const entry of entries) if (!safePath(entry.name)) throw Error('插件包包含不安全路径：' + entry.name)
+  const paths = new Set()
+  for (const entry of entries) {
+    const key = assetKey(entry.name).replace(/\/$/, '')
+    if (paths.has(key)) throw Error('插件包包含重复路径：' + entry.name)
+    paths.add(key)
+  }
+  // 文件不能同时作为其他条目的父目录，避免解包器对资源层级产生不同解释。
+  const filePaths = new Set(entries.filter((entry) => !entry.directory).map((entry) => assetKey(entry.name)))
+  for (const key of paths) {
+    const parts = key.split('/')
+    for (let index = 1; index < parts.length; index++) {
+      if (filePaths.has(parts.slice(0, index).join('/'))) throw Error('插件包文件与目录路径冲突：' + key)
+    }
+  }
 
   let total = 0
   const files = new Map()
   for (const entry of entries) {
-    if (entry.directory) continue
-    const result = await readEntry(view, buffer, entry, total)
+    const result = await readEntry(buffer, entry, total)
     total = result.total
-    files.set(assetKey(entry.name), result.bytes)
+    if (!entry.directory) files.set(assetKey(entry.name), result.bytes)
   }
   if (!files.size) throw Error('插件包为空')
 
@@ -163,7 +271,11 @@ export async function parsePluginPackage(buffer) {
   }
   if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) throw Error('manifest.json 结构无效')
 
-  const entryPath = assetKey(String(manifest.entry || manifest.main || 'main.js'))
+  // 显式声明的入口不可被隐式类型转换或真假值回退改变，和服务端校验保持一致。
+  for (const field of ['entry', 'main']) {
+    if (Object.hasOwn(manifest, field) && (typeof manifest[field] !== 'string' || !manifest[field].trim())) throw Error('插件入口路径无效')
+  }
+  const entryPath = assetKey(manifest.entry ?? manifest.main ?? 'main.js')
   if (!safePath(entryPath)) throw Error('插件入口路径无效')
   const mainBytes = files.get(entryPath)
   if (!mainBytes) throw Error('插件包缺少入口文件 ' + entryPath)
