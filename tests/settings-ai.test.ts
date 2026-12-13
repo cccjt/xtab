@@ -66,12 +66,29 @@ async function mount(update = async (params: any) => ({ settings: { port: params
 it('端口输入自动应用最终值，不再显示保存按钮，并介绍 AI 能力', async () => {
   const view = await mount()
   expect(view.nodes().some((el) => el.tag === 'button' && el.text === '保存')).toBe(false)
-  expect(view.nodes().some((el) => el.text === 'AI 能做什么')).toBe(true)
+  expect(view.nodes().some((el) => el.text.includes('Codex、Claude Code、WorkBuddy、Trae、Cursor'))).toBe(true)
+  expect(view.nodes().some((el) => el.text === 'AI 能做什么')).toBe(false)
+  expect(view.nodes().find((el) => el.text === '重新配对')?.parent?.props.class).toBe('xtab-ai-status')
+  const link = view.nodes().find((el) => el.tag === 'a')!
+  expect(link.props.href).toBe('https://xtab.ycwlsoft.com/dev/xtab-ai.md')
+  expect(link.props.rel).toBe('noopener noreferrer')
+  expect(view.nodes().some((el) => el.text === '打开安装页')).toBe(false)
   view.type('1800')
   await vi.advanceTimersByTimeAsync(200)
   view.type('18000')
   await vi.advanceTimersByTimeAsync(400)
   expect(view.service.mock.calls.filter(([name]) => name === 'aiBridge.update')).toEqual([['aiBridge.update', { patch: { port: 18000 } }]])
+  // 复制内容必须与可见提示词一致，并使用已经生效的端口。
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', { clipboard: { writeText } })
+  const body = view.nodes().find((el) => el.props.class === 'xtab-ai-prompt-body')!
+  const text = (el: Node): string => el.text + el.children.map(text).join('')
+  await view
+    .nodes()
+    .find((el) => el.props['aria-label'] === '复制 AI 安装提示词')!
+    .props.onClick()
+  expect(writeText).toHaveBeenCalledWith(text(body))
+  expect(text(body)).toContain('本机端口 18000')
 })
 
 it('无效端口不提交，失焦立即应用有效值，相同端口不重复提交', async () => {

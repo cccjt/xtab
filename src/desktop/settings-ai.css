@@ -8,18 +8,40 @@
   line-height: 20px;
 }
 
-/* 简短能力介绍与连接配置共用卡片，保持正文易读。 */
-.own-desktop .xtab-settings-modal .xtab-ai-intro {
-  padding: 14px 0;
-  border-bottom: 1px solid #f0f3f8;
+/* 提示词直接展示，标题与复制操作分列两侧，长链接允许换行。 */
+.own-desktop .xtab-settings-modal .xtab-ai-prompt {
+  margin: 14px 0;
+  padding: 12px;
+  border: 1px solid var(--d-border, #e8ecf2);
+  border-radius: 8px;
+  background: var(--d-bg-panel, #f7f9fc);
   line-height: 1.6;
 }
-.own-desktop .xtab-settings-modal .xtab-ai-intro h4 {
-  margin: 0 0 6px;
+.own-desktop .xtab-settings-modal .xtab-ai-prompt-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-prompt-heading h4 {
+  margin: 0;
   font-size: 13px;
   font-weight: 500;
 }
-.own-desktop .xtab-settings-modal .xtab-ai-intro p {
-  margin: 4px 0 0;
+.own-desktop .xtab-settings-modal .xtab-ai-prompt-body {
+  margin: 0;
   font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-prompt-body a {
+  display: inline;
+  color: var(--el-color-primary, #1890ff);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* 提示词内链接不使用设置页整行链接的右侧箭头。 */
+.own-desktop .xtab-settings-modal .xtab-ai-prompt-body a::before {
+  content: none;
 }

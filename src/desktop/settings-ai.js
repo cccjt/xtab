@@ -80,10 +80,14 @@ export default {
       if (aiState.value?.bridge && !paired()) return '已发现本机桥接，但还没有配对。点「重新配对」后再确认。'
       return '等待 AI 启动本机桥接服务；在 AI 客户端中打开安装页即可。'
     }
-    const installPrompt = () =>
-      '请阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.md 并按页面说明接入 xTab AI 桥接（本机端口 ' +
+    const installUrl = 'https://xtab.ycwlsoft.com/dev/xtab-ai.md'
+    const introduction = '接入 Codex、Claude Code、WorkBuddy、Trae、Cursor 等 AI 开发工具，创建、编辑与迭代桌面组件，构建专属桌面应用。'
+    // 展示与复制共用提示词片段，链接可点击，端口随配置同步。
+    const promptSuffix = () =>
+      ' 并按页面说明接入 xTab AI 桥接（本机端口 ' +
       port() +
       '）。接入后先读取已连接浏览器，再帮我创建或修改 xTab 组件。提交审核、删除组件或从桌面移除前，必须先问我。'
+    const installPrompt = () => '请阅读 ' + installUrl + promptSuffix()
     function applyAiState(data) {
       if (data?.settings) aiSettings.value = data.settings
       if (data?.state) aiState.value = data.state
@@ -184,9 +188,6 @@ export default {
         error.value = '复制失败，请手动复制安装页链接'
       }
     }
-    function openInstallPage() {
-      window.open('https://xtab.ycwlsoft.com/dev/xtab-ai.md', '_blank', 'noopener,noreferrer')
-    }
     // 仅在 AI 页挂载期间监听状态，离开页面后释放订阅。
     mounted(() => {
       window.addEventListener('xtab-ai-state', onAiState)
@@ -201,18 +202,21 @@ export default {
         h('section', { class: 'xtab-account-section' }, [
           h('h3', null, 'AI 连接'),
           h('div', { class: 'setting-panel xtab-ai-panel' }, [
-            // 能力介绍以现有桥接支持的操作为准，帮助用户理解连接用途。
-            h('div', { class: 'xtab-ai-intro' }, [
-              h('h4', null, 'AI 能做什么'),
-              h('p', null, '连接你的 AI 助手后，可以用自然语言创建和修改组件、添加到指定桌面分组，也可以创建网址图标。'),
-              h('p', { class: 'd-sub' }, '例如：“帮我做一个倒计时组件，放到主页。”'),
-            ]),
+            // 介绍合并到状态说明，配对操作统一放在状态区右侧。
             h('div', { class: 'xtab-ai-status' }, [
               h('span', { class: 'xtab-ai-dot ' + statusTone() }),
-              h('div', { class: 'xtab-ai-status-text' }, [h('p', null, statusText()), h('p', { class: 'd-sub' }, statusDetail())]),
+              h('div', { class: 'xtab-ai-status-text' }, [
+                h('p', null, statusText()),
+                h('p', { class: 'd-sub' }, introduction),
+                enabled() ? h('p', { class: 'd-sub' }, statusDetail()) : null,
+              ]),
               paired()
                 ? h('button', { type: 'button', class: 'xtab-ai-danger', disabled: busy.value, onClick: unpair }, '断开并撤销配对')
-                : null,
+                : h(
+                    'button',
+                    { type: 'button', class: 'xtab-ai-secondary', disabled: busy.value || !enabled(), onClick: allowPairing },
+                    '重新配对',
+                  ),
             ]),
             h('label', { class: 'xtab-ai-row' }, [
               h('span', null, [h('p', null, '允许 AI 连接'), h('p', { class: 'd-sub' }, '关闭后立即断开，AI 不能再操作桌面。')]),
@@ -260,20 +264,20 @@ export default {
                   ),
                 ])
               : null,
-            h('div', { class: 'xtab-ai-actions' }, [
-              h(
-                'button',
-                { type: 'button', class: 'xtab-account-action', onClick: copyPrompt },
-                copied.value ? '已复制' : '复制 AI 安装提示词',
-              ),
-              h('button', { type: 'button', class: 'xtab-ai-secondary', onClick: openInstallPage }, '打开安装页'),
-              !paired()
-                ? h(
-                    'button',
-                    { type: 'button', class: 'xtab-ai-secondary', disabled: busy.value || !enabled(), onClick: allowPairing },
-                    '重新配对',
-                  )
-                : null,
+            h('section', { class: 'xtab-ai-prompt', 'aria-label': 'AI 接入提示词' }, [
+              h('div', { class: 'xtab-ai-prompt-heading' }, [
+                h('h4', null, '接入提示词'),
+                h(
+                  'button',
+                  { type: 'button', class: 'xtab-ai-secondary', 'aria-label': '复制 AI 安装提示词', onClick: copyPrompt },
+                  copied.value ? '已复制' : '复制',
+                ),
+              ]),
+              h('p', { class: 'xtab-ai-prompt-body' }, [
+                '请阅读 ',
+                h('a', { href: installUrl, target: '_blank', rel: 'noopener noreferrer' }, installUrl),
+                promptSuffix(),
+              ]),
             ]),
             error.value ? h('p', { class: 'xtab-ai-error', role: 'alert' }, error.value) : null,
             h('p', { class: 'xtab-ai-note' }, '数据只在本机 127.0.0.1 传输；AI 提交审核、删除或移除组件前必须先征得你的同意。'),
