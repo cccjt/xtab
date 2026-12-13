@@ -3,6 +3,8 @@ import { computed, ref, watch } from 'vue'
 import { entrySpan, type DesktopEntry } from './layout'
 import { folderPreviewMetrics } from './folder-preview'
 import DesktopTextIcon from './DesktopTextIcon.vue'
+import ScriptWidget from '../../native/script-widget.js'
+import './script-widget.css'
 import { useMediaImages } from './media-images'
 
 const props = defineProps<{ entry: DesktopEntry; cell: number }>()
@@ -38,8 +40,9 @@ function openChild(event: MouseEvent, entry: DesktopEntry) {
 }
 </script>
 <template>
-  <!-- 组件内部本轮暂不迁移，保留已有占位；外层 DOM、尺寸与标题使用原版规则。 -->
-  <span v-if="entry.type === 'component'" class="own-card" :class="'own-card-' + (entry.template || 'other')">
+  <!-- 外置组件交给正式沙箱执行器，沿用实例标识和本机 ZIP 缓存。 -->
+  <ScriptWidget v-if="entry.type === 'component' && entry.component === 'xtabScript'" :data="entry" />
+  <span v-else-if="entry.type === 'component'" class="own-card" :class="'own-card-' + (entry.template || 'other')">
     <template v-if="entry.template === 'notes'"
       ><span class="own-card-head">{{ entry.name }}</span
       ><span class="own-card-body"

@@ -11,6 +11,8 @@ export interface DesktopEntry {
   iconText: string
   background: string
   component: string
+  /** 脚本运行配置必须随渲染条目保留，包含源码、资源包标识和实例数据。 */
+  config?: Record<string, Json>
   template: string
   /** 原版尺寸串，格式为「行 x 列」，如 1x1、1x2、2x4。 */
   size: string
@@ -108,6 +110,7 @@ export function readEntry(value: Json, nested = false): DesktopEntry | null {
     iconText: textOf(item.iconText),
     background: textOf(item.backgroundColor),
     component: textOf(item.component),
+    config,
     template: textOf(config.builtinTemplate),
     size: textOf(item.size),
     pos: textOf(item.pos),

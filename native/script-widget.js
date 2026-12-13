@@ -1,4 +1,5 @@
-import {_ as h,s as ref,b as watch,v as unmounted,n as nextTick} from './vendor-vue-QiEyXJYV.js';
+// 正式桌面与商城共用当前 Vue，避免混用旧归档运行时导致生命周期失效。
+import {h,ref,watch,onBeforeUnmount as unmounted,nextTick} from 'vue';
 import {jsonValue,scriptMessage,scriptPageCapable,scriptSource,scriptMetadata,websiteUrl} from './script-model.js';
 import {pageUrl} from './script-share.js';
 import {createScriptHost} from './script-host.js';
@@ -59,9 +60,10 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
   restarting=false;
  }
  async function initialize(event){
-  if(webLocked.value||destroying||restarting||stopping||host||initializing||!running.value||event?.target&&event.target!==frame.value)return;activeWindow=frame.value?.contentWindow;
+  if(webLocked.value||destroying||restarting||stopping||host||initializing===run||!running.value||event?.target&&event.target!==frame.value)return;activeWindow=frame.value?.contentWindow;
   const currentRun=run,target=activeWindow;
-  initializing=true;
+  // 初始化按运行代次隔离，旧资源请求不能阻塞新 iframe。
+  initializing=currentRun;
   try{let source=overrideSource||props.data.config.sourceScript;
    // 仅识别项目交付过且逐字未改的内置模板，保留无法转换为原生组件的历史业务数据。
    const normalize=text=>typeof text==='string'?text.replace(/\r\n/g,'\n'):text;
@@ -81,9 +83,9 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
    if(run!==currentRun||destroying||stopping||restarting||!running.value)return;
    const code=legacy?source:scriptSource(source);metadata.value=legacy?{name:props.data.name||legacy.name,description:legacy.description||legacy.name}:scriptMetadata(code);
    host=createScriptHost({component:props.data.id,runId:run,preview:!!props.preview,initialStorage:props.data.config.scriptStorage||{},readFile:params=>readPluginFile(packageKey,params?.path,params?.mode),send:value=>{if(run===currentRun)target?.postMessage({run:currentRun,...value},'*');},onDetail:changeView,onPage:params=>{const action=params?.action;if(action==='open'||action==='set'){openPage(params.route||'');return;}throw Error('页面操作无效');},onRoute:params=>{const action=params?.action;if(action==='get')return '';if(action==='set'){openPage(params.route||'');return;}throw Error('页面路由操作无效');},onError:reason=>{if(run===currentRun){error.value=String(reason?.message||reason);debugEvent({type:'error',message:error.value});}}});
-   // 桌面配置中的 scriptData 会被 Vue 包装成响应式代理，postMessage 前先复制成普通 JSON。
-   post({type:'xtab-script:init',code,metadata:metadata.value,preview:!!props.preview,debug:!!props.debug||!!debugSink,legacyBuiltin:!!legacy,initialData:jsonValue(props.data.config.scriptData||{})});
-  }catch(reason){error.value=String(reason?.message||reason);debugEvent({type:'error',message:error.value,stack:reason?.stack});}finally{initializing=false;}
+   // 元数据和实例数据都可能被 Vue 包装为代理，跨窗口前统一复制为普通 JSON。
+   post({type:'xtab-script:init',code,metadata:jsonValue(metadata.value),preview:!!props.preview,debug:!!props.debug||!!debugSink,legacyBuiltin:!!legacy,initialData:jsonValue(props.data.config.scriptData||{})});
+  }catch(reason){if(run===currentRun&&!destroying){error.value=String(reason?.message||reason);debugEvent({type:'error',message:error.value,stack:reason?.stack});}}finally{if(initializing===currentRun)initializing=false;}
  }
  function receive(event){
   if(!scriptMessage(event,activeWindow||frame.value?.contentWindow,run))return;const {type,value}=event.data;
@@ -113,7 +115,8 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
   stopDebug:()=>{overrideSource='';debugSink=null;return restart();},
   changeView:target=>changeView(target),
  });
- watch(()=>[props.data.config.sourceScript,props.data.config.scriptEnabled],()=>{syncWebLocked();restart()});window.addEventListener('message',receive);
+ // 渲染模型会被桌面重建；分别比较字段值，时钟更新不得重启脚本。
+ watch([()=>props.data.config.sourceScript,()=>props.data.config.scriptEnabled,()=>props.data.config.pluginId,()=>props.data.config.scriptUid,()=>props.data.config.pluginVersion],()=>{syncWebLocked();restart()});window.addEventListener('message',receive);
  window.addEventListener('xtab:dispose-scripts',stopForImport);
  unmounted(()=>{destroying=true;unregisterCard?.();window.removeEventListener('xtab:dispose-scripts',stopForImport);if(dialog.value?.open)dialog.value.close();void stop().finally(()=>window.removeEventListener('message',receive));});
  // 独立页按钮：把当前组件放到新标签页，保留卡片与详情。

@@ -3,6 +3,33 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 
 const cleanups: (() => void)[] = []
+it('自动预览不携带浏览器凭据或打开独立页面，正式桌面保留调用能力', async () => {
+  const s = setup(),
+    onPage = vi.fn(),
+    onRoute = vi.fn()
+  const preview = s.host(true, { onPage, onRoute })
+  await preview.api.handle('fetch', 'fetch', { url: 'https://example.com', options: { credentials: 'include' } })
+  expect(s.call).toHaveBeenLastCalledWith('scriptFetch', expect.objectContaining({ options: { credentials: 'omit' } }))
+  await expect(preview.api.handle('page', 'page')).rejects.toThrow('预览')
+  await expect(preview.api.handle('route', 'route')).rejects.toThrow('预览')
+  expect(onPage).not.toHaveBeenCalled()
+  expect(onRoute).not.toHaveBeenCalled()
+  const desktop = s.host(false, { onPage, onRoute })
+  await desktop.api.handle('fetch', 'fetch', { url: 'https://example.com', options: { credentials: 'include' } })
+  expect(s.call).toHaveBeenLastCalledWith('scriptFetch', expect.objectContaining({ options: { credentials: 'include' } }))
+  await desktop.api.handle('page', 'page')
+  expect(onPage).toHaveBeenCalledOnce()
+})
+it('商城预览不读取账号资料或打开账号面板，桌面使用当前会话资料', async () => {
+  const s = setup()
+  const opened = vi.fn()
+  Object.assign(s.window, { __XTAB_USER: () => ({ id: 'current', name: '当前用户', avatar: '' }), __XTAB_OPEN: opened })
+  const preview = s.host(true)
+  expect(await preview.api.handle('user', 'user')).toBeNull()
+  await preview.api.handle('account', 'account')
+  expect(opened).not.toHaveBeenCalled()
+  expect(await s.host().api.handle('user', 'user')).toEqual({ id: 'current', name: '当前用户', avatar: '' })
+})
 afterEach(() => {
   for (const stop of cleanups.splice(0)) stop()
   vi.useRealTimers()
@@ -53,10 +80,19 @@ function setup() {
       ctx,
     )
   let run = 0
-  function host(preview = false) {
+  function host(preview = false, options = {}) {
     const send = vi.fn(),
       onError = vi.fn()
-    const api = ctx.createScriptHost({ component: 'card', runId: String(++run), preview, send, onError, onDetail: async () => {}, call })
+    const api = ctx.createScriptHost({
+      component: 'card',
+      runId: String(++run),
+      preview,
+      send,
+      onError,
+      onDetail: async () => {},
+      call,
+      ...options,
+    })
     cleanups.push(() => api.stop())
     return {
       api,

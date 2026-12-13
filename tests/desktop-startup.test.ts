@@ -19,6 +19,10 @@ it('启动立即读取本地缓存并初始化真实桌面，不等待过渡页�
     refresh = vi.fn(),
     state = { value: undefined }
   const context = vm.createContext({
+    scriptBridge: {},
+    desktopService: vi.fn(),
+    scriptOpen: vi.fn(),
+    scriptUser: vi.fn(),
     document: { hidden: false },
     isExtension: false,
     chrome: { runtime: { onMessage: { addListener() {}, removeListener() {} } } },
@@ -56,6 +60,8 @@ it('启动立即读取本地缓存并初始化真实桌面，不等待过渡页�
   })
   vm.runInContext(ts.transpileModule(callback, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, context)
   const task = mounted()
+  // 脚本桥必须先于桌面初始化注册，首轮请求不能落到未接入的宿主。
+  expect(context.scriptBridge.__XTAB_SERVICE).toBe(context.desktopService)
   expect(request).toHaveBeenCalledWith({ type: 'load', localOnly: true })
   await task
   expect(state.value).toBe(cached)

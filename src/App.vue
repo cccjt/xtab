@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue'
+import { nextTick, onMounted, onBeforeUnmount, onUnmounted, ref, shallowRef } from 'vue'
 import { X, Cloud, Download, Upload, RotateCcw } from 'lucide-vue-next'
 import accountStyles from './account-inline.css?url'
 import AccountPanel from './components/AccountPanel.vue'
@@ -37,6 +37,17 @@ const state = ref<ViewState>(),
   fileInput = ref<HTMLInputElement>()
 const aiBridgeStore = useAiBridgeStore()
 const ownShell = ref<InstanceType<typeof DesktopShell>>()
+// 沙箱宿主和共享轮询器沿用同一可信服务入口；只返回当前账号的公开展示资料。
+const scriptBridge = window as unknown as {
+  __XTAB_SERVICE?: typeof desktopService
+  __XTAB_OPEN?: (panel: string) => void
+  __XTAB_USER?: () => { id: string; name: string; avatar: string } | null
+}
+const scriptUser = () => {
+  const profile = state.value?.profile
+  return profile ? { id: profile.userId, name: profile.nickname || '云创未来用户', avatar: avatarImageUrl(profile.avatar) } : null
+}
+const scriptOpen = (panel: string) => ownShell.value?.openSettings(panel)
 // 自有 Vue 桌面持续展示最新编辑，不被串行保存中较早一轮的回执回滚。
 const ownDraft = shallowRef<Desktop>()
 let myTabId: number | undefined
@@ -608,6 +619,10 @@ function startRefreshPolling(): () => void {
 }
 // 立即用本地缓存启动真实桌面，不等待壁纸、不添加首屏过渡层。
 onMounted(async () => {
+  // 先接入服务再挂载桌面，保证组件首轮存储、网络与调度请求可用。
+  scriptBridge.__XTAB_SERVICE = desktopService
+  scriptBridge.__XTAB_OPEN = scriptOpen
+  scriptBridge.__XTAB_USER = scriptUser
   window.addEventListener('keydown', keyboard)
   window.addEventListener('keydown', guardBusyInput, true)
   window.addEventListener('online', reconnect)
@@ -654,6 +669,12 @@ onBeforeUnmount(() => {
   unwatchStore?.()
   stopPolling?.()
   clearTimeout(cloudNoticeTimer)
+})
+onUnmounted(() => {
+  // 子组件先通过桥完成清理；只撤销本实例注册的桥，避免覆盖后续页面实例。
+  if (scriptBridge.__XTAB_SERVICE === desktopService) delete scriptBridge.__XTAB_SERVICE
+  if (scriptBridge.__XTAB_OPEN === scriptOpen) delete scriptBridge.__XTAB_OPEN
+  if (scriptBridge.__XTAB_USER === scriptUser) delete scriptBridge.__XTAB_USER
 })
 </script>
 <template>

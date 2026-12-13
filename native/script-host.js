@@ -101,6 +101,8 @@ export function createScriptHost({component,runId,preview=false,initialStorage={
 /** 桌面侧栏共享的账号资料：只返回展示字段，不暴露令牌、手机号和内部角色。 */
 function sharedUser(){
  try{
+  // 自有桌面直接提供当前账号资料，不依赖旧 iframe 的 localStorage 镜像。
+  if(typeof window!=='undefined'&&typeof window.__XTAB_USER==='function')return window.__XTAB_USER();
   const raw=globalThis.localStorage?.getItem('userInfo');if(!raw)return null;
   const value=JSON.parse(raw);if(!value||typeof value._id!=='string'||!value._id)return null;
   return {
@@ -114,14 +116,18 @@ function sharedUser(){
 async function handle(id,name,params={}){
  if(!alive)throw named('AbortError','组件已停止');
  if(name==='storage')return storage(params);
- if(name==='user')return typeof user==='function'?user():sharedUser();
- if(name==='account'){window.__XTAB_OPEN?.('account');return;}
+ // 商城自动预览不可读取真实账号或弹出账号面板；正式实例仍按当前会话处理。
+ if(name==='user')return preview?null:typeof user==='function'?user():sharedUser();
+ if(name==='account'){if(!preview)window.__XTAB_OPEN?.('account');return;}
  if(name==='detail')return onDetail(params.view);
+ // 自动预览不能跳出当前页面，也不能借用浏览器已登录接口的凭据。
+ if(preview&&(name==='page'||name==='route'))throw Error('预览不支持打开组件页面');
  if(name==='page'){if(typeof onPage!=='function')throw Error('当前环境不支持组件页面');return onPage(params);}
  if(name==='route'){if(typeof onRoute!=='function')throw Error('当前环境不支持页面路由');return onRoute(params);}
  // 插件包资源按相对路径读取；缓存缺失时由宿主给出明确错误。
  if(name==='file'){if(typeof readFile!=='function')throw Error('当前组件没有资源包');return readFile(params);}
   if(name==='fetch'){
+   if(preview)params={...params,options:{...params.options,credentials:'omit'}};
    const requestKey=networkPrefix+id;network.add(requestKey);
    try{return await call('scriptFetch',{...params,requestKey});}finally{network.delete(requestKey);}
   }

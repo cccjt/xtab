@@ -1,5 +1,6 @@
 import {SCRIPT_AI_PROMPT} from './script-model.js';
-import {allowLocalDebug} from '../network-policy.js';
+// 直接打包桌面执行器时从当前源码目录读取网络规则，不依赖归档目录结构。
+import {allowLocalDebug} from './network-policy.js';
 // 本机调试协议：连接随编辑会话存活，隐藏弹窗仍可恢复，不进入桌面或账号存储。
 export const DEBUG_PROTOCOL = 'xtab-debug/1';
 // 桌面卡片调试通过统一钩子接入，不改变原有命令处理流程。

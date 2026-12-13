@@ -22,6 +22,8 @@ import { attachCodeScrollbars } from '../../native/code-scrollbars.js'
 import { javascriptTokens } from '../../native/script-highlight.js'
 import { readPluginPackage, sha256Hex } from '../../native/plugin-package.js'
 import { savePluginPackage, deletePluginPackage } from '../../native/plugin-package-store.js'
+import ScriptWidget from '../../native/script-widget.js'
+import './script-widget.css'
 
 // 组件商城统一展示外置组件；旧内置目录仅供已有桌面实例兼容读取。
 const UNIT = 58
@@ -190,25 +192,7 @@ export default {
     let disposed = false,
       listRequest = 0,
       detailRequest = 0
-    // 卡片执行器不属于本轮迁移；预览仅交给父插槽，调试状态明确标记尚未接入。
-    const ScriptWidget = {
-      props: ['data', 'preview', 'debug'],
-      setup(previewProps, { expose }) {
-        expose({
-          status: () => ({ status: 'unavailable', message: '组件预览尚未接入' }),
-          stop: () => {},
-          changeView: () => {
-            throw Error('组件预览尚未接入')
-          },
-        })
-        return () =>
-          slots.preview?.({ item: previewProps.data, size: previewProps.data?.size }) ||
-          h('div', { class: 'xtab-tile-placeholder' }, [
-            h('b', null, previewProps.data?.name || '脚本组件'),
-            h('small', null, '组件预览尚未接入'),
-          ])
-      },
-    }
+    // 编辑器与桌面使用同一执行器，预览仍由执行器隔离存储与副作用。
     // 编辑器尺寸与原版脚本组件一致，至少保留两行两列。
     function componentSizeBounds(bounds, limits) {
       const cap = { w: Math.max(2, limits.w), h: Math.max(2, limits.h) },
@@ -1021,7 +1005,15 @@ export default {
           description: metadata.description,
           type: 'component',
           component: 'xtabScript',
-          config: { sourceScript: code, scriptEnabled: true, scriptStorage: {}, scriptData: {} },
+          // 编辑 ZIP 组件时沿用资源包键，但不复制实例的私有存储与数据。
+          config: {
+            sourceScript: code,
+            scriptEnabled: true,
+            scriptStorage: {},
+            scriptData: {},
+            pluginId: editorItem.value?.config?.pluginId,
+            scriptUid: editorItem.value?.config?.scriptUid,
+          },
         }
         await nextTick()
         return request === previewRequest
@@ -1821,10 +1813,32 @@ export default {
 
     // 两个列表共用隔离预览，不向预览暴露桌面实例的私有存储。
     function tileContent(item, size) {
-      return (
-        slots.preview?.({ item, size }) ||
-        h('div', { class: 'xtab-tile-placeholder' }, [h('b', null, item?.name || '脚本组件'), h('small', null, '组件预览尚未接入')])
-      )
+      const custom = slots.preview?.({ item, size })
+      if (custom) return custom
+      const code = item?.source || item?.previewSource || ''
+      if (!code)
+        return h('div', { class: 'xtab-tile-placeholder' }, [
+          h('b', null, item?.name || '脚本组件'),
+          h('small', null, item?.openSource === false ? '闭源组件' : '脚本组件'),
+        ])
+      // 只带资源包标识，预览存储使用空副本，不能读取桌面实例私有内容。
+      return h(ScriptWidget, {
+        key: 'market-' + item.id,
+        preview: true,
+        data: {
+          id: 'market-' + item.id,
+          name: item.name,
+          config: {
+            sourceScript: code,
+            scriptEnabled: true,
+            scriptStorage: {},
+            scriptData: {},
+            pluginId: item.id,
+            pluginPackage: !!item.hasPackage,
+            pluginOpenSource: item.openSource !== false,
+          },
+        },
+      })
     }
 
     function sizeSwitch(item) {

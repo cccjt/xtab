@@ -19,14 +19,20 @@ it('宿主空闲一分钟最多补偿刷新两次，隐藏后停止，返回立�
     removeEventListener: (name: string) => listeners.delete(name),
   }
   const refresh = vi.fn(),
-    cleanup: Function[] = []
+    cleanup: Function[] = [],
+    afterCleanup: Function[] = []
   const context = vm.createContext({
+    scriptBridge: {},
+    desktopService: vi.fn(),
+    scriptOpen: vi.fn(),
+    scriptUser: vi.fn(),
     document: doc,
     window: { addEventListener() {}, removeEventListener() {} },
     onMounted: (fn: Function) => {
       context.mount = fn
     },
     onBeforeUnmount: (fn: Function) => cleanup.push(fn),
+    onUnmounted: (fn: Function) => afterCleanup.push(fn),
     receive() {},
     keyboard() {},
     guardBusyInput() {},
@@ -85,6 +91,10 @@ it('宿主空闲一分钟最多补偿刷新两次，隐藏后停止，返回立�
   listeners.get('visibilitychange')?.()
   expect(refresh).toHaveBeenCalledOnce()
   cleanup.forEach((fn) => fn())
+  // 子组件卸载时仍需通过桥取消请求，全部卸载后才可移除。
+  expect(context.scriptBridge.__XTAB_SERVICE).toBe(context.desktopService)
+  afterCleanup.forEach((fn) => fn())
+  expect(context.scriptBridge).toEqual({})
   await vi.advanceTimersByTimeAsync(60000)
   expect(refresh).toHaveBeenCalledOnce()
   expect(listeners.size).toBe(0)

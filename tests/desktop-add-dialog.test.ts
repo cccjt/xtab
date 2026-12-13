@@ -22,8 +22,10 @@ type Node = {
   focus(): void
 }
 const unmounts: (() => void)[] = []
-afterEach(() => {
+afterEach(async () => {
   for (const unmount of unmounts.splice(0)) unmount()
+  // 执行器卸载后异步撤销消息监听，等清理结束再恢复浏览器测试环境。
+  await new Promise((resolve) => setImmediate(resolve))
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -201,6 +203,7 @@ it('商城仍显示实际上架的外置组件，不混入旧目录卡片', asyn
   await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-store-state')).toBe(false))
   expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(1)
   expect(view.nodes().some((el) => el.props.class === 'xtab-store-title' && el.text === '外置天气')).toBe(true)
+  expect(view.nodes().some((el) => el.tag === 'iframe' && el.props.src === '/sandbox/widget.html')).toBe(true)
   view.button('添加到桌面')
   expect(view.errors).toEqual([])
 })
