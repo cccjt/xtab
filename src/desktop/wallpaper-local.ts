@@ -1,4 +1,5 @@
 import type { WallpaperItem } from './wallpaper-picker'
+import { resolveMediaAsset } from '../media-assets'
 
 export const LOCAL_WALLPAPER_LIMIT = 7
 interface LocalMeta {
@@ -189,11 +190,14 @@ export function removeLocalWallpaper(namespace: string, id: string): Promise<voi
   })
 }
 
-/** DesktopWallpaper 渲染前解析稳定本机地址；非本机来源保持原样。 */
+/** 渲染时解析稳定地址；外置素材失败使用内置背景，不改写用户的壁纸配置。 */
 export async function resolvePickerWallpaper(wallpaper: { src?: unknown; thumb?: unknown }): Promise<{ src: string; thumb: string }> {
   const src = String(wallpaper.src || ''),
     thumb = String(wallpaper.thumb || '')
-  if (!src.startsWith('opfs:')) return { src, thumb }
+  if (!src.startsWith('opfs:')) {
+    const [resolved, preview] = await Promise.all([resolveMediaAsset(src), resolveMediaAsset(thumb)])
+    return { src: resolved || (src ? '/media/assets/startup-wallpaper.svg' : ''), thumb: preview }
+  }
   const match = src.match(/^opfs:xtab-wallpaper-([^/]+)\/([^/?]+)(?:\?.*)?$/)
   if (!match) throw Error('本地壁纸地址无效')
   const [, namespace, id] = match

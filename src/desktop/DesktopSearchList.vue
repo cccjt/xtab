@@ -1,10 +1,21 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import DesktopTextIcon from './DesktopTextIcon.vue'
 import { assetPath } from './layout'
+import { useMediaImages } from './media-images'
 const props = defineProps<{ entries: Record<string, any>[]; list?: boolean }>()
 const emit = defineEmits<{ open: [entry: Record<string, any>, event: MouseEvent] }>()
 const failed = ref<Record<string, boolean>>({})
+// 文字图标和组件没有图片字段，解析前收敛为安全的空字符串。
+const imageSource = (item: Record<string, any>) => assetPath(typeof (item.imgSrc || item.src) === 'string' ? item.imgSrc || item.src : '')
+const images = useMediaImages(() => props.entries.map(imageSource))
+watch(
+  images,
+  () => {
+    failed.value = {}
+  },
+  { deep: true },
+)
 /** 图片按原版 referrerPolicy 及失败占位显示，文字图标共用原版测宽算法。 */
 const imageKey = (item: Record<string, any>) => String(item.id || item.src || item.imgSrc || item.name)
 </script>
@@ -21,11 +32,11 @@ const imageKey = (item: Record<string, any>) => String(item.id || item.src || it
       <div class="app-recommend-item-icon" data-xtab-search-results>
         <DesktopTextIcon v-if="item.type === 'text'" :text="item.iconText" :background="item.backgroundColor" data-xtab-search-results />
         <img
-          v-else-if="!failed[imageKey(item)] && (item.imgSrc || item.src)"
+          v-else-if="!failed[imageKey(item)] && images[imageSource(item)]"
           class="icon-img"
-          :src="assetPath(item.imgSrc || item.src)"
+          :src="images[imageSource(item)]"
           :alt="item.name"
-            referrerpolicy="no-referrer"
+          referrerpolicy="no-referrer"
           :style="{ backgroundColor: item.backgroundColor }"
           data-xtab-search-results
           @error="failed[imageKey(item)] = true"

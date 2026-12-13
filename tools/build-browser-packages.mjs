@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { deflateRawSync } from 'node:zlib'
-import { buildAssetManifest, isExternalAsset } from './asset-externalization.mjs'
+import { buildAssetManifest, publishedMediaFiles } from './asset-externalization.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DEFAULT_DIST = path.join(ROOT, 'dist')
@@ -128,9 +128,11 @@ export function createBrowserPackages(distDir = DEFAULT_DIST, outDir = DEFAULT_O
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
   // 先生成资源清单：扩展包只排除清单内的非执行资源，网页 dist 仍保留原文件。
   const assetManifest = buildAssetManifest(distDir)
-  const externalized = new Set(assetManifest.assets.map((asset) => asset.path.slice(1)))
+  const externalized = new Set([...assetManifest.assets.map((asset) => asset.path.slice(1)), ...publishedMediaFiles(distDir)])
+  // 无引用的旧 PDF Worker 不再交付；当前功能代码和默认离线素材仍留在插件里。
+  const unused = new Set(['media/assets/pdf.worker-CAsDwngN.js'])
   const files = listFiles(distDir)
-    .filter((file) => !externalized.has(file))
+    .filter((file) => !externalized.has(file) && !unused.has(file))
     .sort((a, b) => (a === 'manifest.json' ? -1 : b === 'manifest.json' ? 1 : a.localeCompare(b)))
   mkdirSync(outDir, { recursive: true })
   const targets = [

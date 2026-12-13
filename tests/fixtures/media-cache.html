@@ -1,0 +1,14 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>素材持久缓存验收</title><body><h1>素材持久缓存验收</h1><p>使用同源原素材验证缓存与解码；线上入口另外执行 HTTPS 全量校验。</p><button id="online">在线加载</button> <button id="offline">模拟离线加载</button><pre id="status">等待加载</pre><img id="preview" alt="缓存图标" width="96"><script type="module">
+import {createMediaResolver,mediaStorage} from '/src/media-assets.ts';
+import catalog from '/src/media-assets.json';
+const item=catalog.assets.find(a=>a.path==='/media/catalog/002.svg');
+// 通过真实持久存储和图片解码验证缓存；离线按钮令任何下载尝试失败。
+async function run(offline){
+ let requests=0; document.querySelector('#status').textContent='加载中';
+ const resolve=createMediaResolver({extension:()=>true,...mediaStorage,fetch:async(...args)=>{requests++;if(offline)throw Error('离线');return fetch(item.path, args[1])},objectUrl:blob=>URL.createObjectURL(blob)});
+ const url=await resolve(item.path); const image=document.querySelector('#preview');
+ if(url){image.src=url;await image.decode()}
+ document.querySelector('#status').textContent=JSON.stringify({mode:offline?'离线':'在线',success:!!url,networkRequests:requests,pixels:image.naturalWidth},null,2);
+}
+document.querySelector('#online').onclick=()=>run(false);document.querySelector('#offline').onclick=()=>run(true);
+</script></body></html>

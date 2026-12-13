@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { resolvePickerWallpaper } from './wallpaper-local'
+import { isRemoteMedia } from '../media-assets'
 import {
   preloadDesktopWallpaper,
   wallpaperColors,
@@ -135,6 +136,10 @@ function visibilityChanged() {
   if (document.hidden) video.pause()
   else void video.play().catch(() => {})
 }
+/** 恢复联网后重试外置素材，已缓存内容不会重复下载。 */
+function retryRemoteWallpaper() {
+  if (isRemoteMedia(props.source)) void renderWallpaper()
+}
 onMounted(() => {
   if (!customElements.get('xtab-wallpaper')) customElements.define('xtab-wallpaper', class extends HTMLElement {})
   host = document.createElement('xtab-wallpaper')
@@ -159,6 +164,7 @@ onMounted(() => {
     emit('ready')
   })
   document.addEventListener('visibilitychange', visibilityChanged)
+  window.addEventListener('online', retryRemoteWallpaper)
 })
 watch(() => [props.source, props.type, props.thumb], renderWallpaper)
 watch(() => [props.blur, props.mask], updateEffects)
@@ -170,6 +176,7 @@ onBeforeUnmount(() => {
   }
   pending = undefined
   document.removeEventListener('visibilitychange', visibilityChanged)
+  window.removeEventListener('online', retryRemoteWallpaper)
   releaseVideo()
   host?.remove()
   host = undefined

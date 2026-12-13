@@ -1,5 +1,7 @@
 # 扩展瘦身体积审计
 
+> 后续已实施：212 项资源外置，Chromium 实际降至约 0.85 MiB。部署路径、验证和边界见 [外置交付说明](media-offload.md)。以下保留实施前审计基线。
+
 审计时间：2026-12-13（Asia/Shanghai）。本次为检查与方案，未改变产品加载逻辑、打包规则或线上服务。
 
 基线：`artifacts/browser/xtab-1.2.1-chromium-mv3.zip`，8,909,348 字节（8.50 MiB），337 个文件；解压后 11,291,674 字节。按 ZIP 实际压缩条目计算，包含文件头，未将源码/图片原始体积当作安装包收益。逐文件分组、包 SHA-256 与计算结果见 [extension-size-audit.json](extension-size-audit.json)。

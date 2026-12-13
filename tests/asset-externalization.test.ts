@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 // @ts-expect-error 资源外置工具使用 JavaScript，未提供类型声明。
-import { assetGroup, buildAssetManifest, sha256Hex as nodeSha256 } from '../tools/asset-externalization.mjs'
+import { assetGroup, buildAssetManifest, publishedMediaFiles, sha256Hex as nodeSha256 } from '../tools/asset-externalization.mjs'
 // @ts-expect-error 扩展打包工具使用 JavaScript，未提供类型声明。
 import { createBrowserPackages } from '../tools/build-browser-packages.mjs'
 import { normalizeAssetPath, resolveAssetUrlSync, sha256Hex } from '../native/asset-store.js'
@@ -88,6 +88,32 @@ it('扩展包排除外置资源，网页 dist 与清单继续保留', () => {
   expect(fs.existsSync(path.join(dist, 'builtin/calendar/moon.jpg'))).toBe(true)
   expect(fs.existsSync(path.join(dist, 'asset-manifest.json'))).toBe(true)
   fs.rmSync(root, { recursive: true, force: true })
+})
+
+it('已发布素材从两种包移出，原文件留给网页，变动内容阻止发包', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'xtab-published-'))
+  try {
+    const dist = path.join(root, 'dist')
+    fs.mkdirSync(path.join(dist, 'media/catalog'), { recursive: true })
+    fs.mkdirSync(path.join(dist, 'media/assets'), { recursive: true })
+    fs.writeFileSync(path.join(dist, 'manifest.json'), JSON.stringify({ version: '9.9.9' }))
+    fs.copyFileSync('public/media/catalog/002.svg', path.join(dist, 'media/catalog/002.svg'))
+    fs.writeFileSync(path.join(dist, 'media/catalog/001.png'), 'default')
+    fs.writeFileSync(path.join(dist, 'media/assets/pdf.worker-CAsDwngN.js'), 'unused')
+    fs.writeFileSync(path.join(dist, 'background.js'), 'retained')
+    for (const zip of createBrowserPackages(dist, path.join(root, 'out'))) {
+      const names = zipNames(fs.readFileSync(zip))
+      expect(names).not.toContain('media/catalog/002.svg')
+      expect(names).not.toContain('media/assets/pdf.worker-CAsDwngN.js')
+      expect(names).toContain('media/catalog/001.png')
+      expect(names).toContain('background.js')
+    }
+    expect(fs.existsSync(path.join(dist, 'media/catalog/002.svg'))).toBe(true)
+    fs.writeFileSync(path.join(dist, 'media/catalog/002.svg'), 'changed')
+    expect(() => publishedMediaFiles(dist)).toThrow('请先上传')
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
 })
 
 it('交付分块已改用资源库解析，共享模块与源文件一致', () => {

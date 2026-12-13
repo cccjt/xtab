@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 // 可外置资源只包含非执行数据：图片与词库。JS、Worker、CSS、字体仍随扩展交付。
@@ -26,6 +26,22 @@ export function isExternalAsset(file, size) {
 /** 计算文件摘要，资源库与清单共用同一口径。 */
 export function sha256Hex(data) {
   return createHash('sha256').update(data).digest('hex')
+}
+
+/** 仅排除已上传清单的原样文件；本地素材变动必须先重新上传，防止发包丢失资源。 */
+export function publishedMediaFiles(distDir) {
+  const catalog = JSON.parse(readFileSync(new URL('../src/media-assets.json', import.meta.url), 'utf8'))
+  const files = []
+  for (const asset of catalog.assets) {
+    const file = asset.path.slice(1)
+    if (!/^media\/[\w/.-]+\.(?:jpg|jpeg|png|svg|webp|ico|mp3)$/.test(file) || file.includes('..')) throw Error('外置清单路径无效')
+    const full = path.join(distDir, file)
+    if (!existsSync(full)) continue
+    const bytes = readFileSync(full)
+    if (bytes.length !== asset.size || sha256Hex(bytes) !== asset.sha256) throw Error(`素材已修改，请先上传并更新发布清单：${file}`)
+    files.push(file)
+  }
+  return files
 }
 
 /** 按稳定顺序收集 dist 下的文件，路径统一为 ZIP 使用的正斜杠。 */

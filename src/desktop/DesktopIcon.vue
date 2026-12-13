@@ -3,12 +3,14 @@ import { computed, ref, watch } from 'vue'
 import { entrySpan, type DesktopEntry } from './layout'
 import { folderPreviewMetrics } from './folder-preview'
 import DesktopTextIcon from './DesktopTextIcon.vue'
+import { useMediaImages } from './media-images'
 
 const props = defineProps<{ entry: DesktopEntry; cell: number }>()
 const emit = defineEmits<{ open: [entry: DesktopEntry, event?: MouseEvent] }>()
 const failed = ref(false)
+const images = useMediaImages(() => [props.entry.src])
 watch(
-  () => props.entry.src,
+  () => images.value[props.entry.src],
   () => (failed.value = false),
 )
 const folderMetrics = computed(() => folderPreviewMetrics(props.entry, props.cell))
@@ -61,9 +63,9 @@ function openChild(event: MouseEvent, entry: DesktopEntry) {
     </li>
   </div>
   <img
-    v-else-if="entry.type === 'icon' && entry.src && !failed"
+    v-else-if="entry.type === 'icon' && images[entry.src] && !failed"
     class="app-item-img"
-    :src="entry.src"
+    :src="images[entry.src]"
     :style="imageStyle"
     draggable="false"
     @error="failed = true"

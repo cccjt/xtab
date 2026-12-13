@@ -3,6 +3,8 @@ import { h, Teleport, ref, toRef, onMounted as mounted, onBeforeUnmount as unmou
 import { websiteUrl } from '../../native/script-model.js'
 import { prepareIconImage, fetchWebsiteIcon, readIconBackground } from '../../native/url-icon-image.js'
 import TextIcon from './DesktopTextIcon.vue'
+import { useMediaImages } from './media-images'
+import { resolveMediaAsset } from '../media-assets'
 import './icon-dialog.css'
 // 保留参考运行时的 Tabler SVG 路径，避免替换图标库后改变描边和节点。
 const IconX = (props) =>
@@ -131,6 +133,12 @@ export default {
     const images = ref([]),
       lowQualityImages = ref([]),
       retained = ref(source.value)
+    // 预览使用临时缓存地址；保存仍使用 source 中的稳定资源路径。
+    const resolvedImages = useMediaImages(() => [retained.value, ...images.value])
+    const previewImage = (image) =>
+      resolvedImages.value[image]
+        ? h('img', { src: resolvedImages.value[image], alt: '' })
+        : h('span', { 'aria-label': '图片暂不可用' }, '图')
     // 旧默认蓝底视为自动色；其他已有颜色保持手动设置，后续选择会明确记录模式。
     const autoColor = ref(
         props.item?.iconBackgroundMode
@@ -184,7 +192,9 @@ export default {
     async function imageColor(image) {
       if (!image) return '#ffffff'
       if (backgrounds.value[image]) return backgrounds.value[image]
-      const value = await readIconBackground(image)
+      const resolved = await resolveMediaAsset(image)
+      if (!resolved) return '#ffffff'
+      const value = await readIconBackground(resolved)
       backgrounds.value = { ...backgrounds.value, [image]: value }
       return value
     }
@@ -402,14 +412,14 @@ export default {
     // 当前图片固定保留；同地址候选只展示一次，文字预览复用桌面自适应字体组件。
     function imageTiles() {
       return [
-        retained.value ? tile('icon', '当前图标', h('img', { src: retained.value, alt: '' }), retained.value) : null,
+        retained.value ? tile('icon', '当前图标', previewImage(retained.value), retained.value) : null,
         tile(
           'text',
           '文字图标',
           h(TextIcon, { text: text.value.trim() || name.value.trim() || '文字', background: tileBackground('text') }),
         ),
         ...images.value.map((image, index) =>
-          image === retained.value ? null : tile('icon', `候选图标 ${index + 1}`, h('img', { src: image, alt: '' }), image),
+          image === retained.value ? null : tile('icon', `候选图标 ${index + 1}`, previewImage(image), image),
         ),
       ]
     }
