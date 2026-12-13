@@ -775,14 +775,11 @@
   gap: 12px;
   min-height: 0;
 }
-.picsum-gallery-header,
-.picsum-gallery-pages {
+.picsum-gallery-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-}
-.picsum-gallery-header {
   font-size: 13px;
 }
 .picsum-gallery-grid {
@@ -809,10 +806,12 @@
   opacity: 0.7;
   margin-top: 5px;
 }
-.picsum-gallery-pages {
-  justify-content: center;
+.picsum-gallery-status {
+  grid-column: 1 / -1;
+  text-align: center;
   font-size: 12px;
-  padding: 8px 0;
+  opacity: 0.7;
+  padding: 6px 0;
 }
 .picsum-gallery button {
   border: 1px solid var(--border-color, #ddd);

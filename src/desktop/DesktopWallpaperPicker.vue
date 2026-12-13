@@ -160,8 +160,10 @@ const cardMedia = useMediaImages(() => [...visibleMedia.value, previewEngine.val
 let requestId = 0,
   timer: ReturnType<typeof setInterval> | undefined
 let alive = true
+let filling = false
 let dragStart: { x: number; y: number; left: number; top: number } | undefined
 const offset = ref({ x: 0, y: 0 })
+const scrollElement = ref<HTMLElement>()
 const tabsElement = ref<HTMLElement>()
 const tabsIndicator = ref({ top: 0, height: 37 })
 /** 原版按真实页签 offsetTop/clientHeight 更新指示条，避免字体行高造成累计漂移。 */
@@ -219,6 +221,7 @@ async function load(target = 1, append = false) {
     rows.value = append ? [...rows.value, ...result.items] : result.items
     page.value = target
     more.value = result.hasMore
+    if (galleryMode.value) void fillGallery()
   } catch (reason) {
     if (id === requestId) error.value = reason instanceof Error ? reason.message : '壁纸加载失败'
   } finally {
@@ -476,11 +479,28 @@ function startDrag(event: PointerEvent) {
 function drag(event: PointerEvent) {
   if (dragStart) offset.value = { x: dragStart.left + event.clientX - dragStart.x, y: dragStart.top + event.clientY - dragStart.y }
 }
-/** 滚动列表沿用原版继续加载，摄影/开源/精选则保留上下页。 */
+/** 滚动列表距底部 80px 内继续加载；图库同样用无限滚动，不再提供上下页。 */
 function scroll(event: Event) {
   const element = event.target as HTMLElement
-  if (!galleryMode.value && more.value && !loading.value && element.scrollHeight - element.scrollTop - element.clientHeight < 80)
-    void load(page.value + 1, true)
+  if (more.value && !loading.value && element.scrollHeight - element.scrollTop - element.clientHeight < 80) void load(page.value + 1, true)
+}
+/** 图库首屏或追加后不足一屏时自动补页，直到可以滚动或没有更多，避免无限滚动停住。 */
+async function fillGallery() {
+  if (filling) return
+  filling = true
+  try {
+    for (let guard = 0; guard < 3 && alive; guard++) {
+      await nextTick()
+      const element = scrollElement.value
+      if (!galleryMode.value || !element || !more.value || loading.value) return
+      if (element.scrollHeight - element.clientHeight >= 80) return
+      const before = rows.value.length
+      await load(page.value + 1, true)
+      if (!alive || rows.value.length === before) return
+    }
+  } finally {
+    filling = false
+  }
 }
 onMounted(() => {
   void updateTabsIndicator()
@@ -721,6 +741,7 @@ onBeforeUnmount(() => {
                     ></div
                   >
                   <div
+                    ref="scrollElement"
                     :class="galleryMode ? 'picsum-gallery-grid' : 'wallScroll d-paper-warp d-scrollbar'"
                     :aria-busy="loading"
                     @scroll="scroll"
@@ -879,15 +900,13 @@ onBeforeUnmount(() => {
                       </div>
                     </div>
                     <p v-if="!cards.length" class="d-sub" role="status">{{ loading ? '正在加载壁纸…' : error ? '' : '没有更多图片' }}</p>
+                    <p v-else-if="galleryMode && (loading || !more)" class="picsum-gallery-status" role="status">{{
+                      loading ? '正在加载更多…' : '没有更多图片'
+                    }}</p>
                     <button v-if="!galleryMode && more" class="wallpaper-load-more" :disabled="loading" @click="load(page + 1, true)">{{
                       loading ? '加载中…' : '加载更多'
                     }}</button>
                   </div>
-                  <footer v-if="galleryMode" class="picsum-gallery-pages"
-                    ><button :disabled="loading || page === 1" @click="load(page - 1)">上一页</button
-                    ><span aria-live="polite">{{ loading ? '加载中…' : `第 ${page} 页` }}</span
-                    ><button :disabled="loading || !more" @click="load(page + 1)">下一页</button></footer
-                  >
                 </section>
               </div>
             </div>
