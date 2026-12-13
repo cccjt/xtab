@@ -23,7 +23,7 @@ import { javascriptTokens } from '../../native/script-highlight.js'
 import { readPluginPackage, sha256Hex } from '../../native/plugin-package.js'
 import { savePluginPackage, deletePluginPackage } from '../../native/plugin-package-store.js'
 
-// 组件商城是添加组件的唯一入口：内置组件与社区组件使用同一套卡片、详情和尺寸切换。
+// 组件商城统一展示外置组件；旧内置目录仅供已有桌面实例兼容读取。
 const UNIT = 58
 // 网页版没有扩展能力，带匹配规则的组件只能查看，安装入口改为扩展引导。
 const EXTENSION_INSTALL_URL = 'https://www.ycwlsoft.com/products/xtab'
@@ -556,27 +556,11 @@ export default {
       noticeTimer = setTimeout(() => (notice.value = null), 2200)
     }
 
-    // 公开目录与当前作者的私有草稿合并；同一组件优先采用作者记录的源码及审核状态。
-    const builtinItems = computed(() =>
-      BUILTINS.map((item) => ({
-        ...item,
-        builtin: item.id,
-        author: 'xTab 官方',
-        version: '1.0.0',
-        installs: 0,
-        rating: 0,
-        updatedAt: '',
-        published: true,
-        official: true,
-        openSource: true,
-        hasPackage: false,
-        packageSize: 0,
-      })),
-    )
+    // 只合并实际外置组件与作者草稿；初始化缓存中的旧内置目录不再作为商城货架。
     const storeItems = computed(() => {
       const plugins = new Map(community.value.map((item) => [item.id, { ...item, builtin: '' }]))
       for (const item of ownedItems.value) plugins.set(item.id, item)
-      return [...builtinItems.value, ...plugins.values()]
+      return [...plugins.values()]
     })
     const filtered = computed(() => {
       const keyword = query.value.trim().toLowerCase()

@@ -67,7 +67,13 @@ function desktop(): Desktop {
 }
 
 /** 使用 Vue 自定义渲染器点击真实渲染事件，不读取或改写组件私有函数。 */
-async function mount(data: Desktop, pendingShare?: string, editingEntry?: Record<string, any>, owned: Record<string, any>[] = []) {
+async function mount(
+  data: Desktop,
+  pendingShare?: string,
+  editingEntry?: Record<string, any>,
+  owned: Record<string, any>[] = [],
+  store?: { catalog: Record<string, any>[]; list: Record<string, any>[] },
+) {
   vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {}, innerWidth: 1200 })
   vi.stubGlobal('document', {
     body: { style: { overflow: '' } },
@@ -120,14 +126,14 @@ async function mount(data: Desktop, pendingShare?: string, editingEntry?: Record
   const service = vi.fn(async (_name: string, params: Record<string, unknown>) =>
     params.action === 'save'
       ? { plugin: { id: 'local-draft', version: '1', local: true, source: params.source } }
-      : { list: params.action === 'mine' ? owned : [], plugins: [] },
+      : { list: params.action === 'mine' ? owned : store?.list || [], plugins: [] },
   )
   const root = node(),
     app = renderer.createApp(DesktopAddDialog, {
       desktop: data,
       active: 'home',
-      panel: 'library',
-      catalog: [],
+      panel: store ? 'store' : 'library',
+      catalog: store?.catalog || [],
       grid: { size: 60, x: 20, y: 20, column: 4 },
       pendingShare,
       editingEntry,
@@ -161,6 +167,43 @@ async function mount(data: Desktop, pendingShare?: string, editingEntry?: Record
   await nextTick()
   return { nodes, button, change, close, shareConsumed, service, errors, unmount }
 }
+
+// 模拟旧初始化缓存仍含四个已外置的模板，商城必须以实际组件列表为准。
+const legacyCatalog = ['calendar', 'weather', 'topsearch', 'notes'].map((id) => ({
+  id,
+  component: id,
+  name: id,
+  description: '已外置的旧组件',
+  category: '工具',
+  size: '2x2',
+  kind: id,
+}))
+
+it('商城接口为空时不再注入旧内置组件，显示空状态且不能添加旧模板', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const view = await mount(initial, undefined, undefined, [], { catalog: legacyCatalog, list: [] })
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-store-state')).toBe(false))
+  expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(0)
+  expect(view.nodes().some((el) => el.props.class === 'xtab-store-empty')).toBe(true)
+  expect(view.nodes().some((el) => el.text === '添加到桌面')).toBe(false)
+  expect(view.change).not.toHaveBeenCalled()
+  expect(view.errors).toEqual([])
+})
+
+it('商城仍显示实际上架的外置组件，不混入旧目录卡片', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const view = await mount(initial, undefined, undefined, [], {
+    catalog: legacyCatalog,
+    list: [{ id: 'external123', name: '外置天气', description: '独立组件包', category: '工具', size: '2x2', published: true, source }],
+  })
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-store-state')).toBe(false))
+  expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(1)
+  expect(view.nodes().some((el) => el.props.class === 'xtab-store-title' && el.text === '外置天气')).toBe(true)
+  view.button('添加到桌面')
+  expect(view.errors).toEqual([])
+})
 
 it('编辑已安装脚本经真实表单保存，不突变入参并保留私有存储和其他列宽坐标', async () => {
   const initial = desktop(),
