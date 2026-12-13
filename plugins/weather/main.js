@@ -355,7 +355,7 @@ const stopLayout=GM_onLayoutChange(next=>{layout.value=next.size;});
 GM_onDispose(stopLayout);
 function cardTemplate(size){const match=/^(\d+)x(\d+)$/.exec(size||'');if(!match)return '2x2';const rows=Number(match[1]),columns=Number(match[2]);return rows===1?(columns===1?'1x1':'1x2'):columns===1?'2x1':columns>=4?'2x4':'2x2';}
 const WeatherCard={setup(){return ()=>{const data=state.value,now=data.now||{},days=data.daily_forecast||[],today=days[0]||{},condition=now.cond_txt||'天气暂不可用',size=cardTemplate(layout.value);
- const open=()=>GM_openDetail({width:1080,height:800,header:false,radius:22}).catch(report);
+ const open=()=>GM_openDetail({width:920,height:600,header:false,radius:22}).catch(report);
  return h('div',{class:'xtab-xtab-weather'},[h('article',{class:['weather-icon','icon-'+size,weatherBackground(now.cond_code,data.moment)],tabindex:0,role:'button','aria-label':(data.location?.name||'')+'天气，查看详情',onClick:open,onKeydown:event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open();}}},[
   h('div',{class:'wx-card-main'},[h('div',{class:'wx-card-head'},[h('p',{class:'wx-card-city'},[h('span',data.location?.name||'选择城市'),size!=='2x1'?icon(MapPin,12):null]),h('p',{class:'wx-card-temp'},show(now.tmp,'°'))]),size!=='1x1'?h('div',{class:'wx-card-condition'},[h('p',[h('span',condition),image(now.iconSrc,condition)]),size==='1x2'?h('p',`${show(today.tmp_min,'°')} ~ ${show(today.tmp_max,'°')}`):size==='2x4'?h('p',`最低 ${show(today.tmp_min,'°')} 最高 ${show(today.tmp_max,'°')}`):null]):null]),
   size==='2x2'?h('div',{class:'wx-card-air'},[h('p',`AQI ${data.air_now_city?.qlty||'暂无'}/${data.air_now_city?.aqi??'—'}`),h('p',`最高${show(today.tmp_max,'°')} 最低${show(today.tmp_min,'°')}`)]):null,

@@ -163,7 +163,7 @@ describe('天气 ZIP 插件', () => {
       if (size === '2x4') expect(JSON.stringify(card.children)).toContain('最低')
     }
     render().children[0].props.onClick()
-    expect(test.scope.GM_openDetail).toHaveBeenCalledWith(expect.objectContaining({ width: 1080, header: false, radius: 22 }))
+    expect(test.scope.GM_openDetail).toHaveBeenCalledWith(expect.objectContaining({ width: 920, header: false, radius: 22 }))
     test.dispose()
   })
 

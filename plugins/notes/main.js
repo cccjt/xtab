@@ -158,7 +158,7 @@
   }
   async function toggleSource() { if (!sourceMode.value && editor.value && active.value) { const value = editor.value.getMarkdown(); if (typeof value === 'string' && value !== active.value.content) { active.value.content = value; changed(active.value); } } sourceMode.value = !sourceMode.value; await renderEditor(); }
   async function openDetail() {
-    try { await GM_openDetail({width:1000,height:700,header:false,radius:18}); } catch (cause) { error.value = String(cause?.message || cause); }
+    try { await GM_openDetail({width:850,height:600,header:false,radius:18}); } catch (cause) { error.value = String(cause?.message || cause); }
   }
 
   // 所见即所得和 Markdown 源码共用原版格式菜单及快捷键。

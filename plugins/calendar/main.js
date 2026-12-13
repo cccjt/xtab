@@ -194,7 +194,7 @@
     try { const stored = await GM_cloudStorage.getItem('weekBegin1'); if (!disposed && typeof stored === 'boolean') weekBegin1.value = stored; }
     catch (cause) { if (!disposed) error.value = '偏好读取失败：' + cause.message; }
   }
-  function openDetail() { GM_openDetail({ width: 1000, height: 720, header: false, radius: 20 }).catch(cause => { error.value = cause.message; }); }
+  function openDetail() { GM_openDetail({ width: 850, height: 610, header: false, radius: 20 }).catch(cause => { error.value = cause.message; }); }
   function closeDetail() { GM_closeDetail().catch(cause => { error.value = cause.message; }); }
   function toggleFullscreen() { fullscreen.value = !fullscreen.value; GM_setDetailFullscreen(fullscreen.value).catch(cause => { error.value = cause.message; }); }
   let lastWheel = 0;

@@ -285,15 +285,30 @@ it('无效 pendingShare 留在商城显示失败，不保存或关闭', async ()
   expect(view.errors).toEqual([])
 })
 
-it('闭源草稿通过编辑页分享，接收后保留闭源状态且不能进入源码编辑器', async () => {
+it('创建页用「添加到桌面」替代分享，闭源草稿仍可从详情页分享且不泄露源码', async () => {
   const initial = desktop()
   const entry = (initial.navConfig[0].children as Record<string, any>[])[1]
   entry.config.pluginOpenSource = false
   const author = await mount(initial, undefined, entry)
-  author.button('分享组件').props.onClick()
+  // 创建页不再提供分享入口；已在桌面的组件直接显示为已添加且不可重复添加。
+  const labels = author
+    .nodes()
+    .filter((el) => el.tag === 'button')
+    .map((el) => el.children.map((child) => child.text).join(''))
+  expect(labels).toContain('已添加到桌面')
+  expect(labels).not.toContain('分享组件')
+  expect(author.button('已添加到桌面').props.disabled).toBe(true)
+  // 闭源草稿的分享入口保留在「我的组件」详情页。
+  const library = await mount(initial)
+  library
+    .nodes()
+    .find((el) => el.props.class === 'xtab-store-card xtab-lib-card')!
+    .props.onClick()
+  await nextTick()
+  library.button('分享组件').props.onClick()
   let link = ''
   await vi.waitFor(() => {
-    link = author.nodes().find((el) => el.props['aria-label'] === '分享链接')?.props.value || ''
+    link = library.nodes().find((el) => el.props['aria-label'] === '分享链接')?.props.value || ''
     expect(link).toContain('#s=')
   })
   const payload = share.parsePageUrl(link).share
@@ -309,7 +324,7 @@ it('闭源草稿通过编辑页分享，接收后保留闭源状态且不能进�
   expect(detail.nodes().some((el) => el.text === '复制代码')).toBe(false)
   detail.button('分享组件').props.onClick()
   await vi.waitFor(() => expect(detail.nodes().find((el) => el.props['aria-label'] === '分享链接')?.props.value).toContain('#s='))
-  expect([...author.errors, ...receiver.errors, ...detail.errors]).toEqual([])
+  expect([...author.errors, ...library.errors, ...receiver.errors, ...detail.errors]).toEqual([])
 })
 
 it('市场闭源组件从桌面编辑入口进入详情，不展示源码', async () => {
@@ -339,7 +354,7 @@ it('确认市场闭源组件为本人作品后允许编辑源码', async () => {
     },
   ])
   await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'textarea' && el.props.value.includes('@name 原名称'))).toBe(true))
-  view.button('分享组件')
+  expect(view.button('已添加到桌面').props.disabled).toBe(true)
   expect(view.errors).toEqual([])
 })
 
@@ -358,5 +373,36 @@ it('卸载后迟到的分享解码结果不保存、不消费，也不关闭新�
   expect(view.change).not.toHaveBeenCalled()
   expect(view.shareConsumed).not.toHaveBeenCalled()
   expect(view.close).not.toHaveBeenCalled()
+  expect(view.errors).toEqual([])
+})
+
+it('创建页「添加到桌面」先保存记录，再生成卡片并关闭商城', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const view = await mount(initial)
+  view.button('创建组件').props.onClick()
+  await nextTick()
+  view.button('添加到桌面').props.onClick()
+  await vi.waitFor(() => expect(view.close).toHaveBeenCalledTimes(1))
+  const actions = view.service.mock.calls.map(([, params]) => params.action)
+  expect(actions).toContain('save')
+  const saved = view.change.mock.calls.at(-1)?.[0] as Desktop
+  const added = (saved.navConfig[0].children as Record<string, any>[]).at(-1)!
+  expect(added).toMatchObject({ component: 'xtabScript', config: { pluginId: 'local-draft', scriptEnabled: true } })
+  expect(added.config.sourceScript).toContain('// ==/UserScript==')
+  expect(view.errors).toEqual([])
+})
+
+it('提交审核先保存记录再提交，顺序固定', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const view = await mount(initial)
+  view.button('创建组件').props.onClick()
+  await nextTick()
+  view.button('提交审核').props.onClick()
+  await vi.waitFor(() => expect(view.service.mock.calls.some(([, params]) => params.action === 'publish')).toBe(true))
+  const actions = view.service.mock.calls.map(([, params]) => params.action)
+  expect(actions.indexOf('save')).toBeGreaterThanOrEqual(0)
+  expect(actions.indexOf('save')).toBeLessThan(actions.indexOf('publish'))
   expect(view.errors).toEqual([])
 })

@@ -612,6 +612,12 @@ export default {
     })
     const installedKeys = computed(() => new Set(installedMap.value.keys()))
     const installedItems = computed(() => [...installedMap.value.values()])
+    // 创建页的「添加到桌面」：直接编辑桌面卡片，或已保存记录关联了桌面实例时不再重复添加。
+    const editorOnDesktop = computed(() => {
+      if (editorItem.value) return true
+      const id = publishedInfo.value?.id
+      return !!id && installedKeys.value.has(id)
+    })
     // 我创建的包含已保存草稿和未关联市场的桌面脚本，不因卸载桌面实例而隐藏作者草稿。
     const ownedItems = computed(() => [
       ...mine.value.map((item) => ({ ...item, builtin: '', owned: true })),
@@ -1171,9 +1177,8 @@ export default {
       editorItem.value = item
     }
 
-    /** 保存草稿、提交审核使用同一条记录，反馈以服务端回执为准；auto 表示 AI 调试结束后的自动保存。 */
-    async function saveCurrent(publish, auto = false) {
-      if (busy.value) return
+    /** 校验编辑器表单并读取 UserScript 元信息，失败时写入错误提示并返回 null。 */
+    function readEditorDraft() {
       error.value = ''
       let metadata
       try {
@@ -1181,36 +1186,47 @@ export default {
         metadata = scriptMetadata(source.value)
       } catch (reason) {
         error.value = reason.message
-        return
+        return null
       }
       const name = (form.value.name || metadata.name).trim(),
         description = (form.value.description || metadata.description).trim()
       if (!name) {
         error.value = '请填写组件名称'
-        return
+        return null
       }
       const size = readSizeInput(form.value)
       if (!size) {
         error.value = '推荐尺寸请填写 1-9 之间的宽和高'
-        return
+        return null
       }
       form.value.size = size
+      return { metadata, name, description, size }
+    }
+
+    /**
+     * 保存草稿、提交审核使用同一条记录，反馈以服务端回执为准。
+     * 返回 { ok, plugin }；plugin 为空表示只写回了正在编辑的桌面实例，quiet 用于送审前的静默保存。
+     */
+    async function persistCurrent(publish, auto = false, quiet = false) {
+      if (busy.value) return { ok: false, plugin: null }
+      const draft = readEditorDraft()
+      if (!draft) return { ok: false, plugin: null }
       busy.value = true
       try {
         // 编辑已有的自定义脚本且从未发布：只更新桌面实例，不额外生成市场草稿。
         if (!publish && editorItem.value && !publishedInfo.value) {
-          await writeBack(metadata)
+          await writeBack(draft.metadata)
           savedSource = source.value
-          toast(auto ? 'AI 编辑已自动保存到本地' : '已保存到本地')
-          return
+          if (!quiet) toast(auto ? 'AI 编辑已自动保存到本地' : '已保存到本地')
+          return { ok: true, plugin: null }
         }
         const result = await service(publish ? 'publish' : 'save', {
           ...(publishedInfo.value?.id ? { id: publishedInfo.value.id } : {}),
           ...(publishedInfo.value?.version ? { version: publishedInfo.value.version } : {}),
-          name,
-          description,
+          name: draft.name,
+          description: draft.description,
           category: form.value.category,
-          size,
+          size: draft.size,
           source: source.value,
           openSource: form.value.openSource,
         })
@@ -1222,14 +1238,88 @@ export default {
           result.previousLocalId || (previous?.local && !plugin.local && previous.id !== plugin.id ? previous.id : null),
           plugin,
         )
-        if (editorItem.value) await writeBack(metadata, plugin)
+        if (editorItem.value) await writeBack(draft.metadata, plugin)
         await Promise.all([loadCommunity(), loadMine()])
         savedSource = source.value
         // 已登记为网页组件时同步最新源码；取消 @match 后撤下网页形态。
-        syncPagePlugin(plugin, source.value, metadata)
-        savedNotice(plugin, publish, auto)
+        syncPagePlugin(plugin, source.value, draft.metadata)
+        return { ok: true, plugin }
       } catch (reason) {
         error.value = reason?.message || '保存失败'
+        return { ok: false, plugin: null }
+      } finally {
+        busy.value = false
+      }
+    }
+
+    /** 保存按钮：只落盘，不提交审核；auto 表示 AI 调试结束后的自动保存。 */
+    async function saveCurrent(publish, auto = false) {
+      const result = await persistCurrent(publish, auto)
+      if (result.ok && result.plugin) savedNotice(result.plugin, publish, auto)
+    }
+
+    /** 提交审核：先按保存逻辑静默落盘，确保本机/账号里有这条记录，再送审。 */
+    async function submitCurrent() {
+      const saved = await persistCurrent(false, false, true)
+      if (!saved.ok) return
+      const result = await persistCurrent(true)
+      if (result.ok && result.plugin) savedNotice(result.plugin, true)
+    }
+
+    /** 添加到桌面：先保存，再按当前表单尺寸在当前分组生成卡片，完成后关闭商城。 */
+    async function addEditorToDesktop() {
+      if (busy.value || editorOnDesktop.value) return
+      // 网页版无法运行带匹配规则的组件，与详情页安装入口保持一致，只引导安装扩展。
+      if (webBlocked({ source: source.value })) {
+        openExtension()
+        return
+      }
+      const saved = await persistCurrent(false)
+      if (!saved.ok || !saved.plugin) return
+      const plugin = saved.plugin
+      // 添加阶段继续占用 busy，避免保存结束后连点生成两张卡片。
+      busy.value = true
+      try {
+        const metadata = scriptMetadata(source.value)
+        measure()
+        const range = layoutBounds(null, capacity.value),
+          size = fitLayout(parseSize(form.value.size), range, capacity.value)
+        const group = await addData({
+          type: 'component',
+          component: 'xtabScript',
+          customIcon: true,
+          name: metadata.name,
+          description: metadata.description,
+          size: size.h + 'x' + size.w,
+          config: {
+            sourceScript: source.value,
+            scriptEnabled: true,
+            scriptStorage: {},
+            scriptData: {},
+            scriptUid: newScriptUid(),
+            pluginPackage: plugin.hasPackage === true,
+            pluginOpenSource: form.value.openSource,
+            pluginId: plugin.id,
+            pluginVersion: plugin.version,
+          },
+        })
+        // 账号记录才统计安装量；本机草稿由提交审核后的关联迁移负责。
+        if (!plugin.local) void service('install', { id: plugin.id }).catch(() => undefined)
+        // 声明 @match 的组件同时登记为网页组件，与详情页安装口径一致。
+        if (extensionOnly({ ...plugin, source: source.value }))
+          void pageService({
+            action: 'install',
+            id: plugin.id,
+            name: metadata.name,
+            version: plugin.version || '1.0.0',
+            source: source.value,
+          })
+            .then(() => loadPagePlugins())
+            .catch(() => undefined)
+        toast('已添加到「' + group.name + '」')
+        emit('close')
+      } catch (reason) {
+        error.value = reason?.message || '添加到桌面失败'
       } finally {
         busy.value = false
       }
@@ -1473,34 +1563,6 @@ export default {
       } finally {
         shareBusy.value = false
       }
-    }
-    /** 编辑器里的草稿直接分享当前源码，不需要先保存或发布。 */
-    function shareEditor() {
-      const desktop = editorItem.value,
-        published = publishedInfo.value
-      // 已发布组件优先分享市场安装链接，闭源也不会把源码放进 URL。
-      if (published?.published && published.id && !published.local)
-        return openShare({
-          ...published,
-          name: form.value.name,
-          description: form.value.description,
-          category: form.value.category,
-          size: form.value.size,
-          openSource: form.value.openSource,
-        })
-      return openShare({
-        id: 'script:' + (desktop?.id || 'draft'),
-        custom: true,
-        name: form.value.name,
-        description: form.value.description,
-        category: form.value.category,
-        size: form.value.size,
-        source: source.value,
-        author: desktop?.config?.scriptAuthor || '',
-        version: desktop?.config?.pluginVersion || '',
-        openSource: form.value.openSource,
-        desktop,
-      })
     }
     /** 已安装的自定义脚本可以直接在独立标签页打开。 */
     function openScriptPage(item) {
@@ -2313,26 +2375,20 @@ export default {
       const rec = form.value.size
       const options = PREVIEW_VALUES.includes(rec) ? PREVIEW_VALUES : [...PREVIEW_VALUES, rec]
       return h('div', { class: 'xtab-create-page' }, [
-        h('div', { class: 'xtab-create-toolbar' }, [
-          h('div', { class: 'xtab-steps' }, [
-            h('span', { class: 'step done' }, [h('i', null, [icon('check', 12)]), '基本信息']),
-            h('em'),
-            h('span', { class: 'step active' }, [h('i', null, '2'), '编写与预览']),
-            h('em'),
-            h('span', { class: 'step' }, [h('i', null, '3'), '发布']),
-          ]),
-          h('span', { class: ['xtab-create-state', publishedInfo.value?.published ? 'is-published' : ''] }, [
-            h('i'),
-            publication(publishedInfo.value).label + (publishedInfo.value?.version ? ' v' + publishedInfo.value.version : ''),
-          ]),
-        ]),
         publishedInfo.value && publication(publishedInfo.value).status === 3 && publishedInfo.value.reviewReason
           ? h('p', { class: 'xtab-review-reason' }, '驳回原因：' + publishedInfo.value.reviewReason)
           : null,
         h('div', { class: 'xtab-create-grid' }, [
           h('div', { class: 'xtab-create-left' }, [
             h('aside', { class: 'xtab-form-pane' }, [
-              h('div', { class: 'xtab-pane-head' }, [h('h3', null, '基本信息'), h('span', null, '5 项')]),
+              // 发布状态占用原「5 项」的位置，创建页不再单独占一行步骤条。
+              h('div', { class: 'xtab-pane-head' }, [
+                h('h3', null, '基本信息'),
+                h('span', { class: ['xtab-create-state', publishedInfo.value?.published ? 'is-published' : ''] }, [
+                  h('i'),
+                  publication(publishedInfo.value).label + (publishedInfo.value?.version ? ' v' + publishedInfo.value.version : ''),
+                ]),
+              ]),
               formField(
                 '组件名称',
                 h('input', {
@@ -2777,12 +2833,19 @@ export default {
         actions = next
       } else if (mode.value === 'create')
         actions = [
-          h('button', { class: 'xtab-store-ghost', type: 'button', disabled: busy.value, onClick: () => void shareEditor() }, [
-            icon('link', 14),
-            '分享组件',
-          ]),
+          // 创建页不再分享组件，改为保存后直接添加到桌面。
+          h(
+            'button',
+            {
+              class: 'xtab-store-ghost',
+              type: 'button',
+              disabled: busy.value || editorOnDesktop.value,
+              onClick: () => void addEditorToDesktop(),
+            },
+            [icon('plus', 14), editorOnDesktop.value ? '已添加到桌面' : '添加到桌面'],
+          ),
           h('button', { class: 'xtab-store-ghost', type: 'button', disabled: busy.value, onClick: () => void saveCurrent(false) }, '保存'),
-          h('button', { class: 'xtab-store-primary', type: 'button', disabled: busy.value, onClick: () => void saveCurrent(true) }, [
+          h('button', { class: 'xtab-store-primary', type: 'button', disabled: busy.value, onClick: () => void submitCurrent() }, [
             submitLabel(publishedInfo.value),
             icon('arrow', 13),
           ]),

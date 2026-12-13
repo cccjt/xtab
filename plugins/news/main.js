@@ -146,7 +146,7 @@
     function heat(value) {
       return String(value ?? '').replace(/热度/g, '').trim()
     }
-    function detail() { GM_openDetail({ width: 1000, height: 660, header: false, radius: 20 }).catch(() => { state.error = '暂时无法打开详情' }) }
+    function detail() { GM_openDetail({ width: 850, height: 560, header: false, radius: 20 }).catch(() => { state.error = '暂时无法打开详情' }) }
     async function initialize() {
       const version = ++initVersion
       state.error = ''; state.retryAction = 'load'
