@@ -599,6 +599,19 @@ export default {
     /** 「全部组件」计数包含固定提供的两个内置组件。 */
     const storeCount = computed(() => storeItems.value.length + BUILTIN_ITEMS.length)
 
+    /**
+     * 桌面条目归属的商城键：
+     * - 旧内置组件按 builtinTemplate；
+     * - 市场脚本按 pluginId；
+     * - 随扩展交付的时钟/搜索没有 pluginId，按固定 scriptUid 对齐内置目录，避免「添加到桌面」重复生成；
+     * - 其余未关联市场的自定义脚本用实例标识，保证可单独卸载。
+     */
+    function installedKey(item) {
+      if (item.component === 'xtabBuiltin') return item.config?.builtinTemplate || ''
+      if (item.component !== 'xtabScript') return ''
+      const native = NATIVE_WIDGETS.find((entry) => entry.scriptUid === item.config?.scriptUid)
+      return item.config?.pluginId || native?.id || 'script:' + item.id
+    }
     // 桌面上的已添加实例：内置按模板、脚本按组件标识归并。
     const installedMap = computed(() => {
       const map = new Map()
@@ -609,16 +622,17 @@ export default {
             visit(item.children)
             continue
           }
-          const builtin = item.component === 'xtabBuiltin' ? item.config?.builtinTemplate || '' : ''
-          // 未关联市场组件的自定义脚本也归入「我的组件」，用实例标识保证可单独卸载。
-          const key = builtin || (item.component === 'xtabScript' ? item.config?.pluginId || 'script:' + item.id : '')
+          const key = installedKey(item)
           if (!key) continue
           const existing = map.get(key)
           if (existing) {
             existing.count++
             continue
           }
-          const template = builtin ? BUILTINS.find((entry) => entry.id === builtin) : null
+          // 开源时钟/搜索的实例是脚本组件，但归属内置目录。
+          const native = NATIVE_WIDGETS.some((entry) => entry.id === key)
+          const builtin = item.component === 'xtabBuiltin' || native
+          const template = BUILTINS.find((entry) => entry.id === key) || null
           let description = template?.description || item.description || ''
           if (!builtin && !description) {
             try {
@@ -629,7 +643,7 @@ export default {
           }
           map.set(key, {
             key,
-            builtin: !!builtin,
+            builtin,
             custom: !builtin && !item.config?.pluginId,
             desktop: item,
             source: builtin ? '' : item.config?.sourceScript || '',
@@ -876,13 +890,8 @@ export default {
             visit(item.children || [])
             continue
           }
-          const current =
-            item.component === 'xtabBuiltin'
-              ? item.config?.builtinTemplate
-              : item.component === 'xtabScript'
-                ? item.config?.pluginId || 'script:' + item.id
-                : ''
-          if (current === key) {
+          // 与已安装归并共用同一套键，开源时钟/搜索才能按组件一次移除全部实例。
+          if (installedKey(item) === key) {
             items.splice(index, 1)
             removed++
           }

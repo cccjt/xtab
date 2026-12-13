@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createRenderer, nextTick, ssrContextKey } from 'vue'
 import DesktopAddDialog from '../src/desktop/DesktopAddDialog.vue'
+import { createNativeWidgetEntry } from '../src/desktop/native-widgets'
 import type { Desktop } from '../src/native-model'
 // 分享协议沿用无 Vue 依赖的 JavaScript 模块。
 import * as share from '../native/script-share.js'
@@ -206,6 +207,33 @@ async function mount(
   return { nodes, button, change, close, shareConsumed, service, errors, unmount }
 }
 
+/** 展开虚拟节点树；卡片定位与卡片内按钮点击共用。 */
+function flattenNodes(el: Node): Node[] {
+  return [el, ...el.children.flatMap(flattenNodes)]
+}
+
+/** 按标题定位商城/我的组件卡片，避免多张卡片共用同一按钮文案时点错。 */
+function storeCard(view: { nodes: () => Node[] }, title: string): Node {
+  const card = view
+    .nodes()
+    .find(
+      (el) => el.tag === 'article' && flattenNodes(el).some((child) => child.props.class === 'xtab-store-title' && child.text === title),
+    )
+  expect(card, `卡片 ${title} 应存在`).toBeTruthy()
+  return card!
+}
+
+/** 读取卡片底部的操作按钮文案，忽略顶部尺寸切换按钮。 */
+function cardButtonLabels(card: Node): string[] {
+  return flattenNodes(card)
+    .filter((el) => {
+      if (el.tag !== 'button') return false
+      const cls = String(el.props.class || '')
+      return cls.includes('xtab-store-install') || cls.includes('xtab-store-ghost')
+    })
+    .map((el) => el.text + el.children.map((child) => child.text).join(''))
+}
+
 // 模拟旧初始化缓存仍含四个已外置的模板，商城必须以实际组件列表为准。
 const legacyCatalog = ['calendar', 'weather', 'topsearch', 'notes'].map((id) => ({
   id,
@@ -249,6 +277,54 @@ it('商城仍显示实际上架的外置组件，不混入旧目录卡片', asyn
   expect(view.nodes().some((el) => el.props.class === 'xtab-store-title' && el.text === '天气')).toBe(false)
   expect(view.nodes().some((el) => el.tag === 'iframe' && el.props.src === '/sandbox/widget.html')).toBe(true)
   view.button('添加到桌面')
+  expect(view.errors).toEqual([])
+})
+
+it('默认时钟与搜索按固定 scriptUid 识别为已安装，不再重复生成市场卡片', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = [createNativeWidgetEntry('native-clock'), createNativeWidgetEntry('native-search')]
+  const view = await mount(initial, undefined, undefined, [], { catalog: legacyCatalog, list: [] })
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-store-state')).toBe(false))
+  // 两个内置组件已安装：商城只保留两张内置卡片，不能再从“我创建的”重复列出。
+  expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(2)
+  expect(cardButtonLabels(storeCard(view, '时钟'))).toEqual(['从桌面移除'])
+  expect(cardButtonLabels(storeCard(view, '搜索框'))).toEqual(['从桌面移除'])
+
+  const remove = flattenNodes(storeCard(view, '时钟')).find(
+    (el) => el.tag === 'button' && el.text + el.children.map((child) => child.text).join('') === '从桌面移除',
+  )!
+  remove.props.onClick({ stopPropagation() {} })
+  await vi.waitFor(() => expect(view.change).toHaveBeenCalled())
+  const saved = view.change.mock.calls.at(-1)![0] as Desktop
+  const children = saved.navConfig[0].children as Record<string, any>[]
+  // 只移除时钟实例，搜索框仍在桌面；内置组件不走市场卸载接口。
+  expect(children.some((item) => item.config?.scriptUid === 'xtab-open-clock')).toBe(false)
+  expect(children.some((item) => item.config?.scriptUid === 'xtab-open-search')).toBe(true)
+  expect(view.service.mock.calls.some(([, params]) => params.action === 'uninstall')).toBe(false)
+  await nextTick()
+  expect(cardButtonLabels(storeCard(view, '时钟'))).toEqual(['添加到桌面'])
+  expect(view.errors).toEqual([])
+})
+
+it('时钟「添加到桌面」只生成一张实例，并按已安装状态切回移除按钮', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const view = await mount(initial, undefined, undefined, [], { catalog: legacyCatalog, list: [] })
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-store-state')).toBe(false))
+  expect(cardButtonLabels(storeCard(view, '时钟'))).toEqual(['添加到桌面'])
+  const add = flattenNodes(storeCard(view, '时钟')).find(
+    (el) => el.tag === 'button' && el.text + el.children.map((child) => child.text).join('') === '添加到桌面',
+  )!
+  add.props.onClick({ stopPropagation() {} })
+  await vi.waitFor(() => expect(view.change).toHaveBeenCalled())
+  const saved = view.change.mock.calls.at(-1)![0] as Desktop
+  const clocks = (saved.navConfig[0].children as Record<string, any>[]).filter((item) => item.config?.scriptUid === 'xtab-open-clock')
+  expect(clocks).toHaveLength(1)
+  expect(clocks[0]).toMatchObject({ id: 'native-clock', component: 'xtabScript' })
+  await nextTick()
+  // 加入后同一张内置卡片立即切换为「从桌面移除」，不会继续显示「添加到桌面」而诱导重复添加。
+  expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(2)
+  expect(cardButtonLabels(storeCard(view, '时钟'))).toEqual(['从桌面移除'])
   expect(view.errors).toEqual([])
 })
 
