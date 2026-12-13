@@ -36,14 +36,18 @@
   font-size: 13px;
   font-weight: 500;
 }
-/* 复制操作仅显示图标，保留清晰的点击区域。 */
-.own-desktop .xtab-settings-modal .xtab-ai-settings .xtab-ai-copy {
+/* 复制操作仅显示无边框图标，悬浮时也不显示按钮底色，保留点击区域。 */
+.own-desktop .xtab-settings-modal .xtab-ai-settings .xtab-ai-copy,
+.own-desktop .xtab-settings-modal .xtab-ai-settings .xtab-ai-copy:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 30px;
   height: 30px;
   padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 .own-desktop .xtab-settings-modal .xtab-ai-copy svg {
   flex-shrink: 0;
