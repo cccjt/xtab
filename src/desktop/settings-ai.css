@@ -1,0 +1,25 @@
+/* AI 页限定输入尺寸与行高，避免继承设置面板的大行高。 */
+.own-desktop .xtab-settings-modal .xtab-ai-settings .xtab-ai-port input {
+  box-sizing: border-box;
+  width: 80px;
+  height: 30px;
+  min-height: 0;
+  padding: 4px 8px;
+  line-height: 20px;
+}
+
+/* 简短能力介绍与连接配置共用卡片，保持正文易读。 */
+.own-desktop .xtab-settings-modal .xtab-ai-intro {
+  padding: 14px 0;
+  border-bottom: 1px solid #f0f3f8;
+  line-height: 1.6;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-intro h4 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-intro p {
+  margin: 4px 0 0;
+  font-size: 12px;
+}

@@ -1,5 +1,6 @@
 ﻿import { h, getCurrentInstance, ref, onMounted as mounted, onUnmounted as unmounted, inject, watch } from 'vue'
 import { useAiBridgeStore } from '../ai-ui'
+import './settings-ai.css'
 
 // AI 连接独立成页，保留宿主服务与连接状态订阅。
 export default {
@@ -20,8 +21,13 @@ export default {
       error = ref(''),
       copied = ref(false),
       portInput = ref(''),
+      portError = ref(''),
       portEditing = ref(false)
     let requestSeq = 0
+    let portTimer,
+      portRevision = 0,
+      portPending = false,
+      portDirty = false
     const service = (name, params = {}) => {
       if (context.service) return context.service(name, params)
       const methods = {
@@ -81,7 +87,7 @@ export default {
     function applyAiState(data) {
       if (data?.settings) aiSettings.value = data.settings
       if (data?.state) aiState.value = data.state
-      if (!portEditing.value) portInput.value = String(port())
+      if (!portEditing.value && !portDirty) portInput.value = String(port())
       forceUpdate()
     }
     function onAiState(event) {
@@ -111,27 +117,53 @@ export default {
       forceUpdate()
       try {
         const data = await service(name, params)
-        if (seq !== requestSeq) return
-        applyAiState(data)
+        if (seq === requestSeq) applyAiState(data)
+        return true
       } catch (reason) {
         if (seq === requestSeq) error.value = String(reason?.message || reason)
+        return false
       } finally {
         busy.value = false
         forceUpdate()
+        // 等当前操作完成再应用排队端口，避免并发更新覆盖最后一次输入。
+        if (portPending && !portTimer) void savePort()
       }
     }
     const toggleEnabled = () => callAi('aiBridge.update', { patch: { enabled: !enabled(), guideSeen: true } })
     const toggleIndicator = () => callAi('aiBridge.update', { patch: { showIndicator: !aiSettings.value?.showIndicator } })
     const allowPairing = () => callAi('aiBridge.allowPairing')
     const unpair = () => callAi('aiBridge.unpair')
+    /** 输入短暂停顿后自动应用；失焦和离开页面会立即提交。 */
+    function queuePort(event) {
+      portInput.value = event.target.value
+      portEditing.value = true
+      portDirty = portPending = true
+      portRevision++
+      portError.value = ''
+      clearTimeout(portTimer)
+      portTimer = setTimeout(() => {
+        portTimer = undefined
+        void savePort()
+      }, 350)
+    }
     async function savePort() {
+      clearTimeout(portTimer)
+      portTimer = undefined
+      if (!portPending || busy.value) return
+      portPending = false
       const value = Number(portInput.value)
-      if (!Number.isInteger(value) || value < 1024 || value > 65535) {
-        error.value = '端口必须是 1024 到 65535 之间的整数'
+      if (!/^\d+$/.test(portInput.value) || !Number.isInteger(value) || value < 1024 || value > 65535) {
+        portError.value = '端口必须是 1024 到 65535 之间的整数'
         return
       }
-      portEditing.value = false
-      await callAi('aiBridge.update', { patch: { port: value } })
+      portError.value = ''
+      if (value === port()) {
+        portDirty = false
+        return
+      }
+      const revision = portRevision
+      const saved = await callAi('aiBridge.update', { patch: { port: value } })
+      if (saved && revision === portRevision) portDirty = false
     }
     async function copyPrompt() {
       try {
@@ -162,12 +194,19 @@ export default {
     })
     unmounted(() => {
       window.removeEventListener('xtab-ai-state', onAiState)
+      void savePort()
     })
     return () =>
       h('div', { class: 'xtab-account-settings xtab-ai-settings' }, [
         h('section', { class: 'xtab-account-section' }, [
           h('h3', null, 'AI 连接'),
           h('div', { class: 'setting-panel xtab-ai-panel' }, [
+            // 能力介绍以现有桥接支持的操作为准，帮助用户理解连接用途。
+            h('div', { class: 'xtab-ai-intro' }, [
+              h('h4', null, 'AI 能做什么'),
+              h('p', null, '连接你的 AI 助手后，可以用自然语言创建和修改组件、添加到指定桌面分组，也可以创建网址图标。'),
+              h('p', { class: 'd-sub' }, '例如：“帮我做一个倒计时组件，放到主页。”'),
+            ]),
             h('div', { class: 'xtab-ai-status' }, [
               h('span', { class: 'xtab-ai-dot ' + statusTone() }),
               h('div', { class: 'xtab-ai-status-text' }, [h('p', null, statusText()), h('p', { class: 'd-sub' }, statusDetail())]),
@@ -189,27 +228,26 @@ export default {
               }),
             ]),
             h('div', { class: 'xtab-ai-row' }, [
-              h('span', null, [h('p', null, '桥接端口'), h('p', { class: 'd-sub' }, 'AI 启动桥接时使用同一端口。')]),
+              h('span', null, [h('p', null, '桥接端口'), h('p', { class: 'd-sub' }, '修改后自动生效，AI 桥接需使用同一端口。')]),
               h('div', { class: 'xtab-ai-port' }, [
                 h('input', {
                   value: portInput.value,
                   inputmode: 'numeric',
                   'aria-label': '桥接端口',
-                  disabled: busy.value,
-                  onInput: (event) => {
-                    portInput.value = event.target.value
-                    portEditing.value = true
-                  },
+                  'aria-invalid': !!portError.value,
+                  'aria-describedby': portError.value ? 'xtab-ai-port-error' : undefined,
+                  onInput: queuePort,
                   onFocus: () => {
                     portEditing.value = true
                   },
                   onBlur: () => {
                     portEditing.value = false
+                    void savePort()
                   },
                 }),
-                h('button', { type: 'button', class: 'xtab-ai-secondary', disabled: busy.value, onClick: savePort }, '保存'),
               ]),
             ]),
+            portError.value ? h('p', { id: 'xtab-ai-port-error', class: 'xtab-ai-error', role: 'alert' }, portError.value) : null,
             browsers().length
               ? h('div', { class: 'xtab-ai-browsers' }, [
                   h('p', { class: 'xtab-ai-browsers-title' }, '已连接的浏览器'),
