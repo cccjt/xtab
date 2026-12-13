@@ -91,22 +91,23 @@ describe('桌面编辑操作', () => {
     expect(releaseFolder(desktop, 'c')).toBe(false)
   })
 
-  it('编辑名称、网址与背景色，空名称不覆盖', () => {
+  it('编辑名称、网址与背景色，名称按 trim 结果写入', () => {
     const desktop = fixture()
     expect(updateEntry(desktop, 'a', { name: ' 新名字 ', url: 'https://new.example', backgroundColor: '#000' })).toBe(true)
     const node = findEntry(desktop, 'a')?.node
     expect(node).toMatchObject({ name: '新名字', url: 'https://new.example', backgroundColor: '#000' })
     updateEntry(desktop, 'a', { name: '   ' })
-    expect(findEntry(desktop, 'a')?.node.name).toBe('新名字')
+    expect(findEntry(desktop, 'a')?.node.name).toBe('')
     expect(updateEntry(desktop, 'missing', { name: 'x' })).toBe(false)
   })
 
-  it('文件夹名称可清空，图标名称仍不允许清空', () => {
+  it('桌面条目名称均可清空，不影响其他字段', () => {
     const desktop = fixture()
     expect(updateEntry(desktop, 'f', { name: '  ' })).toBe(true)
     expect(findEntry(desktop, 'f')?.node.name).toBe('')
     expect(updateEntry(desktop, 'a', { name: '' })).toBe(true)
-    expect(findEntry(desktop, 'a')?.node.name).toBe('A')
+    expect(findEntry(desktop, 'a')?.node.name).toBe('')
+    expect(findEntry(desktop, 'a')?.node.url).toBe('https://a.example')
   })
 
   it('新增图标与分组、重命名、删除分组并保留至少一个', () => {

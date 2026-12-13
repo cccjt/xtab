@@ -1112,15 +1112,13 @@ interface DialogState {
   title: string
   fields: DialogField[]
   deletable: boolean
-  /** 文件夹名称可留空，图标编辑仍要求名称必填。 */
-  nameOptional?: boolean
   apply: (values: Record<string, string>) => void
   remove?: () => void
 }
 const dialog = ref<DialogState>()
 const dialogFields = computed(() => dialog.value?.fields ?? [])
 
-/** 图标编辑：名称必填，图标可改网址与背景色；文件夹只改名称且允许留空。 */
+/** 图标编辑：名称可留空，图标可改网址与背景色；文件夹只改名称。 */
 function editEntry(entry: DesktopEntry) {
   menu.value = undefined
   // 自定义脚本沿用商城源码编辑器，保持条目 id、私有存储与布局位置。
@@ -1136,7 +1134,6 @@ function editEntry(entry: DesktopEntry) {
   }
   dialog.value = {
     title: entry.type === 'folder' ? '重命名文件夹' : '编辑图标',
-    nameOptional: entry.type === 'folder',
     fields: [
       { key: 'name', label: '名称', value: entry.name },
       ...(entry.type === 'folder'
@@ -1902,7 +1899,6 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
     :title="dialog.title"
     :fields="dialogFields"
     :deletable="dialog.deletable"
-    :name-optional="dialog.nameOptional"
     @save="onDialogSave"
     @remove="onDialogRemove"
     @cancel="dialog = undefined"

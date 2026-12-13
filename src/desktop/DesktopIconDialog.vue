@@ -118,8 +118,9 @@ export default {
         (props.item?.iconTextMode !== 'auto' && !!props.item?.iconText && (props.item.type === 'text' || props.item.iconText !== 'A')),
     )
     const text = ref(textManual.value ? props.item.iconText : name.value)
+    // 名称清空时保留已抓取或手填的文字，避免文字图标失去可见文字。
     function syncText() {
-      if (!textManual.value) text.value = name.value.trim()
+      if (!textManual.value && name.value.trim()) text.value = name.value.trim()
     }
     const source = ref(props.item?.src || ''),
       type = ref(props.item?.type === 'icon' ? 'icon' : 'text'),
@@ -271,7 +272,6 @@ export default {
       try {
         const href = websiteUrl(url.value),
           title = name.value.trim()
-        if (!title) throw Error('请输入网站名称')
         if (type.value === 'icon' && autoColor.value) await matchColor(source.value)
         if (disposed) return
         const fields = {

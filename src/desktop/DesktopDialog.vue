@@ -9,8 +9,7 @@ export interface DialogField {
   placeholder?: string
 }
 
-/** nameOptional 供文件夹重命名使用，允许保存空白名称。 */
-const props = defineProps<{ title: string; fields: DialogField[]; deletable?: boolean; nameOptional?: boolean }>()
+const props = defineProps<{ title: string; fields: DialogField[]; deletable?: boolean }>()
 const emit = defineEmits<{
   save: [values: Record<string, string>]
   remove: []
@@ -28,9 +27,8 @@ watch(
   { immediate: true, deep: true },
 )
 
-/** 默认名称必填；nameOptional 时允许空白名称（文件夹）。 */
+/** 名称允许留空，其他字段不参与校验。 */
 function submit() {
-  if (!props.nameOptional && !values.value.name?.trim()) return
   emit('save', { ...values.value })
 }
 </script>

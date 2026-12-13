@@ -145,11 +145,8 @@ export function updateEntry(
 ): boolean {
   const found = findEntry(desktop, id)
   if (!found) return false
-  // 文件夹允许空白名称；图标等其他条目仍要求名称非空。
-  if (typeof patch.name === 'string') {
-    const name = patch.name.trim()
-    if (name || found.node.type === 'folder') found.node.name = name
-  }
+  // 所有桌面条目名称都允许留空，图标文字另由 iconText 独立保存。
+  if (typeof patch.name === 'string') found.node.name = patch.name.trim()
   if (typeof patch.url === 'string') found.node.url = patch.url.trim()
   if (typeof patch.backgroundColor === 'string') found.node.backgroundColor = patch.backgroundColor
   if (typeof patch.size === 'string' && /^[1-9]\d{0,2}x[1-9]\d{0,2}$/.test(patch.size)) found.node.size = patch.size

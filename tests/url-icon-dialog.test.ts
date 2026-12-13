@@ -130,6 +130,22 @@ it('编辑已有网址时输入框不重复显示协议，获取图标后可保�
   expect(d.saved[0]).toMatchObject({ url: 'https://163.com/', type: 'icon', name: '网站标题' })
 })
 
+it('名称可留空保存，图标文字保留已抓取内容', async () => {
+  const d = dialog({ url: 'https://163.com/', name: '' })
+  await d.click('获取图标')
+  expect(d.nodes().find((n) => n.props['aria-label'] === '图标文字').props.value).toBe('网站标题')
+  d.field('名称', '')
+  await d.click('保存')
+  expect(d.saved[0]).toMatchObject({ url: 'https://163.com/', name: '', type: 'icon', iconText: '网站标题', iconTextMode: 'auto' })
+})
+
+it('手填图标文字后清空名称仍保留文字，不回填名称', async () => {
+  const d = dialog({ url: 'https://163.com/', name: '旧名称', iconText: '自定义', iconTextMode: 'manual' })
+  d.field('名称', '')
+  await d.click('保存')
+  expect(d.saved[0]).toMatchObject({ name: '', iconText: '自定义', iconTextMode: 'manual' })
+})
+
 it('获取多张候选后可切换并保存指定图片，保留原有图标', async () => {
   const d = dialog({ url: 'https://example.com', name: '示例', type: 'icon', src: 'data:image/png;base64,Aw==' })
   await d.click('获取图标')

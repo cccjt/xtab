@@ -17,7 +17,8 @@ export default {props:{item:Object},emits:['close'],setup(props,{emit}){
  // 旧图片图标的 A 是占位值；已有文字图标及显式自定义文字保持原样，自动文字使用完整网站名称。
  const textManual=ref(props.item?.iconTextMode==='manual'||props.item?.iconTextMode!=='auto'&&!!props.item?.iconText&&(props.item.type==='text'||props.item.iconText!=='A'));
  const text=ref(textManual.value?props.item.iconText:name.value);
- function syncText(){if(!textManual.value)text.value=name.value.trim();}
+ // 名称清空时保留已抓取或手填的文字，避免文字图标失去可见文字。
+ function syncText(){if(!textManual.value&&name.value.trim())text.value=name.value.trim();}
  const source=ref(props.item?.src||''),type=ref(props.item?.type==='icon'?'icon':'text'),error=ref(''),notice=ref(''),saving=ref(false),loading=ref(false),uploading=ref(false),dialog=ref(),file=ref();
  const images=ref([]),lowQualityImages=ref([]),retained=ref(source.value);
  // 旧默认蓝底视为自动色；其他已有颜色保持手动设置，后续选择会明确记录模式。
@@ -43,7 +44,7 @@ export default {props:{item:Object},emits:['close'],setup(props,{emit}){
   await matchColor(result);
  }catch(reason){if(!disposed&&current===revision)error.value=reason.message;}finally{if(current===revision)uploading.value=false;}}
  async function save(keepOpen=false){if(saving.value||uploading.value||loading.value)return;error.value='';notice.value='';saving.value=true;try{
-  const href=websiteUrl(url.value),title=name.value.trim();if(!title)throw Error('请输入网站名称');
+  const href=websiteUrl(url.value),title=name.value.trim();
   if(type.value==='icon'&&autoColor.value)await matchColor(source.value);if(disposed)return;
   const fields={url:href,name:title,type:type.value,iconText:text.value.trim()||title,iconTextMode:textManual.value?'manual':'auto',backgroundColor:color.value,iconBackgroundMode:autoColor.value?'auto':'manual',src:type.value==='icon'?source.value:'',customIcon:true};
   if(type.value==='icon'&&!source.value)throw Error('请选择图标图片');
