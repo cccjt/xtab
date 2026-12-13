@@ -280,7 +280,6 @@ export default {
               ]),
             ]),
             error.value ? h('p', { class: 'xtab-ai-error', role: 'alert' }, error.value) : null,
-            h('p', { class: 'xtab-ai-note' }, '数据只在本机 127.0.0.1 传输；AI 提交审核、删除或移除组件前必须先征得你的同意。'),
           ]),
         ]),
       ])
