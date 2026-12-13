@@ -92,7 +92,7 @@ export function scriptMetadata(value){
 export function scriptPageCapable(value){try{return scriptMetadata(value).extensionOnly;}catch{return false;}}
 export function scriptSource(value){scriptMetadata(value);return value;}
 /** 运行 ID 和窗口来源防止旧实例继续调用宿主。 */
-export function scriptMessage(event,source,run){return !!source&&event.source===source&&event.origin==='null'&&event.data?.run===run&&['xtab-script:debug','xtab-script:error','xtab-script:ready','xtab-script:context','xtab-script:service','xtab-script:cancel','xtab-script:open','xtab-script:pollResult','xtab-script:disposed','xtab-script:escape'].includes(event.data?.type);}
+export function scriptMessage(event,source,run){return !!source&&event.source===source&&event.origin==='null'&&event.data?.run===run&&['xtab-script:debug','xtab-script:error','xtab-script:ready','xtab-script:context','xtab-script:service','xtab-script:cancel','xtab-script:open','xtab-script:pollResult','xtab-script:disposed','xtab-script:escape','xtab-script:surfaces'].includes(event.data?.type);}
 /** 使用浏览器 Fetch 的校验，开放 HTTP、鉴权头与浏览器支持的请求正文。 */
 export function scriptFetch(value){
  const url=new URL(value?.url);if(!['http:','https:'].includes(url.protocol))throw Error('GM_fetch 只支持 HTTP/HTTPS');

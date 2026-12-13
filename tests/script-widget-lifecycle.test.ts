@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 import { effectScope, reactive, ref as vueRef, watch as vueWatch, nextTick } from 'vue'
 import { jsonValue } from '../native/script-model.js'
+import { notesClipPath } from '../native/notes-surfaces.js'
 
 // 执行宿主真实生命周期，保留跨窗口清理回执的异步边界。
 function widget(options: { reactive?: boolean; resolveSource?: (key: string, source: string) => Promise<any> } = {}) {
@@ -13,12 +14,13 @@ function widget(options: { reactive?: boolean; resolveSource?: (key: string, sou
   let restart!: Function, unmount!: Function
   const source = { postMessage: (value: any) => messages.push(structuredClone(value)) }
   const props = reactive({
-    data: { id: 'test', config: { sourceScript: 'code', scriptEnabled: true, pluginId: 'package' } },
+    data: { id: 'test', size: '2x2', config: { sourceScript: 'code', scriptEnabled: true, pluginId: 'package' } },
     preview: true,
   })
   const context = vm.createContext({
     h: (tag: any, attrs: any, children: any) => ({ tag, attrs, children }),
     ref: options.reactive ? vueRef : (value: any) => ({ value }),
+    inject: () => vueRef('light'),
     watch: options.reactive
       ? vueWatch
       : (_read: any, fn: Function) => {
@@ -30,10 +32,13 @@ function widget(options: { reactive?: boolean; resolveSource?: (key: string, sou
     nextTick: async () => {},
     crypto,
     jsonValue,
+    notesClipPath,
     setTimeout,
     clearTimeout,
     document: {},
     window: {
+      innerWidth: 1200,
+      innerHeight: 800,
       addEventListener: (name: string, fn: Function) => listeners.set(name, fn),
       removeEventListener: (name: string) => listeners.delete(name),
     },
@@ -81,11 +86,109 @@ function widget(options: { reactive?: boolean; resolveSource?: (key: string, sou
   frame.attrs.ref.value = { contentWindow: source }
   const reply = () =>
     listeners.get('message')?.({
-      source,
+      source: frame.attrs.ref.value.contentWindow,
       data: { type: 'xtab-script:disposed', run: messages.find((m) => m.type === 'xtab-script:dispose').run },
     })
-  return { exposed, props, render, tree, frame, messages, hosts, restart: () => restart(), unmount: () => unmount(), reply }
+  return {
+    exposed,
+    props,
+    render,
+    tree,
+    frame,
+    messages,
+    hosts,
+    listeners,
+    window: context.window,
+    restart: () => restart(),
+    unmount: () => unmount(),
+    reply,
+    receive: (type: string, value: any) =>
+      listeners.get('message')?.({
+        source: frame.attrs.ref.value.contentWindow,
+        data: { type, value, run: messages.find((m) => m.type === 'xtab-script:init').run },
+      }),
+  }
 }
+it('尺寸变化实时通知但不重载 iframe，浮动便签开关与详情共用同一文档', async () => {
+  const scope = effectScope(),
+    w = scope.run(() => widget({ reactive: true }))!
+  let popup = false,
+    modal = false
+  const element = {
+    open: true,
+    matches: () => popup,
+    showPopover() {
+      popup = true
+    },
+    hidePopover() {
+      popup = false
+    },
+    close() {
+      this.open = false
+      modal = false
+    },
+    show() {
+      this.open = true
+    },
+    showModal() {
+      this.open = true
+      modal = true
+    },
+    querySelector: () => null,
+  }
+  w.tree.attrs.ref.value = { getBoundingClientRect: () => ({ left: 350, top: 280, width: 120, height: 120, right: 470, bottom: 400 }) }
+  w.tree.children[1].attrs.ref.value = element
+  try {
+    await w.frame.attrs.onLoad()
+    w.props.data.size = '2x4'
+    await nextTick()
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(w.messages.at(-1)).toMatchObject({
+      type: 'xtab-script:layout',
+      layout: { size: '2x4', cardBounds: { x: 350, y: 280, width: 120, height: 120 } },
+    })
+    expect(w.messages.some((m) => m.type === 'xtab-script:dispose')).toBe(false)
+    // 预览不能创建覆盖桌面的浮窗；正式实例只接受有限矩形。
+    w.receive('xtab-script:surfaces', [{ x: 90, y: 90, width: 210, height: 160 }])
+    await nextTick()
+    expect(popup).toBe(false)
+    w.props.preview = false
+    w.receive('xtab-script:surfaces', [{ x: 90, y: 90, width: 210, height: 160 }])
+    await nextTick()
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(popup).toBe(true)
+    w.window.innerWidth = 300
+    w.window.innerHeight = 200
+    w.listeners.get('resize')?.()
+    expect(popup).toBe(false)
+    w.window.innerWidth = 1200
+    w.window.innerHeight = 800
+    w.listeners.get('resize')?.()
+    expect(popup).toBe(true)
+    expect(w.render().children[1].attrs.style['--script-surfaces-clip']).toContain('M90 90H300V250H90Z')
+    await w.exposed.changeView('detail', { options: { width: 1080, height: 720, header: false, radius: 22 } })
+    expect(modal).toBe(true)
+    expect(popup).toBe(false)
+    expect(w.render().children[1].attrs.style['--script-detail-width']).toBe('1080px')
+    await w.exposed.changeView('card')
+    expect(popup).toBe(true)
+    expect(w.messages.filter((m) => m.type === 'xtab-script:init')).toHaveLength(1)
+    w.receive('xtab-script:surfaces', [])
+    await nextTick()
+    expect(popup).toBe(false)
+    w.receive('xtab-script:surfaces', [{ x: 0, y: 0, width: 1200, height: 800 }])
+    await nextTick()
+    expect(popup).toBe(false)
+    const stop = w.exposed.stop()
+    w.receive('xtab-script:surfaces', [{ x: 90, y: 90, width: 210, height: 160 }])
+    await nextTick()
+    expect(popup).toBe(false)
+    w.reply()
+    await stop
+  } finally {
+    scope.stop()
+  }
+})
 it('桌面重新构造同值渲染条目时不销毁脚本 iframe', async () => {
   const scope = effectScope()
   const w = scope.run(() => widget({ reactive: true }))!

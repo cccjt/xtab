@@ -1,6 +1,11 @@
 // 无同源权限的独立沙箱：宿主只接受带当前运行 ID 的 RPC，不向脚本暴露账号令牌。
 (()=>{
- let started=false,disposed=false,run='',serial=0,view='card',route='',gestureUntil=0,previousFocus;
+ let started=false,disposed=false,run='',serial=0,view='card',route='',gestureUntil=0,previousFocus,layout={size:'2x2',theme:'light'};
+ const layoutListeners=new Set();
+ // 仅接收宿主提供的布局值，不向脚本暴露桌面 DOM 或用户配置。
+ function readLayout(value){const next={size:/^[1-9]\d{0,2}x[1-9]\d{0,2}$/.test(value?.size)?value.size:'2x2',theme:value?.theme==='dark'?'dark':'light'};for(const [key,fields]of [['viewport',['width','height']],['cardBounds',['x','y','width','height']]])if(fields.every(field=>Number.isFinite(value?.[key]?.[field])))next[key]=Object.freeze(Object.fromEntries(fields.map(field=>[field,value[key][field]])));if(Number.isFinite(value?.cardRadius))next.cardRadius=Math.max(0,Math.min(200,value.cardRadius));if(value?.floating===true)next.floating=true;return next;}
+ // 浮动便签与卡片使用同一文档，只有卡片根节点跟随桌面锚点定位。
+ function applyLayout(){const node=document.getElementById('root');if(!node?.style)return;const bounds=layout.floating&&view==='card'?layout.cardBounds:null;Object.assign(node.style,bounds?{position:'absolute',left:bounds.x+'px',top:bounds.y+'px',width:bounds.width+'px',height:bounds.height+'px',borderRadius:(layout.cardRadius||0)+'px'}:{position:'',left:'',top:'',width:'100%',height:'100%',borderRadius:''});}
  const requests=new Map(),disposers=new Set(),viewListeners=new Set(),routeListeners=new Set(),storageListeners={local:new Set(),cloud:new Set()},polls=new Map(),loads=new Map(),libraries=new Map();
  const send=(type,value)=>parent.postMessage({type:'xtab-script:'+type,run,value},'*');
  const named=(name,message)=>Object.assign(Error(message),{name});
@@ -118,11 +123,11 @@
   const reportCleanup=error=>send('error',String(error?.message||error));
   for(const callback of disposers)try{Promise.resolve(callback()).catch(reportCleanup);}catch(error){reportCleanup(error);}disposers.clear();
   for(const task of requests.values()){task.cleanup();task.reject(abort());}requests.clear();
-  viewListeners.clear();routeListeners.clear();storageListeners.local.clear();storageListeners.cloud.clear();send('disposed');
+  viewListeners.clear();layoutListeners.clear();routeListeners.clear();storageListeners.local.clear();storageListeners.cloud.clear();send('disposed');
  }
  window.addEventListener('error',event=>report(event.error||event.message));
  window.addEventListener('unhandledrejection',event=>report(event.reason));
- document.addEventListener('contextmenu',event=>{event.preventDefault();send('context',{x:event.clientX,y:event.clientY});});
+ document.addEventListener('contextmenu',event=>{if(event.defaultPrevented)return;event.preventDefault();send('context',{x:event.clientX,y:event.clientY});});
  for(const type of ['click','keydown'])document.addEventListener(type,event=>{if(event.isTrusted)gestureUntil=Date.now()+500;},true);
  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!event.defaultPrevented&&view==='detail'&&!document.querySelector?.('dialog:modal')){event.preventDefault();send('escape');}});
  window.addEventListener('pagehide',dispose);
@@ -134,7 +139,8 @@
    if(message.type==='xtab-script:dispose'){dispose();return;}
    if(disposed)return;
    if(message.type==='xtab-script:serviceResult'){const task=requests.get(message.id);if(task){requests.delete(message.id);task.cleanup();message.error?task.reject(named(message.errorName||'Error',message.error)):task.resolve(message.value);}return;}
-   if(message.type==='xtab-script:view'){if(view===message.view)return;if(message.view==='detail')previousFocus=document.activeElement;view=message.view;for(const callback of viewListeners)invoke(callback,view);if(view==='card')queueMicrotask(()=>previousFocus?.isConnected&&previousFocus.focus());return;}
+   if(message.type==='xtab-script:layout'){const next=readLayout(message.layout);if(JSON.stringify(next)!==JSON.stringify(layout)){layout=next;applyLayout();for(const callback of layoutListeners)invoke(callback,{...layout});}return;}
+   if(message.type==='xtab-script:view'){if(view===message.view)return;if(message.view==='detail')previousFocus=document.activeElement;view=message.view;applyLayout();for(const callback of viewListeners)invoke(callback,view);if(view==='card')queueMicrotask(()=>previousFocus?.isConnected&&previousFocus.focus());return;}
    if(message.type==='xtab-script:route'){const next=pageRoute(message.route);if(route===next)return;route=next;for(const callback of routeListeners)invoke(callback,route);return;}
    if(message.type==='xtab-script:storageChange'){for(const callback of storageListeners[message.kind]||[])invoke(callback,clone(message.event));return;}
    const entry=[...polls.values()].find(item=>item.taskId===message.taskId);
@@ -151,19 +157,22 @@
   if(started||message?.type!=='xtab-script:init')return;
   started=true;run=message.run;view=message.view==='page'?'page':'card';route=pageRoute(message.route||'');if(message.debug)enableDebug();
   try{
-   const metadata=message.metadata||{};
+   const metadata=message.metadata||{};layout=readLayout(message.layout);applyLayout();
    if(metadata.vue)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='./vue.global.prod.js';script.onload=resolve;script.onerror=()=>reject(Error('内置 Vue 加载失败'));document.head.append(script);});
    if(disposed)return;
-   const info=Object.freeze({name:metadata.name,description:metadata.description,preview:!!message.preview,get view(){return view;},get route(){return route;},data:clone(message.initialData||{})});
+   const info=Object.freeze({name:metadata.name,description:metadata.description,preview:!!message.preview,get size(){return layout.size;},get theme(){return layout.theme;},get viewport(){return layout.viewport;},get cardBounds(){return layout.cardBounds;},get view(){return view;},get route(){return route;},data:clone(message.initialData||{})});
    const api={root:document.getElementById('root'),GM_info:info,GM_addStyle(css){const node=document.createElement('style');node.textContent=String(css);document.head.append(node);return node;},GM_storage:storage('local'),GM_cloudStorage:storage('cloud'),GM_fetch:gmFetch,GM_loadLibrary:loadLibrary,GM_poll:poll,
     // 插件包资源统一按相对路径读取，返回 data 地址、文本或 base64；离线时由宿主本机缓存响应。
     GM_readFile(path,options={}){const mode=['text','base64','dataurl'].includes(options?.mode)?options.mode:'dataurl';return request('file',{path:String(path),mode});},
-    GM_openDetail:()=>request('detail',{view:'detail'}).then(()=>undefined),GM_closeDetail:()=>request('detail',{view:'card'}).then(()=>undefined),GM_user:()=>request('user'),GM_openAccount:()=>request('account'),
+    // 最多声明 32 个有限矩形，宿主负责裁切命中范围；预览不提升桌面浮层。
+    GM_setSurfaces(value){if(!Array.isArray(value)||value.length>32||value.some(rect=>!rect||!['x','y','width','height'].every(key=>Number.isFinite(rect[key]))||rect.width<=0||rect.height<=0))throw Error('浮动区域无效');if(!disposed)send('surfaces',value.map(({x,y,width,height})=>({x,y,width,height})));},
+    GM_openDetail:(options={})=>request('detail',{view:'detail',options:clone(options)}).then(()=>undefined),GM_closeDetail:()=>request('detail',{view:'card'}).then(()=>undefined),GM_setDetailFullscreen:value=>request('detail',{fullscreen:value===true}).then(()=>undefined),GM_user:()=>request('user'),GM_openAccount:()=>request('account'),
     // 卡片里调用会打开独立标签页；独立页里调用会保留当前标签页切换路由。
     GM_openPage:value=>request('page',{action:'open',route:pageRoute(value)}).then(()=>undefined),
     GM_setRoute:value=>request('page',{action:'set',route:pageRoute(value)}).then(()=>undefined),
     GM_onRouteChange(callback){if(typeof callback!=='function')throw Error('监听必须是函数');routeListeners.add(callback);return ()=>routeListeners.delete(callback);},
     GM_onViewChange(callback){if(typeof callback!=='function')throw Error('监听必须是函数');viewListeners.add(callback);return ()=>viewListeners.delete(callback);},
+    GM_onLayoutChange(callback){if(typeof callback!=='function')throw Error('监听必须是函数');if(disposed)throw abort();layoutListeners.add(callback);return ()=>layoutListeners.delete(callback);},
     GM_onDispose(callback){if(typeof callback!=='function')throw Error('清理回调必须是函数');if(disposed)throw abort();disposers.add(callback);return ()=>disposers.delete(callback);},
     GM_openURL(url){if(Date.now()>gestureUntil)throw Error('请在点击或键盘事件中打开网页');const href=new URL(url);if(!['http:','https:'].includes(href.protocol))throw Error('只支持 HTTP/HTTPS');gestureUntil=0;send('open',href.href);},
    };

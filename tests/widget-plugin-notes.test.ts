@@ -2,13 +2,14 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 import { webcrypto } from 'node:crypto'
 import { afterEach, expect, it, vi } from 'vitest'
-import { computed, nextTick, ref, watch, type Ref } from 'vue'
+import { compile, computed, nextTick, ref, watch, type Ref } from 'vue'
 
 const source = fs.readFileSync('plugins/notes/main.js', 'utf8')
 const cleanups: (() => void)[] = []
 type Note = { id: string; title: string; content: string; fixed: boolean; ct: number; ut: number }
 type Snapshot = { version: number; notes: Note[] }
 type Exposed = {
+  view: Ref<string>
   active: Ref<Note>
   notes: Ref<Note[]>
   filtered: Ref<Note[]>
@@ -18,6 +19,9 @@ type Exposed = {
   search: Ref<string>
   remoteAvailable: Ref<boolean>
   confirmDelete: Ref<Note | null>
+  menu: Ref<{ x: number; y: number } | null>
+  sourceEditor: Ref<{ selectionStart: number; selectionEnd: number; focus: () => void; setSelectionRange: () => void } | null>
+  sourceMode: Ref<boolean>
   addNote: () => Promise<void>
   updateTitle: (event: { target: { value: string } }) => void
   updateSource: (event: { target: { value: string } }) => void
@@ -25,6 +29,8 @@ type Exposed = {
   removeNote: () => void
   persist: () => Promise<void>
   load: () => Promise<void>
+  format: (action: string) => Promise<void>
+  keydown: (event: { key: string; preventDefault: () => void; stopPropagation: () => void }) => void
 }
 
 /** 等待插件异步初始化和逐次保存完成，不用定时等待模拟业务计时。 */
@@ -47,6 +53,8 @@ async function notesPlugin(initial: Snapshot | null = null, readError = false) {
   })
   const stopStorage = vi.fn()
   const unmount = vi.fn()
+  const loadLibrary = vi.fn(async () => {})
+  const setSurfaces = vi.fn()
   vm.runInNewContext(source, {
     root: { clientWidth: 600, clientHeight: 400 },
     crypto: webcrypto,
@@ -55,15 +63,23 @@ async function notesPlugin(initial: Snapshot | null = null, readError = false) {
       computed,
       watch,
       nextTick,
-      createApp: (options: { setup: () => Exposed }) => {
+      createApp: (options: { setup: () => Exposed; template: string }) => {
+        compile(options.template, {
+          onError: (error) => {
+            throw error
+          },
+        })
         exposed = options.setup()
         return { mount: vi.fn(), unmount }
       },
     },
-    GM_info: { view: 'detail' },
+    GM_info: { view: 'detail', size: '2x2', theme: 'light', viewport: { width: 1200, height: 800 } },
+    GM_setSurfaces: setSurfaces,
+    GM_onLayoutChange: () => vi.fn(),
     GM_addStyle: vi.fn(),
+    GM_loadLibrary: loadLibrary,
     GM_readFile: vi.fn(async (path: string) => {
-      expect(path).toBe('assets/style.css')
+      expect(['assets/style.css', 'assets/editor.css', 'assets/editor-utilities.css']).toContain(path)
       return ''
     }),
     GM_cloudStorage: {
@@ -79,6 +95,8 @@ async function notesPlugin(initial: Snapshot | null = null, readError = false) {
     },
     GM_onViewChange: () => vi.fn(),
     GM_openDetail: vi.fn(async () => {}),
+    GM_closeDetail: vi.fn(async () => {}),
+    GM_setDetailFullscreen: vi.fn(async () => {}),
   })
   await settle()
   cleanups.push(() => dispose())
@@ -90,8 +108,71 @@ async function notesPlugin(initial: Snapshot | null = null, readError = false) {
     change: (event: Parameters<typeof onChange>[0]) => onChange(event),
     stopStorage,
     unmount,
+    loadLibrary,
+    setSurfaces,
   }
 }
+
+it('备忘录启动时加载 ZIP 中的富文本编辑器', async () => {
+  const plugin = await notesPlugin()
+  expect(plugin.loadLibrary).toHaveBeenCalledWith('assets/editor.js')
+})
+
+it('固定备忘录在卡片视图申请桌面浮动区域，取消固定后释放', async () => {
+  const plugin = await notesPlugin()
+  await plugin.exposed.addNote()
+  plugin.exposed.view.value = 'card'
+  plugin.exposed.pin(plugin.exposed.active.value)
+  await settle()
+  expect(plugin.setSurfaces).toHaveBeenLastCalledWith([expect.objectContaining({ x: 90, y: 90, width: 210 })])
+  plugin.exposed.pin(plugin.exposed.active.value)
+  await settle()
+  expect(plugin.setSurfaces).toHaveBeenLastCalledWith([])
+})
+
+it('Markdown 源码格式菜单为所选文字加粗并保存', async () => {
+  const plugin = await notesPlugin()
+  await plugin.exposed.addNote()
+  plugin.exposed.updateSource({ target: { value: '牛奶和鸡蛋' } })
+  plugin.exposed.sourceMode.value = true
+  plugin.exposed.sourceEditor.value = { selectionStart: 0, selectionEnd: 2, focus() {}, setSelectionRange() {} }
+  await plugin.exposed.format('bold')
+  await settle()
+  expect(plugin.exposed.active.value.content).toBe('**牛奶**和鸡蛋')
+  expect(plugin.stored()?.notes[0].content).toBe('**牛奶**和鸡蛋')
+})
+
+it('图片上传尚未完成时不把临时 blob 地址写入存储，完成后保存数据地址', async () => {
+  const plugin = await notesPlugin()
+  await plugin.exposed.addNote()
+  await settle()
+  plugin.exposed.updateSource({ target: { value: '![图](blob:temporary)' } })
+  await settle()
+  expect(plugin.stored()?.notes[0].content).toBe('')
+  expect(plugin.exposed.dirty.value).toBe(true)
+  plugin.exposed.updateSource({ target: { value: '![图](data:image/png;base64,AA==)' } })
+  await settle()
+  expect(plugin.stored()?.notes[0].content).toContain('data:image/png;base64,AA==')
+})
+
+it('Esc 先关闭格式菜单或删除确认，只有无弹层时留给宿主关闭详情', async () => {
+  const plugin = await notesPlugin()
+  await plugin.exposed.addNote()
+  const event = { key: 'Escape', preventDefault: vi.fn(), stopPropagation: vi.fn() }
+  plugin.exposed.menu.value = { x: 20, y: 20 }
+  plugin.exposed.keydown(event)
+  expect(plugin.exposed.menu.value).toBeNull()
+  expect(event.preventDefault).toHaveBeenCalledTimes(1)
+  expect(event.stopPropagation).toHaveBeenCalledTimes(1)
+  plugin.exposed.confirmDelete.value = plugin.exposed.active.value
+  plugin.exposed.keydown(event)
+  expect(plugin.exposed.confirmDelete.value).toBeNull()
+  expect(event.preventDefault).toHaveBeenCalledTimes(2)
+  expect(event.stopPropagation).toHaveBeenCalledTimes(2)
+  plugin.exposed.keydown(event)
+  expect(event.preventDefault).toHaveBeenCalledTimes(2)
+  expect(event.stopPropagation).toHaveBeenCalledTimes(2)
+})
 
 afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup()

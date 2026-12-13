@@ -37,12 +37,13 @@ function runner(debug = false) {
     messages,
     root,
     send,
-    async start(code: string) {
+    async start(code: string, layout = { size: '2x2', theme: 'light' }) {
       await send({
         type: 'xtab-script:init',
         code,
         metadata: { name: '测试', description: '测试' },
         initialData: {},
+        layout,
         preview: debug,
         debug,
       })
@@ -50,6 +51,42 @@ function runner(debug = false) {
     },
   }
 }
+it('布局更新保留实例并实时通知尺寸和主题，取消监听后不再回调', async () => {
+  const r = runner()
+  await r.start('root.info=GM_info;root.events=[];root.stop=GM_onLayoutChange(v=>root.events.push(v));root.started=1')
+  expect(r.root.info.size).toBe('2x2')
+  await r.send({ type: 'xtab-script:layout', layout: { size: '1x2', theme: 'dark' } })
+  expect(r.root.info.size).toBe('1x2')
+  expect(r.root.info.theme).toBe('dark')
+  expect(r.root.events).toEqual([{ size: '1x2', theme: 'dark' }])
+  r.root.stop()
+  await r.send({ type: 'xtab-script:layout', layout: { size: '2x4', theme: 'light' } })
+  expect(r.root.events).toHaveLength(1)
+  expect(r.root.started).toBe(1)
+})
+it('自定义详情尺寸和标题选项经 RPC 传递，全屏独立操作', async () => {
+  const r = runner()
+  await r.start('GM_openDetail({width:1080,height:720,header:false,radius:22});GM_setDetailFullscreen(true)')
+  const calls = r.messages.filter((m) => m.value?.service === 'detail').map((m) => m.value.params)
+  expect(calls).toEqual([{ view: 'detail', options: { width: 1080, height: 720, header: false, radius: 22 } }, { fullscreen: true }])
+})
+it('桌面浮动区域通过专用消息报告，布局提供有限视口与卡片坐标', async () => {
+  const r = runner()
+  await r.start('root.info=GM_info;GM_setSurfaces([{x:90,y:90,width:210,height:160}])')
+  expect(r.messages.find((m) => m.type === 'xtab-script:surfaces').value).toEqual([{ x: 90, y: 90, width: 210, height: 160 }])
+  await r.send({
+    type: 'xtab-script:layout',
+    layout: {
+      size: '2x2',
+      theme: 'light',
+      viewport: { width: 1200, height: 800 },
+      cardBounds: { x: 350, y: 280, width: 120, height: 120 },
+      floating: true,
+    },
+  })
+  expect(r.root.info.viewport).toEqual({ width: 1200, height: 800 })
+  expect(r.root.info.cardBounds).toEqual({ x: 350, y: 280, width: 120, height: 120 })
+})
 it('仅调试预览回传 console 和错误堆栈，循环对象与 getter 不阻断运行', async () => {
   const r = runner(true)
   await r.start(

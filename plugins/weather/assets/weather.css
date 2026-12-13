@@ -9,7 +9,7 @@
 .xtab-xtab-weather .icon-2x2 [class*="text-[0.6em]"]{font-size:.7em}
 .xtab-xtab-weather .icon-2x2 img[class*="size-[1em]"]{width:1.2em;height:1.2em}
 .xtab-xtab-weather{container-type:inline-size}
-@container (max-width:270px){.xtab-xtab-weather .icon-2x4 ul{grid-template-columns:repeat(3,minmax(0,1fr))}.xtab-xtab-weather .icon-2x4 li:nth-child(n+4){display:none}}
+
 /* 详情沿用卡片同款天气背景，叠一层暗色渐变保证文字可读。 */
 #weather-dialog{width:min(1080px,calc(100vw - 32px))!important;border:1px solid #ffffff33!important;border-radius:22px!important;background:#101623!important;box-shadow:0 24px 70px #0009!important;overflow:hidden;max-height:calc(100vh - 32px)}
 #weather-dialog .d-dialog-header{display:none!important}

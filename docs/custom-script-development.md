@@ -63,10 +63,13 @@
 | 对象或方法 | 说明 |
 | --- | --- |
 | `root` | 当前组件的根容器，宽高由宿主随用户设置实时更新；卡片、详情与独立页都在其中渲染 |
-| `GM_info` | 只读运行信息：`name`、`description`、`preview`、`view`、`route`、`data` |
+| `GM_info` | 只读运行信息：`name`、`description`、`preview`、`view`、`route`、`data`、`size`、`theme`；桌面布局就绪时还提供 `viewport`、`cardBounds` |
 | `GM_addStyle(css)` | 添加 CSS，返回可自行删除的 `<style>` 元素 |
-| `GM_openDetail()` | 打开当前组件的详情弹层，返回 `Promise<void>` |
+| `GM_openDetail(options?)` | 打开详情，返回 `Promise<void>`；可指定 `width`（240–1920）、`height`（160–1440）、`radius`（0–40），`header:false` 隐藏默认标题栏 |
 | `GM_closeDetail()` | 关闭详情并回到卡片，返回 `Promise<void>` |
+| `GM_setDetailFullscreen(boolean)` | 切换详情全屏，返回 `Promise<void>`；仅在详情中生效 |
+| `GM_onLayoutChange(callback)` | 布局变化时通知 `{size,theme,viewport?,cardBounds?}`，返回取消监听函数；不会重启脚本 |
+| `GM_setSurfaces(rectangles)` | 声明最多 32 个 `{x,y,width,height}` 桌面浮动矩形，返回 `undefined`；单块宽度不超过 360px 和视口宽度减 32px，总面积不超过视口的 40%；传 `[]` 清除，预览中不创建浮窗 |
 | `GM_openPage(route?)` | 在真实标签页打开组件独立页；在独立页内调用等同于 `GM_setRoute(route)`，返回 `Promise<void>` |
 | `GM_setRoute(route)` | 切换独立页路由并写入浏览器历史，返回 `Promise<void>`；卡片中调用会打开带该路由的独立页 |
 | `GM_onRouteChange(callback)` | 路由变化后调用 `callback(route)`，返回取消监听的函数；注册时不立即回调 |
@@ -82,6 +85,8 @@
 `GM_info.view` 是当前视图，值为 `'card'`、`'detail'` 或独立页里的 `'page'`，卡片初始为 `'card'`，切换后读取到最新值；Vue 中可用 `ref` 配合 `GM_onViewChange` 更新模板。`GM_info.route` 是当前独立页路由，卡片和详情中为空字符串。`GM_info.preview` 表示是否处于编辑器预览。`GM_info.data` 是初始业务数据副本，修改它不会自动保存。
 
 脚本在 root 就绪、声明的内置库加载完成后执行一次。重新运行源码、停用或删除组件、结束预览时，宿主先停止旧实例派发任务，再调用 GM_onDispose 回调并销毁沙箱；调整尺寸或关闭详情不触发清理。清理回调按注册顺序各执行一次，同步完成，不等待异步保存；单个回调抛错不影响其他清理。宿主自动释放该实例的 GM 监听与调度任务。浏览器强制关闭或崩溃时不保证回调执行，业务数据应在修改时保存。
+
+`size` 使用“行x列”格式，例如 `1x1`、`2x4`；`theme` 为 `light` 或 `dark`。浮动矩形与 `cardBounds` 使用视口 CSS 像素，`viewport` 包含 `width`、`height`。浮动内容应挂载到沙箱 `document.body`（Vue 可用 Teleport），使用固定定位；宿主自动将 `root` 放在原卡片位置，只让卡片和声明矩形接收鼠标事件。详情中浮窗应自行隐藏。不要搬动或另建 iframe。
 
 ### 插件包与资源
 

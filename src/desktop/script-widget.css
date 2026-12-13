@@ -166,6 +166,23 @@
   display: flex;
   flex-direction: column;
 }
+/* 固定便签共用原沙箱，浏览器顶层只保留卡片和便签的命中区域。 */
+.xtab-script-surface.has-surfaces {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+  border-radius: 0;
+  clip-path: var(--script-surfaces-clip, inset(100%));
+}
+.xtab-script-surface.has-surfaces::backdrop {
+  background: transparent;
+  backdrop-filter: none;
+  pointer-events: none;
+}
 .xtab-script-surface > iframe {
   display: block;
   width: 100%;
@@ -179,11 +196,11 @@
   position: fixed;
   inset: 0;
   margin: auto;
-  width: min(960px, calc(100vw - 40px));
-  height: min(760px, calc(100dvh - 40px));
+  width: min(var(--script-detail-width, 960px), calc(100vw - 40px));
+  height: min(var(--script-detail-height, 760px), calc(100dvh - 40px));
   max-width: calc(100vw - 40px);
   max-height: calc(100dvh - 40px);
-  border-radius: 18px;
+  border-radius: var(--script-detail-radius, 18px);
   background: var(--d-bg, #fff);
   color: var(--d-main, #183153);
   box-shadow: 0 18px 80px #0005;
@@ -226,6 +243,9 @@
 }
 .xtab-script-surface.is-detail > .xtab-script-error {
   inset: 49px 0 0;
+}
+.xtab-script-surface.has-custom-header > .xtab-script-error {
+  inset: 0;
 }
 .xtab-script-detail-actions {
   display: flex;

@@ -25,6 +25,7 @@ async function harness(options: { inline?: boolean; saved?: unknown; readError?:
   const tasks: any[] = []
   let fail = false
   let viewChange: (view: string) => void = () => {}
+  let layoutChange: (layout: { size: string; theme: string }) => void = () => {}
   const vnode = (type: unknown, props: unknown, children: unknown) => ({ __v_isVNode: true, type, props, children })
   const mount = vi.fn()
   const unmount = vi.fn()
@@ -50,7 +51,12 @@ async function harness(options: { inline?: boolean; saved?: unknown; readError?:
       watch() {},
       createApp: (component: any) => ({ mount: () => mount(component.setup()()), unmount }),
     },
-    GM_info: { view: 'card' },
+    GM_info: { view: 'card', size: '2x4', theme: 'light' },
+    GM_onLayoutChange: (callback: typeof layoutChange) => {
+      layoutChange = callback
+      return () => {}
+    },
+    GM_setDetailFullscreen: vi.fn().mockResolvedValue(undefined),
     GM_onDispose: (callback: () => void) => disposers.push(callback),
     GM_onViewChange: (callback: (view: string) => void) => {
       viewChange = callback
@@ -66,9 +72,7 @@ async function harness(options: { inline?: boolean; saved?: unknown; readError?:
       return mode === 'text' ? bytes.toString('utf8') : 'data:image/svg+xml;base64,' + bytes.toString('base64')
     }),
     GM_storage: {
-      getItem: options.readError
-        ? vi.fn().mockRejectedValue(Error('模拟读取失败'))
-        : vi.fn().mockResolvedValue(options.saved ?? null),
+      getItem: options.readError ? vi.fn().mockRejectedValue(Error('模拟读取失败')) : vi.fn().mockResolvedValue(options.saved ?? null),
       setItem: save,
     },
     GM_fetch: vi.fn(async (url: string) => {
@@ -114,10 +118,12 @@ async function harness(options: { inline?: boolean; saved?: unknown; readError?:
   }
   vm.createContext(scope)
   await vm.runInContext(
-    code.replace(
-      'const assetNames=',
-      'globalThis.testAPI={state,weatherShape,weatherCoordinates,cityShape,refreshWeather,getCityLookup,WeatherDetail};\nconst assetNames=',
-    ),
+    code
+      .replace('const view=ref(', 'globalThis.testAPI.WeatherCard=WeatherCard;globalThis.testAPI.Chart=Chart;\nconst view=ref(')
+      .replace(
+        'const assetNames=',
+        'globalThis.testAPI={state,weatherShape,weatherCoordinates,cityShape,refreshWeather,getCityLookup,WeatherDetail};\nconst assetNames=',
+      ),
     scope,
   )
   // 初始化故意使用非阻塞请求，等待宿主替身的微任务提交数据。
@@ -132,11 +138,72 @@ async function harness(options: { inline?: boolean; saved?: unknown; readError?:
     unmount,
     offline: () => (fail = true),
     switchView: (view: string) => viewChange(view),
+    resize: (size: string) => layoutChange({ size, theme: 'light' }),
     dispose: () => disposers.forEach((dispose) => dispose()),
   }
 }
 
 describe('天气 ZIP 插件', () => {
+  it('根据实际网格尺寸实时切换五种卡片布局，点击打开原尺寸详情', async () => {
+    const test = await harness()
+    const render = test.api.WeatherCard.setup()
+    for (const [size, template] of [
+      ['1x1', '1x1'],
+      ['1x2', '1x2'],
+      ['2x1', '2x1'],
+      ['2x2', '2x2'],
+      ['2x4', '2x4'],
+      ['3x3', '2x2'],
+    ]) {
+      test.resize(size)
+      const card = render().children[0]
+      expect(card.props.class).toContain('icon-' + template)
+      if (size === '1x1') expect(JSON.stringify(card.children)).not.toContain('wx-card-condition')
+      if (size === '2x2') expect(JSON.stringify(card.children)).toContain('AQI')
+      if (size === '2x4') expect(JSON.stringify(card.children)).toContain('最低')
+    }
+    render().children[0].props.onClick()
+    expect(test.scope.GM_openDetail).toHaveBeenCalledWith(expect.objectContaining({ width: 1080, header: false, radius: 22 }))
+    test.dispose()
+  })
+
+  it('折线图保留零上界、负温和缺测，逐时点使用深色描边', async () => {
+    const test = await harness()
+    const chart = test.api.Chart.setup({
+      option: {
+        grid: { top: 0, bottom: 0 },
+        xAxis: { data: ['a', 'b', 'c'] },
+        yAxis: { min: -10, max: 0 },
+        series: [{ data: [-10, null, 0], connectNulls: false, itemStyle: { color: '#fff', borderColor: '#123', borderWidth: 1 } }],
+      },
+    })()
+    const svg = chart.children[0]
+    const circles = svg.children.filter((node: any) => node.type === 'circle')
+    expect(circles).toHaveLength(2)
+    expect(circles[0].props.cy).toBe(150)
+    expect(circles[1].props.cy).toBe(0)
+    expect(circles[0].props.stroke).toBe('#123')
+    expect(svg.children.filter((node: any) => node.type === 'polyline')).toHaveLength(2)
+    test.dispose()
+  })
+
+  it('详情标题栏的全屏按钮可切换和退出，关闭按钮返回卡片', async () => {
+    const test = await harness()
+    const render = test.api.WeatherDetail.setup()
+    const buttons = (node: any): any[] =>
+      !node || typeof node !== 'object'
+        ? []
+        : [node, ...(Array.isArray(node.children) ? node.children.flatMap(buttons) : buttons(node.children))]
+    let all = buttons(render())
+    await all.find((node) => node.props?.['aria-label'] === '全屏').props.onClick()
+    expect(test.scope.GM_setDetailFullscreen).toHaveBeenLastCalledWith(true)
+    all = buttons(render())
+    await all.find((node) => node.props?.['aria-label'] === '退出全屏').props.onClick()
+    expect(test.scope.GM_setDetailFullscreen).toHaveBeenLastCalledWith(false)
+    await all.find((node) => node.props?.['aria-label'] === '关闭天气').props.onClick()
+    expect(test.scope.GM_closeDetail).toHaveBeenCalledOnce()
+    test.dispose()
+  })
   it('初次偏好读取失败不取数或写入默认城市，重试成功后恢复已有城市和历史', async () => {
     const test = await harness({ readError: true })
     expect(test.api.state.value.locationError).toContain('读取天气偏好失败')

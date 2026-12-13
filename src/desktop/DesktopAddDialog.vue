@@ -1001,6 +1001,7 @@ export default {
           metadata = scriptMetadata(code)
         preview.value = {
           id: 'xtab-draft',
+          size: previewSize.value || form.value.size,
           name: metadata.name,
           description: metadata.description,
           type: 'component',
@@ -1827,6 +1828,7 @@ export default {
         preview: true,
         data: {
           id: 'market-' + item.id,
+          size: typeof size === 'string' ? size : size.h + 'x' + size.w,
           name: item.name,
           config: {
             sourceScript: code,
@@ -2406,7 +2408,7 @@ export default {
                         h(ScriptWidget, {
                           ref: previewHost,
                           key: 'draft-preview',
-                          data: preview.value,
+                          data: { ...preview.value, size: previewSize.value || form.value.size },
                           preview: true,
                           debug: !!debugSession,
                           onDebug: debugReceiver(preview.value.id),

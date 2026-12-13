@@ -1328,6 +1328,8 @@ const theme = computed(() => {
   const variables = THEME_VARIABLES[mode]
   return { mode, variables, panel: variables['--d-bg-panel'], label: variables['--d-label'] }
 })
+// 沙箱中的组件主题跟随桌面手动设置，而不是只依赖系统主题。
+provide('xtab-widget-theme', computed(() => theme.value.mode))
 
 /** 外观配置直接驱动原版变量，不用固定值覆盖用户设置。 */
 const appearance = computed(() => {

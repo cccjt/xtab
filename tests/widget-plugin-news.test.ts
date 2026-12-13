@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 import { afterEach, expect, it, vi } from 'vitest'
 import { computed, reactive, ref, watch } from 'vue'
+import { inlinePluginAssets } from '../native/plugin-package.js'
 
 const source = fs.readFileSync('plugins/news/main.js', 'utf8')
 const cleanups: (() => void)[] = []
@@ -37,11 +38,18 @@ type Exposed = {
 }
 
 /** 执行真实插件入口，仅替换宿主 SDK 与挂载，保留 Vue 的真实响应式与 watcher。 */
-async function newsPlugin(preferences: Preferences | null = null, readError = false) {
+async function newsPlugin(
+  preferences: Preferences | null = null,
+  readError = false,
+  fetchOverride?: (...args: unknown[]) => Promise<unknown>,
+  sourceOverride = source,
+) {
   let exposed!: Exposed
   let template = ''
   let dispose = () => {}
   let viewChange = (_view: string) => {}
+  let layoutChange = (_layout: { size: string; theme: string }) => {}
+  let keydown = (_event: { key: string; preventDefault: () => void; stopImmediatePropagation: () => void }) => {}
   let stored = structuredClone(preferences)
   const polls = new Map<string, { options: PollOptions; stop: ReturnType<typeof vi.fn>; refresh: ReturnType<typeof vi.fn> }>()
   const getItem = vi.fn(async () => {
@@ -70,6 +78,12 @@ async function newsPlugin(preferences: Preferences | null = null, readError = fa
   const context = vm.createContext({
     URL,
     AbortController,
+    document: {
+      addEventListener: (_type: string, callback: typeof keydown) => {
+        keydown = callback
+      },
+      removeEventListener: vi.fn(),
+    },
     root: { style: { setProperty: vi.fn() }, clientHeight: 200, textContent: '' },
     Vue: {
       reactive,
@@ -86,10 +100,17 @@ async function newsPlugin(preferences: Preferences | null = null, readError = fa
       observe() {}
       disconnect = disconnect
     },
-    GM_info: { view: 'card' },
-    GM_readFile: vi.fn(async () => 'data:image/png;base64,AA=='),
+    GM_info: { view: 'card', size: '2x4', theme: 'light' },
+    GM_onLayoutChange: (callback: typeof layoutChange) => {
+      layoutChange = callback
+      return vi.fn()
+    },
+    GM_readFile: vi.fn(async (path: string) => {
+      if (path.startsWith('data:')) throw Error('资源路径无效')
+      return 'data:image/png;base64,AA=='
+    }),
     GM_addStyle: vi.fn(),
-    GM_fetch: fetch,
+    GM_fetch: fetchOverride || fetch,
     GM_storage: { getItem, setItem },
     GM_openURL: openURL,
     GM_openDetail: vi.fn(async () => {
@@ -108,9 +129,23 @@ async function newsPlugin(preferences: Preferences | null = null, readError = fa
       return handle
     },
   })
-  await vm.runInContext(source, context)
+  await vm.runInContext(sourceOverride, context)
   cleanups.push(() => dispose())
-  return { exposed, template, polls, getItem, setItem, fetch, openURL, dispose: () => dispose(), disconnect, unmount, stored: () => stored }
+  return {
+    exposed,
+    template,
+    layoutChange: (layout: { size: string; theme: string }) => layoutChange(layout),
+    keydown: (event: { key: string; preventDefault: () => void; stopImmediatePropagation: () => void }) => keydown(event),
+    polls,
+    getItem,
+    setItem,
+    fetch,
+    openURL,
+    dispose: () => dispose(),
+    disconnect,
+    unmount,
+    stored: () => stored,
+  }
 }
 
 afterEach(() => {
@@ -212,4 +247,226 @@ it('销毁后停止轮询、观察器和应用，丢弃迟到的榜单回调', a
   expect(plugin.unmount).toHaveBeenCalled()
   handle.options.onData({ status: 'ok', data: [{ title: '销毁后的响应' }] }, { updatedAt: 1, stale: false })
   expect(plugin.exposed.state.lists.Jb0vmloB1G).toBeUndefined()
+})
+
+it('根据真实网格尺寸切换小图标和宽卡热度', async () => {
+  const plugin = await newsPlugin()
+  const sizeMode = plugin.exposed.sizeMode as (size: string) => string
+  expect(sizeMode('1x1')).toBe('logo')
+  expect(sizeMode('1x2')).toBe('logo')
+  expect(sizeMode('2x1')).toBe('logo')
+  expect(sizeMode('2x2')).toBe('board')
+  expect(sizeMode('2x4')).toBe('wide')
+})
+
+it('订阅拖拽排序持久保存且拒绝越界', async () => {
+  const plugin = await newsPlugin({ subscriptions: ['Jb0vmloB1G', 'zhihu'] })
+  const reorder = plugin.exposed.reorder as (from: number, to: number) => void
+  reorder(0, 1)
+  expect(plugin.exposed.state.subscriptions).toEqual(['zhihu', 'Jb0vmloB1G'])
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  expect(plugin.stored()?.subscriptions).toEqual(['zhihu', 'Jb0vmloB1G'])
+  reorder(-1, 0)
+  expect(plugin.exposed.state.subscriptions).toEqual(['zhihu', 'Jb0vmloB1G'])
+})
+
+it('搜索切换到全部分类，网格和列表均过滤结果', async () => {
+  const plugin = await newsPlugin()
+  plugin.exposed.state.category = '我的订阅'
+  ;(plugin.exposed.state as State & { search: string }).search = '知乎'
+  ;(plugin.exposed.searchChanged as () => void)()
+  expect(plugin.exposed.state.category).toBe('全部')
+  expect((plugin.exposed.visible as { value: { name: string }[] }).value.map((b) => b.name)).toEqual(['知乎'])
+})
+
+it('网格刷新所有可见榜单，列表刷新当前榜单', async () => {
+  const plugin = await newsPlugin()
+  plugin.exposed.state.view = 'detail'
+  plugin.exposed.state.category = '全部'
+  plugin.exposed.state.layout = 'grid'
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  ;(plugin.exposed.refreshView as () => void)()
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  expect(plugin.polls.get('news:Jb0vmloB1G:v1')!.refresh).toHaveBeenCalled()
+  expect(plugin.polls.get('news:zhihu:v1')!.refresh).toHaveBeenCalled()
+})
+
+it('订阅始终保留一条且最多五条', async () => {
+  const plugin = await newsPlugin()
+  plugin.exposed.subscribe('Jb0vmloB1G')
+  expect(plugin.exposed.state.subscriptions).toEqual(['Jb0vmloB1G'])
+  for (const id of ['a', 'b', 'c', 'd', 'e']) plugin.exposed.subscribe(id)
+  expect(plugin.exposed.state.subscriptions).toHaveLength(5)
+  expect(plugin.exposed.state.error).toContain('最多')
+})
+
+it('网格榜单请求并发不超过六个', async () => {
+  let active = 0,
+    maxActive = 0
+  const releases: (() => void)[] = []
+  const response = { ok: true, json: async () => ({ code: 200, data: { status: 'ok', data: [] } }) }
+  const plugin = await newsPlugin(null, false, async (...args) => {
+    if (String(args[0]).endsWith('/categories')) return response
+    active++
+    maxActive = Math.max(active, maxActive)
+    await new Promise<void>((resolve) => releases.push(resolve))
+    active--
+    return response
+  })
+  for (let i = 0; i < 8; i++) plugin.exposed.select('board' + i)
+  const jobs = [...plugin.polls.values()].map((entry) => entry.options.load({ signal: new AbortController().signal }))
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  expect(maxActive).toBeLessThanOrEqual(6)
+  while (releases.length || active) {
+    releases.splice(0).forEach((release) => release())
+    await new Promise<void>((resolve) => setImmediate(resolve))
+  }
+  await Promise.all(jobs)
+})
+
+it('组件模板可由 Vue 编译', async () => {
+  const plugin = await newsPlugin()
+  const { compile } = await import('vue')
+  expect(() => compile(plugin.template)).not.toThrow()
+})
+
+it('排队中的请求取消后不会继续发送', async () => {
+  let active = 0
+  const releases: (() => void)[] = []
+  const response = { ok: true, json: async () => ({ code: 200, data: { status: 'ok', data: [] } }) }
+  const plugin = await newsPlugin(null, false, async (...args) => {
+    if (String(args[0]).endsWith('/categories')) return response
+    active++
+    await new Promise<void>((resolve) => releases.push(resolve))
+    return response
+  })
+  for (let i = 0; i < 6; i++) plugin.exposed.select('board' + i)
+  const controllers = [...plugin.polls.values()].map(() => new AbortController())
+  const jobs = [...plugin.polls.values()].map((entry, i) => entry.options.load({ signal: controllers[i].signal }))
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  const cancelled = jobs[6].then(
+    () => false,
+    () => true,
+  )
+  controllers[6].abort()
+  expect(await Promise.race([cancelled, new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 20))])).toBe(true)
+  releases.splice(0).forEach((release) => release())
+  await Promise.allSettled(jobs)
+  expect(active).toBe(6)
+})
+
+it('宿主调整尺寸与主题时无重启更新组件', async () => {
+  const plugin = await newsPlugin()
+  plugin.layoutChange({ size: '1x1', theme: 'dark' })
+  expect(plugin.exposed.state).toMatchObject({ size: '1x1', theme: 'dark' })
+  expect(plugin.unmount).not.toHaveBeenCalled()
+})
+
+it('搜索无结果时列表不保留之前的榜单', async () => {
+  const plugin = await newsPlugin()
+  ;(plugin.exposed.state as State & { search: string }).search = '不存在的榜单'
+  ;(plugin.exposed.searchChanged as () => void)()
+  expect((plugin.exposed.activeBoard as { value: unknown }).value).toBeUndefined()
+})
+
+it('全部分类中订阅其他榜单不会切走当前未订阅榜单', async () => {
+  const plugin = await newsPlugin({ subscriptions: ['Jb0vmloB1G', 'extra'] })
+  plugin.exposed.state.category = '全部'
+  plugin.exposed.select('zhihu')
+  plugin.exposed.subscribe('extra')
+  expect(plugin.exposed.state.active).toBe('zhihu')
+})
+
+it('连续排序的存储写入按顺序完成，不被迟到的旧顺序覆盖', async () => {
+  const plugin = await newsPlugin({ subscriptions: ['Jb0vmloB1G', 'zhihu'] })
+  let release!: () => void
+  plugin.setItem.mockImplementationOnce(
+    async () =>
+      await new Promise<void>((resolve) => {
+        release = resolve
+      }),
+  )
+  const reorder = plugin.exposed.reorder as (from: number, to: number) => void
+  reorder(0, 1)
+  reorder(1, 0)
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  expect(plugin.setItem).toHaveBeenCalledTimes(1)
+  release()
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  expect(plugin.setItem).toHaveBeenCalledTimes(2)
+  expect(plugin.stored()?.subscriptions).toEqual(['Jb0vmloB1G', 'zhihu'])
+})
+
+it('拖拽取消后不会沿用旧的拖动来源排序', async () => {
+  const plugin = await newsPlugin({ subscriptions: ['Jb0vmloB1G', 'zhihu'] })
+  const start = plugin.exposed.dragStart as (id: string, event: object) => void
+  const end = plugin.exposed.dragEnd as () => void
+  const drop = plugin.exposed.dragDrop as (id: string, event: { preventDefault: () => void }) => void
+  start('Jb0vmloB1G', {})
+  end()
+  drop('zhihu', { preventDefault() {} })
+  expect(plugin.exposed.state.subscriptions).toEqual(['Jb0vmloB1G', 'zhihu'])
+})
+
+it('资源内联后仍通过包内路径读取 logo', async () => {
+  const files = new Map([['assets/logo.svg', new TextEncoder().encode('<svg></svg>')]])
+  const resolved = inlinePluginAssets(files, source).code
+  const plugin = await newsPlugin(null, false, undefined, resolved)
+  expect(plugin.exposed).toBeDefined()
+})
+
+it('已取消的请求进入满并发队列时立即拒绝', async () => {
+  const releases: (() => void)[] = []
+  const response = { ok: true, json: async () => ({ code: 200, data: { status: 'ok', data: [] } }) }
+  const plugin = await newsPlugin(null, false, async (...args) => {
+    if (String(args[0]).endsWith('/categories')) return response
+    await new Promise<void>((resolve) => releases.push(resolve))
+    return response
+  })
+  for (let i = 0; i < 6; i++) plugin.exposed.select('board' + i)
+  const handles = [...plugin.polls.values()]
+  const jobs = handles.slice(0, 6).map((entry) => entry.options.load({ signal: new AbortController().signal }))
+  const controller = new AbortController()
+  controller.abort()
+  const cancelled = handles[6].options.load({ signal: controller.signal }).then(
+    () => false,
+    () => true,
+  )
+  expect(await Promise.race([cancelled, new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 20))])).toBe(true)
+  releases.splice(0).forEach((release) => release())
+  await Promise.all(jobs)
+})
+
+it('搜索框可展开、清空与失焦收起', async () => {
+  const plugin = await newsPlugin()
+  const state = plugin.exposed.state as State & { search: string; searchOpen: boolean }
+  ;(plugin.exposed.openSearch as () => void)()
+  expect(state.searchOpen).toBe(true)
+  state.search = '知乎'
+  ;(plugin.exposed.closeSearch as () => void)()
+  expect(state.searchOpen).toBe(true)
+  ;(plugin.exposed.clearSearch as () => void)()
+  ;(plugin.exposed.closeSearch as () => void)()
+  expect(state.search).toBe('')
+  expect(state.searchOpen).toBe(false)
+})
+
+it('Escape 先关闭订阅面板及搜索，再交由宿主关闭详情', async () => {
+  const plugin = await newsPlugin()
+  const state = plugin.exposed.state as State & { manage: boolean; searchOpen: boolean; search: string }
+  state.view = 'detail'
+  state.manage = true
+  state.searchOpen = true
+  state.search = '知乎'
+  const event = { key: 'Escape', preventDefault: vi.fn(), stopImmediatePropagation: vi.fn() }
+  plugin.keydown(event)
+  expect(state.manage).toBe(false)
+  expect(state.searchOpen).toBe(true)
+  expect(event.preventDefault).toHaveBeenCalledTimes(1)
+  plugin.keydown(event)
+  expect(state.searchOpen).toBe(false)
+  expect(state.search).toBe('')
+  expect(event.preventDefault).toHaveBeenCalledTimes(2)
+  plugin.keydown(event)
+  expect(event.preventDefault).toHaveBeenCalledTimes(2)
 })

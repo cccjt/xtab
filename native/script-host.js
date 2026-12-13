@@ -119,7 +119,7 @@ async function handle(id,name,params={}){
  // 商城自动预览不可读取真实账号或弹出账号面板；正式实例仍按当前会话处理。
  if(name==='user')return preview?null:typeof user==='function'?user():sharedUser();
  if(name==='account'){if(!preview)window.__XTAB_OPEN?.('account');return;}
- if(name==='detail')return onDetail(params.view);
+ if(name==='detail')return onDetail(params.view,params);
  // 自动预览不能跳出当前页面，也不能借用浏览器已登录接口的凭据。
  if(preview&&(name==='page'||name==='route'))throw Error('预览不支持打开组件页面');
  if(name==='page'){if(typeof onPage!=='function')throw Error('当前环境不支持组件页面');return onPage(params);}

@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import vm from 'node:vm'
+import { setImmediate as realSetImmediate } from 'node:timers'
 import { describe, expect, it, vi } from 'vitest'
 import * as Vue from 'vue'
 
@@ -7,10 +8,11 @@ const source = fs.readFileSync(new URL('../plugins/calendar/main.js', import.met
 const calendarLibrary = fs.readFileSync(new URL('../plugins/calendar/assets/tyme.js', import.meta.url), 'utf8')
 
 /** 执行真实插件入口与打包历法库，仅替换宿主 SDK 和 DOM 挂载。 */
-async function calendarPlugin() {
+async function calendarPlugin(storedWeekStart: boolean | null = null) {
   let state: Record<string, any> | undefined
   let dispose: () => void = () => {}
   let changeView: (view: string) => void = () => {}
+  let changeLayout: (layout: { size: string; theme: string }) => void = () => {}
   const compileErrors: string[] = []
   const clearInterval = vi.fn()
   const unmount = vi.fn()
@@ -24,7 +26,15 @@ async function calendarPlugin() {
     root,
     setInterval: () => 11,
     clearInterval,
-    GM_info: { view: 'card' },
+    setTimeout,
+    clearTimeout,
+    GM_info: { view: 'card', size: '2x2', theme: 'light' },
+    GM_onLayoutChange(callback: typeof changeLayout) {
+      changeLayout = callback
+      return () => {}
+    },
+    GM_closeDetail: async () => {},
+    GM_setDetailFullscreen: async () => {},
     GM_addStyle() {},
     GM_onDispose(callback: () => void) {
       dispose = callback
@@ -35,7 +45,7 @@ async function calendarPlugin() {
     },
     GM_cloudStorage: {
       async getItem() {
-        return null
+        return storedWeekStart
       },
       setItem,
       onChange: () => unwatchStorage,
@@ -56,11 +66,11 @@ async function calendarPlugin() {
     vm.runInContext(calendarLibrary, context)
   }
   vm.runInContext(source, context)
-  await new Promise((resolve) => setImmediate(resolve))
+  await new Promise((resolve) => realSetImmediate(resolve))
   expect(root.textContent).not.toContain('加载失败')
   expect(state).toBeDefined()
   expect(compileErrors).toEqual([])
-  return { state: state!, dispose, changeView, clearInterval, unmount, unwatchView, unwatchStorage, setItem }
+  return { state: state!, dispose, changeView, changeLayout, clearInterval, unmount, unwatchView, unwatchStorage, setItem }
 }
 
 describe('日历 ZIP 插件离线回归', () => {
@@ -100,10 +110,10 @@ describe('日历 ZIP 插件离线回归', () => {
 
   it('周起始日改变月历首列并通过 SDK 持久化', async () => {
     const plugin = await calendarPlugin()
-    expect(plugin.state.cells.value[0].weekday).toBe(0)
-    await plugin.state.saveWeekStart()
     expect(plugin.state.cells.value[0].weekday).toBe(1)
-    expect(plugin.setItem).toHaveBeenCalledWith('weekBegin1', true)
+    await plugin.state.saveWeekStart()
+    expect(plugin.state.cells.value[0].weekday).toBe(0)
+    expect(plugin.setItem).toHaveBeenCalledWith('weekBegin1', false)
     plugin.dispose()
   })
 
@@ -121,6 +131,7 @@ describe('日历 ZIP 插件离线回归', () => {
     const plugin = await calendarPlugin()
     plugin.state.startDate.value = '2024-02-28'
     plugin.state.endDate.value = '2024-03-01'
+    plugin.state.addStartDate.value = '2024-02-28'
     plugin.state.deltaDays.value = 1
     expect(plugin.state.calculations.value.days).toBe(2)
     expect(plugin.state.calculations.value.result).toMatch(/^2024年2月29日/)
@@ -136,17 +147,19 @@ describe('日历 ZIP 插件离线回归', () => {
     plugin.state.holidayYear.value = 2026
     expect(plugin.state.holidays.value.some((day: any) => day.key === '2026-02-17' && day.festivals.includes('春节'))).toBe(true)
     plugin.state.tool.value = 'work'
-    plugin.state.startDate.value = '2026-02-16'
-    plugin.state.endDate.value = '2026-02-18'
+    plugin.state.workStartDate.value = '2026-02-16'
+    plugin.state.workEndDate.value = '2026-02-18'
     expect(plugin.state.calculations.value.work).toBe(0)
     plugin.dispose()
   })
 
-  it('详情切换保持日期选择，回今天恢复本机当前日期', async () => {
+  it('详情打开默认今天，关闭后恢复卡片浏览月份', async () => {
     const plugin = await calendarPlugin()
     plugin.state.chooseDate(new Date(2024, 1, 29))
     plugin.changeView('detail')
     expect(plugin.state.view.value).toBe('detail')
+    expect(plugin.state.dateKey(plugin.state.selected.value)).toBe(plugin.state.dateKey(new Date()))
+    plugin.changeView('card')
     expect(plugin.state.dateKey(plugin.state.selected.value)).toBe('2024-02-29')
     plugin.state.goToday()
     expect(plugin.state.dateKey(plugin.state.selected.value)).toBe(plugin.state.dateKey(new Date()))
@@ -160,5 +173,121 @@ describe('日历 ZIP 插件离线回归', () => {
     expect(plugin.unwatchView).toHaveBeenCalledOnce()
     expect(plugin.unwatchStorage).toHaveBeenCalledOnce()
     expect(plugin.unmount).toHaveBeenCalledOnce()
+  })
+  it('尺寸和主题变化实时切换五种卡片模板', async () => {
+    const plugin = await calendarPlugin()
+    for (const size of ['1x1', '1x2', '2x1', '2x2', '2x4']) {
+      plugin.changeLayout({ size, theme: 'dark' })
+      expect(plugin.state.cardSize.value).toBe(size)
+      expect(plugin.state.theme.value).toBe('dark')
+    }
+    plugin.dispose()
+  })
+
+  it('日期加减与日期差使用独立开始日期并分别重置', async () => {
+    const { state, dispose } = await calendarPlugin()
+    state.startDate.value = '2024-02-28'
+    state.addStartDate.value = '2025-01-01'
+    state.deltaDays.value = 2
+    expect(state.calculations.value.result).toContain('2025年1月3日')
+    state.resetDifference()
+    expect(state.addStartDate.value).toBe('2025-01-01')
+    state.resetAddition()
+    expect(state.deltaDays.value).toBe(1)
+    dispose()
+  })
+
+  it('节日按月份分组并包含距今天数', async () => {
+    const { state, dispose } = await calendarPlugin()
+    state.tab.value = 'tools'
+    state.tool.value = 'holidays'
+    state.holidayYear.value = 2026
+    const groups = state.holidayGroups.value
+    expect(groups.find((group: any) => group.month === 2).items.some((item: any) => item.festivals.includes('春节'))).toBe(true)
+    expect(typeof groups[0].items[0].diff).toBe('number')
+    dispose()
+  })
+
+  it('公历改革跳过十日并按历史历法计算日期差', async () => {
+    const { state, dispose } = await calendarPlugin()
+    state.startDate.value = '1582-10-04'
+    state.endDate.value = '1582-10-15'
+    state.addStartDate.value = '1582-10-04'
+    expect(state.calculations.value.days).toBe(1)
+    expect(state.calculations.value.result).toContain('1582年10月15日')
+    dispose()
+  })
+
+  it('日期详情包含距今、星座符号、数九和三伏', async () => {
+    const { state, dispose } = await calendarPlugin()
+    state.chooseDate(new Date(2026, 0, 1))
+    expect(state.details.value.distance).toContain('天')
+    expect(state.details.value.constellation).toMatch(/[♈-♓]/u)
+    expect(state.details.value.festivals.some((name: string) => name.includes('九'))).toBe(true)
+    state.chooseDate(new Date(2026, 6, 20))
+    expect(state.details.value.festivals.some((name: string) => name.includes('伏'))).toBe(true)
+    dispose()
+  })
+
+  it('宽卡切月后 60 秒回到今天并在销毁时取消计时', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 11, 13))
+    try {
+      const { state, dispose } = await calendarPlugin()
+      state.moveCardMonth(1)
+      expect(state.dateKey(state.selected.value)).toBe('2027-01-01')
+      vi.advanceTimersByTime(60000)
+      expect(state.dateKey(state.selected.value)).toBe('2026-12-13')
+      dispose()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('月份选择保留原日，目标月份无该日期时落到月底', async () => {
+    const { state, dispose } = await calendarPlugin()
+    state.chooseDate(new Date(2024, 0, 31))
+    state.chooseMonth({ target: { value: '2024-02' } })
+    expect(state.dateKey(state.selected.value)).toBe('2024-02-29')
+    dispose()
+  })
+
+  it('卡片定时回今天不会改写详情中选择的日期', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 11, 13))
+    try {
+      const { state, changeView, dispose } = await calendarPlugin()
+      state.moveCardMonth(1)
+      changeView('detail')
+      state.chooseDate(new Date(2024, 1, 29))
+      vi.advanceTimersByTime(60000)
+      expect(state.dateKey(state.selected.value)).toBe('2024-02-29')
+      changeView('card')
+      expect(state.dateKey(state.selected.value)).toBe('2026-12-13')
+      dispose()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('日期加减输入有误时不影响自然日间隔结果', async () => {
+    const { state, dispose } = await calendarPlugin()
+    state.startDate.value = '2024-02-28'
+    state.endDate.value = '2024-03-01'
+    state.addStartDate.value = ''
+    expect(state.calculations.value.days).toBe(2)
+    expect(state.calculations.value.addError).toBeTruthy()
+    dispose()
+  })
+
+  it('默认周一起算，与旧版 2026 年 12 月 13 日第 50 周一致，且保留周日起算偏好', async () => {
+    const original = await calendarPlugin()
+    original.state.chooseDate(new Date(2026, 11, 13))
+    expect(original.state.details.value.week).toBe(50)
+    original.dispose()
+    const sunday = await calendarPlugin(false)
+    sunday.state.chooseDate(new Date(2026, 11, 13))
+    expect(sunday.state.details.value.week).toBe(51)
+    sunday.dispose()
   })
 })

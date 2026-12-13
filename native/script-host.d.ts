@@ -4,7 +4,7 @@ export interface ScriptHostOptions {
   preview?: boolean
   initialStorage?: Record<string, unknown>
   send: (value: Record<string, unknown>) => void
-  onDetail: (view: string) => unknown
+  onDetail: (view: string, options?: Record<string, unknown>) => unknown
   onError?: (error: unknown) => void
   onPage?: (params?: Record<string, unknown>) => unknown
   onRoute?: (params?: Record<string, unknown>) => unknown
