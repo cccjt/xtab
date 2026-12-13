@@ -12,6 +12,22 @@ import {
   LEGACY_NOTES_META,
 } from '../src/native-model'
 import { legacyDesktop } from './fixtures/legacy'
+import { NATIVE_WIDGETS_VERSION, createNativeWidgetEntry } from '../src/desktop/native-widgets'
+
+/** 默认桌面 = 服务端默认桌面 + 末尾两个原生组件与迁移标记。 */
+function defaultWithWidgets(source: Record<string, any>) {
+  const value = structuredClone(source)
+  value.baseConfig.nativeWidgets = NATIVE_WIDGETS_VERSION
+  const group = value.navConfig.find((item: any) => Array.isArray(item.children) && item.children.length <= 198)
+  const clock = createNativeWidgetEntry('native-clock')
+  ;(clock.config as Record<string, any>).scriptData = { timeJson: JSON.stringify(value.baseConfig.time ?? {}) }
+  const search = createNativeWidgetEntry('native-search')
+  ;(search.config as Record<string, any>).scriptData = {
+    searchJson: JSON.stringify({ searchEngine: value.baseConfig.searchEngine ?? [], useSearch: value.baseConfig.useSearch ?? '' }),
+  }
+  group.children.push(clock, search)
+  return value
+}
 
 /** 服务端默认桌面资源放在后端仓库；测试直接从该文件读取，不再维护第二份内置副本。 */
 const remoteDefault = fs.existsSync('../ycwlsoft-java/xtab/src/main/resources/xtab/default-desktop.json')
@@ -25,10 +41,10 @@ describe('原版结构与账号边界', () => {
     expect(validateDesktop(desktop).storage.weather).toEqual(desktop.storage.weather)
     expect(portableDesktop(desktop).storage.weather).toEqual(desktop.storage.weather)
   })
-  it('本地无配置时只启动时间与搜索骨架，不内置分组和图标', () => {
+  it('本地无配置时骨架只带时钟与搜索框组件，不内置分组和网站图标', () => {
     const d = validateDesktop(createDesktop())
     expect(d.navConfig.map((g) => g.name)).toEqual(['主页'])
-    expect(d.navConfig[0].children).toEqual([])
+    expect((d.navConfig[0].children as Record<string, any>[]).map((item) => item.id)).toEqual(['native-clock', 'native-search'])
     expect(d.baseConfig.search).toMatchObject({ show: true })
     expect(d.baseConfig.icon).toMatchObject({ iconSize: 60, iconX: 30, iconY: 30, iconRadius: 18, width: 1540 })
   })
@@ -43,7 +59,7 @@ describe('原版结构与账号边界', () => {
     if (!remoteDefault) return
     const normalized = validateDesktop(remoteDefault)
     setDefaultDesktop(normalized)
-    expect(validateDesktop(createDesktop())).toEqual(normalized)
+    expect(validateDesktop(createDesktop())).toEqual(defaultWithWidgets(normalized))
     setDefaultDesktop(validateDesktop(JSON.parse(fs.readFileSync('src/bootstrap-defaults.json', 'utf8'))))
   })
   it('历史快照里的旧资源路径迁移到新目录', () => {

@@ -5,6 +5,14 @@ import vm from 'node:vm'
 import { effectScope, reactive, ref as vueRef, watch as vueWatch, nextTick } from 'vue'
 import { jsonValue } from '../native/script-model.js'
 import { notesClipPath } from '../native/notes-surfaces.js'
+import {
+  cardMenuItems,
+  clearCardMenu,
+  invokeCardMenu,
+  registerCardMenu,
+  unregisterCardMenu,
+  updateCardMenu,
+} from '../native/script-card-menu.js'
 
 // 执行宿主真实生命周期，保留跨窗口清理回执的异步边界。
 function widget(options: { reactive?: boolean; resolveSource?: (key: string, source: string) => Promise<any> } = {}) {
@@ -33,6 +41,10 @@ function widget(options: { reactive?: boolean; resolveSource?: (key: string, sou
     crypto,
     jsonValue,
     notesClipPath,
+    registerCardMenu,
+    updateCardMenu,
+    unregisterCardMenu,
+    clearCardMenu,
     setTimeout,
     clearTimeout,
     document: {},
@@ -288,4 +300,71 @@ it('暂停和删除等待清理回执后才移除 DOM，重复 load 不重复初
   await new Promise((resolve) => setImmediate(resolve))
   expect(removed).toBe(true)
   expect(other.hosts[0].stopped).toBe(true)
+})
+it('卡片句柄只作用于视觉外壳，停止脚本时撤销全部修改', async () => {
+  const w = widget()
+  const styles = new Map<string, { value: string; priority: string }>(),
+    classes = new Set<string>(),
+    attributes = new Map<string, string>()
+  const parent = {
+    style: {
+      setProperty(name: string, value: string, priority = '') {
+        styles.set(name, { value, priority })
+      },
+      removeProperty(name: string) {
+        styles.delete(name)
+      },
+    },
+    classList: {
+      add(name: string) {
+        classes.add(name)
+      },
+      remove(name: string) {
+        classes.delete(name)
+      },
+    },
+    setAttribute(name: string, value: string) {
+      attributes.set(name, value)
+    },
+    removeAttribute(name: string) {
+      attributes.delete(name)
+    },
+  }
+  await w.frame.attrs.onLoad()
+  w.tree.attrs.ref.value = {
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 120, height: 120 }),
+    parentElement: parent,
+  }
+  w.receive('xtab-script:card', { action: 'style', name: 'box-shadow', value: 'none', priority: 'important' })
+  w.receive('xtab-script:card', { action: 'class-add', names: ['flat'] })
+  w.receive('xtab-script:card', { action: 'attribute', name: 'data-flat', value: '1' })
+  // 布局属性与事件特性被拒绝，不能借句柄接管桌面。
+  w.receive('xtab-script:card', { action: 'style', name: 'position', value: 'fixed' })
+  w.receive('xtab-script:card', { action: 'attribute', name: 'onclick', value: 'alert(1)' })
+  expect(styles.get('box-shadow')).toEqual({ value: 'none', priority: 'important' })
+  expect(classes.has('flat')).toBe(true)
+  expect(attributes.get('data-flat')).toBe('1')
+  expect(styles.has('position')).toBe(false)
+  expect(attributes.has('onclick')).toBe(false)
+  const stop = w.exposed.stop()
+  w.reply()
+  await stop
+  expect([styles.size, classes.size, attributes.size]).toEqual([0, 0, 0])
+})
+it('脚本菜单项注册到卡片外壳，点击回传沙箱并在停止时清理', async () => {
+  const w = widget()
+  const id = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee:1'
+  w.props.preview = false
+  await w.frame.attrs.onLoad()
+  w.receive('xtab-script:card', { action: 'menu-add', item: { id, label: '属性', divider: true } })
+  expect(cardMenuItems.get('test')?.[0]).toMatchObject({ label: '属性', divider: true })
+  expect(invokeCardMenu('card:' + id)).toBe(true)
+  expect(w.messages.some((message) => message.type === 'xtab-script:menuClick' && message.id === id)).toBe(true)
+  w.receive('xtab-script:card', { action: 'menu-update', id, patch: { label: '设置', disabled: true } })
+  expect(cardMenuItems.get('test')?.[0]).toMatchObject({ label: '设置', disabled: true })
+  const stop = w.exposed.stop()
+  w.reply()
+  await stop
+  expect(cardMenuItems.has('test')).toBe(false)
+  expect(invokeCardMenu('card:' + id)).toBe(false)
 })

@@ -1,6 +1,7 @@
 import type { Desktop, Json } from '../native-model'
 import { findEntry, groupList, newId } from './model'
 import type { DragResult } from './grid-draggable'
+import { GridStore, type GridCell } from './grid-store.js'
 import { groupEntries, placeEntries } from './layout'
 
 /** 切换布局时保存固定网格的实际顺序，避免自由布局突然恢复旧空洞。 */
@@ -86,4 +87,58 @@ export function applyDrag(desktop: Desktop, result: DragResult, activeGroup: str
       const found = findEntry(desktop, cell.id)
       if (found && !found.folderId && !found.node.pinnedId) writePosition(found.node, columns, cell.x, cell.y)
     }
+}
+
+/**
+ * 多选整组移动：选中项按同一位移落到目标格，彼此相对位置不变；
+ * 被覆盖的未选中项沿用单图标拖动的规则向右顺延，行末放不下则换行。
+ */
+export function applyGroupGridMove(
+  cells: GridCell[],
+  targets: Map<string, { x: number; y: number }>,
+  columns: number,
+): { cells: GridCell[]; changed: GridCell[] } {
+  const store = new GridStore(columns)
+  const overlaps = (a: GridCell, b: GridCell) =>
+    a.id !== b.id && !(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y)
+  const selected = new Set(targets.keys())
+  // 未选中项留在原位；选中项作为固定障碍落在新格，顺延时不会被同组其他项挤走。
+  for (const cell of cells) if (!selected.has(cell.id)) store.add({ ...cell })
+  const anchors: GridCell[] = []
+  for (const cell of cells) {
+    const target = targets.get(cell.id)
+    if (!target) continue
+    const moved = {
+      id: cell.id,
+      x: Math.max(1, Math.min(Math.round(target.x), Math.max(columns - cell.w + 1, 1))),
+      y: Math.max(1, Math.round(target.y)),
+      w: cell.w,
+      h: cell.h,
+    }
+    // 固定项不能被挤走，落点撞上固定占位时该选中项留在原位。
+    if (store.getAll().some((other) => other.fixed && overlaps(moved, other))) {
+      anchors.push(store.add({ ...cell, fixed: true }))
+      continue
+    }
+    anchors.push(store.add({ ...moved, fixed: true }))
+  }
+  const changed = new Map<string, GridCell>()
+  for (const anchor of anchors) changed.set(anchor.id, anchor)
+  // 逐个把与选中项新位置相交的未选中项推到右侧空位；碰撞链复用 GridStore.move。
+  for (let guard = 0; guard <= cells.length * columns; guard++) {
+    const hit = store.getAll().find((cell) => !cell.fixed && anchors.some((anchor) => overlaps(cell, anchor)))
+    if (!hit) break
+    const next = { ...hit }
+    do {
+      next.x++
+      if (next.x + next.w > columns + 1) {
+        next.x = 1
+        next.y++
+      }
+    } while (store.getAll().some((cell) => cell.fixed && overlaps(next, cell)))
+    const moved = store.move(hit.id, next.x, next.y)
+    if (!moved.length) break
+    for (const cell of moved) changed.set(cell.id, cell)
+  }
+  return { cells: store.getAll(), changed: [...changed.values()] }
 }

@@ -37,13 +37,14 @@ function runner(debug = false) {
     messages,
     root,
     send,
-    async start(code: string, layout = { size: '2x2', theme: 'light' }) {
+    async start(code: string, layout: any = { size: '2x2', theme: 'light' }, view = 'card') {
       await send({
         type: 'xtab-script:init',
         code,
         metadata: { name: '测试', description: '测试' },
         initialData: {},
         layout,
+        view,
         preview: debug,
         debug,
       })
@@ -86,6 +87,51 @@ it('桌面浮动区域通过专用消息报告，布局提供有限视口与卡�
   })
   expect(r.root.info.viewport).toEqual({ width: 1200, height: 800 })
   expect(r.root.info.cardBounds).toEqual({ x: 350, y: 280, width: 120, height: 120 })
+})
+it('卡片句柄把外观修改转给宿主，布局属性直接拒绝', async () => {
+  const r = runner()
+  await r.start(
+    "const card=GM_getCard();root.same=GM_getCard()===card;card.style.setProperty('boxShadow','none','important');card.classList.add('flat');card.classList.toggle('bright',true);card.setAttribute('data-flat','1');root.flat=card.style.getPropertyValue('box-shadow');root.has=card.classList.contains('flat');try{card.style.setProperty('position','fixed')}catch(error){root.blocked=error.message}",
+  )
+  expect(r.messages.filter((m) => m.type === 'xtab-script:card').map((m) => m.value)).toEqual([
+    { action: 'style', name: 'box-shadow', value: 'none', priority: 'important' },
+    { action: 'class-add', names: ['flat'] },
+    { action: 'class-add', names: ['bright'] },
+    { action: 'attribute', name: 'data-flat', value: '1' },
+  ])
+  expect(r.root.same).toBe(true)
+  expect(r.root.flat).toBe('none')
+  expect(r.root.has).toBe(true)
+  expect(r.root.blocked).toContain('布局')
+})
+it('卡片菜单可逐项添加、更新与移除，点击回调留在沙箱', async () => {
+  const r = runner()
+  await r.start(
+    "const menu=GM_getCard().menu;root.item=menu.add({label:'属性',divider:true},()=>{root.clicked=(root.clicked||0)+1});root.item.update({label:'设置',disabled:true});root.bad='';try{menu.add({label:''},()=>{})}catch(error){root.bad=error.message}",
+  )
+  const ops = r.messages.filter((m) => m.type === 'xtab-script:card').map((m) => m.value)
+  expect(ops.map((op) => op.action)).toEqual(['menu-add', 'menu-update'])
+  expect(ops[0].item).toMatchObject({ label: '属性', divider: true, disabled: false })
+  expect(ops[1]).toMatchObject({ id: r.root.item.id, patch: { label: '设置', disabled: true } })
+  expect(r.root.bad).toContain('菜单名称无效')
+  await r.send({ type: 'xtab-script:menuClick', id: r.root.item.id })
+  expect(r.root.clicked).toBe(1)
+  r.root.item.remove()
+  expect(r.messages.filter((m) => m.type === 'xtab-script:card').at(-1)!.value).toEqual({
+    action: 'menu-remove',
+    id: r.root.item.id,
+  })
+})
+it('独立页没有卡片句柄，销毁后修改立即拒绝', async () => {
+  const page = runner()
+  await page.start("root.error='';try{GM_getCard()}catch(error){root.error=error.message}", { size: '2x2', theme: 'light' }, 'page')
+  expect(page.root.error).toContain('独立页')
+  const r = runner()
+  await r.start('root.card=GM_getCard()')
+  await r.send({ type: 'xtab-script:dispose' })
+  const run = () => r.root.card.style.setProperty('opacity', '1')
+  expect(run).toThrow('组件或任务已停止')
+  expect(() => r.root.card.menu.add({ label: '属性' }, () => {})).toThrow('组件或任务已停止')
 })
 it('仅调试预览回传 console 和错误堆栈，循环对象与 getter 不阻断运行', async () => {
   const r = runner(true)

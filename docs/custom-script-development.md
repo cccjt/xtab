@@ -70,6 +70,7 @@
 | `GM_setDetailFullscreen(boolean)` | 切换详情全屏，返回 `Promise<void>`；仅在详情中生效 |
 | `GM_onLayoutChange(callback)` | 布局变化时通知 `{size,theme,viewport?,cardBounds?}`，返回取消监听函数；不会重启脚本 |
 | `GM_setSurfaces(rectangles)` | 声明最多 32 个 `{x,y,width,height}` 桌面浮动矩形，返回 `undefined`；单块宽度不超过 360px 和视口宽度减 32px，总面积不超过视口的 40%；传 `[]` 清除，预览中不创建浮窗 |
+| `GM_getCard()` | 返回卡片外观与右键菜单句柄，用于修改卡片样式、增删自定义菜单项；沙箱没有同源权限，改动由宿主代理，独立页调用会抛错 |
 | `GM_openPage(route?)` | 在真实标签页打开组件独立页；在独立页内调用等同于 `GM_setRoute(route)`，返回 `Promise<void>` |
 | `GM_setRoute(route)` | 切换独立页路由并写入浏览器历史，返回 `Promise<void>`；卡片中调用会打开带该路由的独立页 |
 | `GM_onRouteChange(callback)` | 路由变化后调用 `callback(route)`，返回取消监听的函数；注册时不立即回调 |
@@ -87,6 +88,40 @@
 脚本在 root 就绪、声明的内置库加载完成后执行一次。重新运行源码、停用或删除组件、结束预览时，宿主先停止旧实例派发任务，再调用 GM_onDispose 回调并销毁沙箱；调整尺寸或关闭详情不触发清理。清理回调按注册顺序各执行一次，同步完成，不等待异步保存；单个回调抛错不影响其他清理。宿主自动释放该实例的 GM 监听与调度任务。浏览器强制关闭或崩溃时不保证回调执行，业务数据应在修改时保存。
 
 `size` 使用“行x列”格式，例如 `1x1`、`2x4`；`theme` 为 `light` 或 `dark`。浮动矩形与 `cardBounds` 使用视口 CSS 像素，`viewport` 包含 `width`、`height`。浮动内容应挂载到沙箱 `document.body`（Vue 可用 Teleport），使用固定定位；宿主自动将 `root` 放在原卡片位置，只让卡片和声明矩形接收鼠标事件。详情中浮窗应自行隐藏。不要搬动或另建 iframe。
+
+### 卡片外观
+
+`GM_getCard()` 返回一个固定的句柄对象，用来修改**卡片视觉外层**（桌面上的图标卡片外壳，编辑器预览中的预览框）。沙箱没有同源权限，拿不到真实 DOM，所有修改都由宿主代理执行。
+
+| 方法 | 说明 |
+| --- | --- |
+| `card.style.setProperty(name, value, priority?)` | 设置内联样式；`name` 支持 `box-shadow` 或 `boxShadow`，内联样式可直接覆盖普通宿主样式，遇到带 `!important` 的规则时再把 `priority` 传 `'important'` |
+| `card.style.removeProperty(name)` / `card.style.getPropertyValue(name)` | 移除或读取本实例设置过的样式 |
+| `card.classList.add/remove/toggle/contains` | 增删卡片外壳类名；`toggle(name, force?)` 返回布尔值 |
+| `card.setAttribute(name, value)` / `card.removeAttribute(name)` / `card.getAttribute(name)` | 读写卡片外壳特性，拒绝 `class`、`id`、`style`、`slot` 与 `on*` |
+| `card.menu.add({ label, divider?, disabled?, title? }, onClick)` | 在卡片右键菜单末尾追加一项，返回可 `update(patch)` / `remove()` 的项句柄；点击回调在脚本内执行 |
+| `card.menu.remove(item)` / `card.menu.clear()` | 移除指定菜单项或清空该卡片注册的全部菜单项 |
+
+```javascript
+// 去掉卡片本体的投影与鼠标划过时的阴影；内联样式即可覆盖宿主悬停规则。
+GM_getCard().style.setProperty('box-shadow', 'none');
+```
+
+```javascript
+// 给卡片右键菜单加「属性」，点击后在详情里渲染自己的设置面板。
+const property = GM_getCard().menu.add({ label: '属性', divider: true }, () => {
+  void GM_openDetail({ width: 420, height: 320 });
+});
+// 需要时更新菜单项：property.update({ label: '设置' }); 移除：property.remove();
+```
+
+- 只允许外观修饰。`position`、`inset`、`top/right/bottom/left`、`z-index`、`width/height`、`min-*`、`max-*`、`margin*`、`display`、`visibility`、`pointer-events`、`overflow*` 会被直接拒绝，避免卡片接管桌面布局或覆盖其他内容。
+- 单实例最多设置 32 项样式、32 个类名、16 个特性；名称非法时同步抛错，超出上限的修改忽略。
+- 停止、暂停、重新运行或删除组件时，宿主撤销本实例的全部修改，新实例从默认外观开始。
+- `GM_addStyle` 只作用于沙箱内部，不能影响卡片外壳；类名和特性只有宿主或主题样式命中时才有视觉效果。
+- 独立页（`GM_info.view === 'page'`）没有桌面卡片，调用 `GM_getCard()` 会抛错；需要兼容时先判断视图。
+- 自定义菜单项追加在卡片右键菜单末尾，点击后宿主先关闭菜单再回调脚本；单卡片最多 16 项，名称最多 40 字。
+- 菜单项随脚本停止、暂停、重新运行或组件删除一起移除，不需要脚本自己清理。
 
 ### 插件包与资源
 
@@ -233,7 +268,7 @@ assets/...      可选资源，任意相对路径与文件类型
 - **状态反馈**：加载、空数据和失败均显示简短提示；刷新失败时保留已有数据。演示数据必须明确标注，不能表现为实时结果。
 - **样式与交互**：通过 `GM_addStyle` 添加样式，保留按钮焦点与输入标签。外部文本使用 `textContent` 或 Vue 插值，避免直接拼入 HTML。
 
-组件只负责自己的内容。桌面的拖动、右键菜单和尺寸调整由宿主处理；脚本不覆盖这些桌面操作，也不访问外层页面来制造弹层。
+组件只负责自己的内容。桌面的拖动、右键菜单和尺寸调整由宿主处理；脚本不覆盖这些桌面操作，也不访问外层页面来制造弹层。需要调整卡片外观或追加自定义菜单项时使用 `GM_getCard()`。
 
 ## 4. 点击后的详情显示规范
 

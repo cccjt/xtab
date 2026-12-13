@@ -67,9 +67,8 @@ describe('独立设置页迁移契约', () => {
     const desktop = createBootstrapDesktop()
     const appearance = await renderToString(h(DesktopSettings, { desktop, initialTab: 'layout' }))
     const sidebar = await renderToString(h(DesktopSettings, { desktop, initialTab: 'sidebar' }))
-    expect(appearance).toContain('class="d-font-family d-flex-between"')
-    expect(appearance).toMatch(/class="[^"]*el-select el-select--small[^"]*"/)
-    expect(appearance).not.toContain('<select')
+    // 时间设置已移入开源时钟组件的「属性」面板，宿主外观页保留搜索与侧边栏。
+    expect(appearance).not.toContain('时间 / 日期')
     expect(appearance).toContain('鼠标滚轮滚动分组')
     expect(appearance).toContain('aria-label="侧边栏"')
     expect(appearance).not.toContain('name="侧边栏"')

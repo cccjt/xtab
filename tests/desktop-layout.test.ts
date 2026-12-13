@@ -103,16 +103,17 @@ describe('自研桌面渲染模型', () => {
     expect(gridMetrics(desktop, 1500)).toMatchObject({ frameWidth: '80%', cell: 60, columns: 14, width: 1100 })
   })
 
-  it('自由布局网格铺满主区可用宽度，并把余量均摊到列间距', () => {
+  it('自由布局网格左右各留侧栏宽度后铺满主区，并把余量均摊到列间距', () => {
     const desktop = createDesktop()
     const wide = freeGridMetrics(desktop, 1572)
-    // 视口 1572 - 侧栏 50 = 1522 可用宽；17 列，余量均摊后宽度正好 1522。
-    expect(wide).toMatchObject({ columns: 17, cell: 60, rowGap: 30, sidebar: 50 })
-    expect(wide.width).toBeCloseTo(1522, 5)
-    expect(wide.gap).toBeCloseTo((1522 - 17 * 60) / 16, 5)
+    // 视口 1572 - 左右侧栏 2*50 = 1472 可用宽；16 列，余量均摊后宽度正好 1472。
+    expect(wide).toMatchObject({ columns: 16, cell: 60, rowGap: 30, sidebar: 50 })
+    expect(wide.width).toBeCloseTo(1472, 5)
+    expect(wide.gap).toBeCloseTo((1472 - 16 * 60) / 15, 5)
     const narrow = freeGridMetrics(desktop, 785)
-    expect(narrow.columns).toBe(11)
-    expect(narrow.width).toBeCloseTo(735, 5)
+    // 窄屏同样扣除两侧侧栏：785 - 100 = 685，10 列。
+    expect(narrow.columns).toBe(10)
+    expect(narrow.width).toBeCloseTo(685, 5)
   })
 
   it('自由布局列数变化时沿用最接近的旧坐标，越界横坐标收回到最右侧', () => {

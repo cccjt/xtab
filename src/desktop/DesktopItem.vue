@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { DesktopEntry } from './layout'
 import type { ResizeEdge } from './resize-model'
+import { computed } from 'vue'
+import { isNativeWidget } from './native-widgets'
 import DesktopIcon from './DesktopIcon.vue'
 
 const props = defineProps<{
@@ -22,6 +24,8 @@ const emit = defineEmits<{
   menu: [event: MouseEvent, entry: DesktopEntry]
   resizeEdge: [event: PointerEvent, entry: DesktopEntry, edge: ResizeEdge]
 }>()
+/** 原生组件卡片不需要标题与悬浮拖动角，交互由组件自身负责。 */
+const nativeWidget = computed(() => props.entry.type === 'component' && isNativeWidget(props.entry.template))
 /** 图标右键交给桌面菜单，防止再次冒泡为桌面空白菜单。 */
 function onContextMenu(event: MouseEvent) {
   event.preventDefault()
@@ -54,7 +58,7 @@ function onResizeDown(event: PointerEvent, edge: ResizeEdge) {
   <component
     :is="tag || 'section'"
     class="app-item app-item-duration"
-    :class="{ 'is-resize-target': resizing, 'is-resizing': dragging }"
+    :class="{ 'is-resize-target': resizing, 'is-resizing': dragging, 'is-native-widget': nativeWidget }"
     :data-dragid="entry.id"
     :data-pinned-id="entry.pinnedId"
     :data-draggable="entry.pinnedId || resizing ? 'false' : undefined"
@@ -65,7 +69,7 @@ function onResizeDown(event: PointerEvent, edge: ResizeEdge) {
     <div class="app-item-icon w-full h-full" @click="emit('open', entry, $event)" @contextmenu="onContextMenu" @mouseup.middle="middleOpen">
       <DesktopIcon class="w-full" :entry="entry" :cell="cell" @open="(child, event) => emit('open', child, event)" />
     </div>
-    <p class="app-item-title d-elip" :data-xtab-folder="tag === 'li' ? '' : undefined">{{ entry.name }}</p>
+    <p v-if="!nativeWidget" class="app-item-title d-elip" :data-xtab-folder="tag === 'li' ? '' : undefined">{{ entry.name }}</p>
     <!-- 菜单激活后的四边拖拽框：只有边框接收指针，图标内部仍保持原交互。 -->
     <template v-if="resizing && !entry.url.includes('xtab://add')">
       <span
@@ -80,13 +84,5 @@ function onResizeDown(event: PointerEvent, edge: ResizeEdge) {
       <!-- 拖动时显示实时宽高格数，不接收指针事件。 -->
       <span v-if="dragging" class="app-item-resize-badge">{{ badge }}</span>
     </template>
-    <!-- iframe 内部保留组件交互，顶层移动手柄提供两种布局共同的拖动入口。 -->
-    <span
-      v-if="entry.type === 'component' && !entry.pinnedId && !resizing && tag !== 'li'"
-      class="desktop-move-handle"
-      title="拖动组件"
-      aria-label="拖动组件"
-      >✥</span
-    >
   </component>
 </template>

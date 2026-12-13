@@ -86,7 +86,7 @@ export function installPixelDrag(options: PixelDragOptions) {
       element.closest('[data-dragroot]')?.getAttribute('data-dragroot') !== options.active()
     )
       return
-    if (target.closest('input,textarea,select,a,[contenteditable=true],button:not(.desktop-move-handle)')) return
+    if (target.closest('input,textarea,select,a,[contenteditable=true],button')) return
     const id = element.dataset.dragid!
     const initial = options.start(id)
     const scroll = element.closest<HTMLElement>('.icon-grid-scroll')

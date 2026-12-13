@@ -11,6 +11,42 @@ vi.mock('../src/desktop/add-dialog-debug.js', () => ({
   scriptDebugPrompt: () => '',
 }))
 vi.mock('../native/code-scrollbars.js', () => ({ attachCodeScrollbars: () => ({ update() {}, destroy() {} }) }))
+// 自定义渲染器在 SSR 编译下拿不到 .vue 的 render，这里隔离菜单与确认框，只验证弹窗的动作分发。
+vi.mock('../src/desktop/DesktopMenu.vue', async () => {
+  const { h } = await import('vue')
+  return {
+    default: {
+      name: 'DesktopMenu',
+      props: ['x', 'y', 'items'],
+      emits: ['select', 'close'],
+      render() {
+        return h(
+          'ul',
+          { class: 'd-contextmenu' },
+          ((this as any).items || []).map((item: any) =>
+            h('li', { class: 'd-contextmenu-item', onClick: () => (this as any).$emit('select', item.key) }, item.label),
+          ),
+        )
+      },
+    },
+  }
+})
+vi.mock('../src/desktop/DesktopConfirm.vue', async () => {
+  const { h } = await import('vue')
+  return {
+    default: {
+      name: 'DesktopConfirm',
+      props: ['title', 'message', 'confirmText'],
+      emits: ['cancel', 'confirm'],
+      render() {
+        return h('div', { class: 'el-message-box' }, [
+          h('p', null, (this as any).message),
+          h('button', { onClick: () => (this as any).$emit('confirm') }, (this as any).confirmText),
+        ])
+      },
+    },
+  }
+})
 
 type Node = {
   tag: string
@@ -181,14 +217,20 @@ const legacyCatalog = ['calendar', 'weather', 'topsearch', 'notes'].map((id) => 
   kind: id,
 }))
 
-it('商城接口为空时不再注入旧内置组件，显示空状态且不能添加旧模板', async () => {
+it('商城接口为空时仍固定展示两个内置组件，不注入旧内置目录', async () => {
   const initial = desktop()
   initial.navConfig[0].children = []
   const view = await mount(initial, undefined, undefined, [], { catalog: legacyCatalog, list: [] })
   await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-store-state')).toBe(false))
-  expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(0)
-  expect(view.nodes().some((el) => el.props.class === 'xtab-store-empty')).toBe(true)
-  expect(view.nodes().some((el) => el.text === '添加到桌面')).toBe(false)
+  expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(2)
+  const titles = view
+    .nodes()
+    .filter((el) => el.props.class === 'xtab-store-title')
+    .map((el) => el.text)
+    .filter(Boolean)
+  expect(titles).toEqual(['时钟', '搜索框'])
+  expect(view.nodes().some((el) => el.props.class === 'xtab-store-empty')).toBe(false)
+  expect(view.nodes().some((el) => el.text === '添加到桌面')).toBe(true)
   expect(view.change).not.toHaveBeenCalled()
   expect(view.errors).toEqual([])
 })
@@ -201,8 +243,10 @@ it('商城仍显示实际上架的外置组件，不混入旧目录卡片', asyn
     list: [{ id: 'external123', name: '外置天气', description: '独立组件包', category: '工具', size: '2x2', published: true, source }],
   })
   await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-store-state')).toBe(false))
-  expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(1)
+  // 两个固定内置组件在前，外置组件随后；旧目录卡片仍不出现。
+  expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(3)
   expect(view.nodes().some((el) => el.props.class === 'xtab-store-title' && el.text === '外置天气')).toBe(true)
+  expect(view.nodes().some((el) => el.props.class === 'xtab-store-title' && el.text === '天气')).toBe(false)
   expect(view.nodes().some((el) => el.tag === 'iframe' && el.props.src === '/sandbox/widget.html')).toBe(true)
   view.button('添加到桌面')
   expect(view.errors).toEqual([])
@@ -404,5 +448,51 @@ it('提交审核先保存记录再提交，顺序固定', async () => {
   const actions = view.service.mock.calls.map(([, params]) => params.action)
   expect(actions.indexOf('save')).toBeGreaterThanOrEqual(0)
   expect(actions.indexOf('save')).toBeLessThan(actions.indexOf('publish'))
+  expect(view.errors).toEqual([])
+})
+
+it('我的组件卡片右键按所有权与审核状态给出操作，删除需二次确认', async () => {
+  const view = await mount(desktop())
+  await vi.waitFor(() => expect(view.nodes().some((el) => String(el.props.class || '').includes('xtab-lib-card'))).toBe(true))
+  const card = view.nodes().find((el) => el.tag === 'article' && String(el.props.class || '').includes('xtab-lib-card'))!
+  card.props.onContextmenu({ clientX: 120, clientY: 80, preventDefault() {} })
+  await nextTick()
+  const menuLabels = () =>
+    view
+      .nodes()
+      .filter((el) => el.tag === 'li' && String(el.props.class || '').includes('d-contextmenu-item'))
+      .map((el) => (el.text + el.children.map((child) => child.text).join('')).trim())
+  expect(menuLabels()).toEqual(['编辑', '删除', '详情', '提交审核'])
+
+  view.button('删除').props.onClick({ stopPropagation() {} })
+  await nextTick()
+  expect(view.nodes().some((el) => String(el.props.class || '').includes('el-message-box'))).toBe(true)
+  const confirm = view
+    .nodes()
+    .find((el) => el.tag === 'button' && (el.text + el.children.map((child) => child.text).join('')).includes('确认删除'))!
+  expect(confirm).toBeTruthy()
+  confirm.props.onClick()
+  await vi.waitFor(() => expect(view.service.mock.calls.some(([, params]) => params.action === 'delete')).toBe(true))
+  expect(view.errors).toEqual([])
+})
+
+it('商城他人的组件右键只提供详情，没有编辑删除与审核操作', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const view = await mount(initial, undefined, undefined, [], {
+    catalog: legacyCatalog,
+    list: [{ id: 'external123', name: '外置天气', description: '独立组件包', category: '工具', size: '2x2', published: true, source }],
+  })
+  await vi.waitFor(() => expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(3))
+  // 内置卡片置顶，外置组件是最后一张；只验证他人外置组件的菜单。
+  const card = view.nodes().filter((el) => el.tag === 'article')[2]
+  card.props.onContextmenu({ clientX: 40, clientY: 60, preventDefault() {} })
+  await nextTick()
+  const labels = view
+    .nodes()
+    .filter((el) => el.tag === 'li' && String(el.props.class || '').includes('d-contextmenu-item'))
+    .map((el) => (el.text + el.children.map((child) => child.text).join('')).trim())
+  expect(labels).toEqual(['详情'])
+  expect(view.nodes().some((el) => el.tag === 'button' && el.text + el.children.map((child) => child.text).join('') === '删除')).toBe(false)
   expect(view.errors).toEqual([])
 })

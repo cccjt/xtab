@@ -2,6 +2,7 @@ import { beforeEach, describe, it, expect, vi } from 'vitest'
 import fs from 'node:fs'
 import { normalizeInitConfig, readInitConfig, fetchInitConfig, persistInitConfig, INIT_CONFIG_KEY } from '../src/init-config'
 import { createDesktop, legacyResourceRoot, validateDesktop } from '../src/native-model'
+import { NATIVE_WIDGETS_VERSION, createNativeWidgetEntry } from '../src/desktop/native-widgets'
 
 /** 直接读取后端资源构造响应；前端仓库不再维护完整默认桌面副本。 */
 const resource = new URL('../../ycwlsoft-java/xtab/src/main/resources/xtab/', import.meta.url)
@@ -12,6 +13,20 @@ const desktop = () =>
 const catalog = () => JSON.parse(fs.readFileSync(new URL('component-catalog.json', resource), 'utf8'))
 const wallhaven = () => JSON.parse(fs.readFileSync(new URL('wallhaven.json', resource), 'utf8'))
 const config = () => ({ version: '1', desktop: desktop(), catalog: catalog(), wallhaven: wallhaven() })
+/** 默认桌面在服务端快照基础上补入两个原生组件与迁移标记。 */
+const defaultWithWidgets = (source: any) => {
+  const value = JSON.parse(JSON.stringify(source))
+  value.baseConfig.nativeWidgets = NATIVE_WIDGETS_VERSION
+  const group = value.navConfig.find((item: any) => Array.isArray(item.children) && item.children.length <= 198)
+  const clock = createNativeWidgetEntry('native-clock')
+  ;(clock.config as Record<string, any>).scriptData = { timeJson: JSON.stringify(value.baseConfig.time ?? {}) }
+  const search = createNativeWidgetEntry('native-search')
+  ;(search.config as Record<string, any>).scriptData = {
+    searchJson: JSON.stringify({ searchEngine: value.baseConfig.searchEngine ?? [], useSearch: value.baseConfig.useSearch ?? '' }),
+  }
+  group.children.push(clock, search)
+  return value
+}
 const store = vi.hoisted(() => ({ data: new Map<string, unknown>() }))
 vi.mock('../src/storage', () => ({
   readStore: async (key: string) => structuredClone(store.data.get(key)),
@@ -29,7 +44,7 @@ describe.skipIf(!hasBackendResources)('初始化配置', () => {
     const value = normalizeInitConfig(config())
     expect(value.catalog.length).toBeGreaterThanOrEqual(33)
     expect(value.catalog[0]).toMatchObject({ id: expect.any(String), name: expect.any(String), size: expect.any(String) })
-    expect(validateDesktop(createDesktop())).toEqual(desktop())
+    expect(validateDesktop(createDesktop())).toEqual(defaultWithWidgets(desktop()))
   })
   it('拒绝缺字段、超大目录与非法尺寸，不写入半份配置', () => {
     expect(() => normalizeInitConfig({ desktop: desktop(), catalog: [], wallhaven: {} })).toThrow()
@@ -39,7 +54,7 @@ describe.skipIf(!hasBackendResources)('初始化配置', () => {
     expect(() => normalizeInitConfig({ ...config(), catalog: [{ id: 'x', size: '2x2' }] })).toThrow()
     expect(() => normalizeInitConfig({ ...config(), desktop: { schemaVersion: 2 } })).toThrow()
     // 校验失败的响应不能把默认值改坏。
-    expect(validateDesktop(createDesktop())).toEqual(desktop())
+    expect(validateDesktop(createDesktop())).toEqual(defaultWithWidgets(desktop()))
   })
   it('缓存命中后不再请求接口，缓存损坏时返回未初始化', async () => {
     expect(await readInitConfig()).toBeUndefined()

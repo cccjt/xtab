@@ -566,6 +566,12 @@
 .xtab-url-upload>svg{width:22px;height:22px;opacity:.7}
 .xtab-url-card .xtab-url-field:has(input[aria-label="图标文字"]){flex-direction:row;align-items:center;margin-bottom:12px}
 .xtab-url-card .xtab-url-field:has(input[aria-label="图标文字"]) .xtab-url-input{max-width:200px;flex:1}
+/* 卡片尺寸与图标文字同排，宽高输入共用圆角底框。 */
+.xtab-url-card .xtab-url-field:has(.xtab-url-size){flex-direction:row;align-items:center;margin-bottom:12px}
+.xtab-url-card .xtab-url-field:has(.xtab-url-size) .xtab-url-input{max-width:200px;flex:1}
+.xtab-url-size{gap:2px;padding:0 8px}
+.xtab-url-size input{flex:1;width:auto;min-width:0;text-align:center;padding:7px 2px}
+.xtab-url-size .xtab-size-x{flex:none;opacity:.6;font-size:12px;user-select:none}
 /* 颜色标题与自动匹配按钮同行，色板独占下一行。 */
 .xtab-url-colors{display:grid;grid-template-columns:max-content 1fr;align-items:center;gap:10px}
 .xtab-url-auto-color{justify-self:start;border:1px solid #8883;border-radius:8px;background:transparent;color:inherit;padding:5px 10px;font:inherit}

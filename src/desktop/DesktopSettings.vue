@@ -4,7 +4,6 @@ import type { Desktop, Json } from '../native-model'
 import { resetSettingsSnapshot } from './settings-reset'
 import { version } from '../../package.json'
 import SettingsIcon from './settings-icon.js'
-import SettingsTime from './settings-time.js'
 import SettingsSearch from './settings-search.js'
 import SettingsSidebar from './settings-sidebar.js'
 import SettingsOpen from './settings-open.js'
@@ -264,9 +263,7 @@ onBeforeUnmount(() => {
                 /></section>
               </div>
               <div v-else-if="active === 'layout'" class="xtab-appearance-settings"
-                ><SettingsTheme :data="section('theme')" /><section class="xtab-appearance-section" aria-label="时间 / 日期"
-                  ><h3 class="xtab-appearance-title">时间 / 日期</h3><SettingsTime :data="section('time')" /></section
-                ><section class="xtab-appearance-section" aria-label="搜索栏"
+                ><SettingsTheme :data="section('theme')" /><section class="xtab-appearance-section" aria-label="搜索栏"
                   ><h3 class="xtab-appearance-title">搜索栏</h3><SettingsSearch :data="section('search')" /></section
                 ><!-- 侧边栏与主题、时间、搜索栏共用桌面外观草稿和保存链路。 -->
                 <section class="xtab-appearance-section" aria-label="侧边栏"

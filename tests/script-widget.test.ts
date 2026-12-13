@@ -81,6 +81,7 @@ it('消息只信任当前沙箱和当前运行 ID', () => {
     source = {}
   const event = { source, origin: 'null', data: { type: 'xtab-script:service', run: 'a' } }
   expect(m.scriptMessage(event, source, 'a')).toBe(true)
+  expect(m.scriptMessage({ ...event, data: { type: 'xtab-script:card', run: 'a' } }, source, 'a')).toBe(true)
   expect(m.scriptMessage(event, source, 'b')).toBe(false)
   expect(m.scriptMessage({ ...event, source: {} }, source, 'a')).toBe(false)
   expect(m.scriptMessage({ ...event, origin: 'https://x.test' }, source, 'a')).toBe(false)

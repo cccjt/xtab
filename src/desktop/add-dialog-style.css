@@ -130,11 +130,17 @@
   --add-card: rgba(255, 255, 255, 0.1);
   color: #e5edf8;
 }
-.xtab-library.is-fullscreen {
+/* 商城弹窗自身规则在后面且同特异性，全屏必须提到三级选择器才不会被固定宽高覆盖。 */
+.xtab-library.xtab-store-dialog.is-fullscreen {
   width: 100%;
   height: 100%;
+  max-width: 100%;
   max-height: 100%;
   border-radius: 0;
+}
+/* 遮罩默认留 20px 边距，全屏时去掉，避免弹窗四周留白。 */
+.xtab-store-overlay.is-fullscreen {
+  padding: 0;
 }
 .xtab-library button,
 .xtab-library input,
@@ -2928,4 +2934,87 @@
   .xtab-detail-code-body {
     max-height: 200px;
   }
+}
+
+/* 商城卡片右键菜单：结构与桌面右键共用组件，弹窗独立加载时保持同一套暗色毛玻璃。 */
+/* 菜单被 Teleport 到宿主根节点，必须高于商城遮罩的 4000，否则会被完全盖住。 */
+.d-contextmenu.xtab-store-menu {
+  position: fixed;
+  box-shadow: #00000080 0 10px 30px;
+  width: var(--width, 145px);
+  max-width: calc(100vw - 16px);
+  z-index: 4010;
+  border-radius: 12px;
+  padding: 4px;
+  background-color: #0b0b0bb3;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+.d-contextmenu.xtab-store-menu.animation {
+  animation: xtab-store-menu-scale 0.2s both;
+  transform-origin: 0% 0%;
+}
+@keyframes xtab-store-menu-scale {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.xtab-store-menu .d-contextmenu-item {
+  transition: background 0.2s;
+  font-size: 12px;
+  line-height: 30px;
+  color: #fff;
+  padding: 0 4px;
+  cursor: pointer;
+  margin: 4px 3px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.xtab-store-menu .d-contextmenu-item .item-icon {
+  display: inline-block;
+  width: 20px;
+  vertical-align: -3px;
+  font-size: 14px;
+}
+.xtab-store-menu .d-contextmenu-item .item-icon svg {
+  width: 18px;
+  height: 18px;
+}
+.xtab-store-menu .d-contextmenu-item.hover:hover {
+  background-color: #ffffff1a;
+}
+/* 删除项沿用桌面菜单的危险色约定，图标随文字一起变色。 */
+.xtab-store-menu .d-contextmenu-item.danger,
+.xtab-store-menu .d-contextmenu-item.danger .item-icon {
+  color: #ff8080;
+}
+
+/* 卡片底部的删除按钮与「编辑」同为次级按钮，仅更换危险语义颜色。 */
+.xtab-store-ghost.is-danger,
+.dark .xtab-store-ghost.is-danger {
+  color: #d9534f;
+  border-color: #f0c9c6;
+}
+.xtab-store-ghost.is-danger:hover,
+.dark .xtab-store-ghost.is-danger:hover {
+  background: #fff3f2;
+  border-color: #e4a7a2;
+  color: #c9302c;
+}
+.dark .xtab-store-ghost.is-danger {
+  background: #2a1d22;
+  border-color: #5a3438;
+  color: #ff9b94;
+}
+.dark .xtab-store-ghost.is-danger:hover {
+  background: #3a242a;
+  border-color: #80474d;
+  color: #ffb3ad;
 }

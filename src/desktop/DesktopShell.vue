@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from 'vue'
 import type { Desktop, Json } from '../native-model'
 import type { CatalogItem } from '../init-config'
 import { groupGlyph } from './group-icons'
@@ -12,26 +12,24 @@ import DesktopConfirm from './DesktopConfirm.vue'
 import DesktopWallpaper from './DesktopWallpaper.vue'
 import DesktopGroupEditor from './DesktopGroupEditor.vue'
 import DesktopSearchEngines, { type SearchEngine } from './DesktopSearchEngines.vue'
-import DesktopSearchHistory from './DesktopSearchHistory.vue'
 import { useSearchHistory } from './search-history'
 import DesktopLocalSearch from './DesktopLocalSearch.vue'
 import DesktopSettings from './DesktopSettings.vue'
 import DesktopWallpaperPicker from './DesktopWallpaperPicker.vue'
 import DesktopAddDialog from './DesktopAddDialog.vue'
 import DesktopGuide from './DesktopGuide.vue'
-import DesktopLayoutTips from './DesktopLayoutTips.vue'
 import WallpaperSwitch from './wallpaper-switch.vue'
 import WallpaperRotation from './wallpaper-rotation.vue'
 import { createWallpaperRecovery } from './wallpaper-recovery'
 import type { WallpaperColors, WallpaperFailure, WallpaperSwitchEnd } from './wallpaper-lifecycle'
-import { Sortable } from './sortable.js'
 import { THEME_VARIABLES } from './theme-variables'
 import { scriptNetwork } from '../script-network'
 import { renderWebsiteIcon } from '../website-icon-client'
 import { folderDialogLayout, singleRowMetrics } from '../../native/icon-size.js'
+import { cardMenuItems, invokeCardMenu } from '../../native/script-card-menu.js'
 import { GridDraggable, gridDraggableState, cancelGridDrag, type DragResult } from './grid-draggable.js'
 import { GridStore } from './grid-store.js'
-import { applyDrag, canMergeDrag, writePosition } from './drag-model'
+import { applyDrag, applyGroupGridMove, canMergeDrag, writePosition } from './drag-model'
 import {
   edgeResizeSpan,
   entrySizeRange,
@@ -42,6 +40,7 @@ import {
   type ResizeShift,
 } from './resize-model'
 import { pinEntry, unpinEntry, reconcilePinnedEntries, pinnedEntries } from './pinning'
+import { CLOCK_WIDGET_KEY, SEARCH_WIDGET_KEY, isNativeWidget } from './native-widgets'
 import { canvasPlacements, canvasPoint, canvasHeight, setCanvasMode, moveCanvasEntry } from './canvas-layout'
 import { installPixelDrag } from './pixel-drag'
 import { installDesktopSelection } from './selection.js'
@@ -111,7 +110,6 @@ const settingsOpen = ref(false),
   componentShare = ref(''),
   componentEditing = shallowRef<Record<string, Json>>(),
   guideOpen = ref(false),
-  layoutTipsOpen = ref(false),
   localSearchOpen = ref(false)
 /** 宿主和桌面入口共用弹层状态，不能依赖缺席的参考 iframe 消息。 */
 function openSettings(tab = 'account') {
@@ -146,7 +144,8 @@ watch(
 )
 
 const groups = computed<DesktopGroup[]>(() => desktopGroups(local.value))
-const viewMode = computed(() => (local.value.baseConfig.layout as Record<string, Json> | undefined)?.view || 'widget')
+/** 简洁模式已移除；旧快照里的 view=simple 也统一按组件视图渲染。 */
+const viewMode = computed<string>(() => 'widget')
 const activeGroup = ref(activeGroupId(props.desktop) || desktopGroups(props.desktop)[0]?.id || '')
 const now = ref(new Date())
 const searchHistory = useSearchHistory(computed(() => (local.value.baseConfig.search as Record<string, Json>)?.history === true))
@@ -274,17 +273,8 @@ let pendingFolder: DragResult['folderData']
 /** 视口变化时重新计算列数与格子尺寸，与参考实现同一套 resize 逻辑。 */
 function measure() {
   viewportWidth.value = window.innerWidth
-  // 两种模式都铺满主区，首次排布仍从搜索框下方开始。
-  const main = mainElement.value
-  if (main) {
-    const header = main.querySelector<HTMLElement>('#app-search-wrap')
-    const clock = main.querySelector<HTMLElement>('.app-date-box')
-    const bottom = Math.max(
-      ...[header, clock].filter((node) => node && node.offsetHeight).map((node) => node!.getBoundingClientRect().bottom),
-      main.getBoundingClientRect().top,
-    )
-    canvasTop.value = Math.max(0, bottom - main.getBoundingClientRect().top + window.innerHeight * 0.04)
-  }
+  // 顶部时钟与搜索框已改为桌面组件，自由布局画布从页面顶部留白后开始。
+  canvasTop.value = Math.max(0, window.innerHeight * 0.04)
 }
 
 let timer: ReturnType<typeof setInterval> | undefined, fontLink: HTMLLinkElement | undefined
@@ -377,7 +367,8 @@ const metrics = computed(() => gridMetrics(local.value, viewportWidth.value))
 const noWrap = computed(() => (local.value.baseConfig.icon as Record<string, Json>)?.autoWrap === false)
 /** 不换行模式按每个分组的总跨度计算，复用原版圆整与最小 24px 算法。 */
 function gridFor(groupId: string) {
-  const base = layoutMetrics.value
+  // 自由布局铺满整页；固定布局按配置宽度收口，交给外层居中，宽屏时网格不再偏左。
+  const base = viewMode.value === 'widget' && layoutMode.value === 'sparse' ? layoutMetrics.value : metrics.value
   if (viewMode.value === 'widget' || !noWrap.value) return base
   // 不换行时固定项也必须共用网格尺寸，不能随各页图标数量缩放到不同位置。
   const hasPins = local.value.navConfig.some((group) => groupEntries(local.value, String(group.id)).some((entry) => entry.pinnedId))
@@ -488,28 +479,6 @@ function commit(mutate: (desktop: Desktop) => void) {
 /** 子弹层返回完整快照，仍经过同一提交入口与文件夹刷新流程。 */
 function acceptSnapshot(snapshot: Desktop) {
   commit((desktop) => Object.assign(desktop, snapshot))
-}
-
-/** 时钟点击切换原版视图；首次提示兼容原版 db: 存储键，存储不可用时仍能切换。 */
-function toggleLayoutView() {
-  if (props.blocked) return
-  cancelDrag()
-  openFolder.value = undefined
-  menu.value = undefined
-  try {
-    const stored = JSON.parse(localStorage.getItem('db:layoutViewNotice') || 'null')
-    const seen = stored?.exp ? (stored.exp >= Date.now() ? stored.data : null) : stored
-    if (!seen) {
-      layoutTipsOpen.value = true
-      localStorage.setItem('db:layoutViewNotice', '1')
-    }
-  } catch {
-    layoutTipsOpen.value = true
-  }
-  commit((desktop) => {
-    const layout = (desktop.baseConfig.layout || {}) as Record<string, Json>
-    desktop.baseConfig.layout = { ...layout, view: layout.view === 'simple' ? 'widget' : 'simple' }
-  })
 }
 
 /** 截图宿主直接调用自有 DOM；切组后等待 Vue 和两帧布局，不再借道 iframe。 */
@@ -704,6 +673,10 @@ function onDesktopPointer(event: MouseEvent) {
   // 点击拖拽框之外即退出尺寸编辑；边框上的按下会继续保留状态。
   if (resizingId.value && !target.closest('.is-resize-target')) resizingId.value = ''
 }
+/** 点击桌面任意位置退出尺寸编辑；拖拽边的点击已阻止冒泡，可继续连续调整。 */
+function onDesktopClick() {
+  if (resizingId.value) resizingId.value = ''
+}
 /** 扩展外部入口与 Ctrl+F 共用搜索覆盖层，并在卸载时移除监听。 */
 function onOverlayMessage(message: { type?: string }) {
   if (message?.type === 'openXtabOverlay' && !props.blocked) localSearchOpen.value = !localSearchOpen.value
@@ -754,11 +727,23 @@ const layoutMode = computed(() => ((local.value.baseConfig.icon as Record<string
 watch([activeGroup, viewMode, layoutMode], () => (resizingId.value = ''))
 /** 两种模式共用全屏画布度量，区别仅为网格吸附或逐像素移动。 */
 const layoutMetrics = computed(() => freeGridMetrics(local.value, viewportWidth.value))
+/** 时间/搜索的显示开关同时控制桌面上对应的原生组件；关闭时不渲染也不占格。 */
+function visibleEntry(entry: DesktopEntry) {
+  if (entry.template === 'native-clock') return clock.value.show
+  if (entry.template === 'native-search') return (local.value.baseConfig.search as Record<string, Json> | undefined)?.show !== false
+  return true
+}
+function visibleGroupEntries(desktop: Desktop, groupId: string) {
+  return groupEntries(desktop, groupId).filter(visibleEntry)
+}
 // 固定层和滚动占位共用一次排布结果，避免每个图标重复计算全页碰撞。
 const placementCache = computed(
   () =>
     new Map(
-      groups.value.map((group) => [group.id, canvasPlacements(local.value, group.id, gridFor(group.id), metrics.value, canvasTop.value)]),
+      groups.value.map((group) => [
+        group.id,
+        canvasPlacements(local.value, group.id, gridFor(group.id), metrics.value, canvasTop.value, visibleEntry),
+      ]),
     ),
 )
 /** 自由布局按当前列数恢复原版位置串；自动排序交给 CSS dense 网格。 */
@@ -1026,7 +1011,7 @@ onBeforeUnmount(() => {
   for (const instance of dragInstances.values()) instance.destroy()
   dragDropRoots.clear()
 })
-let disposeSelection: (() => void) | undefined
+let disposeSelection: ReturnType<typeof installDesktopSelection> | undefined
 onMounted(() => {
   disposeSelection = installDesktopSelection({
     nav: computed(() => local.value.navConfig),
@@ -1042,6 +1027,55 @@ onMounted(() => {
           if (node) writePosition(node, columns, cell.x, cell.y)
         }
       }),
+    // 框选拖动读取当前布局、条目尺寸与网格落点，两种模式共用同一套选择状态。
+    context: {
+      mode: () => layoutMode.value,
+      grid: () => gridFor(activeGroup.value),
+      item: (id) => {
+        const entry = groupEntries(local.value, activeGroup.value).find((entry) => entry.id === id)
+        if (!entry) return undefined
+        const grid = gridFor(activeGroup.value),
+          span = entrySpan(entry),
+          cols = Math.min(span.cols, grid.columns),
+          cell = placements(activeGroup.value).find((cell) => cell.entry.id === id),
+          scroll = document.getElementById('app-grid_' + activeGroup.value)
+        return {
+          point: itemCanvasPoint(entry, activeGroup.value),
+          size: {
+            width: cols * grid.cell + (cols - 1) * grid.gap,
+            height: span.rows * grid.cell + (span.rows - 1) * grid.rowGap,
+          },
+          canvas: { width: grid.width, height: Math.max(scroll?.clientHeight || 0, scroll?.scrollHeight || 0) },
+          cell: cell ? { x: cell.x, y: cell.y, w: cell.w, h: cell.h } : undefined,
+        }
+      },
+    },
+    /** 整组落下：网格按相对位移提交并让未选中项顺延，自由布局按同一像素位移写入坐标。 */
+    dropGroup: (payload) =>
+      commit((desktop) => {
+        setCanvasMode(desktop, layoutMode.value === 'dense', layoutMetrics.value, placementCache.value)
+        if (payload.mode === 'sparse') {
+          for (const move of payload.moves) moveCanvasEntry(desktop, move.id, move.point, move.canvas, move.size)
+          return
+        }
+        const columns = gridFor(payload.groupId).columns
+        const cells = placements(payload.groupId).map((cell) => ({
+          id: cell.entry.id,
+          x: cell.x,
+          y: cell.y,
+          w: cell.w,
+          h: cell.h,
+          fixed: !!cell.entry.pinnedId,
+        }))
+        const { changed } = applyGroupGridMove(cells, payload.targets, columns)
+        for (const cell of changed) {
+          const found = findEntry(desktop, cell.id)
+          if (found && !found.folderId && !found.node.pinnedId) {
+            writePosition(found.node, columns, cell.x, cell.y)
+            found.node.gridPosition = found.node.pos
+          }
+        }
+      }),
   })
 })
 onBeforeUnmount(() => disposeSelection?.())
@@ -1053,7 +1087,7 @@ type MenuState =
   | { kind: 'entry'; x: number; y: number; entry: DesktopEntry }
   | { kind: 'group'; x: number; y: number; group: DesktopGroup }
   | { kind: 'engine'; x: number; y: number }
-  | { kind: 'search'; x: number; y: number }
+  | { kind: 'search'; x: number; y: number; entry?: DesktopEntry }
   | { kind: 'blank'; x: number; y: number; addId?: string }
 const menu = ref<MenuState>()
 /** 右键「修改尺寸」激活的条目；固定项用关联标识，保证各页面副本显示同一拖拽框。 */
@@ -1100,24 +1134,50 @@ const menuItems = computed<DesktopMenuItem[]>(() => {
       { key: 'clear', label: '清除', disabled: !query.value },
       { key: 'search-new', label: '新窗口打开', icon: 'open', divider: true, disabled: !hasQuery },
       { key: 'search-current', label: '原窗口打开', icon: 'search', disabled: !hasQuery },
+      // 搜索框本身是桌面组件，管理入口并进同一菜单，避免只能通过几像素的卡片空白右键。
+      ...(state.entry
+        ? [
+            ...(!state.entry.pinnedId ? [{ key: 'resize', label: '修改尺寸', divider: true }] : []),
+            {
+              key: 'toggle-pin',
+              label: state.entry.pinnedId ? '取消固定' : '固定位置',
+              icon: state.entry.pinnedId ? 'unpin' : 'pin',
+              divider: !!state.entry.pinnedId,
+            },
+            { key: 'remove', label: '删除' },
+          ]
+        : []),
     ]
   }
   if (state.kind === 'entry') {
+    let base: DesktopMenuItem[]
     if (state.entry.type === 'folder')
-      return [
+      base = [
         { key: 'resize', label: '修改尺寸' },
         { key: 'remove', label: '删除' },
         { key: 'release', label: '释放' },
       ]
-    return [
-      { key: 'open', label: '在新标签页打开' },
-      { key: 'resize', label: '修改尺寸' },
-      { key: 'edit', label: '编辑图标' },
-      ...(!findEntry(local.value, state.entry.id)?.folderId
-        ? [{ key: 'toggle-pin', label: state.entry.pinnedId ? '取消固定' : '固定位置', icon: state.entry.pinnedId ? 'unpin' : 'pin' }]
-        : []),
-      { key: 'remove', label: '删除' },
-    ]
+    // 原生时钟/搜索框没有网址和外观编辑，只保留尺寸、固定与删除。
+    else if (state.entry.type === 'component' && isNativeWidget(state.entry.template))
+      base = [
+        { key: 'resize', label: '修改尺寸' },
+        ...(!findEntry(local.value, state.entry.id)?.folderId
+          ? [{ key: 'toggle-pin', label: state.entry.pinnedId ? '取消固定' : '固定位置', icon: state.entry.pinnedId ? 'unpin' : 'pin' }]
+          : []),
+        { key: 'remove', label: '删除' },
+      ]
+    else
+      base = [
+        { key: 'open', label: '在新标签页打开' },
+        { key: 'resize', label: '修改尺寸' },
+        { key: 'edit', label: '编辑图标' },
+        ...(!findEntry(local.value, state.entry.id)?.folderId
+          ? [{ key: 'toggle-pin', label: state.entry.pinnedId ? '取消固定' : '固定位置', icon: state.entry.pinnedId ? 'unpin' : 'pin' }]
+          : []),
+        { key: 'remove', label: '删除' },
+      ]
+    // 脚本组件通过 GM_getCard().menu 注册的项追加在宿主动作之后。
+    return [...base, ...(cardMenuItems.get(state.entry.id) || [])]
   }
   if (state.kind === 'group')
     return [
@@ -1327,7 +1387,9 @@ function openBlankMenu(event: MouseEvent) {
 function openSearchMenu(event: MouseEvent) {
   event.preventDefault()
   event.stopPropagation()
-  menu.value = { kind: 'search', x: event.clientX, y: event.clientY }
+  // 搜索框本身是桌面组件，一并带上组件的尺寸/固定/删除动作。
+  const entry = visibleGroupEntries(local.value, activeGroup.value).find((item) => item.template === 'native-search')
+  menu.value = { kind: 'search', x: event.clientX, y: event.clientY, entry }
 }
 /** 读取搜索框当前选区，供剪切与复制使用。 */
 function searchSelection() {
@@ -1494,32 +1556,15 @@ function saveEngines(list: SearchEngine[]) {
     desktop.baseConfig.searchEngine = list.map((engine) => ({ ...engine }))
   })
 }
-const sortingLists: Sortable[] = []
-/** 搜索引擎使用原版 Sortable；先还原它移动的节点，再由 Vue 按快照重排。 */
-function bindEngineSorting() {
-  if (sortingLists.length) return
-  for (const [selector, draggable] of [['.se-engines .contents', '.se-engine']]) {
-    const root = desktopRoot.value?.querySelector<HTMLElement>(selector)
-    if (!root) continue
-    sortingLists.push(
-      new Sortable(root, {
-        animation: 200,
-        draggable,
-        onEnd(event: { item: HTMLElement; oldIndex: number; newIndex: number }) {
-          if (event.oldIndex === event.newIndex) return
-          event.item.remove()
-          root.insertBefore(event.item, root.children[event.oldIndex] || null)
-          commit((desktop) => {
-            const list = desktop.baseConfig.searchEngine as Json[]
-            list.splice(event.newIndex, 0, list.splice(event.oldIndex, 1)[0])
-          })
-        },
-      }),
-    )
-  }
+/** 引擎拖拽排序由搜索卡片自己绑定，这里只负责按新下标提交快照。 */
+function sortEngines(from: number, to: number) {
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from === to) return
+  commit((desktop) => {
+    const list = desktop.baseConfig.searchEngine as Json[]
+    if (!Array.isArray(list) || from < 0 || to < 0 || from >= list.length || to >= list.length) return
+    list.splice(to, 0, list.splice(from, 1)[0])
+  })
 }
-onMounted(bindEngineSorting)
-watch(engineReady, () => nextTick(bindEngineSorting), { flush: 'post' })
 /** 视图切回组件模式后侧栏重新挂载，必须重建它的指针排序绑定。 */
 function bindNav() {
   navDraggable?.destroy()
@@ -1556,8 +1601,6 @@ function bindNav() {
   }
 }
 onMounted(bindNav)
-watch(viewMode, () => nextTick(bindNav), { flush: 'post' })
-onBeforeUnmount(() => sortingLists.forEach((instance) => instance.destroy()))
 
 // ---------- 弹窗 ----------
 interface DialogState {
@@ -1755,6 +1798,12 @@ function confirmGroupRemoval() {
 function onMenuSelect(key: string) {
   const state = menu.value
   if (!state) return
+  // 脚本自定义菜单项：先关闭菜单，再把点击交给注册该条目的组件。
+  if (key.startsWith('card:')) {
+    menu.value = undefined
+    invokeCardMenu(key)
+    return
+  }
   if (key.startsWith('engine:')) {
     activeEngine.value = key.slice('engine:'.length)
     menu.value = undefined
@@ -1774,6 +1823,11 @@ function onMenuSelect(key: string) {
       void nextTick(() => searchInput.value?.focus())
     } else if (key === 'search-new') submitSearch(query.value, 'new')
     else if (key === 'search-current') submitSearch(query.value, 'current')
+    else if (state.entry && (key === 'resize' || key === 'toggle-pin' || key === 'remove')) {
+      // 组件管理动作复用条目菜单分支，避免复制固定/删除逻辑。
+      menu.value = { kind: 'entry', x: state.x, y: state.y, entry: state.entry }
+      return onMenuSelect(key)
+    }
     return
   }
   if (key === 'add-entry') return addIcon()
@@ -2003,6 +2057,53 @@ const dateLine = computed(() => {
     lunar: lunarText(date),
   }
 })
+
+// ---------- 原生桌面组件 ----------
+/** 时钟卡片与搜索卡片共享 Shell 状态；reactive 会自动解包内部 ref/computed。 */
+provide(
+  CLOCK_WIDGET_KEY,
+  reactive({
+    parts,
+    dateLine,
+    fontAlign: clockFontAlign,
+  }),
+)
+/** 缓存搜索卡片里的输入框，右键菜单与快捷键仍由 Shell 统一操作。 */
+function setSearchInput(input: HTMLInputElement | null) {
+  searchInput.value = input || undefined
+}
+provide(
+  SEARCH_WIDGET_KEY,
+  reactive({
+    blocked: computed(() => !!props.blocked),
+    engines,
+    activeEngine,
+    query,
+    browserSearch,
+    engineOpen,
+    engineReady,
+    historyVisible,
+    historyReady,
+    historyItems,
+    historyIndex,
+    composing: searchComposing,
+    viewportWidth,
+    setInput: setSearchInput,
+    openEngineMenu,
+    selectEngine,
+    removeEngine,
+    addEngine,
+    submitSearch,
+    inputSearch,
+    openSearchHistory,
+    clearSearch,
+    compositionEnd: searchHistory.compositionEnd,
+    removeHistory: searchHistory.remove,
+    searchKeydown,
+    openMenu: openSearchMenu,
+    sortEngines,
+  }),
+)
 /** 表单未提交或正在拖动时通知宿主，云端刷新不能卸载当前编辑界面。 */
 function reportEditing() {
   emit(
@@ -2136,196 +2237,17 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
       'is-sidebar-right': appearance.placement === 'right',
     }"
     data-xtab-main
+    @click="onDesktopClick"
     @contextmenu="openBlankMenu"
     @pointerdown="startLongPress"
   >
-    <div
-      class="app-header relative"
-      data-xtab-header
-      data-xtab-main
-      :style="{ height: viewMode === 'simple' ? '18vh' : undefined, marginTop: appearance.searchVisible || clock.show ? '0vh' : '10vh' }"
-    />
-    <div v-show="clock.show" class="app-date-box ac xtab-date" data-xtab-clock data-xtab-main style="font-family: auto">
-      <div class="app-time" :class="{ 'fontFamily-align': clockFontAlign }" data-xtab-clock @click="toggleLayoutView">
-        <time class="hh" data-xtab-clock>{{ parts.hour }}</time><span class="colon" data-xtab-clock>:</span
-        ><time class="mm" data-xtab-clock>{{ parts.minute }}</time
-        ><span class="colon" data-xtab-clock style="display: var(--time-sec)">:</span
-        ><span class="sec" data-xtab-clock>{{ parts.second }}</span>
-      </div>
-      <div class="app-date" data-xtab-clock @click="toggleLayoutView">
-        <span class="time-month" data-xtab-clock>{{ dateLine.monthDay }}</span><span class="time-week" data-xtab-clock>{{
-          dateLine.week
-        }}</span
-        ><span class="time-lunar" data-xtab-clock>{{ dateLine.lunar }}</span>
-      </div>
-    </div>
-    <div
-      v-show="appearance.searchVisible"
-      id="app-search-wrap"
-      class="w-full"
-      data-xtab-search
-      data-xtab-main
-      @contextmenu="openSearchMenu"
-    >
-      <div class="app-search-box relative" data-xtab-search>
-        <form class="se-form relative overflow-hidden flex items-center" :class="{ active: !!query }" data-xtab-search @submit.prevent>
-          <div id="searchEngineBtn" class="se-engine-btn" data-xtab-search @click="openEngineMenu">
-            <img
-              class="se-icon"
-              data-xtab-search
-              :src="browserSearch ? '/media/offline/cd26d57de65ec6a7.svg' : engineIcon(activeEngine)"
-              alt=""
-              :style="{ width: '20px', height: '20px' }"
-            />
-            <i
-              class="d-icon select-icon-arrow f12 absolute top-1/2 mt-[-5px] right-0.5"
-              data-xtab-search
-              :style="{ color: 'rgba(var(--alpha-color), 0.2)' }"
-            >
-              <svg
-                class="tabler-icon tabler-icon-caret-down-filled"
-                data-xtab-search
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                width="24"
-                height="24"
-                fill="currentColor"
-                stroke="none"
-              >
-                <path :d="CARET_PATH" />
-              </svg>
-            </i>
-          </div>
-          <input
-            id="searchInput"
-            ref="searchInput"
-            autofocus
-            v-model.trim="query"
-            type="text"
-            class="se-input w-full h-full f14 bg-transparent leading-5"
-            data-xtab-search
-            autocomplete="off"
-            maxlength="220"
-            placeholder="输入搜索内容"
-            @input="inputSearch"
-            @click="openSearchHistory"
-            @compositionstart="searchComposing = true"
-            @compositionend="searchHistory.compositionEnd"
-            @keydown="searchKeydown"
-          />
-          <div class="se-clear flex cursor-pointer" :class="{ active: !!query }" data-xtab-search @click="clearSearch">
-            <i class="d-icon select-icon f20" data-xtab-search>
-              <svg
-                class="tabler-icon tabler-icon-x"
-                data-xtab-search
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                width="24"
-                height="24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <path v-for="(path, index) in CLEAR_PATHS" :key="index" :d="path" />
-              </svg>
-            </i>
-          </div>
-          <button type="button" class="se-submit" data-xtab-search @click="submitSearch()">
-            <i class="d-icon select-icon f20" data-xtab-search>
-              <svg
-                class="tabler-icon tabler-icon-search"
-                data-xtab-search
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                width="24"
-                height="24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <path v-for="(path, index) in SEARCH_PATHS" :key="index" :d="path" />
-              </svg>
-            </i>
-          </button>
-        </form>
-        <div class="se-dropdown absolute left-0 w-full z-10" data-xtab-search>
-          <ul
-            v-if="engineReady"
-            class="se-engines h-0 overflow-hidden w-full z-0 origin-top flex"
-            :class="{ 'is-active': engineOpen }"
-            data-xtab-engines
-            data-xtab-search
-          >
-            <div class="contents" animation="200" data-xtab-engines>
-              <li
-                v-for="engine in engines"
-                :key="engine.key"
-                class="se-engine"
-                :title="engine.title"
-                data-xtab-engines
-                @click="selectEngine(engine.key)"
-              >
-                <i class="f12 d-icon se-engine-del" title="删除" data-xtab-engines @click.stop="removeEngine(engine.key)">
-                  <svg
-                    viewBox="0 0 24 24"
-                    width="24"
-                    height="24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path v-for="path in CLEAR_PATHS" :key="path" :d="path" />
-                  </svg>
-                </i>
-                <span class="se-engine-icon" :class="{ 'is-active': engine.key === activeEngine }" data-xtab-engines
-                  ><img v-if="engineOpen" class="se-icon" :src="engineIcon(engine.key)" loading="lazy" data-xtab-engines
-                /></span>
-                <p class="d-elip se-engine-title" data-xtab-engines>{{ engine.key === '360' ? '综合搜索' : engine.title }}</p>
-              </li>
-            </div>
-            <li class="se-engine h-[70px]" title="添加" data-xtab-engines @click="addEngine">
-              <span class="se-engine-icon" style="color: var(--primary-color)" data-xtab-engines
-                ><i class="f18 d-icon" data-xtab-engines
-                  ><svg
-                    viewBox="0 0 24 24"
-                    width="24"
-                    height="24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                  >
-                    <path d="M12 5l0 14" />
-                    <path d="M5 12l14 0" /></svg></i
-              ></span>
-              <p class="d-elip se-engine-title" data-xtab-engines>添加</p>
-            </li>
-          </ul>
-          <DesktopSearchHistory
-            v-if="historyReady"
-            :items="historyItems"
-            :visible="historyVisible"
-            :selected="historyIndex"
-            :mobile="viewportWidth < 570"
-            @select="submitSearch"
-            @remove="searchHistory.remove"
-          />
-        </div>
-      </div>
-    </div>
     <!-- 网格层级沿用原版：外层分配剩余高度，内层独立滚动，避免 flex 压缩头部。 -->
     <div id="app-icon-grid-wrap" class="app-icon-grid-wrap flex-1" data-xtab-grid data-xtab-main style="flex: 1 1 0%">
       <!-- 固定层在分页 transform 与滚动容器之外，与搜索框一样保持屏幕位置。 -->
       <div v-if="viewMode === 'widget'" class="app-icon-grid app-pinned-layer" data-xtab-grid>
         <div class="app-grid" :style="{ ...gridStyle(activeGroup), pointerEvents: 'none' }">
           <DesktopItem
-            v-for="entry in pinnedEntries(local)"
+            v-for="entry in pinnedEntries(local).filter(visibleEntry)"
             :key="entry.pinnedId"
             :entry="entry"
             :cell="gridFor(activeGroup).cell"
@@ -2370,7 +2292,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
                   minHeight: Math.max(groupHeight, canvasHeight(placements(group.id), gridFor(group.id), layoutMode === 'sparse')) + 'px',
                 }"
               >
-                <template v-for="entry in group.id === activeGroup || dragId ? groupEntries(local, group.id) : []" :key="entry.id">
+                <template v-for="entry in group.id === activeGroup || dragId ? visibleGroupEntries(local, group.id) : []" :key="entry.id">
                   <!-- 占位保留拖动下标与页面布局；实际固定条目只在外部显示层渲染一次。 -->
                   <section
                     v-if="entry.pinnedId"
@@ -2525,7 +2447,6 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
   <DesktopSearchEngines v-if="searchEditor" :engines="engines" @change="saveEngines" @close="searchEditor = false" />
   <DesktopLocalSearch v-if="localSearchOpen" :desktop="local" @close="localSearchOpen = false" @open="openSearchEntry" />
   <DesktopGuide v-if="guideOpen" @close="guideOpen = false" />
-  <DesktopLayoutTips v-if="layoutTipsOpen" :time="{ h: parts.hour, mm: parts.minute }" @close="layoutTipsOpen = false" />
   <DesktopSettings
     v-if="settingsOpen"
     :desktop="local"

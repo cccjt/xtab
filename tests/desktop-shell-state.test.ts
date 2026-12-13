@@ -3,7 +3,6 @@ import vm from 'node:vm'
 import ts from 'typescript'
 import { expect, it, vi } from 'vitest'
 import { createDesktop } from '../src/native-model'
-import { reconcilePinnedEntries } from '../src/desktop/pinning'
 
 /** 执行 SFC 中实际声明，检查持久化状态和宿主分支，不复制待测算法。 */
 function functions(path: string, names: string[]) {
@@ -35,33 +34,19 @@ it('壁纸颜色更新根变量，只有纯色按原版无前缀键保存侧栏�
   expect(localStorage.setItem).toHaveBeenCalledTimes(1)
 })
 
-it('时钟切换保存 simple/widget 并只在首次展示提示，忙碌时不修改', () => {
-  const desktop = createDesktop()
-  desktop.baseConfig.layout = { view: 'widget', yiyan: false }
-  const storage = new Map<string, string>()
+it('时间与搜索显示开关同时控制原生组件渲染与占位', () => {
   const context = vm.createContext({
-    props: { blocked: false },
-    local: { value: desktop },
-    reconcilePinnedEntries,
-    layoutTipsOpen: { value: false },
-    localStorage: { getItem: (key: string) => storage.get(key), setItem: (key: string, value: string) => storage.set(key, value) },
-    cancelDrag: vi.fn(),
-    openFolder: { value: undefined },
-    menu: { value: undefined },
-    emit: vi.fn(),
+    clock: { value: { show: false } },
+    local: { value: { baseConfig: { search: { show: false } } } },
   })
-  vm.runInContext(functions('src/desktop/DesktopShell.vue', ['commit', 'toggleLayoutView']), context)
-  vm.runInContext('toggleLayoutView()', context)
-  expect(context.local.value.baseConfig.layout).toEqual({ view: 'simple', yiyan: false })
-  expect(context.layoutTipsOpen.value).toBe(true)
-  expect(storage.get('db:layoutViewNotice')).toBe('1')
-  context.layoutTipsOpen.value = false
-  vm.runInContext('toggleLayoutView()', context)
-  expect(context.local.value.baseConfig.layout.view).toBe('widget')
-  expect(context.layoutTipsOpen.value).toBe(false)
-  context.props.blocked = true
-  vm.runInContext('toggleLayoutView()', context)
-  expect(context.local.value.baseConfig.layout.view).toBe('widget')
+  vm.runInContext(functions('src/desktop/DesktopShell.vue', ['visibleEntry']), context)
+  expect(vm.runInContext('visibleEntry({ template: "native-clock" })', context)).toBe(false)
+  expect(vm.runInContext('visibleEntry({ template: "native-search" })', context)).toBe(false)
+  expect(vm.runInContext('visibleEntry({ template: "other" })', context)).toBe(true)
+  context.clock.value.show = true
+  context.local.value.baseConfig.search.show = true
+  expect(vm.runInContext('visibleEntry({ template: "native-clock" })', context)).toBe(true)
+  expect(vm.runInContext('visibleEntry({ template: "native-search" })', context)).toBe(true)
 })
 
 it('扩展搜索消息切换搜索覆盖层，忽略无关消息与忙碌状态', () => {
@@ -214,7 +199,13 @@ it('搜索提交沿用设置，右键菜单可指定新窗口或原窗口打开'
 
 it('搜索框右键阻止默认菜单与冒泡，只记录搜索菜单坐标', () => {
   const event = { preventDefault: vi.fn(), stopPropagation: vi.fn(), clientX: 12, clientY: 34 }
-  const context = vm.createContext({ menu: { value: undefined }, event })
+  const context = vm.createContext({
+    menu: { value: undefined },
+    event,
+    activeGroup: { value: 'home' },
+    local: { value: {} },
+    visibleGroupEntries: () => [],
+  })
   vm.runInContext(functions('src/desktop/DesktopShell.vue', ['openSearchMenu']), context)
   vm.runInContext('openSearchMenu(event)', context)
   expect(event.preventDefault).toHaveBeenCalledTimes(1)

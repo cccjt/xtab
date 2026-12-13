@@ -1,7 +1,7 @@
 import { api, ApiError, type Session } from './auth'
 import { readPageRules, validatePageRules } from './page-plugins/match'
 import { readStore, withStoreLock, writeStore } from './storage'
-import { hasPluginPackage } from '../native/plugin-package-store.js'
+import { deletePluginPackage, hasPluginPackage } from '../native/plugin-package-store.js'
 
 /** 插件商城记录：市场与详情共用一套白名单字段，源码只在详情/我的插件里返回。 */
 export interface PluginView {
@@ -44,7 +44,7 @@ interface PluginInput {
   openSource: boolean
 }
 
-const ACTIONS = new Set(['list', 'detail', 'mine', 'save', 'publish', 'install', 'uninstall', 'visibility'])
+const ACTIONS = new Set(['list', 'detail', 'mine', 'save', 'publish', 'install', 'uninstall', 'visibility', 'delete', 'cancelAudit'])
 const CATEGORIES = new Set(['效率', '生活', '资讯', '工具', '开发', '娱乐'])
 const SIZE = /^\d{1,2}x\d{1,2}$/
 const KEY = /^[A-Za-z0-9_-]{1,40}$/
@@ -378,6 +378,58 @@ export async function pluginService(message: { params?: Record<string, unknown> 
       if (!remoteFailure(reason)) throw reason
       const value = await drafts().then((list) => list.find((item) => item.id === id))
       return { plugin: value ? { ...value, openSource } : { id, openSource } }
+    }
+  }
+  // 删除组件：服务端成功后清理本机草稿与包；网络失败保留本地数据，业务错误原样提示。
+  if (action === 'delete') {
+    const local = (await drafts()).find((item) => item.id === id)
+    if (!token) {
+      if (!local) throw Error('组件不存在或已删除')
+      await withStoreLock(async () => {
+        await writeStore(
+          DRAFT_KEY,
+          (await drafts()).filter((item) => item.id !== id),
+        )
+      })
+      await deletePluginPackage(id).catch(() => undefined)
+      return { id }
+    }
+    try {
+      await api<unknown>('/xtab/plugin/delete', token, { id }, undefined, { timeout: 20000 })
+      await withStoreLock(async () => {
+        await writeStore(
+          DRAFT_KEY,
+          (await drafts()).filter((item) => item.id !== id),
+        )
+      }).catch(() => undefined)
+      await deletePluginPackage(id).catch(() => undefined)
+      return { id }
+    } catch (reason) {
+      if (remoteFailure(reason)) throw Error('删除失败，请检查网络后重试')
+      throw reason
+    }
+  }
+  // 取消审核：服务端回执为准，本机草稿同步回到未发布；网络失败保留原审核状态。
+  if (action === 'cancelAudit') {
+    if (!token) {
+      const local = (await drafts()).find((item) => item.id === id)
+      if (!local) throw Error('组件不存在')
+      return { plugin: local }
+    }
+    try {
+      const plugin = normalize(await api<unknown>('/xtab/plugin/cancel-audit', token, { id }, undefined, { timeout: 20000 }))
+      await withStoreLock(async () => {
+        const list = await drafts()
+        if (list.some((item) => item.id === id))
+          await writeStore(
+            DRAFT_KEY,
+            list.map((item) => (item.id === id ? { ...item, status: 0, published: false, reviewReason: '' } : item)),
+          )
+      }).catch(() => undefined)
+      return { plugin }
+    } catch (reason) {
+      if (remoteFailure(reason)) throw Error('取消审核失败，请检查网络后重试')
+      throw reason
     }
   }
   if (!token) return { id, installs: 0 }

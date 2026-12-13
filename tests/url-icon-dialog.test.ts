@@ -41,12 +41,14 @@ function dialog(
       path.includes('addToDesk') ? { default: (value: any) => saved.push(value) } : { SAVE_CONFIG: async () => saved.push(item) },
   })
   const model = fs.readFileSync('native/script-model.js', 'utf8').replaceAll('export ', '')
+  // 图标弹窗读取尺寸协议时复用真实解析函数，避免测试里再复制一套换算。
+  const iconSize = fs.readFileSync('native/icon-size.js', 'utf8').replaceAll('export ', '')
   const source = fs
     .readFileSync('native/url-icon-dialog.js', 'utf8')
     .replace(/^import .*;\r?\n/gm, '')
     .replace('export default', 'globalThis.Dialog=')
     .replaceAll('import(', 'loadModule(')
-  vm.runInContext(model + '\n' + source, ctx)
+  vm.runInContext(model + '\n' + iconSize + '\n' + source, ctx)
   const render = ctx.Dialog.setup({ item }, { emit: () => closes.push(true) })
   const nodes = () => {
     const out: any[] = []
@@ -107,6 +109,30 @@ it('编辑现有图标保留 ID、位置与尺寸，非法网址不能保存', a
   await d.click('保存')
   expect(item).toMatchObject({ id: 'existing', name: '新名', url: 'https://new.example/', size: '2x2', pos: { x: 3, y: 4 }, type: 'icon' })
   expect(d.saved).toHaveLength(1)
+})
+
+it('卡片尺寸按宽×高输入，保存时换算为桌面行x列', async () => {
+  const item = { id: 'sized', name: '尺寸', url: 'https://size.example/', type: 'text', size: '2x2' }
+  const d = dialog(item)
+  const value = (label: string) => d.nodes().find((node) => node.props['aria-label'] === label)!.props.value
+  // 已有尺寸按宽×高回填，编辑可继续修改。
+  expect([value('卡片尺寸宽'), value('卡片尺寸高')]).toEqual(['2', '2'])
+  d.field('卡片尺寸宽', '3')
+  d.field('卡片尺寸高', '1')
+  await d.click('保存')
+  expect(item.size).toBe('1x3')
+  expect(item).toMatchObject({ name: '尺寸', url: 'https://size.example/' })
+})
+
+it('空卡片尺寸不能保存，错误提示使用卡片尺寸并保留表单', async () => {
+  const d = dialog()
+  expect(d.nodes().find((node) => node.props['aria-label'] === '卡片尺寸宽')!.props.value).toBe('1')
+  d.field('网址', 'example.com')
+  d.field('卡片尺寸高', '')
+  await d.click('保存')
+  expect(d.saved).toHaveLength(0)
+  expect(d.nodes().some((node) => node.children === '卡片尺寸请填写 1-9 之间的宽和高')).toBe(true)
+  expect(d.nodes().find((node) => node.props['aria-label'] === '网址')!.props.value).toBe('example.com')
 })
 
 it.each(['http://163.com', 'https://163.com', 'HTTPS://163.com', 'https://http://163.com'])(

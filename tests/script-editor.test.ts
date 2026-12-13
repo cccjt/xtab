@@ -421,6 +421,8 @@ it('左侧全部设置实时写入头部，保留正文与额外指令，保存�
   await ui.boot()
   ui.byText('创建插件')!.props.onClick()
   const editor = () => ui.byAria('组件脚本代码')!
+  // 创建/编辑表单统一使用「卡片尺寸」，上传页仍保留推荐尺寸文案。
+  expect(ui.nodes().some((node) => node.children === '卡片尺寸')).toBe(true)
   const body = '\nconst text = "// @name 正文不变";\nroot.textContent = text;'
   editor().props.onInput({ target: { value: code.split('\nroot.')[0] + '\n// 正文注释' + body } })
   const field = (placeholder: string) => ui.nodes().find((node) => node.props.placeholder === placeholder)!
@@ -429,8 +431,8 @@ it('左侧全部设置实时写入头部，保留正文与额外指令，保存�
   ui.nodes()
     .find((node) => node.type === 'select')!
     .props.onChange({ target: { value: '开发' } })
-  ui.byAria('推荐尺寸宽')!.props.onInput({ target: { value: '4' } })
-  ui.byAria('推荐尺寸高')!.props.onInput({ target: { value: '3' } })
+  ui.byAria('卡片尺寸宽')!.props.onInput({ target: { value: '4' } })
+  ui.byAria('卡片尺寸高')!.props.onInput({ target: { value: '3' } })
   expect(editor().props.value).toContain('// @name 新名称')
   expect(editor().props.value).toContain('// @description 新简介')
   expect(editor().props.value).toContain('// @category 开发')
@@ -458,13 +460,13 @@ it('右侧头部逐字编辑和清空字段立即更新左侧，未完成输入�
   expect(ui.nodes().find((node) => node.props.placeholder === '例如：喝水提醒')!.props.value).toBe('新天气')
   expect(ui.nodes().find((node) => node.props.placeholder === '说明它能做什么')!.props.value).toBe('')
   expect(ui.nodes().find((node) => node.type === 'select')!.props.value).toBe('生活')
-  expect(ui.byAria('推荐尺寸宽')!.props.value).toBe('5')
-  expect(ui.byAria('推荐尺寸高')!.props.value).toBe('2')
+  expect(ui.byAria('卡片尺寸宽')!.props.value).toBe('5')
+  expect(ui.byAria('卡片尺寸高')!.props.value).toBe('2')
   await nextTick()
   expect(ui.byAria('组件脚本代码')!.props.value).toBe(edited)
   const partial = edited.replace('2x5', '2x')
   ui.byAria('组件脚本代码')!.props.onInput({ target: { value: partial } })
-  expect(ui.byAria('推荐尺寸宽')!.props.value).toBe('')
+  expect(ui.byAria('卡片尺寸宽')!.props.value).toBe('')
   expect(ui.byAria('组件脚本代码')!.props.value).toBe(partial)
   await ui.byText('保存')!.props.onClick()
   expect(ui.calls.some((call) => call.action === 'save')).toBe(false)
@@ -480,8 +482,8 @@ it('创建时补齐配置，调试器替换源码也同步左侧', async () => {
   await ui.sessions[0].onCommand({ method: 'source.set', params: { code } }, new AbortController().signal)
   expect(ui.nodes().find((node) => node.props.placeholder === '例如：喝水提醒')!.props.value).toBe('头部天气')
   expect(ui.nodes().find((node) => node.props.placeholder === '说明它能做什么')!.props.value).toBe('从头部读取名称')
-  expect(ui.byAria('推荐尺寸宽')!.props.value).toBe('2')
-  expect(ui.byAria('推荐尺寸高')!.props.value).toBe('1')
+  expect(ui.byAria('卡片尺寸宽')!.props.value).toBe('2')
+  expect(ui.byAria('卡片尺寸高')!.props.value).toBe('1')
   await ui.byText('保存')!.props.onClick()
   const saved = ui.calls.find((call) => call.action === 'save')
   expect(saved).toMatchObject({ name: '头部天气', category: '效率', size: '1x2' })

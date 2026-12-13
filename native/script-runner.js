@@ -7,6 +7,8 @@
  // 浮动便签与卡片使用同一文档，只有卡片根节点跟随桌面锚点定位。
  function applyLayout(){const node=document.getElementById('root');if(!node?.style)return;const bounds=layout.floating&&view==='card'?layout.cardBounds:null;Object.assign(node.style,bounds?{position:'absolute',left:bounds.x+'px',top:bounds.y+'px',width:bounds.width+'px',height:bounds.height+'px',borderRadius:(layout.cardRadius||0)+'px'}:{position:'',left:'',top:'',width:'100%',height:'100%',borderRadius:''});}
  const requests=new Map(),disposers=new Set(),viewListeners=new Set(),routeListeners=new Set(),storageListeners={local:new Set(),cloud:new Set()},polls=new Map(),loads=new Map(),libraries=new Map();
+ // 卡片右键菜单的回调留在沙箱，宿主只保存显示字段并转发点击。
+ const menuEntries=new Map(),menuHandlers=new Map();let menuSerial=0;
  const send=(type,value)=>parent.postMessage({type:'xtab-script:'+type,run,value},'*');
  const named=(name,message)=>Object.assign(Error(message),{name});
  const abort=()=>named('AbortError','组件或任务已停止');
@@ -123,7 +125,7 @@
   const reportCleanup=error=>send('error',String(error?.message||error));
   for(const callback of disposers)try{Promise.resolve(callback()).catch(reportCleanup);}catch(error){reportCleanup(error);}disposers.clear();
   for(const task of requests.values()){task.cleanup();task.reject(abort());}requests.clear();
-  viewListeners.clear();layoutListeners.clear();routeListeners.clear();storageListeners.local.clear();storageListeners.cloud.clear();send('disposed');
+  viewListeners.clear();layoutListeners.clear();routeListeners.clear();storageListeners.local.clear();storageListeners.cloud.clear();menuHandlers.clear();menuEntries.clear();send('disposed');
  }
  window.addEventListener('error',event=>report(event.error||event.message));
  window.addEventListener('unhandledrejection',event=>report(event.reason));
@@ -143,6 +145,7 @@
    if(message.type==='xtab-script:view'){if(view===message.view)return;if(message.view==='detail')previousFocus=document.activeElement;view=message.view;applyLayout();for(const callback of viewListeners)invoke(callback,view);if(view==='card')queueMicrotask(()=>previousFocus?.isConnected&&previousFocus.focus());return;}
    if(message.type==='xtab-script:route'){const next=pageRoute(message.route);if(route===next)return;route=next;for(const callback of routeListeners)invoke(callback,route);return;}
    if(message.type==='xtab-script:storageChange'){for(const callback of storageListeners[message.kind]||[])invoke(callback,clone(message.event));return;}
+   if(message.type==='xtab-script:menuClick'){const callback=menuHandlers.get(String(message.id));if(callback)invoke(callback);return;}
    const entry=[...polls.values()].find(item=>item.taskId===message.taskId);
    if(message.type==='xtab-script:pollAbort'){loads.get(message.callId)?.controller.abort();loads.delete(message.callId);return;}
    if(!entry||entry.stopped)return;
@@ -161,11 +164,75 @@
    if(metadata.vue)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='./vue.global.prod.js';script.onload=resolve;script.onerror=()=>reject(Error('内置 Vue 加载失败'));document.head.append(script);});
    if(disposed)return;
    const info=Object.freeze({name:metadata.name,description:metadata.description,preview:!!message.preview,get size(){return layout.size;},get theme(){return layout.theme;},get viewport(){return layout.viewport;},get cardBounds(){return layout.cardBounds;},get view(){return view;},get route(){return route;},data:clone(message.initialData||{})});
+   // 卡片外层样式句柄：沙箱没有同源权限，只提交视觉修改，由宿主作用于卡片外壳。
+   const cardState={styles:new Map(),classes:new Set(),attributes:new Map()};
+   // 与宿主共用同一份禁止列表：布局、层级和交互属性会覆盖桌面操作，必须拒绝。
+   const CARD_BLOCKED=new Set(['position','inset','inset-block','inset-inline','top','right','bottom','left','z-index','width','height','min-width','min-height','max-width','max-height','margin','margin-top','margin-right','margin-bottom','margin-left','display','visibility','pointer-events','overflow','overflow-x','overflow-y']);
+   /** 规范化样式名，兼容 boxShadow 写法，并拒绝布局属性。 */
+   function cardPropertyName(value){const text=typeof value==='string'?value.trim():'';if(!text)throw Error('卡片样式名不能为空');const name=text.startsWith('--')?text:text.replace(/[A-Z]/g,letter=>'-'+letter.toLowerCase());if(name.length>64||!/^(?:--[a-zA-Z0-9_-]+|[a-z][a-z0-9-]*)$/.test(name))throw Error('卡片样式名无效');if(CARD_BLOCKED.has(name))throw Error('卡片样式不允许修改布局属性：'+name);return name;}
+   /** 样式值只接受非空字符串或有限数字，长度上限 2000。 */
+   function cardPropertyValue(value){const text=typeof value==='string'?value.trim():typeof value==='number'&&Number.isFinite(value)?String(value):'';if(!text)throw Error('卡片样式值不能为空');if(text.length>2000)throw Error('卡片样式值过长');return text;}
+   /** 类名与特性名沿用浏览器命名规则，特性名额外拒绝事件与保留名称。 */
+   function cardClassName(value){const text=typeof value==='string'?value.trim():'';if(text.length>64||!/^-?[a-zA-Z_][a-zA-Z0-9_-]*$/.test(text))throw Error('卡片类名无效');return text;}
+   function cardAttributeName(value){const text=typeof value==='string'?value.trim():'';if(text.length>64||!/^[a-z][a-z0-9-]*$/.test(text)||['class','id','style','slot'].includes(text)||/^on/.test(text))throw Error('卡片特性名无效');return text;}
+   const cardSend=(action,params)=>{if(disposed)throw abort();send('card',{action,...params});};
+   /** 菜单名称与提示只接受短字符串，避免撑破宿主菜单。 */
+   function menuLabel(value){const text=typeof value==='string'?value.trim():'';if(!text||text.length>40)throw Error('菜单名称无效');return text;}
+   function menuTitle(value){if(value===undefined||value===null)return '';if(typeof value!=='string'||value.length>80)throw Error('菜单标题无效');return value.trim();}
+   const menuId=value=>typeof value==='string'?value:typeof value?.id==='string'?value.id:'';
+   /** 菜单项句柄：修改显示字段或移除，ID 在运行期间唯一且不可变。 */
+   const menuHandle=item=>Object.freeze({
+    id:item.id,
+    update(patch){
+     const id=item.id;if(!menuEntries.has(id))throw Error('菜单项已移除');
+     if(!patch||typeof patch!=='object')throw Error('菜单项配置无效');
+     const next={...menuEntries.get(id)};
+     if(Object.hasOwn(patch,'label'))next.label=menuLabel(patch.label);
+     if(Object.hasOwn(patch,'title'))next.title=menuTitle(patch.title);
+     if(Object.hasOwn(patch,'disabled'))next.disabled=patch.disabled===true;
+     if(Object.hasOwn(patch,'divider'))next.divider=patch.divider===true;
+     menuEntries.set(id,next);cardSend('menu-update',{id,patch:next});
+    },
+    remove(){const id=item.id;if(!menuEntries.delete(id))return;menuHandlers.delete(id);cardSend('menu-remove',{id});},
+   });
+   // 逐项注册右键菜单；点击回调只在沙箱执行，宿主负责渲染与关闭菜单。
+   const cardMenu=Object.freeze({
+    add(options={},onClick){
+     if(disposed)throw abort();
+     if(typeof onClick!=='function')throw Error('菜单点击回调必须是函数');
+     if(!options||typeof options!=='object')throw Error('菜单项配置无效');
+     if(menuEntries.size>=16)throw Error('卡片菜单最多 16 项');
+     const item={id:run+':'+(++menuSerial),label:menuLabel(options.label),title:menuTitle(options.title),disabled:options.disabled===true,divider:options.divider===true};
+     menuEntries.set(item.id,item);menuHandlers.set(item.id,onClick);cardSend('menu-add',{item});return menuHandle(item);
+    },
+    remove(item){const id=menuId(item);if(!id||!menuEntries.delete(id))return;menuHandlers.delete(id);cardSend('menu-remove',{id});},
+    clear(){if(!menuEntries.size)return;menuEntries.clear();menuHandlers.clear();cardSend('menu-clear',{});},
+   });
+   // 句柄每次返回同一对象，脚本可缓存；本地镜像用于同步读取操作结果。
+   const cardHandle=Object.freeze({
+    menu:cardMenu,
+    style:Object.freeze({
+     setProperty(name,value,priority=''){const key=cardPropertyName(name),text=cardPropertyValue(value),level=priority===true||String(priority).toLowerCase()==='important'?'important':'';if(cardState.styles.size>=32&&!cardState.styles.has(key))throw Error('卡片样式最多 32 项');cardState.styles.set(key,text);cardSend('style',{name:key,value:text,priority:level});},
+     removeProperty(name){const key=cardPropertyName(name);cardState.styles.delete(key);cardSend('style-remove',{name:key});},
+     getPropertyValue(name){return cardState.styles.get(cardPropertyName(name))??'';},
+    }),
+    classList:Object.freeze({
+     add(...tokens){for(const key of new Set(tokens.map(cardClassName))){if(cardState.classes.has(key))continue;if(cardState.classes.size>=32)throw Error('卡片类名最多 32 个');cardState.classes.add(key);cardSend('class-add',{names:[key]});}},
+     remove(...tokens){for(const key of new Set(tokens.map(cardClassName))){if(!cardState.classes.delete(key))continue;cardSend('class-remove',{names:[key]});}},
+     toggle(name,force){const key=cardClassName(name),next=typeof force==='boolean'?force:!cardState.classes.has(key);if(next===cardState.classes.has(key))return next;if(next){if(cardState.classes.size>=32)throw Error('卡片类名最多 32 个');cardState.classes.add(key);cardSend('class-add',{names:[key]});}else{cardState.classes.delete(key);cardSend('class-remove',{names:[key]});}return next;},
+     contains(name){return cardState.classes.has(cardClassName(name));},
+    }),
+    setAttribute(name,value){const key=cardAttributeName(name),text=String(value??'');if(text.length>500)throw Error('卡片特性过长');if(!cardState.attributes.has(key)&&cardState.attributes.size>=16)throw Error('卡片特性最多 16 个');cardState.attributes.set(key,text);cardSend('attribute',{name:key,value:text});},
+    removeAttribute(name){const key=cardAttributeName(name);cardState.attributes.delete(key);cardSend('attribute-remove',{name:key});},
+    getAttribute(name){return cardState.attributes.get(cardAttributeName(name))??null;},
+   });
    const api={root:document.getElementById('root'),GM_info:info,GM_addStyle(css){const node=document.createElement('style');node.textContent=String(css);document.head.append(node);return node;},GM_storage:storage('local'),GM_cloudStorage:storage('cloud'),GM_fetch:gmFetch,GM_loadLibrary:loadLibrary,GM_poll:poll,
     // 插件包资源统一按相对路径读取，返回 data 地址、文本或 base64；离线时由宿主本机缓存响应。
     GM_readFile(path,options={}){const mode=['text','base64','dataurl'].includes(options?.mode)?options.mode:'dataurl';return request('file',{path:String(path),mode});},
     // 最多声明 32 个有限矩形，宿主负责裁切命中范围；预览不提升桌面浮层。
     GM_setSurfaces(value){if(!Array.isArray(value)||value.length>32||value.some(rect=>!rect||!['x','y','width','height'].every(key=>Number.isFinite(rect[key]))||rect.width<=0||rect.height<=0))throw Error('浮动区域无效');if(!disposed)send('surfaces',value.map(({x,y,width,height})=>({x,y,width,height})));},
+    // 卡片视觉层句柄：桌面卡片与编辑器预览都可用，独立页没有卡片。
+    GM_getCard(){if(disposed)throw abort();if(view==='page')throw Error('独立页没有桌面卡片');return cardHandle;},
     GM_openDetail:(options={})=>request('detail',{view:'detail',options:clone(options)}).then(()=>undefined),GM_closeDetail:()=>request('detail',{view:'card'}).then(()=>undefined),GM_setDetailFullscreen:value=>request('detail',{fullscreen:value===true}).then(()=>undefined),GM_user:()=>request('user'),GM_openAccount:()=>request('account'),
     // 卡片里调用会打开独立标签页；独立页里调用会保留当前标签页切换路由。
     GM_openPage:value=>request('page',{action:'open',route:pageRoute(value)}).then(()=>undefined),

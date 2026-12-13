@@ -2,6 +2,7 @@
 import { h, Teleport, ref, toRef, onMounted as mounted, onBeforeUnmount as unmounted, nextTick } from 'vue'
 import { websiteUrl } from '../../native/script-model.js'
 import { prepareIconImage, fetchWebsiteIcon, readIconBackground } from '../../native/url-icon-image.js'
+import { parseSize } from '../../native/icon-size.js'
 import TextIcon from './DesktopTextIcon.vue'
 import { useMediaImages } from './media-images'
 import { resolveMediaAsset } from '../media-assets'
@@ -131,6 +132,10 @@ export default {
       uploading = ref(false),
       dialog = ref(),
       file = ref()
+    // 卡片尺寸沿用桌面「行x列」协议，界面按宽×高展示，默认一格。
+    const initialSize = parseSize(props.item?.size),
+      sizeW = ref(String(Math.max(1, Math.min(9, initialSize.w)))),
+      sizeH = ref(String(Math.max(1, Math.min(9, initialSize.h))))
     const images = ref([]),
       lowQualityImages = ref([]),
       retained = ref(source.value)
@@ -270,6 +275,10 @@ export default {
       notice.value = ''
       saving.value = true
       try {
+        const width = Number(sizeW.value),
+          height = Number(sizeH.value)
+        if (![width, height].every((value) => Number.isInteger(value) && value >= 1 && value <= 9))
+          throw Error('卡片尺寸请填写 1-9 之间的宽和高')
         const href = websiteUrl(url.value),
           title = name.value.trim()
         if (type.value === 'icon' && autoColor.value) await matchColor(source.value)
@@ -284,6 +293,8 @@ export default {
           iconBackgroundMode: autoColor.value ? 'auto' : 'manual',
           src: type.value === 'icon' ? source.value : '',
           customIcon: true,
+          // 桌面协议按行x列保存，界面输入的是宽×高。
+          size: height + 'x' + width,
         }
         if (type.value === 'icon' && !source.value) throw Error('请选择图标图片')
         if (!props.item) {
@@ -372,6 +383,37 @@ export default {
                 loading.value ? '获取中…' : '获取图标',
               )
             : null,
+        ]),
+      ])
+    }
+    /** 卡片尺寸按宽×高输入，保存时换算为桌面协议的行x列。 */
+    function sizeField() {
+      const part = (key, label, placeholder) => {
+        const value = () => (key === 'sizeW' ? sizeW : sizeH)
+        return h('input', {
+          type: 'text',
+          inputmode: 'numeric',
+          maxlength: 2,
+          value: value().value,
+          'aria-label': label,
+          placeholder,
+          onInput: (event) => {
+            value().value = String(event.target.value || '')
+              .replace(/\D/g, '')
+              .slice(0, 2)
+          },
+          // 失焦后统一回落到 1-9，空值不会保存成非法尺寸。
+          onBlur: () => {
+            value().value = String(Math.max(1, Math.min(9, Number(value().value) || 1)))
+          },
+        })
+      }
+      return h('label', { class: 'xtab-url-field' }, [
+        h('span', null, '卡片尺寸'),
+        h('div', { class: 'xtab-url-input xtab-url-size' }, [
+          part('sizeW', '卡片尺寸宽', '宽'),
+          h('span', { class: 'xtab-size-x', 'aria-hidden': 'true' }, '×'),
+          part('sizeH', '卡片尺寸高', '高'),
         ]),
       ])
     }
@@ -501,6 +543,7 @@ export default {
                       }),
                     ]),
                     field('图标文字', text, { maxlength: 40, placeholder: '使用网站名称' }),
+                    sizeField(),
                     h('div', { class: 'xtab-url-colors' }, [
                       h('span', null, '图标颜色'),
                       h(

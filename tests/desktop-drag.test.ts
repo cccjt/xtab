@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createDesktop, type Desktop, type Json } from '../src/native-model'
-import { applyDrag, canMergeDrag, writePosition, setAutoSort } from '../src/desktop/drag-model'
+import { applyDrag, applyGroupGridMove, canMergeDrag, writePosition, setAutoSort } from '../src/desktop/drag-model'
 import type { DragResult } from '../src/desktop/grid-draggable'
 import { GridStore } from '../src/desktop/grid-store.js'
 import { groupEntries, placeEntries } from '../src/desktop/layout'
@@ -217,5 +217,81 @@ describe('自由布局碰撞向右顺延', () => {
       ['two', 3, 1],
       ['three', 4, 1],
     ])
+  })
+})
+
+/** 框选整组拖动：同组保持相对位置，未选中项按原规则让位。 */
+describe('多选整组网格移动', () => {
+  const cells = [
+    { id: 'a', x: 1, y: 1, w: 1, h: 1 },
+    { id: 'b', x: 1, y: 2, w: 1, h: 1 },
+    { id: 'c', x: 3, y: 1, w: 1, h: 1 },
+    { id: 'd', x: 4, y: 2, w: 1, h: 1 },
+  ]
+  it('两个选中项同时右移一格，被撞项顺延且其他项不动', () => {
+    const result = applyGroupGridMove(
+      cells,
+      new Map([
+        ['a', { x: 2, y: 1 }],
+        ['b', { x: 2, y: 2 }],
+      ]),
+      6,
+    )
+    expect(Object.fromEntries(result.cells.map((cell) => [cell.id, `${cell.x},${cell.y}`]))).toEqual({
+      a: '2,1',
+      b: '2,2',
+      c: '3,1',
+      d: '4,2',
+    })
+    expect(result.changed.map((cell) => cell.id).sort()).toEqual(['a', 'b'])
+  })
+  it('目标格被未选中项占用时碰撞链向右推移并在行末换行', () => {
+    const result = applyGroupGridMove(
+      [
+        { id: 'a', x: 1, y: 1, w: 1, h: 1 },
+        { id: 'b', x: 2, y: 1, w: 1, h: 1 },
+        { id: 'c', x: 3, y: 1, w: 1, h: 1 },
+        { id: 'd', x: 4, y: 1, w: 1, h: 1 },
+        { id: 'next', x: 1, y: 2, w: 1, h: 1 },
+      ],
+      new Map([
+        ['a', { x: 3, y: 1 }],
+        ['b', { x: 4, y: 1 }],
+      ]),
+      4,
+    )
+    expect(Object.fromEntries(result.cells.map((cell) => [cell.id, `${cell.x},${cell.y}`]))).toEqual({
+      a: '3,1',
+      b: '4,1',
+      c: '2,2',
+      d: '1,2',
+      next: '3,2',
+    })
+  })
+  it('多格组件整组移动保持尺寸且越界横坐标收回', () => {
+    const result = applyGroupGridMove(
+      [
+        { id: 'wide', x: 1, y: 1, w: 2, h: 2 },
+        { id: 'small', x: 3, y: 1, w: 1, h: 1 },
+        { id: 'far', x: 5, y: 4, w: 1, h: 1 },
+      ],
+      new Map([['wide', { x: 12, y: 2 }]]),
+      8,
+    )
+    expect(result.cells.find((cell) => cell.id === 'wide')).toMatchObject({ x: 7, y: 2, w: 2, h: 2 })
+    expect(result.cells.find((cell) => cell.id === 'small')).toMatchObject({ x: 3, y: 1, w: 1, h: 1 })
+    expect(result.cells.find((cell) => cell.id === 'far')).toMatchObject({ x: 5, y: 4 })
+  })
+  it('落点撞到固定项时该选中项留在原位，固定项不被推移', () => {
+    const result = applyGroupGridMove(
+      [
+        { id: 'a', x: 1, y: 1, w: 1, h: 1 },
+        { id: 'pinned', x: 3, y: 1, w: 1, h: 1, fixed: true },
+      ],
+      new Map([['a', { x: 3, y: 1 }]]),
+      6,
+    )
+    expect(result.cells.find((cell) => cell.id === 'a')).toMatchObject({ x: 1, y: 1 })
+    expect(result.cells.find((cell) => cell.id === 'pinned')).toMatchObject({ x: 3, y: 1, fixed: true })
   })
 })

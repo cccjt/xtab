@@ -24,6 +24,9 @@ import { readPluginPackage, sha256Hex } from '../../native/plugin-package.js'
 import { savePluginPackage, deletePluginPackage } from '../../native/plugin-package-store.js'
 import ScriptWidget from '../../native/script-widget.js'
 import './script-widget.css'
+import { NATIVE_WIDGETS, createNativeWidgetEntry, isNativeWidget } from './native-widgets'
+import DesktopMenu from './DesktopMenu.vue'
+import DesktopConfirm from './DesktopConfirm.vue'
 
 // 组件商城统一展示外置组件；旧内置目录仅供已有桌面实例兼容读取。
 const UNIT = 58
@@ -58,8 +61,10 @@ const ICONS = {
   back: '<path d="M19 12H5m6-7-7 7 7 7"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
-  maximize: '<rect x="4" y="4" width="16" height="16" rx="2"/>',
-  restore: '<rect x="4" y="8" width="12" height="12" rx="2"/><path d="M8 8V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2"/>',
+  // 最大化/还原与壁纸弹窗共用 Tabler 四角图标，避免同一桌面上出现两种最大化样式。
+  maximize:
+    '<path d="M4 8v-2a2 2 0 0 1 2 -2h2"/><path d="M4 16v2a2 2 0 0 0 2 2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v2"/><path d="M16 20h2a2 2 0 0 0 2 -2v-2"/>',
+  minimize: '<path d="M5 9h4v-4"/><path d="M5 15h4v4"/><path d="M19 9h-4v-4"/><path d="M19 15h-4v4"/>',
   link: '<path d="M10 13.5a4 4 0 0 0 5.7 0l2.8-2.8a4 4 0 0 0-5.7-5.7l-1.6 1.6"/><path d="M14 10.5a4 4 0 0 0-5.7 0l-2.8 2.8a4 4 0 0 0 5.7 5.7l1.6-1.6"/>',
   box: '<path d="m12 3 8 4.3v9.4L12 21l-8-4.3V7.3L12 3Z"/><path d="m4.4 7.6 7.6 4.2 7.6-4.2M12 11.8V21"/>',
   grid: '<rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/>',
@@ -105,7 +110,7 @@ function sizeLabel(value) {
   const size = parseSize(value)
   return size.w + '×' + size.h
 }
-/** 推荐尺寸拆成宽、高两个输入值，和桌面协议的「行x列」互换。 */
+/** 尺寸拆成宽、高两个输入值，和桌面协议的「行x列」互换。 */
 function sizeFields(value) {
   const size = parseSize(value)
   return { sizeW: String(Math.max(1, Math.min(9, size.w))), sizeH: String(Math.max(1, Math.min(9, size.h))) }
@@ -182,7 +187,23 @@ export default {
     const groups = computed(() => snapshot.value.navConfig || []),
       grid = toRef(props, 'grid'),
       capacity = ref({ w: 2, h: 2 })
-    const BUILTINS = props.catalog.filter((item) => ['calendar', 'weather', 'topsearch', 'notes'].includes(item.id))
+    const BUILTINS = [...NATIVE_WIDGETS, ...props.catalog.filter((item) => !NATIVE_WIDGETS.some((native) => native.id === item.id))].filter(
+      (item) => isNativeWidget(item.id) || ['calendar', 'weather', 'topsearch', 'notes'].includes(item.id),
+    )
+    // 内置组件不依赖服务端目录，固定展示在「全部组件」最前；社区精选继续只显示外置组件。
+    const BUILTIN_ITEMS = NATIVE_WIDGETS.map((item) => ({
+      ...item,
+      source: item.source,
+      scriptUid: item.scriptUid,
+      author: 'xTab 官方',
+      version: '1.0.0',
+      installs: 0,
+      rating: 0,
+      published: false,
+      status: 0,
+      updatedAt: '',
+      builtin: item.id,
+    }))
     // 桌面脚本编辑入口优先于商城导航，保留原版 editScript 的初始化分支。
     const dialogIcon = reactive({
       visible: true,
@@ -225,15 +246,17 @@ export default {
     }
     /** 内置目录只转换安装配置，不引入组件内部实现。 */
     function createBuiltin(id) {
-      const template = props.catalog.find((item) => item.id === id)
+      const template = BUILTINS.find((item) => item.id === id)
       if (!template) throw Error('组件目录已失效，请重新打开商城')
+      const open = NATIVE_WIDGETS.find((item) => item.id === id)
+      if (open) return createNativeWidgetEntry(open.id)
       return {
         type: 'component',
         component: 'xtabBuiltin',
         customIcon: true,
         name: template.name,
         size: template.size,
-        config: { builtinTemplate: id, templateVersion: 6, nativeStorage: {}, scriptData: { template: id }, scriptStorage: {} },
+        config: { builtinTemplate: id, templateVersion: 7, nativeStorage: {}, scriptData: { template: id }, scriptStorage: {} },
       }
     }
     // 编辑器与右键菜单共享最小跨度，缩窄页面也不把脚本保存成一格。
@@ -269,7 +292,10 @@ export default {
       importOpen = ref(false),
       importValue = ref(''),
       importResult = ref(null),
-      importError = ref('')
+      importError = ref(''),
+      // 商城卡片右键菜单与删除确认的上下文；只作用于卡片列表，不影响编辑器。
+      storeMenu = ref(null),
+      deleteTarget = ref(null)
     // 网页组件与桌面组件双形态：启停与站点停用状态单独保存，安装动作共用。
     const pagePlugins = ref([]),
       pageCapability = ref({ available: true, reason: '' })
@@ -548,20 +574,30 @@ export default {
     })
     const filtered = computed(() => {
       const keyword = query.value.trim().toLowerCase()
-      const list = storeItems.value.filter((item) => {
-        if (sourceFilter.value === 'community' && item.builtin) return false
+      /** 关键字与分类条件对内置和外置组件保持一致。 */
+      const match = (item) => {
         if (category.value !== '全部' && item.category !== category.value) return false
         if (keyword && !`${item.name}${item.description}${item.author}`.toLowerCase().includes(keyword)) return false
         return true
+      }
+      const list = storeItems.value.filter((item) => {
+        if (sourceFilter.value === 'community' && item.builtin) return false
+        return match(item)
       })
-      // 客户端排序只影响展示顺序，服务端仍按同一口径返回。
-      return [...list].sort((a, b) => {
-        if (sort.value === 'new') return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))
-        if (sort.value === 'rating') return (b.rating || 0) - (a.rating || 0) || (b.installs || 0) - (a.installs || 0)
-        return (b.installs || 0) - (a.installs || 0) || String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))
-      })
+      // 内置组件固定排在货架最前，社区与作者组件继续按当前排序展示。
+      const builtins = sourceFilter.value === 'community' ? [] : BUILTIN_ITEMS.filter(match)
+      return [
+        ...builtins,
+        ...[...list].sort((a, b) => {
+          if (sort.value === 'new') return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))
+          if (sort.value === 'rating') return (b.rating || 0) - (a.rating || 0) || (b.installs || 0) - (a.installs || 0)
+          return (b.installs || 0) - (a.installs || 0) || String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))
+        }),
+      ]
     })
     const communityCount = computed(() => storeItems.value.filter((item) => !item.builtin).length)
+    /** 「全部组件」计数包含固定提供的两个内置组件。 */
+    const storeCount = computed(() => storeItems.value.length + BUILTIN_ITEMS.length)
 
     // 桌面上的已添加实例：内置按模板、脚本按组件标识归并。
     const installedMap = computed(() => {
@@ -670,6 +706,8 @@ export default {
 
     /** 为内置组件生成只读说明，详情仍然满足「预览下方有代码」。 */
     function builtinCode(item) {
+      const source = NATIVE_WIDGETS.find((entry) => entry.id === item.builtin)?.source
+      if (source) return source
       return [
         '// ==UserScript==',
         '// @name ' + (item.name || ''),
@@ -881,6 +919,108 @@ export default {
       }
       return install(item)
     }
+    /** 卡片右键菜单按所有权与审核状态裁剪，避免出现当前卡片上无效的操作。 */
+    const storeMenuItems = computed(() => {
+      const item = storeMenu.value?.item
+      if (!item) return []
+      const items = []
+      if (item.owned) {
+        items.push({ key: 'edit', label: '编辑', icon: 'edit' })
+        items.push({ key: 'delete', label: '删除', icon: 'remove', danger: true })
+      }
+      items.push({ key: 'detail', label: '详情', icon: 'open' })
+      if (item.owned)
+        items.push(
+          publication(item).status === 2
+            ? { key: 'cancelAudit', label: '取消审核', icon: 'lock' }
+            : { key: 'submitAudit', label: submitLabel(item), icon: 'release' },
+        )
+      return items
+    })
+
+    /** 右键菜单与桌面共用菜单组件，坐标直接取鼠标视口位置。 */
+    function openStoreMenu(event, item) {
+      if (busy.value) return
+      storeMenu.value = { x: event.clientX, y: event.clientY, item }
+    }
+
+    /** 右键动作复用卡片与编辑器的既有入口，菜单选完立即关闭。 */
+    function onStoreMenuSelect(key) {
+      const target = storeMenu.value?.item
+      storeMenu.value = null
+      if (!target) return
+      if (key === 'detail') void openDetail(target)
+      else if (key === 'edit') void editOwned(target)
+      else if (key === 'delete') deleteTarget.value = target
+      else if (key === 'submitAudit') void submitAudit(target)
+      else if (key === 'cancelAudit') void cancelOwnAudit(target)
+    }
+
+    /** 右键提交审核补齐源码后直接送审，不打开编辑器，避免把只读卡片当成草稿改写。 */
+    async function submitAudit(item) {
+      if (busy.value) return
+      busy.value = true
+      error.value = ''
+      try {
+        let target = item
+        if (!target.source && !target.local && !target.builtin) {
+          const result = await service('detail', { id: item.id })
+          target = { ...item, ...result.plugin }
+        }
+        if (!target.source) throw Error('组件源码不可用，无法提交审核')
+        await service('publish', {
+          id: item.id,
+          name: target.name,
+          description: target.description,
+          category: CATEGORIES.includes(target.category) ? target.category : '工具',
+          size: target.size || '1x1',
+          source: target.source,
+          ...(target.version ? { version: target.version } : {}),
+          openSource: target.openSource !== false,
+        })
+        await Promise.all([loadCommunity(), loadMine()])
+        toast('已提交审核')
+      } catch (reason) {
+        error.value = reason?.message || '提交审核失败'
+      } finally {
+        busy.value = false
+      }
+    }
+
+    /** 取消审核只在待审核状态可用，成功后按服务端回执刷新两个列表。 */
+    async function cancelOwnAudit(item) {
+      if (busy.value) return
+      busy.value = true
+      error.value = ''
+      try {
+        await service('cancelAudit', { id: item.id })
+        await Promise.all([loadCommunity(), loadMine()])
+        toast('已取消审核')
+      } catch (reason) {
+        error.value = reason?.message || '取消审核失败'
+      } finally {
+        busy.value = false
+      }
+    }
+
+    /** 删除组件本身：成功后一并移除桌面实例与本地草稿，二次确认由确认框承担。 */
+    async function removeOwned(item) {
+      if (busy.value) return
+      busy.value = true
+      error.value = ''
+      try {
+        await service('delete', { id: item.id })
+        const entry = installedMap.value.get(item.id)
+        if (entry) removeInstances(entry.key)
+        await Promise.all([loadCommunity(), loadMine()])
+        toast('已删除「' + item.name + '」')
+      } catch (reason) {
+        error.value = reason?.message || '删除失败'
+      } finally {
+        busy.value = false
+      }
+    }
+
     /** 导入结果在网页版同样拦截，已加入桌面的仍允许移除。 */
     function importBlocked(item) {
       return !!item && webBlocked(item) && !installedKeys.value.has(item.id)
@@ -1033,7 +1173,7 @@ export default {
       }
     }
 
-    /** 初始化创建或编辑草稿，兼容没有分类和推荐尺寸头部的旧脚本。 */
+    /** 初始化创建或编辑草稿，兼容没有分类和尺寸头部的旧脚本。 */
     function openCreate(item) {
       // 闭源分享及未确认作者身份的市场组件先进入详情，不能经桌面右键暴露源码。
       const marketId = item?.config?.pluginId || ''
@@ -1196,7 +1336,7 @@ export default {
       }
       const size = readSizeInput(form.value)
       if (!size) {
-        error.value = '推荐尺寸请填写 1-9 之间的宽和高'
+        error.value = '卡片尺寸请填写 1-9 之间的宽和高'
         return null
       }
       form.value.size = size
@@ -1882,7 +2022,7 @@ export default {
       if (!code)
         return h('div', { class: 'xtab-tile-placeholder' }, [
           h('b', null, item?.name || '脚本组件'),
-          h('small', null, item?.openSource === false ? '闭源组件' : '脚本组件'),
+          h('small', null, item?.builtin ? '内置组件' : item?.openSource === false ? '闭源组件' : '脚本组件'),
         ])
       // 只带资源包标识，预览存储使用空副本，不能读取桌面实例私有内容。
       return h(ScriptWidget, {
@@ -1947,6 +2087,10 @@ export default {
           key: item.id,
           tabindex: 0,
           onClick: () => void openDetail(item),
+          onContextmenu: (event) => {
+            event.preventDefault()
+            openStoreMenu(event, item)
+          },
           onKeydown: (event) => {
             if (event.key === 'Enter' && event.target === event.currentTarget) void openDetail(item)
           },
@@ -1989,6 +2133,20 @@ export default {
                     },
                   },
                   '编辑',
+                )
+              : null,
+            item.owned
+              ? h(
+                  'button',
+                  {
+                    class: 'xtab-store-ghost is-danger',
+                    type: 'button',
+                    onClick: (event) => {
+                      event.stopPropagation()
+                      deleteTarget.value = item
+                    },
+                  },
+                  '删除',
                 )
               : null,
             entry
@@ -2174,7 +2332,7 @@ export default {
 
     /** 我的组件条目转换成详情可用的记录；社区组件补上已拉取的源码。 */
     function libraryItem(entry) {
-      const known = storeItems.value.find((item) => item.id === entry.key)
+      const known = [...BUILTIN_ITEMS, ...storeItems.value].find((item) => item.id === entry.key)
       if (known) return { ...known, source: known.source || entry.source }
       return {
         id: entry.key,
@@ -2336,20 +2494,20 @@ export default {
       )
     }
 
-    /** 推荐尺寸用宽、高两个输入框，中间以 × 连接；输入时同步桌面协议尺寸。 */
-    function sizeInputs(state) {
+    /** 卡片尺寸用宽、高两个输入框，中间以 × 连接；输入时同步桌面协议尺寸。 */
+    function sizeInputs(state, label = '卡片尺寸') {
       // 即使清空或输入越界，也同步原始宽高到头部；失焦后统一规范为 1-9。
       const sync = () => {
         readSizeInput(state)
         if (state === form.value) writeEditorHeader({ size: state.sizeH + 'x' + state.sizeW })
       }
-      const part = (key, label, placeholder) =>
+      const part = (key, name, placeholder) =>
         h('input', {
           type: 'text',
           inputmode: 'numeric',
           maxlength: 2,
           value: state[key],
-          'aria-label': label,
+          'aria-label': name,
           placeholder,
           onInput: (event) => {
             state[key] = String(event.target.value || '')
@@ -2364,9 +2522,9 @@ export default {
           },
         })
       return h('div', { class: 'xtab-size-pair' }, [
-        part('sizeW', '推荐尺寸宽', '宽'),
+        part('sizeW', label + '宽', '宽'),
         h('span', { class: 'xtab-size-x', 'aria-hidden': 'true' }, '×'),
-        part('sizeH', '推荐尺寸高', '高'),
+        part('sizeH', label + '高', '高'),
       ])
     }
 
@@ -2414,7 +2572,7 @@ export default {
                   ...CATEGORIES.map((value) => h('option', { value }, value)),
                 ]),
               ),
-              formField('推荐尺寸', sizeInputs(form.value)),
+              formField('卡片尺寸', sizeInputs(form.value)),
               openSourceField(form.value, toggleOpenSource),
             ]),
             h('aside', { class: 'xtab-preview-pane' }, [
@@ -2621,7 +2779,7 @@ export default {
                     CATEGORIES.map((value) => h('option', { value }, value)),
                   ),
                 ),
-                formField('推荐尺寸', sizeInputs(state)),
+                formField('推荐尺寸', sizeInputs(state, '推荐尺寸')),
               ]),
               openSourceField(state, toggleOpenSource),
             ])
@@ -2759,7 +2917,7 @@ export default {
         )
       return h('div', { class: 'xtab-store-filters' }, [
         h('div', { class: 'xtab-fchips', role: 'tablist', 'aria-label': '组件筛选' }, [
-          chip('全部组件', sourceFilter.value === 'all' && category.value === '全部', storeItems.value.length, () => {
+          chip('全部组件', sourceFilter.value === 'all' && category.value === '全部', storeCount.value, () => {
             sourceFilter.value = 'all'
             category.value = '全部'
           }),
@@ -3147,7 +3305,13 @@ export default {
             h(
               'div',
               {
-                class: ['xtab-library-overlay', 'xtab-store-overlay', minimized.value ? 'is-minimized' : ''],
+                class: [
+                  'xtab-library-overlay',
+                  'xtab-store-overlay',
+                  minimized.value ? 'is-minimized' : '',
+                  // 全屏时由遮罩自己去掉内边距，弹窗才能真正铺满视口。
+                  full.value ? 'is-fullscreen' : '',
+                ],
                 onClick: (event) => {
                   if (event.target === event.currentTarget && mode.value !== 'create') dismiss()
                 },
@@ -3202,7 +3366,7 @@ export default {
                               full.value = !full.value
                             },
                           },
-                          [icon(full.value ? 'restore' : 'maximize', 16)],
+                          [icon(full.value ? 'minimize' : 'maximize', 16)],
                         ),
                         h(
                           'button',
@@ -3242,6 +3406,33 @@ export default {
             shareModal(),
             importModal(),
             toastNode(),
+            storeMenu.value
+              ? h(DesktopMenu, {
+                  class: 'xtab-store-menu',
+                  x: storeMenu.value.x,
+                  y: storeMenu.value.y,
+                  items: storeMenuItems.value,
+                  onSelect: onStoreMenuSelect,
+                  onClose: () => {
+                    storeMenu.value = null
+                  },
+                })
+              : null,
+            deleteTarget.value
+              ? h(DesktopConfirm, {
+                  title: '删除组件',
+                  message: '删除后无法恢复，确定删除「' + deleteTarget.value.name + '」？桌面实例与本地数据会一并清理。',
+                  confirmText: '确认删除',
+                  onCancel: () => {
+                    deleteTarget.value = null
+                  },
+                  onConfirm: () => {
+                    const target = deleteTarget.value
+                    deleteTarget.value = null
+                    if (target) void removeOwned(target)
+                  },
+                })
+              : null,
           ])
         : null
   },

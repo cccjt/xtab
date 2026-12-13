@@ -470,7 +470,7 @@ export default {setup(){
   }catch(reason){if(request===previewRequest){preview.value=null;previewError.value=reason.message;}return false;}
  }
 
- /** 初始化创建或编辑草稿，兼容没有分类和推荐尺寸头部的旧脚本。 */
+ /** 初始化创建或编辑草稿，兼容没有分类和尺寸头部的旧脚本。 */
  function openCreate(item){
   measure();mode.value='create';error.value='';stopDebug();
   if(item){
@@ -517,7 +517,7 @@ export default {setup(){
   const name=(form.value.name||metadata.name).trim(),description=(form.value.description||metadata.description).trim();
   if(!name){error.value='请填写插件名称';return;}
   const size=readSizeInput(form.value);
-  if(!size){error.value='推荐尺寸请填写 1-9 之间的宽和高';return;}
+  if(!size){error.value='卡片尺寸请填写 1-9 之间的宽和高';return;}
   form.value.size=size;
   busy.value=true;
   try{
@@ -931,12 +931,12 @@ function openSourceField(state,onChange){
  ]);
 }
 
-/** 推荐尺寸用宽、高两个输入框，中间以 × 连接；输入时同步桌面协议尺寸。 */
-function sizeInputs(state){
+/** 卡片尺寸用宽、高两个输入框，中间以 × 连接；输入时同步桌面协议尺寸。 */
+function sizeInputs(state,label='卡片尺寸'){
  // 即使清空或输入越界，也同步原始宽高到头部；失焦后统一规范为 1-9。
  const sync=()=>{readSizeInput(state);if(state===form.value)writeEditorHeader({size:state.sizeH+'x'+state.sizeW});};
- const part=(key,label,placeholder)=>h('input',{type:'text',inputmode:'numeric',maxlength:2,value:state[key],'aria-label':label,placeholder,onInput:event=>{state[key]=String(event.target.value||'').replace(/\D/g,'').slice(0,2);sync();},onBlur:()=>{const value=Math.max(1,Math.min(9,Number(state[key])||1));state[key]=String(value);sync();}});
- return h('div',{class:'xtab-size-pair'},[part('sizeW','推荐尺寸宽','宽'),h('span',{class:'xtab-size-x','aria-hidden':'true'},'×'),part('sizeH','推荐尺寸高','高')]);
+ const part=(key,name,placeholder)=>h('input',{type:'text',inputmode:'numeric',maxlength:2,value:state[key],'aria-label':name,placeholder,onInput:event=>{state[key]=String(event.target.value||'').replace(/\D/g,'').slice(0,2);sync();},onBlur:()=>{const value=Math.max(1,Math.min(9,Number(state[key])||1));state[key]=String(value);sync();}});
+ return h('div',{class:'xtab-size-pair'},[part('sizeW',label+'宽','宽'),h('span',{class:'xtab-size-x','aria-hidden':'true'},'×'),part('sizeH',label+'高','高')]);
 }
 
  function createPage(){
@@ -962,7 +962,7 @@ function sizeInputs(state){
       formField('插件名称',h('input',{value:form.value.name,onInput:event=>updateFormField('name',event.target.value),placeholder:'例如：喝水提醒'})),
       formField('一句话简介',h('input',{value:form.value.description,onInput:event=>updateFormField('description',event.target.value),placeholder:'说明它能做什么'})),
       formField('分类',h('select',{value:form.value.category,onChange:event=>updateFormField('category',event.target.value)},[...(!CATEGORIES.includes(form.value.category)?[h('option',{value:form.value.category},form.value.category||'请选择分类')]:[]),...CATEGORIES.map(value=>h('option',{value},value))])),
-      formField('推荐尺寸',sizeInputs(form.value)),
+      formField('卡片尺寸',sizeInputs(form.value)),
       h('div',{class:'xtab-field'},[h('span',null,'开源状态'),openSourceField(form.value,toggleOpenSource)]),
      ]),
      h('aside',{class:'xtab-preview-pane'},[
@@ -1024,7 +1024,7 @@ function sizeInputs(state){
     ]),
     h('div',{class:'xtab-form-line'},[
      formField('分类',h('select',{value:state.category,onChange:event=>state.category=event.target.value},CATEGORIES.map(value=>h('option',{value},value)))),
-     formField('推荐尺寸',sizeInputs(state)),
+     formField('推荐尺寸',sizeInputs(state,'推荐尺寸')),
     ]),
     h('div',{class:'xtab-field'},[h('span',null,'开源状态'),openSourceField(state,toggleOpenSource)]),
    ]):null,

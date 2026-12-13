@@ -232,12 +232,13 @@ export function gridMetrics(desktop: Desktop, viewportWidth: number): GridMetric
 }
 
 /**
- * 自由布局整页网格：不再受 icon.width 上限约束，按主区可用宽度（视口减去侧栏）铺满。
- * 列数沿用图标尺寸与间距推算，剩余宽度均摊到列间距，保证左右边缘也能落位。
+ * 自由布局整页网格：不再受 icon.width 上限约束，按主区可用宽度铺满。
+ * 左右两侧都要给侧边栏留出宽度（侧栏可能切到任一侧），列数沿用图标尺寸与间距推算，
+ * 剩余宽度均摊到列间距，保证两侧边缘留白一致。
  */
 export function freeGridMetrics(desktop: Desktop, viewportWidth: number): GridMetrics {
   const base = gridMetrics(desktop, viewportWidth)
-  const available = Math.max(base.cell, viewportWidth - base.sidebar)
+  const available = Math.max(base.cell, viewportWidth - base.sidebar * 2)
   const columns = Math.max(Math.floor((available + base.gap) / (base.cell + base.gap)), 4)
   // 列数确定后把剩余宽度均摊进列间距，网格宽度正好等于可用宽度。
   const gap = columns > 1 ? Math.max(base.gap, (available - columns * base.cell) / (columns - 1)) : base.gap

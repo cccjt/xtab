@@ -8,6 +8,7 @@ import {registerDesktopCard} from './script-desktop-debug.js';
 import WidgetMoveHandle from './widget-move-handle.js';
 import {resolvePluginSource,readPluginFile} from './plugin-package-store.js';
 import {notesClipPath} from './notes-surfaces.js';
+import {registerCardMenu,updateCardMenu,unregisterCardMenu,clearCardMenu} from './script-card-menu.js';
 
 // 网页版没有扩展注入能力，带匹配规则的组件只显示说明，不启动沙箱。
 const EXTENSION_INSTALL_URL='https://xtab.ycwlsoft.com/site/';
@@ -26,6 +27,49 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
  /** 网页版只拦截带匹配规则的组件；预览与扩展内始终正常运行。 */
  function syncWebLocked(){webLocked.value=!props.preview&&!IS_EXTENSION&&scriptPageCapable(props.data.config.sourceScript);}
  syncWebLocked();
+ // 卡片视觉层由宿主代改：脚本在无同源沙箱中拿不到真实 DOM，只能提交外观修改。
+ const CARD_BLOCKED=new Set(['position','inset','inset-block','inset-inline','top','right','bottom','left','z-index','width','height','min-width','min-height','max-width','max-height','margin','margin-top','margin-right','margin-bottom','margin-left','display','visibility','pointer-events','overflow','overflow-x','overflow-y']);
+ const cardState={styles:new Set(),classes:new Set(),attributes:new Set()};
+ // 桌面卡片外壳是 iframe 的直接父节点 .app-item-icon；文件夹子项和编辑器预览也取直接父节点。
+ const cardLayer=()=>anchor.value?.parentElement||null;
+ const cardKebab=value=>{const text=typeof value==='string'?value.trim():'';const name=text.startsWith('--')?text:text.replace(/[A-Z]/g,letter=>'-'+letter.toLowerCase());return name.length<=64&&/^(?:--[a-zA-Z0-9_-]+|[a-z][a-z0-9-]*)$/.test(name)?name:'';};
+ const cardToken=value=>{const text=typeof value==='string'?value.trim():'';return text.length<=64&&/^-?[a-zA-Z_][a-zA-Z0-9_-]*$/.test(text)?text:'';};
+ const cardAttribute=value=>{const text=typeof value==='string'?value.trim():'';return text.length<=64&&/^[a-z][a-z0-9-]*$/.test(text)&&!['class','id','style','slot'].includes(text)&&!/^on/.test(text)?text:'';};
+ /** 应用一条卡片修改；非法或越界请求直接忽略，脚本侧已同步校验并报错。 */
+ function applyCard(value){
+  if(!value||typeof value.action!=='string')return;
+  const menuId=props.preview?'':String(props.data.id||'');
+  if(value.action==='menu-add'){if(menuId)registerCardMenu(menuId,value.item,()=>post({type:'xtab-script:menuClick',id:value.item?.id}));return;}
+  if(value.action==='menu-update'){if(menuId)updateCardMenu(menuId,value.id,value.patch);return;}
+  if(value.action==='menu-remove'){if(menuId)unregisterCardMenu(menuId,value.id);return;}
+  if(value.action==='menu-clear'){if(menuId)clearCardMenu(menuId);return;}
+  const element=cardLayer();if(!element)return;
+  if(value.action==='style'){
+   const name=cardKebab(value.name),text=typeof value.value==='string'?value.value.trim():typeof value.value==='number'?String(value.value):'';
+   if(!name||!text||text.length>2000||CARD_BLOCKED.has(name)||cardState.styles.size>=32&&!cardState.styles.has(name))return;
+   element.style?.setProperty(name,text,value.priority==='important'?'important':'');cardState.styles.add(name);return;
+  }
+  if(value.action==='style-remove'){const name=cardKebab(value.name);if(!name)return;element.style?.removeProperty(name);cardState.styles.delete(name);return;}
+  if(value.action==='class-add'||value.action==='class-remove'){
+   for(const token of Array.isArray(value.names)?value.names.slice(0,32):[]){const name=cardToken(token);if(!name)continue;
+    if(value.action==='class-add'){if(cardState.classes.size>=32&&!cardState.classes.has(name))continue;element.classList?.add(name);cardState.classes.add(name);}
+    else{element.classList?.remove(name);cardState.classes.delete(name);}
+   }return;
+  }
+  if(value.action==='attribute'){
+   const name=cardAttribute(value.name),text=typeof value.value==='string'?value.value:'';
+   if(!name||text.length>500||cardState.attributes.size>=16&&!cardState.attributes.has(name))return;
+   element.setAttribute(name,text);cardState.attributes.add(name);return;
+  }
+  if(value.action==='attribute-remove'){const name=cardAttribute(value.name);if(!name)return;element.removeAttribute(name);cardState.attributes.delete(name);}
+ }
+ /** 停止或重启脚本时撤销全部卡片修改，新实例从默认外观开始。 */
+ function clearCard(){
+  const element=cardLayer();
+  if(element){for(const name of cardState.styles)element.style?.removeProperty(name);for(const name of cardState.classes)element.classList?.remove(name);for(const name of cardState.attributes)element.removeAttribute(name);}
+  cardState.styles.clear();cardState.classes.clear();cardState.attributes.clear();
+  if(!props.preview)clearCardMenu(String(props.data.id||''));
+ }
  let run=crypto.randomUUID(),host,previousFocus,restarting=false,restartQueued=false,stopping,disposedReply,cleanupTimer,activeWindow,destroying=false,debugSink=null,overrideSource='',unregisterCard=null,initializing=false;
  const post=value=>frame.value?.contentWindow?.postMessage({run,...value},'*');
  let observer,positionFrame,lastLayout='';
@@ -55,7 +99,7 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
  }
  // 等待沙箱完成同步清理后再移除 iframe；无响应的脚本不能永久阻止桌面删除。
  function stop(){
-  clearSurfaces();host?.stop();host=null;if(stopping)return stopping;
+  clearSurfaces();clearCard();host?.stop();host=null;if(stopping)return stopping;
   const target=activeWindow||frame.value?.contentWindow;if(!target)return Promise.resolve();
   stopping=new Promise(resolve=>{disposedReply=()=>{clearTimeout(cleanupTimer);disposedReply=null;resolve();};cleanupTimer=setTimeout(()=>disposedReply?.(),1000);target.postMessage({type:'xtab-script:dispose',run},'*');});return stopping;
  }
@@ -108,6 +152,7 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
   if(type==='xtab-script:debug'){debugEvent({type:'log',level:value?.level,args:value?.args,stack:value?.stack});return;}
   if(type==='xtab-script:ready'){debugEvent({type:'ready'});return;}
   if(type==='xtab-script:surfaces'){if(props.preview||stopping||restarting||destroying||!Array.isArray(value)||value.length>32||value.some(rect=>!rect||!['x','y','width','height'].every(key=>Number.isFinite(rect[key]))||rect.width<=0||rect.height<=0||rect.width>Math.min(360,Math.max(0,window.innerWidth-32)))||value.reduce((sum,rect)=>sum+rect.width*rect.height,0)>window.innerWidth*window.innerHeight*.4)return;surfaces.value=value.map(({x,y,width,height})=>({x,y,width,height}));const current=run;void nextTick().then(()=>{if(current===run)syncSurfaces();});return;}
+  if(type==='xtab-script:card'){if(!stopping&&!restarting&&!destroying)applyCard(value);return;}
   if(type==='xtab-script:service'){
    const current=run,currentHost=host,id=value?.id;if(typeof id!=='string'||!currentHost)return;
    Promise.resolve().then(()=>currentHost.handle(id,value.service,value.params)).then(result=>{if(current===run)post({type:'xtab-script:serviceResult',id,value:result});},reason=>{if(current===run)post({type:'xtab-script:serviceResult',id,error:String(reason?.message||reason),errorName:reason?.name});});return;

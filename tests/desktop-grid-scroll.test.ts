@@ -145,13 +145,10 @@ it('禁用鼠标切组仍滚动长列表，边界不改当前分组', () => {
   f.wheel()
   expect(f.switches).toEqual([])
 })
-it('搜索区域、简洁视图、忙碌状态与微小滚轮均不吞事件', () => {
+it('搜索区域、忙碌状态与微小滚轮均不吞事件', () => {
   const f = fixture()
   expect(f.wheel(120, f.search).defaultPrevented).toBe(false)
   expect(f.wheel(5).defaultPrevented).toBe(false)
-  f.config.layout.view = 'simple'
-  expect(f.wheel().defaultPrevented).toBe(false)
-  f.config.layout.view = 'widget'
   f.block()
   expect(f.wheel().defaultPrevented).toBe(false)
   expect(f.switches).toEqual([])

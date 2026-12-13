@@ -3,6 +3,8 @@ import { computed, ref, watch } from 'vue'
 import { entrySpan, type DesktopEntry } from './layout'
 import { folderPreviewMetrics } from './folder-preview'
 import DesktopTextIcon from './DesktopTextIcon.vue'
+import DesktopClockCard from './DesktopClockCard.vue'
+import DesktopSearchCard from './DesktopSearchCard.vue'
 import ScriptWidget from '../../native/script-widget.js'
 import './script-widget.css'
 import { useMediaImages } from './media-images'
@@ -42,6 +44,9 @@ function openChild(event: MouseEvent, entry: DesktopEntry) {
 <template>
   <!-- 外置组件交给正式沙箱执行器，沿用实例标识和本机 ZIP 缓存。 -->
   <ScriptWidget v-if="entry.type === 'component' && entry.component === 'xtabScript'" :data="entry" />
+  <!-- 时钟与搜索框由 Vue 原生渲染，不进入脚本沙箱。 -->
+  <DesktopClockCard v-else-if="entry.type === 'component' && entry.template === 'native-clock'" />
+  <DesktopSearchCard v-else-if="entry.type === 'component' && entry.template === 'native-search'" />
   <span v-else-if="entry.type === 'component'" class="own-card" :class="'own-card-' + (entry.template || 'other')">
     <template v-if="entry.template === 'notes'"
       ><span class="own-card-head">{{ entry.name }}</span

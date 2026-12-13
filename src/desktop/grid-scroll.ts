@@ -122,7 +122,7 @@ export function installDesktopGridScroll(options: DesktopGridScrollOptions) {
 
   /** 保留参考包 wheelDelta 优先级和 deltaY/detail 兼容分支，不改写滚轮方向。 */
   function wheel(event: WheelEvent) {
-    if (disposed || options.blocked?.() || options.config().layout?.view === 'simple') return
+    if (disposed || options.blocked?.()) return
     const search = options.main.querySelector('.app-search-box')
     if (search?.contains(event.target as Node)) return
     const delta = -(event as WheelEvent & { wheelDelta?: number }).wheelDelta! || -event.deltaY || 40 * event.detail

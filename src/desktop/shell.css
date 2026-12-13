@@ -613,19 +613,14 @@
   z-index: 0;
 }
 
-.app-main.is-canvas-layout .app-icon-grid[data-xtab-grid] {
+/* 固定布局沿用配置宽度内的居中网格；只有自由布局才铺满整页。 */
+.app-main.is-canvas-layout.is-pixel-layout .app-icon-grid[data-xtab-grid] {
   max-width: none;
-  padding: 0 0 0 var(--sidebar-width, 45px);
-}
-
-.app-main.is-canvas-layout.is-sidebar-right .app-icon-grid[data-xtab-grid] {
-  padding: 0 var(--sidebar-width, 45px) 0 0;
 }
 
 .app-main.is-canvas-layout .app-grid {
   position: relative;
-  margin-left: 0;
-  margin-right: 0;
+  margin: 0 auto;
   padding-top: 0;
   min-height: 100%;
 }
@@ -642,25 +637,6 @@
   transition: none !important;
   cursor: grabbing;
 }
-.desktop-move-handle {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  z-index: 4;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  background: #0008;
-  color: #fff;
-  text-align: center;
-  line-height: 24px;
-  cursor: grab;
-  opacity: 0;
-  touch-action: none;
-}
-.app-item:hover .desktop-move-handle {
-  opacity: 1;
-}
 
 /* 右键「修改尺寸」激活后的四边拖拽框：边框只在这条边上接收指针。 */
 .app-item.is-resize-target {
@@ -672,9 +648,15 @@
 .app-item-resize-edge {
   position: absolute;
   z-index: 5;
+  touch-action: none;
+}
+/* 热区保留 10px 便于拖拽，实际描边单独收细到 2px。 */
+.app-item-resize-edge::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
   background: #1890ff;
   box-shadow: 0 0 6px #1890ff99;
-  touch-action: none;
 }
 .app-item-resize-edge[data-edge='top'],
 .app-item-resize-edge[data-edge='bottom'] {
@@ -683,10 +665,22 @@
   height: 10px;
   cursor: ns-resize;
 }
+.app-item-resize-edge[data-edge='top']::after,
+.app-item-resize-edge[data-edge='bottom']::after {
+  left: 0;
+  right: 0;
+  height: 2px;
+}
 .app-item-resize-edge[data-edge='top'] {
   top: 0;
 }
+.app-item-resize-edge[data-edge='top']::after {
+  top: 0;
+}
 .app-item-resize-edge[data-edge='bottom'] {
+  bottom: 0;
+}
+.app-item-resize-edge[data-edge='bottom']::after {
   bottom: 0;
 }
 .app-item-resize-edge[data-edge='left'],
@@ -696,10 +690,22 @@
   width: 10px;
   cursor: ew-resize;
 }
+.app-item-resize-edge[data-edge='left']::after,
+.app-item-resize-edge[data-edge='right']::after {
+  top: 0;
+  bottom: 0;
+  width: 2px;
+}
 .app-item-resize-edge[data-edge='left'] {
   left: 0;
 }
+.app-item-resize-edge[data-edge='left']::after {
+  left: 0;
+}
 .app-item-resize-edge[data-edge='right'] {
+  right: 0;
+}
+.app-item-resize-edge[data-edge='right']::after {
   right: 0;
 }
 /* 拖动中按格跳变用短过渡衔接，避免整格跳动显得生硬；拖拽框同时加亮。 */
@@ -716,7 +722,7 @@
     0 0 0 2px #4da3ff,
     0 0 18px rgba(24, 144, 255, 0.75) !important;
 }
-.app-item.is-resizing > .app-item-resize-edge {
+.app-item.is-resizing > .app-item-resize-edge::after {
   background: #4da3ff;
   box-shadow: 0 0 10px rgba(77, 163, 255, 0.9);
 }
@@ -761,8 +767,11 @@
   pointer-events: none;
 }
 
+/* 日期行保持块级居中排在时钟下方，仅文字自身可点击触发视图切换。 */
 .app-main.is-canvas-layout .app-date-box .app-date[data-xtab-clock] {
-  display: inline-block;
+  display: block;
+  width: fit-content;
+  margin: -3px auto 0;
   pointer-events: auto;
   cursor: pointer;
 }
@@ -842,6 +851,68 @@
 
 .app-date-box .app-time .sec[data-xtab-clock] {
   display: var(--time-sec);
+}
+
+/* 内置时钟/搜索框组件：卡片内直接渲染，隐藏标题、悬浮高光与拖动角。 */
+.app-item.is-native-widget > .app-item-icon {
+  overflow: visible;
+  cursor: default;
+  box-shadow: none;
+  border-radius: 0;
+}
+.app-item.is-native-widget > .app-item-icon:hover,
+.app-item.is-native-widget > .app-item-icon:active {
+  box-shadow: none;
+  transform: none;
+}
+.app-item.is-native-widget > .app-item-title {
+  display: none;
+}
+/* 组件根节点保持可接收点击，避免被画布布局的仅文字点击规则穿透。 */
+.app-item.is-native-widget > .app-item-icon > .xtab-clock-widget,
+.app-item.is-native-widget > .app-item-icon > .xtab-search-widget {
+  pointer-events: auto;
+}
+.xtab-clock-widget {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
+}
+/* 字号跟随桌面时间设置，同时按卡片宽高收缩，单行高度和窄卡片都不会溢出。 */
+.xtab-clock-widget .app-time[data-xtab-clock] {
+  font-size: min(var(--time-size, 89px), 21cqw, 72cqh);
+  line-height: 1.02;
+}
+.xtab-clock-widget .app-date[data-xtab-clock] {
+  font-size: clamp(9px, 3.4cqw, 14px);
+  line-height: 1.6;
+  margin-top: 2px;
+}
+.xtab-search-widget {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+}
+/* 卡片内取消顶部搜索框的最大宽度与居中外边距，让搜索栏铺满组件。 */
+.app-item.is-native-widget > .app-item-icon > .xtab-search-widget {
+  max-width: none;
+  margin: 0;
+  padding: 0 4px;
+}
+.xtab-search-widget .se-form[data-xtab-search] {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.xtab-search-widget .se-dropdown[data-xtab-search] {
+  top: 100%;
+  padding: 0 4px;
+  box-sizing: border-box;
 }
 
 .app-main[data-xtab-main] {
@@ -2941,6 +3012,21 @@
   user-select: none !important;
 }
 
+/* 框选整组拖动：位移变量让所有已选项跟随指针，仍保留选中轮廓与组件命中隔离。 */
+.app-item.is-multi-dragging {
+  transform: translate(var(--multi-drag-x, 0), var(--multi-drag-y, 0)) !important;
+  transition: none !important;
+  z-index: 7;
+  cursor: grabbing;
+}
+.xtab-multi-dragging,
+.xtab-multi-dragging * {
+  user-select: none !important;
+}
+.xtab-multi-dragging iframe {
+  pointer-events: none;
+}
+
 .xtab-selection-menu {
   position: fixed;
   z-index: 10030;
@@ -3098,11 +3184,12 @@
   clip-path: inset(0 round var(--icon-radius));
 }
 
-/* 悬停阴影在深色图标与深色壁纸上几乎不可见：略加深并下移，另叠一圈极淡亮边，保证每个图标都有可感知的悬停反馈。 */
+/* 悬停阴影在深色图标与深色壁纸上几乎不可见：略加深并下移，另叠一圈极淡亮边，保证每个图标都有可感知的悬停反馈。
+   不加 !important，让原生组件专用规则与脚本 GM_getCard() 的内联样式正常覆盖。 */
 .app-item .app-item-icon:hover {
   box-shadow:
     0 4px 16px #0000005e,
-    0 0 0 1px #ffffff33 !important;
+    0 0 0 1px #ffffff33;
 }
 
 .d-icon[data-xtab-glyph] {

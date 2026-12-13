@@ -1,5 +1,5 @@
 import type { Desktop, Json } from '../native-model'
-import { entrySpan, groupEntries, placeEntries, type GridMetrics, type GridPlacement } from './layout'
+import { entrySpan, groupEntries, placeEntries, type DesktopEntry, type GridMetrics, type GridPlacement } from './layout'
 import { findEntry } from './model'
 
 export interface CanvasPoint {
@@ -12,8 +12,15 @@ export interface CanvasSize {
 }
 
 /** 旧坐标以居中内容区为原点；首次进入整页画布时换算，避免首行跳到时钟上方。 */
-export function canvasPlacements(desktop: Desktop, groupId: string, grid: GridMetrics, legacy: GridMetrics, top: number): GridPlacement[] {
-  const entries = groupEntries(desktop, groupId)
+export function canvasPlacements(
+  desktop: Desktop,
+  groupId: string,
+  grid: GridMetrics,
+  legacy: GridMetrics,
+  top: number,
+  filter?: (entry: DesktopEntry) => boolean,
+): GridPlacement[] {
+  const entries = groupEntries(desktop, groupId).filter(filter ?? (() => true))
   const old = placeEntries(
     entries.map((entry) => ({
       ...entry,

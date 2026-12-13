@@ -1,12 +1,17 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { pluginService } from '../src/plugin-service'
-import { api } from '../src/auth'
+import { api, ApiError } from '../src/auth'
 import { readStore, writeStore } from '../src/storage'
 
 vi.mock('../src/auth', () => ({
   api: vi.fn(),
   ApiError: class ApiError extends Error {
-    status = 400
+    constructor(
+      message: string,
+      public status: number,
+    ) {
+      super(message)
+    }
   },
 }))
 vi.mock('../src/storage', () => ({ readStore: vi.fn(), writeStore: vi.fn(), withStoreLock: (run: () => unknown) => run() }))
@@ -136,4 +141,51 @@ it('切换开源状态走独立接口，不进入保存/发布流程', async () 
   expect(result.plugin.openSource).toBe(true)
   expect(vi.mocked(api).mock.calls[0]?.[0]).toBe('/xtab/plugin/visibility')
   expect(vi.mocked(api).mock.calls[0]?.[2]).toEqual({ id: 'p1', openSource: true })
+})
+
+it('删除组件走独立接口并清理本机草稿，未登录时也能删除本地草稿', async () => {
+  state.set('session', { token: 'token', profile: {} })
+  state.set('pluginDrafts', [
+    { ...row, id: 'p1' },
+    { ...row, id: 'p2' },
+  ])
+  vi.mocked(api).mockResolvedValue({ ok: true })
+  await pluginService({ params: { action: 'delete', id: 'p1' } })
+  expect(vi.mocked(api).mock.calls[0]?.[0]).toBe('/xtab/plugin/delete')
+  expect(vi.mocked(api).mock.calls[0]?.[2]).toEqual({ id: 'p1' })
+  expect((state.get('pluginDrafts') as any[]).map((item) => item.id)).toEqual(['p2'])
+
+  // 未登录只删本机草稿，远端记录不会被误删。
+  state.set('session', null)
+  await expect(pluginService({ params: { action: 'delete', id: 'p2' } })).resolves.toEqual({ id: 'p2' })
+  expect(state.get('pluginDrafts')).toEqual([])
+  await expect(pluginService({ params: { action: 'delete', id: 'missing' } })).rejects.toThrow('组件不存在或已删除')
+})
+
+it('网络失败时删除保留本机草稿，业务错误原样提示', async () => {
+  state.set('session', { token: 'token', profile: {} })
+  state.set('pluginDrafts', [{ ...row, id: 'p1' }])
+  vi.mocked(api).mockRejectedValueOnce(Error('offline'))
+  await expect(pluginService({ params: { action: 'delete', id: 'p1' } })).rejects.toThrow('删除失败，请检查网络后重试')
+  expect((state.get('pluginDrafts') as any[]).map((item) => item.id)).toEqual(['p1'])
+
+  const business = new ApiError('只能删除自己的组件', 403)
+  vi.mocked(api).mockRejectedValueOnce(business)
+  await expect(pluginService({ params: { action: 'delete', id: 'p1' } })).rejects.toThrow('只能删除自己的组件')
+})
+
+it('取消审核走独立接口并同步本机草稿状态，网络失败不改动原状态', async () => {
+  state.set('session', { token: 'token', profile: {} })
+  state.set('pluginDrafts', [{ ...row, id: 'p1', status: 2 }])
+  vi.mocked(api).mockResolvedValue({ ...row, status: 0, reviewReason: '' })
+  const result = (await pluginService({ params: { action: 'cancelAudit', id: 'p1' } })) as any
+  expect(vi.mocked(api).mock.calls[0]?.[0]).toBe('/xtab/plugin/cancel-audit')
+  expect(vi.mocked(api).mock.calls[0]?.[2]).toEqual({ id: 'p1' })
+  expect(result.plugin).toMatchObject({ status: 0 })
+  expect(state.get('pluginDrafts')).toEqual([expect.objectContaining({ id: 'p1', status: 0, published: false, reviewReason: '' })])
+
+  state.set('pluginDrafts', [{ ...row, id: 'p1', status: 2 }])
+  vi.mocked(api).mockRejectedValueOnce(Error('offline'))
+  await expect(pluginService({ params: { action: 'cancelAudit', id: 'p1' } })).rejects.toThrow('取消审核失败，请检查网络后重试')
+  expect((state.get('pluginDrafts') as any[])[0].status).toBe(2)
 })

@@ -1,5 +1,6 @@
 import bootstrap from './bootstrap-defaults.json'
 import { validateDesktop as validateLegacy } from './model'
+import { migrateNativeWidgets } from './desktop/native-widgets'
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 export interface Desktop {
@@ -77,11 +78,16 @@ export function setDefaultDesktop(value: Desktop): void {
 }
 /** 仅保留时间与搜索框的骨架，供本地缓存为空且配置尚未就绪时渲染。 */
 export function createDesktop(): Desktop {
-  return structuredClone(defaultDesktop ?? bootstrap) as Desktop
+  const desktop = structuredClone(defaultDesktop ?? bootstrap) as Desktop
+  // 默认桌面与骨架都带上时钟/搜索组件；用户主动删除后由标记阻止重复补回。
+  migrateNativeWidgets(desktop)
+  return desktop
 }
 /** 登录用户没有缓存时只显示骨架，真正的默认副本由后端初始化。 */
 export function createBootstrapDesktop(): Desktop {
-  return structuredClone(bootstrap) as Desktop
+  const desktop = structuredClone(bootstrap) as Desktop
+  migrateNativeWidgets(desktop)
+  return desktop
 }
 /** 对原版可扩展组件配置逐层限界，禁止原型污染、凭据及可执行 URL。 */
 function walk(value: unknown, key = '', depth = 0, scriptConfigs = new Set<unknown>(), scriptData = false): void {
@@ -93,7 +99,15 @@ function walk(value: unknown, key = '', depth = 0, scriptConfigs = new Set<unkno
         return
       if (!item || typeof item !== 'object' || seen.has(item)) throw Error('脚本存储必须是普通 JSON')
       const proto = Object.getPrototypeOf(item)
-      if (!Array.isArray(item) && proto !== null && proto !== Object.prototype) throw Error('脚本存储必须是普通 JSON')
+      // 跨 realm 的 JSON 对象拥有另一份 Object.prototype，仍属于普通对象。
+      const plain =
+        proto === null ||
+        proto === Object.prototype ||
+        (!!proto &&
+          Object.getPrototypeOf(proto) === null &&
+          Object.getOwnPropertyNames(proto).includes('hasOwnProperty') &&
+          (proto as { constructor?: { name?: string } }).constructor?.name === 'Object')
+      if (!Array.isArray(item) && !plain) throw Error('脚本存储必须是普通 JSON')
       seen.add(item)
       Object.values(item).forEach(check)
       seen.delete(item)
