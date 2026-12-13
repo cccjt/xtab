@@ -101,6 +101,14 @@ describe('桌面编辑操作', () => {
     expect(updateEntry(desktop, 'missing', { name: 'x' })).toBe(false)
   })
 
+  it('文件夹名称可清空，图标名称仍不允许清空', () => {
+    const desktop = fixture()
+    expect(updateEntry(desktop, 'f', { name: '  ' })).toBe(true)
+    expect(findEntry(desktop, 'f')?.node.name).toBe('')
+    expect(updateEntry(desktop, 'a', { name: '' })).toBe(true)
+    expect(findEntry(desktop, 'a')?.node.name).toBe('A')
+  })
+
   it('新增图标与分组、重命名、删除分组并保留至少一个', () => {
     const desktop = fixture()
     const entry = createEntry('新图标', 'https://new.example')

@@ -144,6 +144,24 @@ it('截图等待分组动画停稳，等待期间忙碌则不返回坐标', asyn
   expect(rect).toHaveBeenCalledTimes(1)
 })
 
+it('文件夹标题可直接清空并仍提交，弹窗默认要求名称、可选时允许留空', () => {
+  const commit = vi.fn()
+  const shell = vm.createContext({ openFolder: { value: { id: 'f', name: '文件夹' } }, commit })
+  vm.runInContext(functions('src/desktop/DesktopShell.vue', ['renameFolder']), shell)
+  vm.runInContext('renameFolder({target:{value:"   "}})', shell)
+  expect(commit).toHaveBeenCalledExactlyOnceWith(expect.any(Function))
+  expect(shell.openFolder.value.name).toBe('')
+
+  const emit = vi.fn()
+  const dialog = vm.createContext({ props: { nameOptional: false }, values: { value: { name: '' } }, emit })
+  vm.runInContext(functions('src/desktop/DesktopDialog.vue', ['submit']), dialog)
+  vm.runInContext('submit()', dialog)
+  expect(emit).not.toHaveBeenCalled()
+  dialog.props.nameOptional = true
+  vm.runInContext('submit()', dialog)
+  expect(emit).toHaveBeenCalledExactlyOnceWith('save', { name: '' })
+})
+
 it('忙碌期统一提交入口拒绝弹层和异步回调写入，保留当前草稿', () => {
   const desktop = createDesktop()
   const mutate = vi.fn()
