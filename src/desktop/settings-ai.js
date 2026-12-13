@@ -1,5 +1,6 @@
 ﻿import { h, getCurrentInstance, ref, onMounted as mounted, onUnmounted as unmounted, inject, watch } from 'vue'
 import { useAiBridgeStore } from '../ai-ui'
+import { Copy, Check } from 'lucide-vue-next'
 import './settings-ai.css'
 
 // AI 连接独立成页，保留宿主服务与连接状态订阅。
@@ -269,8 +270,15 @@ export default {
                 h('h4', null, '接入提示词'),
                 h(
                   'button',
-                  { type: 'button', class: 'xtab-ai-secondary', 'aria-label': '复制 AI 安装提示词', onClick: copyPrompt },
-                  copied.value ? '已复制' : '复制',
+                  {
+                    type: 'button',
+                    class: 'xtab-ai-secondary xtab-ai-copy',
+                    'aria-label': '复制 AI 安装提示词',
+                    title: copied.value ? '已复制' : '复制提示词',
+                    onClick: copyPrompt,
+                  },
+                  // 图标反馈复制结果，保留按钮名称供键盘和读屏访问。
+                  [h(copied.value ? Check : Copy, { size: 16, 'aria-hidden': 'true' })],
                 ),
               ]),
               h('p', { class: 'xtab-ai-prompt-body' }, [

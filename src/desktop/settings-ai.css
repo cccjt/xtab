@@ -1,3 +1,10 @@
+/* AI 连接页允许鼠标选择和复制，覆盖桌面全局的禁止选中文字规则。 */
+#app .xtab-ai-settings,
+#app .xtab-ai-settings * {
+  -webkit-user-select: text !important;
+  user-select: text !important;
+}
+
 /* AI 页限定输入尺寸与行高，避免继承设置面板的大行高。 */
 .own-desktop .xtab-settings-modal .xtab-ai-settings .xtab-ai-port input {
   box-sizing: border-box;
@@ -28,6 +35,18 @@
   margin: 0;
   font-size: 13px;
   font-weight: 500;
+}
+/* 复制操作仅显示图标，保留清晰的点击区域。 */
+.own-desktop .xtab-settings-modal .xtab-ai-settings .xtab-ai-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-copy svg {
+  flex-shrink: 0;
 }
 .own-desktop .xtab-settings-modal .xtab-ai-prompt-body {
   margin: 0;
