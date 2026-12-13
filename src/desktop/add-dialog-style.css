@@ -161,9 +161,10 @@
 /* 商城弹窗比原组件库更宽，但仍然是页面内的一个弹窗。 */
 .xtab-library.xtab-store-dialog {
   width: 1140px;
-  height: 840px;
+  /* 创建页左栏要放下基本信息与实时预览，窗口再高一档，避免预览底部被挤掉。 */
+  height: 900px;
   max-width: calc(100vw - 48px);
-  max-height: calc(100dvh - 48px);
+  max-height: calc(100dvh - 40px);
   display: flex;
   flex-direction: column;
   border: 1px solid rgba(255, 255, 255, 0.62);
