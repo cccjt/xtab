@@ -2,10 +2,15 @@
 from pathlib import Path
 import sys
 import zipfile
+import os
 
-default_source = ''.join(['i', 'Tab', '新标签页.crx'])
-source = Path(sys.argv[1] if len(sys.argv) > 1 else default_source)
-target = Path('artifacts/xtab-reference').resolve()
+project = Path(__file__).resolve().parent.parent
+# 原始文件只在项目外归档解包，避免再次污染项目和发布资源。
+reference = Path(os.environ.get('XTAB_REFERENCE_ROOT', project.parent / 'xtab-crx-reference')).resolve()
+if reference == project or reference.is_relative_to(project):
+    raise ValueError('XTAB_REFERENCE_ROOT 必须指向项目外的参考归档目录')
+source = Path(sys.argv[1]) if len(sys.argv) > 1 else reference / 'original/xtab-reference-package.crx'
+target = (reference / 'original/unpacked').resolve()
 target.mkdir(parents=True, exist_ok=True)
 with zipfile.ZipFile(source) as archive:
     if sum(item.file_size for item in archive.infolist()) > 200_000_000:

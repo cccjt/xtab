@@ -7,7 +7,7 @@ const emit = defineEmits<{ select: [keyword: string]; remove: [index: number] }>
   <!-- 当前参考产物只提供本机历史；保留原版行、时钟、删除图标和作用域。 -->
   <ul
     v-show="visible"
-    data-v-30a914a9
+    data-xtab-search-history
     class="se-suggest text-left overflow-hidden animation"
     :class="{ mobile }"
     :style="{ '--row-count': items.length }"
@@ -15,13 +15,13 @@ const emit = defineEmits<{ select: [keyword: string]; remove: [index: number] }>
     <li
       v-for="(keyword, index) in items"
       :key="keyword + index"
-      data-v-30a914a9
+      data-xtab-search-history
       class="se-suggest-item d-flex-y"
       :class="{ focus: selected === index }"
       :data-index="index + 1"
       @click.stop="emit('select', keyword)"
     >
-      <i data-v-30a914a9 class="se-suggest-icon d-icon f16"
+      <i data-xtab-search-history class="se-suggest-icon d-icon f16"
         ><svg
           xmlns="http://www.w3.org/2000/svg"
           width="24"
@@ -38,8 +38,8 @@ const emit = defineEmits<{ select: [keyword: string]; remove: [index: number] }>
           <path d="M12 12l3 2" />
           <path d="M12 7v5" /></svg
       ></i>
-      <span data-v-30a914a9 class="d-cell d-elip">{{ keyword }}</span>
-      <i data-v-30a914a9 class="se-suggest-del d-icon f22" @click.stop="emit('remove', index)"
+      <span data-xtab-search-history class="d-cell d-elip">{{ keyword }}</span>
+      <i data-xtab-search-history class="se-suggest-del d-icon f22" @click.stop="emit('remove', index)"
         ><svg
           xmlns="http://www.w3.org/2000/svg"
           width="24"

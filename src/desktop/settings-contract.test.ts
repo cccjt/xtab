@@ -75,7 +75,7 @@ describe('独立设置页迁移契约', () => {
     expect(appearance).not.toContain('name="侧边栏"')
     expect(sidebar).toContain('鼠标滚轮滚动分组')
     expect(sidebar).toContain('aria-label="搜索栏"')
-    expect(sidebar).toContain('data-v-267c01c1')
+    expect(sidebar).toContain('data-xtab-sidebar-settings')
   })
 
   it('AI 连接通过独立菜单打开，账号页保留备份与重置', async () => {

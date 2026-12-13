@@ -454,96 +454,96 @@ onBeforeUnmount(() => {
             <div class="d-dialog-title" />
           </div>
           <div class="d-dialog-body" style="height: min(600px, 100vh)">
-            <div class="d-layout h-full wallpaper-tabs backdrop-blur-md bg-[rgba(var(--alpha-bg),0.7)]" data-v-9efd5603>
+            <div class="d-layout h-full wallpaper-tabs backdrop-blur-md bg-[rgba(var(--alpha-bg),0.7)]" data-xtab-wallpaper>
               <div
                 class="d-layout-aside paper-tabs d-left-tabs px-3 !overflow-x-hidden"
                 width="14%"
                 style="min-width: 160px"
-                data-v-9efd5603
+                data-xtab-wallpaper
               >
-                <h2 data-v-9efd5603>壁纸库</h2>
-                <div class="d-auto-y d-scrollbar-hide" style="height: calc(100% - 95px)" data-v-9efd5603>
+                <h2 data-xtab-wallpaper>壁纸库</h2>
+                <div class="d-auto-y d-scrollbar-hide" style="height: calc(100% - 95px)" data-xtab-wallpaper>
                   <ul
                     ref="tabsElement"
                     class="d-tabs relative"
-                    data-v-527cc21e
+                    data-xtab-tabs
                     :style="{
                       '--padding': '8px 16px',
                       '--target-top': `${tabsIndicator.top}px`,
                       '--height': `${tabsIndicator.height}px`,
                     }"
                   >
-                    <span class="d-tabs-active" data-v-527cc21e />
+                    <span class="d-tabs-active" data-xtab-tabs />
                     <li
                       v-for="item in wallpaperCategories"
                       :key="item.source"
                       class="d-tabs-item"
                       :class="{ active: category === item.source }"
                       :name="item.name"
-                      data-v-527cc21e
+                      data-xtab-tabs
                       @click="category = item.source"
                     >
-                      <div class="flex items-center d-main opacity-85" data-v-9efd5603
+                      <div class="flex items-center d-main opacity-85" data-xtab-wallpaper
                         ><span
                           class="mr-1 size-4.5 bg-(--d-main)"
                           :style="{ mask: `url(/media/setting/icon-wallpaper-${item.icon}.svg) center/contain no-repeat` }"
-                          data-v-9efd5603
+                          data-xtab-wallpaper
                         />
                         {{ item.name }}</div
                       >
                     </li>
                   </ul>
                 </div>
-                <i class="d-icon paper-setting" data-v-9efd5603 @click="setting = true"
-                  ><WallpaperIcon name="settings" /><span class="f14" data-v-9efd5603>参数设置</span></i
+                <i class="d-icon paper-setting" data-xtab-wallpaper @click="setting = true"
+                  ><WallpaperIcon name="settings" /><span class="f14" data-xtab-wallpaper>参数设置</span></i
                 >
               </div>
-              <div class="d-layout-content h-full p10 app-wallpeper bg-[rgba(255,255,255,0.1)]" data-v-9efd5603>
+              <div class="d-layout-content h-full p10 app-wallpeper bg-[rgba(255,255,255,0.1)]" data-xtab-wallpaper>
                 <!-- 纯色页逐层保留原版 layout / scrollbar / ul，卡片直接作为网格子节点。 -->
-                <div v-if="category === 'color'" class="d-layout w-full h-full" data-v-d5013e6b data-v-9efd5603>
-                  <div class="d-layout-content overflow-hidden" data-v-d5013e6b>
+                <div v-if="category === 'color'" class="d-layout w-full h-full" data-xtab-gradient data-xtab-wallpaper>
+                  <div class="d-layout-content overflow-hidden" data-xtab-gradient>
                     <SettingsColor
                       v-model="customColor"
                       :colors="colors"
                       title="自定义颜色"
                       style="width: 500px; height: 30px"
-                      data-v-d5013e6b
+                      data-xtab-gradient
                       @change="selectColor"
                     />
-                    <ul class="webGradients-group pt-1 flex flex-wrap items-center" data-v-d5013e6b>
+                    <ul class="webGradients-group pt-1 flex flex-wrap items-center" data-xtab-gradient>
                       <li
                         v-for="color in colorGroups"
                         :key="color"
                         :class="{ active: color === colorGroup }"
-                        data-v-d5013e6b
+                        data-xtab-gradient
                         @click="colorGroup = color"
-                        ><span :style="{ backgroundColor: color }" data-v-d5013e6b
+                        ><span :style="{ backgroundColor: color }" data-xtab-gradient
                       /></li>
                     </ul>
-                    <div class="el-scrollbar d-scrollbar overflow-y-auto mt-2" data-v-d5013e6b>
+                    <div class="el-scrollbar d-scrollbar overflow-y-auto mt-2" data-xtab-gradient>
                       <div class="el-scrollbar__wrap el-scrollbar__wrap--hidden-default" style="height: calc(100% - 80px)">
                         <div class="el-scrollbar__view">
-                          <ul class="d-paper-ul" data-v-d5013e6b>
+                          <ul class="d-paper-ul" data-xtab-gradient>
                             <div
                               v-for="(item, index) in cards"
                               :key="item.id"
                               class="d-figure cursor-pointer d-paper-image"
-                              data-v-79f3b91c
-                              data-v-d5013e6b
+                              data-xtab-wallpaper-card
+                              data-xtab-gradient
                               style="--62e27e96: 120px; --01865710: 100%"
                             >
                               <i
                                 class="paper-down flex items-center justify-center"
                                 title="预览"
-                                data-v-79f3b91c
+                                data-xtab-wallpaper-card
                                 @click.stop="openPreview(index)"
-                                ><i class="el-icon" style="font-size: 16px" data-v-79f3b91c><WallpaperIcon name="eye" data-v-79f3b91c /></i
+                                ><i class="el-icon" style="font-size: 16px" data-xtab-wallpaper-card><WallpaperIcon name="eye" data-xtab-wallpaper-card /></i
                               ></i>
-                              <span data-v-79f3b91c />
-                              <div class="el-image" :style="{ background: item.src }" data-v-79f3b91c @click.stop="openPreview(index)" />
-                              <div class="d-image-select" title="设为壁纸" data-v-79f3b91c @click.stop="select(item)"
-                                ><button class="d-image-select-btn d-flex-center" data-v-79f3b91c :disabled="!!applying"
-                                  ><i class="d-icon f20" data-v-79f3b91c><WallpaperIcon name="check" data-v-79f3b91c /></i></button
+                              <span data-xtab-wallpaper-card />
+                              <div class="el-image" :style="{ background: item.src }" data-xtab-wallpaper-card @click.stop="openPreview(index)" />
+                              <div class="d-image-select" title="设为壁纸" data-xtab-wallpaper-card @click.stop="select(item)"
+                                ><button class="d-image-select-btn d-flex-center" data-xtab-wallpaper-card :disabled="!!applying"
+                                  ><i class="d-icon f20" data-xtab-wallpaper-card><WallpaperIcon name="check" data-xtab-wallpaper-card /></i></button
                               ></div>
                             </div>
                           </ul>
@@ -567,16 +567,16 @@ onBeforeUnmount(() => {
                     v-if="category === 'video'"
                     class="f13 d-elip mb5 d-pointer sort-ul"
                     style="width: 80%; line-height: 16px"
-                    data-v-ad922bee
+                    data-xtab-wallpaper-sort
                   >
                     <span
                       class="mr10"
-                      data-v-ad922bee
+                      data-xtab-wallpaper-sort
                       :class="{ active: officialSort === 'updateTime' }"
                       @click="sortOfficial('updateTime')"
                       >最新</span
                     >
-                    <span data-v-ad922bee :class="{ active: officialSort === 'useTotal' }" @click="sortOfficial('useTotal')">最热</span>
+                    <span data-xtab-wallpaper-sort :class="{ active: officialSort === 'useTotal' }" @click="sortOfficial('useTotal')">最热</span>
                     <span
                       v-if="officialAdmin"
                       style="float: right; cursor: pointer; color: var(--primary-color)"
@@ -584,7 +584,7 @@ onBeforeUnmount(() => {
                       >上传壁纸</span
                     >
                   </p>
-                  <p v-if="category === 'bing'" class="f12 d-sub mb10" data-v-855774b3>必应每日壁纸 可以使用快捷键Ctrl+G打开壁纸应用</p
+                  <p v-if="category === 'bing'" class="f12 d-sub mb10" data-xtab-bing>必应每日壁纸 可以使用快捷键Ctrl+G打开壁纸应用</p
                   ><!-- 文件上传直连自有服务，地址输入使用同一选图事务。 -->
                   <div v-if="category === 'local'" class="wallpaper-upload d-row">
                     <div class="d-col-12 pl-2"
@@ -598,7 +598,7 @@ onBeforeUnmount(() => {
                     >
                     <div class="d-col-12 pl10"
                       ><p>上传壁纸</p
-                      ><button class="local-img d-flex-center" data-v-bf7749ee :disabled="uploadBusy" @click="chooseUpload()"
+                      ><button class="local-img d-flex-center" data-xtab-local-wallpaper :disabled="uploadBusy" @click="chooseUpload()"
                         ><WallpaperIcon name="upload" :size="40" /><span>{{ uploadBusy ? '上传中…' : '选择图片或视频' }}</span></button
                       ><p class="f12 d-sub">支持 jpg/png/bmp/gif/webp 图片和 MP4 视频；登录后自动同步云端，未登录仅保存在本机</p
                       ><input
@@ -609,28 +609,28 @@ onBeforeUnmount(() => {
                         @change="upload"
                     /></div>
                   </div>
-                  <div v-if="category === 'local'" class="local-media-hint f12" data-v-bf7749ee
+                  <div v-if="category === 'local'" class="local-media-hint f12" data-xtab-local-wallpaper
                     ><p>本地壁纸</p
                     ><p class="d-sub"
                       >本机最多 {{ LOCAL_WALLPAPER_LIMIT }} 个，已保存 {{ localCount }} 个<button
                         v-if="onlineBackup &amp;&amp; String(wall.src).startsWith('opfs:')"
                         class="local-online-switch"
-                        data-v-bf7749ee
+                        data-xtab-local-wallpaper
                         @click="restoreOnline"
                         >恢复在线壁纸</button
                       ></p
                     ></div
                   ><div v-if="category === 'wallhaven'" class="wallpaper-filter"
-                    ><ul class="wall-ul" data-v-3b7437a5
+                    ><ul class="wall-ul" data-xtab-wallpaper-categories
                       ><li
                         v-for="filter in filters"
                         :key="filter.id"
                         :class="{ active: categoryFilter === filter.id }"
-                        data-v-3b7437a5
+                        data-xtab-wallpaper-categories
                         @click="chooseFilter(filter.id)"
                         >{{ filter.name }}</li
                       ></ul
-                    ><button class="wall-random" :class="{ active: random }" data-v-3b7437a5 @click="toggleRandom">随机</button></div
+                    ><button class="wall-random" :class="{ active: random }" data-xtab-wallpaper-categories @click="toggleRandom">随机</button></div
                   >
                   <div
                     :class="galleryMode ? 'picsum-gallery-grid' : 'wallScroll d-paper-warp d-scrollbar'"
@@ -638,29 +638,29 @@ onBeforeUnmount(() => {
                     @scroll="scroll"
                   >
                     <div :class="galleryMode ? 'wallpaper-gallery-contents' : 'd-paper-ul'">
-                      <div v-if="category === 'bing' && bingToday" class="paper-bing d-sub" data-v-855774b3>
+                      <div v-if="category === 'bing' && bingToday" class="paper-bing d-sub" data-xtab-bing>
                         <div
                           class="d-figure cursor-pointer paper-figure"
-                          data-v-79f3b91c
-                          data-v-855774b3
+                          data-xtab-wallpaper-card
+                          data-xtab-bing
                           style="--62e27e96: 120px; --01865710: 100%; max-width: 198px"
                         >
-                          <i title="预览" class="paper-down flex items-center justify-center" data-v-79f3b91c @click.stop="preview = 0"
+                          <i title="预览" class="paper-down flex items-center justify-center" data-xtab-wallpaper-card @click.stop="preview = 0"
                             ><WallpaperIcon name="eye" :size="16" /></i
-                          ><span data-v-79f3b91c />
-                          <div class="d-figure-preview" data-v-79f3b91c @click.stop="preview = 0"
+                          ><span data-xtab-wallpaper-card />
+                          <div class="d-figure-preview" data-xtab-wallpaper-card @click.stop="preview = 0"
                             ><div class="el-image"
                               ><img class="el-image__inner" :src="bingToday.thumb" :alt="bingToday.name" style="object-fit: cover" /></div
                           ></div>
-                          <div class="d-image-select" title="设为壁纸" data-v-79f3b91c @click.stop="select(bingToday)"
-                            ><button class="d-image-select-btn d-flex-center" data-v-79f3b91c :disabled="!!applying"
-                              ><i class="d-icon f20" data-v-79f3b91c><WallpaperIcon name="check" :size="20" /></i></button
+                          <div class="d-image-select" title="设为壁纸" data-xtab-wallpaper-card @click.stop="select(bingToday)"
+                            ><button class="d-image-select-btn d-flex-center" data-xtab-wallpaper-card :disabled="!!applying"
+                              ><i class="d-icon f20" data-xtab-wallpaper-card><WallpaperIcon name="check" :size="20" /></i></button
                           ></div>
                         </div>
-                        <div class="d-hidden" data-v-855774b3
-                          ><p class="f12 d-elip mb10" :title="bingToday.copyright" data-v-855774b3>{{ bingToday.copyright }}</p
-                          ><p class="f12" data-v-855774b3>选中此图像每天会自动更新壁纸</p
-                          ><p class="f12" data-v-403103ea data-v-855774b3
+                        <div class="d-hidden" data-xtab-bing
+                          ><p class="f12 d-elip mb10" :title="bingToday.copyright" data-xtab-bing>{{ bingToday.copyright }}</p
+                          ><p class="f12" data-xtab-bing>选中此图像每天会自动更新壁纸</p
+                          ><p class="f12" data-xtab-wallpaper-filter data-xtab-bing
                             >图像来源:
                             <a href="https://bing.com/" target="_blank" rel="noopener" style="color: var(--primary-color)">必应</a
                             ><a
@@ -678,7 +678,7 @@ onBeforeUnmount(() => {
                       <button
                         v-if="category === 'local'"
                         class="local-upload-cell"
-                        data-v-bf7749ee
+                        data-xtab-local-wallpaper
                         :disabled="uploadBusy || localCount >= LOCAL_WALLPAPER_LIMIT"
                         @click="chooseUpload(true)"
                         ><WallpaperIcon name="upload" :size="28" />添加本地壁纸</button
@@ -688,22 +688,22 @@ onBeforeUnmount(() => {
                         :class="galleryMode ? 'picsum-gallery-item' : category === 'video' ? 'official-cell' : 'local-media-card'"
                         :style="category === 'video' ? { position: 'relative' } : undefined"
                       >
-                        <div class="d-figure cursor-pointer d-paper-image" data-v-79f3b91c style="--62e27e96: 120px; --01865710: 100%">
+                        <div class="d-figure cursor-pointer d-paper-image" data-xtab-wallpaper-card style="--62e27e96: 120px; --01865710: 100%">
                           <i
                             title="预览"
                             class="paper-down flex items-center justify-center"
-                            data-v-79f3b91c
+                            data-xtab-wallpaper-card
                             @click.stop="openPreview(index)"
                             ><WallpaperIcon name="eye" :size="16" /></i
-                          ><span data-v-79f3b91c />
+                          ><span data-xtab-wallpaper-card />
                           <div
                             v-if="item.type === 3"
                             class="el-image"
                             :style="{ background: item.src }"
-                            data-v-79f3b91c
+                            data-xtab-wallpaper-card
                             @click.stop="openPreview(index)"
                           />
-                          <div v-else class="d-figure-preview" data-v-79f3b91c @click.stop="openPreview(index)"
+                          <div v-else class="d-figure-preview" data-xtab-wallpaper-card @click.stop="openPreview(index)"
                             ><video
                               v-if="item.type === 2 && item.src === item.thumb"
                               :src="item.src"
@@ -717,9 +717,9 @@ onBeforeUnmount(() => {
                                 loading="lazy"
                                 style="object-fit: cover" /></div
                           ></div>
-                          <div class="d-image-select" title="设为壁纸" data-v-79f3b91c @click.stop="select(item)"
-                            ><button class="d-image-select-btn d-flex-center" data-v-79f3b91c :disabled="!!applying"
-                              ><i class="d-icon f20" data-v-79f3b91c><WallpaperIcon name="check" :size="20" /></i></button
+                          <div class="d-image-select" title="设为壁纸" data-xtab-wallpaper-card @click.stop="select(item)"
+                            ><button class="d-image-select-btn d-flex-center" data-xtab-wallpaper-card :disabled="!!applying"
+                              ><i class="d-icon f20" data-xtab-wallpaper-card><WallpaperIcon name="check" :size="20" /></i></button
                           ></div>
                         </div>
                         <span
@@ -762,13 +762,13 @@ onBeforeUnmount(() => {
                           :title="item.name"
                           >{{ item.name }}</span
                         >
-                        <button v-if="category === 'local'" class="local-del" data-v-bf7749ee title="删除" @click="remove(item)"
+                        <button v-if="category === 'local'" class="local-del" data-xtab-local-wallpaper title="删除" @click="remove(item)"
                           ><WallpaperIcon name="close" :size="16"
                         /></button>
                         <i
                           v-if="category === 'userCollect'"
                           class="d-icon collect-btn"
-                          data-v-8446de6e
+                          data-xtab-favorites
                           title="取消收藏"
                           @click="favorite(item)"
                           ><WallpaperIcon name="heart" :size="20"
@@ -797,13 +797,13 @@ onBeforeUnmount(() => {
   <div v-if="setting" class="own-wallpaper-picker el-overlay is-drawer paper-setting-modal el-modal-drawer wallpaper-setting-overlay"
     ><div class="el-drawer btt open" role="dialog" aria-label="壁纸参数" style="height: 220px; --el-drawer-bg-color: none"
       ><div class="el-drawer__body">
-        <div class="paper-setting-wrap" data-v-e5742c51
-          ><h1 class="b d-flex-between" data-v-e5742c51
-            ><span class="d-pointer" data-v-e5742c51 @click="setting = false"
-              ><i class="d-icon paper-back text-xl" data-v-e5742c51><WallpaperIcon name="left" :size="18" /></i> 壁纸</span
-            ><span class="d-flex-y paper-setting-close d-pointer" data-v-e5742c51 @click="emit('close')"
+        <div class="paper-setting-wrap" data-xtab-wallpaper-detail
+          ><h1 class="b d-flex-between" data-xtab-wallpaper-detail
+            ><span class="d-pointer" data-xtab-wallpaper-detail @click="setting = false"
+              ><i class="d-icon paper-back text-xl" data-xtab-wallpaper-detail><WallpaperIcon name="left" :size="18" /></i> 壁纸</span
+            ><span class="d-flex-y paper-setting-close d-pointer" data-xtab-wallpaper-detail @click="emit('close')"
               >完成 <WallpaperIcon name="right" /></span></h1
-          ><div class="paper-setting-item mt10" data-v-e5742c51
+          ><div class="paper-setting-item mt10" data-xtab-wallpaper-detail
             ><SettingsSlider
               async
               title="遮罩浓度"
@@ -814,7 +814,7 @@ onBeforeUnmount(() => {
               :value="Number(wall.mask || 0) * 100"
               :model-value="Number(wall.mask || 0) * 100"
               @update:model-value="changeParameter('mask', $event)" /></div
-          ><div class="paper-setting-item mt10" data-v-e5742c51
+          ><div class="paper-setting-item mt10" data-xtab-wallpaper-detail
             ><SettingsSlider
               async
               title="模糊度"

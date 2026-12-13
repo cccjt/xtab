@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { createDesktop, legacyResourceRoot } from '../src/native-model'
 import {
+  assetPath,
   clockParts,
   dateText,
   desktopGroups,
@@ -19,6 +20,16 @@ import {
 
 /** 自研桌面渲染模型：只依赖已校验的结构，坏数据必须被安静过滤。 */
 describe('自研桌面渲染模型', () => {
+  it('已移除的品牌图标回落到自有图标，支付图片回落占位且不影响外部地址', () => {
+    for (const root of ['/media/', '/xtab/', legacyResourceRoot()]) {
+      expect(assetPath(root + 'catalog/010.svg')).toBe('/icons/icon128.png')
+      expect(assetPath(root + 'icon/logo.svg?v=2')).toBe('/icons/icon128.png')
+      expect(assetPath(root + 'sponsor/wechat-pay.webp')).toBe('/media/offline/unavailable.svg')
+    }
+    expect(assetPath('/media/catalog/002.svg')).toBe('/media/catalog/002.svg')
+    expect(assetPath('https://example.com/media/icon/logo.svg')).toBe('https://example.com/media/icon/logo.svg')
+  })
+
   it('条目转换丢弃坏数据并展开文件夹一层', () => {
     expect(readEntry({ name: '缺少标识' })).toBeNull()
     expect(readEntry({ id: 'a' })).toBeNull()

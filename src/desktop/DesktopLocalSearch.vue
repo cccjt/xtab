@@ -140,12 +140,12 @@ async function copy() {
         "
       >
         <header class="el-dialog__header"
-          ><div class="global-search-input" data-v-b3d685f4
-            ><i class="d-icon text-xl mr-2" style="color: #bbb" data-v-b3d685f4
+          ><div class="global-search-input" data-xtab-global-search
+            ><i class="d-icon text-xl mr-2" style="color: #bbb" data-xtab-global-search
               ><svg
                 xmlns="http://www.w3.org/2000/svg"
                 class="tabler-icon tabler-icon-search"
-                data-v-b3d685f4
+                data-xtab-global-search
                 width="24"
                 height="24"
                 viewBox="0 0 24 24"
@@ -166,12 +166,12 @@ async function copy() {
               type="text"
               placeholder="搜索，支持拼音搜索、数学运算符"
               autofocus
-              data-v-b3d685f4
-              @keydown.enter.prevent="enter" /><i v-show="query" class="d-icon f16 icon-clear" data-v-b3d685f4 @click="query = ''"
+              data-xtab-global-search
+              @keydown.enter.prevent="enter" /><i v-show="query" class="d-icon f16 icon-clear" data-xtab-global-search @click="query = ''"
               ><svg
                 xmlns="http://www.w3.org/2000/svg"
                 class="tabler-icon tabler-icon-x"
-                data-v-b3d685f4
+                data-xtab-global-search
                 width="24"
                 height="24"
                 viewBox="0 0 24 24"
@@ -185,11 +185,11 @@ async function copy() {
                 <path d="M6 6l12 12" /></svg></i></div
         ></header>
         <div id="own-global-search-body" class="el-dialog__body"
-          ><div class="global-search-body d-scrollbar-hide" data-v-b3d685f4>
-            <div v-if="query" class="global-search-top mb-2" data-v-b3d685f4>
-              <div v-show="!['text', 'link'].includes(kind)" class="px-4 py-3 flex items-center" data-v-b3d685f4
-                ><i class="mr10 d-icon f16" style="vertical-align: -3px" data-v-b3d685f4
-                  ><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 32 32" data-v-b3d685f4>
+          ><div class="global-search-body d-scrollbar-hide" data-xtab-global-search>
+            <div v-if="query" class="global-search-top mb-2" data-xtab-global-search>
+              <div v-show="!['text', 'link'].includes(kind)" class="px-4 py-3 flex items-center" data-xtab-global-search
+                ><i class="mr10 d-icon f16" style="vertical-align: -3px" data-xtab-global-search
+                  ><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 32 32" data-xtab-global-search>
                     <path d="M14 8h-4V4H8v4H4v2h4v4h2v-4h4V8z" fill="currentColor"></path>
                     <path d="M4 19h10v2H4z" fill="currentColor"></path>
                     <path d="M4 24h10v2H4z" fill="currentColor"></path>
@@ -198,10 +198,10 @@ async function copy() {
                       d="M24.41 22L28 18.41L26.59 17L23 20.59L19.41 17L18 18.41L21.59 22L18 25.59L19.41 27L23 23.41L26.59 27L28 25.59L24.41 22z"
                       fill="currentColor"
                     ></path></svg></i
-                ><span class="flex-1 flex justify-between items-center" data-v-b3d685f4
+                ><span class="flex-1 flex justify-between items-center" data-xtab-global-search
                   >{{ kind }}
                   <i
-                    data-v-b3d685f4
+                    data-xtab-global-search
                     title="复制等式"
                     class="d-icon f13 bg-[rgba(255,255,255,.1)] p-1 box-content rounded-full hover:bg-[rgba(255,255,255,.2)]"
                     @click="copy"
@@ -216,7 +216,7 @@ async function copy() {
                       stroke-linecap="round"
                       stroke-linejoin="round"
                       class="tabler-icon tabler-icon-copy"
-                      data-v-b3d685f4
+                      data-xtab-global-search
                     >
                       <path
                         d="M7 9.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667l0 -8.666"
@@ -225,8 +225,8 @@ async function copy() {
                         d="M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1"
                       /></svg></i></span
               ></div>
-              <div v-show="kind === 'link'" class="px-4 py-3" data-v-b3d685f4 @click="submit"
-                ><i class="mr-3 d-icon f16" style="vertical-align: -3px" data-v-b3d685f4
+              <div v-show="kind === 'link'" class="px-4 py-3" data-xtab-global-search @click="submit"
+                ><i class="mr-3 d-icon f16" style="vertical-align: -3px" data-xtab-global-search
                   ><svg
                     xmlns="http://www.w3.org/2000/svg"
                     viewBox="0 0 24 24"
@@ -238,24 +238,24 @@ async function copy() {
                     stroke-linecap="round"
                     stroke-linejoin="round"
                     class="tabler-icon tabler-icon-link"
-                    data-v-b3d685f4
+                    data-xtab-global-search
                   >
                     <path d="M9 15l6 -6" />
                     <path d="M11 6l.463 -.536a5 5 0 0 1 7.071 7.072l-.534 .464" />
                     <path d="M13 18l-.397 .534a5.068 5.068 0 0 1 -7.127 0a4.972 4.972 0 0 1 0 -7.071l.524 -.463" /></svg></i
-                ><span data-v-b3d685f4>{{ query }}</span></div
+                ><span data-xtab-global-search>{{ query }}</span></div
               >
-              <div v-show="kind === 'text'" class="px-4 py-3" data-v-b3d685f4 @click="submit"
-                ><i class="mr-3 d-icon f16" style="vertical-align: -3px" data-v-b3d685f4
-                  ><img class="search-icon" data-v-b3d685f4 :src="engineIcon" style="width: 16px; height: 16px" /></i
-                ><span data-v-b3d685f4>{{ query }}</span></div
+              <div v-show="kind === 'text'" class="px-4 py-3" data-xtab-global-search @click="submit"
+                ><i class="mr-3 d-icon f16" style="vertical-align: -3px" data-xtab-global-search
+                  ><img class="search-icon" data-xtab-global-search :src="engineIcon" style="width: 16px; height: 16px" /></i
+                ><span data-xtab-global-search>{{ query }}</span></div
               >
             </div>
-            <DesktopSearchList v-show="results.length" :entries="results" data-v-b3d685f4 @open="open" />
-            <h2 v-if="recommendations.length" class="mt10" data-v-b3d685f4>{{ query ? '图标库' : '优秀应用' }}</h2>
-            <DesktopSearchList :entries="recommendations" data-v-b3d685f4 @open="open" />
-            <span v-if="query && hasBookmarks" data-v-b3d685f4
-              ><h2 class="mt10" data-v-b3d685f4>书签栏</h2><DesktopSearchList :entries="bookmarks" list data-v-b3d685f4 @open="open"
+            <DesktopSearchList v-show="results.length" :entries="results" data-xtab-global-search @open="open" />
+            <h2 v-if="recommendations.length" class="mt10" data-xtab-global-search>{{ query ? '图标库' : '优秀应用' }}</h2>
+            <DesktopSearchList :entries="recommendations" data-xtab-global-search @open="open" />
+            <span v-if="query && hasBookmarks" data-xtab-global-search
+              ><h2 class="mt10" data-xtab-global-search>书签栏</h2><DesktopSearchList :entries="bookmarks" list data-xtab-global-search @open="open"
             /></span> </div
         ></div> </div></div
   ></div>

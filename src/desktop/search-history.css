@@ -1,5 +1,5 @@
 /* 原版搜索历史样式静态迁移，限定自有桌面。 */
-.own-desktop .se-suggest[data-v-30a914a9] {
+.own-desktop .se-suggest[data-xtab-search-history] {
   --row-count: 0;
   height: calc(var(--row-count) * 30px);
   backdrop-filter: blur(15px);
@@ -9,20 +9,20 @@
   transition: height 0.2s;
   margin-top: 8px;
 }
-.own-desktop .se-suggest.mobile[data-v-30a914a9] {
+.own-desktop .se-suggest.mobile[data-xtab-search-history] {
   background-color: rgba(var(--alpha-bg), 0.9);
 }
-.own-desktop .se-suggest.is-auth[data-v-30a914a9] {
+.own-desktop .se-suggest.is-auth[data-xtab-search-history] {
   height: 120px !important;
 }
-.own-desktop .se-suggest.is-auth .se-suggest-translate[data-v-30a914a9] {
+.own-desktop .se-suggest.is-auth .se-suggest-translate[data-xtab-search-history] {
   display: none;
 }
-.own-desktop .se-suggest.is-auth .se-suggest-auth[data-v-30a914a9] {
+.own-desktop .se-suggest.is-auth .se-suggest-auth[data-xtab-search-history] {
   color: var(--d-main);
   background-color: rgba(var(--alpha-bg), 0.8);
 }
-.own-desktop .se-suggest .se-suggest-item[data-v-30a914a9] {
+.own-desktop .se-suggest .se-suggest-item[data-xtab-search-history] {
   cursor: pointer;
   padding: 0 22px;
   color: rgba(var(--alpha-color), 0.8);
@@ -31,23 +31,23 @@
   font-size: 14px;
   transition: padding-left 0.2s;
 }
-.own-desktop .se-suggest .se-suggest-item .se-suggest-icon[data-v-30a914a9] {
+.own-desktop .se-suggest .se-suggest-item .se-suggest-icon[data-xtab-search-history] {
   color: rgba(var(--alpha-color), 0.52);
   margin-right: 10px;
   position: relative;
 }
-.own-desktop .se-suggest .se-suggest-item .se-suggest-del[data-v-30a914a9] {
+.own-desktop .se-suggest .se-suggest-item .se-suggest-del[data-xtab-search-history] {
   display: none;
 }
-.own-desktop .se-suggest .se-suggest-item .se-suggest-del[data-v-30a914a9]:hover {
+.own-desktop .se-suggest .se-suggest-item .se-suggest-del[data-xtab-search-history]:hover {
   color: #1681ff;
 }
-.own-desktop .se-suggest .se-suggest-item.focus[data-v-30a914a9],
-.own-desktop .se-suggest .se-suggest-item[data-v-30a914a9]:hover {
+.own-desktop .se-suggest .se-suggest-item.focus[data-xtab-search-history],
+.own-desktop .se-suggest .se-suggest-item[data-xtab-search-history]:hover {
   background-color: rgba(var(--alpha-bg), 0.3);
   padding-left: 30px;
 }
-.own-desktop .se-suggest .se-suggest-item:hover .se-suggest-del[data-v-30a914a9] {
+.own-desktop .se-suggest .se-suggest-item:hover .se-suggest-del[data-xtab-search-history] {
   display: block;
 }
 

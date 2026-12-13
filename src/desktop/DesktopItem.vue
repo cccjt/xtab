@@ -32,13 +32,13 @@ function middleOpen(event: MouseEvent) {
     :is="tag || 'section'"
     class="app-item app-item-duration"
     :data-dragid="entry.id"
-    :data-v-d4b44ddd="tag === 'li' ? '' : undefined"
+    :data-xtab-folder="tag === 'li' ? '' : undefined"
     :aria-label="entry.name"
   >
     <!-- 原版点击与右键绑定在图标区域；标题不触发网址打开。 -->
     <div class="app-item-icon w-full h-full" @click="emit('open', entry, $event)" @contextmenu="onContextMenu" @mouseup.middle="middleOpen">
       <DesktopIcon class="w-full" :entry="entry" :cell="cell" @open="(child, event) => emit('open', child, event)" />
     </div>
-    <p class="app-item-title d-elip" :data-v-d4b44ddd="tag === 'li' ? '' : undefined">{{ entry.name }}</p>
+    <p class="app-item-title d-elip" :data-xtab-folder="tag === 'li' ? '' : undefined">{{ entry.name }}</p>
   </component>
 </template>

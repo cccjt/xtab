@@ -1,6 +1,6 @@
 <template>
-  <div data-v-02dfc663="" class="setting-logo size-16 absolute overflow-hidden top-[-9px] left-[-10px]"
-    ><div data-v-02dfc663="" class="w-full h-full" style="background: linear-gradient(135deg, rgb(77, 77, 77), rgb(10, 10, 10))"
+  <div data-xtab-settings="" class="setting-logo size-16 absolute overflow-hidden top-[-9px] left-[-10px]"
+    ><div data-xtab-settings="" class="w-full h-full" style="background: linear-gradient(135deg, rgb(77, 77, 77), rgb(10, 10, 10))"
       ><svg
         class="absolute top-0 left-[-13px] h-[116px] w-[76px]"
         xmlns="http://www.w3.org/2000/svg"

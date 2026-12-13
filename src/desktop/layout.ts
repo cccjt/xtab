@@ -1,4 +1,5 @@
 import { legacyResourceRoot, type Desktop, type Json } from '../native-model'
+import retiredMedia from './retired-media.json'
 
 /** 渲染用的标准条目：只保留画桌面需要的字段，坏数据在转换阶段丢弃。 */
 export interface DesktopEntry {
@@ -80,8 +81,14 @@ function numberOf(value: Json | undefined, fallback: number): number {
 export function assetPath(value: string): string {
   const legacy = legacyResourceRoot()
   const migrated = value.startsWith(legacy) ? '/xtab/' + value.slice(legacy.length) : value
-  // 自研运行时只读 public/media 下的资源副本，后续替换素材不影响参考包目录。
-  return migrated.startsWith('/xtab/') ? '/media/' + migrated.slice('/xtab/'.length) : migrated
+  const current = migrated.startsWith('/xtab/') ? '/media/' + migrated.slice('/xtab/'.length) : migrated
+  // 历史快照可能仍引用已移除的品牌资源；只替换本地精确路径，不改用户外部 URL。
+  if (current.startsWith('/media/')) {
+    const resource = current.slice('/media/'.length).split(/[?#]/)[0]!
+    if (retiredMedia.icons.includes(resource)) return '/icons/icon128.png'
+    if (retiredMedia.images.includes(resource)) return '/media/offline/unavailable.svg'
+  }
+  return current
 }
 
 /** 把原版条目转成渲染模型；缺少标识或名称的条目视为坏数据并跳过。 */

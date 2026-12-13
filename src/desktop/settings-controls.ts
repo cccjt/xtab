@@ -3,7 +3,7 @@ import SettingsColorComponent from './settings-color.vue'
 import SettingsSelect from './settings-select.vue'
 import { computed, defineComponent, getCurrentInstance, h, onBeforeUnmount, ref, type Component } from 'vue'
 
-/** 还原原版编译组件的作用域标记，运行时统一使用项目自己的 Vue。 */
+/** 设置组件使用语义作用域隔离样式，运行时由项目 Vue 管理。 */
 export function withOptions(component: Component, options: [string, unknown][]): Component {
   return Object.assign(component, Object.fromEntries(options))
 }
@@ -21,7 +21,7 @@ export const SettingsSwitch = defineComponent({
       emit('update:modelValue', value)
       emit('change', value)
     }
-    const scope = { 'data-v-3a9ee98b': '' }
+    const scope = { 'data-xtab-switch': '' }
     return () =>
       h('div', { ...attrs, ...scope, class: ['d-switch d-flex-between', attrs.class] }, [
         h('span', scope, props.title),
@@ -223,7 +223,7 @@ export const SettingsRadio = defineComponent({
   props: ['modelValue', 'value', 'title'],
   emits: ['update:modelValue', 'change'],
   setup(props, { emit, slots }) {
-    const scope = { 'data-v-055b9f07': '' }
+    const scope = { 'data-xtab-radio': '' }
     function change() {
       emit('update:modelValue', props.value)
       emit('change', props.value)

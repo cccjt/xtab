@@ -68,7 +68,7 @@ import {
   type DesktopGroup,
 } from './layout'
 import './desktop.css'
-import './reference-desktop.css'
+import './shell.css'
 
 const props = defineProps<{
   desktop: Desktop
@@ -1465,32 +1465,32 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
     :class="['is-' + appearance.placement, { 'is-autoHide': appearance.autoHide, active: sidebarActive }]"
     @mouseenter="enterSidebar"
     @mouseleave="leaveSidebar"
-    data-v-4f9cb841
+    data-xtab-sidebar
     :style="{ width: metrics.sidebar + 'px' }"
   >
-    <div class="app-sidebar-body text-center text-xs flex flex-col justify-center size-full" data-v-4f9cb841>
-      <div class="app-sidebar-avatar" data-v-4f9cb841 @click="openSettings('account')">
-        <span data-v-4f9cb841
-          ><span class="el-avatar el-avatar--circle" data-v-4f9cb841 :style="{ '--el-avatar-size': '30px' }"
+    <div class="app-sidebar-body text-center text-xs flex flex-col justify-center size-full" data-xtab-sidebar>
+      <div class="app-sidebar-avatar" data-xtab-sidebar @click="openSettings('account')">
+        <span data-xtab-sidebar
+          ><span class="el-avatar el-avatar--circle" data-xtab-sidebar :style="{ '--el-avatar-size': '30px' }"
             ><img :src="avatarUrl" alt="" /></span
-          ><p class="d-elip opacity-60" data-v-4f9cb841>{{ avatarLabel }}</p></span
+          ><p class="d-elip opacity-60" data-xtab-sidebar>{{ avatarLabel }}</p></span
         >
       </div>
-      <div class="app-sidebar-group d-scrollbar-hide" data-v-4f9cb841>
-        <ul class="app-sidebar-ul" data-v-4f9cb841>
+      <div class="app-sidebar-group d-scrollbar-hide" data-xtab-sidebar>
+        <ul class="app-sidebar-ul" data-xtab-sidebar>
           <li
             v-for="group in groups"
             :key="group.id"
             class="app-group-item select-none"
             :class="{ active: group.id === activeGroup }"
             :data-dragid="group.id"
-            data-v-4f9cb841
+            data-xtab-sidebar
             @click="switchGroup(group.id)"
             @contextmenu="openGroupMenu($event, group)"
             @pointerenter="dragId && switchGroup(group.id)"
           >
-            <div class="opacity-60" :title="group.name" :id="group.id" data-v-4f9cb841>
-              <i class="d-icon f22" data-v-4f9cb841 data-v-761339c4>
+            <div class="opacity-60" :title="group.name" :id="group.id" data-xtab-sidebar>
+              <i class="d-icon f22" data-xtab-sidebar data-xtab-glyph>
                 <svg
                   viewBox="0 0 24 24"
                   width="24"
@@ -1504,12 +1504,12 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
                   <path v-for="(path, index) in glyphFor(group).paths" :key="index" :d="path" />
                 </svg>
               </i>
-              <p class="d-elip app-group-item-title select-none" data-v-4f9cb841>{{ group.name }}</p>
+              <p class="d-elip app-group-item-title select-none" data-xtab-sidebar>{{ group.name }}</p>
             </div>
           </li>
         </ul>
-        <li ref="groupAdd" class="app-group-item select-none" data-v-4f9cb841 id="appGroupAdd" @click="createGroup">
-          <i class="d-icon f20 opacity-60" data-v-4f9cb841 data-v-761339c4>
+        <li ref="groupAdd" class="app-group-item select-none" data-xtab-sidebar id="appGroupAdd" @click="createGroup">
+          <i class="d-icon f20 opacity-60" data-xtab-sidebar data-xtab-glyph>
             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
               <path d="M12 5v14" />
               <path d="M5 12h14" />
@@ -1517,9 +1517,9 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
           </i>
         </li>
       </div>
-      <div class="app-sidebar-setting d-flex-center opacity-60" data-v-4f9cb841 @click="openSettings()">
-        <p data-v-4f9cb841>
-          <i class="f22 d-icon" data-v-4f9cb841 data-v-761339c4>
+      <div class="app-sidebar-setting d-flex-center opacity-60" data-xtab-sidebar @click="openSettings()">
+        <p data-xtab-sidebar>
+          <i class="f22 d-icon" data-xtab-sidebar data-xtab-glyph>
             <svg
               viewBox="0 0 24 24"
               width="24"
@@ -1545,49 +1545,49 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
     ref="mainElement"
     :inert="blocked || undefined"
     class="app-main relative h-full flex flex-col"
-    data-v-2dc54a20
+    data-xtab-main
     @contextmenu="openBlankMenu"
     @pointerdown="startLongPress"
   >
     <div
       class="app-header relative"
-      data-v-13f94160
-      data-v-2dc54a20
+      data-xtab-header
+      data-xtab-main
       :style="{ height: viewMode === 'simple' ? '18vh' : undefined, marginTop: appearance.searchVisible || clock.show ? '0vh' : '10vh' }"
     />
-    <div v-show="clock.show" class="app-date-box ac xtab-date" data-v-8a8d9430 data-v-2dc54a20 style="font-family: auto">
-      <div class="app-time" :class="{ 'fontFamily-align': clockFontAlign }" data-v-8a8d9430 @click="toggleLayoutView">
-        <time class="hh" data-v-8a8d9430>{{ parts.hour }}</time><span class="colon" data-v-8a8d9430>:</span
-        ><time class="mm" data-v-8a8d9430>{{ parts.minute }}</time
-        ><span class="colon" data-v-8a8d9430 style="display: var(--time-sec)">:</span
-        ><span class="sec" data-v-8a8d9430>{{ parts.second }}</span>
+    <div v-show="clock.show" class="app-date-box ac xtab-date" data-xtab-clock data-xtab-main style="font-family: auto">
+      <div class="app-time" :class="{ 'fontFamily-align': clockFontAlign }" data-xtab-clock @click="toggleLayoutView">
+        <time class="hh" data-xtab-clock>{{ parts.hour }}</time><span class="colon" data-xtab-clock>:</span
+        ><time class="mm" data-xtab-clock>{{ parts.minute }}</time
+        ><span class="colon" data-xtab-clock style="display: var(--time-sec)">:</span
+        ><span class="sec" data-xtab-clock>{{ parts.second }}</span>
       </div>
-      <div class="app-date" data-v-8a8d9430>
-        <span class="time-month" data-v-8a8d9430>{{ dateLine.monthDay }}</span><span class="time-week" data-v-8a8d9430>{{
+      <div class="app-date" data-xtab-clock>
+        <span class="time-month" data-xtab-clock>{{ dateLine.monthDay }}</span><span class="time-week" data-xtab-clock>{{
           dateLine.week
         }}</span
-        ><span class="time-lunar" data-v-8a8d9430>{{ dateLine.lunar }}</span>
+        ><span class="time-lunar" data-xtab-clock>{{ dateLine.lunar }}</span>
       </div>
     </div>
-    <div v-show="appearance.searchVisible" id="app-search-wrap" class="w-full" data-v-e4fcc6ab data-v-2dc54a20>
-      <div class="app-search-box relative" data-v-e4fcc6ab>
-        <form class="se-form relative overflow-hidden flex items-center" :class="{ active: !!query }" data-v-e4fcc6ab @submit.prevent>
-          <div id="searchEngineBtn" class="se-engine-btn" data-v-e4fcc6ab @click="openEngineMenu">
+    <div v-show="appearance.searchVisible" id="app-search-wrap" class="w-full" data-xtab-search data-xtab-main>
+      <div class="app-search-box relative" data-xtab-search>
+        <form class="se-form relative overflow-hidden flex items-center" :class="{ active: !!query }" data-xtab-search @submit.prevent>
+          <div id="searchEngineBtn" class="se-engine-btn" data-xtab-search @click="openEngineMenu">
             <img
               class="se-icon"
-              data-v-e4fcc6ab
+              data-xtab-search
               :src="browserSearch ? '/media/offline/cd26d57de65ec6a7.svg' : engineIcon(activeEngine)"
               alt=""
               :style="{ width: '20px', height: '20px' }"
             />
             <i
               class="d-icon select-icon-arrow f12 absolute top-1/2 mt-[-5px] right-0.5"
-              data-v-e4fcc6ab
+              data-xtab-search
               :style="{ color: 'rgba(var(--alpha-color), 0.2)' }"
             >
               <svg
                 class="tabler-icon tabler-icon-caret-down-filled"
-                data-v-e4fcc6ab
+                data-xtab-search
                 xmlns="http://www.w3.org/2000/svg"
                 viewBox="0 0 24 24"
                 width="24"
@@ -1605,7 +1605,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
             v-model.trim="query"
             type="text"
             class="se-input w-full h-full f14 bg-transparent leading-5"
-            data-v-e4fcc6ab
+            data-xtab-search
             autocomplete="off"
             maxlength="220"
             placeholder="输入搜索内容"
@@ -1615,11 +1615,11 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
             @compositionend="searchHistory.compositionEnd"
             @keydown="searchKeydown"
           />
-          <div class="se-clear flex cursor-pointer" :class="{ active: !!query }" data-v-e4fcc6ab @click="clearSearch">
-            <i class="d-icon select-icon f20" data-v-e4fcc6ab>
+          <div class="se-clear flex cursor-pointer" :class="{ active: !!query }" data-xtab-search @click="clearSearch">
+            <i class="d-icon select-icon f20" data-xtab-search>
               <svg
                 class="tabler-icon tabler-icon-x"
-                data-v-e4fcc6ab
+                data-xtab-search
                 xmlns="http://www.w3.org/2000/svg"
                 viewBox="0 0 24 24"
                 width="24"
@@ -1634,11 +1634,11 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
               </svg>
             </i>
           </div>
-          <button type="button" class="se-submit" data-v-e4fcc6ab @click="submitSearch()">
-            <i class="d-icon select-icon f20" data-v-e4fcc6ab>
+          <button type="button" class="se-submit" data-xtab-search @click="submitSearch()">
+            <i class="d-icon select-icon f20" data-xtab-search>
               <svg
                 class="tabler-icon tabler-icon-search"
-                data-v-e4fcc6ab
+                data-xtab-search
                 xmlns="http://www.w3.org/2000/svg"
                 viewBox="0 0 24 24"
                 width="24"
@@ -1654,24 +1654,24 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
             </i>
           </button>
         </form>
-        <div class="se-dropdown absolute left-0 w-full z-10" data-v-e4fcc6ab>
+        <div class="se-dropdown absolute left-0 w-full z-10" data-xtab-search>
           <ul
             v-if="engineReady"
             class="se-engines h-0 overflow-hidden w-full z-0 origin-top flex"
             :class="{ 'is-active': engineOpen }"
-            data-v-ac9b97f2
-            data-v-e4fcc6ab
+            data-xtab-engines
+            data-xtab-search
           >
-            <div class="contents" animation="200" data-v-ac9b97f2>
+            <div class="contents" animation="200" data-xtab-engines>
               <li
                 v-for="engine in engines"
                 :key="engine.key"
                 class="se-engine"
                 :title="engine.title"
-                data-v-ac9b97f2
+                data-xtab-engines
                 @click="selectEngine(engine.key)"
               >
-                <i class="f12 d-icon se-engine-del" title="删除" data-v-ac9b97f2 @click.stop="removeEngine(engine.key)">
+                <i class="f12 d-icon se-engine-del" title="删除" data-xtab-engines @click.stop="removeEngine(engine.key)">
                   <svg
                     viewBox="0 0 24 24"
                     width="24"
@@ -1685,15 +1685,15 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
                     <path v-for="path in CLEAR_PATHS" :key="path" :d="path" />
                   </svg>
                 </i>
-                <span class="se-engine-icon" :class="{ 'is-active': engine.key === activeEngine }" data-v-ac9b97f2
-                  ><img v-if="engineOpen" class="se-icon" :src="engineIcon(engine.key)" loading="lazy" data-v-ac9b97f2
+                <span class="se-engine-icon" :class="{ 'is-active': engine.key === activeEngine }" data-xtab-engines
+                  ><img v-if="engineOpen" class="se-icon" :src="engineIcon(engine.key)" loading="lazy" data-xtab-engines
                 /></span>
-                <p class="d-elip se-engine-title" data-v-ac9b97f2>{{ engine.key === '360' ? '综合搜索' : engine.title }}</p>
+                <p class="d-elip se-engine-title" data-xtab-engines>{{ engine.key === '360' ? '综合搜索' : engine.title }}</p>
               </li>
             </div>
-            <li class="se-engine h-[70px]" title="添加" data-v-ac9b97f2 @click="addEngine">
-              <span class="se-engine-icon" style="color: var(--primary-color)" data-v-ac9b97f2
-                ><i class="f18 d-icon" data-v-ac9b97f2
+            <li class="se-engine h-[70px]" title="添加" data-xtab-engines @click="addEngine">
+              <span class="se-engine-icon" style="color: var(--primary-color)" data-xtab-engines
+                ><i class="f18 d-icon" data-xtab-engines
                   ><svg
                     viewBox="0 0 24 24"
                     width="24"
@@ -1706,7 +1706,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
                     <path d="M12 5l0 14" />
                     <path d="M5 12l14 0" /></svg></i
               ></span>
-              <p class="d-elip se-engine-title" data-v-ac9b97f2>添加</p>
+              <p class="d-elip se-engine-title" data-xtab-engines>添加</p>
             </li>
           </ul>
           <DesktopSearchHistory
@@ -1722,14 +1722,14 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
       </div>
     </div>
     <!-- 网格层级沿用原版：外层分配剩余高度，内层独立滚动，避免 flex 压缩头部。 -->
-    <div id="app-icon-grid-wrap" class="app-icon-grid-wrap flex-1" data-v-8a77cb07 data-v-2dc54a20 style="flex: 1 1 0%">
-      <div v-if="viewMode === 'widget'" class="app-icon-grid h-full overflow-hidden" data-v-8a77cb07>
-        <ul ref="groupWrap" class="app-icon-wrap relative h-full" data-v-8a77cb07>
+    <div id="app-icon-grid-wrap" class="app-icon-grid-wrap flex-1" data-xtab-grid data-xtab-main style="flex: 1 1 0%">
+      <div v-if="viewMode === 'widget'" class="app-icon-grid h-full overflow-hidden" data-xtab-grid>
+        <ul ref="groupWrap" class="app-icon-wrap relative h-full" data-xtab-grid>
           <li
             v-for="(group, groupIndex) in groups"
             :key="group.id"
             class="app-icon-item"
-            data-v-8a77cb07
+            data-xtab-grid
             :name="group.id"
             :style="{
               transform: `translateY(${(groupIndex - groups.findIndex((item) => item.id === activeGroup)) * groupHeight}px) scale(1)`,
@@ -1774,7 +1774,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
         <header class="el-dialog__header">
           <input
             class="icon-folder-title w-full h-[46px] text-2xl text-center rounded-xl"
-            data-v-d4b44ddd
+            data-xtab-folder
             type="text"
             maxlength="16"
             :value="openFolder.name"
@@ -1784,11 +1784,11 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
           />
         </header>
         <div class="el-dialog__body">
-          <div class="p-4 max-h-[60vh] overflow-auto d-scrollbar-hide" data-v-d4b44ddd>
+          <div class="p-4 max-h-[60vh] overflow-auto d-scrollbar-hide" data-xtab-folder>
             <ul
               ref="folderGrid"
               class="app-grid p20 pb-[120px] justify-center"
-              data-v-d4b44ddd
+              data-xtab-folder
               :data-dragroot="openFolder.id"
               :style="{ gridTemplateColumns: `repeat(auto-fill, ${metrics.cell}px)`, gridAutoRows: metrics.cell + 'px' }"
             >

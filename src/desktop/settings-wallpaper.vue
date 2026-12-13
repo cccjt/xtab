@@ -80,14 +80,14 @@ function download() {
 </script>
 <template>
   <!-- 壁纸预览、遮罩和轮换保留原版节点及字段。 -->
-  <div data-v-067b0de8 class="setting-panel mt10">
-    <h2 data-v-067b0de8>壁纸</h2>
-    <div data-v-067b0de8 class="paper-img">
-      <div v-if="data.type === 3" data-v-067b0de8 class="el-image h-full" :style="{ background: String(data.src || '') }"></div>
-      <div v-else data-v-067b0de8 class="el-image"><img class="el-image__inner" :src="preview || undefined" alt="" /></div>
-      <div data-v-067b0de8 class="wall-change d-flex-center"
-        ><button data-v-067b0de8 @click="emit('wallpaper')">更换壁纸</button
-        ><button v-if="!isLocal" data-v-067b0de8 @click="download">下载壁纸</button></div
+  <div data-xtab-theme class="setting-panel mt10">
+    <h2 data-xtab-theme>壁纸</h2>
+    <div data-xtab-theme class="paper-img">
+      <div v-if="data.type === 3" data-xtab-theme class="el-image h-full" :style="{ background: String(data.src || '') }"></div>
+      <div v-else data-xtab-theme class="el-image"><img class="el-image__inner" :src="preview || undefined" alt="" /></div>
+      <div data-xtab-theme class="wall-change d-flex-center"
+        ><button data-xtab-theme @click="emit('wallpaper')">更换壁纸</button
+        ><button v-if="!isLocal" data-xtab-theme @click="download">下载壁纸</button></div
       >
     </div>
     <SettingsSlider v-model="mask" title="遮罩浓度" :min="0" :max="90" unit="%" />
@@ -100,8 +100,8 @@ function download() {
       @update:model-value="data.blur = $event"
     />
   </div>
-  <div data-v-067b0de8 class="setting-panel mt10">
-    <div data-v-067b0de8 class="setting-li d-flex-between"
+  <div data-xtab-theme class="setting-panel mt10">
+    <div data-xtab-theme class="setting-li d-flex-between"
       >自动壁纸
       <SettingsSelect
         :model-value="Number(data.time || 0)"
@@ -110,13 +110,13 @@ function download() {
         :options="[0, 1, 2, 6, 12, 24].map((time) => ({ value: time, label: time ? `间隔${time}小时更换` : '不自动切换' }))"
         @update:model-value="setTime"
     /></div>
-    <div data-v-067b0de8 class="mt10"
-      ><div data-v-067b0de8 class="mb-2">随机壁纸类型</div
-      ><ul data-v-067b0de8 class="category-tags"
+    <div data-xtab-theme class="mt10"
+      ><div data-xtab-theme class="mb-2">随机壁纸类型</div
+      ><ul data-xtab-theme class="category-tags"
         ><li
           v-for="item in categories"
           :key="item.id"
-          data-v-067b0de8
+          data-xtab-theme
           :class="{ active: item.id ? selected.includes(item.id) : !selected.length }"
           tabindex="0"
           @click="category(item.id)"

@@ -71,7 +71,7 @@ const v = ['checked', 'true-value', 'false-value'],
         )
       },
     },
-    [['__scopeId', 'data-v-60c55c1b']],
+    [['__scopeId', 'data-xtab-time-settings']],
   ),
   h = { class: 'setting-panel' },
   x = {

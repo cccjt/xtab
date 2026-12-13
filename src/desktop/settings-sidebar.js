@@ -137,6 +137,6 @@ const u = { class: 'setting-panel' },
         )
       },
     },
-    [['__scopeId', 'data-v-267c01c1']],
+    [['__scopeId', 'data-xtab-sidebar-settings']],
   )
 export { x as default }

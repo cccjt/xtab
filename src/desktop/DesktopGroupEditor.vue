@@ -69,19 +69,19 @@ onBeforeUnmount(() => {
     :style="{ left: position.left + 'px', top: position.top + 'px' }"
   >
     <div class="el-popover__title" role="title">{{ group ? '编辑分组' : '添加分组' }}</div>
-    <ul class="app-group-icon opacity-80" data-v-4f9cb841>
+    <ul class="app-group-icon opacity-80" data-xtab-sidebar>
       <li
         v-for="item in GROUP_CATALOG"
         :key="item.icon"
-        data-v-4f9cb841
+        data-xtab-sidebar
         :title="item.name"
         class="app-group-icon-item w-full relative opacity-70 cursor-pointer"
         :class="{ active: icon === item.icon }"
         @click="choose(item)"
       >
-        <i class="d-icon f20" data-v-4f9cb841
+        <i class="d-icon f20" data-xtab-sidebar
           ><svg
-            data-v-4f9cb841
+            data-xtab-sidebar
             xmlns="http://www.w3.org/2000/svg"
             width="24"
             height="24"
@@ -98,19 +98,19 @@ onBeforeUnmount(() => {
         ></i>
       </li>
     </ul>
-    <h5 class="mb-1 mt-1" data-v-4f9cb841>名称</h5>
-    <input v-model="name" class="app-group-input" data-v-4f9cb841 type="text" maxlength="12" placeholder="名称" @keydown.enter="save" />
-    <div class="mt-1.5" data-v-4f9cb841>
-      <button class="d-button d-button-size-small d-button-type-primary" data-v-48078d4e data-v-4f9cb841 type="button" @click="save"
-        ><span data-v-48078d4e style="position: relative; z-index: 1">保存</span></button
+    <h5 class="mb-1 mt-1" data-xtab-sidebar>名称</h5>
+    <input v-model="name" class="app-group-input" data-xtab-sidebar type="text" maxlength="12" placeholder="名称" @keydown.enter="save" />
+    <div class="mt-1.5" data-xtab-sidebar>
+      <button class="d-button d-button-size-small d-button-type-primary" data-xtab-button data-xtab-sidebar type="button" @click="save"
+        ><span data-xtab-button style="position: relative; z-index: 1">保存</span></button
       >
       <button
         class="d-button d-button-size-small d-button-type-default ml-2"
-        data-v-48078d4e
-        data-v-4f9cb841
+        data-xtab-button
+        data-xtab-sidebar
         type="button"
         @click="emit('close')"
-        ><span data-v-48078d4e style="position: relative; z-index: 1">取消</span></button
+        ><span data-xtab-button style="position: relative; z-index: 1">取消</span></button
       >
     </div>
     <span class="el-popper__arrow" data-popper-arrow style="position: absolute; top: 5px" />

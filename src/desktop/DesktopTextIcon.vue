@@ -35,9 +35,9 @@ onBeforeUnmount(() => {
   <div
     ref="box"
     class="d-text-icon flex w-full h-full text-white items-center whitespace-nowrap relative"
-    data-v-0fdc8024
+    data-xtab-text-icon
     :style="{ backgroundColor: background }"
   >
-    <span ref="label" class="d-text-txt" data-v-0fdc8024>{{ text }}</span>
+    <span ref="label" class="d-text-txt" data-xtab-text-icon>{{ text }}</span>
   </div>
 </template>

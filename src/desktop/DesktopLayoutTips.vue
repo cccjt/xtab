@@ -53,12 +53,12 @@ onBeforeUnmount(() => {
     :dialog-style="{ '--el-dialog-bg-color': 'linear-gradient(#d9e7fe, #f1f7fe)' }"
     @close="emit('close')"
   >
-    <div class="flex flex-wrap items-center justify-center px-4 [--main-bg:rgba(0,0,0,0.1)]" data-v-65bc3f6a>
-      <div class="relative h-37.5 w-55 text-center" data-v-65bc3f6a>
+    <div class="flex flex-wrap items-center justify-center px-4 [--main-bg:rgba(0,0,0,0.1)]" data-xtab-layout-tips>
+      <div class="relative h-37.5 w-55 text-center" data-xtab-layout-tips>
         <i
           class="d-icon absolute right-[20%] z-2 text-[50px] transition-[top] delay-1200 duration-200 ease-in-out"
           :class="[fingerDown ? 'top-8.25' : 'top-0.75', { 'layout-tips-shake': shaking }]"
-          data-v-65bc3f6a
+          data-xtab-layout-tips
         >
           <svg
             width="191.548439px"
@@ -95,27 +95,27 @@ onBeforeUnmount(() => {
         <time
           class="relative block text-[28px] text-[#606266] transition-all duration-200 font-(family-name:--time-font) font-(--time-fontWeight)"
           :class="{ 'mt-7.5': collapsed }"
-          data-v-65bc3f6a
+          data-xtab-layout-tips
           >{{ clock.h }}:{{ clock.mm }}</time
         >
-        <span class="relative mx-auto my-2 block h-4.5 w-[70%] rounded-[10px] bg-(--main-bg)" data-v-65bc3f6a />
-        <p :class="{ hidden: collapsed }" data-v-65bc3f6a
-          ><i v-for="index in 12" :key="index" class="m-1.5 inline-block size-5.5 rounded bg-(--main-bg)" data-v-65bc3f6a
+        <span class="relative mx-auto my-2 block h-4.5 w-[70%] rounded-[10px] bg-(--main-bg)" data-xtab-layout-tips />
+        <p :class="{ hidden: collapsed }" data-xtab-layout-tips
+          ><i v-for="index in 12" :key="index" class="m-1.5 inline-block size-5.5 rounded bg-(--main-bg)" data-xtab-layout-tips
         /></p>
       </div>
-      <p class="mt-2" style="color: rgb(96, 98, 102)" data-v-65bc3f6a
-        >点击时间可以快速<span class="font-bold text-[#136ef2]" data-v-65bc3f6a>隐藏或显示</span>图标</p
+      <p class="mt-2" style="color: rgb(96, 98, 102)" data-xtab-layout-tips
+        >点击时间可以快速<span class="font-bold text-[#136ef2]" data-xtab-layout-tips>隐藏或显示</span>图标</p
       >
     </div>
     <template #footer="{ close }"
       ><button
         class="d-button d-button-size-default d-button-type-custom min-w-35 border-none font-medium shadow-[0_8px_24px_rgba(47,134,255,0.4)] [--d-button-color:#fff]! [--d-button-height:36px]! [--d-button-padding:0_16px]! [--d-button-radius:999px]! [--d-button-text-size:14px]!"
         style="--c76e1972: #2f86ff"
-        data-v-48078d4e
-        data-v-65bc3f6a
+        data-xtab-button
+        data-xtab-layout-tips
         type="button"
         @click="close"
-        ><span style="position: relative; z-index: 1" data-v-48078d4e>朕，知道了</span></button
+        ><span style="position: relative; z-index: 1" data-xtab-button>朕，知道了</span></button
       ></template
     >
   </DesktopHelpDialog>

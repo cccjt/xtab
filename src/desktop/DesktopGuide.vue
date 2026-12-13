@@ -27,17 +27,17 @@ onMounted(updateIndicator)
     <section class="el-container app-guide">
       <aside class="el-aside pl-3" style="--el-aside-width: 160px">
         <h2 class="f18 b ml-4 mt30 d-main">新手帮助</h2>
-        <ul ref="tabList" class="d-tabs relative mt20" data-v-527cc21e>
-          <span class="d-tabs-active" data-v-527cc21e />
+        <ul ref="tabList" class="d-tabs relative mt20" data-xtab-tabs>
+          <span class="d-tabs-active" data-xtab-tabs />
           <li
             v-for="(name, index) in tabs"
             :key="name"
             class="d-tabs-item"
             :class="{ active: source === index }"
             :name="name"
-            data-v-527cc21e
+            data-xtab-tabs
             @click="source = index"
-            ><p style="line-height: 20px" data-v-527cc21e>{{ name }}</p></li
+            ><p style="line-height: 20px" data-xtab-tabs>{{ name }}</p></li
           >
         </ul>
         <a href="https://www.ycwlsoft.com" target="_blank" class="d-block f14 d-main pl-4" style="line-height: 32px">更多帮助</a>

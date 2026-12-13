@@ -155,12 +155,12 @@ function key(event: KeyboardEvent, kind: 'hue' | 'sv') {
 onBeforeUnmount(close)
 </script>
 <template>
-  <div data-v-270468c0 class="d-color flex items-center justify-between w-full" v-bind="$attrs">
-    <p v-if="title" data-v-270468c0 class="mr20 title whitespace-nowrap">{{ title }}</p>
+  <div data-xtab-color-control class="d-color flex items-center justify-between w-full" v-bind="$attrs">
+    <p v-if="title" data-xtab-color-control class="mr20 title whitespace-nowrap">{{ title }}</p>
     <span
       v-for="value in colors"
       :key="value"
-      data-v-270468c0
+      data-xtab-color-control
       class="d-color-item"
       :class="{ isWhite: value === '#fff' || value === '#ffffff', active: value === modelValue, colorTransparent: value === 'transparent' }"
       :style="{ '--item-color': value }"
@@ -169,9 +169,9 @@ onBeforeUnmount(close)
       :aria-label="value"
       @click="change(value)"
       @keydown.enter="change(value)"
-      ><i data-v-270468c0 class="d-color-dot" :style="{ display: value === modelValue ? undefined : 'none' }"></i
+      ><i data-xtab-color-control class="d-color-dot" :style="{ display: value === modelValue ? undefined : 'none' }"></i
     ></span>
-    <span data-v-270468c0 class="inline-flex relative d-color-item items-center justify-center"
+    <span data-xtab-color-control class="inline-flex relative d-color-item items-center justify-center"
       ><div
         ref="trigger"
         class="el-color-picker el-color-picker--small el-tooltip__trigger el-tooltip__trigger"
@@ -195,7 +195,7 @@ onBeforeUnmount(close)
                   /></svg></i
               ><i class="el-icon el-color-picker__empty is-icon-close" style="display: none"></i></span></span></div></div
       ><i
-        data-v-270468c0
+        data-xtab-color-control
         class="d-color-dot absolute top-0 right-0 bottom-0 left-0 m-auto"
         :style="{ display: colors.includes(modelValue) ? 'none' : undefined }"
       ></i

@@ -43,7 +43,7 @@ import { versionXtabAssets } from './version-xtab-assets.mjs'
 const B = ['i', 'Tab'].join('')
 
 // 只读取原包静态配置字面量；不执行原包后台、统计或账号代码。
-const source = path.resolve('artifacts/xtab-reference'),
+const source = referencePath('original/unpacked'),
   target = path.resolve(referencePath('public/xtab'))
 await fs.mkdir(target, { recursive: true })
 const configText = await fs.readFile(path.join(source, 'chunks/globStorageState-Ci2MglOw.js'), 'utf8')

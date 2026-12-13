@@ -26,23 +26,23 @@ async function confirm() {
   <div class="d-flex-between setting-panel"
     ><p class="mr5" style="line-height: 16px">重置设置<br /><span class="f12 d-sub">重置成默认配置，如壁纸、布局，但不会重置图标</span></p
     ><button
-      data-v-48078d4e
+      data-xtab-button
       type="button"
       class="d-button d-button-size-small d-button-type-primary"
       :disabled="busy || !context.canReset"
       @click="pending = 'base'"
-      ><span data-v-48078d4e style="position: relative; z-index: 1">重置</span></button
+      ><span data-xtab-button style="position: relative; z-index: 1">重置</span></button
     ></div
   >
   <div class="d-flex-between setting-panel mt10"
     ><p class="mr5" style="line-height: 16px">重置图标<br /><span class="f12 d-sub">重置您的图标成默认</span></p
     ><button
-      data-v-48078d4e
+      data-xtab-button
       type="button"
       class="d-button d-button-size-small d-button-type-primary"
       :disabled="busy || !context.canReset"
       @click="pending = 'icon'"
-      ><span data-v-48078d4e style="position: relative; z-index: 1">重置</span></button
+      ><span data-xtab-button style="position: relative; z-index: 1">重置</span></button
     ></div
   >
   <p v-if="!context.canReset" class="d-sub f12">默认桌面尚未加载，暂时无法重置。</p>

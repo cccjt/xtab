@@ -61,12 +61,12 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <!-- 原版 HomeSwitchWallpaper 的节点、路径及旋转样式。 -->
-  <div class="switch-wallpaper fixed z-10 right-6 bottom-0 flex flex-col items-center" data-v-e3675e8c :style="{ right }">
+  <div class="switch-wallpaper fixed z-10 right-6 bottom-0 flex flex-col items-center" data-xtab-wallpaper-switch :style="{ right }">
     <i
       :key="spin"
       class="switch-wallpaper cursor-pointer z-10 relative"
       :class="{ spinning: spin > 0 }"
-      data-v-e3675e8c
+      data-xtab-wallpaper-switch
       role="button"
       tabindex="0"
       title="切换壁纸"
@@ -94,24 +94,24 @@ onBeforeUnmount(() => {
           /></svg
       ></i>
     </i>
-    <span class="w-1 bg-slate-100 h-[50px] z-0 relative mt-[-21px]" data-v-e3675e8c />
+    <span class="w-1 bg-slate-100 h-[50px] z-0 relative mt-[-21px]" data-xtab-wallpaper-switch />
     <p v-if="message" role="alert" class="wallpaper-switch-error" @click="message = ''">{{ message }}</p>
   </div>
 </template>
 <style scoped>
 /* 原版静态副本及局部工具类，避免依赖全量 tailwind。 */
-.switch-wallpaper[data-v-e3675e8c] {
-  animation: showContent-e3675e8c 0.3s ease-in-out;
+.switch-wallpaper[data-xtab-wallpaper-switch] {
+  animation: xtab-wallpaper-switch-enter 0.3s ease-in-out;
 }
-i.switch-wallpaper[data-v-e3675e8c] {
+i.switch-wallpaper[data-xtab-wallpaper-switch] {
   transform: rotate(45deg);
   transform-origin: center;
   animation: none;
 }
-i.switch-wallpaper.spinning[data-v-e3675e8c] {
-  animation: switch-wallpaper-spin-e3675e8c 2.2s cubic-bezier(0.12, 0.7, 0.1, 1) forwards;
+i.switch-wallpaper.spinning[data-xtab-wallpaper-switch] {
+  animation: xtab-wallpaper-switch-spin 2.2s cubic-bezier(0.12, 0.7, 0.1, 1) forwards;
 }
-@keyframes showContent-e3675e8c {
+@keyframes xtab-wallpaper-switch-enter {
   0% {
     opacity: 0;
   }
@@ -119,7 +119,7 @@ i.switch-wallpaper.spinning[data-v-e3675e8c] {
     opacity: 1;
   }
 }
-@keyframes switch-wallpaper-spin-e3675e8c {
+@keyframes xtab-wallpaper-switch-spin {
   0% {
     transform: rotate(45deg);
   }

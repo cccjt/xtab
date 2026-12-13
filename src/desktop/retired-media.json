@@ -1,0 +1,21 @@
+{
+  "icons": [
+    "catalog/010.svg",
+    "favicon.ico",
+    "icon/logo.svg",
+    "icon/logo2.svg",
+    "icon/icon_32.png",
+    "icon/icon_48.png",
+    "icon/icon_64.png",
+    "icon/icon_128.png",
+    "icon/icon_192.png"
+  ],
+  "images": [
+    "sponsor/ali-pay.webp",
+    "sponsor/wechat-pay.webp",
+    "sponsor/sponsor-bg.webp",
+    "img/wechat-gzh.webp",
+    "assets/pay-bg-D11GbeJ3.png",
+    "assets/paysuccess-bg-BVjqE5HZ.jpg"
+  ]
+}

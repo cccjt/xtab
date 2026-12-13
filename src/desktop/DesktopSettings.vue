@@ -168,21 +168,21 @@ onBeforeUnmount(() => {
     >
       <div ref="dialog" class="el-dialog is-align-center" tabindex="-1" with-header="true" style="--el-dialog-width: 840px">
         <header class="el-dialog__header"
-          ><div data-v-02dfc663 class="xtab-settings-heading"
-            ><h3 data-v-02dfc663 class="d-main">{{ current.name }}</h3
-            ><p data-v-02dfc663 class="text-xs d-sub mt-1">{{ current.p }}</p></div
+          ><div data-xtab-settings class="xtab-settings-heading"
+            ><h3 data-xtab-settings class="d-main">{{ current.name }}</h3
+            ><p data-xtab-settings class="text-xs d-sub mt-1">{{ current.p }}</p></div
           ><SettingsLogo
         /></header>
         <div id="own-settings-content" class="el-dialog__body">
           <button
-            data-v-02dfc663
+            data-xtab-settings
             type="button"
             aria-label="关闭设置"
             class="setting-close size-9 d-flex-center text-center absolute top-0 f18 text-white"
             @click="emit('close')"
-            ><i data-v-02dfc663 class="icon-rotate d-icon f20 text-white"
+            ><i data-xtab-settings class="icon-rotate d-icon f20 text-white"
               ><svg
-                data-v-02dfc663
+                data-xtab-settings
                 xmlns="http://www.w3.org/2000/svg"
                 width="24"
                 height="24"
@@ -197,11 +197,11 @@ onBeforeUnmount(() => {
                 <path d="M18 6l-12 12"></path>
                 <path d="M6 6l12 12"></path></svg></i
           ></button>
-          <div data-v-02dfc663 class="d-layout mask-shadow xtab-settings-layout">
-            <div data-v-02dfc663 class="d-layout-aside d-scrollbar-hide setting-aside">
+          <div data-xtab-settings class="d-layout mask-shadow xtab-settings-layout">
+            <div data-xtab-settings class="d-layout-aside d-scrollbar-hide setting-aside">
               <ul
-                data-v-527cc21e
-                data-v-02dfc663
+                data-xtab-tabs
+                data-xtab-settings
                 class="d-tabs relative"
                 :style="{
                   width: '120px',
@@ -213,32 +213,32 @@ onBeforeUnmount(() => {
                   '--height': '40px',
                 }"
               >
-                <span data-v-527cc21e class="d-tabs-active"></span>
+                <span data-xtab-tabs class="d-tabs-active"></span>
                 <li
                   v-for="tab in tabs"
                   :key="tab.id"
-                  data-v-527cc21e
+                  data-xtab-tabs
                   :class="['d-tabs-item', { active: active === tab.id }]"
                   :name="tab.name"
                   tabindex="0"
                   @click="active = tab.id"
                   @keydown.enter="active = tab.id"
-                  ><div data-v-02dfc663 class="setting-aside-item d-flex-y"
-                    ><span data-v-02dfc663 class="item-icon size-6"
+                  ><div data-xtab-settings class="setting-aside-item d-flex-y"
+                    ><span data-xtab-settings class="item-icon size-6"
                       ><Bot v-if="tab.id === 'ai'" :size="24" class="text-white" aria-hidden="true" /><img
                         v-else
-                        data-v-02dfc663
+                        data-xtab-settings
                         class="w-full h-full"
                         :src="`/media/setting/icon_${tab.id}.svg`"
                         alt="" /></span
-                    ><div data-v-02dfc663 class="ml-1 setting-tab-text"
-                      ><h5 data-v-02dfc663 class="f13 d-main item-title">{{ tab.name }}</h5></div
+                    ><div data-xtab-settings class="ml-1 setting-tab-text"
+                      ><h5 data-xtab-settings class="f13 d-main item-title">{{ tab.name }}</h5></div
                     ></div
                   ></li
                 >
               </ul>
             </div>
-            <div ref="content" data-v-02dfc663 class="d-layout-content setting-content f13 d-main d-scrollbar-hide">
+            <div ref="content" data-xtab-settings class="d-layout-content setting-content f13 d-main d-scrollbar-hide">
               <SettingsAccount v-if="active === 'account'" />
               <SettingsAi v-else-if="active === 'ai'" />
               <div v-else-if="active === 'icon'" class="xtab-appearance-settings xtab-icon-settings">
