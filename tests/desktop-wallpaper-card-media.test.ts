@@ -33,7 +33,7 @@ it.each(['', 'https://example.com/movie.mp4'])('无独立封面的列表卡片�
   const { html, observe } = await renderCard(thumb)
   expect(html).not.toContain('<video')
   expect(html).not.toContain('https://example.com/movie.mp4')
-  expect(html).toContain('/media/assets/startup-wallpaper.svg')
+  expect(html).toContain('wallpaper-media-placeholder')
   expect(observe).not.toHaveBeenCalled()
 })
 

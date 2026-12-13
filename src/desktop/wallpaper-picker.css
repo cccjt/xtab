@@ -82,6 +82,24 @@
 .d-figure:hover .el-image[data-xtab-wallpaper-card] {
   opacity: 0.8;
 }
+/* 封面加载中或失败时用灰底图标占位，不再露出默认壁纸插画。 */
+.wallpaper-media-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  background: #e7e8eb;
+  color: #9aa1aa;
+}
+.wallpaper-preview .wallpaper-media-placeholder {
+  background: #2f3237;
+  color: rgba(255, 255, 255, 0.6);
+}
+.own-desktop.dark .wallpaper-media-placeholder:not(.wallpaper-preview-media) {
+  background: #34363b;
+  color: #8d939c;
+}
 .d-figure:hover .d-image-select[data-xtab-wallpaper-card] {
   opacity: 1;
 }

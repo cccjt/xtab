@@ -762,11 +762,13 @@ onBeforeUnmount(() => {
                             ><WallpaperIcon name="eye" :size="16" /></i
                           ><span data-xtab-wallpaper-card />
                           <div class="d-figure-preview" data-xtab-wallpaper-card @click.stop="preview = 0"
-                            ><div class="el-image"
+                            ><div class="el-image" v-observe-media="bingToday.thumb"
+                              ><div v-if="!cardMedia[bingToday.thumb]" class="wallpaper-media-placeholder" aria-hidden="true"
+                                ><WallpaperIcon name="image" :size="26" /></div
                               ><img
-                                v-observe-media="bingToday.thumb"
+                                v-show="!!cardMedia[bingToday.thumb]"
                                 class="el-image__inner"
-                                :src="cardMedia[bingToday.thumb] || '/media/assets/startup-wallpaper.svg'"
+                                :src="cardMedia[bingToday.thumb] || undefined"
                                 :alt="bingToday.name"
                                 style="object-fit: cover" /></div
                           ></div>
@@ -827,16 +829,23 @@ onBeforeUnmount(() => {
                           />
                           <div v-else class="d-figure-preview" data-xtab-wallpaper-card @click.stop="openPreview(index)"
                             ><div v-if="item.type === 2 && (!item.thumb || item.src === item.thumb)" class="el-image"
+                              ><div
+                                class="wallpaper-media-placeholder"
+                                data-xtab-wallpaper-card
+                                role="img"
+                                :aria-label="item.name + '，点击预览视频'"
+                                ><WallpaperIcon name="image" :size="26" /></div></div
+                            ><div v-else class="el-image" v-observe-media="item.thumb"
+                              ><div
+                                v-if="!cardMedia[item.thumb]"
+                                class="wallpaper-media-placeholder"
+                                data-xtab-wallpaper-card
+                                aria-hidden="true"
+                                ><WallpaperIcon name="image" :size="26" /></div
                               ><img
+                                v-show="!!cardMedia[item.thumb]"
                                 class="el-image__inner"
-                                src="/media/assets/startup-wallpaper.svg"
-                                :alt="item.name + '，点击预览视频'"
-                                style="object-fit: cover" /></div
-                            ><div v-else class="el-image"
-                              ><img
-                                class="el-image__inner"
-                                v-observe-media="item.thumb"
-                                :src="cardMedia[item.thumb] || '/media/assets/startup-wallpaper.svg'"
+                                :src="cardMedia[item.thumb] || undefined"
                                 :alt="item.name"
                                 loading="lazy"
                                 style="object-fit: cover" /></div
@@ -964,17 +973,17 @@ onBeforeUnmount(() => {
           v-else-if="previewMedia.type === 2"
           class="wallpaper-preview-media"
           :src="previewMedia.src || undefined"
-          :poster="previewMedia.thumb || '/media/assets/startup-wallpaper.svg'"
+          :poster="previewMedia.thumb || undefined"
           autoplay
           loop
           muted
           playsinline
-        /><img
+        /><img v-else-if="previewMedia.src" class="wallpaper-preview-media" :src="previewMedia.src" :alt="currentPreview.name" /><div
           v-else
-          class="wallpaper-preview-media"
-          :src="previewMedia.src || '/media/assets/startup-wallpaper.svg'"
-          :alt="currentPreview.name"
-        />
+          class="wallpaper-preview-media wallpaper-media-placeholder"
+          aria-hidden="true"
+          ><WallpaperIcon name="image" :size="56"
+        /></div>
         <button class="wallpaper-preview-left" title="上一个" @click="movePreview(-1)"><WallpaperIcon name="left" :size="28" /></button
         ><button class="wallpaper-preview-right" title="下一个" @click="movePreview(1)"><WallpaperIcon name="right" :size="28" /></button>
         <div class="d-wallpaper-preview-actions"
