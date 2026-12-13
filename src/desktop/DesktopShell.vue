@@ -31,9 +31,11 @@ import { renderWebsiteIcon } from '../website-icon-client'
 import { folderDialogLayout, singleRowMetrics } from '../../native/icon-size.js'
 import { GridDraggable, gridDraggableState, cancelGridDrag, type DragResult } from './grid-draggable.js'
 import { GridStore } from './grid-store.js'
-import { applyDrag, canMergeDrag, writePosition, setAutoSort } from './drag-model'
+import { applyDrag, canMergeDrag, writePosition } from './drag-model'
 import { entrySizeRange, resizeDesktopEntry } from './resize-model'
-import { pinEntry, unpinEntry, reconcilePinnedEntries, desktopPlacements, pinnedEntries } from './pinning'
+import { pinEntry, unpinEntry, reconcilePinnedEntries, pinnedEntries } from './pinning'
+import { canvasPlacements, canvasPoint, canvasHeight, setCanvasMode, moveCanvasEntry } from './canvas-layout'
+import { installPixelDrag } from './pixel-drag'
 import { installDesktopSelection } from './selection.js'
 import { installDesktopGridScroll } from './grid-scroll'
 import {
@@ -190,6 +192,7 @@ const mainElement = ref<HTMLElement>()
 const groupAdd = ref<HTMLElement>()
 const groupWrap = ref<HTMLElement>()
 const groupHeight = ref(0)
+const canvasTop = ref(260)
 let groupObserver: ResizeObserver | undefined
 // 原版按容器 offsetHeight 的整数像素切组，避免百分比保留小数造成位移差。
 watch(
@@ -239,6 +242,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => restoreRoot?.())
 const dragInstances = new Map<HTMLElement, GridDraggable>()
+const pixelDropRoots = new Set<HTMLElement>()
 /** 记录每个拖拽实例实际使用的落点根；布局切换时落点范围变化需要重建实例。 */
 const dragDropRoots = new Map<HTMLElement, HTMLElement>()
 let navDraggable: GridDraggable | undefined
@@ -249,6 +253,17 @@ let pendingFolder: DragResult['folderData']
 /** 视口变化时重新计算列数与格子尺寸，与参考实现同一套 resize 逻辑。 */
 function measure() {
   viewportWidth.value = window.innerWidth
+  // 两种模式都铺满主区，首次排布仍从搜索框下方开始。
+  const main = mainElement.value
+  if (main) {
+    const header = main.querySelector<HTMLElement>('#app-search-wrap')
+    const clock = main.querySelector<HTMLElement>('.app-date-box')
+    const bottom = Math.max(
+      ...[header, clock].filter((node) => node && node.offsetHeight).map((node) => node!.getBoundingClientRect().bottom),
+      main.getBoundingClientRect().top,
+    )
+    canvasTop.value = Math.max(0, bottom - main.getBoundingClientRect().top + window.innerHeight * 0.04)
+  }
 }
 
 let timer: ReturnType<typeof setInterval> | undefined, fontLink: HTMLLinkElement | undefined
@@ -342,7 +357,7 @@ const noWrap = computed(() => (local.value.baseConfig.icon as Record<string, Jso
 /** 不换行模式按每个分组的总跨度计算，复用原版圆整与最小 24px 算法。 */
 function gridFor(groupId: string) {
   const base = layoutMetrics.value
-  if (layoutMode.value === 'sparse' || !noWrap.value) return base
+  if (viewMode.value === 'widget' || !noWrap.value) return base
   // 不换行时固定项也必须共用网格尺寸，不能随各页图标数量缩放到不同位置。
   const hasPins = local.value.navConfig.some((group) => groupEntries(local.value, String(group.id)).some((entry) => entry.pinnedId))
   const spanFor = (id: string) => groupEntries(local.value, id).reduce((sum, item) => sum + entrySpan(item).cols, 0)
@@ -364,14 +379,10 @@ function gridStyle(groupId: string) {
     '--app-grid-width': grid.width + 'px',
     '--app-grid-template-columns': `repeat(${grid.columns}, ${grid.cell}px)`,
     '--app-grid-auto-rows': grid.cell + 'px',
-    ...(noWrap.value || layoutMode.value === 'sparse'
-      ? {
-          '--icon-size': grid.cell + 'px',
-          '--icon-radius': grid.radius + 'px',
-          '--icon-gap-x': grid.rowGap + 'px',
-          '--icon-gap-y': grid.gap + 'px',
-        }
-      : {}),
+    '--icon-size': grid.cell + 'px',
+    '--icon-radius': grid.radius + 'px',
+    '--icon-gap-x': grid.rowGap + 'px',
+    '--icon-gap-y': grid.gap + 'px',
     pointerEvents: 'auto' as const,
   }
 }
@@ -383,14 +394,38 @@ function mainItemStyle(entry: DesktopEntry, groupId: string) {
     gridArea: itemGridArea(entry, groupId),
     width: cols * grid.cell + (cols - 1) * grid.gap + 'px',
     height: span.rows * grid.cell + (span.rows - 1) * grid.rowGap + 'px',
+    ...(layoutMode.value === 'sparse'
+      ? {
+          position: 'absolute' as const,
+          gridArea: 'auto',
+          left: itemCanvasPoint(entry, groupId).x + 'px',
+          top: itemCanvasPoint(entry, groupId).y + 'px',
+        }
+      : {}),
   }
 }
 /** 固定层抵消固定时的滚动偏移，之后不读取页面 scrollTop，切页和滚动都不会移动。 */
 function pinnedItemStyle(entry: DesktopEntry) {
+  const fallback = itemCanvasPoint(entry, activeGroup.value)
+  const point = entry.pinnedPixel || {
+    x: Math.max(0, fallback.x - (entry.pinnedOffset?.x || 0)),
+    y: Math.max(0, fallback.y - (entry.pinnedOffset?.y || 0)),
+  }
   return {
     ...mainItemStyle(entry, activeGroup.value),
-    transform: `translate(${-Math.max(0, entry.pinnedOffset?.x || 0)}px, ${-Math.max(0, entry.pinnedOffset?.y || 0)}px)`,
+    position: 'absolute' as const,
+    gridArea: 'auto',
+    left: point.x + 'px',
+    top: point.y + 'px',
   }
+}
+/** 读取独立像素坐标；新条目沿用当前网格落点作为起点。 */
+function itemCanvasPoint(entry: DesktopEntry, groupId: string) {
+  if (layoutMode.value === 'sparse' && entry.freePosition) return entry.freePosition
+  const cell = placements(groupId).find(
+    (cell) => cell.entry.id === entry.id || (!!entry.pinnedId && cell.entry.pinnedId === entry.pinnedId),
+  )
+  return cell ? canvasPoint(cell, gridFor(groupId)) : { x: 0, y: canvasTop.value }
 }
 const iconConfig = computed(() => {
   const icon = (local.value.baseConfig.icon ?? {}) as Record<string, unknown>
@@ -677,6 +712,7 @@ onBeforeUnmount(() => {
 /** 卸载来源网格前取消指针会话，防止 Escape 留下克隆、自动滚动及全局拖动态。 */
 function cancelDrag() {
   cancelGridDrag()
+  pixelDrag?.cancel()
   navDragging = false
   clearTimeout(folderCloseTimer)
   folderCloseTimer = undefined
@@ -685,12 +721,14 @@ function cancelDrag() {
   folderHidden.value = false
 }
 const layoutMode = computed(() => ((local.value.baseConfig.icon as Record<string, Json>)?.autoSort === false ? 'sparse' : 'dense'))
-/** 自由布局使用整页网格，固定布局保持原有居中网格；列数相关计算统一走这里。 */
-const layoutMetrics = computed(() => (layoutMode.value === 'sparse' ? freeGridMetrics(local.value, viewportWidth.value) : metrics.value))
+/** 两种模式共用全屏画布度量，区别仅为网格吸附或逐像素移动。 */
+const layoutMetrics = computed(() => freeGridMetrics(local.value, viewportWidth.value))
 // 固定层和滚动占位共用一次排布结果，避免每个图标重复计算全页碰撞。
 const placementCache = computed(
   () =>
-    new Map(groups.value.map((group) => [group.id, desktopPlacements(local.value, group.id, gridFor(group.id).columns, layoutMode.value)])),
+    new Map(
+      groups.value.map((group) => [group.id, canvasPlacements(local.value, group.id, gridFor(group.id), metrics.value, canvasTop.value)]),
+    ),
 )
 /** 自由布局按当前列数恢复原版位置串；自动排序交给 CSS dense 网格。 */
 function placements(groupId: string) {
@@ -701,8 +739,7 @@ function itemGridArea(entry: DesktopEntry, groupId: string) {
   const cell = placements(groupId).find(
     (item) => item.entry.id === entry.id || (!!entry.pinnedId && item.entry.pinnedId === entry.pinnedId),
   )
-  const hasPins = groupEntries(local.value, groupId).some((item) => item.pinnedId)
-  if ((layoutMode.value === 'sparse' || hasPins) && cell) return `${cell.y} / ${cell.x} / span ${cell.h} / span ${cell.w}`
+  if (cell) return `${cell.y} / ${cell.x} / span ${cell.h} / span ${cell.w}`
   return `span ${entrySpan(entry).rows} / span ${Math.min(entrySpan(entry).cols, gridFor(groupId).columns)}`
 }
 /** 落下后等待引擎清理克隆节点，再交给 Vue 更新快照，防止两者同时操作 DOM。 */
@@ -713,7 +750,36 @@ function finishDrag(result: DragResult) {
   pendingFolder = undefined
   suppressOpenUntil = Date.now() + 350
   queueMicrotask(() => {
-    commit((desktop) => applyDrag(desktop, result, activeGroup.value, gridFor(activeGroup.value).columns, openFolder.value?.id))
+    commit((desktop) => {
+      // 首次拖动前保存整页初始坐标，碰撞后的其他条目不会跳回旧坐标系。
+      setCanvasMode(desktop, layoutMode.value === 'dense', layoutMetrics.value, placementCache.value)
+      applyDrag(desktop, result, activeGroup.value, gridFor(activeGroup.value).columns, openFolder.value?.id)
+      for (const cell of result.movedItems || []) {
+        const found = findEntry(desktop, cell.id)
+        if (found && !found.folderId && !found.node.pinnedId) found.node.gridPosition = found.node.pos
+      }
+      // 自由布局保留文件夹拖出能力：接收区负责跨容器转移，最终落点保存为像素。
+      if (layoutMode.value === 'sparse' && result.fromDraggableId === 'folder' && result.toDraggableId !== 'folder' && lastDragPoint) {
+        const found = findEntry(desktop, result.dragId)
+        const root = document.querySelector<HTMLElement>(`.app-grid[data-dragroot="${CSS.escape(activeGroup.value)}"]`)
+        if (found && !found.folderId && root) {
+          const grid = gridFor(activeGroup.value),
+            span = entrySpan(readEntry(found.node)!),
+            rect = root.getBoundingClientRect()
+          const size = {
+            width: span.cols * grid.cell + (span.cols - 1) * grid.gap,
+            height: span.rows * grid.cell + (span.rows - 1) * grid.rowGap,
+          }
+          moveCanvasEntry(
+            desktop,
+            result.dragId,
+            { x: lastDragPoint.x - rect.left - size.width / 2, y: lastDragPoint.y - rect.top - size.height / 2 },
+            { width: grid.width, height: Math.max(root.clientHeight, groupHeight.value) },
+            size,
+          )
+        }
+      }
+    })
     dragId.value = ''
     if (folderHidden.value) {
       openFolder.value = undefined
@@ -727,7 +793,7 @@ let lastDragPoint: { x: number; y: number } | undefined
  * 按指针最近的格子补一次落位，保证整页任意位置都能放下。
  */
 function sparseGapDrop(result: DragResult, root: HTMLElement, folder: boolean) {
-  if (folder || layoutMode.value !== 'sparse' || result.movedItems?.length) return
+  if (folder || layoutMode.value !== 'dense' || result.movedItems?.length) return
   if (result.willFolder || result.folderData || result.gridPlaced) return
   if (result.toDraggableId !== result.fromDraggableId || !lastDragPoint) return
   const found = findEntry(local.value, result.dragId)
@@ -761,21 +827,24 @@ function bindGrids() {
       instance.destroy()
       dragInstances.delete(root)
       dragDropRoots.delete(root)
+      pixelDropRoots.delete(root)
     }
   for (const root of roots) {
     const folder = root === folderGrid.value
+    const pixelTarget = !folder && layoutMode.value === 'sparse'
     const id = folder ? 'folder' : root.dataset.dragroot!
     const scroll = root.parentElement!
     // 自由布局把落点范围扩到整个主区，指针落在时钟、搜索或头部时也能放下；文件夹仍用自身滚动区。
-    const dropRoot = folder || layoutMode.value !== 'sparse' ? scroll : mainElement.value || scroll
+    // 每页使用自己的全屏滚动区；共用 main 会让最后一页覆盖前面页面的落点事件。
+    const dropRoot = scroll
     const existing = dragInstances.get(root)
     if (existing) {
-      if (dragDropRoots.get(root) !== dropRoot) {
+      if (dragDropRoots.get(root) !== dropRoot || pixelDropRoots.has(root) !== pixelTarget) {
         existing.destroy()
         dragInstances.delete(root)
         dragDropRoots.delete(root)
       } else {
-        existing.setLayout(folder ? 'dense' : layoutMode.value)
+        existing.setLayout(folder ? 'dense' : 'sparse')
         continue
       }
     }
@@ -784,8 +853,9 @@ function bindGrids() {
       root,
       scrollContainer: scroll,
       dropRoot,
-      selector: '.app-item',
-      layout: folder ? 'dense' : layoutMode.value,
+      // 像素模式桌面仅接收文件夹拖出，不启动网格源拖动。
+      selector: pixelTarget ? '.app-pixel-drop-source' : '.app-item',
+      layout: folder ? 'dense' : 'sparse',
       appendToBody: true,
       canFolder: (source, target) => canMergeDrag(local.value, source, target),
       isFolder: (itemId) => findEntry(local.value, itemId)?.node.type === 'folder',
@@ -822,7 +892,7 @@ function bindGrids() {
         const visibleRows = Math.ceil((scroll.scrollTop + scroll.clientHeight + grid.rowGap) / (grid.cell + grid.rowGap)) + 2
         event.setData({
           columns: grid.columns,
-          rows: folder || layoutMode.value !== 'sparse' ? store.getArea().y + 2 : Math.max(store.getArea().y + 2, visibleRows),
+          rows: folder ? store.getArea().y + 2 : Math.max(store.getArea().y + 2, visibleRows),
           cellWidth: grid.cell,
           cellHeight: grid.cell,
           gapX: grid.gap,
@@ -831,6 +901,21 @@ function bindGrids() {
         })
       })
       .on('dragend', (event) => {
+        // 像素布局拖出文件夹可直接释放，不依赖悬停一秒后弹层消失。
+        if (folder && layoutMode.value === 'sparse' && lastDragPoint) {
+          const panel = folderGrid.value?.closest('.icon-folder-dialog')?.getBoundingClientRect()
+          if (
+            panel &&
+            (lastDragPoint.x < panel.left || lastDragPoint.x > panel.right || lastDragPoint.y < panel.top || lastDragPoint.y > panel.bottom)
+          ) {
+            event.toDraggableId = activeGroup.value
+            event.toIndex = groupEntries(local.value, activeGroup.value).length
+            event.willFolder = false
+            event.folderData = undefined
+            event.movedItems = []
+            folderHidden.value = true
+          }
+        }
         sparseGapDrop(event, root, folder)
         finishDrag(event)
       })
@@ -861,6 +946,8 @@ function bindGrids() {
       })
     dragInstances.set(root, instance)
     dragDropRoots.set(root, dropRoot)
+    if (pixelTarget) pixelDropRoots.add(root)
+    else pixelDropRoots.delete(root)
   }
 }
 let folderCloseTimer: ReturnType<typeof setTimeout> | undefined
@@ -868,7 +955,41 @@ watch([() => groups.value.map((group) => group.id).join('|'), openFolder, layout
   flush: 'post',
 })
 onMounted(bindGrids)
+let pixelDrag: ReturnType<typeof installPixelDrag> | undefined
+onMounted(() => {
+  measure()
+  if (!mainElement.value) return
+  pixelDrag = installPixelDrag({
+    root: mainElement.value,
+    enabled: () => layoutMode.value === 'sparse' && viewMode.value === 'widget' && !props.blocked,
+    active: () => activeGroup.value,
+    start: (id) => {
+      const entry = groupEntries(local.value, activeGroup.value).find((entry) => entry.id === id)
+      const scroll = document.getElementById('app-grid_' + activeGroup.value)
+      if (!entry || entry.pinnedId || !scroll) return
+      const grid = gridFor(activeGroup.value),
+        span = entrySpan(entry)
+      return {
+        point: itemCanvasPoint(entry, activeGroup.value),
+        canvas: { width: grid.width, height: Math.max(scroll.clientHeight, scroll.scrollHeight) },
+        size: {
+          width: Math.min(span.cols, grid.columns) * grid.cell + (Math.min(span.cols, grid.columns) - 1) * grid.gap,
+          height: span.rows * grid.cell + (span.rows - 1) * grid.rowGap,
+        },
+      }
+    },
+    save: (id, point, canvas, size) => commit((desktop) => moveCanvasEntry(desktop, id, point, canvas, size)),
+    state: (id, moved) => {
+      dragId.value = id
+      if (id) menu.value = undefined
+      if (moved) suppressOpenUntil = Date.now() + 350
+    },
+  })
+})
+watch([activeGroup, layoutMode, viewMode, () => props.blocked], () => pixelDrag?.cancel())
+watch([() => local.value.baseConfig.time, () => local.value.baseConfig.search], () => nextTick(measure))
 onBeforeUnmount(() => {
+  pixelDrag?.dispose()
   cancelDrag()
   navDraggable?.destroy()
   for (const instance of dragInstances.values()) instance.destroy()
@@ -989,7 +1110,15 @@ function resizeEntry(axis: 'cols' | 'rows', value: number) {
   const capacity = { cols: menuSize.value.maxCols, rows: menuSize.value.maxRows }
   let resized = false
   commit((desktop) => {
-    resized = resizeDesktopEntry(desktop, state.entry.id, size, capacity, gridFor(activeGroup.value).columns, layoutMode.value)
+    setCanvasMode(desktop, layoutMode.value === 'dense', layoutMetrics.value, placementCache.value)
+    resized = resizeDesktopEntry(
+      desktop,
+      state.entry.id,
+      size,
+      capacity,
+      gridFor(activeGroup.value).columns,
+      layoutMode.value === 'dense' ? 'sparse' : 'dense',
+    )
   })
   if (!resized && state.entry.pinnedId) showDesktopMessage('此尺寸超出固定位置可用空间，请先取消固定', 'warning')
   const updated = findEntry(local.value, state.entry.id)
@@ -1466,7 +1595,8 @@ function onMenuSelect(key: string) {
   if (key === 'remove-add' && state.kind === 'blank' && state.addId) return removeById(state.addId)
   if (key === 'toggle-layout') {
     menu.value = undefined
-    commit((desktop) => setAutoSort(desktop, layoutMode.value === 'sparse', (id) => gridFor(id).columns))
+    cancelDrag()
+    commit((desktop) => setCanvasMode(desktop, layoutMode.value === 'sparse', layoutMetrics.value, placementCache.value))
     showDesktopMessage(layoutMode.value === 'sparse' ? '已切换为自由布局' : '已切换为固定布局', 'success')
     return
   }
@@ -1485,14 +1615,24 @@ function onMenuSelect(key: string) {
     )
     if (!cell) return
     const scroll = document.getElementById('app-grid_' + activeGroup.value)
+    const point = itemCanvasPoint(state.entry, activeGroup.value)
     let changed = false
     commit((desktop) => {
+      setCanvasMode(desktop, layoutMode.value === 'dense', layoutMetrics.value, placementCache.value)
       changed = state.entry.pinnedId
         ? unpinEntry(desktop, state.entry.id)
-        : pinEntry(desktop, state.entry.id, gridFor(activeGroup.value).columns, cell.x, cell.y, {
-            x: scroll?.scrollLeft || 0,
-            y: scroll?.scrollTop || 0,
-          })
+        : pinEntry(
+            desktop,
+            state.entry.id,
+            gridFor(activeGroup.value).columns,
+            cell.x,
+            cell.y,
+            {
+              x: scroll?.scrollLeft || 0,
+              y: scroll?.scrollTop || 0,
+            },
+            { x: point.x - (scroll?.scrollLeft || 0), y: point.y - (scroll?.scrollTop || 0) },
+          )
     })
     if (!changed) showDesktopMessage('无法固定：请检查其他页面是否已达到 200 项上限', 'warning')
     return
@@ -1792,7 +1932,8 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
     :inert="blocked || undefined"
     class="app-main relative h-full flex flex-col"
     :class="{
-      'is-sparse-layout': viewMode === 'widget' && layoutMode === 'sparse',
+      'is-canvas-layout': viewMode === 'widget',
+      'is-pixel-layout': viewMode === 'widget' && layoutMode === 'sparse',
       'is-sidebar-right': appearance.placement === 'right',
     }"
     data-xtab-main
@@ -2018,7 +2159,14 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
               :class="{ 'xtab-no-wrap': noWrap }"
               :style="gridStyle(group.id)"
             >
-              <main class="app-grid" :data-layout="layoutMode" :data-dragroot="group.id">
+              <main
+                class="app-grid"
+                :data-layout="layoutMode === 'sparse' ? 'pixel' : 'sparse'"
+                :data-dragroot="group.id"
+                :style="{
+                  minHeight: Math.max(groupHeight, canvasHeight(placements(group.id), gridFor(group.id), layoutMode === 'sparse')) + 'px',
+                }"
+              >
                 <template v-for="entry in group.id === activeGroup || dragId ? groupEntries(local, group.id) : []" :key="entry.id">
                   <!-- 占位保留拖动下标与页面布局；实际固定条目只在外部显示层渲染一次。 -->
                   <section

@@ -42,5 +42,13 @@ function middleOpen(event: MouseEvent) {
       <DesktopIcon class="w-full" :entry="entry" :cell="cell" @open="(child, event) => emit('open', child, event)" />
     </div>
     <p class="app-item-title d-elip" :data-xtab-folder="tag === 'li' ? '' : undefined">{{ entry.name }}</p>
+    <!-- iframe 内部保留组件交互，顶层移动手柄提供两种布局共同的拖动入口。 -->
+    <span
+      v-if="entry.type === 'component' && !entry.pinnedId && tag !== 'li'"
+      class="desktop-move-handle"
+      title="拖动组件"
+      aria-label="拖动组件"
+      >✥</span
+    >
   </component>
 </template>

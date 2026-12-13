@@ -37,7 +37,15 @@ export function pinnedEntries(desktop: Desktop): DesktopEntry[] {
 }
 
 /** 固定当前实际网格位置；满员页面提前拒绝，不能留下部分复制结果。 */
-export function pinEntry(desktop: Desktop, id: string, columns: number, x: number, y: number, offset = { x: 0, y: 0 }): boolean {
+export function pinEntry(
+  desktop: Desktop,
+  id: string,
+  columns: number,
+  x: number,
+  y: number,
+  offset = { x: 0, y: 0 },
+  pixel?: { x: number; y: number },
+): boolean {
   const found = findEntry(desktop, id)
   if (!found || found.folderId || found.node.type === 'folder' || found.node.pinnedId || found.node.url === 'xtab://add') return false
   if (![columns, x, y].every((value) => Number.isInteger(value) && value > 0)) return false
@@ -51,6 +59,8 @@ export function pinEntry(desktop: Desktop, id: string, columns: number, x: numbe
   found.node.pinnedPosition = found.node.pos
   // 网格坐标仍用于占位，固定时的滚动偏移用于独立显示层保持当前屏幕位置。
   found.node.pinnedOffset = { x: Math.max(0, offset.x), y: Math.max(0, offset.y) }
+  // 全屏画布固定屏幕像素点，切换网格/像素布局仍保持同一位置。
+  if (pixel) found.node.pinnedPixel = { x: Math.max(0, pixel.x), y: Math.max(0, pixel.y) }
   for (const group of desktop.navConfig) {
     if (group.id === found.groupId) continue
     if (!Array.isArray(group.children)) group.children = []
@@ -66,10 +76,12 @@ export function unpinEntry(desktop: Desktop, id: string): boolean {
   for (const node of nodes(desktop)) {
     if (node.pinnedId !== key) continue
     node.pos = node.pinnedPosition || node.pos || ''
+    if (node.pinnedPixel) node.freePosition = copy(node.pinnedPixel as Node)
     delete node.pinnedId
     delete node.pinnedSourceId
     delete node.pinnedPosition
     delete node.pinnedOffset
+    delete node.pinnedPixel
   }
   return true
 }

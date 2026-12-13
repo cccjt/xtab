@@ -18,6 +18,10 @@ export interface DesktopEntry {
   size: string
   /** 原版位置串，按列数分组：`列数:x,y;...`，坐标从 1 开始。 */
   pos: string
+  /** 整页网格与自由像素坐标分别保存，切换模式不互相覆盖。 */
+  gridPosition?: string
+  freePosition?: { x: number; y: number }
+  pinnedPixel?: { x: number; y: number }
   /** 跨页固定关联标识；各页面条目 ID 仍保持独立。 */
   pinnedId?: string
   /** 固定时的滚动偏移，显示层脱离页面滚动后抵消网格原位置。 */
@@ -120,6 +124,16 @@ export function readEntry(value: Json, nested = false): DesktopEntry | null {
     template: textOf(config.builtinTemplate),
     size: textOf(item.size),
     pos: textOf(item.pinnedId ? item.pinnedPosition || item.pos : item.pos),
+    ...(textOf(item.gridPosition) ? { gridPosition: textOf(item.gridPosition) } : {}),
+    ...(['freePosition', 'pinnedPixel'] as const).reduce(
+      (result, key) => {
+        const point = objectOf(item[key])
+        if (typeof point.x === 'number' && Number.isFinite(point.x) && typeof point.y === 'number' && Number.isFinite(point.y))
+          result[key] = { x: Math.max(0, point.x), y: Math.max(0, point.y) }
+        return result
+      },
+      {} as Pick<DesktopEntry, 'freePosition' | 'pinnedPixel'>,
+    ),
     ...(textOf(item.pinnedId) ? { pinnedId: textOf(item.pinnedId) } : {}),
     ...(textOf(item.pinnedId)
       ? { pinnedOffset: { x: numberOf(objectOf(item.pinnedOffset).x, 0), y: numberOf(objectOf(item.pinnedOffset).y, 0) } }

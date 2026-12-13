@@ -606,52 +606,85 @@
   pointer-events: none;
 }
 
-/* 自由布局：网格铺满整个主区，时钟、搜索和头部浮在网格上方，空白处点击仍落到图标层。 */
-.app-main.is-sparse-layout .app-icon-grid-wrap[data-xtab-grid] {
+/* 两种布局共用全屏画布；时钟和搜索独立浮在上方，不占用拖动坐标。 */
+.app-main.is-canvas-layout .app-icon-grid-wrap[data-xtab-grid] {
   position: absolute;
   inset: 0;
   z-index: 0;
 }
 
-.app-main.is-sparse-layout .app-icon-grid[data-xtab-grid] {
+.app-main.is-canvas-layout .app-icon-grid[data-xtab-grid] {
   max-width: none;
   padding: 0 0 0 var(--sidebar-width, 45px);
 }
 
-.app-main.is-sparse-layout.is-sidebar-right .app-icon-grid[data-xtab-grid] {
+.app-main.is-canvas-layout.is-sidebar-right .app-icon-grid[data-xtab-grid] {
   padding: 0 var(--sidebar-width, 45px) 0 0;
 }
 
-.app-main.is-sparse-layout .app-grid {
+.app-main.is-canvas-layout .app-grid {
+  position: relative;
   margin-left: 0;
   margin-right: 0;
   padding-top: 0;
   min-height: 100%;
 }
 
-.app-main.is-sparse-layout .app-header[data-xtab-header] {
+/* 像素条目不参与 CSS 网格排布；拖动中禁用 iframe 命中，保证指针会话连续。 */
+.is-pixel-layout .app-grid > .app-item {
+  touch-action: none !important;
+}
+.app-main.is-pixel-dragging iframe {
+  pointer-events: none;
+}
+.app-item.is-pixel-dragging {
+  z-index: 5;
+  transition: none !important;
+  cursor: grabbing;
+}
+.desktop-move-handle {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 4;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: #0008;
+  color: #fff;
+  text-align: center;
+  line-height: 24px;
+  cursor: grab;
+  opacity: 0;
+  touch-action: none;
+}
+.app-item:hover .desktop-move-handle {
+  opacity: 1;
+}
+
+.app-main.is-canvas-layout .app-header[data-xtab-header] {
   pointer-events: none;
 }
 
-.app-main.is-sparse-layout .app-date-box[data-xtab-clock],
-.app-main.is-sparse-layout #app-search-wrap[data-xtab-search] {
+.app-main.is-canvas-layout .app-date-box[data-xtab-clock],
+.app-main.is-canvas-layout #app-search-wrap[data-xtab-search] {
   position: relative;
   z-index: 2;
   pointer-events: none;
 }
 
 /* 只让日期文字和搜索框本身接收点击，其余空白区域交给下方图标层。 */
-.app-main.is-sparse-layout .app-date-box .app-time[data-xtab-clock] {
+.app-main.is-canvas-layout .app-date-box .app-time[data-xtab-clock] {
   pointer-events: none;
 }
 
-.app-main.is-sparse-layout .app-date-box .app-date[data-xtab-clock] {
+.app-main.is-canvas-layout .app-date-box .app-date[data-xtab-clock] {
   display: inline-block;
   pointer-events: auto;
   cursor: pointer;
 }
 
-.app-main.is-sparse-layout #app-search-wrap .app-search-box[data-xtab-search] {
+.app-main.is-canvas-layout #app-search-wrap .app-search-box[data-xtab-search] {
   pointer-events: auto;
 }
 

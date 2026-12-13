@@ -40,6 +40,8 @@ export function writePosition(node: Record<string, Json>, columns: number, x: nu
   const saved = typeof node.pos === 'string' ? node.pos.split(';').filter((value) => value && !value.trim().startsWith(columns + ':')) : []
   saved.push(`${columns}:${x},${y}`)
   node.pos = saved.join(';')
+  // 已迁入整页画布的条目同时更新网格坐标，自由像素坐标保持独立。
+  if (typeof node.gridPosition === 'string') node.gridPosition = node.pos
 }
 
 /** 接收原版引擎结果；快照层只处理数据移动，不重新计算指针意图。 */
@@ -66,6 +68,8 @@ export function applyDrag(desktop: Desktop, result: DragResult, activeGroup: str
         size: '1x1',
         children: [target.node, source.node],
         ...(position ? { pos: position } : {}),
+        ...(target.node.gridPosition ? { gridPosition: target.node.gridPosition } : {}),
+        ...(target.node.freePosition ? { freePosition: target.node.freePosition } : {}),
       })
     }
     return
