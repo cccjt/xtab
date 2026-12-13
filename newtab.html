@@ -1,11 +1,139 @@
 <!doctype html>
-<html lang="zh-CN"
-  ><head
-    ><meta charset="UTF-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><meta
-      name="color-scheme"
-      content="dark light"
-    /><link rel="icon" href="/icons/icon128.png" /><title>xTab · 新标签页</title></head
-  ><body
-    ><div id="app" class="native-host"></div
-    ><script type="module" src="/src/main.ts"></script></body
-></html>
+<html lang="zh-CN" class="xtab-starting">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="/icons/icon128.png" />
+    <title>xTab · 新标签页</title>
+    <!-- 首屏样式内联，早于模块和外部 CSS 生效，避免刷新时先露出空白页。 -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #171d28;
+      }
+      #app {
+        opacity: 1;
+        transition: opacity 280ms ease;
+      }
+      .xtab-starting #app {
+        opacity: 0;
+        pointer-events: none;
+      }
+      #xtab-startup {
+        position: fixed;
+        inset: 0;
+        z-index: 19998;
+        overflow: hidden;
+        background: #171d28;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 280ms ease;
+      }
+      .xtab-starting #xtab-startup {
+        opacity: 1;
+        pointer-events: auto;
+      }
+      .xtab-skeleton {
+        position: absolute;
+        inset: 0;
+        animation: xtab-skeleton-enter 180ms ease both;
+      }
+      .xtab-skeleton i {
+        display: block;
+        background: #ffffff0d;
+        border-radius: 14px;
+      }
+      .xtab-skeleton-sidebar {
+        position: absolute;
+        left: 16px;
+        top: 50%;
+        transform: translateY(-50%);
+        display: grid;
+        gap: 24px;
+      }
+      .xtab-skeleton-sidebar i {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+      }
+      .xtab-skeleton-main {
+        width: min(680px, 76vw);
+        margin: 16vh auto 0;
+      }
+      .xtab-skeleton .xtab-skeleton-clock {
+        width: 180px;
+        height: 60px;
+        margin: 0 auto 16px;
+      }
+      .xtab-skeleton .xtab-skeleton-date {
+        width: 116px;
+        height: 12px;
+        margin: 0 auto 40px;
+        border-radius: 6px;
+      }
+      .xtab-skeleton .xtab-skeleton-search {
+        height: 48px;
+        border-radius: 24px;
+        margin-bottom: 42px;
+      }
+      .xtab-skeleton-grid {
+        display: grid;
+        grid-template-columns: repeat(6, 1fr);
+        gap: 26px 30px;
+      }
+      .xtab-skeleton-grid i {
+        width: 56px;
+        height: 56px;
+        margin: auto;
+      }
+      @keyframes xtab-skeleton-enter {
+        from {
+          opacity: 0;
+        }
+        to {
+          opacity: 1;
+        }
+      }
+      @media (max-width: 600px) {
+        .xtab-skeleton-sidebar {
+          display: none;
+        }
+        .xtab-skeleton-grid {
+          grid-template-columns: repeat(4, 1fr);
+          gap: 20px;
+        }
+        .xtab-skeleton-grid i {
+          width: 44px;
+          height: 44px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #app,
+        #xtab-startup {
+          transition: none;
+        }
+        .xtab-skeleton {
+          animation: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- 放在 Vue 根节点外，挂载时保留首屏骨架，直到桌面准备完成。 -->
+    <div id="xtab-startup" role="status" aria-label="正在加载桌面">
+      <div class="xtab-skeleton" aria-hidden="true">
+        <div class="xtab-skeleton-sidebar"><i></i><i></i><i></i><i></i></div>
+        <div class="xtab-skeleton-main">
+          <i class="xtab-skeleton-clock"></i>
+          <i class="xtab-skeleton-date"></i>
+          <i class="xtab-skeleton-search"></i>
+          <div class="xtab-skeleton-grid"> <i></i><i></i><i></i><i></i><i></i><i></i> <i></i><i></i><i></i><i></i><i></i><i></i> </div>
+        </div>
+      </div>
+    </div>
+    <div id="app" class="native-host"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -152,6 +152,8 @@ async function renderWallpaper(onlyIfChanged = false) {
     })
   } finally {
     if (current === generation) {
+      // 与原有挂载 ready 区分：媒体已应用或失败回退后才允许首屏淡出。
+      window.dispatchEvent(new Event('xtab-wallpaper-settled'))
       pending = undefined
       background?.classList.remove('change')
       if (refreshAfterPending) {

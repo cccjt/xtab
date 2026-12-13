@@ -100,6 +100,8 @@ function initialize() {
     else if (location.hash === '#plugins') ownShell.value?.openComponents()
     else if (location.hash === '#history') panel.value = 'history'
     reopenAccount = false
+    // 首次本地初始化完成后交给静态骨架协调淡入，后续重载不重复展示。
+    window.dispatchEvent(new Event('xtab-desktop-ready'))
   })
   void request({ type: 'load', startup: true })
     .then(() => refresh())
@@ -606,7 +608,7 @@ function startRefreshPolling(): () => void {
     document.removeEventListener('visibilitychange', visible)
   }
 }
-// 立即用本地缓存启动真实桌面，不绘制过渡页；联网仍由真实桌面首帧通知触发。
+// 立即用本地缓存启动真实桌面，静态骨架覆盖异步读取和壁纸首帧间的空档。
 onMounted(async () => {
   window.addEventListener('keydown', keyboard)
   window.addEventListener('keydown', guardBusyInput, true)
@@ -638,6 +640,8 @@ onMounted(async () => {
     stopPolling = startRefreshPolling()
   } catch (e) {
     error.value = (e as Error).message
+    // 初始化失败仍退出首屏遮罩，保证错误及重试入口可见。
+    window.dispatchEvent(new Event('xtab-startup-error'))
   }
 })
 onBeforeUnmount(() => {
