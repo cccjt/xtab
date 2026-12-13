@@ -1,4 +1,4 @@
-import { CLIENT_HEADER, clientChannel } from './client-channel'
+import { CLIENT_HEADER, VERSION_HEADER, clientChannel, clientVersion } from './client-channel'
 export interface Profile {
   userId: string
   nickname?: string
@@ -23,6 +23,12 @@ export class ApiError extends Error {
 function businessPath(path: string): void {
   if (!/^\/(?:app|xtab)\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(path)) throw new ApiError('接口路径无效', 400)
 }
+/** 只有 xTab 自有接口携带客户端版本；/app/** 等其他业务接口不增加请求头。 */
+function clientHeaders(path: string): Record<string, string> {
+  const headers: Record<string, string> = { [CLIENT_HEADER]: clientChannel() }
+  if (path.startsWith('/xtab/')) headers[VERSION_HEADER] = clientVersion()
+  return headers
+}
 /** 只向固定自有后端请求；超时或业务失败均不可当作同步成功。 */
 export async function api<T>(
   path: string,
@@ -37,7 +43,7 @@ export async function api<T>(
     method: body === undefined ? 'GET' : 'POST',
     headers: {
       'Content-Type': 'application/json',
-      [CLIENT_HEADER]: clientChannel(),
+      ...clientHeaders(path),
       ...(options?.headers || {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
@@ -62,7 +68,7 @@ export async function apiBinary(
   const response = await fetch(ORIGIN + path + (query ? '?' + new URLSearchParams(query).toString() : ''), {
     method: 'GET',
     headers: {
-      [CLIENT_HEADER]: clientChannel(),
+      ...clientHeaders(path),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     signal: AbortSignal.timeout(options?.timeout ?? 60000),
@@ -82,7 +88,7 @@ export async function apiForm<T>(path: string, token: string, form: FormData, op
   const response = await fetch(ORIGIN + path, {
     method: 'POST',
     headers: {
-      [CLIENT_HEADER]: clientChannel(),
+      ...clientHeaders(path),
       Authorization: `Bearer ${token}`,
     },
     body: form,

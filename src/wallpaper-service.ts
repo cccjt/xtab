@@ -1,5 +1,5 @@
 import { api, ApiError } from './auth'
-import { CLIENT_HEADER, clientChannel } from './client-channel'
+import { CLIENT_HEADER, VERSION_HEADER, clientChannel, clientVersion } from './client-channel'
 import { createWallpaperProof } from './client-proof'
 import { picsumList } from './picsum'
 import { readStore } from './storage'
@@ -200,7 +200,7 @@ export async function uploadWallpaper(file: File): Promise<{ id: string; url: st
   form.append('file', file, file.name || 'wallpaper')
   const response = await fetch(ORIGIN + '/xtab/wallpapers/upload', {
     method: 'POST',
-    headers: { Authorization: `Bearer ${session.token}`, [CLIENT_HEADER]: clientChannel() },
+    headers: { Authorization: `Bearer ${session.token}`, [CLIENT_HEADER]: clientChannel(), [VERSION_HEADER]: clientVersion() },
     body: form,
     credentials: 'omit',
     redirect: 'error',
@@ -236,7 +236,7 @@ export async function uploadOfficialWallpaper(
   if (cover instanceof File && cover.size > 0) form.append('cover', cover, cover.name || 'cover.jpg')
   const response = await fetch(ORIGIN + '/xtab/wallpapers/official/upload', {
     method: 'POST',
-    headers: { Authorization: `Bearer ${session.token}`, [CLIENT_HEADER]: clientChannel() },
+    headers: { Authorization: `Bearer ${session.token}`, [CLIENT_HEADER]: clientChannel(), [VERSION_HEADER]: clientVersion() },
     body: form,
     credentials: 'omit',
     redirect: 'error',

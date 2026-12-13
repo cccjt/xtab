@@ -1,14 +1,9 @@
-import { version } from '../package.json'
+import { clientVersion } from './client-channel'
 
 // 此 key 随公开客户端分发，仅用于协议完整性；绝不复用服务端私有媒体签名密钥。
 const PROTOCOL_KEY = 'qGxM4ZzIUjSrwizVsejg3McD2oxCoYB2TbKEQUn/r6U='
 const AAD = 'xtab:wallpaper-ticket:v1:POST:/xtab/wallpapers/official/ticket'
 let key: Promise<CryptoKey> | undefined
-
-/** 扩展读取实际安装清单版本，网页版使用构建版本，避免包版本与清单暂未同步时误报。 */
-function clientVersion(): string {
-  return globalThis.chrome?.runtime?.getManifest?.().version || version
-}
 
 /** 编码小型凭证，不产生 URL 中需要转义的字符或填充符。 */
 function base64url(bytes: Uint8Array): string {

@@ -1,4 +1,5 @@
 import { ApiError, avatarOf, type Session } from './auth'
+import { VERSION_HEADER, clientVersion } from './client-channel'
 import { readStore, writeStore, removeStore } from './storage'
 
 const ORIGIN = 'https://api.ycwlsoft.com'
@@ -58,7 +59,11 @@ function validate(value: BrowserSessionState): BrowserSessionState {
 /** 扩展每次从当前 Cookie 容器取凭证，绝不使用本地备份中的标识作为认证凭据。 */
 async function call(action: 'status' | 'bind' | 'logout', body: object = {}, token?: string): Promise<BrowserSessionState> {
   const extension = !!globalThis.chrome?.runtime?.id
-  const headers: Record<string, string> = { 'Content-Type': 'application/json', 'X-XTab-Browser-Request': '1' }
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'X-XTab-Browser-Request': '1',
+    [VERSION_HEADER]: clientVersion(),
+  }
   if (token) headers.Authorization = `Bearer ${token}`
   if (extension) {
     if (!chrome.cookies) throw Error('请更新扩展并允许 Cookie 权限，以同步本浏览器登录状态')

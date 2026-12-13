@@ -1,5 +1,15 @@
+import { version } from '../package.json'
+
 /** 服务端据此区分网页版与各浏览器扩展；只用于展示与兼容性判断，不参与鉴权。 */
 export const CLIENT_HEADER = 'X-XTab-Client'
+
+/** 客户端版本请求头：只随 /xtab/** 接口发送，/app/** 等共用接口保持原样。 */
+export const VERSION_HEADER = 'X-XTab-Version'
+
+/** 扩展优先读取实际安装清单版本，网页版回退到构建版本，避免两端暂不同步时误报。 */
+export function clientVersion(): string {
+  return globalThis.chrome?.runtime?.getManifest?.().version || version
+}
 
 /** 浏览器标识按 UA 中的稳定标记识别，未知浏览器归入 other。 */
 function browserName(userAgent: string, brave: boolean): string {

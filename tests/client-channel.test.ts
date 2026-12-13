@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { CLIENT_HEADER, detectClientChannel, clientChannel } from '../src/client-channel'
+import { describe, it, expect, vi } from 'vitest'
+import { CLIENT_HEADER, VERSION_HEADER, detectClientChannel, clientChannel, clientVersion } from '../src/client-channel'
 
 describe('客户端渠道标识', () => {
   it('请求头名称固定，网页版不带浏览器后缀', () => {
@@ -27,5 +27,15 @@ describe('客户端渠道标识', () => {
   })
   it('运行环境没有扩展运行时即视为网页版', () => {
     expect(['web', 'ext-other']).toContain(clientChannel())
+  })
+  it('xTab 接口版本头名称固定，扩展优先读取实际清单版本', () => {
+    expect(VERSION_HEADER).toBe('X-XTab-Version')
+    expect(clientVersion()).toMatch(/^\d+\.\d+\.\d+$/)
+    vi.stubGlobal('chrome', { runtime: { getManifest: () => ({ version: '0.1.2' }) } })
+    try {
+      expect(clientVersion()).toBe('0.1.2')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

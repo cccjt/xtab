@@ -10,7 +10,25 @@ it('关闭提交只为小请求启用 keepalive，普通同步不受影响', asy
     await api('/xtab/desktop', 'test-only')
     const calls = fetchMock.mock.calls as unknown as [string, RequestInit][]
     expect(calls.map((call) => call[1].keepalive)).toEqual([true, false, false])
-    expect(calls[0][1].headers).toMatchObject({ Authorization: 'Bearer test-only', 'X-XTab-Client': 'web' })
+    expect(calls[0][1].headers).toMatchObject({
+      Authorization: 'Bearer test-only',
+      'X-XTab-Client': 'web',
+      'X-XTab-Version': expect.stringMatching(/^\d+\.\d+\.\d+$/),
+    })
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+// 版本头只属于 xTab 接口；共用账号接口不因客户端升级而增加字段。
+it('只有 xTab 接口携带客户端版本头', async () => {
+  const fetchMock = vi.fn(async () => new Response(JSON.stringify({ code: 200, data: {} })))
+  vi.stubGlobal('fetch', fetchMock)
+  try {
+    await api('/xtab/desktop', 'test-only')
+    await api('/app/auth/initialize', undefined, {})
+    const calls = fetchMock.mock.calls as unknown as [string, RequestInit][]
+    expect(calls[0][1].headers).toHaveProperty('X-XTab-Version')
+    expect(calls[1][1].headers).not.toHaveProperty('X-XTab-Version')
   } finally {
     vi.unstubAllGlobals()
   }

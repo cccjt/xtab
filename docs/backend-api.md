@@ -24,6 +24,9 @@
 
   服务端应把未知或缺失的值视为 `unknown`，不能据此拒绝请求。浏览器跨域部署时，预检响应需要允许该请求头（本项目 Spring 配置已用 `allowedHeaders("*")` 反射请求头）。
 
+- 所有 `/xtab/**` 请求额外携带 `X-XTab-Version: <三段版本>`（当前为 `0.1.2`），供服务端做兼容性判断与联调核对；该值同样不参与鉴权，缺失或格式非法时按 `unknown` 处理，不能拒绝请求。`/app/**` 等其他共用接口**不发送**此请求头，服务端也不应据此改变这些接口的行为。
+- 版本头只接受 `0` 或非零开头的三段十进制数字（如 `0.1.2`、`10.0.0`），每段最多 5 位；服务端只在 `/xtab/**` 内解析，`/xtab/init` 与 `/xtab/config` 会回显归一化后的 `clientVersion`。
+
 ## 官方壁纸版本凭证（待前后端配套发布）
 
 `POST /xtab/wallpapers/official/ticket` 请求改为 `{proof:string}`。不再接受只有 `fingerprint` 的旧领票请求；已签发且未过期的票据仍可使用。响应仍是 `{ticket:string,expires:number}`，后续列表和续签携带 `X-Xtab-Ticket`，媒体继续使用短期签名 URL。
@@ -32,7 +35,7 @@
 - AAD 为 UTF-8 `xtab:wallpaper-ticket:v1:POST:/xtab/wallpapers/official/ticket`。
 - 明文 JSON：`{version,timestamp,nonce,fingerprint}`。扩展版本来自实际安装 manifest，网页版来自构建 package；时间戳为 Unix 整数秒，nonce 为每次重新生成的 32 位小写十六进制随机数，fingerprint 为本机持久的同格式随机标识。
 - 服务端接受前后 120 秒时差；Redis 原子占用 nonce，241 秒后清理；按 fingerprint 每 60 秒最多 20 次。Redis 不可用返回 503，不能放弃重放检查。此限流不构成强防刷能力。
-- 默认最低兼容版本 `1.1.0`，采用数值比较，后续版本无需逐次登记。`xtab.client-proof.minimum-version` 可提高最低版本；`xtab.client-proof.key` 可覆盖 Base64 编码的 32 字节协议 key，必须与客户端同步更新。
+- 默认最低兼容版本 `0.1.2`，采用数值比较，后续版本无需逐次登记。`xtab.client-proof.minimum-version` 可提高最低版本；`xtab.client-proof.key` 可覆盖 Base64 编码的 32 字节协议 key，必须与客户端同步更新。
 - 401 表示无证明、格式/认证失败、过期或重放，426 表示版本过低，429 表示过频，503 表示校验设施不可用。不发送明文凭证降级请求。
 
 协议 key 随公开客户端分发，可被提取，不能证明官方插件身份。它与仅保存在后端的壁纸 HMAC 签名 key 完全独立，不能用于登录或管理员操作。CORS 是单独的浏览器接入规则，扩展安装 ID 不参与上述凭证或媒体签名计算。
@@ -45,12 +48,14 @@
 
 | 方法与路径 | 请求 | 响应 data |
 | --- | --- | --- |
-| `GET /xtab/config` | 无参数，不需要登录 | `{version:string,desktop:Desktop,catalog:CatalogItem[],wallhaven:object,client:string}` |
+| `GET /xtab/init` | 无参数，不需要登录 | `{mediaVersion:string,wallpaperVersion:string,clientVersion:string}` |
+| `GET /xtab/config` | 无参数，不需要登录 | `{version:string,desktop:Desktop,catalog:CatalogItem[],wallhaven:object,client:string,clientVersion:string}` |
 | `GET /xtab/catalog` | 无参数，不需要登录 | `{version:string,catalog:CatalogItem[],wallhaven:object}` |
 
 本机配置已有内容时，如缺组件资料缓存，只调用 `/catalog`，不读取默认桌面。本机配置仍是未编辑骨架、或用户显式恢复默认布局/重置图标时，才按需调用 `/config`；成功前保留当前配置。
 
 - `client`：服务端回显从 `X-XTab-Client` 解析出的客户端渠道（如 `web`、`ext-chrome`），便于核对联调结果；客户端不使用该字段，也不因此缓存不同配置。
+- `clientVersion`：服务端回显从 `X-XTab-Version` 归一化出的客户端版本，非法或缺失为 `unknown`；客户端不使用该字段，也不因此缓存不同配置。
 
 - `desktop`：完整 v2 默认桌面，用于首次启动、恢复默认布局和重置图标，结构与下方桌面接口一致，按同一套规则校验。管理员（环境账号）登录 xTab 后保存的桌面优先作为该值，只保留外观与分组，便签、待办、天气城市等个人内容和本机壁纸地址会被剔除；管理员尚未保存时使用服务端内置或挂载目录中的默认文件。
 - `catalog`：组件库目录，每项为 `{id,component,name,description,category,size,kind}`；`size` 形如 `2x2`，`id` 对应客户端内置的实现源码。目录只描述元数据，不下发脚本源码。
