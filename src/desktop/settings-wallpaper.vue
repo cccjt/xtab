@@ -1,34 +1,55 @@
 <script setup lang="ts">
 /* eslint-disable vue/no-mutating-props -- data 是主壳隔离草稿，仅由主壳发送变更快照。 */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { resolvePickerWallpaper } from './wallpaper-local'
+import { officialPreviewId, resolveWallpaperPreview } from './wallpaper-preview'
 import SettingsSelect from './settings-select.vue'
 import { SettingsSlider } from './settings-controls'
-import { assetPath } from './layout'
 import type { Json } from '../native-model'
 const props = defineProps<{ data: Record<string, Json>; categories?: { id: string; name: string }[] }>()
 const emit = defineEmits<{ wallpaper: [] }>()
 const preview = ref('')
+const mediaSource = ref('')
+const mediaType = ref(Number(props.data.type) || 1)
 const previewError = ref('')
 let previewSequence = 0
+let renewedAfterFailure = false
 const isLocal = computed(
   () => ['local-image', 'local-video'].includes(String(props.data.source || '')) && String(props.data.src || '').startsWith('opfs:'),
 )
-/** 同原版复用本机壁纸解析，预览只读 OPFS，不把 blob 地址写回快照。 */
-watch(
-  () => [props.data.src, props.data.thumb],
-  async () => {
-    const sequence = ++previewSequence
-    previewError.value = ''
-    try {
-      const media = await resolvePickerWallpaper(props.data)
-      if (sequence === previewSequence) preview.value = assetPath(media.thumb || media.src)
-    } catch (error) {
-      if (sequence === previewSequence) {
-        preview.value = ''
-        previewError.value = String((error as Error).message || error)
-      }
+/** 媒体类型与显示地址独立保存，迟到的解析结果不能覆盖新选择。 */
+async function loadPreview(forceRenew = false) {
+  const sequence = ++previewSequence
+  preview.value = ''
+  mediaSource.value = ''
+  previewError.value = ''
+  mediaType.value = Number(props.data.type) || 1
+  try {
+    const media = await resolveWallpaperPreview(props.data, forceRenew)
+    if (sequence === previewSequence) {
+      mediaSource.value = media.src
+      preview.value = media.thumb
+      mediaType.value = media.type
     }
+  } catch (error) {
+    if (sequence === previewSequence) previewError.value = String((error as Error).message || error)
+  }
+}
+/** 图片缩略图失败只回退一次原图；官方主媒体失败最多续期一次。 */
+function previewFailed(event: Event) {
+  const element = event.currentTarget as HTMLImageElement | HTMLVideoElement
+  if (element.getAttribute('src') !== (mediaType.value === 2 ? mediaSource.value : preview.value)) return
+  if (mediaType.value !== 2 && preview.value !== mediaSource.value) {
+    preview.value = mediaSource.value
+  } else if (!renewedAfterFailure && officialPreviewId(String(props.data.src || ''))) {
+    renewedAfterFailure = true
+    void loadPreview(true)
+  } else previewError.value = '当前壁纸加载失败，请重新选择壁纸'
+}
+watch(
+  () => [props.data.src, props.data.thumb, props.data.type],
+  () => {
+    renewedAfterFailure = false
+    void loadPreview()
   },
   { immediate: true },
 )
@@ -69,13 +90,20 @@ function setTime(value: string | number) {
   if (!value) props.data.autoCategory = []
 }
 /** 使用浏览器下载当前图片，不参与桌面配置写入。 */
-function download() {
-  const link = document.createElement('a')
-  link.href = assetPath(String(props.data.src || ''))
-  link.download = String(props.data.name || 'wallpaper')
-  link.target = '_blank'
-  link.rel = 'noopener noreferrer'
-  link.click()
+async function download() {
+  const sequence = previewSequence
+  try {
+    const media = await resolveWallpaperPreview(props.data, !!officialPreviewId(String(props.data.src || '')))
+    if (sequence !== previewSequence || !media.src) return
+    const link = document.createElement('a')
+    link.href = media.src
+    link.download = String(props.data.name || 'wallpaper')
+    link.target = '_blank'
+    link.rel = 'noopener noreferrer'
+    link.click()
+  } catch (error) {
+    if (sequence === previewSequence) previewError.value = String((error as Error).message || error)
+  }
 }
 </script>
 <template>
@@ -83,11 +111,27 @@ function download() {
   <div data-xtab-theme class="setting-panel mt10">
     <h2 data-xtab-theme>壁纸</h2>
     <div data-xtab-theme class="paper-img">
-      <div v-if="data.type === 3" data-xtab-theme class="el-image h-full" :style="{ background: String(data.src || '') }"></div>
-      <div v-else data-xtab-theme class="el-image"><img class="el-image__inner" :src="preview || undefined" alt="" /></div>
+      <div v-if="mediaType === 3" data-xtab-theme class="el-image h-full" :style="{ background: String(data.src || '') }"></div>
+      <!-- 视频无需封面也能显示首帧，避免把 MP4 放进图片节点。 -->
+      <div v-else data-xtab-theme class="el-image">
+        <span v-if="previewError" role="status">{{ previewError }}</span>
+        <video
+          v-else-if="mediaType === 2"
+          :key="mediaSource"
+          class="el-image__inner"
+          :src="mediaSource || undefined"
+          :poster="preview || undefined"
+          muted
+          playsinline
+          preload="auto"
+          @error="previewFailed"
+        />
+        <img v-else-if="preview" :key="preview" class="el-image__inner" :src="preview" alt="当前壁纸" @error="previewFailed" />
+        <span v-else role="status">正在加载壁纸…</span>
+      </div>
       <div data-xtab-theme class="wall-change d-flex-center"
         ><button data-xtab-theme @click="emit('wallpaper')">更换壁纸</button
-        ><button v-if="!isLocal" data-xtab-theme @click="download">下载壁纸</button></div
+        ><button v-if="!isLocal && mediaType !== 3" data-xtab-theme @click="download">下载壁纸</button></div
       >
     </div>
     <SettingsSlider v-model="mask" title="遮罩浓度" :min="0" :max="90" unit="%" />

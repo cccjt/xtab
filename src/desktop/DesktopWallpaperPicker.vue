@@ -201,21 +201,32 @@ function sortOfficial(value: string) {
   officialSort.value = value
   void load()
 }
-/** 管理员先选择 MP4，再选择封面；上传使用既有鉴权 multipart 服务。 */
+/** 官方图片直接上传，MP4 可选封面；取消封面选择也可上传无封面视频。 */
 function chooseOfficialUpload() {
   if (!officialAdmin.value || officialUploadBusy.value) return
   const input = document.createElement('input')
   input.type = 'file'
-  input.accept = 'video/mp4'
+  input.accept = 'image/jpeg,image/png,image/webp,video/mp4'
   input.onchange = () => {
     const file = input.files?.[0]
     if (!file) return
+    if (file.type.startsWith('image/')) {
+      void uploadOfficial(file, null)
+      return
+    }
     const cover = document.createElement('input')
     cover.type = 'file'
     cover.accept = 'image/jpeg,image/png,image/webp'
     cover.onchange = () => {
       void uploadOfficial(file, cover.files?.[0] || null)
     }
+    cover.addEventListener(
+      'cancel',
+      () => {
+        void uploadOfficial(file, null)
+      },
+      { once: true },
+    )
     cover.click()
   }
   input.click()
@@ -225,7 +236,11 @@ async function uploadOfficial(file: File, cover: File | null) {
   if (officialUploadBusy.value) return
   officialUploadBusy.value = true
   try {
-    await (service.value.uploadOfficial || defaultWallpaperPickerService.uploadOfficial!)(file, cover, file.name.replace(/\.mp4$/i, ''))
+    await (service.value.uploadOfficial || defaultWallpaperPickerService.uploadOfficial!)(
+      file,
+      cover,
+      file.name.replace(/\.(mp4|jpe?g|png|webp)$/i, ''),
+    )
     if (alive && category.value === 'video') await load()
   } catch (reason) {
     if (alive) error.value = String(reason instanceof Error ? reason.message : reason).slice(0, 120)

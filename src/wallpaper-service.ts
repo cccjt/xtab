@@ -84,7 +84,7 @@ async function officialList(query: Record<string, string>): Promise<{ data?: Rec
   return officialRequest('/xtab/wallpapers/official/list', query)
 }
 /** 按 ID 换取新的资源签名；桌面里保存的地址十分钟后失效，重新打开时用它续期。 */
-async function officialResolve(id: string): Promise<{ url?: string; thumb?: string }> {
+async function officialResolve(id: string): Promise<{ url?: string; thumb?: string; type?: number }> {
   return officialRequest('/xtab/wallpapers/official/resolve', { id })
 }
 function page(value: unknown, fallback = 1): string {
@@ -128,7 +128,7 @@ export async function wallpaperService(params: Record<string, unknown> | undefin
     const id = text(p.id, 80)
     if (!/^[0-9a-f]{32}$/.test(id)) throw new ApiError('壁纸标识无效', 400)
     const item = await officialResolve(id)
-    return { id, url: absolute(item.url), thumb: absolute(item.thumb || item.url) }
+    return { id, url: absolute(item.url), thumb: absolute(item.thumb || item.url), ...(item.type ? { type: item.type } : {}) }
   }
   if (action === 'officialDelete') {
     const id = text(p.id, 80)
@@ -224,9 +224,10 @@ export async function uploadOfficialWallpaper(
   cover: File | null,
   name?: string,
 ): Promise<{ id: string; url: string; name: string }> {
-  if (!(file instanceof File) || file.size <= 0) throw new ApiError('请选择要上传的视频', 400)
-  if (file.size > 2 * 1024 * 1024 * 1024) throw new ApiError('视频不能超过 2 GB', 400)
-  if (file.type !== 'video/mp4' && !/\.mp4$/i.test(file.name)) throw new ApiError('仅支持 MP4 视频', 400)
+  if (!(file instanceof File) || file.size <= 0) throw new ApiError('请选择要上传的图片或视频', 400)
+  if (file.size > 2 * 1024 * 1024 * 1024) throw new ApiError('文件不能超过 2 GB', 400)
+  if (!['video/mp4', 'image/jpeg', 'image/png', 'image/webp'].includes(file.type))
+    throw new ApiError('仅支持 JPG、PNG、WebP 图片或 MP4 视频', 400)
   const session = await readStore<WallpaperSession | null>('session')
   if (!session?.token) throw new ApiError('请先登录后上传壁纸', 401)
   const form = new FormData()

@@ -55,7 +55,7 @@ export function normalizeWallpaperPage(result: unknown, source: string, page: nu
       src: String(row.raw || row.url || ''),
       thumb: String(row.poster || row.thumb || row.raw || row.url || ''),
       name: String(row.name || row.title || '壁纸'),
-      type: source === 'video' ? 2 : Number(row.type) || 1,
+      type: Number(row.type) || (source === 'video' ? 2 : 1),
       source: String(row.source || source),
       createTime: String(row.createTime || ''),
     }))
