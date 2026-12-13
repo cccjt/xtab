@@ -32,7 +32,15 @@ import { folderDialogLayout, singleRowMetrics } from '../../native/icon-size.js'
 import { GridDraggable, gridDraggableState, cancelGridDrag, type DragResult } from './grid-draggable.js'
 import { GridStore } from './grid-store.js'
 import { applyDrag, canMergeDrag, writePosition } from './drag-model'
-import { dragResizeSpan, entrySizeRange, resizeDesktopEntry, type ResizeMetrics } from './resize-model'
+import {
+  edgeResizeSpan,
+  entrySizeRange,
+  resizeDesktopEntry,
+  shiftResizeAnchor,
+  type ResizeEdge,
+  type ResizeMetrics,
+  type ResizeShift,
+} from './resize-model'
 import { pinEntry, unpinEntry, reconcilePinnedEntries, pinnedEntries } from './pinning'
 import { canvasPlacements, canvasPoint, canvasHeight, setCanvasMode, moveCanvasEntry } from './canvas-layout'
 import { installPixelDrag } from './pixel-drag'
@@ -569,7 +577,7 @@ function searchKeydown(event: KeyboardEvent) {
 }
 /** 图标打开目标网址；文件夹展开浮层，组件卡片暂不响应。 */
 function openEntry(entry: DesktopEntry, event?: MouseEvent) {
-  if (props.blocked || gridDraggableState.dragId || Date.now() < suppressOpenUntil) return
+  if (props.blocked || resizingId.value || gridDraggableState.dragId || Date.now() < suppressOpenUntil) return
   if (entry.type === 'folder') {
     openFolder.value = entry
     return
@@ -635,7 +643,7 @@ function openSearchEntry(value: Record<string, any>, event: MouseEvent | Keyboar
 }
 /** 文件夹里的子项按普通图标处理，点击后关闭浮层。 */
 function openChild(entry: DesktopEntry, event?: MouseEvent) {
-  if (gridDraggableState.dragId || Date.now() < suppressOpenUntil) return
+  if (resizingId.value || gridDraggableState.dragId || Date.now() < suppressOpenUntil) return
   openFolder.value = undefined
   openEntry(entry, event)
 }
@@ -665,16 +673,20 @@ function onDesktopKey(event: KeyboardEvent) {
   }
   if (event.key === 'Escape') {
     cancelDrag()
+    resizingId.value = ''
     openFolder.value = undefined
     engineOpen.value = false
     historyVisible.value = false
   }
 }
 function onDesktopPointer(event: MouseEvent) {
-  if (!(event.target as HTMLElement).closest('.app-search-box')) {
+  const target = event.target as HTMLElement
+  if (!target.closest('.app-search-box')) {
     engineOpen.value = false
     historyVisible.value = false
   }
+  // 点击拖拽框之外即退出尺寸编辑；边框上的按下会继续保留状态。
+  if (resizingId.value && !target.closest('.is-resize-target')) resizingId.value = ''
 }
 /** 扩展外部入口与 Ctrl+F 共用搜索覆盖层，并在卸载时移除监听。 */
 function onOverlayMessage(message: { type?: string }) {
@@ -722,6 +734,8 @@ function cancelDrag() {
   folderHidden.value = false
 }
 const layoutMode = computed(() => ((local.value.baseConfig.icon as Record<string, Json>)?.autoSort === false ? 'sparse' : 'dense'))
+// 切页、切视图或切换布局后目标条目已不在原位，退出尺寸编辑避免悬空拖拽框。
+watch([activeGroup, viewMode, layoutMode], () => (resizingId.value = ''))
 /** 两种模式共用全屏画布度量，区别仅为网格吸附或逐像素移动。 */
 const layoutMetrics = computed(() => freeGridMetrics(local.value, viewportWidth.value))
 // 固定层和滚动占位共用一次排布结果，避免每个图标重复计算全页碰撞。
@@ -1026,6 +1040,9 @@ type MenuState =
   | { kind: 'search'; x: number; y: number }
   | { kind: 'blank'; x: number; y: number; addId?: string }
 const menu = ref<MenuState>()
+/** 右键「修改尺寸」激活的条目；固定项用关联标识，保证各页面副本显示同一拖拽框。 */
+const resizingId = ref('')
+const resizeKey = (entry: DesktopEntry) => entry.pinnedId || entry.id
 const menuItems = computed<DesktopMenuItem[]>(() => {
   const state = menu.value
   if (!state) return []
@@ -1048,11 +1065,13 @@ const menuItems = computed<DesktopMenuItem[]>(() => {
   if (state.kind === 'entry') {
     if (state.entry.type === 'folder')
       return [
+        { key: 'resize', label: '修改尺寸' },
         { key: 'remove', label: '删除' },
         { key: 'release', label: '释放' },
       ]
     return [
       { key: 'open', label: '在新标签页打开' },
+      { key: 'resize', label: '修改尺寸' },
       { key: 'edit', label: '编辑图标' },
       ...(!findEntry(local.value, state.entry.id)?.folderId
         ? [{ key: 'toggle-pin', label: state.entry.pinnedId ? '取消固定' : '固定位置', icon: state.entry.pinnedId ? 'unpin' : 'pin' }]
@@ -1093,10 +1112,11 @@ function visibleCapacity() {
   }
 }
 /** 尺寸提交统一入口：按条目范围收紧并沿用网格碰撞规则，固定项失败时给出提示。 */
-function applyEntrySize(id: string, size: string): boolean {
+function applyEntrySize(id: string, size: string, shift?: ResizeShift, grid?: ResizeMetrics): boolean {
   const found = findEntry(local.value, id)
   if (!found) return false
   const range = entrySizeRange(found.node, visibleCapacity())
+  const columns = gridFor(activeGroup.value).columns
   let resized = false
   commit((desktop) => {
     setCanvasMode(desktop, layoutMode.value === 'dense', layoutMetrics.value, placementCache.value)
@@ -1105,27 +1125,31 @@ function applyEntrySize(id: string, size: string): boolean {
       id,
       size,
       { cols: range.maxCols, rows: range.maxRows },
-      gridFor(activeGroup.value).columns,
+      columns,
       layoutMode.value === 'dense' ? 'sparse' : 'dense',
     )
+    if (resized && shift) shiftResizeAnchor(desktop, id, columns, grid || resizeMetrics(!!found.folderId), shift)
   })
   if (!resized && found.node.pinnedId) showDesktopMessage('此尺寸超出固定位置可用空间，请先取消固定', 'warning')
   return resized
 }
 
-/** 右下角拖拽会话：只预览宽高，松开时一次性提交，避免每格都保存快照。 */
+/** 四边拖拽会话：只预览宽高与位移，松开时一次性提交，避免每格都保存快照。 */
 interface EntryResizeSession {
   id: string
+  edge: ResizeEdge
   pointer: number
   element: HTMLElement
   startX: number
   startY: number
   metrics: ResizeMetrics
   range: { minCols: number; minRows: number; maxCols: number; maxRows: number }
+  origin?: { x: number; y: number }
   span: { cols: number; rows: number }
-  last: { cols: number; rows: number }
+  last: { cols: number; rows: number; shift: ResizeShift }
   width: string
   height: string
+  transform: string
   moved: boolean
 }
 let entryResize: EntryResizeSession | undefined
@@ -1136,9 +1160,10 @@ function resizeMetrics(folder: boolean): ResizeMetrics {
   const source = folder ? metrics.value : grid
   return { cell: source.cell, gap: source.gap, rowGap: source.rowGap, columns: grid.columns }
 }
-/** 开始右下角改尺寸；手柄未停留满 1 秒时 DesktopItem 不会发出该事件。 */
-function startEntryResize(event: PointerEvent, entry: DesktopEntry) {
+/** 右键菜单激活后按下某条边，开始按格吸附的尺寸会话。 */
+function startEdgeResize(event: PointerEvent, entry: DesktopEntry, edge: ResizeEdge) {
   if (props.blocked || entryResize || dragId.value || event.button !== 0 || event.isPrimary === false) return
+  if (resizeKey(entry) !== resizingId.value) return
   const found = findEntry(local.value, entry.id)
   const element = (event.target as HTMLElement | null)?.closest<HTMLElement>('.app-item')
   if (!found || !element) return
@@ -1149,18 +1174,24 @@ function startEntryResize(event: PointerEvent, entry: DesktopEntry) {
     cols: Math.max(range.minCols, Math.min(span.cols, range.maxCols, metrics.columns)),
     rows: Math.max(range.minRows, Math.min(span.rows, range.maxRows)),
   }
+  const cell = placements(activeGroup.value).find(
+    (item) => item.entry.id === entry.id || (!!entry.pinnedId && item.entry.pinnedId === entry.pinnedId),
+  )
   entryResize = {
     id: entry.id,
+    edge,
     pointer: event.pointerId,
     element,
     startX: event.clientX,
     startY: event.clientY,
     metrics,
     range,
+    origin: cell ? { x: cell.x, y: cell.y } : undefined,
     span: start,
-    last: start,
+    last: { ...start, shift: { cols: 0, rows: 0 } },
     width: element.style.width,
     height: element.style.height,
+    transform: element.style.transform,
     moved: false,
   }
   element.classList.add('is-resizing')
@@ -1169,19 +1200,33 @@ function startEntryResize(event: PointerEvent, entry: DesktopEntry) {
   document.addEventListener('pointercancel', cancelEntryResize, true)
   window.addEventListener('blur', cancelEntryResize)
 }
-/** 拖动时按格子吸附并直接改元素宽高，最终尺寸等松开后统一提交。 */
+/** 拖动时按格吸附并直接改元素宽高；左/上边用位移保持对边视觉固定。 */
 function moveEntryResize(event: PointerEvent) {
   const sessionState = entryResize
   if (!sessionState || event.pointerId !== sessionState.pointer) return
-  const delta = { dx: event.clientX - sessionState.startX, dy: event.clientY - sessionState.startY }
-  if (!sessionState.moved && Math.hypot(delta.dx, delta.dy) < 3) return
+  const dx = event.clientX - sessionState.startX
+  const dy = event.clientY - sessionState.startY
+  if (!sessionState.moved && Math.hypot(dx, dy) < 3) return
   sessionState.moved = true
-  const next = dragResizeSpan(sessionState.span, delta, sessionState.metrics, sessionState.range)
-  if (next.cols === sessionState.last.cols && next.rows === sessionState.last.rows) return
-  sessionState.last = { cols: next.cols, rows: next.rows }
+  const horizontal = sessionState.edge === 'left' || sessionState.edge === 'right'
+  const next = edgeResizeSpan(
+    sessionState.span,
+    sessionState.edge,
+    horizontal ? dx : dy,
+    sessionState.metrics,
+    sessionState.range,
+    sessionState.origin,
+  )
+  const last = sessionState.last
+  if (next.cols === last.cols && next.rows === last.rows && next.shift.cols === last.shift.cols && next.shift.rows === last.shift.rows)
+    return
+  sessionState.last = { cols: next.cols, rows: next.rows, shift: next.shift }
   event.preventDefault()
   sessionState.element.style.width = next.width + 'px'
   sessionState.element.style.height = next.height + 'px'
+  const offsetX = next.shift.cols * (sessionState.metrics.cell + sessionState.metrics.gap)
+  const offsetY = next.shift.rows * (sessionState.metrics.cell + sessionState.metrics.rowGap)
+  sessionState.element.style.transform = offsetX || offsetY ? `translate(${-offsetX}px, ${-offsetY}px)` : ''
 }
 function upEntryResize(event: PointerEvent) {
   if (entryResize?.pointer === event.pointerId) finishEntryResize(true)
@@ -1189,7 +1234,7 @@ function upEntryResize(event: PointerEvent) {
 function cancelEntryResize() {
   finishEntryResize(false)
 }
-/** 结束会话时恢复原内联尺寸；有实际拖动才把最终跨度写回快照。 */
+/** 结束会话时恢复原内联样式；有实际拖动才把跨度与起点位移写回快照。 */
 function finishEntryResize(save: boolean) {
   const sessionState = entryResize
   if (!sessionState) return
@@ -1201,9 +1246,10 @@ function finishEntryResize(save: boolean) {
   sessionState.element.classList.remove('is-resizing')
   sessionState.element.style.width = sessionState.width
   sessionState.element.style.height = sessionState.height
+  sessionState.element.style.transform = sessionState.transform
   if (save && sessionState.moved) {
     suppressOpenUntil = Date.now() + 350
-    applyEntrySize(sessionState.id, `${sessionState.last.rows}x${sessionState.last.cols}`)
+    applyEntrySize(sessionState.id, `${sessionState.last.rows}x${sessionState.last.cols}`, sessionState.last.shift, sessionState.metrics)
   }
 }
 
@@ -1701,6 +1747,13 @@ function onMenuSelect(key: string) {
     menu.value = undefined
     if (state.entry.type === 'folder') return openEntry(state.entry)
     if (state.entry.url) window.open(state.entry.url, '_blank', 'noopener')
+    return
+  }
+  // 修改尺寸只激活四边拖拽框，不立刻改数据；点击空白或 Esc 退出。
+  if (key === 'resize' && state.kind === 'entry') {
+    menu.value = undefined
+    cancelDrag()
+    resizingId.value = resizeKey(state.entry)
     return
   }
   if (key === 'edit' && state.kind === 'entry') return editEntry(state.entry)
@@ -2231,9 +2284,10 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
             :name-size="iconConfig.nameSize"
             :name-color="iconConfig.nameColor"
             :style="pinnedItemStyle(entry)"
+            :resizing="resizingId === resizeKey(entry)"
             @open="openEntry"
             @menu="openEntryMenu"
-            @resize-start="startEntryResize"
+            @resize-edge="startEdgeResize"
           />
         </div>
       </div>
@@ -2284,9 +2338,10 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
                     :name-size="iconConfig.nameSize"
                     :name-color="iconConfig.nameColor"
                     :style="mainItemStyle(entry, group.id)"
+                    :resizing="resizingId === resizeKey(entry)"
                     @open="openEntry"
                     @menu="openEntryMenu"
-                    @resize-start="startEntryResize"
+                    @resize-edge="startEdgeResize"
                   />
                 </template>
               </main>
@@ -2331,6 +2386,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
                 :key="child.id"
                 :entry="child"
                 :style="folderItemStyle(child)"
+                :resizing="resizingId === resizeKey(child)"
                 :cell="metrics.cell"
                 :gap="metrics.gap"
                 :radius="metrics.radius"
@@ -2338,7 +2394,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, searchEditor, settin
                 :name-color="iconConfig.nameColor"
                 @open="openChild"
                 @menu="openEntryMenu"
-                @resize-start="startEntryResize"
+                @resize-edge="startEdgeResize"
               />
             </ul>
           </div>

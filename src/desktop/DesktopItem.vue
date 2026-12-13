@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue'
 import type { DesktopEntry } from './layout'
+import type { ResizeEdge } from './resize-model'
 import DesktopIcon from './DesktopIcon.vue'
 
 const props = defineProps<{
@@ -11,11 +11,13 @@ const props = defineProps<{
   nameSize: number
   nameColor: string
   tag?: 'section' | 'li'
+  /** 右键「修改尺寸」激活后显示四边拖拽框。 */
+  resizing?: boolean
 }>()
 const emit = defineEmits<{
   open: [entry: DesktopEntry, event?: MouseEvent]
   menu: [event: MouseEvent, entry: DesktopEntry]
-  resizeStart: [event: PointerEvent, entry: DesktopEntry]
+  resizeEdge: [event: PointerEvent, entry: DesktopEntry, edge: ResizeEdge]
 }>()
 /** 图标右键交给桌面菜单，防止再次冒泡为桌面空白菜单。 */
 function onContextMenu(event: MouseEvent) {
@@ -29,52 +31,30 @@ function middleOpen(event: MouseEvent) {
   emit('open', props.entry, event)
 }
 
-/** 右下角手柄停留满 1 秒才允许拖拽，避免悬停或普通点击误触改尺寸。 */
-const RESIZE_ARM_DELAY = 1000
-const resizeArmed = ref(false)
-let resizeTimer: ReturnType<typeof setTimeout> | undefined
-function clearResizeTimer() {
-  clearTimeout(resizeTimer)
-  resizeTimer = undefined
+/** 四条边的拖拽热区，左右改宽度、上下改高度。 */
+const edges: ResizeEdge[] = ['top', 'right', 'bottom', 'left']
+const edgeLabels: Record<ResizeEdge, string> = {
+  top: '上边',
+  right: '右边',
+  bottom: '下边',
+  left: '左边',
 }
-function onResizeEnter() {
-  clearResizeTimer()
-  resizeTimer = setTimeout(() => {
-    resizeArmed.value = true
-    resizeTimer = undefined
-  }, RESIZE_ARM_DELAY)
-}
-function onResizeLeave() {
-  clearResizeTimer()
-  resizeArmed.value = false
-}
-/** 按下时未停留满 1 秒不启动缩放，同时阻止桌面拖动与图标打开。 */
-function onResizeDown(event: PointerEvent) {
+/** 按下边框即开始尺寸会话，阻止桌面拖动与图标打开。 */
+function onResizeDown(event: PointerEvent, edge: ResizeEdge) {
+  if (event.button !== 0 || event.isPrimary === false) return
   event.preventDefault()
   event.stopPropagation()
-  if (!resizeArmed.value || event.button !== 0 || event.isPrimary === false) return
-  emit('resizeStart', event, props.entry)
+  emit('resizeEdge', event, props.entry, edge)
 }
-/** 添加图标占位不提供改尺寸手柄。 */
-function resizeable() {
-  return !props.entry.url.includes('xtab://add')
-}
-watch(
-  () => props.entry.id,
-  () => {
-    clearResizeTimer()
-    resizeArmed.value = false
-  },
-)
-onBeforeUnmount(clearResizeTimer)
 </script>
 <template>
   <component
     :is="tag || 'section'"
     class="app-item app-item-duration"
+    :class="{ 'is-resize-target': resizing }"
     :data-dragid="entry.id"
     :data-pinned-id="entry.pinnedId"
-    :data-draggable="entry.pinnedId ? 'false' : undefined"
+    :data-draggable="entry.pinnedId || resizing ? 'false' : undefined"
     :data-xtab-folder="tag === 'li' ? '' : undefined"
     :aria-label="entry.name"
   >
@@ -83,21 +63,21 @@ onBeforeUnmount(clearResizeTimer)
       <DesktopIcon class="w-full" :entry="entry" :cell="cell" @open="(child, event) => emit('open', child, event)" />
     </div>
     <p class="app-item-title d-elip" :data-xtab-folder="tag === 'li' ? '' : undefined">{{ entry.name }}</p>
-    <!-- 右下角热区：停留 1 秒后高亮，按住拖动按格子改变尺寸。 -->
-    <span
-      v-if="resizeable()"
-      class="desktop-resize-handle"
-      :class="{ 'is-armed': resizeArmed }"
-      title="停留 1 秒后拖动可调整尺寸"
-      aria-label="调整尺寸，停留 1 秒后可拖动"
-      @pointerenter="onResizeEnter"
-      @pointerleave="onResizeLeave"
-      @pointerdown="onResizeDown"
-      @click.stop.prevent
-    />
+    <!-- 菜单激活后的四边拖拽框：只有边框接收指针，图标内部仍保持原交互。 -->
+    <template v-if="resizing && !entry.url.includes('xtab://add')">
+      <span
+        v-for="edge in edges"
+        :key="edge"
+        class="app-item-resize-edge"
+        :data-edge="edge"
+        :aria-label="`拖动${edgeLabels[edge]}调整尺寸`"
+        @pointerdown="onResizeDown($event, edge)"
+        @click.stop.prevent
+      />
+    </template>
     <!-- iframe 内部保留组件交互，顶层移动手柄提供两种布局共同的拖动入口。 -->
     <span
-      v-if="entry.type === 'component' && !entry.pinnedId && tag !== 'li'"
+      v-if="entry.type === 'component' && !entry.pinnedId && !resizing && tag !== 'li'"
       class="desktop-move-handle"
       title="拖动组件"
       aria-label="拖动组件"

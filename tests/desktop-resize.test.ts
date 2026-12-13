@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createDesktop, type Json } from '../src/native-model'
-import { dragResizeSpan, entrySizeRange, resizeDesktopEntry } from '../src/desktop/resize-model'
+import { edgeResizeSpan, entrySizeRange, resizeDesktopEntry, shiftResizeAnchor } from '../src/desktop/resize-model'
 
 /** 使用独立的已保存坐标，防止测试跟随被测装箱算法一起变化。 */
 function fixture() {
@@ -75,31 +75,49 @@ describe('尺寸编辑范围与自由布局保存', () => {
   })
 })
 
-describe('右下角拖拽的整格吸附', () => {
+describe('四边拖拽的整格吸附', () => {
   const metrics = { cell: 60, gap: 30, rowGap: 30, columns: 6 }
   const range = { minCols: 1, minRows: 1, maxCols: 5, maxRows: 4 }
+  const start = { cols: 2, rows: 2 }
 
-  it('不足半格保持原尺寸，达到半格进一列/行', () => {
-    expect(dragResizeSpan({ cols: 2, rows: 1 }, { dx: 44, dy: 44 }, metrics, range)).toMatchObject({ cols: 2, rows: 1 })
-    expect(dragResizeSpan({ cols: 2, rows: 1 }, { dx: 45, dy: 45 }, metrics, range)).toMatchObject({ cols: 3, rows: 2 })
+  it('左右边只改列、上下边只改行，且不足半格不改变跨度', () => {
+    expect(edgeResizeSpan(start, 'right', 44, metrics, range)).toMatchObject({ cols: 2, rows: 2 })
+    expect(edgeResizeSpan(start, 'right', 45, metrics, range)).toMatchObject({ cols: 3, rows: 2 })
+    expect(edgeResizeSpan(start, 'bottom', 90, metrics, range)).toMatchObject({ cols: 2, rows: 3 })
+    expect(edgeResizeSpan(start, 'left', -46, metrics, range)).toMatchObject({ cols: 3, rows: 2 })
+    expect(edgeResizeSpan(start, 'top', -90, metrics, range)).toMatchObject({ cols: 2, rows: 3 })
   })
-  it('负位移按格收缩并停在下限', () => {
-    expect(dragResizeSpan({ cols: 3, rows: 2 }, { dx: -90, dy: -90 }, metrics, range)).toMatchObject({ cols: 2, rows: 1 })
-    expect(dragResizeSpan({ cols: 2, rows: 1 }, { dx: -600, dy: -600 }, metrics, range)).toMatchObject({ cols: 1, rows: 1 })
+  it('左/上边反向平移格数保持对边不动，并受网格左上角限制', () => {
+    expect(edgeResizeSpan(start, 'left', -90, metrics, range, { x: 4, y: 3 }).shift).toEqual({ cols: 1, rows: 0 })
+    expect(edgeResizeSpan(start, 'top', -90, metrics, range).shift).toEqual({ cols: 0, rows: 0 })
+    expect(edgeResizeSpan(start, 'left', -90, metrics, range, { x: 1, y: 1 }).shift).toEqual({ cols: 0, rows: 0 })
   })
-  it('宽度同时受组件上限和网格列数限制', () => {
-    expect(dragResizeSpan({ cols: 4, rows: 1 }, { dx: 900, dy: 0 }, metrics, range)).toMatchObject({ cols: 5, rows: 1 })
-    expect(dragResizeSpan({ cols: 5, rows: 3 }, { dx: 0, dy: 900 }, { ...metrics, columns: 4 }, range)).toMatchObject({
+  it('收缩时反向平移为负，跨度同时受组件上限与网格列数限制', () => {
+    expect(edgeResizeSpan({ cols: 3, rows: 3 }, 'left', 90, metrics, range).shift).toEqual({ cols: -1, rows: 0 })
+    expect(edgeResizeSpan({ cols: 4, rows: 1 }, 'right', 900, metrics, range)).toMatchObject({ cols: 5, rows: 1 })
+    expect(edgeResizeSpan({ cols: 5, rows: 3 }, 'right', 900, { ...metrics, columns: 4 }, range)).toMatchObject({
       cols: 4,
-      rows: 4,
+      rows: 3,
     })
+    expect(edgeResizeSpan({ cols: 2, rows: 1 }, 'top', 900, metrics, range)).toMatchObject({ cols: 2, rows: 1 })
   })
-  it('预览像素尺寸与桌面条目宽度、高度公式一致', () => {
-    expect(dragResizeSpan({ cols: 3, rows: 2 }, { dx: 0, dy: 0 }, metrics, range)).toEqual({
+  it('预览像素尺寸仍与桌面条目宽度、高度公式一致', () => {
+    expect(edgeResizeSpan({ cols: 3, rows: 2 }, 'right', 0, metrics, range)).toEqual({
       cols: 3,
       rows: 2,
       width: 3 * 60 + 2 * 30,
       height: 2 * 60 + 1 * 30,
+      shift: { cols: 0, rows: 0 },
     })
+  })
+  it('改尺寸后同步平移网格、自由像素与固定像素起点', () => {
+    const { desktop, items } = fixture()
+    items[1].gridPosition = items[1].pos
+    items[1].freePosition = { x: 100, y: 80 }
+    items[1].pinnedPixel = { x: 100, y: 80 }
+    expect(shiftResizeAnchor(desktop, 'target', 4, metrics, { cols: 1, rows: 1 })).toBe(true)
+    expect(items[1].gridPosition).toContain('4:1,1')
+    expect(items[1].freePosition).toEqual({ x: 10, y: 0 })
+    expect(items[1].pinnedPixel).toEqual({ x: 10, y: 0 })
   })
 })

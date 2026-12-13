@@ -9,7 +9,7 @@ export interface ResizeCapacity {
   rows: number
 }
 
-/** 右下角拖拽使用的格子度量；列数用于限制宽度不超过当前网格。 */
+/** 四边拖拽使用的格子度量；列数用于限制宽度不超过当前网格。 */
 export interface ResizeMetrics {
   cell: number
   gap: number
@@ -17,26 +17,80 @@ export interface ResizeMetrics {
   columns: number
 }
 
+/** 可拖动的四条边：左右改列、上下改行。 */
+export type ResizeEdge = 'top' | 'right' | 'bottom' | 'left'
+
+/** 左/上边拖动时反向平移的格数，用于保持对边不动。 */
+export interface ResizeShift {
+  cols: number
+  rows: number
+}
+
 /**
- * 右下角拖拽按格子吸附：位移换算为列/行增量，再收紧到条目上下限。
- * 返回跨度与预览像素尺寸，提交仍走 resizeDesktopEntry，保证碰撞规则一致。
+ * 按拖动边把位移换算为整格跨度：左右只改列、上下只改行。
+ * 左/上边同时返回向外扩展的格数，提交时按该格数反向移动坐标，保持对边固定。
  */
-export function dragResizeSpan(
+export function edgeResizeSpan(
   start: { cols: number; rows: number },
-  delta: { dx: number; dy: number },
+  edge: ResizeEdge,
+  delta: number,
   metrics: ResizeMetrics,
   range: { minCols: number; minRows: number; maxCols: number; maxRows: number },
+  origin?: { x: number; y: number },
 ) {
-  const stepX = Math.max(1, metrics.cell + metrics.gap)
-  const stepY = Math.max(1, metrics.cell + metrics.rowGap)
-  const cols = Math.max(range.minCols, Math.min(range.maxCols, metrics.columns, start.cols + Math.round(delta.dx / stepX)))
-  const rows = Math.max(range.minRows, Math.min(range.maxRows, start.rows + Math.round(delta.dy / stepY)))
+  const horizontal = edge === 'left' || edge === 'right'
+  const reverse = edge === 'left' || edge === 'top'
+  const step = Math.max(1, horizontal ? metrics.cell + metrics.gap : metrics.cell + metrics.rowGap)
+  const increment = Math.round(delta / step) * (reverse ? -1 : 1)
+  const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max))
+  const cols = horizontal ? clamp(start.cols + increment, range.minCols, Math.min(range.maxCols, metrics.columns)) : start.cols
+  const rows = horizontal ? start.rows : clamp(start.rows + increment, range.minRows, range.maxRows)
   return {
     cols,
     rows,
     width: cols * metrics.cell + (cols - 1) * metrics.gap,
     height: rows * metrics.cell + (rows - 1) * metrics.rowGap,
+    // 左/上边扩展时起点需要向左/上移动，右/下边保持原位不动；不能越过网格左上角。
+    shift: {
+      cols: Math.min(horizontal && reverse ? cols - start.cols : 0, Math.max(0, (origin?.x ?? 1) - 1)),
+      rows: Math.min(!horizontal && reverse ? rows - start.rows : 0, Math.max(0, (origin?.y ?? 1) - 1)),
+    } as ResizeShift,
   }
+}
+
+/** 读取指定列数下的网格坐标，缺失时退回最后一组已保存坐标。 */
+function savedGridPoint(node: Record<string, Json>, columns: number) {
+  const saved = typeof node.pos === 'string' ? node.pos.split(';') : []
+  let fallback: { x: number; y: number } | undefined
+  for (const part of saved) {
+    const match = part.trim().match(/^(\d+):(\d+),(\d+)$/)
+    if (!match) continue
+    const point = { x: Number(match[2]), y: Number(match[3]) }
+    if (Number(match[1]) === columns) return point
+    fallback = point
+  }
+  return fallback
+}
+
+/** 左/上边改尺寸后反向平移起点，网格、自由像素与固定像素坐标同步收紧到边界。 */
+export function shiftResizeAnchor(desktop: Desktop, id: string, columns: number, metrics: ResizeMetrics, shift: ResizeShift): boolean {
+  const found = findEntry(desktop, id)
+  if (!found || (!shift.cols && !shift.rows)) return false
+  const point = savedGridPoint(found.node, columns)
+  if (point) writePosition(found.node, columns, Math.max(1, point.x - shift.cols), Math.max(1, point.y - shift.rows))
+  const dx = shift.cols * (metrics.cell + metrics.gap)
+  const dy = shift.rows * (metrics.cell + metrics.rowGap)
+  for (const key of ['freePosition', 'pinnedPixel'] as const) {
+    const value = found.node[key]
+    if (!value || typeof value !== 'object' || Array.isArray(value)) continue
+    const current = value as Record<string, Json>
+    found.node[key] = {
+      ...current,
+      x: Math.max(0, Number(current.x) - dx),
+      y: Math.max(0, Number(current.y) - dy),
+    }
+  }
+  return true
 }
 
 /** 补充原版网格已有方法的类型，保持预编译算法本身不变。 */

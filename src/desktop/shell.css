@@ -662,42 +662,52 @@
   opacity: 1;
 }
 
-/* 右下角改尺寸热区：悬停可见，停留 1 秒后高亮并切换为缩放光标。 */
-.desktop-resize-handle {
-  position: absolute;
-  right: 3px;
-  bottom: 3px;
-  z-index: 4;
-  width: 12px;
-  height: 12px;
-  border-right: 2px solid #ffffffa6;
-  border-bottom: 2px solid #ffffffa6;
-  border-radius: 0 0 4px 0;
-  opacity: 0;
-  cursor: default;
-  touch-action: none;
-  transition:
-    opacity 0.15s ease,
-    border-color 0.15s ease,
-    transform 0.15s ease;
-}
-.app-item:hover .desktop-resize-handle,
-.desktop-resize-handle.is-armed {
-  opacity: 1;
-}
-.desktop-resize-handle.is-armed {
-  border-color: #1890ff;
-  transform: scale(1.15);
-  cursor: nwse-resize;
-}
-.app-item.is-resizing {
+/* 右键「修改尺寸」激活后的四边拖拽框：边框只在这条边上接收指针。 */
+.app-item.is-resize-target {
   z-index: 6;
 }
-.app-item.is-resizing .app-item-icon {
+.app-item.is-resize-target > .app-item-icon {
   box-shadow: 0 0 0 1px #1890ff inset;
 }
-.app-item.drag-dragging .desktop-resize-handle,
-.app-item.drag-cloned .desktop-resize-handle {
+.app-item-resize-edge {
+  position: absolute;
+  z-index: 5;
+  background: #1890ff;
+  box-shadow: 0 0 6px #1890ff99;
+  touch-action: none;
+}
+.app-item-resize-edge[data-edge='top'],
+.app-item-resize-edge[data-edge='bottom'] {
+  left: 0;
+  right: 0;
+  height: 7px;
+  cursor: ns-resize;
+}
+.app-item-resize-edge[data-edge='top'] {
+  top: 0;
+}
+.app-item-resize-edge[data-edge='bottom'] {
+  bottom: 0;
+}
+.app-item-resize-edge[data-edge='left'],
+.app-item-resize-edge[data-edge='right'] {
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  cursor: ew-resize;
+}
+.app-item-resize-edge[data-edge='left'] {
+  left: 0;
+}
+.app-item-resize-edge[data-edge='right'] {
+  right: 0;
+}
+.app-item.is-resizing {
+  z-index: 7;
+  transition: none !important;
+}
+.app-item.drag-dragging .app-item-resize-edge,
+.app-item.drag-cloned .app-item-resize-edge {
   display: none;
 }
 

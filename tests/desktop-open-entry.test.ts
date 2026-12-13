@@ -34,6 +34,8 @@ function harness(nodes: Json[] = [icon], iconBlank = true) {
     gridDraggableState: { dragId: '' },
     suppressOpenUntil: 0,
     openFolder: { value: undefined },
+    // 右键「修改尺寸」激活时禁止误开页面，测试环境补上空值。
+    resizingId: { value: '' },
     openComponents: vi.fn(),
     openSettings: vi.fn(),
     guideOpen: { value: false },
