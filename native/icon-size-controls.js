@@ -1,13 +1,9 @@
 import {J as h,s as ref,b as watch,f as mounted,v as unmounted} from './vendor-vue-QiEyXJYV.js';
 import {i as grid} from './globStorageState-Ci2MglOw.js';
 import {parseSize,measureSizeLimits,layoutBounds,fitLayout} from './icon-size.js';
-/** 脚本最少占两格；旧范围同样归一化，不把普通图标的最小尺寸抬高。 */
-export function componentSizeBounds(bounds,limits,component){
- if(component!=='xtabScript')return layoutBounds(bounds,limits);
- const capacity={w:Math.max(2,limits.w),h:Math.max(2,limits.h)};
- const range=layoutBounds(bounds,capacity);
- for(const axis of ['w','h']){range.min[axis]=Math.max(2,range.min[axis]);range.max[axis]=Math.max(range.min[axis],range.max[axis]);}
- return range;
+/** 脚本与普通图标都允许单格，宽高分别按用户范围和桌面容量限界。 */
+export function componentSizeBounds(bounds,limits){
+ return layoutBounds(bounds,limits);
 }
 /** 右键菜单内仅改变当前图标尺寸，复用原版布局及保存事件。 */
 export default {props:{active:String,visible:Boolean,bounds:Object,component:String},emits:['resize'],setup(props,{emit}){

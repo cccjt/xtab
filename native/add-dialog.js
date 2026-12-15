@@ -86,9 +86,9 @@ function submitLabel(item){const status=publication(item).status;return status==
 
 /** 插件商城和脚本编辑器；普通网址仍交给独立弹窗。 */
 export default {setup(){
- const groups=nav(),capacity=ref({w:2,h:2});
- function measure(){const limits=measureSizeLimits(grid.value),floor=2;capacity.value={w:Math.max(floor,limits.w),h:Math.max(floor,limits.h)};}
- // 编辑器与右键菜单共享最小跨度，缩窄页面也不把脚本保存成一格。
+ const groups=nav(),capacity=ref({w:1,h:1});
+ function measure(){const limits=measureSizeLimits(grid.value),floor=1;capacity.value={w:Math.max(floor,limits.w),h:Math.max(floor,limits.h)};}
+ // 编辑器与右键菜单共享单格下限，宽高可分别设置。
  function currentBounds(value){return componentSizeBounds(value,capacity.value,'xtabScript');}
  window.addEventListener('resize',measure);watch(grid,measure,{deep:true});
 

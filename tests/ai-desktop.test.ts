@@ -41,6 +41,10 @@ function desktop(): any {
 it('尺寸按桌面“行x列”协议校验', () => {
   expect(normalizeSize('2x3')).toEqual({ rows: 2, cols: 3, label: '2x3' })
   expect(scriptItemSize('2x3')).toBe('2x3')
+  for (const size of ['1x1', '1x3', '3x1']) {
+    expect(scriptItemSize(size)).toBe(size)
+    expect(readScriptMeta(source, { size }).size).toBe(size)
+  }
   expect(() => normalizeSize('1x2', '2x2', 2)).toThrow('尺寸')
   expect(() => normalizeSize('10x2')).toThrow('尺寸')
 })

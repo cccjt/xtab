@@ -300,7 +300,8 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
         ...scriptPluginPayload(meta, source),
       })
       plugin = pluginOf(saved)
-      nextSize = scriptItemSize(meta.size)
+      // 更新源码不覆盖用户为各实例设置的宽高；只有明确传入尺寸才同步改动。
+      nextSize = params.size ? scriptItemSize(meta.size) : ''
     } else {
       if (!source) throw Error('本机脚本需要提供 source')
       meta = readScriptMeta(source, {

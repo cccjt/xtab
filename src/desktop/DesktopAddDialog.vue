@@ -244,11 +244,11 @@ export default {
     let disposed = false,
       listRequest = 0,
       detailRequest = 0
-    // 编辑器与桌面共用尺寸下限：普通脚本至少两行两列，官方搜索框高度允许 1 行。
+    // 编辑器与桌面共用尺寸下限：普通脚本从单格起调，官方组件保留专用下限。
     function componentSizeBounds(bounds, limits, scriptUid = '') {
       const official = officialWidgetLimit(scriptUid)
-      const floorCols = official ? official.cols : 2
-      const floorRows = official ? official.rows : 2
+      const floorCols = official ? official.cols : 1
+      const floorRows = official ? official.rows : 1
       const cap = { w: Math.max(floorCols, limits.w), h: Math.max(floorRows, limits.h) }
       const range = layoutBounds(bounds, cap)
       range.min.w = Math.max(floorCols, range.min.w)
@@ -260,7 +260,7 @@ export default {
 
     function measure() {
       const limits = measureSizeLimits(grid.value),
-        floor = 2
+        floor = 1
       capacity.value = { w: Math.max(floor, limits.w), h: Math.max(floor, limits.h) }
     }
     /** 服务必须由当前宿主提供，退出后拒绝迟到回执，避免账号切换后继续保存。 */

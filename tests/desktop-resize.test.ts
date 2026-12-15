@@ -27,16 +27,22 @@ describe('尺寸编辑范围与自由布局保存', () => {
       maxRows: 3,
     })
   })
-  it('脚本组件至少两格，普通图标仍可一格', () => {
+  it('脚本组件和普通图标均可一格，宽高不强制绑定', () => {
     expect(entrySizeRange({ component: 'xtabScript', layoutBounds: { max: { w: 1, h: 1 } } }, { cols: 1, rows: 1 })).toEqual({
-      minCols: 2,
-      minRows: 2,
-      maxCols: 2,
-      maxRows: 2,
+      minCols: 1,
+      minRows: 1,
+      maxCols: 1,
+      maxRows: 1,
     })
     expect(entrySizeRange({}, { cols: 4, rows: 3 })).toEqual({ minCols: 1, minRows: 1, maxCols: 4, maxRows: 3 })
+    const { desktop, items } = fixture()
+    items[1].component = 'xtabScript'
+    for (const size of ['1x3', '3x1', '1x1']) {
+      expect(resizeDesktopEntry(desktop, 'target', size, { cols: 4, rows: 4 }, 4, 'dense')).toBe(true)
+      expect(items[1].size).toBe(size)
+    }
   })
-  it('官方搜索框高度可缩到 1 行，时钟与其他脚本保持两格', () => {
+  it('官方搜索框和时钟保留各自的专用尺寸下限', () => {
     expect(entrySizeRange({ component: 'xtabScript', config: { scriptUid: 'xtab-open-search' } }, { cols: 8, rows: 4 })).toEqual({
       minCols: 2,
       minRows: 1,
