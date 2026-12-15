@@ -2,7 +2,12 @@ import { describe, expect, it, vi } from 'vitest'
 import { createDesktop } from '../src/native-model'
 import { migrateOfficialCloudPlugins } from '../src/desktop/official-cloud-plugins'
 import { OFFICIAL_CLOUD_PLUGIN_IDS } from '../src/desktop/official-cloud-plugin-ids'
-import { OFFICIAL_CALENDAR_SOURCE, OFFICIAL_NEWS_SOURCE, OFFICIAL_NOTES_SOURCE, OFFICIAL_WEATHER_SOURCE } from '../src/desktop/official-widgets'
+import {
+  OFFICIAL_CALENDAR_SOURCE,
+  OFFICIAL_NEWS_SOURCE,
+  OFFICIAL_NOTES_SOURCE,
+  OFFICIAL_WEATHER_SOURCE,
+} from '../src/desktop/official-widgets'
 
 const city = {
   id: '1815286',
@@ -41,6 +46,43 @@ function runtimeFor(source: string) {
 }
 
 describe('天气/日历自动迁移为云端官方插件', () => {
+  it.each([true, false])('旧日历云端编号仅在新运行包可用时迁移（下载成功：%s）', async (available) => {
+    const desktop = createDesktop()
+    const item = {
+      id: 'old-calendar',
+      type: 'component',
+      component: 'xtabScript',
+      name: '日历',
+      size: '2x2',
+      config: {
+        pluginId: 'p-16dac78d7d6c4a9ea58ec6cb',
+        pluginVersion: '1.0.2',
+        sourceScript: OFFICIAL_CALENDAR_SOURCE,
+        scriptUid: 'keep-uid',
+        scriptStorage: { weekBegin1: false },
+      },
+    }
+    desktop.navConfig[0].children = [item]
+    const before = structuredClone(desktop)
+    const runtime = vi.fn(async () => {
+      if (!available) throw Error('offline')
+      return { source: OFFICIAL_CALENDAR_SOURCE.replace('@version 1.0.2', '@version 1.0.3') }
+    })
+    expect(await migrateOfficialCloudPlugins(desktop, { runtime })).toBe(available)
+    expect(runtime).toHaveBeenCalledWith(OFFICIAL_CLOUD_PLUGIN_IDS.calendar)
+    if (!available) expect(desktop).toEqual(before)
+    else
+      expect(desktop.navConfig[0].children![0]).toMatchObject({
+        id: item.id,
+        config: {
+          pluginId: OFFICIAL_CLOUD_PLUGIN_IDS.calendar,
+          pluginVersion: '1.0.3',
+          scriptUid: 'keep-uid',
+          scriptStorage: { weekBegin1: false },
+        },
+      })
+  })
+
   it('内置天气保留位置、尺寸、固定状态和城市后原地升级', async () => {
     const desktop = createDesktop()
     desktop.navConfig[0].children = [builtinWeather()]
@@ -199,7 +241,13 @@ describe('天气/日历自动迁移为云端官方插件', () => {
         name: '我的新闻',
         size: '2x4',
         pos: '10:1,1',
-        config: { sourceScript: OFFICIAL_NEWS_SOURCE, scriptEnabled: false, scriptStorage: {}, pluginId: 'local-news', pluginVersion: '1.2.2' },
+        config: {
+          sourceScript: OFFICIAL_NEWS_SOURCE,
+          scriptEnabled: false,
+          scriptStorage: {},
+          pluginId: 'local-news',
+          pluginVersion: '1.2.2',
+        },
       },
       {
         id: 'notes-card',

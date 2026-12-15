@@ -9,7 +9,7 @@ import {
   isOfficialNotesScript,
   isOfficialWeatherScript,
 } from './official-widgets'
-import { OFFICIAL_CLOUD_PLUGIN_IDS, type OfficialCloudPluginKind } from './official-cloud-plugin-ids'
+import { OFFICIAL_CLOUD_PLUGIN_IDS, retiredOfficialCloudPluginKind, type OfficialCloudPluginKind } from './official-cloud-plugin-ids'
 
 /** 云端官方组件定义；版本从脚本头部读取，与云端发布版本保持一致。 */
 const DEFINITIONS: Record<OfficialCloudPluginKind, { id: string; source: string; fallbackVersion: string }> = {
@@ -129,11 +129,7 @@ function legacyNotesValue(rows: Json[]): Record<string, Json> | null {
 }
 
 /** 内置天气/日历/新闻/备忘录转换为脚本后，把能识别的用户设置写成组件存储。 */
-function migrateStorage(
-  kind: OfficialCloudPluginKind,
-  config: Record<string, Json>,
-  desktop: Desktop,
-): Record<string, Json> {
+function migrateStorage(kind: OfficialCloudPluginKind, config: Record<string, Json>, desktop: Desktop): Record<string, Json> {
   const storage = Object.assign(Object.create(null), objectOf(config.scriptStorage))
   if (kind === 'weather' && !cityOf(objectOf(storage.preferences).location)) {
     const native = objectOf(config.nativeStorage)
@@ -177,6 +173,8 @@ function pendingKind(item: Record<string, Json>): OfficialCloudPluginKind | '' {
   const source = config.sourceScript
   if (typeof source !== 'string') return ''
   const pluginId = typeof config.pluginId === 'string' ? config.pluginId.trim() : ''
+  // 旧日历的云端记录已退役，仍需同时核验源码，不能把自建脚本按名称强行绑定。
+  if (retiredOfficialCloudPluginKind(pluginId) === 'calendar') return isOfficialCalendarScript(source) ? 'calendar' : ''
   if (pluginId && !pluginId.startsWith('local-')) return ''
   if (isOfficialWeatherScript(source)) return 'weather'
   if (isOfficialCalendarScript(source)) return 'calendar'

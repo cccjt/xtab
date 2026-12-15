@@ -1,4 +1,5 @@
-import { api, apiBinary, apiForm, ApiError } from './auth'
+import { apiBinary, apiForm, ApiError } from './auth'
+import { readCloudPluginDetail } from './plugin-detail'
 import { readStore } from './storage'
 import { decryptPluginPackage, parsePluginPackage, sha256Hex } from '../native/plugin-package.js'
 import { readPluginPackageRecord, savePluginPackage } from '../native/plugin-package-store.js'
@@ -20,6 +21,7 @@ export interface RuntimePackage {
 }
 
 interface CloudPluginMeta {
+  privateDraft: boolean
   version: string
   source?: string
   hasPackage?: boolean
@@ -43,9 +45,10 @@ function rememberFailure(id: string, error: unknown): void {
 
 /** 作者保存或上传新包后清除短时校验缓存，下一次运行立即重新判断。 */
 export function invalidatePluginRuntime(id: string): void {
-  revalidated.delete(id)
-  inFlight.delete(id)
-  failures.delete(id)
+  // 清理该插件所有会话的状态，但不把不同账号的在途结果相互复用。
+  for (const cache of [revalidated, inFlight, failures]) {
+    for (const key of cache.keys()) if (key.startsWith(id + '\0')) cache.delete(key)
+  }
 }
 
 /** 三段版本号比较；缺少规范版本号时按 0 处理，避免异常值被当成更新。 */
@@ -83,15 +86,15 @@ async function cachedRuntime(id: string): Promise<RuntimePackage | null> {
 }
 
 /** 查询云端详情，使用 liveVersion 判断当前可安装版本，草稿版本不会触发本机更新。 */
-async function cloudPluginMeta(id: string): Promise<CloudPluginMeta | null> {
-  const token = await sessionToken()
-  const value = await api<Record<string, unknown>>('/xtab/plugin/detail', token || undefined, undefined, { id }, { timeout: 8000 })
+async function cloudPluginMeta(id: string, token: string): Promise<CloudPluginMeta | null> {
+  const value = await readCloudPluginDetail(id, token || undefined)
   const live = typeof value.liveVersion === 'string' && VERSION.test(value.liveVersion.trim()) ? value.liveVersion.trim() : ''
   const current = typeof value.version === 'string' && VERSION.test(value.version.trim()) ? value.version.trim() : ''
   const source = typeof value.source === 'string' ? value.source : undefined
   const version = live || current
   if (!version && !source) return null
   return {
+    privateDraft: value.privateDraft === true,
     version,
     source,
     hasPackage: typeof value.hasPackage === 'boolean' ? value.hasPackage : Number(value.packageSize) > 0 || undefined,
@@ -101,8 +104,7 @@ async function cloudPluginMeta(id: string): Promise<CloudPluginMeta | null> {
 }
 
 /** 下载运行包并缓存：开源为原始 zip，闭源为 AES-GCM 加密字节，解密后再落盘。 */
-async function downloadRuntime(id: string, openSource: boolean, fallbackVersion = ''): Promise<RuntimePackage> {
-  const token = await sessionToken()
+async function downloadRuntime(id: string, openSource: boolean, fallbackVersion: string, token: string): Promise<RuntimePackage> {
   const { buffer } = await apiBinary('/xtab/plugin/runtime', token || undefined, { id }, { timeout: 60000 })
   const plain = await decryptPluginPackage(id, buffer)
   const parsed = await parsePluginPackage(plain)
@@ -131,27 +133,30 @@ export async function fetchPluginRuntime(id: string, version = '', openSource = 
     if (cached) return cached
     throw new ApiError('本机组件资源包不存在，请重新导入', 404)
   }
-  const recent = revalidated.get(id)
+  // 一次请求固定会话身份，账号切换后的请求不能复用私有详情或游客失败状态。
+  const token = await sessionToken()
+  const key = id + '\0' + token
+  const recent = revalidated.get(key)
   if (recent && Date.now() - recent.at < REVALIDATE_MS) return recent.value
-  const pending = inFlight.get(id)
+  const pending = inFlight.get(key)
   if (pending) return pending
   const task = (async () => {
     const cached = await cachedRuntime(id)
     // 冷却期间仍读取本地包，允许重新导入的资源立即使用，不再触发失败的网络请求。
-    const failure = failures.get(id)
+    const failure = failures.get(key)
     if (failure && Date.now() < failure.until) {
       if (cached) return cached
       throw failure.error
     }
-    failures.delete(id)
+    failures.delete(key)
     const offline = typeof navigator !== 'undefined' && navigator.onLine === false
     let meta: CloudPluginMeta | null
     try {
       if (offline) throw Error('当前离线，暂时无法检查组件更新')
-      meta = await cloudPluginMeta(id)
+      meta = await cloudPluginMeta(id, token)
     } catch (error) {
       // 详情已明确失败时不再请求运行包；有缓存则保留原组件，没有缓存则交给宿主回退源码。
-      rememberFailure(id, error)
+      rememberFailure(key, error)
       if (cached) return cached
       throw error
     }
@@ -163,6 +168,11 @@ export async function fetchPluginRuntime(id: string, version = '', openSource = 
       const digestChanged = !!meta.packageSha256 && meta.packageSha256 !== (cached?.digest || '')
       const sourceChanged = typeof meta.source === 'string' && !!cached && meta.source !== cached.source
       const needsUpdate = !cached || versionChanged || digestChanged || sourceChanged
+      // 草稿没有公开运行包：保留已安装缓存，缺包时让宿主继续使用实例源码，不能自动覆盖成未发布版本。
+      if (meta.privateDraft) {
+        if (cached) return cached
+        throw Error('组件尚未发布，继续使用本机已安装源码')
+      }
       if (!needsUpdate) result = cached
       else if (cached && latest && cachedVersion && compareVersion(latest, cachedVersion) < 0) result = cached
       else if (meta.hasPackage === false && typeof meta.source === 'string') {
@@ -178,9 +188,9 @@ export async function fetchPluginRuntime(id: string, version = '', openSource = 
         }
       } else {
         try {
-          result = await downloadRuntime(id, meta.openSource, latest)
+          result = await downloadRuntime(id, meta.openSource, latest, token)
         } catch (error) {
-          rememberFailure(id, error)
+          rememberFailure(key, error)
           if (!cached) throw error
           result = cached
         }
@@ -188,20 +198,20 @@ export async function fetchPluginRuntime(id: string, version = '', openSource = 
     } else if (cached) result = cached
     else {
       try {
-        result = await downloadRuntime(id, openSource, version)
+        result = await downloadRuntime(id, openSource, version, token)
       } catch (error) {
-        rememberFailure(id, error)
+        rememberFailure(key, error)
         throw error
       }
     }
-    revalidated.set(id, { at: Date.now(), value: result })
+    revalidated.set(key, { at: Date.now(), value: result })
     return result
   })()
-  inFlight.set(id, task)
+  inFlight.set(key, task)
   try {
     return await task
   } finally {
-    inFlight.delete(id)
+    if (inFlight.get(key) === task) inFlight.delete(key)
   }
 }
 

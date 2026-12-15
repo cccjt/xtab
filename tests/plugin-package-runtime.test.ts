@@ -54,6 +54,58 @@ beforeEach(() => {
 
 afterEach(() => vi.useRealTimers())
 
+it('作者请求在途时退出登录，不向游客复用私有运行源码；游客失败也不阻塞作者', async () => {
+  let finishMine!: (value: unknown) => void
+  let startedMine!: () => void
+  const started = new Promise<void>((resolve) => {
+    startedMine = resolve
+  })
+  vi.mocked(readStore).mockResolvedValue({ token: 'private-owner' } as never)
+  vi.mocked(api).mockImplementation(async (path) => {
+    if (path === '/xtab/plugin/mine') {
+      startedMine()
+      return (await new Promise<unknown>((resolve) => {
+        finishMine = resolve
+      })) as never
+    }
+    throw new ApiError('未发布', 404)
+  })
+  const owner = fetchPluginRuntime(ID)
+  await started
+  vi.mocked(readStore).mockResolvedValue(null as never)
+  const guest = fetchPluginRuntime(ID)
+  finishMine({ list: [{ id: ID, version: '1.0.0', liveVersion: '', published: false, source: '// private', hasPackage: false }] })
+  await expect(owner).rejects.toThrow('继续使用本机已安装源码')
+  await expect(guest).rejects.toThrow('未发布')
+  vi.mocked(readStore).mockResolvedValue({ token: 'private-owner' } as never)
+  vi.mocked(api).mockResolvedValue({
+    list: [{ id: ID, version: '1.0.0', liveVersion: '', published: false, source: '// private', hasPackage: false }],
+  })
+  await expect(fetchPluginRuntime(ID)).rejects.toThrow('继续使用本机已安装源码')
+})
+
+it.each([true, false])('作者未发布的云端草稿保留已安装内容，不请求公开详情或运行包（有缓存：%s）', async (cached) => {
+  vi.mocked(readPluginPackageRecord).mockResolvedValue(cached ? (cachedRecord('1.0.0', '// installed') as never) : null)
+  vi.mocked(readStore).mockResolvedValue({ token: 'draft-owner' } as never)
+  vi.mocked(api).mockImplementation(async (path) => {
+    if (path === '/xtab/plugin/mine')
+      return { list: [{ id: ID, version: '1.0.0', liveVersion: '', published: false, source: '// own draft', hasPackage: true }] } as never
+    throw new ApiError('插件不存在或未发布', 404)
+  })
+  if (cached) await expect(fetchPluginRuntime(ID)).resolves.toMatchObject({ source: '// installed', version: '1.0.0' })
+  else await expect(fetchPluginRuntime(ID)).rejects.toThrow('继续使用本机已安装源码')
+  expect(vi.mocked(api).mock.calls.map(([path]) => path)).toEqual(['/xtab/plugin/mine'])
+  expect(apiBinary).not.toHaveBeenCalled()
+})
+
+it('已确认退役的日历编号等待迁移时保留缓存且不请求失效接口', async () => {
+  vi.mocked(readPluginPackageRecord).mockResolvedValue(cachedRecord('1.0.2', '// old calendar') as never)
+  vi.mocked(api).mockRejectedValue(new ApiError('插件不存在或未发布', 404))
+  await expect(fetchPluginRuntime('p-16dac78d7d6c4a9ea58ec6cb')).resolves.toMatchObject({ source: '// old calendar' })
+  expect(api).not.toHaveBeenCalled()
+  expect(apiBinary).not.toHaveBeenCalled()
+})
+
 it.each([404, 503])('详情返回 %i 时不继续下载，连续初始化只发起一次失败请求，冷却后可恢复', async (status) => {
   vi.useFakeTimers()
   const error = new ApiError('组件暂不可用', status)
