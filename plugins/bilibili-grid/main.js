@@ -113,9 +113,10 @@
     .xtab-bili-grid .bili-feed4 .feed-roll-btn .roll-btn span{position:absolute!important;width:1px!important;height:1px!important;margin:-1px!important;padding:0!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;font-size:12px!important}
     .xtab-bili-grid .bili-feed4 .feed-roll-btn .roll-btn:hover{background:#fff0f5!important}
     .xtab-bili-grid:has(.xtab-video-dialog[open]){overflow:hidden!important}
-    .xtab-bili-grid .xtab-video-dialog{width:100vw;max-width:none;height:100vh;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:#18191f;color:#f5f5f7;overflow:hidden}
+    /* 播放窗居中覆盖列表，默认宽高各占视口七成，关闭后回到原滚动位置。 */
+    .xtab-bili-grid .xtab-video-dialog{width:70vw;max-width:none;height:70vh;max-height:none;margin:auto;padding:0;border:0;border-radius:12px;background:#18191f;color:#f5f5f7;box-shadow:0 24px 100px #0008;overflow:hidden}
     .xtab-bili-grid .xtab-video-dialog[open]{display:flex;flex-direction:column}
-    .xtab-bili-grid .xtab-video-dialog::backdrop{background:#111a;backdrop-filter:blur(4px)}
+    .xtab-bili-grid .xtab-video-dialog::backdrop{background:#1118;backdrop-filter:blur(2px)}
     .xtab-bili-grid .xtab-video-toolbar{position:absolute;inset:0 0 auto auto;height:48px;display:flex;align-items:center;gap:12px;padding:0 12px;z-index:2;font:12px/1.4 "Microsoft YaHei",sans-serif}
     .xtab-bili-grid .xtab-video-toolbar strong{display:none}
     .xtab-bili-grid .xtab-video-toolbar a{color:#a6a6b0;text-decoration:none;font-size:0}
