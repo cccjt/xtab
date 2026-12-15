@@ -346,6 +346,8 @@ html,body,#root{margin:0;width:100%;height:100%;min-width:0;min-height:0}body{fo
 /* 详情样式内联到脚本，覆盖旧插件包缓存里缺少压缩规则的 weather.css。 */
 .wx-detail{padding:16px 20px 14px}.wx-header{margin-bottom:8px}.wx-heading h2{line-height:20px}.wx-heading p{line-height:14px}.wx-hero{padding:2px 4px 8px}.wx-hero-temp{font-size:60px}.wx-hero-meta{gap:5px;padding-top:4px}.wx-hero-cond img{width:18px;height:18px}.wx-hero-note{margin-top:8px;line-height:16px}.wx-hero-stats{margin-top:8px}.wx-hourly{margin-top:8px;padding:10px 16px}.wx-hourly .wx-hours{margin:6px 0 0}.wx-hourly .wx-hours>div{gap:4px}.wx-hourly .wx-hours img{width:20px;height:20px}.wx-week{margin-top:8px;padding:10px 16px}.wx-week .wx-section-title{margin-bottom:4px}.wx-week-col{gap:2px;padding:5px 4px}.wx-week-cond img{width:16px;height:16px}@media(max-width:760px){.wx-detail{padding:14px 12px 10px}.wx-hero-temp{font-size:48px}}
 
+/* 兼容已缓存的旧版样式：关闭按钮的图标与悬停、焦点区域保持居中。 */
+.wx-actions .wx-close{width:34px;height:34px;flex-shrink:0;padding:0}
 `);
 if(appDisposed)return;
 try{await readPreferences();}catch(error){report(error);}
