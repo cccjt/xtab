@@ -35,8 +35,10 @@ const STYLE = `
 *{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei',sans-serif}
 .wrap{position:fixed;inset:0;pointer-events:none;z-index:2147483647}
 .ball{position:fixed;display:flex;align-items:center;justify-content:center;border:0;border-radius:50%;cursor:pointer;pointer-events:auto;background:var(--accent);color:#fff;font-size:12px;font-weight:600;line-height:1;box-shadow:0 6px 20px rgba(10,25,50,.28);transition:transform .16s ease,box-shadow .16s ease;user-select:none}
-.ball:hover{transform:scale(1.06)}
-.ball[data-open="true"]{transform:scale(1.04)}
+.ball{transform:translateX(var(--peek,50%));touch-action:none}
+.ball:hover,.ball:focus-visible,.ball[data-open="true"],.ball[data-dragging="true"]{transform:translateX(0)}
+.ball[data-dragging="true"]{cursor:grabbing;transition:none}
+@media(prefers-reduced-motion:reduce){.ball{transition:none}}
 .ball-glyph{width:9px;height:9px;border-radius:50%;background:#fff;opacity:.92}
 .ball-dot{position:absolute;top:2px;right:2px;width:9px;height:9px;border-radius:50%;background:#ff5a52;border:1.5px solid #fff}
 .panel{position:fixed;display:flex;flex-direction:column;gap:8px;width:${PANEL_WIDTH}px;max-height:76vh;overflow:auto;padding:12px;border-radius:14px;background:var(--panel);color:var(--text);box-shadow:0 18px 46px rgba(8,20,42,.28);border:1px solid var(--border);pointer-events:auto}
@@ -79,6 +81,8 @@ let open = false
 let hoverTimer: ReturnType<typeof setTimeout> | undefined
 let refreshTimer: ReturnType<typeof setTimeout> | undefined
 let settings: BallSettings | null = null
+let drag: { id: number; startY: number; offsetY: number; moved: boolean } | null = null
+let suppressClick = false
 
 /** 内容脚本只能经后台读写状态；存储区域对内容脚本不可见。 */
 async function request(action: string, params?: Record<string, unknown>): Promise<any> {
@@ -127,17 +131,22 @@ function scheduleRefresh(delay = 300): void {
 /** 侧边与纵向位置由设置决定，超出视口时自动夹紧。 */
 function placeBall(): void {
   if (!ball || !settings) return
-  const top = Math.max(36, Math.min(window.innerHeight - 36, (window.innerHeight * settings.offsetY) / 100))
+  const top = Math.max(
+    8,
+    Math.min(window.innerHeight - settings.size - 8, (window.innerHeight * settings.offsetY) / 100 - settings.size / 2),
+  )
   ball.style.top = `${Math.round(top)}px`
   ball.style.width = `${settings.size}px`
   ball.style.height = `${settings.size}px`
   ball.style.opacity = String(settings.opacity)
   if (settings.side === 'left') {
-    ball.style.left = '-6px'
+    ball.style.left = '0px'
     ball.style.right = 'auto'
+    ball.style.setProperty('--peek', '-50%')
   } else {
-    ball.style.right = '-6px'
+    ball.style.right = '0px'
     ball.style.left = 'auto'
+    ball.style.setProperty('--peek', '50%')
   }
   if (panel) {
     panel.style.top = `${Math.round(Math.max(10, Math.min(top - 40, window.innerHeight - 320)))}px`
@@ -149,6 +158,44 @@ function placeBall(): void {
       panel.style.left = 'auto'
     }
   }
+}
+
+/** 仅沿纵向拖动，越过阈值后阻止松手误触点击，结束时保存百分比位置。 */
+function bindDrag(node: HTMLButtonElement): void {
+  node.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || !settings) return
+    clearTimeout(hoverTimer)
+    suppressClick = false
+    drag = { id: event.pointerId, startY: event.clientY, offsetY: settings.offsetY, moved: false }
+    node.setPointerCapture(event.pointerId)
+  })
+  node.addEventListener('pointermove', (event) => {
+    if (!drag || drag.id !== event.pointerId || !settings) return
+    const delta = event.clientY - drag.startY
+    if (!drag.moved && Math.abs(delta) < 4) return
+    event.preventDefault()
+    drag.moved = true
+    open = false
+    node.dataset.dragging = 'true'
+    const margin = Math.min(50, ((settings.size / 2 + 8) / window.innerHeight) * 100)
+    settings.offsetY = Math.max(margin, Math.min(100 - margin, drag.offsetY + (delta / window.innerHeight) * 100))
+    render()
+  })
+  // 取消手势恢复原位；正常松手只写一次设置，避免拖动中反复访问后台。
+  const finish = (event: PointerEvent) => {
+    if (!drag || drag.id !== event.pointerId || !settings) return
+    const current = drag
+    drag = null
+    node.dataset.dragging = 'false'
+    suppressClick = current.moved
+    if (node.hasPointerCapture(event.pointerId)) node.releasePointerCapture(event.pointerId)
+    if (event.type === 'pointercancel') settings.offsetY = current.offsetY
+    if (current.moved && event.type !== 'pointercancel') void save({ offsetY: settings.offsetY })
+    else render()
+  }
+  node.addEventListener('pointerup', finish)
+  node.addEventListener('pointercancel', finish)
+  node.addEventListener('lostpointercapture', finish)
 }
 
 function render(): void {
@@ -172,15 +219,25 @@ function render(): void {
     next.setAttribute('aria-label', 'xTab 网页插件')
     next.addEventListener('click', (event) => {
       event.stopPropagation()
+      if (suppressClick && event.detail !== 0) {
+        suppressClick = false
+        return
+      }
+      suppressClick = false
       open = !open
       render()
     })
     next.addEventListener('mouseenter', () => {
       clearTimeout(hoverTimer)
+      if (drag) return
       if (settings?.expand !== 'hover') return
       open = true
       render()
     })
+    next.addEventListener('mouseleave', () => {
+      if (!drag && settings?.expand === 'hover') hoverTimer = setTimeout(close, 220)
+    })
+    bindDrag(next)
     ball = next
     root.append(next)
   }
@@ -204,6 +261,7 @@ function render(): void {
     const next = buildPanel()
     panel.replaceWith(next)
     panel = next
+    placeBall()
   }
 }
 
@@ -216,26 +274,13 @@ function buildPanel(): HTMLElement {
   })
   box.addEventListener('mouseenter', () => clearTimeout(hoverTimer))
   const head = element('div', 'head')
-  head.append(
-    element('strong', '', `本页生效 ${state?.plugins.length || 0} 个插件`),
-    element('small', '', state?.host || ''),
-    manageButton(),
-  )
+  head.append(element('strong', '', `本页生效 ${state?.plugins.length || 0} 个插件`), element('small', '', state?.host || ''))
   box.append(head)
   if (state && !state.capability.available) box.append(element('p', 'hint', state.capability.reason))
   if (!state?.plugins.length) box.append(element('p', 'empty', '当前页面没有生效的插件'))
   for (const plugin of state?.plugins || []) box.append(pluginRow(plugin))
   box.append(appearance())
   return box
-}
-
-function manageButton(): HTMLButtonElement {
-  const button = element('button', 'ghost', '管理')
-  button.type = 'button'
-  button.addEventListener('click', () => {
-    void request('openManage').catch(() => undefined)
-  })
-  return button
 }
 
 function pluginRow(plugin: PluginView): HTMLElement {
@@ -278,19 +323,34 @@ function appearance(): HTMLElement {
   details.append(element('summary', '', '外观与展开方式'))
   if (!settings) return details
   details.append(
-    choice('位置', [
-      ['right', '右侧'],
-      ['left', '左侧'],
-    ], settings.side, (value) => void save({ side: value as BallSettings['side'] })),
-    choice('展开', [
-      ['hover', '悬停'],
-      ['click', '点击'],
-    ], settings.expand, (value) => void save({ expand: value as BallSettings['expand'] })),
-    choice('主题', [
-      ['auto', '自动'],
-      ['light', '浅色'],
-      ['dark', '深色'],
-    ], settings.theme, (value) => void save({ theme: value as BallSettings['theme'] })),
+    choice(
+      '位置',
+      [
+        ['right', '右侧'],
+        ['left', '左侧'],
+      ],
+      settings.side,
+      (value) => void save({ side: value as BallSettings['side'] }),
+    ),
+    choice(
+      '展开',
+      [
+        ['hover', '悬停'],
+        ['click', '点击'],
+      ],
+      settings.expand,
+      (value) => void save({ expand: value as BallSettings['expand'] }),
+    ),
+    choice(
+      '主题',
+      [
+        ['auto', '自动'],
+        ['light', '浅色'],
+        ['dark', '深色'],
+      ],
+      settings.theme,
+      (value) => void save({ theme: value as BallSettings['theme'] }),
+    ),
     slider('大小', 32, 56, settings.size, (value) => void save({ size: value })),
     slider('透明度', 40, 100, Math.round(settings.opacity * 100), (value) => void save({ opacity: value / 100 })),
     badgeToggle(),
