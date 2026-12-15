@@ -6,7 +6,12 @@ import { readStore } from '../src/storage'
 import { readPluginPackageRecord, savePluginPackage } from '../native/plugin-package-store.js'
 import { fetchPluginRuntime, invalidatePluginRuntime } from '../src/plugin-package-service'
 
-vi.mock('../src/auth', async (original) => ({ ...(await original<typeof import('../src/auth')>()), api: vi.fn(), apiBinary: vi.fn(), apiForm: vi.fn() }))
+vi.mock('../src/auth', async (original) => ({
+  ...(await original<typeof import('../src/auth')>()),
+  api: vi.fn(),
+  apiBinary: vi.fn(),
+  apiForm: vi.fn(),
+}))
 vi.mock('../src/storage', () => ({ readStore: vi.fn() }))
 vi.mock('../native/plugin-package-store.js', () => ({
   readPluginPackageRecord: vi.fn(),
