@@ -1080,7 +1080,7 @@ export default {
       )
     }
 
-    /** 各页面复用可见按钮；卡片内点击不冒泡打开详情，请求中禁用。 */
+    /** 详情、编辑器和上传页复用可见按钮，请求中禁用。 */
     function cancelAuditButton(item) {
       if (!canCancelAudit(item)) return null
       return h(
@@ -2516,7 +2516,6 @@ export default {
             library
               ? null
               : h('span', { class: 'xtab-store-author' }, [h('i', null, authorInitial(item.author)), item.author || '匿名作者']),
-            cancelAuditButton(item),
             item.owned
               ? h(
                   'button',

@@ -781,8 +781,6 @@
 /* 操作按钮紧邻排列，作者信息独立靠左，不再把编辑和安装分散。 */
 .xtab-store-foot {
   display: flex;
-  /* 待审核作品增加撤回入口，窄卡片自动换行，避免按钮被裁掉。 */
-  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
