@@ -4,7 +4,6 @@
 // @version 1.0.0
 // @author 云创未来
 // @category 娱乐
-// @size 2x2
 // @match https://www.bilibili.com/*
 // @run-at document-idle
 // ==/UserScript==
