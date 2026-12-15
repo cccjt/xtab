@@ -57,7 +57,7 @@
     .xtab-bili-grid .bili-feed4 :is(.bili-header__banner,.bili-header__channel,.header-channel,.fixed-channel-shim,.recommended-swipe){display:none!important}
     .xtab-bili-grid .bili-feed4 .bili-header__bar{
       position:fixed!important;inset:0 auto 0 0!important;width:var(--xtab-rail)!important;min-width:0!important;
-      height:100vh!important;box-sizing:border-box!important;padding:16px 6px!important;
+      height:100vh!important;box-sizing:border-box!important;padding:16px 5px 16px 6px!important;
       display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;
       gap:14px!important;background:#fff!important;box-shadow:none!important;border-right:1px solid #e8e9ed!important;z-index:1000!important}
     .xtab-bili-grid .bili-feed4 .bili-header__bar::before{content:'b';display:block;color:#fb7299;font-size:28px;font-weight:800;letter-spacing:-1.5px;line-height:38px;padding:0;text-align:center}
@@ -131,15 +131,23 @@
     .xtab-bili-grid .bili-feed4 .right-entry__main{gap:6px!important}
     .xtab-bili-grid .bili-feed4 .right-entry__item-trigger{height:38px!important;padding:0!important;justify-content:center!important;gap:0!important}
     .xtab-bili-grid .bili-feed4 .right-entry__item :is(.right-entry__item-text,.entry-title,.trigger-text){display:none!important}
-    .xtab-bili-grid .bili-feed4 :is(.header-avatar-wrap,.header-avatar-unlogin-wrap){padding:5px 0!important;min-height:48px!important;justify-content:center!important}
-    .xtab-bili-grid .bili-feed4 .header-entry-mini{width:30px!important;height:30px!important}
+    /* 清除横向导航遗留偏移，让头像、搜索与各图标沿 50px 侧栏中线排列。 */
+    .xtab-bili-grid .bili-feed4 :is(.header-avatar-wrap,.header-avatar-unlogin-wrap){padding:0!important;height:38px!important;min-height:38px!important;align-items:center!important;justify-content:center!important}
+    .xtab-bili-grid .bili-feed4 .header-avatar-wrap > .v-popover-wrap,
+    .xtab-bili-grid .bili-feed4 .header-avatar-wrap--container{width:30px!important;height:30px!important;margin:0!important;display:grid!important;place-items:center!important}
+    .xtab-bili-grid .bili-feed4 .header-entry-mini{position:relative!important;inset:auto!important;transform:none!important;width:30px!important;height:30px!important;margin:0!important}
+    .xtab-bili-grid .bili-feed4 .right-entry__item-trigger .trigger-icon-wrap{display:grid!important;place-items:center!important;width:20px!important;height:20px!important}
+    .xtab-bili-grid .bili-feed4 .right-entry__item-trigger .trigger-icon{display:block!important;width:20px!important;height:20px!important;margin:0!important}
+    .xtab-bili-grid .bili-feed4 .trigger-icon-wrap .red-num{position:absolute!important;inset:-6px -8px auto auto!important;transform:none!important;margin:0!important}
     .xtab-bili-grid .bili-feed4 .upload-entry :is(.header-upload-entry,.header-upload-entry__text){font-size:0!important;min-width:0!important;padding:0!important}
     .xtab-bili-grid .bili-feed4 .upload-entry .header-upload-entry{display:flex!important;align-items:center!important;justify-content:center!important}
-    .xtab-bili-grid .bili-feed4 .upload-entry__trigger{width:38px!important;min-width:0!important;height:38px!important;padding:0!important;display:flex!important;align-items:center!important;justify-content:center!important}
+    .xtab-bili-grid .bili-feed4 .upload-entry__trigger{width:100%!important;min-width:0!important;height:38px!important;padding:0!important;display:flex!important;align-items:center!important;justify-content:center!important}
+    .xtab-bili-grid .bili-feed4 .upload-entry__trigger .trigger-icon{display:block!important;margin:0!important;flex-shrink:0}
     .xtab-bili-grid .bili-feed4 .center-search-container{height:38px!important;position:relative!important;z-index:2}
     .xtab-bili-grid .bili-feed4 .center-search__bar{position:absolute!important;left:0!important;width:38px!important;min-width:0!important}
-    .xtab-bili-grid .bili-feed4 #nav-searchform{padding:0!important;min-height:38px!important}
-    .xtab-bili-grid .bili-feed4 .nav-search-content{width:0!important;padding:0!important;overflow:hidden!important}
+    .xtab-bili-grid .bili-feed4 #nav-searchform{display:flex!important;align-items:center!important;padding:0!important;height:38px!important;min-height:38px!important}
+    .xtab-bili-grid .bili-feed4 .nav-search-content{width:0!important;min-width:0!important;flex:0 1 0!important;border:0!important;padding:0!important;overflow:hidden!important}
+    .xtab-bili-grid .bili-feed4 .nav-search-btn{position:static!important;inset:auto!important;transform:none!important;flex:0 0 36px!important;width:36px!important;height:36px!important;margin:0!important;padding:0!important;display:flex!important;align-items:center!important;justify-content:center!important}
     .xtab-bili-grid .bili-feed4 .center-search-container:is(:hover,:focus-within) .center-search__bar{width:min(320px,calc(100vw - 22px))!important}
     .xtab-bili-grid .bili-feed4 .center-search-container:is(:hover,:focus-within) .nav-search-content{width:auto!important;flex:1!important;padding-left:10px!important}
     /* 仅隐藏有明确广告/直播特征的卡片，保留加载占位与哨兵节点。 */
