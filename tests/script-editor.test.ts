@@ -472,6 +472,19 @@ it('右侧头部逐字编辑和清空字段立即更新左侧，未完成输入�
   expect(ui.calls.some((call) => call.action === 'save')).toBe(false)
 })
 
+it('名称和简介可以留空，保存时保留空值', async () => {
+  const ui = store()
+  await ui.boot()
+  ui.byText('创建插件')!.props.onClick()
+  const field = (placeholder: string) => ui.nodes().find((node) => node.props.placeholder === placeholder)!
+  field('例如：喝水提醒').props.onInput({ target: { value: '' } })
+  field('说明它能做什么').props.onInput({ target: { value: '' } })
+  expect(ui.byAria('组件脚本代码')!.props.value).toContain('// @name ')
+  expect(ui.byAria('组件脚本代码')!.props.value).toContain('// @description ')
+  await ui.byText('保存')!.props.onClick()
+  expect(ui.calls.find((call) => call.action === 'save')).toMatchObject({ name: '', description: '' })
+})
+
 it('创建时补齐配置，调试器替换源码也同步左侧', async () => {
   const ui = store()
   await ui.boot()

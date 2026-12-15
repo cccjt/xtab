@@ -9,10 +9,24 @@ import { buildZip, crc32 } from '../tools/build-browser-packages.mjs'
 // @ts-expect-error 插件打包清单是原生 Node ESM。
 import { WIDGET_PACKAGES } from '../tools/build-widget-plugins.mjs'
 
-/** 交付物直接走实际导入解析器，验证源码、元数据、资源内联及 ZIP 校验值。 */
+/** 从源码目录收集插件文件；ZIP 不再随仓库交付，测试改为在内存中按同一规则打包。 */
+function sourceEntries(directory: string, base = directory): { name: string; data: Buffer }[] {
+  return fs
+    .readdirSync(directory, { withFileTypes: true })
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .flatMap((item) => {
+      const full = path.join(directory, item.name)
+      if (item.isSymbolicLink()) throw Error('插件目录不允许符号链接：' + full)
+      if (item.isDirectory()) return sourceEntries(full, base)
+      if (!item.isFile()) throw Error('插件包含非普通文件：' + full)
+      return [{ name: path.relative(base, full).split(path.sep).join('/'), data: fs.readFileSync(full) }]
+    })
+}
+
+/** 源码目录打包后直接走实际导入解析器，验证源码、元数据、资源内联及 ZIP 校验值。 */
 for (const [id, name] of Object.entries(WIDGET_PACKAGES)) {
-  it(`${name} ZIP 与全部源码一致，能够被正式插件协议导入`, async () => {
-    const buffer = fs.readFileSync(`${name}.zip`)
+  it(`${name} 源码目录打包后能够被正式插件协议导入`, async () => {
+    const buffer = buildZip(sourceEntries(path.join('plugins', id)))
     const bytes = buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) as ArrayBuffer
     const parsed = await parsePluginPackage(bytes)
     const imported = await readPluginPackage(new File([bytes], `${name}.zip`))

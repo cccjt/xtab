@@ -83,33 +83,6 @@ it('自有元素定位切到目标分组、滚入视口并返回真实矩形，�
   expect(await vm.runInContext('getItemRect("target")', context)).toEqual({ found: false })
 })
 
-it('跨页固定副本截图使用显示层真实组件，忽略滚动网格的隐藏占位', async () => {
-  const placeholder = {
-    getAttribute: (key: string) => ({ 'data-dragid': 'copy', 'data-pinned-id': 'pin', 'aria-hidden': 'true' })[key],
-    scrollIntoView: vi.fn(),
-  }
-  const element = {
-    getAttribute: (key: string) => ({ 'data-dragid': 'original', 'data-pinned-id': 'pin' })[key],
-    scrollIntoView: vi.fn(),
-    getBoundingClientRect: () => ({ x: 50, y: 240, width: 80, height: 90 }),
-    querySelector: () => ({ textContent: '固定组件' }),
-  }
-  const context = vm.createContext({
-    props: { blocked: false },
-    desktopRoot: { value: { querySelectorAll: () => [element, placeholder], contains: () => true } },
-    groups: { value: [] },
-    nextTick: async () => {},
-    requestAnimationFrame: (fn: () => void) => fn(),
-  })
-  vm.runInContext(functions('src/desktop/DesktopShell.vue', ['getItemRect']), context)
-  expect(await vm.runInContext('getItemRect("copy")', context)).toEqual({
-    found: true,
-    rect: { x: 50, y: 240, width: 80, height: 90 },
-    name: '固定组件',
-  })
-  expect(placeholder.scrollIntoView).not.toHaveBeenCalled()
-})
-
 it('截图等待分组动画停稳，等待期间忙碌则不返回坐标', async () => {
   let finish!: () => void
   const finished = new Promise<void>((resolve) => {
@@ -195,4 +168,55 @@ it('桌面表单与文件夹标题编辑期间通知宿主延后云端重建，�
     vm.runInContext('reportEditing()', context)
     expect(emit).toHaveBeenLastCalledWith('editing', false)
   }
+})
+
+it('任一弹窗或浮层打开时锁定桌面滚动，全部关闭后恢复', () => {
+  const ref = (value: unknown) => ({ value })
+  const popups: Record<string, { value: unknown }> = {
+    dialog: ref(undefined),
+    iconDialog: ref(undefined),
+    groupEditor: ref(undefined),
+    openFolder: ref(undefined),
+    settingsOpen: ref(false),
+    wallpaperOpen: ref(false),
+    componentsOpen: ref(false),
+    localSearchOpen: ref(false),
+    guideOpen: ref(false),
+    deleteFolder: ref(undefined),
+    deleteGroupTarget: ref(undefined),
+    menu: ref(undefined),
+  }
+  let detailOpen = false
+  const document = { querySelector: () => (detailOpen ? {} : null) }
+  const context = vm.createContext({ props: { blocked: false }, document, ...popups })
+  vm.runInContext(functions('src/desktop/DesktopShell.vue', ['widgetDetailOpen', 'desktopScrollLocked']), context)
+  const locked = () => vm.runInContext('desktopScrollLocked()', context)
+  expect(locked()).toBe(false)
+  const opened: Record<string, unknown> = {
+    dialog: {},
+    // 新增图标/分组弹窗用 null 表示打开，同样要锁住桌面。
+    iconDialog: null,
+    groupEditor: null,
+    openFolder: {},
+    settingsOpen: true,
+    wallpaperOpen: true,
+    componentsOpen: true,
+    localSearchOpen: true,
+    guideOpen: true,
+    deleteFolder: {},
+    deleteGroupTarget: {},
+    menu: {},
+  }
+  for (const [field, value] of Object.entries(opened)) {
+    const original = popups[field].value
+    popups[field].value = value
+    expect(locked()).toBe(true)
+    popups[field].value = original
+    expect(locked()).toBe(false)
+  }
+  detailOpen = true
+  expect(locked()).toBe(true)
+  detailOpen = false
+  context.props.blocked = true
+  expect(locked()).toBe(false)
 })

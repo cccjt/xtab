@@ -62,18 +62,21 @@ describe('独立设置页迁移契约', () => {
     expect(html).not.toContain('/xtab/chunks/')
   })
 
-  it('桌面外观包含侧边栏设置，旧侧边栏入口仍可打开合并页', async () => {
+  it('桌面外观包含侧边栏设置，搜索栏设置已移入搜索组件', async () => {
     vi.stubGlobal('document', { documentElement: { style: { getPropertyValue: () => '#1681ff' } } })
     const desktop = createBootstrapDesktop()
     const appearance = await renderToString(h(DesktopSettings, { desktop, initialTab: 'layout' }))
     const sidebar = await renderToString(h(DesktopSettings, { desktop, initialTab: 'sidebar' }))
-    // 时间设置已移入开源时钟组件的「属性」面板，宿主外观页保留搜索与侧边栏。
+    // 时间设置已移入开源时钟组件，搜索栏设置已移入搜索组件的「搜索设置」，宿主外观页只留主题与侧边栏。
     expect(appearance).not.toContain('时间 / 日期')
+    expect(appearance).not.toContain('aria-label="搜索栏"')
+    expect(appearance).not.toContain('搜索栏高度')
     expect(appearance).toContain('鼠标滚轮滚动分组')
     expect(appearance).toContain('aria-label="侧边栏"')
     expect(appearance).not.toContain('name="侧边栏"')
     expect(sidebar).toContain('鼠标滚轮滚动分组')
-    expect(sidebar).toContain('aria-label="搜索栏"')
+    expect(sidebar).not.toContain('aria-label="搜索栏"')
+    expect(sidebar).not.toContain('搜索栏高度')
     expect(sidebar).toContain('data-xtab-sidebar-settings')
   })
 
@@ -87,7 +90,9 @@ describe('独立设置页迁移契约', () => {
     expect(account).toContain('重置设置')
     expect(account).not.toContain('允许 AI 连接')
     expect(ai).toContain('允许 AI 连接')
-    expect(ai).toContain('桥接端口')
+    expect(ai).toContain('访问状态')
+    expect(ai).not.toContain('桥接端口')
+    expect(ai).not.toContain('本机端口')
     expect(ai).toContain('复制 AI 安装提示词')
     expect(ai).not.toContain('id="xtab-account-host"')
     expect(ai).not.toContain('管理备份')

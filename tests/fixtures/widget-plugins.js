@@ -50,7 +50,7 @@ async function load() {
   $('errors').textContent = ''; $('events').textContent = ''; $('status').textContent = '正在读取 ZIP…'
   try {
     const response = await fetch('/' + encodeURIComponent(names[id]) + '.zip')
-    if (!response.ok) throw Error('ZIP 尚未生成')
+    if (!response.ok) throw Error('ZIP 未随仓库交付，请先运行 node tools/build-widget-plugins.mjs')
     const bytes = await response.arrayBuffer(), parsed = await parsePluginPackage(bytes)
     const file = await readPluginPackage({ name: names[id] + '.zip', arrayBuffer: async () => bytes })
     if (current !== generation) return
@@ -82,7 +82,7 @@ window.addEventListener('message', async event => {
   } else if (type === 'xtab-script:pollResult') host.result(value)
   else if (type === 'xtab-script:cancel') host.cancel(value.id)
   else if (type === 'xtab-script:error') error(value)
-  else if (type === 'xtab-script:open') $('events').textContent = '已验证打开链接：' + value
+  else if (type === 'xtab-script:open') $('events').textContent = '已验证打开链接：' + (value && value.url ? value.url : value)
 })
 $('load').onclick = load
 $('kind').onchange = load

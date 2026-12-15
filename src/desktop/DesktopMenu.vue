@@ -8,7 +8,7 @@ export interface DesktopMenuItem {
   danger?: boolean
   /** 在该项上方绘制分隔线，用于区分操作分组。 */
   divider?: boolean
-  /** 不可用项保留展示但不响应点击，例如未选中文字时的剪切/复制。 */
+  /** 不可用项保留展示但不响应点击，脚本卡片可据此禁用暂不可用的动作。 */
   disabled?: boolean
   icon?: string
   title?: string
@@ -24,9 +24,6 @@ const emit = defineEmits<{ select: [key: string]; close: [] }>()
 
 /** 菜单使用参考运行时 Tabler 图标的原始路径。 */
 const paths: Record<string, string[]> = {
-  // 固定/取消固定沿用菜单的线性图标风格。
-  pin: ['M16 3l5 5', 'M9 7l8 8', 'M19 6l-5 5', 'M7 9l-4 4l8 8l4 -4', 'M3 21l4 -4'],
-  unpin: ['M3 3l18 18', 'M16 3l5 5', 'M19 6l-5 5', 'M7 9l-4 4l8 8l4 -4', 'M3 21l4 -4'],
   open: ['M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6', 'M11 13l9 -9', 'M15 4h5v5'],
   edit: [
     'M7 7h-1a2 2 0 0 0 -2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2 -2v-1',
@@ -63,34 +60,6 @@ const paths: Record<string, string[]> = {
     'M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0',
   ],
   release: ['M12 19h-7a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2h4l3 3h7a2 2 0 0 1 2 2v6', 'M16 19h6'],
-  // 搜索框右键的常用文本操作。
-  cut: [
-    'M6 6m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0',
-    'M6 18m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0',
-    'M8.12 8.12L12 12',
-    'M20 4L8.12 15.88',
-    'M14.47 14.48L20 20',
-    'M8.12 15.88L12 12',
-  ],
-  copy: [
-    'M7 7m0 2.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667z',
-    'M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1',
-  ],
-  paste: [
-    'M9 5h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-12a2 2 0 0 0 -2 -2h-2',
-    'M9 3m0 2a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v0a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2z',
-    'M9 12l6 0',
-    'M9 16l4 0',
-  ],
-  'select-all': [
-    'M8 8m0 1a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1z',
-    'M4 8v-2a2 2 0 0 1 2 -2h2',
-    'M4 16v2a2 2 0 0 0 2 2h2',
-    'M16 4h2a2 2 0 0 1 2 2v2',
-    'M16 20h2a2 2 0 0 0 2 -2v-2',
-  ],
-  clear: ['M18 6l-12 12', 'M6 6l12 12'],
-  search: ['M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0', 'M21 21l-6 -6'],
 }
 const iconNames: Record<string, string> = {
   add: 'plus',
@@ -104,13 +73,29 @@ const iconNames: Record<string, string> = {
 const root = ref<HTMLElement>(),
   left = ref(props.x),
   top = ref(props.y)
-
+/** 同一次打开只通知一次关闭；重复右键或换位置时在 watch 中重置。 */
+let dismissed = false
+function dismiss() {
+  if (dismissed) return
+  dismissed = true
+  emit('close')
+}
+/** 失去焦点即关闭：任意位置按下、窗口失焦、组件 iframe 内按下都会走到这里。 */
+function onPointerDown(event: PointerEvent) {
+  if (root.value && !root.value.contains(event.target as Node)) dismiss()
+}
+function onWidgetPointerDown() {
+  dismiss()
+}
+function onWindowBlur() {
+  dismiss()
+}
 /** 沿用原版 click 关闭：框选会取消 pointerdown，抑制兼容 mousedown。 */
 function onDocumentClick(event: MouseEvent) {
-  if (root.value && !root.value.contains(event.target as Node)) emit('close')
+  if (root.value && !root.value.contains(event.target as Node)) dismiss()
 }
 function onKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape') emit('close')
+  if (event.key === 'Escape') dismiss()
 }
 /** 原版用布局尺寸贴边，避免弹出缩放动画影响测量；重复右键也重新定位。 */
 async function position() {
@@ -120,13 +105,27 @@ async function position() {
   left.value = Math.min(props.x, innerWidth - element.offsetWidth)
   top.value = Math.min(props.y, innerHeight - element.offsetHeight)
 }
-watch(() => [props.x, props.y, props.items], position, { flush: 'post' })
+watch(
+  () => [props.x, props.y, props.items],
+  () => {
+    dismissed = false
+    void position()
+  },
+  { flush: 'post' },
+)
 onMounted(() => {
   void position()
+  // 捕获阶段先于框选和组件事件执行，即使下层停止冒泡也能及时关闭菜单。
+  window.addEventListener('pointerdown', onPointerDown, true)
+  window.addEventListener('blur', onWindowBlur)
+  document.addEventListener('xtab:widget-pointerdown', onWidgetPointerDown)
   document.addEventListener('click', onDocumentClick)
   document.addEventListener('keydown', onKeydown)
 })
 onBeforeUnmount(() => {
+  window.removeEventListener('pointerdown', onPointerDown, true)
+  window.removeEventListener('blur', onWindowBlur)
+  document.removeEventListener('xtab:widget-pointerdown', onWidgetPointerDown)
   document.removeEventListener('click', onDocumentClick)
   document.removeEventListener('keydown', onKeydown)
 })

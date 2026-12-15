@@ -5,17 +5,32 @@ const flush = () => new Promise((resolve) => setImmediate(resolve))
 function runner(debug = false) {
   const messages: any[] = [],
     handlers: Record<string, Function> = {},
-    root: any = {}
+    docHandlers: Record<string, Function[]> = {},
+    dispatched: any[] = [],
+    root: any = { style: {} }
   const parent = { postMessage: (data: any) => messages.push(data) }
   const window: any = {
     addEventListener: (type: string, fn: Function) => {
       handlers[type] = fn
     },
   }
+  const document: any = {
+    addEventListener(type: string, fn: Function) {
+      ;(docHandlers[type] ||= []).push(fn)
+    },
+    dispatchEvent(event: any) {
+      dispatched.push(event)
+      for (const fn of docHandlers[event.type] || []) fn(event)
+      return true
+    },
+    getElementById: () => root,
+    createElement: () => ({}),
+    head: { append() {} },
+  }
   const ctx = vm.createContext({
     parent,
     window,
-    document: { addEventListener() {}, getElementById: () => root, createElement: () => ({}), head: { append() {} } },
+    document,
     Request,
     Headers,
     Blob,
@@ -25,6 +40,7 @@ function runner(debug = false) {
     ArrayBuffer,
     AbortController,
     URL,
+    Event,
     setTimeout,
     clearTimeout,
     queueMicrotask,
@@ -37,6 +53,26 @@ function runner(debug = false) {
     messages,
     root,
     send,
+    dispatched,
+    /** 触发沙箱内的右键事件，返回默认行为是否被阻止。 */
+    contextmenu(target: any, defaultPrevented = false) {
+      let prevented = false
+      const event = {
+        target,
+        defaultPrevented,
+        clientX: 12,
+        clientY: 34,
+        preventDefault() {
+          prevented = true
+        },
+      }
+      for (const fn of docHandlers.contextmenu || []) fn(event)
+      return prevented
+    },
+    /** 模拟真实点击/键盘手势，供 GM_openURL 的用户手势校验通过。 */
+    gesture(type = 'click') {
+      for (const fn of docHandlers[type] || []) fn({ type, isTrusted: true })
+    },
     async start(code: string, layout: any = { size: '2x2', theme: 'light' }, view = 'card') {
       await send({
         type: 'xtab-script:init',
@@ -52,6 +88,52 @@ function runner(debug = false) {
     },
   }
 }
+it('宿主稳定视口内的卡片不随浮层开关重新布局，详情和独立页恢复正常尺寸', async () => {
+  const r = runner()
+  const layout = {
+    size: '1x7',
+    theme: 'light',
+    stableViewport: true,
+    viewport: { width: 1200, height: 800 },
+    cardBounds: { x: 250, y: 180, width: 600, height: 80 },
+  }
+  await r.start('root.ready=true', layout)
+  const cardStyle = { position: 'absolute', left: '250px', top: '180px', width: '600px', height: '80px' }
+  expect(r.root.style).toMatchObject(cardStyle)
+  await r.send({ type: 'xtab-script:layout', layout: { ...layout, floating: true } })
+  expect(r.root.style).toMatchObject(cardStyle)
+  await r.send({ type: 'xtab-script:layout', layout })
+  expect(r.root.style).toMatchObject(cardStyle)
+  await r.send({ type: 'xtab-script:view', view: 'detail' })
+  expect(r.root.style).toMatchObject({ left: '', top: '', width: '100%', height: '100%' })
+  await r.send({ type: 'xtab-script:view', view: 'card' })
+  expect(r.root.style).toMatchObject(cardStyle)
+  const page = runner()
+  await page.start('root.ready=true', layout, 'page')
+  expect(page.root.style).toMatchObject({ left: '', top: '', width: '100%', height: '100%' })
+})
+it('输入框保留浏览器原生右键，其它区域仍转给宿主组件菜单', async () => {
+  const r = runner()
+  await r.start('root.ready=1')
+  // 搜索框等文本输入控件不被拦截，浏览器原生复制/粘贴菜单照常出现。
+  expect(r.contextmenu({ closest: () => ({}) })).toBe(false)
+  expect(r.messages.filter((m) => m.type === 'xtab-script:context')).toEqual([])
+  // 组件空白区域仍沿用桌面组件菜单。
+  expect(r.contextmenu({ closest: () => null })).toBe(true)
+  expect(r.messages.filter((m) => m.type === 'xtab-script:context').map((m) => m.value)).toEqual([{ x: 12, y: 34 }])
+  // 组件自己已经阻止默认行为时不重复弹菜单。
+  expect(r.contextmenu({ closest: () => null }, true)).toBe(false)
+  expect(r.messages.filter((m) => m.type === 'xtab-script:context')).toHaveLength(1)
+})
+
+it('浮层外点击由宿主转来合成事件，组件按外部点击关闭下拉', async () => {
+  const r = runner()
+  await r.start("root.closed=0;document.addEventListener('pointerdown',()=>{root.closed++})")
+  await r.send({ type: 'xtab-script:outside' })
+  expect(r.dispatched.map((event) => event.type)).toEqual(['pointerdown'])
+  expect(r.root.closed).toBe(1)
+})
+
 it('布局更新保留实例并实时通知尺寸和主题，取消监听后不再回调', async () => {
   const r = runner()
   await r.start('root.info=GM_info;root.events=[];root.stop=GM_onLayoutChange(v=>root.events.push(v));root.started=1')
@@ -70,6 +152,20 @@ it('自定义详情尺寸和标题选项经 RPC 传递，全屏独立操作', as
   await r.start('GM_openDetail({width:1080,height:720,header:false,radius:22});GM_setDetailFullscreen(true)')
   const calls = r.messages.filter((m) => m.value?.service === 'detail').map((m) => m.value.params)
   expect(calls).toEqual([{ view: 'detail', options: { width: 1080, height: 720, header: false, radius: 22 } }, { fullscreen: true }])
+})
+it('打开网页默认新标签页，传 newTab:false 改为当前标签页', async () => {
+  const r = runner()
+  await r.start('root.open=(url, options)=>GM_openURL(url, options)')
+  r.gesture()
+  r.root.open('https://www.baidu.com/s?wd=a')
+  r.gesture()
+  r.root.open('https://www.baidu.com/s?wd=b', { newTab: false })
+  expect(r.messages.filter((m) => m.type === 'xtab-script:open').map((m) => m.value)).toEqual([
+    { url: 'https://www.baidu.com/s?wd=a', newTab: true },
+    { url: 'https://www.baidu.com/s?wd=b', newTab: false },
+  ])
+  // 离开真实点击手势后立即拒绝，定时器与 Promise 回调不能被动打开网页。
+  expect(() => r.root.open('https://www.baidu.com/s?wd=c')).toThrow('点击')
 })
 it('桌面浮动区域通过专用消息报告，布局提供有限视口与卡片坐标', async () => {
   const r = runner()

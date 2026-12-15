@@ -6,7 +6,7 @@ class P{constructor(e){i(this,"cols",0),i(this,"items",[]),i(this,"itemMap",new 
 move(id, x, y) {
   const source = this.get(id)
   if (!source || source.fixed || (source.x === x && source.y === y)) return []
-  // 固定项是障碍：直接落到它上面时保留原位，碰撞链绕过固定占位。
+  // 多选已落定的条目是障碍：直接落到它上面时保留原位，碰撞链绕过占位。
   const fixed = this.items.filter((cell) => cell.fixed)
   if (fixed.some((cell) => this.isOverlapping({ ...source, x, y }, cell))) return []
   this.remove(id)

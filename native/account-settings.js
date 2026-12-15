@@ -35,7 +35,7 @@ export default {
    if(aiState.value?.bridge&&!paired())return '已发现本机桥接，但还没有配对。点「重新配对」后再确认。';
    return '等待 AI 启动本机桥接服务；在 AI 客户端中打开安装页即可。';
   };
-  const installPrompt=()=>'请阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.md 并按页面说明接入 xTab AI 桥接（本机端口 '+port()+'）。接入后先读取已连接浏览器，再帮我创建或修改 xTab 组件。提交审核、删除组件或从桌面移除前，必须先问我。';
+  const installPrompt=()=>'请阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.html 并按页面说明接入 xTab AI 桥接（本机端口 '+port()+'）。接入后先读取已连接浏览器，再帮我创建或修改 xTab 组件。提交审核、删除组件或从桌面移除前，必须先问我。';
   function applyAiState(data){
    if(data?.settings)aiSettings.value=data.settings;
    if(data?.state)aiState.value=data.state;
@@ -80,7 +80,7 @@ export default {
     copied.value=true;setTimeout(()=>{copied.value=false;},1800);
    }catch{error.value='复制失败，请手动复制安装页链接';}
   }
-  function openInstallPage(){window.open('https://xtab.ycwlsoft.com/dev/xtab-ai.md','_blank','noopener,noreferrer');}
+  function openInstallPage(){window.open('https://xtab.ycwlsoft.com/dev/xtab-ai.html','_blank','noopener,noreferrer');}
   // 宿主将可信账号表单挂入设置页，凭据不通过桌面消息通道传递。
   mounted(()=>{open('account-mount');window.addEventListener('xtab-ai-state',onAiState);void refreshAi();});
   unmounted(()=>{open('account-unmount');window.removeEventListener('xtab-ai-state',onAiState);});
@@ -90,11 +90,6 @@ export default {
    h('section',{class:'xtab-account-section'},[
     h('h3',null,'AI 连接'),
     h('div',{class:'setting-panel xtab-ai-panel'},[
-     h('div',{class:'xtab-ai-status'},[
-      h('span',{class:'xtab-ai-dot '+statusTone()}),
-      h('div',{class:'xtab-ai-status-text'},[h('p',null,statusText()),h('p',{class:'d-sub'},statusDetail())]),
-      paired()?h('button',{type:'button',class:'xtab-ai-danger',disabled:busy.value,onClick:unpair},'断开并撤销配对'):null,
-     ]),
      h('label',{class:'xtab-ai-row'},[
       h('span',null,[h('p',null,'允许 AI 连接'),h('p',{class:'d-sub'},'关闭后立即断开，AI 不能再操作桌面。')]),
       h('input',{type:'checkbox',checked:enabled(),disabled:busy.value,onChange:toggleEnabled}),
@@ -102,6 +97,11 @@ export default {
      h('label',{class:'xtab-ai-row'},[
       h('span',null,[h('p',null,'在桌面显示连接状态'),h('p',{class:'d-sub'},'右下角显示当前浏览器与连接状态。')]),
       h('input',{type:'checkbox',checked:!!aiSettings.value?.showIndicator,disabled:busy.value||!enabled(),onChange:toggleIndicator}),
+     ]),
+     h('div',{class:'xtab-ai-status'},[
+      h('span',{class:'xtab-ai-dot '+statusTone()}),
+      h('div',{class:'xtab-ai-status-text'},[h('p',null,statusText()),h('p',{class:'d-sub'},statusDetail())]),
+      paired()?h('button',{type:'button',class:'xtab-ai-danger',disabled:busy.value,onClick:unpair},'断开并撤销配对'):null,
      ]),
      h('div',{class:'xtab-ai-row'},[
       h('span',null,[h('p',null,'桥接端口'),h('p',{class:'d-sub'},'AI 启动桥接时使用同一端口。')]),

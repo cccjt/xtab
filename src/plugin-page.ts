@@ -4,6 +4,7 @@ import { isExtension, request, requestWidget } from './bridge'
 import { scriptNetwork } from './script-network'
 import { scriptScheduleStore } from './script-schedule-store'
 import { fetchPluginRuntime } from './plugin-package-service'
+import { comparePluginVersions, sourceScriptVersion } from './cloud-plugin-updates'
 import { avatarImageUrl } from './avatar-url'
 import { createScriptHost, type ScriptHost } from '../native/script-host.js'
 import { readPluginFile, resolvePluginSource } from '../native/plugin-package-store.js'
@@ -54,6 +55,7 @@ let packageKey = ''
 let packageExpected = false
 let packageVersion = ''
 let packageOpenSource = true
+let cloudPlugin = false
 const run = crypto.randomUUID()
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -244,8 +246,9 @@ async function main() {
     packageExpected = config.pluginPackage === true
     packageVersion = config.pluginVersion || ''
     packageOpenSource = config.pluginOpenSource !== false
+    cloudPlugin = typeof config.pluginId === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(config.pluginId) && !config.pluginId.startsWith('local-')
     if (config.scriptEnabled === false) {
-      renderPaused(shared?.name || item.name || '组件')
+      renderPaused(shared?.name || item.name || '')
       return
     }
   }
@@ -256,10 +259,10 @@ async function main() {
     fatal('组件源码无效', (error as Error).message)
     return
   }
-  componentName = (shared?.name || metadata.name || item?.name || '组件').trim()
+  componentName = (shared?.name || metadata.name || item?.name || '').trim()
   // 分享与导入沿用桌面上的实际尺寸，没有桌面实例时退回源码头部推荐值。
   componentSize = (item?.size || shared?.size || metadata.size || '').trim()
-  document.title = componentName + ' · xTab'
+  document.title = componentName ? componentName + ' · xTab' : 'xTab'
   currentRoute = info.route
 
   // 网页版没有注入能力，带匹配规则的组件只显示安装说明。
@@ -344,18 +347,24 @@ async function initialize(event: Event) {
   if (!frame || event.target !== frame || host) return
   const target = frame.contentWindow
   if (!target) return
-  // 市场组件首次在独立页打开时补齐运行包；失败仍用现有源码继续。
-  if (packageExpected && !sharedPayload && /^[A-Za-z0-9_-]{8,40}$/.test(packageKey)) {
+  // 云端组件在独立页打开时检查最新运行包，升级后的源码同步用于本次运行。
+  let effectiveSource = source
+  if ((packageExpected || cloudPlugin) && !sharedPayload && /^[A-Za-z0-9_-]{1,40}$/.test(packageKey)) {
     try {
-      await fetchPluginRuntime(packageKey, packageVersion, packageOpenSource)
+      const runtime = await fetchPluginRuntime(packageKey, packageVersion, packageOpenSource)
+      const candidateVersion = runtime?.version || sourceScriptVersion(runtime?.source)
+      const currentVersion = packageVersion || sourceScriptVersion(source)
+      const older =
+        candidateVersion && currentVersion ? comparePluginVersions(candidateVersion, currentVersion) < 0 : false
+      if (runtime?.source && !older) effectiveSource = runtime.source
     } catch {
       /* 离线或网络失败时保留桌面已保存的源码 */
     }
   }
-  let code = source
+  let code = effectiveSource
   if (packageKey) {
     try {
-      code = (await resolvePluginSource(packageKey, source)).code
+      code = (await resolvePluginSource(packageKey, effectiveSource)).code
     } catch {
       /* 没有缓存包时按原源码运行 */
     }
@@ -443,7 +452,11 @@ function receive(event: MessageEvent) {
   }
   if (type === 'xtab-script:open') {
     try {
-      window.open(websiteUrl(value), '_blank', 'noopener,noreferrer')
+      // 兼容旧的字符串载荷；newTab 为 false 时在当前标签页打开。
+      const target = value && typeof value === 'object' ? (value as { url?: unknown; newTab?: unknown }) : { url: value, newTab: true }
+      const url = websiteUrl(target.url)
+      if (target.newTab === false) window.location.assign(url)
+      else window.open(url, '_blank', 'noopener,noreferrer')
     } catch (error) {
       toast(String((error as Error)?.message || error))
     }

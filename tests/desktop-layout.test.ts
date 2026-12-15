@@ -6,6 +6,7 @@ import {
   dateText,
   desktopGroups,
   entrySpan,
+  flowEntries,
   freeGridMetrics,
   gridMetrics,
   groupEntries,
@@ -31,9 +32,9 @@ describe('自研桌面渲染模型', () => {
     expect(assetPath('https://example.com/media/icon/logo.svg')).toBe('https://example.com/media/icon/logo.svg')
   })
 
-  it('条目转换丢弃坏数据并展开文件夹一层', () => {
+  it('条目转换丢弃缺少标识的数据并展开文件夹一层', () => {
     expect(readEntry({ name: '缺少标识' })).toBeNull()
-    expect(readEntry({ id: 'a' })).toBeNull()
+    expect(readEntry({ id: 'a' })).toMatchObject({ id: 'a', name: '' })
     const folder = readEntry({
       id: 'folder-1',
       name: '工具',
@@ -132,6 +133,74 @@ describe('自研桌面渲染模型', () => {
       ['a', 11, 2],
       ['b', 1, 1],
     ])
+  })
+
+  it('列数变化导致保存位置冲突时只向下让位，不接受上方空位', () => {
+    const desktop = createDesktop()
+    desktop.navConfig[0].children = [
+      { id: 'a', name: 'A', type: 'icon', size: '1x1', pos: '4:4,2' },
+      // 旧列数下的 (4,2) 被 a 占用；上方 (4,1) 虽然更近，但宽度变化后不允许向上回填。
+      { id: 'b', name: 'B', type: 'icon', size: '1x1', pos: '8:4,2' },
+    ]
+    const placements = placeEntries(groupEntries(desktop, 'home'), 4, true)
+    expect(placements.map(({ entry, x, y }) => [entry.id, x, y])).toEqual([
+      ['a', 4, 2],
+      ['b', 3, 2],
+    ])
+    expect(placements.find((cell) => cell.entry.id === 'b')!.y).toBeGreaterThanOrEqual(2)
+  })
+
+  it('固定布局按顺序流式换行，变窄后图标只向下移动且不回填上方空位', () => {
+    const desktop = createDesktop()
+    desktop.navConfig[0].children = [
+      { id: 'w1', name: '天气', type: 'component', size: '2x4' },
+      { id: 'w2', name: '日历', type: 'component', size: '2x4' },
+      { id: 'w3', name: '热搜榜', type: 'component', size: '2x4' },
+      { id: 'i1', name: '图标', type: 'icon', size: '1x1' },
+    ]
+    const entries = groupEntries(desktop, 'home')
+    const wide = flowEntries(entries, 16)
+    const narrow = flowEntries(entries, 11)
+    const wideById = new Map(wide.map((cell) => [cell.entry.id, cell]))
+    // 变窄后所有条目保持原位或向下换行，不会跳到上方空位。
+    for (const cell of narrow) expect(cell.y).toBeGreaterThanOrEqual(wideById.get(cell.entry.id)!.y)
+    // 第三个组件放不下时整体换到下一行，后续图标跟着顺排，不回头填第一行末尾的空位。
+    expect(narrow.map(({ entry, x, y }) => [entry.id, x, y])).toEqual([
+      ['w1', 1, 1],
+      ['w2', 5, 1],
+      ['w3', 1, 3],
+      ['i1', 5, 3],
+    ])
+  })
+
+  it('窗口变窄时沿用最近保存的排列顺序，不恢复旧宽度的过期顺序', () => {
+    const desktop = createDesktop()
+    // 曾在窄窗口排成 B、A，之后在宽窗口调整为 A、B；缩窗不能撤销这次排序。
+    desktop.navConfig[0].children = [
+      { id: 'a', name: 'A', type: 'component', size: '2x4', pos: '8:5,1;16:1,1' },
+      { id: 'b', name: 'B', type: 'component', size: '2x4', pos: '8:1,1;16:5,1' },
+      { id: 'c', name: 'C', type: 'component', size: '2x4', pos: '8:1,3;16:9,1' },
+      { id: 'd', name: 'D', type: 'icon', size: '1x1', pos: '8:5,3;16:13,1' },
+    ]
+    const entries = groupEntries(desktop, 'home')
+    const before = structuredClone(entries)
+    for (const columns of [8, 6, 8]) {
+      const cells = flowEntries(entries, columns)
+      expect([...cells].sort((a, b) => a.y - b.y || a.x - b.x).map((cell) => cell.entry.id)).toEqual(['a', 'b', 'c', 'd'])
+    }
+    expect(flowEntries(entries, 8).map(({ x, y }) => [x, y])).toEqual([
+      [1, 1],
+      [5, 1],
+      [1, 3],
+      [5, 3],
+    ])
+    expect(flowEntries(entries, 16).map(({ x, y }) => [x, y])).toEqual([
+      [1, 1],
+      [5, 1],
+      [9, 1],
+      [13, 1],
+    ])
+    expect(entries).toEqual(before)
   })
 
   it('搜索配置回退到第一个引擎并正确编码查询', () => {

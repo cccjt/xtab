@@ -8,10 +8,14 @@ declare const DesktopAddDialog: DefineComponent<{
   active?: string
   catalog?: CatalogItem[]
   grid?: { size: number; x: number; y: number; column: number }
+  placementColumns?: number
+  legacyColumns?: number
+  canvasTop?: number
   service?: (name: string, params: Record<string, any>) => Promise<unknown>
   panel?: 'store' | 'library'
   pendingShare?: string
   editingEntry?: Record<string, any>
+  detailEntry?: Record<string, any>
   onChange?: (snapshot: Desktop) => void
   onClose?: () => void
   onShareConsumed?: () => void

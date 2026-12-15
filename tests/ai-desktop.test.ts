@@ -54,6 +54,9 @@ it('从 UserScript 头部提取名称、简介、分类和推荐尺寸', () => {
     version: '1.2.0',
   })
   expect(readScriptMeta(source, { name: '覆盖名称', size: '3x3' })).toMatchObject({ name: '覆盖名称', size: '3x3' })
+  expect(
+    readScriptMeta(source.replace('// @name 测试组件', '// @name').replace('// @description 用于测试的组件', '// @description')),
+  ).toMatchObject({ name: '', description: '' })
   expect(() => readScriptMeta('root.textContent = 1')).toThrow()
 })
 

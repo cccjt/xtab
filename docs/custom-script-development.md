@@ -18,8 +18,8 @@
 
 | 字段 | 必填 | 说明 |
 | --- | --- | --- |
-| `@name` | 是 | 组件名称，也是默认详情标题 |
-| `@description` | 是 | 组件用途说明 |
+| `@name` | 是 | 组件名称，也是默认详情标题；行必须存在，值可以为空 |
+| `@description` | 是 | 组件用途说明；行必须存在，值可以为空 |
 | `@category` | 否 | 分类：效率、生活、资讯、工具、开发、娱乐 |
 | `@size` | 否 | 推荐尺寸，格式为行x列，均为 1-9；例如 `1x2` 对应左侧宽 2、高 1 |
 | `@version` | 否 | 脚本版本 |
@@ -29,7 +29,7 @@
 | `@exclude` | 否 | 可多行声明排除规则；命中排除的地址不运行脚本 |
 | `@run-at` | 否 | 网页执行时机，支持 `document-start`、`document-end`、`document-idle`，默认 `document-idle` |
 
-头部必须位于源码开头，允许前置 BOM 或空白行。每个已知字段只写一次，`@match` 与 `@exclude` 允许重复声明；字段名与 `vue3` 区分大小写，名称和说明去掉首尾空白后不能为空，字段值为单行文本。编辑器左侧名称、简介、分类、推荐尺寸与右侧对应头部字段实时双向同步；旧脚本打开时自动补齐分类和尺寸。编辑未完成时保留源码输入，头部缺失、重复或格式错误时提示错误，不执行或保存脚本。右侧采用 JavaScript 语法配色，配色不改变源码内容。
+头部必须位于源码开头，允许前置 BOM 或空白行。每个已知字段只写一次，`@match` 与 `@exclude` 允许重复声明；字段名与 `vue3` 区分大小写，`@name` 与 `@description` 行必须存在，值可以为空，字段值为单行文本。编辑器左侧名称、简介、分类、推荐尺寸与右侧对应头部字段实时双向同步；旧脚本打开时自动补齐分类和尺寸。编辑未完成时保留源码输入，头部缺失、重复或格式错误时提示错误，不执行或保存脚本。右侧采用 JavaScript 语法配色，配色不改变源码内容。
 
 声明了 `@match` 的插件同时是网页插件：安装后除桌面卡片外，还会在匹配的网页上运行并显示浮动球入口。这类插件标记为“仅扩展可用”，网页版商城只允许查看，网页版桌面只显示安装提示，不能添加或打开。
 
@@ -63,12 +63,12 @@
 | 对象或方法 | 说明 |
 | --- | --- |
 | `root` | 当前组件的根容器，宽高由宿主随用户设置实时更新；卡片、详情与独立页都在其中渲染 |
-| `GM_info` | 只读运行信息：`name`、`description`、`preview`、`view`、`route`、`data`、`size`、`theme`；桌面布局就绪时还提供 `viewport`、`cardBounds` |
+| `GM_info` | 只读运行信息：`name`、`description`、`preview`、`view`、`route`、`data`、`size`、`theme`；桌面布局就绪时还提供 `viewport`、`cardBounds`、`cardRadius` |
 | `GM_addStyle(css)` | 添加 CSS，返回可自行删除的 `<style>` 元素 |
-| `GM_openDetail(options?)` | 打开详情，返回 `Promise<void>`；可指定 `width`（240–1920）、`height`（160–1440）、`radius`（0–40），`header:false` 隐藏默认标题栏 |
+| `GM_openDetail(options?)` | 打开详情，返回 `Promise<void>`；可指定 `width`（240–1920）、`height`（160–1440）、`radius`（0–40），`header:false` 隐藏默认标题栏，`frame:true` 使用旧版弹窗边框、投影与遮罩 |
 | `GM_closeDetail()` | 关闭详情并回到卡片，返回 `Promise<void>` |
 | `GM_setDetailFullscreen(boolean)` | 切换详情全屏，返回 `Promise<void>`；仅在详情中生效 |
-| `GM_onLayoutChange(callback)` | 布局变化时通知 `{size,theme,viewport?,cardBounds?}`，返回取消监听函数；不会重启脚本 |
+| `GM_onLayoutChange(callback)` | 布局变化时通知 `{size,theme,viewport?,cardBounds?,cardRadius?}`，返回取消监听函数；不会重启脚本 |
 | `GM_setSurfaces(rectangles)` | 声明最多 32 个 `{x,y,width,height}` 桌面浮动矩形，返回 `undefined`；单块宽度不超过 360px 和视口宽度减 32px，总面积不超过视口的 40%；传 `[]` 清除，预览中不创建浮窗 |
 | `GM_getCard()` | 返回卡片外观与右键菜单句柄，用于修改卡片样式、增删自定义菜单项；沙箱没有同源权限，改动由宿主代理，独立页调用会抛错 |
 | `GM_openPage(route?)` | 在真实标签页打开组件独立页；在独立页内调用等同于 `GM_setRoute(route)`，返回 `Promise<void>` |
@@ -78,7 +78,7 @@
 | `GM_onDispose(callback)` | 注册当前运行实例的清理回调，同步返回取消注册函数；用于卸载 Vue、断开观察器及清理自建资源 |
 | `GM_user()` | 返回 `Promise<{id, name, avatar} \| null>`；读取当前 xTab 账号，与备忘录共用登录态；访客返回 `null`，不返回令牌和手机号 |
 | `GM_openAccount()` | 打开 xTab 登录/账号面板，返回 `Promise<void>`；用于 `GM_user()` 为 `null` 时引导登录 |
-| `GM_openURL(url)` | 在真实点击或键盘事件中打开 HTTP/HTTPS 网页，返回 `undefined` |
+| `GM_openURL(url, options?)` | 在真实点击或键盘事件中打开 HTTP/HTTPS 网页，返回 `undefined`；`options.newTab` 默认 `true`，传 `false` 在当前标签页打开 |
 | `GM_readFile(path, options?)` | 按相对路径读取插件包资源；`options.mode` 为 `dataurl`（默认）、`text`、`base64`，返回 `Promise<string>` |
 
 `GM_user()` 的 `avatar` 是可直接用于 `img src` 的图片地址；`id`、`name`、`avatar` 只用于展示身份和判断是否登录，不是鉴权凭据。登录或切换账号后桌面组件会重新运行，重新读取即可；需要保护的数据请使用自己的后端鉴权。

@@ -4,20 +4,57 @@ import {selectInRect,collectUrls,canMergeSelection,mergeItems,removeItems,restor
 
 /** 桌面框选独立于拖动排序；仅从当前分组空白区域开始，组件 iframe 期间透传。 */
 export function installDesktopSelection(options){
- const nav=options.nav,activeId=options.active; const disposers=[]; function listen(target,type,handler,options){target.addEventListener(type,handler,options);disposers.push(()=>target.removeEventListener(type,handler,options));}let selected=new Set(),gesture=null,drag=null,menu=null,dialog=null,undo=null,toast=null,toastTimer=0,raf=0,suppressClick=false;
+ const nav=options.nav,activeId=options.active; const disposers=[]; function listen(target,type,handler,options){target.addEventListener(type,handler,options);disposers.push(()=>target.removeEventListener(type,handler,options));}let selected=new Set(),gesture=null,drag=null,menu=null,dialog=null,undo=null,toast=null,toastTimer=0,raf=0,suppressClick=false,singlePress=null,draggingId='';
  const layer=document.createElement('div');layer.className='xtab-selection-layer';layer.setAttribute('aria-hidden','true');document.body.append(layer); const desktopStyle=getComputedStyle(document.querySelector('.own-desktop')); layer.style.setProperty('--icon-radius',desktopStyle.getPropertyValue('--icon-radius'));
  const group=()=>nav.value.find(item=>String(item.id)===String(activeId.value));
  const chosen=()=>group()?.children.filter(item=>selected.has(item.id))||[];
  function currentGrid(){return [...document.querySelectorAll('.icon-grid-scroll')].find(el=>el.id==='app-grid_'+activeId.value);}
  function boxes(){const root=currentGrid();if(!root)return [];const area=root.getBoundingClientRect();return [...root.querySelectorAll('.app-grid>.app-item:not(.drag-cloned,.drag-placeholder,.app-item-add-tail)')].filter(el=>el.dataset.draggable!=='false').map(el=>{const r=el.getBoundingClientRect();return {id:el.dataset.dragid,left:Math.max(r.left,area.left),top:Math.max(r.top,area.top),right:Math.min(r.right,area.right),bottom:Math.min(r.bottom,area.bottom)};}).filter(r=>r.right>r.left&&r.bottom>r.top);}
  function rectangle(className,r){const el=document.createElement('div');el.className=className;Object.assign(el.style,{left:r.left+'px',top:r.top+'px',width:(r.right-r.left)+'px',height:(r.bottom-r.top)+'px'});return el;}
+ const resizeEdges=['top','right','bottom','left'];
+ /** 单选框选框四边附尺寸手柄；手势或拖动进行中不生成，避免手柄干扰指针。 */
+ function makeOutline(rect){
+  const outline=rectangle('xtab-selection-outline',rect);outline.dataset.id=String(rect.id??'');
+  if(options.resizeEdge&&selected.size===1&&!gesture?.started&&!drag&&!draggingId)for(const edge of resizeEdges){
+   const handle=document.createElement('div');handle.className='xtab-selection-resize-edge';handle.dataset.edge=edge;
+   handle.addEventListener('pointerdown',event=>{event.preventDefault();event.stopPropagation();options.resizeEdge(event,String(rect.id),edge);});
+   outline.append(handle);
+  }
+  return outline;
+ }
+ /** 单项拖动使用 body 上的克隆跟随指针，选中框改画在克隆上而不是原占位。 */
+ function cloneBox(fallback){const clone=document.querySelector('.drag-cloned');if(!clone)return fallback;const r=clone.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom};}
+ function clearMarks(){for(const el of document.querySelectorAll('.app-item[data-xtab-selected]'))el.removeAttribute('data-xtab-selected');}
+ /** 选中后给卡片写入标记；组件 iframe 据此让出指针，按住卡片即可进入原有拖动流程。 */
+ function markSelection(){
+  const root=currentGrid();if(!root){clearMarks();return;}
+  for(const el of root.querySelectorAll('.app-item[data-dragid]')){if(selected.has(el.dataset.dragid)){if(!el.hasAttribute?.('data-xtab-selected'))el.setAttribute('data-xtab-selected','true');}else if(el.hasAttribute?.('data-xtab-selected'))el.removeAttribute('data-xtab-selected');}
+  // 切组或删除后其他分组仍可能保留旧标记，统一清掉不可见的选中态。
+  for(const el of document.querySelectorAll('.app-item[data-xtab-selected]'))if(!root.contains(el))el.removeAttribute('data-xtab-selected');
+ }
  function paint(){
-  layer.replaceChildren();for(const rect of gesture?.boxes||boxes())if(selected.has(rect.id))layer.append(rectangle('xtab-selection-outline',rect));
+  layer.replaceChildren();const list=gesture?.boxes||boxes(),drawn=new Set();
+  for(const rect of list)if(selected.has(rect.id)){drawn.add(rect.id);layer.append(makeOutline(rect.id===draggingId?{...rect,...cloneBox(rect)}:rect));}
+  // 原卡片被网格引擎移出可视区时，仍按拖动克隆补画选中框，保证边框跟随指针。
+  if(draggingId&&selected.has(draggingId)&&!drawn.has(draggingId)){const clone=document.querySelector('.drag-cloned');if(clone){const r=clone.getBoundingClientRect();layer.append(makeOutline({left:r.left,top:r.top,right:r.right,bottom:r.bottom}));}}
   if(gesture?.started){const {start,end}=gesture;layer.append(rectangle('xtab-selection-box',{left:Math.min(start.x,end.x),top:Math.min(start.y,end.y),right:Math.max(start.x,end.x),bottom:Math.max(start.y,end.y)}));}
+  markSelection();
   // 松手后 transform 仍会过渡，按实际动画逐帧跟踪，避免选中框停在中间帧留下空框。
   if(selected.size&&[...(currentGrid()?.querySelectorAll('.app-grid>.app-item')||[])].some(el=>selected.has(el.dataset.dragid)&&el.getAnimations().some(animation=>'transitionProperty' in animation&&(animation.playState==='running'||animation.pending))))schedulePaint();
  }
  function schedulePaint(){if(!raf)raf=requestAnimationFrame(()=>{raf=0;paint();});}
+ /** 单项拖动交给原网格引擎时记录拖动项，让选中框跟随克隆并在落下后回到真实落点。 */
+ function setDragging(id){draggingId=String(id||'');schedulePaint();}
+ /** 右键菜单等入口直接选中卡片，复用框选框与组件的选中标记。 */
+ function select(ids){selected=new Set((Array.isArray(ids)?ids:[ids]).map(String));schedulePaint();}
+ /** 尺寸预览中只改轮廓几何，不重建手柄，避免指针捕获因节点移除而中断。 */
+ function refresh(){
+  const map=new Map(boxes().map(rect=>[String(rect.id),rect]));
+  for(const outline of layer.querySelectorAll('.xtab-selection-outline')){
+   const rect=map.get(String(outline.dataset?.id||''));
+   if(rect)Object.assign(outline.style,{left:rect.left+'px',top:rect.top+'px',width:(rect.right-rect.left)+'px',height:(rect.bottom-rect.top)+'px'});
+  }
+ }
  function closeMenu(){menu?.remove();menu=null;}
  function clear(){selected.clear();closeMenu();paint();}
  function stop(){if(gesture?.root.hasPointerCapture(gesture.id))gesture.root.releasePointerCapture(gesture.id);gesture=null;document.body.classList.remove('xtab-selecting');paint();}
@@ -100,7 +137,7 @@ export function installDesktopSelection(options){
  }
  function pointerDown(event){
   if(event.button!==0||event.pointerType==='touch')return;
-  if(event.target.closest('.xtab-selection-menu,.xtab-selection-confirm,.xtab-selection-toast'))return;
+  if(event.target.closest('.xtab-selection-menu,.xtab-selection-confirm,.xtab-selection-toast,.xtab-selection-layer'))return;
   if(dialog)return;
   closeMenu();const root=currentGrid();
   if(!root?.contains(event.target)){if(selected.size)clear();return;}
@@ -109,6 +146,8 @@ export function installDesktopSelection(options){
    // 已选项保留选择：单选交给原拖拽引擎，多选由本模块整组拖动。
    if(isSelected(item.dataset.dragid)&&!event.target.closest('button,input,textarea,a,[contenteditable]')){
     if(selected.size>1)startGroupDrag(event,root);
+    // 单个组件卡片被选中时 iframe 已让出指针；松手后单击取消选择，拖动则保留以便连续调整。
+    else if(item.querySelector?.('.xtab-script-widget'))singlePress={pointer:event.pointerId,x:event.clientX,y:event.clientY};
     return;
    }
    if(selected.size)clear();return;
@@ -122,12 +161,14 @@ export function installDesktopSelection(options){
  }
  function pointerMove(event){
   if(drag){moveGroup(event);return;}
+  // 单项拖动由原网格引擎移动克隆，按指针帧重画让选中框跟随。
+  if(draggingId)schedulePaint();
   if(!gesture||event.pointerId!==gesture.id)return;
   const area=gesture.root.getBoundingClientRect();gesture.end={x:Math.max(area.left,Math.min(area.right,event.clientX)),y:Math.max(area.top,Math.min(Math.min(innerHeight,area.bottom),event.clientY))};
   if(!gesture.started&&Math.hypot(gesture.end.x-gesture.start.x,gesture.end.y-gesture.start.y)<4)return;
   gesture.started=true;document.body.classList.add('xtab-selecting');selected=new Set(selectInRect(gesture.boxes,gesture.start,gesture.end,gesture.previous));schedulePaint();event.preventDefault();
  }
- function pointerUp(event){if(drag){endGroup(event);return;}if(!gesture||event.pointerId!==gesture.id)return;suppressClick=gesture.started;stop();if(suppressClick)setTimeout(()=>{suppressClick=false;},0);}
+ function pointerUp(event){if(drag){endGroup(event);return;}if(singlePress?.pointer===event.pointerId){const moved=Math.hypot(event.clientX-singlePress.x,event.clientY-singlePress.y)>=4;singlePress=null;if(!moved)clear();}if(!gesture||event.pointerId!==gesture.id)return;suppressClick=gesture.started;stop();if(suppressClick)setTimeout(()=>{suppressClick=false;},0);}
  /** 提示 3 秒后自动关闭；撤销、手动关闭或换成新提示都先清掉旧计时器。 */
  function dismissToast(){clearTimeout(toastTimer);toastTimer=0;toast?.remove();toast=null;}
  function notice(text,action){
@@ -166,14 +207,14 @@ export function installDesktopSelection(options){
   menu.querySelector('button:not(:disabled)')?.focus();
   menu.onkeydown=event=>{if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;event.preventDefault();const buttons=[...menu.querySelectorAll('button:not(:disabled)')],index=buttons.indexOf(document.activeElement);buttons[event.key==='Home'?0:event.key==='End'?buttons.length-1:(index+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length]?.focus();};
  }
- listen(document,'pointerdown',pointerDown,true);listen(document,'pointermove',pointerMove,true);listen(document,'pointerup',pointerUp,true);listen(document,'pointercancel',event=>{cancelGroup();stop();},true);
+ listen(document,'pointerdown',pointerDown,true);listen(document,'pointermove',pointerMove,true);listen(document,'pointerup',pointerUp,true);listen(document,'pointercancel',event=>{singlePress=null;cancelGroup();stop();},true);
  listen(document,'click',event=>{if(suppressClick){event.preventDefault();event.stopImmediatePropagation();}},true);
  listen(document,'contextmenu',showMenu,true);
  listen(document,'keydown',event=>{if(event.key==='Escape'&&!dialog){cancelGroup();stop();clear();}},true);
- listen(window,'blur',()=>{cancelGroup();stop();});listen(window,'resize',schedulePaint);listen(document,'scroll',()=>{if(gesture)gesture.boxes=boxes();schedulePaint();},true);
+ listen(window,'blur',()=>{singlePress=null;cancelGroup();stop();});listen(window,'resize',schedulePaint);listen(document,'scroll',()=>{if(gesture)gesture.boxes=boxes();schedulePaint();},true);
  disposers.push(watch(activeId,()=>{cancelGroup();stop();clear();}),watch(()=>group()?.children.map(item=>item.id).join('|'),()=>{selected=new Set(chosen().map(item=>item.id));schedulePaint();}));
  /** 保留函数式卸载入口，同时暴露选择状态供桌面拖拽读取。 */
- const api=()=>{cancelGroup();stop();closeMenu();dismissToast();dialog?.remove();layer.remove();cancelAnimationFrame(raf);for(const dispose of disposers)dispose();};
- api.isSelected=isSelected;api.selectedIds=selectedIds;api.clear=clear;
+ const api=()=>{singlePress=null;cancelGroup();stop();closeMenu();dismissToast();dialog?.remove();layer.remove();clearMarks();cancelAnimationFrame(raf);for(const dispose of disposers)dispose();};
+ api.isSelected=isSelected;api.selectedIds=selectedIds;api.clear=clear;api.setDragging=setDragging;api.select=select;api.refresh=refresh;
  return api;
 }

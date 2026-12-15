@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import { installDesktopSelection } from '../src/desktop/selection.js'
 
 /** 仅替代浏览器事件、动画与矩形测量，选择和拖动生命周期执行真实模块。 */
-function harness(trackPreview = false) {
+function harness(trackPreview = false, resizeEdge?: (event: any, id: string, edge: string) => void) {
   const bus = () => {
     const handlers = new Map<string, Function>()
     return {
@@ -14,26 +14,61 @@ function harness(trackPreview = false) {
   }
   const element = () => {
     const classes = new Set<string>()
+    const attrs: Record<string, string> = {}
     const style: Record<string, any> = {
       setProperty: (key: string, value: string) => (style[key] = value),
       removeProperty: (key: string) => delete style[key],
     }
+    const listeners = new Map<string, Set<(event: any) => void>>()
     return {
       style,
+      attrs,
+      dataset: {} as Record<string, string>,
       className: '',
       classList: {
         add: (name: string) => classes.add(name),
         remove: (name: string) => classes.delete(name),
         contains: (name: string) => classes.has(name),
+        toggle: (name: string, force: boolean) => (force ? classes.add(name) : classes.delete(name)),
       },
       children: [] as any[],
       append(child: any) {
+        child.parent = this
         this.children.push(child)
+      },
+      closest(selector: string) {
+        const names = selector.split(',').map((part) => part.trim().replace(/^\./, ''))
+        const walk = (node: any): any => {
+          if (!node) return null
+          return names.some((name) => String(node.className).split(' ').includes(name)) ? node : walk(node.parent)
+        }
+        return walk(this)
       },
       replaceChildren() {
         this.children = []
       },
-      setAttribute: vi.fn(),
+      addEventListener(type: string, fn: (event: any) => void) {
+        if (!listeners.has(type)) listeners.set(type, new Set())
+        listeners.get(type)!.add(fn)
+      },
+      removeEventListener(type: string, fn: (event: any) => void) {
+        listeners.get(type)?.delete(fn)
+      },
+      fire(type: string, event: any) {
+        for (const fn of listeners.get(type) || []) fn(event)
+      },
+      querySelectorAll(selector: string) {
+        const name = selector.replace(/^\./, '')
+        return this.children.filter((child: any) => String(child.className).split(' ').includes(name))
+      },
+      setAttribute: vi.fn((name: string, value: string) => {
+        attrs[name] = value
+      }),
+      getAttribute: (name: string) => attrs[name] ?? null,
+      hasAttribute: (name: string) => name in attrs,
+      removeAttribute: vi.fn((name: string) => {
+        delete attrs[name]
+      }),
       remove: vi.fn(),
     }
   }
@@ -56,6 +91,9 @@ function harness(trackPreview = false) {
     closest(selector: string): any {
       return selector === '.app-item[data-dragid]' ? this : null
     },
+    querySelector(selector: string): any {
+      return selector === '.xtab-script-widget' ? {} : null
+    },
   }))
   const root = {
     id: 'app-grid_group',
@@ -68,13 +106,15 @@ function harness(trackPreview = false) {
     releasePointerCapture: vi.fn(),
     hasPointerCapture: () => true,
   }
+  let clone: any = null
   const body = element(),
     doc = {
       ...bus(),
       body,
       createElement: element,
-      querySelector: () => root,
-      querySelectorAll: () => [root],
+      querySelector: (selector: string) => (selector === '.drag-cloned' ? clone : root),
+      querySelectorAll: (selector: string) =>
+        selector === '.icon-grid-scroll' ? [root] : items.filter((item) => item.hasAttribute('data-xtab-selected')),
     }
   const frames = new Map<number, FrameRequestCallback>()
   let frameId = 0
@@ -88,6 +128,7 @@ function harness(trackPreview = false) {
   })
   vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id))
   const controller = installDesktopSelection({
+    resizeEdge,
     nav: ref([{ id: 'group', children: items.map((item) => ({ id: item.dataset.dragid })) }]),
     active: ref('group'),
     save: vi.fn(),
@@ -138,7 +179,20 @@ function harness(trackPreview = false) {
   }
   const outlines = () =>
     body.children[0].children.filter((child: any) => child.className === 'xtab-selection-outline').map((child: any) => child.style.left)
-  return { items, doc, controller, frames, frame, startDrag, outlines, drop: () => doc.emit('pointerup', pointer(items[0], 110, 30)) }
+  return {
+    items,
+    doc,
+    body,
+    controller,
+    frames,
+    frame,
+    root,
+    pointer,
+    startDrag,
+    outlines,
+    setClone: (value: any) => (clone = value),
+    drop: () => doc.emit('pointerup', pointer(items[0], 110, 30)),
+  }
 }
 
 afterEach(() => {
@@ -194,5 +248,104 @@ it.each(['drop', 'pointercancel'] as const)('整组 %s 在恢复过渡前结算�
   h.frame()
   expect(h.outlines()).toEqual(action === 'drop' ? ['100px', '180px'] : ['20px', '100px'])
   expect(h.items.every((item) => !item.classList.contains('is-multi-dragging'))).toBe(true)
+  h.controller()
+})
+
+it('框选后给卡片写入可拖动标记，取消选择时清理', () => {
+  const h = harness()
+  expect(h.items.map((item) => item.attrs['data-xtab-selected'])).toEqual(['true', 'true'])
+  h.controller.clear()
+  expect(h.items.map((item) => item.attrs['data-xtab-selected'])).toEqual([undefined, undefined])
+})
+
+it('卸载时清除卡片上的可拖动标记', () => {
+  const h = harness()
+  h.controller()
+  expect(h.items.map((item) => item.attrs['data-xtab-selected'])).toEqual([undefined, undefined])
+})
+
+it('单项拖动时选中框跟随拖动克隆，落下后回到卡片真实位置', () => {
+  vi.useFakeTimers()
+  const h = harness()
+  const clone = { getBoundingClientRect: () => ({ left: 300, top: 20, right: 360, bottom: 80 }) }
+  h.setClone(clone)
+  h.controller.setDragging('a')
+  h.frame()
+  expect(h.outlines()).toEqual(['300px', '100px'])
+  // 原卡片被网格引擎移出可视区时，仍按克隆补画选中框。
+  ;(h.items[0].dataset as Record<string, string>).draggable = 'false'
+  h.controller.setDragging('a')
+  h.frame()
+  expect(h.outlines()).toEqual(['100px', '300px'])
+  delete (h.items[0].dataset as Record<string, string>).draggable
+  // 克隆移除后按卡片新位置重画，避免松手后选中框停在原占位。
+  h.setClone(null)
+  h.items[0].left = 220
+  h.controller.setDragging('')
+  h.frame()
+  expect(h.outlines()).toEqual(['220px', '100px'])
+  h.controller()
+})
+
+it('单个组件卡片单击退出选择，拖动后保留选择以便继续调整', () => {
+  const h = harness()
+  const selectFirst = () => {
+    h.doc.emit('pointerdown', h.pointer(h.root, 0, 0))
+    h.doc.emit('pointermove', h.pointer(h.root, 90, 90))
+    h.doc.emit('pointerup', h.pointer(h.root, 90, 90))
+  }
+  h.controller.clear()
+  selectFirst()
+  expect(h.items[0].attrs['data-xtab-selected']).toBe('true')
+  // 单击卡片：取消选择，组件 iframe 恢复交互。
+  h.doc.emit('pointerdown', h.pointer(h.items[0], 30, 30))
+  h.doc.emit('pointerup', h.pointer(h.items[0], 30, 30))
+  expect(h.items[0].attrs['data-xtab-selected']).toBeUndefined()
+  // 选中后拖动：保留选择，可以直接再次拖动。
+  selectFirst()
+  h.doc.emit('pointerdown', h.pointer(h.items[0], 30, 30))
+  h.doc.emit('pointermove', h.pointer(h.items[0], 110, 30))
+  h.doc.emit('pointerup', h.pointer(h.items[0], 110, 30))
+  expect(h.items[0].attrs['data-xtab-selected']).toBe('true')
+  h.controller()
+})
+
+it('直接选中单张卡片显示四边尺寸手柄，多选时不显示', () => {
+  const resizeEdge = vi.fn()
+  const h = harness(false, resizeEdge)
+  h.controller.clear()
+  h.controller.select(['a'])
+  h.frame()
+  expect(h.items[0].attrs['data-xtab-selected']).toBe('true')
+  const outline = h.body.children[0].children.find((child: any) => child.className === 'xtab-selection-outline')
+  expect(outline.children.map((child: any) => child.dataset.edge)).toEqual(['top', 'right', 'bottom', 'left'])
+  // 多选只用于整体拖动，不提供改尺寸手柄。
+  h.controller.select(['a', 'b'])
+  h.frame()
+  const outlines = h.body.children[0].children.filter((child: any) => child.className === 'xtab-selection-outline')
+  expect(outlines).toHaveLength(2)
+  expect(outlines.every((child: any) => child.children.length === 0)).toBe(true)
+  h.controller()
+})
+
+it('按下框选框手柄回调宿主且不清空选中，预览刷新只改几何不重建手柄', () => {
+  const resizeEdge = vi.fn()
+  const h = harness(false, resizeEdge)
+  h.controller.clear()
+  h.controller.select(['a'])
+  h.frame()
+  const outline = h.body.children[0].children.find((child: any) => child.className === 'xtab-selection-outline')
+  const handle = outline.children.find((child: any) => child.dataset.edge === 'right')
+  handle.fire('pointerdown', h.pointer(handle, 40, 40))
+  expect(resizeEdge).toHaveBeenCalledWith(expect.objectContaining({ clientX: 40 }), 'a', 'right')
+  expect(h.items[0].attrs['data-xtab-selected']).toBe('true')
+  // 浮层自身的按下不应被当作桌面空白点击而清空选择。
+  h.doc.emit('pointerdown', h.pointer(h.body.children[0], 400, 400))
+  expect(h.items[0].attrs['data-xtab-selected']).toBe('true')
+  // 尺寸预览只更新轮廓位置，保持同一手柄节点以免丢失指针捕获。
+  h.items[0].left += 80
+  h.controller.refresh()
+  expect(outline.style.left).toBe('100px')
+  expect(outline.children).toContain(handle)
   h.controller()
 })

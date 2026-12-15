@@ -3,12 +3,12 @@
 // @description 记录备忘、搜索内容、固定到桌面与富文本编辑，登录后同步到账号云端。
 // @category 效率
 // @size 2x2
-// @version 1.1.0
+// @version 1.2.1
 // @author 云创未来
 // @require vue3
 // ==/UserScript==
 
-/* global GM_addStyle, GM_cloudStorage, GM_info, GM_loadLibrary, GM_onDispose, GM_onLayoutChange, GM_onViewChange, GM_openDetail, GM_readFile, GM_setSurfaces, GM_closeDetail, GM_setDetailFullscreen, Vue, root */
+/* global GM_addStyle, GM_cloudStorage, GM_info, GM_loadLibrary, GM_onDispose, GM_onLayoutChange, GM_onViewChange, GM_openDetail, GM_readFile, GM_setSurfaces, GM_closeDetail, GM_setDetailFullscreen, GM_openPage, Vue, root */
 
 (() => {
   'use strict';
@@ -17,9 +17,12 @@
   const storageKey = 'notes:v1';
   let disposed = false;
   let app;
+  const setTimer = (fn, ms) => typeof setTimeout === 'function' ? setTimeout(fn, ms) : 0;
+  const clearTimer = id => { if (typeof clearTimeout === 'function') clearTimeout(id); };
   let removeStorageListener = () => {};
   let removeViewListener = () => {};
   let stopEditorWatch = () => {};
+  let removeLayoutListener = () => {};
   const view = ref(GM_info.view || 'card');
   const notes = ref([]);
   const selectedId = ref('');
@@ -34,15 +37,21 @@
   const confirmDelete = ref(null);
   const editor = ref(null);
   const editorHost = ref(null);
-  const layout = ref({ size: GM_info.size || '2x2', theme: GM_info.theme || 'light', cardBounds: GM_info.cardBounds, viewport: GM_info.viewport });
+  const layout = ref({
+    size: GM_info.size || '2x2', theme: GM_info.theme || 'light',
+    cardBounds: GM_info.cardBounds, viewport: GM_info.viewport, cardRadius: GM_info.cardRadius ?? 16,
+    cardFont: 21, cardHeight: 0, cardWidth: 0,
+  });
   const fullscreen = ref(false);
   const floatHost = ref(null);
   let floatObserver;
   let lastSurfaces = '';
   let mountedId = '';
-  let removeLayoutListener = () => {};
   const sourceEditor = ref(null);
   const menu = ref(null);
+  const titleValue = ref('');
+  const userTitles = new Set();
+  let autoTitleTimer = 0;
   let revision = 0;
   let saveTask = null;
   let loadGeneration = 0;
@@ -110,20 +119,120 @@
     return ordered.value.filter(row => !query || `${row.title}\n${row.content}`.toLocaleLowerCase().includes(query));
   });
   const active = computed(() => notes.value.find(row => row.id === selectedId.value) || null);
+  const fixedRows = computed(() => ordered.value.filter(row => row.fixed));
+  // 旧版卡片内容模板由真实网格尺寸决定，标题在高度不足时隐藏。
+  const cardContentSize = computed(() => {
+    const match = /^([1-9]\d{0,2})x([1-9]\d{0,2})$/i.exec(layout.value.size || '')
+    const h = Number(match?.[1] || 2), w = Number(match?.[2] || 2)
+    return h === 1 ? (w === 1 ? '1x1' : '1x2') : w === 1 ? '2x1' : w >= 4 ? '2x4' : '2x2'
+  });
+  const cardScale = computed(() => {
+    const height = layout.value.cardHeight
+    return height > 0 ? height / Math.min(layout.value.cardWidth || height, height) : 1
+  });
 
-  // 自动标题仅在用户没有输入标题时从正文提取。
-  function title(row) { return row.title.trim() || row.content.replace(/[#>*_~`[\]]/g, '').trim().slice(0, 12) || '无标题'; }
-  function time(value) { return new Date(value).toLocaleString('zh-CN', { hour12: false }); }
+  // 旧版从正文提取 6 个有效字符作为无标题摘要。
+  function extractTitle(content) {
+    let text = String(content || '')
+    text = text.replace(/!\[[^\]]*]\([^)]*\)/g, ' ').replace(/!\[[^\]]*]?/g, ' ')
+    text = text.replace(/\[([^\]]*)]\([^)]*\)/g, '$1').replace(/https?:\/\/\S+/gi, ' ')
+    text = text.replace(/```[\s\S]*?```/g, ' ').replace(/`[^`]*`/g, ' ')
+    text = text.replace(/^#{1,6}\s+/gm, '').replace(/^>\s?/gm, '').replace(/^\s*[-*+]\s+/gm, '').replace(/^\s*\d+\.\s+/gm, '')
+    text = text.replace(/^\s*[-*_]{3,}\s*$/gm, ' ').replace(/[*_~#>|\\]+/g, '').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim()
+    let result = ''
+    for (const char of text) {
+      let ok = false
+      try { ok = new RegExp('\\p{L}|\\p{N}', 'u').test(char) } catch { ok = /[0-9A-Za-z\u3400-\u9FFF\uF900-\uFAFF]/.test(char) }
+      if (ok) result += char
+    }
+    return result.slice(0, 6)
+  }
+  function title(row) {
+    const explicit = String(row?.title || '').trim()
+    if (explicit) return explicit
+    return extractTitle(row?.content) || '无标题'
+  }
+  // dayjs 兼容的日期格式化与相对时间，用于还原旧版列表和固定便签。
+  function pad(value) { return String(value).padStart(2, '0') }
+  function formatDate(value, pattern) {
+    const date = new Date(Number(value) || 0)
+    if (!Number.isFinite(date.getTime())) return ''
+    const map = {
+      'YYYY/M/D HH:mm': `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()} ${pad(date.getHours())}:${pad(date.getMinutes())}`,
+      'YYYY-M-D HH:mm:ss': `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`,
+      'YYYY-MM-DD HH:mm:ss': `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`,
+    }
+    return map[pattern] || ''
+  }
+  function fromNow(value) {
+    const seconds = Math.round(Math.abs(Date.now() - Number(value)) / 1000)
+    if (seconds <= 44) return 'a few seconds ago'
+    if (seconds <= 89) return 'a minute ago'
+    if (seconds <= 44 * 60) return Math.round(seconds / 60) + ' minutes ago'
+    if (seconds <= 89 * 60) return 'an hour ago'
+    if (seconds <= 21 * 3600) return Math.round(seconds / 3600) + ' hours ago'
+    if (seconds <= 35 * 3600) return 'a day ago'
+    if (seconds <= 25 * 24 * 3600) return Math.round(seconds / (24 * 3600)) + ' days ago'
+    if (seconds <= 45 * 24 * 3600) return 'a month ago'
+    if (seconds <= 319 * 24 * 3600) return Math.round(seconds / (30 * 24 * 3600)) + ' months ago'
+    if (seconds <= 547 * 24 * 3600) return 'a year ago'
+    return Math.round(seconds / (365 * 24 * 3600)) + ' years ago'
+  }
   function changed(row) {
     row.ut = Date.now(); revision++; dirty.value = true; void persist();
   }
-  function updateTitle(event) { if (active.value) { active.value.title = event.target.value; changed(active.value); } }
-  function updateSource(event) { if (active.value) { active.value.content = event.target.value; changed(active.value); } }
-  // 富文本编辑器独立挂载，按选中条目更新，保留其选区和撤销历史。
+  function updateTitle(input) {
+    if (!active.value) return
+    const value = input && typeof input === 'object' && input.target ? input.target.value : String(input ?? '')
+    const row = active.value
+    titleValue.value = value
+    row.title = value
+    if (String(value || '').trim()) userTitles.add(row.id)
+    else userTitles.delete(row.id)
+    changed(row)
+  }
+  function onTitleInput(value) { updateTitle(value) }
+  function updateSource(event) {
+    if (!active.value) return
+    const value = event?.target ? event.target.value : String(event ?? '')
+    active.value.content = value
+    changed(active.value)
+    scheduleAutoTitle()
+  }
+  function syncTitleField() {
+    const row = active.value
+    if (!row) { titleValue.value = ''; return }
+    if (String(row.title || '').trim()) userTitles.add(row.id)
+    if (!String(row.title || '').trim() && !userTitles.has(row.id)) {
+      const auto = extractTitle(row.content)
+      if (auto) { row.title = auto; titleValue.value = auto; return }
+    }
+    titleValue.value = row.title || ''
+  }
+  // 约 180ms 后从正文提取标题，用户手动填过标题的条目不覆盖。
+  function scheduleAutoTitle() {
+    clearTimer(autoTitleTimer)
+    if (!active.value) return
+    const id = active.value.id
+    autoTitleTimer = setTimer(() => {
+      if (disposed) return
+      const row = notes.value.find(item => item.id === id)
+      if (!row || userTitles.has(id)) return
+      const auto = extractTitle(row.content)
+      if (!auto) {
+        if (String(row.content || '').trim() || row.title || titleValue.value) return
+        if (row.title === '' && titleValue.value === '') return
+        row.title = ''; titleValue.value = ''; changed(row); return
+      }
+      if (row.title === auto && titleValue.value === auto) return
+      row.title = auto; titleValue.value = auto; changed(row)
+    }, 180)
+  }
+  // 富文本编辑器在详情与固定便签共用同一份原版 Tiptap。
   async function renderEditor() {
     await nextTick();
     if (disposed) return;
-    if (view.value === 'card' || sourceMode.value || !active.value || !editorHost.value) {
+    if (view.value === 'card' || !active.value || !editorHost.value) {
       editor.value?.destroy(); editor.value = null; mountedId = ''; return;
     }
     if (!editor.value) {
@@ -131,7 +240,7 @@
       editor.value = globalThis.xtabNotesEditor.mount(editorHost.value, active.value.content, value => {
         const row = notes.value.find(note => note.id === id);
         if (!row || disposed || row.content === value) return;
-        row.content = value; changed(row);
+        row.content = value; changed(row); scheduleAutoTitle();
       });
       mountedId = id;
     } else if (mountedId !== active.value.id) {
@@ -145,20 +254,41 @@
     if (!ready.value) return;
     const now = Date.now();
     const row = { id: crypto.randomUUID(), title: '', content: '', fixed: false, ct: now, ut: now };
-    notes.value.push(row); search.value = ''; selectedId.value = row.id; changed(row);
+    notes.value.push(row); search.value = ''; selectedId.value = row.id; titleValue.value = ''; changed(row);
     await renderEditor(); (sourceMode.value ? sourceEditor.value : editor.value)?.focus();
   }
   function pin(row) { row.fixed = !row.fixed; changed(row); void updateSurfaces(); }
+  function askRemove(row) { confirmDelete.value = row }
   function removeNote() {
     const id = confirmDelete.value?.id;
     if (!id) return;
+    userTitles.delete(String(id))
     notes.value = notes.value.filter(row => row.id !== id);
     if (selectedId.value === id) selectedId.value = ordered.value[0]?.id || '';
-    confirmDelete.value = null; revision++; dirty.value = true; void persist(); void renderEditor();
+    confirmDelete.value = null; revision++; dirty.value = true; void persist(); syncTitleField(); void renderEditor();
   }
-  async function toggleSource() { if (!sourceMode.value && editor.value && active.value) { const value = editor.value.getMarkdown(); if (typeof value === 'string' && value !== active.value.content) { active.value.content = value; changed(active.value); } } sourceMode.value = !sourceMode.value; await renderEditor(); }
+  async function toggleSource() {
+    if (!sourceMode.value && editor.value && active.value) {
+      const value = editor.value.getMarkdown();
+      if (typeof value === 'string' && value !== active.value.content) { active.value.content = value; changed(active.value); }
+    }
+    sourceMode.value = !sourceMode.value;
+    await nextTick();
+    if (sourceMode.value) sourceEditor.value?.focus();
+    else { editor.value?.setContent(active.value.content); editor.value?.focus(); }
+  }
   async function openDetail() {
-    try { await GM_openDetail({width:850,height:600,header:false,radius:18}); } catch (cause) { error.value = String(cause?.message || cause); }
+    // 详情弹窗宽高较原版各增大 10%（1000×602 → 1100×662），内部布局随容器自适应。
+    try { await GM_openDetail({ width: 1100, height: 662, header: false, radius: 20, frame: true }); } catch (cause) { error.value = String(cause?.message || cause); }
+  }
+  function closeDetail() { if (typeof GM_closeDetail === 'function') GM_closeDetail() }
+  function openWindow() {
+    if (typeof GM_openPage === 'function') { try { GM_openPage('') } catch { /* 忽略独立页打开失败。 */ } }
+  }
+  function focusEditor() { (sourceMode.value ? sourceEditor.value : editor.value)?.focus() }
+  function onTitleKeydown(event) {
+    if (!event || event.altKey || event.isComposing || event.keyCode === 229) return
+    if (event.key === 'Enter') { event.preventDefault?.(); focusEditor() }
   }
 
   // 所见即所得和 Markdown 源码共用原版格式菜单及快捷键。
@@ -181,7 +311,12 @@
     }
     active.value.content=result;changed(active.value);await nextTick();field.focus();field.setSelectionRange(from,to);
   }
-  function context(event) { event.preventDefault(); event.stopPropagation(); menu.value={x:Math.max(8,Math.min(event.clientX,root.clientWidth-242)),y:Math.max(8,Math.min(event.clientY,root.clientHeight-350))}; }
+  function context(event) {
+    event.preventDefault(); event.stopPropagation();
+    const width = typeof innerWidth === 'number' ? innerWidth : (root.clientWidth || 800)
+    const height = typeof innerHeight === 'number' ? innerHeight : (root.clientHeight || 600)
+    menu.value = { x: Math.max(8, Math.min(event.clientX, width - 242)), y: Math.max(8, Math.min(event.clientY, height - 350)) };
+  }
   function keydown(event) {
     // 弹层优先处理 Esc，避免事件继续冒泡到宿主关闭整个详情。
     if (event.key === 'Escape' && (menu.value || confirmDelete.value)) { event.preventDefault(); event.stopPropagation(); if (menu.value) menu.value = null; else confirmDelete.value = null; return; }
@@ -198,25 +333,125 @@
     const count = notes.value.filter(row => row.fixed).length;
     if (view.value !== 'card' || !count) { if (lastSurfaces !== '[]') { lastSurfaces = '[]'; GM_setSurfaces([]); } return; }
     const available = Math.max(1, (layout.value.viewport?.height || 800) - 129);
-    const height = Math.min(available, floatHost.value?.scrollHeight || count * 110);
+    const host = floatHost.value;
+    const height = Math.min(available, host?.scrollHeight || host?.offsetHeight || count * 110);
     const rectangles = [{ x: 90, y: 90, width: 210, height }], key = JSON.stringify(rectangles);
     if (key !== lastSurfaces) { lastSurfaces = key; GM_setSurfaces(rectangles); }
-    if (floatHost.value && typeof ResizeObserver !== 'undefined') {
+    if (host && typeof ResizeObserver !== 'undefined') {
       floatObserver ||= new ResizeObserver(() => { void updateSurfaces(); });
-      floatObserver.observe(floatHost.value);
+      floatObserver.observe(host);
     }
   }
-  async function openFixed(row) { selectedId.value = row.id; await openDetail(); }
-  async function toggleFullscreen() { await GM_setDetailFullscreen(!fullscreen.value); fullscreen.value = !fullscreen.value; }
+  async function openFixed(row) {
+    const selection = typeof window !== 'undefined' ? window.getSelection?.()?.toString?.() : ''
+    if (selection) return
+    selectedId.value = row.id;
+    await openDetail();
+  }
+  async function toggleFullscreen() {
+    const next = !fullscreen.value
+    if (typeof GM_setDetailFullscreen === 'function') await GM_setDetailFullscreen(next)
+    fullscreen.value = next
+  }
   const FixedEditor = { props: ['row'], setup(props) {
     const host = ref(null); let instance;
-    Vue.onMounted(() => { instance = globalThis.xtabNotesEditor.mount(host.value, props.row.content, value => {
-      if (!disposed && props.row.content !== value) { props.row.content = value; changed(props.row); }
-    }); });
+    Vue.onMounted(() => {
+      instance = globalThis.xtabNotesEditor.mount(host.value, props.row.content, value => {
+        if (!disposed && props.row.content !== value) { props.row.content = value; changed(props.row); }
+      }, { class: 'notes-fixed-editor w-full is-editing' });
+    });
     Vue.watch(() => props.row.content, value => instance?.setContent(value));
     Vue.onUnmounted(() => instance?.destroy());
-    return () => Vue.h('div', { ref: host, class: 'notes-fixed-editor', onClick: event => event.stopPropagation() });
+    return () => Vue.h('div', { ref: host, style: { display: 'contents' }, onClick: event => event.stopPropagation() });
   }};
+
+  // Tabler / Element Plus 图标沿用旧版路径，尽量保持 SVG 结构一致。
+  const createIcon = (name, paths, kind = 'outline') => ({
+    props: { size: { default: 24 }, strokeWidth: { default: 2 }, color: { default: '' } },
+    setup(props) {
+      return () => Vue.h('svg', {
+        xmlns: 'http://www.w3.org/2000/svg', width: props.size, height: props.size, viewBox: '0 0 24 24',
+        fill: kind === 'filled' ? 'currentColor' : 'none', stroke: kind === 'filled' ? 'none' : (props.color || 'currentColor'),
+        ...(props.color ? { color: props.color } : {}),
+        ...(kind === 'filled' ? {} : { 'stroke-width': props.strokeWidth }), 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+        class: ['tabler-icon', 'tabler-icon-' + name],
+      }, paths.map(([tag, attrs]) => Vue.h(tag, attrs)))
+    },
+  })
+  const IconPlus = createIcon('plus', [['path', { d: 'M12 5l0 14' }], ['path', { d: 'M5 12l14 0' }]])
+  const IconTrashX = createIcon('trash-x', [
+    ['path', { d: 'M4 7h16' }], ['path', { d: 'M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12' }],
+    ['path', { d: 'M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3' }], ['path', { d: 'M10 12l4 4m0 -4l-4 4' }],
+  ])
+  const IconPin = createIcon('pin', [
+    ['path', { d: 'M15 4.5l-4 4l-4 1.5l-1.5 1.5l7 7l1.5 -1.5l1.5 -4l4 -4' }],
+    ['path', { d: 'M9 15l-4.5 4.5' }], ['path', { d: 'M14.5 4l5.5 5.5' }],
+  ])
+  const IconPinnedOff = createIcon('pinned-off', [
+    ['path', { d: 'M3 3l18 18' }],
+    ['path', { d: 'M15 4.5l-3.249 3.249m-2.57 1.433l-2.181 .818l-1.5 1.5l7 7l1.5 -1.5l.82 -2.186m1.43 -2.563l3.25 -3.251' }],
+    ['path', { d: 'M9 15l-4.5 4.5' }], ['path', { d: 'M14.5 4l5.5 5.5' }],
+  ])
+  const IconMaximize = createIcon('maximize', [
+    ['path', { d: 'M4 8v-2a2 2 0 0 1 2 -2h2' }], ['path', { d: 'M4 16v2a2 2 0 0 0 2 2h2' }],
+    ['path', { d: 'M16 4h2a2 2 0 0 1 2 2v2' }], ['path', { d: 'M16 20h2a2 2 0 0 0 2 -2v-2' }],
+  ])
+  const IconMinimize = createIcon('minimize', [
+    ['path', { d: 'M15 19v-2a2 2 0 0 1 2 -2h2' }], ['path', { d: 'M15 5v2a2 2 0 0 0 2 2h2' }],
+    ['path', { d: 'M5 15h2a2 2 0 0 1 2 2v2' }], ['path', { d: 'M5 9h2a2 2 0 0 0 2 -2v-2' }],
+  ])
+  const IconExternalLink = createIcon('external-link', [
+    ['path', { d: 'M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6' }],
+    ['path', { d: 'M11 13l9 -9' }], ['path', { d: 'M15 4h5v5' }],
+  ])
+  const IconX = createIcon('x', [['path', { d: 'M18 6l-12 12' }], ['path', { d: 'M6 6l12 12' }]])
+  const IconNotes = createIcon('notes', [
+    ['path', { d: 'M5 5a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2l0 -14' }],
+    ['path', { d: 'M9 7l6 0' }], ['path', { d: 'M9 11l6 0' }], ['path', { d: 'M9 15l4 0' }],
+  ])
+  const IconWarningFilled = { setup() { return () => Vue.h('svg', { xmlns: 'http://www.w3.org/2000/svg', viewBox: '0 0 1024 1024' }, [Vue.h('path', { fill: 'currentColor', d: 'M512 64a448 448 0 1 1 0 896 448 448 0 0 1 0-896m0 192a58.43 58.43 0 0 0-58.24 63.744l23.36 256.384a35.072 35.072 0 0 0 69.76 0l23.296-256.384A58.43 58.43 0 0 0 512 256m0 512a51.2 51.2 0 1 0 0-102.4 51.2 51.2 0 0 0 0 102.4' })]) } }
+  const IconClose = { setup() { return () => Vue.h('svg', { xmlns: 'http://www.w3.org/2000/svg', viewBox: '0 0 1024 1024' }, [Vue.h('path', { fill: 'currentColor', d: 'M764.288 214.592 512 466.88 259.712 214.592a31.936 31.936 0 0 0-45.12 45.12L466.752 512 214.528 764.224a31.936 31.936 0 1 0 45.12 45.184L512 557.184l252.288 252.288a31.936 31.936 0 0 0 45.12-45.12L557.12 512.064l252.288-252.352a31.936 31.936 0 1 0-45.12-45.184z' })]) } }
+
+  const ElIcon = {
+    props: { size: { default: '' }, color: { default: '' } },
+    setup(props, { slots }) {
+      return () => Vue.h('i', { class: 'el-icon', style: { ...(props.size ? { fontSize: props.size + 'px' } : {}), ...(props.color ? { '--color': props.color } : {}) } }, slots.default?.())
+    },
+  }
+  const ElScrollbar = {
+    setup(_, { slots }) {
+      return () => Vue.h('div', { class: 'el-scrollbar' }, [
+        Vue.h('div', { class: 'el-scrollbar__wrap el-scrollbar__wrap--hidden-default' }, [Vue.h('div', { class: 'el-scrollbar__view' }, slots.default?.())]),
+        Vue.h('div', { class: 'el-scrollbar__bar is-horizontal', style: { display: 'none' } }, [Vue.h('div', { class: 'el-scrollbar__thumb' })]),
+        Vue.h('div', { class: 'el-scrollbar__bar is-vertical', style: { display: 'none' } }, [Vue.h('div', { class: 'el-scrollbar__thumb' })]),
+      ])
+    },
+  }
+  const ClearIcon = { setup() { return () => Vue.h('svg', { xmlns: 'http://www.w3.org/2000/svg', viewBox: '0 0 1024 1024' }, [
+    Vue.h('path', { fill: 'currentColor', d: 'm466.752 512-90.496-90.496a32 32 0 0 1 45.248-45.248L512 466.752l90.496-90.496a32 32 0 1 1 45.248 45.248L557.248 512l90.496 90.496a32 32 0 1 1-45.248 45.248L512 557.248l-90.496 90.496a32 32 0 0 1-45.248-45.248z' }),
+    Vue.h('path', { fill: 'currentColor', d: 'M512 896a384 384 0 1 0 0-768 384 384 0 0 0 0 768m0 64a448 448 0 1 1 0-896 448 448 0 0 1 0 896' }),
+  ]) } }
+  const ElInput = {
+    props: { modelValue: { default: '' }, placeholder: { default: '' }, size: { default: '' }, clearable: Boolean },
+    emits: ['update:modelValue', 'input', 'blur', 'focus', 'keydown'],
+    setup(props, { emit, slots, attrs }) {
+      return () => Vue.h('div', { class: ['el-input', props.size === 'small' ? 'el-input--small' : '', slots.prefix ? 'el-input--prefix' : '', props.clearable ? 'el-input--suffix' : ''] }, [
+        Vue.h('div', { class: 'el-input__wrapper' }, [
+          slots.prefix ? Vue.h('span', { class: 'el-input__prefix' }, [Vue.h('span', { class: 'el-input__prefix-inner' }, slots.prefix())]) : null,
+          Vue.h('input', {
+            class: 'el-input__inner', type: 'text', autocomplete: 'off', placeholder: props.placeholder, value: props.modelValue ?? '',
+            onInput: event => { emit('update:modelValue', event.target.value); emit('input', event) },
+            onBlur: event => emit('blur', event), onFocus: event => emit('focus', event), onKeydown: event => emit('keydown', event),
+          }),
+          props.clearable ? Vue.h('span', { class: 'el-input__suffix' }, [Vue.h('span', { class: 'el-input__suffix-inner' }, [
+            Vue.h('i', { class: 'el-icon el-input__icon el-input__clear', style: { visibility: props.modelValue ? 'visible' : 'hidden' }, onClick: event => {
+              event.stopPropagation(); emit('update:modelValue', ''); emit('input', { target: { value: '' } })
+            } }, [Vue.h(ClearIcon)]),
+          ])]) : null,
+        ]),
+      ])
+    },
+  }
 
   // 经压缩后的图片保存在备忘录内容中，超限时拒绝并提示，不虚构服务器上传。
   globalThis.xtabNotesUpload = file => new Promise((resolve, reject) => {
@@ -227,43 +462,188 @@
     reader.readAsDataURL(file);
   });
 
+  // 旧版主题变量挂在根元素上，保证 body 上的 Element Plus 变量也能取到主题色。
+  function syncDocumentTheme() {
+    const html = typeof document !== 'undefined' ? document.documentElement : null
+    if (!html?.classList) return
+    const dark = layout.value.theme === 'dark'
+    html.classList.toggle('dark', dark)
+    html.classList.toggle('light', !dark)
+  }
+  function updateCardMetrics() {
+    const bounds = layout.value.cardBounds
+    let width = bounds?.width, height = bounds?.height
+    if (!(width > 0 && height > 0)) { width = root?.clientWidth; height = root?.clientHeight }
+    if (!(width > 0 && height > 0)) return
+    layout.value.cardWidth = width
+    layout.value.cardHeight = height
+    layout.value.cardFont = Math.max(19, Math.floor(Math.min(width, height) / 7))
+  }
+  updateCardMetrics()
+  syncDocumentTheme()
+
   // 资源以包内文件读取，卡片和详情共享同一应用及同一份状态。
   async function start() {
     try {
-      const [css, editorCss, utilities] = await Promise.all([GM_readFile(['assets', 'style.css'].join('/'), { mode: 'text' }), GM_readFile(['assets', 'editor.css'].join('/'), { mode: 'text' }), GM_readFile(['assets', 'editor-utilities.css'].join('/'), { mode: 'text' }), GM_loadLibrary(['assets', 'editor.js'].join('/'))]);
+      const [css, editorCss, utilities] = await Promise.all([
+        GM_readFile(['assets', 'style.css'].join('/'), { mode: 'text' }),
+        GM_readFile(['assets', 'editor.css'].join('/'), { mode: 'text' }),
+        GM_readFile(['assets', 'editor-utilities.css'].join('/'), { mode: 'text' }),
+        GM_loadLibrary(['assets', 'editor.js'].join('/')),
+      ]);
       if (disposed) return;
-      GM_addStyle(css + "\n" + utilities + "\n" + editorCss);
-      globalThis.document?.documentElement?.classList.toggle('dark', layout.value.theme === 'dark');
-      app = createApp({ components: { FixedEditor }, setup: () => ({ view, notes, ordered, filtered, selectedId, active, search, loading, ready, error, dirty, saving, remoteAvailable, sourceMode, confirmDelete, editor, editorHost, sourceEditor, menu, layout, fullscreen, floatHost, title, time, select, addNote, pin, removeNote, updateTitle, updateSource, toggleSource, openDetail, openFixed, toggleFullscreen, closeDetail: GM_closeDetail, formats, format, context, keydown, persist, load }), template: `
-        <section class="notes-plugin" :data-theme="layout.theme" :class="view === 'card' ? 'is-card' : 'is-detail'" @keydown="keydown" @click="menu = null">
-          <button v-if="view === 'card'" type="button" class="notes-icon" :class="'icon-' + layout.size" aria-label="打开备忘录" @click="openDetail">
-            <span class="notes-icon-top">备忘录</span>
-            <ul class="notes-icon-content"><li v-for="index in 3" :key="index"><span>{{ index === 1 && loading ? '正在读取…' : index === 1 && error ? '读取失败，点击重试' : ordered[index - 1] ? title(ordered[index - 1]) : '' }}</span></li></ul>
-          </button>
-          <teleport v-if="view === 'card'" to="body"><div ref="floatHost" class="notes-fixed-list" :data-theme="layout.theme"><div v-for="row in ordered.filter(item => item.fixed)" :key="row.id" class="notes-fixed-row" @click="openFixed(row)"><strong v-if="row.title">{{ row.title }}</strong><fixed-editor :row="row"/><time>{{ time(row.ut) }}</time><button type="button" title="取消固定" aria-label="取消固定" @click.stop="pin(row)">×</button></div></div></teleport>
-          <template v-if="view !== 'card'">
-            <div class="notes-window-actions"><button type="button" :aria-label="fullscreen ? '退出全屏' : '全屏'" :title="fullscreen ? '退出全屏' : '全屏'" @click="toggleFullscreen"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="fullscreen ? 'M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4' : 'M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4'"/></svg></button><button type="button" aria-label="关闭备忘录" title="关闭备忘录" @click="closeDetail"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
-            <div v-if="error" class="notes-error" role="alert">{{ error }} <button @click="ready ? persist() : load()">重试</button></div>
-            <div v-if="remoteAvailable" class="notes-notice">其他页面更新了备忘录。<button :disabled="dirty || saving" @click="load">载入更新</button><span v-if="dirty">当前草稿保存后可载入。</span></div>
-            <div class="app-notes notes-body">
-              <aside class="notes-tabs"><div class="notes-search"><input v-model="search" aria-label="搜索备忘录" placeholder="search" type="search"><button class="notes-add" :disabled="!ready || loading" title="新增备忘录" aria-label="新增备忘录" @click="addNote">＋</button></div>
-                <ul class="notes-tabs-body"><li v-for="row in filtered" :key="row.id" :data-note-id="row.id" class="notes-tabs-item" :class="{ active: selectedId === row.id }"><button class="notes-select" @click="select(row)"><h4>{{ title(row) }}</h4><time>{{ time(row.ut) }}</time></button><button class="notes-pin" :class="{ pinned: row.fixed }" :title="row.fixed ? '取消固定' : '固定到桌面'" :aria-label="row.fixed ? '取消固定' : '固定到桌面'" @click="pin(row)">⌖</button><button class="notes-del" title="删除备忘录" aria-label="删除备忘录" @click="confirmDelete = row">×</button></li><li v-if="!filtered.length" class="notes-empty">{{ loading ? '正在读取…' : search ? '没有匹配的备忘录' : '暂无内容' }}</li></ul>
-              </aside>
-              <main class="notes-main"><template v-if="active"><input class="note-title" aria-label="备忘录标题" placeholder="无标题" :value="active.title" @input="updateTitle" @keydown.enter.prevent="editor?.focus()">
-                <div class="xtab-notes-editor"><button class="xtab-notes-source-toggle" :aria-pressed="sourceMode" :title="sourceMode ? '返回可视编辑' : 'Markdown 源码'" :aria-label="sourceMode ? '返回可视编辑' : 'Markdown 源码'" @click="toggleSource">{{ sourceMode ? '✎' : '‹/›' }}</button>
-                  <div class="xtab-notes-editor-body" @contextmenu="context"><textarea v-if="sourceMode" ref="sourceEditor" class="xtab-notes-source" aria-label="Markdown 源码" spellcheck="false" :value="active.content" @input="updateSource"></textarea><div v-else ref="editorHost" class="notes-rich-host" aria-label="备忘录正文"></div></div>
-                </div><footer class="notes-footer"><span>最后编辑：{{ time(active.ut) }} · 创建：{{ time(active.ct) }}</span><span role="status">{{ saving ? '保存中…' : dirty ? '未保存' : '已保存' }}</span></footer>
-              </template><div v-else class="notes-empty notes-main-empty"><span>{{ loading ? '正在读取…' : '暂无内容' }}</span><button :disabled="!ready" @click="addNote">新增备忘录</button></div></main>
+      GM_addStyle(css + '\n' + utilities + '\n' + editorCss);
+      const components = {
+        FixedEditor, ElIcon, ElScrollbar, ElInput, ClearIcon, IconPlus, IconTrashX, IconPin, IconPinnedOff, IconMaximize,
+        IconMinimize, IconExternalLink, IconX, IconNotes, IconWarningFilled, IconClose,
+      }
+      const appOptions = {
+        components,
+        setup: () => ({
+          view, notes, ordered, filtered, active, fixedRows, selectedId, search, loading, ready, error, dirty, saving, remoteAvailable,
+          sourceMode, confirmDelete, editor, editorHost, sourceEditor, menu, layout, fullscreen, floatHost, titleValue, formats,
+          cardContentSize, title, formatDate, fromNow, select, addNote, pin, askRemove, removeNote, updateTitle, onTitleInput,
+          updateSource, toggleSource, openDetail, closeDetail, openWindow, openFixed, toggleFullscreen, format, context, keydown,
+          focusEditor, onTitleKeydown, persist, load, menuClose: () => { menu.value = null },
+        }),
+        template: `
+          <section v-if="view === 'card'" :class="layout.theme === 'dark' ? 'dark' : 'light'" style="width:100%;height:100%">
+            <section class="xtab-xtab-notes" role="button" tabindex="0" aria-label="打开备忘录" :style="{'--icon-radius': (layout.cardRadius || 16) + 'px', width:'100%', height:'100%', overflow:'hidden', borderRadius:'inherit', cursor:'pointer'}" @click.stop="openDetail" @keydown.enter.prevent="openDetail" @keydown.space.prevent="openDetail">
+              <div class="d-watch-resize size-full w-full" :style="{ fontSize: (layout.cardFont || 19) + 'px' }">
+                <div :class="['notes-icon', 'icon-' + cardContentSize]">
+                  <div class="notes-icon-top d-flex-center">备忘录</div>
+                  <ul class="notes-icon-content">
+                    <template v-if="ordered.length"><li v-for="row in ordered.slice(0, 3)" :key="row.id" class="bb d-flex-y"><span class="d-elip" v-show="(layout.cardHeight || 999) >= 80">{{ row.title || '无标题' }}</span></li></template>
+                    <template v-else><li v-for="index in 3" :key="index" class="bb"></li></template>
+                  </ul>
+                </div>
+              </div>
+            </section>
+            <teleport to="body">
+              <ul ref="floatHost" class="d-scrollbar-hide pointer-events-none absolute top-[90px] left-[90px] z-[2] w-[210px] max-h-[calc(100vh-129px)] overflow-x-hidden overflow-y-auto perspective-[500px]">
+                <li v-for="row in fixedRows" :key="row.id" :data-note-id="row.id" class="pointer-events-auto relative mb-2.5 w-full">
+                  <div class="group relative cursor-pointer rounded-xl px-3 py-2 text-left text-[13px] break-all bg-[rgba(var(--alpha-bg),0.46)] text-(--d-label) backdrop-blur-[10px] transition duration-[250ms] hover:transform-[rotateX(3deg)_rotateY(-3deg)]" @click="openFixed(row)">
+                    <span v-if="row.title" class="mb-1 block truncate font-bold">{{ row.title }}</span>
+                    <fixed-editor :row="row" />
+                    <time class="inline text-xs text-(--d-label-2)">{{ fromNow(row.ut) }}</time>
+                    <button type="button" class="absolute top-1.5 right-2.5 cursor-pointer appearance-none border-0 bg-transparent p-0 text-inherit opacity-0 transition-opacity duration-200 group-hover:opacity-100 hover:text-(--primary-color)" title="取消固定" @click.stop="pin(row)"><IconPinnedOff class="size-[18px]" /></button>
+                  </div>
+                </li>
+              </ul>
+            </teleport>
+          </section>
+          <div v-else class="xtab-notes-detail" :class="layout.theme === 'dark' ? 'dark' : 'light'" style="position:relative;width:100%;height:100%;overflow:hidden" @click="menuClose" @keydown="keydown">
+            <div class="d-dialog-header">
+              <div class="d-dialog-tool is-win">
+                <span class="open-in-newwindow" title="新窗口打开" @click="openWindow"><i class="d-icon f13"><IconExternalLink :size="24" :stroke-width="3" /></i></span>
+                <span class="toggle-fullscreen" title="放大/缩小" @click="toggleFullscreen"><i class="d-icon f14"><IconMaximize v-if="!fullscreen" :size="24" :stroke-width="3" /><IconMinimize v-else :size="24" :stroke-width="3" /></i></span>
+                <span class="close-window" title="关闭" @click="closeDetail"><i class="d-icon f14"><IconX :size="24" :stroke-width="3" /></i></span>
+              </div>
+              <div class="d-dialog-title"></div>
             </div>
-            <div v-if="menu" class="notes-menu" role="menu" aria-label="Markdown 格式" :style="{left: menu.x + 'px', top: menu.y + 'px'}" @mousedown.prevent @click.stop><button v-for="item in formats" :key="item[0]" role="menuitem" @click="format(item[0])"><span>{{ item[1] }}</span><kbd>{{ item[2] }}</kbd></button></div>
-            <div v-if="confirmDelete" class="notes-confirm-mask" @click.self="confirmDelete = null"><section class="notes-confirm" role="alertdialog" aria-modal="true" aria-label="删除备忘录"><h3>提示</h3><p>删除这条备忘录？</p><p class="notes-confirm-title">{{ title(confirmDelete) }}</p><div><button @click="confirmDelete = null">取消</button><button class="danger" @click="removeNote">删除</button></div></section></div>
-
-          </template>
-        </section>` });
-      app.mount(root);
-      stopEditorWatch = watch([selectedId, view, sourceMode], () => { void renderEditor(); });
-      removeViewListener = GM_onViewChange(value => { view.value = value; fullscreen.value = false; void updateSurfaces(); });
-      removeLayoutListener = GM_onLayoutChange(value => { layout.value = value; globalThis.document?.documentElement?.classList.toggle('dark', value.theme === 'dark'); void updateSurfaces(); });
+            <div class="notes-wrap app-notes relative flex h-full flex-col overflow-hidden d-bg-page text-(--d-label)">
+              <header class="app-header d-bg-panel relative flex shrink-0 items-center px-2 border-b border-(--d-card-border-color)" style="height: 52px">
+                <div class="flex min-w-0 items-center">
+                  <div class="app-header-logo mr-3 flex size-9 shrink-0 items-center justify-center overflow-hidden">
+                    <div class="flex size-full items-center justify-center bg-[#ffa403]"><IconNotes :size="22" :stroke-width="2" color="#fff" /></div>
+                  </div>
+                  <div class="min-w-0"><h1 class="d-label m-0 text-[20px] font-semibold leading-6">备忘录</h1></div>
+                </div>
+              </header>
+              <div class="notes-body relative flex min-h-0 flex-1 d-bg-panel">
+                <aside class="notes-aside notes-tabs flex w-[200px] min-h-0 shrink-0 flex-col overflow-hidden d-bg-panel" style="border-right: 1px solid var(--d-card-border-color)">
+                  <div class="notes-search flex shrink-0 items-center gap-2 px-2 pt-2 pb-2">
+                    <ElInput class="min-w-0 flex-1" size="small" clearable :model-value="search" placeholder="search" @update:model-value="v => search = v" />
+                    <button type="button" class="notes-add notes-add-inline d-flex-center size-7 shrink-0" title="新增备忘录" :disabled="!ready || loading" @click="addNote"><ElIcon :size="16"><IconPlus :stroke-width="2.6" /></ElIcon></button>
+                  </div>
+                  <ElScrollbar v-if="filtered.length" class="notes-tabs-body min-h-0 flex-1 overflow-hidden px-2 pb-2">
+                    <ul class="notes-tabs-list">
+                      <li v-for="row in filtered" :key="row.id" :data-note-id="row.id" :class="['notes-tabs-item', 'd-elip', 'px-2', 'py-3', { active: active && active.id === row.id }]" @click="select(row)">
+                        <h4 class="f14 b d-elip">{{ title(row) }}</h4>
+                        <time class="f12 d-inline d-label-2">{{ formatDate(row.ut, 'YYYY/M/D HH:mm') }}</time>
+                        <span class="notes-del" title="删除备忘录" @click.stop="askRemove(row)"><ElIcon :size="18"><IconTrashX /></ElIcon></span>
+                        <span class="notes-del fixed" :title="row.fixed ? '取消固定' : '固定到桌面'" @click.stop="pin(row)"><ElIcon :size="18"><IconPinnedOff v-if="row.fixed" /><IconPin v-else /></ElIcon></span>
+                      </li>
+                    </ul>
+                  </ElScrollbar>
+                  <div v-else class="ac mt50 f14 min-h-0 flex-1">暂无内容</div>
+                </aside>
+                <main class="notes-main relative flex min-h-0 min-w-0 flex-1 flex-col py-2 overflow-hidden">
+                  <template v-if="active">
+                    <div class="flex h-full min-h-0 flex-col overflow-hidden" @keydown.esc.prevent.stop>
+                      <ElInput class="note-title shrink-0 grow-0 border-b border-b-[var(--d-card-border-color)]" :model-value="titleValue" placeholder="无标题" style="--el-input-bg-color: transparent" @update:model-value="onTitleInput" @keydown="onTitleKeydown" />
+                      <div class="min-h-0 flex-auto overflow-hidden" @click="focusEditor">
+                        <ElScrollbar style="height: 100%">
+                          <div class="xtab-notes-editor note-content" @click.stop="focusEditor">
+                            <button type="button" class="xtab-notes-source-toggle" :aria-label="sourceMode ? '返回所见即所得编辑' : '查看 Markdown 源码'" :title="sourceMode ? '返回所见即所得编辑' : 'Markdown 源码'" :aria-pressed="sourceMode" @click="toggleSource">
+                              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="sourceMode ? 'M4 20h4L20 8l-4-4L4 16v4M14 6l4 4' : 'm8 6-6 6 6 6m8-12 6 6-6 6m-3-15-2 18'" /></svg>
+                            </button>
+                            <div class="xtab-notes-editor-body" @contextmenu="context">
+                              <div ref="editorHost" class="xtab-notes-mount" :style="{ display: sourceMode ? 'none' : 'contents' }"></div>
+                              <textarea v-if="sourceMode" ref="sourceEditor" class="xtab-notes-source" aria-label="Markdown 源码" spellcheck="false" :value="active.content" @input="updateSource"></textarea>
+                            </div>
+                          </div>
+                        </ElScrollbar>
+                      </div>
+                      <div class="d-flex-between mt-1 shrink-0 grow-0 text-xs d-label-2 ml-5">
+                        <span> 最后编辑：{{ formatDate(active.ut, 'YYYY-M-D HH:mm:ss') }}, 创建：{{ formatDate(active.ct, 'YYYY-MM-DD HH:mm:ss') }}</span>
+                      </div>
+                    </div>
+                  </template>
+                  <div v-else class="ac mt50 f14">暂无内容</div>
+                </main>
+              </div>
+            </div>
+            <teleport to="body">
+              <div v-if="menu" class="xtab-notes-menu" role="menu" aria-label="Markdown 格式" :style="{ left: menu.x + 'px', top: menu.y + 'px' }" @contextmenu.prevent @mousedown.prevent>
+                <button v-for="item in formats" :key="item[0]" type="button" role="menuitem" @click="format(item[0])"><span>{{ item[1] }}</span><kbd>{{ item[2] }}</kbd></button>
+              </div>
+            </teleport>
+            <div v-if="confirmDelete" class="el-overlay is-message-box" style="z-index: 2005">
+              <div role="dialog" aria-modal="true" class="el-overlay-message-box" aria-label="提示">
+                <div class="el-message-box el-message-box--center" tabindex="-1">
+                  <div class="el-message-box__header show-close">
+                    <div class="el-message-box__title">
+                      <i class="el-icon el-message-box__status el-message-box-icon--warning"><IconWarningFilled /></i>
+                      <span>提示</span>
+                    </div>
+                    <button type="button" class="el-message-box__headerbtn" aria-label="关闭此对话框" @click="confirmDelete = null"><i class="el-icon el-message-box__close"><IconClose /></i></button>
+                  </div>
+                  <div class="el-message-box__content">
+                    <div class="el-message-box__container">
+                      <div class="el-message-box__message"><p>删除这条备忘录?</p></div>
+                    </div>
+                    <div class="el-message-box__input" style="display: none">
+                      <div class="el-input"><div class="el-input__wrapper" tabindex="-1"><input class="el-input__inner" type="text" autocomplete="off" tabindex="0" placeholder=""></div></div>
+                      <div class="el-message-box__errormsg" style="visibility: hidden"></div>
+                    </div>
+                  </div>
+                  <div class="el-message-box__btns">
+                    <button type="button" class="el-button" @click="confirmDelete = null"><span class="">取消</span></button>
+                    <button type="button" class="el-button el-button--primary" @click="removeNote"><span class="">确定</span></button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>`,
+      }
+      app = createApp(appOptions)
+      app.mount(root)
+      stopEditorWatch = watch([selectedId, view, sourceMode], () => { syncTitleField(); void renderEditor(); });
+      watch([() => active.value?.id, () => active.value?.content], () => { syncTitleField(); scheduleAutoTitle(); });
+      watch(() => active.value?.id, () => { syncTitleField(); scheduleAutoTitle(); }, { immediate: true });
+      removeViewListener = GM_onViewChange(value => {
+        view.value = value; fullscreen.value = false;
+        if (value === 'card') { clearTimer(autoTitleTimer); editor.value?.destroy(); editor.value = null; mountedId = ''; }
+        void updateSurfaces();
+      });
+      removeLayoutListener = GM_onLayoutChange(value => {
+        layout.value = { ...layout.value, ...value };
+        if (Number.isFinite(value?.cardRadius)) layout.value.cardRadius = value.cardRadius;
+        if (value?.cardBounds) updateCardMetrics();
+        syncDocumentTheme();
+        void updateSurfaces();
+      });
       removeStorageListener = storage.onChange(event => {
         if (event.remote && (event.key === storageKey || event.key == null)) {
           if (dirty.value || saving.value) remoteAvailable.value = true;
@@ -271,12 +651,16 @@
         }
       });
       await load();
+      syncTitleField();
       await renderEditor();
       void updateSurfaces();
     } catch (cause) {
       if (!disposed) root.textContent = `备忘录加载失败：${cause?.message || cause}`;
     }
   }
-  GM_onDispose(() => { disposed = true; loadGeneration++; stopEditorWatch(); removeStorageListener(); removeViewListener(); editor.value?.destroy(); floatObserver?.disconnect(); removeLayoutListener(); app?.unmount(); });
+  GM_onDispose(() => {
+    disposed = true; loadGeneration++; clearTimer(autoTitleTimer); stopEditorWatch(); removeStorageListener();
+    removeViewListener(); removeLayoutListener(); editor.value?.destroy(); floatObserver?.disconnect(); app?.unmount();
+  });
   void start();
 })();

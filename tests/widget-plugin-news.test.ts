@@ -22,14 +22,16 @@ type State = {
   subscriptions: string[]
   layout: string
   ready: boolean
+  retryAction: string
   error: string
+  toast: { type: string; message: string } | null
   lists: Record<string, Result['data']>
   messages: Record<string, string>
 }
 type Exposed = {
   state: State
   select: (id: string) => void
-  subscribe: (id: string) => void
+  subscribe: (id: string, action?: 'add' | 'del') => void
   save: () => Promise<void>
   initialize: () => Promise<void>
   refresh: (id?: string) => Promise<void>
@@ -173,14 +175,13 @@ it('保存失败提示的重试重新保存当前修改而不是加载旧配置'
   plugin.setItem.mockRejectedValueOnce(Error('offline'))
   await plugin.exposed.save()
   expect(plugin.exposed.state.error).toContain('保存失败')
-  const action = plugin.template.match(/<p v-if="state\.error"[^>]*>[\s\S]*?<button @click="([\w]+)"/u)?.[1]
-  expect(action).toBeTruthy()
-  await (plugin.exposed[action!] as () => Promise<void>)()
+  expect(plugin.exposed.state.retryAction).toBe('save')
+  await (plugin.exposed.retry as () => Promise<void>)()
   expect(plugin.exposed.state.layout).toBe('grid')
   expect(plugin.stored()?.layout).toBe('grid')
 })
 
-it('榜单响应按键隔离，刷新失败保留已展示新闻', async () => {
+it('榜单响应按键隔离，刷新失败清空旧数据并展示错误', async () => {
   const plugin = await newsPlugin()
   const baidu = plugin.polls.get('news:Jb0vmloB1G:v1')!
   plugin.exposed.select('zhihu')
@@ -190,8 +191,8 @@ it('榜单响应按键隔离，刷新失败保留已展示新闻', async () => {
   expect(plugin.exposed.state.active).toBe('zhihu')
   expect(plugin.exposed.state.lists.zhihu[0].title).toBe('知乎新闻')
   zhihu.options.onError(Error('offline'))
-  expect(plugin.exposed.state.lists.zhihu[0].title).toBe('知乎新闻')
-  expect(plugin.exposed.state.messages.zhihu).toContain('显示上次数据')
+  expect(plugin.exposed.state.lists.zhihu).toEqual([])
+  expect(plugin.exposed.state.messages.zhihu).toBe('热搜请求失败，请稍后重试')
 })
 
 it('手动刷新复用现有任务并请求强制更新', async () => {
@@ -276,7 +277,7 @@ it('搜索切换到全部分类，网格和列表均过滤结果', async () => {
   ;(plugin.exposed.state as State & { search: string }).search = '知乎'
   ;(plugin.exposed.searchChanged as () => void)()
   expect(plugin.exposed.state.category).toBe('全部')
-  expect((plugin.exposed.visible as { value: { name: string }[] }).value.map((b) => b.name)).toEqual(['知乎'])
+  expect((plugin.exposed.filteredVisible as { value: { name: string }[] }).value.map((b) => b.name)).toEqual(['知乎'])
 })
 
 it('网格刷新所有可见榜单，列表刷新当前榜单', async () => {
@@ -292,12 +293,15 @@ it('网格刷新所有可见榜单，列表刷新当前榜单', async () => {
 })
 
 it('订阅始终保留一条且最多五条', async () => {
-  const plugin = await newsPlugin()
-  plugin.exposed.subscribe('Jb0vmloB1G')
+  const plugin = await newsPlugin({ subscriptions: ['Jb0vmloB1G'] })
+  plugin.exposed.subscribe('Jb0vmloB1G', 'del')
   expect(plugin.exposed.state.subscriptions).toEqual(['Jb0vmloB1G'])
-  for (const id of ['a', 'b', 'c', 'd', 'e']) plugin.exposed.subscribe(id)
+  expect((plugin.exposed.state as State & { toast: { message: string } }).toast.message).toContain('至少')
+  for (const id of ['a', 'b', 'c', 'd']) plugin.exposed.subscribe(id, 'add')
   expect(plugin.exposed.state.subscriptions).toHaveLength(5)
-  expect(plugin.exposed.state.error).toContain('最多')
+  plugin.exposed.subscribe('e', 'add')
+  expect(plugin.exposed.state.subscriptions).toHaveLength(5)
+  expect((plugin.exposed.state as State & { toast: { message: string } }).toast.message).toContain('最多')
 })
 
 it('网格榜单请求并发不超过六个', async () => {
@@ -362,11 +366,12 @@ it('宿主调整尺寸与主题时无重启更新组件', async () => {
   expect(plugin.unmount).not.toHaveBeenCalled()
 })
 
-it('搜索无结果时列表不保留之前的榜单', async () => {
+it('搜索无结果时列表侧栏和过滤结果为空', async () => {
   const plugin = await newsPlugin()
   ;(plugin.exposed.state as State & { search: string }).search = '不存在的榜单'
   ;(plugin.exposed.searchChanged as () => void)()
-  expect((plugin.exposed.activeBoard as { value: unknown }).value).toBeUndefined()
+  expect((plugin.exposed.filteredVisible as { value: unknown[] }).value).toEqual([])
+  expect((plugin.exposed.sideBoards as { value: unknown[] }).value).toEqual([])
 })
 
 it('全部分类中订阅其他榜单不会切走当前未订阅榜单', async () => {

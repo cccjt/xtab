@@ -4,17 +4,16 @@ import type { Desktop, Json } from '../native-model'
 import { resetSettingsSnapshot } from './settings-reset'
 import { version } from '../../package.json'
 import SettingsIcon from './settings-icon.js'
-import SettingsSearch from './settings-search.js'
 import SettingsSidebar from './settings-sidebar.js'
 import SettingsOpen from './settings-open.js'
 import SettingsAccount from './settings-account.js'
 import SettingsAi from './settings-ai.js'
-import { Bot } from 'lucide-vue-next'
+import { Bot, LayoutGrid } from 'lucide-vue-next'
 import SettingsAbout from './settings-about.js'
 import SettingsTheme from './settings-theme.vue'
 import SettingsWallpaper from './settings-wallpaper.vue'
 import SettingsLogo from './settings-logo.vue'
-import { SettingsSwitch } from './settings-controls'
+import { SettingsToggle } from './settings-controls'
 import './settings.css'
 
 const props = defineProps<{
@@ -34,7 +33,7 @@ const emit = defineEmits<{
 const tabs = [
   { name: '账号与同步', p: '账号登录、云同步、备份恢复与重置', id: 'account' },
   { name: '图标', p: '图标样式、间距与打开方式', id: 'icon' },
-  { name: '桌面外观', p: '主题、时间、搜索栏与侧边栏', id: 'layout' },
+  { name: '桌面外观', p: '主题与侧边栏', id: 'layout' },
   { name: '壁纸设置', p: '壁纸、遮罩与轮换', id: 'wallpaper' },
   { name: 'AI 连接', p: '连接状态、配对与桥接设置', id: 'ai' },
   { name: '关于', p: `版本：${version}`, id: 'about' },
@@ -67,7 +66,7 @@ function section(key: string): Record<string, Json> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) draft.value.baseConfig[key] = {}
   return draft.value.baseConfig[key] as Record<string, Json>
 }
-for (const key of ['icon', 'open', 'theme', 'time', 'search', 'sidebar', 'wallpaper']) section(key)
+for (const key of ['icon', 'open', 'theme', 'time', 'sidebar', 'wallpaper']) section(key)
 watch(
   () => props.desktop,
   (value) => {
@@ -215,7 +214,7 @@ onBeforeUnmount(() => {
                   margin: '0px 10px',
                   '--padding': '8px 10px',
                   '--bg-radius': '12px',
-                  '--active-bg': 'rgba(24, 144, 255, 0.1)',
+                  '--active-bg': 'color-mix(in srgb, var(--primary-color, #1890ff) 10%, transparent)',
                   '--target-top': `${tabs.findIndex((tab) => tab.id === active) * 48}px`,
                   '--height': '40px',
                 }"
@@ -252,20 +251,24 @@ onBeforeUnmount(() => {
                 <SettingsIcon :data="section('icon')" />
                 <section class="xtab-appearance-section" aria-label="图标布局"
                   ><h3 class="xtab-appearance-title">图标布局</h3
-                  ><div class="setting-panel"
-                    ><SettingsSwitch
-                      :model-value="section('icon').autoWrap !== false"
-                      title="自动换行"
-                      @update:model-value="section('icon').autoWrap = $event" /></div
+                  ><div class="setting-panel xtab-settings-panel"
+                    ><div class="xtab-settings-block"
+                      ><span class="xtab-settings-block-icon" aria-hidden="true"><LayoutGrid :size="20" /></span
+                      ><div class="xtab-settings-block-text"
+                        ><p class="xtab-settings-block-title">自动换行</p
+                        ><p class="xtab-settings-block-desc">图标超出可视区域时自动换行排列。</p></div
+                      ><div class="xtab-settings-block-control"
+                        ><SettingsToggle
+                          :model-value="section('icon').autoWrap !== false"
+                          label="自动换行"
+                          @update:model-value="section('icon').autoWrap = $event" /></div></div></div
                 ></section>
                 <section class="xtab-appearance-section" aria-label="打开方式"
                   ><h3 class="xtab-appearance-title">打开方式</h3><SettingsOpen :data="section('open')"
                 /></section>
               </div>
               <div v-else-if="active === 'layout'" class="xtab-appearance-settings"
-                ><SettingsTheme :data="section('theme')" /><section class="xtab-appearance-section" aria-label="搜索栏"
-                  ><h3 class="xtab-appearance-title">搜索栏</h3><SettingsSearch :data="section('search')" /></section
-                ><!-- 侧边栏与主题、时间、搜索栏共用桌面外观草稿和保存链路。 -->
+                ><SettingsTheme :data="section('theme')" /><!-- 搜索栏外观与引擎已移入搜索组件自己的「搜索设置」。 -->
                 <section class="xtab-appearance-section" aria-label="侧边栏"
                   ><h3 class="xtab-appearance-title">侧边栏</h3><SettingsSidebar :data="section('sidebar')" /></section
               ></div>

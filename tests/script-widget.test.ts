@@ -13,11 +13,15 @@ function model() {
   return ctx
 }
 const header = '// ==UserScript==\n// @name 天气\n// @description 显示天气\n// @require vue3\n// ==/UserScript==\n'
-it('头部名称说明必填且唯一，内置 Vue 由头部声明', () => {
+it('头部名称说明行必须存在且唯一，值可以为空，内置 Vue 由头部声明', () => {
   const m = model()
   expect(m.scriptMetadata('\ufeff \n' + header)).toMatchObject({ name: '天气', description: '显示天气', vue: true })
+  expect(
+    m.scriptMetadata(header.replace('// @name 天气', '// @name').replace('// @description 显示天气', '// @description')),
+  ).toMatchObject({ name: '', description: '', vue: true })
   for (const code of [
     'root.textContent=1',
+    header.replace('// @name 天气\n', ''),
     header.replace('// @description 显示天气\n', ''),
     header.replace('// @name 天气', '// @name 天气\n// @name 第二个'),
     header.replace('vue3', 'vue2'),

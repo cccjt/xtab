@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { inject, ref } from 'vue'
+import { RotateCcw, RefreshCcw } from 'lucide-vue-next'
 import DesktopConfirm from './DesktopConfirm.vue'
 import DesktopMessage from './DesktopMessage.vue'
 const context = inject<{ reset: (kind: 'base' | 'icon') => Promise<void>; canReset: boolean }>('desktopSettingsContext')!
@@ -23,28 +24,32 @@ async function confirm() {
 }
 </script>
 <template>
-  <div class="d-flex-between setting-panel"
-    ><p class="mr5" style="line-height: 16px">重置设置<br /><span class="f12 d-sub">重置成默认配置，如壁纸、布局，但不会重置图标</span></p
-    ><button
-      data-xtab-button
-      type="button"
-      class="d-button d-button-size-small d-button-type-primary"
-      :disabled="busy || !context.canReset"
-      @click="pending = 'base'"
-      ><span data-xtab-button style="position: relative; z-index: 1">重置</span></button
-    ></div
-  >
-  <div class="d-flex-between setting-panel mt10"
-    ><p class="mr5" style="line-height: 16px">重置图标<br /><span class="f12 d-sub">重置您的图标成默认</span></p
-    ><button
-      data-xtab-button
-      type="button"
-      class="d-button d-button-size-small d-button-type-primary"
-      :disabled="busy || !context.canReset"
-      @click="pending = 'icon'"
-      ><span data-xtab-button style="position: relative; z-index: 1">重置</span></button
-    ></div
-  >
+  <div class="setting-panel xtab-settings-panel">
+    <div class="xtab-settings-block">
+      <span class="xtab-settings-block-icon" aria-hidden="true"><RotateCcw :size="20" /></span>
+      <div class="xtab-settings-block-text">
+        <p class="xtab-settings-block-title">重置设置</p>
+        <p class="xtab-settings-block-desc">重置成默认配置，如壁纸、布局，但不会重置图标</p>
+      </div>
+      <div class="xtab-settings-block-control"
+        ><button type="button" class="xtab-settings-action" :disabled="busy || !context.canReset" @click="pending = 'base'"
+          >重置</button
+        ></div
+      >
+    </div>
+    <div class="xtab-settings-block">
+      <span class="xtab-settings-block-icon" aria-hidden="true"><RefreshCcw :size="20" /></span>
+      <div class="xtab-settings-block-text">
+        <p class="xtab-settings-block-title">重置图标</p>
+        <p class="xtab-settings-block-desc">重置您的图标成默认</p>
+      </div>
+      <div class="xtab-settings-block-control"
+        ><button type="button" class="xtab-settings-action" :disabled="busy || !context.canReset" @click="pending = 'icon'"
+          >重置</button
+        ></div
+      >
+    </div>
+  </div>
   <p v-if="!context.canReset" class="d-sub f12">默认桌面尚未加载，暂时无法重置。</p>
   <!-- 与图标删除共用原版确认框，重置仍由隔离草稿通知宿主。 -->
   <DesktopConfirm

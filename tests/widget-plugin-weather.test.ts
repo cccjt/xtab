@@ -195,6 +195,10 @@ describe('天气 ZIP 插件', () => {
         ? []
         : [node, ...(Array.isArray(node.children) ? node.children.flatMap(buttons) : buttons(node.children))]
     let all = buttons(render())
+    const actionLabels = all
+      .filter((node) => ['切换城市', '刷新天气', '全屏', '关闭天气'].includes(node.props?.['aria-label']))
+      .map((node) => node.props['aria-label'])
+    expect(actionLabels).toEqual(['切换城市', '刷新天气', '全屏', '关闭天气'])
     await all.find((node) => node.props?.['aria-label'] === '全屏').props.onClick()
     expect(test.scope.GM_setDetailFullscreen).toHaveBeenLastCalledWith(true)
     all = buttons(render())
@@ -232,7 +236,17 @@ describe('天气 ZIP 插件', () => {
       expect(test.calls).toHaveLength(1)
       expect(test.calls[0]).toContain('/weather?longitude=104.06667&latitude=30.66667')
       expect(test.scope.GM_readFile.mock.calls.every(([filename]: [string]) => filename.startsWith('assets/'))).toBe(true)
-      expect(test.scope.GM_addStyle.mock.calls[0][0]).not.toContain('url(assets/')
+      const addedStyle = test.scope.GM_addStyle.mock.calls[0][0]
+      expect(addedStyle).not.toContain('url(assets/')
+      expect(addedStyle).toContain('#root{overflow:hidden;color:#fff}')
+      expect(addedStyle).toContain('wx-hero-temp{font-size:60px}')
+      expect(addedStyle).not.toContain('.wx-source')
+      expect(source).toContain('@version 1.3.1')
+      expect(source).toContain('height:600')
+      expect(source).toContain("class:'wx-fullscreen'")
+      expect(source).toContain("height:'64px'")
+      expect(source).toContain("height:'96px'")
+      expect(source).not.toContain('wx-source')
       test.dispose()
       expect(test.tasks.every((task) => task.stopped)).toBe(true)
       expect(test.unmount).toHaveBeenCalledTimes(1)
@@ -278,7 +292,7 @@ describe('天气 ZIP 插件', () => {
     test.dispose()
   })
 
-  it('卡片与详情共享状态，详情保留小时/七日面板和同步打开来源链接', async () => {
+  it('卡片与详情共享状态，详情保留小时/七日面板且不显示底部来源栏', async () => {
     const test = await harness()
     test.switchView('detail')
     expect(test.scope.root.dataset.view).toBe('detail')
@@ -286,9 +300,9 @@ describe('天气 ZIP 插件', () => {
     expect(detail.type).toBe('article')
     expect(detail.children.some((node: any) => node?.props?.class === 'wx-hourly wx-panel')).toBe(true)
     expect(detail.children.some((node: any) => node?.props?.class === 'wx-week wx-panel')).toBe(true)
-    const footer = detail.children.find((node: any) => node?.type === 'footer')
-    expect(() => footer.children[0].props.onClick({ preventDefault() {} })).not.toThrow()
-    expect(test.scope.GM_openURL).toHaveBeenCalledWith('https://open-meteo.com/')
+    expect(detail.children.some((node: any) => node?.type === 'footer')).toBe(false)
+    expect(JSON.stringify(detail.children)).not.toContain('Open-Meteo')
+    expect(test.scope.GM_openURL).not.toHaveBeenCalled()
     test.dispose()
   })
 })

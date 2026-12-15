@@ -307,7 +307,7 @@
   cursor: pointer;
 }
 .own-desktop .xtab-settings-modal .setting-modal .setting-user.active[data-xtab-settings] {
-  background-color: #1890ff1a;
+  background-color: color-mix(in srgb, var(--primary-color, #1890ff) 10%, transparent);
 }
 .own-desktop .xtab-settings-modal .setting-modal .setting-user.active[data-xtab-settings]:before {
   content: '';
@@ -3709,7 +3709,7 @@
   flex-shrink: 0;
   border: 0;
   border-radius: 6px;
-  background: #1890ff;
+  background: var(--primary-color, #1890ff);
   color: #fff;
   padding: 6px 12px;
   font: inherit;
@@ -3718,37 +3718,165 @@
   cursor: pointer;
 }
 .own-desktop .xtab-settings-modal .xtab-account-action:hover {
-  background: #40a9ff;
+  background: color-mix(in srgb, var(--primary-color, #1890ff) 85%, #fff);
 }
 .own-desktop .xtab-settings-modal .xtab-account-action:focus-visible {
-  outline: 2px solid #1890ff;
+  outline: 2px solid var(--primary-color, #1890ff);
   outline-offset: 3px;
-} /* AI 连接直接内嵌在设置页，沿用白色卡片和现有字号。 */
-.own-desktop .xtab-settings-modal .xtab-ai-panel {
-  padding: 4px 16px 12px;
+}
+/* 各设置页共享 AI 连接页的色板变量，强调色统一取桌面主题色。 */
+.own-desktop .xtab-settings-modal {
+  --settings-border: #e6eaf0;
+  --settings-divider: #eff2f6;
+  --settings-hover: #f7f9fc;
+  --settings-switch-off: #cfd6dd;
+}
+.own-desktop.dark .xtab-settings-modal {
+  --settings-border: #3a3a3f;
+  --settings-divider: #2e2e33;
+  --settings-hover: #2b2b30;
+  --settings-switch-off: #4a4f57;
+}
+.own-desktop .xtab-settings-modal .xtab-settings-panel {
+  padding: 2px 18px;
   cursor: default;
   line-height: normal;
 }
-.own-desktop .xtab-settings-modal .xtab-ai-status {
+.own-desktop .xtab-settings-modal .xtab-settings-block {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 14px 0;
-  border-bottom: 1px solid #f0f3f8;
+  gap: 14px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--settings-divider);
 }
-.own-desktop .xtab-settings-modal .xtab-ai-status-text {
+.own-desktop .xtab-settings-modal .xtab-settings-block:last-child {
+  border-bottom: 0;
+}
+.own-desktop .xtab-settings-modal .xtab-settings-block.is-stacked {
+  flex-wrap: wrap;
+}
+.own-desktop .xtab-settings-modal .xtab-settings-block.is-stacked .xtab-settings-block-control {
+  flex: 1 1 100%;
+  max-width: none;
+  margin-left: 36px;
+  justify-content: flex-start;
+}
+.own-desktop .xtab-settings-modal .xtab-settings-block.is-stacked.is-visual .xtab-settings-block-control {
+  margin-left: 0;
+}
+.own-desktop .xtab-settings-modal .xtab-settings-block-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  color: var(--d-main);
+}
+.own-desktop .xtab-settings-modal .xtab-settings-block-icon svg {
+  flex: none;
+}
+.own-desktop .xtab-settings-modal .xtab-settings-block-text {
   flex: 1;
   min-width: 0;
 }
-.own-desktop .xtab-settings-modal .xtab-ai-status-text p,
-.own-desktop .xtab-settings-modal .xtab-ai-row p {
+.own-desktop .xtab-settings-modal .xtab-settings-block-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.6;
+  color: var(--d-main);
+}
+.own-desktop .xtab-settings-modal .xtab-settings-block-desc {
+  margin: 3px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--d-sub);
+}
+.own-desktop .xtab-settings-modal .xtab-settings-block-control {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.own-desktop .xtab-settings-modal .xtab-settings-block-control.is-wide {
+  width: 260px;
+}
+.own-desktop .xtab-settings-modal .xtab-settings-block-control.is-grow {
+  flex: 1;
+  min-width: 0;
+  max-width: 55%;
+}
+.own-desktop .xtab-settings-modal .xtab-settings-block-control .d-slider {
+  width: 240px;
+  gap: 8px;
+}
+.own-desktop .xtab-settings-modal .xtab-settings-block-control .d-slider-title {
+  display: none;
+}
+.own-desktop .xtab-settings-modal .xtab-settings-block-control .d-slider-value {
+  min-width: 28px;
+}
+.own-desktop .xtab-settings-modal .xtab-settings-block-control .d-color {
+  width: 240px;
+  gap: 6px;
+}
+.own-desktop .xtab-settings-modal .xtab-settings-block-control .el-select {
+  width: 170px;
+}
+.own-desktop .xtab-settings-modal .xtab-settings-block-control .el-select__wrapper {
+  min-height: 32px;
+}
+/* AI 连接直接内嵌在设置页，沿用单张白色面板，行内图标、开关、状态胶囊与描边按钮参考截图风格。 */
+.own-desktop .xtab-settings-modal .xtab-ai-panel {
+  --ai-border: var(--settings-border);
+  --ai-divider: var(--settings-divider);
+  --ai-hover: var(--settings-hover);
+  --ai-switch-off: var(--settings-switch-off);
+  --ai-switch-on: var(--primary-color, #1890ff);
+  padding: 2px 18px;
+  cursor: default;
+  line-height: normal;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-block,
+.own-desktop .xtab-settings-modal .xtab-ai-block-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 0;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-block {
+  border-bottom: 1px solid var(--ai-divider);
+}
+.own-desktop .xtab-settings-modal .xtab-ai-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  color: var(--d-main);
+}
+.own-desktop .xtab-settings-modal .xtab-ai-icon svg {
+  flex: none;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-block-text {
+  flex: 1;
+  min-width: 0;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-block-text p {
   margin: 0;
   line-height: 1.6;
 }
-.own-desktop .xtab-settings-modal .xtab-ai-status-text .d-sub,
-.own-desktop .xtab-settings-modal .xtab-ai-row .d-sub {
+.own-desktop .xtab-settings-modal .xtab-ai-block-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--d-main);
+}
+.own-desktop .xtab-settings-modal .xtab-ai-block-text .d-sub {
   font-size: 12px;
-  margin-top: 4px;
+  margin-top: 3px;
 }
 .own-desktop .xtab-settings-modal .xtab-ai-dot {
   width: 8px;
@@ -3772,140 +3900,178 @@
 .own-desktop .xtab-settings-modal .xtab-ai-dot.is-error {
   background: #ef4444;
 }
-.own-desktop .xtab-settings-modal .xtab-ai-danger {
-  flex: none;
-  border: 1px solid #f0cfcf;
-  border-radius: 6px;
-  background: #fff;
-  color: #d14d4d;
-  padding: 6px 10px;
-  font: inherit;
-  font-size: 12px;
-  line-height: 1.5;
-  cursor: pointer;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-danger:hover {
-  background: #fff5f5;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-danger:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-row {
+.own-desktop .xtab-settings-modal .xtab-ai-status-actions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 13px 0;
-  border-bottom: 1px solid #f5f7fa;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-row > span {
-  min-width: 0;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-row input[type='checkbox'] {
-  width: 38px;
-  height: 22px;
+  gap: 10px;
   flex: none;
-  accent-color: #1890ff;
-  cursor: pointer;
 }
-.own-desktop .xtab-settings-modal .xtab-ai-port {
-  display: flex;
+.own-desktop .xtab-settings-modal .xtab-ai-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--ai-border);
+  border-radius: 999px;
+  background: var(--bg-card, #fff);
+  color: var(--d-main);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-switch {
+  position: relative;
+  display: inline-flex;
   align-items: center;
   gap: 8px;
   flex: none;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-port input {
-  width: 92px;
-  padding: 7px 10px;
-  border: 1px solid #dcdfe6;
-  border-radius: 6px;
-  font: inherit;
-  font-size: 12px;
-  text-align: center;
-  outline: none;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-port input:focus {
-  border-color: #1890ff;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-secondary {
-  flex: none;
-  border: 1px solid #dcdfe6;
-  border-radius: 6px;
-  background: #fff;
-  color: #4a5568;
-  padding: 6px 12px;
-  font: inherit;
-  font-size: 12px;
-  line-height: 1.5;
   cursor: pointer;
 }
-.own-desktop .xtab-settings-modal .xtab-ai-secondary:hover {
-  border-color: #b9c8db;
-  background: #f7fafd;
+.own-desktop .xtab-settings-modal .xtab-ai-switch-text {
+  font-size: 12px;
+  color: var(--d-sub);
 }
-.own-desktop .xtab-settings-modal .xtab-ai-secondary:disabled {
+.own-desktop .xtab-settings-modal .xtab-ai-switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 1;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-switch input:disabled {
+  cursor: not-allowed;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-switch-track {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--ai-switch-off);
+  transition: background 0.18s ease;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.18s ease;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-switch input:checked ~ .xtab-ai-switch-track {
+  background: var(--ai-switch-on);
+}
+.own-desktop .xtab-settings-modal .xtab-ai-switch input:checked ~ .xtab-ai-switch-track .xtab-ai-switch-thumb {
+  transform: translateX(18px);
+}
+.own-desktop .xtab-settings-modal .xtab-ai-switch input:focus-visible ~ .xtab-ai-switch-track {
+  outline: 2px solid var(--ai-switch-on);
+  outline-offset: 2px;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-switch input:disabled ~ .xtab-ai-switch-track {
+  opacity: 0.5;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-secondary,
+.own-desktop .xtab-settings-modal .xtab-ai-danger,
+.own-desktop .xtab-settings-modal .xtab-settings-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--settings-border, #e6eaf0);
+  border-radius: 8px;
+  background: var(--bg-card, #fff);
+  color: var(--d-main);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-danger {
+  color: #d14d4d;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-secondary:hover,
+.own-desktop .xtab-settings-modal .xtab-ai-danger:hover,
+.own-desktop .xtab-settings-modal .xtab-settings-action:hover {
+  background: var(--settings-hover, #f7fafd);
+}
+.own-desktop .xtab-settings-modal .xtab-ai-secondary:disabled,
+.own-desktop .xtab-settings-modal .xtab-ai-danger:disabled,
+.own-desktop .xtab-settings-modal .xtab-settings-action:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
-.own-desktop .xtab-settings-modal .xtab-ai-browsers {
-  padding: 12px 0;
-  border-bottom: 1px solid #f5f7fa;
+.own-desktop .xtab-settings-modal .xtab-ai-secondary svg,
+.own-desktop .xtab-settings-modal .xtab-ai-danger svg,
+.own-desktop .xtab-settings-modal .xtab-settings-action svg {
+  flex: none;
 }
-.own-desktop .xtab-settings-modal .xtab-ai-browsers-title {
-  margin: 0 0 6px;
-  font-size: 12px;
-  color: #8a94a6;
+.own-desktop .xtab-settings-modal .xtab-settings-action:focus-visible,
+.own-desktop .xtab-settings-modal .xtab-settings-link:focus-visible {
+  outline: 2px solid var(--primary-color, #1890ff);
+  outline-offset: 2px;
+}
+.own-desktop .xtab-settings-modal .xtab-settings-link {
+  color: var(--primary-color, #1890ff);
+}
+.own-desktop .xtab-settings-modal .xtab-ai-browsers .xtab-ai-block-text {
+  display: flex;
+  flex-direction: column;
 }
 .own-desktop .xtab-settings-modal .xtab-ai-browser-item {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 3px 0;
+  margin-top: 6px;
   font-size: 12px;
-  color: #4a5568;
+  line-height: 1.5;
+  color: var(--d-sub);
 }
 .own-desktop .xtab-settings-modal .xtab-ai-browser-item em {
   margin-left: auto;
-  color: #9aa4b4;
+  color: var(--d-sub);
   font-style: normal;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 14px 0 0;
+  opacity: 0.8;
 }
 .own-desktop .xtab-settings-modal .xtab-ai-error {
-  margin: 10px 0 0;
+  margin: 10px 0 12px;
   color: #d14d4d;
   font-size: 12px;
 }
-.own-desktop .xtab-settings-modal .xtab-ai-note {
-  margin: 12px 0 0;
-  color: #9aa4b4;
-  font-size: 12px;
-  line-height: 1.7;
-}
 @media (max-width: 600px) {
-  .own-desktop .xtab-settings-modal .xtab-account-row,
-  .own-desktop .xtab-settings-modal .xtab-ai-row {
+  .own-desktop .xtab-settings-modal .xtab-account-row {
     align-items: flex-start;
     flex-direction: column;
     gap: 10px;
   }
-  .own-desktop .xtab-settings-modal .xtab-ai-status {
+  .own-desktop .xtab-settings-modal .xtab-ai-block,
+  .own-desktop .xtab-settings-modal .xtab-ai-block-head {
     align-items: flex-start;
+    flex-wrap: wrap;
   }
-  .own-desktop .xtab-settings-modal .xtab-ai-status .xtab-ai-danger {
-    margin-left: 20px;
+  .own-desktop .xtab-settings-modal .xtab-ai-status-actions,
+  .own-desktop .xtab-settings-modal .xtab-ai-switch {
+    margin-left: 36px;
   }
 }
 .own-desktop .xtab-settings-modal a.setting-panel {
   display: block;
 }
 .own-desktop .xtab-settings-modal a.setting-panel:hover {
-  color: #1890ff;
+  color: var(--primary-color, #1890ff);
 }
 .own-desktop .xtab-settings-modal .setting-panel {
   padding: 8px 16px;
@@ -3921,7 +4087,7 @@
   display: block;
 }
 .own-desktop .xtab-settings-modal .setting-panel a:hover {
-  color: #1890ff;
+  color: var(--primary-color, #1890ff);
 }
 .own-desktop .xtab-settings-modal .setting-panel a[href]:before {
   content: '';
@@ -3932,7 +4098,7 @@
   margin-top: 8px;
 }
 .own-desktop .xtab-settings-modal .setting-panel a.link {
-  color: #1890ff;
+  color: var(--primary-color, #1890ff);
 }
 .own-desktop .xtab-settings-modal .setting-panel a.link:hover {
   font-weight: 700;
@@ -4026,7 +4192,7 @@
   z-index: 1;
 }
 .own-desktop .xtab-settings-modal .setting-close:focus-visible {
-  outline: 2px solid #1890ff;
+  outline: 2px solid var(--primary-color, #1890ff);
   outline-offset: 2px;
 }
 @media (max-width: 600px) {
@@ -4057,7 +4223,13 @@
   position: fixed;
   inset: 0;
   overflow: auto;
-  --el-color-primary: var(--primary-color);
+  --el-color-primary: var(--primary-color, #1890ff);
+  --el-color-primary-light-3: color-mix(in srgb, var(--primary-color, #1890ff) 70%, #fff);
+  --el-color-primary-light-5: color-mix(in srgb, var(--primary-color, #1890ff) 50%, #fff);
+  --el-color-primary-light-7: color-mix(in srgb, var(--primary-color, #1890ff) 30%, #fff);
+  --el-color-primary-light-8: color-mix(in srgb, var(--primary-color, #1890ff) 20%, #fff);
+  --el-color-primary-light-9: color-mix(in srgb, var(--primary-color, #1890ff) 10%, #fff);
+  --el-color-primary-dark-2: color-mix(in srgb, var(--primary-color, #1890ff) 80%, #000);
   --el-border-color-base: transparent;
   --el-border-base: transparent;
   --el-border-color-lighter: transparent;
@@ -4068,6 +4240,15 @@
   --font-weight-bold: 700;
   --radius-xl: 12px;
   --color-white: #fff;
+}
+.own-desktop.dark .xtab-settings-modal {
+  --el-color-primary: var(--primary-color, #1890ff);
+  --el-color-primary-light-3: color-mix(in srgb, var(--primary-color, #1890ff) 70%, #000);
+  --el-color-primary-light-5: color-mix(in srgb, var(--primary-color, #1890ff) 50%, #000);
+  --el-color-primary-light-7: color-mix(in srgb, var(--primary-color, #1890ff) 30%, #000);
+  --el-color-primary-light-8: color-mix(in srgb, var(--primary-color, #1890ff) 20%, #000);
+  --el-color-primary-light-9: color-mix(in srgb, var(--primary-color, #1890ff) 10%, #000);
+  --el-color-primary-dark-2: color-mix(in srgb, var(--primary-color, #1890ff) 80%, #fff);
 }
 .own-desktop .xtab-settings-modal,
 .own-desktop .xtab-settings-modal * {
@@ -4279,8 +4460,77 @@
   opacity: 0.9;
 }
 .own-desktop .xtab-settings-modal .d-button-type-default[data-xtab-button]:hover {
-  color: #1890ff;
+  color: var(--primary-color, #1890ff);
 }
 .own-desktop .xtab-settings-modal .d-button[data-xtab-button]:active:before {
   opacity: 0.8;
+}
+
+/* 面板基础样式定义在通用 setting-panel 之后，补一层组合选择器确保内边距与行高不被覆盖。 */
+.own-desktop .xtab-settings-modal .setting-panel.xtab-settings-panel,
+.own-desktop .xtab-settings-modal .setting-panel.xtab-ai-panel {
+  padding: 2px 18px;
+  cursor: default;
+  line-height: normal;
+}
+.own-desktop .xtab-settings-modal .xtab-settings-block-control .paper-img {
+  width: 100%;
+}
+/* AI 风格设置行补充控件样式，保持图标、标题、说明与右侧控件对齐。 */
+.own-desktop .xtab-settings-modal .xtab-settings-block-control .d-switch {
+  justify-content: flex-end;
+  gap: 6px;
+}
+.own-desktop .xtab-settings-modal .xtab-settings-block-control .d-switch > span:first-child {
+  display: none;
+}
+.own-desktop .xtab-settings-modal .xtab-settings-block-control .d-color.xtab-color-compact {
+  width: 204px;
+}
+.own-desktop .xtab-settings-modal .xtab-settings-choice-row {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.own-desktop .xtab-settings-modal .sidebar-placement-options {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  width: 180px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.own-desktop .xtab-settings-modal .sidebar-placement-options .d-radio {
+  flex: none;
+}
+.own-desktop .xtab-settings-modal .xtab-settings-block-control .category-tags {
+  max-width: 280px;
+  justify-content: flex-end;
+}
+@media (max-width: 600px) {
+  .own-desktop .xtab-settings-modal .xtab-settings-block {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .own-desktop .xtab-settings-modal .xtab-settings-block-control,
+  .own-desktop .xtab-settings-modal .xtab-settings-block.is-stacked .xtab-settings-block-control {
+    flex: 1 1 100%;
+    max-width: none;
+    width: auto;
+    margin-left: 36px;
+    justify-content: flex-start;
+  }
+  .own-desktop .xtab-settings-modal .xtab-settings-block-control .d-slider {
+    width: min(240px, 100%);
+  }
+  .own-desktop .xtab-settings-modal .xtab-settings-block-control .d-color,
+  .own-desktop .xtab-settings-modal .xtab-settings-block-control .d-color.xtab-color-compact,
+  .own-desktop .xtab-settings-modal .xtab-settings-block-control .category-tags {
+    width: 100%;
+    max-width: 240px;
+    justify-content: flex-start;
+  }
 }

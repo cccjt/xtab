@@ -1,22 +1,24 @@
 // ==UserScript==
-// @name 时钟
-// @description 数字时钟与日期；右键「属性」打开设置面板，设置保存在自己的云端空间
+// @name
+// @description 数字时钟与日期；右键「设置」打开设置面板，设置保存在自己的云端空间
 // @category 效率
 // @size 2x5
-// @version 1.0.0
+// @version 1.1.3
 // @author xTab 官方
 // @require vue3
 // ==/UserScript==
 /* eslint-disable no-undef -- 沙箱运行时注入 Vue、root 与 GM_* 方法 */
 
-// 开源时钟组件：默认值取自桌面迁移数据，之后完全由组件自己保存。
+// 内置时钟组件：默认值取自桌面迁移数据，之后完全由组件自己保存。
 const { createApp, ref, computed, onBeforeUnmount } = Vue
 const defaults = {
-  show: true,
   size: 89,
   color: '#fff',
   fontWeight: 400,
   font: 'HarmonyOS_Sans',
+  dateSize: 14,
+  dateFont: 'HarmonyOS_Sans',
+  dateGap: 2,
   hour24: true,
   sec: true,
   month: 'inline',
@@ -31,30 +33,55 @@ const initial = { ...defaults, ...hostTime }
 const settings = ref(initial)
 const plain = (value) => JSON.parse(JSON.stringify(value))
 const pad = (value) => String(value).padStart(2, '0')
+// 农历日名沿用原时钟写法：初一、十四、廿四、三十。
+const lunarDayName = (day) => {
+  const digits = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
+  if (day <= 0 || day > 30) return ''
+  if (day <= 10) return '初' + digits[day]
+  if (day < 20) return '十' + digits[day - 10]
+  if (day === 20) return '二十'
+  if (day < 30) return '廿' + digits[day - 20]
+  return '三十'
+}
 const save = () => void GM_cloudStorage.setItem('settings', plain(settings.value)).catch(() => {})
 
-// 沙箱外卡片外壳：取消桌面悬停阴影与按下缩放，并注册「属性」右键入口。
+// 沙箱外卡片外壳：取消桌面悬停阴影与按下缩放，并注册「设置」右键入口。
 const card = GM_getCard()
 card.style.setProperty('box-shadow', 'none')
 card.style.setProperty('transform', 'none')
-card.menu.add({ label: '属性', divider: true }, () => void GM_openDetail({ width: 520, height: 560 }))
+card.menu.add({ label: '设置', divider: true }, () => void GM_openDetail({ width: 520, height: 660 }))
 
 GM_addStyle(`
   :root{color:#fff;font-family:Arial,"Microsoft YaHei",sans-serif}
   #root{width:100%;height:100%;box-sizing:border-box;overflow:hidden}
-  .clock{width:100%;height:100%;container-type:size;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.2em;text-shadow:0 2px 6px rgba(0,0,0,.16)}
-  .clock .time{line-height:1.02;font-variant-numeric:tabular-nums;letter-spacing:-.04em}
-  .clock .colon{opacity:.75}
-  .clock .sec{font-size:.62em}
-  .clock .date{display:flex;flex-wrap:wrap;justify-content:center;gap:.8em;font-size:clamp(9px,3.4cqw,14px);line-height:1.6;letter-spacing:.08em;opacity:.92}
+  /* 表盘排版严格沿用原时钟：无额外间距、冒号按字号抬升、日期行紧凑排列。 */
+  .clock{width:100%;height:100%;container-type:size;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--time-color,#fff)}
+  .clock .time{display:inline-block;font-size:min(var(--time-size,89px),21cqw,72cqh);line-height:1.02;font-family:var(--time-font);font-weight:var(--time-fontWeight);text-shadow:0 2px 6px rgba(0,0,0,.16);transition:font .2s}
+  .clock .time .colon{vertical-align:calc(var(--time-size,89px) / 12)}
+  .clock .time.fontFamily-align .colon{vertical-align:unset!important}
+  .clock .sec{display:var(--time-sec,inline)}
+  /* 日期行的字体、字号与距时间行的行距均由设置面板单独控制。 */
+  .clock .date{font-family:var(--date-font);font-size:var(--date-size,14px);line-height:1.6;margin-top:var(--date-gap,2px);opacity:.88;text-align:center;text-shadow:0 2px 4px rgba(0,0,0,.16)}
+  .clock .date span{margin:0 2px}
+  .clock .date .week{margin:0 6px}
   .settings{width:100%;height:100%;overflow:auto;padding:16px 20px 28px;box-sizing:border-box;color:var(--d-main,#183153)}
+  /* 面板顶部内嵌卡片预览，深色底沿用桌面观感，设置改动可即时看到效果。 */
+  .settings .preview{height:110px;box-sizing:border-box;border:1px solid rgba(127,140,160,.25);border-radius:10px;background:#1b2434;overflow:hidden;margin:0 0 10px}
+  .settings .preview .clock{height:100%}
   .settings h2{margin:0 0 4px;font-size:18px;font-weight:600}
   .settings .hint{margin:0 0 16px;font-size:12px;opacity:.6}
-  .settings .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-  .settings label,.settings .field{display:flex;align-items:center;gap:8px;padding:9px 11px;border-radius:9px;background:rgba(127,140,160,.12);font-size:13px}
+  .settings h3{margin:16px 0 8px;font-size:14px;font-weight:500}
+  /* 时间显示项与日期显示项统一用 checkbox-btn 方块按钮切换。 */
+  .settings .check-row{display:flex;flex-wrap:wrap;gap:8px}
+  .settings .check-btn{padding:6px 12px;border:1px solid rgba(127,140,160,.35);border-radius:8px;background:rgba(127,140,160,.1);color:inherit;font:inherit;font-size:13px;line-height:1.3;cursor:pointer}
+  .settings .check-btn[aria-pressed=true]{border-color:#1890ff;background:rgba(24,144,255,.18);color:#1890ff}
+  .settings .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  /* 字号等输入行与上方按钮组保持间隔，避免紧贴。 */
+  .settings .check-row+.fields{margin-top:12px}
+  .settings .field{display:flex;align-items:center;gap:8px;padding:9px 11px;border-radius:9px;background:rgba(127,140,160,.12);font-size:13px}
+  .settings .field>span{flex:0 0 auto}
   .settings input[type=range]{flex:1;min-width:0}
   .settings select{flex:1;min-width:0;padding:5px;border:1px solid #8885;border-radius:6px;background:transparent;color:inherit;font:inherit}
-  .settings h3{margin:18px 0 8px;font-size:14px;font-weight:500}
   .settings .colors{display:flex;flex-wrap:wrap;gap:8px}
   .settings .colors button{width:30px;height:30px;border:2px solid transparent;border-radius:50%;cursor:pointer;box-shadow:0 1px 4px #0003}
   .settings .colors button[aria-pressed=true]{border-color:#1890ff}
@@ -84,7 +111,10 @@ const app = createApp({
       const date = now.value
       let lunar = ''
       try {
-        lunar = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', { month: 'long', day: 'numeric' }).format(date)
+        const parts = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', { month: 'long', day: 'numeric' }).formatToParts(date)
+        const month = parts.find((part) => part.type === 'month')?.value ?? ''
+        const day = Number(parts.find((part) => part.type === 'day')?.value ?? 0)
+        if (month && day) lunar = month + lunarDayName(day)
       } catch {}
       return {
         monthDay: date.getMonth() + 1 + '月' + date.getDate() + '日',
@@ -92,37 +122,62 @@ const app = createApp({
         lunar,
       }
     })
-    const timeStyle = computed(() => ({
-      color: settings.value.color,
-      fontWeight: Number(settings.value.fontWeight) || 400,
-      fontFamily: settings.value.font === 'HarmonyOS_Sans' ? 'inherit' : settings.value.font,
-      fontSize: 'min(' + Number(settings.value.size || 89) + 'px, 21cqw, 62cqh)',
+    // 默认字体走宿主继承，保留桌面已有的 HarmonyOS_Sans 字形度量。
+    const fontFamily = (font) => (font === 'HarmonyOS_Sans' ? 'inherit' : font)
+    const rootStyle = computed(() => ({
+      '--time-size': Number(settings.value.size || 89) + 'px',
+      '--time-font': fontFamily(settings.value.font),
+      '--time-fontWeight': String(Number(settings.value.fontWeight) || 400),
+      '--time-sec': settings.value.sec ? 'inline' : 'none',
+      '--time-color': settings.value.color,
+      '--date-size': Number(settings.value.dateSize || 14) + 'px',
+      '--date-font': fontFamily(settings.value.dateFont),
+      '--date-gap': Number(settings.value.dateGap || 0) + 'px',
     }))
-    const switchText = (key, event) => { settings.value[key] = event.target.checked ? 'inline' : 'none'; save() }
-    const toggleBold = (event) => { settings.value.fontWeight = event.target.checked ? 600 : 400; save() }
+    // 与原时钟一致：这些字体的冒号不做抬升，避免字形基线错位。
+    const fontAlign = computed(() => ['BungeeHairline', 'inherit', 'Silkscreen', 'Merriweather', 'SFUI'].includes(settings.value.font))
+    // 显示项统一走方块按钮：布尔项直接取反，日期项在 inline/none 间切换，粗体在 600/400 间切换。
+    const toggleFlag = (key) => { settings.value[key] = !settings.value[key]; save() }
+    const toggleText = (key) => { settings.value[key] = settings.value[key] === 'none' ? 'inline' : 'none'; save() }
+    const toggleBold = () => { settings.value.fontWeight = String(settings.value.fontWeight) === '600' ? 400 : 600; save() }
     const pickColor = (color) => { settings.value.color = color; save() }
     const update = () => save()
     onBeforeUnmount(() => { clearInterval(timer); offView() })
-    return { settings, view, parts, dateLine, timeStyle, fonts, colors, switchText, toggleBold, pickColor, update }
+    return { settings, view, parts, dateLine, rootStyle, fontAlign, fonts, colors, toggleFlag, toggleText, toggleBold, pickColor, update }
   },
   template: `
-    <div v-if="view==='card'" v-show="settings.show" class="clock" :style="timeStyle">
-      <div class="time"><span>{{ parts.hour }}</span><span class="colon">:</span><span>{{ parts.minute }}</span><template v-if="settings.sec"><span class="colon">:</span><span class="sec">{{ parts.second }}</span></template></div>
-      <div class="date"><span v-if="settings.month!=='none'">{{ dateLine.monthDay }}</span><span v-if="settings.week!=='none'">{{ dateLine.week }}</span><span v-if="settings.lunar!=='none'">{{ dateLine.lunar }}</span></div>
+    <div v-if="view==='card'" class="clock" :style="rootStyle">
+      <div class="time" :class="{ 'fontFamily-align': fontAlign }"><time class="hh">{{ parts.hour }}</time><span class="colon">:</span><time class="mm">{{ parts.minute }}</time><span class="colon" style="display: var(--time-sec)">:</span><span class="sec">{{ parts.second }}</span></div>
+      <div class="date"><span v-if="settings.month!=='none'">{{ dateLine.monthDay }}</span><span v-if="settings.week!=='none'" class="week">{{ dateLine.week }}</span><span v-if="settings.lunar!=='none'">{{ dateLine.lunar }}</span></div>
     </div>
     <section v-else class="settings">
       <h2>时钟设置</h2>
       <p class="hint">设置保存在当前组件，登录后在设备间同步。</p>
-      <div class="grid">
-        <label><input type="checkbox" v-model="settings.show" @change="update">显示时间</label>
-        <label><input type="checkbox" :checked="settings.month!=='none'" @change="switchText('month',$event)">月日</label>
-        <label><input type="checkbox" :checked="settings.week!=='none'" @change="switchText('week',$event)">星期</label>
-        <label><input type="checkbox" :checked="settings.lunar!=='none'" @change="switchText('lunar',$event)">农历</label>
-        <label><input type="checkbox" v-model="settings.hour24" @change="update">24 小时制</label>
-        <label><input type="checkbox" v-model="settings.sec" @change="update">显示秒</label>
-        <label><input type="checkbox" :checked="String(settings.fontWeight)==='600'" @change="toggleBold">粗体</label>
-        <label class="field">字号 <input type="range" min="30" max="130" v-model.number="settings.size" @input="update"></label>
-        <label class="field">字体 <select v-model="settings.font" @change="update"><option v-for="font in fonts" :key="font" :value="font">{{ font }}</option></select></label>
+      <!-- 预览与卡片共用同一套样式和设置，调整时立即看到效果。 -->
+      <div class="preview"><div class="clock" :style="rootStyle">
+        <div class="time" :class="{ 'fontFamily-align': fontAlign }"><time class="hh">{{ parts.hour }}</time><span class="colon">:</span><time class="mm">{{ parts.minute }}</time><span class="colon" style="display: var(--time-sec)">:</span><span class="sec">{{ parts.second }}</span></div>
+        <div class="date"><span v-if="settings.month!=='none'">{{ dateLine.monthDay }}</span><span v-if="settings.week!=='none'" class="week">{{ dateLine.week }}</span><span v-if="settings.lunar!=='none'">{{ dateLine.lunar }}</span></div>
+      </div></div>
+      <h3>时间显示</h3>
+      <div class="check-row">
+        <button type="button" class="check-btn" :aria-pressed="settings.hour24" @click="toggleFlag('hour24')">24 小时制</button>
+        <button type="button" class="check-btn" :aria-pressed="settings.sec" @click="toggleFlag('sec')">秒</button>
+        <button type="button" class="check-btn" :aria-pressed="String(settings.fontWeight)==='600'" @click="toggleBold">粗体</button>
+      </div>
+      <div class="fields">
+        <label class="field"><span>字号</span><input type="range" min="30" max="130" v-model.number="settings.size" @input="update"></label>
+        <label class="field"><span>字体</span><select v-model="settings.font" @change="update"><option v-for="font in fonts" :key="font" :value="font">{{ font }}</option></select></label>
+      </div>
+      <h3>日期行</h3>
+      <div class="check-row">
+        <button type="button" class="check-btn" :aria-pressed="settings.month!=='none'" @click="toggleText('month')">月日</button>
+        <button type="button" class="check-btn" :aria-pressed="settings.week!=='none'" @click="toggleText('week')">星期</button>
+        <button type="button" class="check-btn" :aria-pressed="settings.lunar!=='none'" @click="toggleText('lunar')">农历</button>
+      </div>
+      <div class="fields">
+        <label class="field"><span>字号</span><input type="range" min="8" max="28" v-model.number="settings.dateSize" @input="update"></label>
+        <label class="field"><span>字体</span><select v-model="settings.dateFont" @change="update"><option v-for="font in fonts" :key="font" :value="font">{{ font }}</option></select></label>
+        <label class="field"><span>行距</span><input type="range" min="0" max="30" v-model.number="settings.dateGap" @input="update"></label>
       </div>
       <h3>颜色</h3>
       <div class="colors"><button v-for="color in colors" :key="color" type="button" :style="{background:color}" :aria-label="color" :aria-pressed="String(settings.color)===color" @click="pickColor(color)"></button></div>

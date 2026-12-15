@@ -852,25 +852,6 @@
   border-color: #ffffff0a;
   color: #8494a8;
 }
-/* 已安装后的「从桌面移除」是次要操作，用中性灰，不与「添加到桌面」抢主色。 */
-.xtab-store-install.is-remove {
-  border-color: #e4e8ef;
-  background: #f2f4f7;
-  color: #66758a;
-}
-.xtab-store-install.is-remove:hover {
-  background: #e9edf3;
-  color: #4c5768;
-}
-.dark .xtab-store-install.is-remove {
-  border-color: #26313f;
-  background: #1b2330;
-  color: #9aabc2;
-}
-.dark .xtab-store-install.is-remove:hover {
-  background: #232d3d;
-  color: #c8d4e4;
-}
 /* 仅扩展可用：网页版不能安装，按钮只做扩展引导。 */
 .xtab-web-only {
   display: inline-flex;
@@ -888,6 +869,24 @@
 .dark .xtab-web-only {
   background: #3d2f18;
   color: #f0c177;
+}
+/* 官方开源内置组件标记。 */
+.xtab-official-open {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: #e8f3ff;
+  color: #1476d4;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.dark .xtab-official-open {
+  background: #17304b;
+  color: #8cc3ff;
 }
 .xtab-store-install.is-locked {
   border-color: #f0d9bd;
@@ -1805,6 +1804,58 @@
 .xtab-code-actions > button:hover {
   color: #a7d4ff;
 }
+.xtab-resource-input {
+  display: none;
+}
+.xtab-resource-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid #ffffff14;
+  padding: 8px 10px 10px;
+}
+.xtab-resource-hint,
+.xtab-resource-empty {
+  color: #8b99ab;
+  font-size: 11.5px;
+}
+.xtab-resource-error {
+  color: #ff9b9b;
+  font-size: 11.5px;
+}
+.xtab-resource-row {
+  display: grid;
+  grid-template-columns: minmax(90px, 160px) 64px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+.xtab-resource-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+}
+.xtab-resource-size {
+  color: #8b99ab;
+  font-size: 11px;
+}
+.xtab-resource-url {
+  min-width: 0;
+  border: 1px solid #ffffff1f;
+  border-radius: 4px;
+  background: #0d1117;
+  color: #9fb3c8;
+  padding: 4px 6px;
+  font: 11px/1.4 monospace;
+}
+.xtab-resource-row > button {
+  border: 0;
+  background: none;
+  color: #79bdff;
+  font-size: 11.5px;
+  padding: 2px;
+  cursor: pointer;
+}
 .xtab-script-help {
   display: inline-flex;
   align-items: center;
@@ -2448,6 +2499,20 @@
   margin: 8px 0 0;
   font-size: 11.5px;
   color: #b5342b;
+}
+/* 表单校验错误保留在创建/上传页内，不随顶部浮层自动消失。 */
+.xtab-form-alert {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #fff2f0;
+  color: #a5342b;
+  font-size: 12px;
+  line-height: 18px;
+}
+.dark .xtab-form-alert {
+  background: #3a1d1d;
+  color: #ffb4aa;
 }
 .xtab-share-warn {
   margin: 0 0 10px;

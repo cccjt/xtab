@@ -16,6 +16,7 @@
   border: 0;
   background: transparent;
 }
+/* 详情弹窗使用独立实例，卡片 iframe 不参与详情，也不再需要镜像占位。 */
 .xtab-script-toolbar {
   height: 24px;
   flex-shrink: 0;
@@ -145,8 +146,35 @@
   background: #17304b;
   color: #8cc3ff;
 }
-/* 卡片和详情使用同一 dialog 与 iframe，进入浏览器顶层后仅改变布局。 */
+/* 普通 popover 不执行 dialog 的自动聚焦，避免搜索下拉首次展开触发沙箱 blur。 */
+.xtab-script-popover {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  pointer-events: none;
+}
+.xtab-script-popover:popover-open {
+  position: fixed;
+  width: 100vw;
+  height: 100vh;
+}
+.xtab-script-popover::backdrop {
+  background: transparent;
+  pointer-events: none;
+}
+/* 卡片和详情保留同一 dialog 与 iframe，只有详情使用 dialog 顶层聚焦。 */
 .xtab-script-surface {
+  pointer-events: auto;
   box-sizing: border-box;
   position: absolute;
   inset: 0;
@@ -209,6 +237,16 @@
   background: #101b2e88;
   backdrop-filter: blur(4px);
 }
+/* 旧版内置组件详情弹窗边框、底色与投影与原版一致。 */
+.xtab-script-surface.is-detail.has-legacy-frame {
+  border: 1px solid rgba(0, 0, 0, 0.13);
+  background: var(--d-bg-panel, #fff);
+  box-shadow: 0 12px 32px #0000007a;
+}
+.xtab-script-surface.is-detail.has-legacy-frame::backdrop {
+  background: #00000080;
+  backdrop-filter: blur(10px);
+}
 .xtab-script-detail-header {
   flex: 0 0 auto;
   align-items: center;
@@ -243,6 +281,53 @@
 }
 .xtab-script-surface.is-detail > .xtab-script-error {
   inset: 49px 0 0;
+}
+/* 详情实例首帧前的轻量占位：只覆盖内容区，标题栏的关闭按钮始终可用。 */
+.xtab-script-detail-body {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.xtab-script-detail-body > iframe {
+  display: block;
+  width: 100%;
+  height: 0;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+}
+.xtab-script-detail-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: var(--d-bg, #fff);
+  color: #50617a;
+  font-size: 13px;
+}
+.xtab-script-detail-loading::before {
+  content: '';
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: xtab-script-spin 0.8s linear infinite;
+}
+@keyframes xtab-script-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xtab-script-detail-loading::before {
+    animation: none;
+  }
 }
 .xtab-script-surface.has-custom-header > .xtab-script-error {
   inset: 0;

@@ -19,6 +19,7 @@ const named=(name,text)=>Object.assign(Error(text),{name});
 /** 每次沙箱运行独立持有 RPC 生命周期，共享宿主调度器而不共享脚本函数。 */
 export function createScriptHost({component,storageComponent=component,runId,preview=false,initialStorage={},send,onDetail,onError,call=service,onPage,onRoute,user,readFile}){
  let alive=true,sequence=0,local=widgetStorage(initialStorage),checking=false,checkAgain=false,writing=0,writeQueue=Promise.resolve();
+ let paused=false;const pausedTasks=new Map();
  const tasks=new Map(),loads=new Map(),network=new Set(),subscriptions=new Set(),snapshots=new Map(),subscriptionVersions=new Map(),reconnects=new Set(),pendingWrites=new Set();
  const prefix=preview?'preview:'+component+':'+runId+':':'desktop:'+component+':';
  const networkPrefix=component+':'+runId+':';
@@ -26,11 +27,11 @@ export function createScriptHost({component,storageComponent=component,runId,pre
  const report=error=>{if(!alive)return;try{Promise.resolve(onError?.(error)).catch(()=>{});}catch{}};
  const ready=preview?Promise.resolve():call('scriptStorage',{component:storageComponent,kind:'local',action:'seed',value:local});ready.catch(report);
  const snapshot=async kind=>preview?{target:'local',values:jsonValue(local)}:call('scriptStorage',{component:storageComponent,kind,action:'poll'});
- const changed=(kind,event)=>{if(alive&&subscriptions.has(kind))send({type:'xtab-script:storageChange',kind,event});};
+ const changed=(kind,event)=>{if(alive&&!paused&&subscriptions.has(kind))send({type:'xtab-script:storageChange',kind,event});};
  // 联网或曾经读取失败后，云存储整批通知，避免把恢复当成普通单键更新。
  async function check({reconnect=false}={}){
   if(reconnect&&subscriptions.has('cloud'))reconnects.add('cloud');
-  if(!alive||!subscriptions.size)return;if(checking||writing){checkAgain=true;return;}checking=true;
+  if(!alive||paused||!subscriptions.size)return;if(checking||writing){checkAgain=true;return;}checking=true;
   try{await ready;for(const kind of subscriptions){const version=subscriptionVersions.get(kind);
    try{const next=await snapshot(kind);if(!alive)return;if(writing){checkAgain=true;continue;}if(!subscriptions.has(kind)||subscriptionVersions.get(kind)!==version)continue;
     const previous=snapshots.get(kind);snapshots.set(kind,next);
@@ -113,6 +114,22 @@ function sharedUser(){
  }catch{return null}
 }
 
+// 宿主级暂停：详情实例接管期间停掉卡片的轮询任务与存储检查，关闭详情后按原参数恢复。
+ function registerPoll(params){
+  const taskId=params.taskId;if(typeof taskId!=='string'||tasks.has(taskId)||pausedTasks.has(taskId))throw Error('任务标识无效');
+  if(paused){pausedTasks.set(taskId,{taskId,key:params.key,interval:params.interval,retryInterval:params.retryInterval});return;}
+  const cacheId=prefix+JSON.stringify(params.key);
+  const task=scheduler.register(cacheId,{key:params.key,interval:params.interval,retryInterval:params.retryInterval,
+   load:({signal})=>new Promise((resolve,reject)=>{
+    const callId=String(++sequence),cancel=()=>{loads.delete(callId);send({type:'xtab-script:pollAbort',taskId,callId});reject(named('AbortError','任务已停止'));};
+    signal.addEventListener('abort',cancel,{once:true});loads.set(callId,{resolve,reject,cleanup:()=>signal.removeEventListener('abort',cancel)});send({type:'xtab-script:pollLoad',taskId,callId});
+   }),
+   onData:(data,info)=>{if(alive&&!paused)send({type:'xtab-script:pollData',taskId,data,info});},
+   onError:error=>{if(alive&&!paused)send({type:'xtab-script:pollError',taskId,...errorInfo(error)});},
+  });tasks.set(taskId,{task,cacheId,params:{taskId,key:params.key,interval:params.interval,retryInterval:params.retryInterval}});
+ }
+ function pause(){if(!alive||paused)return;paused=true;for(const [taskId,entry]of tasks){entry.task.stop();pausedTasks.set(taskId,entry.params);}tasks.clear();}
+ function resume(){if(!alive||!paused)return;paused=false;const pending=[...pausedTasks];pausedTasks.clear();for(const [,params]of pending)try{registerPoll(params);}catch{}void check();}
 async function handle(id,name,params={}){
  if(!alive)throw named('AbortError','组件已停止');
  if(name==='storage')return storage(params);
@@ -132,31 +149,24 @@ async function handle(id,name,params={}){
    try{return await call('scriptFetch',{...params,requestKey});}finally{network.delete(requestKey);}
   }
   if(name!=='poll')throw Error('不支持此脚本服务');
-  if(params.action==='register'){
-   const taskId=params.taskId;if(typeof taskId!=='string'||tasks.has(taskId))throw Error('任务标识无效');
-   const cacheId=prefix+JSON.stringify(params.key);
-   const task=scheduler.register(cacheId,{key:params.key,interval:params.interval,retryInterval:params.retryInterval,
-    load:({signal})=>new Promise((resolve,reject)=>{
-     const callId=String(++sequence),cancel=()=>{loads.delete(callId);send({type:'xtab-script:pollAbort',taskId,callId});reject(named('AbortError','任务已停止'));};
-     signal.addEventListener('abort',cancel,{once:true});loads.set(callId,{resolve,reject,cleanup:()=>signal.removeEventListener('abort',cancel)});send({type:'xtab-script:pollLoad',taskId,callId});
-    }),
-    onData:(data,info)=>{if(alive)send({type:'xtab-script:pollData',taskId,data,info});},
-    onError:error=>{if(alive)send({type:'xtab-script:pollError',taskId,...errorInfo(error)});},
-   });tasks.set(taskId,{task,cacheId});return;
+  if(params.action==='register'){registerPoll(params);return;}
+  if(params.action==='stop'){
+   if(pausedTasks.delete(params.taskId))return;
+   const stopped=tasks.get(params.taskId);if(!stopped)return;stopped.task.stop();tasks.delete(params.taskId);return;
   }
-  const current=tasks.get(params.taskId);if(!current){if(params.action==='stop')return;throw named('AbortError','任务已停止');}
-  if(params.action==='stop'){current.task.stop();tasks.delete(params.taskId);return;}
+  const current=tasks.get(params.taskId);
+  if(!current)throw named('AbortError',pausedTasks.has(params.taskId)?'组件已暂停':'任务已停止');
   if(params.action==='refresh')return current.task.refresh({force:params.force===true});
   throw Error('调度操作无效');
  }
- const hostApi={handle,check,
+ const hostApi={handle,check,pause,resume,
   schedulerError(id,error){if(id.startsWith(prefix))report(error);},
   cancel(id){void call('scriptFetch',{action:'abort',requestKey:networkPrefix+id}).catch(()=>{});},
   // 校验失败必须拒绝对应请求，不能先移除 pending 再让异常逃出桥接层。
   result(value){const task=loads.get(value?.callId);if(!task)return;loads.delete(value.callId);task.cleanup();try{value.error?task.reject(named(value.errorName||'Error',value.error)):task.resolve(jsonValue(value.data));}catch(error){task.reject(error);}},
   // 独立页切换路由后主动通知沙箱，组件用 GM_onRouteChange 更新界面。
   route(value){if(alive)send({type:'xtab-script:route',route:String(value||'')});},
-  stop(){if(!alive)return;alive=false;for(const {task}of tasks.values())task.stop();tasks.clear();for(const pending of loads.values()){pending.cleanup();pending.reject(named('AbortError','组件已停止'));}loads.clear();for(const requestKey of network)void call('scriptFetch',{action:'abort',requestKey}).catch(()=>{});subscriptions.clear();hosts.delete(hostApi);if(preview)for(const key of previewRecords.keys())if(key.startsWith(prefix))previewRecords.delete(key);scheduleWatch();},
+  stop(){if(!alive)return;alive=false;paused=false;pausedTasks.clear();for(const {task}of tasks.values())task.stop();tasks.clear();for(const pending of loads.values()){pending.cleanup();pending.reject(named('AbortError','组件已停止'));}loads.clear();for(const requestKey of network)void call('scriptFetch',{action:'abort',requestKey}).catch(()=>{});subscriptions.clear();hosts.delete(hostApi);if(preview)for(const key of previewRecords.keys())if(key.startsWith(prefix))previewRecords.delete(key);scheduleWatch();},
  };
  hosts.add(hostApi);scheduleWatch();return hostApi;
 }

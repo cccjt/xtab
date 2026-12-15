@@ -9,7 +9,10 @@ export interface DesktopGridScrollOptions {
     icon?: { iconSize?: unknown }
   }
   blocked?: () => boolean
-  switchGroup: (id: string) => void
+  /** 弹窗或浮层打开时锁住桌面滚轮；与忙碌状态分开，锁定时连原生滚动一并阻止。 */
+  scrollLocked?: () => boolean
+  /** 滚轮触发切组时附带方向，供宿主保持循环切组的视觉方向一致。 */
+  switchGroup: (id: string, direction?: 'next' | 'prev') => void
 }
 
 /** 安装桌面滚轮，并返回切组重置和卸载释放入口。 */
@@ -112,7 +115,7 @@ export function installDesktopGridScroll(options: DesktopGridScrollOptions) {
     let index = groups.findIndex((group) => group.id === options.active()) + (up ? -1 : 1)
     if (index < 0) index = groups.length - 1
     if (index >= groups.length) index = 0
-    options.switchGroup(groups[index].id)
+    options.switchGroup(groups[index].id, up ? 'prev' : 'next')
     const timer = setTimeout(() => {
       switchTimers.delete(timer)
       lastMotion = Date.now()
@@ -120,9 +123,27 @@ export function installDesktopGridScroll(options: DesktopGridScrollOptions) {
     switchTimers.add(timer)
   }
 
+  /** 锁定（弹窗打开、忙碌）时立即收尾未完成的平滑滚动，避免桌面在弹层打开后继续移动。 */
+  function stopScroll() {
+    if (frame !== null) cancelAnimationFrame(frame)
+    frame = null
+    const { box } = currentGrid()
+    if (box) targetTop = box.scrollTop
+  }
+  /** 弹窗/浮层打开时锁定桌面：不滚动、不切组，并阻止滚轮继续交给桌面原生滚动。 */
+  function overlayLocked(event: WheelEvent) {
+    if (!options.scrollLocked?.()) return false
+    stopScroll()
+    if (event.cancelable) event.preventDefault()
+    return true
+  }
   /** 保留参考包 wheelDelta 优先级和 deltaY/detail 兼容分支，不改写滚轮方向。 */
   function wheel(event: WheelEvent) {
-    if (disposed || options.blocked?.()) return
+    if (disposed || options.blocked?.()) {
+      stopScroll()
+      return
+    }
+    if (overlayLocked(event)) return
     const search = options.main.querySelector('.app-search-box')
     if (search?.contains(event.target as Node)) return
     const delta = -(event as WheelEvent & { wheelDelta?: number }).wheelDelta! || -event.deltaY || 40 * event.detail

@@ -54,18 +54,22 @@ function fixture(height = 400) {
     return box
   })
   let active = 'a',
-    blocked = false
+    blocked = false,
+    locked = false
   const config = { layout: { view: 'widget' }, sidebar: { mouseGroup: true }, icon: { iconSize: 60 } }
   const switches: string[] = []
+  const directions: string[] = []
   const controller = installDesktopGridScroll({
     main: main as unknown as HTMLElement,
     active: () => active,
     groups: () => [{ id: 'a' }, { id: 'b' }],
     config: () => config,
     blocked: () => blocked,
-    switchGroup: (id) => {
+    scrollLocked: () => locked,
+    switchGroup: (id, direction) => {
       active = id
       switches.push(id)
+      if (direction) directions.push(direction)
       controller.reset()
     },
   })
@@ -88,10 +92,20 @@ function fixture(height = 400) {
     boxes,
     wheel,
     switches,
+    directions,
     config,
     controller,
     block: () => {
       blocked = true
+    },
+    unblock: () => {
+      blocked = false
+    },
+    lock: () => {
+      locked = true
+    },
+    unlock: () => {
+      locked = false
     },
   }
 }
@@ -113,15 +127,18 @@ it('满屏以下的分组向下切换，首尾按原版循环且连续滚轮节�
   const f = fixture()
   expect(f.wheel().defaultPrevented).toBe(true)
   expect(f.switches).toEqual(['b'])
+  expect(f.directions).toEqual(['next'])
   vi.advanceTimersByTime(100)
   f.wheel()
   expect(f.switches).toEqual(['b'])
   vi.advanceTimersByTime(451)
   f.wheel()
   expect(f.switches).toEqual(['b', 'a'])
+  expect(f.directions).toEqual(['next', 'next'])
   vi.advanceTimersByTime(551)
   f.wheel(-120)
   expect(f.switches).toEqual(['b', 'a', 'b'])
+  expect(f.directions).toEqual(['next', 'next', 'prev'])
 })
 it('长分组按半个图标累加平滑滚动，未到末尾不会切组', () => {
   const f = fixture(1000)
@@ -152,6 +169,38 @@ it('搜索区域、忙碌状态与微小滚轮均不吞事件', () => {
   f.block()
   expect(f.wheel().defaultPrevented).toBe(false)
   expect(f.switches).toEqual([])
+})
+it('锁定后停止进行中的平滑滚动，解锁后从当前位置继续', () => {
+  const f = fixture(1000)
+  f.wheel()
+  vi.advanceTimersByTime(64)
+  const stopped = f.boxes[0].scrollTop
+  expect(stopped).toBeGreaterThan(0)
+  f.block()
+  f.wheel()
+  vi.advanceTimersByTime(500)
+  expect(f.boxes[0].scrollTop).toBe(stopped)
+  f.unblock()
+  f.wheel()
+  vi.advanceTimersByTime(500)
+  expect(f.boxes[0].scrollTop).toBeGreaterThan(stopped)
+})
+it('弹窗打开时锁定桌面滚动并阻止原生滚动，关闭后恢复', () => {
+  const f = fixture(1000)
+  f.lock()
+  expect(f.wheel().defaultPrevented).toBe(true)
+  vi.advanceTimersByTime(500)
+  expect(f.boxes[0].scrollTop).toBe(0)
+  expect(f.switches).toEqual([])
+  const g = fixture()
+  g.lock()
+  expect(g.wheel().defaultPrevented).toBe(true)
+  vi.advanceTimersByTime(500)
+  expect(g.switches).toEqual([])
+  f.unlock()
+  expect(f.wheel().defaultPrevented).toBe(true)
+  vi.advanceTimersByTime(500)
+  expect(f.boxes[0].scrollTop).toBe(30)
 })
 it('分组变化重置新分组滚动且取消旧组动画，卸载后不响应', () => {
   const f = fixture(1000)

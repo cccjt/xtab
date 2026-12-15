@@ -80,13 +80,14 @@ describe('分享载荷', () => {
     expect(await decodeShare(payload)).toMatchObject({ uid: 'closed123', source, openSource: false })
   })
 
-  it('拒绝损坏、超长与缺少源码的载荷', async () => {
+  it('拒绝损坏、超长与缺少源码的载荷，名称可以为空', async () => {
     await expect(decodeShare('')).rejects.toThrow('缺少组件数据')
     await expect(decodeShare('x123')).rejects.toThrow('格式无效')
     await expect(decodeShare('u***')).rejects.toThrow('格式无效')
     await expect(decodeShare('u' + Buffer.from('not json').toString('base64url'))).rejects.toThrow('已损坏')
     await expect(encodeShare({ uid: 'bad*', name: 'a', source })).rejects.toThrow('组件标识无效')
-    await expect(encodeShare({ uid: newScriptUid(), name: '', source })).rejects.toThrow('缺少组件名称')
+    expect(await decodeShare(await encodeShare({ uid: newScriptUid(), name: '', source }))).toMatchObject({ name: '' })
+    await expect(encodeShare({ uid: newScriptUid(), name: '名'.repeat(81), source })).rejects.toThrow('组件名称过长')
     await expect(encodeShare({ uid: newScriptUid(), name: 'a', source: '' })).rejects.toThrow('缺少组件源码')
   })
 

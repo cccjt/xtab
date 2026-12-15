@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import vm from 'node:vm'
+import ts from 'typescript'
+import { describe, expect, it, vi } from 'vitest'
 import { createDesktop, type Json } from '../src/native-model'
 import { edgeResizeSpan, entrySizeRange, resizeDesktopEntry, shiftResizeAnchor } from '../src/desktop/resize-model'
 
@@ -32,6 +35,41 @@ describe('尺寸编辑范围与自由布局保存', () => {
       maxRows: 2,
     })
     expect(entrySizeRange({}, { cols: 4, rows: 3 })).toEqual({ minCols: 1, minRows: 1, maxCols: 4, maxRows: 3 })
+  })
+  it('官方搜索框高度可缩到 1 行，时钟与其他脚本保持两格', () => {
+    expect(entrySizeRange({ component: 'xtabScript', config: { scriptUid: 'xtab-open-search' } }, { cols: 8, rows: 4 })).toEqual({
+      minCols: 2,
+      minRows: 1,
+      maxCols: 8,
+      maxRows: 4,
+    })
+    expect(entrySizeRange({ component: 'xtabScript', config: { scriptUid: 'xtab-open-clock' } }, { cols: 8, rows: 4 })).toEqual({
+      minCols: 2,
+      minRows: 2,
+      maxCols: 8,
+      maxRows: 4,
+    })
+  })
+  it('实际提交时官方搜索框可以从两行缩回一行', () => {
+    const desktop = createDesktop()
+    desktop.navConfig = [
+      {
+        id: 'group',
+        name: 'group',
+        children: [
+          {
+            id: 'search',
+            type: 'component',
+            component: 'xtabScript',
+            config: { scriptUid: 'xtab-open-search' },
+            size: '2x7',
+            pos: '8:1,1',
+          },
+        ],
+      },
+    ]
+    expect(resizeDesktopEntry(desktop, 'search', '1x7', { cols: 8, rows: 4 }, 8, 'dense')).toBe(true)
+    expect((desktop.navConfig[0].children as Record<string, Json>[])[0].size).toBe('1x7')
   })
   it('放大目标优先占位，按列表顺序把碰撞项移到目标之后并保存坐标', () => {
     const { desktop, items } = fixture()
@@ -110,14 +148,133 @@ describe('四边拖拽的整格吸附', () => {
       shift: { cols: 0, rows: 0 },
     })
   })
-  it('改尺寸后同步平移网格、自由像素与固定像素起点', () => {
+  it('改尺寸后同步平移网格与自由像素起点', () => {
     const { desktop, items } = fixture()
     items[1].gridPosition = items[1].pos
     items[1].freePosition = { x: 100, y: 80 }
-    items[1].pinnedPixel = { x: 100, y: 80 }
     expect(shiftResizeAnchor(desktop, 'target', 4, metrics, { cols: 1, rows: 1 })).toBe(true)
     expect(items[1].gridPosition).toContain('4:1,1')
     expect(items[1].freePosition).toEqual({ x: 10, y: 0 })
-    expect(items[1].pinnedPixel).toEqual({ x: 10, y: 0 })
+  })
+})
+
+/** 提取 SFC 内的真实会话函数，覆盖生产分支而不是复制一份实现。 */
+function resizeSessionCode() {
+  const path = 'src/desktop/DesktopShell.vue'
+  const source = readFileSync(path, 'utf8').match(/<script[^>]*>([\s\S]*?)<\/script>/)![1]
+  const ast = ts.createSourceFile(path + '.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const names = ['startEdgeResize', 'previewEntryResize', 'moveEntryResize', 'upEntryResize', 'cancelEntryResize', 'finishEntryResize']
+  const declarations = ast.statements.filter((node) => ts.isFunctionDeclaration(node) && names.includes(node.name?.text || ''))
+  expect(declarations).toHaveLength(names.length)
+  return ts.transpileModule(declarations.map((node) => node.getText(ast)).join('\n'), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  }).outputText
+}
+
+/** 模拟拖拽边元素：记录指针捕获与监听器，便于断言松手路径。 */
+function fakeCapture() {
+  const listeners = new Map<string, Set<() => void>>()
+  const captured = new Set<number>()
+  return {
+    captured,
+    setPointerCapture: vi.fn((id: number) => captured.add(id)),
+    hasPointerCapture: (id: number) => captured.has(id),
+    releasePointerCapture: vi.fn((id: number) => captured.delete(id)),
+    addEventListener: vi.fn((type: string, fn: () => void) => {
+      if (!listeners.has(type)) listeners.set(type, new Set())
+      listeners.get(type)!.add(fn)
+    }),
+    removeEventListener: vi.fn((type: string, fn: () => void) => listeners.get(type)?.delete(fn)),
+    fire(type: string) {
+      for (const fn of listeners.get(type) || []) fn()
+    },
+  }
+}
+
+/** 指针事件只保留会话函数读取的字段。 */
+function pointerEvent(clientX: number, clientY: number, pointerId = 1) {
+  return {
+    currentTarget: undefined as unknown,
+    target: undefined as unknown,
+    pointerId,
+    clientX,
+    clientY,
+    button: 0,
+    isPrimary: true,
+    preventDefault: vi.fn(),
+  }
+}
+
+/** 用最小依赖运行尺寸会话，网格度量与范围使用固定值。 */
+function resizeHarness() {
+  const edge = fakeCapture()
+  const documentListeners = new Map<string, (event: any) => void>()
+  const windowListeners = new Map<string, () => void>()
+  const context = vm.createContext({
+    props: { blocked: false },
+    entryResize: undefined,
+    dragId: { value: '' },
+    local: { value: {} },
+    activeGroup: { value: 'group' },
+    resizePreview: { value: undefined },
+    nextTick: (fn: () => void) => fn(),
+    disposeSelection: { selectedIds: () => ['item'], refresh: vi.fn() },
+    findEntry: () => ({ node: {}, folderId: undefined }),
+    readEntry: () => ({ size: '1x1' }),
+    resizeMetrics: () => ({ cell: 60, gap: 20, rowGap: 20, columns: 8 }),
+    entrySizeRange: () => ({ minCols: 1, minRows: 1, maxCols: 8, maxRows: 4 }),
+    visibleCapacity: () => ({ cols: 8, rows: 4 }),
+    entrySpan: () => ({ cols: 1, rows: 1 }),
+    placements: () => [{ entry: { id: 'item' }, x: 2, y: 1 }],
+    edgeResizeSpan,
+    applyEntrySize: vi.fn(() => true),
+    suppressOpenUntil: 0,
+    document: {
+      addEventListener: vi.fn((type: string, fn: (event: any) => void) => documentListeners.set(type, fn)),
+      removeEventListener: vi.fn((type: string, fn: (event: any) => void) => {
+        if (documentListeners.get(type) === fn) documentListeners.delete(type)
+      }),
+    },
+    window: {
+      addEventListener: vi.fn((type: string, fn: () => void) => windowListeners.set(type, fn)),
+      removeEventListener: vi.fn((type: string, fn: () => void) => {
+        if (windowListeners.get(type) === fn) windowListeners.delete(type)
+      }),
+    },
+  })
+  vm.runInContext(resizeSessionCode(), context)
+  const down = { ...pointerEvent(100, 100), currentTarget: edge, target: edge }
+  return { edge, context, documentListeners, windowListeners, down }
+}
+
+describe('四边拖拽的指针会话', () => {
+  it('按下边框捕获指针，松手位置直接结算并提交尺寸', () => {
+    const { edge, context, documentListeners, down } = resizeHarness()
+    context.startEdgeResize(down, 'item', 'right')
+    expect(edge.setPointerCapture).toHaveBeenCalledWith(1)
+    expect(context.entryResize.capture).toBe(edge)
+    // 中途只移动一格；松手在两格外时按松手位置结算，避免漏掉最后一格。
+    documentListeners.get('pointermove')!(pointerEvent(180, 100))
+    expect(context.resizePreview.value.cols).toBe(2)
+    documentListeners.get('pointerup')!(pointerEvent(270, 100))
+    expect(context.applyEntrySize).toHaveBeenCalledWith('item', '1x3', { cols: 0, rows: 0 }, { cell: 60, gap: 20, rowGap: 20, columns: 8 })
+    expect(edge.releasePointerCapture).toHaveBeenCalledWith(1)
+    expect(context.entryResize).toBeUndefined()
+    expect(context.resizePreview.value).toBeUndefined()
+  })
+  it('指针捕获意外丢失时取消预览，不提交尺寸', () => {
+    const { edge, context, down } = resizeHarness()
+    context.startEdgeResize(down, 'item', 'right')
+    edge.fire('lostpointercapture')
+    expect(context.applyEntrySize).not.toHaveBeenCalled()
+    expect(context.entryResize).toBeUndefined()
+    expect(context.resizePreview.value).toBeUndefined()
+  })
+  it('其他指针的松开事件不结束当前会话', () => {
+    const { context, documentListeners, down } = resizeHarness()
+    context.startEdgeResize(down, 'item', 'right')
+    documentListeners.get('pointerup')!(pointerEvent(270, 100, 2))
+    expect(context.entryResize).toBeDefined()
+    expect(context.applyEntrySize).not.toHaveBeenCalled()
   })
 })

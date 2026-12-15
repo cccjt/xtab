@@ -54,6 +54,36 @@ export const SettingsSwitch = defineComponent({
   },
 })
 
+/** 开关统一成 AI 连接页的样式：开/关文案 + 主题色轨道，供其他设置行复用。 */
+export const SettingsToggle = defineComponent({
+  name: 'SettingsToggle',
+  props: {
+    modelValue: Boolean,
+    label: String,
+    disabled: Boolean,
+  },
+  emits: ['update:modelValue', 'change'],
+  setup(props, { emit }) {
+    function change() {
+      const value = !props.modelValue
+      emit('update:modelValue', value)
+      emit('change', value)
+    }
+    return () =>
+      h('label', { class: 'xtab-ai-switch' }, [
+        h('span', { class: 'xtab-ai-switch-text' }, props.modelValue ? '开' : '关'),
+        h('input', {
+          type: 'checkbox',
+          'aria-label': props.label,
+          checked: props.modelValue,
+          disabled: props.disabled,
+          onChange: change,
+        }),
+        h('span', { class: 'xtab-ai-switch-track', 'aria-hidden': 'true' }, [h('span', { class: 'xtab-ai-switch-thumb' })]),
+      ])
+  },
+})
+
 /** 滑块使用原版轨道和数字框节点，支持拖动、键盘及步进按钮。 */
 export const SettingsSlider = defineComponent({
   name: 'SettingsSlider',

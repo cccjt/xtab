@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>xTab AI 桥接（安装页）</title>
+  <style>
+    :root { color-scheme: light dark; }
+    * { box-sizing: border-box; }
+    body {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 32px 20px 64px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      font-size: 15px;
+      line-height: 1.75;
+      color: #1f2328;
+      background: #fff;
+      word-break: break-word;
+    }
+    h1 { margin: 0 0 16px; font-size: 28px; line-height: 1.3; }
+    h2 { margin: 36px 0 12px; padding-top: 16px; border-top: 1px solid #e6eaf0; font-size: 20px; line-height: 1.4; }
+    h3 { margin: 24px 0 10px; font-size: 16px; line-height: 1.5; }
+    p { margin: 10px 0; }
+    ul, ol { margin: 10px 0; padding-left: 24px; }
+    li { margin: 4px 0; }
+    a { color: #0969da; text-underline-offset: 2px; }
+    blockquote { margin: 16px 0; padding: 10px 16px; border-left: 3px solid #cfd6dd; background: #f7f9fc; color: #4b5563; }
+    blockquote p { margin: 4px 0; }
+    code { padding: 2px 5px; border-radius: 4px; background: #f3f5f8; font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; font-size: 0.92em; }
+    pre { margin: 12px 0; padding: 14px 16px; overflow: auto; border: 1px solid #e6eaf0; border-radius: 8px; background: #f7f9fc; font-size: 13px; line-height: 1.6; }
+    pre code { padding: 0; background: none; font-size: inherit; }
+    table { width: 100%; margin: 12px 0; border-collapse: collapse; font-size: 14px; }
+    th, td { padding: 8px 10px; border: 1px solid #e6eaf0; text-align: left; vertical-align: top; }
+    th { background: #f7f9fc; font-weight: 600; }
+    strong { font-weight: 600; }
+    @media (prefers-color-scheme: dark) {
+      body { color: #e5e7eb; background: #16181d; }
+      h2 { border-color: #2e2e33; }
+      a { color: #79c0ff; }
+      blockquote { border-color: #4a4f57; background: #1e2229; color: #b7bec9; }
+      code, pre { background: #1e2229; }
+      pre { border-color: #2e2e33; }
+      th, td { border-color: #2e2e33; }
+      th { background: #1e2229; }
+    }
+  </style>
+</head>
+<body>
+  <h1>xTab AI 桥接（安装页）</h1>
+  <p>把本页链接发给 AI 客户端，AI 读完自己启动本机桥接、等待 xTab 配对，然后就能创建/修改组件、添加到桌面，并在你确认后提交审核。</p>
+
+  <blockquote>
+    <p>给 AI 的一句话提示词：</p>
+    <p>请阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.html，按页面说明启动 xTab AI 桥接并接入当前浏览器。提交审核、删除组件或从桌面移除前，必须先问我。</p>
+  </blockquote>
+
+  <h2>1. 准备</h2>
+  <ul>
+    <li>xTab 新标签页（扩展版或网页版）已更新到支持「AI 连接」的版本。</li>
+    <li>浏览器里打开 xTab 设置 → <strong>AI 连接</strong>，打开「允许 AI 连接」。首次连接会在桌面弹出配对确认。</li>
+    <li>记下设置页显示的<strong>桥接端口</strong>，默认 <code>17333</code>。如果用户改过端口，以设置页为准，后面的命令都换成同一个端口。</li>
+    <li>需要 Node.js 22 或更新版本。</li>
+  </ul>
+
+  <h2>2. 启动本机桥接</h2>
+  <p>把参考服务下载到临时目录并运行。桥接只监听 <code>127.0.0.1</code>，不需要数据库、不需要云端账号。</p>
+  <pre><code>curl -o xtab-ai.mjs https://xtab.ycwlsoft.com/dev/xtab-ai.mjs
+node xtab-ai.mjs --port 17333</code></pre>
+  <p>Windows PowerShell：</p>
+  <pre><code>curl.exe -o xtab-ai.mjs https://xtab.ycwlsoft.com/dev/xtab-ai.mjs
+node .\xtab-ai.mjs --port 17333</code></pre>
+  <p>启动后会输出一行 JSON，包含：</p>
+  <ul>
+    <li><code>url</code>：<code>http://127.0.0.1:17333/xtab-ai</code></li>
+    <li><code>adminToken</code>：AI 调用管理接口的令牌</li>
+    <li><code>pairId</code>：本次启动的配对码，桌面弹窗会显示前 8 位</li>
+    <li><code>stateFile</code>：状态文件，令牌也保存在这里</li>
+  </ul>
+  <p>如果端口被占用：</p>
+  <ul>
+    <li>先访问 <code>http://127.0.0.1:17333/xtab-ai/hello</code>。返回 <code>"protocol":"xtab-ai/1"</code> 说明已经有一个桥接在运行，直接复用它，管理令牌从状态文件读取：<code>~/.xtab-ai/state.json</code>。</li>
+    <li>如果不是 xTab 桥接，换一个端口（例如 <code>--port 17334</code>），并提醒用户在 xTab 设置里改成同一个端口。</li>
+    <li>不要随意结束其他进程。</li>
+  </ul>
+  <p>AI 需要在自己的终端里保持这个进程运行。结束桥接时按 <code>Ctrl+C</code>。</p>
+
+  <h2>3. 等待浏览器配对</h2>
+  <ol>
+    <li>提醒用户打开 xTab 新标签页。</li>
+    <li>桌面会弹出「允许 AI 连接 xTab？」。让用户核对配对码前 8 位与终端输出一致，再点「允许连接」。</li>
+    <li>AI 轮询 <code>GET /browsers</code>，直到列表里出现浏览器。</li>
+  </ol>
+  <pre><code>curl -H "Authorization: Bearer ADMIN_TOKEN" http://127.0.0.1:17333/xtab-ai/browsers</code></pre>
+  <p>返回示例：</p>
+  <pre><code>{
+  "browsers": [
+    {
+      "id": "b7c5...",
+      "label": "Chrome",
+      "browser": "chrome",
+      "version": "131",
+      "platform": "Windows",
+      "kind": "extension",
+      "extensionVersion": "1.1.26",
+      "transport": "websocket",
+      "connectedAt": 1765500000000,
+      "lastSeen": 1765500005000,
+      "activeAt": 0
+    }
+  ]
+}</code></pre>
+  <p>多个浏览器同时连接时，后续命令必须带 <code>browserId</code> 指定目标。只有一个浏览器时可以省略。</p>
+
+  <h2>4. AI 管理接口</h2>
+  <p>基础地址：<code>http://127.0.0.1:PORT/xtab-ai</code></p>
+  <p>除 <code>/hello</code> 和 <code>/pair</code> 外，管理接口都带：</p>
+  <pre><code>Authorization: Bearer ADMIN_TOKEN
+Content-Type: application/json</code></pre>
+
+  <h3><code>POST /command</code></h3>
+  <p>提交一条命令：</p>
+  <pre><code>{
+  "browserId": "可省略；多个浏览器时必填",
+  "method": "widget.create",
+  "params": {},
+  "timeoutMs": 30000
+}</code></pre>
+  <p>返回 <code>202 {id, seq, browserId, method}</code>。202 只表示已排队，<strong>必须继续读取 <code>/events</code> 直到拿到同 <code>seq</code> 的 <code>result</code></strong>。</p>
+
+  <h3><code>GET /events?after=CURSOR&amp;browserId=可省略</code></h3>
+  <p>返回：</p>
+  <pre><code>{ "events": [], "cursor": 12, "dropped": false, "browsers": [] }</code></pre>
+  <ul>
+    <li>把上一次的 <code>cursor</code> 作为下一次的 <code>after</code>。</li>
+    <li>没有事件时最多等待 750ms。</li>
+    <li><code>result</code> 事件带 <code>id</code>、<code>commandSeq</code>、<code>method</code>、<code>ok</code>、<code>value</code> 或 <code>error</code>。</li>
+    <li><code>browser</code> 事件表示浏览器连接、断开或配对。</li>
+    <li>建议每 0.5–1 秒读取一次。</li>
+  </ul>
+
+  <h3><code>GET /browsers</code></h3>
+  <p>列出当前已连接浏览器，附带 <code>bridge</code> 信息。</p>
+
+  <h3><code>GET /status</code></h3>
+  <p>返回桥接版本、端口、待执行命令数和事件游标。</p>
+
+  <h2>5. 命令</h2>
+  <p>所有命令都在 <code>params</code> 里传参。分组位置使用<strong>分组内顺序</strong>（<code>index</code> 从 0 开始，省略表示追加），不传网格坐标。</p>
+
+  <h3>只读</h3>
+  <table>
+    <thead>
+      <tr><th>method</th><th>params</th><th>返回</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>status</code></td><td><code>{}</code></td><td>当前浏览器、桌面分组与图标数量</td></tr>
+      <tr><td><code>desktop.groups</code></td><td><code>{}</code></td><td>分组 <code>id</code>、名称、顺序、图标数</td></tr>
+      <tr><td><code>desktop.list</code></td><td><code>{}</code></td><td>分组与图标摘要（不含源码）</td></tr>
+      <tr><td><code>widget.list</code></td><td><code>{}</code></td><td>「我创建的」插件摘要 + 桌面脚本卡片</td></tr>
+      <tr><td><code>widget.get</code></td><td><code>{"itemId":"..."}</code> 或 <code>{"pluginId":"..."}</code></td><td>组件摘要和源码</td></tr>
+    </tbody>
+  </table>
+
+  <h3>创建脚本组件</h3>
+  <pre><code>{
+  "method": "widget.create",
+  "params": {
+    "source": "完整 UserScript 源码，含 ==UserScript== 头部",
+    "name": "可选，默认取 @name",
+    "description": "可选，默认取 @description",
+    "category": "效率 / 生活 / 资讯 / 工具 / 开发 / 娱乐",
+    "size": "行x列，脚本组件最小 2x2；2x3 表示 2 行 3 列",
+    "groupId": "desktop.groups 返回的分组 id",
+    "index": 0,
+    "addToDesktop": true
+  }
+}</code></pre>
+  <ul>
+    <li>会先保存为「我创建的」草稿，再按 <code>groupId/index</code> 添加到桌面。</li>
+    <li>返回 <code>plugin</code>、<code>item</code>、<code>group</code>、<code>desktop</code>。</li>
+    <li><code>source</code> 不超过 200 KB；必须包含完整的 <code>// ==UserScript== ... // ==/UserScript==</code> 头部。</li>
+    <li>组件开发规范见 <a href="https://xtab.ycwlsoft.com/site/widget-doc.html">https://xtab.ycwlsoft.com/site/widget-doc.html</a>。</li>
+  </ul>
+
+  <h3>修改脚本组件</h3>
+  <pre><code>{
+  "method": "widget.update",
+  "params": {
+    "itemId": "桌面卡片 id，或",
+    "pluginId": "插件草稿 id",
+    "source": "可选，不传则使用现有源码",
+    "name": "可选",
+    "description": "可选",
+    "size": "可选，行x列",
+    "syncDesktop": true
+  }
+}</code></pre>
+  <ul>
+    <li>修改草稿后，默认自动同步桌面所有同款卡片（<code>syncDesktop:false</code> 可关闭）。</li>
+    <li>只能修改自己的草稿或本机脚本；别人的社区插件只读，会返回错误。</li>
+  </ul>
+
+  <h3>提交审核</h3>
+  <pre><code>{
+  "method": "widget.publish",
+  "params": {
+    "pluginId": "插件草稿 id",
+    "confirm": true
+  }
+}</code></pre>
+  <ul>
+    <li><strong>调用前必须在对话里问用户是否提交审核</strong>，得到明确同意后才传 <code>confirm:true</code>。</li>
+    <li>未登录或网络不可用时只会保存本机草稿，并返回错误；告诉用户登录后再试。</li>
+    <li>已发布插件再次提交会走服务端版本与审核规则。</li>
+  </ul>
+
+  <h3>删除 / 移除</h3>
+  <pre><code>{ "method": "widget.delete", "params": { "itemId": "桌面卡片 id", "confirm": true } }</code></pre>
+  <pre><code>{ "method": "widget.delete", "params": { "pluginId": "local-...", "deleteDraft": true, "confirm": true } }</code></pre>
+  <pre><code>{ "method": "desktop.remove", "params": { "itemId": "桌面卡片 id", "confirm": true } }</code></pre>
+  <ul>
+    <li>同样<strong>必须先问用户</strong>。</li>
+    <li><code>deleteDraft</code> 只对本机 <code>local-*</code> 草稿有效；已发布插件不能删除服务端记录，只能从桌面移除。</li>
+    <li>从桌面移除不会删除「我创建的」草稿。</li>
+  </ul>
+
+  <h3>把已有草稿或源码添加到桌面</h3>
+  <pre><code>{ "method": "desktop.add", "params": { "pluginId": "插件 id", "groupId": "分组 id", "index": 0 } }</code></pre>
+  <p>也可以直接传 <code>source</code> 创建一张本机脚本卡片（不生成草稿）。</p>
+
+  <h3>创建网址图标</h3>
+  <pre><code>{
+  "method": "url.create",
+  "params": {
+    "url": "https://example.com",
+    "name": "示例网站",
+    "groupId": "分组 id",
+    "index": 0,
+    "iconText": "示例",
+    "iconSrc": "data:image/png;base64,...",
+    "backgroundColor": "#1890ff",
+    "size": "1x1"
+  }
+}</code></pre>
+  <ul>
+    <li><code>iconSrc</code> 支持 <code>http(s)</code> 图片或 <code>data:image/(png|jpeg|webp|gif);base64,...</code>；外部图片会先下载并转成 data URL，失败时请直接传 data URL。</li>
+    <li>不传 <code>iconSrc</code> 时按 <code>iconText</code> 生成文字图标。</li>
+    <li>AI 可以自己生成小尺寸图标，但不要把大图或无关内容塞进桌面。</li>
+  </ul>
+
+  <h3>截图</h3>
+  <pre><code>{ "method": "screenshot", "params": { "itemId": "桌面卡片 id", "groupId": "分组 id" } }</code></pre>
+  <ul>
+    <li>仅扩展版支持；网页版会返回「网页版暂不支持组件截图」。</li>
+    <li>需要 xTab 桌面标签页存在；后台会临时切到该标签页截图，然后恢复原来的标签页。</li>
+    <li>返回 <code>dataUrl</code>（PNG）和宽高。AI 可以保存成文件发给用户看，不要上传到外部服务。</li>
+  </ul>
+
+  <h2>6. 推荐工作流</h2>
+  <ol>
+    <li><code>GET /browsers</code> 选择目标浏览器。</li>
+    <li><code>desktop.groups</code> 选择分组；需要精确位置时再看 <code>desktop.list</code>。</li>
+    <li>先写完整脚本，再 <code>widget.create</code>，等待 <code>result</code>。</li>
+    <li>用返回的 <code>item.id</code> 调 <code>screenshot</code>，把图片给用户看。</li>
+    <li>问用户是否提交审核；确认后 <code>widget.publish</code>（<code>confirm:true</code>）。</li>
+    <li>用户要改时，用 <code>widget.list</code> / <code>widget.get</code> 找组件，再 <code>widget.update</code>。</li>
+    <li>用户要删除或移除时，先问，再 <code>widget.delete</code> / <code>desktop.remove</code>（<code>confirm:true</code>）。</li>
+  </ol>
+  <p>每次只提交一条命令，等到对应的 <code>result</code> 再提交下一条。不要把 <code>202</code> 当作执行成功。</p>
+
+  <h2>7. 边界与安全</h2>
+  <ul>
+    <li>桥接只监听 <code>127.0.0.1</code>，不会上传桌面、源码或截图到云端；所有数据在本机流转。</li>
+    <li>管理令牌只用于本机管理接口，不要写入公开文件或提交到代码仓库。</li>
+    <li>浏览器连接必须经过用户在桌面弹窗中的配对确认；拒绝后不会自动重试，除非用户在设置里重新配对。</li>
+    <li>脚本组件最小 2×2；单个源码不超过 200 KB；本机草稿最多 24 个。</li>
+    <li>修改、发布、删除都受现有账号、审核和插件规则约束；没有登录时不能提交审核。</li>
+    <li>网页版在页面关闭后断开；扩展版由后台保持连接，浏览器重启后会自动重连。</li>
+    <li>截图可能让标签页短暂切到前台；如果用户正在其他页面操作，先提醒一下。</li>
+  </ul>
+</body>
+</html>

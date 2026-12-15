@@ -40,7 +40,9 @@ afterEach(() => {
 /** 真实 Vue 组件接收浏览器事件边界；不用源码字符串断言事件类型。 */
 async function mountMenu(items: Record<string, any>[] = [{ key: 'edit', label: '编辑' }]) {
   const documentEvents = new EventTarget()
+  const windowEvents = new EventTarget()
   vi.stubGlobal('document', documentEvents)
+  vi.stubGlobal('window', windowEvents)
   vi.stubGlobal('innerWidth', 1200)
   vi.stubGlobal('innerHeight', 900)
   const node = (tag = '', text = ''): MenuNode =>
@@ -106,13 +108,63 @@ async function mountMenu(items: Record<string, any>[] = [{ key: 'edit', label: '
     Object.defineProperties(event, { target: { value: target }, key: { value: key } })
     documentEvents.dispatchEvent(event)
   }
-  return { close, select, dispatch, nodes: all(host), outside: node('desktop'), unmount: () => unmounts.pop()!() }
+  /** 浏览器中 window 捕获阶段先于 document 执行，测试里按同一路径单独派发。 */
+  const dispatchWindow = (target: MenuNode) => {
+    const event = new Event('pointerdown', { bubbles: true, cancelable: true })
+    Object.defineProperties(event, { target: { value: target } })
+    windowEvents.dispatchEvent(event)
+  }
+  return {
+    close,
+    select,
+    dispatch,
+    dispatchWindow,
+    nodes: all(host),
+    outside: node('desktop'),
+    windowEvents,
+    unmount: () => unmounts.pop()!(),
+  }
 }
 
 it('框选取消兼容 mousedown 后，桌面单击仍关闭右键菜单', async () => {
   const view = await mountMenu()
   view.dispatch('click', view.outside)
   expect(view.close).toHaveBeenCalledTimes(1)
+})
+
+it('任意位置按下立即关闭菜单，后续 click 不会重复通知', async () => {
+  const view = await mountMenu()
+  view.dispatchWindow(view.outside)
+  view.dispatch('click', view.outside)
+  expect(view.close).toHaveBeenCalledTimes(1)
+})
+
+it('菜单内部按下不触发关闭', async () => {
+  const view = await mountMenu()
+  view.dispatchWindow(view.nodes.find((el) => el.tag === 'li')!)
+  expect(view.close).not.toHaveBeenCalled()
+})
+
+it('组件 iframe 内按下由沙箱转发后关闭菜单', async () => {
+  const view = await mountMenu()
+  view.dispatch('xtab:widget-pointerdown', view.outside)
+  expect(view.close).toHaveBeenCalledTimes(1)
+})
+
+it('窗口失焦关闭菜单', async () => {
+  const view = await mountMenu()
+  view.windowEvents.dispatchEvent(new Event('blur'))
+  expect(view.close).toHaveBeenCalledTimes(1)
+})
+
+it('卸载后按下、组件通知与窗口失焦都不再响应', async () => {
+  const view = await mountMenu()
+  view.unmount()
+  view.dispatchWindow(view.outside)
+  view.dispatch('pointerdown', view.outside)
+  view.dispatch('xtab:widget-pointerdown', view.outside)
+  view.windowEvents.dispatchEvent(new Event('blur'))
+  expect(view.close).not.toHaveBeenCalled()
 })
 
 it('尺寸菜单项改为右下角拖拽后，只保留普通点击回调且不渲染滑块', async () => {
@@ -138,8 +190,8 @@ it('Esc 关闭菜单，卸载后不再响应外部单击或键盘事件', async 
 
 it('禁用项保留展示但不响应选择，分隔线不参与菜单项', async () => {
   const view = await mountMenu([
-    { key: 'cut', label: '剪切', disabled: true },
-    { key: 'search-new', label: '新窗口打开', divider: true },
+    { key: 'disabled-action', label: '不可用操作', disabled: true },
+    { key: 'primary-action', label: '主要操作', divider: true },
   ])
   const items = view.nodes.filter((el) => el.tag === 'li' && el.props.onClick)
   expect(items).toHaveLength(2)
@@ -147,6 +199,6 @@ it('禁用项保留展示但不响应选择，分隔线不参与菜单项', asyn
   items[0].props.onClick()
   expect(view.select).not.toHaveBeenCalled()
   items[1].props.onClick()
-  expect(view.select).toHaveBeenCalledExactlyOnceWith('search-new')
+  expect(view.select).toHaveBeenCalledExactlyOnceWith('primary-action')
   expect(view.nodes.some((el) => el.tag === 'li' && el.props.class === 'd-contextmenu-divider')).toBe(true)
 })

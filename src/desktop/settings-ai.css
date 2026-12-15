@@ -5,62 +5,24 @@
   user-select: text !important;
 }
 
-/* AI 页限定输入尺寸与行高，避免继承设置面板的大行高。 */
-.own-desktop .xtab-settings-modal .xtab-ai-settings .xtab-ai-port input {
-  box-sizing: border-box;
-  width: 80px;
-  height: 30px;
-  min-height: 0;
-  padding: 4px 8px;
-  line-height: 20px;
-}
-
-/* 提示词直接展示，标题与复制操作分列两侧，长链接允许换行。 */
+/* 提示词标题行沿用图标行样式，正文放进描边框，长链接允许换行。 */
 .own-desktop .xtab-settings-modal .xtab-ai-prompt {
-  margin: 14px 0;
-  padding: 12px;
-  border: 1px solid var(--d-border, #e8ecf2);
-  border-radius: 8px;
-  background: var(--d-bg-panel, #f7f9fc);
   line-height: 1.6;
 }
-.own-desktop .xtab-settings-modal .xtab-ai-prompt-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-prompt-heading h4 {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 500;
-}
-/* 复制操作仅显示无边框图标，悬浮时也不显示按钮底色，保留点击区域。 */
-.own-desktop .xtab-settings-modal .xtab-ai-settings .xtab-ai-copy,
-.own-desktop .xtab-settings-modal .xtab-ai-settings .xtab-ai-copy:hover {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-copy svg {
-  flex-shrink: 0;
-}
 .own-desktop .xtab-settings-modal .xtab-ai-prompt-body {
-  margin: 0;
+  margin: 12px 0 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--ai-border, #e8ecf2);
+  border-radius: 8px;
+  background: var(--bg-card, #fff);
   font-size: 12px;
+  line-height: 1.7;
   overflow-wrap: anywhere;
   user-select: text;
 }
 .own-desktop .xtab-settings-modal .xtab-ai-prompt-body a {
   display: inline;
-  color: var(--el-color-primary, #1890ff);
+  color: var(--primary-color, #1890ff);
   text-decoration: underline;
   text-underline-offset: 2px;
 }

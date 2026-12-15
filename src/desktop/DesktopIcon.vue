@@ -60,7 +60,7 @@ function openChild(event: MouseEvent, entry: DesktopEntry) {
       :style="{ gridColumn: `span ${entrySpan(child).cols}`, gridRow: `span ${entrySpan(child).rows}` }"
     >
       <section class="app-item-folder-section" :title="child.name" @click="openChild($event, child)">
-        <DesktopTextIcon v-if="child.component" :text="child.name.slice(0, 2) || '组件'" background="#496780" />
+        <DesktopTextIcon v-if="child.component" :text="(child.name || '').slice(0, 2)" background="#496780" />
         <DesktopIcon v-else :entry="child" :cell="cell" @open="(child, event) => emit('open', child, event)" />
       </section>
     </li>

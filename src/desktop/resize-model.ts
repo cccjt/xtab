@@ -2,6 +2,7 @@ import type { Desktop, Json } from '../native-model'
 import { findEntry } from './model'
 import { writePosition } from './drag-model'
 import { placeEntries, readEntries } from './layout'
+import { officialWidgetLimit } from './official-widget-limits'
 import { GridStore, type GridCell } from './grid-store.js'
 
 export interface ResizeCapacity {
@@ -72,22 +73,19 @@ function savedGridPoint(node: Record<string, Json>, columns: number) {
   return fallback
 }
 
-/** 左/上边改尺寸后反向平移起点，网格、自由像素与固定像素坐标同步收紧到边界。 */
+/** 左/上边改尺寸后反向平移起点，网格与自由像素坐标同步收紧到边界。 */
 export function shiftResizeAnchor(desktop: Desktop, id: string, columns: number, metrics: ResizeMetrics, shift: ResizeShift): boolean {
   const found = findEntry(desktop, id)
   if (!found || (!shift.cols && !shift.rows)) return false
   const point = savedGridPoint(found.node, columns)
   if (point) writePosition(found.node, columns, Math.max(1, point.x - shift.cols), Math.max(1, point.y - shift.rows))
-  const dx = shift.cols * (metrics.cell + metrics.gap)
-  const dy = shift.rows * (metrics.cell + metrics.rowGap)
-  for (const key of ['freePosition', 'pinnedPixel'] as const) {
-    const value = found.node[key]
-    if (!value || typeof value !== 'object' || Array.isArray(value)) continue
+  const value = found.node.freePosition
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
     const current = value as Record<string, Json>
-    found.node[key] = {
+    found.node.freePosition = {
       ...current,
-      x: Math.max(0, Number(current.x) - dx),
-      y: Math.max(0, Number(current.y) - dy),
+      x: Math.max(0, Number(current.x) - shift.cols * (metrics.cell + metrics.gap)),
+      y: Math.max(0, Number(current.y) - shift.rows * (metrics.cell + metrics.rowGap)),
     }
   }
   return true
@@ -111,18 +109,22 @@ function clamp(value: Json | undefined, max: number): number {
   return Math.max(1, Math.min(max, Math.floor(Number(value)) || 1))
 }
 
-/** 读取原始条目范围；脚本两格下限与原版右键滑块保持一致。 */
+/** 读取原始条目范围；脚本两格下限与原版右键滑块保持一致，官方搜索框高度允许 1 行。 */
 export function entrySizeRange(node: Record<string, Json>, capacity: ResizeCapacity) {
-  const floor = node.component === 'xtabScript' ? 2 : 1
-  const limits = { w: Math.max(floor, capacity.cols), h: Math.max(floor, capacity.rows) }
+  const config = node.config && typeof node.config === 'object' && !Array.isArray(node.config) ? (node.config as Record<string, Json>) : {}
+  const official = node.component === 'xtabScript' ? officialWidgetLimit(String(config.scriptUid || '')) : null
+  const scriptFloor = node.component === 'xtabScript' ? 2 : 1
+  const floorCols = official ? official.cols : scriptFloor
+  const floorRows = official ? official.rows : scriptFloor
+  const limits = { w: Math.max(floorCols, capacity.cols), h: Math.max(floorRows, capacity.rows) }
   const bounds = objectOf(node.layoutBounds)
   const max = bounds.max ? objectOf(bounds.max) : limits
   const min = objectOf(bounds.min)
-  const maxCols = Math.max(floor, clamp(max.w, limits.w))
-  const maxRows = Math.max(floor, clamp(max.h, limits.h))
+  const maxCols = Math.max(floorCols, clamp(max.w, limits.w))
+  const maxRows = Math.max(floorRows, clamp(max.h, limits.h))
   return {
-    minCols: Math.max(floor, clamp(min.w, maxCols)),
-    minRows: Math.max(floor, clamp(min.h, maxRows)),
+    minCols: Math.max(floorCols, clamp(min.w, maxCols)),
+    minRows: Math.max(floorRows, clamp(min.h, maxRows)),
     maxCols,
     maxRows,
   }
@@ -147,23 +149,6 @@ export function resizeDesktopEntry(
   const [rows, cols] = size.split('x').map(Number)
   const w = Math.max(range.minCols, Math.min(range.maxCols, cols))
   const h = Math.max(range.minRows, Math.min(range.maxRows, rows))
-  // 固定项只在原位置调整尺寸；越界或挤走其他固定项时拒绝，避免跨页锚点漂移。
-  if (found.node.pinnedId) {
-    const entries = readEntries(found.list).map((entry) => ({ ...entry, pos: entry.gridPosition || entry.pos }))
-    const before = placeEntries(entries, columns, true).filter((cell) => cell.entry.pinnedId)
-    const after = placeEntries(
-      entries.map((entry) => (entry.id === id ? { ...entry, size: `${h}x${w}` } : entry)),
-      columns,
-      true,
-    )
-    if (
-      before.some((cell) => {
-        const next = after.find((item) => item.entry.id === cell.entry.id)!
-        return cell.x !== next.x || cell.y !== next.y
-      })
-    )
-      return false
-  }
   // 文件夹弹层始终为固定布局，子项改尺寸不参与桌面碰撞。
   if (mode === 'sparse' && !found.folderId) {
     const grid = new GridStore(columns) as ResizeGrid

@@ -14,7 +14,7 @@ export default {props:{size:String,data:{type:Array,default:()=>[]}},setup(props
   return h('div',{class:['app-item-folder','xtab-folder-preview',compact?'is-compact':'hover'],style:{'--xtab-folder-cell':metrics.cell+'px','--xtab-folder-gap':metrics.gap+'px','--xtab-folder-padding':metrics.padding+'px'}},props.data.map(item=>
    h('li',{key:item.id,style:folderItemLayout(item.size)},[
     h('section',{title:item.name,class:'app-item-folder-section',onClick:event=>open(event,item)},[
-     item.component?h(TextIcon,{bgColor:'#496780',text:item.name?.slice(0,2)||'组件'}):item.type==='text'?h(TextIcon,{bgColor:item.backgroundColor,text:item.iconText}):h('img',{class:'app-item-img',src:item.src,draggable:false,style:{'--icon-bg-color':item.backgroundColor,'--icon-fit':item.src&&(item.src.includes('/icons/')||item.src.includes('.cc/tools-icon/'))&&item.backgroundColor?'contain':'cover'}})
+     item.component?h(TextIcon,{bgColor:'#496780',text:item.name?.slice(0,2)||''}):item.type==='text'?h(TextIcon,{bgColor:item.backgroundColor,text:item.iconText}):h('img',{class:'app-item-img',src:item.src,draggable:false,style:{'--icon-bg-color':item.backgroundColor,'--icon-fit':item.src&&(item.src.includes('/icons/')||item.src.includes('.cc/tools-icon/'))&&item.backgroundColor?'contain':'cover'}})
     ])
    ])
   ));

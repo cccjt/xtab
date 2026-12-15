@@ -1,6 +1,6 @@
 import bootstrap from './bootstrap-defaults.json'
 import { validateDesktop as validateLegacy } from './model'
-import { migrateNativeWidgets } from './desktop/native-widgets'
+import { migrateOfficialWidgets } from './desktop/official-widgets'
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 export interface Desktop {
@@ -70,6 +70,54 @@ function migrateResourcePaths(value: Json): Json {
   }
   return value
 }
+/** 固定位置功能已移除；这些字段只用于旧快照迁移，完成后统一清除。 */
+const PINNED_FIELDS = ['pinned', 'pinnedId', 'pinnedSourceId', 'pinnedPosition', 'pinnedOffset', 'pinnedPixel'] as const
+/**
+ * 旧版跨页固定项收敛为普通条目：同一关联标识只保留源条目（源已删除则保留首个副本），
+ * 其余页面副本一并移除；保留项保留原有位置、业务存储身份与组件内容。
+ */
+function migrateLegacyPinnedEntries(desktop: Desktop): void {
+  const linked = new Map<string, { node: Record<string, Json>; children: Json[] }[]>()
+  for (const group of desktop.navConfig) {
+    const children = group.children
+    if (!Array.isArray(children)) continue
+    for (const item of children) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+      const node = item as Record<string, Json>
+      if (typeof node.pinnedId !== 'string' || !node.pinnedId) continue
+      const siblings = linked.get(node.pinnedId) || []
+      siblings.push({ node, children })
+      linked.set(node.pinnedId, siblings)
+    }
+  }
+  for (const siblings of linked.values()) {
+    const keep = siblings.find((entry) => entry.node.id === entry.node.pinnedSourceId) || siblings[0]!
+    for (const entry of siblings) {
+      if (entry === keep) continue
+      const index = entry.children.indexOf(entry.node)
+      if (index >= 0) entry.children.splice(index, 1)
+    }
+    const node = keep.node
+    if (typeof node.pinnedPosition === 'string' && node.pinnedPosition) node.pos = node.pinnedPosition
+    const pixel = node.pinnedPixel
+    // 旧版取消固定会把固定像素点写回自由布局坐标，迁移沿用同一口径。
+    if (pixel && typeof pixel === 'object' && !Array.isArray(pixel)) {
+      const point = pixel as Record<string, Json>
+      if (typeof point.x === 'number' && Number.isFinite(point.x) && typeof point.y === 'number' && Number.isFinite(point.y))
+        node.freePosition = { x: point.x, y: point.y }
+    }
+  }
+  // 清掉所有旧字段与固定标记，避免残留状态继续影响布局或交互。
+  for (const group of desktop.navConfig) {
+    if (!Array.isArray(group.children)) continue
+    for (const item of group.children) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+      const node = item as Record<string, Json>
+      for (const key of PINNED_FIELDS) delete node[key]
+    }
+  }
+}
+
 /** 首次启动先用骨架桌面，服务端初始化配置到达后再替换；已有本地桌面不覆盖。 */
 let defaultDesktop: Desktop | undefined
 /** 由首次启动配置缓存设置默认桌面，避免各入口重复读取内置数据。 */
@@ -79,14 +127,14 @@ export function setDefaultDesktop(value: Desktop): void {
 /** 仅保留时间与搜索框的骨架，供本地缓存为空且配置尚未就绪时渲染。 */
 export function createDesktop(): Desktop {
   const desktop = structuredClone(defaultDesktop ?? bootstrap) as Desktop
-  // 默认桌面与骨架都带上时钟/搜索组件；用户主动删除后由标记阻止重复补回。
-  migrateNativeWidgets(desktop)
+  // 默认桌面与骨架都带上官方开源时钟/搜索组件；用户主动删除后由标记阻止重复补回。
+  migrateOfficialWidgets(desktop)
   return desktop
 }
 /** 登录用户没有缓存时只显示骨架，真正的默认副本由后端初始化。 */
 export function createBootstrapDesktop(): Desktop {
   const desktop = structuredClone(bootstrap) as Desktop
-  migrateNativeWidgets(desktop)
+  migrateOfficialWidgets(desktop)
   return desktop
 }
 /** 对原版可扩展组件配置逐层限界，禁止原型污染、凭据及可执行 URL。 */
@@ -157,6 +205,8 @@ export function validateDesktop(input: unknown): Desktop {
   if (Number(value.schemaVersion) === 1) return migrateLegacy(input)
   if (value.schemaVersion !== 2 || Object.keys(value).sort().join(',') !== 'baseConfig,navConfig,notes,schemaVersion,storage')
     throw Error('桌面版本或字段无效')
+  // 旧版跨页固定项统一收敛为普通条目并清理多余副本，避免残留状态影响渲染与布局。
+  migrateLegacyPinnedEntries(value)
   // 升级旧版存储键与便签元数据标识：老用户的天气城市、云快照和导入文件继续可用。
   const storage = value.storage
   if (storage && typeof storage === 'object' && !Array.isArray(storage)) {

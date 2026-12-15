@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /* eslint-disable vue/no-mutating-props -- data 是主壳隔离草稿，仅由主壳发送变更快照。 */
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
+import { Clock, Contrast, Image, Tags, Waves } from 'lucide-vue-next'
 import { officialPreviewId, resolveWallpaperPreview } from './wallpaper-preview'
 import SettingsSelect from './settings-select.vue'
 import { SettingsSlider } from './settings-controls'
@@ -108,67 +109,123 @@ async function download() {
 }
 </script>
 <template>
-  <!-- 壁纸预览、遮罩和轮换保留原版节点及字段。 -->
-  <div data-xtab-theme class="setting-panel mt10">
-    <h2 data-xtab-theme>壁纸</h2>
-    <div data-xtab-theme class="paper-img">
-      <div v-if="mediaType === 3" data-xtab-theme class="el-image h-full" :style="{ background: String(data.src || '') }"></div>
-      <!-- 视频无需封面也能显示首帧，避免把 MP4 放进图片节点。 -->
-      <div v-else data-xtab-theme class="el-image">
-        <span v-if="previewError" role="status">{{ previewError }}</span>
-        <video
-          v-else-if="mediaType === 2"
-          :key="mediaSource"
-          class="el-image__inner"
-          :src="mediaSource || undefined"
-          :poster="preview || undefined"
-          muted
-          playsinline
-          preload="auto"
-          @error="previewFailed"
-        />
-        <img v-else-if="preview" :key="preview" class="el-image__inner" :src="preview" alt="当前壁纸" @error="previewFailed" />
-        <span v-else role="status">正在加载壁纸…</span>
+  <!-- 壁纸预览、遮罩和轮换沿用原版数据绑定，布局统一为 AI 连接页的图标标题行。 -->
+  <div data-xtab-theme class="xtab-appearance-settings">
+    <section data-xtab-theme class="xtab-account-section">
+      <h3 data-xtab-theme>壁纸</h3>
+      <div data-xtab-theme class="setting-panel xtab-settings-panel">
+        <div data-xtab-theme class="xtab-settings-block is-stacked is-visual">
+          <span data-xtab-theme class="xtab-settings-block-icon" aria-hidden="true"><Image :size="20" /></span>
+          <div data-xtab-theme class="xtab-settings-block-text">
+            <p data-xtab-theme class="xtab-settings-block-title">当前壁纸</p>
+            <p data-xtab-theme class="xtab-settings-block-desc">更换或下载当前桌面壁纸。</p>
+          </div>
+          <div data-xtab-theme class="xtab-settings-block-control">
+            <div data-xtab-theme class="paper-img">
+              <div v-if="mediaType === 3" data-xtab-theme class="el-image h-full" :style="{ background: String(data.src || '') }"></div>
+              <!-- 视频无需封面也能显示首帧，避免把 MP4 放进图片节点。 -->
+              <div v-else data-xtab-theme class="el-image">
+                <span v-if="previewError" role="status">{{ previewError }}</span>
+                <video
+                  v-else-if="mediaType === 2"
+                  :key="mediaSource"
+                  data-xtab-theme
+                  class="el-image__inner"
+                  :src="mediaSource || undefined"
+                  :poster="preview || undefined"
+                  muted
+                  playsinline
+                  preload="auto"
+                  @error="previewFailed"
+                />
+                <img
+                  v-else-if="preview"
+                  :key="preview"
+                  data-xtab-theme
+                  class="el-image__inner"
+                  :src="preview"
+                  alt="当前壁纸"
+                  @error="previewFailed"
+                />
+                <span v-else role="status">正在加载壁纸…</span>
+              </div>
+              <div data-xtab-theme class="wall-change d-flex-center"
+                ><button data-xtab-theme type="button" @click="emit('wallpaper')">更换壁纸</button
+                ><button v-if="!isLocal && mediaType !== 3" data-xtab-theme type="button" @click="download">下载壁纸</button></div
+              >
+            </div>
+          </div>
+        </div>
+        <div data-xtab-theme class="xtab-settings-block">
+          <span data-xtab-theme class="xtab-settings-block-icon" aria-hidden="true"><Contrast :size="20" /></span>
+          <div data-xtab-theme class="xtab-settings-block-text">
+            <p data-xtab-theme class="xtab-settings-block-title">遮罩浓度</p>
+            <p data-xtab-theme class="xtab-settings-block-desc">调整壁纸遮罩的深浅，让桌面文字更清晰。</p>
+          </div>
+          <div data-xtab-theme class="xtab-settings-block-control">
+            <SettingsSlider v-model="mask" title="遮罩浓度" :min="0" :max="90" unit="%" />
+          </div>
+        </div>
+        <div data-xtab-theme class="xtab-settings-block">
+          <span data-xtab-theme class="xtab-settings-block-icon" aria-hidden="true"><Waves :size="20" /></span>
+          <div data-xtab-theme class="xtab-settings-block-text">
+            <p data-xtab-theme class="xtab-settings-block-title">模糊度</p>
+            <p data-xtab-theme class="xtab-settings-block-desc">调整壁纸的模糊程度。</p>
+          </div>
+          <div data-xtab-theme class="xtab-settings-block-control">
+            <SettingsSlider
+              :model-value="Number(data.blur || 0)"
+              title="模糊度"
+              :min="0"
+              :max="40"
+              unit="%"
+              @update:model-value="data.blur = $event"
+            />
+          </div>
+        </div>
       </div>
-      <div data-xtab-theme class="wall-change d-flex-center"
-        ><button data-xtab-theme @click="emit('wallpaper')">更换壁纸</button
-        ><button v-if="!isLocal && mediaType !== 3" data-xtab-theme @click="download">下载壁纸</button></div
-      >
-    </div>
-    <SettingsSlider v-model="mask" title="遮罩浓度" :min="0" :max="90" unit="%" />
-    <SettingsSlider
-      :model-value="Number(data.blur || 0)"
-      title="模糊度"
-      :min="0"
-      :max="40"
-      unit="%"
-      @update:model-value="data.blur = $event"
-    />
-  </div>
-  <div data-xtab-theme class="setting-panel mt10">
-    <div data-xtab-theme class="setting-li d-flex-between"
-      >自动壁纸
-      <SettingsSelect
-        :model-value="Number(data.time || 0)"
-        label="自动壁纸"
-        style="width: 160px"
-        :options="[0, 1, 2, 6, 12, 24].map((time) => ({ value: time, label: time ? `间隔${time}小时更换` : '不自动切换' }))"
-        @update:model-value="setTime"
-    /></div>
-    <div data-xtab-theme class="mt10"
-      ><div data-xtab-theme class="mb-2">随机壁纸类型</div
-      ><ul data-xtab-theme class="category-tags"
-        ><li
-          v-for="item in categories"
-          :key="item.id"
-          data-xtab-theme
-          :class="{ active: item.id ? selected.includes(item.id) : !selected.length }"
-          tabindex="0"
-          @click="category(item.id)"
-          @keydown.enter="category(item.id)"
-          >{{ item.name }}</li
-        ></ul
-      ></div
-    >
+    </section>
+    <section data-xtab-theme class="xtab-account-section">
+      <h3 data-xtab-theme>自动轮换</h3>
+      <div data-xtab-theme class="setting-panel xtab-settings-panel">
+        <div data-xtab-theme class="xtab-settings-block">
+          <span data-xtab-theme class="xtab-settings-block-icon" aria-hidden="true"><Clock :size="20" /></span>
+          <div data-xtab-theme class="xtab-settings-block-text">
+            <p data-xtab-theme class="xtab-settings-block-title">自动壁纸</p>
+            <p data-xtab-theme class="xtab-settings-block-desc">按间隔自动更换桌面壁纸。</p>
+          </div>
+          <div data-xtab-theme class="xtab-settings-block-control">
+            <SettingsSelect
+              :model-value="Number(data.time || 0)"
+              label="自动壁纸"
+              style="width: 170px"
+              :options="[0, 1, 2, 6, 12, 24].map((time) => ({ value: time, label: time ? `间隔${time}小时更换` : '不自动切换' }))"
+              @update:model-value="setTime"
+            />
+          </div>
+        </div>
+        <div data-xtab-theme class="xtab-settings-block">
+          <span data-xtab-theme class="xtab-settings-block-icon" aria-hidden="true"><Tags :size="20" /></span>
+          <div data-xtab-theme class="xtab-settings-block-text">
+            <p data-xtab-theme class="xtab-settings-block-title">随机壁纸类型</p>
+            <p data-xtab-theme class="xtab-settings-block-desc">选择自动轮换时使用的壁纸分类。</p>
+          </div>
+          <div data-xtab-theme class="xtab-settings-block-control">
+            <ul data-xtab-theme class="category-tags"
+              ><li
+                v-for="item in categories"
+                :key="item.id"
+                data-xtab-theme
+                :class="{ active: item.id ? selected.includes(item.id) : !selected.length }"
+                tabindex="0"
+                @click="category(item.id)"
+                @keydown.enter="category(item.id)"
+                >{{ item.name }}</li
+              ></ul
+            >
+          </div>
+        </div>
+      </div>
+    </section>
   </div>
 </template>

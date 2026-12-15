@@ -3,7 +3,7 @@
 // @description 原版日历独立插件：公历、农历、节日节气、黄历与日期计算，离线可用。
 // @category 生活
 // @size 2x2
-// @version 1.0.1
+// @version 1.0.2
 // @author 云创未来
 // @require vue3
 // ==/UserScript==
@@ -194,7 +194,8 @@
     try { const stored = await GM_cloudStorage.getItem('weekBegin1'); if (!disposed && typeof stored === 'boolean') weekBegin1.value = stored; }
     catch (cause) { if (!disposed) error.value = '偏好读取失败：' + cause.message; }
   }
-  function openDetail() { GM_openDetail({ width: 850, height: 610, header: false, radius: 20 }).catch(cause => { error.value = cause.message; }); }
+  // 详情弹窗按原 850×610 等比增加 10% 至 935×671，仍隐藏标题栏并保留圆角。
+  function openDetail() { GM_openDetail({ width: 935, height: 671, header: false, radius: 20 }).catch(cause => { error.value = cause.message; }); }
   function closeDetail() { GM_closeDetail().catch(cause => { error.value = cause.message; }); }
   function toggleFullscreen() { fullscreen.value = !fullscreen.value; GM_setDetailFullscreen(fullscreen.value).catch(cause => { error.value = cause.message; }); }
   let lastWheel = 0;

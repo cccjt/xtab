@@ -21,12 +21,7 @@ export interface DesktopEntry {
   /** 整页网格与自由像素坐标分别保存，切换模式不互相覆盖。 */
   gridPosition?: string
   freePosition?: { x: number; y: number }
-  pinnedPixel?: { x: number; y: number }
-  /** 跨页固定关联标识；各页面条目 ID 仍保持独立。 */
-  pinnedId?: string
-  /** 固定时的滚动偏移，显示层脱离页面滚动后抵消网格原位置。 */
-  pinnedOffset?: { x: number; y: number }
-  /** 多页组件入口共用业务存储，不复用 DOM/调度实例标识。 */
+  /** 脚本业务存储身份，备份恢复与独立页共用同一记录。 */
   scriptStorageId?: string
   /** 保留历史配置；图片与文字渲染由 type 决定。 */
   view: number
@@ -103,12 +98,12 @@ export function assetPath(value: string): string {
   return current
 }
 
-/** 把原版条目转成渲染模型；缺少标识或名称的条目视为坏数据并跳过。 */
+/** 把原版条目转成渲染模型；缺少标识的条目视为坏数据并跳过，名称允许为空。 */
 export function readEntry(value: Json, nested = false): DesktopEntry | null {
   const item = objectOf(value),
     id = textOf(item.id),
     name = textOf(item.name)
-  if (!id || !name) return null
+  if (!id) return null
   const type = (['icon', 'text', 'component', 'folder'] as const).find((kind) => kind === item.type) ?? 'icon'
   const config = objectOf(item.config)
   return {
@@ -123,21 +118,14 @@ export function readEntry(value: Json, nested = false): DesktopEntry | null {
     config,
     template: textOf(config.builtinTemplate),
     size: textOf(item.size),
-    pos: textOf(item.pinnedId ? item.pinnedPosition || item.pos : item.pos),
+    pos: textOf(item.pos),
     ...(textOf(item.gridPosition) ? { gridPosition: textOf(item.gridPosition) } : {}),
-    ...(['freePosition', 'pinnedPixel'] as const).reduce(
-      (result, key) => {
-        const point = objectOf(item[key])
-        if (typeof point.x === 'number' && Number.isFinite(point.x) && typeof point.y === 'number' && Number.isFinite(point.y))
-          result[key] = { x: Math.max(0, point.x), y: Math.max(0, point.y) }
-        return result
-      },
-      {} as Pick<DesktopEntry, 'freePosition' | 'pinnedPixel'>,
-    ),
-    ...(textOf(item.pinnedId) ? { pinnedId: textOf(item.pinnedId) } : {}),
-    ...(textOf(item.pinnedId)
-      ? { pinnedOffset: { x: numberOf(objectOf(item.pinnedOffset).x, 0), y: numberOf(objectOf(item.pinnedOffset).y, 0) } }
-      : {}),
+    ...(() => {
+      const point = objectOf(item.freePosition)
+      return typeof point.x === 'number' && Number.isFinite(point.x) && typeof point.y === 'number' && Number.isFinite(point.y)
+        ? { freePosition: { x: Math.max(0, point.x), y: Math.max(0, point.y) } }
+        : {}
+    })(),
     ...(textOf(item.scriptStorageId) ? { scriptStorageId: textOf(item.scriptStorageId) } : {}),
     view: numberOf(item.view, 0),
     // 文件夹只展开一层，与原版结构保持一致，避免无限嵌套。
@@ -283,7 +271,8 @@ function savedPosition(entry: DesktopEntry, columns: number, fallback = false): 
 /**
  * 网格装箱：完全照搬参考实现的落位顺序。
  * 1) 当前列数下保存的坐标可用且未被占用时直接使用；
- * 2) 坐标被占用时在整张网格里找曼哈顿距离最近的空位（同距离时优先更靠上、更靠左）；
+ * 2) 坐标被占用时只在保存行及以下找最近的空位（同距离时优先更靠上、更靠左），
+ *    宽度变化后不向上回填上方空位；
  * 3) 没有可用坐标时从左上角按阅读顺序找第一个能放下的位置。
  */
 export function placeEntries(entries: DesktopEntry[], columns: number, fallbackPosition = false): GridPlacement[] {
@@ -311,7 +300,7 @@ export function placeEntries(entries: DesktopEntry[], columns: number, fallbackP
     for (let row = startY; ; row++)
       for (let col = row === startY ? startX : 1; col <= maxX; col++) if (fits(col, row, width, h)) return { x: col, y: row }
   }
-  /** 找与保存坐标曼哈顿距离最近的空位，平局时更靠上、更靠左优先。 */
+  /** 找与保存坐标曼哈顿距离最近的空位；只搜索保存行及以下，平局时更靠上、更靠左优先。 */
   const nearestEmptyPosition = (x: number, y: number, w: number, h: number) => {
     const width = Math.min(w, columns),
       maxX = Math.max(columns - width + 1, 1)
@@ -320,7 +309,7 @@ export function placeEntries(entries: DesktopEntry[], columns: number, fallbackP
       limit = Math.max(areaBottom(), startY) + h
     let best: { x: number; y: number } | null = null,
       bestDistance = Number.POSITIVE_INFINITY
-    for (let row = 1; row <= limit; row++)
+    for (let row = startY; row <= limit; row++)
       for (let col = 1; col <= maxX; col++) {
         if (!fits(col, row, width, h)) continue
         const distance = Math.abs(col - startX) + Math.abs(row - startY)
@@ -329,16 +318,13 @@ export function placeEntries(entries: DesktopEntry[], columns: number, fallbackP
           bestDistance = distance
         }
       }
-    return best ?? fitPosition(width, h)
+    // 已占用区域下方没有搜索到空位时继续向下找，仍不允许回到保存行上方。
+    return best ?? fitPosition(width, h, 1, startY)
   }
   const placements: GridPlacement[] = []
-  // 固定项按关联标识统一顺序预占位置，保证各页面普通条目不同也不会挤走固定项。
-  const ordered = [...entries].sort((a, b) =>
-    a.pinnedId && b.pinnedId ? a.pinnedId.localeCompare(b.pinnedId) : a.pinnedId ? -1 : b.pinnedId ? 1 : 0,
-  )
-  for (const entry of ordered) {
+  for (const entry of entries) {
     const { rows, cols } = entrySpan(entry)
-    const saved = savedPosition(entry, columns, fallbackPosition || !!entry.pinnedId)
+    const saved = savedPosition(entry, columns, fallbackPosition)
     // 兼容旧列数时把越界横坐标收回到最右侧，保留条目相对右侧的位置。
     const position = saved ? { x: Math.min(saved.x, Math.max(columns - cols + 1, 1)), y: saved.y } : null
     if (position && fits(position.x, position.y, cols, rows)) {
@@ -349,6 +335,66 @@ export function placeEntries(entries: DesktopEntry[], columns: number, fallbackP
     placements.push(take(entry, spot.x, spot.y, cols, rows))
   }
   // 返回顺序继续匹配原条目列表，不改变 DOM 顺序和拖拽下标。
+  const byId = new Map(placements.map((cell) => [cell.entry.id, cell]))
+  return entries.map((entry) => byId.get(entry.id)!)
+}
+
+/**
+ * 固定布局的顺序流式排布：按最近保存位置的阅读顺序向右填充，行末或空间不足时换到下一行。
+ * 光标只向前推进，条目不会被放到保存行上方，因此宽度变窄时图标只会向下换行，不会跳回顶部空位。
+ * 同一行的条目尽量沿用原列位置；换行后的溢出条目从下一行行首继续顺排。
+ */
+export function flowEntries(entries: DesktopEntry[], columns: number): GridPlacement[] {
+  const occupied = new Map<string, string>()
+  const key = (x: number, y: number) => `${x},${y}`
+  const fits = (x: number, y: number, w: number, h: number) => {
+    if (x < 1 || y < 1 || x + w - 1 > columns) return false
+    for (let row = y; row < y + h; row++) for (let col = x; col < x + w; col++) if (occupied.has(key(col, row))) return false
+    return true
+  }
+  const take = (entry: DesktopEntry, x: number, y: number, w: number, h: number): GridPlacement => {
+    for (let row = y; row < y + h; row++) for (let col = x; col < x + w; col++) occupied.set(key(col, row), entry.id)
+    return { entry, x, y, w, h }
+  }
+  const placements: GridPlacement[] = []
+  // writePosition 把最近修改的列数追加到末尾；顺序必须基于这次保存，不能随视口读回旧断点的排序。
+  // 没有保存坐标的条目保持原顺序排在最后。
+  const savedOf = new Map<string, { x: number; y: number } | null>()
+  for (const entry of entries) {
+    const latest = entry.pos
+      .split(';')
+      .reverse()
+      .map((part) => parsePosition(part.trim()))
+      .find((position) => position !== null)
+    savedOf.set(entry.id, latest ?? null)
+  }
+  const ordered = [...entries].sort((a, b) => {
+    const left = savedOf.get(a.id),
+      right = savedOf.get(b.id)
+    if (!left || !right) return left ? -1 : right ? 1 : 0
+    return left.y - right.y || left.x - right.x
+  })
+  let cursorX = 1,
+    cursorY = 1
+  for (const entry of ordered) {
+    const { rows, cols } = entrySpan(entry),
+      w = Math.min(cols, columns),
+      saved = savedOf.get(entry.id),
+      savedY = saved ? Math.max(saved.y, 1) : cursorY
+    let row = Math.max(cursorY, savedY),
+      // 回到新的一行时从该条目原来的列继续，保持原有行的起始位置。
+      col = row > cursorY && saved ? Math.min(Math.max(saved.x, 1), Math.max(columns - w + 1, 1)) : cursorX
+    while (!fits(col, row, w, rows)) {
+      col++
+      if (col + w - 1 > columns) {
+        col = 1
+        row++
+      }
+    }
+    placements.push(take(entry, col, row, w, rows))
+    cursorX = col + w
+    cursorY = row
+  }
   const byId = new Map(placements.map((cell) => [cell.entry.id, cell]))
   return entries.map((entry) => byId.get(entry.id)!)
 }

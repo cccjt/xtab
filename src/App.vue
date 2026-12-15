@@ -18,6 +18,7 @@ import { desktopChanged, stable } from './notes-sync'
 import { watchStore } from './storage'
 import { scriptNetwork, disposeScriptNetwork } from './script-network'
 import { downloadPluginPackage, fetchPluginRuntime, uploadPluginPackage } from './plugin-package-service'
+import { refreshCloudPlugins, type CloudPluginInfo } from './cloud-plugin-updates'
 import { renderWebsiteIcon, disposeWebsiteIconRenders } from './website-icon-client'
 import { scriptScheduleStore } from './script-schedule-store'
 import { readRuntimeConfig, ensureDefaultConfig, type RuntimeConfig } from './init-config'
@@ -100,6 +101,53 @@ const checkpointId = crypto.randomUUID()
 const scriptWrites = createScriptWriteBarrier()
 let refreshing = false,
   unwatchStore: (() => void) | undefined
+let cloudPluginTask: Promise<void> | undefined,
+  lastCloudPluginCheck = 0
+const CLOUD_PLUGIN_CHECK_INTERVAL = 5 * 60 * 1000
+/** 云端脚本发布新版本后，在本机桌面更新全部实例的源码、版本与资源包缓存。 */
+function refreshCloudPluginsOnce(force = false): Promise<void> | undefined {
+  const current = state.value
+  if (!current || cloudPluginTask) return cloudPluginTask
+  if (!force && Date.now() - lastCloudPluginCheck < CLOUD_PLUGIN_CHECK_INTERVAL) return
+  if (busy.value || blocked || saving || pending || editing || panel.value || accountTarget.value) return
+  lastCloudPluginCheck = Date.now()
+  const generation = revision,
+    key = current.key,
+    snapshotText = JSON.stringify(current.document.snapshot)
+  cloudPluginTask = (async () => {
+    try {
+      const result = await refreshCloudPlugins(current.document.snapshot, {
+        lookup: async (id) => {
+          try {
+            const value = (await requestWidget({
+              type: 'widgetService',
+              key,
+              service: 'plugin',
+              params: { action: 'detail', id },
+            })) as { plugin?: CloudPluginInfo }
+            return value?.plugin || null
+          } catch {
+            return null
+          }
+        },
+        runtime: async (id, version, openSource) => {
+          const runtime = await fetchPluginRuntime(id, version, openSource)
+          return { source: runtime.source, version: runtime.version }
+        },
+      })
+      if (!result.updated.length) return
+      if (generation !== revision || state.value?.key !== key) return
+      if (JSON.stringify(state.value.document.snapshot) !== snapshotText) return
+      if (busy.value || blocked || saving || pending || editing || panel.value || accountTarget.value) return
+      commitDesktop(result.desktop)
+    } catch {
+      /* 离线或组件服务不可用时继续使用本地组件。 */
+    } finally {
+      cloudPluginTask = undefined
+    }
+  })()
+  return cloudPluginTask
+}
 /** 本地快照挂载后打开指定入口，再启动已有的后台刷新。 */
 function initialize() {
   ready.value = true
@@ -114,6 +162,7 @@ function initialize() {
   })
   void request({ type: 'load', startup: true })
     .then(() => refresh())
+    .then(() => (typeof refreshCloudPluginsOnce === 'function' ? refreshCloudPluginsOnce() : undefined))
     .catch(() => undefined)
 }
 /** 切换用户或云端桌面时重新创建运行环境，释放旧用户状态。 */
@@ -463,6 +512,7 @@ async function reconnect() {
     if (blocked || state.value?.key !== key) return
     await request({ type: 'sync', key, automatic: true, silent: true })
     await refresh()
+    if (typeof refreshCloudPluginsOnce === 'function') void refreshCloudPluginsOnce()
   } catch {
     /* 自动同步偶发失败静默等待重试；请求本身异常不打断桌面。 */
   }
@@ -600,6 +650,7 @@ function startRefreshPolling(): () => void {
       await reconnect()
     }
     await refresh()
+    if (typeof refreshCloudPluginsOnce === 'function') void refreshCloudPluginsOnce()
   }
   const resume = () => {
     clearInterval(timer)

@@ -60,7 +60,7 @@ window.XTAB_WIDGET_DOC = [
     blocks: [
       {
         type: 'p',
-        text: '提交一个普通 JavaScript 文件，界面挂载到 root。头部位于源码开头，@name、@description 必填且只写一次；名称和说明不在别处定义。',
+        text: '提交一个普通 JavaScript 文件，界面挂载到 root。头部位于源码开头，@name、@description 行必须存在且只写一次，值可以为空；名称和说明不在别处定义。',
       },
       {
         type: 'code',
@@ -109,7 +109,10 @@ window.XTAB_WIDGET_DOC = [
             '返回 Promise<{id, name, avatar} | null>；读取当前 xTab 账号，与备忘录共用登录态。访客返回 null；avatar 是可直接用于 img src 的图片地址；不返回令牌、手机号等敏感字段。',
           ],
           ['GM_openAccount()', '返回 Promise<void>；打开 xTab 登录/账号面板，用于 GM_user() 返回 null 时引导登录。'],
-          ['GM_openURL(url)', '在真实点击或键盘事件中打开 HTTP/HTTPS 地址；返回 undefined，预览不打开。'],
+          [
+            'GM_openURL(url, options?)',
+            '在真实点击或键盘事件中打开 HTTP/HTTPS 地址；返回 undefined，预览不打开。options.newTab 默认 true（新标签页），传 false 在当前标签页打开。',
+          ],
           ['GM_fetch(url, options?)', '返回 Promise<GMResponse>；浏览器直连 HTTP/HTTPS，不需要登录，不走服务端代理。'],
           [
             'GM_loadLibrary(url)',
@@ -556,8 +559,8 @@ GM_onDispose(() => app.unmount());
         rows: [
           [
             '脚本开头必须包含完整头部 / 头部必须填写 @name 和 @description / 头部字段重复：@xxx',
-            '头部不在源码最开头，必填字段缺失，同名指令写了两次，或 @require 不是 vue3。',
-            '将 // ==UserScript== 至 // ==/UserScript== 置于源码首行；@name、@description 各写一次；@require 只支持 vue3。',
+            '头部不在源码最开头，缺少 @name 或 @description 行，同名指令写了两次，或 @require 不是 vue3。',
+            '将 // ==UserScript== 至 // ==/UserScript== 置于源码首行；@name、@description 各写一次，值可以为空；@require 只支持 vue3。',
           ],
           [
             '只支持无循环引用的普通 JSON 数据 / 请先将 Vue 响应式数据转换为普通 JSON',

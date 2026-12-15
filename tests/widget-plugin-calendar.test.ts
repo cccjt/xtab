@@ -19,6 +19,7 @@ async function calendarPlugin(storedWeekStart: boolean | null = null) {
   const unwatchView = vi.fn()
   const unwatchStorage = vi.fn()
   const setItem = vi.fn(async () => {})
+  const openDetail = vi.fn(async () => {})
   const root = { textContent: '' }
   const context = vm.createContext({
     console,
@@ -50,7 +51,7 @@ async function calendarPlugin(storedWeekStart: boolean | null = null) {
       setItem,
       onChange: () => unwatchStorage,
     },
-    GM_openDetail: async () => {},
+    GM_openDetail: openDetail,
     Vue: {
       ...Vue,
       createApp(config: { template: string; setup: () => Record<string, any> }) {
@@ -70,7 +71,7 @@ async function calendarPlugin(storedWeekStart: boolean | null = null) {
   expect(root.textContent).not.toContain('加载失败')
   expect(state).toBeDefined()
   expect(compileErrors).toEqual([])
-  return { state: state!, dispose, changeView, changeLayout, clearInterval, unmount, unwatchView, unwatchStorage, setItem }
+  return { state: state!, dispose, changeView, changeLayout, clearInterval, unmount, unwatchView, unwatchStorage, setItem, openDetail }
 }
 
 describe('日历 ZIP 插件离线回归', () => {
@@ -163,6 +164,13 @@ describe('日历 ZIP 插件离线回归', () => {
     expect(plugin.state.dateKey(plugin.state.selected.value)).toBe('2024-02-29')
     plugin.state.goToday()
     expect(plugin.state.dateKey(plugin.state.selected.value)).toBe(plugin.state.dateKey(new Date()))
+    plugin.dispose()
+  })
+
+  it('详情弹窗宽高在原 850×610 上增加 10% 且保留无标题栏圆角', async () => {
+    const plugin = await calendarPlugin()
+    plugin.state.openDetail()
+    expect(plugin.openDetail).toHaveBeenCalledWith({ width: 935, height: 671, header: false, radius: 20 })
     plugin.dispose()
   })
 

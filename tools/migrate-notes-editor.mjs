@@ -18,7 +18,7 @@ const plugin = {
       if (args.path === 'upload') return { contents: 'export const ossUpload=({file})=>window.xtabNotesUpload(file)', loader: 'js' }
       if (args.path === 'user') return { contents: 'export const useUserInfo=()=>({value:{_id:"local"}})', loader: 'js' }
       return {
-        contents: `import Editor from ${JSON.stringify(base + '/tiptap-iMnSy1eP.js')}; import { a8 as createApp, _ as h, s as ref } from ${JSON.stringify(base + '/vendor-vue-QiEyXJYV.js')}; window.xtabNotesEditor={mount(element,initial,onUpdate){const value=ref(initial||'');let component;const app=createApp({render(){return h(Editor,{ref:node=>component=node,modelValue:value.value,'onUpdate:modelValue':next=>{value.value=next;onUpdate(next)}})}});app.mount(element);return {setContent(next){value.value=next||''},focus(){component?.focus()},getMarkdown(){return component?.getMarkdown()},applyFormat(command,arg){return component?.applyFormat(command,arg)},destroy(){app.unmount()}}}}`,
+        contents: `import Editor from ${JSON.stringify(base + '/tiptap-iMnSy1eP.js')}; import { a8 as createApp, _ as h, s as ref } from ${JSON.stringify(base + '/vendor-vue-QiEyXJYV.js')}; window.xtabNotesEditor={mount(element,initial,onUpdate,props={}){const value=ref(initial||'');let component;const app=createApp({render(){return h(Editor,{...props,ref:node=>component=node,modelValue:value.value,'onUpdate:modelValue':next=>{value.value=next;onUpdate(next)}})}});app.mount(element);return {setContent(next){value.value=next||''},focus(){component?.focus()},getMarkdown(){return component?.getMarkdown()},applyFormat(command,arg){return component?.applyFormat(command,arg)},destroy(){app.unmount()}}}}`,
         loader: 'js',
         resolveDir: base,
       }

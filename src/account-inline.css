@@ -15,11 +15,9 @@
 .account-inline .account-card {
   display: flex;
   flex-direction: column;
-  padding: 16px;
+  padding: 16px 18px;
   border-radius: 12px;
   background: var(--bg-card, #fff);
-  border: 1px solid var(--d-card-border-color, #f2f2f2);
-  box-shadow: 0 1px 5px #0000000d;
 }
 .account-inline * {
   box-sizing: border-box;
@@ -39,14 +37,14 @@
   cursor: not-allowed;
 }
 .account-inline button:focus-visible {
-  outline: 2px solid #1890ff;
+  outline: 2px solid var(--primary-color, #1890ff);
   outline-offset: 3px;
 }
 /* 已连接状态：头像、昵称、连接信息与退出按钮排成一行，信息密度高于原来的两段式布局。 */
 .account-inline .identity-row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
 }
 /* 头像即入口：可点击更换，悬停显示相机遮罩，不做额外的“更换头像”按钮。 */
 .account-inline .identity-avatar {
@@ -61,8 +59,8 @@
   border: 0;
   border-radius: 50%;
   overflow: hidden;
-  background: #1890ff24;
-  color: #1890ff;
+  background: color-mix(in srgb, var(--primary-color, #1890ff) 14%, transparent);
+  color: var(--primary-color, #1890ff);
   font-size: 16px;
   font-weight: 500;
   line-height: 1;
@@ -126,7 +124,7 @@
 }
 /* 选中态用 outline：圆形容器有 overflow:hidden，box-shadow 会被裁掉。 */
 .account-inline .preset-item.active {
-  outline: 2px solid #1890ff;
+  outline: 2px solid var(--primary-color, #1890ff);
   outline-offset: 2px;
 }
 .account-inline .picker-actions {
@@ -168,7 +166,7 @@
   padding: 6px 12px;
   border: 0;
   border-radius: 6px;
-  background: #1890ff;
+  background: var(--primary-color, #1890ff);
   color: #fff;
   font-size: 12px;
   line-height: 1.5;
@@ -178,7 +176,7 @@
     box-shadow 0.2s;
 }
 .account-inline .row-action:hover:not(:disabled) {
-  background: #40a9ff;
+  background: color-mix(in srgb, var(--primary-color, #1890ff) 85%, #fff);
 }
 /* 描边用内阴影实现，按钮高度与实心按钮完全一致。 */
 .account-inline .row-action.ghost {
@@ -192,24 +190,27 @@
 }
 /* 同步与存储按行排列，行间用细分割线区分，末行不带多余留白。 */
 .account-inline .account-card.row-list {
-  padding: 0;
+  padding: 2px 18px;
   gap: 0;
 }
 .account-inline .setting-row {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
-  border-top: 1px solid var(--d-card-border-color, #f2f2f2);
+  gap: 14px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--settings-divider, #eff2f6);
 }
-.account-inline .setting-row:first-child {
-  border-top: 0;
+.account-inline .setting-row:last-child {
+  border-bottom: 0;
 }
 .account-inline .row-icon {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  color: var(--d-sub, #999);
+  width: 22px;
+  height: 22px;
+  justify-content: center;
+  color: var(--d-main, #333);
 }
 .account-inline .row-text {
   flex: 1;
@@ -217,12 +218,12 @@
 }
 .account-inline .row-text strong {
   display: block;
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 1.5;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.6;
 }
 .account-inline .row-text p {
-  margin-top: 4px;
+  margin-top: 3px;
   font-size: 12px;
   line-height: 1.6;
   color: var(--d-sub, #999);
@@ -258,7 +259,7 @@
 }
 .account-inline .segmented button.active {
   background: var(--bg-card, #fff);
-  color: #1890ff;
+  color: var(--primary-color, #1890ff);
   box-shadow: 0 1px 5px #0000000a;
 }
 .account-inline .login-form {
@@ -284,7 +285,7 @@
   color: inherit;
 }
 .account-inline .login-form input:focus {
-  border-color: #1890ff;
+  border-color: var(--primary-color, #1890ff);
 }
 .account-inline .login-form input::placeholder {
   color: #aaa;
@@ -303,7 +304,7 @@
   border: 0;
   background: none;
   font-size: 12px;
-  color: #1890ff;
+  color: var(--primary-color, #1890ff);
 }
 .account-inline .primary {
   display: flex;
@@ -314,11 +315,11 @@
   padding: 10px 16px;
   border: 0;
   border-radius: 6px;
-  background: #1890ff;
+  background: var(--primary-color, #1890ff);
   color: #fff;
 }
 .account-inline .primary:hover:not(:disabled) {
-  background: #40a9ff;
+  background: color-mix(in srgb, var(--primary-color, #1890ff) 85%, #fff);
 }
 /* 冲突与错误提示独立成块，不再挤在行列表内。 */
 .account-inline .conflict-box {
@@ -327,8 +328,8 @@
   border-radius: 12px;
   font-size: 12px;
   line-height: 1.7;
-  background: #1890ff0d;
-  border: 1px solid #1890ff26;
+  background: color-mix(in srgb, var(--primary-color, #1890ff) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary-color, #1890ff) 15%, transparent);
 }
 .account-inline .conflict-box h3 {
   margin: 0 0 6px;
@@ -344,7 +345,7 @@
   border-radius: 8px;
   font-size: 12px;
   line-height: 1.7;
-  background: #1890ff0d;
+  background: color-mix(in srgb, var(--primary-color, #1890ff) 5%, transparent);
 }
 .account-inline .button-row {
   display: flex;
@@ -365,8 +366,8 @@
   font-size: 12px;
 }
 .account-inline .button-row button:hover:not(:disabled) {
-  border-color: #1890ff;
-  color: #1890ff;
+  border-color: var(--primary-color, #1890ff);
+  color: var(--primary-color, #1890ff);
 }
 .account-inline .text-button {
   display: flex;
@@ -375,7 +376,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: #1890ff;
+  color: var(--primary-color, #1890ff);
   font-size: 12px;
   text-align: left;
 }
@@ -405,10 +406,10 @@
     padding: 14px;
   }
   .account-inline .account-card.row-list {
-    padding: 0;
+    padding: 0 14px;
   }
   .account-inline .setting-row {
-    padding: 12px 14px;
+    padding: 14px 0;
     align-items: flex-start;
     flex-wrap: wrap;
   }

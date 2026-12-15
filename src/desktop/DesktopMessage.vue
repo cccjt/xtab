@@ -8,8 +8,9 @@ const props = withDefaults(
     duration?: number
     showClose?: boolean
     offset?: number
+    zIndex?: number
   }>(),
-  { type: 'info', duration: 3000, showClose: false, offset: 20 },
+  { type: 'info', duration: 3000, showClose: false, offset: 20, zIndex: 2005 },
 )
 const emit = defineEmits<{ close: [] }>()
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -33,7 +34,7 @@ onBeforeUnmount(pause)
     class="el-message is-center"
     :class="['el-message--' + type, { 'is-closable': showClose }]"
     role="alert"
-    :style="{ top: offset + 'px', zIndex: 2005 }"
+    :style="{ top: offset + 'px', zIndex }"
     @mouseenter="pause"
     @mouseleave="start"
   >

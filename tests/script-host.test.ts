@@ -39,6 +39,33 @@ it('商城预览不读取账号资料或打开账号面板，桌面使用当前�
   expect(opened).not.toHaveBeenCalled()
   expect(await s.host().api.handle('user', 'user')).toEqual({ id: 'current', name: '当前用户', avatar: '' })
 })
+it('宿主暂停后停止轮询与存储检查，恢复时按原参数重新注册', async () => {
+  const s = setup(),
+    h = s.host(false)
+  await h.storage('local', 'subscribe', { kind: 'local' })
+  await settle()
+  await h.poll('register')
+  await settle()
+  expect(h.loads()).toHaveLength(1)
+  h.api.result({ callId: h.loads()[0].callId, data: { value: 1 } })
+  await settle()
+  // 暂停后不再派发存储变更，也不再发起新的轮询取数。
+  h.api.pause()
+  s.values.local.changed = '外部更新'
+  await h.api.check()
+  await settle()
+  expect(h.events().some((message) => message.event.key === 'changed')).toBe(false)
+  expect(h.loads()).toHaveLength(1)
+  // 恢复后补发暂停期间的外部变更，并按原任务标识重新注册轮询。
+  h.api.resume()
+  await settle()
+  expect(h.events().some((message) => message.event.key === 'changed')).toBe(true)
+  // 重新注册后的任务仍能取数；沙箱回执由停止时的清理取消。
+  void h.poll('refresh', { force: true }).catch(() => {})
+  await settle()
+  expect(h.loads().length).toBeGreaterThan(1)
+  expect(h.loads().at(-1).taskId).toBe('task')
+})
 afterEach(() => {
   for (const stop of cleanups.splice(0)) stop()
   vi.useRealTimers()

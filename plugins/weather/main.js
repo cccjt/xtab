@@ -3,7 +3,7 @@
 // @description 原版天气卡片与详情，支持城市查询、自动定位、逐小时和七日预报
 // @category 生活
 // @size 2x4
-// @version 1.1.0
+// @version 1.3.1
 // @author 云创未来
 // @require vue3
 // ==/UserScript==
@@ -311,7 +311,7 @@ const WeatherDetail={setup(){
      button('前几小时',Left,()=>page(-Math.max(4,Math.floor(hourWidth.value/61))),{class:'wx-hour-step',disabled:start===0}),
      h('div',{ref:hourHost,class:'wx-hours-host',onPointerdown:dragStart,onPointerup:dragEnd,onPointercancel:()=>{dragStartX=null;},onWheel:wheelHours},visible.length?[
       h('div',{class:'wx-hours',style:{gridTemplateColumns:`repeat(${visible.length},minmax(0,1fr))`}},visible.map(hour=>h('div',[h('span',hour.fxTime),image(hour.iconSrc,hour.text)]))),
-      h(Chart,{class:'wx-chart',style:{height:'92px',width:'100%'},autoresize:true,option:chart,'update-options':{notMerge:true}})
+      h(Chart,{class:'wx-chart',style:{height:'64px',width:'100%'},autoresize:true,option:chart,'update-options':{notMerge:true}})
      ]:h('p',{class:'wx-empty'},busy.value?'正在加载逐小时预报…':'暂无逐小时预报')),
      button('后几小时',Right,()=>page(Math.max(4,Math.floor(hourWidth.value/61))),{class:'wx-hour-step',disabled:start>=maxOffset})
     ])
@@ -319,11 +319,10 @@ const WeatherDetail={setup(){
     h('div',{class:'wx-section-title'},[h('h3',[icon(Calendar,15),'7日天气预报'])]),
     days.length?h('div',{class:'wx-week-body'},[
      h('div',{class:'wx-week-head',style:{gridTemplateColumns:`repeat(${days.length},minmax(0,1fr))`}},days.map((day,index)=>h('div',{class:['wx-week-col',index===0?'is-today':'']},[h('b',dayName(day,index)),h('span',{class:'wx-week-date'},String(day.date||'').slice(5).replace('-','/')),h('span',{class:'wx-week-cond'},[image(day.iconSrc,day.cond_txt_d),h('span',day.cond_txt_d||'—')])]))),
-     h(Chart,{class:'wx-chart wx-week-chart',style:{height:'150px',width:'100%'},autoresize:true,option:weekChart,'update-options':{notMerge:true}}),
+     h(Chart,{class:'wx-chart wx-week-chart',style:{height:'96px',width:'100%'},autoresize:true,option:weekChart,'update-options':{notMerge:true}}),
      h('div',{class:'wx-week-wind',style:{gridTemplateColumns:`repeat(${days.length},minmax(0,1fr))`}},days.map(day=>h('span',day.wind_sc==null?'—':day.wind_sc+'级')))
     ]):h('p',{class:'wx-empty'},'暂无多日预报')
    ]),
-   h('footer',{class:'wx-source'},[h('a',{href:'https://open-meteo.com/',onClick:event=>{event.preventDefault();try{GM_openURL('https://open-meteo.com/');}catch(error){report(error);}}},'天气数据：Open-Meteo'),h('span',' · CC BY 4.0')]),
   ]);
  };
 }};
@@ -335,8 +334,8 @@ await Promise.all(assetNames.map(async name=>{const path=['assets',name].join('/
 let css=await GM_readFile(['assets','weather.css'].join('/'),{mode:'text'});
 for(const [path,url]of assetMap)css=css.split(path).join(url);
 GM_addStyle(css+`
-html,body,#root{margin:0;width:100%;height:100%;min-width:0;min-height:0}body{font-family:Arial,'Microsoft YaHei',sans-serif}#root{overflow:auto;color:#fff}*{box-sizing:border-box}button{font:inherit}button:focus-visible{outline:2px solid #8fcaff;outline-offset:-3px}
-.xtab-xtab-weather{width:100%;height:100%;min-height:0;container-type:size;overflow:hidden}.weather-icon{position:relative;display:flex;flex-direction:column;justify-content:space-between;width:100%;height:100%;padding:14px;background-color:#154280;background-size:cover;background-position:center;color:white;cursor:pointer;isolation:isolate}.weather-icon:before{z-index:-1;pointer-events:none}.weather-icon p{margin:0}.wx-card-main{display:flex;justify-content:space-between;gap:12px;width:100%}.wx-card-city{display:flex;align-items:center;gap:4px;font-size:13px}.wx-card-city span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.wx-card-temp{font-size:34px;font-weight:700;line-height:1.2}.wx-card-condition{text-align:right;font-size:13px;line-height:1.5;flex-shrink:0}.wx-card-condition>p:first-child{display:flex;align-items:center;justify-content:flex-end;gap:4px}.wx-card-condition img{width:28px;height:28px}.weather-icon ul{margin:0;padding:0;list-style:none}.weather-icon li img{display:block;margin:auto}.wx-card-notice{font-size:11px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wx-card-notice.error{color:#ffccc4}.wx-card-skeleton{font-size:12px;margin-top:8px;opacity:.8}.wx-detail{min-height:100%;overflow:hidden}.wx-detail>.wx-header{flex-wrap:wrap}.wx-heading{max-width:100%}.wx-title-row h2{overflow-wrap:anywhere}.wx-city-search{max-width:min(300px,calc(100vw - 32px))}.wx-city-anchor{position:static}.wx-actions{position:relative}.wx-city-search{right:0}.wx-detail .wx-close{display:inline-flex}.wx-chart svg{display:block;overflow:visible}.wx-source{margin-top:12px;text-align:right;font-size:11px;color:#b8c3d3}.wx-source a{color:inherit}
+html,body,#root{margin:0;width:100%;height:100%;min-width:0;min-height:0}body{font-family:Arial,'Microsoft YaHei',sans-serif}#root{overflow:hidden;color:#fff}*{box-sizing:border-box}button{font:inherit}button:focus-visible{outline:2px solid #8fcaff;outline-offset:-3px}
+.xtab-xtab-weather{width:100%;height:100%;min-height:0;container-type:size;overflow:hidden}.weather-icon{position:relative;display:flex;flex-direction:column;justify-content:space-between;width:100%;height:100%;padding:14px;background-color:#154280;background-size:cover;background-position:center;color:white;cursor:pointer;isolation:isolate}.weather-icon:before{z-index:-1;pointer-events:none}.weather-icon p{margin:0}.wx-card-main{display:flex;justify-content:space-between;gap:12px;width:100%}.wx-card-city{display:flex;align-items:center;gap:4px;font-size:13px}.wx-card-city span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.wx-card-temp{font-size:34px;font-weight:700;line-height:1.2}.wx-card-condition{text-align:right;font-size:13px;line-height:1.5;flex-shrink:0}.wx-card-condition>p:first-child{display:flex;align-items:center;justify-content:flex-end;gap:4px}.wx-card-condition img{width:28px;height:28px}.weather-icon ul{margin:0;padding:0;list-style:none}.weather-icon li img{display:block;margin:auto}.wx-card-notice{font-size:11px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wx-card-notice.error{color:#ffccc4}.wx-card-skeleton{font-size:12px;margin-top:8px;opacity:.8}.wx-detail{min-height:100%;overflow:hidden}.wx-detail>.wx-header{flex-wrap:wrap}.wx-heading{max-width:100%}.wx-title-row h2{overflow-wrap:anywhere}.wx-city-search{max-width:min(300px,calc(100vw - 32px))}.wx-city-anchor{position:static}.wx-actions{position:relative}.wx-city-search{right:0}.wx-detail .wx-close{display:inline-flex}.wx-chart svg{display:block;overflow:visible}
 /* 五种模板采用原版结构；超小容器限制字号，避免撑大卡片。 */
 .weather-icon.icon-1x1{align-items:center;justify-content:center;text-align:center;padding:0}.icon-1x1 .wx-card-main{justify-content:center}.icon-1x1 .wx-card-city{justify-content:center;font-size:12px}.icon-1x1 .wx-card-temp{font-size:16px}
 .weather-icon.icon-1x2{flex-direction:row;align-items:center;justify-content:space-between;padding:0 6px}.icon-1x2 .wx-card-main{align-items:center}.icon-1x2 .wx-card-city,.icon-1x2 .wx-card-condition{font-size:12px}.icon-1x2 .wx-card-temp{font-size:22px;font-weight:400;line-height:22px}.icon-1x2 .wx-card-condition{white-space:nowrap}.icon-1x2 .wx-card-condition img{width:16px;height:16px}
@@ -344,6 +343,8 @@ html,body,#root{margin:0;width:100%;height:100%;min-width:0;min-height:0}body{fo
 .weather-icon.icon-2x2{padding:14.4px}.icon-2x2 .wx-card-city,.icon-2x2 .wx-card-condition,.icon-2x2 .wx-card-air{font-size:14.4px}.icon-2x2 .wx-card-temp{font-size:31.2px}.icon-2x2 .wx-card-condition{text-align:center}.icon-2x2 .wx-card-condition>p:first-child{flex-direction:column}.icon-2x2 .wx-card-condition img{width:28.8px;height:28.8px}.wx-card-air{line-height:1.4}
 .weather-icon.icon-2x4{padding:14.4px}.icon-2x4 .wx-card-temp{font-size:33.6px}.icon-2x4 .wx-card-condition{font-size:12px;line-height:1.1}
 @container(max-width:120px){.weather-icon.icon-2x2{padding:8px}.icon-2x2 .wx-card-city,.icon-2x2 .wx-card-condition,.icon-2x2 .wx-card-air{font-size:11px}.icon-2x2 .wx-card-temp{font-size:24px}.icon-2x2 .wx-card-condition img{width:20px;height:20px}}
+/* 详情样式内联到脚本，覆盖旧插件包缓存里缺少压缩规则的 weather.css。 */
+.wx-detail{padding:16px 20px 14px}.wx-header{margin-bottom:8px}.wx-heading h2{line-height:20px}.wx-heading p{line-height:14px}.wx-hero{padding:2px 4px 8px}.wx-hero-temp{font-size:60px}.wx-hero-meta{gap:5px;padding-top:4px}.wx-hero-cond img{width:18px;height:18px}.wx-hero-note{margin-top:8px;line-height:16px}.wx-hero-stats{margin-top:8px}.wx-hourly{margin-top:8px;padding:10px 16px}.wx-hourly .wx-hours{margin:6px 0 0}.wx-hourly .wx-hours>div{gap:4px}.wx-hourly .wx-hours img{width:20px;height:20px}.wx-week{margin-top:8px;padding:10px 16px}.wx-week .wx-section-title{margin-bottom:4px}.wx-week-col{gap:2px;padding:5px 4px}.wx-week-cond img{width:16px;height:16px}@media(max-width:760px){.wx-detail{padding:14px 12px 10px}.wx-hero-temp{font-size:48px}}
 
 `);
 if(appDisposed)return;

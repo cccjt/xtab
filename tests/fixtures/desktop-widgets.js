@@ -12,7 +12,9 @@ const query = new URLSearchParams(location.search)
 const imported = []
 // 验收独立命名空间：实际 ZIP 解析、持久缓存和真实桌面，不读取用户的桌面或账号。
 for (const [id, name] of Object.entries(names)) {
-  const bytes = await fetch('/' + encodeURIComponent(name) + '.zip').then(response => response.arrayBuffer())
+  const response = await fetch('/' + encodeURIComponent(name) + '.zip')
+  if (!response.ok) throw Error(`插件 ZIP 未随仓库交付：${name}.zip，请先运行 node tools/build-widget-plugins.mjs`)
+  const bytes = await response.arrayBuffer()
   const meta = await readPluginPackage({ name: name + '.zip', arrayBuffer: async () => bytes })
   const key = 'desktop-zip-qa-' + id
   await savePluginPackage(key, bytes, { version: meta.version })

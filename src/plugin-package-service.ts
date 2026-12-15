@@ -1,9 +1,9 @@
-import { apiBinary, apiForm } from './auth'
+import { api, apiBinary, apiForm } from './auth'
 import { readStore } from './storage'
 import { decryptPluginPackage, parsePluginPackage, sha256Hex } from '../native/plugin-package.js'
 import { readPluginPackageRecord, savePluginPackage } from '../native/plugin-package-store.js'
 
-/** 宿主会话；未登录时返回 null，插件包上传必须登录。 */
+/** 宿主会话；未登录时返回空串，公开组件不携带令牌也能检查更新。 */
 async function sessionToken(): Promise<string> {
   const session = await readStore<{ token?: string } | null>('session')
   return typeof session?.token === 'string' ? session.token : ''
@@ -19,16 +19,52 @@ export interface RuntimePackage {
   digest: string
 }
 
-/** 读取并解析已缓存的运行包，版本一致时直接复用。 */
-async function cached(id: string, version: string): Promise<RuntimePackage | null> {
+interface CloudPluginMeta {
+  version: string
+  source?: string
+  hasPackage?: boolean
+  openSource: boolean
+  packageSha256: string
+}
+
+const VERSION = /^\d{1,3}(?:\.\d{1,3}){0,2}$/
+const REVALIDATE_MS = 10_000
+const revalidated = new Map<string, { at: number; value: RuntimePackage }>()
+const inFlight = new Map<string, Promise<RuntimePackage>>()
+
+/** 作者保存或上传新包后清除短时校验缓存，下一次运行立即重新判断。 */
+export function invalidatePluginRuntime(id: string): void {
+  revalidated.delete(id)
+  inFlight.delete(id)
+}
+
+/** 三段版本号比较；缺少规范版本号时按 0 处理，避免异常值被当成更新。 */
+function compareVersion(left: string, right: string): number {
+  const parse = (value: string) => {
+    if (!VERSION.test(value)) return null
+    return value.split('.').map(Number).concat([0, 0, 0]).slice(0, 3)
+  }
+  const a = parse(left),
+    b = parse(right)
+  if (!a || !b) return 0
+  for (let index = 0; index < 3; index++) if (a[index] !== b[index]) return a[index] < b[index] ? -1 : 1
+  return 0
+}
+
+/** 读取已缓存的运行包；返回包内 manifest 的真实版本，避免实例旧版本号写进缓存。 */
+async function cachedRuntime(id: string): Promise<RuntimePackage | null> {
   const record = await readPluginPackageRecord(id)
-  if (!record?.blob || (version && record.version && record.version !== version)) return null
+  if (!record?.blob) return null
   const parsed = await parsePluginPackage(await record.blob.arrayBuffer()).catch(() => null)
   if (!parsed) return null
+  const manifestVersion =
+    parsed.manifest && typeof parsed.manifest.version === 'string' && VERSION.test(parsed.manifest.version.trim())
+      ? parsed.manifest.version.trim()
+      : ''
   return {
     id,
-    entry: parsed.entry,
-    version: record.version || version,
+    entry: parsed.entry || record.entry,
+    version: manifestVersion || record.version || '',
     openSource: record.openSource !== false,
     source: parsed.source,
     size: record.size || 0,
@@ -36,14 +72,47 @@ async function cached(id: string, version: string): Promise<RuntimePackage | nul
   }
 }
 
+/** 查询云端详情，使用 liveVersion 判断当前可安装版本，草稿版本不会触发本机更新。 */
+async function cloudPluginMeta(id: string): Promise<CloudPluginMeta | null> {
+  const token = await sessionToken()
+  try {
+    const value = await api<Record<string, unknown>>(
+      '/xtab/plugin/detail',
+      token || undefined,
+      undefined,
+      { id },
+      { timeout: 8000 },
+    )
+    const live = typeof value.liveVersion === 'string' && VERSION.test(value.liveVersion.trim()) ? value.liveVersion.trim() : ''
+    const current = typeof value.version === 'string' && VERSION.test(value.version.trim()) ? value.version.trim() : ''
+    const source = typeof value.source === 'string' ? value.source : undefined
+    const version = live || current
+    if (!version && !source) return null
+    return {
+      version,
+      source,
+      hasPackage: typeof value.hasPackage === 'boolean' ? value.hasPackage : Number(value.packageSize) > 0 || undefined,
+      openSource: value.openSource !== false,
+      packageSha256:
+        typeof value.packageSha256 === 'string' && /^[a-f0-9]{64}$/.test(value.packageSha256) ? value.packageSha256 : '',
+    }
+  } catch {
+    return null
+  }
+}
+
 /** 下载运行包并缓存：开源为原始 zip，闭源为 AES-GCM 加密字节，解密后再落盘。 */
-export async function fetchPluginRuntime(id: string, version = '', openSource = true): Promise<RuntimePackage> {
-  const known = await cached(id, version)
-  if (known) return known
-  const { buffer } = await apiBinary('/xtab/plugin/runtime', undefined, { id }, { timeout: 60000 })
+async function downloadRuntime(id: string, openSource: boolean, fallbackVersion = ''): Promise<RuntimePackage> {
+  const token = await sessionToken()
+  const { buffer } = await apiBinary('/xtab/plugin/runtime', token || undefined, { id }, { timeout: 60000 })
   const plain = await decryptPluginPackage(id, buffer)
   const parsed = await parsePluginPackage(plain)
   const digest = await sha256Hex(plain)
+  const manifestVersion =
+    parsed.manifest && typeof parsed.manifest.version === 'string' && VERSION.test(parsed.manifest.version.trim())
+      ? parsed.manifest.version.trim()
+      : ''
+  const version = manifestVersion || fallbackVersion
   await savePluginPackage(id, plain, {
     version,
     entry: parsed.entry,
@@ -51,6 +120,66 @@ export async function fetchPluginRuntime(id: string, version = '', openSource = 
     digest,
   })
   return { id, entry: parsed.entry, version, openSource, source: parsed.source, size: plain.byteLength, digest }
+}
+
+/**
+ * 读取云端组件的运行包；云端发布新版本后本机自动更新。
+ * 先用轻量详情判断版本/摘要是否变化，未变化直接复用缓存；离线或失败回退最后成功缓存。
+ */
+export async function fetchPluginRuntime(id: string, version = '', openSource = true): Promise<RuntimePackage> {
+  if (id.startsWith('local-')) {
+    const cached = await cachedRuntime(id)
+    if (cached) return cached
+    return downloadRuntime(id, openSource, version)
+  }
+  const recent = revalidated.get(id)
+  if (recent && Date.now() - recent.at < REVALIDATE_MS) return recent.value
+  const pending = inFlight.get(id)
+  if (pending) return pending
+  const task = (async () => {
+    const cached = await cachedRuntime(id)
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false
+    const meta = offline ? null : await cloudPluginMeta(id)
+    let result: RuntimePackage
+    if (meta) {
+      const latest = meta.version || version
+      const cachedVersion = cached?.version || ''
+      const versionChanged = !!latest && latest !== cachedVersion
+      const digestChanged = !!meta.packageSha256 && meta.packageSha256 !== (cached?.digest || '')
+      const sourceChanged = typeof meta.source === 'string' && !!cached && meta.source !== cached.source
+      const needsUpdate = !cached || versionChanged || digestChanged || sourceChanged
+      if (!needsUpdate) result = cached
+      else if (cached && latest && cachedVersion && compareVersion(latest, cachedVersion) < 0) result = cached
+      else if (meta.hasPackage === false && typeof meta.source === 'string') {
+        // 没有上传资源包的云端脚本不覆盖本机已有资源包，只刷新源码与版本。
+        result = {
+          id,
+          entry: cached?.entry || 'main.js',
+          version: latest || cachedVersion || version,
+          openSource: meta.openSource,
+          source: meta.source,
+          size: cached?.size || 0,
+          digest: meta.packageSha256 || cached?.digest || '',
+        }
+      } else {
+        try {
+          result = await downloadRuntime(id, meta.openSource, latest)
+        } catch (error) {
+          if (!cached) throw error
+          result = cached
+        }
+      }
+    } else if (cached) result = cached
+    else result = await downloadRuntime(id, openSource, version)
+    revalidated.set(id, { at: Date.now(), value: result })
+    return result
+  })()
+  inFlight.set(id, task)
+  try {
+    return await task
+  } finally {
+    inFlight.delete(id)
+  }
 }
 
 /** 上传作者插件包；返回后端包元数据。 */

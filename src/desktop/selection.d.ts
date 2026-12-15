@@ -29,6 +29,12 @@ export interface DesktopSelection {
   isSelected(id: string | number): boolean
   selectedIds(): string[]
   clear(): void
+  /** 单项拖动交给原网格引擎时，让选中框跟随拖动克隆或原卡片。 */
+  setDragging(id: string): void
+  /** 右键菜单等入口直接选中指定卡片，显示框选框。 */
+  select(ids: string[]): void
+  /** 尺寸预览中只更新轮廓几何，不重建手柄，避免丢失指针捕获。 */
+  refresh(): void
 }
 
 export function installDesktopSelection(options: {
@@ -41,4 +47,6 @@ export function installDesktopSelection(options: {
     item: (id: string) => SelectionTileInfo | undefined
   }
   dropGroup?: (payload: GroupDropPayload) => void
+  /** 单选框选框四边的尺寸手柄按下时交给宿主开始尺寸会话。 */
+  resizeEdge?: (event: PointerEvent, id: string, edge: 'top' | 'right' | 'bottom' | 'left') => void
 }): DesktopSelection

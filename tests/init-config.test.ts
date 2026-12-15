@@ -2,7 +2,7 @@ import { beforeEach, describe, it, expect, vi } from 'vitest'
 import fs from 'node:fs'
 import { normalizeInitConfig, readInitConfig, fetchInitConfig, persistInitConfig, INIT_CONFIG_KEY } from '../src/init-config'
 import { createDesktop, legacyResourceRoot, validateDesktop } from '../src/native-model'
-import { NATIVE_WIDGETS_VERSION, createNativeWidgetEntry } from '../src/desktop/native-widgets'
+import { OFFICIAL_WIDGETS_VERSION, createOfficialWidgetEntry } from '../src/desktop/official-widgets'
 
 /** 直接读取后端资源构造响应；前端仓库不再维护完整默认桌面副本。 */
 const resource = new URL('../../ycwlsoft-java/xtab/src/main/resources/xtab/', import.meta.url)
@@ -13,14 +13,14 @@ const desktop = () =>
 const catalog = () => JSON.parse(fs.readFileSync(new URL('component-catalog.json', resource), 'utf8'))
 const wallhaven = () => JSON.parse(fs.readFileSync(new URL('wallhaven.json', resource), 'utf8'))
 const config = () => ({ version: '1', desktop: desktop(), catalog: catalog(), wallhaven: wallhaven() })
-/** 默认桌面在服务端快照基础上补入两个原生组件与迁移标记。 */
+/** 默认桌面在服务端快照基础上补入两个官方开源内置组件与迁移标记。 */
 const defaultWithWidgets = (source: any) => {
   const value = JSON.parse(JSON.stringify(source))
-  value.baseConfig.nativeWidgets = NATIVE_WIDGETS_VERSION
+  value.baseConfig.officialWidgets = OFFICIAL_WIDGETS_VERSION
   const group = value.navConfig.find((item: any) => Array.isArray(item.children) && item.children.length <= 198)
-  const clock = createNativeWidgetEntry('native-clock')
+  const clock = createOfficialWidgetEntry('native-clock')
   ;(clock.config as Record<string, any>).scriptData = { timeJson: JSON.stringify(value.baseConfig.time ?? {}) }
-  const search = createNativeWidgetEntry('native-search')
+  const search = createOfficialWidgetEntry('native-search')
   ;(search.config as Record<string, any>).scriptData = {
     searchJson: JSON.stringify({ searchEngine: value.baseConfig.searchEngine ?? [], useSearch: value.baseConfig.useSearch ?? '' }),
   }

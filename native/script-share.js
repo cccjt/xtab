@@ -86,7 +86,6 @@ export function normalizeShare(value) {
   if (!source.trim()) throw Error('分享数据缺少组件源码')
   if (source.length > MAX_SOURCE) throw Error('组件源码过大，无法通过链接分享')
   const name = String(value.name || '').trim()
-  if (!name) throw Error('分享数据缺少组件名称')
   if (name.length > 80) throw Error('组件名称过长')
   return {
     v: 1,

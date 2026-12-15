@@ -12,16 +12,16 @@ import {
   LEGACY_NOTES_META,
 } from '../src/native-model'
 import { legacyDesktop } from './fixtures/legacy'
-import { NATIVE_WIDGETS_VERSION, createNativeWidgetEntry } from '../src/desktop/native-widgets'
+import { OFFICIAL_WIDGETS_VERSION, createOfficialWidgetEntry } from '../src/desktop/official-widgets'
 
-/** 默认桌面 = 服务端默认桌面 + 末尾两个原生组件与迁移标记。 */
+/** 默认桌面 = 服务端默认桌面 + 末尾两个官方开源内置组件与迁移标记。 */
 function defaultWithWidgets(source: Record<string, any>) {
   const value = structuredClone(source)
-  value.baseConfig.nativeWidgets = NATIVE_WIDGETS_VERSION
+  value.baseConfig.officialWidgets = OFFICIAL_WIDGETS_VERSION
   const group = value.navConfig.find((item: any) => Array.isArray(item.children) && item.children.length <= 198)
-  const clock = createNativeWidgetEntry('native-clock')
+  const clock = createOfficialWidgetEntry('native-clock')
   ;(clock.config as Record<string, any>).scriptData = { timeJson: JSON.stringify(value.baseConfig.time ?? {}) }
-  const search = createNativeWidgetEntry('native-search')
+  const search = createOfficialWidgetEntry('native-search')
   ;(search.config as Record<string, any>).scriptData = {
     searchJson: JSON.stringify({ searchEngine: value.baseConfig.searchEngine ?? [], useSearch: value.baseConfig.useSearch ?? '' }),
   }
@@ -184,4 +184,69 @@ it('构建产物不再内置默认桌面、组件目录和壁纸快照', async (
   expect(base.navConfig).toBeUndefined()
   const skeleton = JSON.parse(await readFile('src/bootstrap-defaults.json', 'utf8'))
   expect(base).toEqual(skeleton.baseConfig)
+})
+
+describe('旧跨页固定位置迁移清理', () => {
+  /** 模拟旧版固定后的两页快照：源条目与副本共用关联标识和业务存储身份。 */
+  function pinnedFixture() {
+    const desktop = createDesktop()
+    const source: Record<string, any> = {
+      id: 'source',
+      name: '便签',
+      type: 'component',
+      component: 'xtabScript',
+      size: '2x2',
+      pos: '8:2,3',
+      pinnedId: 'pin-1',
+      pinnedSourceId: 'source',
+      pinnedPosition: '8:2,3',
+      pinnedOffset: { x: 10, y: 120 },
+      pinnedPixel: { x: 137, y: 83 },
+      pinned: true,
+      scriptStorageId: 'source',
+      config: { scriptStorage: { count: 1 } },
+    }
+    desktop.navConfig = [
+      {
+        id: 'a',
+        name: '页面一',
+        children: [source, { id: 'plain', name: '网址', type: 'text', url: 'https://example.com', size: '1x1' }],
+      },
+      {
+        id: 'b',
+        name: '页面二',
+        children: [
+          { ...structuredClone(source), id: 'copy' },
+          { id: 'other', name: '其他', type: 'text', url: 'https://example.org', size: '1x1' },
+        ],
+      },
+    ]
+    return desktop
+  }
+
+  it('旧固定项只保留源条目并转为普通图标，清除固定字段并恢复自由坐标', () => {
+    const next = validateDesktop(pinnedFixture())
+    expect((next.navConfig[0].children as Record<string, any>[]).map((item) => item.id)).toEqual(['source', 'plain'])
+    expect((next.navConfig[1].children as Record<string, any>[]).map((item) => item.id)).toEqual(['other'])
+    const kept = (next.navConfig[0].children as Record<string, any>[])[0]
+    expect(kept.pos).toBe('8:2,3')
+    expect(kept.freePosition).toEqual({ x: 137, y: 83 })
+    expect(kept.scriptStorageId).toBe('source')
+    expect(kept).not.toHaveProperty('pinned')
+    expect(kept).not.toHaveProperty('pinnedId')
+    expect(kept).not.toHaveProperty('pinnedSourceId')
+    expect(kept).not.toHaveProperty('pinnedPosition')
+    expect(kept).not.toHaveProperty('pinnedOffset')
+    expect(kept).not.toHaveProperty('pinnedPixel')
+  })
+
+  it('源条目已删除时保留第一页副本，迁移可重复执行', () => {
+    const desktop = pinnedFixture()
+    ;(desktop.navConfig[0].children as Record<string, any>[]).splice(0, 1)
+    const next = validateDesktop(desktop)
+    expect((next.navConfig[0].children as Record<string, any>[]).map((item) => item.id)).toEqual(['plain'])
+    expect((next.navConfig[1].children as Record<string, any>[]).map((item) => item.id)).toEqual(['copy', 'other'])
+    expect((next.navConfig[1].children as Record<string, any>[])[0]).not.toHaveProperty('pinned')
+    expect(validateDesktop(next)).toEqual(next)
+  })
 })

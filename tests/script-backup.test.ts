@@ -2,7 +2,6 @@ import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { createDesktop, type Desktop, type Json } from '../src/native-model'
 import { readStore, writeStore, removeStore } from '../src/storage'
 import { exportScriptBackup, restoreScriptBackup } from '../src/script-backup'
-import { pinEntry, unpinEntry } from '../src/desktop/pinning'
 
 vi.mock('../src/storage', () => ({ readStore: vi.fn(), writeStore: vi.fn(), removeStore: vi.fn() }))
 let records: Map<string, unknown>
@@ -45,10 +44,22 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
-it('固定组件备份读取共享记录且不重复加锁，取消固定后恢复仍保留最新内容', async () => {
+it('共用业务存储身份的脚本备份读取同一记录且不重复加锁，恢复后内容不丢失', async () => {
   const source = desktop()
-  source.navConfig.push({ id: 'page2', name: '页面二', children: [] })
-  pinEntry(source, 'one', 4, 1, 1)
+  source.navConfig.push({
+    id: 'page2',
+    name: '页面二',
+    children: [
+      {
+        id: 'copy',
+        type: 'component',
+        component: 'xtabScript',
+        name: '副本',
+        scriptStorageId: 'one',
+        config: { scriptStorage: { count: 1 } },
+      },
+    ],
+  })
   records.set('script-storage:one', { count: 88 })
   const held = new Set<string>()
   vi.stubGlobal('navigator', {
@@ -67,7 +78,6 @@ it('固定组件备份读取共享记录且不重复加锁，取消固定后恢�
   const backup = await exportScriptBackup(source)
   const copy = (backup.navConfig[1].children as Record<string, Json>[])[0]
   expect(copy.config).toEqual({ scriptStorage: { count: 88 } })
-  unpinEntry(backup, String(copy.id))
   records.clear()
   await restoreScriptBackup(backup, async () => undefined)
   expect(records.get('script-storage:one')).toEqual({ count: 88 })

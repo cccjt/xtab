@@ -37,12 +37,21 @@ import {
   type ResizeMetrics,
   type ResizeShift,
 } from './resize-model'
-import { pinEntry, unpinEntry, reconcilePinnedEntries, pinnedEntries } from './pinning'
-import { isNativeWidget } from './native-widgets'
-import { canvasPlacements, canvasPoint, canvasHeight, setCanvasMode, moveCanvasEntry } from './canvas-layout'
+import { isOfficialWidgetTemplate } from './official-widgets'
+import { applyPluginRuntime } from './plugin-runtime'
+import {
+  appendGroupPlacement,
+  applyAppendPlacement,
+  canvasPlacements,
+  canvasPoint,
+  canvasHeight,
+  setCanvasMode,
+  moveCanvasEntry,
+} from './canvas-layout'
 import { installPixelDrag } from './pixel-drag'
 import { installDesktopSelection } from './selection.js'
 import { installDesktopGridScroll } from './grid-scroll'
+import { adjacentGroupSlots, normalizeGroupSlots, type GroupSlideDirection } from './group-slots'
 import {
   activeGroupId,
   addEntry,
@@ -61,6 +70,7 @@ import {
   clockConfig,
   desktopGroups,
   entrySpan,
+  flowEntries,
   freeGridMetrics,
   gridMetrics,
   groupEntries,
@@ -104,6 +114,7 @@ const settingsOpen = ref(false),
   componentsOpen = ref(false),
   componentShare = ref(''),
   componentEditing = shallowRef<Record<string, Json>>(),
+  componentDetail = shallowRef<Record<string, Json>>(),
   guideOpen = ref(false),
   localSearchOpen = ref(false)
 /** 宿主和桌面入口共用弹层状态，不能依赖缺席的参考 iframe 消息。 */
@@ -115,14 +126,16 @@ function openSettings(tab = 'account') {
 function openComponents(share = '') {
   componentShare.value = share
   componentEditing.value = undefined
+  componentDetail.value = undefined
   componentsOpen.value = true
   menu.value = undefined
 }
-/** 关闭商城时同时清理本次分享和编辑目标。 */
+/** 关闭商城时同时清理本次分享、编辑与属性查看目标。 */
 function closeComponents() {
   componentsOpen.value = false
   componentShare.value = ''
   componentEditing.value = undefined
+  componentDetail.value = undefined
 }
 defineExpose({ openSettings, openComponents, getItemRect })
 
@@ -142,6 +155,24 @@ const groups = computed<DesktopGroup[]>(() => desktopGroups(local.value))
 /** 简洁模式已移除；旧快照里的 view=simple 也统一按组件视图渲染。 */
 const viewMode = computed<string>(() => 'widget')
 const activeGroup = ref(activeGroupId(props.desktop) || desktopGroups(props.desktop)[0]?.id || '')
+/** 分组面板在无限纵向轮播条上的槽位，滚轮循环切组时保持同向滑动。 */
+const groupSlots = ref<Record<string, number>>(normalizeGroupSlots(groups.value.map((group) => group.id)))
+/** 循环换位时需要瞬时跳转的离屏分组，这一帧关闭过渡避免横穿视口。 */
+const slotSnapGroup = ref('')
+/** 轮播结束后把全部离屏分组瞬时收回常规槽位，保持后续点击切组仍按原方向滑动。 */
+const slotSnapAll = ref(false)
+let groupSlotTimer: ReturnType<typeof setTimeout> | undefined
+function cancelGroupSlotTimer() {
+  if (groupSlotTimer !== undefined) clearTimeout(groupSlotTimer)
+  groupSlotTimer = undefined
+}
+watch(
+  () => groups.value.map((group) => group.id).join('\u0000'),
+  () => {
+    cancelGroupSlotTimer()
+    groupSlots.value = normalizeGroupSlots(groups.value.map((group) => group.id))
+  },
+)
 const openFolder = ref<DesktopEntry>()
 const folderHidden = ref(false)
 watch(openFolder, () => {
@@ -182,22 +213,42 @@ const mainElement = ref<HTMLElement>()
 const groupAdd = ref<HTMLElement>()
 const groupWrap = ref<HTMLElement>()
 const groupHeight = ref(0)
+/**
+ * 分组高度量到之前所有面板都停在 translateY(0)，此时若渲染其他分组会叠在当前分组上。
+ * 首帧先只显示当前分组，等高度写入并且不再带过渡后，再显示其他分组。
+ */
+const groupsReady = ref(false)
 const canvasTop = ref(260)
 let groupObserver: ResizeObserver | undefined
+let groupsReadyFrame = 0
 // 原版按容器 offsetHeight 的整数像素切组，避免百分比保留小数造成位移差。
 watch(
   groupWrap,
   (element) => {
     groupObserver?.disconnect()
     if (!element) return
-    const measureHeight = () => (groupHeight.value = element.offsetHeight)
+    const measureHeight = () => {
+      groupHeight.value = element.offsetHeight
+      // 高度为 0 时（容器还没显示）不能揭示其他分组，等下一次尺寸变化再判断。
+      if (groupsReady.value || groupsReadyFrame || element.offsetHeight <= 0) return
+      // 两次动画帧保证面板先以最终位移、无过渡地绘制一帧，之后才允许显示与过渡。
+      groupsReadyFrame = requestAnimationFrame(() => {
+        groupsReadyFrame = requestAnimationFrame(() => {
+          groupsReadyFrame = 0
+          groupsReady.value = true
+        })
+      })
+    }
     measureHeight()
     groupObserver = new ResizeObserver(measureHeight)
     groupObserver.observe(element)
   },
   { flush: 'post' },
 )
-onBeforeUnmount(() => groupObserver?.disconnect())
+onBeforeUnmount(() => {
+  groupObserver?.disconnect()
+  if (groupsReadyFrame) cancelAnimationFrame(groupsReadyFrame)
+})
 let desktopScroll: ReturnType<typeof installDesktopGridScroll> | undefined
 let restoreRoot: (() => void) | undefined
 /** 外壳使用 Vue 挂载容器本身，侧栏与主内容不再多包两层节点。 */
@@ -333,11 +384,9 @@ function gridFor(groupId: string) {
   // 自由布局铺满整页；固定布局按配置宽度收口，交给外层居中，宽屏时网格不再偏左。
   const base = viewMode.value === 'widget' && layoutMode.value === 'sparse' ? layoutMetrics.value : metrics.value
   if (viewMode.value === 'widget' || !noWrap.value) return base
-  // 不换行时固定项也必须共用网格尺寸，不能随各页图标数量缩放到不同位置。
-  const hasPins = local.value.navConfig.some((group) => groupEntries(local.value, String(group.id)).some((entry) => entry.pinnedId))
   const spanFor = (id: string) => groupEntries(local.value, id).reduce((sum, item) => sum + entrySpan(item).cols, 0)
   const row = singleRowMetrics({
-    columns: hasPins ? Math.max(...groups.value.map((group) => spanFor(group.id))) : spanFor(groupId),
+    columns: spanFor(groupId),
     width: base.width,
     size: base.cell,
     gapX: base.gap,
@@ -361,6 +410,15 @@ function gridStyle(groupId: string) {
     pointerEvents: 'auto' as const,
   }
 }
+/** 分组面板相对当前分组的槽位偏移；槽位缺失时退回按索引排布。 */
+function groupOffset(group: DesktopGroup, groupIndex: number) {
+  const slots = groupSlots.value
+  const activeSlot = slots[activeGroup.value]
+  if (activeSlot === undefined) {
+    return groupIndex - groups.value.findIndex((item) => item.id === activeGroup.value)
+  }
+  return (slots[group.id] ?? groupIndex) - activeSlot
+}
 function mainItemStyle(entry: DesktopEntry, groupId: string) {
   const grid = gridFor(groupId),
     span = entrySpan(entry),
@@ -382,27 +440,10 @@ function mainItemStyle(entry: DesktopEntry, groupId: string) {
       : {}),
   }
 }
-/** 固定层抵消固定时的滚动偏移，之后不读取页面 scrollTop，切页和滚动都不会移动。 */
-function pinnedItemStyle(entry: DesktopEntry) {
-  const fallback = itemCanvasPoint(entry, activeGroup.value)
-  const point = entry.pinnedPixel || {
-    x: Math.max(0, fallback.x - (entry.pinnedOffset?.x || 0)),
-    y: Math.max(0, fallback.y - (entry.pinnedOffset?.y || 0)),
-  }
-  return {
-    ...mainItemStyle(entry, activeGroup.value),
-    position: 'absolute' as const,
-    gridArea: 'auto',
-    left: point.x + 'px',
-    top: point.y + 'px',
-  }
-}
 /** 读取独立像素坐标；新条目沿用当前网格落点作为起点。 */
 function itemCanvasPoint(entry: DesktopEntry, groupId: string) {
   if (layoutMode.value === 'sparse' && entry.freePosition) return entry.freePosition
-  const cell = placements(groupId).find(
-    (cell) => cell.entry.id === entry.id || (!!entry.pinnedId && cell.entry.pinnedId === entry.pinnedId),
-  )
+  const cell = placements(groupId).find((cell) => cell.entry.id === entry.id)
   return cell ? canvasPoint(cell, gridFor(groupId)) : { x: 0, y: canvasTop.value }
 }
 const iconConfig = computed(() => {
@@ -424,8 +465,6 @@ function commit(mutate: (desktop: Desktop) => void) {
   if (props.blocked) return
   const next = JSON.parse(JSON.stringify(local.value)) as Desktop
   mutate(next)
-  // 所有菜单、组件编辑、分组和框选操作共享固定项同步入口。
-  reconcilePinnedEntries(next, local.value)
   local.value = next
   // 文件夹弹层始终读取最新快照，子项编辑、删除和尺寸调整即时反映到弹层。
   if (openFolder.value) {
@@ -438,6 +477,23 @@ function commit(mutate: (desktop: Desktop) => void) {
 function acceptSnapshot(snapshot: Desktop) {
   commit((desktop) => Object.assign(desktop, snapshot))
 }
+/** 云端组件运行包更新后由脚本组件转发，更新该插件全部桌面实例的源码与版本。 */
+function onPluginRuntime(event: Event) {
+  const detail = (event as CustomEvent<{ pluginId?: unknown; version?: unknown; source?: unknown }>).detail
+  if (!detail || typeof detail.pluginId !== 'string' || typeof detail.source !== 'string') return
+  const patch = {
+    pluginId: detail.pluginId,
+    source: detail.source,
+    ...(typeof detail.version === 'string' && detail.version ? { version: detail.version } : {}),
+  }
+  const probe = JSON.parse(JSON.stringify(local.value)) as Desktop
+  if (!applyPluginRuntime(probe, patch)) return
+  commit((desktop) => {
+    applyPluginRuntime(desktop, patch)
+  })
+}
+onMounted(() => window.addEventListener('xtab:plugin-runtime', onPluginRuntime))
+onBeforeUnmount(() => window.removeEventListener('xtab:plugin-runtime', onPluginRuntime))
 
 /** 截图宿主直接调用自有 DOM；切组后等待 Vue 和两帧布局，不再借道 iframe。 */
 async function getItemRect(itemId: string, groupId = '') {
@@ -445,14 +501,7 @@ async function getItemRect(itemId: string, groupId = '') {
   if (groupId && groups.value.some((group) => group.id === groupId)) switchGroup(groupId)
   await nextTick()
   const elements = [...(desktopRoot.value?.querySelectorAll<HTMLElement>('.app-item') || [])]
-  let element = elements.find((node) => node.getAttribute('data-dragid') === itemId)
-  // 分页副本只有占位节点，截图定位到独立显示层中的同一个组件。
-  if (element?.getAttribute('aria-hidden') === 'true') {
-    const pinnedId = element.getAttribute('data-pinned-id')
-    element = pinnedId
-      ? elements.find((node) => node.getAttribute('data-pinned-id') === pinnedId && node.getAttribute('aria-hidden') !== 'true')
-      : undefined
-  }
+  const element = elements.find((node) => node.getAttribute('data-dragid') === itemId)
   if (!element) return { found: false }
   element.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
@@ -467,16 +516,69 @@ async function getItemRect(itemId: string, groupId = '') {
   }
 }
 
-/** 切换分组时写入 menuActiveId，刷新后停留在同一分组（与原版一致）。 */
-function switchGroup(groupId: string) {
+let switchToken = 0
+/** 滚轮切组动画结束后把轮播槽位收回索引顺序，避免后续点击跨越视口滑动。 */
+function normalizeGroupSlotsLater(token: number) {
+  cancelGroupSlotTimer()
+  groupSlotTimer = setTimeout(async () => {
+    groupSlotTimer = undefined
+    if (token !== switchToken) return
+    const normalized = normalizeGroupSlots(groups.value.map((group) => group.id))
+    if (groups.value.every((group) => groupSlots.value[group.id] === normalized[group.id])) return
+    slotSnapAll.value = true
+    groupSlots.value = normalized
+    await nextTick()
+    // 先提交无过渡的离屏归位，再恢复切换动画。
+    void groupWrap.value?.offsetHeight
+    slotSnapAll.value = false
+  }, 320)
+}
+/**
+ * 切换分组时写入 menuActiveId，刷新后停留在同一分组（与原版一致）。
+ * 滚轮循环切组先把离屏目标移到相邻槽位，再恢复过渡切换，确保首尾衔接仍按滚动方向进入。
+ */
+async function switchGroup(groupId: string, direction?: GroupSlideDirection) {
   if (navDragging || Date.now() < suppressOpenUntil) return
+  const token = ++switchToken
+  cancelGroupSlotTimer()
+  if (direction) {
+    const slots = adjacentGroupSlots(groupSlots.value, activeGroup.value, groupId, direction)
+    if (slots) {
+      slotSnapGroup.value = groupId
+      groupSlots.value = slots
+      await nextTick()
+      if (token !== switchToken) {
+        if (slotSnapGroup.value === groupId) slotSnapGroup.value = ''
+        return
+      }
+      // 强制提交无过渡的离屏换位，随后恢复过渡，目标分组才会从相邻方向滑入。
+      void groupWrap.value?.offsetHeight
+      slotSnapGroup.value = ''
+    }
+  } else {
+    // 点击或外部切组前先无过渡地收回轮播槽位，避免离屏面板横穿视口。
+    const normalized = normalizeGroupSlots(groups.value.map((group) => group.id))
+    if (groups.value.some((group) => groupSlots.value[group.id] !== normalized[group.id])) {
+      slotSnapAll.value = true
+      groupSlots.value = normalized
+      await nextTick()
+      if (token !== switchToken) {
+        slotSnapAll.value = false
+        return
+      }
+      void groupWrap.value?.offsetHeight
+      slotSnapAll.value = false
+    }
+  }
+  if (token !== switchToken) return
   activeGroup.value = groupId
   if (activeGroupId(local.value) !== groupId) commit((desktop) => setActiveGroup(desktop, groupId))
+  normalizeGroupSlotsLater(token)
 }
 
 /** 图标打开目标网址；文件夹展开浮层，组件卡片暂不响应。 */
 function openEntry(entry: DesktopEntry, event?: MouseEvent) {
-  if (props.blocked || resizingId.value || gridDraggableState.dragId || Date.now() < suppressOpenUntil) return
+  if (props.blocked || entryResize || gridDraggableState.dragId || Date.now() < suppressOpenUntil) return
   if (entry.type === 'folder') {
     openFolder.value = entry
     return
@@ -542,7 +644,7 @@ function openSearchEntry(value: Record<string, any>, event: MouseEvent | Keyboar
 }
 /** 文件夹里的子项按普通图标处理，点击后关闭浮层。 */
 function openChild(entry: DesktopEntry, event?: MouseEvent) {
-  if (resizingId.value || gridDraggableState.dragId || Date.now() < suppressOpenUntil) return
+  if (entryResize || gridDraggableState.dragId || Date.now() < suppressOpenUntil) return
   openFolder.value = undefined
   openEntry(entry, event)
 }
@@ -572,18 +674,8 @@ function onDesktopKey(event: KeyboardEvent) {
   }
   if (event.key === 'Escape') {
     cancelDrag()
-    resizingId.value = ''
     openFolder.value = undefined
   }
-}
-function onDesktopPointer(event: MouseEvent) {
-  const target = event.target as HTMLElement
-  // 点击拖拽框之外即退出尺寸编辑；边框上的按下会继续保留状态。
-  if (resizingId.value && !target.closest('.is-resize-target')) resizingId.value = ''
-}
-/** 点击桌面任意位置退出尺寸编辑；拖拽边的点击已阻止冒泡，可继续连续调整。 */
-function onDesktopClick() {
-  if (resizingId.value) resizingId.value = ''
 }
 /** 扩展外部入口与 Ctrl+F 共用搜索覆盖层，并在卸载时移除监听。 */
 function onOverlayMessage(message: { type?: string }) {
@@ -592,7 +684,6 @@ function onOverlayMessage(message: { type?: string }) {
 }
 onMounted(() => {
   document.addEventListener('keydown', onDesktopKey)
-  document.addEventListener('mousedown', onDesktopPointer)
   globalThis.chrome?.runtime?.onMessage?.addListener(onOverlayMessage)
   // 原版滚轮只作用于桌面主区，文件夹和设置弹层保留自身滚动。
   if (mainElement.value)
@@ -606,14 +697,15 @@ onMounted(() => {
         icon: { iconSize: (local.value.baseConfig.icon as Record<string, Json>)?.iconSize },
       }),
       blocked: () => !!props.blocked,
+      scrollLocked: () => desktopScrollLocked(),
       switchGroup,
     })
 })
 watch([activeGroup, viewMode], () => desktopScroll?.reset(), { flush: 'post' })
 onBeforeUnmount(() => {
+  cancelGroupSlotTimer()
   desktopScroll?.dispose()
   document.removeEventListener('keydown', onDesktopKey)
-  document.removeEventListener('mousedown', onDesktopPointer)
   globalThis.chrome?.runtime?.onMessage?.removeListener(onOverlayMessage)
 })
 
@@ -623,6 +715,8 @@ function cancelDrag() {
   cancelGridDrag()
   pixelDrag?.cancel()
   finishEntryResize(false)
+  // 取消拖动后让选中框回到卡片真实落点，不跟随已销毁的克隆。
+  disposeSelection?.setDragging('')
   navDragging = false
   clearTimeout(folderCloseTimer)
   folderCloseTimer = undefined
@@ -632,29 +726,30 @@ function cancelDrag() {
 }
 const layoutMode = computed(() => ((local.value.baseConfig.icon as Record<string, Json>)?.autoSort === false ? 'sparse' : 'dense'))
 // 切页、切视图或切换布局后目标条目已不在原位，退出尺寸编辑避免悬空拖拽框。
-watch([activeGroup, viewMode, layoutMode], () => (resizingId.value = ''))
+watch([activeGroup, viewMode, layoutMode], () => cancelEntryResize())
 /** 两种模式共用全屏画布度量，区别仅为网格吸附或逐像素移动。 */
 const layoutMetrics = computed(() => freeGridMetrics(local.value, viewportWidth.value))
 /** 分组条目按当前桌面快照读取；脚本组件自行决定是否显示内容。 */
 function visibleGroupEntries(desktop: Desktop, groupId: string) {
   return groupEntries(desktop, groupId)
 }
-// 固定层和滚动占位共用一次排布结果，避免每个图标重复计算全页碰撞。
+// 各页共用一次排布结果，避免每个图标重复计算全页碰撞。
+// 固定布局按顺序流式顺排；自由布局沿用保存位置换算整页画布。
 const placementCache = computed(
   () =>
     new Map(
-      groups.value.map((group) => [group.id, canvasPlacements(local.value, group.id, gridFor(group.id), metrics.value, canvasTop.value)]),
+      groups.value.map((group) => [
+        group.id,
+        canvasPlacements(local.value, group.id, gridFor(group.id), metrics.value, canvasTop.value, undefined, layoutMode.value === 'dense'),
+      ]),
     ),
 )
-/** 自由布局按当前列数恢复原版位置串；自动排序交给 CSS dense 网格。 */
+/** 固定布局按顺序流式顺排，自由布局按当前列数恢复保存位置串。 */
 function placements(groupId: string) {
   return placementCache.value.get(groupId) || []
 }
 function itemGridArea(entry: DesktopEntry, groupId: string) {
-  // 固定层使用原条目身份，其他页面按关联标识寻找对应占位。
-  const cell = placements(groupId).find(
-    (item) => item.entry.id === entry.id || (!!entry.pinnedId && item.entry.pinnedId === entry.pinnedId),
-  )
+  const cell = placements(groupId).find((item) => item.entry.id === entry.id)
   if (cell) return `${cell.y} / ${cell.x} / span ${cell.h} / span ${cell.w}`
   return `span ${entrySpan(entry).rows} / span ${Math.min(entrySpan(entry).cols, gridFor(groupId).columns)}`
 }
@@ -672,7 +767,7 @@ function finishDrag(result: DragResult) {
       applyDrag(desktop, result, activeGroup.value, gridFor(activeGroup.value).columns, openFolder.value?.id)
       for (const cell of result.movedItems || []) {
         const found = findEntry(desktop, cell.id)
-        if (found && !found.folderId && !found.node.pinnedId) found.node.gridPosition = found.node.pos
+        if (found && !found.folderId) found.node.gridPosition = found.node.pos
       }
       // 自由布局保留文件夹拖出能力：接收区负责跨容器转移，最终落点保存为像素。
       if (layoutMode.value === 'sparse' && result.fromDraggableId === 'folder' && result.toDraggableId !== 'folder' && lastDragPoint) {
@@ -693,6 +788,14 @@ function finishDrag(result: DragResult) {
             { width: grid.width, height: Math.max(root.clientHeight, groupHeight.value) },
             size,
           )
+        }
+      }
+      // 固定布局把流式排布写回当前列数坐标，后续重排和刷新读取同一套位置。
+      if (layoutMode.value === 'dense') {
+        const columns = gridFor(activeGroup.value).columns
+        for (const cell of flowEntries(groupEntries(desktop, activeGroup.value), columns)) {
+          const found = findEntry(desktop, cell.entry.id)
+          if (found && !found.folderId) writePosition(found.node, columns, cell.x, cell.y)
         }
       }
     })
@@ -726,13 +829,6 @@ function sparseGapDrop(result: DragResult, root: HTMLElement, folder: boolean) {
     // 以格子中心为基准取最近的一格，间隙两侧都能命中。
     column = Math.max(1, Math.min(Math.round((x - grid.cell / 2) / (grid.cell + grid.gap)) + 1, grid.columns - w + 1)),
     row = Math.max(1, Math.round((y - grid.cell / 2) / (grid.cell + grid.rowGap)) + 1)
-  // 间隙落点补偿也必须避开固定占位，不能绕过引擎的固定项保护。
-  if (
-    placements(activeGroup.value).some(
-      (cell) => cell.entry.pinnedId && column < cell.x + cell.w && column + w > cell.x && row < cell.y + cell.h && row + span.rows > cell.y,
-    )
-  )
-    return
   result.movedItems = [{ id: result.dragId, x: column, y: row, w, h: span.rows }]
 }
 /** 原版引擎负责排序、悬停合并、自动滚动与自由布局碰撞。 */
@@ -795,6 +891,8 @@ function bindGrids() {
           clone.style.lineHeight = '1.5'
         }
         dragId.value = event.dragId
+        // 单项拖动由原网格引擎移动克隆，选中框改为跟随克隆而不是留在原占位。
+        disposeSelection?.setDragging(event.dragId)
         lastDragPoint = undefined
         pendingFolder = undefined
         menu.value = undefined
@@ -802,8 +900,7 @@ function bindGrids() {
       .on('gridstate', (event) => {
         const grid = gridFor(activeGroup.value)
         const store = new GridStore(grid.columns)
-        for (const cell of placements(activeGroup.value))
-          store.add({ id: cell.entry.id, x: cell.x, y: cell.y, w: cell.w, h: cell.h, fixed: !!cell.entry.pinnedId })
+        for (const cell of placements(activeGroup.value)) store.add({ id: cell.entry.id, x: cell.x, y: cell.y, w: cell.w, h: cell.h })
         // 自由布局网格铺满整页，行数至少覆盖当前滚动位置的可视区域，保证页面底部也能落位。
         const visibleRows = Math.ceil((scroll.scrollTop + scroll.clientHeight + grid.rowGap) / (grid.cell + grid.rowGap)) + 2
         event.setData({
@@ -834,6 +931,8 @@ function bindGrids() {
         }
         sparseGapDrop(event, root, folder)
         finishDrag(event)
+        // 落点已写回快照，下一帧按卡片真实位置重画选中框。
+        disposeSelection?.setDragging('')
       })
       .on('makefolder', (event) => {
         const target = findEntry(local.value, event.targetId)?.node
@@ -882,7 +981,7 @@ onMounted(() => {
     start: (id) => {
       const entry = groupEntries(local.value, activeGroup.value).find((entry) => entry.id === id)
       const scroll = document.getElementById('app-grid_' + activeGroup.value)
-      if (!entry || entry.pinnedId || !scroll) return
+      if (!entry || !scroll) return
       const grid = gridFor(activeGroup.value),
         span = entrySpan(entry)
       return {
@@ -897,6 +996,8 @@ onMounted(() => {
     save: (id, point, canvas, size) => commit((desktop) => moveCanvasEntry(desktop, id, point, canvas, size)),
     state: (id, moved) => {
       dragId.value = id
+      // 自由布局直接移动原卡片，选中框随指针帧重画；结束时按新坐标归位。
+      disposeSelection?.setDragging(id)
       if (id) menu.value = undefined
       if (moved) suppressOpenUntil = Date.now() + 350
     },
@@ -950,6 +1051,8 @@ onMounted(() => {
         }
       },
     },
+    /** 单选框选框四边的尺寸手柄交给宿主开始尺寸会话。 */
+    resizeEdge: (event, id, edge) => startEdgeResize(event, id, edge),
     /** 整组落下：网格按相对位移提交并让未选中项顺延，自由布局按同一像素位移写入坐标。 */
     dropGroup: (payload) =>
       commit((desktop) => {
@@ -965,12 +1068,27 @@ onMounted(() => {
           y: cell.y,
           w: cell.w,
           h: cell.h,
-          fixed: !!cell.entry.pinnedId,
         }))
-        const { changed } = applyGroupGridMove(cells, payload.targets, columns)
-        for (const cell of changed) {
+        const { cells: movedCells } = applyGroupGridMove(cells, payload.targets, columns)
+        // 固定布局按顺序流式重排，整组移动通过调整条目顺序落位。
+        const group = desktop.navConfig.find((item) => item.id === payload.groupId)
+        if (group && Array.isArray(group.children)) {
+          const rank = new Map(movedCells.map((cell) => [cell.id, cell.y * (columns + 1) + cell.x]))
+          group.children.sort(
+            (a, b) => (rank.get(String((a as Record<string, Json>).id)) ?? 0) - (rank.get(String((b as Record<string, Json>).id)) ?? 0),
+          )
+        }
+        for (const cell of movedCells) {
           const found = findEntry(desktop, cell.id)
-          if (found && !found.folderId && !found.node.pinnedId) {
+          if (found && !found.folderId) {
+            writePosition(found.node, columns, cell.x, cell.y)
+            found.node.gridPosition = found.node.pos
+          }
+        }
+        // 写回流式排布的当前列数坐标，保证下次读取顺序与画面一致。
+        for (const cell of flowEntries(groupEntries(desktop, payload.groupId), columns)) {
+          const found = findEntry(desktop, cell.entry.id)
+          if (found && !found.folderId) {
             writePosition(found.node, columns, cell.x, cell.y)
             found.node.gridPosition = found.node.pos
           }
@@ -986,9 +1104,6 @@ type MenuState =
   | { kind: 'group'; x: number; y: number; group: DesktopGroup }
   | { kind: 'blank'; x: number; y: number; addId?: string }
 const menu = ref<MenuState>()
-/** 右键「修改尺寸」激活的条目；固定项用关联标识，保证各页面副本显示同一拖拽框。 */
-const resizingId = ref('')
-const resizeKey = (entry: DesktopEntry) => entry.pinnedId || entry.id
 /**
  * 拖拽中的尺寸预览走响应式状态，不直接写 DOM 内联样式。
  * 桌面每秒重渲染会覆盖内联宽高，只有响应式值才能在重渲染之间保持预览。
@@ -1002,16 +1117,11 @@ const resizePreview = ref<{
   offsetX: number
   offsetY: number
 }>()
-/** 读取条目对应的预览尺寸，固定项按关联标识匹配各页副本。 */
+/** 读取条目对应的预览尺寸。 */
 function previewFor(entry: DesktopEntry) {
   const preview = resizePreview.value
   if (!preview) return undefined
-  return preview.key === entry.id || preview.key === entry.pinnedId ? preview : undefined
-}
-/** 拖动中的格数提示文案，例如「4 × 2」。 */
-function previewBadge(entry: DesktopEntry) {
-  const preview = previewFor(entry)
-  return preview ? `${preview.cols} × ${preview.rows}` : ''
+  return preview.key === entry.id ? preview : undefined
 }
 const menuItems = computed<DesktopMenuItem[]>(() => {
   const state = menu.value
@@ -1020,27 +1130,26 @@ const menuItems = computed<DesktopMenuItem[]>(() => {
     let base: DesktopMenuItem[]
     if (state.entry.type === 'folder')
       base = [
+        { key: 'move', label: '移动' },
         { key: 'resize', label: '修改尺寸' },
         { key: 'remove', label: '删除' },
         { key: 'release', label: '释放' },
       ]
-    // 原生时钟/搜索框没有网址和外观编辑，只保留尺寸、固定与删除。
-    else if (state.entry.type === 'component' && isNativeWidget(state.entry.template))
+    // 组件类条目统一提供「属性」查看详情，编辑入口收进属性界面；其余图标保留图标编辑。
+    else if (state.entry.type === 'component')
       base = [
+        { key: 'move', label: '移动' },
+        ...(isOfficialWidgetTemplate(state.entry.template) ? [] : [{ key: 'open', label: '在新标签页打开' }]),
         { key: 'resize', label: '修改尺寸' },
-        ...(!findEntry(local.value, state.entry.id)?.folderId
-          ? [{ key: 'toggle-pin', label: state.entry.pinnedId ? '取消固定' : '固定位置', icon: state.entry.pinnedId ? 'unpin' : 'pin' }]
-          : []),
+        { key: 'properties', label: '属性' },
         { key: 'remove', label: '删除' },
       ]
     else
       base = [
+        { key: 'move', label: '移动' },
         { key: 'open', label: '在新标签页打开' },
         { key: 'resize', label: '修改尺寸' },
         { key: 'edit', label: '编辑图标' },
-        ...(!findEntry(local.value, state.entry.id)?.folderId
-          ? [{ key: 'toggle-pin', label: state.entry.pinnedId ? '取消固定' : '固定位置', icon: state.entry.pinnedId ? 'unpin' : 'pin' }]
-          : []),
         { key: 'remove', label: '删除' },
       ]
     // 脚本组件通过 GM_getCard().menu 注册的项追加在宿主动作之后。
@@ -1078,7 +1187,7 @@ function visibleCapacity() {
     rows: Math.max(1, Math.floor((height - padding - label + metrics.value.rowGap) / (metrics.value.cell + metrics.value.rowGap))),
   }
 }
-/** 尺寸提交统一入口：按条目范围收紧并沿用网格碰撞规则，固定项失败时给出提示。 */
+/** 尺寸提交统一入口：按条目范围收紧并沿用网格碰撞规则。 */
 function applyEntrySize(id: string, size: string, shift?: ResizeShift, grid?: ResizeMetrics): boolean {
   const found = findEntry(local.value, id)
   if (!found) return false
@@ -1097,7 +1206,6 @@ function applyEntrySize(id: string, size: string, shift?: ResizeShift, grid?: Re
     )
     if (resized && shift) shiftResizeAnchor(desktop, id, columns, grid || resizeMetrics(!!found.folderId), shift)
   })
-  if (!resized && found.node.pinnedId) showDesktopMessage('此尺寸超出固定位置可用空间，请先取消固定', 'warning')
   return resized
 }
 
@@ -1115,6 +1223,8 @@ interface EntryResizeSession {
   span: { cols: number; rows: number }
   last: { cols: number; rows: number; shift: ResizeShift }
   moved: boolean
+  /** 捕获指针的拖拽边；拖动经过组件 iframe 时仍能收到移动与松开。 */
+  capture?: HTMLElement | null
 }
 let entryResize: EntryResizeSession | undefined
 
@@ -1124,25 +1234,32 @@ function resizeMetrics(folder: boolean): ResizeMetrics {
   const source = folder ? metrics.value : grid
   return { cell: source.cell, gap: source.gap, rowGap: source.rowGap, columns: grid.columns }
 }
-/** 右键菜单激活后按下某条边，开始按格吸附的尺寸会话。 */
-function startEdgeResize(event: PointerEvent, entry: DesktopEntry, edge: ResizeEdge) {
+/** 框选框四边按下后开始按格吸附的尺寸会话；仅单选卡片提供手柄。 */
+function startEdgeResize(event: PointerEvent, id: string, edge: ResizeEdge) {
   if (props.blocked || entryResize || dragId.value || event.button !== 0 || event.isPrimary === false) return
-  if (resizeKey(entry) !== resizingId.value) return
-  const found = findEntry(local.value, entry.id)
+  const chosen = disposeSelection?.selectedIds() || []
+  if (chosen.length !== 1 || chosen[0] !== id) return
+  const found = findEntry(local.value, id)
   if (!found) return
   const metrics = resizeMetrics(!!found.folderId)
   const range = entrySizeRange(found.node, visibleCapacity())
-  const span = entrySpan(entry)
+  const span = entrySpan(readEntry(found.node)!)
   const start = {
     cols: Math.max(range.minCols, Math.min(span.cols, range.maxCols, metrics.columns)),
     rows: Math.max(range.minRows, Math.min(span.rows, range.maxRows)),
   }
-  const cell = placements(activeGroup.value).find(
-    (item) => item.entry.id === entry.id || (!!entry.pinnedId && item.entry.pinnedId === entry.pinnedId),
-  )
+  const cell = placements(activeGroup.value).find((item) => item.entry.id === id)
+  // 按下边框时捕获指针：拖到组件 iframe 或窗口外后事件仍回到该边框，
+  // 保证松开左键就能结算尺寸，而不是等下一次点击才补提交。
+  const capture = (event.currentTarget || event.target) as HTMLElement | null
+  try {
+    capture?.setPointerCapture?.(event.pointerId)
+  } catch {
+    // 指针已失效时继续走 document 监听器，避免尺寸会话整体中断。
+  }
   entryResize = {
-    id: entry.id,
-    key: resizeKey(entry),
+    id,
+    key: id,
     edge,
     pointer: event.pointerId,
     startX: event.clientX,
@@ -1153,8 +1270,9 @@ function startEdgeResize(event: PointerEvent, entry: DesktopEntry, edge: ResizeE
     span: start,
     last: { ...start, shift: { cols: 0, rows: 0 } },
     moved: false,
+    capture,
   }
-  // 先给出起始尺寸，拖拽框立即出现当前格数提示。
+  // 先给出起始尺寸，框选框立即按当前尺寸显示。
   resizePreview.value = {
     key: entryResize.key,
     cols: start.cols,
@@ -1167,6 +1285,7 @@ function startEdgeResize(event: PointerEvent, entry: DesktopEntry, edge: ResizeE
   document.addEventListener('pointermove', moveEntryResize, { capture: true, passive: false })
   document.addEventListener('pointerup', upEntryResize, true)
   document.addEventListener('pointercancel', cancelEntryResize, true)
+  capture?.addEventListener('lostpointercapture', cancelEntryResize)
   window.addEventListener('blur', cancelEntryResize)
 }
 /**
@@ -1200,6 +1319,8 @@ function previewEntryResize(sessionState: EntryResizeSession, clientX: number, c
     offsetX: next.shift.cols * (sessionState.metrics.cell + sessionState.metrics.gap),
     offsetY: next.shift.rows * (sessionState.metrics.cell + sessionState.metrics.rowGap),
   }
+  // 卡片预览尺寸变化后只更新轮廓几何，不重建正在捕获指针的手柄。
+  nextTick(() => disposeSelection?.refresh?.())
 }
 function moveEntryResize(event: PointerEvent) {
   const sessionState = entryResize
@@ -1208,12 +1329,16 @@ function moveEntryResize(event: PointerEvent) {
   previewEntryResize(sessionState, event.clientX, event.clientY)
 }
 function upEntryResize(event: PointerEvent) {
-  if (entryResize?.pointer === event.pointerId) finishEntryResize(true)
+  const sessionState = entryResize
+  if (!sessionState || event.pointerId !== sessionState.pointer) return
+  // 以松开位置结算最终跨度，避免最后一次移动与松手点之间漏掉一整格。
+  previewEntryResize(sessionState, event.clientX, event.clientY)
+  finishEntryResize(true)
 }
 function cancelEntryResize() {
   finishEntryResize(false)
 }
-/** 结束会话时清理帧任务与预览；有实际拖动才把跨度与起点位移写回快照。 */
+/** 结束会话时清理帧任务、指针捕获与预览；有实际拖动才把跨度与起点位移写回快照。 */
 function finishEntryResize(save: boolean) {
   const sessionState = entryResize
   if (!sessionState) return
@@ -1221,6 +1346,9 @@ function finishEntryResize(save: boolean) {
   document.removeEventListener('pointermove', moveEntryResize, true)
   document.removeEventListener('pointerup', upEntryResize, true)
   document.removeEventListener('pointercancel', cancelEntryResize, true)
+  sessionState.capture?.removeEventListener('lostpointercapture', cancelEntryResize)
+  // 取消路径需要主动释放捕获；正常松开时浏览器也会在 pointerup 后自动释放。
+  if (sessionState.capture?.hasPointerCapture?.(sessionState.pointer)) sessionState.capture.releasePointerCapture(sessionState.pointer)
   window.removeEventListener('blur', cancelEntryResize)
   // 先提交再清空预览：同一轮渲染直接显示最终尺寸，不会闪回旧值。
   if (save && sessionState.moved) {
@@ -1228,6 +1356,8 @@ function finishEntryResize(save: boolean) {
     applyEntrySize(sessionState.id, `${sessionState.last.rows}x${sessionState.last.cols}`, sessionState.last.shift, sessionState.metrics)
   }
   resizePreview.value = undefined
+  // 提交或取消后按最终落点重画轮廓，避免停在预览尺寸。
+  nextTick(() => disposeSelection?.refresh?.())
 }
 
 /** 图标/文件夹右键：菜单内容相同，动作按条目类型分派。 */
@@ -1381,6 +1511,15 @@ function editEntry(entry: DesktopEntry) {
     remove: () => removeById(entry.id),
   }
 }
+/** 桌面组件右键「属性」：打开组件详情页展示当前实例，编辑入口在详情页内按开源状态控制。 */
+function openEntryProperties(entry: DesktopEntry) {
+  const source = findEntry(local.value, entry.id)?.node
+  if (!source) return
+  // 传入纯 JSON 副本，避免弹窗与桌面编辑副本共享同一对象引用。
+  const snapshot = JSON.parse(JSON.stringify(source)) as Record<string, Json>
+  openComponents()
+  componentDetail.value = snapshot
+}
 /** 新建图标：填名称与网址后追加到当前分组末尾。 */
 function addIcon() {
   menu.value = undefined
@@ -1389,7 +1528,6 @@ function addIcon() {
 const iconDialog = ref<Record<string, Json> | null | undefined>()
 /** 图标表单复用原版输入与图片逻辑，保存由本地快照统一管理；尺寸沿用桌面网格的碰撞规则。 */
 function saveIcon({ id, groupId, fields }: { id?: string; groupId: string; fields: Record<string, Json> }) {
-  let sizeRejected = false
   commit((desktop) => {
     if (id) {
       const found = findEntry(desktop, id)
@@ -1398,7 +1536,7 @@ function saveIcon({ id, groupId, fields }: { id?: string; groupId: string; field
       Object.assign(found.node, rest)
       if (typeof size !== 'string') return
       const range = entrySizeRange(found.node, visibleCapacity())
-      sizeRejected = !resizeDesktopEntry(
+      resizeDesktopEntry(
         desktop,
         id,
         size,
@@ -1407,12 +1545,17 @@ function saveIcon({ id, groupId, fields }: { id?: string; groupId: string; field
         layoutMode.value === 'dense' ? 'sparse' : 'dense',
       )
     } else {
-      addEntry(desktop, groupId, { ...createEntry(), ...fields })
+      const created: Record<string, Json> = { ...createEntry(), ...fields }
+      const parsed = readEntry(created)
+      const span = parsed ? entrySpan(parsed) : { rows: 1, cols: 1 }
+      const fixed = layoutMode.value === 'dense'
+      const placement = appendGroupPlacement(desktop, groupId, span, gridFor(groupId), metrics.value, canvasTop.value, fixed)
+      addEntry(desktop, groupId, created)
+      applyAppendPlacement(created, placement, fixed)
       setActiveGroup(desktop, groupId)
       activeGroup.value = groupId
     }
   })
-  if (sizeRejected && iconDialog.value?.pinnedId) showDesktopMessage('此尺寸超出固定位置可用空间，请先取消固定', 'warning')
 }
 /** 图标获取直连已有宿主服务，不依赖参考 iframe 的全局变量。 */
 async function iconService(service: string, params: Record<string, any>) {
@@ -1493,12 +1636,12 @@ function copyEntry(entry: DesktopEntry) {
     const source = group.children.find((item) => (item as Record<string, Json>).id === entry.id)
     if (!source || typeof source !== 'object' || Array.isArray(source)) return
     const index = group.children.indexOf(source)
-    const copy = {
+    const copy: Record<string, Json> = {
       ...(JSON.parse(JSON.stringify(source)) as Record<string, Json>),
       id: newId(),
       name: entry.name + ' 副本',
     }
-    group.children.splice(index + 1, 0, copy as Json)
+    group.children.splice(index + 1, 0, copy)
   })
 }
 /** 删除当前分组，并切换到剩余的第一个分组。 */
@@ -1558,43 +1701,16 @@ function onMenuSelect(key: string) {
     if (state.entry.url) window.open(state.entry.url, '_blank', 'noopener')
     return
   }
-  // 修改尺寸只激活四边拖拽框，不立刻改数据；点击空白或 Esc 退出。
-  if (key === 'resize' && state.kind === 'entry') {
+  // 移动与修改尺寸统一为选中该卡片：显示框选框后直接拖动，悬停四边即可改尺寸。
+  if ((key === 'move' || key === 'resize') && state.kind === 'entry') {
     menu.value = undefined
     cancelDrag()
-    resizingId.value = resizeKey(state.entry)
+    disposeSelection?.select([state.entry.id])
     return
   }
   if (key === 'edit' && state.kind === 'entry') return editEntry(state.entry)
-  if (key === 'toggle-pin' && state.kind === 'entry') {
-    menu.value = undefined
-    const cell = placements(activeGroup.value).find(
-      (item) => item.entry.id === state.entry.id || (!!state.entry.pinnedId && item.entry.pinnedId === state.entry.pinnedId),
-    )
-    if (!cell) return
-    const scroll = document.getElementById('app-grid_' + activeGroup.value)
-    const point = itemCanvasPoint(state.entry, activeGroup.value)
-    let changed = false
-    commit((desktop) => {
-      setCanvasMode(desktop, layoutMode.value === 'dense', layoutMetrics.value, placementCache.value)
-      changed = state.entry.pinnedId
-        ? unpinEntry(desktop, state.entry.id)
-        : pinEntry(
-            desktop,
-            state.entry.id,
-            gridFor(activeGroup.value).columns,
-            cell.x,
-            cell.y,
-            {
-              x: scroll?.scrollLeft || 0,
-              y: scroll?.scrollTop || 0,
-            },
-            { x: point.x - (scroll?.scrollLeft || 0), y: point.y - (scroll?.scrollTop || 0) },
-          )
-    })
-    if (!changed) showDesktopMessage('无法固定：请检查其他页面是否已达到 200 项上限', 'warning')
-    return
-  }
+  // 组件属性复用组件商城的详情页展示当前桌面实例。
+  if (key === 'properties' && state.kind === 'entry') return openEntryProperties(state.entry)
   if (key === 'copy' && state.kind === 'entry') return copyEntry(state.entry)
   if (key === 'remove' && state.kind === 'entry') {
     if (state.entry.type === 'folder') {
@@ -1737,6 +1853,30 @@ const rootStyle = computed(() => ({
   '--own-label': theme.value.label,
 }))
 
+/** 组件卡片的详情/设置弹窗盖住桌面，滚轮会从卡片冒泡到桌面，按 DOM 实时判定。 */
+function widgetDetailOpen() {
+  return typeof document !== 'undefined' && !!document.querySelector('dialog.xtab-script-surface.is-detail[open]')
+}
+
+/** 任一弹窗或浮层打开时锁定桌面滚动：滚轮只作用于弹层自身，不滚动图标也不切组。 */
+function desktopScrollLocked() {
+  return !!(
+    dialog.value ||
+    iconDialog.value !== undefined ||
+    groupEditor.value !== undefined ||
+    openFolder.value ||
+    settingsOpen.value ||
+    wallpaperOpen.value ||
+    componentsOpen.value ||
+    localSearchOpen.value ||
+    guideOpen.value ||
+    deleteFolder.value ||
+    deleteGroupTarget.value ||
+    menu.value ||
+    widgetDetailOpen()
+  )
+}
+
 /** 表单未提交或正在拖动时通知宿主，云端刷新不能卸载当前编辑界面。 */
 function reportEditing() {
   emit(
@@ -1867,46 +2007,27 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
       'is-canvas-layout': viewMode === 'widget',
       'is-pixel-layout': viewMode === 'widget' && layoutMode === 'sparse',
       'is-sidebar-right': appearance.placement === 'right',
+      'is-entry-resizing': !!resizePreview,
+      'is-scroll-locked': desktopScrollLocked(),
     }"
     data-xtab-main
-    @click="onDesktopClick"
     @contextmenu="openBlankMenu"
     @pointerdown="startLongPress"
   >
     <!-- 网格层级沿用原版：外层分配剩余高度，内层独立滚动，避免 flex 压缩头部。 -->
     <div id="app-icon-grid-wrap" class="app-icon-grid-wrap flex-1" data-xtab-grid data-xtab-main style="flex: 1 1 0%">
-      <!-- 固定层在分页 transform 与滚动容器之外，与搜索框一样保持屏幕位置。 -->
-      <div v-if="viewMode === 'widget'" class="app-icon-grid app-pinned-layer" data-xtab-grid>
-        <div class="app-grid" :style="{ ...gridStyle(activeGroup), pointerEvents: 'none' }">
-          <DesktopItem
-            v-for="entry in pinnedEntries(local)"
-            :key="entry.pinnedId"
-            :entry="entry"
-            :cell="gridFor(activeGroup).cell"
-            :gap="gridFor(activeGroup).gap"
-            :radius="gridFor(activeGroup).radius"
-            :name-size="iconConfig.nameSize"
-            :name-color="iconConfig.nameColor"
-            :style="pinnedItemStyle(entry)"
-            :resizing="resizingId === resizeKey(entry)"
-            :dragging="!!previewFor(entry)"
-            :badge="previewBadge(entry)"
-            @open="openEntry"
-            @menu="openEntryMenu"
-            @resize-edge="startEdgeResize"
-          />
-        </div>
-      </div>
       <div v-if="viewMode === 'widget'" class="app-icon-grid h-full overflow-hidden" data-xtab-grid>
-        <ul ref="groupWrap" class="app-icon-wrap relative h-full" data-xtab-grid>
+        <ul ref="groupWrap" class="app-icon-wrap relative h-full" :class="{ 'is-positioning': !groupsReady }" data-xtab-grid>
           <li
             v-for="(group, groupIndex) in groups"
             :key="group.id"
             class="app-icon-item"
             data-xtab-grid
             :name="group.id"
+            :inert="group.id !== activeGroup && !dragId ? true : undefined"
+            :class="{ 'is-slot-snap': slotSnapAll || slotSnapGroup === group.id }"
             :style="{
-              transform: `translateY(${(groupIndex - groups.findIndex((item) => item.id === activeGroup)) * groupHeight}px) scale(1)`,
+              transform: `translateY(${groupOffset(group, groupIndex) * groupHeight}px) scale(1)`,
             }"
           >
             <div
@@ -1924,34 +2045,20 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
                   minHeight: Math.max(groupHeight, canvasHeight(placements(group.id), gridFor(group.id), layoutMode === 'sparse')) + 'px',
                 }"
               >
-                <template v-for="entry in group.id === activeGroup || dragId ? visibleGroupEntries(local, group.id) : []" :key="entry.id">
-                  <!-- 占位保留拖动下标与页面布局；实际固定条目只在外部显示层渲染一次。 -->
-                  <section
-                    v-if="entry.pinnedId"
-                    class="app-item app-pinned-placeholder"
-                    :data-dragid="entry.id"
-                    :data-pinned-id="entry.pinnedId"
-                    data-draggable="false"
-                    aria-hidden="true"
-                    :style="mainItemStyle(entry, group.id)"
-                  />
-                  <DesktopItem
-                    v-else
-                    :entry="entry"
-                    :cell="gridFor(group.id).cell"
-                    :gap="gridFor(group.id).gap"
-                    :radius="gridFor(group.id).radius"
-                    :name-size="iconConfig.nameSize"
-                    :name-color="iconConfig.nameColor"
-                    :style="mainItemStyle(entry, group.id)"
-                    :resizing="resizingId === resizeKey(entry)"
-                    :dragging="!!previewFor(entry)"
-                    :badge="previewBadge(entry)"
-                    @open="openEntry"
-                    @menu="openEntryMenu"
-                    @resize-edge="startEdgeResize"
-                  />
-                </template>
+                <DesktopItem
+                  v-for="entry in group.id === activeGroup || groupsReady || dragId ? visibleGroupEntries(local, group.id) : []"
+                  :key="entry.id"
+                  :entry="entry"
+                  :cell="gridFor(group.id).cell"
+                  :gap="gridFor(group.id).gap"
+                  :radius="gridFor(group.id).radius"
+                  :name-size="iconConfig.nameSize"
+                  :name-color="iconConfig.nameColor"
+                  :style="mainItemStyle(entry, group.id)"
+                  :dragging="!!previewFor(entry)"
+                  @open="openEntry"
+                  @menu="openEntryMenu"
+                />
               </main>
             </div>
           </li>
@@ -1994,9 +2101,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
                 :key="child.id"
                 :entry="child"
                 :style="folderItemStyle(child)"
-                :resizing="resizingId === resizeKey(child)"
                 :dragging="!!previewFor(child)"
-                :badge="previewBadge(child)"
                 :cell="metrics.cell"
                 :gap="metrics.gap"
                 :radius="metrics.radius"
@@ -2004,7 +2109,6 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
                 :name-color="iconConfig.nameColor"
                 @open="openChild"
                 @menu="openEntryMenu"
-                @resize-edge="startEdgeResize"
               />
             </ul>
           </div>
@@ -2110,8 +2214,12 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
     :catalog="catalog"
     :pending-share="componentShare"
     :editing-entry="componentEditing"
+    :detail-entry="componentDetail"
     @share-consumed="emit('shareConsumed')"
     :grid="{ size: layoutMetrics.cell, x: layoutMetrics.gap, y: layoutMetrics.rowGap, column: layoutMetrics.columns }"
+    :placement-columns="gridFor(activeGroup).columns"
+    :legacy-columns="metrics.columns"
+    :canvas-top="canvasTop"
     :service="service"
     @change="acceptSnapshot"
     @close="closeComponents"

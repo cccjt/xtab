@@ -81,7 +81,7 @@ export function scriptMetadata(value){
   if(!['name','description','version','author','require','category','size','run-at'].includes(key))continue;
   if(fields.has(key))throw Error('头部字段重复：@'+key);fields.set(key,current);
  }
- if(!fields.get('name')||!fields.get('description'))throw Error('头部必须填写 @name 和 @description');
+ if(!fields.has('name')||!fields.has('description'))throw Error('头部必须填写 @name 和 @description');
  if(fields.has('require')&&fields.get('require')!=='vue3')throw Error('@require 支持 vue3');
  if(fields.has('run-at')&&!PAGE_RUN_AT[fields.get('run-at')])throw Error('@run-at 仅支持 document-start、document-end 或 document-idle');
  if(fields.has('category')&&!SCRIPT_CATEGORIES.includes(fields.get('category')))throw Error('@category 请选择效率、生活、资讯、工具、开发或娱乐');

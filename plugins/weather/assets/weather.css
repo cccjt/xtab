@@ -161,3 +161,24 @@
 .wx-title-row .wx-notice{margin:0;font-size:12px;font-weight:400;line-height:20px;color:#9aa3b2}
 
 .weather-sunny_d{background-image:linear-gradient(35deg,#154280 30%,#335693,#a8b3d2)}.weather-sunny_n{background-image:linear-gradient(45deg,#000012 20%,#29334e)}.weather-cloudy_d{background-image:linear-gradient(35deg,#054989 30%,#72ade0)}.weather-cloudy_d:before{content:"";position:absolute;background-image:url(assets/cloud.webp);width:100%;height:100%;right:0;top:0;opacity:.6;background-repeat:no-repeat;background-position:right top}.weather-cloudy_n{background-image:linear-gradient(35deg,#191a2e 30%,#4c5f7f)}.weather-yin_d{background-image:linear-gradient(35deg,#354564 30%,#4c5f7f,#8b9bb8)}.weather-yin_n{background-image:linear-gradient(45deg,#211e22 20%,#383a3e)}.weather-haze_d{background-image:linear-gradient(45deg,#8d8882 20%,#bbb7af)}.weather-haze_n{background-image:linear-gradient(45deg,#1b1712 20%,#5b4c49)}.weather-foggy_d{background-image:linear-gradient(45deg,#789fb8 20%,#6386a3)}.weather-foggy_n{background-image:linear-gradient(45deg,#6c7682 20%,#535d69)}.weather-rain_d{background-image:url(assets/rain_d.webp)}.weather-rain_n{background-image:url(assets/rain_d.webp)}.weather-snow_d{background-image:url(assets/snow_d.webp)}.weather-snow_n{background-image:url(assets/snow_n.webp)}.weather-thunder_d{background-image:url(assets/thunder_d.webp)}.weather-thunder_n{background-image:url(assets/thunder_n.webp)}.weather-other{background-image:var(--weather-other)}.weather-icon:before{background-position:top center;background-size:120px}
+
+/* 压紧详情各区块间距，让 920×600 弹窗完整展示且不出现纵向滚动条。 */
+.wx-detail{padding:16px 20px 14px}
+.wx-header{margin-bottom:8px}
+.wx-heading h2{line-height:20px}
+.wx-heading p{line-height:14px}
+.wx-hero{padding:2px 4px 8px}
+.wx-hero-temp{font-size:60px}
+.wx-hero-meta{gap:5px;padding-top:4px}
+.wx-hero-cond img{width:18px;height:18px}
+.wx-hero-note{margin-top:8px;line-height:16px}
+.wx-hero-stats{margin-top:8px}
+.wx-hourly{margin-top:8px;padding:10px 16px}
+.wx-hourly .wx-hours{margin:6px 0 0}
+.wx-hourly .wx-hours>div{gap:4px}
+.wx-hourly .wx-hours img{width:20px;height:20px}
+.wx-week{margin-top:8px;padding:10px 16px}
+.wx-week .wx-section-title{margin-bottom:4px}
+.wx-week-col{gap:2px;padding:5px 4px}
+.wx-week-cond img{width:16px;height:16px}
+@media(max-width:760px){.wx-detail{padding:14px 12px 10px}.wx-hero-temp{font-size:48px}}

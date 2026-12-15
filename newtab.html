@@ -11,6 +11,12 @@
       html {
         background: #9ca3af1f;
       }
+      /* 桌面是整屏固定布局，宿主文档不允许滚动，避免视频壁纸等行内内容把页面撑出白边。 */
+      html,
+      body {
+        height: 100%;
+        overflow: hidden;
+      }
       body {
         margin: 0;
       }

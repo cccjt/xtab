@@ -22,6 +22,7 @@ type Exposed = {
   menu: Ref<{ x: number; y: number } | null>
   sourceEditor: Ref<{ selectionStart: number; selectionEnd: number; focus: () => void; setSelectionRange: () => void } | null>
   sourceMode: Ref<boolean>
+  openDetail: () => Promise<void>
   addNote: () => Promise<void>
   updateTitle: (event: { target: { value: string } }) => void
   updateSource: (event: { target: { value: string } }) => void
@@ -55,6 +56,7 @@ async function notesPlugin(initial: Snapshot | null = null, readError = false) {
   const unmount = vi.fn()
   const loadLibrary = vi.fn(async () => {})
   const setSurfaces = vi.fn()
+  const openDetail = vi.fn(async () => {})
   vm.runInNewContext(source, {
     root: { clientWidth: 600, clientHeight: 400 },
     crypto: webcrypto,
@@ -94,7 +96,7 @@ async function notesPlugin(initial: Snapshot | null = null, readError = false) {
       dispose = callback
     },
     GM_onViewChange: () => vi.fn(),
-    GM_openDetail: vi.fn(async () => {}),
+    GM_openDetail: openDetail,
     GM_closeDetail: vi.fn(async () => {}),
     GM_setDetailFullscreen: vi.fn(async () => {}),
   })
@@ -110,8 +112,15 @@ async function notesPlugin(initial: Snapshot | null = null, readError = false) {
     unmount,
     loadLibrary,
     setSurfaces,
+    openDetail,
   }
 }
+
+it('备忘录详情弹窗宽高较原版各增加 10%', async () => {
+  const plugin = await notesPlugin()
+  await plugin.exposed.openDetail()
+  expect(plugin.openDetail).toHaveBeenCalledWith({ width: 1100, height: 662, header: false, radius: 20, frame: true })
+})
 
 it('备忘录启动时加载 ZIP 中的富文本编辑器', async () => {
   const plugin = await notesPlugin()

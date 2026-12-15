@@ -28,6 +28,10 @@ export interface PluginView {
   hasPackage: boolean
   /** 插件包大小（字节），仅用于展示。 */
   packageSize: number
+  /** 当前已发布的线上版本；有草稿或待审核快照时 version 可能比它新。 */
+  liveVersion: string
+  /** 已上传运行包的摘要，用于判断本机缓存是否需要刷新。 */
+  packageSha256: string
 }
 
 /** 插件保存入参；id 为空表示新建。 */
@@ -82,13 +86,17 @@ function normalize(value: unknown): PluginView {
   const status = (
     row.local === true ? 0 : [0, 1, 2, 3].includes(row.status as number) ? row.status : row.published === true ? 1 : 0
   ) as PluginView['status']
+  const version = text(row.version, 20) || '1.0.0'
+  const liveVersion = typeof row.liveVersion === 'string' && VERSION.test(row.liveVersion.trim()) ? row.liveVersion.trim() : version
+  const packageSha256 = typeof row.packageSha256 === 'string' && /^[a-f0-9]{64}$/.test(row.packageSha256) ? row.packageSha256 : ''
   return {
     id,
     name: text(row.name, 60, true),
     description: text(row.description, 500),
     category: text(row.category, 20) || '工具',
     author: text(row.author, 40) || '匿名作者',
-    version: text(row.version, 20) || '1.0.0',
+    version,
+    liveVersion,
     size: typeof row.size === 'string' && SIZE.test(row.size) ? row.size : '1x1',
     installs: Number.isFinite(Number(row.installs)) ? Math.max(0, Math.trunc(Number(row.installs))) : 0,
     rating: Number.isFinite(Number(row.rating)) ? Math.min(5, Math.max(0, Number(row.rating))) : 0,
@@ -101,6 +109,7 @@ function normalize(value: unknown): PluginView {
     openSource: row.openSource !== false,
     hasPackage: row.hasPackage === true || Number(row.packageSize) > 0,
     packageSize: Number.isFinite(Number(row.packageSize)) ? Math.max(0, Math.trunc(Number(row.packageSize))) : 0,
+    packageSha256,
     ...(sourceText === undefined ? {} : { source: sourceText }),
     ...(row.local === true ? { local: true } : {}),
   }
@@ -193,6 +202,8 @@ async function saveLocal(params: PluginInput, author: string): Promise<PluginVie
       category: '',
       author,
       version: params.version || '1.0.0',
+      liveVersion: params.version || '1.0.0',
+      packageSha256: '',
       size: '1x1',
       installs: 0,
       rating: 0,
@@ -214,6 +225,7 @@ async function saveLocal(params: PluginInput, author: string): Promise<PluginVie
       source: params.source,
       author: row?.author || author,
       version: params.version || base.version,
+      liveVersion: params.version || base.version,
       published: false,
       status: 0,
       reviewReason: '',
@@ -223,6 +235,7 @@ async function saveLocal(params: PluginInput, author: string): Promise<PluginVie
       openSource: params.openSource,
       hasPackage: row?.hasPackage === true,
       packageSize: row?.packageSize || 0,
+      packageSha256: row?.packageSha256 || '',
     }
     const merged = row ? list.map((item) => (item.id === row!.id ? next : item)) : [next, ...list]
     if (merged.length > DRAFT_LIMIT) throw Error('本机草稿最多保存 24 个，请先发布或清理旧草稿')
@@ -288,7 +301,8 @@ export async function pluginService(message: { params?: Record<string, unknown> 
     const id = text(params.id, 40, true)
     if (!KEY.test(id)) throw Error('插件标识无效')
     try {
-      return { plugin: normalize(await api<unknown>('/xtab/plugin/detail', undefined, undefined, { id })) }
+      // 带上登录令牌，作者自己的待审/未发布组件也能通过详情与云端更新检查识别。
+      return { plugin: normalize(await api<unknown>('/xtab/plugin/detail', token, undefined, { id })) }
     } catch (reason) {
       const local = (await drafts()).find((item) => item.id === id)
       if (local) return { plugin: local }
@@ -314,6 +328,8 @@ export async function pluginService(message: { params?: Record<string, unknown> 
     const publish = action === 'publish'
     const body = input(params)
     const author = current?.profile?.nickname?.slice(0, 40) || '我'
+    // 未提交审核的草稿只保存在本机；新建或编辑本机草稿都不访问云端。
+    if (!publish && (!body.id || body.id.startsWith('local-'))) return { plugin: await saveLocal(body, author) }
     if (!token) return { plugin: await saveLocal(body, author) }
     const local = body.id ? (await drafts()).find((item) => item.id === body.id) : undefined
     try {
@@ -380,10 +396,11 @@ export async function pluginService(message: { params?: Record<string, unknown> 
       return { plugin: value ? { ...value, openSource } : { id, openSource } }
     }
   }
-  // 删除组件：服务端成功后清理本机草稿与包；网络失败保留本地数据，业务错误原样提示。
+  // 删除组件：本机草稿只清理本地；服务端记录成功后同步清理草稿与包。
   if (action === 'delete') {
     const local = (await drafts()).find((item) => item.id === id)
-    if (!token) {
+    // local-* 草稿从未提交到服务端，已登录时也不能误走远端删除。
+    if (!token || (local && id.startsWith('local-'))) {
       if (!local) throw Error('组件不存在或已删除')
       await withStoreLock(async () => {
         await writeStore(

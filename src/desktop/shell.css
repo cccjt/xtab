@@ -462,8 +462,10 @@
   pointer-events: none;
 }
 
-.app-item.drag-placeholder {
-  pointer-events: none;
+/* 拖动占位必须整体穿透指针：组件沙箱的 surface/iframe 会重新开启命中，吞掉 pointermove 与 pointerup。 */
+.app-item.drag-placeholder,
+.app-item.drag-placeholder * {
+  pointer-events: none !important;
 }
 
 .app-item.drag-placeholder:before {
@@ -479,8 +481,13 @@
   opacity: 0 !important;
 }
 
+/* 拖动克隆同样整体穿透指针；否则全屏沙箱 iframe 会接走后续指针事件导致松手不落地。 */
+.app-item.drag-cloned,
+.app-item.drag-cloned * {
+  pointer-events: none !important;
+}
+
 .app-item.drag-cloned {
-  pointer-events: none;
   transition: none;
 }
 
@@ -588,24 +595,6 @@
   transition: 0.1s ease;
 }
 
-/* 固定层不参与分页位移或内容滚动；只让真实条目接收交互，空白仍可滚动和框选。 */
-.app-icon-grid.app-pinned-layer[data-xtab-grid] {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  overflow: hidden;
-}
-
-.app-pinned-layer .app-item {
-  pointer-events: auto;
-}
-
-.app-pinned-placeholder {
-  visibility: hidden;
-  pointer-events: none;
-}
-
 /* 两种布局共用全屏画布；时钟和搜索独立浮在上方，不占用拖动坐标。 */
 .app-main.is-canvas-layout .app-icon-grid-wrap[data-xtab-grid] {
   position: absolute;
@@ -625,11 +614,25 @@
   min-height: 100%;
 }
 
+/* 弹窗或浮层打开时桌面不响应滚轮，也不显示滚动条；滚轮只滚动弹层自身内容。 */
+.app-main.is-scroll-locked .icon-grid-scroll {
+  overflow-y: hidden;
+}
+
 /* 像素条目不参与 CSS 网格排布；拖动中禁用 iframe 命中，保证指针会话连续。 */
 .is-pixel-layout .app-grid > .app-item {
   touch-action: none !important;
 }
 .app-main.is-pixel-dragging iframe {
+  pointer-events: none;
+}
+
+/* 网格拖动期间所有组件 iframe 让出指针，松手落在卡片上时仍能被宿主捕获。 */
+.grid-dragging iframe {
+  pointer-events: none;
+}
+/* 改尺寸时组件 iframe 不接收指针，避免拖动经过卡片正文时丢失移动与松开事件。 */
+.app-main.is-entry-resizing iframe {
   pointer-events: none;
 }
 .app-item.is-pixel-dragging {
@@ -638,77 +641,7 @@
   cursor: grabbing;
 }
 
-/* 右键「修改尺寸」激活后的四边拖拽框：边框只在这条边上接收指针。 */
-.app-item.is-resize-target {
-  z-index: 6;
-}
-.app-item.is-resize-target > .app-item-icon {
-  box-shadow: 0 0 0 1px #1890ff inset;
-}
-.app-item-resize-edge {
-  position: absolute;
-  z-index: 5;
-  touch-action: none;
-}
-/* 热区保留 10px 便于拖拽，实际描边单独收细到 2px。 */
-.app-item-resize-edge::after {
-  content: '';
-  position: absolute;
-  pointer-events: none;
-  background: #1890ff;
-  box-shadow: 0 0 6px #1890ff99;
-}
-.app-item-resize-edge[data-edge='top'],
-.app-item-resize-edge[data-edge='bottom'] {
-  left: 0;
-  right: 0;
-  height: 10px;
-  cursor: ns-resize;
-}
-.app-item-resize-edge[data-edge='top']::after,
-.app-item-resize-edge[data-edge='bottom']::after {
-  left: 0;
-  right: 0;
-  height: 2px;
-}
-.app-item-resize-edge[data-edge='top'] {
-  top: 0;
-}
-.app-item-resize-edge[data-edge='top']::after {
-  top: 0;
-}
-.app-item-resize-edge[data-edge='bottom'] {
-  bottom: 0;
-}
-.app-item-resize-edge[data-edge='bottom']::after {
-  bottom: 0;
-}
-.app-item-resize-edge[data-edge='left'],
-.app-item-resize-edge[data-edge='right'] {
-  top: 0;
-  bottom: 0;
-  width: 10px;
-  cursor: ew-resize;
-}
-.app-item-resize-edge[data-edge='left']::after,
-.app-item-resize-edge[data-edge='right']::after {
-  top: 0;
-  bottom: 0;
-  width: 2px;
-}
-.app-item-resize-edge[data-edge='left'] {
-  left: 0;
-}
-.app-item-resize-edge[data-edge='left']::after {
-  left: 0;
-}
-.app-item-resize-edge[data-edge='right'] {
-  right: 0;
-}
-.app-item-resize-edge[data-edge='right']::after {
-  right: 0;
-}
-/* 拖动中按格跳变用短过渡衔接，避免整格跳动显得生硬；拖拽框同时加亮。 */
+/* 尺寸预览期间只保留尺寸过渡；边框与手柄统一由框选框承担。 */
 .app-item.is-resizing {
   z-index: 7;
   will-change: width, height, transform;
@@ -717,38 +650,8 @@
     height 0.1s ease-out,
     transform 0.1s ease-out !important;
 }
-.app-item.is-resizing > .app-item-icon {
-  box-shadow:
-    0 0 0 2px #4da3ff,
-    0 0 18px rgba(24, 144, 255, 0.75) !important;
-}
-.app-item.is-resizing > .app-item-resize-edge::after {
-  background: #4da3ff;
-  box-shadow: 0 0 10px rgba(77, 163, 255, 0.9);
-}
 .app-item.is-resizing .app-item-title {
   opacity: 0.6;
-}
-/* 拖动时在条目下方显示实时格数，不接收指针事件。 */
-.app-item-resize-badge {
-  position: absolute;
-  left: 50%;
-  bottom: -26px;
-  z-index: 8;
-  transform: translateX(-50%);
-  padding: 2px 8px;
-  border-radius: 10px;
-  background: #1890ffe6;
-  color: #fff;
-  font-size: 12px;
-  line-height: 18px;
-  white-space: nowrap;
-  pointer-events: none;
-  box-shadow: 0 4px 12px #0006;
-}
-.app-item.drag-dragging .app-item-resize-edge,
-.app-item.drag-cloned .app-item-resize-edge {
-  display: none;
 }
 
 .app-main.is-canvas-layout .app-header[data-xtab-header] {
@@ -796,6 +699,16 @@
   height: 100%;
   overflow: hidden;
   z-index: calc(var(--el-index-normal) - 1);
+}
+
+/* 首帧分组高度还没写入，此时定位必须瞬时完成，否则会看到分组从其它分组的位置飞过去。 */
+.app-icon-wrap.is-positioning .app-icon-item[data-xtab-grid] {
+  transition: none !important;
+}
+
+/* 循环切组前把离屏目标瞬时换到相邻槽位，这一帧关闭过渡避免横穿视口。 */
+.app-icon-wrap .app-icon-item.is-slot-snap[data-xtab-grid] {
+  transition: none !important;
 }
 
 .app-date-box[data-xtab-clock] {
@@ -853,66 +766,27 @@
   display: var(--time-sec);
 }
 
-/* 内置时钟/搜索框组件：卡片内直接渲染，隐藏标题、悬浮高光与拖动角。 */
-.app-item.is-native-widget > .app-item-icon {
+/* 旧快照的官方内置卡片：组件自身负责交互，隐藏旧标题、悬浮高光与拖动角。 */
+.app-item.is-legacy-official > .app-item-icon {
   overflow: visible;
   cursor: default;
   box-shadow: none;
   border-radius: 0;
 }
-.app-item.is-native-widget > .app-item-icon:hover,
-.app-item.is-native-widget > .app-item-icon:active {
+.app-item.is-legacy-official > .app-item-icon:hover,
+.app-item.is-legacy-official > .app-item-icon:active {
   box-shadow: none;
   transform: none;
 }
-.app-item.is-native-widget > .app-item-title {
+.app-item.is-legacy-official > .app-item-title {
   display: none;
 }
-/* 组件根节点保持可接收点击，避免被画布布局的仅文字点击规则穿透。 */
-.app-item.is-native-widget > .app-item-icon > .xtab-clock-widget,
-.app-item.is-native-widget > .app-item-icon > .xtab-search-widget {
-  pointer-events: auto;
+/* 框选组件后卡片进入可拖动状态：iframe 不再拦截指针，按住卡片即可移动。 */
+.app-item[data-xtab-selected='true'] .xtab-script-widget {
+  cursor: grab;
 }
-.xtab-clock-widget {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  container-type: size;
-}
-/* 字号跟随桌面时间设置，同时按卡片宽高收缩，单行高度和窄卡片都不会溢出。 */
-.xtab-clock-widget .app-time[data-xtab-clock] {
-  font-size: min(var(--time-size, 89px), 21cqw, 72cqh);
-  line-height: 1.02;
-}
-.xtab-clock-widget .app-date[data-xtab-clock] {
-  font-size: clamp(9px, 3.4cqw, 14px);
-  line-height: 1.6;
-  margin-top: 2px;
-}
-.xtab-search-widget {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  box-sizing: border-box;
-}
-/* 卡片内取消顶部搜索框的最大宽度与居中外边距，让搜索栏铺满组件。 */
-.app-item.is-native-widget > .app-item-icon > .xtab-search-widget {
-  max-width: none;
-  margin: 0;
-  padding: 0 4px;
-}
-.xtab-search-widget .se-form[data-xtab-search] {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.xtab-search-widget .se-dropdown[data-xtab-search] {
-  top: 100%;
-  padding: 0 4px;
-  box-sizing: border-box;
+.app-item[data-xtab-selected='true'] .xtab-script-widget iframe {
+  pointer-events: none;
 }
 
 .app-main[data-xtab-main] {
@@ -2851,7 +2725,7 @@
   cursor: default;
 }
 
-/* 菜单分组线：搜索框文本操作与打开方式之间的轻量分隔。 */
+/* 菜单分组线：区分不同操作分组。 */
 .d-contextmenu-divider {
   height: 1px;
   margin: 4px 8px;
@@ -3005,11 +2879,49 @@
   border-radius: calc(var(--icon-radius, 18px) + 3px);
   box-shadow: 0 0 0 2px #fff4;
 }
+/* 单选框选框四边只保留透明拖拽热区，不绘制额外边框，避免与选择框重叠。 */
+.xtab-selection-resize-edge {
+  position: absolute;
+  z-index: 1;
+  pointer-events: auto;
+  touch-action: none;
+}
+.xtab-selection-resize-edge[data-edge='top'],
+.xtab-selection-resize-edge[data-edge='bottom'] {
+  left: 0;
+  right: 0;
+  height: 10px;
+  cursor: ns-resize;
+}
+.xtab-selection-resize-edge[data-edge='top'] {
+  top: -5px;
+}
+.xtab-selection-resize-edge[data-edge='bottom'] {
+  bottom: -5px;
+}
+.xtab-selection-resize-edge[data-edge='left'],
+.xtab-selection-resize-edge[data-edge='right'] {
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  cursor: ew-resize;
+}
+.xtab-selection-resize-edge[data-edge='left'] {
+  left: -5px;
+}
+.xtab-selection-resize-edge[data-edge='right'] {
+  right: -5px;
+}
 
 .xtab-selecting,
 .xtab-selecting * {
   cursor: crosshair !important;
   user-select: none !important;
+}
+
+/* 框选手势经过或结束在组件卡片上时，全屏沙箱 iframe 会让出指针，保证松手能结束手势。 */
+.xtab-selecting iframe {
+  pointer-events: none;
 }
 
 /* 框选整组拖动：位移变量让所有已选项跟随指针，仍保留选中轮廓与组件命中隔离。 */
@@ -3184,12 +3096,11 @@
   clip-path: inset(0 round var(--icon-radius));
 }
 
-/* 悬停阴影在深色图标与深色壁纸上几乎不可见：略加深并下移，另叠一圈极淡亮边，保证每个图标都有可感知的悬停反馈。
+/* 悬停阴影在深色图标与深色壁纸上几乎不可见：加深并下移，保证每个图标都有可感知的悬停反馈。
+   不再叠一圈 1px 淡亮边：组件卡片会显示成多出一圈半透明边框。
    不加 !important，让原生组件专用规则与脚本 GM_getCard() 的内联样式正常覆盖。 */
 .app-item .app-item-icon:hover {
-  box-shadow:
-    0 4px 16px #0000005e,
-    0 0 0 1px #ffffff33;
+  box-shadow: 0 4px 16px #0000005e;
 }
 
 .d-icon[data-xtab-glyph] {

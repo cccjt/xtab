@@ -214,7 +214,6 @@ export function readScriptMeta(
 ): ScriptMeta {
   const metadata = scriptMetadata(source)
   const name = cleanText(overrides.name, 60) || cleanText(metadata.name, 60)
-  if (!name) throw Error('组件名称不能为空，请在 UserScript 头部写入 @name')
   const description = cleanText(overrides.description, 500) || cleanText(metadata.description, 500) || name
   const category = cleanText(overrides.category, 20) || cleanText(metadata.category, 20) || '工具'
   const size = normalizeSize(overrides.size || metadata.size || '2x2', '2x2', 2).label

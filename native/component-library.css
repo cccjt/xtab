@@ -1,6 +1,7 @@
 /* 沙箱外壳保持透明，避免深色组件在圆角裁切边缘透出白底；背景由脚本内容负责。 */
 .xtab-script-widget{width:100%;height:100%;position:relative;overflow:hidden;background:transparent;border-radius:inherit;display:flex;flex-direction:column}
 .xtab-script-widget iframe{width:100%;flex:1;min-height:0;border:0;background:transparent}
+/* 详情弹窗使用独立实例，卡片 iframe 不再参与详情。 */
 .xtab-script-toolbar{height:24px;flex-shrink:0;display:flex;align-items:center;gap:8px;background:#f5f7fa;color:#50617a;padding:0 8px;font-size:10px;display:none!important}
 .xtab-script-toolbar>span{margin-right:auto;font-weight:bold}
 .xtab-script-toolbar button{font:inherit;color:inherit;border:0;background:none;padding:2px;cursor:pointer}
@@ -23,7 +24,11 @@
 .xtab-ext-lock-action{margin-top:2px;height:22px;padding:0 10px;border:1px solid rgba(24,144,255,.14);border-radius:7px;background:#edf5ff;color:#1476e0;font-size:10px}
 .xtab-ext-lock-action:hover{background:#dcefff}
 .dark .xtab-ext-lock-action{border-color:#2b5a86;background:#17304b;color:#8cc3ff}
-/* 卡片和详情使用同一 dialog 与 iframe，进入浏览器顶层后仅改变布局。 */
+/* 下拉用普通 popover 保留沙箱焦点，详情继续复用原 dialog 与 iframe。 */
+.xtab-script-popover{display:block;position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:inherit;background:transparent;color:inherit;pointer-events:none}
+.xtab-script-popover:popover-open{position:fixed;width:100vw;height:100vh}
+.xtab-script-popover::backdrop{background:transparent;pointer-events:none}
+.xtab-script-popover>.xtab-script-surface{pointer-events:auto}
 .xtab-script-surface{box-sizing:border-box;position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:inherit;overflow:hidden;background:transparent;color:inherit}
 .xtab-script-surface[open]{display:flex;flex-direction:column}
 .xtab-script-surface>iframe{display:block;width:100%;height:0;flex:1 1 0;min-width:0;min-height:0;border:0}
@@ -34,6 +39,13 @@
 .xtab-script-detail-header button{flex:none;width:32px;height:32px;border:0;border-radius:8px;background:#8882;color:inherit;font-size:24px;line-height:1;cursor:pointer}
 .xtab-script-detail-header button:focus-visible{outline:2px solid var(--primary-color,#1890ff);outline-offset:2px}
 .xtab-script-surface.is-detail>.xtab-script-error{inset:49px 0 0}
+/* 详情实例首帧前的轻量占位：只覆盖内容区，标题栏的关闭按钮始终可用。 */
+.xtab-script-detail-body{position:relative;flex:1 1 0;min-height:0;display:flex;flex-direction:column}
+.xtab-script-detail-body>iframe{display:block;width:100%;height:0;flex:1 1 0;min-width:0;min-height:0;border:0}
+.xtab-script-detail-loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:10px;background:var(--d-bg,#fff);color:#50617a;font-size:13px}
+.xtab-script-detail-loading::before{content:'';width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:xtab-script-spin .8s linear infinite}
+@keyframes xtab-script-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.xtab-script-detail-loading::before{animation:none}}
 .xtab-script-detail-actions{display:flex;align-items:center;gap:4px;flex:none}
 .xtab-script-detail-actions button{display:grid;place-items:center}
 .xtab-script-surface.is-detail.is-fullscreen{width:100vw;height:100dvh;max-width:none;max-height:none;border-radius:0}

@@ -17,7 +17,7 @@ import { api, ApiError, sendSms, login, avatarOf, type Session, type Profile } f
 import { browserSessionEnabled, connectBrowserSession, endBrowserSession } from './browser-session'
 import { decideSync, type LocalDocument, type Remote } from './sync'
 import { syncNotes, withoutNotes, noteRows, markChanges, stable, desktopChanged, layoutFingerprint } from './notes-sync'
-import { migrateNativeWidgets } from './desktop/native-widgets'
+import { migrateOfficialWidgets } from './desktop/official-widgets'
 export interface ViewState {
   key: string
   document: LocalDocument
@@ -130,7 +130,7 @@ async function context(migrate = true): Promise<ViewState & { session?: Session 
     await writeStore(LOCAL_KEY, document)
   } else {
     // 老快照升级时一次性补入时钟/搜索组件；不改版本也不标脏，避免与其他标签页顶版本。
-    if (migrateNativeWidgets(document.snapshot)) changed = true
+    if (migrateOfficialWidgets(document.snapshot)) changed = true
     if (adopted || changed) await writeStore(LOCAL_KEY, document)
   }
   if (adopted) await removeStore(key)
@@ -300,8 +300,8 @@ async function applyInit(ctx: ViewState & { session?: Session }, config: InitCon
   // 单一本机配置仍标记为未初始化时才应用默认值；真实编辑会先清除 seed。
   if (ctx.document.seed) {
     ctx.document.snapshot = validateDesktop(normalized.desktop)
-    // 服务端默认桌面同样补入原生组件；标记参与布局指纹，避免首次同步误判编辑。
-    migrateNativeWidgets(ctx.document.snapshot)
+    // 服务端默认桌面同样补入官方开源内置组件；标记参与布局指纹，避免首次同步误判编辑。
+    migrateOfficialWidgets(ctx.document.snapshot)
     ctx.document.version++
     ctx.document.dirty = false
     // 默认配置替换骨架后同步更新本地基线，不能把初始化本身当作编辑。
@@ -378,8 +378,8 @@ async function synchronize(
       candidate.notes = d.snapshot.notes
       delete candidate.storage['db:notes']
       const next = validateDesktop(candidate)
-      // 云端旧快照可能没有原生组件，拉取后本地补一次，各端表现一致。
-      migrateNativeWidgets(next)
+      // 云端旧快照可能没有官方开源内置组件，拉取后本地补一次，各端表现一致。
+      migrateOfficialWidgets(next)
       d.backup = validateDesktop(d.snapshot)
       d.snapshot = next
       delete d.seed
@@ -525,7 +525,7 @@ async function handle(m: Message): Promise<ViewState> {
   // 未确认编辑只恢复到未变化的基线；发生冲突则静默保留副本，当前桌面继续使用和保存。
   if (m.type === 'recover') {
     const next = validateDesktop(m.desktop)
-    migrateNativeWidgets(next)
+    migrateOfficialWidgets(next)
     // 旧版可能把初始化标记记为未确认编辑；没有实际修改时接受当前配置，不恢复旧骨架。
     if (m.baseline && !desktopChanged(validateDesktop(m.baseline), next)) return view(ctx)
     if (JSON.stringify(next) === JSON.stringify(ctx.document.snapshot)) return view(ctx)
@@ -551,8 +551,8 @@ async function handle(m: Message): Promise<ViewState> {
   if (m.type === 'save' || m.type === 'import') {
     if (m.key !== ctx.key || m.version !== ctx.document.version) throw Error('桌面已在另一标签页更新，已保留你的编辑，请刷新后重试')
     const next = validateDesktop(m.desktop)
-    // 旧备份导入、恢复默认或早期快照保存时补入原生组件；已删除时标记会阻止加回。
-    migrateNativeWidgets(next)
+    // 旧备份导入、恢复默认或早期快照保存时补入官方开源内置组件；已删除时标记会阻止加回。
+    migrateOfficialWidgets(next)
     // 显式导入携带已汇入脚本独立本地数据的恢复副本，仍执行完整桌面校验。
     if (m.type === 'import') ctx.document.backup = validateDesktop(m.backup ?? ctx.document.snapshot)
     await markChanges(ctx.document, next)

@@ -3,9 +3,10 @@
  let started=false,disposed=false,run='',serial=0,view='card',route='',gestureUntil=0,previousFocus,layout={size:'2x2',theme:'light'};
  const layoutListeners=new Set();
  // 仅接收宿主提供的布局值，不向脚本暴露桌面 DOM 或用户配置。
- function readLayout(value){const next={size:/^[1-9]\d{0,2}x[1-9]\d{0,2}$/.test(value?.size)?value.size:'2x2',theme:value?.theme==='dark'?'dark':'light'};for(const [key,fields]of [['viewport',['width','height']],['cardBounds',['x','y','width','height']]])if(fields.every(field=>Number.isFinite(value?.[key]?.[field])))next[key]=Object.freeze(Object.fromEntries(fields.map(field=>[field,value[key][field]])));if(Number.isFinite(value?.cardRadius))next.cardRadius=Math.max(0,Math.min(200,value.cardRadius));if(value?.floating===true)next.floating=true;return next;}
- // 浮动便签与卡片使用同一文档，只有卡片根节点跟随桌面锚点定位。
- function applyLayout(){const node=document.getElementById('root');if(!node?.style)return;const bounds=layout.floating&&view==='card'?layout.cardBounds:null;Object.assign(node.style,bounds?{position:'absolute',left:bounds.x+'px',top:bounds.y+'px',width:bounds.width+'px',height:bounds.height+'px',borderRadius:(layout.cardRadius||0)+'px'}:{position:'',left:'',top:'',width:'100%',height:'100%',borderRadius:''});}
+ function readLayout(value){const next={size:/^[1-9]\d{0,2}x[1-9]\d{0,2}$/.test(value?.size)?value.size:'2x2',theme:value?.theme==='dark'?'dark':'light'};for(const [key,fields]of [['viewport',['width','height']],['cardBounds',['x','y','width','height']]])if(fields.every(field=>Number.isFinite(value?.[key]?.[field])))next[key]=Object.freeze(Object.fromEntries(fields.map(field=>[field,value[key][field]])));if(Number.isFinite(value?.cardRadius))next.cardRadius=Math.max(0,Math.min(200,value.cardRadius));if(value?.floating===true)next.floating=true;if(value?.stableViewport===true)next.stableViewport=true;return next;}
+ // 宿主稳定视口下始终按卡片锚点布局，浮层开关不改变根节点；旧宿主仍兼容 floating 协议。
+ let viewportStyle;
+ function applyLayout(){const node=document.getElementById('root');if(!node?.style)return;const stable=layout.stableViewport&&view==='card',bounds=(stable||layout.floating)&&view==='card'?layout.cardBounds:null;if(!viewportStyle){viewportStyle=document.createElement('style');document.head.append(viewportStyle);}viewportStyle.textContent=stable?'html,body{overflow:hidden!important}':'';Object.assign(node.style,bounds?{position:'absolute',left:bounds.x+'px',top:bounds.y+'px',width:bounds.width+'px',height:bounds.height+'px',borderRadius:(layout.cardRadius||0)+'px'}:{position:'',left:'',top:'',width:'100%',height:'100%',borderRadius:''});}
  const requests=new Map(),disposers=new Set(),viewListeners=new Set(),routeListeners=new Set(),storageListeners={local:new Set(),cloud:new Set()},polls=new Map(),loads=new Map(),libraries=new Map();
  // 卡片右键菜单的回调留在沙箱，宿主只保存显示字段并转发点击。
  const menuEntries=new Map(),menuHandlers=new Map();let menuSerial=0;
@@ -129,20 +130,31 @@
  }
  window.addEventListener('error',event=>report(event.error||event.message));
  window.addEventListener('unhandledrejection',event=>report(event.reason));
- document.addEventListener('contextmenu',event=>{if(event.defaultPrevented)return;event.preventDefault();send('context',{x:event.clientX,y:event.clientY});});
+ // 输入框保留浏览器原生右键菜单（复制/粘贴等），其它区域仍交给宿主显示组件菜单。
+ document.addEventListener('contextmenu',event=>{
+  if(event.defaultPrevented)return;
+  if(event.target?.closest?.('input,textarea,[contenteditable]:not([contenteditable="false"])'))return;
+  event.preventDefault();send('context',{x:event.clientX,y:event.clientY});
+ });
  for(const type of ['click','keydown'])document.addEventListener(type,event=>{if(event.isTrusted)gestureUntil=Date.now()+500;},true);
+ // 组件内任意按下都转发给宿主，外层右键菜单等浮层据此失去焦点即关闭。
+ document.addEventListener('pointerdown',event=>{if(event.isTrusted&&!disposed)send('pointerdown');},true);
  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!event.defaultPrevented&&view==='detail'&&!document.querySelector?.('dialog:modal')){event.preventDefault();send('escape');}});
  window.addEventListener('pagehide',dispose);
  // iframe 从 DOM 移除时部分浏览器只发送 unload，仍保证同步清理至多一次。
  window.addEventListener('unload',dispose);
  window.addEventListener('message',async event=>{
   if(event.source!==parent)return;const message=event.data;
+  // 宿主用 ping/pong 判断本文档是否仍是已启动的沙箱；重载后的新文档不回应，宿主据此重新初始化。
+  if(message?.type==='xtab-script:ping'){if(started&&!disposed)try{parent.postMessage({type:'xtab-script:pong',token:message.token},'*');}catch{}return;}
   if(started&&message?.run===run){
    if(message.type==='xtab-script:dispose'){dispose();return;}
    if(disposed)return;
    if(message.type==='xtab-script:serviceResult'){const task=requests.get(message.id);if(task){requests.delete(message.id);task.cleanup();message.error?task.reject(named(message.errorName||'Error',message.error)):task.resolve(message.value);}return;}
    if(message.type==='xtab-script:layout'){const next=readLayout(message.layout);if(JSON.stringify(next)!==JSON.stringify(layout)){layout=next;applyLayout();for(const callback of layoutListeners)invoke(callback,{...layout});}return;}
    if(message.type==='xtab-script:view'){if(view===message.view)return;if(message.view==='detail')previousFocus=document.activeElement;view=message.view;applyLayout();for(const callback of viewListeners)invoke(callback,view);if(view==='card')queueMicrotask(()=>previousFocus?.isConnected&&previousFocus.focus());return;}
+  // 宿主在浮层外点击后转来合成 pointerdown，组件原有的外部点击关闭逻辑即可收起下拉。
+  if(message.type==='xtab-script:outside'){document.dispatchEvent?.(new Event('pointerdown',{bubbles:true}));return;}
    if(message.type==='xtab-script:route'){const next=pageRoute(message.route);if(route===next)return;route=next;for(const callback of routeListeners)invoke(callback,route);return;}
    if(message.type==='xtab-script:storageChange'){for(const callback of storageListeners[message.kind]||[])invoke(callback,clone(message.event));return;}
    if(message.type==='xtab-script:menuClick'){const callback=menuHandlers.get(String(message.id));if(callback)invoke(callback);return;}
@@ -158,12 +170,12 @@
    }
   }
   if(started||message?.type!=='xtab-script:init')return;
-  started=true;run=message.run;view=message.view==='page'?'page':'card';route=pageRoute(message.route||'');if(message.debug)enableDebug();
+  started=true;run=message.run;view=message.view==='page'?'page':message.view==='detail'?'detail':'card';route=pageRoute(message.route||'');if(message.debug)enableDebug();
   try{
    const metadata=message.metadata||{};layout=readLayout(message.layout);applyLayout();
    if(metadata.vue)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='./vue.global.prod.js';script.onload=resolve;script.onerror=()=>reject(Error('内置 Vue 加载失败'));document.head.append(script);});
    if(disposed)return;
-   const info=Object.freeze({name:metadata.name,description:metadata.description,preview:!!message.preview,get size(){return layout.size;},get theme(){return layout.theme;},get viewport(){return layout.viewport;},get cardBounds(){return layout.cardBounds;},get view(){return view;},get route(){return route;},data:clone(message.initialData||{})});
+   const info=Object.freeze({name:metadata.name,description:metadata.description,preview:!!message.preview,get size(){return layout.size;},get theme(){return layout.theme;},get viewport(){return layout.viewport;},get cardBounds(){return layout.cardBounds;},get cardRadius(){return layout.cardRadius;},get view(){return view;},get route(){return route;},data:clone(message.initialData||{})});
    // 卡片外层样式句柄：沙箱没有同源权限，只提交视觉修改，由宿主作用于卡片外壳。
    const cardState={styles:new Map(),classes:new Set(),attributes:new Map()};
    // 与宿主共用同一份禁止列表：布局、层级和交互属性会覆盖桌面操作，必须拒绝。
@@ -241,7 +253,8 @@
     GM_onViewChange(callback){if(typeof callback!=='function')throw Error('监听必须是函数');viewListeners.add(callback);return ()=>viewListeners.delete(callback);},
     GM_onLayoutChange(callback){if(typeof callback!=='function')throw Error('监听必须是函数');if(disposed)throw abort();layoutListeners.add(callback);return ()=>layoutListeners.delete(callback);},
     GM_onDispose(callback){if(typeof callback!=='function')throw Error('清理回调必须是函数');if(disposed)throw abort();disposers.add(callback);return ()=>disposers.delete(callback);},
-    GM_openURL(url){if(Date.now()>gestureUntil)throw Error('请在点击或键盘事件中打开网页');const href=new URL(url);if(!['http:','https:'].includes(href.protocol))throw Error('只支持 HTTP/HTTPS');gestureUntil=0;send('open',href.href);},
+    // 打开网页：可选 options.newTab=false 在当前标签页打开，默认仍开新标签页。
+    GM_openURL(url,options){if(Date.now()>gestureUntil)throw Error('请在点击或键盘事件中打开网页');const href=new URL(url);if(!['http:','https:'].includes(href.protocol))throw Error('只支持 HTTP/HTTPS');gestureUntil=0;const newTab=!(options&&typeof options==='object'&&options.newTab===false);send('open',{url:href.href,newTab});},
    };
    if(metadata.vue)api.Vue=window.Vue;
    // 固定历史内置模板保留同步读取界面；数据仍走新的持久化通道，失败按组件错误报告。

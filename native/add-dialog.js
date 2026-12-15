@@ -266,24 +266,29 @@ export default {setup(){
  });
  const communityCount=computed(()=>storeItems.value.filter(item=>!item.builtin).length);
 
+ /** 单个桌面组件实例转换成商城/详情记录；非组件条目或缺少标识时返回 null。 */
+ const installedEntry=item=>{
+  const builtin=item.component==='xtabBuiltin'?item.config?.builtinTemplate||'':'';
+  // 未关联市场插件的自定义脚本也归入「我的插件」，用实例标识保证可单独卸载。
+  const key=builtin||(item.component==='xtabScript'?item.config?.pluginId||'script:'+item.id:'');
+  if(!key)return null;
+  const template=builtin?BUILTINS.find(entry=>entry.id===builtin):null;
+  let description=template?.description||item.description||'';
+  if(!builtin&&!description){
+   try{description=scriptMetadata(item.config.sourceScript).description;}catch{/* 保留桌面名称即可 */}
+  }
+  return {key,builtin:!!builtin,custom:!builtin&&!item.config?.pluginId,desktop:item,source:builtin?'':item.config?.sourceScript||'',openSource:builtin?true:item.config?.pluginOpenSource!==false,shared:item.config?.scriptShared===true,name:template?.name||item.name||'',description,size:item.size||template?.size||'1x1',version:builtin?'1.0.0':item.config?.pluginVersion||'1.0.0',count:1};
+ };
  // 桌面上的已添加实例：内置按模板、脚本按插件标识归并。
  const installedMap=computed(()=>{
   const map=new Map();
   const visit=items=>{for(const item of items||[]){
    if(!item)continue;
    if(item.type==='folder'){visit(item.children);continue;}
-   const builtin=item.component==='xtabBuiltin'?item.config?.builtinTemplate||'':'';
-   // 未关联市场插件的自定义脚本也归入「我的插件」，用实例标识保证可单独卸载。
-   const key=builtin||(item.component==='xtabScript'?item.config?.pluginId||'script:'+item.id:'');
-   if(!key)continue;
-   const existing=map.get(key);
+   const entry=installedEntry(item);if(!entry)continue;
+   const existing=map.get(entry.key);
    if(existing){existing.count++;continue;}
-   const template=builtin?BUILTINS.find(entry=>entry.id===builtin):null;
-   let description=template?.description||item.description||'';
-   if(!builtin&&!description){
-    try{description=scriptMetadata(item.config.sourceScript).description;}catch{/* 保留桌面名称即可 */}
-   }
-   map.set(key,{key,builtin:!!builtin,custom:!builtin&&!item.config?.pluginId,desktop:item,source:builtin?'':item.config?.sourceScript||'',name:template?.name||item.name||'脚本组件',description,size:item.size||template?.size||'1x1',version:builtin?'1.0.0':item.config?.pluginVersion||'1.0.0',count:1});
+   map.set(entry.key,entry);
   }};
   for(const group of groups.value||[])visit(group.children);
   return map;
@@ -420,7 +425,7 @@ export default {setup(){
  function openStore(){mode.value='store';error.value='';preview.value=null;spec.value={...spec.value,open:false};sortMenuOpen.value=false;}
  function openLibrary(){mode.value='library';error.value='';void loadMine();void loadPagePlugins();}
  function openUpload(){mode.value='upload';error.value='';upload.value=null;uploadPlugin.value=null;void loadMine();}
- function back(){if(busy.value)return;if(mode.value==='detail'){mode.value=detailFrom.value||'store';error.value='';return;}if(mode.value==='create'){stopDebug();document.body.style.overflow=bodyOverflow;}openStore();}
+ function back(){if(busy.value)return;if(mode.value==='detail'){if(detailFrom.value==='desktop'){dismiss();return;}mode.value=detailFrom.value||'store';error.value='';return;}if(mode.value==='create'){stopDebug();document.body.style.overflow=bodyOverflow;}openStore();}
 
  /** 打开详情；社区插件按需拉取源码，避免列表一次传输全部代码。 */
  async function openDetail(item,from){
@@ -435,6 +440,17 @@ export default {setup(){
    }
    catch(reason){error.value=reason?.message||'插件详情加载失败';}
   }
+ }
+
+ /** 桌面组件右键「属性」：用当前实例构造详情记录并校验闭源组件作者身份。 */
+ function openEntryProperties(item){
+  if(!item)return;
+  const descriptor=installedEntry(item)||{key:'script:'+item.id,builtin:item.component==='xtabBuiltin',custom:true,desktop:item,source:item.config?.sourceScript||'',openSource:item.config?.pluginOpenSource!==false,shared:item.config?.scriptShared===true,name:item.name||'',description:item.description||'',size:item.size||'1x1',version:item.config?.pluginVersion||'1.0.0',count:1};
+  const detail=libraryItem(descriptor);
+  detail.openSource=descriptor.openSource;detail.desktop=item;
+  const config=item.config||{},pluginId=config.pluginId||'';
+  if(config.pluginOpenSource===false&&config.scriptShared!==true&&pluginId&&!pluginId.startsWith('local-')&&!mine.value.some(plugin=>plugin.id===pluginId))void loadMine();
+  void openDetail(detail,'desktop');
  }
 
  /** 关闭和取消：调试已连接时只最小化，否则保留草稿但立即停止预览。 */
@@ -515,7 +531,6 @@ export default {setup(){
   let metadata;
   try{completeEditorHeader();metadata=scriptMetadata(source.value);}catch(reason){error.value=reason.message;return;}
   const name=(form.value.name||metadata.name).trim(),description=(form.value.description||metadata.description).trim();
-  if(!name){error.value='请填写插件名称';return;}
   const size=readSizeInput(form.value);
   if(!size){error.value='卡片尺寸请填写 1-9 之间的宽和高';return;}
   form.value.size=size;
@@ -554,7 +569,7 @@ export default {setup(){
   if(!plugin?.id||!/^[A-Za-z0-9_-]{1,64}$/.test(plugin.id))return;
   if(!pagePlugins.value.some(item=>item.id===plugin.id))return;
   if(!extensionOnly({...plugin,source:text})){void pageService({action:'uninstall',id:plugin.id}).then(()=>loadPagePlugins()).catch(()=>undefined);return;}
-  void pageService({action:'install',id:plugin.id,name:metadata?.name||plugin.name,version:plugin.version||'1.0.0',source:text}).then(()=>loadPagePlugins()).catch(()=>undefined);
+  void pageService({action:'install',id:plugin.id,name:metadata?.name??plugin.name,version:plugin.version||'1.0.0',source:text}).then(()=>loadPagePlugins()).catch(()=>undefined);
  }
 
  /** 本机草稿提交为账号插件后同步桌面关联，避免同一插件在列表中重复出现。 */
@@ -729,6 +744,7 @@ export default {setup(){
    stopDebug();const data=dialogIcon.data;dialogIcon.data=null;
    if(data?.mode==='icon'){mode.value='icon';editorItem.value=data.editIcon||null;}
    else if(data?.panel==='library'){openLibrary();}
+   else if(data?.detailEntry){openEntryProperties(data.detailEntry);}
    else if(data?.editCustom||data?.editScript){
     const item=data.editCustom||data.editScript;
     // 右键入口共用 editCustom；网址图标复用添加表单，脚本组件仍进入代码编辑器。
@@ -774,7 +790,7 @@ watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.valu
  function tileContent(item,size){
   if(item?.builtin)return h(BuiltinWidget,{data:rows.get(item.builtin),preview:true,class:'xtab-tile-widget'});
   const code=item?.source||item?.previewSource||'';
-  if(!code)return h('div',{class:'xtab-tile-placeholder'},[h('b',null,item?.name||'脚本组件'),h('small',null,item?.openSource===false?'闭源组件':'脚本组件')]);
+  if(!code)return h('div',{class:'xtab-tile-placeholder'},[h('b',null,item?.name||''),h('small',null,item?.openSource===false?'闭源组件':'脚本组件')]);
   const data={id:'market-'+item.id,name:item.name,description:item.description,type:'component',component:'xtabScript',config:{sourceScript:code,scriptEnabled:true,scriptStorage:{},scriptData:{},pluginId:item.id,pluginPackage:!!item.hasPackage,pluginOpenSource:item.openSource!==false}};
   return h(ScriptWidget,{data,preview:true,key:'market-'+item.id});
  }
@@ -875,8 +891,8 @@ watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.valu
  /** 我的插件条目转换成详情可用的记录；社区插件补上已拉取的源码。 */
  function libraryItem(entry){
   const known=storeItems.value.find(item=>item.id===entry.key);
-  if(known)return {...known,source:known.source||entry.source};
-  return {id:entry.key,name:entry.name,description:entry.description,category:'',author:'',version:entry.version,size:entry.size,installs:0,rating:0,published:!entry.custom,updatedAt:'',builtin:entry.builtin?entry.key:'',source:entry.source||'',openSource:entry.openSource!==false,hasPackage:entry.hasPackage===true,packageSize:entry.packageSize||0};
+  if(known)return {...known,source:known.source||entry.source,desktop:entry.desktop,shared:entry.shared};
+  return {id:entry.key,name:entry.name,description:entry.description,category:'',author:'',version:entry.version,size:entry.size,installs:0,rating:0,published:!entry.custom,updatedAt:'',builtin:entry.builtin?entry.key:'',source:entry.source||'',desktop:entry.desktop,shared:entry.shared,openSource:entry.openSource!==false,hasPackage:entry.hasPackage===true,packageSize:entry.packageSize||0};
  }
 
  /** 作者草稿直接进入编辑器；只有真实桌面脚本才走实例写回，避免修改虚拟对象。 */
@@ -885,6 +901,19 @@ watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.valu
   openCreate({name:item.name,description:item.description,category:item.category,size:item.size,openSource:item.openSource!==false,config:{sourceScript:item.source,pluginId:item.id,pluginVersion:item.version,saveAsDraft:true,pluginOpenSource:item.openSource!==false,pluginPackage:item.hasPackage===true}});
   editorItem.value=null;publishedInfo.value={...item};
  }
+
+ /** 详情页是否显示编辑：开源显示，闭源仅本机或本人作品可编辑，分享闭源不显示。 */
+ function detailEditable(item){
+  const desktop=item?.desktop;
+  if(!desktop||desktop.component!=='xtabScript'||!desktop.config?.sourceScript)return false;
+  const config=desktop.config||{};
+  if(config.pluginOpenSource!==false)return true;
+  if(config.scriptShared===true)return false;
+  const pluginId=config.pluginId||'';
+  if(!pluginId||pluginId.startsWith('local-'))return true;
+  return mine.value.some(plugin=>plugin.id===pluginId);
+ }
+ function editDetail(){const item=current.value;if(!item||!detailEditable(item))return;void editOwned(item);}
 
  function detailPage(){
   const item=current.value;
@@ -1077,6 +1106,8 @@ function sizeInputs(state,label='卡片尺寸'){
   else if(mode.value==='detail'){
    const item=current.value,desktop=item?.desktop,installed=!!item&&installedKeys.value.has(item.id);
    const next=[];
+   // 属性界面内的编辑入口：开源组件或本人闭源作品显示，其他闭源组件不显示。
+   if(detailEditable(item))next.push(h('button',{class:'xtab-store-ghost',type:'button',onClick:()=>editDetail()},[icon('edit',14),'编辑']));
    // 原生组件没有可分享的源码，只对自定义脚本提供链接；闭源只有市场安装链接。
    if(!item?.builtin&&(item?.openSource!==false||(item?.published&&!item?.local)))next.push(h('button',{class:'xtab-store-ghost',type:'button',onClick:()=>void openShare()},[icon('link',14),'分享组件']));
    if(installed&&desktop?.component==='xtabScript')next.push(h('button',{class:'xtab-store-ghost',type:'button',onClick:()=>openScriptPage(desktop)},'打开页面'));
@@ -1142,7 +1173,7 @@ function sizeInputs(state,label='卡片尺寸'){
 
  /** 右下角迷你窗：显示插件名与 AI 编辑状态，点击（或回车、空格）恢复完整编辑窗口。 */
  function miniDock(){
-  const name=(form.value.name||'').trim()||'未命名插件';
+  const name=(form.value.name||'').trim();
   return h('div',{class:'xtab-store-mini',role:'button',tabindex:0,'aria-label':'AI 正在编辑插件，点击恢复编辑窗口',onClick:restore,onKeydown:event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();restore();}}},[
    h('span',{class:'xtab-store-mini-icon','aria-hidden':'true'},[icon('edit',16)]),
    h('div',{class:'xtab-store-mini-info'},[h('strong',null,name),h('small',null,'AI 正在编辑插件'),h('span',null,'点击恢复编辑窗口')]),
