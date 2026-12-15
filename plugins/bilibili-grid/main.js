@@ -476,20 +476,22 @@
     dialog.show()
     close.focus()
   }
-  // 捕获动态加载的卡片点击；保留作者链接、操作按钮和 Ctrl/中键等原生行为。
+  // 仅封面打开播放窗；白色信息区不播放，保留作者链接、操作按钮和 Ctrl/中键原生行为。
   function onCardClick(event) {
     if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
     const target = event.target
     if (!target?.closest || target.closest('button,input,textarea,select,[role="button"]')) return
     const card = target.closest('.feed-card,.bili-feed-card,.floor-single-card,.load-more-anchor')
     if (!card?.closest('.recommended-container_floor-aside')) return
-    const anchor = target.closest('a[href]') || card.querySelector('a[href*="/video/"],a[href*="/bangumi/play/"]')
+    const cover = target.closest('.bili-video-card__image--link,.bili-video-card__image,.cover-container')
+    const anchor = target.closest('a[href]') || cover?.querySelector('a[href*="/video/"],a[href*="/bangumi/play/"]')
     if (!anchor) return
     const url = new URL(anchor.href, location.href)
     if (url.protocol !== 'https:' || url.hostname !== 'www.bilibili.com' || !/^\/(video|bangumi\/play)\//.test(url.pathname)) return
     event.preventDefault()
     event.stopImmediatePropagation()
-    openPlayback(url.href, anchor)
+    // 标题本身也是原生视频链接，需同时阻止跳转，避免在新标签页播放。
+    if (cover) openPlayback(url.href, anchor)
   }
   document.addEventListener('click', onCardClick, true)
   let unregister
