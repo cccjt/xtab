@@ -39,6 +39,7 @@ export function createDefaultDeps(options: {
   mode: 'extension' | 'web'
   browser: AiBrowserInfo
   screenshot?: AiCommandDeps['screenshot']
+  browserTools?: AiCommandDeps['browserTools']
 }): AiCommandDeps {
   return {
     mode: options.mode,
@@ -46,5 +47,6 @@ export function createDefaultDeps(options: {
     desktop: desktopPort,
     plugin: pluginPort,
     screenshot: options.screenshot,
+    browserTools: options.browserTools,
   }
 }

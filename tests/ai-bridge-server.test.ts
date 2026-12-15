@@ -105,6 +105,33 @@ it('桥接服务支持配对、WebSocket 命令、多浏览器与 HTTP 退回', 
     const result = await waitForEvent(base, admin, (event) => event.type === 'result' && event.commandSeq === command.seq)
     expect(result).toMatchObject({ ok: true, value: { ok: 1 }, browserId: 'b1' })
 
+    // 新工具必须真正通过服务端白名单和 WebSocket 到达浏览器。
+    for (const method of [
+      'browser.capabilities',
+      'browser.call',
+      'browser.subscribe',
+      'browser.unsubscribe',
+      'browser.events',
+      'debugger.attach',
+      'debugger.command',
+      'debugger.detach',
+      'page.evaluate',
+      'page.dom',
+      'page.screenshot',
+    ]) {
+      const received = nextMessage(ws1.socket, (data) => data.type === 'commands')
+      const response = await fetch(base + '/command', {
+        method: 'POST',
+        headers: admin,
+        body: JSON.stringify({ browserId: 'b1', method, params: { tabId: 7 } }),
+      })
+      expect(response.status).toBe(202)
+      const queued = await response.json()
+      expect((await received).commands.some((item: any) => item.id === queued.id && item.method === method)).toBe(true)
+      ws1.socket.send(JSON.stringify({ type: 'result', id: queued.id, commandSeq: queued.seq, ok: true, value: { method } }))
+      expect(await waitForEvent(base, admin, (event) => event.commandSeq === queued.seq)).toMatchObject({ value: { method } })
+    }
+
     const second = await pair('b2', 'Edge')
     const ws2 = openSocket('ws://127.0.0.1:' + app.port + '/xtab-ai/socket')
     sockets.push(ws2.socket)

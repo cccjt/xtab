@@ -100,7 +100,10 @@ function openSettingsPage() {
         <h2>允许 AI 连接 xTab？</h2>
         <span class="ai-bridge-badge">首次配对</span>
       </header>
-      <p>本机 AI 桥接服务请求连接。允许后，AI 可以读取桌面结构、创建或修改组件并添加到桌面；提交审核和删除前仍会先在对话里问你。</p>
+      <p
+        >本机 AI 桥接服务请求连接。允许后，AI 可以管理组件和标签页、读写网页 DOM 与存储、访问 Cookie、截图、运行脚本，并通过浏览器 API
+        调试日志和网络请求。提交审核和删除组件前仍会先在对话里问你。</p
+      >
       <dl class="ai-bridge-facts">
         <div
           ><dt>桥接</dt><dd>{{ state?.bridge?.name || 'xTab AI Bridge' }}</dd></div
@@ -137,6 +140,7 @@ function openSettingsPage() {
       <ul class="ai-bridge-list">
         <li>连接只走本机 127.0.0.1，不经过 xTab 云端。</li>
         <li>首次连接会在桌面弹出配对确认。</li>
+        <li>扩展版支持网页、爬虫脚本和浏览器 API 调试；关闭连接后自动解除调试。</li>
         <li>AI 提交审核、删除或移除组件前，必须先问你。</li>
       </ul>
       <footer>

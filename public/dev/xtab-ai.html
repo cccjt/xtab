@@ -257,7 +257,47 @@ Content-Type: application/json</code></pre>
     <li>返回 <code>dataUrl</code>（PNG）和宽高。AI 可以保存成文件发给用户看，不要上传到外部服务。</li>
   </ul>
 
-  <h2>6. 推荐工作流</h2>
+  <h2>6. 浏览器 API、网页与爬虫调试</h2>
+  <p>扩展版配对后可使用下列工具，不需要逐条操作再次配对。先调用 <code>browser.capabilities</code> 获取当前浏览器实际提供的方法、事件、权限和调试目标；不可用的 API 会返回明确错误。更新扩展后也要更新本文件旁的 <code>xtab-ai.mjs</code>（桥接版本 1.1.0 或更新），旧服务会拒绝新命令。</p>
+  <pre><code>{ "method": "browser.capabilities" }
+{ "method": "browser.call", "params": { "api": "tabs.query", "args": [{}] } }</code></pre>
+  <p>后续命令的 <code>tabId</code> 使用上一步返回的目标标签页 ID；存在多个已连接浏览器时仍须传外层 <code>browserId</code>。<code>browser.call</code> 使用相对 <code>chrome</code> 的方法路径，支持同步和 Promise API。仅支持回调的 API 加 <code>callback:true</code>，错误会读取 <code>runtime.lastError</code>；不会自动重试，以免重复写入。</p>
+  <pre><code>{ "method": "browser.call", "params": { "api": "tabs.create", "args": [{ "url": "https://example.com" }] } }
+{ "method": "browser.call", "params": { "api": "tabs.reload", "args": [7] } }
+{ "method": "browser.call", "params": { "api": "cookies.getAll", "args": [{ "url": "https://example.com" }] } }
+{ "method": "browser.call", "params": { "api": "storage.local.get", "args": [["crawlerState"]] } }
+{ "method": "browser.call", "params": { "api": "storage.local.set", "args": [{ "crawlerState": { "page": 2 } }] } }
+{ "method": "browser.call", "params": { "api": "downloads.download", "args": [{ "url": "https://example.com/report.csv", "filename": "report.csv" }] } }</code></pre>
+  <h3>页面执行、DOM 和截图</h3>
+  <p>下列页面命令会自动 attach 并启用 Runtime、Log、Network 事件。执行返回原始 CDP <code>result</code>，页面异常使命令失败。表达式可返回 Promise，默认等待完成；返回 DOM 节点等对象时使用 <code>returnByValue:false</code> 获取句柄，再调用 <code>Runtime.getProperties</code>，使用后调用 <code>Runtime.releaseObject</code>。原始 DOM 和 CDP 操作均可通过 <code>debugger.command</code> 调用。</p>
+  <pre><code>{ "method": "page.evaluate", "params": { "tabId": 7, "expression": "JSON.stringify(Array.from(document.querySelectorAll('a'), a =&gt; ({text:a.textContent,href:a.href})))" } }
+{ "method": "page.dom", "params": { "tabId": 7, "depth": 3, "pierce": true } }
+{ "method": "page.evaluate", "params": { "tabId": 7, "expression": "document.querySelector('h1').textContent = '调试页面'" } }
+{ "method": "page.screenshot", "params": { "tabId": 7, "fullPage": true } }</code></pre>
+  <p><code>page.screenshot</code> 返回 PNG <code>dataUrl</code>，不要求切换标签页。省略 <code>fullPage</code> 截取视口。超大页面应使用 <code>Page.captureScreenshot</code> 的 <code>clip</code> 分块截图或 JPEG 压缩参数。原有 <code>screenshot</code> 仍用于 xTab 指定组件截图。</p>
+  <h3>缓存与网页存储</h3>
+  <p>网页 localStorage、sessionStorage、IndexedDB 和 Cache Storage 可在目标页面通过 <code>page.evaluate</code> 使用原生 JavaScript 操作，遵循该执行上下文的来源。扩展存储用 <code>browser.call</code> 的 <code>storage.local/session/sync</code>。清理指定来源的浏览数据可用 <code>browsingData.remove</code>，HTTP 缓存调试可用 CDP Network 域。</p>
+  <pre><code>{ "method": "page.evaluate", "params": { "tabId": 7, "expression": "localStorage.setItem('crawler:page','2'); localStorage.getItem('crawler:page')" } }
+{ "method": "page.evaluate", "params": { "tabId": 7, "expression": "caches.keys()" } }
+{ "method": "page.evaluate", "params": { "tabId": 7, "expression": "caches.open('crawler-debug').then(async c =&gt; { await c.put('/crawler-result', new Response('test')); return (await c.match('/crawler-result')).text(); })" } }
+{ "method": "page.evaluate", "params": { "tabId": 7, "expression": "indexedDB.databases()" } }
+{ "method": "debugger.command", "params": { "tabId": 7, "method": "Network.setCacheDisabled", "params": { "cacheDisabled": true } } }</code></pre>
+  <h3>控制台、异常、网络请求与浏览器事件</h3>
+  <pre><code>{ "method": "debugger.attach", "params": { "tabId": 7 } }
+{ "method": "browser.events", "params": { "after": 0, "limit": 100 } }
+{ "method": "debugger.command", "params": { "tabId": 7, "method": "Network.getResponseBody", "params": { "requestId": "从 Network.responseReceived 获取" } } }
+{ "method": "browser.subscribe", "params": { "event": "webNavigation.onCompleted" } }
+{ "method": "browser.subscribe", "params": { "event": "webRequest.onBeforeRequest", "args": [{ "urls": ["https://example.com/*"] }, ["requestBody"]] } }
+{ "method": "browser.unsubscribe", "params": { "id": "订阅返回的 id" } }
+{ "method": "debugger.detach", "params": { "tabId": 7 } }</code></pre>
+  <p>浏览器事件存放在扩展侧，通过 <code>browser.events</code> 命令返回，与 HTTP <code>/events</code> 的命令结果游标分开。将返回的 <code>cursor</code> 作为下一次 <code>after</code>。调试事件含 <code>source</code>、<code>method</code>、<code>params</code>；包括 console、异常及网络活动。最多保留 512 条/4 MB，单条大事件带 <code>truncated:true</code>，过旧游标带 <code>dropped:true</code>。后台重建后旧游标可能返回 <code>reset:true</code>，此时从返回的新游标继续。历史控制台日志不保证可恢复；需在复现前 attach。</p>
+  <p>同进程 iframe 可从 Runtime 执行上下文事件找到 <code>contextId</code>，传给 <code>page.evaluate</code>。跨进程 iframe/worker 可通过 <code>Target.setAutoAttach</code> 建立子会话，再使用 <code>target:{tabId:7,sessionId:"..."}</code> 调用 <code>debugger.command</code>，并在子会话开启需要的域。浏览器版本决定子会话支持情况。</p>
+  <p>默认超时 30 秒，可传 <code>timeoutMs</code>（1000–120000）；超时仅停止等待，不代表撤销已执行操作。结果上限 6 MB，超限会报错，需要缩小查询或分页。关闭、撤销配对或连接中断会解除本连接的调试、取消旧排队命令并移除事件监听，已执行的修改不会回滚。</p>
+  <p>上述工具超时位于 <code>params.timeoutMs</code>；HTTP 请求体外层的 <code>timeoutMs</code> 独立控制桥接等待时间（默认 30000，上限 120000）。长任务应同时设置，并给传输预留时间，例如外层 <code>timeoutMs:120000</code>、内层 <code>params.timeoutMs:110000</code>。</p>
+  <p>浏览器开发命令可并发执行，因此脚本暂停时仍可读取事件和发送 <code>Fetch.continueRequest</code> / <code>Debugger.resume</code>；有依赖的操作须等待前一条 <code>result</code> 成功后再提交。网络请求体中的 ArrayBuffer/TypedArray 返回 <code>{type:"binary",encoding:"base64",data:"...",byteLength:123}</code>，可按 base64 还原字节。</p>
+  <p>浏览器仍会限制内部页面、企业策略、用户手势、文件访问和未授予权限；调试时 Chromium 会显示自己的调试提示条。JSON 不能直接传递函数，<code>scripting.executeScript</code> 可传扩展文件，动态源码请用 <code>page.evaluate</code>；需返回同步值的阻断事件不能通过事件订阅实现，可用 CDP Fetch 域调试请求。Firefox 支持其实际提供的浏览器 API，不支持 Chromium debugger；网页版不提供这些扩展能力。</p>
+
+  <h2>7. 推荐工作流</h2>
   <ol>
     <li><code>GET /browsers</code> 选择目标浏览器。</li>
     <li><code>desktop.groups</code> 选择分组；需要精确位置时再看 <code>desktop.list</code>。</li>

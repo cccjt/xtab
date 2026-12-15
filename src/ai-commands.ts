@@ -1,4 +1,5 @@
 import type { AiBrowserInfo } from './ai-protocol'
+import { AI_BROWSER_COMMANDS, type AiBrowserTools } from './ai-browser'
 import type { AiDesktopItem, AiDesktopSnapshot } from './ai-desktop'
 import {
   cloneDesktop,
@@ -34,6 +35,7 @@ export interface AiCommandDeps {
   desktop: AiDesktopPort
   plugin: AiPluginPort
   screenshot?: (params: { itemId?: string; groupId?: string }) => Promise<unknown>
+  browserTools?: AiBrowserTools
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -147,6 +149,13 @@ function scriptPluginPayload(meta: ReturnType<typeof readScriptMeta>, source: st
 
 /** 所有 AI 命令的唯一入口；返回 JSON 可序列化结果。 */
 export async function handleAiCommand(deps: AiCommandDeps, method: string, params: Record<string, unknown> = {}): Promise<any> {
+  if ((AI_BROWSER_COMMANDS as readonly string[]).includes(method)) {
+    if (!deps.browserTools) {
+      if (method === 'browser.capabilities') return { mode: deps.mode, debugger: false, methods: [], events: [], commands: [] }
+      throw Error('浏览器开发工具需要使用 xTab 扩展，网页版不支持')
+    }
+    return deps.browserTools.execute(method, params)
+  }
   if (method === 'status') {
     const current = await deps.desktop.load()
     const groups = current.snapshot.navConfig || []
@@ -480,6 +489,7 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
 }
 
 export const AI_COMMANDS = new Set([
+  ...AI_BROWSER_COMMANDS,
   'status',
   'desktop.list',
   'desktop.groups',
