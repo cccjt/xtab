@@ -303,7 +303,7 @@
         .bpx-player-container[data-screen="normal"] .bpx-player-control-top{top:auto!important;bottom:0!important;height:10px!important;padding:0!important;z-index:2!important}
         .bpx-player-container[data-screen="normal"] :is(.bpx-player-control-top,.bpx-player-progress-area,.bpx-player-progress-wrap){opacity:1!important;visibility:visible!important;transform:none!important}
         .bpx-player-container[data-screen="normal"] .bpx-player-progress-wrap{padding:6px 0 0!important}
-        .bpx-player-container[data-screen="normal"] .bpx-player-control-bottom{position:absolute!important;inset:auto 0 10px!important;margin:0!important}
+        .bpx-player-container[data-screen="normal"] .bpx-player-control-bottom{position:absolute!important;inset:auto 0 10px!important;height:24px!important;margin:0!important}
         .bpx-player-container[data-screen="normal"] .bpx-player-shadow-progress-area{display:none!important}
         .bpx-player-container[data-screen="normal"] .bpx-player-state-play{display:none!important}
         .player-wrap::after{content:'';position:absolute;inset:auto 0 56px;height:200px;background:linear-gradient(transparent,#0008);pointer-events:none}
