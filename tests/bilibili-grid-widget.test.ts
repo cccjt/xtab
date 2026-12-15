@@ -204,9 +204,38 @@ it('作者链接与组合键保持原行为，退出组件清理弹窗和点击�
 it('打开另一张卡片时销毁上个播放页，不同时播放多个视频', () => {
   const page = run('#xtab-bilibili-grid')
   cardClick(page, 'https://www.bilibili.com/video/BV123')
-  const first = page.nodes.find(n => n.tag === 'iframe')
+  const first = page.nodes.find((n) => n.tag === 'iframe')
   cardClick(page, 'https://www.bilibili.com/video/BV456')
   expect(first.isConnected).toBe(false)
-  expect(page.nodes.filter(n => n.tag === 'iframe' && n.isConnected)).toHaveLength(1)
+  expect(page.nodes.filter((n) => n.tag === 'iframe' && n.isConnected)).toHaveLength(1)
   page.dispose()
+})
+
+it('弹窗每次加载同源播放页时注入一次紧凑样式，跨域跳转与关闭后不处理', () => {
+  const page = run('#xtab-bilibili-grid')
+  cardClick(page, 'https://www.bilibili.com/video/BV123')
+  const frame = page.nodes.find((n) => n.tag === 'iframe')
+  const injected: any[] = []
+  const doc = {
+    location: { hostname: 'www.bilibili.com', pathname: '/video/BV123' },
+    getElementById: (id: string) => injected.find((node) => node.id === id),
+    createElement: () => ({}),
+    head: { append: (node: unknown) => injected.push(node) },
+  }
+  frame.contentDocument = doc
+  const loaded = frame.events.get('load')
+  loaded()
+  loaded()
+  expect(injected).toHaveLength(1)
+  injected.length = 0
+  loaded()
+  expect(injected).toHaveLength(1)
+  Object.defineProperty(frame, 'contentDocument', {
+    get() {
+      throw new Error('cross-origin')
+    },
+  })
+  expect(() => loaded()).not.toThrow()
+  page.dispose()
+  expect(() => loaded()).not.toThrow()
 })
