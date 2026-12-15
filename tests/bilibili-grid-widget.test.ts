@@ -5,15 +5,22 @@ import { expect, it } from 'vitest'
 const path = new URL('../plugins/bilibili-grid/main.js', import.meta.url)
 
 /** 模拟网页组件入口，验证加载、点击、恢复及卸载的真实脚本行为。 */
-function run(hash = '', pathname = '/') {
+function run(hash = '', pathname = '/', savedState: Record<string, unknown> | null = null) {
   const classes = new Set<string>()
   const styles = new Set<any>()
   const menus = new Map<string, () => void>()
   const disposers: Array<() => void> = []
   const replaced: string[] = []
+  const history = {
+    state: savedState,
+    replaceState: (state: Record<string, unknown>, _title: string, url: string) => {
+      history.state = state
+      replaced.push(url)
+    },
+  }
   const context = vm.createContext({
     location: { hostname: 'www.bilibili.com', pathname, hash, href: `https://www.bilibili.com${pathname}${hash}` },
-    history: { state: null, replaceState: (_state: unknown, _title: string, url: string) => replaced.push(url) },
+    history,
     URL,
     document: { documentElement: { classList: { add: (s: string) => classes.add(s), remove: (s: string) => classes.delete(s) } } },
     GM_info: { url: `https://www.bilibili.com${pathname}` },
@@ -30,7 +37,7 @@ function run(hash = '', pathname = '/') {
     GM_log: () => {},
   })
   vm.runInContext(readFileSync(path, 'utf8'), context)
-  return { classes, styles, menus, replaced, dispose: () => disposers.forEach((fn) => fn()) }
+  return { classes, styles, menus, replaced, history, dispose: () => disposers.forEach((fn) => fn()) }
 }
 
 it('普通访问 B 站不注册启用入口，也不注入样式', () => {
@@ -96,4 +103,21 @@ it('卸载正在生效的组件时恢复原样', () => {
   page.dispose()
   expect(page.styles.size).toBe(0)
   expect(page.classes.size).toBe(0)
+})
+
+it('图标打开后刷新继续平铺，普通新页面不继承状态', () => {
+  const page = run('#xtab-bilibili-grid', '/', { other: 1 })
+  page.dispose()
+  const refreshed = run('', '/', page.history.state)
+  expect(refreshed.classes.size).toBe(1)
+  expect(refreshed.history.state?.other).toBe(1)
+  expect(run().classes.size).toBe(0)
+  expect(run('', '/video/BV123', page.history.state).classes.size).toBe(0)
+})
+
+it('主动恢复原样后刷新保持默认，保留网站自己的历史状态', () => {
+  const page = run('#xtab-bilibili-grid', '/', { other: 1 })
+  page.menus.get('恢复 B 站原样')!()
+  expect(page.history.state).toEqual({ other: 1 })
+  expect(run('', '/', page.history.state).classes.size).toBe(0)
 })
