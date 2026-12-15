@@ -563,7 +563,9 @@
   overflow: visible;
 }
 
-.app-item .app-item-icon:has(.add-icon-from-store):active {
+/* 脚本详情的遮罩点击也会激活卡片祖先，禁止缩放以免关闭时向沙箱同步缩小中的尺寸。 */
+.app-item .app-item-icon:has(.add-icon-from-store):active,
+.app-item .app-item-icon:has(.xtab-script-widget):active {
   transform: none;
 }
 
