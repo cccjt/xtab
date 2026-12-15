@@ -20,7 +20,7 @@ interface RegistrationScript {
 
 export interface UserScriptApi {
   register(scripts: RegistrationScript[]): Promise<void>
-  unregister(ids: string[]): Promise<void>
+  unregister(filter: { ids: string[] }): Promise<void>
   getScripts(): Promise<Array<{ id?: string }>>
   configureWorld?(properties: { messaging?: boolean }): Promise<void>
 }
@@ -85,7 +85,8 @@ export async function syncRegistrations(target?: unknown): Promise<{ available: 
     existing = []
   }
   const ours = existing.map((item) => item.id).filter((id): id is string => typeof id === 'string' && id.startsWith(SCRIPT_PREFIX))
-  if (ours.length) await api.unregister(ours)
+  // Chromium/Firefox 接收筛选对象；直接传数组会使已有组件无法更新。
+  if (ours.length) await api.unregister({ ids: ours })
   const plugins = (await readPagePlugins()).filter((plugin) => plugin.enabled)
   if (!plugins.length) return { available: true, reason: '', registered: 0 }
   try {

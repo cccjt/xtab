@@ -21,14 +21,15 @@ beforeEach(() => {
 })
 
 function apiOf() {
-  const calls = { world: [] as unknown[], unregister: [] as string[][], register: [] as any[][] }
+  const calls = { world: [] as unknown[], unregister: [] as Array<{ ids: string[] }>, register: [] as any[][] }
   const api = {
     configureWorld: vi.fn(async (options: unknown) => {
       calls.world.push(options)
     }),
     getScripts: vi.fn(async () => [{ id: 'xtab-page-old' }, { id: 'other-extension' }]),
-    unregister: vi.fn(async (ids: string[]) => {
-      calls.unregister.push(ids)
+    unregister: vi.fn(async (filter: { ids: string[] }) => {
+      if (Array.isArray(filter) || !Array.isArray(filter.ids)) throw Error('No matching signature')
+      calls.unregister.push(filter)
     }),
     register: vi.fn(async (scripts: any[]) => {
       calls.register.push(scripts)
@@ -52,7 +53,7 @@ it('注册前撤回本扩展旧脚本，只注册启用的插件并保留匹配�
   const result = await syncRegistrations({ userScripts: api })
   expect(result).toMatchObject({ available: true, registered: 1 })
   expect(calls.world[0]).toEqual({ messaging: true })
-  expect(calls.unregister[0]).toEqual(['xtab-page-old'])
+  expect(calls.unregister[0]).toEqual({ ids: ['xtab-page-old'] })
   expect(calls.register[0]![0]).toMatchObject({
     id: 'xtab-page-p1',
     matches: ['https://a.test/*'],
@@ -70,7 +71,7 @@ it('全部停用时只清理不注册，浏览器回收后台后可重复同步'
   const { api, calls } = apiOf()
   expect(await syncRegistrations({ userScripts: api })).toMatchObject({ available: true, registered: 0 })
   expect(calls.register).toEqual([])
-  expect(calls.unregister[0]).toEqual(['xtab-page-old'])
+  expect(calls.unregister[0]).toEqual({ ids: ['xtab-page-old'] })
 })
 
 it('all_urls 展开为已授权的 http 与 https，注册失败原因会回传', async () => {
