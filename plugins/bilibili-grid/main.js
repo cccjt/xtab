@@ -8,7 +8,7 @@
 // @run-at document-idle
 // ==/UserScript==
 
-/* global root, GM_info, GM_addStyle, GM_openURL, GM_registerMenuCommand, GM_onDispose */
+/* global root, GM_info, GM_addStyle, GM_openURL, GM_registerMenuCommand, GM_onDispose, GM_storage, GM_log */
 ;(() => {
   const entryHash = '#xtab-bilibili-grid'
   const entryURL = 'https://www.bilibili.com/' + entryHash
@@ -544,12 +544,46 @@
     event.preventDefault()
     event.stopImmediatePropagation()
     // 标题本身也是原生视频链接，需同时阻止跳转，避免在新标签页播放。
-    if (cover) openPlayback(url.href, anchor)
+    if (cover) {
+      if (playbackMode === 'page') GM_openURL(url.href)
+      else openPlayback(url.href, anchor)
+    }
   }
   document.addEventListener('click', onCardClick, true)
+  let playbackMode = 'popup'
+  let playbackChoiceRevision = 0
+  let disposed = false
+  let unregisterPlayback = []
+  // 组件自行定义设置菜单；保存成功后再切换行为，默认沿用弹窗播放。
+  function registerPlaybackSettings() {
+    unregisterPlayback.forEach((remove) => remove())
+    unregisterPlayback = [
+      ['popup', '弹窗播放'],
+      ['page', '新页面打开'],
+    ].map(([value, label]) =>
+      GM_registerMenuCommand(`${playbackMode === value ? '✓ ' : ''}${label}`, async () => {
+        const revision = ++playbackChoiceRevision
+        await GM_storage.setItem('playbackMode', value)
+        if (disposed || revision !== playbackChoiceRevision) return
+        playbackMode = value
+        registerPlaybackSettings()
+      }),
+    )
+  }
+  registerPlaybackSettings()
+  GM_storage.getItem('playbackMode')
+    .then((value) => {
+      if (disposed || playbackChoiceRevision || value !== 'page') return
+      playbackMode = value
+      registerPlaybackSettings()
+    })
+    .catch((error) => GM_log('读取播放方式失败，使用弹窗播放', error))
   let unregister
   // 恢复时删除整张样式表；不移动、不克隆、不删除 B 站原节点。
   function cleanup() {
+    disposed = true
+    unregisterPlayback.forEach((remove) => remove())
+    unregisterPlayback = []
     stopFeedLoading()
     closePlayback()
     document.removeEventListener('click', onCardClick, true)

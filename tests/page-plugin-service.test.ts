@@ -54,7 +54,10 @@ beforeEach(() => {
 })
 
 it('安装后状态只返回匹配页面的插件，站点停用按域名独立生效', async () => {
-  await pagePluginService({ type: 'pagePlugin', action: 'install', params: { id: 'p1', name: '页面脚本', version: '1.0.0', source } }, extensionSender)
+  await pagePluginService(
+    { type: 'pagePlugin', action: 'install', params: { id: 'p1', name: '页面脚本', version: '1.0.0', source } },
+    extensionSender,
+  )
   const first = (await pagePluginService({ type: 'pagePlugin', action: 'state' }, contentSender)) as any
   expect(first.plugins).toHaveLength(1)
   expect(first.plugins[0]).toMatchObject({ id: 'p1', siteDisabled: false })
@@ -67,11 +70,14 @@ it('安装后状态只返回匹配页面的插件，站点停用按域名独立�
 
 it('网页上下文不能安装或全局启停，只能处理本页状态', async () => {
   await expect(
-    pagePluginService({ type: 'pagePlugin', action: 'install', params: { id: 'p1', name: '页面脚本', version: '1.0.0', source } }, contentSender),
+    pagePluginService(
+      { type: 'pagePlugin', action: 'install', params: { id: 'p1', name: '页面脚本', version: '1.0.0', source } },
+      contentSender,
+    ),
   ).rejects.toThrow('只能在扩展页面')
-  await expect(pagePluginService({ type: 'pagePlugin', action: 'toggle', params: { id: 'p1', enabled: false } }, contentSender)).rejects.toThrow(
-    '只能在扩展页面',
-  )
+  await expect(
+    pagePluginService({ type: 'pagePlugin', action: 'toggle', params: { id: 'p1', enabled: false } }, contentSender),
+  ).rejects.toThrow('只能在扩展页面')
 })
 
 it('外观设置收敛到可用范围并广播给所有页面', async () => {
@@ -84,7 +90,10 @@ it('外观设置收敛到可用范围并广播给所有页面', async () => {
 })
 
 it('未匹配当前页面的用户脚本连接无法调用宿主能力', async () => {
-  await pagePluginService({ type: 'pagePlugin', action: 'install', params: { id: 'p1', name: '页面脚本', version: '1.0.0', source } }, extensionSender)
+  await pagePluginService(
+    { type: 'pagePlugin', action: 'install', params: { id: 'p1', name: '页面脚本', version: '1.0.0', source } },
+    extensionSender,
+  )
   const replies: any[] = []
   const listeners: Array<(message: any) => void> = []
   handlePagePluginPort({
@@ -101,7 +110,10 @@ it('未匹配当前页面的用户脚本连接无法调用宿主能力', async (
 })
 
 it('匹配页面的连接可以读写存储并登记菜单', async () => {
-  await pagePluginService({ type: 'pagePlugin', action: 'install', params: { id: 'p1', name: '页面脚本', version: '1.0.0', source } }, extensionSender)
+  await pagePluginService(
+    { type: 'pagePlugin', action: 'install', params: { id: 'p1', name: '页面脚本', version: '1.0.0', source } },
+    extensionSender,
+  )
   const replies: any[] = []
   const listeners: Array<(message: any) => void> = []
   handlePagePluginPort({
@@ -121,4 +133,16 @@ it('匹配页面的连接可以读写存储并登记菜单', async () => {
   listeners[0]!({ id: 3, type: 'menu', payload: { command: 7, label: '打开设置' } })
   await vi.waitFor(() => expect(replies).toHaveLength(3))
   expect(tabMessages.some(({ message }) => message.type === 'pagePlugin:menus' && message.items.length === 1)).toBe(true)
+  // 同一组件会一次登记多个设置，并在切换选项后批量移除、重新登记。
+  listeners[0]!({ id: 4, type: 'menu', payload: { command: 8, label: '弹窗播放' } })
+  listeners[0]!({ id: 5, type: 'menu', payload: { command: 9, label: '新页面打开' } })
+  await vi.waitFor(() => expect(replies).toHaveLength(5))
+  const registered = (await pagePluginService({ type: 'pagePlugin', action: 'state' }, contentSender)) as any
+  expect(registered.plugins[0].menus.map((item: any) => item.command)).toEqual([7, 8, 9])
+  listeners[0]!({ id: 6, type: 'menuRemove', payload: { command: 8 } })
+  listeners[0]!({ id: 7, type: 'menuRemove', payload: { command: 9 } })
+  listeners[0]!({ id: 8, type: 'menu', payload: { command: 10, label: '✓ 新页面打开' } })
+  await vi.waitFor(() => expect(replies).toHaveLength(8))
+  const replaced = (await pagePluginService({ type: 'pagePlugin', action: 'state' }, contentSender)) as any
+  expect(replaced.plugins[0].menus.map((item: any) => item.command)).toEqual([7, 10])
 })

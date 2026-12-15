@@ -70,6 +70,17 @@ const MANAGE_URL = 'newtab.html#plugins'
 
 /** 用户脚本世界与宿主之间的长连接，键为「标签页:插件」。 */
 const bridges = new Map<string, { postMessage: (message: unknown) => void }>()
+let menuWrites: Promise<void> = Promise.resolve()
+
+/** 多个设置菜单会并发登记；串行读取和写入，防止后一次覆盖前一次或移除项复活。 */
+function updateMenus(tabId: number, pluginId: string, update: (items: MenuItem[]) => MenuItem[]): Promise<void> {
+  const task = menuWrites.then(async () => {
+    await writeSession(MENU_PREFIX + tabId + ':' + pluginId, update(await menusOf(tabId, pluginId)))
+    await pushMenus(tabId, pluginId)
+  })
+  menuWrites = task.catch(() => undefined)
+  return task
+}
 
 function chromeApi(): any {
   return (globalThis as { chrome?: unknown }).chrome
@@ -155,7 +166,9 @@ export async function clearTabSession(tabId: number): Promise<void> {
   if (!area) return
   try {
     const values = (await area.get(null)) as Record<string, unknown>
-    const stale = Object.keys(values).filter((key) => key.startsWith(MENU_PREFIX) || key.startsWith(ERROR_PREFIX)).filter((key) => key.split(':')[2] === String(tabId))
+    const stale = Object.keys(values)
+      .filter((key) => key.startsWith(MENU_PREFIX) || key.startsWith(ERROR_PREFIX))
+      .filter((key) => key.split(':')[2] === String(tabId))
     if (stale.length) await area.remove(stale)
   } catch {
     /* 清理失败不影响后续导航。 */
@@ -309,19 +322,13 @@ async function handleBridge(pluginId: string, tabId: number, url: string, messag
     else if (message.type === 'menu') {
       const command = Number(payload.command)
       if (!Number.isInteger(command)) throw Error('菜单标识无效')
-      const items = await menusOf(tabId, pluginId)
       const label = String(payload.label || '').trim() || '未命名操作'
-      const next = [...items.filter((item) => item.command !== command), { command, label: label.slice(0, 40) }].slice(-MAX_MENUS)
-      await writeSession(MENU_PREFIX + tabId + ':' + pluginId, next)
-      await pushMenus(tabId, pluginId)
+      await updateMenus(tabId, pluginId, (items) =>
+        [...items.filter((item) => item.command !== command), { command, label: label.slice(0, 40) }].slice(-MAX_MENUS),
+      )
     } else if (message.type === 'menuRemove') {
       const command = Number(payload.command)
-      const items = await menusOf(tabId, pluginId)
-      await writeSession(
-        MENU_PREFIX + tabId + ':' + pluginId,
-        items.filter((item) => item.command !== command),
-      )
-      await pushMenus(tabId, pluginId)
+      await updateMenus(tabId, pluginId, (items) => items.filter((item) => item.command !== command))
     } else throw Error('不支持的插件请求')
     reply({ id: message.id, ok: true, data: data ?? null })
   } catch (error) {
@@ -346,10 +353,13 @@ export function handlePagePluginPort(port: any): void {
   }
   const key = tabId + ':' + pluginId
   bridges.set(key, port)
+  // 刷新后的命令编号从头开始，先清除上一运行实例的菜单，避免旧按钮调用错操作。
+  void updateMenus(tabId, pluginId, () => []).catch(() => undefined)
   port.onDisconnect.addListener(() => {
-    if (bridges.get(key) === port) bridges.delete(key)
+    if (bridges.get(key) !== port) return
+    bridges.delete(key)
     void Promise.all([
-      writeSession(MENU_PREFIX + tabId + ':' + pluginId, []),
+      updateMenus(tabId, pluginId, () => []),
       writeSession(ERROR_PREFIX + tabId + ':' + pluginId, []),
     ]).catch(() => undefined)
   })

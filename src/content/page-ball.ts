@@ -52,9 +52,14 @@ const STYLE = `
 .item{display:flex;flex-direction:column;gap:5px;padding:8px 10px;border-radius:10px;background:var(--item)}
 .item-head{display:flex;align-items:center;gap:6px}
 .item-head strong{flex:1;font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item-title{display:flex;align-items:center;gap:8px;flex:1;min-width:0;padding:4px 0;border:0;background:none;color:inherit;text-align:left;cursor:pointer}
+.item-title::after{content:'›';font-size:16px;color:var(--muted);transform:rotate(0deg)}
+.item-title[aria-expanded="true"]::after{transform:rotate(90deg)}
+.item-title:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
 .item-head em{font-style:normal;font-size:10px;color:var(--muted)}
 .off{color:var(--muted)}
 .menu{display:flex;flex-direction:column;gap:4px}
+.menu[hidden]{display:none}
 .menu button{text-align:left;border:1px solid var(--border);background:var(--panel);color:var(--text);font-size:11px;line-height:16px;padding:5px 8px;border-radius:8px;cursor:pointer}
 .menu button:hover{background:var(--hover)}
 .error{font-size:10.5px;line-height:15px;color:#c0392b;overflow-wrap:anywhere;white-space:pre-wrap}
@@ -84,6 +89,8 @@ let refreshTimer: ReturnType<typeof setTimeout> | undefined
 let settings: BallSettings | null = null
 let drag: { id: number; startY: number; offsetY: number; moved: boolean } | null = null
 let suppressClick = false
+// 按组件保留展开状态，菜单回执刷新时不收起用户正在操作的设置。
+const expandedPlugins = new Set<string>()
 
 /** 内容脚本只能经后台读写状态；存储区域对内容脚本不可见。 */
 async function request(action: string, params?: Record<string, unknown>): Promise<any> {
@@ -288,7 +295,12 @@ function buildPanel(): HTMLElement {
 function pluginRow(plugin: PluginView): HTMLElement {
   const item = element('div', 'item')
   const head = element('div', 'item-head')
-  head.append(element('strong', '', plugin.name), element('em', '', 'v' + plugin.version))
+  const title = element('button', 'item-title')
+  title.type = 'button'
+  title.append(element('strong', '', plugin.name))
+  title.setAttribute('aria-expanded', String(expandedPlugins.has(plugin.id)))
+  title.setAttribute('aria-label', `${plugin.name}设置`)
+  head.append(title, element('em', '', 'v' + plugin.version))
   if (plugin.siteDisabled) {
     const restore = element('button', 'ghost', '恢复')
     restore.type = 'button'
@@ -301,8 +313,17 @@ function pluginRow(plugin: PluginView): HTMLElement {
     head.append(off)
   }
   item.append(head)
+  // 设置项完全由组件的 GM_registerMenuCommand 提供，宿主只负责折叠和执行。
+  const menu = element('div', 'menu')
+  menu.hidden = !expandedPlugins.has(plugin.id)
+  title.addEventListener('click', () => {
+    menu.hidden = !menu.hidden
+    if (menu.hidden) expandedPlugins.delete(plugin.id)
+    else expandedPlugins.add(plugin.id)
+    title.setAttribute('aria-expanded', String(!menu.hidden))
+    placeBall()
+  })
   if (plugin.menus.length) {
-    const menu = element('div', 'menu')
     for (const command of plugin.menus) {
       const button = element('button', '', command.label)
       button.type = 'button'
@@ -311,8 +332,8 @@ function pluginRow(plugin: PluginView): HTMLElement {
       })
       menu.append(button)
     }
-    item.append(menu)
-  }
+  } else menu.append(element('p', 'empty', '该组件暂无设置'))
+  item.append(menu)
   if (plugin.errors.length) {
     const latest = plugin.errors[plugin.errors.length - 1]!
     item.append(element('div', 'error', `运行出错（${plugin.errors.length}）：${latest.message}`))

@@ -5,12 +5,14 @@ import { expect, it } from 'vitest'
 const path = new URL('../plugins/bilibili-grid/main.js', import.meta.url)
 
 /** 模拟网页组件入口，验证加载、点击、恢复及卸载的真实脚本行为。 */
-function run(hash = '', pathname = '/', savedState: Record<string, unknown> | null = null) {
+function run(hash = '', pathname = '/', savedState: Record<string, unknown> | null = null, storedMode: string | null = null) {
   const classes = new Set<string>()
   const styles = new Set<any>()
   const menus = new Map<string, () => void>()
   const disposers: Array<() => void> = []
   const replaced: string[] = []
+  const opened: string[] = []
+  const storage = new Map<string, unknown>([['playbackMode', storedMode]])
   const nodes: any[] = []
   const events = new Map<string, (event: any) => void>()
   const windowEvents = new Map<string, (event: any) => void>()
@@ -112,6 +114,13 @@ function run(hash = '', pathname = '/', savedState: Record<string, unknown> | nu
       removeEventListener: (type: string) => events.delete(type),
     },
     GM_info: { url: `https://www.bilibili.com${pathname}` },
+    GM_openURL: (url: string) => opened.push(url),
+    GM_storage: {
+      getItem: async (key: string) => storage.get(key),
+      setItem: async (key: string, value: unknown) => {
+        storage.set(key, value)
+      },
+    },
     GM_addStyle: (css: string) => {
       const node = { textContent: css, remove: () => styles.delete(node) }
       styles.add(node)
@@ -130,6 +139,8 @@ function run(hash = '', pathname = '/', savedState: Record<string, unknown> | nu
     styles,
     menus,
     replaced,
+    opened,
+    storage,
     history,
     nodes,
     events,
@@ -180,12 +191,31 @@ it('首屏与列表布局变化时唤醒原生加载，远处占位不触发且�
   expect(page.loadingObservers.every((observer) => !observer.connected)).toBe(true)
 })
 
+it('组件自行提供播放设置，选择新页面后保存且重新进入继续生效', async () => {
+  const page = run('#xtab-bilibili-grid')
+  await page.menus.get('新页面打开')!()
+  expect(page.storage.get('playbackMode')).toBe('page')
+  expect(page.menus.has('✓ 新页面打开')).toBe(true)
+  cardClick(page, 'https://www.bilibili.com/video/BV123')
+  expect(page.opened).toEqual(['https://www.bilibili.com/video/BV123'])
+  expect(page.nodes.some((node) => node.tag === 'iframe')).toBe(false)
+  const restored = run('#xtab-bilibili-grid', '/', null, 'page')
+  await Promise.resolve()
+  cardClick(restored, 'https://www.bilibili.com/video/BV456')
+  expect(restored.opened).toEqual(['https://www.bilibili.com/video/BV456'])
+  await restored.menus.get('弹窗播放')!()
+  cardClick(restored, 'https://www.bilibili.com/video/BV789')
+  expect(restored.nodes.some((node) => node.tag === 'iframe')).toBe(true)
+  restored.dispose()
+  expect(restored.menus.size).toBe(0)
+})
+
 it('组件入口专用地址开启平铺，恢复和卸载清理样式', () => {
   const page = run('#xtab-bilibili-grid')
   expect(page.classes.size).toBe(1)
   expect(page.styles.size).toBe(1)
   expect(page.replaced).toEqual(['https://www.bilibili.com/'])
-  expect([...page.menus.keys()]).toEqual(['恢复 B 站原样'])
+  expect([...page.menus.keys()]).toEqual(['✓ 弹窗播放', '新页面打开', '恢复 B 站原样'])
   page.menus.get('恢复 B 站原样')!()
   expect(page.classes.size).toBe(0)
   expect(page.styles.size).toBe(0)
