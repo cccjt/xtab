@@ -58,7 +58,8 @@ it('交付资源不再包含原版 API 主机、JSONP 注入或 OSS 上传实现
 })
 it('脚本请求允许 HTTP/HTTPS 直连，执行代码与页面出口仍隔离', () => {
   const manifest = JSON.parse(fs.readFileSync('public/manifest.json', 'utf8'))
-  expect(manifest.host_permissions).toEqual(['http://*/*', 'https://*/*'])
+  // AI 截图要求 <all_urls>，它也覆盖原来的 HTTP/HTTPS 访问范围。
+  expect(manifest.host_permissions).toEqual(['<all_urls>'])
   const csp = manifest.content_security_policy.extension_pages
   expect(csp).toContain("connect-src 'self' http: https: blob: data:")
   expect(csp).toContain("form-action 'none'")

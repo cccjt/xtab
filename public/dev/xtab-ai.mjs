@@ -12,10 +12,21 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
  */
 export const AI_BRIDGE_PROTOCOL = 'xtab-ai/1'
 export const AI_BRIDGE_NAME = 'xTab AI Bridge'
-export const AI_BRIDGE_VERSION = '1.0.0'
+export const AI_BRIDGE_VERSION = '1.1.0'
 export const AI_DEFAULT_PORT = 17333
 
 const METHODS = new Set([
+  'browser.capabilities',
+  'browser.call',
+  'browser.subscribe',
+  'browser.unsubscribe',
+  'browser.events',
+  'debugger.attach',
+  'debugger.command',
+  'debugger.detach',
+  'page.evaluate',
+  'page.dom',
+  'page.screenshot',
   'status',
   'desktop.list',
   'desktop.groups',

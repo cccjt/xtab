@@ -1,6 +1,19 @@
 import { expect, it } from 'vitest'
 import { handleAiCommand, type AiCommandDeps } from '../src/ai-commands'
 
+it('浏览器开发命令路由到独立端口，缺少端口时说明需要扩展', async () => {
+  const deps: any = { mode: 'web' }
+  await expect(handleAiCommand(deps, 'page.evaluate', { tabId: 9, expression: 'document.title' })).rejects.toThrow('扩展')
+  deps.browserTools = {
+    execute: async (method: string, params: any) => ({ method, value: params.expression, tabId: params.tabId }),
+  }
+  await expect(handleAiCommand(deps, 'page.evaluate', { tabId: 9, expression: 'document.title' })).resolves.toEqual({
+    method: 'page.evaluate',
+    value: 'document.title',
+    tabId: 9,
+  })
+})
+
 const source = `// ==UserScript==
 // @name 测试组件
 // @description 用于测试的组件

@@ -1,5 +1,6 @@
 import { createAiBridgeClient, type AiBridgeClient } from './ai-client'
 import type { AiBridgeState } from './ai-protocol'
+import { createAiBrowserTools } from './ai-browser'
 
 /** 后台只保留一个常连客户端；Service Worker 重建时从本地设置恢复。 */
 let client: AiBridgeClient | undefined
@@ -98,7 +99,12 @@ async function captureScreenshot(params: { itemId?: string; groupId?: string }):
 
 export function aiBridge(): AiBridgeClient {
   if (!client) {
-    client = createAiBridgeClient({ mode: 'extension', onState: broadcast, screenshot: captureScreenshot })
+    client = createAiBridgeClient({
+      mode: 'extension',
+      onState: broadcast,
+      screenshot: captureScreenshot,
+      browserTools: createAiBrowserTools(chrome),
+    })
   }
   return client
 }

@@ -17,11 +17,13 @@ import {
 } from './ai-protocol'
 import { handleAiCommand } from './ai-commands'
 import { createDefaultDeps } from './ai-defaults'
+import { AI_BROWSER_COMMANDS, type AiBrowserTools } from './ai-browser'
 
 export interface AiBridgeClientOptions {
   mode: 'extension' | 'web'
   onState: (state: AiBridgeState) => void
   screenshot?: (params: { itemId?: string; groupId?: string }) => Promise<unknown>
+  browserTools?: AiBrowserTools
   fetchImpl?: typeof fetch
   WebSocketImpl?: typeof WebSocket
   retryMs?: number
@@ -54,7 +56,12 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
   const retryMs = Math.max(1000, options.retryMs || 3000)
   const fetchImpl = options.fetchImpl || globalThis.fetch?.bind(globalThis)
   const WebSocketImpl = options.WebSocketImpl || globalThis.WebSocket
-  const deps = createDefaultDeps({ mode, browser: placeholderBrowser(), screenshot: options.screenshot })
+  const deps = createDefaultDeps({
+    mode,
+    browser: placeholderBrowser(),
+    screenshot: options.screenshot,
+    browserTools: options.browserTools,
+  })
   let settings: AiBridgeSettings | undefined
   let state: AiBridgeState | undefined
   let running = false
@@ -77,6 +84,8 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
   let clientAck = 0
   let clientEvents: any[] = []
   let commandQueue: Promise<void> = Promise.resolve()
+  let commandEpoch = 0
+  let toolsReset: Promise<void> = Promise.resolve()
   const results = new Map<number, any>()
 
   function placeholderBrowser(): AiBrowserInfo {
@@ -195,6 +204,8 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
   }
 
   function stopSocket() {
+    commandEpoch++
+    toolsReset = Promise.allSettled([toolsReset, options.browserTools?.reset()]).then(() => undefined)
     clearInterval(pingTimer)
     pingTimer = undefined
     clearTimeout(idleTimer)
@@ -250,6 +261,8 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
 
   /** 同一命令序号只执行一次；断线重连时直接复用缓存结果。 */
   function executeCommand(command: any) {
+    if (!running || !settings?.enabled || !settings.token) return
+    const acceptedEpoch = commandEpoch
     const seq = Number(command.seq || 0)
     if (!Number.isSafeInteger(seq) || seq < 1 || typeof command.id !== 'string' || typeof command.method !== 'string') return
     if (results.has(seq)) {
@@ -266,9 +279,15 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     void persistLastCommand()
     setStatus('active', { lastActivity: Date.now() })
     lastActivity = Date.now()
-    commandQueue = commandQueue
+    // 页面脚本可能等待 Fetch.continueRequest/Debugger.resume，调试通道不能排在它后面。
+    // 桌面业务写入仍使用原串行队列；浏览器有依赖的调用由客户端等 result 后再提交。
+    const independent = (AI_BROWSER_COMMANDS as readonly string[]).includes(command.method)
+    const task = (independent ? Promise.resolve() : commandQueue)
       .then(async () => {
         try {
+          await toolsReset
+          if (acceptedEpoch !== commandEpoch || !running || !settings?.enabled || !settings.token)
+            throw Error('AI 连接已断开，排队命令已取消')
           const value = await handleAiCommand(
             deps,
             command.method,
@@ -278,9 +297,10 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
         } catch (error) {
           sendResult(command, false, undefined, String((error as Error)?.message || error))
         }
-        idleLater()
+        if (acceptedEpoch === commandEpoch && running && settings?.enabled && settings.token) idleLater()
       })
       .catch(() => undefined)
+    if (!independent) commandQueue = task
   }
 
   function acceptBrowsers(list: unknown) {
@@ -355,6 +375,7 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
         return
       }
       if (data?.type === 'commands') {
+        if (!socketAuthenticated) return
         for (const command of Array.isArray(data.commands) ? data.commands : []) executeCommand(command)
         return
       }
@@ -404,6 +425,7 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
       referrerPolicy: 'no-referrer',
     })
     if (response.status === 401) {
+      stopSocket()
       settings!.token = ''
       settings!.bridgeId = ''
       settings!.pairedLabel = ''
@@ -595,12 +617,21 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
   async function unpair() {
     if (!settings) settings = await loadSettings()
     const previousBridgeId = settings.bridgeId || hello?.bridgeId || ''
-    // 先撤销桥接端的令牌，再清本机状态；网络失败也不阻止本地断开。
-    if (settings.token && fetchImpl) {
+    const previousToken = settings.token
+    // 先取消本地排队操作和调试，再等待网络撤销，避免请求期间继续执行。
+    stopSocket()
+    settings.token = ''
+    settings.bridgeId = ''
+    settings.pairedLabel = ''
+    settings.rejectedBridgeId = previousBridgeId
+    setStatus(settings.enabled ? 'waiting' : 'disabled')
+    await saveSettings()
+    // 使用旧令牌通知桥接端撤销；本地授权已经清除，网络失败也不会恢复。
+    if (previousToken && fetchImpl) {
       try {
         await fetchImpl('http://127.0.0.1:' + (hello?.port || settings.port) + '/xtab-ai/unpair', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + settings.token },
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + previousToken },
           body: JSON.stringify({ browser: browserInfo() }),
           cache: 'no-store',
           credentials: 'omit',
@@ -639,11 +670,7 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     await saveSettings(next)
     deps.browser = browserInfo()
     // 只切换显示开关时保持现有连接状态，不能把已连接误报成等待。
-    const nextStatus = !next.enabled
-      ? 'disabled'
-      : portChanged || !wasEnabled
-        ? 'waiting'
-        : state?.status || 'waiting'
+    const nextStatus = !next.enabled ? 'disabled' : portChanged || !wasEnabled ? 'waiting' : state?.status || 'waiting'
     setStatus(nextStatus)
     if (portChanged) {
       running = false

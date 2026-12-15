@@ -9,7 +9,7 @@ const manifest = {
   version: '1.1.2',
   minimum_chrome_version: '120',
   background: { service_worker: 'background.js', type: 'module' },
-  permissions: ['storage'],
+  permissions: ['storage', 'debugger', 'tabs'],
 }
 
 it('Chromium 包保持原 manifest，Firefox 包改用后台页面并声明扩展 ID', () => {
@@ -18,6 +18,7 @@ it('Chromium 包保持原 manifest，Firefox 包改用后台页面并声明扩�
   expect(firefox.background).toEqual({ page: 'background.html' })
   expect(firefox.browser_specific_settings).toEqual({ gecko: { id: 'xtab@ycwlsoft.com', strict_min_version: '115.0' } })
   expect(firefox.minimum_chrome_version).toBeUndefined()
+  expect(firefox.permissions).toEqual(['storage', 'tabs'])
   // 不能改动入参，否则网页版 dist 的 manifest 会被 Firefox 配置污染。
   expect(manifest.background).toEqual({ service_worker: 'background.js', type: 'module' })
 })
