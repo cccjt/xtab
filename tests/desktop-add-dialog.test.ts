@@ -731,11 +731,12 @@ function pendingPlugin() {
   }
 }
 
-it.each(['card', 'detail', 'editor'])('待审核组件在 %s 显示取消审核按钮，回执同步状态且不重复提交', async (surface) => {
+it.each(['detail', 'editor'])('待审核组件在 %s 显示取消审核按钮，回执同步状态且不重复提交', async (surface) => {
   const owned = [pendingPlugin()]
   const view = await mount(desktop(), undefined, owned)
   await vi.waitFor(() => expect(view.nodes().some((el) => el.text === '待审核作品')).toBe(true))
   const card = storeCard(view, '待审核作品')
+  expect(flattenNodes(card).some((el) => el.tag === 'button' && nodeText(el) === '取消审核')).toBe(false)
   if (surface === 'detail') card.props.onClick()
   if (surface === 'editor')
     flattenNodes(card)
@@ -769,6 +770,8 @@ it.each(['card', 'detail', 'editor'])('待审核组件在 %s 显示取消审核�
 it('取消审核失败保留待审核状态与重试按钮', async () => {
   const view = await mount(desktop(), undefined, [pendingPlugin()])
   await vi.waitFor(() => expect(view.nodes().some((el) => el.text === '待审核作品')).toBe(true))
+  storeCard(view, '待审核作品').props.onClick()
+  await nextTick()
   view.service.mockImplementation(async (_name, params) => {
     if (params.action === 'cancelAudit') throw Error('取消审核失败，请检查网络后重试')
     return { list: [], plugins: [] }
@@ -776,7 +779,7 @@ it('取消审核失败保留待审核状态与重试按钮', async () => {
   view.button('取消审核').props.onClick({ stopPropagation() {} })
   await vi.waitFor(() => expect(view.nodes().some((el) => nodeText(el).includes('取消审核失败，请检查网络后重试'))).toBe(true))
   expect(view.button('取消审核').props.disabled).toBe(false)
-  expect(nodeText(storeCard(view, '待审核作品'))).toContain('已提交待审核')
+  expect(view.nodes().some((el) => nodeText(el).includes('已提交待审核'))).toBe(true)
   expect(view.change).not.toHaveBeenCalled()
 })
 
