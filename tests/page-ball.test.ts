@@ -17,12 +17,15 @@ async function setup() {
     }
     children: any[] = []
     events: Record<string, (event: any) => void> = {}
+    attributes: Record<string, string> = {}
     classList = { toggle() {} }
     removed = false
     append(...children: any[]) {
       this.children.push(...children)
     }
-    setAttribute() {}
+    setAttribute(name: string, value: string) {
+      this.attributes[name] = value
+    }
     addEventListener(type: string, fn: (event: any) => void) {
       this.events[type] = fn
     }
@@ -76,7 +79,7 @@ async function setup() {
               settings,
               host: 'bilibili.com',
               capability: { available: true },
-              plugins: [{ id: 'p', name: 'B站平铺', version: '1', menus: [], errors: [] }],
+              plugins: [{ id: 'p', name: 'B站平铺', version: '1', menus: [{ command: 1, label: '✓ 弹窗播放' }], errors: [] }],
             },
           }
         },
@@ -130,4 +133,23 @@ it('取消拖动恢复原位且不保存设置', async () => {
   expect(ball.style.top).toBe(top)
   expect(ball.dataset.dragging).toBe('false')
   expect(saved).toHaveLength(0)
+})
+
+it('点击组件名称展开自定义菜单，重新渲染保留展开状态，再次点击收起', async () => {
+  const { fire, nodes } = await setup()
+  fire('mouseenter')
+  const title = nodes.filter((node) => node.className === 'item-title').at(-1)
+  const menu = nodes.filter((node) => node.className === 'menu').at(-1)
+  expect(menu.hidden).toBe(true)
+  expect(title.attributes['aria-expanded']).toBe('false')
+  title.events.click()
+  expect(menu.hidden).toBe(false)
+  expect(title.attributes['aria-expanded']).toBe('true')
+  expect(menu.children[0].textContent).toBe('✓ 弹窗播放')
+  fire('mouseenter')
+  const nextTitle = nodes.filter((node) => node.className === 'item-title').at(-1)
+  const nextMenu = nodes.filter((node) => node.className === 'menu').at(-1)
+  expect(nextMenu.hidden).toBe(false)
+  nextTitle.events.click()
+  expect(nextMenu.hidden).toBe(true)
 })
