@@ -170,7 +170,7 @@ Content-Type: application/json</code></pre>
     "name": "可选，默认取 @name",
     "description": "可选，默认取 @description",
     "category": "效率 / 生活 / 资讯 / 工具 / 开发 / 娱乐",
-    "size": "行x列，脚本组件最小 2x2；2x3 表示 2 行 3 列",
+    "size": "行x列，宽高可独立设置，最小 1x1；2x3 表示 2 行 3 列",
     "groupId": "desktop.groups 返回的分组 id",
     "index": 0,
     "addToDesktop": true
@@ -198,6 +198,7 @@ Content-Type: application/json</code></pre>
 }</code></pre>
   <ul>
     <li>修改草稿后，默认自动同步桌面所有同款卡片（<code>syncDesktop:false</code> 可关闭）。</li>
+    <li>仅更新源码会保留各张桌面卡片已有的宽高；显式传入 <code>size</code> 才改变桌面尺寸。</li>
     <li>只能修改自己的草稿或本机脚本；别人的社区插件只读，会返回错误。</li>
   </ul>
 
@@ -314,7 +315,7 @@ Content-Type: application/json</code></pre>
     <li>桥接只监听 <code>127.0.0.1</code>，不会上传桌面、源码或截图到云端；所有数据在本机流转。</li>
     <li>管理令牌只用于本机管理接口，不要写入公开文件或提交到代码仓库。</li>
     <li>浏览器连接必须经过用户在桌面弹窗中的配对确认；拒绝后不会自动重试，除非用户在设置里重新配对。</li>
-    <li>脚本组件最小 2×2；单个源码不超过 200 KB；本机草稿最多 24 个。</li>
+    <li>脚本组件最小 1×1，宽高可独立设置；单个源码不超过 200 KB；本机草稿最多 24 个。</li>
     <li>修改、发布、删除都受现有账号、审核和插件规则约束；没有登录时不能提交审核。</li>
     <li>网页版在页面关闭后断开；扩展版由后台保持连接，浏览器重启后会自动重连。</li>
     <li>截图可能让标签页短暂切到前台；如果用户正在其他页面操作，先提醒一下。</li>

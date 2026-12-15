@@ -898,10 +898,11 @@ it('自由布局添加卡片按已有条目的像素坐标追加并保存像素�
   await vi.waitFor(() => expect(view.close).toHaveBeenCalledTimes(1))
   const saved = view.change.mock.calls.at(-1)?.[0] as Desktop
   const items = saved.navConfig[0].children as Record<string, any>[]
-  // 右条目后放不下新卡片，换到所有条目最底行下方行首。
-  expect(items[2].freePosition).toEqual({ x: 0, y: 140 })
+  // 单格预览不再被强制放大为两格，直接接在右条目的像素位置后。
+  expect(items[2].size).toBe('1x1')
+  expect(items[2].freePosition).toEqual({ x: 200, y: 60 })
   expect(items[2].gridPosition).toBe(items[2].pos)
-  expect(items[2].pos).toBe('4:1,3')
+  expect(items[2].pos).toBe('4:4,2')
   expect(view.errors).toEqual([])
 })
 

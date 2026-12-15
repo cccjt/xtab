@@ -936,12 +936,12 @@ it('设置专用弹窗禁用隐式关闭，保留原组件的 setup 和显式关
   expect(original.props.closeOnClickModal.default).toBe(true)
 })
 
-it('脚本身份仍只来自头部，宽高范围保持两格下限', () => {
+it('脚本身份仍只来自头部，宽高范围允许单格', () => {
   const { context } = store()
   const old = { min: { w: 1, h: 1 }, max: { w: 1, h: 4 } }
-  expect(context.componentSizeBounds(old, { w: 8, h: 6 }, 'xtabScript')).toEqual({ min: { w: 2, h: 2 }, max: { w: 2, h: 4 } })
+  expect(context.componentSizeBounds(old, { w: 8, h: 6 }, 'xtabScript')).toEqual(old)
   expect(context.componentSizeBounds(old, { w: 8, h: 6 }, '')).toEqual(old)
-  expect(context.componentSizeBounds(undefined, { w: 1, h: 1 }, 'xtabScript')).toEqual({ min: { w: 2, h: 2 }, max: { w: 2, h: 2 } })
+  expect(context.componentSizeBounds(undefined, { w: 1, h: 1 }, 'xtabScript')).toEqual({ min: { w: 1, h: 1 }, max: { w: 1, h: 1 } })
 })
 
 it('网页版把仅扩展可用的插件标为只读，安装入口改为扩展引导', async () => {

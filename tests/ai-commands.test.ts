@@ -174,6 +174,20 @@ it('修改组件会同步桌面同款卡片', async () => {
   expect(h.plugins.get(card.config.pluginId).source).toContain('// changed')
 })
 
+it('仅更新源码保留每张桌面卡片的宽高，显式尺寸才覆盖', async () => {
+  const h = harness()
+  const created = await handleAiCommand(h.deps, 'widget.create', { source, groupId: 'g1' })
+  const card = h.snapshot().navConfig[0].children[0]
+  card.size = '1x3'
+  h.snapshot().navConfig[0].children.push({ ...card, id: 'second', size: '3x1' })
+  await handleAiCommand(h.deps, 'widget.update', { pluginId: created.plugin.id, source: source + '\n// update' })
+  expect(h.snapshot().navConfig[0].children.map((item: any) => item.size)).toEqual(['1x3', '3x1'])
+  await handleAiCommand(h.deps, 'widget.update', { itemId: card.id, source: source + '\n// item update' })
+  expect(h.snapshot().navConfig[0].children[0].size).toBe('1x3')
+  await handleAiCommand(h.deps, 'widget.update', { itemId: card.id, size: '1x1' })
+  expect(h.snapshot().navConfig[0].children.map((item: any) => item.size)).toEqual(['1x1', '3x1'])
+})
+
 it('发布必须确认，并把本机草稿迁移为服务端记录', async () => {
   const h = harness()
   const created = await handleAiCommand(h.deps, 'widget.create', { source, groupId: 'g1' })

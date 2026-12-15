@@ -109,13 +109,12 @@ function clamp(value: Json | undefined, max: number): number {
   return Math.max(1, Math.min(max, Math.floor(Number(value)) || 1))
 }
 
-/** 读取原始条目范围；脚本两格下限与原版右键滑块保持一致，官方搜索框高度允许 1 行。 */
+/** 宽高按桌面网格独立调整；普通脚本允许单格，官方组件保留专用下限。 */
 export function entrySizeRange(node: Record<string, Json>, capacity: ResizeCapacity) {
   const config = node.config && typeof node.config === 'object' && !Array.isArray(node.config) ? (node.config as Record<string, Json>) : {}
   const official = node.component === 'xtabScript' ? officialWidgetLimit(String(config.scriptUid || '')) : null
-  const scriptFloor = node.component === 'xtabScript' ? 2 : 1
-  const floorCols = official ? official.cols : scriptFloor
-  const floorRows = official ? official.rows : scriptFloor
+  const floorCols = official ? official.cols : 1
+  const floorRows = official ? official.rows : 1
   const limits = { w: Math.max(floorCols, capacity.cols), h: Math.max(floorRows, capacity.rows) }
   const bounds = objectOf(node.layoutBounds)
   const max = bounds.max ? objectOf(bounds.max) : limits

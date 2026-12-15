@@ -16,15 +16,12 @@
   // 桌面沙箱只呈现组件图标；必须由真实点击打开带入口标记的 B 站。
   if (typeof root !== 'undefined' && GM_info.view) {
     GM_addStyle(`
-      #root{width:100%;height:100%;padding:0;container-type:size}
+      #root{width:100%;height:100%;padding:0}
       .bili-launch{box-sizing:border-box;width:100%;height:100%;border:0;border-radius:inherit;
-        background:#fb7299;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;
-        gap:8px;cursor:pointer;font-family:"Microsoft YaHei",sans-serif;transition:background .18s}
+        background:#fb7299;color:#fff;display:flex;align-items:center;justify-content:center;
+        cursor:pointer;transition:background .18s}
       .bili-launch:hover{background:#f45d8c}.bili-launch:focus-visible{outline:3px solid #222;outline-offset:-5px}
-      .bili-launch svg{width:42%;height:42%;max-width:76px;max-height:64px}
-      .bili-launch strong{font-size:clamp(12px,12cqw,19px);letter-spacing:.12em;font-weight:600}
-      .bili-launch small{font-size:clamp(9px,7cqw,12px);opacity:.88}
-      @container (max-height:110px){.bili-launch{gap:4px}.bili-launch small{display:none}}
+      .bili-launch svg{width:60%;height:60%;max-width:76px;max-height:64px}
       @media(prefers-reduced-motion:reduce){.bili-launch{transition:none}}
     `)
     const button = document.createElement('button')
@@ -33,7 +30,7 @@
     button.title = '点击打开 B 站平铺首页；普通访问 B 站不生效'
     button.setAttribute('aria-label', '打开 B 站平铺首页')
     button.innerHTML =
-      '<svg viewBox="0 0 64 52" fill="none" aria-hidden="true"><path d="m18 3 8 9m20-9-8 9M12 12h40a7 7 0 0 1 7 7v24a6 6 0 0 1-6 6H11a6 6 0 0 1-6-6V19a7 7 0 0 1 7-7Z" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 25v9m22-9v9" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="m28 38 4 2 4-2" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><strong>B站平铺</strong><small>点击进入 · 清爽浏览</small>'
+      '<svg viewBox="0 0 64 52" fill="none" aria-hidden="true"><path d="m18 3 8 9m20-9-8 9M12 12h40a7 7 0 0 1 7 7v24a6 6 0 0 1-6 6H11a6 6 0 0 1-6-6V19a7 7 0 0 1 7-7Z" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 25v9m22-9v9" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="m28 38 4 2 4-2" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>'
     const open = () => GM_openURL(entryURL)
     button.addEventListener('click', open)
     root.replaceChildren(button)

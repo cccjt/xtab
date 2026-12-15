@@ -216,7 +216,7 @@ export function readScriptMeta(
   const name = cleanText(overrides.name, 60) || cleanText(metadata.name, 60)
   const description = cleanText(overrides.description, 500) || cleanText(metadata.description, 500) || name
   const category = cleanText(overrides.category, 20) || cleanText(metadata.category, 20) || '工具'
-  const size = normalizeSize(overrides.size || metadata.size || '2x2', '2x2', 2).label
+  const size = normalizeSize(overrides.size || metadata.size || '2x2', '2x2').label
   return { name, description, category, size, version: cleanText(metadata.version, 20) || '1.0.0' }
 }
 
@@ -237,9 +237,9 @@ export function normalizeCategory(value: unknown): string {
   return AI_CATEGORIES.has(category) ? category : '工具'
 }
 
-/** 脚本组件最小 2x2，和现有桌面尺寸约束保持一致。 */
+/** 推荐尺寸不限制桌面缩放；脚本与普通图标均允许从单格起调。 */
 export function scriptItemSize(pluginSize: unknown): string {
-  return itemSize(normalizeSize(pluginSize, '2x2', 2))
+  return itemSize(normalizeSize(pluginSize, '2x2'))
 }
 
 export function createScriptItem(input: {
