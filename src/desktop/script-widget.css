@@ -194,6 +194,10 @@
   display: flex;
   flex-direction: column;
 }
+/* 关闭详情后焦点可能回到卡片 dialog；外壳不画浏览器默认黑边，内部控件保留焦点提示。 */
+.xtab-script-surface:not(.is-detail):focus {
+  outline: none;
+}
 /* 固定便签共用原沙箱，浏览器顶层只保留卡片和便签的命中区域。 */
 .xtab-script-surface.has-surfaces {
   position: fixed;
