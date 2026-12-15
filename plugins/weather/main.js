@@ -3,7 +3,7 @@
 // @description 原版天气卡片与详情，支持城市查询、自动定位、逐小时和七日预报
 // @category 生活
 // @size 2x4
-// @version 1.3.1
+// @version 1.3.4
 // @author 云创未来
 // @require vue3
 // ==/UserScript==
