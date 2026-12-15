@@ -42,11 +42,13 @@
     return
   }
 
-  // 不保存启用状态；普通首页、视频页和刷新后的页面均不自动改版。
-  if (location.hostname !== 'www.bilibili.com' || location.pathname !== '/' || location.hash !== entryHash) return
+  // 仅当前历史记录保留图标入口状态，刷新可继续使用，普通新页面不会继承。
+  const entryStateKey = '__xtabBilibiliGrid'
+  if (location.hostname !== 'www.bilibili.com' || location.pathname !== '/') return
+  if (location.hash !== entryHash && history.state?.[entryStateKey] !== true) return
   const cleanURL = new URL(location.href)
-  cleanURL.hash = ''
-  history.replaceState(history.state, '', cleanURL.href)
+  if (cleanURL.hash === entryHash) cleanURL.hash = ''
+  history.replaceState({ ...history.state, [entryStateKey]: true }, '', cleanURL.href)
 
   // 直接改排原始导航和卡片，保留 B 站的登录、悬停菜单、搜索及无限加载事件。
   const style = GM_addStyle(`
@@ -82,7 +84,7 @@
       margin:0 0 0 var(--xtab-rail)!important;padding:16px!important;box-sizing:border-box!important}
     .xtab-bili-grid .bili-feed4 :is(.feed2,.recommended-container_floor-aside){width:100%!important;min-width:0!important;max-width:none!important;margin:0!important;padding:0!important}
     .xtab-bili-grid .bili-feed4 .recommended-container_floor-aside .container{
-      display:grid!important;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))!important;
+      display:grid!important;grid-template-columns:repeat(auto-fill,minmax(360px,1fr))!important;
       grid-template-rows:none!important;grid-auto-rows:1fr!important;gap:var(--xtab-gap)!important;
       width:100%!important;min-width:0!important;max-width:none!important;padding:0!important;margin:0!important}
     .xtab-bili-grid .bili-feed4 :is(.feed-card,.bili-feed-card){display:block!important;grid-column:auto!important;grid-row:auto!important;
@@ -126,19 +128,26 @@
     .xtab-bili-grid .bili-feed4 .container > :is(.feed-card,.bili-feed-card):has(a[href*="cm.bilibili.com"],.bili-video-card__info--ad),
     .xtab-bili-grid .bili-feed4 .container > :is(.feed-card,.bili-feed-card):has(.bili-video-card.is-rcmd):not(:has(a[href*="/video/"],.bili-video-card__skeleton)){display:none!important}
     .xtab-bili-grid .bili-feed4 .container > :is(.feed-card,.bili-feed-card,.bili-video-card,.floor-single-card,.load-more-anchor){margin:0!important;padding:0!important;min-height:0!important;height:100%!important;align-self:stretch!important}
-    @media(max-width:760px){.xtab-bili-grid .bili-feed4 .recommended-container_floor-aside .container{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))!important}}
+    @media(max-width:760px){.xtab-bili-grid .bili-feed4 .recommended-container_floor-aside .container{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))!important}}
     @media(max-width:550px){.xtab-bili-grid .bili-feed4 .recommended-container_floor-aside .container{grid-template-columns:minmax(0,1fr)!important}}    @media(max-height:720px){.xtab-bili-grid .bili-feed4 .bili-header__bar{padding-top:12px!important;gap:10px!important}.xtab-bili-grid .bili-feed4 .right-entry__main{gap:2px!important}
       .xtab-bili-grid .bili-feed4 .right-entry__item-trigger{height:36px!important}}
   `)
   document.documentElement.classList.add('xtab-bili-grid')
   let unregister
   // 恢复时删除整张样式表；不移动、不克隆、不删除 B 站原节点。
-  function restore() {
+  function cleanup() {
     document.documentElement.classList.remove('xtab-bili-grid')
     style.remove()
     if (unregister) unregister()
     unregister = undefined
   }
+  // 只有主动恢复才撤销入口状态，页面刷新触发的卸载只清理旧 DOM。
+  function restore() {
+    const nextState = { ...history.state }
+    delete nextState[entryStateKey]
+    history.replaceState(nextState, '', location.href)
+    cleanup()
+  }
   unregister = GM_registerMenuCommand('恢复 B 站原样', restore)
-  GM_onDispose(restore)
+  GM_onDispose(cleanup)
 })()
