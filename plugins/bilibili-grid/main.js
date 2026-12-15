@@ -196,6 +196,12 @@
         .bpx-player-container[data-screen="normal"] .bpx-player-video-wrap video{object-fit:contain!important}
         .bpx-player-sending-bar{background:#18191f!important;color:var(--text2)!important;border:0!important}
         .bpx-player-container[data-screen="normal"] .bpx-player-control-bottom{opacity:1!important;visibility:visible!important}
+        /* 原生可拖动进度条常驻弹幕栏上沿，播放按钮行上移留出命中区域。 */
+        .bpx-player-container[data-screen="normal"] .bpx-player-control-top{top:auto!important;bottom:0!important;height:10px!important;padding:0!important;z-index:2!important}
+        .bpx-player-container[data-screen="normal"] :is(.bpx-player-control-top,.bpx-player-progress-area,.bpx-player-progress-wrap){opacity:1!important;visibility:visible!important;transform:none!important}
+        .bpx-player-container[data-screen="normal"] .bpx-player-progress-wrap{padding:6px 0 0!important}
+        .bpx-player-container[data-screen="normal"] .bpx-player-control-bottom{position:absolute!important;inset:auto 0 10px!important;margin:0!important}
+        .bpx-player-container[data-screen="normal"] .bpx-player-shadow-progress-area{display:none!important}
         .bpx-player-container[data-screen="normal"] .bpx-player-state-play{display:none!important}
         .player-wrap::after{content:'';position:absolute;inset:auto 0 56px;height:200px;background:linear-gradient(transparent,#0008);pointer-events:none}
         .video-info-container{position:fixed!important;left:24px!important;bottom:86px!important;width:calc(var(--xtab-stage) - 124px)!important;height:auto!important;padding:0!important;z-index:12!important;text-shadow:0 1px 5px #000}
