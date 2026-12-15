@@ -90,27 +90,6 @@ body {
   outline-offset: 2px;
 }
 
-.xtab-page-action.is-primary {
-  border-color: #1890ff;
-  background: #1890ff;
-  color: #fff;
-}
-
-.xtab-page-action.is-primary:hover {
-  background: #0f7ce0;
-}
-
-.xtab-page-note {
-  flex: 0 0 auto;
-  margin: 0;
-  padding: 6px 16px;
-  border-bottom: 1px solid #e2ead9;
-  background: #f7faf2;
-  color: #6b7c60;
-  font-size: 11.5px;
-  line-height: 18px;
-}
-
 .xtab-page-body {
   position: relative;
   flex: 1 1 auto;
@@ -215,12 +194,6 @@ body {
 
   .xtab-page-action:hover {
     background: #213021;
-  }
-
-  .xtab-page-note {
-    border-bottom-color: #25342a;
-    background: #151f17;
-    color: #93a389;
   }
 
   .xtab-page-body,

@@ -9,6 +9,10 @@ export function readPluginPackageRecord(key: string): Promise<
 >
 export function hasPluginPackage(key: string): Promise<boolean>
 export function deletePluginPackage(key: string): Promise<void>
+/** 注册组件资源提供器：编辑器保存的本机资源优先于云端包解析。 */
+export function setPluginResourceProvider(
+  provider: ((key: string) => Promise<Map<string, Uint8Array> | null> | Map<string, Uint8Array> | null) | null,
+): void
 export function resolvePluginSource(key: string, source: string): Promise<{ code: string; inlined: number; skipped: number; entry: string }>
 export function readPluginFile(key: string, path: string, mode?: 'dataurl' | 'text' | 'base64'): Promise<string>
 export function pluginPackageAssets(key: string): Promise<{ path: string; size: number; type: string }[]>

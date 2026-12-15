@@ -8,7 +8,7 @@ import {BUILTINS,createBuiltin} from './builtin-migration.js';
 import {parseSize,layoutBounds,fitLayout,measureSizeLimits} from './icon-size.js';
 import {componentSizeBounds} from './icon-size-controls.js';
 import {scriptSource,scriptMetadata,scriptPageCapable,scriptHeaderFields,updateScriptHeader,SCRIPT_CATEGORIES,SCRIPT_EXAMPLE,SCRIPT_AI_PROMPT,SCRIPT_DOC_URL} from './script-model.js';
-import {decodeShare,encodeShare,newScriptUid,pageHash,shareLink as buildShareLink} from './script-share.js';
+import {newScriptUid,pageHash} from './script-share.js';
 import {createDebugSession,scriptDebugPrompt} from './script-debug.js';
 import {attachCodeScrollbars} from './code-scrollbars.js';
 import {javascriptTokens} from './script-highlight.js';
@@ -94,7 +94,7 @@ export default {setup(){
 
  const mode=ref('store'),full=ref(false),query=ref(''),category=ref('全部'),sourceFilter=ref('all'),sort=ref('hot'),sortMenuOpen=ref(false),sortButton=ref();
  const community=ref([]),mine=ref([]),loading=ref(false),error=ref(''),current=ref(null),detailFrom=ref('store');
- const chosenSize=ref({}),notice=ref(null),busy=ref(false),dialog=ref(),shareOpen=ref(false),shareSource=ref(null),shareUrl=ref(''),shareBusy=ref(false),shareError=ref(''),importOpen=ref(false),importValue=ref(''),importResult=ref(null),importError=ref('');
+ const chosenSize=ref({}),notice=ref(null),busy=ref(false),dialog=ref();
  // 网页插件与桌面组件双形态：启停与站点停用状态单独保存，安装动作共用。
  const pagePlugins=ref([]),pageCapability=ref({available:true,reason:''});
  let noticeTimer,previousFocus,bodyOverflow='';
@@ -416,11 +416,8 @@ export default {setup(){
   else error.value='没有找到可移除的桌面实例';
  }
 
- /** 卡片、详情和导入入口统一按当前桌面状态切换添加/移除，本地数据仍保留。 */
+ /** 卡片和详情统一按当前桌面状态切换添加/移除，本地数据仍保留。 */
  function toggleDesktop(item){if(!item)return;const entry=installedMap.value.get(item.id);if(entry)return uninstall(entry);if(webBlocked(item)){openExtension();return;}return install(item);}
- /** 导入结果在网页版同样拦截，已加入桌面的仍允许移除。 */
- function importBlocked(item){return !!item&&webBlocked(item)&&!installedKeys.value.has(item.id);}
- function importAction(item){if(importBlocked(item)){openExtension();importOpen.value=false;return;}void toggleDesktop(item);importOpen.value=false;}
 
  function openStore(){mode.value='store';error.value='';preview.value=null;spec.value={...spec.value,open:false};sortMenuOpen.value=false;}
  function openLibrary(){mode.value='library';error.value='';void loadMine();void loadPagePlugins();}
@@ -456,12 +453,12 @@ export default {setup(){
  /** 关闭和取消：调试已连接时只最小化，否则保留草稿但立即停止预览。 */
  function dismiss(){
   if(mode.value==='create'&&debugStatus.value.status==='connected'){minimize();return;}
-  previewRequest++;dialogIcon.visible=false;preview.value=null;spec.value={...spec.value,open:false};shareOpen.value=false;importOpen.value=false;copied.value=false;sortMenuOpen.value=false;clearTimeout(specTimer);clearTimeout(copyTimer);clearTimeout(previewTimer);if(previousFocus?.isConnected)previousFocus.focus();
+  previewRequest++;dialogIcon.visible=false;preview.value=null;spec.value={...spec.value,open:false};copied.value=false;sortMenuOpen.value=false;clearTimeout(specTimer);clearTimeout(copyTimer);clearTimeout(previewTimer);if(previousFocus?.isConnected)previousFocus.focus();
  }
  /** 最小化：只收起浮层，草稿、预览与调试会话都保留，AI 仍可继续同步源码并运行预览。 */
  function minimize(){
   minimized.value=true;dialogIcon.visible=false;
-  spec.value={...spec.value,open:false};shareOpen.value=false;importOpen.value=false;copied.value=false;sortMenuOpen.value=false;
+  spec.value={...spec.value,open:false};copied.value=false;sortMenuOpen.value=false;
   clearTimeout(specTimer);clearTimeout(copyTimer);clearTimeout(previewTimer);
   document.body.style.overflow=bodyOverflow;
   toast('当前 AI 正在编辑插件，已最小化到右下角，点击可恢复');
@@ -517,7 +514,7 @@ export default {setup(){
  async function writeBack(metadata,plugin){
   const item=editorItem.value;if(!item)return;
   measure();const range=currentBounds(),fit=fitLayout(parseSize(form.value.size),range,range.max);
-  // 唯一 ID 首次保存时生成，后续编辑、发布和分享都保持同一个值。
+  // 唯一 ID 首次保存时生成，后续编辑和发布都保持同一个值。
   const uid=item.config?.scriptUid||newScriptUid();
   Object.assign(item,{name:metadata.name,description:metadata.description,size:fit.h+'x'+fit.w,config:{...(item.config||{}),sourceScript:source.value,scriptEnabled:true,scriptUid:uid,pluginOpenSource:form.value.openSource,...(plugin?{pluginId:plugin.id,pluginVersion:plugin.version}:{})}});
   delete item.layoutBounds;
@@ -639,7 +636,7 @@ export default {setup(){
   toast(label);
  }
 
- /** 开源组件下载原始 zip；闭源不显示入口，也不在客户端生成可分享包。 */
+ /** 开源组件下载原始 zip；闭源不显示入口，也不在客户端生成可下载包。 */
  async function downloadPackage(item){
   const target=item||current.value;if(!target)return;
   if(target.openSource===false){error.value='闭源组件不提供 zip 下载';return;}
@@ -650,47 +647,6 @@ export default {setup(){
   }catch(reason){error.value=reason?.message||'下载插件包失败';}
  }
 
- /** 已发布插件用市场链接；本机组件把源码压缩进链接，任何浏览器都能打开。 */
- async function openShare(target){
-  const item=target||current.value;if(!item)return;
-  shareOpen.value=true;shareSource.value=item;shareBusy.value=true;shareUrl.value='';shareError.value='';
-  try{
-   const marketId=String(item.id||'');
-   // 只有真正发布到市场的插件才有稳定 ID；本机脚本、草稿和导入副本一律自带源码。
-   const market=item.published===true&&!item.local&&!item.custom&&/^[A-Za-z0-9_-]{8,40}$/.test(marketId)&&!marketId.startsWith('script:');
-   if(market){shareUrl.value='https://xtab.ycwlsoft.com/p/'+marketId;return;}
-   // 闭源自带组件无法通过链接交付源码与资源，只能发布到市场后分享安装链接。
-   if(item.openSource===false)throw Error('闭源组件不能通过链接分享，请先发布到插件市场');
-   const source=item.source||item.desktop?.config?.sourceScript||'';
-   if(!source)throw Error('组件源码不可用');
-   const metadata=scriptMetadata(source);
-   const uid=item.desktop?.config?.scriptUid||item.scriptUid||newScriptUid();
-   const payload=await encodeShare({uid,name:item.name||metadata.name,description:item.description||metadata.description,source,category:item.category||metadata.category||'',size:item.size||metadata.size||'',author:item.author||metadata.author||'',version:item.version||metadata.version||''});
-   shareUrl.value=buildShareLink(payload);
-   // 分享时补上的唯一 ID 写回桌面实例，下一次保存后保持稳定。
-   if(item.desktop?.config&&!item.desktop.config.scriptUid)item.desktop.config.scriptUid=uid;
-  }catch(reason){shareError.value=reason?.message||'分享链接生成失败';}
-  finally{shareBusy.value=false;}
- }
- /** 编辑器里的草稿直接分享当前源码，不需要先保存或发布。 */
- function shareEditor(){
-  const desktop=editorItem.value,published=publishedInfo.value;
-  // 已发布组件优先分享市场安装链接，闭源也不会把源码放进 URL。
-  if(published?.published&&published.id&&!published.local)return openShare({...published,name:form.value.name,description:form.value.description,category:form.value.category,size:form.value.size,openSource:form.value.openSource});
-  return openShare({
-   id:'script:'+(desktop?.id||'draft'),
-   custom:true,
-   name:form.value.name,
-   description:form.value.description,
-   category:form.value.category,
-   size:form.value.size,
-   source:source.value,
-   author:desktop?.config?.scriptAuthor||'',
-   version:desktop?.config?.pluginVersion||'',
-   openSource:form.value.openSource,
-   desktop,
-  });
- }
  /** 已安装的自定义脚本可以直接在独立标签页打开。 */
  function openScriptPage(item){
   try{
@@ -702,27 +658,6 @@ export default {setup(){
    if(globalThis.chrome?.tabs?.create)void chrome.tabs.create({url:url.href});
    else window.open(url.href,'_blank','noopener,noreferrer');
   }catch(reason){error.value=reason?.message||'打开组件页面失败';}
- }
- async function parseImport(){
-  importError.value='';importResult.value=null;
-  const raw=importValue.value.trim();
-  if(!raw){importError.value='请输入分享链接或插件 ID';return;}
-  // 自带组件的分享链接不依赖服务器，直接解压并进入安装流程。
-  const hash=raw.includes('#')?raw.slice(raw.indexOf('#')):'';
-  if(hash.startsWith('#s=')){
-   const payload=new URLSearchParams(hash.slice(1)).get('s')||'';
-   try{
-    const data=await decodeShare(payload),metadata=scriptMetadata(data.source);
-    importResult.value={id:'shared-'+data.uid,scriptUid:data.uid,shared:true,name:data.name||metadata.name,description:data.description||metadata.description,category:data.category||metadata.category||'工具',size:data.size||metadata.size||'1x2',version:data.version||metadata.version||'1.0.0',author:data.author||metadata.author||'',source:data.source,builtin:'',local:true,published:false,status:0};
-   }catch(reason){importError.value='分享链接无效：'+(reason?.message||'');}
-   return;
-  }
-  const id=(raw.split(/[?#]/)[0].split('/').filter(Boolean).pop()||'').trim();
-  if(!/^[A-Za-z0-9_-]{1,40}$/.test(id)){importError.value='链接或插件 ID 格式无效';return;}
-  const local=storeItems.value.find(item=>item.id===id);
-  if(local){importResult.value=local;return;}
-  try{const result=await service('detail',{id});importResult.value={...result.plugin,builtin:''};}
-  catch(reason){importError.value='没有找到该插件，可能尚未发布：'+(reason?.message||'');}
  }
 
  // 提示词浮层跟随按钮定位，便于查看和复制开发文档地址。
@@ -759,15 +694,12 @@ export default {setup(){
  // 创建页代码变化后延迟运行，连续输入不会反复重启沙箱。
  watch(source,()=>{previewLayout.value={};schedulePreview();});
  watch(()=>form.value.size,value=>{if(!PREVIEW_VALUES.includes(previewSize.value))previewSize.value=value;});
-// 分享和导入弹窗打开时收起提示词浮层，避免两个浮层互相遮挡。
-watch([shareOpen,importOpen],()=>{if(shareOpen.value||importOpen.value)spec.value={...spec.value,open:false};});
 
  // 编辑器禁止 Esc 关闭；商城、详情与我的插件允许 Esc 返回或关闭；最小化时不接管键盘。
  function keyboard(event){
   if(mode.value==='icon'||!dialogIcon.visible||minimized.value)return;
   if(event.key==='Escape'){
    if(sortMenuOpen.value){event.preventDefault();event.stopPropagation();sortMenuOpen.value=false;sortButton.value?.focus();return;}
-   if(shareOpen.value||importOpen.value){event.preventDefault();shareOpen.value=false;importOpen.value=false;return;}
    event.preventDefault();event.stopPropagation();
    if(mode.value==='create')return;
    if(mode.value==='detail')back();else dismiss();
@@ -1100,7 +1032,7 @@ function sizeInputs(state,label='卡片尺寸'){
  }
 
  function footer(){
-  const note=mode.value==='library'?'已添加的插件会自动更新':mode.value==='detail'?'分享只包含插件包本身，你的本地数据不会被发送':mode.value==='create'||mode.value==='upload'?'保存后仅自己可见；提交审核通过后公开上架':'插件代码在独立沙箱中运行，安装前会校验来源';
+  const note=mode.value==='library'?'已添加的插件会自动更新':mode.value==='create'||mode.value==='upload'?'保存后仅自己可见；提交审核通过后公开上架':'插件代码在独立沙箱中运行，安装前会校验来源';
   let actions=[];
   if(mode.value==='library')actions=[h('button',{class:'xtab-store-ghost',type:'button',onClick:openStore},[icon('compass',14),'返回商城']),h('button',{class:'xtab-store-primary',type:'button',onClick:()=>openCreate()},[icon('plus',14),'创建插件'])];
   else if(mode.value==='detail'){
@@ -1108,19 +1040,16 @@ function sizeInputs(state,label='卡片尺寸'){
    const next=[];
    // 属性界面内的编辑入口：开源组件或本人闭源作品显示，其他闭源组件不显示。
    if(detailEditable(item))next.push(h('button',{class:'xtab-store-ghost',type:'button',onClick:()=>editDetail()},[icon('edit',14),'编辑']));
-   // 原生组件没有可分享的源码，只对自定义脚本提供链接；闭源只有市场安装链接。
-   if(!item?.builtin&&(item?.openSource!==false||(item?.published&&!item?.local)))next.push(h('button',{class:'xtab-store-ghost',type:'button',onClick:()=>void openShare()},[icon('link',14),'分享组件']));
    if(installed&&desktop?.component==='xtabScript')next.push(h('button',{class:'xtab-store-ghost',type:'button',onClick:()=>openScriptPage(desktop)},'打开页面'));
    next.push(webBlocked(item)?h('button',{class:'xtab-store-primary xtab-detail-install is-locked',type:'button',onClick:openExtension},'安装扩展后可用'):h('button',{class:['xtab-store-primary','xtab-detail-install'],type:'button',disabled:busy.value||!item,onClick:()=>void toggleDesktop(item)},installed?'从桌面移除':'添加到桌面'));
    actions=next;
   }
   else if(mode.value==='create')actions=[
-   form.value.openSource!==false||publishedInfo.value?.published?h('button',{class:'xtab-store-ghost',type:'button',disabled:busy.value,onClick:()=>void shareEditor()},[icon('link',14),'分享组件']):null,
    h('button',{class:'xtab-store-ghost',type:'button',disabled:busy.value,onClick:()=>void saveCurrent(false)},'保存'),
    h('button',{class:'xtab-store-primary',type:'button',disabled:busy.value,onClick:()=>void saveCurrent(true)},[submitLabel(publishedInfo.value),icon('arrow',13)])
   ];
   else if(mode.value==='upload')actions=[h('button',{class:'xtab-store-ghost',type:'button',disabled:busy.value||!upload.value,onClick:()=>void saveUpload(false)},'保存'),h('button',{class:'xtab-store-primary',type:'button',disabled:busy.value||!upload.value,onClick:()=>void saveUpload(true)},[submitLabel(uploadPlugin.value),icon('arrow',13)])];
-  else actions=[h('button',{class:'xtab-store-ghost',type:'button',onClick:()=>{importOpen.value=true;importResult.value=null;importError.value='';}},[icon('link',14),'导入链接']),h('button',{class:'xtab-store-ghost',type:'button',onClick:openUpload},[icon('upload',14),'上传插件包']),h('button',{class:'xtab-store-primary',type:'button',onClick:()=>openCreate()},[icon('plus',14),'创建插件'])];
+  else actions=[h('button',{class:'xtab-store-ghost',type:'button',onClick:openUpload},[icon('upload',14),'上传插件包']),h('button',{class:'xtab-store-primary',type:'button',onClick:()=>openCreate()},[icon('plus',14),'创建插件'])];
   return h('footer',{class:'xtab-store-footer'},[h('span',{class:'xtab-store-note'},[icon('shield',14),note]),h('div',{class:'xtab-store-footer-actions'},actions)]);
  }
 
@@ -1129,40 +1058,6 @@ function sizeInputs(state,label='卡片尺寸'){
   return h('div',{id:'xtab-script-help-content',class:'xtab-prompt-popover',role:'region','aria-label':'自定义组件帮助',style:{left:spec.value.left+'px',top:spec.value.top+'px',width:spec.value.width+'px',maxHeight:spec.value.maxHeight+'px'},onMouseenter:keepSpec,onMouseleave:hideSpec,onFocusin:keepSpec,onFocusout:hideSpec},[
    h('div',{class:'xtab-prompt-heading'},[h('span',null,'将这段内容复制给 AI，让 AI 帮助开发。'),h('button',{type:'button',class:'xtab-prompt-copy',title:copied.value?'已复制':'复制 AI 提示词','aria-label':copied.value?'已复制':'复制 AI 提示词',onClick:copyPrompt,onKeydown:copyKeyboard},[h('svg',{viewBox:'0 0 24 24',width:16,height:16,fill:'none',stroke:'currentColor','stroke-width':1.8,innerHTML:ICONS.copy})])]),
    h('p',null,promptContent()),
-  ]);
- }
-
- function shareModal(){
-  if(!shareOpen.value)return null;
-  const item=shareSource.value,local=item?.published===false||item?.local||item?.custom;
-  return h('div',{class:'xtab-store-modal-mask',onClick:event=>{if(event.target===event.currentTarget)shareOpen.value=false;}},[
-   h('div',{class:'xtab-store-modal',role:'dialog','aria-modal':'true','aria-label':'分享组件'},[
-    h('header',{class:'xtab-modal-head'},[h('div',null,[h('h2',null,'分享组件'),h('p',null,local?'链接自带组件，对方打开即可使用':'对方打开链接即可安装，不会带上你的本地数据')]),h('button',{class:'xtab-icon-btn',type:'button','aria-label':'关闭',onClick:()=>shareOpen.value=false},[icon('close',16)])]),
-    h('div',{class:'xtab-modal-body'},[
-     h('div',{class:'xtab-share-plugin'},[h('b',null,item?.name||''),h('span',null,[item?.author||'',item?.version?' · v'+item.version:'',item?.category?' · '+item.category:''].join(''))]),
-     shareBusy.value?h('p',{class:'xtab-store-note'},'正在生成链接…'):null,
-     shareError.value?h('p',{class:'xtab-form-error',role:'alert'},shareError.value):null,
-     !shareBusy.value&&!shareError.value?h('div',{class:'xtab-field'},[h('span',null,'分享链接'),h('div',{class:'xtab-copy-line'},[h('input',{readonly:true,value:shareUrl.value,'aria-label':'分享链接'}),h('button',{class:'xtab-store-primary',type:'button',disabled:!shareUrl.value,onClick:()=>void copyText(shareUrl.value,'分享链接已复制')},[icon('copy',13),'复制'])])]):null,
-     h('div',{class:'xtab-safe-note'},[icon('shield',14),local?'链接包含组件源码，不会包含你的组件数据、设置和账号信息。':'分享只包含插件包本身；你的组件数据、设置和账号信息不会被发送。']),
-    ]),
-    h('footer',{class:'xtab-modal-foot'},[h('button',{class:'xtab-store-ghost',type:'button',onClick:()=>shareOpen.value=false},'关闭')]),
-   ]),
-  ]);
- }
-
- function importModal(){
-  if(!importOpen.value)return null;
-  return h('div',{class:'xtab-store-modal-mask',onClick:event=>{if(event.target===event.currentTarget)importOpen.value=false;}},[
-   h('div',{class:'xtab-store-modal',role:'dialog','aria-modal':'true','aria-label':'导入插件'},[
-    h('header',{class:'xtab-modal-head'},[h('div',null,[h('h2',null,'导入插件'),h('p',null,'粘贴朋友分享的链接或插件 ID')]),h('button',{class:'xtab-icon-btn',type:'button','aria-label':'关闭',onClick:()=>importOpen.value=false},[icon('close',16)])]),
-    h('div',{class:'xtab-modal-body'},[
-     h('div',{class:'xtab-field'},[h('span',null,'分享链接或插件 ID'),h('div',{class:'xtab-copy-line'},[h('input',{value:importValue.value,onInput:event=>{importValue.value=event.target.value;importError.value='';},placeholder:'https://xtab.ycwlsoft.com/p/xxx','aria-label':'分享链接或插件 ID'}),h('button',{class:'xtab-store-primary',type:'button',onClick:parseImport},'解析')])]),
-     importError.value?h('p',{class:'xtab-form-error',role:'alert'},importError.value):null,
-     importResult.value?h('div',{class:'xtab-parse-result'},[h('div',null,[h('b',null,importResult.value.name),h('span',null,[importResult.value.author||'',importResult.value.version?' · '+importResult.value.version:'',importResult.value.category?' · '+importResult.value.category:''].join('')),h('small',null,[icon('shield',12),importResult.value.shared?'来自分享链接':'来自插件市场'])]),h('button',{class:['xtab-store-primary','xtab-import-install'],type:'button',disabled:busy.value,onClick:()=>importAction(importResult.value)},importBlocked(importResult.value)?'安装扩展后可用':installedKeys.value.has(importResult.value.id)?'从桌面移除':'添加到桌面')]):null,
-     h('div',{class:'xtab-safe-note'},[icon('shield',14),'添加后会出现在「我的插件」里，可随时从桌面移除。']),
-    ]),
-    h('footer',{class:'xtab-modal-foot'},[h('button',{class:'xtab-store-ghost',type:'button',onClick:()=>importOpen.value=false},'取消'),h('button',{class:'xtab-store-primary',type:'button',disabled:busy.value||!importResult.value,onClick:()=>importAction(importResult.value)},importBlocked(importResult.value)?'安装扩展后可用':installedKeys.value.has(importResult.value?.id)?'从桌面移除':'添加到桌面')]),
-   ]),
   ]);
  }
 
@@ -1188,7 +1083,7 @@ function sizeInputs(state,label='卡片尺寸'){
      mode.value==='store'?null:h('button',{class:'xtab-icon-btn xtab-store-back',type:'button',title:'返回','aria-label':'返回',onClick:back},[icon('back',18)]),
      h('div',{class:'xtab-store-brand'},[h('span',{class:'xtab-store-logo'},[icon('grid',18)]),h('div',{class:'xtab-store-title'},[h('h1',null,title.value[0]),h('p',null,title.value[1])])]),
      mode.value==='store'?h('label',{class:'xtab-store-search'},[icon('search',16),h('input',{value:query.value,'aria-label':'搜索插件',placeholder:'搜索插件、作者或功能',autocomplete:'off',onInput:event=>query.value=event.target.value}),h('kbd',{'aria-hidden':'true'},'⌘ K')]):null,
-     h('div',{class:'xtab-store-actions'},[h('button',{class:'xtab-icon-btn',type:'button',title:'导入分享链接',onClick:()=>{importOpen.value=true;importResult.value=null;importError.value='';}},[icon('link',16)]),h('button',{class:'xtab-icon-btn xtab-store-close',type:'button',title:'关闭','aria-label':'关闭插件商城',onClick:dismiss},[icon('close',18)])]),
+     h('div',{class:'xtab-store-actions'},[h('button',{class:'xtab-icon-btn xtab-store-close',type:'button',title:'关闭','aria-label':'关闭插件商城',onClick:dismiss},[icon('close',18)])]),
     ]),
     mode.value==='store'?filters():null,
     h('div',{class:'xtab-store-body'},[alertBar(),mode.value==='store'?storePage():mode.value==='library'?libraryPage():mode.value==='detail'?detailPage():mode.value==='create'?createPage():mode.value==='upload'?uploadPage():null]),
@@ -1196,7 +1091,7 @@ function sizeInputs(state,label='卡片尺寸'){
    ]),
   ]),
   minimized.value?miniDock():null,
-  helpPopover(),shareModal(),importModal(),
+  helpPopover(),
   toastNode(),
  ])):null;
 }};

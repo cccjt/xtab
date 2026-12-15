@@ -17,7 +17,7 @@ import {
   SCRIPT_AI_PROMPT,
   SCRIPT_DOC_URL,
 } from '../../native/script-model.js'
-import { decodeShare, encodeShare, newScriptUid, pageHash, shareLink as buildShareLink } from '../../native/script-share.js'
+import { newScriptUid, pageHash } from '../../native/script-share.js'
 import { createDebugSession, scriptDebugPrompt } from './add-dialog-debug.js'
 import { attachCodeScrollbars } from '../../native/code-scrollbars.js'
 import { javascriptTokens } from '../../native/script-highlight.js'
@@ -26,11 +26,20 @@ import { savePluginPackage, deletePluginPackage } from '../../native/plugin-pack
 import ScriptWidget from '../../native/script-widget.js'
 import './script-widget.css'
 import { OFFICIAL_WIDGETS, createOfficialWidgetEntry, isOfficialWidgetTemplate, officialWidgetById } from './official-widgets'
+import { OFFICIAL_CLOUD_PLUGIN_IDS, OFFICIAL_CLOUD_PLUGIN_META, officialCloudPluginKind } from './official-cloud-plugin-ids'
 import { officialWidgetLimit } from './official-widget-limits'
 import { buildPluginPackageZip } from './plugin-package-export'
 import { applyPluginRuntime } from './plugin-runtime'
 import { invalidatePluginRuntime } from '../plugin-package-service'
-import { listScriptResources, saveScriptResource } from '../script-resource-store'
+import {
+  listScriptResources,
+  saveScriptResource,
+  deleteScriptResource,
+  deleteScriptResources,
+  migrateScriptResources,
+  readScriptResourceFiles,
+} from '../script-resource-store'
+import { listScriptDrafts, saveScriptDraft, deleteScriptDraft } from '../script-draft-store'
 import DesktopMenu from './DesktopMenu.vue'
 import DesktopConfirm from './DesktopConfirm.vue'
 import DesktopMessage from './DesktopMessage.vue'
@@ -96,6 +105,7 @@ const ICONS = {
   compass: '<circle cx="12" cy="12" r="9"/><path d="m16 8-2.2 5.8L8 16l2.2-5.8L16 8Z"/>',
   edit: '<path d="M4 20h4l10-10-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/>',
   down: '<path d="m6 9 6 6 6-6"/>',
+  download: '<path d="M12 4v12m-5-5 5 5 5-5M5 20h14"/>',
 }
 
 /** 用统一的内联图标，避免引入额外的图标资源；SVG 内容在挂载后写入。 */
@@ -186,11 +196,10 @@ export default {
     canvasTop: { type: Number, default: 0 },
     service: Function,
     panel: { type: String, default: 'store' },
-    pendingShare: String,
     editingEntry: Object,
     detailEntry: Object,
   },
-  emits: ['change', 'close', 'shareConsumed'],
+  emits: ['change', 'close'],
   setup(props, { emit, slots }) {
     // 宿主快照为唯一持久化出口；异步动作完成时克隆最新桌面。
     const snapshot = ref(props.desktop)
@@ -310,15 +319,6 @@ export default {
       notice = ref(null),
       busy = ref(false),
       dialog = ref(),
-      shareOpen = ref(false),
-      shareSource = ref(null),
-      shareUrl = ref(''),
-      shareBusy = ref(false),
-      shareError = ref(''),
-      importOpen = ref(false),
-      importValue = ref(''),
-      importResult = ref(null),
-      importError = ref(''),
       // 商城卡片右键菜单与删除确认的上下文；只作用于卡片列表，不影响编辑器。
       storeMenu = ref(null),
       deleteTarget = ref(null)
@@ -334,11 +334,16 @@ export default {
       preview = ref(null),
       previewError = ref(''),
       previewSize = ref('1x1')
-    // 脚本资源先存浏览器缓存，编辑器只展示可复制的 data URL，提交审核前不上传服务端。
+    // 脚本资源按组件隔离，存在浏览器缓存；提交审核前不发送服务端，可随时导出 zip。
     const scriptResources = ref([]),
       resourceUploading = ref(false),
       resourceError = ref(''),
-      resourceInput = ref(null)
+      resourceInput = ref(null),
+      resourceDialogOpen = ref(false),
+      resourcePendingDelete = ref(''),
+      // 草稿键同时作为 scriptUid 与资源归属键，保证预览、桌面实例和打包使用同一份资源。
+      draftKey = ref(''),
+      drafts = ref([])
     // 配色只依赖源码，其他表单和预览变化复用缓存。
     const highlighted = computed(() => javascriptTokens(source.value))
     const form = ref({ name: '', description: '', category: '效率', size: '1x2', sizeW: '2', sizeH: '1', openSource: true })
@@ -615,18 +620,22 @@ export default {
         if (sourceFilter.value === 'community' && item.builtin) return false
         return match(item)
       })
-      // 官方内置组件固定排在货架最前，社区与作者组件继续按当前排序展示。
+      // 官方内置组件与云端官方插件固定排在货架最前，社区与作者组件继续按当前排序展示。
       const builtins = sourceFilter.value === 'community' ? [] : OFFICIAL_ITEMS.filter(match)
+      const officialCloud = sourceFilter.value === 'community' ? [] : list.filter((item) => item.official)
       return [
         ...builtins,
-        ...[...list].sort((a, b) => {
-          if (sort.value === 'new') return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))
-          if (sort.value === 'rating') return (b.rating || 0) - (a.rating || 0) || (b.installs || 0) - (a.installs || 0)
-          return (b.installs || 0) - (a.installs || 0) || String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))
-        }),
+        ...officialCloud,
+        ...list
+          .filter((item) => !item.official)
+          .sort((a, b) => {
+            if (sort.value === 'new') return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))
+            if (sort.value === 'rating') return (b.rating || 0) - (a.rating || 0) || (b.installs || 0) - (a.installs || 0)
+            return (b.installs || 0) - (a.installs || 0) || String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))
+          }),
       ]
     })
-    const communityCount = computed(() => storeItems.value.filter((item) => !item.builtin).length)
+    const communityCount = computed(() => storeItems.value.filter((item) => !item.builtin && !item.official).length)
     /** 「全部组件」计数包含固定提供的两个官方内置组件。 */
     const storeCount = computed(() => storeItems.value.length + OFFICIAL_ITEMS.length)
 
@@ -654,7 +663,10 @@ export default {
         null
       const builtin = item.component === 'xtabBuiltin' || !!official
       const template = BUILTIN_TEMPLATES.find((entry) => entry.id === key) || official || null
-      let description = template?.description || item.description || ''
+      // 云端官方组件没有内置目录记录，名称与说明由固定标识补齐。
+      const cloudKind = officialCloudPluginKind(item.config?.pluginId)
+      const cloud = cloudKind ? OFFICIAL_CLOUD_PLUGIN_META[cloudKind] : null
+      let description = template?.description || cloud?.description || item.description || ''
       if (!builtin && !description) {
         try {
           description = scriptMetadata(item.config.sourceScript).description
@@ -665,15 +677,15 @@ export default {
       return {
         key,
         builtin,
-        official: official?.id || '',
+        official: official?.id || (cloudKind ? OFFICIAL_CLOUD_PLUGIN_IDS[cloudKind] : ''),
         custom: !builtin && !item.config?.pluginId,
         desktop: item,
         source: official ? official.source : builtin ? '' : item.config?.sourceScript || '',
         openSource: official ? official.openSource !== false : item.config?.pluginOpenSource !== false,
         shared: item.config?.scriptShared === true,
-        name: template?.name || item.name || '',
+        name: template?.name || cloud?.name || item.name || '',
         description,
-        size: item.size || template?.size || '1x1',
+        size: item.size || template?.size || cloud?.size || '1x1',
         version: official ? official.version : builtin ? '1.0.0' : item.config?.pluginVersion || '1.0.0',
         count: 1,
       }
@@ -703,33 +715,64 @@ export default {
     })
     const installedKeys = computed(() => new Set(installedMap.value.keys()))
     const installedItems = computed(() => [...installedMap.value.values()])
-    // 我创建的包含已保存草稿和未关联市场的桌面脚本，不因卸载桌面实例而隐藏作者草稿。
-    const ownedItems = computed(() => [
-      ...mine.value.map((item) => ({ ...item, builtin: '', owned: true })),
-      ...installedItems.value
-        .filter((entry) => entry.custom && !entry.shared)
-        .map((entry) => ({
-          id: entry.key,
-          name: entry.name,
-          description: entry.description,
-          category: scriptHeaderFields(entry.source)?.category || '工具',
-          author: '我',
-          version: entry.version,
-          size: entry.size,
-          installs: 0,
-          rating: 0,
-          published: false,
-          status: 0,
-          updatedAt: '',
-          source: entry.source,
-          builtin: '',
-          owned: true,
-          openSource: entry.desktop?.config?.pluginOpenSource !== false,
-          hasPackage: !!entry.desktop?.config?.pluginPackage,
-          packageSize: 0,
-          desktop: entry.desktop,
-        })),
-    ])
+    // 本机草稿与云端记录分开保存：草稿优先展示，避免同一条组件出现两份。
+    const draftItems = computed(() =>
+      drafts.value.map((draft) => ({
+        id: draft.id,
+        name: draft.name,
+        description: draft.description,
+        category: draft.category || '工具',
+        author: '我',
+        version: draft.version || '1.0.0',
+        size: draft.size || '1x2',
+        installs: 0,
+        rating: 0,
+        published: false,
+        status: 0,
+        updatedAt: new Date(draft.updatedAt || Date.now()).toISOString(),
+        source: draft.source,
+        builtin: '',
+        owned: true,
+        draft: true,
+        scriptUid: draft.id,
+        pluginId: draft.pluginId || '',
+        openSource: draft.openSource !== false,
+        hasPackage: false,
+        packageSize: 0,
+      })),
+    )
+    // 我创建的包含本机草稿、已保存草稿和未关联市场的桌面脚本，不因卸载桌面实例而隐藏作者草稿。
+    const ownedItems = computed(() => {
+      const draftPluginIds = new Set(drafts.value.filter((draft) => draft.pluginId).map((draft) => draft.pluginId))
+      return [
+        ...draftItems.value,
+        ...mine.value.filter((item) => !draftPluginIds.has(item.id)).map((item) => ({ ...item, builtin: '', owned: true })),
+        ...installedItems.value
+          .filter((entry) => entry.custom && !entry.shared)
+          .filter((entry) => !drafts.value.some((draft) => draft.id === entry.key || (draft.pluginId && draft.pluginId === entry.key)))
+          .map((entry) => ({
+            id: entry.key,
+            name: entry.name,
+            description: entry.description,
+            category: scriptHeaderFields(entry.source)?.category || '工具',
+            author: '我',
+            version: entry.version,
+            size: entry.size,
+            installs: 0,
+            rating: 0,
+            published: false,
+            status: 0,
+            updatedAt: '',
+            source: entry.source,
+            builtin: '',
+            owned: true,
+            openSource: entry.desktop?.config?.pluginOpenSource !== false,
+            hasPackage: !!entry.desktop?.config?.pluginPackage,
+            packageSize: 0,
+            desktop: entry.desktop,
+          })),
+      ]
+    })
     const libraryCount = computed(() => new Set([...installedKeys.value, ...ownedItems.value.map((item) => item.id)]).size)
 
     // 详情页使用当前组件；自己的未发布草稿可以在两个列表中打开。
@@ -947,7 +990,7 @@ export default {
       return removed
     }
 
-    /** 卡片、详情和导入入口统一走添加；已安装的组件照样可以再添加一个实例。 */
+    /** 卡片和详情统一走添加；已安装的组件照样可以再添加一个实例。 */
     function addToDesktop(item) {
       if (!item) return
       if (webBlocked(item)) {
@@ -1042,13 +1085,14 @@ export default {
     }
 
     /**
-     * 只有本机草稿与桌面自建脚本可以删除；
-     * 已提交审核或已同步到云端的组件保留记录，需先走审核流程。
+     * 本机草稿、桌面自建脚本和旧云端未发布草稿可以删除；
+     * 云端归属与最终审核状态仍由服务端校验，避免并发提交后误删。
      */
     function deletableOwned(item) {
       if (!item?.owned) return false
+      if (item.draft) return true
       if (item.local === true) return true
-      return String(item.id || '').startsWith('script:')
+      return String(item.id || '').startsWith('script:') || publication(item).status === 0
     }
 
     /** 删除前先判断归属与审核状态，不可删除时用顶部浮层说明原因。 */
@@ -1069,7 +1113,7 @@ export default {
       deleteTarget.value = item
     }
 
-    /** 删除组件本身：本机草稿直接删本地，桌面自建脚本只移除实例；二次确认由确认框承担。 */
+    /** 删除组件本身：云端草稿先收到删除回执再清理本地；二次确认由确认框承担。 */
     async function removeOwned(item) {
       if (busy.value) return
       if (!deletableOwned(item)) {
@@ -1079,8 +1123,19 @@ export default {
       busy.value = true
       error.value = ''
       try {
-        // 本机草稿即便已登录也不访问远端：它们从未提交到服务端。
-        if (item.local === true) await service('delete', { id: item.id })
+        // 本机草稿只存在于当前浏览器，删除时连同资源一起清理，不请求服务端。
+        if (item.draft) {
+          await deleteScriptDraft(item.id)
+          await deleteScriptResources(item.id).catch(() => undefined)
+          const entry = installedMap.value.get(item.id)
+          if (entry) removeInstances(entry.key)
+          await loadDrafts()
+          toast('已删除本机草稿「' + item.name + '」')
+          return
+        }
+        // 服务层区分 local-* 与旧云端草稿；桌面自建脚本没有服务端记录。
+        if (!String(item.id || '').startsWith('script:')) await service('delete', { id: item.id })
+        await deleteScriptResources(item.id).catch(() => undefined)
         const entry = installedMap.value.get(item.id)
         if (entry) removeInstances(entry.key)
         await Promise.all([loadCommunity(), loadMine()])
@@ -1092,20 +1147,7 @@ export default {
       }
     }
 
-    /** 导入结果在网页版同样拦截；已加入桌面的组件仍可继续添加新实例。 */
-    function importBlocked(item) {
-      return !!item && webBlocked(item)
-    }
-    function importAction(item) {
-      if (importBlocked(item)) {
-        openExtension()
-        importOpen.value = false
-        return
-      }
-      void addToDesktop(item)
-      importOpen.value = false
-    }
-
+    /** 打开商城首页。 */
     function openStore() {
       detailRequest++
       mode.value = 'store'
@@ -1119,6 +1161,7 @@ export default {
       mode.value = 'library'
       error.value = ''
       void loadMine()
+      void loadDrafts()
       void loadPagePlugins()
     }
     function openUpload() {
@@ -1211,8 +1254,6 @@ export default {
       dialogIcon.visible = false
       preview.value = null
       spec.value = { ...spec.value, open: false }
-      shareOpen.value = false
-      importOpen.value = false
       copied.value = false
       sortMenuOpen.value = false
       clearTimeout(specTimer)
@@ -1225,8 +1266,6 @@ export default {
       minimized.value = true
       dialogIcon.visible = false
       spec.value = { ...spec.value, open: false }
-      shareOpen.value = false
-      importOpen.value = false
       copied.value = false
       sortMenuOpen.value = false
       clearTimeout(specTimer)
@@ -1271,7 +1310,7 @@ export default {
             scriptStorage: {},
             scriptData: {},
             pluginId: editorItem.value?.config?.pluginId,
-            scriptUid: editorItem.value?.config?.scriptUid,
+            scriptUid: editorItem.value?.config?.scriptUid || draftKey.value,
           },
         }
         await nextTick()
@@ -1352,6 +1391,8 @@ export default {
         editorItem.value = item
         const id = item.config?.pluginId || '',
           known = id ? mine.value.find((plugin) => plugin.id === id) : null
+        // 资源归属键与实例一致：云端组件沿用 pluginId，本机脚本沿用 scriptUid。
+        draftKey.value = id || item.config?.scriptUid || newScriptUid()
         publishedInfo.value = id
           ? {
               ...known,
@@ -1388,6 +1429,7 @@ export default {
         source.value = updateScriptHeader(SCRIPT_EXAMPLE, { category: '效率', size: '1x2' })
         editorItem.value = null
         publishedInfo.value = null
+        draftKey.value = newScriptUid()
         draftWritable = true
       }
       previewSize.value = form.value.size
@@ -1395,6 +1437,11 @@ export default {
       previewError.value = ''
       previewLayout.value = {}
       savedSource = source.value
+      resourceDialogOpen.value = false
+      resourcePendingDelete.value = ''
+      resourceError.value = ''
+      void reloadScriptResources()
+      void loadDrafts()
       startDebug()
       schedulePreview()
     }
@@ -1409,8 +1456,8 @@ export default {
       measure()
       const range = currentBounds(undefined, editorItem.value?.config?.scriptUid || ''),
         fit = fitLayout(parseSize(form.value.size), range, range.max)
-      // 唯一 ID 首次保存时生成，后续编辑、发布和分享都保持同一个值。
-      const uid = item.config?.scriptUid || newScriptUid()
+      const uid = item.config?.scriptUid || draftKey.value || newScriptUid()
+      draftKey.value = uid
       Object.assign(item, {
         name: metadata.name,
         description: metadata.description,
@@ -1458,8 +1505,9 @@ export default {
     }
 
     /**
-     * 保存草稿、提交审核使用同一条记录，反馈以服务端回执为准。
-     * 返回 { ok, plugin }；plugin 为空表示只写回了正在编辑的桌面实例，quiet 用于送审前的静默保存。
+     * 「保存」只写本机草稿与桌面实例，不产生云端记录；
+     * 「提交审核」才请求服务端，并把脚本 + 资源打包成 zip 一起上传。
+     * 返回 { ok, plugin }；plugin 为空表示本次只写了本机。
      */
     async function persistCurrent(publish, auto = false, quiet = false) {
       if (busy.value) return { ok: false, plugin: null }
@@ -1467,15 +1515,15 @@ export default {
       if (!draft) return { ok: false, plugin: null }
       busy.value = true
       try {
-        // 编辑已有的自定义脚本且从未发布：只更新桌面实例，不额外生成市场草稿。
-        if (!publish && editorItem.value && !publishedInfo.value) {
-          await writeBack(draft.metadata)
+        await saveLocalDraft(draft).catch(() => undefined)
+        if (!publish) {
+          if (editorItem.value) await writeBack(draft.metadata)
           savedSource = source.value
-          if (!quiet) toast(auto ? 'AI 编辑已自动保存到本地' : '已保存到本地')
+          if (!quiet) toast(auto ? 'AI 编辑已自动保存到本机' : '已保存到本机')
           return { ok: true, plugin: null }
         }
-        const result = await service(publish ? 'publish' : 'save', {
-          ...(publishedInfo.value?.id ? { id: publishedInfo.value.id } : {}),
+        const result = await service('publish', {
+          ...(publishedInfo.value?.id && !publishedInfo.value.local ? { id: publishedInfo.value.id } : {}),
           ...(publishedInfo.value?.version ? { version: publishedInfo.value.version } : {}),
           name: draft.name,
           description: draft.description,
@@ -1484,23 +1532,61 @@ export default {
           source: source.value,
           openSource: form.value.openSource,
         })
-        const plugin = result.plugin,
-          previous = publishedInfo.value
+        let plugin = result.plugin
+        const previous = publishedInfo.value,
+          owner = resourceOwner()
+        // 提交审核才打包：main.js + assets/，元信息在脚本头部，不再生成 manifest。
+        let hasPackage = false
+        if (!plugin.local) {
+          const files = await readScriptResourceFiles(owner)
+          if (files.size) {
+            try {
+              const buffer = buildPluginPackageZip([
+                { path: 'main.js', content: source.value },
+                ...[...files].map(([path, content]) => ({ path, content })),
+              ])
+              const digest = await sha256Hex(buffer)
+              await savePluginPackage(plugin.id, buffer, {
+                version: plugin.version || '',
+                entry: 'main.js',
+                openSource: plugin.openSource !== false,
+                digest,
+              }).catch(() => undefined)
+              const uploaded = await hostService('pluginPackage', {
+                action: 'upload',
+                id: plugin.id,
+                file: new File([buffer], (draft.name || 'component') + '.zip', { type: 'application/zip' }),
+              })
+              plugin = { ...plugin, ...uploaded }
+              hasPackage = true
+            } catch (reason) {
+              error.value = '组件包上传失败：' + (reason?.message || reason)
+            }
+          }
+        }
         publishedInfo.value = { ...plugin }
         // 离线保存远端组件产生独立副本，不迁走其他已安装实例；只迁移本机到账号的关联。
         relinkInstalled(
           result.previousLocalId || (previous?.local && !plugin.local && previous.id !== plugin.id ? previous.id : null),
           plugin,
           source.value,
+          hasPackage,
         )
         if (editorItem.value) await writeBack(draft.metadata, plugin)
+        if (!plugin.local) {
+          // 资源随提交迁移到云端组件标识，桌面实例按 pluginId 继续可读。
+          if (hasPackage) await migrateScriptResources(owner, plugin.id).catch(() => undefined)
+          draftKey.value = plugin.id || owner
+          await deleteScriptDraft(owner).catch(() => undefined)
+          await loadDrafts()
+        }
         await Promise.all([loadCommunity(), loadMine()])
         savedSource = source.value
         // 已登记为网页组件时同步最新源码；取消 @match 后撤下网页形态。
         syncPagePlugin(plugin, source.value, draft.metadata)
         return { ok: true, plugin }
       } catch (reason) {
-        error.value = reason?.message || '保存失败'
+        error.value = reason?.message || '提交失败'
         return { ok: false, plugin: null }
       } finally {
         busy.value = false
@@ -1530,8 +1616,15 @@ export default {
         return
       }
       const saved = await persistCurrent(false)
-      if (!saved.ok || !saved.plugin) return
-      const plugin = saved.plugin
+      if (!saved.ok) return
+      // 保存只落本机时没有云端记录；已关联云端组件时沿用原 pluginId，纯本机脚本只保留 scriptUid。
+      const plugin = saved.plugin || {
+        id: publishedInfo.value?.id && !publishedInfo.value.local ? publishedInfo.value.id : '',
+        version: publishedInfo.value?.version || '1.0.0',
+        local: !publishedInfo.value?.id || publishedInfo.value.local === true,
+        openSource: form.value.openSource,
+        hasPackage: publishedInfo.value?.hasPackage === true,
+      }
       // 添加阶段继续占用 busy，避免保存结束后连点生成两张卡片。
       busy.value = true
       try {
@@ -1551,11 +1644,10 @@ export default {
             scriptEnabled: true,
             scriptStorage: {},
             scriptData: {},
-            scriptUid: newScriptUid(),
+            scriptUid: draftKey.value || newScriptUid(),
             pluginPackage: plugin.hasPackage === true,
             pluginOpenSource: form.value.openSource,
-            pluginId: plugin.id,
-            pluginVersion: plugin.version,
+            ...(plugin.id ? { pluginId: plugin.id, pluginVersion: plugin.version } : {}),
           },
         })
         // 账号记录才统计安装量；本机草稿由提交审核后的关联迁移负责。
@@ -1745,33 +1837,227 @@ export default {
       toast(label)
     }
 
-    /** 读取浏览器缓存中的脚本资源，供编辑器列出可复制的 data URL。 */
+    /** 当前编辑器组件的资源归属键：云端组件用 pluginId，本机草稿用 scriptUid。 */
+    function resourceOwner() {
+      return draftKey.value
+    }
+
+    /** 读取当前组件的资源列表。 */
     async function reloadScriptResources() {
       try {
-        scriptResources.value = await listScriptResources()
+        scriptResources.value = await listScriptResources(resourceOwner())
       } catch (cause) {
         resourceError.value = '读取资源缓存失败：' + String(cause?.message || cause)
       }
     }
 
+    /** 读取本机草稿列表；读取失败不影响编辑器本身。 */
+    async function loadDrafts() {
+      try {
+        drafts.value = await listScriptDrafts()
+      } catch {
+        drafts.value = []
+      }
+    }
+
+    function openResourceDialog() {
+      resourceError.value = ''
+      resourcePendingDelete.value = ''
+      resourceDialogOpen.value = true
+      void reloadScriptResources()
+    }
+
+    function closeResourceDialog() {
+      resourceDialogOpen.value = false
+      resourcePendingDelete.value = ''
+    }
+
     /**
-     * 选择任意文件后读成 data URL 存入浏览器缓存；
-     * 只在本地编辑阶段使用，提交审核前不向服务端发送资源。
+     * 多选资源后逐个存入当前组件；
+     * 单个 5 MB、合计 20 MB 与插件包解析器保持一致，超出时提示并保留已成功的文件。
      */
-    async function uploadResource(event) {
-      const file = event.target?.files?.[0]
+    async function uploadResources(event) {
+      const files = [...(event.target?.files || [])]
       event.target.value = ''
-      if (!file) return
+      if (!files.length) return
       resourceUploading.value = true
       resourceError.value = ''
+      let saved = 0
       try {
-        await saveScriptResource(file)
+        for (const file of files) {
+          await saveScriptResource(resourceOwner(), file)
+          saved += 1
+        }
         await reloadScriptResources()
-        toast('资源已存入浏览器缓存')
+        toast(saved > 1 ? `已添加 ${saved} 个资源` : '资源已存入本机')
       } catch (cause) {
-        resourceError.value = '资源读取失败：' + String(cause?.message || cause)
+        resourceError.value = cause?.message || '资源读取失败'
+        if (saved) await reloadScriptResources()
       } finally {
         resourceUploading.value = false
+      }
+    }
+
+    /** 删除资源需要二次确认，避免误删脚本正在引用的文件。 */
+    async function removeResource(resource) {
+      if (resourcePendingDelete.value !== resource.id) {
+        resourcePendingDelete.value = resource.id
+        return
+      }
+      resourcePendingDelete.value = ''
+      try {
+        await deleteScriptResource(resourceOwner(), resource.id)
+        await reloadScriptResources()
+        toast('资源已删除')
+      } catch (cause) {
+        resourceError.value = cause?.message || '删除资源失败'
+      }
+    }
+
+    function downloadResource(resource) {
+      const anchor = document.createElement('a')
+      anchor.href = resource.url
+      anchor.download = resource.name
+      anchor.rel = 'noopener'
+      document.body.append(anchor)
+      anchor.click()
+      anchor.remove()
+    }
+
+    /** 脚本里写相对路径（assets/xxx）即可，复制后直接贴进 src 或 GM_readFile。 */
+    function copyResourcePath(resource) {
+      void copyText(resource.path, '资源路径已复制')
+    }
+
+    /** 资源弹窗：展示、上传、下载、复制路径/data URL 与删除，全部只在本机完成。 */
+    function resourceDialog() {
+      if (!resourceDialogOpen.value) return null
+      return h(
+        'div',
+        {
+          class: 'xtab-resource-mask',
+          role: 'presentation',
+          onClick: (event) => {
+            if (event.target === event.currentTarget) closeResourceDialog()
+          },
+        },
+        [
+          h('section', { class: 'xtab-resource-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': '资源文件' }, [
+            h('header', { class: 'xtab-resource-head' }, [
+              h('div', null, [h('h3', null, '资源文件'), h('p', null, '仅存本机；脚本里写 assets/文件名，或复制 data URL 直接使用')]),
+              h(
+                'button',
+                { type: 'button', class: 'xtab-resource-close', 'aria-label': '关闭资源文件', onClick: closeResourceDialog },
+                '×',
+              ),
+            ]),
+            h('input', {
+              ref: resourceInput,
+              type: 'file',
+              multiple: true,
+              class: 'xtab-resource-input',
+              onChange: uploadResources,
+              'aria-label': '选择脚本资源文件',
+            }),
+            h('div', { class: 'xtab-resource-toolbar' }, [
+              h(
+                'button',
+                {
+                  type: 'button',
+                  class: 'xtab-store-primary',
+                  disabled: resourceUploading.value,
+                  onClick: () => resourceInput.value?.click(),
+                },
+                resourceUploading.value ? '读取中…' : '上传资源',
+              ),
+              h('span', { class: 'xtab-resource-hint' }, '共 ' + scriptResources.value.length + ' 个 · 单个 ≤5 MB · 合计 ≤20 MB'),
+            ]),
+            resourceError.value ? h('div', { class: 'xtab-resource-error', role: 'alert' }, resourceError.value) : null,
+            h(
+              'div',
+              { class: 'xtab-resource-list' },
+              scriptResources.value.length
+                ? scriptResources.value.map((resource) =>
+                    h('div', { class: 'xtab-resource-item', key: resource.id }, [
+                      h('div', { class: 'xtab-resource-info' }, [
+                        h('strong', { title: resource.name }, resource.name),
+                        h('span', null, resource.path + ' · ' + resourceSize(resource.size)),
+                      ]),
+                      h('div', { class: 'xtab-resource-actions' }, [
+                        h('button', { type: 'button', onClick: () => copyResourcePath(resource) }, '复制路径'),
+                        h('button', { type: 'button', onClick: () => void copyText(resource.url, '资源 URL 已复制') }, '复制 URL'),
+                        h('button', { type: 'button', onClick: () => downloadResource(resource) }, '下载'),
+                        h(
+                          'button',
+                          { type: 'button', class: 'is-danger', onClick: () => void removeResource(resource) },
+                          resourcePendingDelete.value === resource.id ? '确认删除' : '删除',
+                        ),
+                      ]),
+                    ]),
+                  )
+                : h('div', { class: 'xtab-resource-empty' }, '暂无资源，点击「上传资源」选择文件'),
+            ),
+            h('footer', { class: 'xtab-resource-foot' }, [
+              h('span', { class: 'xtab-resource-hint' }, '提交审核时自动打包为 zip；平时不同步服务端'),
+              h('button', { type: 'button', class: 'xtab-store-ghost', onClick: closeResourceDialog }, '关闭'),
+            ]),
+          ]),
+        ],
+      )
+    }
+
+    /** 保存按钮只写本机：桌面实例同步源码，同时保留一份本机草稿。 */
+    async function saveLocalDraft(draft) {
+      const linked =
+        publishedInfo.value && !publishedInfo.value.local ? publishedInfo.value.id || '' : editorItem.value?.config?.pluginId || ''
+      await saveScriptDraft({
+        id: draftKey.value,
+        name: draft.name,
+        description: draft.description,
+        category: form.value.category,
+        size: draft.size,
+        source: source.value,
+        version: publishedInfo.value?.version || '1.0.0',
+        openSource: form.value.openSource,
+        pluginId: linked || '',
+      })
+      await loadDrafts()
+    }
+
+    /** 导出条件：本人作品且开源；本机草稿与未提交组件都属于本人。 */
+    function canExportComponent() {
+      if (form.value.openSource === false) return false
+      const item = publishedInfo.value
+      if (!item?.id || item.local) return true
+      return mine.value.some((plugin) => plugin.id === item.id)
+    }
+
+    /** 未提交审核也能导出：main.js + assets/，元信息在脚本头部，不生成 manifest。 */
+    async function exportComponent() {
+      if (busy.value) return
+      const draft = readEditorDraft()
+      if (!draft) return
+      busy.value = true
+      try {
+        const files = await readScriptResourceFiles(resourceOwner())
+        const buffer = buildPluginPackageZip([
+          { path: 'main.js', content: source.value },
+          ...[...files].map(([path, content]) => ({ path, content })),
+        ])
+        const url = URL.createObjectURL(new Blob([buffer], { type: 'application/zip' }))
+        const anchor = document.createElement('a')
+        anchor.href = url
+        anchor.download = draft.name.replace(/[\\/:*?"<>|]/g, '-') + '.zip'
+        anchor.rel = 'noopener'
+        document.body.append(anchor)
+        anchor.click()
+        anchor.remove()
+        setTimeout(() => URL.revokeObjectURL(url), 1000)
+        toast('已导出组件包')
+      } catch (cause) {
+        formError.value = cause?.message || '导出失败'
+      } finally {
+        busy.value = false
       }
     }
 
@@ -1849,60 +2135,6 @@ export default {
       }
     }
 
-    /** 已发布组件用市场链接；本机组件把源码压缩进链接，任何浏览器都能打开。 */
-    async function openShare(target) {
-      const item = target || current.value
-      if (!item) return
-      shareOpen.value = true
-      shareSource.value = item
-      shareBusy.value = true
-      shareUrl.value = ''
-      shareError.value = ''
-      try {
-        const marketId = String(item.id || '')
-        // 只有真正发布到市场的组件才有稳定 ID；本机脚本、草稿和导入副本一律自带源码。
-        const market =
-          item.published === true &&
-          !item.local &&
-          !item.custom &&
-          /^[A-Za-z0-9_-]{8,40}$/.test(marketId) &&
-          !marketId.startsWith('script:')
-        if (market) {
-          shareUrl.value = 'https://xtab.ycwlsoft.com/p/' + marketId
-          return
-        }
-        // 本机开源与闭源组件均可分享，链接保留开源状态供接收端控制源码入口。
-        const source = item.source || item.desktop?.config?.sourceScript || ''
-        if (!source) throw Error('组件源码不可用')
-        const metadata = scriptMetadata(source)
-        const uid = item.desktop?.config?.scriptUid || item.scriptUid || newScriptUid()
-        const payload = await encodeShare({
-          uid,
-          name: item.name || metadata.name,
-          description: item.description || metadata.description,
-          source,
-          openSource: item.openSource !== false,
-          category: item.category || metadata.category || '',
-          size: item.size || metadata.size || '',
-          author: item.author || metadata.author || '',
-          version: item.version || metadata.version || '',
-        })
-        shareUrl.value = buildShareLink(payload)
-        // 分享时补上的唯一 ID 写回桌面实例，下一次保存后保持稳定。
-        if (item.desktop?.config && !item.desktop.config.scriptUid) {
-          const next = JSON.parse(JSON.stringify(snapshot.value)),
-            found = findEntry(next, item.desktop.id)
-          if (found) {
-            found.node.config = { ...found.node.config, scriptUid: uid }
-            publish(next)
-          }
-        }
-      } catch (reason) {
-        shareError.value = reason?.message || '分享链接生成失败'
-      } finally {
-        shareBusy.value = false
-      }
-    }
     /** 已安装的自定义脚本可以直接在独立标签页打开。 */
     function openScriptPage(item) {
       try {
@@ -1917,92 +2149,10 @@ export default {
         error.value = reason?.message || '打开组件页面失败'
       }
     }
-    async function parseImport() {
-      importError.value = ''
-      importResult.value = null
-      const raw = importValue.value.trim()
-      if (!raw) {
-        importError.value = '请输入分享链接或组件 ID'
-        return
-      }
-      // 自带组件的分享链接不依赖服务器，直接解压并进入安装流程。
-      const hash = raw.includes('#') ? raw.slice(raw.indexOf('#')) : ''
-      if (hash.startsWith('#s=')) {
-        const payload = new URLSearchParams(hash.slice(1)).get('s') || ''
-        try {
-          const data = await decodeShare(payload),
-            metadata = scriptMetadata(data.source)
-          importResult.value = {
-            id: 'shared-' + data.uid,
-            scriptUid: data.uid,
-            shared: true,
-            name: data.name || metadata.name,
-            description: data.description || metadata.description,
-            category: data.category || metadata.category || '工具',
-            size: data.size || metadata.size || '1x2',
-            version: data.version || metadata.version || '1.0.0',
-            author: data.author || metadata.author || '',
-            source: data.source,
-            openSource: data.openSource !== false,
-            builtin: '',
-            local: true,
-            published: false,
-            status: 0,
-          }
-        } catch (reason) {
-          importError.value = '分享链接无效：' + (reason?.message || '')
-        }
-        return
-      }
-      const id = (raw.split(/[?#]/)[0].split('/').filter(Boolean).pop() || '').trim()
-      if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) {
-        importError.value = '链接或组件 ID 格式无效'
-        return
-      }
-      const local = storeItems.value.find((item) => item.id === id)
-      if (local) {
-        importResult.value = local
-        return
-      }
-      try {
-        const result = await service('detail', { id })
-        importResult.value = { ...result.plugin, builtin: '' }
-      } catch (reason) {
-        importError.value = '没有找到该组件，可能尚未发布：' + (reason?.message || '')
-      }
-    }
 
-    /** 启动分享链接沿用 bridge 的直接安装流程，每次挂载只消费一次。 */
+    /** 挂载时加载脚本资源清单；编辑器与商城共用同一份缓存。 */
     onMounted(async () => {
       await reloadScriptResources()
-      if (!props.pendingShare) return
-      try {
-        const data = await decodeShare(props.pendingShare)
-        if (disposed) return
-        const metadata = scriptMetadata(data.source)
-        addData({
-          type: 'component',
-          component: 'xtabScript',
-          customIcon: true,
-          name: metadata.name,
-          description: metadata.description,
-          size: data.size || '2x2',
-          // 分享来源与开源状态一起持久化，重新打开桌面后仍隐藏闭源编辑入口。
-          config: {
-            sourceScript: data.source,
-            scriptEnabled: true,
-            scriptStorage: {},
-            scriptData: {},
-            scriptUid: data.uid,
-            pluginOpenSource: data.openSource !== false,
-            scriptShared: true,
-          },
-        })
-        emit('shareConsumed')
-        dismiss()
-      } catch (reason) {
-        if (!disposed) error.value = '导入分享组件失败：' + (reason?.message || reason)
-      }
     })
 
     // 提示词浮层跟随按钮定位，便于查看和复制开发文档地址。
@@ -2136,10 +2286,6 @@ export default {
         if (!PREVIEW_VALUES.includes(previewSize.value)) previewSize.value = value
       },
     )
-    // 分享和导入弹窗打开时收起提示词浮层，避免两个浮层互相遮挡。
-    watch([shareOpen, importOpen], () => {
-      if (shareOpen.value || importOpen.value) spec.value = { ...spec.value, open: false }
-    })
 
     // 编辑器禁止 Esc 关闭；商城、详情与我的组件允许 Esc 返回或关闭；最小化时不接管键盘。
     function keyboard(event) {
@@ -2150,13 +2296,6 @@ export default {
           event.stopPropagation()
           sortMenuOpen.value = false
           sortButton.value?.focus()
-          return
-        }
-        if (shareOpen.value || importOpen.value) {
-          event.preventDefault()
-          event.stopPropagation()
-          shareOpen.value = false
-          importOpen.value = false
           return
         }
         event.preventDefault()
@@ -2222,7 +2361,10 @@ export default {
       const custom = slots.preview?.({ item, size })
       if (custom) return custom
       const code = item?.source || item?.previewSource || ''
-      if (!code)
+      // 列表接口不带源码，云端组件仍进入沙箱，由运行包加载流程下载源码与资源。
+      const cloud =
+        !item?.builtin && !item?.local && !item?.shared && /^[A-Za-z0-9_-]{1,40}$/.test(item?.id || '') && !item.id.startsWith('local-')
+      if (!code && !cloud)
         return h('div', { class: 'xtab-tile-placeholder' }, [
           h('b', null, item?.name || ''),
           h(
@@ -2255,6 +2397,7 @@ export default {
             pluginId: item.id,
             pluginPackage: !!item.hasPackage,
             pluginOpenSource: item.openSource !== false,
+            pluginVersion: item.version || '',
           },
         },
       })
@@ -2325,6 +2468,7 @@ export default {
               h('span', { class: 'rec' }, '推荐 ' + sizeLabel(item.size)),
               item.rating ? h('span', null, [icon('star', 12), item.rating.toFixed(1)]) : h('span', null, '暂无评分'),
               item.installs ? h('span', null, formatInstalls(item.installs) + ' 安装') : null,
+              item.draft ? h('span', { class: 'draft' }, '本机草稿') : null,
               h('span', null, 'v' + item.version),
               library && entry ? h('span', null, entry.count + ' 个实例') : null,
             ]),
@@ -2563,6 +2707,26 @@ export default {
 
     /** 作者草稿直接进入编辑器；只有真实桌面脚本才走实例写回，避免修改虚拟对象。 */
     async function editOwned(item) {
+      // 本机草稿只存在于浏览器，打开时按 scriptUid 复用同一份资源。
+      if (item.draft) {
+        openCreate({
+          name: item.name,
+          description: item.description,
+          category: item.category,
+          size: item.size,
+          openSource: item.openSource !== false,
+          config: {
+            sourceScript: item.source,
+            scriptUid: item.id,
+            pluginId: item.pluginId || undefined,
+            pluginVersion: item.version,
+            pluginOpenSource: item.openSource !== false,
+            saveAsDraft: true,
+          },
+        })
+        editorItem.value = null
+        return
+      }
       if (item.desktop) {
         openCreate(item.desktop)
         return
@@ -2863,22 +3027,14 @@ export default {
             h('div', { class: 'xtab-pane-head dark' }, [
               h('div', { class: 'xtab-file-tab' }, [icon('file', 13), 'main.js']),
               h('div', { class: 'xtab-code-actions' }, [
-                h('input', {
-                  ref: resourceInput,
-                  type: 'file',
-                  class: 'xtab-resource-input',
-                  onChange: uploadResource,
-                  'aria-label': '选择脚本资源文件',
-                }),
                 h(
                   'button',
                   {
                     type: 'button',
-                    disabled: resourceUploading.value,
-                    title: '上传脚本用到的资源，仅存入浏览器缓存',
-                    onClick: () => resourceInput.value?.click(),
+                    title: '管理脚本资源文件（仅存本机，提交审核时打包）',
+                    onClick: openResourceDialog,
                   },
-                  resourceUploading.value ? '读取中…' : '上传资源',
+                  '资源文件' + (scriptResources.value.length ? ' (' + scriptResources.value.length + ')' : ''),
                 ),
                 h('div', { class: 'xtab-script-help' }, [
                   h(
@@ -2931,25 +3087,7 @@ export default {
                 },
               }),
             ]),
-            h('div', { class: 'xtab-resource-panel' }, [
-              h('div', { class: 'xtab-resource-hint' }, '脚本资源（仅存浏览器缓存，提交审核前不上传服务端）'),
-              resourceError.value ? h('div', { class: 'xtab-resource-error' }, resourceError.value) : null,
-              ...scriptResources.value.map((resource) =>
-                h('div', { class: 'xtab-resource-row', key: resource.id }, [
-                  h('span', { class: 'xtab-resource-name', title: resource.name }, resource.name),
-                  h('span', { class: 'xtab-resource-size' }, resourceSize(resource.size)),
-                  h('input', {
-                    class: 'xtab-resource-url',
-                    readonly: true,
-                    value: resource.url,
-                    onFocus: (event) => event.target.select(),
-                    'aria-label': '资源 data URL',
-                  }),
-                  h('button', { type: 'button', onClick: () => void copyText(resource.url, '资源 URL 已复制') }, '复制 URL'),
-                ]),
-              ),
-              scriptResources.value.length ? null : h('div', { class: 'xtab-resource-empty' }, '暂无资源，点击「上传资源」选择文件'),
-            ]),
+            resourceDialog(),
           ]),
         ]),
       ])
@@ -3208,11 +3346,9 @@ export default {
       const note =
         mode.value === 'library'
           ? '已添加的组件会自动更新'
-          : mode.value === 'detail'
-            ? '分享只包含组件包本身，你的本地数据不会被发送'
-            : mode.value === 'create' || mode.value === 'upload'
-              ? '保存后仅自己可见；提交审核通过后公开上架'
-              : '组件代码在独立沙箱中运行，安装前会校验来源'
+          : mode.value === 'create' || mode.value === 'upload'
+            ? '保存后仅自己可见；提交审核通过后公开上架'
+            : '组件代码在独立沙箱中运行，安装前会校验来源'
       let actions = []
       if (mode.value === 'library')
         actions = [
@@ -3227,11 +3363,6 @@ export default {
         // 属性界面内的编辑入口：开源组件或本人闭源作品显示，其他闭源组件不显示。
         if (detailEditable(item))
           next.push(h('button', { class: 'xtab-store-ghost', type: 'button', onClick: () => editDetail() }, [icon('edit', 14), '编辑']))
-        // 自定义组件均可分享，开源状态只控制源码展示。
-        if (item && !item.builtin)
-          next.push(
-            h('button', { class: 'xtab-store-ghost', type: 'button', onClick: () => void openShare() }, [icon('link', 14), '分享组件']),
-          )
         if (installed && desktop?.component === 'xtabScript')
           next.push(h('button', { class: 'xtab-store-ghost', type: 'button', onClick: () => openScriptPage(desktop) }, '打开页面'))
         next.push(
@@ -3267,6 +3398,13 @@ export default {
             [icon('plus', 14), '添加到桌面'],
           ),
           h('button', { class: 'xtab-store-ghost', type: 'button', disabled: busy.value, onClick: () => void saveCurrent(false) }, '保存'),
+          // 未提交审核也能导出：本人且开源的组件直接下载 zip（main.js + assets/）。
+          canExportComponent()
+            ? h('button', { class: 'xtab-store-ghost', type: 'button', disabled: busy.value, onClick: () => void exportComponent() }, [
+                icon('download', 14),
+                '导出',
+              ])
+            : null,
           h('button', { class: 'xtab-store-primary', type: 'button', disabled: busy.value, onClick: () => void submitCurrent() }, [
             submitLabel(publishedInfo.value),
             icon('arrow', 13),
@@ -3287,19 +3425,6 @@ export default {
         ]
       else
         actions = [
-          h(
-            'button',
-            {
-              class: 'xtab-store-ghost',
-              type: 'button',
-              onClick: () => {
-                importOpen.value = true
-                importResult.value = null
-                importError.value = ''
-              },
-            },
-            [icon('link', 14), '导入链接'],
-          ),
           h('button', { class: 'xtab-store-ghost', type: 'button', onClick: openUpload }, [icon('upload', 14), '上传组件包']),
           h('button', { class: 'xtab-store-primary', type: 'button', onClick: () => openCreate() }, [icon('plus', 14), '创建组件']),
         ]
@@ -3356,158 +3481,6 @@ export default {
             ),
           ]),
           h('p', null, promptContent()),
-        ],
-      )
-    }
-
-    function shareModal() {
-      if (!shareOpen.value) return null
-      const item = shareSource.value,
-        local = item?.published === false || item?.local || item?.custom
-      return h(
-        'div',
-        {
-          class: 'xtab-store-modal-mask',
-          onClick: (event) => {
-            if (event.target === event.currentTarget) shareOpen.value = false
-          },
-        },
-        [
-          h('div', { class: 'xtab-store-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': '分享组件' }, [
-            h('header', { class: 'xtab-modal-head' }, [
-              h('div', null, [
-                h('h2', null, '分享组件'),
-                h('p', null, local ? '链接自带组件，对方打开即可使用' : '对方打开链接即可安装，不会带上你的本地数据'),
-              ]),
-              h('button', { class: 'xtab-icon-btn', type: 'button', 'aria-label': '关闭', onClick: () => (shareOpen.value = false) }, [
-                icon('close', 16),
-              ]),
-            ]),
-            h('div', { class: 'xtab-modal-body' }, [
-              h('div', { class: 'xtab-share-plugin' }, [
-                h('b', null, item?.name || ''),
-                h(
-                  'span',
-                  null,
-                  [item?.author || '', item?.version ? ' · v' + item.version : '', item?.category ? ' · ' + item.category : ''].join(''),
-                ),
-              ]),
-              shareBusy.value ? h('p', { class: 'xtab-store-note' }, '正在生成链接…') : null,
-              shareError.value ? h('p', { class: 'xtab-form-error', role: 'alert' }, shareError.value) : null,
-              !shareBusy.value && !shareError.value
-                ? h('div', { class: 'xtab-field' }, [
-                    h('span', null, '分享链接'),
-                    h('div', { class: 'xtab-copy-line' }, [
-                      h('input', { readonly: true, value: shareUrl.value, 'aria-label': '分享链接' }),
-                      h(
-                        'button',
-                        {
-                          class: 'xtab-store-primary',
-                          type: 'button',
-                          disabled: !shareUrl.value,
-                          onClick: () => void copyText(shareUrl.value, '分享链接已复制'),
-                        },
-                        [icon('copy', 13), '复制'],
-                      ),
-                    ]),
-                  ])
-                : null,
-              h('div', { class: 'xtab-safe-note' }, [
-                icon('shield', 14),
-                local
-                  ? '链接包含组件源码，不会包含你的组件数据、设置和账号信息。'
-                  : '分享只包含组件包本身；你的组件数据、设置和账号信息不会被发送。',
-              ]),
-            ]),
-            h('footer', { class: 'xtab-modal-foot' }, [
-              h('button', { class: 'xtab-store-ghost', type: 'button', onClick: () => (shareOpen.value = false) }, '关闭'),
-            ]),
-          ]),
-        ],
-      )
-    }
-
-    function importModal() {
-      if (!importOpen.value) return null
-      return h(
-        'div',
-        {
-          class: 'xtab-store-modal-mask',
-          onClick: (event) => {
-            if (event.target === event.currentTarget) importOpen.value = false
-          },
-        },
-        [
-          h('div', { class: 'xtab-store-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': '导入组件' }, [
-            h('header', { class: 'xtab-modal-head' }, [
-              h('div', null, [h('h2', null, '导入组件'), h('p', null, '粘贴朋友分享的链接或组件 ID')]),
-              h('button', { class: 'xtab-icon-btn', type: 'button', 'aria-label': '关闭', onClick: () => (importOpen.value = false) }, [
-                icon('close', 16),
-              ]),
-            ]),
-            h('div', { class: 'xtab-modal-body' }, [
-              h('div', { class: 'xtab-field' }, [
-                h('span', null, '分享链接或组件 ID'),
-                h('div', { class: 'xtab-copy-line' }, [
-                  h('input', {
-                    value: importValue.value,
-                    onInput: (event) => {
-                      importValue.value = event.target.value
-                      importError.value = ''
-                    },
-                    placeholder: 'https://xtab.ycwlsoft.com/p/xxx',
-                    'aria-label': '分享链接或组件 ID',
-                  }),
-                  h('button', { class: 'xtab-store-primary', type: 'button', onClick: parseImport }, '解析'),
-                ]),
-              ]),
-              importError.value ? h('p', { class: 'xtab-form-error', role: 'alert' }, importError.value) : null,
-              importResult.value
-                ? h('div', { class: 'xtab-parse-result' }, [
-                    h('div', null, [
-                      h('b', null, importResult.value.name),
-                      h(
-                        'span',
-                        null,
-                        [
-                          importResult.value.author || '',
-                          importResult.value.version ? ' · ' + importResult.value.version : '',
-                          importResult.value.category ? ' · ' + importResult.value.category : '',
-                        ].join(''),
-                      ),
-                      h('small', null, [icon('shield', 12), importResult.value.shared ? '来自分享链接' : '来自组件市场']),
-                    ]),
-                    h(
-                      'button',
-                      {
-                        class: ['xtab-store-primary', 'xtab-import-install'],
-                        type: 'button',
-                        disabled: busy.value,
-                        onClick: () => importAction(importResult.value),
-                      },
-                      importBlocked(importResult.value) ? '安装扩展后可用' : '添加到桌面',
-                    ),
-                  ])
-                : null,
-              h('div', { class: 'xtab-safe-note' }, [
-                icon('shield', 14),
-                '添加后会出现在「我的组件」里，同一组件可重复添加；删除请在桌面图标右键菜单操作。',
-              ]),
-            ]),
-            h('footer', { class: 'xtab-modal-foot' }, [
-              h('button', { class: 'xtab-store-ghost', type: 'button', onClick: () => (importOpen.value = false) }, '取消'),
-              h(
-                'button',
-                {
-                  class: 'xtab-store-primary',
-                  type: 'button',
-                  disabled: busy.value || !importResult.value,
-                  onClick: () => importAction(importResult.value),
-                },
-                importBlocked(importResult.value) ? '安装扩展后可用' : '添加到桌面',
-              ),
-            ]),
-          ]),
         ],
       )
     }
@@ -3669,8 +3642,6 @@ export default {
             ),
             minimized.value ? miniDock() : null,
             helpPopover(),
-            shareModal(),
-            importModal(),
             toastNode(),
             errorToast(),
             storeMenu.value

@@ -459,35 +459,6 @@
 .xtab-store-footer-actions{display:flex;align-items:center;gap:8px;margin-left:auto;flex:none}
 .xtab-store-footer-actions button{height:34px;padding:0 14px;border-radius:10px;font-size:12.5px;font-weight:500}
 
-/* 分享 / 导入弹窗。 */
-.xtab-store-modal-mask{position:fixed;inset:0;z-index:4200;display:flex;align-items:center;justify-content:center;padding:20px;background:#0b162599;backdrop-filter:blur(3px)}
-.xtab-store-modal{width:min(480px,calc(100vw - 32px));max-height:calc(100dvh - 40px);display:flex;flex-direction:column;border-radius:16px;background:#fff;color:#182b45;box-shadow:0 22px 70px #0007;overflow:hidden}
-.dark .xtab-store-modal{background:#1b2433;color:#e5edf8}
-.xtab-modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:16px 16px 10px}
-.xtab-modal-head h2{margin:0;font-size:16px;line-height:22px;font-weight:600}
-.xtab-modal-head p{margin:3px 0 0;font-size:11.5px;line-height:17px;color:#7c8ba1}
-.dark .xtab-modal-head p{color:#9aabc2}
-.xtab-modal-body{padding:2px 16px 14px;overflow:auto}
-.xtab-modal-foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid rgba(20,40,70,.06);background:rgba(20,40,70,.02)}
-.dark .xtab-modal-foot{border-top-color:#ffffff0a;background:#ffffff04}
-.xtab-modal-foot button{height:32px;padding:0 16px;border-radius:16px;font-size:12px}
-.xtab-share-plugin{display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:12px;border-radius:10px;background:rgba(20,40,70,.04)}
-.xtab-share-plugin b{font-size:13px}
-.xtab-share-plugin span{font-size:11px;color:#7c8ba1}
-.xtab-copy-line{display:flex;align-items:center;gap:8px}
-.xtab-copy-line input{flex:1;min-width:0;height:34px;border:1px solid rgba(20,40,70,.1);border-radius:9px;background:rgba(20,40,70,.03);padding:0 10px;font-size:11.5px;color:inherit}
-.dark .xtab-copy-line input{background:#ffffff0a;border-color:#ffffff14}
-.xtab-copy-line button{flex:none;height:34px;padding:0 12px;border-radius:9px}
-.xtab-form-error{margin:8px 0 0;font-size:11.5px;color:#b5342b}
-.xtab-share-warn{margin:0 0 10px;padding:7px 10px;border-radius:8px;background:#fff4e2;color:#a76516;font-size:11px;line-height:16px}
-.xtab-parse-result{display:flex;align-items:center;gap:10px;margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(20,40,70,.04)}
-.xtab-parse-result>div{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
-.xtab-parse-result b{font-size:12.5px}
-.xtab-parse-result span{font-size:10.5px;color:#7c8ba1}
-.xtab-parse-result small{display:inline-flex;align-items:center;gap:4px;font-size:10px;color:#2f8b57}
-.xtab-parse-result button{flex:none;height:30px;padding:0 12px;border-radius:15px}
-.xtab-field .xtab-copy-line{width:100%}
-
 /* 顶部短暂提示。 */
 .xtab-store-toast{position:fixed;left:50%;bottom:28px;z-index:4300;transform:translateX(-50%);padding:8px 16px;border-radius:18px;background:#182b45;color:#fff;font-size:12px;box-shadow:0 10px 30px #0005;pointer-events:none}
 .xtab-store-toast.error{background:#a5342b}

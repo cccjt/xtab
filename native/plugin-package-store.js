@@ -10,6 +10,24 @@ const DB_NAME = 'xtab-plugin-packages-v1'
 const STORE_NAME = 'packages'
 const memory = new Map()
 let dbPromise = null
+// 编辑器保存的本机资源属于源码的一部分，运行前优先于云端包解析。
+let resourceProvider = null
+
+/** 注册组件资源提供器：入参为组件键，返回「包内路径 → 字节」映射。 */
+export function setPluginResourceProvider(provider) {
+  resourceProvider = typeof provider === 'function' ? provider : null
+}
+
+/** 读取本机资源；没有资源或读取失败时回退到插件包缓存。 */
+async function providedFiles(key) {
+  if (!resourceProvider || !key) return null
+  try {
+    const files = await resourceProvider(key)
+    return files && typeof files.get === 'function' && files.size ? files : null
+  } catch {
+    return null
+  }
+}
 
 /** 打开插件包数据库；只创建固定对象仓库。 */
 function openDb() {
@@ -124,6 +142,8 @@ async function parsedPackage(key, record) {
 
 /** 把源码中的静态资源路径替换为本机 data 地址；没有缓存时原样返回。 */
 export async function resolvePluginSource(key, source) {
+  const provided = await providedFiles(key)
+  if (provided) return { ...inlinePluginAssets(provided, source), entry: 'main.js' }
   const record = await readPluginPackageRecord(key)
   const parsed = await parsedPackage(key, record)
   if (!parsed) return { code: source, inlined: 0, skipped: 0, entry: record?.entry || 'main.js' }
@@ -131,10 +151,12 @@ export async function resolvePluginSource(key, source) {
   return { ...result, entry: parsed.entry || record?.entry || 'main.js' }
 }
 
-/** 按相对路径读取包内文件，供沙箱 GM_readFile 使用。 */
+/** 按相对路径读取包内文件，供沙箱 GM_readFile 使用；本机资源优先。 */
 export async function readPluginFile(key, path, mode = 'dataurl') {
   const target = String(path || '').replace(/\\/g, '/').replace(/^\.\//, '')
   if (!target) throw Error('资源路径无效')
+  const provided = (await providedFiles(key))?.get(target)
+  if (provided) return mode === 'text' ? new TextDecoder('utf-8').decode(provided) : mode === 'base64' ? bytesToBase64(provided) : bytesToDataUrl(target, provided)
   const record = await readPluginPackageRecord(key)
   const parsed = await parsedPackage(key, record)
   if (!parsed) throw Error('插件包尚未下载')

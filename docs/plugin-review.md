@@ -31,7 +31,7 @@
 - 闭源：公开详情不返回源码，`/xtab/plugin/package` 返回 403；`/xtab/plugin/runtime` 对所有人返回 AES-GCM 加密后的插件包，客户端解密后运行。密钥由固定种子与插件标识派生，同时存在于前后端，只提高提取门槛，不能阻止有能力的用户还原源码。
 - 上传：`POST /xtab/plugin/package` 为 multipart，字段 `id` 与 `file`，要求登录且为作者；入口脚本内容必须与已保存源码完全一致（忽略 BOM 与 CRLF），避免审核源码与实际运行内容不一致。保存的是整包 zip，客户端安装后缓存到本机，断网仍可读取包内资源。
 - 列表、详情与 `mine` 新增 `openSource`、`hasPackage`、`packageSize`、`packageFiles`、`packageEntry`、`packageSha256` 字段；`source` 只在开源公开详情或作者自己的记录中返回。
-- 闭源组件不能通过 `#s=` 源码分享链接导出，但已发布组件仍可分享市场安装链接。
+- 闭源组件的源码只在市场运行包中加密下发，详情页与导出接口都不提供源码。
 
 ## 双形态安装
 

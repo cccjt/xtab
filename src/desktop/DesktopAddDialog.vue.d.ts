@@ -13,11 +13,9 @@ declare const DesktopAddDialog: DefineComponent<{
   canvasTop?: number
   service?: (name: string, params: Record<string, any>) => Promise<unknown>
   panel?: 'store' | 'library'
-  pendingShare?: string
   editingEntry?: Record<string, any>
   detailEntry?: Record<string, any>
   onChange?: (snapshot: Desktop) => void
   onClose?: () => void
-  onShareConsumed?: () => void
 }>
 export default DesktopAddDialog

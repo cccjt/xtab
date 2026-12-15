@@ -19,12 +19,18 @@ import { watchStore } from './storage'
 import { scriptNetwork, disposeScriptNetwork } from './script-network'
 import { downloadPluginPackage, fetchPluginRuntime, uploadPluginPackage } from './plugin-package-service'
 import { refreshCloudPlugins, type CloudPluginInfo } from './cloud-plugin-updates'
+import { migrateOfficialCloudPlugins } from './desktop/official-cloud-plugins'
 import { renderWebsiteIcon, disposeWebsiteIconRenders } from './website-icon-client'
 import { scriptScheduleStore } from './script-schedule-store'
 import { readRuntimeConfig, ensureDefaultConfig, type RuntimeConfig } from './init-config'
 import type { ViewState } from './coordinator'
 import { useAiBridgeStore } from './ai-ui'
 import { writeExitCheckpoint, clearExitCheckpoint, clearExitCheckpoints, readExitCheckpoints } from './exit-checkpoint'
+import { setPluginResourceProvider } from '../native/plugin-package-store.js'
+import { readScriptResourceFiles } from './script-resource-store'
+import { seedScriptCloudStorage } from './script-storage'
+// 组件脚本运行前优先读取编辑器保存的本机资源，未提交审核的组件也能用相对路径与 GM_readFile。
+setPluginResourceProvider((key) => readScriptResourceFiles(key))
 // 正式入口直接挂载自有桌面，所有 URL 共用同一条初始化与保存链路。
 const state = ref<ViewState>(),
   panel = ref(''),
@@ -55,7 +61,6 @@ let myTabId: number | undefined
 const accountTarget = shallowRef<HTMLElement | null>(null),
   accountBusy = ref(false)
 let reopenAccount = false
-let pendingShare = ''
 let dismissedAuthNotice = ''
 let lastCloudUpdate = '',
   cloudNoticeTimer: ReturnType<typeof setTimeout> | undefined
@@ -148,13 +153,53 @@ function refreshCloudPluginsOnce(force = false): Promise<void> | undefined {
   })()
   return cloudPluginTask
 }
+let officialCloudPluginTask: Promise<void> | undefined,
+  lastOfficialCloudPluginCheck = 0
+const OFFICIAL_CLOUD_PLUGIN_CHECK_INTERVAL = 5 * 60 * 1000
+/** 把旧内置天气/日历/新闻/备忘录原地升级为云端官方插件实例；运行包下载失败时保留原实例并稍后重试。 */
+function migrateOfficialCloudPluginsOnce(force = false): Promise<void> | undefined {
+  const current = state.value
+  if (!current || officialCloudPluginTask) return officialCloudPluginTask
+  if (!force && Date.now() - lastOfficialCloudPluginCheck < OFFICIAL_CLOUD_PLUGIN_CHECK_INTERVAL) return
+  if (busy.value || blocked || saving || pending || editing || panel.value || accountTarget.value) return
+  lastOfficialCloudPluginCheck = Date.now()
+  const generation = revision,
+    key = current.key,
+    snapshotText = JSON.stringify(current.document.snapshot)
+  officialCloudPluginTask = (async () => {
+    try {
+      const next = structuredClone(current.document.snapshot) as Desktop
+      const changed = await migrateOfficialCloudPlugins(next, {
+        runtime: async (id) => {
+          const runtime = await fetchPluginRuntime(id, '', true)
+          return { source: runtime.source }
+        },
+        seedCloud: (component, key, value) => seedScriptCloudStorage(component, key, value),
+      })
+      if (!changed) return
+      if (generation !== revision || state.value?.key !== key) return
+      if (JSON.stringify(state.value.document.snapshot) !== snapshotText) return
+      if (busy.value || blocked || saving || pending || editing || panel.value || accountTarget.value) return
+      commitDesktop(next)
+    } catch {
+      /* 离线或运行包不可用时保留旧实例，下次检查再迁移。 */
+    } finally {
+      officialCloudPluginTask = undefined
+    }
+  })()
+  return officialCloudPluginTask
+}
+/** 先迁移官方云端插件，再执行通用的云端组件更新检查，保证新实例能立即读到云端版本。 */
+function refreshKnownPlugins(force = false): Promise<void> | undefined {
+  const migration = migrateOfficialCloudPluginsOnce(force)
+  const refresh = () => refreshCloudPluginsOnce(force)
+  return migration ? migration.then(refresh) : refresh()
+}
 /** 本地快照挂载后打开指定入口，再启动已有的后台刷新。 */
 function initialize() {
   ready.value = true
   void nextTick(() => {
-    // 分享解码成功前保留载荷，启动刷新重建商城时仍可继续导入。
-    if (pendingShare && ownShell.value) ownShell.value.openComponents(pendingShare)
-    else if (['#account', '#settings', '#ai'].includes(location.hash) || reopenAccount)
+    if (['#account', '#settings', '#ai'].includes(location.hash) || reopenAccount)
       ownShell.value?.openSettings(location.hash === '#ai' ? 'ai' : 'account')
     else if (location.hash === '#plugins') ownShell.value?.openComponents()
     else if (location.hash === '#history') panel.value = 'history'
@@ -162,7 +207,7 @@ function initialize() {
   })
   void request({ type: 'load', startup: true })
     .then(() => refresh())
-    .then(() => (typeof refreshCloudPluginsOnce === 'function' ? refreshCloudPluginsOnce() : undefined))
+    .then(() => (typeof refreshKnownPlugins === 'function' ? refreshKnownPlugins() : undefined))
     .catch(() => undefined)
 }
 /** 切换用户或云端桌面时重新创建运行环境，释放旧用户状态。 */
@@ -512,7 +557,7 @@ async function reconnect() {
     if (blocked || state.value?.key !== key) return
     await request({ type: 'sync', key, automatic: true, silent: true })
     await refresh()
-    if (typeof refreshCloudPluginsOnce === 'function') void refreshCloudPluginsOnce()
+    if (typeof refreshKnownPlugins === 'function') void refreshKnownPlugins()
   } catch {
     /* 自动同步偶发失败静默等待重试；请求本身异常不打断桌面。 */
   }
@@ -650,7 +695,7 @@ function startRefreshPolling(): () => void {
       await reconnect()
     }
     await refresh()
-    if (typeof refreshCloudPluginsOnce === 'function') void refreshCloudPluginsOnce()
+    if (typeof refreshKnownPlugins === 'function') void refreshKnownPlugins()
   }
   const resume = () => {
     clearInterval(timer)
@@ -682,12 +727,6 @@ onMounted(async () => {
       myTabId = tab?.id
     })
     globalThis.chrome.runtime.onMessage.addListener(onRuntimeMessage)
-  }
-  // 分享链接只在打开桌面时读取一次，随即从地址栏移除，刷新不会重复导入。
-  const startHash = globalThis.location?.hash || ''
-  if (startHash.startsWith('#import=')) {
-    pendingShare = startHash.slice('#import='.length)
-    globalThis.history?.replaceState(null, '', (globalThis.location?.pathname || '') + (globalThis.location?.search || ''))
   }
   unwatchStore = watchStore((key) => {
     if (!document.hidden && (key === state.value?.key || ['guest', 'session', 'initConfig', 'runtimeConfig'].includes(key))) void refresh()
@@ -742,7 +781,6 @@ onUnmounted(() => {
     :namespace="encodeURIComponent(state.key)"
     @change="commitDesktop"
     @editing="editing = $event"
-    @share-consumed="!busy && (pendingShare = '')"
     @account-mount="mountAccount"
     @backup="openPanel('backup')"
     @history="panel = 'history'"

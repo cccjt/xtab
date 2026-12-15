@@ -1,15 +1,15 @@
 /* 商城及编辑器外壳原版样式静态副本；不包含组件运行器。 */
 /* 原版 Tailwind 表单预置限定在商城及其浮层内，清除浏览器默认内外边距与边框。 */
-:where(.xtab-store-overlay, .xtab-store-modal-mask, .xtab-prompt-popover, .xtab-store-mini, .xtab-store-toast),
-:where(.xtab-store-overlay, .xtab-store-modal-mask, .xtab-prompt-popover, .xtab-store-mini, .xtab-store-toast) *,
-:where(.xtab-store-overlay, .xtab-store-modal-mask, .xtab-prompt-popover, .xtab-store-mini, .xtab-store-toast) *::before,
-:where(.xtab-store-overlay, .xtab-store-modal-mask, .xtab-prompt-popover, .xtab-store-mini, .xtab-store-toast) *::after {
+:where(.xtab-store-overlay, .xtab-prompt-popover, .xtab-store-mini, .xtab-store-toast),
+:where(.xtab-store-overlay, .xtab-prompt-popover, .xtab-store-mini, .xtab-store-toast) *,
+:where(.xtab-store-overlay, .xtab-prompt-popover, .xtab-store-mini, .xtab-store-toast) *::before,
+:where(.xtab-store-overlay, .xtab-prompt-popover, .xtab-store-mini, .xtab-store-toast) *::after {
   box-sizing: border-box;
   border: 0 none;
   margin: 0;
   padding: 0;
 }
-:where(.xtab-store-overlay, .xtab-store-modal-mask, .xtab-prompt-popover, .xtab-store-mini) :is(button, input, select, optgroup, textarea) {
+:where(.xtab-store-overlay, .xtab-prompt-popover, .xtab-store-mini) :is(button, input, select, optgroup, textarea) {
   font: inherit;
   font-feature-settings: inherit;
   font-variation-settings: inherit;
@@ -19,25 +19,25 @@
   background-color: transparent;
   border-radius: 0;
 }
-:where(.xtab-store-overlay, .xtab-store-modal-mask) textarea {
+:where(.xtab-store-overlay) textarea {
   resize: vertical;
 }
-:where(.xtab-store-overlay, .xtab-store-modal-mask, .xtab-prompt-popover, .xtab-store-mini) button,
-:where(.xtab-store-overlay, .xtab-store-modal-mask) input:where([type='button'], [type='reset'], [type='submit']) {
+:where(.xtab-store-overlay, .xtab-prompt-popover, .xtab-store-mini) button,
+:where(.xtab-store-overlay) input:where([type='button'], [type='reset'], [type='submit']) {
   appearance: button;
 }
-:where(.xtab-store-overlay, .xtab-store-modal-mask) input::-webkit-inner-spin-button,
-:where(.xtab-store-overlay, .xtab-store-modal-mask) input::-webkit-outer-spin-button {
+:where(.xtab-store-overlay) input::-webkit-inner-spin-button,
+:where(.xtab-store-overlay) input::-webkit-outer-spin-button {
   height: auto;
 }
-:where(.xtab-store-overlay, .xtab-store-modal-mask) input::-webkit-search-decoration {
+:where(.xtab-store-overlay) input::-webkit-search-decoration {
   -webkit-appearance: none;
 }
-:where(.xtab-store-overlay, .xtab-store-modal-mask) ::placeholder {
+:where(.xtab-store-overlay) ::placeholder {
   opacity: 1;
   color: color-mix(in oklab, currentColor 50%, transparent);
 }
-:where(.xtab-store-overlay, .xtab-store-modal-mask) ::file-selector-button {
+:where(.xtab-store-overlay) ::file-selector-button {
   box-sizing: border-box;
   border: 0 solid;
   margin: 0 4px 0 0;
@@ -53,15 +53,15 @@
   appearance: button;
 }
 /* 编辑器和辅助弹层同样继承原版基础字体、链接与媒体元素预置。 */
-:where(.xtab-store-overlay, .xtab-store-modal-mask, .xtab-prompt-popover, .xtab-store-mini) :is(h1, h2, h3, h4, h5, h6) {
+:where(.xtab-store-overlay, .xtab-prompt-popover, .xtab-store-mini) :is(h1, h2, h3, h4, h5, h6) {
   font-size: inherit;
   font-weight: inherit;
 }
-:where(.xtab-store-overlay, .xtab-store-modal-mask, .xtab-prompt-popover, .xtab-store-mini) a {
+:where(.xtab-store-overlay, .xtab-prompt-popover, .xtab-store-mini) a {
   color: inherit;
   text-decoration: inherit;
 }
-:where(.xtab-store-overlay, .xtab-store-modal-mask, .xtab-prompt-popover, .xtab-store-mini) :is(code, kbd, samp, pre) {
+:where(.xtab-store-overlay, .xtab-prompt-popover, .xtab-store-mini) :is(code, kbd, samp, pre) {
   font-family: var(
     --default-mono-font-family,
     ui-monospace,
@@ -77,10 +77,10 @@
   font-variation-settings: var(--default-mono-font-variation-settings, normal);
   font-size: 1em;
 }
-:where(.xtab-store-overlay, .xtab-store-modal-mask, .xtab-prompt-popover, .xtab-store-mini) small {
+:where(.xtab-store-overlay, .xtab-prompt-popover, .xtab-store-mini) small {
   font-size: 80%;
 }
-:where(.xtab-store-overlay, .xtab-store-modal-mask, .xtab-prompt-popover, .xtab-store-mini, .xtab-store-toast) :is(svg, img) {
+:where(.xtab-store-overlay, .xtab-prompt-popover, .xtab-store-mini, .xtab-store-toast) :is(svg, img) {
   vertical-align: middle;
   display: block;
 }
@@ -1161,8 +1161,7 @@
   box-shadow: none;
   color: #fff;
 }
-.xtab-library-note,
-.xtab-safe-note {
+.xtab-library-note {
   display: flex;
   align-items: flex-start;
   gap: 7px;
@@ -1174,13 +1173,11 @@
   line-height: 17px;
   color: #6f7f93;
 }
-.dark .xtab-library-note,
-.dark .xtab-safe-note {
+.dark .xtab-library-note {
   background: #ffffff08;
   color: #9aabc2;
 }
-.xtab-library-note svg,
-.xtab-safe-note svg {
+.xtab-library-note svg {
   flex: none;
   margin-top: 1px;
 }
@@ -1807,54 +1804,151 @@
 .xtab-resource-input {
   display: none;
 }
-.xtab-resource-panel {
+/* 资源弹窗：盖在脚本编辑器之上，只在本机展示、上传、下载与删除。 */
+.xtab-resource-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #00000066;
+}
+.xtab-resource-dialog {
+  width: min(560px, 100%);
+  max-height: min(520px, calc(100vh - 48px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 12px;
+  border: 1px solid #ffffff1f;
+  border-radius: 14px;
+  background: #151b28;
+  color: #e6edf7;
+  box-shadow: 0 24px 60px #0009;
+}
+.xtab-resource-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.xtab-resource-head h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.xtab-resource-head p {
+  margin: 4px 0 0;
+  color: #8b99ab;
+  font-size: 11.5px;
+}
+.xtab-resource-close {
+  flex: none;
+  border: 0;
+  background: none;
+  color: #9fb3c8;
+  font-size: 18px;
+  line-height: 1;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+.xtab-resource-toolbar,
+.xtab-resource-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+/* 资源弹窗固定深色底，按钮不依赖外层 .dark 作用域，统一套用弹窗内的紧凑尺寸。 */
+.xtab-resource-toolbar > .xtab-store-primary,
+.xtab-resource-foot > .xtab-store-ghost {
+  flex: none;
+  height: 27px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.xtab-resource-foot > .xtab-store-ghost {
+  border: 1px solid #263143;
+  background: #151d2b;
+  color: #b9c5d8;
+}
+.xtab-resource-foot > .xtab-store-ghost:hover {
+  border-color: #33415a;
+  background: #1b2a3f;
+  color: #dbe6f5;
+}
+.xtab-resource-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  border-top: 1px solid #ffffff14;
-  padding: 8px 10px 10px;
+  min-height: 80px;
+  overflow: auto;
+}
+.xtab-resource-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid #ffffff14;
+  border-radius: 10px;
+  background: #ffffff08;
+}
+.xtab-resource-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.xtab-resource-info strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+}
+.xtab-resource-info span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #8b99ab;
+  font-size: 11px;
+}
+.xtab-resource-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.xtab-resource-actions button {
+  border: 0;
+  background: none;
+  color: #79bdff;
+  font-size: 11.5px;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+.xtab-resource-actions button.is-danger {
+  color: #ff9b9b;
 }
 .xtab-resource-hint,
 .xtab-resource-empty {
   color: #8b99ab;
   font-size: 11.5px;
 }
+.xtab-resource-empty {
+  padding: 18px 0;
+  text-align: center;
+}
 .xtab-resource-error {
   color: #ff9b9b;
   font-size: 11.5px;
 }
-.xtab-resource-row {
-  display: grid;
-  grid-template-columns: minmax(90px, 160px) 64px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-}
-.xtab-resource-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11.5px;
-}
-.xtab-resource-size {
-  color: #8b99ab;
-  font-size: 11px;
-}
-.xtab-resource-url {
-  min-width: 0;
-  border: 1px solid #ffffff1f;
-  border-radius: 4px;
-  background: #0d1117;
-  color: #9fb3c8;
-  padding: 4px 6px;
-  font: 11px/1.4 monospace;
-}
-.xtab-resource-row > button {
-  border: 0;
-  background: none;
-  color: #79bdff;
-  font-size: 11.5px;
-  padding: 2px;
-  cursor: pointer;
+.xtab-store-meta .draft {
+  color: #e0b062;
 }
 .xtab-script-help {
   display: inline-flex;
@@ -2382,124 +2476,6 @@
   font-weight: 500;
 }
 
-/* 分享 / 导入弹窗。 */
-.xtab-store-modal-mask {
-  position: fixed;
-  inset: 0;
-  z-index: 4200;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  background: #0b162599;
-  backdrop-filter: blur(3px);
-}
-.xtab-store-modal {
-  width: min(480px, calc(100vw - 32px));
-  max-height: calc(100dvh - 40px);
-  display: flex;
-  flex-direction: column;
-  border-radius: 16px;
-  background: #fff;
-  color: #182b45;
-  box-shadow: 0 22px 70px #0007;
-  overflow: hidden;
-}
-.dark .xtab-store-modal {
-  background: #1b2433;
-  color: #e5edf8;
-}
-.xtab-modal-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 16px 16px 10px;
-}
-.xtab-modal-head h2 {
-  margin: 0;
-  font-size: 16px;
-  line-height: 22px;
-  font-weight: 600;
-}
-.xtab-modal-head p {
-  margin: 3px 0 0;
-  font-size: 11.5px;
-  line-height: 17px;
-  color: #7c8ba1;
-}
-.dark .xtab-modal-head p {
-  color: #9aabc2;
-}
-.xtab-modal-body {
-  padding: 2px 16px 14px;
-  overflow: auto;
-}
-.xtab-modal-foot {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 12px 16px;
-  border-top: 1px solid rgba(20, 40, 70, 0.06);
-  background: rgba(20, 40, 70, 0.02);
-}
-.dark .xtab-modal-foot {
-  border-top-color: #ffffff0a;
-  background: #ffffff04;
-}
-.xtab-modal-foot button {
-  height: 32px;
-  padding: 0 16px;
-  border-radius: 16px;
-  font-size: 12px;
-}
-.xtab-share-plugin {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  margin-bottom: 12px;
-  border-radius: 10px;
-  background: rgba(20, 40, 70, 0.04);
-}
-.xtab-share-plugin b {
-  font-size: 13px;
-}
-.xtab-share-plugin span {
-  font-size: 11px;
-  color: #7c8ba1;
-}
-.xtab-copy-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.xtab-copy-line input {
-  flex: 1;
-  min-width: 0;
-  height: 34px;
-  border: 1px solid rgba(20, 40, 70, 0.1);
-  border-radius: 9px;
-  background: rgba(20, 40, 70, 0.03);
-  padding: 0 10px;
-  font-size: 11.5px;
-  color: inherit;
-}
-.dark .xtab-copy-line input {
-  background: #ffffff0a;
-  border-color: #ffffff14;
-}
-.xtab-copy-line button {
-  flex: none;
-  height: 34px;
-  padding: 0 12px;
-  border-radius: 9px;
-}
-.xtab-form-error {
-  margin: 8px 0 0;
-  font-size: 11.5px;
-  color: #b5342b;
-}
 /* 表单校验错误保留在创建/上传页内，不随顶部浮层自动消失。 */
 .xtab-form-alert {
   margin: 0 0 12px;
@@ -2513,54 +2489,6 @@
 .dark .xtab-form-alert {
   background: #3a1d1d;
   color: #ffb4aa;
-}
-.xtab-share-warn {
-  margin: 0 0 10px;
-  padding: 7px 10px;
-  border-radius: 8px;
-  background: #fff4e2;
-  color: #a76516;
-  font-size: 11px;
-  line-height: 16px;
-}
-.xtab-parse-result {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 10px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(20, 40, 70, 0.04);
-}
-.xtab-parse-result > div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  flex: 1;
-}
-.xtab-parse-result b {
-  font-size: 12.5px;
-}
-.xtab-parse-result span {
-  font-size: 10.5px;
-  color: #7c8ba1;
-}
-.xtab-parse-result small {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 10px;
-  color: #2f8b57;
-}
-.xtab-parse-result button {
-  flex: none;
-  height: 30px;
-  padding: 0 12px;
-  border-radius: 15px;
-}
-.xtab-field .xtab-copy-line {
-  width: 100%;
 }
 
 /* 顶部短暂提示。 */

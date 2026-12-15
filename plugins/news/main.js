@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name 新闻
 // @description 热搜榜：聚合新闻热点，支持榜单订阅、搜索、排序和定时更新。
-// @version 1.2.2
+// @version 1.2.6
 // @author 云创未来
 // @category 资讯
 // @size 2x4
@@ -28,6 +28,8 @@
   })
   try {
     GM_addStyle(await GM_readFile(['assets', 'style.css'].join('/'), { mode: 'text' }))
+    // 卡片条目标题字号以脚本源码为准，避免旧插件包样式缓存；详情列表字号不变。
+    GM_addStyle('.topsearch-icon .topsearch-icon-content li{font-size:.75em}')
     if (disposed) return
     const { reactive, computed } = Vue
     // 默认订阅沿用旧版三项；榜单名称在目录返回前使用本地已知名称，避免标签闪烁。
@@ -256,15 +258,24 @@
       : state.boards)
     const cardItems = computed(() => (state.lists[state.active] || []).slice(0, 20))
     const boardItems = id => state.lists[id] || []
+    // 热度统一显示为「780.9万」；接口数值、已格式化文本与空值都兼容。
+    function hotText(value) {
+      const text = String(value ?? '').replace(/热度/g, '').trim()
+      if (!text || !/^\d+(?:\.\d+)?$/.test(text)) return text
+      const number = Number(text)
+      return Number.isFinite(number) && number >= 10000 ? (number / 10000).toFixed(1) + '万' : text
+    }
     function heat(value) {
-      return value ? String(value).replace(/热度/g, '').trim() : ''
+      return hotText(value)
     }
     function cardHot(item) {
-      return String(item?.hotValue || '').replace('热度', '')
+      return hotText(item?.hotValue)
     }
+    // 手机端打开百度手机页，桌面/宽屏保持平台原始链接。
+    const mobileUA = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile|HarmonyOS|Windows Phone/i.test(navigator.userAgent || '')
     function itemHref(item) {
       const link = typeof item?.link === 'string' ? item.link : ''
-      return link.replace(/^https?:\/\/www\.baidu\.com/, 'https://m.baidu.com')
+      return mobileUA ? link.replace(/^https?:\/\/www\.baidu\.com/, 'https://m.baidu.com') : link
     }
     function cardHref(item) { return itemHref(item) }
 
@@ -651,7 +662,7 @@
           <div class="topsearch relative flex h-full flex-col overflow-hidden d-bg-page">
             <header class="app-header d-bg-panel relative flex shrink-0 items-center px-2 border-b border-(--d-card-border-color)" style="height: 44px">
               <div class="flex min-w-0 items-center">
-                <div class="app-header-logo mr-3 flex size-8 shrink-0 items-center justify-center overflow-hidden"><img class="size-full object-cover" :src="logo" alt="热搜榜"></div>
+                <div class="app-header-logo mr-3 flex size-6 shrink-0 items-center justify-center overflow-hidden"><img class="size-full object-cover" :src="logo" alt="热搜榜"></div>
                 <div class="min-w-0"><h1 class="d-label m-0 text-[18px] font-semibold leading-6">热搜榜</h1></div>
               </div>
               <div class="ml-auto flex items-center">
