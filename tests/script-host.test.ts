@@ -3,6 +3,39 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 
 const cleanups: (() => void)[] = []
+it('卡片与详情交接同一轮询缓存，详情刷新后卡片恢复读取新结果', async () => {
+  const s = setup()
+  const card = s.host(false, { component: 'weather-card' })
+  await card.poll('register')
+  await settle()
+  card.api.result({ callId: card.loads()[0].callId, data: { condition: '毛毛雨' } })
+  await settle()
+  card.api.pause()
+  // 详情保留独立运行身份，只复用所属卡片的轮询缓存。
+  const detail = s.host(false, { component: 'weather-card:detail', cacheComponent: 'weather-card' })
+  await detail.poll('register')
+  await settle()
+  const dataEvents = (h: typeof card) =>
+    h.send.mock.calls.map(([message]) => message).filter((message) => message.type === 'xtab-script:pollData')
+  expect(detail.loads()).toHaveLength(0)
+  expect(dataEvents(detail).at(-1).data).toEqual({ condition: '毛毛雨' })
+  const refreshing = detail.poll('refresh', { force: true })
+  await settle()
+  detail.api.result({ callId: detail.loads()[0].callId, data: { condition: '阴' } })
+  await refreshing
+  detail.api.stop()
+  card.api.resume()
+  await settle()
+  expect(card.loads()).toHaveLength(1)
+  expect(dataEvents(card).at(-1).data).toEqual({ condition: '阴' })
+  expect([...s.schedules.keys()]).toEqual(['desktop:weather-card:"weather"'])
+  // 其他卡片即便业务 key 相同，也不能读到这一实例的天气缓存。
+  const other = s.host(false, { component: 'other-card' })
+  await other.poll('register')
+  await settle()
+  expect(other.loads()).toHaveLength(1)
+  expect(dataEvents(other)).toHaveLength(0)
+})
 it('跨页组件使用同一存储身份，但调度任务仍按各自实例隔离', async () => {
   const s = setup()
   const card = s.host(false, { component: 'copy', storageComponent: 'original' })

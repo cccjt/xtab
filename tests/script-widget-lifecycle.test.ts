@@ -80,8 +80,9 @@ function widget(
     pageUrl: () => 'plugin.html',
     ...(options.resolveSource ? { resolvePluginSource: options.resolveSource } : {}),
     scriptMessage: (event: any, target: any, run: string) => event.source === target && event.data.run === run,
-    createScriptHost: () => {
+    createScriptHost: (options: any) => {
       const host = {
+        options,
         stopped: false,
         paused: false,
         stop() {
@@ -280,6 +281,8 @@ it('详情使用独立实例，打开时暂停卡片宿主，关闭后销毁详�
   expect(init?.code).toBe('code')
   expect(init?.layout.cardBounds).toEqual({ x: 100, y: 120, width: 240, height: 160 })
   expect(w.hosts).toHaveLength(2)
+  expect(w.hosts[1].options.cacheComponent).toBe(w.hosts[0].options.component)
+  expect(w.hosts[1].options.component).not.toBe(w.hosts[0].options.component)
   expect(w.hosts[1].stopped).toBe(false)
   await w.exposed.changeView('card')
   expect(w.detail().children[1].children.find((child: any) => child?.tag === 'iframe')).toBeUndefined()

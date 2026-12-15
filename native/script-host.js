@@ -17,11 +17,12 @@ const errorInfo=error=>({error:String(error?.message||error),errorName:error?.na
 const named=(name,text)=>Object.assign(Error(text),{name});
 
 /** 每次沙箱运行独立持有 RPC 生命周期，共享宿主调度器而不共享脚本函数。 */
-export function createScriptHost({component,storageComponent=component,runId,preview=false,initialStorage={},send,onDetail,onError,call=service,onPage,onRoute,user,readFile}){
+export function createScriptHost({component,storageComponent=component,cacheComponent=component,runId,preview=false,initialStorage={},send,onDetail,onError,call=service,onPage,onRoute,user,readFile}){
  let alive=true,sequence=0,local=widgetStorage(initialStorage),checking=false,checkAgain=false,writing=0,writeQueue=Promise.resolve();
  let paused=false;const pausedTasks=new Map();
  const tasks=new Map(),loads=new Map(),network=new Set(),subscriptions=new Set(),snapshots=new Map(),subscriptionVersions=new Map(),reconnects=new Set(),pendingWrites=new Set();
- const prefix=preview?'preview:'+component+':'+runId+':':'desktop:'+component+':';
+ // 卡片与详情顺序接管同一缓存；运行身份仍隔离网络与回执，预览不复用桌面数据。
+ const prefix=preview?'preview:'+component+':'+runId+':':'desktop:'+cacheComponent+':';
  const networkPrefix=component+':'+runId+':';
  // 错误展示不改变已完成的存储或调度结果。
  const report=error=>{if(!alive)return;try{Promise.resolve(onError?.(error)).catch(()=>{});}catch{}};
