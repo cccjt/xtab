@@ -14,11 +14,27 @@ function run(hash = '', pathname = '/', savedState: Record<string, unknown> | nu
   const nodes: any[] = []
   const events = new Map<string, (event: any) => void>()
   const windowEvents = new Map<string, (event: any) => void>()
+  const loadingTimers = new Map<number, () => void>()
+  const loadingObservers: any[] = []
+  const dispatched: string[] = []
+  let loadingTimerId = 0
+  let anchorBounds: any = null
+  class LoadingObserver {
+    connected = true
+    constructor(public callback: () => void) {
+      loadingObservers.push(this)
+    }
+    observe() {}
+    disconnect() {
+      this.connected = false
+    }
+  }
   const browserWindow = {
     innerWidth: 1200,
     innerHeight: 800,
     addEventListener: (type: string, callback: (event: any) => void) => windowEvents.set(type, callback),
     removeEventListener: (type: string) => windowEvents.delete(type),
+    dispatchEvent: (event: Event) => dispatched.push(event.type),
   }
   const createElement = (tag: string) => {
     const node: any = {
@@ -78,10 +94,20 @@ function run(hash = '', pathname = '/', savedState: Record<string, unknown> | nu
     location: { hostname: 'www.bilibili.com', pathname, hash, href: `https://www.bilibili.com${pathname}${hash}` },
     history,
     URL,
+    Event,
+    MutationObserver: LoadingObserver,
+    ResizeObserver: LoadingObserver,
+    setTimeout: (callback: () => void) => {
+      const id = ++loadingTimerId
+      loadingTimers.set(id, callback)
+      return id
+    },
+    clearTimeout: (id: number) => loadingTimers.delete(id),
     window: browserWindow,
     document: {
       documentElement: { classList: { add: (s: string) => classes.add(s), remove: (s: string) => classes.delete(s) }, append() {} },
       createElement,
+      querySelector: () => (anchorBounds ? { getBoundingClientRect: () => anchorBounds } : null),
       addEventListener: (type: string, callback: (event: any) => void) => events.set(type, callback),
       removeEventListener: (type: string) => events.delete(type),
     },
@@ -109,6 +135,15 @@ function run(hash = '', pathname = '/', savedState: Record<string, unknown> | nu
     events,
     windowEvents,
     browserWindow,
+    dispatched,
+    loadingObservers,
+    loadingTimers,
+    setAnchorBounds: (bounds: any) => (anchorBounds = bounds),
+    flushLoading: () => {
+      const callbacks = [...loadingTimers.values()]
+      loadingTimers.clear()
+      callbacks.forEach((callback) => callback())
+    },
     dispose: () => disposers.forEach((fn) => fn()),
   }
 }
@@ -118,6 +153,31 @@ it('普通访问 B 站不注册启用入口，也不注入样式', () => {
   expect([...page.menus.keys()]).toEqual([])
   expect(page.classes.size).toBe(0)
   expect(page.styles.size).toBe(0)
+  expect(page.loadingObservers).toHaveLength(0)
+})
+
+it('首屏与列表布局变化时唤醒原生加载，远处占位不触发且卸载停止检查', () => {
+  const page = run('#xtab-bilibili-grid')
+  page.setAnchorBounds({ top: 600, bottom: 601, height: 1 })
+  page.flushLoading()
+  expect(page.dispatched).toEqual(['scroll'])
+  expect(page.loadingTimers.size).toBe(0)
+  page.setAnchorBounds({ top: 1600, bottom: 1601, height: 1 })
+  page.loadingObservers.forEach((observer) => observer.callback())
+  expect(page.loadingTimers.size).toBe(1)
+  page.flushLoading()
+  expect(page.dispatched).toHaveLength(1)
+  page.setAnchorBounds({ top: 700, bottom: 701, height: 1 })
+  page.loadingObservers[0].callback()
+  page.flushLoading()
+  expect(page.dispatched).toEqual(['scroll', 'scroll'])
+  page.loadingObservers[0].callback()
+  page.dispose()
+  page.flushLoading()
+  page.loadingObservers[0].callback()
+  expect(page.loadingTimers.size).toBe(0)
+  expect(page.dispatched).toHaveLength(2)
+  expect(page.loadingObservers.every((observer) => !observer.connected)).toBe(true)
 })
 
 it('组件入口专用地址开启平铺，恢复和卸载清理样式', () => {
