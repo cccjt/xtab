@@ -145,4 +145,40 @@ it('匹配页面的连接可以读写存储并登记菜单', async () => {
   await vi.waitFor(() => expect(replies).toHaveLength(8))
   const replaced = (await pagePluginService({ type: 'pagePlugin', action: 'state' }, contentSender)) as any
   expect(replaced.plugins[0].menus.map((item: any) => item.command)).toEqual([7, 10])
+  // 控件值必须属于已注册选项或数字范围，不能借内容脚本发送非法设置。
+  listeners[0]!({
+    id: 9,
+    type: 'menu',
+    payload: {
+      command: 11,
+      label: '布局',
+      control: {
+        type: 'select',
+        value: 'original',
+        options: [
+          { value: 'original', label: '原版' },
+          { value: 'douyin', label: '仿抖音' },
+        ],
+      },
+    },
+  })
+  listeners[0]!({
+    id: 10,
+    type: 'menu',
+    payload: { command: 12, label: '宽度', control: { type: 'number', value: 360, min: 200, max: 800, unit: 'px' } },
+  })
+  await vi.waitFor(() => expect(replies).toHaveLength(10))
+  await pagePluginService(
+    { type: 'pagePlugin', action: 'command', params: { pluginId: 'p1', command: 11, value: 'douyin' } },
+    contentSender,
+  )
+  expect(replies.at(-1)).toEqual({ type: 'command', command: 11, value: 'douyin' })
+  await pagePluginService({ type: 'pagePlugin', action: 'command', params: { pluginId: 'p1', command: 12, value: 420 } }, contentSender)
+  expect(replies.at(-1)).toEqual({ type: 'command', command: 12, value: 420 })
+  await expect(
+    pagePluginService({ type: 'pagePlugin', action: 'command', params: { pluginId: 'p1', command: 11, value: 'bad' } }, contentSender),
+  ).rejects.toThrow('下拉设置值无效')
+  await expect(
+    pagePluginService({ type: 'pagePlugin', action: 'command', params: { pluginId: 'p1', command: 12, value: 0 } }, contentSender),
+  ).rejects.toThrow('数字设置值无效')
 })

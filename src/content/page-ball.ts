@@ -1,9 +1,11 @@
 /** 网页浮动球：只在匹配到已启用插件时出现，所有内容渲染在封闭的 Shadow DOM 中。 */
 import type { BallSettings } from '../page-plugins/store'
+import type { MenuControl } from '../page-plugins/menu'
 
 interface MenuItem {
   command: number
   label: string
+  control?: MenuControl
 }
 
 interface RuntimeError {
@@ -60,6 +62,11 @@ const STYLE = `
 .off{color:var(--muted)}
 .menu{display:flex;flex-direction:column;gap:4px}
 .menu[hidden]{display:none}
+.setting-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:36px;font-size:11px;line-height:20px}
+.setting-row>span{white-space:nowrap}
+.setting-row select{min-width:0;width:110px;height:30px;padding:0 7px;border:1px solid var(--border);border-radius:7px;background:var(--panel);color:var(--text);font-size:11px}
+.setting-number{display:flex;align-items:center;gap:5px;width:110px;color:var(--muted)}
+.setting-number input{min-width:0;width:84px;height:30px;padding:0 7px;border:1px solid var(--border);border-radius:7px;background:var(--panel);color:var(--text);font-size:11px}
 .menu button{text-align:left;border:1px solid var(--border);background:var(--panel);color:var(--text);font-size:11px;line-height:16px;padding:5px 8px;border-radius:8px;cursor:pointer}
 .menu button:hover{background:var(--hover)}
 .error{font-size:10.5px;line-height:15px;color:#c0392b;overflow-wrap:anywhere;white-space:pre-wrap}
@@ -325,6 +332,50 @@ function pluginRow(plugin: PluginView): HTMLElement {
   })
   if (plugin.menus.length) {
     for (const command of plugin.menus) {
+      if (command.control?.type === 'number') {
+        const control = command.control
+        const row = element('label', 'setting-row')
+        const field = element('span', 'setting-number')
+        const input = element('input')
+        input.type = 'number'
+        input.min = String(control.min)
+        input.max = String(control.max)
+        input.step = String(control.step || 1)
+        input.value = String(control.value)
+        input.addEventListener('change', () => {
+          if (!input.checkValidity() || !input.value.trim()) {
+            input.reportValidity()
+            return
+          }
+          const value = Number(input.value)
+          void request('command', { pluginId: plugin.id, command: command.command, value }).catch((error) => report(error))
+        })
+        input.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter') input.blur()
+        })
+        field.append(input, element('span', '', control.unit || ''))
+        row.append(element('span', '', command.label), field)
+        menu.append(row)
+        continue
+      }
+      if (command.control?.type === 'select') {
+        const row = element('label', 'setting-row')
+        const select = element('select')
+        for (const option of command.control.options) {
+          const item = element('option', '', option.label)
+          item.value = option.value
+          select.append(item)
+        }
+        select.value = command.control.value
+        select.addEventListener('change', () => {
+          const value = select.value
+          select.value = String(command.control!.value)
+          void request('command', { pluginId: plugin.id, command: command.command, value }).catch((error) => report(error))
+        })
+        row.append(element('span', '', command.label), select)
+        menu.append(row)
+        continue
+      }
       const button = element('button', '', command.label)
       button.type = 'button'
       button.addEventListener('click', () => {

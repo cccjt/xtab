@@ -5,14 +5,25 @@ import { expect, it } from 'vitest'
 const path = new URL('../plugins/bilibili-grid/main.js', import.meta.url)
 
 /** 模拟网页组件入口，验证加载、点击、恢复及卸载的真实脚本行为。 */
-function run(hash = '', pathname = '/', savedState: Record<string, unknown> | null = null, storedMode: string | null = null) {
+function run(
+  hash = '',
+  pathname = '/',
+  savedState: Record<string, unknown> | null = null,
+  storedMode: string | null = null,
+  storedWidth: number | null = null,
+) {
   const classes = new Set<string>()
   const styles = new Set<any>()
-  const menus = new Map<string, () => void>()
+  const menus = new Map<string, (value?: unknown) => unknown>()
+  const menuControls = new Map<string, any>()
+  const cssVars = new Map<string, string>()
   const disposers: Array<() => void> = []
   const replaced: string[] = []
   const opened: string[] = []
-  const storage = new Map<string, unknown>([['playbackMode', storedMode]])
+  const storage = new Map<string, unknown>([
+    ['playbackMode', storedMode],
+    ['cardWidth', storedWidth],
+  ])
   const nodes: any[] = []
   const events = new Map<string, (event: any) => void>()
   const windowEvents = new Map<string, (event: any) => void>()
@@ -107,7 +118,17 @@ function run(hash = '', pathname = '/', savedState: Record<string, unknown> | nu
     clearTimeout: (id: number) => loadingTimers.delete(id),
     window: browserWindow,
     document: {
-      documentElement: { classList: { add: (s: string) => classes.add(s), remove: (s: string) => classes.delete(s) }, append() {} },
+      location: { hostname: 'www.bilibili.com', pathname },
+      getElementById: (id: string) => nodes.find((node) => node.id === id),
+      head: { append() {} },
+      documentElement: {
+        style: {
+          setProperty: (key: string, value: string) => cssVars.set(key, value),
+          removeProperty: (key: string) => cssVars.delete(key),
+        },
+        classList: { add: (s: string) => classes.add(s), remove: (s: string) => classes.delete(s) },
+        append() {},
+      },
       createElement,
       querySelector: () => (anchorBounds ? { getBoundingClientRect: () => anchorBounds } : null),
       addEventListener: (type: string, callback: (event: any) => void) => events.set(type, callback),
@@ -126,7 +147,8 @@ function run(hash = '', pathname = '/', savedState: Record<string, unknown> | nu
       styles.add(node)
       return node
     },
-    GM_registerMenuCommand: (label: string, callback: () => void) => {
+    GM_registerMenuCommand: (label: string, callback: (value?: unknown) => unknown, control: any) => {
+      menuControls.set(label, control)
       menus.set(label, callback)
       return () => menus.delete(label)
     },
@@ -136,6 +158,8 @@ function run(hash = '', pathname = '/', savedState: Record<string, unknown> | nu
   vm.runInContext(readFileSync(path, 'utf8'), context)
   return {
     classes,
+    menuControls,
+    cssVars,
     styles,
     menus,
     replaced,
@@ -193,17 +217,17 @@ it('首屏与列表布局变化时唤醒原生加载，远处占位不触发且�
 
 it('组件自行提供播放设置，选择新页面后保存且重新进入继续生效', async () => {
   const page = run('#xtab-bilibili-grid')
-  await page.menus.get('新页面打开')!()
+  await page.menus.get('播放页打开方式')!('page')
   expect(page.storage.get('playbackMode')).toBe('page')
-  expect(page.menus.has('✓ 新页面打开')).toBe(true)
+  expect(page.menuControls.get('播放页打开方式').value).toBe('page')
   cardClick(page, 'https://www.bilibili.com/video/BV123')
-  expect(page.opened).toEqual(['https://www.bilibili.com/video/BV123'])
+  expect(page.opened).toEqual(['https://www.bilibili.com/video/BV123#xtab-bilibili-player'])
   expect(page.nodes.some((node) => node.tag === 'iframe')).toBe(false)
   const restored = run('#xtab-bilibili-grid', '/', null, 'page')
-  await Promise.resolve()
+  await new Promise((resolve) => setTimeout(resolve, 0))
   cardClick(restored, 'https://www.bilibili.com/video/BV456')
-  expect(restored.opened).toEqual(['https://www.bilibili.com/video/BV456'])
-  await restored.menus.get('弹窗播放')!()
+  expect(restored.opened).toEqual(['https://www.bilibili.com/video/BV456#xtab-bilibili-player'])
+  await restored.menus.get('播放页打开方式')!('popup')
   cardClick(restored, 'https://www.bilibili.com/video/BV789')
   expect(restored.nodes.some((node) => node.tag === 'iframe')).toBe(true)
   restored.dispose()
@@ -215,7 +239,7 @@ it('组件入口专用地址开启平铺，恢复和卸载清理样式', () => {
   expect(page.classes.size).toBe(1)
   expect(page.styles.size).toBe(1)
   expect(page.replaced).toEqual(['https://www.bilibili.com/'])
-  expect([...page.menus.keys()]).toEqual(['✓ 弹窗播放', '新页面打开', '恢复 B 站原样'])
+  expect([...page.menus.keys()]).toEqual(['播放页打开方式', '播放页布局', '列表卡片宽度', '恢复 B 站原样'])
   page.menus.get('恢复 B 站原样')!()
   expect(page.classes.size).toBe(0)
   expect(page.styles.size).toBe(0)
@@ -468,4 +492,50 @@ it('弹窗每次加载同源播放页时注入一次紧凑样式，跨域跳转�
   page.dispose()
   expect(disconnected).toBe(2)
   expect(() => loaded()).not.toThrow()
+})
+
+// 数字输入保存并驱动网格，非法值不影响已保存的有效设置。
+it('卡片宽度为数字控件，修改即时应用并在重新进入时恢复', async () => {
+  const page = run('#xtab-bilibili-grid')
+  expect(page.menuControls.get('列表卡片宽度')).toMatchObject({ type: 'number', value: 360, unit: 'px' })
+  await page.menus.get('列表卡片宽度')!(420)
+  expect(page.cssVars.get('--xtab-card-width')).toBe('420px')
+  expect(page.storage.get('cardWidth')).toBe(420)
+  await page.menus.get('列表卡片宽度')!(0)
+  expect(page.storage.get('cardWidth')).toBe(420)
+  const restored = run('#xtab-bilibili-grid', '/', null, null, 420)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(restored.cssVars.get('--xtab-card-width')).toBe('420px')
+  restored.dispose()
+  expect(restored.cssVars.size).toBe(0)
+})
+it('原版布局不注入播放样式，新页面链接也不附带改版标记', async () => {
+  const page = run('#xtab-bilibili-grid')
+  await page.menus.get('播放页布局')!('original')
+  cardClick(page, 'https://www.bilibili.com/video/BV123')
+  const frame = page.nodes.find((n) => n.tag === 'iframe')
+  let reads = 0
+  frame.contentDocument = {
+    querySelector() {
+      reads++
+      return {}
+    },
+    addEventListener() {},
+    removeEventListener() {},
+  }
+  frame.events.get('load')()
+  expect(reads).toBe(0)
+  await page.menus.get('播放页打开方式')!('page')
+  cardClick(page, 'https://www.bilibili.com/video/BV123')
+  expect(page.opened).toEqual(['https://www.bilibili.com/video/BV123'])
+  page.dispose()
+})
+
+it('组件标记打开的新视频页应用紧凑布局并在刷新时保持，普通访问不继承', () => {
+  const page = run('#xtab-bilibili-player', '/video/BV123')
+  expect(page.nodes.some((n) => n.id === 'xtab-player-compact')).toBe(true)
+  expect(page.history.state?.__xtabBilibiliPlayer).toBe(true)
+  const refreshed = run('', '/video/BV123', page.history.state)
+  expect(refreshed.nodes.some((n) => n.id === 'xtab-player-compact')).toBe(true)
+  expect(run('', '/video/BV123').nodes).toHaveLength(0)
 })

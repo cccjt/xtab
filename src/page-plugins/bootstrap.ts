@@ -1,5 +1,6 @@
 /** 生成注入到 USER_SCRIPT 世界的代码：运行时 + 插件源码，作用域互相隔离。 */
 import type { PageRunAt } from './match'
+import type { MenuControl } from './menu'
 
 export interface BootstrapPlugin {
   id: string
@@ -23,7 +24,7 @@ interface RuntimeMeta {
 
 /** 运行时保持自包含：函数会被序列化后注入，不能引用外部变量或类型。 */
 function pagePluginRuntime(meta: RuntimeMeta) {
-  const commands = new Map<number, () => void>()
+  const commands = new Map<number, (value?: unknown) => unknown>()
   const disposers = new Set<() => void>()
   const pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>()
   const scope = globalThis as unknown as Record<string, any>
@@ -35,7 +36,8 @@ function pagePluginRuntime(meta: RuntimeMeta) {
   function report(error: any) {
     const message = String((error && error.message) || error || '脚本运行失败')
     try {
-      if (port) port.postMessage({ type: 'error', message: message.slice(0, 500), stack: String((error && error.stack) || '').slice(0, 2000) })
+      if (port)
+        port.postMessage({ type: 'error', message: message.slice(0, 500), stack: String((error && error.stack) || '').slice(0, 2000) })
     } catch {
       /* 宿主已断开时只保留控制台输出。 */
     }
@@ -64,7 +66,7 @@ function pagePluginRuntime(meta: RuntimeMeta) {
           const run = commands.get(Number(message.command))
           if (!run) return
           try {
-            run()
+            void Promise.resolve(run(message.value)).catch(report)
           } catch (error) {
             report(error)
           }
@@ -183,11 +185,12 @@ function pagePluginRuntime(meta: RuntimeMeta) {
     GM_cloudStorage: storage('cloud'),
     GM_fetch: (url: unknown, options?: unknown) => request('fetch', { url: String(url), options: requestOptions(options) }).then(response),
     GM_openURL: (url: unknown) => request('open', { url: String(url) }).then(() => undefined),
-    GM_registerMenuCommand(label: unknown, callback: unknown) {
+    GM_registerMenuCommand(label: unknown, callback: unknown, control?: MenuControl) {
       if (typeof callback !== 'function') throw Error('菜单回调必须是函数')
       const command = ++commandId
-      commands.set(command, callback as () => void)
-      void request('menu', { command, label: String(label).slice(0, 40) }).catch(report)
+      commands.set(command, callback as (value?: unknown) => unknown)
+      // 组件可声明单行下拉设置；选项由宿主校验，回调接收所选值。
+      void request('menu', { command, label: String(label).slice(0, 40), control }).catch(report)
       return () => {
         commands.delete(command)
         void request('menuRemove', { command }).catch(() => undefined)

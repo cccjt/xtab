@@ -12,6 +12,7 @@
 ;(() => {
   const entryHash = '#xtab-bilibili-grid'
   const entryURL = 'https://www.bilibili.com/' + entryHash
+  const playerHash = '#xtab-bilibili-player'
 
   // 桌面沙箱只呈现组件图标；必须由真实点击打开带入口标记的 B 站。
   if (typeof root !== 'undefined' && GM_info.view) {
@@ -38,6 +39,18 @@
     return
   }
 
+  // 新页面的仿抖音布局仅接受组件传入的专用标记，普通视频链接保持原版。
+  if (location.hostname === 'www.bilibili.com' && /^\/(video|bangumi\/play)\//.test(location.pathname)) {
+    if (location.hash !== playerHash && history.state?.__xtabBilibiliPlayer !== true) return
+    const playerURL = new URL(location.href)
+    // 播放页会覆盖 history.state，保留入口锚点保证刷新后仍应用所选布局。
+    playerURL.hash = playerHash
+    history.replaceState({ ...history.state, __xtabBilibiliPlayer: true }, '', playerURL.href)
+    const page = { contentDocument: document, isConnected: true }
+    compactPlayback(page)
+    GM_onDispose(() => page.__xtabLayoutCleanup?.())
+    return
+  }
   // 仅当前历史记录保留图标入口状态，刷新可继续使用，普通新页面不会继承。
   const entryStateKey = '__xtabBilibiliGrid'
   if (location.hostname !== 'www.bilibili.com' || location.pathname !== '/') return
@@ -80,7 +93,7 @@
       margin:0 0 0 var(--xtab-rail)!important;padding:16px!important;box-sizing:border-box!important}
     .xtab-bili-grid .bili-feed4 :is(.feed2,.recommended-container_floor-aside){width:100%!important;min-width:0!important;max-width:none!important;margin:0!important;padding:0!important}
     .xtab-bili-grid .bili-feed4 .recommended-container_floor-aside .container{
-      display:grid!important;grid-template-columns:repeat(auto-fill,minmax(360px,1fr))!important;
+      display:grid!important;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--xtab-card-width,360px)),1fr))!important;
       grid-template-rows:none!important;grid-auto-rows:1fr!important;gap:var(--xtab-gap)!important;
       width:100%!important;min-width:0!important;max-width:none!important;padding:0!important;margin:0!important}
     .xtab-bili-grid .bili-feed4 :is(.feed-card,.bili-feed-card){display:block!important;grid-column:auto!important;grid-row:auto!important;
@@ -470,6 +483,7 @@
   // 弹窗加载原始播放页，保留播放器与互动功能，仅压缩布局。
   function openPlayback(url, opener) {
     closePlayback()
+    const compact = playbackLayout === 'douyin'
     const dialog = document.createElement('dialog')
     dialog.className = 'xtab-video-dialog'
     dialog.setAttribute('aria-label', 'B 站视频播放窗口')
@@ -503,7 +517,7 @@
     frame.allow = 'autoplay; fullscreen; picture-in-picture'
     frame.setAttribute('allowfullscreen', '')
     frame.addEventListener('load', () => {
-      compactPlayback(frame)
+      if (compact) compactPlayback(frame)
       frame.__xtabEscapeCleanup?.()
       try {
         const doc = frame.contentDocument
@@ -545,39 +559,87 @@
     event.stopImmediatePropagation()
     // 标题本身也是原生视频链接，需同时阻止跳转，避免在新标签页播放。
     if (cover) {
-      if (playbackMode === 'page') GM_openURL(url.href)
-      else openPlayback(url.href, anchor)
+      if (playbackMode === 'page') {
+        if (playbackLayout === 'douyin') url.hash = playerHash
+        GM_openURL(url.href)
+      } else openPlayback(url.href, anchor)
     }
   }
   document.addEventListener('click', onCardClick, true)
   let playbackMode = 'popup'
-  let playbackChoiceRevision = 0
+  let playbackLayout = 'douyin'
+  let cardWidth = 360
+  const playbackChoiceRevision = { playbackMode: 0, playbackLayout: 0, cardWidth: 0 }
   let disposed = false
   let unregisterPlayback = []
   // 组件自行定义设置菜单；保存成功后再切换行为，默认沿用弹窗播放。
   function registerPlaybackSettings() {
     unregisterPlayback.forEach((remove) => remove())
     unregisterPlayback = [
-      ['popup', '弹窗播放'],
-      ['page', '新页面打开'],
-    ].map(([value, label]) =>
-      GM_registerMenuCommand(`${playbackMode === value ? '✓ ' : ''}${label}`, async () => {
-        const revision = ++playbackChoiceRevision
-        await GM_storage.setItem('playbackMode', value)
-        if (disposed || revision !== playbackChoiceRevision) return
-        playbackMode = value
-        registerPlaybackSettings()
-      }),
+      [
+        'playbackMode',
+        '播放页打开方式',
+        {
+          type: 'select',
+          value: playbackMode,
+          options: [
+            { value: 'page', label: '新页面' },
+            { value: 'popup', label: '窗口' },
+          ],
+        },
+      ],
+      [
+        'playbackLayout',
+        '播放页布局',
+        {
+          type: 'select',
+          value: playbackLayout,
+          options: [
+            { value: 'douyin', label: '仿抖音' },
+            { value: 'original', label: '原版' },
+          ],
+        },
+      ],
+      ['cardWidth', '列表卡片宽度', { type: 'number', value: cardWidth, min: 200, max: 800, step: 1, unit: 'px' }],
+    ].map(([key, label, control]) =>
+      GM_registerMenuCommand(
+        label,
+        async (value) => {
+          if (control.type === 'select' ? !control.options.some((option) => option.value === value) : !validCardWidth(value)) return
+          const revision = ++playbackChoiceRevision[key]
+          await GM_storage.setItem(key, value)
+          if (disposed || revision !== playbackChoiceRevision[key]) return
+          if (key === 'playbackMode') playbackMode = value
+          else if (key === 'playbackLayout') playbackLayout = value
+          else {
+            cardWidth = value
+            applyCardWidth()
+          }
+          registerPlaybackSettings()
+        },
+        control,
+      ),
     )
   }
+  // 用最小列宽驱动自适应网格，保留等高卡片与小屏容纳能力。
+  function validCardWidth(value) {
+    return Number.isInteger(value) && value >= 200 && value <= 800
+  }
+  function applyCardWidth() {
+    document.documentElement.style.setProperty('--xtab-card-width', `${cardWidth}px`)
+  }
+  applyCardWidth()
   registerPlaybackSettings()
-  GM_storage.getItem('playbackMode')
-    .then((value) => {
-      if (disposed || playbackChoiceRevision || value !== 'page') return
-      playbackMode = value
+  Promise.all([GM_storage.getItem('playbackMode'), GM_storage.getItem('playbackLayout'), GM_storage.getItem('cardWidth')])
+    .then(([mode, layout, width]) => {
+      if (disposed) return
+      if (!playbackChoiceRevision.playbackMode && mode === 'page') playbackMode = mode
+      if (!playbackChoiceRevision.playbackLayout && layout === 'original') playbackLayout = layout
+      if (!playbackChoiceRevision.cardWidth && validCardWidth(width)) cardWidth = width
+      applyCardWidth()
       registerPlaybackSettings()
     })
-    .catch((error) => GM_log('读取播放方式失败，使用弹窗播放', error))
+    .catch((error) => GM_log('读取组件设置失败，使用默认设置', error))
   let unregister
   // 恢复时删除整张样式表；不移动、不克隆、不删除 B 站原节点。
   function cleanup() {
@@ -588,6 +650,7 @@
     closePlayback()
     document.removeEventListener('click', onCardClick, true)
     document.documentElement.classList.remove('xtab-bili-grid')
+    document.documentElement.style.removeProperty('--xtab-card-width')
     style.remove()
     if (unregister) unregister()
     unregister = undefined
