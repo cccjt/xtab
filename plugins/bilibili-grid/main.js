@@ -156,7 +156,46 @@
     @media(max-width:550px){.xtab-bili-grid .bili-feed4 .recommended-container_floor-aside .container{grid-template-columns:minmax(0,1fr)!important}}    @media(max-height:720px){.xtab-bili-grid .bili-feed4 .bili-header__bar{padding-top:12px!important;gap:10px!important}.xtab-bili-grid .bili-feed4 .right-entry__main{gap:2px!important}
       .xtab-bili-grid .bili-feed4 .right-entry__item-trigger{height:36px!important}}
   `)
+  // 检测点跟随第一张占位卡片，避免大卡片把原生分页哨兵挤到首屏之外。
+  style.textContent += `
+    .xtab-bili-grid .recommended-container_floor-aside .container{position:relative!important}
+    .xtab-bili-grid .recommended-container_floor-aside .container>.bili-video-card:nth-child(1 of .bili-video-card:has(.bili-video-card__skeleton)){anchor-name:--xtab-next-card}
+    .xtab-bili-grid .recommended-container_floor-aside .container>.load-more-anchor{position:absolute!important;position-anchor:--xtab-next-card;top:anchor(top)!important;left:anchor(left)!important;width:1px!important;height:1px!important;visibility:hidden!important;pointer-events:none!important}
+  `
   document.documentElement.classList.add('xtab-bili-grid')
+  const stopFeedLoading = setupFeedLoading()
+  // 布局或列表更新后通知原生加载器，不改滚动位置、不自行请求推荐接口。
+  function setupFeedLoading() {
+    let timer
+    let stopped = false
+    const schedule = () => {
+      if (stopped || timer !== undefined) return
+      timer = setTimeout(() => {
+        timer = undefined
+        if (document.visibilityState === 'hidden') return
+        const anchor = document.querySelector('.recommended-container_floor-aside .load-more-anchor')
+        const bounds = anchor?.getBoundingClientRect()
+        if (bounds?.height > 0 && bounds.top <= window.innerHeight + 160 && bounds.bottom >= 0) {
+          window.dispatchEvent(new Event('scroll'))
+        }
+      }, 250)
+    }
+    const observer = new MutationObserver(schedule)
+    observer.observe(document.documentElement, { childList: true, subtree: true })
+    const resizeObserver = new ResizeObserver(schedule)
+    resizeObserver.observe(document.documentElement)
+    document.addEventListener('readystatechange', schedule)
+    document.addEventListener('visibilitychange', schedule)
+    schedule()
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+      observer.disconnect()
+      resizeObserver.disconnect()
+      document.removeEventListener('readystatechange', schedule)
+      document.removeEventListener('visibilitychange', schedule)
+    }
+  }
   let playback
   // 销毁整个 iframe 以停止视频与音频，关闭后返回原列表焦点。
   function closePlayback() {
@@ -511,6 +550,7 @@
   let unregister
   // 恢复时删除整张样式表；不移动、不克隆、不删除 B 站原节点。
   function cleanup() {
+    stopFeedLoading()
     closePlayback()
     document.removeEventListener('click', onCardClick, true)
     document.documentElement.classList.remove('xtab-bili-grid')
