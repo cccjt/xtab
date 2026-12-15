@@ -4,7 +4,8 @@ import ts from 'typescript'
 import { expect, it } from 'vitest'
 
 /** 运行真实内容脚本，保留 DOM 事件处理和后台设置回执。 */
-async function setup() {
+async function setup(menus: any[] = [{ command: 1, label: '✓ 弹窗播放' }]) {
+  const requests: any[] = []
   const nodes: any[] = []
   const saved: any[] = []
   class Node {
@@ -35,6 +36,10 @@ async function setup() {
     replaceWith() {
       this.remove()
     }
+    checkValidity() {
+      return true
+    }
+    reportValidity() {}
     setPointerCapture() {}
     hasPointerCapture() {
       return true
@@ -68,6 +73,7 @@ async function setup() {
         id: 'test',
         onMessage: { addListener() {} },
         sendMessage: async (message: any) => {
+          requests.push(message)
           if (message.action === 'settings') {
             saved.push(message.params.settings)
             Object.assign(settings, message.params.settings)
@@ -79,7 +85,7 @@ async function setup() {
               settings,
               host: 'bilibili.com',
               capability: { available: true },
-              plugins: [{ id: 'p', name: 'B站平铺', version: '1', menus: [{ command: 1, label: '✓ 弹窗播放' }], errors: [] }],
+              plugins: [{ id: 'p', name: 'B站平铺', version: '1', menus, errors: [] }],
             },
           }
         },
@@ -96,7 +102,7 @@ async function setup() {
   const ball = nodes.find((n) => n.className === 'ball')
   const fire = (type: string, props: any = {}) =>
     ball.events[type]?.({ type, pointerId: 1, button: 0, clientY: 400, preventDefault() {}, stopPropagation() {}, ...props })
-  return { ball, fire, nodes, saved }
+  return { ball, fire, nodes, saved, requests }
 }
 
 it('球默认贴边隐藏一半，悬停展开，面板没有管理入口', async () => {
@@ -152,4 +158,38 @@ it('点击组件名称展开自定义菜单，重新渲染保留展开状态，�
   expect(nextMenu.hidden).toBe(false)
   nextTitle.events.click()
   expect(nextMenu.hidden).toBe(true)
+})
+
+it('组件选项以单行 select 和数字 input 呈现，变更值传给组件命令', async () => {
+  const { fire, nodes, requests } = await setup([
+    {
+      command: 1,
+      label: '播放页打开方式',
+      control: {
+        type: 'select',
+        value: 'popup',
+        options: [
+          { value: 'page', label: '新页面' },
+          { value: 'popup', label: '窗口' },
+        ],
+      },
+    },
+    { command: 2, label: '列表卡片宽度', control: { type: 'number', value: 360, min: 200, max: 800, step: 1, unit: 'px' } },
+  ])
+  fire('mouseenter')
+  const rows = nodes.filter((n) => n.className === 'setting-row')
+  expect(rows.map((n) => n.children[0].textContent)).toEqual(['播放页打开方式', '列表卡片宽度'])
+  const select = rows[0].children[1]
+  expect(select.value).toBe('popup')
+  select.value = 'page'
+  select.events.change()
+  const input = rows[1].children[1].children[0]
+  expect(input.type).toBe('number')
+  expect(input.value).toBe('360')
+  input.value = '420'
+  input.events.change()
+  expect(requests.filter((n) => n.action === 'command').map((n) => n.params)).toEqual([
+    { pluginId: 'p', command: 1, value: 'page' },
+    { pluginId: 'p', command: 2, value: 420 },
+  ])
 })

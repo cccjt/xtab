@@ -1,4 +1,5 @@
 import { rulesApply } from './match'
+import type { MenuControl } from './menu'
 import { syncRegistrations, userScriptCapability } from './register'
 import {
   clearSiteDisabled,
@@ -30,6 +31,7 @@ interface Sender {
 interface MenuItem {
   command: number
   label: string
+  control?: MenuControl
 }
 
 interface RuntimeError {
@@ -323,9 +325,30 @@ async function handleBridge(pluginId: string, tabId: number, url: string, messag
       const command = Number(payload.command)
       if (!Number.isInteger(command)) throw Error('菜单标识无效')
       const label = String(payload.label || '').trim() || '未命名操作'
-      await updateMenus(tabId, pluginId, (items) =>
-        [...items.filter((item) => item.command !== command), { command, label: label.slice(0, 40) }].slice(-MAX_MENUS),
-      )
+      const item: MenuItem = { command, label: label.slice(0, 40) }
+      // 不接收任意 HTML，仅允许有限的文本选项和值。
+      if (payload.control?.type === 'select') {
+        const options = Array.isArray(payload.control.options)
+          ? payload.control.options
+              .slice(0, 12)
+              .map((option: any) => ({ value: String(option.value).slice(0, 80), label: String(option.label).slice(0, 40) }))
+          : []
+        const value = String(payload.control.value)
+        if (!options.length || !options.some((option: { value: string }) => option.value === value)) throw Error('下拉设置选项无效')
+        item.control = { type: 'select', value, options }
+      } else if (payload.control?.type === 'number') {
+        const { value, min, max } = payload.control
+        if (![value, min, max].every(Number.isFinite) || min > max || value < min || value > max) throw Error('数字设置范围无效')
+        item.control = {
+          type: 'number',
+          value,
+          min,
+          max,
+          step: Number(payload.control.step) > 0 ? Number(payload.control.step) : 1,
+          unit: String(payload.control.unit || '').slice(0, 8),
+        }
+      }
+      await updateMenus(tabId, pluginId, (items) => [...items.filter((entry) => entry.command !== command), item].slice(-MAX_MENUS))
     } else if (message.type === 'menuRemove') {
       const command = Number(payload.command)
       await updateMenus(tabId, pluginId, (items) => items.filter((item) => item.command !== command))
@@ -358,10 +381,9 @@ export function handlePagePluginPort(port: any): void {
   port.onDisconnect.addListener(() => {
     if (bridges.get(key) !== port) return
     bridges.delete(key)
-    void Promise.all([
-      updateMenus(tabId, pluginId, () => []),
-      writeSession(ERROR_PREFIX + tabId + ':' + pluginId, []),
-    ]).catch(() => undefined)
+    void Promise.all([updateMenus(tabId, pluginId, () => []), writeSession(ERROR_PREFIX + tabId + ':' + pluginId, [])]).catch(
+      () => undefined,
+    )
   })
   port.onMessage.addListener((message: unknown) => {
     void handleBridge(pluginId, tabId, url, message)
@@ -437,7 +459,19 @@ export async function pagePluginService(message: PagePluginMessage, sender: Send
     if (typeof tabId !== 'number') throw Error('只能在网页中执行插件命令')
     const port = bridges.get(tabId + ':' + String(params.pluginId || ''))
     if (!port) throw Error('插件尚未连接，请刷新页面')
-    port.postMessage({ type: 'command', command: Number(params.command) })
+    const menu = (await menusOf(tabId, String(params.pluginId))).find((item) => item.command === Number(params.command))
+    if (!menu) throw Error('设置已更新，请重试')
+    if (menu.control?.type === 'select' && !menu.control.options.some((option) => option.value === params.value))
+      throw Error('下拉设置值无效')
+    if (
+      menu.control?.type === 'number' &&
+      (typeof params.value !== 'number' ||
+        !Number.isFinite(params.value) ||
+        params.value < menu.control.min ||
+        params.value > menu.control.max)
+    )
+      throw Error('数字设置值无效')
+    port.postMessage({ type: 'command', command: menu.command, ...(menu.control ? { value: params.value } : {}) })
     return true
   }
 

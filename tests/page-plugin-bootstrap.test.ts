@@ -71,3 +71,13 @@ it('菜单注册后由宿主命令触发，插件之间互不影响', () => {
   listeners[0]!({ type: 'command', command: 999 })
   expect(context.__clicked).toBe(true)
 })
+
+it('设置控件元数据传给宿主，选中的值送回组件回调', () => {
+  const { context, sent, listeners } = run(
+    'GM_registerMenuCommand("宽度", value => { globalThis.__value=value }, {type:"number",value:360,min:200,max:800});',
+  )
+  const menu = sent.find((item) => item.type === 'menu')
+  expect(menu.payload.control).toMatchObject({ type: 'number', value: 360 })
+  listeners[0]!({ type: 'command', command: menu.payload.command, value: 420 })
+  expect(context.__value).toBe(420)
+})
