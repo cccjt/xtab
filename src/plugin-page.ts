@@ -275,7 +275,7 @@ function render() {
   frame.src = '/sandbox/widget.html'
   frame.setAttribute('sandbox', 'allow-scripts')
   frame.referrerPolicy = 'no-referrer'
-  frame.allow = "camera 'none'; microphone 'none'; geolocation 'none'"
+  // allow-scripts 沙箱保持不透明来源，设备权限默认关闭，避免重复声明 none 产生浏览器告警。
   frame.title = componentName
   frame.addEventListener('load', initialize)
   body.append(frame)

@@ -352,7 +352,8 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
   !props.preview?h(WidgetMoveHandle,{key:'handle',anchor:()=>anchor.value,hovered:hovered.value}):null,
   // 卡片弹窗永远是卡片视图，不随详情切换尺寸或层级。
   h('div',{key:'surface',ref:surface,popover:'manual',class:'xtab-script-popover',style:{visibility:running.value?undefined:'hidden'}},!running.value?[]:[h('dialog',{ref:dialog,open:true,class:['xtab-script-surface',surfaceActive.value?'has-surfaces':''],style:{'--script-surfaces-clip':clip.value||undefined},'aria-label':metadata.value.name},[
-   h('iframe',{key:revision.value,ref:frame,style:cardFrameStyle(),src:'/sandbox/widget.html',sandbox:'allow-scripts',referrerpolicy:'no-referrer',title:metadata.value.name,allow:"camera 'none'; microphone 'none'; geolocation 'none'",onLoad:initialize}),
+   // 无 allow-same-origin 的沙箱使用不透明来源，设备权限默认禁用；重复声明 none 会触发 Chromium 潜在违规告警。
+   h('iframe',{key:revision.value,ref:frame,style:cardFrameStyle(),src:'/sandbox/widget.html',sandbox:'allow-scripts',referrerpolicy:'no-referrer',title:metadata.value.name,onLoad:initialize}),
    error.value?h('div',{class:'xtab-script-error',role:'alert'},[h('strong',null,'脚本运行出错'),h('span',null,error.value),h('button',{type:'button',onClick:()=>error.value=''},'关闭提示')]):null,
   ])]),
   // 详情弹窗使用独立实例与 iframe：打开时创建，关闭即销毁，卡片实例完全不参与。
@@ -365,7 +366,7 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
     h('button',{'data-close-detail':'',type:'button','aria-label':'关闭详情',onClick:()=>void closeDetail()},'×'),
    ])]),
    h('div',{class:'xtab-script-detail-body'},[
-    detailActive.value?h('iframe',{key:'detail-'+detailRevision.value,ref:detailFrame,src:'/sandbox/widget.html',sandbox:'allow-scripts',referrerpolicy:'no-referrer',title:metadata.value.name,allow:"camera 'none'; microphone 'none'; geolocation 'none'",onLoad:initializeDetail}):null,
+    detailActive.value?h('iframe',{key:'detail-'+detailRevision.value,ref:detailFrame,src:'/sandbox/widget.html',sandbox:'allow-scripts',referrerpolicy:'no-referrer',title:metadata.value.name,onLoad:initializeDetail}):null,
     detailLoading.value?h('div',{class:'xtab-script-detail-loading',role:'status','aria-live':'polite'},[h('span',null,'正在加载 '+(metadata.value.name||'组件'))]):null,
    ]),
    detailError.value?h('div',{class:'xtab-script-error',role:'alert'},[h('strong',null,'脚本运行出错'),h('span',null,detailError.value),h('button',{type:'button',onClick:()=>detailError.value=''},'关闭提示')]):null,

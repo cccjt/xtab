@@ -1,4 +1,4 @@
-import { api, apiBinary, apiForm } from './auth'
+import { api, apiBinary, apiForm, ApiError } from './auth'
 import { readStore } from './storage'
 import { decryptPluginPackage, parsePluginPackage, sha256Hex } from '../native/plugin-package.js'
 import { readPluginPackageRecord, savePluginPackage } from '../native/plugin-package-store.js'
@@ -29,13 +29,23 @@ interface CloudPluginMeta {
 
 const VERSION = /^\d{1,3}(?:\.\d{1,3}){0,2}$/
 const REVALIDATE_MS = 10_000
+const RETRY_MS = 30_000
+const UNAVAILABLE_RETRY_MS = 5 * 60_000
 const revalidated = new Map<string, { at: number; value: RuntimePackage }>()
 const inFlight = new Map<string, Promise<RuntimePackage>>()
+const failures = new Map<string, { until: number; error: unknown }>()
+
+/** 不存在/未发布的组件延后重查，服务繁忙与网络异常短暂退避，防止重建卡片时刷屏。 */
+function rememberFailure(id: string, error: unknown): void {
+  const unavailable = error instanceof ApiError && (error.status === 404 || error.status === 410)
+  failures.set(id, { until: Date.now() + (unavailable ? UNAVAILABLE_RETRY_MS : RETRY_MS), error })
+}
 
 /** 作者保存或上传新包后清除短时校验缓存，下一次运行立即重新判断。 */
 export function invalidatePluginRuntime(id: string): void {
   revalidated.delete(id)
   inFlight.delete(id)
+  failures.delete(id)
 }
 
 /** 三段版本号比较；缺少规范版本号时按 0 处理，避免异常值被当成更新。 */
@@ -75,29 +85,18 @@ async function cachedRuntime(id: string): Promise<RuntimePackage | null> {
 /** 查询云端详情，使用 liveVersion 判断当前可安装版本，草稿版本不会触发本机更新。 */
 async function cloudPluginMeta(id: string): Promise<CloudPluginMeta | null> {
   const token = await sessionToken()
-  try {
-    const value = await api<Record<string, unknown>>(
-      '/xtab/plugin/detail',
-      token || undefined,
-      undefined,
-      { id },
-      { timeout: 8000 },
-    )
-    const live = typeof value.liveVersion === 'string' && VERSION.test(value.liveVersion.trim()) ? value.liveVersion.trim() : ''
-    const current = typeof value.version === 'string' && VERSION.test(value.version.trim()) ? value.version.trim() : ''
-    const source = typeof value.source === 'string' ? value.source : undefined
-    const version = live || current
-    if (!version && !source) return null
-    return {
-      version,
-      source,
-      hasPackage: typeof value.hasPackage === 'boolean' ? value.hasPackage : Number(value.packageSize) > 0 || undefined,
-      openSource: value.openSource !== false,
-      packageSha256:
-        typeof value.packageSha256 === 'string' && /^[a-f0-9]{64}$/.test(value.packageSha256) ? value.packageSha256 : '',
-    }
-  } catch {
-    return null
+  const value = await api<Record<string, unknown>>('/xtab/plugin/detail', token || undefined, undefined, { id }, { timeout: 8000 })
+  const live = typeof value.liveVersion === 'string' && VERSION.test(value.liveVersion.trim()) ? value.liveVersion.trim() : ''
+  const current = typeof value.version === 'string' && VERSION.test(value.version.trim()) ? value.version.trim() : ''
+  const source = typeof value.source === 'string' ? value.source : undefined
+  const version = live || current
+  if (!version && !source) return null
+  return {
+    version,
+    source,
+    hasPackage: typeof value.hasPackage === 'boolean' ? value.hasPackage : Number(value.packageSize) > 0 || undefined,
+    openSource: value.openSource !== false,
+    packageSha256: typeof value.packageSha256 === 'string' && /^[a-f0-9]{64}$/.test(value.packageSha256) ? value.packageSha256 : '',
   }
 }
 
@@ -130,7 +129,7 @@ export async function fetchPluginRuntime(id: string, version = '', openSource = 
   if (id.startsWith('local-')) {
     const cached = await cachedRuntime(id)
     if (cached) return cached
-    return downloadRuntime(id, openSource, version)
+    throw new ApiError('本机组件资源包不存在，请重新导入', 404)
   }
   const recent = revalidated.get(id)
   if (recent && Date.now() - recent.at < REVALIDATE_MS) return recent.value
@@ -138,8 +137,24 @@ export async function fetchPluginRuntime(id: string, version = '', openSource = 
   if (pending) return pending
   const task = (async () => {
     const cached = await cachedRuntime(id)
+    // 冷却期间仍读取本地包，允许重新导入的资源立即使用，不再触发失败的网络请求。
+    const failure = failures.get(id)
+    if (failure && Date.now() < failure.until) {
+      if (cached) return cached
+      throw failure.error
+    }
+    failures.delete(id)
     const offline = typeof navigator !== 'undefined' && navigator.onLine === false
-    const meta = offline ? null : await cloudPluginMeta(id)
+    let meta: CloudPluginMeta | null
+    try {
+      if (offline) throw Error('当前离线，暂时无法检查组件更新')
+      meta = await cloudPluginMeta(id)
+    } catch (error) {
+      // 详情已明确失败时不再请求运行包；有缓存则保留原组件，没有缓存则交给宿主回退源码。
+      rememberFailure(id, error)
+      if (cached) return cached
+      throw error
+    }
     let result: RuntimePackage
     if (meta) {
       const latest = meta.version || version
@@ -165,12 +180,20 @@ export async function fetchPluginRuntime(id: string, version = '', openSource = 
         try {
           result = await downloadRuntime(id, meta.openSource, latest)
         } catch (error) {
+          rememberFailure(id, error)
           if (!cached) throw error
           result = cached
         }
       }
     } else if (cached) result = cached
-    else result = await downloadRuntime(id, openSource, version)
+    else {
+      try {
+        result = await downloadRuntime(id, openSource, version)
+      } catch (error) {
+        rememberFailure(id, error)
+        throw error
+      }
+    }
     revalidated.set(id, { at: Date.now(), value: result })
     return result
   })()
@@ -189,7 +212,10 @@ export async function uploadPluginPackage(id: string, file: Blob): Promise<Recor
   const form = new FormData()
   form.append('id', id)
   form.append('file', file, (file as File).name || 'package.zip')
-  return apiForm<Record<string, unknown>>('/xtab/plugin/package', token, form, { timeout: 90000 })
+  const result = await apiForm<Record<string, unknown>>('/xtab/plugin/package', token, form, { timeout: 90000 })
+  // 上传成功后立即允许读取新包，不受此前失败的冷却限制。
+  invalidatePluginRuntime(id)
+  return result
 }
 
 /** 开源组件下载 zip：在宿主页面触发浏览器下载，不把二进制传回桌面 iframe。 */
