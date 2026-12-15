@@ -113,10 +113,10 @@
     .xtab-bili-grid .bili-feed4 .feed-roll-btn .roll-btn span{position:absolute!important;width:1px!important;height:1px!important;margin:-1px!important;padding:0!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;font-size:12px!important}
     .xtab-bili-grid .bili-feed4 .feed-roll-btn .roll-btn:hover{background:#fff0f5!important}
     .xtab-bili-grid:has(.xtab-video-dialog[open]){overflow:hidden!important}
-    .xtab-bili-grid .xtab-video-dialog{width:calc(100vw - 48px);max-width:1920px;height:calc(100vh - 48px);max-height:none;padding:0;border:0;border-radius:14px;background:#fff;color:#333;box-shadow:0 20px 80px #0006;overflow:hidden}
+    .xtab-bili-grid .xtab-video-dialog{width:calc(100vw - 24px);max-width:none;height:calc(100vh - 24px);max-height:none;padding:0;border:0;border-radius:10px;background:#fff;color:#333;box-shadow:0 20px 80px #0006;overflow:hidden}
     .xtab-bili-grid .xtab-video-dialog[open]{display:flex;flex-direction:column}
     .xtab-bili-grid .xtab-video-dialog::backdrop{background:#111a;backdrop-filter:blur(4px)}
-    .xtab-bili-grid .xtab-video-toolbar{display:flex;align-items:center;gap:12px;flex:0 0 42px;padding:0 12px 0 16px;border-bottom:1px solid #eee;font:13px/1.4 "Microsoft YaHei",sans-serif}
+    .xtab-bili-grid .xtab-video-toolbar{display:flex;align-items:center;gap:10px;flex:0 0 34px;padding:0 8px 0 12px;border-bottom:1px solid #eee;font:12px/1.4 "Microsoft YaHei",sans-serif}
     .xtab-bili-grid .xtab-video-toolbar strong{flex:1;font-weight:500}
     .xtab-bili-grid .xtab-video-toolbar a{color:#777;text-decoration:none}
     .xtab-bili-grid .xtab-video-close{width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:#555;cursor:pointer;font:26px/1 sans-serif}
@@ -159,7 +159,38 @@
     current.dialog.remove()
     if (current.opener?.isConnected) current.opener.focus()
   }
-  // 弹窗直接加载完整原始播放页，不替换播放器、不修改播放页内容。
+  // 仅在本组件弹窗的同源播放页注入紧凑样式，普通视频标签页不受影响。
+  function compactPlayback(frame) {
+    if (!frame.isConnected) return
+    try {
+      const doc = frame.contentDocument
+      if (!doc || doc.location.hostname !== 'www.bilibili.com' || !/^\/(video|bangumi\/play)\//.test(doc.location.pathname)) return
+      if (doc.getElementById('xtab-player-compact')) return
+      const css = doc.createElement('style')
+      css.id = 'xtab-player-compact'
+      css.textContent = `
+        html,body,#app,#video-page-app{min-width:0!important;margin:0!important;padding:0!important}
+        #biliMainHeader,.bili-header{display:none!important}
+        .video-container-v1{display:flex!important;align-items:flex-start!important;justify-content:flex-start!important;gap:12px!important;width:100%!important;max-width:none!important;min-width:0!important;margin:0!important;padding:0!important;box-sizing:border-box!important}
+        .video-container-v1>.left-container{flex:1 1 0!important;width:0!important;min-width:0!important;max-width:none!important;margin:0!important;padding:0!important}
+        .video-container-v1>.right-container{flex:0 0 320px!important;width:320px!important;min-width:0!important;margin:0!important;padding:0!important}
+        .right-container-inner{width:100%!important;min-width:0!important;padding-top:8px!important}
+        .video-info-container{height:auto!important;min-height:0!important;padding:8px 10px!important;box-sizing:border-box!important}
+        .video-info-title,.video-info-title-inner{height:auto!important;margin:0!important}
+        .video-info-container .video-title{height:auto!important;margin:0!important;font-size:18px!important;line-height:26px!important}
+        .video-info-meta{height:auto!important;margin-top:4px!important}
+        #bilibili-player{width:100%!important;margin:0!important}
+        .video-toolbar-container{height:auto!important;min-height:0!important;padding:8px 10px!important;box-sizing:border-box!important}
+        .video-desc-container{margin-top:8px!important}
+        @media(max-width:1000px){.video-container-v1{gap:8px!important}.video-container-v1>.right-container{flex-basis:280px!important;width:280px!important}}
+        @media(max-width:760px){.video-container-v1{flex-direction:column!important}.video-container-v1>.left-container,.video-container-v1>.right-container{flex:none!important;width:100%!important}}
+      `
+      ;(doc.head || doc.documentElement).append(css)
+    } catch {
+      // 登录等跨域跳转交给原页面处理，不读取或修改其内容。
+    }
+  }
+  // 弹窗加载原始播放页，保留播放器与互动功能，仅压缩布局。
   function openPlayback(url, opener) {
     closePlayback()
     const dialog = document.createElement('dialog')
@@ -185,6 +216,7 @@
     frame.title = 'B 站原始播放页'
     frame.allow = 'autoplay; fullscreen; picture-in-picture'
     frame.setAttribute('allowfullscreen', '')
+    frame.addEventListener('load', () => compactPlayback(frame))
     frame.src = url
     toolbar.append(title, external, close)
     dialog.append(toolbar, frame)
