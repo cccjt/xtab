@@ -60,12 +60,13 @@ const STYLE = `
 .error{font-size:10.5px;line-height:15px;color:#c0392b;overflow-wrap:anywhere;white-space:pre-wrap}
 .dark .error{color:#ff9a90}
 .appearance{border-top:1px solid var(--border);padding-top:8px;display:flex;flex-direction:column;gap:7px}
-.appearance summary{font-size:11px;color:var(--muted);cursor:pointer;list-style:none}
+.appearance summary{font-size:11px;line-height:20px;color:var(--muted);cursor:pointer;list-style:none}
 .appearance summary::-webkit-details-marker{display:none}
-.row{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted)}
+/* details 的内容不直接参与外层 flex gap，设置行单独留出垂直间距。 */
+.row{display:flex;align-items:center;gap:8px;min-height:34px;margin-top:6px;font-size:11px;line-height:20px;color:var(--muted)}
 .row>span{width:52px;flex:none}
 .seg{display:flex;gap:4px;flex:1}
-.seg button{flex:1;border:1px solid var(--border);background:var(--panel);color:var(--text);font-size:11px;height:24px;border-radius:7px;cursor:pointer}
+.seg button{flex:1;border:1px solid var(--border);background:var(--panel);color:var(--text);font-size:11px;height:30px;border-radius:7px;cursor:pointer}
 .seg button[data-active="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
 input[type="range"]{flex:1;accent-color:var(--accent)}
 .empty{padding:6px 2px;font-size:11px;color:var(--muted)}
@@ -149,7 +150,8 @@ function placeBall(): void {
     ball.style.setProperty('--peek', '50%')
   }
   if (panel) {
-    panel.style.top = `${Math.round(Math.max(10, Math.min(top - 40, window.innerHeight - 320)))}px`
+    // 设置区展开后按实际高度夹紧，避免增大行距后面板底部越界。
+    panel.style.top = `${Math.round(Math.max(10, Math.min(top - 40, window.innerHeight - (panel.offsetHeight || 320) - 10)))}px`
     if (settings.side === 'left') {
       panel.style.left = '12px'
       panel.style.right = 'auto'
@@ -320,6 +322,7 @@ function pluginRow(plugin: PluginView): HTMLElement {
 
 function appearance(): HTMLElement {
   const details = element('details', 'appearance')
+  details.addEventListener('toggle', placeBall)
   details.append(element('summary', '', '外观与展开方式'))
   if (!settings) return details
   details.append(
