@@ -196,14 +196,26 @@ it('主动恢复原样后刷新保持默认，保留网站自己的历史状态'
 })
 
 /** 视频链接和作者链接保留各自的原生语义，只有普通左键打开站内播放页弹窗。 */
-function cardClick(page: ReturnType<typeof run>, href: string, modifiers = {}) {
+function cardClick(page: ReturnType<typeof run>, href: string, modifiers = {}, area = 'cover') {
   const anchor = { href, isConnected: true, focus() {} }
   const card = { closest: () => ({}), querySelector: () => anchor }
+  const cover = { closest: () => anchor, querySelector: () => anchor }
   let prevented = false
   page.events.get('click')?.({
     button: 0,
     defaultPrevented: false,
-    target: { closest: (selector: string) => (selector === 'a[href]' ? anchor : selector.includes('.feed-card') ? card : null) },
+    target: {
+      closest: (selector: string) =>
+        selector === 'a[href]'
+          ? area === 'blank'
+            ? null
+            : anchor
+          : selector.includes('.feed-card')
+            ? card
+            : selector.includes('.bili-video-card__image') && area === 'cover'
+              ? cover
+              : null,
+    },
     preventDefault() {
       prevented = true
     },
@@ -213,7 +225,7 @@ function cardClick(page: ReturnType<typeof run>, href: string, modifiers = {}) {
   return prevented
 }
 
-it('点击卡片弹出完整原始播放页，关闭销毁 iframe 停止播放', () => {
+it('点击封面弹出完整原始播放页，关闭销毁 iframe 停止播放', () => {
   const page = run('#xtab-bilibili-grid')
   const url = 'https://www.bilibili.com/video/BV123?p=2'
   expect(cardClick(page, url)).toBe(true)
@@ -224,6 +236,16 @@ it('点击卡片弹出完整原始播放页，关闭销毁 iframe 停止播放',
   dialog.events.get('cancel')({ preventDefault() {} })
   expect(frame.isConnected).toBe(false)
   expect(dialog.isConnected).toBe(false)
+})
+
+it('白色信息区空白不播放，标题链接阻止跳转且不创建播放窗', () => {
+  const page = run('#xtab-bilibili-grid')
+  const url = 'https://www.bilibili.com/video/BV123'
+  expect(cardClick(page, url, {}, 'blank')).toBe(false)
+  expect(page.nodes).toHaveLength(0)
+  expect(cardClick(page, url, {}, 'title')).toBe(true)
+  expect(page.nodes).toHaveLength(0)
+  expect(cardClick(page, 'https://space.bilibili.com/123', {}, 'author')).toBe(false)
 })
 
 it('作者链接与组合键保持原行为，退出组件清理弹窗和点击监听', () => {
