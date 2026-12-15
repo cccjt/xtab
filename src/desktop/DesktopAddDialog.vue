@@ -1,9 +1,9 @@
 <script>
 import { h, Teleport, ref, computed, watch, nextTick, onMounted, onBeforeUnmount as unmounted, reactive, toRef } from 'vue'
 import { findEntry, newId } from './model'
-import { entrySpan, placeEntries, readEntries, readEntry } from './layout'
+import { entrySpan, readEntry } from './layout'
 import { appendGroupPlacement, applyAppendPlacement } from './canvas-layout'
-import { writePosition } from './drag-model'
+import { resizeDesktopEntry } from './resize-model'
 import './add-dialog-style.css'
 import { parseSize, layoutBounds, fitLayout, measureSizeLimits } from '../../native/icon-size.js'
 import {
@@ -1482,7 +1482,7 @@ export default {
       schedulePreview()
     }
 
-    /** 把编辑器内容写回正在编辑的桌面实例并重新排版。 */
+    /** 内容保存不改位置；只有尺寸实际变化时才按当前布局处理目标及碰撞项。 */
     async function writeBack(metadata, plugin) {
       if (disposed) return
       const next = JSON.parse(JSON.stringify(snapshot.value)),
@@ -1497,7 +1497,6 @@ export default {
       Object.assign(item, {
         name: metadata.name,
         description: metadata.description,
-        size: fit.h + 'x' + fit.w,
         config: {
           ...(item.config || {}),
           sourceScript: source.value,
@@ -1508,12 +1507,19 @@ export default {
         },
       })
       delete item.layoutBounds
-      const columns = Math.max(1, Number(props.grid.column) || 1)
-      if (!found.folderId)
-        for (const cell of placeEntries(readEntries(found.list), columns)) {
-          const node = found.list.find((value) => value.id === cell.entry.id)
-          if (node) writePosition(node, columns, cell.x, cell.y)
-        }
+      const size = fit.h + 'x' + fit.w
+      if (item.size !== size) {
+        // 固定布局必须使用宿主实际列数，不能用全屏列数清空并重排整组位置。
+        const columns = Math.max(1, Number(props.placementColumns) || Number(props.grid.column) || 1)
+        resizeDesktopEntry(
+          next,
+          item.id,
+          size,
+          { cols: range.max.w, rows: range.max.h },
+          columns,
+          next.baseConfig?.icon?.autoSort === false ? 'dense' : 'sparse',
+        )
+      }
       publish(next)
       editorItem.value = item
     }
