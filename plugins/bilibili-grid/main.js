@@ -106,8 +106,23 @@
     .xtab-bili-grid .bili-feed4 .floor-card .info-container{height:80px!important;min-height:0!important;box-sizing:border-box!important;padding:8px 10px!important;overflow:hidden!important;gap:7px!important}
     .xtab-bili-grid .bili-feed4 .floor-card .info-container .title{height:40px!important;line-height:20px!important;margin:0!important;overflow:hidden!important;font-size:14px!important}
     .xtab-bili-grid .bili-feed4 .floor-card .info-container p{margin:0!important}
-    .xtab-bili-grid .bili-feed4 .feed-roll-btn{position:static!important;display:flex!important;justify-content:center!important;margin:24px 0!important;transform:none!important}
-    .xtab-bili-grid .bili-feed4 .feed-roll-btn .roll-btn{width:auto!important;min-height:36px!important;padding:8px 24px!important;writing-mode:horizontal-tb!important}
+    /* 将原生换一换固定为右下角图标，保留 B 站自己的列表刷新事件。 */
+    .xtab-bili-grid .bili-feed4 .feed-roll-btn{position:fixed!important;inset:auto 22px 22px auto!important;display:flex!important;margin:0!important;transform:none!important;z-index:1001!important}
+    .xtab-bili-grid .bili-feed4 .feed-roll-btn .roll-btn{width:46px!important;height:46px!important;min-height:46px!important;padding:0!important;display:flex!important;align-items:center!important;justify-content:center!important;border-radius:50%!important;background:#fff!important;color:#fb7299!important;border:1px solid #eadce2!important;box-shadow:0 4px 18px #20203018!important;font-size:0!important}
+    .xtab-bili-grid .bili-feed4 .feed-roll-btn .roll-btn svg{width:22px!important;height:22px!important;margin:0!important}
+    .xtab-bili-grid .bili-feed4 .feed-roll-btn .roll-btn span{position:absolute!important;width:1px!important;height:1px!important;margin:-1px!important;padding:0!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;font-size:12px!important}
+    .xtab-bili-grid .bili-feed4 .feed-roll-btn .roll-btn:hover{background:#fff0f5!important}
+    .xtab-bili-grid:has(.xtab-video-dialog[open]){overflow:hidden!important}
+    .xtab-bili-grid .xtab-video-dialog{width:calc(100vw - 48px);max-width:1920px;height:calc(100vh - 48px);max-height:none;padding:0;border:0;border-radius:14px;background:#fff;color:#333;box-shadow:0 20px 80px #0006;overflow:hidden}
+    .xtab-bili-grid .xtab-video-dialog[open]{display:flex;flex-direction:column}
+    .xtab-bili-grid .xtab-video-dialog::backdrop{background:#111a;backdrop-filter:blur(4px)}
+    .xtab-bili-grid .xtab-video-toolbar{display:flex;align-items:center;gap:12px;flex:0 0 42px;padding:0 12px 0 16px;border-bottom:1px solid #eee;font:13px/1.4 "Microsoft YaHei",sans-serif}
+    .xtab-bili-grid .xtab-video-toolbar strong{flex:1;font-weight:500}
+    .xtab-bili-grid .xtab-video-toolbar a{color:#777;text-decoration:none}
+    .xtab-bili-grid .xtab-video-close{width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:#555;cursor:pointer;font:26px/1 sans-serif}
+    .xtab-bili-grid .xtab-video-close:hover{background:#fff0f5;color:#e85d8c}
+    .xtab-bili-grid .xtab-video-frame{display:block;width:100%;flex:1;min-height:0;border:0;background:#fff}
+    @media(max-width:760px){.xtab-bili-grid .xtab-video-dialog{width:calc(100vw - 16px);height:calc(100vh - 16px);border-radius:10px}}
     /* 左侧只保留原生图标，搜索框在悬停或聚焦时展开。 */
     .xtab-bili-grid .bili-feed4 .right-entry__main{gap:6px!important}
     .xtab-bili-grid .bili-feed4 .right-entry__item-trigger{height:38px!important;padding:0!important;justify-content:center!important;gap:0!important}
@@ -133,9 +148,79 @@
       .xtab-bili-grid .bili-feed4 .right-entry__item-trigger{height:36px!important}}
   `)
   document.documentElement.classList.add('xtab-bili-grid')
+  let playback
+  // 销毁整个 iframe 以停止视频与音频，关闭后返回原列表焦点。
+  function closePlayback() {
+    if (!playback) return
+    const current = playback
+    playback = undefined
+    current.frame.remove()
+    current.dialog.close()
+    current.dialog.remove()
+    if (current.opener?.isConnected) current.opener.focus()
+  }
+  // 弹窗直接加载完整原始播放页，不替换播放器、不修改播放页内容。
+  function openPlayback(url, opener) {
+    closePlayback()
+    const dialog = document.createElement('dialog')
+    dialog.className = 'xtab-video-dialog'
+    dialog.setAttribute('aria-label', 'B 站视频播放窗口')
+    const toolbar = document.createElement('div')
+    toolbar.className = 'xtab-video-toolbar'
+    const title = document.createElement('strong')
+    title.textContent = '视频播放'
+    const external = document.createElement('a')
+    external.href = url
+    external.target = '_blank'
+    external.rel = 'noopener noreferrer'
+    external.textContent = '在新标签页打开'
+    const close = document.createElement('button')
+    close.className = 'xtab-video-close'
+    close.type = 'button'
+    close.textContent = '×'
+    close.setAttribute('aria-label', '关闭播放窗口')
+    close.addEventListener('click', closePlayback)
+    const frame = document.createElement('iframe')
+    frame.className = 'xtab-video-frame'
+    frame.title = 'B 站原始播放页'
+    frame.allow = 'autoplay; fullscreen; picture-in-picture'
+    frame.setAttribute('allowfullscreen', '')
+    frame.src = url
+    toolbar.append(title, external, close)
+    dialog.append(toolbar, frame)
+    dialog.addEventListener('cancel', (event) => {
+      event.preventDefault()
+      closePlayback()
+    })
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) closePlayback()
+    })
+    playback = { dialog, frame, opener }
+    document.documentElement.append(dialog)
+    dialog.showModal()
+    close.focus()
+  }
+  // 捕获动态加载的卡片点击；保留作者链接、操作按钮和 Ctrl/中键等原生行为。
+  function onCardClick(event) {
+    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+    const target = event.target
+    if (!target?.closest || target.closest('button,input,textarea,select,[role="button"]')) return
+    const card = target.closest('.feed-card,.bili-feed-card,.floor-single-card,.load-more-anchor')
+    if (!card?.closest('.recommended-container_floor-aside')) return
+    const anchor = target.closest('a[href]') || card.querySelector('a[href*="/video/"],a[href*="/bangumi/play/"]')
+    if (!anchor) return
+    const url = new URL(anchor.href, location.href)
+    if (url.protocol !== 'https:' || url.hostname !== 'www.bilibili.com' || !/^\/(video|bangumi\/play)\//.test(url.pathname)) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    openPlayback(url.href, anchor)
+  }
+  document.addEventListener('click', onCardClick, true)
   let unregister
   // 恢复时删除整张样式表；不移动、不克隆、不删除 B 站原节点。
   function cleanup() {
+    closePlayback()
+    document.removeEventListener('click', onCardClick, true)
     document.documentElement.classList.remove('xtab-bili-grid')
     style.remove()
     if (unregister) unregister()

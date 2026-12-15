@@ -11,6 +11,38 @@ function run(hash = '', pathname = '/', savedState: Record<string, unknown> | nu
   const menus = new Map<string, () => void>()
   const disposers: Array<() => void> = []
   const replaced: string[] = []
+  const nodes: any[] = []
+  const events = new Map<string, (event: any) => void>()
+  const createElement = (tag: string) => {
+    const node: any = {
+      tag,
+      children: [],
+      events: new Map(),
+      attrs: new Map(),
+      isConnected: true,
+      setAttribute(name: string, value: string) {
+        this.attrs.set(name, value)
+      },
+      append(...children: any[]) {
+        this.children.push(...children)
+      },
+      addEventListener(type: string, callback: (event: any) => void) {
+        this.events.set(type, callback)
+      },
+      remove() {
+        this.isConnected = false
+      },
+      showModal() {
+        this.open = true
+      },
+      close() {
+        this.open = false
+      },
+      focus() {},
+    }
+    nodes.push(node)
+    return node
+  }
   const history = {
     state: savedState,
     replaceState: (state: Record<string, unknown>, _title: string, url: string) => {
@@ -22,7 +54,12 @@ function run(hash = '', pathname = '/', savedState: Record<string, unknown> | nu
     location: { hostname: 'www.bilibili.com', pathname, hash, href: `https://www.bilibili.com${pathname}${hash}` },
     history,
     URL,
-    document: { documentElement: { classList: { add: (s: string) => classes.add(s), remove: (s: string) => classes.delete(s) } } },
+    document: {
+      documentElement: { classList: { add: (s: string) => classes.add(s), remove: (s: string) => classes.delete(s) }, append() {} },
+      createElement,
+      addEventListener: (type: string, callback: (event: any) => void) => events.set(type, callback),
+      removeEventListener: (type: string) => events.delete(type),
+    },
     GM_info: { url: `https://www.bilibili.com${pathname}` },
     GM_addStyle: (css: string) => {
       const node = { textContent: css, remove: () => styles.delete(node) }
@@ -37,7 +74,7 @@ function run(hash = '', pathname = '/', savedState: Record<string, unknown> | nu
     GM_log: () => {},
   })
   vm.runInContext(readFileSync(path, 'utf8'), context)
-  return { classes, styles, menus, replaced, history, dispose: () => disposers.forEach((fn) => fn()) }
+  return { classes, styles, menus, replaced, history, nodes, events, dispose: () => disposers.forEach((fn) => fn()) }
 }
 
 it('普通访问 B 站不注册启用入口，也不注入样式', () => {
@@ -120,4 +157,56 @@ it('主动恢复原样后刷新保持默认，保留网站自己的历史状态'
   page.menus.get('恢复 B 站原样')!()
   expect(page.history.state).toEqual({ other: 1 })
   expect(run('', '/', page.history.state).classes.size).toBe(0)
+})
+
+/** 视频链接和作者链接保留各自的原生语义，只有普通左键打开站内播放页弹窗。 */
+function cardClick(page: ReturnType<typeof run>, href: string, modifiers = {}) {
+  const anchor = { href, isConnected: true, focus() {} }
+  const card = { closest: () => ({}), querySelector: () => anchor }
+  let prevented = false
+  page.events.get('click')?.({
+    button: 0,
+    defaultPrevented: false,
+    target: { closest: (selector: string) => (selector === 'a[href]' ? anchor : selector.includes('.feed-card') ? card : null) },
+    preventDefault() {
+      prevented = true
+    },
+    stopImmediatePropagation() {},
+    ...modifiers,
+  })
+  return prevented
+}
+
+it('点击卡片弹出完整原始播放页，关闭销毁 iframe 停止播放', () => {
+  const page = run('#xtab-bilibili-grid')
+  const url = 'https://www.bilibili.com/video/BV123?p=2'
+  expect(cardClick(page, url)).toBe(true)
+  const frame = page.nodes.find((n) => n.tag === 'iframe')
+  const dialog = page.nodes.find((n) => n.tag === 'dialog')
+  expect(frame.src).toBe(url)
+  expect(dialog.open).toBe(true)
+  dialog.events.get('cancel')({ preventDefault() {} })
+  expect(frame.isConnected).toBe(false)
+  expect(dialog.isConnected).toBe(false)
+})
+
+it('作者链接与组合键保持原行为，退出组件清理弹窗和点击监听', () => {
+  const page = run('#xtab-bilibili-grid')
+  expect(cardClick(page, 'https://space.bilibili.com/123')).toBe(false)
+  expect(cardClick(page, 'https://www.bilibili.com/video/BV123', { ctrlKey: true })).toBe(false)
+  expect(page.nodes).toHaveLength(0)
+  cardClick(page, 'https://www.bilibili.com/bangumi/play/ep123')
+  page.dispose()
+  expect(page.nodes.find((n) => n.tag === 'iframe').isConnected).toBe(false)
+  expect(page.events.has('click')).toBe(false)
+})
+
+it('打开另一张卡片时销毁上个播放页，不同时播放多个视频', () => {
+  const page = run('#xtab-bilibili-grid')
+  cardClick(page, 'https://www.bilibili.com/video/BV123')
+  const first = page.nodes.find(n => n.tag === 'iframe')
+  cardClick(page, 'https://www.bilibili.com/video/BV456')
+  expect(first.isConnected).toBe(false)
+  expect(page.nodes.filter(n => n.tag === 'iframe' && n.isConnected)).toHaveLength(1)
+  page.dispose()
 })
