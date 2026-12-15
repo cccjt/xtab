@@ -380,9 +380,19 @@
   function styleComments(doc) {
     const Observer = doc.defaultView?.MutationObserver
     if (!Observer) return () => {}
+    // 原站滚动时会把发布框迁出评论栏；同时覆盖文档和 Shadow DOM 内的吸底容器。
+    const dockRules = `
+      .bili-comments-bottom-fixed-wrapper{position:fixed;inset:auto 0 0 auto;width:var(--xtab-panel);box-sizing:border-box;z-index:30}
+      .bili-comments-bottom-fixed-wrapper>div{width:100%;box-sizing:border-box;padding:12px 16px;background:#202129;border-top:1px solid #34353f}
+      html[data-xtab-panel="detail"] .bili-comments-bottom-fixed-wrapper,html[data-xtab-panel="related"] .bili-comments-bottom-fixed-wrapper{display:none}
+      :host-context(html[data-xtab-panel="detail"]) .bili-comments-bottom-fixed-wrapper,:host-context(html[data-xtab-panel="related"]) .bili-comments-bottom-fixed-wrapper{display:none}
+    `
+    const important = (value) => value.replace(/([^{};]+):([^{};]+)(?=[;}])/g, '$1:$2!important')
+    doc.getElementById('xtab-player-compact').textContent += important(dockRules)
     const rules = {
       'BILI-COMMENTS-HEADER-RENDERER':
-        '#navbar{margin-bottom:8px}#commentbox{position:fixed;bottom:0;right:0;width:var(--xtab-panel);box-sizing:border-box;padding:12px 16px;background:#202129;border-top:1px solid #34353f;z-index:30}',
+        '#navbar{margin-bottom:8px}#commentbox{position:fixed;bottom:0;right:0;width:var(--xtab-panel);box-sizing:border-box;padding:12px 16px;background:#202129;border-top:1px solid #34353f;z-index:30}' +
+        dockRules,
       'BILI-COMMENT-BOX':
         '#user-avatar{display:none}#comment-area{width:100%}#editor{border-radius:10px}#emoji-popover{top:auto;bottom:100%}',
       'BILI-COMMENT-RENDERER':
@@ -404,7 +414,7 @@
         if (rules[node.tagName]) {
           const style = doc.createElement('style')
           // adoptedStyleSheets 在普通 style 后参与层叠，覆盖声明需显式提高优先级。
-          style.textContent = rules[node.tagName].replace(/([^{};]+):([^{};]+)(?=[;}])/g, '$1:$2!important')
+          style.textContent = important(rules[node.tagName])
           shadow.append(style)
         }
         observer.observe(shadow, { childList: true, subtree: true })
