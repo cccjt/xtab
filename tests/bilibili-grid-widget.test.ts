@@ -13,13 +13,34 @@ function run(hash = '', pathname = '/', savedState: Record<string, unknown> | nu
   const replaced: string[] = []
   const nodes: any[] = []
   const events = new Map<string, (event: any) => void>()
+  const windowEvents = new Map<string, (event: any) => void>()
+  const browserWindow = {
+    innerWidth: 1200,
+    innerHeight: 800,
+    addEventListener: (type: string, callback: (event: any) => void) => windowEvents.set(type, callback),
+    removeEventListener: (type: string) => windowEvents.delete(type),
+  }
   const createElement = (tag: string) => {
     const node: any = {
       tag,
       children: [],
       events: new Map(),
       attrs: new Map(),
+      style: {},
       isConnected: true,
+      setPointerCapture() {},
+      releasePointerCapture() {},
+      hasPointerCapture() {
+        return true
+      },
+      getBoundingClientRect() {
+        return {
+          left: parseFloat(this.style.left),
+          top: parseFloat(this.style.top),
+          width: parseFloat(this.style.width),
+          height: parseFloat(this.style.height),
+        }
+      },
       setAttribute(name: string, value: string) {
         this.attrs.set(name, value)
       },
@@ -33,6 +54,9 @@ function run(hash = '', pathname = '/', savedState: Record<string, unknown> | nu
         this.isConnected = false
       },
       showModal() {
+        this.open = true
+      },
+      show() {
         this.open = true
       },
       close() {
@@ -54,6 +78,7 @@ function run(hash = '', pathname = '/', savedState: Record<string, unknown> | nu
     location: { hostname: 'www.bilibili.com', pathname, hash, href: `https://www.bilibili.com${pathname}${hash}` },
     history,
     URL,
+    window: browserWindow,
     document: {
       documentElement: { classList: { add: (s: string) => classes.add(s), remove: (s: string) => classes.delete(s) }, append() {} },
       createElement,
@@ -74,7 +99,18 @@ function run(hash = '', pathname = '/', savedState: Record<string, unknown> | nu
     GM_log: () => {},
   })
   vm.runInContext(readFileSync(path, 'utf8'), context)
-  return { classes, styles, menus, replaced, history, nodes, events, dispose: () => disposers.forEach((fn) => fn()) }
+  return {
+    classes,
+    styles,
+    menus,
+    replaced,
+    history,
+    nodes,
+    events,
+    windowEvents,
+    browserWindow,
+    dispose: () => disposers.forEach((fn) => fn()),
+  }
 }
 
 it('普通访问 B 站不注册启用入口，也不注入样式', () => {
@@ -209,6 +245,52 @@ it('打开另一张卡片时销毁上个播放页，不同时播放多个视频'
   expect(first.isConnected).toBe(false)
   expect(page.nodes.filter((n) => n.tag === 'iframe' && n.isConnected)).toHaveLength(1)
   page.dispose()
+})
+
+it('播放窗支持拖动缩放、最大化还原且保留原位置和尺寸', () => {
+  const page = run('#xtab-bilibili-grid')
+  cardClick(page, 'https://www.bilibili.com/video/BV123')
+  const dialog = page.nodes.find((n) => n.tag === 'dialog')
+  const toolbar = page.nodes.find((n) => n.className === 'xtab-video-toolbar')
+  const resize = page.nodes.find((n) => n.className === 'xtab-video-resize')
+  const maximize = page.nodes.find((n) => n.className === 'xtab-video-maximize')
+  expect(dialog.getBoundingClientRect()).toEqual({ left: 180, top: 120, width: 840, height: 560 })
+  const pointer = (x: number, y: number) => ({
+    button: 0,
+    pointerId: 1,
+    clientX: x,
+    clientY: y,
+    target: { closest: () => null },
+    preventDefault() {},
+  })
+  toolbar.events.get('pointerdown')(pointer(200, 130))
+  toolbar.events.get('pointermove')(pointer(230, 150))
+  toolbar.events.get('pointerup')(pointer(230, 150))
+  resize.events.get('pointerdown')(pointer(1050, 700))
+  resize.events.get('pointermove')(pointer(1100, 740))
+  resize.events.get('pointerup')(pointer(1100, 740))
+  const restored = { left: 210, top: 140, width: 890, height: 600 }
+  expect(dialog.getBoundingClientRect()).toEqual(restored)
+  maximize.events.get('click')()
+  expect(dialog.getBoundingClientRect()).toEqual({ left: 0, top: 0, width: 1200, height: 800 })
+  maximize.events.get('click')()
+  expect(dialog.getBoundingClientRect()).toEqual(restored)
+  page.dispose()
+  expect(page.windowEvents.size).toBe(0)
+  expect(page.events.has('keydown')).toBe(false)
+})
+
+it('视口缩小时夹紧浮窗边界，Esc 关闭并清理监听', () => {
+  const page = run('#xtab-bilibili-grid')
+  cardClick(page, 'https://www.bilibili.com/video/BV123')
+  page.browserWindow.innerWidth = 600
+  page.browserWindow.innerHeight = 400
+  page.windowEvents.get('resize')!({})
+  const dialog = page.nodes.find((n) => n.tag === 'dialog')
+  expect(dialog.getBoundingClientRect()).toEqual({ left: 0, top: 0, width: 600, height: 400 })
+  page.events.get('keydown')!({ key: 'Escape', preventDefault() {} })
+  expect(dialog.isConnected).toBe(false)
+  expect(page.windowEvents.size).toBe(0)
 })
 
 it('弹窗每次加载同源播放页时注入一次紧凑样式，跨域跳转与关闭后不处理', () => {

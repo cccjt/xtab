@@ -112,17 +112,21 @@
     .xtab-bili-grid .bili-feed4 .feed-roll-btn .roll-btn svg{width:22px!important;height:22px!important;margin:0!important}
     .xtab-bili-grid .bili-feed4 .feed-roll-btn .roll-btn span{position:absolute!important;width:1px!important;height:1px!important;margin:-1px!important;padding:0!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;font-size:12px!important}
     .xtab-bili-grid .bili-feed4 .feed-roll-btn .roll-btn:hover{background:#fff0f5!important}
-    .xtab-bili-grid:has(.xtab-video-dialog[open]){overflow:hidden!important}
     /* 播放窗居中覆盖列表，默认宽高各占视口七成，关闭后回到原滚动位置。 */
-    .xtab-bili-grid .xtab-video-dialog{width:70vw;max-width:none;height:70vh;max-height:none;margin:auto;padding:0;border:0;border-radius:12px;background:#18191f;color:#f5f5f7;box-shadow:0 24px 100px #0008;overflow:hidden}
+    .xtab-bili-grid .xtab-video-dialog{position:fixed;inset:auto;width:70vw;max-width:none;height:70vh;max-height:none;margin:0;padding:0;border:0;border-radius:12px;background:#18191f;color:#f5f5f7;box-shadow:0 16px 70px #0006;overflow:hidden;z-index:2147483000}
     .xtab-bili-grid .xtab-video-dialog[open]{display:flex;flex-direction:column}
-    .xtab-bili-grid .xtab-video-dialog::backdrop{background:#1118;backdrop-filter:blur(2px)}
-    .xtab-bili-grid .xtab-video-toolbar{position:absolute;inset:0 0 auto auto;height:48px;display:flex;align-items:center;gap:12px;padding:0 12px;z-index:2;font:12px/1.4 "Microsoft YaHei",sans-serif}
-    .xtab-bili-grid .xtab-video-toolbar strong{display:none}
+    .xtab-bili-grid .xtab-video-dialog::backdrop{background:transparent;backdrop-filter:none}
+    .xtab-bili-grid .xtab-video-toolbar{display:flex;flex:0 0 36px;align-items:center;gap:8px;padding:0 8px 0 14px;z-index:2;background:#25262f;border-bottom:1px solid #363741;cursor:move;touch-action:none;user-select:none;font:12px/1.4 "Microsoft YaHei",sans-serif}
+    .xtab-bili-grid .xtab-video-toolbar strong{flex:1;font-weight:500;color:#c4c4ce}
     .xtab-bili-grid .xtab-video-toolbar a{color:#a6a6b0;text-decoration:none;font-size:0}
     .xtab-bili-grid .xtab-video-toolbar a::before{content:'↗';font-size:22px}
-    .xtab-bili-grid .xtab-video-close{width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:#a6a6b0;cursor:pointer;font:26px/1 sans-serif}
-    .xtab-bili-grid .xtab-video-close:hover{background:#fff0f5;color:#e85d8c}
+    .xtab-bili-grid :is(.xtab-video-close,.xtab-video-maximize){display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:6px;background:transparent;color:#a6a6b0;cursor:pointer;font:24px/1 sans-serif}
+    .xtab-bili-grid :is(.xtab-video-close,.xtab-video-maximize):hover{background:#3c303b;color:#fb7299}
+    .xtab-bili-grid .xtab-video-maximize svg{width:16px;height:16px}
+    .xtab-bili-grid .xtab-video-resize{position:absolute;right:0;bottom:0;width:18px;height:18px;padding:0;border:0;background:linear-gradient(135deg,transparent 0 45%,#92929f 46% 51%,transparent 52% 62%,#92929f 63% 68%,transparent 69%);cursor:nwse-resize;touch-action:none;z-index:3}
+    .xtab-bili-grid .xtab-video-dialog[data-maximized="true"]{border-radius:0}
+    .xtab-bili-grid .xtab-video-dialog[data-maximized="true"] .xtab-video-resize{display:none}
+    .xtab-bili-grid .xtab-video-dialog[data-gesturing="true"] iframe{pointer-events:none}
     .xtab-bili-grid .xtab-video-frame{display:block;width:100%;height:100%;flex:1;min-height:0;border:0;background:#18191f}
     /* 左侧只保留原生图标，搜索框在悬停或聚焦时展开。 */
     .xtab-bili-grid .bili-feed4 .right-entry__main{gap:6px!important}
@@ -155,11 +159,110 @@
     if (!playback) return
     const current = playback
     playback = undefined
+    current.disposeWindow?.()
+    current.frame.__xtabEscapeCleanup?.()
     current.frame.__xtabLayoutCleanup?.()
     current.frame.remove()
     current.dialog.close()
     current.dialog.remove()
     if (current.opener?.isConnected) current.opener.focus()
+  }
+  // 浮窗使用视口坐标并夹紧边界，最大化前记住完整矩形，恢复不重建播放器。
+  function setupPlaybackWindow(dialog, toolbar, resize, maximize) {
+    let bounds = {
+      left: window.innerWidth * 0.15,
+      top: window.innerHeight * 0.15,
+      width: window.innerWidth * 0.7,
+      height: window.innerHeight * 0.7,
+    }
+    let restored
+    let maximized = false
+    let gesture
+    function applyBounds(next) {
+      const width = Math.min(window.innerWidth, Math.max(Math.min(480, window.innerWidth * 0.7), next.width))
+      const height = Math.min(window.innerHeight, Math.max(Math.min(300, window.innerHeight * 0.7), next.height))
+      bounds = {
+        width,
+        height,
+        left: Math.max(0, Math.min(next.left, window.innerWidth - width)),
+        top: Math.max(0, Math.min(next.top, window.innerHeight - height)),
+      }
+      for (const key of ['left', 'top', 'width', 'height']) dialog.style[key] = `${bounds[key]}px`
+    }
+    function fitViewport() {
+      applyBounds(maximized ? { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight } : bounds)
+    }
+    function toggleMaximize() {
+      endGesture()
+      if (maximized) {
+        maximized = false
+        applyBounds(restored)
+      } else {
+        restored = { ...bounds }
+        maximized = true
+        fitViewport()
+      }
+      dialog.setAttribute('data-maximized', String(maximized))
+      maximize.title = maximized ? '还原窗口' : '最大化窗口'
+      maximize.setAttribute('aria-label', maximize.title)
+      maximize.innerHTML = maximized
+        ? '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7 6V3h10v10h-3"/><rect x="3" y="7" width="10" height="10" rx="1"/></svg>'
+        : '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="14" height="14" rx="1"/></svg>'
+    }
+    // 指针捕获配合暂时关闭 iframe 命中，拖动跨过视频区域也不会中断。
+    function bindGesture(handle, mode) {
+      handle.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0 || maximized || (mode === 'move' && event.target.closest('button,a'))) return
+        event.preventDefault()
+        gesture = { handle, mode, pointerId: event.pointerId, x: event.clientX, y: event.clientY, bounds: { ...bounds } }
+        handle.setPointerCapture(event.pointerId)
+        dialog.setAttribute('data-gesturing', 'true')
+      })
+      handle.addEventListener('pointermove', (event) => {
+        if (!gesture || event.pointerId !== gesture.pointerId) return
+        const dx = event.clientX - gesture.x
+        const dy = event.clientY - gesture.y
+        const initial = gesture.bounds
+        applyBounds(
+          gesture.mode === 'move'
+            ? { ...initial, left: initial.left + dx, top: initial.top + dy }
+            : {
+                ...initial,
+                width: Math.min(window.innerWidth - initial.left, initial.width + dx),
+                height: Math.min(window.innerHeight - initial.top, initial.height + dy),
+              },
+        )
+      })
+      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) handle.addEventListener(type, endGesture)
+    }
+    function endGesture(event) {
+      if (!gesture || (event && event.pointerId !== gesture.pointerId)) return
+      const current = gesture
+      gesture = undefined
+      if (current.handle.hasPointerCapture(current.pointerId)) current.handle.releasePointerCapture(current.pointerId)
+      dialog.setAttribute('data-gesturing', 'false')
+    }
+    bindGesture(toolbar, 'move')
+    bindGesture(resize, 'resize')
+    maximize.addEventListener('click', toggleMaximize)
+    toolbar.addEventListener('dblclick', (event) => {
+      if (!event.target.closest('button,a')) toggleMaximize()
+    })
+    // 无遮罩浮窗不使用 showModal，显式处理 Esc 和浏览器视口缩放。
+    document.addEventListener('keydown', onPlaybackKeydown)
+    window.addEventListener('resize', fitViewport)
+    applyBounds(bounds)
+    return () => {
+      endGesture()
+      document.removeEventListener('keydown', onPlaybackKeydown)
+      window.removeEventListener('resize', fitViewport)
+    }
+  }
+  function onPlaybackKeydown(event) {
+    if (event.key === 'Escape' && !event.defaultPrevented && !event.target?.ownerDocument?.fullscreenElement) {
+      event.preventDefault()
+      closePlayback()
+    }
   }
   // 原生节点保持原位，用固定布局分开视频和评论滚动，避免破坏站点事件及组件状态。
   function compactPlayback(frame) {
@@ -328,6 +431,13 @@
     external.textContent = '在新标签页打开'
     external.title = '在新标签页打开'
     external.setAttribute('aria-label', '在新标签页打开')
+    const maximize = document.createElement('button')
+    maximize.className = 'xtab-video-maximize'
+    maximize.type = 'button'
+    maximize.title = '最大化窗口'
+    maximize.setAttribute('aria-label', maximize.title)
+    maximize.innerHTML =
+      '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="14" height="14" rx="1"/></svg>'
     const close = document.createElement('button')
     close.className = 'xtab-video-close'
     close.type = 'button'
@@ -339,20 +449,31 @@
     frame.title = 'B 站原始播放页'
     frame.allow = 'autoplay; fullscreen; picture-in-picture'
     frame.setAttribute('allowfullscreen', '')
-    frame.addEventListener('load', () => compactPlayback(frame))
+    frame.addEventListener('load', () => {
+      compactPlayback(frame)
+      frame.__xtabEscapeCleanup?.()
+      try {
+        const doc = frame.contentDocument
+        doc?.addEventListener('keydown', onPlaybackKeydown)
+        frame.__xtabEscapeCleanup = () => doc?.removeEventListener('keydown', onPlaybackKeydown)
+      } catch {
+        // 跨域登录页无法绑定键盘事件，仍可使用浮窗关闭按钮。
+      }
+    })
     frame.src = url
-    toolbar.append(title, external, close)
-    dialog.append(toolbar, frame)
+    const resize = document.createElement('div')
+    resize.className = 'xtab-video-resize'
+    resize.title = '拖拽调整窗口大小'
+    resize.setAttribute('aria-label', resize.title)
+    toolbar.append(title, external, maximize, close)
+    dialog.append(toolbar, frame, resize)
     dialog.addEventListener('cancel', (event) => {
       event.preventDefault()
       closePlayback()
     })
-    dialog.addEventListener('click', (event) => {
-      if (event.target === dialog) closePlayback()
-    })
-    playback = { dialog, frame, opener }
+    playback = { dialog, frame, opener, disposeWindow: setupPlaybackWindow(dialog, toolbar, resize, maximize) }
     document.documentElement.append(dialog)
-    dialog.showModal()
+    dialog.show()
     close.focus()
   }
   // 捕获动态加载的卡片点击；保留作者链接、操作按钮和 Ctrl/中键等原生行为。
