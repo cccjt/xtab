@@ -3833,8 +3833,6 @@
   --ai-border: var(--settings-border);
   --ai-divider: var(--settings-divider);
   --ai-hover: var(--settings-hover);
-  --ai-switch-off: var(--settings-switch-off);
-  --ai-switch-on: var(--primary-color, #1890ff);
   padding: 2px 18px;
   cursor: default;
   line-height: normal;
@@ -3951,7 +3949,8 @@
   height: 22px;
   flex: none;
   border-radius: 999px;
-  background: var(--ai-switch-off);
+  /* 公共开关直接读取设置页色板，避免依赖 AI 面板内的局部变量。 */
+  background: var(--settings-switch-off);
   transition: background 0.18s ease;
 }
 .own-desktop .xtab-settings-modal .xtab-ai-switch-thumb {
@@ -3966,13 +3965,13 @@
   transition: transform 0.18s ease;
 }
 .own-desktop .xtab-settings-modal .xtab-ai-switch input:checked ~ .xtab-ai-switch-track {
-  background: var(--ai-switch-on);
+  background: var(--primary-color, #1890ff);
 }
 .own-desktop .xtab-settings-modal .xtab-ai-switch input:checked ~ .xtab-ai-switch-track .xtab-ai-switch-thumb {
   transform: translateX(18px);
 }
 .own-desktop .xtab-settings-modal .xtab-ai-switch input:focus-visible ~ .xtab-ai-switch-track {
-  outline: 2px solid var(--ai-switch-on);
+  outline: 2px solid var(--primary-color, #1890ff);
   outline-offset: 2px;
 }
 .own-desktop .xtab-settings-modal .xtab-ai-switch input:disabled ~ .xtab-ai-switch-track {
