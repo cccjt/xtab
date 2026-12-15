@@ -113,16 +113,16 @@
     .xtab-bili-grid .bili-feed4 .feed-roll-btn .roll-btn span{position:absolute!important;width:1px!important;height:1px!important;margin:-1px!important;padding:0!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;font-size:12px!important}
     .xtab-bili-grid .bili-feed4 .feed-roll-btn .roll-btn:hover{background:#fff0f5!important}
     .xtab-bili-grid:has(.xtab-video-dialog[open]){overflow:hidden!important}
-    .xtab-bili-grid .xtab-video-dialog{width:calc(100vw - 24px);max-width:none;height:calc(100vh - 24px);max-height:none;padding:0;border:0;border-radius:10px;background:#fff;color:#333;box-shadow:0 20px 80px #0006;overflow:hidden}
+    .xtab-bili-grid .xtab-video-dialog{width:100vw;max-width:none;height:100vh;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:#18191f;color:#f5f5f7;overflow:hidden}
     .xtab-bili-grid .xtab-video-dialog[open]{display:flex;flex-direction:column}
     .xtab-bili-grid .xtab-video-dialog::backdrop{background:#111a;backdrop-filter:blur(4px)}
-    .xtab-bili-grid .xtab-video-toolbar{display:flex;align-items:center;gap:10px;flex:0 0 34px;padding:0 8px 0 12px;border-bottom:1px solid #eee;font:12px/1.4 "Microsoft YaHei",sans-serif}
-    .xtab-bili-grid .xtab-video-toolbar strong{flex:1;font-weight:500}
-    .xtab-bili-grid .xtab-video-toolbar a{color:#777;text-decoration:none}
-    .xtab-bili-grid .xtab-video-close{width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:#555;cursor:pointer;font:26px/1 sans-serif}
+    .xtab-bili-grid .xtab-video-toolbar{position:absolute;inset:0 0 auto auto;height:48px;display:flex;align-items:center;gap:12px;padding:0 12px;z-index:2;font:12px/1.4 "Microsoft YaHei",sans-serif}
+    .xtab-bili-grid .xtab-video-toolbar strong{display:none}
+    .xtab-bili-grid .xtab-video-toolbar a{color:#a6a6b0;text-decoration:none;font-size:0}
+    .xtab-bili-grid .xtab-video-toolbar a::before{content:'↗';font-size:22px}
+    .xtab-bili-grid .xtab-video-close{width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:#a6a6b0;cursor:pointer;font:26px/1 sans-serif}
     .xtab-bili-grid .xtab-video-close:hover{background:#fff0f5;color:#e85d8c}
-    .xtab-bili-grid .xtab-video-frame{display:block;width:100%;flex:1;min-height:0;border:0;background:#fff}
-    @media(max-width:760px){.xtab-bili-grid .xtab-video-dialog{width:calc(100vw - 16px);height:calc(100vh - 16px);border-radius:10px}}
+    .xtab-bili-grid .xtab-video-frame{display:block;width:100%;height:100%;flex:1;min-height:0;border:0;background:#18191f}
     /* 左侧只保留原生图标，搜索框在悬停或聚焦时展开。 */
     .xtab-bili-grid .bili-feed4 .right-entry__main{gap:6px!important}
     .xtab-bili-grid .bili-feed4 .right-entry__item-trigger{height:38px!important;padding:0!important;justify-content:center!important;gap:0!important}
@@ -154,41 +154,152 @@
     if (!playback) return
     const current = playback
     playback = undefined
+    current.frame.__xtabLayoutCleanup?.()
     current.frame.remove()
     current.dialog.close()
     current.dialog.remove()
     if (current.opener?.isConnected) current.opener.focus()
   }
-  // 仅在本组件弹窗的同源播放页注入紧凑样式，普通视频标签页不受影响。
+  // 原生节点保持原位，用固定布局分开视频和评论滚动，避免破坏站点事件及组件状态。
   function compactPlayback(frame) {
     if (!frame.isConnected) return
     try {
       const doc = frame.contentDocument
       if (!doc || doc.location.hostname !== 'www.bilibili.com' || !/^\/(video|bangumi\/play)\//.test(doc.location.pathname)) return
       if (doc.getElementById('xtab-player-compact')) return
+      frame.__xtabLayoutCleanup?.()
       const css = doc.createElement('style')
       css.id = 'xtab-player-compact'
+      // 番剧等不同结构保留原页面，避免套用视频页定位导致内容不可见。
+      if (!doc.querySelector('.video-container-v1')) {
+        css.textContent = '#biliMainHeader,.bili-header{display:none!important}html,body{margin:0!important}'
+        ;(doc.head || doc.documentElement).append(css)
+        return
+      }
       css.textContent = `
-        html,body,#app,#video-page-app{min-width:0!important;margin:0!important;padding:0!important}
-        #biliMainHeader,.bili-header{display:none!important}
-        .video-container-v1{display:flex!important;align-items:flex-start!important;justify-content:flex-start!important;gap:12px!important;width:100%!important;max-width:none!important;min-width:0!important;margin:0!important;padding:0!important;box-sizing:border-box!important}
-        .video-container-v1>.left-container{flex:1 1 0!important;width:0!important;min-width:0!important;max-width:none!important;margin:0!important;padding:0!important}
-        .video-container-v1>.right-container{flex:0 0 320px!important;width:320px!important;min-width:0!important;margin:0!important;padding:0!important}
-        .right-container-inner{width:100%!important;min-width:0!important;padding-top:8px!important}
-        .video-info-container{height:auto!important;min-height:0!important;padding:8px 10px!important;box-sizing:border-box!important}
+        :root{--xtab-panel:clamp(360px,28vw,440px);--xtab-stage:calc(100vw - var(--xtab-panel));color-scheme:dark;
+          --text1:#f1f1f4;--text2:#b9b9c3;--text3:#92929f;--text4:#777785;--text_white:#fff;
+          --bg1:#202129;--bg2:#292a34;--bg3:#343540;--bg1_float:#292a34;--bg2_float:#343540;
+          --line_regular:#34353f;--line_light:#2d2e38;--graph_bg_thin:#292a34;--graph_bg_regular:#343540;
+          --graph_bg_thick:#41424d;--brand_blue:#fb7299;--brand_blue_rgb:251,114,153;--brand_blue_thin:#44303c;--bg1_rgb:32,33,41;--Ga1:#41424d}
+        html,body,#app,#video-page-app{min-width:0!important;margin:0!important;padding:0!important;background:#18191f!important;color:var(--text1)!important}
+        html,body{height:100%!important;overflow:hidden!important}
+        #biliMainHeader,.bili-header,.video-tag-container,.ad-report,#bgm-entry,.video-pod-above-modules,.video-toolbar-right,.fixed-sidenav-storage{display:none!important}
+        .video-container-v1,.video-container-v1>.left-container,.video-container-v1>.right-container,.right-container-inner{display:contents!important}
+        .player-wrap{position:fixed!important;inset:0 auto 0 0!important;width:var(--xtab-stage)!important;height:100vh!important;margin:0!important;padding:0!important;background:#111216!important}
+        #bilibili-player-placeholder{display:none!important}
+        #bilibili-player{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;margin:0!important}
+        #bilibili-player .bpx-docker{width:100%!important;height:100%!important}
+        #bilibili-player .bpx-player-container[data-screen="normal"]{width:100%!important;height:100%!important;max-height:none!important}
+        .bpx-player-container[data-screen="normal"] .bpx-player-primary-area{height:100%!important}
+        .bpx-player-container[data-screen="normal"] .bpx-player-video-wrap video{object-fit:contain!important}
+        .bpx-player-sending-bar{background:#18191f!important;color:var(--text2)!important;border:0!important}
+        .bpx-player-container[data-screen="normal"] .bpx-player-control-bottom{opacity:1!important;visibility:visible!important}
+        .bpx-player-container[data-screen="normal"] .bpx-player-state-play{display:none!important}
+        .player-wrap::after{content:'';position:absolute;inset:auto 0 56px;height:200px;background:linear-gradient(transparent,#0008);pointer-events:none}
+        .video-info-container{position:fixed!important;left:24px!important;bottom:86px!important;width:calc(var(--xtab-stage) - 124px)!important;height:auto!important;padding:0!important;z-index:12!important;text-shadow:0 1px 5px #000}
         .video-info-title,.video-info-title-inner{height:auto!important;margin:0!important}
-        .video-info-container .video-title{height:auto!important;margin:0!important;font-size:18px!important;line-height:26px!important}
-        .video-info-meta{height:auto!important;margin-top:4px!important}
-        #bilibili-player{width:100%!important;margin:0!important}
-        .video-toolbar-container{height:auto!important;min-height:0!important;padding:8px 10px!important;box-sizing:border-box!important}
-        .video-desc-container{margin-top:8px!important}
-        @media(max-width:1000px){.video-container-v1{gap:8px!important}.video-container-v1>.right-container{flex-basis:280px!important;width:280px!important}}
-        @media(max-width:760px){.video-container-v1{flex-direction:column!important}.video-container-v1>.left-container,.video-container-v1>.right-container{flex:none!important;width:100%!important}}
+        .video-info-container .video-title{height:auto!important;margin:0!important;font-size:16px!important;line-height:24px!important;color:#fff!important;white-space:normal!important;display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden!important}
+        .video-info-meta{height:auto!important;margin-top:4px!important;color:#bdbdc5!important;font-size:12px!important}
+        .video-info-meta *{color:inherit!important}
+        .up-panel-container{position:fixed!important;left:24px!important;bottom:156px!important;width:calc(var(--xtab-stage) - 124px)!important;z-index:12!important;margin:0!important;padding:0!important}
+        .up-info-container{display:flex!important;align-items:center!important;gap:10px!important;margin:0!important;height:auto!important;min-height:0!important}
+        .up-info--left{flex:none!important;margin:0!important}.up-avatar,.up-avatar .bili-avatar{width:38px!important;height:38px!important}
+        .up-info--right{display:flex!important;align-items:center!important;gap:16px!important;min-width:0!important;flex:1!important;overflow:visible!important}
+        .up-info__detail,.up-detail,.up-detail-top{width:auto!important;max-width:none!important;flex:none!important}.up-name{width:auto!important;max-width:240px!important;flex:none!important}
+        .up-name{color:#fff!important;font-size:15px!important;text-shadow:0 1px 5px #000}.up-description,.send-msg,.new-charge-btn{display:none!important}
+        .up-info__btn-panel{margin:0!important}.upinfo-btn-panel{margin:0!important}.follow-btn{height:28px!important;padding:0 12px!important;min-width:0!important;width:auto!important;background:#fb7299!important;border:0!important;color:#fff!important}
+        .video-toolbar-container{position:fixed!important;right:calc(var(--xtab-panel) + 18px)!important;bottom:120px!important;width:56px!important;height:auto!important;padding:0!important;margin:0!important;border:0!important;z-index:13!important}
+        .video-toolbar-left,.video-toolbar-left-main{display:flex!important;flex-direction:column!important;gap:22px!important;width:56px!important}
+        .toolbar-left-item-wrap{width:56px!important;margin:0!important}.video-toolbar-left-item{display:flex!important;flex-direction:column!important;gap:5px!important;width:56px!important;margin:0!important;color:#fff!important;text-shadow:0 1px 4px #000}
+        .video-toolbar-left-item.on,.video-toolbar-left-item:hover{color:#fb7299!important}.video-toolbar-item-icon{width:30px!important;height:30px!important;margin:0!important}.video-toolbar-item-text{font-size:13px!important;margin:0!important}
+        .video-toolbar-left .video-share-wrap>span{display:flex!important;flex-direction:column!important;align-items:center!important;gap:5px!important;height:auto!important;width:56px!important}.video-toolbar-left .video-share-wrap{height:auto!important}
+        #share-btn-outer{display:flex!important;flex-direction:column!important;gap:5px!important;width:56px!important;height:auto!important;min-height:55px!important}.video-share-info{height:auto!important;line-height:20px!important;text-align:center!important}
+        #commentapp,.video-desc-container,.rcmd-tab{position:fixed!important;inset:48px 0 0 auto!important;width:var(--xtab-panel)!important;height:auto!important;max-height:none!important;overflow:auto!important;overscroll-behavior:contain;box-sizing:border-box!important;margin:0!important;padding:18px 16px 110px!important;background:#202129!important;border-left:1px solid #30313b!important;scrollbar-width:thin;scrollbar-color:#42434e transparent;color:var(--text1)!important}
+        bili-comments{font-family:"Microsoft YaHei",sans-serif;--bili-comments-font-size-content:14px;--bili-comments-line-height-content:23px;--bili-comments-font-size-title:16px}
+        .video-desc-container,.rcmd-tab{display:none!important}
+        html[data-xtab-panel="detail"] #commentapp,html[data-xtab-panel="related"] #commentapp{display:none!important}
+        html[data-xtab-panel="detail"] .video-desc-container,html[data-xtab-panel="related"] .rcmd-tab{display:block!important}
+        .video-desc-container .basic-desc-info{height:auto!important;max-height:none!important;color:var(--text2)!important;white-space:pre-wrap!important}.video-desc-container .toggle-btn{display:none!important}
+        .rcmd-tab .recommend-list-v1{width:100%!important}.rcmd-tab .video-page-card-small{width:100%!important}.rcmd-tab :is(.title,.info,.playinfo){color:var(--text2)!important}
+        .xtab-player-tabs{position:fixed;inset:0 0 auto auto;width:var(--xtab-panel);height:48px;box-sizing:border-box;display:flex;gap:24px;padding:0 94px 0 20px;background:#202129;border-bottom:1px solid #30313b;z-index:20}
+        .xtab-player-tabs button{appearance:none;flex:none;padding:0;border:0;border-bottom:3px solid transparent;background:transparent;color:#91919e;font:500 14px/45px "Microsoft YaHei",sans-serif;cursor:pointer}
+        .xtab-player-tabs button[aria-selected="true"]{color:#fff;border-bottom-color:#fb7299}.xtab-player-tabs button:focus-visible{outline:2px solid #fb7299;outline-offset:-3px}
+        @media(max-width:1100px){:root{--xtab-panel:340px}.xtab-player-tabs{gap:18px;padding-left:16px}.up-info--right{gap:8px!important}}
+        @media(max-width:760px){:root{--xtab-panel:100vw;--xtab-stage:100vw}.player-wrap{height:55vh!important}.video-info-container{bottom:calc(45vh + 66px)!important;left:12px!important}.up-panel-container{bottom:calc(45vh + 130px)!important;left:12px!important}.video-toolbar-container{right:12px!important;bottom:calc(45vh + 80px)!important}.video-toolbar-left,.video-toolbar-left-main{gap:12px!important}.xtab-player-tabs{top:55vh}.xtab-player-tabs,#commentapp,.video-desc-container,.rcmd-tab{width:100vw!important}#commentapp,.video-desc-container,.rcmd-tab{top:calc(55vh + 48px)!important}.video-toolbar-item-icon{width:24px!important;height:24px!important}}
       `
       ;(doc.head || doc.documentElement).append(css)
+      // 标签只切换原生区域的可见性，评论输入、分页和推荐链接继续使用站点逻辑。
+      const tabs = doc.createElement('nav')
+      tabs.className = 'xtab-player-tabs'
+      tabs.setAttribute('aria-label', '视频侧栏')
+      tabs.setAttribute('role', 'tablist')
+      const buttons = []
+      for (const [key, label] of [
+        ['comments', '评论'],
+        ['detail', '简介'],
+        ['related', '相关推荐'],
+      ]) {
+        const button = doc.createElement('button')
+        button.type = 'button'
+        button.textContent = label
+        button.setAttribute('role', 'tab')
+        button.setAttribute('aria-selected', String(key === 'comments'))
+        button.addEventListener('click', () => {
+          doc.documentElement.setAttribute('data-xtab-panel', key)
+          buttons.forEach((item) => item.setAttribute('aria-selected', String(item === button)))
+        })
+        buttons.push(button)
+        tabs.append(button)
+      }
+      doc.documentElement.append(tabs)
+      doc.defaultView?.scrollTo(0, 0)
+      frame.__xtabLayoutCleanup = styleComments(doc)
     } catch {
       // 登录等跨域跳转交给原页面处理，不读取或修改其内容。
     }
+  }
+  // 评论使用多层 Shadow DOM；只补充窄栏样式，观察后续分页节点，关闭弹窗时统一释放。
+  function styleComments(doc) {
+    const Observer = doc.defaultView?.MutationObserver
+    if (!Observer) return () => {}
+    const rules = {
+      'BILI-COMMENTS-HEADER-RENDERER':
+        '#navbar{margin-bottom:8px}#commentbox{position:fixed;bottom:0;right:0;width:var(--xtab-panel);box-sizing:border-box;padding:12px 16px;background:#202129;border-top:1px solid #34353f;z-index:30}',
+      'BILI-COMMENT-BOX':
+        '#user-avatar{display:none}#comment-area{width:100%}#editor{border-radius:10px}#emoji-popover{top:auto;bottom:100%}',
+      'BILI-COMMENT-RENDERER':
+        '#body{padding-left:48px;padding-top:18px}#user-avatar{left:0;top:18px;width:36px;height:36px}#ornament{display:none}.tag{background:#343540;color:#b9b9c3}',
+      'BILI-COMMENT-THREAD-RENDERER': '#div{margin-left:48px;padding-bottom:10px}',
+      'BILI-COMMENT-REPLIES-RENDERER': '#expander{padding-left:48px}',
+      'BILI-COMMENT-ACTION-BUTTONS-RENDERER':
+        ':host{flex-wrap:wrap;gap:0 12px;font-size:12px}:host>:not(:first-child){margin-left:0}button{font-size:12px;white-space:nowrap}#more{margin-left:auto;margin-right:0}',
+    }
+    const roots = new WeakSet()
+    const observer = new Observer((records) => {
+      for (const record of records) for (const node of record.addedNodes) scan(node)
+    })
+    function scan(node) {
+      if (node.nodeType !== 1 && node.nodeType !== 9 && node.nodeType !== 11) return
+      if (node.shadowRoot && !roots.has(node.shadowRoot)) {
+        const shadow = node.shadowRoot
+        roots.add(shadow)
+        if (rules[node.tagName]) {
+          const style = doc.createElement('style')
+          // adoptedStyleSheets 在普通 style 后参与层叠，覆盖声明需显式提高优先级。
+          style.textContent = rules[node.tagName].replace(/([^{};]+):([^{};]+)(?=[;}])/g, '$1:$2!important')
+          shadow.append(style)
+        }
+        observer.observe(shadow, { childList: true, subtree: true })
+        scan(shadow)
+      }
+      for (const element of node.querySelectorAll?.('*') || []) {
+        if (element.shadowRoot) scan(element)
+      }
+    }
+    scan(doc)
+    observer.observe(doc.documentElement, { childList: true, subtree: true })
+    return () => observer.disconnect()
   }
   // 弹窗加载原始播放页，保留播放器与互动功能，仅压缩布局。
   function openPlayback(url, opener) {
@@ -205,6 +316,8 @@
     external.target = '_blank'
     external.rel = 'noopener noreferrer'
     external.textContent = '在新标签页打开'
+    external.title = '在新标签页打开'
+    external.setAttribute('aria-label', '在新标签页打开')
     const close = document.createElement('button')
     close.className = 'xtab-video-close'
     close.type = 'button'

@@ -216,17 +216,52 @@ it('弹窗每次加载同源播放页时注入一次紧凑样式，跨域跳转�
   cardClick(page, 'https://www.bilibili.com/video/BV123')
   const frame = page.nodes.find((n) => n.tag === 'iframe')
   const injected: any[] = []
+  const appended: any[] = []
+  const attributes = new Map<string, string>()
+  let disconnected = 0
   const doc = {
     location: { hostname: 'www.bilibili.com', pathname: '/video/BV123' },
+    querySelector: () => ({}),
     getElementById: (id: string) => injected.find((node) => node.id === id),
-    createElement: () => ({}),
+    createElement: () => ({
+      attrs: new Map(),
+      events: new Map(),
+      children: [] as any[],
+      setAttribute(key: string, value: string) {
+        this.attrs.set(key, value)
+      },
+      addEventListener(key: string, value: () => void) {
+        this.events.set(key, value)
+      },
+      append(node: unknown) {
+        this.children.push(node)
+      },
+    }),
     head: { append: (node: unknown) => injected.push(node) },
+    documentElement: {
+      append: (node: unknown) => appended.push(node),
+      setAttribute: (key: string, value: string) => attributes.set(key, value),
+    },
+    defaultView: {
+      scrollTo() {},
+      MutationObserver: class {
+        observe() {}
+        disconnect() {
+          disconnected++
+        }
+      },
+    },
   }
   frame.contentDocument = doc
   const loaded = frame.events.get('load')
   loaded()
   loaded()
   expect(injected).toHaveLength(1)
+  const tabs = appended[0].children
+  expect(tabs.map((tab: any) => tab.textContent)).toEqual(['评论', '简介', '相关推荐'])
+  tabs[1].events.get('click')()
+  expect(attributes.get('data-xtab-panel')).toBe('detail')
+  expect(tabs.map((tab: any) => tab.attrs.get('aria-selected'))).toEqual(['false', 'true', 'false'])
   injected.length = 0
   loaded()
   expect(injected).toHaveLength(1)
@@ -237,5 +272,6 @@ it('弹窗每次加载同源播放页时注入一次紧凑样式，跨域跳转�
   })
   expect(() => loaded()).not.toThrow()
   page.dispose()
+  expect(disconnected).toBe(2)
   expect(() => loaded()).not.toThrow()
 })
