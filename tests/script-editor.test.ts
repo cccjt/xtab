@@ -1,4 +1,4 @@
-import { referencePath } from '../tools/reference-path.mjs'
+﻿import { referencePath } from '../tools/reference-path.mjs'
 import { afterEach, expect, it } from 'vitest'
 import { effectScope, ref, reactive, watch, nextTick } from 'vue'
 import fs from 'node:fs'
@@ -156,7 +156,7 @@ function store(
       .replaceAll('export function', 'function')
       .replaceAll('export const', 'const')
   vm.runInContext(read('native/icon-size.js') + '\n' + read('native/script-model.js'), context)
-  vm.runInContext(read('native/script-share.js') + '\nglobalThis.buildShareLink = shareLink;', context)
+  vm.runInContext(read('native/script-share.js'), context)
   vm.runInContext(read('native/script-highlight.js'), context)
   vm.runInContext(read('native/script-debug.js').slice(read('native/script-debug.js').indexOf('function scriptDebugPrompt')), context)
   vm.runInContext(read('native/icon-size-controls.js').replace('export default', 'const SizeControls ='), context)
@@ -514,7 +514,6 @@ it('商城打开后显示内置组件、顶部筛选和底部操作', async () =
   expect(ui.byClass('xtab-fchips')).toBeTruthy()
   expect(ui.byText('创建插件')).toBeTruthy()
   expect(ui.byText('上传插件包')).toBeTruthy()
-  expect(ui.byText('导入链接')).toBeTruthy()
 })
 
 it('排序使用自定义下拉，不再渲染原生 select', async () => {
@@ -1032,60 +1031,3 @@ it('我的插件显示网页插件分区，可单独启停与移除', async () =
   expect(ui.pageCalls.some((call) => call.action === 'uninstall')).toBe(true)
 })
 
-it('本机脚本分享生成自带组件的链接，市场插件仍用插件 ID', async () => {
-  const script = {
-    id: 's1',
-    name: '本地订单',
-    component: 'xtabScript',
-    size: '2x2',
-    config: { sourceScript: code, scriptUid: 'c0123456789abcdef0123' },
-  }
-  const ui = store({ installed: [script] })
-  await ui.boot()
-  ui.byClass('xtab-fchip action')!.props.onClick()
-  await ui.settle()
-  ui.byClass('xtab-lib-card')!.props.onClick()
-  await ui.settle()
-  // 本机组件不发布也能分享：链接写入 #s= 载荷，并保留组件唯一 ID。
-  ui.byText('分享组件')!.props.onClick()
-  await ui.settle()
-  const copy = ui.byText('复制')!
-  expect(copy.props.disabled).toBe(false)
-  copy.props.onClick()
-  await ui.settle()
-  const link = ui.clipboard.at(-1)!
-  expect(link.startsWith('https://xtab.ycwlsoft.com/plugin.html#s=z')).toBe(true)
-  expect(await (ui.context.decodeShare as (value: string) => Promise<any>)(link.split('#s=')[1]!)).toMatchObject({
-    uid: 'c0123456789abcdef0123',
-    name: '本地订单',
-    source: code,
-  })
-
-  // 已发布插件保持市场链接，避免把源码塞进地址栏。
-  const market = store({
-    community: [
-      {
-        id: 'abcdefgh1234',
-        name: '市场插件',
-        description: '市场',
-        category: '工具',
-        size: '1x1',
-        source: code,
-        author: '作者',
-        version: '1.0.0',
-        published: true,
-        status: 1,
-      },
-    ],
-  })
-  await market.boot()
-  // 商城首张卡片是内置组件，这里按名称定位刚拿到的市场插件。
-  const card = market.nodes().find((node) => node.type === 'article' && market.textOf(node.children).includes('市场插件'))!
-  card.props.onClick()
-  await market.settle()
-  market.byText('分享组件')!.props.onClick()
-  await market.settle()
-  market.byText('复制')!.props.onClick()
-  await market.settle()
-  expect(market.clipboard.at(-1)).toBe('https://xtab.ycwlsoft.com/p/abcdefgh1234')
-})

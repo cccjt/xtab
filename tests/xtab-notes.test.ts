@@ -80,7 +80,7 @@ it('旧脚本组件补齐唯一 ID，已有合法 ID 不被改写', async () => 
   const result = migrateBuiltins({ navConfig: [{ children: [legacy, kept] }] }).snapshot.navConfig[0].children
   expect(result[0].config.scriptUid).toMatch(/^c[0-9a-f]{20}$/)
   expect(result[1].config.scriptUid).toBe('c0123456789abcdef0123')
-  // 重复迁移保持同一个 ID，分享链接不会失效。
+  // 重复迁移保持同一个 ID，组件标识不会变化。
   const again = migrateBuiltins({ navConfig: [{ children: [result[0]] }] }).snapshot.navConfig[0].children
   expect(again[0].config.scriptUid).toBe(result[0].config.scriptUid)
 })

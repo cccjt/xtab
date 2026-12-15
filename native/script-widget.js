@@ -229,9 +229,9 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
    // 仅识别项目交付过且逐字未改的内置模板，保留无法转换为原生组件的历史业务数据。
    const normalize=text=>typeof text==='string'?text.replace(/\r\n/g,'\n'):text;
    const legacy=[...BUILTINS,...LEGACY_BUILTINS].find(item=>item.id===props.data.config.builtinTemplate&&normalize(item.source)===normalize(source));
-   // 云端组件每次加载都检查可安装版本，升级后同步回桌面快照，避免只更新运行包而配置仍是旧源码。
+   // 云端组件含预览都先等待运行包就绪；只有正式实例把升级同步回桌面快照。
    const pluginId=typeof props.data.config.pluginId==='string'?props.data.config.pluginId.trim():'';
-   if(!legacy&&!props.preview&&/^[A-Za-z0-9_-]{1,40}$/.test(pluginId)&&!pluginId.startsWith('local-')&&typeof window.__XTAB_SERVICE==='function'){
+   if(!legacy&&/^[A-Za-z0-9_-]{1,40}$/.test(pluginId)&&!pluginId.startsWith('local-')&&typeof window.__XTAB_SERVICE==='function'){
     try{
      const runtime=await window.__XTAB_SERVICE('pluginPackage',{action:'runtime',id:pluginId,version:props.data.config.pluginVersion||'',openSource:props.data.config.pluginOpenSource!==false});
      const candidateVersion=typeof runtime?.version==='string'?runtime.version:'';
@@ -239,7 +239,7 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
      if(runtime?.source&&!olderScriptVersion(scriptVersion(runtime.source)||candidateVersion,scriptVersion(source)||currentVersion)&&!retiresWeatherSource(runtime.source,source)){
       source=runtime.source;
       const nextVersion=candidateVersion||currentVersion;
-      if(source!==props.data.config.sourceScript||nextVersion!==currentVersion){
+      if(!props.preview&&(source!==props.data.config.sourceScript||nextVersion!==currentVersion)){
        if(typeof window.CustomEvent==='function'&&typeof window.dispatchEvent==='function')try{window.dispatchEvent(new window.CustomEvent('xtab:plugin-runtime',{detail:{pluginId,version:nextVersion,source}}));}catch{}
       }
      }

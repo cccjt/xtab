@@ -126,9 +126,29 @@ it('支持 deflate 压缩的插件包', async () => {
   expect(plugin.source).toContain('root.textContent')
 })
 
-it('拒绝缺少 manifest 或包含路径穿越的插件包', async () => {
-  const noManifest = await buildZip([['main.js', main]])
-  await expect(readPluginPackage(new File([noManifest as unknown as BlobPart], 'bad.zip'))).rejects.toThrow('manifest.json')
+it('无 manifest 的组件包从脚本头部推断元信息，并继续拒绝路径穿越', async () => {
+  const bare = await buildZip([
+    [
+      'main.js',
+      [
+        '// ==UserScript==',
+        '// @name 纯脚本组件',
+        '// @description 只有脚本和资源',
+        '// @version 2.1.0',
+        '// @category 工具',
+        '// @size 2x3',
+        '// @author 我',
+        '// ==/UserScript==',
+        'root.textContent="ok";',
+      ].join('\n'),
+    ],
+    ['assets/a.txt', 'A'],
+  ])
+  const plugin = await readPluginPackage(new File([bare as unknown as BlobPart], 'bare.zip'))
+  expect(plugin).toMatchObject({ name: '纯脚本组件', version: '2.1.0', category: '工具', size: '2x3', entry: 'main.js', files: 2 })
+  // 根目录只有一个脚本时也能作为入口。
+  const single = await buildZip([['widget.mjs', '// ==UserScript==\n// @name 单文件\n// @description 推断\n// ==/UserScript==\n']])
+  expect((await readPluginPackage(new File([single as unknown as BlobPart], 'single.zip'))).name).toBe('单文件')
   const unsafe = await buildZip([
     ['manifest.json', manifest],
     ['../main.js', main],

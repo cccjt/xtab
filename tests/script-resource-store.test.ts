@@ -1,10 +1,15 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { listScriptResources, saveScriptResource } from '../src/script-resource-store'
+import {
+  deleteScriptResource,
+  listScriptResources,
+  readScriptResourceFiles,
+  saveScriptResource,
+} from '../src/script-resource-store'
 
-type Row = { id: string; name: string; type: string; size: number; url: string; createdAt: number }
+type Row = { id: string; owner: string; name: string; path: string; type: string; size: number; url: string; createdAt: number }
 const rows = new Map<string, Row>()
 
-/** 只模拟编辑器用到的 IndexedDB 读写接口，验证资源缓存的实际数据流。 */
+/** 只模拟编辑器用到的 IndexedDB 读写接口，验证资源按组件隔离与打包数据流。 */
 class FakeTransaction {
   oncomplete: (() => void) | null = null
   onerror: (() => void) | null = null
@@ -12,6 +17,10 @@ class FakeTransaction {
     return {
       put: (record: Row) => {
         rows.set(record.id, record)
+        queueMicrotask(() => this.oncomplete?.())
+      },
+      delete: (id: string) => {
+        rows.delete(id)
         queueMicrotask(() => this.oncomplete?.())
       },
       getAll: () => {
@@ -43,36 +52,36 @@ const indexedDB = {
   },
 }
 
-/** 用最小 FileReader 模拟浏览器读取，确认任意文件都会得到自包含 data URL。 */
-class FakeFileReader {
-  result = ''
-  error: unknown = null
-  onload: (() => void) | null = null
-  onerror: (() => void) | null = null
-  async readAsDataURL(file: File) {
-    const bytes = new Uint8Array(await file.arrayBuffer())
-    const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('')
-    this.result = `data:${file.type};base64,${btoa(binary)}`
-    queueMicrotask(() => this.onload?.())
-  }
-}
-
 afterEach(() => {
   vi.unstubAllGlobals()
   rows.clear()
 })
 
-it('任意文件读成 data URL 存入浏览器缓存，并按上传时间倒序列出', async () => {
+it('资源按组件隔离保存，重名自动加序号，并能读出打包文件', async () => {
   vi.stubGlobal('indexedDB', indexedDB)
-  vi.stubGlobal('FileReader', FakeFileReader)
-  const first = await saveScriptResource(new File(['hello'], 'a.txt', { type: 'text/plain' }))
-  expect(first.name).toBe('a.txt')
+  const first = await saveScriptResource('script-a', new File(['hello'], 'logo.txt', { type: 'text/plain' }))
+  expect(first).toMatchObject({ owner: 'script-a', name: 'logo.txt', path: 'assets/logo.txt' })
   expect(first.url).toBe('data:text/plain;base64,aGVsbG8=')
-  await new Promise((resolve) => setTimeout(resolve, 2))
-  const second = await saveScriptResource(new File(['{}'], 'data.json', { type: 'application/json' }))
 
-  const list = await listScriptResources()
-  expect(list).toHaveLength(2)
-  expect(list[0].id).toBe(second.id)
-  expect(list[1].url).toBe(first.url)
+  const second = await saveScriptResource('script-a', new File(['{}'], 'logo.txt', { type: 'application/json' }))
+  expect(second.path).toBe('assets/logo-1.txt')
+
+  await saveScriptResource('script-b', new File(['x'], 'only.txt'))
+  expect(await listScriptResources('script-a')).toHaveLength(2)
+  expect(await listScriptResources('script-b')).toHaveLength(1)
+
+  const files = await readScriptResourceFiles('script-a')
+  expect(new TextDecoder().decode(files.get('assets/logo.txt'))).toBe('hello')
+  expect(new TextDecoder().decode(files.get('assets/logo-1.txt'))).toBe('{}')
+
+  await deleteScriptResource('script-a', first.id)
+  expect(await listScriptResources('script-a')).toHaveLength(1)
+})
+
+it('超过单个与合计上限时拒绝保存，并剔除路径分隔符', async () => {
+  vi.stubGlobal('indexedDB', indexedDB)
+  const big = new File([new Uint8Array(6 * 1024 * 1024)], 'big.bin')
+  await expect(saveScriptResource('script-a', big)).rejects.toThrow('5 MB')
+  const saved = await saveScriptResource('script-a', new File(['a'], '../evil/type file.css'))
+  expect(saved.path).toBe('assets/type file.css')
 })

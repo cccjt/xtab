@@ -556,6 +556,48 @@ it('旧版天气插件未传 header:false 时也隐藏宿主白底详情标题�
   expect(normalDialog.children[0].attrs.style.display).toBe('flex')
   await normal.exposed.changeView('card')
 })
+it('预览等待云端运行包就绪后加载资源，不回写桌面实例', async () => {
+  let finishDownload!: (value: any) => void
+  let downloaded = false
+  const pending = new Promise((resolve) => {
+    finishDownload = resolve
+  })
+  const source = '// @version 2.0.0\nroot.textContent = "preview"'
+  const w = widget({
+    preview: true,
+    config: { pluginId: 'p-cloud', pluginVersion: '1.0.0' },
+    resolveSource: async (_key, code) => {
+      if (!downloaded) throw Error('插件包尚未下载')
+      return { code: code + '\n// assets ready' }
+    },
+  })
+  const events: any[] = []
+  w.window.CustomEvent = class {
+    constructor(public type: string) {}
+  }
+  w.window.dispatchEvent = (event: any) => {
+    events.push(event)
+    return true
+  }
+  w.window.__XTAB_SERVICE = async (service: string, params: any) => {
+    expect(service).toBe('pluginPackage')
+    expect(params).toMatchObject({ action: 'runtime', id: 'p-cloud' })
+    const runtime = await pending
+    downloaded = true
+    return runtime
+  }
+  const loading = w.frame.attrs.onLoad()
+  await Promise.resolve()
+  await Promise.resolve()
+  expect(w.messages.some((message) => message.type === 'xtab-script:init')).toBe(false)
+  finishDownload({ source, version: '2.0.0' })
+  await loading
+  expect(w.messages.find((message) => message.type === 'xtab-script:init')).toMatchObject({
+    code: source + '\n// assets ready',
+    preview: true,
+  })
+  expect(events).toEqual([])
+})
 it('插件包回源不会用旧版本源码覆盖已升级的本地插件', async () => {
   const source = (version: string) =>
     `// ==UserScript==\n// @name 测试\n// @version ${version}\n// ==/UserScript==\nroot.textContent = '${version}'`

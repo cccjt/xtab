@@ -2,6 +2,7 @@ import { api, ApiError, type Session } from './auth'
 import { readPageRules, validatePageRules } from './page-plugins/match'
 import { readStore, withStoreLock, writeStore } from './storage'
 import { deletePluginPackage, hasPluginPackage } from '../native/plugin-package-store.js'
+import { isOfficialCloudPluginId } from './desktop/official-cloud-plugin-ids'
 
 /** 插件商城记录：市场与详情共用一套白名单字段，源码只在详情/我的插件里返回。 */
 export interface PluginView {
@@ -32,6 +33,8 @@ export interface PluginView {
   liveVersion: string
   /** 已上传运行包的摘要，用于判断本机缓存是否需要刷新。 */
   packageSha256: string
+  /** 云端官方插件标识；空串表示普通组件，用于展示官方开源标记。 */
+  official: string
 }
 
 /** 插件保存入参；id 为空表示新建。 */
@@ -110,6 +113,7 @@ function normalize(value: unknown): PluginView {
     hasPackage: row.hasPackage === true || Number(row.packageSize) > 0,
     packageSize: Number.isFinite(Number(row.packageSize)) ? Math.max(0, Math.trunc(Number(row.packageSize))) : 0,
     packageSha256,
+    official: isOfficialCloudPluginId(id) ? id : '',
     ...(sourceText === undefined ? {} : { source: sourceText }),
     ...(row.local === true ? { local: true } : {}),
   }
@@ -215,6 +219,7 @@ async function saveLocal(params: PluginInput, author: string): Promise<PluginVie
       openSource: true,
       hasPackage: false,
       packageSize: 0,
+      official: '',
     }
     const next: PluginView = {
       ...base,

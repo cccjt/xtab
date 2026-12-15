@@ -183,5 +183,10 @@
 .wx-week-cond img{width:16px;height:16px}
 @media(max-width:760px){.wx-detail{padding:14px 12px 10px}.wx-hero-temp{font-size:48px}}
 
+/* 雨景等背景图自身四边偏亮（底边最亮），铺满后四角与底边像白框；叠一层自上而下加深的暗色遮罩。 */
+.wx-detail{background-image:linear-gradient(180deg,rgba(11,18,32,.32) 0%,rgba(11,18,32,.2) 38%,rgba(11,18,32,.62) 74%,rgba(11,18,32,.92) 100%),var(--wx-bg,none)}
+/* 七日预报风力行压在背景亮带上，提亮文字保证最后一行可读。 */
+.wx-week-wind{color:#e4eaf4}
+
 /* 关闭按钮使用对称点击区域，使图标、悬停底色和键盘焦点框共用中心。 */
 .wx-actions .wx-close{width:34px;height:34px;flex-shrink:0;padding:0}

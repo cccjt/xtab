@@ -2,11 +2,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createRenderer, nextTick, ssrContextKey } from 'vue'
 import DesktopAddDialog from '../src/desktop/DesktopAddDialog.vue'
 import { createOfficialWidgetEntry } from '../src/desktop/official-widgets'
+import { OFFICIAL_CLOUD_PLUGIN_IDS } from '../src/desktop/official-cloud-plugin-ids'
 import type { Desktop } from '../src/native-model'
-// 分享协议沿用无 Vue 依赖的 JavaScript 模块。
-import * as share from '../native/script-share.js'
 
-// 只隔离本机调试传输与编辑器滚动条；组件 setup、响应式状态、分享解码和保存逻辑均真实执行。
+// 只隔离本机调试传输与编辑器滚动条；组件 setup、响应式状态和保存逻辑均真实执行。
 vi.mock('../src/desktop/add-dialog-debug.js', () => ({
   createDebugSession: () => ({ start() {}, stop() {}, publish() {} }),
   scriptDebugPrompt: () => '',
@@ -126,7 +125,6 @@ function desktop(): Desktop {
 /** 使用 Vue 自定义渲染器点击真实渲染事件，不读取或改写组件私有函数。 */
 async function mount(
   data: Desktop,
-  pendingShare?: string,
   editingEntry?: Record<string, any>,
   owned: Record<string, any>[] = [],
   store?: { catalog: Record<string, any>[]; list: Record<string, any>[] },
@@ -179,7 +177,6 @@ async function mount(
   })
   const change = vi.fn(),
     close = vi.fn(),
-    shareConsumed = vi.fn(),
     errors: unknown[] = []
   const service = vi.fn(async (_name: string, params: Record<string, unknown>) =>
     params.action === 'save'
@@ -193,13 +190,11 @@ async function mount(
       panel: store ? 'store' : 'library',
       catalog: store?.catalog || [],
       grid: { size: 60, x: 20, y: 20, column: 4 },
-      pendingShare,
       editingEntry,
       detailEntry,
       service,
       onChange: change,
       onClose: close,
-      onShareConsumed: shareConsumed,
     })
   app.config.errorHandler = (error) => errors.push(error)
   // Vite 的 SSR 编译只要求收集模块名；仍使用客户端自定义渲染器执行完整生命周期。
@@ -224,7 +219,7 @@ async function mount(
     return found!
   }
   await nextTick()
-  return { nodes, button, change, close, shareConsumed, service, errors, unmount }
+  return { nodes, button, change, close, service, errors, unmount }
 }
 
 /** 展开虚拟节点树；卡片定位与卡片内按钮点击共用。 */
@@ -268,7 +263,7 @@ const legacyCatalog = ['calendar', 'weather', 'topsearch', 'notes'].map((id) => 
 it('商城接口为空时仍固定展示两个内置组件，不注入旧内置目录', async () => {
   const initial = desktop()
   initial.navConfig[0].children = []
-  const view = await mount(initial, undefined, undefined, [], { catalog: legacyCatalog, list: [] })
+  const view = await mount(initial, undefined, [], { catalog: legacyCatalog, list: [] })
   await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-store-state')).toBe(false))
   expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(2)
   const titles = view
@@ -287,7 +282,7 @@ it('官方内置组件按普通闭源组件展示，详情不展示源码、下�
   for (const title of ['时钟', '搜索框']) {
     const initial = desktop()
     initial.navConfig[0].children = []
-    const view = await mount(initial, undefined, undefined, [], { catalog: legacyCatalog, list: [] })
+    const view = await mount(initial, undefined, [], { catalog: legacyCatalog, list: [] })
     await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-store-state')).toBe(false))
     const card = storeCard(view, title)
     expect(flattenNodes(card).some((el) => el.props.class === 'xtab-official-open')).toBe(false)
@@ -306,7 +301,7 @@ it('官方内置组件按普通闭源组件展示，详情不展示源码、下�
 it('商城仍显示实际上架的外置组件，不混入旧目录卡片', async () => {
   const initial = desktop()
   initial.navConfig[0].children = []
-  const view = await mount(initial, undefined, undefined, [], {
+  const view = await mount(initial, undefined, [], {
     catalog: legacyCatalog,
     list: [{ id: 'external123', name: '外置天气', description: '独立组件包', category: '工具', size: '2x2', published: true, source }],
   })
@@ -318,6 +313,73 @@ it('商城仍显示实际上架的外置组件，不混入旧目录卡片', asyn
   expect(view.nodes().some((el) => el.tag === 'iframe' && el.props.src === '/sandbox/widget.html')).toBe(true)
   view.button('添加到桌面')
   expect(view.errors).toEqual([])
+})
+
+it('列表未返回源码时，天气与日历直接下载运行包并启动预览', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const entries = [
+    { id: OFFICIAL_CLOUD_PLUGIN_IDS.weather, name: '天气' },
+    { id: OFFICIAL_CLOUD_PLUGIN_IDS.calendar, name: '日历' },
+  ]
+  const view = await mount(initial, undefined, [], {
+    catalog: [],
+    list: entries.map((item) => ({ ...item, size: '2x2', version: '1.0.0', hasPackage: true, published: true })),
+  })
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-store-state')).toBe(false))
+  const runtime = vi.fn(async () => ({ source, version: '1.0.0' }))
+  ;(window as any).__XTAB_SERVICE = runtime
+  for (const item of entries) {
+    const frame = flattenNodes(storeCard(view, item.name)).find((el) => el.tag === 'iframe')
+    expect(frame, item.name + '列表卡片应启动沙箱加载运行包').toBeTruthy()
+    const messages: any[] = []
+    ;(frame as any).contentWindow = { postMessage: (message: any) => messages.push(message) }
+    await frame!.props.onLoad()
+    expect(runtime).toHaveBeenCalledWith('pluginPackage', {
+      action: 'runtime',
+      id: item.id,
+      version: '1.0.0',
+      openSource: true,
+    })
+    expect(messages.find((message) => message.type === 'xtab-script:init')).toMatchObject({ code: source, preview: true })
+  }
+  expect(view.change).not.toHaveBeenCalled()
+  expect(view.errors).toEqual([])
+})
+
+it('云端官方开源组件显示官方开源标记并允许下载', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const view = await mount(initial, undefined, [], {
+    catalog: legacyCatalog,
+    list: [
+      {
+        id: OFFICIAL_CLOUD_PLUGIN_IDS.weather,
+        name: '天气',
+        description: '城市查询、自动定位、逐小时与七日预报，卡片与详情一体。',
+        category: '生活',
+        size: '2x4',
+        author: 'xTab 官方',
+        version: '1.3.3',
+        published: true,
+        status: 1,
+        openSource: true,
+        official: OFFICIAL_CLOUD_PLUGIN_IDS.weather,
+        hasPackage: true,
+        packageSize: 87274,
+        source,
+      },
+    ],
+  })
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-store-state')).toBe(false))
+  const card = storeCard(view, '天气')
+  expect(flattenNodes(card).some((el) => el.props.class === 'xtab-official-open')).toBe(true)
+  card.props.onClick()
+  await nextTick()
+  expect(view.nodes().some((el) => el.props.class === 'xtab-official-open' && el.text === '官方开源')).toBe(true)
+  expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '下载 zip')).toBe(true)
+  expect(view.errors).toEqual([])
+  view.unmount()
 })
 
 it('我的组件中时钟与搜索框按普通闭源组件展示，源码保持隐藏', async () => {
@@ -343,7 +405,7 @@ it('我的组件中时钟与搜索框按普通闭源组件展示，源码保持�
 it('默认时钟与搜索按固定 scriptUid 识别为已安装，商城不重复生成卡片', async () => {
   const initial = desktop()
   initial.navConfig[0].children = [createOfficialWidgetEntry('native-clock'), createOfficialWidgetEntry('native-search')]
-  const view = await mount(initial, undefined, undefined, [], { catalog: legacyCatalog, list: [] })
+  const view = await mount(initial, undefined, [], { catalog: legacyCatalog, list: [] })
   await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-store-state')).toBe(false))
   // 两个内置组件已安装：商城只保留两张内置卡片，不能再从“我创建的”重复列出。
   expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(2)
@@ -357,7 +419,7 @@ it('默认时钟与搜索按固定 scriptUid 识别为已安装，商城不重�
 it('时钟「添加到桌面」每点一次新增一个实例，按钮始终保持添加态', async () => {
   const initial = desktop()
   initial.navConfig[0].children = []
-  const view = await mount(initial, undefined, undefined, [], { catalog: legacyCatalog, list: [] })
+  const view = await mount(initial, undefined, [], { catalog: legacyCatalog, list: [] })
   await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-store-state')).toBe(false))
   expect(cardButtonLabels(storeCard(view, '时钟'))).toEqual(['添加到桌面'])
   // 每次点击都读取最新渲染的按钮，验证界面不会切换成移除入口。
@@ -412,32 +474,11 @@ it('编辑已安装脚本经真实表单保存，不突变入参并保留私有�
   expect(view.errors).toEqual([])
 })
 
-it('pendingShare 真实解码并只消费一次，保留原桌面数据，成功后关闭', async () => {
-  const initial = desktop(),
-    before = structuredClone(initial)
-  const pendingShare = await share.encodeShare({ uid: 'shared123', source, name: '分享组件', size: '2x2', category: '工具' })
-  const view = await mount(initial, pendingShare)
-  await vi.waitFor(() => expect(view.close).toHaveBeenCalledTimes(1))
-  expect(view.change).toHaveBeenCalledTimes(1)
-  expect(view.shareConsumed).toHaveBeenCalledTimes(1)
-  expect(view.change.mock.invocationCallOrder[0]).toBeLessThan(view.shareConsumed.mock.invocationCallOrder[0])
-  const saved = view.change.mock.calls[0][0] as Desktop,
-    items = saved.navConfig[0].children as Record<string, any>[]
-  expect(initial).toEqual(before)
-  expect(saved.storage).toEqual(before.storage)
-  expect(items.slice(0, 2)).toEqual(before.navConfig[0].children)
-  expect(items[2]).toMatchObject({ name: '原名称', size: '2x2', config: { sourceScript: source, scriptUid: 'shared123' } })
-  expect(items[2].pos).toMatch(/^4:\d+,\d+$/)
-  await nextTick()
-  expect(view.change).toHaveBeenCalledTimes(1)
-  expect(view.errors).toEqual([])
-})
-
 it('外部脚本编辑入口直接进入代码编辑器，保存回同一实例而非创建市场草稿', async () => {
   const initial = desktop(),
     before = structuredClone(initial)
   const entry = (initial.navConfig[0].children as Record<string, any>[])[1]
-  const view = await mount(initial, undefined, entry)
+  const view = await mount(initial, entry)
   const input = view.nodes().find((el) => el.props.placeholder === '例如：喝水提醒')
   expect(input?.props.value).toBe('原名称')
   input!.props.onInput({ target: { value: '从桌面编辑' } })
@@ -453,64 +494,12 @@ it('外部脚本编辑入口直接进入代码编辑器，保存回同一实例�
   expect(view.errors).toEqual([])
 })
 
-it('无效 pendingShare 留在商城显示失败，不保存或关闭', async () => {
-  const view = await mount(desktop(), 'invalid-payload')
-  await vi.waitFor(() => expect(view.nodes().some((el) => el.text.includes('导入分享组件失败'))).toBe(true))
-  expect(view.change).not.toHaveBeenCalled()
-  expect(view.close).not.toHaveBeenCalled()
-  expect(view.shareConsumed).not.toHaveBeenCalled()
-  expect(view.errors).toEqual([])
-})
-
-it('创建页用「添加到桌面」替代分享，闭源草稿仍可从详情页分享且不泄露源码', async () => {
-  const initial = desktop()
-  const entry = (initial.navConfig[0].children as Record<string, any>[])[1]
-  entry.config.pluginOpenSource = false
-  const author = await mount(initial, undefined, entry)
-  // 创建页不再提供分享入口；已在桌面的组件仍可继续添加新实例。
-  const labels = author
-    .nodes()
-    .filter((el) => el.tag === 'button')
-    .map((el) => el.children.map((child) => child.text).join(''))
-  expect(labels).toContain('添加到桌面')
-  expect(labels).not.toContain('已添加到桌面')
-  expect(labels).not.toContain('分享组件')
-  expect(author.button('添加到桌面').props.disabled).toBe(false)
-  // 闭源草稿的分享入口保留在「我的组件」详情页。
-  const library = await mount(initial)
-  library
-    .nodes()
-    .find((el) => el.props.class === 'xtab-store-card xtab-lib-card')!
-    .props.onClick()
-  await nextTick()
-  library.button('分享组件').props.onClick()
-  let link = ''
-  await vi.waitFor(() => {
-    link = library.nodes().find((el) => el.props['aria-label'] === '分享链接')?.props.value || ''
-    expect(link).toContain('#s=')
-  })
-  const payload = share.parsePageUrl(link).share
-  expect(await share.decodeShare(payload)).toMatchObject({ openSource: false })
-  const receiver = await mount(desktop(), payload)
-  await vi.waitFor(() => expect(receiver.change).toHaveBeenCalledTimes(1))
-  const saved = receiver.change.mock.calls[0][0] as Desktop
-  const received = (saved.navConfig[0].children as Record<string, any>[])[2]
-  expect(received.config).toMatchObject({ pluginOpenSource: false, scriptShared: true })
-  const detail = await mount(saved, undefined, received)
-  expect(detail.nodes().some((el) => el.tag === 'textarea')).toBe(false)
-  expect(detail.nodes().some((el) => el.text === '作者未开放源码')).toBe(true)
-  expect(detail.nodes().some((el) => el.text === '复制代码')).toBe(false)
-  detail.button('分享组件').props.onClick()
-  await vi.waitFor(() => expect(detail.nodes().find((el) => el.props['aria-label'] === '分享链接')?.props.value).toContain('#s='))
-  expect([...author.errors, ...library.errors, ...receiver.errors, ...detail.errors]).toEqual([])
-})
-
 it('市场闭源组件从桌面编辑入口进入详情，不展示源码', async () => {
   const initial = desktop()
   const entry = (initial.navConfig[0].children as Record<string, any>[])[1]
   entry.config.pluginOpenSource = false
   entry.config.pluginId = 'marketClosed123'
-  const view = await mount(initial, undefined, entry)
+  const view = await mount(initial, entry)
   await nextTick()
   expect(view.nodes().some((el) => el.tag === 'textarea')).toBe(false)
   expect(view.nodes().some((el) => el.text === '作者未开放源码')).toBe(true)
@@ -522,7 +511,7 @@ it('确认市场闭源组件为本人作品后允许编辑源码', async () => {
   const entry = (initial.navConfig[0].children as Record<string, any>[])[1]
   entry.config.pluginOpenSource = false
   entry.config.pluginId = 'ownedClosed123'
-  const view = await mount(initial, undefined, entry, [
+  const view = await mount(initial, entry, [
     {
       id: 'ownedClosed123',
       name: entry.name,
@@ -537,25 +526,7 @@ it('确认市场闭源组件为本人作品后允许编辑源码', async () => {
   expect(view.errors).toEqual([])
 })
 
-it('卸载后迟到的分享解码结果不保存、不消费，也不关闭新宿主', async () => {
-  let resolve!: (value: share.ShareComponent) => void
-  vi.spyOn(share, 'decodeShare').mockReturnValueOnce(
-    new Promise((done) => {
-      resolve = done
-    }),
-  )
-  const view = await mount(desktop(), 'pending-payload')
-  view.unmount()
-  resolve({ uid: 'late123', name: '迟到组件', source, size: '2x2' })
-  await nextTick()
-  await nextTick()
-  expect(view.change).not.toHaveBeenCalled()
-  expect(view.shareConsumed).not.toHaveBeenCalled()
-  expect(view.close).not.toHaveBeenCalled()
-  expect(view.errors).toEqual([])
-})
-
-it('创建页「添加到桌面」先保存记录，再生成卡片并关闭商城', async () => {
+it('创建页「添加到桌面」保存为本机草稿后生成卡片并关闭商城', async () => {
   const initial = desktop()
   initial.navConfig[0].children = []
   const view = await mount(initial)
@@ -564,15 +535,19 @@ it('创建页「添加到桌面」先保存记录，再生成卡片并关闭商�
   view.button('添加到桌面').props.onClick()
   await vi.waitFor(() => expect(view.close).toHaveBeenCalledTimes(1))
   const actions = view.service.mock.calls.map(([, params]) => params.action)
-  expect(actions).toContain('save')
+  // 保存只写本机草稿，不再请求服务端 save。
+  expect(actions).not.toContain('save')
   const saved = view.change.mock.calls.at(-1)?.[0] as Desktop
   const added = (saved.navConfig[0].children as Record<string, any>[]).at(-1)!
-  expect(added).toMatchObject({ component: 'xtabScript', config: { pluginId: 'local-draft', scriptEnabled: true } })
+  expect(added).toMatchObject({ component: 'xtabScript', config: { scriptEnabled: true } })
+  // 纯本机脚本不写 pluginId，运行时按 scriptUid 直接读取本机资源。
+  expect(added.config.pluginId).toBeUndefined()
+  expect(added.config.scriptUid).toBeTruthy()
   expect(added.config.sourceScript).toContain('// ==/UserScript==')
   expect(view.errors).toEqual([])
 })
 
-it('提交审核先保存记录再提交，顺序固定', async () => {
+it('提交审核只请求 publish，草稿同步保存在本机', async () => {
   const initial = desktop()
   initial.navConfig[0].children = []
   const view = await mount(initial)
@@ -581,8 +556,7 @@ it('提交审核先保存记录再提交，顺序固定', async () => {
   view.button('提交审核').props.onClick()
   await vi.waitFor(() => expect(view.service.mock.calls.some(([, params]) => params.action === 'publish')).toBe(true))
   const actions = view.service.mock.calls.map(([, params]) => params.action)
-  expect(actions.indexOf('save')).toBeGreaterThanOrEqual(0)
-  expect(actions.indexOf('save')).toBeLessThan(actions.indexOf('publish'))
+  expect(actions).not.toContain('save')
   expect(view.errors).toEqual([])
 })
 
@@ -616,6 +590,57 @@ it('我的组件卡片右键按所有权与审核状态给出操作，删除需�
   expect(view.errors).toEqual([])
 })
 
+it.each([false, true])('旧云端未发布组件确认后才删除，失败时保留卡片与桌面实例（失败=%s）', async (fail) => {
+  const initial = desktop()
+  const entry = (initial.navConfig[0].children as Record<string, any>[])[1]!
+  entry.config.pluginId = 'legacy-draft'
+  const owned = [
+    {
+      id: 'legacy-draft',
+      name: '旧云端草稿',
+      description: '未提交审核',
+      category: '工具',
+      author: '我',
+      version: '1.0.0',
+      size: '2x2',
+      installs: 0,
+      rating: 0,
+      published: false,
+      status: 0,
+      updatedAt: '',
+      source,
+    },
+  ]
+  const view = await mount(initial, undefined, owned)
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.text === '旧云端草稿')).toBe(true))
+  view.service.mockImplementation(async (_name, params) => {
+    if (params.action === 'delete') {
+      if (fail) throw Error('删除失败，请稍后重试')
+      owned.splice(0)
+      return { id: params.id } as any
+    }
+    return { list: params.action === 'mine' ? owned : [], plugins: [] }
+  })
+  const card = storeCard(view, '旧云端草稿')
+  flattenNodes(card)
+    .find((el) => el.tag === 'button' && nodeText(el) === '删除')!
+    .props.onClick({ stopPropagation() {} })
+  await nextTick()
+  expect(view.service.mock.calls.some(([, params]) => params.action === 'delete')).toBe(false)
+  view.button('确认删除').props.onClick()
+  await vi.waitFor(() => expect(view.service).toHaveBeenCalledWith('plugin', { action: 'delete', id: 'legacy-draft' }))
+  if (fail) {
+    await vi.waitFor(() => expect(view.nodes().some((el) => nodeText(el).includes('删除失败，请稍后重试'))).toBe(true))
+    expect(storeCard(view, '旧云端草稿')).toBeTruthy()
+    expect(view.change).not.toHaveBeenCalled()
+  } else {
+    await vi.waitFor(() => expect(view.nodes().some((el) => el.text === '旧云端草稿')).toBe(false))
+    const changed = view.change.mock.calls.at(-1)?.[0] as Desktop
+    expect((changed.navConfig[0].children as Record<string, any>[]).some((item) => item.id === 'script')).toBe(false)
+  }
+  expect(view.errors).toEqual([])
+})
+
 it('已提交审核的组件不展示删除入口，快捷删除只提示原因不弹确认框', async () => {
   const pending = {
     id: 'p-pending',
@@ -632,7 +657,7 @@ it('已提交审核的组件不展示删除入口，快捷删除只提示原因�
     updatedAt: '',
     source,
   }
-  const view = await mount(desktop(), undefined, undefined, [pending])
+  const view = await mount(desktop(), undefined, [pending])
   await vi.waitFor(() =>
     expect(view.nodes().some((el) => el.tag === 'article' && flattenNodes(el).some((child) => child.text === '待审组件'))).toBe(true),
   )
@@ -662,7 +687,7 @@ it('已提交审核的组件不展示删除入口，快捷删除只提示原因�
 it('商城他人的组件右键只提供详情，没有编辑删除与审核操作', async () => {
   const initial = desktop()
   initial.navConfig[0].children = []
-  const view = await mount(initial, undefined, undefined, [], {
+  const view = await mount(initial, undefined, [], {
     catalog: legacyCatalog,
     list: [{ id: 'external123', name: '外置天气', description: '独立组件包', category: '工具', size: '2x2', published: true, source }],
   })
@@ -692,7 +717,7 @@ it('桌面组件属性复用详情页：开源组件显示编辑并可进入代�
   const entry = structuredClone((initial.navConfig[0].children as Record<string, any>[])[1])
   entry.config.pluginOpenSource = true
   ;(initial.navConfig[0].children as Record<string, any>[])[1] = entry
-  const view = await mount(initial, undefined, undefined, [], undefined, entry)
+  const view = await mount(initial, undefined, [], undefined, entry)
   await nextTick()
   expect(view.nodes().some((el) => el.props.class === 'xtab-code-text' && el.text.includes('@name 原名称'))).toBe(true)
   expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '编辑')).toBe(true)
@@ -707,7 +732,7 @@ it('桌面组件属性：他人闭源组件不显示编辑，作者与本地闭�
   const entry = structuredClone((closed.navConfig[0].children as Record<string, any>[])[1])
   entry.config = { ...entry.config, pluginOpenSource: false, pluginId: 'closedMarket123', scriptShared: true }
   ;(closed.navConfig[0].children as Record<string, any>[])[1] = entry
-  const closedView = await mount(closed, undefined, undefined, [], undefined, entry)
+  const closedView = await mount(closed, undefined, [], undefined, entry)
   await nextTick()
   expect(closedView.nodes().some((el) => el.text === '作者未开放源码')).toBe(true)
   expect(closedView.nodes().some((el) => el.tag === 'button' && nodeText(el) === '编辑')).toBe(false)
@@ -719,7 +744,6 @@ it('桌面组件属性：他人闭源组件不显示编辑，作者与本地闭�
   ;(ownedDesktop.navConfig[0].children as Record<string, any>[])[1] = ownedEntry
   const authorView = await mount(
     ownedDesktop,
-    undefined,
     undefined,
     [{ id: 'ownedClosed123', name: ownedEntry.name, source, openSource: false, published: true }],
     undefined,
@@ -736,7 +760,7 @@ it('桌面组件属性：他人闭源组件不显示编辑，作者与本地闭�
   localEntry.config = { ...localEntry.config, pluginOpenSource: false }
   delete localEntry.config.pluginId
   ;(localDesktop.navConfig[0].children as Record<string, any>[])[1] = localEntry
-  const localView = await mount(localDesktop, undefined, undefined, [], undefined, localEntry)
+  const localView = await mount(localDesktop, undefined, [], undefined, localEntry)
   await nextTick()
   expect(localView.nodes().some((el) => el.tag === 'button' && nodeText(el) === '编辑')).toBe(true)
   localView.button('编辑').props.onClick()
@@ -756,7 +780,7 @@ it('桌面组件属性打开旧内置组件详情，不显示脚本编辑', asyn
     config: { builtinTemplate: 'weather' },
   }
   initial.navConfig[0].children = [legacy]
-  const view = await mount(initial, undefined, undefined, [], undefined, structuredClone(legacy))
+  const view = await mount(initial, undefined, [], undefined, structuredClone(legacy))
   await nextTick()
   expect(view.nodes().some((el) => el.tag === 'div' && el.props.class === 'xtab-detail-page')).toBe(true)
   expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '编辑')).toBe(false)
@@ -770,10 +794,12 @@ it('固定布局添加卡片追加到最后一个图标/卡片之后，不回填
     { id: 'wide', type: 'component', name: '卡片', size: '2x2', pos: '4:1,2' },
     { id: 'last', type: 'icon', name: '最后', url: 'https://example.com', size: '1x1', pos: '4:1,4' },
   ]
-  const pendingShare = await share.encodeShare({ uid: 'shared-add-fixed', source, name: '分享组件', size: '2x2', category: '工具' })
-  const view = await mount(initial, pendingShare)
+  const view = await mount(initial)
+  view.button('创建组件').props.onClick()
+  await nextTick()
+  view.button('添加到桌面').props.onClick()
   await vi.waitFor(() => expect(view.close).toHaveBeenCalledTimes(1))
-  const saved = view.change.mock.calls[0][0] as Desktop
+  const saved = view.change.mock.calls.at(-1)?.[0] as Desktop
   const items = saved.navConfig[0].children as Record<string, any>[]
   expect(items).toHaveLength(4)
   // 第一行第 3-4 列虽是可用空位，新卡片仍应接在最后一行最后条目后面 (2,4)。
@@ -788,29 +814,34 @@ it('自由布局添加卡片按已有条目的像素坐标追加并保存像素�
     { id: 'left', type: 'icon', name: '左', url: 'https://example.com', size: '1x1', pos: '4:1,1', freePosition: { x: 0, y: 60 } },
     { id: 'right', type: 'icon', name: '右', url: 'https://example.com', size: '1x1', pos: '4:2,1', freePosition: { x: 120, y: 60 } },
   ]
-  const pendingShare = await share.encodeShare({ uid: 'shared-add-free', source, name: '分享组件', size: '2x2', category: '工具' })
-  const view = await mount(initial, pendingShare)
+  const view = await mount(initial)
+  view.button('创建组件').props.onClick()
+  await nextTick()
+  view.button('添加到桌面').props.onClick()
   await vi.waitFor(() => expect(view.close).toHaveBeenCalledTimes(1))
-  const saved = view.change.mock.calls[0][0] as Desktop
+  const saved = view.change.mock.calls.at(-1)?.[0] as Desktop
   const items = saved.navConfig[0].children as Record<string, any>[]
-  // 右条目后放不下 2×2 卡片（200+140>300），换到所有条目最底行下方行首。
+  // 右条目后放不下新卡片，换到所有条目最底行下方行首。
   expect(items[2].freePosition).toEqual({ x: 0, y: 140 })
   expect(items[2].gridPosition).toBe(items[2].pos)
   expect(items[2].pos).toBe('4:1,3')
   expect(view.errors).toEqual([])
 })
 
-it('编辑脚本时提供上传资源入口，资源列表只描述浏览器缓存', async () => {
+it('编辑脚本时提供资源弹窗入口，资源列表只描述本机缓存', async () => {
   const initial = desktop()
   const entry = structuredClone((initial.navConfig[0].children as Record<string, any>[])[1])
   entry.config.pluginOpenSource = true
   ;(initial.navConfig[0].children as Record<string, any>[])[1] = entry
-  const view = await mount(initial, undefined, undefined, [], undefined, entry)
+  const view = await mount(initial, undefined, [], undefined, entry)
   await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '编辑')).toBe(true))
   view.button('编辑').props.onClick()
   await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'textarea' && el.props.value.includes('@name 原名称'))).toBe(true))
-  expect(view.button('上传资源').props.type).toBe('button')
-  expect(view.nodes().some((el) => el.props.class === 'xtab-resource-panel')).toBe(true)
+  const entryButton = view.button('资源文件')
+  expect(entryButton.props.type).toBe('button')
+  entryButton.props.onClick()
+  await nextTick()
+  expect(view.nodes().some((el) => el.props.class === 'xtab-resource-dialog')).toBe(true)
   expect(view.nodes().some((el) => el.text === '暂无资源，点击「上传资源」选择文件')).toBe(true)
   expect(view.errors).toEqual([])
 })

@@ -85,6 +85,15 @@ async function assertSession(session: Session): Promise<void> {
   if (current?.token !== session.token || current?.profile.userId !== session.profile.userId) throw Error('账号已切换，请重新读取存储')
 }
 
+/** 迁移旧数据时写入一次云端脚本存储；已存在的键不覆盖，未登录时直接跳过。 */
+export async function seedScriptCloudStorage(component: string, key: string, value: unknown): Promise<void> {
+  const session = await readStore<Session | null>('session')
+  if (!session?.token) return
+  const saved = await scriptStorageService({ key: component, params: { component, kind: 'cloud', action: 'get', key } })
+  if (saved !== null && saved !== undefined) return
+  await scriptStorageService({ key: component, params: { component, kind: 'cloud', action: 'set', key, value } })
+}
+
 /** 宿主内部存储入口：脚本不能指定组件 ID、会话或存储命名空间。 */
 export async function scriptStorageService(message: { key: string; params?: Record<string, unknown> }): Promise<unknown> {
   const params = message.params ?? {}

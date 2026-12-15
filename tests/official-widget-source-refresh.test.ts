@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createDesktop } from '../src/native-model'
 import { OFFICIAL_WIDGETS, OFFICIAL_WIDGETS_VERSION, migrateOfficialWidgets } from '../src/desktop/official-widgets'
+import { OFFICIAL_CLOUD_PLUGIN_IDS } from '../src/desktop/official-cloud-plugin-ids'
 
 describe('已安装官方组件的源码刷新', () => {
   it('迁移标记未变时也更新旧搜索源码与闭源标记，保留实例状态且不补回已删除组件', () => {
@@ -177,7 +178,7 @@ describe('已安装官方组件的源码刷新', () => {
       '// @version 1.2.0',
       '// @author 云创未来',
       '// ==/UserScript==',
-      "const open=()=>GM_openDetail({width:920,height:600,header:false,radius:22})",
+      'const open=()=>GM_openDetail({width:920,height:600,header:false,radius:22})',
       "const marker = 'wx-detail weather-icon wx-fullscreen #root{overflow:hidden'",
       "height:'64px' height:'96px'",
     ].join('\n')
@@ -252,7 +253,7 @@ describe('已安装官方组件的源码刷新', () => {
     expect(migrateOfficialWidgets(desktop)).toBe(true)
     const config = news.config
     // 新版详情头部 44px、弹窗 1000×662，卡片字号按短边/9 缩放。
-    expect(config.sourceScript).toContain('@version 1.2.2')
+    expect(config.sourceScript).toContain('@version 1.2.6')
     expect(config.sourceScript).toContain('style="height: 44px"')
     expect(config.sourceScript).toContain('width: 1000, height: 662')
     expect(config.sourceScript).toContain('Math.min(width, height) / 9')
@@ -261,7 +262,7 @@ describe('已安装官方组件的源码刷新', () => {
       scriptStorage: { subscriptions: ['Jb0vmloB1G'] },
       scriptData: { template: 'news' },
       pluginId: 'local-news',
-      pluginVersion: '1.2.2',
+      pluginVersion: '1.2.6',
       pluginPackage: true,
     })
     expect(custom.config.sourceScript).toBe(customSource)
@@ -320,6 +321,81 @@ describe('已安装官方组件的源码刷新', () => {
     })
     expect(custom.config.sourceScript).toBe(customSource)
     expect(migrateOfficialWidgets(desktop)).toBe(false)
+  })
+
+  it('已归属云端官方插件的天气/日历/新闻/备忘录源码不被扩展内置源码刷新覆盖', () => {
+    const desktop = createDesktop()
+    const legacyWeather = [
+      '// ==UserScript==',
+      '// @name 天气',
+      '// @description 原版天气卡片与详情',
+      '// @version 1.0.0',
+      '// @author 云创未来',
+      '// ==/UserScript==',
+      "const marker = 'wx-detail weather-icon wx-source'",
+    ].join('\n')
+    const legacyCalendar = [
+      '// ==UserScript==',
+      '// @name 日历',
+      '// @description 原版日历独立插件',
+      '// @version 1.0.1',
+      '// @author 云创未来',
+      '// ==/UserScript==',
+      "const marker = 'calendar-plugin'",
+      'function openDetail() { GM_openDetail({ width: 850, height: 610 }) }',
+    ].join('\n')
+    const legacyNews = [
+      '// ==UserScript==',
+      '// @name 新闻',
+      '// @description 热搜榜：聚合新闻热点',
+      '// @version 1.2.2',
+      '// @author 云创未来',
+      '// ==/UserScript==',
+      "const title = '热搜榜'",
+      'function detail() { GM_openDetail({ width: 850, height: 560, header: false, radius: 20 }) }',
+    ].join('\n')
+    const legacyNotes = [
+      '// ==UserScript==',
+      '// @name 备忘录',
+      '// @description 记录备忘、搜索内容、固定到桌面与富文本编辑。',
+      '// @version 1.2.1',
+      '// @author 云创未来',
+      '// ==/UserScript==',
+      "const storageKey = 'notes:v1'",
+      'const storage = GM_cloudStorage',
+      'function openDetail() { GM_openDetail({ width: 1000, height: 602, header: false, radius: 20, frame: true }) }',
+    ].join('\n')
+    desktop.navConfig[0].children = [
+      {
+        id: 'cloud-weather',
+        type: 'component',
+        component: 'xtabScript',
+        config: { sourceScript: legacyWeather, pluginId: OFFICIAL_CLOUD_PLUGIN_IDS.weather, pluginVersion: '1.3.4' },
+      },
+      {
+        id: 'cloud-calendar',
+        type: 'component',
+        component: 'xtabScript',
+        config: { sourceScript: legacyCalendar, pluginId: OFFICIAL_CLOUD_PLUGIN_IDS.calendar, pluginVersion: '1.0.2' },
+      },
+      {
+        id: 'cloud-news',
+        type: 'component',
+        component: 'xtabScript',
+        config: { sourceScript: legacyNews, pluginId: OFFICIAL_CLOUD_PLUGIN_IDS.news, pluginVersion: '1.2.2' },
+      },
+      {
+        id: 'cloud-notes',
+        type: 'component',
+        component: 'xtabScript',
+        config: { sourceScript: legacyNotes, pluginId: OFFICIAL_CLOUD_PLUGIN_IDS.notes, pluginVersion: '1.2.1' },
+      },
+    ]
+    desktop.baseConfig.officialWidgets = OFFICIAL_WIDGETS_VERSION
+    const before = structuredClone(desktop)
+
+    expect(migrateOfficialWidgets(desktop)).toBe(false)
+    expect(desktop).toEqual(before)
   })
 
   it('刷新已安装的旧版官方备忘录源码，详情弹窗换成 1100×662 并保留实例设置', () => {

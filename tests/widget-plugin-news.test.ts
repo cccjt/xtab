@@ -45,6 +45,7 @@ async function newsPlugin(
   readError = false,
   fetchOverride?: (...args: unknown[]) => Promise<unknown>,
   sourceOverride = source,
+  userAgent = '',
 ) {
   let exposed!: Exposed
   let template = ''
@@ -80,6 +81,7 @@ async function newsPlugin(
   const context = vm.createContext({
     URL,
     AbortController,
+    ...(userAgent ? { navigator: { userAgent } } : {}),
     document: {
       addEventListener: (_type: string, callback: typeof keydown) => {
         keydown = callback
@@ -258,6 +260,39 @@ it('根据真实网格尺寸切换小图标和宽卡热度', async () => {
   expect(sizeMode('2x1')).toBe('logo')
   expect(sizeMode('2x2')).toBe('board')
   expect(sizeMode('2x4')).toBe('wide')
+})
+
+it('热度数值统一显示为一位小数的万', async () => {
+  const plugin = await newsPlugin()
+  const heat = plugin.exposed.heat as (value: unknown) => string
+  const cardHot = plugin.exposed.cardHot as (item: { hotValue?: unknown }) => string
+  expect(heat(7809264)).toBe('780.9万')
+  expect(heat('5200000')).toBe('520.0万')
+  expect(heat(9999)).toBe('9999')
+  expect(heat('780.9万')).toBe('780.9万')
+  expect(heat('')).toBe('')
+  expect(cardHot({ hotValue: 7809264 })).toBe('780.9万')
+})
+
+it('手机端百度链接改用手机页，桌面端保留原始链接', async () => {
+  const link = 'https://www.baidu.com/s?wd=test'
+  const desktop = await newsPlugin()
+  const desktopHref = desktop.exposed.itemHref as (item: { link?: string }) => string
+  const desktopCard = desktop.exposed.cardHref as (item: { link?: string }) => string
+  expect(desktopHref({ link })).toBe(link)
+  expect(desktopCard({ link })).toBe(link)
+  expect(desktopHref({})).toBe('')
+  const mobile = await newsPlugin(
+    null,
+    false,
+    undefined,
+    undefined,
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148',
+  )
+  const mobileHref = mobile.exposed.itemHref as (item: { link?: string }) => string
+  const mobileCard = mobile.exposed.cardHref as (item: { link?: string }) => string
+  expect(mobileHref({ link })).toBe('https://m.baidu.com/s?wd=test')
+  expect(mobileCard({ link })).toBe('https://m.baidu.com/s?wd=test')
 })
 
 it('订阅拖拽排序持久保存且拒绝越界', async () => {

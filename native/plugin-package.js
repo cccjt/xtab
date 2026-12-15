@@ -1,10 +1,11 @@
 /**
  * 插件包（zip）解析、闭源解密与资源内联。
  *
- * 包结构固定为 `manifest.json` + `entry` 声明的入口脚本 + 任意相对路径资源。
+ * 新式单脚本组件包只含入口脚本与相对路径资源，元信息从脚本头部读取；旧包仍可带 manifest.json。
  * 开发者始终写相对路径；运行时把源码里出现过的资源替换为本机 data 地址，
  * 动态拼出的路径通过沙箱 `GM_readFile` 按需读取，整包缓存在本机 IndexedDB，断网可用。
  */
+import { scriptMetadata } from './script-model.js'
 const MAX_FILES = 200
 const MAX_FILE = 5 * 1024 * 1024
 const MAX_TOTAL = 20 * 1024 * 1024
@@ -230,6 +231,29 @@ export function bytesToDataUrl(name, bytes) {
   return 'data:' + fileMime(name) + ';base64,' + bytesToBase64(bytes)
 }
 
+/** 无 manifest 的组件包：名称、描述、版本、分类与推荐尺寸全部来自脚本头部。 */
+function inferManifest(source, entry) {
+  let meta = {}
+  try {
+    meta = scriptMetadata(source)
+  } catch {
+    /* 头部不完整时由 readPluginPackage 用文件名兜底 */
+  }
+  // 头部 @size 是「行x列」，包元信息沿用旧协议的「宽x高」。
+  const size = /^[1-9]\d{0,2}x[1-9]\d{0,2}$/.test(meta.size || '') ? meta.size.split('x').reverse().join('x') : ''
+  return {
+    name: meta.name || '',
+    description: meta.description || '',
+    version: meta.version || '1.0.0',
+    author: meta.author || '',
+    ...(meta.category ? { category: meta.category } : {}),
+    ...(size ? { size } : {}),
+    entry,
+    openSource: true,
+    inferred: true,
+  }
+}
+
 /** 解析完整插件包：返回入口源码、全部文件与资源清单。 */
 export async function parsePluginPackage(buffer) {
   if (!(buffer instanceof ArrayBuffer) || !buffer.byteLength) throw Error('插件包读取失败')
@@ -262,23 +286,32 @@ export async function parsePluginPackage(buffer) {
   if (!files.size) throw Error('插件包为空')
 
   const manifestBytes = files.get('manifest.json')
-  if (!manifestBytes) throw Error('插件包缺少 manifest.json')
-  let manifest
-  try {
-    manifest = JSON.parse(new TextDecoder('utf-8').decode(manifestBytes).replace(/^\uFEFF/, ''))
-  } catch {
-    throw Error('manifest.json 不是有效的 JSON')
+  let manifest = null
+  if (manifestBytes) {
+    try {
+      manifest = JSON.parse(new TextDecoder('utf-8').decode(manifestBytes).replace(/^\uFEFF/, ''))
+    } catch {
+      throw Error('manifest.json 不是有效的 JSON')
+    }
+    if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) throw Error('manifest.json 结构无效')
+    // 显式声明的入口不可被隐式类型转换或真假值回退改变，和服务端校验保持一致。
+    for (const field of ['entry', 'main']) {
+      if (Object.hasOwn(manifest, field) && (typeof manifest[field] !== 'string' || !manifest[field].trim())) throw Error('插件入口路径无效')
+    }
   }
-  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) throw Error('manifest.json 结构无效')
-
-  // 显式声明的入口不可被隐式类型转换或真假值回退改变，和服务端校验保持一致。
-  for (const field of ['entry', 'main']) {
-    if (Object.hasOwn(manifest, field) && (typeof manifest[field] !== 'string' || !manifest[field].trim())) throw Error('插件入口路径无效')
-  }
-  const entryPath = assetKey(manifest.entry ?? manifest.main ?? 'main.js')
+  // 单脚本多资源包不带 manifest：入口取 main.js 或根目录唯一脚本，元信息从脚本头部推断。
+  const rootScripts = [...files.keys()].filter((path) => /^[^/]+\.(?:js|mjs)$/i.test(path))
+  const entryPath = manifest
+    ? assetKey(manifest.entry ?? manifest.main ?? 'main.js')
+    : files.has('main.js')
+      ? 'main.js'
+      : rootScripts.length === 1
+        ? rootScripts[0]
+        : 'main.js'
   if (!safePath(entryPath)) throw Error('插件入口路径无效')
   const mainBytes = files.get(entryPath)
   if (!mainBytes) throw Error('插件包缺少入口文件 ' + entryPath)
+  if (!manifest) manifest = inferManifest(new TextDecoder('utf-8').decode(mainBytes), entryPath)
   const assets = [...files.entries()]
     .filter(([path]) => path !== 'manifest.json' && path !== entryPath)
     .map(([path, content]) => ({ path, size: content.length, type: fileMime(path) }))

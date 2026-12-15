@@ -9,15 +9,7 @@ import { avatarImageUrl } from './avatar-url'
 import { createScriptHost, type ScriptHost } from '../native/script-host.js'
 import { readPluginFile, resolvePluginSource } from '../native/plugin-package-store.js'
 import { scriptMessage, scriptMetadata, scriptPageCapable, websiteUrl } from '../native/script-model.js'
-import {
-  decodeShare,
-  encodeShare,
-  pageHash,
-  parsePageUrl,
-  shareLink,
-  validScriptRoute,
-  type ShareComponent,
-} from '../native/script-share.js'
+import { pageHash, parsePageUrl, validScriptRoute } from '../native/script-share.js'
 import type { ViewState } from './coordinator'
 
 interface ScriptConfig {
@@ -50,7 +42,6 @@ const EXTENSION_INSTALL_URL = 'https://xtab.ycwlsoft.com/site/'
 let host: ScriptHost | undefined
 let frame: HTMLIFrameElement | undefined
 let currentRoute = ''
-let sharedPayload = ''
 let packageKey = ''
 let packageExpected = false
 let packageVersion = ''
@@ -124,22 +115,6 @@ function findScript(items: ScriptItem[] | undefined, instance: string, uid: stri
   return undefined
 }
 
-/** 复制文本；剪贴板被拒绝时退回隐藏文本框。 */
-async function copyText(text: string) {
-  try {
-    await navigator.clipboard.writeText(text)
-  } catch {
-    const area = document.createElement('textarea')
-    area.value = text
-    area.setAttribute('readonly', '')
-    area.style.cssText = 'position:fixed;left:-9999px;top:0'
-    document.body.append(area)
-    area.select()
-    document.execCommand('copy')
-    area.remove()
-  }
-}
-
 /** 页面内的路由统一写回地址栏，并通知沙箱监听者。 */
 function setRoute(value: string, push: boolean) {
   let next: string
@@ -152,7 +127,7 @@ function setRoute(value: string, push: boolean) {
   if (next === currentRoute) return
   let hash: string
   try {
-    hash = sharedPayload ? '#s=' + sharedPayload + (next ? '&r=' + encodeURIComponent(next) : '') : pageHash(uid || instanceId, next)
+    hash = pageHash(uid || instanceId, next)
   } catch (error) {
     toast((error as Error).message)
     return
@@ -168,7 +143,6 @@ function setRoute(value: string, push: boolean) {
 function syncRoute() {
   try {
     const info = parsePageUrl(location.href, location.origin + '/')
-    if (info.share !== sharedPayload) return
     if (info.route === currentRoute) return
     currentRoute = info.route
     host?.route(currentRoute)
@@ -198,8 +172,8 @@ async function main() {
     fatal('页面地址无效', (error as Error).message)
     return
   }
-  if (!info.share && !info.uid) {
-    fatal('缺少组件标识', '请从桌面组件或分享链接打开这个页面。')
+  if (!info.uid) {
+    fatal('缺少组件标识', '请从桌面组件打开这个页面。')
     return
   }
 
@@ -213,44 +187,28 @@ async function main() {
   profile = state.profile
   stateKey = state.key
 
-  let item: ScriptItem | undefined
-  let shared: ShareComponent | undefined
-  if (info.share) {
-    try {
-      shared = await decodeShare(info.share)
-    } catch (error) {
-      fatal('分享链接无效', (error as Error).message)
-      return
-    }
-    sharedPayload = info.share
-    source = shared.source
-    uid = shared.uid
-    // 独立页转分享和添加到桌面时沿用原开源状态，不能默认恢复为开源。
-    packageOpenSource = shared.openSource !== false
-  } else {
-    const groups = state.document.snapshot.navConfig as unknown as ScriptItem[]
-    item = findScript(groups, info.instance, info.uid)
-    const config = item?.config
-    if (!item || typeof config?.sourceScript !== 'string' || !config.sourceScript) {
-      fatal('找不到这个组件', '它可能已被删除，或链接来自另一台设备。')
-      return
-    }
-    source = config.sourceScript
-    uid = config.scriptUid || item.id || info.uid
-    instanceId = item.id || ''
-    initialData = config.scriptData || {}
-    initialStorage = config.scriptStorage || {}
-    storageComponent = typeof item.scriptStorageId === 'string' ? item.scriptStorageId : undefined
-    // 独立页与桌面共用缓存键：市场组件用 pluginId，本机组件用 scriptUid。
-    packageKey = config.pluginId || config.scriptUid || uid
-    packageExpected = config.pluginPackage === true
-    packageVersion = config.pluginVersion || ''
-    packageOpenSource = config.pluginOpenSource !== false
-    cloudPlugin = typeof config.pluginId === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(config.pluginId) && !config.pluginId.startsWith('local-')
-    if (config.scriptEnabled === false) {
-      renderPaused(shared?.name || item.name || '')
-      return
-    }
+  const groups = state.document.snapshot.navConfig as unknown as ScriptItem[]
+  const item: ScriptItem | undefined = findScript(groups, info.instance, info.uid)
+  const config = item?.config
+  if (!item || typeof config?.sourceScript !== 'string' || !config.sourceScript) {
+    fatal('找不到这个组件', '它可能已被删除，或链接来自另一台设备。')
+    return
+  }
+  source = config.sourceScript
+  uid = config.scriptUid || item.id || info.uid
+  instanceId = item.id || ''
+  initialData = config.scriptData || {}
+  initialStorage = config.scriptStorage || {}
+  storageComponent = typeof item.scriptStorageId === 'string' ? item.scriptStorageId : undefined
+  // 独立页与桌面共用缓存键：市场组件用 pluginId，本机组件用 scriptUid。
+  packageKey = config.pluginId || config.scriptUid || uid
+  packageExpected = config.pluginPackage === true
+  packageVersion = config.pluginVersion || ''
+  packageOpenSource = config.pluginOpenSource !== false
+  cloudPlugin = typeof config.pluginId === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(config.pluginId) && !config.pluginId.startsWith('local-')
+  if (config.scriptEnabled === false) {
+    renderPaused(item.name || '')
+    return
   }
 
   try {
@@ -259,9 +217,9 @@ async function main() {
     fatal('组件源码无效', (error as Error).message)
     return
   }
-  componentName = (shared?.name || metadata.name || item?.name || '').trim()
-  // 分享与导入沿用桌面上的实际尺寸，没有桌面实例时退回源码头部推荐值。
-  componentSize = (item?.size || shared?.size || metadata.size || '').trim()
+  componentName = (metadata.name || item?.name || '').trim()
+  // 独立页沿用桌面上的实际尺寸，没有桌面实例时退回源码头部推荐值。
+  componentSize = (item?.size || metadata.size || '').trim()
   document.title = componentName ? componentName + ' · xTab' : 'xTab'
   currentRoute = info.route
 
@@ -278,7 +236,7 @@ async function main() {
     return
   }
 
-  render(shared)
+  render()
 }
 
 /** 组件被暂停时保留标题和回桌面的入口。 */
@@ -293,40 +251,23 @@ function renderPaused(name: string) {
   shell.append(box)
 }
 
-/** 顶部栏提供分享、导入与回桌面；下方整块区域交给组件。 */
-function render(shared: ShareComponent | undefined) {
+/** 顶部栏提供回桌面入口；下方整块区域交给组件。 */
+function render() {
   shell.textContent = ''
   const page = element('main', 'xtab-page')
   const bar = element('header', 'xtab-page-bar')
   const title = element('div', 'xtab-page-title')
   title.append(element('b', '', componentName))
-  title.append(element('span', '', shared ? '来自分享链接' : '组件页面'))
+  title.append(element('span', '', '组件页面'))
   bar.append(title)
 
   const actions = element('div', 'xtab-page-actions')
-  const share = element('button', 'xtab-page-action', '分享链接')
-  share.type = 'button'
-  share.addEventListener('click', () => void shareComponent())
-  actions.append(share)
-
-  if (shared) {
-    const add = element('button', 'xtab-page-action is-primary', '添加到桌面')
-    add.type = 'button'
-    add.addEventListener('click', () => void addSharedComponent())
-    actions.append(add)
-  } else {
-    const open = element('button', 'xtab-page-action', '打开桌面')
-    open.type = 'button'
-    open.addEventListener('click', () => openDesktop())
-    actions.append(open)
-  }
+  const open = element('button', 'xtab-page-action', '打开桌面')
+  open.type = 'button'
+  open.addEventListener('click', () => openDesktop())
+  actions.append(open)
   bar.append(actions)
   page.append(bar)
-
-  if (shared) {
-    const note = element('p', 'xtab-page-note', '此页面来自分享链接，代码在独立沙箱中运行；你的数据只保存在本机。')
-    page.append(note)
-  }
 
   const body = element('div', 'xtab-page-body')
   frame = document.createElement('iframe')
@@ -349,7 +290,7 @@ async function initialize(event: Event) {
   if (!target) return
   // 云端组件在独立页打开时检查最新运行包，升级后的源码同步用于本次运行。
   let effectiveSource = source
-  if ((packageExpected || cloudPlugin) && !sharedPayload && /^[A-Za-z0-9_-]{1,40}$/.test(packageKey)) {
+  if ((packageExpected || cloudPlugin) && /^[A-Za-z0-9_-]{1,40}$/.test(packageKey)) {
     try {
       const runtime = await fetchPluginRuntime(packageKey, packageVersion, packageOpenSource)
       const candidateVersion = runtime?.version || sourceScriptVersion(runtime?.source)
@@ -369,7 +310,7 @@ async function initialize(event: Event) {
       /* 没有缓存包时按原源码运行 */
     }
   }
-  const component = sharedPayload ? 'tmp-' + uid : instanceId || uid
+  const component = instanceId || uid
   host = createScriptHost({
     component: /^[A-Za-z0-9_-]{1,64}$/.test(component) ? component : 'tmp-' + uid,
     runId: run,
@@ -463,50 +404,6 @@ function receive(event: MessageEvent) {
     return
   }
   if (type === 'xtab-script:error') toast(String(value || '组件运行失败'))
-}
-
-/** 分享链接自带组件数据，网页版与扩展都无需服务器即可打开。 */
-async function shareComponent() {
-  try {
-    const payload = await encodeShare({
-      uid,
-      name: componentName,
-      description: metadata.description,
-      source,
-      openSource: packageOpenSource,
-      category: metadata.category || '',
-      size: componentSize,
-      author: metadata.author || '',
-      version: metadata.version || '',
-    })
-    await copyText(shareLink(payload, currentRoute))
-    toast('分享链接已复制')
-  } catch (error) {
-    toast(String((error as Error)?.message || error))
-  }
-}
-
-/** 添加时把同一份载荷交给新标签页，由桌面按现有添加流程落位。 */
-async function addSharedComponent() {
-  try {
-    const payload = await encodeShare({
-      uid,
-      name: componentName,
-      description: metadata.description,
-      source,
-      openSource: packageOpenSource,
-      category: metadata.category || '',
-      size: componentSize,
-      author: metadata.author || '',
-      version: metadata.version || '',
-    })
-    const url = desktopUrl('#import=' + payload)
-    if (isExtension) void chrome.tabs.create({ url })
-    else window.open(url, '_blank', 'noopener,noreferrer')
-    toast('已打开桌面，正在导入组件')
-  } catch (error) {
-    toast(String((error as Error)?.message || error))
-  }
 }
 
 /** 桌面外的请求只开放沙箱需要的存储、网络与调度能力。 */

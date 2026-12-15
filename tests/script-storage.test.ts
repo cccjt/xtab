@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { api, type Session } from '../src/auth'
 import { readStore, writeStore } from '../src/storage'
-import { scriptStorageService } from '../src/script-storage'
+import { scriptStorageService, seedScriptCloudStorage } from '../src/script-storage'
 
 vi.mock('../src/auth', () => ({ api: vi.fn() }))
 vi.mock('../src/storage', () => ({ readStore: vi.fn(), writeStore: vi.fn() }))
@@ -48,6 +48,32 @@ it('登录后绑定当前账号，等待服务端确认且网络失败不回退�
   expect(writeStore).not.toHaveBeenCalled()
   await call('local', 'set', { key: 'prefs', value: 'local' })
   expect(await call('local', 'get', { key: 'prefs' })).toBe('local')
+})
+
+it('迁移种子只写一次云端：已有值不覆盖，未登录直接跳过', async () => {
+  await seedScriptCloudStorage('inst', 'notes:v1', { version: 1, notes: [] })
+  expect(api).not.toHaveBeenCalled()
+  expect(writeStore).not.toHaveBeenCalled()
+
+  records.set('session', account('3'))
+  vi.mocked(api).mockResolvedValueOnce({ value: null }).mockResolvedValueOnce({ ok: true })
+  await seedScriptCloudStorage('inst', 'notes:v1', { version: 1, notes: [] })
+  expect(api).toHaveBeenNthCalledWith(1, '/xtab/script-storage/item', 'token-3', undefined, { component: 'inst', key: 'notes:v1' }, {
+    timeout: 60000,
+  })
+  expect(api).toHaveBeenNthCalledWith(
+    2,
+    '/xtab/script-storage/item',
+    'token-3',
+    { component: 'inst', key: 'notes:v1', value: { version: 1, notes: [] } },
+    undefined,
+    { timeout: 120000 },
+  )
+
+  vi.mocked(api).mockReset()
+  vi.mocked(api).mockResolvedValueOnce({ value: { version: 1, notes: [{ id: 'a' }] } })
+  await seedScriptCloudStorage('inst', 'notes:v1', { version: 1, notes: [] })
+  expect(api).toHaveBeenCalledTimes(1)
 })
 
 it('云端轮询展开服务端协议并保留缺失键与 null 的差别', async () => {

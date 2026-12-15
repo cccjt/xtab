@@ -1,12 +1,12 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 // @ts-expect-error 打包工具是原生 Node ESM。
 import { buildZip } from '../tools/build-browser-packages.mjs'
-import { api, apiBinary } from '../src/auth'
+import { api, apiBinary, ApiError } from '../src/auth'
 import { readStore } from '../src/storage'
 import { readPluginPackageRecord, savePluginPackage } from '../native/plugin-package-store.js'
 import { fetchPluginRuntime, invalidatePluginRuntime } from '../src/plugin-package-service'
 
-vi.mock('../src/auth', () => ({ api: vi.fn(), apiBinary: vi.fn(), apiForm: vi.fn() }))
+vi.mock('../src/auth', async (original) => ({ ...(await original<typeof import('../src/auth')>()), api: vi.fn(), apiBinary: vi.fn(), apiForm: vi.fn() }))
 vi.mock('../src/storage', () => ({ readStore: vi.fn() }))
 vi.mock('../native/plugin-package-store.js', () => ({
   readPluginPackageRecord: vi.fn(),
@@ -45,6 +45,55 @@ beforeEach(() => {
   vi.mocked(readStore).mockResolvedValue(null as never)
   vi.mocked(readPluginPackageRecord).mockReset()
   vi.mocked(savePluginPackage).mockReset()
+})
+
+afterEach(() => vi.useRealTimers())
+
+it.each([404, 503])('详情返回 %i 时不继续下载，连续初始化只发起一次失败请求，冷却后可恢复', async (status) => {
+  vi.useFakeTimers()
+  const error = new ApiError('组件暂不可用', status)
+  vi.mocked(readPluginPackageRecord).mockResolvedValue(null)
+  vi.mocked(api).mockRejectedValue(error)
+  vi.mocked(apiBinary).mockRejectedValue(error)
+  for (let index = 0; index < 35; index++) await expect(fetchPluginRuntime(ID)).rejects.toBe(error)
+  expect(api).toHaveBeenCalledTimes(1)
+  expect(apiBinary).not.toHaveBeenCalled()
+  vi.advanceTimersByTime(5 * 60_000 + 1)
+  vi.mocked(api).mockResolvedValue({ version: '2.0.0', source: '// restored', hasPackage: false })
+  await expect(fetchPluginRuntime(ID)).resolves.toMatchObject({ source: '// restored' })
+  expect(api).toHaveBeenCalledTimes(2)
+})
+
+it('详情失败时保留本地包，超过正常校验间隔也不重复请求失效组件', async () => {
+  vi.useFakeTimers()
+  vi.mocked(readPluginPackageRecord).mockResolvedValue(cachedRecord('1.0.0', '// cached') as never)
+  vi.mocked(api).mockRejectedValue(new ApiError('未发布', 404))
+  await expect(fetchPluginRuntime(ID)).resolves.toMatchObject({ source: '// cached' })
+  vi.advanceTimersByTime(15_000)
+  await expect(fetchPluginRuntime(ID)).resolves.toMatchObject({ source: '// cached' })
+  expect(api).toHaveBeenCalledTimes(1)
+  expect(apiBinary).not.toHaveBeenCalled()
+})
+
+it('下载返回 503 时合并并发请求并冷却，主动失效后立即重试', async () => {
+  const error = new ApiError('繁忙', 503)
+  vi.mocked(readPluginPackageRecord).mockResolvedValue(null)
+  vi.mocked(api).mockResolvedValue({ version: '2.0.0', hasPackage: true })
+  vi.mocked(apiBinary).mockRejectedValue(error)
+  await Promise.all(Array.from({ length: 8 }, () => expect(fetchPluginRuntime(ID)).rejects.toBe(error)))
+  await expect(fetchPluginRuntime(ID)).rejects.toBe(error)
+  expect(apiBinary).toHaveBeenCalledTimes(1)
+  invalidatePluginRuntime(ID)
+  vi.mocked(apiBinary).mockResolvedValue({ buffer: packageBuffer('2.0.0', '// recovered'), type: 'application/zip' })
+  await expect(fetchPluginRuntime(ID)).resolves.toMatchObject({ source: '// recovered' })
+  expect(apiBinary).toHaveBeenCalledTimes(2)
+})
+
+it('本机草稿缺少资源包时明确失败，不请求云端不存在的编号', async () => {
+  vi.mocked(readPluginPackageRecord).mockResolvedValue(null)
+  await expect(fetchPluginRuntime('local-abc')).rejects.toThrow()
+  expect(api).not.toHaveBeenCalled()
+  expect(apiBinary).not.toHaveBeenCalled()
 })
 
 it('发现云端发布新版本后下载运行包并按包内真实版本刷新缓存', async () => {

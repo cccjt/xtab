@@ -237,6 +237,10 @@
   background: #101b2e88;
   backdrop-filter: blur(4px);
 }
+/* 自绘标题栏的详情由组件自己铺满底色，去掉弹窗白底，避免圆角裁切处露出白色描边。 */
+.xtab-script-surface.is-detail.has-custom-header {
+  background: transparent;
+}
 /* 旧版内置组件详情弹窗边框、底色与投影与原版一致。 */
 .xtab-script-surface.is-detail.has-legacy-frame {
   border: 1px solid rgba(0, 0, 0, 0.13);

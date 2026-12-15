@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { pluginService } from '../src/plugin-service'
 import { api, ApiError } from '../src/auth'
 import { readStore, writeStore } from '../src/storage'
+import { OFFICIAL_CLOUD_PLUGIN_IDS } from '../src/desktop/official-cloud-plugin-ids'
 
 vi.mock('../src/auth', () => ({
   api: vi.fn(),
@@ -206,4 +207,17 @@ it('取消审核走独立接口并同步本机草稿状态，网络失败不改�
   vi.mocked(api).mockRejectedValueOnce(Error('offline'))
   await expect(pluginService({ params: { action: 'cancelAudit', id: 'p1' } })).rejects.toThrow('取消审核失败，请检查网络后重试')
   expect((state.get('pluginDrafts') as any[])[0].status).toBe(2)
+})
+
+it('云端官方插件按固定标识展示官方标记，作者名相同也不算', async () => {
+  state.set('session', { token: 'token', profile: {} })
+  vi.mocked(api).mockResolvedValue({
+    list: [
+      { ...row, id: OFFICIAL_CLOUD_PLUGIN_IDS.weather, author: 'xTab 官方', openSource: true },
+      { ...row, id: 'p-fake-official', author: 'xTab 官方', openSource: true },
+    ],
+  })
+  const result = (await pluginService({ params: { action: 'list' } })) as any
+  expect(result.list[0]).toMatchObject({ id: OFFICIAL_CLOUD_PLUGIN_IDS.weather, official: OFFICIAL_CLOUD_PLUGIN_IDS.weather })
+  expect(result.list[1]).toMatchObject({ id: 'p-fake-official', official: '' })
 })

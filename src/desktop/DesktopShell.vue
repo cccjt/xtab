@@ -100,7 +100,6 @@ const emit = defineEmits<{
   accountMount: [target: HTMLElement | null]
   backup: []
   history: []
-  shareConsumed: []
   editing: [value: boolean]
 }>()
 // 图标和壁纸共用账号分区，跨账号私有媒体不能复用本地对象地址。
@@ -112,7 +111,6 @@ const settingsOpen = ref(false),
   settingsTab = ref('account'),
   wallpaperOpen = ref(false),
   componentsOpen = ref(false),
-  componentShare = ref(''),
   componentEditing = shallowRef<Record<string, Json>>(),
   componentDetail = shallowRef<Record<string, Json>>(),
   guideOpen = ref(false),
@@ -123,17 +121,15 @@ function openSettings(tab = 'account') {
   settingsOpen.value = true
   menu.value = undefined
 }
-function openComponents(share = '') {
-  componentShare.value = share
+function openComponents() {
   componentEditing.value = undefined
   componentDetail.value = undefined
   componentsOpen.value = true
   menu.value = undefined
 }
-/** 关闭商城时同时清理本次分享、编辑与属性查看目标。 */
+/** 关闭商城时同时清理本次编辑与属性查看目标。 */
 function closeComponents() {
   componentsOpen.value = false
-  componentShare.value = ''
   componentEditing.value = undefined
   componentDetail.value = undefined
 }
@@ -2212,10 +2208,8 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
     :desktop="local"
     :active="activeGroup"
     :catalog="catalog"
-    :pending-share="componentShare"
     :editing-entry="componentEditing"
     :detail-entry="componentDetail"
-    @share-consumed="emit('shareConsumed')"
     :grid="{ size: layoutMetrics.cell, x: layoutMetrics.gap, y: layoutMetrics.rowGap, column: layoutMetrics.columns }"
     :placement-columns="gridFor(activeGroup).columns"
     :legacy-columns="metrics.columns"
