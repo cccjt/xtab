@@ -1068,13 +1068,49 @@ export default {
       }
     }
 
-    /** 取消审核只在待审核状态可用，成功后按服务端回执刷新两个列表。 */
+    /** 只有本人待审核作品可撤回；编辑器与上传页刚收到的提交回执也属于本人。 */
+    function canCancelAudit(item) {
+      return (
+        !!item?.id &&
+        publication(item).status === 2 &&
+        (item.owned ||
+          mine.value.some((plugin) => plugin.id === item.id) ||
+          (item === publishedInfo.value && draftWritable) ||
+          item === uploadPlugin.value)
+      )
+    }
+
+    /** 各页面复用可见按钮；卡片内点击不冒泡打开详情，请求中禁用。 */
+    function cancelAuditButton(item) {
+      if (!canCancelAudit(item)) return null
+      return h(
+        'button',
+        {
+          class: 'xtab-store-ghost',
+          type: 'button',
+          disabled: busy.value,
+          onClick: (event) => {
+            event?.stopPropagation()
+            void cancelOwnAudit(item)
+          },
+        },
+        '取消审核',
+      )
+    }
+
+    /** 收到取消回执后同步当前页面与列表状态，不覆盖编辑器尚未保存的源码。 */
     async function cancelOwnAudit(item) {
-      if (busy.value) return
+      if (busy.value || !canCancelAudit(item)) return
       busy.value = true
       error.value = ''
       try {
-        await service('cancelAudit', { id: item.id })
+        const result = await service('cancelAudit', { id: item.id })
+        const plugin = result?.plugin
+        if (!plugin || plugin.id !== item.id || publication(plugin).status === 2) throw Error('取消审核未成功，请刷新状态后重试')
+        mine.value = mine.value.map((entry) => (entry.id === item.id ? { ...entry, ...plugin } : entry))
+        for (const state of [current, publishedInfo, uploadPlugin]) {
+          if (state.value?.id === item.id) state.value = { ...state.value, ...plugin }
+        }
         await Promise.all([loadCommunity(), loadMine()])
         toast('已取消审核')
       } catch (reason) {
@@ -2480,6 +2516,7 @@ export default {
             library
               ? null
               : h('span', { class: 'xtab-store-author' }, [h('i', null, authorInitial(item.author)), item.author || '匿名作者']),
+            cancelAuditButton(item),
             item.owned
               ? h(
                   'button',
@@ -3360,6 +3397,7 @@ export default {
           desktop = item?.desktop,
           installed = !!item && installedKeys.value.has(item.id)
         const next = []
+        next.push(cancelAuditButton(item))
         // 属性界面内的编辑入口：开源组件或本人闭源作品显示，其他闭源组件不显示。
         if (detailEditable(item))
           next.push(h('button', { class: 'xtab-store-ghost', type: 'button', onClick: () => editDetail() }, [icon('edit', 14), '编辑']))
@@ -3405,6 +3443,7 @@ export default {
                 '导出',
               ])
             : null,
+          cancelAuditButton(publishedInfo.value),
           h('button', { class: 'xtab-store-primary', type: 'button', disabled: busy.value, onClick: () => void submitCurrent() }, [
             submitLabel(publishedInfo.value),
             icon('arrow', 13),
@@ -3412,6 +3451,7 @@ export default {
         ]
       else if (mode.value === 'upload')
         actions = [
+          cancelAuditButton(uploadPlugin.value),
           h(
             'button',
             { class: 'xtab-store-ghost', type: 'button', disabled: busy.value || !upload.value, onClick: () => void saveUpload(false) },

@@ -712,6 +712,80 @@ function nodeText(el: Node): string {
     .join('')
 }
 
+/** 审核场景只替换服务回执，按钮及状态切换使用真实页面逻辑。 */
+function pendingPlugin() {
+  return {
+    id: 'p-pending-button',
+    name: '待审核作品',
+    description: '等待审核',
+    category: '工具',
+    author: '我',
+    version: '1.0.0',
+    size: '2x2',
+    installs: 0,
+    rating: 0,
+    published: false,
+    status: 2,
+    updatedAt: '',
+    source,
+  }
+}
+
+it.each(['card', 'detail', 'editor'])('待审核组件在 %s 显示取消审核按钮，回执同步状态且不重复提交', async (surface) => {
+  const owned = [pendingPlugin()]
+  const view = await mount(desktop(), undefined, owned)
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.text === '待审核作品')).toBe(true))
+  const card = storeCard(view, '待审核作品')
+  if (surface === 'detail') card.props.onClick()
+  if (surface === 'editor')
+    flattenNodes(card)
+      .find((el) => el.tag === 'button' && nodeText(el) === '编辑')!
+      .props.onClick({ stopPropagation() {} })
+  await nextTick()
+  const cancel = view.button('取消审核')
+  let resolveCancel!: (value: any) => void
+  view.service.mockImplementation(async (_name, params) => {
+    if (params.action === 'cancelAudit')
+      return new Promise((resolve) => {
+        resolveCancel = resolve
+      })
+    return { list: params.action === 'mine' ? owned : [], plugins: [] }
+  })
+  const event = { stopPropagation: vi.fn() }
+  cancel.props.onClick(event)
+  cancel.props.onClick(event)
+  await nextTick()
+  expect(view.service.mock.calls.filter(([, p]) => p.action === 'cancelAudit')).toHaveLength(1)
+  expect(view.button('取消审核').props.disabled).toBe(true)
+  owned[0] = { ...owned[0], status: 0 }
+  resolveCancel({ plugin: owned[0] })
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '取消审核')).toBe(false))
+  expect(view.nodes().some((el) => nodeText(el).includes('未发布'))).toBe(true)
+  if (surface === 'editor') expect(view.button('提交审核')).toBeTruthy()
+  expect(view.change).not.toHaveBeenCalled()
+  expect(view.errors).toEqual([])
+})
+
+it('取消审核失败保留待审核状态与重试按钮', async () => {
+  const view = await mount(desktop(), undefined, [pendingPlugin()])
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.text === '待审核作品')).toBe(true))
+  view.service.mockImplementation(async (_name, params) => {
+    if (params.action === 'cancelAudit') throw Error('取消审核失败，请检查网络后重试')
+    return { list: [], plugins: [] }
+  })
+  view.button('取消审核').props.onClick({ stopPropagation() {} })
+  await vi.waitFor(() => expect(view.nodes().some((el) => nodeText(el).includes('取消审核失败，请检查网络后重试'))).toBe(true))
+  expect(view.button('取消审核').props.disabled).toBe(false)
+  expect(nodeText(storeCard(view, '待审核作品'))).toContain('已提交待审核')
+  expect(view.change).not.toHaveBeenCalled()
+})
+
+it.each([0, 1, 3])('状态 %s 的本人组件不显示取消审核按钮', async (status) => {
+  const view = await mount(desktop(), undefined, [{ ...pendingPlugin(), status, published: status === 1 }])
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.text === '待审核作品')).toBe(true))
+  expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '取消审核')).toBe(false)
+})
+
 it('桌面组件属性复用详情页：开源组件显示编辑并可进入代码编辑器', async () => {
   const initial = desktop()
   const entry = structuredClone((initial.navConfig[0].children as Record<string, any>[])[1])
