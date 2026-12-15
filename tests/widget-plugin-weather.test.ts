@@ -144,6 +144,30 @@ async function harness(options: { inline?: boolean; saved?: unknown; readError?:
 }
 
 describe('天气 ZIP 插件', () => {
+  it('同一缓存的卡片与详情实况温度保持相同精度，零度和缺测不被误改', async () => {
+    const test = await harness()
+    const nodes = (node: any): any[] =>
+      !node || typeof node !== 'object'
+        ? []
+        : [node, ...(Array.isArray(node.children) ? node.children.flatMap(nodes) : nodes(node.children))]
+    for (const temperature of [-0.6, 0, 12.3, null, '—']) {
+      test.api.state.value = {
+        ...test.api.state.value,
+        now: { ...test.api.state.value.now, tmp: temperature },
+        daily_forecast: [{ date: '2026-12-16', tmp_min: -0.8, tmp_max: 0.9 }],
+      }
+      const detail = nodes(test.api.WeatherDetail.setup()())
+      const expected = temperature == null || temperature === '—' ? '—' : `${temperature}°`
+      expect(detail.find((node) => node.props?.class === 'wx-hero-temp').children).toBe(expected)
+      expect(JSON.stringify(detail.find((node) => node.props?.class === 'wx-hero-stats'))).toContain('-0.8°~0.9°')
+      for (const size of ['1x1', '1x2', '2x1', '2x2', '2x4']) {
+        test.resize(size)
+        const card = nodes(test.api.WeatherCard.setup()())
+        expect(card.find((node) => node.props?.class === 'wx-card-temp').children).toBe(expected)
+      }
+    }
+    test.dispose()
+  })
   it('根据实际网格尺寸实时切换五种卡片布局，点击打开原尺寸详情', async () => {
     const test = await harness()
     const render = test.api.WeatherCard.setup()

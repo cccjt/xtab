@@ -293,14 +293,15 @@ const WeatherDetail={setup(){
    h('header',{class:'wx-header'},[h('div',{class:'wx-heading'},[data.autoLocate&&location.isAuto?h('span',{class:'wx-location-icon',title:'IP 自动定位'},icon(MapPin,20)):null,h('div',[h('div',{class:'wx-title-row'},[h('h2',location.name&&location.coords?[h('a',{class:'wx-city-link',href:'https://www.baidu.com/s?wd='+encodeURIComponent(location.name),onClick:event=>{event.preventDefault();try{GM_openURL('https://www.baidu.com/s?wd='+encodeURIComponent(location.name));}catch(error){report(error);}},title:'百度搜索'+location.name},`${location.name}天气`)]:`${location.name||'选择城市'}天气`),error.value?h('span',{class:'wx-error',role:'alert'},error.value):notice.value?h('span',{class:'wx-notice',role:'status'},notice.value):null]),h('p',`${[location.adm1,location.country].filter(Boolean).join(' · ')} · ${updated} 实况`)])]),h('div',{class:'wx-actions'},[h('div',{class:'wx-city-anchor',ref:cityAnchor},[button('切换城市',Search,toggleCities,{text:'切换城市','aria-expanded':search.value,'aria-controls':'wx-city-popover'}),cityPopover()]),button('刷新天气',Refresh,refreshNow,{disabled:busy.value,class:busy.value?'is-loading':''}),h('button',{type:'button',class:'wx-fullscreen',title:fullscreen.value?'退出全屏':'全屏','aria-label':fullscreen.value?'退出全屏':'全屏',onClick:async()=>{try{await GM_setDetailFullscreen(!fullscreen.value);fullscreen.value=!fullscreen.value;}catch(error){report(error);}}},[h('svg',{width:16,height:16,viewBox:'0 0 16 16',fill:'none',stroke:'currentColor','stroke-width':1.5,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'},[h('path',{d:fullscreen.value?'M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4':'M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4'})])]),button('关闭天气',Close,()=>GM_closeDetail().catch(report),{class:'wx-close'})])]),
    h('section',{class:'wx-hero'},[
     h('div',{class:'wx-hero-top'},[
-     h('strong',{class:'wx-hero-temp'},show(temp(now.tmp),'°')),
+     // 实况与卡片保留同一缓存精度，避免 -0.6° 在详情被取整成 -1°。
+     h('strong',{class:'wx-hero-temp'},show(now.tmp,'°')),
      h('div',{class:'wx-hero-meta'},[
       data.air_now_city?.qlty?h('p',{class:'wx-hero-aqi'},[icon(Drops,14),`${data.air_now_city.qlty} / ${data.air_now_city.aqi??'—'}`]):null,
       h('p',{class:'wx-hero-cond'},[image(now.iconSrc,now.cond_txt),h('span',now.cond_txt||'暂无数据'),windText?h('span',windText):null])
      ])
     ]),
     airNote?h('p',{class:'wx-hero-note'},airNote):null,
-    h('ul',{class:'wx-hero-stats'},[['温度',`${show(temp(today.tmp_min),'°')}~${show(temp(today.tmp_max),'°')}`],['湿度',show(now.hum,'%')],['气压',show(now.pres,'hPa')],['降水',show(now.pcpn,'mm')],['日出',data.sun?.rise||'—'],['日落',data.sun?.set||'—']].map(([label,value])=>h('li',[h('span',label),h('b',value)])))
+    h('ul',{class:'wx-hero-stats'},[['温度',`${show(today.tmp_min,'°')}~${show(today.tmp_max,'°')}`],['湿度',show(now.hum,'%')],['气压',show(now.pres,'hPa')],['降水',show(now.pcpn,'mm')],['日出',data.sun?.rise||'—'],['日落',data.sun?.set||'—']].map(([label,value])=>h('li',[h('span',label),h('b',value)])))
    ]),
    h('section',{class:'wx-hourly wx-panel'},[
     h('div',{class:'wx-hourly-head'},[
