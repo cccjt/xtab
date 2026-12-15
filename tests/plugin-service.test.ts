@@ -25,6 +25,18 @@ const draft = {
   source: '// ==UserScript==\n// @name 计数器\n// ==/UserScript==\nroot.textContent="1";',
 }
 const row = { ...draft, id: 'p1', author: '我', version: '1.0.0', installs: 0, rating: 0, updatedAt: '', published: false }
+
+it('作者未发布的插件详情从我的插件读取，避免公开详情必然返回 404', async () => {
+  state.set('session', { token: 'draft-detail-owner', profile: {} })
+  vi.mocked(api).mockImplementation(async (path) => {
+    if (path === '/xtab/plugin/mine') return { list: [{ ...row, liveVersion: '' }] } as never
+    throw new ApiError('插件不存在或未发布', 404)
+  })
+  await expect(pluginService({ params: { action: 'detail', id: row.id } })).resolves.toMatchObject({
+    plugin: { id: row.id, source: draft.source, published: false },
+  })
+  expect(vi.mocked(api).mock.calls.map(([path]) => path)).toEqual(['/xtab/plugin/mine'])
+})
 // 持久层保留序列化边界，网络用可控回执验证提交与离线回退。
 beforeEach(() => {
   state.clear()

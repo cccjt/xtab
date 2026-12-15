@@ -121,7 +121,8 @@ function refreshCloudPluginsOnce(force = false): Promise<void> | undefined {
     snapshotText = JSON.stringify(current.document.snapshot)
   cloudPluginTask = (async () => {
     try {
-      const result = await refreshCloudPlugins(current.document.snapshot, {
+      // state 内部是 Vue 深层代理；从已捕获的 JSON 快照创建普通对象，避免 structuredClone 拒绝代理。
+      const result = await refreshCloudPlugins(JSON.parse(snapshotText) as Desktop, {
         lookup: async (id) => {
           try {
             const value = (await requestWidget({
@@ -168,7 +169,8 @@ function migrateOfficialCloudPluginsOnce(force = false): Promise<void> | undefin
     snapshotText = JSON.stringify(current.document.snapshot)
   officialCloudPluginTask = (async () => {
     try {
-      const next = structuredClone(current.document.snapshot) as Desktop
+      // 使用同一份版本检查快照，既隔离异步迁移写入，也避免复制响应式代理时静默失败。
+      const next = JSON.parse(snapshotText) as Desktop
       const changed = await migrateOfficialCloudPlugins(next, {
         runtime: async (id) => {
           const runtime = await fetchPluginRuntime(id, '', true)

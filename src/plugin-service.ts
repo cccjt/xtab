@@ -3,9 +3,12 @@ import { readPageRules, validatePageRules } from './page-plugins/match'
 import { readStore, withStoreLock, writeStore } from './storage'
 import { deletePluginPackage, hasPluginPackage } from '../native/plugin-package-store.js'
 import { isOfficialCloudPluginId } from './desktop/official-cloud-plugin-ids'
+import { readCloudPluginDetail } from './plugin-detail'
 
 /** 插件商城记录：市场与详情共用一套白名单字段，源码只在详情/我的插件里返回。 */
 export interface PluginView {
+  /** 当前作者未发布的私有记录，不能参与公开版本自动升级。 */
+  privateDraft?: boolean
   id: string
   name: string
   description: string
@@ -93,6 +96,7 @@ function normalize(value: unknown): PluginView {
   const liveVersion = typeof row.liveVersion === 'string' && VERSION.test(row.liveVersion.trim()) ? row.liveVersion.trim() : version
   const packageSha256 = typeof row.packageSha256 === 'string' && /^[a-f0-9]{64}$/.test(row.packageSha256) ? row.packageSha256 : ''
   return {
+    ...(row.privateDraft === true ? { privateDraft: true } : {}),
     id,
     name: text(row.name, 60, true),
     description: text(row.description, 500),
@@ -305,11 +309,13 @@ export async function pluginService(message: { params?: Record<string, unknown> 
   if (action === 'detail') {
     const id = text(params.id, 40, true)
     if (!KEY.test(id)) throw Error('插件标识无效')
+    // 本机草稿无公开记录，直接读取本机，避免先产生一次无意义的 404。
+    const local = (await drafts()).find((item) => item.id === id)
+    if (id.startsWith('local-') && local) return { plugin: local }
     try {
-      // 带上登录令牌，作者自己的待审/未发布组件也能通过详情与云端更新检查识别。
-      return { plugin: normalize(await api<unknown>('/xtab/plugin/detail', token, undefined, { id })) }
+      // 公开快照与作者未发布记录使用各自支持的接口。
+      return { plugin: normalize(await readCloudPluginDetail(id, token)) }
     } catch (reason) {
-      const local = (await drafts()).find((item) => item.id === id)
       if (local) return { plugin: local }
       throw reason
     }

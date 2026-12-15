@@ -2,6 +2,7 @@ import type { Desktop, Json } from './native-model'
 import { applyPluginRuntime } from './desktop/plugin-runtime'
 
 export interface CloudPluginInfo {
+  privateDraft?: boolean
   id: string
   version: string
   liveVersion?: string
@@ -58,9 +59,7 @@ export function collectCloudPlugins(desktop: Desktop): InstalledCloudPlugin[] {
       }
       if (item.component !== 'xtabScript') continue
       const config =
-        item.config && typeof item.config === 'object' && !Array.isArray(item.config)
-          ? (item.config as Record<string, Json>)
-          : null
+        item.config && typeof item.config === 'object' && !Array.isArray(item.config) ? (item.config as Record<string, Json>) : null
       if (!config) continue
       const id = typeof config.pluginId === 'string' ? config.pluginId.trim() : ''
       if (!id || id.startsWith('local-')) continue
@@ -92,10 +91,7 @@ export function collectCloudPlugins(desktop: Desktop): InstalledCloudPlugin[] {
  * 检查已安装云端脚本的新版本并更新全部实例。
  * 只升级到更高的已发布版本；离线、详情失败或缺少源码时保留原实例。
  */
-export async function refreshCloudPlugins(
-  desktop: Desktop,
-  deps: CloudPluginUpdateDeps,
-): Promise<{ desktop: Desktop; updated: string[] }> {
+export async function refreshCloudPlugins(desktop: Desktop, deps: CloudPluginUpdateDeps): Promise<{ desktop: Desktop; updated: string[] }> {
   const next = structuredClone(desktop)
   const updated: string[] = []
   for (const installed of collectCloudPlugins(next)) {
@@ -105,7 +101,8 @@ export async function refreshCloudPlugins(
     } catch {
       info = null
     }
-    if (!info) continue
+    // 作者详情用于管理草稿，不能把尚未发布的源码当成正式更新。
+    if (!info || info.privateDraft) continue
     const latest = info.liveVersion && VERSION.test(info.liveVersion) ? info.liveVersion : info.version
     if (!latest || !VERSION.test(latest)) continue
     if (!installed.version || comparePluginVersions(latest, installed.version) <= 0) continue

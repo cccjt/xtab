@@ -11,6 +11,11 @@ export const OFFICIAL_CLOUD_PLUGIN_IDS = {
 
 export type OfficialCloudPluginKind = keyof typeof OFFICIAL_CLOUD_PLUGIN_IDS
 
+/** 已从实际安装记录与线上接口核实的退役编号，只允许迁移到对应官方组件。 */
+export function retiredOfficialCloudPluginKind(id: string): OfficialCloudPluginKind | '' {
+  return id === 'p-16dac78d7d6c4a9ea58ec6cb' ? 'calendar' : ''
+}
+
 /** 云端官方组件的展示资料；旧实例迁移和「已添加」列表缺少目录记录时使用。 */
 export const OFFICIAL_CLOUD_PLUGIN_META: Record<OfficialCloudPluginKind, { name: string; description: string; size: string }> = {
   weather: {

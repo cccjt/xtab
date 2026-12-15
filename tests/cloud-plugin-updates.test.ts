@@ -33,6 +33,15 @@ function scriptItem(id: string, pluginId: string, version: string, extra: Record
 }
 
 describe('云端脚本组件更新', () => {
+  it('作者私有草稿不作为已发布版本自动覆盖已安装源码', async () => {
+    const desktop = desktopOf([scriptItem('a', 'p-draft', '1.0.0')])
+    const result = await refreshCloudPlugins(desktop, {
+      lookup: async () => ({ id: 'p-draft', version: '2.0.0', privateDraft: true, source: '// unpublished' }),
+      runtime: vi.fn(),
+    })
+    expect(result.updated).toEqual([])
+    expect(result.desktop).toEqual(desktop)
+  })
   it('一次更新同一 pluginId 的全部桌面实例，包括文件夹内部，并保留实例设置', () => {
     const desktop = desktopOf([
       scriptItem('a', 'p-cloud1', '1.0.0'),
@@ -133,8 +142,6 @@ describe('云端脚本组件更新', () => {
       }),
       scriptItem('b', 'p-cloud1', '1.0.0'),
     ])
-    expect(collectCloudPlugins(desktop)).toEqual([
-      expect.objectContaining({ id: 'p-cloud1', version: '2.0.0', count: 2 }),
-    ])
+    expect(collectCloudPlugins(desktop)).toEqual([expect.objectContaining({ id: 'p-cloud1', version: '2.0.0', count: 2 })])
   })
 })
