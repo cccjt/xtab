@@ -1,20 +1,33 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, inject, onScopeDispose, ref, watch, type Ref } from 'vue'
 import { entrySpan, type DesktopEntry } from './layout'
 import { folderPreviewMetrics } from './folder-preview'
 import DesktopTextIcon from './DesktopTextIcon.vue'
 import ScriptWidget from '../../native/script-widget.js'
 import './script-widget.css'
 import { useMediaImages } from './media-images'
+import { createIconPreviewSession } from './icon-preview'
 
 const props = defineProps<{ entry: DesktopEntry; cell: number }>()
 const emit = defineEmits<{ open: [entry: DesktopEntry, event?: MouseEvent] }>()
 const failed = ref(false)
-const images = useMediaImages(() => [props.entry.src])
+const images = useMediaImages(() => (props.entry.type === 'icon' ? [props.entry.src] : []))
+const owner = inject<Ref<string>>('xtab-media-owner', ref('guest'))
+const imageSource = ref('')
+// 普通网站图标同步显示小图，完整文件异步校验/解码期间保持原图不闪换。
+const preview = createIconPreviewSession((value) => {
+  imageSource.value = value
+})
 watch(
-  () => images.value[props.entry.src],
-  () => (failed.value = false),
+  () => [owner.value, props.entry.id, props.entry.type, props.entry.src, images.value[props.entry.src]],
+  () => {
+    const icon = props.entry.type === 'icon'
+    preview.update(owner.value, icon ? props.entry.id : '', icon ? props.entry.src : '', icon ? images.value[props.entry.src] || '' : '')
+  },
+  { immediate: true, flush: 'sync' },
 )
+onScopeDispose(() => preview.dispose())
+watch(imageSource, () => (failed.value = false))
 const folderMetrics = computed(() => folderPreviewMetrics(props.entry, props.cell))
 const compact = computed(() => folderMetrics.value.compact)
 /** 多格文件夹使用缩略单元，子项跨度和直接点击行为保持不变。 */
@@ -66,9 +79,9 @@ function openChild(event: MouseEvent, entry: DesktopEntry) {
     </li>
   </div>
   <img
-    v-else-if="entry.type === 'icon' && images[entry.src] && !failed"
+    v-else-if="entry.type === 'icon' && imageSource && !failed"
     class="app-item-img"
-    :src="images[entry.src]"
+    :src="imageSource"
     :style="imageStyle"
     draggable="false"
     @error="failed = true"

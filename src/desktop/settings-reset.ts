@@ -2,6 +2,7 @@ import type { Desktop, Json } from '../native-model'
 import { setActiveGroup } from './model'
 import { removeStore } from '../storage'
 import { clearCardSnapshots } from '../../native/card-snapshot.js'
+import { clearIconPreviews } from './icon-preview'
 
 /** 明确确认后才加载默认值；失败不改现有对象，成功仅重置用户选择的分区。 */
 export async function resetSettingsSnapshot(
@@ -34,6 +35,7 @@ export async function clearDesktopCache(
   if (userId) keys.push(`user:${userId}`, `browserRecovery:${userId}`)
   await Promise.all(keys.map((key) => remove(key)))
   clearCardSnapshots()
+  clearIconPreviews()
   try {
     localStorage.removeItem('sidebarColor')
   } catch {
