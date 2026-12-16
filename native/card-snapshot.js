@@ -1,19 +1,25 @@
 // 快照只作为 img 图片读取，不执行组件 HTML；缓存是可丢弃的本机显示数据。
 export const SNAPSHOT_PREFIX = 'xtab:card-snapshot:v1:'
 const MAX_ITEM = 256 * 1024, MAX_TOTAL = 2 * 1024 * 1024, TTL = 7 * 86400000
+// 样式与采集规则变化时整体淘汰旧图，避免继续展示旧版错误快照。
+const FORMAT = 2
+const rasterUrl = value => typeof value === 'string' && /^data:image\/(?:png|jpeg|webp|gif);base64,[a-zA-Z0-9+/=]+$/.test(value)
 const tags = new Set('div span p b strong em i small br ul ol li section article header footer main h1 h2 h3 h4 a button img svg g path circle ellipse rect line polyline polygon text tspan'.split(' '))
 const svgTags = new Set('svg g path circle ellipse rect line polyline polygon text tspan'.split(' '))
 const styles = new Set(('display position box-sizing width height min-width min-height max-width max-height padding padding-top padding-right padding-bottom padding-left margin margin-top margin-right margin-bottom margin-left border border-width border-style border-color border-radius background-color color opacity font-family font-size font-weight font-style line-height letter-spacing text-align text-decoration white-space word-break overflow overflow-x overflow-y text-overflow flex flex-direction flex-wrap flex-grow flex-shrink flex-basis align-items align-self align-content justify-content gap row-gap column-gap grid-template-columns grid-template-rows grid-column grid-row vertical-align top right bottom left transform transform-origin object-fit object-position box-shadow fill stroke stroke-width').split(' '))
 const attrs = new Set('viewBox d cx cy r rx ry x y x1 x2 y1 y2 width height points fill stroke stroke-width stroke-linecap stroke-linejoin fill-rule clip-rule preserveAspectRatio'.split(' '))
 // 保留语义文本及无 URL 的渐变；这些仍受下方标签/值校验约束。
 for (const tag of ['time','label','figure','figcaption','dl','dt','dd','abbr','mark','hr']) tags.add(tag)
-for (const key of ['background-image','background-size','background-position','background-repeat','text-shadow','list-style-type','list-style-position']) styles.add(key)
+for (const key of ['background-image','background-size','background-position','background-repeat','text-shadow','list-style-type','list-style-position','word-spacing','font-variant','font-variant-numeric','isolation','z-index']) styles.add(key)
 const escape = text => String(text).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c])
 /** 重新构建有限 SVG 图片：没有事件、链接、外部资源、foreignObject 输入或任意 HTML 注入。 */
 export function snapshotImage(value) {
   try {
     if (!value || ![value.width, value.height].every(n => Number.isFinite(n) && n > 0 && n <= 4096)) return ''
     let nodes = 0, size = 0
+    // 日历等重复节点共用经过校验的 CSS；保持图片限额，不为密集内容放宽缓存上限。
+    const rules = new Map()
+    if (value.styles !== undefined && (!Array.isArray(value.styles) || value.styles.length > 500)) return ''
     const visit = (node, depth = 0) => {
       if (++nodes > 500 || depth > 24) throw Error('snapshot too complex')
       if (typeof node === 'string') { size += node.length; if (size > MAX_ITEM) throw Error('snapshot too large'); return escape(node) }
@@ -23,16 +29,25 @@ export function snapshotImage(value) {
       for (const [key, val] of Object.entries(node.attrs || {})) {
         if (typeof val !== 'string' || val.length > 32000 || /url\s*\(|[<>\\]/i.test(val)) continue
         if (svgTags.has(tag) && attrs.has(key)) attributes += ` ${key}="${escape(val)}"`
-        if (tag === 'img' && key === 'src' && /^data:image\/(?:png|jpeg|webp|gif);base64,[a-zA-Z0-9+/=]+$/.test(val)) attributes += ` src="${val}"`
+        if (tag === 'img' && key === 'src' && rasterUrl(val)) attributes += ` src="${val}"`
       }
       // 非内嵌图片只保留布局，不能出现破图图标或额外网络请求。
       if (tag === 'img' && !attributes.includes(' src=')) tag = 'span'
       const css = []
-      for (const [key, val] of Object.entries(node.style || {})) {
+      const sourceStyle = Number.isInteger(node.style) ? value.styles?.[node.style] : node.style
+      for (const [key, val] of Object.entries(sourceStyle || {})) {
+        // 静态图没有滚动交互；原网页隐藏滚动条的伪元素样式不会随 DOM 被带入。
+        if (/^overflow(?:-[xy])?$/.test(key) && typeof val === 'string' && /auto|scroll/.test(val)) { css.push(`${key}:hidden`); continue }
+        if (key === 'background-image' && typeof val === 'string' && val.length <= 32000) {
+          const match = /^url\(["']?(data:image\/[^"'()]+)["']?\)$/.exec(val)
+          if (match && rasterUrl(match[1])) { css.push(`${key}:url("${match[1]}")`); continue }
+        }
         if (!styles.has(key) || typeof val !== 'string' || val.length > 1000 || /url|image-set|expression|var\s*\(|[\\@;{}<>]/i.test(val) || key === 'position' && !['static', 'relative', 'absolute'].includes(val)) continue
         css.push(`${key}:${val}`)
       }
-      attributes += ` style="${escape(css.join(';'))}"`
+      const rule = css.join(';')
+      if (!rules.has(rule)) { size += rule.length; rules.set(rule, `s${rules.size}`) }
+      attributes += ` class="${rules.get(rule)}"`
       size += attributes.length
       if (size > MAX_ITEM) throw Error('snapshot too large')
       const children = Array.isArray(node.children) ? node.children.map(child => visit(child, depth + 1)).join('') : ''
@@ -40,7 +55,8 @@ export function snapshotImage(value) {
     }
     const body = visit(value.tree)
     if (!body) return ''
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${value.width}" height="${value.height}" viewBox="0 0 ${value.width} ${value.height}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:100%;height:100%;overflow:hidden">${body}</div></foreignObject></svg>`
+    const css = [...rules].map(([rule,name]) => `.${name}{${rule}}`).join('')
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${value.width}" height="${value.height}" viewBox="0 0 ${value.width} ${value.height}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:100%;height:100%;overflow:hidden"><style>${escape(css)}</style>${body}</div></foreignObject></svg>`
     const image = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
     return image.length <= MAX_ITEM ? image : ''
   } catch { return '' }
@@ -70,7 +86,7 @@ export function snapshotLease(owner, id, signature, packageKey) {
     const key = keyOf(owner,id), current = JSON.parse(localStorage.getItem(key))
     if (current?.signature === signature && current?.packageKey === packageKey && typeof current.token === 'string' && fresh(current,Date.now())) return current.token
     const token = `${Date.now()}:${Math.random()}`
-    localStorage.setItem(key,JSON.stringify({owner,id,signature,packageKey,token,pending:true,at:Date.now()}))
+    localStorage.setItem(key,JSON.stringify({format:FORMAT,owner,id,signature,packageKey,token,pending:true,at:Date.now()}))
     sweepCardSnapshots()
     return token
   } catch { return '' }
@@ -88,7 +104,7 @@ function records() {
   } catch {}
   return result
 }
-function fresh(item, now) { return item && typeof item.token === 'string' && Number.isFinite(item.at) && item.at <= now && now - item.at < TTL }
+function fresh(item, now) { return item && item.format === FORMAT && typeof item.token === 'string' && Number.isFinite(item.at) && item.at <= now && now - item.at < TTL }
 function valid(item, now) { return fresh(item,now) && typeof item.image === 'string' && item.image.startsWith('data:image/svg+xml;charset=utf-8,') && item.image.length <= MAX_ITEM && [item.width,item.height].every(n => Number.isFinite(n) && n > 0 && n <= 4096) }
 /** 启动/定时/写入兜底：过期、损坏、超额均淘汰；只处理快照命名空间。 */
 export function sweepCardSnapshots(now = Date.now()) {
@@ -116,7 +132,7 @@ export function saveCardSnapshot(owner, id, signature, theme, packageKey, value,
   try {
     const key = keyOf(owner,id), current = JSON.parse(localStorage.getItem(key))
     if (current?.token !== token || current.signature !== signature || current.packageKey !== packageKey) return false
-    const item = { owner, id, signature, theme, packageKey, token, image, width: value.width, height: value.height, at: Date.now() }
+    const item = { format:FORMAT, owner, id, signature, theme, packageKey, token, image, width: value.width, height: value.height, at: Date.now() }
     localStorage.setItem(key, JSON.stringify(item)); sweepCardSnapshots(); return true
   } catch { return false }
 }

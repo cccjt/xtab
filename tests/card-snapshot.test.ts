@@ -94,3 +94,40 @@ it('时钟语义标签与无网络渐变保留，远程图片不产生破图占�
   expect(image).toContain('linear-gradient')
   expect(image).not.toContain('<img')
 })
+
+it('静态图片裁切滚动容器，接受内嵌位图背景但拒绝网络和 SVG 背景 URL', () => {
+  const src = 'data:image/png;base64,aGVsbG8='
+  const svg = decodeURIComponent(snapshotImage({ ...data, tree: { tag: 'div', style: { overflow: 'auto', 'overflow-x': 'scroll', 'background-image': `url("${src}")` }, children: ['新闻'] } }).split(',')[1])
+  expect(svg).not.toMatch(/overflow(?:-x)?:auto|overflow(?:-x)?:scroll/)
+  expect(svg).toContain('overflow:hidden')
+  expect(svg).toContain(src)
+  for (const url of ['https://bad.test/a.png','data:image/svg+xml;base64,PHN2Zz4=']) {
+    const image = decodeURIComponent(snapshotImage({ ...data, tree: { tag: 'div', style: { 'background-image': `url("${url}")` } } }).split(',')[1])
+    expect(image).not.toContain(url)
+  }
+})
+
+it('渲染格式升级清理旧错误快照，不遗留旧租约', () => {
+  save()
+  const key = [...values.keys()].find(k => k.startsWith(SNAPSHOT_PREFIX))!
+  const old = JSON.parse(values.get(key)!)
+  delete old.format
+  values.set(key,JSON.stringify(old))
+  sweepCardSnapshots()
+  expect(values.has(key)).toBe(false)
+  expect(saveCardSnapshot('guest','a',snapshotSignature(card()),'light','p',data,old.token)).toBe(false)
+})
+
+it('密集日历复用样式字典，仍受白名单和最终图片大小限制', () => {
+  const style = { color: 'white', 'font-family': 'Arial'.repeat(100), overflow: 'auto', isolation: 'isolate', 'z-index': '-1' }
+  const image = snapshotImage({ ...data, styles: [style], tree: { tag: 'div', children: Array.from({length: 160}, (_,i) => ({ tag:'span', style:0, children:[String(i)] })) } })
+  expect(image).not.toBe('')
+  expect(image.length).toBeLessThan(30_000)
+  const svg=decodeURIComponent(image.split(',')[1])
+  expect(svg.match(/font-family/g)).toHaveLength(1)
+  expect(svg).toContain('overflow:hidden')
+  expect(svg).toContain('isolation:isolate')
+  expect(svg).toContain('z-index:-1')
+  const unsafe=decodeURIComponent(snapshotImage({...data,styles:[{color:'red;}</style><script>evil()</script>'}],tree:{tag:'div',style:0}}).split(',')[1])
+  expect(unsafe).not.toContain('<script>')
+})

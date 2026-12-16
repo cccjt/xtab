@@ -101,11 +101,16 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
  // 只读本机显示图片；预览/调试不复用真实桌面快照，不等待 iframe 或异步存储。
  const snapshotOwner=inject('xtab-media-owner',null),snapshot=ref(null);
  let snapshotTimer,snapshotLease='',snapshotKey='',snapshotLastWrite=0,snapshotPainted=false;
+ let snapshotStarted=0,snapshotWrites=0,snapshotRetryTimer;
  const owner=()=>snapshotOwner?.value||'guest';
  const snapshotTheme=()=>theme?.value==='dark'?'dark':'light';
  function hideSnapshot(){clearTimeout(snapshotTimer);snapshotTimer=undefined;snapshot.value=null;}
+ // 被限频拒绝时只预约重新采集，不保留大消息；换实例、改布局或销毁必须取消。
+ function cancelSnapshotRetry(){clearTimeout(snapshotRetryTimer);snapshotRetryTimer=undefined;}
  function loadSnapshot(){
+  cancelSnapshotRetry();
   hideSnapshot();snapshotPainted=false;snapshotLastWrite=0;snapshotLease='';snapshotKey=snapshotSignature(props.data);
+  snapshotStarted=Date.now();snapshotWrites=0;
   if(props.preview||props.debug||!running.value||overrideSource||debugSink)return;
   snapshot.value=readCardSnapshot(owner(),String(props.data.id),snapshotKey,snapshotTheme());
   snapshotLease=acquireSnapshotLease(owner(),String(props.data.id),snapshotKey,packageKeyOf(props.data.config));
@@ -114,7 +119,7 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
  // 视口改变后不拉伸旧布局图片，错误和尺寸不匹配立即交还真实组件。
  function validateSnapshot(){const rect=anchor.value?.getBoundingClientRect?.(),cached=snapshot.value;if(cached&&rect&&(Math.abs(rect.width-cached.width)>1||Math.abs(rect.height-cached.height)>1))hideSnapshot();}
  // 尺寸/主题变化不重建 iframe；只更换采集上下文，让同一运行实例能保存新布局。
- function renewSnapshotLayout(){hideSnapshot();if(props.preview||props.debug||debugSink||overrideSource||destroying||stopping||restarting)return;snapshotKey=snapshotSignature(props.data);snapshotLease=acquireSnapshotLease(owner(),String(props.data.id),snapshotKey,packageKeyOf(props.data.config));snapshotLastWrite=0;post({type:'xtab-script:snapshotRefresh'});}
+ function renewSnapshotLayout(){hideSnapshot();cancelSnapshotRetry();if(props.preview||props.debug||debugSink||overrideSource||destroying||stopping||restarting)return;snapshotKey=snapshotSignature(props.data);snapshotLease=acquireSnapshotLease(owner(),String(props.data.id),snapshotKey,packageKeyOf(props.data.config));snapshotLastWrite=0;post({type:'xtab-script:snapshotRefresh'});}
  function snapshotStyle(){const bounds=frameLayout.value?.cardBounds;return{position:'absolute',left:(surfaceActive.value&&bounds?bounds.x:0)+'px',top:(surfaceActive.value&&bounds?bounds.y:0)+'px',width:surfaceActive.value&&bounds?bounds.width+'px':'100%',height:surfaceActive.value&&bounds?bounds.height+'px':'100%',zIndex:1,objectFit:'fill',borderRadius:'inherit',pointerEvents:'auto'};}
  let packageRetryTimer,packageRetryAttempt=0,packageRetryRequested=false;
  function clearPackageRetry(){clearTimeout(packageRetryTimer);packageRetryTimer=undefined;}
@@ -387,7 +392,7 @@ function detailRequest(target,params){
  // 等待沙箱完成同步清理后再移除 iframe；无响应的脚本不能永久阻止桌面删除。
  let releasePackage=null;
  function stop(){
-  hideSnapshot();snapshotPainted=false;
+  hideSnapshot();cancelSnapshotRetry();snapshotPainted=false;
   // 停止宿主即释放使用锁，详情与卡片共用同一份锁；页面退出也由浏览器兜底释放。
   releasePackage?.();releasePackage=null;
   clearSurfaces();clearCard();destroyDetail();cardReady.value=false;activeInit=null;host?.stop();host=null;try{cardMedia?.destroy();}catch{};cardMedia=null;if(stopping)return stopping;
@@ -543,8 +548,12 @@ function detailRequest(target,params){
    const bounds=layout().cardBounds;
    if(value?.theme!==snapshotTheme()||!bounds||Math.abs(bounds.width-value.width)>1||Math.abs(bounds.height-value.height)>1)return;
    if(type==='xtab-script:painted'){snapshotPainted=true;hideSnapshot();return;}
-   if(!snapshotPainted||Date.now()-snapshotLastWrite<30000)return;
-   snapshotLastWrite=Date.now();
+   // 启动填充允许有限补拍；宿主独立限频，组件不能通过消息刷写缓存。
+   const interval=Date.now()-snapshotStarted<10000&&snapshotWrites<3?1000:30000;
+   if(!snapshotPainted)return;
+   if(snapshotLastWrite&&Date.now()-snapshotLastWrite<interval){if(snapshotRetryTimer===undefined){const current=run,lease=snapshotLease;snapshotRetryTimer=setTimeout(()=>{snapshotRetryTimer=undefined;if(current===run&&lease===snapshotLease&&!stopping&&!restarting&&!destroying&&!error.value&&running.value)post({type:'xtab-script:snapshotRefresh'});},interval-(Date.now()-snapshotLastWrite)+16);}return;}
+   cancelSnapshotRetry();
+   snapshotLastWrite=Date.now();snapshotWrites++;
    if(snapshotKey!==snapshotSignature(props.data))return;
    saveCardSnapshot(owner(),String(props.data.id),snapshotKey,snapshotTheme(),packageKeyOf(props.data.config),value,snapshotLease);return;
   }
@@ -580,7 +589,7 @@ function detailRequest(target,params){
  watch([()=>props.data.size,()=>theme?.value],()=>void nextTick().then(syncSurfaces));
  watch([()=>props.data.size,()=>theme?.value],()=>void nextTick().then(renewSnapshotLayout));
  watch(()=>snapshotOwner?.value,hideSnapshot);
- watch(error,value=>{if(value)hideSnapshot();});
+ watch(error,value=>{if(value){hideSnapshot();cancelSnapshotRetry();}});
  watch(anchor,()=>void nextTick().then(validateSnapshot));
  watch(frameLayout,validateSnapshot);
  watch(anchor,value=>{observer?.disconnect();if(value&&typeof ResizeObserver==='function'){observer=new ResizeObserver(syncSurfaces);observer.observe(value);}});
