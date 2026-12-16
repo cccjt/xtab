@@ -9,8 +9,8 @@ const { settings, state, error } = store
 const busy = ref(false)
 
 const showIndicator = computed(() => !!settings.value?.enabled && settings.value.showIndicator !== false)
+// 首次打开不主动弹出 AI 引导，仅在用户开启连接后显示实际配对请求。
 const pairingOpen = computed(() => !!settings.value?.enabled && state.value?.status === 'pairing' && !!state.value?.bridge)
-const showGuide = computed(() => !!settings.value && !settings.value.guideSeen && !settings.value.paired && !pairingOpen.value)
 const indicatorText = computed(() => (state.value ? bridgeStatusText(state.value) : '正在读取 AI 连接状态'))
 const indicatorTone = computed(() => {
   const status = state.value?.status
@@ -28,19 +28,6 @@ const browserText = computed(() => {
   return browser.label + (browser.version ? ' ' + browser.version : '')
 })
 const pairCode = computed(() => String(state.value?.bridge?.pairId || '').slice(0, 8))
-
-async function update(patch: { enabled?: boolean; showIndicator?: boolean; guideSeen?: boolean; port?: number }) {
-  if (busy.value) return false
-  busy.value = true
-  try {
-    await store.update(patch)
-    return true
-  } catch {
-    return false
-  } finally {
-    busy.value = false
-  }
-}
 
 async function acceptPairing() {
   if (busy.value) return
@@ -64,14 +51,6 @@ async function rejectPairing() {
   } finally {
     busy.value = false
   }
-}
-
-async function dismissGuide() {
-  await update({ guideSeen: true })
-}
-
-async function enableFromGuide() {
-  if (await update({ enabled: true, guideSeen: true })) emit('open-settings-page')
 }
 
 function openSettingsPage() {
@@ -124,29 +103,6 @@ function openSettingsPage() {
       <footer>
         <button type="button" class="ai-bridge-ghost" :disabled="busy" @click="rejectPairing">拒绝</button>
         <button type="button" class="ai-bridge-primary" :disabled="busy" @click="acceptPairing">允许连接</button>
-      </footer>
-    </section>
-  </div>
-
-  <div v-else-if="showGuide" class="ai-bridge-overlay" role="presentation">
-    <section class="ai-bridge-dialog" role="dialog" aria-modal="true" aria-label="让 AI 直接创建组件">
-      <header>
-        <h2>让 AI 直接创建组件</h2>
-        <span class="ai-bridge-badge">新功能</span>
-      </header>
-      <p
-        >开启后，把安装页链接发给 AI，它就能自己接入
-        xTab：创建组件、修改已有组件、添加到桌面，并在你确认后提交审核。不需要打开组件编辑页。</p
-      >
-      <ul class="ai-bridge-list">
-        <li>连接只走本机 127.0.0.1，不经过 xTab 云端。</li>
-        <li>首次连接会在桌面弹出配对确认。</li>
-        <li>扩展版支持网页、爬虫脚本和浏览器 API 调试；关闭连接后自动解除调试。</li>
-        <li>AI 提交审核、删除或移除组件前，必须先问你。</li>
-      </ul>
-      <footer>
-        <button type="button" class="ai-bridge-ghost" :disabled="busy" @click="dismissGuide">稍后</button>
-        <button type="button" class="ai-bridge-primary" :disabled="busy" @click="enableFromGuide">开启 AI 连接</button>
       </footer>
     </section>
   </div>
