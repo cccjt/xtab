@@ -14,43 +14,39 @@ const mediaSource = ref('')
 const mediaType = ref(Number(props.data.type) || 1)
 const previewError = ref('')
 let previewSequence = 0
-let renewedAfterFailure = false
 const isLocal = computed(
   () => ['local-image', 'local-video'].includes(String(props.data.source || '')) && String(props.data.src || '').startsWith('opfs:'),
 )
 /** 媒体类型与显示地址独立保存，迟到的解析结果不能覆盖新选择。 */
-async function loadPreview(forceRenew = false) {
+async function loadPreview() {
   const sequence = ++previewSequence
   preview.value = ''
   mediaSource.value = ''
   previewError.value = ''
   mediaType.value = Number(props.data.type) || 1
   try {
-    const media = await resolveWallpaperPreview(props.data, forceRenew, undefined, mediaOwner.value)
+    const media = await resolveWallpaperPreview(props.data, false, undefined, mediaOwner.value, true)
     if (sequence === previewSequence) {
       mediaSource.value = media.src
       preview.value = media.thumb
       mediaType.value = media.type
+      if (!media.src && media.type !== 3) previewError.value = '本地暂无壁纸缓存，请重新选择壁纸'
     }
   } catch (error) {
     if (sequence === previewSequence) previewError.value = String((error as Error).message || error)
   }
 }
-/** 图片缩略图失败只回退一次原图；官方主媒体失败最多续期一次。 */
+/** 图片缩略图失败只回退本地主图，不因加载失败重新请求壁纸配置。 */
 function previewFailed(event: Event) {
   const element = event.currentTarget as HTMLImageElement | HTMLVideoElement
   if (element.getAttribute('src') !== (mediaType.value === 2 ? mediaSource.value : preview.value)) return
   if (mediaType.value !== 2 && preview.value !== mediaSource.value) {
     preview.value = mediaSource.value
-  } else if (!renewedAfterFailure && officialPreviewId(String(props.data.src || ''))) {
-    renewedAfterFailure = true
-    void loadPreview(true)
   } else previewError.value = '当前壁纸加载失败，请重新选择壁纸'
 }
 watch(
   () => [props.data.src, props.data.thumb, props.data.type],
   () => {
-    renewedAfterFailure = false
     void loadPreview()
   },
   { immediate: true },

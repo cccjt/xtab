@@ -263,17 +263,6 @@ async function abortable<T>(operation: Promise<T>, signal: AbortSignal): Promise
   }
 }
 
-/** 仅续期固定官方媒体/封面；动态导入服务，避免图片缓存与预览层循环依赖。 */
-async function renewOfficialMedia(input: string): Promise<string> {
-  const match = input.match(/^https:\/\/api\.ycwlsoft\.com\/xtab\/wallpapers\/official\/(media|cover)\/([0-9a-f]{32})(?=[?#]|$)/)
-  if (!match) throw Error('官方媒体地址无效')
-  const { wallpaperService } = await import('./wallpaper-service')
-  const renewed = (await wallpaperService({ action: 'officialResolve', id: match[2] })) as { url?: string; thumb?: string }
-  const url = match[1] === 'cover' ? renewed?.thumb : renewed?.url
-  if (!url) throw Error('官方媒体地址刷新失败')
-  return url
-}
-
 /** 页面内四路下载，跨页面锁后二次读盘；缓存命中不等待网络检查。 */
 export function createRemoteMediaResolver(deps: Dependencies): ((input: string, owner?: string, cacheOnly?: boolean) => Promise<string>) & {
   cached(input: string, owner?: string): Promise<boolean>
@@ -481,7 +470,7 @@ export const resolveRemoteMedia = createRemoteMediaResolver({
   revision: currentMediaVersion,
   ready: restoreMediaVersions,
   verifyMedia: verifyRemoteMedia,
-  renewOfficial: renewOfficialMedia,
+  // 运行时媒体缓存不接入续期服务，403保留旧文件，不额外请求壁纸配置。
   fetch: (...args) => fetch(...args),
   lock: async (key, action) =>
     typeof navigator !== 'undefined' && navigator.locks ? await navigator.locks.request('xtab-media:' + key, action) : await action(),

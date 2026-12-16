@@ -44,7 +44,7 @@ function isolate(){
  Object.defineProperty(window,'localStorage',{value:storage});
 }
 function schedule(){if(!ready)return;clearTimeout(timer);timer=setTimeout(capture,400);}
-// 官方壁纸地址带十分钟签名；桌面里保存的旧地址需要按 ID 续期，比较时忽略查询串。
+// 官方壁纸地址来自桌面配置；渲染不单独请求配置，比较时忽略签名查询串。
 const officialMedia=/\/xtab\/wallpapers\/official\/(?:media|cover)\/([0-9a-f]{32})/;
 const fallbackWallpaperUrl='/xtab/assets/startup-wallpaper.svg';
 let originalWallpaper=null,renderedWallpaper=null,lastCachedWallpaper='';
@@ -63,7 +63,7 @@ function signatureFree(snapshot){
  if(src===String(wallpaper.src||'')&&thumb===String(wallpaper.thumb||''))return snapshot;
  return {...snapshot,baseConfig:{...snapshot.baseConfig,wallpaper:{...wallpaper,src,thumb}}};
 }
-/** 按 ID 续签；失败使用随包交付的小壁纸，不让过期视频和封面继续请求。 */
+/** 缓存缺失且配置地址过期时仅显示内置背景，不发续期请求、不改变保存的选择。 */
 async function renewWallpaper(snapshot){
  originalWallpaper=null;renderedWallpaper=null;
  const wallpaper=snapshot&&snapshot.baseConfig&&snapshot.baseConfig.wallpaper;
@@ -72,12 +72,6 @@ async function renewWallpaper(snapshot){
  const expires=Number((/[?&]e=(\d+)/.exec(String(wallpaper.src))||[])[1]||0);
  // 地址仍在有效期内时跳过，避免每次打开都多一次请求。
  if(expires*1000>Date.now()+60000)return;
- try{
-  const value=await callService('wallpaper',{action:'officialResolve',id:match[1]},3000);
-  if(value&&typeof value.url==='string'&&value.url&&typeof value.thumb==='string'&&value.thumb){
-   wallpaper.src=value.url;wallpaper.thumb=value.thumb;return;
-  }
- }catch{/* 离线、403 或超时只影响壁纸，仍正常进入桌面。 */}
  originalWallpaper={type:wallpaper.type,src:wallpaper.src,thumb:wallpaper.thumb};
  wallpaper.type=1;wallpaper.src=fallbackWallpaperUrl;wallpaper.thumb=fallbackWallpaperUrl;
  renderedWallpaper={type:wallpaper.type,src:wallpaper.src,thumb:wallpaper.thumb};

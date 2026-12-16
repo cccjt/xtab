@@ -15,6 +15,20 @@ afterEach(() => {
 })
 const official = 'https://api.ycwlsoft.com/xtab/wallpapers/official/media/' + 'a'.repeat(32)
 
+it('刷新使用配置地址，缺少缓存、签名过期或下载403都不单独请求resolve', async () => {
+  browser()
+  vi.mocked(hasCachedRemoteMedia).mockResolvedValue(false)
+  vi.mocked(resolveRemoteMedia).mockResolvedValue('blob:configured')
+  const request = vi.fn().mockResolvedValue({ url: official + '?e=9999999999' })
+  const wall = Object.freeze({ src: official + '?e=1', type: 1 })
+  await resolveWallpaperPreview(wall, false, request, 'account:1')
+  expect(resolveRemoteMedia).toHaveBeenCalledWith(wall.src, 'account:1')
+  vi.mocked(resolveRemoteMedia).mockRejectedValueOnce(Error('403'))
+  await expect(resolveWallpaperPreview(wall, false, request, 'account:1')).rejects.toThrow('403')
+  expect(request).not.toHaveBeenCalled()
+  expect(wall.src).toBe(official + '?e=1')
+})
+
 it('桌面只读模式不续签、不等待未缓存封面，主媒体直接使用本地文件', async () => {
   browser()
   vi.mocked(resolveRemoteMedia).mockImplementation(async (url, _owner, cacheOnly) => {
@@ -80,16 +94,18 @@ it('缓存命中即使官方签名过期也不再领票，主媒体和封面不�
   expect(resolveRemoteMedia).toHaveBeenCalledExactlyOnceWith(official + '?e=1', 'account:1')
 })
 
-it('无缓存过期地址先续期再下载，初次尚未过期但403也只续期一次', async () => {
+it('只有显式下载允许申请新地址，下载403也不重复续期', async () => {
   browser()
   vi.mocked(hasCachedRemoteMedia).mockResolvedValue(false)
   vi.mocked(resolveRemoteMedia).mockResolvedValue('blob:new')
   const request = vi.fn().mockResolvedValue({ url: official + '?e=9999999999&s=new', type: 1 })
-  await resolveWallpaperPreview({ src: official + '?e=1', type: 1 }, false, request, 'account:1')
+  await resolveWallpaperPreview({ src: official + '?e=1', type: 1 }, true, request, 'account:1')
   expect(resolveRemoteMedia).toHaveBeenCalledWith(official + '?e=9999999999&s=new', 'account:1')
   expect(rememberOfficialMediaAlias).toHaveBeenCalledWith(official + '?e=1', official + '?e=9999999999&s=new', 'account:1')
   vi.mocked(resolveRemoteMedia).mockRejectedValueOnce(Error('403'))
-  await resolveWallpaperPreview({ src: official + '?e=9999999999&s=old', type: 1 }, false, request, 'account:1')
+  await expect(resolveWallpaperPreview({ src: official + '?e=9999999999&s=old', type: 1 }, true, request, 'account:1')).rejects.toThrow(
+    '403',
+  )
   expect(request).toHaveBeenCalledTimes(2)
 })
 
@@ -99,12 +115,12 @@ it('视频续期更换主媒体和封面版本时，两个旧地址都保留跨�
   vi.mocked(resolveRemoteMedia).mockResolvedValue('blob:renewed')
   const thumb = official.replace('/media/', '/cover/')
   const request = vi.fn().mockResolvedValue({ url: official + '?v=new', thumb: thumb + '?v=new', type: 2 })
-  await resolveWallpaperPreview({ src: official + '?v=old&e=1', thumb: thumb + '?v=old&e=1', type: 2 }, false, request, 'account:1')
+  await resolveWallpaperPreview({ src: official + '?v=old&e=1', thumb: thumb + '?v=old&e=1', type: 2 }, true, request, 'account:1')
   expect(rememberOfficialMediaAlias).toHaveBeenCalledWith(official + '?v=old&e=1', official + '?v=new', 'account:1')
   expect(rememberOfficialMediaAlias).toHaveBeenCalledWith(thumb + '?v=old&e=1', thumb + '?v=new', 'account:1')
 })
 
-it('旧快照 /app/xtab 路径改写为新版地址后续期，不再请求旧路径', async () => {
+it('旧快照只归一化路径，不请求resolve或改写配置中的签名', async () => {
   browser()
   vi.mocked(hasCachedRemoteMedia).mockResolvedValue(false)
   vi.mocked(resolveRemoteMedia).mockResolvedValue('blob:renewed')
@@ -114,8 +130,8 @@ it('旧快照 /app/xtab 路径改写为新版地址后续期，不再请求旧�
   const request = vi.fn().mockResolvedValue({ url: fresh, type: 1 })
   expect(officialPreviewId(legacy)).toBe(id)
   await resolveWallpaperPreview({ src: legacy, type: 1 }, false, request, 'account:1')
-  expect(request).toHaveBeenCalledExactlyOnceWith({ action: 'officialResolve', id })
-  expect(resolveRemoteMedia).toHaveBeenCalledWith(fresh, 'account:1')
+  expect(request).not.toHaveBeenCalled()
+  expect(resolveRemoteMedia).toHaveBeenCalledWith(legacy.replace('/app/xtab/', '/xtab/'), 'account:1')
   expect(vi.mocked(resolveRemoteMedia).mock.calls.some(([url]) => String(url).includes('/app/xtab'))).toBe(false)
 })
 

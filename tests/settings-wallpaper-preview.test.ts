@@ -13,13 +13,16 @@ describe('当前壁纸媒体预览', () => {
     expect(previewPoster('/a.jpg', '', 1)).toBe('/a.jpg')
   })
 
-  it('过期官方图片刷新地址且不改写用户快照', async () => {
+  it('过期官方图片沿用配置地址，不单独请求或改写用户快照', async () => {
     const id = 'a'.repeat(32)
     const wall = Object.freeze({ src: `/xtab/wallpapers/official/media/${id}?e=1`, thumb: '', type: 1 })
-    const request = vi.fn().mockResolvedValue({ url: `https://api.ycwlsoft.com/xtab/wallpapers/official/media/${id}?e=9999999999`, type: 1 })
+    const request = vi
+      .fn()
+      .mockResolvedValue({ url: `https://api.ycwlsoft.com/xtab/wallpapers/official/media/${id}?e=9999999999`, type: 1 })
     const media = await resolveWallpaperPreview(wall, false, request)
-    expect(request).toHaveBeenCalledWith({ action: 'officialResolve', id })
+    expect(request).not.toHaveBeenCalled()
     expect(media.thumb).toBe(media.src)
+    expect(media.src).toContain('e=1')
     expect(wall.src).toContain('e=1')
   })
 
