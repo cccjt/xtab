@@ -3,12 +3,12 @@
 // @description 记录备忘、搜索内容、固定到桌面与富文本编辑，登录后同步到账号云端。
 // @category 效率
 // @size 2x2
-// @version 1.2.1
+// @version 1.2.2
 // @author 云创未来
 // @require vue3
 // ==/UserScript==
 
-/* global GM_addStyle, GM_cloudStorage, GM_info, GM_loadLibrary, GM_onDispose, GM_onLayoutChange, GM_onViewChange, GM_openDetail, GM_readFile, GM_setSurfaces, GM_closeDetail, GM_setDetailFullscreen, GM_openPage, Vue, root */
+/* global GM_addStyle, GM_cloudStorage, GM_info, GM_loadLibrary, GM_onDispose, GM_onLayoutChange, GM_onViewChange, GM_openAccount, GM_openDetail, GM_readFile, GM_setSurfaces, GM_closeDetail, GM_setDetailFullscreen, GM_openPage, GM_user, Vue, root */
 
 (() => {
   'use strict';
@@ -19,7 +19,6 @@
   let app;
   const setTimer = (fn, ms) => typeof setTimeout === 'function' ? setTimeout(fn, ms) : 0;
   const clearTimer = id => { if (typeof clearTimeout === 'function') clearTimeout(id); };
-  let removeStorageListener = () => {};
   let removeViewListener = () => {};
   let stopEditorWatch = () => {};
   let removeLayoutListener = () => {};
@@ -33,6 +32,8 @@
   const saving = ref(false);
   const dirty = ref(false);
   const remoteAvailable = ref(false);
+  // 当前 xTab 账号资料，仅用于顶部展示头像与账号；未登录或读取失败时为空。
+  const account = ref(null);
   const sourceMode = ref(false);
   const confirmDelete = ref(null);
   const editor = ref(null);
@@ -120,6 +121,11 @@
   });
   const active = computed(() => notes.value.find(row => row.id === selectedId.value) || null);
   const fixedRows = computed(() => ordered.value.filter(row => row.fixed));
+  // 没有头像时使用账号首字符作为占位头像。
+  const accountInitial = computed(() => {
+    const name = String(account.value?.name || '').trim();
+    return Array.from(name)[0] || '云';
+  });
   // 旧版卡片内容模板由真实网格尺寸决定，标题在高度不足时隐藏。
   const cardContentSize = computed(() => {
     const match = /^([1-9]\d{0,2})x([1-9]\d{0,2})$/i.exec(layout.value.size || '')
@@ -285,6 +291,28 @@
   function openWindow() {
     if (typeof GM_openPage === 'function') { try { GM_openPage('') } catch { /* 忽略独立页打开失败。 */ } }
   }
+  // 读取当前 xTab 登录账号；登录或切换账号后组件会重新运行，读取一次即可。
+  async function loadAccount() {
+    if (typeof GM_user !== 'function') { account.value = null; return; }
+    try {
+      const value = await GM_user();
+      if (disposed) return;
+      const source = value && typeof value === 'object' ? value : null;
+      account.value = source ? {
+        id: String(source.id ?? ''),
+        name: String(source.name || '').trim() || '云创未来用户',
+        avatar: typeof source.avatar === 'string' ? source.avatar : '',
+      } : null;
+    } catch {
+      // 读取失败按未登录展示，不阻断备忘录本体加载。
+      if (!disposed) account.value = null;
+    }
+  }
+  // 点击顶部账号或未同步状态打开登录/账号面板。
+  function openAccount() {
+    if (typeof GM_openAccount !== 'function') return;
+    try { void Promise.resolve(GM_openAccount()).catch(() => {}); } catch { /* 忽略账号面板打开失败。 */ }
+  }
   function focusEditor() { (sourceMode.value ? sourceEditor.value : editor.value)?.focus() }
   function onTitleKeydown(event) {
     if (!event || event.altKey || event.isComposing || event.keyCode === 229) return
@@ -405,6 +433,11 @@
     ['path', { d: 'M11 13l9 -9' }], ['path', { d: 'M15 4h5v5' }],
   ])
   const IconX = createIcon('x', [['path', { d: 'M18 6l-12 12' }], ['path', { d: 'M6 6l12 12' }]])
+  const IconCloudOff = createIcon('cloud-off', [
+    ['path', { d: 'M3 3l18 18' }],
+    ['path', { d: 'M7.5 7.5A5 5 0 0 0 7 17h9.5' }],
+    ['path', { d: 'M10 5.2a5 5 0 0 1 7.6 3.3a4 4 0 0 1 3.1 4.9' }],
+  ])
   const IconNotes = createIcon('notes', [
     ['path', { d: 'M5 5a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2l0 -14' }],
     ['path', { d: 'M9 7l6 0' }], ['path', { d: 'M9 11l6 0' }], ['path', { d: 'M9 15l4 0' }],
@@ -482,8 +515,19 @@
   updateCardMetrics()
   syncDocumentTheme()
 
+  // 顶部账号区域样式内联在脚本中，保证仅更新云端源码时也能生效。
+  const ACCOUNT_STYLE = `
+.notes-account{display:flex;align-items:center;gap:8px;margin-left:auto;margin-right:88px;min-width:0;max-width:220px;height:32px;padding:0 8px;border-radius:16px;color:var(--d-label);font-size:13px;line-height:18px;cursor:pointer;transition:background-color .2s}
+.notes-account:hover{background:rgba(var(--alpha-color),.06)}
+.notes-account.is-guest{color:var(--d-label-2)}
+.notes-account-avatar{display:flex;align-items:center;justify-content:center;flex:0 0 24px;width:24px;height:24px;border-radius:50%;overflow:hidden;object-fit:cover;background:var(--primary-color);color:#fff;font-size:12px;font-weight:600;line-height:24px}
+.notes-account-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.notes-account .notes-account-guest-icon{flex:0 0 auto;color:var(--d-label-2)}
+`;
+
   // 资源以包内文件读取，卡片和详情共享同一应用及同一份状态。
   async function start() {
+    void loadAccount();
     try {
       const [css, editorCss, utilities] = await Promise.all([
         GM_readFile(['assets', 'style.css'].join('/'), { mode: 'text' }),
@@ -492,18 +536,18 @@
         GM_loadLibrary(['assets', 'editor.js'].join('/')),
       ]);
       if (disposed) return;
-      GM_addStyle(css + '\n' + utilities + '\n' + editorCss);
+      GM_addStyle(css + '\n' + utilities + '\n' + editorCss + '\n' + ACCOUNT_STYLE);
       const components = {
         FixedEditor, ElIcon, ElScrollbar, ElInput, ClearIcon, IconPlus, IconTrashX, IconPin, IconPinnedOff, IconMaximize,
-        IconMinimize, IconExternalLink, IconX, IconNotes, IconWarningFilled, IconClose,
+        IconMinimize, IconExternalLink, IconX, IconCloudOff, IconNotes, IconWarningFilled, IconClose,
       }
       const appOptions = {
         components,
         setup: () => ({
           view, notes, ordered, filtered, active, fixedRows, selectedId, search, loading, ready, error, dirty, saving, remoteAvailable,
-          sourceMode, confirmDelete, editor, editorHost, sourceEditor, menu, layout, fullscreen, floatHost, titleValue, formats,
+          account, accountInitial, sourceMode, confirmDelete, editor, editorHost, sourceEditor, menu, layout, fullscreen, floatHost, titleValue, formats,
           cardContentSize, title, formatDate, fromNow, select, addNote, pin, askRemove, removeNote, updateTitle, onTitleInput,
-          updateSource, toggleSource, openDetail, closeDetail, openWindow, openFixed, toggleFullscreen, format, context, keydown,
+          updateSource, toggleSource, openDetail, closeDetail, openWindow, openFixed, openAccount, toggleFullscreen, format, context, keydown,
           focusEditor, onTitleKeydown, persist, load, menuClose: () => { menu.value = null },
         }),
         template: `
@@ -548,6 +592,17 @@
                     <div class="flex size-full items-center justify-center bg-[#ffa403]"><IconNotes :size="22" :stroke-width="2" color="#fff" /></div>
                   </div>
                   <div class="min-w-0"><h1 class="d-label m-0 text-[20px] font-semibold leading-6">备忘录</h1></div>
+                </div>
+                <div class="notes-account" :class="{ 'is-guest': !account }" role="button" tabindex="0" :title="account ? '打开账号面板' : '未登录，点击登录并开启云同步'" @click.stop="openAccount" @keydown.enter.prevent.stop="openAccount" @keydown.space.prevent.stop="openAccount">
+                  <template v-if="account">
+                    <img v-if="account.avatar" class="notes-account-avatar" :src="account.avatar" alt="账号头像" />
+                    <span v-else class="notes-account-avatar" aria-hidden="true">{{ accountInitial }}</span>
+                    <span class="notes-account-name">{{ account.name }}</span>
+                  </template>
+                  <template v-else>
+                    <IconCloudOff class="notes-account-guest-icon" :size="16" :stroke-width="2" />
+                    <span class="notes-account-name">未同步</span>
+                  </template>
                 </div>
               </header>
               <div class="notes-body relative flex min-h-0 flex-1 d-bg-panel">
@@ -644,12 +699,7 @@
         syncDocumentTheme();
         void updateSurfaces();
       });
-      removeStorageListener = storage.onChange(event => {
-        if (event.remote && (event.key === storageKey || event.key == null)) {
-          if (dirty.value || saving.value) remoteAvailable.value = true;
-          else void load().then(renderEditor);
-        }
-      });
+      // 云端正文只在打开时读取一次；本机编辑仍立即写回云端，其他设备下次打开时获取。
       await load();
       syncTitleField();
       await renderEditor();
@@ -659,7 +709,7 @@
     }
   }
   GM_onDispose(() => {
-    disposed = true; loadGeneration++; clearTimer(autoTitleTimer); stopEditorWatch(); removeStorageListener();
+    disposed = true; loadGeneration++; clearTimer(autoTitleTimer); stopEditorWatch();
     removeViewListener(); removeLayoutListener(); editor.value?.destroy(); floatObserver?.disconnect(); app?.unmount();
   });
   void start();

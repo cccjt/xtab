@@ -1,5 +1,6 @@
 ﻿import {_ as h,h as getCurrentInstance,s as ref,f as mounted,v as unmounted} from './vendor-vue-QiEyXJYV.js';
 import ResetSettings from './reset-DJCmQX6A.js';
+import {aiPromptTarget,copyAiPromptText} from './ai-prompt.js';
 
 // 同一分类集中管理账号、AI 连接、备份和重置，复用已有宿主操作及重置确认流程。
 export default {
@@ -16,14 +17,16 @@ export default {
   const port=()=>aiSettings.value?.port||17333;
   const browsers=()=>Array.isArray(aiState.value?.browsers)?aiState.value.browsers:[];
   const browserLabel=()=>{const browser=aiState.value?.browser;return browser?(String(browser.label||'')+(browser.version?' '+browser.version:'')):''};
+  // 原生参考页与当前桌面同样显示客户端自报身份，缺少模型时不猜测。
+  const clientLabel=()=>{const clients=aiState.value?.clients||[];return clients.length?clients.map(client=>client.name+' / '+(client.model||'模型未上报')).join('；'):'客户端未上报'};
   const connectedFor=()=>{const started=aiState.value?.sessionStartedAt;if(!started)return '';const seconds=Math.max(0,Math.floor((Date.now()-started)/1000));if(seconds<60)return seconds+' 秒';const minutes=Math.floor(seconds/60);return minutes<60?minutes+' 分钟':Math.floor(minutes/60)+' 小时 '+(minutes%60)+' 分钟'};
   const statusTone=()=>{const status=aiState.value?.status;if(status==='active')return 'is-active';if(status==='connected')return 'is-online';if(status==='pairing')return 'is-pairing';if(status==='error')return 'is-error';return 'is-waiting'};
   const statusText=()=>{
    if(!enabled())return 'AI 连接已关闭';
    if(aiState.value?.status==='pairing')return 'AI 待配对';
    if(aiState.value?.status==='waiting'&&aiState.value?.bridge&&!paired())return 'AI 待配对';
-   if(aiState.value?.status==='active')return 'AI 正在操作 · '+browserLabel();
-   if(aiState.value?.status==='connected')return 'AI 已连接 · '+browserLabel();
+   if(aiState.value?.status==='active')return 'AI 正在操作 · '+clientLabel()+' · '+browserLabel();
+   if(aiState.value?.status==='connected')return 'AI 已连接 · '+clientLabel()+' · '+browserLabel();
    if(aiState.value?.status==='error')return 'AI 连接异常';
    return '等待 AI 桥接';
   };
@@ -73,12 +76,14 @@ export default {
    portEditing.value=false;
    await callAi('aiBridge.update',{patch:{port:value}});
   }
+  // 每次复制都从当前宿主读取识别码，不从其他在线浏览器推断。
   async function copyPrompt(){
+   copied.value=false;
    try{
-    if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(installPrompt());
-    else{const area=document.createElement('textarea');area.value=installPrompt();document.body.appendChild(area);area.select();document.execCommand('copy');area.remove();}
+    const data=await service('aiBridge.get'),target=aiPromptTarget(data);applyAiState(data);
+    await copyAiPromptText(installPrompt()+'\n'+target);error.value='';
     copied.value=true;setTimeout(()=>{copied.value=false;},1800);
-   }catch{error.value='复制失败，请手动复制安装页链接';}
+   }catch(reason){error.value=reason?.message||'复制失败，请刷新后重试';}
   }
   function openInstallPage(){window.open('https://xtab.ycwlsoft.com/dev/xtab-ai.html','_blank','noopener,noreferrer');}
   // 宿主将可信账号表单挂入设置页，凭据不通过桌面消息通道传递。

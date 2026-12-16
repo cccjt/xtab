@@ -21,6 +21,14 @@ export interface ManifestState {
   retryAt?: number
   failures?: number
 }
+/** init 下发的已发布组件版本与包摘要；客户端只据此比对本地缓存。 */
+export interface ComponentManifestEntry {
+  id: string
+  version: string
+  sha256: string
+  hasPackage: boolean
+  openSource: boolean
+}
 interface Dependencies {
   read(): Promise<ManifestState | undefined>
   write(state: ManifestState): Promise<void>
@@ -31,6 +39,33 @@ interface Dependencies {
 }
 export const INIT_WINDOW = 5 * 60 * 1000
 const VERSION = /^[a-f0-9]{64}$/
+const COMPONENT_ID = /^[A-Za-z0-9_-]{1,100}$/
+const COMPONENT_VERSION = /^\d{1,3}(?:\.\d{1,3}){0,2}$/
+/** init 组件清单只接受公开元数据；单条无效就丢弃，不阻断首屏和本地组件。 */
+export function normalizeInitComponents(value: unknown): ComponentManifestEntry[] | undefined {
+  if (!Array.isArray(value) || value.length > 2000) return undefined
+  const out: ComponentManifestEntry[] = []
+  const seen = new Set<string>()
+  for (const raw of value) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+    const row = raw as Record<string, unknown>
+    const id = typeof row.id === 'string' ? row.id.trim() : ''
+    if (!COMPONENT_ID.test(id) || seen.has(id)) continue
+    const version = typeof row.version === 'string' ? row.version.trim() : ''
+    if (version && !COMPONENT_VERSION.test(version)) continue
+    const sha256 = typeof row.sha256 === 'string' ? row.sha256.trim().toLowerCase() : ''
+    if (sha256 && !VERSION.test(sha256)) continue
+    seen.add(id)
+    out.push({
+      id,
+      version,
+      sha256,
+      hasPackage: row.hasPackage === true || !!sha256,
+      openSource: row.openSource !== false,
+    })
+  }
+  return out
+}
 const TYPES: Record<string, string> = {
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
@@ -186,15 +221,17 @@ export function createManifestManager(deps: Dependencies) {
 export interface InitState {
   mediaVersion?: string
   wallpaperVersion?: string
+  /** 已发布组件的版本与包摘要；旧后端缺失时保留上次确认的清单。 */
+  components?: ComponentManifestEntry[]
   nextAt: number
 }
 interface InitDependencies {
   read(): Promise<InitState | undefined>
   write(value: InitState): Promise<void>
-  request(): Promise<{ mediaVersion: string; wallpaperVersion?: string }>
+  request(): Promise<{ mediaVersion: string; wallpaperVersion?: string; components?: unknown }>
   now(): number
   lock<T>(name: string, operation: () => Promise<T>): Promise<T>
-  notify(version: string, wallpaperVersion?: string): Promise<unknown>
+  notify(version: string, wallpaperVersion?: string, components?: ComponentManifestEntry[]): Promise<unknown>
 }
 /** 常规新标签初始化合并短时间请求，缓存空版本也有效；无后台轮询或独立版本探测。 */
 export function createClientInit(deps: InitDependencies) {
@@ -216,9 +253,11 @@ export function createClientInit(deps: InitDependencies) {
             (result.wallpaperVersion && !VERSION.test(result.wallpaperVersion))
           )
             throw Error('初始化版本无效')
+          const components = normalizeInitComponents(result.components)
           state = {
             mediaVersion: result.mediaVersion,
             wallpaperVersion: result.wallpaperVersion || state?.wallpaperVersion,
+            components: components ?? state?.components,
             nextAt: now + INIT_WINDOW,
           }
           await deps.write(state)
@@ -226,7 +265,10 @@ export function createClientInit(deps: InitDependencies) {
           /* 断网或旧后端不支持 init 时使用上次通知，不影响首屏与本地登录。 */
         }
       }
-      if (state?.mediaVersion || state?.wallpaperVersion) await deps.notify(state.mediaVersion || '', state.wallpaperVersion)
+      if (state?.components?.length)
+        await deps.notify(state.mediaVersion || '', state.wallpaperVersion, state.components)
+      else if (state?.mediaVersion || state?.wallpaperVersion)
+        await deps.notify(state.mediaVersion || '', state.wallpaperVersion)
     })
 }
 
@@ -270,7 +312,14 @@ export function currentMediaVersion(): string {
 const initialize = createClientInit({
   read: () => readStore<InitState>('clientInitV1'),
   write: (value) => writeStore('clientInitV1', value),
-  request: () => api<{ mediaVersion: string; wallpaperVersion?: string }>('/xtab/init', undefined, undefined, undefined, { timeout: 8000 }),
+  request: () =>
+    api<{ mediaVersion: string; wallpaperVersion?: string; components?: unknown }>(
+      '/xtab/init',
+      undefined,
+      undefined,
+      undefined,
+      { timeout: 8000 },
+    ),
   now: Date.now,
   lock: mediaLock,
   notify: async (version, wallpaper) => {

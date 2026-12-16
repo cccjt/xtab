@@ -103,6 +103,13 @@
   backdrop-filter: blur(6px);
   font-size: 12px;
   line-height: 1.2;
+  max-width: min(580px, calc(100vw - 36px));
+}
+/* 多客户端或较长模型名称在状态条省略，悬浮详情和设置页保留完整内容。 */
+.ai-bridge-pill > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .ai-bridge-indicator .ai-bridge-pill:hover {
   background: #253246f2;
@@ -157,6 +164,7 @@
 .ai-bridge-tip span {
   display: block;
   color: #aebcd0;
+  overflow-wrap: anywhere;
 }
 .ai-bridge-tip .is-error {
   color: #fca5a5;

@@ -16,7 +16,6 @@
   let app;
   let timer;
   let unwatchView;
-  let unwatchStorage;
   let unwatchLayout;
   let resetTimer;
   GM_onDispose(() => {
@@ -25,7 +24,6 @@
     clearTimeout(resetTimer);
     unwatchLayout?.();
     unwatchView?.();
-    unwatchStorage?.();
     app?.unmount();
   });
   root.textContent = '正在加载日历…';
@@ -325,7 +323,7 @@
     }
     view.value = value;
   });
-  unwatchStorage = GM_cloudStorage.onChange(event => { if (event.remote && (!event.key || event.key === 'weekBegin1')) void readWeekStart(); });
+  // 云端设置只在打开时读取一次；本机修改仍立即写回云端，其他设备下次打开时获取。
   void readWeekStart();
   // 跨午夜时更新当前日，用户正在浏览的历史日期保持不变。
   timer = setInterval(() => {

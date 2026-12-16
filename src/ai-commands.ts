@@ -1,4 +1,5 @@
 import type { AiBrowserInfo } from './ai-protocol'
+import { WIDGET_RUNTIME_COMMANDS, validateWidgetRuntimeCommand, type WidgetRuntimePort } from './widget-runtime-protocol'
 import { AI_BROWSER_COMMANDS, type AiBrowserTools } from './ai-browser'
 import type { AiDesktopItem, AiDesktopSnapshot } from './ai-desktop'
 import {
@@ -36,6 +37,7 @@ export interface AiCommandDeps {
   plugin: AiPluginPort
   screenshot?: (params: { itemId?: string; groupId?: string }) => Promise<unknown>
   browserTools?: AiBrowserTools
+  widgetRuntime?: WidgetRuntimePort
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -149,6 +151,21 @@ function scriptPluginPayload(meta: ReturnType<typeof readScriptMeta>, source: st
 
 /** 所有 AI 命令的唯一入口；返回 JSON 可序列化结果。 */
 export async function handleAiCommand(deps: AiCommandDeps, method: string, params: Record<string, unknown> = {}): Promise<any> {
+  if ((WIDGET_RUNTIME_COMMANDS as readonly string[]).includes(method)) {
+    validateWidgetRuntimeCommand(method, params, deps.mode)
+    if (!deps.widgetRuntime) throw Error('组件运行接口不可用，请更新 xTab 并打开桌面页面')
+    return deps.widgetRuntime(method, params)
+  }
+  // 能力发现同时列出语义化组件命令；网页版也可控制自身页面的组件。
+  if (method === 'browser.capabilities') {
+    const capabilities = deps.browserTools
+      ? await deps.browserTools.execute(method, params)
+      : { mode: deps.mode, debugger: false, methods: [], events: [], commands: [] }
+    return {
+      ...capabilities,
+      commands: [...new Set([...(capabilities.commands || []), ...(deps.widgetRuntime ? WIDGET_RUNTIME_COMMANDS : [])])],
+    }
+  }
   if ((AI_BROWSER_COMMANDS as readonly string[]).includes(method)) {
     if (!deps.browserTools) {
       if (method === 'browser.capabilities') return { mode: deps.mode, debugger: false, methods: [], events: [], commands: [] }
@@ -491,6 +508,7 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
 
 export const AI_COMMANDS = new Set([
   ...AI_BROWSER_COMMANDS,
+  ...WIDGET_RUNTIME_COMMANDS,
   'status',
   'desktop.list',
   'desktop.groups',

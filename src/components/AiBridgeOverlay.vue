@@ -87,6 +87,7 @@ function openSettingsPage() {
     </button>
     <div class="ai-bridge-tip" role="tooltip">
       <strong>{{ browserText || '当前浏览器' }}</strong>
+      <span v-for="client in state?.clients || []" :key="client.id">{{ client.name }} / {{ client.model || '模型未上报' }}</span>
       <span>端口 {{ port }}{{ connectedFor ? ' · 已连接 ' + connectedFor : '' }}</span>
       <span v-if="state?.lastActivity">最近活动 {{ new Date(state.lastActivity).toLocaleTimeString() }}</span>
       <span v-if="error" class="is-error">{{ error }}</span>

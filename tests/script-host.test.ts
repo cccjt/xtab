@@ -231,7 +231,7 @@ it('已成功写入不因后续通知快照读取失败而拒绝，并发送自�
   expect(host.onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'snapshot offline' }))
 })
 
-it('本地与未登录云存储各收到一次自身通知，其他实例只收到远端通知', async () => {
+it('本地存储继续通知其他实例，云端存储不再接收轮询通知', async () => {
   const s = setup(),
     owner = s.host(),
     other = s.host()
@@ -245,15 +245,13 @@ it('本地与未登录云存储各收到一次自身通知，其他实例只收�
   await other.api.check()
   expect(owner.events().map((message) => [message.kind, message.event])).toEqual([
     ['local', { key: 'city', remote: false }],
-    ['cloud', { key: 'city', remote: false }],
   ])
   expect(other.events().map((message) => [message.kind, message.event])).toEqual([
     ['local', { key: 'city', remote: true }],
-    ['cloud', { key: 'city', remote: true }],
   ])
 })
 
-it('账号切换发送整批刷新，旧账号写入回执不会发成新账号自身变更', async () => {
+it('云端写入只通知本页自身，不再轮询账号目标变化', async () => {
   const s = setup(),
     host = s.host()
   s.target('cloud:alice')
@@ -262,12 +260,12 @@ it('账号切换发送整批刷新，旧账号写入回执不会发成新账号�
   await host.storage('cloud', 'set', { key: 'city', value: '杭州' })
   expect(s.values['cloud:alice'].city).toBe('杭州')
   expect(s.values['cloud:bob']).toEqual({})
-  expect(host.events()).toEqual([{ type: 'xtab-script:storageChange', kind: 'cloud', event: { key: null, remote: true } }])
+  expect(host.events()).toEqual([{ type: 'xtab-script:storageChange', kind: 'cloud', event: { key: 'city', remote: false } }])
   await host.api.check()
   expect(host.events()).toHaveLength(1)
 })
 
-it('断线恢复与联网事件通知云存储整批刷新，即使数据值没变', async () => {
+it('云端存储不再轮询，断线恢复与联网事件不产生数据通知', async () => {
   const s = setup(),
     host = s.host()
   s.target('cloud:alice')
@@ -276,13 +274,10 @@ it('断线恢复与联网事件通知云存储整批刷新，即使数据值没�
   await host.api.check()
   s.offline(false)
   await host.api.check()
-  expect(host.events().map((message) => message.event)).toEqual([{ key: null, remote: true }])
+  expect(host.events()).toEqual([])
   s.window.dispatchEvent(new Event('online'))
   await settle()
-  expect(host.events().map((message) => message.event)).toEqual([
-    { key: null, remote: true },
-    { key: null, remote: true },
-  ])
+  expect(host.events()).toEqual([])
 })
 
 it('取消监听期间迟到的注册快照不得重新绑定监听', async () => {
@@ -415,7 +410,7 @@ it('初始化期间已提交的写入固定原账号，停用后的新写入不�
   expect(s.values['cloud:bob']).toEqual({})
 })
 
-it('首次监听快照失败后保留订阅意图，恢复读取时发送整批刷新', async () => {
+it('云端监听首次读取失败后不再轮询重试', async () => {
   const s = setup(),
     host = s.host()
   s.target('cloud:alice')
@@ -425,16 +420,13 @@ it('首次监听快照失败后保留订阅意图，恢复读取时发送整批�
   s.offline(false)
   s.values['cloud:alice'].city = '杭州'
   await host.api.check()
-  expect(host.events().map((message) => message.event)).toEqual([{ key: null, remote: true }])
+  expect(host.events()).toEqual([])
   s.values['cloud:alice'].city = '北京'
   await host.api.check()
-  expect(host.events().map((message) => message.event)).toEqual([
-    { key: null, remote: true },
-    { key: 'city', remote: true },
-  ])
+  expect(host.events()).toEqual([])
 })
 
-it('云写回执到达后无法确认当前账号时不转发旧账号的自身通知', async () => {
+it('云端写入回执成功后只通知本页自身，不再探测账号快照', async () => {
   const s = setup(),
     host = s.host()
   s.target('cloud:alice')
@@ -443,10 +435,9 @@ it('云写回执到达后无法确认当前账号时不转发旧账号的自身�
   s.switchAfterWrite('cloud:bob')
   await host.storage('cloud', 'set', { key: 'city', value: '杭州' })
   expect(s.values['cloud:alice'].city).toBe('杭州')
-  expect(host.events()).toEqual([])
-  s.offline(false)
+  expect(host.events()).toEqual([{ type: 'xtab-script:storageChange', kind: 'cloud', event: { key: 'city', remote: false } }])
   await host.api.check()
-  expect(host.events().map((message) => message.event)).toEqual([{ key: null, remote: true }])
+  expect(host.events()).toHaveLength(1)
 })
 
 it('前次写入通知等待期间发起的第二次写入立即绑定调用时账号', async () => {

@@ -217,7 +217,7 @@ describe('天气/日历自动迁移为云端官方插件', () => {
     const seeded = { version: 1, notes: [{ id: 'keep', title: '待办', content: '买牛奶', fixed: true, ct: 100, ut: 200 }] }
     expect(item.config).toMatchObject({
       pluginId: OFFICIAL_CLOUD_PLUGIN_IDS.notes,
-      pluginVersion: '1.2.1',
+      pluginVersion: '1.2.2',
       pluginOpenSource: true,
       pluginPackage: true,
       scriptUid: OFFICIAL_CLOUD_PLUGIN_IDS.notes,
@@ -277,7 +277,7 @@ describe('天气/日历自动迁移为云端官方插件', () => {
     expect(news.name).toBe('我的新闻')
     expect(notes.config).toMatchObject({
       pluginId: OFFICIAL_CLOUD_PLUGIN_IDS.notes,
-      pluginVersion: '1.2.1',
+      pluginVersion: '1.2.2',
       scriptStorage: storage,
     })
     // 没有历史存储的脚本实例补入桌面便签正文，并写入该实例的云端存储。

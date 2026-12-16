@@ -259,7 +259,7 @@ function refreshLegacyCalendar(item: Record<string, Json>): boolean {
 }
 
 /** 官方备忘录插件随扩展交付的源码版本，用于升级旧安装实例。 */
-const NOTES_PLUGIN_VERSION = /^\/\/\s*@version\s+(\S+)/m.exec(notesSource)?.[1] ?? '1.2.1'
+const NOTES_PLUGIN_VERSION = /^\/\/\s*@version\s+(\S+)/m.exec(notesSource)?.[1] ?? '1.2.2'
 
 /**
  * 判断是否为需要升级的旧版官方备忘录源码。

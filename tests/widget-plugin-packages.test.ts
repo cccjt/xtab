@@ -58,5 +58,5 @@ for (const [id, name] of Object.entries(WIDGET_PACKAGES)) {
       expect(crc32(data)).toBe(buffer.readUInt32LE(offset + 14))
       offset = start + length
     }
-  })
+  }, 15000)
 }

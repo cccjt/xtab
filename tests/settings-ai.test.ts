@@ -47,7 +47,7 @@ async function mount(options: { settings?: Record<string, any>; state?: Record<s
     },
   })
   const settings = { enabled: true, paired: false, showIndicator: true, port: 17333, ...options.settings }
-  const state = { status: 'waiting', browsers: [], ...options.state }
+  const state = { status: 'waiting', browser: { id: 'local-xtab' }, browsers: [], ...options.state }
   const service = vi.fn(async (name: string, params: any = {}) => {
     if (name === 'aiBridge.update') return { settings: { ...settings, ...params.patch }, state }
     return { settings, state }
@@ -123,4 +123,75 @@ it('已配对时显示断开并撤销配对，并列出已连接的浏览器', a
   expect(view.nodes().some((el) => el.text.includes('扩展 · WebSocket'))).toBe(true)
   await view.byText('断开并撤销配对')!.props.onClick()
   expect(view.service).toHaveBeenLastCalledWith('aiBridge.unpair', {})
+})
+
+it.each(['chrome-profile-a', 'chrome-profile-b'])('每次复制都绑定本机识别码 %s，不选择在线列表第一项', async (id) => {
+  const view = await mount({ settings: { enabled: false }, state: { browser: { id }, browsers: [{ id: 'another-browser' }] } })
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', { clipboard: { writeText } })
+  const copy = view.byAria('复制 AI 安装提示词')!
+  view.service.mockClear()
+  await copy.props.onClick()
+  await copy.props.onClick()
+  expect(view.service.mock.calls.filter(([name]) => name === 'aiBridge.get')).toHaveLength(2)
+  expect(writeText).toHaveBeenCalledTimes(2)
+  const prompt = writeText.mock.calls[0][0]
+  expect(prompt).toContain(`当前 xTab 识别码（browserId）：${id}`)
+  expect(prompt).toContain('带上该 browserId')
+  expect(prompt).toContain('不得改用其他浏览器')
+  // 详细命令约定留在安装页，界面只保留基本提示词。
+  for (const detail of ['widget.detail.open', 'browser.capabilities', 'POST /client']) expect(prompt).not.toContain(detail)
+  expect(prompt).not.toContain('another-browser')
+  expect(writeText.mock.calls[1][0]).toBe(prompt)
+})
+
+it('缺少本机识别码时不复制，不能用在线列表补猜', async () => {
+  const view = await mount({ state: { browser: { id: '' }, browsers: [{ id: 'someone-else' }] } })
+  const writeText = vi.fn()
+  vi.stubGlobal('navigator', { clipboard: { writeText } })
+  await view.byAria('复制 AI 安装提示词')!.props.onClick()
+  await nextTick()
+  expect(writeText).not.toHaveBeenCalled()
+  expect(view.nodes().some((el) => el.text.includes('识别码'))).toBe(true)
+  expect(view.byAria('已复制')).toBeUndefined()
+})
+
+it('复制前状态读取失败时不沿用缓存身份或报告复制成功', async () => {
+  const view = await mount()
+  view.service.mockRejectedValueOnce(Error('后台不可用'))
+  const writeText = vi.fn()
+  vi.stubGlobal('navigator', { clipboard: { writeText } })
+  await view.byAria('复制 AI 安装提示词')!.props.onClick()
+  await nextTick()
+  expect(writeText).not.toHaveBeenCalled()
+  expect(view.byAria('已复制')).toBeUndefined()
+})
+
+it('旧版剪贴板也复制完整识别码，复制失败不显示成功', async () => {
+  const view = await mount()
+  const area = { value: '', style: {}, setAttribute() {}, select: vi.fn(), remove: vi.fn() }
+  const execCommand = vi.fn().mockReturnValueOnce(true).mockReturnValueOnce(false)
+  vi.stubGlobal('navigator', {})
+  vi.stubGlobal('document', { createElement: () => area, body: { appendChild() {} }, execCommand })
+  const copy = view.byAria('复制 AI 安装提示词')!
+  await copy.props.onClick()
+  expect(area.value).toContain('当前 xTab 识别码（browserId）：local-xtab')
+  await copy.props.onClick()
+  await nextTick()
+  expect(view.byAria('已复制')).toBeUndefined()
+  expect(area.remove).toHaveBeenCalledTimes(2)
+})
+
+it('已连接时展示客户端和模型，支持多个会话及未上报模型', async () => {
+  const view = await mount({
+    state: {
+      status: 'connected',
+      clients: [
+        { id: 'chat-a', name: 'Codex', model: 'model-a' },
+        { id: 'chat-b', name: 'Cursor', model: '' },
+      ],
+    },
+  })
+  expect(view.nodes().some((el) => el.text.includes('Codex / model-a'))).toBe(true)
+  expect(view.nodes().some((el) => el.text.includes('Cursor / 模型未上报'))).toBe(true)
 })

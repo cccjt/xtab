@@ -1,9 +1,9 @@
 import { referencePath } from '../tools/reference-path.mjs'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import { effectScope, reactive, ref as vueRef, watch as vueWatch, nextTick } from 'vue'
-import { jsonValue } from '../native/script-model.js'
+import { jsonValue, scriptMessage as realScriptMessage, scriptMetadata as realScriptMetadata, scriptSource as realScriptSource } from '../native/script-model.js'
 import { notesClipPath } from '../native/notes-surfaces.js'
 import {
   cardMenuItems,
@@ -15,12 +15,65 @@ import {
 } from '../native/script-card-menu.js'
 
 // 执行宿主真实生命周期，保留跨窗口清理回执的异步边界。
+it('关闭详情等待保存回执，拒绝错误来源及旧回执，失败保留窗口并可重试', async () => {
+  const w = widget()
+  await w.frame.attrs.onLoad()
+  await w.exposed.changeView('detail')
+  const frame = w.detail().children[1].children.find((node: any) => node?.tag === 'iframe')
+  const messages: any[] = []
+  const source = { postMessage: (data: any) => messages.push(data) }
+  frame.attrs.ref.value = { contentWindow: source }
+  await frame.attrs.onLoad()
+  const run = messages[0].run
+  const send = (type: string, value: any, from: any = source) => w.listeners.get('message')!({ source: from, data: { run, type: 'xtab-script:' + type, value } })
+  send('detailCloseGuard', { enabled: true })
+  const closing = w.exposed.changeView('card')
+  const duplicate = w.exposed.changeView('card')
+  const token = messages.find(m => m.type === 'xtab-script:beforeDetailClose').token
+  expect(messages.filter(m => m.type === 'xtab-script:beforeDetailClose')).toHaveLength(1)
+  expect(w.hosts[1].stopped).toBe(false)
+  send('detailCloseResult', { token }, { postMessage() {} })
+  send('detailCloseResult', { token: 'stale' })
+  expect(w.detailElement.open).toBe(true)
+  const rejected = Promise.all([expect(closing).rejects.toThrow('保存失败'), expect(duplicate).rejects.toThrow('保存失败')])
+  send('detailCloseResult', { token, error: '保存失败' })
+  await rejected
+  expect(w.detailElement.open).toBe(true)
+  const retry = w.exposed.changeView('card')
+  send('detailCloseResult', { token: messages.filter(m => m.type === 'xtab-script:beforeDetailClose').at(-1).token })
+  await retry
+  expect(w.hosts[1].stopped).toBe(true)
+  expect(w.detailElement.open).toBe(false)
+})
+
+it('关闭前保存超时保留窗口，不无限等待', async () => {
+  vi.useFakeTimers()
+  try {
+    const w = widget()
+    await w.frame.attrs.onLoad()
+    await w.exposed.changeView('detail')
+    const frame = w.detail().children[1].children.find((node: any) => node?.tag === 'iframe')
+    const messages: any[] = []
+    const source = { postMessage: (data: any) => messages.push(data) }
+    frame.attrs.ref.value = { contentWindow: source }
+    await frame.attrs.onLoad()
+    w.listeners.get('message')!({ source, data: { run: messages[0].run, type: 'xtab-script:detailCloseGuard', value: { enabled: true } } })
+    const closing = expect(w.exposed.changeView('card')).rejects.toThrow(/超时/)
+    await vi.advanceTimersByTimeAsync(15000)
+    await closing
+    expect(w.detailElement.open).toBe(true)
+    expect(w.hosts[1].stopped).toBe(false)
+  } finally { vi.useRealTimers() }
+})
+
 function widget(
   options: {
     reactive?: boolean
     resolveSource?: (key: string, source: string) => Promise<any>
     preview?: boolean
     config?: Record<string, any>
+    /** 使用真实的头部解析，验证无源码预览必须由运行包接管。 */
+    realMetadata?: boolean
   } = {},
 ) {
   const messages: any[] = [],
@@ -73,13 +126,15 @@ function widget(
     BUILTINS: [],
     LEGACY_BUILTINS: [],
     WidgetMoveHandle: {},
-    scriptSource: (v: any) => v,
-    scriptMetadata: (value: string) => ({ name: '测试', version: /@version\s+(\S+)/.exec(value)?.[1] || '' }),
+    scriptSource: options.realMetadata ? realScriptSource : (v: any) => v,
+    scriptMetadata: options.realMetadata
+      ? realScriptMetadata
+      : (value: string) => ({ name: '测试', version: /@version\s+(\S+)/.exec(value)?.[1] || '' }),
     scriptPageCapable: () => false,
     registerDesktopCard: () => () => {},
     pageUrl: () => 'plugin.html',
     ...(options.resolveSource ? { resolvePluginSource: options.resolveSource } : {}),
-    scriptMessage: (event: any, target: any, run: string) => event.source === target && event.data.run === run,
+    scriptMessage: (event: any, target: any, run: string) => realScriptMessage({ origin: 'null', ...event }, target, run),
     createScriptHost: (options: any) => {
       const host = {
         options,
@@ -167,6 +222,160 @@ function widget(
       }),
   }
 }
+it('详情首帧全屏，局部更新和重复打开保持外观，重新打开恢复默认', async () => {
+  const w = widget()
+  await w.frame.attrs.onLoad()
+  await w.exposed.changeView('detail', { options: { fullscreen: true, header: false, width: 1100, height: 720 } })
+  expect(w.detail().attrs.class).toContain('is-fullscreen')
+  expect(w.detail().children[0].attrs.style.display).toBe('none')
+  const revision = w.detail().children[1].children[0].attrs.key
+  await w.exposed.updateDetail({ fullscreen: false, width: 900 })
+  expect(w.detail().attrs.class).not.toContain('is-fullscreen')
+  expect(w.detail().attrs.style['--script-detail-width']).toBe('900px')
+  expect(w.detail().attrs.style['--script-detail-height']).toBe('720px')
+  expect(w.detail().children[0].attrs.style.display).toBe('none')
+  await w.exposed.changeView('detail', { options: {} })
+  expect(w.detail().children[1].children[0].attrs.key).toBe(revision)
+  expect(w.detail().children[0].attrs.style.display).toBe('none')
+  await expect(w.exposed.updateDetail({ width: 800, header: 'false' })).rejects.toThrow('header')
+  expect(w.detail().attrs.style['--script-detail-width']).toBe('900px')
+  await w.exposed.changeView('card')
+  await expect(w.exposed.updateDetail({ fullscreen: true })).rejects.toThrow('未打开')
+  await w.exposed.changeView('detail')
+  expect(w.detail().attrs.class).not.toContain('is-fullscreen')
+  expect(w.detail().children[0].attrs.style.display).toBe('flex')
+  await w.exposed.changeView('card')
+})
+
+it('百分比详情尺寸、拖拽和键盘调整保持响应式与实例，关闭或禁用后释放捕获', async () => {
+  const w = widget()
+  await w.frame.attrs.onLoad()
+  await w.exposed.changeView('detail', { options: { width: '80%', height: '75%', resizable: true } })
+  expect(w.detail().attrs.style['--script-detail-width']).toBe('80vw')
+  expect(w.detail().attrs.style['--script-detail-height']).toBe('75dvh')
+  const key = w.detail().children[1].children[0].attrs.key
+  const handle = () => w.detail().children.find((node: any) => node?.attrs?.class === 'xtab-script-detail-resize')
+  let captured = false
+  const target = {
+    setPointerCapture: () => {
+      captured = true
+    },
+    releasePointerCapture: () => {
+      captured = false
+    },
+  }
+  const event = (x: number, y: number) => ({
+    button: 0,
+    pointerId: 7,
+    clientX: x,
+    clientY: y,
+    currentTarget: target,
+    preventDefault() {},
+    stopPropagation() {},
+  })
+  w.detailElement.getBoundingClientRect = () => ({ left: 120, top: 100, width: 960, height: 600, right: 1080, bottom: 700 })
+  handle().attrs.onPointerdown(event(1080, 700))
+  expect(captured).toBe(true)
+  handle().attrs.onPointermove(event(1110, 720))
+  expect(w.exposed.status().detail.options).toMatchObject({ width: '85%', height: '80%', resizable: true })
+  handle().attrs.onPointermove(event(9999, 9999))
+  const options = w.exposed.status().detail.options
+  expect(parseFloat(options.width)).toBeLessThanOrEqual((1160 / 1200) * 100)
+  expect(parseFloat(options.height)).toBeLessThanOrEqual(95)
+  expect(w.detail().children[1].children[0].attrs.key).toBe(key)
+  await w.exposed.updateDetail({ resizable: false })
+  expect(captured).toBe(false)
+  expect(handle()).toBeFalsy()
+  await w.exposed.updateDetail({ resizable: true, width: 600, height: 400 })
+  w.detailElement.getBoundingClientRect = () => ({ left: 300, top: 200, width: 600, height: 400, right: 900, bottom: 600 })
+  handle().attrs.onKeydown({ key: 'ArrowRight', shiftKey: false, preventDefault() {}, stopPropagation() {} })
+  expect(w.exposed.status().detail.options.width).toBe(610)
+  await w.exposed.updateDetail({ fullscreen: true })
+  expect(handle()).toBeFalsy()
+  await w.exposed.updateDetail({ fullscreen: false })
+  handle().attrs.onPointerdown(event(900, 600))
+  await w.exposed.changeView('card')
+  expect(captured).toBe(false)
+  await w.exposed.changeView('detail')
+  expect(w.exposed.status().detail.options).toEqual({})
+  expect(handle()).toBeFalsy()
+  await w.exposed.changeView('card')
+})
+
+it('百分比参数校验原子拒绝非法尺寸，100%有效，圆角不接受百分比', async () => {
+  const w = widget()
+  await w.frame.attrs.onLoad()
+  await w.exposed.changeView('detail', { options: { width: '100%', height: '88.5%' } })
+  for (const bad of ['0%', '-1%', '101%', 'calc(100% - 1px)', '80px', 'NaN%', 'Infinity%', '']) {
+    await expect(w.exposed.updateDetail({ width: '50%', height: bad })).rejects.toThrow()
+    expect(w.exposed.status().detail.options.width).toBe('100%')
+  }
+  await expect(w.exposed.updateDetail({ radius: '20%' })).rejects.toThrow()
+  await expect(w.exposed.updateDetail({ resizable: 'true' })).rejects.toThrow()
+  await w.exposed.changeView('card')
+})
+
+it('拖拽中旧全屏接口和小屏自动全屏立即释放捕获并恢复内容命中', async () => {
+  const w = widget()
+  await w.frame.attrs.onLoad()
+  await w.exposed.changeView('detail', { options: { resizable: true } })
+  let captured = false
+  const start = () => {
+    const handle = w.detail().children.find((node: any) => node?.attrs?.class === 'xtab-script-detail-resize')
+    handle.attrs.onPointerdown({
+      button: 0,
+      pointerId: 1,
+      clientX: 600,
+      clientY: 400,
+      preventDefault() {},
+      stopPropagation() {},
+      currentTarget: {
+        setPointerCapture() {
+          captured = true
+        },
+        releasePointerCapture() {
+          captured = false
+        },
+      },
+    })
+    expect(w.exposed.status().detail.resizing).toBe(true)
+  }
+  start()
+  await w.exposed.changeView('detail', { fullscreen: true })
+  expect(captured).toBe(false)
+  expect(w.exposed.status().detail.resizing).toBe(false)
+  await w.exposed.changeView('detail', { fullscreen: false })
+  start()
+  w.window.innerWidth = 700
+  w.listeners.get('resize')?.()
+  expect(captured).toBe(false)
+  expect(w.exposed.status().detail.resizing).toBe(false)
+  expect(w.detail().attrs.class).not.toContain('is-resizing')
+  await w.exposed.changeView('card')
+})
+
+it('详情状态区分打开、脚本就绪和错误，不把加载提示消失当成就绪', async () => {
+  const w = widget()
+  await w.frame.attrs.onLoad()
+  expect(w.exposed.status().ready).toBe(false)
+  w.receive('xtab-script:ready', undefined)
+  expect(w.exposed.status().ready).toBe(true)
+  await w.exposed.changeView('detail', { options: { fullscreen: true, header: false } })
+  expect(w.exposed.status().detail).toMatchObject({ open: true, ready: false, loading: true, fullscreen: true, header: false })
+  const frame = w.detail().children[1].children.find((child: any) => child?.tag === 'iframe')
+  const messages: any[] = []
+  const target = { postMessage: (value: any) => messages.push(value) }
+  frame.attrs.ref.value = { contentWindow: target }
+  await frame.attrs.onLoad()
+  const run = messages.find((m) => m.type === 'xtab-script:init').run
+  w.listeners.get('message')?.({ source: target, data: { run, type: 'xtab-script:ready' } })
+  expect(w.exposed.status().detail).toMatchObject({ open: true, ready: true, loading: false })
+  w.listeners.get('message')?.({ source: target, data: { run, type: 'xtab-script:error', value: '详情失败' } })
+  expect(w.exposed.status().detail).toMatchObject({ ready: false, error: '详情失败' })
+  await w.exposed.changeView('card')
+  expect(w.exposed.status().detail).toMatchObject({ open: false, ready: false, loading: false })
+})
+
 it('浮层通过普通容器打开，只有详情聚焦 dialog，尺寸与视图变化不重载 iframe', async () => {
   const scope = effectScope(),
     w = scope.run(() => widget({ reactive: true }))!
@@ -451,6 +660,8 @@ it('iframe 文档重载后重新初始化沙箱，避免卡片永久空白', asy
   const w = widget()
   await w.frame.attrs.onLoad()
   expect(w.hosts).toHaveLength(1)
+  w.receive('xtab-script:ready', undefined)
+  expect(w.exposed.status().ready).toBe(true)
   // 重载后的新文档没有沙箱运行时，不会回应 ping；宿主应重建并重新下发初始化。
   const reloaded = w.frame.attrs.onLoad()
   await new Promise((resolve) => setTimeout(resolve, 350))
@@ -459,6 +670,10 @@ it('iframe 文档重载后重新初始化沙箱，避免卡片永久空白', asy
   expect(w.hosts[0].stopped).toBe(true)
   expect(w.hosts[1].stopped).toBe(false)
   expect(w.messages.filter((message) => message.type === 'xtab-script:init')).toHaveLength(2)
+  // 新文档必须重新报告就绪，不能沿用已销毁沙箱的 ready。
+  expect(w.exposed.status().ready).toBe(false)
+  w.receive('xtab-script:ready', undefined)
+  expect(w.exposed.status().ready).toBe(true)
 })
 it('卡片句柄只作用于视觉外壳，停止脚本时撤销全部修改', async () => {
   const w = widget()
@@ -622,6 +837,29 @@ it('插件包回源不会用旧版本源码覆盖已升级的本地插件', asyn
   await remote.frame.attrs.onLoad()
   const upgraded = remote.messages.find((message) => message.type === 'xtab-script:init')
   expect(upgraded?.code).toContain('@version 1.2.0')
+})
+it('商城预览没有本地源码时直接采用运行包，不被发布版本号拦下', async () => {
+  const source = (version: string) =>
+    `// ==UserScript==\n// @name 日历\n// @description 日历\n// @version ${version}\n// ==/UserScript==\nroot.textContent = '${version}'`
+  // 云端记录升到 1.0.3、运行包内脚本仍是 1.0.2：预览没有本地源码，必须用运行包运行而不是报头部缺失。
+  const preview = widget({
+    preview: true,
+    realMetadata: true,
+    config: { pluginId: 'p-cloud', pluginVersion: '1.0.3', sourceScript: '' },
+  })
+  preview.window.__XTAB_SERVICE = async () => ({ source: source('1.0.2'), version: '1.0.2' })
+  await preview.frame.attrs.onLoad()
+  expect(preview.messages.find((message) => message.type === 'xtab-script:init')?.code).toContain('@version 1.0.2')
+
+  // 运行包头部不完整时不能接管，应继续运行本地可用源码。
+  const broken = widget({
+    preview: true,
+    realMetadata: true,
+    config: { pluginId: 'p-cloud', pluginVersion: '1.0.3', sourceScript: source('1.0.3') },
+  })
+  broken.window.__XTAB_SERVICE = async () => ({ source: 'root.textContent = "旧包"', version: '2.0.0' })
+  await broken.frame.attrs.onLoad()
+  expect(broken.messages.find((message) => message.type === 'xtab-script:init')?.code).toContain('@version 1.0.3')
 })
 it('天气插件包回源即使版本号相同，也不恢复旧的滚动条、全屏缺失与来源栏', async () => {
   const weather = (extra: string) =>

@@ -19,6 +19,7 @@ import {
 } from '../../native/script-model.js'
 import { newScriptUid, pageHash } from '../../native/script-share.js'
 import { createDebugSession, scriptDebugPrompt } from './add-dialog-debug.js'
+import { aiPromptTarget, copyAiPromptText } from '../../native/ai-prompt.js'
 import { attachCodeScrollbars } from '../../native/code-scrollbars.js'
 import { javascriptTokens } from '../../native/script-highlight.js'
 import { readPluginPackage, sha256Hex } from '../../native/plugin-package.js'
@@ -2319,23 +2320,16 @@ export default {
     function keepSpec() {
       clearTimeout(specTimer)
     }
+    /** 组件开发提示词保留调试会话，并绑定当前宿主的 xTab 识别码。 */
     async function copyPrompt() {
-      const content = prompt()
+      copied.value = false
       try {
-        await navigator.clipboard.writeText(content)
-      } catch {
-        const area = document.createElement('textarea')
-        area.value = content
-        area.setAttribute('readonly', '')
-        area.style.cssText = 'position:fixed;left:-9999px;top:0'
-        document.body.append(area)
-        area.select()
-        const ok = document.execCommand('copy')
-        area.remove()
-        if (!ok) {
-          error.value = '复制失败，请手动选择提示词复制'
-          return
-        }
+        const target = aiPromptTarget(await hostService('aiBridge.get', {}))
+        await copyAiPromptText(prompt() + '\n' + target)
+        error.value = ''
+      } catch (reason) {
+        error.value = reason?.message || '复制失败，请刷新后重试'
+        return
       }
       copied.value = true
       clearTimeout(copyTimer)
@@ -3412,7 +3406,14 @@ export default {
           h('h3', null, '拖入组件包，或点击选择文件'),
           h('p', null, '支持 .zip，单个包不超过 20 MB；入口与资源必须使用相对路径'),
           h('span', { class: 'xtab-store-soft' }, '选择 zip 文件'),
-          h('small', null, '包内需要 manifest.json（含推荐尺寸）、入口 JS 和可选 assets/'),
+          // 分行说明组件包的固定文件名与资源目录，便于上传前检查。
+          h('small', null, [
+            '入口文件必须命名为 main.js，放在 zip 包根目录。',
+            h('br'),
+            '图片、图标、音频等资源必须统一放在 assets/ 目录下，并使用相对路径引用。',
+            h('br'),
+            '详情说明必须使用 readme.html 文件，放在 zip 包根目录。',
+          ]),
           h('input', { type: 'file', accept: '.zip,application/zip', onChange: choosePackage, 'aria-label': '选择组件包' }),
         ]),
         state

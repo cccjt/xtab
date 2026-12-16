@@ -2,6 +2,35 @@ import { expect, it } from 'vitest'
 import fs from 'node:fs'
 import vm from 'node:vm'
 const flush = () => new Promise((resolve) => setImmediate(resolve))
+
+it('详情关闭前等待异步保存，失败回执不销毁沙箱且可重试', async () => {
+  const r = runner()
+  await r.start(`root.attempt=0;GM_onBeforeDetailClose(async()=>{root.attempt++;await GM_cloudStorage.setItem('settings',{attempt:root.attempt});});`, undefined, 'detail')
+  expect(r.messages.some(m => m.type === 'xtab-script:detailCloseGuard' && m.value.enabled)).toBe(true)
+  const first = r.send({ type: 'xtab-script:beforeDetailClose', token: 'first' })
+  await flush()
+  const save = r.messages.filter(m => m.type === 'xtab-script:service').at(-1)
+  expect(save.value.service).toBe('storage')
+  expect(r.messages.some(m => m.type === 'xtab-script:detailCloseResult')).toBe(false)
+  await r.send({ type: 'xtab-script:serviceResult', id: save.value.id, error: '云端不可用' })
+  await first
+  expect(r.messages.filter(m => m.type === 'xtab-script:detailCloseResult').at(-1).value).toEqual({ token: 'first', error: '云端不可用' })
+  const retry = r.send({ type: 'xtab-script:beforeDetailClose', token: 'retry' })
+  await flush()
+  await r.send({ type: 'xtab-script:serviceResult', id: r.messages.filter(m => m.type === 'xtab-script:service').at(-1).value.id, value: null })
+  await retry
+  expect(r.messages.filter(m => m.type === 'xtab-script:detailCloseResult').at(-1).value).toEqual({ token: 'retry' })
+  expect(r.root.attempt).toBe(2)
+})
+
+it('关闭前监听可取消，非详情视图不能注册', async () => {
+  const r = runner()
+  await r.start(`const off=GM_onBeforeDetailClose(()=>{});off();`, undefined, 'detail')
+  expect(r.messages.filter(m => m.type === 'xtab-script:detailCloseGuard').map(m => m.value.enabled)).toEqual([true, false])
+  const card = runner()
+  await card.start(`try{GM_onBeforeDetailClose(()=>{});}catch(e){root.error=e.message;}`)
+  expect(card.root.error).toMatch(/详情/)
+})
 function runner(debug = false) {
   const messages: any[] = [],
     handlers: Record<string, Function> = {},
@@ -152,6 +181,15 @@ it('自定义详情尺寸和标题选项经 RPC 传递，全屏独立操作', as
   await r.start('GM_openDetail({width:1080,height:720,header:false,radius:22});GM_setDetailFullscreen(true)')
   const calls = r.messages.filter((m) => m.value?.service === 'detail').map((m) => m.value.params)
   expect(calls).toEqual([{ view: 'detail', options: { width: 1080, height: 720, header: false, radius: 22 } }, { fullscreen: true }])
+})
+it('打开时全屏与局部详情设置通过同一详情服务传递', async () => {
+  const r = runner()
+  await r.start('GM_openDetail({fullscreen:true,header:false});GM_setDetailOptions({width:900})')
+  const calls = r.messages.filter((m) => m.value?.service === 'detail').map((m) => m.value.params)
+  expect(calls).toEqual([
+    { view: 'detail', options: { fullscreen: true, header: false } },
+    { action: 'update', options: { width: 900 } },
+  ])
 })
 it('打开网页默认新标签页，传 newTab:false 改为当前标签页', async () => {
   const r = runner()

@@ -104,11 +104,19 @@ async function cloudPluginMeta(id: string, token: string): Promise<CloudPluginMe
 }
 
 /** 下载运行包并缓存：开源为原始 zip，闭源为 AES-GCM 加密字节，解密后再落盘。 */
-async function downloadRuntime(id: string, openSource: boolean, fallbackVersion: string, token: string): Promise<RuntimePackage> {
+async function downloadRuntime(
+  id: string,
+  openSource: boolean,
+  fallbackVersion: string,
+  token: string,
+  expectedSha = '',
+): Promise<RuntimePackage> {
   const { buffer } = await apiBinary('/xtab/plugin/runtime', token || undefined, { id }, { timeout: 60000 })
   const plain = await decryptPluginPackage(id, buffer)
   const parsed = await parsePluginPackage(plain)
   const digest = await sha256Hex(plain)
+  // init 清单给出的摘要优先于本地缓存；不一致时拒绝覆盖，保留可用旧版本。
+  if (expectedSha && digest !== expectedSha) throw Error('组件包摘要与初始化清单不一致')
   const manifestVersion =
     parsed.manifest && typeof parsed.manifest.version === 'string' && VERSION.test(parsed.manifest.version.trim())
       ? parsed.manifest.version.trim()
@@ -206,6 +214,53 @@ export async function fetchPluginRuntime(id: string, version = '', openSource = 
     }
     revalidated.set(key, { at: Date.now(), value: result })
     return result
+  })()
+  inFlight.set(key, task)
+  try {
+    return await task
+  } finally {
+    if (inFlight.get(key) === task) inFlight.delete(key)
+  }
+}
+
+/** 读取本机已缓存的运行包，不查询详情也不发起网络请求。 */
+export async function readCachedPluginRuntime(id: string): Promise<RuntimePackage | null> {
+  return cachedRuntime(id)
+}
+
+/**
+ * 按 init 清单直接下载运行包，不查询插件详情。
+ * 本地摘要已与清单一致时直接复用；下载完成后摘要必须匹配才覆盖缓存。
+ */
+export async function fetchPluginRuntimeDirect(
+  id: string,
+  version = '',
+  openSource = true,
+  expectedSha = '',
+): Promise<RuntimePackage> {
+  const cached = await cachedRuntime(id)
+  if (cached && (expectedSha ? cached.digest === expectedSha : !version || cached.version === version))
+    return { ...cached, version: version || cached.version }
+  if (id.startsWith('local-')) {
+    if (cached) return cached
+    throw new ApiError('本机组件资源包不存在，请重新导入', 404)
+  }
+  const token = await sessionToken()
+  const key = id + '\0init\0' + token
+  const pending = inFlight.get(key)
+  if (pending) return pending
+  const task = (async () => {
+    const failure = failures.get(key)
+    if (failure && Date.now() < failure.until) throw failure.error
+    try {
+      const result = await downloadRuntime(id, openSource, version, token, expectedSha)
+      failures.delete(key)
+      revalidated.set(id + '\0' + token, { at: Date.now(), value: result })
+      return result
+    } catch (error) {
+      rememberFailure(key, error)
+      throw error
+    }
   })()
   inFlight.set(key, task)
   try {

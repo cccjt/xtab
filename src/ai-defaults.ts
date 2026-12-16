@@ -40,6 +40,7 @@ export function createDefaultDeps(options: {
   browser: AiBrowserInfo
   screenshot?: AiCommandDeps['screenshot']
   browserTools?: AiCommandDeps['browserTools']
+  widgetRuntime?: AiCommandDeps['widgetRuntime']
 }): AiCommandDeps {
   return {
     mode: options.mode,
@@ -48,5 +49,6 @@ export function createDefaultDeps(options: {
     plugin: pluginPort,
     screenshot: options.screenshot,
     browserTools: options.browserTools,
+    widgetRuntime: options.widgetRuntime,
   }
 }

@@ -10,6 +10,7 @@ import {componentSizeBounds} from './icon-size-controls.js';
 import {scriptSource,scriptMetadata,scriptPageCapable,scriptHeaderFields,updateScriptHeader,SCRIPT_CATEGORIES,SCRIPT_EXAMPLE,SCRIPT_AI_PROMPT,SCRIPT_DOC_URL} from './script-model.js';
 import {newScriptUid,pageHash} from './script-share.js';
 import {createDebugSession,scriptDebugPrompt} from './script-debug.js';
+import {aiPromptTarget,copyAiPromptText} from './ai-prompt.js';
 import {attachCodeScrollbars} from './code-scrollbars.js';
 import {javascriptTokens} from './script-highlight.js';
 import {readPluginPackage,sha256Hex} from './plugin-package.js';
@@ -668,7 +669,8 @@ export default {setup(){
  function linkKeyboard(event){if(event.key!=='Tab')return;event.preventDefault();event.stopPropagation();document.querySelector(event.shiftKey?'.xtab-prompt-copy':'.xtab-debug-status')?.focus();}
  function hideSpec(){clearTimeout(specTimer);specTimer=setTimeout(()=>{if(document.activeElement?.closest?.('.xtab-prompt-popover'))return;spec.value={...spec.value,open:false};},250);}
  function keepSpec(){clearTimeout(specTimer);}
- async function copyPrompt(){const content=prompt();try{await navigator.clipboard.writeText(content);}catch{const area=document.createElement('textarea');area.value=content;area.setAttribute('readonly','');area.style.cssText='position:fixed;left:-9999px;top:0';document.body.append(area);area.select();const ok=document.execCommand('copy');area.remove();if(!ok){error.value='复制失败，请手动选择提示词复制';return;}}copied.value=true;clearTimeout(copyTimer);copyTimer=setTimeout(()=>{copied.value=false;},2200);}
+ // 保留编辑器调试会话，同时附加当前宿主的持久化识别码。
+ async function copyPrompt(){copied.value=false;try{const target=aiPromptTarget(await window.__XTAB_SERVICE('aiBridge.get',{}));await copyAiPromptText(prompt()+'\n'+target);error.value='';}catch(reason){error.value=reason?.message||'复制失败，请刷新后重试';return;}copied.value=true;clearTimeout(copyTimer);copyTimer=setTimeout(()=>{copied.value=false;},2200);}
 
  // 关闭时取消预览；重新打开先按入口决定页面，普通入口固定回到商城。
  watch(()=>dialogIcon.visible,async visible=>{

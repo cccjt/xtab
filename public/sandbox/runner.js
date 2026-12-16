@@ -8,6 +8,16 @@
  let viewportStyle;
  function applyLayout(){const node=document.getElementById('root');if(!node?.style)return;const stable=layout.stableViewport&&view==='card',bounds=(stable||layout.floating)&&view==='card'?layout.cardBounds:null;if(!viewportStyle){viewportStyle=document.createElement('style');document.head.append(viewportStyle);}viewportStyle.textContent=stable?'html,body{overflow:hidden!important}':'';Object.assign(node.style,bounds?{position:'absolute',left:bounds.x+'px',top:bounds.y+'px',width:bounds.width+'px',height:bounds.height+'px',borderRadius:(layout.cardRadius||0)+'px'}:{position:'',left:'',top:'',width:'100%',height:'100%',borderRadius:''});}
  const requests=new Map(),disposers=new Set(),viewListeners=new Set(),routeListeners=new Set(),storageListeners={local:new Set(),cloud:new Set()},polls=new Map(),loads=new Map(),libraries=new Map();
+ const detailCloseListeners=new Set();let detailCloseTask=null;
+ // 关闭前仍可调用存储 RPC；保存失败只拒绝关闭，不把整个脚本标记为运行失败。
+ async function beforeDetailClose(token){
+  if(typeof token!=='string'||view!=='detail')return;
+  try{
+   if(!detailCloseTask)detailCloseTask=(async()=>{for(const callback of detailCloseListeners)if(await callback()===false)throw Error('组件暂时不能关闭');})();
+   await detailCloseTask;if(!disposed)send('detailCloseResult',{token});
+  }catch(error){if(!disposed)send('detailCloseResult',{token,error:String(error?.message||error)});}
+  finally{detailCloseTask=null;}
+ }
  // 卡片右键菜单的回调留在沙箱，宿主只保存显示字段并转发点击。
  const menuEntries=new Map(),menuHandlers=new Map();let menuSerial=0;
  const send=(type,value)=>parent.postMessage({type:'xtab-script:'+type,run,value},'*');
@@ -126,7 +136,7 @@
   const reportCleanup=error=>send('error',String(error?.message||error));
   for(const callback of disposers)try{Promise.resolve(callback()).catch(reportCleanup);}catch(error){reportCleanup(error);}disposers.clear();
   for(const task of requests.values()){task.cleanup();task.reject(abort());}requests.clear();
-  viewListeners.clear();layoutListeners.clear();routeListeners.clear();storageListeners.local.clear();storageListeners.cloud.clear();menuHandlers.clear();menuEntries.clear();send('disposed');
+  detailCloseListeners.clear();viewListeners.clear();layoutListeners.clear();routeListeners.clear();storageListeners.local.clear();storageListeners.cloud.clear();menuHandlers.clear();menuEntries.clear();send('disposed');
  }
  window.addEventListener('error',event=>report(event.error||event.message));
  window.addEventListener('unhandledrejection',event=>report(event.reason));
@@ -150,6 +160,7 @@
   if(started&&message?.run===run){
    if(message.type==='xtab-script:dispose'){dispose();return;}
    if(disposed)return;
+   if(message.type==='xtab-script:beforeDetailClose'){await beforeDetailClose(message.token);return;}
    if(message.type==='xtab-script:serviceResult'){const task=requests.get(message.id);if(task){requests.delete(message.id);task.cleanup();message.error?task.reject(named(message.errorName||'Error',message.error)):task.resolve(message.value);}return;}
    if(message.type==='xtab-script:layout'){const next=readLayout(message.layout);if(JSON.stringify(next)!==JSON.stringify(layout)){layout=next;applyLayout();for(const callback of layoutListeners)invoke(callback,{...layout});}return;}
    if(message.type==='xtab-script:view'){if(view===message.view)return;if(message.view==='detail')previousFocus=document.activeElement;view=message.view;applyLayout();for(const callback of viewListeners)invoke(callback,view);if(view==='card')queueMicrotask(()=>previousFocus?.isConnected&&previousFocus.focus());return;}
@@ -246,6 +257,8 @@
     // 卡片视觉层句柄：桌面卡片与编辑器预览都可用，独立页没有卡片。
     GM_getCard(){if(disposed)throw abort();if(view==='page')throw Error('独立页没有桌面卡片');return cardHandle;},
     GM_openDetail:(options={})=>request('detail',{view:'detail',options:clone(options)}).then(()=>undefined),GM_closeDetail:()=>request('detail',{view:'card'}).then(()=>undefined),GM_setDetailFullscreen:value=>request('detail',{fullscreen:value===true}).then(()=>undefined),GM_user:()=>request('user'),GM_openAccount:()=>request('account'),
+    // 局部更新通过宿主校验，沙箱不直接操作外层弹窗。
+    GM_setDetailOptions:options=>request('detail',{action:'update',options:clone(options)}).then(()=>undefined),
     // 卡片里调用会打开独立标签页；独立页里调用会保留当前标签页切换路由。
     GM_openPage:value=>request('page',{action:'open',route:pageRoute(value)}).then(()=>undefined),
     GM_setRoute:value=>request('page',{action:'set',route:pageRoute(value)}).then(()=>undefined),
@@ -253,6 +266,7 @@
     GM_onViewChange(callback){if(typeof callback!=='function')throw Error('监听必须是函数');viewListeners.add(callback);return ()=>viewListeners.delete(callback);},
     GM_onLayoutChange(callback){if(typeof callback!=='function')throw Error('监听必须是函数');if(disposed)throw abort();layoutListeners.add(callback);return ()=>layoutListeners.delete(callback);},
     GM_onDispose(callback){if(typeof callback!=='function')throw Error('清理回调必须是函数');if(disposed)throw abort();disposers.add(callback);return ()=>disposers.delete(callback);},
+    GM_onBeforeDetailClose(callback){if(typeof callback!=='function')throw Error('关闭前回调必须是函数');if(disposed)throw abort();if(view!=='detail')throw Error('仅详情视图可注册关闭前回调');detailCloseListeners.add(callback);send('detailCloseGuard',{enabled:true});return ()=>{if(detailCloseListeners.delete(callback)&&!disposed)send('detailCloseGuard',{enabled:detailCloseListeners.size>0});};},
     // 打开网页：可选 options.newTab=false 在当前标签页打开，默认仍开新标签页。
     GM_openURL(url,options){if(Date.now()>gestureUntil)throw Error('请在点击或键盘事件中打开网页');const href=new URL(url);if(!['http:','https:'].includes(href.protocol))throw Error('只支持 HTTP/HTTPS');gestureUntil=0;const newTab=!(options&&typeof options==='object'&&options.newTab===false);send('open',{url:href.href,newTab});},
    };

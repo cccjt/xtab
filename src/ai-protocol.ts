@@ -51,6 +51,15 @@ export interface AiBridgeHello {
   startedAt: number
 }
 
+/** 管理客户端自行上报的会话身份，仅用于展示，不参与授权。 */
+export interface AiClientInfo {
+  id: string
+  name: string
+  model: string
+  connectedAt: number
+  lastSeen: number
+}
+
 export interface AiBridgeBrowser {
   id: string
   label: string
@@ -63,6 +72,7 @@ export interface AiBridgeBrowser {
   lastSeen: number
   activeAt: number
   transport: 'websocket' | 'http'
+  clients?: AiClientInfo[]
 }
 
 export interface AiBridgeState {
@@ -74,6 +84,7 @@ export interface AiBridgeState {
   paired: boolean
   browser: AiBrowserInfo
   browsers: AiBridgeBrowser[]
+  clients?: AiClientInfo[]
   bridge?: { bridgeId: string; name: string; version: string; pairId: string }
   sessionStartedAt?: number
   lastActivity?: number
@@ -143,14 +154,19 @@ export function browserVersionOf(userAgent: string): string {
   return match ? match[1].split('.')[0] : ''
 }
 
+/** 未知客户端或模型明确标记，不能把桥接进程名称当作真实 AI 客户端。 */
+export function aiClientsText(clients: AiClientInfo[] = []): string {
+  return clients.length ? clients.map((client) => `${client.name} / ${client.model || '模型未上报'}`).join('；') : '客户端未上报'
+}
+
 /** 指示器与设置页共用同一段状态文案。 */
 export function bridgeStatusText(state: AiBridgeState): string {
   const label = state.browser.label + (state.browser.version ? ' ' + state.browser.version : '')
   if (!state.enabled) return 'AI 连接已关闭'
   if (state.status === 'pairing') return 'AI 待配对'
   if (state.status === 'waiting' && state.bridge && !state.paired) return 'AI 待配对'
-  if (state.status === 'connected') return 'AI 已连接 · ' + label
-  if (state.status === 'active') return 'AI 正在操作 · ' + label
+  if (state.status === 'connected') return 'AI 已连接 · ' + aiClientsText(state.clients) + ' · ' + label
+  if (state.status === 'active') return 'AI 正在操作 · ' + aiClientsText(state.clients) + ' · ' + label
   if (state.status === 'error') return 'AI 连接异常'
   return '等待 AI 桥接'
 }
