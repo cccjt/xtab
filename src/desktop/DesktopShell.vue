@@ -35,6 +35,8 @@ import {
 } from './resize-model'
 import { isOfficialWidgetTemplate } from './official-widgets'
 import { applyPluginRuntime } from './plugin-runtime'
+import { reconcileCardSnapshots, sweepCardSnapshots, invalidatePackageSnapshots } from '../../native/card-snapshot.js'
+import { onPluginPackageChange } from '../../native/plugin-package-store.js'
 import {
   appendGroupPlacement,
   applyAppendPlacement,
@@ -144,6 +146,11 @@ defineExpose({ openSettings, openComponents, getItemRect })
  * 既有即时反馈，也不会绕过宿主的版本与冲突处理。
  */
 const local = shallowRef<Desktop>(props.desktop)
+// 以完整桌面为准回收快照，包含未挂载分组和文件夹；定时清理不请求网络。
+watch([local, () => props.namespace], () => reconcileCardSnapshots(props.namespace || 'guest', local.value), { immediate: true, flush: 'sync' })
+const stopSnapshotPackages = onPluginPackageChange(invalidatePackageSnapshots)
+const snapshotSweep = setInterval(sweepCardSnapshots, 60_000)
+onBeforeUnmount(() => { stopSnapshotPackages(); clearInterval(snapshotSweep) })
 watch(
   () => props.desktop,
   (value) => {

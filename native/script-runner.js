@@ -25,6 +25,73 @@
  // 卡片右键菜单的回调留在沙箱，宿主只保存显示字段并转发点击。
  const menuEntries=new Map(),menuHandlers=new Map();let menuSerial=0;
  const send=(type,value)=>parent.postMessage({type:'xtab-script:'+type,run,value},'*');
+ // 有内容且本地 RPC 完成后，跨过两次动画帧才通知宿主接管；采集延后，不挤占首帧。
+ let refreshSnapshot=()=>{};
+ function startSnapshot(){
+  if(view!=='card'||typeof MutationObserver!=='function'||typeof requestAnimationFrame!=='function')return;
+  const root=document.getElementById('root');if(!root)return;
+  let checkTimer,captureTimer,raf=0,painted=false,lastCapture=0,closed=false;
+  const styleKeys='display position box-sizing width height min-width min-height max-width max-height padding margin border border-radius background-color color opacity font-family font-size font-weight font-style line-height letter-spacing text-align text-decoration white-space word-break overflow text-overflow flex flex-direction flex-wrap flex-grow flex-shrink flex-basis align-items align-self align-content justify-content gap grid-template-columns grid-template-rows grid-column grid-row vertical-align top right bottom left transform transform-origin object-fit object-position box-shadow fill stroke stroke-width'.split(' ');
+  styleKeys.push('background-image','background-size','background-position','background-repeat','text-shadow','list-style-type','list-style-position');
+  // 输入只保留占位文案和外观，不读取 value；远程图片不额外下载，宿主再次校验。
+  function capture(){
+   captureTimer=undefined;if(closed||disposed)return;lastCapture=Date.now();
+   try{
+    let nodes=0,chars=0;
+    const copy=(node,depth=0)=>{
+     if(++nodes>500||depth>24)throw Error('snapshot too complex');
+     if(node.nodeType===3){const text=node.textContent||'';chars+=text.length;if(chars>180000)throw Error('snapshot too large');return text;}
+     if(node.nodeType!==1)return null;
+     let tag=node.localName;
+     if(['script','style','link','textarea','select','option','iframe','video','audio','canvas'].includes(tag)||node.hasAttribute('contenteditable')||node.hasAttribute('data-xtab-private'))return null;
+     const computed=getComputedStyle(node);if(computed.display==='none'||computed.visibility==='hidden')return null;
+     const style={};for(const key of styleKeys){const value=computed.getPropertyValue(key);if(value)style[key]=value;}
+     if(tag==='input')return{tag:'span',style:{...style,display:'flex','align-items':'center',color:getComputedStyle(node,'::placeholder').color||style.color},children:[node.type==='password'?'':String(node.getAttribute('placeholder')||'').slice(0,200)]};
+     if(tag==='form')tag='div';
+     if(node===root)Object.assign(style,{position:'relative',top:'0px',left:'0px',right:'auto',bottom:'auto',margin:'0px',transform:'none'});
+     const attrs={};for(const attr of node.attributes||[])if(attr.name!=='style'&&attr.name!=='class'&&attr.name!=='id')attrs[attr.name]=attr.value;
+     const children=Array.from(node.childNodes||[]).map(child=>copy(child,depth+1)).filter(child=>child!==null);
+     chars+=JSON.stringify({style,attrs}).length;if(chars>180000)throw Error('snapshot too large');
+     return{tag,style,attrs,children};
+    };
+    const rect=root.getBoundingClientRect(),tree=copy(root);
+    send('snapshot',{width:rect.width,height:rect.height,theme:layout.theme,tree});
+   }catch{/* 超限或无法序列化时保留真实沙箱，不影响组件。 */}
+  }
+  function queueCapture(){if(!closed&&captureTimer===undefined)captureTimer=setTimeout(capture,Math.max(400,30000-(Date.now()-lastCapture)));}
+  // 空挂载容器、隐藏内容和样式节点不等于已经绘制；限制遍历工作量。
+  function hasVisibleContent(){
+   let budget=500;
+   const visible=node=>{
+    if(--budget<0||!node)return false;
+    if(node.nodeType===3)return !!node.textContent?.trim();
+    if(node.nodeType!==1)return false;
+    if(['style','script','link','template'].includes(node.localName))return false;
+    const style=getComputedStyle(node);
+    if(style.display==='none'||style.visibility==='hidden'||style.visibility==='collapse'||style.opacity==='0')return false;
+    const rect=node.getBoundingClientRect?.();if(rect&&(rect.width<=0||rect.height<=0))return false;
+    if(node.localName==='img')return node.complete&&node.naturalWidth>0;
+    if(node.localName==='input')return true;
+    if(['path','circle','ellipse','rect','line','polyline','polygon'].includes(node.localName))return !!rect&&rect.width>0&&rect.height>0;
+    return Array.from(node.childNodes||[]).some(visible);
+   };
+   return Array.from(root.childNodes||[]).some(visible);
+  }
+  function check(){
+   checkTimer=undefined;if(closed||disposed)return;
+   if(painted){queueCapture();return;}
+   if(!hasVisibleContent())return;
+   if(requests.size||loads.size||Array.from(root.querySelectorAll?.('img')||[]).some(img=>!img.complete)){checkTimer=setTimeout(check,80);return;}
+   if(raf)return;
+   raf=requestAnimationFrame(()=>{raf=requestAnimationFrame(()=>{raf=0;if(closed||disposed||!hasVisibleContent())return;painted=true;const rect=root.getBoundingClientRect();send('painted',{width:rect.width,height:rect.height,theme:layout.theme});queueCapture();});});
+  }
+  // 不持续推迟已有任务，时钟每秒变动也不会让快照永远无法落盘。
+  const observer=new MutationObserver(()=>{if(!closed&&checkTimer===undefined)checkTimer=setTimeout(check,80);});
+  observer.observe(root,{subtree:true,childList:true,characterData:true,attributes:true});checkTimer=setTimeout(check,80);
+  // 宿主调整尺寸时允许立即重新采集，不必等三十秒节流；不改变沙箱实例。
+  refreshSnapshot=()=>{if(closed)return;lastCapture=0;clearTimeout(captureTimer);captureTimer=undefined;check();};
+  disposers.add(()=>{closed=true;refreshSnapshot=()=>{};observer.disconnect();clearTimeout(checkTimer);clearTimeout(captureTimer);if(raf)cancelAnimationFrame(raf);});
+ }
  const named=(name,message)=>Object.assign(Error(message),{name});
  const abort=()=>named('AbortError','组件或任务已停止');
  // 页面路由由宿主写入地址栏，脚本只能提交短小的可见字符串。
@@ -233,6 +300,7 @@
   if(message.type==='xtab-script:outside'){document.dispatchEvent?.(new Event('pointerdown',{bubbles:true}));return;}
    if(message.type==='xtab-script:route'){const next=pageRoute(message.route);if(route===next)return;route=next;for(const callback of routeListeners)invoke(callback,route);return;}
    if(message.type==='xtab-script:storageChange'){for(const callback of storageListeners[message.kind]||[])invoke(callback,clone(message.event));return;}
+   if(message.type==='xtab-script:snapshotRefresh'){refreshSnapshot();return;}
    if(message.type==='xtab-script:menuClick'){const callback=menuHandlers.get(String(message.id));if(callback)invoke(callback);return;}
    if(message.type==='xtab-script:mediaEvent'){const media=mediaPlayers.get(String(message.mediaId||''));if(media){const set=media.listeners.get(message.event);if(set)for(const callback of set)invoke(callback,message.data);}return;}
    const entry=[...polls.values()].find(item=>item.taskId===message.taskId);
@@ -362,6 +430,7 @@
     api.GM_deleteValue=key=>{delete saved[key];void api.GM_storage.removeItem(String(key)).catch(report);};
    }
    if(disposed)return;
+   if(message.snapshot===true&&!message.preview&&!message.debug)startSnapshot();
    new Function(...Object.keys(api),'"use strict";\n'+message.code+'\n//# sourceURL=xtab-script-'+encodeURIComponent(metadata.name||'script')+'.js')(...Object.values(api));send('ready');
   }catch(error){report(error);}
  });

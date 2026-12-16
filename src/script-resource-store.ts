@@ -5,6 +5,7 @@
  * 记录同时保存自包含 data URL，供脚本复制引用与本地预览读取，未提交前不发送服务端。
  */
 import { bytesToBase64, fileMime } from '../native/plugin-package.js'
+import { invalidatePackageSnapshots } from '../native/card-snapshot.js'
 
 export interface ScriptResource {
   id: string
@@ -149,6 +150,8 @@ export async function saveScriptResource(owner: string, file: File): Promise<Scr
       transaction.objectStore(STORE_NAME).put(record)
       transaction.oncomplete = () => {
         fileReads.delete(key)
+        // 素材属于组件外观，同源码替换图片也必须清掉显示快照。
+        invalidatePackageSnapshots(key)
         resolve()
       }
       transaction.onerror = () => reject(transaction.error || Error('缓存资源失败'))
@@ -167,6 +170,7 @@ export async function deleteScriptResource(owner: string, id: string): Promise<v
     transaction.objectStore(STORE_NAME).delete(id)
     transaction.oncomplete = () => {
       fileReads.delete(key)
+      invalidatePackageSnapshots(key)
       resolve()
     }
     transaction.onerror = () => reject(transaction.error || Error('删除资源失败'))
@@ -194,6 +198,8 @@ export async function migrateScriptResources(from: string, to: string): Promise<
     transaction.oncomplete = () => {
       fileReads.delete(source)
       fileReads.delete(target)
+      invalidatePackageSnapshots(source)
+      invalidatePackageSnapshots(target)
       resolve()
     }
     transaction.onerror = () => reject(transaction.error || Error('迁移资源失败'))

@@ -31,7 +31,7 @@ it('关闭前监听可取消，非详情视图不能注册', async () => {
   await card.start(`try{GM_onBeforeDetailClose(()=>{});}catch(e){root.error=e.message;}`)
   expect(card.root.error).toMatch(/详情/)
 })
-function runner(debug = false) {
+function runner(debug = false, extraContext: Record<string, unknown> = {}) {
   const messages: any[] = [],
     handlers: Record<string, Function> = {},
     docHandlers: Record<string, Function[]> = {},
@@ -75,6 +75,7 @@ function runner(debug = false) {
     queueMicrotask,
     btoa,
     atob,
+    ...extraContext,
   })
   vm.runInContext(fs.readFileSync('native/script-runner.js', 'utf8'), ctx)
   const send = (data: any) => handlers.message!({ source: parent, data: { run: 'r', ...data } })
@@ -119,6 +120,56 @@ function runner(debug = false) {
     },
   }
 }
+
+it('快照接管等待内容绘制双帧，ready 不算绘制；销毁取消后续回执', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  let mutation: Function = () => {}
+  const frames: Function[] = []
+  const disconnect = vi.fn()
+  const r = runner(false, {
+    MutationObserver: class { constructor(fn: Function) { mutation = fn } observe() {} disconnect = disconnect },
+    requestAnimationFrame: (fn: Function) => { frames.push(fn); return frames.length },
+    cancelAnimationFrame() {},
+    getComputedStyle: (node: any) => ({ getPropertyValue: () => '', display: node.hidden ? 'none' : 'block', visibility: 'visible', opacity: '1' }),
+  })
+  r.root.childNodes = []
+  r.root.querySelectorAll = () => []
+  r.root.getBoundingClientRect = () => ({ width: 300, height: 140 })
+  await r.start('', undefined, 'card', { snapshot: true })
+  await vi.advanceTimersByTimeAsync(200)
+  expect(r.messages.some(m => m.type === 'xtab-script:ready')).toBe(true)
+  expect(r.messages.some(m => m.type === 'xtab-script:painted')).toBe(false)
+  // 空壳和隐藏内容不能撤掉快照，第二帧前内容消失也不能误报。
+  r.root.childNodes = [{ nodeType: 1, localName: 'div', hidden: true, childNodes: [{ nodeType: 3, textContent: '隐藏内容' }] }]
+  mutation()
+  await vi.advanceTimersByTimeAsync(100)
+  frames.shift()?.(); frames.shift()?.()
+  expect(r.messages.some(m => m.type === 'xtab-script:painted')).toBe(false)
+  r.root.childNodes = [{ nodeType: 1, localName: 'div', childNodes: [] }]
+  mutation()
+  await vi.advanceTimersByTimeAsync(100)
+  frames.shift()?.(); frames.shift()?.()
+  expect(r.messages.some(m => m.type === 'xtab-script:painted')).toBe(false)
+  r.root.childNodes = [{ nodeType: 3, textContent: '内容' }]
+  mutation()
+  await vi.advanceTimersByTimeAsync(100)
+  frames.shift()?.()
+  expect(r.messages.some(m => m.type === 'xtab-script:painted')).toBe(false)
+  r.root.childNodes = []
+  frames.shift()?.()
+  expect(r.messages.some(m => m.type === 'xtab-script:painted')).toBe(false)
+  r.root.childNodes = [{ nodeType: 3, textContent: '内容' }]
+  mutation()
+  await vi.advanceTimersByTimeAsync(100)
+  frames.shift()?.(); frames.shift()?.()
+  expect(r.messages.filter(m => m.type === 'xtab-script:painted')).toHaveLength(1)
+  await r.send({ type: 'xtab-script:dispose' })
+  mutation()
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(disconnect).toHaveBeenCalled()
+  expect(r.messages.some(m => m.type === 'xtab-script:snapshot')).toBe(false)
+  vi.useRealTimers()
+})
 
 it('准备 Vue 与宿主读缓存并行；初始化复用在途依赖且依赖完成前不运行组件', async () => {
   const r = runner()
