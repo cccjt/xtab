@@ -3,7 +3,7 @@
 // @description 与改造前内置搜索框一致的组件，自带引擎下拉、历史与设置
 // @category 效率
 // @size 1x7
-// @version 2.3.2
+// @version 2.3.3
 // @author xTab 官方
 // @require vue3
 // ==/UserScript==
@@ -211,8 +211,9 @@ function normalizeActive() {
     active.value = engines.value[0] ? engines.value[0].key : 'baidu'
   }
 }
+// 引擎与外观只写本地，组件不直接读取或写入云端配置。
 const saveSettings = () =>
-  void GM_cloudStorage
+  void GM_storage
     .setItem(
       'engines',
       plain({
@@ -229,7 +230,7 @@ const saveSettings = () =>
     .catch(() => {})
 const loadSettings = async () => {
   try {
-    const saved = await GM_cloudStorage.getItem('engines')
+    const saved = await GM_storage.getItem('engines')
     const list = copyEngines(saved && saved.engines)
     if (list.length) {
       engines.value = list
