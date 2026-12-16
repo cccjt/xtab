@@ -101,6 +101,18 @@ export function canvasHeight(cells: GridPlacement[], grid: GridMetrics, free: bo
   }, 0)
 }
 
+/** 底部放不下时仅消耗顶部空白；平移画布而不改条目坐标，到顶后保留滚动空间。 */
+export function canvasViewport(cells: GridPlacement[], grid: GridMetrics, free: boolean, viewportHeight: number) {
+  const height = canvasHeight(cells, grid, free)
+  const top = cells.reduce((min, cell) => {
+    const point = free && cell.entry.freePosition ? cell.entry.freePosition : canvasPoint(cell, grid)
+    return Math.min(min, point.y)
+  }, Infinity)
+  const offset = cells.length && viewportHeight > 0 ? Math.max(0, Math.min(top, height - viewportHeight)) : 0
+  // 画布原点上移后补回逻辑高度，拖拽坐标与滚动区域继续共用原来的坐标系。
+  return { offset, height: Math.max(viewportHeight + offset, height) }
+}
+
 /** 新条目追加落点：网格坐标、写回位置串所用列数，以及自由布局的像素坐标。 */
 export interface AppendPlacement {
   x: number
