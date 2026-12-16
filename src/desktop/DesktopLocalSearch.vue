@@ -68,7 +68,7 @@ function submit() {
         ? value
         : 'https://' + value
       : globalSearchUrl(search.value.engines, search.value.active, value, document.body.clientWidth, location.protocol)
-  if (url) window.open(url, kind.value === 'link' || search.value.blank ? '_blank' : '_self', 'noopener')
+  if (url) window.open(url, '_blank', 'noopener')
 }
 function key(event: KeyboardEvent) {
   if (event.key === 'Escape') {
