@@ -3,6 +3,26 @@ import vm from 'node:vm'
 import ts from 'typescript'
 import { expect, it, vi } from 'vitest'
 import { createDesktop } from '../src/native-model'
+import { reactive, ref, watch } from 'vue'
+
+it('分组布局完成后仍只创建已访问组件；切组保留旧实例，拖拽可用未访问目标', () => {
+  const source = readFileSync('src/desktop/DesktopShell.vue', 'utf8')
+  const declarations = source.slice(source.indexOf('const activeGroup ='), source.indexOf('/** 分组面板在'))
+  const context = vm.createContext({ ref, reactive, watch, props: { desktop: {} }, activeGroupId: () => 'a', desktopGroups: () => [] })
+  vm.runInContext(ts.transpileModule(declarations, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, context)
+  const expression = source.match(/v-for="entry in ([^"]+)"/)![1]
+  // 执行模板的真实循环表达式；模拟高度测量完成，而非只验证第一帧。
+  const render = () => vm.runInContext(`(() => { const activeGroup = ${JSON.stringify(context.active)}; const groupsReady = true;
+    const dragId = ${JSON.stringify(context.drag || '')}; const local = {}; const visibleGroupEntries = (_d, id) => [id];
+    return ['a','b','c'].flatMap(id => { const group = {id}; return (${expression}); }); })()`, context)
+  context.active = 'a'
+  expect(render()).toEqual(['a'])
+  vm.runInContext("activeGroup.value='b'", context)
+  context.active = 'b'
+  expect(render()).toEqual(['a', 'b'])
+  context.drag = 'entry'
+  expect(render()).toEqual(['a', 'b', 'c'])
+})
 
 /** 执行 SFC 中实际声明，检查持久化状态和宿主分支，不复制待测算法。 */
 function functions(path: string, names: string[]) {

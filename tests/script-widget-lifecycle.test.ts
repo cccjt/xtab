@@ -94,6 +94,20 @@ it('关闭前保存超时保留窗口，不无限等待', async () => {
   } finally { vi.useRealTimers() }
 })
 
+it('本机缓存尚未返回时已通知沙箱准备 Vue，缓存完成后才初始化组件', async () => {
+  let complete!: (value: unknown) => void
+  const pending = new Promise((resolve) => { complete = resolve })
+  const source = '// ==UserScript==\n// @name 缓存测试\n// @description 启动测试\n// @require vue3\n// ==/UserScript==\nroot.textContent="ready"'
+  const w = widget({ preview: false, realMetadata: true, config: { sourceScript: source } })
+  w.window.__XTAB_SERVICE = () => pending
+  const started = w.frame.attrs.onLoad()
+  expect(w.messages.map((message) => message.type)).toContain('xtab-script:prepare')
+  expect(w.messages.some((message) => message.type === 'xtab-script:init')).toBe(false)
+  complete({ source })
+  await started
+  expect(w.messages.find((message) => message.type === 'xtab-script:init')?.metadata.vue).toBe(true)
+})
+
 function widget(
   options: {
     reactive?: boolean

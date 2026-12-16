@@ -2,7 +2,7 @@ import { apiBinary, apiForm, ApiError } from './auth'
 import { readCloudPluginDetail } from './plugin-detail'
 import { readStore } from './storage'
 import { decryptPluginPackage, parsePluginPackage, sha256Hex } from '../native/plugin-package.js'
-import { readPluginPackageRecord, savePluginPackage } from '../native/plugin-package-store.js'
+import { parseCachedPluginPackage, readPluginPackageRecord, savePluginPackage } from '../native/plugin-package-store.js'
 
 /** 宿主会话；未登录时返回空串，公开组件不携带令牌也能检查更新。 */
 async function sessionToken(): Promise<string> {
@@ -68,7 +68,8 @@ function compareVersion(left: string, right: string): number {
 async function cachedRuntime(id: string): Promise<RuntimePackage | null> {
   const record = await readPluginPackageRecord(id)
   if (!record?.blob) return null
-  const parsed = await parsePluginPackage(await record.blob.arrayBuffer()).catch(() => null)
+  // 与沙箱资源内联共用解析任务，缓存命中时不再重复解压 ZIP。
+  const parsed = await parseCachedPluginPackage(id, record)
   if (!parsed) return null
   const manifestVersion =
     parsed.manifest && typeof parsed.manifest.version === 'string' && VERSION.test(parsed.manifest.version.trim())

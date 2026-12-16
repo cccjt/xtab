@@ -151,6 +151,9 @@ const groups = computed<DesktopGroup[]>(() => desktopGroups(local.value))
 /** 简洁模式已移除；旧快照里的 view=simple 也统一按组件视图渲染。 */
 const viewMode = computed<string>(() => 'widget')
 const activeGroup = ref(activeGroupId(props.desktop) || desktopGroups(props.desktop)[0]?.id || '')
+/** 首屏只启动当前分组；访问过的组件常驻，切回时无需重启沙箱。 */
+const mountedGroups = reactive(new Set<string>([activeGroup.value]))
+watch(activeGroup, (id) => mountedGroups.add(id), { flush: 'sync' })
 /** 分组面板在无限纵向轮播条上的槽位，滚轮循环切组时保持同向滑动。 */
 const groupSlots = ref<Record<string, number>>(normalizeGroupSlots(groups.value.map((group) => group.id)))
 /** 循环换位时需要瞬时跳转的离屏分组，这一帧关闭过渡避免横穿视口。 */
@@ -211,7 +214,7 @@ const groupWrap = ref<HTMLElement>()
 const groupHeight = ref(0)
 /**
  * 分组高度量到之前所有面板都停在 translateY(0)，此时若渲染其他分组会叠在当前分组上。
- * 首帧先只显示当前分组，等高度写入并且不再带过渡后，再显示其他分组。
+ * 首帧先只显示当前分组，等高度写入并且不再带过渡后，再显示已访问分组。
  */
 const groupsReady = ref(false)
 const canvasTop = ref(260)
@@ -2139,7 +2142,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
                 :style="canvasStyle(group.id)"
               >
                 <DesktopItem
-                  v-for="entry in group.id === activeGroup || groupsReady || dragId ? visibleGroupEntries(local, group.id) : []"
+                  v-for="entry in group.id === activeGroup || (groupsReady && mountedGroups.has(group.id)) || dragId ? visibleGroupEntries(local, group.id) : []"
                   :key="entry.id"
                   :entry="entry"
                   :cell="gridFor(group.id).cell"

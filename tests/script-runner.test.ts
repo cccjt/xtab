@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import vm from 'node:vm'
 const flush = () => new Promise((resolve) => setImmediate(resolve))
@@ -80,6 +80,7 @@ function runner(debug = false) {
   const send = (data: any) => handlers.message!({ source: parent, data: { run: 'r', ...data } })
   return {
     messages,
+    document,
     root,
     send,
     dispatched,
@@ -118,6 +119,41 @@ function runner(debug = false) {
     },
   }
 }
+
+it('准备 Vue 与宿主读缓存并行；初始化复用在途依赖且依赖完成前不运行组件', async () => {
+  const r = runner()
+  const scripts: any[] = []
+  r.document.head.append = (node: any) => { if (node.src) scripts.push(node) }
+  await r.send({ type: 'xtab-script:prepare', vue: true })
+  expect(scripts).toHaveLength(1)
+  expect(r.messages.some((m) => m.type === 'xtab-script:ready')).toBe(false)
+  const started = r.start('root.executed=true', undefined, 'card', { metadata: { vue: true } })
+  expect(r.root.executed).toBeUndefined()
+  expect(scripts).toHaveLength(1)
+  scripts[0].onload()
+  await started
+  expect(r.root.executed).toBe(true)
+})
+
+it('预加载 Vue 失败会由初始化报告，组件不会提前执行', async () => {
+  const r = runner()
+  const scripts: any[] = []
+  r.document.head.append = (node: any) => { if (node.src) scripts.push(node) }
+  await r.send({ type: 'xtab-script:prepare', vue: true })
+  scripts[0].onerror()
+  await r.start('root.executed=true', undefined, 'card', { metadata: { vue: true } })
+  expect(r.root.executed).toBeUndefined()
+  expect(r.messages.some((message) => message.type === 'xtab-script:error')).toBe(true)
+  expect(scripts).toHaveLength(1)
+})
+
+it('无需 Vue 的准备消息不加载库', async () => {
+  const r = runner()
+  const append = vi.fn()
+  r.document.head.append = append
+  await r.send({ type: 'xtab-script:prepare', vue: false })
+  expect(append).not.toHaveBeenCalled()
+})
 it('宿主稳定视口内的卡片不随浮层开关重新布局，详情和独立页恢复正常尺寸', async () => {
   const r = runner()
   const layout = {

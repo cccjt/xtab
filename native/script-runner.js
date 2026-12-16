@@ -1,6 +1,9 @@
 // 无同源权限的独立沙箱：宿主只接受带当前运行 ID 的 RPC，不向脚本暴露账号令牌。
 (()=>{
  let started=false,disposed=false,run='',serial=0,view='card',route='',gestureUntil=0,previousFocus,layout={size:'2x2',theme:'light'};
+ // 缓存读取期间即可准备内置依赖；初始化复用任务，加载完成前不执行组件。
+ let vueTask;
+ function prepareVue(){return vueTask||=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='./vue.global.prod.js';script.onload=resolve;script.onerror=()=>reject(Error('内置 Vue 加载失败'));document.head.append(script);});}
  const layoutListeners=new Set();
  // 仅接收宿主提供的布局值，不向脚本暴露桌面 DOM 或用户配置。
  function readLayout(value){const next={size:/^[1-9]\d{0,2}x[1-9]\d{0,2}$/.test(value?.size)?value.size:'2x2',theme:value?.theme==='dark'?'dark':'light'};for(const [key,fields]of [['viewport',['width','height']],['cardBounds',['x','y','width','height']]])if(fields.every(field=>Number.isFinite(value?.[key]?.[field])))next[key]=Object.freeze(Object.fromEntries(fields.map(field=>[field,value[key][field]])));if(Number.isFinite(value?.cardRadius))next.cardRadius=Math.max(0,Math.min(200,value.cardRadius));if(value?.floating===true)next.floating=true;if(value?.stableViewport===true)next.stableViewport=true;return next;}
@@ -215,6 +218,7 @@
  window.addEventListener('message',async event=>{
   if(event.source!==parent)return;const message=event.data;
   // 宿主用 ping/pong 判断本文档是否仍是已启动的沙箱；重载后的新文档不回应，宿主据此重新初始化。
+  if(message?.type==='xtab-script:prepare'){if(!started&&!disposed&&message.vue===true)void prepareVue().catch(()=>{});return;}
   if(message?.type==='xtab-script:ping'){if(started&&!disposed)try{parent.postMessage({type:'xtab-script:pong',token:message.token},'*');}catch{}return;}
   if(started&&message?.run===run){
    if(message.type==='xtab-script:dispose'){dispose();return;}
@@ -246,7 +250,7 @@
   started=true;run=message.run;view=message.view==='page'?'page':message.view==='detail'?'detail':'card';route=pageRoute(message.route||'');if(message.debug)enableDebug();
   try{
    const metadata=message.metadata||{};layout=readLayout(message.layout);applyLayout();
-   if(metadata.vue)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='./vue.global.prod.js';script.onload=resolve;script.onerror=()=>reject(Error('内置 Vue 加载失败'));document.head.append(script);});
+   if(metadata.vue)await prepareVue();
    if(disposed)return;
    const info=Object.freeze({name:metadata.name,description:metadata.description,preview:!!message.preview,get size(){return layout.size;},get theme(){return layout.theme;},get viewport(){return layout.viewport;},get cardBounds(){return layout.cardBounds;},get cardRadius(){return layout.cardRadius;},get view(){return view;},get route(){return route;},data:clone(message.initialData||{}),detailData:clone(message.detailData??null)});
    // 卡片外层样式句柄：沙箱没有同源权限，只提交视觉修改，由宿主作用于卡片外壳。
