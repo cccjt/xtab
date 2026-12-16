@@ -42,6 +42,36 @@ it('首次成功必须落盘，新页面立即复用而不下载，多资源独�
   expect(f.records.size).toBe(2)
 })
 
+it('壁纸只读模式立即返回缓存，版本变化和缺失都不等待版本恢复或触发下载', async () => {
+  const f = fixture()
+  const url = 'https://example.com/wall.png'
+  await f.resolve(url, 'account:1')
+  f.fetcher.mockClear()
+  f.version('version2')
+  const ready = vi.fn(() => new Promise<void>(() => {}))
+  const next = createRemoteMediaResolver({ ...f.deps, ready })
+  expect(await next(url, 'account:1', true)).toMatch(/^blob:/)
+  expect(await next(url, 'account:2', true)).toBe('')
+  expect(await next('https://example.com/missing.png', 'account:1', true)).toBe('')
+  expect(f.fetcher).not.toHaveBeenCalled()
+  expect(ready).not.toHaveBeenCalled()
+})
+
+it('冷缓存续期的官方别名跨页恢复，旧快照地址只读命中新版本且账号隔离', async () => {
+  const f = fixture()
+  const original = 'https://api.ycwlsoft.com/xtab/wallpapers/official/media/' + 'a'.repeat(32) + '?v=old&e=1'
+  const target = original.replace('v=old&e=1', 'v=new&e=9999999999')
+  await f.resolve(target, 'account:1')
+  await f.resolve.alias(original, target, 'account:1')
+  const next = createRemoteMediaResolver(f.deps)
+  expect(await next(original, 'account:1', true)).toMatch(/^blob:/)
+  expect(await next(original, 'account:2', true)).toBe('')
+  expect(f.fetcher).toHaveBeenCalledTimes(1)
+  const unrelated = original.replace('a'.repeat(32), 'b'.repeat(32))
+  await next.alias(unrelated, target, 'account:1')
+  expect(await next(unrelated, 'account:1', true)).toBe('')
+})
+
 it('接口版本标记变化后立即返回旧素材，后台条件 GET 的 304 保留二进制并确认版本', async () => {
   const f = fixture(),
     url = 'https://example.com/a.png'

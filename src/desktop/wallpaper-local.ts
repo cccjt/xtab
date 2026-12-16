@@ -195,16 +195,19 @@ export function removeLocalWallpaper(namespace: string, id: string): Promise<voi
 export async function resolvePickerWallpaper(
   wallpaper: { src?: unknown; thumb?: unknown },
   owner?: string,
+  cacheOnly = false,
 ): Promise<{ src: string; thumb: string }> {
   const src = String(wallpaper.src || ''),
     thumb = String(wallpaper.thumb || '')
   if (!src.startsWith('opfs:')) {
     // 网页跨域图片可能只能直接展示；扩展下载失败必须抛给宿主保留画面/续期。
     const resolve = async (input: string) => {
-      if (!input.startsWith('https://') || typeof window === 'undefined') return resolveMediaAsset(input)
+      if (!input.startsWith('https://') || typeof window === 'undefined')
+        return cacheOnly ? resolveMediaAsset(input, true) : resolveMediaAsset(input)
       try {
-        return await resolveRemoteMedia(input, owner)
+        return await (cacheOnly ? resolveRemoteMedia(input, owner, true) : resolveRemoteMedia(input, owner))
       } catch (error) {
+        if (cacheOnly) return ''
         if (
           typeof location !== 'undefined' &&
           /^https?:$/.test(location.protocol) &&
@@ -217,7 +220,8 @@ export async function resolvePickerWallpaper(
     const resolved = await resolve(src)
     // 封面失败不应挡住已缓存的主媒体，更不能让视频把自身当作 poster。
     const preview = thumb === src ? resolved : await resolve(thumb).catch(() => '')
-    return { src: resolved || (src ? '/media/assets/startup-wallpaper.svg' : ''), thumb: preview }
+    // 只读未命中显式返回空，由桌面保留当前画面并在后台补齐，不回退到远程URL。
+    return { src: resolved || (!cacheOnly && src ? '/media/assets/startup-wallpaper.svg' : ''), thumb: preview }
   }
   const match = src.match(/^opfs:xtab-wallpaper-([^/]+)\/([^/?]+)(?:\?.*)?$/)
   if (!match) throw Error('本地壁纸地址无效')

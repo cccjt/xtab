@@ -174,6 +174,76 @@ async function mount(source = 'first.jpg', type = 1, thumb = '') {
 }
 
 describe('桌面壁纸真实生命周期', () => {
+  it.each(['blob:renewed-content', 'https://no-cors.example.com/wall.jpg'])(
+    '后台解析到%s时即使旧缓存键未命中也能显示',
+    async (resolved) => {
+      let finishDownload!: () => void
+      vi.mocked(resolvePickerWallpaper).mockImplementation(async (_wall, _owner, cacheOnly) => {
+        if (cacheOnly) return { src: '', thumb: '' }
+        await new Promise<void>((done) => {
+          finishDownload = done
+        })
+        return { src: resolved, thumb: '' }
+      })
+      const view = await mount('https://example.com/old-key.jpg')
+      finishDownload()
+      await flush()
+      await view.finish(resolved)
+      expect(view.events.applied).toHaveBeenCalledOnce()
+      expect(view.events.failure).not.toHaveBeenCalled()
+    },
+  )
+
+  it('旧壁纸后台下载迟到不能覆盖新选择', async () => {
+    let finishDownload!: () => void
+    vi.mocked(resolvePickerWallpaper).mockImplementation(async (wall, _owner, cacheOnly) => {
+      if (wall.src === 'blob:selected') return { src: wall.src, thumb: '' }
+      if (cacheOnly) return { src: '', thumb: '' }
+      await new Promise<void>((done) => {
+        finishDownload = done
+      })
+      return { src: 'blob:obsolete', thumb: '' }
+    })
+    const view = await mount('https://example.com/old.jpg')
+    view.props.source = 'blob:selected'
+    await flush()
+    await view.finish('blob:selected')
+    finishDownload()
+    await flush()
+    expect(view.probe('blob:obsolete')).toBeUndefined()
+    expect(view.events.applied).toHaveBeenCalledExactlyOnceWith({ src: 'blob:selected', type: 1, thumb: '' })
+  })
+
+  it('缺少缓存的下载留在后台，完成后只读缓存显示且不触发故障换图', async () => {
+    let cached = false
+    let finishDownload!: () => void
+    const resolve = vi.mocked(resolvePickerWallpaper).mockImplementation(async (_wall, _owner, cacheOnly) => {
+      if (cacheOnly) return { src: cached ? 'blob:downloaded' : '', thumb: '' }
+      await new Promise<void>((done) => {
+        finishDownload = done
+      })
+      cached = true
+      return { src: 'blob:downloaded', thumb: '' }
+    })
+    const view = await mount('https://example.com/missing.jpg')
+    expect(view.events.ready).toHaveBeenCalledOnce()
+    expect(view.background.style.backgroundImage).toContain('startup-wallpaper.svg')
+    expect(view.events.failure).not.toHaveBeenCalled()
+    finishDownload()
+    await flush()
+    await view.finish('blob:downloaded')
+    expect(view.events.applied).toHaveBeenCalledOnce()
+    expect(resolve.mock.calls.filter((call) => call[2] === false)).toHaveLength(1)
+  })
+
+  it('视频命中缓存先显示本地封面，解码首帧不阻塞默认画面切换', async () => {
+    const view = await mount('blob:cached-video', 2, 'blob:cached-poster')
+    expect(view.background.style.backgroundImage).toContain('blob:cached-poster')
+    expect(view.events.applied).not.toHaveBeenCalled()
+    await view.finish('blob:cached-video', 'loadeddata')
+    expect(view.background.querySelector('video')?.src).toBe('blob:cached-video')
+  })
+
   it.each([1, 2])('官方同ID媒体实际类型变为%s时，全局通知按解析类型比较而不重复应用', async (actualType) => {
     const source = 'https://api.ycwlsoft.com/xtab/wallpapers/official/media/' + 'a'.repeat(32)
     vi.spyOn(wallpaperPreview, 'resolveWallpaperPreview').mockResolvedValue({ src: 'blob:actual-media', thumb: '', type: actualType })

@@ -98,7 +98,7 @@ function stored<T>(mode: IDBTransactionMode, key: string, value?: T): Promise<T 
 }
 
 /** 同页合并、跨页锁及持久失败退避；新版本下载失败时继续显示已验证的旧版本。 */
-export function createMediaResolver(deps: Dependencies): (input: string) => Promise<string> {
+export function createMediaResolver(deps: Dependencies): (input: string, cacheOnly?: boolean) => Promise<string> {
   const urls = new Map<string, string>()
   const pending = new Map<string, Promise<string>>()
   const waiters: (() => void)[] = []
@@ -198,21 +198,26 @@ export function createMediaResolver(deps: Dependencies): (input: string) => Prom
     pending.set(key, task)
     return task
   }
-  return async (input) => {
+  return async (input, cacheOnly = false) => {
     if (!deps.extension()) return input
     const path = resourcePath(input)
     const asset = deps.asset ? await deps.asset(path) : entries.get(path)
     if (!asset) return input
     if (urls.has(asset.sha256)) return urls.get(asset.sha256)!
+    // 壁纸首屏直接查文件，不进入下载队列或等待其他页面的网络锁。
+    if (cacheOnly) {
+      const current = await cached(asset)
+      if (current) return current
+    }
     const previous = (await deps.current?.(path).catch(() => undefined)) || entries.get(path)
     if (previous && previous.sha256 !== asset.sha256) {
       const old = await cached(previous)
       if (old) {
-        void obtain(asset)
+        if (!cacheOnly) void obtain(asset)
         return old
       }
     }
-    return obtain(asset)
+    return cacheOnly ? '' : obtain(asset)
   }
 }
 

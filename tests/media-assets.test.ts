@@ -50,6 +50,17 @@ it('合并同页请求并校验后持久化；新页面实例断网时从缓存�
   expect(deps.fetch).toHaveBeenCalledTimes(1)
 })
 
+it('壁纸只读模式缺失时返回空，已有旧版时直接显示且不启动新版下载', async () => {
+  const f = fixture()
+  expect(await f.resolve(item.path, true)).toBe('')
+  expect(f.deps.fetch).not.toHaveBeenCalled()
+  await f.resolve(item.path)
+  f.deps.fetch.mockClear()
+  const next = createMediaResolver({ ...f.deps, asset: async () => ({ ...item, sha256: 'f'.repeat(64) }) })
+  expect(await next(item.path, true)).toBe('blob:verified')
+  expect(f.deps.fetch).not.toHaveBeenCalled()
+})
+
 it('错误内容、HTML、错误状态均不入库，也不退回未校验的远程URL', async () => {
   for (const response of [
     new Response('bad'),

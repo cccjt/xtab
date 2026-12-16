@@ -167,6 +167,11 @@ export async function resolvedRemoteMediaMime(input: string, owner?: string): Pr
   return resolveRemoteMedia.mime(input, owner)
 }
 
+/** 冷缓存续期可能改变内容版本，保存同账号同官方文件的别名供下次刷新直接读取。 */
+export async function rememberOfficialMediaAlias(input: string, target: string, owner: string): Promise<void> {
+  return resolveRemoteMedia.alias(input, target, owner)
+}
+
 /** 严格限制类型和流长度；SVG 仅供 img/CSS 图片渲染，调用方不得用于 iframe 或执行入口。 */
 async function readMedia(response: Response): Promise<Blob> {
   const mime = (response.headers.get('content-type') || '').split(';')[0]!.trim().toLowerCase()
@@ -270,9 +275,10 @@ async function renewOfficialMedia(input: string): Promise<string> {
 }
 
 /** 页面内四路下载，跨页面锁后二次读盘；缓存命中不等待网络检查。 */
-export function createRemoteMediaResolver(deps: Dependencies): ((input: string, owner?: string) => Promise<string>) & {
+export function createRemoteMediaResolver(deps: Dependencies): ((input: string, owner?: string, cacheOnly?: boolean) => Promise<string>) & {
   cached(input: string, owner?: string): Promise<boolean>
   mime(input: string, owner?: string): Promise<string>
+  alias(input: string, target: string, owner: string): Promise<void>
 } {
   const now = deps.now || Date.now,
     objectUrl = deps.objectUrl || URL.createObjectURL.bind(URL)
@@ -418,9 +424,10 @@ export function createRemoteMediaResolver(deps: Dependencies): ((input: string, 
     pending.set(key, task)
     return task
   }
-  const resolve = async (input: string, owner?: string) => {
+  const resolve = async (input: string, owner?: string, cacheOnly = false) => {
     if (!input.startsWith('https://')) return input
-    await deps.ready?.()
+    // 首屏只读文件，不等待版本恢复，也不顺带启动远端校验。
+    if (!cacheOnly) await deps.ready?.()
     const key = remoteMediaIdentity(input, owner),
       record = await read(key)
     if (record?.blob) {
@@ -428,22 +435,40 @@ export function createRemoteMediaResolver(deps: Dependencies): ((input: string, 
         touches.add(key)
         void deps.store.touch(record.key, now()).catch(() => {})
       }
-      if (revision() && record.revision !== revision() && record.retryAt <= now()) void refresh(key, input, owner).catch(() => {})
+      if (!cacheOnly && revision() && record.revision !== revision() && record.retryAt <= now())
+        void refresh(key, input, owner).catch(() => {})
       requested.set(key, record.blob.type)
       return localUrl(record)
     }
+    if (cacheOnly) return ''
     const downloaded = await refresh(key, input, owner)
     requested.set(key, downloaded.blob!.type)
     return localUrl(downloaded)
   }
   return Object.assign(resolve, {
+    // 只接受同官方文件的签名/版本变更，普通外链和跨账号地址不得合并缓存身份。
+    alias: async (input: string, target: string, owner: string) => {
+      if (!owner || !official.test(input) || officialFamily(input, owner) !== officialFamily(target, owner)) return
+      const key = remoteMediaIdentity(input, owner),
+        targetKey = remoteMediaIdentity(target, owner)
+      if (key === targetKey) return
+      const record = await read(targetKey)
+      if (!record?.blob || record.key === key) return
+      const alias = { ...record, key, blob: undefined, alias: record.key }
+      try {
+        await deps.store.write(alias)
+        volatile.delete(key)
+      } catch (error) {
+        volatile.set(key, alias)
+        deps.persistenceFailure?.(error)
+      }
+    },
     // 签名续期探测复用本页已验证摘要，损坏文件不能冒充缓存命中。
     cached: async (input: string, owner?: string) => {
       await deps.ready?.()
       return !!(await read(remoteMediaIdentity(input, owner)))?.blob
     },
     mime: async (input: string, owner?: string) => {
-      await deps.ready?.()
       const key = remoteMediaIdentity(input, owner)
       return requested.get(key) || ''
     },
