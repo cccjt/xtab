@@ -70,7 +70,7 @@ function officialBadge(item) {
 }
 /** 列表仅标明是否开源，不突出作者身份。 */
 function cardOpenBadge(item) {
-  return item?.openSource !== false ? h('span', { class: 'xtab-open-source' }, '开源') : null
+  return item?.openSource !== false ? h('span', { class: 'xtab-card-open-source' }, '开源') : null
 }
 /** 图标按钮保留读屏名称与悬停提示，文字不占用卡片空间。 */
 function cardActionIcon(name, label) {

@@ -878,7 +878,7 @@
 }
 /* 开源标记与标题共用明确行高，避免文字基线偏移。 */
 .xtab-official-open,
-.xtab-open-source {
+.xtab-card-open-source {
   display: inline-flex;
   align-items: center;
   flex: none;
@@ -892,9 +892,19 @@
   white-space: nowrap;
 }
 .dark .xtab-official-open,
-.dark .xtab-open-source {
+.dark .xtab-card-open-source {
   background: #17304b;
   color: #8cc3ff;
+}
+/* 列表标签独立于编辑器开源开关，避免继承开关的外边距与文字样式。 */
+.xtab-card-open-source {
+  height: 20px;
+  margin: 0;
+  padding: 0 6px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 20px;
 }
 .xtab-store-install.is-locked {
   border-color: #f0d9bd;
