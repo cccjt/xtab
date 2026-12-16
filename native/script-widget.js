@@ -14,9 +14,9 @@ import {createScriptMedia} from './script-media.js';
 // 网页版没有扩展注入能力，带匹配规则的组件只显示说明，不启动沙箱。
 // 沙箱入口附带构建版本号，部署后浏览器会请求新的 HTML 与脚本，避免沿用旧缓存。
 const SANDBOX_PAGE_URL='/sandbox/widget.html'+(typeof __XTAB_BUILD__==='string'?'?v='+encodeURIComponent(__XTAB_BUILD__):'');
-const EXTENSION_INSTALL_URL='https://xtab.ycwlsoft.com/site/';
 const IS_EXTENSION=!!globalThis.chrome?.runtime?.id;
-function openExtension(){if(typeof window.open==='function')window.open(EXTENSION_INSTALL_URL,'_blank','noopener,noreferrer');}
+/** 网站只能展示使用指引，不能代替用户授权扩展。 */
+function openExtension(){window.dispatchEvent(new window.CustomEvent('xtab:script-permission-help'));}
 /** 内置天气插件自带详情标题与关闭按钮；旧版源码未传 header:false 时也隐藏宿主白底标题栏。 */
 function weatherOwnHeader(source){
  const text=typeof source==='string'?source:'';
@@ -95,6 +95,23 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
  const anchor=ref(),hovered=ref(false),frame=ref(),dialog=ref(),surface=ref(),revision=ref(0),error=ref(''),view=ref('card'),fullscreen=ref(false),metadata=ref({name:'脚本组件'}),running=ref(props.data.config.scriptEnabled!==false),webLocked=ref(false),ownDetailHeader=ref(false);
  // 详情是独立沙箱实例：卡片 iframe 从不切换视图，关闭详情只销毁弹窗实例，卡片不会重载或闪白。
  const detailDialog=ref(),detailFrame=ref(),detailRevision=ref(0),detailActive=ref(false),detailError=ref(''),detailLoading=ref(false),detailReady=ref(false),cardReady=ref(false);
+ // 首次缺包单独展示下载状态；脚本业务错误不进入自动重试循环。
+ const packageLoading=ref(false),packageFailed=ref(false);
+ let packageRetryTimer,packageRetryAttempt=0,packageRetryRequested=false;
+ function clearPackageRetry(){clearTimeout(packageRetryTimer);packageRetryTimer=undefined;}
+ function schedulePackageRetry(){
+  clearPackageRetry();
+  const delay=[30000,60000,120000][packageRetryAttempt++];
+  if(delay!==undefined)packageRetryTimer=setTimeout(()=>{packageRetryTimer=undefined;void retryPackage();},delay);
+ }
+ async function retryPackage(manual=false){
+  if(!packageFailed.value||destroying||!running.value||initializing===run)return;
+  clearPackageRetry();
+  if(manual){packageRetryAttempt=0;packageRetryRequested=true;}
+  await initialize();
+ }
+ function packageReady(event){if(event?.detail?.id===props.data.config.pluginId)return retryPackage();}
+ function packageOnline(){return retryPackage(true);}
  const detailResizing=ref(false);let detailResizeSession=null;
  const detailDragging=ref(false),detailDrag=ref({x:0,y:0});let detailDragSession=null;
  let scrollLocked=false,scrollLockPrevious='';
@@ -359,6 +376,7 @@ function detailRequest(target,params){
  // 连续重启合并到当前循环，保证最后一次源码和调试状态生效。
  async function restart(){
   if(destroying)return;
+  clearPackageRetry();packageLoading.value=false;packageFailed.value=false;packageRetryAttempt=0;packageRetryRequested=false;
   if(restarting){restartQueued=true;return;}
   restarting=true;
   do{
@@ -407,7 +425,13 @@ function detailRequest(target,params){
      // 页面打开时的 init 已按版本/摘要更新本地包；挂载只读缓存，缺失时才回退网络。
      let runtime=null;
      try{runtime=await window.__XTAB_SERVICE('pluginPackage',{action:'runtimeCached',id:pluginId});}catch{}
-     if(!runtime?.source)runtime=await window.__XTAB_SERVICE('pluginPackage',{action:'runtime',id:pluginId,version:props.data.config.pluginVersion||'',openSource:props.data.config.pluginOpenSource!==false});
+     if(!runtime?.source){
+      if(run!==currentRun||destroying||stopping||restarting)return;
+      packageLoading.value=true;
+      const retry=packageRetryRequested;packageRetryRequested=false;
+      runtime=await window.__XTAB_SERVICE('pluginPackage',{action:'runtime',id:pluginId,version:props.data.config.pluginVersion||'',openSource:props.data.config.pluginOpenSource!==false,...(retry?{retry:true}:{})});
+     }
+     if(run!==currentRun||destroying||stopping||restarting)return;
      const candidateVersion=typeof runtime?.version==='string'?runtime.version:'';
      const currentVersion=props.data.config.pluginVersion||'';
      const runtimeSource=typeof runtime?.source==='string'?runtime.source:'';
@@ -424,7 +448,14 @@ function detailRequest(target,params){
        if(typeof window.CustomEvent==='function'&&typeof window.dispatchEvent==='function')try{window.dispatchEvent(new window.CustomEvent('xtab:plugin-runtime',{detail:{pluginId,version:nextVersion,source}}));}catch{}
       }
      }
-    }catch{/* 包下载失败不阻塞组件，源码仍可运行 */}
+    }catch(reason){
+     if(run!==currentRun||destroying||stopping||restarting)return;
+     let localUsable=false;try{scriptMetadata(source);localUsable=!!source;}catch{}
+     // 无源码或依赖包资源时等待重试，不能让残缺组件进入沙箱后报脚本错误。
+     if(props.data.config.pluginPackage===true||!localUsable){packageFailed.value=true;packageLoading.value=false;schedulePackageRetry();return;}
+     // 纯源码组件离线时仍可使用已保存的内容。
+    }
+    packageLoading.value=false;packageFailed.value=false;packageRetryAttempt=0;clearPackageRetry();
    }
    // 相对路径资源在运行前内联为本机数据；开发者源码保持原始相对路径不变。
    const packageKey=props.data.config.pluginId||props.data.config.scriptUid||'';
@@ -507,7 +538,8 @@ function detailRequest(target,params){
  // 渲染模型会被桌面重建；分别比较字段值，时钟更新不得重启脚本。
  watch([()=>props.data.config.sourceScript,()=>props.data.config.scriptEnabled,()=>props.data.config.pluginId,()=>props.data.config.scriptUid,()=>props.data.config.pluginVersion],()=>{syncWebLocked();restart()});window.addEventListener('message',receive);
  window.addEventListener('xtab:dispose-scripts',stopForImport);
- unmounted(()=>{destroying=true;observer?.disconnect();window.removeEventListener('resize',syncSurfaces);window.removeEventListener('scroll',syncSurfaces,true);globalThis.document?.removeEventListener?.('pointerdown',onOutsidePointer,true);clearTimeout(outsideTimer);unregisterCard?.();window.removeEventListener('xtab:dispose-scripts',stopForImport);if(dialog.value?.open)dialog.value.close();if(detailDialog.value?.open)detailDialog.value.close();void stop().finally(()=>window.removeEventListener('message',receive));});
+ window.addEventListener('xtab:plugin-package-ready',packageReady);window.addEventListener('online',packageOnline);
+ unmounted(()=>{destroying=true;clearPackageRetry();window.removeEventListener('xtab:plugin-package-ready',packageReady);window.removeEventListener('online',packageOnline);observer?.disconnect();window.removeEventListener('resize',syncSurfaces);window.removeEventListener('scroll',syncSurfaces,true);globalThis.document?.removeEventListener?.('pointerdown',onOutsidePointer,true);clearTimeout(outsideTimer);unregisterCard?.();window.removeEventListener('xtab:dispose-scripts',stopForImport);if(dialog.value?.open)dialog.value.close();if(detailDialog.value?.open)detailDialog.value.close();void stop().finally(()=>window.removeEventListener('message',receive));});
  // 卡片 iframe 始终保持整屏视口与固定偏移，详情打开与否都不改变卡片实例布局。
  function cardFrameStyle(){const value=frameLayout.value;if(props.preview||!value?.stableViewport)return undefined;const bounds=value.cardBounds;return{position:'absolute',left:(surfaceActive.value?0:-bounds.x)+'px',top:(surfaceActive.value?0:-bounds.y)+'px',width:value.viewport.width+'px',height:value.viewport.height+'px',maxWidth:'none',maxHeight:'none',flex:'none'};}
  // 详情样式只接受有限 CSS 变量，颜色值已在 setDetailOptions 校验。
@@ -547,13 +579,12 @@ function detailRequest(target,params){
  }
  return ()=>{
   // 网页版只读说明：不创建沙箱 iframe，拖动与右键菜单仍由桌面层处理。
-  if(webLocked.value)return h('section',{ref:anchor,class:'xtab-script-widget is-web-locked',onClick:event=>event.stopPropagation()},[
+  if(webLocked.value)return h('section',{ref:anchor,class:'xtab-script-widget is-web-locked','aria-label':'仅扩展可用的网页组件',onClick:event=>event.stopPropagation()},[
    !props.preview?h(WidgetMoveHandle,{anchor:()=>anchor.value,hovered:hovered.value}):null,
    h('div',{class:'xtab-ext-lock',role:'note'},[
-    h('span',{class:'xtab-ext-lock-badge'},'仅扩展可用'),
-    h('strong',null,'安装 xTab 扩展后即可使用'),
-    h('p',null,'该插件会在匹配的网页上运行，网页版没有注入权限。'),
-    h('button',{class:'xtab-ext-lock-action',type:'button',onClick:event=>{event.stopPropagation();openExtension();}},'安装扩展'),
+    h('strong',null,'请在扩展新标签页使用'),
+    h('p',null,'已安装？打开新标签页。'),
+    h('button',{class:'xtab-ext-lock-action',type:'button',onClick:event=>{event.stopPropagation();openExtension();}},'使用指引'),
    ]),
   ]);
   // 子节点保持固定槽位与固定 key：详情开关与暂停只改属性，Vue 不会移动卡片弹层，iframe 也就不会被重建重载。
@@ -563,6 +594,11 @@ function detailRequest(target,params){
   h('div',{key:'surface',ref:surface,popover:'manual',class:'xtab-script-popover',style:{visibility:running.value?undefined:'hidden'}},!running.value?[]:[h('dialog',{ref:dialog,open:true,class:['xtab-script-surface',surfaceActive.value?'has-surfaces':''],style:{'--script-surfaces-clip':clip.value||undefined},'aria-label':metadata.value.name},[
    // 无 allow-same-origin 的沙箱使用不透明来源，设备权限默认禁用；重复声明 none 会触发 Chromium 潜在违规告警。
    h('iframe',{key:revision.value,ref:frame,style:cardFrameStyle(),src:SANDBOX_PAGE_URL,sandbox:'allow-scripts',referrerpolicy:'no-referrer',title:metadata.value.name,onLoad:initialize}),
+   packageLoading.value||packageFailed.value?h('div',{class:'xtab-script-download',role:'status'},[
+    h('strong',null,packageLoading.value?'正在准备组件…':'组件下载未完成'),
+    h('span',null,packageLoading.value?'首次使用需要下载资源，请稍候。':'请检查网络，恢复后会自动重试，无需刷新页面。'),
+    h('button',{type:'button',disabled:packageLoading.value,onClick:()=>retryPackage(true)},packageLoading.value?'正在下载…':'重试下载'),
+   ]):null,
    error.value?h('div',{class:'xtab-script-error',role:'alert'},[h('strong',null,'脚本运行出错'),h('span',null,error.value),h('button',{type:'button',onClick:()=>error.value=''},'关闭提示')]):null,
   ])]),
   // 详情弹窗使用独立实例与 iframe：打开时创建，关闭即销毁，卡片实例完全不参与。

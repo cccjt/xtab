@@ -5,6 +5,7 @@ import accountStyles from './account-inline.css?url'
 import AccountPanel from './components/AccountPanel.vue'
 import HistoryPanel from './components/HistoryPanel.vue'
 import AiBridgeOverlay from './components/AiBridgeOverlay.vue'
+import ScriptPermissionGuide from './components/ScriptPermissionGuide.vue'
 import WebLinks from './components/WebLinks.vue'
 import DesktopShell from './desktop/DesktopShell.vue'
 import { isExtension, request, requestWidget } from './bridge'
@@ -358,7 +359,12 @@ async function pluginPackageCommand(params: Record<string, any>): Promise<unknow
   const id = typeof params?.id === 'string' ? params.id.trim() : ''
   if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) throw Error('插件标识无效')
   if (action === 'runtime')
-    return fetchPluginRuntime(id, typeof params.version === 'string' ? params.version : '', params.openSource !== false)
+    return fetchPluginRuntime(
+      id,
+      typeof params.version === 'string' ? params.version : '',
+      params.openSource !== false,
+      params.retry === true,
+    )
   if (action === 'runtimeCached') return readCachedPluginRuntime(id)
   if (action === 'upload') {
     if (!(params.file instanceof Blob)) throw Error('插件包读取失败')
@@ -826,6 +832,7 @@ onUnmounted(() => {
   </Teleport>
   <HistoryPanel v-if="panel === 'history'" @close="close" />
   <AiBridgeOverlay @open-settings-page="openAiSettingsPage" />
+  <ScriptPermissionGuide />
   <div v-if="state && panel === 'backup'" class="backup-overlay" @click.self="close"
     ><section class="native-backup" role="dialog" aria-modal="true" aria-label="备份与恢复"
       ><header

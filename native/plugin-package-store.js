@@ -97,7 +97,11 @@ export async function savePluginPackage(key, buffer, meta = {}) {
     savedAt: Date.now(),
   }
   memory.delete(key)
-  return putRecord(record)
+  const saved = await putRecord(record)
+  // 同版本缺包补齐也要通知等待中的卡片；必须等事务落盘后才能唤醒。
+  if (typeof window !== 'undefined' && typeof window.CustomEvent === 'function')
+    window.dispatchEvent(new window.CustomEvent('xtab:plugin-package-ready', { detail: { id: key } }))
+  return saved
 }
 
 /** 读取缓存记录；不存在时返回 null。 */

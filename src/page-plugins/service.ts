@@ -54,6 +54,7 @@ const ACTIONS = new Set([
   'state',
   'list',
   'status',
+  'retryRegistration',
   'install',
   'uninstall',
   'toggle',
@@ -215,7 +216,7 @@ export async function pagePluginState(url: string, tabId?: number): Promise<unkn
       errors: typeof tabId === 'number' ? await errorsOf(tabId, plugin.id) : [],
     })
   return {
-    capability: userScriptCapability(),
+    capability: await userScriptCapability(),
     settings: await readBallSettings(),
     host,
     plugins: views,
@@ -225,7 +226,7 @@ export async function pagePluginState(url: string, tabId?: number): Promise<unkn
 /** 管理页与内容脚本共用的只读列表，不含源码。 */
 async function listState(): Promise<unknown> {
   return {
-    capability: userScriptCapability(),
+    capability: await userScriptCapability(),
     settings: await readBallSettings(),
     plugins: (await readPagePlugins()).map((plugin) => ({
       id: plugin.id,
@@ -404,6 +405,14 @@ export async function pagePluginService(message: PagePluginMessage, sender: Send
   }
 
   if (action === 'list' || action === 'status') return listState()
+
+  // 用户完成浏览器授权后恢复已安装脚本，内容脚本无权触发全局注册。
+  if (action === 'retryRegistration') {
+    if (!extensionSender(sender)) throw Error('只能在扩展页面恢复网页插件')
+    const result = await syncRegistrations()
+    await broadcast({ type: 'pagePlugin:refresh' })
+    return syncedState(result)
+  }
 
   if (action === 'install' || action === 'uninstall') {
     if (!extensionSender(sender)) throw Error('只能在扩展页面安装或卸载网页插件')

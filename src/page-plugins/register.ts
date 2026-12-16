@@ -39,9 +39,20 @@ export function userScriptApi(target?: unknown): UserScriptApi | null {
   return api && typeof api.register === 'function' ? api : null
 }
 
-export function userScriptCapability(target?: unknown): UserScriptCapability {
-  if (userScriptApi(target)) return { available: true, reason: '' }
-  return { available: false, reason: '需要开启用户脚本权限：Chrome 请在扩展详情页打开“允许用户脚本”或开发者模式。' }
+const PERMISSION_REASON = '请在 xTab 扩展详情页开启“允许用户脚本”；Chrome 138 之前的版本需在扩展管理页开启“开发者模式”。'
+
+/** 接口存在不等于获准执行：兼容同步抛错与异步拒绝，不能仅检查 register。 */
+export async function userScriptCapability(target?: unknown): Promise<UserScriptCapability> {
+  try {
+    const api = userScriptApi(target)
+    if (api) {
+      await api.getScripts()
+      return { available: true, reason: '' }
+    }
+  } catch {
+    /* 用户关闭权限时接口仍可能存在，需引导手动开启。 */
+  }
+  return { available: false, reason: PERMISSION_REASON }
 }
 
 /** 通配规则与 all_urls 都只落到扩展已获授权的 http/https 范围。 */
@@ -69,7 +80,14 @@ function registration(plugin: PagePlugin): RegistrationScript {
 /** 重新注册全部网页插件：先撤回本扩展的旧脚本，再按当前启停状态注册。 */
 export async function syncRegistrations(target?: unknown): Promise<{ available: boolean; reason: string; registered: number }> {
   const api = userScriptApi(target)
-  if (!api) return { ...userScriptCapability(target), registered: 0 }
+  if (!api) return { ...(await userScriptCapability(target)), registered: 0 }
+  // 先验证权限，失败时不撤回已有注册，也不把异常当成空列表。
+  let existing: Array<{ id?: string }>
+  try {
+    existing = await api.getScripts()
+  } catch {
+    return { available: false, reason: PERMISSION_REASON, registered: 0 }
+  }
   // 允许 USER_SCRIPT 世界与宿主通信；旧版本没有该方法时保持默认配置。
   if (typeof api.configureWorld === 'function') {
     try {
@@ -77,12 +95,6 @@ export async function syncRegistrations(target?: unknown): Promise<{ available: 
     } catch {
       /* 部分内核不支持世界配置，注入仍可继续。 */
     }
-  }
-  let existing: Array<{ id?: string }> = []
-  try {
-    existing = await api.getScripts()
-  } catch {
-    existing = []
   }
   const ours = existing.map((item) => item.id).filter((id): id is string => typeof id === 'string' && id.startsWith(SCRIPT_PREFIX))
   // Chromium/Firefox 接收筛选对象；直接传数组会使已有组件无法更新。

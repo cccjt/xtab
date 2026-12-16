@@ -135,7 +135,7 @@ async function downloadRuntime(
  * 读取云端组件的运行包；云端发布新版本后本机自动更新。
  * 先用轻量详情判断版本/摘要是否变化，未变化直接复用缓存；离线或失败回退最后成功缓存。
  */
-export async function fetchPluginRuntime(id: string, version = '', openSource = true): Promise<RuntimePackage> {
+export async function fetchPluginRuntime(id: string, version = '', openSource = true, retry = false): Promise<RuntimePackage> {
   if (id.startsWith('local-')) {
     const cached = await cachedRuntime(id)
     if (cached) return cached
@@ -144,6 +144,8 @@ export async function fetchPluginRuntime(id: string, version = '', openSource = 
   // 一次请求固定会话身份，账号切换后的请求不能复用私有详情或游客失败状态。
   const token = await sessionToken()
   const key = id + '\0' + token
+  // 用户明确重试只取消失败冷却，保留在途合并，避免多个卡片并发重复下载。
+  if (retry) failures.delete(key)
   const recent = revalidated.get(key)
   if (recent && Date.now() - recent.at < REVALIDATE_MS) return recent.value
   const pending = inFlight.get(key)
@@ -232,12 +234,7 @@ export async function readCachedPluginRuntime(id: string): Promise<RuntimePackag
  * 按 init 清单直接下载运行包，不查询插件详情。
  * 本地摘要已与清单一致时直接复用；下载完成后摘要必须匹配才覆盖缓存。
  */
-export async function fetchPluginRuntimeDirect(
-  id: string,
-  version = '',
-  openSource = true,
-  expectedSha = '',
-): Promise<RuntimePackage> {
+export async function fetchPluginRuntimeDirect(id: string, version = '', openSource = true, expectedSha = ''): Promise<RuntimePackage> {
   const cached = await cachedRuntime(id)
   if (cached && (expectedSha ? cached.digest === expectedSha : !version || cached.version === version))
     return { ...cached, version: version || cached.version }

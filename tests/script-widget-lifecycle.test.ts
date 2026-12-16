@@ -1227,3 +1227,87 @@ it('详情支持颜色、尺寸边界、对齐、动画、遮罩样式、锁滚�
   await w.exposed.changeView('card')
   expect(focused.focused).toBe(1)
 })
+
+// 新安装缺包时等待可恢复的下载结果，不能把残缺源码交给沙箱。
+it('缺包下载失败显示重试；同版本包就绪后自动恢复且不重复启动健康卡片', async () => {
+  const w = widget({ config: { pluginId: 'p-cold', pluginPackage: true } })
+  let cached = false
+  w.window.__XTAB_SERVICE = async (_service: string, params: any) => {
+    if (params.action === 'runtimeCached') return cached ? { source: 'code', version: '1.0.0' } : null
+    throw Error('Failed to fetch')
+  }
+  await w.frame.attrs.onLoad()
+  expect(w.hosts).toHaveLength(0)
+  const notice = w.render().children[1].children[0].children.find((n: any) => n?.attrs?.role === 'status')
+  expect(notice.children.some((n: any) => n?.children === '组件下载未完成')).toBe(true)
+  cached = true
+  await w.listeners.get('xtab:plugin-package-ready')?.({ detail: { id: 'other' } })
+  expect(w.hosts).toHaveLength(0)
+  await w.listeners.get('xtab:plugin-package-ready')?.({ detail: { id: 'p-cold' } })
+  expect(w.hosts).toHaveLength(1)
+  expect(w.messages.some((m) => m.type === 'xtab-script:init')).toBe(true)
+  await w.listeners.get('xtab:plugin-package-ready')?.({ detail: { id: 'p-cold' } })
+  expect(w.hosts).toHaveLength(1)
+  w.unmount()
+  expect(w.listeners.has('online')).toBe(false)
+  expect(w.listeners.has('xtab:plugin-package-ready')).toBe(false)
+})
+
+it('下载失败按退避自动恢复，不需要刷新整个桌面', async () => {
+  vi.useFakeTimers()
+  try {
+    const w = widget({ config: { pluginId: 'p-cold', pluginPackage: true } })
+    let online = false
+    w.window.__XTAB_SERVICE = async (_service: string, params: any) => {
+      if (params.action === 'runtimeCached') return null
+      if (!online) throw Error('offline')
+      return { source: 'code' }
+    }
+    await w.frame.attrs.onLoad()
+    expect(w.hosts).toHaveLength(0)
+    online = true
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(w.hosts).toHaveLength(1)
+    w.unmount()
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(vi.getTimerCount()).toBe(0)
+  } finally { vi.useRealTimers() }
+})
+
+it('持续下载失败最多自动重试三次，卸载后不再下载', async () => {
+  vi.useFakeTimers()
+  try {
+    const w = widget({ config: { pluginId: 'p-cold', pluginPackage: true } })
+    const download = vi.fn(async (_service: string, params: any) => {
+      if (params.action === 'runtimeCached') return null
+      throw Error('offline')
+    })
+    w.window.__XTAB_SERVICE = download
+    await w.frame.attrs.onLoad()
+    await vi.advanceTimersByTimeAsync(300_000)
+    expect(download.mock.calls.filter(([, p]) => p.action === 'runtime')).toHaveLength(4)
+    expect(w.hosts).toHaveLength(0)
+    await w.listeners.get('online')?.()
+    expect(download.mock.calls.at(-1)?.[1].retry).toBe(true)
+    w.unmount()
+    const calls = download.mock.calls.length
+    await vi.advanceTimersByTimeAsync(300_000)
+    expect(download).toHaveBeenCalledTimes(calls)
+  } finally { vi.useRealTimers() }
+})
+
+it('组件下载中的旧请求失败不能覆盖新代次或触发重试', async () => {
+  const w = widget({ config: { pluginId: 'p-cold', pluginPackage: true } })
+  let reject!: (e: Error) => void
+  w.window.__XTAB_SERVICE = async (_service: string, params: any) => {
+    if (params.action === 'runtimeCached') return null
+    return new Promise((_resolve, fail) => { reject = fail })
+  }
+  const first = w.frame.attrs.onLoad()
+  for (let i = 0; i < 5; i++) await Promise.resolve()
+  w.unmount()
+  reject(Error('offline'))
+  await first
+  expect(w.hosts).toHaveLength(0)
+  expect(w.listeners.has('online')).toBe(false)
+})
