@@ -415,6 +415,8 @@ function detailRequest(target,params){
   // 初始化按运行代次隔离，旧资源请求不能阻塞新 iframe。
   initializing=currentRun;
   try{let source=overrideSource||props.data.config.sourceScript;
+   // 按本机源码声明提前准备内置 Vue，与读取运行包和资源并行；最终依赖仍由初始化校验。
+   try{if(scriptMetadata(source).vue)post({type:'xtab-script:prepare',vue:true});}catch{}
    // 仅识别项目交付过且逐字未改的内置模板，保留无法转换为原生组件的历史业务数据。
    const normalize=text=>typeof text==='string'?text.replace(/\r\n/g,'\n'):text;
    const legacy=[...BUILTINS,...LEGACY_BUILTINS].find(item=>item.id===props.data.config.builtinTemplate&&normalize(item.source)===normalize(source));

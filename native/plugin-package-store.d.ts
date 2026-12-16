@@ -8,6 +8,11 @@ export function readPluginPackageRecord(key: string): Promise<
   { key: string; blob: Blob; size: number; digest: string; entry: string; version: string; publishedVersion?: string; openSource: boolean; savedAt: number } | null
 >
 export function hasPluginPackage(key: string): Promise<boolean>
+/** 共享本机包解析，源码读取与资源内联不重复解压。 */
+export function parseCachedPluginPackage(
+  key: string,
+  record: Awaited<ReturnType<typeof readPluginPackageRecord>>,
+): Promise<import('./plugin-package.js').ParsedPluginPackage | null>
 export function deletePluginPackage(key: string): Promise<void>
 /** 注册组件资源提供器：编辑器保存的本机资源优先于云端包解析。 */
 export function setPluginResourceProvider(

@@ -98,8 +98,8 @@ export async function savePluginPackage(key, buffer, meta = {}) {
     openSource: meta.openSource !== false,
     savedAt: Date.now(),
   }
-  memory.delete(key)
   const saved = await putRecord(record)
+  memory.delete(key)
   // 同版本缺包补齐也要通知等待中的卡片；必须等事务落盘后才能唤醒。
   if (typeof window !== 'undefined' && typeof window.CustomEvent === 'function')
     window.dispatchEvent(new window.CustomEvent('xtab:plugin-package-ready', { detail: { id: key } }))
@@ -127,22 +127,24 @@ export async function hasPluginPackage(key) {
 /** 删除缓存；卸载或包失效时调用。 */
 export async function deletePluginPackage(key) {
   if (!key) return
+  await deleteRecord(key)
   memory.delete(key)
-  return deleteRecord(key)
 }
 
-/** 解析缓存包；同一摘要只解析一次，避免每次重开组件都解压。 */
-async function parsedPackage(key, record) {
+/** 源码读取和资源内联共享解析任务；每个组件只保留当前包，覆盖/删除后失效。 */
+export async function parseCachedPluginPackage(key, record) {
   if (!record?.blob) return null
-  const cacheKey = key + ':' + (record.digest || record.savedAt)
-  if (memory.has(cacheKey)) return memory.get(cacheKey)
+  const identity = record.digest || record.savedAt
+  const current = memory.get(key)
+  if (current?.identity === identity) return current.task
   const task = record.blob
     .arrayBuffer()
     .then((buffer) => parsePluginPackage(buffer))
     .catch(() => null)
-  memory.set(cacheKey, task)
+  const entry = { identity, task }
+  memory.set(key, entry)
   const parsed = await task
-  if (!parsed) memory.delete(cacheKey)
+  if (!parsed && memory.get(key) === entry) memory.delete(key)
   return parsed
 }
 
@@ -154,7 +156,7 @@ export async function resolvePluginSource(key, source) {
     if (provided) return null
     throw error
   })
-  const parsed = await parsedPackage(key, record)
+  const parsed = await parseCachedPluginPackage(key, record)
   if (provided) {
     const files = new Map(parsed?.files || [])
     for (const [path, bytes] of provided) files.set(path, bytes)
@@ -172,7 +174,7 @@ export async function readPluginFile(key, path, mode = 'dataurl') {
   const provided = (await providedFiles(key))?.get(target)
   if (provided) return mode === 'text' ? new TextDecoder('utf-8').decode(provided) : mode === 'base64' ? bytesToBase64(provided) : bytesToDataUrl(target, provided)
   const record = await readPluginPackageRecord(key)
-  const parsed = await parsedPackage(key, record)
+  const parsed = await parseCachedPluginPackage(key, record)
   if (!parsed) throw Error('插件包尚未下载')
   const bytes = parsed.files.get(target)
   if (!bytes) throw Error('插件包中不存在资源 ' + target)
@@ -184,6 +186,6 @@ export async function readPluginFile(key, path, mode = 'dataurl') {
 /** 包内资源清单，供组件展示或调试。 */
 export async function pluginPackageAssets(key) {
   const record = await readPluginPackageRecord(key)
-  const parsed = await parsedPackage(key, record)
+  const parsed = await parseCachedPluginPackage(key, record)
   return parsed ? parsed.assets : []
 }

@@ -18,7 +18,8 @@ vi.mock('../src/auth', async (original) => ({
   apiForm: vi.fn(),
 }))
 vi.mock('../src/storage', () => ({ readStore: vi.fn() }))
-vi.mock('../native/plugin-package-store.js', () => ({
+vi.mock('../native/plugin-package-store.js', async (original) => ({
+  ...(await original<typeof import('../native/plugin-package-store.js')>()),
   readPluginPackageRecord: vi.fn(),
   savePluginPackage: vi.fn(),
 }))
