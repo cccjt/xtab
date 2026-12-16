@@ -1159,7 +1159,7 @@ const menuItems = computed<DesktopMenuItem[]>(() => {
   return [
     { key: 'add-entry', label: '添加图标', icon: 'add' },
     ...(state.kind === 'blank' && state.addId ? [{ key: 'remove-add', label: '删除', icon: 'remove' }] : []),
-    { key: 'add-components', label: '添加组件', icon: 'components' },
+    { key: 'add-components', label: '组件商城', icon: 'components' },
     {
       key: 'toggle-layout',
       label: layoutMode.value === 'dense' ? '自由布局' : '固定布局',
