@@ -106,12 +106,12 @@ function initialData(template: OfficialWidgetTemplate, base: Record<string, Json
   return { searchJson: JSON.stringify({ searchEngine: base.searchEngine ?? [], useSearch: base.useSearch ?? '' }) }
 }
 
-/** 生成可直接写入分组 children 的官方脚本组件条目。 */
-export function createOfficialWidgetEntry(template: OfficialWidgetTemplate, data?: Record<string, Json>): Record<string, Json> {
+/** 生成可直接写入分组 children 的官方脚本组件条目；可指定分组内唯一标识。 */
+export function createOfficialWidgetEntry(template: OfficialWidgetTemplate, data?: Record<string, Json>, id?: string): Record<string, Json> {
   const item = officialWidgetById(template)!
   return {
-    // 固定标识让默认桌面可重复生成且与云端快照稳定比较；从商城再次添加时仍走随机标识。
-    id: template,
+    // 首个分组沿用模板固定标识；其余分组传入派生标识，避免全桌面标识重复。
+    id: id || template,
     type: 'component',
     component: 'xtabScript',
     customIcon: true,
@@ -132,7 +132,7 @@ export function createOfficialWidgetEntry(template: OfficialWidgetTemplate, data
 }
 
 /** 桌面结构迁移标记；官方脚本源码独立检查，避免同一迁移版本内的修复无法送达。 */
-export const OFFICIAL_WIDGETS_VERSION = 7
+export const OFFICIAL_WIDGETS_VERSION = 8
 
 /** 读取分组对象的 children 数组，非对象或缺失时返回空。 */
 function groupChildren(group: Json): Json[] | null {
@@ -347,12 +347,109 @@ function upgradeWidget(item: Json, base: Record<string, Json>): OfficialWidgetTe
   return ''
 }
 
+/** 收集桌面全部标识：分组、文件夹与条目共用一个命名空间，新增组件不能与之冲突。 */
+function usedIds(desktop: Desktop): Set<string> {
+  const ids = new Set<string>()
+  const visit = (items: Json[] | null | undefined): void => {
+    for (const item of items || []) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+      const node = item as Record<string, Json>
+      if (typeof node.id === 'string' && node.id) ids.add(node.id)
+      if (node.type === 'folder') {
+        const nested = node.children
+        if (Array.isArray(nested)) visit(nested)
+      }
+    }
+  }
+  for (const groupValue of Array.isArray(desktop.navConfig) ? desktop.navConfig : []) {
+    if (!groupValue || typeof groupValue !== 'object' || Array.isArray(groupValue)) continue
+    const group = groupValue as Record<string, Json>
+    if (typeof group.id === 'string' && group.id) ids.add(group.id)
+    visit(groupChildren(group))
+  }
+  return ids
+}
+
+/** 为分组生成稳定且唯一的组件标识；首个分组沿用固定标识，其余按分组标识派生并避让冲突。 */
+function widgetIdFor(template: OfficialWidgetTemplate, groupId: string, primary: boolean, used: Set<string>): string {
+  const clean = groupId.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 60) || 'group'
+  const base = primary ? template : `${template}-${clean}`.slice(0, 100)
+  let id = base
+  let index = 2
+  while (used.has(id)) {
+    const suffix = '-' + index++
+    id = base.slice(0, 100 - suffix.length) + suffix
+  }
+  used.add(id)
+  return id
+}
+
+/** 给单个分组补齐缺失的时钟与搜索框；已有官方组件或容量已满时跳过。 */
+function addMissingGroupWidgets(
+  desktop: Desktop,
+  base: Record<string, Json>,
+  group: Record<string, Json>,
+  groupIndex: number,
+  present: Set<OfficialWidgetTemplate>,
+  used: Set<string>,
+): boolean {
+  const children = groupChildren(group)
+  if (!children) return false
+  let changed = false
+  for (const widget of OFFICIAL_WIDGETS) {
+    if (present.has(widget.id) || children.length >= 200) continue
+    const id = widgetIdFor(widget.id, typeof group.id === 'string' ? group.id : '', groupIndex === 0, used)
+    children.push(createOfficialWidgetEntry(widget.id, initialData(widget.id, base), id))
+    present.add(widget.id)
+    changed = true
+  }
+  return changed
+}
+
+/** 为新建分组补入默认的时钟与搜索框，保持每个分组各自拥有独立实例。 */
+export function addOfficialWidgetsForGroup(desktop: Desktop, group: Record<string, Json>, groupIndex?: number): boolean {
+  const base =
+    desktop.baseConfig && typeof desktop.baseConfig === 'object' && !Array.isArray(desktop.baseConfig)
+      ? (desktop.baseConfig as Record<string, Json>)
+      : {}
+  const groups = Array.isArray(desktop.navConfig) ? desktop.navConfig : []
+  const index = groupIndex ?? groups.indexOf(group)
+  const present = new Set<OfficialWidgetTemplate>()
+  for (const item of groupChildren(group) || []) {
+    const template = upgradeWidget(item, base)
+    if (template) present.add(template)
+  }
+  return addMissingGroupWidgets(desktop, base, group, index, present, usedIds(desktop))
+}
+
+/** 旧版桌面迁移后补齐全部分组的时钟与搜索框；不依赖迁移标记，仅补缺失项。 */
+export function addOfficialWidgetsToEveryGroup(desktop: Desktop): boolean {
+  const base =
+    desktop.baseConfig && typeof desktop.baseConfig === 'object' && !Array.isArray(desktop.baseConfig)
+      ? (desktop.baseConfig as Record<string, Json>)
+      : {}
+  const groups = Array.isArray(desktop.navConfig) ? desktop.navConfig : []
+  const used = usedIds(desktop)
+  let changed = false
+  groups.forEach((groupValue, groupIndex) => {
+    if (!groupValue || typeof groupValue !== 'object' || Array.isArray(groupValue)) return
+    const group = groupValue as Record<string, Json>
+    const present = new Set<OfficialWidgetTemplate>()
+    for (const item of groupChildren(group) || []) {
+      const template = upgradeWidget(item, base)
+      if (template) present.add(template)
+    }
+    if (addMissingGroupWidgets(desktop, base, group, groupIndex, present, used)) changed = true
+  })
+  return changed
+}
+
 /**
  * 一次性把时钟与搜索框升级为官方脚本组件：
  * - 旧原生条目原地转换，保留 ID、位置与尺寸；
- * - 已有脚本条目（含其他分组）不重复添加；
- * - 缺失的条目优先加入第一个仍有容量的分组；
- * - 无论是否成功插入都写入标记，用户删除后不会被自动加回。
+ * - 每个分组分别补齐缺失的时钟与搜索框，已在分组内的官方组件不重复添加；
+ * - 新分组使用独立标识，避免全桌面标识冲突；
+ * - 写入标记后用户删除的组件不会被自动加回。
  */
 export function migrateOfficialWidgets(desktop: Desktop): boolean {
   // 损坏快照交给原有校验处理，迁移只处理结构完整的桌面。
@@ -373,24 +470,21 @@ export function migrateOfficialWidgets(desktop: Desktop): boolean {
     if (refreshLegacyPluginSources(desktop)) changed = true
     return changed
   }
-  // 旧标记表示已经迁移过；此时只刷新已有实例源码，不把用户主动删除的组件加回来。
-  const legacyMarked = Object.hasOwn(base, 'nativeWidgets')
+  // 只有旧标记且从未写过新版本号时才视为旧迁移；同时存在新版本号时仍需补齐所有分组。
+  const legacyMarked = Object.hasOwn(base, 'nativeWidgets') && base.officialWidgets === undefined
   const groups = Array.isArray(desktop.navConfig) ? desktop.navConfig : []
-  const existing = new Set<OfficialWidgetTemplate>()
-  for (const group of groups) {
+  const used = usedIds(desktop)
+  for (const [groupIndex, groupValue] of groups.entries()) {
+    if (!groupValue || typeof groupValue !== 'object' || Array.isArray(groupValue)) continue
+    const group = groupValue as Record<string, Json>
+    const present = new Set<OfficialWidgetTemplate>()
     for (const item of groupChildren(group) || []) {
       const template = upgradeWidget(item, base)
-      if (template) existing.add(template)
+      if (template) present.add(template)
     }
+    if (!legacyMarked) addMissingGroupWidgets(desktop, base, group, groupIndex, present, used)
   }
   refreshLegacyPluginSources(desktop)
-  const target = groups.map(groupChildren).find((children): children is Json[] => !!children && children.length <= 198)
-  if (target && !legacyMarked) {
-    for (const item of OFFICIAL_WIDGETS) {
-      if (existing.has(item.id) || target.length > 198) continue
-      target.push(createOfficialWidgetEntry(item.id, initialData(item.id, base)))
-    }
-  }
   base.officialWidgets = OFFICIAL_WIDGETS_VERSION
   // 旧版标记只用于兼容，迁移完成后清理，避免继续使用“原生组件”语义。
   delete base.nativeWidgets

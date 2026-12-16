@@ -1,6 +1,6 @@
 import bootstrap from './bootstrap-defaults.json'
 import { validateDesktop as validateLegacy } from './model'
-import { migrateOfficialWidgets } from './desktop/official-widgets'
+import { addOfficialWidgetsToEveryGroup, migrateOfficialWidgets } from './desktop/official-widgets'
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 export interface Desktop {
@@ -395,5 +395,7 @@ export function migrateLegacy(input: unknown): Desktop {
       ut: Date.now(),
     }))
   next.baseConfig.open = { iconBlank: old.settings.newWindow }
+  // 旧版迁移得到的分组同样补齐时钟与搜索框，保证每个分组都能看到时间与搜索。
+  addOfficialWidgetsToEveryGroup(next)
   return validateDesktop(next)
 }

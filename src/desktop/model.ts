@@ -1,4 +1,5 @@
 import type { Desktop, Json } from '../native-model'
+import { addOfficialWidgetsForGroup } from './official-widgets'
 
 /**
  * 桌面编辑操作：全部就地修改传入的桌面对象，调用方负责先克隆。
@@ -175,10 +176,13 @@ export function addEntry(desktop: Desktop, groupId: string, entry: Node): boolea
   return true
 }
 
-/** 新建分组，名称重复时不去重，与原版一致。 */
+/** 新建分组，名称重复时不去重，与原版一致；新分组自带时钟与搜索框。 */
 export function addGroup(desktop: Desktop, name: string): string {
   const id = newId()
-  groups(desktop).push({ id, name: name.trim() || '新建分组', icon: '', children: [] })
+  const group: Record<string, Json> = { id, name: name.trim() || '新建分组', icon: '', children: [] }
+  const list = groups(desktop)
+  list.push(group)
+  addOfficialWidgetsForGroup(desktop, group, list.length - 1)
   return id
 }
 
