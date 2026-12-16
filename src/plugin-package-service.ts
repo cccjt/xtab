@@ -2,7 +2,13 @@ import { apiBinary, apiForm, ApiError } from './auth'
 import { readCloudPluginDetail } from './plugin-detail'
 import { readStore } from './storage'
 import { decryptPluginPackage, parsePluginPackage, sha256Hex } from '../native/plugin-package.js'
-import { parseCachedPluginPackage, readPluginPackageRecord, savePluginPackage } from '../native/plugin-package-store.js'
+import {
+  onPluginPackageChange,
+  parseCachedPluginPackage,
+  readPluginPackageRecord,
+  savePluginPackage,
+  withPluginPackageLock,
+} from '../native/plugin-package-store.js'
 
 /** 宿主会话；未登录时返回空串，公开组件不携带令牌也能检查更新。 */
 async function sessionToken(): Promise<string> {
@@ -36,6 +42,8 @@ const UNAVAILABLE_RETRY_MS = 5 * 60_000
 const revalidated = new Map<string, { at: number; value: RuntimePackage }>()
 const inFlight = new Map<string, Promise<RuntimePackage>>()
 const failures = new Map<string, { until: number; error: unknown }>()
+// 包替换或卸载同时清除短时运行缓存，防止旧源码和资源继续占用内存。
+onPluginPackageChange(invalidatePluginRuntime)
 
 /** 不存在/未发布的组件延后重查，服务繁忙与网络异常短暂退避，防止重建卡片时刷屏。 */
 function rememberFailure(id: string, error: unknown): void {
@@ -149,6 +157,12 @@ async function downloadRuntime(
  * 先用轻量详情判断版本/摘要是否变化，未变化直接复用缓存；离线或失败回退最后成功缓存。
  */
 export async function fetchPluginRuntime(id: string, version = '', openSource = true, retry = false): Promise<RuntimePackage> {
+  // 从读取会话/详情前就取得锁，删除不会遗漏尚未进入下载阶段的旧请求。
+  return withPluginPackageLock(id, () => fetchPluginRuntimeLocked(id, version, openSource, retry))
+}
+
+/** 已持有包锁的详情校验与运行包加载。 */
+async function fetchPluginRuntimeLocked(id: string, version: string, openSource: boolean, retry: boolean): Promise<RuntimePackage> {
   if (id.startsWith('local-')) {
     const cached = await cachedRuntime(id)
     if (cached) return cached
@@ -254,6 +268,18 @@ export async function fetchPluginRuntimeDirect(
   expectedSha = '',
   retry = false,
 ): Promise<RuntimePackage> {
+  // 正式请求也从入口串行，包含等待会话、锁内复查与下载保存的整个生命周期。
+  return withPluginPackageLock(id, () => fetchPluginRuntimeDirectLocked(id, version, openSource, expectedSha, retry))
+}
+
+/** 已持有包锁的清单版本检查，内部不重复请求同一把锁。 */
+async function fetchPluginRuntimeDirectLocked(
+  id: string,
+  version: string,
+  openSource: boolean,
+  expectedSha: string,
+  retry: boolean,
+): Promise<RuntimePackage> {
   const cached = await cachedRuntime(id)
   if (
     cached &&
@@ -294,9 +320,7 @@ export async function fetchPluginRuntimeDirect(
       throw error
     }
   }
-  const task = globalThis.navigator?.locks
-    ? Promise.resolve(navigator.locks.request('xtab:plugin-runtime:' + id, download)).then((value) => value)
-    : download()
+  const task = download()
   inFlight.set(key, task)
   try {
     return await task

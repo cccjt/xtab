@@ -17,6 +17,7 @@ import { exportScriptBackup, restoreScriptBackup } from './script-backup'
 import { createScriptWriteBarrier } from './script-write-barrier'
 import { desktopChanged, stable } from './notes-sync'
 import { watchStore } from './storage'
+import { startPluginCacheCleanup } from './plugin-cache-cleanup'
 import { clearDesktopCache } from './desktop/settings-reset'
 import { scriptNetwork, disposeScriptNetwork } from './script-network'
 import {
@@ -719,7 +720,10 @@ function startRefreshPolling(): () => void {
   }
 }
 // 立即用本地缓存启动真实桌面，不等待壁纸、不添加首屏过渡层。
+let stopPluginCacheCleanup: (() => void) | undefined
 onMounted(async () => {
+  // 清理只在后台读取本地引用，不阻塞首屏；队列可在重新打开页面后恢复。
+  stopPluginCacheCleanup = startPluginCacheCleanup()
   // 先接入服务再挂载桌面，保证组件首轮存储、网络与调度请求可用。
   scriptBridge.__XTAB_SERVICE = desktopService
   scriptBridge.__XTAB_OPEN = scriptOpen
@@ -754,6 +758,7 @@ onMounted(async () => {
   }
 })
 onBeforeUnmount(() => {
+  stopPluginCacheCleanup?.()
   releasePickerWallpaperUrls()
   // 先切换代际再取消网络，拒绝回调不会发送到已经卸载的桌面。
   revision++

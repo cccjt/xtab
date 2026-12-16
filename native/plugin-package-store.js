@@ -10,6 +10,50 @@ const DB_NAME = 'xtab-plugin-packages-v1'
 const STORE_NAME = 'packages'
 const UNPACKED_FORMAT = 1
 const memory = new Map()
+const changeListeners = new Set()
+let changeChannel
+const packageOperations = new Map()
+/** 包操作从请求开始即串行；后台回收使用非等待锁，忙碌时留待下一轮。 */
+export async function withPluginPackageLock(key, operation, ifAvailable = false) {
+  if (globalThis.navigator?.locks) {
+    if (ifAvailable) return navigator.locks.request('xtab:plugin-runtime:' + key, { ifAvailable: true }, (lock) => {
+      if (!lock) throw Error('组件包正在使用，稍后清理')
+      return operation()
+    })
+    return navigator.locks.request('xtab:plugin-runtime:' + key, operation)
+  }
+  // 不支持 Web Locks 时仍保证同一页面的下载与删除顺序。
+  if (ifAvailable && packageOperations.has(key)) throw Error('组件包正在使用，稍后清理')
+  const previous = packageOperations.get(key) || Promise.resolve()
+  const task = previous.catch(() => {}).then(operation)
+  packageOperations.set(key, task)
+  try { return await task } finally { if (packageOperations.get(key) === task) packageOperations.delete(key) }
+}
+/** 只在浏览器上下文启用跨页通知，释放其他页持有的旧解压结果和运行缓存。 */
+function ensureChangeChannel() {
+  if (changeChannel || typeof location === 'undefined' || typeof BroadcastChannel === 'undefined') return
+  try {
+    changeChannel = new BroadcastChannel('xtab:plugin-package-cache')
+    changeChannel.onmessage = ({ data }) => { if (typeof data?.key === 'string') invalidateMemory(data.key) }
+  } catch {}
+}
+/** 本地和跨页变更共用失效入口；订阅者失败不影响已经完成的落盘操作。 */
+function invalidateMemory(key) {
+  memory.delete(key)
+  for (const listener of changeListeners) try { listener(key) } catch {}
+}
+/** 订阅包替换/删除，返回取消函数。 */
+export function onPluginPackageChange(listener) {
+  ensureChangeChannel()
+  changeListeners.add(listener)
+  return () => changeListeners.delete(listener)
+}
+/** 提交成功后通知其他页面；消息只携带缓存键。 */
+function notifyPackageChange(key) {
+  invalidateMemory(key)
+  ensureChangeChannel()
+  try { changeChannel?.postMessage({ key }) } catch {}
+}
 let dbPromise = null
 // 编辑器保存的本机资源属于源码的一部分，运行前优先于云端包解析。
 let resourceProvider = null
@@ -104,7 +148,7 @@ export async function savePluginPackage(key, buffer, meta = {}, validated) {
     savedAt: Date.now(),
   }
   const saved = await putRecord(record)
-  memory.delete(key)
+  notifyPackageChange(key)
   // 同版本缺包补齐也要通知等待中的卡片；必须等事务落盘后才能唤醒。
   if (typeof window !== 'undefined' && typeof window.CustomEvent === 'function')
     window.dispatchEvent(new window.CustomEvent('xtab:plugin-package-ready', { detail: { id: key } }))
@@ -130,10 +174,11 @@ export async function hasPluginPackage(key) {
 }
 
 /** 删除缓存；卸载或包失效时调用。 */
-export async function deletePluginPackage(key) {
+export async function deletePluginPackage(key, ifAvailable = false) {
   if (!key) return
-  await deleteRecord(key)
-  memory.delete(key)
+  // 等在途运行包下载保存结束再删除，避免刚清理的缓存被旧下载写回。
+  const remove = async () => { await deleteRecord(key); notifyPackageChange(key) }
+  await withPluginPackageLock(key, remove, ifAvailable)
 }
 
 /** 新包用唯一代次；旧记录以原元数据比较，只允许给仍在库中的同一包补写。 */
@@ -188,6 +233,7 @@ async function persistUnpacked(key, record, parsed) {
 
 /** 源码读取和资源内联共享解析任务；每个组件只保留当前包，覆盖/删除后失效。 */
 export async function parseCachedPluginPackage(key, record) {
+  ensureChangeChannel()
   if (!record?.blob) return null
   const identity = cacheIdentity(record)
   const current = memory.get(key)

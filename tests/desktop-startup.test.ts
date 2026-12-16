@@ -20,6 +20,8 @@ it('启动立即读取本地缓存并初始化真实桌面，不等待过渡页�
     state = { value: undefined }
   const context = vm.createContext({
     scriptBridge: {},
+    startPluginCacheCleanup: vi.fn(() => () => {}),
+    stopPluginCacheCleanup: undefined,
     desktopService: vi.fn(),
     scriptOpen: vi.fn(),
     scriptUser: vi.fn(),
@@ -68,6 +70,7 @@ it('启动立即读取本地缓存并初始化真实桌面，不等待过渡页�
   await task
   expect(state.value).toBe(cached)
   expect(initialize).toHaveBeenCalledOnce()
+  expect(context.startPluginCacheCleanup).toHaveBeenCalledOnce()
   expect(request).toHaveBeenCalledTimes(1)
   changed('guest')
   changed('initConfig')
