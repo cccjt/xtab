@@ -2,15 +2,13 @@
  * xTab 独立官网公共脚本（纯 JS，无依赖）：
  * - 浅色/深色主题切换（默认浅色，选择写入 localStorage）；
  * - 导航滚动/移动菜单；
- * - 首屏在线预览等比缩放；
- * - 从官网只读接口读取最新版本与下载地址，失败时使用兜底版本，保证离线也能展示。
+ * - 使用已核实的开发者安装包版本，避免旧发布接口覆盖当前下载信息。
  */
 (function () {
   'use strict';
 
-  var FALLBACK_VERSION = '1.1.16';
+  var FALLBACK_VERSION = '0.1.2';
   var DOWNLOAD_BASE = 'https://www.ycwlsoft.com/downloads/xtab';
-  var RELEASE_API = 'https://www.ycwlsoft.com/api/xtab/latest-version';
 
   // 安装步骤与版本说明与 home 原产品数据保持一致，{file}/{version} 由实际版本替换。
   var installGroups = [
@@ -35,9 +33,9 @@
   ];
 
   var notes = [
-    '当前版本 v{version}，提供 Chromium 系与 Firefox 115+ 两份 Manifest V3 包，Chromium 包最低 Chrome 120。',
-    '应用商店版本正在准备中；离线包为未签名的开发者加载包，并非应用商店签名 CRX。',
-    '插件运行于独立沙箱 iframe，保存后仅作者可见，审核通过后公开展示；安装时校验来源，源码按需拉取。',
+    '当前安装包 v{version}，提供 Chromium 系与 Firefox 115+ 两份 Manifest V3 包，Chromium 包最低 Chrome 120。',
+    '浏览器商店暂未上架；离线包为未签名的开发者加载包，并非应用商店签名 CRX。包版本与设置页的应用版本独立。',
+    '插件运行于独立沙箱 iframe，保存后仅作者可见，审核通过后公开展示；安装时校验来源，源码按需下载；失败时可手动重试，恢复联网后自动重试。',
     '插件审核通过后可在商城一键安装并添加到桌面；网页版受浏览器 CORS 限制，扩展环境内按站点权限访问网络。',
   ];
 
@@ -119,36 +117,16 @@
         var open = menu.style.display === 'block';
         menu.style.display = open ? 'none' : 'block';
         nav.classList.toggle('menu-open', !open);
+        toggle.setAttribute('aria-expanded', String(!open));
       });
       var links = menu.querySelectorAll('a');
       Array.prototype.forEach.call(links, function (link) {
         link.addEventListener('click', function () {
           menu.style.display = 'none';
           nav.classList.remove('menu-open');
+          toggle.setAttribute('aria-expanded', 'false');
         });
       });
-    }
-  }
-
-  /** 首屏预览：按容器宽度等比缩放 1440×900 的 iframe，保持桌面端排版。 */
-  function initPreview() {
-    var wrap = document.getElementById('preview-body');
-    var iframe = document.getElementById('preview-frame');
-    if (!wrap || !iframe) return;
-
-    var resize = function () {
-      var width = wrap.clientWidth;
-      if (width) iframe.style.transform = 'scale(' + width / 1440 + ')';
-    };
-    iframe.addEventListener('load', function () {
-      wrap.classList.add('loaded');
-      resize();
-    });
-    resize();
-    if (window.ResizeObserver) {
-      new ResizeObserver(resize).observe(wrap);
-    } else {
-      window.addEventListener('resize', resize);
     }
   }
 
@@ -170,7 +148,7 @@
     links.forEach(function (pair) {
       var el = document.getElementById(pair[0]);
       if (el) el.href = pair[1];
-      var text = document.getElementById(pair[0] + '-url');
+      var text = document.getElementById(pair[0].replace(/-link$/, '') + '-url');
       if (text) text.textContent = pair[1];
     });
 
@@ -210,26 +188,10 @@
     }
   }
 
-  /** 读取官网只读发布接口；GitHub 或接口异常时退回兜底版本，不阻断页面展示。 */
-  function initRelease() {
-    applyRelease({ version: FALLBACK_VERSION });
-    fetch(RELEASE_API, { cache: 'no-store' })
-      .then(function (response) {
-        if (!response.ok) throw new Error('release api unavailable');
-        return response.json();
-      })
-      .then(function (data) {
-        if (data && typeof data.version === 'string') applyRelease(data);
-      })
-      .catch(function () {
-        // 保持兜底版本，不向访客暴露第三方接口错误。
-      });
-  }
-
   document.addEventListener('DOMContentLoaded', function () {
     initTheme();
     initNav();
-    initPreview();
-    initRelease();
+    // 安装包版本取自 public/manifest.json；旧 latest-version 仍指向历史发布。
+    applyRelease({ version: FALLBACK_VERSION });
   });
 })();

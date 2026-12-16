@@ -4,6 +4,11 @@ Chromium 系（Chrome / Edge / Opera / Brave / Vivaldi / Yandex / 360 / QQ / 搜
 
 - 网页版：https://xtab.ycwlsoft.com/
 - 产品页：https://xtab.ycwlsoft.com/site/
+- 使用指南：https://xtab.ycwlsoft.com/site/guide.html
+
+![xTab 当前桌面预览](site/assets/images/xtab-cover.webp)
+
+[更多真实界面截图](https://xtab.ycwlsoft.com/site/#screenshots) · [本地使用说明](docs/user-guide.md)
 - 第三方资源：见 [public/NOTICE.txt](public/NOTICE.txt)
 
 ## 安装
@@ -17,7 +22,7 @@ Chromium 系（Chrome / Edge / Opera / Brave / Vivaldi / Yandex / 360 / QQ / 搜
 
 Node.js 22.12+，pnpm 11.10.0。
 
-`newtab.html` 现在直接启动自有桌面，不再需要 `?desktop=own`。旧参数链接仍可打开同一桌面；参考版只保留在 `tests/fixtures/desktop-fidelity.html?reference` 对照页中。当前迁移范围为桌面外壳与图标，组件卡片内部继续保留占位。
+`newtab.html` 现在直接启动自有桌面，不再需要 `?desktop=own`。旧参数链接仍可打开同一桌面；参考版只保留在 `tests/fixtures/desktop-fidelity.html?reference` 对照页中。当前使用自有桌面和独立组件沙箱；官网截图与使用指南以当前运行界面为准。
 
 ```powershell
 pnpm install --frozen-lockfile
@@ -33,14 +38,14 @@ pnpm format:check
 
 ## 功能
 
-- 桌面：壁纸、字体、六个分组、搜索、时钟、混合尺寸网格、文件夹、右键菜单和拖拽都有。单个图标能调宽高跨度，外观设置在“桌面外观”里。旧桌面会自动迁移分组、网站、便签和待办，转换不了的旧脚本保留实例。
-- 33 个原生组件，卡片详情和右键编辑走组件自己的设置。
+- 桌面：壁纸、字体、可自定义分组、搜索、时钟、混合尺寸网格、文件夹、右键菜单和拖拽都有。单个图标能调宽高跨度，外观设置在“桌面外观”里。旧桌面会自动迁移分组、网站、便签和待办，转换不了的旧脚本保留实例。
+- 组件商城统一提供官方与社区组件。时钟、搜索、天气、备忘录等组件通过自己的设置管理内容，支持卡片、详情和独立页面。
 - 自定义脚本：跑在独立的沙箱 iframe 里，用 `root` 画卡片，用 GM API 读写数据、发请求、打开网页。声明 `@match` 的插件同时成为网页插件，安装后在匹配页面上运行；这类插件标记为“仅扩展可用”，网页版只能查看，不能添加或打开。支持上传 zip 插件包，包内资源按相对路径离线使用；组件可设为开源（可看源码、下载 zip）或闭源（只能使用）。开发文档见 https://xtab.ycwlsoft.com/site/widget-doc.html ，也可以看 [docs/custom-script-development.md](docs/custom-script-development.md)。
 - 壁纸：接了必应每日图和 Wallhaven 公开榜单。登录后能上传 JPG/PNG/WebP/GIF/AVIF 图片或 MP4 视频、收藏并跨设备同步，访客只存本机。
 - 当前云端壁纸会在首屏后下载到浏览器本地 IndexedDB，仅保留一份（视频包含封面）；更换成功后原子覆盖，失败保留旧缓存。重开优先读取匹配的本地文件，官方签名过期也无需重新下载；未缓存且服务端拒绝访问时仍显示内置小壁纸。缓存对象地址不会写入云端桌面配置。
-- 账号：设置先存本机，登录后按云端情况同步。桌面快照上限 4 MiB，单个原生组件 1 MiB，令牌、密码、验证码不写进快照。
+- 账号：设置先存本机，登录后按云端情况同步。不另设桌面快照与组件数据固定额度，实际受浏览器和服务端资源限制；令牌、密码、验证码不写进快照。
 
-天气、汇率、词典、名画、热搜需要对应的后端接口，没配就显示不可用；电影、AI、订阅支付还没做。自有接口一律经宿主请求 `https://api.ycwlsoft.com/app/*`，不允许绝对 URL、路径穿越和重定向。完整地址见 [docs/external-requests.md](docs/external-requests.md)。
+联网组件需要对应的数据源或后端，不能保证离线取得实时数据。AI 桥接与组件本地调试已提供，需在设置中主动开启和配对。自有接口经宿主请求 `https://api.ycwlsoft.com/xtab/*` 或 `/app/*`，不允许绝对 URL、路径穿越和重定向。完整地址见 [docs/external-requests.md](docs/external-requests.md)。
 
 ## 后端接口
 
@@ -61,6 +66,8 @@ pnpm format:check
 
 ## 文档
 
+- [使用指南](docs/user-guide.md)
+- [界面截图说明](docs/site-screenshots.md)
 - [组件开发文档](https://xtab.ycwlsoft.com/site/widget-doc.html)（可以直接给 AI 用）
 - [脚本组件开发](docs/custom-script-development.md)
 - [本地设置与云同步](docs/local-settings.md)
