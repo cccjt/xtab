@@ -24,6 +24,7 @@ export interface AiBridgeClientOptions {
   onState: (state: AiBridgeState) => void
   screenshot?: (params: { itemId?: string; groupId?: string }) => Promise<unknown>
   browserTools?: AiBrowserTools
+  widgetRuntime?: import('./widget-runtime-protocol').WidgetRuntimePort
   fetchImpl?: typeof fetch
   WebSocketImpl?: typeof WebSocket
   retryMs?: number
@@ -61,6 +62,7 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     browser: placeholderBrowser(),
     screenshot: options.screenshot,
     browserTools: options.browserTools,
+    widgetRuntime: options.widgetRuntime,
   })
   let settings: AiBridgeSettings | undefined
   let state: AiBridgeState | undefined
@@ -87,6 +89,40 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
   let commandEpoch = 0
   let toolsReset: Promise<void> = Promise.resolve()
   const results = new Map<number, any>()
+  let discoveryFailures = 0
+  let wakeWait: (() => void) | undefined
+  let visibilityBound = false
+
+  const pageHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden'
+  /** 页面恢复可见或连接断开时立刻结束退避；用户重新操作无需等待下一轮。 */
+  function wake() {
+    discoveryFailures = 0
+    const resolve = wakeWait
+    wakeWait = undefined
+    resolve?.()
+  }
+  function sleep(ms: number): Promise<void> {
+    return new Promise((resolve) => {
+      let done = false
+      const finish = () => {
+        if (done) return
+        done = true
+        clearTimeout(timer)
+        if (wakeWait === finish) wakeWait = undefined
+        resolve()
+      }
+      const timer = setTimeout(finish, ms)
+      wakeWait = finish
+    })
+  }
+  /** 连续失败按 3/6/12/24/48/60 秒退避；已连上时只做分钟级存活确认。 */
+  function probeDelay(): number {
+    if (discoveryFailures) return Math.min(60000, retryMs * 2 ** Math.min(discoveryFailures - 1, 5))
+    return socketAuthenticated || httpTask ? 60000 : Math.max(retryMs, 10000)
+  }
+  const onVisibility = () => {
+    if (!pageHidden()) wake()
+  }
 
   function placeholderBrowser(): AiBrowserInfo {
     return { id: '', label: '浏览器', browser: 'other', version: '', platform: '', kind: mode, extensionVersion: '' }
@@ -143,6 +179,8 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
       paired: !!settings?.token,
       browser: browserInfo(),
       browsers,
+      // 连接身份只取当前宿主所属浏览器，断开后不能继续显示历史客户端。
+      clients: status === 'connected' || status === 'active' ? browsers.find((item) => item.id === settings?.browserId)?.clients || [] : [],
       sessionStartedAt,
       lastActivity,
       ...extra,
@@ -229,7 +267,8 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
   function idleLater() {
     clearTimeout(idleTimer)
     idleTimer = setTimeout(() => {
-      if (settings?.enabled) setStatus('connected')
+      // 迟到的命令完成只能结束操作态，不能把已断线或待配对状态恢复成已连接。
+      if (settings?.enabled && (state?.status === 'active' || state?.status === 'connected')) setStatus('connected')
     }, 6000)
   }
 
@@ -319,6 +358,17 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
         lastSeen: Number(item.lastSeen || 0),
         activeAt: Number(item.activeAt || 0),
         transport: item.transport === 'http' ? 'http' : 'websocket',
+        // 兼容旧桥接不返回 clients；只接收格式正确、长度受限的展示字段。
+        clients: (Array.isArray(item.clients) ? item.clients : [])
+          .filter((client: any) => client && typeof client.id === 'string' && typeof client.name === 'string' && client.name.trim())
+          .slice(0, 16)
+          .map((client: any) => ({
+            id: client.id.slice(0, 128),
+            name: client.name.slice(0, 80),
+            model: typeof client.model === 'string' ? client.model.slice(0, 160) : '',
+            connectedAt: Number(client.connectedAt || 0),
+            lastSeen: Number(client.lastSeen || 0),
+          })),
       }))
     setStatus(state?.status || 'waiting')
   }
@@ -389,6 +439,7 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
         if (mode === 'web' && !socketAuthenticated) transport = 'http'
         stopSocket()
         if (settings?.enabled) setStatus('waiting')
+        wake()
       }
     }
     next.onerror = () => {
@@ -396,6 +447,7 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
         if (mode === 'web' && !socketAuthenticated) transport = 'http'
         stopSocket()
         if (settings?.enabled) setStatus('waiting')
+        wake()
       }
     }
     return true
@@ -407,6 +459,9 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
   }
 
   async function httpExchange(currentHello: AiBridgeHello, signal: AbortSignal) {
+    // 撤销配对、切换连接或停止后，在途响应不得写回旧身份和连接状态。
+    const acceptedEpoch = commandEpoch
+    const currentRequest = () => running && acceptedEpoch === commandEpoch && settings?.enabled && !!settings.token
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
     if (settings?.token) headers.Authorization = 'Bearer ' + settings.token
     const response = await fetchImpl!('http://127.0.0.1:' + currentHello.port + '/xtab-ai/exchange', {
@@ -424,6 +479,7 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
       redirect: 'error',
       referrerPolicy: 'no-referrer',
     })
+    if (!currentRequest()) return
     if (response.status === 401) {
       stopSocket()
       settings!.token = ''
@@ -438,6 +494,7 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     }
     if (!response.ok) throw Error('本机桥接 HTTP ' + response.status)
     const data = await response.json()
+    if (!currentRequest()) return
     if (typeof data.ack === 'number' && data.ack >= clientAck) {
       clientAck = data.ack
       clientEvents = clientEvents.filter((event) => event.seq > clientAck)
@@ -452,16 +509,31 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
 
   async function httpLoop(currentHello: AiBridgeHello, gen: number) {
     if (httpTask) return httpTask
+    const acceptedEpoch = commandEpoch
     httpTask = (async () => {
-      while (running && gen === generation && settings?.enabled && settings.token && transport === 'http') {
+      while (
+        running &&
+        gen === generation &&
+        acceptedEpoch === commandEpoch &&
+        settings?.enabled &&
+        settings.token &&
+        transport === 'http'
+      ) {
         const controller = new AbortController()
         const timer = setTimeout(() => controller.abort(), 20000)
         try {
           await httpExchange(currentHello, controller.signal)
         } catch (error) {
-          if (gen !== generation || !settings?.enabled) break
+          if (gen !== generation || acceptedEpoch !== commandEpoch || !settings?.enabled) break
+          // HTTP 失联立即丢弃身份快照及空闲计时，避免旧会话名称重新出现。
+          clearTimeout(idleTimer)
+          idleTimer = undefined
+          browsers = []
+          sessionStartedAt = 0
           setStatus('waiting', { error: String((error as Error)?.message || error) })
-          await wait(retryMs)
+          // 交给发现循环按退避节奏探测，避免桥接退出后每 3 秒重复 POST。
+          wake()
+          break
         } finally {
           clearTimeout(timer)
         }
@@ -526,18 +598,21 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
       if (!settings) await loadSettings()
       if (!settings?.enabled) {
         setStatus('disabled')
-        await wait(1000)
+        await sleep(1000)
         continue
       }
       try {
         await discover(gen)
+        discoveryFailures = 0
       } catch (error) {
         if (gen !== generation) return
         const message = String((error as Error)?.message || error)
+        discoveryFailures = Math.min(discoveryFailures + 1, 6)
         // 本机服务未启动是最常见状态，不把它当作错误弹窗；只有协议不匹配才标红。
         setStatus(/不是当前版本|不支持|HTTP 4|HTTP 5/.test(message) ? 'error' : 'waiting', { error: message })
       }
-      await wait(retryMs)
+      // 隐藏页不抢网络；恢复可见时 visibilitychange 会立即唤醒本轮等待。
+      await sleep(pageHidden() ? Math.max(probeDelay(), 60000) : probeDelay())
     }
   }
 
@@ -545,6 +620,12 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     if (running) return
     running = true
     generation++
+    discoveryFailures = 0
+    wake()
+    if (typeof document !== 'undefined' && !visibilityBound) {
+      document.addEventListener('visibilitychange', onVisibility)
+      visibilityBound = true
+    }
     settings = await loadSettings()
     await loadLastCommand()
     session = randomId()
@@ -562,6 +643,11 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     running = false
     generation++
     stopSocket()
+    if (visibilityBound && typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibility)
+      visibilityBound = false
+    }
+    wake()
     loopTask = undefined
     setStatus(settings?.enabled ? 'waiting' : 'disabled')
   }
@@ -570,6 +656,7 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     if (!settings) settings = await loadSettings()
     if (!hello) {
       await start()
+      wake()
       await wait(1500)
     }
     if (!hello) throw Error('还没有发现本机 AI 桥接，请确认 AI 已启动桥接服务')
@@ -706,6 +793,7 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
   return {
     start,
     stop,
+    wake,
     getSettings,
     getState,
     updateSettings,

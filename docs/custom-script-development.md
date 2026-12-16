@@ -65,7 +65,8 @@
 | `root` | 当前组件的根容器，宽高由宿主随用户设置实时更新；卡片、详情与独立页都在其中渲染 |
 | `GM_info` | 只读运行信息：`name`、`description`、`preview`、`view`、`route`、`data`、`size`、`theme`；桌面布局就绪时还提供 `viewport`、`cardBounds`、`cardRadius` |
 | `GM_addStyle(css)` | 添加 CSS，返回可自行删除的 `<style>` 元素 |
-| `GM_openDetail(options?)` | 打开详情，返回 `Promise<void>`；可指定 `width`（240–1920）、`height`（160–1440）、`radius`（0–40），`header:false` 隐藏默认标题栏，`frame:true` 使用旧版弹窗边框、投影与遮罩 |
+| `GM_openDetail(options?)` | 打开详情，返回 `Promise<void>`；支持 `fullscreen:true` 铺满标签页，`width`/`height` 为百分比字符串或像素数（240–1920 / 160–1440），`resizable:true` 允许拖拽调整，`radius`（0–40），`header:false` 隐藏默认标题栏，`frame:true` 使用旧版边框、投影与遮罩 |
+| `GM_setDetailOptions(options)` | 局部更新已打开的详情；选项同上，仅修改明确传入字段，未打开时拒绝 Promise |
 | `GM_closeDetail()` | 关闭详情并回到卡片，返回 `Promise<void>` |
 | `GM_setDetailFullscreen(boolean)` | 切换详情全屏，返回 `Promise<void>`；仅在详情中生效 |
 | `GM_onLayoutChange(callback)` | 布局变化时通知 `{size,theme,viewport?,cardBounds?,cardRadius?}`，返回取消监听函数；不会重启脚本 |
@@ -76,6 +77,7 @@
 | `GM_onRouteChange(callback)` | 路由变化后调用 `callback(route)`，返回取消监听的函数；注册时不立即回调 |
 | `GM_onViewChange(callback)` | 视图切换后调用 `callback(view)`，返回取消监听的函数；注册时不立即回调 |
 | `GM_onDispose(callback)` | 注册当前运行实例的清理回调，同步返回取消注册函数；用于卸载 Vue、断开观察器及清理自建资源 |
+| `GM_onBeforeDetailClose(callback)` | 仅详情视图可注册，返回取消监听函数；正常关闭前按顺序等待异步回调，抛错或返回 `false` 阻止关闭并保留窗口，可用于关窗同步设置 |
 | `GM_user()` | 返回 `Promise<{id, name, avatar} \| null>`；读取当前 xTab 账号，与备忘录共用登录态；访客返回 `null`，不返回令牌和手机号 |
 | `GM_openAccount()` | 打开 xTab 登录/账号面板，返回 `Promise<void>`；用于 `GM_user()` 为 `null` 时引导登录 |
 | `GM_openURL(url, options?)` | 在真实点击或键盘事件中打开 HTTP/HTTPS 网页，返回 `undefined`；`options.newTab` 默认 `true`，传 `false` 在当前标签页打开 |
@@ -83,9 +85,11 @@
 
 `GM_user()` 的 `avatar` 是可直接用于 `img src` 的图片地址；`id`、`name`、`avatar` 只用于展示身份和判断是否登录，不是鉴权凭据。登录或切换账号后桌面组件会重新运行，重新读取即可；需要保护的数据请使用自己的后端鉴权。
 
-`GM_info.view` 是当前视图，值为 `'card'`、`'detail'` 或独立页里的 `'page'`，卡片初始为 `'card'`，切换后读取到最新值；Vue 中可用 `ref` 配合 `GM_onViewChange` 更新模板。`GM_info.route` 是当前独立页路由，卡片和详情中为空字符串。`GM_info.preview` 表示是否处于编辑器预览。`GM_info.data` 是初始业务数据副本，修改它不会自动保存。
+`GM_info.view` 表示当前沙箱的视图：卡片为 `'card'`，新建详情沙箱为 `'detail'`，独立页为 `'page'`。各实例直接按这个值初始化布局；打开详情不会把原卡片实例切换成详情，不应依赖 `GM_onViewChange` 创建详情界面。`GM_info.route` 是当前独立页路由，卡片和详情中为空字符串。`GM_info.preview` 表示是否处于编辑器预览。`GM_info.data` 是初始业务数据副本，修改它不会自动保存。
 
-脚本在 root 就绪、声明的内置库加载完成后执行一次。重新运行源码、停用或删除组件、结束预览时，宿主先停止旧实例派发任务，再调用 GM_onDispose 回调并销毁沙箱；调整尺寸或关闭详情不触发清理。清理回调按注册顺序各执行一次，同步完成，不等待异步保存；单个回调抛错不影响其他清理。宿主自动释放该实例的 GM 监听与调度任务。浏览器强制关闭或崩溃时不保证回调执行，业务数据应在修改时保存。
+每个沙箱在 root 就绪、声明的内置库加载完成后执行一次脚本。卡片与详情使用独立沙箱；关闭详情会清理并销毁详情实例，卡片继续运行。重新运行源码、停用或删除组件、结束预览时，也会清理对应实例。调整详情尺寸不会重建实例。GM_onDispose 清理回调按注册顺序各执行一次，同步完成，不等待异步保存；单个回调抛错不影响其他清理。宿主自动释放该实例的 GM 监听与调度任务。浏览器强制关闭或崩溃时不保证回调执行，业务数据应在修改时保存。
+
+需要“修改即时生效、关闭详情时同步”的组件，可在详情注册 `GM_onBeforeDetailClose(async () => { await syncSettings(); })`。右上角关闭、Esc、点击弹窗外部、`GM_closeDetail()` 和 AI `widget.detail.close` 都会等待该回调，期间存储 RPC 仍可使用；重复关闭合并为同一次请求。同步失败或 15 秒超时保留窗口并提供重试，AI 调用收到错误。无修改时应直接返回，避免重复云端写入。不要在关闭前回调里再次调用 `GM_closeDetail()`，以免相互等待。此机制不拦截组件被强制停止、源码热更新、页面刷新、浏览器关闭或崩溃；需要覆盖这些场景的数据仍应在编辑时保存。
 
 `size` 使用“行x列”格式，例如 `1x1`、`2x4`；`theme` 为 `light` 或 `dark`。浮动矩形与 `cardBounds` 使用视口 CSS 像素，`viewport` 包含 `width`、`height`。浮动内容应挂载到沙箱 `document.body`（Vue 可用 Teleport），使用固定定位；宿主自动将 `root` 放在原卡片位置，只让卡片和声明矩形接收鼠标事件。详情中浮窗应自行隐藏。不要搬动或另建 iframe。
 
@@ -140,7 +144,7 @@ assets/...      可选资源，任意相对路径与文件类型
 
 ### 存储
 
-**推荐使用 `GM_cloudStorage` 保存城市选择、偏好等用户数据**：已登录时读写当前账号的云端数据，每次修改实时同步；未登录时自动调用对应的 `GM_storage` 本地方法。脚本无需判断登录状态，两者的方法、参数和返回值一致；读写通过 `await` 调用，监听方法同步返回取消函数。
+**推荐使用 `GM_cloudStorage` 保存城市选择、偏好等用户数据**：已登录时读写当前账号的云端数据，每次修改立即提交；未登录时自动调用对应的 `GM_storage` 本地方法。脚本无需判断登录状态，两者的方法、参数和返回值一致；读写通过 `await` 调用，监听方法同步返回取消函数。
 
 | 本地方法 | 云端方法 | 返回值与行为 |
 | --- | --- | --- |
@@ -148,7 +152,7 @@ assets/...      可选资源，任意相对路径与文件类型
 | `GM_storage.setItem(key, value)` | `GM_cloudStorage.setItem(key, value)` | `Promise<void>`；保存数据 |
 | `GM_storage.removeItem(key)` | `GM_cloudStorage.removeItem(key)` | `Promise<void>`；删除键，键不存在时无操作 |
 | `GM_storage.keys()` | `GM_cloudStorage.keys()` | `Promise<string[]>`；列出键，不保证顺序 |
-| `GM_storage.onChange(callback)` | `GM_cloudStorage.onChange(callback)` | 同步返回取消监听函数；数据或当前存储目标变化时通知 callback(event) |
+| `GM_storage.onChange(callback)` | `GM_cloudStorage.onChange(callback)` | 同步返回取消监听函数；本地存储仍会通知其他标签页的变化，云端存储只通知本页自身写入 |
 
 键使用字符串，值使用普通 JSON：null、布尔、有限数字、字符串、数组或普通对象，不包含函数、循环引用、BigInt 或 Vue 响应式代理。不同组件实例的数据相互隔离，改名不改变数据归属。
 
@@ -158,11 +162,11 @@ assets/...      可选资源，任意相对路径与文件类型
 | 未登录 | 读写和监听使用 GM_storage 的对应方法及同一份本地数据；写入或删除完成表示本地保存成功 |
 | 编辑器预览 | 两个存储对象均操作同一份临时本地副本，不修改桌面数据或账号云端数据 |
 
-宿主在每次调用时判断登录状态；调用开始后固定账号与存储目标，账号变化时不将进行中的写入转交给另一个账号。登录后的读取以当前账号云端数据为准，未登录期间的本地数据保留，不自动覆盖云端数据。实时同步指修改立即提交云端；脚本内已经读取的数据不会自动变成响应式对象，可通过 onChange 收到通知后再次 getItem 并更新界面。
+宿主在每次调用时判断登录状态；调用开始后固定账号与存储目标，账号变化时不将进行中的写入转交给另一个账号。登录后的读取以当前账号云端数据为准，未登录期间的本地数据保留，不自动覆盖云端数据。异步提交指修改立即上传云端；云端不再轮询其他设备或标签页的变化，需要最新数据时在页面/组件打开时重新 `getItem`。
 
-`onChange` 注册时不立即回调，event 包含 `key`（变化的键）和 `remote`（是否来自当前脚本以外）。本实例成功写入或删除时 remote 为 false，其他标签页的本地变更或收到其他设备的云端更新时为 true；保存失败不发送成功通知。登录、退出、切换账号或断线重连后的整批刷新，云存储监听收到 `{ key:null, remote:true }`，表示需要重新读取所需数据；监听自动跟随当前账号或本地目标，不转发旧账号的迟到通知。未登录时本地和云存储对象监听同一数据源，每个注册的回调只通知一次。
+`onChange` 注册时不立即回调。云端存储只在本页实例成功写入或删除后回调，event 的 `remote` 固定为 false；不再轮询云端，也不会收到其他设备、其他标签页、登录切换或断线重连产生的远端变化。`GM_storage` 本地存储仍保留低频快照检查，其他标签页写入时回调的 `remote` 为 true。保存失败不发送成功通知。
 
-通知用于提示重新读取，不是操作日志；断线期间不保证逐条补发，恢复后以当前数据为准。先注册监听再读取初始值，异步重读时避免较早的读取结果覆盖较新的结果；回调只更新界面，不无条件写回同一键。取消函数可重复调用，回调抛错或返回的 Promise 拒绝由组件错误提示显示，不撤销已成功的保存。
+通知用于提示本页数据已落盘，不是操作日志。回调只更新界面，不无条件写回同一键。取消函数可重复调用，回调抛错或返回的 Promise 拒绝由组件错误提示显示，不撤销已成功的保存。
 
 `GM_storage` 始终读写本地，适合设备相关设置和缓存，方法完成不代表桌面云同步完成。`GM_poll` 的请求缓存仍保存在本地，不随每次天气更新写入云端。
 
@@ -274,12 +278,36 @@ assets/...      可选资源，任意相对路径与文件类型
 
 详情是覆盖桌面的弹层，不局限于卡片矩形，也不受卡片格数约束。宿主提供遮罩、以 `@name` 为默认标题的标题栏、关闭按钮和响应式尺寸；窄屏（≤720px）自动全屏显示，桌面端标题栏提供全屏按钮。脚本按详情容器的实际宽高显示正文，无需自行实现桌面级遮罩或固定像素尺寸。
 
-1. 用户点击卡片，脚本调用 `GM_openDetail()`；宿主扩展当前组件的显示区域，将 `GM_info.view` 更新为 `'detail'`，并通知视图监听者。
+1. 用户点击卡片，脚本调用 `GM_openDetail()`；宿主创建独立详情沙箱，以 `GM_info.view === 'detail'` 执行同一源码。原卡片保留 `'card'` 视图，打开期间宿主暂停其轮询，关闭后恢复。
 2. 脚本根据视图显示详情布局，例如城市切换、当前天气指标、逐小时与未来几天预报。长内容在详情正文内滚动，小屏幕自动换行。
 3. 用户点击宿主关闭按钮、遮罩、按 Esc，或脚本调用 `GM_closeDetail()` 后，视图回到 `'card'`。宿主管理弹层焦点，关闭后恢复到触发控件；有内层弹窗时 Esc 先关闭最上层。
-4. 卡片与详情共用同一个脚本实例、内存状态和数据，不重复执行源码。详情中切换城市后，返回卡片立即显示新城市；需要跨刷新保留的状态仍须显式保存。
+4. 卡片与详情不共享 JavaScript 变量。用户设置应通过 `GM_storage` 或 `GM_cloudStorage` 保存；各实例自行读取并按所用存储的通知规则刷新，不能假设关闭详情自动同步内存。
 
-`GM_openDetail()` 与 `GM_closeDetail()` 在布局及视图状态切换完成、通知监听者后完成 Promise；Vue 的 DOM 更新可继续等待 `nextTick()`。重复打开或关闭已处于目标视图的组件不会创建额外实例，状态未改变时不重复通知；失败时拒绝 Promise，保留原视图。视图监听需在应用卸载时取消。关闭详情不销毁组件；页面关闭或源码重新运行会重建组件，不要依赖关闭页面时保存数据。
+`GM_openDetail()` 在宿主弹窗打开后完成 Promise，不保证详情脚本、网络数据或图片已加载。`GM_closeDetail()` 销毁详情并恢复卡片。使用 `GM_info.view` 初始化界面，不依赖卡片收到详情视图通知。重复打开已打开的详情不会重建实例，只合并本次明确传入的选项；关闭后再次打开使用该次参数与默认值。视图监听需在应用卸载时取消，不要依赖关闭页面时保存数据。
+
+### 详情参数与模板
+
+```javascript
+// 打开即铺满标签页，隐藏宿主标题，保留还原后的窗口尺寸。
+await GM_openDetail({ fullscreen: true, header: false, width: '90%', height: '88%', resizable: true, radius: 16 });
+// 局部更新不会把 header:false 重置为默认值。
+await GM_setDetailOptions({ fullscreen: false });
+await GM_closeDetail();
+```
+
+上述 await 写在 async 函数中。`fullscreen` 默认 false，表示标签页内最大化，不调用浏览器 F11；小屏仍自动铺满。`header` 默认 true，`frame` 默认 false，默认尺寸 960×760、圆角 18px。数字超出支持范围时夹紧；类型错误或未知字段拒绝请求，整个更新不生效。隐藏标题栏的组件应自行提供关闭按钮。`GM_setDetailFullscreen(boolean)` 继续可用。
+
+动态内容优先使用百分比 `width:'90%'`、`height:'88%'`，按标签页视口宽高计算；支持大于 0、不超过 100 的十进制百分比字符串，拒绝 `calc(...)` 和其他 CSS 单位。旧像素数字继续支持。普通窗口至少 240×160，并保留每边 20px 安全间距；视口不足时优先保证不溢出，`100%` 同样受安全间距约束。需要真正铺满页面用 `fullscreen:true`。
+
+`resizable` 默认 false，设为 true 后显示右下角手柄，支持鼠标/触控拖拽和方向键调整（每次 10px，Shift 为 50px）。全屏及小屏自动全屏时暂不提供手柄；设为 false 立即停止拖拽。拖拽只修改当前打开会话的尺寸，不重建详情、不保存桌面布局，百分比声明调整后仍保留百分比，关闭重开使用新一次声明值。AI `detail.resizable` 表示当前可否缩放，`detail.resizing` 表示拖拽进行中。
+
+可直接复制完整源码：[普通窗口](https://xtab.ycwlsoft.com/dev/templates/detail-window.js)、[无标题窗口](https://xtab.ycwlsoft.com/dev/templates/detail-custom.js)、[全屏应用](https://xtab.ycwlsoft.com/dev/templates/detail-fullscreen.js)。本仓库文件位于 `public/dev/templates/`。
+
+### AI 调试详情
+
+通用 `xtab-ai` 桥接支持 `widget.detail.open`、`widget.detail.close`、`widget.detail.update`、`widget.runtime.status`，参数为 `{tabId,itemId,options?}`，打开/更新选项与 GM API 相同。扩展必须指定准确 tabId，多个页面不能自动猜测；网页桥接只控制自身页面，不传 tabId。每条命令外层仍指定 browserId，HTTP `/events` 也按该 ID 过滤。
+
+返回的 `detail.open` 表示宿主实际打开；`detail.ready` 表示沙箱脚本初始化完成；`detail.loading/error` 反映启动进度和错误，不能推断组件业务数据已加载。`detail.fullscreen` 反映包含小屏响应式布局的实际全屏，`fullscreenRequested` 是显式开关；`options` 为声明选项，`bounds` 为实际弹窗尺寸。先查询状态，再截图；日志和网络通过 `browser.events` 读取。直接打开详情不会执行组件自己的点击回调，真实入口需要另外验证。
 
 ## 5. 独立页面
 
@@ -307,7 +335,7 @@ assets/...      可选资源，任意相对路径与文件类型
 
 ### 使用内置 Vue 3
 
-以下脚本使用两座城市的**演示天气数据**：卡片摘要 → 点击详情 → 切换城市 → 返回卡片。头部声明加载内置 Vue 3；选择的城市通过 `GM_cloudStorage` 保存，登录时实时同步云端，未登录时保存在本地，预览时使用临时副本。
+以下脚本使用两座城市的**演示天气数据**：卡片摘要 → 点击详情 → 切换城市 → 返回卡片。头部声明加载内置 Vue 3；选择的城市通过 `GM_cloudStorage` 保存，登录时打开页面读取云端并立即写回修改，未登录时保存在本地，预览时使用临时副本。
 
 示例使用百分比填充、flex 自动换行和同时参考容器宽高的字号，不设置卡片像素尺寸或布局断点。卡片显示核心摘要，辅助指标和预报放在详情；用户调整宽高时 CSS 自动重新排版。
 
@@ -319,7 +347,7 @@ assets/...      可选资源，任意相对路径与文件类型
 // @require vue3
 // ==/UserScript==
 
-const { createApp, ref, computed, onMounted, onBeforeUnmount } = Vue;
+const { createApp, ref, computed, onMounted } = Vue;
 
 GM_addStyle(`
   #root { width:100%; height:100%; min-width:0; min-height:0; box-sizing:border-box;
@@ -377,9 +405,7 @@ const app = createApp({
       }
     });
 
-    // 宿主关闭按钮、遮罩和 Esc 也通过同一个通知更新界面。
-    const stop = GM_onViewChange((nextView) => { view.value = nextView; });
-    onBeforeUnmount(stop);
+    // 详情是新沙箱，直接按初始 GM_info.view 渲染；关闭时由宿主销毁。
 
     async function changeView(target) {
       error.value = '';
@@ -451,17 +477,17 @@ const app = createApp({
 // 将 Vue 捕获的渲染与生命周期异常交给组件错误提示。
 app.config.errorHandler = (error) => { setTimeout(() => { throw error; }, 0); };
 app.mount(root);
-// 宿主停止或重新运行脚本时卸载应用，触发 onBeforeUnmount 清理。
+// 宿主停止、关闭详情或重新运行脚本时卸载当前沙箱的应用。
 GM_onDispose(() => app.unmount());
 ```
 
-接入真实天气时，在组件初始化时创建 `GM_poll` 任务，用 `load` 调用 `GM_fetch`，在 `onData` 中更新响应式状态。卡片与详情使用同一份数据和任务，不在每次渲染、打开详情时重新请求。应用卸载时调用任务的 `stop()`。
+接入真实天气时，各沙箱在初始化时创建 `GM_poll` 任务，用 `load` 调用 `GM_fetch`，在 `onData` 中更新自身响应式状态；使用稳定的任务 key 与缓存，避免在每次渲染时请求。卡片与详情不共享内存，详情关闭时其任务随实例清理。应用卸载时调用任务的 `stop()`。此演示仅在实例初始化时读取保存的城市，关闭详情不会自动更新原卡片的城市状态。
 
 ### 纯 JavaScript
 
 [查看完整的纯 JavaScript 天气示例](examples/weather-plain.js)，复制文件全部内容即可放入组件编辑器。示例不声明 `@require vue3`，不加载任何外部库，通过原生 DOM、`textContent` 和事件监听更新界面。
 
-该示例同样包含 2×2 起的宽高自适应、卡片与详情切换、城市选择、异步 `GM_cloudStorage` 读写，以及加载和失败提示；未登录时自动使用本地存储。天气数据明确标为演示数据；卡片与详情共用状态，打开详情不会重复执行脚本。
+该示例同样包含 2×2 起的宽高自适应、卡片与详情布局、城市选择、异步 `GM_cloudStorage` 读写，以及加载和失败提示；未登录时自动使用本地存储。天气数据明确标为演示数据；卡片与详情分别执行脚本并读取保存的设置，实例之间不共享内存状态。
 
 需要真实接口与定时刷新时，参考 [GM_poll 天气示例](examples/weather-polling.js)，将 onData 中的数据交给当前脚本的渲染函数即可。
 

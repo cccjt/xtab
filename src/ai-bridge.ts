@@ -1,6 +1,7 @@
 import { createAiBridgeClient, type AiBridgeClient } from './ai-client'
 import type { AiBridgeState } from './ai-protocol'
 import { createAiBrowserTools } from './ai-browser'
+import { createWidgetRuntimeBridge } from './widget-runtime-bridge'
 
 /** 后台只保留一个常连客户端；Service Worker 重建时从本地设置恢复。 */
 let client: AiBridgeClient | undefined
@@ -104,6 +105,7 @@ export function aiBridge(): AiBridgeClient {
       onState: broadcast,
       screenshot: captureScreenshot,
       browserTools: createAiBrowserTools(chrome),
+      widgetRuntime: createWidgetRuntimeBridge(chrome),
     })
   }
   return client
@@ -129,6 +131,8 @@ export function isAiBridgeMessage(type: unknown): boolean {
 export async function handleAiBridgeMessage(message: Record<string, any>): Promise<unknown> {
   const api = aiBridge()
   await ensureAiBridgeStarted()
+  // 打开设置或操作配对时立即探测本机桥接，不等后台退避计时。
+  api.wake()
   if (message.type === 'aiBridge:get') {
     return { settings: await api.getSettings(), state: api.getState() }
   }

@@ -1,5 +1,7 @@
 import { h, getCurrentInstance, ref, onMounted as mounted, onUnmounted as unmounted, inject, watch } from 'vue'
 import { useAiBridgeStore } from '../ai-ui'
+import { aiClientsText } from '../ai-protocol'
+import { aiPromptTarget, copyAiPromptText } from '../../native/ai-prompt.js'
 import { Bot, Activity, MonitorSmartphone, Globe, MessageSquare, Copy, Check, RefreshCw, Unplug } from 'lucide-vue-next'
 import './settings-ai.css'
 
@@ -51,8 +53,8 @@ export default {
       if (!enabled()) return 'AI 连接已关闭'
       if (aiState.value?.status === 'pairing') return 'AI 待配对'
       if (aiState.value?.status === 'waiting' && aiState.value?.bridge && !paired()) return 'AI 待配对'
-      if (aiState.value?.status === 'active') return 'AI 正在操作 · ' + browserLabel()
-      if (aiState.value?.status === 'connected') return 'AI 已连接 · ' + browserLabel()
+      if (aiState.value?.status === 'active') return 'AI 正在操作 · ' + aiClientsText(aiState.value.clients) + ' · ' + browserLabel()
+      if (aiState.value?.status === 'connected') return 'AI 已连接 · ' + aiClientsText(aiState.value.clients) + ' · ' + browserLabel()
       if (aiState.value?.status === 'error') return 'AI 连接异常'
       return '等待 AI 桥接'
     }
@@ -85,9 +87,10 @@ export default {
     const installUrl = 'https://xtab.ycwlsoft.com/dev/xtab-ai.html'
     const introduction =
       '接入 Codex、Claude Code、WorkBuddy、Trae、Cursor 等 AI 开发工具，开发桌面组件与爬虫脚本，读写网页 DOM、Cookie 和存储，截图、查看日志与网络请求，并调用浏览器 API。'
-    // 展示与复制共用提示词片段，链接可点击，界面与提示词均不展示端口号。
+    // 展示与复制共用提示词片段，仅保留基本提示词，详细约定见安装页；界面与提示词均不展示端口号。
     const promptSuffix = () =>
-      ' 并按页面说明接入 xTab AI 桥接。接入后先读取已连接浏览器和 browser.capabilities，按我的要求开发组件或调试网页、爬虫脚本与浏览器 API；日志和网络事件使用 browser.events 读取。提交审核、删除组件或从桌面移除前，必须先问我。'
+      ' 并按页面说明接入 xTab AI 桥接，按我的要求开发组件或调试网页、爬虫脚本与浏览器 API。提交审核、删除组件或从桌面移除前，必须先问我。' +
+      (aiState.value?.browser?.id ? '\n' + aiPromptTarget({ state: aiState.value }) : '')
     const installPrompt = () => '请阅读 ' + installUrl + promptSuffix()
     function applyAiState(data) {
       if (data?.settings) aiSettings.value = data.settings
@@ -135,23 +138,21 @@ export default {
     const toggleIndicator = () => callAi('aiBridge.update', { patch: { showIndicator: !aiSettings.value?.showIndicator } })
     const allowPairing = () => callAi('aiBridge.allowPairing')
     const unpair = () => callAi('aiBridge.unpair')
+    /** 每次复制先读取当前插件身份，读取失败时不复制无目标提示词。 */
     async function copyPrompt() {
+      copied.value = false
       try {
-        if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(installPrompt())
-        else {
-          const area = document.createElement('textarea')
-          area.value = installPrompt()
-          document.body.appendChild(area)
-          area.select()
-          document.execCommand('copy')
-          area.remove()
-        }
+        const data = await service('aiBridge.get')
+        aiPromptTarget(data)
+        applyAiState(data)
+        await copyAiPromptText(installPrompt())
+        error.value = ''
         copied.value = true
         setTimeout(() => {
           copied.value = false
         }, 1800)
-      } catch {
-        error.value = '复制失败，请手动复制安装页链接'
+      } catch (reason) {
+        error.value = reason?.message || '复制失败，请刷新后重试'
       }
     }
     const icon = (Component) => h('span', { class: 'xtab-ai-icon' }, [h(Component, { size: 20, 'aria-hidden': 'true' })])

@@ -15,7 +15,7 @@ import { buildPluginPackageZip } from '../src/desktop/plugin-package-export'
 // 只隔离本机调试传输与编辑器滚动条；组件 setup、响应式状态和保存逻辑均真实执行。
 vi.mock('../src/desktop/add-dialog-debug.js', () => ({
   createDebugSession: () => ({ start() {}, stop() {}, publish() {} }),
-  scriptDebugPrompt: () => '',
+  scriptDebugPrompt: () => '开发组件\n当前调试会话：{"port":17321,"token":"debug-token","origin":"https://example.test"}',
 }))
 vi.mock('../native/code-scrollbars.js', () => ({ attachCodeScrollbars: () => ({ update() {}, destroy() {} }) }))
 // 自定义渲染器在 SSR 编译下拿不到 .vue 的 render，这里隔离菜单与确认框，只验证弹窗的动作分发。
@@ -268,6 +268,27 @@ const legacyCatalog = ['calendar', 'weather', 'topsearch', 'notes'].map((id) => 
   kind: id,
 }))
 
+it('组件帮助复制保留调试会话，并向当前宿主读取目标识别码', async () => {
+  const initial = desktop()
+  const view = await mount(initial, (initial.navConfig[0].children as Record<string, any>[])[1])
+  vi.stubGlobal('innerWidth', 1200)
+  vi.stubGlobal('innerHeight', 900)
+  await view.button('帮助').props.onClick({ currentTarget: { getBoundingClientRect: () => ({ bottom: 50, right: 600, top: 20 }) } })
+  await nextTick()
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', { clipboard: { writeText } })
+  view.service.mockResolvedValueOnce({ state: { browser: { id: 'editor-browser' }, browsers: [{ id: 'another-browser' }] } } as any)
+  const copy = view.nodes().find((el) => el.props['aria-label'] === '复制 AI 提示词')!
+  await copy.props.onClick()
+  expect(view.service).toHaveBeenLastCalledWith('aiBridge.get', {})
+  expect(writeText).toHaveBeenCalledWith(expect.stringContaining('当前 xTab 识别码（browserId）：editor-browser'))
+  expect(writeText.mock.calls[0][0]).toContain('"token":"debug-token"')
+  expect(writeText.mock.calls[0][0]).not.toContain('another-browser')
+  view.service.mockResolvedValueOnce({ state: { browser: { id: '' } } } as any)
+  await copy.props.onClick()
+  expect(writeText).toHaveBeenCalledTimes(1)
+})
+
 it('商城接口为空时仍固定展示两个内置组件，不注入旧内置目录', async () => {
   const initial = desktop()
   initial.navConfig[0].children = []
@@ -318,7 +339,9 @@ it('商城仍显示实际上架的外置组件，不混入旧目录卡片', asyn
   expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(3)
   expect(view.nodes().some((el) => el.props.class === 'xtab-store-title' && el.text === '外置天气')).toBe(true)
   expect(view.nodes().some((el) => el.props.class === 'xtab-store-title' && el.text === '天气')).toBe(false)
-  expect(flattenNodes(storeCard(view, '外置天气')).some((el) => el.props.class === 'xtab-card-open-source' && el.text === '开源')).toBe(true)
+  expect(flattenNodes(storeCard(view, '外置天气')).some((el) => el.props.class === 'xtab-card-open-source' && el.text === '开源')).toBe(
+    true,
+  )
   expect(view.nodes().some((el) => el.tag === 'iframe' && el.props.src === '/sandbox/widget.html')).toBe(true)
   view.button('添加到桌面')
   expect(view.errors).toEqual([])
@@ -336,7 +359,7 @@ it('列表未返回源码时，天气与日历直接下载运行包并启动预�
     list: entries.map((item) => ({ ...item, size: '2x2', version: '1.0.0', hasPackage: true, published: true })),
   })
   await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-store-state')).toBe(false))
-  const runtime = vi.fn(async () => ({ source, version: '1.0.0' }))
+  const runtime = vi.fn(async (_service: string, params: any) => (params?.action === 'runtimeCached' ? null : { source, version: '1.0.0' }))
   ;(window as any).__XTAB_SERVICE = runtime
   for (const item of entries) {
     const frame = flattenNodes(storeCard(view, item.name)).find((el) => el.tag === 'iframe')
@@ -344,6 +367,8 @@ it('列表未返回源码时，天气与日历直接下载运行包并启动预�
     const messages: any[] = []
     ;(frame as any).contentWindow = { postMessage: (message: any) => messages.push(message) }
     await frame!.props.onLoad()
+    // 挂载先读本地缓存，缓存缺失才回退网络下载运行包。
+    expect(runtime).toHaveBeenCalledWith('pluginPackage', { action: 'runtimeCached', id: item.id })
     expect(runtime).toHaveBeenCalledWith('pluginPackage', {
       action: 'runtime',
       id: item.id,

@@ -86,6 +86,7 @@ function store(
         opened.push(url)
       },
       async __XTAB_SERVICE(service: string, params: any = {}) {
+        if (service === 'aiBridge.get') return { state: { browser: { id: 'native-editor-browser' } } }
         if (service === 'pagePlugin') {
           pageCalls.push({ ...params })
           return { plugins: options.pagePlugins || [], capability: { available: true, reason: '' }, settings: {} }
@@ -158,6 +159,7 @@ function store(
   vm.runInContext(read('native/icon-size.js') + '\n' + read('native/script-model.js'), context)
   vm.runInContext(read('native/script-share.js'), context)
   vm.runInContext(read('native/script-highlight.js'), context)
+  vm.runInContext(read('native/ai-prompt.js'), context)
   vm.runInContext(read('native/script-debug.js').slice(read('native/script-debug.js').indexOf('function scriptDebugPrompt')), context)
   vm.runInContext(read('native/icon-size-controls.js').replace('export default', 'const SizeControls ='), context)
   context.measureSizeLimits = () => ({ w: 8, h: 6 })
@@ -710,6 +712,7 @@ it('帮助浮层展示文档与调试会话，复制按钮独立可用', async (
     expect(prompt).toContain(text)
   await ui.byAria('复制 AI 提示词')!.props.onClick()
   expect(ui.clipboard[0]).toContain('test-token-0')
+  expect(ui.clipboard[0]).toContain('当前 xTab 识别码（browserId）：native-editor-browser')
 })
 
 it('连接指示灯提供关联提示，连接、断开和恢复按状态变化提醒', async () => {
@@ -1030,4 +1033,3 @@ it('我的插件显示网页插件分区，可单独启停与移除', async () =
   await ui.settle()
   expect(ui.pageCalls.some((call) => call.action === 'uninstall')).toBe(true)
 })
-

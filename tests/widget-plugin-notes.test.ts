@@ -8,6 +8,7 @@ const source = fs.readFileSync('plugins/notes/main.js', 'utf8')
 const cleanups: (() => void)[] = []
 type Note = { id: string; title: string; content: string; fixed: boolean; ct: number; ut: number }
 type Snapshot = { version: number; notes: Note[] }
+type Account = { id: string; name: string; avatar: string }
 type Exposed = {
   view: Ref<string>
   active: Ref<Note>
@@ -18,11 +19,14 @@ type Exposed = {
   dirty: Ref<boolean>
   search: Ref<string>
   remoteAvailable: Ref<boolean>
+  account: Ref<Account | null>
+  accountInitial: Ref<string>
   confirmDelete: Ref<Note | null>
   menu: Ref<{ x: number; y: number } | null>
   sourceEditor: Ref<{ selectionStart: number; selectionEnd: number; focus: () => void; setSelectionRange: () => void } | null>
   sourceMode: Ref<boolean>
   openDetail: () => Promise<void>
+  openAccount: () => void
   addNote: () => Promise<void>
   updateTitle: (event: { target: { value: string } }) => void
   updateSource: (event: { target: { value: string } }) => void
@@ -40,8 +44,9 @@ async function settle() {
 }
 
 /** 执行独立插件脚本，以真实 Vue 响应式模拟公开存储 SDK。 */
-async function notesPlugin(initial: Snapshot | null = null, readError = false) {
+async function notesPlugin(initial: Snapshot | null = null, readError = false, user: Account | null = null) {
   let exposed!: Exposed
+  let template = ''
   let stored = structuredClone(initial)
   let dispose = () => {}
   let onChange = (_event: { key: string | null; remote: boolean }) => {}
@@ -57,6 +62,8 @@ async function notesPlugin(initial: Snapshot | null = null, readError = false) {
   const loadLibrary = vi.fn(async () => {})
   const setSurfaces = vi.fn()
   const openDetail = vi.fn(async () => {})
+  const openAccount = vi.fn(async () => {})
+  const getUser = vi.fn(async () => user)
   vm.runInNewContext(source, {
     root: { clientWidth: 600, clientHeight: 400 },
     crypto: webcrypto,
@@ -66,6 +73,7 @@ async function notesPlugin(initial: Snapshot | null = null, readError = false) {
       watch,
       nextTick,
       createApp: (options: { setup: () => Exposed; template: string }) => {
+        template = options.template
         compile(options.template, {
           onError: (error) => {
             throw error
@@ -96,6 +104,8 @@ async function notesPlugin(initial: Snapshot | null = null, readError = false) {
       dispose = callback
     },
     GM_onViewChange: () => vi.fn(),
+    GM_user: getUser,
+    GM_openAccount: openAccount,
     GM_openDetail: openDetail,
     GM_closeDetail: vi.fn(async () => {}),
     GM_setDetailFullscreen: vi.fn(async () => {}),
@@ -104,8 +114,10 @@ async function notesPlugin(initial: Snapshot | null = null, readError = false) {
   cleanups.push(() => dispose())
   return {
     exposed,
+    template: () => template,
     getItem,
     setItem,
+    getUser,
     stored: () => stored,
     change: (event: Parameters<typeof onChange>[0]) => onChange(event),
     stopStorage,
@@ -113,6 +125,7 @@ async function notesPlugin(initial: Snapshot | null = null, readError = false) {
     loadLibrary,
     setSurfaces,
     openDetail,
+    openAccount,
   }
 }
 
@@ -245,22 +258,33 @@ it('确认删除后保存空列表，重新运行不会恢复已删除记录', a
   expect(restarted.exposed.notes.value).toHaveLength(0)
 })
 
-it('读取远端更新期间继续编辑时，迟到的旧快照不能覆盖当前草稿', async () => {
+it('只在打开时读取一次云端正文，不再订阅远端变更', async () => {
   const plugin = await notesPlugin()
   await plugin.exposed.addNote()
   await settle()
-  const previous = plugin.stored()
-  let finishRead!: (value: Snapshot | null) => void
-  plugin.getItem.mockImplementationOnce(
-    () =>
-      new Promise((resolve) => {
-        finishRead = resolve
-      }),
-  )
+  const reads = plugin.getItem.mock.calls.length
+  // 没有注册 onChange，模拟远端通知也不会再次读取或覆盖当前草稿。
   plugin.change({ key: 'notes:v1', remote: true })
-  plugin.exposed.updateTitle({ target: { value: '较新的修改' } })
-  finishRead(previous)
   await settle()
-  expect(plugin.exposed.active.value.title).toBe('较新的修改')
-  expect(plugin.exposed.remoteAvailable.value).toBe(true)
+  expect(plugin.getItem).toHaveBeenCalledTimes(reads)
+})
+
+it('顶部显示当前登录用户的头像与账号', async () => {
+  const user = { id: 'u-1', name: '小明', avatar: 'data:image/png;base64,AA==' }
+  const plugin = await notesPlugin(null, false, user)
+  await settle()
+  expect(plugin.getUser).toHaveBeenCalledTimes(1)
+  expect(plugin.exposed.account.value).toEqual(user)
+  expect(plugin.exposed.accountInitial.value).toBe('小')
+  expect(plugin.template()).toContain(':src="account.avatar"')
+  expect(plugin.template()).toContain('{{ account.name }}')
+})
+
+it('未登录时顶部显示未同步并可打开账号面板', async () => {
+  const plugin = await notesPlugin(null, false, null)
+  await settle()
+  expect(plugin.exposed.account.value).toBeNull()
+  expect(plugin.template()).toContain('未同步')
+  plugin.exposed.openAccount()
+  expect(plugin.openAccount).toHaveBeenCalledTimes(1)
 })

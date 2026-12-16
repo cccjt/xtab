@@ -2,6 +2,7 @@ import { ref } from 'vue'
 import { isExtension } from './bridge'
 import { createAiBridgeClient, type AiBridgeClient } from './ai-client'
 import type { AiBridgePublicSettings, AiBridgeState } from './ai-protocol'
+import { executeWidgetRuntime } from './widget-runtime'
 
 const settings = ref<AiBridgePublicSettings>()
 const state = ref<AiBridgeState>()
@@ -52,6 +53,7 @@ async function loadExtension() {
 async function loadWeb() {
   webClient = createAiBridgeClient({
     mode: 'web',
+    widgetRuntime: executeWidgetRuntime,
     onState: (next) => mergeState(next),
   })
   await webClient.start()
@@ -81,6 +83,8 @@ async function refresh() {
   try {
     if (isExtension) apply(await extensionRequest('aiBridge:get'))
     else if (webClient) {
+      // 打开设置页立即探测本机桥接，不等后台退避计时。
+      webClient.wake()
       settings.value = await webClient.getSettings()
       state.value = webClient.getState()
     }
@@ -88,7 +92,8 @@ async function refresh() {
   } catch (reason) {
     error.value = String((reason as Error)?.message || reason)
   }
-  return { settings: settings.value, state: state.value }
+  // 复制提示词等依赖最新身份的调用方必须能识别刷新失败，不能误用缓存状态。
+  return { settings: settings.value, state: state.value, error: error.value }
 }
 
 async function update(patch: { enabled?: boolean; showIndicator?: boolean; guideSeen?: boolean; port?: number }) {

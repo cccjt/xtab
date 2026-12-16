@@ -17,9 +17,18 @@ import { createScriptWriteBarrier } from './script-write-barrier'
 import { desktopChanged, stable } from './notes-sync'
 import { watchStore } from './storage'
 import { scriptNetwork, disposeScriptNetwork } from './script-network'
-import { downloadPluginPackage, fetchPluginRuntime, uploadPluginPackage } from './plugin-package-service'
-import { refreshCloudPlugins, type CloudPluginInfo } from './cloud-plugin-updates'
+import {
+  downloadPluginPackage,
+  fetchPluginRuntime,
+  fetchPluginRuntimeDirect,
+  readCachedPluginRuntime,
+  uploadPluginPackage,
+} from './plugin-package-service'
 import { migrateOfficialCloudPlugins } from './desktop/official-cloud-plugins'
+import { refreshCloudPlugins, type CloudPluginInfo } from './cloud-plugin-updates'
+import { syncComponentsFromInit } from './plugin-init-sync'
+import { runComponentInit } from './component-init'
+import type { ComponentManifestEntry } from './media-manifest'
 import { renderWebsiteIcon, disposeWebsiteIconRenders } from './website-icon-client'
 import { scriptScheduleStore } from './script-schedule-store'
 import { readRuntimeConfig, ensureDefaultConfig, type RuntimeConfig } from './init-config'
@@ -106,96 +115,72 @@ const checkpointId = crypto.randomUUID()
 const scriptWrites = createScriptWriteBarrier()
 let refreshing = false,
   unwatchStore: (() => void) | undefined
-let cloudPluginTask: Promise<void> | undefined,
-  lastCloudPluginCheck = 0
-const CLOUD_PLUGIN_CHECK_INTERVAL = 5 * 60 * 1000
-/** 云端脚本发布新版本后，在本机桌面更新全部实例的源码、版本与资源包缓存。 */
-function refreshCloudPluginsOnce(force = false): Promise<void> | undefined {
+let componentSyncTask: Promise<void> | undefined,
+  initComponents = new Map<string, ComponentManifestEntry>()
+/**
+ * 页面打开时执行一次：迁移旧内置实例并按 init 清单更新已安装组件。
+ * 只有版本或包摘要不一致才下载；旧后端不返回清单时回退到逐个查询公开详情。
+ */
+function syncComponentsOnOpen(): Promise<void> | undefined {
   const current = state.value
-  if (!current || cloudPluginTask) return cloudPluginTask
-  if (!force && Date.now() - lastCloudPluginCheck < CLOUD_PLUGIN_CHECK_INTERVAL) return
+  if (!current || componentSyncTask) return componentSyncTask
   if (busy.value || blocked || saving || pending || editing || panel.value || accountTarget.value) return
-  lastCloudPluginCheck = Date.now()
   const generation = revision,
     key = current.key,
     snapshotText = JSON.stringify(current.document.snapshot)
-  cloudPluginTask = (async () => {
+  componentSyncTask = (async () => {
     try {
-      // state 内部是 Vue 深层代理；从已捕获的 JSON 快照创建普通对象，避免 structuredClone 拒绝代理。
-      const result = await refreshCloudPlugins(JSON.parse(snapshotText) as Desktop, {
-        lookup: async (id) => {
-          try {
-            const value = (await requestWidget({
-              type: 'widgetService',
-              key,
-              service: 'plugin',
-              params: { action: 'detail', id },
-            })) as { plugin?: CloudPluginInfo }
-            return value?.plugin || null
-          } catch {
-            return null
-          }
+      const entries = await runComponentInit()
+      initComponents = new Map((entries || []).map((entry) => [entry.id, entry]))
+      // 使用同一份快照完成迁移和更新，最后只提交一次，避免两次写入互相覆盖。
+      const next = JSON.parse(snapshotText) as Desktop
+      const migrated = await migrateOfficialCloudPlugins(next, {
+        runtime: async (id) => {
+          const entry = initComponents.get(id)
+          const runtime = entry
+            ? await fetchPluginRuntimeDirect(id, entry.version, entry.openSource, entry.sha256)
+            : await fetchPluginRuntime(id, '', true)
+          return { source: runtime.source }
         },
-        runtime: async (id, version, openSource) => {
-          const runtime = await fetchPluginRuntime(id, version, openSource)
-          return { source: runtime.source, version: runtime.version }
-        },
+        seedCloud: (component, key, value) => seedScriptCloudStorage(component, key, value),
       })
-      if (!result.updated.length) return
+      const result = entries?.length
+        ? await syncComponentsFromInit(next, entries, {
+            cached: readCachedPluginRuntime,
+            download: (id, version, openSource, sha256) => fetchPluginRuntimeDirect(id, version, openSource, sha256),
+          })
+        : await refreshCloudPlugins(next, {
+            // 兼容尚未在 /xtab/init 下发组件清单的旧后端，按已安装组件查询公开详情。
+            lookup: async (id) => {
+              try {
+                const value = (await requestWidget({
+                  type: 'widgetService',
+                  key,
+                  service: 'plugin',
+                  params: { action: 'detail', id },
+                })) as { plugin?: CloudPluginInfo }
+                return value?.plugin || null
+              } catch {
+                return null
+              }
+            },
+            runtime: async (id, version, openSource) => {
+              const runtime = await fetchPluginRuntime(id, version, openSource)
+              return { source: runtime.source, version: runtime.version }
+            },
+          })
+      if (!migrated && !result.updated.length) return
       if (generation !== revision || state.value?.key !== key) return
       if (JSON.stringify(state.value.document.snapshot) !== snapshotText) return
       if (busy.value || blocked || saving || pending || editing || panel.value || accountTarget.value) return
       commitDesktop(result.desktop)
     } catch {
-      /* 离线或组件服务不可用时继续使用本地组件。 */
+      /* 离线或组件服务不可用时保留本机版本，下次打开页面再试。 */
     } finally {
-      cloudPluginTask = undefined
+      componentSyncTask = undefined
     }
   })()
-  return cloudPluginTask
-}
-let officialCloudPluginTask: Promise<void> | undefined,
-  lastOfficialCloudPluginCheck = 0
-const OFFICIAL_CLOUD_PLUGIN_CHECK_INTERVAL = 5 * 60 * 1000
-/** 把旧内置天气/日历/新闻/备忘录原地升级为云端官方插件实例；运行包下载失败时保留原实例并稍后重试。 */
-function migrateOfficialCloudPluginsOnce(force = false): Promise<void> | undefined {
-  const current = state.value
-  if (!current || officialCloudPluginTask) return officialCloudPluginTask
-  if (!force && Date.now() - lastOfficialCloudPluginCheck < OFFICIAL_CLOUD_PLUGIN_CHECK_INTERVAL) return
-  if (busy.value || blocked || saving || pending || editing || panel.value || accountTarget.value) return
-  lastOfficialCloudPluginCheck = Date.now()
-  const generation = revision,
-    key = current.key,
-    snapshotText = JSON.stringify(current.document.snapshot)
-  officialCloudPluginTask = (async () => {
-    try {
-      // 使用同一份版本检查快照，既隔离异步迁移写入，也避免复制响应式代理时静默失败。
-      const next = JSON.parse(snapshotText) as Desktop
-      const changed = await migrateOfficialCloudPlugins(next, {
-        runtime: async (id) => {
-          const runtime = await fetchPluginRuntime(id, '', true)
-          return { source: runtime.source }
-        },
-        seedCloud: (component, key, value) => seedScriptCloudStorage(component, key, value),
-      })
-      if (!changed) return
-      if (generation !== revision || state.value?.key !== key) return
-      if (JSON.stringify(state.value.document.snapshot) !== snapshotText) return
-      if (busy.value || blocked || saving || pending || editing || panel.value || accountTarget.value) return
-      commitDesktop(next)
-    } catch {
-      /* 离线或运行包不可用时保留旧实例，下次检查再迁移。 */
-    } finally {
-      officialCloudPluginTask = undefined
-    }
-  })()
-  return officialCloudPluginTask
-}
-/** 先迁移官方云端插件，再执行通用的云端组件更新检查，保证新实例能立即读到云端版本。 */
-function refreshKnownPlugins(force = false): Promise<void> | undefined {
-  const migration = migrateOfficialCloudPluginsOnce(force)
-  const refresh = () => refreshCloudPluginsOnce(force)
-  return migration ? migration.then(refresh) : refresh()
+  return componentSyncTask
 }
 /** 本地快照挂载后打开指定入口，再启动已有的后台刷新。 */
 function initialize() {
@@ -209,7 +194,7 @@ function initialize() {
   })
   void request({ type: 'load', startup: true })
     .then(() => refresh())
-    .then(() => (typeof refreshKnownPlugins === 'function' ? refreshKnownPlugins() : undefined))
+    .then(() => syncComponentsOnOpen())
     .catch(() => undefined)
 }
 /** 切换用户或云端桌面时重新创建运行环境，释放旧用户状态。 */
@@ -355,6 +340,7 @@ async function pluginPackageCommand(params: Record<string, any>): Promise<unknow
   if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) throw Error('插件标识无效')
   if (action === 'runtime')
     return fetchPluginRuntime(id, typeof params.version === 'string' ? params.version : '', params.openSource !== false)
+  if (action === 'runtimeCached') return readCachedPluginRuntime(id)
   if (action === 'upload') {
     if (!(params.file instanceof Blob)) throw Error('插件包读取失败')
     return uploadPluginPackage(id, params.file)
@@ -559,7 +545,6 @@ async function reconnect() {
     if (blocked || state.value?.key !== key) return
     await request({ type: 'sync', key, automatic: true, silent: true })
     await refresh()
-    if (typeof refreshKnownPlugins === 'function') void refreshKnownPlugins()
   } catch {
     /* 自动同步偶发失败静默等待重试；请求本身异常不打断桌面。 */
   }
@@ -697,7 +682,6 @@ function startRefreshPolling(): () => void {
       await reconnect()
     }
     await refresh()
-    if (typeof refreshKnownPlugins === 'function') void refreshKnownPlugins()
   }
   const resume = () => {
     clearInterval(timer)
@@ -732,6 +716,8 @@ onMounted(async () => {
   }
   unwatchStore = watchStore((key) => {
     if (!document.hidden && (key === state.value?.key || ['guest', 'session', 'initConfig', 'runtimeConfig'].includes(key))) void refresh()
+    // 其他标签页写入新的 init 清单时复用同一套比对，不额外联网。
+    if (!document.hidden && key === 'clientInitV1') void syncComponentsOnOpen()
   })
   try {
     state.value = await request({ type: 'load', localOnly: true })

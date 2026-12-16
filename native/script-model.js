@@ -92,7 +92,7 @@ export function scriptMetadata(value){
 export function scriptPageCapable(value){try{return scriptMetadata(value).extensionOnly;}catch{return false;}}
 export function scriptSource(value){scriptMetadata(value);return value;}
 /** 运行 ID 和窗口来源防止旧实例继续调用宿主。 */
-export function scriptMessage(event,source,run){return !!source&&event.source===source&&event.origin==='null'&&event.data?.run===run&&['xtab-script:debug','xtab-script:error','xtab-script:ready','xtab-script:context','xtab-script:service','xtab-script:cancel','xtab-script:open','xtab-script:pollResult','xtab-script:disposed','xtab-script:escape','xtab-script:surfaces','xtab-script:card'].includes(event.data?.type);}
+export function scriptMessage(event,source,run){return !!source&&event.source===source&&event.origin==='null'&&event.data?.run===run&&['xtab-script:debug','xtab-script:error','xtab-script:ready','xtab-script:context','xtab-script:service','xtab-script:cancel','xtab-script:open','xtab-script:pollResult','xtab-script:disposed','xtab-script:escape','xtab-script:surfaces','xtab-script:card','xtab-script:detailCloseGuard','xtab-script:detailCloseResult'].includes(event.data?.type);}
 /** 使用浏览器 Fetch 的校验，开放 HTTP、鉴权头与浏览器支持的请求正文。 */
 export function scriptFetch(value){
  const url=new URL(value?.url);if(!['http:','https:'].includes(url.protocol))throw Error('GM_fetch 只支持 HTTP/HTTPS');
@@ -123,4 +123,4 @@ button.onclick=async()=>{button.disabled=true;try{await GM_cloudStorage.setItem(
 void initialize();`;
 // 构建时由开发文档生成，编辑器与公开文档共用唯一规范。
 export const SCRIPT_DOC_URL='https://xtab.ycwlsoft.com/site/widget-doc.html';
-export const SCRIPT_AI_PROMPT=`帮我开发 xTab 自定义组件，开发文档地址是：${SCRIPT_DOC_URL}\n注意：未登录用户脚本只保存在当前浏览器，已登录用户会保存在云端。组件已在桌面时，优先让 AI 调试桌面卡片（desktop.attach），编辑器预览不能代替桌面运行。需要账号信息时用 GM_user()，未登录可调用 GM_openAccount()。`;
+export const SCRIPT_AI_PROMPT=`帮我开发 xTab 自定义组件，开发文档地址是：${SCRIPT_DOC_URL}\n注意：未登录用户脚本只保存在当前浏览器，已登录用户会保存在云端。卡片和详情是独立沙箱，各自从 GM_info.view 初始化，不共享内存；需要共享的数据通过存储 API 保存。详情可用 GM_openDetail({fullscreen:true,header:false}) 打开即铺满标签页；隐藏标题栏时自带 GM_closeDetail() 入口，运行中用 GM_setDetailOptions() 局部调整。动态内容优先 width:"90%",height:"88%"，resizable:true 启用右下角拖拽缩放，普通窗口受视口安全边距限制。普通/无标题/全屏模板见 https://xtab.ycwlsoft.com/dev/xtab-ai.html#widget-runtime 。通用 AI 桥接先读取 browser.capabilities，再按 browserId、tabId、itemId 使用 widget.detail.open/close/update 和 widget.runtime.status；日志与网络用 browser.events。直接打开宿主不执行组件点击处理函数，仍须单独验证真实入口。编辑器 xtab-debug 会话可用 desktop.attach，编辑器预览不能代替桌面运行。需要账号信息时用 GM_user()，未登录可调用 GM_openAccount()。`;

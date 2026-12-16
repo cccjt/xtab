@@ -16,7 +16,7 @@ const DEFINITIONS: Record<OfficialCloudPluginKind, { id: string; source: string;
   weather: { id: OFFICIAL_CLOUD_PLUGIN_IDS.weather, source: OFFICIAL_WEATHER_SOURCE, fallbackVersion: '1.3.4' },
   calendar: { id: OFFICIAL_CLOUD_PLUGIN_IDS.calendar, source: OFFICIAL_CALENDAR_SOURCE, fallbackVersion: '1.0.2' },
   news: { id: OFFICIAL_CLOUD_PLUGIN_IDS.news, source: OFFICIAL_NEWS_SOURCE, fallbackVersion: '1.2.6' },
-  notes: { id: OFFICIAL_CLOUD_PLUGIN_IDS.notes, source: OFFICIAL_NOTES_SOURCE, fallbackVersion: '1.2.1' },
+  notes: { id: OFFICIAL_CLOUD_PLUGIN_IDS.notes, source: OFFICIAL_NOTES_SOURCE, fallbackVersion: '1.2.2' },
 }
 
 export interface OfficialCloudPluginDeps {

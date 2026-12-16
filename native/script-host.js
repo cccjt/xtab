@@ -1,17 +1,27 @@
 import {createScriptScheduler} from './script-scheduler.js';
 import {jsonValue,widgetStorage} from './script-model.js';
 
-const previewRecords=new Map(),hosts=new Set();let watchTimer;
+const previewRecords=new Map(),hosts=new Set(),snapshotCache=new Map();let watchTimer;
 const service=(name,params)=>window.__XTAB_SERVICE(name,params);
+// 同一组件的并发检查共享一次本地存储快照，避免多个宿主同时读取。
+function cachedSnapshot(key,load){
+ const now=Date.now(),saved=snapshotCache.get(key);
+ if(saved&&now-saved.at<2000)return saved.promise;
+ const promise=Promise.resolve().then(load);
+ snapshotCache.set(key,{at:now,promise});
+ promise.catch(()=>{if(snapshotCache.get(key)?.promise===promise)snapshotCache.delete(key);});
+ return promise;
+}
+function clearSnapshot(component,kind){snapshotCache.delete(component+':'+kind);}
 // 所有组件共用一个系统时间调度器，记录存放于独立持久化命名空间。
 const scheduler=createScriptScheduler({
  read:id=>id.startsWith('preview:')?Promise.resolve(previewRecords.get(id)):service('scriptSchedule',{action:'get',id}),
  write:async(id,value)=>{if(id.startsWith('preview:'))previewRecords.set(id,value);else await service('scriptSchedule',{action:'set',id,value});},
  onError:(error,id)=>{for(const host of hosts)host.schedulerError(id,error);},
 });
-// 存储变化集中检查，页面恢复可见或联网后立刻校准；失败保留最后快照。
-function wake(event){scheduler.wake();for(const host of hosts)void host.check({reconnect:event?.type==='online'});}
-function scheduleWatch(){clearTimeout(watchTimer);if(hosts.size)watchTimer=setTimeout(()=>{wake();scheduleWatch();},15000);}
+// 存储变化集中检查，页面恢复可见或联网后立刻校准本地快照；云端存储不再轮询。
+function wake(){scheduler.wake();for(const host of hosts)void host.check({shared:true});}
+function scheduleWatch(){clearTimeout(watchTimer);if(hosts.size)watchTimer=setTimeout(()=>{if(typeof document==='undefined'||!document.hidden)wake();scheduleWatch();},60000);}
 if(typeof window!=='undefined'){window.addEventListener('online',wake);window.addEventListener('focus',wake);document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake();});}
 const errorInfo=error=>({error:String(error?.message||error),errorName:error?.name||'Error'});
 const named=(name,text)=>Object.assign(Error(text),{name});
@@ -29,12 +39,11 @@ export function createScriptHost({component,storageComponent=component,cacheComp
  const ready=preview?Promise.resolve():call('scriptStorage',{component:storageComponent,kind:'local',action:'seed',value:local});ready.catch(report);
  const snapshot=async kind=>preview?{target:'local',values:jsonValue(local)}:call('scriptStorage',{component:storageComponent,kind,action:'poll'});
  const changed=(kind,event)=>{if(alive&&!paused&&subscriptions.has(kind))send({type:'xtab-script:storageChange',kind,event});};
- // 联网或曾经读取失败后，云存储整批通知，避免把恢复当成普通单键更新。
- async function check({reconnect=false}={}){
-  if(reconnect&&subscriptions.has('cloud'))reconnects.add('cloud');
-  if(!alive||paused||!subscriptions.size)return;if(checking||writing){checkAgain=true;return;}checking=true;
-  try{await ready;for(const kind of subscriptions){const version=subscriptionVersions.get(kind);
-   try{const next=await snapshot(kind);if(!alive)return;if(writing){checkAgain=true;continue;}if(!subscriptions.has(kind)||subscriptionVersions.get(kind)!==version)continue;
+ // 本地存储快照按组件隔离检查；云端存储不轮询，只在打开时读取。
+ async function check({shared=false}={}){
+  if(!alive||paused||!subscriptions.size)return;if(typeof document!=='undefined'&&document.hidden)return;if(checking||writing){checkAgain=true;return;}checking=true;
+  try{await ready;for(const kind of subscriptions){if(kind==='cloud')continue;const version=subscriptionVersions.get(kind);
+   try{const next=await (shared&&!preview?cachedSnapshot(storageComponent+':'+kind,()=>snapshot(kind)):snapshot(kind));if(!alive)return;if(writing){checkAgain=true;continue;}if(!subscriptions.has(kind)||subscriptionVersions.get(kind)!==version)continue;
     const previous=snapshots.get(kind);snapshots.set(kind,next);
     if(previous&&next.target!==previous.target||reconnects.has(kind)){reconnects.delete(kind);changed(kind,{key:null,remote:true});continue;}
     if(!previous)continue;
@@ -74,31 +83,33 @@ export function createScriptHost({component,storageComponent=component,cacheComp
   }
   if(action==='unsubscribe'){subscriptionVersions.set(kind,(subscriptionVersions.get(kind)||0)+1);subscriptions.delete(kind);snapshots.delete(kind);reconnects.delete(kind);return;}
   const receipt=await submitted,writtenTarget=receipt?.target,value=params.value;
-  if(alive){
-   // 保存回执与监听快照分开处理；通知读取失败不能撤销成功写入。
-   for(const watched of subscriptions){const previous=snapshots.get(watched),version=(subscriptionVersions.get(watched)||0)+1;subscriptionVersions.set(watched,version);
-    try{const next=await snapshot(watched);if(!alive)break;if(!subscriptions.has(watched)||subscriptionVersions.get(watched)!==version)continue;snapshots.set(watched,next);
-     if(previous&&previous.target!==next.target){reconnects.delete(watched);changed(watched,{key:null,remote:true});continue;}
-     if(next.target===writtenTarget)changed(watched,{key,remote:false});
-     // 同一次快照中的其他键仍属于外部更新，不能随自身基线推进一起吞掉。
-     if(previous)for(const changedKey of new Set([...Object.keys(previous.values),...Object.keys(next.values)])){
-      if(changedKey===key&&next.target===writtenTarget)continue;
-      if(JSON.stringify(previous.values[changedKey])===JSON.stringify(next.values[changedKey]))continue;
-      let ownPending=false;
-      // 仅排除同键且回执确认成功、目标相同的请求；失败请求不得吞掉真实远端变化。
-      for(const pending of pendingWrites){if(pending.key!==changedKey)continue;await pending.settled;if(pending.success&&pending.target===next.target)ownPending=true;}
-      if(!ownPending)changed(watched,{key:changedKey,remote:true});
-     }
-    }catch(error){if(watched==='cloud')reconnects.add(watched);report(error);
-     if(alive&&(watched==='local'||preview)&&subscriptions.has(watched)&&subscriptionVersions.get(watched)===version&&previous?.target===writtenTarget){
-      // 本地目标稳定可推进已确认键；云目标无法确认时等待重连整批刷新，禁止旧账号迟到通知。
-      const values=Object.fromEntries(Object.entries(previous.values));if(action==='set')Object.defineProperty(values,key,{value,enumerable:true,writable:true,configurable:true});else delete values[key];
-      snapshots.set(watched,{target:writtenTarget,values});changed(watched,{key,remote:false});
-     }
+  if(!alive)return;
+  // 云端存储不再轮询；写入成功只通知当前实例自身，其他设备/标签页在下次打开时读取。
+  if(kind==='cloud'){if(subscriptions.has('cloud'))changed('cloud',{key,remote:false});return;}
+  clearSnapshot(storageComponent,kind);
+  // 本地存储继续保留快照比对与通知，不产生网络请求；云端订阅不因本地写入去请求云端快照。
+  for(const watched of subscriptions){if(watched!=='local')continue;const previous=snapshots.get(watched),version=(subscriptionVersions.get(watched)||0)+1;subscriptionVersions.set(watched,version);
+   try{const next=await snapshot(watched);if(!alive)break;if(!subscriptions.has(watched)||subscriptionVersions.get(watched)!==version)continue;snapshots.set(watched,next);
+    if(previous&&previous.target!==next.target){reconnects.delete(watched);changed(watched,{key:null,remote:true});continue;}
+    if(next.target===writtenTarget)changed(watched,{key,remote:false});
+    // 同一次快照中的其他键仍属于外部更新，不能随自身基线推进一起吞掉。
+    if(previous)for(const changedKey of new Set([...Object.keys(previous.values),...Object.keys(next.values)])){
+     if(changedKey===key&&next.target===writtenTarget)continue;
+     if(JSON.stringify(previous.values[changedKey])===JSON.stringify(next.values[changedKey]))continue;
+     let ownPending=false;
+     // 仅排除同键且回执确认成功、目标相同的请求；失败请求不得吞掉真实远端变化。
+     for(const pending of pendingWrites){if(pending.key!==changedKey)continue;await pending.settled;if(pending.success&&pending.target===next.target)ownPending=true;}
+     if(!ownPending)changed(watched,{key:changedKey,remote:true});
+    }
+   }catch(error){report(error);
+    if(alive&&(watched==='local'||preview)&&subscriptions.has(watched)&&subscriptionVersions.get(watched)===version&&previous?.target===writtenTarget){
+     const values=Object.fromEntries(Object.entries(previous.values));if(action==='set')Object.defineProperty(values,key,{value,enumerable:true,writable:true,configurable:true});else delete values[key];
+     snapshots.set(watched,{target:writtenTarget,values});changed(watched,{key,remote:false});
     }
    }
-   for(const host of hosts)if(host!==hostApi)void host.check();
   }
+  // 本地存储按组件隔离；其他组件不会因本次写入改变，只唤醒同一组件的其他宿主。
+  for(const host of hosts)if(host!==hostApi&&host.component===storageComponent)void host.check({shared:true});
  }
 /** 桌面侧栏共享的账号资料：只返回展示字段，不暴露令牌、手机号和内部角色。 */
 function sharedUser(){
@@ -160,7 +171,7 @@ async function handle(id,name,params={}){
   if(params.action==='refresh')return current.task.refresh({force:params.force===true});
   throw Error('调度操作无效');
  }
- const hostApi={handle,check,pause,resume,
+ const hostApi={component:storageComponent,handle,check,pause,resume,
   schedulerError(id,error){if(id.startsWith(prefix))report(error);},
   cancel(id){void call('scriptFetch',{action:'abort',requestKey:networkPrefix+id}).catch(()=>{});},
   // 校验失败必须拒绝对应请求，不能先移除 pending 再让异常逃出桥接层。

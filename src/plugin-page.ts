@@ -3,7 +3,7 @@ import './plugin-page.css'
 import { isExtension, request, requestWidget } from './bridge'
 import { scriptNetwork } from './script-network'
 import { scriptScheduleStore } from './script-schedule-store'
-import { fetchPluginRuntime } from './plugin-package-service'
+import { fetchPluginRuntime, readCachedPluginRuntime } from './plugin-package-service'
 import { comparePluginVersions, sourceScriptVersion } from './cloud-plugin-updates'
 import { avatarImageUrl } from './avatar-url'
 import { createScriptHost, type ScriptHost } from '../native/script-host.js'
@@ -292,7 +292,9 @@ async function initialize(event: Event) {
   let effectiveSource = source
   if ((packageExpected || cloudPlugin) && /^[A-Za-z0-9_-]{1,40}$/.test(packageKey)) {
     try {
-      const runtime = await fetchPluginRuntime(packageKey, packageVersion, packageOpenSource)
+      // init 已按版本/摘要更新本地包；页面启动只读缓存，缺失时才请求详情。
+      const runtime =
+        (await readCachedPluginRuntime(packageKey)) || (await fetchPluginRuntime(packageKey, packageVersion, packageOpenSource))
       const candidateVersion = runtime?.version || sourceScriptVersion(runtime?.source)
       const currentVersion = packageVersion || sourceScriptVersion(source)
       const older =
@@ -416,6 +418,7 @@ function receive(event: MessageEvent) {
     if (service === 'pluginPackage') {
       const id = typeof params.id === 'string' ? params.id.trim() : ''
       if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) throw Error('插件标识无效')
+      if (params.action === 'runtimeCached') return readCachedPluginRuntime(id)
       if (params.action !== 'runtime') throw Error('不支持此插件包操作')
       return fetchPluginRuntime(id, typeof params.version === 'string' ? params.version : '', params.openSource !== false)
     }

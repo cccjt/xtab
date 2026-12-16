@@ -5,7 +5,16 @@ import './native.css'
 import { isExtension, watchComponentUpdateNetwork } from './bridge'
 import { bindUpdatePageLifecycle } from './component-updates/page-lifecycle'
 import { startMediaUpdates } from './media-manifest'
+import { executeWidgetRuntime } from './widget-runtime'
+import { installWidgetRuntimeReceiver } from './widget-runtime-bridge'
 createApp(App).mount('#app')
+// 桌面接收运行控制；后台负责精确选择页面，不需要安装内容脚本。
+const runtimeReceiver = isExtension
+  ? installWidgetRuntimeReceiver(chrome, executeWidgetRuntime).catch((error) => {
+      console.warn('[xTab] 组件调试接收器不可用:', error)
+      return () => {}
+    })
+  : Promise.resolve(() => {})
 // 首屏之后复用轻量 init 通知，只有资源版本变化才读取索引。
 const stopMediaUpdates = isExtension ? startMediaUpdates() : () => {}
 // 输出当前包的构建标识，方便刷新后确认是否加载了新版本。
@@ -19,6 +28,7 @@ const disposeUpdates = bindUpdatePageLifecycle(window, async () => {
 })
 if (import.meta.hot)
   import.meta.hot.dispose(() => {
+    void runtimeReceiver.then((stop) => stop())
     stopMediaUpdates()
     void disposeUpdates()
   })

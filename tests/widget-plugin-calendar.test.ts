@@ -174,12 +174,11 @@ describe('日历 ZIP 插件离线回归', () => {
     plugin.dispose()
   })
 
-  it('销毁时清理跨日定时器、SDK 监听与 Vue 实例', async () => {
+  it('销毁时清理跨日定时器、视图监听与 Vue 实例', async () => {
     const plugin = await calendarPlugin()
     plugin.dispose()
     expect(plugin.clearInterval).toHaveBeenCalledWith(11)
     expect(plugin.unwatchView).toHaveBeenCalledOnce()
-    expect(plugin.unwatchStorage).toHaveBeenCalledOnce()
     expect(plugin.unmount).toHaveBeenCalledOnce()
   })
   it('尺寸和主题变化实时切换五种卡片模板', async () => {

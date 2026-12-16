@@ -124,3 +124,165 @@ it('撤销配对等待网络时也不能重新连接或执行后续命令', asyn
   await pending
   expect((await client.getSettings()).paired).toBe(false)
 })
+
+it('本机桥接未启动时按指数退避探测，不再固定每 3 秒请求', async () => {
+  vi.useFakeTimers()
+  store.set('aiBridge', { ...defaultAiBridgeSettings('browser'), enabled: true })
+  const fetchImpl = vi.fn(async () => {
+    throw Error('本机桥接未启动')
+  })
+  const client = createAiBridgeClient({ mode: 'extension', onState() {}, fetchImpl })
+  cleanups.push(() => client.stop())
+  await client.start()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(fetchImpl).toHaveBeenCalledTimes(1)
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(fetchImpl).toHaveBeenCalledTimes(2)
+  // 第二次失败后等待 6 秒，仍保持原来的 3 秒节奏就会在这里多请求一次。
+  await vi.advanceTimersByTimeAsync(5999)
+  expect(fetchImpl).toHaveBeenCalledTimes(2)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(fetchImpl).toHaveBeenCalledTimes(3)
+})
+
+it('WebSocket 身份广播只显示本机客户端，注销或断开后清空', async () => {
+  const { client, socket } = await connected(vi.fn())
+  socket.receive({
+    type: 'browsers',
+    browsers: [
+      { id: 'other', clients: [{ id: 'wrong', name: 'Wrong', model: 'other-model' }] },
+      { id: 'browser', clients: [{ id: 'chat', name: 'Codex', model: 'model-a' }, null, { name: 'malformed' }] },
+    ],
+  })
+  expect(client.getState().clients).toMatchObject([{ id: 'chat', name: 'Codex', model: 'model-a' }])
+  socket.receive({ type: 'browsers', browsers: [{ id: 'browser', clients: [] }] })
+  expect(client.getState().clients).toEqual([])
+  socket.receive({ type: 'browsers', browsers: [{ id: 'browser', clients: [{ id: 'chat', name: 'Codex' }] }] })
+  expect(client.getState().clients?.[0].model).toBe('')
+  client.stop()
+  expect(client.getState().clients).toEqual([])
+})
+
+it('HTTP 回退也接收本机客户端身份，旧桥接省略列表时不保留旧身份', async () => {
+  vi.useFakeTimers()
+  store.set('aiBridge', { ...defaultAiBridgeSettings('browser'), enabled: true, token: 'token', bridgeId: 'bridge' })
+  let clients: any[] | undefined = [{ id: 'chat', name: 'Cursor', model: 'http-model' }]
+  const fetchImpl: any = vi.fn(async (url: string) => {
+    // 真实 exchange 是长轮询；模拟等待以避免立即响应造成无界微任务循环。
+    if (!url.endsWith('/hello')) await new Promise((resolve) => setTimeout(resolve, 750))
+    return {
+      ok: true,
+      json: async () =>
+        url.endsWith('/hello')
+          ? { protocol: 'xtab-ai/1', bridgeId: 'bridge', port: 17333 }
+          : { ack: 0, browsers: [{ id: 'browser', clients }], commands: [] },
+    }
+  })
+  const client = createAiBridgeClient({
+    mode: 'web',
+    onState() {},
+    fetchImpl,
+    WebSocketImpl: class {
+      constructor() {
+        throw Error('无 WebSocket')
+      }
+    } as any,
+  })
+  cleanups.push(() => client.stop())
+  await client.start()
+  await vi.advanceTimersByTimeAsync(750)
+  expect(client.getState().clients).toMatchObject([{ name: 'Cursor', model: 'http-model' }])
+  clients = undefined
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(client.getState().clients).toEqual([])
+})
+
+it('HTTP 断线后迟到命令完成不能恢复已连接状态或缓存身份', async () => {
+  vi.useFakeTimers()
+  store.set('aiBridge', { ...defaultAiBridgeSettings('browser'), enabled: true, token: 'token', bridgeId: 'bridge' })
+  let offline = false
+  let finish!: () => void
+  const execute = vi.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve
+      }),
+  )
+  const fetchImpl: any = vi.fn(async (url: string) => {
+    if (!url.endsWith('/hello')) await new Promise((resolve) => setTimeout(resolve, 750))
+    if (offline) throw Error('桥接已退出')
+    return {
+      ok: true,
+      json: async () =>
+        url.endsWith('/hello')
+          ? { protocol: 'xtab-ai/1', bridgeId: 'bridge', port: 17333 }
+          : {
+              ack: 0,
+              browsers: [{ id: 'browser', clients: [{ id: 'chat', name: 'Codex', model: 'model-a' }] }],
+              commands: [{ seq: 1, id: '1', method: 'browser.call', params: {} }],
+            },
+    }
+  })
+  const client = createAiBridgeClient({
+    mode: 'web',
+    onState() {},
+    fetchImpl,
+    browserTools: { execute, reset: vi.fn() },
+    WebSocketImpl: class {
+      constructor() {
+        throw Error('无 WebSocket')
+      }
+    } as any,
+  })
+  cleanups.push(() => client.stop())
+  await client.start()
+  await vi.advanceTimersByTimeAsync(750)
+  expect(execute).toHaveBeenCalledOnce()
+  offline = true
+  await vi.advanceTimersByTimeAsync(750)
+  expect(client.getState().status).toBe('waiting')
+  finish()
+  await vi.advanceTimersByTimeAsync(6001)
+  expect(client.getState().status).toBe('waiting')
+  expect(client.getState().clients).toEqual([])
+  expect(client.getState().browsers).toEqual([])
+})
+
+it('撤销配对后丢弃在途 HTTP 响应，不能恢复旧客户端身份', async () => {
+  vi.useFakeTimers()
+  store.set('aiBridge', { ...defaultAiBridgeSettings('browser'), enabled: true, token: 'token', bridgeId: 'bridge' })
+  let complete!: (value: any) => void
+  const fetchImpl: any = vi.fn(async (url: string) => {
+    if (url.endsWith('/exchange'))
+      return new Promise((resolve) => {
+        complete = resolve
+      })
+    return { ok: true, json: async () => ({ protocol: 'xtab-ai/1', bridgeId: 'bridge', port: 17333 }) }
+  })
+  const client = createAiBridgeClient({
+    mode: 'web',
+    onState() {},
+    fetchImpl,
+    WebSocketImpl: class {
+      constructor() {
+        throw Error('无 WebSocket')
+      }
+    } as any,
+  })
+  cleanups.push(() => client.stop())
+  await client.start()
+  await vi.advanceTimersByTimeAsync(0)
+  await client.unpair()
+  expect(client.getState().paired).toBe(false)
+  complete({
+    ok: true,
+    json: async () => ({
+      ack: 0,
+      browsers: [{ id: 'browser', clients: [{ id: 'old', name: 'Codex', model: 'old-model' }] }],
+      commands: [],
+    }),
+  })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(client.getState().status).toBe('waiting')
+  expect(client.getState().clients).toEqual([])
+})

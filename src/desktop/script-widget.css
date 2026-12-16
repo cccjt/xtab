@@ -224,8 +224,8 @@
   position: fixed;
   inset: 0;
   margin: auto;
-  width: min(var(--script-detail-width, 960px), calc(100vw - 40px));
-  height: min(var(--script-detail-height, 760px), calc(100dvh - 40px));
+  width: min(max(240px, var(--script-detail-width, 960px)), calc(100vw - 40px));
+  height: min(max(160px, var(--script-detail-height, 760px)), calc(100dvh - 40px));
   max-width: calc(100vw - 40px);
   max-height: calc(100dvh - 40px);
   border-radius: var(--script-detail-radius, 18px);
@@ -236,6 +236,33 @@
 .xtab-script-surface::backdrop {
   background: #101b2e88;
   backdrop-filter: blur(4px);
+}
+/* 透明拖拽区域覆盖 iframe，不显示图标，保留缩放光标和键盘焦点。 */
+.xtab-script-detail-resize {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  z-index: 20;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  appearance: none;
+  background: transparent;
+  box-shadow: none;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.xtab-script-detail-resize:focus-visible {
+  outline: 2px solid var(--primary-color, #1890ff);
+  outline-offset: -2px;
+}
+.xtab-script-surface.is-resizing {
+  user-select: none;
+}
+.xtab-script-surface.is-resizing .xtab-script-detail-body {
+  pointer-events: none;
 }
 /* 自绘标题栏的详情由组件自己铺满底色，去掉弹窗白底，避免圆角裁切处露出白色描边。 */
 .xtab-script-surface.is-detail.has-custom-header {

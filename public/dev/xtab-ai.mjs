@@ -12,7 +12,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
  */
 export const AI_BRIDGE_PROTOCOL = 'xtab-ai/1'
 export const AI_BRIDGE_NAME = 'xTab AI Bridge'
-export const AI_BRIDGE_VERSION = '1.1.0'
+export const AI_BRIDGE_VERSION = '1.2.0'
+// 客户端身份仅在当前连接中展示，依赖短期心跳，避免退出后留下过期名称。
+const CLIENT_HEARTBEAT_MS = 30000
+const CLIENT_TTL_MS = 90000
 export const AI_DEFAULT_PORT = 17333
 
 const METHODS = new Set([
@@ -32,6 +35,10 @@ const METHODS = new Set([
   'desktop.groups',
   'widget.list',
   'widget.get',
+  'widget.detail.open',
+  'widget.detail.close',
+  'widget.detail.update',
+  'widget.runtime.status',
   'widget.create',
   'widget.update',
   'widget.publish',
@@ -299,6 +306,26 @@ export async function createAiBridgeServer(options = {}) {
   const browserToken = (browserId) => state.tokens[browserId]?.token || ''
   const browserAuth = (req, browserId) => equalText(tokenOf(req), browserToken(browserId))
 
+  /** 校验客户端自报字段，不截断名称或把对象当作可展示文本。 */
+  function clientField(value, field, limit, optional = false) {
+    if (optional && (value === undefined || value === null)) return ''
+    if (typeof value !== 'string' || value.length > limit || /[\u0000-\u001f\u007f]/.test(value) || (!optional && !value.trim()))
+      throw Error(field + ' 无效')
+    return value.trim()
+  }
+
+  /** 清理失联会话；只操作所属浏览器，不能影响其他浏览器的同名会话。 */
+  function expireClients(entry, now = Date.now()) {
+    let changed = false
+    for (const [id, client] of entry.clients) {
+      if (now - client.lastSeen >= CLIENT_TTL_MS) {
+        entry.clients.delete(id)
+        changed = true
+      }
+    }
+    return changed
+  }
+
   function browserList() {
     return [...browsers.values()]
       .map((entry) => ({
@@ -307,6 +334,7 @@ export async function createAiBridgeServer(options = {}) {
         lastSeen: entry.lastSeen,
         activeAt: entry.activeAt,
         transport: entry.transport,
+        clients: [...entry.clients.values()].filter((client) => Date.now() - client.lastSeen < CLIENT_TTL_MS),
       }))
       .sort((a, b) => b.lastSeen - a.lastSeen)
   }
@@ -425,13 +453,18 @@ export async function createAiBridgeServer(options = {}) {
         eventSeq: 0,
         delivered: new Set(),
         httpWaiters: new Set(),
+        clients: new Map(),
       }
       browsers.set(info.id, entry)
       pushEvent({ type: 'browser', action: 'connected', browserId: info.id, browser: { ...info }, transport })
     } else {
       entry.info = { ...entry.info, ...info }
       entry.lastSeen = Date.now()
-      if (session && entry.session !== session) entry.session = session
+      if (session && entry.session !== session) {
+        // 页面或后台重建后必须重新登记身份，不能继承前一浏览器会话的客户端。
+        entry.clients.clear()
+        entry.session = session
+      }
     }
     broadcastBrowsers()
     return entry
@@ -577,6 +610,42 @@ export async function createAiBridgeServer(options = {}) {
           broadcastBrowsers()
         }
         json(res, 200, { unpaired: true })
+        return
+      }
+      // AI 管理客户端连接后登记身份；重复登记为心跳，也允许同会话更新模型。
+      if (req.method === 'POST' && ['/xtab-ai/client', '/xtab-ai/client/disconnect'].includes(url.pathname)) {
+        if (!admin(req)) {
+          json(res, 401, { error: '管理令牌无效' })
+          return
+        }
+        const data = await body(req)
+        const browserId = clientField(data.browserId, 'browserId', 128)
+        const entry = browsers.get(browserId)
+        if (!entry) {
+          json(res, 409, { error: '目标浏览器未连接' })
+          return
+        }
+        if (url.pathname.endsWith('/disconnect')) {
+          const clientId = clientField(data.clientId, 'clientId', 128)
+          entry.clients.delete(clientId)
+          broadcastBrowsers()
+          json(res, 200, { disconnected: true })
+          return
+        }
+        const id = clientField(data.client?.id, 'client.id', 128)
+        const name = clientField(data.client?.name, 'client.name', 80)
+        const model = clientField(data.client?.model, 'client.model', 160, true)
+        const now = Date.now()
+        expireClients(entry, now)
+        const previous = entry.clients.get(id)
+        if (!previous && entry.clients.size >= 16) {
+          json(res, 429, { error: '当前浏览器连接的 AI 会话过多，请先断开旧会话' })
+          return
+        }
+        const client = { id, name, model, connectedAt: previous?.connectedAt ?? now, lastSeen: now }
+        entry.clients.set(id, client)
+        broadcastBrowsers()
+        json(res, 200, { client, heartbeatMs: CLIENT_HEARTBEAT_MS, expiresInMs: CLIENT_TTL_MS })
         return
       }
       if (req.method === 'GET' && url.pathname === '/xtab-ai/browsers') {
@@ -802,6 +871,7 @@ export async function createAiBridgeServer(options = {}) {
   sweeper = setInterval(() => {
     const now = Date.now()
     for (const entry of [...browsers.values()]) {
+      if (expireClients(entry, now)) broadcastBrowsers()
       if (entry.transport === 'http' && now - entry.lastSeen > 60000) {
         browsers.delete(entry.info.id)
         pushEvent({ type: 'browser', action: 'disconnected', browserId: entry.info.id, browser: { ...entry.info }, reason: 'HTTP 心跳超时' })

@@ -5,6 +5,7 @@ import {
   createClientInit,
   createManifestManager,
   INIT_WINDOW,
+  normalizeInitComponents,
   validateMediaManifest,
   type InitState,
   type ManifestState,
@@ -226,4 +227,22 @@ it('版本字段相同但内容被改动的清单不得落盘或恢复', async (
   const restarted = f.manager()
   await restarted.restore()
   expect(restarted.version()).toBe(catalog.version)
+})
+
+it('init 组件清单丢弃非法条目并保留可用版本与摘要', () => {
+  expect(
+    normalizeInitComponents([
+      { id: 'p-a', version: '1.2.0', sha256: 'a'.repeat(64), hasPackage: true, openSource: false },
+      { id: 'bad id', version: '1.0.0', sha256: '' },
+      { id: 'p-b', version: 'x', sha256: '' },
+      { id: 'p-c', version: '1.0.0', sha256: 'not-a-hash' },
+      { id: 'p-c', version: '2.0.0', sha256: '' },
+      { id: 'p-d', version: '', sha256: '' },
+    ]),
+  ).toEqual([
+    { id: 'p-a', version: '1.2.0', sha256: 'a'.repeat(64), hasPackage: true, openSource: false },
+    { id: 'p-c', version: '2.0.0', sha256: '', hasPackage: false, openSource: true },
+    { id: 'p-d', version: '', sha256: '', hasPackage: false, openSource: true },
+  ])
+  expect(normalizeInitComponents('bad')).toBeUndefined()
 })
