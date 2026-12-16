@@ -68,6 +68,14 @@ function webBadge(item) {
 function officialBadge(item) {
   return item?.official && item?.openSource !== false ? h('span', { class: 'xtab-official-open' }, '官方开源') : null
 }
+/** 列表仅标明是否开源，不突出作者身份。 */
+function cardOpenBadge(item) {
+  return item?.openSource !== false ? h('span', { class: 'xtab-open-source' }, '开源') : null
+}
+/** 图标按钮保留读屏名称与悬停提示，文字不占用卡片空间。 */
+function cardActionIcon(name, label) {
+  return [icon(name, 16), h('span', { class: 'xtab-action-label' }, label)]
+}
 // 尺寸协议是「行x列」，界面按宽×高展示；固定提供 1×1、2×1、1×2，再追加推荐尺寸。
 const PREVIEW_VALUES = ['1x1', '1x2', '2x1']
 // 排序项集中定义，自定义下拉与列表排序共用同一套取值。
@@ -104,6 +112,7 @@ const ICONS = {
     '<path d="M14 4h6v6M20 4l-8 8"/><path d="M18 14v4.5A1.5 1.5 0 0 1 16.5 20h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>',
   compass: '<circle cx="12" cy="12" r="9"/><path d="m16 8-2.2 5.8L8 16l2.2-5.8L16 8Z"/>',
   edit: '<path d="M4 20h4l10-10-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/>',
+  trash: '<path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6"/>',
   down: '<path d="m6 9 6 6 6-6"/>',
   download: '<path d="M12 4v12m-5-5 5 5 5-5M5 20h14"/>',
 }
@@ -2415,7 +2424,7 @@ export default {
             item?.official
               ? item?.openSource === false
                 ? '闭源组件'
-                : '官方开源'
+                : '开源'
               : item?.builtin
                 ? '内置组件'
                 : item?.openSource === false
@@ -2480,6 +2489,8 @@ export default {
     /** 商城和我的组件使用同一张预览卡，管理页补充实例数量。 */
     function card(item, library = false) {
       const entry = installedMap.value.get(item.id)
+      // 列表保留作者名称，去掉官方身份后缀与专属头像标记。
+      const author = (item.author || '').replace(/\s*官方$/, '').trim() || '匿名作者'
       return h(
         'article',
         {
@@ -2502,7 +2513,7 @@ export default {
           ]),
           h('div', { class: 'xtab-card-body' }, [
             h('div', { class: 'xtab-store-name' }, [
-              h('h3', null, [h('span', { class: 'xtab-store-title' }, item.name), officialBadge(item), webBadge(item)]),
+              h('h3', null, [h('span', { class: 'xtab-store-title' }, item.name), cardOpenBadge(item), webBadge(item)]),
               sizeSwitch(item),
             ]),
             h('p', { class: 'xtab-store-desc' }, item.description),
@@ -2521,33 +2532,40 @@ export default {
           h('div', { class: 'xtab-store-foot' }, [
             library
               ? null
-              : h('span', { class: 'xtab-store-author' }, [h('i', null, authorInitial(item.author)), item.author || '匿名作者']),
+              : h('span', { class: 'xtab-store-author', title: author }, [
+                  h('i', { 'aria-hidden': 'true' }, author.slice(0, 1)),
+                  h('span', { class: 'xtab-store-author-name' }, author),
+                ]),
             item.owned
               ? h(
                   'button',
                   {
-                    class: 'xtab-store-ghost',
+                    class: 'xtab-store-ghost xtab-card-action',
                     type: 'button',
+                    title: '编辑',
+                    'aria-label': '编辑',
                     onClick: (event) => {
                       event.stopPropagation()
                       void editOwned(item)
                     },
                   },
-                  '编辑',
+                  cardActionIcon('edit', '编辑'),
                 )
               : null,
             item.owned
               ? h(
                   'button',
                   {
-                    class: 'xtab-store-ghost is-danger',
+                    class: 'xtab-store-ghost is-danger xtab-card-action',
                     type: 'button',
+                    title: '删除',
+                    'aria-label': '删除',
                     onClick: (event) => {
                       event.stopPropagation()
                       requestDeleteOwned(item)
                     },
                   },
-                  '删除',
+                  cardActionIcon('trash', '删除'),
                 )
               : null,
             // 商城卡片只提供添加，同一组件可重复添加；列表卡片不再提供移除入口。
@@ -2557,27 +2575,31 @@ export default {
                 ? h(
                     'button',
                     {
-                      class: 'xtab-store-install is-locked',
+                      class: 'xtab-store-install is-locked xtab-card-action',
                       type: 'button',
+                      title: '安装扩展后可用',
+                      'aria-label': '安装扩展后可用',
                       onClick: (event) => {
                         event?.stopPropagation()
                         openExtension()
                       },
                     },
-                    '安装扩展后可用',
+                    cardActionIcon('external', '安装扩展后可用'),
                   )
                 : h(
                     'button',
                     {
-                      class: 'xtab-store-install',
+                      class: 'xtab-store-install xtab-card-action',
                       type: 'button',
+                      title: '添加到桌面',
+                      'aria-label': '添加到桌面',
                       disabled: busy.value,
                       onClick: (event) => {
                         event?.stopPropagation()
                         void addToDesktop(item)
                       },
                     },
-                    '添加到桌面',
+                    cardActionIcon('plus', '添加到桌面'),
                   ),
           ]),
         ],
