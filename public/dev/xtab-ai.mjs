@@ -12,11 +12,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
  */
 export const AI_BRIDGE_PROTOCOL = 'xtab-ai/1'
 export const AI_BRIDGE_NAME = 'xTab AI Bridge'
-export const AI_BRIDGE_VERSION = '1.2.1'
-// 客户端身份仅在当前连接中展示，依赖短期心跳，避免退出后留下过期名称。
-const CLIENT_HEARTBEAT_MS = 30000
+export const AI_BRIDGE_VERSION = '1.2.2'
+// 客户端身份仅展示近期活动会话；空闲后自动清理，无需客户端定时保活。
 const CLIENT_TTL_MS = 90000
-// 任意管理请求也可在请求头携带客户端身份，自动登记/续期，无需单独调用 /client。
+// 正常管理请求携带客户端身份时自动登记并更新最近活动时间。
 // X-XTab-Client-Id 必填；X-XTab-Client-Name / X-XTab-Client-Model / X-XTab-Browser-Id 可选。
 // 名称与模型支持 encodeURIComponent 编码，便于传中文等非 ASCII 字符。
 const CLIENT_HEADERS = {
@@ -677,8 +676,8 @@ export async function createAiBridgeServer(options = {}) {
         json(res, 200, { unpaired: true })
         return
       }
-      // AI 管理客户端连接后登记身份；重复登记为心跳，也允许同会话更新模型。
-      if (req.method === 'POST' && ['/xtab-ai/client', '/xtab-ai/client/disconnect'].includes(url.pathname)) {
+      // 任务结束时主动移除当前会话；登记与更新仅通过正常管理请求的身份头完成。
+      if (req.method === 'POST' && url.pathname === '/xtab-ai/client/disconnect') {
         if (!admin(req)) {
           json(res, 401, { error: '管理令牌无效' })
           return
@@ -690,27 +689,10 @@ export async function createAiBridgeServer(options = {}) {
           json(res, 409, { error: '目标浏览器未连接' })
           return
         }
-        if (url.pathname.endsWith('/disconnect')) {
-          const clientId = clientField(data.clientId, 'clientId', 128)
-          entry.clients.delete(clientId)
-          broadcastBrowsers()
-          json(res, 200, { disconnected: true })
-          return
-        }
-        const id = clientField(data.client?.id, 'client.id', 128)
-        const name = clientField(data.client?.name, 'client.name', 80)
-        const model = clientField(data.client?.model, 'client.model', 160, true)
-        const now = Date.now()
-        expireClients(entry, now)
-        const previous = entry.clients.get(id)
-        if (!previous && entry.clients.size >= 16) {
-          json(res, 429, { error: '当前浏览器连接的 AI 会话过多，请先断开旧会话' })
-          return
-        }
-        const client = { id, name, model, connectedAt: previous?.connectedAt ?? now, lastSeen: now }
-        entry.clients.set(id, client)
+        const clientId = clientField(data.clientId, 'clientId', 128)
+        entry.clients.delete(clientId)
         broadcastBrowsers()
-        json(res, 200, { client, heartbeatMs: CLIENT_HEARTBEAT_MS, expiresInMs: CLIENT_TTL_MS })
+        json(res, 200, { disconnected: true })
         return
       }
       if (req.method === 'GET' && url.pathname === '/xtab-ai/browsers') {

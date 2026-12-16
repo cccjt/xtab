@@ -198,10 +198,13 @@ it('桥接服务支持配对、WebSocket 命令、多浏览器与 HTTP 退回', 
     expect(idle.ack).toBe(0)
     // HTTP 连接必须收到同一份身份列表，不能只更新 WebSocket 浏览器。
     const httpIdentity = { id: 'http-chat', name: 'Cursor', model: 'http-model' }
-    const registerHttp = await fetch(base + '/client', {
-      method: 'POST',
-      headers: admin,
-      body: JSON.stringify({ browserId: 'b3', client: httpIdentity }),
+    const registerHttp = await fetch(base + '/browsers?browserId=b3', {
+      headers: {
+        ...admin,
+        'X-XTab-Client-Id': httpIdentity.id,
+        'X-XTab-Client-Name': httpIdentity.name,
+        'X-XTab-Client-Model': httpIdentity.model,
+      },
     })
     expect(registerHttp.status).toBe(200)
     const httpCommand = await fetch(base + '/command', {
@@ -254,7 +257,7 @@ it('桥接服务支持配对、WebSocket 命令、多浏览器与 HTTP 退回', 
   }
 }, 20000)
 
-it('客户端身份按浏览器和会话隔离，支持心跳、模型切换、退出及超时', async () => {
+it('客户端身份随管理请求更新，按浏览器和会话隔离，支持模型切换、退出及空闲清理', async () => {
   // 仅推进清理周期，HTTP/WebSocket 的真实 I/O 与等待超时仍使用真实时钟。
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'xtab-ai-identity-'))
@@ -265,6 +268,11 @@ it('客户端身份按浏览器和会话隔离，支持心跳、模型切换、�
   const now = Date.now()
   const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
   const post = (route: string, data: any, headers = admin) => fetch(base + route, { method: 'POST', headers, body: JSON.stringify(data) })
+  // 使用正常管理请求登记身份，无需额外保活请求。
+  const register = (browserId: string, client: { id: string; name: string; model: string }, headers = admin) =>
+    fetch(base + '/browsers?browserId=' + browserId, {
+      headers: { ...headers, 'X-XTab-Client-Id': client.id, 'X-XTab-Client-Name': client.name, 'X-XTab-Client-Model': client.model },
+    })
   const list = () => fetch(base + '/browsers', { headers: admin }).then((response) => response.json())
   try {
     for (const id of ['target', 'other']) {
@@ -278,26 +286,28 @@ it('客户端身份按浏览器和会话隔离，支持心跳、模型切换、�
       await ready
     }
     const client = { id: 'chat-a', name: 'Codex', model: 'model-a' }
-    expect((await post('/client', { browserId: 'target', client }, { ...admin, Authorization: 'Bearer invalid' })).status).toBe(401)
-    expect((await post('/client', { client })).status).toBe(400)
-    expect((await post('/client', { browserId: 'offline', client })).status).toBe(409)
-    expect((await post('/client', { browserId: 'target', client: { ...client, name: ' ' } })).status).toBe(400)
-    expect((await post('/client', { browserId: 'target', client: { ...client, model: 'x'.repeat(161) } })).status).toBe(400)
+    // 旧心跳入口已移除，不能再登记身份；鉴权与非法身份校验由正常管理接口处理。
+    expect((await post('/client', { browserId: 'target', client })).status).toBe(404)
+    expect((await register('target', client, { ...admin, Authorization: 'Bearer invalid' })).status).toBe(401)
+    await register('offline', client)
+    await register('target', { ...client, name: 'x'.repeat(81) })
+    await register('target', { ...client, model: 'x'.repeat(161) })
+    expect((await list()).browsers.every((b: any) => b.clients.length === 0)).toBe(true)
     const broadcast = nextMessage(
       sockets[0],
       (message) => message.type === 'browsers' && message.browsers.some((b: any) => b.clients?.length),
     )
-    const registered = await post('/client', { browserId: 'target', client })
+    const registered = await register('target', client)
     expect(registered.status).toBe(200)
-    expect(await registered.json()).toMatchObject({ client, heartbeatMs: 30000, expiresInMs: 90000 })
+    expect((await registered.json()).browsers.find((b: any) => b.id === 'target').clients).toMatchObject([client])
     expect((await broadcast).browsers.find((b: any) => b.id === 'target').clients).toMatchObject([client])
-    await post('/client', { browserId: 'target', client: { id: 'chat-b', name: 'Cursor', model: '' } })
-    await post('/client', { browserId: 'other', client: { id: 'chat-a', name: 'Other', model: 'other-model' } })
+    await register('target', { id: 'chat-b', name: 'Cursor', model: '' })
+    await register('other', { id: 'chat-a', name: 'Other', model: 'other-model' })
     const first = (await list()).browsers
     expect(first.find((b: any) => b.id === 'target').clients).toHaveLength(2)
     expect(first.find((b: any) => b.id === 'other').clients).toMatchObject([{ name: 'Other' }])
     clock.mockReturnValue(now + 60000)
-    await post('/client', { browserId: 'target', client: { ...client, model: 'model-b' } })
+    await register('target', { ...client, model: 'model-b' })
     let target = (await list()).browsers.find((b: any) => b.id === 'target')
     expect(target.clients.find((c: any) => c.id === 'chat-a')).toMatchObject({ model: 'model-b', connectedAt: now, lastSeen: now + 60000 })
     clock.mockReturnValue(now + 90001)
@@ -315,11 +325,21 @@ it('客户端身份按浏览器和会话隔离，支持心跳、模型切换、�
     expect(target.clients[0].id).toBe('chat-a')
     expect((await post('/client/disconnect', { browserId: 'target', clientId: 'chat-a' })).status).toBe(200)
     expect((await list()).browsers.find((b: any) => b.id === 'target').clients).toEqual([])
-    // 会话数量有界；达到上限时已有会话仍可刷新心跳。
-    for (let index = 0; index < 16; index++)
-      expect((await post('/client', { browserId: 'target', client: { ...client, id: 'cap-' + index } })).status).toBe(200)
-    expect((await post('/client', { browserId: 'target', client })).status).toBe(429)
-    expect((await post('/client', { browserId: 'target', client: { ...client, id: 'cap-0' } })).status).toBe(200)
+    // 注销仍校验管理令牌、目标与会话字段，且允许重复注销。
+    expect(
+      (await post('/client/disconnect', { browserId: 'target', clientId: 'chat-a' }, { ...admin, Authorization: 'Bearer invalid' })).status,
+    ).toBe(401)
+    expect((await post('/client/disconnect', { clientId: 'chat-a' })).status).toBe(400)
+    expect((await post('/client/disconnect', { browserId: 'offline', clientId: 'chat-a' })).status).toBe(409)
+    expect((await post('/client/disconnect', { browserId: 'target', clientId: '' })).status).toBe(400)
+    expect((await post('/client/disconnect', { browserId: 'target', clientId: 'chat-a' })).status).toBe(200)
+    // 会话数量有界；达到上限时忽略新身份但仍执行管理请求，已有会话仍可更新。
+    for (let index = 0; index < 16; index++) expect((await register('target', { ...client, id: 'cap-' + index })).status).toBe(200)
+    expect((await register('target', client)).status).toBe(200)
+    expect((await list()).browsers.find((b: any) => b.id === 'target').clients).toHaveLength(16)
+    expect((await list()).browsers.find((b: any) => b.id === 'target').clients.some((c: any) => c.id === client.id)).toBe(false)
+    await register('target', { ...client, id: 'cap-0', model: 'updated' })
+    expect((await list()).browsers.find((b: any) => b.id === 'target').clients.find((c: any) => c.id === 'cap-0').model).toBe('updated')
   } finally {
     clock.mockRestore()
     for (const socket of sockets) socket.close()
@@ -329,7 +349,7 @@ it('客户端身份按浏览器和会话隔离，支持心跳、模型切换、�
   }
 }, 15000)
 
-it('管理请求头可自动登记、续期客户端身份，且不影响 /client 接口', async () => {
+it('管理请求头可自动登记、更新客户端身份，注销不重新登记，空闲后操作可恢复身份', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'xtab-ai-header-identity-'))
   const app = await createAiBridgeServer({ port: 0, stateFile: path.join(dir, 'state.json'), logger: false })
   const base = `http://127.0.0.1:${app.port}/xtab-ai`
@@ -421,11 +441,9 @@ it('管理请求头可自动登记、续期客户端身份，且不影响 /clien
       lastSeen: now + 120000,
     })
 
-    // 原有 POST /client 仍可登记；注销时即使带身份头也不会被重新登记。
-    await fetch(base + '/client', {
-      method: 'POST',
-      headers: admin,
-      body: JSON.stringify({ browserId: 'target', client: { id: 'chat-a', name: 'Claude Code', model: 'model-x' } }),
+    // 其他会话也随管理请求登记；注销时即使带身份头也不会被重新登记。
+    await fetch(base + '/status?browserId=target', {
+      headers: { ...admin, 'X-XTab-Client-Id': 'chat-a', 'X-XTab-Client-Name': 'Claude Code', 'X-XTab-Client-Model': 'model-x' },
     })
     expect((await targetClients()).map((client: any) => client.id).sort()).toEqual(['chat-a', 'header-a', 'header-b', 'header-c'])
     const disconnect = await fetch(base + '/client/disconnect', {

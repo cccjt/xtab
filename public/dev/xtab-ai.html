@@ -52,7 +52,7 @@
 
   <blockquote>
     <p>给 AI 的一句话提示词：</p>
-    <p>请阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.html，按页面说明启动 xTab AI 桥接并接入当前浏览器。连接后上报实际客户端名称和模型，保持心跳，结束时注销会话；模型未知时留空，不得猜测。提交审核、删除组件或从桌面移除前，必须先问我。</p>
+    <p>请阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.html，按页面说明启动 xTab AI 桥接并接入当前浏览器。正常管理请求携带实际客户端名称和模型，结束时注销会话；无需定时保活，模型未知时留空，不得猜测。提交审核、删除组件或从桌面移除前，必须先问我。</p>
   </blockquote>
 
   <h2>接入必读</h2>
@@ -60,7 +60,7 @@
     <li>提示词末尾只附带当前 xTab 识别码（browserId），不展开匹配与携带说明；完整约束以本页为准，AI 必须按以下规则使用该识别码。</li>
     <li>接入后先读取 <code>GET /browsers</code>，只连接 <code>id</code> 与提示词中「当前 xTab 识别码（browserId）」完全一致的 xTab；再读取 <code>browser.capabilities</code> 确认当前浏览器可用的命令。</li>
     <li>后续每条 <code>POST /command</code> 都要带上该 <code>browserId</code>，事件查询也按它过滤，即使只有一个浏览器也不能省略；目标未连接时停止并提示用户打开对应 xTab，不得改用其他浏览器。</li>
-    <li>连接后先 <code>POST /client</code> 上报实际客户端名称及模型，保持心跳，结束时 <code>POST /client/disconnect</code>；未知模型留空，不得猜测。也可在任意管理请求头携带 <code>X-XTab-Client-Id/Name/Model</code> 自动登记与续期（桥接 1.2.1+）。</li>
+    <li>正常管理请求携带 <code>X-XTab-Client-Id/Name/Model</code> 自动登记和更新身份，结束时 <code>POST /client/disconnect</code>；未知模型留空，不得猜测。无需独立登记或定时保活，空闲时不必发送请求。</li>
     <li>组件详情调试使用 <code>widget.detail.open/update/close</code> 和 <code>widget.runtime.status</code>，扩展中明确指定 <code>tabId</code>、<code>itemId</code>，确认脚本就绪后再截图，并单独验证真实点击入口；日志和网络事件使用 <code>browser.events</code> 读取。</li>
     <li>提交审核、删除组件或从桌面移除前，必须先询问用户并得到明确同意。</li>
   </ul>
@@ -132,46 +132,31 @@ node .\xtab-ai.mjs --port 17333</code></pre>
   <pre><code>Authorization: Bearer ADMIN_TOKEN
 Content-Type: application/json</code></pre>
 
-  <h3><code>POST /client</code>：登记身份与心跳</h3>
-  <p>使用管理令牌提交以下 JSON。<code>browserId</code> 必须精确使用提示词识别码，不允许省略或自动选择其他浏览器：</p>
-  <pre><code>{
-  "browserId": "提示词中的当前 xTab 识别码",
-  "client": {
-    "id": "本次 AI 对话生成并保持不变的 UUID",
-    "name": "Codex",
-    "model": ""
-  }
-}</code></pre>
-  <ul>
-    <li><code>client.id</code>：每个独立 AI 对话生成一次 UUID（如 Node.js <code>crypto.randomUUID()</code>），重试和心跳复用同一值。不要多个对话共用，也不要每次心跳重新生成；长度 1–128。</li>
-    <li><code>client.name</code>：实际客户端名称，例如 Codex、Claude Code、Cursor、Trae、WorkBuddy，长度 1–80，不能空白。</li>
-    <li><code>client.model</code>：当前会话实际使用的模型名称或模型 ID，最长 160。从客户端配置或运行时可见信息读取；无法确认时传空字符串或省略，界面显示「模型未上报」。不得把示例、猜测或客户端名称当作模型。</li>
-    <li>三个身份字段均为普通字符串，不得包含控制字符。名称和模型仅用于显示，不代替管理令牌或用户配对。</li>
-  </ul>
-  <p>成功返回 <code>200 {client:{id,name,model,connectedAt,lastSeen}, heartbeatMs:30000, expiresInMs:90000}</code>。同一 <code>browserId + client.id</code> 重复提交会刷新心跳并更新模型，不产生重复记录。每个浏览器最多 16 个会话；超过返回 429。缺少字段或格式错误返回 400，管理令牌无效返回 401，目标未连接返回 409。</p>
-  <p><strong>整个连接期间每 30 秒再次提交相同请求</strong>，即使暂时没有命令也需保持心跳；可用客户端后台定时任务执行，不能只在首次连接时登记。切换模型后立即上报。90 秒没有心跳会过期，桌面最迟在下一次 15 秒清理周期移除；重新登记可恢复显示。连接断开或服务重启后，等待同一个目标重新上线再登记，不得换浏览器。身份只保存在当前桥接内存中，不写入配对文件。</p>
-
-  <h3>请求头身份（可选，桥接 1.2.1+）</h3>
-  <p>任意管理请求（如 <code>GET /status</code>、<code>GET /browsers</code>、<code>GET /events</code>、<code>POST /command</code>）都可以在请求头携带客户端身份；桥接会自动登记或续期，无需额外调用 <code>POST /client</code>。字段规则、上限和失效时间与 <code>/client</code> 相同：</p>
+  <h3>随管理请求上报身份（桥接 1.2.1+）</h3>
+  <p>在正常管理请求（<code>GET /status</code>、<code>GET /browsers</code>、<code>GET /events</code>、<code>POST /command</code>）中携带客户端身份；桥接会自动登记并更新最近活动时间。桥接 1.2.2 起移除独立登记与心跳接口。<strong>不要创建后台定时任务或为了维持在线显示而轮询。</strong></p>
   <pre><code>Authorization: Bearer ADMIN_TOKEN
 X-XTab-Client-Id: 本次 AI 对话的 UUID
 X-XTab-Client-Name: Codex
 X-XTab-Client-Model: 实际模型名称（可省略，省略时保留已登记模型）
-X-XTab-Browser-Id: 提示词中的当前 xTab 识别码（可省略，多浏览器时必填）</code></pre>
+X-XTab-Browser-Id: 提示词中的当前 xTab 识别码</code></pre>
   <ul>
+    <li><code>X-XTab-Client-Id</code>：每个独立 AI 对话生成一次 UUID（如 Node.js <code>crypto.randomUUID()</code>），该对话后续请求复用，不能跨对话共用；长度 1–128。</li>
+    <li><code>X-XTab-Client-Name</code>：实际客户端名称，例如 Codex、Claude Code、Cursor、Trae、WorkBuddy，长度 1–80；省略时显示会话 ID。</li>
+    <li><code>X-XTab-Client-Model</code>：实际模型名称或 ID，最长 160，从客户端配置或运行时可见信息读取，不得猜测。首次登记时未知可省略或留空，界面显示「模型未上报」；后续省略或留空会保留已登记模型，切换到已知模型时随下一次正常请求更新。</li>
+    <li>身份字段均为普通字符串，不得包含控制字符。名称和模型仅用于显示，不代替管理令牌或用户配对。</li>
     <li>名称与模型可以包含非 ASCII 字符，发送前用 <code>encodeURIComponent</code> 编码，桥接会自动解码；标识与浏览器识别码不要编码。</li>
-    <li>目标浏览器可以来自 <code>X-XTab-Browser-Id</code>，也可以来自事件 query 或命令体中的 <code>browserId</code>；只有一个已连接浏览器时省略目标会归到该浏览器，多个浏览器且未指定目标时该请求头被忽略。</li>
+    <li>目标浏览器可以来自 <code>X-XTab-Browser-Id</code>，也可以来自管理请求 query 或命令体中的 <code>browserId</code>；必须精确使用提示词识别码，不得改选其他浏览器。目标离线时等待同一目标恢复。</li>
     <li>格式非法的身份头会被静默忽略，不影响原请求执行；新会话仍受每个浏览器最多 16 个的限制。</li>
-    <li>连续 90 秒没有任何带身份头的管理请求，也没有 <code>/client</code> 心跳时会过期；需要一直显示时，应保证连接期间持续有管理请求或定时心跳。结束仍可用 <code>POST /client/disconnect</code> 立即注销。</li>
+    <li>连续 90 秒没有带身份头的管理请求，身份显示会过期，桌面最迟在下一次 15 秒清理周期移除；不影响桥接连接和命令执行。下次正常请求携带身份头时自动恢复显示，无需空闲保活。身份仅保存在桥接内存中，不写入配对文件。</li>
   </ul>
 
   <h3><code>POST /client/disconnect</code>：结束会话</h3>
-  <p>任务结束、用户断开或客户端退出时，先停止心跳，再使用相同管理令牌提交：</p>
+  <p>任务结束、用户断开或客户端退出时，使用相同管理令牌提交：</p>
   <pre><code>{
   "browserId": "提示词中的当前 xTab 识别码",
   "clientId": "登记时使用的同一 UUID"
 }</code></pre>
-  <p>返回 <code>200 {disconnected:true}</code>，重复注销也成功；只移除该浏览器中的这一会话，不断开其他客户端。异常退出无法注销时由心跳超时清理。<code>GET /browsers</code> 返回的每个浏览器新增 <code>clients</code> 数组，包含仍有效的上报身份；WebSocket 和 HTTP 连接均会把更新同步到 xTab。</p>
+  <p>返回 <code>200 {disconnected:true}</code>，重复注销也成功；只移除该浏览器中的这一会话，不断开其他客户端。异常退出无法注销时由空闲超时清理。<code>GET /browsers</code> 返回的每个浏览器包含 <code>clients</code> 数组，列出近期活动的上报身份；WebSocket 和 HTTP 连接均会把更新同步到 xTab。</p>
 
   <h3><code>POST /command</code></h3>
   <p>提交一条命令：</p>
@@ -375,7 +360,7 @@ X-XTab-Browser-Id: 提示词中的当前 xTab 识别码（可省略，多浏览�
   <h2>7. 推荐工作流</h2>
   <ol>
     <li><code>GET /browsers</code> 精确匹配提示词中的 xTab 识别码，后续请求始终指定同一 <code>browserId</code>。</li>
-    <li><code>POST /client</code> 上报实际客户端和模型，任务期间每 30 秒心跳，结束时 <code>POST /client/disconnect</code>；或在管理请求头携带 <code>X-XTab-Client-Id/Name/Model</code> 自动登记与续期（桥接 1.2.1+）。</li>
+    <li>正常管理请求携带 <code>X-XTab-Client-Id/Name/Model</code> 上报实际客户端和模型，结束时 <code>POST /client/disconnect</code>；空闲时无需请求，不创建定时保活任务。</li>
     <li><code>desktop.groups</code> 选择分组；需要精确位置时再看 <code>desktop.list</code>。</li>
     <li>先写完整脚本，再 <code>widget.create</code>，等待 <code>result</code>。</li>
     <li>用返回的 <code>item.id</code> 调 <code>screenshot</code>，把图片给用户看。</li>
