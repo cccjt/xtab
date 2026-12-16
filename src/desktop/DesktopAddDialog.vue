@@ -3133,10 +3133,6 @@ export default {
                 h('div', { class: 'xtab-detail-code-bar' }, [
                   h('span', null, '代码'),
                   h('span', { class: 'xtab-file-tab' }, [icon('file', 13), item.packageEntry || 'main.js']),
-                  h('button', { class: 'xtab-code-copy', type: 'button', onClick: () => void copyText(code, '代码已复制') }, [
-                    icon('copy', 13),
-                    '复制代码',
-                  ]),
                   canDownload
                     ? h('button', { class: 'xtab-code-copy', type: 'button', onClick: () => void downloadPackage(item) }, [
                         icon('down', 13),
