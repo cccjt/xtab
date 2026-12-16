@@ -44,7 +44,7 @@ async function calendarPlugin(storedWeekStart: boolean | null = null) {
       changeView = callback
       return unwatchView
     },
-    GM_cloudStorage: {
+    GM_storage: {
       async getItem() {
         return storedWeekStart
       },

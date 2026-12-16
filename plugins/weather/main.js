@@ -3,12 +3,12 @@
 // @description 原版天气卡片与详情，支持城市查询、自动定位、逐小时和七日预报
 // @category 生活
 // @size 2x4
-// @version 1.3.4
+// @version 1.3.7
 // @author 云创未来
 // @require vue3
 // ==/UserScript==
 
-/* global GM_addStyle, GM_closeDetail, GM_fetch, GM_info, GM_onDispose, GM_onLayoutChange, GM_onViewChange, GM_openDetail, GM_setDetailFullscreen, GM_openURL, GM_poll, GM_readFile, GM_storage, Vue, root */
+/* global GM_addStyle, GM_closeDetail, GM_fetch, GM_info, GM_onDetailClose, GM_onDispose, GM_onLayoutChange, GM_onViewChange, GM_openDetail, GM_setDetailData, GM_setDetailFullscreen, GM_openURL, GM_poll, GM_readFile, GM_storage, Vue, root */
 
 (async()=>{
 "use strict";
@@ -95,10 +95,27 @@ const Cloud=createIcon("outline","cloud","Cloud",[["path",{"d":"M17.5 19H9a7 7 0
 // 网络统一走宿主代理，校验后端信封并保留服务端的中文错误。
 const API='https://api.ycwlsoft.com/xtab/widgets';
 const TTL=7200000;
-let appDisposed=false,pollTask=null,pollKey='',requestRevision=0,app=null,pollPreferences=null,preferencesReady=false,preferencesRead=null;
-const state=ref({location:cityShape({id:1815286,name:'成都',admin1:'四川',country:'中国',latitude:30.66667,longitude:104.06667}),now:{tmp:'—',cond_txt:'正在加载'},daily_forecast:[],hourly:[],recentCities:null,locationError:''});
+// 每个组件独立配置有效期；默认两小时，非法设置回退默认值。
+const cacheTTL=()=>Number.isFinite(state.value.cacheTtlMs)&&state.value.cacheTtlMs>=60000?state.value.cacheTtlMs:TTL;
+// IP 定位使用独立调度缓存；用完停止任务，保留宿主中的成功时间与失败退避。
+let locationTask=null,locationRead=null;
+function cachedLocation(force=false){
+ if(locationRead)return locationRead;
+ let data;
+ locationTask=GM_poll({key:'weather:location:v1',interval:cacheTTL(),retryInterval:600000,
+  async load({signal}){const result=await request('/weather/location',signal);if(!cityShape(result?.city))throw Error('自动定位暂不可用，请选择城市');return result;},
+  onData(value){data=value;},onError(){}});
+ const task=locationTask;
+ locationRead=task.refresh({force}).catch(error=>{if(!data)throw error;}).then(()=>{if(!data)throw Error('自动定位暂不可用，请选择城市');return data;}).finally(()=>{task.stop();if(locationTask===task)locationTask=null;locationRead=null;});
+ return locationRead;
+}
+const defaultLocation=cityShape({id:1815286,name:'成都',admin1:'四川',country:'中国',latitude:30.66667,longitude:104.06667});
+let appDisposed=false,pollTask=null,pollKey='',requestRevision=0,app=null,pollPreferences=null,preferencesReady=false,preferencesRead=null,stopDetailClose=null;
+// 未保存偏好时默认自动定位，手动城市仅作为关闭定位后的回退。
+const state=ref({location:defaultLocation,manualLocation:defaultLocation,autoLocate:true,autoLocateChosen:false,now:{tmp:'—',cond_txt:'正在加载'},daily_forecast:[],hourly:[],recentCities:null,locationError:''});
+const openedSnapshot=GM_info.view==='detail'?snapshotState(GM_info.detailData):null;
 const useWeather=()=>state;
-const weatherIsFresh=data=>Number.isFinite(data?.fetchedAt)&&Date.now()-data.fetchedAt<TTL;
+const weatherIsFresh=data=>Number.isFinite(data?.fetchedAt)&&Date.now()-data.fetchedAt>=0&&Date.now()-data.fetchedAt<cacheTTL();
 function report(error){if(!appDisposed)state.value={...state.value,locationError:error?.message||String(error)};}
 async function request(path,signal){
  const response=await GM_fetch(API+path,{headers:{'X-XTab-Client':'web'},signal,timeout:30000});
@@ -108,18 +125,69 @@ async function request(path,signal){
  return envelope.data;
 }
 // 用户选择和最近城市保存为普通 JSON；缓存天气由 GM_poll 独立管理。
-function preferences(value){return {location:value.location,manualLocation:value.manualLocation||value.location,autoLocate:value.autoLocate===true,recentCities:value.recentCities||[]};}
+function preferences(value){return {location:value.location,manualLocation:value.manualLocation||value.location,autoLocate:value.autoLocate!==false,autoLocateChosen:value.autoLocateChosen===true,recentCities:value.recentCities||[],cacheTtlMs:value.cacheTtlMs};}
+// 旧偏好未记录用户是否显式选择，缺少标记时按默认开启自动定位处理。
+function storedPreferences(saved){
+ if(!saved||!weatherCoordinates(saved.location?.coords))return null;
+ return {...saved,autoLocate:saved.autoLocateChosen===true?saved.autoLocate===true:true};
+}
+/** 卡片与详情通过新 openDetail 内存数据通道传递当前天气快照，只接受普通 JSON 与有效城市。 */
+function snapshotState(value){
+ if(!value||typeof value!=='object'||Array.isArray(value)||!weatherCoordinates(value.location?.coords))return null;
+ const recentCities=(Array.isArray(value.recentCities)?value.recentCities:[]).filter(row=>weatherCoordinates(row?.location?.coords));
+ return {...value,...preferences(value),recentCities};
+}
+function plainState(value){try{return snapshotState(JSON.parse(JSON.stringify(value??null)));}catch{return null;}}
 // 偏好读取失败时禁止保存默认值；再次打开详情或刷新会重试读取已有城市。
 async function readPreferences(){
  if(preferencesReady)return;
  if(!preferencesRead)preferencesRead=GM_storage.getItem('preferences').then(saved=>{
   if(appDisposed)return;
-  if(saved&&weatherCoordinates(saved.location?.coords))state.value={...state.value,...saved};
+  const stored=storedPreferences(saved);
+  if(stored)state.value={...state.value,...stored};
   preferencesReady=true;
  }).catch(error=>{throw Error('读取天气偏好失败，请重试：'+(error?.message||String(error)));}).finally(()=>{preferencesRead=null;});
  await preferencesRead;
 }
-const storage={set(key,value){if(!preferencesReady||appDisposed)return Promise.resolve();return GM_storage.setItem('preferences',JSON.parse(JSON.stringify(preferences(value)))).catch(report);}};
+/** 按坐标取得本实例当前城市的最近记录，用于合并最近城市列表。 */
+function recentRow(value,coords){return (Array.isArray(value.recentCities)?value.recentCities:[]).find(row=>row?.location?.coords===coords);}
+/** 以宿主最新记录为基础合并最近城市，避免卡片与详情用旧列表相互覆盖。 */
+function mergeRecent(latest,local,{add=false,coords=local.location?.coords}={}){
+ const rows=Array.isArray(latest.recentCities)?latest.recentCities:[];
+ const row=recentRow(local,coords)||recentRow(local,local.location?.coords);
+ if(!row)return rows;
+ if(add)return recentWeatherCities(rows,row);
+ return rows.some(item=>item.location?.coords===row.location?.coords)?rows.map(item=>item.location?.coords===row.location?.coords?row:item):rows;
+}
+/** 写入前读取宿主最新偏好：显式选择覆盖，后台刷新只更新本实例负责的内容。 */
+async function persistPreferences(value,{selection=false,locate=false,addRecent=false,removeCoords=''}={}){
+ if(!preferencesReady||appDisposed)return;
+ const local=preferences(value);
+ const stored=storedPreferences(await GM_storage.getItem('preferences'));
+ if(appDisposed)return;
+ let next=local;
+ if(removeCoords&&stored)next={...stored,recentCities:(stored.recentCities||[]).filter(row=>row.location?.coords!==removeCoords)};
+ else if(stored){
+  if(selection){
+   // 自动定位不覆盖上次手动城市；手动选城自动退出定位并记住用户选择。
+   const manualLocation=local.autoLocate?(stored.manualLocation||local.manualLocation):local.manualLocation;
+   next={...stored,...preferences({...local,manualLocation,autoLocateChosen:true}),cacheTtlMs:stored.cacheTtlMs,recentCities:mergeRecent(stored,local,{add:addRecent})};
+  }else if(locate&&stored.autoLocate){
+   // 后台自动定位仅在最新偏好仍开启自动定位时更新位置。
+   next={...stored,location:local.location,recentCities:mergeRecent(stored,local,{add:addRecent||local.location?.coords!==stored.location?.coords})};
+  }else{
+   // 缓存回放与普通后台刷新保留其他实例保存的定位、城市与历史删除。
+   next={...stored,recentCities:mergeRecent(stored,local)};
+  }
+ }
+ if(!weatherCoordinates(next.location?.coords))return;
+ await GM_storage.setItem('preferences',JSON.parse(JSON.stringify(preferences(next))));
+}
+const storage={set(key,value,options={}){
+ // 被动缓存回放不写设置，但明确选城或定位仍须保存。
+ if(!preferencesReady||appDisposed||(options.fromCache&&!options.selection&&!options.locate))return Promise.resolve();
+ return persistPreferences(value,options).catch(report);
+}};
 async function getCityLookup({location}){
  const result=await request('/weather/cities?q='+encodeURIComponent(location));
  const cities=Array.isArray(result)?result:result?.cities;
@@ -127,36 +195,40 @@ async function getCityLookup({location}){
  return {data:cities.map(city=>cityShape(city)).filter(Boolean)};
 }
 // 切城与定位共用代次号，过期响应不能覆盖较新的选择；失败保留旧城市及数据。
-async function refreshWeather(shared,{manual,automatic,force=false}={}){
+async function refreshWeather(shared,{manual,automatic,force=false,reuse=false}={}){
  await readPreferences();
  if(appDisposed)return;
  const revision=++requestRevision,previous=shared.value;
- const autoLocate=manual?false:typeof automatic==='boolean'?automatic:previous.autoLocate===true;
- let location=manual||previous.manualLocation||previous.location;
- if(autoLocate&&(!pollTask||automatic===true||force)){
-  const result=await request('/weather/location');
+ const selection=!!manual||typeof automatic==='boolean';
+ const autoLocate=manual?false:typeof automatic==='boolean'?automatic:previous.autoLocate!==false;
+ const manualLocation=manual||previous.manualLocation||previous.location||defaultLocation;
+ let location=manualLocation,located=false;
+ if(autoLocate&&!reuse&&(!pollTask||automatic===true||force)){
+  const result=await cachedLocation(force||automatic===true);
   if(appDisposed||revision!==requestRevision)return;
   location=cityShape(result?.city||{});
   if(!location)throw Error('自动定位暂不可用，请选择城市');
-  location={...location,isAuto:true};
+  location={...location,isAuto:true};located=true;
  }else if(autoLocate)location=previous.location;
  if(!weatherCoordinates(location?.coords))throw Error('请选择有效城市');
  if(appDisposed||revision!==requestRevision)return;
+ const autoLocateChosen=selection||previous.autoLocateChosen===true;
  const key='weather:'+location.coords+':v1';
  if(pollTask&&pollKey===key){
-  pollPreferences={manualLocation:manual||previous.manualLocation||location,autoLocate};
+  pollPreferences={manualLocation,autoLocate,autoLocateChosen,cacheTtlMs:cacheTTL()};
   shared.value={...shared.value,...pollPreferences};
-  await storage.set('weather',shared.value);
+  await storage.set('weather',shared.value,{selection,locate:located,addRecent:!!manual});
   await pollTask.refresh({force});
   return;
  }
  pollTask?.stop();pollKey=key;
- const resolved=location,manualLocation=manual||previous.manualLocation||location;
- pollPreferences={manualLocation,autoLocate};
+ const resolved=location;
+ pollPreferences={manualLocation,autoLocate,autoLocateChosen,cacheTtlMs:cacheTTL()};
+ let pendingSelection=selection,pendingLocate=located;
  let addRecent=!!manual||!Array.isArray(previous.recentCities)||(autoLocate&&previous.location?.coords!==resolved.coords);
  // 新城市请求成功前不将旧预报标记为新城市，详情显示加载状态。
  pollTask=GM_poll({
-  key,interval:TTL,retryInterval:600000,
+  key,interval:cacheTTL(),retryInterval:600000,
   async load({signal}){
    const coords=weatherCoordinates(resolved.coords);
    return weatherShape(await request('/weather?'+new URLSearchParams(coords),signal));
@@ -166,8 +238,10 @@ async function refreshWeather(shared,{manual,automatic,force=false}={}){
    const current={...data,location:resolved,...pollPreferences,fetchedAt:info.updatedAt,locationError:info.stale?'当前为缓存天气，正在更新':''};
    const history=shared.value.recentCities;
    const recentCities=addRecent?recentWeatherCities(history,current):(history||[]).map(row=>row.location.coords===resolved.coords?recentWeatherCities([],current)[0]:row);
-   addRecent=false;shared.value={...current,recentCities};
-   void storage.set('weather',shared.value);
+   const add=addRecent;addRecent=false;shared.value={...current,recentCities};
+   // 用户选择只提交一次，后续轮询不得继续覆盖其他实例的新设置。
+   void storage.set('weather',shared.value,{selection:pendingSelection,locate:pendingLocate,addRecent:add,fromCache:info.fromCache===true});
+   pendingSelection=false;pendingLocate=false;
   },
   onError(error){if(!appDisposed&&pollKey===key)report(error);}
  });
@@ -194,7 +268,7 @@ const Chart={props:['option'],setup(props){
   }))]);
  };
 }};
-GM_onDispose(()=>{appDisposed=true;requestRevision++;pollTask?.stop();app?.unmount();});
+GM_onDispose(()=>{appDisposed=true;requestRevision++;stopDetailClose?.();locationTask?.stop();pollTask?.stop();app?.unmount();});
 
 
 
@@ -208,7 +282,10 @@ const dayName=(day,index)=>index===0?'今天':index===1?'明天':index===2?'后�
 
 const WeatherDetail={setup(){
  const fullscreen=ref(false),shared=useWeather(),weather=ref(shared.value),recent=ref(shared.value.recentCities||recentWeatherCities([],shared.value)),busy=ref(false),error=ref(''),notice=ref(''),cities=ref([]),search=ref(false),query=ref(''),searching=ref(false),metric=ref('temp'),offset=ref(0),hourWidth=ref(980),hourHost=ref(),cityAnchor=ref(),cityInput=ref();
- Vue.watch(shared,value=>{weather.value=value;recent.value=value.recentCities||[];error.value=value.locationError||'';});
+ // 详情状态变化通过 GM_setDetailData 同步回传，Esc、遮罩与宿主关闭也能把最新数据交给卡片。
+ const syncDetailData=value=>{const data=plainState(value);if(!data||typeof GM_setDetailData!=='function')return;try{void Promise.resolve(GM_setDetailData(data)).catch(()=>{});}catch{}};
+ Vue.watch(shared,value=>{weather.value=value;recent.value=value.recentCities||[];error.value=value.locationError||'';syncDetailData(value);});
+ syncDetailData(shared.value);
  let request=0,searchRequest=0,timer,noticeTimer,observer,disposed=false,dragStartX=null,wheelDelta=0,wheelAt=0,hourAnim=null;
  // 结果只提交给仍处于当前城市的请求；切换失败时保留原城市及原数据。
  async function load(location,force=false,automatic){
@@ -228,7 +305,7 @@ const WeatherDetail={setup(){
  }
  function select(city){search.value=false;query.value='';cities.value=[];searchRequest++;load(city);}
  // 删除历史不切换当前城市；持久化空数组，避免下次打开重新生成记录。
- function removeRecent(city){recent.value=recent.value.filter(row=>row.location.coords!==city.coords);shared.value={...shared.value,recentCities:recent.value};weather.value=shared.value;storage.set('weather',shared.value);}
+ function removeRecent(city){recent.value=recent.value.filter(row=>row.location.coords!==city.coords);shared.value={...shared.value,recentCities:recent.value};weather.value=shared.value;storage.set('weather',shared.value,{removeCoords:city.coords});}
  // 城市浮窗锚定切换按钮；关闭浮窗不影响天气详情及输入焦点之外的桌面。
  function toggleCities(){search.value=!search.value;query.value='';cities.value=[];searchRequest++;clearTimeout(timer);searching.value=false;}
  function outside(event){if(search.value&&!cityAnchor.value?.contains(event.target))search.value=false;}
@@ -290,7 +367,7 @@ const WeatherDetail={setup(){
   const weekChart={animation:false,grid:{left:0,right:0,top:22,bottom:22},xAxis:{type:'category',boundaryGap:true,data:days.map((day,index)=>dayName(day,index)),axisLine:{show:false},axisTick:{show:false},axisLabel:{show:false}},yAxis:{type:'value',show:false,scale:true,min:weekValues.length?Math.min(...weekValues)-2:0,max:weekValues.length?Math.max(...weekValues)+2:1},series:[{type:'line',data:highs,connectNulls:true,clip:false,symbol:'circle',symbolSize:5,lineStyle:{width:1.6,color:'rgba(255,255,255,.92)'},itemStyle:{color:'#fff'},label:{show:true,position:'top',distance:6,color:'#fff',fontSize:12,fontWeight:500,formatter:point=>point.value==null?'':Math.round(point.value)+'°'}},{type:'line',data:lows,connectNulls:true,clip:false,symbol:'circle',symbolSize:5,lineStyle:{width:1.6,color:'rgba(255,255,255,.6)'},itemStyle:{color:'#fff'},label:{show:true,position:'bottom',distance:6,color:'rgba(255,255,255,.86)',fontSize:12,fontWeight:500,formatter:point=>point.value==null?'':Math.round(point.value)+'°'}}]};
   // 城市标题使用标准链接，在新标签页搜索当前城市并隔离来源窗口。
   return h('article',{class:'wx-detail'+(background?' '+background:''),'aria-label':'天气详情','aria-busy':busy.value},[
-   h('header',{class:'wx-header'},[h('div',{class:'wx-heading'},[data.autoLocate&&location.isAuto?h('span',{class:'wx-location-icon',title:'IP 自动定位'},icon(MapPin,20)):null,h('div',[h('div',{class:'wx-title-row'},[h('h2',location.name&&location.coords?[h('a',{class:'wx-city-link',href:'https://www.baidu.com/s?wd='+encodeURIComponent(location.name),onClick:event=>{event.preventDefault();try{GM_openURL('https://www.baidu.com/s?wd='+encodeURIComponent(location.name));}catch(error){report(error);}},title:'百度搜索'+location.name},`${location.name}天气`)]:`${location.name||'选择城市'}天气`),error.value?h('span',{class:'wx-error',role:'alert'},error.value):notice.value?h('span',{class:'wx-notice',role:'status'},notice.value):null]),h('p',`${[location.adm1,location.country].filter(Boolean).join(' · ')} · ${updated} 实况`)])]),h('div',{class:'wx-actions'},[h('div',{class:'wx-city-anchor',ref:cityAnchor},[button('切换城市',Search,toggleCities,{text:'切换城市','aria-expanded':search.value,'aria-controls':'wx-city-popover'}),cityPopover()]),button('刷新天气',Refresh,refreshNow,{disabled:busy.value,class:busy.value?'is-loading':''}),h('button',{type:'button',class:'wx-fullscreen',title:fullscreen.value?'退出全屏':'全屏','aria-label':fullscreen.value?'退出全屏':'全屏',onClick:async()=>{try{await GM_setDetailFullscreen(!fullscreen.value);fullscreen.value=!fullscreen.value;}catch(error){report(error);}}},[h('svg',{width:16,height:16,viewBox:'0 0 16 16',fill:'none',stroke:'currentColor','stroke-width':1.5,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'},[h('path',{d:fullscreen.value?'M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4':'M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4'})])]),button('关闭天气',Close,()=>GM_closeDetail().catch(report),{class:'wx-close'})])]),
+   h('header',{class:'wx-header'},[h('div',{class:'wx-heading'},[data.autoLocate&&location.isAuto?h('span',{class:'wx-location-icon',title:'IP 自动定位'},icon(MapPin,20)):null,h('div',[h('div',{class:'wx-title-row'},[h('h2',location.name&&location.coords?[h('a',{class:'wx-city-link',href:'https://www.baidu.com/s?wd='+encodeURIComponent(location.name),onClick:event=>{event.preventDefault();try{GM_openURL('https://www.baidu.com/s?wd='+encodeURIComponent(location.name));}catch(error){report(error);}},title:'百度搜索'+location.name},`${location.name}天气`)]:`${location.name||'选择城市'}天气`),error.value?h('span',{class:'wx-error',role:'alert'},error.value):notice.value?h('span',{class:'wx-notice',role:'status'},notice.value):null]),h('p',`${[location.adm1,location.country].filter(Boolean).join(' · ')} · ${updated} 实况`)])]),h('div',{class:'wx-actions'},[h('div',{class:'wx-city-anchor',ref:cityAnchor},[button('切换城市',Search,toggleCities,{text:'切换城市','aria-expanded':search.value,'aria-controls':'wx-city-popover'}),cityPopover()]),button('刷新天气',Refresh,refreshNow,{disabled:busy.value,class:busy.value?'is-loading':''}),h('button',{type:'button',class:'wx-fullscreen',title:fullscreen.value?'退出全屏':'全屏','aria-label':fullscreen.value?'退出全屏':'全屏',onClick:async()=>{try{await GM_setDetailFullscreen(!fullscreen.value);fullscreen.value=!fullscreen.value;}catch(error){report(error);}}},[h('svg',{width:16,height:16,viewBox:'0 0 16 16',fill:'none',stroke:'currentColor','stroke-width':1.5,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'},[h('path',{d:fullscreen.value?'M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4':'M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4'})])]),button('关闭天气',Close,()=>{const data=plainState(shared.value);return (data?GM_closeDetail(data):GM_closeDetail()).catch(report);},{class:'wx-close'})])]),
    h('section',{class:'wx-hero'},[
     h('div',{class:'wx-hero-top'},[
      // 实况与卡片保留同一缓存精度，避免 -0.6° 在详情被取整成 -1°。
@@ -353,13 +430,14 @@ html,body,#root{margin:0;width:100%;height:100%;min-width:0;min-height:0}html,bo
 if(appDisposed)return;
 try{await readPreferences();}catch(error){report(error);}
 if(appDisposed)return;
+if(openedSnapshot)state.value={...state.value,...openedSnapshot,locationError:''};
 // 按宿主提供的实际行列跨度选择旧版五种卡片模板。
 const layout=ref(GM_info.size||'2x4');
 const stopLayout=GM_onLayoutChange(next=>{layout.value=next.size;});
 GM_onDispose(stopLayout);
 function cardTemplate(size){const match=/^(\d+)x(\d+)$/.exec(size||'');if(!match)return '2x2';const rows=Number(match[1]),columns=Number(match[2]);return rows===1?(columns===1?'1x1':'1x2'):columns===1?'2x1':columns>=4?'2x4':'2x2';}
 const WeatherCard={setup(){return ()=>{const data=state.value,now=data.now||{},days=data.daily_forecast||[],today=days[0]||{},condition=now.cond_txt||'天气暂不可用',size=cardTemplate(layout.value);
- const open=()=>GM_openDetail({width:920,height:600,header:false,radius:22}).catch(report);
+ const open=()=>{const data=plainState(state.value);return (data?GM_openDetail({width:920,height:600,header:false,radius:22},data):GM_openDetail({width:920,height:600,header:false,radius:22})).catch(report);};
  return h('div',{class:'xtab-xtab-weather'},[h('article',{class:['weather-icon','icon-'+size,weatherBackground(now.cond_code,data.moment)],tabindex:0,role:'button','aria-label':(data.location?.name||'')+'天气，查看详情',onClick:open,onKeydown:event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open();}}},[
   h('div',{class:'wx-card-main'},[h('div',{class:'wx-card-head'},[h('p',{class:'wx-card-city'},[h('span',data.location?.name||'选择城市'),size!=='2x1'?icon(MapPin,12):null]),h('p',{class:'wx-card-temp'},show(now.tmp,'°'))]),size!=='1x1'?h('div',{class:'wx-card-condition'},[h('p',[h('span',condition),image(now.iconSrc,condition)]),size==='1x2'?h('p',`${show(today.tmp_min,'°')} ~ ${show(today.tmp_max,'°')}`):size==='2x4'?h('p',`最低 ${show(today.tmp_min,'°')} 最高 ${show(today.tmp_max,'°')}`):null]):null]),
   size==='2x2'?h('div',{class:'wx-card-air'},[h('p',`AQI ${data.air_now_city?.qlty||'暂无'}/${data.air_now_city?.aqi??'—'}`),h('p',`最高${show(today.tmp_max,'°')} 最低${show(today.tmp_min,'°')}`)]):null,
@@ -369,6 +447,16 @@ const WeatherCard={setup(){return ()=>{const data=state.value,now=data.now||{},d
 const view=ref(GM_info.view||'card');root.dataset.view=view.value;
 const stopView=GM_onViewChange(next=>{view.value=next;root.dataset.view=next;});
 GM_onDispose(stopView);
+// 详情关闭后接收回传快照更新卡片，并按同一城市重建卡片轮询，避免旧任务写回旧状态。
+function applyDetailClose(data){
+ const next=snapshotState(data);
+ if(!next)return;
+ state.value={...state.value,...next,locationError:''};
+ if(!preferencesReady)return;
+ pollTask?.stop();pollTask=null;pollKey='';
+ void refreshWeather(state,{reuse:true}).catch(()=>{});
+}
+if(GM_info.view!=='detail'&&typeof GM_onDetailClose==='function')stopDetailClose=GM_onDetailClose(applyDetailClose);
 app=Vue.createApp({setup(){return ()=>h(view.value==='card'?WeatherCard:WeatherDetail);}});app.mount(root);
 if(preferencesReady)void refreshWeather(state).catch(report);
 

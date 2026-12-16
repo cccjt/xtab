@@ -1,5 +1,7 @@
 import fs from 'node:fs'
 import vm from 'node:vm'
+// @ts-expect-error 原生调度模块为 JS，测试直接执行真实宿主缓存。
+import { createScriptScheduler } from '../native/script-scheduler.js'
 import { afterEach, expect, it, vi } from 'vitest'
 import { computed, reactive, ref, watch } from 'vue'
 import { inlinePluginAssets } from '../native/plugin-package.js'
@@ -11,6 +13,7 @@ type Preferences = { subscriptions: string[]; active?: string; layout?: string }
 type Result = { status: string; data: { title: string; link?: string }[]; updatedAt?: number; message?: string }
 type PollOptions = {
   key: string
+  interval: number
   load: (input: { signal: AbortSignal }) => Promise<Result>
   onData: (result: Result, info: { updatedAt: number; stale: boolean }) => void
   onError: (error: Error) => void
@@ -24,6 +27,7 @@ type State = {
   ready: boolean
   retryAction: string
   error: string
+  serviceMessage: string
   toast: { type: string; message: string } | null
   lists: Record<string, Result['data']>
   messages: Record<string, string>
@@ -46,6 +50,7 @@ async function newsPlugin(
   fetchOverride?: (...args: unknown[]) => Promise<unknown>,
   sourceOverride = source,
   userAgent = '',
+  cache = new Map<string, unknown>(),
 ) {
   let exposed!: Exposed
   let template = ''
@@ -55,11 +60,16 @@ async function newsPlugin(
   let keydown = (_event: { key: string; preventDefault: () => void; stopImmediatePropagation: () => void }) => {}
   let stored = structuredClone(preferences)
   const polls = new Map<string, { options: PollOptions; stop: ReturnType<typeof vi.fn>; refresh: ReturnType<typeof vi.fn> }>()
-  const getItem = vi.fn(async () => {
+  const getItem = vi.fn(async (key: string) => {
+    if (key !== 'preferences') return structuredClone(cache.get(key) ?? null)
     if (readError) throw Error('read unavailable')
     return structuredClone(stored)
   })
   const setItem = vi.fn(async (_key: string, value: Preferences) => {
+    if (_key !== 'preferences') {
+      cache.set(_key, structuredClone(value))
+      return
+    }
     stored = structuredClone(value)
   })
   const fetch = vi.fn(async () => ({
@@ -78,6 +88,15 @@ async function newsPlugin(
   const openURL = vi.fn()
   const disconnect = vi.fn()
   const unmount = vi.fn()
+  const scheduler = createScriptScheduler({
+    read: async (key: string) => cache.get(key),
+    write: async (key: string, value: unknown) => {
+      cache.set(key, structuredClone(value))
+    },
+    setTimer: () => 1,
+    clearTimer: () => {},
+    onError: () => {},
+  })
   const context = vm.createContext({
     URL,
     AbortController,
@@ -128,12 +147,14 @@ async function newsPlugin(
       dispose = callback
     },
     GM_poll: (options: PollOptions) => {
+      if (options.key === 'news:categories:v1') return scheduler.register(options.key, options)
       const handle = { options, stop: vi.fn(), refresh: vi.fn(async () => {}) }
       polls.set(options.key, handle)
       return handle
     },
   })
   await vm.runInContext(sourceOverride, context)
+  setItem.mockClear()
   cleanups.push(() => dispose())
   return {
     exposed,
@@ -167,7 +188,7 @@ it('读取失败不会用默认订阅覆盖已有配置', async () => {
   plugin.exposed.subscribe('zhihu')
   await plugin.exposed.save()
   expect(plugin.exposed.state.ready).toBe(false)
-  expect(plugin.setItem).not.toHaveBeenCalled()
+  expect(plugin.setItem.mock.calls.filter(([key]) => key === 'preferences')).toHaveLength(0)
   expect(plugin.stored()?.subscriptions).toEqual(['zhihu'])
 })
 
@@ -183,7 +204,7 @@ it('保存失败提示的重试重新保存当前修改而不是加载旧配置'
   expect(plugin.stored()?.layout).toBe('grid')
 })
 
-it('榜单响应按键隔离，刷新失败清空旧数据并展示错误', async () => {
+it('榜单响应按键隔离，刷新失败保留旧数据并展示错误', async () => {
   const plugin = await newsPlugin()
   const baidu = plugin.polls.get('news:Jb0vmloB1G:v1')!
   plugin.exposed.select('zhihu')
@@ -193,7 +214,7 @@ it('榜单响应按键隔离，刷新失败清空旧数据并展示错误', asyn
   expect(plugin.exposed.state.active).toBe('zhihu')
   expect(plugin.exposed.state.lists.zhihu[0].title).toBe('知乎新闻')
   zhihu.options.onError(Error('offline'))
-  expect(plugin.exposed.state.lists.zhihu).toEqual([])
+  expect(plugin.exposed.state.lists.zhihu).toEqual([{ title: '知乎新闻' }])
   expect(plugin.exposed.state.messages.zhihu).toBe('热搜请求失败，请稍后重试')
 })
 
@@ -509,4 +530,24 @@ it('Escape 先关闭订阅面板及搜索，再交由宿主关闭详情', async 
   expect(event.preventDefault).toHaveBeenCalledTimes(2)
   plugin.keydown(event)
   expect(event.preventDefault).toHaveBeenCalledTimes(2)
+})
+
+// 跨实例复用成功时间，重新打开不能延长缓存或重复请求分类。
+it('新闻榜单默认四小时，分类在有效期内重开不联网', async () => {
+  const cache = new Map<string, unknown>()
+  const first = await newsPlugin(null, false, undefined, source, '', cache)
+  expect(first.polls.get('news:Jb0vmloB1G:v1')!.options.interval).toBe(14400000)
+  expect(first.fetch).toHaveBeenCalledTimes(1)
+  const second = await newsPlugin(null, false, undefined, source, '', cache)
+  expect(second.fetch).not.toHaveBeenCalled()
+  expect(second.exposed.state.serviceMessage).toContain('4 小时')
+  cache.set('news:categories:v1', {
+    data: { status: 'ok', data: [] },
+    updatedAt: Date.now() - 14400001,
+    nextRunAt: Date.now() - 1,
+    interval: 14400000,
+    retryInterval: 600000,
+  })
+  const expired = await newsPlugin(null, false, undefined, source, '', cache)
+  expect(expired.fetch).toHaveBeenCalledTimes(1)
 })

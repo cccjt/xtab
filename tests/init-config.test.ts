@@ -19,7 +19,23 @@ const defaultWithWidgets = (source: any) => {
   value.baseConfig.officialWidgets = OFFICIAL_WIDGETS_VERSION
   value.navConfig.forEach((group: any, index: number) => {
     if (!Array.isArray(group.children) || group.children.length > 198) return
-    const suffix = index === 0 ? '' : '-' + String(group.id).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 60)
+    // 已有内置源码也按当前扩展刷新，避免依赖后端资源的检出换行。
+    for (const item of group.children) {
+      const template =
+        item?.config?.scriptUid === 'xtab-open-clock'
+          ? 'native-clock'
+          : item?.config?.scriptUid === 'xtab-open-search'
+            ? 'native-search'
+            : null
+      if (template) item.config.sourceScript = (createOfficialWidgetEntry(template).config as Record<string, unknown>).sourceScript
+    }
+    const suffix =
+      index === 0
+        ? ''
+        : '-' +
+          String(group.id)
+            .replace(/[^A-Za-z0-9_-]/g, '_')
+            .slice(0, 60)
     const has = (template: string, uid: string) =>
       group.children.some((item: any) => item?.config?.scriptUid === uid || item?.config?.builtinTemplate === template)
     if (!has('native-clock', 'xtab-open-clock')) {
