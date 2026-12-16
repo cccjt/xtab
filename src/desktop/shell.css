@@ -968,6 +968,26 @@
   height: var(--icon-size);
 }
 
+/* 侧边栏图标悬停提示：固定定位在图标外侧，左右侧栏方向自适应。 */
+.xtab-sidebar-tip {
+  position: fixed;
+  z-index: 2200;
+  transform: translateY(-50%);
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(17, 24, 39, 0.92);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.xtab-sidebar-tip.is-right {
+  transform: translate(-100%, -50%);
+}
+
 .app-group-icon[data-xtab-sidebar] {
   display: grid;
   grid-template-columns: repeat(7, 1fr);

@@ -1804,6 +1804,25 @@ function leaveSidebar() {
   }, 500)
 }
 onBeforeUnmount(() => clearTimeout(sidebarHideTimer))
+/** 组件商城入口图标沿用右键菜单的九宫格圆点路径。 */
+const storeIconPaths = [5, 12, 19].flatMap((y) => [4, 11, 18].map((x) => `M${x} ${y}a1 1 0 1 0 2 0a1 1 0 1 0 -2 0`))
+const sidebarTip = ref<{ text: string; left: number; top: number; side: 'left' | 'right' } | null>(null)
+/** 侧边栏图标悬停时在图标外侧显示提示，自动避开左右侧边栏方向。 */
+function showSidebarTip(event: MouseEvent, text: string) {
+  const target = event.currentTarget as HTMLElement | null
+  if (!target || !text) return
+  const rect = target.getBoundingClientRect()
+  const side = appearance.value.placement === 'right' ? 'right' : 'left'
+  sidebarTip.value = {
+    text,
+    side,
+    top: rect.top + rect.height / 2,
+    left: side === 'right' ? rect.left - 10 : rect.right + 10,
+  }
+}
+function hideSidebarTip() {
+  sidebarTip.value = null
+}
 
 /** 搜索框尺寸与透明度，取自桌面配置（原版通过同名 CSS 变量下发）。 */
 const searchMetrics = computed(() => {
@@ -1923,14 +1942,21 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
     :style="{ width: metrics.sidebar + 'px' }"
   >
     <div class="app-sidebar-body text-center text-xs flex flex-col justify-center size-full" data-xtab-sidebar>
-      <div class="app-sidebar-avatar" data-xtab-sidebar @click="openSettings('account')">
+      <div
+        class="app-sidebar-avatar"
+        data-xtab-sidebar
+        aria-label="账号与同步"
+        @click="hideSidebarTip(); openSettings('account')"
+        @mouseenter="showSidebarTip($event, '账号与同步')"
+        @mouseleave="hideSidebarTip"
+      >
         <span data-xtab-sidebar
           ><span class="el-avatar el-avatar--circle" data-xtab-sidebar :style="{ '--el-avatar-size': '30px' }"
             ><img :src="avatarUrl" alt="" /></span
           ><p class="d-elip opacity-60" data-xtab-sidebar>{{ avatarLabel }}</p></span
         >
       </div>
-      <div class="app-sidebar-group d-scrollbar-hide" data-xtab-sidebar>
+      <div class="app-sidebar-group d-scrollbar-hide" data-xtab-sidebar @scroll="hideSidebarTip">
         <ul class="app-sidebar-ul" data-xtab-sidebar>
           <li
             v-for="group in groups"
@@ -1942,8 +1968,10 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
             @click="switchGroup(group.id)"
             @contextmenu="openGroupMenu($event, group)"
             @pointerenter="dragId && switchGroup(group.id)"
+            @mouseenter="showSidebarTip($event, group.name)"
+            @mouseleave="hideSidebarTip"
           >
-            <div class="opacity-60" :title="group.name" :id="group.id" data-xtab-sidebar>
+            <div class="opacity-60" :id="group.id" :aria-label="group.name" data-xtab-sidebar>
               <i class="d-icon f22" data-xtab-sidebar data-xtab-glyph>
                 <svg
                   viewBox="0 0 24 24"
@@ -1962,7 +1990,16 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
             </div>
           </li>
         </ul>
-        <li ref="groupAdd" class="app-group-item select-none" data-xtab-sidebar id="appGroupAdd" @click="createGroup">
+        <li
+          ref="groupAdd"
+          class="app-group-item select-none"
+          data-xtab-sidebar
+          id="appGroupAdd"
+          aria-label="添加分组"
+          @click="hideSidebarTip(); createGroup()"
+          @mouseenter="showSidebarTip($event, '添加分组')"
+          @mouseleave="hideSidebarTip"
+        >
           <i class="d-icon f20 opacity-60" data-xtab-sidebar data-xtab-glyph>
             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
               <path d="M12 5v14" />
@@ -1971,7 +2008,39 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
           </i>
         </li>
       </div>
-      <div class="app-sidebar-setting d-flex-center opacity-60" data-xtab-sidebar @click="openSettings()">
+      <div
+        class="app-sidebar-setting app-sidebar-store d-flex-center opacity-60"
+        data-xtab-sidebar
+        aria-label="组件商城"
+        @click="hideSidebarTip(); openComponents()"
+        @mouseenter="showSidebarTip($event, '组件商城')"
+        @mouseleave="hideSidebarTip"
+      >
+        <p data-xtab-sidebar>
+          <i class="f22 d-icon" data-xtab-sidebar data-xtab-glyph>
+            <svg
+              viewBox="0 0 24 24"
+              width="24"
+              height="24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path v-for="(path, index) in storeIconPaths" :key="index" :d="path" />
+            </svg>
+          </i>
+        </p>
+      </div>
+      <div
+        class="app-sidebar-setting d-flex-center opacity-60"
+        data-xtab-sidebar
+        aria-label="设置"
+        @click="hideSidebarTip(); openSettings()"
+        @mouseenter="showSidebarTip($event, '设置')"
+        @mouseleave="hideSidebarTip"
+      >
         <p data-xtab-sidebar>
           <i class="f22 d-icon" data-xtab-sidebar data-xtab-glyph>
             <svg
@@ -1994,6 +2063,16 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
       </div>
     </div>
   </div>
+  <Teleport to="body">
+    <div
+      v-if="sidebarTip"
+      class="xtab-sidebar-tip"
+      :class="'is-' + sidebarTip.side"
+      role="tooltip"
+      :style="{ left: sidebarTip.left + 'px', top: sidebarTip.top + 'px' }"
+      >{{ sidebarTip.text }}</div
+    >
+  </Teleport>
   <div
     id="app-main"
     ref="mainElement"
