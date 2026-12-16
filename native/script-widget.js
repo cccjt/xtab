@@ -6,7 +6,7 @@ import {createScriptHost} from './script-host.js';
 import {BUILTINS,LEGACY_BUILTINS} from './builtin-scripts.js';
 import {registerDesktopCard} from './script-desktop-debug.js';
 import WidgetMoveHandle from './widget-move-handle.js';
-import {resolvePluginSource,readPluginFile} from './plugin-package-store.js';
+import {resolvePluginSource,readPluginFile,retainPluginPackage,packageKeyOf} from './plugin-package-store.js';
 import {notesClipPath} from './notes-surfaces.js';
 import {registerCardMenu,updateCardMenu,unregisterCardMenu,clearCardMenu} from './script-card-menu.js';
 import {createScriptMedia} from './script-media.js';
@@ -365,7 +365,10 @@ function detailRequest(target,params){
   return closeDetail();
  }
  // 等待沙箱完成同步清理后再移除 iframe；无响应的脚本不能永久阻止桌面删除。
+ let releasePackage=null;
  function stop(){
+  // 停止宿主即释放使用锁，详情与卡片共用同一份锁；页面退出也由浏览器兜底释放。
+  releasePackage?.();releasePackage=null;
   clearSurfaces();clearCard();destroyDetail();cardReady.value=false;activeInit=null;host?.stop();host=null;try{cardMedia?.destroy();}catch{};cardMedia=null;if(stopping)return stopping;
   const target=activeWindow||frame.value?.contentWindow;if(!target)return Promise.resolve();
   stopping=new Promise(resolve=>{disposedReply=()=>{clearTimeout(cleanupTimer);disposedReply=null;resolve();};cleanupTimer=setTimeout(()=>disposedReply?.(),1000);target.postMessage({type:'xtab-script:dispose',run},'*');});return stopping;
@@ -415,8 +418,14 @@ function detailRequest(target,params){
   // 初始化按运行代次隔离，旧资源请求不能阻塞新 iframe。
   initializing=currentRun;
   try{let source=overrideSource||props.data.config.sourceScript;
-   // 按本机源码声明提前准备内置 Vue，与读取运行包和资源并行；最终依赖仍由初始化校验。
+   // 依赖准备不等待本机使用锁，仍与缓存读取并行。
    try{if(scriptMetadata(source).vue)post({type:'xtab-script:prepare',vue:true});}catch{}
+   // 读取缓存前占用共享锁，防止后台清理仍在预览或独立详情中使用的包。
+   if(!releasePackage){
+    const release=await retainPluginPackage(packageKeyOf(props.data.config));
+    if(run!==currentRun||destroying||stopping||restarting){release();return;}
+    releasePackage=release;
+   }
    // 仅识别项目交付过且逐字未改的内置模板，保留无法转换为原生组件的历史业务数据。
    const normalize=text=>typeof text==='string'?text.replace(/\r\n/g,'\n'):text;
    const legacy=[...BUILTINS,...LEGACY_BUILTINS].find(item=>item.id===props.data.config.builtinTemplate&&normalize(item.source)===normalize(source));

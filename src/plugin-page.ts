@@ -9,7 +9,7 @@ import { comparePluginVersions, sourceScriptVersion } from './cloud-plugin-updat
 import { avatarImageUrl } from './avatar-url'
 import { createScriptHost, type ScriptHost } from '../native/script-host.js'
 import { createScriptMedia, type ScriptMediaController } from '../native/script-media.js'
-import { readPluginFile, resolvePluginSource } from '../native/plugin-package-store.js'
+import { readPluginFile, resolvePluginSource, retainPluginPackage } from '../native/plugin-package-store.js'
 import { scriptMessage, scriptMetadata, scriptPageCapable, websiteUrl } from '../native/script-model.js'
 import { pageHash, parsePageUrl, validScriptRoute } from '../native/script-share.js'
 import type { ViewState } from './coordinator'
@@ -290,81 +290,100 @@ function render() {
 }
 
 /** 首次加载时创建宿主；卡片与页面共用同一份组件存储命名空间。 */
+let releasePackage: (() => void) | undefined
+let pageHidden = false
+let initializing = false
 async function initialize(event: Event) {
-  if (!frame || event.target !== frame || host) return
+  if (!frame || event.target !== frame || host || initializing || pageHidden) return
   const target = frame.contentWindow
   if (!target) return
-  // 云端组件在独立页打开时检查最新运行包，升级后的源码同步用于本次运行。
-  let effectiveSource = source
-  if ((packageExpected || cloudPlugin) && /^[A-Za-z0-9_-]{1,40}$/.test(packageKey)) {
-    try {
-      // init 已按版本/摘要更新本地包；页面启动只读缓存，缺失时才请求详情。
-      const runtime =
-        (await readCachedPluginRuntime(packageKey)) || (await fetchPluginRuntime(packageKey, packageVersion, packageOpenSource))
-      const candidateVersion = runtime?.version || sourceScriptVersion(runtime?.source)
-      const currentVersion = packageVersion || sourceScriptVersion(source)
-      const older = candidateVersion && currentVersion ? comparePluginVersions(candidateVersion, currentVersion) < 0 : false
-      if (runtime?.source && !older) effectiveSource = runtime.source
-    } catch {
-      /* 离线或网络失败时保留桌面已保存的源码 */
-    }
-  }
-  let code = effectiveSource
-  if (packageKey) {
-    try {
-      code = (await resolvePluginSource(packageKey, effectiveSource)).code
-    } catch {
-      /* 没有缓存包时按原源码运行 */
-    }
-  }
-  const component = instanceId || uid
+  initializing = true
   try {
-    media?.destroy()
-  } catch {
-    /* 旧媒体层已清理 */
-  }
-  media = createScriptMedia({
-    getFrame: () => frame,
-    notify: (mediaId, event, data) => frame?.contentWindow?.postMessage({ run, type: 'xtab-script:mediaEvent', mediaId, event, data }, '*'),
-  })
-  const currentMedia = media
-  host = createScriptHost({
-    component: /^[A-Za-z0-9_-]{1,64}$/.test(component) ? component : 'tmp-' + uid,
-    runId: run,
-    preview: false,
-    initialStorage,
-    storageComponent,
-    readFile: (params) => readPluginFile(packageKey, String(params?.path || ''), params?.mode),
-    send: (value) => target.postMessage({ run, ...value }, '*'),
-    onDetail: () => undefined,
-    onMedia: (params) => currentMedia.handle(params),
-    onPage: routeAction,
-    onRoute: routeAction,
-    user: () =>
-      profile
-        ? {
-            id: profile.userId,
-            name: profile.nickname || '云创未来用户',
-            avatar: avatarImageUrl(profile.avatar),
-          }
-        : null,
-    onError: (error) => toast(String((error as Error)?.message || error)),
-  })
-  target.postMessage(
-    {
-      run,
-      type: 'xtab-script:init',
-      code,
-      metadata,
+    // 独立页可在桌面删除后继续运行，持有使用锁直到页面退出。
+    if (!releasePackage) {
+      const release = await retainPluginPackage(packageKey)
+      if (pageHidden) {
+        release()
+        return
+      }
+      releasePackage = release
+    }
+    // 云端组件在独立页打开时检查最新运行包，升级后的源码同步用于本次运行。
+    let effectiveSource = source
+    if ((packageExpected || cloudPlugin) && /^[A-Za-z0-9_-]{1,40}$/.test(packageKey)) {
+      try {
+        // init 已按版本/摘要更新本地包；页面启动只读缓存，缺失时才请求详情。
+        const runtime =
+          (await readCachedPluginRuntime(packageKey)) || (await fetchPluginRuntime(packageKey, packageVersion, packageOpenSource))
+        const candidateVersion = runtime?.version || sourceScriptVersion(runtime?.source)
+        const currentVersion = packageVersion || sourceScriptVersion(source)
+        const older = candidateVersion && currentVersion ? comparePluginVersions(candidateVersion, currentVersion) < 0 : false
+        if (runtime?.source && !older) effectiveSource = runtime.source
+      } catch {
+        /* 离线或网络失败时保留桌面已保存的源码 */
+      }
+    }
+    let code = effectiveSource
+    if (packageKey) {
+      try {
+        code = (await resolvePluginSource(packageKey, effectiveSource)).code
+      } catch {
+        /* 没有缓存包时按原源码运行 */
+      }
+    }
+    if (pageHidden) return
+    const component = instanceId || uid
+    try {
+      media?.destroy()
+    } catch {
+      /* 旧媒体层已清理 */
+    }
+    media = createScriptMedia({
+      getFrame: () => frame,
+      notify: (mediaId, event, data) =>
+        frame?.contentWindow?.postMessage({ run, type: 'xtab-script:mediaEvent', mediaId, event, data }, '*'),
+    })
+    const currentMedia = media
+    host = createScriptHost({
+      component: /^[A-Za-z0-9_-]{1,64}$/.test(component) ? component : 'tmp-' + uid,
+      runId: run,
       preview: false,
-      debug: false,
-      legacyBuiltin: false,
-      initialData,
-      view: 'page',
-      route: currentRoute,
-    },
-    '*',
-  )
+      initialStorage,
+      storageComponent,
+      readFile: (params) => readPluginFile(packageKey, String(params?.path || ''), params?.mode),
+      send: (value) => target.postMessage({ run, ...value }, '*'),
+      onDetail: () => undefined,
+      onMedia: (params) => currentMedia.handle(params),
+      onPage: routeAction,
+      onRoute: routeAction,
+      user: () =>
+        profile
+          ? {
+              id: profile.userId,
+              name: profile.nickname || '云创未来用户',
+              avatar: avatarImageUrl(profile.avatar),
+            }
+          : null,
+      onError: (error) => toast(String((error as Error)?.message || error)),
+    })
+    target.postMessage(
+      {
+        run,
+        type: 'xtab-script:init',
+        code,
+        metadata,
+        preview: false,
+        debug: false,
+        legacyBuiltin: false,
+        initialData,
+        view: 'page',
+        route: currentRoute,
+      },
+      '*',
+    )
+  } finally {
+    initializing = false
+  }
 }
 
 /** GM_openPage 与 GM_setRoute 在独立页内都落到同一条路由。 */
@@ -447,6 +466,9 @@ window.addEventListener('message', receive)
 window.addEventListener('hashchange', syncRoute)
 window.addEventListener('popstate', syncRoute)
 window.addEventListener('pagehide', () => {
+  pageHidden = true
+  releasePackage?.()
+  releasePackage = undefined
   disposeScriptPageRenders()
   try {
     media?.destroy()

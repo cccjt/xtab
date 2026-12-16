@@ -8,6 +8,36 @@ export async function readStore<T>(key: string): Promise<T | undefined> {
     throw Error('本地配置读取失败，已保留原数据；请勿清除浏览器存储。')
   }
 }
+/** 回收缓存时保护账号恢复/迁移分区；枚举或解析失败必须中止清理。 */
+export async function readRecoveryDocuments(): Promise<unknown[]> {
+  const matches = (key: string) => /^(browserRecovery:|legacy:|user:)/.test(key)
+  if (globalThis.chrome?.storage?.local) {
+    const keys = (await listStoreKeys('')).filter(matches)
+    if (!keys.length) return []
+    const values = await chrome.storage.local.get(keys)
+    return keys.map((key) => values[key]).filter((value) => value !== undefined)
+  }
+  const documents: unknown[] = []
+  for (let index = 0; index < localStorage.length; index++) {
+    const key = localStorage.key(index)
+    if (key?.startsWith('xtab:') && matches(key.slice(5))) documents.push(await readStore(key.slice(5)))
+  }
+  return documents
+}
+/** 只枚举指定宿主命名空间；新浏览器优先 getKeys，避免读取缓存正文。 */
+export async function listStoreKeys(prefix: string): Promise<string[]> {
+  if (globalThis.chrome?.storage?.local) {
+    const local = chrome.storage.local as typeof chrome.storage.local & { getKeys?: () => Promise<string[]> }
+    const keys = local.getKeys ? await local.getKeys() : Object.keys(await local.get(null))
+    return keys.filter((key) => key.startsWith(prefix)).sort()
+  }
+  const keys: string[] = []
+  for (let index = 0; index < localStorage.length; index++) {
+    const key = localStorage.key(index)
+    if (key?.startsWith('xtab:' + prefix)) keys.push(key.slice(5))
+  }
+  return keys.sort()
+}
 /** 落盘成功才返回；容量或权限失败时不清空旧配置，也不暴露存储中的敏感值。 */
 export async function writeStore(key: string, value: unknown): Promise<void> {
   try {

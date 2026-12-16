@@ -10,9 +10,46 @@ const DB_NAME = 'xtab-plugin-packages-v1'
 const STORE_NAME = 'packages'
 const UNPACKED_FORMAT = 1
 const memory = new Map()
+/** 按解压文件字节估算限制页内缓存，源码/浏览器对象本身另有少量开销。 */
+function trimMemory() {
+  let bytes = [...memory.values()].reduce((sum, item) => sum + item.size, 0)
+  while (memory.size > 16 || bytes > 40 * 1024 * 1024) {
+    const oldest = memory.keys().next().value
+    bytes -= memory.get(oldest).size
+    memory.delete(oldest)
+  }
+}
 const changeListeners = new Set()
 let changeChannel
 const packageOperations = new Map()
+const activeUses = new Map()
+/** 活动预览/卡片/独立页持有共享锁；页面退出时浏览器也会自动释放。 */
+export async function retainPluginPackage(key) {
+  if (!key) return () => {}
+  if (!globalThis.navigator?.locks) {
+    activeUses.set(key, (activeUses.get(key) || 0) + 1)
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      const count = (activeUses.get(key) || 1) - 1
+      if (count) activeUses.set(key, count)
+      else activeUses.delete(key)
+    }
+  }
+  return new Promise((resolve, reject) => {
+    navigator.locks.request('xtab:plugin-use:' + key, { mode: 'shared' }, () => new Promise(release => resolve(release))).catch(reject)
+  })
+}
+/** 自动回收只尝试独占使用锁，不能等待正在运行的组件退出。 */
+async function whenUnused(key, operation) {
+  if (globalThis.navigator?.locks) return navigator.locks.request('xtab:plugin-use:' + key, { ifAvailable: true }, lock => {
+    if (!lock) throw Error('组件仍在运行，稍后清理')
+    return operation()
+  })
+  if (activeUses.has(key)) throw Error('组件仍在运行，稍后清理')
+  return operation()
+}
 /** 包操作从请求开始即串行；后台回收使用非等待锁，忙碌时留待下一轮。 */
 export async function withPluginPackageLock(key, operation, ifAvailable = false) {
   if (globalThis.navigator?.locks) {
@@ -110,14 +147,24 @@ async function putRecord(record) {
 }
 
 /** 删除记录并等待事务提交。 */
-async function deleteRecord(key) {
+async function deleteRecord(key, olderThan) {
   const db = await openDb()
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readwrite')
-    tx.oncomplete = () => resolve()
+    let removed = false
+    tx.oncomplete = () => resolve(removed)
     tx.onerror = () => reject(tx.error)
     tx.onabort = () => reject(tx.error)
-    tx.objectStore(STORE_NAME).delete(key)
+    const store = tx.objectStore(STORE_NAME)
+    // 同事务检查保存时间，扫描后刚下载/更新的包不能被旧巡检删除。
+    const request = store.get(key)
+    request.onsuccess = () => {
+      if (request.result && (olderThan === undefined || (Number(request.result.savedAt) || 0) <= olderThan)) {
+        store.delete(key)
+        removed = true
+      }
+    }
+    request.onerror = () => reject(request.error)
   })
 }
 
@@ -174,11 +221,27 @@ export async function hasPluginPackage(key) {
 }
 
 /** 删除缓存；卸载或包失效时调用。 */
-export async function deletePluginPackage(key, ifAvailable = false) {
+export async function deletePluginPackage(key, ifAvailable = false, olderThan) {
   if (!key) return
   // 等在途运行包下载保存结束再删除，避免刚清理的缓存被旧下载写回。
-  const remove = async () => { await deleteRecord(key); notifyPackageChange(key) }
-  await withPluginPackageLock(key, remove, ifAvailable)
+  const remove = async () => { const removed = await deleteRecord(key, olderThan); if (removed) notifyPackageChange(key); return removed }
+  const operation = () => withPluginPackageLock(key, remove, ifAvailable)
+  return ifAvailable ? whenUnused(key, operation) : operation()
+}
+
+/** 每批只读取缓存键，不在巡检阶段加载全部 ZIP/解压文件；游标由宿主持久保存。 */
+export async function listPluginPackageKeys(after = '', limit = 8) {
+  const db = await openDb()
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readonly')
+    const request = tx.objectStore(STORE_NAME).getAllKeys(after ? IDBKeyRange.lowerBound(after, true) : null, limit + 1)
+    request.onerror = () => reject(request.error)
+    tx.onabort = () => reject(tx.error)
+    request.onsuccess = () => {
+      const keys = request.result.slice(0, limit)
+      resolve({ keys, next: request.result.length > limit ? keys.at(-1) : '' })
+    }
+  })
 }
 
 /** 新包用唯一代次；旧记录以原元数据比较，只允许给仍在库中的同一包补写。 */
@@ -237,7 +300,10 @@ export async function parseCachedPluginPackage(key, record) {
   if (!record?.blob) return null
   const identity = cacheIdentity(record)
   const current = memory.get(key)
-  if (current?.identity === identity) return current.task
+  if (current?.identity === identity) {
+    memory.delete(key); memory.set(key, current)
+    return current.task
+  }
   const task = (async () => {
     const cached = unpackedPackage(record)
     if (cached) return cached
@@ -246,9 +312,12 @@ export async function parseCachedPluginPackage(key, record) {
     await persistUnpacked(key, record, parsed).catch(() => {})
     return parsed
   })().catch(() => null)
-  const entry = { identity, task }
+  const entry = { identity, task, size: Math.max(record.unpacked?.data?.total || 0, record.size || 0) }
   memory.set(key, entry)
+  // 预览多个组件时只保留最近的解析结果，总量也受限；磁盘缓存仍可随时读取。
+  trimMemory()
   const parsed = await task
+  if (parsed) { entry.size = parsed.total; trimMemory() }
   if (!parsed && memory.get(key) === entry) memory.delete(key)
   return parsed
 }

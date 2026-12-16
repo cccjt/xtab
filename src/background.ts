@@ -15,6 +15,7 @@ import { createScriptPageRenderer, type ScriptRenderRequest } from './script-pag
 import { clearTabSession, handlePagePluginPort, pagePluginService, type PagePluginMessage } from './page-plugins/service'
 import { syncRegistrations } from './page-plugins/register'
 import { ensureAiBridgeStarted, handleAiBridgeMessage, isAiBridgeMessage } from './ai-bridge'
+import { CACHE_CLEANUP_ALARM, reconcilePluginCaches } from './plugin-cache-cleanup'
 
 const renderWebsiteIcon = createWebsiteIconRenderer(chrome)
 const renderScriptPage = createScriptPageRenderer(chrome)
@@ -85,6 +86,8 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   }
   if (alarm.name === UPDATE_ALARM) void handleUpdateAlarm().catch(() => undefined)
   if (alarm.name === ASSET_ALARM) void runAssetPrefetch().catch(() => undefined)
+  // 全部新标签页关闭后仍接续持久清理队列；只读本地数据，不发请求。
+  if (alarm.name === CACHE_CLEANUP_ALARM) void reconcilePluginCaches().catch(() => undefined)
 })
 // 限制存储区域只对受信扩展上下文可见；Firefox 没有该 API，缺失时跳过而不是让后台脚本启动失败。
 if (typeof chrome.storage.local.setAccessLevel === 'function') void chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
@@ -121,3 +124,5 @@ chrome.tabs?.onUpdated?.addListener((tabId, change) => {
 })
 // 即使本端尚未登录也按分钟接续同浏览器会话；不要求网页或扩展页面保持打开。
 void chrome.alarms.create('xtab-sync', { periodInMinutes: 1 })
+// worker 重建时恢复闹钟，异常或中断由下一分钟继续，页面渲染不等待巡检。
+void chrome.alarms.create(CACHE_CLEANUP_ALARM, { periodInMinutes: 1 })

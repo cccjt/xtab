@@ -108,10 +108,24 @@ it('本机缓存尚未返回时已通知沙箱准备 Vue，缓存完成后才初
   expect(w.messages.find((message) => message.type === 'xtab-script:init')?.metadata.vue).toBe(true)
 })
 
+it('使用锁迟到时已卸载的组件立即释放，不创建宿主也不遗留活动占用', async () => {
+  const release = vi.fn()
+  let acquired!: (release: () => void) => void
+  const w = widget({ retainPackage: () => new Promise(resolve => { acquired = resolve }) })
+  const started = w.frame.attrs.onLoad()
+  w.unmount()
+  w.reply()
+  acquired(release)
+  await started
+  expect(release).toHaveBeenCalledOnce()
+  expect(w.hosts).toHaveLength(0)
+})
+
 function widget(
   options: {
     reactive?: boolean
     resolveSource?: (key: string, source: string) => Promise<any>
+    retainPackage?: (key: string) => Promise<() => void>
     preview?: boolean
     config?: Record<string, any>
     /** 使用真实的头部解析，验证无源码预览必须由运行包接管。 */
@@ -177,6 +191,8 @@ function widget(
     scriptPageCapable: () => false,
     registerDesktopCard: () => () => {},
     pageUrl: () => 'plugin.html',
+    retainPluginPackage: options.retainPackage || (async () => () => {}),
+    packageKeyOf: (config: any) => config.pluginId || config.scriptUid || config.packageKey || '',
     ...(options.resolveSource ? { resolvePluginSource: options.resolveSource } : {}),
     scriptMessage: (event: any, target: any, run: string) => realScriptMessage({ origin: 'null', ...event }, target, run),
     createScriptMedia: () => ({ handle: () => Promise.resolve(), sync() {}, destroy() {} }),
@@ -629,6 +645,7 @@ it('资源加载中重启，新 iframe 不被旧初始化阻塞', async () => {
         : { code: source },
   })
   const previous = w.frame.attrs.onLoad()
+  await new Promise((resolve) => setImmediate(resolve))
   w.props.data.config.sourceScript = 'new code'
   const restart = w.restart()
   w.reply()
@@ -696,7 +713,7 @@ it('暂停和删除等待清理回执后才移除 DOM，重复 load 不重复初
   await pending
   expect(w.render().children[1].tag).toBe('div')
   const other = widget()
-  other.frame.attrs.onLoad()
+  await other.frame.attrs.onLoad()
   other.unmount()
   let removed = false
   other.tree.transition.leave({}, () => {
@@ -1341,7 +1358,7 @@ it('组件下载中的旧请求失败不能覆盖新代次或触发重试', asyn
     return new Promise((_resolve, fail) => { reject = fail })
   }
   const first = w.frame.attrs.onLoad()
-  for (let i = 0; i < 5; i++) await Promise.resolve()
+  await new Promise((resolve) => setImmediate(resolve))
   w.unmount()
   reject(Error('offline'))
   await first

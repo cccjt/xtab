@@ -45,10 +45,20 @@ const failures = new Map<string, { until: number; error: unknown }>()
 // 包替换或卸载同时清除短时运行缓存，防止旧源码和资源继续占用内存。
 onPluginPackageChange(invalidatePluginRuntime)
 
+/** 浏览商城产生的短时缓存及时过期，并限制条数，避免长开页面持续累积。 */
+function trimRuntimeCaches(): void {
+  const now = Date.now()
+  for (const [key, value] of revalidated) if (now - value.at >= REVALIDATE_MS) revalidated.delete(key)
+  for (const [key, value] of failures) if (value.until <= now) failures.delete(key)
+  while (revalidated.size > 32) revalidated.delete(revalidated.keys().next().value!)
+  while (failures.size > 64) failures.delete(failures.keys().next().value!)
+}
+
 /** 不存在/未发布的组件延后重查，服务繁忙与网络异常短暂退避，防止重建卡片时刷屏。 */
 function rememberFailure(id: string, error: unknown): void {
   const unavailable = error instanceof ApiError && (error.status === 404 || error.status === 410)
   failures.set(id, { until: Date.now() + (unavailable ? UNAVAILABLE_RETRY_MS : RETRY_MS), error })
+  trimRuntimeCaches()
 }
 
 /** 作者保存或上传新包后清除短时校验缓存，下一次运行立即重新判断。 */
@@ -242,6 +252,7 @@ async function fetchPluginRuntimeLocked(id: string, version: string, openSource:
       }
     }
     revalidated.set(key, { at: Date.now(), value: result })
+    trimRuntimeCaches()
     return result
   })()
   inFlight.set(key, task)
@@ -314,6 +325,7 @@ async function fetchPluginRuntimeDirectLocked(
       const result = await downloadRuntime(id, openSource, version, token, expectedSha, true)
       failures.delete(key)
       revalidated.set(id + '\0' + token, { at: Date.now(), value: result })
+      trimRuntimeCaches()
       return result
     } catch (error) {
       rememberFailure(key, error)
