@@ -145,6 +145,65 @@ it('本机桥接未启动时按指数退避探测，不再固定每 3 秒请求'
   expect(fetchImpl).toHaveBeenCalledTimes(3)
 })
 
+it('网页版本机桥接探测走 Worker，未启动桥接时不在主线程发起失败请求', async () => {
+  vi.useFakeTimers()
+  store.set('aiBridge', { ...defaultAiBridgeSettings('browser'), enabled: true })
+  const fetchImpl = vi.fn(async () => {
+    throw Error('主线程不应直接探测本机桥接')
+  })
+  const workers: FakeWorker[] = []
+  class FakeWorker {
+    onmessage: ((event: any) => void) | null = null
+    onerror: ((event: any) => void) | null = null
+    messages: any[] = []
+    terminated = false
+    constructor(public url: string) {
+      workers.push(this)
+    }
+    postMessage(value: any) {
+      this.messages.push(value)
+      queueMicrotask(() => this.onmessage?.({ data: { ok: false, status: 0, error: 'Failed to fetch' } }))
+    }
+    terminate() {
+      this.terminated = true
+    }
+  }
+  const client = createAiBridgeClient({ mode: 'web', onState() {}, fetchImpl, WorkerImpl: FakeWorker as any })
+  cleanups.push(() => client.stop())
+  await client.start()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(fetchImpl).not.toHaveBeenCalled()
+  expect(workers).toHaveLength(1)
+  expect(workers[0]!.messages[0]).toMatchObject({ url: 'http://127.0.0.1:17333/xtab-ai/hello', timeout: 2500 })
+  expect(workers[0]!.terminated).toBe(true)
+  expect(client.getState().status).toBe('waiting')
+})
+
+it('网页版 Worker 探测到本机桥接后继续进入配对流程', async () => {
+  vi.useFakeTimers()
+  store.set('aiBridge', { ...defaultAiBridgeSettings('browser'), enabled: true })
+  const fetchImpl = vi.fn()
+  class FakeWorker {
+    onmessage: ((event: any) => void) | null = null
+    onerror: ((event: any) => void) | null = null
+    postMessage() {
+      queueMicrotask(() =>
+        this.onmessage?.({
+          data: { ok: true, status: 200, data: { protocol: 'xtab-ai/1', bridgeId: 'bridge', port: 17333, pairId: 'pair-1234' } },
+        }),
+      )
+    }
+    terminate() {}
+  }
+  const client = createAiBridgeClient({ mode: 'web', onState() {}, fetchImpl, WorkerImpl: FakeWorker as any })
+  cleanups.push(() => client.stop())
+  await client.start()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(fetchImpl).not.toHaveBeenCalled()
+  expect(client.getState().status).toBe('pairing')
+  expect(client.getState().bridge?.pairId).toBe('pair-1234')
+})
+
 it('WebSocket 身份广播只显示本机客户端，注销或断开后清空', async () => {
   const { client, socket } = await connected(vi.fn())
   socket.receive({

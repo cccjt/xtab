@@ -27,11 +27,28 @@ export interface AiBridgeClientOptions {
   widgetRuntime?: import('./widget-runtime-protocol').WidgetRuntimePort
   fetchImpl?: typeof fetch
   WebSocketImpl?: typeof WebSocket
+  /** 测试或特殊宿主可替换 Worker；网页版用它在 Worker 内探测本机桥接。 */
+  WorkerImpl?: typeof Worker
   retryMs?: number
 }
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const COMMAND_STORAGE_KEY = 'aiBridgeCommand'
+// 网页版把本机桥接的 hello 探测放到 Worker：桥接未启动时连接失败只发生在 Worker 内，不污染主页面控制台。
+const HELLO_WORKER_SOURCE = `self.onmessage = async (event) => {
+  const { url, timeout } = event.data || {}
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), Number(timeout) || 2500)
+  try {
+    const response = await fetch(url, { signal: controller.signal, cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' })
+    const data = response.ok ? await response.json() : undefined
+    self.postMessage({ ok: response.ok, status: response.status, data })
+  } catch (error) {
+    self.postMessage({ ok: false, status: 0, error: String((error && error.message) || error || '本机桥接未启动') })
+  } finally {
+    clearTimeout(timer)
+  }
+}`
 const randomId = () =>
   typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
@@ -57,6 +74,9 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
   const retryMs = Math.max(1000, options.retryMs || 3000)
   const fetchImpl = options.fetchImpl || globalThis.fetch?.bind(globalThis)
   const WebSocketImpl = options.WebSocketImpl || globalThis.WebSocket
+  // 扩展版在后台 Service Worker 内运行，不需要额外建 Worker；网页版用 Worker 隔离探测失败的浏览器控制台日志。
+  const WorkerImpl = mode === 'web' ? options.WorkerImpl || globalThis.Worker : undefined
+  let helloWorkerUrl: string | undefined
   const deps = createDefaultDeps({
     mode,
     browser: placeholderBrowser(),
@@ -544,17 +564,48 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     return httpTask
   }
 
-  async function discover(gen: number) {
-    if (!fetchImpl) throw Error('当前环境不支持本机网络请求')
-    if (!settings?.enabled) {
-      setStatus('disabled')
-      return
+  /** 网页版在独立 Worker 里请求 hello；创建 Worker 失败时返回 undefined 交给普通 fetch 兜底。 */
+  function createHelloWorker(): Worker | undefined {
+    if (!WorkerImpl) return undefined
+    try {
+      if (!helloWorkerUrl) helloWorkerUrl = URL.createObjectURL(new Blob([HELLO_WORKER_SOURCE], { type: 'text/javascript' }))
+      return new WorkerImpl(helloWorkerUrl)
+    } catch {
+      return undefined
+    }
+  }
+
+  /** 探测本机桥接：网页版优先走 Worker，避免未启动桥接时每次重试都在主页面控制台产生 ERR_CONNECTION_REFUSED。 */
+  async function probeHello(port: number): Promise<AiBridgeHello> {
+    const url = 'http://127.0.0.1:' + port + '/xtab-ai/hello'
+    const worker = createHelloWorker()
+    if (worker) {
+      const result = await new Promise<{ ok?: boolean; status?: number; data?: unknown; error?: string }>((resolve) => {
+        let settled = false
+        const finish = (value: { ok?: boolean; status?: number; data?: unknown; error?: string }) => {
+          if (settled) return
+          settled = true
+          clearTimeout(timer)
+          try {
+            worker.terminate()
+          } catch {
+            /* Worker 已结束 */
+          }
+          resolve(value)
+        }
+        const timer = setTimeout(() => finish({ ok: false, error: '本机桥接探测超时' }), 3000)
+        worker.onmessage = (event: MessageEvent) =>
+          finish(event.data && typeof event.data === 'object' ? (event.data as { ok?: boolean; status?: number; data?: unknown; error?: string }) : { ok: false })
+        worker.onerror = () => finish({ ok: false, error: '本机桥接探测失败' })
+        worker.postMessage({ url, timeout: 2500 })
+      })
+      if (!result.ok) throw Error(result.status ? '本机端口返回 HTTP ' + result.status : result.error || '本机桥接未启动')
+      return result.data as AiBridgeHello
     }
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), 2500)
-    let currentHello: AiBridgeHello
     try {
-      const response = await fetchImpl('http://127.0.0.1:' + settings.port + '/xtab-ai/hello', {
+      const response = await fetchImpl!(url, {
         signal: controller.signal,
         cache: 'no-store',
         credentials: 'omit',
@@ -562,10 +613,19 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
         referrerPolicy: 'no-referrer',
       })
       if (!response.ok) throw Error('本机端口返回 HTTP ' + response.status)
-      currentHello = (await response.json()) as AiBridgeHello
+      return (await response.json()) as AiBridgeHello
     } finally {
       clearTimeout(timer)
     }
+  }
+
+  async function discover(gen: number) {
+    if (!fetchImpl) throw Error('当前环境不支持本机网络请求')
+    if (!settings?.enabled) {
+      setStatus('disabled')
+      return
+    }
+    const currentHello = await probeHello(settings.port)
     if (currentHello?.protocol !== AI_BRIDGE_PROTOCOL) throw Error('本机端口上的服务不是当前版本的 xTab AI 桥接')
     hello = currentHello
     if (settings.token && settings.bridgeId === currentHello.bridgeId) {
@@ -643,6 +703,14 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     running = false
     generation++
     stopSocket()
+    if (helloWorkerUrl) {
+      try {
+        URL.revokeObjectURL(helloWorkerUrl)
+      } catch {
+        /* 已释放或环境不支持 */
+      }
+      helloWorkerUrl = undefined
+    }
     if (visibilityBound && typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', onVisibility)
       visibilityBound = false
