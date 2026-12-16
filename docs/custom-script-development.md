@@ -2,6 +2,8 @@
 
 更新于 2026-12-16。首次使用请先看[使用指南与界面截图](user-guide.md)，在线 API 文档见[组件开发文档](https://xtab.ycwlsoft.com/site/widget-doc.html)。
 
+> **存储开发约定（2026-12-16）**：所有组件只使用本地存储，不能实时读写 xTab 云端配置；云端检查和同步由宿主统一负责。统一配置及跨页缓存协调尚待运行时改造，规范与迁移边界见[组件存储与同步规范](component-storage-sync.md)。
+
 ![当前组件编辑器](../site/assets/images/xtab-script.webp)
 
 
@@ -47,7 +49,7 @@
 | `GM_info` | 插件名称、版本、匹配规则、执行时机、当前地址和插件标识 |
 | `GM_addStyle(css)` | 向当前页面插入样式，返回可自行删除的 `<style>` 元素 |
 | `GM_storage.*` | 本地存储，按插件隔离，方法同桌面沙箱 |
-| `GM_cloudStorage.*` | 账号云端存储；未登录时自动回落本地 |
+| `GM_cloudStorage.*` | 旧版兼容接口，新组件不使用；当前版本仍可能联网，待宿主迁移为本地适配 |
 | `GM_fetch(url, options?)` | 由扩展代发请求，可跨域；正文使用字符串，返回带 `text()` 与 `json()` 的响应 |
 | `GM_openURL(url)` | 在新标签页打开 HTTP/HTTPS 地址 |
 | `GM_registerMenuCommand(label, callback)` | 在浮动球面板注册可点击命令，返回取消注册的函数 |
@@ -261,33 +263,25 @@ assets/...      可选资源，任意相对路径与文件类型
 
 ### 存储
 
-**推荐使用 `GM_cloudStorage` 保存城市选择、偏好等用户数据**：已登录时读写当前账号的云端数据，每次修改立即提交；未登录时自动调用对应的 `GM_storage` 本地方法。脚本无需判断登录状态，两者的方法、参数和返回值一致；读写通过 `await` 调用，监听方法同步返回取消函数。
+**全部组件只使用 `GM_storage` 保存和读取设置及用户内容。** 组件不判断何时同步、不直接查询云端版本，也不能实时读写 xTab 云端配置。所有设置由宿主汇总到一份本地配置文档，通过一个统一同步接口定期检查版本，只有变化时才更新整份配置。完整职责、冲突处理与实施状态见[组件存储与同步规范](component-storage-sync.md)。
 
-| 本地方法 | 云端方法 | 返回值与行为 |
-| --- | --- | --- |
-| `GM_storage.getItem(key)` | `GM_cloudStorage.getItem(key)` | `Promise<JSONValue>`；读取数据副本，缺失返回 null |
-| `GM_storage.setItem(key, value)` | `GM_cloudStorage.setItem(key, value)` | `Promise<void>`；保存数据 |
-| `GM_storage.removeItem(key)` | `GM_cloudStorage.removeItem(key)` | `Promise<void>`；删除键，键不存在时无操作 |
-| `GM_storage.keys()` | `GM_cloudStorage.keys()` | `Promise<string[]>`；列出键，不保证顺序 |
-| `GM_storage.onChange(callback)` | `GM_cloudStorage.onChange(callback)` | 同步返回取消监听函数；本地存储仍会通知其他标签页的变化，云端存储只通知本页自身写入 |
-
-键使用字符串，值使用普通 JSON：null、布尔、有限数字、字符串、数组或普通对象，不包含函数、循环引用、BigInt 或 Vue 响应式代理。不同组件实例的数据相互隔离，改名不改变数据归属。
-
-| 运行状态 | GM_cloudStorage 的行为 |
+| 本地方法 | 返回值与行为 |
 | --- | --- |
-| 已登录 | 按账号和组件实例读写云端；setItem、removeItem 立即发起同步，Promise 完成表示服务端确认成功，无需等待桌面整体保存 |
-| 未登录 | 读写和监听使用 GM_storage 的对应方法及同一份本地数据；写入或删除完成表示本地保存成功 |
-| 编辑器预览 | 两个存储对象均操作同一份临时本地副本，不修改桌面数据或账号云端数据 |
+| `GM_storage.getItem(key)` | `Promise<JSONValue>`；读取本地数据副本，缺失返回 null |
+| `GM_storage.setItem(key, value)` | `Promise<void>`；成功仅表示本地保存成功，不表示云端已同步 |
+| `GM_storage.removeItem(key)` | `Promise<void>`；删除本地键，键不存在时无操作 |
+| `GM_storage.keys()` | `Promise<string[]>`；列出本地键，不保证顺序 |
+| `GM_storage.onChange(callback)` | 同步返回取消监听函数；本地数据变化后重新读取，不是云端同步回执 |
 
-宿主在每次调用时判断登录状态；调用开始后固定账号与存储目标，账号变化时不将进行中的写入转交给另一个账号。登录后的读取以当前账号云端数据为准，未登录期间的本地数据保留，不自动覆盖云端数据。异步提交指修改立即上传云端；云端不再轮询其他设备或标签页的变化，需要最新数据时在页面/组件打开时重新 `getItem`。
+键使用字符串，值使用普通 JSON：null、布尔、有限数字、字符串、数组或普通对象，不包含函数、循环引用、BigInt 或 Vue 响应式代理。不同组件实例的数据相互隔离，改名不改变数据归属。组件只能访问自身数据，不能直接替换整份配置或访问其它组件的区域。
 
-`onChange` 注册时不立即回调。云端存储只在本页实例成功写入或删除后回调，event 的 `remote` 固定为 false；不再轮询云端，也不会收到其他设备、其他标签页、登录切换或断线重连产生的远端变化。`GM_storage` 本地存储仍保留低频快照检查，其他标签页写入时回调的 `remote` 为 true。保存失败不发送成功通知。
+登录、离线、换号和云端同步时机由宿主管理，组件始终通过本地 API 工作。读取结果修改后须显式写回；在用户修改时及时保存，不等关闭页面，不等云端确认。编辑器预览只操作临时本地副本。备忘录正文等用户内容也只走本地 API，不按天气等网络缓存的过期规则删除。
 
-通知用于提示本页数据已落盘，不是操作日志。回调只更新界面，不无条件写回同一键。取消函数可重复调用，回调抛错或返回的 Promise 拒绝由组件错误提示显示，不撤销已成功的保存。
+`onChange` 注册时不立即回调。先注册监听再读取初值；收到所需 key 或 key=null 时重新读取本地，避免旧异步结果覆盖新编辑。当前本实例写入通知的 remote 为 false，其他标签页变化为 true；该字段不能用来判断是否已同步云端。目标机制中，云端变化也先由宿主落到本地，再通知组件。回调只更新界面，不无条件写回同一键；取消函数可重复调用。通知不是操作日志或逐条同步确认。
 
-`GM_storage` 始终读写本地，适合设备相关设置和缓存，方法完成不代表桌面云同步完成。`GM_poll` 的请求缓存仍保存在本地，不随每次天气更新写入云端。
+同一键后写覆盖，不自动合并；参数、读取、保存等失败均拒绝 Promise，使用 try/catch 处理并保留原数据，不能把读取失败当作空配置覆盖。需要区分已保存的 null 和缺失键时，可用 keys() 检查。
 
-同一键后写覆盖，不自动合并；参数、读取、保存等失败均拒绝 Promise，使用 `try/catch` 处理，保存失败保留原数据。已登录时的网络或鉴权失败会报告错误，不作为“未登录”静默改写本地。读取结果修改后须显式写回；需要区分已保存的 null 和缺失键时，可用 `keys()` 检查。
+**旧 API 迁移状态**：`GM_cloudStorage` 不再推荐或用于新组件。当前运行时仍保留已登录时逐键请求云端的旧行为，尚未完成本地适配，不能把它当作 GM_storage 的别名。既有组件须由宿主先迁移和备份旧数据，再切换本地存储；不要仅替换方法名导致旧云端数据无法读取。本节是已确定的开发约定，统一配置同步仍需后续实现。
 
 ### 网络与在线库
 
@@ -316,6 +310,8 @@ assets/...      可选资源，任意相对路径与文件类型
 建议使用带明确版本号的库地址，避免上游更新改变脚本行为；始终 await 加载完成后再访问导出。多个调用同时加载同一 URL 时共用一次加载，失败后可再次调用；库仅在当前沙箱执行，重新运行脚本时重新初始化。
 
 ### 定时更新与本地缓存
+
+设置与网络响应分开保存：每个组件可把自己的 `cacheTtlMs` 偏好存入 `GM_storage`，读取并校验后传给 `GM_poll.interval`。不同组件、同一组件的不同查询可使用不同有效期；成功时间加有效期决定何时过期，重开页面不重新计时。天气、新闻响应仅保存在 GM_poll 本地缓存，不上传到统一配置；无缓存获取一次，有效期内不请求，到期先显示旧数据再刷新。跨标签页合并由宿主负责，当前尚待实现，组件不自行实现云同步。
 
 `GM_poll(options)` 向框架的统一调度器注册一个带本地缓存的任务，返回 `{ refresh, stop }`。适合天气、汇率等定期更新的数据，纯 JavaScript 与 Vue 使用相同方法。脚本只提供取数和展示逻辑，计时器、到期判断、缓存与恢复均由框架负责，无需自行使用 setInterval 或 setTimeout 轮询。
 
@@ -366,7 +362,7 @@ assets/...      可选资源，任意相对路径与文件类型
 
 ### 预览与错误提示
 
-编辑器预览支持卡片、详情、Vue、网络和在线库，`GM_storage` 与 `GM_cloudStorage` 共用临时本地副本，`GM_openURL` 不打开网页。预览中的网络请求会真实发送，调试写接口时使用测试数据。同步操作使用 `try/catch`，异步操作使用 `await` 与 `try/catch`，失败信息应在界面可见。
+编辑器预览支持卡片、详情、Vue、网络和在线库，`GM_storage` 操作临时本地副本，`GM_openURL` 不打开网页。预览中的网络请求会真实发送，调试写接口时使用测试数据。同步操作使用 `try/catch`，异步操作使用 `await` 与 `try/catch`，失败信息应在界面可见。
 
 在 IDE 中维护普通 `.js` 文件。使用本地 HTML 或 Vite 预览时，创建可调整宽高的 root，通过开发专用适配层提供脚本用到的 GM 方法；本地适配层的存储和网络行为由开发者模拟，不接入真实账号。可在开发页面加载 Vue 全局构建，业务脚本仍按相同方式调用 API。最终只将包含头部的业务脚本交给 xTab，开发适配层不随脚本提交；容器布局在 xTab 预览中验证，扩展网络权限、真实云同步和持久化调度在桌面中验证。
 
@@ -398,7 +394,7 @@ assets/...      可选资源，任意相对路径与文件类型
 1. 用户点击卡片，脚本调用 `GM_openDetail(options?, data?)`；宿主创建独立详情沙箱，以 `GM_info.view === 'detail'` 执行同一源码。原卡片保留 `'card'` 视图，打开期间宿主暂停其轮询，关闭后恢复。可选的 `data` 只在内存中交给详情，详情初始化时通过 `GM_info.detailData` 读取。
 2. 脚本根据视图显示详情布局，例如城市切换、当前天气指标、逐小时与未来几天预报。长内容在详情正文内滚动，小屏幕自动换行。
 3. 用户按 Esc、点击遮罩，或脚本调用 `GM_closeDetail(data?)` 后，视图回到 `'card'`；只有显式 `header:true` 时才显示宿主标题栏关闭按钮。宿主管理弹层焦点，关闭后恢复到触发控件；有内层弹窗时 Esc 先关闭最上层。关闭详情时可将可选 `data` 或详情通过 `GM_setDetailData(data)` 更新的数据回传给卡片，卡片在 `GM_onDetailClose(callback)` 中接收。
-4. 卡片与详情不共享 JavaScript 变量。临时数据可在 `GM_openDetail(options, data)` 中传入详情并从 `GM_info.detailData` 读取；详情通过 `GM_closeDetail(data)` 或 `GM_setDetailData(data)` 回传，卡片注册 `GM_onDetailClose(callback)` 接收。数据只在内存中传递，不写入 `GM_storage` / `GM_cloudStorage`。需要刷新后保留的用户设置仍应通过存储 API 保存；各实例自行读取并按所用存储的通知规则刷新，不能假设关闭详情自动同步内存。
+4. 卡片与详情不共享 JavaScript 变量。临时数据可在 `GM_openDetail(options, data)` 中传入详情并从 `GM_info.detailData` 读取；详情通过 `GM_closeDetail(data)` 或 `GM_setDetailData(data)` 回传，卡片注册 `GM_onDetailClose(callback)` 接收。数据只在内存中传递，不写入 `GM_storage`。需要刷新后保留的用户设置仍应通过存储 API 保存；各实例自行读取并按所用存储的通知规则刷新，不能假设关闭详情自动同步内存。
 
 `GM_openDetail()` 在宿主弹窗打开后完成 Promise，不保证详情脚本、网络数据或图片已加载。`GM_closeDetail()` 销毁详情并恢复卡片。使用 `GM_info.view` 初始化界面，不依赖卡片收到详情视图通知。重复打开已打开的详情不会重建实例，只合并本次明确传入的选项；关闭后再次打开使用该次参数与默认值。视图监听需在应用卸载时取消，不要依赖关闭页面时保存数据。`GM_openDetail(options, data)` 的 `data` 只有新一次打开带入；重复打开已打开的详情不会替换，关闭后再打开使用新的 `data`。详情正常关闭完成后卡片才收到 `GM_onDetailClose` 回调，回调在卡片销毁或重新加载后自动取消。
 
@@ -492,13 +488,13 @@ await GM_closeDetail({ ...initial, text: 'world' });
 
 ### 数据
 
-独立页与卡片共用同一个组件实例的 `GM_storage` / `GM_cloudStorage`（按实例 ID），但两者的内存状态不共享。需要跨卡片、独立页和刷新保留的数据必须显式保存。卡片与详情之间的临时数据通过 `GM_openDetail(options, data)` / `GM_info.detailData` / `GM_closeDetail(data)` / `GM_setDetailData(data)` / `GM_onDetailClose(callback)` 传递，不写入存储，也不会在刷新后保留。
+独立页与卡片共用同一个组件实例的 `GM_storage` 本地存储（按实例 ID），但两者的内存状态不共享。需要跨卡片、独立页和刷新保留的数据必须显式保存。卡片与详情之间的临时数据通过 `GM_openDetail(options, data)` / `GM_info.detailData` / `GM_closeDetail(data)` / `GM_setDetailData(data)` / `GM_onDetailClose(callback)` 传递，不写入存储，也不会在刷新后保留。
 
 ## 6. 天气组件示例
 
 ### 使用内置 Vue 3
 
-以下脚本使用两座城市的**演示天气数据**：卡片摘要 → 点击详情 → 切换城市 → 返回卡片。头部声明加载内置 Vue 3；选择的城市通过 `GM_cloudStorage` 保存，登录时打开页面读取云端并立即写回修改，未登录时保存在本地，预览时使用临时副本。
+以下脚本使用两座城市的**演示天气数据**：卡片摘要 → 点击详情 → 切换城市 → 返回卡片。头部声明加载内置 Vue 3；选择的城市只通过 `GM_storage` 读取和保存本地设置，不判断登录或同步时机；预览时使用临时副本。
 
 示例使用百分比填充、flex 自动换行和同时参考容器宽高的字号，不设置卡片像素尺寸或布局断点。卡片显示核心摘要，辅助指标和预报放在详情；用户调整宽高时 CSS 自动重新排版。
 
@@ -556,10 +552,10 @@ const app = createApp({
     const error = ref('');
     const busy = ref(true);
 
-    // 先显示界面，再读取设置；宿主根据登录状态选择云端或本地。
+    // 先显示界面，再读取本地设置；同步时机由宿主负责。
     onMounted(async () => {
       try {
-        const saved = await GM_cloudStorage.getItem('weather.city');
+        const saved = await GM_storage.getItem('weather.city');
         if (typeof saved === 'string' && Object.hasOwn(samples, saved)) city.value = saved;
       } catch (reason) {
         error.value = '读取城市失败：' + (reason instanceof Error ? reason.message : '请重试');
@@ -585,7 +581,7 @@ const app = createApp({
       busy.value = true;
       error.value = '';
       try {
-        await GM_cloudStorage.setItem('weather.city', nextCity);
+        await GM_storage.setItem('weather.city', nextCity);
         city.value = nextCity;
       } catch (reason) {
         error.value = reason instanceof Error ? reason.message : '城市保存失败';
@@ -650,7 +646,7 @@ GM_onDispose(() => app.unmount());
 
 [查看完整的纯 JavaScript 天气示例](examples/weather-plain.js)，复制文件全部内容即可放入组件编辑器。示例不声明 `@require vue3`，不加载任何外部库，通过原生 DOM、`textContent` 和事件监听更新界面。
 
-该示例同样包含 2×2 起的宽高自适应、卡片与详情布局、城市选择、异步 `GM_cloudStorage` 读写，以及加载和失败提示；未登录时自动使用本地存储。天气数据明确标为演示数据；卡片与详情分别执行脚本并读取保存的设置，实例之间不共享内存状态。
+该示例同样包含 2×2 起的宽高自适应、卡片与详情布局、城市选择、异步 `GM_storage` 本地读写，以及加载和失败提示；不判断登录或同步时机。天气数据明确标为演示数据；卡片与详情分别执行脚本并读取保存的设置，实例之间不共享内存状态。
 
 需要真实接口与定时刷新时，参考 [GM_poll 天气示例](examples/weather-polling.js)，将 onData 中的数据交给当前脚本的渲染函数即可。
 

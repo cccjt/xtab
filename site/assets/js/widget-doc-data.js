@@ -41,7 +41,7 @@ window.XTAB_WIDGET_DOC = [
           '脚本先渲染 card 视图。在卡片点击事件中调用 GM_openDetail()；宿主不会根据 HTML 自动推断详情入口。整卡可用 button，若内部还有按钮或链接，应拆成独立控件，避免嵌套 button 或事件冒泡重复触发。',
           '宿主提供桌面级遮罩和响应式弹窗尺寸，并把当前视图切为 detail；宿主标题栏默认隐藏（header 默认 false），组件应在详情内自行提供关闭/返回入口。可通过 GM_openDetail 传 header:true 显示宿主标题栏，并按需配置标题、按钮、遮罩、外观、动画与关闭方式。脚本从 GM_info.view 识别当前沙箱视图，按新的容器尺寸布局；无需自行创建 fixed 遮罩或访问父页面。',
           '脚本调用 GM_closeDetail() 后回到 card；用户按 Esc、点击遮罩或（启用 header:true 时）点击宿主关闭按钮也会关闭（受 closeOnBackdrop / closeOnEsc 控制）。内层弹窗优先处理 Esc，宿主负责恢复焦点。两个方法均返回 Promise，失败应显示提示。',
-          '卡片与详情是独立沙箱，各自从 GM_info.view 初始化，不共享内存状态。临时数据用 GM_openDetail(options, data) 传入详情并从 GM_info.detailData 读取；详情用 GM_closeDetail(data) 或 GM_setDetailData(data) 回传，卡片注册 GM_onDetailClose(callback) 接收，不写入存储。需要刷新后保留的业务状态仍通过 GM_storage / GM_cloudStorage 显式保存。',
+          '卡片与详情是独立沙箱，各自从 GM_info.view 初始化，不共享内存状态。临时数据用 GM_openDetail(options, data) 传入详情并从 GM_info.detailData 读取；详情用 GM_closeDetail(data) 或 GM_setDetailData(data) 回传，卡片注册 GM_onDetailClose(callback) 接收，不写入存储。需要刷新后保留的业务状态仍通过 GM_storage 显式保存到本地，云端同步由宿主统一负责。',
         ],
       },
       {
@@ -239,25 +239,29 @@ GM_addStyle(await response.text());`,
       },
       {
         type: 'p',
-        text: '预览支持真实网络、在线库、Vue 和详情；本地/云端存储共用临时副本，轮询缓存也是临时的。网络写请求仍会真实执行。停用、删除或重新运行时执行清理；调整尺寸不重启脚本；关闭详情会销毁详情沙箱，卡片继续运行。',
+        text: '预览支持真实网络、在线库、Vue 和详情；存储使用临时本地副本，轮询缓存也是临时的。网络写请求仍会真实执行。停用、删除或重新运行时执行清理；调整尺寸不重启脚本；关闭详情会销毁详情沙箱，卡片继续运行。',
       },
     ],
   },
   {
     id: 'storage',
-    title: '4. 本地与云端存储',
+    title: '4. 本地存储与宿主统一同步',
     blocks: [
       {
         type: 'p',
-        text: 'GM_storage 始终读写本地。推荐 GM_cloudStorage 保存偏好：已登录立即同步云端，未登录使用同一份本地存储；云端请求失败会报错，不转写本地。登录后不会自动上传访客数据。两者按组件实例隔离，接口相同：',
+        text: '实施状态（2026-12-16）：统一配置和宿主同步为已确定规范，运行时改造尚未完成。当前 GM_cloudStorage 仍可能直接联网，它是待迁移的旧入口，新组件不再使用，也不能把它当成本地 API 的别名。旧数据须先备份和迁移；本次文档修改不代表线上已切换。',
+      },
+      {
+        type: 'p',
+        text: '开发约定：全部组件只通过 GM_storage 读写本地设置和用户内容，不能实时读取或写入 xTab 云端配置，也不决定同步时机。组件不通过 GM_fetch 调用配置同步接口。所有设置由宿主集中到一份本地配置，通过一个统一同步接口定期检查云端版本；未变化不下载配置，有变化才更新整份配置。以下方法均属于 GM_storage：',
       },
       {
         type: 'table',
         head: ['方法', '返回值 / 行为'],
         rows: [
           ['getItem(key)', 'Promise<JSONValue>；缺失返回 null，读取结果是副本。'],
-          ['setItem(key, value)', 'Promise<void>；成功表示存储已确认，同键覆盖。'],
-          ['removeItem(key)', 'Promise<void>；删除键。'],
+          ['setItem(key, value)', 'Promise<void>；成功仅表示本地保存成功，不表示云端已同步；同键覆盖。'],
+          ['removeItem(key)', 'Promise<void>；删除本地键。'],
           ['keys()', 'Promise<string[]>；列出键。'],
           [
             'onChange(fn)',
@@ -267,16 +271,24 @@ GM_addStyle(await response.text());`,
       },
       {
         type: 'p',
-        text: 'key 为字符串，value 为普通 JSON，不可传入函数、循环引用、BigInt 或 Vue 响应式代理。监听注册时不回调；账号切换及重连可能触发整批刷新。异步操作应使用 await/try-catch，失败保留原显示数据，业务修改时及时保存。',
+        text: 'key 为字符串，value 为普通 JSON，不可传入函数、循环引用、BigInt 或 Vue 响应式代理。监听注册时不回调；组件始终读取本地，登录与离线不改变 API 用法。异步操作应使用 await/try-catch，失败保留原显示数据，业务修改时及时保存。',
       },
       {
         type: 'code',
-        text: `const city = await GM_cloudStorage.getItem('city') ?? '杭州';
-await GM_cloudStorage.setItem('city', city);`,
+        text: `const city = await GM_storage.getItem('city') ?? '杭州';
+await GM_storage.setItem('city', city);`,
       },
       {
         type: 'p',
-        text: '存储中的值不会自动成为响应式对象。需要接收其他页面或设备更新时，应先注册 onChange，再读取初始值；收到所需 key 或 key=null 后重新读取并更新界面。remote 只区分通知来源，不保证逐条补发历史操作；异步重读需避免旧结果覆盖新结果。',
+        text: '存储中的值不会自动成为响应式对象。应先注册本地 onChange，再读取初始值；收到所需 key 或 key=null 后重新读取并更新界面。remote 只区分通知来源，不保证逐条补发历史操作；异步重读需避免旧结果覆盖新结果。',
+      },
+      {
+        type: 'list',
+        items: [
+          '宿主负责本地先保存、合并上传、定期版本检查、冲突处理及失败重试；多个标签页共用同步窗口，不能按组件分别检查。',
+          '宿主将云端变化校验并写入本地后再通知组件；不能覆盖尚未同步的本地编辑，旧账号响应不能写入新账号。组件只需监听本地变化并重新读取。',
+          '备忘录正文、待办等用户内容同样只通过本地 API 保存，由宿主负责同步；不得按天气、新闻的缓存期限淘汰。',
+        ],
       },
     ],
   },
@@ -284,6 +296,10 @@ await GM_cloudStorage.setItem('city', city);`,
     id: 'poll',
     title: '5. GM_poll：定时请求与缓存',
     blocks: [
+      {
+        type: 'p',
+        text: '每个组件可独立设置缓存有效期：把 cacheTtlMs 等偏好保存到 GM_storage，读取并校验后作为 GM_poll.interval。天气两小时、新闻五分钟只是默认值示例；同一组件不同数据任务也可分别设置。修改期限按原成功时间重新计算，不能从页面打开时重新计时。网络响应缓存不进入统一设置文件，不随配置上传。',
+      },
       {
         type: 'p',
         text: '天气等数据不应每次显示卡片或打开详情都请求接口。GM_poll(options) 把取数函数交给框架统一调度，返回 { refresh, stop }；框架负责本地缓存、到期检查、失败重试和重开恢复，脚本负责请求、数据校验及渲染。',
@@ -320,7 +336,7 @@ await GM_cloudStorage.setItem('city', city);`,
       },
       {
         type: 'p',
-        text: 'interval/retryInterval 单位均为毫秒，必须为正有限数。缓存按“组件实例 + key”隔离，updatedAt 为上次成功时间。框架保留绝对 nextRunAt，不以页面启动时间重新倒计时；成功保存后才通知新数据。浏览器关闭时不后台运行，跨标签页不保证请求合并。',
+        text: 'interval/retryInterval 单位均为毫秒，必须为正有限数。缓存按“组件实例 + key”隔离，updatedAt 为上次成功时间。框架保留绝对 nextRunAt，不以页面启动时间重新倒计时；成功保存后才通知新数据。浏览器关闭时不后台运行。目标规范要求宿主跨标签页合并同一缓存的请求，并在取数前重读共享缓存；当前实现尚未保证跨页合并，属于待改造项。',
       },
       {
         type: 'p',
@@ -390,7 +406,7 @@ if (WEATHER_URL) {
       },
       {
         type: 'p',
-        text: '示例将单位偏好保存至 GM_cloudStorage（登录同步云端、访客保存在本地），天气始终由 GM_poll 缓存在本地。GM_fetch 获取天气，GM_info / GM_onViewChange 驱动视图，GM_openDetail / GM_closeDetail 控制弹窗，GM_onDispose 卸载 Vue 并触发任务清理。',
+        text: '示例将单位偏好通过 GM_storage 保存到本地，同步时机由宿主负责；天气始终由 GM_poll 单独缓存在本地。GM_fetch 获取天气，GM_info / GM_onViewChange 驱动视图，GM_openDetail / GM_closeDetail 控制弹窗，GM_onDispose 卸载 Vue 并触发任务清理。',
       },
       {
         type: 'p',
@@ -449,7 +465,7 @@ const app = createApp({
       if (saving.value || !['C', 'F'].includes(next)) return;
       saving.value = true;
       try {
-        await GM_cloudStorage.setItem('unit', next);
+        await GM_storage.setItem('unit', next);
         await GM_setDetailData({ unit: next });
         if (alive) { unit.value = next; error.value = ''; }
       } catch (reason) { showError(reason); }
@@ -458,10 +474,10 @@ const app = createApp({
       }
     }
 
-    // 仅初始化一次；偏好保存到云端或访客本地，天气缓存由 GM_poll 管理。
+    // 仅初始化一次；偏好只读写本地，天气缓存由 GM_poll 管理。
     onMounted(async () => {
       try {
-        const saved = await GM_cloudStorage.getItem('unit');
+        const saved = await GM_storage.getItem('unit');
         if (alive && ['C', 'F'].includes(saved)) unit.value = saved;
       } catch (reason) { showError(reason); }
       if (!alive || !WEATHER_URL) return;
@@ -787,7 +803,7 @@ GM_onDispose(() => task.stop());`,
           ],
           [
             '只支持无循环引用的普通 JSON 数据 / 请先将 Vue 响应式数据转换为普通 JSON',
-            '把 Vue 的 reactive / ref 代理、函数、undefined、循环引用或 DOM 节点传给了 GM_storage 或 GM_cloudStorage。',
+            '把 Vue 的 reactive / ref 代理、函数、undefined、循环引用或 DOM 节点传给了 GM_storage。',
             '仅存储可序列化 JSON；必要时先通过 JSON.parse(JSON.stringify(value)) 或 toRaw 转为普通对象，不应直接存储响应式代理。',
           ],
           [
