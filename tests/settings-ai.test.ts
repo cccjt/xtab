@@ -137,8 +137,9 @@ it.each(['chrome-profile-a', 'chrome-profile-b'])('每次复制都绑定本机�
   expect(writeText).toHaveBeenCalledTimes(2)
   const prompt = writeText.mock.calls[0][0]
   expect(prompt).toContain(`当前 xTab 识别码（browserId）：${id}`)
-  expect(prompt).toContain('带上该 browserId')
-  expect(prompt).toContain('不得改用其他浏览器')
+  // 识别码匹配与携带规则留在安装页，提示词只附带识别码本身。
+  expect(prompt).not.toContain('带上该 browserId')
+  expect(prompt).not.toContain('不得改用其他浏览器')
   // 详细命令约定留在安装页，界面只保留基本提示词。
   for (const detail of ['widget.detail.open', 'browser.capabilities', 'POST /client']) expect(prompt).not.toContain(detail)
   expect(prompt).not.toContain('another-browser')
