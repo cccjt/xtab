@@ -2,6 +2,7 @@
 import type { DesktopEntry } from './layout'
 import { computed } from 'vue'
 import { isOfficialWidgetTemplate } from './official-widgets'
+import { OFFICIAL_WIDGET_UIDS } from './official-widget-limits'
 import DesktopIcon from './DesktopIcon.vue'
 
 const props = defineProps<{
@@ -21,6 +22,14 @@ const emit = defineEmits<{
 }>()
 /** 旧快照的官方内置卡片不需要标题与悬浮拖动角，交互由组件自身负责。 */
 const legacyOfficialCard = computed(() => props.entry.type === 'component' && isOfficialWidgetTemplate(props.entry.template))
+/** 时间/搜索从首帧就透明，不等待沙箱 GM_getCard 消息再撤掉外壳阴影。 */
+const framelessOfficialCard = computed(
+  () =>
+    legacyOfficialCard.value ||
+    (props.entry.type === 'component' &&
+      props.entry.component === 'xtabScript' &&
+      Object.values(OFFICIAL_WIDGET_UIDS).some((uid) => uid === props.entry.config?.scriptUid)),
+)
 /** 图标右键交给桌面菜单，防止再次冒泡为桌面空白菜单。 */
 function onContextMenu(event: MouseEvent) {
   event.preventDefault()
@@ -37,7 +46,7 @@ function middleOpen(event: MouseEvent) {
   <component
     :is="tag || 'section'"
     class="app-item app-item-duration"
-    :class="{ 'is-resizing': dragging, 'is-legacy-official': legacyOfficialCard }"
+    :class="{ 'is-resizing': dragging, 'is-legacy-official': legacyOfficialCard, 'is-frameless-official': framelessOfficialCard }"
     :data-dragid="entry.id"
     :data-xtab-folder="tag === 'li' ? '' : undefined"
     :aria-label="entry.name"
