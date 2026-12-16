@@ -974,29 +974,19 @@ export default {
       })
     }
 
-    /** 删除组件本身时移除桌面上的全部同类实例，本地数据仍保留在脚本存储里。 */
-    function removeInstances(key) {
-      if (disposed) return 0
-      const next = JSON.parse(JSON.stringify(snapshot.value))
-      let removed = 0
-      const visit = (items) => {
-        for (let index = items.length - 1; index >= 0; index--) {
-          const item = items[index]
-          if (!item) continue
-          if (item.type === 'folder') {
-            visit(item.children || [])
-            continue
-          }
-          // 与已安装归并共用同一套键，开源时钟/搜索才能按组件一次移除全部实例。
-          if (installedKey(item) === key) {
-            items.splice(index, 1)
-            removed++
-          }
-        }
-      }
-      for (const group of next.navConfig || []) visit(group.children || [])
-      if (removed) publish(next)
-      return removed
+    /** 删除组件前遍历全部分组和文件夹，兼容云端标识、本机草稿及旧桌面脚本标识。 */
+    function hasDesktopInstances(item) {
+      const keys = new Set(
+        [item.id, item.pluginId, item.scriptUid, item.desktop?.config?.pluginId, item.desktop?.config?.scriptUid].filter(Boolean),
+      )
+      const visit = (items) =>
+        (items || []).some((entry) => {
+          if (!entry) return false
+          if (entry.type === 'folder') return visit(entry.children)
+          const key = installedKey(entry)
+          return !!key && (keys.has(key) || keys.has(entry.config?.pluginId) || keys.has(entry.config?.scriptUid))
+        })
+      return groups.value.some((group) => visit(group.children))
     }
 
     /** 卡片和详情统一走添加；已安装的组件照样可以再添加一个实例。 */
@@ -1140,9 +1130,13 @@ export default {
       return String(item.id || '').startsWith('script:') || publication(item).status === 0
     }
 
-    /** 删除前先判断归属与审核状态，不可删除时用顶部浮层说明原因。 */
+    /** 删除组件与桌面移除分开：仍有实例时先提示，无实例才进入确认框。 */
     function requestDeleteOwned(item) {
       if (busy.value) return
+      if (hasDesktopInstances(item)) {
+        error.value = '该组件已添加到桌面，请先从桌面移除'
+        return
+      }
       if (!deletableOwned(item)) {
         const status = publication(item).status
         error.value =
@@ -1155,12 +1149,18 @@ export default {
                 : '该组件已保存在云端，暂不支持删除'
         return
       }
+      error.value = ''
       deleteTarget.value = item
     }
 
     /** 删除组件本身：云端草稿先收到删除回执再清理本地；二次确认由确认框承担。 */
     async function removeOwned(item) {
       if (busy.value) return
+      // 确认框打开期间桌面可能变化，执行删除前再次检查，绝不代替用户移除桌面实例。
+      if (hasDesktopInstances(item)) {
+        error.value = '该组件已添加到桌面，请先从桌面移除'
+        return
+      }
       if (!deletableOwned(item)) {
         error.value = '已提交审核的组件不能删除'
         return
@@ -1172,8 +1172,6 @@ export default {
         if (item.draft) {
           await deleteScriptDraft(item.id)
           await deleteScriptResources(item.id).catch(() => undefined)
-          const entry = installedMap.value.get(item.id)
-          if (entry) removeInstances(entry.key)
           await loadDrafts()
           toast('已删除本机草稿「' + item.name + '」')
           return
@@ -1181,8 +1179,6 @@ export default {
         // 服务层区分 local-* 与旧云端草稿；桌面自建脚本没有服务端记录。
         if (!String(item.id || '').startsWith('script:')) await service('delete', { id: item.id })
         await deleteScriptResources(item.id).catch(() => undefined)
-        const entry = installedMap.value.get(item.id)
-        if (entry) removeInstances(entry.key)
         await Promise.all([loadCommunity(), loadMine()])
         toast('已删除「' + item.name + '」')
       } catch (reason) {
@@ -2340,7 +2336,8 @@ export default {
 
     // 编辑器禁止 Esc 关闭；商城、详情与我的组件允许 Esc 返回或关闭；最小化时不接管键盘。
     function keyboard(event) {
-      if (mode.value === 'icon' || !dialogIcon.visible || minimized.value) return
+      // 删除确认框独占 Escape 与 Tab，避免按取消键时连商城一起关闭。
+      if (mode.value === 'icon' || !dialogIcon.visible || minimized.value || deleteTarget.value) return
       if (event.key === 'Escape') {
         if (sortMenuOpen.value) {
           event.preventDefault()
@@ -3726,7 +3723,7 @@ export default {
             deleteTarget.value
               ? h(DesktopConfirm, {
                   title: '删除组件',
-                  message: '删除后无法恢复，确定删除「' + deleteTarget.value.name + '」？桌面实例与本地数据会一并清理。',
+                  message: '是否删除组件「' + deleteTarget.value.name + '」？删除后无法恢复。',
                   confirmText: '确认删除',
                   onCancel: () => {
                     deleteTarget.value = null

@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { createRenderer, nextTick, ssrContextKey } from 'vue'
+import { createRenderer, nextTick, reactive, ssrContextKey } from 'vue'
+import * as scriptDraftStore from '../src/script-draft-store'
 import DesktopAddDialog from '../src/desktop/DesktopAddDialog.vue'
 import { createOfficialWidgetEntry } from '../src/desktop/official-widgets'
 import { OFFICIAL_CLOUD_PLUGIN_IDS } from '../src/desktop/official-cloud-plugin-ids'
@@ -41,6 +42,7 @@ vi.mock('../src/desktop/DesktopConfirm.vue', async () => {
       render() {
         return h('div', { class: 'el-message-box' }, [
           h('p', null, (this as any).message),
+          h('button', { onClick: () => (this as any).$emit('cancel') }, '取消'),
           h('button', { onClick: () => (this as any).$emit('confirm') }, (this as any).confirmText),
         ])
       },
@@ -565,7 +567,7 @@ it('提交审核只请求 publish，草稿同步保存在本机', async () => {
   expect(view.errors).toEqual([])
 })
 
-it('我的组件卡片右键按所有权与审核状态给出操作，删除需二次确认', async () => {
+it('桌面自建组件点击删除只提示先从桌面移除，不修改桌面', async () => {
   const view = await mount(desktop())
   await vi.waitFor(() => expect(view.nodes().some((el) => String(el.props.class || '').includes('xtab-lib-card'))).toBe(true))
   const card = view.nodes().find((el) => el.tag === 'article' && String(el.props.class || '').includes('xtab-lib-card'))!
@@ -580,25 +582,15 @@ it('我的组件卡片右键按所有权与审核状态给出操作，删除需�
 
   view.button('删除').props.onClick({ stopPropagation() {} })
   await nextTick()
-  expect(view.nodes().some((el) => String(el.props.class || '').includes('el-message-box'))).toBe(true)
-  const confirm = view
-    .nodes()
-    .find((el) => el.tag === 'button' && (el.text + el.children.map((child) => child.text).join('')).includes('确认删除'))!
-  expect(confirm).toBeTruthy()
-  confirm.props.onClick()
-  // 桌面自建脚本没有云端记录，删除只移除桌面实例，不请求组件接口。
-  await vi.waitFor(() => {
-    const last = view.change.mock.calls.at(-1)?.[0] as { navConfig: { children: { id: string }[] }[] } | undefined
-    expect(last?.navConfig[0].children.some((entry) => entry.id === 'script')).toBe(false)
-  })
+  expect(view.nodes().some((el) => nodeText(el).includes('请先从桌面移除'))).toBe(true)
+  expect(view.nodes().some((el) => String(el.props.class || '').includes('el-message-box'))).toBe(false)
+  expect(view.change).not.toHaveBeenCalled()
   expect(view.service.mock.calls.some(([, params]) => params.action === 'delete')).toBe(false)
   expect(view.errors).toEqual([])
 })
 
-it.each([false, true])('旧云端未发布组件确认后才删除，失败时保留卡片与桌面实例（失败=%s）', async (fail) => {
+it.each([false, true])('未添加的云端组件确认后才删除且不修改桌面（失败=%s）', async (fail) => {
   const initial = desktop()
-  const entry = (initial.navConfig[0].children as Record<string, any>[])[1]!
-  entry.config.pluginId = 'legacy-draft'
   const owned = [
     {
       id: 'legacy-draft',
@@ -624,7 +616,8 @@ it.each([false, true])('旧云端未发布组件确认后才删除，失败时�
       owned.splice(0)
       return { id: params.id } as any
     }
-    return { list: params.action === 'mine' ? owned : [], plugins: [] }
+    // 模拟真实接口每次返回新的数组，避免直接修改旧响应绕过 Vue 响应式。
+    return { list: params.action === 'mine' ? [...owned] : [], plugins: [] }
   })
   const card = storeCard(view, '旧云端草稿')
   flattenNodes(card)
@@ -632,6 +625,17 @@ it.each([false, true])('旧云端未发布组件确认后才删除，失败时�
     .props.onClick({ stopPropagation() {} })
   await nextTick()
   expect(view.service.mock.calls.some(([, params]) => params.action === 'delete')).toBe(false)
+  const confirmation = view.nodes().find((el) => el.props.class === 'el-message-box')!
+  expect(nodeText(confirmation)).toContain('是否删除组件「旧云端草稿」')
+  expect(nodeText(confirmation)).not.toContain('桌面实例')
+  view.button('取消').props.onClick()
+  await nextTick()
+  expect(view.nodes().some((el) => el.props.class === 'el-message-box')).toBe(false)
+  expect(view.service.mock.calls.some(([, params]) => params.action === 'delete')).toBe(false)
+  flattenNodes(card)
+    .find((el) => el.tag === 'button' && nodeText(el) === '删除')!
+    .props.onClick({ stopPropagation() {} })
+  await nextTick()
   view.button('确认删除').props.onClick()
   await vi.waitFor(() => expect(view.service).toHaveBeenCalledWith('plugin', { action: 'delete', id: 'legacy-draft' }))
   if (fail) {
@@ -640,10 +644,59 @@ it.each([false, true])('旧云端未发布组件确认后才删除，失败时�
     expect(view.change).not.toHaveBeenCalled()
   } else {
     await vi.waitFor(() => expect(view.nodes().some((el) => el.text === '旧云端草稿')).toBe(false))
-    const changed = view.change.mock.calls.at(-1)?.[0] as Desktop
-    expect((changed.navConfig[0].children as Record<string, any>[]).some((item) => item.id === 'script')).toBe(false)
   }
+  expect(view.change).not.toHaveBeenCalled()
   expect(view.errors).toEqual([])
+})
+
+it.each(['cloud', 'draft-uid', 'draft-plugin'])('其他分组文件夹内的组件实例也阻止删除（%s）', async (kind) => {
+  const initial = desktop()
+  const instance = (initial.navConfig[0].children as Record<string, any>[]).pop()!
+  instance.config = { ...instance.config, ...(kind === 'draft-uid' ? { scriptUid: 'draft-one' } : { pluginId: 'cloud-one' }) }
+  initial.navConfig.push({
+    id: 'other',
+    name: '其他',
+    children: [{ id: 'folder', type: 'folder', name: '文件夹', children: [instance] }],
+  } as any)
+  const component = { id: 'cloud-one', name: '待删除组件', source, size: '2x2', status: 0, version: '1.0.0' }
+  if (kind !== 'cloud') {
+    vi.spyOn(scriptDraftStore, 'listScriptDrafts').mockResolvedValue([
+      { ...component, id: 'draft-one', pluginId: kind === 'draft-plugin' ? 'cloud-one' : '', openSource: true, updatedAt: 1 } as any,
+    ])
+  }
+  const view = await mount(initial, undefined, kind === 'cloud' ? [component] : [])
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.text === '待删除组件')).toBe(true))
+  const card = storeCard(view, '待删除组件')
+  card.props.onContextmenu({ clientX: 120, clientY: 80, preventDefault() {} })
+  await nextTick()
+  view
+    .nodes()
+    .find((el) => el.tag === 'li' && nodeText(el) === '删除')!
+    .props.onClick()
+  await nextTick()
+  expect(view.nodes().some((el) => nodeText(el).includes('请先从桌面移除'))).toBe(true)
+  expect(view.nodes().some((el) => el.props.class === 'el-message-box')).toBe(false)
+  expect(view.service.mock.calls.some(([, params]) => params.action === 'delete')).toBe(false)
+  expect(view.change).not.toHaveBeenCalled()
+})
+
+it('确认框打开后新增桌面实例，确认时重新检查并阻止删除', async () => {
+  const initial = reactive<any>(desktop()) as Desktop
+  const component = { id: 'cloud-one', name: '待删除组件', source, size: '2x2', status: 0, version: '1.0.0' }
+  const view = await mount(initial, undefined, [component])
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.text === '待删除组件')).toBe(true))
+  flattenNodes(storeCard(view, '待删除组件'))
+    .find((el) => el.tag === 'button' && nodeText(el) === '删除')!
+    .props.onClick({ stopPropagation() {} })
+  await nextTick()
+  const instance = (initial.navConfig[0].children as Record<string, any>[])[1]!
+  instance.config.pluginId = 'cloud-one'
+  await nextTick()
+  view.button('确认删除').props.onClick()
+  await nextTick()
+  expect(view.nodes().some((el) => nodeText(el).includes('请先从桌面移除'))).toBe(true)
+  expect(view.service.mock.calls.some(([, params]) => params.action === 'delete')).toBe(false)
+  expect(view.change).not.toHaveBeenCalled()
 })
 
 it('已提交审核的组件不展示删除入口，快捷删除只提示原因不弹确认框', async () => {
