@@ -324,3 +324,17 @@ interface Desktop {
 现有收藏接口增加 `source:"picsum"`。收藏仍需登录，由服务端保存图片；图片源仅接受 Picsum 固定 ID 路径，最多一次跳转到 `fastly.picsum.photos` 的固定图片路径。需要后端部署此版本后才能使用新来源的云收藏和代理回退。
 
 来源文档：https://picsum.photos/ 。Wallhaven 分类分页继续沿用现有接口；随机单图服务不纳入图库。
+
+
+### 组件富文本说明（2026-12-16）
+
+`POST /xtab/plugin/save`、`POST /xtab/plugin/publish` 新增可选 `introduction:string`，内容为 JSON 数组字符串。作者详情与我的组件返回该字段；公开详情返回已审核的说明，公开列表不附带大体积图文。旧客户端不传时保留已有说明；传 `[]` 清空。
+
+- 文字段：`{type:"text",text:string,format?:"paragraph"|"heading"|"bullet"|"ordered",runs?:[{text:string,bold?:boolean,italic?:boolean,underline?:boolean}]}`；runs 拼接必须等于 text，每段最多 1000 个片段。
+- 图片段：`{type:"image",src:"assets/introduction-<hash>.png",caption:string}`；接受 assets/ 下 png/jpeg/webp 相对路径，拒绝越界路径、外链、SVG、HTML 或事件属性。兼容历史 `data:image/(png|jpeg|webp);base64,...`，编辑保存时迁移为 assets 文件。
+- 限额：最多 40 段、20000 字、8 张图、每张编码 512 KiB、图注 500 字、整个 JSON 字符串 2 MiB。图片先在本机压缩，保存说明不发云端请求，提交审核才与组件一起上传。
+- 审核中/驳回不会覆盖已发布图文及资源包；撤回恢复已发布版本，审核通过后图文和资源一起生效。新增实体字段由后端自动补列，客户端与服务端须一起更新。
+
+- 保存说明仅写本机资源仓库。导出或送审时 ZIP 包含 `main.js`、`readme.html`、`introduction.json`、`assets/`；HTML 使用相对图片路径，结构数据用于无损恢复富文本。已有包内资源与新增截图合并，不因编辑说明覆盖原图标/音频。
+- `GET /xtab/plugin/package/own?id=<pluginId>`：必须登录且为组件作者，返回当前（含待审）ZIP，响应 no-store；跨设备重打包时据此补齐原包。访客仍走公开 runtime 包，不可读未审核图片。
+- 上传与审核通过前校验说明引用的图片确实在包中；缺图拒绝上传或上架。更新说明后上传失败，保留云端 ID、原包元数据和本机草稿，可对同一组件重试。

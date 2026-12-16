@@ -143,9 +143,17 @@ async function parsedPackage(key, record) {
 /** 把源码中的静态资源路径替换为本机 data 地址；没有缓存时原样返回。 */
 export async function resolvePluginSource(key, source) {
   const provided = await providedFiles(key)
-  if (provided) return { ...inlinePluginAssets(provided, source), entry: 'main.js' }
-  const record = await readPluginPackageRecord(key)
+  // 说明截图也在本机 assets：逐文件合并，不能因新增一张图而遮蔽原包的其它资源。
+  const record = await readPluginPackageRecord(key).catch((error) => {
+    if (provided) return null
+    throw error
+  })
   const parsed = await parsedPackage(key, record)
+  if (provided) {
+    const files = new Map(parsed?.files || [])
+    for (const [path, bytes] of provided) files.set(path, bytes)
+    return { ...inlinePluginAssets(files, source), entry: parsed?.entry || record?.entry || 'main.js' }
+  }
   if (!parsed) return { code: source, inlined: 0, skipped: 0, entry: record?.entry || 'main.js' }
   const result = inlinePluginAssets(parsed.files, source)
   return { ...result, entry: parsed.entry || record?.entry || 'main.js' }

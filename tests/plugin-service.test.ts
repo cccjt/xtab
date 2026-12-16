@@ -26,6 +26,20 @@ const draft = {
 }
 const row = { ...draft, id: 'p1', author: '我', version: '1.0.0', installs: 0, rating: 0, updatedAt: '', published: false }
 
+it('图文说明随本机草稿保存并随审核请求上传和回读', async () => {
+  const introduction = JSON.stringify([
+    { type: 'text', text: '详细使用说明' },
+    { type: 'image', src: 'data:image/png;base64,iVBORw0KGgo=', caption: '截图' },
+  ])
+  const local = (await pluginService({ params: { action: 'save', ...draft, introduction } })) as any
+  expect(local.plugin.introduction).toBe(introduction)
+  state.set('session', { token: 'token', profile: {} })
+  vi.mocked(api).mockResolvedValue({ ...row, introduction, status: 2 })
+  const published = (await pluginService({ params: { action: 'publish', ...draft, introduction, id: local.plugin.id } })) as any
+  expect(vi.mocked(api).mock.calls[0]?.[2]).toMatchObject({ introduction })
+  expect(published.plugin.introduction).toBe(introduction)
+})
+
 it('作者未发布的插件详情从我的插件读取，避免公开详情必然返回 404', async () => {
   state.set('session', { token: 'draft-detail-owner', profile: {} })
   vi.mocked(api).mockImplementation(async (path) => {
