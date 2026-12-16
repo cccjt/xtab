@@ -17,7 +17,7 @@ const previewTime = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', mi
   <section data-xtab-theme class="xtab-account-section xtab-theme-settings">
     <h3 data-xtab-theme>外观</h3>
     <div data-xtab-theme class="setting-panel xtab-settings-panel">
-      <div data-xtab-theme class="xtab-settings-block is-stacked">
+      <div data-xtab-theme class="xtab-settings-block">
         <span data-xtab-theme class="xtab-settings-block-icon" aria-hidden="true"><SunMoon :size="20" /></span>
         <div data-xtab-theme class="xtab-settings-block-text">
           <p data-xtab-theme class="xtab-settings-block-title">外观模式</p>
@@ -78,12 +78,12 @@ const previewTime = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', mi
 </template>
 
 <style>
-/* 外观预览卡片在 AI 风格设置行内横向排列。 */
+/* 外观预览卡片与侧边栏位置保持一致的左右结构：说明在左、预览选项固定在右侧。 */
 .own-desktop .xtab-settings-modal .theme-mode-list {
   display: flex;
   gap: 12px;
-  width: 100%;
-  max-width: 420px;
+  width: 300px;
+  max-width: 100%;
   margin: 0;
   padding: 0;
   list-style: none;
