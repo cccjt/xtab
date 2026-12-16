@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { createDesktop } from '../src/native-model'
+import { createDesktop, type Json } from '../src/native-model'
 import { findEntry } from '../src/desktop/model'
 import { resizeDesktopEntry } from '../src/desktop/resize-model'
 import { applyDrag } from '../src/desktop/drag-model'
@@ -63,6 +63,63 @@ it('自由布局按像素保存，反复切换布局和序列化后两套位置�
   const restored = groupEntries(JSON.parse(JSON.stringify(desktop)), 'a')[0]
   expect(restored.freePosition).toEqual({ x: 137, y: 83 })
   expect(restored.gridPosition).toBe(initial.gridPosition)
+})
+
+it('首次切换自由布局继承固定布局的居中排列和换行位置', () => {
+  const desktop = fixture()
+  desktop.baseConfig.icon = { autoSort: true, width: 500, iconSize: 60, iconY: 30, iconX: 20 }
+  desktop.baseConfig.sidebar = { width: 50 }
+  const children = desktop.navConfig[0].children as Json[]
+  children.splice(1, 0, { id: 'middle', name: '第二个图标', type: 'text', size: '1x1' })
+  const fixed = gridMetrics(desktop, 1000)
+  const free = freeGridMetrics(desktop, 1000)
+  // 固定四列在自由网格间距下宽 340，画布宽 900；组件换到第二行。
+  const cells = canvasPlacements(desktop, 'a', fixed, fixed, 280, undefined, true)
+  setCanvasMode(desktop, false, free, new Map([['a', cells]]), fixed)
+  expect(groupEntries(desktop, 'a').map((entry) => entry.freePosition)).toEqual([
+    { x: 280, y: 0 },
+    { x: 373, y: 0 },
+    { x: 280, y: 80 },
+  ])
+})
+
+it('首次切换时为多列组件保留目标间距，右侧图标不会被变宽的组件覆盖', () => {
+  const desktop = fixture()
+  desktop.baseConfig.icon = { autoSort: true, width: 700, iconSize: 60, iconY: 30 }
+  desktop.baseConfig.sidebar = { width: 50 }
+  findEntry(desktop, 'one')!.node.size = '1x4'
+  findEntry(desktop, 'two')!.node.size = '1x1'
+  const fixed = gridMetrics(desktop, 780)
+  const free = freeGridMetrics(desktop, 780)
+  const cells = canvasPlacements(desktop, 'a', fixed, fixed, 0, undefined, true)
+  setCanvasMode(desktop, false, free, new Map([['a', cells]]), fixed)
+  const [component, icon] = groupEntries(desktop, 'a')
+  expect(component.freePosition).toEqual({ x: 0, y: 0 })
+  expect(icon.freePosition).toEqual({ x: 413, y: 0 })
+  expect(icon.freePosition!.x).toBeGreaterThanOrEqual(component.freePosition!.x + 370)
+})
+
+it('固定布局编辑不提前初始化自由位置，首次切换使用最新排布', () => {
+  const desktop = fixture()
+  const grid = gridMetrics(desktop, 1920)
+  const seed = new Map([['a', canvasPlacements(desktop, 'a', grid, grid, 0, undefined, true)]])
+  setCanvasMode(desktop, true, grid, seed)
+  expect(groupEntries(desktop, 'a').every((entry) => !entry.freePosition && !entry.gridPosition)).toBe(true)
+  findEntry(desktop, 'one')!.node.pos = `${grid.columns}:1,3`
+  seed.set('a', canvasPlacements(desktop, 'a', grid, grid, 0, undefined, true))
+  setCanvasMode(desktop, false, grid, seed, grid)
+  expect(groupEntries(desktop, 'a')[0].freePosition?.y).toBe(grid.cell * 2 + grid.rowGap * 2)
+})
+
+it('各分组只补齐缺失自由位置，已有零坐标也不会被覆盖', () => {
+  const desktop = fixture()
+  desktop.navConfig.push({ id: 'b', name: '页面二', children: [{ id: 'three', type: 'text', size: '1x1' }] })
+  findEntry(desktop, 'one')!.node.freePosition = { x: 0, y: 0 }
+  const grid = gridMetrics(desktop, 1920)
+  const seed = new Map(['a', 'b'].map((id) => [id, canvasPlacements(desktop, id, grid, grid, 0, undefined, true)]))
+  setCanvasMode(desktop, false, grid, seed, grid)
+  expect(groupEntries(desktop, 'a')[0].freePosition).toEqual({ x: 0, y: 0 })
+  expect(groupEntries(desktop, 'b')[0].freePosition).toEqual({ x: 0, y: 0 })
 })
 
 it('像素拖动限制在画布范围，找不到条目时不写入坐标', () => {

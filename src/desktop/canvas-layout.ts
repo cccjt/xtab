@@ -51,16 +51,34 @@ export function canvasPoint(cell: GridPlacement, grid: GridMetrics): CanvasPoint
 }
 
 /** 只初始化缺失的位置，切换布局不重排、不覆盖另一种模式已经保存的位置。 */
-export function setCanvasMode(desktop: Desktop, fixed: boolean, grid: GridMetrics, placements: Map<string, GridPlacement[]>): void {
+export function setCanvasMode(
+  desktop: Desktop,
+  fixed: boolean,
+  grid: GridMetrics,
+  placements: Map<string, GridPlacement[]>,
+  sourceGrid: GridMetrics = grid,
+): void {
+  const icon = (desktop.baseConfig.icon ||= {}) as Record<string, Json>
+  icon.autoSort = fixed
+  // 固定布局编辑不预存自由坐标，首次切换才能继承当时最新的排列。
+  if (fixed) return
+  // 沿用固定布局列数居中；宽度按目标间距计算，与多列组件的实际宽度一致。
+  const sourceWidth = sourceGrid.columns * grid.cell + (sourceGrid.columns - 1) * grid.gap
+  const offsetX = Math.max(0, (grid.width - sourceWidth) / 2)
   for (const cells of placements.values())
     for (const cell of cells) {
       const node = findEntry(desktop, cell.entry.id)?.node
       if (!node) continue
-      node.gridPosition ||= `${grid.columns}:${cell.x},${cell.y}`
-      node.freePosition ||= canvasPoint(cell, grid) as unknown as Json
+      // 保持来源行列位置，按自由布局间距预留组件空间，避免相邻图标被覆盖。
+      const point = {
+        x: Math.round(offsetX + (cell.x - 1) * (grid.cell + grid.gap)),
+        y: Math.round((cell.y - 1) * (grid.cell + grid.rowGap)),
+      }
+      const x = Math.max(1, Math.round(point.x / (grid.cell + grid.gap)) + 1)
+      const y = Math.max(1, Math.round(point.y / (grid.cell + grid.rowGap)) + 1)
+      node.gridPosition ||= `${grid.columns}:${x},${y}`
+      node.freePosition ||= point as unknown as Json
     }
-  const icon = (desktop.baseConfig.icon ||= {}) as Record<string, Json>
-  icon.autoSort = fixed
 }
 
 /** 逐像素移动并限制在画布内；文件夹内条目由自身交互处理。 */
