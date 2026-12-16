@@ -8,7 +8,8 @@
  let viewportStyle;
  function applyLayout(){const node=document.getElementById('root');if(!node?.style)return;const stable=layout.stableViewport&&view==='card',bounds=(stable||layout.floating)&&view==='card'?layout.cardBounds:null;if(!viewportStyle){viewportStyle=document.createElement('style');document.head.append(viewportStyle);}viewportStyle.textContent=stable?'html,body{overflow:hidden!important}':'';Object.assign(node.style,bounds?{position:'absolute',left:bounds.x+'px',top:bounds.y+'px',width:bounds.width+'px',height:bounds.height+'px',borderRadius:(layout.cardRadius||0)+'px'}:{position:'',left:'',top:'',width:'100%',height:'100%',borderRadius:''});}
  const requests=new Map(),disposers=new Set(),viewListeners=new Set(),routeListeners=new Set(),storageListeners={local:new Set(),cloud:new Set()},polls=new Map(),loads=new Map(),libraries=new Map();
- const detailCloseListeners=new Set();let detailCloseTask=null;
+ const detailCloseListeners=new Set(),detailClosedListeners=new Set();let detailCloseTask=null;
+ const mediaPlayers=new Map(),MEDIA_EVENTS=new Set(['loadedmetadata','play','playing','pause','ended','waiting','canplay','volumechange','error']);
  // 关闭前仍可调用存储 RPC；保存失败只拒绝关闭，不把整个脚本标记为运行失败。
  async function beforeDetailClose(token){
   if(typeof token!=='string'||view!=='detail')return;
@@ -62,6 +63,55 @@
    if(Array.isArray(item))for(let i=0;i<item.length;i++)if(!Object.hasOwn(item,i))throw Error('JSON 数组不能包含空项');active.delete(item);
   }check(value);return JSON.parse(JSON.stringify(value));
  }
+ // 宿主代理媒体：沙箱只提交地址与矩形，真实 video 元素在非沙箱宿主页面创建。
+ function mediaUrl(value){
+  const text=typeof value==='string'?value.trim():'';
+  if(!text||text.length>2048)throw Error('媒体地址无效');
+  let url;try{url=new URL(text)}catch{throw Error('媒体地址无效');}
+  if(url.protocol!=='http:'&&url.protocol!=='https:')throw Error('媒体地址只支持 HTTP/HTTPS');
+  return url.href;
+ }
+ function mediaRect(value){
+  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('媒体位置无效');
+  const rect={};for(const key of ['x','y','width','height']){const number=value[key];if(typeof number!=='number'||!Number.isFinite(number))throw Error('媒体位置无效');rect[key]=number;}
+  if(rect.width<=0||rect.height<=0||rect.width>20000||rect.height>20000)throw Error('媒体尺寸无效');
+  return rect;
+ }
+ function mediaPatch(options={}){
+  if(!options||typeof options!=='object'||Array.isArray(options))throw Error('媒体参数无效');
+  const patch={};
+  if(options.type!==undefined){if(!['auto','hls','video'].includes(options.type))throw Error('媒体类型无效');patch.type=options.type;}
+  for(const key of ['controls','autoplay','muted','loop'])if(options[key]!==undefined){if(typeof options[key]!=='boolean')throw Error('媒体参数无效');patch[key]=options[key];}
+  if(options.volume!==undefined){if(typeof options.volume!=='number'||!Number.isFinite(options.volume)||options.volume<0||options.volume>1)throw Error('音量必须在 0 到 1 之间');patch.volume=options.volume;}
+  if(options.title!==undefined){if(typeof options.title!=='string'||options.title.length>120||/[\u0000-\u001f\u007f]/.test(options.title))throw Error('媒体标题无效');patch.title=options.title.trim();}
+  if(options.radius!==undefined){if(typeof options.radius!=='number'||!Number.isFinite(options.radius)||options.radius<0||options.radius>64)throw Error('媒体圆角无效');patch.radius=options.radius;}
+  return patch;
+ }
+ async function createMedia(options={}){
+  if(disposed)throw abort();
+  if(mediaPlayers.size>=4)throw Error('同时播放的媒体最多 4 个');
+  if(!options||typeof options!=='object'||Array.isArray(options))throw Error('媒体参数无效');
+  const patch=mediaPatch(options);
+  const created=await request('media',{action:'create',url:mediaUrl(options.url),rect:mediaRect(options.rect),...patch});
+  if(disposed)throw abort();
+  const mediaId=created?.id;if(typeof mediaId!=='string')throw Error('媒体创建失败');
+  const entry={listeners:new Map()};mediaPlayers.set(mediaId,entry);
+  const call=(action,extra={})=>{if(disposed||!mediaPlayers.has(mediaId))return Promise.reject(abort());return request('media',{action,mediaId,...extra});};
+  return Object.freeze({
+   setRect(value){return call('rect',{rect:mediaRect(value)}).then(()=>undefined);},
+   setVisible(value){if(typeof value!=='boolean')throw Error('显示参数无效');return call('visible',{visible:value}).then(()=>undefined);},
+   setInteractive(value){if(typeof value!=='boolean')throw Error('交互参数无效');return call('interactive',{interactive:value}).then(()=>undefined);},
+   play(){return call('play').then(()=>undefined);},
+   pause(){return call('pause').then(()=>undefined);},
+   seek(seconds){if(typeof seconds!=='number'||!Number.isFinite(seconds)||seconds<0)throw Error('播放位置无效');return call('seek',{seconds}).then(()=>undefined);},
+   setMuted(value){if(typeof value!=='boolean')throw Error('静音参数无效');return call('muted',{muted:value}).then(()=>undefined);},
+   setVolume(value){if(typeof value!=='number'||!Number.isFinite(value)||value<0||value>1)throw Error('音量必须在 0 到 1 之间');return call('volume',{volume:value}).then(()=>undefined);},
+   load(url,opts={}){return call('load',{url:mediaUrl(url),...mediaPatch(opts)}).then(()=>undefined);},
+   state(){return call('state');},
+   on(event,callback){if(!MEDIA_EVENTS.has(event))throw Error('不支持的媒体事件');if(typeof callback!=='function')throw Error('监听必须是函数');let set=entry.listeners.get(event);if(!set){set=new Set();entry.listeners.set(event,set);}set.add(callback);return ()=>{set.delete(callback);};},
+   close(){if(!mediaPlayers.has(mediaId))return Promise.resolve();const current=mediaPlayers.get(mediaId);mediaPlayers.delete(mediaId);current.listeners.clear();return request('media',{action:'close',mediaId}).catch(()=>{}).then(()=>undefined);},
+  });
+ }
  function request(service,params,signal){
   if(disposed||signal?.aborted)return Promise.reject(abort());
   return new Promise((resolve,reject)=>{
@@ -96,6 +146,16 @@
    text:async()=>new TextDecoder().decode(bytes),json:async()=>JSON.parse(new TextDecoder().decode(bytes)),
    arrayBuffer:async()=>bytes.slice().buffer,blob:async()=>new Blob([bytes],{type:headers['content-type']||''}),
    base64:async()=>{let result='';for(let i=0;i<bytes.length;i+=8192)result+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(result);}});
+ }
+ // 宿主在后台临时页面等待脚本声明的节点后只读提取结构化数据，脚本不能直接读取整页 DOM 或扩展 API。
+ async function gmRenderPage(url,options={}){
+  if(disposed)throw abort();
+  if(!options||typeof options!=='object'||Array.isArray(options))throw Error('页面渲染选项无效');
+  const signal=options.signal;
+  if(signal!==undefined&&(typeof signal!=='object'||typeof signal.addEventListener!=='function'))throw Error('取消信号无效');
+  const plain={};for(const key of Object.keys(options)){if(key==='signal')continue;if(!['mode','waitFor','timeout','delay','extract'].includes(key))throw Error('页面渲染选项不支持：'+key);plain[key]=options[key];}
+  const href=new URL(String(url)).href;if(!/^https?:/.test(href))throw Error('只支持 HTTP/HTTPS 地址');
+  return request('render',{url:href,options:clone(plain)},signal);
  }
  function storage(kind){
   const keyCheck=key=>{if(typeof key!=='string')throw Error('存储键必须是字符串');};
@@ -136,7 +196,7 @@
   const reportCleanup=error=>send('error',String(error?.message||error));
   for(const callback of disposers)try{Promise.resolve(callback()).catch(reportCleanup);}catch(error){reportCleanup(error);}disposers.clear();
   for(const task of requests.values()){task.cleanup();task.reject(abort());}requests.clear();
-  detailCloseListeners.clear();viewListeners.clear();layoutListeners.clear();routeListeners.clear();storageListeners.local.clear();storageListeners.cloud.clear();menuHandlers.clear();menuEntries.clear();send('disposed');
+  detailCloseListeners.clear();detailClosedListeners.clear();viewListeners.clear();layoutListeners.clear();routeListeners.clear();storageListeners.local.clear();storageListeners.cloud.clear();menuHandlers.clear();menuEntries.clear();mediaPlayers.clear();send('disposed');
  }
  window.addEventListener('error',event=>report(event.error||event.message));
  window.addEventListener('unhandledrejection',event=>report(event.reason));
@@ -161,6 +221,8 @@
    if(message.type==='xtab-script:dispose'){dispose();return;}
    if(disposed)return;
    if(message.type==='xtab-script:beforeDetailClose'){await beforeDetailClose(message.token);return;}
+   // 详情关闭后把回传数据交给卡片注册的监听；只传内存数据，不写入存储。
+   if(message.type==='xtab-script:detailClose'){for(const callback of detailClosedListeners)invoke(callback,clone(message.data??null));return;}
    if(message.type==='xtab-script:serviceResult'){const task=requests.get(message.id);if(task){requests.delete(message.id);task.cleanup();message.error?task.reject(named(message.errorName||'Error',message.error)):task.resolve(message.value);}return;}
    if(message.type==='xtab-script:layout'){const next=readLayout(message.layout);if(JSON.stringify(next)!==JSON.stringify(layout)){layout=next;applyLayout();for(const callback of layoutListeners)invoke(callback,{...layout});}return;}
    if(message.type==='xtab-script:view'){if(view===message.view)return;if(message.view==='detail')previousFocus=document.activeElement;view=message.view;applyLayout();for(const callback of viewListeners)invoke(callback,view);if(view==='card')queueMicrotask(()=>previousFocus?.isConnected&&previousFocus.focus());return;}
@@ -169,6 +231,7 @@
    if(message.type==='xtab-script:route'){const next=pageRoute(message.route);if(route===next)return;route=next;for(const callback of routeListeners)invoke(callback,route);return;}
    if(message.type==='xtab-script:storageChange'){for(const callback of storageListeners[message.kind]||[])invoke(callback,clone(message.event));return;}
    if(message.type==='xtab-script:menuClick'){const callback=menuHandlers.get(String(message.id));if(callback)invoke(callback);return;}
+   if(message.type==='xtab-script:mediaEvent'){const media=mediaPlayers.get(String(message.mediaId||''));if(media){const set=media.listeners.get(message.event);if(set)for(const callback of set)invoke(callback,message.data);}return;}
    const entry=[...polls.values()].find(item=>item.taskId===message.taskId);
    if(message.type==='xtab-script:pollAbort'){loads.get(message.callId)?.controller.abort();loads.delete(message.callId);return;}
    if(!entry||entry.stopped)return;
@@ -186,7 +249,7 @@
    const metadata=message.metadata||{};layout=readLayout(message.layout);applyLayout();
    if(metadata.vue)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='./vue.global.prod.js';script.onload=resolve;script.onerror=()=>reject(Error('内置 Vue 加载失败'));document.head.append(script);});
    if(disposed)return;
-   const info=Object.freeze({name:metadata.name,description:metadata.description,preview:!!message.preview,get size(){return layout.size;},get theme(){return layout.theme;},get viewport(){return layout.viewport;},get cardBounds(){return layout.cardBounds;},get cardRadius(){return layout.cardRadius;},get view(){return view;},get route(){return route;},data:clone(message.initialData||{})});
+   const info=Object.freeze({name:metadata.name,description:metadata.description,preview:!!message.preview,get size(){return layout.size;},get theme(){return layout.theme;},get viewport(){return layout.viewport;},get cardBounds(){return layout.cardBounds;},get cardRadius(){return layout.cardRadius;},get view(){return view;},get route(){return route;},data:clone(message.initialData||{}),detailData:clone(message.detailData??null)});
    // 卡片外层样式句柄：沙箱没有同源权限，只提交视觉修改，由宿主作用于卡片外壳。
    const cardState={styles:new Map(),classes:new Set(),attributes:new Map()};
    // 与宿主共用同一份禁止列表：布局、层级和交互属性会覆盖桌面操作，必须拒绝。
@@ -249,14 +312,29 @@
     removeAttribute(name){const key=cardAttributeName(name);cardState.attributes.delete(key);cardSend('attribute-remove',{name:key});},
     getAttribute(name){return cardState.attributes.get(cardAttributeName(name))??null;},
    });
-   const api={root:document.getElementById('root'),GM_info:info,GM_addStyle(css){const node=document.createElement('style');node.textContent=String(css);document.head.append(node);return node;},GM_storage:storage('local'),GM_cloudStorage:storage('cloud'),GM_fetch:gmFetch,GM_loadLibrary:loadLibrary,GM_poll:poll,
+   const api={root:document.getElementById('root'),GM_info:info,GM_addStyle(css){const node=document.createElement('style');node.textContent=String(css);document.head.append(node);return node;},GM_storage:storage('local'),GM_cloudStorage:storage('cloud'),GM_fetch:gmFetch,GM_loadLibrary:loadLibrary,GM_poll:poll,GM_createMedia:createMedia,GM_renderPage:gmRenderPage,
     // 插件包资源统一按相对路径读取，返回 data 地址、文本或 base64；离线时由宿主本机缓存响应。
     GM_readFile(path,options={}){const mode=['text','base64','dataurl'].includes(options?.mode)?options.mode:'dataurl';return request('file',{path:String(path),mode});},
     // 最多声明 32 个有限矩形，宿主负责裁切命中范围；预览不提升桌面浮层。
     GM_setSurfaces(value){if(!Array.isArray(value)||value.length>32||value.some(rect=>!rect||!['x','y','width','height'].every(key=>Number.isFinite(rect[key]))||rect.width<=0||rect.height<=0))throw Error('浮动区域无效');if(!disposed)send('surfaces',value.map(({x,y,width,height})=>({x,y,width,height})));},
     // 卡片视觉层句柄：桌面卡片与编辑器预览都可用，独立页没有卡片。
     GM_getCard(){if(disposed)throw abort();if(view==='page')throw Error('独立页没有桌面卡片');return cardHandle;},
-    GM_openDetail:(options={})=>request('detail',{view:'detail',options:clone(options)}).then(()=>undefined),GM_closeDetail:()=>request('detail',{view:'card'}).then(()=>undefined),GM_setDetailFullscreen:value=>request('detail',{fullscreen:value===true}).then(()=>undefined),GM_user:()=>request('user'),GM_openAccount:()=>request('account'),
+    // 打开详情：第二个参数 data 作为 GM_info.detailData 交给详情沙箱；兼容写在 options.data。
+    GM_openDetail(options={},data){
+     if(options&&typeof options==='object'&&!Array.isArray(options)&&Object.hasOwn(options,'data')){if(data===undefined)data=options.data;const {data:_data,...rest}=options;options=rest;}
+     const payload={view:'detail',options:clone(options)};
+     if(data!==undefined)payload.data=clone(data);
+     return request('detail',payload).then(()=>undefined);
+    },
+    // 关闭详情并把 data 交给卡片注册的 GM_onDetailClose 回调。
+    GM_closeDetail(data){
+     const payload={view:'card'};
+     if(data!==undefined)payload.data=clone(data);
+     return request('detail',payload).then(()=>undefined);
+    },
+    // 详情内设置关闭时回传给卡片的数据，Esc、点击遮罩和宿主关闭按钮也会带上。
+    GM_setDetailData(data){if(view!=='detail')throw Error('仅详情视图可设置返回数据');return request('detail',{action:'data',data:clone(data)}).then(()=>undefined);},
+    GM_setDetailFullscreen:value=>request('detail',{fullscreen:value===true}).then(()=>undefined),GM_user:()=>request('user'),GM_openAccount:()=>request('account'),
     // 局部更新通过宿主校验，沙箱不直接操作外层弹窗。
     GM_setDetailOptions:options=>request('detail',{action:'update',options:clone(options)}).then(()=>undefined),
     // 卡片里调用会打开独立标签页；独立页里调用会保留当前标签页切换路由。
@@ -267,6 +345,8 @@
     GM_onLayoutChange(callback){if(typeof callback!=='function')throw Error('监听必须是函数');if(disposed)throw abort();layoutListeners.add(callback);return ()=>layoutListeners.delete(callback);},
     GM_onDispose(callback){if(typeof callback!=='function')throw Error('清理回调必须是函数');if(disposed)throw abort();disposers.add(callback);return ()=>disposers.delete(callback);},
     GM_onBeforeDetailClose(callback){if(typeof callback!=='function')throw Error('关闭前回调必须是函数');if(disposed)throw abort();if(view!=='detail')throw Error('仅详情视图可注册关闭前回调');detailCloseListeners.add(callback);send('detailCloseGuard',{enabled:true});return ()=>{if(detailCloseListeners.delete(callback)&&!disposed)send('detailCloseGuard',{enabled:detailCloseListeners.size>0});};},
+    // 卡片监听详情关闭并接收 GM_closeDetail / GM_setDetailData 回传的数据。
+    GM_onDetailClose(callback){if(typeof callback!=='function')throw Error('详情关闭回调必须是函数');if(disposed)throw abort();if(view!=='card')throw Error('仅卡片视图可注册详情关闭回调');detailClosedListeners.add(callback);return ()=>detailClosedListeners.delete(callback);},
     // 打开网页：可选 options.newTab=false 在当前标签页打开，默认仍开新标签页。
     GM_openURL(url,options){if(Date.now()>gestureUntil)throw Error('请在点击或键盘事件中打开网页');const href=new URL(url);if(!['http:','https:'].includes(href.protocol))throw Error('只支持 HTTP/HTTPS');gestureUntil=0;const newTab=!(options&&typeof options==='object'&&options.newTab===false);send('open',{url:href.href,newTab});},
    };

@@ -6,6 +6,7 @@
 // @category 资讯
 // @size 3x3
 // ==/UserScript==
+/* global GM_addStyle, GM_poll, GM_fetch, GM_onDispose, root */
 
 const INDICES = [
   { code: 'sh000001', name: '上证指数', symbol: '000001.SH' },

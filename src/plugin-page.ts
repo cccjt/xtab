@@ -2,11 +2,13 @@ import './tokens.css'
 import './plugin-page.css'
 import { isExtension, request, requestWidget } from './bridge'
 import { scriptNetwork } from './script-network'
+import { renderScriptPage, disposeScriptPageRenders } from './script-render-client'
 import { scriptScheduleStore } from './script-schedule-store'
 import { fetchPluginRuntime, readCachedPluginRuntime } from './plugin-package-service'
 import { comparePluginVersions, sourceScriptVersion } from './cloud-plugin-updates'
 import { avatarImageUrl } from './avatar-url'
 import { createScriptHost, type ScriptHost } from '../native/script-host.js'
+import { createScriptMedia, type ScriptMediaController } from '../native/script-media.js'
 import { readPluginFile, resolvePluginSource } from '../native/plugin-package-store.js'
 import { scriptMessage, scriptMetadata, scriptPageCapable, websiteUrl } from '../native/script-model.js'
 import { pageHash, parsePageUrl, validScriptRoute } from '../native/script-share.js'
@@ -41,6 +43,7 @@ const EXTENSION_INSTALL_URL = 'https://xtab.ycwlsoft.com/site/'
 
 let host: ScriptHost | undefined
 let frame: HTMLIFrameElement | undefined
+let media: ScriptMediaController | undefined
 let currentRoute = ''
 let packageKey = ''
 let packageExpected = false
@@ -313,6 +316,17 @@ async function initialize(event: Event) {
     }
   }
   const component = instanceId || uid
+  try {
+    media?.destroy()
+  } catch {
+    /* 旧媒体层已清理 */
+  }
+  media = createScriptMedia({
+    getFrame: () => frame,
+    notify: (mediaId, event, data) =>
+      frame?.contentWindow?.postMessage({ run, type: 'xtab-script:mediaEvent', mediaId, event, data }, '*'),
+  })
+  const currentMedia = media
   host = createScriptHost({
     component: /^[A-Za-z0-9_-]{1,64}$/.test(component) ? component : 'tmp-' + uid,
     runId: run,
@@ -322,6 +336,7 @@ async function initialize(event: Event) {
     readFile: (params) => readPluginFile(packageKey, String(params?.path || ''), params?.mode),
     send: (value) => target.postMessage({ run, ...value }, '*'),
     onDetail: () => undefined,
+    onMedia: (params) => currentMedia.handle(params),
     onPage: routeAction,
     onRoute: routeAction,
     user: () =>
@@ -413,6 +428,7 @@ function receive(event: MessageEvent) {
   async (service, params = {}) => {
     if (service === 'scriptStorage') return requestWidget({ type: 'widgetService', key: stateKey, service, params })
     if (service === 'scriptFetch') return scriptNetwork(params)
+    if (service === 'scriptRender') return renderScriptPage(params)
     if (service === 'scriptSchedule') return scriptScheduleStore(params)
     // 独立页同样可以按需下载并解密插件运行包，离线读取仍交给本机缓存。
     if (service === 'pluginPackage') {
@@ -429,6 +445,15 @@ function receive(event: MessageEvent) {
 window.addEventListener('message', receive)
 window.addEventListener('hashchange', syncRoute)
 window.addEventListener('popstate', syncRoute)
-window.addEventListener('pagehide', () => host?.stop())
+window.addEventListener('pagehide', () => {
+  disposeScriptPageRenders()
+  try {
+    media?.destroy()
+  } catch {
+    /* 页面关闭时忽略清理异常 */
+  }
+  media = undefined
+  host?.stop()
+})
 
 void main()

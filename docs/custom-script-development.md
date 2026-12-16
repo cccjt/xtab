@@ -63,11 +63,13 @@
 | 对象或方法 | 说明 |
 | --- | --- |
 | `root` | 当前组件的根容器，宽高由宿主随用户设置实时更新；卡片、详情与独立页都在其中渲染 |
-| `GM_info` | 只读运行信息：`name`、`description`、`preview`、`view`、`route`、`data`、`size`、`theme`；桌面布局就绪时还提供 `viewport`、`cardBounds`、`cardRadius` |
+| `GM_info` | 只读运行信息：`name`、`description`、`preview`、`view`、`route`、`data`、`detailData`、`size`、`theme`；桌面布局就绪时还提供 `viewport`、`cardBounds`、`cardRadius` |
 | `GM_addStyle(css)` | 添加 CSS，返回可自行删除的 `<style>` 元素 |
-| `GM_openDetail(options?)` | 打开详情，返回 `Promise<void>`；支持 `fullscreen:true` 铺满标签页，`width`/`height` 为百分比字符串或像素数（240–1920 / 160–1440），`resizable:true` 允许拖拽调整，`radius`（0–40），`header:false` 隐藏默认标题栏，`frame:true` 使用旧版边框、投影与遮罩 |
+| `GM_openDetail(options?, data?)` | 打开详情，返回 `Promise<void>`；支持尺寸、位置、外观、标题栏、遮罩、拖拽、缩放、关闭方式和焦点等配置，详见下方「详情参数与模板」的配置表；可选 `data` 为普通 JSON，详情中通过 `GM_info.detailData` 读取，不写入存储（也兼容写在 `options.data`） |
 | `GM_setDetailOptions(options)` | 局部更新已打开的详情；选项同上，仅修改明确传入字段，未打开时拒绝 Promise |
-| `GM_closeDetail()` | 关闭详情并回到卡片，返回 `Promise<void>` |
+| `GM_closeDetail(data?)` | 关闭详情并回到卡片，返回 `Promise<void>`；可选 `data` 随关闭回传给卡片，不写入存储 |
+| `GM_setDetailData(data)` | 仅详情视图可用；设置关闭详情时回传给卡片的数据，Esc、点击遮罩与宿主关闭按钮也会携带；返回 `Promise<void>` |
+| `GM_onDetailClose(callback)` | 仅卡片视图可用；详情关闭后调用 `callback(data)`，接收 `GM_closeDetail(data)` 或 `GM_setDetailData(data)` 回传的值（没有则为 `null`）；返回取消监听函数 |
 | `GM_setDetailFullscreen(boolean)` | 切换详情全屏，返回 `Promise<void>`；仅在详情中生效 |
 | `GM_onLayoutChange(callback)` | 布局变化时通知 `{size,theme,viewport?,cardBounds?,cardRadius?}`，返回取消监听函数；不会重启脚本 |
 | `GM_setSurfaces(rectangles)` | 声明最多 32 个 `{x,y,width,height}` 桌面浮动矩形，返回 `undefined`；单块宽度不超过 360px 和视口宽度减 32px，总面积不超过视口的 40%；传 `[]` 清除，预览中不创建浮窗 |
@@ -81,17 +83,127 @@
 | `GM_user()` | 返回 `Promise<{id, name, avatar} \| null>`；读取当前 xTab 账号，与备忘录共用登录态；访客返回 `null`，不返回令牌和手机号 |
 | `GM_openAccount()` | 打开 xTab 登录/账号面板，返回 `Promise<void>`；用于 `GM_user()` 为 `null` 时引导登录 |
 | `GM_openURL(url, options?)` | 在真实点击或键盘事件中打开 HTTP/HTTPS 网页，返回 `undefined`；`options.newTab` 默认 `true`，传 `false` 在当前标签页打开 |
+| `GM_createMedia(options)` | 由非沙箱宿主代理播放 MP4 / HLS(m3u8)，返回 `Promise<媒体句柄>`；参数与句柄方法见下方「宿主媒体播放」 |
+| `GM_renderPage(url, options?)` | 扩展端在宿主页隐藏框架中等待 JS 渲染后按脚本规则只读提取数据，默认不创建标签页或窗口，返回 `Promise<{url,title,mode,data}>`；参数见下方「宿主页面渲染」 |
 | `GM_readFile(path, options?)` | 按相对路径读取插件包资源；`options.mode` 为 `dataurl`（默认）、`text`、`base64`，返回 `Promise<string>` |
 
 `GM_user()` 的 `avatar` 是可直接用于 `img src` 的图片地址；`id`、`name`、`avatar` 只用于展示身份和判断是否登录，不是鉴权凭据。登录或切换账号后桌面组件会重新运行，重新读取即可；需要保护的数据请使用自己的后端鉴权。
 
-`GM_info.view` 表示当前沙箱的视图：卡片为 `'card'`，新建详情沙箱为 `'detail'`，独立页为 `'page'`。各实例直接按这个值初始化布局；打开详情不会把原卡片实例切换成详情，不应依赖 `GM_onViewChange` 创建详情界面。`GM_info.route` 是当前独立页路由，卡片和详情中为空字符串。`GM_info.preview` 表示是否处于编辑器预览。`GM_info.data` 是初始业务数据副本，修改它不会自动保存。
+`GM_info.view` 表示当前沙箱的视图：卡片为 `'card'`，新建详情沙箱为 `'detail'`，独立页为 `'page'`。各实例直接按这个值初始化布局；打开详情不会把原卡片实例切换成详情，不应依赖 `GM_onViewChange` 创建详情界面。`GM_info.route` 是当前独立页路由，卡片和详情中为空字符串。`GM_info.preview` 表示是否处于编辑器预览。`GM_info.data` 是初始业务数据副本，修改它不会自动保存。`GM_info.detailData` 是打开详情时通过 `GM_openDetail(options, data)` 传入的数据副本；未传或卡片视图为 `null`，修改它不会回传或保存。
 
 每个沙箱在 root 就绪、声明的内置库加载完成后执行一次脚本。卡片与详情使用独立沙箱；关闭详情会清理并销毁详情实例，卡片继续运行。重新运行源码、停用或删除组件、结束预览时，也会清理对应实例。调整详情尺寸不会重建实例。GM_onDispose 清理回调按注册顺序各执行一次，同步完成，不等待异步保存；单个回调抛错不影响其他清理。宿主自动释放该实例的 GM 监听与调度任务。浏览器强制关闭或崩溃时不保证回调执行，业务数据应在修改时保存。
 
 需要“修改即时生效、关闭详情时同步”的组件，可在详情注册 `GM_onBeforeDetailClose(async () => { await syncSettings(); })`。右上角关闭、Esc、点击弹窗外部、`GM_closeDetail()` 和 AI `widget.detail.close` 都会等待该回调，期间存储 RPC 仍可使用；重复关闭合并为同一次请求。同步失败或 15 秒超时保留窗口并提供重试，AI 调用收到错误。无修改时应直接返回，避免重复云端写入。不要在关闭前回调里再次调用 `GM_closeDetail()`，以免相互等待。此机制不拦截组件被强制停止、源码热更新、页面刷新、浏览器关闭或崩溃；需要覆盖这些场景的数据仍应在编辑时保存。
 
 `size` 使用“行x列”格式，例如 `1x1`、`2x4`；`theme` 为 `light` 或 `dark`。浮动矩形与 `cardBounds` 使用视口 CSS 像素，`viewport` 包含 `width`、`height`。浮动内容应挂载到沙箱 `document.body`（Vue 可用 Teleport），使用固定定位；宿主自动将 `root` 放在原卡片位置，只让卡片和声明矩形接收鼠标事件。详情中浮窗应自行隐藏。不要搬动或另建 iframe。
+
+### 宿主媒体播放
+
+组件沙箱是不透明来源，浏览器会拒绝其中的 `<video>` 加载媒体；需要播放 MP4 或 HLS（m3u8）时，用 `GM_createMedia(options)` 交给非沙箱宿主页面创建真实播放器。宿主把视频层叠在组件给出的矩形位置，组件仍然无法读取宿主 DOM 或扩展 API，也不受沙箱媒体限制影响。
+
+```javascript
+const media = await GM_createMedia({
+  url: 'https://example.com/video/index.m3u8',
+  rect: { x: 12, y: 60, width: 640, height: 360 }, // 相对沙箱视口的 CSS 像素，通常取占位元素 getBoundingClientRect()
+  type: 'auto', // 'auto' | 'hls' | 'video'，auto 按 .m3u8 扩展名判断
+  title: '片名',
+  controls: true,
+  autoplay: true,
+  muted: false,
+  loop: false,
+  volume: 0.8,
+  radius: 8,
+});
+media.on('error', (data) => {
+  // data.message / data.code，例如线路不可用
+});
+// 窗口或布局变化时同步占位区域；关闭页面或切换影片时释放
+await media.setRect(placeholder.getBoundingClientRect());
+await media.close();
+```
+
+- `options.url` 必填，仅支持 HTTP/HTTPS；`options.rect` 必填，必须包含有限的 `x`、`y`、`width`、`height`，宽高大于 0。坐标相对当前沙箱视口（`getBoundingClientRect()` 的结果即可），宿主会自动映射到卡片、详情弹窗和独立页中的对应区域。
+- 可选参数：`type`、`title`、`controls`（默认 `true`）、`autoplay`（默认 `false`）、`muted`（默认 `false`）、`loop`（默认 `false`）、`volume`（0–1）、`radius`（0–64 像素）。宿主使用浏览器原生 `<video controls>` 控件；播放器显示在组件内容上层，会跟随卡片拖动、详情缩放/全屏与独立页滚动。
+- 句柄方法（除 `on` 外均返回 `Promise<void>`，失败时拒绝）：`setRect(rect)`、`setVisible(boolean)`、`setInteractive(boolean)`、`play()`、`pause()`、`seek(seconds)`、`setMuted(boolean)`、`setVolume(0–1)`、`load(url, options?)`、`state()`、`close()`；`state()` 返回 `{paused,currentTime,duration,muted,volume,readyState,ended,visible,error}`。`setInteractive(false)` 可在组件层拖动分隔条等操作期间临时关闭视频层鼠标事件让指针穿透到组件，结束后恢复。
+- `media.on(event, callback)` 返回取消监听函数；事件支持 `loadedmetadata`、`play`、`playing`、`pause`、`ended`、`waiting`、`canplay`、`volumechange`、`error`。`error` 的 `data` 包含 `{code,message}`。
+- 同一运行实例最多同时保留 4 个媒体句柄；脚本停止、详情关闭、重新运行或组件卸载时宿主自动销毁。`close()` 后该句柄的其他操作会以 `AbortError` 拒绝。
+- HLS 使用随扩展打包的 hls.js 在宿主页面播放；MP4 使用宿主 `<video src>` 直接播放。网页版没有扩展权限时，媒体请求遵循目标站点的跨域（CORS）限制。
+- `autoplay: true` 仍可能被浏览器自动播放策略拦截（例如非静音需要用户先点击），失败不会报错，原生控件仍可手动播放。宿主页面监听媒体源的安全限制与组件内部沙箱无关；不要把 `GM_createMedia` 当成可绕过 `GM_fetch` 政策读取任意私有数据的手段。
+
+### 宿主页面渲染
+
+需要读取由 JavaScript 渲染、但又不想在界面中打开目标页面的数据时，使用 `GM_renderPage(url, options?)`。默认 `mode: 'hidden'`：在宿主扩展页中放置一个屏幕外、不可见且无交互的隐藏 iframe 加载目标页，等待页面 JS 渲染完成后由宿主通过 `chrome.scripting` 在隔离世界只读提取节点文本或属性；不会创建标签页、窗口或抢焦点，结束后立即移除隐藏框架。脚本拿不到整页 DOM、页面脚本变量、Cookie 或扩展 API，也不能执行自定义提取代码。
+
+```javascript
+const result = await GM_renderPage('https://top.baidu.com/board?tab=realtime', {
+  mode: 'hidden', // 默认隐藏框架；可选 'tab' 后台标签页、'window' 最小化窗口（兼容不支持嵌入的站点）
+  waitFor: '[data-rank-list]', // 可选：等到任一选择器匹配再提取
+  timeout: 15000, // 1000–30000 毫秒，默认 15000
+  delay: 0, // 0–5000 毫秒，就绪后额外等待，默认 0
+  extract: {
+    items: {
+      selector: '[data-rank-list] > div',
+      limit: 20,
+      fields: {
+        title: { selector: '[data-rank-title-text]' },
+        url: { selector: '[data-rank-body]', mode: 'attr', attr: 'href' },
+        desc: { selector: '[data-rank-desc]' },
+      },
+    },
+  },
+});
+// result 为 { url, title, mode, data }，其中 data.items 是 [{ title, url, desc }, ...]
+```
+
+- `options.extract` 必填，最多 16 个顶层字段；字段名使用字母、数字、下划线或 `$`，不能使用 `__proto__` 等保留键。
+- 单值规则：`{ selector, mode?: 'text'|'attr'|'html', attr?, all?: boolean, limit?: number }`。`text`（默认）折叠空白并截断到 1000 字符；`attr` 必须提供 `attr`（如 `href`、`src`、`data-*`，不能读取事件属性），截断到 2000 字符；`html` 返回 `innerHTML` 并截断到 5000 字符。`all: true` 返回数组，`limit` 为 1–50，默认 20；未匹配返回 `null`。
+- 列表/单对象规则：`{ selector, fields: { ... }, all?: boolean, limit?: number }`。`fields` 最多 16 项，每项为上述单值规则（只允许一层嵌套）；`all` 默认 `true` 返回数组，传 `false` 时返回首项对象或 `null`。
+- `waitFor` 可为字符串或最多 8 个选择器的数组，命中任一即视为就绪；未填写时等待页面 `load` 完成。就绪后默认再等待约 100–300 毫秒让首轮异步渲染完成，可用 `delay` 追加等待。超时、取消、页面关闭或提取失败均拒绝 Promise；失败时保留组件已有数据并显示原因。
+- `mode: 'hidden'` 是默认的无感方案：隐藏 iframe 使用 `sandbox="allow-scripts allow-same-origin allow-forms"`（禁止弹窗、顶层跳转和模态框），不改变标签栏、任务栏或当前焦点；扩展页 `manifest` 的 `frame-src` 放行 `http:`/`https:` 仅用于该隐藏框架，未新增权限项。宿主页切换/卸载、账号切换、组件停止或取消时都会移除隐藏框架并中止等待。
+- 目标站点如设置 `X-Frame-Options` 或 CSP `frame-ancestors` 禁止嵌入，隐藏框架会加载失败，等待超时后返回明确错误；确有需要的站点可显式传 `mode: 'tab'`（后台非激活标签页）或 `mode: 'window'`（最小化非聚焦 popup 窗口）兼容，但两者可能短暂出现在标签栏/任务栏，非默认。
+- 可通过 `options.signal`（AbortSignal）主动取消；组件停止、源码热更新、详情关闭或页面卸载时宿主也会中止请求并关闭/移除临时页面。
+- **网页版没有扩展权限，调用会拒绝；编辑器预览也不执行页面渲染。**
+- 只读取公开页面 DOM，不携带 xTab 账号令牌，不绕过登录、验证码或付费墙；目标页要求登录或风控拦截时按超时/提取为空失败处理。最多同时执行 4 个渲染请求，单个结果序列化后不超过约 1 MB。
+- 目标页面仍会正常加载它自己的脚本和资源；需要登录态或高风控站点可能无法稳定获取预期内容，应在界面中显示真实失败原因，不要用模拟数据冒充实时数据。隐藏框架中的第三方页面脚本仍会在用户本地运行，建议只对信任的公开页面使用。
+
+#### 用 GM_renderPage 编写无感页面采集（爬虫）组件
+
+`GM_renderPage` 是 xTab 官方推荐的页面采集方式：**目标页面的 JS 在用户浏览器本地真实执行，采集过程不经过自有服务端，不打开可见标签页或窗口**。适用于新闻/热榜/价格/榜单等公开页面；直接 `GM_fetch` HTML 拿不到数据、目标页又由前端框架渲染时，优先考虑它。
+
+**推荐工作流**
+
+1. 在浏览器打开目标页面，用开发者工具确认数据节点的稳定选择器：入口容器、列表项、标题、链接、图片、价格等，尽量选语义化的 `data-*` 或稳定类名，避免带哈希的样式类。
+2. 先用最小 `extract` 规则验证：`selector` 写列表项，`fields` 写每个字段的选择器；文本框用默认 `mode: 'text'`，链接和图片用 `mode: 'attr'` 加 `attr: 'href' | 'src'`。只有需要保留内部标签时才用 `mode: 'html'`，并自行清理。
+3. 用 `waitFor` 等待关键节点出现，而不是固定睡几秒；页面有懒加载或二次请求时，适当增加 `delay`（0–5000 毫秒）或把 `waitFor` 换成最终列表节点。
+4. 把采集逻辑放进 `GM_poll.load({ signal })`，设置合理的 `interval`（如 5–30 分钟）与 `retryInterval`，`onData` 更新界面，`onError` 保留上次数据并展示原因，弹出「刷新」按钮调用 `task.refresh({ force: true })`。
+5. 采集结果先归一化（去空白、过滤空标题、限制数量、校验 URL 为 http/https），再交给界面渲染；外部文本用 `textContent` / Vue 插值，禁止直接 `innerHTML`。
+6. 组件停止或卸载时调用 `task.stop()`，并把 `signal` 透传给 `GM_renderPage`；宿主会在停止、切换、卸载时销毁隐藏框架。
+
+**完整示例与模板**
+
+- 纯 JavaScript 最小示例：[render-page-crawler.js](examples/render-page-crawler.js)（百度热搜，含 `GM_poll` 缓存、手动刷新、失败保留旧数据和 `GM_onDispose` 清理）。
+- 完整卡片 + 详情 Vue 模板：[render-crawler.js](https://xtab.ycwlsoft.com/dev/templates/render-crawler.js)（本仓库文件 `public/dev/templates/render-crawler.js`，可直接复制到组件编辑器）。
+
+**翻页、搜索与动态地址**
+
+- 搜索词、页码等作为 `url` 的查询参数传入，每次 `load` 使用新参数调用 `GM_renderPage`；同一 `GM_poll` 任务只缓存当前参数结果，切换条件时使用新的 `key` 或先 `stop` 再注册。
+- 多页翻页建议按顺序采集并在每次请求间稍作延迟，或在用户点击「加载更多」时再调用，不要在卡片初始化时批量抓取几十页。
+- 详情字段与列表分两次 `GM_renderPage` 提取时，先确认详情页是否可被嵌入；禁止嵌入的站点再显式使用 `mode: 'tab' | 'window'` 兼容（会短暂出现在标签栏/任务栏，不是默认方案）。
+
+**常见问题与边界**
+
+| 现象 | 原因 / 处理 |
+| --- | --- |
+| 超时且提示可能禁止被嵌入 | 站点返回 `X-Frame-Options` 或 CSP `frame-ancestors`；确认目标允许被 iframe 嵌入，或显式改用 `tab`/`window` 载体兼容 |
+| `waitFor` 一直不命中 | 选择器写错、页面需要滚动/点击才加载、页面要求登录或被验证码拦截；先在隐藏模式下用简单规则（如 `title`）验证页面可加载 |
+| 提取结果为空 | `selector` 选到容器但 `fields` 不匹配，或字段名无效；用 `all: true` 与 `limit` 控制数组输出，检查 URL 参数是否带了地区/排序等差异 |
+| 图片在卡片中不显示 | 目标图片 CDN 有 Referer 防盗链；渲染 `<img>` 时加 `referrerpolicy="no-referrer"`，或将图片地址交给宿主下载/后端代理 |
+| 采集结果不稳定 | 目标站点改版或 A/B 测试；避免只依赖易变的哈希类名，可同时匹配多个候选选择器并做好空数据提示 |
+| 网页版报错 | 网页版没有扩展权限，`GM_renderPage` 不可用；组件应在扩展中运行 |
+
+- 合规与礼仪：只采集公开页面数据，不绕过登录、验证码、付费墙或访问频率限制；遵守目标站点条款与 robots 规则，设置较长的 `GM_poll` 间隔，不采集个人隐私或需要账号权限的数据，不把采集内容上传到非必要服务端。
+- 缓存与上架：`GM_renderPage` 不新增 manifest 权限项，仅使用既有的 `scripting` / `webNavigation` / `<all_urls>` 与扩展页 `frame-src`；外部地址清单记录在 `docs/external-requests.md`，审核时说明按用户组件脚本声明的地址在本地隐藏框架中加载并只读提取。
+- 编辑器预览不执行页面渲染；在桌面或独立页中验证真实采集结果。
 
 ### 卡片外观
 
@@ -276,26 +388,72 @@ assets/...      可选资源，任意相对路径与文件类型
 
 ## 4. 点击后的详情显示规范
 
-详情是覆盖桌面的弹层，不局限于卡片矩形，也不受卡片格数约束。宿主提供遮罩、以 `@name` 为默认标题的标题栏、关闭按钮和响应式尺寸；窄屏（≤720px）自动全屏显示，桌面端标题栏提供全屏按钮。脚本按详情容器的实际宽高显示正文，无需自行实现桌面级遮罩或固定像素尺寸。
+详情是覆盖桌面的弹层，不局限于卡片矩形，也不受卡片格数约束。宿主提供遮罩和响应式尺寸；窄屏（≤720px）自动全屏显示。**默认不显示宿主标题栏**（`header` 默认 `false`），组件应在详情视图自行提供返回/关闭入口（例如调用 `GM_closeDetail()`）；如需宿主标题栏（含 `@name` 标题、全屏与关闭按钮），显式传入 `header:true`。脚本按详情容器的实际宽高显示正文，无需自行实现桌面级遮罩或固定像素尺寸。
 
-1. 用户点击卡片，脚本调用 `GM_openDetail()`；宿主创建独立详情沙箱，以 `GM_info.view === 'detail'` 执行同一源码。原卡片保留 `'card'` 视图，打开期间宿主暂停其轮询，关闭后恢复。
+1. 用户点击卡片，脚本调用 `GM_openDetail(options?, data?)`；宿主创建独立详情沙箱，以 `GM_info.view === 'detail'` 执行同一源码。原卡片保留 `'card'` 视图，打开期间宿主暂停其轮询，关闭后恢复。可选的 `data` 只在内存中交给详情，详情初始化时通过 `GM_info.detailData` 读取。
 2. 脚本根据视图显示详情布局，例如城市切换、当前天气指标、逐小时与未来几天预报。长内容在详情正文内滚动，小屏幕自动换行。
-3. 用户点击宿主关闭按钮、遮罩、按 Esc，或脚本调用 `GM_closeDetail()` 后，视图回到 `'card'`。宿主管理弹层焦点，关闭后恢复到触发控件；有内层弹窗时 Esc 先关闭最上层。
-4. 卡片与详情不共享 JavaScript 变量。用户设置应通过 `GM_storage` 或 `GM_cloudStorage` 保存；各实例自行读取并按所用存储的通知规则刷新，不能假设关闭详情自动同步内存。
+3. 用户按 Esc、点击遮罩，或脚本调用 `GM_closeDetail(data?)` 后，视图回到 `'card'`；只有显式 `header:true` 时才显示宿主标题栏关闭按钮。宿主管理弹层焦点，关闭后恢复到触发控件；有内层弹窗时 Esc 先关闭最上层。关闭详情时可将可选 `data` 或详情通过 `GM_setDetailData(data)` 更新的数据回传给卡片，卡片在 `GM_onDetailClose(callback)` 中接收。
+4. 卡片与详情不共享 JavaScript 变量。临时数据可在 `GM_openDetail(options, data)` 中传入详情并从 `GM_info.detailData` 读取；详情通过 `GM_closeDetail(data)` 或 `GM_setDetailData(data)` 回传，卡片注册 `GM_onDetailClose(callback)` 接收。数据只在内存中传递，不写入 `GM_storage` / `GM_cloudStorage`。需要刷新后保留的用户设置仍应通过存储 API 保存；各实例自行读取并按所用存储的通知规则刷新，不能假设关闭详情自动同步内存。
 
-`GM_openDetail()` 在宿主弹窗打开后完成 Promise，不保证详情脚本、网络数据或图片已加载。`GM_closeDetail()` 销毁详情并恢复卡片。使用 `GM_info.view` 初始化界面，不依赖卡片收到详情视图通知。重复打开已打开的详情不会重建实例，只合并本次明确传入的选项；关闭后再次打开使用该次参数与默认值。视图监听需在应用卸载时取消，不要依赖关闭页面时保存数据。
+`GM_openDetail()` 在宿主弹窗打开后完成 Promise，不保证详情脚本、网络数据或图片已加载。`GM_closeDetail()` 销毁详情并恢复卡片。使用 `GM_info.view` 初始化界面，不依赖卡片收到详情视图通知。重复打开已打开的详情不会重建实例，只合并本次明确传入的选项；关闭后再次打开使用该次参数与默认值。视图监听需在应用卸载时取消，不要依赖关闭页面时保存数据。`GM_openDetail(options, data)` 的 `data` 只有新一次打开带入；重复打开已打开的详情不会替换，关闭后再打开使用新的 `data`。详情正常关闭完成后卡片才收到 `GM_onDetailClose` 回调，回调在卡片销毁或重新加载后自动取消。
 
 ### 详情参数与模板
 
 ```javascript
 // 打开即铺满标签页，隐藏宿主标题，保留还原后的窗口尺寸。
-await GM_openDetail({ fullscreen: true, header: false, width: '90%', height: '88%', resizable: true, radius: 16 });
-// 局部更新不会把 header:false 重置为默认值。
+// header 默认 false（不显示宿主标题栏）；需要宿主标题栏时显式传 header:true。
+await GM_openDetail({ fullscreen: true, width: '90%', height: '88%', resizable: true, radius: 16 });
+// 局部更新保留未传字段；显式传 header:true 才显示宿主标题栏。
 await GM_setDetailOptions({ fullscreen: false });
 await GM_closeDetail();
 ```
 
-上述 await 写在 async 函数中。`fullscreen` 默认 false，表示标签页内最大化，不调用浏览器 F11；小屏仍自动铺满。`header` 默认 true，`frame` 默认 false，默认尺寸 960×760、圆角 18px。数字超出支持范围时夹紧；类型错误或未知字段拒绝请求，整个更新不生效。隐藏标题栏的组件应自行提供关闭按钮。`GM_setDetailFullscreen(boolean)` 继续可用。
+上述 await 写在 async 函数中。`fullscreen` 默认 false，表示标签页内最大化，不调用浏览器 F11；小屏仍自动铺满。`header` 默认 false，不显示宿主标题栏（仅保留遮罩与正文区域），组件应自行提供关闭/返回入口；传 `header:true` 时显示宿主标题栏（标题、全屏、关闭按钮）。数字超出支持范围时夹紧；类型错误、未知字段或非法枚举/颜色拒绝请求，整个更新不生效。`GM_setDetailFullscreen(boolean)` 继续可用。
+
+```javascript
+// 卡片：打开详情时把当前内容作为临时数据交给详情，不写入存储。
+const cardData = { text: 'hello', result: '你好' };
+const offClose = GM_onDetailClose((data) => {
+  // 详情关闭后接收回传数据；没有回传时为 null。
+  if (data && typeof data === 'object') applyCardData(data);
+});
+await GM_openDetail({ width: 720, height: 560 }, cardData);
+
+// 详情沙箱：从 GM_info.detailData 读取卡片传入的数据。
+const initial = GM_info.detailData || {};
+// 关闭时显式回传；也可提前调用 GM_setDetailData(data)，Esc / 遮罩 / 宿主关闭按钮都会携带。
+await GM_closeDetail({ ...initial, text: 'world' });
+```
+
+`GM_onDetailClose` 仅卡片视图可注册，返回取消监听函数；`GM_setDetailData` 仅详情视图可用，未打开详情时拒绝 Promise。`GM_openDetail` 的 `data` 也可写在 `options.data` 中。`data` 必须是可 JSON 序列化的普通数据，不支持函数、循环引用、`BigInt` 或 Vue 响应式代理（先转为普通数组/对象）。
+
+**详情配置项一览**（均可在 `GM_openDetail(options)`、`GM_setDetailOptions(options)` 与 AI `widget.detail.open/update` 的 `options` 中使用；未传字段保留当前值，关闭重开恢复默认）：
+
+| 选项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `width` / `height` | `960` / `760` | 百分比字符串（如 `'90%'`）或像素数字；宽度夹紧 240–1920、高度 160–1440；小屏保留 20px 安全间距 |
+| `radius` | `18` | 圆角 0–40px |
+| `fullscreen` | `false` | 打开即铺满标签页（非浏览器 F11），小屏仍自动全屏 |
+| `header` | `false` | 是否显示宿主标题栏（含标题、按钮、拖拽区） |
+| `title` | 组件 `@name` | 自定义标题，最多 80 字符且不能含控制字符 |
+| `showOpenPage` / `showFullscreen` / `showClose` | `true` | 是否显示标题栏的「在标签页打开」「全屏」「关闭」按钮 |
+| `frame` | `false` | 使用旧版内置组件边框、底色、投影与遮罩 |
+| `mask` | `true` | 是否显示遮罩背景；`false` 时遮罩透明但仍可点击外部区域 |
+| `maskBlur` | `true` | 遮罩是否启用背景模糊 |
+| `maskColor` | 主题默认 | 遮罩颜色，支持 `#rgb/#rrggbb/#rrggbbaa`、`rgb()`、`rgba()`、`hsl()`、`hsla()` 或常见颜色名 |
+| `background` / `color` | 主题默认 | 弹窗背景色 / 文字颜色，格式同 `maskColor` |
+| `border` / `shadow` | `false` / `true` | 是否绘制弹窗边框 / 投影 |
+| `padding` | `0` | 正文区域内边距 0–120px |
+| `minWidth` / `minHeight` | `240` / `160` | 最小尺寸 120–1920 / 80–1440px，同时约束拖拽缩放 |
+| `maxWidth` / `maxHeight` | 视口上限 | 最大尺寸 240–3840 / 120–3840px，不能小于对应 min |
+| `resizable` | `false` | 显示右下角拖拽手柄，支持鼠标/触控与方向键（10px，Shift 50px） |
+| `draggable` | `false` | 显示宿主标题栏时可拖动标题栏空白处移动弹窗，限制在视口内且不遮挡拖动按钮 |
+| `align` | `'center'` | 垂直对齐：`'center'` / `'top'` / `'bottom'` |
+| `offset` | `20` | `align` 为 `top` 或 `bottom` 时距视口边缘 0–2000px |
+| `animation` | `true` | 打开时是否播放淡入缩放动画；`false` 立即显示，系统减少动效时始终关闭动画 |
+| `closeOnBackdrop` / `closeOnEsc` | `true` | 点击遮罩 / 按 Esc 是否关闭详情；`false` 禁用对应方式，仍需保留关闭按钮或调用 `GM_closeDetail()` |
+| `lockScroll` | `true` | 详情打开期间锁定页面滚动，关闭后恢复原值 |
+| `restoreFocus` | `true` | 关闭后把焦点恢复到打开前的元素 |
 
 动态内容优先使用百分比 `width:'90%'`、`height:'88%'`，按标签页视口宽高计算；支持大于 0、不超过 100 的十进制百分比字符串，拒绝 `calc(...)` 和其他 CSS 单位。旧像素数字继续支持。普通窗口至少 240×160，并保留每边 20px 安全间距；视口不足时优先保证不溢出，`100%` 同样受安全间距约束。需要真正铺满页面用 `fullscreen:true`。
 
@@ -329,7 +487,7 @@ await GM_closeDetail();
 
 ### 数据
 
-独立页与卡片共用同一个组件实例的 `GM_storage` / `GM_cloudStorage`（按实例 ID），但两者的内存状态不共享。需要跨卡片、独立页和刷新保留的数据必须显式保存。
+独立页与卡片共用同一个组件实例的 `GM_storage` / `GM_cloudStorage`（按实例 ID），但两者的内存状态不共享。需要跨卡片、独立页和刷新保留的数据必须显式保存。卡片与详情之间的临时数据通过 `GM_openDetail(options, data)` / `GM_info.detailData` / `GM_closeDetail(data)` / `GM_setDetailData(data)` / `GM_onDetailClose(callback)` 传递，不写入存储，也不会在刷新后保留。
 
 ## 6. 天气组件示例
 

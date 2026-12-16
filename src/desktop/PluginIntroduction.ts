@@ -184,8 +184,29 @@ export default defineComponent({
       }
     }
     expose({ savePending: async () => !editing.value || (await save()) })
-    const button = (label: string, click: () => void) =>
-      h('button', { type: 'button', class: 'xtab-store-ghost', disabled: working.value, onClick: click }, label)
+    /** 内联编辑图标，避免为单个按钮引入额外图标资源。 */
+    const editIcon = () =>
+      h(
+        'svg',
+        {
+          viewBox: '0 0 24 24',
+          width: 13,
+          height: 13,
+          fill: 'none',
+          stroke: 'currentColor',
+          'stroke-width': 1.8,
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round',
+          'aria-hidden': 'true',
+        },
+        [h('path', { d: 'M4 20h4l10-10-4-4L4 16v4Z' }), h('path', { d: 'm13.5 6.5 4 4' })],
+      )
+    const button = (label: string, click: () => void, iconNode?: VNode) =>
+      h(
+        'button',
+        { type: 'button', class: 'xtab-store-ghost', disabled: working.value, onClick: click },
+        iconNode ? [iconNode, label] : label,
+      )
     const tool = (label: string, text: string, name: string, value?: string) =>
       h(
         'button',
@@ -250,7 +271,9 @@ export default defineComponent({
     }
     return () =>
       h('section', { class: 'xtab-introduction' }, [
-        props.editable && !editing.value ? h('div', { class: 'xtab-introduction-head' }, [button('编辑说明', begin)]) : null,
+        props.editable && !editing.value
+          ? h('div', { class: 'xtab-introduction-head' }, [button('编辑说明', begin, editIcon())])
+          : null,
         editing.value && props.editable
           ? h('div', { class: 'xtab-introduction-editor' }, [
               h('div', { class: 'xtab-rich-toolbar', role: 'toolbar', 'aria-label': '说明文字格式' }, [

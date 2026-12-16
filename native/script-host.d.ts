@@ -14,6 +14,8 @@ export interface ScriptHostOptions {
   call?: (service: string, params?: Record<string, unknown>) => Promise<unknown>
   /** 插件包资源读取；缺少包时由实现给出明确错误。 */
   readFile?: (params?: { path?: string; mode?: 'dataurl' | 'text' | 'base64' }) => Promise<unknown>
+  /** 宿主代理媒体播放；由宿主创建非沙箱视频层并校验参数。 */
+  onMedia?: (params?: Record<string, unknown>) => unknown
 }
 export interface ScriptHost {
   handle(id: string, name: string, params?: Record<string, unknown>): Promise<unknown>

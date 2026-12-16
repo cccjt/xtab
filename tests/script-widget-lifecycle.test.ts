@@ -46,6 +46,34 @@ it('关闭详情等待保存回执，拒绝错误来源及旧回执，失败保�
   expect(w.detailElement.open).toBe(false)
 })
 
+it('详情打开携带数据并支持关闭回传，不写入存储', async () => {
+  const w = widget()
+  await w.frame.attrs.onLoad()
+  await w.exposed.changeView('detail', { options: {}, data: { text: 'hello', result: '释义' } })
+  const open = async () => {
+    const frame = w.detail().children[1].children.find((node: any) => node?.tag === 'iframe')
+    const messages: any[] = []
+    const source = { postMessage: (data: any) => messages.push(data) }
+    frame.attrs.ref.value = { contentWindow: source }
+    await frame.attrs.onLoad()
+    return { messages, host: w.hosts.at(-1) }
+  }
+  const first = await open()
+  expect(first.messages[0]).toMatchObject({ type: 'xtab-script:init', view: 'detail', detailData: { text: 'hello', result: '释义' } })
+  await first.host.options.onDetail('detail', { action: 'data', data: { text: 'edited', result: '新译文' } })
+  await first.host.options.onDetail('card', {})
+  expect(w.messages.filter((m) => m.type === 'xtab-script:detailClose').at(-1)).toMatchObject({
+    type: 'xtab-script:detailClose',
+    data: { text: 'edited', result: '新译文' },
+  })
+  expect(w.messages.filter((m) => m.value?.service === 'storage' || m.type === 'xtab-script:storage')).toEqual([])
+  await w.exposed.changeView('detail', { options: {} })
+  const second = await open()
+  expect(second.messages[0].detailData).toBe(null)
+  await second.host.options.onDetail('card', { data: { explicit: true } })
+  expect(w.messages.filter((m) => m.type === 'xtab-script:detailClose').at(-1).data).toEqual({ explicit: true })
+})
+
 it('关闭前保存超时保留窗口，不无限等待', async () => {
   vi.useFakeTimers()
   try {
@@ -116,6 +144,8 @@ function widget(
     document: {
       addEventListener: (name: string, fn: Function) => listeners.set('document:' + name, fn),
       removeEventListener: (name: string) => listeners.delete('document:' + name),
+      documentElement: { style: {} },
+      activeElement: undefined,
     },
     window: {
       innerWidth: 1200,
@@ -135,6 +165,7 @@ function widget(
     pageUrl: () => 'plugin.html',
     ...(options.resolveSource ? { resolvePluginSource: options.resolveSource } : {}),
     scriptMessage: (event: any, target: any, run: string) => realScriptMessage({ origin: 'null', ...event }, target, run),
+    createScriptMedia: () => ({ handle: () => Promise.resolve(), sync() {}, destroy() {} }),
     createScriptHost: (options: any) => {
       const host = {
         options,
@@ -212,6 +243,7 @@ function widget(
     hosts,
     listeners,
     window: context.window,
+    document: context.document,
     restart: () => restart(),
     unmount: () => unmount(),
     reply,
@@ -243,7 +275,14 @@ it('详情首帧全屏，局部更新和重复打开保持外观，重新打开�
   await expect(w.exposed.updateDetail({ fullscreen: true })).rejects.toThrow('未打开')
   await w.exposed.changeView('detail')
   expect(w.detail().attrs.class).not.toContain('is-fullscreen')
+  // header 默认隐藏，重新打开省略 header 时恢复默认不显示标题栏。
+  expect(w.detail().children[0].attrs.style.display).toBe('none')
+  expect(w.detail().attrs.class).toContain('has-custom-header')
+  await w.exposed.changeView('card')
+  // 显式传 header:true 才显示宿主标题栏。
+  await w.exposed.changeView('detail', { options: { header: true } })
   expect(w.detail().children[0].attrs.style.display).toBe('flex')
+  expect(w.detail().attrs.class).not.toContain('has-custom-header')
   await w.exposed.changeView('card')
 })
 
@@ -725,7 +764,7 @@ it('卡片句柄只作用于视觉外壳，停止脚本时撤销全部修改', a
   await stop
   expect([styles.size, classes.size, attributes.size]).toEqual([0, 0, 0])
 })
-it('旧版天气插件未传 header:false 时也隐藏宿主白底详情标题栏', async () => {
+it('详情标题栏默认隐藏，显式 header:true 才显示宿主标题栏', async () => {
   // 源码必须在创建时传入，避免 watch 触发重启后详情实例尚未拿到初始化结果。
   const w = widget({
     reactive: true,
@@ -756,7 +795,7 @@ it('旧版天气插件未传 header:false 时也隐藏宿主白底详情标题�
   expect(dialog.children[0].attrs.style.display).toBe('none')
   await w.exposed.changeView('card')
 
-  // 普通脚本省略 header 时继续使用宿主标题栏，避免一刀切隐藏关闭入口。
+  // 普通脚本省略 header 时同样默认隐藏标题栏。
   const normal = widget({
     reactive: true,
     config: {
@@ -767,8 +806,9 @@ it('旧版天气插件未传 header:false 时也隐藏宿主白底详情标题�
   await normal.frame.attrs.onLoad()
   await normal.exposed.changeView('detail')
   const normalDialog = normal.detail()
-  expect(normalDialog.attrs.class).not.toContain('has-custom-header')
-  expect(normalDialog.children[0].attrs.style.display).toBe('flex')
+  expect(normalDialog.attrs.class).toContain('has-custom-header')
+  expect(normalDialog.children[0].attrs.style.display).toBe('none')
+  expect(normal.exposed.status().detail.header).toBe(false)
   await normal.exposed.changeView('card')
 })
 it('预览等待云端运行包就绪后加载资源，不回写桌面实例', async () => {
@@ -935,4 +975,255 @@ it('脚本菜单项注册到卡片外壳，点击回传沙箱并在停止时清�
   await stop
   expect(cardMenuItems.has('test')).toBe(false)
   expect(invokeCardMenu('card:' + id)).toBe(false)
+})
+
+it('详情支持配置点击遮罩与 Esc 是否关闭，默认都关闭', async () => {
+  const w = widget()
+  await w.frame.attrs.onLoad()
+  const outsideClick = () => {
+    const dialog = w.detail()
+    dialog.attrs.onClick({
+      clientX: 9999,
+      clientY: 9999,
+      preventDefault() {},
+      stopPropagation() {},
+    })
+  }
+  const pressEsc = () => {
+    let prevented = false
+    w.detail().attrs.onCancel({
+      preventDefault() {
+        prevented = true
+      },
+    })
+    return prevented
+  }
+  // 默认：点击遮罩和 Esc 都关闭详情。
+  await w.exposed.changeView('detail')
+  expect(w.exposed.status().detail.open).toBe(true)
+  outsideClick()
+  await nextTick()
+  expect(w.exposed.status().detail.open).toBe(false)
+  await w.exposed.changeView('detail')
+  expect(pressEsc()).toBe(true)
+  await nextTick()
+  expect(w.exposed.status().detail.open).toBe(false)
+
+  // closeOnBackdrop:false：遮罩点击不关闭，Esc 仍可关闭。
+  await w.exposed.changeView('detail', { options: { closeOnBackdrop: false } })
+  outsideClick()
+  await nextTick()
+  expect(w.exposed.status().detail.open).toBe(true)
+  pressEsc()
+  await nextTick()
+  expect(w.exposed.status().detail.open).toBe(false)
+
+  // closeOnEsc:false：Esc 不关闭，遮罩与脚本关闭仍可用。
+  await w.exposed.changeView('detail', { options: { closeOnEsc: false } })
+  pressEsc()
+  await nextTick()
+  expect(w.exposed.status().detail.open).toBe(true)
+  outsideClick()
+  await nextTick()
+  expect(w.exposed.status().detail.open).toBe(false)
+
+  // 局部更新只改显式字段；非法值原子拒绝。
+  await w.exposed.changeView('detail', { options: { closeOnBackdrop: false, closeOnEsc: false } })
+  await expect(w.exposed.updateDetail({ closeOnEsc: 'false' })).rejects.toThrow('closeOnEsc')
+  expect(w.exposed.status().detail.options).toMatchObject({ closeOnBackdrop: false, closeOnEsc: false })
+  pressEsc()
+  outsideClick()
+  await nextTick()
+  expect(w.exposed.status().detail.open).toBe(true)
+  await w.exposed.changeView('card')
+  expect(w.exposed.status().detail.open).toBe(false)
+})
+
+it('详情支持 title、showClose、mask、maskBlur 与 draggable 配置', async () => {
+  const w = widget()
+  await w.frame.attrs.onLoad()
+  const header = () => w.detail().children[0]
+  const actions = () => header().children[1]
+  const closeButton = () => actions().children.find((node: any) => node?.attrs?.['data-close-detail'] !== undefined)
+
+  // 默认：标题使用组件名，显示关闭按钮，显示遮罩与模糊。
+  await w.exposed.changeView('detail')
+  expect(header().children[0].children).toBe('测试')
+  expect(closeButton()).toBeTruthy()
+  expect(w.exposed.status().detail).toMatchObject({ title: '测试', showClose: true, mask: true, maskBlur: true })
+  expect(w.detail().attrs.class).not.toContain('mask-hidden')
+  expect(w.detail().attrs.class).not.toContain('mask-no-blur')
+  await w.exposed.changeView('card')
+
+  // 自定义标题、隐藏关闭按钮、关闭遮罩与模糊；非法参数原子拒绝。
+  await w.exposed.changeView('detail', { options: { header: true, title: '  自定义标题  ', showClose: false, mask: false, maskBlur: false } })
+  expect(header().children[0].children).toBe('自定义标题')
+  expect(closeButton()).toBeFalsy()
+  expect(w.detail().attrs.class).toContain('mask-hidden')
+  expect(w.detail().attrs.class).toContain('mask-no-blur')
+  expect(w.exposed.status().detail).toMatchObject({ title: '自定义标题', showClose: false, mask: false, maskBlur: false })
+  await expect(w.exposed.updateDetail({ title: 123 })).rejects.toThrow('title')
+  await expect(w.exposed.updateDetail({ title: 'x'.repeat(81) })).rejects.toThrow('title')
+  await expect(w.exposed.updateDetail({ showClose: 'false' })).rejects.toThrow('showClose')
+  await w.exposed.changeView('card')
+
+  // 拖拽仅显式开启且显示宿主标题栏时生效，移动范围限制在视口内。
+  w.detailElement.getBoundingClientRect = () => ({ left: 300, top: 200, width: 600, height: 400, right: 900, bottom: 600 })
+  await w.exposed.changeView('detail', { options: { header: true, draggable: true } })
+  let captured = false
+  const target = {
+    setPointerCapture() {
+      captured = true
+    },
+    releasePointerCapture() {
+      captured = false
+    },
+    closest: () => null,
+  }
+  const event = (x: number, y: number, extra: Record<string, unknown> = {}) => ({
+    button: 0,
+    pointerId: 7,
+    clientX: x,
+    clientY: y,
+    target: { closest: () => null },
+    currentTarget: target,
+    preventDefault() {},
+    stopPropagation() {},
+    ...extra,
+  })
+  expect(w.detail().attrs.class).toContain('is-draggable')
+  header().attrs.onPointerdown(event(400, 220))
+  expect(captured).toBe(true)
+  expect(w.exposed.status().detail.dragging).toBe(true)
+  expect(w.detail().attrs.class).toContain('is-dragging')
+  header().attrs.onPointermove(event(450, 260))
+  expect(w.exposed.status().detail.options).toMatchObject({ draggable: true })
+  expect(w.detail().attrs.style['--script-detail-x']).toBe('50px')
+  expect(w.detail().attrs.style['--script-detail-y']).toBe('40px')
+  // 超出视口时夹紧，保留 8px 边距。
+  header().attrs.onPointermove(event(9999, 9999))
+  expect(parseFloat(w.detail().attrs.style['--script-detail-x'])).toBe(1200 - 8 - 900)
+  expect(parseFloat(w.detail().attrs.style['--script-detail-y'])).toBe(800 - 8 - 600)
+  header().attrs.onPointerup(event(450, 260))
+  expect(captured).toBe(false)
+  expect(w.detail().attrs.class).not.toContain('is-dragging')
+  expect(w.exposed.status().detail.dragging).toBe(false)
+  // 关闭详情后重开恢复居中；按钮区域点击不触发拖动。
+  await w.exposed.changeView('card')
+  await w.exposed.changeView('detail', { options: { header: true, draggable: true } })
+  expect(w.detail().attrs.style['--script-detail-x']).toBeUndefined()
+  header().attrs.onPointerdown(event(400, 220, { target: { closest: (selector: string) => (selector === 'button' ? {} : null) } }))
+  expect(captured).toBe(false)
+  expect(w.exposed.status().detail.dragging).toBe(false)
+  await w.exposed.changeView('card')
+  // 未开启 draggable 时标题栏没有拖动事件。
+  await w.exposed.changeView('detail', { options: { header: true } })
+  expect(w.detail().attrs.class).not.toContain('is-draggable')
+  await w.exposed.changeView('card')
+})
+
+
+it('详情支持颜色、尺寸边界、对齐、动画、遮罩样式、锁滚动与标题栏按钮配置', async () => {
+  const w = widget()
+  await w.frame.attrs.onLoad()
+  const rootStyle = w.document.documentElement.style
+  rootStyle.overflow = 'auto'
+  // 默认锁定背景滚动；关闭后恢复打开前内联值。
+  await w.exposed.changeView('detail')
+  expect(rootStyle.overflow).toBe('hidden')
+  await w.exposed.changeView('card')
+  expect(rootStyle.overflow).toBe('auto')
+
+  await w.exposed.changeView('detail', {
+    options: {
+      header: true,
+      background: '#112233',
+      color: 'rgba(1, 2, 3, 0.5)',
+      maskColor: '#00000080',
+      padding: 12,
+      minWidth: 400,
+      minHeight: 300,
+      maxWidth: 800,
+      maxHeight: 600,
+      offset: 30,
+      align: 'top',
+      animation: false,
+      border: true,
+      shadow: false,
+      maskBlur: false,
+      showOpenPage: false,
+      showFullscreen: false,
+      lockScroll: false,
+      restoreFocus: false,
+    },
+  })
+  const dialog = w.detail()
+  expect(dialog.attrs.class).toEqual(
+    expect.arrayContaining(['align-top', 'no-animation', 'has-border', 'no-shadow', 'mask-no-blur']),
+  )
+  expect(dialog.attrs.style).toMatchObject({
+    '--script-detail-bg': '#112233',
+    '--script-detail-color': 'rgba(1, 2, 3, 0.5)',
+    '--script-detail-mask': '#00000080',
+    '--script-detail-padding': '12px',
+    '--script-detail-min-width': '400px',
+    '--script-detail-min-height': '300px',
+    '--script-detail-max-width': '800px',
+    '--script-detail-max-height': '600px',
+    '--script-detail-offset': '30px',
+  })
+  const actions = dialog.children[0].children[1]
+  expect(actions.children.find((node: any) => node?.attrs?.class === 'xtab-script-detail-open')).toBeFalsy()
+  expect(actions.children.find((node: any) => node?.attrs?.class === 'xtab-script-detail-full')).toBeFalsy()
+  expect(actions.children.find((node: any) => node?.attrs?.['data-close-detail'] !== undefined)).toBeTruthy()
+  expect(w.exposed.status().detail).toMatchObject({
+    align: 'top',
+    animation: false,
+    lockScroll: false,
+    restoreFocus: false,
+    showOpenPage: false,
+    showFullscreen: false,
+  })
+  expect(rootStyle.overflow).toBe('auto')
+  // 非法颜色、布局枚举、边界与类型原子拒绝。
+  for (const bad of [
+    { background: '#fff;position:fixed' },
+    { color: 'url(x)' },
+    { maskColor: '' },
+    { align: 'left' },
+    { padding: '12' },
+    { minWidth: 500, maxWidth: 400 },
+    { minHeight: 500, maxHeight: 400 },
+    { animation: 'false' },
+  ])
+    await expect(w.exposed.updateDetail(bad)).rejects.toThrow()
+  // bottom 对齐可使用，局部更新保留其它选项。
+  await w.exposed.updateDetail({ align: 'bottom', offset: 0 })
+  expect(w.detail().attrs.class).toContain('align-bottom')
+  expect(w.exposed.status().detail.options).toMatchObject({ align: 'bottom', offset: 0, background: '#112233' })
+  await w.exposed.changeView('card')
+
+  // 拖拽调整尺寸遵守 min/max 边界。
+  await w.exposed.changeView('detail', {
+    options: { width: 600, height: 400, resizable: true, minWidth: 500, maxWidth: 700, minHeight: 300, maxHeight: 500 },
+  })
+  const handle = () => w.detail().children.find((node: any) => node?.attrs?.class === 'xtab-script-detail-resize')
+  for (let i = 0; i < 20; i++)
+    handle().attrs.onKeydown({ key: 'ArrowRight', shiftKey: false, preventDefault() {}, stopPropagation() {} })
+  expect(Number(w.exposed.status().detail.options.width)).toBeLessThanOrEqual(700)
+  expect(Number(w.exposed.status().detail.options.width)).toBeGreaterThanOrEqual(500)
+  for (let i = 0; i < 30; i++)
+    handle().attrs.onKeydown({ key: 'ArrowLeft', shiftKey: false, preventDefault() {}, stopPropagation() {} })
+  expect(Number(w.exposed.status().detail.options.width)).toBe(500)
+  await w.exposed.changeView('card')
+
+  // restoreFocus 默认恢复焦点，传 false 时不恢复。
+  const focused = { isConnected: true, focused: 0, focus() { this.focused++ } }
+  w.document.activeElement = focused
+  await w.exposed.changeView('detail')
+  await w.exposed.changeView('card')
+  expect(focused.focused).toBe(1)
+  await w.exposed.changeView('detail', { options: { restoreFocus: false } })
+  await w.exposed.changeView('card')
+  expect(focused.focused).toBe(1)
 })

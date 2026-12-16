@@ -59,7 +59,7 @@
   <ul>
     <li>接入后先读取 <code>GET /browsers</code>，只连接 <code>id</code> 与提示词中「当前 xTab 识别码（browserId）」完全一致的 xTab；再读取 <code>browser.capabilities</code> 确认当前浏览器可用的命令。</li>
     <li>后续每条 <code>POST /command</code> 都要带上该 <code>browserId</code>，事件查询也按它过滤，即使只有一个浏览器也不能省略；目标未连接时停止并提示用户打开对应 xTab，不得改用其他浏览器。</li>
-    <li>连接后先 <code>POST /client</code> 上报实际客户端名称及模型，保持心跳，结束时 <code>POST /client/disconnect</code>；未知模型留空，不得猜测。</li>
+    <li>连接后先 <code>POST /client</code> 上报实际客户端名称及模型，保持心跳，结束时 <code>POST /client/disconnect</code>；未知模型留空，不得猜测。也可在任意管理请求头携带 <code>X-XTab-Client-Id/Name/Model</code> 自动登记与续期（桥接 1.2.1+）。</li>
     <li>组件详情调试使用 <code>widget.detail.open/update/close</code> 和 <code>widget.runtime.status</code>，扩展中明确指定 <code>tabId</code>、<code>itemId</code>，确认脚本就绪后再截图，并单独验证真实点击入口；日志和网络事件使用 <code>browser.events</code> 读取。</li>
     <li>提交审核、删除组件或从桌面移除前，必须先询问用户并得到明确同意。</li>
   </ul>
@@ -123,7 +123,7 @@ node .\xtab-ai.mjs --port 17333</code></pre>
 
   <h3>连接后必须上报客户端与模型</h3>
   <p>确认目标浏览器配对成功后，<strong>先登记身份，再执行任务</strong>。xTab 的连接指示器和 AI 设置页会显示「客户端 / 模型」，例如「Codex / 实际模型名称」。多个客户端同时连接时分别展示，不能只上报桥接进程名称。</p>
-  <p>需要本页配套的 <code>xtab-ai.mjs</code> <strong>1.2.0 或更新版本</strong>；通过 <code>GET /hello</code> 的 <code>version</code> 核对。旧桥接不支持身份登记时应更新服务；不要结束其他任务使用的进程。未上报身份的旧客户端仍可使用原接口，但 xTab 会显示「客户端未上报」。</p>
+  <p>需要本页配套的 <code>xtab-ai.mjs</code> <strong>1.2.0 或更新版本</strong>（请求头身份需要 1.2.1 或更新版本）；通过 <code>GET /hello</code> 的 <code>version</code> 核对。旧桥接不支持身份登记时应更新服务；不要结束其他任务使用的进程。未上报身份的旧客户端仍可使用原接口，但 xTab 会显示「客户端未上报」。</p>
 
   <h2>4. AI 管理接口</h2>
   <p>基础地址：<code>http://127.0.0.1:PORT/xtab-ai</code></p>
@@ -148,7 +148,21 @@ Content-Type: application/json</code></pre>
     <li>三个身份字段均为普通字符串，不得包含控制字符。名称和模型仅用于显示，不代替管理令牌或用户配对。</li>
   </ul>
   <p>成功返回 <code>200 {client:{id,name,model,connectedAt,lastSeen}, heartbeatMs:30000, expiresInMs:90000}</code>。同一 <code>browserId + client.id</code> 重复提交会刷新心跳并更新模型，不产生重复记录。每个浏览器最多 16 个会话；超过返回 429。缺少字段或格式错误返回 400，管理令牌无效返回 401，目标未连接返回 409。</p>
-  <p><strong>整个连接期间每 30 秒再次提交相同请求</strong>，即使暂时没有命令也需保持心跳；可用客户端后台定时任务执行，不能只在首次连接时登记。切换模型后立即重新上报。90 秒没有心跳会过期，桌面最迟在下一次 15 秒清理周期移除；重新登记可恢复显示。连接断开或服务重启后，等待同一个目标重新上线再登记，不得换浏览器。身份只保存在当前桥接内存中，不写入配对文件。</p>
+  <p><strong>整个连接期间每 30 秒再次提交相同请求</strong>，即使暂时没有命令也需保持心跳；可用客户端后台定时任务执行，不能只在首次连接时登记。切换模型后立即上报。90 秒没有心跳会过期，桌面最迟在下一次 15 秒清理周期移除；重新登记可恢复显示。连接断开或服务重启后，等待同一个目标重新上线再登记，不得换浏览器。身份只保存在当前桥接内存中，不写入配对文件。</p>
+
+  <h3>请求头身份（可选，桥接 1.2.1+）</h3>
+  <p>任意管理请求（如 <code>GET /status</code>、<code>GET /browsers</code>、<code>GET /events</code>、<code>POST /command</code>）都可以在请求头携带客户端身份；桥接会自动登记或续期，无需额外调用 <code>POST /client</code>。字段规则、上限和失效时间与 <code>/client</code> 相同：</p>
+  <pre><code>Authorization: Bearer ADMIN_TOKEN
+X-XTab-Client-Id: 本次 AI 对话的 UUID
+X-XTab-Client-Name: Codex
+X-XTab-Client-Model: 实际模型名称（可省略，省略时保留已登记模型）
+X-XTab-Browser-Id: 提示词中的当前 xTab 识别码（可省略，多浏览器时必填）</code></pre>
+  <ul>
+    <li>名称与模型可以包含非 ASCII 字符，发送前用 <code>encodeURIComponent</code> 编码，桥接会自动解码；标识与浏览器识别码不要编码。</li>
+    <li>目标浏览器可以来自 <code>X-XTab-Browser-Id</code>，也可以来自事件 query 或命令体中的 <code>browserId</code>；只有一个已连接浏览器时省略目标会归到该浏览器，多个浏览器且未指定目标时该请求头被忽略。</li>
+    <li>格式非法的身份头会被静默忽略，不影响原请求执行；新会话仍受每个浏览器最多 16 个的限制。</li>
+    <li>连续 90 秒没有任何带身份头的管理请求，也没有 <code>/client</code> 心跳时会过期；需要一直显示时，应保证连接期间持续有管理请求或定时心跳。结束仍可用 <code>POST /client/disconnect</code> 立即注销。</li>
+  </ul>
 
   <h3><code>POST /client/disconnect</code>：结束会话</h3>
   <p>任务结束、用户断开或客户端退出时，先停止心跳，再使用相同管理令牌提交：</p>
@@ -210,14 +224,15 @@ Content-Type: application/json</code></pre>
 {"browserId":"目标识别码","method":"widget.detail.close","params":{"tabId":7,"itemId":"卡片实例 ID"}}</code></pre>
   <ul>
     <li><code>itemId</code> 来自 <code>widget.list</code> 的桌面实例，不能替换为插件草稿 ID。扩展必须指定目标 xTab 的 <code>tabId</code>；网页版只控制当前页面，禁止传 tabId。未挂载实例请先打开所在分组或文件夹。</li>
-    <li>打开和更新支持 <code>fullscreen/header/frame/resizable</code> 布尔值；<code>width/height</code> 接受像素数字或大于 0、不超过 100 的百分比字符串（如 <code>"90%"</code>），<code>radius</code> 为数字。动态内容优先百分比。普通窗口保留 20px 安全边距，100% 也不溢出。全屏为标签页内最大化，不是浏览器 F11。更新保留未传字段，详情未打开时拒绝更新。</li>
+    <li>打开和更新支持 <code>width/height/radius/padding/minWidth/minHeight/maxWidth/maxHeight/offset</code> 数字；<code>fullscreen/header/frame/resizable/closeOnBackdrop/closeOnEsc/showOpenPage/showFullscreen/showClose/mask/maskBlur/draggable/border/shadow/animation/lockScroll/restoreFocus</code> 布尔值；<code>title</code>（最多 80 字符）、<code>background/color/maskColor</code> 颜色、<code>align</code>（center/top/bottom）。<code>header</code> 默认 false，<code>showClose/showOpenPage/showFullscreen/mask/maskBlur/closeOnBackdrop/closeOnEsc/shadow/animation/lockScroll/restoreFocus</code> 默认 true，<code>draggable/border</code> 默认 false；<code>width/height</code> 接受像素数字或大于 0、不超过 100 的百分比字符串（如 <code>"90%"</code>）。动态内容优先百分比。普通窗口保留 20px 安全边距，100% 也不溢出。全屏为标签页内最大化，不是浏览器 F11。更新保留未传字段，详情未打开时拒绝更新。</li>
     <li><code>resizable:true</code> 启用右下角拖拽手柄（默认 false）；方向键微调、Shift 加速。最大化和小屏自动全屏时暂停缩放；百分比尺寸拖拽后仍使用百分比，关闭重开恢复声明值。状态中的 <code>detail.resizable/resizing</code> 表示当前是否可调整/正在调整。</li>
     <li>返回 <code>itemId/tabId</code> 和实际 <code>detail.open/loading/ready/error/fullscreen/header/options/bounds</code>。ready 仅表示脚本初始化成功，业务网络、图片仍需另外等待；先核对状态再截图。</li>
     <li>控制详情不修改源码、桌面布局或用户存储。已打开时重复打开只更新明确选项，不重建实例；关闭后再次打开使用该次参数与默认值。</li>
     <li>直接控制宿主不会触发组件的点击处理函数，仍需单独验证真实入口。日志和网络统一用 <code>browser.events</code>。</li>
   </ul>
-  <p>组件脚本可直接使用 <code>GM_openDetail({width:'90%',height:'88%',resizable:true,header:false})</code>，用 <code>GM_setDetailOptions({fullscreen:true})</code> 最大化或 <code>GM_setDetailOptions({resizable:false})</code> 禁用拖拽。隐藏标题时自带 <code>GM_closeDetail()</code> 关闭入口。</p>
+  <p>组件脚本可直接使用 <code>GM_openDetail({width:'90%',height:'88%',resizable:true})</code>，用 <code>GM_setDetailOptions({fullscreen:true})</code> 最大化或 <code>GM_setDetailOptions({resizable:false})</code> 禁用拖拽。<code>header</code> 默认 <code>false</code>（不显示宿主标题栏），组件应在详情内提供 <code>GM_closeDetail()</code> 关闭入口；需要宿主标题栏时显式传 <code>header:true</code>；设置 <code>closeOnBackdrop:false</code> / <code>closeOnEsc:false</code> 可分别禁用点击遮罩 / Esc 关闭；还可配置 <code>title</code>、<code>showOpenPage/showFullscreen/showClose</code>、<code>mask/maskBlur/maskColor</code>、<code>background/color/border/shadow</code>、<code>padding</code>、<code>minWidth/minHeight/maxWidth/maxHeight</code>、<code>align/offset</code>、<code>animation</code>、<code>lockScroll</code>、<code>restoreFocus</code> 等。临时跨详情数据可用 <code>GM_openDetail(options, data)</code> 传入并由详情读取 <code>GM_info.detailData</code>；详情用 <code>GM_closeDetail(data)</code> 或 <code>GM_setDetailData(data)</code> 回传，卡片用 <code>GM_onDetailClose(callback)</code> 接收，不写入存储。</p>
   <p>关窗前同步设置可在详情注册 <code>GM_onBeforeDetailClose(async () =&gt; { await syncSettings(); })</code>。正常关闭（包括 Esc、点击外部、<code>GM_closeDetail()</code> 和 AI <code>widget.detail.close</code>）会等待同步，失败或 15 秒超时保留窗口供重试；重复关闭不会重复写入。回调中不要再次关闭详情；页面刷新或浏览器强制关闭不保证执行。</p>
+  <p>需要后台读取 JS 渲染页面而不打开可见页面时，组件可调用 <code>GM_renderPage(url, options)</code>：默认 <code>mode:'hidden'</code> 在当前扩展页用屏幕外隐藏 iframe 加载目标页，渲染后按脚本提供的 <code>extract</code> 声明式规则只读提取文本/属性/HTML，结束后立即移除，不创建标签页/窗口或抢焦点；目标站点禁止嵌入时会超时提示，可显式改用 <code>tab</code>/<code>window</code> 兼容。网页版和编辑器预览不可用。规则与爬虫实践见组件开发文档「宿主页面渲染」/在线文档第 7 节，可直接复制模板 <a href="templates/render-crawler.js">百度热搜无感采集模板</a>。</p>
   <p>完整可复制模板：<a href="templates/detail-window.js">普通窗口</a> · <a href="templates/detail-custom.js">无标题窗口</a> · <a href="templates/detail-fullscreen.js">全屏应用</a>。卡片与详情各自在独立沙箱执行源码，按 GM_info.view 初始化，不共享内存。</p>
 
   <h3>创建脚本组件</h3>
@@ -359,7 +374,7 @@ Content-Type: application/json</code></pre>
   <h2>7. 推荐工作流</h2>
   <ol>
     <li><code>GET /browsers</code> 精确匹配提示词中的 xTab 识别码，后续请求始终指定同一 <code>browserId</code>。</li>
-    <li><code>POST /client</code> 上报实际客户端和模型，任务期间每 30 秒心跳，结束时 <code>POST /client/disconnect</code>。</li>
+    <li><code>POST /client</code> 上报实际客户端和模型，任务期间每 30 秒心跳，结束时 <code>POST /client/disconnect</code>；或在管理请求头携带 <code>X-XTab-Client-Id/Name/Model</code> 自动登记与续期（桥接 1.2.1+）。</li>
     <li><code>desktop.groups</code> 选择分组；需要精确位置时再看 <code>desktop.list</code>。</li>
     <li>先写完整脚本，再 <code>widget.create</code>，等待 <code>result</code>。</li>
     <li>用返回的 <code>item.id</code> 调 <code>screenshot</code>，把图片给用户看。</li>

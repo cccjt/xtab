@@ -3,6 +3,7 @@
 // @description 使用原生 DOM 显示天气卡片与详情，并保存选择的城市
 // @version 1.0.0
 // ==/UserScript==
+/* global GM_addStyle, GM_info, GM_openDetail, GM_closeDetail, GM_cloudStorage, GM_onViewChange, GM_onDispose, root */
 
 // 随宿主容器流式排版，字号同时参考宽高，不设置卡片像素尺寸或布局断点。
 GM_addStyle(`

@@ -50,6 +50,7 @@ it('宿主空闲一分钟最多补偿刷新两次，隐藏后停止，返回立�
     revision: 0,
     disposeScriptNetwork() {},
     disposeWebsiteIconRenders() {},
+    disposeScriptPageRenders() {},
     releaseWallpaperUrls() {},
     releasePickerWallpaperUrls() {},
     state: {},

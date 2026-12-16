@@ -30,6 +30,7 @@ import { syncComponentsFromInit } from './plugin-init-sync'
 import { runComponentInit } from './component-init'
 import type { ComponentManifestEntry } from './media-manifest'
 import { renderWebsiteIcon, disposeWebsiteIconRenders } from './website-icon-client'
+import { renderScriptPage, disposeScriptPageRenders } from './script-render-client'
 import { scriptScheduleStore } from './script-schedule-store'
 import { readRuntimeConfig, ensureDefaultConfig, type RuntimeConfig } from './init-config'
 import type { ViewState } from './coordinator'
@@ -203,6 +204,7 @@ function reloadDesktop() {
   releasePickerWallpaperUrls()
   disposeScriptNetwork()
   disposeWebsiteIconRenders()
+  disposeScriptPageRenders()
   reopenAccount = !!accountTarget.value
   accountTarget.value = null
   ready.value = false
@@ -321,6 +323,7 @@ async function desktopService(service: string, params: Record<string, any> = {})
   let task: Promise<unknown>
   if (service.startsWith('aiBridge.')) task = serveAiBridge(service, params)
   else if (service === 'scriptFetch') task = scriptNetwork(params)
+  else if (service === 'scriptRender') task = renderScriptPage(params)
   else if (service === 'websiteIconRender') task = renderWebsiteIcon(params)
   else if (service === 'scriptSchedule') task = scriptScheduleStore(params)
   else if (service === 'wallpaperCache') task = wallpaperCache(current.key, params)
@@ -740,6 +743,7 @@ onBeforeUnmount(() => {
   releaseWallpaperUrls()
   disposeScriptNetwork()
   disposeWebsiteIconRenders()
+  disposeScriptPageRenders()
   window.removeEventListener('keydown', keyboard)
   window.removeEventListener('keydown', guardBusyInput, true)
   window.removeEventListener('online', reconnect)

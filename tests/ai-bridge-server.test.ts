@@ -328,3 +328,125 @@ it('客户端身份按浏览器和会话隔离，支持心跳、模型切换、�
     await fs.rm(dir, { recursive: true, force: true })
   }
 }, 15000)
+
+it('管理请求头可自动登记、续期客户端身份，且不影响 /client 接口', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'xtab-ai-header-identity-'))
+  const app = await createAiBridgeServer({ port: 0, stateFile: path.join(dir, 'state.json'), logger: false })
+  const base = `http://127.0.0.1:${app.port}/xtab-ai`
+  const admin = { Authorization: 'Bearer ' + app.adminToken, 'Content-Type': 'application/json' }
+  const sockets: any[] = []
+  const now = Date.now()
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+  const connect = async (id: string) => {
+    const browser = { id, label: 'Chrome', browser: 'chrome', kind: 'extension' }
+    const pair = await fetch(base + '/pair', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pairId: app.pairId, browser }),
+    }).then((response) => response.json())
+    const ws = openSocket(`ws://127.0.0.1:${app.port}/xtab-ai/socket`)
+    sockets.push(ws.socket)
+    await ws.opened
+    const ready = nextMessage(ws.socket, (message) => message.type === 'ready')
+    ws.socket.send(JSON.stringify({ type: 'auth', token: pair.token, browser, session: id }))
+    await ready
+  }
+  const list = () => fetch(base + '/browsers', { headers: admin }).then((response) => response.json())
+  const targetClients = async (id = 'target') => (await list()).browsers.find((b: any) => b.id === id)?.clients || []
+  const identity = { 'X-XTab-Client-Id': 'header-a', 'X-XTab-Client-Name': 'Codex', 'X-XTab-Client-Model': 'model-a' }
+  try {
+    await connect('target')
+    // 单浏览器且未指定浏览器时，任意管理请求带身份头即自动登记。
+    expect((await fetch(base + '/status', { headers: { ...admin, ...identity } })).status).toBe(200)
+    expect(await targetClients()).toMatchObject([{ id: 'header-a', name: 'Codex', model: 'model-a', connectedAt: now, lastSeen: now }])
+
+    // /events 请求同样续期；名称支持 encodeURIComponent 编码；省略模型时保留旧模型。
+    clock.mockReturnValue(now + 60000)
+    const events = await fetch(base + '/events?after=0&browserId=target', {
+      headers: { ...admin, 'X-XTab-Client-Id': 'header-a', 'X-XTab-Client-Name': encodeURIComponent('测试客户端') },
+    }).then((response) => response.json())
+    expect(events.browsers.find((b: any) => b.id === 'target').clients[0]).toMatchObject({
+      id: 'header-a',
+      name: '测试客户端',
+      model: 'model-a',
+      connectedAt: now,
+      lastSeen: now + 60000,
+    })
+
+    // 多个浏览器时必须用 query、X-XTab-Browser-Id 或命令体指定目标，不能模糊登记。
+    await connect('other')
+    clock.mockReturnValue(now + 120000)
+    await fetch(base + '/status', { headers: { ...admin, ...identity } })
+    expect(await targetClients()).toMatchObject([{ id: 'header-a', lastSeen: now + 60000 }])
+    expect(await targetClients('other')).toEqual([])
+
+    await fetch(base + '/status?browserId=other', { headers: { ...admin, ...identity } })
+    expect(await targetClients('other')).toMatchObject([{ id: 'header-a', name: 'Codex', model: 'model-a', lastSeen: now + 120000 }])
+
+    await fetch(base + '/status', {
+      headers: { ...admin, 'X-XTab-Browser-Id': 'target', 'X-XTab-Client-Id': 'header-b', 'X-XTab-Client-Name': 'Cursor' },
+    })
+    expect((await targetClients()).find((client: any) => client.id === 'header-b')).toMatchObject({
+      name: 'Cursor',
+      model: '',
+      connectedAt: now + 120000,
+      lastSeen: now + 120000,
+    })
+
+    // 非法身份头静默忽略，不影响请求本身。
+    const bad = await fetch(base + '/status', {
+      headers: { ...admin, 'X-XTab-Client-Id': 'bad', 'X-XTab-Client-Name': 'x'.repeat(81) },
+    })
+    expect(bad.status).toBe(200)
+    expect((await list()).browsers.every((b: any) => !b.clients?.some((client: any) => client.id === 'bad'))).toBe(true)
+
+    // POST /command 也自动登记，且命令正常下发/回传。
+    const commandsPromise = nextMessage(
+      sockets[0],
+      (message) => message.type === 'commands' && message.commands.some((command: any) => command.method === 'status'),
+    )
+    const commandResponse = await fetch(base + '/command', {
+      method: 'POST',
+      headers: { ...admin, 'X-XTab-Client-Id': 'header-c', 'X-XTab-Client-Name': 'CommandClient' },
+      body: JSON.stringify({ browserId: 'target', method: 'status', params: {} }),
+    })
+    const command = await commandResponse.json()
+    expect(commandResponse.status).toBe(202)
+    await commandsPromise
+    sockets[0].send(JSON.stringify({ type: 'result', id: command.id, commandSeq: command.seq, ok: true, value: { ok: 1 } }))
+    await waitForEvent(base, admin, (event) => event.type === 'result' && event.commandSeq === command.seq)
+    expect((await targetClients()).find((client: any) => client.id === 'header-c')).toMatchObject({
+      name: 'CommandClient',
+      model: '',
+      lastSeen: now + 120000,
+    })
+
+    // 原有 POST /client 仍可登记；注销时即使带身份头也不会被重新登记。
+    await fetch(base + '/client', {
+      method: 'POST',
+      headers: admin,
+      body: JSON.stringify({ browserId: 'target', client: { id: 'chat-a', name: 'Claude Code', model: 'model-x' } }),
+    })
+    expect((await targetClients()).map((client: any) => client.id).sort()).toEqual(['chat-a', 'header-a', 'header-b', 'header-c'])
+    const disconnect = await fetch(base + '/client/disconnect', {
+      method: 'POST',
+      headers: { ...admin, ...identity },
+      body: JSON.stringify({ browserId: 'target', clientId: 'header-a' }),
+    })
+    expect(disconnect.status).toBe(200)
+    expect((await targetClients()).map((client: any) => client.id).sort()).toEqual(['chat-a', 'header-b', 'header-c'])
+
+    // 超过 TTL 后带身份头的管理请求会重新登记并刷新 connectedAt。
+    clock.mockReturnValue(now + 240000)
+    await fetch(base + '/status?browserId=target', { headers: { ...admin, ...identity } })
+    expect((await targetClients()).find((client: any) => client.id === 'header-a')).toMatchObject({
+      connectedAt: now + 240000,
+      lastSeen: now + 240000,
+    })
+  } finally {
+    clock.mockRestore()
+    for (const socket of sockets) socket.close()
+    app.close()
+    await fs.rm(dir, { recursive: true, force: true })
+  }
+}, 15000)
