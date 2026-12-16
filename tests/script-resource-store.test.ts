@@ -1,13 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import {
-  deleteScriptResource,
-  listScriptResources,
-  readScriptResourceFiles,
-  saveScriptResource,
-} from '../src/script-resource-store'
+import { deleteScriptResource, listScriptResources, readScriptResourceFiles, saveScriptResource } from '../src/script-resource-store'
 
 type Row = { id: string; owner: string; name: string; path: string; type: string; size: number; url: string; createdAt: number }
 const rows = new Map<string, Row>()
+const scans = vi.fn()
 
 /** 只模拟编辑器用到的 IndexedDB 读写接口，验证资源按组件隔离与打包数据流。 */
 class FakeTransaction {
@@ -24,6 +20,7 @@ class FakeTransaction {
         queueMicrotask(() => this.oncomplete?.())
       },
       getAll: () => {
+        scans()
         const request: { result?: Row[]; onsuccess?: () => void; onerror?: () => void } = {}
         queueMicrotask(() => {
           request.result = [...rows.values()]
@@ -55,6 +52,21 @@ const indexedDB = {
 afterEach(() => {
   vi.unstubAllGlobals()
   rows.clear()
+  scans.mockClear()
+})
+
+it('同一批组件素材读取共享磁盘查询与解码，后续写入和删除立即可读', async () => {
+  vi.stubGlobal('indexedDB', indexedDB)
+  const first = await saveScriptResource('own', new File(['one'], 'logo.txt'))
+  await saveScriptResource('other', new File(['other'], 'other.txt'))
+  scans.mockClear()
+  const results = await Promise.all(Array.from({ length: 22 }, () => readScriptResourceFiles('own')))
+  expect(scans).toHaveBeenCalledTimes(1)
+  expect([...results[0].keys()]).toEqual(['assets/logo.txt'])
+  await deleteScriptResource('own', first.id)
+  expect((await readScriptResourceFiles('own')).size).toBe(0)
+  await saveScriptResource('own', new File(['two'], 'logo.txt'))
+  expect(new TextDecoder().decode((await readScriptResourceFiles('own')).get('assets/logo.txt'))).toBe('two')
 })
 
 it('资源按组件隔离保存，重名自动加序号，并能读出打包文件', async () => {

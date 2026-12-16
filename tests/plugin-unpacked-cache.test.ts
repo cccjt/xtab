@@ -45,6 +45,7 @@ it('反复更新只保留当前文件，删除整条 ZIP/解压记录并通知�
 /** 模拟持久对象仓库；每次读取结构化克隆，重置模块相当于重新打开页面。 */
 function database() {
   const records = new Map<string, any>()
+  const reads = vi.fn()
   let failWrite = false
   vi.stubGlobal('IDBKeyRange', { lowerBound: (after: string) => ({ after }) })
   vi.stubGlobal('indexedDB', {
@@ -67,6 +68,7 @@ function database() {
                   return request
                 },
                 get: (key: string) => {
+                  reads(key)
                   const read: any = {}
                   queueMicrotask(() => {
                     read.result = structuredClone(records.get(key))
@@ -102,11 +104,24 @@ function database() {
   })
   return {
     records,
+    reads,
     failWrites: () => {
       failWrite = true
     },
   }
 }
+
+it('同一批素材读取只搬运一次组件包，读取完成后不保留额外记录缓存', async () => {
+  const db = database()
+  const { store } = await page()
+  await store.savePluginPackage('p', zip('one'))
+  db.reads.mockClear()
+  const values = await Promise.all(Array.from({ length: 22 }, () => store.readPluginFile('p', 'assets/icon.png', 'text')))
+  expect(values).toEqual(Array(22).fill('one'))
+  expect(db.reads).toHaveBeenCalledTimes(1)
+  await store.readPluginFile('p', 'assets/icon.png', 'text')
+  expect(db.reads).toHaveBeenCalledTimes(2)
+})
 
 it('分页巡检仅返回键，活动包和最近更新受保护，释放后可删除旧包', async () => {
   const db = database()

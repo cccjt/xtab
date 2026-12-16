@@ -10,6 +10,8 @@ const DB_NAME = 'xtab-plugin-packages-v1'
 const STORE_NAME = 'packages'
 const UNPACKED_FORMAT = 1
 const memory = new Map()
+// 只合并正在进行的磁盘读取；完成即释放，避免为每张素材复制整个解压包。
+const recordReads = new Map()
 /** 按解压文件字节估算限制页内缓存，源码/浏览器对象本身另有少量开销。 */
 function trimMemory() {
   let bytes = [...memory.values()].reduce((sum, item) => sum + item.size, 0)
@@ -77,6 +79,7 @@ function ensureChangeChannel() {
 /** 本地和跨页变更共用失效入口；订阅者失败不影响已经完成的落盘操作。 */
 function invalidateMemory(key) {
   memory.delete(key)
+  recordReads.delete(key)
   for (const listener of changeListeners) try { listener(key) } catch {}
 }
 /** 订阅包替换/删除，返回取消函数。 */
@@ -205,10 +208,21 @@ export async function savePluginPackage(key, buffer, meta = {}, validated) {
 /** 读取缓存记录；不存在时返回 null。 */
 export async function readPluginPackageRecord(key) {
   if (!key) return null
+  ensureChangeChannel()
+  const pending = recordReads.get(key)
+  if (pending) return pending
+  const task = readRecord(key)
+  recordReads.set(key, task)
+  try { return await task } finally { if (recordReads.get(key) === task) recordReads.delete(key) }
+}
+
+/** 每批并发调用共用一次 IndexedDB 结构化克隆；失败也由入口释放，允许重试。 */
+async function readRecord(key) {
   const db = await openDb()
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readonly')
     tx.onerror = () => reject(tx.error)
+    tx.onabort = () => reject(tx.error || Error('读取组件包被中断'))
     const request = tx.objectStore(STORE_NAME).get(key)
     request.onsuccess = () => resolve(request.result || null)
     request.onerror = () => reject(request.error)
