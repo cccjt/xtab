@@ -14,7 +14,11 @@ export function parseCachedPluginPackage(
   key: string,
   record: Awaited<ReturnType<typeof readPluginPackageRecord>>,
 ): Promise<import('./plugin-package.js').ParsedPluginPackage | null>
-export function deletePluginPackage(key: string): Promise<void>
+export function deletePluginPackage(key: string, ifAvailable?: boolean): Promise<void>
+/** 网络请求开始即占用组件锁；清理使用非等待模式，避免阻塞设置保存。 */
+export function withPluginPackageLock<T>(key: string, operation: () => Promise<T>, ifAvailable?: boolean): Promise<T>
+/** 包更新/删除后通知当前页和其他页面丢弃旧运行缓存。 */
+export function onPluginPackageChange(listener: (key: string) => void): () => void
 /** 注册组件资源提供器：编辑器保存的本机资源优先于云端包解析。 */
 export function setPluginResourceProvider(
   provider: ((key: string) => Promise<Map<string, Uint8Array> | null> | Map<string, Uint8Array> | null) | null,

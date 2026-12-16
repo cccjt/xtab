@@ -4,6 +4,8 @@
  * 草稿键与桌面实例的 scriptUid 一致，资源列表按同一键归属；
  * 未添加到桌面的新建组件也能在「我的组件 → 本机草稿」里找回。
  */
+import { withStoreLock } from './storage'
+
 export interface ScriptDraft {
   /** 草稿键，同时作为组件的 scriptUid。 */
   id: string
@@ -47,8 +49,10 @@ function openDatabase(): Promise<IDBDatabase | null> {
 }
 
 /** 列出全部本机草稿，按最近修改时间倒序。 */
-export async function listScriptDrafts(): Promise<ScriptDraft[]> {
+export async function listScriptDrafts(strict = false): Promise<ScriptDraft[]> {
   const db = await openDatabase()
+  // 缓存回收不能把打开失败当作空草稿库，避免误删草稿仍引用的资源。
+  if (!db && strict && typeof indexedDB !== 'undefined') throw Error('读取草稿库失败，暂缓清理组件缓存')
   if (!db) return []
   return new Promise<ScriptDraft[]>((resolve, reject) => {
     const request = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).getAll()
@@ -59,6 +63,12 @@ export async function listScriptDrafts(): Promise<ScriptDraft[]> {
 
 /** 保存或覆盖本机草稿；同样的草稿键只保留一条记录。 */
 export async function saveScriptDraft(input: Omit<ScriptDraft, 'createdAt' | 'updatedAt'>): Promise<ScriptDraft> {
+  // 草稿增加引用与缓存回收共用设置锁，防止最终检查后出现未受保护的新引用。
+  return withStoreLock(() => saveScriptDraftLocked(input))
+}
+
+/** 已持有引用锁时保存草稿。 */
+async function saveScriptDraftLocked(input: Omit<ScriptDraft, 'createdAt' | 'updatedAt'>): Promise<ScriptDraft> {
   if (!input.id) throw Error('草稿标识缺失')
   const db = await openDatabase()
   const previous = db ? await readScriptDraft(input.id) : null
@@ -93,6 +103,12 @@ export async function readScriptDraft(id: string): Promise<ScriptDraft | null> {
 
 /** 删除本机草稿；不影响云端组件与桌面实例。 */
 export async function deleteScriptDraft(id: string): Promise<void> {
+  // 删除引用同样串行，清理只观察已提交的草稿集合。
+  return withStoreLock(() => deleteScriptDraftLocked(id))
+}
+
+/** 已持有引用锁时删除草稿。 */
+async function deleteScriptDraftLocked(id: string): Promise<void> {
   const key = String(id || '')
   if (!key) return
   const db = await openDatabase()

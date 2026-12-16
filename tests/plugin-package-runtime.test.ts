@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { buildZip } from '../tools/build-browser-packages.mjs'
 import { api, apiBinary, ApiError } from '../src/auth'
 import { readStore } from '../src/storage'
-import { readPluginPackageRecord, savePluginPackage } from '../native/plugin-package-store.js'
+import { readPluginPackageRecord, savePluginPackage, withPluginPackageLock } from '../native/plugin-package-store.js'
 import {
   fetchPluginRuntime,
   fetchPluginRuntimeDirect,
@@ -59,6 +59,30 @@ beforeEach(() => {
 })
 
 afterEach(() => vi.useRealTimers())
+
+it('预览仍等待详情时已持有包锁，后台删除立即延后而非等网络或提前清掉缓存', async () => {
+  let finish!: (value: unknown) => void
+  let started!: () => void
+  const ready = new Promise<void>((resolve) => {
+    started = resolve
+  })
+  vi.mocked(api).mockImplementation(() => {
+    started()
+    return new Promise((resolve) => {
+      finish = resolve
+    }) as never
+  })
+  vi.mocked(apiBinary).mockResolvedValue({ buffer: packageBuffer('1.0.0', '// current') } as never)
+  const runtime = fetchPluginRuntime(ID)
+  await ready
+  const remove = vi.fn(async () => {})
+  await expect(withPluginPackageLock(ID, remove, true)).rejects.toThrow('稍后清理')
+  expect(remove).not.toHaveBeenCalled()
+  finish({ id: ID, version: '1.0.0', liveVersion: '1.0.0', published: true, hasPackage: true, openSource: true })
+  await runtime
+  await withPluginPackageLock(ID, remove, true)
+  expect(remove).toHaveBeenCalledOnce()
+})
 
 it('发布版本列表已确认新源码时，旧 ZIP manifest 不导致下次刷新重复下载', async () => {
   vi.mocked(readPluginPackageRecord).mockResolvedValue(null)

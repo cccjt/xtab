@@ -19,10 +19,13 @@ it('宿主空闲一分钟最多补偿刷新两次，隐藏后停止，返回立�
     removeEventListener: (name: string) => listeners.delete(name),
   }
   const refresh = vi.fn(),
+    stopCacheCleanup = vi.fn(),
     cleanup: Function[] = [],
     afterCleanup: Function[] = []
   const context = vm.createContext({
     scriptBridge: {},
+    startPluginCacheCleanup: () => stopCacheCleanup,
+    stopPluginCacheCleanup: undefined,
     desktopService: vi.fn(),
     scriptOpen: vi.fn(),
     scriptUser: vi.fn(),
@@ -92,6 +95,7 @@ it('宿主空闲一分钟最多补偿刷新两次，隐藏后停止，返回立�
   listeners.get('visibilitychange')?.()
   expect(refresh).toHaveBeenCalledOnce()
   cleanup.forEach((fn) => fn())
+  expect(stopCacheCleanup).toHaveBeenCalledOnce()
   // 子组件卸载时仍需通过桥取消请求，全部卸载后才可移除。
   expect(context.scriptBridge.__XTAB_SERVICE).toBe(context.desktopService)
   afterCleanup.forEach((fn) => fn())

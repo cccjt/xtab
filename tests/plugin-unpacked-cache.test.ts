@@ -10,6 +10,38 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+it('反复更新只保留当前文件，删除整条 ZIP/解压记录并通知其他页面失效', async () => {
+  const db = database()
+  const channels: any[] = []
+  vi.stubGlobal('location', { origin: 'https://xtab.test' })
+  vi.stubGlobal(
+    'BroadcastChannel',
+    class {
+      onmessage?: (event: any) => void
+      constructor() {
+        channels.push(this)
+      }
+      postMessage(data: unknown) {
+        for (const other of channels) if (other !== this) other.onmessage?.({ data })
+      }
+    },
+  )
+  const first = await page()
+  const second = await page()
+  const changed = vi.fn()
+  second.store.onPluginPackageChange(changed)
+  for (let index = 0; index < 4; index++) {
+    await first.store.savePluginPackage('p', zip(String(index)))
+    expect(db.records.size).toBe(1)
+    expect(await second.store.readPluginFile('p', 'assets/icon.png', 'text')).toBe(String(index))
+  }
+  await first.store.savePluginPackage('p', buildPluginPackageZip([{ path: 'main.js', content: 'empty' }]))
+  expect(await second.store.pluginPackageAssets('p')).toEqual([])
+  await first.store.deletePluginPackage('p')
+  expect(db.records.size).toBe(0)
+  expect(changed).toHaveBeenLastCalledWith('p')
+})
+
 /** 模拟持久对象仓库；每次读取结构化克隆，重置模块相当于重新打开页面。 */
 function database() {
   const records = new Map<string, any>()
