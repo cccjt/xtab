@@ -37,7 +37,7 @@ export function previewPoster(src: string, thumb: string, type: number): string 
   return thumb === src || /\.mp4(?:[?#]|$)/i.test(thumb) || !!officialPreviewId(thumb) ? '' : thumb
 }
 
-/** 只解析显示地址，不修改快照；过期官方地址通过原续期服务重新签发。 */
+/** 配置地址是显示依据；普通渲染不单独取配置，只有显式下载操作可申请新签名。 */
 export async function resolveWallpaperPreview(
   wallpaper: Wallpaper,
   forceRenew = false,
@@ -53,9 +53,7 @@ export async function resolveWallpaperPreview(
   let renewedSrc = '',
     renewedThumb = ''
   const id = officialPreviewId(src)
-  const expires = id ? Number(new URL(src, 'https://api.ycwlsoft.com').searchParams.get('e')) : 0
-  const cached = !cacheOnly && id && (await hasCachedRemoteMedia(src, owner))
-  let renewed = false
+  const cached = !cacheOnly && forceRenew && id && (await hasCachedRemoteMedia(src, owner))
   /** 类型跟随本次返回的Blob，后台版本更新不能让旧快照把视频当图片解码。 */
   const resolve = async () => {
     const original = src
@@ -75,18 +73,11 @@ export async function resolveWallpaperPreview(
     renewedThumb = thumb
     type = Number(renewed.type) || type
   }
-  if (!cacheOnly && id && !cached && (forceRenew || !expires || expires * 1000 <= Date.now() + 60000)) {
+  if (!cacheOnly && forceRenew && id && !cached) {
     await renew()
-    renewed = true
   }
-  try {
-    await resolve()
-  } catch (error) {
-    // 缓存缺失且签名无效时只续期一次；下载失败仍交给调用者，不改用户快照。
-    if (cacheOnly || !id || renewed || cached) throw error
-    await renew()
-    await resolve()
-  }
+  // 缺失、过期或403都不自动续期；保留配置，等待统一配置更新或用户主动选择。
+  await resolve()
   // 续期结果落盘后把旧快照地址关联过去，避免下次刷新再次领票和下载。
   if (renewedSrc && owner) {
     await rememberOfficialMediaAlias(originalSrc, renewedSrc, owner).catch(() => {})

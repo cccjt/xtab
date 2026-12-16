@@ -19,15 +19,26 @@ function snapshot(src: string, thumb: string) {
   return { schemaVersion: 2, baseConfig: { wallpaper: { type: '2', name: '官方壁纸', src, thumb } }, navConfig: [], storage: {}, notes: [] }
 }
 
-it('官方壁纸签名过期时按 ID 续期，视频与封面都换成新地址', async () => {
+it('旧桌面刷新缓存缺失且签名过期也只读本地，不单独解析云端壁纸配置', async () => {
+  const callService = vi.fn().mockResolvedValue(null)
+  const context = load(callService)
+  const original = snapshot(url('media', '?e=1'), url('cover', '?e=1'))
+  context.snapshot = structuredClone(original)
+  await vm.runInContext('prepareWallpaper(snapshot)', context)
+  expect(callService.mock.calls.map(([service, params]) => [service, params.action])).toEqual([['wallpaperCache', 'read']])
+  expect(vm.runInContext('restoreWallpaper(snapshot)', context)).toEqual(original)
+})
+
+it('官方地址过期不向单独接口领取新配置，仅使用显示兜底并保留原配置', async () => {
   const callService = vi.fn(async () => ({ url: url('media', '?e=999&f=fp&s=new'), thumb: url('cover', '?e=999&f=fp&s=new') }))
   const context = load(callService)
   context.snapshot = snapshot(url('media', '?e=1&f=fp&s=old'), url('cover', '?e=1&f=fp&s=old'))
   await vm.runInContext('renewWallpaper(snapshot)', context)
-  expect(callService).toHaveBeenCalledWith('wallpaper', { action: 'officialResolve', id }, 3000)
+  expect(callService).not.toHaveBeenCalled()
   const wallpaper = (context.snapshot as { baseConfig: { wallpaper: { src: string; thumb: string } } }).baseConfig.wallpaper
-  expect(wallpaper.src).toBe(url('media', '?e=999&f=fp&s=new'))
-  expect(wallpaper.thumb).toBe(url('cover', '?e=999&f=fp&s=new'))
+  expect(wallpaper.src).toBe('/xtab/assets/startup-wallpaper.svg')
+  expect(wallpaper.thumb).toBe('/xtab/assets/startup-wallpaper.svg')
+  expect(vm.runInContext('restoreWallpaper(snapshot).baseConfig.wallpaper.src', context)).toBe(url('media', '?e=1&f=fp&s=old'))
 })
 
 it('签名仍有效时不额外请求，非官方壁纸不触发续期', async () => {

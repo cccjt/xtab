@@ -83,7 +83,7 @@ async function officialRequest<T>(path: string, query: Record<string, string>): 
 async function officialList(query: Record<string, string>): Promise<{ data?: Record<string, unknown>[]; count?: number }> {
   return officialRequest('/xtab/wallpapers/official/list', query)
 }
-/** 按 ID 换取新的资源签名；桌面里保存的地址十分钟后失效，重新打开时用它续期。 */
+/** 仅供用户主动下载申请资源签名；页面刷新不调用此接口。 */
 async function officialResolve(id: string): Promise<{ url?: string; thumb?: string; type?: number }> {
   return officialRequest('/xtab/wallpapers/official/resolve', { id })
 }
@@ -123,7 +123,7 @@ export async function wallpaperService(params: Record<string, unknown> | undefin
     const session = await readStore<WallpaperSession | null>('session')
     return api('/xtab/wallpapers/official/permission', session?.token)
   }
-  // 已保存的官方壁纸只有十分钟签名；渲染前按 ID 续期，返回补全域名的绝对地址。
+  // 显式下载操作可按 ID 申请签名，普通渲染只使用配置中的地址和本地缓存。
   if (action === 'officialResolve') {
     const id = text(p.id, 80)
     if (!/^[0-9a-f]{32}$/.test(id)) throw new ApiError('壁纸标识无效', 400)
