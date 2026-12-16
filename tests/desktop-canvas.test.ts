@@ -11,6 +11,7 @@ import {
   applyAppendPlacement,
   canvasPlacements,
   canvasPoint,
+  canvasViewport,
   setCanvasMode,
   moveCanvasEntry,
 } from '../src/desktop/canvas-layout'
@@ -30,6 +31,33 @@ function fixture() {
   ]
   return desktop
 }
+
+it.each([false, true])('高度不足时整组上移，到顶停止，恢复高度后回到原位（自由布局：%s）', (free) => {
+  const desktop = fixture()
+  const grid = { ...gridMetrics(desktop, 1000), cell: 60, rowGap: 30 }
+  const entries = groupEntries(desktop, 'a')
+  // 固定布局第一项在第二行；自由布局使用不同的像素坐标，防止误用网格坐标。
+  const cells = [
+    { entry: { ...entries[0], freePosition: { x: 10, y: 120 } }, x: 1, y: 2, w: 1, h: 1 },
+    { entry: { ...entries[1], freePosition: { x: 90, y: 390 } }, x: 2, y: 5, w: 4, h: 2 },
+  ]
+  const before = JSON.stringify(cells)
+  // 底部包括名称预留 28px：固定为 538，自由为 568。
+  expect(canvasViewport(cells, grid, free, 600)).toEqual({ offset: 0, height: 600 })
+  expect(canvasViewport(cells, grid, free, 500)).toEqual(free ? { offset: 68, height: 568 } : { offset: 38, height: 538 })
+  expect(canvasViewport(cells, grid, free, 300)).toEqual(free ? { offset: 120, height: 568 } : { offset: 90, height: 538 })
+  expect(canvasViewport(cells, grid, free, 600)).toEqual({ offset: 0, height: 600 })
+  expect(JSON.stringify(cells)).toBe(before)
+})
+
+it('顶部没有空位时不再上移，未测量和空分组不产生偏移', () => {
+  const desktop = fixture()
+  const grid = gridMetrics(desktop, 1000)
+  const cells = canvasPlacements(desktop, 'a', grid, grid, 0, undefined, true)
+  expect(canvasViewport(cells, grid, false, 50).offset).toBe(0)
+  expect(canvasViewport(cells, grid, false, 0).offset).toBe(0)
+  expect(canvasViewport([], grid, true, 500)).toEqual({ offset: 0, height: 500 })
+})
 
 it('全屏网格初始排列保留搜索框下方间距，不把旧首行放到屏幕顶部', () => {
   const desktop = fixture()

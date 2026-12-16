@@ -44,7 +44,7 @@ import {
   applyAppendPlacement,
   canvasPlacements,
   canvasPoint,
-  canvasHeight,
+  canvasViewport,
   setCanvasMode,
   moveCanvasEntry,
 } from './canvas-layout'
@@ -405,6 +405,15 @@ function gridStyle(groupId: string) {
     '--icon-gap-y': grid.gap + 'px',
     pointerEvents: 'auto' as const,
   }
+}
+/** 高度变化只影响当前分组的展示偏移，不写入固定位置串或自由坐标。 */
+function groupCanvasViewport(groupId: string) {
+  return canvasViewport(placements(groupId), gridFor(groupId), layoutMode.value === 'sparse', groupHeight.value)
+}
+/** 平移坐标原点并保留名称空间，网格和像素拖拽仍相对于同一画布定位。 */
+function canvasStyle(groupId: string) {
+  const { offset, height } = groupCanvasViewport(groupId)
+  return { marginTop: -offset + 'px', minHeight: height + 'px', paddingBottom: '28px' }
 }
 /** 分组面板相对当前分组的槽位偏移；槽位缺失时退回按索引排布。 */
 function groupOffset(group: DesktopGroup, groupIndex: number) {
@@ -982,7 +991,8 @@ onMounted(() => {
         span = entrySpan(entry)
       return {
         point: itemCanvasPoint(entry, activeGroup.value),
-        canvas: { width: grid.width, height: Math.max(scroll.clientHeight, scroll.scrollHeight) },
+        // 平移后的可见高度小于逻辑画布高度，拖拽边界仍使用原坐标系。
+        canvas: { width: grid.width, height: groupCanvasViewport(activeGroup.value).height },
         size: {
           width: Math.min(span.cols, grid.columns) * grid.cell + (Math.min(span.cols, grid.columns) - 1) * grid.gap,
           height: span.rows * grid.cell + (span.rows - 1) * grid.rowGap,
@@ -1042,7 +1052,14 @@ onMounted(() => {
             width: cols * grid.cell + (cols - 1) * grid.gap,
             height: span.rows * grid.cell + (span.rows - 1) * grid.rowGap,
           },
-          canvas: { width: grid.width, height: Math.max(scroll?.clientHeight || 0, scroll?.scrollHeight || 0) },
+          // 组件画布使用逻辑高度，普通图标视图继续沿用实际滚动区域。
+          canvas: {
+            width: grid.width,
+            height:
+              viewMode.value === 'widget'
+                ? groupCanvasViewport(activeGroup.value).height
+                : Math.max(scroll?.clientHeight || 0, scroll?.scrollHeight || 0),
+          },
           cell: cell ? { x: cell.x, y: cell.y, w: cell.w, h: cell.h } : undefined,
         }
       },
@@ -2119,9 +2136,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
                 class="app-grid"
                 :data-layout="layoutMode === 'sparse' ? 'pixel' : 'sparse'"
                 :data-dragroot="group.id"
-                :style="{
-                  minHeight: Math.max(groupHeight, canvasHeight(placements(group.id), gridFor(group.id), layoutMode === 'sparse')) + 'px',
-                }"
+                :style="canvasStyle(group.id)"
               >
                 <DesktopItem
                   v-for="entry in group.id === activeGroup || groupsReady || dragId ? visibleGroupEntries(local, group.id) : []"
