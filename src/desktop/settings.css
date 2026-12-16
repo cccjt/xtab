@@ -4080,15 +4080,15 @@
   line-height: 36px;
   color: var(--d-main);
 }
-.own-desktop .xtab-settings-modal .setting-panel a {
+.own-desktop .xtab-settings-modal .setting-panel a:not(.xtab-settings-action) {
   position: relative;
   color: var(--d-main);
   display: block;
 }
-.own-desktop .xtab-settings-modal .setting-panel a:hover {
+.own-desktop .xtab-settings-modal .setting-panel a:not(.xtab-settings-action):hover {
   color: var(--primary-color, #1890ff);
 }
-.own-desktop .xtab-settings-modal .setting-panel a[href]:before {
+.own-desktop .xtab-settings-modal .setting-panel a:not(.xtab-settings-action)[href]:before {
   content: '';
   float: right;
   height: 10px;
