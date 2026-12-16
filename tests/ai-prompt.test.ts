@@ -16,7 +16,9 @@ it('目标指令只包含本机公开身份，保留调试提示词的原会话�
   expect(writeText).toHaveBeenCalledWith(expect.stringContaining(original))
   expect(prompt).toContain(JSON.stringify({ ...session, origin: 'https://xtab.test' }))
   expect(prompt).toContain('当前 xTab 识别码（browserId）：profile-b')
-  expect(prompt).toContain('带上该 browserId')
+  // 匹配与携带规则统一在安装页说明，提示词只附带识别码。
+  expect(prompt).not.toContain('不得改用其他浏览器')
+  expect(prompt).not.toContain('带上该 browserId')
   expect(prompt).not.toContain('private-pair-token')
 })
 

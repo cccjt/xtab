@@ -57,6 +57,7 @@
 
   <h2>接入必读</h2>
   <ul>
+    <li>提示词末尾只附带当前 xTab 识别码（browserId），不展开匹配与携带说明；完整约束以本页为准，AI 必须按以下规则使用该识别码。</li>
     <li>接入后先读取 <code>GET /browsers</code>，只连接 <code>id</code> 与提示词中「当前 xTab 识别码（browserId）」完全一致的 xTab；再读取 <code>browser.capabilities</code> 确认当前浏览器可用的命令。</li>
     <li>后续每条 <code>POST /command</code> 都要带上该 <code>browserId</code>，事件查询也按它过滤，即使只有一个浏览器也不能省略；目标未连接时停止并提示用户打开对应 xTab，不得改用其他浏览器。</li>
     <li>连接后先 <code>POST /client</code> 上报实际客户端名称及模型，保持心跳，结束时 <code>POST /client/disconnect</code>；未知模型留空，不得猜测。也可在任意管理请求头携带 <code>X-XTab-Client-Id/Name/Model</code> 自动登记与续期（桥接 1.2.1+）。</li>

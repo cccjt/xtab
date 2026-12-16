@@ -1,13 +1,10 @@
-/** 使用当前宿主的持久化身份指定目标；在线列表不能用于猜测当前插件。详细接入约定见安装页。 */
+/** 只附带当前宿主的持久化识别码，不展开说明；匹配、携带与离线禁止回退规则见安装页。 */
 export function aiPromptTarget(data) {
   const id = data?.state?.browser?.id
   if (data?.error || typeof id !== 'string' || !id.trim()) {
     throw Error('无法读取当前 xTab 识别码，请刷新后重试')
   }
-  return (
-    `当前 xTab 识别码（browserId）：${id}\n` +
-    '请只连接 id 与该识别码完全一致的 xTab，后续命令和事件查询均须带上该 browserId；目标未连接时停止并提示我打开对应 xTab，不得改用其他浏览器。'
-  )
+  return `当前 xTab 识别码（browserId）：${id}`
 }
 
 /** 两种剪贴板路径使用同一份完整提示词；兼容路径失败时不得报告成功。 */
