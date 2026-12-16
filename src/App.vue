@@ -16,6 +16,7 @@ import { exportScriptBackup, restoreScriptBackup } from './script-backup'
 import { createScriptWriteBarrier } from './script-write-barrier'
 import { desktopChanged, stable } from './notes-sync'
 import { watchStore } from './storage'
+import { clearDesktopCache } from './desktop/settings-reset'
 import { scriptNetwork, disposeScriptNetwork } from './script-network'
 import {
   downloadPluginPackage,
@@ -115,6 +116,8 @@ let pending: Desktop | undefined,
 const checkpointId = crypto.randomUUID()
 const scriptWrites = createScriptWriteBarrier()
 let refreshing = false,
+  // 重置清缓存期间暂停按存储事件重载，避免新页面尚未刷新就把旧草稿写回。
+  suppressStoreRefresh = false,
   unwatchStore: (() => void) | undefined
 let componentSyncTask: Promise<void> | undefined,
   initComponents = new Map<string, ComponentManifestEntry>()
@@ -315,6 +318,18 @@ function mountAccount(ownTarget?: HTMLElement | null) {
   }
   accountTarget.value = target
 }
+/**
+ * 设置页确认重置后等待在途保存结束，清掉本机桌面缓存并刷新一次。
+ * 只删除桌面配置键与配色缓存，会话、默认配置和已安装组件均保留。
+ */
+async function resetDesktopCache(): Promise<void> {
+  pending = undefined
+  await saveTask?.catch(() => undefined)
+  suppressStoreRefresh = true
+  clearExitCheckpoints(state.value?.key || 'guest')
+  await clearDesktopCache(state.value?.profile?.userId)
+  location.reload()
+}
 /** 桌面直接调用可信宿主服务，保持当前账号和版本边界。 */
 async function desktopService(service: string, params: Record<string, any> = {}): Promise<any> {
   const current = state.value,
@@ -328,6 +343,7 @@ async function desktopService(service: string, params: Record<string, any> = {})
   else if (service === 'scriptSchedule') task = scriptScheduleStore(params)
   else if (service === 'wallpaperCache') task = wallpaperCache(current.key, params)
   else if (service === 'defaults') task = ensureDefaultConfig().then((config) => config.desktop)
+  else if (service === 'resetCache') task = resetDesktopCache()
   else if (service === 'pluginPackage') task = pluginPackageCommand(params)
   else task = requestWidget({ type: 'widgetService', key: current.key, service, params })
   if (service === 'scriptStorage' && ['seed', 'set', 'remove'].includes(params.action)) scriptWrites.track(task)
@@ -718,6 +734,7 @@ onMounted(async () => {
     globalThis.chrome.runtime.onMessage.addListener(onRuntimeMessage)
   }
   unwatchStore = watchStore((key) => {
+    if (suppressStoreRefresh) return
     if (!document.hidden && (key === state.value?.key || ['guest', 'session', 'initConfig', 'runtimeConfig'].includes(key))) void refresh()
     // 其他标签页写入新的 init 清单时复用同一套比对，不额外联网。
     if (!document.hidden && key === 'clientInitV1') void syncComponentsOnOpen()

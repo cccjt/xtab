@@ -29,7 +29,7 @@ async function confirm() {
       <span class="xtab-settings-block-icon" aria-hidden="true"><RotateCcw :size="20" /></span>
       <div class="xtab-settings-block-text">
         <p class="xtab-settings-block-title">重置设置</p>
-        <p class="xtab-settings-block-desc">重置成默认配置，如壁纸、布局，但不会重置图标</p>
+        <p class="xtab-settings-block-desc">清空本机配置缓存并刷新，恢复默认壁纸、布局，但不会重置图标</p>
       </div>
       <div class="xtab-settings-block-control"
         ><button type="button" class="xtab-settings-action" :disabled="busy || !context.canReset" @click="pending = 'base'"
@@ -56,7 +56,9 @@ async function confirm() {
     v-if="pending"
     title="Tips"
     :message="
-      (pending === 'icon' ? '此操作会重置您的图标成默认，' : '此操作会重置成默认配置，如壁纸、布局，但不会重置图标，') + '请谨慎操作'
+      (pending === 'icon'
+        ? '此操作会重置您的图标成默认，'
+        : '此操作会清空本机配置缓存并刷新，恢复默认壁纸、布局，但不会重置图标，') + '请谨慎操作'
     "
     confirm-text="确认"
     @cancel="pending = undefined"
