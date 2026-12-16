@@ -14,18 +14,37 @@ import {
 import { legacyDesktop } from './fixtures/legacy'
 import { OFFICIAL_WIDGETS_VERSION, createOfficialWidgetEntry } from '../src/desktop/official-widgets'
 
-/** 默认桌面 = 服务端默认桌面 + 末尾两个官方开源内置组件与迁移标记。 */
+/** 默认桌面 = 服务端默认桌面 + 缺失分组的官方开源内置组件与迁移标记。 */
 function defaultWithWidgets(source: Record<string, any>) {
   const value = structuredClone(source)
   value.baseConfig.officialWidgets = OFFICIAL_WIDGETS_VERSION
-  const group = value.navConfig.find((item: any) => Array.isArray(item.children) && item.children.length <= 198)
-  const clock = createOfficialWidgetEntry('native-clock')
-  ;(clock.config as Record<string, any>).scriptData = { timeJson: JSON.stringify(value.baseConfig.time ?? {}) }
-  const search = createOfficialWidgetEntry('native-search')
-  ;(search.config as Record<string, any>).scriptData = {
-    searchJson: JSON.stringify({ searchEngine: value.baseConfig.searchEngine ?? [], useSearch: value.baseConfig.useSearch ?? '' }),
-  }
-  group.children.push(clock, search)
+  value.navConfig.forEach((group: any, index: number) => {
+    if (!Array.isArray(group.children) || group.children.length > 198) return
+    const suffix = index === 0 ? '' : '-' + String(group.id).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 60)
+    const has = (template: string, uid: string) =>
+      group.children.some((item: any) => item?.config?.scriptUid === uid || item?.config?.builtinTemplate === template)
+    if (!has('native-clock', 'xtab-open-clock')) {
+      const clock = createOfficialWidgetEntry(
+        'native-clock',
+        { timeJson: JSON.stringify(value.baseConfig.time ?? {}) },
+        'native-clock' + suffix,
+      )
+      group.children.push(clock)
+    }
+    if (!has('native-search', 'xtab-open-search')) {
+      const search = createOfficialWidgetEntry(
+        'native-search',
+        {
+          searchJson: JSON.stringify({
+            searchEngine: value.baseConfig.searchEngine ?? [],
+            useSearch: value.baseConfig.useSearch ?? '',
+          }),
+        },
+        'native-search' + suffix,
+      )
+      group.children.push(search)
+    }
+  })
   return value
 }
 
@@ -51,7 +70,7 @@ describe('原版结构与账号边界', () => {
   it('服务端默认桌面通过同一套校验', () => {
     if (!remoteDefault) return
     const d = validateDesktop(remoteDefault)
-    expect(d.navConfig.map((g) => g.name)).toEqual(['主页', '编程', '设计', '产品', 'AI', '摸鱼'])
+    expect(d.navConfig.map((g) => g.name)).toEqual(['主页', '编程', '设计', '产品', 'AI'])
     // 服务端下发的默认桌面仍带旧资源目录，客户端校验时统一换到新路径。
     expect(JSON.parse(JSON.stringify(d))).toEqual(JSON.parse(JSON.stringify(remoteDefault).replaceAll(legacyResourceRoot(), '/xtab/')))
   })

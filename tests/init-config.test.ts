@@ -13,18 +13,37 @@ const desktop = () =>
 const catalog = () => JSON.parse(fs.readFileSync(new URL('component-catalog.json', resource), 'utf8'))
 const wallhaven = () => JSON.parse(fs.readFileSync(new URL('wallhaven.json', resource), 'utf8'))
 const config = () => ({ version: '1', desktop: desktop(), catalog: catalog(), wallhaven: wallhaven() })
-/** 默认桌面在服务端快照基础上补入两个官方开源内置组件与迁移标记。 */
+/** 默认桌面在服务端快照基础上为缺失的分组补入官方开源内置组件与迁移标记。 */
 const defaultWithWidgets = (source: any) => {
   const value = JSON.parse(JSON.stringify(source))
   value.baseConfig.officialWidgets = OFFICIAL_WIDGETS_VERSION
-  const group = value.navConfig.find((item: any) => Array.isArray(item.children) && item.children.length <= 198)
-  const clock = createOfficialWidgetEntry('native-clock')
-  ;(clock.config as Record<string, any>).scriptData = { timeJson: JSON.stringify(value.baseConfig.time ?? {}) }
-  const search = createOfficialWidgetEntry('native-search')
-  ;(search.config as Record<string, any>).scriptData = {
-    searchJson: JSON.stringify({ searchEngine: value.baseConfig.searchEngine ?? [], useSearch: value.baseConfig.useSearch ?? '' }),
-  }
-  group.children.push(clock, search)
+  value.navConfig.forEach((group: any, index: number) => {
+    if (!Array.isArray(group.children) || group.children.length > 198) return
+    const suffix = index === 0 ? '' : '-' + String(group.id).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 60)
+    const has = (template: string, uid: string) =>
+      group.children.some((item: any) => item?.config?.scriptUid === uid || item?.config?.builtinTemplate === template)
+    if (!has('native-clock', 'xtab-open-clock')) {
+      const clock = createOfficialWidgetEntry(
+        'native-clock',
+        { timeJson: JSON.stringify(value.baseConfig.time ?? {}) },
+        'native-clock' + suffix,
+      )
+      group.children.push(clock)
+    }
+    if (!has('native-search', 'xtab-open-search')) {
+      const search = createOfficialWidgetEntry(
+        'native-search',
+        {
+          searchJson: JSON.stringify({
+            searchEngine: value.baseConfig.searchEngine ?? [],
+            useSearch: value.baseConfig.useSearch ?? '',
+          }),
+        },
+        'native-search' + suffix,
+      )
+      group.children.push(search)
+    }
+  })
   return value
 }
 const store = vi.hoisted(() => ({ data: new Map<string, unknown>() }))
@@ -70,6 +89,6 @@ describe.skipIf(!hasBackendResources)('初始化配置', () => {
     const { fetchInitConfig: load } = await import('../src/init-config')
     const value = await load()
     expect(api).toHaveBeenCalledWith('/xtab/config')
-    expect(value.desktop.navConfig.length).toBe(6)
+    expect(value.desktop.navConfig.length).toBe(5)
   })
 })

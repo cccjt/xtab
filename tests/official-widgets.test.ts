@@ -66,6 +66,42 @@ describe('官方内置组件', () => {
     expect(searchData.useSearch).toBe('baidu')
   })
 
+  it('迁移为每个分组补齐独立的时钟与搜索框，已有实例不重复且标识不冲突', () => {
+    const desktop = createDesktop()
+    const home = desktop.navConfig[0] as Entry
+    const firstClock = openEntries(desktop)[0]
+    desktop.navConfig.push(
+      { id: 'work', name: '工作', icon: '', children: [] },
+      {
+        id: 'ideas',
+        name: '灵感',
+        icon: '',
+        children: [{ id: 'link', type: 'icon', name: '示例', url: 'https://example.com' }],
+      },
+    )
+    // 模拟旧版本已迁移桌面：移除标记后只补齐缺失分组。
+    delete desktop.baseConfig.officialWidgets
+    expect(migrateOfficialWidgets(desktop)).toBe(true)
+    for (const group of desktop.navConfig) {
+      const widgets = (group.children as Entry[]).filter((item) =>
+        OFFICIAL_WIDGETS.some((widget) => widget.scriptUid === item.config?.scriptUid),
+      )
+      expect(widgets.map((item) => item.config?.scriptUid).sort()).toEqual(['xtab-open-clock', 'xtab-open-search'])
+    }
+    expect((home.children as Entry[])[0]).toBe(firstClock)
+    const allIds = desktop.navConfig.flatMap((group) => [
+      group.id as string,
+      ...(group.children as Entry[]).map((item) => item.id),
+    ])
+    expect(new Set(allIds).size).toBe(allIds.length)
+    expect(migrateOfficialWidgets(desktop)).toBe(false)
+    // 当前版本下用户主动删除某分组的组件后不会再次补回。
+    const work = desktop.navConfig[1] as Entry
+    work.children = []
+    expect(migrateOfficialWidgets(desktop)).toBe(false)
+    expect(work.children).toEqual([])
+  })
+
   it('用户删除后保留迁移标记，不再自动加回', () => {
     const desktop = createDesktop()
     desktop.navConfig[0].children = []
