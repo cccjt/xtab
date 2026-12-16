@@ -128,13 +128,19 @@ async function downloadRuntime(
     published && fallbackVersion && compareVersion(fallbackVersion, manifestVersion) >= 0
       ? fallbackVersion
       : manifestVersion || fallbackVersion
-  await savePluginPackage(id, plain, {
-    version,
-    publishedVersion: published ? version : '',
-    entry: parsed.entry,
-    openSource,
-    digest,
-  })
+  // 下载校验得到的解压文件随 ZIP 原子落盘，刷新时无需再次解析。
+  await savePluginPackage(
+    id,
+    plain,
+    {
+      version,
+      publishedVersion: published ? version : '',
+      entry: parsed.entry,
+      openSource,
+      digest,
+    },
+    parsed,
+  )
   return { id, entry: parsed.entry, version, openSource, source: parsed.source, size: plain.byteLength, digest }
 }
 

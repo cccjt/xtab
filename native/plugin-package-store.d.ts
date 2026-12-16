@@ -3,6 +3,7 @@ export function savePluginPackage(
   key: string,
   buffer: ArrayBuffer,
   meta?: { digest?: string; entry?: string; version?: string; publishedVersion?: string; openSource?: boolean },
+  validated?: import('./plugin-package.js').ParsedPluginPackage,
 ): Promise<unknown>
 export function readPluginPackageRecord(key: string): Promise<
   { key: string; blob: Blob; size: number; digest: string; entry: string; version: string; publishedVersion?: string; openSource: boolean; savedAt: number } | null
