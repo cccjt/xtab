@@ -77,7 +77,7 @@ export function loadAssetManifest() {
                 Number.isFinite(asset.size),
             )
           : []
-        manifestCache = { schema: 1, base: typeof data?.base === 'string' ? data.base : CDN_ROOT, assets, byPath: new Map(assets.map((asset) => [asset.path, asset])) }
+        manifestCache = { schema: 1, cleanupSafe: data?.schema === 1 && assets.length > 0 && assets.length === data.assets.length, base: typeof data?.base === 'string' ? data.base : CDN_ROOT, assets, byPath: new Map(assets.map((asset) => [asset.path, asset])) }
         return manifestCache
       } catch {
         manifestPromise = null
@@ -86,6 +86,32 @@ export function loadAssetManifest() {
     })()
   }
   return manifestPromise
+}
+
+/** 只按完整有效的随包清单回收已移除素材；清单失败/空白时保留全部离线资源。 */
+export async function pruneStoredAssets() {
+  if (!isExtensionContext()) return 0
+  const manifest = await loadAssetManifest()
+  if (!manifest.cleanupSafe) return 0
+  const db = await openDb()
+  const removed = await new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite')
+    const store = tx.objectStore(STORE_NAME)
+    const deleted = []
+    tx.oncomplete = () => resolve(deleted)
+    tx.onerror = tx.onabort = () => reject(tx.error)
+    const request = store.getAllKeys()
+    request.onerror = () => reject(request.error)
+    request.onsuccess = () => {
+      for (const path of request.result) if (!manifest.byPath.has(path)) { store.delete(path); deleted.push(path) }
+    }
+  })
+  for (const path of removed) {
+    const cached = memory.get(path)
+    if (cached?.url) URL.revokeObjectURL(cached.url)
+    memory.delete(path)
+  }
+  return removed.length
 }
 
 /** 打开资源库数据库；升级只创建固定对象仓库。 */
@@ -183,6 +209,8 @@ export async function prefetchAssets(options = {}) {
     }
   }
   await Promise.all(Array.from({ length: Math.min(MAX_PARALLEL, queue.length) }, worker))
+  // 当前资源补齐后清理旧清单路径，失败计入原有后台重试流程。
+  if (!failed) try { await pruneStoredAssets() } catch { failed++ }
   return { total, stored, failed, bytes, skipped: false }
 }
 

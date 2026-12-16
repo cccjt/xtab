@@ -46,6 +46,7 @@ it('反复更新只保留当前文件，删除整条 ZIP/解压记录并通知�
 function database() {
   const records = new Map<string, any>()
   let failWrite = false
+  vi.stubGlobal('IDBKeyRange', { lowerBound: (after: string) => ({ after }) })
   vi.stubGlobal('indexedDB', {
     open: () => {
       const request: any = {
@@ -54,6 +55,17 @@ function database() {
             const tx: any = {
               error: Error('磁盘写入失败'),
               objectStore: () => ({
+                getAllKeys: (range: { after: string } | null, limit: number) => {
+                  const request: any = {}
+                  queueMicrotask(() => {
+                    request.result = [...records.keys()]
+                      .sort()
+                      .filter((key) => !range || key > range.after)
+                      .slice(0, limit)
+                    request.onsuccess?.()
+                  })
+                  return request
+                },
                 get: (key: string) => {
                   const read: any = {}
                   queueMicrotask(() => {
@@ -95,6 +107,65 @@ function database() {
     },
   }
 }
+
+it('分页巡检仅返回键，活动包和最近更新受保护，释放后可删除旧包', async () => {
+  const db = database()
+  const { store } = await page()
+  await store.savePluginPackage('a', zip('one'))
+  await store.savePluginPackage('b', zip('two'))
+  await store.savePluginPackage('c', zip('three'))
+  expect(await store.listPluginPackageKeys('', 2)).toEqual({ keys: ['a', 'b'], next: 'b' })
+  expect(await store.listPluginPackageKeys('b', 2)).toEqual({ keys: ['c'], next: '' })
+  const cutoff = Date.now() - 86400000
+  expect(await store.deletePluginPackage('a', true, cutoff)).toBe(false)
+  db.records.get('a').savedAt = cutoff - 1
+  const release = await store.retainPluginPackage('a')
+  await expect(store.deletePluginPackage('a', true, cutoff)).rejects.toThrow('运行')
+  expect(db.records.has('a')).toBe(true)
+  release()
+  release()
+  expect(await store.deletePluginPackage('a', true, cutoff)).toBe(true)
+  expect(db.records.has('a')).toBe(false)
+})
+
+it('跨页面共享使用锁：任何页面仍在使用时不可清理，全部释放后才删除', async () => {
+  const db = database()
+  const holders = new Map<string, { mode: string; count: number }>()
+  vi.stubGlobal('navigator', {
+    locks: {
+      request: async (name: string, options: any, callback?: any) => {
+        if (typeof options === 'function') {
+          callback = options
+          options = {}
+        }
+        const mode = options.mode || 'exclusive'
+        const current = holders.get(name)
+        if (current && (mode === 'exclusive' || current.mode === 'exclusive')) return callback(null)
+        const holder = current || { mode, count: 0 }
+        holders.set(name, holder)
+        holder.count++
+        try {
+          return await callback({ name, mode })
+        } finally {
+          if (--holder.count === 0) holders.delete(name)
+        }
+      },
+    },
+  })
+  const first = await page()
+  const second = await page()
+  await first.store.savePluginPackage('p', zip('one'))
+  const a = await first.store.retainPluginPackage('p')
+  const b = await second.store.retainPluginPackage('p')
+  await expect(first.store.deletePluginPackage('p', true)).rejects.toThrow('运行')
+  a()
+  await new Promise((resolve) => setImmediate(resolve))
+  await expect(first.store.deletePluginPackage('p', true)).rejects.toThrow('运行')
+  b()
+  await new Promise((resolve) => setImmediate(resolve))
+  await first.store.deletePluginPackage('p', true)
+  expect(db.records.has('p')).toBe(false)
+})
 /** 构造具有可辨识源码和图片的运行包。 */
 function zip(value: string) {
   return buildPluginPackageZip([

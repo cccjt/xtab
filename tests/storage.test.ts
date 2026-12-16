@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { readStore, writeStore, withStoreLock, watchStore } from '../src/storage'
+import { readStore, writeStore, withStoreLock, watchStore, readRecoveryDocuments } from '../src/storage'
 
 const values = new Map<string, string>()
 // 模拟浏览器持久层，使用真实序列化逻辑验证分区及失败保护。
@@ -12,6 +12,15 @@ beforeEach(() => {
   })
 })
 afterEach(() => vi.unstubAllGlobals())
+it('缓存清理仅读取恢复分区，不枚举下载全部业务正文，枚举失败向上传递', async () => {
+  const get = vi.fn(async () => ({ 'browserRecovery:1': { snapshot: 1 }, 'legacy:user:1': { snapshot: 2 } }))
+  const getKeys = vi.fn(async () => ['session', 'script-schedule:desktop:p:weather', 'browserRecovery:1', 'legacy:user:1'])
+  vi.stubGlobal('chrome', { storage: { local: { get, getKeys } } })
+  expect(await readRecoveryDocuments()).toEqual([{ snapshot: 1 }, { snapshot: 2 }])
+  expect(get).toHaveBeenCalledWith(['browserRecovery:1', 'legacy:user:1'])
+  getKeys.mockRejectedValueOnce(Error('storage failed'))
+  await expect(readRecoveryDocuments()).rejects.toThrow('storage failed')
+})
 it('网页同一页面的配置写入成功后立即发通知，写入失败不发通知', async () => {
   const page = new EventTarget(),
     changed = vi.fn()

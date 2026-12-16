@@ -9,6 +9,9 @@ function cachedSnapshot(key,load){
  if(saved&&now-saved.at<2000)return saved.promise;
  const promise=Promise.resolve().then(load);
  snapshotCache.set(key,{at:now,promise});
+ // 已删除实例的短时快照不长期驻留；同页最多保留最近 64 份。
+ for(const [id,value]of snapshotCache)if(now-value.at>=2000)snapshotCache.delete(id);
+ while(snapshotCache.size>64)snapshotCache.delete(snapshotCache.keys().next().value);
  promise.catch(()=>{if(snapshotCache.get(key)?.promise===promise)snapshotCache.delete(key);});
  return promise;
 }

@@ -179,6 +179,8 @@ describe('统一更新事件调度', () => {
   it('原云同步 alarm 仍独立分发，其他 alarm 不启动同步', async () => {
     const dispatch = vi.fn(async () => ({}))
     vi.doMock('../src/coordinator', () => ({ dispatch }))
+    const cleanup = vi.fn(async () => undefined)
+    vi.doMock('../src/plugin-cache-cleanup', () => ({ CACHE_CLEANUP_ALARM: 'xtab-cache-cleanup', reconcilePluginCaches: cleanup }))
     const listeners: ((alarm: { name: string }) => void)[] = []
     vi.stubGlobal('chrome', {
       runtime: {
@@ -195,10 +197,20 @@ describe('统一更新事件调度', () => {
       },
     })
     await import('../src/background')
+    expect(chrome.alarms.create).toHaveBeenCalledWith('xtab-cache-cleanup', { periodInMinutes: 1 })
     for (const listener of listeners) listener({ name: 'unrelated' })
+    expect(dispatch).not.toHaveBeenCalled()
+    expect(cleanup).not.toHaveBeenCalled()
+    // 无页面时清理闹钟独立续跑，失败被捕获且下次闹钟可重试，不触发云同步。
+    cleanup.mockRejectedValueOnce(Error('cache unavailable'))
+    for (const listener of listeners) listener({ name: 'xtab-cache-cleanup' })
+    await new Promise((resolve) => setImmediate(resolve))
+    for (const listener of listeners) listener({ name: 'xtab-cache-cleanup' })
+    expect(cleanup).toHaveBeenCalledTimes(2)
     expect(dispatch).not.toHaveBeenCalled()
     for (const listener of listeners) listener({ name: 'xtab-sync' })
     expect(dispatch).toHaveBeenCalledWith({ type: 'sync', automatic: true, silent: true })
     vi.doUnmock('../src/coordinator')
+    vi.doUnmock('../src/plugin-cache-cleanup')
   })
 })

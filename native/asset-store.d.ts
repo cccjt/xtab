@@ -38,3 +38,5 @@ export function resolveAssetUrl(input: string): Promise<string>
 export function fetchAssetResponse(input: string, init?: RequestInit): Promise<Response>
 export function isExternalAsset(input: string): Promise<boolean>
 export function assetStoreStatus(): Promise<{ total: number; stored: number; cachedUrls: number }>
+/** 清理当前完整有效清单已移除的外置素材。 */
+export function pruneStoredAssets(): Promise<number>
