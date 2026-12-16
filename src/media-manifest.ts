@@ -1,6 +1,5 @@
 import bundled from './media-assets.json'
 import { readStore, writeStore, watchStore } from './storage'
-import { api } from './auth'
 
 export interface MediaAsset {
   path: string
@@ -265,10 +264,8 @@ export function createClientInit(deps: InitDependencies) {
           /* 断网或旧后端不支持 init 时使用上次通知，不影响首屏与本地登录。 */
         }
       }
-      if (state?.components?.length)
-        await deps.notify(state.mediaVersion || '', state.wallpaperVersion, state.components)
-      else if (state?.mediaVersion || state?.wallpaperVersion)
-        await deps.notify(state.mediaVersion || '', state.wallpaperVersion)
+      if (state?.components?.length) await deps.notify(state.mediaVersion || '', state.wallpaperVersion, state.components)
+      else if (state?.mediaVersion || state?.wallpaperVersion) await deps.notify(state.mediaVersion || '', state.wallpaperVersion)
     })
 }
 
@@ -309,45 +306,26 @@ export function restoreMediaVersions(): Promise<void> {
 export function currentMediaVersion(): string {
   return mediaManifest.version() + (wallpaperVersion ? ':' + wallpaperVersion : '')
 }
-const initialize = createClientInit({
-  read: () => readStore<InitState>('clientInitV1'),
-  write: (value) => writeStore('clientInitV1', value),
-  request: () =>
-    api<{ mediaVersion: string; wallpaperVersion?: string; components?: unknown }>(
-      '/xtab/init',
-      undefined,
-      undefined,
-      undefined,
-      { timeout: 8000 },
-    ),
-  now: Date.now,
-  lock: mediaLock,
-  notify: async (version, wallpaper) => {
-    acceptWallpaperVersion(wallpaper)
-    return mediaManifest.notify(version)
-  },
-})
+/** 配置携带媒体版本，恢复本地配置后才按变化更新静态索引。 */
+async function acceptConfigVersions() {
+  const config = await readStore<{ mediaVersion?: string; wallpaperVersion?: string }>('initConfig')
+  acceptWallpaperVersion(config?.wallpaperVersion)
+  if (config?.mediaVersion) await mediaManifest.notify(config.mediaVersion)
+}
 
-/** 首屏后执行一次普通 init；跨页接收已落盘索引，绝不定时检查资源。 */
+/** 媒体不再单独请求 init；只监听统一 config 缓存与已落盘索引。 */
 export function startMediaUpdates(): () => void {
   let stopped = false
   void restoreMediaVersions()
-  const initializePage = () => {
-    if (!stopped) void initialize().catch(() => undefined)
-  }
-  const timer = setTimeout(initializePage, 3000)
+    .then(() => acceptConfigVersions())
+    .catch(() => undefined)
   const unwatch = watchStore((key) => {
-    if (key === MANIFEST_KEY && !stopped) void mediaManifest.reload()
-    if (key === 'clientInitV1' && !stopped)
-      void readStore<InitState>(key)
-        .then((state) => acceptWallpaperVersion(state?.wallpaperVersion))
-        .catch(() => undefined)
+    if (stopped) return
+    if (key === MANIFEST_KEY) void mediaManifest.reload()
+    if (key === 'initConfig') void acceptConfigVersions().catch(() => undefined)
   })
-  window.addEventListener('online', initializePage)
   return () => {
     stopped = true
-    clearTimeout(timer)
     unwatch()
-    window.removeEventListener('online', initializePage)
   }
 }

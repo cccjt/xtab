@@ -64,7 +64,7 @@ function compareVersion(left: string, right: string): number {
   return 0
 }
 
-/** 读取已缓存的运行包；返回包内 manifest 的真实版本，避免实例旧版本号写进缓存。 */
+/** 优先采用宿主清单确认的发布版本，普通导入仍使用包内 manifest 版本。 */
 async function cachedRuntime(id: string): Promise<RuntimePackage | null> {
   const record = await readPluginPackageRecord(id)
   if (!record?.blob) return null
@@ -77,7 +77,7 @@ async function cachedRuntime(id: string): Promise<RuntimePackage | null> {
   return {
     id,
     entry: parsed.entry || record.entry,
-    version: manifestVersion || record.version || '',
+    version: record.publishedVersion || manifestVersion || record.version || '',
     openSource: record.openSource !== false,
     source: parsed.source,
     size: record.size || 0,
@@ -110,6 +110,7 @@ async function downloadRuntime(
   fallbackVersion: string,
   token: string,
   expectedSha = '',
+  published = false,
 ): Promise<RuntimePackage> {
   const { buffer } = await apiBinary('/xtab/plugin/runtime', token || undefined, { id }, { timeout: 60000 })
   const plain = await decryptPluginPackage(id, buffer)
@@ -121,9 +122,14 @@ async function downloadRuntime(
     parsed.manifest && typeof parsed.manifest.version === 'string' && VERSION.test(parsed.manifest.version.trim())
       ? parsed.manifest.version.trim()
       : ''
-  const version = manifestVersion || fallbackVersion
+  // 发布源码可能覆盖旧 ZIP 入口，只有版本清单可确认其新发布版本。
+  const version =
+    published && fallbackVersion && compareVersion(fallbackVersion, manifestVersion) >= 0
+      ? fallbackVersion
+      : manifestVersion || fallbackVersion
   await savePluginPackage(id, plain, {
     version,
+    publishedVersion: published ? version : '',
     entry: parsed.entry,
     openSource,
     digest,
@@ -234,23 +240,45 @@ export async function readCachedPluginRuntime(id: string): Promise<RuntimePackag
  * 按 init 清单直接下载运行包，不查询插件详情。
  * 本地摘要已与清单一致时直接复用；下载完成后摘要必须匹配才覆盖缓存。
  */
-export async function fetchPluginRuntimeDirect(id: string, version = '', openSource = true, expectedSha = ''): Promise<RuntimePackage> {
+export async function fetchPluginRuntimeDirect(
+  id: string,
+  version = '',
+  openSource = true,
+  expectedSha = '',
+  retry = false,
+): Promise<RuntimePackage> {
   const cached = await cachedRuntime(id)
-  if (cached && (expectedSha ? cached.digest === expectedSha : !version || cached.version === version))
-    return { ...cached, version: version || cached.version }
+  if (
+    cached &&
+    (expectedSha
+      ? cached.digest === expectedSha
+      : !version || (VERSION.test(cached.version) && compareVersion(cached.version, version) >= 0))
+  )
+    return cached
   if (id.startsWith('local-')) {
     if (cached) return cached
     throw new ApiError('本机组件资源包不存在，请重新导入', 404)
   }
   const token = await sessionToken()
-  const key = id + '\0init\0' + token
+  const key = id + '\0init\0' + token + '\0' + version + '\0' + expectedSha
+  // 显式重试仅清除失败冷却，保留同一版本的在途合并。
+  if (retry) failures.delete(key)
   const pending = inFlight.get(key)
   if (pending) return pending
-  const task = (async () => {
+  // 跨页面串行下载；拿锁后重读缓存，另一个页面已完成时直接复用。
+  const download = async () => {
+    const current = await cachedRuntime(id)
+    if (
+      current &&
+      (expectedSha
+        ? current.digest === expectedSha
+        : !version || (VERSION.test(current.version) && compareVersion(current.version, version) >= 0))
+    )
+      return current
     const failure = failures.get(key)
     if (failure && Date.now() < failure.until) throw failure.error
     try {
-      const result = await downloadRuntime(id, openSource, version, token, expectedSha)
+      const result = await downloadRuntime(id, openSource, version, token, expectedSha, true)
       failures.delete(key)
       revalidated.set(id + '\0' + token, { at: Date.now(), value: result })
       return result
@@ -258,7 +286,10 @@ export async function fetchPluginRuntimeDirect(id: string, version = '', openSou
       rememberFailure(key, error)
       throw error
     }
-  })()
+  }
+  const task = globalThis.navigator?.locks
+    ? Promise.resolve(navigator.locks.request('xtab:plugin-runtime:' + id, download)).then((value) => value)
+    : download()
   inFlight.set(key, task)
   try {
     return await task

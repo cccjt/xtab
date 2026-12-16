@@ -27,7 +27,6 @@ import {
   uploadPluginPackage,
 } from './plugin-package-service'
 import { migrateOfficialCloudPlugins } from './desktop/official-cloud-plugins'
-import { refreshCloudPlugins, type CloudPluginInfo } from './cloud-plugin-updates'
 import { syncComponentsFromInit } from './plugin-init-sync'
 import { runComponentInit } from './component-init'
 import type { ComponentManifestEntry } from './media-manifest'
@@ -121,14 +120,19 @@ let refreshing = false,
   suppressStoreRefresh = false,
   unwatchStore: (() => void) | undefined
 let componentSyncTask: Promise<void> | undefined,
+  componentSyncAgain = false,
   initComponents = new Map<string, ComponentManifestEntry>()
 /**
- * 页面打开时执行一次：迁移旧内置实例并按 init 清单更新已安装组件。
- * 只有版本或包摘要不一致才下载；旧后端不返回清单时回退到逐个查询公开详情。
+ * 本地渲染后异步比对版本列表；清单缺失不扩散为逐组件详情请求。
  */
 function syncComponentsOnOpen(): Promise<void> | undefined {
   const current = state.value
-  if (!current || componentSyncTask) return componentSyncTask
+  if (!current) return
+  // 配置先到达或桌面切换时，旧任务完成后必须对最新桌面再比对一次。
+  if (componentSyncTask) {
+    componentSyncAgain = true
+    return componentSyncTask
+  }
   if (busy.value || blocked || saving || pending || editing || panel.value || accountTarget.value) return
   const generation = revision,
     key = current.key,
@@ -136,6 +140,7 @@ function syncComponentsOnOpen(): Promise<void> | undefined {
   componentSyncTask = (async () => {
     try {
       const entries = await runComponentInit()
+      if (!entries) return
       initComponents = new Map((entries || []).map((entry) => [entry.id, entry]))
       // 使用同一份快照完成迁移和更新，最后只提交一次，避免两次写入互相覆盖。
       const next = JSON.parse(snapshotText) as Desktop
@@ -144,36 +149,16 @@ function syncComponentsOnOpen(): Promise<void> | undefined {
           const entry = initComponents.get(id)
           const runtime = entry
             ? await fetchPluginRuntimeDirect(id, entry.version, entry.openSource, entry.sha256)
-            : await fetchPluginRuntime(id, '', true)
+            : await readCachedPluginRuntime(id)
+          if (!runtime) throw Error('本地组件缓存尚未就绪')
           return { source: runtime.source }
         },
         seedCloud: (component, key, value) => seedScriptCloudStorage(component, key, value),
       })
-      const result = entries?.length
-        ? await syncComponentsFromInit(next, entries, {
-            cached: readCachedPluginRuntime,
-            download: (id, version, openSource, sha256) => fetchPluginRuntimeDirect(id, version, openSource, sha256),
-          })
-        : await refreshCloudPlugins(next, {
-            // 兼容尚未在 /xtab/init 下发组件清单的旧后端，按已安装组件查询公开详情。
-            lookup: async (id) => {
-              try {
-                const value = (await requestWidget({
-                  type: 'widgetService',
-                  key,
-                  service: 'plugin',
-                  params: { action: 'detail', id },
-                })) as { plugin?: CloudPluginInfo }
-                return value?.plugin || null
-              } catch {
-                return null
-              }
-            },
-            runtime: async (id, version, openSource) => {
-              const runtime = await fetchPluginRuntime(id, version, openSource)
-              return { source: runtime.source, version: runtime.version }
-            },
-          })
+      const result = await syncComponentsFromInit(next, entries, {
+        cached: readCachedPluginRuntime,
+        download: (id, version, openSource, sha256) => fetchPluginRuntimeDirect(id, version, openSource, sha256),
+      })
       if (!migrated && !result.updated.length) return
       if (generation !== revision || state.value?.key !== key) return
       if (JSON.stringify(state.value.document.snapshot) !== snapshotText) return
@@ -183,6 +168,10 @@ function syncComponentsOnOpen(): Promise<void> | undefined {
       /* 离线或组件服务不可用时保留本机版本，下次打开页面再试。 */
     } finally {
       componentSyncTask = undefined
+      if (componentSyncAgain) {
+        componentSyncAgain = false
+        void syncComponentsOnOpen()
+      }
     }
   })()
   return componentSyncTask
@@ -201,6 +190,8 @@ function initialize() {
     .then(() => refresh())
     .then(() => syncComponentsOnOpen())
     .catch(() => undefined)
+  // 版本检查与配置请求并行；任何一个网络响应都不作为本地渲染前置条件。
+  void syncComponentsOnOpen()
 }
 /** 切换用户或云端桌面时重新创建运行环境，释放旧用户状态。 */
 function reloadDesktop() {
@@ -358,6 +349,9 @@ async function pluginPackageCommand(params: Record<string, any>): Promise<unknow
   const action = params?.action
   const id = typeof params?.id === 'string' ? params.id.trim() : ''
   if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) throw Error('插件标识无效')
+  // 正式实例只补缺失资源，不逐项查询详情；商城预览仍使用详情权限检查。
+  if (action === 'runtimeLocalFirst')
+    return (await readCachedPluginRuntime(id)) || fetchPluginRuntimeDirect(id, '', params.openSource !== false, '', params.retry === true)
   if (action === 'runtime')
     return fetchPluginRuntime(
       id,
@@ -742,8 +736,8 @@ onMounted(async () => {
   unwatchStore = watchStore((key) => {
     if (suppressStoreRefresh) return
     if (!document.hidden && (key === state.value?.key || ['guest', 'session', 'initConfig', 'runtimeConfig'].includes(key))) void refresh()
-    // 其他标签页写入新的 init 清单时复用同一套比对，不额外联网。
-    if (!document.hidden && key === 'clientInitV1') void syncComponentsOnOpen()
+    // 其他标签页写入版本列表时复用同一套比对，不额外联网。
+    if (!document.hidden && key === 'componentVersionsV1') void syncComponentsOnOpen()
   })
   try {
     state.value = await request({ type: 'load', localOnly: true })

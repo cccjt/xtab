@@ -431,7 +431,8 @@ function detailRequest(target,params){
       if(run!==currentRun||destroying||stopping||restarting)return;
       packageLoading.value=true;
       const retry=packageRetryRequested;packageRetryRequested=false;
-      runtime=await window.__XTAB_SERVICE('pluginPackage',{action:'runtime',id:pluginId,version:props.data.config.pluginVersion||'',openSource:props.data.config.pluginOpenSource!==false,...(retry?{retry:true}:{})});
+      // 正式实例缺包时直接补资源，更新检查统一由宿主版本列表负责。
+      runtime=await window.__XTAB_SERVICE('pluginPackage',{action:props.preview?'runtime':'runtimeLocalFirst',id:pluginId,version:props.data.config.pluginVersion||'',openSource:props.data.config.pluginOpenSource!==false,...(retry?{retry:true}:{})});
      }
      if(run!==currentRun||destroying||stopping||restarting)return;
      const candidateVersion=typeof runtime?.version==='string'?runtime.version:'';

@@ -5,7 +5,6 @@ import {
   persistInitConfig,
   normalizeInitConfig,
   readRuntimeConfig,
-  fetchRuntimeConfig,
   persistRuntimeConfig,
   normalizeRuntimeConfig,
   type InitConfig,
@@ -262,23 +261,18 @@ function remoteValid(value: Remote, local?: LocalDocument): Remote {
   if (value.snapshot) value.snapshot = validateDesktop(value.snapshot)
   return value
 }
-/** 唯一本机配置仍是骨架时补取默认桌面；已有配置只补组件目录。 */
-async function startInit(ctx: ViewState, force = false): Promise<void> {
+/** 统一 config 后台补取配置；游客启动按五分钟窗口刷新，已有桌面不被默认值覆盖。 */
+async function startInit(ctx: ViewState, force = false, refresh = false): Promise<void> {
   const defaults = !!ctx.document.seed
   // 其他页面可能刚完成初始化，先恢复持久缓存再决定是否联网。
   await restoreConfig()
-  if ((defaults ? initConfig : runtimeConfig) || initLoading || Date.now() < initRetryAt) return
+  if ((!refresh && !force && (defaults ? initConfig : runtimeConfig)) || initLoading || Date.now() < initRetryAt) return
   if (!(await claimRequestWindow('config', force))) return
   initLoading = true
   void (async () => {
     try {
-      if (defaults) {
-        const config = await fetchInitConfig()
-        await dispatch({ type: 'applyInit', config })
-      } else {
-        const catalogConfig = await fetchRuntimeConfig()
-        await dispatch({ type: 'applyCatalog', catalogConfig })
-      }
+      const config = await fetchInitConfig()
+      await dispatch({ type: 'applyInit', config })
     } catch (error) {
       initError = error instanceof Error ? error.message : '初始化配置加载失败'
       initRetryAt = Date.now() + 30000
@@ -296,7 +290,7 @@ async function applyInit(ctx: ViewState & { session?: Session }, config: InitCon
   runtimeConfig = normalized
   initError = ''
   initRetryAt = 0
-  await finishRequestWindow('config', true, 0)
+  await finishRequestWindow('config', true, 300000)
   // 单一本机配置仍标记为未初始化时才应用默认值；真实编辑会先清除 seed。
   if (ctx.document.seed) {
     ctx.document.snapshot = validateDesktop(normalized.desktop)
@@ -497,7 +491,7 @@ async function handle(m: Message): Promise<ViewState> {
         openedKey = ctx.key
         if (ctx.session) schedule(ctx.key, false)
       }
-      await startInit(ctx)
+      await startInit(ctx, false, !!m.startup && !ctx.session)
     }
     return initConfig && ctx.document.seed ? await applyInit(ctx, initConfig) : view(ctx)
   }

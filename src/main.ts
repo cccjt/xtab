@@ -15,7 +15,7 @@ const runtimeReceiver = isExtension
       return () => {}
     })
   : Promise.resolve(() => {})
-// 首屏之后复用轻量 init 通知，只有资源版本变化才读取索引。
+// 只监听统一 config 的本地版本通知，媒体不再单独发起初始化请求。
 const stopMediaUpdates = isExtension ? startMediaUpdates() : () => {}
 // 输出当前包的构建标识，方便刷新后确认是否加载了新版本。
 console.log('[xTab] 构建版本:', __XTAB_BUILD__)

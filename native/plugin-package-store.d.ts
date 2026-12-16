@@ -2,10 +2,10 @@ export function packageKeyOf(config: Record<string, unknown> | null | undefined)
 export function savePluginPackage(
   key: string,
   buffer: ArrayBuffer,
-  meta?: { digest?: string; entry?: string; version?: string; openSource?: boolean },
+  meta?: { digest?: string; entry?: string; version?: string; publishedVersion?: string; openSource?: boolean },
 ): Promise<unknown>
 export function readPluginPackageRecord(key: string): Promise<
-  { key: string; blob: Blob; size: number; digest: string; entry: string; version: string; openSource: boolean; savedAt: number } | null
+  { key: string; blob: Blob; size: number; digest: string; entry: string; version: string; publishedVersion?: string; openSource: boolean; savedAt: number } | null
 >
 export function hasPluginPackage(key: string): Promise<boolean>
 export function deletePluginPackage(key: string): Promise<void>

@@ -84,8 +84,21 @@ it('无资源包时只比较版本号，版本一致不联网', async () => {
   const result = await syncComponentsFromInit(
     desktop,
     [{ id: 'source-only', version: '1.2.0', sha256: '', hasPackage: false, openSource: true }],
-    { cached: async () => runtime('1.2.0', ''), download },
+    { cached: async () => null, download },
   )
   expect(result.updated).toEqual([])
+  expect(download).not.toHaveBeenCalled()
+})
+
+it('另一页面已下载新版本时只应用缓存，不再下载', async () => {
+  const desktop = desktopWith({ id: 'cached', version: '1.0.0', source: source('旧版', '1.0.0') })
+  const download = vi.fn()
+  const result = await syncComponentsFromInit(
+    desktop,
+    [{ id: 'cached', version: '2.0.0', sha256: '', hasPackage: true, openSource: true }],
+    { cached: async () => runtime('2.0.0', ''), download },
+  )
+  expect(result.updated).toEqual(['cached'])
+  expect(configOf(result.desktop, 0).pluginVersion).toBe('2.0.0')
   expect(download).not.toHaveBeenCalled()
 })

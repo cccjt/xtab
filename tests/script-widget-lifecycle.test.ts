@@ -1309,6 +1309,16 @@ it('持续下载失败最多自动重试三次，卸载后不再下载', async (
   } finally { vi.useRealTimers() }
 })
 
+it('正式组件缺包直接补运行资源，预览详情检查不进入刷新路径', async () => {
+  const w = widget({ preview: false, config: { pluginId: 'p-cold', pluginPackage: true } })
+  const request = vi.fn(async (_service: string, params: any) => params.action === 'runtimeCached' ? null : { source: 'code' })
+  w.window.__XTAB_SERVICE = request
+  await w.frame.attrs.onLoad()
+  expect(request.mock.calls.map(([, params]) => params.action)).toEqual(['runtimeCached', 'runtimeLocalFirst'])
+  expect(w.hosts).toHaveLength(1)
+  w.unmount()
+})
+
 it('组件下载中的旧请求失败不能覆盖新代次或触发重试', async () => {
   const w = widget({ config: { pluginId: 'p-cold', pluginPackage: true } })
   let reject!: (e: Error) => void
