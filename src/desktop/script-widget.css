@@ -89,12 +89,14 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 2px;
   width: 100%;
   height: 100%;
-  padding: 10px;
+  padding: 6px;
   text-align: center;
-  overflow: hidden;
+  overflow: auto;
+  box-sizing: border-box;
+  justify-content: safe center;
 }
 .xtab-ext-lock-badge {
   align-self: flex-end;
@@ -111,6 +113,7 @@
   color: #f0c177;
 }
 .xtab-ext-lock strong {
+  flex-shrink: 0;
   font-size: 11px;
   line-height: 15px;
   color: #3f4c5f;
@@ -129,6 +132,7 @@
   color: #8c9bb0;
 }
 .xtab-ext-lock-action {
+  flex-shrink: 0;
   margin-top: 2px;
   height: 22px;
   padding: 0 10px;
@@ -472,4 +476,38 @@
   .xtab-script-detail-actions .xtab-script-detail-full {
     display: none;
   }
+}
+
+/* 首次安装下载提示使用中性状态，不将网络缺包显示为脚本错误。 */
+.xtab-script-download {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+  overflow: auto;
+  background: #f6f9fd;
+  color: #50617a;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.xtab-script-download button {
+  padding: 4px 10px;
+  border: 1px solid #c9def5;
+  border-radius: 7px;
+  background: #edf5ff;
+  color: #1476e0;
+  cursor: pointer;
+}
+.dark .xtab-script-download {
+  background: #182333;
+  color: #c6d4e8;
+}
+.dark .xtab-script-download button {
+  background: #17304b;
+  border-color: #2b5a86;
+  color: #8cc3ff;
 }

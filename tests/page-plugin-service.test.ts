@@ -182,3 +182,16 @@ it('匹配页面的连接可以读写存储并登记菜单', async () => {
     pagePluginService({ type: 'pagePlugin', action: 'command', params: { pluginId: 'p1', command: 12, value: 0 } }, contentSender),
   ).rejects.toThrow('数字设置值无效')
 })
+
+it('权限开启后扩展页可重新注册，普通网页不能触发全局注册', async () => {
+  const register = vi.fn(async () => undefined)
+  ;(globalThis as any).chrome.userScripts = { getScripts: async () => [], unregister: async () => undefined, register }
+  state.set('pagePlugins', [
+    { id: 'p1', name: '页面脚本', version: '1.0.0', source, enabled: true, siteDisabled: [], installedAt: 1, updatedAt: 1 },
+  ])
+  await expect(pagePluginService({ type: 'pagePlugin', action: 'retryRegistration' }, contentSender)).rejects.toThrow('只能在扩展页面')
+  expect(register).not.toHaveBeenCalled()
+  const result = await pagePluginService({ type: 'pagePlugin', action: 'retryRegistration' }, extensionSender)
+  expect(result).toMatchObject({ capability: { available: true }, registered: 1 })
+  expect(register).toHaveBeenCalledOnce()
+})

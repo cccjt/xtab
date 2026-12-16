@@ -208,7 +208,8 @@ async function main() {
   packageExpected = config.pluginPackage === true
   packageVersion = config.pluginVersion || ''
   packageOpenSource = config.pluginOpenSource !== false
-  cloudPlugin = typeof config.pluginId === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(config.pluginId) && !config.pluginId.startsWith('local-')
+  cloudPlugin =
+    typeof config.pluginId === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(config.pluginId) && !config.pluginId.startsWith('local-')
   if (config.scriptEnabled === false) {
     renderPaused(item.name || '')
     return
@@ -230,9 +231,10 @@ async function main() {
   if (!isExtension && scriptPageCapable(source)) {
     shell.textContent = ''
     const lock = element('main', 'xtab-page-fatal')
-    lock.append(element('strong', '', '该组件仅扩展可用'))
-    lock.append(element('p', '', '它会在匹配的网页上运行，网页版没有注入权限。'))
-    const action = element('button', 'xtab-page-primary', '安装扩展')
+    lock.append(element('strong', '', '请在扩展新标签页使用'))
+    lock.append(element('p', '', '已安装 xTab？请打开浏览器新标签页，再从桌面打开此组件。网页版无法运行网页脚本。'))
+    lock.append(element('p', '', '请在 xTab 扩展详情中开启“允许用户脚本”；旧版 Chrome（138 之前）需开启“开发者模式”。'))
+    const action = element('button', 'xtab-page-primary', '尚未安装？安装扩展')
     action.addEventListener('click', () => window.open(EXTENSION_INSTALL_URL, '_blank', 'noopener,noreferrer'))
     lock.append(action)
     shell.append(lock)
@@ -301,8 +303,7 @@ async function initialize(event: Event) {
         (await readCachedPluginRuntime(packageKey)) || (await fetchPluginRuntime(packageKey, packageVersion, packageOpenSource))
       const candidateVersion = runtime?.version || sourceScriptVersion(runtime?.source)
       const currentVersion = packageVersion || sourceScriptVersion(source)
-      const older =
-        candidateVersion && currentVersion ? comparePluginVersions(candidateVersion, currentVersion) < 0 : false
+      const older = candidateVersion && currentVersion ? comparePluginVersions(candidateVersion, currentVersion) < 0 : false
       if (runtime?.source && !older) effectiveSource = runtime.source
     } catch {
       /* 离线或网络失败时保留桌面已保存的源码 */
@@ -324,8 +325,7 @@ async function initialize(event: Event) {
   }
   media = createScriptMedia({
     getFrame: () => frame,
-    notify: (mediaId, event, data) =>
-      frame?.contentWindow?.postMessage({ run, type: 'xtab-script:mediaEvent', mediaId, event, data }, '*'),
+    notify: (mediaId, event, data) => frame?.contentWindow?.postMessage({ run, type: 'xtab-script:mediaEvent', mediaId, event, data }, '*'),
   })
   const currentMedia = media
   host = createScriptHost({

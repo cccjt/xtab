@@ -38,10 +38,25 @@ function apiOf() {
   return { api, calls }
 }
 
-it('缺少 userScripts 接口时给出可操作的权限说明', () => {
+it('缺少 userScripts 接口时给出可操作的权限说明', async () => {
   expect(userScriptApi({})).toBeNull()
-  expect(userScriptCapability({})).toMatchObject({ available: false })
-  expect(userScriptCapability({ userScripts: { register() {} } })).toMatchObject({ available: true, reason: '' })
+  expect(await userScriptCapability({})).toMatchObject({ available: false })
+  expect(await userScriptCapability({ userScripts: apiOf().api })).toMatchObject({ available: true, reason: '' })
+})
+
+it.each(['throw', 'reject'])('接口存在但用户脚本未授权（%s）时不误报可用、不修改注册', async (mode) => {
+  const { api } = apiOf()
+  api.getScripts.mockImplementation(() => {
+    if (mode === 'throw') throw Error('User scripts are not allowed')
+    return Promise.reject(Error('User scripts are not allowed'))
+  })
+  expect(await userScriptCapability({ userScripts: api })).toMatchObject({
+    available: false,
+    reason: expect.stringContaining('允许用户脚本'),
+  })
+  expect(await syncRegistrations({ userScripts: api })).toMatchObject({ available: false, registered: 0 })
+  expect(api.unregister).not.toHaveBeenCalled()
+  expect(api.register).not.toHaveBeenCalled()
 })
 
 it('注册前撤回本扩展旧脚本，只注册启用的插件并保留匹配规则', async () => {

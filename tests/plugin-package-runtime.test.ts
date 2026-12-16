@@ -140,9 +140,9 @@ it('下载返回 503 时合并并发请求并冷却，主动失效后立即重�
   await Promise.all(Array.from({ length: 8 }, () => expect(fetchPluginRuntime(ID)).rejects.toBe(error)))
   await expect(fetchPluginRuntime(ID)).rejects.toBe(error)
   expect(apiBinary).toHaveBeenCalledTimes(1)
-  invalidatePluginRuntime(ID)
   vi.mocked(apiBinary).mockResolvedValue({ buffer: packageBuffer('2.0.0', '// recovered'), type: 'application/zip' })
-  await expect(fetchPluginRuntime(ID)).resolves.toMatchObject({ source: '// recovered' })
+  // 手动重试取消失败冷却，不要求用户刷新页面清空模块状态。
+  await expect(fetchPluginRuntime(ID, '', true, true)).resolves.toMatchObject({ source: '// recovered' })
   expect(apiBinary).toHaveBeenCalledTimes(2)
 })
 
