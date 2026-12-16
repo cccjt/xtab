@@ -27,10 +27,10 @@ const errorInfo=error=>({error:String(error?.message||error),errorName:error?.na
 const named=(name,text)=>Object.assign(Error(text),{name});
 
 /** 每次沙箱运行独立持有 RPC 生命周期，共享宿主调度器而不共享脚本函数。 */
-export function createScriptHost({component,storageComponent=component,cacheComponent=component,runId,preview=false,initialStorage={},send,onDetail,onError,call=service,onPage,onRoute,user,readFile}){
+export function createScriptHost({component,storageComponent=component,cacheComponent=component,runId,preview=false,initialStorage={},send,onDetail,onError,call=service,onPage,onRoute,user,readFile,onMedia}){
  let alive=true,sequence=0,local=widgetStorage(initialStorage),checking=false,checkAgain=false,writing=0,writeQueue=Promise.resolve();
  let paused=false;const pausedTasks=new Map();
- const tasks=new Map(),loads=new Map(),network=new Set(),subscriptions=new Set(),snapshots=new Map(),subscriptionVersions=new Map(),reconnects=new Set(),pendingWrites=new Set();
+ const tasks=new Map(),loads=new Map(),network=new Set(),renders=new Map(),subscriptions=new Set(),snapshots=new Map(),subscriptionVersions=new Map(),reconnects=new Set(),pendingWrites=new Set();
  // 卡片与详情顺序接管同一缓存；运行身份仍隔离网络与回执，预览不复用桌面数据。
  const prefix=preview?'preview:'+component+':'+runId+':':'desktop:'+cacheComponent+':';
  const networkPrefix=component+':'+runId+':';
@@ -149,6 +149,7 @@ async function handle(id,name,params={}){
  if(name==='user')return preview?null:typeof user==='function'?user():sharedUser();
  if(name==='account'){if(!preview)window.__XTAB_OPEN?.('account');return;}
  if(name==='detail')return onDetail(params.view,params);
+ if(name==='media'){if(typeof onMedia!=='function')throw Error('当前环境不支持媒体播放');return onMedia(params);}
  // 自动预览不能跳出当前页面，也不能借用浏览器已登录接口的凭据。
  if(preview&&(name==='page'||name==='route'))throw Error('预览不支持打开组件页面');
  if(name==='page'){if(typeof onPage!=='function')throw Error('当前环境不支持组件页面');return onPage(params);}
@@ -159,6 +160,11 @@ async function handle(id,name,params={}){
    if(preview)params={...params,options:{...params.options,credentials:'omit'}};
    const requestKey=networkPrefix+id;network.add(requestKey);
    try{return await call('scriptFetch',{...params,requestKey});}finally{network.delete(requestKey);}
+  }
+  if(name==='render'){
+   if(preview)throw Error('预览不支持页面渲染');
+   const requestKey=networkPrefix+'render:'+id;renders.set(id,requestKey);
+   try{return await call('scriptRender',{...params,requestKey});}finally{renders.delete(id);}
   }
   if(name!=='poll')throw Error('不支持此脚本服务');
   if(params.action==='register'){registerPoll(params);return;}
@@ -173,12 +179,12 @@ async function handle(id,name,params={}){
  }
  const hostApi={component:storageComponent,handle,check,pause,resume,
   schedulerError(id,error){if(id.startsWith(prefix))report(error);},
-  cancel(id){void call('scriptFetch',{action:'abort',requestKey:networkPrefix+id}).catch(()=>{});},
+  cancel(id){if(renders.has(id)){const requestKey=renders.get(id);renders.delete(id);void call('scriptRender',{action:'abort',requestKey}).catch(()=>{});return;}void call('scriptFetch',{action:'abort',requestKey:networkPrefix+id}).catch(()=>{});},
   // 校验失败必须拒绝对应请求，不能先移除 pending 再让异常逃出桥接层。
   result(value){const task=loads.get(value?.callId);if(!task)return;loads.delete(value.callId);task.cleanup();try{value.error?task.reject(named(value.errorName||'Error',value.error)):task.resolve(jsonValue(value.data));}catch(error){task.reject(error);}},
   // 独立页切换路由后主动通知沙箱，组件用 GM_onRouteChange 更新界面。
   route(value){if(alive)send({type:'xtab-script:route',route:String(value||'')});},
-  stop(){if(!alive)return;alive=false;paused=false;pausedTasks.clear();for(const {task}of tasks.values())task.stop();tasks.clear();for(const pending of loads.values()){pending.cleanup();pending.reject(named('AbortError','组件已停止'));}loads.clear();for(const requestKey of network)void call('scriptFetch',{action:'abort',requestKey}).catch(()=>{});subscriptions.clear();hosts.delete(hostApi);if(preview)for(const key of previewRecords.keys())if(key.startsWith(prefix))previewRecords.delete(key);scheduleWatch();},
+  stop(){if(!alive)return;alive=false;paused=false;pausedTasks.clear();for(const {task}of tasks.values())task.stop();tasks.clear();for(const pending of loads.values()){pending.cleanup();pending.reject(named('AbortError','组件已停止'));}loads.clear();for(const requestKey of network)void call('scriptFetch',{action:'abort',requestKey}).catch(()=>{});for(const requestKey of renders.values())void call('scriptRender',{action:'abort',requestKey}).catch(()=>{});renders.clear();subscriptions.clear();hosts.delete(hostApi);if(preview)for(const key of previewRecords.keys())if(key.startsWith(prefix))previewRecords.delete(key);scheduleWatch();},
  };
  hosts.add(hostApi);scheduleWatch();return hostApi;
 }

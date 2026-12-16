@@ -3103,6 +3103,35 @@
   justify-content: flex-end;
   margin-bottom: 8px;
 }
+/* 说明区操作按钮沿用详情底栏的次级按钮尺寸，避免退化为紧贴文字的直角小方框。 */
+.xtab-introduction-head > .xtab-store-ghost,
+.xtab-introduction-tools > .xtab-store-ghost {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease;
+}
+.xtab-introduction-head > .xtab-store-ghost svg {
+  display: block;
+  flex: none;
+}
+.xtab-introduction-head > .xtab-store-ghost:focus-visible,
+.xtab-introduction-tools > .xtab-store-ghost:focus-visible {
+  outline: 2px solid #1476d4;
+  outline-offset: 2px;
+}
+.dark .xtab-introduction-head > .xtab-store-ghost:focus-visible,
+.dark .xtab-introduction-tools > .xtab-store-ghost:focus-visible {
+  outline-color: #6db8ff;
+}
 .xtab-introduction h3 {
   margin: 0;
   font-size: 14px;

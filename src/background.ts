@@ -11,11 +11,13 @@ import {
 } from './component-updates/scheduler'
 import { prefetchAssets } from '../native/asset-store.js'
 import { createWebsiteIconRenderer, type WebsiteIconRequest } from './website-icon-renderer'
+import { createScriptPageRenderer, type ScriptRenderRequest } from './script-page-render'
 import { clearTabSession, handlePagePluginPort, pagePluginService, type PagePluginMessage } from './page-plugins/service'
 import { syncRegistrations } from './page-plugins/register'
 import { ensureAiBridgeStarted, handleAiBridgeMessage, isAiBridgeMessage } from './ai-bridge'
 
 const renderWebsiteIcon = createWebsiteIconRenderer(chrome)
+const renderScriptPage = createScriptPageRenderer(chrome)
 
 const ASSET_ALARM = 'xtab-asset-prefetch'
 // 安装时网络不可用就按分钟级退避重试，避免离线时每分钟发一次请求。
@@ -38,7 +40,15 @@ async function runAssetPrefetch() {
 // 不向网页提供外部消息通道，所有消息必须来自本扩展页面。
 chrome.runtime.onMessage.addListener(
   (
-    message: Message | WidgetRequest | UpdateRequest | UpdateWakeRequest | WebsiteIconRequest | PagePluginMessage | { type: 'assetPrefetch' },
+    message:
+      | Message
+      | WidgetRequest
+      | UpdateRequest
+      | UpdateWakeRequest
+      | WebsiteIconRequest
+      | ScriptRenderRequest
+      | PagePluginMessage
+      | { type: 'assetPrefetch' },
     sender,
     respond,
   ) => {
@@ -51,6 +61,8 @@ chrome.runtime.onMessage.addListener(
       operation = pagePluginService(message, sender)
     } else if (message.type === 'websiteIconRender') {
       operation = renderWebsiteIcon(message.params, sender)
+    } else if (message.type === 'scriptRender') {
+      operation = renderScriptPage(message.params, sender)
     } else if (message.type === 'assetPrefetch') {
       operation = runAssetPrefetch()
     } else if (message.type === 'componentUpdates' || message.type === 'componentUpdatesOnline') {

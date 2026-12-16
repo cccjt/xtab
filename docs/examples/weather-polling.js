@@ -3,6 +3,7 @@
 // @description 本地缓存天气，到期刷新，失败时保留上次数据
 // @version 1.0.0
 // ==/UserScript==
+/* global GM_addStyle, GM_poll, GM_fetch, GM_onDispose, root */
 
 // 填写对应杭州、摄氏温度的真实接口地址；切换城市或单位时同时修改缓存 key。
 // 此例约定返回 { "temp": 26, "condition": "多云" }，接入时按实际接口调整校验与转换。

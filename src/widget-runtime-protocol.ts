@@ -21,14 +21,44 @@ export function validateWidgetRuntimeCommand(method: string, params: Record<stri
   if (options !== undefined) {
     if (!['widget.detail.open', 'widget.detail.update'].includes(method)) throw Error('此命令不接受 options')
     if (!options || typeof options !== 'object' || Array.isArray(options)) throw Error('options 必须为对象')
+    const numeric = ['width', 'height', 'radius', 'padding', 'minWidth', 'minHeight', 'maxWidth', 'maxHeight', 'offset']
+    const boolean = [
+      'fullscreen',
+      'header',
+      'frame',
+      'resizable',
+      'closeOnBackdrop',
+      'closeOnEsc',
+      'showClose',
+      'showOpenPage',
+      'showFullscreen',
+      'mask',
+      'maskBlur',
+      'draggable',
+      'border',
+      'shadow',
+      'animation',
+      'lockScroll',
+      'restoreFocus',
+    ]
+    const colors = ['background', 'color', 'maskColor']
+    const colorPattern = /^(?:#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(?:rgb|rgba|hsl|hsla)\(\s*[0-9.%\s,/]+\)|[a-zA-Z]{3,20})$/
     for (const [key, value] of Object.entries(options)) {
       if (['width', 'height'].includes(key) && typeof value === 'string') {
         if (!/^\d+(?:\.\d+)?%$/.test(value) || !(parseFloat(value) > 0 && parseFloat(value) <= 100))
           throw Error(key + ' 百分比必须大于 0 且不超过 100%')
-      } else if (['width', 'height', 'radius'].includes(key)) {
+      } else if (numeric.includes(key)) {
         if (typeof value !== 'number' || !Number.isFinite(value)) throw Error(key + ' 必须为有限数字')
-      } else if (['fullscreen', 'header', 'frame', 'resizable'].includes(key)) {
+      } else if (boolean.includes(key)) {
         if (typeof value !== 'boolean') throw Error(key + ' 必须为布尔值')
+      } else if (colors.includes(key)) {
+        if (typeof value !== 'string' || !value.trim() || value.trim().length > 60 || !colorPattern.test(value.trim()))
+          throw Error(key + ' 颜色格式无效')
+      } else if (key === 'align') {
+        if (!['center', 'top', 'bottom'].includes(String(value))) throw Error('align 只支持 center、top 或 bottom')
+      } else if (key === 'title') {
+        if (typeof value !== 'string' || value.trim().length > 80 || /[\u0000-\u001f\u007f]/.test(value))
+          throw Error('title 最多 80 个字符且不能包含控制字符')
       } else throw Error('不支持的详情选项：' + key)
     }
   }

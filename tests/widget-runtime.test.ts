@@ -9,9 +9,53 @@ afterEach(() => dispose.splice(0).forEach((fn) => fn()))
 
 it('AI 与宿主接受相同百分比尺寸和缩放开关，拒绝越界或 CSS 表达式', () => {
   expect(() =>
-    validateWidgetRuntimeCommand('widget.detail.open', { itemId: 'one', options: { width: '100%', height: '88.5%', resizable: true } }),
+    validateWidgetRuntimeCommand('widget.detail.open', {
+      itemId: 'one',
+      options: {
+        width: '100%',
+        height: '88.5%',
+        resizable: true,
+        title: '自定义标题',
+        showClose: false,
+        mask: false,
+        maskBlur: false,
+        draggable: true,
+        closeOnBackdrop: false,
+        closeOnEsc: false,
+        background: '#112233',
+        color: 'rgba(1, 2, 3, 0.5)',
+        maskColor: 'black',
+        padding: 12,
+        minWidth: 400,
+        minHeight: 300,
+        maxWidth: 800,
+        maxHeight: 600,
+        offset: 20,
+        align: 'top',
+        animation: false,
+        border: true,
+        shadow: false,
+        showOpenPage: false,
+        showFullscreen: false,
+        lockScroll: false,
+        restoreFocus: false,
+      },
+    }),
   ).not.toThrow()
-  for (const options of [{ width: '0%' }, { height: '101%' }, { width: 'calc(90%)' }, { radius: '20%' }, { resizable: 'true' }]) {
+  for (const options of [
+    { width: '0%' },
+    { height: '101%' },
+    { width: 'calc(90%)' },
+    { radius: '20%' },
+    { resizable: 'true' },
+    { title: 123 },
+    { title: 'x'.repeat(81) },
+    { mask: 'false' },
+    { draggable: 'true' },
+    { background: '#fff;bad' },
+    { align: 'left' },
+    { padding: '12' },
+  ]) {
     expect(() => validateWidgetRuntimeCommand('widget.detail.update', { itemId: 'one', options })).toThrow()
   }
 })

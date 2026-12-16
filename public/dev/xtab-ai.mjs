@@ -12,10 +12,19 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
  */
 export const AI_BRIDGE_PROTOCOL = 'xtab-ai/1'
 export const AI_BRIDGE_NAME = 'xTab AI Bridge'
-export const AI_BRIDGE_VERSION = '1.2.0'
+export const AI_BRIDGE_VERSION = '1.2.1'
 // 客户端身份仅在当前连接中展示，依赖短期心跳，避免退出后留下过期名称。
 const CLIENT_HEARTBEAT_MS = 30000
 const CLIENT_TTL_MS = 90000
+// 任意管理请求也可在请求头携带客户端身份，自动登记/续期，无需单独调用 /client。
+// X-XTab-Client-Id 必填；X-XTab-Client-Name / X-XTab-Client-Model / X-XTab-Browser-Id 可选。
+// 名称与模型支持 encodeURIComponent 编码，便于传中文等非 ASCII 字符。
+const CLIENT_HEADERS = {
+  browserId: 'x-xtab-browser-id',
+  id: 'x-xtab-client-id',
+  name: 'x-xtab-client-name',
+  model: 'x-xtab-client-model',
+}
 export const AI_DEFAULT_PORT = 17333
 
 const METHODS = new Set([
@@ -314,6 +323,59 @@ export async function createAiBridgeServer(options = {}) {
     return value.trim()
   }
 
+  function headerText(req, key) {
+    const value = req.headers[key]
+    if (Array.isArray(value)) return String(value[0] || '').trim()
+    return String(value || '').trim()
+  }
+
+  function decodeHeaderText(value) {
+    try {
+      return decodeURIComponent(value)
+    } catch {
+      return value
+    }
+  }
+
+  function clientFromHeaders(req) {
+    const id = headerText(req, CLIENT_HEADERS.id)
+    if (!id) return null
+    const rawName = headerText(req, CLIENT_HEADERS.name)
+    const rawModel = headerText(req, CLIENT_HEADERS.model)
+    try {
+      return {
+        id: clientField(id, 'x-xtab-client-id', 128),
+        name: clientField(rawName ? decodeHeaderText(rawName) : id, 'x-xtab-client-name', 80),
+        model: rawModel ? clientField(decodeHeaderText(rawModel), 'x-xtab-client-model', 160, true) : undefined,
+      }
+    } catch {
+      return null
+    }
+  }
+
+  /** 任意管理请求携带身份头时自动登记/续期；非法头或浏览器不明确时静默忽略，不影响原请求。 */
+  function touchClientFromHeaders(req, browserIdHint = '') {
+    const input = clientFromHeaders(req)
+    if (!input) return
+    const browserId = browserIdHint || headerText(req, CLIENT_HEADERS.browserId)
+    let entry = browserId ? browsers.get(browserId) : null
+    if (!entry) {
+      if (browserId) return
+      const list = [...browsers.values()]
+      if (list.length !== 1) return
+      entry = list[0]
+    }
+    const now = Date.now()
+    const expired = expireClients(entry, now)
+    const previous = entry.clients.get(input.id)
+    if (!previous && entry.clients.size >= 16) return
+    const model = input.model === undefined ? (previous?.model ?? '') : input.model
+    const changed = !previous || previous.name !== input.name || previous.model !== model
+    const client = { id: input.id, name: input.name, model, connectedAt: previous?.connectedAt ?? now, lastSeen: now }
+    entry.clients.set(input.id, client)
+    if (changed || expired) broadcastBrowsers()
+  }
+
   /** 清理失联会话；只操作所属浏览器，不能影响其他浏览器的同名会话。 */
   function expireClients(entry, now = Date.now()) {
     let changed = false
@@ -522,7 +584,10 @@ export async function createAiBridgeServer(options = {}) {
       res.setHeader('Vary', 'Origin')
       if (req.method === 'OPTIONS') {
         res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
-        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization')
+        res.setHeader(
+          'Access-Control-Allow-Headers',
+          'Content-Type, Authorization, X-XTab-Browser-Id, X-XTab-Client-Id, X-XTab-Client-Name, X-XTab-Client-Model',
+        )
         res.setHeader('Access-Control-Allow-Private-Network', 'true')
         res.writeHead(204)
         res.end()
@@ -653,6 +718,7 @@ export async function createAiBridgeServer(options = {}) {
           json(res, 401, { error: '管理令牌无效' })
           return
         }
+        touchClientFromHeaders(req, String(url.searchParams.get('browserId') || ''))
         json(res, 200, { browsers: browserList(), bridge: { bridgeId: state.bridgeId, pairId, port: address(), name: AI_BRIDGE_NAME, version: AI_BRIDGE_VERSION } })
         return
       }
@@ -667,6 +733,7 @@ export async function createAiBridgeServer(options = {}) {
           return
         }
         const filter = String(url.searchParams.get('browserId') || '')
+        touchClientFromHeaders(req, filter)
         const respond = () => {
           waiters.delete(respond)
           clearTimeout(timer)
@@ -714,6 +781,7 @@ export async function createAiBridgeServer(options = {}) {
           json(res, 409, { error: '目标浏览器未连接', browsers: browserList() })
           return
         }
+        touchClientFromHeaders(req, browserId)
         if (pending.size >= 100) {
           json(res, 429, { error: '待执行命令过多，请先读取结果' })
           return
@@ -757,6 +825,7 @@ export async function createAiBridgeServer(options = {}) {
           json(res, 401, { error: '管理令牌无效' })
           return
         }
+        touchClientFromHeaders(req, String(url.searchParams.get('browserId') || ''))
         json(res, 200, {
           protocol: AI_BRIDGE_PROTOCOL,
           bridgeId: state.bridgeId,

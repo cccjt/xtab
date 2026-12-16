@@ -224,18 +224,43 @@
   position: fixed;
   inset: 0;
   margin: auto;
-  width: min(max(240px, var(--script-detail-width, 960px)), calc(100vw - 40px));
-  height: min(max(160px, var(--script-detail-height, 760px)), calc(100dvh - 40px));
+  width: min(
+    max(var(--script-detail-min-width, 240px), var(--script-detail-width, 960px)),
+    min(var(--script-detail-max-width, 100vw), calc(100vw - 40px))
+  );
+  height: min(
+    max(var(--script-detail-min-height, 160px), var(--script-detail-height, 760px)),
+    min(var(--script-detail-max-height, 100dvh), calc(100dvh - 40px))
+  );
   max-width: calc(100vw - 40px);
   max-height: calc(100dvh - 40px);
   border-radius: var(--script-detail-radius, 18px);
-  background: var(--d-bg, #fff);
-  color: var(--d-main, #183153);
+  background: var(--script-detail-bg, var(--d-bg, #fff));
+  color: var(--script-detail-color, var(--d-main, #183153));
   box-shadow: 0 18px 80px #0005;
+  transform: translate(var(--script-detail-x, 0px), var(--script-detail-y, 0px));
+}
+.xtab-script-surface.is-detail.has-border {
+  border: 1px solid rgba(128, 128, 128, 0.35);
+}
+.xtab-script-surface.is-detail.align-top {
+  top: var(--script-detail-offset, 20px);
+  bottom: auto;
+  margin-top: 0;
+  margin-bottom: 0;
+}
+.xtab-script-surface.is-detail.align-bottom {
+  bottom: var(--script-detail-offset, 20px);
+  top: auto;
+  margin-top: 0;
+  margin-bottom: 0;
 }
 .xtab-script-surface::backdrop {
   background: #101b2e88;
   backdrop-filter: blur(4px);
+}
+.xtab-script-surface.is-detail::backdrop {
+  background: var(--script-detail-mask, #101b2e88);
 }
 /* 透明拖拽区域覆盖 iframe，不显示图标，保留缩放光标和键盘焦点。 */
 .xtab-script-detail-resize {
@@ -266,17 +291,41 @@
 }
 /* 自绘标题栏的详情由组件自己铺满底色，去掉弹窗白底，避免圆角裁切处露出白色描边。 */
 .xtab-script-surface.is-detail.has-custom-header {
-  background: transparent;
+  background: var(--script-detail-bg, transparent);
 }
 /* 旧版内置组件详情弹窗边框、底色与投影与原版一致。 */
 .xtab-script-surface.is-detail.has-legacy-frame {
   border: 1px solid rgba(0, 0, 0, 0.13);
-  background: var(--d-bg-panel, #fff);
+  background: var(--script-detail-bg, var(--d-bg-panel, #fff));
   box-shadow: 0 12px 32px #0000007a;
 }
 .xtab-script-surface.is-detail.has-legacy-frame::backdrop {
-  background: #00000080;
+  background: var(--script-detail-mask, #00000080);
   backdrop-filter: blur(10px);
+}
+/* 显式关闭阴影优先于兼容边框主题。 */
+.xtab-script-surface.is-detail.no-shadow {
+  box-shadow: none;
+}
+/* 可选关闭遮罩或模糊；仍保留透明遮罩以维持点击外部区域能力。 */
+.xtab-script-surface.is-detail.mask-hidden::backdrop {
+  background: transparent;
+  backdrop-filter: none;
+}
+.xtab-script-surface.is-detail.mask-no-blur::backdrop {
+  backdrop-filter: none;
+}
+/* 可拖动详情：仅标题栏空白处响应拖动，拖动期间屏蔽内容命中。 */
+.xtab-script-surface.is-detail.is-draggable .xtab-script-detail-header {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.xtab-script-surface.is-detail.is-dragging .xtab-script-detail-header {
+  cursor: grabbing;
+}
+.xtab-script-surface.is-detail.is-dragging .xtab-script-detail-body {
+  pointer-events: none;
 }
 .xtab-script-detail-header {
   flex: 0 0 auto;
@@ -320,6 +369,8 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
+  padding: var(--script-detail-padding, 0px);
 }
 .xtab-script-detail-body > iframe {
   display: block;
@@ -355,8 +406,28 @@
     transform: rotate(360deg);
   }
 }
+@keyframes xtab-detail-in {
+  from {
+    opacity: 0;
+    transform: translate(var(--script-detail-x, 0px), var(--script-detail-y, 0px)) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate(var(--script-detail-x, 0px), var(--script-detail-y, 0px)) scale(1);
+  }
+}
+.xtab-script-surface.is-detail[open] {
+  animation: xtab-detail-in 0.18s ease-out;
+}
+.xtab-script-surface.is-detail.no-animation[open],
+.xtab-script-surface.is-detail.is-fullscreen[open] {
+  animation: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .xtab-script-detail-loading::before {
+    animation: none;
+  }
+  .xtab-script-surface.is-detail[open] {
     animation: none;
   }
 }
@@ -374,19 +445,29 @@
   place-items: center;
 }
 .xtab-script-surface.is-detail.is-fullscreen {
+  /* 全屏不继承普通窗口的顶部/底部偏移。 */
+  inset: 0;
+  margin: 0;
   width: 100vw;
   height: 100dvh;
   max-width: none;
   max-height: none;
   border-radius: 0;
+  transform: none;
 }
 @media (max-width: 720px) {
-  .xtab-script-surface.is-detail {
+  .xtab-script-surface.is-detail,
+  .xtab-script-surface.is-detail.align-top,
+  .xtab-script-surface.is-detail.align-bottom {
+    inset: 0;
+    margin: 0;
     width: 100%;
     height: 100dvh;
     max-width: none;
     max-height: none;
     border-radius: 0;
+    transform: none;
+    animation: none;
   }
   .xtab-script-detail-actions .xtab-script-detail-full {
     display: none;

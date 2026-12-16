@@ -9,6 +9,7 @@ import WidgetMoveHandle from './widget-move-handle.js';
 import {resolvePluginSource,readPluginFile} from './plugin-package-store.js';
 import {notesClipPath} from './notes-surfaces.js';
 import {registerCardMenu,updateCardMenu,unregisterCardMenu,clearCardMenu} from './script-card-menu.js';
+import {createScriptMedia} from './script-media.js';
 
 // 网页版没有扩展注入能力，带匹配规则的组件只显示说明，不启动沙箱。
 const EXTENSION_INSTALL_URL='https://xtab.ycwlsoft.com/site/';
@@ -56,22 +57,36 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
  }
  // 仅公开卡片矩形和视口大小；桌面卡片共用稳定视口，预览保持容器原尺寸。
  const layout=()=>{const value={size:props.data.size||'2x2',theme:theme?.value==='dark'?'dark':'light'},rect=anchor.value?.getBoundingClientRect?.();if(rect){const shift=panelShift(anchor.value);value.cardBounds={x:rect.left-shift.x,y:rect.top-shift.y,width:rect.width,height:rect.height};value.viewport={width:window.innerWidth,height:window.innerHeight};const now=Date.now();if(now-radiusAt>500){radiusAt=now;const radius=parseFloat(globalThis.getComputedStyle?.(anchor.value)?.borderRadius);radiusCache=Number.isFinite(radius)?radius:NaN;}if(Number.isFinite(radiusCache))value.cardRadius=radiusCache;}if(!props.preview&&rect)value.stableViewport=true;if(canFloat())value.floating=true;return value;};
- // 详情仅接受有限的尺寸和标题选项，脚本不能注入宿主 CSS。
+ // 详情仅接受有限的尺寸、样式和交互选项，脚本不能注入任意宿主机样式或脚本。
+ const DETAIL_COLOR=/^(?:#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(?:rgb|rgba|hsl|hsla)\(\s*[0-9.%\s,/]+\)|[a-zA-Z]{3,20})$/;
+ function detailColor(value,label){
+  const text=typeof value==='string'?value.trim():'';
+  if(!text||text.length>60||!DETAIL_COLOR.test(text))throw Error(label+' 颜色格式无效');
+  return text;
+ }
  function setDetailOptions(value={},merge=false){
   if(!value||typeof value!=='object'||Array.isArray(value))throw Error('详情选项必须为对象');
   const next=merge?{...detail.value}:{};
-  const ranges={width:[240,1920],height:[160,1440],radius:[0,40]};
+  const ranges={width:[240,1920],height:[160,1440],radius:[0,40],padding:[0,120],minWidth:[120,1920],minHeight:[80,1440],maxWidth:[240,3840],maxHeight:[120,3840],offset:[0,2000]};
+  const booleans=['header','frame','fullscreen','resizable','closeOnBackdrop','closeOnEsc','showClose','showOpenPage','showFullscreen','mask','maskBlur','draggable','border','shadow','animation','lockScroll','restoreFocus'];
   // 先校验全部字段再赋值，避免错误参数留下半更新状态。
   for(const [key,item]of Object.entries(value)){
    if(['width','height'].includes(key)&&typeof item==='string'){
     if(!/^\d+(?:\.\d+)?%$/.test(item)||!(parseFloat(item)>0&&parseFloat(item)<=100))throw Error(key+' 百分比必须大于 0 且不超过 100%');
     next[key]=parseFloat(item)+'%';
    }else if(Object.hasOwn(ranges,key)){if(typeof item!=='number'||!Number.isFinite(item))throw Error(key+' 必须为有限数字');const [min,max]=ranges[key];next[key]=Math.max(min,Math.min(max,item));}
-   else if(['header','frame','fullscreen','resizable'].includes(key)){if(typeof item!=='boolean')throw Error(key+' 必须为布尔值');next[key]=item;}
+   else if(booleans.includes(key)){if(typeof item!=='boolean')throw Error(key+' 必须为布尔值');next[key]=item;}
+   else if(['background','color','maskColor'].includes(key)){next[key]=detailColor(item,key);}
+   else if(key==='align'){if(!['center','top','bottom'].includes(item))throw Error('align 只支持 center、top 或 bottom');next.align=item;}
+   else if(key==='title'){if(typeof item!=='string')throw Error('title 必须为字符串');const text=item.trim();if(text.length>80||/[\u0000-\u001f\u007f]/.test(text))throw Error('title 最多 80 个字符且不能包含控制字符');next.title=text;}
    else throw Error('不支持的详情选项：'+key);
   }
+  if(Number.isFinite(next.minWidth)&&Number.isFinite(next.maxWidth)&&next.minWidth>next.maxWidth)throw Error('minWidth 不能大于 maxWidth');
+  if(Number.isFinite(next.minHeight)&&Number.isFinite(next.maxHeight)&&next.minHeight>next.maxHeight)throw Error('minHeight 不能大于 maxHeight');
   detail.value=next;
   if(value.resizable===false||value.fullscreen===true)endDetailResize();
+  if(value.draggable===false||value.header===false||value.fullscreen===true||value.align!==undefined||value.offset!==undefined)resetDetailDrag();
+  if(value.lockScroll!==undefined)updateScrollLock();
  }
  // 百分比明确相对页面视口，避免嵌套容器改变参照；CSS 再施加最小尺寸与安全边距。
  const detailLength=(value,unit)=>typeof value==='string'?parseFloat(value)+unit:typeof value==='number'?value+'px':undefined;
@@ -79,8 +94,48 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
  // 详情是独立沙箱实例：卡片 iframe 从不切换视图，关闭详情只销毁弹窗实例，卡片不会重载或闪白。
  const detailDialog=ref(),detailFrame=ref(),detailRevision=ref(0),detailActive=ref(false),detailError=ref(''),detailLoading=ref(false),detailReady=ref(false),cardReady=ref(false);
  const detailResizing=ref(false);let detailResizeSession=null;
+ const detailDragging=ref(false),detailDrag=ref({x:0,y:0});let detailDragSession=null;
+ let scrollLocked=false,scrollLockPrevious='';
+ // 详情打开时可锁定页面滚动；恢复时写回打开前的内联值。
+ function updateScrollLock(){
+  const should=detailActive.value&&detail.value.lockScroll!==false;
+  const root=globalThis.document?.documentElement;
+  if(!root?.style)return;
+  if(should&&!scrollLocked){scrollLockPrevious=root.style.overflow||'';root.style.overflow='hidden';scrollLocked=true;}
+  else if(!should&&scrollLocked){root.style.overflow=scrollLockPrevious;scrollLocked=false;}
+ }
  // 所有全屏入口共用清理，手柄移除前先释放捕获。
- function setDetailFullscreen(value){if(value)endDetailResize();fullscreen.value=value;}
+ function setDetailFullscreen(value){if(value){endDetailResize();resetDetailDrag();}fullscreen.value=value;void nextTick().then(()=>detailMedia?.sync());}
+ const canDragDetail=()=>detailActive.value&&detail.value.draggable===true&&detail.value.header===true&&!ownDetailHeader.value&&!fullscreen.value&&window.innerWidth>720;
+ function resetDetailDrag(){const session=detailDragSession;detailDragSession=null;detailDragging.value=false;detailDrag.value={x:0,y:0};if(session)try{session.target.releasePointerCapture(session.pointerId);}catch{}}
+ function endDetailDrag(event){const session=detailDragSession;if(!session||event?.pointerId!==undefined&&session.pointerId!==event.pointerId)return;detailDragSession=null;detailDragging.value=false;try{session.target.releasePointerCapture(session.pointerId);}catch{}}
+ // 拖动仅作用于宿主标题栏空白处，移动范围限制在视口内，避免把弹窗拖出可见区域。
+ function startDetailDrag(event){
+  if(event.button!==0||!canDragDetail())return;
+  if(event.target?.closest?.('button'))return;
+  event.preventDefault();
+  const target=event.currentTarget;
+  try{target.setPointerCapture(event.pointerId);}catch{return;}
+  const rect=detailDialog.value?.getBoundingClientRect?.();
+  detailDragSession={target,pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,originX:detailDrag.value.x,originY:detailDrag.value.y,rect};
+  detailDragging.value=true;
+ }
+ function moveDetailDrag(event){
+  const session=detailDragSession;if(!session||session.pointerId!==event.pointerId)return;
+  if(!canDragDetail()){endDetailDrag(event);return;}
+  event.preventDefault();event.stopPropagation();
+  let dx=session.originX+(event.clientX-session.startX),dy=session.originY+(event.clientY-session.startY);
+  const rect=session.rect;
+  if(rect&&rect.width>0&&rect.height>0){
+   const margin=8,vw=window.innerWidth,vh=window.innerHeight;
+   const baseLeft=rect.left-session.originX,baseTop=rect.top-session.originY;
+   const minX=margin-baseLeft,maxX=vw-margin-baseLeft-rect.width;
+   const minY=margin-baseTop,maxY=vh-margin-baseTop-rect.height;
+   dx=minX<=maxX?Math.min(Math.max(dx,minX),maxX):0;
+   dy=minY<=maxY?Math.min(Math.max(dy,minY),maxY):0;
+  }
+  detailDrag.value={x:Math.round(dx),y:Math.round(dy)};
+ }
  const canResizeDetail=()=>detailActive.value&&detail.value.resizable===true&&!fullscreen.value&&window.innerWidth>720;
  // 捕获指针后可跨 iframe 连续拖拽；关闭、取消与禁用时释放，避免残留操作。
  function endDetailResize(){const session=detailResizeSession;detailResizeSession=null;detailResizing.value=false;if(session)try{session.target.releasePointerCapture(session.pointerId);}catch{}}
@@ -93,13 +148,20 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
  }
  // 居中弹窗的边缘移动是宽高变化的一半；沿用百分比单位，使拖拽后仍能响应视口变化。
  function resizeDetailTo(width,height){
-  const options={};
-  for(const [key,pixels,viewport,min,limit]of [['width',width,window.innerWidth,240,1920],['height',height,window.innerHeight,160,1440]]){
-   const percent=typeof detail.value[key]==='string',max=Math.max(1,Math.min(viewport-40,percent?Infinity:limit));
-   const size=Math.max(Math.min(min,max),Math.min(max,pixels));
-   options[key]=percent?(Math.floor(size/viewport*100000)/1000)+'%':size;
+  const options={},o=detail.value;
+  const bounds={
+   width:{min:Number.isFinite(o.minWidth)?o.minWidth:240,limit:Number.isFinite(o.maxWidth)?o.maxWidth:Infinity,hard:1920},
+   height:{min:Number.isFinite(o.minHeight)?o.minHeight:160,limit:Number.isFinite(o.maxHeight)?o.maxHeight:Infinity,hard:1440},
+  };
+  for(const [key,pixels,viewport]of [['width',width,window.innerWidth],['height',height,window.innerHeight]]){
+   const b=bounds[key],percent=typeof o[key]==='string';
+   const max=Math.max(1,Math.min(viewport-40,percent?b.limit:Math.min(b.hard,b.limit)));
+   const min=Math.max(1,Math.min(b.min,max));
+   const size=Math.max(min,Math.min(max,pixels));
+   options[key]=percent?(Math.floor(size/viewport*100000)/1000)+'%':Math.round(size);
   }
   setDetailOptions(options,true);
+  void nextTick().then(()=>detailMedia?.sync());
  }
  function moveDetailResize(event){
   const session=detailResizeSession;if(!session||session.pointerId!==event.pointerId)return;
@@ -159,7 +221,10 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
  }
  let run=crypto.randomUUID(),host,previousFocus,restarting=false,restartQueued=false,stopping,disposedReply,cleanupTimer,activeWindow,destroying=false,debugSink=null,overrideSource='',unregisterCard=null,initializing=false;
  let detailHost=null,detailRun='',detailLoadingTimer=0,activeInit=null,activePackageKey='';
+ let cardMedia=null,detailMedia=null;
  let detailCloseGuard=false,detailClosePending=null,detailCloseTask=null;
+ // 卡片与详情只通过内存传递数据：打开时带入详情，关闭时回传卡片，不写入存储。
+ let detailOpenData=null,detailCurrentData=undefined;
  const detailCloseError=ref(''),detailClosing=ref(false);
  const post=value=>frame.value?.contentWindow?.postMessage({run,...value},'*');
  const detailPost=value=>{const target=detailFrame.value?.contentWindow;if(detailActive.value&&detailRun&&target)target.postMessage({run:detailRun,...value},'*');};
@@ -167,7 +232,7 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
  // 每次布局更新重新限制浮窗总面积，窗口缩小时不能放大成整屏遮罩。
  function canFloat(){return !props.preview&&surfaces.value.length>0&&surfaces.value.every(rect=>rect.width<=Math.min(360,Math.max(0,window.innerWidth-32)))&&surfaces.value.reduce((sum,rect)=>sum+rect.width*rect.height,0)<=window.innerWidth*window.innerHeight*.4;}
  // Popover 进入浏览器顶层而不移动 iframe，裁切区域外的点击自然交还桌面。
- function syncSurfaces(){if(destroying||stopping||restarting)return;if(!canResizeDetail())endDetailResize();const element=surface.value,rect=anchor.value?.getBoundingClientRect?.();clip.value=notesClipPath(rect,surfaces.value,window.innerWidth,window.innerHeight);const floating=canFloat()&&view.value==='card';surfaceActive.value=floating;if(element){const visible=!!element.matches?.(':popover-open');if(floating){if(!visible)element.showPopover?.();}else if(visible)element.hidePopover?.();}const next=layout(),key=JSON.stringify(next);frameLayout.value=next;if(key!==lastLayout){lastLayout=key;post({type:'xtab-script:layout',layout:next});}const rectKey=rect?`${Math.round(rect.left)},${Math.round(rect.top)},${Math.round(rect.width)},${Math.round(rect.height)}`:'';  if(rectKey===stableRect)stableFrames+=1;else{stableRect=rectKey;stableFrames=0;}if(floating&&typeof requestAnimationFrame==='function'){if(stableFrames<8){if(positionTimer){clearTimeout(positionTimer);positionTimer=0;}if(positionFrame==null)positionFrame=requestAnimationFrame(()=>{positionFrame=null;syncSurfaces();});}else if(positionFrame==null&&!positionTimer)positionTimer=setTimeout(()=>{positionTimer=0;syncSurfaces();},100);}else{if(positionFrame!=null){cancelAnimationFrame(positionFrame);positionFrame=null;}if(positionTimer){clearTimeout(positionTimer);positionTimer=0;}}}
+ function syncSurfaces(){if(destroying||stopping||restarting)return;if(!canResizeDetail())endDetailResize();if(!canDragDetail())endDetailDrag();if(fullscreen.value||window.innerWidth<=720)resetDetailDrag();cardMedia?.sync();detailMedia?.sync();const element=surface.value,rect=anchor.value?.getBoundingClientRect?.();clip.value=notesClipPath(rect,surfaces.value,window.innerWidth,window.innerHeight);const floating=canFloat()&&view.value==='card';surfaceActive.value=floating;if(element){const visible=!!element.matches?.(':popover-open');if(floating){if(!visible)element.showPopover?.();}else if(visible)element.hidePopover?.();}const next=layout(),key=JSON.stringify(next);frameLayout.value=next;if(key!==lastLayout){lastLayout=key;post({type:'xtab-script:layout',layout:next});}const rectKey=rect?`${Math.round(rect.left)},${Math.round(rect.top)},${Math.round(rect.width)},${Math.round(rect.height)}`:'';  if(rectKey===stableRect)stableFrames+=1;else{stableRect=rectKey;stableFrames=0;}if(floating&&typeof requestAnimationFrame==='function'){if(stableFrames<8){if(positionTimer){clearTimeout(positionTimer);positionTimer=0;}if(positionFrame==null)positionFrame=requestAnimationFrame(()=>{positionFrame=null;syncSurfaces();});}else if(positionFrame==null&&!positionTimer)positionTimer=setTimeout(()=>{positionTimer=0;syncSurfaces();},100);}else{if(positionFrame!=null){cancelAnimationFrame(positionFrame);positionFrame=null;}if(positionTimer){clearTimeout(positionTimer);positionTimer=0;}}}
  function clearSurfaces(){surfaces.value=[];surfaceActive.value=false;lastLayout='';stableRect='';stableFrames=0;if(positionFrame!=null){cancelAnimationFrame(positionFrame);positionFrame=null;}if(positionTimer){clearTimeout(positionTimer);positionTimer=0;}if(surface.value?.matches?.(':popover-open'))surface.value.hidePopover();}
  // 点击组件以外的桌面区域时通知沙箱关闭内部下拉；组件收起后再由 surfaces 流程隐藏浮层。
  let outsideTimer=0;
@@ -183,19 +248,21 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
  // 预览调试回传编辑器；桌面卡片只在调试会话连接后回传，正常使用不采集日志。
  const debugEvent=value=>{if(destroying)return;if(props.preview&&props.debug)props.onDebug?.({...value,run});debugSink?.({...value,run});};
  // 就绪仅由沙箱 ready 消息确认，弹窗可见与业务数据加载是不同状态。
- const status=()=>{const rect=detailDialog.value?.getBoundingClientRect?.();return{view:view.value,running:running.value,ready:cardReady.value&&!error.value,error:error.value,run,debug:!!debugSink,override:!!overrideSource,detail:{open:detailActive.value&&!!detailDialog.value?.open,loading:detailLoading.value,ready:detailReady.value&&!detailError.value,error:detailError.value,fullscreen:detailActive.value&&(fullscreen.value||window.innerWidth<=720),fullscreenRequested:fullscreen.value,header:detail.value.header!==false&&!ownDetailHeader.value,resizable:canResizeDetail(),resizing:detailResizing.value,options:{...detail.value},bounds:detailActive.value&&rect?{x:rect.left,y:rect.top,width:rect.width,height:rect.height}:null}};};
+ const status=()=>{const rect=detailDialog.value?.getBoundingClientRect?.();return{view:view.value,running:running.value,ready:cardReady.value&&!error.value,error:error.value,run,debug:!!debugSink,override:!!overrideSource,detail:{open:detailActive.value&&!!detailDialog.value?.open,loading:detailLoading.value,ready:detailReady.value&&!detailError.value,error:detailError.value,fullscreen:detailActive.value&&(fullscreen.value||window.innerWidth<=720),fullscreenRequested:fullscreen.value,header:detail.value.header===true&&!ownDetailHeader.value,title:detail.value.title||metadata.value.name||'',mask:detail.value.mask!==false,maskBlur:detail.value.mask!==false&&detail.value.maskBlur!==false,showClose:detail.value.showClose!==false,showOpenPage:detail.value.showOpenPage!==false,showFullscreen:detail.value.showFullscreen!==false,draggable:canDragDetail(),dragging:detailDragging.value,align:detail.value.align||'center',animation:detail.value.animation!==false,lockScroll:detail.value.lockScroll!==false,restoreFocus:detail.value.restoreFocus!==false,resizable:canResizeDetail(),resizing:detailResizing.value,options:{...detail.value},bounds:detailActive.value&&rect?{x:rect.left,y:rect.top,width:rect.width,height:rect.height}:null}};};
  expose?.({changeView,updateDetail,stop:async()=>{await stop();running.value=false;},status});
  // 卡片宿主在详情打开期间停止轮询与存储检查，关闭详情后按原参数恢复。
  function pauseCard(){try{host?.pause?.();}catch{}}
  function resumeCard(){try{host?.resume?.();}catch{}}
  function destroyDetail(){
   detailClosePending?.finish(false);detailCloseGuard=false;detailCloseError.value='';
-  endDetailResize();
+  endDetailResize();resetDetailDrag();
   const current=detailHost,target=detailRun?detailFrame.value?.contentWindow:null,id=detailRun;
-  detailHost=null;detailRun='';clearTimeout(detailLoadingTimer);detailLoadingTimer=0;
+  detailHost=null;detailRun='';detailOpenData=null;detailCurrentData=undefined;clearTimeout(detailLoadingTimer);detailLoadingTimer=0;
   if(current)try{current.stop();}catch{}
+  try{detailMedia?.destroy();}catch{};detailMedia=null;
   if(target&&id)try{target.postMessage({type:'xtab-script:dispose',run:id},'*');}catch{}
   detailActive.value=false;detailLoading.value=false;detailReady.value=false;detailError.value='';fullscreen.value=false;view.value='card';
+  updateScrollLock();
   if(detailDialog.value?.open)try{detailDialog.value.close();}catch{}
  }
  async function openDetail(){
@@ -203,14 +270,14 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
   if(detailActive.value)return;
   previousFocus=globalThis.document?.activeElement;
   view.value='detail';fullscreen.value=detail.value.fullscreen===true;detailError.value='';detailReady.value=false;detailLoading.value=true;detailRevision.value++;
-  detailRun=crypto.randomUUID();detailActive.value=true;pauseCard();
+  detailRun=crypto.randomUUID();detailActive.value=true;pauseCard();updateScrollLock();
   await nextTick();syncSurfaces();
   const element=detailDialog.value;
   try{if(!element)throw Error('详情容器尚未挂载');if(!element.open)element.showModal();}catch(reason){destroyDetail();resumeCard();throw reason;}
   clearTimeout(detailLoadingTimer);detailLoadingTimer=setTimeout(()=>{detailLoading.value=false;},5000);
  }
  // 等待当前详情的关闭前保存；重复关闭共用一次请求，超时或失败保留原窗口。
- function closeDetail(){
+ function closeDetail(data){
   if(detailCloseTask)return detailCloseTask;
   const currentRun=detailRun;detailCloseError.value='';detailClosing.value=true;
   detailCloseTask=(async()=>{
@@ -223,8 +290,12 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
      });
      if(!allowed||detailRun!==currentRun)return;
     }
+    // 显式传入的关闭数据优先，否则使用详情通过 GM_setDetailData 更新的最新数据。
+    const closeData=jsonValue(data!==undefined?data:(detailCurrentData===undefined?null:detailCurrentData));
     destroyDetail();resumeCard();await nextTick();syncSurfaces();
-    if(previousFocus?.isConnected)previousFocus.focus();
+    // 详情正常关闭后通知卡片，卡片仍未销毁且 run 未变化时才投递。
+    if(currentRun&&!destroying&&!stopping&&!restarting)post({type:'xtab-script:detailClose',data:closeData});
+    if(previousFocus?.isConnected&&detail.value.restoreFocus!==false)previousFocus.focus();
    }catch(reason){if(detailRun===currentRun)detailCloseError.value=String(reason?.message||reason);throw reason;}
    finally{detailClosing.value=false;detailCloseTask=null;}
   })();
@@ -238,33 +309,45 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
   setDetailOptions(options,true);
   if(typeof options?.fullscreen==='boolean')fullscreen.value=options.fullscreen;
   await nextTick();
+  detailMedia?.sync();
  }
  // 详情实例自己的视图请求：关闭详情、切换全屏或只更新标题与尺寸选项。
- function detailRequest(target,params){
+function detailRequest(target,params){
+  // 详情内调用 GM_setDetailData 只更新内存中的关闭回传数据，不写入组件存储。
+  if(params?.action==='data'){if(!detailActive.value)throw Error('详情未打开');detailCurrentData=jsonValue(params.data??null);return;}
   if(params?.action==='update')return updateDetail(params.options);
   if(typeof params?.fullscreen==='boolean'){setDetailFullscreen(params.fullscreen);return;}
-  if(target==='card')return closeDetail();
+  if(target==='card')return closeDetail(params?.data);
   if(target==='detail')return updateDetail(params?.options||{});
   throw Error('视图无效');
- }
+}
  function initializeDetail(event){
   if(webLocked.value||destroying||restarting||stopping||!running.value||!detailActive.value||detailHost||!activeInit||event?.target&&event.target!==detailFrame.value)return;
   const currentRun=detailRun,target=detailFrame.value?.contentWindow;
   if(!currentRun||!target)return;
   // 详情暂停卡片后接管同一轮询缓存，关闭后卡片恢复即可读取详情更新的结果。
-  detailHost=createScriptHost({component:props.data.id+':detail',cacheComponent:props.data.id,storageComponent:props.data.scriptStorageId||props.data.id,runId:currentRun,preview:!!props.preview,initialStorage:props.data.config.scriptStorage||{},readFile:params=>readPluginFile(activePackageKey,params?.path,params?.mode),send:value=>{if(detailActive.value&&detailRun===currentRun)detailPost(value);},onDetail:detailRequest,onPage:params=>{const action=params?.action;if(action==='open'||action==='set'){openPage(params.route||'');return;}throw Error('页面操作无效');},onRoute:params=>{const action=params?.action;if(action==='get')return '';if(action==='set'){openPage(params.route||'');return;}throw Error('页面路由操作无效');},onError:reason=>{if(detailActive.value&&detailRun===currentRun){detailError.value=String(reason?.message||reason);detailLoading.value=false;}}});
-  target.postMessage({run:currentRun,type:'xtab-script:init',code:activeInit.code,metadata:jsonValue(activeInit.metadata),layout:jsonValue(layout()),view:'detail',preview:!!props.preview,debug:!!props.debug||!!debugSink,legacyBuiltin:activeInit.legacyBuiltin,initialData:jsonValue(props.data.config.scriptData||{})},'*');
+  try{detailMedia?.destroy();}catch{}
+  detailMedia=createScriptMedia({getFrame:()=>detailFrame.value,notify:(mediaId,event,data)=>{if(detailActive.value&&detailRun===currentRun)detailPost({type:'xtab-script:mediaEvent',mediaId,event,data});}});
+  const currentMedia=detailMedia;
+  detailHost=createScriptHost({component:props.data.id+':detail',cacheComponent:props.data.id,storageComponent:props.data.scriptStorageId||props.data.id,runId:currentRun,preview:!!props.preview,initialStorage:props.data.config.scriptStorage||{},readFile:params=>readPluginFile(activePackageKey,params?.path,params?.mode),send:value=>{if(detailActive.value&&detailRun===currentRun)detailPost(value);},onDetail:detailRequest,onPage:params=>{const action=params?.action;if(action==='open'||action==='set'){openPage(params.route||'');return;}throw Error('页面操作无效');},onRoute:params=>{const action=params?.action;if(action==='get')return '';if(action==='set'){openPage(params.route||'');return;}throw Error('页面路由操作无效');},onMedia:params=>currentMedia.handle(params),onError:reason=>{if(detailActive.value&&detailRun===currentRun){detailError.value=String(reason?.message||reason);detailLoading.value=false;}}});
+  target.postMessage({run:currentRun,type:'xtab-script:init',code:activeInit.code,metadata:jsonValue(activeInit.metadata),layout:jsonValue(layout()),view:'detail',preview:!!props.preview,debug:!!props.debug||!!debugSink,legacyBuiltin:activeInit.legacyBuiltin,initialData:jsonValue(props.data.config.scriptData||{}),detailData:jsonValue(detailOpenData)},'*');
  }
  async function changeView(target,params){
   if(params?.action==='update')return updateDetail(params.options);
   if(typeof params?.fullscreen==='boolean'){if(detailActive.value)setDetailFullscreen(params.fullscreen);return;}
   if(!['card','detail'].includes(target))throw Error('视图无效');
-  if(target==='detail'){if(detailActive.value)return updateDetail(params?.options||{});setDetailOptions(params?.options||{});return openDetail();}
+  if(target==='detail'){
+   if(detailActive.value)return updateDetail(params?.options||{});
+   setDetailOptions(params?.options||{});
+   detailOpenData=params&&Object.hasOwn(params,'data')?jsonValue(params.data):null;
+   detailCurrentData=undefined;
+   return openDetail();
+  }
   return closeDetail();
  }
  // 等待沙箱完成同步清理后再移除 iframe；无响应的脚本不能永久阻止桌面删除。
  function stop(){
-  clearSurfaces();clearCard();destroyDetail();cardReady.value=false;activeInit=null;host?.stop();host=null;if(stopping)return stopping;
+  clearSurfaces();clearCard();destroyDetail();cardReady.value=false;activeInit=null;host?.stop();host=null;try{cardMedia?.destroy();}catch{};cardMedia=null;if(stopping)return stopping;
   const target=activeWindow||frame.value?.contentWindow;if(!target)return Promise.resolve();
   stopping=new Promise(resolve=>{disposedReply=()=>{clearTimeout(cleanupTimer);disposedReply=null;resolve();};cleanupTimer=setTimeout(()=>disposedReply?.(),1000);target.postMessage({type:'xtab-script:dispose',run},'*');});return stopping;
  }
@@ -302,6 +385,7 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
    if(await pingSandbox())return;
    if(stopping||restarting||destroying||!running.value||event?.target&&event.target!==frame.value)return;
    try{host.stop();}catch{}
+   try{cardMedia?.destroy();}catch{};cardMedia=null;
    // 新文档必须重新上报就绪，不能继承被替换沙箱的状态。
    cardReady.value=false;
    host=null;activeInit=null;initializing=null;
@@ -348,7 +432,10 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
    if(run!==currentRun||destroying||stopping||restarting||!running.value)return;
    const code=legacy?source:scriptSource(source);metadata.value=legacy?{name:props.data.name||legacy.name,description:legacy.description||legacy.name}:scriptMetadata(code);ownDetailHeader.value=weatherOwnHeader(code);
    activePackageKey=packageKey;activeInit={code,metadata:{...metadata.value},legacyBuiltin:!!legacy};
-   host=createScriptHost({component:props.data.id,storageComponent:props.data.scriptStorageId||props.data.id,runId:run,preview:!!props.preview,initialStorage:props.data.config.scriptStorage||{},readFile:params=>readPluginFile(packageKey,params?.path,params?.mode),send:value=>{if(run===currentRun)target?.postMessage({run:currentRun,...value},'*');},onDetail:changeView,onPage:params=>{const action=params?.action;if(action==='open'||action==='set'){openPage(params.route||'');return;}throw Error('页面操作无效');},onRoute:params=>{const action=params?.action;if(action==='get')return '';if(action==='set'){openPage(params.route||'');return;}throw Error('页面路由操作无效');},onError:reason=>{if(run===currentRun){error.value=String(reason?.message||reason);debugEvent({type:'error',message:error.value});}}});
+   try{cardMedia?.destroy();}catch{}
+   cardMedia=createScriptMedia({getFrame:()=>frame.value,notify:(mediaId,event,data)=>{if(run===currentRun)post({type:'xtab-script:mediaEvent',mediaId,event,data});}});
+   const currentMedia=cardMedia;
+   host=createScriptHost({component:props.data.id,storageComponent:props.data.scriptStorageId||props.data.id,runId:run,preview:!!props.preview,initialStorage:props.data.config.scriptStorage||{},readFile:params=>readPluginFile(packageKey,params?.path,params?.mode),send:value=>{if(run===currentRun)target?.postMessage({run:currentRun,...value},'*');},onDetail:changeView,onPage:params=>{const action=params?.action;if(action==='open'||action==='set'){openPage(params.route||'');return;}throw Error('页面操作无效');},onRoute:params=>{const action=params?.action;if(action==='get')return '';if(action==='set'){openPage(params.route||'');return;}throw Error('页面路由操作无效');},onMedia:params=>currentMedia.handle(params),onError:reason=>{if(run===currentRun){error.value=String(reason?.message||reason);debugEvent({type:'error',message:error.value});}}});
    // 元数据和实例数据都可能被 Vue 包装为代理，跨窗口前统一复制为普通 JSON。
    // 先提交 iframe 的稳定尺寸，再启动沙箱，避免首次执行时读到旧卡片视口。
    const initialLayout=layout();frameLayout.value=initialLayout;await nextTick();
@@ -373,7 +460,7 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
    if(type==='xtab-script:pollResult'){try{detailHost?.result(value);}catch{}return;}
    if(type==='xtab-script:ready'){detailReady.value=true;detailLoading.value=false;clearTimeout(detailLoadingTimer);detailLoadingTimer=0;debugEvent({type:'ready'});return;}
    if(type==='xtab-script:error'){detailReady.value=false;detailError.value=String(value||'脚本运行失败');detailLoading.value=false;return;}
-   if(type==='xtab-script:escape'){requestDetailClose();return;}
+   if(type==='xtab-script:escape'){if(detail.value.closeOnEsc!==false)requestDetailClose();return;}
    if(type==='xtab-script:pointerdown'){document.dispatchEvent(new Event('xtab:widget-pointerdown'));return;}
    if(type==='xtab-script:open'){try{if(!props.preview){const target=value&&typeof value==='object'?value:{url:value,newTab:true};const url=websiteUrl(target.url);if(target.newTab===false)window.location.assign(url);else window.open(url,'_blank','noopener,noreferrer');}}catch(reason){detailError.value=reason.message;}return;}
    if(type==='xtab-script:debug'){debugEvent({type:'log',level:value?.level,args:value?.args,stack:value?.stack});return;}
@@ -421,6 +508,29 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
  unmounted(()=>{destroying=true;observer?.disconnect();window.removeEventListener('resize',syncSurfaces);window.removeEventListener('scroll',syncSurfaces,true);globalThis.document?.removeEventListener?.('pointerdown',onOutsidePointer,true);clearTimeout(outsideTimer);unregisterCard?.();window.removeEventListener('xtab:dispose-scripts',stopForImport);if(dialog.value?.open)dialog.value.close();if(detailDialog.value?.open)detailDialog.value.close();void stop().finally(()=>window.removeEventListener('message',receive));});
  // 卡片 iframe 始终保持整屏视口与固定偏移，详情打开与否都不改变卡片实例布局。
  function cardFrameStyle(){const value=frameLayout.value;if(props.preview||!value?.stableViewport)return undefined;const bounds=value.cardBounds;return{position:'absolute',left:(surfaceActive.value?0:-bounds.x)+'px',top:(surfaceActive.value?0:-bounds.y)+'px',width:value.viewport.width+'px',height:value.viewport.height+'px',maxWidth:'none',maxHeight:'none',flex:'none'};}
+ // 详情样式只接受有限 CSS 变量，颜色值已在 setDetailOptions 校验。
+ function detailDialogStyle(){
+  const o=detail.value,style={'--script-detail-width':detailLength(o.width,'vw'),'--script-detail-height':detailLength(o.height,'dvh')};
+  if(o.radius!==undefined)style['--script-detail-radius']=o.radius+'px';
+  if(o.background)style['--script-detail-bg']=o.background;
+  if(o.color)style['--script-detail-color']=o.color;
+  if(o.maskColor)style['--script-detail-mask']=o.maskColor;
+  if(o.padding!==undefined)style['--script-detail-padding']=o.padding+'px';
+  if(o.minWidth!==undefined)style['--script-detail-min-width']=o.minWidth+'px';
+  if(o.minHeight!==undefined)style['--script-detail-min-height']=o.minHeight+'px';
+  if(o.maxWidth!==undefined)style['--script-detail-max-width']=o.maxWidth+'px';
+  if(o.maxHeight!==undefined)style['--script-detail-max-height']=o.maxHeight+'px';
+  if(o.offset!==undefined)style['--script-detail-offset']=o.offset+'px';
+  if(detailDrag.value.x||detailDrag.value.y){style['--script-detail-x']=detailDrag.value.x+'px';style['--script-detail-y']=detailDrag.value.y+'px';}
+  return style;
+ }
+ function detailDialogClass(){
+  const o=detail.value,ownHeader=o.header===true&&!ownDetailHeader.value;
+  return ['xtab-script-surface','is-detail',fullscreen.value?'is-fullscreen':'',detailResizing.value?'is-resizing':'',detailDragging.value?'is-dragging':'',
+   o.draggable===true&&ownHeader&&!fullscreen.value?'is-draggable':'',o.mask===false?'mask-hidden':'',o.maskBlur===false?'mask-no-blur':'',
+   o.align==='top'?'align-top':o.align==='bottom'?'align-bottom':'',o.border===true?'has-border':'',o.shadow===false?'no-shadow':'',o.animation===false?'no-animation':'',
+   ownHeader?'':'has-custom-header',o.frame?'has-legacy-frame':''];
+ }
  // 独立页按钮：把当前组件放到新标签页，保留卡片与详情。
  function pageIcon(){
   return h('svg',{viewBox:'0 0 16 16',width:16,height:16,'aria-hidden':'true',fill:'none',stroke:'currentColor','stroke-width':1.6,'stroke-linecap':'round','stroke-linejoin':'round'},[
@@ -454,13 +564,13 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
    error.value?h('div',{class:'xtab-script-error',role:'alert'},[h('strong',null,'脚本运行出错'),h('span',null,error.value),h('button',{type:'button',onClick:()=>error.value=''},'关闭提示')]):null,
   ])]),
   // 详情弹窗使用独立实例与 iframe：打开时创建，关闭即销毁，卡片实例完全不参与。
-  h('dialog',{key:'detail',ref:detailDialog,class:['xtab-script-surface','is-detail',fullscreen.value?'is-fullscreen':'',detailResizing.value?'is-resizing':'',detail.value.header===false||ownDetailHeader.value?'has-custom-header':'',detail.value.frame?'has-legacy-frame':''],style:{'--script-detail-width':detailLength(detail.value.width,'vw'),'--script-detail-height':detailLength(detail.value.height,'dvh'),'--script-detail-radius':detail.value.radius!==undefined?detail.value.radius+'px':undefined},'aria-label':metadata.value.name,
-   onCancel:event=>{event.preventDefault();requestDetailClose();},
-   onClick:event=>{const element=detailDialog.value;if(!element)return;const rect=element.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)requestDetailClose();}},[
-   h('header',{class:'xtab-script-detail-header',style:{display:detail.value.header!==false&&!ownDetailHeader.value?'flex':'none'}},[h('strong',null,metadata.value.name),h('div',{class:'xtab-script-detail-actions'},[
-    h('button',{class:'xtab-script-detail-open',type:'button','aria-label':'在标签页打开',title:'在标签页打开',onClick:()=>openPage('')},[pageIcon()]),
-    h('button',{class:'xtab-script-detail-full',type:'button','aria-label':fullscreen.value?'退出全屏':'全屏','aria-pressed':fullscreen.value?'true':'false',title:fullscreen.value?'退出全屏':'全屏',onClick:()=>setDetailFullscreen(!fullscreen.value)},[fullscreenIcon()]),
-    h('button',{'data-close-detail':'',type:'button','aria-label':'关闭详情',onClick:requestDetailClose},'×'),
+  h('dialog',{key:'detail',ref:detailDialog,class:detailDialogClass(),style:detailDialogStyle(),'aria-label':metadata.value.name,
+   onCancel:event=>{event.preventDefault();if(detail.value.closeOnEsc!==false)requestDetailClose();},
+   onClick:event=>{const element=detailDialog.value;if(!element)return;const rect=element.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom){if(detail.value.closeOnBackdrop!==false)requestDetailClose();}}},[
+   h('header',{class:'xtab-script-detail-header',style:{display:detail.value.header===true&&!ownDetailHeader.value?'flex':'none'},onPointerdown:startDetailDrag,onPointermove:moveDetailDrag,onPointerup:endDetailDrag,onPointercancel:endDetailDrag,onLostpointercapture:endDetailDrag},[h('strong',null,detail.value.title||metadata.value.name),h('div',{class:'xtab-script-detail-actions'},[
+    detail.value.showOpenPage!==false?h('button',{class:'xtab-script-detail-open',type:'button','aria-label':'在标签页打开',title:'在标签页打开',onClick:()=>openPage('')},[pageIcon()]):null,
+    detail.value.showFullscreen!==false?h('button',{class:'xtab-script-detail-full',type:'button','aria-label':fullscreen.value?'退出全屏':'全屏','aria-pressed':fullscreen.value?'true':'false',title:fullscreen.value?'退出全屏':'全屏',onClick:()=>setDetailFullscreen(!fullscreen.value)},[fullscreenIcon()]):null,
+    detail.value.showClose!==false?h('button',{'data-close-detail':'','type':'button','aria-label':'关闭详情',onClick:requestDetailClose},'×'):null,
    ])]),
    h('div',{class:'xtab-script-detail-body'},[
     detailActive.value?h('iframe',{key:'detail-'+detailRevision.value,ref:detailFrame,src:'/sandbox/widget.html',sandbox:'allow-scripts',referrerpolicy:'no-referrer',title:metadata.value.name,onLoad:initializeDetail}):null,

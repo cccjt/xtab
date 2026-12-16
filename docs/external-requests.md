@@ -192,13 +192,17 @@ W3C/Adobe/XFA 命名空间、Vue/React/Element Plus 错误帮助、库许可证�
 
 ## 七、策略核对与完整性边界
 
-- 扩展 `public/manifest.json:15` 有 host_permissions，但权限列表是**许可范围**，不能据此认定所有路径都会请求。`extension_pages` CSP 在 `:43`：connect-src 允许 self、自有 API、Bing、Wallhaven、Picsum、Commons；img-src 另有各图片 CDN；media-src 只允许 self、自有 API、blob/data。
+- 扩展 `public/manifest.json:15` 有 host_permissions，但权限列表是**许可范围**，不能据此认定所有路径都会请求。`extension_pages` CSP 在 `:43`：connect-src 允许 self、自有 API、Bing、Wallhaven、Picsum、Commons；img-src 另有各图片 CDN；media-src 允许 self、blob/data 及 HTTP/HTTPS，供宿主代理播放用户组件提交的媒体地址。用户组件沙箱本身仍禁止 connect/frame，媒体加载由宿主页面的 `GM_createMedia` 白名单校验代理。
 - 参考产品 `public/xtab/index.html:11` 的 CSP 更细，业务不能直接 fetch 自有 API，改由消息交给宿主。`native/bridge.js:5` 在原模块加载前安装 `native/network-policy.js:28`，统一拦截 fetch/XHR，仅本地资源和已确认壁纸公开 API 例外。网页的 Bing/Wallhaven 直连被代码禁用，Commons 例外在网页仍可用。
 - builtin `public/builtin/index.html:1` 的 connect/img 仅 self、自有 API、data/blob；`native/builtin-runtime.js:17` 拦截 fetch，允许本地资源、自有藏品图片，其他 `/api/` 以 postMessage 转给宿主。WebSocket/EventSource/RTCPeerConnection 构造器直接报错，sendBeacon 返回 false（`native/builtin-runtime.js:28`）。预览卡片不请求在线组件数据。
 - 用户脚本沙箱 `public/manifest.json:44`、`public/sandbox/widget.html` 禁止 connect/frame，图片仅 data/blob；用户自定义网址点击属于显式导航，不在固定自动请求集合中。
 - 浏览器可能为跨域 JSON 产生相同 URL 的 OPTIONS 预检；图片/视频可有重试、Range 和服务端重定向。固定 JSON fetch 与后端 HTTP 客户端禁止重定向，媒体元素不等同于 fetch；CDN 的具体重定向 URL 只有运行时响应能给出。
 - 本审计覆盖 xTab 前端和 Java `xtab` 模块的直接上游。共用 `/app/auth/*` 的短信供应商、其它业务模块的基础设施（数据库、Redis、OSS 存储 SDK）不属于 `xtab` HTTP 数据提供方，本次未读取其秘密配置，也未声称已穷尽整个后端工程的所有外联。
 - 这是源码审计，不是实际网络抓包。部署端额外响应头、服务端运行配置、用户桌面和第三方最新返回可能改变最终结果；如需“某次打开页面实际发出的每一条 URL”，需另行在指定扩展/网页版会话记录网络日志并遮蔽签名/账号值。
+
+## 补充：组件脚本的临时页面渲染（2026-12-16）
+
+`GM_renderPage` 由组件脚本明确填写 HTTP/HTTPS 地址，仅在扩展端可用，不经过自有服务端代理。默认 `mode:'hidden'` 在当前扩展宿主页创建屏幕外、不可见且无交互的隐藏 iframe（`sandbox` 限制），加载目标页后通过 `chrome.scripting` 在隔离世界只读提取指定选择器内容，结束后立即移除；扩展页 CSP 的 `frame-src` 因此放行 `http:`/`https:`（未新增 manifest 权限项）。显式声明 `mode:'tab'|'window'` 时改由扩展后台创建非激活标签页或最小化非聚焦窗口，结束后关闭。实际访问地址由用户在组件脚本中声明，运行时无法穷举；网页版不存在此能力，编辑器预览直接拒绝。审计时应结合 `src/script-render-client.ts`、`src/script-page-render.ts` 校验规则与 `native/script-host.js` 的 `render` 服务核对。
 
 ## 八、后端打包默认书签（点击导航，非自动 API）
 

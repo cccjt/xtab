@@ -102,7 +102,7 @@ function runner(debug = false) {
     gesture(type = 'click') {
       for (const fn of docHandlers[type] || []) fn({ type, isTrusted: true })
     },
-    async start(code: string, layout: any = { size: '2x2', theme: 'light' }, view = 'card') {
+    async start(code: string, layout: any = { size: '2x2', theme: 'light' }, view = 'card', extra: Record<string, unknown> = {}) {
       await send({
         type: 'xtab-script:init',
         code,
@@ -112,6 +112,7 @@ function runner(debug = false) {
         view,
         preview: debug,
         debug,
+        ...extra,
       })
       await flush()
     },
@@ -190,6 +191,44 @@ it('打开时全屏与局部详情设置通过同一详情服务传递', async (
     { view: 'detail', options: { fullscreen: true, header: false } },
     { action: 'update', options: { width: 900 } },
   ])
+})
+it('详情打开与关闭通过参数传递内存数据，卡片监听回调可取消', async () => {
+  const r = runner()
+  await r.start(
+    'root.received=[];root.detail=GM_info.detailData;root.off=GM_onDetailClose(v=>root.received.push(v));GM_openDetail({width:900},{text:"hello",n:1});GM_openDetail({data:{fromOption:true}});GM_closeDetail({result:"ok"})',
+  )
+  const calls = r.messages.filter((m) => m.value?.service === 'detail').map((m) => m.value.params)
+  expect(calls).toEqual([
+    { view: 'detail', options: { width: 900 }, data: { text: 'hello', n: 1 } },
+    { view: 'detail', options: {}, data: { fromOption: true } },
+    { view: 'card', data: { result: 'ok' } },
+  ])
+  expect(r.root.detail).toBe(null)
+  await r.send({ type: 'xtab-script:detailClose', data: { result: 'back' } })
+  await r.send({ type: 'xtab-script:detailClose', data: null })
+  expect(r.root.received).toEqual([{ result: 'back' }, null])
+  r.root.off()
+  await r.send({ type: 'xtab-script:detailClose', data: { result: 'after' } })
+  expect(r.root.received).toHaveLength(2)
+  expect(r.messages.filter((m) => m.value?.service === 'storage')).toEqual([])
+})
+it('详情读取 GM_info.detailData，可更新并随关闭回传数据', async () => {
+  const r = runner()
+  await r.start(
+    'root.detailData=GM_info.detailData;root.bad=(()=>{try{GM_onDetailClose(()=>{})}catch(e){return e.message}})();GM_setDetailData({updated:1});GM_closeDetail({done:true})',
+    undefined,
+    'detail',
+    { detailData: { text: 'hello', result: '译文' } },
+  )
+  expect(r.root.detailData).toEqual({ text: 'hello', result: '译文' })
+  expect(r.root.bad).toMatch(/卡片/)
+  expect(r.messages.filter((m) => m.value?.service === 'detail').map((m) => m.value.params)).toEqual([
+    { action: 'data', data: { updated: 1 } },
+    { view: 'card', data: { done: true } },
+  ])
+  const card = runner()
+  await card.start('root.bad=(()=>{try{GM_setDetailData({x:1})}catch(e){return e.message}})()')
+  expect(card.root.bad).toMatch(/详情/)
 })
 it('打开网页默认新标签页，传 newTab:false 改为当前标签页', async () => {
   const r = runner()
@@ -350,4 +389,112 @@ it('并发在线库只下载执行一次，下载失败可重试，回调清理�
   await r.send({ type: 'xtab-script:dispose' })
   expect(r.root.cleaned).toBe(true)
   expect(r.messages.some((m) => m.type === 'xtab-script:error' && m.value === '清理失败')).toBe(true)
+})
+it('GM_createMedia 经宿主 RPC 创建媒体、更新矩形并接收事件', async () => {
+  const r = runner()
+  await r.start(`
+    root.events=[];root.log=[];
+    (async()=>{
+      await GM_createMedia({url:'file:///x',rect:{x:0,y:0,width:10,height:10}}).catch(e=>root.log.push('bad:'+e.message));
+      const media=await GM_createMedia({url:'https://example.com/a.m3u8',rect:{x:1,y:2,width:320,height:180},autoplay:true,title:'测试'});
+      media.on('error',data=>root.events.push(data));
+      await media.setRect({x:10,y:20,width:640,height:360});
+      await media.play();
+      await media.setMuted(true);
+      await media.seek(12);
+      root.state=await media.state();
+      await media.close();
+      await media.play().catch(e=>{root.afterClose=e.name;});
+    })().catch(e=>{root.fail=String(e.message||e)});
+  `)
+  await flush()
+  expect(r.root.log).toEqual(['bad:媒体地址只支持 HTTP/HTTPS'])
+  const pending = () => r.messages.filter((m) => m.type === 'xtab-script:service' && m.value.service === 'media')
+  let request = pending().at(-1).value
+  expect(request.params).toMatchObject({
+    action: 'create',
+    url: 'https://example.com/a.m3u8',
+    rect: { x: 1, y: 2, width: 320, height: 180 },
+    autoplay: true,
+    title: '测试',
+  })
+  await r.send({ type: 'xtab-script:serviceResult', id: request.id, value: { id: 'm1' } })
+  await flush()
+  await r.send({ type: 'xtab-script:mediaEvent', mediaId: 'm1', event: 'error', data: { message: '线路不可用' } })
+  expect(r.root.events).toEqual([{ message: '线路不可用' }])
+
+  request = pending().at(-1).value
+  expect(request.params).toMatchObject({ action: 'rect', mediaId: 'm1', rect: { x: 10, y: 20, width: 640, height: 360 } })
+  await r.send({ type: 'xtab-script:serviceResult', id: request.id, value: null })
+  await flush()
+  request = pending().at(-1).value
+  expect(request.params).toMatchObject({ action: 'play', mediaId: 'm1' })
+  await r.send({ type: 'xtab-script:serviceResult', id: request.id, value: null })
+  await flush()
+  request = pending().at(-1).value
+  expect(request.params).toMatchObject({ action: 'muted', mediaId: 'm1', muted: true })
+  await r.send({ type: 'xtab-script:serviceResult', id: request.id, value: null })
+  await flush()
+  request = pending().at(-1).value
+  expect(request.params).toMatchObject({ action: 'seek', mediaId: 'm1', seconds: 12 })
+  await r.send({ type: 'xtab-script:serviceResult', id: request.id, value: null })
+  await flush()
+  request = pending().at(-1).value
+  expect(request.params).toMatchObject({ action: 'state', mediaId: 'm1' })
+  await r.send({ type: 'xtab-script:serviceResult', id: request.id, value: { paused: false } })
+  await flush()
+  expect(r.root.state).toEqual({ paused: false })
+  request = pending().at(-1).value
+  expect(request.params).toMatchObject({ action: 'close', mediaId: 'm1' })
+  await r.send({ type: 'xtab-script:serviceResult', id: request.id, value: null })
+  await flush()
+  expect(r.root.fail).toBeUndefined()
+  expect(r.root.afterClose).toBe('AbortError')
+})
+
+it('GM_renderPage 提交页面地址和脚本提取规则，返回宿主结构化结果', async () => {
+  const r = runner()
+  await r.start(
+    "GM_renderPage('https://top.baidu.com/board?tab=realtime',{mode:'window',waitFor:['[data-rank-list]'],timeout:12000,delay:100,extract:{title:{selector:'title'},items:{selector:'[data-rank-list] > div',limit:10,fields:{title:{selector:'[data-rank-title-text]'}}}}}).then(v=>root.result=v).catch(e=>root.error=e.message);",
+  )
+  const request = r.messages.find((m) => m.type === 'xtab-script:service' && m.value?.service === 'render')
+  expect(request.value.params).toMatchObject({
+    url: 'https://top.baidu.com/board?tab=realtime',
+    options: {
+      mode: 'window',
+      waitFor: ['[data-rank-list]'],
+      timeout: 12000,
+      delay: 100,
+      extract: {
+        title: { selector: 'title' },
+        items: { selector: '[data-rank-list] > div', limit: 10, fields: { title: { selector: '[data-rank-title-text]' } } },
+      },
+    },
+  })
+  await r.send({
+    type: 'xtab-script:serviceResult',
+    id: request.value.id,
+    value: { url: 'https://top.baidu.com/board?tab=realtime', title: '百度热搜', mode: 'window', data: { items: [] } },
+  })
+  await flush()
+  expect(r.root.result.title).toBe('百度热搜')
+
+  const bad = runner()
+  await bad.start(
+    "GM_renderPage('file:///a').catch(e=>root.url=e.message);GM_renderPage('https://a.test/',{unknown:1}).catch(e=>root.option=e.message);",
+  )
+  await flush()
+  expect(bad.root.url).toBe('只支持 HTTP/HTTPS 地址')
+  expect(bad.root.option).toContain('不支持')
+})
+
+it('GM_renderPage 的取消信号通过沙箱取消消息通知宿主', async () => {
+  const r = runner()
+  await r.start(
+    "const c=new AbortController();GM_renderPage('https://a.test/',{extract:{title:{selector:'title'}},signal:c.signal}).catch(e=>root.cancel=e.name);c.abort();",
+  )
+  await flush()
+  expect(r.root.cancel).toBe('AbortError')
+  const request = r.messages.find((m) => m.type === 'xtab-script:service' && m.value?.service === 'render')
+  expect(r.messages.some((m) => m.type === 'xtab-script:cancel' && m.value.id === request.value.id)).toBe(true)
 })

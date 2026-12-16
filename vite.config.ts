@@ -6,7 +6,8 @@ export default defineConfig(({ mode }) => ({
   plugins: [vue(), ...(mode === 'reference' ? [referencePreview()] : [])],
   base: './',
   define: { __XTAB_BUILD__: JSON.stringify(Date.now().toString(36)) },
-  test: { setupFiles: ['tests/setup.ts'] },
+  // 仅发现正式测试，避免 artifacts 中的历史验证副本污染默认测试结果。
+  test: { setupFiles: ['tests/setup.ts'], include: ['tests/**/*.test.ts', 'src/**/*.test.ts'] },
   build: {
     rollupOptions: {
       input: { newtab: 'newtab.html', popup: 'popup.html', plugin: 'plugin.html', background: 'src/background.ts' },

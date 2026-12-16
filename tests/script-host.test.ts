@@ -534,3 +534,45 @@ it('账号资料与备忘录共用登录态，只返回展示字段并可打开�
   await host.api.handle('account', 'account', {})
   expect(opened).toEqual(['account'])
 })
+
+it('页面渲染由宿主服务执行，预览拒绝，取消和停止都会通知后台中止临时页', async () => {
+  const s = setup()
+  const preview = s.host(true)
+  await expect(preview.api.handle('r1', 'render', { url: 'https://top.baidu.com/board', options: {} })).rejects.toThrow('预览')
+  expect(s.call.mock.calls.some(([name]) => name === 'scriptRender')).toBe(false)
+
+  const pending = deferred<any>()
+  s.call.mockImplementation(async (name: string) => (name === 'scriptRender' ? pending.promise : undefined))
+  const desktop = s.host(false)
+  const task = desktop.api.handle('r1', 'render', {
+    url: 'https://top.baidu.com/board?tab=realtime',
+    options: { extract: { title: { selector: 'title' } } },
+  })
+  await settle()
+  expect(s.call).toHaveBeenLastCalledWith(
+    'scriptRender',
+    expect.objectContaining({
+      url: 'https://top.baidu.com/board?tab=realtime',
+      requestKey: expect.stringContaining('render:r1'),
+      options: { extract: { title: { selector: 'title' } } },
+    }),
+  )
+  desktop.api.cancel('r1')
+  expect(s.call).toHaveBeenLastCalledWith(
+    'scriptRender',
+    expect.objectContaining({ action: 'abort', requestKey: expect.stringContaining('render:r1') }),
+  )
+  pending.resolve({ title: '百度热搜', mode: 'tab', data: {} })
+  await expect(task).resolves.toEqual({ title: '百度热搜', mode: 'tab', data: {} })
+
+  const second = deferred<any>()
+  s.call.mockImplementation(async (name: string) => (name === 'scriptRender' ? second.promise : undefined))
+  const other = s.host(false)
+  const running = other.api.handle('r2', 'render', { url: 'https://a.test/', options: { extract: { title: { selector: 'title' } } } })
+  await settle()
+  const key = s.call.mock.calls.filter(([name, params]) => name === 'scriptRender' && params.requestKey).at(-1)![1].requestKey
+  other.api.stop()
+  expect(s.call).toHaveBeenCalledWith('scriptRender', expect.objectContaining({ action: 'abort', requestKey: key }))
+  second.resolve({})
+  await running
+})
