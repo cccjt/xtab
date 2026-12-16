@@ -24,13 +24,13 @@ describe('插件包导出 zip', () => {
       { path: 'main.js', content: widget.source },
     ])
     const parsed = await parsePluginPackage(buffer)
-    expect(parsed.manifest).toMatchObject({ name: '时钟', size: '5x2', version: '1.1.3', openSource: false })
+    expect(parsed.manifest).toMatchObject({ name: '时钟', size: '5x2', version: '1.1.4', openSource: false })
     expect(parsed.entry).toBe('main.js')
     expect(parsed.source).toBe(widget.source)
     expect(parsed.files.has('main.js')).toBe(true)
     // 导出包的尺寸按「宽x高」写入，重新导入后必须还原为桌面协议「行x列」。
     const imported = await readPluginPackage(new Blob([buffer]))
-    expect(imported).toMatchObject({ name: '时钟', size: '2x5', version: '1.1.3' })
+    expect(imported).toMatchObject({ name: '时钟', size: '2x5', version: '1.1.4' })
     expect(/^\/\/ @name[ \t]*$/m.test(imported.source)).toBe(true)
   })
 

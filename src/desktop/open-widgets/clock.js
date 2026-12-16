@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name
-// @description 数字时钟与日期；右键「设置」打开设置面板，设置保存在自己的云端空间
+// @description 数字时钟与日期；右键「设置」打开设置面板，设置保存在本地
 // @category 效率
 // @size 2x5
-// @version 1.1.3
+// @version 1.1.4
 // @author xTab 官方
 // @require vue3
 // ==/UserScript==
@@ -43,7 +43,8 @@ const lunarDayName = (day) => {
   if (day < 30) return '廿' + digits[day - 20]
   return '三十'
 }
-const save = () => void GM_cloudStorage.setItem('settings', plain(settings.value)).catch(() => {})
+// 组件只保存本地偏好，配置同步由宿主统一管理。
+const save = () => void GM_storage.setItem('settings', plain(settings.value)).catch(() => {})
 
 // 沙箱外卡片外壳：取消桌面悬停阴影与按下缩放，并注册「设置」右键入口。
 const card = GM_getCard()
@@ -87,11 +88,11 @@ GM_addStyle(`
   .settings .colors button[aria-pressed=true]{border-color:#1890ff}
 `)
 
-GM_cloudStorage
+// 初始化只读取，避免每次打开页面回写或覆盖尚未迁移的设置。
+GM_storage
   .getItem('settings')
   .then((saved) => {
     if (saved && typeof saved === 'object') settings.value = { ...initial, ...saved }
-    save()
   })
   .catch(() => {})
 
@@ -152,7 +153,7 @@ const app = createApp({
     </div>
     <section v-else class="settings">
       <h2>时钟设置</h2>
-      <p class="hint">设置保存在当前组件，登录后在设备间同步。</p>
+      <p class="hint">修改后自动保存在本地。</p>
       <!-- 预览与卡片共用同一套样式和设置，调整时立即看到效果。 -->
       <div class="preview"><div class="clock" :style="rootStyle">
         <div class="time" :class="{ 'fontFamily-align': fontAlign }"><time class="hh">{{ parts.hour }}</time><span class="colon">:</span><time class="mm">{{ parts.minute }}</time><span class="colon" style="display: var(--time-sec)">:</span><span class="sec">{{ parts.second }}</span></div>

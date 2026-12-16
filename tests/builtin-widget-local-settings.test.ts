@@ -1,0 +1,102 @@
+import fs from 'node:fs'
+import vm from 'node:vm'
+import { expect, it, vi } from 'vitest'
+import * as Vue from 'vue'
+
+/** 执行内置组件，只提供本地存储，验证初始化与交互无需云端 API。 */
+async function start(name: 'clock' | 'search', saved: Map<string, unknown>, readError = false) {
+  const empty = () => {}
+  let state: any
+  const getItem = vi.fn(async (key: string) => {
+    if (readError) throw Error('local read failed')
+    return saved.get(key) ?? null
+  })
+  const setItem = vi.fn(async (key: string, value: unknown) => {
+    saved.set(key, structuredClone(value))
+  })
+  const network = vi.fn(() => {
+    throw Error('unexpected network request')
+  })
+  const scope = vm.createContext({
+    URL,
+    URLSearchParams,
+    Intl,
+    setInterval: () => 1,
+    clearInterval: empty,
+    setTimeout: () => 1,
+    clearTimeout: empty,
+    window: { addEventListener: empty, removeEventListener: empty },
+    document: { addEventListener: empty, removeEventListener: empty },
+    root: {},
+    Vue: {
+      ...Vue,
+      onBeforeUnmount: empty,
+      createApp: (options: any) => {
+        state = options.setup()
+        return { config: {}, mount: empty, unmount: empty }
+      },
+    },
+    GM_info: { view: 'card', data: {} },
+    GM_storage: { getItem, setItem },
+    GM_fetch: network,
+    fetch: network,
+    GM_getCard: () => ({ style: { setProperty: empty }, menu: { add: empty } }),
+    GM_addStyle: empty,
+    GM_onDispose: empty,
+    GM_onViewChange: () => empty,
+    GM_onLayoutChange: () => empty,
+    GM_setSurfaces: empty,
+  })
+  vm.runInContext(fs.readFileSync(`src/desktop/open-widgets/${name}.js`, 'utf8'), scope)
+  await new Promise((resolve) => setImmediate(resolve))
+  return { state, getItem, setItem, network }
+}
+
+it('时间只读取本地设置，初始化不回写，修改后重开可以恢复', async () => {
+  const saved = new Map<string, unknown>([['settings', { hour24: false, color: '#123456' }]])
+  const clock = await start('clock', saved)
+  expect(clock.state.settings.value).toMatchObject({ hour24: false, color: '#123456' })
+  expect(clock.setItem).not.toHaveBeenCalled()
+  clock.state.toggleFlag('hour24')
+  expect(saved.get('settings')).toMatchObject({ hour24: true, color: '#123456' })
+  const reopened = await start('clock', saved)
+  expect(reopened.state.settings.value.hour24).toBe(true)
+  expect(clock.network).not.toHaveBeenCalled()
+})
+
+it('搜索从本地恢复引擎、外观和历史，修改设置后本地保存', async () => {
+  const saved = new Map<string, unknown>([
+    [
+      'engines',
+      {
+        engines: [{ key: 'custom', title: '自定义', href: 'https://example.com/?q=' }],
+        active: 'custom',
+        height: 52,
+        history: true,
+        openInNewTab: false,
+      },
+    ],
+    ['history', ['本地记录']],
+  ])
+  const search = await start('search', saved)
+  expect(search.state.engines.value[0].key).toBe('custom')
+  expect(search.state.appearance.value.height).toBe(52)
+  expect(search.state.historyItems.value).toEqual(['本地记录'])
+  expect(search.setItem).not.toHaveBeenCalled()
+  search.state.toggleHistory()
+  expect(saved.get('engines')).toMatchObject({ active: 'custom', history: false, openInNewTab: false })
+  const reopened = await start('search', saved)
+  expect(reopened.state.historyEnabled.value).toBe(false)
+  expect(search.network).not.toHaveBeenCalled()
+})
+
+it.each(['clock', 'search'] as const)('%s 本地读取失败时不写默认值覆盖旧设置', async (name) => {
+  const saved = new Map<string, unknown>([
+    ['settings', { color: '#123456' }],
+    ['engines', { active: 'custom' }],
+  ])
+  const widget = await start(name, saved, true)
+  expect(widget.setItem).not.toHaveBeenCalled()
+  expect(saved.get('settings')).toEqual({ color: '#123456' })
+  expect(saved.get('engines')).toEqual({ active: 'custom' })
+})
