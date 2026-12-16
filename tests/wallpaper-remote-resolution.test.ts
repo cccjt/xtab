@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { hasCachedRemoteMedia, resolveRemoteMedia, resolvedRemoteMediaMime } from '../src/remote-media-cache'
 import { resolvePickerWallpaper } from '../src/desktop/wallpaper-local'
-import { resolveWallpaperPreview } from '../src/desktop/wallpaper-preview'
+import { officialPreviewId, resolveWallpaperPreview } from '../src/desktop/wallpaper-preview'
 
 vi.mock('../src/remote-media-cache', () => ({
   hasCachedRemoteMedia: vi.fn(),
@@ -59,6 +59,21 @@ it('无缓存过期地址先续期再下载，初次尚未过期但403也只续�
   vi.mocked(resolveRemoteMedia).mockRejectedValueOnce(Error('403'))
   await resolveWallpaperPreview({ src: official + '?e=9999999999&s=old', type: 1 }, false, request, 'account:1')
   expect(request).toHaveBeenCalledTimes(2)
+})
+
+it('旧快照 /app/xtab 路径改写为新版地址后续期，不再请求旧路径', async () => {
+  browser()
+  vi.mocked(hasCachedRemoteMedia).mockResolvedValue(false)
+  vi.mocked(resolveRemoteMedia).mockResolvedValue('blob:renewed')
+  const id = 'b'.repeat(32)
+  const legacy = `https://api.ycwlsoft.com/app/xtab/wallpapers/official/media/${id}?e=1796635800&f=old&s=old`
+  const fresh = `https://api.ycwlsoft.com/xtab/wallpapers/official/media/${id}?e=9999999999&s=new`
+  const request = vi.fn().mockResolvedValue({ url: fresh, type: 1 })
+  expect(officialPreviewId(legacy)).toBe(id)
+  await resolveWallpaperPreview({ src: legacy, type: 1 }, false, request, 'account:1')
+  expect(request).toHaveBeenCalledExactlyOnceWith({ action: 'officialResolve', id })
+  expect(resolveRemoteMedia).toHaveBeenCalledWith(fresh, 'account:1')
+  expect(vi.mocked(resolveRemoteMedia).mock.calls.some(([url]) => String(url).includes('/app/xtab'))).toBe(false)
 })
 
 it('扩展缓存下载失败抛错保留配置，网页CORS受限可继续使用原地址', async () => {

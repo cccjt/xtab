@@ -10,14 +10,20 @@ export interface WallpaperPreview {
 }
 type Wallpaper = { src?: unknown; thumb?: unknown; type?: unknown }
 
-/** API 媒体路径不能走旧静态资源的 /xtab → /media 迁移。 */
-function mediaPath(value: string): string {
-  return value.startsWith('/xtab/wallpapers/') ? 'https://api.ycwlsoft.com' + value : assetPath(value)
+/** 旧快照中可能保存旧版 /app/xtab 前缀，进入解析前统一改写成新版 /xtab 路径。 */
+function normalizeMediaUrl(value: string): string {
+  return value.replace(/^(https:\/\/api\.ycwlsoft\.com)?\/app\/(xtab\/wallpapers\/)/, (_match, origin: string, rest: string) => (origin || '') + '/' + rest)
 }
 
-/** 只匹配本站官方媒体，避免把用户自定义地址误当成续期接口参数。 */
+/** API 媒体路径不能走旧静态资源的 /xtab → /media 迁移；运行时只使用新版 /xtab 路径。 */
+function mediaPath(value: string): string {
+  const normalized = normalizeMediaUrl(value)
+  return normalized.startsWith('/xtab/wallpapers/') ? 'https://api.ycwlsoft.com' + normalized : assetPath(normalized)
+}
+
+/** 只匹配本站官方媒体，避免把用户自定义地址误当成续期接口参数；仅校验新版 /xtab 地址。 */
 export function officialPreviewId(src: string): string {
-  return src.match(/^(?:https:\/\/api\.ycwlsoft\.com)?\/xtab\/wallpapers\/official\/media\/([0-9a-f]{32})(?:\?|$)/)?.[1] || ''
+  return normalizeMediaUrl(src).match(/^(?:https:\/\/api\.ycwlsoft\.com)?\/xtab\/wallpapers\/official\/media\/([0-9a-f]{32})(?:\?|$)/)?.[1] || ''
 }
 
 /** 视频本身不能作为 poster；兼容旧数据把 thumb 保存成媒体地址的情况。 */
