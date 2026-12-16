@@ -1,4 +1,4 @@
-/* xTab 组件开发文档数据：由 home 的 xtabWidgetDoc.ts 转为浏览器可直接读取的纯 JS 数据，内容保持一致。 */
+/* xTab 组件开发文档：与 docs/custom-script-development.md 和当前运行时同步维护。 */
 window.XTAB_WIDGET_DOC = [
   {
     id: 'purpose',
@@ -14,7 +14,7 @@ window.XTAB_WIDGET_DOC = [
         rows: [
           ['桌面卡片', '紧凑摘要：城市、温度、天气状况、更新状态。可快速获取核心信息，点击卡片进入详情视图。'],
           ['详情弹窗', '覆盖桌面的更大区域：详细指标、更新时间、单位或城市设置、手动刷新。详情以独立弹窗呈现，而非在卡片内嵌小弹窗。'],
-          ['返回卡片', '显示详情中修改后的状态，例如新温度单位；关闭详情不重新执行脚本，也不额外请求天气。'],
+          ['返回卡片', '显示详情中修改后的状态，例如新温度单位；关闭详情会销毁详情沙箱，卡片继续运行；通过回传数据或显式读取存储更新卡片。'],
         ],
       },
       {
@@ -24,7 +24,7 @@ window.XTAB_WIDGET_DOC = [
       {
         type: 'list',
         items: [
-          '卡片宽、高各至少 2 格，可为 2×2、3×2、4×2、2×3、2×4、3×3、3×4、4×3、4×4 或更大。格数是桌面布局单位，不代表固定像素；用户还可调整单格大小和间距。',
+          '卡片宽、高各支持 1–9 格。@size 按「行x列」声明，例如 1x2 表示高 1、宽 2；用户可在桌面继续调整。格数是桌面布局单位，不代表固定像素；用户还可调整单格大小和间距。',
           'root 的实际可用宽高由宿主实时更新。脚本应铺满 root，使用 flex/grid 进行自然排列与换行；不固定卡片像素宽高，不针对每种格数组合编写模板，也不依赖内容撑开宿主尺寸。',
           '小尺寸卡片保留核心指标，更多内容置于详情视图。字号与间距可同时参考容器宽、高（container-type:size + cqw/cqh）；长文字换行或省略，必要时内部滚动。',
           '连续调整尺寸只重新排版。Canvas/图表使用 ResizeObserver 重绘，不重新创建 Vue 应用、重新注册 GM_poll 或请求数据。应覆盖宽扁、窄高、长文本以及加载与失败状态。',
@@ -39,7 +39,7 @@ window.XTAB_WIDGET_DOC = [
         ordered: true,
         items: [
           '脚本先渲染 card 视图。在卡片点击事件中调用 GM_openDetail()；宿主不会根据 HTML 自动推断详情入口。整卡可用 button，若内部还有按钮或链接，应拆成独立控件，避免嵌套 button 或事件冒泡重复触发。',
-          '宿主提供桌面级遮罩和响应式弹窗尺寸，并把当前视图切为 detail；宿主标题栏默认隐藏（header 默认 false），组件应在详情内自行提供关闭/返回入口。可通过 GM_openDetail 传 header:true 显示宿主标题栏，并按需配置标题、按钮、遮罩、外观、动画与关闭方式。脚本通过 GM_onViewChange(view) 切换 root 内的正文，按新的容器尺寸布局；无需自行创建 fixed 遮罩或访问父页面。',
+          '宿主提供桌面级遮罩和响应式弹窗尺寸，并把当前视图切为 detail；宿主标题栏默认隐藏（header 默认 false），组件应在详情内自行提供关闭/返回入口。可通过 GM_openDetail 传 header:true 显示宿主标题栏，并按需配置标题、按钮、遮罩、外观、动画与关闭方式。脚本从 GM_info.view 识别当前沙箱视图，按新的容器尺寸布局；无需自行创建 fixed 遮罩或访问父页面。',
           '脚本调用 GM_closeDetail() 后回到 card；用户按 Esc、点击遮罩或（启用 header:true 时）点击宿主关闭按钮也会关闭（受 closeOnBackdrop / closeOnEsc 控制）。内层弹窗优先处理 Esc，宿主负责恢复焦点。两个方法均返回 Promise，失败应显示提示。',
           '卡片与详情是独立沙箱，各自从 GM_info.view 初始化，不共享内存状态。临时数据用 GM_openDetail(options, data) 传入详情并从 GM_info.detailData 读取；详情用 GM_closeDetail(data) 或 GM_setDetailData(data) 回传，卡片注册 GM_onDetailClose(callback) 接收，不写入存储。需要刷新后保留的业务状态仍通过 GM_storage / GM_cloudStorage 显式保存。',
         ],
@@ -67,6 +67,8 @@ window.XTAB_WIDGET_DOC = [
         text: `// ==UserScript==
 // @name 天气
 // @description 显示天气，点击查看详情
+// @category 生活
+// @size 2x2
 // @version 1.0.0
 // @author 作者
 // @require vue3
@@ -74,7 +76,7 @@ window.XTAB_WIDGET_DOC = [
       },
       {
         type: 'p',
-        text: '@version、@author、@require 均可省略。@require vue3 提供 Vue 3.5.26 完整全局构建（含模板编译器），直接使用 Vue.createApp；如不使用 Vue，可移除该行。异步初始化放在 async 函数中；不支持直接运行 .vue、TypeScript、JSX、静态 import/export 或顶层 await。',
+        text: '@category、@size、@version、@author、@require 均可省略。@require vue3 提供 Vue 3.5.26 完整全局构建（含模板编译器），直接使用 Vue.createApp；如不使用 Vue，可移除该行。异步初始化放在 async 函数中；不支持直接运行 .vue、TypeScript、JSX、静态 import/export 或顶层 await。',
       },
       {
         type: 'p',
@@ -86,7 +88,7 @@ window.XTAB_WIDGET_DOC = [
       },
       {
         type: 'p',
-        text: '修改业务数据时及时保存，不等待销毁回调。GM_onDispose 用于同步卸载应用、停止自建任务和取消观察器；关闭详情不触发销毁，删除、停用、重新运行或结束预览才清理实例。浏览器强制结束时不保证清理回调执行。',
+        text: '修改业务数据时及时保存，不等待销毁回调。GM_onDispose 用于同步卸载应用、停止自建任务和取消观察器；关闭详情会清理详情沙箱；删除、停用、重新运行或结束预览也会清理对应实例。浏览器强制结束时不保证清理回调执行。',
       },
     ],
   },
@@ -237,7 +239,7 @@ GM_addStyle(await response.text());`,
       },
       {
         type: 'p',
-        text: '预览支持真实网络、在线库、Vue 和详情；本地/云端存储共用临时副本，轮询缓存也是临时的。网络写请求仍会真实执行。停用、删除或重新运行时执行清理；调整尺寸和关闭详情不销毁组件。',
+        text: '预览支持真实网络、在线库、Vue 和详情；本地/云端存储共用临时副本，轮询缓存也是临时的。网络写请求仍会真实执行。停用、删除或重新运行时执行清理；调整尺寸不重启脚本；关闭详情会销毁详情沙箱，卡片继续运行。',
       },
     ],
   },
@@ -422,7 +424,7 @@ const app = createApp({
     const updatedAt = ref(0), stale = ref(false), error = ref(''), requestError = ref(''), saving = ref(false);
     const hint = ref(WEATHER_URL ? '读取缓存或加载天气…' : '请先配置天气接口');
     let task, alive = true;
-    // 卡片与详情读取同一个响应式状态，单位转换不重新请求接口。
+    // 每个沙箱独立持有状态，单位转换使用当前沙箱已缓存的天气。
     const temperature = computed(() => {
       if (!weather.value) return '—';
       const value = unit.value === 'F' ? weather.value.temp * 9 / 5 + 32 : weather.value.temp;
@@ -434,7 +436,11 @@ const app = createApp({
     // GM 方法失败时在当前界面提示，不清空已经显示的天气。
     function showError(reason) { if (alive) error.value = reason.message; }
     function openDetail() { GM_openDetail().catch(showError); }
-    function closeDetail() { GM_closeDetail().catch(showError); }
+    function closeDetail() { GM_closeDetail({ unit: unit.value }).catch(showError); }
+    // 卡片接收详情回传的单位；Esc 或遮罩关闭也携带已保存的数据。
+    const unwatchDetail = GM_info.view === 'card' ? GM_onDetailClose(data => {
+      if (data && ['C', 'F'].includes(data.unit)) unit.value = data.unit;
+    }) : () => {};
     function refresh() { if (task) task.refresh({ force: true }).catch(showError); }
 
     // 保存字符串而非 Vue ref；等待存储确认再改变当前选择。
@@ -444,6 +450,7 @@ const app = createApp({
       saving.value = true;
       try {
         await GM_cloudStorage.setItem('unit', next);
+        await GM_setDetailData({ unit: next });
         if (alive) { unit.value = next; error.value = ''; }
       } catch (reason) { showError(reason); }
       finally {
@@ -479,8 +486,8 @@ const app = createApp({
         onError(reason) { if (alive) requestError.value = reason.message; },
       });
     });
-    // 关闭详情不卸载；组件真正销毁时才停止任务、解除视图监听。
-    onBeforeUnmount(() => { alive = false; task?.stop(); unwatchView(); });
+    // 当前沙箱销毁时停止任务与监听；关闭详情只销毁详情沙箱。
+    onBeforeUnmount(() => { alive = false; task?.stop(); unwatchView(); unwatchDetail(); });
     return { view, weather, unit, temperature, updateTime, stale,
       error: computed(() => error.value || requestError.value), hint, saving,
       configured: Boolean(WEATHER_URL), preview: GM_info.preview,
@@ -660,13 +667,13 @@ GM_onDispose(() => task.stop());`,
     blocks: [
       {
         type: 'p',
-        text: '打开 xTab 的自定义组件窗口后，页面自动等待本机 AI IDE 连接。展开“帮助”，点击复制图标或直接选中内容，将提示词交给 AI。提示词附带当前编辑会话的 port、token、origin；右上角关闭按钮仅隐藏弹窗并停止预览，草稿和连接保留，AI 下一条开发命令会自动恢复，无需重新复制。灰色呼吸灯表示等待连接，绿色表示已连接，悬停可查看详情。',
+        text: '打开 xTab 的自定义组件窗口后，页面自动等待本机 AI IDE 连接。展开“帮助”，点击复制图标或直接选中内容，将提示词交给 AI。提示词附带当前编辑会话的 port、token、origin；调试已连接时，关闭按钮将编辑器最小化到右下角，预览与连接继续，点击迷你窗恢复。未连接时关闭会停止预览并保留草稿，同一页面的后续开发命令可恢复。灰色呼吸灯表示等待连接，绿色表示已连接，悬停可查看详情。',
       },
       {
         type: 'note',
         tone: 'info',
         title: '脚本保存与预览',
-        text: '未登录用户脚本只保存在当前浏览器，已登录用户会保存在云端。调试源码和日志在浏览器与本机服务之间传递，不经过云端；预览存储是临时副本，最终仍需用户点击“添加到桌面”或“保存修改”。',
+        text: '未登录用户脚本只保存在当前浏览器，已登录用户会保存在云端。调试源码和日志在浏览器与本机服务之间传递，不经过云端；预览存储是临时副本，AI 连接断开或服务退出时，有改动的草稿会自动保存一次；新建草稿保持未发布，公开分发仍需主动提交审核。',
       },
       {
         type: 'h3',
@@ -728,11 +735,11 @@ GM_onDispose(() => task.stop());`,
         type: 'list',
         ordered: true,
         items: [
-          '每次操作前可发送 status，editorOpen 为 false 时发送 editor.open 并等待成功。source.get、source.set、run、view、resize 也会自动检查并恢复弹窗；status、stop 和事件轮询不会唤起弹窗。关闭时预览已停止，恢复后先 run 或 source.set，再切换视图或调整尺寸。',
+          '每次操作前可发送 status，editorOpen 为 false 时发送 editor.open 并等待成功。source.get、source.set、run、view、resize 也会自动检查并恢复弹窗；status、stop 和事件轮询不会唤起弹窗。只有未连接时关闭才停止预览；恢复后先 run 或 source.set。已连接时关闭仅最小化，预览与命令继续运行。',
           '提交 source.set 后记录返回的 id，轮询 GET /events?after=0；后续 after 使用上次返回的 cursor，建议每 0.5–1 秒读取。',
           '等待同 id 的 result 并确认 ok，再查看对应 preview、version、run 的 ready、log、error。ready 仅表示顶层执行结束，异步初始化仍可能失败；旧版本日志不能用于验证新代码。',
           '根据日志修改源码并再次推送；通过 view 和 resize 检查卡片、详情和不同尺寸。也可在编辑器按 Ctrl/Cmd + Enter 运行，拖动代码区右下角放大输入区，拖动预览右下角调整卡片。',
-          '连接断开时浏览器自动重试。取消、返回组件列表、保存成功、打开另一个编辑目标或刷新/关闭 xTab 标签页会结束旧会话；仅误关弹窗可恢复。服务进程重启时，先返回组件列表再打开自定义组件，复制新参数重建会话。结束后终止临时服务，最终保存由用户完成。',
+          '连接断开时浏览器自动重试。取消、返回组件列表、保存成功、打开另一个编辑目标或刷新/关闭 xTab 标签页会结束旧会话；仅误关弹窗可恢复。服务进程重启时，先返回组件列表再打开自定义组件，复制新参数重建会话。结束后终止临时服务，断开时有改动的草稿自动保存一次，公开发布仍由作者主动提交。',
         ],
       },
       {
@@ -838,3 +845,123 @@ GM_onDispose(() => task.stop());`,
   },
 ]
 
+
+// 入门与最新交付规则补充，保留已有 API 锚点以兼容外部链接。
+window.XTAB_WIDGET_DOC.unshift(...[
+  {
+    "id": "quickstart",
+    "title": "开始：创建第一个组件",
+    "summary": "组件商城 → 创建组件。先使用默认计数器验证预览，再编辑自己的脚本。",
+    "blocks": [
+      {
+        "type": "list",
+        "ordered": true,
+        "items": [
+          "打开组件商城，点击「创建组件」，填写名称、简介、分类和卡片尺寸。",
+          "右侧编辑 JavaScript，观察左侧实时预览；检查小卡片、较大卡片和详情入口。",
+          "点击「保存」保留自己的组件，或「添加到桌面」使用。公开上架需要另行提交审核。",
+          "点击「资源文件」管理本机资源；ZIP 包入口与资源使用相对路径。"
+        ]
+      },
+      {
+        "type": "p",
+        "text": "示例：点击卡片打开详情。卡片和详情各自启动独立沙箱，状态通过显式数据传递。"
+      },
+      {
+        "type": "code",
+        "title": "最小卡片与详情示例",
+        "text": "// ==UserScript==\n// @name 我的第一个组件\n// @description 点击卡片查看详情\n// @category 工具\n// @size 2x2\n// ==/UserScript==\nGM_addStyle('#root{height:100%;display:grid;place-content:center;gap:12px;text-align:center;padding:16px;box-sizing:border-box}button{font:inherit;padding:12px;border:0;border-radius:12px;background:#2476e8;color:white}');\nconst detail = GM_info.view === 'detail';\nconst title = document.createElement('strong');\ntitle.textContent = detail ? '这是独立的详情视图' : '你好，xTab';\nconst button = document.createElement('button');\nbutton.textContent = detail ? '返回卡片' : '打开详情';\nconst status = document.createElement('small');\nstatus.setAttribute('role', 'status');\nbutton.onclick = async () => {\n  try {\n    if (detail) await GM_closeDetail();\n    else await GM_openDetail({header: true, title: '我的第一个组件'});\n  } catch (error) { status.textContent = error.message; }\n};\nroot.append(title, button, status);"
+      },
+      {
+        "type": "note",
+        "title": "截图与使用步骤",
+        "text": "使用指南提供当前桌面、设置、商城和组件编辑器截图。上方「安装与使用指南」可查看完整操作流程。"
+      }
+    ]
+  }
+]);
+window.XTAB_WIDGET_DOC.push(...[
+  {
+    "id": "packages",
+    "title": "10. 资源包与网页插件",
+    "blocks": [
+      {
+        "type": "table",
+        "head": [
+          "声明 / 资源",
+          "规则"
+        ],
+        "rows": [
+          [
+            "@category",
+            "效率、生活、资讯、工具、开发、娱乐。"
+          ],
+          [
+            "@size",
+            "行x列，均为 1–9；1x2 表示宽 2、高 1。"
+          ],
+          [
+            "@match / @exclude",
+            "允许多行，使用浏览器 match pattern；声明 @match 即成为网页插件，仅扩展可运行。"
+          ],
+          [
+            "@run-at",
+            "document-start、document-end、document-idle；默认 document-idle。"
+          ],
+          [
+            "ZIP 资源包",
+            "包含 manifest.json 与入口 JS，相对路径引用资源；包及解压内容合计不超过 20 MB。"
+          ],
+          [
+            "编辑器资源",
+            "单文件不超过 5 MB、合计不超过 20 MB；本机保存，提交审核时打包。"
+          ]
+        ]
+      },
+      {
+        "type": "p",
+        "text": "网页插件在匹配页面的用户脚本世界运行，可以操作页面 DOM，但不能直接访问页面自身的 JavaScript 全局变量。需要扩展用户脚本权限；网页版只能查看介绍，不能安装或打开。已安装用户必须打开扩展新标签页，不能在手动打开的网站中使用扩展专属能力。"
+      },
+      {
+        "type": "p",
+        "text": "开源组件允许查看源码与下载 ZIP；闭源组件只提供使用。保存后仅自己可见，提交审核并通过后才在公开商城展示。首次运行包下载失败时支持手动重试与恢复联网后重试。"
+      }
+    ]
+  },
+  {
+    "id": "ai-bridge",
+    "title": "11. AI 连接与编辑器调试",
+    "blocks": [
+      {
+        "type": "table",
+        "head": [
+          "入口",
+          "用途"
+        ],
+        "rows": [
+          [
+            "组件编辑器 → 帮助",
+            "当前脚本开发：推送代码、读取日志、调整卡片与详情预览。"
+          ],
+          [
+            "设置 → AI 连接",
+            "开启本机桥接、配对当前浏览器，让 AI 操作 xTab 与浏览器。"
+          ]
+        ]
+      },
+      {
+        "type": "p",
+        "text": "AI 连接需要用户主动开启，首次打开不自动显示引导。接入前阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.html，按当前提示词的 browserId 精确匹配目标；目标离线时停止，不回退到其他浏览器。客户端身份随正常请求更新，不需要独立心跳任务。"
+      },
+      {
+        "type": "p",
+        "text": "编辑器调试已连接时，关闭会最小化到右下角，预览继续运行，editorOpen 仍为 true。未连接时关闭停止预览并保留草稿。连接断开或服务退出时，有改动的草稿自动保存一次；新建草稿仍未发布，其他作者的社区插件只读，不自动另存。"
+      },
+      {
+        "type": "note",
+        "title": "保护会话信息",
+        "text": "port、token、origin 来自当前调试会话。不要把会话密钥写入源码、文档、截图或云端。配对与权限确认由用户完成。"
+      }
+    ]
+  }
+]);
