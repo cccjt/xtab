@@ -210,9 +210,8 @@
  // 组件内任意按下都转发给宿主，外层右键菜单等浮层据此失去焦点即关闭。
  document.addEventListener('pointerdown',event=>{if(event.isTrusted&&!disposed)send('pointerdown');},true);
  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!event.defaultPrevented&&view==='detail'&&!document.querySelector?.('dialog:modal')){event.preventDefault();send('escape');}});
+ // iframe 从 DOM 移除时浏览器会触发 pagehide；不再注册已弃用的 unload，避免控制台报错。
  window.addEventListener('pagehide',dispose);
- // iframe 从 DOM 移除时部分浏览器只发送 unload，仍保证同步清理至多一次。
- window.addEventListener('unload',dispose);
  window.addEventListener('message',async event=>{
   if(event.source!==parent)return;const message=event.data;
   // 宿主用 ping/pong 判断本文档是否仍是已启动的沙箱；重载后的新文档不回应，宿主据此重新初始化。
