@@ -474,7 +474,6 @@ export function lunarText(date: Date): string {
 export function searchConfig(desktop: Desktop): {
   engines: SearchEngine[]
   active: string
-  blank: boolean
   alpha: number
 } {
   const base = desktop.baseConfig
@@ -489,7 +488,6 @@ export function searchConfig(desktop: Desktop): {
   return {
     engines,
     active: engines.some((engine) => engine.key === selected) ? selected : (engines[0]?.key ?? ''),
-    blank: objectOf(base.open).searchBlank !== false,
     alpha: Math.min(1, Math.max(0, numberOf(search.bgColor, 0.5))),
   }
 }

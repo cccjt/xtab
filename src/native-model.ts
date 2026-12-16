@@ -394,6 +394,6 @@ export function migrateLegacy(input: unknown): Desktop {
       ct: Date.now(),
       ut: Date.now(),
     }))
-  next.baseConfig.open = { searchBlank: old.settings.newWindow, iconBlank: old.settings.newWindow }
+  next.baseConfig.open = { iconBlank: old.settings.newWindow }
   return validateDesktop(next)
 }

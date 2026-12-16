@@ -1,6 +1,6 @@
 // 从原版设置叶子迁移；渲染结构和字段联动保留，数据仅修改弹层草稿。
 import { h } from 'vue'
-import { AppWindow, Search } from 'lucide-vue-next'
+import { AppWindow } from 'lucide-vue-next'
 import { SettingsToggle } from './settings-controls'
 import { settingBlock } from './settings-blocks.js'
 
@@ -24,7 +24,6 @@ const j = {
       )
     return () =>
       h('div', { class: 'setting-panel xtab-settings-panel' }, [
-        toggle('searchBlank', '新标签页打开搜索结果', '搜索后在新标签页中展示结果。', Search),
         toggle('iconBlank', '新标签页打开图标', '点击桌面图标时在新标签页中打开。', AppWindow),
       ])
   },
