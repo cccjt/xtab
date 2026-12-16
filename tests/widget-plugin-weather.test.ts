@@ -1,6 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import vm from 'node:vm'
+// @ts-expect-error 原生调度模块为 JS，测试直接执行真实宿主缓存。
+import { createScriptScheduler } from '../native/script-scheduler.js'
 import { describe, expect, it, vi } from 'vitest'
 import { inlinePluginAssets } from '../native/plugin-package.js'
 
@@ -15,7 +17,9 @@ const sample = {
 }
 
 // 执行交付入口的真实代码，只暴露内部状态供断言；网络与宿主 SDK 使用可控替身。
-async function harness(options: { inline?: boolean; saved?: unknown; readError?: boolean } = {}) {
+async function harness(
+  options: { inline?: boolean; saved?: unknown; readError?: boolean; cache?: Map<string, unknown>; realWeather?: boolean } = {},
+) {
   const files = new Map<string, Uint8Array>()
   for (const name of fs.readdirSync(path.join(pluginRoot, 'assets')))
     files.set('assets/' + name, fs.readFileSync(path.join(pluginRoot, 'assets', name)))
@@ -29,7 +33,20 @@ async function harness(options: { inline?: boolean; saved?: unknown; readError?:
   const vnode = (type: unknown, props: unknown, children: unknown) => ({ __v_isVNode: true, type, props, children })
   const mount = vi.fn()
   const unmount = vi.fn()
-  const save = vi.fn().mockResolvedValue(undefined)
+  const cache = options.cache || new Map<string, unknown>()
+  const defaultPreferences = { location: { name: '成都', coords: '104.06667,30.66667' }, autoLocate: false, autoLocateChosen: true }
+  const save = vi.fn(async (key: string, value: any) => {
+    cache.set(key, structuredClone(value))
+  })
+  const scheduler = createScriptScheduler({
+    read: async (key: string) => cache.get(key),
+    write: async (key: string, value: unknown) => {
+      cache.set(key, structuredClone(value))
+    },
+    setTimer: () => 1,
+    clearTimer: () => {},
+    onError: () => {},
+  })
   const scope: any = {
     URLSearchParams,
     Intl,
@@ -72,7 +89,9 @@ async function harness(options: { inline?: boolean; saved?: unknown; readError?:
       return mode === 'text' ? bytes.toString('utf8') : 'data:image/svg+xml;base64,' + bytes.toString('base64')
     }),
     GM_storage: {
-      getItem: options.readError ? vi.fn().mockRejectedValue(Error('模拟读取失败')) : vi.fn().mockResolvedValue(options.saved ?? null),
+      getItem: options.readError
+        ? vi.fn().mockRejectedValue(Error('模拟读取失败'))
+        : vi.fn(async (key: string) => cache.get(key) ?? (key === 'preferences' ? (options.saved ?? defaultPreferences) : null)),
       setItem: save,
     },
     GM_fetch: vi.fn(async (url: string) => {
@@ -86,6 +105,12 @@ async function harness(options: { inline?: boolean; saved?: unknown; readError?:
       return { ok: true, json: async () => ({ code: 200, data }) }
     }),
     GM_poll: (settings: any) => {
+      if (settings.key === 'weather:location:v1') return scheduler.register(settings.key, settings)
+      if (options.realWeather) {
+        const handle = scheduler.register(settings.key, settings)
+        tasks.push({ settings, ...handle })
+        return handle
+      }
       let pending: Promise<void> | null = null
       let cache: unknown
       const task = {
@@ -187,7 +212,10 @@ describe('天气 ZIP 插件', () => {
       if (size === '2x4') expect(JSON.stringify(card.children)).toContain('最低')
     }
     render().children[0].props.onClick()
-    expect(test.scope.GM_openDetail).toHaveBeenCalledWith(expect.objectContaining({ width: 920, header: false, radius: 22 }))
+    expect(test.scope.GM_openDetail).toHaveBeenCalledWith(
+      expect.objectContaining({ width: 920, header: false, radius: 22 }),
+      expect.any(Object),
+    )
     test.dispose()
   })
 
@@ -242,13 +270,19 @@ describe('天气 ZIP 插件', () => {
     expect(test.save).not.toHaveBeenCalled()
     const location = test.api.cityShape({ name: '上海', longitude: 121.47, latitude: 31.23 })
     const history = [{ location, now: { tmp: 18, cond_txt: '晴' }, daily_forecast: [] }]
-    test.scope.GM_storage.getItem.mockResolvedValue({ location, manualLocation: location, recentCities: history })
+    test.scope.GM_storage.getItem.mockResolvedValue({
+      location,
+      manualLocation: location,
+      autoLocate: false,
+      autoLocateChosen: true,
+      recentCities: history,
+    })
     await test.api.refreshWeather(test.api.state)
     expect(test.calls).toHaveLength(1)
     expect(test.calls[0]).toContain('longitude=121.47&latitude=31.23')
     expect(test.api.state.value.location.name).toBe('上海')
     expect(test.api.state.value.recentCities[0].location.name).toBe('上海')
-    expect(test.save.mock.calls.every(([, value]) => value.location.name === '上海')).toBe(true)
+    expect(test.save.mock.calls.every(([, value]) => value.location?.name === '上海')).toBe(true)
     test.dispose()
   })
 
@@ -265,7 +299,7 @@ describe('天气 ZIP 插件', () => {
       expect(addedStyle).toContain('#root{overflow:hidden;color:#fff}')
       expect(addedStyle).toContain('wx-hero-temp{font-size:60px}')
       expect(addedStyle).not.toContain('.wx-source')
-      expect(source).toContain('@version 1.3.4')
+      expect(source).toContain('@version 1.3.7')
       expect(source).toContain('height:600')
       expect(source).toContain("class:'wx-fullscreen'")
       expect(source).toContain("height:'64px'")
@@ -291,7 +325,7 @@ describe('天气 ZIP 插件', () => {
     const city = (await test.api.getCityLookup({ location: '上海' })).data[0]
     await test.api.refreshWeather(test.api.state, { manual: city })
     expect(test.api.state.value.location).toMatchObject({ name: '上海', coords: '121.47,31.23' })
-    expect(test.save.mock.calls.some(([, value]) => value.location.name === '上海')).toBe(true)
+    expect(test.save.mock.calls.some(([, value]) => value.location?.name === '上海')).toBe(true)
     expect(test.tasks[0].stopped).toBe(true)
     test.tasks[0].settings.onData(test.api.weatherShape(sample), { updatedAt: Date.now() })
     expect(test.api.state.value.location.name).toBe('上海')
@@ -329,4 +363,48 @@ describe('天气 ZIP 插件', () => {
     expect(test.scope.GM_openURL).not.toHaveBeenCalled()
     test.dispose()
   })
+})
+
+// 定位缓存独立于用户偏好；只有过期才重新获取 IP 城市。
+it('自动定位两小时内重开复用缓存，过期重新定位', async () => {
+  const saved = { location: { name: '北京', coords: '116.4,39.9' }, autoLocate: true, autoLocateChosen: true }
+  const cache = new Map<string, unknown>()
+  const first = await harness({ saved, cache })
+  expect(first.calls.filter((url) => url.endsWith('/location'))).toHaveLength(1)
+  expect(first.tasks[0].settings.interval).toBe(7200000)
+  first.dispose()
+  const second = await harness({ saved, cache })
+  expect(second.calls.filter((url) => url.endsWith('/location'))).toHaveLength(0)
+  second.dispose()
+  cache.set('weather:location:v1', {
+    data: { city: { name: '北京', longitude: 116.4, latitude: 39.9 } },
+    updatedAt: Date.now() - 7200001,
+    nextRunAt: Date.now() - 1,
+    interval: 7200000,
+    retryInterval: 600000,
+  })
+  const expired = await harness({ saved, cache })
+  expect(expired.calls.filter((url) => url.endsWith('/location'))).toHaveLength(1)
+  expired.dispose()
+})
+
+it('切回缓存城市仍保存选择，后续后台刷新不覆盖其他实例的新城市和期限', async () => {
+  const cache = new Map<string, unknown>()
+  const test = await harness({ cache, realWeather: true })
+  const first = test.api.state.value.location
+  const shanghai = test.api.cityShape({ name: '上海', longitude: 121.47, latitude: 31.23 })
+  await test.api.refreshWeather(test.api.state, { manual: shanghai })
+  await new Promise((resolve) => setImmediate(resolve))
+  const requests = test.calls.length
+  // 另一个实例单独更改缓存期限，选城不得覆盖该设置。
+  cache.set('preferences', { ...(cache.get('preferences') as object), cacheTtlMs: 14400000 })
+  await test.api.refreshWeather(test.api.state, { manual: first })
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(test.calls).toHaveLength(requests)
+  expect(cache.get('preferences')).toMatchObject({ location: { coords: first.coords }, cacheTtlMs: 14400000 })
+  cache.set('preferences', { ...(cache.get('preferences') as object), location: shanghai, manualLocation: shanghai })
+  await test.tasks.at(-1).refresh({ force: true })
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(cache.get('preferences')).toMatchObject({ location: { name: '上海' }, cacheTtlMs: 14400000 })
+  test.dispose()
 })

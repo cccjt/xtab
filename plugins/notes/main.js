@@ -1,19 +1,19 @@
 // ==UserScript==
 // @name 备忘录
-// @description 记录备忘、搜索内容、固定到桌面与富文本编辑，登录后同步到账号云端。
+// @description 记录备忘、搜索内容、固定到桌面与富文本编辑，内容保存在本地，同步由宿主统一管理。
 // @category 效率
 // @size 2x2
-// @version 1.2.2
+// @version 1.2.3
 // @author 云创未来
 // @require vue3
 // ==/UserScript==
 
-/* global GM_addStyle, GM_cloudStorage, GM_info, GM_loadLibrary, GM_onDispose, GM_onLayoutChange, GM_onViewChange, GM_openAccount, GM_openDetail, GM_readFile, GM_setSurfaces, GM_closeDetail, GM_setDetailFullscreen, GM_openPage, GM_user, Vue, root */
+/* global GM_addStyle, GM_storage, GM_info, GM_loadLibrary, GM_onDispose, GM_onLayoutChange, GM_onViewChange, GM_openAccount, GM_openDetail, GM_readFile, GM_setSurfaces, GM_closeDetail, GM_setDetailFullscreen, GM_openPage, GM_user, Vue, root */
 
 (() => {
   'use strict';
   const { createApp, ref, computed, watch, nextTick } = Vue;
-  const storage = GM_cloudStorage;
+  const storage = GM_storage;
   const storageKey = 'notes:v1';
   let disposed = false;
   let app;
@@ -308,7 +308,7 @@
       if (!disposed) account.value = null;
     }
   }
-  // 点击顶部账号或未同步状态打开登录/账号面板。
+  // 点击顶部账号或本地保存状态打开登录/账号面板。
   function openAccount() {
     if (typeof GM_openAccount !== 'function') return;
     try { void Promise.resolve(GM_openAccount()).catch(() => {}); } catch { /* 忽略账号面板打开失败。 */ }
@@ -593,7 +593,7 @@
                   </div>
                   <div class="min-w-0"><h1 class="d-label m-0 text-[20px] font-semibold leading-6">备忘录</h1></div>
                 </div>
-                <div class="notes-account" :class="{ 'is-guest': !account }" role="button" tabindex="0" :title="account ? '打开账号面板' : '未登录，点击登录并开启云同步'" @click.stop="openAccount" @keydown.enter.prevent.stop="openAccount" @keydown.space.prevent.stop="openAccount">
+                <div class="notes-account" :class="{ 'is-guest': !account }" role="button" tabindex="0" :title="account ? '打开账号面板' : '打开登录与账号设置'" @click.stop="openAccount" @keydown.enter.prevent.stop="openAccount" @keydown.space.prevent.stop="openAccount">
                   <template v-if="account">
                     <img v-if="account.avatar" class="notes-account-avatar" :src="account.avatar" alt="账号头像" />
                     <span v-else class="notes-account-avatar" aria-hidden="true">{{ accountInitial }}</span>
@@ -601,7 +601,7 @@
                   </template>
                   <template v-else>
                     <IconCloudOff class="notes-account-guest-icon" :size="16" :stroke-width="2" />
-                    <span class="notes-account-name">未同步</span>
+                    <span class="notes-account-name">本地保存</span>
                   </template>
                 </div>
               </header>
@@ -699,7 +699,7 @@
         syncDocumentTheme();
         void updateSurfaces();
       });
-      // 云端正文只在打开时读取一次；本机编辑仍立即写回云端，其他设备下次打开时获取。
+      // 正文只读写本地；组件不管理云端同步，也不订阅云端变化。
       await load();
       syncTitleField();
       await renderEditor();

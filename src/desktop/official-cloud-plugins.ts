@@ -13,10 +13,10 @@ import { OFFICIAL_CLOUD_PLUGIN_IDS, retiredOfficialCloudPluginKind, type Officia
 
 /** 云端官方组件定义；版本从脚本头部读取，与云端发布版本保持一致。 */
 const DEFINITIONS: Record<OfficialCloudPluginKind, { id: string; source: string; fallbackVersion: string }> = {
-  weather: { id: OFFICIAL_CLOUD_PLUGIN_IDS.weather, source: OFFICIAL_WEATHER_SOURCE, fallbackVersion: '1.3.4' },
-  calendar: { id: OFFICIAL_CLOUD_PLUGIN_IDS.calendar, source: OFFICIAL_CALENDAR_SOURCE, fallbackVersion: '1.0.2' },
-  news: { id: OFFICIAL_CLOUD_PLUGIN_IDS.news, source: OFFICIAL_NEWS_SOURCE, fallbackVersion: '1.2.6' },
-  notes: { id: OFFICIAL_CLOUD_PLUGIN_IDS.notes, source: OFFICIAL_NOTES_SOURCE, fallbackVersion: '1.2.2' },
+  weather: { id: OFFICIAL_CLOUD_PLUGIN_IDS.weather, source: OFFICIAL_WEATHER_SOURCE, fallbackVersion: '1.3.7' },
+  calendar: { id: OFFICIAL_CLOUD_PLUGIN_IDS.calendar, source: OFFICIAL_CALENDAR_SOURCE, fallbackVersion: '1.0.4' },
+  news: { id: OFFICIAL_CLOUD_PLUGIN_IDS.news, source: OFFICIAL_NEWS_SOURCE, fallbackVersion: '1.2.7' },
+  notes: { id: OFFICIAL_CLOUD_PLUGIN_IDS.notes, source: OFFICIAL_NOTES_SOURCE, fallbackVersion: '1.2.3' },
 }
 
 export interface OfficialCloudPluginDeps {

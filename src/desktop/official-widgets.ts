@@ -107,7 +107,11 @@ function initialData(template: OfficialWidgetTemplate, base: Record<string, Json
 }
 
 /** 生成可直接写入分组 children 的官方脚本组件条目；可指定分组内唯一标识。 */
-export function createOfficialWidgetEntry(template: OfficialWidgetTemplate, data?: Record<string, Json>, id?: string): Record<string, Json> {
+export function createOfficialWidgetEntry(
+  template: OfficialWidgetTemplate,
+  data?: Record<string, Json>,
+  id?: string,
+): Record<string, Json> {
   const item = officialWidgetById(template)!
   return {
     // 首个分组沿用模板固定标识；其余分组传入派生标识，避免全桌面标识重复。
@@ -272,7 +276,7 @@ function isLegacyNotesSource(source: Json | undefined): source is string {
     !/^\/\/[ \t]*@name[ \t]+备忘录[ \t]*$/m.test(text) ||
     !/^\/\/[ \t]*@author[ \t]+云创未来[ \t]*$/m.test(text) ||
     !text.includes('notes:v1') ||
-    !text.includes('GM_cloudStorage')
+    (!text.includes('GM_cloudStorage') && !text.includes('GM_storage'))
   )
     return false
   const version = /^\/\/[ \t]*@version[ \t]+(\S+)/m.exec(text)?.[1] || ''

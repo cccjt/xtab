@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name 新闻
 // @description 热搜榜：聚合新闻热点，支持榜单订阅、搜索、排序和定时更新。
-// @version 1.2.6
+// @version 1.2.7
 // @author 云创未来
 // @category 资讯
 // @size 2x4
@@ -302,12 +302,34 @@
       if (!data || !Array.isArray(data.data)) throw Error('热搜数据格式无效')
       return data
     }
+    const DEFAULT_CACHE_TTL = 14400000
+    let cacheTtlMs = DEFAULT_CACHE_TTL
+    let categoriesTask = null, categoriesRead = null
+    // 分类缓存由宿主管理，设置只保留有效期；刷新失败可继续使用旧分类。
+    function cachedCategories() {
+      if (categoriesRead) return categoriesRead
+      let data
+      categoriesTask = GM_poll({ key: 'news:categories:v1', interval: cacheTtlMs, retryInterval: 600000,
+        async load({ signal }) {
+          const result = await api('categories', signal)
+          if (result.status !== 'ok') throw Error(result.message || '分类暂不可用')
+          return result
+        },
+        onData(value) { data = value }, onError() {},
+      })
+      const task = categoriesTask
+      categoriesRead = task.refresh().catch(error => { if (!data) throw error }).then(() => data).finally(() => {
+        task.stop(); if (categoriesTask === task) categoriesTask = null; categoriesRead = null
+      })
+      return categoriesRead
+    }
+    stops.push(() => categoriesTask?.stop())
     // 任务以榜单为键缓存；切换视图不重建任务，不让迟到响应写入其他榜单。
     function load(id) {
       if (!id || disposed || tasks.has(id)) return
       state.messages[id] = '正在加载热搜…'
       if (!state.lists[id]) state.busy[id] = true
-      const task = GM_poll({ key: 'news:' + id + ':v1', interval: 300000, retryInterval: 60000,
+      const task = GM_poll({ key: 'news:' + id + ':v1', interval: cacheTtlMs, retryInterval: 60000,
         async load({ signal }) {
           const result = await limitedList('list?id=' + encodeURIComponent(id) + '&size=50', signal)
           if (result.status !== 'ok') throw Error(result.message || '该榜单暂不可用')
@@ -324,7 +346,6 @@
         onError() {
           if (disposed) return
           state.busy[id] = false
-          state.lists[id] = []
           state.messages[id] = '热搜请求失败，请稍后重试'
         },
       })
@@ -334,7 +355,7 @@
     async function save() {
       if (!state.ready) return
       const version = ++saveVersion
-      const preferences = { subscriptions: [...state.subscriptions], active: state.active, layout: state.layout }
+      const preferences = { subscriptions: [...state.subscriptions], active: state.active, layout: state.layout, cacheTtlMs }
       // 串行落盘，防止较早的异步写入覆盖较新的排序。
       const pending = saveQueue.catch(() => {}).then(() => GM_storage.setItem('preferences', preferences))
       saveQueue = pending
@@ -576,6 +597,7 @@
       if (!state.ready) try {
         const preferences = await GM_storage.getItem('preferences')
         if (disposed || version !== initVersion) return
+        cacheTtlMs = Number.isFinite(preferences?.cacheTtlMs) && preferences.cacheTtlMs >= 60000 ? preferences.cacheTtlMs : DEFAULT_CACHE_TTL
         if (preferences && Array.isArray(preferences.subscriptions)) {
           const ids = [...new Set(preferences.subscriptions.filter(id => typeof id === 'string' && /^[\w-]{1,64}$/.test(id)))].slice(0, 5)
           if (ids.length) state.subscriptions = ids
@@ -586,7 +608,7 @@
       } catch { state.error = '读取订阅失败，设置暂不保存；请重试' }
       load(state.active)
       try {
-        const data = await api('categories')
+        const data = await cachedCategories()
         if (disposed || version !== initVersion) return
         const rows = Array.isArray(data.data) ? data.data : []
         state.boards = rows.filter(item => item && /^[\w-]{1,64}$/.test(item.id) && typeof item.name === 'string').map(item => ({
@@ -595,7 +617,7 @@
           category: typeof item.category === 'string' ? item.category : '',
           type: typeof item.type === 'string' ? item.type : '',
         }))
-        state.serviceMessage = data.status === 'ok' ? '数据来自平台公开热榜 · 缓存 5 分钟' : (data.message || '热搜暂不可用')
+        state.serviceMessage = data.status === 'ok' ? '数据来自平台公开热榜 · 缓存 ' + (cacheTtlMs / 3600000) + ' 小时' : (data.message || '热搜暂不可用')
       } catch {
         if (!disposed && version === initVersion) state.serviceMessage = '热搜请求失败，请稍后重试'
       } finally {

@@ -2,13 +2,13 @@
 // @name 日历
 // @description 原版日历独立插件：公历、农历、节日节气、黄历与日期计算，离线可用。
 // @category 生活
-// @size 2x2
-// @version 1.0.2
+// @size 4x2
+// @version 1.0.4
 // @author 云创未来
 // @require vue3
 // ==/UserScript==
 
-/* global GM_addStyle, GM_cloudStorage, GM_info, GM_loadLibrary, GM_onDispose, GM_onViewChange, GM_onLayoutChange, GM_openDetail, GM_closeDetail, GM_setDetailFullscreen, Vue, root */
+/* global GM_addStyle, GM_storage, GM_info, GM_loadLibrary, GM_onDispose, GM_onViewChange, GM_onLayoutChange, GM_openDetail, GM_closeDetail, GM_setDetailFullscreen, Vue, root */
 
 // 在插件沙箱中加载本地历法库，所有日期计算均不依赖网络。
 (async function () {
@@ -185,11 +185,11 @@
   }
   async function saveWeekStart() {
     weekBegin1.value = !weekBegin1.value;
-    try { await GM_cloudStorage.setItem('weekBegin1', weekBegin1.value); error.value = ''; }
+    try { await GM_storage.setItem('weekBegin1', weekBegin1.value); error.value = ''; }
     catch (cause) { error.value = '一周开始日保存失败：' + cause.message; }
   }
   async function readWeekStart() {
-    try { const stored = await GM_cloudStorage.getItem('weekBegin1'); if (!disposed && typeof stored === 'boolean') weekBegin1.value = stored; }
+    try { const stored = await GM_storage.getItem('weekBegin1'); if (!disposed && typeof stored === 'boolean') weekBegin1.value = stored; }
     catch (cause) { if (!disposed) error.value = '偏好读取失败：' + cause.message; }
   }
   // 详情弹窗按原 850×610 等比增加 10% 至 935×671，仍隐藏标题栏并保留圆角。
@@ -323,7 +323,7 @@
     }
     view.value = value;
   });
-  // 云端设置只在打开时读取一次；本机修改仍立即写回云端，其他设备下次打开时获取。
+  // 设置只读写本地；统一同步由宿主负责，组件不发起云端请求。
   void readWeekStart();
   // 跨午夜时更新当前日，用户正在浏览的历史日期保持不变。
   timer = setInterval(() => {

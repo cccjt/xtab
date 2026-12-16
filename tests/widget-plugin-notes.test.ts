@@ -92,7 +92,7 @@ async function notesPlugin(initial: Snapshot | null = null, readError = false, u
       expect(['assets/style.css', 'assets/editor.css', 'assets/editor-utilities.css']).toContain(path)
       return ''
     }),
-    GM_cloudStorage: {
+    GM_storage: {
       getItem,
       setItem,
       onChange: (callback: typeof onChange) => {
@@ -258,7 +258,7 @@ it('确认删除后保存空列表，重新运行不会恢复已删除记录', a
   expect(restarted.exposed.notes.value).toHaveLength(0)
 })
 
-it('只在打开时读取一次云端正文，不再订阅远端变更', async () => {
+it('只在打开时读取一次本地正文，不再订阅远端变更', async () => {
   const plugin = await notesPlugin()
   await plugin.exposed.addNote()
   await settle()
@@ -280,11 +280,11 @@ it('顶部显示当前登录用户的头像与账号', async () => {
   expect(plugin.template()).toContain('{{ account.name }}')
 })
 
-it('未登录时顶部显示未同步并可打开账号面板', async () => {
+it('未登录时顶部显示本地保存并可打开账号面板', async () => {
   const plugin = await notesPlugin(null, false, null)
   await settle()
   expect(plugin.exposed.account.value).toBeNull()
-  expect(plugin.template()).toContain('未同步')
+  expect(plugin.template()).toContain('本地保存')
   plugin.exposed.openAccount()
   expect(plugin.openAccount).toHaveBeenCalledTimes(1)
 })

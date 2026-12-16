@@ -33,7 +33,7 @@ it.each(['migration', 'update'])('响应式桌面快照可完成云端 %s 并保
   ]
   const state = ref({ key: 'guest', document: { snapshot: desktop } })
   const commitDesktop = vi.fn()
-  const source = OFFICIAL_CALENDAR_SOURCE.replace('@version 1.0.2', '@version 1.0.3')
+  const source = OFFICIAL_CALENDAR_SOURCE.replace('@version 1.0.4', '@version 1.0.3')
   const entry = {
     id: OFFICIAL_CLOUD_PLUGIN_IDS.calendar,
     version: '1.0.3',
@@ -75,7 +75,7 @@ it.each(['migration', 'update'])('响应式桌面快照可完成云端 %s 并保
 
 it('旧后端未返回组件清单时回退查询详情更新已安装备忘录', async () => {
   const desktop = createDesktop()
-  const oldSource = OFFICIAL_NOTES_SOURCE.replace('@version 1.2.2', '@version 1.2.1')
+  const oldSource = OFFICIAL_NOTES_SOURCE.replace('@version 1.2.3', '@version 1.2.1')
   desktop.navConfig[0].children = [
     {
       id: 'notes',
@@ -93,14 +93,14 @@ it('旧后端未返回组件清单时回退查询详情更新已安装备忘录'
   const commitDesktop = vi.fn()
   const plugin = {
     id: OFFICIAL_CLOUD_PLUGIN_IDS.notes,
-    version: '1.2.2',
-    liveVersion: '1.2.2',
+    version: '1.2.3',
+    liveVersion: '1.2.3',
     source: OFFICIAL_NOTES_SOURCE,
     hasPackage: true,
     openSource: true,
   }
   const lookup = vi.fn(async () => ({ plugin }))
-  const runtime = vi.fn(async () => ({ source: OFFICIAL_NOTES_SOURCE, version: '1.2.2' }))
+  const runtime = vi.fn(async () => ({ source: OFFICIAL_NOTES_SOURCE, version: '1.2.3' }))
   const context = vm.createContext({
     state,
     busy: ref(false),
@@ -117,7 +117,7 @@ it('旧后端未返回组件清单时回退查询详情更新已安装备忘录'
     syncComponentsFromInit,
     runComponentInit: vi.fn(async () => undefined),
     readCachedPluginRuntime: vi.fn(async () => null),
-    fetchPluginRuntimeDirect: vi.fn(async () => ({ source: OFFICIAL_NOTES_SOURCE, version: '1.2.2' })),
+    fetchPluginRuntimeDirect: vi.fn(async () => ({ source: OFFICIAL_NOTES_SOURCE, version: '1.2.3' })),
     fetchPluginRuntime: runtime,
     requestWidget: vi.fn(async () => lookup()),
     seedScriptCloudStorage: vi.fn(),
@@ -126,9 +126,9 @@ it('旧后端未返回组件清单时回退查询详情更新已安装备忘录'
   vm.runInContext(code, context)
   await vm.runInContext('syncComponentsOnOpen()', context)
   expect(lookup).toHaveBeenCalledTimes(1)
-  expect(runtime).toHaveBeenCalledWith(OFFICIAL_CLOUD_PLUGIN_IDS.notes, '1.2.2', true)
+  expect(runtime).toHaveBeenCalledWith(OFFICIAL_CLOUD_PLUGIN_IDS.notes, '1.2.3', true)
   expect(commitDesktop).toHaveBeenCalledOnce()
   expect(commitDesktop.mock.calls[0][0].navConfig[0].children[0]).toMatchObject({
-    config: { pluginId: OFFICIAL_CLOUD_PLUGIN_IDS.notes, pluginVersion: '1.2.2', scriptStorage: { keep: true } },
+    config: { pluginId: OFFICIAL_CLOUD_PLUGIN_IDS.notes, pluginVersion: '1.2.3', scriptStorage: { keep: true } },
   })
 })
