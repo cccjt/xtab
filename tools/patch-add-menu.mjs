@@ -9,7 +9,7 @@ export async function patchAddMenu(target) {
       [
         [
           '{name:"添加图标",key:"add",icon:"IconPlus"}',
-          '{name:"添加图标",key:"add",icon:"IconPlus"},{name:"添加组件",key:"addComponent",icon:"IconGridDots"}',
+          '{name:"添加图标",key:"add",icon:"IconPlus"},{name:"组件商城",key:"addComponent",icon:"IconGridDots"}',
         ],
         ['"add"==t)D();else if(', '"add"==t)D({mode:"icon"});else if("addComponent"==t)D();else if('],
       ],
