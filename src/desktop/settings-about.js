@@ -1,8 +1,15 @@
 import { h, ref, onMounted } from 'vue'
-import { Globe, Info, RefreshCw, Sparkles } from 'lucide-vue-next'
+import { ArrowUpRight, Globe, Info, RefreshCw, Sparkles } from 'lucide-vue-next'
 import { version } from '../../package.json'
 import { checkExtensionUpdate } from './settings-update.js'
 import { settingBlock, settingSection } from './settings-blocks.js'
+
+/** 外链按钮统一使用组件化箭头图标，避免旧版链接伪元素破坏按钮内的居中对齐。 */
+const actionLink = (href, label) =>
+  h('a', { href, target: '_blank', rel: 'noopener noreferrer', class: 'xtab-settings-action' }, [
+    label,
+    h(ArrowUpRight, { size: 14, 'aria-hidden': 'true' }),
+  ])
 
 // 产品介绍与设置页保持相同排版，不在界面暴露实现和构建细节。
 export default {
@@ -46,33 +53,13 @@ export default {
             RefreshCw,
             updateText,
             updateDesc,
-            info?.updateAvailable
-              ? h(
-                  'a',
-                  {
-                    href: info.page || 'https://xtab.ycwlsoft.com/site/',
-                    target: '_blank',
-                    rel: 'noopener noreferrer',
-                    class: 'xtab-settings-action',
-                  },
-                  '前往官网更新',
-                )
-              : null,
+            info?.updateAvailable ? actionLink(info.page || 'https://xtab.ycwlsoft.com/site/', '前往官网更新') : null,
           ),
           settingBlock(
             Globe,
             '官网',
             '访问 xTab 官网了解最新版本与组件。',
-            h(
-              'a',
-              {
-                href: 'https://xtab.ycwlsoft.com/site/',
-                target: '_blank',
-                rel: 'noopener noreferrer',
-                class: 'xtab-settings-action',
-              },
-              '打开官网',
-            ),
+            actionLink('https://xtab.ycwlsoft.com/site/', '打开官网'),
           ),
         ),
       ])
