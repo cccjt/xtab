@@ -57,6 +57,8 @@ it('启动立即读取本地缓存并初始化真实桌面，不等待过渡页�
       return () => {}
     },
     unwatchStore: undefined,
+    // 重置清缓存期间宿主会暂停存储事件重载，启动时该开关默认为关。
+    suppressStoreRefresh: false,
   })
   vm.runInContext(ts.transpileModule(callback, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, context)
   const task = mounted()

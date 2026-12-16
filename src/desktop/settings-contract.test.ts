@@ -4,7 +4,7 @@ import { renderToString } from 'vue/server-renderer'
 import DesktopSettings from './DesktopSettings.vue'
 import { SettingsSlider } from './settings-controls'
 import { SettingsColorParser } from './settings-color-parser.js'
-import { resetSettingsSnapshot } from './settings-reset'
+import { clearDesktopCache, requestDesktopReset, resetSettingsSnapshot } from './settings-reset'
 import { createBootstrapDesktop } from '../native-model'
 import type { Desktop, Json } from '../native-model'
 
@@ -47,6 +47,37 @@ describe('独立设置页迁移契约', () => {
     const cached = vi.fn()
     await resetSettingsSnapshot(desktop, 'base', initial, cached)
     expect(cached).not.toHaveBeenCalled()
+  })
+  it('基础重置只清本机缓存并交给宿主刷新，不写回默认快照', async () => {
+    const desktop = createBootstrapDesktop()
+    const before = JSON.stringify(desktop)
+    const service = vi.fn().mockResolvedValue(undefined)
+    const result = await requestDesktopReset('base', desktop, createBootstrapDesktop(), service)
+    expect(service).toHaveBeenCalledWith('resetCache', {})
+    expect(service).not.toHaveBeenCalledWith('defaults', {})
+    expect(result).toBeUndefined()
+    expect(JSON.stringify(desktop)).toBe(before)
+    await expect(requestDesktopReset('base', desktop, createBootstrapDesktop())).rejects.toThrow('不支持清空本机缓存')
+  })
+  it('图标重置仍按需加载默认值且只替换导航分区', async () => {
+    const desktop = createBootstrapDesktop(),
+      initial = createBootstrapDesktop()
+    initial.navConfig = [{ id: 'icon-reset-home', name: '默认', children: [] }]
+    const service = vi.fn().mockResolvedValue(initial)
+    const result = await requestDesktopReset('icon', desktop, undefined, service)
+    expect(service).toHaveBeenCalledWith('defaults', {})
+    expect(result?.navConfig).toEqual(initial.navConfig)
+    expect(result?.baseConfig).toEqual(desktop.baseConfig)
+  })
+  it('清缓存只删除桌面配置键，保留会话与默认配置缓存', async () => {
+    const remove = vi.fn().mockResolvedValue(undefined),
+      removeSidebar = vi.fn()
+    vi.stubGlobal('localStorage', { removeItem: removeSidebar })
+    await clearDesktopCache('user-1', remove)
+    expect(remove.mock.calls.map(([key]) => key)).toEqual(['guest', 'user:user-1', 'browserRecovery:user-1'])
+    expect(removeSidebar).toHaveBeenCalledWith('sidebarColor')
+    await clearDesktopCache(undefined, remove)
+    expect(remove).toHaveBeenCalledTimes(4)
   })
   it('图标页只初始化隔离草稿，保持调用方快照不变', async () => {
     const desktop: Desktop = createBootstrapDesktop()

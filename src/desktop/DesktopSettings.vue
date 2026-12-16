@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from 'vue'
 import type { Desktop, Json } from '../native-model'
-import { resetSettingsSnapshot } from './settings-reset'
+import { requestDesktopReset } from './settings-reset'
 import { version } from '../../package.json'
 import SettingsIcon from './settings-icon.js'
 import SettingsSidebar from './settings-sidebar.js'
@@ -100,9 +100,9 @@ function open(panel: string, target?: HTMLElement) {
 }
 /** 保留原版“设置”和“图标”两种重置范围，确认由子页完成。 */
 async function reset(kind: 'base' | 'icon') {
-  // 与参考reset_config一致，明确确认后才按需请求默认值，成功前不改现有草稿。
-  const snapshot = await resetSettingsSnapshot(draft.value, kind, props.defaults, props.service)
-  draft.value = reactive(snapshot as object) as Desktop
+  // 重置设置只清本机缓存并刷新，由启动流程重建默认桌面；重置图标仍换草稿快照。
+  const snapshot = await requestDesktopReset(kind, draft.value, props.defaults, props.service)
+  if (snapshot) draft.value = reactive(snapshot as object) as Desktop
 }
 provide('desktopSettingsContext', {
   open,
