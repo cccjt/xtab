@@ -25,6 +25,8 @@ const STORE_NAME = 'resources'
 export const RESOURCE_MAX_FILE = 5 * 1024 * 1024
 export const RESOURCE_MAX_TOTAL = 20 * 1024 * 1024
 let database: Promise<IDBDatabase | null> | null = null
+// 仅共享当前正在读取的素材，完成或失败后释放，不增加长期缓存或数据库版本升级。
+const fileReads = new Map<string, Promise<Map<string, Uint8Array>>>()
 
 /** 打开浏览器 IndexedDB；非浏览器环境直接返回空，避免影响测试与服务端构建。 */
 function openDatabase(): Promise<IDBDatabase | null> {
@@ -44,11 +46,17 @@ function openDatabase(): Promise<IDBDatabase | null> {
 
 /** 资源文件名只保留基名并去掉路径分隔符，避免包内路径穿越。 */
 function safeName(value: string): string {
-  const base = String(value || '')
-    .replace(/\\/g, '/')
-    .split('/')
-    .pop() || ''
-  return base.replace(/[\u0000-\u001f:*?"<>|]/g, '_').replace(/^\.+/, '').slice(0, 80) || 'file'
+  const base =
+    String(value || '')
+      .replace(/\\/g, '/')
+      .split('/')
+      .pop() || ''
+  return (
+    base
+      .replace(/[\u0000-\u001f:*?"<>|]/g, '_')
+      .replace(/^\.+/, '')
+      .slice(0, 80) || 'file'
+  )
 }
 
 /** 重名资源自动追加 -1/-2，保证包内路径唯一。 */
@@ -75,7 +83,9 @@ async function readAll(): Promise<ScriptResource[]> {
   const db = await openDatabase()
   if (!db) return []
   return new Promise<ScriptResource[]>((resolve, reject) => {
-    const request = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).getAll()
+    const transaction = db.transaction(STORE_NAME, 'readonly')
+    transaction.onabort = () => reject(transaction.error || Error('读取资源缓存被中断'))
+    const request = transaction.objectStore(STORE_NAME).getAll()
     request.onsuccess = () => resolve((request.result as ScriptResource[]) || [])
     request.onerror = () => reject(request.error || Error('读取资源缓存失败'))
   })
@@ -91,9 +101,21 @@ export async function listScriptResources(owner: string): Promise<ScriptResource
 
 /** 读取组件资源并转成打包/运行需要的「路径 → 字节」映射。 */
 export async function readScriptResourceFiles(owner: string): Promise<Map<string, Uint8Array>> {
-  const files = new Map<string, Uint8Array>()
-  for (const resource of await listScriptResources(owner)) files.set(resource.path, dataUrlBytes(resource.url))
-  return files
+  const key = String(owner || '')
+  if (!key) return new Map()
+  const pending = fileReads.get(key)
+  if (pending) return pending
+  const task = (async () => {
+    const files = new Map<string, Uint8Array>()
+    for (const resource of await listScriptResources(key)) files.set(resource.path, dataUrlBytes(resource.url))
+    return files
+  })()
+  fileReads.set(key, task)
+  try {
+    return await task
+  } finally {
+    if (fileReads.get(key) === task) fileReads.delete(key)
+  }
 }
 
 /** 把文件读成 data URL 存入当前组件的资源列表。 */
@@ -125,7 +147,10 @@ export async function saveScriptResource(owner: string, file: File): Promise<Scr
     await new Promise<void>((resolve, reject) => {
       const transaction = db.transaction(STORE_NAME, 'readwrite')
       transaction.objectStore(STORE_NAME).put(record)
-      transaction.oncomplete = () => resolve()
+      transaction.oncomplete = () => {
+        fileReads.delete(key)
+        resolve()
+      }
       transaction.onerror = () => reject(transaction.error || Error('缓存资源失败'))
     })
   return record
@@ -140,7 +165,10 @@ export async function deleteScriptResource(owner: string, id: string): Promise<v
   await new Promise<void>((resolve, reject) => {
     const transaction = db.transaction(STORE_NAME, 'readwrite')
     transaction.objectStore(STORE_NAME).delete(id)
-    transaction.oncomplete = () => resolve()
+    transaction.oncomplete = () => {
+      fileReads.delete(key)
+      resolve()
+    }
     transaction.onerror = () => reject(transaction.error || Error('删除资源失败'))
   })
 }
@@ -163,7 +191,11 @@ export async function migrateScriptResources(from: string, to: string): Promise<
     const transaction = db.transaction(STORE_NAME, 'readwrite')
     const store = transaction.objectStore(STORE_NAME)
     for (const row of rows) store.put({ ...row, owner: target })
-    transaction.oncomplete = () => resolve()
+    transaction.oncomplete = () => {
+      fileReads.delete(source)
+      fileReads.delete(target)
+      resolve()
+    }
     transaction.onerror = () => reject(transaction.error || Error('迁移资源失败'))
   })
   await deleteScriptResources(source)

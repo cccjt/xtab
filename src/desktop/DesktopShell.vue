@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from 'vue'
 import type { Desktop, Json } from '../native-model'
 import type { CatalogItem } from '../init-config'
 import { groupGlyph } from './group-icons'
@@ -11,10 +11,6 @@ import DesktopIconDialog from './DesktopIconDialog.vue'
 import DesktopConfirm from './DesktopConfirm.vue'
 import DesktopWallpaper from './DesktopWallpaper.vue'
 import DesktopGroupEditor from './DesktopGroupEditor.vue'
-import DesktopLocalSearch from './DesktopLocalSearch.vue'
-import DesktopSettings from './DesktopSettings.vue'
-import DesktopWallpaperPicker from './DesktopWallpaperPicker.vue'
-import DesktopAddDialog from './DesktopAddDialog.vue'
 import DesktopGuide from './DesktopGuide.vue'
 import WallpaperSwitch from './wallpaper-switch.vue'
 import WallpaperRotation from './wallpaper-rotation.vue'
@@ -85,6 +81,14 @@ import {
 } from './layout'
 import './desktop.css'
 import './shell.css'
+// 常驻提示和弹窗也需要共享主题变量，不能等设置面板打开后才加载。
+import './settings-element-theme.css'
+
+// 首屏只加载可见桌面；编辑器、设置和资源选择器在用户打开时再读取本地模块。
+const DesktopLocalSearch = defineAsyncComponent(() => import('./DesktopLocalSearch.vue'))
+const DesktopSettings = defineAsyncComponent(() => import('./DesktopSettings.vue'))
+const DesktopWallpaperPicker = defineAsyncComponent(() => import('./DesktopWallpaperPicker.vue'))
+const DesktopAddDialog = defineAsyncComponent(() => import('./DesktopAddDialog.vue'))
 
 const props = defineProps<{
   desktop: Desktop

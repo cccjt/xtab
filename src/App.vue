@@ -1,9 +1,7 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onBeforeUnmount, onUnmounted, ref, shallowRef } from 'vue'
+import { defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, onUnmounted, ref, shallowRef } from 'vue'
 import { X, Cloud, Download, Upload, RotateCcw } from 'lucide-vue-next'
 import accountStyles from './account-inline.css?url'
-import AccountPanel from './components/AccountPanel.vue'
-import HistoryPanel from './components/HistoryPanel.vue'
 import AiBridgeOverlay from './components/AiBridgeOverlay.vue'
 import ScriptPermissionGuide from './components/ScriptPermissionGuide.vue'
 import WebLinks from './components/WebLinks.vue'
@@ -41,6 +39,9 @@ import { writeExitCheckpoint, clearExitCheckpoint, clearExitCheckpoints, readExi
 import { setPluginResourceProvider } from '../native/plugin-package-store.js'
 import { readScriptResourceFiles } from './script-resource-store'
 import { seedScriptCloudStorage } from './script-storage'
+// 账号与历史仅在对应面板打开后加载，不参与每次刷新时的桌面启动。
+const AccountPanel = defineAsyncComponent(() => import('./components/AccountPanel.vue'))
+const HistoryPanel = defineAsyncComponent(() => import('./components/HistoryPanel.vue'))
 // 组件脚本运行前优先读取编辑器保存的本机资源，未提交审核的组件也能用相对路径与 GM_readFile。
 setPluginResourceProvider((key) => readScriptResourceFiles(key))
 // 正式入口直接挂载自有桌面，所有 URL 共用同一条初始化与保存链路。
