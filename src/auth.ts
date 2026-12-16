@@ -124,7 +124,7 @@ export function validatePhone(account: string): string {
   if (!/^1[3-9]\d{9}$/.test(phone)) throw Error('请输入正确的 11 位手机号')
   return phone
 }
-/** 密码登录仍接受管理员用户名（字母数字下划线等）以维护默认配置，短信登录只接受手机号。 */
+/** 密码登录仍接受管理员用户名（字母数字下划线等），短信登录只接受手机号。 */
 export function validateAccount(mode: 'password' | 'sms', account: string): string {
   const value = account.trim()
   if (mode === 'sms' || /^1[3-9]\d{9}$/.test(value)) return validatePhone(value)
@@ -141,7 +141,7 @@ export function validateLogin(mode: 'password' | 'sms', account: string, secret:
 export async function sendSms(account: string): Promise<void> {
   await api('/app/auth/sms/send', undefined, await encryptFields({ phone: validatePhone(account) }))
 }
-/** 短信首次登录由服务端自动注册；密码登录走 xTab 专用入口，管理员可在此维护默认配置。 */
+/** 短信首次登录由服务端自动注册；密码登录走 xTab 专用入口。 */
 export async function login(mode: 'password' | 'sms', account: string, secret: string): Promise<Session> {
   validateLogin(mode, account, secret)
   const name = validateAccount(mode, account),

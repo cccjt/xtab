@@ -206,7 +206,7 @@ W3C/Adobe/XFA 命名空间、Vue/React/Element Plus 错误帮助、库许可证�
 
 ## 八、后端打包默认书签（点击导航，非自动 API）
 
-初始化接口在没有管理员覆盖时使用 `../ycwlsoft-java/xtab/src/main/resources/xtab/default-desktop.json`（`XtabConfigServiceImpl.java:75`）；管理员配置可替换它。前端 `src/bootstrap-defaults.json:110` 仅有空主页骨架。因此下面列的是可核实的打包回退默认书签，不声称等于线上用户当前桌面。相同完整 URL 去重，共 116 条；保留源中的 HTTP/HTTPS、推广路径和查询值原样，这些是公开导航参数，不是账号凭据。`chrome://` 与 `xtab://` 是本机/应用操作，未计入外网 URL。
+初始化接口固定使用 `../ycwlsoft-java/xtab/src/main/resources/xtab/default-desktop.json`（`XtabConfigServiceImpl.java`，挂载目录同名文件优先），不读取管理员或其他账号桌面。前端 `src/bootstrap-defaults.json` 仅有空主页骨架。因此下面列的是可核实的打包默认书签，不声称等于线上用户当前桌面。相同完整 URL 去重，共 116 条；保留源中的 HTTP/HTTPS、推广路径和查询值原样，这些是公开导航参数，不是账号凭据。`chrome://` 与 `xtab://` 是本机/应用操作，未计入外网 URL。
 
 | 名称 | 完整 URL | default-desktop.json 行号 |
 | --- | --- | --- |
