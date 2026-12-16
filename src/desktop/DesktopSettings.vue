@@ -36,7 +36,7 @@ const tabs = [
   { name: '桌面外观', p: '主题与侧边栏', id: 'layout' },
   { name: '壁纸设置', p: '壁纸、遮罩与轮换', id: 'wallpaper' },
   { name: 'AI 连接', p: '连接状态、配对与桥接设置', id: 'ai' },
-  { name: '关于', p: `版本：${version}`, id: 'about' },
+  { name: '关于', p: '', id: 'about' },
 ]
 /** 旧侧边栏入口指向桌面外观；宿主切换入口时同步当前设置页。 */
 function resolveTab(tab?: string) {
@@ -176,7 +176,7 @@ onBeforeUnmount(() => {
             ><!-- 顶部固定展示产品名与版本，分区标题由左侧标签高亮承担。 -->
             <h3 data-xtab-settings class="d-main"
               >xTab 新标签页 <span data-xtab-settings class="xtab-settings-version">v{{ version }}</span></h3
-            ><p data-xtab-settings class="text-xs d-sub mt-1">{{ current.p }}</p></div
+            ><p v-if="current.p" data-xtab-settings class="text-xs d-sub mt-1">{{ current.p }}</p></div
           ><SettingsLogo
         /></header>
         <div id="own-settings-content" class="el-dialog__body">
