@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import { createDesktop, validateDesktop } from '../src/native-model'
@@ -143,6 +144,17 @@ it('沙箱维持独立来源，不允许直接访问扩展权限', () => {
   expect(manifest.sandbox.pages).toEqual(['sandbox/widget.html'])
   expect(manifest.content_security_policy.extension_pages).not.toContain('unsafe-eval')
   expect(manifest.content_security_policy.sandbox).toContain("connect-src 'none'")
+})
+
+it('沙箱入口与脚本带版本参数，部署后不会沿用旧静态缓存', () => {
+  const widget = fs.readFileSync('native/script-widget.js', 'utf8')
+  expect(widget).toContain("'/sandbox/widget.html'+(typeof __XTAB_BUILD__==='string'?'?v='+encodeURIComponent(__XTAB_BUILD__):'')")
+  expect(widget).toContain('src:SANDBOX_PAGE_URL')
+  expect(fs.readFileSync('src/plugin-page.ts', 'utf8')).toContain("'/sandbox/widget.html?v='")
+  const version = (file: string) => createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 12)
+  const html = fs.readFileSync('public/sandbox/widget.html', 'utf8')
+  expect(html).toContain(`./runner.js?v=${version('native/script-runner.js')}`)
+  expect(html).toContain(`./scrollbars.js?v=${version('native/widget-scrollbars.js')}`)
 })
 
 it('调试日志经过与其他沙箱消息相同的来源和运行 ID 校验', () => {

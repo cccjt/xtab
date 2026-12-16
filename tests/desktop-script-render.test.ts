@@ -22,7 +22,7 @@ it('导入脚本保留配置并创建隔离沙箱，暂停后显示暂停状态'
     },
   })!
   const html = await renderToString(createSSRApp(DesktopIcon, { entry, cell: 60 }))
-  expect(html).toContain('src="/sandbox/widget.html"')
+  expect(html).toMatch(/src="\/sandbox\/widget\.html(?:\?v=[^"]+)?"/)
   expect(html).toContain('sandbox="allow-scripts"')
   const paused = { ...entry, config: { sourceScript: '', scriptEnabled: false } }
   const stopped = await renderToString(createSSRApp(DesktopIcon, { entry: paused, cell: 60 }))
