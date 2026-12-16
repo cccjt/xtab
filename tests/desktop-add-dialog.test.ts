@@ -6,6 +6,11 @@ import { createOfficialWidgetEntry } from '../src/desktop/official-widgets'
 import { OFFICIAL_CLOUD_PLUGIN_IDS } from '../src/desktop/official-cloud-plugin-ids'
 import type { Desktop } from '../src/native-model'
 import * as draftStore from '../src/script-draft-store'
+import * as resourceStore from '../src/script-resource-store'
+import * as packageStore from '../native/plugin-package-store.js'
+import { parsePluginPackage } from '../native/plugin-package.js'
+import * as introductionAssets from '../src/plugin-introduction-assets'
+import { buildPluginPackageZip } from '../src/desktop/plugin-package-export'
 
 // 只隔离本机调试传输与编辑器滚动条；组件 setup、响应式状态和保存逻辑均真实执行。
 vi.mock('../src/desktop/add-dialog-debug.js', () => ({
@@ -858,12 +863,11 @@ it('桌面组件属性复用详情页：开源组件显示编辑并可进入代�
   expect(view.nodes().some((el) => el.props.class === 'xtab-code-text' && el.text.includes('@name 原名称'))).toBe(true)
   expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '编辑')).toBe(true)
   view.button('编辑').props.onClick()
-  await nextTick()
-  expect(view.nodes().some((el) => el.tag === 'textarea' && el.props.value.includes('@name 原名称'))).toBe(true)
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'textarea' && el.props.value.includes('@name 原名称'))).toBe(true))
   expect(view.errors).toEqual([])
 })
 
-it('桌面组件属性：他人闭源组件不显示编辑，作者与本地闭源脚本仍可编辑', async () => {
+it('详情底栏的闭源组件均不显示编辑或复制，包括作者和本地脚本', async () => {
   const closed = desktop()
   const entry = structuredClone((closed.navConfig[0].children as Record<string, any>[])[1])
   entry.config = { ...entry.config, pluginOpenSource: false, pluginId: 'closedMarket123', scriptShared: true }
@@ -885,10 +889,8 @@ it('桌面组件属性：他人闭源组件不显示编辑，作者与本地闭�
     undefined,
     ownedEntry,
   )
-  await vi.waitFor(() => expect(authorView.nodes().some((el) => el.tag === 'button' && nodeText(el) === '编辑')).toBe(true))
-  authorView.button('编辑').props.onClick()
   await nextTick()
-  expect(authorView.nodes().some((el) => el.tag === 'textarea' && el.props.value.includes('@name 原名称'))).toBe(true)
+  expect(authorView.nodes().some((el) => el.tag === 'button' && ['编辑', '复制'].includes(nodeText(el)))).toBe(false)
   expect(authorView.errors).toEqual([])
 
   const localDesktop = desktop()
@@ -898,10 +900,7 @@ it('桌面组件属性：他人闭源组件不显示编辑，作者与本地闭�
   ;(localDesktop.navConfig[0].children as Record<string, any>[])[1] = localEntry
   const localView = await mount(localDesktop, undefined, [], undefined, localEntry)
   await nextTick()
-  expect(localView.nodes().some((el) => el.tag === 'button' && nodeText(el) === '编辑')).toBe(true)
-  localView.button('编辑').props.onClick()
-  await nextTick()
-  expect(localView.nodes().some((el) => el.tag === 'textarea' && el.props.value.includes('@name 原名称'))).toBe(true)
+  expect(localView.nodes().some((el) => el.tag === 'button' && ['编辑', '复制'].includes(nodeText(el)))).toBe(false)
   expect(localView.errors).toEqual([])
 })
 
@@ -1243,4 +1242,176 @@ it('说明包上传失败后重开草稿，重试沿用云端 ID 和原本机资
   await vi.waitFor(() => expect(second.service.mock.calls.some(([, params]) => params.action === 'upload')).toBe(true))
   expect(second.service.mock.calls.find(([, params]) => params.action === 'publish')![1].id).toBe('cloud-retry')
   expect(second.errors).toEqual([])
+})
+
+it('详情复制开源组件为独立本地草稿，名称、说明和资源保留，修改副本不影响原组件', async () => {
+  const initial = desktop()
+  const original = structuredClone(initial)
+  const entry = structuredClone((initial.navConfig[0].children as Record<string, any>[])[1])
+  const introduction = JSON.stringify([{ type: 'image', src: 'assets/shot.png', caption: '截图说明' }])
+  vi.spyOn(draftStore, 'readScriptDraft').mockResolvedValue({ id: 'script:script', introduction } as any)
+  vi.spyOn(resourceStore, 'readScriptResourceFiles').mockImplementation(async (owner) =>
+    owner === 'script:script'
+      ? new Map([
+          ['assets/shot.png', new TextEncoder().encode('image')],
+          ['assets/icons/logo.png', new TextEncoder().encode('logo')],
+        ])
+      : new Map(),
+  )
+  const packages = vi.spyOn(packageStore, 'savePluginPackage').mockResolvedValue({} as any)
+  const saved = vi.spyOn(draftStore, 'saveScriptDraft')
+  const view = await mount(initial, undefined, [], undefined, entry)
+  await nextTick()
+  view.button('复制').props.onClick()
+  await vi.waitFor(() => expect(saved).toHaveBeenCalled())
+  const copy = saved.mock.calls[0]![0]
+  expect(copy).toMatchObject({ name: '原名称(拷贝)', introduction, pluginId: '', openSource: true })
+  expect(copy.id).not.toBe('script:script')
+  expect(copy.source).toContain('@name 原名称(拷贝)')
+  expect(packages.mock.calls[0]![0]).toBe(copy.id)
+  const files = (await parsePluginPackage(packages.mock.calls[0]![1])).files
+  expect(new TextDecoder().decode(files.get('assets/icons/logo.png'))).toBe('logo')
+  expect(new TextDecoder().decode(files.get('assets/shot.png'))).toBe('image')
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'textarea')).toBe(true))
+  view
+    .nodes()
+    .find((el) => el.tag === 'textarea')!
+    .props.onInput({ target: { value: copy.source + '\n// 副本修改' } })
+  view.button('保存').props.onClick()
+  await vi.waitFor(() => expect(saved.mock.calls.at(-1)![0].source).toContain('// 副本修改'))
+  expect(saved.mock.calls.at(-1)![0].id).toBe(copy.id)
+  expect(initial).toEqual(original)
+  expect(view.change).not.toHaveBeenCalled()
+  expect(view.service.mock.calls.some(([, params]) => ['save', 'publish'].includes(params.action as string))).toBe(false)
+  expect(view.errors).toEqual([])
+})
+
+it('详情仅本机草稿提供删除，确认后退出已删除详情且不请求云端删除', async () => {
+  const draft = {
+    id: 'local-draft',
+    name: '可删草稿',
+    description: '',
+    source,
+    category: '工具',
+    size: '2x2',
+    version: '1.0.0',
+    openSource: true,
+    pluginId: '',
+    createdAt: 1,
+    updatedAt: 1,
+  }
+  const rows = [draft]
+  vi.spyOn(draftStore, 'listScriptDrafts').mockImplementation(async () => rows)
+  vi.spyOn(draftStore, 'deleteScriptDraft').mockImplementation(async () => {
+    rows.length = 0
+  })
+  const view = await mount(desktop())
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.text === '可删草稿')).toBe(true))
+  storeCard(view, '可删草稿').props.onClick()
+  await nextTick()
+  const footer = view.nodes().find((el) => el.tag === 'footer')!
+  for (const name of ['编辑', '删除', '复制'])
+    expect(flattenNodes(footer).some((el) => el.tag === 'button' && nodeText(el) === name)).toBe(true)
+  view.button('删除').props.onClick()
+  await nextTick()
+  expect(rows).toHaveLength(1)
+  view.button('确认删除').props.onClick()
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-detail-page')).toBe(false))
+  expect(rows).toHaveLength(0)
+  expect(view.service.mock.calls.some(([, params]) => params.action === 'delete')).toBe(false)
+})
+
+it('云端开源详情不依赖桌面实例也显示编辑和复制，但没有删除', async () => {
+  const cloud = {
+    id: 'cloud-detail',
+    name: '云端开源',
+    source,
+    openSource: true,
+    published: true,
+    status: 1,
+    version: '1.0.0',
+    size: '2x2',
+  }
+  const view = await mount(desktop(), undefined, [cloud])
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.text === '云端开源')).toBe(true))
+  storeCard(view, '云端开源').props.onClick()
+  await nextTick()
+  const footer = flattenNodes(view.nodes().find((el) => el.tag === 'footer')!)
+  expect(footer.some((el) => el.tag === 'button' && nodeText(el) === '编辑')).toBe(true)
+  expect(footer.some((el) => el.tag === 'button' && nodeText(el) === '复制')).toBe(true)
+  expect(footer.some((el) => el.tag === 'button' && nodeText(el) === '删除')).toBe(false)
+})
+
+it('复制时资源缺失保留原详情，不创建缺图副本', async () => {
+  const initial = desktop()
+  const entry = structuredClone((initial.navConfig[0].children as Record<string, any>[])[1])
+  vi.spyOn(draftStore, 'readScriptDraft').mockResolvedValue({
+    id: 'script:script',
+    introduction: '[{"type":"image","src":"assets/missing.png","caption":""}]',
+  } as any)
+  const save = vi.spyOn(draftStore, 'saveScriptDraft')
+  const view = await mount(initial, undefined, [], undefined, entry)
+  await nextTick()
+  view.button('复制').props.onClick()
+  await vi.waitFor(() => expect(view.nodes().some((el) => nodeText(el).includes('说明图片缺失'))).toBe(true))
+  expect(save).not.toHaveBeenCalled()
+  expect(view.nodes().some((el) => el.props.class === 'xtab-detail-page')).toBe(true)
+  expect(view.change).not.toHaveBeenCalled()
+})
+
+it('作者从已发布详情复制时使用公开资源包，不混入自己的待审资源', async () => {
+  const cloud = {
+    id: 'published-copy',
+    name: '公开版',
+    source,
+    openSource: true,
+    published: true,
+    status: 1,
+    version: '1.0.0',
+    size: '2x2',
+    hasPackage: true,
+    packageSha256: 'public-digest',
+  }
+  const publicPack = buildPluginPackageZip([
+    { path: 'main.js', content: source },
+    { path: 'assets/logo.txt', content: 'public-assets' },
+  ])
+  const pendingPack = buildPluginPackageZip([
+    { path: 'main.js', content: source },
+    { path: 'assets/logo.txt', content: 'pending-assets' },
+  ])
+  let downloaded = false
+  vi.spyOn(packageStore, 'readPluginPackageRecord').mockImplementation(async () =>
+    downloaded ? ({ blob: new Blob([publicPack]), digest: 'public-digest' } as any) : null,
+  )
+  const privateDownload = vi.spyOn(introductionAssets, 'fetchAuthorIntroductionPackage').mockResolvedValue(pendingPack)
+  const packages = vi.spyOn(packageStore, 'savePluginPackage').mockResolvedValue({} as any)
+  const view = await mount(desktop(), undefined, [cloud])
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.text === '公开版')).toBe(true))
+  storeCard(view, '公开版').props.onClick()
+  await nextTick()
+  view.service.mockImplementation(async (name, params) => {
+    if (name === 'pluginPackage' && params.action === 'runtime') downloaded = true
+    return {} as any
+  })
+  view.button('复制').props.onClick()
+  await vi.waitFor(() => expect(packages).toHaveBeenCalled())
+  const files = (await parsePluginPackage(packages.mock.calls[0]![1])).files
+  expect(new TextDecoder().decode(files.get('assets/logo.txt'))).toBe('public-assets')
+  expect(privateDownload).not.toHaveBeenCalled()
+})
+
+it('最长名称的副本保留拷贝后缀且仍符合提交名称长度限制', async () => {
+  const initial = desktop()
+  const entry = structuredClone((initial.navConfig[0].children as Record<string, any>[])[1])
+  entry.name = '字'.repeat(60)
+  entry.config.sourceScript = source.replace('原名称', entry.name)
+  ;(initial.navConfig[0].children as Record<string, any>[])[1] = entry
+  const save = vi.spyOn(draftStore, 'saveScriptDraft')
+  const view = await mount(initial, undefined, [], undefined, entry)
+  view.button('复制').props.onClick()
+  await vi.waitFor(() => expect(save).toHaveBeenCalled())
+  const copied = save.mock.calls[0]![0]
+  expect(copied.name).toBe('字'.repeat(56) + '(拷贝)')
+  expect(copied.source).toContain('@name ' + copied.name + '\n')
 })

@@ -22,7 +22,7 @@ import { createDebugSession, scriptDebugPrompt } from './add-dialog-debug.js'
 import { attachCodeScrollbars } from '../../native/code-scrollbars.js'
 import { javascriptTokens } from '../../native/script-highlight.js'
 import { readPluginPackage, sha256Hex } from '../../native/plugin-package.js'
-import { savePluginPackage, deletePluginPackage } from '../../native/plugin-package-store.js'
+import { savePluginPackage, deletePluginPackage, readPluginPackageRecord } from '../../native/plugin-package-store.js'
 import ScriptWidget from '../../native/script-widget.js'
 import './script-widget.css'
 import { OFFICIAL_WIDGETS, createOfficialWidgetEntry, isOfficialWidgetTemplate, officialWidgetById } from './official-widgets'
@@ -1192,7 +1192,9 @@ export default {
         if (item.draft) {
           await deleteScriptDraft(item.id)
           await deleteScriptResources(item.id).catch(() => undefined)
+          await deletePluginPackage(item.id).catch(() => undefined)
           await loadDrafts()
+          if (mode.value === 'detail' && current.value?.id === item.id) openLibrary()
           toast('已删除本机草稿「' + item.name + '」')
           return
         }
@@ -2886,24 +2888,111 @@ export default {
       publishedInfo.value = { ...item }
     }
 
-    /** 详情页是否显示「编辑」：开源组件显示；闭源仅本机脚本与本人作品可编辑，分享的闭源组件不显示。 */
+    /** 详情底栏的源码操作只面向开源组件，与作者身份及是否安装无关。 */
     function detailEditable(item) {
-      // 官方闭源组件不提供编辑入口，即使实例配置尚未迁移也不泄露源码。
-      if (item?.official && item.openSource === false) return false
-      const desktop = item?.desktop
-      if (!desktop || desktop.component !== 'xtabScript' || !desktop.config?.sourceScript) return false
-      const config = desktop.config || {}
-      if (config.pluginOpenSource !== false) return true
-      if (config.scriptShared === true) return false
-      const pluginId = config.pluginId || ''
-      if (!pluginId || pluginId.startsWith('local-')) return true
-      return mine.value.some((plugin) => plugin.id === pluginId)
+      return !!item && !item.builtin && item.openSource !== false && item.desktop?.config?.pluginOpenSource !== false
     }
-    /** 详情页「编辑」：按当前详情项重新校验编辑权限后进入源码编辑器。 */
-    function editDetail() {
+
+    /** 点击前再次检查开源状态，列表没有源码时先读取详情。 */
+    async function editableDetail(item) {
+      if (!detailEditable(item)) throw Error('闭源组件不能编辑或复制')
+      const target = item.source ? item : { ...item, ...(await service('detail', { id: item.id })).plugin }
+      if (!detailEditable(target)) throw Error('作者已关闭源码，不能编辑或复制')
+      if (!target.source) throw Error('组件源码尚未加载，请稍后重试')
+      return target
+    }
+
+    /** 详情页编辑本地草稿或原组件；不要求存在桌面实例。 */
+    async function editDetail() {
+      if (busy.value || !detailEditable(current.value)) return
       const item = current.value
-      if (!item || !detailEditable(item)) return
-      void editOwned(item)
+      busy.value = true
+      try {
+        const target = await editableDetail(item)
+        if (!disposed && current.value === item && mode.value === 'detail') await editOwned(target)
+      } catch (reason) {
+        error.value = reason?.message || '打开编辑失败'
+      } finally {
+        busy.value = false
+      }
+    }
+
+    /** 复制完整资源到新键；不继承云端 ID、桌面实例或私有运行数据。 */
+    async function copyDetail() {
+      if (busy.value || !detailEditable(current.value)) return
+      const item = current.value
+      const id = newScriptUid()
+      let saved = false
+      busy.value = true
+      error.value = ''
+      try {
+        const target = await editableDetail(item)
+        const owner = introductionKey(target)
+        const cloudId =
+          target.pluginId || target.desktop?.config?.pluginId || (!target.draft && !target.local && !target.custom ? target.id : '')
+        // 云端组件优先保留原包全部 assets；作者读当前包，其他用户只读公开包。
+        const original =
+          target.hasPackage && cloudId
+            ? {
+                sha256: target.packageSha256,
+                download: async () => {
+                  // 已发布详情必须读取公开包，不能混入作者尚未审核的新资源。
+                  if (target.draft || (target.owned && publication(target).status !== 1)) return fetchAuthorIntroductionPackage(cloudId)
+                  await hostService('pluginPackage', { action: 'runtime', id: cloudId, version: target.version, openSource: true })
+                  const record = await readPluginPackageRecord(cloudId)
+                  if (!record?.blob) throw Error('组件资源包尚未下载，无法完整复制')
+                  return record.blob.arrayBuffer()
+                },
+              }
+            : undefined
+        const files = await collectIntroductionFiles(owner, target.introduction, original)
+        const introduction = target.introduction === undefined ? undefined : await persistIntroductionAssets(id, target.introduction)
+        for (const [path, bytes] of await readScriptResourceFiles(id)) files.set(path, bytes)
+        // 名称上限 60 字符，为固定后缀预留长度，副本才能继续提交。
+        const name = (target.name || '组件').slice(0, 56) + '(拷贝)'
+        const copiedSource = updateScriptHeader(target.source, { name })
+        const hasPackage = files.size > 0
+        if (hasPackage) {
+          const buffer = buildPluginPackageZip([
+            { path: 'main.js', content: copiedSource },
+            ...introductionPackageEntries(introduction),
+            ...[...files].map(([path, content]) => ({ path, content })),
+          ])
+          await savePluginPackage(id, buffer, {
+            version: target.version || '1.0.0',
+            entry: 'main.js',
+            openSource: true,
+            digest: await sha256Hex(buffer),
+          })
+        }
+        const record = await saveScriptDraft({
+          id,
+          name,
+          description: target.description || '',
+          introduction,
+          category: target.category || '工具',
+          size: target.size || '1x1',
+          source: copiedSource,
+          version: target.version || '1.0.0',
+          openSource: true,
+          pluginId: '',
+          hasPackage,
+        })
+        saved = true
+        drafts.value = [record, ...drafts.value.filter((draft) => draft.id !== id)]
+        if (!disposed && current.value === item && mode.value === 'detail')
+          await editOwned({ ...record, draft: true, owned: true, local: true })
+        toast('已创建独立副本「' + name + '」')
+      } catch (reason) {
+        // 只回收本次新建且尚未保存的副本，原组件及其资源不做任何修改。
+        if (!saved) {
+          await deletePluginPackage(id).catch(() => undefined)
+          await deleteScriptResources(id).catch(() => undefined)
+        }
+        error.value = reason?.message || '复制组件失败'
+      } finally {
+        busy.value = false
+      }
     }
 
     /** 说明编辑只授权作者，开源代码可编辑并不代表可以修改原作者介绍。 */
@@ -3587,9 +3676,36 @@ export default {
             ),
           )
         next.push(cancelAuditButton(item))
-        // 属性界面内的编辑入口：开源组件或本人闭源作品显示，其他闭源组件不显示。
+        // 详情底栏按开源状态提供编辑/复制；删除仅针对本机草稿，复用现有确认与实例保护。
         if (detailEditable(item))
-          next.push(h('button', { class: 'xtab-store-ghost', type: 'button', onClick: () => editDetail() }, [icon('edit', 14), '编辑']))
+          next.push(
+            h('button', { class: 'xtab-store-ghost', type: 'button', disabled: busy.value, onClick: () => void editDetail() }, [
+              icon('edit', 14),
+              '编辑',
+            ]),
+          )
+        if (item?.draft)
+          next.push(
+            h(
+              'button',
+              {
+                class: 'xtab-store-ghost is-danger',
+                type: 'button',
+                disabled: busy.value,
+                onClick: () => {
+                  if (current.value?.draft) requestDeleteOwned(current.value)
+                },
+              },
+              [icon('trash', 14), '删除'],
+            ),
+          )
+        if (detailEditable(item))
+          next.push(
+            h('button', { class: 'xtab-store-ghost', type: 'button', disabled: busy.value, onClick: () => void copyDetail() }, [
+              icon('copy', 14),
+              '复制',
+            ]),
+          )
         if (installed && desktop?.component === 'xtabScript')
           next.push(h('button', { class: 'xtab-store-ghost', type: 'button', onClick: () => openScriptPage(desktop) }, '打开页面'))
         next.push(
