@@ -36,6 +36,7 @@ import {
 import { isOfficialWidgetTemplate } from './official-widgets'
 import { applyPluginRuntime } from './plugin-runtime'
 import { reconcileCardSnapshots, sweepCardSnapshots, invalidatePackageSnapshots } from '../../native/card-snapshot.js'
+import { reconcileIconPreviews, sweepIconPreviews } from './icon-preview'
 import { onPluginPackageChange } from '../../native/plugin-package-store.js'
 import {
   appendGroupPlacement,
@@ -147,9 +148,12 @@ defineExpose({ openSettings, openComponents, getItemRect })
  */
 const local = shallowRef<Desktop>(props.desktop)
 // 以完整桌面为准回收快照，包含未挂载分组和文件夹；定时清理不请求网络。
-watch([local, () => props.namespace], () => reconcileCardSnapshots(props.namespace || 'guest', local.value), { immediate: true, flush: 'sync' })
+watch([local, () => props.namespace], () => {
+  reconcileCardSnapshots(props.namespace || 'guest', local.value)
+  reconcileIconPreviews(props.namespace || 'guest', local.value)
+}, { immediate: true, flush: 'sync' })
 const stopSnapshotPackages = onPluginPackageChange(invalidatePackageSnapshots)
-const snapshotSweep = setInterval(sweepCardSnapshots, 60_000)
+const snapshotSweep = setInterval(() => { sweepCardSnapshots(); sweepIconPreviews() }, 60_000)
 onBeforeUnmount(() => { stopSnapshotPackages(); clearInterval(snapshotSweep) })
 watch(
   () => props.desktop,
