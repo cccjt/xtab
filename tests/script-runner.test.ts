@@ -160,7 +160,7 @@ it('快照接管等待内容绘制双帧，ready 不算绘制；销毁取消后�
   expect(r.messages.some(m => m.type === 'xtab-script:painted')).toBe(false)
   r.root.childNodes = [{ nodeType: 3, textContent: '内容' }]
   mutation()
-  await vi.advanceTimersByTimeAsync(100)
+  await vi.advanceTimersByTimeAsync(200)
   frames.shift()?.(); frames.shift()?.()
   expect(r.messages.filter(m => m.type === 'xtab-script:painted')).toHaveLength(1)
   await r.send({ type: 'xtab-script:dispose' })
@@ -169,6 +169,43 @@ it('快照接管等待内容绘制双帧，ready 不算绘制；销毁取消后�
   expect(disconnect).toHaveBeenCalled()
   expect(r.messages.some(m => m.type === 'xtab-script:snapshot')).toBe(false)
   vi.useRealTimers()
+})
+
+it('加载占位不接管不落盘，异步内容完成后及时采集且保留已加载图片', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout','clearTimeout','Date'] })
+  let mutation: Function = () => {}
+  const frames: Function[] = [], draw = vi.fn()
+  const style = { display:'block', visibility:'visible', opacity:'1', getPropertyValue:(key: string) => key === 'overflow' ? 'auto' : key === 'width' ? '79.5781px' : key === 'white-space' ? 'normal' : '' }
+  const r = runner(false, {
+    MutationObserver: class { constructor(fn: Function) { mutation=fn } observe() {} disconnect() {} },
+    requestAnimationFrame:(fn: Function) => { frames.push(fn); return frames.length }, cancelAnimationFrame() {},
+    getComputedStyle:(node: any,pseudo: string) => pseudo && node.pseudo ? {...style,content:'""',getPropertyValue:(key: string)=>key==='background-image'?'url("data:image/png;base64,aGVsbG8=")':''} : style,
+  })
+  Object.assign(r.root,{nodeType:1,localName:'main',attributes:[],hasAttribute:()=>false,querySelectorAll:()=>[],getBoundingClientRect:()=>({width:300,height:140}),childNodes:[{nodeType:3,textContent:'正在加载日历…'}],textContent:'正在加载日历…'})
+  const create = r.document.createElement
+  r.document.createElement = (name: string) => name === 'canvas' ? { getContext:()=>({drawImage:draw}),toDataURL:()=> 'data:image/png;base64,aGVsbG8=' } : create(name)
+  await r.start('', undefined,'card',{snapshot:true})
+  await vi.advanceTimersByTimeAsync(100); frames.shift()?.(); frames.shift()?.()
+  await vi.advanceTimersByTimeAsync(1500)
+  expect(r.messages.some(m=>m.type==='xtab-script:painted'||m.type==='xtab-script:snapshot')).toBe(false)
+  const img={nodeType:1,localName:'img',complete:true,naturalWidth:128,naturalHeight:64,attributes:[{name:'src',value:'data:image/svg+xml;base64,PHN2Zz4='}],hasAttribute:()=>false,childNodes:[],getBoundingClientRect:()=>({width:28,height:28})}
+  const month={nodeType:1,localName:'button',attributes:[],hasAttribute:()=>false,pseudo:true,childNodes:[{nodeType:3,textContent:'2026年12月'}]}
+  const raster={...img,src:'data:image/webp;base64,aGVsbG8='}
+  r.document.createRange=()=>({selectNodeContents(){},getClientRects:()=>[{}]})
+  r.root.textContent='12月17日';r.root.childNodes=[{nodeType:3,textContent:'12月17日'},img,month,raster];mutation()
+  await vi.advanceTimersByTimeAsync(100);frames.shift()?.();frames.shift()?.()
+  await vi.advanceTimersByTimeAsync(500)
+  const captured=r.messages.find(m=>m.type==='xtab-script:snapshot')
+  expect(captured).toBeDefined()
+  expect(captured.value.tree.children[1].attrs.src).toBe('data:image/png;base64,aGVsbG8=')
+  expect(captured.value.styles[captured.value.tree.children[1].style].width).toBe('79.578125px')
+  expect(draw).toHaveBeenCalledWith(img,0,0,112,56)
+  expect(draw).toHaveBeenCalledTimes(1)
+  expect(captured.value.tree.children[3].attrs.src).toBe(raster.src)
+  expect(captured.value.styles[captured.value.tree.children[2].style]['white-space']).toBe('nowrap')
+  const before=captured.value.tree.children[2].children[0]
+  expect(captured.value.styles[before.style]['background-image']).toContain('data:image/png;')
+  await r.send({type:'xtab-script:dispose'});vi.useRealTimers()
 })
 
 it('准备 Vue 与宿主读缓存并行；初始化复用在途依赖且依赖完成前不运行组件', async () => {

@@ -31,13 +31,38 @@
   if(view!=='card'||typeof MutationObserver!=='function'||typeof requestAnimationFrame!=='function')return;
   const root=document.getElementById('root');if(!root)return;
   let checkTimer,captureTimer,raf=0,painted=false,lastCapture=0,closed=false;
+  const captureStarted=Date.now();let startupCaptures=0;
   const styleKeys='display position box-sizing width height min-width min-height max-width max-height padding margin border border-radius background-color color opacity font-family font-size font-weight font-style line-height letter-spacing text-align text-decoration white-space word-break overflow text-overflow flex flex-direction flex-wrap flex-grow flex-shrink flex-basis align-items align-self align-content justify-content gap grid-template-columns grid-template-rows grid-column grid-row vertical-align top right bottom left transform transform-origin object-fit object-position box-shadow fill stroke stroke-width'.split(' ');
-  styleKeys.push('background-image','background-size','background-position','background-repeat','text-shadow','list-style-type','list-style-position');
+  styleKeys.push('background-image','background-size','background-position','background-repeat','text-shadow','list-style-type','list-style-position','overflow-x','overflow-y','word-spacing','font-variant','font-variant-numeric','isolation','z-index');
+  // 只复用已经解码的图片，SVG 图标通过 canvas 固化成位图；跨域污染则跳过，不补网络请求。
+  function rasterImage(image){
+   if(!image.complete||!image.naturalWidth)return '';
+   // 已内嵌的小位图原样复用，避免 JPEG/WebP 转 PNG 体积膨胀后反而丢图。
+   const original=image.currentSrc||image.src;if(typeof original==='string'&&original.length<=32000&&/^data:image\/(?:png|jpeg|webp|gif);base64,[a-zA-Z0-9+/=]+$/.test(original))return original;
+   try{const rect=image.getBoundingClientRect(),canvas=document.createElement('canvas'),scale=Math.min(512/Math.max(image.naturalWidth,image.naturalHeight),Math.max(rect.width*2/image.naturalWidth,rect.height*2/image.naturalHeight));canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);const value=canvas.toDataURL('image/png');return value.length<=32000?value:'';}catch{return '';}
+  }
+  // 加载占位不能成为下次首屏；显式忙碌标记同样阻止接管和采集。
+  function contentPending(){
+   if(requests.size||loads.size)return true;
+   if(root.matches?.('[aria-busy="true"],[data-xtab-loading]')||root.querySelector?.('[aria-busy="true"],[data-xtab-loading]'))return true;
+   const text=String(root.textContent||'').trim();
+   if(text.length<80&&/^(?:正在加载|加载中|loading\b|please wait\b)/i.test(text))return true;
+   return Array.from(root.querySelectorAll?.('img')||[]).some(img=>!img.complete);
+  }
   // 输入只保留占位文案和外观，不读取 value；远程图片不额外下载，宿主再次校验。
   function capture(){
-   captureTimer=undefined;if(closed||disposed)return;lastCapture=Date.now();
+   captureTimer=undefined;if(closed||disposed)return;
+   if(contentPending()||!hasVisibleContent()){if(checkTimer===undefined)checkTimer=setTimeout(check,200);return;}
+   lastCapture=Date.now();startupCaptures++;
    try{
     let nodes=0,chars=0;
+    const styles=[],styleIndex=new Map();
+    // 同一计算样式只传一次；日历网格不应因重复 CSS 耗尽序列化预算。
+    // CSSOM 小数被截短后重新布局会损失一个 1/64 px，恰好贴合文字的按钮因此换行。
+    const readStyle=computed=>{const style={};for(const key of styleKeys){let value=computed.getPropertyValue(key);if((key==='width'||key==='height')&&/^\d+(?:\.\d+)?px$/.test(value))value=Math.round(parseFloat(value)*64)/64+'px';if(value)style[key]=value;}return style;};
+    const intern=style=>{const key=JSON.stringify(style);if(!styleIndex.has(key)){chars+=key.length;if(chars>180000)throw Error('snapshot too large');styleIndex.set(key,styles.length);styles.push(style);}return styleIndex.get(key);};
+    // 将可见伪元素转成有限普通节点，恢复天气纹理等装饰；宿主仍会校验内嵌图片。
+    const pseudo=(node,name)=>{const computed=getComputedStyle(node,name),content=computed.content;if(!content||content==='none'||content==='normal'||computed.display==='none'||computed.visibility==='hidden')return null;let text='';if(content.startsWith('"')){try{text=JSON.parse(content);}catch{return null;}}else return null;if(++nodes>500)throw Error('snapshot too complex');chars+=text.length;return{tag:'span',style:intern(readStyle(computed)),children:text?[text]:[]};};
     const copy=(node,depth=0)=>{
      if(++nodes>500||depth>24)throw Error('snapshot too complex');
      if(node.nodeType===3){const text=node.textContent||'';chars+=text.length;if(chars>180000)throw Error('snapshot too large');return text;}
@@ -45,20 +70,26 @@
      let tag=node.localName;
      if(['script','style','link','textarea','select','option','iframe','video','audio','canvas'].includes(tag)||node.hasAttribute('contenteditable')||node.hasAttribute('data-xtab-private'))return null;
      const computed=getComputedStyle(node);if(computed.display==='none'||computed.visibility==='hidden')return null;
-     const style={};for(const key of styleKeys){const value=computed.getPropertyValue(key);if(value)style[key]=value;}
-     if(tag==='input')return{tag:'span',style:{...style,display:'flex','align-items':'center',color:getComputedStyle(node,'::placeholder').color||style.color},children:[node.type==='password'?'':String(node.getAttribute('placeholder')||'').slice(0,200)]};
+     const style=readStyle(computed);
+     // 按真实文字行数固化单行排版，避免 SVG 字体回退/尺寸精度导致月份等短文本被折行。
+     if(style['white-space']==='normal'&&node.childNodes?.length&&Array.from(node.childNodes).every(child=>child.nodeType===3)&&document.createRange){const range=document.createRange();range.selectNodeContents(node);if(range.getClientRects().length===1)style['white-space']='nowrap';}
+     if(tag==='input')return{tag:'span',style:intern({...style,display:'flex','align-items':'center',color:getComputedStyle(node,'::placeholder').color||style.color}),children:[node.type==='password'?'':String(node.getAttribute('placeholder')||'').slice(0,200)]};
      if(tag==='form')tag='div';
      if(node===root)Object.assign(style,{position:'relative',top:'0px',left:'0px',right:'auto',bottom:'auto',margin:'0px',transform:'none'});
      const attrs={};for(const attr of node.attributes||[])if(attr.name!=='style'&&attr.name!=='class'&&attr.name!=='id')attrs[attr.name]=attr.value;
+     if(tag==='img'){const raster=rasterImage(node);if(raster)attrs.src=raster;else delete attrs.src;}
      const children=Array.from(node.childNodes||[]).map(child=>copy(child,depth+1)).filter(child=>child!==null);
-     chars+=JSON.stringify({style,attrs}).length;if(chars>180000)throw Error('snapshot too large');
-     return{tag,style,attrs,children};
+     const before=pseudo(node,'::before'),after=pseudo(node,'::after');if(before)children.unshift(before);if(after)children.push(after);
+     chars+=JSON.stringify(attrs).length;if(chars>180000)throw Error('snapshot too large');
+     return{tag,style:intern(style),attrs,children};
     };
     const rect=root.getBoundingClientRect(),tree=copy(root);
-    send('snapshot',{width:rect.width,height:rect.height,theme:layout.theme,tree});
+    send('snapshot',{width:rect.width,height:rect.height,theme:layout.theme,tree,styles});
    }catch{/* 超限或无法序列化时保留真实沙箱，不影响组件。 */}
+   finally{lastCapture=Date.now();}
   }
-  function queueCapture(){if(!closed&&captureTimer===undefined)captureTimer=setTimeout(capture,Math.max(400,30000-(Date.now()-lastCapture)));}
+  // 启动十秒内最多三次采集，及时替换异步填充前的画面；之后仍按三十秒限频。
+  function queueCapture(){const interval=Date.now()-captureStarted<10000&&startupCaptures<3?1000:30000;if(!closed&&captureTimer===undefined)captureTimer=setTimeout(capture,Math.max(400,interval-(Date.now()-lastCapture)));}
   // 空挂载容器、隐藏内容和样式节点不等于已经绘制；限制遍历工作量。
   function hasVisibleContent(){
    let budget=500;
@@ -79,11 +110,11 @@
   }
   function check(){
    checkTimer=undefined;if(closed||disposed)return;
+   if(contentPending()){checkTimer=setTimeout(check,200);return;}
    if(painted){queueCapture();return;}
    if(!hasVisibleContent())return;
-   if(requests.size||loads.size||Array.from(root.querySelectorAll?.('img')||[]).some(img=>!img.complete)){checkTimer=setTimeout(check,80);return;}
    if(raf)return;
-   raf=requestAnimationFrame(()=>{raf=requestAnimationFrame(()=>{raf=0;if(closed||disposed||!hasVisibleContent())return;painted=true;const rect=root.getBoundingClientRect();send('painted',{width:rect.width,height:rect.height,theme:layout.theme});queueCapture();});});
+   raf=requestAnimationFrame(()=>{raf=requestAnimationFrame(()=>{raf=0;if(closed||disposed)return;if(contentPending()||!hasVisibleContent()){checkTimer=setTimeout(check,200);return;}painted=true;const rect=root.getBoundingClientRect();send('painted',{width:rect.width,height:rect.height,theme:layout.theme});queueCapture();});});
   }
   // 不持续推迟已有任务，时钟每秒变动也不会让快照永远无法落盘。
   const observer=new MutationObserver(()=>{if(!closed&&checkTimer===undefined)checkTimer=setTimeout(check,80);});

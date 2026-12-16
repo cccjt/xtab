@@ -149,6 +149,7 @@ function widget(
     preview: options.preview ?? true,
   })
   const context = vm.createContext({
+    Date,
     ...snapshotCache,
     acquireSnapshotLease: snapshotCache.snapshotLease,
     saveCardSnapshot: options.saveSnapshot || snapshotCache.saveCardSnapshot,
@@ -365,6 +366,47 @@ it('改变尺寸保留 iframe，重新绑定签名并接受新尺寸快照', asy
   w.receive('xtab-script:snapshot', { width: 300, height: 140, theme: 'light', tree: { tag: 'div', children: ['new'] } })
   expect(save.mock.calls[0]?.[2]).toBe(snapshotCache.snapshotSignature(w.props.data))
   w.unmount(); w.reply(); scope.stop()
+})
+
+it('启动异步填充后及时替换快照，最多三次且拒绝频繁消息', async () => {
+  vi.useFakeTimers({toFake:['setTimeout','clearTimeout','Date']})
+  const save=vi.fn(),w=widget({preview:false,saveSnapshot:save})
+  w.tree.attrs.ref.value={getBoundingClientRect:()=>({left:0,top:0,width:300,height:140})}
+  await w.frame.attrs.onLoad()
+  w.receive('xtab-script:painted',{width:300,height:140,theme:'light'})
+  const value={width:300,height:140,theme:'light',tree:{tag:'div',children:['data']}}
+  w.receive('xtab-script:snapshot',value)
+  w.receive('xtab-script:snapshot',value)
+  expect(save).toHaveBeenCalledTimes(1)
+  for(let i=0;i<2;i++){await vi.advanceTimersByTimeAsync(1100);w.receive('xtab-script:snapshot',value)}
+  expect(save).toHaveBeenCalledTimes(3)
+  await vi.advanceTimersByTimeAsync(1100);w.receive('xtab-script:snapshot',value)
+  expect(save).toHaveBeenCalledTimes(3)
+  w.unmount();w.reply();vi.useRealTimers()
+})
+
+it('限频拒绝最终画面后延迟补拍，销毁取消补拍且不保留大消息', async () => {
+  vi.useFakeTimers({toFake:['setTimeout','clearTimeout','Date']})
+  try {
+    const save=vi.fn(),w=widget({preview:false,saveSnapshot:save})
+    w.tree.attrs.ref.value={getBoundingClientRect:()=>({left:0,top:0,width:300,height:140})}
+    await w.frame.attrs.onLoad()
+    w.receive('xtab-script:painted',{width:300,height:140,theme:'light'})
+    const value={width:300,height:140,theme:'light',tree:{tag:'div',children:['data']}}
+    w.receive('xtab-script:snapshot',value)
+    await vi.advanceTimersByTimeAsync(800)
+    w.receive('xtab-script:snapshot',value)
+    expect(save).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(220)
+    expect(w.messages.filter(m=>m.type==='xtab-script:snapshotRefresh')).toHaveLength(1)
+    w.receive('xtab-script:snapshot',value)
+    expect(save).toHaveBeenCalledTimes(2)
+    w.receive('xtab-script:snapshot',value)
+    w.unmount();w.reply()
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(w.messages.filter(m=>m.type==='xtab-script:snapshotRefresh')).toHaveLength(1)
+    expect(vi.getTimerCount()).toBe(0)
+  } finally { vi.useRealTimers() }
 })
 
 it('百分比详情尺寸、拖拽和键盘调整保持响应式与实例，关闭或禁用后释放捕获', async () => {
