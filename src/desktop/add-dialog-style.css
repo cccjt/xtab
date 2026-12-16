@@ -798,10 +798,16 @@
   min-width: 0;
   margin-right: auto;
   font-size: 11.5px;
+  line-height: 20px;
   color: #69798d;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.xtab-store-author-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .dark .xtab-store-author {
   color: #9aabc2;
@@ -870,8 +876,9 @@
   background: #3d2f18;
   color: #f0c177;
 }
-/* 官方开源内置组件标记。 */
-.xtab-official-open {
+/* 开源标记与标题共用明确行高，避免文字基线偏移。 */
+.xtab-official-open,
+.xtab-open-source {
   display: inline-flex;
   align-items: center;
   flex: none;
@@ -884,7 +891,8 @@
   line-height: 16px;
   white-space: nowrap;
 }
-.dark .xtab-official-open {
+.dark .xtab-official-open,
+.dark .xtab-open-source {
   background: #17304b;
   color: #8cc3ff;
 }
@@ -1036,6 +1044,38 @@
   padding: 0 12px;
   border-radius: 8px;
   font-size: 11px;
+}
+/* 卡片操作统一为方形图标按钮，与作者信息垂直居中。 */
+.xtab-store-foot > .xtab-card-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 30px;
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  padding: 0;
+  line-height: 1;
+}
+.xtab-card-action > svg {
+  display: block;
+  flex: none;
+}
+.xtab-card-action:focus-visible {
+  outline: 2px solid #1476d4;
+  outline-offset: 2px;
+}
+/* 隐藏视觉文案，保留辅助技术与现有操作语义。 */
+.xtab-action-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 .xtab-owner-state {
   display: flex;

@@ -310,6 +310,7 @@ it('商城仍显示实际上架的外置组件，不混入旧目录卡片', asyn
   expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(3)
   expect(view.nodes().some((el) => el.props.class === 'xtab-store-title' && el.text === '外置天气')).toBe(true)
   expect(view.nodes().some((el) => el.props.class === 'xtab-store-title' && el.text === '天气')).toBe(false)
+  expect(flattenNodes(storeCard(view, '外置天气')).some((el) => el.props.class === 'xtab-open-source' && el.text === '开源')).toBe(true)
   expect(view.nodes().some((el) => el.tag === 'iframe' && el.props.src === '/sandbox/widget.html')).toBe(true)
   view.button('添加到桌面')
   expect(view.errors).toEqual([])
@@ -347,7 +348,7 @@ it('列表未返回源码时，天气与日历直接下载运行包并启动预�
   expect(view.errors).toEqual([])
 })
 
-it('云端官方开源组件显示官方开源标记并允许下载', async () => {
+it('云端官方开源组件列表仅显示开源标记并允许下载', async () => {
   const initial = desktop()
   initial.navConfig[0].children = []
   const view = await mount(initial, undefined, [], {
@@ -373,7 +374,8 @@ it('云端官方开源组件显示官方开源标记并允许下载', async () =
   })
   await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-store-state')).toBe(false))
   const card = storeCard(view, '天气')
-  expect(flattenNodes(card).some((el) => el.props.class === 'xtab-official-open')).toBe(true)
+  expect(flattenNodes(card).some((el) => el.props.class === 'xtab-open-source' && el.text === '开源')).toBe(true)
+  expect(nodeText(card)).not.toContain('官方')
   card.props.onClick()
   await nextTick()
   expect(view.nodes().some((el) => el.props.class === 'xtab-official-open' && el.text === '官方开源')).toBe(true)
@@ -427,6 +429,9 @@ it('时钟「添加到桌面」每点一次新增一个实例，按钮始终保�
     const add = flattenNodes(storeCard(view, '时钟')).find(
       (el) => el.tag === 'button' && el.text + el.children.map((child) => child.text).join('') === '添加到桌面',
     )!
+    expect(add.props['aria-label']).toBe('添加到桌面')
+    expect(add.props.title).toBe('添加到桌面')
+    expect(add.children.some((child) => child.tag === 'svg')).toBe(true)
     add.props.onClick({ stopPropagation() {} })
   }
   clickAdd()
