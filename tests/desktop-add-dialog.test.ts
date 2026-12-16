@@ -342,7 +342,7 @@ it('商城仍显示实际上架的外置组件，不混入旧目录卡片', asyn
   expect(flattenNodes(storeCard(view, '外置天气')).some((el) => el.props.class === 'xtab-card-open-source' && el.text === '开源')).toBe(
     true,
   )
-  expect(view.nodes().some((el) => el.tag === 'iframe' && el.props.src === '/sandbox/widget.html')).toBe(true)
+  expect(view.nodes().some((el) => el.tag === 'iframe' && /^\/sandbox\/widget\.html(?:\?v=[^&]+)?$/.test(el.props.src))).toBe(true)
   view.button('添加到桌面')
   expect(view.errors).toEqual([])
 })

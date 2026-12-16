@@ -275,7 +275,8 @@ function render() {
   const body = element('div', 'xtab-page-body')
   frame = document.createElement('iframe')
   frame.className = 'xtab-page-frame'
-  frame.src = '/sandbox/widget.html'
+  // 附带构建版本号绕过旧静态缓存，避免部署后仍加载缓存的沙箱页面与脚本。
+  frame.src = '/sandbox/widget.html?v=' + encodeURIComponent(__XTAB_BUILD__)
   frame.setAttribute('sandbox', 'allow-scripts')
   frame.referrerPolicy = 'no-referrer'
   // allow-scripts 沙箱保持不透明来源，设备权限默认关闭，避免重复声明 none 产生浏览器告警。
