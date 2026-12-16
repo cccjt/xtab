@@ -4,6 +4,7 @@ import { readStore, withStoreLock, writeStore } from './storage'
 import { deletePluginPackage, hasPluginPackage } from '../native/plugin-package-store.js'
 import { isOfficialCloudPluginId } from './desktop/official-cloud-plugin-ids'
 import { readCloudPluginDetail } from './plugin-detail'
+import { parseIntroduction, serializeIntroduction } from './plugin-introduction'
 
 /** 插件商城记录：市场与详情共用一套白名单字段，源码只在详情/我的插件里返回。 */
 export interface PluginView {
@@ -12,6 +13,7 @@ export interface PluginView {
   id: string
   name: string
   description: string
+  introduction?: string
   category: string
   author: string
   version: string
@@ -45,6 +47,7 @@ interface PluginInput {
   id?: string
   name: string
   description: string
+  introduction?: string
   category: string
   size: string
   source: string
@@ -100,6 +103,7 @@ function normalize(value: unknown): PluginView {
     id,
     name: text(row.name, 60, true),
     description: text(row.description, 500),
+    ...(row.introduction == null ? {} : { introduction: serializeIntroduction(parseIntroduction(row.introduction)) }),
     category: text(row.category, 20) || '工具',
     author: text(row.author, 40) || '匿名作者',
     version,
@@ -151,6 +155,7 @@ function input(value: Record<string, unknown>): PluginInput {
     ...(id === undefined ? {} : { id }),
     name,
     description,
+    ...(value.introduction == null ? {} : { introduction: serializeIntroduction(parseIntroduction(value.introduction)) }),
     category,
     size,
     source: sourceText,
@@ -229,6 +234,7 @@ async function saveLocal(params: PluginInput, author: string): Promise<PluginVie
       ...base,
       name: params.name,
       description: params.description,
+      ...(params.introduction === undefined ? {} : { introduction: params.introduction }),
       category: params.category,
       size: params.size,
       source: params.source,
@@ -352,6 +358,7 @@ export async function pluginService(message: { params?: Record<string, unknown> 
           ...(body.id && !local ? { id: body.id } : {}),
           name: body.name,
           description: body.description,
+          ...(body.introduction === undefined ? {} : { introduction: body.introduction }),
           category: body.category,
           size: body.size,
           source: body.source,

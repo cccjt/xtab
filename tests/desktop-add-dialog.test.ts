@@ -5,6 +5,7 @@ import DesktopAddDialog from '../src/desktop/DesktopAddDialog.vue'
 import { createOfficialWidgetEntry } from '../src/desktop/official-widgets'
 import { OFFICIAL_CLOUD_PLUGIN_IDS } from '../src/desktop/official-cloud-plugin-ids'
 import type { Desktop } from '../src/native-model'
+import * as draftStore from '../src/script-draft-store'
 
 // 只隔离本机调试传输与编辑器滚动条；组件 setup、响应式状态和保存逻辑均真实执行。
 vi.mock('../src/desktop/add-dialog-debug.js', () => ({
@@ -980,4 +981,266 @@ it('编辑脚本时提供资源弹窗入口，资源列表只描述本机缓存'
   expect(view.nodes().some((el) => el.props.class === 'xtab-resource-dialog')).toBe(true)
   expect(view.nodes().some((el) => el.text === '暂无资源，点击「上传资源」选择文件')).toBe(true)
   expect(view.errors).toEqual([])
+})
+
+it('详情将状态和资料放入首卡、作者置底，作者说明本机保存后随审核发送', async () => {
+  const initial = desktop()
+  const entry = structuredClone((initial.navConfig[0].children as Record<string, any>[])[1]) as Record<string, any>
+  const view = await mount(initial, undefined, [], undefined, entry)
+  await nextTick()
+  const hero = view.nodes().find((node) => node.props.class === 'xtab-detail-hero')!
+  const introduction = flattenNodes(hero).find((node) => node.props.class === 'xtab-introduction-content')!
+  expect(introduction).toBeTruthy()
+  expect(flattenNodes(hero).some((node) => node.tag === 'h3' && nodeText(node) === '介绍')).toBe(false)
+  expect(hero.children[0]!.children.some((node) => node.tag === 'p')).toBe(false)
+  expect(nodeText(hero)).toContain('版本')
+  const heading = flattenNodes(hero).find((node) => node.tag === 'h2')!
+  expect(nodeText(heading)).toContain('未发布')
+  const footer = view.nodes().find((node) => node.tag === 'footer')!
+  expect(nodeText(footer)).not.toContain('独立沙箱')
+  expect(flattenNodes(footer).some((node) => node.props.class === 'xtab-detail-meta')).toBe(true)
+  view.button('编辑说明').props.onClick()
+  await nextTick()
+  const input = view.nodes().find((node) => node.props['aria-label'] === '说明文字')!
+  input.props.onInput({
+    target: {
+      childNodes: [
+        { nodeType: 1, tagName: 'STRONG', style: {}, childNodes: [{ nodeType: 3, textContent: '第一段说明' }] },
+        { nodeType: 3, textContent: '\n第二行文字' },
+      ],
+    },
+  })
+  view.button('保存说明').props.onClick()
+  await vi.waitFor(() => expect(view.nodes().some((node) => node.tag === 'p' && nodeText(node) === '第一段说明\n第二行文字')).toBe(true))
+  expect(view.service.mock.calls.some(([, params]) => params.action === 'publish' || params.action === 'save')).toBe(false)
+  view.service.mockImplementation(async (_name, params) =>
+    params.action === 'publish'
+      ? ({ plugin: { ...params, id: 'p-cloud', version: '1.0.0', status: 2 } } as any)
+      : { list: [], plugins: [] },
+  )
+  view.button('提交审核').props.onClick()
+  await vi.waitFor(() => expect(view.service.mock.calls.some(([, params]) => params.action === 'publish')).toBe(true))
+  const request = view.service.mock.calls.find(([, params]) => params.action === 'publish')![1]
+  expect(JSON.parse(request.introduction as string)).toEqual([
+    { type: 'text', text: '第一段说明\n第二行文字', runs: [{ text: '第一段说明', bold: true }, { text: '\n第二行文字' }] },
+  ])
+  expect(request.id).toBeUndefined()
+  expect(view.errors).toEqual([])
+})
+
+it('他人开源组件可以看图文但不能编辑说明', async () => {
+  const initial = desktop()
+  const entry = structuredClone((initial.navConfig[0].children as Record<string, any>[])[1]) as Record<string, any>
+  entry.config.pluginId = 'other-author'
+  entry.config.scriptShared = true
+  const view = await mount(initial, undefined, [], undefined, entry)
+  await nextTick()
+  expect(view.nodes().some((node) => node.tag === 'button' && nodeText(node) === '编辑说明')).toBe(false)
+  expect(view.errors).toEqual([])
+})
+
+it('说明保存保留同一组件较新的源码草稿，直接审核也保存正在编辑的说明', async () => {
+  const initial = desktop()
+  const entry = structuredClone((initial.navConfig[0].children as Record<string, any>[])[1])
+  const previous = {
+    id: 'script:script',
+    name: '原名称',
+    description: '保留私有数据',
+    source: source + '\n// 最新本机代码',
+    category: '开发',
+    size: '2x2',
+    version: '1.2.0',
+    openSource: true,
+    pluginId: '',
+    createdAt: 1,
+    updatedAt: 2,
+    introduction: JSON.stringify([{ type: 'text', text: '本机说明' }]),
+  }
+  vi.spyOn(draftStore, 'readScriptDraft').mockImplementation(async (id) => (id === previous.id ? previous : null))
+  const save = vi.spyOn(draftStore, 'saveScriptDraft').mockImplementation(async (draft) => Object.assign(previous, draft, { updatedAt: 3 }))
+  const view = await mount(initial, undefined, [], undefined, entry)
+  await vi.waitFor(() => expect(view.nodes().some((node) => node.tag === 'p' && node.text === '本机说明')).toBe(true))
+  view.service.mockImplementation(async (_name, params) =>
+    params.action === 'publish' ? ({ plugin: { ...params, id: 'p-cloud', status: 2 } } as any) : { list: [], plugins: [] },
+  )
+  view.button('编辑说明').props.onClick()
+  await nextTick()
+  view
+    .nodes()
+    .find((node) => node.props['aria-label'] === '说明文字')!
+    .props.onInput({ target: { childNodes: [{ nodeType: 3, textContent: '未手动保存的新说明' }] } })
+  view.button('提交审核').props.onClick()
+  await vi.waitFor(() => expect(view.service.mock.calls.some(([, params]) => params.action === 'publish')).toBe(true))
+  expect(save.mock.calls[0]![0]).toMatchObject({ source: previous.source, version: '1.2.0', category: '开发' })
+  const request = view.service.mock.calls.find(([, params]) => params.action === 'publish')![1]
+  expect(request.source).toContain('// 最新本机代码')
+  expect(JSON.parse(request.introduction as string)).toEqual([{ type: 'text', text: '未手动保存的新说明' }])
+  expect(request.id).toBeUndefined()
+  expect(view.errors).toEqual([])
+})
+
+it('未编辑说明的纯本机桌面详情直接审核不发送虚拟组件 ID', async () => {
+  const initial = desktop()
+  const entry = structuredClone((initial.navConfig[0].children as Record<string, any>[])[1])
+  const view = await mount(initial, undefined, [], undefined, entry)
+  view.service.mockImplementation(async (_name, params) =>
+    params.action === 'publish' ? ({ plugin: { ...params, id: 'p-cloud', status: 2 } } as any) : { list: [], plugins: [] },
+  )
+  view.button('提交审核').props.onClick()
+  await vi.waitFor(() => expect(view.service.mock.calls.some(([, params]) => params.action === 'publish')).toBe(true))
+  expect(view.service.mock.calls.find(([, params]) => params.action === 'publish')![1].id).toBeUndefined()
+  expect(view.errors).toEqual([])
+})
+
+it('刷新后直接编辑桌面组件时审核恢复未加载列表中的本机说明', async () => {
+  const initial = desktop()
+  const entry = structuredClone((initial.navConfig[0].children as Record<string, any>[])[1])
+  const introduction = JSON.stringify([{ type: 'text', text: '重开后保留的说明' }])
+  vi.spyOn(draftStore, 'readScriptDraft').mockResolvedValue({
+    id: 'script:script',
+    name: entry.name,
+    description: '保留私有数据',
+    source,
+    category: '工具',
+    size: '2x2',
+    version: '1.0.0',
+    openSource: true,
+    pluginId: '',
+    createdAt: 1,
+    updatedAt: 2,
+    introduction,
+  })
+  const view = await mount(initial, entry)
+  view.service.mockImplementation(async (_name, params) =>
+    params.action === 'publish' ? ({ plugin: { ...params, id: 'p-cloud', status: 2 } } as any) : { list: [], plugins: [] },
+  )
+  view.button('提交审核').props.onClick()
+  await vi.waitFor(() => expect(view.service.mock.calls.some(([, params]) => params.action === 'publish')).toBe(true))
+  expect(view.service.mock.calls.find(([, params]) => params.action === 'publish')![1].introduction).toBe(introduction)
+  expect(view.errors).toEqual([])
+})
+
+it('已安装云端作品按 pluginId 保存说明并保留较新的本机源码，实例 scriptUid 不参与归属', async () => {
+  const initial = desktop()
+  const entry = structuredClone((initial.navConfig[0].children as Record<string, any>[])[1])
+  entry.config.pluginId = 'cloud-p'
+  entry.config.scriptUid = 'instance-u'
+  const previous = {
+    id: 'cloud-p',
+    name: entry.name,
+    description: '保留私有数据',
+    source: source + '\n// 本机新版',
+    category: '工具',
+    size: '2x2',
+    version: '1.1.0',
+    openSource: true,
+    pluginId: 'cloud-p',
+    createdAt: 1,
+    updatedAt: 2,
+    introduction: JSON.stringify([{ type: 'text', text: '本机新说明' }]),
+  }
+  vi.spyOn(draftStore, 'readScriptDraft').mockImplementation(async (id) => (id === 'cloud-p' ? previous : null))
+  const save = vi.spyOn(draftStore, 'saveScriptDraft').mockImplementation(async (draft) => Object.assign(previous, draft, { updatedAt: 3 }))
+  const view = await mount(initial, undefined, [{ ...previous, introduction: '[]' }], undefined, entry)
+  await vi.waitFor(() => expect(view.nodes().some((node) => node.tag === 'p' && node.text === '本机新说明')).toBe(true))
+  view.button('编辑说明').props.onClick()
+  await nextTick()
+  view
+    .nodes()
+    .find((node) => node.props['aria-label'] === '说明文字')!
+    .props.onInput({ target: { childNodes: [{ nodeType: 3, textContent: '再改说明' }] } })
+  view.button('保存说明').props.onClick()
+  await vi.waitFor(() => expect(save).toHaveBeenCalled())
+  expect(save.mock.calls[0]![0]).toMatchObject({
+    id: 'cloud-p',
+    pluginId: 'cloud-p',
+    source: previous.source,
+    introduction: JSON.stringify([{ type: 'text', text: '再改说明' }]),
+  })
+  expect(view.errors).toEqual([])
+})
+
+it('编辑器已读取旧云端说明时提交仍以本机图文草稿为准', async () => {
+  const initial = desktop()
+  const cloud = {
+    id: 'cloud-p',
+    name: '云端作品',
+    description: '保留私有数据',
+    source,
+    category: '工具',
+    size: '2x2',
+    version: '1.0.0',
+    openSource: true,
+    status: 1,
+    published: true,
+    introduction: '[]',
+  }
+  const introduction = JSON.stringify([{ type: 'text', text: '尚未提交的新说明' }])
+  vi.spyOn(draftStore, 'readScriptDraft').mockResolvedValue({ ...cloud, introduction, pluginId: 'cloud-p', createdAt: 1, updatedAt: 2 })
+  const view = await mount(initial, undefined, [cloud])
+  await vi.waitFor(() => expect(view.nodes().some((node) => node.text === '云端作品')).toBe(true))
+  flattenNodes(storeCard(view, '云端作品'))
+    .find((node) => node.tag === 'button' && nodeText(node) === '编辑')!
+    .props.onClick({ stopPropagation() {} })
+  await nextTick()
+  view.service.mockImplementation(async (_name, params) =>
+    params.action === 'publish' ? ({ plugin: { ...params, id: 'cloud-p', status: 2 } } as any) : { list: [cloud], plugins: [] },
+  )
+  view.button('提交新版审核').props.onClick()
+  await vi.waitFor(() => expect(view.service.mock.calls.some(([, params]) => params.action === 'publish')).toBe(true))
+  expect(view.service.mock.calls.find(([, params]) => params.action === 'publish')![1].introduction).toBe(introduction)
+  expect(view.errors).toEqual([])
+})
+
+it('说明包上传失败后重开草稿，重试沿用云端 ID 和原本机资源键', async () => {
+  const initial = desktop()
+  const entry = structuredClone((initial.navConfig[0].children as Record<string, any>[])[1])
+  let draft: any = {
+    id: 'script:script',
+    pluginId: '',
+    name: '原名称',
+    description: '保留私有数据',
+    source,
+    category: '工具',
+    size: '2x2',
+    version: '1.0.0',
+    openSource: true,
+    introduction: '[{"type":"text","text":"待上传的说明"}]',
+    createdAt: 1,
+    updatedAt: 1,
+  }
+  vi.spyOn(draftStore, 'readScriptDraft').mockImplementation(async (id) => (id === draft.id ? draft : null))
+  vi.spyOn(draftStore, 'listScriptDrafts').mockImplementation(async () => [draft])
+  vi.spyOn(draftStore, 'saveScriptDraft').mockImplementation(async (value) => (draft = { ...value, createdAt: 1, updatedAt: 2 }))
+  const first = await mount(initial, undefined, [], undefined, entry)
+  first.service.mockImplementation(async (name, params) => {
+    if (name === 'pluginPackage' && params.action === 'upload') throw Error('测试上传失败')
+    return params.action === 'publish'
+      ? ({ plugin: { ...params, id: 'cloud-retry', version: '1.0.1', status: 2, hasPackage: false } } as any)
+      : { list: [], plugins: [] }
+  })
+  first.button('提交审核').props.onClick()
+  await vi.waitFor(() => expect(first.nodes().some((node) => nodeText(node).includes('组件包上传失败：测试上传失败'))).toBe(true))
+  expect(draft).toMatchObject({ id: 'script:script', pluginId: 'cloud-retry', introduction: '[{"type":"text","text":"待上传的说明"}]' })
+  first.unmount()
+  const second = await mount(initial)
+  await vi.waitFor(() =>
+    expect(second.nodes().some((node) => node.props.class === 'xtab-store-title' && node.text === '原名称')).toBe(true),
+  )
+  flattenNodes(storeCard(second, '原名称'))
+    .find((node) => node.tag === 'button' && nodeText(node) === '编辑')!
+    .props.onClick({ stopPropagation() {} })
+  await nextTick()
+  second.service.mockImplementation(async (_name, params) =>
+    params.action === 'publish'
+      ? ({ plugin: { ...params, id: 'cloud-retry', version: '1.0.2', status: 2, hasPackage: false } } as any)
+      : { list: [], plugins: [] },
+  )
+  second
+    .nodes()
+    .find((node) => node.tag === 'button' && nodeText(node).startsWith('提交') && nodeText(node).endsWith('审核'))!
+    .props.onClick()
+  await vi.waitFor(() => expect(second.service.mock.calls.some(([, params]) => params.action === 'upload')).toBe(true))
+  expect(second.service.mock.calls.find(([, params]) => params.action === 'publish')![1].id).toBe('cloud-retry')
+  expect(second.errors).toEqual([])
 })

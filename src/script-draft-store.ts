@@ -9,6 +9,11 @@ export interface ScriptDraft {
   id: string
   name: string
   description: string
+  /** 独立于简介的图文说明，提交审核时一并上传。 */
+  introduction?: string
+  /** 原云端包元数据，离线草稿重开后仍能补齐旧资源。 */
+  hasPackage?: boolean
+  packageSha256?: string
   category: string
   /** 桌面协议的行x列，例如 1x2。 */
   size: string
@@ -59,6 +64,7 @@ export async function saveScriptDraft(input: Omit<ScriptDraft, 'createdAt' | 'up
   const previous = db ? await readScriptDraft(input.id) : null
   const record: ScriptDraft = {
     ...input,
+    ...(input.introduction === undefined && previous?.introduction !== undefined ? { introduction: previous.introduction } : {}),
     createdAt: previous?.createdAt || Date.now(),
     updatedAt: Date.now(),
   }
