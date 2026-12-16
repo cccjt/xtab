@@ -239,6 +239,7 @@ it('发现云端发布新版本后下载运行包并按包内真实版本刷新�
     ID,
     expect.any(ArrayBuffer),
     expect.objectContaining({ version: '2.0.0', entry: 'main.js' }),
+    expect.objectContaining({ source: '// new source', files: expect.any(Map) }),
   )
 })
 

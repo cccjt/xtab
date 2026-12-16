@@ -66,5 +66,6 @@ it('读取运行源码、并行内联资源和再次挂载共享同一次 ZIP �
   expect((await resolvePluginSource('startup', 'const icon="assets/icon.png"')).code).toContain(btoa('saved-icon'))
   await deletePluginPackage('startup')
   await readCachedPluginRuntime('startup')
-  expect(savedRead).toHaveBeenCalledTimes(2)
+  // 已保存解压结果，即使清掉页内缓存仍无需读取 ZIP 字节。
+  expect(savedRead).not.toHaveBeenCalled()
 })

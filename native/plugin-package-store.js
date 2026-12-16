@@ -1,5 +1,5 @@
 /**
- * 插件包本机缓存：整包 zip 存 IndexedDB，运行前按需解析并内联资源。
+ * 插件包本机缓存：ZIP 和解压文件原子存入 IndexedDB，刷新后直接读取文件并内联资源。
  *
  * 桌面实例只保存源码与插件标识；zip 与源码分开缓存，换设备后重新安装/运行会重新下载，
  * 已下载过的组件断网仍能读取全部资源。
@@ -8,6 +8,7 @@ import { inlinePluginAssets, parsePluginPackage, bytesToDataUrl, bytesToBase64 }
 
 const DB_NAME = 'xtab-plugin-packages-v1'
 const STORE_NAME = 'packages'
+const UNPACKED_FORMAT = 1
 const memory = new Map()
 let dbPromise = null
 // 编辑器保存的本机资源属于源码的一部分，运行前优先于云端包解析。
@@ -82,12 +83,16 @@ export function packageKeyOf(config) {
   return typeof value === 'string' ? value.trim() : ''
 }
 
-/** 保存或覆盖整包缓存；version 用于判断是否需要重新下载。 */
-export async function savePluginPackage(key, buffer, meta = {}) {
+/** 保存或覆盖整包与解压文件；validated 仅由已完成解析校验的宿主下载路径传入。 */
+export async function savePluginPackage(key, buffer, meta = {}, validated) {
   if (!key) throw Error('插件标识无效')
   if (!(buffer instanceof ArrayBuffer) || !buffer.byteLength) throw Error('插件包为空')
+  const parsed = validated || await parsePluginPackage(buffer)
   const record = {
     key,
+    // 每次保存均有独立代次，避免跨页面旧解析结果覆盖新包（包括同版本重装）。
+    cacheId: crypto.randomUUID(),
+    unpacked: { format: UNPACKED_FORMAT, data: parsed },
     blob: new Blob([buffer], { type: 'application/zip' }),
     size: buffer.byteLength,
     digest: typeof meta.digest === 'string' ? meta.digest : '',
@@ -131,16 +136,70 @@ export async function deletePluginPackage(key) {
   memory.delete(key)
 }
 
+/** 新包用唯一代次；旧记录以原元数据比较，只允许给仍在库中的同一包补写。 */
+function cacheIdentity(record) {
+  return record?.cacheId || JSON.stringify([record?.digest, record?.savedAt, record?.size, record?.version])
+}
+
+/** 只接收本模块生成的已校验格式；结构损坏或格式升级时回退 ZIP 重建。 */
+function unpackedPackage(record) {
+  const cached = record?.unpacked
+  const data = cached?.data
+  if (cached?.format !== UNPACKED_FORMAT || !data || !(data.files instanceof Map) ||
+      typeof data.source !== 'string' || typeof data.entry !== 'string' || !data.files.has(data.entry) ||
+      !data.manifest || typeof data.manifest !== 'object' || !Array.isArray(data.assets) ||
+      !Number.isFinite(data.total) || data.total < 0 || data.total > 20 * 1024 * 1024) return null
+  // 检查文件与清单的一致性，避免格式正确但资源缺失时一直使用损坏副本。
+  let total = 0
+  const assets = new Map()
+  for (const [path, bytes] of data.files) {
+    if (typeof path !== 'string' || !(bytes instanceof Uint8Array) || bytes.byteLength > 5 * 1024 * 1024) return null
+    total += bytes.byteLength
+    if (path !== 'manifest.json' && path !== data.entry) assets.set(path, bytes.byteLength)
+  }
+  if (total !== data.total || assets.size !== data.assets.length) return null
+  for (const asset of data.assets) {
+    if (!asset || !assets.has(asset.path) || assets.get(asset.path) !== asset.size || typeof asset.type !== 'string') return null
+    assets.delete(asset.path)
+  }
+  if (new TextDecoder('utf-8').decode(data.files.get(data.entry)) !== data.source) return null
+  return data
+}
+
+/** 旧缓存解压后补齐文件；读写同一事务内核对代次，不覆盖更新或复活已卸载组件。 */
+async function persistUnpacked(key, record, parsed) {
+  const db = await openDb()
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite')
+    tx.oncomplete = () => resolve()
+    tx.onerror = () => reject(tx.error)
+    tx.onabort = () => reject(tx.error)
+    const store = tx.objectStore(STORE_NAME)
+    const request = store.get(key)
+    request.onerror = () => reject(request.error)
+    request.onsuccess = () => {
+      const current = request.result
+      if (!current || cacheIdentity(current) !== cacheIdentity(record) || unpackedPackage(current)) { resolve(); return }
+      try { store.put({ ...current, unpacked: { format: UNPACKED_FORMAT, data: parsed } }) }
+      catch (error) { reject(error) }
+    }
+  })
+}
+
 /** 源码读取和资源内联共享解析任务；每个组件只保留当前包，覆盖/删除后失效。 */
 export async function parseCachedPluginPackage(key, record) {
   if (!record?.blob) return null
-  const identity = record.digest || record.savedAt
+  const identity = cacheIdentity(record)
   const current = memory.get(key)
   if (current?.identity === identity) return current.task
-  const task = record.blob
-    .arrayBuffer()
-    .then((buffer) => parsePluginPackage(buffer))
-    .catch(() => null)
+  const task = (async () => {
+    const cached = unpackedPackage(record)
+    if (cached) return cached
+    const parsed = await parsePluginPackage(await record.blob.arrayBuffer())
+    // 磁盘空间不足时本次仍可使用已解压内容，下次打开再尝试补齐。
+    await persistUnpacked(key, record, parsed).catch(() => {})
+    return parsed
+  })().catch(() => null)
   const entry = { identity, task }
   memory.set(key, entry)
   const parsed = await task

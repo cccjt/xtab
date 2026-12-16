@@ -1,0 +1,170 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { buildPluginPackageZip } from '../src/desktop/plugin-package-export'
+
+vi.mock('../native/plugin-package.js', async (original) => {
+  const actual = await original<typeof import('../native/plugin-package.js')>()
+  return { ...actual, parsePluginPackage: vi.fn(actual.parsePluginPackage) }
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+/** 模拟持久对象仓库；每次读取结构化克隆，重置模块相当于重新打开页面。 */
+function database() {
+  const records = new Map<string, any>()
+  let failWrite = false
+  vi.stubGlobal('indexedDB', {
+    open: () => {
+      const request: any = {
+        result: {
+          transaction: () => {
+            const tx: any = {
+              error: Error('磁盘写入失败'),
+              objectStore: () => ({
+                get: (key: string) => {
+                  const read: any = {}
+                  queueMicrotask(() => {
+                    read.result = structuredClone(records.get(key))
+                    read.onsuccess?.()
+                    setImmediate(() => {
+                      if (!tx.failed) tx.oncomplete?.()
+                    })
+                  })
+                  return read
+                },
+                put: (value: any) => {
+                  if (failWrite) {
+                    tx.failed = true
+                    queueMicrotask(() => tx.onerror?.())
+                    return
+                  }
+                  records.set(value.key, structuredClone(value))
+                  queueMicrotask(() => tx.oncomplete?.())
+                },
+                delete: (key: string) => {
+                  records.delete(key)
+                  queueMicrotask(() => tx.oncomplete?.())
+                },
+              }),
+            }
+            return tx
+          },
+        },
+      }
+      queueMicrotask(() => request.onsuccess?.())
+      return request
+    },
+  })
+  return {
+    records,
+    failWrites: () => {
+      failWrite = true
+    },
+  }
+}
+/** 构造具有可辨识源码和图片的运行包。 */
+function zip(value: string) {
+  return buildPluginPackageZip([
+    { path: 'main.js', content: `const version="${value}"; const icon="assets/icon.png"` },
+    { path: 'assets/icon.png', content: value },
+  ])
+}
+async function page() {
+  vi.resetModules()
+  const parser = await import('../native/plugin-package.js')
+  vi.mocked(parser.parsePluginPackage).mockClear()
+  return { store: await import('../native/plugin-package-store.js'), parser }
+}
+
+it('保存后重新打开页面直接读解压文件，源码和资源均不再解压', async () => {
+  database()
+  const first = await page()
+  await first.store.savePluginPackage('p', zip('one'))
+  const second = await page()
+  const record = await second.store.readPluginPackageRecord('p')
+  expect((await second.store.parseCachedPluginPackage('p', record))?.source).toContain('one')
+  expect(await second.store.readPluginFile('p', 'assets/icon.png', 'text')).toBe('one')
+  expect((await second.store.resolvePluginSource('p', 'const icon="assets/icon.png"')).code).toContain(btoa('one'))
+  expect(second.parser.parsePluginPackage).not.toHaveBeenCalled()
+})
+
+it('旧 ZIP 首次读取补齐持久缓存，刷新后不重复解压，损坏格式能从 ZIP 恢复', async () => {
+  const db = database()
+  db.records.set('p', { key: 'p', blob: new Blob([zip('old')]), digest: 'old', savedAt: 1 })
+  const first = await page()
+  expect(await first.store.readPluginFile('p', 'assets/icon.png', 'text')).toBe('old')
+  expect(first.parser.parsePluginPackage).toHaveBeenCalledTimes(1)
+  const second = await page()
+  expect(await second.store.readPluginFile('p', 'assets/icon.png', 'text')).toBe('old')
+  expect(second.parser.parsePluginPackage).not.toHaveBeenCalled()
+  db.records.get('p').unpacked = { format: -1 }
+  const third = await page()
+  expect(await third.store.readPluginFile('p', 'assets/icon.png', 'text')).toBe('old')
+  expect(third.parser.parsePluginPackage).toHaveBeenCalledTimes(1)
+})
+
+it('补写旧缓存期间换包或删除，不覆盖新版也不复活删除记录', async () => {
+  const db = database()
+  const { store } = await page()
+  for (const action of ['replace', 'delete']) {
+    const old = { key: 'p', blob: new Blob([zip('old')]), digest: 'old', savedAt: 1 }
+    db.records.set('p', old)
+    let finish!: (buffer: ArrayBuffer) => void
+    vi.spyOn(old.blob, 'arrayBuffer').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    const pending = store.parseCachedPluginPackage('p', old as any)
+    if (action === 'replace') await store.savePluginPackage('p', zip('new'))
+    else await store.deletePluginPackage('p')
+    finish(zip('old'))
+    await pending
+    if (action === 'replace') expect(await store.readPluginFile('p', 'assets/icon.png', 'text')).toBe('new')
+    else expect(await store.readPluginPackageRecord('p')).toBeNull()
+  }
+})
+
+it('旧缓存补写失败仍可运行，保存非法包不会覆盖已有内容', async () => {
+  const db = database()
+  db.records.set('p', { key: 'p', blob: new Blob([zip('old')]), digest: 'old', savedAt: 1 })
+  const { store } = await page()
+  db.failWrites()
+  expect(await store.readPluginFile('p', 'assets/icon.png', 'text')).toBe('old')
+  await expect(store.savePluginPackage('p', new Uint8Array([1, 2]).buffer)).rejects.toThrow()
+  await expect(store.savePluginPackage('p', zip('new'))).rejects.toThrow('磁盘写入失败')
+  const reopened = await page()
+  expect(await reopened.store.readPluginFile('p', 'assets/icon.png', 'text')).toBe('old')
+  expect(await store.readPluginFile('p', 'assets/icon.png', 'text')).toBe('old')
+})
+
+it('下载路径复用已校验结果，保存不重复解压；跨页面同版本重装仍读取新文件', async () => {
+  database()
+  const first = await page()
+  const buffer = zip('one')
+  const parsed = await first.parser.parsePluginPackage(buffer)
+  await first.store.savePluginPackage('p', buffer, { version: '1.0.0' }, parsed)
+  expect(first.parser.parsePluginPackage).toHaveBeenCalledTimes(1)
+  expect(await first.store.readPluginFile('p', 'assets/icon.png', 'text')).toBe('one')
+  const second = await page()
+  await second.store.savePluginPackage('p', zip('two'), { version: '1.0.0' })
+  expect(await first.store.readPluginFile('p', 'assets/icon.png', 'text')).toBe('two')
+  await second.store.deletePluginPackage('p')
+  await expect(first.store.readPluginFile('p', 'assets/icon.png', 'text')).rejects.toThrow('插件包尚未下载')
+})
+
+it('持久文件缺失或清单尺寸损坏时从 ZIP 重建完整资源', async () => {
+  const db = database()
+  const first = await page()
+  await first.store.savePluginPackage('p', zip('one'))
+  db.records.get('p').unpacked.data.files.delete('assets/icon.png')
+  const second = await page()
+  expect(await second.store.readPluginFile('p', 'assets/icon.png', 'text')).toBe('one')
+  expect(second.parser.parsePluginPackage).toHaveBeenCalledTimes(1)
+  db.records.get('p').unpacked.data.assets[0].size = 999
+  const third = await page()
+  expect((await third.store.pluginPackageAssets('p'))[0]?.size).toBe(3)
+  expect(third.parser.parsePluginPackage).toHaveBeenCalledTimes(1)
+})
