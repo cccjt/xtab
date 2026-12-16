@@ -39,14 +39,14 @@ window.XTAB_WIDGET_DOC = [
         ordered: true,
         items: [
           '脚本先渲染 card 视图。在卡片点击事件中调用 GM_openDetail()；宿主不会根据 HTML 自动推断详情入口。整卡可用 button，若内部还有按钮或链接，应拆成独立控件，避免嵌套 button 或事件冒泡重复触发。',
-          '宿主提供桌面级遮罩、标题（默认来自 @name）、关闭按钮和响应式弹窗尺寸，并把当前视图切为 detail。脚本通过 GM_onViewChange(view) 切换 root 内的正文，按新的容器尺寸布局；无需自行创建 fixed 遮罩或访问父页面。',
-          '用户点击宿主关闭按钮/遮罩、按 Esc，或脚本调用 GM_closeDetail() 后回到 card。内层弹窗优先处理 Esc，宿主负责恢复焦点。两个方法均返回 Promise，失败应显示提示。',
-          '卡片与详情共用同一脚本实例、内存状态和缓存任务。详情中的修改应立即反映到卡片；只切换内容，不再次执行初始化。需跨刷新保存的业务状态仍通过存储方法显式保存。',
+          '宿主提供桌面级遮罩和响应式弹窗尺寸，并把当前视图切为 detail；宿主标题栏默认隐藏（header 默认 false），组件应在详情内自行提供关闭/返回入口。可通过 GM_openDetail 传 header:true 显示宿主标题栏，并按需配置标题、按钮、遮罩、外观、动画与关闭方式。脚本通过 GM_onViewChange(view) 切换 root 内的正文，按新的容器尺寸布局；无需自行创建 fixed 遮罩或访问父页面。',
+          '脚本调用 GM_closeDetail() 后回到 card；用户按 Esc、点击遮罩或（启用 header:true 时）点击宿主关闭按钮也会关闭（受 closeOnBackdrop / closeOnEsc 控制）。内层弹窗优先处理 Esc，宿主负责恢复焦点。两个方法均返回 Promise，失败应显示提示。',
+          '卡片与详情是独立沙箱，各自从 GM_info.view 初始化，不共享内存状态。临时数据用 GM_openDetail(options, data) 传入详情并从 GM_info.detailData 读取；详情用 GM_closeDetail(data) 或 GM_setDetailData(data) 回传，卡片注册 GM_onDetailClose(callback) 接收，不写入存储。需要刷新后保留的业务状态仍通过 GM_storage / GM_cloudStorage 显式保存。',
         ],
       },
       {
         type: 'p',
-        text: '详情外壳由宿主适配：窄屏（≤720px）自动全屏显示，桌面端标题栏提供全屏按钮；脚本只按容器尺寸自适应，不应创建 fixed 遮罩、固定像素宽高或依赖特定屏幕尺寸。',
+        text: '详情外壳由宿主适配：窄屏（≤720px）自动全屏显示；默认不显示宿主标题栏（header 默认 false），组件应在详情内自行提供关闭/返回入口，需要宿主标题栏（标题、全屏、关闭按钮）时显式传 header:true。脚本只按容器尺寸自适应，不应创建 fixed 遮罩、固定像素宽高或依赖特定屏幕尺寸。',
       },
       {
         type: 'p',
@@ -99,9 +99,11 @@ window.XTAB_WIDGET_DOC = [
         head: ['对象 / 方法', '用法'],
         rows: [
           ['root', '界面根元素，宽高由宿主实时提供。'],
-          ['GM_info', '只读：name、description、preview、view（card/detail）、data（初始业务数据副本）。'],
+          ['GM_info', '只读：name、description、preview、view（card/detail）、data（初始业务数据副本）、detailData（打开详情时传入的数据副本）。'],
           ['GM_addStyle(css)', '插入 CSS，返回 style 元素。'],
-          ['GM_openDetail() / GM_closeDetail()', '返回 Promise<void>；打开详情 / 回到卡片。'],
+          ['GM_openDetail(options?, data?) / GM_closeDetail(data?)', '返回 Promise<void>；打开详情 / 回到卡片。第二个参数 data 为普通 JSON，不写入存储：详情用 GM_info.detailData 读取 openDetail 的 data，关闭时通过 GM_closeDetail(data) 或 GM_setDetailData(data) 回传，卡片用 GM_onDetailClose(callback) 接收。options.header 默认 false 不显示宿主标题栏，传 header:true 才显示；支持 width/height/radius/fullscreen/frame/resizable/draggable/title/showOpenPage/showFullscreen/showClose/mask/maskBlur/maskColor/background/color/border/shadow/padding/minWidth/minHeight/maxWidth/maxHeight/align/offset/animation/closeOnBackdrop/closeOnEsc/lockScroll/restoreFocus。'],
+          ['GM_setDetailData(data)', '仅详情视图可用，设置关闭详情时回传给卡片的数据（Esc、点击遮罩、宿主关闭按钮也会携带），返回 Promise<void>。'],
+          ['GM_onDetailClose(fn)', '仅卡片视图可用，详情关闭后调用 fn(data)，接收回传数据（无数据为 null）；返回取消监听函数。'],
           ['GM_onViewChange(fn)', '视图变化后调用 fn(view)，注册时不触发；返回取消监听函数。'],
           ['GM_onDispose(fn)', '销毁前执行同步清理，返回取消注册函数；适合 app.unmount()、断开观察器。'],
           [
@@ -113,12 +115,88 @@ window.XTAB_WIDGET_DOC = [
             'GM_openURL(url, options?)',
             '在真实点击或键盘事件中打开 HTTP/HTTPS 地址；返回 undefined，预览不打开。options.newTab 默认 true（新标签页），传 false 在当前标签页打开。',
           ],
+          [
+            'GM_createMedia(options)',
+            '由非沙箱宿主代理播放 MP4 / HLS(m3u8)，返回 Promise<媒体句柄>；参数含 url、rect、type、controls、autoplay、muted、volume、title、radius，句柄支持 setRect/setVisible/setInteractive/play/pause/seek/setMuted/setVolume/load/state/on/close。',
+          ],
           ['GM_fetch(url, options?)', '返回 Promise<GMResponse>；浏览器直连 HTTP/HTTPS，不需要登录，不走服务端代理。'],
+          [
+            'GM_renderPage(url, options?)',
+            '扩展端默认在宿主页隐藏框架中等待 JS 渲染后按脚本声明规则提取数据，返回 Promise<{url,title,mode,data}>；mode 默认 hidden（隐藏框架，不新建标签页/窗口、不抢焦点），可选 tab（后台标签页）与 window（最小化窗口）兼容禁止嵌入的站点；网页版与预览不可用。',
+          ],
           [
             'GM_loadLibrary(url)',
             '返回 Promise<void>；加载全局 JS 库（UMD/IIFE），await 后使用 window 上的导出。同一 URL 合并加载并只执行一次。',
           ],
         ],
+      },
+      {
+        type: 'h3',
+        text: 'GM_openDetail 详情配置项',
+      },
+      {
+        type: 'p',
+        text: '以下选项均可用于 GM_openDetail(options)、GM_setDetailOptions(options) 与 AI widget.detail.open/update 的 options；未传字段保留当前值，关闭重开或重复打开省略字段时恢复默认。数字超范围会夹紧；类型错误、未知字段或非法枚举/颜色会原子拒绝整次更新。',
+      },
+      {
+        type: 'table',
+        head: ['选项', '默认值', '说明'],
+        rows: [
+          ['width / height', '960 / 760', '百分比字符串（如 "90%"）或像素数字；宽度夹紧 240–1920、高度 160–1440；小屏保留 20px 安全间距'],
+          ['radius', '18', '圆角 0–40px'],
+          ['fullscreen', 'false', '打开即铺满标签页（非浏览器 F11），小屏仍自动全屏'],
+          ['header', 'false', '是否显示宿主标题栏（标题、按钮、拖拽区）；默认 false 不显示任何宿主头部'],
+          ['title', '组件 @name', '自定义标题，最多 80 字符且不能包含控制字符'],
+          ['showOpenPage / showFullscreen / showClose', 'true', '是否显示标题栏的「在标签页打开」「全屏」「关闭」按钮'],
+          ['frame', 'false', '使用旧版内置组件边框、底色、投影与遮罩'],
+          ['mask / maskBlur', 'true / true', '是否显示遮罩背景 / 是否启用背景模糊；mask:false 时遮罩透明但仍可点击外部区域'],
+          ['maskColor / background / color', '主题默认', '遮罩色、弹窗背景色、文字色；支持 #rgb/#rrggbb/#rrggbbaa、rgb()/rgba()/hsl()/hsla() 或常见颜色名'],
+          ['border / shadow', 'false / true', '是否绘制弹窗边框 / 投影'],
+          ['padding', '0', '正文区域内边距 0–120px'],
+          ['minWidth / minHeight', '240 / 160', '最小尺寸 120–1920 / 80–1440px，同时约束拖拽缩放'],
+          ['maxWidth / maxHeight', '视口上限', '最大尺寸 240–3840 / 120–3840px，不能小于对应 min'],
+          ['resizable', 'false', '显示右下角拖拽手柄，支持鼠标/触控与方向键（10px，Shift 50px）'],
+          ['draggable', 'false', '显示宿主标题栏时可拖动标题栏空白处移动弹窗，限制在视口内'],
+          ['align / offset', 'center / 20', '垂直对齐 center/top/bottom；top/bottom 时距视口边缘 0–2000px'],
+          ['animation', 'true', '打开时播放淡入缩放动画；false 立即显示，系统减少动效时始终关闭'],
+          ['closeOnBackdrop / closeOnEsc', 'true / true', '点击遮罩 / 按 Esc 是否关闭详情；false 禁用对应方式，仍需保留关闭按钮或调用 GM_closeDetail()'],
+          ['lockScroll', 'true', '详情打开期间锁定页面滚动，关闭后恢复原值'],
+          ['restoreFocus', 'true', '关闭后把焦点恢复到打开前的元素'],
+        ],
+      },
+      {
+        type: 'code',
+        title: '详情配置示例（放在点击事件中）',
+        text: `await GM_openDetail({
+  width: '90%',
+  height: '82%',
+  radius: 16,
+  resizable: true,
+  header: true,
+  title: '组件设置',
+  draggable: true,
+  align: 'center',
+  closeOnBackdrop: false,
+  closeOnEsc: false,
+});
+// 运行中局部更新：只改显式传入的字段。
+await GM_setDetailOptions({ maskBlur: false, padding: 16, animation: false });`,
+      },
+      {
+        type: 'code',
+        title: '卡片与详情传递临时数据（放在 async 函数 / 点击事件中）',
+        text: `// 卡片：打开详情时把当前内容作为 data 交给详情，不写入存储。
+const offClose = GM_onDetailClose((data) => {
+  if (data && typeof data === 'object') applyCardData(data);
+});
+await GM_openDetail({ width: 720, height: 560 }, { text: 'hello', result: '你好' });
+
+// 详情沙箱：读取卡片传入的数据（未传时为 null）。
+const initial = GM_info.detailData || {};
+// 关闭时回传数据；也可以先调用 GM_setDetailData(data)，Esc / 遮罩 / 宿主关闭按钮都会携带。
+await GM_closeDetail({ ...initial, text: 'world' });
+// 取消监听：offClose();
+// 注意：data 必须是普通 JSON，先把 Vue 响应式数组 / 对象转为普通数据。`,
       },
       {
         type: 'code',
@@ -145,6 +223,10 @@ root.textContent = user.name;`,
       {
         type: 'p',
         text: '可直接使用 HTTP/HTTPS 图片和字体，仍遵循浏览器资源策略。样式用 GM_addStyle；远程 CSS 先用 GM_fetch 读取再注入，CSS 内相对资源地址需改为绝对地址。外部脚本通过 GM_loadLibrary 加载。',
+      },
+      {
+        type: 'p',
+        text: 'GM_renderPage(url, options?) 默认在宿主页隐藏跨域框架中加载目标页，等待页面 JS 渲染后，按组件脚本声明的 extract 规则只读提取节点文本、属性或 HTML，返回 { url, title, mode, data }，不创建标签页、窗口或改变焦点；隐藏框架受目标站点 X-Frame-Options/CSP frame-ancestors 限制。options 支持 mode（hidden 默认隐藏框架 / tab 后台标签页 / window 最小化窗口，后两者仅用于兼容禁止嵌入的站点）、waitFor（选择器或数组，最多 8 个）、timeout（1000–30000）、delay（0–5000）、signal 和必填的 extract。extract 每项为单值规则 { selector, mode?:"text"|"attr"|"html", attr?, all?, limit? }，或列表规则 { selector, fields:{...}, all?（默认 true）, limit? }；最多 16 个顶层字段，单层字段嵌套。结束即关闭/移除临时页面，网页版和编辑器预览不可用，不绕过登录或验证码。',
       },
       {
         type: 'code',
@@ -437,10 +519,144 @@ GM_onDispose(() => app.unmount());
       },
     ],
   },
+  {
+    id: 'render-crawler',
+    title: '7. GM_renderPage：无感页面采集（爬虫）',
+    summary: '目标页由 JS 渲染、GM_fetch 拿不到数据时，用 GM_renderPage 在隐藏框架中真实加载并只读提取结构化数据；不打开可见页面、不经过服务端。',
+    blocks: [
+      {
+        type: 'p',
+        text: 'GM_renderPage 默认 mode:"hidden"：在当前扩展宿主页创建一个屏幕外、不可见且无交互的隐藏 iframe（sandbox 禁止弹窗、顶层跳转和模态框），加载目标页面并等待 JS 渲染完成后，由宿主通过 chrome.scripting 在隔离世界按组件脚本声明的 extract 规则只读提取文本、属性或受限 HTML，结束后立即移除。不新建标签页或窗口，不抢占焦点；网页版和编辑器预览不可用。',
+      },
+      {
+        type: 'table',
+        head: ['options 参数', '说明'],
+        rows: [
+          ['mode', '默认 "hidden"（隐藏框架）；可显式传 "tab" 后台非激活标签页或 "window" 最小化非聚焦弹窗，仅用于兼容禁止被 iframe 嵌入的站点。'],
+          ['waitFor', '可选，选择器字符串或最多 8 个选择器的数组；命中任一即视为渲染就绪。未填写时等待页面 load 完成。'],
+          ['timeout / delay', 'timeout 1000–30000 毫秒，默认 15000；delay 0–5000 毫秒，就绪后额外等待，默认 0。'],
+          ['signal', '可选 AbortSignal，与 GM_poll 的 load({signal}) 透传，取消时立即移除隐藏框架。'],
+          ['extract', '必填。顶层最多 16 个字段；单值规则 {selector, mode?:"text"|"attr"|"html", attr?, all?, limit?}；列表规则 {selector, fields:{...}, all?（默认 true）, limit?}。limit 1–50，默认 20；attr 不能读事件属性。'],
+        ],
+      },
+      {
+        type: 'p',
+        text: '推荐工作流：① 在浏览器开发者工具中选取稳定的容器/列表项/字段选择器，优先 data-* 或语义类名；② 先用最小规则验证提取；③ 用 waitFor 等关键节点出现，懒加载页面适当加 delay；④ 放入 GM_poll.load({signal})，设置合理的 interval 与 retryInterval，在 onData/onError 中更新界面并保留旧数据；⑤ 归一化与校验数据后用 textContent 或 Vue 插值渲染，禁止直接拼 HTML。返回值为 { url, title, mode, data }。',
+      },
+      {
+        type: 'code',
+        title: '无感采集示例（纯 JavaScript，复制后可直接运行）',
+        text: `// ==UserScript==
+// @name 百度热搜采集示例
+// @description 用 GM_renderPage 在隐藏框架中采集百度热搜，不打开标签页或弹窗
+// @category 资讯
+// @size 2x4
+// @version 1.0.0
+// @author 作者
+// ==/UserScript==
+
+const TARGET_URL = 'https://top.baidu.com/board?tab=realtime&sa=pc_index_homepage_all&source=hotsearch_card_searcha';
+const EXTRACT = {
+  items: {
+    selector: '[data-rank-list] > div',
+    limit: 20,
+    fields: {
+      title: { selector: '[data-rank-title-text]' },
+      url: { selector: '[data-rank-body]', mode: 'attr', attr: 'href' },
+      desc: { selector: '[data-rank-desc]' },
+      hot: { selector: '[data-rank-count] > div:first-child' },
+    },
+  },
+};
+
+GM_addStyle('#root{height:100%;box-sizing:border-box;overflow:auto;padding:.75em;display:flex;flex-direction:column;gap:.5em}ol{margin:0;padding-left:1.4em}li{line-height:1.5}button{font:inherit;align-self:flex-start}');
+root.innerHTML = '<button type="button" disabled>刷新</button><div role="status">正在获取热搜…</div><ol></ol>';
+const button = root.querySelector('button');
+const status = root.querySelector('[role="status"]');
+const list = root.querySelector('ol');
+
+async function fetchHotList(signal) {
+  const result = await GM_renderPage(TARGET_URL, {
+    mode: 'hidden', // 默认无感方案：隐藏 iframe，不新建标签页/窗口，不抢焦点
+    waitFor: '[data-rank-list] [data-rank-title-text]',
+    timeout: 20000,
+    delay: 150,
+    signal,
+    extract: EXTRACT,
+  });
+  const raw = Array.isArray(result?.data?.items) ? result.data.items : [];
+  const items = raw
+    .filter((item) => item && typeof item.title === 'string' && item.title.trim())
+    .map((item) => ({
+      title: item.title.trim(),
+      url: typeof item.url === 'string' ? item.url : '',
+      hot: typeof item.hot === 'string' ? item.hot.trim() : '',
+    }))
+    .slice(0, 20);
+  if (!items.length) throw Error('页面已加载但未匹配到条目，请检查选择器或稍后重试');
+  return items;
+}
+
+const task = GM_poll({
+  key: 'crawler:baidu-hot:hidden:v1',
+  interval: 5 * 60 * 1000,
+  retryInterval: 60 * 1000,
+  async load({ signal }) {
+    return fetchHotList(signal);
+  },
+  onData(items, info) {
+    list.textContent = '';
+    for (const item of items) {
+      const li = document.createElement('li');
+      const link = document.createElement('a');
+      link.textContent = item.title;
+      link.href = item.url || '#';
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      li.append(link);
+      if (item.hot) li.append('（' + item.hot + '）');
+      list.append(li);
+    }
+    button.disabled = false;
+    status.textContent = (info.stale ? '旧缓存，等待更新' : info.fromCache ? '本地缓存' : '已更新') + ' · ' + new Date(info.updatedAt).toLocaleTimeString();
+  },
+  onError(error) {
+    button.disabled = false;
+    status.textContent = '获取失败：' + String(error?.message || error) + (list.children.length ? '（显示上次数据）' : '');
+  },
+});
+
+button.onclick = () => {
+  button.disabled = true;
+  task.refresh({ force: true }).catch((error) => {
+    button.disabled = false;
+    status.textContent = '刷新失败：' + String(error?.message || error);
+  });
+};
+GM_onDispose(() => task.stop());`,
+      },
+      {
+        type: 'h3',
+        text: '翻页、搜索词与常见问题',
+      },
+      {
+        type: 'list',
+        items: [
+          '搜索词、页码等作为 URL 查询参数传入；切换条件时使用新的 GM_poll key，或先 stop 旧任务再注册新任务，避免旧结果覆盖新条件。',
+          '需要多页采集时按顺序请求并在页间稍作延迟，或等用户点击“加载更多”再采集，不要在卡片初始化时批量抓取几十页。',
+          '目标站点必须允许被 iframe 嵌入；如返回 X-Frame-Options 或 CSP frame-ancestors 禁止嵌入，隐藏模式会超时并提示，可显式改用 mode:"tab" 或 "window" 兼容（会在标签栏/任务栏短暂出现）。',
+          'waitFor 不命中或结果为空：核对选择器、页面是否要求登录/验证码、是否存在地区/排序参数差异，以及站点是否改版或 A/B 测试；不要只依赖带哈希的样式类名。',
+          '图片显示不出通常是 CDN 有 Referer 防盗链：渲染 img 时加 referrerpolicy="no-referrer"，或改用宿主/服务端代理；不要把带防盗链的图片地址直接塞入卡片。',
+          '合规：只采集公开页面，不绕过登录、验证码、付费墙和频率限制；遵守目标站点条款与 robots 规则，设置较长的刷新间隔，不采集隐私或需要账号权限的数据，不上传非必要内容到服务端。',
+          'GM_renderPage 仅扩展端可用，不新增 manifest 权限项；不经过 xTab 自有服务端。完整示例见仓库 docs/examples/render-page-crawler.js，完整卡片+详情模板见 https://xtab.ycwlsoft.com/dev/templates/render-crawler.js。',
+        ],
+      },
+    ],
+  },
   // 本地连接步骤集中在官网，编辑器帮助只提供任务和会话参数。
   {
     id: 'local-debug',
-    title: '7. AI 开发与本地调试',
+    title: '8. AI 开发与本地调试',
     blocks: [
       {
         type: 'p',
@@ -544,7 +760,7 @@ GM_onDispose(() => app.unmount());
   },
   {
     id: 'common-errors',
-    title: '8. 常见错误',
+    title: '9. 常见错误',
     summary: '排查时应先查看编辑器预览日志，再核对桌面卡片上的错误原文。两者运行环境不同，预览正常不代表桌面运行正常。',
     blocks: [
       {
