@@ -1686,7 +1686,10 @@ function onMenuSelect(key: string) {
   if (key === 'toggle-layout') {
     menu.value = undefined
     cancelDrag()
-    commit((desktop) => setCanvasMode(desktop, layoutMode.value === 'sparse', layoutMetrics.value, placementCache.value))
+    // 首次自由布局继承当前固定网格的行列位置，并保持整组居中。
+    commit((desktop) =>
+      setCanvasMode(desktop, layoutMode.value === 'sparse', layoutMetrics.value, placementCache.value, gridFor(activeGroup.value)),
+    )
     showDesktopMessage(layoutMode.value === 'sparse' ? '已切换为自由布局' : '已切换为固定布局', 'success')
     return
   }
