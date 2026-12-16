@@ -1229,6 +1229,19 @@ it('详情支持颜色、尺寸边界、对齐、动画、遮罩样式、锁滚�
 })
 
 // 新安装缺包时等待可恢复的下载结果，不能把残缺源码交给沙箱。
+it('已有完整本地源码的组件不等待网络运行包，先启动缓存内容', async () => {
+  const w = widget({ preview: false, config: { pluginId: 'p-local-source', pluginPackage: false } })
+  const service = vi.fn(async (_service: string, params: any) => {
+    if (params.action === 'runtimeCached') return null
+    return new Promise(() => {})
+  })
+  w.window.__XTAB_SERVICE = service
+  void w.frame.attrs.onLoad()
+  await vi.waitFor(() => expect(w.messages.some((m) => m.type === 'xtab-script:init' && m.code === 'code')).toBe(true))
+  expect(service.mock.calls.map(([, params]) => params.action)).toEqual(['runtimeCached'])
+  w.unmount()
+})
+
 it('缺包下载失败显示重试；同版本包就绪后自动恢复且不重复启动健康卡片', async () => {
   const w = widget({ config: { pluginId: 'p-cold', pluginPackage: true } })
   let cached = false

@@ -29,12 +29,45 @@ let pending: { controller: AbortController; wallpaper: RenderedWallpaper; switch
 let previous: RenderedWallpaper | null = null
 let appliedMedia: RenderedWallpaper | undefined
 let refreshAfterPending = false
+const warming = new Set<string>()
+let warmed: { key: string; media: { src: string; thumb: string; type?: number } } | undefined
+
+/** 本页补齐结果按账号和完整选择隔离，续期换签不会写回用户的壁纸配置。 */
+function wallpaperKey(wallpaper: RenderedWallpaper, owner = props.owner) {
+  return JSON.stringify([owner, wallpaper.src, wallpaper.thumb, wallpaper.type])
+}
 
 /** 解析实际显示地址，版本通知只比较本地结果，不先取消正在完成的首帧。 */
-function resolveWallpaper(wallpaper: RenderedWallpaper) {
-  return officialPreviewId(wallpaper.src)
-    ? resolveWallpaperPreview(wallpaper, false, undefined, props.owner)
-    : resolvePickerWallpaper(wallpaper, props.owner)
+async function resolveWallpaper(wallpaper: RenderedWallpaper, cacheOnly = true, owner = props.owner) {
+  const media = await (officialPreviewId(wallpaper.src)
+    ? resolveWallpaperPreview(wallpaper, false, undefined, owner, cacheOnly)
+    : resolvePickerWallpaper(wallpaper, owner, cacheOnly))
+  // 续期可能改变内容键；优先磁盘，未命中时保留本次已完成的下载结果。
+  return cacheOnly && !media.src && warmed?.key === wallpaperKey(wallpaper, owner) ? warmed.media : media
+}
+
+/** 缺失时后台补齐；渲染链只读缓存，旧账号或旧选图下载结束不能覆盖当前画面。 */
+function warmWallpaper(wallpaper: RenderedWallpaper) {
+  const owner = props.owner
+  const key = wallpaperKey(wallpaper, owner)
+  if (warming.has(key)) return
+  warming.add(key)
+  void resolveWallpaper(wallpaper, false, owner)
+    .then((media) => {
+      if (
+        host &&
+        owner === props.owner &&
+        wallpaper.src === props.source &&
+        wallpaper.thumb === props.thumb &&
+        wallpaper.type === props.type
+      ) {
+        warmed = { key, media }
+        void renderWallpaper(true)
+      }
+    })
+    .catch(() => {
+      // 下载失败保留缓存/默认背景，重新联网后才允许再次补齐。
+    })
 }
 
 /** 原版事件由自有窗口发布，同时以 Vue 事件通知宿主；组件不修改业务快照。 */
@@ -126,6 +159,14 @@ async function renderWallpaper(onlyIfChanged = false) {
     const media = prepared || (await resolveWallpaper(wallpaper))
     const mediaType = 'type' in media ? Number(media.type) || wallpaper.type : wallpaper.type
     if (current !== generation) return
+    if (!media.src) {
+      warmWallpaper(wallpaper)
+      if (pending?.switching) endSwitch(wallpaper, 'cancelled')
+      return
+    }
+    // 视频首帧解码前先显示本地封面，避免缓存已在磁盘仍呈现空白背景。
+    if (initial && mediaType === 2 && media.thumb && media.thumb !== media.src)
+      background.style.backgroundImage = `url(${JSON.stringify(media.thumb)})`
     await preloadDesktopWallpaper({ ...wallpaper, ...media }, controller.signal)
     if (current !== generation) return
     applyWallpaper({ ...wallpaper, ...media })
@@ -176,6 +217,7 @@ function visibilityChanged() {
 }
 /** 恢复联网后重试外置素材，已缓存内容不会重复下载。 */
 function retryRemoteWallpaper(event: Event) {
+  if (event.type === 'online') warming.clear()
   const source = (event as CustomEvent<{ source?: string }>).detail?.source
   // 本地逻辑路径、旧根目录和扩展绝对地址都对应同一素材；外部URL保留完整查询身份。
   const key = (value: string) => {
@@ -217,7 +259,12 @@ onMounted(() => {
 })
 watch(
   () => [props.source, props.type, props.thumb, props.owner],
-  () => void renderWallpaper(),
+  () => {
+    // 用户重新选择允许补齐重试，不因同页早先失败永久跳过该壁纸。
+    warming.clear()
+    warmed = undefined
+    void renderWallpaper()
+  },
 )
 watch(() => [props.blur, props.mask], updateEffects)
 onBeforeUnmount(() => {

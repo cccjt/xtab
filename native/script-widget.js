@@ -418,14 +418,16 @@ function detailRequest(target,params){
    // 仅识别项目交付过且逐字未改的内置模板，保留无法转换为原生组件的历史业务数据。
    const normalize=text=>typeof text==='string'?text.replace(/\r\n/g,'\n'):text;
    const legacy=[...BUILTINS,...LEGACY_BUILTINS].find(item=>item.id===props.data.config.builtinTemplate&&normalize(item.source)===normalize(source));
-   // 云端组件含预览都先等待运行包就绪；只有正式实例把升级同步回桌面快照。
+   // 云端组件先读本地包或源码；只有缺失必要资源时等待下载，升级检查由宿主后台统一负责。
    const pluginId=typeof props.data.config.pluginId==='string'?props.data.config.pluginId.trim():'';
    if(!legacy&&/^[A-Za-z0-9_-]{1,40}$/.test(pluginId)&&!pluginId.startsWith('local-')&&typeof window.__XTAB_SERVICE==='function'){
     try{
      // 页面打开时的 init 已按版本/摘要更新本地包；挂载只读缓存，缺失时才回退网络。
      let runtime=null;
      try{runtime=await window.__XTAB_SERVICE('pluginPackage',{action:'runtimeCached',id:pluginId});}catch{}
-     if(!runtime?.source){
+     let localUsable=false;
+     if(typeof source==='string'&&source)try{scriptMetadata(source);localUsable=true;}catch{}
+     if(!runtime?.source&&(props.preview||props.data.config.pluginPackage===true||!localUsable)){
       if(run!==currentRun||destroying||stopping||restarting)return;
       packageLoading.value=true;
       const retry=packageRetryRequested;packageRetryRequested=false;
@@ -439,8 +441,6 @@ function detailRequest(target,params){
      let runtimeUsable=false;
      if(runtimeSource)try{scriptMetadata(runtimeSource);runtimeUsable=true;}catch{}
      // 商城预览与首次安装没有本地源码，必须直接采用运行包；已有可用源码时才按版本避免旧包回源覆盖。
-     let localUsable=false;
-     if(typeof source==='string'&&source)try{scriptMetadata(source);localUsable=true;}catch{}
      if(runtimeUsable&&(!localUsable||!olderScriptVersion(scriptVersion(runtimeSource)||candidateVersion,scriptVersion(source)||currentVersion))&&!retiresWeatherSource(runtimeSource,source)){
       source=runtimeSource;
       const nextVersion=candidateVersion||currentVersion;
