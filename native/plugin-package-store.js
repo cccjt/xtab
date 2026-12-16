@@ -93,6 +93,8 @@ export async function savePluginPackage(key, buffer, meta = {}) {
     digest: typeof meta.digest === 'string' ? meta.digest : '',
     entry: typeof meta.entry === 'string' ? meta.entry : 'main.js',
     version: typeof meta.version === 'string' ? meta.version : '',
+    // 云端发布版本独立保存，旧资源包 manifest 不得让已更新缓存反复回退。
+    publishedVersion: typeof meta.publishedVersion === 'string' ? meta.publishedVersion : '',
     openSource: meta.openSource !== false,
     savedAt: Date.now(),
   }

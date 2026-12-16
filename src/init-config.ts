@@ -18,6 +18,8 @@ export interface RuntimeConfig {
   desktop?: Desktop
   catalog: CatalogItem[]
   wallhaven?: Record<string, unknown>
+  mediaVersion?: string
+  wallpaperVersion?: string
 }
 export interface InitConfig extends RuntimeConfig {
   desktop: Desktop
@@ -64,6 +66,10 @@ export function normalizeRuntimeConfig(value: unknown): RuntimeConfig {
     version: text(row.version, 100),
     catalog,
     wallhaven: structuredClone(row.wallhaven as Record<string, unknown>),
+  }
+  // 媒体版本随统一配置下发，不另行请求初始化或壁纸解析接口。
+  for (const key of ['mediaVersion', 'wallpaperVersion'] as const) {
+    if (typeof row[key] === 'string' && /^[a-zA-Z0-9._-]{1,128}$/.test(row[key])) config[key] = row[key]
   }
   if (new TextEncoder().encode(JSON.stringify(config)).length > 5 * 1024 * 1024) throw Error('初始化配置过大')
   return config
@@ -114,9 +120,9 @@ export async function readRuntimeConfig(): Promise<RuntimeConfig | undefined> {
   }
 }
 
-/** 已有桌面或已登录时只补运行资料，不请求默认桌面。 */
+/** 所有启动配置统一取 config；调用方按需只采用运行资料。 */
 export async function fetchRuntimeConfig(): Promise<RuntimeConfig> {
-  return normalizeRuntimeConfig(await api<unknown>('/xtab/catalog'))
+  return normalizeRuntimeConfig(await api<unknown>('/xtab/config'))
 }
 
 /** 缓存只包含白名单运行资料，不接收随响应夹带的桌面数据。 */

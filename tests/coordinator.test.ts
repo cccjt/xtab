@@ -195,6 +195,7 @@ describe('后台协调器', () => {
   it('访客反复启动和自动唤醒不探测浏览器 Cookie 登录状态', async () => {
     fixtures.browserEnabled.mockReturnValue(true)
     fixtures.browserCheck.mockResolvedValue({ session: { token: 'shared', profile: { userId: '42' } }, revision: 'r1' })
+    fixtures.api.mockResolvedValue(initConfig())
     const { dispatch } = await import('../src/coordinator')
     for (let i = 0; i < 3; i++) {
       expect((await dispatch({ type: 'load', startup: true })).profile).toBeNull()
@@ -202,7 +203,7 @@ describe('后台协调器', () => {
       await vi.advanceTimersByTimeAsync(60000)
     }
     expect(fixtures.browserCheck).not.toHaveBeenCalled()
-    expect(fixtures.api).not.toHaveBeenCalled()
+    expect(fixtures.api.mock.calls.map(([path]) => path)).toEqual(['/xtab/config'])
   })
   it('五分钟同步遇到401才退出，保留本机编辑且提示仅生成一次', async () => {
     session()
@@ -224,7 +225,7 @@ describe('后台协调器', () => {
     await dispatch({ type: 'dismissAuthNotice', noticeId: id })
     await dispatch({ type: 'load', startup: true })
     expect((await dispatch({ type: 'sync', automatic: true })).document.authNotice).toBeUndefined()
-    expect(fixtures.api).toHaveBeenCalledTimes(2)
+    expect(fixtures.api.mock.calls.filter(([path]) => path !== '/xtab/config')).toHaveLength(2)
     expect(fixtures.browserCheck).not.toHaveBeenCalled()
   })
   it.each(['network', 'server'])('%s 同步异常不清空本地登录或弹退出提示', async (failure) => {
@@ -1042,6 +1043,26 @@ describe('后台协调器', () => {
 
 // 请求次数通过真实 dispatch 和持久存储验证，覆盖新标签与后台重启后的共享窗口。
 describe('启动共享请求窗口', () => {
+  it('匿名启动仅异步请求 config 和版本列表，两个请求挂起时仍能读取本地桌面', async () => {
+    const releases = new Map<string, (value: unknown) => void>()
+    fixtures.api.mockImplementation((path: string) => new Promise((resolve) => releases.set(path, resolve)))
+    const { dispatch } = await import('../src/coordinator')
+    const { runComponentInit } = await import('../src/component-init')
+    const first = await dispatch({ type: 'load', localOnly: true })
+    expect(fixtures.api).not.toHaveBeenCalled()
+    await dispatch({ type: 'load', startup: true })
+    const versions = runComponentInit()
+    await vi.waitFor(() => expect(releases.size).toBe(2))
+    expect((await dispatch({ type: 'load', localOnly: true })).document.snapshot).toEqual(first.document.snapshot)
+    expect([...releases.keys()].sort()).toEqual(['/xtab/config', '/xtab/plugin/versions'])
+    releases.get('/xtab/config')!(initConfig())
+    releases.get('/xtab/plugin/versions')!({ list: [] })
+    await versions
+    await vi.waitFor(() => expect(fixtures.store.get('requestWindow:config')).toMatchObject({ failures: 0, retryAt: 0 }))
+    await dispatch({ type: 'load', startup: true })
+    await runComponentInit()
+    expect(fixtures.api).toHaveBeenCalledTimes(2)
+  })
   it('访客配置失败后由自动唤醒补取，始终不请求云端桌面', async () => {
     fixtures.store.delete('initConfig')
     fixtures.api.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(initConfig())

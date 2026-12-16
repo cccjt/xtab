@@ -2,25 +2,21 @@ import { api } from './auth'
 import { readStore, writeStore } from './storage'
 import { createClientInit, mediaLock, type ComponentManifestEntry, type InitState } from './media-manifest'
 
-const INIT_KEY = 'clientInitV1'
-// 与媒体 init 共用 clientInitV1 和跨页锁：网页版也能拿到组件清单，扩展版不会重复请求。
+const INIT_KEY = 'componentVersionsV1'
+// 版本列表独立缓存；沿用跨页锁和五分钟窗口，启动失败不逐个回退查询详情。
 const initialize = createClientInit({
   read: () => readStore<InitState>(INIT_KEY),
   write: (value) => writeStore(INIT_KEY, value),
-  request: () =>
-    api<{ mediaVersion: string; wallpaperVersion?: string; components?: unknown }>(
-      '/xtab/init',
-      undefined,
-      undefined,
-      undefined,
-      { timeout: 8000 },
-    ),
+  request: async () => {
+    const result = await api<{ list: unknown }>('/xtab/plugin/versions', undefined, undefined, undefined, { timeout: 8000 })
+    return { mediaVersion: '', components: result.list }
+  },
   now: Date.now,
   lock: mediaLock,
   notify: async () => undefined,
 })
 
-/** 页面打开时执行一次共享 init，返回已发布组件清单；多个标签页共享 5 分钟窗口。 */
+/** 首屏之后异步检查公开版本列表；多个标签页共享 5 分钟窗口。 */
 export async function runComponentInit(): Promise<ComponentManifestEntry[] | undefined> {
   await initialize()
   return readInitComponents()

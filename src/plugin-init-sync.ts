@@ -1,6 +1,6 @@
 import type { Desktop } from './native-model'
 import { applyPluginRuntime } from './desktop/plugin-runtime'
-import { collectCloudPlugins } from './cloud-plugin-updates'
+import { collectCloudPlugins, comparePluginVersions } from './cloud-plugin-updates'
 import type { ComponentManifestEntry } from './media-manifest'
 
 export interface CachedComponentRuntime {
@@ -18,7 +18,7 @@ export interface ComponentSyncResult {
 }
 
 /**
- * 按 init 清单比对当前桌面已安装的云端组件。
+ * 按公开版本列表比对当前桌面已安装的云端组件。
  * 版本或包摘要不一致才下载并更新全部实例；清单里没有的组件保持本机版本。
  */
 export async function syncComponentsFromInit(
@@ -32,6 +32,9 @@ export async function syncComponentsFromInit(
   for (const installed of collectCloudPlugins(next)) {
     const entry = manifest.get(installed.id)
     if (!entry) continue
+    // 清单不降级本机版本；无额外资源的同版源码已经是完整缓存。
+    if (entry.version && installed.version && comparePluginVersions(entry.version, installed.version) < 0) continue
+    if (!entry.hasPackage && installed.version && installed.version === entry.version) continue
     let cached: CachedComponentRuntime | null = null
     try {
       cached = await deps.cached(installed.id)
@@ -41,15 +44,15 @@ export async function syncComponentsFromInit(
     const sameDigest = !!entry.sha256 && cached?.digest === entry.sha256
     const sameVersion = !entry.version || cached?.version === entry.version
     if (cached && (entry.sha256 ? sameDigest : sameVersion)) {
-      // 包内容已一致但版本元数据落后时只补版本，不重复下载同一份资源。
-      if (entry.sha256 && entry.version && cached.version !== entry.version) {
+      // 其它页面已缓存新版时直接应用，不能因为缓存已最新而遗漏旧实例。
+      if (entry.version && installed.version !== entry.version) {
         if (
           applyPluginRuntime(next, {
             pluginId: installed.id,
             version: entry.version,
             source: cached.source,
             openSource: entry.openSource,
-            pluginPackage: true,
+            pluginPackage: entry.hasPackage,
           })
         )
           updated.push(installed.id)
@@ -65,7 +68,7 @@ export async function syncComponentsFromInit(
           version: runtime.version || entry.version,
           source: runtime.source,
           openSource: entry.openSource,
-          pluginPackage: true,
+          pluginPackage: entry.hasPackage,
         })
       )
         updated.push(installed.id)

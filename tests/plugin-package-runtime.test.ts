@@ -4,7 +4,12 @@ import { buildZip } from '../tools/build-browser-packages.mjs'
 import { api, apiBinary, ApiError } from '../src/auth'
 import { readStore } from '../src/storage'
 import { readPluginPackageRecord, savePluginPackage } from '../native/plugin-package-store.js'
-import { fetchPluginRuntime, invalidatePluginRuntime } from '../src/plugin-package-service'
+import {
+  fetchPluginRuntime,
+  fetchPluginRuntimeDirect,
+  readCachedPluginRuntime,
+  invalidatePluginRuntime,
+} from '../src/plugin-package-service'
 
 vi.mock('../src/auth', async (original) => ({
   ...(await original<typeof import('../src/auth')>()),
@@ -53,6 +58,67 @@ beforeEach(() => {
 })
 
 afterEach(() => vi.useRealTimers())
+
+it('发布版本列表已确认新源码时，旧 ZIP manifest 不导致下次刷新重复下载', async () => {
+  vi.mocked(readPluginPackageRecord).mockResolvedValue(null)
+  vi.mocked(apiBinary).mockResolvedValue({ buffer: packageBuffer('1.0.0', '// published 2.0.0') } as never)
+  vi.mocked(savePluginPackage).mockImplementation(async (_id, buffer, meta) => {
+    vi.mocked(readPluginPackageRecord).mockResolvedValue({ ...cachedRecord('1.0.0', ''), ...meta, blob: new Blob([buffer]) } as never)
+  })
+  expect(await fetchPluginRuntimeDirect(ID, '2.0.0')).toMatchObject({ version: '2.0.0' })
+  invalidatePluginRuntime(ID)
+  expect(await readCachedPluginRuntime(ID)).toMatchObject({ version: '2.0.0' })
+  expect(await fetchPluginRuntimeDirect(ID, '2.0.0')).toMatchObject({ version: '2.0.0' })
+  expect(apiBinary).toHaveBeenCalledTimes(1)
+  expect(api).not.toHaveBeenCalled()
+})
+
+it('列表落后于本机缓存时不下载也不降级返回版本', async () => {
+  vi.mocked(readPluginPackageRecord).mockResolvedValue(cachedRecord('3.0.0', '// newer') as never)
+  expect(await fetchPluginRuntimeDirect(ID, '2.0.0')).toMatchObject({ version: '3.0.0' })
+  expect(apiBinary).not.toHaveBeenCalled()
+  expect(api).not.toHaveBeenCalled()
+})
+
+it('未知版本缓存仍需按发布清单更新，显式重试绕过失败冷却', async () => {
+  vi.mocked(readPluginPackageRecord).mockResolvedValue(cachedRecord('', '// unknown') as never)
+  vi.mocked(apiBinary)
+    .mockRejectedValueOnce(new ApiError('暂不可用', 503))
+    .mockResolvedValue({ buffer: packageBuffer('2.0.0', '// new') } as never)
+  await expect(fetchPluginRuntimeDirect(ID, '2.0.0')).rejects.toThrow('暂不可用')
+  await expect(fetchPluginRuntimeDirect(ID, '2.0.0')).rejects.toThrow('暂不可用')
+  expect(apiBinary).toHaveBeenCalledTimes(1)
+  await expect(fetchPluginRuntimeDirect(ID, '2.0.0', true, '', true)).resolves.toMatchObject({ version: '2.0.0' })
+  expect(apiBinary).toHaveBeenCalledTimes(2)
+})
+
+it('两个独立页面检查同一新版本时锁内复用持久缓存，只下载一次', async () => {
+  let queue: Promise<unknown> = Promise.resolve()
+  vi.stubGlobal('navigator', {
+    locks: {
+      request: (_key: string, run: () => Promise<unknown>) => {
+        const task = queue.then(run)
+        queue = task.catch(() => undefined)
+        return task
+      },
+    },
+  })
+  try {
+    vi.mocked(readPluginPackageRecord).mockResolvedValue(null)
+    vi.mocked(apiBinary).mockResolvedValue({ buffer: packageBuffer('2.0.0', '// new') } as never)
+    vi.mocked(savePluginPackage).mockImplementation(async (_id, buffer, meta) => {
+      vi.mocked(readPluginPackageRecord).mockResolvedValue({ ...cachedRecord('2.0.0', ''), ...meta, blob: new Blob([buffer]) } as never)
+    })
+    vi.resetModules()
+    const otherPage = await import('../src/plugin-package-service')
+    const results = await Promise.all([fetchPluginRuntimeDirect(ID, '2.0.0'), otherPage.fetchPluginRuntimeDirect(ID, '2.0.0')])
+    expect(results.map((value) => value.version)).toEqual(['2.0.0', '2.0.0'])
+    expect(apiBinary).toHaveBeenCalledTimes(1)
+    expect(api).not.toHaveBeenCalled()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
 
 it('作者请求在途时退出登录，不向游客复用私有运行源码；游客失败也不阻塞作者', async () => {
   let finishMine!: (value: unknown) => void

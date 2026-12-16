@@ -156,13 +156,13 @@ it('旧版本无编辑恢复记录直接忽略，真实旧编辑静默归档且�
   expect(archived.document.exitRecovery).toEqual(edited)
 })
 
-it('流程要求：访客已有本地桌面时不再请求网络默认配置', async () => {
+it('流程要求：访客已有本地桌面时异步刷新统一配置', async () => {
   fixture.store.set('guest', { snapshot: createDesktop(), version: 1, baseRevision: 0, dirty: false })
   fixture.api.mockReturnValue(new Promise(() => {}))
   const { dispatch } = await import('../src/coordinator')
   await dispatch({ type: 'load', localOnly: true })
   await dispatch({ type: 'load', startup: true })
-  expect(fixture.api.mock.calls.some(([path]) => path === '/xtab/config')).toBe(false)
+  expect(fixture.api.mock.calls.map(([path]) => path)).toEqual(['/xtab/config'])
 })
 
 it('流程要求：已登录且无本地配置时应应用已有用户配置，而不是产生默认配置冲突', async () => {
@@ -255,17 +255,15 @@ it('访客默认请求返回前登录，未编辑的本机配置仍应用迟到�
   expect(result.document.seed).toBeUndefined()
 })
 
-it('目录补取只缓存运行资料，不能写入或替换桌面', async () => {
+it('统一配置更新只缓存默认资料，不能覆盖已有本机桌面', async () => {
   const snapshot = createDesktop()
   snapshot.navConfig[0].name = '本机桌面'
   fixture.store.set('guest', { snapshot, version: 3, baseRevision: 0, dirty: false })
   fixture.api.mockResolvedValue(config())
   const { dispatch } = await import('../src/coordinator')
   await dispatch({ type: 'load', startup: true })
-  await vi.waitFor(() => expect(fixture.store.has('runtimeConfig')).toBe(true))
-  expect(fixture.api).toHaveBeenCalledWith('/xtab/catalog')
-  expect(fixture.store.has('initConfig')).toBe(false)
-  expect(fixture.store.get('runtimeConfig')).not.toHaveProperty('desktop')
+  await vi.waitFor(() => expect(fixture.store.has('initConfig')).toBe(true))
+  expect(fixture.api).toHaveBeenCalledWith('/xtab/config')
   expect((await dispatch({ type: 'load', localOnly: true })).document).toMatchObject({ version: 3, dirty: false, snapshot })
 })
 
