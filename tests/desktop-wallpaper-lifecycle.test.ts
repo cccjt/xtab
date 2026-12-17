@@ -39,6 +39,7 @@ class Element extends EventTarget {
   muted = false
   loop = false
   playsInline = false
+  onloadeddata: (() => void) | null = null
   preload = ''
   poster = ''
   load = vi.fn()
@@ -248,21 +249,30 @@ describe('桌面壁纸真实生命周期', () => {
     })
     const view = await mount('https://example.com/missing.jpg')
     expect(view.events.ready).toHaveBeenCalledOnce()
-    expect(view.background.style.backgroundImage).toContain('startup-wallpaper.svg')
+    expect(view.background.style.backgroundImage).toBe('')
+    expect(view.background.classList.contains('painted')).toBe(false)
     expect(view.events.failure).not.toHaveBeenCalled()
     finishDownload()
     await flush()
     await view.finish('blob:downloaded')
+    expect(view.background.classList.contains('painted')).toBe(true)
     expect(view.events.applied).toHaveBeenCalledOnce()
     expect(resolve.mock.calls.filter((call) => call[2] === false)).toHaveLength(1)
   })
 
   it('视频命中缓存先显示本地封面，解码首帧不阻塞默认画面切换', async () => {
     const view = await mount('blob:cached-video', 2, 'blob:cached-poster')
+    await view.finish('blob:cached-poster')
     expect(view.background.style.backgroundImage).toContain('blob:cached-poster')
     expect(view.events.applied).not.toHaveBeenCalled()
     await view.finish('blob:cached-video', 'loadeddata')
-    expect(view.background.querySelector('video')?.src).toBe('blob:cached-video')
+    const video = view.background.querySelector('video')!
+    expect(video.src).toBe('blob:cached-video')
+    expect(video.classList.contains('pending')).toBe(true)
+    expect(view.background.classList.contains('painted')).toBe(false)
+    video.onloadeddata!()
+    expect(video.classList.contains('pending')).toBe(false)
+    expect(view.background.classList.contains('painted')).toBe(true)
   })
 
   it.each([1, 2])('官方同ID媒体实际类型变为%s时，全局通知按解析类型比较而不重复应用', async (actualType) => {
@@ -329,11 +339,11 @@ describe('桌面壁纸真实生命周期', () => {
       expect(view.events.applied).toHaveBeenCalledTimes(2)
     },
   )
-  it('首次网络媒体未完成时立即显示内置背景，失败后仍保留背景', async () => {
+  it('首次媒体未完成或失败时保持透明，不覆盖入口已恢复的壁纸预览', async () => {
     const view = await mount('https://example.com/slow.jpg')
-    expect(view.background.style.backgroundImage).toContain('/media/assets/startup-wallpaper.svg')
+    expect(view.background.style.backgroundImage).toBe('')
     await view.finish('https://example.com/slow.jpg', 'error')
-    expect(view.background.style.backgroundImage).toContain('/media/assets/startup-wallpaper.svg')
+    expect(view.background.style.backgroundImage).toBe('')
     expect(view.events.applied).not.toHaveBeenCalled()
   })
   it('首次普通壁纸预加载成功后确认应用，保留已有配色且不触发切换动画事件', async () => {

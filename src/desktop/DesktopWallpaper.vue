@@ -4,6 +4,7 @@ import { resolvePickerWallpaper } from './wallpaper-local'
 import { isRemoteMedia } from '../media-assets'
 import { officialPreviewId, resolveWallpaperPreview } from './wallpaper-preview'
 import { assetPath } from './layout'
+import { wallpaperStartup } from './wallpaper-startup'
 import {
   preloadDesktopWallpaper,
   wallpaperColors,
@@ -28,6 +29,7 @@ let generation = 0
 let pending: { controller: AbortController; wallpaper: RenderedWallpaper; switching: boolean } | undefined
 let previous: RenderedWallpaper | null = null
 let appliedMedia: RenderedWallpaper | undefined
+let startupToken = ''
 let refreshAfterPending = false
 const warming = new Set<string>()
 const warmingPending = new Set<string>()
@@ -92,6 +94,7 @@ function endSwitch(wallpaper: RenderedWallpaper, status: WallpaperSwitchEnd['sta
 function releaseVideo() {
   const video = background?.querySelector('video')
   if (!video) return
+  video.onloadeddata = null
   video.pause()
   video.removeAttribute('src')
   video.load()
@@ -102,6 +105,9 @@ function applyWallpaper(wallpaper: RenderedWallpaper) {
   if (!background) return
   const { src: source, thumb, type } = wallpaper
   if (type === 2) {
+    // 探测视频与实际播放节点不同；实际首帧到达前继续透出入口预览。
+    wallpaperStartup()?.show()
+    background.classList.remove('painted')
     background.style.background = 'none'
     let video = background.querySelector('video')
     if (!video) {
@@ -113,14 +119,25 @@ function applyWallpaper(wallpaper: RenderedWallpaper) {
       video.playsInline = true
       background.replaceChildren(video)
     }
+    // poster 也属于 video 的绘制内容；首帧前隐藏整个节点，避免未加效果的封面抢先覆盖预览。
+    video.classList.add('pending')
+    video.onloadeddata = () => {
+      if (!background || background.querySelector('video') !== video) return
+      video.classList.remove('pending')
+      background.classList.add('painted')
+      wallpaperStartup()?.hide()
+    }
     if (video.getAttribute('src') !== source) video.src = source
     if (thumb && thumb !== source) video.poster = thumb
     else video.removeAttribute('poster')
+    if (video.readyState >= 2) video.onloadeddata(new Event('loadeddata'))
     visibilityChanged()
   } else {
     releaseVideo()
     background.replaceChildren()
     background.style.cssText = type === 3 ? `background:${source}` : `background-image:url(${JSON.stringify(source)})`
+    background.classList.add('painted')
+    wallpaperStartup()?.hide()
   }
 }
 
@@ -177,9 +194,24 @@ async function renderWallpaper(onlyIfChanged = false) {
       return
     }
     // 视频首帧解码前先显示本地封面，避免缓存已在磁盘仍呈现空白背景。
-    if (initial && mediaType === 2 && media.thumb && media.thumb !== media.src)
-      background.style.backgroundImage = `url(${JSON.stringify(media.thumb)})`
-    await preloadDesktopWallpaper({ ...wallpaper, ...media }, controller.signal)
+    if (initial && mediaType === 2 && media.thumb && media.thumb !== media.src) {
+      // 封面解码后才启用效果，避免透明层把首屏预览再次遮黑。
+      void preloadDesktopWallpaper({ src: media.thumb, thumb: '', type: 1 }, controller.signal, (decoded) => {
+        if (current === generation) wallpaperStartup()?.save(startupToken, decoded, '', props.blur, props.mask)
+      })
+        .then(() => {
+          if (current !== generation || !background || appliedMedia) return
+          background.style.backgroundImage = `url(${JSON.stringify(media.thumb)})`
+          background.classList.add('painted')
+          wallpaperStartup()?.hide()
+        })
+        .catch(() => {
+          /* 封面失败不影响视频首帧。 */
+        })
+    }
+    await preloadDesktopWallpaper({ ...wallpaper, ...media }, controller.signal, (decoded) => {
+      if (current === generation) wallpaperStartup()?.save(startupToken, decoded, wallpaper.src, props.blur, props.mask)
+    })
     if (current !== generation) return
     applyWallpaper({ ...wallpaper, ...media })
     appliedMedia = { ...wallpaper, ...media }
@@ -204,6 +236,8 @@ async function renderWallpaper(onlyIfChanged = false) {
       local: wallpaper.src.startsWith('opfs:'),
     })
   } finally {
+    // 主媒体结束后停止尚未完成的封面探测，卸载不遗留媒体或定时器。
+    controller.abort()
     if (current === generation) {
       pending = undefined
       background?.classList.remove('change')
@@ -219,6 +253,7 @@ async function renderWallpaper(onlyIfChanged = false) {
 function updateEffects() {
   host?.style.setProperty('--wall-blur', props.blur + 'px')
   host?.style.setProperty('--wall-mask', String(props.mask))
+  wallpaperStartup()?.effects(startupToken, props.blur, props.mask)
 }
 /** 页面隐藏时暂停视频，返回后恢复，避免后台标签持续解码。 */
 function visibilityChanged() {
@@ -249,14 +284,15 @@ onMounted(() => {
   const shadow = host.attachShadow({ mode: 'open' })
   background = document.createElement('div')
   background.className = 'wallpaper'
-  // 内置透明灰背景同步可见，实际壁纸继续按原有缓存链路加载。
-  background.style.backgroundImage = 'url("/media/assets/startup-wallpaper.svg")'
+  // 缓存读取期间保持透明，让 HTML 已恢复的本机预览持续可见。
+  startupToken = wallpaperStartup()?.begin(props.owner || 'guest', props.source, props.type) || ''
   const style = document.createElement('style')
   style.textContent = `
     .wallpaper{position:absolute;left:0;top:0;right:0;bottom:0;overflow:hidden;transition:background .3s,transform .3s,height .3s;background-size:cover;background-position:50%;z-index:0}
     .wallpaper.change{transform:scale(1.1)}
-    .wallpaper:after{content:'';position:absolute;left:0;top:0;width:100%;height:100%;backdrop-filter:blur(var(--wall-blur));-webkit-backdrop-filter:blur(var(--wall-blur));background-color:rgba(0,0,0,var(--wall-mask))}
+    .wallpaper.painted:after{content:'';position:absolute;left:0;top:0;width:100%;height:100%;backdrop-filter:blur(var(--wall-blur));-webkit-backdrop-filter:blur(var(--wall-blur));background-color:rgba(0,0,0,var(--wall-mask))}
     .wallpaper .wallpaper-video{position:absolute;left:0;top:0;display:block;height:100%;width:100%;object-fit:cover;transition:.3s;background-size:cover;background-repeat:no-repeat;background-position:center}
+    .wallpaper .wallpaper-video.pending{visibility:hidden}
   `
   shadow.append(background, style)
   document.body.append(host)
@@ -279,6 +315,7 @@ watch(
     // 用户重新选择允许补齐重试，不因同页早先失败永久跳过该壁纸。
     warming.clear()
     warmed = undefined
+    startupToken = wallpaperStartup()?.begin(props.owner || 'guest', props.source, props.type) || ''
     void renderWallpaper()
   },
 )

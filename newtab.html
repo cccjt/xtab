@@ -6,10 +6,25 @@
     <meta name="color-scheme" content="dark light" />
     <link rel="icon" href="/icons/icon128.png" />
     <title>xTab · 新标签页</title>
-    <!-- 只提供透明灰首屏底色，本地桌面就绪后直接显示，不添加等待或过渡层。 -->
+    <!-- 首帧同步恢复本机绘制缓存；完整壁纸异步解码时，底层仍保留上一张画面。 -->
     <style>
       html {
-        background: #9ca3af1f;
+        background: var(--startup-color, #ededed);
+      }
+      html::before,
+      html::after {
+        content: '';
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+      }
+      html::before {
+        background: var(--startup-wallpaper, none) center / cover no-repeat;
+        filter: blur(var(--startup-blur, 0px));
+      }
+      html::after {
+        background: rgba(0, 0, 0, var(--startup-mask, 0));
       }
       /* 桌面是整屏固定布局，宿主文档不允许滚动，避免视频壁纸等行内内容把页面撑出白边。 */
       html,
@@ -21,6 +36,7 @@
         margin: 0;
       }
     </style>
+    <script src="/wallpaper-startup.js"></script>
   </head>
   <body>
     <div id="app" class="native-host"></div>
