@@ -54,6 +54,7 @@ export default {
       if (!enabled()) return 'AI 连接已关闭'
       if (aiState.value?.status === 'pairing') return 'AI 待配对'
       if (aiState.value?.status === 'waiting' && aiState.value?.bridge && !paired()) return 'AI 待配对'
+      if (aiState.value?.status === 'awaiting-client') return '等待 AI 上报客户端和模型 · ' + browserLabel()
       if (aiState.value?.status === 'active') return 'AI 正在操作 · ' + aiClientsText(aiState.value.clients) + ' · ' + browserLabel()
       if (aiState.value?.status === 'connected') return 'AI 已连接 · ' + aiClientsText(aiState.value.clients) + ' · ' + browserLabel()
       if (aiState.value?.status === 'error') return 'AI 连接异常'
@@ -63,6 +64,7 @@ export default {
       // 未开启时仅显示主状态，不再展示额外说明行。
       if (!enabled()) return ''
       if (aiState.value?.status === 'pairing') return '已发现本机 AI 桥接，请在桌面弹窗中确认。'
+      if (aiState.value?.status === 'awaiting-client') return '本机桥接已就绪，AI 接入时必须上报客户端名称和实际模型。'
       if (aiState.value?.status === 'connected' || aiState.value?.status === 'active')
         return 'AI 已连接' + (connectedFor() ? '，持续 ' + connectedFor() : '')
       if (aiState.value?.status === 'error') return aiState.value.error || '连接异常，请检查服务是否正常运行'
@@ -74,6 +76,7 @@ export default {
       const status = aiState.value?.status
       if (status === 'error') return '连接异常'
       if (status === 'pairing') return '待配对'
+      if (status === 'awaiting-client') return '等待 AI 接入'
       if (status === 'active') return '操作中'
       if (status === 'connected') return '已连接'
       return '已开启'
@@ -83,6 +86,7 @@ export default {
       const status = aiState.value?.status
       if (status === 'error') return 'is-error'
       if (status === 'pairing') return 'is-pairing'
+      if (status === 'awaiting-client') return 'is-waiting'
       if (status === 'active') return 'is-active'
       return 'is-online'
     }

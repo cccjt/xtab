@@ -25,6 +25,7 @@ export default {
    if(!enabled())return 'AI 连接已关闭';
    if(aiState.value?.status==='pairing')return 'AI 待配对';
    if(aiState.value?.status==='waiting'&&aiState.value?.bridge&&!paired())return 'AI 待配对';
+   if(aiState.value?.status==='awaiting-client')return '等待 AI 上报客户端和模型 · '+browserLabel();
    if(aiState.value?.status==='active')return 'AI 正在操作 · '+clientLabel()+' · '+browserLabel();
    if(aiState.value?.status==='connected')return 'AI 已连接 · '+clientLabel()+' · '+browserLabel();
    if(aiState.value?.status==='error')return 'AI 连接异常';
@@ -33,6 +34,7 @@ export default {
   const statusDetail=()=>{
    if(!enabled())return '未开启。开启后 AI 才能连接本机 xTab。';
    if(aiState.value?.status==='pairing')return '已发现本机 AI 桥接，请在桌面弹窗中确认。';
+   if(aiState.value?.status==='awaiting-client')return '本机桥接已就绪，AI 接入时必须上报客户端名称和实际模型。';
    if(aiState.value?.status==='connected'||aiState.value?.status==='active')return 'AI 已连接'+(connectedFor()?'，持续 '+connectedFor():'');
    if(aiState.value?.status==='error')return aiState.value.error||'连接异常，请检查端口是否被其他程序占用';
    if(aiState.value?.bridge&&!paired())return '已发现本机桥接，但还没有配对。点「重新配对」后再确认。';

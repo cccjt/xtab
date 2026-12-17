@@ -6,7 +6,7 @@ export const AI_BRIDGE_STORAGE_KEY = 'aiBridge'
 export const AI_BRIDGE_MAX_BODY = 8 * 1024 * 1024
 
 export type AiBridgeMode = 'extension' | 'web'
-export type AiBridgeStatus = 'disabled' | 'waiting' | 'pairing' | 'connected' | 'active' | 'error'
+export type AiBridgeStatus = 'disabled' | 'waiting' | 'pairing' | 'awaiting-client' | 'connected' | 'active' | 'error'
 
 /** 浏览器身份只用于本机展示和 AI 选择目标，不参与鉴权。 */
 export interface AiBrowserInfo {
@@ -165,6 +165,7 @@ export function bridgeStatusText(state: AiBridgeState): string {
   if (!state.enabled) return 'AI 连接已关闭'
   if (state.status === 'pairing') return 'AI 待配对'
   if (state.status === 'waiting' && state.bridge && !state.paired) return 'AI 待配对'
+  if (state.status === 'awaiting-client') return '等待 AI 上报客户端和模型 · ' + label
   if (state.status === 'connected') return 'AI 已连接 · ' + aiClientsText(state.clients) + ' · ' + label
   if (state.status === 'active') return 'AI 正在操作 · ' + aiClientsText(state.clients) + ' · ' + label
   if (state.status === 'error') return 'AI 连接异常'

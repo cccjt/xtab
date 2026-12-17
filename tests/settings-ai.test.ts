@@ -120,6 +120,14 @@ it('界面不显示端口号，提示词展示安装页链接，鼠标移入示�
   expect(view.nodes().some((el) => el.props.role === 'tooltip')).toBe(false)
 })
 
+it('浏览器通道就绪但尚未上报身份时，设置页保持等待且不显示绿色已连接', async () => {
+  const view = await mount({ settings: { paired: true }, state: { status: 'awaiting-client', clients: [] } })
+  expect(view.nodes().some((el) => el.text.includes('等待 AI 接入'))).toBe(true)
+  expect(view.nodes().some((el) => el.text.includes('客户端名称和实际模型'))).toBe(true)
+  expect(view.nodes().some((el) => el.text.includes('AI 已连接'))).toBe(false)
+  expect(view.nodes().some((el) => String(el.props.class || '').includes('is-online'))).toBe(false)
+})
+
 it('点击提示词框右上角复制图标复制默认提示词并显示已复制', async () => {
   const view = await mount()
   const writeText = vi.fn().mockResolvedValue(undefined)
