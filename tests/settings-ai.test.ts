@@ -68,7 +68,7 @@ async function mount(options: { settings?: Record<string, any>; state?: Record<s
   return { nodes, text, byAria, byText, service }
 }
 
-it('界面不显示端口号，提示词展示安装页链接，帮助弹窗展示默认提示词与示例', async () => {
+it('界面不显示端口号，提示词展示安装页链接，鼠标移入示例按钮显示合并提示内容', async () => {
   const view = await mount()
   expect(view.nodes().some((el) => el.text.includes('桥接端口') || el.text.includes('17333'))).toBe(false)
   expect(view.byAria('桥接端口')).toBeUndefined()
@@ -94,28 +94,26 @@ it('界面不显示端口号，提示词展示安装页链接，帮助弹窗展�
   expect(view.text(body)).not.toContain('端口')
   expect(view.text(body)).toContain('https://xtab.ycwlsoft.com/dev/xtab-ai.html')
   expect(view.text(body)).toContain('当前 xTab 识别码（browserId）：local-xtab')
-  const help = view.byAria('AI 接入帮助')!
-  expect(view.text(help)).toBe('帮助')
-  await help.props.onClick()
+  const tipButton = view.byAria('示例')!
+  expect(view.text(tipButton)).toBe('示例')
+  const wrap = view.nodes().find((el) => el.props.class === 'xtab-ai-tip-wrap')!
+  expect(view.nodes().some((el) => el.props.role === 'tooltip')).toBe(false)
+  wrap.props.onMouseenter()
   await nextTick()
-  const dialog = view.nodes().find((el) => el.props.role === 'dialog')!
-  expect(
-    view
-      .nodes()
-      .filter((el) => el.props.class === 'xtab-ai-help-label')
-      .map((el) => view.text(el)),
-  ).toEqual(['示例'])
-  expect(view.nodes().filter((el) => el.props.class === 'xtab-ai-help-text')).toHaveLength(1)
-  expect(view.text(dialog)).not.toContain('默认提示词')
-  expect(view.text(dialog)).toContain('请阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.html')
-  expect(view.text(dialog)).toContain('帮我开发一个B站去广告平铺优化版组件，并帮我自动添加到主页。只有通过这个组件入口打开才生效')
-  // 复制图标位于页面提示词框右上角，帮助弹窗内仅展示文字，不单独显示“复制指令”按钮。
+  const tip = view.nodes().find((el) => el.props.role === 'tooltip')!
+  // 展开内容不包含顶部标题与“示例”文案，直接展示提示词与示例指令。
+  expect(view.text(tip)).toContain('请阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.html')
+  expect(view.text(tip)).toContain('帮我开发一个B站去广告平铺优化版组件，并帮我自动添加到主页。只有通过这个组件入口打开才生效')
+  expect(view.text(tip)).not.toContain('默认提示词')
+  expect(view.text(tip)).not.toContain('AI 接入帮助')
+  expect(view.text(tip)).not.toContain('示例')
+  // 复制图标位于页面提示词框右上角，不单独显示“复制指令”按钮。
   const copy = view.byAria('复制 AI 安装提示词')!
   expect(copy.parent).toBe(body)
   expect(view.byText('复制指令')).toBeUndefined()
-  await view.byAria('关闭帮助')!.props.onClick()
+  wrap.props.onMouseleave()
   await nextTick()
-  expect(view.nodes().some((el) => el.props.role === 'dialog')).toBe(false)
+  expect(view.nodes().some((el) => el.props.role === 'tooltip')).toBe(false)
 })
 
 it('点击提示词框右上角复制图标复制默认提示词并显示已复制', async () => {
@@ -217,24 +215,20 @@ it('已配对时显示断开并撤销配对，并列出已连接的浏览器', a
   expect(view.service).toHaveBeenLastCalledWith('aiBridge.unpair', {})
 })
 
-it('帮助弹窗支持点击遮罩与 Escape 关闭', async () => {
+it('示例提示支持键盘聚焦显示，焦点移到提示内链接时不隐藏', async () => {
   const view = await mount()
-  await view.byAria('AI 接入帮助')!.props.onClick()
+  const wrap = view.nodes().find((el) => el.props.class === 'xtab-ai-tip-wrap')!
+  wrap.props.onFocusin()
   await nextTick()
-  const overlay = view.nodes().find((el) => String(el.props.class || '').includes('xtab-ai-help-overlay'))!
-  overlay.props.onClick({ target: overlay, currentTarget: overlay })
+  expect(view.nodes().some((el) => el.props.role === 'tooltip')).toBe(true)
+  const tip = view.nodes().find((el) => el.props.role === 'tooltip')!
+  // relatedTarget 仍在触发区域内时保持显示。
+  wrap.props.onFocusout({ relatedTarget: tip, currentTarget: { contains: (node: unknown) => node === tip } })
   await nextTick()
-  expect(view.nodes().some((el) => el.props.role === 'dialog')).toBe(false)
-  await view.byAria('AI 接入帮助')!.props.onClick()
+  expect(view.nodes().some((el) => el.props.role === 'tooltip')).toBe(true)
+  wrap.props.onFocusout({ relatedTarget: null, currentTarget: { contains: () => false } })
   await nextTick()
-  const dialog = view.nodes().find((el) => el.props.role === 'dialog')!
-  // 点击弹窗内部不会关闭。
-  overlay.props.onClick({ target: dialog, currentTarget: overlay })
-  await nextTick()
-  expect(view.nodes().some((el) => el.props.role === 'dialog')).toBe(true)
-  overlay.props.onKeydown({ key: 'Escape', preventDefault() {}, stopPropagation() {}, shiftKey: false })
-  await nextTick()
-  expect(view.nodes().some((el) => el.props.role === 'dialog')).toBe(false)
+  expect(view.nodes().some((el) => el.props.role === 'tooltip')).toBe(false)
 })
 
 it('已连接时展示客户端和模型，支持多个会话及未上报模型', async () => {

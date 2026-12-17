@@ -1,20 +1,8 @@
-import { h, getCurrentInstance, ref, onMounted as mounted, onUnmounted as unmounted, inject, watch, nextTick } from 'vue'
+import { h, getCurrentInstance, ref, onMounted as mounted, onUnmounted as unmounted, inject, watch } from 'vue'
 import { useAiBridgeStore } from '../ai-ui'
 import { aiClientsText } from '../ai-protocol'
 import { aiPromptTarget, copyAiPromptText } from '../../native/ai-prompt.js'
-import {
-  Bot,
-  Activity,
-  MonitorSmartphone,
-  Globe,
-  MessageSquare,
-  CircleHelp,
-  Copy,
-  Check,
-  RefreshCw,
-  Unplug,
-  X,
-} from 'lucide-vue-next'
+import { Bot, Activity, MonitorSmartphone, Globe, MessageSquare, Copy, Check, RefreshCw, Unplug } from 'lucide-vue-next'
 import './settings-ai.css'
 
 // AI 连接独立成页，保留宿主服务与连接状态订阅。
@@ -35,8 +23,7 @@ export default {
       busy = ref(false),
       error = ref(''),
       copied = ref(false),
-      helpOpen = ref(false),
-      helpDialog = ref(null)
+      tipOpen = ref(false)
     let requestSeq = 0
     const service = (name, params = {}) => {
       if (context.service) return context.service(name, params)
@@ -179,77 +166,17 @@ export default {
         error.value = reason?.message || '复制失败，请刷新后重试'
       }
     }
-    /** 打开帮助弹窗并把焦点移入对话框，仅展示默认提示词与示例，不提供复制。 */
-    const openHelp = () => {
-      helpOpen.value = true
-      void nextTick(() => helpDialog.value?.focus?.())
+    /** 鼠标移入或键盘聚焦时显示示例提示浮层，离开后隐藏。 */
+    const showTip = () => {
+      tipOpen.value = true
     }
-    /** 关闭帮助弹窗，供关闭按钮、遮罩点击与 Escape 共用。 */
-    const closeHelp = () => {
-      helpOpen.value = false
+    const hideTip = () => {
+      tipOpen.value = false
     }
-    /** 帮助弹窗独占 Escape 与 Tab，避免触发外层设置弹窗的键盘处理。 */
-    const onHelpKeydown = (event) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        event.stopPropagation()
-        closeHelp()
-        return
-      }
-      if (event.key !== 'Tab' || !helpDialog.value) return
-      const focusable = [...(helpDialog.value.querySelectorAll?.('button:not(:disabled),a[href],[tabindex="0"]') || [])]
-      if (!focusable.length) return
-      const active = typeof document !== 'undefined' ? document.activeElement : null
-      const index = focusable.indexOf(active)
-      const next = event.shiftKey
-        ? index <= 0
-          ? focusable.length - 1
-          : index - 1
-        : index === -1 || index === focusable.length - 1
-          ? 0
-          : index + 1
-      event.preventDefault()
-      focusable[next]?.focus?.()
+    /** 焦点移入浮层内部（如点击链接）时保持提示显示，离开触发区域后才隐藏。 */
+    const onTipFocusout = (event) => {
+      if (!event.relatedTarget || !event.currentTarget?.contains?.(event.relatedTarget)) hideTip()
     }
-    /** 帮助弹窗内容：顶部标题为“示例”，下方一个文本框合并默认提示词与示例指令。 */
-    const renderHelpDialog = () =>
-      h(
-        'div',
-        {
-          class: 'xtab-ai-help-overlay',
-          onClick: (event) => {
-            if (event.target === event.currentTarget) closeHelp()
-          },
-          onKeydown: onHelpKeydown,
-        },
-        [
-          h(
-            'section',
-            {
-              ref: helpDialog,
-              class: 'xtab-ai-help-dialog',
-              role: 'dialog',
-              'aria-modal': 'true',
-              'aria-label': 'AI 接入帮助',
-              tabindex: '-1',
-            },
-            [
-              h('header', { class: 'xtab-ai-help-head' }, [
-                h('h4', { class: 'xtab-ai-help-title' }, 'AI 接入帮助'),
-                h(
-                  'button',
-                  { type: 'button', class: 'xtab-ai-help-close', 'aria-label': '关闭帮助', onClick: closeHelp },
-                  [h(X, { size: 16, 'aria-hidden': 'true' })],
-                ),
-              ]),
-              h('div', { class: 'xtab-ai-help-body' }, [
-                h('p', { class: 'xtab-ai-help-label' }, '示例'),
-                h('p', { class: 'xtab-ai-help-text' }, [...promptContent(), '\n' + examplePrompt]),
-              ]),
-            ],
-          ),
-        ],
-      )
     const icon = (Component) => h('span', { class: 'xtab-ai-icon' }, [h(Component, { size: 20, 'aria-hidden': 'true' })])
     const blockText = (title, lines) =>
       h('div', { class: 'xtab-ai-block-text' }, [h('p', { class: 'xtab-ai-block-title' }, title), ...lines])
@@ -331,17 +258,32 @@ export default {
                 icon(MessageSquare),
                 blockText('接入提示词', [sub('复制以下指令，发送给可执行命令或编辑文件的 AI 客户端，由其按页面说明接入 xTab。')]),
                 h(
-                  'button',
+                  'div',
                   {
-                    type: 'button',
-                    class: 'xtab-ai-secondary',
-                    'aria-label': 'AI 接入帮助',
-                    title: '帮助',
-                    'aria-haspopup': 'dialog',
-                    'aria-expanded': helpOpen.value ? 'true' : 'false',
-                    onClick: openHelp,
+                    class: 'xtab-ai-tip-wrap',
+                    onMouseenter: showTip,
+                    onMouseleave: hideTip,
+                    onFocusin: showTip,
+                    onFocusout: onTipFocusout,
                   },
-                  [h(CircleHelp, { size: 15, 'aria-hidden': 'true' }), '帮助'],
+                  [
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        class: 'xtab-ai-secondary',
+                        'aria-label': '示例',
+                        'aria-describedby': tipOpen.value ? 'xtab-ai-prompt-tip' : undefined,
+                      },
+                      '示例',
+                    ),
+                    tipOpen.value
+                      ? h('div', { id: 'xtab-ai-prompt-tip', class: 'xtab-ai-tip', role: 'tooltip' }, [
+                          ...promptContent(),
+                          '\n' + examplePrompt,
+                        ])
+                      : null,
+                  ],
                 ),
               ]),
               h('div', { class: 'xtab-ai-prompt-body' }, [
@@ -362,7 +304,6 @@ export default {
             error.value ? h('p', { class: 'xtab-ai-error', role: 'alert' }, error.value) : null,
           ]),
         ]),
-        helpOpen.value ? renderHelpDialog() : null,
       ])
   },
 }
