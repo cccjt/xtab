@@ -1366,23 +1366,30 @@ it('已有完整本地源码的组件不等待网络运行包，先启动缓存�
   w.unmount()
 })
 
-it('缺包下载失败显示重试；同版本包就绪后自动恢复且不重复启动健康卡片', async () => {
+it('缺包仅显示无文字按钮的 loading，同版本包就绪后自动恢复且不重复启动健康卡片', async () => {
   const w = widget({ config: { pluginId: 'p-cold', pluginPackage: true } })
   let cached = false
+  let fail!: (error: Error) => void
   w.window.__XTAB_SERVICE = async (_service: string, params: any) => {
     if (params.action === 'runtimeCached') return cached ? { source: 'code', version: '1.0.0' } : null
-    throw Error('Failed to fetch')
+    return new Promise((_resolve, reject) => { fail = reject })
   }
-  await w.frame.attrs.onLoad()
+  const loading = w.frame.attrs.onLoad()
+  await vi.waitFor(() => expect(fail).toBeTypeOf('function'))
+  const status = () => w.render().children[1].children[0].children.find((n: any) => n?.attrs?.role === 'status')
+  expect(status().attrs['aria-busy']).toBe('true')
+  expect(status().children).toBeUndefined()
+  fail(Error('Failed to fetch'))
+  await loading
   expect(w.hosts).toHaveLength(0)
-  const notice = w.render().children[1].children[0].children.find((n: any) => n?.attrs?.role === 'status')
-  expect(notice.children.some((n: any) => n?.children === '组件下载未完成')).toBe(true)
+  expect(status().children).toBeUndefined()
   cached = true
   await w.listeners.get('xtab:plugin-package-ready')?.({ detail: { id: 'other' } })
   expect(w.hosts).toHaveLength(0)
   await w.listeners.get('xtab:plugin-package-ready')?.({ detail: { id: 'p-cold' } })
   expect(w.hosts).toHaveLength(1)
   expect(w.messages.some((m) => m.type === 'xtab-script:init')).toBe(true)
+  expect(status()).toBeUndefined()
   await w.listeners.get('xtab:plugin-package-ready')?.({ detail: { id: 'p-cold' } })
   expect(w.hosts).toHaveLength(1)
   w.unmount()
