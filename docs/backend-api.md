@@ -47,23 +47,34 @@
 
 ## 初始化配置
 
-扩展与网页版启动先显示可用的时间和搜索桌面，再恢复唯一一份本机配置。桌面显示后，已登录用户与自己的云端桌面同步；本机配置尚未初始化时才获取默认配置。组件目录、壁纸资料与组件网络请求均不阻塞桌面显示，失败保留本地内容。
+扩展与网页版启动恢复唯一一份本机配置；没有本机数据和配置缓存时，直接使用与后端同源生成的完整内置默认桌面，匿名离线首次打开也有完整分组。时间和搜索骨架仅作加载占位与背景兜底。页面打开后异步刷新 `/config`；已登录用户另外与自己的云端桌面同步。网络失败保留本地内容。
 
 | 方法与路径 | 请求 | 响应 data |
 | --- | --- | --- |
 | `GET /xtab/init` | 无参数，不需要登录 | `{mediaVersion:string,wallpaperVersion:string,clientVersion:string,components:[{id,version,sha256,hasPackage,openSource}]}` |
-| `GET /xtab/config` | 无参数，不需要登录 | `{version:string,desktop:Desktop,client:string,clientVersion:string}` |
+| `GET /xtab/config` | 无参数，不需要登录；可携带令牌获取当前登录状态 | `{version:string,desktop:Desktop,source:string,mediaVersion:string,wallpaperVersion:string,components:ComponentManifestEntry[],auth:ConfigAuth,client:string,clientVersion:string}` |
 | `GET /xtab/catalog` | 无参数，不需要登录 | `{version:string,catalog:CatalogItem[]}` |
 
-新客户端启动只调用 `/config`，不再请求 `/catalog`，也不使用服务端下发的组件目录；`/catalog` 仅保留给旧客户端兼容。本机配置仍是未编辑骨架、或用户显式恢复默认布局/重置图标时，才按需调用 `/config`；成功前保留当前配置。
+新客户端启动只调用 `/config`，不再请求 `/catalog`，也不使用服务端下发的组件目录；`/catalog` 仅保留给旧客户端兼容。每次打开异步刷新统一配置，但只有带 `seed` 标记的未编辑初始桌面才能被默认值替换。已有用户桌面不因升级或配置刷新被覆盖；用户显式恢复默认布局/重置图标是独立操作。
 
 - `client`：服务端回显从 `X-XTab-Client` 解析出的客户端渠道（如 `web`、`ext-chrome`），便于核对联调结果；客户端不使用该字段，也不因此缓存不同配置。
 - `clientVersion`：服务端回显从 `X-XTab-Version` 归一化出的客户端版本，非法或缺失为 `unknown`；客户端不使用该字段，也不因此缓存不同配置。
 - `components`：全部已发布云端组件的公开清单，每项为 `{id,version,sha256,hasPackage,openSource}`。`sha256` 是运行包 zip 的 SHA-256；无上传资源包时为空字符串，客户端只比较版本号。客户端页面打开时拉取一次，只更新本机已安装且版本或摘要不一致的组件，不再定时逐个查询详情。
 
 - `desktop`：完整 v2 默认桌面，用于首次启动、恢复默认布局和重置图标，结构与下方桌面接口一致，按同一套规则校验。固定取服务端内置或挂载目录中的默认文件，不读取任何账号桌面；调整默认桌面直接改该文件。
-- 响应应带 `Cache-Control: no-store`；任一字段缺失或不合法时客户端按“配置未就绪”处理，先展示只有时间和搜索框的骨架桌面并允许手动重试，不使用任何内置默认数据。
+- 响应带 `Cache-Control: private, no-store`。默认桌面校验失败时不使用半份配置，继续保留已有本机内容；无缓存首次启动仍能使用完整内置默认数据。`auth` 仅供当前请求会话处理，不写入公共配置缓存。
 - 服务端实现建议把这三个文件放在可挂载的持久化目录（本项目为 `/xtab/config`），存在同名文件时优先于镜像内置资源，便于运维改配置而不重新发版；文件损坏或缺失时回退内置版本。
+
+### 默认数据与升级发布
+
+- 唯一业务来源是后端 `xtab/src/main/resources/xtab/default-desktop.json`；前端 `src/default-desktop.json` 是生成副本，禁止手工编辑。仅同步 `config.desktop`，不内置登录状态、渠道、组件发布清单或媒体版本等动态字段。
+- `desktop.baseConfig` 保存桌面外观、布局、壁纸；`componentConfig` 按 `clock/search/hotSearch` 保存组件默认配置；`navConfig` 保存分组及实例，`storage` 保存公共本地状态，`notes` 保存便签。内置数据进入运行时后与接口数据一样经过校验、历史路径及官方组件迁移。
+- `pnpm defaults:sync` 从相邻后端仓库生成完整副本；独立 CI 检出需设置 `XTAB_DEFAULT_DESKTOP_SOURCE` 指向本次后端发布的默认文件。缺少权威源时失败，不静默使用旧副本。
+- `pnpm defaults:check` 核对后端文件与检入副本；比较全部 JSON 字段及数组顺序，忽略对象键顺序、缩进。不能依赖当前固定的 `version: "1"` 判断是否一致。
+- `pnpm defaults:validate` 对生成副本执行真实客户端 `validateDesktop` 与初始化回归；生成/差异工具只做浅层协议检查，不取代该校验。
+- `pnpm build` 自动生成副本、执行完整客户端校验，再构建本地验证包，不访问云端；它不代表已通过线上发布检查。
+- **升级发布统一使用 `pnpm release`**：先生成并校验副本，再只读请求生产 `/xtab/config` 检查完整 `desktop`，通过后调用 `build:prepared` 构建浏览器包，不再次生成默认数据。接口失败、数据漂移、旧 `topSearch` 或已过期壁纸签名都会阻止此次 release；检查不修改线上数据，也不自动上传产物。`build:prepared` 和 `package:browsers` 仅是内部/本地打包入口，不能作为发布检查替代。
+- 若服务端挂载文件覆盖了内置默认文件，发布前必须把权威文件和线上实际生效内容同步，不能绕过检查。临时壁纸签名不能作为永久默认地址；即使两份 JSON 一致也不代表资源长期可用。
 
 ## 登录与退出
 
@@ -146,7 +157,7 @@ interface Desktop {
   componentConfig?: {
     clock?: Record<string, Json>;
     search?: Record<string, Json>;
-    topSearch?: Json[];
+    hotSearch?: Json[];
   };
   navConfig: Record<string, Json>[];
   storage: Record<string, Json>;
@@ -154,7 +165,7 @@ interface Desktop {
 }
 ```
 
-`baseConfig` 保存桌面设置，顶层 `componentConfig` 按组件保存时钟 `clock`、搜索 `search`（含 `searchEngine` 与 `useSearch`）和话题热榜 `topSearch` 配置；`navConfig` 保存分组及图标，`storage` 保存允许同步的组件状态，`notes` 保存备忘录。旧快照仍可在 `baseConfig` 中保存 `time`、`search`、`searchEngine`、`useSearch`、`topSearch`，客户端优先读取 `componentConfig` 并兼容旧字段，不改写历史数据。字段须完整往返，不能仅保存布局或丢弃组件配置。
+`baseConfig` 保存桌面设置，顶层 `componentConfig` 按组件保存时钟 `clock`、搜索 `search`（含 `searchEngine` 与 `useSearch`）和话题热榜 `hotSearch` 配置；`navConfig` 保存分组及图标，`storage` 保存允许同步的组件状态，`notes` 保存备忘录。热榜字段统一为 `hotSearch`，不保留 `topSearch` 读取兼容；本机启动骨架使用 `baseConfig.hotSearch`。旧快照仍可在 `baseConfig` 中保存 `time`、`search`、`searchEngine`、`useSearch`，客户端优先读取 `componentConfig` 并兼容这些字段。字段须完整往返，不能仅保存布局或丢弃组件配置。云端新闻组件独立保存 `subscriptions`，不读取此热榜配置字段。
 
 完整有效示例见 [服务端默认桌面资源](../../ycwlsoft-java/xtab/src/main/resources/xtab/default-desktop.json)，校验规则及存储键白名单见 [快照模型](../src/native-model.ts) 的 `validateDesktop` 和 `STORAGE_KEYS`。实现其他语言的服务端时，应按这些规则校验：JSON 编码最大 4 MiB、最多 30 个分组、每组最多 200 个图标、全局唯一 ID、禁止嵌套文件夹、凭据字段及执行型 URL，并检查设置结构、便签内容和组件存储白名单。不要把示例中的字段替换成空对象后当作合法快照。
 

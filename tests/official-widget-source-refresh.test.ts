@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { createDesktop } from '../src/native-model'
+// 单元夹具使用固定骨架，避免完整默认分组干扰组件场景。
+import { createBootstrapDesktop as createDesktop } from '../src/native-model'
 import { OFFICIAL_WIDGETS, OFFICIAL_WIDGETS_VERSION, migrateOfficialWidgets } from '../src/desktop/official-widgets'
 import { OFFICIAL_CLOUD_PLUGIN_IDS } from '../src/desktop/official-cloud-plugin-ids'
 

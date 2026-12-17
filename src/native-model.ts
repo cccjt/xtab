@@ -1,4 +1,5 @@
 import bootstrap from './bootstrap-defaults.json'
+import bundled from './default-desktop.json'
 import { validateDesktop as validateLegacy } from './model'
 import { addOfficialWidgetsToEveryGroup, migrateOfficialWidgets } from './desktop/official-widgets'
 
@@ -120,20 +121,21 @@ function migrateLegacyPinnedEntries(desktop: Desktop): void {
   }
 }
 
-/** 首次启动先用骨架桌面，服务端初始化配置到达后再替换；已有本地桌面不覆盖。 */
+/** 完整内置桌面只初始化一次；接口缓存优先，已有用户桌面由协调器保护。 */
+let bundledDesktop: Desktop | undefined
 let defaultDesktop: Desktop | undefined
 /** 由首次启动配置缓存设置默认桌面，避免各入口重复读取内置数据。 */
 export function setDefaultDesktop(value: Desktop): void {
   defaultDesktop = structuredClone(value)
 }
-/** 仅保留时间与搜索框的骨架，供本地缓存为空且配置尚未就绪时渲染。 */
+/** 首次离线启动也使用与后端同源的完整默认桌面；每次返回独立副本。 */
 export function createDesktop(): Desktop {
-  const desktop = structuredClone(defaultDesktop ?? bootstrap) as Desktop
-  // 默认桌面与骨架都带上官方开源时钟/搜索组件；用户主动删除后由标记阻止重复补回。
+  const desktop = structuredClone(defaultDesktop ?? (bundledDesktop ??= validateDesktop(bundled)))
+  // 默认桌面带上当前官方开源时钟/搜索组件；用户主动删除后由标记阻止重复补回。
   migrateOfficialWidgets(desktop)
   return desktop
 }
-/** 登录用户没有缓存时只显示骨架，真正的默认副本由后端初始化。 */
+/** 轻量骨架仅供加载占位和离线背景兜底，不作为匿名用户的完整默认数据。 */
 export function createBootstrapDesktop(): Desktop {
   const desktop = structuredClone(bootstrap) as Desktop
   migrateOfficialWidgets(desktop)
@@ -208,10 +210,15 @@ export function validateDesktop(input: unknown): Desktop {
   const topKeys = Object.keys(value).sort().join(',')
   if (
     value.schemaVersion !== 2 ||
-    !['baseConfig,navConfig,notes,schemaVersion,storage', 'baseConfig,componentConfig,navConfig,notes,schemaVersion,storage'].includes(topKeys)
+    !['baseConfig,navConfig,notes,schemaVersion,storage', 'baseConfig,componentConfig,navConfig,notes,schemaVersion,storage'].includes(
+      topKeys,
+    )
   )
     throw Error('桌面版本或字段无效')
-  if (value.componentConfig !== undefined && (!value.componentConfig || typeof value.componentConfig !== 'object' || Array.isArray(value.componentConfig)))
+  if (
+    value.componentConfig !== undefined &&
+    (!value.componentConfig || typeof value.componentConfig !== 'object' || Array.isArray(value.componentConfig))
+  )
     throw Error('桌面结构无效')
   // 旧版跨页固定项统一收敛为普通条目并清理多余副本，避免残留状态影响渲染与布局。
   migrateLegacyPinnedEntries(value)
@@ -266,7 +273,7 @@ export function validateDesktop(input: unknown): Desktop {
   for (const key of ['clock', 'search'])
     if (key in component && (!component[key] || typeof component[key] !== 'object' || Array.isArray(component[key])))
       throw Error('缺少桌面设置')
-  if ('topSearch' in component && !Array.isArray(component.topSearch)) throw Error('搜索配置无效')
+  if ('hotSearch' in component && !Array.isArray(component.hotSearch)) throw Error('搜索配置无效')
   const hasComponentClock = Object.prototype.hasOwnProperty.call(component, 'clock')
   const hasComponentSearch = Object.prototype.hasOwnProperty.call(component, 'search')
   const clock = hasComponentClock ? component.clock : value.baseConfig.time
@@ -274,10 +281,11 @@ export function validateDesktop(input: unknown): Desktop {
   const search = hasComponentSearch ? component.search : value.baseConfig.search
   if (!search || typeof search !== 'object' || Array.isArray(search)) throw Error('缺少桌面设置')
   const searchEngines = hasComponentSearch ? (search as Record<string, Json>).searchEngine : value.baseConfig.searchEngine
-  const topSearch = Object.prototype.hasOwnProperty.call(component, 'topSearch') ? component.topSearch : value.baseConfig.topSearch
+  // 热榜统一使用 hotSearch，启动骨架从 baseConfig 读取同名字段。
+  const hotSearch = Object.prototype.hasOwnProperty.call(component, 'hotSearch') ? component.hotSearch : value.baseConfig.hotSearch
   for (const [items, fields] of [
     [searchEngines, ['key', 'href']],
-    [topSearch, ['id', 'name']],
+    [hotSearch, ['id', 'name']],
   ] as const) {
     if (
       !Array.isArray(items) ||

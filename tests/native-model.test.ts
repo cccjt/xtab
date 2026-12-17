@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
 import {
   createDesktop,
+  createBootstrapDesktop,
   setDefaultDesktop,
   validateDesktop,
   migrateLegacy,
@@ -70,14 +71,30 @@ const remoteDefault = fs.existsSync('../ycwlsoft-java/xtab/src/main/resources/xt
   : null
 
 describe('原版结构与账号边界', () => {
+  it('热榜使用 hotSearch，顶层组件配置可独立往返', () => {
+    const desktop = JSON.parse(fs.readFileSync('src/bootstrap-defaults.json', 'utf8'))
+    const subscriptions = [{ id: 'board', name: '热榜' }]
+    desktop.componentConfig = { hotSearch: subscriptions }
+    delete desktop.baseConfig.hotSearch
+    expect(validateDesktop(desktop).componentConfig?.hotSearch).toEqual(subscriptions)
+    desktop.componentConfig = { topSearch: subscriptions }
+    expect(() => validateDesktop(desktop)).toThrow('搜索配置无效')
+  })
+  it('hotSearch 存在时必须校验其内容，不回退骨架热榜掩盖错误', () => {
+    const desktop = JSON.parse(fs.readFileSync('src/bootstrap-defaults.json', 'utf8'))
+    for (const invalid of [null, {}, [], [{ id: 'board' }]]) {
+      desktop.componentConfig = { hotSearch: invalid }
+      expect(() => validateDesktop(desktop)).toThrow('搜索配置无效')
+    }
+  })
   it('天气城市与状态进入本地及云端快照，刷新后不丢失选择', () => {
     const desktop = createDesktop()
     desktop.storage.weather = { location: { id: '1', name: '成都', coords: '104.06667,30.66667' }, now: { tmp: 15 } }
     expect(validateDesktop(desktop).storage.weather).toEqual(desktop.storage.weather)
     expect(portableDesktop(desktop).storage.weather).toEqual(desktop.storage.weather)
   })
-  it('本地无配置时骨架只带时钟与搜索框组件，不内置分组和网站图标', () => {
-    const d = validateDesktop(createDesktop())
+  it('加载骨架只带时钟与搜索框组件，完整默认桌面由独立副本提供', () => {
+    const d = validateDesktop(createBootstrapDesktop())
     expect(d.navConfig.map((g) => g.name)).toEqual(['主页'])
     expect((d.navConfig[0].children as Record<string, any>[]).map((item) => item.id)).toEqual(['native-clock', 'native-search'])
     expect(d.baseConfig.search).toMatchObject({ show: true })
@@ -90,8 +107,9 @@ describe('原版结构与账号边界', () => {
     expect(d.componentConfig).toMatchObject({
       clock: expect.objectContaining({ show: true, size: 94 }),
       search: expect.objectContaining({ show: true, searchEngine: expect.any(Array), useSearch: 'baidu' }),
-      topSearch: expect.any(Array),
+      hotSearch: expect.any(Array),
     })
+    expect(d.componentConfig).not.toHaveProperty('topSearch')
     expect(d.baseConfig).not.toHaveProperty('time')
     expect(d.baseConfig).not.toHaveProperty('search')
     expect(d.baseConfig).not.toHaveProperty('searchEngine')
@@ -185,7 +203,7 @@ describe('原版结构与账号边界', () => {
   })
   it('拒绝导致原版组件崩溃的搜索配置和无效尺寸', () => {
     const d = createDesktop()
-    d.baseConfig.topSearch = []
+    d.baseConfig.hotSearch = []
     expect(() => validateDesktop(d)).toThrow('搜索配置')
     const other = createDesktop()
     ;(other.baseConfig.icon as Record<string, number>).iconSize = 0
@@ -214,7 +232,7 @@ describe('原版结构与账号边界', () => {
   })
 })
 
-it('构建产物不再内置默认桌面、组件目录和壁纸快照', async () => {
+it('旧参考包仍使用轻量骨架，不额外携带废弃目录与壁纸快照', async () => {
   const { readFile, access } = await import('node:fs/promises')
   for (const file of [referencePath('public/xtab/defaults.json'), referencePath('public/xtab/data/wallhaven.json')])
     await expect(access(file)).rejects.toBeTruthy()

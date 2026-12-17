@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { createDesktop, type Json } from '../src/native-model'
+// 单元夹具使用固定骨架，避免完整默认分组干扰编辑场景。
+import { createBootstrapDesktop as createDesktop, type Json } from '../src/native-model'
 import { syncComponentsFromInit, type CachedComponentRuntime } from '../src/plugin-init-sync'
 
 function desktopWith(...plugins: { id: string; version: string; source: string }[]) {
