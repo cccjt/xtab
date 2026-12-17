@@ -60,7 +60,7 @@ export function collectCloudPlugins(desktop: Desktop): InstalledCloudPlugin[] {
       if (item.component !== 'xtabScript') continue
       const config =
         item.config && typeof item.config === 'object' && !Array.isArray(item.config) ? (item.config as Record<string, Json>) : null
-      if (!config) continue
+      if (!config || config.localDraft === true) continue
       const id = typeof config.pluginId === 'string' ? config.pluginId.trim() : ''
       if (!id || id.startsWith('local-')) continue
       const metaVersion = typeof config.pluginVersion === 'string' && VERSION.test(config.pluginVersion) ? config.pluginVersion : ''

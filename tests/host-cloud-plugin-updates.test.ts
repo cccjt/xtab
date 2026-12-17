@@ -63,7 +63,7 @@ it('版本请求慢于配置切换时，旧任务结束后补查最新桌面', a
 })
 
 // 使用真实 Vue ref 的深层代理，覆盖宿主启动时读取快照、按 init 清单更新并保存的完整边界。
-it.each(['migration', 'update'])('响应式桌面快照可完成云端 %s 并保存，原实例数据保持独立', async (mode) => {
+it.each(['migration', 'update', 'deletion'])('响应式桌面快照可完成云端 %s 并保存，原实例数据保持独立', async (mode) => {
   const desktop = createDesktop()
   desktop.navConfig[0].children = [
     {
@@ -105,7 +105,8 @@ it.each(['migration', 'update'])('响应式桌面快照可完成云端 %s 并保
     structuredClone,
     migrateOfficialCloudPlugins,
     syncComponentsFromInit,
-    readInitComponents: vi.fn(async () => [entry]),
+    readInitComponents: vi.fn(async () => (mode === 'deletion' ? [] : [entry])),
+    isCloudPluginDeleted: vi.fn(async () => true),
     readCachedPluginRuntime: vi.fn(async () =>
       mode === 'update' ? { source: OFFICIAL_CALENDAR_SOURCE, version: '1.0.2', digest: 'b'.repeat(64) } : null,
     ),
@@ -117,9 +118,16 @@ it.each(['migration', 'update'])('响应式桌面快照可完成云端 %s 并保
   vm.runInContext(code, context)
   await vm.runInContext('syncComponentsOnOpen()', context)
   expect(commitDesktop).toHaveBeenCalledOnce()
-  expect(commitDesktop.mock.calls[0][0].navConfig[0].children[0]).toMatchObject({
-    config: { pluginId: OFFICIAL_CLOUD_PLUGIN_IDS.calendar, pluginVersion: '1.0.3', scriptStorage: { keep: true } },
-  })
+  if (mode === 'deletion') {
+    expect(commitDesktop.mock.calls[0][0].navConfig[0].children).toEqual([])
+    expect(download).not.toHaveBeenCalled()
+    expect(context.isCloudPluginDeleted).toHaveBeenCalledOnce()
+  } else {
+    expect(commitDesktop.mock.calls[0][0].navConfig[0].children[0]).toMatchObject({
+      config: { pluginId: OFFICIAL_CLOUD_PLUGIN_IDS.calendar, pluginVersion: '1.0.3', scriptStorage: { keep: true } },
+    })
+    expect(context.isCloudPluginDeleted).not.toHaveBeenCalled()
+  }
   expect(state.value.document.snapshot).toMatchObject({ navConfig: [{ children: [{ config: { pluginVersion: '1.0.2' } }] }] })
 })
 

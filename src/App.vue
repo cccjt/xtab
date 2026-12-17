@@ -27,6 +27,7 @@ import {
 } from './plugin-package-service'
 import { migrateOfficialCloudPlugins } from './desktop/official-cloud-plugins'
 import { syncComponentsFromInit } from './plugin-init-sync'
+import { isCloudPluginDeleted } from './plugin-availability'
 import { readInitComponents } from './component-init'
 import type { ComponentManifestEntry } from './media-manifest'
 import { renderWebsiteIcon, disposeWebsiteIconRenders } from './website-icon-client'
@@ -165,8 +166,9 @@ function syncComponentsOnOpen(): Promise<void> | undefined {
       const result = await syncComponentsFromInit(next, entries, {
         cached: readCachedPluginRuntime,
         download: (id, version, openSource, sha256) => fetchPluginRuntimeDirect(id, version, openSource, sha256),
+        deleted: (id) => isCloudPluginDeleted(id),
       })
-      if (!migrated && !result.updated.length) return
+      if (!migrated && !result.updated.length && !result.removed.length) return
       if (
         generation !== revision ||
         state.value?.key !== key ||
