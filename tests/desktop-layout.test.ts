@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { createDesktop, legacyResourceRoot } from '../src/native-model'
+// 布局公式使用固定尺寸骨架，完整内置数据另有独立初始化回归。
+import { createBootstrapDesktop as createDesktop, legacyResourceRoot } from '../src/native-model'
+import { hotSearchComponentConfig } from '../src/desktop/component-config'
 import {
   assetPath,
+  clockConfig,
   clockParts,
   dateText,
   desktopGroups,
@@ -22,6 +25,16 @@ import {
 
 /** 自研桌面渲染模型：只依赖已校验的结构，坏数据必须被安静过滤。 */
 describe('自研桌面渲染模型', () => {
+  it('hotSearch 优先读取顶层组件配置，空数组不重新启用骨架订阅', () => {
+    const desktop = createDesktop()
+    desktop.baseConfig.hotSearch = [{ id: 'base', name: '骨架热榜' }]
+    desktop.componentConfig = { hotSearch: [{ id: 'new', name: '新热榜' }] }
+    expect(hotSearchComponentConfig(desktop)).toEqual([{ id: 'new', name: '新热榜' }])
+    desktop.componentConfig.hotSearch = []
+    expect(hotSearchComponentConfig(desktop)).toEqual([])
+    delete desktop.componentConfig.hotSearch
+    expect(hotSearchComponentConfig(desktop)).toEqual([{ id: 'base', name: '骨架热榜' }])
+  })
   it('已移除的品牌图标回落到自有图标，支付图片回落占位且不影响外部地址', () => {
     for (const root of ['/media/', '/xtab/', legacyResourceRoot()]) {
       expect(assetPath(root + 'catalog/010.svg')).toBe('/icons/icon128.png')
@@ -229,6 +242,29 @@ describe('自研桌面渲染模型', () => {
     expect(lunarDayName(24)).toBe('廿四')
     expect(lunarDayName(30)).toBe('三十')
     expect(lunarDayName(0)).toBe('')
+  })
+
+  it('优先读取顶层 componentConfig，兼容旧 baseConfig 字段', () => {
+    const desktop = createDesktop()
+    desktop.baseConfig.time = { color: '#000', size: 40 }
+    desktop.baseConfig.searchEngine = [{ key: 'legacy', title: '旧引擎', href: 'https://old.example/?q=' }]
+    desktop.componentConfig = {
+      clock: { color: '#fff', size: 94, hour24: false, show: true },
+      search: {
+        bgColor: 0.2,
+        show: true,
+        height: 50,
+        radius: 25,
+        searchEngine: [{ key: 'new', title: '新引擎', href: 'https://new.example/?q=%s' }],
+        useSearch: 'new',
+      },
+      hotSearch: [{ id: 'a', name: 'A' }],
+    }
+    expect(clockConfig(desktop)).toMatchObject({ color: '#fff', size: 94, hour24: false })
+    const config = searchConfig(desktop)
+    expect(config.engines).toEqual([{ key: 'new', title: '新引擎', href: 'https://new.example/?q=%s' }])
+    expect(config.active).toBe('new')
+    expect(config.alpha).toBe(0.2)
   })
 
   it('自定义引擎替换关键词占位，清空编辑时仍保留启用状态', () => {

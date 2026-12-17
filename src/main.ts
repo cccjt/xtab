@@ -5,6 +5,7 @@ import './native.css'
 import { isExtension, watchComponentUpdateNetwork } from './bridge'
 import { bindUpdatePageLifecycle } from './component-updates/page-lifecycle'
 import { startMediaUpdates } from './media-manifest'
+import { startWallpaperAccessUpdates } from './wallpaper-access'
 import { executeWidgetRuntime } from './widget-runtime'
 import { installWidgetRuntimeReceiver } from './widget-runtime-bridge'
 createApp(App).mount('#app')
@@ -17,6 +18,7 @@ const runtimeReceiver = isExtension
   : Promise.resolve(() => {})
 // 只监听统一 config 的本地版本通知，媒体不再单独发起初始化请求。
 const stopMediaUpdates = isExtension ? startMediaUpdates() : () => {}
+const stopWallpaperAccess = startWallpaperAccessUpdates()
 // 输出当前包的构建标识，方便刷新后确认是否加载了新版本。
 console.log('[xTab] 构建版本:', __XTAB_BUILD__)
 // 网页实例共享持久化更新状态；扩展页面由后台统一负责 alarm。
@@ -30,5 +32,6 @@ if (import.meta.hot)
   import.meta.hot.dispose(() => {
     void runtimeReceiver.then((stop) => stop())
     stopMediaUpdates()
+    stopWallpaperAccess()
     void disposeUpdates()
   })

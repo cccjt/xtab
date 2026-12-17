@@ -176,12 +176,16 @@ describe('统一更新事件调度', () => {
     expect(isTrustedUpdateSender({ id: 'extension', url: 'chrome-extension://extension/script-runner.html' }, runtime)).toBe(false)
     expect(isTrustedUpdateSender({ id: 'extension', url: 'chrome-extension://extension/newtab.html', origin: 'null' }, runtime)).toBe(false)
   })
-  it('原云同步 alarm 仍独立分发，其他 alarm 不启动同步', async () => {
+  it('worker 先清除旧周期同步 alarm 再恢复待提交任务，各类 alarm 独立分发', async () => {
     const dispatch = vi.fn(async () => ({}))
     vi.doMock('../src/coordinator', () => ({ dispatch }))
     const cleanup = vi.fn(async () => undefined)
     vi.doMock('../src/plugin-cache-cleanup', () => ({ CACHE_CLEANUP_ALARM: 'xtab-cache-cleanup', reconcilePluginCaches: cleanup }))
     const listeners: ((alarm: { name: string }) => void)[] = []
+    let releaseSyncAlarm!: (cleared: boolean) => void
+    const clearSyncAlarm = new Promise<boolean>((resolve) => {
+      releaseSyncAlarm = resolve
+    })
     vi.stubGlobal('chrome', {
       runtime: {
         id: 'test',
@@ -193,11 +197,32 @@ describe('统一更新事件调度', () => {
       alarms: {
         create: vi.fn(),
         onAlarm: { addListener: (fn: (typeof listeners)[number]) => listeners.push(fn) },
-        clear: vi.fn(async () => true),
+        clear: vi.fn((name: string) => (name === 'xtab-sync' ? clearSyncAlarm : Promise.resolve(true))),
       },
     })
     await import('../src/background')
+    expect(chrome.alarms.clear).toHaveBeenCalledWith('xtab-sync')
+    expect(chrome.alarms.create).not.toHaveBeenCalledWith('xtab-sync', expect.anything())
     expect(chrome.alarms.create).toHaveBeenCalledWith('xtab-cache-cleanup', { periodInMinutes: 1 })
+    // 旧闹钟清理完成后才恢复单次待提交任务，不能清掉刚恢复的新闹钟。
+    expect(dispatch).not.toHaveBeenCalled()
+    // 清理尚未完成时已到达的启动、页面消息和旧 alarm 均须等待，不能抢先重建单次任务。
+    vi.mocked(chrome.runtime.onStartup.addListener).mock.calls[0][0]()
+    const respond = vi.fn()
+    vi.mocked(chrome.runtime.onMessage.addListener).mock.calls[0][0](
+      { type: 'sync', automatic: true, silent: true },
+      { id: 'test' },
+      respond,
+    )
+    for (const listener of listeners) listener({ name: 'xtab-sync' })
+    expect(dispatch).not.toHaveBeenCalled()
+    releaseSyncAlarm(true)
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(dispatch).toHaveBeenNthCalledWith(1, { type: 'resumeSync' })
+    expect(dispatch).toHaveBeenCalledWith({ type: 'load', startup: true })
+    expect(dispatch).toHaveBeenCalledTimes(4)
+    expect(respond).toHaveBeenCalledWith({ ok: true, data: {} })
+    dispatch.mockClear()
     for (const listener of listeners) listener({ name: 'unrelated' })
     expect(dispatch).not.toHaveBeenCalled()
     expect(cleanup).not.toHaveBeenCalled()
@@ -209,6 +234,7 @@ describe('统一更新事件调度', () => {
     expect(cleanup).toHaveBeenCalledTimes(2)
     expect(dispatch).not.toHaveBeenCalled()
     for (const listener of listeners) listener({ name: 'xtab-sync' })
+    await new Promise((resolve) => setImmediate(resolve))
     expect(dispatch).toHaveBeenCalledWith({ type: 'sync', automatic: true, silent: true })
     vi.doUnmock('../src/coordinator')
     vi.doUnmock('../src/plugin-cache-cleanup')

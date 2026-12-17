@@ -3,6 +3,26 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 
 const cleanups: (() => void)[] = []
+it('定位只从宿主读取，预览不暴露用户真实城市', async () => {
+  const runtime = setup()
+  const preview = runtime.host(true)
+  const before = runtime.call.mock.calls.length
+  expect(await preview.api.handle('location', 'location')).toMatchObject({ status: 'unavailable', city: null })
+  expect(runtime.call.mock.calls.length).toBe(before)
+  const desktop = runtime.host()
+  await desktop.api.handle('location', 'location')
+  expect(runtime.call).toHaveBeenLastCalledWith('location')
+})
+it('配置与正文使用不同服务类型，预览副本不互相串写或落盘', async () => {
+  const runtime = setup()
+  const host = runtime.host(true)
+  await host.storage('config', 'set', { key: 'preferences', value: { sourceMode: true } })
+  await host.storage('notes', 'set', { key: 'notes:v1', value: { version: 1, notes: [] } })
+  expect(await host.storage('local', 'keys')).toEqual([])
+  expect(await host.storage('config', 'keys')).toEqual(['preferences'])
+  expect(await host.storage('notes', 'keys')).toEqual(['notes:v1'])
+  expect(runtime.call).not.toHaveBeenCalled()
+})
 it('卡片与详情交接同一轮询缓存，详情刷新后卡片恢复读取新结果', async () => {
   const s = setup()
   const card = s.host(false, { component: 'weather-card' })
@@ -243,12 +263,8 @@ it('本地存储继续通知其他实例，云端存储不再接收轮询通知'
   await settle()
   await owner.api.check()
   await other.api.check()
-  expect(owner.events().map((message) => [message.kind, message.event])).toEqual([
-    ['local', { key: 'city', remote: false }],
-  ])
-  expect(other.events().map((message) => [message.kind, message.event])).toEqual([
-    ['local', { key: 'city', remote: true }],
-  ])
+  expect(owner.events().map((message) => [message.kind, message.event])).toEqual([['local', { key: 'city', remote: false }]])
+  expect(other.events().map((message) => [message.kind, message.event])).toEqual([['local', { key: 'city', remote: true }]])
 })
 
 it('云端写入只通知本页自身，不再轮询账号目标变化', async () => {

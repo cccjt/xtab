@@ -174,6 +174,27 @@ async function mount(source = 'first.jpg', type = 1, thumb = '') {
 }
 
 describe('桌面壁纸真实生命周期', () => {
+  it('旧下载失败前收到统一配置新凭证，完成失败后仍会重试且不覆盖选择', async () => {
+    let rejectDownload!: (error: Error) => void
+    let failed = false
+    const oldDownload = new Promise<void>((_done, reject) => {
+      rejectDownload = reject
+    })
+    vi.mocked(resolvePickerWallpaper).mockImplementation(async (_wall, _owner, cacheOnly) => {
+      if (cacheOnly) return { src: '', thumb: '' }
+      if (!failed) await oldDownload
+      return { src: 'blob:fresh-config', thumb: '' }
+    })
+    const view = await mount('https://example.com/wall.jpg')
+    window.dispatchEvent(new Event('xtab:wallpaper-access-updated'))
+    await flush()
+    failed = true
+    rejectDownload(Error('old signature expired'))
+    await vi.waitFor(() => expect(view.probe('blob:fresh-config')).toBeDefined())
+    await view.finish('blob:fresh-config')
+    expect(view.props.source).toBe('https://example.com/wall.jpg')
+    expect(view.events.failure).not.toHaveBeenCalled()
+  })
   it.each(['blob:renewed-content', 'https://no-cors.example.com/wall.jpg'])(
     '后台解析到%s时即使旧缓存键未命中也能显示',
     async (resolved) => {

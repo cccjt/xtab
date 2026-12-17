@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from 'vue'
 import type { Desktop, Json } from '../native-model'
-import type { CatalogItem } from '../init-config'
 import { groupGlyph } from './group-icons'
 import DesktopItem from './DesktopItem.vue'
 import DesktopMenu, { type DesktopMenuItem } from './DesktopMenu.vue'
@@ -35,6 +34,9 @@ import {
 } from './resize-model'
 import { isOfficialWidgetTemplate } from './official-widgets'
 import { applyPluginRuntime } from './plugin-runtime'
+import { reconcileCardSnapshots, sweepCardSnapshots, invalidatePackageSnapshots } from '../../native/card-snapshot.js'
+import { reconcileIconPreviews, sweepIconPreviews } from './icon-preview'
+import { onPluginPackageChange } from '../../native/plugin-package-store.js'
 import {
   appendGroupPlacement,
   applyAppendPlacement,
@@ -79,6 +81,7 @@ import {
   type DesktopEntry,
   type DesktopGroup,
 } from './layout'
+import { searchComponentConfig } from './component-config'
 import './desktop.css'
 import './shell.css'
 // 常驻提示和弹窗也需要共享主题变量，不能等设置面板打开后才加载。
@@ -94,7 +97,6 @@ const props = defineProps<{
   desktop: Desktop
   profile?: { nickname?: string | null; avatar?: string | null } | null
   defaults?: Desktop
-  catalog?: CatalogItem[]
   blocked?: boolean
   service?: (name: string, params: Record<string, any>) => Promise<any>
   namespace?: string
@@ -144,6 +146,14 @@ defineExpose({ openSettings, openComponents, getItemRect })
  * 既有即时反馈，也不会绕过宿主的版本与冲突处理。
  */
 const local = shallowRef<Desktop>(props.desktop)
+// 以完整桌面为准回收快照，包含未挂载分组和文件夹；定时清理不请求网络。
+watch([local, () => props.namespace], () => {
+  reconcileCardSnapshots(props.namespace || 'guest', local.value)
+  reconcileIconPreviews(props.namespace || 'guest', local.value)
+}, { immediate: true, flush: 'sync' })
+const stopSnapshotPackages = onPluginPackageChange(invalidatePackageSnapshots)
+const snapshotSweep = setInterval(() => { sweepCardSnapshots(); sweepIconPreviews() }, 60_000)
+onBeforeUnmount(() => { stopSnapshotPackages(); clearInterval(snapshotSweep) })
 watch(
   () => props.desktop,
   (value) => {
@@ -1017,7 +1027,7 @@ onMounted(() => {
   })
 })
 watch([activeGroup, layoutMode, viewMode, () => props.blocked], () => pixelDrag?.cancel())
-watch([() => local.value.baseConfig.time, () => local.value.baseConfig.search], () => nextTick(measure))
+watch([clock, search], () => nextTick(measure))
 onBeforeUnmount(() => {
   pixelDrag?.dispose()
   cancelDrag()
@@ -1814,7 +1824,7 @@ const appearance = computed(() => {
     autoHide: sidebar.autoHide === true,
     sidebarOpacity: typeof sidebar.opacity === 'number' ? sidebar.opacity : 0.4,
     blur: typeof wall.blur === 'number' ? wall.blur : 0,
-    searchVisible: (base.search as Record<string, unknown>)?.show !== false,
+    searchVisible: searchComponentConfig(local.value).show !== false,
   }
 })
 const sidebarActive = ref(false)
@@ -1853,7 +1863,7 @@ function hideSidebarTip() {
 
 /** 搜索框尺寸与透明度，取自桌面配置（原版通过同名 CSS 变量下发）。 */
 const searchMetrics = computed(() => {
-  const config = (local.value.baseConfig.search ?? {}) as Record<string, unknown>
+  const config = searchComponentConfig(local.value)
   return {
     height: typeof config.height === 'number' ? config.height : 46,
     radius: typeof config.radius === 'number' ? config.radius : 23,
@@ -2311,7 +2321,6 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
     v-if="componentsOpen"
     :desktop="local"
     :active="activeGroup"
-    :catalog="catalog"
     :editing-entry="componentEditing"
     :detail-entry="componentDetail"
     :grid="{ size: layoutMetrics.cell, x: layoutMetrics.gap, y: layoutMetrics.rowGap, column: layoutMetrics.columns }"

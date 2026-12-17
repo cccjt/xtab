@@ -151,6 +151,8 @@ it('宿主忙碌时拒绝旧桌面提交，空闲提交正常', () => {
     ownDesktop: { value: true },
     busy: { value: true },
     validateDesktop: vi.fn((value) => value),
+    preserveComponentState: vi.fn((value) => value),
+    state: { value: { document: { snapshot: createDesktop() } } },
     ownDraft: { value: 'original' },
     draft: 'original',
     pending: undefined,

@@ -30,6 +30,8 @@ let previous: RenderedWallpaper | null = null
 let appliedMedia: RenderedWallpaper | undefined
 let refreshAfterPending = false
 const warming = new Set<string>()
+const warmingPending = new Set<string>()
+let accessGeneration = 0
 let warmed: { key: string; media: { src: string; thumb: string; type?: number } } | undefined
 
 /** 本页补齐结果按账号和完整选择隔离，续期换签不会写回用户的壁纸配置。 */
@@ -50,8 +52,10 @@ async function resolveWallpaper(wallpaper: RenderedWallpaper, cacheOnly = true, 
 function warmWallpaper(wallpaper: RenderedWallpaper) {
   const owner = props.owner
   const key = wallpaperKey(wallpaper, owner)
+  const access = accessGeneration
   if (warming.has(key)) return
   warming.add(key)
+  warmingPending.add(key)
   void resolveWallpaper(wallpaper, false, owner)
     .then((media) => {
       if (
@@ -67,6 +71,14 @@ function warmWallpaper(wallpaper: RenderedWallpaper) {
     })
     .catch(() => {
       // 下载失败保留缓存/默认背景，重新联网后才允许再次补齐。
+    })
+    .finally(() => {
+      warmingPending.delete(key)
+      // 新凭证可能早于旧下载失败到达；待旧请求结束再补齐，不能丢失这次恢复机会。
+      if (access !== accessGeneration) {
+        warming.delete(key)
+        if (host && key === wallpaperKey({ src: props.source, thumb: props.thumb, type: props.type })) void renderWallpaper(true)
+      }
     })
 }
 
@@ -217,7 +229,10 @@ function visibilityChanged() {
 }
 /** 恢复联网后重试外置素材，已缓存内容不会重复下载。 */
 function retryRemoteWallpaper(event: Event) {
-  if (event.type === 'online') warming.clear()
+  if (event.type === 'online' || event.type === 'xtab:wallpaper-access-updated') {
+    accessGeneration++
+    for (const key of warming) if (!warmingPending.has(key)) warming.delete(key)
+  }
   const source = (event as CustomEvent<{ source?: string }>).detail?.source
   // 本地逻辑路径、旧根目录和扩展绝对地址都对应同一素材；外部URL保留完整查询身份。
   const key = (value: string) => {
@@ -256,6 +271,7 @@ onMounted(() => {
   document.addEventListener('visibilitychange', visibilityChanged)
   window.addEventListener('online', retryRemoteWallpaper)
   window.addEventListener('xtab:media-updated', retryRemoteWallpaper)
+  window.addEventListener('xtab:wallpaper-access-updated', retryRemoteWallpaper)
 })
 watch(
   () => [props.source, props.type, props.thumb, props.owner],
@@ -277,6 +293,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', visibilityChanged)
   window.removeEventListener('online', retryRemoteWallpaper)
   window.removeEventListener('xtab:media-updated', retryRemoteWallpaper)
+  window.removeEventListener('xtab:wallpaper-access-updated', retryRemoteWallpaper)
   releaseVideo()
   host?.remove()
   host = undefined

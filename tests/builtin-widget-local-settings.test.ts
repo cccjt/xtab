@@ -3,9 +3,11 @@ import vm from 'node:vm'
 import { expect, it, vi } from 'vitest'
 import * as Vue from 'vue'
 
-/** 执行内置组件，只提供本地存储，验证初始化与交互无需云端 API。 */
+/** 执行内置组件，隔离配置与搜索历史，验证初始化与交互无需配置网络调用。 */
 async function start(name: 'clock' | 'search', saved: Map<string, unknown>, readError = false) {
   const empty = () => {}
+  let changed = (_event: { key: string }) => {}
+  const historyStore = new Map<string, unknown>([['history', saved.get('history')]])
   let state: any
   const getItem = vi.fn(async (key: string) => {
     if (readError) throw Error('local read failed')
@@ -37,7 +39,20 @@ async function start(name: 'clock' | 'search', saved: Map<string, unknown>, read
       },
     },
     GM_info: { view: 'card', data: {} },
-    GM_storage: { getItem, setItem },
+    cloudstrong: {
+      getItem,
+      setItem,
+      onChange: (callback: typeof changed) => {
+        changed = callback
+        return empty
+      },
+    },
+    GM_storage: {
+      getItem: async (key: string) => historyStore.get(key),
+      setItem: async (key: string, value: unknown) => {
+        historyStore.set(key, value)
+      },
+    },
     GM_fetch: network,
     fetch: network,
     GM_getCard: () => ({ style: { setProperty: empty }, menu: { add: empty } }),
@@ -49,7 +64,17 @@ async function start(name: 'clock' | 'search', saved: Map<string, unknown>, read
   })
   vm.runInContext(fs.readFileSync(`src/desktop/open-widgets/${name}.js`, 'utf8'), scope)
   await new Promise((resolve) => setImmediate(resolve))
-  return { state, getItem, setItem, network }
+  return {
+    state,
+    getItem,
+    setItem,
+    network,
+    historyStore,
+    change: (key: string, value: unknown) => {
+      saved.set(key, value)
+      changed({ key })
+    },
+  }
 }
 
 it('时间只读取本地设置，初始化不回写，修改后重开可以恢复', async () => {
@@ -96,7 +121,28 @@ it.each(['clock', 'search'] as const)('%s 本地读取失败时不写默认值�
     ['engines', { active: 'custom' }],
   ])
   const widget = await start(name, saved, true)
+  if (name === 'clock') widget.state.toggleFlag('hour24')
+  else widget.state.toggleHistory()
   expect(widget.setItem).not.toHaveBeenCalled()
   expect(saved.get('settings')).toEqual({ color: '#123456' })
   expect(saved.get('engines')).toEqual({ active: 'custom' })
+})
+
+it('配置通知更新时钟与搜索，搜索关键词不进入配置', async () => {
+  const clock = await start('clock', new Map())
+  clock.change('settings', { hour24: false, color: '#abcdef' })
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(clock.state.settings.value.color).toBe('#abcdef')
+  const search = await start('search', new Map([['history', ['本地记录']]]))
+  search.change('engines', {
+    engines: [{ key: 'bing', title: '必应', href: 'https://www.bing.com/search?q=' }],
+    active: 'bing',
+    history: true,
+  })
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(search.state.engines.value[0].key).toBe('bing')
+  expect(search.state.historyItems.value).toEqual(['本地记录'])
+  search.state.removeHistory(0)
+  expect(search.historyStore.get('history')).toEqual([])
+  expect(search.setItem).not.toHaveBeenCalled()
 })

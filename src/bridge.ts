@@ -4,6 +4,9 @@ import type { UpdateResult } from './component-updates/types'
 export const isExtension = !!globalThis.chrome?.runtime?.id
 /** 沙箱能力只能经可信宿主进入已核实的内部路由、云端存储与网络代理。 */
 export async function requestWidget(message: WidgetRequest): Promise<unknown> {
+  // Chromium 后台消息按 JSON 序列化，会丢失 Blob；带包的审核提交在可信宿主直接执行，仍沿用同一会话和业务校验。
+  if (message.service === 'plugin' && message.params?.action === 'publish' && message.params.packageFile instanceof Blob)
+    return widgetService(message)
   if (!isExtension) return widgetService(message)
   const result = await chrome.runtime.sendMessage(message)
   if (!result?.ok) throw Error(result?.error || '组件服务暂不可用')

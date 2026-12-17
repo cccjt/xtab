@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { createDesktop, type Json } from '../src/native-model'
+// 单元夹具使用固定骨架，避免完整默认分组干扰编辑场景。
+import { createBootstrapDesktop as createDesktop, type Json } from '../src/native-model'
 import {
   activeGroupId,
   addEntry,
@@ -120,10 +121,7 @@ describe('桌面编辑操作', () => {
     const created = desktop.navConfig.find((group) => group.id === groupId)!
     expect((created.children as any[]).map((item) => item.config?.scriptUid)).toEqual(['xtab-open-clock', 'xtab-open-search'])
     // 新分组使用独立标识，不能与既有分组或组件冲突。
-    const allIds = desktop.navConfig.flatMap((group) => [
-      group.id as string,
-      ...(group.children as any[]).map((item) => item.id),
-    ])
+    const allIds = desktop.navConfig.flatMap((group) => [group.id as string, ...(group.children as any[]).map((item) => item.id)])
     expect(new Set(allIds).size).toBe(allIds.length)
     expect(renameGroup(desktop, groupId, '效率')).toBe(true)
     expect(desktop.navConfig.map((group) => group.name)).toContain('效率')

@@ -26,6 +26,7 @@ interface RuntimeMeta {
 function pagePluginRuntime(meta: RuntimeMeta) {
   const commands = new Map<number, (value?: unknown) => unknown>()
   const disposers = new Set<() => void>()
+  const storageListeners = new Map<string, Set<(event: unknown) => void>>()
   const pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>()
   const scope = globalThis as unknown as Record<string, any>
   let port: any = null
@@ -55,6 +56,16 @@ function pagePluginRuntime(meta: RuntimeMeta) {
       const next = runtime.connect({ name: 'xtab-page-plugin:' + meta.id })
       next.onMessage.addListener((message: any) => {
         if (!message || typeof message !== 'object') return
+        if (message.type === 'storageChange') {
+          for (const listener of storageListeners.get(message.kind) ?? []) {
+            try {
+              listener(message.event)
+            } catch (error) {
+              report(error)
+            }
+          }
+          return
+        }
         if (typeof message.id === 'number' && pending.has(message.id)) {
           const task = pending.get(message.id)!
           pending.delete(message.id)
@@ -102,6 +113,7 @@ function pagePluginRuntime(meta: RuntimeMeta) {
       }
     }
     disposers.clear()
+    storageListeners.clear()
     try {
       if (port) port.disconnect()
     } catch {
@@ -119,12 +131,21 @@ function pagePluginRuntime(meta: RuntimeMeta) {
   }
 
   /** 本地与云端共用同一套方法名；云端未登录时由宿主自动回落本地。 */
-  function storage(kind: 'local' | 'cloud') {
+  function storage(kind: 'local' | 'cloud' | 'config' | 'notes') {
     return {
       getItem: (key: unknown) => request('storage', { kind, action: 'get', key: String(key) }),
       setItem: (key: unknown, value: unknown) => request('storage', { kind, action: 'set', key: String(key), value }),
       removeItem: (key: unknown) => request('storage', { kind, action: 'remove', key: String(key) }),
       keys: () => request('storage', { kind, action: 'keys' }),
+      onChange(callback: (event: unknown) => void) {
+        if (typeof callback !== 'function') throw Error('监听必须是函数')
+        const listeners = storageListeners.get(kind) ?? new Set()
+        storageListeners.set(kind, listeners)
+        listeners.add(callback)
+        return () => {
+          listeners.delete(callback)
+        }
+      },
     }
   }
 
@@ -183,6 +204,9 @@ function pagePluginRuntime(meta: RuntimeMeta) {
     },
     GM_storage: storage('local'),
     GM_cloudStorage: storage('cloud'),
+    cloudstrong: storage('config'),
+    GM_notes: storage('notes'),
+    GM_getLocation: () => request('location'),
     GM_fetch: (url: unknown, options?: unknown) => request('fetch', { url: String(url), options: requestOptions(options) }).then(response),
     GM_openURL: (url: unknown) => request('open', { url: String(url) }).then(() => undefined),
     GM_registerMenuCommand(label: unknown, callback: unknown, control?: MenuControl) {
@@ -209,6 +233,9 @@ const GM_NAMES = [
   'GM_addStyle',
   'GM_storage',
   'GM_cloudStorage',
+  'cloudstrong',
+  'GM_notes',
+  'GM_getLocation',
   'GM_fetch',
   'GM_openURL',
   'GM_registerMenuCommand',

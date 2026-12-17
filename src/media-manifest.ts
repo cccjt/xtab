@@ -20,7 +20,7 @@ export interface ManifestState {
   retryAt?: number
   failures?: number
 }
-/** init 下发的已发布组件版本与包摘要；客户端只据此比对本地缓存。 */
+/** config 下发的已发布组件版本与运行包摘要；客户端只据此比对本地缓存。 */
 export interface ComponentManifestEntry {
   id: string
   version: string
@@ -40,9 +40,9 @@ export const INIT_WINDOW = 5 * 60 * 1000
 const VERSION = /^[a-f0-9]{64}$/
 const COMPONENT_ID = /^[A-Za-z0-9_-]{1,100}$/
 const COMPONENT_VERSION = /^\d{1,3}(?:\.\d{1,3}){0,2}$/
-/** init 组件清单只接受公开元数据；单条无效就丢弃，不阻断首屏和本地组件。 */
+/** 组件清单只接受公开元数据；整份 config 有体积校验，不按组件数量静默丢弃全量清单。 */
 export function normalizeInitComponents(value: unknown): ComponentManifestEntry[] | undefined {
-  if (!Array.isArray(value) || value.length > 2000) return undefined
+  if (!Array.isArray(value)) return undefined
   const out: ComponentManifestEntry[] = []
   const seen = new Set<string>()
   for (const raw of value) {
@@ -59,7 +59,7 @@ export function normalizeInitComponents(value: unknown): ComponentManifestEntry[
       id,
       version,
       sha256,
-      hasPackage: row.hasPackage === true || !!sha256,
+      hasPackage: typeof row.hasPackage === 'boolean' ? row.hasPackage : !!sha256,
       openSource: row.openSource !== false,
     })
   }
@@ -219,7 +219,6 @@ export function createManifestManager(deps: Dependencies) {
 
 export interface InitState {
   mediaVersion?: string
-  wallpaperVersion?: string
   /** 已发布组件的版本与包摘要；旧后端缺失时保留上次确认的清单。 */
   components?: ComponentManifestEntry[]
   nextAt: number
@@ -227,10 +226,10 @@ export interface InitState {
 interface InitDependencies {
   read(): Promise<InitState | undefined>
   write(value: InitState): Promise<void>
-  request(): Promise<{ mediaVersion: string; wallpaperVersion?: string; components?: unknown }>
+  request(): Promise<{ mediaVersion: string; components?: unknown }>
   now(): number
   lock<T>(name: string, operation: () => Promise<T>): Promise<T>
-  notify(version: string, wallpaperVersion?: string, components?: ComponentManifestEntry[]): Promise<unknown>
+  notify(version: string, components?: ComponentManifestEntry[]): Promise<unknown>
 }
 /** 常规新标签初始化合并短时间请求，缓存空版本也有效；无后台轮询或独立版本探测。 */
 export function createClientInit(deps: InitDependencies) {
@@ -246,16 +245,11 @@ export function createClientInit(deps: InitDependencies) {
         }
         try {
           const result = await deps.request()
-          if (
-            typeof result?.mediaVersion !== 'string' ||
-            (result.mediaVersion && !VERSION.test(result.mediaVersion)) ||
-            (result.wallpaperVersion && !VERSION.test(result.wallpaperVersion))
-          )
+          if (typeof result?.mediaVersion !== 'string' || (result.mediaVersion && !VERSION.test(result.mediaVersion)))
             throw Error('初始化版本无效')
           const components = normalizeInitComponents(result.components)
           state = {
             mediaVersion: result.mediaVersion,
-            wallpaperVersion: result.wallpaperVersion || state?.wallpaperVersion,
             components: components ?? state?.components,
             nextAt: now + INIT_WINDOW,
           }
@@ -264,8 +258,8 @@ export function createClientInit(deps: InitDependencies) {
           /* 断网或旧后端不支持 init 时使用上次通知，不影响首屏与本地登录。 */
         }
       }
-      if (state?.components?.length) await deps.notify(state.mediaVersion || '', state.wallpaperVersion, state.components)
-      else if (state?.mediaVersion || state?.wallpaperVersion) await deps.notify(state.mediaVersion || '', state.wallpaperVersion)
+      if (state?.components?.length) await deps.notify(state.mediaVersion || '', state.components)
+      else if (state?.mediaVersion) await deps.notify(state.mediaVersion)
     })
 }
 
@@ -284,32 +278,17 @@ export const mediaManifest = createManifestManager({
   changed: notifyMediaChanged,
 })
 
-let wallpaperVersion = ''
-let versionsReady: Promise<void> | undefined
-/** 恢复服务端的官方壁纸通知；缺失标记不撤销上次已确认版本。 */
-function acceptWallpaperVersion(value?: string) {
-  if (value && VERSION.test(value) && value !== wallpaperVersion) {
-    wallpaperVersion = value
-    notifyMediaChanged()
-  }
-}
 /** 首次使用前只恢复本地版本，防止新页面把尚未恢复的版本当成更新。 */
 export function restoreMediaVersions(): Promise<void> {
-  return (versionsReady ??= Promise.all([
-    mediaManifest.restore(),
-    readStore<InitState>('clientInitV1')
-      .then((state) => acceptWallpaperVersion(state?.wallpaperVersion))
-      .catch(() => undefined),
-  ]).then(() => undefined))
+  return mediaManifest.restore()
 }
-/** 通用媒体缓存同时响应静态素材与官方壁纸通知，不依靠时间判断过期。 */
+/** 通用媒体缓存只使用静态素材清单版本，不再叠加独立壁纸版本。 */
 export function currentMediaVersion(): string {
-  return mediaManifest.version() + (wallpaperVersion ? ':' + wallpaperVersion : '')
+  return mediaManifest.version()
 }
 /** 配置携带媒体版本，恢复本地配置后才按变化更新静态索引。 */
 async function acceptConfigVersions() {
-  const config = await readStore<{ mediaVersion?: string; wallpaperVersion?: string }>('initConfig')
-  acceptWallpaperVersion(config?.wallpaperVersion)
+  const config = await readStore<{ mediaVersion?: string }>('initConfig')
   if (config?.mediaVersion) await mediaManifest.notify(config.mediaVersion)
 }
 

@@ -1,6 +1,7 @@
 import { api, ApiError } from './auth'
 import { createDesktop, validateDesktop, LEGACY_NOTES_MIGRATED, type Desktop, type Json } from './native-model'
 import type { LocalDocument } from './sync'
+import { withoutLocalDraftPreviews } from './local-draft-desktop'
 
 export interface NotesRemote {
   revision: number
@@ -15,6 +16,8 @@ export interface NotesSync {
   dirty: boolean
   cloudMd5?: string
   legacyFingerprint?: string
+  /** 旧云端正文已接入本地，但独立数据接口尚未确认保存，期间禁止清理配置副本。 */
+  legacyPending?: boolean
   error?: string
   conflict?: NotesRemote
   lastSynced?: string
@@ -50,15 +53,17 @@ export function withoutNotes(snapshot: Desktop): Desktop {
         !c ||
         typeof c !== 'object' ||
         Array.isArray(c) ||
-        c.builtinTemplate !== 'notes' ||
-        !(c.xtabNotesMigrated || c[LEGACY_NOTES_MIGRATED])
+        !(
+          c.pluginId === 'p-32d72fc788094a7ca827f910' ||
+          (c.builtinTemplate === 'notes' && (c.xtabNotesMigrated || c[LEGACY_NOTES_MIGRATED]))
+        )
       )
         continue
       for (const name of ['scriptData', 'scriptStorage', 'nativeStorage']) {
         const data = c[name]
         if (!data || typeof data !== 'object' || Array.isArray(data)) continue
         for (const key of Object.keys(data))
-          if (['notes', 'addedNotes', 'newtab:v2:notes'].includes(key) || key.startsWith('note:')) delete data[key]
+          if (['notes:v1', 'notes', 'addedNotes', 'newtab:v2:notes'].includes(key) || key.startsWith('note:')) delete data[key]
       }
     }
   }
@@ -69,15 +74,13 @@ export function withoutNotes(snapshot: Desktop): Desktop {
 export function notesChanged(before: Desktop, after: Desktop): boolean {
   return stable(noteRows(before)) !== stable(noteRows(after))
 }
-/** 本地保存忽略初始化标记，但保留天气状态，避免选城后重新打开丢失。 */
+/** 本地编辑判断保留有效桌面状态；废弃标记已由快照校验统一清理。 */
 function localContent(snapshot: Desktop): Desktop {
-  const value = withoutNotes(snapshot)
-  for (const key of ['notesEnableV2', 'isNotesInited', 'showAddIconFlag']) delete value.storage[key]
-  return value
+  return withoutNotes(snapshot)
 }
 /** 天气数据（包括手动选城）不属于配置编辑，不触发云冲突或骨架上传。 */
 function layoutContent(snapshot: Desktop): Desktop {
-  const value = localContent(snapshot)
+  const value = withoutLocalDraftPreviews(localContent(snapshot))
   for (const key of ['weather', 'weather-list', 'weather-default-city', 'xtab-city']) delete value.storage[key]
   return value
 }
@@ -147,19 +150,14 @@ export async function syncNotes(
   const state = (document.notesSync ??= { initialized: false, baseRevision: 0, dirty: noteRows(document.snapshot).length > 0 })
   const call = (body?: unknown, query?: Record<string, string>) => api<NotesRemote>('/xtab/notes', token, body, query)
   try {
-    const remote = valid(
-      await call(
-        undefined,
-        !choice && state.initialized && state.cloudMd5
-          ? { knownMd5: state.cloudMd5, knownRevision: String(state.baseRevision) }
-          : undefined,
-      ),
-      state,
-    )
+    // 先保留旧正文，再访问独立接口；网络失败后的直接提交也不能丢失唯一副本。
     let rows = noteRows(document.snapshot)
     if (legacy.length) {
       const digest = await fingerprint(legacy)
       if (state.legacyFingerprint !== digest) {
+        state.legacyPending = true
+        // 本地已有相同正文也必须确认独立云端已保存，不能仅凭 initialized 清理旧副本。
+        state.dirty = true
         rows = await mergeLegacy(rows, legacy)
         if (stable(rows) !== stable(noteRows(document.snapshot))) {
           const next = validateDesktop({ ...document.snapshot, notes: rows })
@@ -171,6 +169,15 @@ export async function syncNotes(
         state.legacyFingerprint = digest
       }
     }
+    const remote = valid(
+      await call(
+        undefined,
+        !choice && state.initialized && state.cloudMd5
+          ? { knownMd5: state.cloudMd5, knownRevision: String(state.baseRevision) }
+          : undefined,
+      ),
+      state,
+    )
     let action: 'push' | 'pull' | 'idle' | 'conflict'
     if (state.initialized && remote.revision < state.baseRevision) action = 'conflict'
     else if (remote.notes && stable(rows) === stable(remote.notes)) action = 'idle'
@@ -214,6 +221,7 @@ export async function syncNotes(
       document.localSavedAt = new Date().toISOString()
     }
     state.initialized = true
+    delete state.legacyPending
     state.baseRevision = confirmed.revision
     state.cloudMd5 = confirmed.md5 || undefined
     state.dirty = false

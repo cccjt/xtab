@@ -8,6 +8,7 @@ export async function patchXtabTopsearch(target = referencePath('public/xtab')) 
   let source = await fs.readFile(card, 'utf8')
   source = source
     .replace('w.value.topSearch[0].id', 'w.value.topSearch?.[0]?.id')
+    .replaceAll('.topSearch', '.hotSearch')
     .replace('async function A(t){', 'async function A(t,event){')
     .replace(
       'document.querySelector(".topsearch-icon-content").scrollTop=0',
@@ -36,6 +37,7 @@ export async function patchXtabTopsearch(target = referencePath('public/xtab')) 
   await fs.writeFile(card, source)
   const detail = path.join(target, 'chunks/index-BAzQNMi2.js')
   source = await fs.readFile(detail, 'utf8')
+  source = source.replaceAll('.topSearch', '.hotSearch')
   // 已保存的旧订阅仍使用原名称；未知标志使用本地资源，避免破图。
   source = source
     .replace('id:a.id,name:a.name}]', 'id:a.id,name:a.name,icon:i?.icon||"/xtab/offline/82740fa8e938036e.svg"}]')

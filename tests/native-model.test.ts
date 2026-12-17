@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
 import {
   createDesktop,
+  createBootstrapDesktop,
   setDefaultDesktop,
   validateDesktop,
   migrateLegacy,
@@ -13,6 +14,7 @@ import {
 } from '../src/native-model'
 import { legacyDesktop } from './fixtures/legacy'
 import { OFFICIAL_WIDGETS_VERSION, createOfficialWidgetEntry } from '../src/desktop/official-widgets'
+import { hotSearchComponentConfig } from '../src/desktop/component-config'
 
 /** 默认桌面 = 服务端默认桌面 + 缺失分组的官方开源内置组件与迁移标记。 */
 function defaultWithWidgets(source: Record<string, any>) {
@@ -42,7 +44,7 @@ function defaultWithWidgets(source: Record<string, any>) {
     if (!has('native-clock', 'xtab-open-clock')) {
       const clock = createOfficialWidgetEntry(
         'native-clock',
-        { timeJson: JSON.stringify(value.baseConfig.time ?? {}) },
+        { timeJson: JSON.stringify(value.componentConfig?.clock ?? value.baseConfig.time ?? {}) },
         'native-clock' + suffix,
       )
       group.children.push(clock)
@@ -52,8 +54,8 @@ function defaultWithWidgets(source: Record<string, any>) {
         'native-search',
         {
           searchJson: JSON.stringify({
-            searchEngine: value.baseConfig.searchEngine ?? [],
-            useSearch: value.baseConfig.useSearch ?? '',
+            searchEngine: value.componentConfig?.search?.searchEngine ?? value.baseConfig.searchEngine ?? [],
+            useSearch: value.componentConfig?.search?.useSearch ?? value.baseConfig.useSearch ?? '',
           }),
         },
         'native-search' + suffix,
@@ -70,14 +72,91 @@ const remoteDefault = fs.existsSync('../ycwlsoft-java/xtab/src/main/resources/xt
   : null
 
 describe('原版结构与账号边界', () => {
+  it('新闻偏好对象保持订阅顺序、空订阅和界面偏好，旧列表仍可读取', () => {
+    const desktop = createBootstrapDesktop()
+    const preferences = { subscriptions: ['board-b', 'board-a'], active: 'board-b', layout: 'list', cacheTtlMs: 14400000 }
+    desktop.componentConfig = { hotSearch: preferences }
+    expect(validateDesktop(desktop).componentConfig?.hotSearch).toEqual(preferences)
+    expect(hotSearchComponentConfig(desktop)).toEqual([
+      { id: 'board-b', name: 'board-b' },
+      { id: 'board-a', name: 'board-a' },
+    ])
+    preferences.subscriptions = []
+    preferences.active = ''
+    expect(validateDesktop(desktop).componentConfig?.hotSearch).toEqual(preferences)
+    expect(hotSearchComponentConfig(desktop)).toEqual([])
+  })
+  it('实例配置接受隔离的普通 JSON，不将其中的字段解释为宿主凭据或资源路径', () => {
+    const desktop = createBootstrapDesktop()
+    const stored = {
+      appid: 'custom',
+      secret: 'custom-secret',
+      password: 'widget-value',
+      url: 'javascript:example',
+      path: legacyResourceRoot() + 'opaque',
+      nested: [null, true, 2],
+    }
+    desktop.componentConfig = { instances: { 'widget-1': { preferences: stored } } }
+    expect(validateDesktop(desktop).componentConfig?.instances).toEqual({ 'widget-1': { preferences: stored } })
+    expect((desktop.componentConfig.instances as any)['widget-1'].preferences.path).toBe(legacyResourceRoot() + 'opaque')
+    desktop.baseConfig.instances = { 'widget-1': { password: 'host-secret' } }
+    expect(() => validateDesktop(desktop)).toThrow('凭据')
+  })
+  it('实例配置拒绝非对象命名空间、非 JSON 与危险实例标识', () => {
+    const desktop = createBootstrapDesktop()
+    for (const invalid of [
+      [],
+      null,
+      { widget: [] },
+      { widget: null },
+      { widget: { value: Infinity } },
+      { widget: { value: new Date() } },
+      JSON.parse('{"__proto__":{}}'),
+    ]) {
+      desktop.componentConfig = { instances: invalid as any }
+      expect(() => validateDesktop(desktop)).toThrow()
+    }
+    desktop.componentConfig = { instances: {} }
+    expect(validateDesktop(desktop).componentConfig?.instances).toEqual({})
+  })
+  it('新闻偏好不接受损坏订阅、类型或历史 topSearch 别名', () => {
+    const desktop = createBootstrapDesktop()
+    for (const invalid of [
+      { subscriptions: [1], active: '', layout: 'list', cacheTtlMs: 1 },
+      { subscriptions: [], active: 1, layout: 'list', cacheTtlMs: 1 },
+      { subscriptions: [], active: '', layout: '', cacheTtlMs: 1 },
+      { subscriptions: [], active: '', layout: 'list', cacheTtlMs: -1 },
+    ]) {
+      desktop.componentConfig = { hotSearch: invalid as any }
+      expect(() => validateDesktop(desktop)).toThrow('搜索配置')
+    }
+    desktop.componentConfig = { topSearch: [{ id: 'board', name: '热榜' }] }
+    expect(() => validateDesktop(desktop)).toThrow('搜索配置')
+  })
+  it('热榜使用 hotSearch，顶层组件配置可独立往返', () => {
+    const desktop = JSON.parse(fs.readFileSync('src/bootstrap-defaults.json', 'utf8'))
+    const subscriptions = [{ id: 'board', name: '热榜' }]
+    desktop.componentConfig = { hotSearch: subscriptions }
+    delete desktop.baseConfig.hotSearch
+    expect(validateDesktop(desktop).componentConfig?.hotSearch).toEqual(subscriptions)
+    desktop.componentConfig = { topSearch: subscriptions }
+    expect(() => validateDesktop(desktop)).toThrow('搜索配置无效')
+  })
+  it('hotSearch 存在时必须校验其内容，不回退骨架热榜掩盖错误', () => {
+    const desktop = JSON.parse(fs.readFileSync('src/bootstrap-defaults.json', 'utf8'))
+    for (const invalid of [null, {}, [], [{ id: 'board' }]]) {
+      desktop.componentConfig = { hotSearch: invalid }
+      expect(() => validateDesktop(desktop)).toThrow('搜索配置无效')
+    }
+  })
   it('天气城市与状态进入本地及云端快照，刷新后不丢失选择', () => {
     const desktop = createDesktop()
     desktop.storage.weather = { location: { id: '1', name: '成都', coords: '104.06667,30.66667' }, now: { tmp: 15 } }
     expect(validateDesktop(desktop).storage.weather).toEqual(desktop.storage.weather)
     expect(portableDesktop(desktop).storage.weather).toEqual(desktop.storage.weather)
   })
-  it('本地无配置时骨架只带时钟与搜索框组件，不内置分组和网站图标', () => {
-    const d = validateDesktop(createDesktop())
+  it('加载骨架只带时钟与搜索框组件，完整默认桌面由独立副本提供', () => {
+    const d = validateDesktop(createBootstrapDesktop())
     expect(d.navConfig.map((g) => g.name)).toEqual(['主页'])
     expect((d.navConfig[0].children as Record<string, any>[]).map((item) => item.id)).toEqual(['native-clock', 'native-search'])
     expect(d.baseConfig.search).toMatchObject({ show: true })
@@ -87,6 +166,17 @@ describe('原版结构与账号边界', () => {
     if (!remoteDefault) return
     const d = validateDesktop(remoteDefault)
     expect(d.navConfig.map((g) => g.name)).toEqual(['主页', '编程', '设计', '产品', 'AI'])
+    expect(d.componentConfig).toMatchObject({
+      clock: expect.objectContaining({ show: true, size: 94 }),
+      search: expect.objectContaining({ show: true, searchEngine: expect.any(Array), useSearch: 'baidu' }),
+      hotSearch: expect.objectContaining({ subscriptions: expect.any(Array), layout: 'list' }),
+    })
+    expect(d.componentConfig).not.toHaveProperty('topSearch')
+    expect(d.baseConfig).not.toHaveProperty('time')
+    expect(d.baseConfig).not.toHaveProperty('search')
+    expect(d.baseConfig).not.toHaveProperty('searchEngine')
+    expect(d.baseConfig).not.toHaveProperty('useSearch')
+    expect(d.baseConfig).not.toHaveProperty('topSearch')
     // 服务端下发的默认桌面仍带旧资源目录，客户端校验时统一换到新路径。
     expect(JSON.parse(JSON.stringify(d))).toEqual(JSON.parse(JSON.stringify(remoteDefault).replaceAll(legacyResourceRoot(), '/xtab/')))
   })
@@ -175,7 +265,7 @@ describe('原版结构与账号边界', () => {
   })
   it('拒绝导致原版组件崩溃的搜索配置和无效尺寸', () => {
     const d = createDesktop()
-    d.baseConfig.topSearch = []
+    d.baseConfig.hotSearch = []
     expect(() => validateDesktop(d)).toThrow('搜索配置')
     const other = createDesktop()
     ;(other.baseConfig.icon as Record<string, number>).iconSize = 0
@@ -204,7 +294,7 @@ describe('原版结构与账号边界', () => {
   })
 })
 
-it('构建产物不再内置默认桌面、组件目录和壁纸快照', async () => {
+it('旧参考包仍使用轻量骨架，不额外携带废弃目录与壁纸快照', async () => {
   const { readFile, access } = await import('node:fs/promises')
   for (const file of [referencePath('public/xtab/defaults.json'), referencePath('public/xtab/data/wallhaven.json')])
     await expect(access(file)).rejects.toBeTruthy()
@@ -284,4 +374,18 @@ describe('旧跨页固定位置迁移清理', () => {
     expect((next.navConfig[1].children as Record<string, any>[])[0]).not.toHaveProperty('pinned')
     expect(validateDesktop(next)).toEqual(next)
   })
+})
+it('默认配置缺省正文时初始化独立空正文，清理旧标记但保留已有正文', () => {
+  const desktop: any = createDesktop()
+  delete desktop.notes
+  desktop.storage.notesEnableV2 = true
+  desktop.storage.showAddIconFlag = true
+  desktop.storage.isNotesInited = true
+  const next = validateDesktop(desktop)
+  expect(next.notes).toEqual([])
+  for (const key of ['notesEnableV2', 'showAddIconFlag', 'isNotesInited']) expect(next.storage).not.toHaveProperty(key)
+  desktop.notes = [{ id: 'keep', title: '保留', content: '已有正文' }]
+  expect(validateDesktop(desktop).notes).toEqual(desktop.notes)
+  desktop.notes = null
+  expect(() => validateDesktop(desktop)).toThrow()
 })

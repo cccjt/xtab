@@ -18,7 +18,15 @@ const sample = {
 
 // 执行交付入口的真实代码，只暴露内部状态供断言；网络与宿主 SDK 使用可控替身。
 async function harness(
-  options: { inline?: boolean; saved?: unknown; readError?: boolean; cache?: Map<string, unknown>; realWeather?: boolean } = {},
+  options: {
+    inline?: boolean
+    saved?: unknown
+    readError?: boolean
+    cache?: Map<string, unknown>
+    realWeather?: boolean
+    detailData?: unknown
+    location?: unknown
+  } = {},
 ) {
   const files = new Map<string, Uint8Array>()
   for (const name of fs.readdirSync(path.join(pluginRoot, 'assets')))
@@ -27,6 +35,7 @@ async function harness(
   const calls: string[] = []
   const disposers: Array<() => void> = []
   const tasks: any[] = []
+  let changed = (_event: { key: string }) => {}
   let fail = false
   let viewChange: (view: string) => void = () => {}
   let layoutChange: (layout: { size: string; theme: string }) => void = () => {}
@@ -68,7 +77,7 @@ async function harness(
       watch() {},
       createApp: (component: any) => ({ mount: () => mount(component.setup()()), unmount }),
     },
-    GM_info: { view: 'card', size: '2x4', theme: 'light' },
+    GM_info: { view: options.detailData ? 'detail' : 'card', detailData: options.detailData, size: '2x4', theme: 'light' },
     GM_onLayoutChange: (callback: typeof layoutChange) => {
       layoutChange = callback
       return () => {}
@@ -84,11 +93,18 @@ async function harness(
     // 真实 GM_openURL 同步返回 void，不能按 Promise 调用 catch。
     GM_openURL: vi.fn(),
     GM_addStyle: vi.fn(),
+    GM_getLocation: vi.fn(
+      async () => options.location ?? { status: 'ok', source: 'ip', city: { name: '北京', longitude: 116.4, latitude: 39.9 } },
+    ),
     GM_readFile: vi.fn(async (filename: string, { mode }: { mode: string }) => {
       const bytes = fs.readFileSync(path.join(pluginRoot, filename))
       return mode === 'text' ? bytes.toString('utf8') : 'data:image/svg+xml;base64,' + bytes.toString('base64')
     }),
-    GM_storage: {
+    cloudstrong: {
+      onChange: vi.fn((callback: typeof changed) => {
+        changed = callback
+        return () => {}
+      }),
       getItem: options.readError
         ? vi.fn().mockRejectedValue(Error('模拟读取失败'))
         : vi.fn(async (key: string) => cache.get(key) ?? (key === 'preferences' ? (options.saved ?? defaultPreferences) : null)),
@@ -165,10 +181,78 @@ async function harness(
     switchView: (view: string) => viewChange(view),
     resize: (size: string) => layoutChange({ size, theme: 'light' }),
     dispose: () => disposers.forEach((dispose) => dispose()),
+    change: (value: unknown) => {
+      cache.set('preferences', structuredClone(value))
+      changed({ key: 'preferences' })
+    },
   }
 }
 
 describe('天气 ZIP 插件', () => {
+  it('详情缓存快照不能恢复旧城市配置或用户已删除的最近城市', async () => {
+    const location = { name: '上海', coords: '121.47,31.23' }
+    const old = { name: '成都', coords: '104.06667,30.66667' }
+    const test = await harness({
+      saved: { location, manualLocation: location, autoLocate: false, autoLocateChosen: true, recentCities: [] },
+      detailData: {
+        location: old,
+        manualLocation: old,
+        autoLocate: false,
+        autoLocateChosen: true,
+        now: { tmp: 99 },
+        recentCities: [{ location: old }],
+      },
+    })
+    expect(test.api.state.value.location.name).toBe('上海')
+    expect(test.api.state.value.recentCities).toEqual([])
+    expect(test.calls.every((url) => !url.includes('longitude=104.06667'))).toBe(true)
+    test.dispose()
+  })
+  it('配置通知切换城市并保留最近城市列表，缺少天气摘要仍能打开选城', async () => {
+    const test = await harness()
+    const shanghai = test.api.cityShape({ name: '上海', longitude: 121.47, latitude: 31.23 })
+    const beijing = test.api.cityShape({ name: '北京', longitude: 116.4, latitude: 39.9 })
+    test.change({
+      location: shanghai,
+      manualLocation: shanghai,
+      autoLocate: false,
+      autoLocateChosen: true,
+      recentCities: [{ location: beijing }, { location: shanghai }],
+    })
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(test.api.state.value.location.name).toBe('上海')
+    expect(test.api.state.value.now.tmp).toBe(0)
+    const render = test.api.WeatherDetail.setup()
+    const flatten = (node: any): any[] =>
+      !node || typeof node !== 'object'
+        ? []
+        : [node, ...(Array.isArray(node.children) ? node.children.flatMap(flatten) : flatten(node.children))]
+    flatten(render())
+      .find((node) => node.props?.['aria-label'] === '切换城市')
+      .props.onClick()
+    expect(() => render()).not.toThrow()
+    expect(JSON.stringify(render())).toContain('北京')
+    test.dispose()
+  })
+  it('保存城市配置剥离实况与预报，当前缓存天气仍可展示', async () => {
+    const test = await harness()
+    const city = (await test.api.getCityLookup({ location: '上海' })).data[0]
+    city.now = { tmp: 99 }
+    await test.api.refreshWeather(test.api.state, { manual: city })
+    await new Promise((resolve) => setImmediate(resolve))
+    const saved = test.save.mock.calls.at(-1)?.[1]
+    expect(saved.location.coords).toBe('121.47,31.23')
+    expect(saved.location).not.toHaveProperty('now')
+    expect(saved).not.toHaveProperty('now')
+    expect(saved).not.toHaveProperty('daily_forecast')
+    expect(saved.recentCities.length).toBeGreaterThan(0)
+    expect(saved.recentCities.every((row: any) => Object.keys(row).join(',') === 'location')).toBe(true)
+    expect(test.api.state.value.now.tmp).toBe(0)
+    expect(test.api.state.value.recentCities[0].now.tmp).toBe(0)
+    expect(test.api.WeatherDetail.setup()()).toBeDefined()
+    test.dispose()
+  })
+
   it('同一缓存的卡片与详情实况温度保持相同精度，零度和缺测不被误改', async () => {
     const test = await harness()
     const nodes = (node: any): any[] =>
@@ -270,7 +354,7 @@ describe('天气 ZIP 插件', () => {
     expect(test.save).not.toHaveBeenCalled()
     const location = test.api.cityShape({ name: '上海', longitude: 121.47, latitude: 31.23 })
     const history = [{ location, now: { tmp: 18, cond_txt: '晴' }, daily_forecast: [] }]
-    test.scope.GM_storage.getItem.mockResolvedValue({
+    test.scope.cloudstrong.getItem.mockResolvedValue({
       location,
       manualLocation: location,
       autoLocate: false,
@@ -299,7 +383,7 @@ describe('天气 ZIP 插件', () => {
       expect(addedStyle).toContain('#root{overflow:hidden;color:#fff}')
       expect(addedStyle).toContain('wx-hero-temp{font-size:60px}')
       expect(addedStyle).not.toContain('.wx-source')
-      expect(source).toContain('@version 1.3.7')
+      expect(source).toContain('@version 1.3.9')
       expect(source).toContain('height:600')
       expect(source).toContain("class:'wx-fullscreen'")
       expect(source).toContain("height:'64px'")
@@ -366,11 +450,11 @@ describe('天气 ZIP 插件', () => {
 })
 
 // 定位缓存独立于用户偏好；只有过期才重新获取 IP 城市。
-it('自动定位两小时内重开复用缓存，过期重新定位', async () => {
+it('自动定位只读取宿主统一配置，不请求定位接口或维护第二份缓存', async () => {
   const saved = { location: { name: '北京', coords: '116.4,39.9' }, autoLocate: true, autoLocateChosen: true }
   const cache = new Map<string, unknown>()
   const first = await harness({ saved, cache })
-  expect(first.calls.filter((url) => url.endsWith('/location'))).toHaveLength(1)
+  expect(first.calls.filter((url) => url.endsWith('/location'))).toHaveLength(0)
   expect(first.tasks[0].settings.interval).toBe(7200000)
   first.dispose()
   const second = await harness({ saved, cache })
@@ -384,8 +468,27 @@ it('自动定位两小时内重开复用缓存，过期重新定位', async () =
     retryInterval: 600000,
   })
   const expired = await harness({ saved, cache })
-  expect(expired.calls.filter((url) => url.endsWith('/location'))).toHaveLength(1)
+  expect(expired.calls.filter((url) => url.endsWith('/location'))).toHaveLength(0)
   expired.dispose()
+})
+
+it('自动 IP 城市不写 cloudstrong，宿主不可定位时不伪造城市', async () => {
+  const saved = {
+    location: { name: '成都', coords: '104.06,30.67' },
+    manualLocation: { name: '成都', coords: '104.06,30.67' },
+    autoLocate: true,
+    autoLocateChosen: true,
+    recentCities: [],
+  }
+  const test = await harness({ saved })
+  expect(test.api.state.value.location.name).toBe('北京')
+  expect(test.save.mock.calls.every(([, value]) => !JSON.stringify(value).includes('北京'))).toBe(true)
+  expect(test.calls.some((url) => url.endsWith('/location'))).toBe(false)
+  test.dispose()
+  const unavailable = await harness({ saved, location: { status: 'unavailable', city: null } })
+  expect(unavailable.api.state.value.locationError).toContain('自动定位暂不可用')
+  expect(unavailable.save).not.toHaveBeenCalled()
+  unavailable.dispose()
 })
 
 it('切回缓存城市仍保存选择，后续后台刷新不覆盖其他实例的新城市和期限', async () => {

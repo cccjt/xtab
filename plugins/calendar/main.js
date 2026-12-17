@@ -3,12 +3,12 @@
 // @description 原版日历独立插件：公历、农历、节日节气、黄历与日期计算，离线可用。
 // @category 生活
 // @size 4x2
-// @version 1.0.4
+// @version 1.0.5
 // @author 云创未来
 // @require vue3
 // ==/UserScript==
 
-/* global GM_addStyle, GM_storage, GM_info, GM_loadLibrary, GM_onDispose, GM_onViewChange, GM_onLayoutChange, GM_openDetail, GM_closeDetail, GM_setDetailFullscreen, Vue, root */
+/* global GM_addStyle, cloudstrong, GM_info, GM_loadLibrary, GM_onDispose, GM_onViewChange, GM_onLayoutChange, GM_openDetail, GM_closeDetail, GM_setDetailFullscreen, Vue, root */
 
 // 在插件沙箱中加载本地历法库，所有日期计算均不依赖网络。
 (async function () {
@@ -17,6 +17,8 @@
   let timer;
   let unwatchView;
   let unwatchLayout;
+  let unwatchStorage;
+  let preferencesReady = false, preferencesRevision = 0;
   let resetTimer;
   GM_onDispose(() => {
     disposed = true;
@@ -24,6 +26,7 @@
     clearTimeout(resetTimer);
     unwatchLayout?.();
     unwatchView?.();
+    unwatchStorage?.();
     app?.unmount();
   });
   root.textContent = '正在加载日历…';
@@ -184,13 +187,16 @@
     event.target.value = '';
   }
   async function saveWeekStart() {
+    if (!preferencesReady || disposed) return;
+    ++preferencesRevision;
     weekBegin1.value = !weekBegin1.value;
-    try { await GM_storage.setItem('weekBegin1', weekBegin1.value); error.value = ''; }
+    try { await cloudstrong.setItem('weekBegin1', weekBegin1.value); error.value = ''; }
     catch (cause) { error.value = '一周开始日保存失败：' + cause.message; }
   }
   async function readWeekStart() {
-    try { const stored = await GM_storage.getItem('weekBegin1'); if (!disposed && typeof stored === 'boolean') weekBegin1.value = stored; }
-    catch (cause) { if (!disposed) error.value = '偏好读取失败：' + cause.message; }
+    const revision = ++preferencesRevision;
+    try { const stored = await cloudstrong.getItem('weekBegin1'); if (!disposed && revision === preferencesRevision) { weekBegin1.value = typeof stored === 'boolean' ? stored : true; preferencesReady = true; error.value = ''; } }
+    catch (cause) { if (!disposed && revision === preferencesRevision) { preferencesReady = false; error.value = '偏好读取失败：' + cause.message; } }
   }
   // 详情弹窗按原 850×610 等比增加 10% 至 935×671，仍隐藏标题栏并保留圆角。
   function openDetail() { GM_openDetail({ width: 935, height: 671, header: false, radius: 20 }).catch(cause => { error.value = cause.message; }); }
@@ -324,6 +330,7 @@
     view.value = value;
   });
   // 设置只读写本地；统一同步由宿主负责，组件不发起云端请求。
+  unwatchStorage = cloudstrong.onChange(event => { if (event.key == null || event.key === 'weekBegin1') void readWeekStart(); });
   void readWeekStart();
   // 跨午夜时更新当前日，用户正在浏览的历史日期保持不变。
   timer = setInterval(() => {

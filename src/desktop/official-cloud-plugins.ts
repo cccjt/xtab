@@ -1,4 +1,5 @@
 import type { Desktop, Json } from '../native-model'
+import { clockComponentConfig } from './component-config'
 import {
   OFFICIAL_CALENDAR_SOURCE,
   OFFICIAL_NEWS_SOURCE,
@@ -22,8 +23,6 @@ const DEFINITIONS: Record<OfficialCloudPluginKind, { id: string; source: string;
 export interface OfficialCloudPluginDeps {
   /** 下载并缓存云端运行包；失败时保留旧实例，避免离线时丢失素材。 */
   runtime: (id: string) => Promise<{ source?: string } | null>
-  /** 登录后把旧便签正文写入该实例的云端脚本存储；未登录时跳过，本地存储仍会获得同一份数据。 */
-  seedCloud?: (component: string, key: string, value: Json) => Promise<void>
 }
 
 /** 脚本头部版本；缺少规范三段版本时使用云端发布版本。 */
@@ -144,7 +143,7 @@ function migrateStorage(kind: OfficialCloudPluginKind, config: Record<string, Js
     }
   }
   if (kind === 'calendar' && storage.weekBegin1 === undefined) {
-    const time = objectOf(objectOf(desktop.baseConfig).time)
+    const time = clockComponentConfig(desktop)
     if (typeof time.weekBegin1 === 'boolean') storage.weekBegin1 = time.weekBegin1
   }
   if (kind === 'news' && storage.preferences === undefined) {
@@ -264,14 +263,6 @@ export async function migrateOfficialCloudPlugins(desktop: Desktop, deps: Offici
     delete next.templateVersion
     item.component = 'xtabScript'
     item.config = next
-    // 登录用户的备忘录读云端存储；写入失败时本地种子仍可用，旧正文保留在桌面快照备份中。
-    if (notesSeed && deps.seedCloud && typeof item.id === 'string') {
-      try {
-        await deps.seedCloud(item.id, 'notes:v1', notesSeed)
-      } catch {
-        /* 云端不可用时下次启动继续读取本地数据。 */
-      }
-    }
     changed = true
   }
   return changed

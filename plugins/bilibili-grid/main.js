@@ -1,14 +1,14 @@
 // ==UserScript==
 // @name B站平铺
 // @description 点击 xTab 组件图标打开 B 站平铺首页：隐藏顶部，过滤广告和直播，大卡片紧凑等高排列，50px 图标侧栏。普通访问不生效。
-// @version 1.0.0
+// @version 1.0.1
 // @author 云创未来
 // @category 娱乐
 // @match https://www.bilibili.com/*
 // @run-at document-idle
 // ==/UserScript==
 
-/* global root, GM_info, GM_addStyle, GM_openURL, GM_registerMenuCommand, GM_onDispose, GM_storage, GM_log */
+/* global root, GM_info, GM_addStyle, GM_openURL, GM_registerMenuCommand, GM_onDispose, cloudstrong, GM_log */
 ;(() => {
   const entryHash = '#xtab-bilibili-grid'
   const entryURL = 'https://www.bilibili.com/' + entryHash
@@ -606,8 +606,9 @@
         label,
         async (value) => {
           if (control.type === 'select' ? !control.options.some((option) => option.value === value) : !validCardWidth(value)) return
+          if (!await preferencesRead || disposed) return
           const revision = ++playbackChoiceRevision[key]
-          await GM_storage.setItem(key, value)
+          await cloudstrong.setItem(key, value)
           if (disposed || revision !== playbackChoiceRevision[key]) return
           if (key === 'playbackMode') playbackMode = value
           else if (key === 'playbackLayout') playbackLayout = value
@@ -630,20 +631,30 @@
   }
   applyCardWidth()
   registerPlaybackSettings()
-  Promise.all([GM_storage.getItem('playbackMode'), GM_storage.getItem('playbackLayout'), GM_storage.getItem('cardWidth')])
-    .then(([mode, layout, width]) => {
-      if (disposed) return
-      if (!playbackChoiceRevision.playbackMode && mode === 'page') playbackMode = mode
-      if (!playbackChoiceRevision.playbackLayout && layout === 'original') playbackLayout = layout
-      if (!playbackChoiceRevision.cardWidth && validCardWidth(width)) cardWidth = width
+  let preferencesRevision = 0
+  // 读取失败不保存默认值，迟到读取也不能覆盖读取期间的用户选择。
+  async function readPlaybackSettings() {
+    const revision = ++preferencesRevision, choices = { ...playbackChoiceRevision }
+    try {
+      const [mode, layout, width] = await Promise.all([cloudstrong.getItem('playbackMode'), cloudstrong.getItem('playbackLayout'), cloudstrong.getItem('cardWidth')])
+      if (disposed || revision !== preferencesRevision) return false
+      if (choices.playbackMode === playbackChoiceRevision.playbackMode) playbackMode = mode === 'page' ? 'page' : 'popup'
+      if (choices.playbackLayout === playbackChoiceRevision.playbackLayout) playbackLayout = layout === 'original' ? 'original' : 'douyin'
+      if (choices.cardWidth === playbackChoiceRevision.cardWidth) cardWidth = validCardWidth(width) ? width : 360
       applyCardWidth()
       registerPlaybackSettings()
-    })
-    .catch((error) => GM_log('读取组件设置失败，使用默认设置', error))
+      return true
+    } catch (error) { GM_log('读取组件设置失败，暂不保存修改', error); return false }
+  }
+  let preferencesRead = readPlaybackSettings()
+  const unwatchPreferences = cloudstrong.onChange(event => {
+    if (event.key == null || ['playbackMode','playbackLayout','cardWidth'].includes(event.key)) preferencesRead = readPlaybackSettings()
+  })
   let unregister
   // 恢复时删除整张样式表；不移动、不克隆、不删除 B 站原节点。
   function cleanup() {
     disposed = true
+    unwatchPreferences()
     unregisterPlayback.forEach((remove) => remove())
     unregisterPlayback = []
     stopFeedLoading()

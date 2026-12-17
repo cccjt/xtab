@@ -1,20 +1,35 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, inject, onScopeDispose, ref, watch, type Ref } from 'vue'
 import { entrySpan, type DesktopEntry } from './layout'
 import { folderPreviewMetrics } from './folder-preview'
 import DesktopTextIcon from './DesktopTextIcon.vue'
 import ScriptWidget from '../../native/script-widget.js'
+import NativeOfficialWidget from './NativeOfficialWidget.vue'
+import { builtinWidgetKind } from '../../native/builtin-widget-kind.js'
 import './script-widget.css'
 import { useMediaImages } from './media-images'
+import { createIconPreviewSession } from './icon-preview'
 
 const props = defineProps<{ entry: DesktopEntry; cell: number }>()
 const emit = defineEmits<{ open: [entry: DesktopEntry, event?: MouseEvent] }>()
 const failed = ref(false)
-const images = useMediaImages(() => [props.entry.src])
+const images = useMediaImages(() => (props.entry.type === 'icon' ? [props.entry.src] : []))
+const owner = inject<Ref<string>>('xtab-media-owner', ref('guest'))
+const imageSource = ref('')
+// 普通网站图标同步显示小图，完整文件异步校验/解码期间保持原图不闪换。
+const preview = createIconPreviewSession((value) => {
+  imageSource.value = value
+})
 watch(
-  () => images.value[props.entry.src],
-  () => (failed.value = false),
+  () => [owner.value, props.entry.id, props.entry.type, props.entry.src, images.value[props.entry.src]],
+  () => {
+    const icon = props.entry.type === 'icon'
+    preview.update(owner.value, icon ? props.entry.id : '', icon ? props.entry.src : '', icon ? images.value[props.entry.src] || '' : '')
+  },
+  { immediate: true, flush: 'sync' },
 )
+onScopeDispose(() => preview.dispose())
+watch(imageSource, () => (failed.value = false))
 const folderMetrics = computed(() => folderPreviewMetrics(props.entry, props.cell))
 const compact = computed(() => folderMetrics.value.compact)
 /** 多格文件夹使用缩略单元，子项跨度和直接点击行为保持不变。 */
@@ -40,8 +55,13 @@ function openChild(event: MouseEvent, entry: DesktopEntry) {
 }
 </script>
 <template>
-  <!-- 外置组件交给正式沙箱执行器，沿用实例标识和本机 ZIP 缓存。 -->
-  <ScriptWidget v-if="entry.type === 'component' && entry.component === 'xtabScript'" :data="entry" />
+  <!-- 时间和搜索随扩展编译，首帧直接渲染；其他云组件仍交给沙箱。 -->
+  <NativeOfficialWidget
+    v-if="builtinWidgetKind(entry)"
+    :key="owner + ':' + entry.id + ':' + (entry.scriptStorageId || '') + ':' + entry.config?.scriptUid"
+    :entry="entry"
+  />
+  <ScriptWidget v-else-if="entry.type === 'component' && entry.component === 'xtabScript'" :data="entry" />
   <span v-else-if="entry.type === 'component'" class="own-card" :class="'own-card-' + (entry.template || 'other')">
     <template v-if="entry.template === 'notes'"
       ><span class="own-card-head">{{ entry.name }}</span
@@ -66,9 +86,9 @@ function openChild(event: MouseEvent, entry: DesktopEntry) {
     </li>
   </div>
   <img
-    v-else-if="entry.type === 'icon' && images[entry.src] && !failed"
+    v-else-if="entry.type === 'icon' && imageSource && !failed"
     class="app-item-img"
-    :src="images[entry.src]"
+    :src="imageSource"
     :style="imageStyle"
     draggable="false"
     @error="failed = true"

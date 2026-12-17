@@ -101,6 +101,7 @@ function stored<T>(mode: IDBTransactionMode, key: string, value?: T): Promise<T 
 export function createMediaResolver(deps: Dependencies): (input: string, cacheOnly?: boolean) => Promise<string> {
   const urls = new Map<string, string>()
   const pending = new Map<string, Promise<string>>()
+  const reads = new Map<string, Promise<string>>()
   const waiters: (() => void)[] = []
   let active = 0
   const acquire = async () => {
@@ -121,10 +122,16 @@ export function createMediaResolver(deps: Dependencies): (input: string, cacheOn
     if (!urls.has(key)) urls.set(key, deps.objectUrl(blob))
     return urls.get(key)!
   }
-  const cached = async (asset: MediaAsset) => {
-    if (urls.has(asset.sha256)) return urls.get(asset.sha256)!
-    const blob = await bounded(deps.read(asset.sha256), 2200).catch(() => undefined)
-    return blob instanceof Blob && (await matches(blob, asset)) ? asUrl(blob, asset.sha256) : ''
+  const cached = (asset: MediaAsset): Promise<string> => {
+    if (urls.has(asset.sha256)) return Promise.resolve(urls.get(asset.sha256)!)
+    if (reads.has(asset.sha256)) return reads.get(asset.sha256)!
+    // 仅合并在途本地读取和校验，完成后释放，不增加新的持久缓存。
+    const task = (async () => {
+      const blob = await bounded(deps.read(asset.sha256), 2200).catch(() => undefined)
+      return blob instanceof Blob && (await matches(blob, asset)) ? asUrl(blob, asset.sha256) : ''
+    })().finally(() => reads.delete(asset.sha256))
+    reads.set(asset.sha256, task)
+    return task
   }
   // 更新任务按摘要串行，拿锁后再查持久文件，其他标签完成下载后无需重复请求。
   const obtain = (asset: MediaAsset): Promise<string> => {
@@ -204,11 +211,9 @@ export function createMediaResolver(deps: Dependencies): (input: string, cacheOn
     const asset = deps.asset ? await deps.asset(path) : entries.get(path)
     if (!asset) return input
     if (urls.has(asset.sha256)) return urls.get(asset.sha256)!
-    // 壁纸首屏直接查文件，不进入下载队列或等待其他页面的网络锁。
-    if (cacheOnly) {
-      const current = await cached(asset)
-      if (current) return current
-    }
+    // 图标和壁纸的缓存命中均先返回，不进入下载队列或跨页网络锁。
+    const current = await cached(asset)
+    if (current) return current
     const previous = (await deps.current?.(path).catch(() => undefined)) || entries.get(path)
     if (previous && previous.sha256 !== asset.sha256) {
       const old = await cached(previous)

@@ -13,6 +13,15 @@ const plugin = {
   source: '',
 }
 
+it('网页插件 GM_getLocation 只发送宿主定位消息', async () => {
+  const runtime = run('GM_getLocation().then(value=>{globalThis.__location=value;});')
+  const message = runtime.sent.find((item) => item.type === 'location')
+  expect(message).toBeDefined()
+  runtime.listeners[0]!({ id: message.id, ok: true, data: { status: 'unavailable', city: null } })
+  await Promise.resolve()
+  expect(runtime.context.__location).toEqual({ status: 'unavailable', city: null })
+})
+
 /** 在独立上下文里执行生成代码，模拟 USER_SCRIPT 世界的宿主端口。 */
 function run(source: string) {
   const sent: any[] = []

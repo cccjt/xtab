@@ -1,4 +1,5 @@
 import { legacyResourceRoot, type Desktop, type Json } from '../native-model'
+import { clockComponentConfig, searchComponentConfig } from './component-config'
 import retiredMedia from './retired-media.json'
 
 /** 渲染用的标准条目：只保留画桌面需要的字段，坏数据在转换阶段丢弃。 */
@@ -414,7 +415,7 @@ export function wallpaperMask(desktop: Desktop): number {
 
 /** 时间设置：是否显示、24 小时制、是否带秒、字号与颜色。 */
 export function clockConfig(desktop: Desktop) {
-  const time = objectOf(desktop.baseConfig.time),
+  const time = clockComponentConfig(desktop),
     size = typeof time.size === 'number' ? time.size : 89
   return {
     show: time.show !== false,
@@ -476,15 +477,14 @@ export function searchConfig(desktop: Desktop): {
   active: string
   alpha: number
 } {
-  const base = desktop.baseConfig
-  const engines = (Array.isArray(base.searchEngine) ? base.searchEngine : [])
+  const search = searchComponentConfig(desktop)
+  const engines = (Array.isArray(search.searchEngine) ? search.searchEngine : [])
     .map((item) => {
       const engine = objectOf(item)
       return { key: textOf(engine.key), title: textOf(engine.title), href: textOf(engine.href) }
     })
     .filter((engine) => engine.key)
-  const selected = textOf(base.useSearch)
-  const search = objectOf(base.search)
+  const selected = textOf(search.useSearch)
   return {
     engines,
     active: engines.some((engine) => engine.key === selected) ? selected : (engines[0]?.key ?? ''),

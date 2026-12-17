@@ -3,7 +3,7 @@
 // @description 与改造前内置搜索框一致的组件，自带引擎下拉、历史与设置
 // @category 效率
 // @size 1x7
-// @version 2.3.3
+// @version 2.3.4
 // @author xTab 官方
 // @require vue3
 // ==/UserScript==
@@ -95,10 +95,6 @@ const TRASH_PATHS = [
 ]
 const PLUS_PATHS = ['M12 5v14', 'M5 12h14']
 
-let hostSearch = {}
-try {
-  hostSearch = JSON.parse((GM_info.data && GM_info.data.searchJson) || '{}') || {}
-} catch {}
 const plain = (value) => JSON.parse(JSON.stringify(value))
 /** 外观参数按滑块区间收敛；缺失或非法值回落到默认值。 */
 const clampNumber = (value, limits, fallback) => {
@@ -114,18 +110,11 @@ const copyEngines = (list) =>
       href: String(item && item.href ? item.href : ''),
     }))
     .filter((item, index, all) => item.key && all.findIndex((entry) => entry.key === item.key) === index)
-const initialEngines = copyEngines(hostSearch.searchEngine)
-const engines = ref(initialEngines.length ? initialEngines : defaults.map((item) => ({ ...item })))
-const active = ref(
-  engines.value.some((item) => item.key === hostSearch.useSearch) ? hostSearch.useSearch : engines.value[0].key,
-)
+const engines = ref(defaults.map((item) => ({ ...item })))
+const active = ref(engines.value[0].key)
 // 搜索栏外观完全由组件自己保存，设置面板中的滑块直接改这几项。
-const appearance = ref({
-  width: clampNumber(hostSearch.width, APPEARANCE_LIMITS.width, DEFAULT_APPEARANCE.width),
-  height: clampNumber(hostSearch.height, APPEARANCE_LIMITS.height, DEFAULT_APPEARANCE.height),
-  radius: clampNumber(hostSearch.radius, APPEARANCE_LIMITS.radius, DEFAULT_APPEARANCE.radius),
-  alpha: clampNumber(hostSearch.alpha, APPEARANCE_LIMITS.alpha, DEFAULT_APPEARANCE.alpha),
-})
+const appearance = ref({ ...DEFAULT_APPEARANCE })
+let settingsReady = false, settingsRevision = 0, disposed = false
 const query = ref('')
 const inputKeyword = ref('')
 const history = ref([])
@@ -211,9 +200,11 @@ function normalizeActive() {
     active.value = engines.value[0] ? engines.value[0].key : 'baidu'
   }
 }
-// 引擎与外观只写本地，组件不直接读取或写入云端配置。
-const saveSettings = () =>
-  void GM_storage
+// 引擎与外观使用唯一配置入口，读取失败不写回默认值。
+const saveSettings = () => {
+  if (!settingsReady || disposed) return
+  ++settingsRevision
+  void cloudstrong
     .setItem(
       'engines',
       plain({
@@ -228,9 +219,12 @@ const saveSettings = () =>
       }),
     )
     .catch(() => {})
+}
 const loadSettings = async () => {
+  const revision = ++settingsRevision
   try {
-    const saved = await GM_storage.getItem('engines')
+    const saved = await cloudstrong.getItem('engines')
+    if (disposed || revision !== settingsRevision) return
     const list = copyEngines(saved && saved.engines)
     if (list.length) {
       engines.value = list
@@ -246,8 +240,11 @@ const loadSettings = async () => {
       radius: clampNumber(saved && saved.radius, APPEARANCE_LIMITS.radius, appearance.value.radius),
       alpha: clampNumber(saved && saved.alpha, APPEARANCE_LIMITS.alpha, appearance.value.alpha),
     }
-  } catch {}
+    settingsReady = true
+  } catch { if (!disposed && revision === settingsRevision) settingsReady = false }
 }
+const offSettings = cloudstrong.onChange(event => { if (event.key == null || event.key === 'engines') void loadSettings() })
+GM_onDispose(() => { disposed = true; offSettings() })
 const saveHistory = () => void GM_storage.setItem('history', plain(history.value)).catch(() => {})
 const addHistory = (keyword) => {
   if (!keyword) return

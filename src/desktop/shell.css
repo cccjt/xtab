@@ -3125,6 +3125,14 @@
   box-shadow: 0 4px 16px #0000005e;
 }
 
+/* 透明官方组件的默认外壳同步生效，覆盖首屏快照、加载中和悬停/按下状态。 */
+.app-item.is-frameless-official > .app-item-icon,
+.app-item.is-frameless-official > .app-item-icon:hover,
+.app-item.is-frameless-official > .app-item-icon:active {
+  box-shadow: none;
+  transform: none;
+}
+
 .d-icon[data-xtab-glyph] {
   cursor: pointer;
   width: 1em;
