@@ -10,6 +10,8 @@
 
   var FALLBACK_VERSION = '0.1.6';
   var DOWNLOAD_BASE = 'https://www.ycwlsoft.com/downloads/xtab';
+  // 同版本安装包重新发布时刷新下载缓存，确保与当前组件接口配套。
+  var DOWNLOAD_REVISION = '20261217c';
 
   // 安装步骤与版本说明与 home 原产品数据保持一致，{file}/{version} 由实际版本替换。
   var installGroups = [
@@ -58,7 +60,7 @@
 
   /** 生成官网托管目录的下载地址；本地文件缺失时由官网路由回退到 GitHub Release。 */
   function downloadUrl(version, browser) {
-    return DOWNLOAD_BASE + '/' + zipName(version, browser);
+    return DOWNLOAD_BASE + '/' + zipName(version, browser) + '?v=' + DOWNLOAD_REVISION;
   }
 
   /** 主题键：仅保存 light/dark，默认浅色。 */
