@@ -141,7 +141,8 @@ export async function handleAiBridgeMessage(message: Record<string, any>): Promi
     return { settings: await api.getSettings(), state: api.getState() }
   }
   if (message.type === 'aiBridge:pair') {
-    await api.pair()
+    // 使用页面实际展示并确认的版本，不能由后台新探测结果替代。
+    await api.pair(message.confirmation)
     return { settings: await api.getSettings(), state: api.getState() }
   }
   if (message.type === 'aiBridge:rejectPairing') {

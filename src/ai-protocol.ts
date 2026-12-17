@@ -49,6 +49,19 @@ export interface AiBridgeHello {
   name: string
   version: string
   startedAt: number
+  pairingClients?: AiPairingClient[]
+  pairingRevision?: string
+}
+
+/** 配对前展示的自报身份；不包含令牌和连接计时。 */
+export type AiPairingClient = Pick<AiClientInfo, 'id' | 'name' | 'model'>
+
+/** 用户点击允许时所见的配对快照，跨页面/后台消息传递时不能替换为最新身份。 */
+export interface AiPairingConfirmation {
+  bridgeId: string
+  pairId: string
+  browserId: string
+  pairingRevision: string
 }
 
 /** 管理客户端自行上报的会话身份，仅用于展示，不参与授权。 */
@@ -85,7 +98,7 @@ export interface AiBridgeState {
   browser: AiBrowserInfo
   browsers: AiBridgeBrowser[]
   clients?: AiClientInfo[]
-  bridge?: { bridgeId: string; name: string; version: string; pairId: string }
+  bridge?: Pick<AiBridgeHello, 'bridgeId' | 'name' | 'version' | 'pairId' | 'pairingClients' | 'pairingRevision'>
   sessionStartedAt?: number
   lastActivity?: number
   error?: string

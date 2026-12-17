@@ -28,12 +28,20 @@ const browserText = computed(() => {
   return browser.label + (browser.version ? ' ' + browser.version : '')
 })
 const pairCode = computed(() => String(state.value?.bridge?.pairId || '').slice(0, 8))
+// 身份由宿主按当前 browserId 获取；确认按钮与配对请求使用同一份身份快照。
+const pairingClients = computed(() => state.value?.bridge?.pairingClients || [])
+const pairingReady = computed(() => !!state.value?.bridge?.pairingRevision && pairingClients.value.length > 0)
 
 async function acceptPairing() {
-  if (busy.value) return
+  if (busy.value || !pairingReady.value) return
   busy.value = true
   try {
-    await store.pair()
+    await store.pair({
+      bridgeId: state.value!.bridge!.bridgeId,
+      pairId: state.value!.bridge!.pairId,
+      browserId: state.value!.browser.id,
+      pairingRevision: state.value!.bridge!.pairingRevision!,
+    })
   } catch {
     /* 错误由 store.error 展示。 */
   } finally {
@@ -85,6 +93,10 @@ function openSettingsPage() {
         调试日志和网络请求。提交审核和删除组件前仍会先在对话里问你。</p
       >
       <dl class="ai-bridge-facts">
+        <div v-for="client in pairingClients" :key="client.id"
+          ><dt>客户端 / 模型</dt><dd>{{ client.name }} / {{ client.model }}</dd></div
+        >
+        <div v-if="!pairingReady"><dt>客户端 / 模型</dt><dd>等待 AI 上报客户端和模型</dd></div>
         <div
           ><dt>桥接</dt><dd>{{ state?.bridge?.name || 'xTab AI Bridge' }}</dd></div
         >
@@ -102,7 +114,7 @@ function openSettingsPage() {
       <p class="ai-bridge-note">如果这不是你刚刚启动的 AI 服务，请拒绝。</p>
       <footer>
         <button type="button" class="ai-bridge-ghost" :disabled="busy" @click="rejectPairing">拒绝</button>
-        <button type="button" class="ai-bridge-primary" :disabled="busy" @click="acceptPairing">允许连接</button>
+        <button type="button" class="ai-bridge-primary" :disabled="busy || !pairingReady" @click="acceptPairing">允许连接</button>
       </footer>
     </section>
   </div>

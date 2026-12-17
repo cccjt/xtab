@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { isExtension } from './bridge'
 import { createAiBridgeClient, type AiBridgeClient } from './ai-client'
-import type { AiBridgePublicSettings, AiBridgeState } from './ai-protocol'
+import type { AiBridgePublicSettings, AiBridgeState, AiPairingConfirmation } from './ai-protocol'
 import { executeWidgetRuntime } from './widget-runtime'
 
 const settings = ref<AiBridgePublicSettings>()
@@ -113,12 +113,13 @@ async function update(patch: { enabled?: boolean; showIndicator?: boolean; guide
   return { settings: settings.value, state: state.value }
 }
 
-async function pair() {
+/** 原样转发用户所见的身份快照，后台刷新不能改变本次确认内容。 */
+async function pair(confirmation: AiPairingConfirmation) {
   if (initTask) await initTask
   try {
-    if (isExtension) apply(await extensionRequest('aiBridge:pair'))
+    if (isExtension) apply(await extensionRequest('aiBridge:pair', { confirmation }))
     else if (webClient) {
-      await webClient.pair()
+      await webClient.pair(confirmation)
       settings.value = await webClient.getSettings()
       state.value = webClient.getState()
     }
