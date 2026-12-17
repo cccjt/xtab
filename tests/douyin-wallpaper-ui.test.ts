@@ -1,0 +1,202 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { createRenderer, nextTick, ssrContextKey } from 'vue'
+import * as Vue from 'vue'
+import { compileScript, parse } from 'vue/compiler-sfc'
+import { readFileSync } from 'node:fs'
+import ts from 'typescript'
+import * as nativeModel from '../src/native-model'
+import * as pickerModule from '../src/desktop/wallpaper-picker'
+import * as localModule from '../src/desktop/wallpaper-local'
+import * as layoutModule from '../src/desktop/layout'
+import * as gradientModule from '../src/desktop/wallpaper-gradients'
+import * as itemModule from '../src/desktop/wallpaper-item-media'
+import * as cacheModule from '../src/remote-media-cache'
+import { createDesktop } from '../src/native-model'
+import { resolveWallpaperItem } from '../src/desktop/wallpaper-item-media'
+
+vi.mock('../src/desktop/media-images', () => ({ useMediaImages: () => ({ value: {} }) }))
+vi.mock('../src/desktop/wallpaper-item-media', () => ({ resolveWallpaperItem: vi.fn() }))
+vi.mock('../src/desktop/wallpaper-picker', async (original) => ({ ...(await original<object>()), preloadPickerWallpaper: vi.fn() }))
+vi.mock('../src/remote-media-cache', async (original) => ({
+  ...(await original<object>()),
+  hasPersistedRemoteMedia: vi.fn(async () => true),
+}))
+
+// Vitest 的默认 Vue 导入只有 SSR 模板；编译正式客户端模板，保留真实 setup 与事件。
+const descriptor = parse(readFileSync('src/desktop/DesktopWallpaperPicker.vue', 'utf8')).descriptor
+const code = ts.transpileModule(compileScript(descriptor, { id: 'wallpaper-ui', inlineTemplate: true }).content, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText
+const compiled: Record<string, any> = {}
+new Function('require', 'exports', code)((name: string) => {
+  const modules: Record<string, unknown> = {
+    vue: Vue,
+    '../native-model': nativeModel,
+    './wallpaper-picker': pickerModule,
+    './wallpaper-local': localModule,
+    './layout': layoutModule,
+    './wallpaper-gradients': gradientModule,
+    './wallpaper-item-media': itemModule,
+    '../remote-media-cache': cacheModule,
+    './media-images': { useMediaImages: () => Vue.ref({}) },
+    './settings-controls': { SettingsColor: { render: () => Vue.h('span') }, SettingsSlider: { render: () => Vue.h('span') } },
+  }
+  if (name.endsWith('.vue')) return { default: { render: () => Vue.h('span') } }
+  if (name in modules) return modules[name]
+  throw Error('未知依赖 ' + name)
+}, compiled)
+const Picker = compiled.default
+
+type Node = { tag: string; text: string; children: Node[]; props: Record<string, any>; parent?: Node; querySelector(): null }
+const cleanups: (() => void)[] = []
+afterEach(() => {
+  cleanups.splice(0).forEach((fn) => fn())
+  vi.unstubAllGlobals()
+  vi.clearAllMocks()
+})
+/** 用正式组件运行来源切换与异步请求，媒体下载隔离以避免依赖联网。 */
+async function mount(request: ReturnType<typeof vi.fn>) {
+  vi.stubGlobal('document', { addEventListener() {}, removeEventListener() {} })
+  const node = (tag = '', text = ''): Node =>
+    Object.assign(
+      { tag, text, children: [], props: {}, querySelector: () => null },
+      {
+        style: {},
+        options: [],
+        addEventListener() {},
+        removeEventListener() {},
+      },
+    )
+  const renderer = createRenderer<Node, Node>({
+    setScopeId() {},
+    createElement: (tag) => node(tag),
+    createText: (text) => node('', text),
+    createComment: () => node(),
+    setText: (el, text) => {
+      el.text = text
+    },
+    setElementText: (el, text) => {
+      el.text = text
+      el.children = []
+    },
+    patchProp: (el, key, _old, value) => {
+      el.props[key] = value
+    },
+    parentNode: (el) => el.parent || null,
+    nextSibling: (el) => el.parent?.children[el.parent.children.indexOf(el) + 1] || null,
+    insert(el, parent, anchor) {
+      el.parent = parent
+      const i = anchor ? parent.children.indexOf(anchor) : -1
+      if (i < 0) parent.children.push(el)
+      else parent.children.splice(i, 0, el)
+    },
+    remove(el) {
+      if (el.parent) el.parent.children.splice(el.parent.children.indexOf(el), 1)
+    },
+    insertStaticContent(text, parent) {
+      const el = node('', text)
+      el.parent = parent
+      parent.children.push(el)
+      return [el, el]
+    },
+  })
+  const root = node(),
+    change = vi.fn(),
+    errors: unknown[] = []
+  const app = renderer.createApp(Picker, {
+    desktop: createDesktop(),
+    service: { request, upload: vi.fn(), commons: async () => ({ items: [], hasMore: false }) },
+    onChange: change,
+  })
+  app.config.errorHandler = (e) => errors.push(e)
+  app.provide(ssrContextKey, { modules: new Set() })
+  app.mount(root)
+  cleanups.push(() => app.unmount())
+  const nodes = (): Node[] => {
+    const visit = (n: Node): Node[] => [n, ...n.children.flatMap(visit)]
+    return visit(root)
+  }
+  const text = (n: Node): string => n.text + n.children.map(text).join('')
+  const click = async (label: string) => {
+    expect(errors).toEqual([])
+    const target = nodes().find((n) => n.props.onClick && (text(n).trim() === label || n.props.name === label))
+    expect(target, label).toBeTruthy()
+    target!.props.onClick({ stopPropagation() {} })
+    await nextTick()
+  }
+  await nextTick()
+  return { nodes, click, change, errors, text }
+}
+const row = {
+  id: 'douyin-1',
+  name: '风景',
+  url: 'https://p3.douyinpic.com/one',
+  thumb: 'https://p3.douyinpic.com/one',
+  source: 'douyin',
+  type: 1,
+  author: '作者',
+  sourceUrl: 'https://www.douyin.com/note/123',
+}
+/** 清空已完成的请求及其 Vue 响应式更新。 */
+async function settle() {
+  await new Promise((resolve) => setImmediate(resolve))
+  await nextTick()
+}
+
+it('有管理权限也不能在抖音来源上传或删除，迟到自有图库响应不覆盖抖音', async () => {
+  let finish!: (value: unknown) => void
+  const request = vi.fn(async (p) =>
+    p.action === 'officialPermission'
+      ? { admin: true }
+      : p.action === 'official'
+        ? new Promise((resolve) => {
+            finish = resolve
+          })
+        : p.action === 'douyin'
+          ? { data: [row], cursor: 16, hasMore: true, tags: [] }
+          : { data: [], count: 0 },
+  )
+  const view = await mount(request)
+  await view.click('官方壁纸')
+  await view.click('抖音壁纸')
+  await settle()
+  finish({ data: [{ id: 'stale', url: 'https://example.com/stale' }], count: 1 })
+  await settle()
+  expect(view.nodes().some((n) => n.props.href === row.sourceUrl)).toBe(true)
+  expect(view.nodes().some((n) => view.text(n) === '上传壁纸' || view.text(n) === '删除')).toBe(false)
+  await view.click('加载更多')
+  await settle()
+  expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'douyin', cursor: 16 }))
+  expect(view.nodes().filter((n) => n.props.href === row.sourceUrl)).toHaveLength(1)
+  expect(view.errors).toEqual([])
+})
+
+it('应用失败保留当前壁纸，成功后保存实际可用候选地址', async () => {
+  const request = vi.fn(async (p) =>
+    p.action === 'douyin' ? { data: [row], cursor: 16, hasMore: false, tags: [] } : { data: [], count: 0 },
+  )
+  const view = await mount(request)
+  await view.click('官方壁纸')
+  await view.click('抖音壁纸')
+  await settle()
+  vi.mocked(resolveWallpaperItem).mockRejectedValueOnce(Error('下载失败'))
+  // 精确使用卡片的设为壁纸点击入口，不触发预览或来源链接。
+  const select = view.nodes().find((n) => n.props.title === '设为壁纸' && n.props.onClick)!
+  expect(select).toBeTruthy()
+  await select.props.onClick({ stopPropagation() {} })
+  await settle()
+  expect(view.change).not.toHaveBeenCalled()
+  vi.mocked(resolveWallpaperItem).mockResolvedValue({
+    item: { id: row.id, name: row.name, src: 'https://p9.douyinpic.com/working', thumb: row.thumb, source: 'douyin', type: 1 },
+    media: { src: 'blob:working', thumb: 'blob:thumb', type: 1 },
+  })
+  vi.mocked(cacheModule.hasPersistedRemoteMedia).mockResolvedValueOnce(false)
+  await select.props.onClick({ stopPropagation() {} })
+  await settle()
+  expect(view.change).not.toHaveBeenCalled()
+  await select.props.onClick({ stopPropagation() {} })
+  await settle()
+  expect(view.change).toHaveBeenCalledTimes(1)
+  expect(view.change.mock.calls[0]![0].baseConfig.wallpaper.src).toBe('https://p9.douyinpic.com/working')
+  expect(view.errors).toEqual([])
+})

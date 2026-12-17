@@ -1449,3 +1449,51 @@
   width: 1em;
   height: 1em;
 }
+.own-wallpaper-picker .wallpaper-official-sources,
+.own-wallpaper-picker .wallpaper-douyin-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.own-wallpaper-picker .wallpaper-official-sources button,
+.own-wallpaper-picker .wallpaper-douyin-filters select {
+  border: 1px solid var(--el-border-color, #8886);
+  border-radius: 5px;
+  padding: 5px 10px;
+  background: var(--el-bg-color, transparent);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.own-wallpaper-picker .wallpaper-official-sources button[aria-pressed='true'] {
+  color: var(--primary-color);
+  border-color: var(--primary-color);
+}
+.own-wallpaper-picker .wallpaper-douyin-filters a,
+.own-wallpaper-picker .wallpaper-douyin-credit a {
+  color: var(--primary-color);
+}
+.own-wallpaper-picker .wallpaper-douyin-credit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 2px;
+  font-size: 12px;
+  line-height: 20px;
+}
+.own-wallpaper-picker .wallpaper-douyin-grid {
+  grid-template-rows: minmax(148px, auto);
+  grid-auto-rows: minmax(148px, auto);
+}
+.own-wallpaper-picker .wallpaper-douyin-credit span {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.own-wallpaper-picker .wallpaper-douyin-credit a {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

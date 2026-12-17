@@ -16,6 +16,26 @@ vi.mock('../src/auth', () => ({
 vi.mock('../src/storage', () => ({ readStore: vi.fn() }))
 afterEach(() => vi.resetAllMocks())
 const session = { token: 'secret', profile: { userId: '1' } }
+it('抖音列表使用自有公开接口且限定游标与枚举，不读取用户会话', async () => {
+  vi.mocked(api).mockResolvedValue({ data: [], cursor: 16, hasMore: true })
+  await wallpaperService({ action: 'douyin', cursor: 16, size: 100, tag: '2', type: 'dynamic', sort: 'hot' })
+  expect(api).toHaveBeenCalledWith('/xtab/widgets/wallpapers/douyin/list', undefined, undefined, {
+    cursor: '16',
+    size: '20',
+    tag: '2',
+    type: 'dynamic',
+    sort: 'hot',
+  })
+  expect(readStore).not.toHaveBeenCalled()
+  await wallpaperService({ action: 'douyin', cursor: -1, tag: 'https://evil.example', type: 'other', sort: 'other' })
+  expect(api).toHaveBeenLastCalledWith('/xtab/widgets/wallpapers/douyin/list', undefined, undefined, {
+    cursor: '0',
+    size: '16',
+    tag: '0',
+    type: 'all',
+    sort: 'latest',
+  })
+})
 // 权限接口公开可读，但登录用户必须携带当前令牌才能被服务端识别。
 it.each([true, false])('官方壁纸权限查询携带会话并保留服务端权限结果：admin=%s', async (admin) => {
   vi.mocked(readStore).mockResolvedValue(session)

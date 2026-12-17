@@ -103,6 +103,17 @@ export async function wallpaperService(params: Record<string, unknown> | undefin
   const p = params || {},
     action = text(p.action, 30)
   if (action === 'picsum') return picsumList(Number(page(p.page)), Number(size(p.size, 24)))
+  // 抖音列表仅由后端固定数据源提供，不读取站点登录态或传入任意上游 URL。
+  if (action === 'douyin') {
+    const cursor = Number(p.cursor)
+    return api('/xtab/widgets/wallpapers/douyin/list', undefined, undefined, {
+      cursor: String(Number.isSafeInteger(cursor) && cursor >= 0 ? Math.min(cursor, 100000) : 0),
+      size: String(Math.min(Number(size(p.size, 16)), 20)),
+      tag: /^\d{1,6}$/.test(String(p.tag || '0')) ? String(p.tag || '0') : '0',
+      type: ['static', 'dynamic'].includes(String(p.type)) ? String(p.type) : 'all',
+      sort: p.sort === 'hot' ? 'hot' : 'latest',
+    })
+  }
   if (action === 'bing')
     return api('/xtab/widgets/wallpapers/bing/list', undefined, undefined, { page: page(p.page), size: size(p.size, 16) })
   // 官方壁纸：需匿名票据；后端返回的资源地址已带短时签名，这里只补全自有域名。

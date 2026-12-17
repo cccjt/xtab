@@ -164,6 +164,11 @@ export async function hasCachedRemoteMedia(input: string, owner?: string): Promi
   return resolveRemoteMedia.cached(input, owner)
 }
 
+/** 第三方临时壁纸应用前只认磁盘记录，内存预览成功不代表下次仍可使用。 */
+export async function hasPersistedRemoteMedia(input: string, owner: string): Promise<boolean> {
+  return resolveRemoteMedia.persisted(input, owner)
+}
+
 /** 已解析地址的类型来自实际缓存文件；跨账号或未请求地址不返回媒体元数据。 */
 export async function resolvedRemoteMediaMime(input: string, owner?: string): Promise<string> {
   return resolveRemoteMedia.mime(input, owner)
@@ -268,6 +273,7 @@ async function abortable<T>(operation: Promise<T>, signal: AbortSignal): Promise
 /** 页面内四路下载，跨页面锁后二次读盘；缓存命中不等待网络检查。 */
 export function createRemoteMediaResolver(deps: Dependencies): ((input: string, owner?: string, cacheOnly?: boolean) => Promise<string>) & {
   cached(input: string, owner?: string): Promise<boolean>
+  persisted(input: string, owner: string): Promise<boolean>
   mime(input: string, owner?: string): Promise<string>
   alias(input: string, target: string, owner: string): Promise<void>
 } {
@@ -442,6 +448,12 @@ export function createRemoteMediaResolver(deps: Dependencies): ((input: string, 
     return localUrl(downloaded)
   }
   return Object.assign(resolve, {
+    // 直接读取同账号原地址的磁盘对象，不使用 volatile 或别名；不发起任何网络请求。
+    persisted: async (input: string, owner: string) => {
+      const record = await deps.store.read(remoteMediaIdentity(input, owner)).catch(() => undefined)
+      if (!record?.blob || record.blob.size === 0 || record.blob.size !== record.size || !/^[a-f0-9]{64}$/.test(record.sha256 || '')) return false
+      return (await digest(record.blob).catch(() => '')) === record.sha256
+    },
     // 只接受同官方文件的签名/版本变更，普通外链和跨账号地址不得合并缓存身份。
     alias: async (input: string, target: string, owner: string) => {
       if (!owner || !official.test(input) || officialFamily(input, owner) !== officialFamily(target, owner)) return
