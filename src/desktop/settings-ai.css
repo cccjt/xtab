@@ -10,8 +10,9 @@
   line-height: 1.6;
 }
 .own-desktop .xtab-settings-modal .xtab-ai-prompt-body {
+  position: relative;
   margin: 12px 0 14px;
-  padding: 12px 14px;
+  padding: 12px 40px 12px 14px;
   border: 1px solid var(--ai-border, #e8ecf2);
   border-radius: 8px;
   background: var(--bg-card, #fff);
@@ -30,6 +31,34 @@
 .own-desktop .xtab-settings-modal .xtab-ai-prompt-body a::before {
   content: none;
 }
+/* 提示词框右上角复制图标，复制与页面一致的默认提示词。 */
+.own-desktop .xtab-settings-modal .xtab-ai-prompt-copy {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--d-sub);
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-prompt-copy:hover {
+  background: var(--settings-hover, #f7fafd);
+  color: var(--d-main);
+}
+.own-desktop .xtab-settings-modal .xtab-ai-prompt-copy:focus-visible {
+  outline: 2px solid var(--primary-color, #1890ff);
+  outline-offset: 2px;
+}
 /* 帮助弹窗：上方展示默认提示词，下方展示给用户的示例指令，遮罩层高于设置弹窗。 */
 .own-desktop .xtab-settings-modal .xtab-ai-help-overlay {
   position: fixed;
@@ -44,7 +73,7 @@
 .own-desktop .xtab-settings-modal .xtab-ai-help-dialog {
   display: flex;
   flex-direction: column;
-  width: min(520px, 100%);
+  width: min(640px, 100%);
   max-height: min(80vh, 560px);
   overflow: hidden;
   border: 1.2px solid rgba(var(--alpha-color, 0, 0, 0), 0.13);
@@ -120,4 +149,8 @@
 }
 .own-desktop .xtab-settings-modal .xtab-ai-help-text a::before {
   content: none;
+}
+/* 底部示例指令保持单行完整展示，窄屏由弹窗内容区横向滚动。 */
+.own-desktop .xtab-settings-modal .xtab-ai-help-text.xtab-ai-help-example {
+  white-space: nowrap;
 }
