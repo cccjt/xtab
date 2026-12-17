@@ -1,6 +1,32 @@
 import { expect, it, vi } from 'vitest'
 import { createRemoteMediaResolver, remoteMediaIdentity, type RemoteMediaRecord, type RemoteMediaStore } from '../src/remote-media-cache'
 
+it('显式落盘确认不把内存回退当作持久成功，并保持账号隔离', async () => {
+  const f = fixture(),
+    url = 'https://p3.douyinpic.com/selected'
+  f.store.write = vi.fn().mockRejectedValue(Error('quota'))
+  expect(await f.resolve(url, 'guest')).toMatch(/^blob:/)
+  expect(await f.resolve.persisted(url, 'guest')).toBe(false)
+  f.records.clear()
+  const successful = fixture()
+  await successful.resolve(url, 'guest')
+  expect(await successful.resolve.persisted(url, 'guest')).toBe(true)
+  expect(await successful.resolve.persisted(url, 'other')).toBe(false)
+})
+
+it('损坏旧文件不能在重新下载落盘失败后冒充持久缓存', async () => {
+  const f = fixture(),
+    url = 'https://p3.douyinpic.com/selected'
+  await f.resolve(url, 'guest')
+  const key = remoteMediaIdentity(url, 'guest')
+  f.records.set(key, { ...f.records.get(key)!, blob: new Blob(['bad'], { type: 'image/png' }) })
+  f.store.write = vi.fn().mockRejectedValue(Error('quota'))
+  const next = createRemoteMediaResolver(f.deps)
+  expect(await next(url, 'guest')).toMatch(/^blob:/)
+  expect(f.fetcher).toHaveBeenCalledTimes(2)
+  expect(await next.persisted(url, 'guest')).toBe(false)
+})
+
 it('已有旧文件更新失败后，新 config 签名也能恢复下载，离线旧文件仍即时可读', async () => {
   const fixtureData = fixture()
   const source = 'https://api.ycwlsoft.com/xtab/wallpapers/official/media/' + 'a'.repeat(32)

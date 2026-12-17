@@ -15,10 +15,21 @@ export interface WallpaperItem {
   localThumb?: string
   remoteId?: string
   createTime?: string
+  urls?: string[]
+  author?: string
+  sourceUrl?: string
+}
+export interface OfficialWallpaperOptions {
+  source: 'xtab' | 'douyin'
+  cursor?: number
+  tag?: string
+  type?: 'all' | 'static' | 'dynamic'
 }
 export interface WallpaperPage {
   items: WallpaperItem[]
   hasMore: boolean
+  cursor?: number
+  tags?: { id: string; name: string }[]
 }
 export interface WallpaperPickerService {
   request(params: Record<string, unknown>): Promise<unknown>
@@ -58,9 +69,29 @@ export function normalizeWallpaperPage(result: unknown, source: string, page: nu
       type: Number(row.type) || (source === 'video' ? 2 : 1),
       source: String(row.source || source),
       createTime: String(row.createTime || ''),
+      ...(row.source === 'douyin'
+        ? {
+            urls: Array.isArray(row.urls)
+              ? row.urls.filter((url: unknown): url is string => typeof url === 'string' && url.startsWith('https://'))
+              : [],
+            author: String(row.author || ''),
+            sourceUrl: /^https:\/\/www\.douyin\.com\/(video|note)\/\d+$/.test(String(row.sourceUrl || '')) ? String(row.sourceUrl) : '',
+          }
+        : {}),
     }))
     .filter((item) => item.src)
-  return { items, hasMore: typeof value.hasMore === 'boolean' ? value.hasMore : Number(value.count) > page * size }
+  return {
+    items,
+    hasMore: typeof value.hasMore === 'boolean' ? value.hasMore : Number(value.count) > page * size,
+    ...(Number.isSafeInteger(value.cursor) && Number(value.cursor) >= 0 ? { cursor: Number(value.cursor) } : {}),
+    ...(Array.isArray(value.tags)
+      ? {
+          tags: value.tags
+            .filter((tag) => tag && /^\d{1,6}$/.test(String(tag.id)) && typeof tag.name === 'string')
+            .map((tag) => ({ id: String(tag.id), name: tag.name.slice(0, 30) })),
+        }
+      : {}),
+  }
 }
 
 /** Commons 公开位图接口沿用原版图库协议，只接受 Wikimedia 图片地址。 */
@@ -109,8 +140,25 @@ export async function loadWallpaperPage(
   categoryFilter = '',
   random = false,
   sortKey = 'updateTime',
+  official?: OfficialWallpaperOptions,
 ): Promise<WallpaperPage> {
   const size = category === 'video' || category === 'userCollect' ? 16 : 24
+  // 抖音按上游游标翻页，图集展开后的卡片数不参与下一页偏移计算。
+  if (category === 'video' && official?.source === 'douyin') {
+    return normalizeWallpaperPage(
+      await service.request({
+        action: 'douyin',
+        cursor: official.cursor || 0,
+        size,
+        tag: official.tag || '0',
+        type: official.type || 'all',
+        sort: sortKey === 'useTotal' ? 'hot' : 'latest',
+      }),
+      'douyin',
+      page,
+      size,
+    )
+  }
   if (category === 'commons') return (service.commons || commonsPage)(page, size)
   if (category === 'mixed') {
     const result = await Promise.allSettled([

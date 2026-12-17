@@ -8,7 +8,8 @@ import { wallpaperGradients } from './wallpaper-gradients'
 import { clockConfig, clockParts, lunarText, searchConfig } from './layout'
 import { SettingsColor, SettingsSlider } from './settings-controls'
 import { useMediaImages } from './media-images'
-import { resolveWallpaperPreview } from './wallpaper-preview'
+import { resolveWallpaperItem } from './wallpaper-item-media'
+import { hasPersistedRemoteMedia } from '../remote-media-cache'
 import {
   applyDesktopWallpaper,
   defaultWallpaperPickerService,
@@ -50,6 +51,11 @@ const service = computed(() => props.service || defaultWallpaperPickerService)
 const officialAdmin = ref(false),
   officialUploadBusy = ref(false),
   officialSort = ref('updateTime')
+const officialSource = ref<'xtab' | 'douyin'>('xtab')
+const douyinType = ref<'all' | 'static' | 'dynamic'>('all')
+const douyinTag = ref('0'),
+  douyinCursor = ref(0)
+const douyinTags = ref<{ id: string; name: string }[]>([])
 const pendingDelete = ref<{ item: WallpaperItem; official: boolean }>()
 const deleteMessage = computed(() => {
   const pending = pendingDelete.value
@@ -135,12 +141,7 @@ watch(currentPreview, async (item) => {
   previewMedia.value = { src: '', thumb: '', type: item?.type || 1 }
   if (!item || item.type === 3) return
   try {
-    const media = await resolveWallpaperPreview(
-      { ...item, src: item.localPath || item.src, thumb: item.localThumb || item.thumb },
-      false,
-      undefined,
-      namespace.value,
-    )
+    const { media } = await resolveWallpaperItem(item, namespace.value)
     if (generation === previewGeneration) previewMedia.value = media
   } catch (reason) {
     if (generation === previewGeneration) error.value = reason instanceof Error ? reason.message : '壁纸加载失败'
@@ -216,9 +217,18 @@ async function load(target = 1, append = false) {
       }
       if (listing.status === 'rejected') throw listing.reason
       result = listing.value
-    } else result = await loadWallpaperPage(category.value, target, service.value, categoryFilter.value, random.value, officialSort.value)
+    } else
+      result = await loadWallpaperPage(category.value, target, service.value, categoryFilter.value, random.value, officialSort.value, {
+        source: officialSource.value,
+        cursor: append ? douyinCursor.value : 0,
+        tag: douyinTag.value,
+        type: douyinType.value,
+      })
     if (id !== requestId) return
-    rows.value = append ? [...rows.value, ...result.items] : result.items
+    // 热榜更新可能跨页重复，按来源内身份去重且保留当前已显示的条目。
+    rows.value = append ? [...new Map([...rows.value, ...result.items].map((item) => [item.id, item])).values()] : result.items
+    if (result.cursor !== undefined) douyinCursor.value = result.cursor
+    if (result.tags) douyinTags.value = result.tags
     page.value = target
     more.value = result.hasMore
     if (galleryMode.value) void fillGallery()
@@ -254,11 +264,28 @@ async function checkOfficialPermission() {
 /** 原版切换最新/最热时从第一页重新加载，参数归图库组件所有。 */
 function sortOfficial(value: string) {
   officialSort.value = value
+  if (officialSource.value === 'douyin') resetOfficialList()
+  else void load()
+}
+/** 来源或筛选改变即清空旧卡片并使在途响应失效，失败只能重试新条件第一页。 */
+function resetOfficialList() {
+  rows.value = []
+  page.value = 1
+  more.value = false
+  preview.value = -1
+  douyinCursor.value = 0
   void load()
+}
+/** 抖音为只读来源，官方维护权限不会扩展到第三方内容。 */
+function chooseOfficialSource(source: 'xtab' | 'douyin') {
+  if (officialSource.value === source) return
+  officialSource.value = source
+  officialSort.value = source === 'douyin' ? 'useTotal' : 'updateTime'
+  resetOfficialList()
 }
 /** 官方图片直接上传，MP4 可选封面；取消封面选择也可上传无封面视频。 */
 function chooseOfficialUpload() {
-  if (!officialAdmin.value || officialUploadBusy.value) return
+  if (officialSource.value !== 'xtab' || !officialAdmin.value || officialUploadBusy.value) return
   const input = document.createElement('input')
   input.type = 'file'
   input.accept = 'image/jpeg,image/png,image/webp,video/mp4'
@@ -324,17 +351,11 @@ async function select(item: WallpaperItem) {
   applying.value = item.id
   error.value = ''
   try {
-    const media =
-      item.type === 3
-        ? item
-        : await resolveWallpaperPreview(
-            { ...item, src: item.localPath || item.src, thumb: item.localThumb || item.thumb },
-            false,
-            undefined,
-            namespace.value,
-          )
-    await preloadPickerWallpaper({ ...item, ...media })
-    commit(applyDesktopWallpaper(local.value, item))
+    const resolved = item.type === 3 ? { item, media: item } : await resolveWallpaperItem(item, namespace.value)
+    await preloadPickerWallpaper({ ...resolved.item, ...resolved.media })
+    if (item.source === 'douyin' && !(await hasPersistedRemoteMedia(resolved.item.src, namespace.value)))
+      throw Error('壁纸未能保存到本机，请检查浏览器存储空间后重试')
+    commit(applyDesktopWallpaper(local.value, resolved.item))
     preview.value = -1
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : '壁纸加载失败'
@@ -418,7 +439,7 @@ function restoreOnline() {
 }
 /** 原版本机删除使用 warning 消息框；确认前不发请求、不修改文件。 */
 function remove(item: WallpaperItem, official = false) {
-  if (official && !officialAdmin.value) return
+  if (official && (!officialAdmin.value || item.source === 'douyin')) return
   pendingDelete.value = { item, official }
 }
 /** 删除当前本机壁纸时改选剩余项，最后一张删除后恢复在线选择。 */
@@ -665,8 +686,27 @@ onBeforeUnmount(() => {
                 <section v-else :class="galleryMode ? 'picsum-gallery' : 'wallpaper-category'" aria-label="壁纸图库">
                   <div v-if="error" class="picsum-gallery-error" role="alert"
                     ><span>{{ error }}</span
-                    ><button type="button" @click="load(page)">重试</button></div
+                    ><button type="button" @click="load()">重试</button></div
                   >
+                  <!-- 抖音来源与现有官方图库共用卡片、预览和应用，不开放维护按钮。 -->
+                  <div v-if="category === 'video'" class="wallpaper-official-sources" aria-label="官方壁纸来源">
+                    <button type="button" :aria-pressed="officialSource === 'xtab'" @click="chooseOfficialSource('xtab')">xTab 壁纸</button>
+                    <button type="button" :aria-pressed="officialSource === 'douyin'" @click="chooseOfficialSource('douyin')"
+                      >抖音壁纸</button
+                    >
+                  </div>
+                  <div v-if="category === 'video' && officialSource === 'douyin'" class="wallpaper-douyin-filters">
+                    <select v-model="douyinTag" aria-label="抖音壁纸分类" @change="resetOfficialList">
+                      <option value="0">全部分类</option>
+                      <option v-for="tag in douyinTags" :key="tag.id" :value="tag.id">{{ tag.name }}</option>
+                    </select>
+                    <select v-model="douyinType" aria-label="抖音壁纸类型" @change="resetOfficialList">
+                      <option value="all">全部类型</option
+                      ><option value="static">静态壁纸</option
+                      ><option value="dynamic">动态壁纸</option>
+                    </select>
+                    <a href="https://www.douyin.com/wallpaper/" target="_blank" rel="noopener noreferrer">来源：抖音壁纸</a>
+                  </div>
                   <p
                     v-if="category === 'video'"
                     class="f13 d-elip mb5 d-pointer sort-ul"
@@ -684,7 +724,7 @@ onBeforeUnmount(() => {
                       >最热</span
                     >
                     <span
-                      v-if="officialAdmin"
+                      v-if="officialAdmin && officialSource === 'xtab'"
                       style="float: right; cursor: pointer; color: var(--primary-color)"
                       @click="chooseOfficialUpload"
                       >上传壁纸</span
@@ -746,7 +786,12 @@ onBeforeUnmount(() => {
                     :aria-busy="loading"
                     @scroll="scroll"
                   >
-                    <div :class="galleryMode ? 'wallpaper-gallery-contents' : 'd-paper-ul'">
+                    <div
+                      :class="[
+                        galleryMode ? 'wallpaper-gallery-contents' : 'd-paper-ul',
+                        { 'wallpaper-douyin-grid': category === 'video' && officialSource === 'douyin' },
+                      ]"
+                    >
                       <div v-if="category === 'bing' && bingToday" class="paper-bing d-sub" data-xtab-bing>
                         <div
                           class="d-figure cursor-pointer paper-figure"
@@ -856,7 +901,7 @@ onBeforeUnmount(() => {
                           ></div>
                         </div>
                         <span
-                          v-if="category === 'video' && officialAdmin"
+                          v-if="category === 'video' && officialAdmin && item.source !== 'douyin'"
                           style="
                             position: absolute;
                             top: 4px;
@@ -874,7 +919,7 @@ onBeforeUnmount(() => {
                           >删除</span
                         >
                         <span
-                          v-if="category === 'video'"
+                          v-if="category === 'video' && item.source !== 'douyin'"
                           style="
                             position: absolute;
                             left: 4px;
@@ -889,6 +934,12 @@ onBeforeUnmount(() => {
                           "
                           >{{ String(item.createTime || '').slice(0, 10) }}</span
                         >
+                        <div v-if="item.source === 'douyin'" class="wallpaper-douyin-credit">
+                          <span>{{ item.type === 2 ? '动态' : '静态' }}</span>
+                          <a v-if="item.sourceUrl" :href="item.sourceUrl" target="_blank" rel="noopener noreferrer" :title="item.name">{{
+                            item.author || '查看原作品'
+                          }}</a>
+                        </div>
                         <span v-if="item.label" class="picsum-gallery-source">{{ item.label }}</span><span
                           v-if="galleryMode"
                           class="picsum-gallery-author"
