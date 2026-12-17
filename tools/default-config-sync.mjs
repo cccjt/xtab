@@ -38,10 +38,17 @@ function assertDesktop(value) {
     !record(value.baseConfig) ||
     !record(value.storage) ||
     !Array.isArray(value.navConfig) ||
-    !value.navConfig.length ||
-    !Array.isArray(value.notes)
+    !value.navConfig.length
   )
     throw Error('默认桌面结构无效：需要完整 v2 desktop')
+  // 默认文件只能记录稳定资源身份，短期凭证由 config 响应单独签发。
+  for (const key of ['src', 'thumb']) {
+    const valueUrl = value.baseConfig.wallpaper?.[key]
+    if (typeof valueUrl === 'string' && /^https:\/\/api\.ycwlsoft\.com\/xtab\/wallpapers\/official\//.test(valueUrl)) {
+      const url = new URL(valueUrl)
+      if (['e', 'f', 's'].some((parameter) => url.searchParams.has(parameter))) throw Error('默认壁纸不能保存临时签名')
+    }
+  }
   const components = value.componentConfig
   if (
     !record(components) ||
@@ -104,7 +111,8 @@ function assertDesktop(value) {
     typeof components.notes.sourceMode !== 'boolean'
   )
     throw Error('默认组件配置不完整或包含用户实例数据')
-  const allowed = new Set(['schemaVersion', 'baseConfig', 'componentConfig', 'navConfig', 'storage', 'notes'])
+  if (['notesEnableV2', 'isNotesInited', 'showAddIconFlag'].some((key) => key in value.storage)) throw Error('默认配置不能包含废弃桌面标记')
+  const allowed = new Set(['schemaVersion', 'baseConfig', 'componentConfig', 'navConfig', 'storage'])
   if (Object.keys(value).some((key) => !allowed.has(key))) throw Error('默认桌面不能包含接口包装或动态身份字段')
   return value
 }
@@ -145,11 +153,29 @@ export async function checkDefaultDesktop({ source = sourceFile, target = target
 }
 
 /** 临时签名已过期时，即使两份 JSON 相同也不能视为可发布。 */
-function assertWallpaperFresh(desktop) {
+function assertWallpaperFresh(desktop, access) {
   for (const field of ['src', 'thumb']) {
     const value = desktop.baseConfig.wallpaper?.[field]
     if (typeof value !== 'string' || !/^https?:\/\//.test(value)) continue
-    const expires = new URL(value).searchParams.get('e')
+    let url = new URL(value)
+    if (/^https:\/\/api\.ycwlsoft\.com\/xtab\/wallpapers\/official\//.test(value)) {
+      try {
+        const signed = new URL(access?.[field])
+        const identity = new URL(signed.href)
+        for (const key of ['e', 'f', 's']) identity.searchParams.delete(key)
+        if (
+          identity.href !== url.href ||
+          !/^[0-9a-f]{32}$/.test(signed.searchParams.get('f') || '') ||
+          !/^[A-Za-z0-9_-]{43}$/.test(signed.searchParams.get('s') || '') ||
+          !signed.searchParams.has('e')
+        )
+          throw Error()
+        url = signed
+      } catch {
+        throw Error(`默认壁纸 ${field} 缺少同资源有效签名`)
+      }
+    }
+    const expires = url.searchParams.get('e')
     if (expires !== null && (!/^\d+$/.test(expires) || Number(expires) * 1000 <= Date.now()))
       throw Error(`默认壁纸 ${field} 签名已过期或无效；不能将临时失效地址作为发布默认值`)
   }
@@ -170,7 +196,7 @@ export async function checkCloudDesktop({ source = sourceFile, target = targetFi
   if (envelope?.code !== 200) throw Error('config 业务响应失败，发布检查未通过')
   const cloud = assertDesktop(envelope.data?.desktop)
   const hash = assertEqual(bundled, cloud, '云端 config.desktop 与内置副本')
-  assertWallpaperFresh(cloud)
+  assertWallpaperFresh(cloud, envelope.data?.wallpaperAccess)
   return hash
 }
 

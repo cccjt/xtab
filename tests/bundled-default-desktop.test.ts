@@ -2,6 +2,11 @@ import { expect, it, vi } from 'vitest'
 import { isDeepStrictEqual } from 'node:util'
 import bundled from '../src/default-desktop.json'
 
+it('公共默认配置不包含正文占位和废弃标记，仍保留当前桌面分组', () => {
+  expect(bundled).not.toHaveProperty('notes')
+  expect(bundled.storage).toEqual({ menuActiveId: '1' })
+})
+
 it('天气默认偏好只放组件配置，不携带实时天气或旧 storage.weather', () => {
   const desktop: any = bundled
   expect(desktop.storage).not.toHaveProperty('weather')

@@ -72,11 +72,9 @@ export function withoutNotes(snapshot: Desktop): Desktop {
 export function notesChanged(before: Desktop, after: Desktop): boolean {
   return stable(noteRows(before)) !== stable(noteRows(after))
 }
-/** 本地保存忽略初始化标记，但保留天气状态，避免选城后重新打开丢失。 */
+/** 本地编辑判断保留有效桌面状态；废弃标记已由快照校验统一清理。 */
 function localContent(snapshot: Desktop): Desktop {
-  const value = withoutNotes(snapshot)
-  for (const key of ['notesEnableV2', 'isNotesInited', 'showAddIconFlag']) delete value.storage[key]
-  return value
+  return withoutNotes(snapshot)
 }
 /** 天气数据（包括手动选城）不属于配置编辑，不触发云冲突或骨架上传。 */
 function layoutContent(snapshot: Desktop): Desktop {

@@ -14,6 +14,7 @@ const config = () => ({ version: '1', desktop: desktop() })
 /** 默认桌面在服务端快照基础上为缺失的分组补入官方开源内置组件与迁移标记。 */
 const defaultWithWidgets = (source: any) => {
   const value = JSON.parse(JSON.stringify(source))
+  value.notes = []
   value.baseConfig.officialWidgets = OFFICIAL_WIDGETS_VERSION
   value.navConfig.forEach((group: any, index: number) => {
     if (!Array.isArray(group.children) || group.children.length > 198) return

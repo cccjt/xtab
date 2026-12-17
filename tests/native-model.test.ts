@@ -375,3 +375,17 @@ describe('旧跨页固定位置迁移清理', () => {
     expect(validateDesktop(next)).toEqual(next)
   })
 })
+it('默认配置缺省正文时初始化独立空正文，清理旧标记但保留已有正文', () => {
+  const desktop: any = createDesktop()
+  delete desktop.notes
+  desktop.storage.notesEnableV2 = true
+  desktop.storage.showAddIconFlag = true
+  desktop.storage.isNotesInited = true
+  const next = validateDesktop(desktop)
+  expect(next.notes).toEqual([])
+  for (const key of ['notesEnableV2', 'showAddIconFlag', 'isNotesInited']) expect(next.storage).not.toHaveProperty(key)
+  desktop.notes = [{ id: 'keep', title: '保留', content: '已有正文' }]
+  expect(validateDesktop(desktop).notes).toEqual(desktop.notes)
+  desktop.notes = null
+  expect(() => validateDesktop(desktop)).toThrow()
+})

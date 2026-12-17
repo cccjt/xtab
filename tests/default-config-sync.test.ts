@@ -8,6 +8,15 @@ import { syncDefaultDesktop, checkDefaultDesktop, checkCloudDesktop } from '../t
 
 const directories: string[] = []
 
+it('默认源拒绝临时壁纸签名，凭证只随 config 运行资料下发', async () => {
+  const options = await files()
+  const value = desktop()
+  value.baseConfig.wallpaper.src =
+    'https://api.ycwlsoft.com/xtab/wallpapers/official/media/' + 'a'.repeat(32) + '?e=9999999999&f=fp&s=signature'
+  await writeFile(options.source, JSON.stringify(value))
+  await expect(syncDefaultDesktop(options)).rejects.toThrow('签名')
+})
+
 it('构建使用真实桌面校验；发布通过线上检查后不再次生成另一份数据', async () => {
   const { scripts } = JSON.parse(await readFile('package.json', 'utf8'))
   expect(scripts['defaults:validate']).toContain('tests/bundled-default-desktop.test.ts')
@@ -47,6 +56,7 @@ function desktop() {
     instances: {},
   }
   for (const key of ['time', 'search', 'searchEngine', 'useSearch', 'hotSearch']) delete value.baseConfig[key]
+  delete value.notes
   return value
 }
 
@@ -75,6 +85,10 @@ it('默认源拒绝新闻数据、缺失偏好和用户实例，失败时保留�
   await syncDefaultDesktop(options)
   const before = await readFile(options.target, 'utf8')
   for (const mutate of [
+    (value: any) => (value.notes = []),
+    (value: any) => (value.storage.notesEnableV2 = true),
+    (value: any) => (value.storage.showAddIconFlag = true),
+    (value: any) => (value.storage.isNotesInited = true),
     (value: any) => (value.componentConfig.hotSearch.items = [{ title: '新闻数据' }]),
     (value: any) => delete value.componentConfig.hotSearch.cacheTtlMs,
     (value: any) => delete value.componentConfig.calendar.weekBegin1,
@@ -162,15 +176,25 @@ it.each([
   await expect(checkCloudDesktop({ ...options, fetcher: async () => new Response(JSON.stringify(body), { status }) })).rejects.toThrow()
 })
 
-it('相同的过期壁纸地址仍不能通过发布检查', async () => {
+it('稳定默认身份必须随 config 附带同资源有效签名才允许发布', async () => {
   const options = await files(),
     value = desktop()
-  value.baseConfig.wallpaper.src = 'https://api.ycwlsoft.com/xtab/wallpapers/official/media/test?e=1&s=test'
+  const base = 'https://api.ycwlsoft.com/xtab/wallpapers/official/'
+  value.baseConfig.wallpaper.src = base + 'media/' + 'a'.repeat(32)
+  value.baseConfig.wallpaper.thumb = base + 'cover/' + 'a'.repeat(32)
   await writeFile(options.source, JSON.stringify(value))
   await syncDefaultDesktop(options)
-  await expect(
-    checkCloudDesktop({ ...options, fetcher: async () => new Response(JSON.stringify({ code: 200, data: { desktop: value } })) }),
-  ).rejects.toThrow('过期')
+  const check = (wallpaperAccess?: unknown) =>
+    checkCloudDesktop({
+      ...options,
+      fetcher: async () => new Response(JSON.stringify({ code: 200, data: { desktop: value, wallpaperAccess } })),
+    })
+  await expect(check()).rejects.toThrow('签名')
+  const suffix = '?e=' + (Math.floor(Date.now() / 1000) + 1200) + '&f=' + 'a'.repeat(32) + '&s=' + 'b'.repeat(43)
+  const valid = { src: value.baseConfig.wallpaper.src + suffix, thumb: value.baseConfig.wallpaper.thumb + suffix }
+  await expect(check(valid)).resolves.toMatch(/^[a-f0-9]{64}$/)
+  await expect(check({ ...valid, src: valid.src.replace(/e=\d+/, 'e=1') })).rejects.toThrow('签名')
+  await expect(check({ ...valid, src: valid.src.replace('media/' + 'a'.repeat(32), 'media/' + 'b'.repeat(32)) })).rejects.toThrow('签名')
 })
 
 it('云端有差异或网络失败时不修改内置副本', async () => {

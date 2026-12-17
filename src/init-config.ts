@@ -2,6 +2,7 @@ import { api, avatarOf, type Profile } from './auth'
 import { readStore, writeStore, removeStore } from './storage'
 import { setDefaultDesktop, validateDesktop, type Desktop } from './native-model'
 import { normalizeInitComponents, type ComponentManifestEntry } from './media-manifest'
+import { normalizeWallpaperAccess, type WallpaperAccess } from './wallpaper-access'
 
 export type ConfigAuth = { status: 'guest' | 'expired' } | { status: 'authenticated'; profile: Profile }
 
@@ -11,6 +12,7 @@ export interface RuntimeConfig {
   desktop?: Desktop
   mediaVersion?: string
   wallpaperVersion?: string
+  wallpaperAccess?: WallpaperAccess
   components?: ComponentManifestEntry[]
   /** 仅本次响应使用，不进入公共配置缓存。 */
   auth?: ConfigAuth
@@ -50,6 +52,8 @@ export function normalizeRuntimeConfig(value: unknown): RuntimeConfig {
     version: text(row.version, 100),
   }
   const components = normalizeInitComponents(row.components)
+  const wallpaperAccess = normalizeWallpaperAccess(row.wallpaperAccess)
+  if (wallpaperAccess) config.wallpaperAccess = wallpaperAccess
   if (components) config.components = components
   const auth = normalizeConfigAuth(row.auth)
   if (auth) config.auth = auth
