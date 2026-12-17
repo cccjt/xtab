@@ -1,7 +1,7 @@
 import { h, getCurrentInstance, ref, onMounted as mounted, onUnmounted as unmounted, inject, watch, nextTick } from 'vue'
 import { useAiBridgeStore } from '../ai-ui'
 import { aiClientsText } from '../ai-protocol'
-import { aiPromptTarget } from '../../native/ai-prompt.js'
+import { aiPromptTarget, copyAiPromptText } from '../../native/ai-prompt.js'
 import {
   Bot,
   Activity,
@@ -9,6 +9,8 @@ import {
   Globe,
   MessageSquare,
   CircleHelp,
+  Copy,
+  Check,
   RefreshCw,
   Unplug,
   X,
@@ -32,6 +34,7 @@ export default {
       aiState = ref(null),
       busy = ref(false),
       error = ref(''),
+      copied = ref(false),
       helpOpen = ref(false),
       helpDialog = ref(null)
     let requestSeq = 0
@@ -109,8 +112,10 @@ export default {
       h('a', { href: installUrl, target: '_blank', rel: 'noopener noreferrer' }, installUrl),
       promptSuffix(),
     ]
-    // 帮助弹窗底部示例指令，用于演示如何向 AI 描述组件需求。
+    /** 帮助弹窗底部示例指令，用于演示如何向 AI 描述组件需求。 */
     const examplePrompt = '帮我开发一个B站去广告平铺优化版组件，并帮我自动添加到主页。只有通过这个组件入口打开才生效'
+    /** 复制到剪贴板使用的纯文本默认提示词，与页面展示内容一致。 */
+    const installPrompt = () => '请阅读 ' + installUrl + promptSuffix()
     function applyAiState(data) {
       if (data?.settings) aiSettings.value = data.settings
       if (data?.state) aiState.value = data.state
@@ -157,6 +162,23 @@ export default {
     const toggleIndicator = () => callAi('aiBridge.update', { patch: { showIndicator: !aiSettings.value?.showIndicator } })
     const allowPairing = () => callAi('aiBridge.allowPairing')
     const unpair = () => callAi('aiBridge.unpair')
+    /** 每次复制先读取当前插件身份，读取失败时不复制无目标提示词。 */
+    async function copyPrompt() {
+      copied.value = false
+      try {
+        const data = await service('aiBridge.get')
+        aiPromptTarget(data)
+        applyAiState(data)
+        await copyAiPromptText(installPrompt())
+        error.value = ''
+        copied.value = true
+        setTimeout(() => {
+          copied.value = false
+        }, 1800)
+      } catch (reason) {
+        error.value = reason?.message || '复制失败，请刷新后重试'
+      }
+    }
     /** 打开帮助弹窗并把焦点移入对话框，仅展示默认提示词与示例，不提供复制。 */
     const openHelp = () => {
       helpOpen.value = true
@@ -224,7 +246,7 @@ export default {
                 h('p', { class: 'xtab-ai-help-label' }, '默认提示词'),
                 h('p', { class: 'xtab-ai-help-text' }, promptContent()),
                 h('p', { class: 'xtab-ai-help-label' }, '示例'),
-                h('p', { class: 'xtab-ai-help-text' }, examplePrompt),
+                h('p', { class: 'xtab-ai-help-text xtab-ai-help-example' }, examplePrompt),
               ]),
             ],
           ),
@@ -324,7 +346,20 @@ export default {
                   [h(CircleHelp, { size: 15, 'aria-hidden': 'true' }), '帮助'],
                 ),
               ]),
-              h('p', { class: 'xtab-ai-prompt-body' }, promptContent()),
+              h('div', { class: 'xtab-ai-prompt-body' }, [
+                ...promptContent(),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: 'xtab-ai-prompt-copy',
+                    'aria-label': copied.value ? '已复制' : '复制 AI 安装提示词',
+                    title: copied.value ? '已复制' : '复制指令',
+                    onClick: copyPrompt,
+                  },
+                  [h(copied.value ? Check : Copy, { size: 14, 'aria-hidden': 'true' })],
+                ),
+              ]),
             ]),
             error.value ? h('p', { class: 'xtab-ai-error', role: 'alert' }, error.value) : null,
           ]),

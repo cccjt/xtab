@@ -125,6 +125,7 @@ describe('独立设置页迁移契约', () => {
     expect(ai).not.toContain('桥接端口')
     expect(ai).not.toContain('本机端口')
     expect(ai).toContain('AI 接入帮助')
+    expect(ai).toContain('复制 AI 安装提示词')
     expect(ai).not.toContain('id="xtab-account-host"')
     expect(ai).not.toContain('管理备份')
     expect(ai).not.toContain('/media/setting/icon_ai.svg')
