@@ -1026,7 +1026,7 @@ describe('后台协调器', () => {
     expect(JSON.stringify(fixtures.api.mock.calls[1][2])).not.toContain('opfs:')
     expect(result.document.snapshot.baseConfig.wallpaper).toEqual(desktop.baseConfig.wallpaper)
   })
-  it('本地无配置时先给骨架桌面，配置到达后替换并缓存', async () => {
+  it('本地无配置时先给完整内置桌面，配置到达后替换并缓存', async () => {
     fixtures.store.delete('initConfig')
     const config = initConfig()
     config.desktop.navConfig.push({ id: 'remote', name: '服务端分组', children: [] })
@@ -1039,7 +1039,7 @@ describe('后台协调器', () => {
     const { dispatch } = await import('../src/coordinator')
     const { readInitConfig } = await import('../src/init-config')
     const first = await dispatch({ type: 'load', startup: true })
-    expect(first.document.snapshot.navConfig.map((group) => group.name)).toEqual(['主页'])
+    expect(first.document.snapshot.navConfig.map((group) => group.name)).toEqual(['主页', '编程', '设计', '产品', 'AI'])
     expect(first.init?.ready).toBe(false)
     expect(fixtures.api).toHaveBeenCalledWith('/xtab/config')
     release(config)
@@ -1051,30 +1051,30 @@ describe('后台协调器', () => {
     expect(fixtures.api).toHaveBeenCalledTimes(1)
     expect((await readInitConfig())?.version).toBe('test')
   })
-  it('配置接口失败保留骨架桌面，手动重试成功后替换', async () => {
+  it('配置接口失败保留完整内置桌面，手动重试成功后替换', async () => {
     fixtures.store.delete('initConfig')
     const config = initConfig()
     config.desktop.navConfig.push({ id: 'remote', name: '服务端分组', children: [] })
     fixtures.api.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue(config)
     const { dispatch } = await import('../src/coordinator')
     const first = await dispatch({ type: 'load', startup: true })
-    expect(first.document.snapshot.navConfig.map((group) => group.name)).toEqual(['主页'])
+    expect(first.document.snapshot.navConfig.map((group) => group.name)).toEqual(['主页', '编程', '设计', '产品', 'AI'])
     await vi.waitFor(() => expect(fixtures.api).toHaveBeenCalledTimes(1))
     const failed = await dispatch({ type: 'load' })
     expect(failed.init?.error).toContain('fetch')
-    expect(failed.document.snapshot.navConfig.map((group) => group.name)).toEqual(['主页'])
+    expect(failed.document.snapshot.navConfig.map((group) => group.name)).toEqual(['主页', '编程', '设计', '产品', 'AI'])
     await dispatch({ type: 'init' })
     await vi.waitFor(() => expect(fixtures.store.get('initConfig')).toBeTruthy())
     expect((await dispatch({ type: 'load' })).document.snapshot.navConfig.map((group) => group.name)).toContain('服务端分组')
   })
-  it('管理员云端为空时不自动上传骨架桌面，编辑后才上传', async () => {
+  it('管理员云端为空时不自动上传未编辑的内置桌面，编辑后才上传', async () => {
     fixtures.store.set('session', { token: 'test-only', profile: { userId: 'super-admin', nickname: '超级管理员', role: 'admin' } })
     fixtures.api.mockResolvedValueOnce({ revision: 0, schemaVersion: 2, snapshot: null })
     const { dispatch } = await import('../src/coordinator')
     const first = await dispatch({ type: 'sync' })
-    // 只读取云端版本，不把未编辑的骨架桌面当作默认配置上传。
+    // 只读取云端版本，不把未编辑的内置桌面当作用户配置上传。
     expect(fixtures.api).toHaveBeenCalledTimes(1)
-    expect(first.document.snapshot.navConfig.map((group) => group.name)).toEqual(['主页'])
+    expect(first.document.snapshot.navConfig.map((group) => group.name)).toEqual(['主页', '编程', '设计', '产品', 'AI'])
     expect(first.document.baseRevision).toBe(0)
 
     const edited = createDesktop()

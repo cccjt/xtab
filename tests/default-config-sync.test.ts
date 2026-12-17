@@ -1,0 +1,143 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import bootstrap from '../src/bootstrap-defaults.json'
+// @ts-expect-error 构建工具使用 JavaScript，未提供类型声明。
+import { syncDefaultDesktop, checkDefaultDesktop, checkCloudDesktop } from '../tools/default-config-sync.mjs'
+
+const directories: string[] = []
+
+it('构建使用真实桌面校验；发布通过线上检查后不再次生成另一份数据', async () => {
+  const { scripts } = JSON.parse(await readFile('package.json', 'utf8'))
+  expect(scripts['defaults:validate']).toContain('tests/bundled-default-desktop.test.ts')
+  expect(scripts.build.split(' && ')).toEqual(['pnpm defaults:sync', 'pnpm defaults:validate', 'pnpm build:prepared'])
+  expect(scripts.release.split(' && ')).toEqual([
+    'pnpm defaults:sync',
+    'pnpm defaults:validate',
+    'pnpm defaults:check-cloud',
+    'pnpm build:prepared',
+  ])
+  expect(scripts['build:prepared']).not.toContain('defaults:sync')
+})
+
+afterEach(async () => {
+  vi.unstubAllGlobals()
+  await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })))
+})
+
+/** 最小完整协议夹具，避免测试依赖线上与相邻后端仓库。 */
+function desktop() {
+  const value: any = structuredClone(bootstrap)
+  value.componentConfig = {
+    clock: value.baseConfig.time,
+    search: { ...value.baseConfig.search, searchEngine: value.baseConfig.searchEngine, useSearch: value.baseConfig.useSearch },
+    hotSearch: value.baseConfig.hotSearch,
+  }
+  for (const key of ['time', 'search', 'searchEngine', 'useSearch', 'hotSearch']) delete value.baseConfig[key]
+  return value
+}
+
+/** 临时文件只落在系统临时目录，每项测试后清理。 */
+async function files() {
+  const directory = await mkdtemp(path.join(tmpdir(), 'xtab-defaults-'))
+  directories.push(directory)
+  const source = path.join(directory, 'server.json'),
+    target = path.join(directory, 'bundled.json')
+  await writeFile(source, JSON.stringify(desktop()))
+  return { source, target }
+}
+
+it('从后端生成完整副本，校验不受对象键顺序影响', async () => {
+  const options = await files()
+  await syncDefaultDesktop(options)
+  expect(JSON.parse(await readFile(options.target, 'utf8'))).toEqual(desktop())
+  await writeFile(options.target, JSON.stringify(Object.fromEntries(Object.entries(desktop()).reverse())))
+  await expect(checkDefaultDesktop(options)).resolves.toMatch(/^[a-f0-9]{64}$/)
+})
+
+it('字段、数组顺序漂移及缺失文件不能通过检查', async () => {
+  const options = await files()
+  await expect(checkDefaultDesktop(options)).rejects.toThrow()
+  await syncDefaultDesktop(options)
+  const changed = desktop()
+  changed.componentConfig.search.searchEngine.reverse()
+  await writeFile(options.target, JSON.stringify(changed))
+  await expect(checkDefaultDesktop(options)).rejects.toThrow('不一致')
+})
+
+it('拒绝旧热榜字段和损坏 JSON，不能覆盖已有副本', async () => {
+  const options = await files()
+  await syncDefaultDesktop(options)
+  const before = await readFile(options.target, 'utf8'),
+    changed = desktop()
+  changed.componentConfig.topSearch = changed.componentConfig.hotSearch
+  delete changed.componentConfig.hotSearch
+  await writeFile(options.source, JSON.stringify(changed))
+  await expect(syncDefaultDesktop(options)).rejects.toThrow('hotSearch')
+  await writeFile(options.source, '{')
+  await expect(syncDefaultDesktop(options)).rejects.toThrow()
+  expect(await readFile(options.target, 'utf8')).toBe(before)
+})
+
+it('只比较 config.desktop，不把登录状态和动态清单写入内置数据', async () => {
+  const options = await files()
+  await syncDefaultDesktop(options)
+  const fetcher = vi.fn().mockResolvedValue(
+    new Response(
+      JSON.stringify({
+        code: 200,
+        data: {
+          desktop: desktop(),
+          auth: { status: 'guest' },
+          clientVersion: '9.9.9',
+          components: [],
+        },
+      }),
+    ),
+  )
+  await expect(checkCloudDesktop({ ...options, fetcher, version: '1.2.3' })).resolves.toMatch(/^[a-f0-9]{64}$/)
+  expect(fetcher.mock.calls[0][1]).toMatchObject({ redirect: 'error', headers: { 'X-XTab-Version': '1.2.3' } })
+  expect(fetcher.mock.calls[0][1].headers).not.toHaveProperty('Authorization')
+})
+
+it.each([
+  [500, { code: 200, data: { desktop: desktop() } }],
+  [200, { code: 503, data: { desktop: desktop() } }],
+  [200, { code: 200, data: {} }],
+])('HTTP %s 或业务/数据错误必须阻止发布', async (status, body) => {
+  const options = await files()
+  await syncDefaultDesktop(options)
+  await expect(checkCloudDesktop({ ...options, fetcher: async () => new Response(JSON.stringify(body), { status }) })).rejects.toThrow()
+})
+
+it('相同的过期壁纸地址仍不能通过发布检查', async () => {
+  const options = await files(),
+    value = desktop()
+  value.baseConfig.wallpaper.src = 'https://api.ycwlsoft.com/xtab/wallpapers/official/media/test?e=1&s=test'
+  await writeFile(options.source, JSON.stringify(value))
+  await syncDefaultDesktop(options)
+  await expect(
+    checkCloudDesktop({ ...options, fetcher: async () => new Response(JSON.stringify({ code: 200, data: { desktop: value } })) }),
+  ).rejects.toThrow('过期')
+})
+
+it('云端有差异或网络失败时不修改内置副本', async () => {
+  const options = await files()
+  await syncDefaultDesktop(options)
+  const before = await readFile(options.target, 'utf8'),
+    value = desktop()
+  value.navConfig[0].name = '不同的默认分组'
+  await expect(
+    checkCloudDesktop({ ...options, fetcher: async () => new Response(JSON.stringify({ code: 200, data: { desktop: value } })) }),
+  ).rejects.toThrow('不一致')
+  await expect(
+    checkCloudDesktop({
+      ...options,
+      fetcher: async () => {
+        throw Error('网络失败')
+      },
+    }),
+  ).rejects.toThrow('网络失败')
+  expect(await readFile(options.target, 'utf8')).toBe(before)
+})

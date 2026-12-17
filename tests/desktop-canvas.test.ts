@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { createDesktop, type Json } from '../src/native-model'
+// 单元夹具使用固定骨架，避免完整默认分组干扰编辑场景。
+import { createBootstrapDesktop as createDesktop, type Json } from '../src/native-model'
 import { findEntry } from '../src/desktop/model'
 import { resizeDesktopEntry } from '../src/desktop/resize-model'
 import { applyDrag } from '../src/desktop/drag-model'

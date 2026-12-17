@@ -31,9 +31,9 @@ export function searchComponentConfig(desktop: Desktop): ConfigObject {
   }
 }
 
-/** 话题热榜配置：优先 componentConfig.topSearch，兼容旧 baseConfig.topSearch。 */
-export function topSearchComponentConfig(desktop: Desktop): Json[] {
-  const top = componentConfigOf(desktop).topSearch
-  if (Array.isArray(top)) return top
-  return Array.isArray(desktop.baseConfig?.topSearch) ? desktop.baseConfig.topSearch : []
+/** 话题热榜统一使用 hotSearch，本机启动骨架仍可放在 baseConfig。 */
+export function hotSearchComponentConfig(desktop: Desktop): Json[] {
+  const component = componentConfigOf(desktop)
+  if (Array.isArray(component.hotSearch)) return component.hotSearch
+  return Array.isArray(desktop.baseConfig?.hotSearch) ? desktop.baseConfig.hotSearch : []
 }
