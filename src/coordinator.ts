@@ -12,7 +12,14 @@ import {
 } from './init-config'
 import { readStore, writeStore, removeStore, withStoreLock } from './storage'
 import { withoutLocalDraftPreviews, retainLocalDraftPreviews, hasLocalDraftPreviews } from './local-draft-desktop'
-import { claimRequestWindow, claimStartupRequest, finishRequestWindow, ownsStartupRequest, finishStartupRequest } from './request-window'
+import {
+  claimRequestWindow,
+  claimStartupRequest,
+  finishRequestWindow,
+  ownsStartupRequest,
+  finishStartupRequest,
+  renewStartupRequest,
+} from './request-window'
 import { api, ApiError, sendSms, login, avatarOf, type Session, type Profile } from './auth'
 import { browserSessionEnabled, connectBrowserSession, endBrowserSession } from './browser-session'
 import { decideSync, type LocalDocument, type Remote } from './sync'
@@ -264,7 +271,7 @@ function remoteValid(value: Remote, local?: LocalDocument): Remote {
   if (value.snapshot) value.snapshot = validateDesktop(value.snapshot)
   return value
 }
-/** 统一 config 每次打开后台刷新；仅合并在途请求，不设定时器和成功冷却。 */
+/** 统一 config 每次打开后台刷新；插件失败只做三次有界重试，不轮询或阻塞本地操作。 */
 async function startInit(ctx: ViewState & { session?: Session }, force = false, refresh = false): Promise<void> {
   const defaults = !!ctx.document.seed
   // 其他页面可能刚完成初始化，先恢复持久缓存再决定是否联网。
@@ -274,14 +281,35 @@ async function startInit(ctx: ViewState & { session?: Session }, force = false, 
   if (!owner) return
   initLoading = true
   const token = ctx.session?.token || ''
+  const extension = !!globalThis.chrome?.runtime?.id
+  if (extension) initError = ''
   void (async () => {
     try {
-      const config = await fetchInitConfig(token)
-      await dispatch({ type: 'applyInit', config, configAuthToken: token, configRequestOwner: owner })
+      for (let attempt = 0; attempt <= (extension ? 3 : 0); attempt++) {
+        // 退避及网络等待都在协调器锁外；少量随机延迟避免服务恢复时集中回源。
+        if (attempt) await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** (attempt - 1) + Math.random() * 250))
+        if (extension) {
+          const current = await withStoreLock(async () => {
+            const session = await readStore<Session | null>('session')
+            if ((session?.token || '') !== token) return false
+            return renewStartupRequest(owner)
+          })
+          if (!current) return
+        }
+        try {
+          const config = await fetchInitConfig(token)
+          await dispatch({ type: 'applyInit', config, configAuthToken: token, configRequestOwner: owner })
+          return
+        } catch (error) {
+          if (!extension || attempt === 3) throw error
+        }
+      }
     } catch (error) {
-      initError = error instanceof Error ? error.message : '初始化配置加载失败'
-      await withStoreLock(() => finishStartupRequest(owner, false))
+      // 插件配置刷新属于后台维护；失败不弹提示、不退出登录、不清空已有缓存。
+      if (!extension) initError = error instanceof Error ? error.message : '初始化配置加载失败'
     } finally {
+      // 包括本地存储暂不可用的情况，后台任务都不能产生未处理拒绝。
+      await withStoreLock(() => finishStartupRequest(owner, false)).catch(() => undefined)
       initLoading = false
     }
   })()

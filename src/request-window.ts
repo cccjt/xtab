@@ -22,6 +22,13 @@ export async function claimStartupRequest(): Promise<string | undefined> {
 export async function ownsStartupRequest(owner: string): Promise<boolean> {
   return (await readStore<RequestWindow>(PREFIX + 'config'))?.owner === owner
 }
+/** 重试前在存储锁内续租，避免慢请求跨过原租约后被其他标签重复启动。 */
+export async function renewStartupRequest(owner: string): Promise<boolean> {
+  const previous = await readStore<RequestWindow>(PREFIX + 'config')
+  if (previous?.owner !== owner) return false
+  await writeStore(PREFIX + 'config', { ...previous, pendingUntil: Date.now() + 30000 })
+  return true
+}
 /** 必须在协调器存储锁内完成；旧失败回执不能释放新标签页的请求。 */
 export async function finishStartupRequest(owner: string, success: boolean): Promise<void> {
   if (await ownsStartupRequest(owner)) await finishRequestWindow('config', success, 0)
