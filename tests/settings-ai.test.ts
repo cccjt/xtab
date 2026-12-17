@@ -99,7 +99,14 @@ it('界面不显示端口号，提示词展示安装页链接，帮助弹窗展�
   await help.props.onClick()
   await nextTick()
   const dialog = view.nodes().find((el) => el.props.role === 'dialog')!
-  expect(view.text(dialog)).toContain('默认提示词')
+  expect(
+    view
+      .nodes()
+      .filter((el) => el.props.class === 'xtab-ai-help-label')
+      .map((el) => view.text(el)),
+  ).toEqual(['示例'])
+  expect(view.nodes().filter((el) => el.props.class === 'xtab-ai-help-text')).toHaveLength(1)
+  expect(view.text(dialog)).not.toContain('默认提示词')
   expect(view.text(dialog)).toContain('请阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.html')
   expect(view.text(dialog)).toContain('帮我开发一个B站去广告平铺优化版组件，并帮我自动添加到主页。只有通过这个组件入口打开才生效')
   // 复制图标位于页面提示词框右上角，帮助弹窗内仅展示文字，不单独显示“复制指令”按钮。
