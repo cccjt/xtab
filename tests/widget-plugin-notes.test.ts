@@ -135,7 +135,7 @@ async function notesPlugin(
         return stopPreferences
       },
     },
-    GM_notes: {
+    notesStorage: {
       getItem,
       setItem,
       onChange: (callback: typeof onChange) => {

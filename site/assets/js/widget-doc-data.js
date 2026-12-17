@@ -44,7 +44,7 @@ window.XTAB_WIDGET_DOC = [
           '脚本先渲染 card 视图。在卡片点击事件中调用 GM_openDetail()；宿主不会根据 HTML 自动推断详情入口。整卡可用 button，若内部还有按钮或链接，应拆成独立控件，避免嵌套 button 或事件冒泡重复触发。',
           '宿主提供桌面级遮罩和响应式弹窗尺寸，并把当前视图切为 detail；宿主标题栏默认隐藏（header 默认 false），组件应在详情内自行提供关闭/返回入口。可通过 GM_openDetail 传 header:true 显示宿主标题栏，并按需配置标题、按钮、遮罩、外观、动画与关闭方式。脚本从 GM_info.view 识别当前沙箱视图，按新的容器尺寸布局；无需自行创建 fixed 遮罩或访问父页面。',
           '脚本调用 GM_closeDetail() 后回到 card；用户按 Esc、点击遮罩或（启用 header:true 时）点击宿主关闭按钮也会关闭（受 closeOnBackdrop / closeOnEsc 控制）。内层弹窗优先处理 Esc，宿主负责恢复焦点。两个方法均返回 Promise，失败应显示提示。',
-          '卡片与详情是独立沙箱，各自从 GM_info.view 初始化，不共享内存状态。临时数据用 GM_openDetail(options, data) 传入详情并从 GM_info.detailData 读取；详情用 GM_closeDetail(data) 或 GM_setDetailData(data) 回传，卡片注册 GM_onDetailClose(callback) 接收，不写入存储。配置通过 GM_cloudStorage 保存，备忘录正文通过 GM_notes 保存，其它本地业务数据使用 GM_storage；临时快照不能覆盖当前配置。',
+          '卡片与详情是独立沙箱，各自从 GM_info.view 初始化，不共享内存状态。临时数据用 GM_openDetail(options, data) 传入详情并从 GM_info.detailData 读取；详情用 GM_closeDetail(data) 或 GM_setDetailData(data) 回传，卡片注册 GM_onDetailClose(callback) 接收，不写入存储。配置通过 GM_cloudStorage 保存，本地业务数据使用 GM_storage；临时快照不能覆盖当前配置。',
         ],
       },
       {
@@ -277,7 +277,7 @@ GM_addStyle(await response.text());`,
       },
       {
         type: 'p',
-        text: '当前 SDK 已实现 GM_cloudStorage 配置入口与独立 GM_notes 正文入口。正式 1.x.x 前不承诺旧版宿主兼容，组件与当前 SDK 配套交付；不提供旧存储别名或配置回退。GM_storage 只保存与配置隔离的本地业务数据；GM_cloudStorage 是唯一配置开发接口。',
+        text: '当前 SDK 已实现 GM_cloudStorage 配置入口。正式 1.x.x 前不承诺旧版宿主兼容，组件与当前 SDK 配套交付；不提供旧存储别名或配置回退。GM_storage 只保存与配置隔离的本地业务数据；GM_cloudStorage 是唯一配置开发接口。',
       },
       {
         type: 'table',
@@ -303,25 +303,13 @@ GM_addStyle(await response.text());`,
         text: '先注册 onChange 再读取初值；注册时不回调。配置变化通知只用于重新读取本地配置并更新界面，不是上传回执，remote 也不能用来判断服务端状态。读取到的副本不会自动保存，异步重读不能覆盖较新的用户编辑，回调不能无条件写回形成循环。',
       },
       {
-        type: 'h3',
-        text: 'GM_notes：备忘录独立正文',
-      },
-      {
-        type: 'p',
-        text: 'GM_notes 提供 getItem、setItem、removeItem、keys、onChange，唯一业务键为 notes:v1。getItem 返回 { version: 1, notes: [...] }，无条目时 notes 为空数组；setItem 接受同一结构。条目的 id、title、content 必须为字符串，可携带创建和修改时间。removeItem 清空当前实例正文，keys 返回 ["notes:v1"]，onChange 接收 { key, remote } 并返回取消函数。正文按组件实例隔离，预览使用临时副本，不进入配置或公共默认值。',
-      },
-      {
-        type: 'p',
-        text: '正文读取失败保留原内容与编辑草稿，不能写入空列表；迟到读取不能覆盖未保存的编辑。显示和编辑偏好仍使用 GM_cloudStorage。GM_notes 不承担天气、新闻等网络响应缓存，GM_storage 也不能保存第二份权威配置。',
-      },
-      {
         type: 'list',
         items: [
           '天气定位偏好、新闻订阅/排序/当前榜单/布局、B站布局、电影资源站与窗口偏好、备忘录显示和编辑偏好属于配置，统一归入唯一配置文档。',
           '备忘录条目、标题、正文与时间戳属于业务数据，使用独立数据接口，不混入配置文档或公共默认配置。',
           '新闻条目、榜单目录、天气响应、影片列表等业务数据走独立接口，只使用与配置隔离的本地缓存；禁止使用 GM_cloudStorage 缓存业务数据或完整接口响应。缓存有效期是配置，缓存内容和取数时间是数据。',
           '各组件数据接口可以附带当前组件配置，但配置与数据必须明确分区，配置仍由宿主配置层归入唯一文档。禁止用缓存或迟到响应覆盖本地修改；缺失配置字段不表示清空。响应格式以对应后端契约为准。',
-          '不符合强制规范的组件不得验收或发布；本规范不取消备忘录独立数据接口承担的正文持久化。',
+          '不符合强制规范的组件不得验收或发布。',
         ],
       },
     ],
@@ -855,7 +843,7 @@ GM_onDispose(() => task.stop());`,
           ],
           [
             '只支持无循环引用的普通 JSON 数据 / 请先将 Vue 响应式数据转换为普通 JSON',
-            '把 Vue 的 reactive / ref 代理、函数、undefined、循环引用或 DOM 节点传给了 GM_cloudStorage、GM_notes 或 GM_storage。',
+            '把 Vue 的 reactive / ref 代理、函数、undefined、循环引用或 DOM 节点传给了 GM_cloudStorage 或 GM_storage。',
             '仅存储可序列化 JSON；必要时先通过 JSON.parse(JSON.stringify(value)) 或 toRaw 转为普通对象，不应直接存储响应式代理。',
           ],
           [

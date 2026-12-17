@@ -3,17 +3,17 @@
 // @description 记录备忘、搜索内容、固定到桌面与富文本编辑，内容保存在本地，同步由宿主统一管理。
 // @category 效率
 // @size 2x2
-// @version 1.2.5
+// @version 1.2.6
 // @author 云创未来
 // @require vue3
 // ==/UserScript==
 
-/* global GM_addStyle, GM_notes, GM_cloudStorage, GM_info, GM_loadLibrary, GM_onDispose, GM_onLayoutChange, GM_onViewChange, GM_openAccount, GM_openDetail, GM_readFile, GM_setSurfaces, GM_closeDetail, GM_setDetailFullscreen, GM_openPage, GM_user, Vue, root */
+/* global GM_addStyle, notesStorage, GM_cloudStorage, GM_info, GM_loadLibrary, GM_onDispose, GM_onLayoutChange, GM_onViewChange, GM_openAccount, GM_openDetail, GM_readFile, GM_setSurfaces, GM_closeDetail, GM_setDetailFullscreen, GM_openPage, GM_user, Vue, root */
 
 (() => {
   'use strict';
   const { createApp, ref, computed, watch, nextTick } = Vue;
-  const storage = GM_notes;
+  const storage = notesStorage;
   const storageKey = 'notes:v1';
   let disposed = false;
   let app;

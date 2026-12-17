@@ -130,8 +130,8 @@ function pagePluginRuntime(meta: RuntimeMeta) {
     scope.addEventListener('pagehide', dispose)
   }
 
-  /** 配置、正文与本地业务数据使用隔离通道；配置调用不随登录状态切换。 */
-  function storage(kind: 'local' | 'config' | 'notes') {
+  /** 配置与本地业务数据使用隔离通道；配置调用不随登录状态切换。 */
+  function storage(kind: 'local' | 'config') {
     return {
       getItem: (key: unknown) => request('storage', { kind, action: 'get', key: String(key) }),
       setItem: (key: unknown, value: unknown) => request('storage', { kind, action: 'set', key: String(key), value }),
@@ -204,7 +204,6 @@ function pagePluginRuntime(meta: RuntimeMeta) {
     },
     GM_storage: storage('local'),
     GM_cloudStorage: storage('config'),
-    GM_notes: storage('notes'),
     GM_getLocation: () => request('location'),
     GM_fetch: (url: unknown, options?: unknown) => request('fetch', { url: String(url), options: requestOptions(options) }).then(response),
     GM_openURL: (url: unknown) => request('open', { url: String(url) }).then(() => undefined),
@@ -232,7 +231,6 @@ const GM_NAMES = [
   'GM_addStyle',
   'GM_storage',
   'GM_cloudStorage',
-  'GM_notes',
   'GM_getLocation',
   'GM_fetch',
   'GM_openURL',

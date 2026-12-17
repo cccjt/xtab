@@ -439,7 +439,7 @@ describe('已安装官方组件的源码刷新', () => {
 
     expect(migrateOfficialWidgets(desktop)).toBe(true)
     const config = notes.config
-    expect(config.sourceScript).toContain('@version 1.2.5')
+    expect(config.sourceScript).toContain('@version 1.2.6')
     expect(config.sourceScript).toContain('width: 1100, height: 662')
     expect(config.sourceScript).not.toContain('width: 1000, height: 602')
     expect(config).toMatchObject({
@@ -447,7 +447,7 @@ describe('已安装官方组件的源码刷新', () => {
       scriptStorage: { notes: [{ id: 'a', title: '旧备忘', content: '正文' }] },
       scriptData: { template: 'notes' },
       pluginId: 'local-notes',
-      pluginVersion: '1.2.5',
+      pluginVersion: '1.2.6',
       pluginPackage: true,
     })
     expect(custom.config.sourceScript).toBe(customSource)

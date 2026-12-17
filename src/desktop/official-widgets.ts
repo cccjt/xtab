@@ -283,7 +283,7 @@ function isLegacyNotesSource(source: Json | undefined): source is string {
     !/^\/\/[ \t]*@name[ \t]+备忘录[ \t]*$/m.test(text) ||
     !/^\/\/[ \t]*@author[ \t]+云创未来[ \t]*$/m.test(text) ||
     !text.includes('notes:v1') ||
-    (!text.includes('GM_cloudStorage') && !text.includes('GM_storage') && !text.includes('GM_notes'))
+    (!text.includes('GM_cloudStorage') && !text.includes('GM_storage') && !text.includes('notesStorage'))
   )
     return false
   const version = /^\/\/[ \t]*@version[ \t]+(\S+)/m.exec(text)?.[1] || ''

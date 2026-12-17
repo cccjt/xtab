@@ -49,16 +49,20 @@ it('关闭前监听可取消，非详情视图不能注册', async () => {
   await card.start(`try{GM_onBeforeDetailClose(()=>{});}catch(e){root.error=e.message;}`)
   expect(card.root.error).toMatch(/详情/)
 })
-it('公开 GM_cloudStorage 与独立正文 API，并支持配置变更监听', async () => {
+it('GM_cloudStorage 配置与备忘录专用正文接口隔离，并支持变更监听', async () => {
   const runtime = runner()
   await runtime.start(
-    `root.supported=typeof GM_cloudStorage.getItem==='function'&&typeof GM_notes.getItem==='function';GM_cloudStorage.onChange(event=>{root.changed=event;});void GM_cloudStorage.getItem('preferences');void GM_notes.getItem('notes:v1');`,
+    `root.supported=typeof GM_cloudStorage.getItem==='function'&&typeof notesStorage.getItem==='function'&&typeof GM_notes==='undefined';GM_cloudStorage.onChange(event=>{root.changed=event;});notesStorage.onChange(event=>{root.notesChanged=event;});void GM_cloudStorage.getItem('preferences');void notesStorage.getItem('notes:v1');`,
   )
   expect(runtime.root.supported).toBe(true)
   const requests = runtime.messages.filter((message) => message.type === 'xtab-script:service').map((message) => message.value)
   expect(requests.some((message) => message.service === 'storage' && message.params?.kind === 'config')).toBe(true)
   expect(requests.some((message) => message.service === 'storage' && message.params?.kind === 'notes')).toBe(true)
   await runtime.send({ type: 'xtab-script:storageChange', kind: 'config', event: { key: 'preferences', remote: true } })
+  expect(runtime.root.changed).toEqual({ key: 'preferences', remote: true })
+  expect(runtime.root.notesChanged).toBeUndefined()
+  await runtime.send({ type: 'xtab-script:storageChange', kind: 'notes', event: { key: 'notes:v1', remote: false } })
+  expect(runtime.root.notesChanged).toEqual({ key: 'notes:v1', remote: false })
   expect(runtime.root.changed).toEqual({ key: 'preferences', remote: true })
 })
 
