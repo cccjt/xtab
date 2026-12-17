@@ -3,12 +3,14 @@ import { builtinWidgetKind } from './builtin-widget-kind.js'
 export const SNAPSHOT_PREFIX = 'xtab:card-snapshot:v1:'
 const MAX_ITEM = 256 * 1024, MAX_TOTAL = 2 * 1024 * 1024, TTL = 7 * 86400000
 // 样式与采集规则变化时整体淘汰旧图，避免继续展示旧版错误快照。
-const FORMAT = 2
+const FORMAT = 3
 const rasterUrl = value => typeof value === 'string' && /^data:image\/(?:png|jpeg|webp|gif);base64,[a-zA-Z0-9+/=]+$/.test(value)
 const tags = new Set('div span p b strong em i small br ul ol li section article header footer main h1 h2 h3 h4 a button img svg g path circle ellipse rect line polyline polygon text tspan'.split(' '))
 const svgTags = new Set('svg g path circle ellipse rect line polyline polygon text tspan'.split(' '))
 const styles = new Set(('display position box-sizing width height min-width min-height max-width max-height padding padding-top padding-right padding-bottom padding-left margin margin-top margin-right margin-bottom margin-left border border-width border-style border-color border-radius background-color color opacity font-family font-size font-weight font-style line-height letter-spacing text-align text-decoration white-space word-break overflow overflow-x overflow-y text-overflow flex flex-direction flex-wrap flex-grow flex-shrink flex-basis align-items align-self align-content justify-content gap row-gap column-gap grid-template-columns grid-template-rows grid-column grid-row vertical-align top right bottom left transform transform-origin object-fit object-position box-shadow fill stroke stroke-width').split(' '))
 const attrs = new Set('viewBox d cx cy r rx ry x y x1 x2 y1 y2 width height points fill stroke stroke-width stroke-linecap stroke-linejoin fill-rule clip-rule preserveAspectRatio'.split(' '))
+// 四边不一致时 border 简写为空；单边边框仍沿用下方无 URL 的样式校验。
+for (const side of ['top','right','bottom','left']) styles.add('border-' + side)
 // 保留语义文本及无 URL 的渐变；这些仍受下方标签/值校验约束。
 for (const tag of ['time','label','figure','figcaption','dl','dt','dd','abbr','mark','hr']) tags.add(tag)
 for (const key of ['background-image','background-size','background-position','background-repeat','text-shadow','list-style-type','list-style-position','word-spacing','font-variant','font-variant-numeric','isolation','z-index']) styles.add(key)
