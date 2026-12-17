@@ -3,6 +3,7 @@ import { setActiveGroup } from './model'
 import { removeStore } from '../storage'
 import { clearCardSnapshots } from '../../native/card-snapshot.js'
 import { clearIconPreviews } from './icon-preview'
+import { wallpaperStartup } from './wallpaper-startup'
 
 /** 明确确认后才加载默认值；失败不改现有对象，成功仅重置用户选择的分区。 */
 export async function resetSettingsSnapshot(
@@ -27,15 +28,13 @@ export async function resetSettingsSnapshot(
  * 重置设置只清本机桌面缓存，保留会话、默认配置缓存与已安装组件；
  * 由宿主在清完后刷新页面，启动流程会用缓存的默认桌面重建当前桌面。
  */
-export async function clearDesktopCache(
-  userId?: string,
-  remove: (key: string) => Promise<void> = removeStore,
-): Promise<void> {
+export async function clearDesktopCache(userId?: string, remove: (key: string) => Promise<void> = removeStore): Promise<void> {
   const keys = ['guest']
   if (userId) keys.push(`user:${userId}`, `browserRecovery:${userId}`)
   await Promise.all(keys.map((key) => remove(key)))
   clearCardSnapshots()
   clearIconPreviews()
+  wallpaperStartup()?.clear()
   try {
     localStorage.removeItem('sidebarColor')
   } catch {

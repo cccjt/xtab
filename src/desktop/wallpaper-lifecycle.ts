@@ -24,9 +24,16 @@ export function wallpaperColors(type: number): WallpaperColors {
 }
 
 /** 沿用 wallpaper-media 的解码标准，并支持取消被后续切换取代的探测。 */
-export function preloadDesktopWallpaper(wallpaper: RenderedWallpaper, signal: AbortSignal): Promise<void> {
+export function preloadDesktopWallpaper(
+  wallpaper: RenderedWallpaper,
+  signal: AbortSignal,
+  onDecoded?: (media?: HTMLImageElement | HTMLVideoElement) => void,
+): Promise<void> {
   if (signal.aborted) return Promise.reject(new DOMException('壁纸切换已取消', 'AbortError'))
-  if (wallpaper.type === 3) return Promise.resolve()
+  if (wallpaper.type === 3) {
+    onDecoded?.()
+    return Promise.resolve()
+  }
   return new Promise((resolve, reject) => {
     const video = wallpaper.type === 2
     const media = video ? document.createElement('video') : new Image()
@@ -45,7 +52,15 @@ export function preloadDesktopWallpaper(wallpaper: RenderedWallpaper, signal: Ab
       if (error) reject(error)
       else resolve()
     }
-    const ready = () => finish()
+    // 释放媒体地址之前复用已解码像素生成首屏预览，避免第二次读取或下载。
+    const ready = () => {
+      if (settled) return
+      try {
+        onDecoded?.(media)
+      } finally {
+        finish()
+      }
+    }
     const failed = () => finish(Error(video ? '视频无法播放' : '图片无法加载'))
     const abort = () => finish(new DOMException('壁纸切换已取消', 'AbortError'))
     const timer = setTimeout(failed, 30000)
