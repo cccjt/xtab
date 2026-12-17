@@ -59,7 +59,8 @@ export default {
       return '等待 AI 桥接'
     }
     const statusDetail = () => {
-      if (!enabled()) return '未开启。开启后 AI 才能连接本机 xTab。'
+      // 未开启时仅显示主状态，不再展示额外说明行。
+      if (!enabled()) return ''
       if (aiState.value?.status === 'pairing') return '已发现本机 AI 桥接，请在桌面弹窗中确认。'
       if (aiState.value?.status === 'connected' || aiState.value?.status === 'active')
         return 'AI 已连接' + (connectedFor() ? '，持续 ' + connectedFor() : '')
@@ -196,7 +197,7 @@ export default {
             ]),
             h('div', { class: 'xtab-ai-block xtab-ai-status' }, [
               icon(Activity),
-              blockText('访问状态', [sub(statusText()), sub(statusDetail())]),
+              blockText('访问状态', [sub(statusText()), ...(statusDetail() ? [sub(statusDetail())] : [])]),
               h('div', { class: 'xtab-ai-status-actions' }, [
                 h('span', { class: 'xtab-ai-pill' }, [
                   h('span', { class: 'xtab-ai-dot ' + pillTone(), 'aria-hidden': 'true' }),
