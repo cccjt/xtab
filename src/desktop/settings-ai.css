@@ -21,14 +21,17 @@
   overflow-wrap: anywhere;
   user-select: text;
 }
-.own-desktop .xtab-settings-modal .xtab-ai-prompt-body a {
+/* 提示词与浮层内链接覆盖设置页整行链接样式，保持与文字同段内联排版且不显示右侧箭头。 */
+.own-desktop .xtab-settings-modal .setting-panel .xtab-ai-prompt .xtab-ai-prompt-body a[href],
+.own-desktop .xtab-settings-modal .setting-panel .xtab-ai-prompt .xtab-ai-tip a[href] {
   display: inline;
+  position: static;
   color: var(--primary-color, #1890ff);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-/* 提示词内链接不使用设置页整行链接的右侧箭头。 */
-.own-desktop .xtab-settings-modal .xtab-ai-prompt-body a::before {
+.own-desktop .xtab-settings-modal .setting-panel .xtab-ai-prompt .xtab-ai-prompt-body a[href]::before,
+.own-desktop .xtab-settings-modal .setting-panel .xtab-ai-prompt .xtab-ai-tip a[href]::before {
   content: none;
 }
 /* 提示词框右上角复制图标，复制与页面一致的默认提示词。 */
@@ -91,12 +94,4 @@
   right: 0;
   top: 100%;
   height: 10px;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-tip a {
-  color: var(--primary-color, #1890ff);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-tip a::before {
-  content: none;
 }
