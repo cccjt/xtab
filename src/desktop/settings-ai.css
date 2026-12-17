@@ -102,3 +102,7 @@
   top: 100%;
   height: 10px;
 }
+/* 用户输入的示例指令使用浅蓝色，与白色默认提示词区分。 */
+.own-desktop .xtab-settings-modal .xtab-ai-tip-example {
+  color: #7cc4ff;
+}

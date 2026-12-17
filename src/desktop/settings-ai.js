@@ -280,7 +280,9 @@ export default {
                     tipOpen.value
                       ? h('div', { id: 'xtab-ai-prompt-tip', class: 'xtab-ai-tip', role: 'tooltip' }, [
                           ...promptContent(),
-                          '\n' + examplePrompt,
+                          // 与默认提示词空一行分隔，并用独立颜色区分用户输入内容。
+                          '\n\n',
+                          h('span', { class: 'xtab-ai-tip-example' }, examplePrompt),
                         ])
                       : null,
                   ],

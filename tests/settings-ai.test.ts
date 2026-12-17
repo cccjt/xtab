@@ -103,7 +103,11 @@ it('界面不显示端口号，提示词展示安装页链接，鼠标移入示�
   const tip = view.nodes().find((el) => el.props.role === 'tooltip')!
   // 展开内容不包含顶部标题与“示例”文案，直接展示提示词与示例指令。
   expect(view.text(tip)).toContain('请阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.html')
-  expect(view.text(tip)).toContain('帮我开发一个B站去广告平铺优化版组件，并帮我自动添加到主页。只有通过这个组件入口打开才生效')
+  // 示例指令与默认提示词空一行分隔，并使用独立类名着色。
+  expect(view.text(tip)).toContain('\n\n帮我开发一个B站去广告平铺优化版组件，并帮我自动添加到主页。只有通过这个组件入口打开才生效')
+  expect(view.text(view.nodes().find((el) => el.props.class === 'xtab-ai-tip-example')!)).toBe(
+    '帮我开发一个B站去广告平铺优化版组件，并帮我自动添加到主页。只有通过这个组件入口打开才生效',
+  )
   expect(view.text(tip)).not.toContain('默认提示词')
   expect(view.text(tip)).not.toContain('AI 接入帮助')
   expect(view.text(tip)).not.toContain('示例')
