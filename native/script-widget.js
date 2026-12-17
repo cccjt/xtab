@@ -654,11 +654,8 @@ function detailRequest(target,params){
    // 无 allow-same-origin 的沙箱使用不透明来源，设备权限默认禁用；重复声明 none 会触发 Chromium 潜在违规告警。
    h('iframe',{key:revision.value,ref:frame,style:{...cardFrameStyle(),opacity:snapshot.value?0:undefined,pointerEvents:snapshot.value?'none':undefined},src:SANDBOX_PAGE_URL,sandbox:'allow-scripts',referrerpolicy:'no-referrer',title:metadata.value.name,onLoad:initialize}),
    snapshot.value?h('img',{key:'snapshot',class:'xtab-card-snapshot',src:snapshot.value.image,alt:'',draggable:false,'aria-hidden':'true',style:snapshotStyle(),onError:hideSnapshot,onClick:event=>{event.stopPropagation();hideSnapshot();}}):null,
-   packageLoading.value||packageFailed.value?h('div',{class:'xtab-script-download',role:'status'},[
-    h('strong',null,packageLoading.value?'正在准备组件…':'组件下载未完成'),
-    h('span',null,packageLoading.value?'首次使用需要下载资源，请稍候。':'请检查网络，恢复后会自动重试，无需刷新页面。'),
-    h('button',{type:'button',disabled:packageLoading.value,onClick:()=>retryPackage(true)},packageLoading.value?'正在下载…':'重试下载'),
-   ]):null,
+   // 下载及自动重试等待只显示转圈，资源就绪后由原恢复流程自动移除。
+   packageLoading.value||packageFailed.value?h('div',{class:'xtab-script-download',role:'status','aria-label':'组件加载中','aria-busy':'true'}):null,
    error.value?h('div',{class:'xtab-script-error',role:'alert'},[h('strong',null,'脚本运行出错'),h('span',null,error.value),h('button',{type:'button',onClick:()=>error.value=''},'关闭提示')]):null,
   ])]),
   // 详情弹窗使用独立实例与 iframe：打开时创建，关闭即销毁，卡片实例完全不参与。
