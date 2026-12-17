@@ -21,7 +21,11 @@ async function check(retry = false) {
     if (!result?.ok || !result.data?.capability) throw Error('暂时无法检测，请稍后重试。')
     if (disposed) return
     missing.value = result.data.capability.available !== true
-    if (retry && missing.value) message.value = result.data.capability.reason || '尚未开启权限，请完成设置后重新检测。'
+    if (result.data.preparation?.reason) {
+      missing.value = true
+      message.value = result.data.preparation.reason
+    }
+    if (retry && missing.value && !message.value) message.value = result.data.capability.reason || '尚未开启权限，请完成设置后重新检测。'
   } catch {
     if (!disposed) message.value = '暂时无法检测，请稍后重试。'
   } finally {

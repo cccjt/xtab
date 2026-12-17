@@ -11,12 +11,14 @@ import {
   setSiteDisabled,
   siteDisabled as siteOff,
   uninstallPagePlugin,
+  restoreDesktopPagePlugin,
   type BallSettings,
   type PagePlugin,
 } from './store'
 import { scriptStorageService } from '../script-storage'
 import { getConfigLocation } from '../config-location'
-import { watchStore } from '../storage'
+import { readStore, watchStore } from '../storage'
+import { PREPARATION_KEY, prepareInstalledComponents, type PreparationStatus } from '../component-preparation'
 
 export interface PagePluginMessage {
   type: 'pagePlugin'
@@ -57,6 +59,7 @@ const ACTIONS = new Set([
   'list',
   'status',
   'retryRegistration',
+  'restoreDesktop',
   'install',
   'uninstall',
   'toggle',
@@ -228,6 +231,7 @@ export async function pagePluginState(url: string, tabId?: number): Promise<unkn
 /** 管理页与内容脚本共用的只读列表，不含源码。 */
 async function listState(): Promise<unknown> {
   return {
+    preparation: await readStore<PreparationStatus>(PREPARATION_KEY),
     capability: await userScriptCapability(),
     settings: await readBallSettings(),
     plugins: (await readPagePlugins()).map((plugin) => ({
@@ -423,11 +427,13 @@ export async function pagePluginService(message: PagePluginMessage, sender: Send
   if (action === 'list' || action === 'status') return listState()
 
   // 用户完成浏览器授权后恢复已安装脚本，内容脚本无权触发全局注册。
-  if (action === 'retryRegistration') {
+  if (action === 'retryRegistration' || action === 'restoreDesktop') {
     if (!extensionSender(sender)) throw Error('只能在扩展页面恢复网页插件')
+    if (action === 'restoreDesktop') await restoreDesktopPagePlugin(String(params.id || ''), String(params.instanceId || ''))
+    const preparation = await prepareInstalledComponents({ retry: action === 'retryRegistration' })
     const result = await syncRegistrations()
     await broadcast({ type: 'pagePlugin:refresh' })
-    return syncedState(result)
+    return { ...((await syncedState(result)) as object), preparation }
   }
 
   if (action === 'install' || action === 'uninstall') {

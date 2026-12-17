@@ -20,6 +20,13 @@ beforeEach(() => {
   })
 })
 
+it('读取已安装脚本失败不能先撤回浏览器里的旧注册', async () => {
+  const { api } = apiOf()
+  vi.mocked(readStore).mockRejectedValueOnce(Error('本地读取失败'))
+  await expect(syncRegistrations({ userScripts: api })).rejects.toThrow('本地读取失败')
+  expect(api.unregister).not.toHaveBeenCalled()
+})
+
 function apiOf() {
   const calls = { world: [] as unknown[], unregister: [] as Array<{ ids: string[] }>, register: [] as any[][] }
   const api = {

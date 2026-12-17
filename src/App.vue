@@ -4,6 +4,8 @@ import { X, Cloud, Download, Upload, RotateCcw } from 'lucide-vue-next'
 import accountStyles from './account-inline.css?url'
 import AiBridgeOverlay from './components/AiBridgeOverlay.vue'
 import ScriptPermissionGuide from './components/ScriptPermissionGuide.vue'
+import ComponentPreparationNotice from './components/ComponentPreparationNotice.vue'
+import { startComponentPreparation } from './component-preparation'
 import WebLinks from './components/WebLinks.vue'
 import DesktopShell from './desktop/DesktopShell.vue'
 import { isExtension, request, requestWidget } from './bridge'
@@ -731,7 +733,10 @@ function startRefreshPolling(): () => void {
 }
 // 立即用本地缓存启动真实桌面，不等待壁纸、不添加首屏过渡层。
 let stopPluginCacheCleanup: (() => void) | undefined
+let stopComponentPreparation: (() => void) | undefined
 onMounted(async () => {
+  // 扩展由后台统一准备；网页版同样预备隐藏分组中的资源，但不登记网页脚本。
+  if (!isExtension) stopComponentPreparation = startComponentPreparation(true)
   // 清理只在后台读取本地引用，不阻塞首屏；队列可在重新打开页面后恢复。
   stopPluginCacheCleanup = startPluginCacheCleanup()
   // 先接入服务再挂载桌面，保证组件首轮存储、网络与调度请求可用。
@@ -778,6 +783,7 @@ onMounted(async () => {
   }
 })
 onBeforeUnmount(() => {
+  stopComponentPreparation?.()
   stopPluginCacheCleanup?.()
   releasePickerWallpaperUrls()
   // 先切换代际再取消网络，拒绝回调不会发送到已经卸载的桌面。
@@ -851,6 +857,7 @@ onUnmounted(() => {
   <HistoryPanel v-if="panel === 'history'" @close="close" />
   <AiBridgeOverlay @open-settings-page="openAiSettingsPage" />
   <ScriptPermissionGuide />
+  <ComponentPreparationNotice />
   <div v-if="state && panel === 'backup'" class="backup-overlay" @click.self="close"
     ><section class="native-backup" role="dialog" aria-modal="true" aria-label="备份与恢复"
       ><header

@@ -993,7 +993,7 @@ const pagePluginItem = {
     '// ==UserScript==\n// @name 页面脚本\n// @description 在匹配的网页里运行\n// @match https://a.test/*\n// ==/UserScript==\nroot.textContent="1";',
 }
 
-it('扩展内安装带匹配规则的插件时同时登记网页插件', async () => {
+it('扩展内添加网页组件后恢复桌面身份，由宿主统一准备', async () => {
   const ui = store({ extension: true, community: [pagePluginItem] })
   await ui.boot()
   const card = ui.nodes().find((node) => node.props.class === 'xtab-store-card' && ui.textOf(node.children).includes('页面脚本'))!
@@ -1011,7 +1011,8 @@ it('扩展内安装带匹配规则的插件时同时登记网页插件', async (
   install.props.onClick({ stopPropagation() {} })
   await ui.settle()
   expect(ui.groups).toHaveLength(1)
-  expect(ui.pageCalls.some((call) => call.action === 'install' && call.id === 'page-plugin-2')).toBe(true)
+  expect(ui.pageCalls.some((call) => call.action === 'restoreDesktop' && call.id === 'page-plugin-2')).toBe(true)
+  expect(ui.pageCalls.some((call) => call.action === 'install')).toBe(false)
 })
 
 it('我的插件显示网页插件分区，可单独启停与移除', async () => {
