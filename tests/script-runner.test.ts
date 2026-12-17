@@ -49,10 +49,10 @@ it('关闭前监听可取消，非详情视图不能注册', async () => {
   await card.start(`try{GM_onBeforeDetailClose(()=>{});}catch(e){root.error=e.message;}`)
   expect(card.root.error).toMatch(/详情/)
 })
-it('公开 cloudstrong 与独立正文 API，并支持配置变更监听', async () => {
+it('公开 GM_cloudStorage 与独立正文 API，并支持配置变更监听', async () => {
   const runtime = runner()
   await runtime.start(
-    `root.supported=typeof cloudstrong.getItem==='function'&&typeof GM_notes.getItem==='function';cloudstrong.onChange(event=>{root.changed=event;});void cloudstrong.getItem('preferences');void GM_notes.getItem('notes:v1');`,
+    `root.supported=typeof GM_cloudStorage.getItem==='function'&&typeof GM_notes.getItem==='function';GM_cloudStorage.onChange(event=>{root.changed=event;});void GM_cloudStorage.getItem('preferences');void GM_notes.getItem('notes:v1');`,
   )
   expect(runtime.root.supported).toBe(true)
   const requests = runtime.messages.filter((message) => message.type === 'xtab-script:service').map((message) => message.value)

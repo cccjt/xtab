@@ -113,14 +113,14 @@ export function scriptRequest(value){
 }
 export const SCRIPT_EXAMPLE=`// ==UserScript==
 // @name 我的计数器
-// @description 点击按钮记录次数，登录后同步数据
+// @description 点击按钮记录次数，业务数据仅保存在本机
 // ==/UserScript==
 GM_addStyle(\`#root{height:100%;display:grid;place-content:center;text-align:center;overflow:auto}button{font:inherit;padding:.6em}strong{font-size:2em}\`);
 root.innerHTML='<strong>…</strong><button disabled>+ 1</button><small role="status"></small>';
 const number=root.querySelector('strong'),button=root.querySelector('button'),status=root.querySelector('small');
 let count=0;
-async function initialize(){try{const saved=await GM_cloudStorage.getItem('count');count=Number.isFinite(saved)?saved:0;number.textContent=count;}catch(error){status.textContent=error.message;}finally{button.disabled=false;}}
-button.onclick=async()=>{button.disabled=true;try{await GM_cloudStorage.setItem('count',count+1);number.textContent=++count;status.textContent='';}catch(error){status.textContent=error.message;}finally{button.disabled=false;}};
+async function initialize(){try{const saved=await GM_storage.getItem('count');count=Number.isFinite(saved)?saved:0;number.textContent=count;}catch(error){status.textContent=error.message;}finally{button.disabled=false;}}
+button.onclick=async()=>{button.disabled=true;try{await GM_storage.setItem('count',count+1);number.textContent=++count;status.textContent='';}catch(error){status.textContent=error.message;}finally{button.disabled=false;}};
 void initialize();`;
 // 构建时由开发文档生成，编辑器与公开文档共用唯一规范。
 export const SCRIPT_DOC_URL='https://xtab.ycwlsoft.com/site/widget-doc.html';

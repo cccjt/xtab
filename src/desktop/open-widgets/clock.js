@@ -46,7 +46,7 @@ const lunarDayName = (day) => {
 const save = () => {
   if (!settingsReady || disposed) return
   ++settingsRevision
-  void cloudstrong.setItem('settings', plain(settings.value)).catch(() => {})
+  void GM_cloudStorage.setItem('settings', plain(settings.value)).catch(() => {})
 }
 
 // 沙箱外卡片外壳：取消桌面悬停阴影与按下缩放，并注册「设置」右键入口。
@@ -95,13 +95,13 @@ GM_addStyle(`
 const loadSettings = async () => {
   const revision = ++settingsRevision
   try {
-    const saved = await cloudstrong.getItem('settings')
+    const saved = await GM_cloudStorage.getItem('settings')
     if (disposed || revision !== settingsRevision) return
     settings.value = { ...initial, ...(saved && typeof saved === 'object' ? saved : {}) }
     settingsReady = true
   } catch { if (!disposed && revision === settingsRevision) settingsReady = false }
 }
-const offSettings = cloudstrong.onChange(event => { if (event.key == null || event.key === 'settings') void loadSettings() })
+const offSettings = GM_cloudStorage.onChange(event => { if (event.key == null || event.key === 'settings') void loadSettings() })
 GM_onDispose(() => { disposed = true; offSettings() })
 void loadSettings()
 

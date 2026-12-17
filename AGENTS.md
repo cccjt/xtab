@@ -21,30 +21,30 @@
 
 ### 唯一配置入口
 
-- 所有组件配置归属于唯一的本地配置文档。当前 SDK 已提供 `cloudstrong`，组件只能读写自身配置，不维护第二份权威副本、不替换整份文档。
-- 保留 `cloudstrong` 拼写，不改为 `cloudStorage`，不等同于旧 `GM_cloudStorage`；`GM_storage` 只用于与配置隔离的本地业务数据。若某运行环境尚未适配，必须明确报告阻塞，不能指导组件绕过规范。
+- 所有组件配置归属于唯一的本地配置文档。当前 SDK 已提供 `GM_cloudStorage`，组件只能读写自身配置，不维护第二份权威副本、不替换整份文档。
+- 配置 API 统一命名为 `GM_cloudStorage`，不提供其他别名；`GM_storage` 只用于与配置隔离的本地业务数据。若某运行环境尚未适配，必须明确报告阻塞，不能指导组件绕过规范。
 - 配置调用路径不因登录或联网状态改变；不得直接访问配置云接口、读取宿主令牌或同步任务状态、自行定时同步、暴露“立即同步”。
 - 配置的获取、更新、发送、重试和服务端交互均为宿主黑盒；不得向组件作者公开其时序、频率、内部协议或端点，也不作为 SDK 承诺。
 
 | 方法 | 契约 |
 | --- | --- |
-| `cloudstrong.getItem(key)` | 返回 `Promise<JSONValue>`；读取配置副本，缺失为 `null` |
-| `cloudstrong.setItem(key, value)` | 返回 `Promise<void>`；成功仅表示本地保存成功 |
-| `cloudstrong.removeItem(key)` | 返回 `Promise<void>`；删除自身配置键 |
-| `cloudstrong.keys()` | 返回 `Promise<string[]>`；列出自身配置键 |
-| `cloudstrong.onChange(callback)` | 返回取消监听函数；回调为 `{ key, remote }`，匹配键或 `key === null` 时重新读取 |
+| `GM_cloudStorage.getItem(key)` | 返回 `Promise<JSONValue>`；读取配置副本，缺失为 `null` |
+| `GM_cloudStorage.setItem(key, value)` | 返回 `Promise<void>`；成功仅表示本地保存成功 |
+| `GM_cloudStorage.removeItem(key)` | 返回 `Promise<void>`；删除自身配置键 |
+| `GM_cloudStorage.keys()` | 返回 `Promise<string[]>`；列出自身配置键 |
+| `GM_cloudStorage.onChange(callback)` | 返回取消监听函数；回调为 `{ key, remote }`，匹配键或 `key === null` 时重新读取 |
 
 - 先注册监听再读初值，注册时不立即回调；通知不是上传回执，不得根据 `remote` 推断云端状态。回读不能覆盖较新的用户编辑，回调不得无条件写回同一键。
 - 键为字符串，值为可序列化普通 JSON；不保存 Vue 代理、函数或循环引用。默认值只初始化缺失项，读取失败不等于缺失，不写空值或默认值覆盖原数据。
 
 ### 配置与业务数据分离
 
-- 天气选城、新闻订阅/排序/布局/缓存有效期、影片偏好、备忘录显示和编辑偏好属于配置。新闻条目、榜单目录、天气实况/预报、影片列表、完整接口响应和缓存更新时间属于业务数据，不得写入 `cloudstrong`。
+- 天气选城、新闻订阅/排序/布局/缓存有效期、影片偏好、备忘录显示和编辑偏好属于配置。新闻条目、榜单目录、天气实况/预报、影片列表、完整接口响应和缓存更新时间属于业务数据，不得写入 `GM_cloudStorage`。
 - 所有组件统一执行“配置走唯一配置文档，数据走独立业务接口”。业务响应可使用 `GM_poll` 等隔离缓存，不参与配置云存储；缓存有效期是配置，缓存内容是数据。
 - 备忘录条目、标题、正文和时间戳通过独立 `GM_notes` 保存，不进入配置或公共默认文档。该入口提供同名 `getItem/setItem/removeItem/keys/onChange`，仅接受 `notes:v1`，值为 `{ version: 1, notes: [...] }`；条目至少有字符串 `id/title/content`。读取失败保留正文与编辑草稿，不写空列表覆盖。
-- 默认天气偏好位于 `componentConfig.weather`（自动定位开关、手动城市和最近城市），新闻偏好位于 `componentConfig.hotSearch`；组件通过 `cloudstrong` 的 `preferences` 读写，详情快照不得回滚当前偏好或恢复已删除配置。
-- 共享 IP 城市通过只读 `GM_getLocation()` 获取 `{ status, source: 'ip', city }`；不可用为 `status: 'unavailable', city: null`，不返回原始 IP、不用 GPS、预览不暴露真实位置。组件不得重复定位或另建定位缓存，自动城市不得写入 `cloudstrong`，手动选城和开关仍属于配置。
-- 业务接口可以附带配置，但配置与数据必须明确分区，由宿主配置层校验处理；不得整包写入 `cloudstrong`，不得以迟到响应、旧缓存或缺失字段覆盖/清空用户修改，也不得假定所有接口已支持附带配置。
+- 默认天气偏好位于 `componentConfig.weather`（自动定位开关、手动城市和最近城市），新闻偏好位于 `componentConfig.hotSearch`；组件通过 `GM_cloudStorage` 的 `preferences` 读写，详情快照不得回滚当前偏好或恢复已删除配置。
+- 共享 IP 城市通过只读 `GM_getLocation()` 获取 `{ status, source: 'ip', city }`；不可用为 `status: 'unavailable', city: null`，不返回原始 IP、不用 GPS、预览不暴露真实位置。组件不得重复定位或另建定位缓存，自动城市不得写入 `GM_cloudStorage`，手动选城和开关仍属于配置。
+- 业务接口可以附带配置，但配置与数据必须明确分区，由宿主配置层校验处理；不得整包写入 `GM_cloudStorage`，不得以迟到响应、旧缓存或缺失字段覆盖/清空用户修改，也不得假定所有接口已支持附带配置。
 
 ### 验收与发布
 

@@ -13,6 +13,29 @@ const plugin = {
   source: '',
 }
 
+it('网页插件 GM_cloudStorage 始终读写配置并响应和取消配置通知', () => {
+  const runtime = run(`
+    globalThis.__changes = [];
+    globalThis.__off = GM_cloudStorage.onChange(event => globalThis.__changes.push(event));
+    void GM_cloudStorage.getItem('preferences');
+    void GM_cloudStorage.setItem('preferences', { theme: 'dark' });
+    void GM_cloudStorage.keys();
+    void GM_cloudStorage.removeItem('preferences');
+  `)
+  expect(runtime.sent.map((message) => message.payload)).toEqual([
+    { kind: 'config', action: 'get', key: 'preferences' },
+    { kind: 'config', action: 'set', key: 'preferences', value: { theme: 'dark' } },
+    { kind: 'config', action: 'keys' },
+    { kind: 'config', action: 'remove', key: 'preferences' },
+  ])
+  expect(runtime.context.__changes).toEqual([])
+  runtime.listeners[0]!({ type: 'storageChange', kind: 'config', event: { key: 'preferences', remote: false } })
+  expect(runtime.context.__changes).toEqual([{ key: 'preferences', remote: false }])
+  runtime.context.__off()
+  runtime.listeners[0]!({ type: 'storageChange', kind: 'config', event: { key: null, remote: true } })
+  expect(runtime.context.__changes).toHaveLength(1)
+})
+
 it('网页插件 GM_getLocation 只发送宿主定位消息', async () => {
   const runtime = run('GM_getLocation().then(value=>{globalThis.__location=value;});')
   const message = runtime.sent.find((item) => item.type === 'location')

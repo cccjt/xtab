@@ -45,7 +45,7 @@ async function calendarPlugin(storedWeekStart: boolean | null = null, readError 
       changeView = callback
       return unwatchView
     },
-    cloudstrong: {
+    GM_cloudStorage: {
       async getItem() {
         if (readError) throw Error('读取中断')
         return storedWeekStart

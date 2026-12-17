@@ -3,12 +3,12 @@
 // @description 记录备忘、搜索内容、固定到桌面与富文本编辑，内容保存在本地，同步由宿主统一管理。
 // @category 效率
 // @size 2x2
-// @version 1.2.4
+// @version 1.2.5
 // @author 云创未来
 // @require vue3
 // ==/UserScript==
 
-/* global GM_addStyle, GM_notes, cloudstrong, GM_info, GM_loadLibrary, GM_onDispose, GM_onLayoutChange, GM_onViewChange, GM_openAccount, GM_openDetail, GM_readFile, GM_setSurfaces, GM_closeDetail, GM_setDetailFullscreen, GM_openPage, GM_user, Vue, root */
+/* global GM_addStyle, GM_notes, GM_cloudStorage, GM_info, GM_loadLibrary, GM_onDispose, GM_onLayoutChange, GM_onViewChange, GM_openAccount, GM_openDetail, GM_readFile, GM_setSurfaces, GM_closeDetail, GM_setDetailFullscreen, GM_openPage, GM_user, Vue, root */
 
 (() => {
   'use strict';
@@ -69,7 +69,7 @@
     const generation = ++preferencesGeneration;
     const readingRevision = preferencesRevision;
     try {
-      const value = await cloudstrong.getItem('preferences');
+      const value = await GM_cloudStorage.getItem('preferences');
       if (disposed || generation !== preferencesGeneration) return;
       if (value != null && (typeof value !== 'object' || Array.isArray(value) || (value.sourceMode != null && typeof value.sourceMode !== 'boolean'))) {
         throw new Error('备忘录偏好格式无效，原配置未覆盖');
@@ -92,7 +92,7 @@
       while (preferencesDirty && !disposed) {
         const savingRevision = preferencesRevision;
         try {
-          await cloudstrong.setItem('preferences', { sourceMode: sourceMode.value });
+          await GM_cloudStorage.setItem('preferences', { sourceMode: sourceMode.value });
           if (savingRevision === preferencesRevision) preferencesDirty = false;
         } catch (cause) {
           if (!disposed) error.value = `偏好保存失败：${cause?.message || cause}`;
@@ -752,7 +752,7 @@
         void updateSurfaces();
       });
       // 配置变更只刷新偏好，独立正文的读取与草稿保护保持分离。
-      removePreferenceListener = cloudstrong.onChange(event => {
+      removePreferenceListener = GM_cloudStorage.onChange(event => {
         if (event.key == null || event.key === 'preferences') void loadPreferences();
       });
       // 本实例保存回执不重读；其他正文变化仅在无未保存编辑时刷新。

@@ -204,7 +204,7 @@ function normalizeActive() {
 const saveSettings = () => {
   if (!settingsReady || disposed) return
   ++settingsRevision
-  void cloudstrong
+  void GM_cloudStorage
     .setItem(
       'engines',
       plain({
@@ -223,7 +223,7 @@ const saveSettings = () => {
 const loadSettings = async () => {
   const revision = ++settingsRevision
   try {
-    const saved = await cloudstrong.getItem('engines')
+    const saved = await GM_cloudStorage.getItem('engines')
     if (disposed || revision !== settingsRevision) return
     const list = copyEngines(saved && saved.engines)
     if (list.length) {
@@ -243,7 +243,7 @@ const loadSettings = async () => {
     settingsReady = true
   } catch { if (!disposed && revision === settingsRevision) settingsReady = false }
 }
-const offSettings = cloudstrong.onChange(event => { if (event.key == null || event.key === 'engines') void loadSettings() })
+const offSettings = GM_cloudStorage.onChange(event => { if (event.key == null || event.key === 'engines') void loadSettings() })
 GM_onDispose(() => { disposed = true; offSettings() })
 const saveHistory = () => void GM_storage.setItem('history', plain(history.value)).catch(() => {})
 const addHistory = (keyword) => {

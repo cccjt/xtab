@@ -1,14 +1,14 @@
 // ==UserScript==
 // @name 新闻
 // @description 热搜榜：聚合新闻热点，支持榜单订阅、搜索、排序和定时更新。
-// @version 1.2.8
+// @version 1.2.9
 // @author 云创未来
 // @category 资讯
 // @size 2x4
 // @require vue3
 // ==/UserScript==
 
-/* global GM_addStyle, GM_fetch, GM_info, GM_onDispose, GM_onViewChange, GM_onLayoutChange, GM_closeDetail, GM_setDetailFullscreen, GM_openDetail, GM_openURL, GM_openPage, GM_poll, GM_readFile, cloudstrong, Vue, root */
+/* global GM_addStyle, GM_fetch, GM_info, GM_onDispose, GM_onViewChange, GM_onLayoutChange, GM_closeDetail, GM_setDetailFullscreen, GM_openDetail, GM_openURL, GM_openPage, GM_poll, GM_readFile, GM_cloudStorage, Vue, root */
 
 /* 旧版新闻卡片与热搜榜详情迁移到插件 SDK，数据仍走自有热榜接口。 */
 ;(async () => {
@@ -357,7 +357,7 @@
       const version = ++saveVersion
       const preferences = { subscriptions: [...state.subscriptions], active: state.active, layout: state.layout, cacheTtlMs }
       // 串行落盘，防止较早的异步写入覆盖较新的排序。
-      const pending = saveQueue.catch(() => {}).then(() => cloudstrong.setItem('preferences', preferences))
+      const pending = saveQueue.catch(() => {}).then(() => GM_cloudStorage.setItem('preferences', preferences))
       saveQueue = pending
       try { await pending; if (version === saveVersion) state.error = '' }
       catch { if (version === saveVersion) { state.error = '设置保存失败，请重试'; state.retryAction = 'save' } }
@@ -595,7 +595,7 @@
       const version = ++initVersion, readingSaveVersion = saveVersion
       state.error = ''; state.retryAction = 'load'
       if (!state.ready || reloadPreferences) try {
-        const preferences = await cloudstrong.getItem('preferences')
+        const preferences = await GM_cloudStorage.getItem('preferences')
         if (disposed || version !== initVersion) return
         if (readingSaveVersion === saveVersion) {
           cacheTtlMs = Number.isFinite(preferences?.cacheTtlMs) && preferences.cacheTtlMs >= 60000 ? preferences.cacheTtlMs : DEFAULT_CACHE_TTL
@@ -628,7 +628,7 @@
       if (state.layout === 'grid') observeGridEnd()
     }
     function retry() { return state.retryAction === 'save' ? save() : initialize() }
-    stops.push(cloudstrong.onChange(event => {
+    stops.push(GM_cloudStorage.onChange(event => {
       if (disposed || event.key != null && event.key !== 'preferences') return
       void initialize(true)
     }))

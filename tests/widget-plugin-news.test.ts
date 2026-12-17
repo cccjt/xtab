@@ -135,7 +135,7 @@ async function newsPlugin(
     }),
     GM_addStyle: vi.fn(),
     GM_fetch: fetchOverride || fetch,
-    cloudstrong: {
+    GM_cloudStorage: {
       getItem,
       setItem,
       onChange: (callback: typeof changed) => {

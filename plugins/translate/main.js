@@ -1,12 +1,12 @@
 // ==UserScript==
 // @name 百度翻译
 // @description 桌面直接输入翻译，支持免密钥词典与百度翻译开放平台接口
-// @version 1.0.2
+// @version 1.0.3
 // @require vue3
 // @category 效率
 // @size 2x4
 // ==/UserScript==
-/* global Vue, root, GM_info, GM_addStyle, GM_onViewChange, GM_onDetailClose, GM_onBeforeDetailClose, GM_setDetailData, GM_openDetail, GM_closeDetail, GM_fetch, cloudstrong, GM_storage, GM_openURL, GM_onDispose */
+/* global Vue, root, GM_info, GM_addStyle, GM_onViewChange, GM_onDetailClose, GM_onBeforeDetailClose, GM_setDetailData, GM_openDetail, GM_closeDetail, GM_fetch, GM_cloudStorage, GM_storage, GM_openURL, GM_onDispose */
 
 const { createApp, ref, computed, onMounted, onBeforeUnmount, nextTick } = Vue;
 
@@ -478,8 +478,8 @@ const app = createApp({
       const nextFrom = from.value, nextTo = to.value;
       ++preferencesRevision; ++preferencesWriting;
       try {
-        await cloudstrong.setItem('from', nextFrom);
-        await cloudstrong.setItem('to', nextTo);
+        await GM_cloudStorage.setItem('from', nextFrom);
+        await GM_cloudStorage.setItem('to', nextTo);
       } catch (reason) {
         notice.value = '语言偏好保存失败：' + (reason?.message || '未知错误');
       } finally { finishPreferenceWrite(); }
@@ -497,8 +497,8 @@ const app = createApp({
       notice.value = '保存中…';
       ++preferencesRevision; ++preferencesWriting;
       try {
-        await cloudstrong.setItem('appid', nextAppid);
-        await cloudstrong.setItem('secret', nextSecret);
+        await GM_cloudStorage.setItem('appid', nextAppid);
+        await GM_cloudStorage.setItem('secret', nextSecret);
         if (!alive) return;
         savedAppid.value = nextAppid;
         savedSecret.value = nextSecret;
@@ -513,8 +513,8 @@ const app = createApp({
       if (!preferencesReady || !alive) return;
       ++preferencesRevision; ++preferencesWriting;
       try {
-        await cloudstrong.removeItem('appid');
-        await cloudstrong.removeItem('secret');
+        await GM_cloudStorage.removeItem('appid');
+        await GM_cloudStorage.removeItem('secret');
         if (!alive) return;
         savedAppid.value = '';
         savedSecret.value = '';
@@ -573,10 +573,10 @@ const app = createApp({
       const revision = ++preferencesRevision;
       try {
         const [savedFrom, savedTo, savedAppidValue, savedSecretValue] = await Promise.all([
-          cloudstrong.getItem('from'),
-          cloudstrong.getItem('to'),
-          cloudstrong.getItem('appid'),
-          cloudstrong.getItem('secret'),
+          GM_cloudStorage.getItem('from'),
+          GM_cloudStorage.getItem('to'),
+          GM_cloudStorage.getItem('appid'),
+          GM_cloudStorage.getItem('secret'),
         ]);
         if (!alive || revision !== preferencesRevision) return;
         from.value = savedFrom === 'auto' || LANGUAGES.some(item => item.code === savedFrom) ? savedFrom : 'auto';
@@ -593,7 +593,7 @@ const app = createApp({
       }
     }
     onMounted(async () => {
-      unwatchPreferences = cloudstrong.onChange(event => {
+      unwatchPreferences = GM_cloudStorage.onChange(event => {
         if (event.key != null && !['from','to','appid','secret'].includes(event.key)) return;
         if (preferencesWriting) preferencesReload = true;
         else void readPreferences();

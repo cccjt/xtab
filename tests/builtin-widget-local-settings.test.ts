@@ -39,7 +39,7 @@ async function start(name: 'clock' | 'search', saved: Map<string, unknown>, read
       },
     },
     GM_info: { view: 'card', data: {} },
-    cloudstrong: {
+    GM_cloudStorage: {
       getItem,
       setItem,
       onChange: (callback: typeof changed) => {

@@ -44,7 +44,7 @@ window.XTAB_WIDGET_DOC = [
           '脚本先渲染 card 视图。在卡片点击事件中调用 GM_openDetail()；宿主不会根据 HTML 自动推断详情入口。整卡可用 button，若内部还有按钮或链接，应拆成独立控件，避免嵌套 button 或事件冒泡重复触发。',
           '宿主提供桌面级遮罩和响应式弹窗尺寸，并把当前视图切为 detail；宿主标题栏默认隐藏（header 默认 false），组件应在详情内自行提供关闭/返回入口。可通过 GM_openDetail 传 header:true 显示宿主标题栏，并按需配置标题、按钮、遮罩、外观、动画与关闭方式。脚本从 GM_info.view 识别当前沙箱视图，按新的容器尺寸布局；无需自行创建 fixed 遮罩或访问父页面。',
           '脚本调用 GM_closeDetail() 后回到 card；用户按 Esc、点击遮罩或（启用 header:true 时）点击宿主关闭按钮也会关闭（受 closeOnBackdrop / closeOnEsc 控制）。内层弹窗优先处理 Esc，宿主负责恢复焦点。两个方法均返回 Promise，失败应显示提示。',
-          '卡片与详情是独立沙箱，各自从 GM_info.view 初始化，不共享内存状态。临时数据用 GM_openDetail(options, data) 传入详情并从 GM_info.detailData 读取；详情用 GM_closeDetail(data) 或 GM_setDetailData(data) 回传，卡片注册 GM_onDetailClose(callback) 接收，不写入存储。配置通过 cloudstrong 保存，备忘录正文通过 GM_notes 保存，其它本地业务数据使用 GM_storage；临时快照不能覆盖当前配置。',
+          '卡片与详情是独立沙箱，各自从 GM_info.view 初始化，不共享内存状态。临时数据用 GM_openDetail(options, data) 传入详情并从 GM_info.detailData 读取；详情用 GM_closeDetail(data) 或 GM_setDetailData(data) 回传，卡片注册 GM_onDetailClose(callback) 接收，不写入存储。配置通过 GM_cloudStorage 保存，备忘录正文通过 GM_notes 保存，其它本地业务数据使用 GM_storage；临时快照不能覆盖当前配置。',
         ],
       },
       {
@@ -265,11 +265,11 @@ GM_addStyle(await response.text());`,
   },
   {
     id: 'storage',
-    title: '4. cloudstrong 配置存储（强制规范）',
+    title: '4. GM_cloudStorage 配置存储（强制规范）',
     blocks: [
       {
         type: 'p',
-        text: '强制契约（2026-12-17）：所有组件需要云存储的配置信息，只使用 cloudstrong 存储入口。组件只关注自身本地配置读写，不自行获取或发送配置，不根据登录或联网状态切换存储。所有组件配置属于唯一配置文档。',
+        text: '强制契约（2026-12-17）：所有组件需要云存储的配置信息，只使用 GM_cloudStorage 存储入口。组件只关注自身本地配置读写，不自行获取或发送配置，不根据登录或联网状态切换存储。所有组件配置属于唯一配置文档。',
       },
       {
         type: 'p',
@@ -277,17 +277,17 @@ GM_addStyle(await response.text());`,
       },
       {
         type: 'p',
-        text: '当前 SDK 已实现 cloudstrong 配置入口与独立 GM_notes 正文入口。正式 1.x.x 前不承诺旧版宿主兼容，组件与当前 SDK 配套交付；不提供旧存储别名或配置回退。GM_storage 只保存与配置隔离的本地业务数据，GM_cloudStorage 不作为配置开发接口。',
+        text: '当前 SDK 已实现 GM_cloudStorage 配置入口与独立 GM_notes 正文入口。正式 1.x.x 前不承诺旧版宿主兼容，组件与当前 SDK 配套交付；不提供旧存储别名或配置回退。GM_storage 只保存与配置隔离的本地业务数据；GM_cloudStorage 是唯一配置开发接口。',
       },
       {
         type: 'table',
         head: ['配置方法', '返回与行为'],
         rows: [
-          ['cloudstrong.getItem(key)', 'Promise<JSONValue>；读取本组件配置副本，缺失返回 null。'],
-          ['cloudstrong.setItem(key, value)', 'Promise<void>；保存普通 JSON，成功仅表示本地保存成功。'],
-          ['cloudstrong.removeItem(key)', 'Promise<void>；删除本组件配置键，键不存在时无操作。'],
-          ['cloudstrong.keys()', 'Promise<string[]>；列出本组件配置键，不保证顺序。'],
-          ['cloudstrong.onChange(callback)', '同步返回取消监听函数；回调接收 { key, remote }，收到所需键或 key=null 后重新读取。'],
+          ['GM_cloudStorage.getItem(key)', 'Promise<JSONValue>；读取本组件配置副本，缺失返回 null。'],
+          ['GM_cloudStorage.setItem(key, value)', 'Promise<void>；保存普通 JSON，成功仅表示本地保存成功。'],
+          ['GM_cloudStorage.removeItem(key)', 'Promise<void>；删除本组件配置键，键不存在时无操作。'],
+          ['GM_cloudStorage.keys()', 'Promise<string[]>；列出本组件配置键，不保证顺序。'],
+          ['GM_cloudStorage.onChange(callback)', '同步返回取消监听函数；回调接收 { key, remote }，收到所需键或 key=null 后重新读取。'],
         ],
       },
       {
@@ -312,14 +312,14 @@ GM_addStyle(await response.text());`,
       },
       {
         type: 'p',
-        text: '正文读取失败保留原内容与编辑草稿，不能写入空列表；迟到读取不能覆盖未保存的编辑。显示和编辑偏好仍使用 cloudstrong。GM_notes 不承担天气、新闻等网络响应缓存，GM_storage 也不能保存第二份权威配置。',
+        text: '正文读取失败保留原内容与编辑草稿，不能写入空列表；迟到读取不能覆盖未保存的编辑。显示和编辑偏好仍使用 GM_cloudStorage。GM_notes 不承担天气、新闻等网络响应缓存，GM_storage 也不能保存第二份权威配置。',
       },
       {
         type: 'list',
         items: [
           '天气定位偏好、新闻订阅/排序/当前榜单/布局、B站布局、电影资源站与窗口偏好、备忘录显示和编辑偏好属于配置，统一归入唯一配置文档。',
           '备忘录条目、标题、正文与时间戳属于业务数据，使用独立数据接口，不混入配置文档或公共默认配置。',
-          '新闻条目、榜单目录、天气响应、影片列表等业务数据走独立接口，只使用与配置隔离的本地缓存；禁止使用 cloudstrong 缓存业务数据或完整接口响应。缓存有效期是配置，缓存内容和取数时间是数据。',
+          '新闻条目、榜单目录、天气响应、影片列表等业务数据走独立接口，只使用与配置隔离的本地缓存；禁止使用 GM_cloudStorage 缓存业务数据或完整接口响应。缓存有效期是配置，缓存内容和取数时间是数据。',
           '各组件数据接口可以附带当前组件配置，但配置与数据必须明确分区，配置仍由宿主配置层归入唯一文档。禁止用缓存或迟到响应覆盖本地修改；缺失配置字段不表示清空。响应格式以对应后端契约为准。',
           '不符合强制规范的组件不得验收或发布；本规范不取消备忘录独立数据接口承担的正文持久化。',
         ],
@@ -332,7 +332,7 @@ GM_addStyle(await response.text());`,
     blocks: [
       {
         type: 'p',
-        text: '每个组件可独立设置业务数据缓存有效期：cacheTtlMs 等偏好属于配置，须通过 cloudstrong 读取并校验后作为 GM_poll.interval。当前默认天气两小时、新闻四小时；这些是业务数据刷新规则，不是配置发送规则。网络响应缓存不进入配置文档。',
+        text: '每个组件可独立设置业务数据缓存有效期：cacheTtlMs 等偏好属于配置，须通过 GM_cloudStorage 读取并校验后作为 GM_poll.interval。当前默认天气两小时、新闻四小时；这些是业务数据刷新规则，不是配置发送规则。网络响应缓存不进入配置文档。',
       },
       {
         type: 'p',
@@ -440,7 +440,7 @@ if (WEATHER_URL) {
       },
       {
         type: 'p',
-        text: '示例将单位偏好通过 cloudstrong 保存并监听配置变化；读取失败时不保存默认值。天气由 GM_poll 单独缓存。GM_fetch 获取天气，GM_info / GM_onViewChange 驱动视图，GM_openDetail / GM_closeDetail 控制弹窗，GM_onDispose 卸载 Vue 并触发任务清理。',
+        text: '示例将单位偏好通过 GM_cloudStorage 保存并监听配置变化；读取失败时不保存默认值。天气由 GM_poll 单独缓存。GM_fetch 获取天气，GM_info / GM_onViewChange 驱动视图，GM_openDetail / GM_closeDetail 控制弹窗，GM_onDispose 卸载 Vue 并触发任务清理。',
       },
       {
         type: 'p',
@@ -497,7 +497,7 @@ const app = createApp({
       ++preferenceRevision;
       saving.value = true;
       try {
-        await cloudstrong.setItem('unit', next);
+        await GM_cloudStorage.setItem('unit', next);
         if (alive) { unit.value = next; error.value = ''; }
       } catch (reason) { showError(reason); }
       finally {
@@ -509,7 +509,7 @@ const app = createApp({
     async function readUnit() {
       const revision = ++preferenceRevision;
       try {
-        const saved = await cloudstrong.getItem('unit');
+        const saved = await GM_cloudStorage.getItem('unit');
         if (!alive || revision !== preferenceRevision) return;
         unit.value = ['C', 'F'].includes(saved) ? saved : 'C';
         preferencesReady = true;
@@ -521,7 +521,7 @@ const app = createApp({
     }
     // 初始化监听与配置；天气缓存由 GM_poll 独立管理。
     onMounted(async () => {
-      stopPreferences = cloudstrong.onChange(event => {
+      stopPreferences = GM_cloudStorage.onChange(event => {
         if (event.key == null || event.key === 'unit') void readUnit();
       });
       await readUnit();
@@ -583,7 +583,7 @@ GM_onDispose(() => app.unmount());
       },
       {
         type: 'p',
-        text: '示例在初始化时读取单位，保存确认后更新当前状态，并用 cloudstrong.onChange 回读本地配置。读取失败不写默认值，天气缓存始终独立；请勿在视图切换回调中重复挂载应用或启动轮询。',
+        text: '示例在初始化时读取单位，保存确认后更新当前状态，并用 GM_cloudStorage.onChange 回读本地配置。读取失败不写默认值，天气缓存始终独立；请勿在视图切换回调中重复挂载应用或启动轮询。',
       },
     ],
   },
@@ -855,7 +855,7 @@ GM_onDispose(() => task.stop());`,
           ],
           [
             '只支持无循环引用的普通 JSON 数据 / 请先将 Vue 响应式数据转换为普通 JSON',
-            '把 Vue 的 reactive / ref 代理、函数、undefined、循环引用或 DOM 节点传给了 cloudstrong、GM_notes 或 GM_storage。',
+            '把 Vue 的 reactive / ref 代理、函数、undefined、循环引用或 DOM 节点传给了 GM_cloudStorage、GM_notes 或 GM_storage。',
             '仅存储可序列化 JSON；必要时先通过 JSON.parse(JSON.stringify(value)) 或 toRaw 转为普通对象，不应直接存储响应式代理。',
           ],
           [

@@ -107,7 +107,7 @@ describe('已安装官方组件的源码刷新', () => {
 
     expect(migrateOfficialWidgets(desktop)).toBe(true)
     const config = weather.config
-    expect(config.sourceScript).toContain('@version 1.3.9')
+    expect(config.sourceScript).toContain('@version 1.3.10')
     expect(config.sourceScript).toContain('GM_setDetailFullscreen')
     expect(config.sourceScript).not.toContain('wx-source')
     expect(config.sourceScript.indexOf("button('刷新天气'")).toBeGreaterThan(0)
@@ -118,7 +118,7 @@ describe('已安装官方组件的源码刷新', () => {
       scriptStorage: { preferences: { city: '武汉' } },
       scriptData: { template: 'weather' },
       pluginId: 'local-weather',
-      pluginVersion: '1.3.9',
+      pluginVersion: '1.3.10',
       pluginPackage: true,
     })
     expect(previous.config.sourceScript).toBe(config.sourceScript)
@@ -202,12 +202,12 @@ describe('已安装官方组件的源码刷新', () => {
 
     expect(migrateOfficialWidgets(desktop)).toBe(true)
     const config = weather.config
-    expect(config.sourceScript).toContain('@version 1.3.9')
+    expect(config.sourceScript).toContain('@version 1.3.10')
     expect(config.sourceScript).toContain('height:600')
     expect(config.sourceScript).toContain('wx-hero-temp{font-size:60px}')
     expect(config).toMatchObject({
       pluginId: 'p-dd6f7da2d90648e58f86bab7',
-      pluginVersion: '1.3.9',
+      pluginVersion: '1.3.10',
       pluginPackage: false,
       scriptStorage: { preferences: { city: '成都' } },
     })
@@ -254,7 +254,7 @@ describe('已安装官方组件的源码刷新', () => {
     expect(migrateOfficialWidgets(desktop)).toBe(true)
     const config = news.config
     // 新版详情头部 44px、弹窗 1000×662，卡片字号按短边/9 缩放。
-    expect(config.sourceScript).toContain('@version 1.2.8')
+    expect(config.sourceScript).toContain('@version 1.2.9')
     expect(config.sourceScript).toContain('style="height: 44px"')
     expect(config.sourceScript).toContain('width: 1000, height: 662')
     expect(config.sourceScript).toContain('Math.min(width, height) / 9')
@@ -263,7 +263,7 @@ describe('已安装官方组件的源码刷新', () => {
       scriptStorage: { subscriptions: ['Jb0vmloB1G'] },
       scriptData: { template: 'news' },
       pluginId: 'local-news',
-      pluginVersion: '1.2.8',
+      pluginVersion: '1.2.9',
       pluginPackage: true,
     })
     expect(custom.config.sourceScript).toBe(customSource)
@@ -309,7 +309,7 @@ describe('已安装官方组件的源码刷新', () => {
 
     expect(migrateOfficialWidgets(desktop)).toBe(true)
     const config = calendar.config
-    expect(config.sourceScript).toContain('@version 1.0.5')
+    expect(config.sourceScript).toContain('@version 1.0.6')
     expect(config.sourceScript).toContain('width: 935, height: 671')
     expect(config.sourceScript).not.toContain('width: 850, height: 610')
     expect(config).toMatchObject({
@@ -317,7 +317,7 @@ describe('已安装官方组件的源码刷新', () => {
       scriptStorage: { weekBegin1: true },
       scriptData: { template: 'calendar' },
       pluginId: 'local-calendar',
-      pluginVersion: '1.0.5',
+      pluginVersion: '1.0.6',
       pluginPackage: true,
     })
     expect(custom.config.sourceScript).toBe(customSource)
@@ -439,7 +439,7 @@ describe('已安装官方组件的源码刷新', () => {
 
     expect(migrateOfficialWidgets(desktop)).toBe(true)
     const config = notes.config
-    expect(config.sourceScript).toContain('@version 1.2.4')
+    expect(config.sourceScript).toContain('@version 1.2.5')
     expect(config.sourceScript).toContain('width: 1100, height: 662')
     expect(config.sourceScript).not.toContain('width: 1000, height: 602')
     expect(config).toMatchObject({
@@ -447,7 +447,7 @@ describe('已安装官方组件的源码刷新', () => {
       scriptStorage: { notes: [{ id: 'a', title: '旧备忘', content: '正文' }] },
       scriptData: { template: 'notes' },
       pluginId: 'local-notes',
-      pluginVersion: '1.2.4',
+      pluginVersion: '1.2.5',
       pluginPackage: true,
     })
     expect(custom.config.sourceScript).toBe(customSource)

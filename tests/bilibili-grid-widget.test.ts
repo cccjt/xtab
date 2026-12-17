@@ -138,7 +138,7 @@ function run(
     },
     GM_info: { url: `https://www.bilibili.com${pathname}` },
     GM_openURL: (url: string) => opened.push(url),
-    cloudstrong: {
+    GM_cloudStorage: {
       onChange: (callback: typeof changed) => {
         changed = callback
         return () => {}
