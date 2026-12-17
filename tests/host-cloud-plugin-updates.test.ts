@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import ts from 'typescript'
-import { ref } from 'vue'
+import { ref, watch, nextTick } from 'vue'
 import { expect, it, vi } from 'vitest'
 import { createDesktop } from '../src/native-model'
 import { migrateOfficialCloudPlugins } from '../src/desktop/official-cloud-plugins'
@@ -19,7 +19,7 @@ it('版本请求慢于配置切换时，旧任务结束后补查最新桌面', a
   let release!: (value: unknown[]) => void
   const state = ref({ key: 'guest', document: { snapshot: createDesktop() } })
   const commitDesktop = vi.fn()
-  const runComponentInit = vi
+  const readInitComponents = vi
     .fn()
     .mockImplementationOnce(
       () =>
@@ -31,6 +31,9 @@ it('版本请求慢于配置切换时，旧任务结束后补查最新桌面', a
   const sync = vi.fn(async (desktop) => ({ desktop, updated: ['changed'] }))
   const context = vm.createContext({
     state,
+    ref,
+    watch: vi.fn(),
+    ready: ref(true),
     busy: ref(false),
     blocked: false,
     saving: false,
@@ -40,7 +43,7 @@ it('版本请求慢于配置切换时，旧任务结束后补查最新桌面', a
     accountTarget: ref(null),
     revision: 0,
     structuredClone,
-    runComponentInit,
+    readInitComponents,
     migrateOfficialCloudPlugins: async () => false,
     syncComponentsFromInit: sync,
     readCachedPluginRuntime: vi.fn(),
@@ -55,7 +58,7 @@ it('版本请求慢于配置切换时，旧任务结束后补查最新桌面', a
   release([])
   await first
   await vi.waitFor(() => expect(commitDesktop).toHaveBeenCalledOnce())
-  expect(runComponentInit).toHaveBeenCalledTimes(2)
+  expect(readInitComponents).toHaveBeenCalledTimes(2)
   expect(commitDesktop.mock.calls[0][0].navConfig[0].name).toBe('配置已返回')
 })
 
@@ -88,6 +91,9 @@ it.each(['migration', 'update'])('响应式桌面快照可完成云端 %s 并保
   const download = vi.fn(async () => ({ source, version: '1.0.3', digest: 'a'.repeat(64) }))
   const context = vm.createContext({
     state,
+    ref,
+    watch: vi.fn(),
+    ready: ref(true),
     busy: ref(false),
     blocked: false,
     saving: false,
@@ -99,7 +105,7 @@ it.each(['migration', 'update'])('响应式桌面快照可完成云端 %s 并保
     structuredClone,
     migrateOfficialCloudPlugins,
     syncComponentsFromInit,
-    runComponentInit: vi.fn(async () => [entry]),
+    readInitComponents: vi.fn(async () => [entry]),
     readCachedPluginRuntime: vi.fn(async () =>
       mode === 'update' ? { source: OFFICIAL_CALENDAR_SOURCE, version: '1.0.2', digest: 'b'.repeat(64) } : null,
     ),
@@ -147,6 +153,9 @@ it('版本列表不可用时保留本地组件，不逐个查询详情', async (
   const runtime = vi.fn(async () => ({ source: OFFICIAL_NOTES_SOURCE, version: '1.2.3' }))
   const context = vm.createContext({
     state,
+    ref,
+    watch: vi.fn(),
+    ready: ref(true),
     busy: ref(false),
     blocked: false,
     saving: false,
@@ -159,7 +168,7 @@ it('版本列表不可用时保留本地组件，不逐个查询详情', async (
     migrateOfficialCloudPlugins,
     refreshCloudPlugins,
     syncComponentsFromInit,
-    runComponentInit: vi.fn(async () => undefined),
+    readInitComponents: vi.fn(async () => undefined),
     readCachedPluginRuntime: vi.fn(async () => null),
     fetchPluginRuntimeDirect: vi.fn(async () => ({ source: OFFICIAL_NOTES_SOURCE, version: '1.2.3' })),
     fetchPluginRuntime: runtime,
@@ -172,4 +181,46 @@ it('版本列表不可用时保留本地组件，不逐个查询详情', async (
   expect(lookup).not.toHaveBeenCalled()
   expect(runtime).not.toHaveBeenCalled()
   expect(commitDesktop).not.toHaveBeenCalled()
+})
+
+it('config 到达时正在编辑面板，关闭面板后应用缓存清单且不另发版本请求', async () => {
+  const panel = ref('editor'),
+    commitDesktop = vi.fn(),
+    readInitComponents = vi.fn(async () => [])
+  const stops: (() => void)[] = []
+  const context = vm.createContext({
+    ref,
+    watch: (...args: Parameters<typeof watch>) => {
+      const stop = watch(...args)
+      stops.push(stop)
+      return stop
+    },
+    state: ref({ key: 'guest', document: { snapshot: createDesktop() } }),
+    ready: ref(true),
+    busy: ref(false),
+    blocked: false,
+    saving: false,
+    pending: undefined,
+    editing: false,
+    panel,
+    accountTarget: ref(null),
+    revision: 0,
+    document: { hidden: false },
+    structuredClone,
+    readInitComponents,
+    migrateOfficialCloudPlugins: async () => false,
+    syncComponentsFromInit: async (desktop: unknown) => ({ desktop, updated: ['updated'] }),
+    readCachedPluginRuntime: vi.fn(),
+    fetchPluginRuntimeDirect: vi.fn(),
+    commitDesktop,
+  })
+  vm.runInContext(code, context)
+  await vm.runInContext('syncComponentsOnOpen()', context)
+  expect(readInitComponents).not.toHaveBeenCalled()
+  expect(commitDesktop).not.toHaveBeenCalled()
+  panel.value = ''
+  await nextTick()
+  await vi.waitFor(() => expect(commitDesktop).toHaveBeenCalledOnce())
+  expect(readInitComponents).toHaveBeenCalledOnce()
+  stops.forEach((stop) => stop())
 })

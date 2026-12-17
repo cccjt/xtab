@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest'
-import { createDesktop } from '../src/native-model'
+import { createDesktop, type Json } from '../src/native-model'
 import { withoutNotes } from '../src/notes-sync'
 import { legacyDesktop } from './fixtures/legacy'
 const fixtures = vi.hoisted(() => ({
@@ -35,7 +35,7 @@ vi.mock('../src/auth', async (importOriginal) => ({
   api: (...args: unknown[]) => (args[0] === '/xtab/notes' ? fixtures.notesApi(...args) : fixtures.api(...args)),
   login: fixtures.login,
 }))
-/** 初始化配置已在本地缓存，协调器不会为这些用例额外请求配置接口。 */
+/** 初始化配置已在本地缓存；只有显式 startup 才会后台刷新。 */
 const initConfig = () => ({
   version: 'test',
   desktop: createDesktop(),
@@ -72,6 +72,56 @@ function session() {
   fixtures.store.set('session', { token: 'test-only', profile: { userId: '42', nickname: '测试用户' } })
 }
 describe('后台协调器', () => {
+  it('仅有本机草稿预览的干净桌面切号时也保留恢复副本', async () => {
+    session()
+    const snapshot = createDesktop()
+    ;(snapshot.navConfig[0].children as Json[]).push({
+      id: 'preview',
+      name: '本机预览',
+      type: 'component',
+      component: 'xtabScript',
+      config: { localDraft: true, sourceScript: 'private source' },
+    })
+    fixtures.store.set('guest', { snapshot, version: 1, baseRevision: 1, dirty: false })
+    fixtures.login.mockResolvedValue({ token: 'other', profile: { userId: '99' } })
+    fixtures.api.mockResolvedValue({ revision: 0, schemaVersion: 2, snapshot: null })
+    const { dispatch } = await import('../src/coordinator')
+    await dispatch({ type: 'login' })
+    expect(JSON.stringify(fixtures.store.get('browserRecovery:42'))).toContain('private source')
+    expect(JSON.stringify(fixtures.api.mock.calls)).not.toContain('private source')
+  })
+  it('作者草稿预览不随桌面上传，拉取云布局后仍保留本机预览', async () => {
+    session()
+    const snapshot = createDesktop()
+    const preview = {
+      id: 'private-preview',
+      name: '本机预览',
+      size: '1x2',
+      type: 'component',
+      component: 'xtabScript',
+      config: { localDraft: true, sourceScript: 'private draft source', scriptUid: 'local-editor-demo' },
+    }
+    ;(snapshot.navConfig[0].children as Json[]).push(preview)
+    snapshot.navConfig[0].name = '本机布局编辑'
+    fixtures.store.set('guest', { snapshot, version: 1, baseRevision: 1, dirty: true })
+    fixtures.api.mockImplementation(async (_path: string, _token: string, body?: { snapshot: unknown }) => ({
+      revision: body ? 2 : 1,
+      schemaVersion: 2,
+      snapshot: body?.snapshot || createDesktop(),
+    }))
+    const { dispatch } = await import('../src/coordinator')
+    await dispatch({ type: 'sync' })
+    const uploaded = fixtures.api.mock.calls.find((call) => !!call[2])?.[2]
+    expect(uploaded).toBeDefined()
+    expect(JSON.stringify(uploaded)).not.toContain('private draft source')
+    const cloud = createDesktop()
+    cloud.navConfig[0].name = '云端新布局'
+    fixtures.api.mockResolvedValue({ revision: 3, schemaVersion: 2, snapshot: cloud })
+    const pulled = await dispatch({ type: 'sync' })
+    expect(pulled.document.snapshot.navConfig[0].name).toBe('云端新布局')
+    expect(pulled.document.snapshot.navConfig[0].children).toContainEqual(preview)
+    expect(pulled.document.dirty).toBe(false)
+  })
   // 天气刷新与配置改回原样都没有待上传配置，云端新版应直接接管。
   it.each(['weather', 'city', 'revert'])('%s 后没有实际配置修改时自动应用云端新版', async (kind) => {
     session()
@@ -203,7 +253,7 @@ describe('后台协调器', () => {
       await vi.advanceTimersByTimeAsync(60000)
     }
     expect(fixtures.browserCheck).not.toHaveBeenCalled()
-    expect(fixtures.api.mock.calls.map(([path]) => path)).toEqual(['/xtab/config'])
+    expect(fixtures.api.mock.calls.map(([path]) => path)).toEqual(Array(3).fill('/xtab/config'))
   })
   it('五分钟同步遇到401才退出，保留本机编辑且提示仅生成一次', async () => {
     session()
@@ -478,11 +528,12 @@ describe('后台协调器', () => {
     vi.resetModules()
     ;({ dispatch } = await import('../src/coordinator'))
     fixtures.api
+      .mockResolvedValueOnce(initConfig())
       .mockResolvedValueOnce({ revision: 1, schemaVersion: 2, snapshot: createDesktop() })
       .mockResolvedValueOnce({ revision: 2, schemaVersion: 2, snapshot: createDesktop() })
     await dispatch({ type: 'load', startup: true })
     await vi.advanceTimersByTimeAsync(3000)
-    expect(fixtures.api).toHaveBeenCalledTimes(1)
+    expect(fixtures.api.mock.calls.filter(([path]) => path !== '/xtab/config')).toHaveLength(1)
     await vi.advanceTimersByTimeAsync(27000)
     await dispatch({ type: 'sync', automatic: true })
     await dispatch({ type: 'load' })
@@ -1043,27 +1094,27 @@ describe('后台协调器', () => {
 
 // 请求次数通过真实 dispatch 和持久存储验证，覆盖新标签与后台重启后的共享窗口。
 describe('启动共享请求窗口', () => {
-  it('匿名启动仅异步请求 config 和版本列表，两个请求挂起时仍能读取本地桌面', async () => {
+  it('匿名启动只有 config 请求，挂起时仍能读取本地桌面；版本数组随配置落盘', async () => {
     const releases = new Map<string, (value: unknown) => void>()
     fixtures.api.mockImplementation((path: string) => new Promise((resolve) => releases.set(path, resolve)))
     const { dispatch } = await import('../src/coordinator')
-    const { runComponentInit } = await import('../src/component-init')
+    const { readInitComponents } = await import('../src/component-init')
     const first = await dispatch({ type: 'load', localOnly: true })
     expect(fixtures.api).not.toHaveBeenCalled()
     await dispatch({ type: 'load', startup: true })
-    const versions = runComponentInit()
-    await vi.waitFor(() => expect(releases.size).toBe(2))
+    await vi.waitFor(() => expect(releases.size).toBe(1))
     expect((await dispatch({ type: 'load', localOnly: true })).document.snapshot).toEqual(first.document.snapshot)
-    expect([...releases.keys()].sort()).toEqual(['/xtab/config', '/xtab/plugin/versions'])
-    releases.get('/xtab/config')!(initConfig())
-    releases.get('/xtab/plugin/versions')!({ list: [] })
-    await versions
-    await vi.waitFor(() => expect(fixtures.store.get('requestWindow:config')).toMatchObject({ failures: 0, retryAt: 0 }))
+    expect([...releases.keys()]).toEqual(['/xtab/config'])
+    const components = [{ id: 'widget', version: '1.0.0', sha256: 'a'.repeat(64), hasPackage: false, openSource: true }]
+    releases.get('/xtab/config')!({ ...initConfig(), components })
+    await vi.waitFor(() => expect(fixtures.store.get('requestWindow:config')).not.toHaveProperty('pendingUntil'))
+    expect(await readInitComponents()).toEqual(components)
+    fixtures.api.mockResolvedValue({ ...initConfig(), components })
     await dispatch({ type: 'load', startup: true })
-    await runComponentInit()
     expect(fixtures.api).toHaveBeenCalledTimes(2)
+    await vi.waitFor(() => expect(fixtures.store.get('requestWindow:config')).not.toHaveProperty('pendingUntil'))
   })
-  it('访客配置失败后由自动唤醒补取，始终不请求云端桌面', async () => {
+  it('访客配置失败后自动唤醒不轮询，下次打开重试且不请求云端桌面', async () => {
     fixtures.store.delete('initConfig')
     fixtures.api.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(initConfig())
     const { dispatch } = await import('../src/coordinator')
@@ -1071,6 +1122,9 @@ describe('启动共享请求窗口', () => {
     await vi.waitFor(() => expect(fixtures.store.get('requestWindow:config')).toMatchObject({ failures: 1 }))
     await vi.advanceTimersByTimeAsync(60000)
     await dispatch({ type: 'sync', automatic: true, silent: true })
+    expect(fixtures.api).toHaveBeenCalledTimes(1)
+    expect(fixtures.store.get('initConfig')).toBeUndefined()
+    await dispatch({ type: 'load', startup: true })
     await vi.waitFor(() => expect(fixtures.store.get('initConfig')).toBeDefined())
     expect(fixtures.api.mock.calls.map((call) => call[0])).toEqual(['/xtab/config', '/xtab/config'])
     expect(fixtures.notesApi).not.toHaveBeenCalled()
@@ -1095,10 +1149,12 @@ describe('启动共享请求窗口', () => {
     expect(fixtures.api).toHaveBeenCalledTimes(1)
     expect(fixtures.notesApi).toHaveBeenCalledTimes(1)
   })
-  it('新标签、自动和手动同步均不探测登录状态，直接使用本地令牌', async () => {
+  it('登录用户每次打开通过 config 校验身份，数据同步不额外探测登录', async () => {
     session()
     fixtures.browserEnabled.mockReturnValue(true)
-    fixtures.api.mockResolvedValue({ revision: 0, schemaVersion: 2, snapshot: null })
+    fixtures.api.mockImplementation(async (path) =>
+      path === '/xtab/config' ? initConfig() : { revision: 0, schemaVersion: 2, snapshot: null },
+    )
     const { dispatch } = await import('../src/coordinator')
     await dispatch({ type: 'load', startup: true })
     await vi.advanceTimersByTimeAsync(3000)
@@ -1106,16 +1162,18 @@ describe('启动共享请求窗口', () => {
     await vi.advanceTimersByTimeAsync(3000)
     await dispatch({ type: 'load' })
     expect(fixtures.browserCheck).not.toHaveBeenCalled()
-    expect(fixtures.api).toHaveBeenCalledTimes(1)
+    expect(fixtures.api.mock.calls.filter(([path]) => path === '/xtab/config')).toHaveLength(2)
+    expect(fixtures.api).toHaveBeenCalledWith('/xtab/config', 'test-only')
+    expect(fixtures.api.mock.calls.filter(([path]) => path === '/xtab/desktop')).toHaveLength(1)
     await vi.advanceTimersByTimeAsync(54000)
     await dispatch({ type: 'sync', automatic: true })
     expect(fixtures.browserCheck).not.toHaveBeenCalled()
-    expect(fixtures.api).toHaveBeenCalledTimes(1)
+    expect(fixtures.api.mock.calls.filter(([path]) => path === '/xtab/desktop')).toHaveLength(1)
     await dispatch({ type: 'sync' })
     expect(fixtures.browserCheck).not.toHaveBeenCalled()
-    expect(fixtures.api).toHaveBeenCalledTimes(2)
+    expect(fixtures.api.mock.calls.filter(([path]) => path === '/xtab/desktop')).toHaveLength(2)
   })
-  it('配置请求尚未完成时后台重启不重复下载；失败退避跨重启且手动重试立即', async () => {
+  it('配置请求尚未完成时后台重启不重复下载；失败后下次打开立即重试', async () => {
     fixtures.store.delete('initConfig')
     let reject!: (reason: Error) => void
     fixtures.api.mockImplementationOnce(
@@ -1134,12 +1192,66 @@ describe('启动共享请求窗口', () => {
     await vi.waitFor(() => expect(fixtures.store.get('requestWindow:config')).toMatchObject({ failures: 1 }))
     vi.resetModules()
     coordinator = await import('../src/coordinator')
-    await coordinator.dispatch({ type: 'load', startup: true })
-    expect(fixtures.api).toHaveBeenCalledTimes(1)
     fixtures.api.mockResolvedValue(initConfig())
-    await coordinator.dispatch({ type: 'init' })
+    await coordinator.dispatch({ type: 'load', startup: true })
     await vi.waitFor(() => expect(fixtures.store.get('initConfig')).toBeDefined())
     expect(fixtures.api).toHaveBeenCalledTimes(2)
+  })
+  it.each(['authenticated', 'expired', 'failure'])('config 的 %s 结果仅更新当前会话，身份不进入公共配置', async (status) => {
+    session()
+    const snapshot = createDesktop()
+    snapshot.navConfig[0].name = '保留本机编辑'
+    fixtures.store.set('guest', { snapshot, version: 1, baseRevision: 1, dirty: true })
+    if (status === 'failure') fixtures.api.mockRejectedValue(new Error('服务暂不可用'))
+    else fixtures.api.mockResolvedValue({ ...initConfig(), auth: { status, profile: { userId: '42', nickname: '新名字' } } })
+    const { dispatch } = await import('../src/coordinator')
+    await dispatch({ type: 'load', startup: true })
+    await vi.waitFor(() => expect(fixtures.store.get('requestWindow:config')).not.toHaveProperty('pendingUntil'))
+    const result = await dispatch({ type: 'load', localOnly: true })
+    expect(result.document.snapshot.navConfig[0].name).toBe('保留本机编辑')
+    expect(result.document.dirty).toBe(true)
+    expect(result.profile?.nickname ?? null).toBe(status === 'expired' ? null : status === 'failure' ? '测试用户' : '新名字')
+    expect(fixtures.store.get('initConfig')).not.toHaveProperty('auth')
+    expect(fixtures.browserCheck).not.toHaveBeenCalled()
+  })
+  it('旧账号的 config 过期回执不会退出请求期间切换的新账号', async () => {
+    session()
+    let release!: (value: unknown) => void
+    fixtures.api.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = resolve
+        }),
+    )
+    const { dispatch } = await import('../src/coordinator')
+    await dispatch({ type: 'load', startup: true })
+    fixtures.store.set('session', { token: 'new-token', profile: { userId: '99' } })
+    release({ ...initConfig(), auth: { status: 'expired' } })
+    await vi.waitFor(() => expect(fixtures.store.get('requestWindow:config')).not.toHaveProperty('pendingUntil'))
+    expect(fixtures.store.get('session')).toMatchObject({ token: 'new-token', profile: { userId: '99' } })
+  })
+  it('跨标签正在请求时复用租约，超时后旧回执不回滚新配置', async () => {
+    const releases: ((value: unknown) => void)[] = []
+    fixtures.api.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          releases.push(resolve)
+        }),
+    )
+    const first = await import('../src/coordinator')
+    await first.dispatch({ type: 'load', startup: true })
+    vi.resetModules()
+    const second = await import('../src/coordinator')
+    await second.dispatch({ type: 'load', startup: true })
+    expect(fixtures.api).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(30001)
+    await second.dispatch({ type: 'load', startup: true })
+    expect(fixtures.api).toHaveBeenCalledTimes(2)
+    releases[1]({ ...initConfig(), version: 'new' })
+    await vi.waitFor(() => expect(fixtures.store.get('initConfig')).toHaveProperty('version', 'new'))
+    releases[0]({ ...initConfig(), version: 'old' })
+    await vi.advanceTimersByTimeAsync(50)
+    expect(fixtures.store.get('initConfig')).toHaveProperty('version', 'new')
   })
   it('失败窗口内的新编辑不被旧版本退避吞掉；显式登录和退出仍立即请求', async () => {
     session()
@@ -1166,23 +1278,26 @@ describe('启动共享请求窗口', () => {
   })
   it('重复并发启动、后台重启均复用五分钟同步窗口，到期才再次请求', async () => {
     session()
-    fixtures.api.mockResolvedValue({ revision: 0, schemaVersion: 2, snapshot: null })
+    fixtures.api.mockImplementation(async (path) =>
+      path === '/xtab/config' ? initConfig() : { revision: 0, schemaVersion: 2, snapshot: null },
+    )
     let coordinator = await import('../src/coordinator')
     await Promise.all(Array.from({ length: 8 }, () => coordinator.dispatch({ type: 'load', startup: true })))
     await vi.advanceTimersByTimeAsync(3000)
-    expect(fixtures.api).toHaveBeenCalledTimes(1)
+    expect(fixtures.api.mock.calls.filter(([path]) => path === '/xtab/desktop')).toHaveLength(1)
     expect(fixtures.notesApi).toHaveBeenCalledTimes(1)
     vi.resetModules()
     coordinator = await import('../src/coordinator')
     await coordinator.dispatch({ type: 'load', startup: true })
     await vi.advanceTimersByTimeAsync(3000)
-    expect(fixtures.api).toHaveBeenCalledTimes(1)
+    expect(fixtures.api.mock.calls.filter(([path]) => path === '/xtab/desktop')).toHaveLength(1)
     await vi.advanceTimersByTimeAsync(300000)
     await coordinator.dispatch({ type: 'sync', automatic: true })
-    expect(fixtures.api).toHaveBeenCalledTimes(2)
+    expect(fixtures.api.mock.calls.filter(([path]) => path === '/xtab/desktop')).toHaveLength(2)
   })
   it('自动失败持久退避；手动同步立即绕过，并且新账号不继承旧账号窗口', async () => {
     session()
+    fixtures.store.set('guest', { snapshot: createDesktop(), version: 1, baseRevision: 1, dirty: false })
     fixtures.api.mockRejectedValue(new Error('offline'))
     let coordinator = await import('../src/coordinator')
     await coordinator.dispatch({ type: 'sync', automatic: true, silent: true })

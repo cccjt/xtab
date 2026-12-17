@@ -17,6 +17,8 @@ function desktopWith(...plugins: { id: string; version: string; source: string }
       scriptData: {},
       pluginId: plugin.id,
       pluginVersion: plugin.version,
+      pluginOpenSource: true,
+      pluginPackage: true,
     },
   }))
   return desktop
@@ -32,7 +34,7 @@ const configOf = (desktop: ReturnType<typeof createDesktop>, index: number) =>
 
 it('只更新版本或包摘要不一致的已安装组件，清单外的组件保持本机版本', async () => {
   const desktop = desktopWith(
-    { id: 'same', version: '1.0.0', source: source('同版', '1.0.0') },
+    { id: 'same', version: '1.0.0', source: source('插件', '1.0.0') },
     { id: 'changed', version: '1.0.0', source: source('待升级', '1.0.0') },
     { id: 'local-only', version: '1.0.0', source: source('本机', '1.0.0') },
   )
@@ -101,4 +103,18 @@ it('另一页面已下载新版本时只应用缓存，不再下载', async () =
   expect(result.updated).toEqual(['cached'])
   expect(configOf(result.desktop, 0).pluginVersion).toBe('2.0.0')
   expect(download).not.toHaveBeenCalled()
+})
+
+it.each([false, true])('源码组件同版本哈希变化也更新；已缓存=%s 时不重复下载', async (alreadyCached) => {
+  const desktop = desktopWith({ id: 'source', version: '1.0.0', source: source('旧源码', '1.0.0') })
+  const latest = { ...runtime('1.0.0', 'b'.repeat(64)), source: source('新源码', '1.0.0') }
+  const download = vi.fn(async () => latest)
+  const result = await syncComponentsFromInit(
+    desktop,
+    [{ id: 'source', version: '1.0.0', sha256: latest.digest, hasPackage: false, openSource: true }],
+    { cached: async () => (alreadyCached ? latest : runtime('1.0.0', 'a'.repeat(64))), download },
+  )
+  expect(result.updated).toEqual(['source'])
+  expect(configOf(result.desktop, 0)).toMatchObject({ sourceScript: latest.source, pluginPackage: false })
+  expect(download).toHaveBeenCalledTimes(alreadyCached ? 0 : 1)
 })

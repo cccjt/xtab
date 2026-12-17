@@ -11,7 +11,8 @@ import {
   type RuntimeConfig,
 } from './init-config'
 import { readStore, writeStore, removeStore, withStoreLock } from './storage'
-import { claimRequestWindow, finishRequestWindow } from './request-window'
+import { withoutLocalDraftPreviews, retainLocalDraftPreviews, hasLocalDraftPreviews } from './local-draft-desktop'
+import { claimRequestWindow, claimStartupRequest, finishRequestWindow, ownsStartupRequest, finishStartupRequest } from './request-window'
 import { api, ApiError, sendSms, login, avatarOf, type Session, type Profile } from './auth'
 import { browserSessionEnabled, connectBrowserSession, endBrowserSession } from './browser-session'
 import { decideSync, type LocalDocument, type Remote } from './sync'
@@ -45,6 +46,9 @@ export type Message = {
   desktop?: Desktop
   backup?: Desktop
   config?: InitConfig
+  /** 捕获请求发起时的令牌，仅用于防止迟到登录结果覆盖新会话；空串表示访客。 */
+  configAuthToken?: string
+  configRequestOwner?: string
   catalogConfig?: RuntimeConfig
   account?: string
   secret?: string
@@ -64,11 +68,10 @@ const LOCAL_KEY = 'guest'
 let queue: Promise<unknown> = Promise.resolve()
 let debounce: ReturnType<typeof setTimeout> | undefined
 let openedKey: string | undefined
-/** 服务端初始化配置只成功缓存一次；失败保留骨架桌面并允许重试。 */
+/** 配置缓存支撑首屏；每次打开异步刷新，失败保留旧配置。 */
 let initConfig: InitConfig | undefined,
   initLoading = false,
-  initError = '',
-  initRetryAt = 0
+  initError = ''
 let runtimeConfig: RuntimeConfig | undefined
 /** 完整默认缓存与组件资料缓存独立恢复，两者都只读取本地。 */
 async function restoreConfig(): Promise<void> {
@@ -172,8 +175,8 @@ async function activateSession(session: Session): Promise<Awaited<ReturnType<typ
   const previous = await context(false)
   const previousUser = previous.profile?.userId ?? (await readStore<string>('browserPreviousUser'))
   if (previousUser && previousUser !== session.profile.userId) {
-    // 仅归档未上传内容；再次切换时不能用干净云端快照覆盖尚未恢复的旧编辑。
-    if (previous.document.dirty || previous.document.notesSync?.dirty)
+    // 本机草稿不进入云 dirty，但切号也必须归档；普通干净快照仍不能覆盖旧恢复记录。
+    if (previous.document.dirty || previous.document.notesSync?.dirty || hasLocalDraftPreviews(previous.document.snapshot))
       await writeStore('browserRecovery:' + previousUser, previous.document)
     await writeStore(LOCAL_KEY, {
       snapshot: validateDesktop(createDesktop()),
@@ -261,36 +264,46 @@ function remoteValid(value: Remote, local?: LocalDocument): Remote {
   if (value.snapshot) value.snapshot = validateDesktop(value.snapshot)
   return value
 }
-/** 统一 config 后台补取配置；游客启动按五分钟窗口刷新，已有桌面不被默认值覆盖。 */
-async function startInit(ctx: ViewState, force = false, refresh = false): Promise<void> {
+/** 统一 config 每次打开后台刷新；仅合并在途请求，不设定时器和成功冷却。 */
+async function startInit(ctx: ViewState & { session?: Session }, force = false, refresh = false): Promise<void> {
   const defaults = !!ctx.document.seed
   // 其他页面可能刚完成初始化，先恢复持久缓存再决定是否联网。
   await restoreConfig()
-  if ((!refresh && !force && (defaults ? initConfig : runtimeConfig)) || initLoading || Date.now() < initRetryAt) return
-  if (!(await claimRequestWindow('config', force))) return
+  if ((!refresh && !force && (defaults ? initConfig : runtimeConfig)) || initLoading) return
+  const owner = await claimStartupRequest()
+  if (!owner) return
   initLoading = true
+  const token = ctx.session?.token || ''
   void (async () => {
     try {
-      const config = await fetchInitConfig()
-      await dispatch({ type: 'applyInit', config })
+      const config = await fetchInitConfig(token)
+      await dispatch({ type: 'applyInit', config, configAuthToken: token, configRequestOwner: owner })
     } catch (error) {
       initError = error instanceof Error ? error.message : '初始化配置加载失败'
-      initRetryAt = Date.now() + 30000
-      await withStoreLock(() => finishRequestWindow('config', false, 0))
+      await withStoreLock(() => finishStartupRequest(owner, false))
     } finally {
       initLoading = false
     }
   })()
 }
 /** 首次启动配置到达后替换未编辑的骨架桌面；已有桌面或真实编辑只更新配置缓存。 */
-async function applyInit(ctx: ViewState & { session?: Session }, config: InitConfig): Promise<ViewState> {
+async function applyInit(ctx: ViewState & { session?: Session }, config: InitConfig, authToken?: string): Promise<ViewState> {
   const normalized = normalizeInitConfig(config)
   await persistInitConfig(normalized)
-  initConfig = normalized
-  runtimeConfig = normalized
+  const { auth, ...shared } = normalized
+  initConfig = shared
+  runtimeConfig = shared
   initError = ''
-  initRetryAt = 0
-  await finishRequestWindow('config', true, 300000)
+  // 只消费本次请求确认的身份，公共缓存和旧账号响应都不能改变当前登录。
+  const currentSession = await readStore<Session | null>('session')
+  if (authToken !== undefined && authToken === (currentSession?.token || '') && authToken === (ctx.session?.token || '')) {
+    if (auth?.status === 'expired' && ctx.session) await browserLoggedOut(ctx)
+    else if (auth?.status === 'authenticated' && ctx.session && auth.profile.userId === ctx.session.profile.userId) {
+      ctx.session = { ...ctx.session, profile: auth.profile }
+      ctx.profile = auth.profile
+      if (JSON.stringify(currentSession) !== JSON.stringify(ctx.session)) await writeStore('session', ctx.session)
+    }
+  }
   // 单一本机配置仍标记为未初始化时才应用默认值；真实编辑会先清除 seed。
   if (ctx.document.seed) {
     ctx.document.snapshot = validateDesktop(normalized.desktop)
@@ -368,7 +381,12 @@ async function synchronize(
       d.conflict = remote
       d.error = '检测到其他设备的修改，请选择要保留的版本'
     } else if (action === 'pull') {
-      const candidate = validateDesktop(remote.snapshot)
+      let previewOverflow = false
+      const candidate = retainLocalDraftPreviews(validateDesktop(remote.snapshot), d.snapshot, () => {
+        previewOverflow = true
+      })
+      // 极端满容量布局仍正常接纳；预览实例和配置保存在独立本机恢复键，后续 pull 不覆盖。
+      if (previewOverflow) await writeStore('browserRecovery:localDrafts:' + ctx.session.profile.userId, d)
       candidate.notes = d.snapshot.notes
       delete candidate.storage['db:notes']
       const next = validateDesktop(candidate)
@@ -388,7 +406,11 @@ async function synchronize(
     } else if (action === 'push') {
       if (!d.notesSync?.initialized) throw Error('备忘录尚未迁移成功，已保留本地设置，请稍后重试')
       const result = remoteValid(
-        await call({ baseRevision: remote.revision, schemaVersion: 2, snapshot: portableDesktop(withoutNotes(d.snapshot)) }),
+        await call({
+          baseRevision: remote.revision,
+          schemaVersion: 2,
+          snapshot: portableDesktop(withoutLocalDraftPreviews(withoutNotes(d.snapshot))),
+        }),
       )
       // 后端回执必须确认版本递增且摘要来自本次快照，否则写入未生效，不能当作同步成功。
       if (result.revision !== remote.revision + 1) throw Error('云端保存回执与本次提交不一致')
@@ -416,7 +438,11 @@ async function synchronize(
       action !== 'push'
     ) {
       const result = remoteValid(
-        await call({ baseRevision: d.baseRevision, schemaVersion: 2, snapshot: portableDesktop(withoutNotes(d.snapshot)) }),
+        await call({
+          baseRevision: d.baseRevision,
+          schemaVersion: 2,
+          snapshot: portableDesktop(withoutLocalDraftPreviews(withoutNotes(d.snapshot))),
+        }),
       )
       d.baseRevision = result.revision
       d.cloudMd5 = result.md5 || undefined
@@ -491,20 +517,22 @@ async function handle(m: Message): Promise<ViewState> {
         openedKey = ctx.key
         if (ctx.session) schedule(ctx.key, false)
       }
-      await startInit(ctx, false, !!m.startup && !ctx.session)
+      await startInit(ctx, false, !!m.startup)
     }
     return initConfig && ctx.document.seed ? await applyInit(ctx, initConfig) : view(ctx)
   }
-  // 初始化配置只在本地缓存为空时请求；手动重试立即清空退避时间。
+  // 手动重试允许刷新已有缓存，仍与正在进行的启动请求合并。
   if (m.type === 'init') {
     initError = ''
-    initRetryAt = 0
     await startInit(ctx, true)
     return initConfig && ctx.document.seed ? await applyInit(ctx, initConfig) : view(ctx)
   }
   if (m.type === 'applyInit') {
     if (!m.config) throw Error('缺少初始化配置')
-    return applyInit(ctx, m.config)
+    if (m.configRequestOwner && !(await ownsStartupRequest(m.configRequestOwner))) return view(ctx)
+    const result = await applyInit(ctx, m.config, m.configAuthToken)
+    if (m.configRequestOwner) await finishStartupRequest(m.configRequestOwner, true)
+    return result
   }
   // 组件目录响应只更新运行资料，不改变桌面、版本或 dirty 标记。
   if (m.type === 'applyCatalog') {
@@ -512,8 +540,6 @@ async function handle(m: Message): Promise<ViewState> {
     await persistRuntimeConfig(config)
     runtimeConfig = config
     initError = ''
-    initRetryAt = 0
-    await finishRequestWindow('config', true, 0)
     return view(ctx)
   }
   // 未确认编辑只恢复到未变化的基线；发生冲突则静默保留副本，当前桌面继续使用和保存。
@@ -561,8 +587,7 @@ async function handle(m: Message): Promise<ViewState> {
   // 后台定时补偿和恢复网络不能打断正在等待的编辑防抖；手动同步仍可立即执行。
   if (m.type === 'sync') {
     if (m.automatic && debounce) return view(ctx)
-    // 视图刷新已改为纯本地读取，自动唤醒同时补偿首次配置失败；访客仍不请求账号桌面。
-    await startInit(ctx)
+    // 自动同步只处理用户数据，不轮询 config；失败配置留待下次打开或手动重试。
     const result = await synchronize(ctx, undefined, false, !!m.silent, !!m.automatic)
     return result
   }

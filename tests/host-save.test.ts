@@ -17,6 +17,7 @@ it('自有桌面保持较新的乐观草稿，旧回执期间继续编辑不会�
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
   }).outputText
   const context = vm.createContext({
+    componentSyncPending: { value: false },
     ownDesktop: { value: true },
     busy: { value: false },
     ownDraft: { value: undefined },
@@ -115,6 +116,7 @@ it('配置读取等待期间完成的编辑不会被较早响应覆盖', async (
   let release!: (value: unknown) => void
   const reloadDesktop = vi.fn()
   const context = vm.createContext({
+    componentSyncPending: { value: false },
     state: { value: before },
     ready: { value: true },
     saving: false,
@@ -163,6 +165,7 @@ it.each(['refresh', 'accountState'])('%s 收到仅字段顺序不同的桌面不
   const next = { key: 'guest', document: { snapshot } }
   const reloadDesktop = vi.fn()
   const context = vm.createContext({
+    componentSyncPending: { value: false },
     state: { value: { key: 'guest', document: { snapshot: before } } },
     ready: { value: true },
     saving: false,

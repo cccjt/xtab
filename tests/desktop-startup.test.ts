@@ -16,9 +16,11 @@ it('启动立即读取本地缓存并初始化真实桌面，不等待过渡页�
   const cached = { key: 'guest', document: { snapshot: { navConfig: [{ id: 'local', name: '本地桌面' }] } } }
   const request = vi.fn().mockResolvedValue(cached),
     initialize = vi.fn(),
-    refresh = vi.fn(),
+    refresh = vi.fn(async () => {}),
     state = { value: undefined }
   const context = vm.createContext({
+    componentSyncPending: { value: false },
+    syncComponentsOnOpen: vi.fn(),
     scriptBridge: {},
     startPluginCacheCleanup: vi.fn(() => () => {}),
     stopPluginCacheCleanup: undefined,

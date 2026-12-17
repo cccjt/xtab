@@ -68,6 +68,9 @@ vi.mock('../src/storage', () => ({
   writeStore: async (key: string, value: unknown) => {
     store.data.set(key, structuredClone(value))
   },
+  removeStore: async (key: string) => {
+    store.data.delete(key)
+  },
 }))
 
 beforeEach(() => {
@@ -106,5 +109,13 @@ describe.skipIf(!hasBackendResources)('初始化配置', () => {
     const value = await load()
     expect(api).toHaveBeenCalledWith('/xtab/config')
     expect(value.desktop.navConfig.length).toBe(5)
+  })
+  it('统一缓存保留组件哈希与源码包标记，移除身份和旧列表缓存', async () => {
+    store.data.set('componentVersionsV1', { components: [] })
+    const components = [{ id: 'source', version: '1.0.0', sha256: 'a'.repeat(64), hasPackage: false, openSource: true }]
+    await persistInitConfig(normalizeInitConfig({ ...config(), components, auth: { status: 'expired' } }))
+    expect((await readInitConfig())?.components).toEqual(components)
+    expect(store.data.get(INIT_CONFIG_KEY)).not.toHaveProperty('auth')
+    expect(store.data.has('componentVersionsV1')).toBe(false)
   })
 })

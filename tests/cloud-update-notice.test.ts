@@ -14,6 +14,7 @@ afterEach(() => vi.useRealTimers())
 it('新更新提示三秒后消失，旧缓存及重复同步不会再次提示或延长计时', () => {
   vi.useFakeTimers()
   const context = vm.createContext({
+    componentSyncPending: { value: false },
     lastCloudUpdate: 'cached',
     cloudNotice: { value: false },
     cloudNoticeTimer: undefined,
@@ -45,6 +46,7 @@ it('编辑期间暂缓的云端数据不提前提示，实际接纳后提示', a
   const showCloudUpdate = vi.fn(),
     reloadDesktop = vi.fn()
   const context = vm.createContext({
+    componentSyncPending: { value: false },
     ready: { value: true },
     saving: false,
     pending: undefined,

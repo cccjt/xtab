@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, onUnmounted, ref, shallowRef } from 'vue'
+import { defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { X, Cloud, Download, Upload, RotateCcw } from 'lucide-vue-next'
 import accountStyles from './account-inline.css?url'
 import AiBridgeOverlay from './components/AiBridgeOverlay.vue'
@@ -27,7 +27,7 @@ import {
 } from './plugin-package-service'
 import { migrateOfficialCloudPlugins } from './desktop/official-cloud-plugins'
 import { syncComponentsFromInit } from './plugin-init-sync'
-import { runComponentInit } from './component-init'
+import { readInitComponents } from './component-init'
 import type { ComponentManifestEntry } from './media-manifest'
 import { renderWebsiteIcon, disposeWebsiteIconRenders } from './website-icon-client'
 import { renderScriptPage, disposeScriptPageRenders } from './script-render-client'
@@ -124,6 +124,7 @@ let refreshing = false,
 let componentSyncTask: Promise<void> | undefined,
   componentSyncAgain = false,
   initComponents = new Map<string, ComponentManifestEntry>()
+const componentSyncPending = ref(false)
 /**
  * 本地渲染后异步比对版本列表；清单缺失不扩散为逐组件详情请求。
  */
@@ -135,13 +136,17 @@ function syncComponentsOnOpen(): Promise<void> | undefined {
     componentSyncAgain = true
     return componentSyncTask
   }
-  if (busy.value || blocked || saving || pending || editing || panel.value || accountTarget.value) return
+  if (!ready.value || busy.value || blocked || saving || pending || editing || panel.value || accountTarget.value) {
+    componentSyncPending.value = true
+    return
+  }
+  componentSyncPending.value = false
   const generation = revision,
     key = current.key,
     snapshotText = JSON.stringify(current.document.snapshot)
   componentSyncTask = (async () => {
     try {
-      const entries = await runComponentInit()
+      const entries = await readInitComponents()
       if (!entries) return
       initComponents = new Map((entries || []).map((entry) => [entry.id, entry]))
       // 使用同一份快照完成迁移和更新，最后只提交一次，避免两次写入互相覆盖。
@@ -162,9 +167,21 @@ function syncComponentsOnOpen(): Promise<void> | undefined {
         download: (id, version, openSource, sha256) => fetchPluginRuntimeDirect(id, version, openSource, sha256),
       })
       if (!migrated && !result.updated.length) return
-      if (generation !== revision || state.value?.key !== key) return
-      if (JSON.stringify(state.value.document.snapshot) !== snapshotText) return
-      if (busy.value || blocked || saving || pending || editing || panel.value || accountTarget.value) return
+      if (
+        generation !== revision ||
+        state.value?.key !== key ||
+        JSON.stringify(state.value.document.snapshot) !== snapshotText ||
+        busy.value ||
+        blocked ||
+        saving ||
+        pending ||
+        editing ||
+        panel.value ||
+        accountTarget.value
+      ) {
+        componentSyncPending.value = true
+        return
+      }
       commitDesktop(result.desktop)
     } catch {
       /* 离线或组件服务不可用时保留本机版本，下次打开页面再试。 */
@@ -178,7 +195,12 @@ function syncComponentsOnOpen(): Promise<void> | undefined {
   })()
   return componentSyncTask
 }
-/** 本地快照挂载后打开指定入口，再启动已有的后台刷新。 */
+// 面板关闭或桌面重建后继续本地比对；普通编辑结束由既有本地 refresh 补偿，不新增联网计时器。
+watch([panel, accountTarget, busy, ready], () => {
+  if (componentSyncPending.value && !document.hidden) void syncComponentsOnOpen()
+})
+let startupRequested = false
+/** 本地快照挂载后只发起一次 config；桌面内部重建不重复请求。 */
 function initialize() {
   ready.value = true
   void nextTick(() => {
@@ -188,12 +210,12 @@ function initialize() {
     else if (location.hash === '#history') panel.value = 'history'
     reopenAccount = false
   })
-  void request({ type: 'load', startup: true })
-    .then(() => refresh())
-    .then(() => syncComponentsOnOpen())
-    .catch(() => undefined)
-  // 版本检查与配置请求并行；任何一个网络响应都不作为本地渲染前置条件。
-  void syncComponentsOnOpen()
+  if (!startupRequested) {
+    startupRequested = true
+    void request({ type: 'load', startup: true })
+      .then(() => refresh())
+      .catch(() => undefined)
+  }
 }
 /** 切换用户或云端桌面时重新创建运行环境，释放旧用户状态。 */
 function reloadDesktop() {
@@ -530,6 +552,7 @@ async function refresh() {
     /* 离线保留已加载桌面。 */
   } finally {
     refreshing = false
+    if (componentSyncPending.value && !document.hidden) void syncComponentsOnOpen()
   }
 }
 /** 显式恢复默认时才按需获取默认桌面；失败保留现有内容，不用骨架代替。 */
@@ -696,7 +719,7 @@ function onRuntimeMessage(
 function startRefreshPolling(): () => void {
   let timer: ReturnType<typeof setInterval> | undefined
   let lastSync = 0
-  // 可见页面每分钟唤醒共享调度，访客仅补取缺失配置；有账号时按五分钟窗口同步。
+  // 可见页面每分钟唤醒用户数据同步；访客不联网，config 只在打开时请求。
   const tick = async () => {
     if (Date.now() - lastSync >= 60000) {
       lastSync = Date.now()
@@ -740,9 +763,19 @@ onMounted(async () => {
   }
   unwatchStore = watchStore((key) => {
     if (suppressStoreRefresh) return
-    if (!document.hidden && (key === state.value?.key || ['guest', 'session', 'initConfig', 'runtimeConfig'].includes(key))) void refresh()
-    // 其他标签页写入版本列表时复用同一套比对，不额外联网。
-    if (!document.hidden && key === 'componentVersionsV1') void syncComponentsOnOpen()
+    if (!document.hidden && (key === state.value?.key || ['guest', 'session'].includes(key))) void refresh()
+    // config 成功落盘后使用其中的完整数组比对，不再请求独立版本列表。
+    if (['initConfig', 'runtimeConfig'].includes(key)) {
+      componentSyncPending.value = true
+      if (!document.hidden)
+        void refresh()
+          .then(async () => {
+            // 已显示的目录也更新；首次默认桌面挂载仍由 refresh 处理。
+            if (initConfig.value) initConfig.value = await readRuntimeConfig()
+            return syncComponentsOnOpen()
+          })
+          .catch(() => undefined)
+    }
   })
   try {
     state.value = await request({ type: 'load', localOnly: true })

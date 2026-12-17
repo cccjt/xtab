@@ -1,11 +1,12 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { pluginService } from '../src/plugin-service'
-import { api, ApiError } from '../src/auth'
+import { api, apiForm, ApiError } from '../src/auth'
 import { readStore, writeStore } from '../src/storage'
 import { OFFICIAL_CLOUD_PLUGIN_IDS } from '../src/desktop/official-cloud-plugin-ids'
 
 vi.mock('../src/auth', () => ({
   api: vi.fn(),
+  apiForm: vi.fn(),
   ApiError: class ApiError extends Error {
     constructor(
       message: string,
@@ -55,6 +56,7 @@ it('作者未发布的插件详情从我的插件读取，避免公开详情必�
 beforeEach(() => {
   state.clear()
   vi.mocked(api).mockReset()
+  vi.mocked(apiForm).mockReset()
   vi.mocked(readStore).mockImplementation(async (key) => structuredClone(state.get(key)) as never)
   vi.mocked(writeStore).mockImplementation(async (key, value) => {
     state.set(key, structuredClone(value))
@@ -149,12 +151,14 @@ it('保存和发布把匹配规则算成 extensionOnly 一起提交，非法规�
   ).rejects.toThrow('@match 格式无效')
 })
 
-it('开源状态缺省为开源，保存云端记录时随内容提交，闭源记录保留可见性字段', async () => {
+it('编辑云端记录保存为本机副本，保留开源设置且不访问云端', async () => {
   state.set('session', { token: 'token', profile: {} })
   vi.mocked(api).mockResolvedValue({ ...row, id: 'p1', openSource: false })
   const saved = (await pluginService({ params: { action: 'save', ...draft, id: 'p1', openSource: false } })) as any
   expect(saved.plugin).toMatchObject({ openSource: false, hasPackage: false, packageSize: 0 })
-  expect(vi.mocked(api).mock.calls[0]?.[2]).toMatchObject({ openSource: false })
+  expect(saved.plugin.local).toBe(true)
+  expect(saved.plugin.id).toMatch(/^local-/)
+  expect(api).not.toHaveBeenCalled()
   // 旧接口没有 openSource 时按开源展示，避免历史组件突然全部闭源。
   vi.mocked(api).mockResolvedValue({ list: [{ ...row, id: 'legacy' }] })
   const legacy = (await pluginService({ params: { action: 'mine' } })) as any
@@ -246,4 +250,39 @@ it('云端官方插件按固定标识展示官方标记，作者名相同也不�
   const result = (await pluginService({ params: { action: 'list' } })) as any
   expect(result.list[0]).toMatchObject({ id: OFFICIAL_CLOUD_PLUGIN_IDS.weather, official: OFFICIAL_CLOUD_PLUGIN_IDS.weather })
   expect(result.list[1]).toMatchObject({ id: 'p-fake-official', official: '' })
+})
+
+// 发布包与元信息共用一次请求，失败时草稿保留且不能落入独立上传接口。
+it('ZIP 与元信息一次提交审核，成功才清理本机草稿', async () => {
+  state.set('session', { token: 'token', profile: {} })
+  state.set('pluginDrafts', [{ ...row, id: 'local-zip', local: true }])
+  const packageFile = new Blob(['zip'], { type: 'application/zip' })
+  vi.mocked(apiForm).mockResolvedValue({ ...row, status: 2, hasPackage: true })
+  const result = await pluginService({ params: { action: 'publish', ...draft, id: 'local-zip', packageFile } })
+  expect(result).toMatchObject({ plugin: { id: 'p1', status: 2, hasPackage: true } })
+  expect(api).not.toHaveBeenCalled()
+  const [path, , form] = vi.mocked(apiForm).mock.calls[0]!
+  expect(path).toBe('/xtab/plugin/publish')
+  expect(JSON.parse(await (form.get('params') as Blob).text())).toMatchObject({ source: draft.source })
+  expect(await (form.get('file') as Blob).text()).toBe('zip')
+  expect(state.get('pluginDrafts')).toEqual([])
+})
+
+it('首次提交撤回返回已删除标识，不尝试解析成云端草稿', async () => {
+  state.set('session', { token: 'token', profile: {} })
+  vi.mocked(api).mockResolvedValue({ id: 'p1', removed: true })
+  await expect(pluginService({ params: { action: 'cancelAudit', id: 'p1' } })).resolves.toEqual({ id: 'p1', removed: true })
+})
+
+// 远端作品的草稿换成本机身份后仍保留目标，重复保存不增殖，提交更新原作品。
+it('同一公开组件重复保存复用本机副本，送审才使用原云端标识', async () => {
+  state.set('session', { token: 'token', profile: {} })
+  const first = (await pluginService({ params: { action: 'save', ...draft, id: 'p1' } })) as any
+  const second = (await pluginService({ params: { action: 'save', ...draft, id: 'p1', name: '更新' } })) as any
+  expect(first.plugin.id).toBe(second.plugin.id)
+  expect(second.plugin).toMatchObject({ local: true, pluginId: 'p1', name: '更新' })
+  expect(api).not.toHaveBeenCalled()
+  vi.mocked(api).mockResolvedValue({ ...row, status: 2 })
+  await pluginService({ params: { action: 'publish', ...draft, id: second.plugin.id } })
+  expect(vi.mocked(api).mock.calls[0]?.[2]).toMatchObject({ id: 'p1' })
 })

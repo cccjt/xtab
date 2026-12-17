@@ -20,7 +20,7 @@ export interface ManifestState {
   retryAt?: number
   failures?: number
 }
-/** init 下发的已发布组件版本与包摘要；客户端只据此比对本地缓存。 */
+/** config 下发的已发布组件版本与运行包摘要；客户端只据此比对本地缓存。 */
 export interface ComponentManifestEntry {
   id: string
   version: string
@@ -40,9 +40,9 @@ export const INIT_WINDOW = 5 * 60 * 1000
 const VERSION = /^[a-f0-9]{64}$/
 const COMPONENT_ID = /^[A-Za-z0-9_-]{1,100}$/
 const COMPONENT_VERSION = /^\d{1,3}(?:\.\d{1,3}){0,2}$/
-/** init 组件清单只接受公开元数据；单条无效就丢弃，不阻断首屏和本地组件。 */
+/** 组件清单只接受公开元数据；整份 config 有体积校验，不按组件数量静默丢弃全量清单。 */
 export function normalizeInitComponents(value: unknown): ComponentManifestEntry[] | undefined {
-  if (!Array.isArray(value) || value.length > 2000) return undefined
+  if (!Array.isArray(value)) return undefined
   const out: ComponentManifestEntry[] = []
   const seen = new Set<string>()
   for (const raw of value) {
@@ -59,7 +59,7 @@ export function normalizeInitComponents(value: unknown): ComponentManifestEntry[
       id,
       version,
       sha256,
-      hasPackage: row.hasPackage === true || !!sha256,
+      hasPackage: typeof row.hasPackage === 'boolean' ? row.hasPackage : !!sha256,
       openSource: row.openSource !== false,
     })
   }

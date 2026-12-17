@@ -72,6 +72,7 @@ it.each(['automatic', 'layout', 'notes'])('配置先返回再捕获 %s：自动�
   if (kind === 'layout') captured.navConfig[0].name = '真实分组编辑'
   if (kind === 'notes') captured.notes.push({ id: 'edit', title: '真实便签', content: '不能被覆盖' })
   const context = vm.createContext({
+    componentSyncPending: { value: false },
     state: { value: local },
     pending: captured,
     draft: captured,
