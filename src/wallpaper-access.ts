@@ -47,12 +47,11 @@ export async function configuredWallpaperUrl(input: string): Promise<string> {
   return validAccess(input) ? input : ''
 }
 
-/** 两种宿主运行配置缓存共用读取入口，只返回仍有效的凭证。 */
+/** 壁纸仅从统一配置的 baseConfig 读取，不维护顶层或目录缓存副本。 */
 async function readWallpaperAccess(): Promise<WallpaperAccess[]> {
-  const configs = await Promise.all(
-    ['initConfig', 'runtimeConfig'].map((key) => readStore<{ wallpaperAccess?: unknown }>(key).catch(() => undefined)),
-  )
-  return configs.map((config) => normalizeWallpaperAccess(config?.wallpaperAccess)).filter((access) => access !== undefined)
+  const config = await readStore<{ desktop?: { baseConfig?: { wallpaper?: unknown } } }>('initConfig').catch(() => undefined)
+  const access = normalizeWallpaperAccess(config?.desktop?.baseConfig?.wallpaper)
+  return access ? [access] : []
 }
 
 /** 网页与扩展都监听凭证变更；相同配置通知不重复触发下载，不引入网络调度。 */
@@ -68,7 +67,7 @@ export function startWallpaperAccessUpdates(): () => void {
     window.dispatchEvent(new Event('xtab:wallpaper-access-updated'))
   }
   const unwatch = watchStore((key) => {
-    if (key === 'initConfig' || key === 'runtimeConfig') void accept()
+    if (key === 'initConfig') void accept()
   })
   void accept()
   return () => {

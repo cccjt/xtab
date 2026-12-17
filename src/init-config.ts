@@ -2,7 +2,6 @@ import { api, avatarOf, type Profile } from './auth'
 import { readStore, writeStore, removeStore } from './storage'
 import { setDefaultDesktop, validateDesktop, type Desktop } from './native-model'
 import { normalizeInitComponents, type ComponentManifestEntry } from './media-manifest'
-import { normalizeWallpaperAccess, type WallpaperAccess } from './wallpaper-access'
 
 export type ConfigAuth = { status: 'guest' | 'expired' } | { status: 'authenticated'; profile: Profile }
 
@@ -11,8 +10,6 @@ export interface RuntimeConfig {
   version: string
   desktop?: Desktop
   mediaVersion?: string
-  wallpaperVersion?: string
-  wallpaperAccess?: WallpaperAccess
   components?: ComponentManifestEntry[]
   /** 仅本次响应使用，不进入公共配置缓存。 */
   auth?: ConfigAuth
@@ -52,15 +49,11 @@ export function normalizeRuntimeConfig(value: unknown): RuntimeConfig {
     version: text(row.version, 100),
   }
   const components = normalizeInitComponents(row.components)
-  const wallpaperAccess = normalizeWallpaperAccess(row.wallpaperAccess)
-  if (wallpaperAccess) config.wallpaperAccess = wallpaperAccess
   if (components) config.components = components
   const auth = normalizeConfigAuth(row.auth)
   if (auth) config.auth = auth
   // 媒体版本随统一配置下发，不另行请求初始化或壁纸解析接口。
-  for (const key of ['mediaVersion', 'wallpaperVersion'] as const) {
-    if (typeof row[key] === 'string' && /^[a-zA-Z0-9._-]{1,128}$/.test(row[key])) config[key] = row[key]
-  }
+  if (typeof row.mediaVersion === 'string' && /^[a-zA-Z0-9._-]{1,128}$/.test(row.mediaVersion)) config.mediaVersion = row.mediaVersion
   if (new TextEncoder().encode(JSON.stringify(config)).length > 5 * 1024 * 1024) throw Error('初始化配置过大')
   return config
 }

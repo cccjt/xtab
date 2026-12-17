@@ -47,7 +47,7 @@
 
 已实现于本地源码，需前后端一起发布后生效：
 
-`GET /xtab/config` 统一返回默认桌面、组件目录、壁纸快照、`mediaVersion`、`wallpaperVersion`，以及以下字段：
+`GET /xtab/config` 统一返回默认桌面、组件版本清单、静态素材清单摘要 `mediaVersion`，以及以下字段。壁纸只保留在 `desktop.baseConfig.wallpaper`，不另设壁纸版本字段：
 
 - `components: [{ id, version, sha256, hasPackage, openSource }]`：完整公开已发布清单，摘要为实际运行 ZIP 字节的 SHA-256，闭源组件按解密后的 ZIP 计算。仅源码组件也有最小运行包摘要，但 `hasPackage` 仍为 false。新草稿、待审内容不能进入该数组；新版审核期间继续使用上次已发布快照。
 - `auth: { status: 'guest' | 'expired' | 'authenticated', profile? }`：有本地令牌时携带 Bearer，一次请求同时校验身份。profile 仅 authenticated 返回。服务故障不等于退出；只有明确 expired 且请求令牌仍为当前令牌才退出，保留本机编辑。auth 不进入公共 Redis 或本机公共配置缓存。
