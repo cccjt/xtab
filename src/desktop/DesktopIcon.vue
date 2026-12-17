@@ -4,6 +4,8 @@ import { entrySpan, type DesktopEntry } from './layout'
 import { folderPreviewMetrics } from './folder-preview'
 import DesktopTextIcon from './DesktopTextIcon.vue'
 import ScriptWidget from '../../native/script-widget.js'
+import NativeOfficialWidget from './NativeOfficialWidget.vue'
+import { builtinWidgetKind } from '../../native/builtin-widget-kind.js'
 import './script-widget.css'
 import { useMediaImages } from './media-images'
 import { createIconPreviewSession } from './icon-preview'
@@ -53,8 +55,13 @@ function openChild(event: MouseEvent, entry: DesktopEntry) {
 }
 </script>
 <template>
-  <!-- 外置组件交给正式沙箱执行器，沿用实例标识和本机 ZIP 缓存。 -->
-  <ScriptWidget v-if="entry.type === 'component' && entry.component === 'xtabScript'" :data="entry" />
+  <!-- 时间和搜索随扩展编译，首帧直接渲染；其他云组件仍交给沙箱。 -->
+  <NativeOfficialWidget
+    v-if="builtinWidgetKind(entry)"
+    :key="owner + ':' + entry.id + ':' + (entry.scriptStorageId || '') + ':' + entry.config?.scriptUid"
+    :entry="entry"
+  />
+  <ScriptWidget v-else-if="entry.type === 'component' && entry.component === 'xtabScript'" :data="entry" />
   <span v-else-if="entry.type === 'component'" class="own-card" :class="'own-card-' + (entry.template || 'other')">
     <template v-if="entry.template === 'notes'"
       ><span class="own-card-head">{{ entry.name }}</span
