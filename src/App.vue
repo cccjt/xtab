@@ -826,7 +826,6 @@ onUnmounted(() => {
     :blocked="busy"
     :profile="state.profile ? { ...state.profile, avatar: avatarImageUrl(state.profile.avatar) } : null"
     :defaults="initConfig?.desktop"
-    :catalog="initConfig?.catalog"
     :service="desktopService"
     :namespace="encodeURIComponent(state.key)"
     @change="commitDesktop"

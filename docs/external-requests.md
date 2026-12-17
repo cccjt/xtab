@@ -75,7 +75,6 @@ Wallhaven 查询分支（参数顺序不影响语义）：
 | POST | `https://api.ycwlsoft.com/app/auth/logout` | `{}`，会话头 | `src/coordinator.ts:168` |
 | POST | `https://api.ycwlsoft.com/app/auth/avatar` | avatar，仅预设或受限 data URL | `src/coordinator.ts:177` |
 | GET | `https://api.ycwlsoft.com/xtab/config` | 无查询 | `src/init-config.ts:62` |
-| GET | `https://api.ycwlsoft.com/xtab/catalog` | 无查询 | `src/init-config.ts:80` |
 | GET / POST | `https://api.ycwlsoft.com/xtab/desktop` | GET 可加 `?knownMd5={摘要}&knownRevision={版本}`；POST baseRevision、schemaVersion、snapshot | `src/coordinator.ts:87` |
 | GET / POST | `https://api.ycwlsoft.com/xtab/notes` | GET 可加 `?knownMd5={摘要}&knownRevision={版本}`；POST baseRevision、notes | `src/notes-sync.ts:57` |
 | GET | `https://api.ycwlsoft.com/app/server/nodes` | 无查询；监控卡片只读 | `src/native-monitor-service.ts:16`；`src/widget-service.ts:20` |

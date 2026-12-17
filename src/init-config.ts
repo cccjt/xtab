@@ -5,21 +5,10 @@ import { normalizeInitComponents, type ComponentManifestEntry } from './media-ma
 
 export type ConfigAuth = { status: 'guest' | 'expired' } | { status: 'authenticated'; profile: Profile }
 
-/** 服务端下发的组件目录项，客户端不再内置名称、描述、分类和尺寸。 */
-export interface CatalogItem {
-  id: string
-  component: string
-  name: string
-  description: string
-  category: string
-  size: string
-  kind: string
-}
-/** 首次启动配置：默认桌面与组件目录。 */
+/** 首次启动配置：默认桌面与公开运行资料。 */
 export interface RuntimeConfig {
   version: string
   desktop?: Desktop
-  catalog: CatalogItem[]
   mediaVersion?: string
   wallpaperVersion?: string
   components?: ComponentManifestEntry[]
@@ -32,8 +21,6 @@ export interface InitConfig extends RuntimeConfig {
 
 export const INIT_CONFIG_KEY = 'initConfig'
 const RUNTIME_CONFIG_KEY = 'runtimeConfig'
-const CATALOG_ID = /^[A-Za-z0-9_-]{1,100}$/
-const SIZE = /^\d{1,2}x\d{1,2}$/
 
 /** 登录状态只接受服务端明确结果；缺失/异常不能被当作退出。 */
 function normalizeConfigAuth(value: unknown): ConfigAuth | undefined {
@@ -55,34 +42,12 @@ function text(value: unknown, max: number, empty = false): string {
   return value
 }
 
-/** 目录仅保留白名单字段，不接受脚本源码或其他可执行内容。 */
-function catalogItem(value: unknown): CatalogItem {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('组件目录项无效')
-  const row = value as Record<string, unknown>,
-    id = text(row.id, 100)
-  if (!CATALOG_ID.test(id)) throw Error('组件目录标识无效')
-  const size = text(row.size, 20)
-  if (!SIZE.test(size)) throw Error('组件目录尺寸无效')
-  return {
-    id,
-    component: typeof row.component === 'string' && row.component ? text(row.component, 100) : id,
-    name: text(row.name, 100),
-    description: text(row.description, 500, true),
-    category: text(row.category, 40, true),
-    size,
-    kind: typeof row.kind === 'string' && row.kind ? text(row.kind, 100, true) : id,
-  }
-}
-
 /** 校验服务端响应或本地缓存，任何异常都视为未初始化，不使用半份配置。 */
 export function normalizeRuntimeConfig(value: unknown): RuntimeConfig {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('初始化配置格式无效')
   const row = value as Record<string, unknown>
-  if (!Array.isArray(row.catalog) || !row.catalog.length || row.catalog.length > 200) throw Error('初始化组件目录无效')
-  const catalog = row.catalog.map(catalogItem)
   const config: RuntimeConfig = {
     version: text(row.version, 100),
-    catalog,
   }
   const components = normalizeInitComponents(row.components)
   if (components) config.components = components
@@ -96,7 +61,7 @@ export function normalizeRuntimeConfig(value: unknown): RuntimeConfig {
   return config
 }
 
-/** 默认桌面独立校验；目录资料不能意外成为用户桌面的来源。 */
+/** 默认桌面独立校验；运行资料不能意外成为用户桌面的来源。 */
 export function normalizeInitConfig(value: unknown): InitConfig {
   const runtime = normalizeRuntimeConfig(value),
     desktop = validateDesktop((value as Record<string, unknown>).desktop)

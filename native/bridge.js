@@ -167,9 +167,8 @@ window.addEventListener('message',async event=>{
  if(message?.type!=='xtab:init'||initialized)return;initialized=true;
  try{
   version=message.version;instance=message.instance;window.__XTAB_NAMESPACE=encodeURIComponent(message.key);isolate();
-  // 服务端初始化配置随消息到达：默认桌面供重置使用，目录驱动组件库。
+  // 服务端初始化配置随消息到达：默认桌面供重置使用。
   window.__XTAB_DEFAULTS=message.defaults||null;
-  window.__XTAB_CATALOG=Array.isArray(message.catalog)?message.catalog:[];
   // 旧内容组件一次性转换为独立脚本；已有脚本及未知系统入口原样保留。
   const {migrateBuiltins}=await import('./chunks/builtin-migration.js');
   const migration=migrateBuiltins(message.snapshot);let snapshot=migration.snapshot;
