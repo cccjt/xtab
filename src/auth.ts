@@ -57,6 +57,19 @@ export async function api<T>(
   if (!response.ok || result.code !== 200) throw new ApiError(result.message || '请求失败', response.ok ? result.code : response.status)
   return result.data as T
 }
+/** 公开资源只检查状态码，不携带身份、不下载响应正文，也不复用浏览器 HTTP 缓存。 */
+export async function apiHead(path: string, query: Record<string, string>): Promise<number> {
+  businessPath(path)
+  const response = await fetch(ORIGIN + path + '?' + new URLSearchParams(query).toString(), {
+    method: 'HEAD',
+    headers: clientHeaders(path),
+    credentials: 'omit',
+    redirect: 'error',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(8000),
+  })
+  return response.status
+}
 /** 下载插件运行包等二进制内容；业务错误仍按 JSON 解析并抛出。 */
 export async function apiBinary(
   path: string,

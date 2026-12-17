@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { createDesktop } from '../src/native-model'
+import { createDesktop, type Json } from '../src/native-model'
 import { syncComponentsFromInit, type CachedComponentRuntime } from '../src/plugin-init-sync'
 
 function desktopWith(...plugins: { id: string; version: string; source: string }[]) {
@@ -31,6 +31,51 @@ const runtime = (version: string, digest: string): CachedComponentRuntime => ({
 })
 const configOf = (desktop: ReturnType<typeof createDesktop>, index: number) =>
   ((desktop.navConfig[0]!.children as unknown[])[index] as { config: Record<string, unknown> }).config
+
+it('清单缺失且服务端确认删除后移除全部桌面实例，保护文件夹内其他卡片与本机草稿', async () => {
+  const desktop = desktopWith({ id: 'deleted', version: '1.0.0', source: source('已删除', '1.0.0') })
+  const card = structuredClone((desktop.navConfig[0].children as Json[])[0]) as any
+  desktop.navConfig.push({
+    id: 'hidden',
+    name: '隐藏组',
+    children: [
+      {
+        id: 'folder',
+        type: 'folder',
+        children: [
+          { ...card, id: 'nested' },
+          { id: 'link', type: 'link', name: '保留' },
+          { ...card, id: 'draft', config: { ...card.config, localDraft: true } },
+        ],
+      },
+    ],
+  })
+  const deleted = vi.fn(async () => true)
+  const cached = vi.fn(),
+    download = vi.fn()
+  const result = await syncComponentsFromInit(desktop, [], { cached, download, deleted })
+  expect(result.removed).toEqual(['deleted'])
+  expect(result.desktop.navConfig[0].children).toEqual([])
+  expect(((result.desktop.navConfig[1].children as Json[])[0] as any).children.map((item: any) => item.id)).toEqual(['link', 'draft'])
+  expect(desktop.navConfig[0].children).toHaveLength(1)
+  expect(deleted).toHaveBeenCalledOnce()
+  expect(cached).not.toHaveBeenCalled()
+  expect(download).not.toHaveBeenCalled()
+})
+
+it.each(['unavailable', 'error'])('清单缺失但删除未确认（%s）仍保留缓存卡片', async (mode) => {
+  const desktop = desktopWith({ id: 'missing', version: '1.0.0', source: source('保留', '1.0.0') })
+  const result = await syncComponentsFromInit(desktop, [], {
+    cached: vi.fn(),
+    download: vi.fn(),
+    deleted: async () => {
+      if (mode === 'error') throw Error('offline')
+      return false
+    },
+  })
+  expect(result.removed).toEqual([])
+  expect(result.desktop).toEqual(desktop)
+})
 
 it('只更新版本或包摘要不一致的已安装组件，清单外的组件保持本机版本', async () => {
   const desktop = desktopWith(
