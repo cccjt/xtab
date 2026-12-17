@@ -66,7 +66,7 @@ function section(key: string): Record<string, Json> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) draft.value.baseConfig[key] = {}
   return draft.value.baseConfig[key] as Record<string, Json>
 }
-for (const key of ['icon', 'open', 'theme', 'time', 'sidebar', 'wallpaper']) section(key)
+for (const key of ['icon', 'open', 'theme', 'sidebar', 'wallpaper']) section(key)
 watch(
   () => props.desktop,
   (value) => {

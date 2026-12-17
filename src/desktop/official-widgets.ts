@@ -1,4 +1,5 @@
 import type { Desktop, Json } from '../native-model'
+import { clockComponentConfig, searchComponentConfig } from './component-config'
 import { OFFICIAL_WIDGET_UIDS } from './official-widget-limits'
 import { isOfficialCloudPluginId } from './official-cloud-plugin-ids'
 import clockSource from './open-widgets/clock.js?raw'
@@ -101,9 +102,15 @@ function defaultPosition(template: OfficialWidgetTemplate): string {
 }
 
 /** 把桌面已有的时间/搜索设置转成开源组件的初始数据；用 JSON 字符串避免跨窗口原型差异。 */
-function initialData(template: OfficialWidgetTemplate, base: Record<string, Json>): Record<string, Json> {
-  if (template === 'native-clock') return { timeJson: JSON.stringify(base.time ?? {}) }
-  return { searchJson: JSON.stringify({ searchEngine: base.searchEngine ?? [], useSearch: base.useSearch ?? '' }) }
+function initialData(template: OfficialWidgetTemplate, desktop?: Desktop): Record<string, Json> {
+  if (template === 'native-clock') return { timeJson: JSON.stringify(desktop ? clockComponentConfig(desktop) : {}) }
+  const search = desktop ? searchComponentConfig(desktop) : {}
+  return {
+    searchJson: JSON.stringify({
+      searchEngine: Array.isArray(search.searchEngine) ? search.searchEngine : [],
+      useSearch: typeof search.useSearch === 'string' ? search.useSearch : '',
+    }),
+  }
 }
 
 /** 生成可直接写入分组 children 的官方脚本组件条目；可指定分组内唯一标识。 */
@@ -128,7 +135,7 @@ export function createOfficialWidgetEntry(
       scriptEnabled: true,
       // 空原型对象可跨窗口校验，避免脚本配置在跨 realm 环境被误判为非 JSON。
       scriptStorage: Object.create(null),
-      scriptData: Object.assign(Object.create(null), data ?? initialData(template, {})),
+      scriptData: Object.assign(Object.create(null), data ?? initialData(template)),
       scriptUid: item.scriptUid,
       pluginOpenSource: item.openSource,
     },
@@ -318,7 +325,7 @@ function refreshLegacyPluginSources(desktop: Desktop): boolean {
 }
 
 /** 旧内置条目就地升级为官方脚本条目，已是脚本条目时只识别并刷新源码与开源状态。 */
-function upgradeWidget(item: Json, base: Record<string, Json>): OfficialWidgetTemplate | '' {
+function upgradeWidget(item: Json, desktop: Desktop): OfficialWidgetTemplate | '' {
   if (!item || typeof item !== 'object' || Array.isArray(item)) return ''
   const node = item as Record<string, Json>
   const config = node.config && typeof node.config === 'object' && !Array.isArray(node.config) ? (node.config as Record<string, Json>) : {}
@@ -331,7 +338,7 @@ function upgradeWidget(item: Json, base: Record<string, Json>): OfficialWidgetTe
       sourceScript: widget.source,
       scriptEnabled: true,
       scriptStorage: Object.create(null),
-      scriptData: Object.assign(Object.create(null), initialData(builtin, base)),
+      scriptData: Object.assign(Object.create(null), initialData(builtin, desktop)),
       scriptUid: widget.scriptUid,
       pluginOpenSource: widget.openSource,
     }
@@ -391,7 +398,6 @@ function widgetIdFor(template: OfficialWidgetTemplate, groupId: string, primary:
 /** 给单个分组补齐缺失的时钟与搜索框；已有官方组件或容量已满时跳过。 */
 function addMissingGroupWidgets(
   desktop: Desktop,
-  base: Record<string, Json>,
   group: Record<string, Json>,
   groupIndex: number,
   present: Set<OfficialWidgetTemplate>,
@@ -403,7 +409,7 @@ function addMissingGroupWidgets(
   for (const widget of OFFICIAL_WIDGETS) {
     if (present.has(widget.id) || children.length >= 200) continue
     const id = widgetIdFor(widget.id, typeof group.id === 'string' ? group.id : '', groupIndex === 0, used)
-    children.push(createOfficialWidgetEntry(widget.id, initialData(widget.id, base), id))
+    children.push(createOfficialWidgetEntry(widget.id, initialData(widget.id, desktop), id))
     present.add(widget.id)
     changed = true
   }
@@ -412,26 +418,18 @@ function addMissingGroupWidgets(
 
 /** 为新建分组补入默认的时钟与搜索框，保持每个分组各自拥有独立实例。 */
 export function addOfficialWidgetsForGroup(desktop: Desktop, group: Record<string, Json>, groupIndex?: number): boolean {
-  const base =
-    desktop.baseConfig && typeof desktop.baseConfig === 'object' && !Array.isArray(desktop.baseConfig)
-      ? (desktop.baseConfig as Record<string, Json>)
-      : {}
   const groups = Array.isArray(desktop.navConfig) ? desktop.navConfig : []
   const index = groupIndex ?? groups.indexOf(group)
   const present = new Set<OfficialWidgetTemplate>()
   for (const item of groupChildren(group) || []) {
-    const template = upgradeWidget(item, base)
+    const template = upgradeWidget(item, desktop)
     if (template) present.add(template)
   }
-  return addMissingGroupWidgets(desktop, base, group, index, present, usedIds(desktop))
+  return addMissingGroupWidgets(desktop, group, index, present, usedIds(desktop))
 }
 
 /** 旧版桌面迁移后补齐全部分组的时钟与搜索框；不依赖迁移标记，仅补缺失项。 */
 export function addOfficialWidgetsToEveryGroup(desktop: Desktop): boolean {
-  const base =
-    desktop.baseConfig && typeof desktop.baseConfig === 'object' && !Array.isArray(desktop.baseConfig)
-      ? (desktop.baseConfig as Record<string, Json>)
-      : {}
   const groups = Array.isArray(desktop.navConfig) ? desktop.navConfig : []
   const used = usedIds(desktop)
   let changed = false
@@ -440,10 +438,10 @@ export function addOfficialWidgetsToEveryGroup(desktop: Desktop): boolean {
     const group = groupValue as Record<string, Json>
     const present = new Set<OfficialWidgetTemplate>()
     for (const item of groupChildren(group) || []) {
-      const template = upgradeWidget(item, base)
+      const template = upgradeWidget(item, desktop)
       if (template) present.add(template)
     }
-    if (addMissingGroupWidgets(desktop, base, group, groupIndex, present, used)) changed = true
+    if (addMissingGroupWidgets(desktop, group, groupIndex, present, used)) changed = true
   })
   return changed
 }
@@ -467,7 +465,7 @@ export function migrateOfficialWidgets(desktop: Desktop): boolean {
         if (!item || typeof item !== 'object' || Array.isArray(item)) continue
         const previousConfig = item.config,
           previousName = item.name
-        upgradeWidget(item, base)
+        upgradeWidget(item, desktop)
         if (item.config !== previousConfig || item.name !== previousName) changed = true
       }
     }
@@ -483,10 +481,10 @@ export function migrateOfficialWidgets(desktop: Desktop): boolean {
     const group = groupValue as Record<string, Json>
     const present = new Set<OfficialWidgetTemplate>()
     for (const item of groupChildren(group) || []) {
-      const template = upgradeWidget(item, base)
+      const template = upgradeWidget(item, desktop)
       if (template) present.add(template)
     }
-    if (!legacyMarked) addMissingGroupWidgets(desktop, base, group, groupIndex, present, used)
+    if (!legacyMarked) addMissingGroupWidgets(desktop, group, groupIndex, present, used)
   }
   refreshLegacyPluginSources(desktop)
   base.officialWidgets = OFFICIAL_WIDGETS_VERSION

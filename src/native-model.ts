@@ -6,6 +6,8 @@ export type Json = null | boolean | number | string | Json[] | { [key: string]: 
 export interface Desktop {
   schemaVersion: 2
   baseConfig: Record<string, Json>
+  /** 顶层组件配置：按组件分组保存，旧快照可缺省并回退读取 baseConfig 旧字段。 */
+  componentConfig?: Record<string, Json>
   navConfig: Record<string, Json>[]
   storage: Record<string, Json>
   notes: Json[]
@@ -203,8 +205,14 @@ export function validateDesktop(input: unknown): Desktop {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('桌面格式无效')
   const value = input as Desktop
   if (Number(value.schemaVersion) === 1) return migrateLegacy(input)
-  if (value.schemaVersion !== 2 || Object.keys(value).sort().join(',') !== 'baseConfig,navConfig,notes,schemaVersion,storage')
+  const topKeys = Object.keys(value).sort().join(',')
+  if (
+    value.schemaVersion !== 2 ||
+    !['baseConfig,navConfig,notes,schemaVersion,storage', 'baseConfig,componentConfig,navConfig,notes,schemaVersion,storage'].includes(topKeys)
+  )
     throw Error('桌面版本或字段无效')
+  if (value.componentConfig !== undefined && (!value.componentConfig || typeof value.componentConfig !== 'object' || Array.isArray(value.componentConfig)))
+    throw Error('桌面结构无效')
   // 旧版跨页固定项统一收敛为普通条目并清理多余副本，避免残留状态影响渲染与布局。
   migrateLegacyPinnedEntries(value)
   // 升级旧版存储键与便签元数据标识：老用户的天气城市、云快照和导入文件继续可用。
@@ -247,17 +255,30 @@ export function validateDesktop(input: unknown): Desktop {
     throw Error('桌面结构无效')
   // 历史快照仍指向旧资源目录，进入渲染前统一换到新路径，旧 iframe 与自研桌面都受益。
   value.baseConfig = migrateResourcePaths(value.baseConfig) as Record<string, Json>
+  if (value.componentConfig !== undefined) value.componentConfig = migrateResourcePaths(value.componentConfig) as Record<string, Json>
   value.navConfig = migrateResourcePaths(value.navConfig) as Record<string, Json>[]
   value.storage = migrateResourcePaths(value.storage) as Record<string, Json>
   value.notes = migrateResourcePaths(value.notes) as Json[]
-  for (const key of ['icon', 'time', 'search', 'sidebar', 'wallpaper', 'layout', 'theme', 'open'])
+  for (const key of ['icon', 'sidebar', 'wallpaper', 'layout', 'theme', 'open'])
     if (!value.baseConfig[key] || typeof value.baseConfig[key] !== 'object' || Array.isArray(value.baseConfig[key]))
       throw Error('缺少桌面设置')
-  for (const [key, fields] of [
-    ['searchEngine', ['key', 'href']],
-    ['topSearch', ['id', 'name']],
+  const component = (value.componentConfig ?? {}) as Record<string, Json>
+  for (const key of ['clock', 'search'])
+    if (key in component && (!component[key] || typeof component[key] !== 'object' || Array.isArray(component[key])))
+      throw Error('缺少桌面设置')
+  if ('topSearch' in component && !Array.isArray(component.topSearch)) throw Error('搜索配置无效')
+  const hasComponentClock = Object.prototype.hasOwnProperty.call(component, 'clock')
+  const hasComponentSearch = Object.prototype.hasOwnProperty.call(component, 'search')
+  const clock = hasComponentClock ? component.clock : value.baseConfig.time
+  if (!clock || typeof clock !== 'object' || Array.isArray(clock)) throw Error('缺少桌面设置')
+  const search = hasComponentSearch ? component.search : value.baseConfig.search
+  if (!search || typeof search !== 'object' || Array.isArray(search)) throw Error('缺少桌面设置')
+  const searchEngines = hasComponentSearch ? (search as Record<string, Json>).searchEngine : value.baseConfig.searchEngine
+  const topSearch = Object.prototype.hasOwnProperty.call(component, 'topSearch') ? component.topSearch : value.baseConfig.topSearch
+  for (const [items, fields] of [
+    [searchEngines, ['key', 'href']],
+    [topSearch, ['id', 'name']],
   ] as const) {
-    const items = value.baseConfig[key]
     if (
       !Array.isArray(items) ||
       !items.length ||
@@ -272,18 +293,17 @@ export function validateDesktop(input: unknown): Desktop {
     )
       throw Error('搜索配置无效')
   }
-  for (const [section, key, min, max] of [
-    ['icon', 'iconSize', 1, 500],
-    ['icon', 'iconX', 0, 500],
-    ['icon', 'iconY', 0, 500],
-    ['icon', 'width', 1, 10000],
-    ['time', 'size', 0, 500],
-    ['sidebar', 'width', 0, 500],
-    ['search', 'height', 1, 500],
-  ] as const) {
-    const n = (value.baseConfig[section] as Record<string, Json>)[key]
+  const measure = (section: unknown, key: string, min: number, max: number) => {
+    const n = (section as Record<string, Json>)[key]
     if (typeof n !== 'number' || n < min || n > max) throw Error('布局尺寸无效')
   }
+  measure(value.baseConfig.icon, 'iconSize', 1, 500)
+  measure(value.baseConfig.icon, 'iconX', 0, 500)
+  measure(value.baseConfig.icon, 'iconY', 0, 500)
+  measure(value.baseConfig.icon, 'width', 1, 10000)
+  measure(clock, 'size', 0, 500)
+  measure(value.baseConfig.sidebar, 'width', 0, 500)
+  measure(search, 'height', 1, 500)
   const ids = new Set<string>()
   const identity = (item: Record<string, Json>) => {
     if (typeof item.id !== 'string' || !item.id || item.id.length > 100 || ids.has(item.id)) throw Error('桌面标识无效或重复')
