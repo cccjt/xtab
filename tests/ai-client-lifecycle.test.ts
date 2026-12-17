@@ -174,7 +174,7 @@ it('网页版本机桥接探测走 Worker，未启动桥接时不在主线程发
   await vi.advanceTimersByTimeAsync(0)
   expect(fetchImpl).not.toHaveBeenCalled()
   expect(workers).toHaveLength(1)
-  expect(workers[0]!.messages[0]).toMatchObject({ url: 'http://127.0.0.1:17333/xtab-ai/hello', timeout: 2500 })
+  expect(workers[0]!.messages[0]).toMatchObject({ url: 'http://127.0.0.1:17333/xtab-ai/hello?browserId=browser', timeout: 2500 })
   expect(workers[0]!.terminated).toBe(true)
   expect(client.getState().status).toBe('waiting')
 })
@@ -189,7 +189,18 @@ it('网页版 Worker 探测到本机桥接后继续进入配对流程', async ()
     postMessage() {
       queueMicrotask(() =>
         this.onmessage?.({
-          data: { ok: true, status: 200, data: { protocol: 'xtab-ai/1', bridgeId: 'bridge', port: 17333, pairId: 'pair-1234' } },
+          data: {
+            ok: true,
+            status: 200,
+            data: {
+              protocol: 'xtab-ai/1',
+              bridgeId: 'bridge',
+              port: 17333,
+              pairId: 'pair-1234',
+              pairingRevision: 'revision-1',
+              pairingClients: [{ id: 'chat', name: 'Codex', model: 'model-a' }],
+            },
+          },
         }),
       )
     }
@@ -202,6 +213,53 @@ it('网页版 Worker 探测到本机桥接后继续进入配对流程', async ()
   expect(fetchImpl).not.toHaveBeenCalled()
   expect(client.getState().status).toBe('pairing')
   expect(client.getState().bridge?.pairId).toBe('pair-1234')
+  expect(client.getState().bridge).toMatchObject({
+    pairingRevision: 'revision-1',
+    pairingClients: [{ id: 'chat', name: 'Codex', model: 'model-a' }],
+  })
+})
+
+it.each(['extension', 'web'] as const)('%s 配对提交绑定弹窗身份，缺失时阻止请求、变更时刷新并要求重新确认', async (mode) => {
+  vi.useFakeTimers()
+  vi.stubGlobal('navigator', { userAgent: 'Chrome/159', platform: 'Win32' })
+  store.set('aiBridge', { ...defaultAiBridgeSettings('browser'), enabled: true })
+  let identity: any = { pairingClients: [], pairingRevision: '' }
+  const requests: any[] = []
+  let changed = true
+  const fetchImpl: any = vi.fn(async (url: string, options: any) => {
+    if (new URL(url).pathname.endsWith('/hello')) {
+      expect(new URL(url).searchParams.get('browserId')).toBe('browser')
+      return { ok: true, json: async () => ({ protocol: 'xtab-ai/1', bridgeId: 'bridge', port: 17333, pairId: 'pair', ...identity }) }
+    }
+    requests.push(JSON.parse(options.body))
+    if (changed) {
+      identity = { pairingClients: [{ id: 'chat', name: 'Codex', model: 'model-b' }], pairingRevision: 'revision-b' }
+      return { ok: false, status: 409, json: async () => ({ error: '客户端或模型已变化，请重新确认配对' }) }
+    }
+    return { ok: true, json: async () => ({ token: 'test-token', bridgeId: 'bridge' }) }
+  })
+  const client = createAiBridgeClient({ mode, onState() {}, fetchImpl, WebSocketImpl: Socket as any })
+  cleanups.push(() => client.stop())
+  await client.start()
+  await vi.advanceTimersByTimeAsync(0)
+  await expect(client.pair()).rejects.toThrow('客户端和模型')
+  expect(requests).toHaveLength(0)
+  identity = { pairingClients: [{ id: 'chat', name: 'Codex', model: 'model-a' }], pairingRevision: 'revision-a' }
+  const confirmation = { bridgeId: 'bridge', pairId: 'pair', browserId: 'browser', pairingRevision: 'revision-a' }
+  client.wake()
+  await vi.advanceTimersByTimeAsync(0)
+  await expect(client.pair(confirmation)).rejects.toThrow('重新确认配对')
+  expect(requests[0]).toMatchObject({ pairingRevision: 'revision-a', browser: { id: 'browser' } })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(client.getState().bridge?.pairingClients).toMatchObject([{ name: 'Codex', model: 'model-b' }])
+  expect((await client.getSettings()).paired).toBe(false)
+  changed = false
+  // 旧页面仍展示 A，但后台已探测到 B；不能把点击旧身份的确认替换为后台新身份。
+  await expect(client.pair(confirmation)).rejects.toThrow('重新确认配对')
+  expect(requests).toHaveLength(1)
+  await client.pair({ ...confirmation, pairingRevision: 'revision-b' })
+  expect(requests[1].pairingRevision).toBe('revision-b')
+  expect((await client.getSettings()).paired).toBe(true)
 })
 
 it('WebSocket 身份广播只显示本机客户端，注销或断开后清空', async () => {
@@ -246,11 +304,11 @@ it('HTTP 回退也接收本机客户端身份，省略列表时不保留旧身�
   const states: any[] = []
   const fetchImpl: any = vi.fn(async (url: string) => {
     // 真实 exchange 是长轮询；模拟等待以避免立即响应造成无界微任务循环。
-    if (!url.endsWith('/hello')) await new Promise((resolve) => setTimeout(resolve, 750))
+    if (!new URL(url).pathname.endsWith('/hello')) await new Promise((resolve) => setTimeout(resolve, 750))
     return {
       ok: true,
       json: async () =>
-        url.endsWith('/hello')
+        new URL(url).pathname.endsWith('/hello')
           ? { protocol: 'xtab-ai/1', bridgeId: 'bridge', port: 17333 }
           : { ack: 0, browsers: [{ id: 'browser', clients }], commands: [] },
     }
@@ -290,12 +348,12 @@ it('HTTP 断线后迟到命令完成不能恢复已连接状态或缓存身份',
       }),
   )
   const fetchImpl: any = vi.fn(async (url: string) => {
-    if (!url.endsWith('/hello')) await new Promise((resolve) => setTimeout(resolve, 750))
+    if (!new URL(url).pathname.endsWith('/hello')) await new Promise((resolve) => setTimeout(resolve, 750))
     if (offline) throw Error('桥接已退出')
     return {
       ok: true,
       json: async () =>
-        url.endsWith('/hello')
+        new URL(url).pathname.endsWith('/hello')
           ? { protocol: 'xtab-ai/1', bridgeId: 'bridge', port: 17333 }
           : {
               ack: 0,

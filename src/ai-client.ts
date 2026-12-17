@@ -14,6 +14,7 @@ import {
   type AiBridgeSettings,
   type AiBridgeState,
   type AiBrowserInfo,
+  type AiPairingConfirmation,
 } from './ai-protocol'
 import { handleAiCommand } from './ai-commands'
 import { createDefaultDeps } from './ai-defaults'
@@ -146,6 +147,34 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
 
   function placeholderBrowser(): AiBrowserInfo {
     return { id: '', label: '浏览器', browser: 'other', version: '', platform: '', kind: mode, extensionVersion: '' }
+  }
+
+  /** 所有进入配对状态的路径都携带同一份完整身份，缺失字段不得允许配对。 */
+  function bridgeInfo(value: AiBridgeHello): NonNullable<AiBridgeState['bridge']> {
+    const clients = Array.isArray(value.pairingClients) ? value.pairingClients : []
+    const complete =
+      clients.length > 0 &&
+      clients.length <= 16 &&
+      clients.every(
+        (client) =>
+          client &&
+          [
+            ['id', 128],
+            ['name', 80],
+            ['model', 160],
+          ].every(([key, limit]) => {
+            const field = client[key as keyof typeof client]
+            return typeof field === 'string' && field.trim() && field.length <= Number(limit) && !/[\u0000-\u001f\u007f]/.test(field)
+          }),
+      )
+    return {
+      bridgeId: value.bridgeId,
+      name: value.name,
+      version: value.version,
+      pairId: value.pairId,
+      pairingClients: complete ? clients.map(({ id, name, model }) => ({ id, name, model })) : [],
+      pairingRevision: complete && typeof value.pairingRevision === 'string' ? value.pairingRevision : '',
+    }
   }
 
   function browserInfo(): AiBrowserInfo {
@@ -455,7 +484,7 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
         settings!.pairedLabel = ''
         void saveSettings()
         setStatus('pairing', {
-          bridge: { bridgeId: currentHello.bridgeId, name: currentHello.name, version: currentHello.version, pairId: currentHello.pairId },
+          bridge: bridgeInfo(currentHello),
         })
         stopSocket()
         return
@@ -524,7 +553,7 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
       await saveSettings()
       transport = 'websocket'
       setStatus('pairing', {
-        bridge: { bridgeId: currentHello.bridgeId, name: currentHello.name, version: currentHello.version, pairId: currentHello.pairId },
+        bridge: bridgeInfo(currentHello),
       })
       return
     }
@@ -594,7 +623,7 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
 
   /** 探测本机桥接：网页版优先走 Worker，避免未启动桥接时每次重试都在主页面控制台产生 ERR_CONNECTION_REFUSED。 */
   async function probeHello(port: number): Promise<AiBridgeHello> {
-    const url = 'http://127.0.0.1:' + port + '/xtab-ai/hello'
+    const url = 'http://127.0.0.1:' + port + '/xtab-ai/hello?browserId=' + encodeURIComponent(settings?.browserId || '')
     const worker = createHelloWorker()
     if (worker) {
       const result = await new Promise<{ ok?: boolean; status?: number; data?: unknown; error?: string }>((resolve) => {
@@ -612,7 +641,11 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
         }
         const timer = setTimeout(() => finish({ ok: false, error: '本机桥接探测超时' }), 3000)
         worker.onmessage = (event: MessageEvent) =>
-          finish(event.data && typeof event.data === 'object' ? (event.data as { ok?: boolean; status?: number; data?: unknown; error?: string }) : { ok: false })
+          finish(
+            event.data && typeof event.data === 'object'
+              ? (event.data as { ok?: boolean; status?: number; data?: unknown; error?: string })
+              : { ok: false },
+          )
         worker.onerror = () => finish({ ok: false, error: '本机桥接探测失败' })
         worker.postMessage({ url, timeout: 2500 })
       })
@@ -661,12 +694,12 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     }
     if (settings.rejectedBridgeId === currentHello.bridgeId) {
       setStatus('waiting', {
-        bridge: { bridgeId: currentHello.bridgeId, name: currentHello.name, version: currentHello.version, pairId: currentHello.pairId },
+        bridge: bridgeInfo(currentHello),
       })
       return
     }
     setStatus('pairing', {
-      bridge: { bridgeId: currentHello.bridgeId, name: currentHello.name, version: currentHello.version, pairId: currentHello.pairId },
+      bridge: bridgeInfo(currentHello),
     })
   }
 
@@ -737,7 +770,7 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     setStatus(settings?.enabled ? 'waiting' : 'disabled')
   }
 
-  async function pair() {
+  async function pair(confirmation?: AiPairingConfirmation) {
     if (!settings) settings = await loadSettings()
     if (!hello) {
       await start()
@@ -746,17 +779,33 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     }
     if (!hello) throw Error('还没有发现本机 AI 桥接，请确认 AI 已启动桥接服务')
     if (!fetchImpl) throw Error('当前环境不支持本机网络请求')
+    if (!bridgeInfo(hello).pairingClients?.length || !hello.pairingRevision) throw Error('请等待 AI 上报客户端和模型后再允许连接')
+    // 后台可能先于页面收到身份更新；只允许提交用户点击时看到的完整快照。
+    if (
+      !confirmation ||
+      confirmation.browserId !== settings.browserId ||
+      confirmation.bridgeId !== hello.bridgeId ||
+      confirmation.pairId !== hello.pairId ||
+      confirmation.pairingRevision !== hello.pairingRevision
+    ) {
+      wake()
+      throw Error('配对身份已变化，请查看客户端和模型后重新确认配对')
+    }
     const response = await fetchImpl('http://127.0.0.1:' + hello.port + '/xtab-ai/pair', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pairId: hello.pairId, browser: browserInfo() }),
+      body: JSON.stringify({ pairId: confirmation.pairId, browser: browserInfo(), pairingRevision: confirmation.pairingRevision }),
       cache: 'no-store',
       credentials: 'omit',
       redirect: 'error',
       referrerPolicy: 'no-referrer',
     })
     const data = await response.json().catch(() => ({}))
-    if (!response.ok || typeof data.token !== 'string' || !data.token) throw Error(data.error || '配对失败，请重新启动 AI 桥接')
+    if (!response.ok || typeof data.token !== 'string' || !data.token) {
+      // 身份在确认前变化时立即刷新弹窗，不能静默接受新的客户端或模型。
+      wake()
+      throw Error(data.error || '配对失败，请重新启动 AI 桥接')
+    }
     settings.token = data.token
     settings.bridgeId = data.bridgeId || hello.bridgeId
     settings.rejectedBridgeId = ''
@@ -772,7 +821,7 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     if (hello) {
       settings.rejectedBridgeId = hello.bridgeId
       await saveSettings()
-      setStatus('waiting', { bridge: { bridgeId: hello.bridgeId, name: hello.name, version: hello.version, pairId: hello.pairId } })
+      setStatus('waiting', { bridge: bridgeInfo(hello) })
     } else setStatus('waiting')
   }
 
@@ -781,8 +830,7 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     if (!settings) settings = await loadSettings()
     settings.rejectedBridgeId = ''
     await saveSettings()
-    if (hello)
-      setStatus('pairing', { bridge: { bridgeId: hello.bridgeId, name: hello.name, version: hello.version, pairId: hello.pairId } })
+    if (hello) setStatus('pairing', { bridge: bridgeInfo(hello) })
     else setStatus('waiting')
   }
 
@@ -822,10 +870,7 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     settings.rejectedBridgeId = previousBridgeId
     await saveSettings()
     stopSocket()
-    setStatus(
-      settings.enabled ? 'waiting' : 'disabled',
-      hello ? { bridge: { bridgeId: hello.bridgeId, name: hello.name, version: hello.version, pairId: hello.pairId } } : {},
-    )
+    setStatus(settings.enabled ? 'waiting' : 'disabled', hello ? { bridge: bridgeInfo(hello) } : {})
   }
 
   type SettingsPatch = Partial<Pick<AiBridgeSettings, 'enabled' | 'showIndicator' | 'guideSeen' | 'port'>>

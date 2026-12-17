@@ -12,9 +12,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
  */
 export const AI_BRIDGE_PROTOCOL = 'xtab-ai/1'
 export const AI_BRIDGE_NAME = 'xTab AI Bridge'
-export const AI_BRIDGE_VERSION = '1.2.3'
+export const AI_BRIDGE_VERSION = '1.2.4'
 // 客户端身份仅展示近期活动会话；空闲后自动清理，无需客户端定时保活。
 const CLIENT_TTL_MS = 90000
+// 给用户留出阅读配对信息的时间；不要求 AI 为配对确认建立心跳任务。
+const PAIRING_TTL_MS = 10 * 60 * 1000
 // 正常管理请求携带客户端身份时自动登记并更新最近活动时间。
 // 每次管理请求必须上报 X-XTab-Client-Id / Name / Model，目标可由 query、命令体或身份头指定。
 // 名称与模型支持 encodeURIComponent 编码，便于传中文等非 ASCII 字符。
@@ -272,6 +274,7 @@ export async function createAiBridgeServer(options = {}) {
     saveState(stateFile, state)
   }
   const browsers = new Map()
+  const pairingClients = new Map()
   const pending = new Map()
   const timers = new Map()
   const completed = new Set()
@@ -351,32 +354,53 @@ export async function createAiBridgeServer(options = {}) {
     const browserId = browserIdHint || headerText(req, CLIENT_HEADERS.browserId)
     let entry = browserId ? browsers.get(browserId) : null
     if (!entry) {
-      if (browserId) return
-      const list = [...browsers.values()]
-      if (list.length !== 1) return
-      entry = list[0]
+      if (browserId) {
+        // 配对前只按显式 browserId 保存身份，不能登记到其他在线浏览器。
+        clientField(browserId, 'browserId', 128)
+        entry = pairingClients.get(browserId)
+        if (!entry) {
+          if (pairingClients.size >= 64) throw Error('待配对浏览器过多，请稍后重试')
+          entry = { clients: new Map() }
+          pairingClients.set(browserId, entry)
+        }
+      } else {
+        const list = [...browsers.values()]
+        if (list.length !== 1) return
+        entry = list[0]
+      }
     }
     const now = Date.now()
-    const expired = expireClients(entry, now)
+    const expired = expireClients(entry, now, entry.info ? CLIENT_TTL_MS : PAIRING_TTL_MS)
     const previous = entry.clients.get(input.id)
     if (!previous && entry.clients.size >= 16) throw Error('目标浏览器的 AI 客户端会话已满，请先结束已有会话')
     const model = input.model
     const changed = !previous || previous.name !== input.name || previous.model !== model
     const client = { id: input.id, name: input.name, model, connectedAt: previous?.connectedAt ?? now, lastSeen: now }
     entry.clients.set(input.id, client)
-    if (changed || expired) broadcastBrowsers()
+    if (entry.info && (changed || expired)) broadcastBrowsers()
   }
 
   /** 清理失联会话；只操作所属浏览器，不能影响其他浏览器的同名会话。 */
-  function expireClients(entry, now = Date.now()) {
+  function expireClients(entry, now = Date.now(), ttl = CLIENT_TTL_MS) {
     let changed = false
     for (const [id, client] of entry.clients) {
-      if (now - client.lastSeen >= CLIENT_TTL_MS) {
+      if (now - client.lastSeen >= ttl) {
         entry.clients.delete(id)
         changed = true
       }
     }
     return changed
+  }
+
+  /** 配对弹窗仅披露目标浏览器的完整身份；摘要绑定用户确认的名称和模型，不绑定心跳时间。 */
+  function pairingInfo(browserId) {
+    const entry = browsers.get(browserId) || pairingClients.get(browserId)
+    const ttl = entry?.info ? CLIENT_TTL_MS : PAIRING_TTL_MS
+    const clients = entry ? [...entry.clients.values()].filter((client) => Date.now() - client.lastSeen < ttl).map(({ id, name, model }) => ({ id, name, model })).sort((a, b) => a.id.localeCompare(b.id)) : []
+    return {
+      pairingClients: clients,
+      pairingRevision: clients.length ? createHash('sha256').update(JSON.stringify(clients)).digest('hex') : '',
+    }
   }
 
   function browserList() {
@@ -490,6 +514,8 @@ export async function createAiBridgeServer(options = {}) {
   }
 
   function upsertBrowser(info, session, transport) {
+    // 已有令牌直接重连同样结束待配对阶段，不能在后续断线时恢复旧身份。
+    pairingClients.delete(info.id)
     let entry = browsers.get(info.id)
     if (entry && entry.transport !== transport) {
       if (entry.ws) entry.ws.close(4000, 'transport changed')
@@ -595,6 +621,7 @@ export async function createAiBridgeServer(options = {}) {
           version: AI_BRIDGE_VERSION,
           startedAt,
           browsers: browsers.size,
+          ...pairingInfo(String(url.searchParams.get('browserId') || '')),
         })
         return
       }
@@ -605,9 +632,15 @@ export async function createAiBridgeServer(options = {}) {
           return
         }
         const info = browserInfo(data.browser)
+        const identity = pairingInfo(info.id)
+        if (!identity.pairingClients.length || !equalText(data.pairingRevision, identity.pairingRevision)) {
+          json(res, 409, { error: '客户端或模型未上报、已过期或已变化，请等待身份更新后重新确认配对' })
+          return
+        }
         const token = randomBytes(24).toString('hex')
         state.tokens[info.id] = { token, label: info.label, createdAt: new Date().toISOString() }
         saveState(stateFile, state)
+        pairingClients.delete(info.id)
         const existing = browsers.get(info.id)
         if (existing?.ws) existing.ws.close(4000, 'paired again')
         json(res, 200, { token, bridgeId: state.bridgeId })
@@ -677,12 +710,16 @@ export async function createAiBridgeServer(options = {}) {
         const data = await body(req)
         const browserId = clientField(data.browserId, 'browserId', 128)
         const entry = browsers.get(browserId)
-        if (!entry) {
+        const waiting = pairingClients.get(browserId)
+        if (!entry && !waiting) {
           json(res, 409, { error: '目标浏览器未连接' })
           return
         }
         const clientId = clientField(data.clientId, 'clientId', 128)
-        entry.clients.delete(clientId)
+        // 注销同时清理在线与待配对身份，避免离线/重连交错时残留另一份记录。
+        entry?.clients.delete(clientId)
+        waiting?.clients.delete(clientId)
+        if (waiting && !waiting.clients.size) pairingClients.delete(browserId)
         broadcastBrowsers()
         json(res, 200, { disconnected: true })
         return
@@ -913,6 +950,11 @@ export async function createAiBridgeServer(options = {}) {
   }
   sweeper = setInterval(() => {
     const now = Date.now()
+    // 待配对身份过期后释放目标槽位，不写入持久化配对文件。
+    for (const [id, entry] of pairingClients) {
+      expireClients(entry, now, PAIRING_TTL_MS)
+      if (!entry.clients.size) pairingClients.delete(id)
+    }
     for (const entry of [...browsers.values()]) {
       if (expireClients(entry, now)) broadcastBrowsers()
       if (entry.transport === 'http' && now - entry.lastSeen > 60000) {
@@ -936,6 +978,7 @@ export async function createAiBridgeServer(options = {}) {
       if (entry.ws) entry.ws.close(1001, 'bridge closed')
     }
     browsers.clear()
+    pairingClients.clear()
     server.closeAllConnections?.()
     server.close()
   }
