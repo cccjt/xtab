@@ -1,6 +1,15 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { snapshotImage, snapshotSignature, readCardSnapshot, saveCardSnapshot, snapshotLease, reconcileCardSnapshots, clearCardSnapshots, sweepCardSnapshots, invalidatePackageSnapshots, SNAPSHOT_PREFIX } from '../native/card-snapshot.js'
 
+it('快照保留四个方向的独立边框并继续拒绝外部资源', () => {
+  // 备忘录只有下边框，不能依赖四边一致时才有值的 border 简写。
+  const style = Object.fromEntries(['top', 'right', 'bottom', 'left'].map(side => [`border-${side}`, '1px solid rgb(242, 242, 242)']))
+  const image = decodeURIComponent(snapshotImage({ width: 280, height: 140, tree: { tag: 'li', style, children: ['备忘录'] } }))
+  for (const side of ['top', 'right', 'bottom', 'left']) expect(image).toContain(`border-${side}:1px solid rgb(242, 242, 242)`)
+  const unsafe = decodeURIComponent(snapshotImage({ width: 280, height: 140, tree: { tag: 'li', style: { 'border-bottom': 'url(https://example.com/private)' } } }))
+  expect(unsafe).not.toContain('https://example.com')
+})
+
 const data = { width: 300, height: 140, tree: { tag: 'div', style: { color: 'rgb(1, 2, 3)' }, children: ['天气'] } }
 const card = (id = 'a', source = 'code') => ({ id, component: 'xtabScript', size: '2x2', config: { sourceScript: source, pluginId: 'p', pluginVersion: '1' } })
 const desktop = (items: unknown[]) => ({ navConfig: [{ children: items }] })
@@ -116,11 +125,11 @@ it('静态图片裁切滚动容器，接受内嵌位图背景但拒绝网络和 
   }
 })
 
-it('渲染格式升级清理旧错误快照，不遗留旧租约', () => {
+it.each([undefined, 1, 2])('渲染格式升级清理旧格式 %s 快照，不遗留旧租约', (format) => {
   save()
   const key = [...values.keys()].find(k => k.startsWith(SNAPSHOT_PREFIX))!
   const old = JSON.parse(values.get(key)!)
-  delete old.format
+  old.format = format
   values.set(key,JSON.stringify(old))
   sweepCardSnapshots()
   expect(values.has(key)).toBe(false)

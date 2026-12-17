@@ -175,7 +175,8 @@ it('加载占位不接管不落盘，异步内容完成后及时采集且保留�
   vi.useFakeTimers({ toFake: ['setTimeout','clearTimeout','Date'] })
   let mutation: Function = () => {}
   const frames: Function[] = [], draw = vi.fn()
-  const style = { display:'block', visibility:'visible', opacity:'1', getPropertyValue:(key: string) => key === 'overflow' ? 'auto' : key === 'width' ? '79.5781px' : key === 'white-space' ? 'normal' : '' }
+  // 单边边框的 CSSOM border 简写为空，必须单独采集，否则备忘录分隔线会丢失。
+  const style = { display:'block', visibility:'visible', opacity:'1', getPropertyValue:(key: string) => key === 'border-bottom' ? '1px solid rgb(242, 242, 242)' : key === 'overflow' ? 'auto' : key === 'width' ? '79.5781px' : key === 'white-space' ? 'normal' : '' }
   const r = runner(false, {
     MutationObserver: class { constructor(fn: Function) { mutation=fn } observe() {} disconnect() {} },
     requestAnimationFrame:(fn: Function) => { frames.push(fn); return frames.length }, cancelAnimationFrame() {},
@@ -203,6 +204,7 @@ it('加载占位不接管不落盘，异步内容完成后及时采集且保留�
   expect(draw).toHaveBeenCalledTimes(1)
   expect(captured.value.tree.children[3].attrs.src).toBe(raster.src)
   expect(captured.value.styles[captured.value.tree.children[2].style]['white-space']).toBe('nowrap')
+  expect(captured.value.styles[captured.value.tree.children[2].style]['border-bottom']).toBe('1px solid rgb(242, 242, 242)')
   const before=captured.value.tree.children[2].children[0]
   expect(captured.value.styles[before.style]['background-image']).toContain('data:image/png;')
   await r.send({type:'xtab-script:dispose'});vi.useRealTimers()

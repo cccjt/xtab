@@ -59,7 +59,10 @@
     const styles=[],styleIndex=new Map();
     // 同一计算样式只传一次；日历网格不应因重复 CSS 耗尽序列化预算。
     // CSSOM 小数被截短后重新布局会损失一个 1/64 px，恰好贴合文字的按钮因此换行。
-    const readStyle=computed=>{const style={};for(const key of styleKeys){let value=computed.getPropertyValue(key);if((key==='width'||key==='height')&&/^\d+(?:\.\d+)?px$/.test(value))value=Math.round(parseFloat(value)*64)/64+'px';if(value)style[key]=value;}return style;};
+    const readStyle=computed=>{const style={};for(const key of styleKeys){let value=computed.getPropertyValue(key);if((key==='width'||key==='height')&&/^\d+(?:\.\d+)?px$/.test(value))value=Math.round(parseFloat(value)*64)/64+'px';if(value)style[key]=value;}
+     // 备忘录等只有下边框的节点，其 border 简写为空；按四边补齐，避免快照接管时分隔线突然出现。
+     if(!style.border)for(const side of ['top','right','bottom','left']){const key='border-'+side,value=computed.getPropertyValue(key);if(value)style[key]=value;}
+     return style;};
     const intern=style=>{const key=JSON.stringify(style);if(!styleIndex.has(key)){chars+=key.length;if(chars>180000)throw Error('snapshot too large');styleIndex.set(key,styles.length);styles.push(style);}return styleIndex.get(key);};
     // 将可见伪元素转成有限普通节点，恢复天气纹理等装饰；宿主仍会校验内嵌图片。
     const pseudo=(node,name)=>{const computed=getComputedStyle(node,name),content=computed.content;if(!content||content==='none'||content==='normal'||computed.display==='none'||computed.visibility==='hidden')return null;let text='';if(content.startsWith('"')){try{text=JSON.parse(content);}catch{return null;}}else return null;if(++nodes>500)throw Error('snapshot too complex');chars+=text.length;return{tag:'span',style:intern(readStyle(computed)),children:text?[text]:[]};};
