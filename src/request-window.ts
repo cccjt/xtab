@@ -5,8 +5,27 @@ interface RequestWindow {
   retryAt: number
   failures: number
   version?: number
+  pendingUntil?: number
+  owner?: string
 }
 const PREFIX = 'requestWindow:'
+/** config 只合并正在进行的请求；成功或失败后下一次打开都可重新请求，不保留五分钟窗口。 */
+export async function claimStartupRequest(): Promise<string | undefined> {
+  const previous = await readStore<RequestWindow>(PREFIX + 'config')
+  const now = Date.now()
+  if (previous?.pendingUntil && previous.pendingUntil > now && previous.pendingUntil <= now + 30000) return undefined
+  const owner = crypto.randomUUID()
+  await writeStore(PREFIX + 'config', { nextAt: 0, retryAt: 0, failures: previous?.failures ?? 0, pendingUntil: now + 30000, owner })
+  return owner
+}
+/** 只接纳当前持有者的结果，防止后台重启后旧响应清除新请求租约或回滚配置。 */
+export async function ownsStartupRequest(owner: string): Promise<boolean> {
+  return (await readStore<RequestWindow>(PREFIX + 'config'))?.owner === owner
+}
+/** 必须在协调器存储锁内完成；旧失败回执不能释放新标签页的请求。 */
+export async function finishStartupRequest(owner: string, success: boolean): Promise<void> {
+  if (await ownsStartupRequest(owner)) await finishRequestWindow('config', success, 0)
+}
 /** 在协调器队列/存储锁内预留请求，时间落盘后跨标签和后台重启仍共享。 */
 export async function claimRequestWindow(key: string, force = false, dirtyVersion?: number): Promise<boolean> {
   const previous = await readStore<RequestWindow>(PREFIX + key)

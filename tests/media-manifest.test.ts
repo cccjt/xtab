@@ -246,3 +246,14 @@ it('init 组件清单丢弃非法条目并保留可用版本与摘要', () => {
   ])
   expect(normalizeInitComponents('bad')).toBeUndefined()
 })
+
+it('公开组件超过两千项时仍保留完整版本清单', () => {
+  const components = Array.from({ length: 2001 }, (_, i) => ({
+    id: 'p-' + i,
+    version: '1.0.0',
+    sha256: 'a'.repeat(64),
+    hasPackage: false,
+    openSource: true,
+  }))
+  expect(normalizeInitComponents(components)).toEqual(components)
+})

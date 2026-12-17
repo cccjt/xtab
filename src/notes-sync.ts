@@ -1,6 +1,7 @@
 import { api, ApiError } from './auth'
 import { createDesktop, validateDesktop, LEGACY_NOTES_MIGRATED, type Desktop, type Json } from './native-model'
 import type { LocalDocument } from './sync'
+import { withoutLocalDraftPreviews } from './local-draft-desktop'
 
 export interface NotesRemote {
   revision: number
@@ -77,7 +78,7 @@ function localContent(snapshot: Desktop): Desktop {
 }
 /** 天气数据（包括手动选城）不属于配置编辑，不触发云冲突或骨架上传。 */
 function layoutContent(snapshot: Desktop): Desktop {
-  const value = localContent(snapshot)
+  const value = withoutLocalDraftPreviews(localContent(snapshot))
   for (const key of ['weather', 'weather-list', 'weather-default-city', 'xtab-city']) delete value.storage[key]
   return value
 }

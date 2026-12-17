@@ -34,7 +34,7 @@ export async function syncComponentsFromInit(
     if (!entry) continue
     // 清单不降级本机版本；无额外资源的同版源码已经是完整缓存。
     if (entry.version && installed.version && comparePluginVersions(entry.version, installed.version) < 0) continue
-    if (!entry.hasPackage && installed.version && installed.version === entry.version) continue
+    if (!entry.hasPackage && !entry.sha256 && installed.version && installed.version === entry.version) continue
     let cached: CachedComponentRuntime | null = null
     try {
       cached = await deps.cached(installed.id)
@@ -45,7 +45,7 @@ export async function syncComponentsFromInit(
     const sameVersion = !entry.version || cached?.version === entry.version
     if (cached && (entry.sha256 ? sameDigest : sameVersion)) {
       // 其它页面已缓存新版时直接应用，不能因为缓存已最新而遗漏旧实例。
-      if (entry.version && installed.version !== entry.version) {
+      if (entry.sha256 || (entry.version && installed.version !== entry.version)) {
         if (
           applyPluginRuntime(next, {
             pluginId: installed.id,

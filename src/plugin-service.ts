@@ -1,4 +1,4 @@
-import { api, ApiError, type Session } from './auth'
+import { api, apiForm, ApiError, type Session } from './auth'
 import { readPageRules, validatePageRules } from './page-plugins/match'
 import { readStore, withStoreLock, writeStore } from './storage'
 import { deletePluginPackage, hasPluginPackage } from '../native/plugin-package-store.js'
@@ -8,6 +8,8 @@ import { parseIntroduction, serializeIntroduction } from './plugin-introduction'
 
 /** 插件商城记录：市场与详情共用一套白名单字段，源码只在详情/我的插件里返回。 */
 export interface PluginView {
+  /** 本机草稿关联的公开组件；本机 id 始终独立，提交时才使用该关联。 */
+  pluginId?: string
   /** 当前作者未发布的私有记录，不能参与公开版本自动升级。 */
   privateDraft?: boolean
   id: string
@@ -99,6 +101,7 @@ function normalize(value: unknown): PluginView {
   const liveVersion = typeof row.liveVersion === 'string' && VERSION.test(row.liveVersion.trim()) ? row.liveVersion.trim() : version
   const packageSha256 = typeof row.packageSha256 === 'string' && /^[a-f0-9]{64}$/.test(row.packageSha256) ? row.packageSha256 : ''
   return {
+    ...(row.local === true && typeof row.pluginId === 'string' && KEY.test(row.pluginId) ? { pluginId: row.pluginId } : {}),
     ...(row.privateDraft === true ? { privateDraft: true } : {}),
     id,
     name: text(row.name, 60, true),
@@ -207,7 +210,7 @@ async function saveLocal(params: PluginInput, author: string): Promise<PluginVie
   return withStoreLock(async () => {
     const list = await drafts()
     // 远端插件在本机没有草稿时落地为本地副本，网络恢复后仍可继续编辑。
-    const row = params.id ? list.find((item) => item.id === params.id) : undefined
+    const row = params.id ? list.find((item) => item.id === params.id || item.pluginId === params.id) : undefined
     const base = row ?? {
       id: 'local-' + crypto.randomUUID().replace(/-/g, '').slice(0, 16),
       name: '',
@@ -232,6 +235,7 @@ async function saveLocal(params: PluginInput, author: string): Promise<PluginVie
     }
     const next: PluginView = {
       ...base,
+      ...(params.id && !params.id.startsWith('local-') ? { pluginId: params.id } : {}),
       name: params.name,
       description: params.description,
       ...(params.introduction === undefined ? {} : { introduction: params.introduction }),
@@ -346,31 +350,33 @@ export async function pluginService(message: { params?: Record<string, unknown> 
     const body = input(params)
     const author = current?.profile?.nickname?.slice(0, 40) || '我'
     // 未提交审核的草稿只保存在本机；新建或编辑本机草稿都不访问云端。
-    if (!publish && (!body.id || body.id.startsWith('local-'))) return { plugin: await saveLocal(body, author) }
+    if (!publish) return { plugin: await saveLocal(body, author) }
     if (!token) return { plugin: await saveLocal(body, author) }
     const local = body.id ? (await drafts()).find((item) => item.id === body.id) : undefined
     try {
-      const value = await api<unknown>(
-        publish ? '/xtab/plugin/publish' : '/xtab/plugin/save',
-        token,
-        {
-          // 本机草稿在服务端尚无记录，不能把 local-* 标识当作远端更新请求。
-          ...(body.id && !local ? { id: body.id } : {}),
-          name: body.name,
-          description: body.description,
-          ...(body.introduction === undefined ? {} : { introduction: body.introduction }),
-          category: body.category,
-          size: body.size,
-          source: body.source,
-          author,
-          // 服务端据此让网页版拦截安装，审核后台仍可覆盖。
-          extensionOnly: body.extensionOnly,
-          openSource: body.openSource,
-          ...(body.version ? { version: body.version } : {}),
-        },
-        undefined,
-        { timeout: 60000 },
-      )
+      const submission = {
+        // 本机草稿在服务端尚无记录，不能把 local-* 标识当作远端更新请求。
+        ...(local?.pluginId ? { id: local.pluginId } : body.id && !local ? { id: body.id } : {}),
+        name: body.name,
+        description: body.description,
+        ...(body.introduction === undefined ? {} : { introduction: body.introduction }),
+        category: body.category,
+        size: body.size,
+        source: body.source,
+        author,
+        // 服务端据此让网页版拦截安装，审核后台仍可覆盖。
+        extensionOnly: body.extensionOnly,
+        openSource: body.openSource,
+        ...(body.version ? { version: body.version } : {}),
+      }
+      // 元信息与资源包一次送审，不能先进入审核再修改运行包。
+      let value: unknown
+      if (params.packageFile instanceof Blob) {
+        const form = new FormData()
+        form.append('params', new Blob([JSON.stringify(submission)], { type: 'application/json' }))
+        form.append('file', params.packageFile, 'plugin.zip')
+        value = await apiForm<unknown>('/xtab/plugin/publish', token, form, { timeout: 60000 })
+      } else value = await api<unknown>('/xtab/plugin/publish', token, submission, undefined, { timeout: 60000 })
       const plugin = normalize(value)
       // 清理失败不推翻已经收到的审核回执，避免误报离线并重复提交。
       if (local)
@@ -452,7 +458,10 @@ export async function pluginService(message: { params?: Record<string, unknown> 
       return { plugin: local }
     }
     try {
-      const plugin = normalize(await api<unknown>('/xtab/plugin/cancel-audit', token, { id }, undefined, { timeout: 20000 }))
+      const value = await api<unknown>('/xtab/plugin/cancel-audit', token, { id }, undefined, { timeout: 20000 })
+      // 首次提交撤回后不保留云端草稿，调用方已经先保存本机副本。
+      if ((value as { removed?: boolean })?.removed === true) return { id, removed: true }
+      const plugin = normalize(value)
       await withStoreLock(async () => {
         const list = await drafts()
         if (list.some((item) => item.id === id))

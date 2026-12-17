@@ -845,7 +845,7 @@ it.each(['detail', 'editor'])('待审核组件在 %s 显示取消审核按钮，
   cancel.props.onClick(event)
   cancel.props.onClick(event)
   await nextTick()
-  expect(view.service.mock.calls.filter(([, p]) => p.action === 'cancelAudit')).toHaveLength(1)
+  await vi.waitFor(() => expect(view.service.mock.calls.filter(([, p]) => p.action === 'cancelAudit')).toHaveLength(1))
   expect(view.button('取消审核').props.disabled).toBe(true)
   owned[0] = { ...owned[0], status: 0 }
   resolveCancel({ plugin: owned[0] })
@@ -1144,7 +1144,7 @@ it('刷新后直接编辑桌面组件时审核恢复未加载列表中的本机�
   expect(view.errors).toEqual([])
 })
 
-it('已安装云端作品按 pluginId 保存说明并保留较新的本机源码，实例 scriptUid 不参与归属', async () => {
+it('已安装云端作品将旧说明迁入独立本机草稿并保留较新的源码', async () => {
   const initial = desktop()
   const entry = structuredClone((initial.navConfig[0].children as Record<string, any>[])[1])
   entry.config.pluginId = 'cloud-p'
@@ -1176,7 +1176,7 @@ it('已安装云端作品按 pluginId 保存说明并保留较新的本机源码
   view.button('保存说明').props.onClick()
   await vi.waitFor(() => expect(save).toHaveBeenCalled())
   expect(save.mock.calls[0]![0]).toMatchObject({
-    id: 'cloud-p',
+    id: 'local-editor-cloud-p',
     pluginId: 'cloud-p',
     source: previous.source,
     introduction: JSON.stringify([{ type: 'text', text: '再改说明' }]),
@@ -1216,7 +1216,7 @@ it('编辑器已读取旧云端说明时提交仍以本机图文草稿为准', a
   expect(view.errors).toEqual([])
 })
 
-it('说明包上传失败后重开草稿，重试沿用云端 ID 和原本机资源键', async () => {
+it('含说明包提交失败后重开本机草稿，重试仍一次发送完整包', async () => {
   const initial = desktop()
   const entry = structuredClone((initial.navConfig[0].children as Record<string, any>[])[1])
   let draft: any = {
@@ -1238,14 +1238,14 @@ it('说明包上传失败后重开草稿，重试沿用云端 ID 和原本机资
   vi.spyOn(draftStore, 'saveScriptDraft').mockImplementation(async (value) => (draft = { ...value, createdAt: 1, updatedAt: 2 }))
   const first = await mount(initial, undefined, [], undefined, entry)
   first.service.mockImplementation(async (name, params) => {
-    if (name === 'pluginPackage' && params.action === 'upload') throw Error('测试上传失败')
+    if (name === 'plugin' && params.action === 'publish') throw Error('测试上传失败')
     return params.action === 'publish'
       ? ({ plugin: { ...params, id: 'cloud-retry', version: '1.0.1', status: 2, hasPackage: false } } as any)
       : { list: [], plugins: [] }
   })
   first.button('提交审核').props.onClick()
-  await vi.waitFor(() => expect(first.nodes().some((node) => nodeText(node).includes('组件包上传失败：测试上传失败'))).toBe(true))
-  expect(draft).toMatchObject({ id: 'script:script', pluginId: 'cloud-retry', introduction: '[{"type":"text","text":"待上传的说明"}]' })
+  await vi.waitFor(() => expect(first.nodes().some((node) => nodeText(node).includes('测试上传失败'))).toBe(true))
+  expect(draft).toMatchObject({ id: 'script:script', pluginId: '', introduction: '[{"type":"text","text":"待上传的说明"}]' })
   first.unmount()
   const second = await mount(initial)
   await vi.waitFor(() =>
@@ -1264,8 +1264,11 @@ it('说明包上传失败后重开草稿，重试沿用云端 ID 和原本机资
     .nodes()
     .find((node) => node.tag === 'button' && nodeText(node).startsWith('提交') && nodeText(node).endsWith('审核'))!
     .props.onClick()
-  await vi.waitFor(() => expect(second.service.mock.calls.some(([, params]) => params.action === 'upload')).toBe(true))
-  expect(second.service.mock.calls.find(([, params]) => params.action === 'publish')![1].id).toBe('cloud-retry')
+  await vi.waitFor(() => expect(second.service.mock.calls.some(([, params]) => params.action === 'publish')).toBe(true))
+  const submitted = second.service.mock.calls.find(([, params]) => params.action === 'publish')![1]
+  expect(submitted.id).toBeUndefined()
+  expect(submitted.packageFile).toBeInstanceOf(Blob)
+  expect(second.service.mock.calls.some(([, params]) => params.action === 'upload')).toBe(false)
   expect(second.errors).toEqual([])
 })
 
@@ -1439,4 +1442,115 @@ it('最长名称的副本保留拷贝后缀且仍符合提交名称长度限制'
   const copied = save.mock.calls[0]![0]
   expect(copied.name).toBe('字'.repeat(56) + '(拷贝)')
   expect(copied.source).toContain('@name ' + copied.name + '\n')
+})
+
+// 本机草稿和公开运行实例独立：保存与送审都不能把未审核源码写回公开实例。
+it('公开组件本机保存不改桌面，提交后锁定编辑且不覆盖公开运行包', async () => {
+  const initial = desktop()
+  const entry = (initial.navConfig[0].children as Record<string, any>[])[1]
+  entry.config.pluginId = 'cloud-live'
+  entry.config.pluginVersion = '1.0.0'
+  const published = { ...pendingPlugin(), id: 'cloud-live', status: 1, published: true }
+  const saved = vi.spyOn(draftStore, 'saveScriptDraft')
+  const packages = vi.spyOn(packageStore, 'savePluginPackage')
+  const view = await mount(initial, entry, [published])
+  await vi.waitFor(() => expect(view.nodes().some((node) => nodeText(node).includes('已发布'))).toBe(true))
+  const code = view.nodes().find((node) => node.props.id === 'xtab-script-code')!
+  code.props.onInput({ target: { value: source + '\n// 本机修改' } })
+  view.button('保存').props.onClick()
+  await vi.waitFor(() => expect(saved).toHaveBeenCalled())
+  expect(view.change).not.toHaveBeenCalled()
+  await vi.waitFor(() => expect(view.button('提交新版审核').props.disabled).toBe(false))
+  view.service.mockImplementation(async (_name, params) =>
+    params.action === 'publish'
+      ? ({ plugin: { ...published, source: params.source, status: 2, published: false } } as any)
+      : { list: params.action === 'mine' ? [{ ...published, status: 2, published: false }] : [], plugins: [] },
+  )
+  view.button('提交新版审核').props.onClick()
+  await vi.waitFor(() => expect(view.button('审核中').props.disabled).toBe(true))
+  expect(view.button('保存').props.disabled).toBe(true)
+  expect(code.props.readOnly).toBe(true)
+  code.props.onInput({ target: { value: '不允许继续修改' } })
+  await nextTick()
+  expect(code.props.value).toContain('// 本机修改')
+  expect(view.change).not.toHaveBeenCalled()
+  expect(packages).not.toHaveBeenCalled()
+  expect(view.service.mock.calls.some(([, params]) => params.action === 'upload')).toBe(false)
+  expect(view.errors).toEqual([])
+})
+
+it('首次审核撤回前先保存本机草稿，删除云记录后清除关联并可重新提交', async () => {
+  const pending = pendingPlugin()
+  const saved = vi.spyOn(draftStore, 'saveScriptDraft')
+  const view = await mount(desktop(), undefined, [pending])
+  await vi.waitFor(() => expect(view.nodes().some((node) => node.text === pending.name)).toBe(true))
+  flattenNodes(storeCard(view, pending.name))
+    .find((node) => node.tag === 'button' && nodeText(node) === '编辑')!
+    .props.onClick({ stopPropagation() {} })
+  await nextTick()
+  view.service.mockImplementation(async (_name, params) => {
+    if (params.action === 'cancelAudit') {
+      expect(saved).toHaveBeenCalledWith(expect.objectContaining({ source, pluginId: pending.id }))
+      return { id: pending.id, removed: true } as any
+    }
+    return { list: [], plugins: [] }
+  })
+  view.button('取消审核').props.onClick({ stopPropagation() {} })
+  await vi.waitFor(() => expect(saved).toHaveBeenLastCalledWith(expect.objectContaining({ source, pluginId: '' })))
+  expect(view.button('保存').props.disabled).toBe(false)
+  expect(view.button('提交审核').props.disabled).toBe(false)
+  expect(view.errors).toEqual([])
+})
+
+// 上传页先可靠保存本机 ZIP，再把同一文件随元信息原子送审。
+it('上传包提交先保存独立本机草稿，送审不写公开包且进入只读状态', async () => {
+  const packages = vi.spyOn(packageStore, 'savePluginPackage').mockResolvedValue({} as any)
+  const view = await mount(desktop(), undefined, [], { catalog: [], list: [] })
+  view.button('上传组件包').props.onClick()
+  await nextTick()
+  const file = new File([buildPluginPackageZip([{ path: 'main.js', content: source }])], 'widget.zip', { type: 'application/zip' })
+  await view
+    .nodes()
+    .find((node) => node.props['aria-label'] === '选择组件包')!
+    .props.onChange({ target: { files: [file], value: 'widget.zip' } })
+  await nextTick()
+  view.service.mockImplementation(async (_name, params) => {
+    if (params.action === 'save') return { plugin: { ...params, id: 'local-zip-draft', local: true, status: 0, version: '1.0.0' } } as any
+    if (params.action === 'publish') {
+      expect(packages).toHaveBeenCalledWith('local-zip-draft', expect.any(ArrayBuffer), expect.any(Object))
+      expect(params.packageFile).toBe(file)
+      return { plugin: { ...pendingPlugin(), id: 'cloud-zip', hasPackage: true } } as any
+    }
+    return { list: [], plugins: [] }
+  })
+  view.button('提交审核').props.onClick()
+  await vi.waitFor(() => expect(view.button('审核中').props.disabled).toBe(true))
+  expect(view.button('保存').props.disabled).toBe(true)
+  expect(packages.mock.calls.map(([id]) => id)).toEqual(['local-zip-draft'])
+  expect(view.service.mock.calls.some(([, params]) => params.action === 'upload')).toBe(false)
+  expect(view.errors).toEqual([])
+})
+
+it('云端作品草稿资源写独立本机键，添加的预览标记为不参与云同步', async () => {
+  const initial = desktop()
+  const entry = (initial.navConfig[0].children as Record<string, any>[])[1]
+  entry.config.pluginId = 'cloud-resource'
+  const owned = { ...pendingPlugin(), id: 'cloud-resource', status: 1, published: true }
+  const migrate = vi.spyOn(resourceStore, 'migrateScriptResources').mockResolvedValue()
+  const resource = vi.spyOn(resourceStore, 'saveScriptResource').mockResolvedValue({} as any)
+  const view = await mount(initial, entry, [owned])
+  await vi.waitFor(() => expect(migrate).toHaveBeenCalledWith('cloud-resource', 'local-editor-cloud-resource'))
+  view.button('资源文件').props.onClick()
+  await nextTick()
+  const picker = view.nodes().find((node) => node.tag === 'input' && node.props.type === 'file')!
+  await picker.props.onChange({ target: { files: [new File(['image'], 'test.png')], value: '' } })
+  await vi.waitFor(() => expect(resource.mock.calls[0]?.[0]).toBe('local-editor-cloud-resource'))
+  view.button('关闭').props.onClick()
+  view.button('添加到桌面').props.onClick()
+  await vi.waitFor(() => expect(view.change).toHaveBeenCalled())
+  const added = view.change.mock.calls[0]![0].navConfig[0].children.at(-1)
+  expect(added.config.localDraft).toBe(true)
+  expect(added.config.pluginId).toBeUndefined()
+  expect(added.config.scriptUid).not.toBe('cloud-resource')
+  expect(view.errors).toEqual([])
 })
