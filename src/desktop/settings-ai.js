@@ -211,7 +211,7 @@ export default {
       event.preventDefault()
       focusable[next]?.focus?.()
     }
-    /** 帮助弹窗内容：上方为默认提示词，下方为给用户的示例指令。 */
+    /** 帮助弹窗内容：顶部标题为“示例”，下方一个文本框合并默认提示词与示例指令。 */
     const renderHelpDialog = () =>
       h(
         'div',
@@ -243,10 +243,8 @@ export default {
                 ),
               ]),
               h('div', { class: 'xtab-ai-help-body' }, [
-                h('p', { class: 'xtab-ai-help-label' }, '默认提示词'),
-                h('p', { class: 'xtab-ai-help-text' }, promptContent()),
                 h('p', { class: 'xtab-ai-help-label' }, '示例'),
-                h('p', { class: 'xtab-ai-help-text xtab-ai-help-example' }, examplePrompt),
+                h('p', { class: 'xtab-ai-help-text' }, [...promptContent(), '\n' + examplePrompt]),
               ]),
             ],
           ),

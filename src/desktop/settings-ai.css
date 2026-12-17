@@ -150,7 +150,3 @@
 .own-desktop .xtab-settings-modal .xtab-ai-help-text a::before {
   content: none;
 }
-/* 底部示例指令保持单行完整展示，窄屏由弹窗内容区横向滚动。 */
-.own-desktop .xtab-settings-modal .xtab-ai-help-text.xtab-ai-help-example {
-  white-space: nowrap;
-}
