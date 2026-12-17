@@ -26,9 +26,15 @@
 .own-desktop .xtab-settings-modal .setting-panel .xtab-ai-prompt .xtab-ai-tip a[href] {
   display: inline;
   position: static;
-  color: var(--primary-color, #1890ff);
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+/* 页面提示词框链接使用主题色，黑色浮层内链接统一为白色文字。 */
+.own-desktop .xtab-settings-modal .setting-panel .xtab-ai-prompt .xtab-ai-prompt-body a[href] {
+  color: var(--primary-color, #1890ff);
+}
+.own-desktop .xtab-settings-modal .setting-panel .xtab-ai-prompt .xtab-ai-tip a[href] {
+  color: #fff;
 }
 .own-desktop .xtab-settings-modal .setting-panel .xtab-ai-prompt .xtab-ai-prompt-body a[href]::before,
 .own-desktop .xtab-settings-modal .setting-panel .xtab-ai-prompt .xtab-ai-tip a[href]::before {
@@ -76,9 +82,10 @@
   padding: 12px 14px;
   border: none;
   border-radius: 10px;
-  background: var(--bg-card, #fff);
-  color: var(--d-main, #222);
-  box-shadow: var(--d-shadow-overlay, 0 8px 24px rgba(0, 0, 0, 0.16));
+  /* 浮层盖在白色设置面板上，固定使用黑底白字保证对比度。 */
+  background: #000;
+  color: #fff;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
   font-size: 12px;
   line-height: 1.7;
   overflow-wrap: anywhere;
