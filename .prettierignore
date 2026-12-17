@@ -5,7 +5,6 @@ artifacts/
 public/
 native/
 .superpowers/
-docs/
 tests/fixtures/
 *.crx
 pnpm-lock.yaml

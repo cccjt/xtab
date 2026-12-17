@@ -16,10 +16,10 @@ const types = {
 
 /** 只发布经审计的非执行资源，以内容摘要为文件名；源文件继续供网页构建使用。 */
 export function prepareMediaRelease(publicDir, outputDir) {
-  const report = JSON.parse(fs.readFileSync(path.join(root, 'docs/extension-size-audit.json'), 'utf8'))
-  const candidates = ['large_images', 'catalog_icons', 'unused_data'].flatMap((group) => report.groups[group])
+  // 发布范围使用固定的已审计路径清单，不依赖临时审计报告或当前安装包内容。
+  const candidates = JSON.parse(fs.readFileSync(path.join(root, 'tools/media-release-assets.json'), 'utf8'))
   const assets = candidates
-    .map(({ path: source }) => {
+    .map((source) => {
       const extension = path.extname(source).toLowerCase()
       if (!types[extension] || !source.startsWith('media/') || source.includes('..')) throw new Error('不允许外置资源：' + source)
       const data = fs.readFileSync(path.join(publicDir, source))

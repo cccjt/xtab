@@ -54,20 +54,20 @@ async function scan(directory) {
   }
 }
 
-// 输出是全量字面片段目录，不能当成实际发出的网络请求清单；语义分类见配套 Markdown。
+// 输出是全量字面片段目录，不能当成实际发出的网络请求清单；实际调用需结合请求实现核对。
 for (const directory of roots) await scan(path.resolve(root, directory))
 const entries = [...found.values()].sort((a, b) => a.literal.localeCompare(b.literal, 'en'))
 const output = {
   schemaVersion: 1,
   scope: roots,
   notice:
-    '离线字面 URL 盘点，不代表运行时请求。包含注释、许可、命名空间、导航、禁用代码、拼接前缀及 CSP 通配符；模板字符串在首个反引号结束，动态表达式可能不是有效 URL。认证查询值已遮蔽。未扫描配置秘密、账号、dist、node_modules、测试。实际入口及完整参数以 external-requests.md 为准。',
+    '离线字面 URL 盘点，不代表运行时请求。包含注释、许可、命名空间、导航、禁用代码、拼接前缀及 CSP 通配符；模板字符串在首个反引号结束，动态表达式可能不是有效 URL。认证查询值已遮蔽。未扫描配置秘密、账号、dist、node_modules、测试。实际入口及完整参数以当前请求实现为准。',
   scannedFiles,
   uniqueLiterals: entries.length,
   uniqueHosts: new Set(entries.map((row) => row.host).filter(Boolean)).size,
   entries,
 }
-const target = path.join(root, 'docs/external-url-inventory.json')
+const target = path.join(root, 'artifacts/audits/external-url-inventory.json')
 await mkdir(path.dirname(target), { recursive: true })
 await writeFile(target, JSON.stringify(output, null, 2) + '\n', 'utf8')
 console.log(

@@ -1,4 +1,4 @@
-/* xTab 组件开发文档：与 docs/custom-script-development.md 和当前运行时同步维护。 */
+/* xTab 组件开发文档：与当前运行时及 AGENTS.md 中的组件配置契约同步维护。 */
 window.XTAB_WIDGET_DOC = [
   {
     id: 'purpose',
@@ -723,7 +723,7 @@ GM_onDispose(() => task.stop());`,
           'waitFor 不命中或结果为空：核对选择器、页面是否要求登录/验证码、是否存在地区/排序参数差异，以及站点是否改版或 A/B 测试；不要只依赖带哈希的样式类名。',
           '图片显示不出通常是 CDN 有 Referer 防盗链：渲染 img 时加 referrerpolicy="no-referrer"，或改用宿主/服务端代理；不要把带防盗链的图片地址直接塞入卡片。',
           '合规：只采集公开页面，不绕过登录、验证码、付费墙和频率限制；遵守目标站点条款与 robots 规则，设置较长的刷新间隔，不采集隐私或需要账号权限的数据，不上传非必要内容到服务端。',
-          'GM_renderPage 仅扩展端可用，不新增 manifest 权限项；不经过 xTab 自有服务端。完整示例见仓库 docs/examples/render-page-crawler.js，完整卡片+详情模板见 https://xtab.ycwlsoft.com/dev/templates/render-crawler.js。',
+          'GM_renderPage 仅扩展端可用，不新增 manifest 权限项；不经过 xTab 自有服务端。完整卡片+详情模板见 https://xtab.ycwlsoft.com/dev/templates/render-crawler.js。',
         ],
       },
     ],

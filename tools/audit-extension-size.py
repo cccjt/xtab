@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def audit(package: Path):
     """分组互斥，节省量包含文件头；不把原文件大小当作 ZIP 节省量。"""
-    usage = json.loads((ROOT / 'docs/media-usage.json').read_text(encoding='utf-8'))
+    usage = json.loads((ROOT / 'artifacts/audits/media-usage.json').read_text(encoding='utf-8'))
     unused = {item['path'] for item in usage['records'] if item['status'] == 'unused'}
     groups = {key: [] for key in ['large_images', 'catalog_icons', 'unused_data', 'unused_worker', 'developer_tools', 'keep']}
     with zipfile.ZipFile(package) as archive:
@@ -46,6 +46,8 @@ def audit(package: Path):
 if __name__ == '__main__':
     package = Path(sys.argv[1]) if len(sys.argv) > 1 else max((ROOT / 'artifacts/browser').glob('*chromium*.zip'), key=lambda p: p.stat().st_mtime)
     report = audit(package)
-    destination = ROOT / 'docs/extension-size-audit.json'
+    # 审计输出独立于固定发布清单，重新审计不会改变发布范围。
+    destination = ROOT / 'artifacts/audits/extension-size-audit.json'
+    destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
     print(json.dumps({key: report[key] for key in ['package', 'zipBytes', 'summary', 'projections']}, ensure_ascii=False))

@@ -96,7 +96,10 @@ const summary = Object.fromEntries(Object.keys(labels).map((status) => {
 // 清理清单与磁盘状态必须一致，防止只登记删除却仍把品牌文件打包发布。
 if (records.some((item) => item.status === 'removed' && item.exists)) throw new Error('品牌清理清单中仍有文件存在于 public/media')
 const report = { scope: 'public/media；正式入口本地依赖闭包、CSS url、显式动态枚举、native 历史引用、plugins 资源字节比对', limitations: '静态审计不读取用户快照或线上后端配置；无引用不是任意用户配置下不可达。catalog/offline 未直接引用部分保留兼容；仅删除明确授权品牌资源。', summary, records }
-fs.writeFileSync(path.join(root, 'docs/media-usage.json'), JSON.stringify(report, null, 2) + '\n')
+// 审计结果是可重新生成的本地产物，不进入开发文档或发布清单。
+const outputDir = path.join(root, 'artifacts/audits')
+fs.mkdirSync(outputDir, { recursive: true })
+fs.writeFileSync(path.join(outputDir, 'media-usage.json'), JSON.stringify(report, null, 2) + '\n')
 const md = ['# 素材使用清单', '', '审计范围：`public/media`。依据正式入口依赖、CSS/字体依赖、动态枚举及历史配置路径。', '', '未读取用户快照或线上后端配置；“当前未使用”表示当前正式代码无引用证据，不表示任意用户配置都不会使用。此次只删除品牌资源，其他候选保留。', '', '复查命令：`node tools/audit-media.mjs`。本轮清理前的完整快照保存在项目外归档及 `artifacts/owned-assets/media-before.json`；带该参数运行可包含已删除条目。', '', '| 分类 | 文件数 | 字节 |', '| --- | ---: | ---: |', ...Object.entries(summary).map(([key, value]) => `| ${labels[key]} | ${value.count} | ${value.bytes} |`)]
 for (const status of Object.keys(labels)) {
   md.push('', `## ${labels[status]}`, '')
@@ -108,5 +111,5 @@ for (const status of Object.keys(labels)) {
     md.push(`| \`${item.path}\` | ${item.bytes} | ${reason.replaceAll('|', '\\|')} |`)
   }
 }
-fs.writeFileSync(path.join(root, 'docs/media-usage.md'), md.join('\n') + '\n')
+fs.writeFileSync(path.join(outputDir, 'media-usage.md'), md.join('\n') + '\n')
 console.log(JSON.stringify(summary))
