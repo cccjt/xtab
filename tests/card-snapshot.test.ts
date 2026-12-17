@@ -4,6 +4,15 @@ import { snapshotImage, snapshotSignature, readCardSnapshot, saveCardSnapshot, s
 const data = { width: 300, height: 140, tree: { tag: 'div', style: { color: 'rgb(1, 2, 3)' }, children: ['天气'] } }
 const card = (id = 'a', source = 'code') => ({ id, component: 'xtabScript', size: '2x2', config: { sourceScript: source, pluginId: 'p', pluginVersion: '1' } })
 const desktop = (items: unknown[]) => ({ navConfig: [{ children: items }] })
+it('内置时间和搜索升级后回收旧快照及租约，云组件不受影响', () => {
+  const entries = ['clock', 'search'].map(kind => ({ ...card('native-' + kind), type: 'component', config: { scriptUid: 'xtab-open-' + kind } }))
+  const tokens = entries.map(entry => snapshotLease('guest', entry.id, snapshotSignature(entry), ''))
+  entries.forEach((entry, index) => expect(saveCardSnapshot('guest', entry.id, snapshotSignature(entry), 'light', '', data, tokens[index])).toBe(true))
+  save('cloud')
+  reconcileCardSnapshots('guest', desktop([...entries, card('cloud')]))
+  expect(values.size).toBe(1)
+  entries.forEach((entry, index) => expect(saveCardSnapshot('guest', entry.id, snapshotSignature(entry), 'light', '', data, tokens[index])).toBe(false))
+})
 let values: Map<string, string>
 beforeEach(() => {
   values = new Map()

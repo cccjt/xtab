@@ -1,4 +1,5 @@
 // 快照只作为 img 图片读取，不执行组件 HTML；缓存是可丢弃的本机显示数据。
+import { builtinWidgetKind } from './builtin-widget-kind.js'
 export const SNAPSHOT_PREFIX = 'xtab:card-snapshot:v1:'
 const MAX_ITEM = 256 * 1024, MAX_TOTAL = 2 * 1024 * 1024, TTL = 7 * 86400000
 // 样式与采集规则变化时整体淘汰旧图，避免继续展示旧版错误快照。
@@ -139,7 +140,8 @@ export function saveCardSnapshot(owner, id, signature, theme, packageKey, value,
 /** 完整桌面引用包含文件夹和未访问分组；移除/改版立即回收对应实例。 */
 export function reconcileCardSnapshots(owner, desktop) {
   const active = new Map()
-  const walk = node => { if (!node || typeof node !== 'object') return; if (node.component === 'xtabScript' && node.id && node.config?.scriptEnabled !== false) active.set(String(node.id),snapshotSignature(node)); for (const list of [node.navConfig,node.children]) if (Array.isArray(list)) list.forEach(walk) }
+  // 内置时间/搜索不再采集快照，升级后连同旧租约立即回收，防止迟到沙箱写回。
+  const walk = node => { if (!node || typeof node !== 'object') return; if (node.component === 'xtabScript' && !builtinWidgetKind(node) && node.id && node.config?.scriptEnabled !== false) active.set(String(node.id),snapshotSignature(node)); for (const list of [node.navConfig,node.children]) if (Array.isArray(list)) list.forEach(walk) }
   walk(desktop)
   try {
     let changed = false
