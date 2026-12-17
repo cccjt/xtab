@@ -127,6 +127,7 @@ it('点击提示词框右上角复制图标复制默认提示词并显示已复�
   expect(writeText).toHaveBeenCalledTimes(1)
   const prompt = writeText.mock.calls[0][0]
   expect(prompt).toContain('https://xtab.ycwlsoft.com/dev/xtab-ai.html')
+  expect(prompt).toContain('生成好后自动帮我打开页面，然后等待我进行下一步调整')
   expect(prompt).toContain('当前 xTab 识别码（browserId）：local-xtab')
   expect(prompt).not.toContain('端口')
   expect(view.byAria('已复制')).toBeTruthy()

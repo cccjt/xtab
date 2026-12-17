@@ -104,7 +104,7 @@ export default {
       '接入 Codex、Claude Code、WorkBuddy、Trae、Cursor 等 AI 开发工具，开发桌面组件'
     // 默认提示词仅保留基本约定，详细步骤见安装页；界面与提示词均不展示端口号。
     const promptSuffix = () =>
-      ' 并按页面说明接入 xTab AI 桥接，按我的要求开发组件或调试网页、爬虫脚本与浏览器 API。提交审核、删除组件或从桌面移除前，必须先问我。' +
+      ' 并按页面说明接入 xTab AI 桥接，按我的要求开发组件或调试网页、爬虫脚本与浏览器 API。生成好后自动帮我打开页面，然后等待我进行下一步调整。提交审核、删除组件或从桌面移除前，必须先问我。' +
       (aiState.value?.browser?.id ? '\n' + aiPromptTarget({ state: aiState.value }) : '')
     /** 页面提示词框与帮助弹窗共用同一段默认提示词，安装页链接可点击。 */
     const promptContent = () => [
