@@ -30,3 +30,94 @@
 .own-desktop .xtab-settings-modal .xtab-ai-prompt-body a::before {
   content: none;
 }
+/* 帮助弹窗：上方展示默认提示词，下方展示给用户的示例指令，遮罩层高于设置弹窗。 */
+.own-desktop .xtab-settings-modal .xtab-ai-help-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 4000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.5);
+}
+.own-desktop .xtab-settings-modal .xtab-ai-help-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(520px, 100%);
+  max-height: min(80vh, 560px);
+  overflow: hidden;
+  border: 1.2px solid rgba(var(--alpha-color, 0, 0, 0), 0.13);
+  border-radius: 16px;
+  background: var(--bg-card, #fff);
+  color: var(--d-main, #222);
+  box-shadow: var(--d-shadow-dialog, 0 16px 48px rgba(0, 0, 0, 0.18));
+  outline: none;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-help-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px 8px;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-help-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--d-main);
+}
+.own-desktop .xtab-settings-modal .xtab-ai-help-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--d-sub);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-help-close:hover {
+  background: var(--settings-hover, #f7fafd);
+  color: var(--d-main);
+}
+.own-desktop .xtab-settings-modal .xtab-ai-help-close:focus-visible {
+  outline: 2px solid var(--primary-color, #1890ff);
+  outline-offset: 2px;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-help-body {
+  padding: 4px 20px 20px;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-help-label {
+  margin: 12px 0 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--d-sub);
+}
+.own-desktop .xtab-settings-modal .xtab-ai-help-text {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--settings-border, #e6eaf0);
+  border-radius: 8px;
+  background: var(--bg-card, #fff);
+  color: var(--d-main);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  user-select: text;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-help-text a {
+  color: var(--primary-color, #1890ff);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-help-text a::before {
+  content: none;
+}
