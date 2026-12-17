@@ -1,8 +1,18 @@
-import { h, getCurrentInstance, ref, onMounted as mounted, onUnmounted as unmounted, inject, watch } from 'vue'
+import { h, getCurrentInstance, ref, onMounted as mounted, onUnmounted as unmounted, inject, watch, nextTick } from 'vue'
 import { useAiBridgeStore } from '../ai-ui'
 import { aiClientsText } from '../ai-protocol'
-import { aiPromptTarget, copyAiPromptText } from '../../native/ai-prompt.js'
-import { Bot, Activity, MonitorSmartphone, Globe, MessageSquare, Copy, Check, RefreshCw, Unplug } from 'lucide-vue-next'
+import { aiPromptTarget } from '../../native/ai-prompt.js'
+import {
+  Bot,
+  Activity,
+  MonitorSmartphone,
+  Globe,
+  MessageSquare,
+  CircleHelp,
+  RefreshCw,
+  Unplug,
+  X,
+} from 'lucide-vue-next'
 import './settings-ai.css'
 
 // AI 连接独立成页，保留宿主服务与连接状态订阅。
@@ -22,7 +32,8 @@ export default {
       aiState = ref(null),
       busy = ref(false),
       error = ref(''),
-      copied = ref(false)
+      helpOpen = ref(false),
+      helpDialog = ref(null)
     let requestSeq = 0
     const service = (name, params = {}) => {
       if (context.service) return context.service(name, params)
@@ -88,11 +99,18 @@ export default {
     const installUrl = 'https://xtab.ycwlsoft.com/dev/xtab-ai.html'
     const introduction =
       '接入 Codex、Claude Code、WorkBuddy、Trae、Cursor 等 AI 开发工具，开发桌面组件'
-    // 展示与复制共用提示词片段，仅保留基本提示词，详细约定见安装页；界面与提示词均不展示端口号。
+    // 默认提示词仅保留基本约定，详细步骤见安装页；界面与提示词均不展示端口号。
     const promptSuffix = () =>
       ' 并按页面说明接入 xTab AI 桥接，按我的要求开发组件或调试网页、爬虫脚本与浏览器 API。提交审核、删除组件或从桌面移除前，必须先问我。' +
       (aiState.value?.browser?.id ? '\n' + aiPromptTarget({ state: aiState.value }) : '')
-    const installPrompt = () => '请阅读 ' + installUrl + promptSuffix()
+    /** 页面提示词框与帮助弹窗共用同一段默认提示词，安装页链接可点击。 */
+    const promptContent = () => [
+      '请阅读 ',
+      h('a', { href: installUrl, target: '_blank', rel: 'noopener noreferrer' }, installUrl),
+      promptSuffix(),
+    ]
+    // 帮助弹窗底部示例指令，用于演示如何向 AI 描述组件需求。
+    const examplePrompt = '帮我开发一个B站去广告平铺优化版组件，并帮我自动添加到主页。只有通过这个组件入口打开才生效'
     function applyAiState(data) {
       if (data?.settings) aiSettings.value = data.settings
       if (data?.state) aiState.value = data.state
@@ -139,23 +157,79 @@ export default {
     const toggleIndicator = () => callAi('aiBridge.update', { patch: { showIndicator: !aiSettings.value?.showIndicator } })
     const allowPairing = () => callAi('aiBridge.allowPairing')
     const unpair = () => callAi('aiBridge.unpair')
-    /** 每次复制先读取当前插件身份，读取失败时不复制无目标提示词。 */
-    async function copyPrompt() {
-      copied.value = false
-      try {
-        const data = await service('aiBridge.get')
-        aiPromptTarget(data)
-        applyAiState(data)
-        await copyAiPromptText(installPrompt())
-        error.value = ''
-        copied.value = true
-        setTimeout(() => {
-          copied.value = false
-        }, 1800)
-      } catch (reason) {
-        error.value = reason?.message || '复制失败，请刷新后重试'
-      }
+    /** 打开帮助弹窗并把焦点移入对话框，仅展示默认提示词与示例，不提供复制。 */
+    const openHelp = () => {
+      helpOpen.value = true
+      void nextTick(() => helpDialog.value?.focus?.())
     }
+    /** 关闭帮助弹窗，供关闭按钮、遮罩点击与 Escape 共用。 */
+    const closeHelp = () => {
+      helpOpen.value = false
+    }
+    /** 帮助弹窗独占 Escape 与 Tab，避免触发外层设置弹窗的键盘处理。 */
+    const onHelpKeydown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        closeHelp()
+        return
+      }
+      if (event.key !== 'Tab' || !helpDialog.value) return
+      const focusable = [...(helpDialog.value.querySelectorAll?.('button:not(:disabled),a[href],[tabindex="0"]') || [])]
+      if (!focusable.length) return
+      const active = typeof document !== 'undefined' ? document.activeElement : null
+      const index = focusable.indexOf(active)
+      const next = event.shiftKey
+        ? index <= 0
+          ? focusable.length - 1
+          : index - 1
+        : index === -1 || index === focusable.length - 1
+          ? 0
+          : index + 1
+      event.preventDefault()
+      focusable[next]?.focus?.()
+    }
+    /** 帮助弹窗内容：上方为默认提示词，下方为给用户的示例指令。 */
+    const renderHelpDialog = () =>
+      h(
+        'div',
+        {
+          class: 'xtab-ai-help-overlay',
+          onClick: (event) => {
+            if (event.target === event.currentTarget) closeHelp()
+          },
+          onKeydown: onHelpKeydown,
+        },
+        [
+          h(
+            'section',
+            {
+              ref: helpDialog,
+              class: 'xtab-ai-help-dialog',
+              role: 'dialog',
+              'aria-modal': 'true',
+              'aria-label': 'AI 接入帮助',
+              tabindex: '-1',
+            },
+            [
+              h('header', { class: 'xtab-ai-help-head' }, [
+                h('h4', { class: 'xtab-ai-help-title' }, 'AI 接入帮助'),
+                h(
+                  'button',
+                  { type: 'button', class: 'xtab-ai-help-close', 'aria-label': '关闭帮助', onClick: closeHelp },
+                  [h(X, { size: 16, 'aria-hidden': 'true' })],
+                ),
+              ]),
+              h('div', { class: 'xtab-ai-help-body' }, [
+                h('p', { class: 'xtab-ai-help-label' }, '默认提示词'),
+                h('p', { class: 'xtab-ai-help-text' }, promptContent()),
+                h('p', { class: 'xtab-ai-help-label' }, '示例'),
+                h('p', { class: 'xtab-ai-help-text' }, examplePrompt),
+              ]),
+            ],
+          ),
+        ],
+      )
     const icon = (Component) => h('span', { class: 'xtab-ai-icon' }, [h(Component, { size: 20, 'aria-hidden': 'true' })])
     const blockText = (title, lines) =>
       h('div', { class: 'xtab-ai-block-text' }, [h('p', { class: 'xtab-ai-block-title' }, title), ...lines])
@@ -240,23 +314,22 @@ export default {
                   'button',
                   {
                     type: 'button',
-                    class: 'xtab-ai-secondary xtab-ai-copy',
-                    'aria-label': '复制 AI 安装提示词',
-                    title: copied.value ? '已复制' : '复制指令',
-                    onClick: copyPrompt,
+                    class: 'xtab-ai-secondary',
+                    'aria-label': 'AI 接入帮助',
+                    title: '帮助',
+                    'aria-haspopup': 'dialog',
+                    'aria-expanded': helpOpen.value ? 'true' : 'false',
+                    onClick: openHelp,
                   },
-                  [h(copied.value ? Check : Copy, { size: 15, 'aria-hidden': 'true' }), copied.value ? '已复制' : '复制指令'],
+                  [h(CircleHelp, { size: 15, 'aria-hidden': 'true' }), '帮助'],
                 ),
               ]),
-              h('p', { class: 'xtab-ai-prompt-body' }, [
-                '请阅读 ',
-                h('a', { href: installUrl, target: '_blank', rel: 'noopener noreferrer' }, installUrl),
-                promptSuffix(),
-              ]),
+              h('p', { class: 'xtab-ai-prompt-body' }, promptContent()),
             ]),
             error.value ? h('p', { class: 'xtab-ai-error', role: 'alert' }, error.value) : null,
           ]),
         ]),
+        helpOpen.value ? renderHelpDialog() : null,
       ])
   },
 }
