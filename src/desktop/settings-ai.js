@@ -86,7 +86,7 @@ export default {
     }
     const installUrl = 'https://xtab.ycwlsoft.com/dev/xtab-ai.html'
     const introduction =
-      '接入 Codex、Claude Code、WorkBuddy、Trae、Cursor 等 AI 开发工具，开发桌面组件与爬虫脚本，读写网页 DOM、Cookie 和存储，截图、查看日志与网络请求，并调用浏览器 API。'
+      '接入 Codex、Claude Code、WorkBuddy、Trae、Cursor 等 AI 开发工具，开发桌面组件，读写网页 DOM、Cookie 和存储，截图、查看日志与网络请求，并调用浏览器 API。'
     // 展示与复制共用提示词片段，仅保留基本提示词，详细约定见安装页；界面与提示词均不展示端口号。
     const promptSuffix = () =>
       ' 并按页面说明接入 xTab AI 桥接，按我的要求开发组件或调试网页、爬虫脚本与浏览器 API。提交审核、删除组件或从桌面移除前，必须先问我。' +
@@ -186,7 +186,7 @@ export default {
           h('div', { class: 'setting-panel xtab-ai-panel' }, [
             h('div', { class: 'xtab-ai-block xtab-ai-allow' }, [
               icon(Bot),
-              blockText('允许 AI 连接', [sub(introduction), sub('关闭后断开连接、解除调试并移除事件监听；已执行的操作不会回滚。')]),
+              blockText('允许 AI 连接', [sub(introduction)]),
               switchControl(enabled(), '允许 AI 连接', busy.value, toggleEnabled),
             ]),
             h('div', { class: 'xtab-ai-block xtab-ai-indicator' }, [
