@@ -41,7 +41,7 @@
 
 - 天气选城、新闻订阅/排序/布局/缓存有效期、影片偏好、备忘录显示和编辑偏好属于配置。新闻条目、榜单目录、天气实况/预报、影片列表、完整接口响应和缓存更新时间属于业务数据，不得写入 `GM_cloudStorage`。
 - 所有组件统一执行“配置走唯一配置文档，数据走独立业务接口”。业务响应可使用 `GM_poll` 等隔离缓存，不参与配置云存储；缓存有效期是配置，缓存内容是数据。
-- 备忘录条目、标题、正文和时间戳通过独立 `GM_notes` 保存，不进入配置或公共默认文档。该入口提供同名 `getItem/setItem/removeItem/keys/onChange`，仅接受 `notes:v1`，值为 `{ version: 1, notes: [...] }`；条目至少有字符串 `id/title/content`。读取失败保留正文与编辑草稿，不写空列表覆盖。
+- 备忘录条目、标题、正文和时间戳通过备忘录专用内部接口 `notesStorage` 保存，不进入配置或公共默认文档。该接口不属于通用 GM SDK，不在组件开发文档公开；提供同名 `getItem/setItem/removeItem/keys/onChange`，仅接受 `notes:v1`，值为 `{ version: 1, notes: [...] }`；条目至少有字符串 `id/title/content`。读取失败保留正文与编辑草稿，不写空列表覆盖。
 - 默认天气偏好位于 `componentConfig.weather`（自动定位开关、手动城市和最近城市），新闻偏好位于 `componentConfig.hotSearch`；组件通过 `GM_cloudStorage` 的 `preferences` 读写，详情快照不得回滚当前偏好或恢复已删除配置。
 - 共享 IP 城市通过只读 `GM_getLocation()` 获取 `{ status, source: 'ip', city }`；不可用为 `status: 'unavailable', city: null`，不返回原始 IP、不用 GPS、预览不暴露真实位置。组件不得重复定位或另建定位缓存，自动城市不得写入 `GM_cloudStorage`，手动选城和开关仍属于配置。
 - 业务接口可以附带配置，但配置与数据必须明确分区，由宿主配置层校验处理；不得整包写入 `GM_cloudStorage`，不得以迟到响应、旧缓存或缺失字段覆盖/清空用户修改，也不得假定所有接口已支持附带配置。

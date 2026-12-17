@@ -4,7 +4,7 @@
 
 重新打包：`node tools/build-widget-plugins.mjs`。打包器先调用正式解析器校验，再写入根目录；重复构建字节稳定。源码分别位于本目录四个子目录，不自动加入宿主发布资源。
 
-日历在离线状态可用；备忘录正文使用独立 `GM_notes`，显示偏好使用 `GM_cloudStorage`。天气与新闻通过 `GM_fetch` 访问现有公开接口 `https://api.ycwlsoft.com/xtab/widgets/`，由 `GM_poll` 管理缓存和刷新，联网失败显示真实错误，不填充模拟数据。Vue 使用宿主随包发布的 `@require vue3` 运行库，无需联网下载。
+日历在离线状态可用；备忘录正文使用备忘录专用正文接口，显示偏好使用 `GM_cloudStorage`。天气与新闻通过 `GM_fetch` 访问现有公开接口 `https://api.ycwlsoft.com/xtab/widgets/`，由 `GM_poll` 管理缓存和刷新，联网失败显示真实错误，不填充模拟数据。Vue 使用宿主随包发布的 `@require vue3` 运行库，无需联网下载。
 
 独立验证页：开发服务器下打开 `/tests/fixtures/widget-plugins.html`，加载根目录 ZIP 后在正式隔离沙箱中运行。该页只用于开发验收，不写入桌面数据；测试用存储有独立命名空间。
 
@@ -16,6 +16,6 @@
 
 七个组件源码包括四个 ZIP 组件以及 `bilibili-grid`、`movie`、`translate`。所有组件设置只通过 `GM_cloudStorage` 读写自身配置，不按登录状态切换入口；宿主负责配置管理。强制契约见 [AGENTS.md](../AGENTS.md)。
 
-天气和新闻通过独立业务接口取数，响应由 `GM_poll` 缓存，不进入配置文档。共享城市通过只读 `GM_getLocation()` 获取，自动定位结果不写入 `GM_cloudStorage`；手动城市和定位开关属于配置。备忘录正文、条目和时间戳由 `GM_notes` 独立保存，读取失败保留原数据和草稿。
+天气和新闻通过独立业务接口取数，响应由 `GM_poll` 缓存，不进入配置文档。共享城市通过只读 `GM_getLocation()` 获取，自动定位结果不写入 `GM_cloudStorage`；手动城市和定位开关属于配置。备忘录正文、条目和时间戳由备忘录专用接口独立保存，读取失败保留原数据和草稿。
 
 正式 1.x.x 前，组件与支持当前 SDK 的宿主配套交付，不新增旧版分流或配置存储回退。源码状态不代表线上版本，发布前须单独核对安装包、运行包及云端源码。
