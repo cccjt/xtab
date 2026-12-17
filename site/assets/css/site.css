@@ -258,8 +258,8 @@ html:not([data-theme="dark"]) .theme-toggle .icon-sun { display: none; }
 .dots i { width: 10px; height: 10px; border-radius: 50%; display: block; }
 .preview-url { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--chrome-input-bg); padding: 4px 10px; font-size: 11px; color: var(--muted-2); }
 .preview-body { position: relative; width: 100%; aspect-ratio: 1440 / 900; overflow: hidden; background: var(--preview-bg); }
-.preview-body > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .92; }
-.preview-link { position: absolute; inset: 0; }
+.preview-body > iframe { position: absolute; left: 0; top: 0; width: 1440px; height: 900px; border: 0; transform-origin: top left; opacity: 0; transition: opacity .3s; }
+.preview-body.loaded > iframe { opacity: 1; }
 
 /* 卡片 */
 .card { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 26px; transition: transform .25s, border-color .25s, background .25s; }
@@ -399,7 +399,6 @@ figure.shot:hover { border-color: var(--card-hover-border); }
 .doc-blocks .shot a { display: block; }
 .doc-blocks code { overflow-wrap: anywhere; }
 .doc-toc { max-height: calc(100vh - 110px); overflow-y: auto; }
-.preview-body > img { aspect-ratio: 8 / 5; object-fit: contain; }
 a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
 @media (max-width: 1100px) { .nav-links { gap: 14px; } .brand small { display: none; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { transition: none !important; } }
