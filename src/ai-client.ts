@@ -190,6 +190,10 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
   }
 
   function setStatus(status: AiBridgeState['status'], extra: Partial<AiBridgeState> = {}) {
+    // 浏览器通道就绪不等于 AI 已接入；只有完整身份才进入已连接/操作态。
+    const clients = browsers.find((item) => item.id === settings?.browserId)?.clients || []
+    const channelReady = status === 'connected' || status === 'active' || status === 'awaiting-client'
+    if (channelReady) status = clients.length ? (status === 'active' ? 'active' : 'connected') : 'awaiting-client'
     publish({
       status,
       enabled: !!settings?.enabled,
@@ -200,8 +204,9 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
       browser: browserInfo(),
       browsers,
       // 连接身份只取当前宿主所属浏览器，断开后不能继续显示历史客户端。
-      clients: status === 'connected' || status === 'active' ? browsers.find((item) => item.id === settings?.browserId)?.clients || [] : [],
-      sessionStartedAt,
+      clients: channelReady ? clients : [],
+      // 展示时长从当前 AI 会话登记开始计算；等待上报或断开时不显示已连接时长。
+      sessionStartedAt: channelReady && clients.length ? Math.min(...clients.map((client) => client.connectedAt || sessionStartedAt)) : 0,
       lastActivity,
       ...extra,
     })
@@ -378,9 +383,20 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
         lastSeen: Number(item.lastSeen || 0),
         activeAt: Number(item.activeAt || 0),
         transport: item.transport === 'http' ? 'http' : 'websocket',
-        // 兼容旧桥接不返回 clients；只接收格式正确、长度受限的展示字段。
+        // 身份必须完整且符合桥接字段限制；不完整的广播不能产生已连接状态。
         clients: (Array.isArray(item.clients) ? item.clients : [])
-          .filter((client: any) => client && typeof client.id === 'string' && typeof client.name === 'string' && client.name.trim())
+          .filter(
+            (client: any) =>
+              client &&
+              [
+                ['id', 128],
+                ['name', 80],
+                ['model', 160],
+              ].every(([key, limit]) => {
+                const value = client[key]
+                return typeof value === 'string' && value.trim() && value.length <= Number(limit) && !/[\u0000-\u001f\u007f]/.test(value)
+              }),
+          )
           .slice(0, 16)
           .map((client: any) => ({
             id: client.id.slice(0, 128),
@@ -522,8 +538,9 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     transport = 'http'
     sessionStartedAt = sessionStartedAt || Date.now()
     lastActivity = Date.now()
+    // 先应用本次身份快照，避免短暂发布已过期身份；缺失快照按无客户端处理。
+    acceptBrowsers(Array.isArray(data.browsers) ? data.browsers : [])
     setStatus('connected')
-    if (Array.isArray(data.browsers)) acceptBrowsers(data.browsers)
     for (const command of Array.isArray(data.commands) ? data.commands : []) executeCommand(command)
   }
 

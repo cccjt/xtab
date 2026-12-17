@@ -12,11 +12,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
  */
 export const AI_BRIDGE_PROTOCOL = 'xtab-ai/1'
 export const AI_BRIDGE_NAME = 'xTab AI Bridge'
-export const AI_BRIDGE_VERSION = '1.2.2'
+export const AI_BRIDGE_VERSION = '1.2.3'
 // 客户端身份仅展示近期活动会话；空闲后自动清理，无需客户端定时保活。
 const CLIENT_TTL_MS = 90000
 // 正常管理请求携带客户端身份时自动登记并更新最近活动时间。
-// X-XTab-Client-Id 必填；X-XTab-Client-Name / X-XTab-Client-Model / X-XTab-Browser-Id 可选。
+// 每次管理请求必须上报 X-XTab-Client-Id / Name / Model，目标可由 query、命令体或身份头指定。
 // 名称与模型支持 encodeURIComponent 编码，便于传中文等非 ASCII 字符。
 const CLIENT_HEADERS = {
   browserId: 'x-xtab-browser-id',
@@ -337,25 +337,17 @@ export async function createAiBridgeServer(options = {}) {
   }
 
   function clientFromHeaders(req) {
-    const id = headerText(req, CLIENT_HEADERS.id)
-    if (!id) return null
-    const rawName = headerText(req, CLIENT_HEADERS.name)
-    const rawModel = headerText(req, CLIENT_HEADERS.model)
-    try {
-      return {
-        id: clientField(id, 'x-xtab-client-id', 128),
-        name: clientField(rawName ? decodeHeaderText(rawName) : id, 'x-xtab-client-name', 80),
-        model: rawModel ? clientField(decodeHeaderText(rawModel), 'x-xtab-client-model', 160, true) : undefined,
-      }
-    } catch {
-      return null
+    // 首次接入和后续请求使用相同的必填校验，不能用会话 ID 或历史模型代填。
+    return {
+      id: clientField(headerText(req, CLIENT_HEADERS.id), 'x-xtab-client-id', 128),
+      name: clientField(decodeHeaderText(headerText(req, CLIENT_HEADERS.name)), 'x-xtab-client-name', 80),
+      model: clientField(decodeHeaderText(headerText(req, CLIENT_HEADERS.model)), 'x-xtab-client-model', 160),
     }
   }
 
-  /** 任意管理请求携带身份头时自动登记/续期；非法头或浏览器不明确时静默忽略，不影响原请求。 */
+  /** 管理请求先校验完整身份再登记；发现阶段尚未定位浏览器时不登记到其他目标。 */
   function touchClientFromHeaders(req, browserIdHint = '') {
     const input = clientFromHeaders(req)
-    if (!input) return
     const browserId = browserIdHint || headerText(req, CLIENT_HEADERS.browserId)
     let entry = browserId ? browsers.get(browserId) : null
     if (!entry) {
@@ -367,8 +359,8 @@ export async function createAiBridgeServer(options = {}) {
     const now = Date.now()
     const expired = expireClients(entry, now)
     const previous = entry.clients.get(input.id)
-    if (!previous && entry.clients.size >= 16) return
-    const model = input.model === undefined ? (previous?.model ?? '') : input.model
+    if (!previous && entry.clients.size >= 16) throw Error('目标浏览器的 AI 客户端会话已满，请先结束已有会话')
+    const model = input.model
     const changed = !previous || previous.name !== input.name || previous.model !== model
     const client = { id: input.id, name: input.name, model, connectedAt: previous?.connectedAt ?? now, lastSeen: now }
     entry.clients.set(input.id, client)

@@ -979,7 +979,7 @@ window.XTAB_WIDGET_DOC.push(
         },
         {
           type: 'p',
-          text: 'AI 连接需要用户主动开启，首次打开不自动显示引导。接入前阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.html，按当前提示词的 browserId 精确匹配目标；目标离线时停止，不回退到其他浏览器。客户端身份随正常请求更新，不需要独立心跳任务。',
+          text: 'AI 连接需要用户主动开启，首次打开不自动显示引导。接入前阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.html，按当前提示词的 browserId 精确匹配目标；目标离线时停止，不回退到其他浏览器。创建连接的第一次管理请求就必须上报会话 ID、实际客户端名称和大模型，后续请求也必须完整携带；模型无法确认时停止接入，不得留空或猜测。不需要独立心跳任务。',
         },
         {
           type: 'p',

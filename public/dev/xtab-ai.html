@@ -52,7 +52,7 @@
 
   <blockquote>
     <p>给 AI 的一句话提示词：</p>
-    <p>请阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.html，按页面说明启动 xTab AI 桥接并接入当前浏览器。正常管理请求携带实际客户端名称和模型，结束时注销会话；无需定时保活，模型未知时留空，不得猜测。提交审核、删除组件或从桌面移除前，必须先问我。</p>
+    <p>请阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.html，按页面说明启动 xTab AI 桥接并接入当前浏览器。创建连接的第一次管理请求就必须携带实际客户端名称和大模型，后续请求也必须携带，结束时注销会话；无需定时保活，无法确认模型时停止接入并说明原因，不得猜测。提交审核、删除组件或从桌面移除前，必须先问我。</p>
   </blockquote>
 
   <h2>接入必读</h2>
@@ -60,7 +60,7 @@
     <li>提示词末尾只附带当前 xTab 识别码（browserId），不展开匹配与携带说明；完整约束以本页为准，AI 必须按以下规则使用该识别码。</li>
     <li>接入后先读取 <code>GET /browsers</code>，只连接 <code>id</code> 与提示词中「当前 xTab 识别码（browserId）」完全一致的 xTab；再读取 <code>browser.capabilities</code> 确认当前浏览器可用的命令。</li>
     <li>后续每条 <code>POST /command</code> 都要带上该 <code>browserId</code>，事件查询也按它过滤，即使只有一个浏览器也不能省略；目标未连接时停止并提示用户打开对应 xTab，不得改用其他浏览器。</li>
-    <li>正常管理请求携带 <code>X-XTab-Client-Id/Name/Model</code> 自动登记和更新身份，结束时 <code>POST /client/disconnect</code>；未知模型留空，不得猜测。无需独立登记或定时保活，空闲时不必发送请求。</li>
+    <li>从第一次 <code>GET /browsers</code> 开始，所有管理请求必须携带完整的 <code>X-XTab-Client-Id/Name/Model</code>，自动登记和更新身份，结束时 <code>POST /client/disconnect</code>；无法确认实际模型时停止接入并说明原因，不得留空或猜测。无需独立登记或定时保活，空闲时不必发送请求。</li>
     <li>组件详情调试使用 <code>widget.detail.open/update/close</code> 和 <code>widget.runtime.status</code>，扩展中明确指定 <code>tabId</code>、<code>itemId</code>，确认脚本就绪后再截图，并单独验证真实点击入口；日志和网络事件使用 <code>browser.events</code> 读取。</li>
     <li>提交审核、删除组件或从桌面移除前，必须先询问用户并得到明确同意。</li>
   </ul>
@@ -101,7 +101,7 @@ node .\xtab-ai.mjs --port 17333</code></pre>
     <li>桌面会弹出「允许 AI 连接 xTab？」。让用户核对配对码前 8 位与终端输出一致，再点「允许连接」。</li>
     <li>AI 轮询 <code>GET /browsers</code>，直到列表里出现与提示词中「当前 xTab 识别码（browserId）」完全匹配的 <code>id</code>。未匹配时停止操作并提示用户打开对应 xTab，不得改用其他浏览器。</li>
   </ol>
-  <pre><code>curl -H "Authorization: Bearer ADMIN_TOKEN" http://127.0.0.1:17333/xtab-ai/browsers</code></pre>
+  <pre><code>curl -H "Authorization: Bearer ADMIN_TOKEN" -H "X-XTab-Client-Id: CHAT_UUID" -H "X-XTab-Client-Name: ACTUAL_CLIENT" -H "X-XTab-Client-Model: ACTUAL_MODEL" -H "X-XTab-Browser-Id: TARGET_BROWSER_ID" http://127.0.0.1:17333/xtab-ai/browsers</code></pre>
   <p>返回示例：</p>
   <pre><code>{
   "browsers": [
@@ -122,9 +122,9 @@ node .\xtab-ai.mjs --port 17333</code></pre>
 }</code></pre>
   <p>xTab 中每次复制的提示词都会携带当前插件的稳定识别码，即 <code>browserId</code>。它用于区分浏览器和配置文件，不是配对令牌。收到识别码后，所有命令都必须显式带上该 <code>browserId</code>，事件查询也按它过滤；即使只有一个已连接浏览器也不能省略。不得根据浏览器名称、列表顺序或最近活动猜测目标。目标未连接时不得回退到其他浏览器。未提供识别码的旧客户端仍兼容单浏览器省略参数；多个浏览器时始终必填。</p>
 
-  <h3>连接后必须上报客户端与模型</h3>
-  <p>确认目标浏览器配对成功后，<strong>先登记身份，再执行任务</strong>。xTab 的连接指示器和 AI 设置页会显示「客户端 / 模型」，例如「Codex / 实际模型名称」。多个客户端同时连接时分别展示，不能只上报桥接进程名称。</p>
-  <p>需要本页配套的 <code>xtab-ai.mjs</code> <strong>1.2.0 或更新版本</strong>（请求头身份需要 1.2.1 或更新版本）；通过 <code>GET /hello</code> 的 <code>version</code> 核对。旧桥接不支持身份登记时应更新服务；不要结束其他任务使用的进程。未上报身份的旧客户端仍可使用原接口，但 xTab 会显示「客户端未上报」。</p>
+  <h3>创建连接时必须上报客户端与大模型</h3>
+  <p><strong>创建连接的第一次管理请求就必须上报会话 ID、实际客户端名称和大模型</strong>，包括等待配对时的 <code>GET /browsers</code>。示例中的 CHAT_UUID、ACTUAL_CLIENT、ACTUAL_MODEL、TARGET_BROWSER_ID 必须替换为当前对话的真实信息。浏览器通道就绪但未登记完整身份时，界面显示等待 AI 上报，不能算作 AI 已连接。xTab 的连接指示器和 AI 设置页会显示「客户端 / 模型」，例如「Codex / 实际模型名称」。多个客户端同时连接时分别展示，不能只上报桥接进程名称。</p>
+  <p>使用本页配套的 <code>xtab-ai.mjs</code> <strong>1.2.3</strong> 与当前 xTab 宿主，通过 <code>GET /hello</code> 的 <code>version</code> 核对。服务未更新时应先更新；不要结束其他任务使用的进程。缺少或非法的身份字段返回 HTTP 400，拒绝登记和命令执行。</p>
 
   <h2>4. AI 管理接口</h2>
   <p>基础地址：<code>http://127.0.0.1:PORT/xtab-ai</code></p>
@@ -132,22 +132,22 @@ node .\xtab-ai.mjs --port 17333</code></pre>
   <pre><code>Authorization: Bearer ADMIN_TOKEN
 Content-Type: application/json</code></pre>
 
-  <h3>随管理请求上报身份（桥接 1.2.1+）</h3>
-  <p>在正常管理请求（<code>GET /status</code>、<code>GET /browsers</code>、<code>GET /events</code>、<code>POST /command</code>）中携带客户端身份；桥接会自动登记并更新最近活动时间。桥接 1.2.2 起移除独立登记与心跳接口。<strong>不要创建后台定时任务或为了维持在线显示而轮询。</strong></p>
+  <h3>随每次管理请求完整上报身份（桥接 1.2.3）</h3>
+  <p>在正常管理请求（<code>GET /status</code>、<code>GET /browsers</code>、<code>GET /events</code>、<code>POST /command</code>）中必须携带完整客户端身份，包括首次发现浏览器的请求；桥接校验通过后自动登记并更新最近活动时间。不提供独立登记与心跳接口。<strong>不要创建后台定时任务或为了维持在线显示而轮询。</strong></p>
   <pre><code>Authorization: Bearer ADMIN_TOKEN
 X-XTab-Client-Id: 本次 AI 对话的 UUID
 X-XTab-Client-Name: Codex
-X-XTab-Client-Model: 实际模型名称（可省略，省略时保留已登记模型）
+X-XTab-Client-Model: 实际模型名称或 ID（必填）
 X-XTab-Browser-Id: 提示词中的当前 xTab 识别码</code></pre>
   <ul>
     <li><code>X-XTab-Client-Id</code>：每个独立 AI 对话生成一次 UUID（如 Node.js <code>crypto.randomUUID()</code>），该对话后续请求复用，不能跨对话共用；长度 1–128。</li>
-    <li><code>X-XTab-Client-Name</code>：实际客户端名称，例如 Codex、Claude Code、Cursor、Trae、WorkBuddy，长度 1–80；省略时显示会话 ID。</li>
-    <li><code>X-XTab-Client-Model</code>：实际模型名称或 ID，最长 160，从客户端配置或运行时可见信息读取，不得猜测。首次登记时未知可省略或留空，界面显示「模型未上报」；后续省略或留空会保留已登记模型，切换到已知模型时随下一次正常请求更新。</li>
+    <li><code>X-XTab-Client-Name</code>：实际客户端名称，例如 Codex、Claude Code、Cursor、Trae、WorkBuddy，长度 1–80，必填，不得用会话 ID 或桥接进程名称代替。</li>
+    <li><code>X-XTab-Client-Model</code>：实际模型名称或 ID，长度 1–160，必填，从客户端配置或运行时可见信息读取，不得猜测。无法确认时停止接入并说明原因，不得省略或留空；每次请求均重新上报当前模型，切换模型时随下一次正常请求更新。</li>
     <li>身份字段均为普通字符串，不得包含控制字符。名称和模型仅用于显示，不代替管理令牌或用户配对。</li>
     <li>名称与模型可以包含非 ASCII 字符，发送前用 <code>encodeURIComponent</code> 编码，桥接会自动解码；标识与浏览器识别码不要编码。</li>
     <li>目标浏览器可以来自 <code>X-XTab-Browser-Id</code>，也可以来自管理请求 query 或命令体中的 <code>browserId</code>；必须精确使用提示词识别码，不得改选其他浏览器。目标离线时等待同一目标恢复。</li>
-    <li>格式非法的身份头会被静默忽略，不影响原请求执行；新会话仍受每个浏览器最多 16 个的限制。</li>
-    <li>连续 90 秒没有带身份头的管理请求，身份显示会过期，桌面最迟在下一次 15 秒清理周期移除；不影响桥接连接和命令执行。下次正常请求携带身份头时自动恢复显示，无需空闲保活。身份仅保存在桥接内存中，不写入配对文件。</li>
+    <li>缺失、空白、超长或含控制字符的身份字段返回 HTTP 400，不会登记身份或下发命令；每个浏览器最多 16 个会话，已满时拒绝新会话，已有会话仍可更新。</li>
+    <li>连续 90 秒没有带身份头的管理请求，身份显示会过期，桌面最迟在下一次 15 秒清理周期移除；浏览器通道保持就绪，无剩余会话时显示等待 AI 上报。下次正常请求携带完整身份头时自动恢复显示，无需空闲保活。身份仅保存在桥接内存中，不写入配对文件。</li>
   </ul>
 
   <h3><code>POST /client/disconnect</code>：结束会话</h3>
@@ -360,7 +360,7 @@ X-XTab-Browser-Id: 提示词中的当前 xTab 识别码</code></pre>
   <h2>7. 推荐工作流</h2>
   <ol>
     <li><code>GET /browsers</code> 精确匹配提示词中的 xTab 识别码，后续请求始终指定同一 <code>browserId</code>。</li>
-    <li>正常管理请求携带 <code>X-XTab-Client-Id/Name/Model</code> 上报实际客户端和模型，结束时 <code>POST /client/disconnect</code>；空闲时无需请求，不创建定时保活任务。</li>
+    <li>首次接入及后续每次管理请求必须携带完整的 <code>X-XTab-Client-Id/Name/Model</code> 上报实际客户端和模型，结束时 <code>POST /client/disconnect</code>；空闲时无需请求，不创建定时保活任务。</li>
     <li><code>desktop.groups</code> 选择分组；需要精确位置时再看 <code>desktop.list</code>。</li>
     <li>先写完整脚本，再 <code>widget.create</code>，等待 <code>result</code>。</li>
     <li>用返回的 <code>item.id</code> 调 <code>screenshot</code>，把图片给用户看。</li>

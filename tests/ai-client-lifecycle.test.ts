@@ -206,26 +206,44 @@ it('网页版 Worker 探测到本机桥接后继续进入配对流程', async ()
 
 it('WebSocket 身份广播只显示本机客户端，注销或断开后清空', async () => {
   const { client, socket } = await connected(vi.fn())
+  expect(client.getState().status).toBe('awaiting-client')
+  expect(client.getState().sessionStartedAt).toBe(0)
+  await vi.advanceTimersByTimeAsync(1000)
+  const connectedAt = Date.now()
   socket.receive({
     type: 'browsers',
     browsers: [
       { id: 'other', clients: [{ id: 'wrong', name: 'Wrong', model: 'other-model' }] },
-      { id: 'browser', clients: [{ id: 'chat', name: 'Codex', model: 'model-a' }, null, { name: 'malformed' }] },
+      { id: 'browser', clients: [{ id: 'chat', name: 'Codex', model: 'model-a', connectedAt }, null, { name: 'malformed' }] },
     ],
   })
   expect(client.getState().clients).toMatchObject([{ id: 'chat', name: 'Codex', model: 'model-a' }])
+  expect(client.getState().status).toBe('connected')
+  expect(client.getState().sessionStartedAt).toBe(connectedAt)
   socket.receive({ type: 'browsers', browsers: [{ id: 'browser', clients: [] }] })
   expect(client.getState().clients).toEqual([])
+  expect(client.getState().status).toBe('awaiting-client')
+  expect(client.getState().sessionStartedAt).toBe(0)
   socket.receive({ type: 'browsers', browsers: [{ id: 'browser', clients: [{ id: 'chat', name: 'Codex' }] }] })
-  expect(client.getState().clients?.[0].model).toBe('')
+  expect(client.getState().clients).toEqual([])
+  expect(client.getState().status).toBe('awaiting-client')
+  // 注销后重新登记按新会话计时，不能沿用浏览器通道或上一会话的时间。
+  await vi.advanceTimersByTimeAsync(1000)
+  socket.receive({
+    type: 'browsers',
+    browsers: [{ id: 'browser', clients: [{ id: 'next', name: 'Cursor', model: 'model-b', connectedAt: Date.now() }] }],
+  })
+  expect(client.getState().status).toBe('connected')
+  expect(client.getState().sessionStartedAt).toBe(connectedAt + 1000)
   client.stop()
   expect(client.getState().clients).toEqual([])
 })
 
-it('HTTP 回退也接收本机客户端身份，旧桥接省略列表时不保留旧身份', async () => {
+it('HTTP 回退也接收本机客户端身份，省略列表时不保留旧身份或短暂发布旧的已连接状态', async () => {
   vi.useFakeTimers()
   store.set('aiBridge', { ...defaultAiBridgeSettings('browser'), enabled: true, token: 'token', bridgeId: 'bridge' })
   let clients: any[] | undefined = [{ id: 'chat', name: 'Cursor', model: 'http-model' }]
+  const states: any[] = []
   const fetchImpl: any = vi.fn(async (url: string) => {
     // 真实 exchange 是长轮询；模拟等待以避免立即响应造成无界微任务循环。
     if (!url.endsWith('/hello')) await new Promise((resolve) => setTimeout(resolve, 750))
@@ -239,7 +257,7 @@ it('HTTP 回退也接收本机客户端身份，旧桥接省略列表时不保�
   })
   const client = createAiBridgeClient({
     mode: 'web',
-    onState() {},
+    onState: (state) => states.push(state),
     fetchImpl,
     WebSocketImpl: class {
       constructor() {
@@ -251,9 +269,13 @@ it('HTTP 回退也接收本机客户端身份，旧桥接省略列表时不保�
   await client.start()
   await vi.advanceTimersByTimeAsync(750)
   expect(client.getState().clients).toMatchObject([{ name: 'Cursor', model: 'http-model' }])
+  expect(client.getState().status).toBe('connected')
+  states.length = 0
   clients = undefined
   await vi.advanceTimersByTimeAsync(1000)
   expect(client.getState().clients).toEqual([])
+  expect(client.getState().status).toBe('awaiting-client')
+  expect(states.every((state) => state.status === 'awaiting-client')).toBe(true)
 })
 
 it('HTTP 断线后迟到命令完成不能恢复已连接状态或缓存身份', async () => {
