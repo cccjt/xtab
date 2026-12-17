@@ -446,7 +446,8 @@ function receive(event: MessageEvent) {
 /** 桌面外的请求只开放沙箱需要的存储、网络与调度能力。 */
 ;(window as unknown as { __XTAB_SERVICE?: (service: string, params?: Record<string, unknown>) => Promise<unknown> }).__XTAB_SERVICE =
   async (service, params = {}) => {
-    if (service === 'scriptStorage') return requestWidget({ type: 'widgetService', key: stateKey, service, params })
+    if (service === 'scriptStorage' || service === 'location')
+      return requestWidget({ type: 'widgetService', key: stateKey, service, params })
     if (service === 'scriptFetch') return scriptNetwork(params)
     if (service === 'scriptRender') return renderScriptPage(params)
     if (service === 'scriptSchedule') return scriptScheduleStore(params)

@@ -25,6 +25,7 @@ async function harness(
     cache?: Map<string, unknown>
     realWeather?: boolean
     detailData?: unknown
+    location?: unknown
   } = {},
 ) {
   const files = new Map<string, Uint8Array>()
@@ -92,6 +93,9 @@ async function harness(
     // 真实 GM_openURL 同步返回 void，不能按 Promise 调用 catch。
     GM_openURL: vi.fn(),
     GM_addStyle: vi.fn(),
+    GM_getLocation: vi.fn(
+      async () => options.location ?? { status: 'ok', source: 'ip', city: { name: '北京', longitude: 116.4, latitude: 39.9 } },
+    ),
     GM_readFile: vi.fn(async (filename: string, { mode }: { mode: string }) => {
       const bytes = fs.readFileSync(path.join(pluginRoot, filename))
       return mode === 'text' ? bytes.toString('utf8') : 'data:image/svg+xml;base64,' + bytes.toString('base64')
@@ -379,7 +383,7 @@ describe('天气 ZIP 插件', () => {
       expect(addedStyle).toContain('#root{overflow:hidden;color:#fff}')
       expect(addedStyle).toContain('wx-hero-temp{font-size:60px}')
       expect(addedStyle).not.toContain('.wx-source')
-      expect(source).toContain('@version 1.3.8')
+      expect(source).toContain('@version 1.3.9')
       expect(source).toContain('height:600')
       expect(source).toContain("class:'wx-fullscreen'")
       expect(source).toContain("height:'64px'")
@@ -446,11 +450,11 @@ describe('天气 ZIP 插件', () => {
 })
 
 // 定位缓存独立于用户偏好；只有过期才重新获取 IP 城市。
-it('自动定位两小时内重开复用缓存，过期重新定位', async () => {
+it('自动定位只读取宿主统一配置，不请求定位接口或维护第二份缓存', async () => {
   const saved = { location: { name: '北京', coords: '116.4,39.9' }, autoLocate: true, autoLocateChosen: true }
   const cache = new Map<string, unknown>()
   const first = await harness({ saved, cache })
-  expect(first.calls.filter((url) => url.endsWith('/location'))).toHaveLength(1)
+  expect(first.calls.filter((url) => url.endsWith('/location'))).toHaveLength(0)
   expect(first.tasks[0].settings.interval).toBe(7200000)
   first.dispose()
   const second = await harness({ saved, cache })
@@ -464,8 +468,27 @@ it('自动定位两小时内重开复用缓存，过期重新定位', async () =
     retryInterval: 600000,
   })
   const expired = await harness({ saved, cache })
-  expect(expired.calls.filter((url) => url.endsWith('/location'))).toHaveLength(1)
+  expect(expired.calls.filter((url) => url.endsWith('/location'))).toHaveLength(0)
   expired.dispose()
+})
+
+it('自动 IP 城市不写 cloudstrong，宿主不可定位时不伪造城市', async () => {
+  const saved = {
+    location: { name: '成都', coords: '104.06,30.67' },
+    manualLocation: { name: '成都', coords: '104.06,30.67' },
+    autoLocate: true,
+    autoLocateChosen: true,
+    recentCities: [],
+  }
+  const test = await harness({ saved })
+  expect(test.api.state.value.location.name).toBe('北京')
+  expect(test.save.mock.calls.every(([, value]) => !JSON.stringify(value).includes('北京'))).toBe(true)
+  expect(test.calls.some((url) => url.endsWith('/location'))).toBe(false)
+  test.dispose()
+  const unavailable = await harness({ saved, location: { status: 'unavailable', city: null } })
+  expect(unavailable.api.state.value.locationError).toContain('自动定位暂不可用')
+  expect(unavailable.save).not.toHaveBeenCalled()
+  unavailable.dispose()
 })
 
 it('切回缓存城市仍保存选择，后续后台刷新不覆盖其他实例的新城市和期限', async () => {

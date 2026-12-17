@@ -3,6 +3,16 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 const flush = () => new Promise((resolve) => setImmediate(resolve))
 
+it('GM_getLocation 通过只读定位 RPC 交付当前城市', async () => {
+  const runtime = runner()
+  await runtime.start('GM_getLocation().then(value=>{root.location=value;});')
+  const message = runtime.messages.find((item) => item.type === 'xtab-script:service' && item.value.service === 'location')
+  expect(message).toBeDefined()
+  await runtime.send({ type: 'xtab-script:serviceResult', id: message.value.id, value: { status: 'unavailable', city: null } })
+  await flush()
+  expect(runtime.root.location).toEqual({ status: 'unavailable', city: null })
+})
+
 it('详情关闭前等待异步保存，失败回执不销毁沙箱且可重试', async () => {
   const r = runner()
   await r.start(

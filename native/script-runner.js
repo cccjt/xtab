@@ -439,7 +439,7 @@
     },
     // 详情内设置关闭时回传给卡片的数据，Esc、点击遮罩和宿主关闭按钮也会带上。
     GM_setDetailData(data){if(view!=='detail')throw Error('仅详情视图可设置返回数据');return request('detail',{action:'data',data:clone(data)}).then(()=>undefined);},
-    GM_setDetailFullscreen:value=>request('detail',{fullscreen:value===true}).then(()=>undefined),GM_user:()=>request('user'),GM_openAccount:()=>request('account'),
+    GM_setDetailFullscreen:value=>request('detail',{fullscreen:value===true}).then(()=>undefined),GM_user:()=>request('user'),GM_getLocation:()=>request('location'),GM_openAccount:()=>request('account'),
     // 局部更新通过宿主校验，沙箱不直接操作外层弹窗。
     GM_setDetailOptions:options=>request('detail',{action:'update',options:clone(options)}).then(()=>undefined),
     // 卡片里调用会打开独立标签页；独立页里调用会保留当前标签页切换路由。

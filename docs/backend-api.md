@@ -46,6 +46,7 @@
 
 ## 初始化配置
 
+`GET /xtab/config` 额外返回请求级 `location: { status: 'ok' | 'unavailable', source: 'ip', city }`。`city` 成功时包含 `name/latitude/longitude`，可包含 `admin1/country/countryCode/timezone/id`，失败为 `null`。该字段不含原始 IP，不进入默认 desktop、用户同步或公共响应缓存；定位失败不阻止配置返回。宿主校验后保存于本地运行缓存，通过只读 `GM_getLocation()` 提供给组件，不新增组件定位请求。实现与后端天气两小时缓存说明见 [共享定位](config-location.md)。
 
 扩展与网页版启动恢复唯一一份本机配置；没有本机数据和配置缓存时，直接使用与后端同源生成的完整内置默认桌面，匿名离线首次打开也有完整分组。时间和搜索骨架仅作加载占位与背景兜底。页面打开后异步刷新 `/config`；已登录用户另外与自己的云端桌面同步。网络失败保留本地内容。
 
