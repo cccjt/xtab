@@ -26,7 +26,7 @@ import { readPluginPackage, sha256Hex } from '../../native/plugin-package.js'
 import { savePluginPackage, deletePluginPackage, readPluginPackageRecord } from '../../native/plugin-package-store.js'
 import ScriptWidget from '../../native/script-widget.js'
 import './script-widget.css'
-import { OFFICIAL_WIDGETS, createOfficialWidgetEntry, isOfficialWidgetTemplate, officialWidgetById } from './official-widgets'
+import { OFFICIAL_WIDGETS, createOfficialWidgetEntry, officialWidgetById } from './official-widgets'
 import { OFFICIAL_CLOUD_PLUGIN_IDS, OFFICIAL_CLOUD_PLUGIN_META, officialCloudPluginKind } from './official-cloud-plugin-ids'
 import { officialWidgetLimit } from './official-widget-limits'
 import { buildPluginPackageZip } from './plugin-package-export'
@@ -205,7 +205,6 @@ export default {
   props: {
     desktop: { type: Object, required: true },
     active: String,
-    catalog: { type: Array, default: () => [] },
     grid: { type: Object, default: () => ({ size: 60, x: 20, y: 20, column: 12 }) },
     // 宿主当前布局的列数与自由布局换算参数；缺省时回落到 grid 与零偏移。
     placementColumns: { type: Number, default: 0 },
@@ -229,10 +228,14 @@ export default {
     const groups = computed(() => snapshot.value.navConfig || []),
       grid = toRef(props, 'grid'),
       capacity = ref({ w: 2, h: 2 })
-    const BUILTIN_TEMPLATES = [
-      ...OFFICIAL_WIDGETS,
-      ...props.catalog.filter((item) => !OFFICIAL_WIDGETS.some((official) => official.id === item.id)),
-    ].filter((item) => isOfficialWidgetTemplate(item.id) || ['calendar', 'weather', 'topsearch', 'notes'].includes(item.id))
+    // 已外置的四个旧内置模板仅用于展示旧桌面实例，不再依赖服务端组件目录。
+    const LEGACY_BUILTIN_TEMPLATES = [
+      { id: 'calendar', component: 'calendar', name: '日历', description: '日期、农历与月历，一眼可见', category: '生活', size: '2x4', kind: 'calendar' },
+      { id: 'weather', component: 'weather', name: '天气', description: '查看城市天气，数据经自有服务转接', category: '生活', size: '2x4', kind: 'weather' },
+      { id: 'topsearch', component: 'topsearch', name: '话题热榜', description: '浏览平台热榜，数据经自有服务转接', category: '工具', size: '2x4', kind: 'news' },
+      { id: 'notes', component: 'notes', name: '备忘录', description: '随手记下灵感与重要的小事', category: '效率', size: '2x2', kind: 'notes' },
+    ]
+    const BUILTIN_TEMPLATES = [...OFFICIAL_WIDGETS, ...LEGACY_BUILTIN_TEMPLATES]
     // 官方内置组件不依赖服务端目录，固定展示在「全部组件」最前；社区精选继续只显示外置组件。
     const OFFICIAL_ITEMS = OFFICIAL_WIDGETS.map((item) => ({
       ...item,

@@ -52,17 +52,16 @@
 | 方法与路径 | 请求 | 响应 data |
 | --- | --- | --- |
 | `GET /xtab/init` | 无参数，不需要登录 | `{mediaVersion:string,wallpaperVersion:string,clientVersion:string,components:[{id,version,sha256,hasPackage,openSource}]}` |
-| `GET /xtab/config` | 无参数，不需要登录 | `{version:string,desktop:Desktop,catalog:CatalogItem[],client:string,clientVersion:string}` |
+| `GET /xtab/config` | 无参数，不需要登录 | `{version:string,desktop:Desktop,client:string,clientVersion:string}` |
 | `GET /xtab/catalog` | 无参数，不需要登录 | `{version:string,catalog:CatalogItem[]}` |
 
-本机配置已有内容时，如缺组件资料缓存，只调用 `/catalog`，不读取默认桌面。本机配置仍是未编辑骨架、或用户显式恢复默认布局/重置图标时，才按需调用 `/config`；成功前保留当前配置。
+新客户端启动只调用 `/config`，不再请求 `/catalog`，也不使用服务端下发的组件目录；`/catalog` 仅保留给旧客户端兼容。本机配置仍是未编辑骨架、或用户显式恢复默认布局/重置图标时，才按需调用 `/config`；成功前保留当前配置。
 
 - `client`：服务端回显从 `X-XTab-Client` 解析出的客户端渠道（如 `web`、`ext-chrome`），便于核对联调结果；客户端不使用该字段，也不因此缓存不同配置。
 - `clientVersion`：服务端回显从 `X-XTab-Version` 归一化出的客户端版本，非法或缺失为 `unknown`；客户端不使用该字段，也不因此缓存不同配置。
 - `components`：全部已发布云端组件的公开清单，每项为 `{id,version,sha256,hasPackage,openSource}`。`sha256` 是运行包 zip 的 SHA-256；无上传资源包时为空字符串，客户端只比较版本号。客户端页面打开时拉取一次，只更新本机已安装且版本或摘要不一致的组件，不再定时逐个查询详情。
 
 - `desktop`：完整 v2 默认桌面，用于首次启动、恢复默认布局和重置图标，结构与下方桌面接口一致，按同一套规则校验。固定取服务端内置或挂载目录中的默认文件，不读取任何账号桌面；调整默认桌面直接改该文件。
-- `catalog`：组件库目录，每项为 `{id,component,name,description,category,size,kind}`；`size` 形如 `2x2`，`id` 对应客户端内置的实现源码。目录只描述元数据，不下发脚本源码。
 - 响应应带 `Cache-Control: no-store`；任一字段缺失或不合法时客户端按“配置未就绪”处理，先展示只有时间和搜索框的骨架桌面并允许手动重试，不使用任何内置默认数据。
 - 服务端实现建议把这三个文件放在可挂载的持久化目录（本项目为 `/xtab/config`），存在同名文件时优先于镜像内置资源，便于运维改配置而不重新发版；文件损坏或缺失时回退内置版本。
 

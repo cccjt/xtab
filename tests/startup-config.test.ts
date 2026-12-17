@@ -51,7 +51,6 @@ afterEach(() => {
 const config = () => ({
   version: 'test',
   desktop: createDesktop(),
-  catalog: [{ id: 'clock', component: 'clock', name: '时钟', description: '', category: '生活', size: '2x4', kind: 'clock' }],
 })
 
 // 真实宿主与协调器组合复现：默认配置先落盘，旧 iframe 随后自动捕获初始化标记。

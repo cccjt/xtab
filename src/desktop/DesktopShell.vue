@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from 'vue'
 import type { Desktop, Json } from '../native-model'
-import type { CatalogItem } from '../init-config'
 import { groupGlyph } from './group-icons'
 import DesktopItem from './DesktopItem.vue'
 import DesktopMenu, { type DesktopMenuItem } from './DesktopMenu.vue'
@@ -97,7 +96,6 @@ const props = defineProps<{
   desktop: Desktop
   profile?: { nickname?: string | null; avatar?: string | null } | null
   defaults?: Desktop
-  catalog?: CatalogItem[]
   blocked?: boolean
   service?: (name: string, params: Record<string, any>) => Promise<any>
   namespace?: string
@@ -2322,7 +2320,6 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
     v-if="componentsOpen"
     :desktop="local"
     :active="activeGroup"
-    :catalog="catalog"
     :editing-entry="componentEditing"
     :detail-entry="componentDetail"
     :grid="{ size: layoutMetrics.cell, x: layoutMetrics.gap, y: layoutMetrics.rowGap, column: layoutMetrics.columns }"

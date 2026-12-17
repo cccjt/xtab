@@ -135,7 +135,7 @@ async function mount(
   data: Desktop,
   editingEntry?: Record<string, any>,
   owned: Record<string, any>[] = [],
-  store?: { catalog: Record<string, any>[]; list: Record<string, any>[] },
+  store?: { list: Record<string, any>[] },
   detailEntry?: Record<string, any>,
 ) {
   vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {}, innerWidth: 1200 })
@@ -196,7 +196,6 @@ async function mount(
       desktop: data,
       active: 'home',
       panel: store ? 'store' : 'library',
-      catalog: store?.catalog || [],
       grid: { size: 60, x: 20, y: 20, column: 4 },
       editingEntry,
       detailEntry,
@@ -257,17 +256,6 @@ function cardButtonLabels(card: Node): string[] {
     .map((el) => el.text + el.children.map((child) => child.text).join(''))
 }
 
-// 模拟旧初始化缓存仍含四个已外置的模板，商城必须以实际组件列表为准。
-const legacyCatalog = ['calendar', 'weather', 'topsearch', 'notes'].map((id) => ({
-  id,
-  component: id,
-  name: id,
-  description: '已外置的旧组件',
-  category: '工具',
-  size: '2x2',
-  kind: id,
-}))
-
 it('组件帮助复制保留调试会话，并向当前宿主读取目标识别码', async () => {
   const initial = desktop()
   const view = await mount(initial, (initial.navConfig[0].children as Record<string, any>[])[1])
@@ -292,7 +280,7 @@ it('组件帮助复制保留调试会话，并向当前宿主读取目标识别�
 it('商城接口为空时仍固定展示两个内置组件，不注入旧内置目录', async () => {
   const initial = desktop()
   initial.navConfig[0].children = []
-  const view = await mount(initial, undefined, [], { catalog: legacyCatalog, list: [] })
+  const view = await mount(initial, undefined, [], { list: [] })
   await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-store-state')).toBe(false))
   expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(2)
   const titles = view
@@ -311,7 +299,7 @@ it('官方内置组件按普通闭源组件展示，详情不展示源码、下�
   for (const title of ['时钟', '搜索框']) {
     const initial = desktop()
     initial.navConfig[0].children = []
-    const view = await mount(initial, undefined, [], { catalog: legacyCatalog, list: [] })
+    const view = await mount(initial, undefined, [], { list: [] })
     await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-store-state')).toBe(false))
     const card = storeCard(view, title)
     expect(flattenNodes(card).some((el) => el.props.class === 'xtab-official-open')).toBe(false)
@@ -331,7 +319,6 @@ it('商城仍显示实际上架的外置组件，不混入旧目录卡片', asyn
   const initial = desktop()
   initial.navConfig[0].children = []
   const view = await mount(initial, undefined, [], {
-    catalog: legacyCatalog,
     list: [{ id: 'external123', name: '外置天气', description: '独立组件包', category: '工具', size: '2x2', published: true, source }],
   })
   await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-store-state')).toBe(false))
@@ -355,7 +342,6 @@ it('列表未返回源码时，天气与日历直接下载运行包并启动预�
     { id: OFFICIAL_CLOUD_PLUGIN_IDS.calendar, name: '日历' },
   ]
   const view = await mount(initial, undefined, [], {
-    catalog: [],
     list: entries.map((item) => ({ ...item, size: '2x2', version: '1.0.0', hasPackage: true, published: true })),
   })
   await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-store-state')).toBe(false))
@@ -385,7 +371,6 @@ it('云端官方开源组件列表仅显示开源标记并允许下载', async (
   const initial = desktop()
   initial.navConfig[0].children = []
   const view = await mount(initial, undefined, [], {
-    catalog: legacyCatalog,
     list: [
       {
         id: OFFICIAL_CLOUD_PLUGIN_IDS.weather,
@@ -440,7 +425,7 @@ it('我的组件中时钟与搜索框按普通闭源组件展示，源码保持�
 it('默认时钟与搜索按固定 scriptUid 识别为已安装，商城不重复生成卡片', async () => {
   const initial = desktop()
   initial.navConfig[0].children = [createOfficialWidgetEntry('native-clock'), createOfficialWidgetEntry('native-search')]
-  const view = await mount(initial, undefined, [], { catalog: legacyCatalog, list: [] })
+  const view = await mount(initial, undefined, [], { list: [] })
   await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-store-state')).toBe(false))
   // 两个内置组件已安装：商城只保留两张内置卡片，不能再从“我创建的”重复列出。
   expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(2)
@@ -454,7 +439,7 @@ it('默认时钟与搜索按固定 scriptUid 识别为已安装，商城不重�
 it('时钟「添加到桌面」每点一次新增一个实例，按钮始终保持添加态', async () => {
   const initial = desktop()
   initial.navConfig[0].children = []
-  const view = await mount(initial, undefined, [], { catalog: legacyCatalog, list: [] })
+  const view = await mount(initial, undefined, [], { list: [] })
   await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-store-state')).toBe(false))
   expect(cardButtonLabels(storeCard(view, '时钟'))).toEqual(['添加到桌面'])
   // 每次点击都读取最新渲染的按钮，验证界面不会切换成移除入口。
@@ -777,7 +762,6 @@ it('商城他人的组件右键只提供详情，没有编辑删除与审核操�
   const initial = desktop()
   initial.navConfig[0].children = []
   const view = await mount(initial, undefined, [], {
-    catalog: legacyCatalog,
     list: [{ id: 'external123', name: '外置天气', description: '独立组件包', category: '工具', size: '2x2', published: true, source }],
   })
   await vi.waitFor(() => expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(3))
@@ -1505,7 +1489,7 @@ it('首次审核撤回前先保存本机草稿，删除云记录后清除关联�
 // 上传页先可靠保存本机 ZIP，再把同一文件随元信息原子送审。
 it('上传包提交先保存独立本机草稿，送审不写公开包且进入只读状态', async () => {
   const packages = vi.spyOn(packageStore, 'savePluginPackage').mockResolvedValue({} as any)
-  const view = await mount(desktop(), undefined, [], { catalog: [], list: [] })
+  const view = await mount(desktop(), undefined, [], { list: [] })
   view.button('上传组件包').props.onClick()
   await nextTick()
   const file = new File([buildPluginPackageZip([{ path: 'main.js', content: source }])], 'widget.zip', { type: 'application/zip' })
