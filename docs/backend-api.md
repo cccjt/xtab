@@ -52,8 +52,8 @@
 | 方法与路径 | 请求 | 响应 data |
 | --- | --- | --- |
 | `GET /xtab/init` | 无参数，不需要登录 | `{mediaVersion:string,wallpaperVersion:string,clientVersion:string,components:[{id,version,sha256,hasPackage,openSource}]}` |
-| `GET /xtab/config` | 无参数，不需要登录 | `{version:string,desktop:Desktop,catalog:CatalogItem[],wallhaven:object,client:string,clientVersion:string}` |
-| `GET /xtab/catalog` | 无参数，不需要登录 | `{version:string,catalog:CatalogItem[],wallhaven:object}` |
+| `GET /xtab/config` | 无参数，不需要登录 | `{version:string,desktop:Desktop,catalog:CatalogItem[],client:string,clientVersion:string}` |
+| `GET /xtab/catalog` | 无参数，不需要登录 | `{version:string,catalog:CatalogItem[]}` |
 
 本机配置已有内容时，如缺组件资料缓存，只调用 `/catalog`，不读取默认桌面。本机配置仍是未编辑骨架、或用户显式恢复默认布局/重置图标时，才按需调用 `/config`；成功前保留当前配置。
 
@@ -63,7 +63,6 @@
 
 - `desktop`：完整 v2 默认桌面，用于首次启动、恢复默认布局和重置图标，结构与下方桌面接口一致，按同一套规则校验。固定取服务端内置或挂载目录中的默认文件，不读取任何账号桌面；调整默认桌面直接改该文件。
 - `catalog`：组件库目录，每项为 `{id,component,name,description,category,size,kind}`；`size` 形如 `2x2`，`id` 对应客户端内置的实现源码。目录只描述元数据，不下发脚本源码。
-- `wallhaven`：Wallhaven 榜单快照，结构与 `/xtab/widgets/wallpapers/wallhaven/list` 的响应一致，仅在上游不可达时用于兜底。
 - 响应应带 `Cache-Control: no-store`；任一字段缺失或不合法时客户端按“配置未就绪”处理，先展示只有时间和搜索框的骨架桌面并允许手动重试，不使用任何内置默认数据。
 - 服务端实现建议把这三个文件放在可挂载的持久化目录（本项目为 `/xtab/config`），存在同名文件时优先于镜像内置资源，便于运维改配置而不重新发版；文件损坏或缺失时回退内置版本。
 

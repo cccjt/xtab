@@ -129,7 +129,7 @@ async function rewriteTree(dir) {
   }
 }
 await rewriteTree(target)
-// 默认桌面、组件目录与壁纸快照改由服务端初始化配置下发，客户端只保留时间与搜索骨架。
+// 默认桌面与组件目录改由服务端初始化配置下发，客户端只保留时间与搜索骨架。
 // 自有账号、备份由父级可信界面处理，原版模块只发送无凭据的操作意图。
 const intent = `const open=(panel='account')=>window.__XTAB_OPEN(panel);`
 await fs.writeFile(path.join(target, 'chunks/create_login-CGJ4KXRL.js'), intent + `export default ()=>open();`)

@@ -11,8 +11,7 @@ const hasBackendResources = fs.existsSync(new URL('default-desktop.json', resour
 const desktop = () =>
   JSON.parse(fs.readFileSync(new URL('default-desktop.json', resource), 'utf8').replaceAll(legacyResourceRoot(), '/xtab/'))
 const catalog = () => JSON.parse(fs.readFileSync(new URL('component-catalog.json', resource), 'utf8'))
-const wallhaven = () => JSON.parse(fs.readFileSync(new URL('wallhaven.json', resource), 'utf8'))
-const config = () => ({ version: '1', desktop: desktop(), catalog: catalog(), wallhaven: wallhaven() })
+const config = () => ({ version: '1', desktop: desktop(), catalog: catalog() })
 /** 默认桌面在服务端快照基础上为缺失的分组补入官方开源内置组件与迁移标记。 */
 const defaultWithWidgets = (source: any) => {
   const value = JSON.parse(JSON.stringify(source))
@@ -85,7 +84,7 @@ describe.skipIf(!hasBackendResources)('初始化配置', () => {
     expect(validateDesktop(createDesktop())).toEqual(defaultWithWidgets(desktop()))
   })
   it('拒绝缺字段、超大目录与非法尺寸，不写入半份配置', () => {
-    expect(() => normalizeInitConfig({ desktop: desktop(), catalog: [], wallhaven: {} })).toThrow()
+    expect(() => normalizeInitConfig({ desktop: desktop(), catalog: [] })).toThrow()
     expect(() =>
       normalizeInitConfig({ ...config(), catalog: [{ id: 'x', name: 'x', size: 'bad', description: '', category: '', component: 'x' }] }),
     ).toThrow('尺寸')
