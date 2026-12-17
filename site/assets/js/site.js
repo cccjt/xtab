@@ -2,6 +2,7 @@
  * xTab 独立官网公共脚本（纯 JS，无依赖）：
  * - 浅色/深色主题切换（默认浅色，选择写入 localStorage）；
  * - 导航滚动/移动菜单；
+ * - 首屏在线预览按容器宽度等比缩放 1440×900 的 iframe，保持桌面端排版；
  * - 使用已核实的开发者安装包版本，避免旧发布接口覆盖当前下载信息。
  */
 (function () {
@@ -130,6 +131,28 @@
     }
   }
 
+  /** 首屏预览：按容器宽度等比缩放 1440×900 的 iframe，保持桌面端排版且可交互。 */
+  function initPreview() {
+    var wrap = document.getElementById('preview-body');
+    var iframe = document.getElementById('preview-frame');
+    if (!wrap || !iframe) return;
+
+    var resize = function () {
+      var width = wrap.clientWidth;
+      if (width) iframe.style.transform = 'scale(' + width / 1440 + ')';
+    };
+    iframe.addEventListener('load', function () {
+      wrap.classList.add('loaded');
+      resize();
+    });
+    resize();
+    if (window.ResizeObserver) {
+      new ResizeObserver(resize).observe(wrap);
+    } else {
+      window.addEventListener('resize', resize);
+    }
+  }
+
   /** 用版本与下载地址填充页面上的占位元素。 */
   function applyRelease(release) {
     var version = release.version || FALLBACK_VERSION;
@@ -191,6 +214,7 @@
   document.addEventListener('DOMContentLoaded', function () {
     initTheme();
     initNav();
+    initPreview();
     // 安装包版本取自 public/manifest.json；旧 latest-version 仍指向历史发布。
     applyRelease({ version: FALLBACK_VERSION });
   });
