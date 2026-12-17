@@ -51,8 +51,8 @@
 
 | 方法与路径 | 请求 | 响应 data |
 | --- | --- | --- |
-| `GET /xtab/init` | 无参数，不需要登录 | `{mediaVersion:string,wallpaperVersion:string,clientVersion:string,components:[{id,version,sha256,hasPackage,openSource}]}` |
-| `GET /xtab/config` | 无参数，不需要登录；可携带令牌获取当前登录状态 | `{version:string,desktop:Desktop,source:string,mediaVersion:string,wallpaperVersion:string,components:ComponentManifestEntry[],auth:ConfigAuth,client:string,clientVersion:string}` |
+| `GET /xtab/init` | 无参数，不需要登录 | `{mediaVersion:string,clientVersion:string,components:[{id,version,sha256,hasPackage,openSource}]}` |
+| `GET /xtab/config` | 无参数，不需要登录；可携带令牌获取当前登录状态 | `{version:string,desktop:Desktop,source:string,mediaVersion:string,components:ComponentManifestEntry[],auth:ConfigAuth,client:string,clientVersion:string}` |
 | `GET /xtab/catalog` | 无参数，不需要登录 | `{version:string,catalog:CatalogItem[]}` |
 
 新客户端启动只调用 `/config`，不再请求 `/catalog`，也不使用服务端下发的组件目录；`/catalog` 仅保留给旧客户端兼容。每次打开异步刷新统一配置，但只有带 `seed` 标记的未编辑初始桌面才能被默认值替换。已有用户桌面不因升级或配置刷新被覆盖；用户显式恢复默认布局/重置图标是独立操作。

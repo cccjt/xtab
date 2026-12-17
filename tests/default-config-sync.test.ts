@@ -184,17 +184,28 @@ it('稳定默认身份必须随 config 附带同资源有效签名才允许发�
   value.baseConfig.wallpaper.thumb = base + 'cover/' + 'a'.repeat(32)
   await writeFile(options.source, JSON.stringify(value))
   await syncDefaultDesktop(options)
-  const check = (wallpaperAccess?: unknown) =>
+  const check = (wallpaper = value.baseConfig.wallpaper, extra = {}) =>
     checkCloudDesktop({
       ...options,
-      fetcher: async () => new Response(JSON.stringify({ code: 200, data: { desktop: value, wallpaperAccess } })),
+      fetcher: async () =>
+        new Response(
+          JSON.stringify({
+            code: 200,
+            data: {
+              desktop: { ...value, baseConfig: { ...value.baseConfig, wallpaper: { ...value.baseConfig.wallpaper, ...wallpaper } } },
+              ...extra,
+            },
+          }),
+        ),
     })
   await expect(check()).rejects.toThrow('签名')
   const suffix = '?e=' + (Math.floor(Date.now() / 1000) + 1200) + '&f=' + 'a'.repeat(32) + '&s=' + 'b'.repeat(43)
   const valid = { src: value.baseConfig.wallpaper.src + suffix, thumb: value.baseConfig.wallpaper.thumb + suffix }
   await expect(check(valid)).resolves.toMatch(/^[a-f0-9]{64}$/)
   await expect(check({ ...valid, src: valid.src.replace(/e=\d+/, 'e=1') })).rejects.toThrow('签名')
-  await expect(check({ ...valid, src: valid.src.replace('media/' + 'a'.repeat(32), 'media/' + 'b'.repeat(32)) })).rejects.toThrow('签名')
+  await expect(check({ ...valid, src: valid.src.replace('media/' + 'a'.repeat(32), 'media/' + 'b'.repeat(32)) })).rejects.toThrow('不一致')
+  await expect(check({ ...valid, src: valid.src + '&v=changed' })).rejects.toThrow('不一致')
+  await expect(check(valid, { wallpaperAccess: valid })).rejects.toThrow('wallpaperAccess')
 })
 
 it('云端有差异或网络失败时不修改内置副本', async () => {

@@ -153,27 +153,18 @@ export async function checkDefaultDesktop({ source = sourceFile, target = target
 }
 
 /** 临时签名已过期时，即使两份 JSON 相同也不能视为可发布。 */
-function assertWallpaperFresh(desktop, access) {
+function assertWallpaperFresh(desktop) {
   for (const field of ['src', 'thumb']) {
     const value = desktop.baseConfig.wallpaper?.[field]
     if (typeof value !== 'string' || !/^https?:\/\//.test(value)) continue
-    let url = new URL(value)
+    const url = new URL(value)
     if (/^https:\/\/api\.ycwlsoft\.com\/xtab\/wallpapers\/official\//.test(value)) {
-      try {
-        const signed = new URL(access?.[field])
-        const identity = new URL(signed.href)
-        for (const key of ['e', 'f', 's']) identity.searchParams.delete(key)
-        if (
-          identity.href !== url.href ||
-          !/^[0-9a-f]{32}$/.test(signed.searchParams.get('f') || '') ||
-          !/^[A-Za-z0-9_-]{43}$/.test(signed.searchParams.get('s') || '') ||
-          !signed.searchParams.has('e')
-        )
-          throw Error()
-        url = signed
-      } catch {
+      if (
+        !/^[0-9a-f]{32}$/.test(url.searchParams.get('f') || '') ||
+        !/^[A-Za-z0-9_-]{43}$/.test(url.searchParams.get('s') || '') ||
+        !url.searchParams.has('e')
+      )
         throw Error(`默认壁纸 ${field} 缺少同资源有效签名`)
-      }
     }
     const expires = url.searchParams.get('e')
     if (expires !== null && (!/^\d+$/.test(expires) || Number(expires) * 1000 <= Date.now()))
@@ -194,9 +185,18 @@ export async function checkCloudDesktop({ source = sourceFile, target = targetFi
   if (!response.ok) throw Error(`config 请求失败：HTTP ${response.status}`)
   const envelope = await response.json()
   if (envelope?.code !== 200) throw Error('config 业务响应失败，发布检查未通过')
-  const cloud = assertDesktop(envelope.data?.desktop)
+  if ('wallpaperAccess' in (envelope.data || {})) throw Error('config 不能包含重复的 wallpaperAccess')
+  const cloud = structuredClone(envelope.data?.desktop)
+  assertWallpaperFresh(cloud)
+  for (const field of ['src', 'thumb']) {
+    const value = cloud.baseConfig.wallpaper?.[field]
+    if (typeof value !== 'string' || !/^https:\/\/api\.ycwlsoft\.com\/xtab\/wallpapers\/official\//.test(value)) continue
+    const url = new URL(value)
+    for (const key of ['e', 'f', 's']) url.searchParams.delete(key)
+    cloud.baseConfig.wallpaper[field] = url.href
+  }
+  assertDesktop(cloud)
   const hash = assertEqual(bundled, cloud, '云端 config.desktop 与内置副本')
-  assertWallpaperFresh(cloud, envelope.data?.wallpaperAccess)
   return hash
 }
 
