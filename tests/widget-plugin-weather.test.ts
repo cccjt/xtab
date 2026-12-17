@@ -100,7 +100,7 @@ async function harness(
       const bytes = fs.readFileSync(path.join(pluginRoot, filename))
       return mode === 'text' ? bytes.toString('utf8') : 'data:image/svg+xml;base64,' + bytes.toString('base64')
     }),
-    cloudstrong: {
+    GM_cloudStorage: {
       onChange: vi.fn((callback: typeof changed) => {
         changed = callback
         return () => {}
@@ -354,7 +354,7 @@ describe('天气 ZIP 插件', () => {
     expect(test.save).not.toHaveBeenCalled()
     const location = test.api.cityShape({ name: '上海', longitude: 121.47, latitude: 31.23 })
     const history = [{ location, now: { tmp: 18, cond_txt: '晴' }, daily_forecast: [] }]
-    test.scope.cloudstrong.getItem.mockResolvedValue({
+    test.scope.GM_cloudStorage.getItem.mockResolvedValue({
       location,
       manualLocation: location,
       autoLocate: false,
@@ -383,7 +383,7 @@ describe('天气 ZIP 插件', () => {
       expect(addedStyle).toContain('#root{overflow:hidden;color:#fff}')
       expect(addedStyle).toContain('wx-hero-temp{font-size:60px}')
       expect(addedStyle).not.toContain('.wx-source')
-      expect(source).toContain('@version 1.3.9')
+      expect(source).toContain('@version 1.3.10')
       expect(source).toContain('height:600')
       expect(source).toContain("class:'wx-fullscreen'")
       expect(source).toContain("height:'64px'")
@@ -472,7 +472,7 @@ it('自动定位只读取宿主统一配置，不请求定位接口或维护第�
   expired.dispose()
 })
 
-it('自动 IP 城市不写 cloudstrong，宿主不可定位时不伪造城市', async () => {
+it('自动 IP 城市不写 GM_cloudStorage，宿主不可定位时不伪造城市', async () => {
   const saved = {
     location: { name: '成都', coords: '104.06,30.67' },
     manualLocation: { name: '成都', coords: '104.06,30.67' },

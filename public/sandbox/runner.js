@@ -417,7 +417,7 @@
     removeAttribute(name){const key=cardAttributeName(name);cardState.attributes.delete(key);cardSend('attribute-remove',{name:key});},
     getAttribute(name){return cardState.attributes.get(cardAttributeName(name))??null;},
    });
-   const api={root:document.getElementById('root'),GM_info:info,GM_addStyle(css){const node=document.createElement('style');node.textContent=String(css);document.head.append(node);return node;},GM_storage:storage('local'),GM_cloudStorage:storage('cloud'),cloudstrong:storage('config'),GM_notes:storage('notes'),GM_fetch:gmFetch,GM_loadLibrary:loadLibrary,GM_poll:poll,GM_createMedia:createMedia,GM_renderPage:gmRenderPage,
+   const api={root:document.getElementById('root'),GM_info:info,GM_addStyle(css){const node=document.createElement('style');node.textContent=String(css);document.head.append(node);return node;},GM_storage:storage('local'),GM_cloudStorage:storage('config'),GM_notes:storage('notes'),GM_fetch:gmFetch,GM_loadLibrary:loadLibrary,GM_poll:poll,GM_createMedia:createMedia,GM_renderPage:gmRenderPage,
     // 插件包资源统一按相对路径读取，返回 data 地址、文本或 base64；离线时由宿主本机缓存响应。
     GM_readFile(path,options={}){const mode=['text','base64','dataurl'].includes(options?.mode)?options.mode:'dataurl';return request('file',{path:String(path),mode});},
     // 最多声明 32 个有限矩形，宿主负责裁切命中范围；预览不提升桌面浮层。

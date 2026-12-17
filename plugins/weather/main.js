@@ -3,12 +3,12 @@
 // @description 原版天气卡片与详情，支持城市查询、自动定位、逐小时和七日预报
 // @category 生活
 // @size 2x4
-// @version 1.3.9
+// @version 1.3.10
 // @author 云创未来
 // @require vue3
 // ==/UserScript==
 
-/* global GM_addStyle, GM_closeDetail, GM_fetch, GM_getLocation, GM_info, GM_onDetailClose, GM_onDispose, GM_onLayoutChange, GM_onViewChange, GM_openDetail, GM_setDetailData, GM_setDetailFullscreen, GM_openURL, GM_poll, GM_readFile, cloudstrong, Vue, root */
+/* global GM_addStyle, GM_closeDetail, GM_fetch, GM_getLocation, GM_info, GM_onDetailClose, GM_onDispose, GM_onLayoutChange, GM_onViewChange, GM_openDetail, GM_setDetailData, GM_setDetailFullscreen, GM_openURL, GM_poll, GM_readFile, GM_cloudStorage, Vue, root */
 
 (async()=>{
 "use strict";
@@ -151,7 +151,7 @@ function applyWeatherSnapshot(snapshot){
 // 偏好读取失败时禁止保存默认值；再次打开详情或刷新会重试读取已有城市。
 async function readPreferences(){
  if(preferencesReady)return;
- if(!preferencesRead)preferencesRead=cloudstrong.getItem('preferences').then(saved=>{
+ if(!preferencesRead)preferencesRead=GM_cloudStorage.getItem('preferences').then(saved=>{
   if(appDisposed)return;
   const stored=storedPreferences(saved);
   if(stored)state.value={...state.value,...stored};
@@ -164,7 +164,7 @@ let preferenceChangeRevision=0;
 async function changedPreferences(){
  const revision=++preferenceChangeRevision,selectionRevision=requestRevision;
  try{
-  const saved=await cloudstrong.getItem('preferences');
+  const saved=await GM_cloudStorage.getItem('preferences');
   if(appDisposed||revision!==preferenceChangeRevision||selectionRevision!==requestRevision)return;
   const next=storedPreferences(saved)||preferences({location:defaultLocation,autoLocate:true,recentCities:[],cacheTtlMs:TTL});
   preferencesReady=true;
@@ -191,7 +191,7 @@ async function persistPreferences(value,{selection=false,locate=false,addRecent=
  if(!preferencesReady||appDisposed)return;
  const local=preferences(value);
  if(local.autoLocate){local.location=local.manualLocation;local.recentCities=local.recentCities.filter(row=>!row.location?.isAuto);addRecent=false;}
- const stored=storedPreferences(await cloudstrong.getItem('preferences'));
+ const stored=storedPreferences(await GM_cloudStorage.getItem('preferences'));
  if(appDisposed)return;
  let next=local;
  if(removeCoords&&stored)next={...stored,recentCities:(stored.recentCities||[]).filter(row=>row.location?.coords!==removeCoords)};
@@ -209,7 +209,7 @@ async function persistPreferences(value,{selection=false,locate=false,addRecent=
  }
  if(!weatherCoordinates(next.location?.coords))return;
  const payload=JSON.parse(JSON.stringify(preferences(next)));
- if(JSON.stringify(payload)!==JSON.stringify(stored))await cloudstrong.setItem('preferences',payload);
+ if(JSON.stringify(payload)!==JSON.stringify(stored))await GM_cloudStorage.setItem('preferences',payload);
 }
 const storage={set(key,value,options={}){
  // 被动缓存回放不写设置，但明确选城或定位仍须保存。
@@ -485,7 +485,7 @@ function applyDetailClose(data){
 }
 if(GM_info.view!=='detail'&&typeof GM_onDetailClose==='function')stopDetailClose=GM_onDetailClose(applyDetailClose);
 app=Vue.createApp({setup(){return ()=>h(view.value==='card'?WeatherCard:WeatherDetail);}});app.mount(root);
-GM_onDispose(cloudstrong.onChange(event=>{if(event.key==null||event.key==='preferences')void changedPreferences();}));
+GM_onDispose(GM_cloudStorage.onChange(event=>{if(event.key==null||event.key==='preferences')void changedPreferences();}));
 if(preferencesReady)void refreshWeather(state).catch(report);
 
 })().catch(error=>{root.textContent="天气插件加载失败："+(error?.message||String(error));});

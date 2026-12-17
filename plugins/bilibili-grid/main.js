@@ -1,14 +1,14 @@
 // ==UserScript==
 // @name B站平铺
 // @description 点击 xTab 组件图标打开 B 站平铺首页：隐藏顶部，过滤广告和直播，大卡片紧凑等高排列，50px 图标侧栏。普通访问不生效。
-// @version 1.0.1
+// @version 1.0.2
 // @author 云创未来
 // @category 娱乐
 // @match https://www.bilibili.com/*
 // @run-at document-idle
 // ==/UserScript==
 
-/* global root, GM_info, GM_addStyle, GM_openURL, GM_registerMenuCommand, GM_onDispose, cloudstrong, GM_log */
+/* global root, GM_info, GM_addStyle, GM_openURL, GM_registerMenuCommand, GM_onDispose, GM_cloudStorage, GM_log */
 ;(() => {
   const entryHash = '#xtab-bilibili-grid'
   const entryURL = 'https://www.bilibili.com/' + entryHash
@@ -608,7 +608,7 @@
           if (control.type === 'select' ? !control.options.some((option) => option.value === value) : !validCardWidth(value)) return
           if (!await preferencesRead || disposed) return
           const revision = ++playbackChoiceRevision[key]
-          await cloudstrong.setItem(key, value)
+          await GM_cloudStorage.setItem(key, value)
           if (disposed || revision !== playbackChoiceRevision[key]) return
           if (key === 'playbackMode') playbackMode = value
           else if (key === 'playbackLayout') playbackLayout = value
@@ -636,7 +636,7 @@
   async function readPlaybackSettings() {
     const revision = ++preferencesRevision, choices = { ...playbackChoiceRevision }
     try {
-      const [mode, layout, width] = await Promise.all([cloudstrong.getItem('playbackMode'), cloudstrong.getItem('playbackLayout'), cloudstrong.getItem('cardWidth')])
+      const [mode, layout, width] = await Promise.all([GM_cloudStorage.getItem('playbackMode'), GM_cloudStorage.getItem('playbackLayout'), GM_cloudStorage.getItem('cardWidth')])
       if (disposed || revision !== preferencesRevision) return false
       if (choices.playbackMode === playbackChoiceRevision.playbackMode) playbackMode = mode === 'page' ? 'page' : 'popup'
       if (choices.playbackLayout === playbackChoiceRevision.playbackLayout) playbackLayout = layout === 'original' ? 'original' : 'douyin'
@@ -647,7 +647,7 @@
     } catch (error) { GM_log('读取组件设置失败，暂不保存修改', error); return false }
   }
   let preferencesRead = readPlaybackSettings()
-  const unwatchPreferences = cloudstrong.onChange(event => {
+  const unwatchPreferences = GM_cloudStorage.onChange(event => {
     if (event.key == null || ['playbackMode','playbackLayout','cardWidth'].includes(event.key)) preferencesRead = readPlaybackSettings()
   })
   let unregister

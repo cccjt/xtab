@@ -127,7 +127,7 @@ async function notesPlugin(
       return ''
     }),
     GM_storage: legacyStorage,
-    cloudstrong: {
+    GM_cloudStorage: {
       getItem: getPreferences,
       setItem: setPreferences,
       onChange: (callback: typeof onPreferenceChange) => {

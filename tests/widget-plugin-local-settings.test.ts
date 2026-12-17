@@ -51,7 +51,7 @@ async function start(name: string, saved = new Map<string, unknown>(), readError
         localData.delete(key)
       },
     },
-    cloudstrong: {
+    GM_cloudStorage: {
       getItem: async (key: string) => {
         if (readError) throw Error('读取中断')
         return saved.get(key) ?? null
@@ -139,9 +139,9 @@ it('翻译配置通知保留用户尚未提交的接口草稿', async () => {
   plugin.dispose()
 })
 
-it('当前全部云端组件不引用实时云存储', () => {
+it('当前全部组件通过统一配置入口保存偏好', () => {
   for (const name of ['weather', 'news', 'calendar', 'notes', 'movie', 'translate', 'bilibili-grid']) {
-    expect(fs.readFileSync(`plugins/${name}/main.js`, 'utf8')).not.toContain('GM_cloudStorage')
+    expect(fs.readFileSync(`plugins/${name}/main.js`, 'utf8')).toContain('GM_cloudStorage')
   }
 })
 
