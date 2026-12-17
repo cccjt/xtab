@@ -1,11 +1,12 @@
 // ==UserScript==
 // @name 百度翻译
 // @description 桌面直接输入翻译，支持免密钥词典与百度翻译开放平台接口
-// @version 1.0.1
+// @version 1.0.2
 // @require vue3
 // @category 效率
 // @size 2x4
 // ==/UserScript==
+/* global Vue, root, GM_info, GM_addStyle, GM_onViewChange, GM_onDetailClose, GM_onBeforeDetailClose, GM_setDetailData, GM_openDetail, GM_closeDetail, GM_fetch, cloudstrong, GM_storage, GM_openURL, GM_onDispose */
 
 const { createApp, ref, computed, onMounted, onBeforeUnmount, nextTick } = Vue;
 
@@ -464,18 +465,29 @@ const app = createApp({
       saveLanguages();
     }
 
-    /** 语言偏好只保存本地，云端同步由宿主统一管理。 */
+    let preferencesReady = false, preferencesRevision = 0;
+    let preferencesWriting = 0, preferencesReload = false;
+    let unwatchPreferences;
+    // 合并写入期间的配置通知，避免第一键的回读覆盖尚未保存的第二键。
+    function finishPreferenceWrite() {
+      if (--preferencesWriting === 0 && preferencesReload) { preferencesReload = false; void readPreferences(); }
+    }
+    /** 语言偏好仅通过宿主配置入口保存。 */
     async function saveLanguages() {
+      if (!preferencesReady || !alive) return;
+      const nextFrom = from.value, nextTo = to.value;
+      ++preferencesRevision; ++preferencesWriting;
       try {
-        await GM_storage.setItem('from', from.value);
-        await GM_storage.setItem('to', to.value);
+        await cloudstrong.setItem('from', nextFrom);
+        await cloudstrong.setItem('to', nextTo);
       } catch (reason) {
         notice.value = '语言偏好保存失败：' + (reason?.message || '未知错误');
-      }
+      } finally { finishPreferenceWrite(); }
     }
 
     /** 保存官方接口的 APPID 与密钥，两个都确认写入后才切换模式。 */
     async function saveApiSettings() {
+      if (!preferencesReady || !alive) return;
       const nextAppid = appid.value.trim();
       const nextSecret = secret.value.trim();
       if (!nextAppid || !nextSecret) {
@@ -483,23 +495,26 @@ const app = createApp({
         return;
       }
       notice.value = '保存中…';
+      ++preferencesRevision; ++preferencesWriting;
       try {
-        await GM_storage.setItem('appid', nextAppid);
-        await GM_storage.setItem('secret', nextSecret);
+        await cloudstrong.setItem('appid', nextAppid);
+        await cloudstrong.setItem('secret', nextSecret);
         if (!alive) return;
         savedAppid.value = nextAppid;
         savedSecret.value = nextSecret;
         notice.value = '已保存，之后优先使用官方接口';
       } catch (reason) {
         notice.value = '保存失败：' + (reason?.message || '未知错误');
-      }
+      } finally { finishPreferenceWrite(); }
     }
 
     /** 清除官方接口配置，恢复免密钥词典模式。 */
     async function clearApiSettings() {
+      if (!preferencesReady || !alive) return;
+      ++preferencesRevision; ++preferencesWriting;
       try {
-        await GM_storage.removeItem('appid');
-        await GM_storage.removeItem('secret');
+        await cloudstrong.removeItem('appid');
+        await cloudstrong.removeItem('secret');
         if (!alive) return;
         savedAppid.value = '';
         savedSecret.value = '';
@@ -508,7 +523,7 @@ const app = createApp({
         notice.value = '已清除，恢复词典模式';
       } catch (reason) {
         notice.value = '清除失败：' + (reason?.message || '未知错误');
-      }
+      } finally { finishPreferenceWrite(); }
     }
 
     /** 复制译文；沙箱禁止剪贴板时退回选中译文，方便用户按 Ctrl+C。 */
@@ -553,39 +568,49 @@ const app = createApp({
       }
     }
 
-    // 仅初始化一次：读取语言偏好与官方接口配置，失败时保留默认值。
-    onMounted(async () => {
+    // 只接受最新配置读取，失败时保留界面并阻止默认值写回。
+    async function readPreferences() {
+      const revision = ++preferencesRevision;
       try {
         const [savedFrom, savedTo, savedAppidValue, savedSecretValue] = await Promise.all([
-          GM_storage.getItem('from'),
-          GM_storage.getItem('to'),
-          GM_storage.getItem('appid'),
-          GM_storage.getItem('secret'),
+          cloudstrong.getItem('from'),
+          cloudstrong.getItem('to'),
+          cloudstrong.getItem('appid'),
+          cloudstrong.getItem('secret'),
         ]);
-        if (!alive) return;
-        if (savedFrom === 'auto' || LANGUAGES.some(item => item.code === savedFrom)) from.value = savedFrom;
-        if (LANGUAGES.some(item => item.code === savedTo)) to.value = savedTo;
-        if (typeof savedAppidValue === 'string') {
-          savedAppid.value = savedAppidValue;
-          appid.value = savedAppidValue;
-        }
-        if (typeof savedSecretValue === 'string') {
-          savedSecret.value = savedSecretValue;
-          secret.value = savedSecretValue;
-        }
-        // 清理旧版曾持久化的译文与临时交接键；当前版本翻译内容只在内存与详情参数中传递。
-        GM_storage.removeItem('lastResult').catch(() => {});
-        GM_storage.removeItem('detailHandoff').catch(() => {});
-        // 详情按打开参数读取卡片传入的内容，刷新后不保留译文。
-        if (view.value === 'detail') applySnapshot(GM_info.detailData);
+        if (!alive || revision !== preferencesRevision) return;
+        from.value = savedFrom === 'auto' || LANGUAGES.some(item => item.code === savedFrom) ? savedFrom : 'auto';
+        to.value = LANGUAGES.some(item => item.code === savedTo) ? savedTo : 'zh';
+        const nextAppid = typeof savedAppidValue === 'string' ? savedAppidValue : '', nextSecret = typeof savedSecretValue === 'string' ? savedSecretValue : '';
+        if (appid.value === savedAppid.value) appid.value = nextAppid;
+        if (secret.value === savedSecret.value) secret.value = nextSecret;
+        savedAppid.value = nextAppid; savedSecret.value = nextSecret;
+        preferencesReady = true;
       } catch (reason) {
+        if (!alive || revision !== preferencesRevision) return;
+        preferencesReady = false;
         notice.value = '读取偏好失败：' + (reason?.message || '未知错误');
       }
+    }
+    onMounted(async () => {
+      unwatchPreferences = cloudstrong.onChange(event => {
+        if (event.key != null && !['from','to','appid','secret'].includes(event.key)) return;
+        if (preferencesWriting) preferencesReload = true;
+        else void readPreferences();
+      });
+      await readPreferences();
+      if (!alive) return;
+      // 清理旧版曾持久化的译文与临时交接键；当前版本翻译内容只在内存与详情参数中传递。
+      GM_storage.removeItem('lastResult').catch(() => {});
+      GM_storage.removeItem('detailHandoff').catch(() => {});
+      // 详情按打开参数读取卡片传入的内容，刷新后不保留译文。
+      if (view.value === 'detail') applySnapshot(GM_info.detailData);
     });
 
     // 组件销毁时停止请求并解除视图监听；关闭详情不会触发这里。
     onBeforeUnmount(() => {
       alive = false;
+      unwatchPreferences?.();
       controller?.abort();
       unwatchView();
       unwatchDetailClose?.();

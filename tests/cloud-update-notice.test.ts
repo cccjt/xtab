@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import ts from 'typescript'
 import { afterEach, expect, it, vi } from 'vitest'
+import { runtimeDesktopChanged } from '../src/component-config-view'
 
 const source = readFileSync(new URL('../src/App.vue', import.meta.url), 'utf8')
 const begin = source.indexOf('function showCloudUpdate(')
@@ -66,6 +67,7 @@ it('编辑期间暂缓的云端数据不提前提示，实际接纳后提示', a
     panel: { value: '' },
     accountTarget: { value: null },
     reloadDesktop,
+    runtimeDesktopChanged,
   })
   vm.runInContext(
     ts.transpileModule(source.slice(source.indexOf('async function refresh('), source.indexOf('/** 显式恢复默认')), {

@@ -1,10 +1,11 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { readStore, writeStore } from '../src/storage'
+import { readStore, writeStore, watchStore } from '../src/storage'
 import { handlePagePluginPort, pagePluginService } from '../src/page-plugins/service'
 
 vi.mock('../src/storage', () => ({
   readStore: vi.fn(),
   writeStore: vi.fn(),
+  watchStore: vi.fn(),
   withStoreLock: (run: () => unknown) => run(),
 }))
 vi.mock('../src/auth', () => ({
@@ -17,6 +18,7 @@ vi.mock('../src/auth', () => ({
 const state = new Map<string, unknown>()
 const tabMessages: Array<{ tabId: number; message: any }> = []
 const sessionStore = new Map<string, unknown>()
+const storageListeners = new Set<(key: string) => void>()
 const source =
   '// ==UserScript==\n// @name 页面脚本\n// @description 演示\n// @match https://a.test/*\n// ==/UserScript==\nroot.textContent="1";'
 const extensionSender = {}
@@ -26,6 +28,13 @@ beforeEach(() => {
   state.clear()
   tabMessages.length = 0
   sessionStore.clear()
+  storageListeners.clear()
+  vi.mocked(watchStore).mockImplementation((callback) => {
+    storageListeners.add(callback)
+    return () => {
+      storageListeners.delete(callback)
+    }
+  })
   vi.mocked(readStore).mockImplementation(async (key) => structuredClone(state.get(key)) as never)
   vi.mocked(writeStore).mockImplementation(async (key, value) => {
     state.set(key, structuredClone(value))
@@ -51,6 +60,39 @@ beforeEach(() => {
       },
     },
   }
+})
+
+it('网页插件收到配置与独立正文变化通知，断开后停止转发', async () => {
+  await pagePluginService(
+    { type: 'pagePlugin', action: 'install', params: { id: 'p1', name: '页面脚本', version: '1.0.0', source } },
+    extensionSender,
+  )
+  ;(globalThis as any).chrome.storage.onChanged = {}
+  const replies: unknown[] = []
+  let disconnected!: () => void
+  handlePagePluginPort({
+    name: 'xtab-page-plugin:p1',
+    sender: { tab: { id: 1 }, url: 'https://a.test/home' },
+    onMessage: { addListener() {} },
+    onDisconnect: {
+      addListener: (callback: () => void) => {
+        disconnected = callback
+      },
+    },
+    postMessage: (message: unknown) => replies.push(message),
+    disconnect() {},
+  })
+  for (const callback of storageListeners) callback('guest')
+  expect(replies).toEqual([
+    { type: 'storageChange', kind: 'config', event: { key: null, remote: true } },
+    { type: 'storageChange', kind: 'notes', event: { key: null, remote: true } },
+  ])
+  for (const callback of storageListeners) callback('unrelated-key')
+  expect(replies).toHaveLength(2)
+  disconnected()
+  for (const callback of storageListeners) callback('guest')
+  expect(replies).toHaveLength(2)
+  expect(storageListeners.size).toBe(0)
 })
 
 it('安装后状态只返回匹配页面的插件，站点停用按域名独立生效', async () => {

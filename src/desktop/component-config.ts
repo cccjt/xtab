@@ -35,5 +35,11 @@ export function searchComponentConfig(desktop: Desktop): ConfigObject {
 export function hotSearchComponentConfig(desktop: Desktop): Json[] {
   const component = componentConfigOf(desktop)
   if (Array.isArray(component.hotSearch)) return component.hotSearch
+  if (component.hotSearch && typeof component.hotSearch === 'object') {
+    const subscriptions = objectOf(component.hotSearch).subscriptions
+    return Array.isArray(subscriptions)
+      ? subscriptions.filter((id): id is string => typeof id === 'string').map((id) => ({ id, name: id }))
+      : []
+  }
   return Array.isArray(desktop.baseConfig?.hotSearch) ? desktop.baseConfig.hotSearch : []
 }

@@ -32,11 +32,62 @@ function desktop() {
   value.componentConfig = {
     clock: value.baseConfig.time,
     search: { ...value.baseConfig.search, searchEngine: value.baseConfig.searchEngine, useSearch: value.baseConfig.useSearch },
-    hotSearch: value.baseConfig.hotSearch,
+    hotSearch: { subscriptions: ['board'], active: 'board', layout: 'list', cacheTtlMs: 14400000 },
+    weather: { autoLocate: true, autoLocateChosen: false, location: {}, manualLocation: {}, recentCities: [], cacheTtlMs: 7200000 },
+    calendar: { weekBegin1: true },
+    bilibili: { playbackMode: 'popup', playbackLayout: 'douyin', cardWidth: 360 },
+    movie: {
+      version: 1,
+      sites: [{ id: 'test', name: '测试', base: 'https://example.com' }],
+      siteId: 'test',
+      preferences: { fullscreen: false, width: '90%', height: '88%', theme: 'dark' },
+    },
+    translate: { from: 'auto', to: 'zh', appid: '', secret: '' },
+    notes: { sourceMode: false },
+    instances: {},
   }
   for (const key of ['time', 'search', 'searchEngine', 'useSearch', 'hotSearch']) delete value.baseConfig[key]
   return value
 }
+
+it('默认天气配置必须归入组件配置，不能混入实时响应或历史存储', async () => {
+  const options = await files()
+  await syncDefaultDesktop(options)
+  const before = await readFile(options.target, 'utf8')
+  for (const mutate of [
+    (value: any) => delete value.componentConfig.weather,
+    (value: any) => (value.storage.weather = { autoLocate: true }),
+    (value: any) => (value.componentConfig.weather.now = { tmp: 20 }),
+    (value: any) => (value.componentConfig.weather.location.now = { tmp: 20 }),
+    (value: any) => (value.componentConfig.weather.manualLocation.daily_forecast = []),
+    (value: any) => (value.componentConfig.weather.recentCities = [{ location: {}, now: { tmp: 20 } }]),
+  ]) {
+    const value = desktop()
+    mutate(value)
+    await writeFile(options.source, JSON.stringify(value))
+    await expect(syncDefaultDesktop(options)).rejects.toThrow('天气')
+    expect(await readFile(options.target, 'utf8')).toBe(before)
+  }
+})
+
+it('默认源拒绝新闻数据、缺失偏好和用户实例，失败时保留已有副本', async () => {
+  const options = await files()
+  await syncDefaultDesktop(options)
+  const before = await readFile(options.target, 'utf8')
+  for (const mutate of [
+    (value: any) => (value.componentConfig.hotSearch.items = [{ title: '新闻数据' }]),
+    (value: any) => delete value.componentConfig.hotSearch.cacheTtlMs,
+    (value: any) => delete value.componentConfig.calendar.weekBegin1,
+    (value: any) => (value.componentConfig.notes = {}),
+    (value: any) => (value.componentConfig.instances = { user: { secret: 'private' } }),
+  ]) {
+    const value = desktop()
+    mutate(value)
+    await writeFile(options.source, JSON.stringify(value))
+    await expect(syncDefaultDesktop(options)).rejects.toThrow()
+    expect(await readFile(options.target, 'utf8')).toBe(before)
+  }
+})
 
 /** 临时文件只落在系统临时目录，每项测试后清理。 */
 async function files() {

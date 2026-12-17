@@ -11,7 +11,9 @@ function run(
   savedState: Record<string, unknown> | null = null,
   storedMode: string | null = null,
   storedWidth: number | null = null,
+  readError = false,
 ) {
+  let changed = (_event: { key: string }) => {}
   const classes = new Set<string>()
   const styles = new Set<any>()
   const menus = new Map<string, (value?: unknown) => unknown>()
@@ -136,8 +138,15 @@ function run(
     },
     GM_info: { url: `https://www.bilibili.com${pathname}` },
     GM_openURL: (url: string) => opened.push(url),
-    GM_storage: {
-      getItem: async (key: string) => storage.get(key),
+    cloudstrong: {
+      onChange: (callback: typeof changed) => {
+        changed = callback
+        return () => {}
+      },
+      getItem: async (key: string) => {
+        if (readError) throw Error('读取中断')
+        return storage.get(key)
+      },
       setItem: async (key: string, value: unknown) => {
         storage.set(key, value)
       },
@@ -157,6 +166,10 @@ function run(
   })
   vm.runInContext(readFileSync(path, 'utf8'), context)
   return {
+    change: (key: string, value: unknown) => {
+      storage.set(key, value)
+      changed({ key })
+    },
     classes,
     menuControls,
     cssVars,
@@ -213,6 +226,19 @@ it('首屏与列表布局变化时唤醒原生加载，远处占位不触发且�
   expect(page.loadingTimers.size).toBe(0)
   expect(page.dispatched).toHaveLength(2)
   expect(page.loadingObservers.every((observer) => !observer.connected)).toBe(true)
+})
+
+it('配置通知更新网页布局，读取失败不覆盖已有配置', async () => {
+  const page = run('#xtab-bilibili-grid')
+  await new Promise((resolve) => setImmediate(resolve))
+  page.change('cardWidth', 480)
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(page.cssVars.get('--xtab-card-width')).toBe('480px')
+  const failed = run('#xtab-bilibili-grid', '/', null, 'page', 500, true)
+  await failed.menus.get('列表卡片宽度')!(300)
+  expect(failed.storage.get('cardWidth')).toBe(500)
+  page.dispose()
+  failed.dispose()
 })
 
 it('组件自行提供播放设置，选择新页面后保存且重新进入继续生效', async () => {

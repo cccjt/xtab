@@ -51,15 +51,17 @@ export function withoutNotes(snapshot: Desktop): Desktop {
         !c ||
         typeof c !== 'object' ||
         Array.isArray(c) ||
-        c.builtinTemplate !== 'notes' ||
-        !(c.xtabNotesMigrated || c[LEGACY_NOTES_MIGRATED])
+        !(
+          c.pluginId === 'p-32d72fc788094a7ca827f910' ||
+          (c.builtinTemplate === 'notes' && (c.xtabNotesMigrated || c[LEGACY_NOTES_MIGRATED]))
+        )
       )
         continue
       for (const name of ['scriptData', 'scriptStorage', 'nativeStorage']) {
         const data = c[name]
         if (!data || typeof data !== 'object' || Array.isArray(data)) continue
         for (const key of Object.keys(data))
-          if (['notes', 'addedNotes', 'newtab:v2:notes'].includes(key) || key.startsWith('note:')) delete data[key]
+          if (['notes:v1', 'notes', 'addedNotes', 'newtab:v2:notes'].includes(key) || key.startsWith('note:')) delete data[key]
       }
     }
   }

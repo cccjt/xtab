@@ -12,7 +12,7 @@ export function scriptStorageKey(component: string): string {
 }
 
 /** 校验完整 JSON 后复制，禁止静默丢字段、数字变 null 或执行自定义序列化。 */
-function jsonCopy(value: unknown): Json {
+export function jsonCopy(value: unknown): Json {
   const ancestors = new Set<object>()
   const work: { value: unknown; leave?: boolean }[] = [{ value }]
   while (work.length) {
@@ -100,6 +100,23 @@ export async function scriptStorageService(message: { key: string; params?: Reco
   const component = params.component
   if (typeof component !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(component)) throw Error('组件标识无效')
   const kind = params.kind
+  // 配置与正文交给统一协调器；旧云存储接口不参与这两条调用路径。
+  if (kind === 'config' || kind === 'notes') {
+    const { dispatch } = await import('./coordinator')
+    const session = await readStore<Session | null>('session')
+    const result = await dispatch({
+      type: 'componentStorage',
+      componentStorage: {
+        component,
+        kind,
+        action: String(params.action),
+        key: params.key,
+        value: params.value,
+        expectedSession: session?.token ?? '',
+      },
+    })
+    return result.storageResult
+  }
   if (kind !== 'local' && kind !== 'cloud') throw Error('存储类型无效')
   const action = params.action
   if (typeof action !== 'string' || !actions.has(action)) throw Error('不支持此存储操作')

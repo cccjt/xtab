@@ -59,6 +59,7 @@ async function newsPlugin(
   let layoutChange = (_layout: { size: string; theme: string }) => {}
   let keydown = (_event: { key: string; preventDefault: () => void; stopImmediatePropagation: () => void }) => {}
   let stored = structuredClone(preferences)
+  let changed = (_event: { key: string }) => {}
   const polls = new Map<string, { options: PollOptions; stop: ReturnType<typeof vi.fn>; refresh: ReturnType<typeof vi.fn> }>()
   const getItem = vi.fn(async (key: string) => {
     if (key !== 'preferences') return structuredClone(cache.get(key) ?? null)
@@ -134,7 +135,14 @@ async function newsPlugin(
     }),
     GM_addStyle: vi.fn(),
     GM_fetch: fetchOverride || fetch,
-    GM_storage: { getItem, setItem },
+    cloudstrong: {
+      getItem,
+      setItem,
+      onChange: (callback: typeof changed) => {
+        changed = callback
+        return () => {}
+      },
+    },
     GM_openURL: openURL,
     GM_openDetail: vi.fn(async () => {
       viewChange('detail')
@@ -170,11 +178,27 @@ async function newsPlugin(
     disconnect,
     unmount,
     stored: () => stored,
+    change: (value: Preferences) => {
+      stored = structuredClone(value)
+      changed({ key: 'preferences' })
+    },
   }
 }
 
 afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup()
+})
+
+it('配置变化更新订阅与布局，空订阅不恢复默认榜单且不写入数据缓存', async () => {
+  const plugin = await newsPlugin()
+  plugin.change({ subscriptions: ['zhihu'], active: 'zhihu', layout: 'grid' })
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(plugin.exposed.state.active).toBe('zhihu')
+  expect(plugin.exposed.state.layout).toBe('grid')
+  plugin.change({ subscriptions: [], layout: 'list' })
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(plugin.exposed.state.subscriptions).toEqual([])
+  expect(plugin.setItem).not.toHaveBeenCalled()
 })
 
 it('没有有效 active 时从已保存订阅中选择首项', async () => {
@@ -190,6 +214,26 @@ it('读取失败不会用默认订阅覆盖已有配置', async () => {
   expect(plugin.exposed.state.ready).toBe(false)
   expect(plugin.setItem.mock.calls.filter(([key]) => key === 'preferences')).toHaveLength(0)
   expect(plugin.stored()?.subscriptions).toEqual(['zhihu'])
+})
+
+it('迟到的配置通知读取不会覆盖用户正在保存的新选择', async () => {
+  const plugin = await newsPlugin({ subscriptions: ['Jb0vmloB1G', 'zhihu'], active: 'Jb0vmloB1G', layout: 'list' })
+  let finishRead!: (value: Preferences) => void
+  plugin.getItem.mockImplementationOnce(
+    () =>
+      new Promise<Preferences>((resolve) => {
+        finishRead = resolve
+      }),
+  )
+  plugin.change({ subscriptions: ['Jb0vmloB1G'], active: 'Jb0vmloB1G', layout: 'list' })
+  plugin.exposed.state.layout = 'grid'
+  plugin.exposed.select('zhihu')
+  finishRead({ subscriptions: ['Jb0vmloB1G'], active: 'Jb0vmloB1G', layout: 'list' })
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(plugin.exposed.state.active).toBe('zhihu')
+  expect(plugin.exposed.state.layout).toBe('grid')
+  expect(plugin.exposed.state.ready).toBe(true)
+  expect(plugin.stored()).toMatchObject({ active: 'zhihu', layout: 'grid' })
 })
 
 it('保存失败提示的重试重新保存当前修改而不是加载旧配置', async () => {

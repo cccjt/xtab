@@ -18,7 +18,14 @@ const sample = {
 
 // 执行交付入口的真实代码，只暴露内部状态供断言；网络与宿主 SDK 使用可控替身。
 async function harness(
-  options: { inline?: boolean; saved?: unknown; readError?: boolean; cache?: Map<string, unknown>; realWeather?: boolean } = {},
+  options: {
+    inline?: boolean
+    saved?: unknown
+    readError?: boolean
+    cache?: Map<string, unknown>
+    realWeather?: boolean
+    detailData?: unknown
+  } = {},
 ) {
   const files = new Map<string, Uint8Array>()
   for (const name of fs.readdirSync(path.join(pluginRoot, 'assets')))
@@ -27,6 +34,7 @@ async function harness(
   const calls: string[] = []
   const disposers: Array<() => void> = []
   const tasks: any[] = []
+  let changed = (_event: { key: string }) => {}
   let fail = false
   let viewChange: (view: string) => void = () => {}
   let layoutChange: (layout: { size: string; theme: string }) => void = () => {}
@@ -68,7 +76,7 @@ async function harness(
       watch() {},
       createApp: (component: any) => ({ mount: () => mount(component.setup()()), unmount }),
     },
-    GM_info: { view: 'card', size: '2x4', theme: 'light' },
+    GM_info: { view: options.detailData ? 'detail' : 'card', detailData: options.detailData, size: '2x4', theme: 'light' },
     GM_onLayoutChange: (callback: typeof layoutChange) => {
       layoutChange = callback
       return () => {}
@@ -88,7 +96,11 @@ async function harness(
       const bytes = fs.readFileSync(path.join(pluginRoot, filename))
       return mode === 'text' ? bytes.toString('utf8') : 'data:image/svg+xml;base64,' + bytes.toString('base64')
     }),
-    GM_storage: {
+    cloudstrong: {
+      onChange: vi.fn((callback: typeof changed) => {
+        changed = callback
+        return () => {}
+      }),
       getItem: options.readError
         ? vi.fn().mockRejectedValue(Error('模拟读取失败'))
         : vi.fn(async (key: string) => cache.get(key) ?? (key === 'preferences' ? (options.saved ?? defaultPreferences) : null)),
@@ -165,10 +177,78 @@ async function harness(
     switchView: (view: string) => viewChange(view),
     resize: (size: string) => layoutChange({ size, theme: 'light' }),
     dispose: () => disposers.forEach((dispose) => dispose()),
+    change: (value: unknown) => {
+      cache.set('preferences', structuredClone(value))
+      changed({ key: 'preferences' })
+    },
   }
 }
 
 describe('天气 ZIP 插件', () => {
+  it('详情缓存快照不能恢复旧城市配置或用户已删除的最近城市', async () => {
+    const location = { name: '上海', coords: '121.47,31.23' }
+    const old = { name: '成都', coords: '104.06667,30.66667' }
+    const test = await harness({
+      saved: { location, manualLocation: location, autoLocate: false, autoLocateChosen: true, recentCities: [] },
+      detailData: {
+        location: old,
+        manualLocation: old,
+        autoLocate: false,
+        autoLocateChosen: true,
+        now: { tmp: 99 },
+        recentCities: [{ location: old }],
+      },
+    })
+    expect(test.api.state.value.location.name).toBe('上海')
+    expect(test.api.state.value.recentCities).toEqual([])
+    expect(test.calls.every((url) => !url.includes('longitude=104.06667'))).toBe(true)
+    test.dispose()
+  })
+  it('配置通知切换城市并保留最近城市列表，缺少天气摘要仍能打开选城', async () => {
+    const test = await harness()
+    const shanghai = test.api.cityShape({ name: '上海', longitude: 121.47, latitude: 31.23 })
+    const beijing = test.api.cityShape({ name: '北京', longitude: 116.4, latitude: 39.9 })
+    test.change({
+      location: shanghai,
+      manualLocation: shanghai,
+      autoLocate: false,
+      autoLocateChosen: true,
+      recentCities: [{ location: beijing }, { location: shanghai }],
+    })
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(test.api.state.value.location.name).toBe('上海')
+    expect(test.api.state.value.now.tmp).toBe(0)
+    const render = test.api.WeatherDetail.setup()
+    const flatten = (node: any): any[] =>
+      !node || typeof node !== 'object'
+        ? []
+        : [node, ...(Array.isArray(node.children) ? node.children.flatMap(flatten) : flatten(node.children))]
+    flatten(render())
+      .find((node) => node.props?.['aria-label'] === '切换城市')
+      .props.onClick()
+    expect(() => render()).not.toThrow()
+    expect(JSON.stringify(render())).toContain('北京')
+    test.dispose()
+  })
+  it('保存城市配置剥离实况与预报，当前缓存天气仍可展示', async () => {
+    const test = await harness()
+    const city = (await test.api.getCityLookup({ location: '上海' })).data[0]
+    city.now = { tmp: 99 }
+    await test.api.refreshWeather(test.api.state, { manual: city })
+    await new Promise((resolve) => setImmediate(resolve))
+    const saved = test.save.mock.calls.at(-1)?.[1]
+    expect(saved.location.coords).toBe('121.47,31.23')
+    expect(saved.location).not.toHaveProperty('now')
+    expect(saved).not.toHaveProperty('now')
+    expect(saved).not.toHaveProperty('daily_forecast')
+    expect(saved.recentCities.length).toBeGreaterThan(0)
+    expect(saved.recentCities.every((row: any) => Object.keys(row).join(',') === 'location')).toBe(true)
+    expect(test.api.state.value.now.tmp).toBe(0)
+    expect(test.api.state.value.recentCities[0].now.tmp).toBe(0)
+    expect(test.api.WeatherDetail.setup()()).toBeDefined()
+    test.dispose()
+  })
+
   it('同一缓存的卡片与详情实况温度保持相同精度，零度和缺测不被误改', async () => {
     const test = await harness()
     const nodes = (node: any): any[] =>
@@ -270,7 +350,7 @@ describe('天气 ZIP 插件', () => {
     expect(test.save).not.toHaveBeenCalled()
     const location = test.api.cityShape({ name: '上海', longitude: 121.47, latitude: 31.23 })
     const history = [{ location, now: { tmp: 18, cond_txt: '晴' }, daily_forecast: [] }]
-    test.scope.GM_storage.getItem.mockResolvedValue({
+    test.scope.cloudstrong.getItem.mockResolvedValue({
       location,
       manualLocation: location,
       autoLocate: false,
@@ -299,7 +379,7 @@ describe('天气 ZIP 插件', () => {
       expect(addedStyle).toContain('#root{overflow:hidden;color:#fff}')
       expect(addedStyle).toContain('wx-hero-temp{font-size:60px}')
       expect(addedStyle).not.toContain('.wx-source')
-      expect(source).toContain('@version 1.3.7')
+      expect(source).toContain('@version 1.3.8')
       expect(source).toContain('height:600')
       expect(source).toContain("class:'wx-fullscreen'")
       expect(source).toContain("height:'64px'")

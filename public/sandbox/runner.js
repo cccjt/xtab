@@ -10,7 +10,7 @@
  // 宿主稳定视口下始终按卡片锚点布局，浮层开关不改变根节点；旧宿主仍兼容 floating 协议。
  let viewportStyle;
  function applyLayout(){const node=document.getElementById('root');if(!node?.style)return;const stable=layout.stableViewport&&view==='card',bounds=(stable||layout.floating)&&view==='card'?layout.cardBounds:null;if(!viewportStyle){viewportStyle=document.createElement('style');document.head.append(viewportStyle);}viewportStyle.textContent=stable?'html,body{overflow:hidden!important}':'';Object.assign(node.style,bounds?{position:'absolute',left:bounds.x+'px',top:bounds.y+'px',width:bounds.width+'px',height:bounds.height+'px',borderRadius:(layout.cardRadius||0)+'px'}:{position:'',left:'',top:'',width:'100%',height:'100%',borderRadius:''});}
- const requests=new Map(),disposers=new Set(),viewListeners=new Set(),routeListeners=new Set(),storageListeners={local:new Set(),cloud:new Set()},polls=new Map(),loads=new Map(),libraries=new Map();
+ const requests=new Map(),disposers=new Set(),viewListeners=new Set(),routeListeners=new Set(),storageListeners={local:new Set(),cloud:new Set(),config:new Set(),notes:new Set()},polls=new Map(),loads=new Map(),libraries=new Map();
  const detailCloseListeners=new Set(),detailClosedListeners=new Set();let detailCloseTask=null;
  const mediaPlayers=new Map(),MEDIA_EVENTS=new Set(['loadedmetadata','play','playing','pause','ended','waiting','canplay','volumechange','error']);
  // 关闭前仍可调用存储 RPC；保存失败只拒绝关闭，不把整个脚本标记为运行失败。
@@ -300,7 +300,7 @@
   const reportCleanup=error=>send('error',String(error?.message||error));
   for(const callback of disposers)try{Promise.resolve(callback()).catch(reportCleanup);}catch(error){reportCleanup(error);}disposers.clear();
   for(const task of requests.values()){task.cleanup();task.reject(abort());}requests.clear();
-  detailCloseListeners.clear();detailClosedListeners.clear();viewListeners.clear();layoutListeners.clear();routeListeners.clear();storageListeners.local.clear();storageListeners.cloud.clear();menuHandlers.clear();menuEntries.clear();mediaPlayers.clear();send('disposed');
+  detailCloseListeners.clear();detailClosedListeners.clear();viewListeners.clear();layoutListeners.clear();routeListeners.clear();for(const listeners of Object.values(storageListeners))listeners.clear();menuHandlers.clear();menuEntries.clear();mediaPlayers.clear();send('disposed');
  }
  window.addEventListener('error',event=>report(event.error||event.message));
  window.addEventListener('unhandledrejection',event=>report(event.reason));
@@ -417,7 +417,7 @@
     removeAttribute(name){const key=cardAttributeName(name);cardState.attributes.delete(key);cardSend('attribute-remove',{name:key});},
     getAttribute(name){return cardState.attributes.get(cardAttributeName(name))??null;},
    });
-   const api={root:document.getElementById('root'),GM_info:info,GM_addStyle(css){const node=document.createElement('style');node.textContent=String(css);document.head.append(node);return node;},GM_storage:storage('local'),GM_cloudStorage:storage('cloud'),GM_fetch:gmFetch,GM_loadLibrary:loadLibrary,GM_poll:poll,GM_createMedia:createMedia,GM_renderPage:gmRenderPage,
+   const api={root:document.getElementById('root'),GM_info:info,GM_addStyle(css){const node=document.createElement('style');node.textContent=String(css);document.head.append(node);return node;},GM_storage:storage('local'),GM_cloudStorage:storage('cloud'),cloudstrong:storage('config'),GM_notes:storage('notes'),GM_fetch:gmFetch,GM_loadLibrary:loadLibrary,GM_poll:poll,GM_createMedia:createMedia,GM_renderPage:gmRenderPage,
     // 插件包资源统一按相对路径读取，返回 data 地址、文本或 base64；离线时由宿主本机缓存响应。
     GM_readFile(path,options={}){const mode=['text','base64','dataurl'].includes(options?.mode)?options.mode:'dataurl';return request('file',{path:String(path),mode});},
     // 最多声明 32 个有限矩形，宿主负责裁切命中范围；预览不提升桌面浮层。

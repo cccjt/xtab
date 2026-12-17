@@ -2,6 +2,7 @@ import { createDesktop, validateDesktop, portableDesktop, type Desktop } from '.
 import {
   readInitConfig,
   fetchInitConfig,
+  ConfigValidationError,
   persistInitConfig,
   normalizeInitConfig,
   readRuntimeConfig,
@@ -25,7 +26,9 @@ import { browserSessionEnabled, connectBrowserSession, endBrowserSession } from 
 import { decideSync, type LocalDocument, type Remote } from './sync'
 import { syncNotes, withoutNotes, noteRows, markChanges, stable, desktopChanged, layoutFingerprint } from './notes-sync'
 import { migrateOfficialWidgets } from './desktop/official-widgets'
+import { operateComponentStorage, type ComponentStorageRequest } from './component-config-storage'
 export interface ViewState {
+  storageResult?: unknown
   key: string
   document: LocalDocument
   profile: Profile | null
@@ -47,6 +50,8 @@ export type Message = {
     | 'applyInit'
     | 'applyCatalog'
     | 'dismissAuthNotice'
+    | 'componentStorage'
+  componentStorage?: ComponentStorageRequest
   noticeId?: string
   key?: string
   version?: number
@@ -271,7 +276,7 @@ function remoteValid(value: Remote, local?: LocalDocument): Remote {
   if (value.snapshot) value.snapshot = validateDesktop(value.snapshot)
   return value
 }
-/** 统一 config 每次打开后台刷新；插件失败只做三次有界重试，不轮询或阻塞本地操作。 */
+/** 统一 config 每次打开后台刷新；仅下载的暂时失败允许三次重试，协议及落盘错误不重取。 */
 async function startInit(ctx: ViewState & { session?: Session }, force = false, refresh = false): Promise<void> {
   const defaults = !!ctx.document.seed
   // 其他页面可能刚完成初始化，先恢复持久缓存再决定是否联网。
@@ -296,13 +301,19 @@ async function startInit(ctx: ViewState & { session?: Session }, force = false, 
           })
           if (!current) return
         }
+        let config: InitConfig
         try {
-          const config = await fetchInitConfig(token)
-          await dispatch({ type: 'applyInit', config, configAuthToken: token, configRequestOwner: owner })
-          return
+          config = await fetchInitConfig(token)
         } catch (error) {
-          if (!extension || attempt === 3) throw error
+          const permanent =
+            error instanceof ConfigValidationError ||
+            (error instanceof ApiError && ![408, 429].includes(error.status) && !(error.status >= 500 && error.status <= 599))
+          if (!extension || attempt === 3 || permanent) throw error
+          continue
         }
+        // 请求已成功，校验/存储阶段失败不能触发另一轮下载。
+        await dispatch({ type: 'applyInit', config, configAuthToken: token, configRequestOwner: owner })
+        return
       }
     } catch (error) {
       // 插件配置刷新属于后台维护；失败不弹提示、不退出登录、不清空已有缓存。
@@ -526,6 +537,30 @@ async function handle(m: Message): Promise<ViewState> {
     return synchronize(ctx, undefined, true)
   }
   const ctx = await context()
+  // 组件只提交自身配置操作；锁内重读并合并，不把整份旧页面快照写回来。
+  if (m.type === 'componentStorage') {
+    if (!m.componentStorage) throw Error('组件存储请求无效')
+    if (m.componentStorage.expectedSession !== undefined && m.componentStorage.expectedSession !== (ctx.session?.token ?? ''))
+      throw Error('账号已切换，请重新读取组件配置')
+    const candidate = structuredClone(ctx.document)
+    const operation = await operateComponentStorage(candidate, m.componentStorage)
+    if (operation.changed) {
+      const next = validateDesktop(candidate.snapshot)
+      await markChanges(ctx.document, next)
+      ctx.document.snapshot = next
+      ctx.document.componentNotesMigrated = candidate.componentNotesMigrated
+      ctx.document.version++
+      if (ctx.document.dirty || ctx.document.notesSync?.dirty) delete ctx.document.seed
+      ctx.document.localSavedAt = new Date().toISOString()
+      await persist(ctx)
+      if (ctx.session) schedule(ctx.key)
+    }
+    // 跨账号只允许消费一次无归属的旧插件记录，旧副本保留但不得重新导入其他账号。
+    const migrationKey =
+      (m.componentStorage.kind === 'notes' ? 'component-notes-migrated:' : 'component-config-migrated:') + m.componentStorage.component
+    if (!(await readStore(migrationKey))) await writeStore(migrationKey, true)
+    return { ...view(ctx), storageResult: operation.result }
+  }
   // 账号面板或定时器可能来自旧会话，不能将其命令套用到新账号。
   if (['sync', 'resolve', 'logout', 'recover'].includes(m.type) && m.key !== undefined && m.key !== ctx.key)
     throw Error('账号已切换，请重新打开账号面板')
@@ -544,8 +579,9 @@ async function handle(m: Message): Promise<ViewState> {
       if (m.startup || openedKey !== ctx.key) {
         openedKey = ctx.key
         if (ctx.session) schedule(ctx.key, false)
+        // 普通读取不能在失败且无缓存时反复开启新一轮请求；新页面与显式重试仍可刷新。
+        await startInit(ctx, false, !!m.startup)
       }
-      await startInit(ctx, false, !!m.startup)
     }
     return initConfig && ctx.document.seed ? await applyInit(ctx, initConfig) : view(ctx)
   }

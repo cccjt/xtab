@@ -15,6 +15,7 @@ import { exportScriptBackup, restoreScriptBackup } from './script-backup'
 import { createScriptWriteBarrier } from './script-write-barrier'
 import { desktopChanged, stable } from './notes-sync'
 import { watchStore } from './storage'
+import { preserveComponentState, runtimeDesktopChanged } from './component-config-view'
 import { startPluginCacheCleanup } from './plugin-cache-cleanup'
 import { clearDesktopCache } from './desktop/settings-reset'
 import { scriptNetwork, disposeScriptNetwork } from './script-network'
@@ -39,7 +40,6 @@ import { useAiBridgeStore } from './ai-ui'
 import { writeExitCheckpoint, clearExitCheckpoint, clearExitCheckpoints, readExitCheckpoints } from './exit-checkpoint'
 import { setPluginResourceProvider } from '../native/plugin-package-store.js'
 import { readScriptResourceFiles } from './script-resource-store'
-import { seedScriptCloudStorage } from './script-storage'
 // 账号与历史仅在对应面板打开后加载，不参与每次刷新时的桌面启动。
 const AccountPanel = defineAsyncComponent(() => import('./components/AccountPanel.vue'))
 const HistoryPanel = defineAsyncComponent(() => import('./components/HistoryPanel.vue'))
@@ -161,7 +161,6 @@ function syncComponentsOnOpen(): Promise<void> | undefined {
           if (!runtime) throw Error('本地组件缓存尚未就绪')
           return { source: runtime.source }
         },
-        seedCloud: (component, key, value) => seedScriptCloudStorage(component, key, value),
       })
       const result = await syncComponentsFromInit(next, entries, {
         cached: readCachedPluginRuntime,
@@ -402,7 +401,7 @@ function commitDesktop(snapshot: unknown) {
   // 替换期间旧桌面的异步轮换/导入结果不能与新快照竞争。
   if (busy.value) return
   try {
-    draft = validateDesktop(snapshot)
+    draft = preserveComponentState(validateDesktop(snapshot), state.value!.document.snapshot)
     ownDraft.value = draft
     pending = draft
     void flush()
@@ -433,10 +432,11 @@ function close() {
 }
 /** 导出桌面及脚本独立本地数据；不读取账号令牌或云端业务数据。 */
 async function exportBackup() {
-  const snapshot = draft || state.value?.document.snapshot
-  if (!snapshot) return
+  const current = state.value?.document.snapshot
+  if (!current) return
   try {
-    const backup = await exportScriptBackup(snapshot)
+    const snapshot = draft ? preserveComponentState(draft, current) : current
+    const backup = await exportScriptBackup(snapshot, state.value?.document.componentNotesMigrated)
     const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }))
     const a = document.createElement('a')
     a.href = url
@@ -516,7 +516,7 @@ async function refresh() {
       return
     const previousKey = state.value.key,
       // 本机落盘后的键顺序变化不应触发重载，避免首次启动反复闪烁。
-      changed = next.key !== previousKey || stable(next.document.snapshot) !== stable(JSON.parse(lastSnapshot))
+      changed = next.key !== previousKey || runtimeDesktopChanged(JSON.parse(lastSnapshot), next.document.snapshot)
     if (changed && (editing || panel.value || accountTarget.value)) return
     // 账号变化后旧分区不会再被读取，清掉其未确认记录，避免下次启动误恢复已清空的数据。
     if (next.key !== previousKey) {
@@ -550,6 +550,10 @@ async function refresh() {
     showCloudUpdate(next)
     state.value = next
     if (changed) reloadDesktop()
+    else {
+      lastSnapshot = JSON.stringify(next.document.snapshot)
+      window.dispatchEvent(new Event('xtab:component-state-changed'))
+    }
   } catch {
     /* 离线保留已加载桌面。 */
   } finally {

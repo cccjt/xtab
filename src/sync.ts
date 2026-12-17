@@ -31,6 +31,8 @@ export interface LocalDocument {
   /** 上次确认无本地编辑的配置摘要，不包含天气等运行数据，也不上传云端。 */
   syncedLayoutFingerprint?: string
   notesSync?: NotesSync
+  /** 旧插件正文只迁移一次，标记不进入配置云快照。 */
+  componentNotesMigrated?: string[]
 }
 /** 云端回退或双方同时变化均需要人工解决，不能以时间戳覆盖。 */
 export function decideSync(

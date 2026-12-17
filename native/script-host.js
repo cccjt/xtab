@@ -24,6 +24,8 @@ const scheduler=createScriptScheduler({
 });
 // 存储变化集中检查，页面恢复可见或联网后立刻校准本地快照；云端存储不再轮询。
 function wake(){scheduler.wake();for(const host of hosts)void host.check({shared:true});}
+// 唯一文档变化立即通知存储监听，不重启沙箱或触发配置网络轮询。
+if(typeof window!=='undefined')window.addEventListener('xtab:component-state-changed',()=>{snapshotCache.clear();for(const host of hosts)void host.check();});
 function scheduleWatch(){clearTimeout(watchTimer);if(hosts.size)watchTimer=setTimeout(()=>{if(typeof document==='undefined'||!document.hidden)wake();scheduleWatch();},60000);}
 if(typeof window!=='undefined'){window.addEventListener('online',wake);window.addEventListener('focus',wake);document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake();});}
 const errorInfo=error=>({error:String(error?.message||error),errorName:error?.name||'Error'});
@@ -32,6 +34,9 @@ const named=(name,text)=>Object.assign(Error(text),{name});
 /** 每次沙箱运行独立持有 RPC 生命周期，共享宿主调度器而不共享脚本函数。 */
 export function createScriptHost({component,storageComponent=component,cacheComponent=component,runId,preview=false,initialStorage={},send,onDetail,onError,call=service,onPage,onRoute,user,readFile,onMedia}){
  let alive=true,sequence=0,local=widgetStorage(initialStorage),checking=false,checkAgain=false,writing=0,writeQueue=Promise.resolve();
+ // 预览配置、正文与历史本地存储各自持有临时副本，不能写入真实文档。
+ const previewValues={config:{},notes:{}};
+ const previewData=kind=>kind==='config'||kind==='notes'?previewValues[kind]:local;
  let paused=false;const pausedTasks=new Map();
  const tasks=new Map(),loads=new Map(),network=new Set(),renders=new Map(),subscriptions=new Set(),snapshots=new Map(),subscriptionVersions=new Map(),reconnects=new Set(),pendingWrites=new Set();
  // 卡片与详情顺序接管同一缓存；运行身份仍隔离网络与回执，预览不复用桌面数据。
@@ -40,7 +45,7 @@ export function createScriptHost({component,storageComponent=component,cacheComp
  // 错误展示不改变已完成的存储或调度结果。
  const report=error=>{if(!alive)return;try{Promise.resolve(onError?.(error)).catch(()=>{});}catch{}};
  const ready=preview?Promise.resolve():call('scriptStorage',{component:storageComponent,kind:'local',action:'seed',value:local});ready.catch(report);
- const snapshot=async kind=>preview?{target:'local',values:jsonValue(local)}:call('scriptStorage',{component:storageComponent,kind,action:'poll'});
+ const snapshot=async kind=>preview?{target:kind==='config'||kind==='notes'?kind:'local',values:jsonValue(previewData(kind))}:call('scriptStorage',{component:storageComponent,kind,action:'poll'});
  const changed=(kind,event)=>{if(alive&&!paused&&subscriptions.has(kind))send({type:'xtab-script:storageChange',kind,event});};
  // 本地存储快照按组件隔离检查；云端存储不轮询，只在打开时读取。
  async function check({shared=false}={}){
@@ -58,17 +63,22 @@ export function createScriptHost({component,storageComponent=component,cacheComp
  function storage(params){
   if(['subscribe','unsubscribe'].includes(params.action))return storageOperation(params);
   if(!alive)throw named('AbortError','组件已停止');const {kind,action,key}=params;
-  if(!['local','cloud'].includes(kind))throw Error('存储类型无效');
+  if(!['local','cloud','config','notes'].includes(kind))throw Error('存储类型无效');
   if(!['get','set','remove','keys'].includes(action))throw Error('存储操作无效');
   if(action!=='keys'&&typeof key!=='string')throw Error('存储键必须是字符串');
   const value=action==='set'?jsonValue(params.value):undefined,mutating=['set','remove'].includes(action);
   let submitted;
   if(preview){
-   if(action==='get')return Promise.resolve(Object.hasOwn(local,key)?jsonValue(local[key]):null);
-   if(action==='keys')return Promise.resolve(Object.keys(local));
-   const next=Object.fromEntries(Object.entries(local));if(action==='set')Object.defineProperty(next,key,{value,enumerable:true,writable:true,configurable:true});else delete next[key];local=next;
-   submitted=Promise.resolve({target:'local'});
-  }else submitted=Promise.resolve(call('scriptStorage',{component:storageComponent,kind,action,key,value,...(mutating?{withTarget:true}:{})}));
+   const data=previewData(kind);
+   if(action==='get')return Promise.resolve(Object.hasOwn(data,key)?jsonValue(data[key]):null);
+   if(action==='keys')return Promise.resolve(Object.keys(data));
+   const next=Object.fromEntries(Object.entries(data));if(action==='set')Object.defineProperty(next,key,{value,enumerable:true,writable:true,configurable:true});else delete next[key];
+   if(kind==='config'||kind==='notes')previewValues[kind]=next;else local=next;
+   submitted=Promise.resolve({target:kind==='config'||kind==='notes'?kind:'local'});
+  }else{
+   const submit=()=>call('scriptStorage',{component:storageComponent,kind,action,key,value,...(mutating?{withTarget:true}:{})});
+   submitted=Promise.resolve(submit());
+  }
   if(!mutating)return submitted;
   // 后一回执可能先到达；记录实际成功目标，避免前次快照把后次自身写入误报为远端。
   const ownWrite={key,target:null,success:false};pendingWrites.add(ownWrite);
@@ -78,7 +88,7 @@ export function createScriptHost({component,storageComponent=component,cacheComp
  async function storageOperation(params,submitted){
   // seed 已在创建宿主时先提交；业务目标无需等初始化或旧通知完成后再选择。
   if(!submitted){await ready;if(!alive)throw named('AbortError','组件已停止');}const {kind,action,key}=params;
-  if(!['local','cloud'].includes(kind))throw Error('存储类型无效');
+  if(!['local','cloud','config','notes'].includes(kind))throw Error('存储类型无效');
   // 先记订阅意图；首次读取失败也能由统一检查重试，取消注册仍以版本隔离迟到结果。
   if(action==='subscribe'){const version=(subscriptionVersions.get(kind)||0)+1;subscriptionVersions.set(kind,version);subscriptions.add(kind);
    try{const value=await snapshot(kind);if(!alive||subscriptionVersions.get(kind)!==version)return;snapshots.set(kind,value);return;}
@@ -91,7 +101,7 @@ export function createScriptHost({component,storageComponent=component,cacheComp
   if(kind==='cloud'){if(subscriptions.has('cloud'))changed('cloud',{key,remote:false});return;}
   clearSnapshot(storageComponent,kind);
   // 本地存储继续保留快照比对与通知，不产生网络请求；云端订阅不因本地写入去请求云端快照。
-  for(const watched of subscriptions){if(watched!=='local')continue;const previous=snapshots.get(watched),version=(subscriptionVersions.get(watched)||0)+1;subscriptionVersions.set(watched,version);
+  for(const watched of subscriptions){if(watched!==kind)continue;const previous=snapshots.get(watched),version=(subscriptionVersions.get(watched)||0)+1;subscriptionVersions.set(watched,version);
    try{const next=await snapshot(watched);if(!alive)break;if(!subscriptions.has(watched)||subscriptionVersions.get(watched)!==version)continue;snapshots.set(watched,next);
     if(previous&&previous.target!==next.target){reconnects.delete(watched);changed(watched,{key:null,remote:true});continue;}
     if(next.target===writtenTarget)changed(watched,{key,remote:false});
@@ -105,7 +115,7 @@ export function createScriptHost({component,storageComponent=component,cacheComp
      if(!ownPending)changed(watched,{key:changedKey,remote:true});
     }
    }catch(error){report(error);
-    if(alive&&(watched==='local'||preview)&&subscriptions.has(watched)&&subscriptionVersions.get(watched)===version&&previous?.target===writtenTarget){
+    if(alive&&(watched!=='cloud'||preview)&&subscriptions.has(watched)&&subscriptionVersions.get(watched)===version&&previous?.target===writtenTarget){
      const values=Object.fromEntries(Object.entries(previous.values));if(action==='set')Object.defineProperty(values,key,{value,enumerable:true,writable:true,configurable:true});else delete values[key];
      snapshots.set(watched,{target:writtenTarget,values});changed(watched,{key,remote:false});
     }

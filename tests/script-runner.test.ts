@@ -5,32 +5,53 @@ const flush = () => new Promise((resolve) => setImmediate(resolve))
 
 it('详情关闭前等待异步保存，失败回执不销毁沙箱且可重试', async () => {
   const r = runner()
-  await r.start(`root.attempt=0;GM_onBeforeDetailClose(async()=>{root.attempt++;await GM_cloudStorage.setItem('settings',{attempt:root.attempt});});`, undefined, 'detail')
-  expect(r.messages.some(m => m.type === 'xtab-script:detailCloseGuard' && m.value.enabled)).toBe(true)
+  await r.start(
+    `root.attempt=0;GM_onBeforeDetailClose(async()=>{root.attempt++;await GM_cloudStorage.setItem('settings',{attempt:root.attempt});});`,
+    undefined,
+    'detail',
+  )
+  expect(r.messages.some((m) => m.type === 'xtab-script:detailCloseGuard' && m.value.enabled)).toBe(true)
   const first = r.send({ type: 'xtab-script:beforeDetailClose', token: 'first' })
   await flush()
-  const save = r.messages.filter(m => m.type === 'xtab-script:service').at(-1)
+  const save = r.messages.filter((m) => m.type === 'xtab-script:service').at(-1)
   expect(save.value.service).toBe('storage')
-  expect(r.messages.some(m => m.type === 'xtab-script:detailCloseResult')).toBe(false)
+  expect(r.messages.some((m) => m.type === 'xtab-script:detailCloseResult')).toBe(false)
   await r.send({ type: 'xtab-script:serviceResult', id: save.value.id, error: '云端不可用' })
   await first
-  expect(r.messages.filter(m => m.type === 'xtab-script:detailCloseResult').at(-1).value).toEqual({ token: 'first', error: '云端不可用' })
+  expect(r.messages.filter((m) => m.type === 'xtab-script:detailCloseResult').at(-1).value).toEqual({ token: 'first', error: '云端不可用' })
   const retry = r.send({ type: 'xtab-script:beforeDetailClose', token: 'retry' })
   await flush()
-  await r.send({ type: 'xtab-script:serviceResult', id: r.messages.filter(m => m.type === 'xtab-script:service').at(-1).value.id, value: null })
+  await r.send({
+    type: 'xtab-script:serviceResult',
+    id: r.messages.filter((m) => m.type === 'xtab-script:service').at(-1).value.id,
+    value: null,
+  })
   await retry
-  expect(r.messages.filter(m => m.type === 'xtab-script:detailCloseResult').at(-1).value).toEqual({ token: 'retry' })
+  expect(r.messages.filter((m) => m.type === 'xtab-script:detailCloseResult').at(-1).value).toEqual({ token: 'retry' })
   expect(r.root.attempt).toBe(2)
 })
 
 it('关闭前监听可取消，非详情视图不能注册', async () => {
   const r = runner()
   await r.start(`const off=GM_onBeforeDetailClose(()=>{});off();`, undefined, 'detail')
-  expect(r.messages.filter(m => m.type === 'xtab-script:detailCloseGuard').map(m => m.value.enabled)).toEqual([true, false])
+  expect(r.messages.filter((m) => m.type === 'xtab-script:detailCloseGuard').map((m) => m.value.enabled)).toEqual([true, false])
   const card = runner()
   await card.start(`try{GM_onBeforeDetailClose(()=>{});}catch(e){root.error=e.message;}`)
   expect(card.root.error).toMatch(/详情/)
 })
+it('公开 cloudstrong 与独立正文 API，并支持配置变更监听', async () => {
+  const runtime = runner()
+  await runtime.start(
+    `root.supported=typeof cloudstrong.getItem==='function'&&typeof GM_notes.getItem==='function';cloudstrong.onChange(event=>{root.changed=event;});void cloudstrong.getItem('preferences');void GM_notes.getItem('notes:v1');`,
+  )
+  expect(runtime.root.supported).toBe(true)
+  const requests = runtime.messages.filter((message) => message.type === 'xtab-script:service').map((message) => message.value)
+  expect(requests.some((message) => message.service === 'storage' && message.params?.kind === 'config')).toBe(true)
+  expect(requests.some((message) => message.service === 'storage' && message.params?.kind === 'notes')).toBe(true)
+  await runtime.send({ type: 'xtab-script:storageChange', kind: 'config', event: { key: 'preferences', remote: true } })
+  expect(runtime.root.changed).toEqual({ key: 'preferences', remote: true })
+})
+
 function runner(debug = false, extraContext: Record<string, unknown> = {}) {
   const messages: any[] = [],
     handlers: Record<string, Function> = {},
@@ -127,93 +148,178 @@ it('快照接管等待内容绘制双帧，ready 不算绘制；销毁取消后�
   const frames: Function[] = []
   const disconnect = vi.fn()
   const r = runner(false, {
-    MutationObserver: class { constructor(fn: Function) { mutation = fn } observe() {} disconnect = disconnect },
-    requestAnimationFrame: (fn: Function) => { frames.push(fn); return frames.length },
+    MutationObserver: class {
+      constructor(fn: Function) {
+        mutation = fn
+      }
+      observe() {}
+      disconnect = disconnect
+    },
+    requestAnimationFrame: (fn: Function) => {
+      frames.push(fn)
+      return frames.length
+    },
     cancelAnimationFrame() {},
-    getComputedStyle: (node: any) => ({ getPropertyValue: () => '', display: node.hidden ? 'none' : 'block', visibility: 'visible', opacity: '1' }),
+    getComputedStyle: (node: any) => ({
+      getPropertyValue: () => '',
+      display: node.hidden ? 'none' : 'block',
+      visibility: 'visible',
+      opacity: '1',
+    }),
   })
   r.root.childNodes = []
   r.root.querySelectorAll = () => []
   r.root.getBoundingClientRect = () => ({ width: 300, height: 140 })
   await r.start('', undefined, 'card', { snapshot: true })
   await vi.advanceTimersByTimeAsync(200)
-  expect(r.messages.some(m => m.type === 'xtab-script:ready')).toBe(true)
-  expect(r.messages.some(m => m.type === 'xtab-script:painted')).toBe(false)
+  expect(r.messages.some((m) => m.type === 'xtab-script:ready')).toBe(true)
+  expect(r.messages.some((m) => m.type === 'xtab-script:painted')).toBe(false)
   // 空壳和隐藏内容不能撤掉快照，第二帧前内容消失也不能误报。
   r.root.childNodes = [{ nodeType: 1, localName: 'div', hidden: true, childNodes: [{ nodeType: 3, textContent: '隐藏内容' }] }]
   mutation()
   await vi.advanceTimersByTimeAsync(100)
-  frames.shift()?.(); frames.shift()?.()
-  expect(r.messages.some(m => m.type === 'xtab-script:painted')).toBe(false)
+  frames.shift()?.()
+  frames.shift()?.()
+  expect(r.messages.some((m) => m.type === 'xtab-script:painted')).toBe(false)
   r.root.childNodes = [{ nodeType: 1, localName: 'div', childNodes: [] }]
   mutation()
   await vi.advanceTimersByTimeAsync(100)
-  frames.shift()?.(); frames.shift()?.()
-  expect(r.messages.some(m => m.type === 'xtab-script:painted')).toBe(false)
+  frames.shift()?.()
+  frames.shift()?.()
+  expect(r.messages.some((m) => m.type === 'xtab-script:painted')).toBe(false)
   r.root.childNodes = [{ nodeType: 3, textContent: '内容' }]
   mutation()
   await vi.advanceTimersByTimeAsync(100)
   frames.shift()?.()
-  expect(r.messages.some(m => m.type === 'xtab-script:painted')).toBe(false)
+  expect(r.messages.some((m) => m.type === 'xtab-script:painted')).toBe(false)
   r.root.childNodes = []
   frames.shift()?.()
-  expect(r.messages.some(m => m.type === 'xtab-script:painted')).toBe(false)
+  expect(r.messages.some((m) => m.type === 'xtab-script:painted')).toBe(false)
   r.root.childNodes = [{ nodeType: 3, textContent: '内容' }]
   mutation()
   await vi.advanceTimersByTimeAsync(200)
-  frames.shift()?.(); frames.shift()?.()
-  expect(r.messages.filter(m => m.type === 'xtab-script:painted')).toHaveLength(1)
+  frames.shift()?.()
+  frames.shift()?.()
+  expect(r.messages.filter((m) => m.type === 'xtab-script:painted')).toHaveLength(1)
   await r.send({ type: 'xtab-script:dispose' })
   mutation()
   await vi.advanceTimersByTimeAsync(60_000)
   expect(disconnect).toHaveBeenCalled()
-  expect(r.messages.some(m => m.type === 'xtab-script:snapshot')).toBe(false)
+  expect(r.messages.some((m) => m.type === 'xtab-script:snapshot')).toBe(false)
   vi.useRealTimers()
 })
 
 it('加载占位不接管不落盘，异步内容完成后及时采集且保留已加载图片', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout','clearTimeout','Date'] })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   let mutation: Function = () => {}
-  const frames: Function[] = [], draw = vi.fn()
+  const frames: Function[] = [],
+    draw = vi.fn()
   // 单边边框的 CSSOM border 简写为空，必须单独采集，否则备忘录分隔线会丢失。
-  const style = { display:'block', visibility:'visible', opacity:'1', getPropertyValue:(key: string) => key === 'border-bottom' ? '1px solid rgb(242, 242, 242)' : key === 'overflow' ? 'auto' : key === 'width' ? '79.5781px' : key === 'white-space' ? 'normal' : '' }
+  const style = {
+    display: 'block',
+    visibility: 'visible',
+    opacity: '1',
+    getPropertyValue: (key: string) =>
+      key === 'border-bottom'
+        ? '1px solid rgb(242, 242, 242)'
+        : key === 'overflow'
+          ? 'auto'
+          : key === 'width'
+            ? '79.5781px'
+            : key === 'white-space'
+              ? 'normal'
+              : '',
+  }
   const r = runner(false, {
-    MutationObserver: class { constructor(fn: Function) { mutation=fn } observe() {} disconnect() {} },
-    requestAnimationFrame:(fn: Function) => { frames.push(fn); return frames.length }, cancelAnimationFrame() {},
-    getComputedStyle:(node: any,pseudo: string) => pseudo && node.pseudo ? {...style,content:'""',getPropertyValue:(key: string)=>key==='background-image'?'url("data:image/png;base64,aGVsbG8=")':''} : style,
+    MutationObserver: class {
+      constructor(fn: Function) {
+        mutation = fn
+      }
+      observe() {}
+      disconnect() {}
+    },
+    requestAnimationFrame: (fn: Function) => {
+      frames.push(fn)
+      return frames.length
+    },
+    cancelAnimationFrame() {},
+    getComputedStyle: (node: any, pseudo: string) =>
+      pseudo && node.pseudo
+        ? {
+            ...style,
+            content: '""',
+            getPropertyValue: (key: string) => (key === 'background-image' ? 'url("data:image/png;base64,aGVsbG8=")' : ''),
+          }
+        : style,
   })
-  Object.assign(r.root,{nodeType:1,localName:'main',attributes:[],hasAttribute:()=>false,querySelectorAll:()=>[],getBoundingClientRect:()=>({width:300,height:140}),childNodes:[{nodeType:3,textContent:'正在加载日历…'}],textContent:'正在加载日历…'})
+  Object.assign(r.root, {
+    nodeType: 1,
+    localName: 'main',
+    attributes: [],
+    hasAttribute: () => false,
+    querySelectorAll: () => [],
+    getBoundingClientRect: () => ({ width: 300, height: 140 }),
+    childNodes: [{ nodeType: 3, textContent: '正在加载日历…' }],
+    textContent: '正在加载日历…',
+  })
   const create = r.document.createElement
-  r.document.createElement = (name: string) => name === 'canvas' ? { getContext:()=>({drawImage:draw}),toDataURL:()=> 'data:image/png;base64,aGVsbG8=' } : create(name)
-  await r.start('', undefined,'card',{snapshot:true})
-  await vi.advanceTimersByTimeAsync(100); frames.shift()?.(); frames.shift()?.()
+  r.document.createElement = (name: string) =>
+    name === 'canvas' ? { getContext: () => ({ drawImage: draw }), toDataURL: () => 'data:image/png;base64,aGVsbG8=' } : create(name)
+  await r.start('', undefined, 'card', { snapshot: true })
+  await vi.advanceTimersByTimeAsync(100)
+  frames.shift()?.()
+  frames.shift()?.()
   await vi.advanceTimersByTimeAsync(1500)
-  expect(r.messages.some(m=>m.type==='xtab-script:painted'||m.type==='xtab-script:snapshot')).toBe(false)
-  const img={nodeType:1,localName:'img',complete:true,naturalWidth:128,naturalHeight:64,attributes:[{name:'src',value:'data:image/svg+xml;base64,PHN2Zz4='}],hasAttribute:()=>false,childNodes:[],getBoundingClientRect:()=>({width:28,height:28})}
-  const month={nodeType:1,localName:'button',attributes:[],hasAttribute:()=>false,pseudo:true,childNodes:[{nodeType:3,textContent:'2026年12月'}]}
-  const raster={...img,src:'data:image/webp;base64,aGVsbG8='}
-  r.document.createRange=()=>({selectNodeContents(){},getClientRects:()=>[{}]})
-  r.root.textContent='12月17日';r.root.childNodes=[{nodeType:3,textContent:'12月17日'},img,month,raster];mutation()
-  await vi.advanceTimersByTimeAsync(100);frames.shift()?.();frames.shift()?.()
+  expect(r.messages.some((m) => m.type === 'xtab-script:painted' || m.type === 'xtab-script:snapshot')).toBe(false)
+  const img = {
+    nodeType: 1,
+    localName: 'img',
+    complete: true,
+    naturalWidth: 128,
+    naturalHeight: 64,
+    attributes: [{ name: 'src', value: 'data:image/svg+xml;base64,PHN2Zz4=' }],
+    hasAttribute: () => false,
+    childNodes: [],
+    getBoundingClientRect: () => ({ width: 28, height: 28 }),
+  }
+  const month = {
+    nodeType: 1,
+    localName: 'button',
+    attributes: [],
+    hasAttribute: () => false,
+    pseudo: true,
+    childNodes: [{ nodeType: 3, textContent: '2026年12月' }],
+  }
+  const raster = { ...img, src: 'data:image/webp;base64,aGVsbG8=' }
+  r.document.createRange = () => ({ selectNodeContents() {}, getClientRects: () => [{}] })
+  r.root.textContent = '12月17日'
+  r.root.childNodes = [{ nodeType: 3, textContent: '12月17日' }, img, month, raster]
+  mutation()
+  await vi.advanceTimersByTimeAsync(100)
+  frames.shift()?.()
+  frames.shift()?.()
   await vi.advanceTimersByTimeAsync(500)
-  const captured=r.messages.find(m=>m.type==='xtab-script:snapshot')
+  const captured = r.messages.find((m) => m.type === 'xtab-script:snapshot')
   expect(captured).toBeDefined()
   expect(captured.value.tree.children[1].attrs.src).toBe('data:image/png;base64,aGVsbG8=')
   expect(captured.value.styles[captured.value.tree.children[1].style].width).toBe('79.578125px')
-  expect(draw).toHaveBeenCalledWith(img,0,0,112,56)
+  expect(draw).toHaveBeenCalledWith(img, 0, 0, 112, 56)
   expect(draw).toHaveBeenCalledTimes(1)
   expect(captured.value.tree.children[3].attrs.src).toBe(raster.src)
   expect(captured.value.styles[captured.value.tree.children[2].style]['white-space']).toBe('nowrap')
   expect(captured.value.styles[captured.value.tree.children[2].style]['border-bottom']).toBe('1px solid rgb(242, 242, 242)')
-  const before=captured.value.tree.children[2].children[0]
+  const before = captured.value.tree.children[2].children[0]
   expect(captured.value.styles[before.style]['background-image']).toContain('data:image/png;')
-  await r.send({type:'xtab-script:dispose'});vi.useRealTimers()
+  await r.send({ type: 'xtab-script:dispose' })
+  vi.useRealTimers()
 })
 
 it('准备 Vue 与宿主读缓存并行；初始化复用在途依赖且依赖完成前不运行组件', async () => {
   const r = runner()
   const scripts: any[] = []
-  r.document.head.append = (node: any) => { if (node.src) scripts.push(node) }
+  r.document.head.append = (node: any) => {
+    if (node.src) scripts.push(node)
+  }
   await r.send({ type: 'xtab-script:prepare', vue: true })
   expect(scripts).toHaveLength(1)
   expect(r.messages.some((m) => m.type === 'xtab-script:ready')).toBe(false)
@@ -228,7 +334,9 @@ it('准备 Vue 与宿主读缓存并行；初始化复用在途依赖且依赖�
 it('预加载 Vue 失败会由初始化报告，组件不会提前执行', async () => {
   const r = runner()
   const scripts: any[] = []
-  r.document.head.append = (node: any) => { if (node.src) scripts.push(node) }
+  r.document.head.append = (node: any) => {
+    if (node.src) scripts.push(node)
+  }
   await r.send({ type: 'xtab-script:prepare', vue: true })
   scripts[0].onerror()
   await r.start('root.executed=true', undefined, 'card', { metadata: { vue: true } })
