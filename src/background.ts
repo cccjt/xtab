@@ -13,7 +13,7 @@ import { prefetchAssets } from '../native/asset-store.js'
 import { createWebsiteIconRenderer, type WebsiteIconRequest } from './website-icon-renderer'
 import { createScriptPageRenderer, type ScriptRenderRequest } from './script-page-render'
 import { clearTabSession, handlePagePluginPort, pagePluginService, type PagePluginMessage } from './page-plugins/service'
-import { syncRegistrations } from './page-plugins/register'
+import { prepareInstalledComponents, startComponentPreparation } from './component-preparation'
 import { ensureAiBridgeStarted, handleAiBridgeMessage, isAiBridgeMessage } from './ai-bridge'
 import { CACHE_CLEANUP_ALARM, reconcilePluginCaches } from './plugin-cache-cleanup'
 
@@ -107,7 +107,7 @@ if (typeof chrome.storage.local.setAccessLevel === 'function') void chrome.stora
 // 首次安装（含更新）立即预取外置资源；离线时由 alarm 退避重试。
 chrome.runtime.onInstalled?.addListener(() => {
   void runAssetPrefetch().catch(() => undefined)
-  void syncRegistrations().catch(() => undefined)
+  void prepareInstalledComponents().catch(() => undefined)
   void ensureAiBridgeStarted().catch(() => undefined)
 })
 // 每次浏览器启动读取一次配置并恢复未提交修改；访客不会联网。
@@ -115,7 +115,7 @@ chrome.runtime.onStartup.addListener(() => {
   void dispatchWhenSyncReady({ type: 'load', startup: true }).catch(() => undefined)
   void startUpdateScheduler().catch(() => undefined)
   void runAssetPrefetch().catch(() => undefined)
-  void syncRegistrations().catch(() => undefined)
+  void prepareInstalledComponents().catch(() => undefined)
   void ensureAiBridgeStarted().catch(() => undefined)
 })
 // worker 每次重建都恢复期限；不依赖新版本 Chrome 的 alarm 持久化属性。
@@ -123,7 +123,7 @@ void startUpdateScheduler().catch(() => undefined)
 // 后台被回收后重新拉起时恢复 AI 常连；未开启时只读一次设置。
 void ensureAiBridgeStarted().catch(() => undefined)
 // 网页插件的注册随 worker 重建恢复，避免浏览器回收后台后脚本失效。
-void syncRegistrations().catch(() => undefined)
+startComponentPreparation()
 // USER_SCRIPT 世界只能通过长连接与宿主通信；连接名与页面地址在服务层再次校验。
 chrome.runtime.onConnect?.addListener((port) => handlePagePluginPort(port))
 // Firefox 把用户脚本连接送到专用事件，Chrome 与 Firefox 各挂一次互不影响。

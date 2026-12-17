@@ -354,6 +354,8 @@ export default {setup(){
   const {default:add}=await import('./addToDesk-DdSV-SpL.js');
   active.value=group.id;
   add(data);
+  // 实际新增 ID 由桌面生成，宿主等该实例成功保存后才恢复网页能力。
+  if(data.component==='xtabScript'){const config=data.config,local=config.localDraft||config.scriptShared||!config.pluginId||config.pluginId.startsWith('local-');void pageService({action:'restoreDesktop',id:(local?config.scriptUid:config.pluginId)||config.pluginId,instanceId:data.id}).catch(reason=>{error.value=reason?.message||'网页能力恢复失败';});}
   return group;
  }
 
@@ -383,9 +385,7 @@ export default {setup(){
    const group=await addData(data);
    if(!item.builtin&&!item.shared){
     void service('install',{id:item.id}).catch(()=>undefined);
-    // 双形态共用一次安装：声明了 @match 的插件同时登记为网页插件。
-    if(extensionOnly({...item,source:text}))
-     void pageService({action:'install',id:item.id,name:scriptMetadata(text).name,version:item.version||'1.0.0',source:text}).then(()=>loadPagePlugins()).catch(()=>undefined);
+    // 网页能力由宿主在桌面成功落盘后统一准备，与默认桌面及同步导入一致。
    }
    toast('已添加到「'+group.name+'」');
   }catch(reason){error.value=reason?.message||'添加到桌面失败';}

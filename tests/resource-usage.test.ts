@@ -25,6 +25,8 @@ it('宿主空闲不轮询，返回前台刷新本地状态并释放监听', asyn
   const context = vm.createContext({
     scriptBridge: {},
     startPluginCacheCleanup: () => stopCacheCleanup,
+    startComponentPreparation: vi.fn(() => () => {}),
+    stopComponentPreparation: undefined,
     stopPluginCacheCleanup: undefined,
     desktopService: vi.fn(),
     scriptOpen: vi.fn(),

@@ -21,7 +21,7 @@ interface RegistrationScript {
 export interface UserScriptApi {
   register(scripts: RegistrationScript[]): Promise<void>
   unregister(filter: { ids: string[] }): Promise<void>
-  getScripts(): Promise<Array<{ id?: string }>>
+  getScripts(): Promise<Array<Partial<RegistrationScript>>>
   configureWorld?(properties: { messaging?: boolean }): Promise<void>
 }
 
@@ -77,17 +77,37 @@ function registration(plugin: PagePlugin): RegistrationScript {
   }
 }
 
-/** 重新注册全部网页插件：先撤回本扩展的旧脚本，再按当前启停状态注册。 */
-export async function syncRegistrations(target?: unknown): Promise<{ available: boolean; reason: string; registered: number }> {
+let registrationTask: Promise<unknown> = Promise.resolve()
+/** 所有注册入口共用队列，防止旧任务在较新的启停操作后覆盖浏览器注册。 */
+export function syncRegistrations(target?: unknown): Promise<{ available: boolean; reason: string; registered: number }> {
+  const task = registrationTask.catch(() => undefined).then(() => reconcileRegistrations(target))
+  registrationTask = task.catch(() => undefined)
+  return task
+}
+
+/** 先完整读取期望状态，再只替换发生变化的脚本，保持已就绪脚本连续可用。 */
+async function reconcileRegistrations(target?: unknown): Promise<{ available: boolean; reason: string; registered: number }> {
   const api = userScriptApi(target)
   if (!api) return { ...(await userScriptCapability(target)), registered: 0 }
   // 先验证权限，失败时不撤回已有注册，也不把异常当成空列表。
-  let existing: Array<{ id?: string }>
+  let existing: Array<Partial<RegistrationScript>>
   try {
     existing = await api.getScripts()
   } catch {
     return { available: false, reason: PERMISSION_REASON, registered: 0 }
   }
+  const plugins = (await readPagePlugins()).filter((plugin) => plugin.enabled)
+  const desired = plugins.map(registration)
+  const same = (a: Partial<RegistrationScript>, b: RegistrationScript) =>
+    a.runAt === b.runAt &&
+    a.allFrames === b.allFrames &&
+    JSON.stringify(a.matches) === JSON.stringify(b.matches) &&
+    JSON.stringify(a.excludeMatches || []) === JSON.stringify(b.excludeMatches || []) &&
+    JSON.stringify(a.js) === JSON.stringify(b.js)
+  const changed = desired.filter((script) => !existing.some((item) => item.id === script.id && same(item, script)))
+  const obsolete = existing.filter(
+    (item) => item.id?.startsWith(SCRIPT_PREFIX) && !desired.some((script) => script.id === item.id && same(item, script)),
+  )
   // 允许 USER_SCRIPT 世界与宿主通信；旧版本没有该方法时保持默认配置。
   if (typeof api.configureWorld === 'function') {
     try {
@@ -96,13 +116,12 @@ export async function syncRegistrations(target?: unknown): Promise<{ available: 
       /* 部分内核不支持世界配置，注入仍可继续。 */
     }
   }
-  const ours = existing.map((item) => item.id).filter((id): id is string => typeof id === 'string' && id.startsWith(SCRIPT_PREFIX))
+  const ours = obsolete.map((item) => item.id).filter((id): id is string => typeof id === 'string')
   // Chromium/Firefox 接收筛选对象；直接传数组会使已有组件无法更新。
   if (ours.length) await api.unregister({ ids: ours })
-  const plugins = (await readPagePlugins()).filter((plugin) => plugin.enabled)
   if (!plugins.length) return { available: true, reason: '', registered: 0 }
   try {
-    await api.register(plugins.map(registration))
+    if (changed.length) await api.register(changed)
   } catch (error) {
     // 单条规则被浏览器拒绝时给出可读原因，避免整个能力被误判为可用。
     return { available: true, reason: error instanceof Error ? error.message : '网页插件注册失败', registered: 0 }

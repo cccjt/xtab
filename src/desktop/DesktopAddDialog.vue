@@ -230,10 +230,42 @@ export default {
       capacity = ref({ w: 2, h: 2 })
     // 已外置的四个旧内置模板仅用于展示旧桌面实例，不再依赖服务端组件目录。
     const LEGACY_BUILTIN_TEMPLATES = [
-      { id: 'calendar', component: 'calendar', name: '日历', description: '日期、农历与月历，一眼可见', category: '生活', size: '2x4', kind: 'calendar' },
-      { id: 'weather', component: 'weather', name: '天气', description: '查看城市天气，数据经自有服务转接', category: '生活', size: '2x4', kind: 'weather' },
-      { id: 'topsearch', component: 'topsearch', name: '话题热榜', description: '浏览平台热榜，数据经自有服务转接', category: '工具', size: '2x4', kind: 'news' },
-      { id: 'notes', component: 'notes', name: '备忘录', description: '随手记下灵感与重要的小事', category: '效率', size: '2x2', kind: 'notes' },
+      {
+        id: 'calendar',
+        component: 'calendar',
+        name: '日历',
+        description: '日期、农历与月历，一眼可见',
+        category: '生活',
+        size: '2x4',
+        kind: 'calendar',
+      },
+      {
+        id: 'weather',
+        component: 'weather',
+        name: '天气',
+        description: '查看城市天气，数据经自有服务转接',
+        category: '生活',
+        size: '2x4',
+        kind: 'weather',
+      },
+      {
+        id: 'topsearch',
+        component: 'topsearch',
+        name: '话题热榜',
+        description: '浏览平台热榜，数据经自有服务转接',
+        category: '工具',
+        size: '2x4',
+        kind: 'news',
+      },
+      {
+        id: 'notes',
+        component: 'notes',
+        name: '备忘录',
+        description: '随手记下灵感与重要的小事',
+        category: '效率',
+        size: '2x2',
+        kind: 'notes',
+      },
     ]
     const BUILTIN_TEMPLATES = [...OFFICIAL_WIDGETS, ...LEGACY_BUILTIN_TEMPLATES]
     // 官方内置组件不依赖服务端目录，固定展示在「全部组件」最前；社区精选继续只显示外置组件。
@@ -869,7 +901,9 @@ export default {
       if (!group) throw Error('请先创建一个分组')
       if (!Array.isArray(group.children)) group.children = []
       if (group.children.length >= 200) throw Error('此分组最多添加 200 个图标')
-      const entry = { ...data, id: data.id && !findEntry(next, data.id) ? data.id : newId() }
+      // 网页能力恢复用全新实例确认落盘；普通内置组件保留既有身份规则。
+      const fresh = data.component === 'xtabScript' && (!data.config?.sourceScript || extensionOnly({ source: data.config.sourceScript }))
+      const entry = { ...data, id: !fresh && data.id && !findEntry(next, data.id) ? data.id : newId() }
       const parsedEntry = readEntry(entry)
       const span = parsedEntry ? entrySpan(parsedEntry) : { rows: 1, cols: 1 }
       const fixed = next.baseConfig?.icon?.autoSort !== false
@@ -888,6 +922,18 @@ export default {
       group.children.push(entry)
       applyAppendPlacement(entry, placement, fixed)
       publish(next)
+      // 恢复只针对本次新增实例，宿主等待其落盘后才撤销此前的移除标记。
+      if (entry.component === 'xtabScript') {
+        const config = entry.config
+        const local = config.localDraft || config.scriptShared || !config.pluginId || config.pluginId.startsWith('local-')
+        void pageService({
+          action: 'restoreDesktop',
+          id: (local ? config.scriptUid : config.pluginId) || config.pluginId,
+          instanceId: entry.id,
+        }).catch((reason) => {
+          error.value = reason?.message || '网页能力恢复失败'
+        })
+      }
       return group
     }
 
@@ -947,20 +993,9 @@ export default {
         data.size = size.h + 'x' + size.w
         if (item.local && item.desktop?.id) data.id = item.desktop.id
         const group = await addData(data)
-        // 只有市场组件才统计安装量并登记网页组件，本机草稿与分享副本不请求市场接口。
+        // 市场只统计安装量，网页能力统一由宿主在桌面成功落盘后准备。
         if (market) {
           void service('install', { id: item.id }).catch(() => undefined)
-          // 双形态共用一次安装：声明了 @match 的组件同时登记为网页组件。
-          if (extensionOnly({ ...item, source: text }))
-            void pageService({
-              action: 'install',
-              id: item.id,
-              name: scriptMetadata(text).name,
-              version: item.version || '1.0.0',
-              source: text,
-            })
-              .then(() => loadPagePlugins())
-              .catch(() => undefined)
         }
         toast('已添加到「' + group.name + '」')
       } catch (reason) {
@@ -1796,17 +1831,7 @@ export default {
         })
         // 账号记录才统计安装量；本机草稿由提交审核后的关联迁移负责。
         if (!plugin.local) void service('install', { id: plugin.id }).catch(() => undefined)
-        // 声明 @match 的组件同时登记为网页组件，与详情页安装口径一致。
-        if (extensionOnly({ ...plugin, source: source.value }))
-          void pageService({
-            action: 'install',
-            id: localUid,
-            name: metadata.name,
-            version: plugin.version || '1.0.0',
-            source: source.value,
-          })
-            .then(() => loadPagePlugins())
-            .catch(() => undefined)
+        // 本机/发布组件都从最终桌面身份统一准备，避免同一份源码重复登记。
         toast('已添加到「' + group.name + '」')
         emit('close')
       } catch (reason) {

@@ -23,6 +23,8 @@ it('启动立即读取本地缓存并初始化真实桌面，不等待过渡页�
     syncComponentsOnOpen: vi.fn(),
     scriptBridge: {},
     startPluginCacheCleanup: vi.fn(() => () => {}),
+    startComponentPreparation: vi.fn(() => () => {}),
+    stopComponentPreparation: undefined,
     stopPluginCacheCleanup: undefined,
     desktopService: vi.fn(),
     scriptOpen: vi.fn(),
