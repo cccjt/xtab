@@ -160,6 +160,7 @@ async function handle(id,name,params={}){
  if(name==='storage')return storage(params);
  // 商城自动预览不可读取真实账号或弹出账号面板；正式实例仍按当前会话处理。
  if(name==='user')return preview?null:typeof user==='function'?user():sharedUser();
+ if(name==='location')return preview?{status:'unavailable',source:'ip',city:null}:call('location');
  if(name==='account'){if(!preview)window.__XTAB_OPEN?.('account');return;}
  if(name==='detail')return onDetail(params.view,params);
  if(name==='media'){if(typeof onMedia!=='function')throw Error('当前环境不支持媒体播放');return onMedia(params);}

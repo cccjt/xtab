@@ -24,6 +24,32 @@ const source =
 const extensionSender = {}
 const contentSender = { tab: { id: 1, url: 'https://a.test/home' } }
 
+it('已启用网页插件只读取 config 的定位，不暴露整个配置或原始 IP', async () => {
+  await pagePluginService(
+    { type: 'pagePlugin', action: 'install', params: { id: 'p1', name: '页面脚本', version: '1.0.0', source } },
+    extensionSender,
+  )
+  state.set('initConfig', {
+    auth: { token: 'secret' },
+    location: { status: 'ok', source: 'ip', ip: '1.2.3.4', city: { name: '深圳', latitude: 22.5, longitude: 114 } },
+  })
+  const listeners: Array<(message: any) => void> = [],
+    replies: any[] = []
+  handlePagePluginPort({
+    name: 'xtab-page-plugin:p1',
+    sender: { tab: { id: 1 }, url: 'https://a.test/home' },
+    onMessage: { addListener: (fn: (message: any) => void) => listeners.push(fn) },
+    onDisconnect: { addListener() {} },
+    postMessage: (message: any) => replies.push(message),
+    disconnect() {},
+  })
+  listeners[0]!({ id: 1, type: 'location' })
+  await vi.waitFor(() => expect(replies).toHaveLength(1))
+  expect(replies[0]).toMatchObject({ ok: true, data: { status: 'ok', city: { name: '深圳' } } })
+  expect(JSON.stringify(replies)).not.toContain('secret')
+  expect(JSON.stringify(replies)).not.toContain('1.2.3.4')
+})
+
 beforeEach(() => {
   state.clear()
   tabMessages.length = 0

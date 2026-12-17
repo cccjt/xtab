@@ -684,6 +684,12 @@ GM_onDispose(() => app.unmount());
 
 需要真实接口与定时刷新时，参考 [GM_poll 天气示例](examples/weather-polling.js)，将 onData 中的数据交给当前脚本的渲染函数即可。
 
+## 共享城市定位
+
+桌面组件、详情页、独立组件页及已启用的网页插件可调用 `await GM_getLocation()`，返回 `{ status: 'ok', source: 'ip', city: { name, admin1?, country?, latitude, longitude, id?, countryCode?, timezone? } }`；不可用时返回 `{ status: 'unavailable', source: 'ip', city: null }`。这是城市级近似位置，不代表 GPS 精确位置，不返回原始 IP。
+
+此 API 只读，不接收 IP、地址或 URL 参数，不触发组件自建定位请求。位置不可用时保留已有显示并允许用户手动选城。不要把结果写入 `cloudstrong` 或维护独立定位缓存；用户选项和手动城市才属于配置。自动预览返回不可用状态，不读取用户真实城市。
+
 ## 本地 AI 调试
 
 打开自定义组件窗口即自动等待本地调试服务，无需开关。复制 AI 提示词给 IDE，AI 根据环境选择 HTTP（Node.js 零依赖）或 WebSocket（Node.js + ws），自行启动临时进程，推送源码并读取预览日志。调试已连接时关闭窗口只最小化到屏幕右下角，AI 可继续同步源码并运行预览，点击迷你窗恢复完整窗口；AI 结束或断开时，有改动的草稿会自动保存一次，避免忘记点保存而丢失编辑；未连接时关闭停止预览并保留草稿，同一页面的后续开发命令可恢复。草稿始终只存本机，普通保存不联网写云端；只有主动提交审核才一次上传源码与资源，审核中不能编辑或替换资源，需要修改先撤回。组件自动更新仅使用审核通过的已发布版本，与本机草稿隔离。详见 [本地调试协议](https://xtab.ycwlsoft.com/dev/xtab-debug.md)。

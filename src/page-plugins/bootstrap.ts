@@ -206,6 +206,7 @@ function pagePluginRuntime(meta: RuntimeMeta) {
     GM_cloudStorage: storage('cloud'),
     cloudstrong: storage('config'),
     GM_notes: storage('notes'),
+    GM_getLocation: () => request('location'),
     GM_fetch: (url: unknown, options?: unknown) => request('fetch', { url: String(url), options: requestOptions(options) }).then(response),
     GM_openURL: (url: unknown) => request('open', { url: String(url) }).then(() => undefined),
     GM_registerMenuCommand(label: unknown, callback: unknown, control?: MenuControl) {
@@ -234,6 +235,7 @@ const GM_NAMES = [
   'GM_cloudStorage',
   'cloudstrong',
   'GM_notes',
+  'GM_getLocation',
   'GM_fetch',
   'GM_openURL',
   'GM_registerMenuCommand',

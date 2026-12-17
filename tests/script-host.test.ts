@@ -3,6 +3,16 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 
 const cleanups: (() => void)[] = []
+it('定位只从宿主读取，预览不暴露用户真实城市', async () => {
+  const runtime = setup()
+  const preview = runtime.host(true)
+  const before = runtime.call.mock.calls.length
+  expect(await preview.api.handle('location', 'location')).toMatchObject({ status: 'unavailable', city: null })
+  expect(runtime.call.mock.calls.length).toBe(before)
+  const desktop = runtime.host()
+  await desktop.api.handle('location', 'location')
+  expect(runtime.call).toHaveBeenLastCalledWith('location')
+})
 it('配置与正文使用不同服务类型，预览副本不互相串写或落盘', async () => {
   const runtime = setup()
   const host = runtime.host(true)

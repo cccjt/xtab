@@ -15,6 +15,7 @@ import {
   type PagePlugin,
 } from './store'
 import { scriptStorageService } from '../script-storage'
+import { getConfigLocation } from '../config-location'
 import { watchStore } from '../storage'
 
 export interface PagePluginMessage {
@@ -321,7 +322,8 @@ async function handleBridge(pluginId: string, tabId: number, url: string, messag
       const action = payload.action
       const component = 'page-' + pluginId
       data = await scriptStorageService({ key: component, params: { component, kind, action, key: payload.key, value: payload.value } })
-    } else if (message.type === 'fetch') data = await hostFetch(payload)
+    } else if (message.type === 'location') data = await getConfigLocation()
+    else if (message.type === 'fetch') data = await hostFetch(payload)
     else if (message.type === 'open') data = await hostOpen(payload)
     else if (message.type === 'menu') {
       const command = Number(payload.command)

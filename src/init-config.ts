@@ -3,6 +3,7 @@ import type { Remote } from './sync'
 import { readStore, writeStore, removeStore } from './storage'
 import { setDefaultDesktop, validateDesktop, type Desktop } from './native-model'
 import { normalizeInitComponents, type ComponentManifestEntry } from './media-manifest'
+import { normalizeConfigLocation, type ConfigLocation } from './config-location'
 
 export type ConfigAuth = { status: 'guest' | 'expired' } | { status: 'authenticated'; profile: Profile }
 
@@ -11,6 +12,7 @@ export interface RuntimeConfig {
   version: string
   desktop?: Desktop
   mediaVersion?: string
+  location?: ConfigLocation
   components?: ComponentManifestEntry[]
   /** 仅本次响应使用，不进入公共配置缓存。 */
   auth?: ConfigAuth
@@ -52,6 +54,7 @@ export function normalizeRuntimeConfig(value: unknown): RuntimeConfig {
     version: text(row.version, 100),
   }
   const components = normalizeInitComponents(row.components)
+  if ('location' in row) config.location = normalizeConfigLocation(row.location)
   if (components) config.components = components
   const auth = normalizeConfigAuth(row.auth)
   if (auth) config.auth = auth
