@@ -15,12 +15,11 @@ export interface CatalogItem {
   size: string
   kind: string
 }
-/** 首次启动配置：默认桌面、组件目录与壁纸快照。 */
+/** 首次启动配置：默认桌面与组件目录。 */
 export interface RuntimeConfig {
   version: string
   desktop?: Desktop
   catalog: CatalogItem[]
-  wallhaven?: Record<string, unknown>
   mediaVersion?: string
   wallpaperVersion?: string
   components?: ComponentManifestEntry[]
@@ -81,11 +80,9 @@ export function normalizeRuntimeConfig(value: unknown): RuntimeConfig {
   const row = value as Record<string, unknown>
   if (!Array.isArray(row.catalog) || !row.catalog.length || row.catalog.length > 200) throw Error('初始化组件目录无效')
   const catalog = row.catalog.map(catalogItem)
-  if (!row.wallhaven || typeof row.wallhaven !== 'object' || Array.isArray(row.wallhaven)) throw Error('初始化壁纸快照无效')
   const config: RuntimeConfig = {
     version: text(row.version, 100),
     catalog,
-    wallhaven: structuredClone(row.wallhaven as Record<string, unknown>),
   }
   const components = normalizeInitComponents(row.components)
   if (components) config.components = components

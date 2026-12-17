@@ -40,7 +40,6 @@ const initConfig = () => ({
   version: 'test',
   desktop: createDesktop(),
   catalog: [{ id: 'clock', component: 'clock', name: '时钟', description: '', category: '生活', size: '2x4', kind: 'clock' }],
-  wallhaven: { status: 'ok', data: [] },
 })
 /** 每个用例独立模拟持久层和网络，避免真实账号或生产写入。 */
 beforeEach(() => {

@@ -21,7 +21,7 @@
 | --- | --- | --- |
 | `https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=8&mkt=zh-CN` | 扩展壁纸列表直连；网页版及直连失败转自有后端。Bing 只提供最近 8 天，第二页不请求 | `native/content-api.js:58` |
 | `https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=zh-CN` | 扩展今日壁纸卡片；失败转自有后端 | `native/content-api.js:70` |
-| `https://wallhaven.cc/api/v1/search?purity=100&page={1..1000}&categories={111或010或001或100}&atleast={1920x1080或3840x2160}&sorting={toplist或random}` | 扩展直接列表；有主题时另有 `q={landscape或nature或minimalism或pattern或cosplay}`；random 另有 `seed={最多9位数字}`。所有变体见下表；失败走后端或初始化快照 | `native/content-api.js:83`、`:129` |
+| `https://wallhaven.cc/api/v1/search?purity=100&page={1..1000}&categories={111或010或001或100}&atleast={1920x1080或3840x2160}&sorting={toplist或random}` | 扩展直接列表；有主题时另有 `q={landscape或nature或minimalism或pattern或cosplay}`；random 另有 `seed={最多9位数字}`。所有变体见下表；失败走后端 | `native/content-api.js:83`、`:129` |
 | `https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrsearch={编码后的主题和filetype:bitmap}&gsrnamespace=6&gsrlimit={size}&gsroffset={(page-1)*size}&prop=imageinfo&iiprop=url%7Csize%7Cmime&iiurlwidth=480` | 扩展和网页版都可直连；普通图库 size=1..24，主题取空字符串/nature/city/space/animal/minimal，非法主题回退 landscape；混合精选固定 landscape、size=8，直接图库 landscape、size=24。`URLSearchParams` 把空格编码为 `+` | `native/content-api.js:103`；`native/picsum-gallery.js:2` |
 | `https://picsum.photos/v2/list?page={1..1000}&limit={1..100}` | 宿主在扩展/网页均先尝试直连；失败回退自有后端，通常界面 size=24；禁止 HTTP 重定向的限制针对 JSON 请求 | `src/picsum.ts:13`、`:20` |
 
@@ -45,7 +45,7 @@ Wallhaven 查询分支（参数顺序不影响语义）：
 | 完整地址 / 动态模板 | 触发方式与边界 | 源码位置 |
 | --- | --- | --- |
 | `https://www.bing.com/th?{Bing响应images[].url中的全部查询参数}` | 背景原图；缩略图在同一完整地址追加 `&w=360&h=202`。上游响应控制 id 等参数，代码不生成固定 id，也不裁剪原查询串 | `native/content-api.js:48`、`:50`；`W:207` |
-| `https://w.wallhaven.cc/full/{上游path中的子目录和文件名}` | Wallhaven 原图，通常形如 `/full/{前缀}/wallhaven-{id}.{扩展名}`；精确路径由响应或初始化快照决定 | `native/content-api.js:94`；`W:264` |
+| `https://w.wallhaven.cc/full/{上游path中的子目录和文件名}` | Wallhaven 原图，通常形如 `/full/{前缀}/wallhaven-{id}.{扩展名}`；精确路径由响应决定 | `native/content-api.js:94`；`W:264` |
 | `https://th.wallhaven.cc/{上游thumbs.large或thumbs.original中的路径}` | Wallhaven 缩略图；后端明确检查此主机，前端直接结果保留上游 thumb，最终仍受 CSP 限制 | `native/content-api.js:95`；`W:265` |
 | `https://picsum.photos/id/{图片数字ID}/{宽}/{高}` | 摄影壁纸；宽高按原图等比缩放，长边不超过 1920 | `src/picsum.ts:7`、`:9` |
 | `https://picsum.photos/id/{图片数字ID}/480/270` | 摄影壁纸缩略图 | `src/picsum.ts:9` |
@@ -58,7 +58,7 @@ Wallhaven 查询分支（参数顺序不影响语义）：
 | `https://api.ycwlsoft.com/xtab/wallpapers/official/media/{32位十六进制ID}?e={到期Unix秒}&f={32位指纹}&s={HMAC签名}` | 官方视频；可能多次 Range 请求，路径/参数相同 | `C/XtabOfficialWallpaperController.java:107`；`service/impl/XtabOfficialWallpaperSigner.java:169`（同 W 所在模块） |
 | `https://api.ycwlsoft.com/xtab/wallpapers/official/cover/{32位十六进制ID}?e={到期Unix秒}&f={32位指纹}&s={HMAC签名}` | 官方封面；无封面时为空，不请求 | `C/XtabOfficialWallpaperController.java:119`；`service/impl/XtabOfficialWallpaperServiceImpl.java:191` |
 
-打包 Wallhaven 快照的每条完整原图和缩略图地址也在 JSON 盘点中（`../ycwlsoft-java/xtab/src/main/resources/xtab/wallhaven.json`），这些是回退候选，不是页面启动时必定加载的全集。
+后端 Wallhaven 上游失败兜底快照的每条完整原图和缩略图地址也在 JSON 盘点中（`../ycwlsoft-java/xtab/src/main/resources/xtab/wallhaven.json`），这些是后端回退候选，不随初始化配置下发，也不是页面启动时必定加载的全集。
 
 图片 URL 来自实时响应、用户历史桌面、收藏、服务端初始化配置，集合不是静态有限列表。本文列出程序确定的路径模板、参数和允许主机；无法在不读取这些运行时数据的情况下给出每张图的实际 ID、文件名和签名。`blob:`、`data:`、扩展自身 `/xtab/`、`/builtin/` 资源不向外网请求。字体、天气图标、热榜图标、动画和世界时钟地图为本地资源。
 
