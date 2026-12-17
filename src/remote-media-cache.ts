@@ -1,4 +1,5 @@
 import { currentMediaVersion, restoreMediaVersions } from './media-manifest'
+import { configuredWallpaperUrl } from './wallpaper-access'
 
 /** 远程非执行媒体的持久记录；失败元数据也落盘，防止高频新标签反复请求。 */
 export interface RemoteMediaRecord {
@@ -28,6 +29,7 @@ interface Dependencies {
   revision?: () => string
   renewOfficial?: (input: string, owner: string) => Promise<string>
   ready?: () => Promise<void>
+  accessUrl?: (input: string) => Promise<string>
   verifyMedia?: (blob: Blob) => Promise<void>
   objectUrl?: (blob: Blob) => string
   lock?: <T>(key: string, action: () => Promise<T>) => Promise<T>
@@ -313,7 +315,12 @@ export function createRemoteMediaResolver(deps: Dependencies): ((input: string, 
         nextRevision = revision()
       // 时间流逝从不触发资源检查；只有业务接口确认的新版本标记可更新缓存。
       if (old?.blob && (!nextRevision || old.revision === nextRevision)) return old
-      if (old && old.retryAt > now() && (old.blob || old.url === input)) throw Error('远程媒体暂不可用，请稍后重试')
+      // 凭证只从统一配置缓存获取；新凭证可越过旧签名失败的退避，同签名仍受保护。
+      const previousUrl = old?.blob && owner && official.test(input) ? old.url : input
+      const accessUrl = deps.accessUrl ? await deps.accessUrl(previousUrl) : previousUrl
+      if (!accessUrl) throw Error('等待统一配置提供有效壁纸地址')
+      if (old && old.retryAt > now() && ((old.blob && !deps.accessUrl) || old.url === accessUrl))
+        throw Error('远程媒体暂不可用，请稍后重试')
       if (active < 4) active++
       else await new Promise<void>((resolve) => waiting.push(resolve))
       const controller = new AbortController(),
@@ -323,7 +330,7 @@ export function createRemoteMediaResolver(deps: Dependencies): ((input: string, 
         if (old?.etag && old.blob) headers.set('If-None-Match', old.etag)
         if (old?.modified && old.blob) headers.set('If-Modified-Since', old.modified)
         // 已续期地址保存在缓存记录中；业务快照仍保留原地址也能使用有效签名。
-        let downloadUrl = old?.blob && owner && official.test(input) ? old.url : input
+        let downloadUrl = accessUrl
         const options: RequestInit = {
           headers,
           credentials: 'omit',
@@ -389,7 +396,7 @@ export function createRemoteMediaResolver(deps: Dependencies): ((input: string, 
         const failed: RemoteMediaRecord = {
           ...old,
           key: old?.blob ? old.key : key,
-          url: old?.blob ? old.url : input,
+          url: accessUrl,
           checkedAt: old?.checkedAt || 0,
           accessedAt: now(),
           failures,
@@ -424,7 +431,7 @@ export function createRemoteMediaResolver(deps: Dependencies): ((input: string, 
         touches.add(key)
         void deps.store.touch(record.key, now()).catch(() => {})
       }
-      if (!cacheOnly && revision() && record.revision !== revision() && record.retryAt <= now())
+      if (!cacheOnly && revision() && record.revision !== revision() && (record.retryAt <= now() || deps.accessUrl))
         void refresh(key, input, owner).catch(() => {})
       requested.set(key, record.blob.type)
       return localUrl(record)
@@ -469,6 +476,7 @@ export const resolveRemoteMedia = createRemoteMediaResolver({
   store: remoteMediaStore,
   revision: currentMediaVersion,
   ready: restoreMediaVersions,
+  accessUrl: configuredWallpaperUrl,
   verifyMedia: verifyRemoteMedia,
   // 运行时媒体缓存不接入续期服务，403保留旧文件，不额外请求壁纸配置。
   fetch: (...args) => fetch(...args),

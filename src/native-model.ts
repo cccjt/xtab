@@ -35,12 +35,9 @@ export const STORAGE_KEYS = [
   'search-custom-href',
   'searchHistory',
   'searchList',
-  'showAddIconFlag',
   'db:todo',
   'db:todoFolder',
   'db:notes',
-  'notesEnableV2',
-  'isNotesInited',
 ]
 /**
  * 旧版本品牌前缀：只用于迁移历史数据，用字符码拼装，避免仓库再次出现旧品牌字样。
@@ -215,6 +212,8 @@ export function validateDesktop(input: unknown): Desktop {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('桌面格式无效')
   const value = input as Desktop
   if (Number(value.schemaVersion) === 1) return migrateLegacy(input)
+  // 公共默认配置不包含正文；本地聚合快照仍为独立正文通道提供空容器。
+  if (!Object.hasOwn(value, 'notes')) value.notes = []
   const topKeys = Object.keys(value).sort().join(',')
   if (
     value.schemaVersion !== 2 ||
@@ -233,6 +232,7 @@ export function validateDesktop(input: unknown): Desktop {
   // 升级旧版存储键与便签元数据标识：老用户的天气城市、云快照和导入文件继续可用。
   const storage = value.storage
   if (storage && typeof storage === 'object' && !Array.isArray(storage)) {
+    for (const key of ['notesEnableV2', 'isNotesInited', 'showAddIconFlag']) delete storage[key]
     const legacyCity = legacyKey('-city')
     if (legacyCity in storage) {
       if (storage['xtab-city'] === undefined) storage['xtab-city'] = storage[legacyCity]

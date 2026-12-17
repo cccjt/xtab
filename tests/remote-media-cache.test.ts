@@ -1,6 +1,41 @@
 import { expect, it, vi } from 'vitest'
 import { createRemoteMediaResolver, remoteMediaIdentity, type RemoteMediaRecord, type RemoteMediaStore } from '../src/remote-media-cache'
 
+it('已有旧文件更新失败后，新 config 签名也能恢复下载，离线旧文件仍即时可读', async () => {
+  const fixtureData = fixture()
+  const source = 'https://api.ycwlsoft.com/xtab/wallpapers/official/media/' + 'a'.repeat(32)
+  let access = source + '?e=1&f=old&s=old'
+  const resolve = createRemoteMediaResolver({ ...fixtureData.deps, accessUrl: async () => access })
+  await resolve(source, 'guest')
+  fixtureData.version('version2')
+  fixtureData.fetcher.mockResolvedValueOnce(new Response(null, { status: 403 }))
+  expect(await resolve(source, 'guest')).toMatch(/^blob:/)
+  await vi.waitFor(() => expect([...fixtureData.records.values()][0]!.failures).toBe(1))
+  access = source + '?e=9999999999&f=new&s=new'
+  expect(await resolve(source, 'guest')).toMatch(/^blob:/)
+  await vi.waitFor(() => expect([...fixtureData.records.values()][0]!.revision).toBe('version2'))
+  expect(fixtureData.fetcher.mock.calls[2]![0]).toBe(access)
+})
+
+it('统一配置新签名立即恢复旧失败退避，相同失败凭证不重复请求，缓存命中不取凭证', async () => {
+  const fixtureData = fixture()
+  const source = 'https://api.ycwlsoft.com/xtab/wallpapers/official/media/' + 'a'.repeat(32)
+  let signed = source + '?e=1&f=old&s=old'
+  const accessUrl = vi.fn(async () => signed)
+  const resolve = createRemoteMediaResolver({ ...fixtureData.deps, accessUrl })
+  fixtureData.fetcher.mockResolvedValueOnce(new Response(null, { status: 403 }))
+  await expect(resolve(source, 'guest')).rejects.toThrow()
+  await expect(resolve(source, 'guest')).rejects.toThrow()
+  expect(fixtureData.fetcher).toHaveBeenCalledTimes(1)
+  signed = source + '?e=9999999999&f=new&s=new'
+  expect(await resolve(source, 'guest')).toMatch(/^blob:/)
+  expect(fixtureData.fetcher.mock.calls[1]![0]).toBe(signed)
+  accessUrl.mockClear()
+  expect(await resolve(source, 'guest', true)).toMatch(/^blob:/)
+  expect(accessUrl).not.toHaveBeenCalled()
+  expect(fixtureData.fetcher).toHaveBeenCalledTimes(2)
+})
+
 /** 内存事务替身只替换磁盘，真实 Response 流和 Blob 仍通过生产解析。 */
 function fixture() {
   const records = new Map<string, RemoteMediaRecord>()

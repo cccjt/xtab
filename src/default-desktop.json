@@ -36,9 +36,9 @@
       "mask": 0.1,
       "name": "",
       "source": "",
-      "src": "https://api.ycwlsoft.com/xtab/wallpapers/official/media/84c4ee48ae901d2cbb7a17f498dff232?e=1796877000&f=920da7537b5b56e970cc22a9e7cb5990&s=aFG7hD1KPwMsuvuwacBaIK2ma_hWDJV46nCildhx6IU",
+      "src": "https://api.ycwlsoft.com/xtab/wallpapers/official/media/84c4ee48ae901d2cbb7a17f498dff232",
       "switchBtn": false,
-      "thumb": "https://api.ycwlsoft.com/xtab/wallpapers/official/cover/84c4ee48ae901d2cbb7a17f498dff232?e=1796877000&f=920da7537b5b56e970cc22a9e7cb5990&s=aFG7hD1KPwMsuvuwacBaIK2ma_hWDJV46nCildhx6IU",
+      "thumb": "https://api.ycwlsoft.com/xtab/wallpapers/official/cover/84c4ee48ae901d2cbb7a17f498dff232",
       "time": 0,
       "type": "2"
     }
@@ -2040,11 +2040,6 @@
       "name": "AI"
     }
   ],
-  "notes": [],
   "schemaVersion": 2,
-  "storage": {
-    "menuActiveId": "1",
-    "notesEnableV2": true,
-    "showAddIconFlag": true
-  }
+  "storage": { "menuActiveId": "1" }
 }
