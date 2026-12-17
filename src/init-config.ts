@@ -1,4 +1,5 @@
 import { api, avatarOf, type Profile } from './auth'
+import type { Remote } from './sync'
 import { readStore, writeStore, removeStore } from './storage'
 import { setDefaultDesktop, validateDesktop, type Desktop } from './native-model'
 import { normalizeInitComponents, type ComponentManifestEntry } from './media-manifest'
@@ -13,6 +14,8 @@ export interface RuntimeConfig {
   components?: ComponentManifestEntry[]
   /** 仅本次响应使用，不进入公共配置缓存。 */
   auth?: ConfigAuth
+  /** 当前账号配置仅供本次响应消费，不进入公共默认缓存。 */
+  userDesktop?: Remote
 }
 export interface InitConfig extends RuntimeConfig {
   desktop: Desktop
@@ -52,6 +55,19 @@ export function normalizeRuntimeConfig(value: unknown): RuntimeConfig {
   if (components) config.components = components
   const auth = normalizeConfigAuth(row.auth)
   if (auth) config.auth = auth
+  if (row.userDesktop !== undefined) {
+    const remote = row.userDesktop as Remote
+    if (
+      !remote ||
+      !Number.isSafeInteger(remote.revision) ||
+      remote.revision < 0 ||
+      ![1, 2].includes(remote.schemaVersion) ||
+      (remote.revision > 0 && !remote.snapshot) ||
+      (remote.revision === 0 && remote.snapshot)
+    )
+      throw Error('账号配置响应无效')
+    config.userDesktop = { ...remote, snapshot: remote.snapshot ? validateDesktop(remote.snapshot) : null }
+  }
   // 媒体版本随统一配置下发，不另行请求初始化或壁纸解析接口。
   if (typeof row.mediaVersion === 'string' && /^[a-zA-Z0-9._-]{1,128}$/.test(row.mediaVersion)) config.mediaVersion = row.mediaVersion
   if (new TextEncoder().encode(JSON.stringify(config)).length > 5 * 1024 * 1024) throw Error('初始化配置过大')
@@ -99,7 +115,7 @@ export async function fetchInitConfig(token?: string): Promise<InitConfig> {
 
 /** 写入缓存成功后才切换内存默认值，避免缓存失败却表现为已初始化。 */
 export async function persistInitConfig(config: InitConfig): Promise<void> {
-  const { auth: _auth, ...shared } = config
+  const { auth: _auth, userDesktop: _userDesktop, ...shared } = config
   await writeStore(INIT_CONFIG_KEY, shared)
   // 旧独立版本清单不再读取；统一配置落盘后回收，失败不影响已保存配置。
   await removeStore('componentVersionsV1').catch(() => undefined)
@@ -126,7 +142,7 @@ export async function fetchRuntimeConfig(): Promise<RuntimeConfig> {
 
 /** 缓存只包含白名单运行资料，不接收随响应夹带的桌面数据。 */
 export async function persistRuntimeConfig(config: RuntimeConfig): Promise<void> {
-  const { auth: _auth, ...shared } = normalizeRuntimeConfig(config)
+  const { auth: _auth, userDesktop: _userDesktop, ...shared } = normalizeRuntimeConfig(config)
   await writeStore(RUNTIME_CONFIG_KEY, shared)
 }
 

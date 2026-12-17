@@ -38,6 +38,7 @@ export type Message = {
   type:
     | 'load'
     | 'sync'
+    | 'resumeSync'
     | 'logout'
     | 'sendSms'
     | 'login'
@@ -61,6 +62,8 @@ export type Message = {
   /** 捕获请求发起时的令牌，仅用于防止迟到登录结果覆盖新会话；空串表示访客。 */
   configAuthToken?: string
   configRequestOwner?: string
+  configVersion?: number
+  configBaseRevision?: number
   catalogConfig?: RuntimeConfig
   account?: string
   secret?: string
@@ -209,14 +212,13 @@ async function activateSession(session: Session): Promise<Awaited<ReturnType<typ
   delete ctx.document.authNotice
   ctx.document.baseRevision = 0
   ctx.document.loginSyncPending = true
+  ctx.document.loginSyncVersion = ctx.document.version
   delete ctx.document.cloudMd5
   delete ctx.document.syncedLayoutFingerprint
   delete ctx.document.conflict
   delete ctx.document.error
   delete ctx.document.notesSync
   await persist(ctx)
-  await startInit(ctx)
-  schedule(ctx.key)
   return ctx
 }
 
@@ -235,6 +237,7 @@ async function browserLoggedOut(ctx: Awaited<ReturnType<typeof context>>): Promi
   delete ctx.document.error
   delete ctx.document.conflict
   delete ctx.document.loginSyncPending
+  delete ctx.document.loginSyncVersion
   if (ctx.document.notesSync) delete ctx.document.notesSync.error
   ctx.document.authNotice = {
     id: crypto.randomUUID(),
@@ -244,15 +247,15 @@ async function browserLoggedOut(ctx: Awaited<ReturnType<typeof context>>): Promi
 }
 
 /** 修改后等待 3 秒再同步，新修改重置计时，只上传最后一次完整设置。 */
-function schedule(key: string, postpone = true): void {
+function schedule(key: string, postpone = true, delay = 3000): void {
   // 新标签只确保已有任务会运行，不反复延后尚未提交的编辑。
   if (debounce && !postpone) return
   clearTimeout(debounce)
   debounce = setTimeout(() => {
     debounce = undefined
     void dispatch({ type: 'sync', key, automatic: true, silent: true }).catch(() => undefined)
-  }, 3000)
-  if (globalThis.chrome?.alarms) void chrome.alarms.create('xtab-sync', { periodInMinutes: 1 })
+  }, delay)
+  if (globalThis.chrome?.alarms) void chrome.alarms.create('xtab-sync', { when: Date.now() + delay })
 }
 /** 校验服务端快照完整性，避免错误接口响应覆盖本地桌面。 */
 function remoteValid(value: Remote, local?: LocalDocument): Remote {
@@ -286,6 +289,8 @@ async function startInit(ctx: ViewState & { session?: Session }, force = false, 
   if (!owner) return
   initLoading = true
   const token = ctx.session?.token || ''
+  const configVersion = ctx.document.version,
+    configBaseRevision = ctx.document.baseRevision
   const extension = !!globalThis.chrome?.runtime?.id
   if (extension) initError = ''
   void (async () => {
@@ -312,7 +317,7 @@ async function startInit(ctx: ViewState & { session?: Session }, force = false, 
           continue
         }
         // 请求已成功，校验/存储阶段失败不能触发另一轮下载。
-        await dispatch({ type: 'applyInit', config, configAuthToken: token, configRequestOwner: owner })
+        await dispatch({ type: 'applyInit', config, configAuthToken: token, configRequestOwner: owner, configVersion, configBaseRevision })
         return
       }
     } catch (error) {
@@ -326,10 +331,17 @@ async function startInit(ctx: ViewState & { session?: Session }, force = false, 
   })()
 }
 /** 首次启动配置到达后替换未编辑的骨架桌面；已有桌面或真实编辑只更新配置缓存。 */
-async function applyInit(ctx: ViewState & { session?: Session }, config: InitConfig, authToken?: string): Promise<ViewState> {
+async function applyInit(
+  ctx: ViewState & { session?: Session },
+  config: InitConfig,
+  authToken?: string,
+  version?: number,
+  baseRevision?: number,
+): Promise<ViewState> {
+  const versionBeforeDefaults = ctx.document.version
   const normalized = normalizeInitConfig(config)
   await persistInitConfig(normalized)
-  const { auth, ...shared } = normalized
+  const { auth, userDesktop, ...shared } = normalized
   initConfig = shared
   runtimeConfig = shared
   initError = ''
@@ -356,51 +368,81 @@ async function applyInit(ctx: ViewState & { session?: Session }, config: InitCon
     delete ctx.document.seed
     await persist(ctx)
   }
+  // 账号内容只消费与本次身份一致的响应；已完成上传后到达的旧配置不能回滚基线。
+  if (
+    ctx.session &&
+    authToken === ctx.session.token &&
+    authToken === currentSession?.token &&
+    auth?.status === 'authenticated' &&
+    auth.profile.userId === ctx.session.profile.userId &&
+    userDesktop &&
+    (baseRevision === undefined || baseRevision === ctx.document.baseRevision)
+  ) {
+    const login =
+      !!ctx.document.loginSyncPending &&
+      ctx.document.loginSyncVersion === versionBeforeDefaults &&
+      (version === undefined || version === versionBeforeDefaults)
+    // 请求期间编辑过时按普通冲突规则处理，禁止登录优先策略覆盖新编辑。
+    delete ctx.document.loginSyncPending
+    delete ctx.document.loginSyncVersion
+    return synchronize(ctx, undefined, login, true, false, userDesktop)
+  }
   return view(ctx)
 }
-/** 同步时先检查云端版本；异常只改变状态，保留用户本地数据。 */
+/** config 响应应用远端配置；其余同步只提交本地修改，异常保留本机数据。 */
 async function synchronize(
   ctx: Awaited<ReturnType<typeof context>>,
   choice?: 'local' | 'cloud',
   login = false,
   silent = false,
   automatic = false,
+  suppliedRemote?: Remote,
 ): Promise<ViewState> {
   if (!ctx.session) return view(ctx)
   // 旧版本过期标记不替代服务端判断；本次实际同步确认 401 后才退出。
   delete ctx.document.authExpired
-  login = login || !!ctx.document.loginSyncPending
+  // 无待提交修改时绝不查询；旧周期闹钟或页面在线事件也只能唤醒真实写任务。
+  if (!suppliedRemote && !choice && !ctx.document.dirty && !ctx.document.notesSync?.dirty) return view(ctx)
+  if (automatic && (ctx.document.conflict || ctx.document.notesSync?.conflict || ctx.document.loginSyncPending)) return view(ctx)
   const windowKey = 'sync:' + ctx.session.profile.userId
   const dirtyVersion = ctx.document.dirty || ctx.document.notesSync?.dirty || login ? ctx.document.version : undefined
-  if (!(await claimRequestWindow(windowKey, !automatic, dirtyVersion))) return view(ctx)
+  if (!suppliedRemote && !(await claimRequestWindow(windowKey, !automatic, dirtyVersion))) return view(ctx)
   const d = ctx.document,
     beforeSync = validateDesktop(ctx.document.snapshot)
   // 便签冲突只作用于便签，桌面冲突只作用于布局，不能用同一次选择覆盖无关数据。
   const notesChoice = choice && !d.conflict && d.notesSync?.conflict ? choice : undefined
   const desktopChoice = notesChoice ? undefined : choice
-  // 登录换号时不能沿用上一账号的云端摘要基线，必须读取完整快照。
-  const query =
-    !login && !desktopChoice && d.cloudMd5 && d.notesSync?.initialized
-      ? { knownMd5: d.cloudMd5, knownRevision: String(d.baseRevision) }
-      : undefined
-  const call = (body?: unknown, params?: Record<string, string>) => api<Remote>('/xtab/desktop', ctx.session!.token, body, params)
+  // 上传只使用本地已确认基线；冲突选择使用 config 已取得的版本，不再预读 desktop。
+  const call = (body: unknown) => api<Remote>('/xtab/sync', ctx.session!.token, body)
   let notesAttempted = false
   // 本次布局同步是否确认成功；只有布局和便签都成功才允许记录同步时间。
   let layoutSynced = false
   try {
-    const remote = remoteValid(await call(undefined, query), d),
+    const remote = suppliedRemote
+        ? remoteValid(suppliedRemote, d)
+        : desktopChoice && d.conflict
+          ? d.conflict
+          : {
+              revision: d.baseRevision,
+              schemaVersion: 2 as const,
+              snapshot: null,
+              md5: d.cloudMd5,
+              updatedAt: null,
+            },
       emptyCloud = remote.revision === 0
     // 登录动作以云端为准：云端有配置就覆盖本机；云端为空时只有真实编辑才上传，未编辑的默认配置保持本机。
-    notesAttempted = true
-    await syncNotes(d, ctx.session.token, remote.snapshot ? noteRows(remote.snapshot) : [], notesChoice, login && !emptyCloud)
+    if (suppliedRemote || d.notesSync?.dirty || d.notesSync?.legacyPending || notesChoice || !d.notesSync?.initialized) {
+      notesAttempted = true
+      await syncNotes(d, ctx.session.token, remote.snapshot ? noteRows(remote.snapshot) : [], notesChoice, login && !emptyCloud)
+    }
     // 便签接口已确认身份失效时禁止继续上传桌面。
     if (d.authExpired) throw new ApiError('登录已退出', 401)
-    await persist(ctx)
     // dirty 只作兼容标记；有基线时按当前配置复核，撤销编辑后自动接受云端新版。
     const currentFingerprint = await layoutFingerprint(d.snapshot)
     if (d.syncedLayoutFingerprint) d.dirty = currentFingerprint !== d.syncedLayoutFingerprint
     let action: 'push' | 'pull' | 'conflict' | 'idle'
-    if (login) action = emptyCloud ? (d.dirty ? 'push' : 'idle') : 'pull'
+    if (!suppliedRemote && !desktopChoice) action = d.dirty ? 'push' : 'idle'
+    else if (login) action = emptyCloud ? (d.dirty ? 'push' : 'idle') : 'pull'
     else if (remote.revision === 0 && d.baseRevision === 0) action = d.dirty ? 'push' : 'idle'
     else action = decideSync(d, remote.revision)
     // 旧版误标或上传回执丢失：配置内容相同可直接确认新版，云端回退仍保留保护。
@@ -443,16 +485,16 @@ async function synchronize(
       d.localSavedAt = new Date().toISOString()
       layoutSynced = true
     } else if (action === 'push') {
-      if (!d.notesSync?.initialized) throw Error('备忘录尚未迁移成功，已保留本地设置，请稍后重试')
-      const result = remoteValid(
-        await call({
-          baseRevision: remote.revision,
-          schemaVersion: 2,
-          snapshot: portableDesktop(withoutLocalDraftPreviews(withoutNotes(d.snapshot))),
-        }),
-      )
+      if (!d.notesSync?.initialized || d.notesSync.legacyPending) throw Error('备忘录尚未迁移成功，已保留本地设置，请稍后重试')
+      const snapshot = portableDesktop(withoutLocalDraftPreviews(withoutNotes(d.snapshot)))
+      const result = remoteValid(await call({ baseRevision: remote.revision, schemaVersion: 2, snapshot }))
       // 后端回执必须确认版本递增且摘要来自本次快照，否则写入未生效，不能当作同步成功。
-      if (result.revision !== remote.revision + 1) throw Error('云端保存回执与本次提交不一致')
+      if (
+        result.revision !== remote.revision + 1 ||
+        !result.snapshot ||
+        (await layoutFingerprint(result.snapshot)) !== (await layoutFingerprint(snapshot))
+      )
+        throw Error('云端保存回执与本次提交不一致')
       d.baseRevision = result.revision
       d.cloudMd5 = result.md5 || undefined
       d.dirty = false
@@ -466,7 +508,10 @@ async function synchronize(
       layoutSynced = true
     }
     if (action !== 'conflict') d.syncedLayoutFingerprint = await layoutFingerprint(d.snapshot)
-    if (!d.notesSync?.error) delete d.loginSyncPending
+    if (!d.notesSync?.error) {
+      delete d.loginSyncPending
+      delete d.loginSyncVersion
+    }
     // 清除旧桌面正文只在独立存储确认后安排，使用当前版本 CAS，不能提前删除旧云端副本。
     if (
       d.notesSync?.initialized &&
@@ -492,21 +537,41 @@ async function synchronize(
     d.error = d.authExpired ? '登录已过期，请重新登录' : e instanceof Error ? e.message : '同步失败'
     if (e instanceof ApiError && e.status === 409) {
       try {
-        d.conflict = remoteValid(await api<Remote>('/xtab/desktop', ctx.session.token))
-        d.error = '检测到其他设备的修改，请选择要保留的版本'
+        const config = await fetchInitConfig(ctx.session.token)
+        if (config.auth?.status !== 'authenticated' || config.auth.profile.userId !== ctx.session.profile.userId || !config.userDesktop)
+          throw Error('无法读取当前账号配置')
+        const remote = remoteValid(config.userDesktop)
+        // 写入已成功但回执丢失时只确认相同内容，不能再写一次或误报冲突。
+        if (
+          remote.revision > d.baseRevision &&
+          remote.snapshot &&
+          (await layoutFingerprint(remote.snapshot)) === (await layoutFingerprint(portableDesktop(d.snapshot)))
+        ) {
+          d.baseRevision = remote.revision
+          d.cloudMd5 = remote.md5 || undefined
+          d.dirty = false
+          d.syncedLayoutFingerprint = await layoutFingerprint(d.snapshot)
+          delete d.conflict
+          delete d.error
+          layoutSynced = true
+        } else {
+          d.conflict = remote
+          d.error = '检测到其他设备的修改，请选择要保留的版本'
+        }
       } catch {
         /* 下次同步重试读取冲突版本。 */
       }
     }
   }
   // 布局接口故障不阻断已迁移的独立备忘录；首次迁移仍需确认旧云端正文。
-  if (!notesAttempted && d.notesSync?.initialized && !d.authExpired) await syncNotes(d, ctx.session.token, [], notesChoice)
+  if (!notesAttempted && d.notesSync?.dirty && d.notesSync.initialized && !d.authExpired)
+    await syncNotes(d, ctx.session.token, [], notesChoice)
   // 只有布局和便签本次都确认成功才记录同步时间；任一支失败都清除旧标记，避免显示同步成功。
   const notesFailed = !!d.notesSync?.error || !!d.notesSync?.conflict
   if (!layoutSynced || d.authExpired || !!d.error || !!d.conflict || notesFailed) delete d.lastSynced
   else d.lastSynced = new Date().toISOString()
   // 在静默清理错误前记录结果，不能把离线失败误记为成功窗口。
-  await finishRequestWindow(windowKey, !!d.lastSynced, 300000)
+  await finishRequestWindow(windowKey, !!d.lastSynced, 0)
   // 自动同步的偶发失败只留待下次重试，不留下可展示错误；冲突与登录过期仍需用户处理。
   if (silent && !d.authExpired && !d.conflict && !d.notesSync?.conflict) {
     delete d.error
@@ -526,7 +591,16 @@ async function synchronize(
     // 布局或便签实际应用后才发布更新标记，普通轮询和仅上传不触发提示。
     d.cloudUpdateId = crypto.randomUUID()
   }
-  return persist(ctx)
+  const result = await persist(ctx)
+  clearTimeout(debounce)
+  debounce = undefined
+  if (typeof globalThis.chrome?.alarms?.clear === 'function') await chrome.alarms.clear('xtab-sync')
+  // 仅未提交数据失败时安排下一次单次重试，成功与冲突都停止，不创建周期任务。
+  if ((d.dirty || d.notesSync?.dirty) && !d.conflict && !d.notesSync?.conflict) {
+    const window = await readStore<{ retryAt: number }>('requestWindow:' + windowKey)
+    schedule(ctx.key, true, Math.max(3000, (window?.retryAt ?? 0) - Date.now()))
+  }
+  return result
 }
 /** 执行限定命令，任何页面传入的账号分区必须与当前会话一致。 */
 async function handle(m: Message): Promise<ViewState> {
@@ -534,7 +608,8 @@ async function handle(m: Message): Promise<ViewState> {
   if (m.type === 'login') {
     const session = await connectBrowserSession(await login(m.mode ?? 'password', m.account ?? '', m.secret ?? ''))
     const ctx = await activateSession(session)
-    return synchronize(ctx, undefined, true)
+    const config = await fetchInitConfig(ctx.session!.token)
+    return applyInit(ctx, config, ctx.session!.token, ctx.document.version, ctx.document.baseRevision)
   }
   const ctx = await context()
   // 组件只提交自身配置操作；锁内重读并合并，不把整份旧页面快照写回来。
@@ -578,7 +653,6 @@ async function handle(m: Message): Promise<ViewState> {
     if (!m.localOnly) {
       if (m.startup || openedKey !== ctx.key) {
         openedKey = ctx.key
-        if (ctx.session) schedule(ctx.key, false)
         // 普通读取不能在失败且无缓存时反复开启新一轮请求；新页面与显式重试仍可刷新。
         await startInit(ctx, false, !!m.startup)
       }
@@ -594,7 +668,7 @@ async function handle(m: Message): Promise<ViewState> {
   if (m.type === 'applyInit') {
     if (!m.config) throw Error('缺少初始化配置')
     if (m.configRequestOwner && !(await ownsStartupRequest(m.configRequestOwner))) return view(ctx)
-    const result = await applyInit(ctx, m.config, m.configAuthToken)
+    const result = await applyInit(ctx, m.config, m.configAuthToken, m.configVersion, m.configBaseRevision)
     if (m.configRequestOwner) await finishStartupRequest(m.configRequestOwner, true)
     return result
   }
@@ -647,6 +721,19 @@ async function handle(m: Message): Promise<ViewState> {
     const result = await persist(ctx)
     if (ctx.session) schedule(ctx.key)
     return result
+  }
+  // worker 重建只恢复未提交写任务，不请求 config、不检查远端版本。
+  if (m.type === 'resumeSync') {
+    if (
+      ctx.session &&
+      (ctx.document.dirty || ctx.document.notesSync?.dirty) &&
+      !ctx.document.conflict &&
+      !ctx.document.notesSync?.conflict
+    ) {
+      const window = await readStore<{ retryAt: number }>('requestWindow:sync:' + ctx.session.profile.userId)
+      schedule(ctx.key, false, Math.max(3000, (window?.retryAt ?? 0) - Date.now()))
+    }
+    return view(ctx)
   }
   // 后台定时补偿和恢复网络不能打断正在等待的编辑防抖；手动同步仍可立即执行。
   if (m.type === 'sync') {

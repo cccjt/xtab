@@ -1,7 +1,6 @@
 # 后端接口约定
 
-> **2026-12-16 配置同步目标**：全部组件仅使用本地存储；由宿主通过一个统一配置同步接口完成版本检查、整份配置下载与上传。具体协议待前后端配套实施，见[组件存储与同步规范](component-storage-sync.md)。下文现有接口仍用于描述当前实现和兼容迁移，不授权新组件直接调用云端存储或同步接口。
-
+> **宿主内部协议，禁止作为组件 SDK 文档发布。** 配置读取统一使用 `GET /xtab/config`，配置提交只使用 `POST /xtab/sync`；没有空闲轮询。组件仅通过 `cloudstrong` 操作自身配置，正文仍走独立数据接口。
 
 本文描述扩展需要的 HTTP 协议。服务端可使用任意语言、框架和存储方式实现，不依赖特定后端项目、模块或表结构。本地桌面、备忘录和文件备份无需服务端；登录与云同步需要实现认证、桌面及独立备忘录接口，在线组件按需实现。
 
@@ -18,12 +17,12 @@
 - 时间戳使用带时区的 ISO 8601 字符串；只有日期的字段使用 `YYYY-MM-DD`。缺失测量值用 `null`，不要用假数据或零代替。
 - 所有发往自有后端的请求都携带 `X-XTab-Client` 请求头，用于告知服务端当前客户端形态，只作展示与兼容性判断，不参与鉴权：
 
-  | 取值 | 含义 |
-  | --- | --- |
-  | `web` | 网页版（HTML），包括本地预览与 `xtab.ycwlsoft.com` |
-  | `ext-chrome` / `ext-edge` / `ext-firefox` / `ext-opera` / `ext-brave` | 对应浏览器的扩展 |
-  | `ext-vivaldi` / `ext-yandex` / `ext-360` / `ext-qq` / `ext-sogou` | 对应国产或衍生 Chromium 浏览器的扩展 |
-  | `ext-other` | 无法识别浏览器的扩展 |
+  | 取值                                                                  | 含义                                               |
+  | --------------------------------------------------------------------- | -------------------------------------------------- |
+  | `web`                                                                 | 网页版（HTML），包括本地预览与 `xtab.ycwlsoft.com` |
+  | `ext-chrome` / `ext-edge` / `ext-firefox` / `ext-opera` / `ext-brave` | 对应浏览器的扩展                                   |
+  | `ext-vivaldi` / `ext-yandex` / `ext-360` / `ext-qq` / `ext-sogou`     | 对应国产或衍生 Chromium 浏览器的扩展               |
+  | `ext-other`                                                           | 无法识别浏览器的扩展                               |
 
   服务端应把未知或缺失的值视为 `unknown`，不能据此拒绝请求。浏览器跨域部署时，预检响应需要允许该请求头（本项目 Spring 配置已用 `allowedHeaders("*")` 反射请求头）。
 
@@ -46,6 +45,7 @@
 上线需前后端配套更新：旧前端只发送裸指纹，更新后端后会被拒绝；新前端访问旧后端也无法领取新票据。升级失败仍保留已有本地壁纸或内置背景；这不是网络鉴权成功。部署与浏览器更新顺序需在发布前协调，不能开放旧入口作为长期后门。
 
 ## 初始化配置
+
 
 扩展与网页版启动恢复唯一一份本机配置；没有本机数据和配置缓存时，直接使用与后端同源生成的完整内置默认桌面，匿名离线首次打开也有完整分组。时间和搜索骨架仅作加载占位与背景兜底。页面打开后异步刷新 `/config`；已登录用户另外与自己的云端桌面同步。网络失败保留本地内容。
 
@@ -80,15 +80,15 @@
 
 ## 登录与退出
 
-| 方法与路径 | 请求 JSON | 响应 data |
-| --- | --- | --- |
-| `POST /app/auth/initialize` | `{}` | `{publicKey:string}` |
-| `POST /app/auth/sms/send` | `{phone:string}`，字段为密文 | `null` |
-| `POST /app/auth/sms/login` | `{phone:string,smsCode:string}`，每个字段分别加密 | 登录结果 |
-| `POST /app/auth/password-login` | `{username:string,password:string}`，每个字段分别加密 | 登录结果 |
-| `POST /xtab/auth/password-login` | 同上；xTab 客户端密码登录走这个入口 | 登录结果 |
-| `POST /app/auth/avatar` | `{avatar:string}`，携带 Bearer 令牌 | `null` |
-| `POST /app/auth/logout` | `{}`，携带 Bearer 令牌 | `null` |
+| 方法与路径                       | 请求 JSON                                             | 响应 data            |
+| -------------------------------- | ----------------------------------------------------- | -------------------- |
+| `POST /app/auth/initialize`      | `{}`                                                  | `{publicKey:string}` |
+| `POST /app/auth/sms/send`        | `{phone:string}`，字段为密文                          | `null`               |
+| `POST /app/auth/sms/login`       | `{phone:string,smsCode:string}`，每个字段分别加密     | 登录结果             |
+| `POST /app/auth/password-login`  | `{username:string,password:string}`，每个字段分别加密 | 登录结果             |
+| `POST /xtab/auth/password-login` | 同上；xTab 客户端密码登录走这个入口                   | 登录结果             |
+| `POST /app/auth/avatar`          | `{avatar:string}`，携带 Bearer 令牌                   | `null`               |
+| `POST /app/auth/logout`          | `{}`，携带 Bearer 令牌                                | `null`               |
 
 公钥使用 PEM 包装或纯 Base64 的 SPKI 格式。加密方式为 RSA-OAEP，摘要与 MGF1 摘要均为 SHA-256、空 label；各字段原文先编码为 UTF-8，加密后以 Base64 发送。私钥只保留在服务端。
 
@@ -114,11 +114,11 @@ xTab 的密码登录单独走 `POST /xtab/auth/password-login`，来源标定为
 
 登录结果与 `GET /app/auth/me` 的 `avatar` 字段是**字符串或 null**，客户端按以下两种形态渲染：
 
-| 取值 | 含义 |
-| --- | --- |
-| `preset:1` … `preset:8` | 客户端内置的预设头像标识，图片资源在客户端，服务端只存标识 |
-| `data:image/png\|jpeg\|webp;base64,…` | 客户端裁切压缩后的图片（160×160，通常不足 20 KB） |
-| `null` 或省略 | 未设置，客户端显示昵称首字母 |
+| 取值                                  | 含义                                                       |
+| ------------------------------------- | ---------------------------------------------------------- |
+| `preset:1` … `preset:8`               | 客户端内置的预设头像标识，图片资源在客户端，服务端只存标识 |
+| `data:image/png\|jpeg\|webp;base64,…` | 客户端裁切压缩后的图片（160×160，通常不足 20 KB）          |
+| `null` 或省略                         | 未设置，客户端显示昵称首字母                               |
 
 `POST /app/auth/avatar` 请求 `{avatar:string}`，只作用于令牌对应的用户，不接受指定用户；传空串表示恢复默认头像（字段置空）。服务端应校验取值形状并限制长度（建议 ≤ 200 000 字符），拒绝 SVG、`http` 外链及其他任意字符串，避免把可执行内容或未受控的外链写进账号资料。成功返回 `data:null`，客户端随后重新渲染头像。
 
@@ -126,19 +126,17 @@ xTab 的密码登录单独走 `POST /xtab/auth/password-login`，来源标定为
 
 ## 桌面云同步
 
-两个接口均需要登录。
+### GET /xtab/config 中的账号配置
 
-### GET /xtab/desktop
+公共 `desktop` 保持默认配置用途，已登录响应另外携带 `userDesktop: {revision,schemaVersion,snapshot,md5,updatedAt}`。它只来自当前令牌账号，置于公共缓存之外；访客或身份过期时省略。客户端只在本次响应身份匹配时消费，不能将账号配置写入公共默认缓存。
 
-返回 `{revision:number,schemaVersion:2,snapshot:Desktop,updatedAt:string|null}`。用户记录不存在或历史快照为空时返回 `revision=0/snapshot=null`，不自动创建默认副本；客户端登录后若本机有真实编辑就上传，没有编辑则保留本机默认配置。首次保存使用 `baseRevision=0` 插入 revision=1；历史空记录允许以当前行版本做一次 CAS 初始化。之后默认配置改变不会联动修改已保存用户。
+云端尚无配置时返回 `revision=0,snapshot=null`，不自动创建默认副本；已有记录返回完整快照，不使用摘要查询或省略正文。登录时云端已有配置则应用并保留本地恢复副本；云端为空只上传真实编辑。普通打开时遇到本地未提交编辑与远端变更，保留本机并显示冲突。迟到响应不能回滚新编辑或已完成上传的基线。
 
-`revision` 为 JavaScript 安全整数范围内的正整数；`revision=0` 只在尚无用户配置时返回。客户端不会把未编辑的默认配置当作个人配置上传，云端有快照时才覆盖本机。
+启动与显式配置刷新获取一次；没有周期查询。配置失败保留当前本机内容。公共默认、账号配置、独立正文各自隔离。
 
-支持可选查询参数 `knownMd5`（32 位小写十六进制）与 `knownRevision`（上次确认的云端版本）。服务端对快照 JSON 的对象键递归排序后，以 UTF-8 编码计算 MD5，读取及保存响应均返回 `md5`。MD5 仅用于判断变化，认证和写入并发控制仍使用令牌与版本号。
+### POST /xtab/sync
 
-两个参数都匹配时返回 `{revision,schemaVersion,md5,unchanged:true,snapshot:null,updatedAt}`，省略快照正文；参数缺失、摘要不同或版本不同则返回完整快照及 `unchanged:false`。即使摘要相同，版本变化也需要完整响应，以保持冲突检测准确。客户端只在摘要和版本均与本地保存的云端基线一致时接受省略正文。旧服务端未返回 MD5 时继续按完整快照同步。
-
-### POST /xtab/desktop
+仅登录账号可调用。旧 `GET/POST /xtab/desktop` 路由已移除，开发阶段不提供旧宿主兼容路径。
 
 请求为 `{baseRevision:number,schemaVersion:2,snapshot:Desktop}`。`baseRevision` 是客户端上次读取的云端版本；首次保存为 0。
 
@@ -146,24 +144,24 @@ xTab 的密码登录单独走 `POST /xtab/auth/password-login`，来源标定为
 
 - 服务端必须原子比较版本并写入：匹配时保存快照，版本加 1；不匹配返回 HTTP 409，不能覆盖其他设备的修改。
 - 同一账号并发首次保存时，只能有一次成功；失败请求应返回 409。
-- 成功返回与 GET 相同的结构，版本和快照必须对应本次实际写入。客户端遇到 409 会重新 GET，由用户决定保留哪个版本。
+- 成功返回与 `userDesktop` 相同的结构，版本和快照必须对应本次实际写入。客户端直接使用已确认的 `baseRevision` 提交，不预读。遇到 409 只通过 `config` 获取当前冲突版本；内容相同可确认丢失的上传回执，其余由用户选择。
 - 不能用客户端时间戳决定覆盖顺序，也不能把不同用户的数据合并。
 
 `Desktop` 的 v2 结构：
 
 ```typescript
-type Json = null | boolean | number | string | Json[] | {[key:string]:Json};
+type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 interface Desktop {
-  schemaVersion: 2;
-  baseConfig: Record<string, Json>;
+  schemaVersion: 2
+  baseConfig: Record<string, Json>
   componentConfig?: {
-    clock?: Record<string, Json>;
-    search?: Record<string, Json>;
-    hotSearch?: Json[];
-  };
-  navConfig: Record<string, Json>[];
-  storage: Record<string, Json>;
-  notes: Json[];
+    clock?: Record<string, Json>
+    search?: Record<string, Json>
+    hotSearch?: Json[]
+  }
+  navConfig: Record<string, Json>[]
+  storage: Record<string, Json>
+  notes: Json[]
 }
 ```
 
@@ -189,13 +187,13 @@ interface Desktop {
 
 天气对象包含 `source`、`sourceUrl`、`license`、`status`（`ok` 或 `partial`）、`message`、`latitude`、`longitude`、`timezone`、`updatedAt`，以及：
 
-| 字段 | 内容 |
-| --- | --- |
-| `current` | `time, temperature, weatherCode, isDay, feelsLike, humidity, pressure, windSpeed, windDirection, precipitationAmount` |
-| `hourly` | 最多 24 项，每项 `time, temperature, weatherCode, isDay, precipitationProbability, windSpeed, windDirection` |
-| `forecast` | 最多 7 项，每项 `date, weatherCode, low, high, sunrise, sunset, windSpeed, precipitationProbability` |
-| `precipitation` | `{resolution:"hourly",hours:[{time,probability,amount}]}` |
-| `airQuality` | 缺少数据时为 `{value:null,status:"unavailable"}`，同时使用 `status:"partial"` 并说明原因 |
+| 字段            | 内容                                                                                                                  |
+| --------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `current`       | `time, temperature, weatherCode, isDay, feelsLike, humidity, pressure, windSpeed, windDirection, precipitationAmount` |
+| `hourly`        | 最多 24 项，每项 `time, temperature, weatherCode, isDay, precipitationProbability, windSpeed, windDirection`          |
+| `forecast`      | 最多 7 项，每项 `date, weatherCode, low, high, sunrise, sunset, windSpeed, precipitationProbability`                  |
+| `precipitation` | `{resolution:"hourly",hours:[{time,probability,amount}]}`                                                             |
+| `airQuality`    | 缺少数据时为 `{value:null,status:"unavailable"}`，同时使用 `status:"partial"` 并说明原因                              |
 
 `isDay` 为布尔值，`weatherCode` 为 WMO 天气代码；温度为摄氏度、风速 km/h、风向度数、湿度及降水概率为 0–100、气压 hPa、降水量 mm。
 
@@ -221,14 +219,12 @@ interface Desktop {
     "meanings": [
       {
         "partOfSpeech": "interjection",
-        "definitions": [
-          {"definition":"A greeting.","example":"Hello, friend!","synonyms":[],"antonyms":[]}
-        ],
+        "definitions": [{ "definition": "A greeting.", "example": "Hello, friend!", "synonyms": [], "antonyms": [] }],
         "synonyms": [],
         "antonyms": []
       }
     ],
-    "license": {"name":"实际许可名称","url":"https://provider.example/license"},
+    "license": { "name": "实际许可名称", "url": "https://provider.example/license" },
     "sourceUrls": ["https://provider.example/word/hello"]
   }
 ]
@@ -290,7 +286,7 @@ interface Desktop {
 `GET /app/server/nodes` 需要 Bearer 令牌，仅返回当前账号有权读取的节点。响应 data 是数组，每项为：
 
 ```json
-{"name":"服务器","online":true,"lastCpu":12.5,"lastMem":43.2,"lastDisk":61.0,"lastReportAt":"2026-12-05T08:00:00Z"}
+{ "name": "服务器", "online": true, "lastCpu": 12.5, "lastMem": 43.2, "lastDisk": 61.0, "lastReportAt": "2026-12-05T08:00:00Z" }
 ```
 
 利用率字段为 0–100 的数字或 `null`。不需要向扩展提供主机地址、密码或运维配置。当前原生组件最多展示前 8 个节点，脚本监控最多取前 50 个；未提供的历史及吞吐量保持为空。
@@ -319,7 +315,23 @@ interface Desktop {
 可选查询参数：`knownRevision`、`knownMd5`。完整响应：
 
 ```json
-{"revision":1,"md5":"32 位小写十六进制摘要","updatedAt":"2026-12-05T10:00:00Z","unchanged":false,"notes":[{"id":"note-1","title":"示例","content":"# Markdown\n也可保留 HTML 正文","fixed":false,"deleted":false,"ct":1796464800000,"ut":1796464800000}]}
+{
+  "revision": 1,
+  "md5": "32 位小写十六进制摘要",
+  "updatedAt": "2026-12-05T10:00:00Z",
+  "unchanged": false,
+  "notes": [
+    {
+      "id": "note-1",
+      "title": "示例",
+      "content": "# Markdown\n也可保留 HTML 正文",
+      "fixed": false,
+      "deleted": false,
+      "ct": 1796464800000,
+      "ut": 1796464800000
+    }
+  ]
+}
 ```
 
 空账户返回 `revision:0, notes:[], md5:null, updatedAt:null`。已知版本和摘要均一致时返回 `unchanged:true, notes:null`，其余字段保留；不一致必须返回完整集合。读取故障、损坏索引或缺失正文文件返回错误，不能伪装为空集合。
@@ -334,7 +346,6 @@ interface Desktop {
 
 迁移与重试规则：先确认独立接口保存成功，再清理旧桌面正文；失败保持本地及旧云端副本。同 ID 的不同旧内容保留副本，重复迁移不能重复创建。冲突由用户明确选择保留本机或云端，替换前保留本地备份。启动恢复和 3 秒防抖同样适用于备忘录；关闭页面不触发额外提交。
 
-
 ### Picsum 摄影图库
 
 `GET /xtab/widgets/wallpapers/picsum/list?page=1&size=24`，公开接口，无需登录。页码限制 1–1000，size 限制 1–100。响应 data 为 `{status:"ok",data:[{_id,raw,thumb,name,type:1}],page,hasMore}`，没有虚构的总数。满页可继续请求，空页结束；上游错误返回失败，不作为空图库缓存。
@@ -344,7 +355,6 @@ interface Desktop {
 现有收藏接口增加 `source:"picsum"`。收藏仍需登录，由服务端保存图片；图片源仅接受 Picsum 固定 ID 路径，最多一次跳转到 `fastly.picsum.photos` 的固定图片路径。需要后端部署此版本后才能使用新来源的云收藏和代理回退。
 
 来源文档：https://picsum.photos/ 。Wallhaven 分类分页继续沿用现有接口；随机单图服务不纳入图库。
-
 
 ### 组件富文本说明（2026-12-16）
 

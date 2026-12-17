@@ -23,6 +23,8 @@ export interface LocalDocument {
   authExpired?: boolean
   authNotice?: { id: string; message: string }
   loginSyncPending?: boolean
+  /** 显式登录时的本机版本，后续编辑不能再被登录优先策略覆盖。 */
+  loginSyncVersion?: number
   accountRecovery?: Desktop
   exitRecovery?: Desktop
   conflict?: Remote

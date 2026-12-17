@@ -20,6 +20,18 @@ import { CACHE_CLEANUP_ALARM, reconcilePluginCaches } from './plugin-cache-clean
 const renderWebsiteIcon = createWebsiteIconRenderer(chrome)
 const renderScriptPage = createScriptPageRenderer(chrome)
 
+// 先移除旧周期闹钟，再仅恢复待提交修改的单次任务，避免清掉刚恢复的闹钟。
+const syncReady = chrome.alarms
+  .clear('xtab-sync')
+  .then(() => dispatch({ type: 'resumeSync' }))
+  .catch(() => undefined)
+
+/** worker 启动恢复结束前暂缓账号任务，避免并发事件抢先重建同步闹钟。 */
+async function dispatchWhenSyncReady(message: Message) {
+  await syncReady
+  return dispatch(message)
+}
+
 const ASSET_ALARM = 'xtab-asset-prefetch'
 // 安装时网络不可用就按分钟级退避重试，避免离线时每分钟发一次请求。
 const ASSET_RETRY_MINUTES = [1, 5, 15, 60, 360]
@@ -69,7 +81,7 @@ chrome.runtime.onMessage.addListener(
     } else if (message.type === 'componentUpdates' || message.type === 'componentUpdatesOnline') {
       if (!isTrustedUpdateSender(sender, chrome.runtime)) return false
       operation = message.type === 'componentUpdatesOnline' ? startUpdateScheduler('online') : handleUpdateRequest(message.action)
-    } else operation = message.type === 'widgetService' ? widgetService(message) : dispatch(message)
+    } else operation = message.type === 'widgetService' ? widgetService(message) : dispatchWhenSyncReady(message)
     operation.then(
       (data) => respond({ ok: true, data }),
       (error) => respond({ ok: false, error: error instanceof Error ? error.message : '操作失败' }),
@@ -80,8 +92,8 @@ chrome.runtime.onMessage.addListener(
 // 定时重试遵守当前编辑防抖，避免在用户持续修改时提前上传。
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === 'xtab-sync') {
-    void dispatch({ type: 'sync', automatic: true, silent: true })
-    // 分钟级闹钟同时兜底恢复被回收的 AI 常连。
+    void dispatchWhenSyncReady({ type: 'sync', automatic: true, silent: true })
+    // 待提交任务唤醒后台时同时恢复被回收的 AI 常连。
     void ensureAiBridgeStarted().catch(() => undefined)
   }
   if (alarm.name === UPDATE_ALARM) void handleUpdateAlarm().catch(() => undefined)
@@ -98,9 +110,9 @@ chrome.runtime.onInstalled?.addListener(() => {
   void syncRegistrations().catch(() => undefined)
   void ensureAiBridgeStarted().catch(() => undefined)
 })
-// 每次浏览器启动都检查账号云端版本，并恢复未提交修改；访客不会联网。
+// 每次浏览器启动读取一次配置并恢复未提交修改；访客不会联网。
 chrome.runtime.onStartup.addListener(() => {
-  void dispatch({ type: 'load', startup: true }).catch(() => undefined)
+  void dispatchWhenSyncReady({ type: 'load', startup: true }).catch(() => undefined)
   void startUpdateScheduler().catch(() => undefined)
   void runAssetPrefetch().catch(() => undefined)
   void syncRegistrations().catch(() => undefined)
@@ -115,14 +127,13 @@ void syncRegistrations().catch(() => undefined)
 // USER_SCRIPT 世界只能通过长连接与宿主通信；连接名与页面地址在服务层再次校验。
 chrome.runtime.onConnect?.addListener((port) => handlePagePluginPort(port))
 // Firefox 把用户脚本连接送到专用事件，Chrome 与 Firefox 各挂一次互不影响。
-;(chrome.runtime as unknown as { onUserScriptConnect?: { addListener(callback: (port: unknown) => void): void } })
-  .onUserScriptConnect?.addListener((port) => handlePagePluginPort(port))
+;(
+  chrome.runtime as unknown as { onUserScriptConnect?: { addListener(callback: (port: unknown) => void): void } }
+).onUserScriptConnect?.addListener((port) => handlePagePluginPort(port))
 // 关闭标签页或跳转后清理菜单与错误缓存，避免会话存储无限增长。
 chrome.tabs?.onRemoved?.addListener((tabId) => void clearTabSession(tabId))
 chrome.tabs?.onUpdated?.addListener((tabId, change) => {
   if (change.url) void clearTabSession(tabId)
 })
-// 即使本端尚未登录也按分钟接续同浏览器会话；不要求网页或扩展页面保持打开。
-void chrome.alarms.create('xtab-sync', { periodInMinutes: 1 })
 // worker 重建时恢复闹钟，异常或中断由下一分钟继续，页面渲染不等待巡检。
 void chrome.alarms.create(CACHE_CLEANUP_ALARM, { periodInMinutes: 1 })

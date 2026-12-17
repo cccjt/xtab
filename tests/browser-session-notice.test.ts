@@ -22,7 +22,7 @@ it('退出提示关闭后不因旧响应重复弹出，新一次退出仍可提�
   expect(context.authNotice.value.id).toBe('second')
 })
 
-it('网页可见时每分钟自动检查，隐藏后暂停，返回前台继续检查', async () => {
+it('网页空闲不检查云端，返回前台只刷新本地状态并释放监听', async () => {
   vi.useFakeTimers()
   const listeners = new Map<string, () => void>()
   const document = {
@@ -37,15 +37,20 @@ it('网页可见时每分钟自动检查，隐藏后暂停，返回前台继续�
   vm.runInContext(ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, context)
   const stop = context.startRefreshPolling()
   await vi.advanceTimersByTimeAsync(60000)
-  expect(reconnect).toHaveBeenCalledOnce()
+  expect(reconnect).not.toHaveBeenCalled()
+  expect(refresh).not.toHaveBeenCalled()
   document.hidden = true
   listeners.get('visibilitychange')!()
   await vi.advanceTimersByTimeAsync(120000)
-  expect(reconnect).toHaveBeenCalledOnce()
+  expect(reconnect).not.toHaveBeenCalled()
+  expect(refresh).not.toHaveBeenCalled()
   document.hidden = false
   listeners.get('visibilitychange')!()
   await Promise.resolve()
-  expect(reconnect).toHaveBeenCalledTimes(2)
+  expect(reconnect).not.toHaveBeenCalled()
+  expect(refresh).toHaveBeenCalledOnce()
+  await vi.advanceTimersByTimeAsync(60000)
+  expect(refresh).toHaveBeenCalledOnce()
   stop()
   expect(listeners.size).toBe(0)
 })

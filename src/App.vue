@@ -499,7 +499,7 @@ async function refresh() {
     initialState = state.value,
     initialSnapshot = lastSnapshot
   try {
-    // 存储通知和视图轮询只读取本地；联网由启动/自动同步的共享窗口统一安排。
+    // 存储通知和返回前台只读取本地；配置获取与待提交修改由协调器统一安排。
     const next = await request({ type: 'load', localOnly: true })
     showAuthNotice(next)
     if (
@@ -574,7 +574,7 @@ async function resetDesktop() {
     busy.value = false
   }
 }
-/** 初始化配置失败后手动重试；实际结果仍由轮询刷新。 */
+/** 初始化配置失败后手动重试；实际结果由存储通知刷新。 */
 async function retryInit() {
   if (initBusy.value) return
   initBusy.value = true
@@ -721,33 +721,13 @@ function onRuntimeMessage(
   return true
 }
 
-/** 存储通知负责即时更新；仅可见页面低频补偿，隐藏后释放计时器，返回立即校对。 */
+/** 存储通知负责即时更新；返回前台时只校对本地状态，不轮询云端。 */
 function startRefreshPolling(): () => void {
-  let timer: ReturnType<typeof setInterval> | undefined
-  let lastSync = 0
-  // 可见页面每分钟唤醒用户数据同步；访客不联网，config 只在打开时请求。
-  const tick = async () => {
-    if (Date.now() - lastSync >= 60000) {
-      lastSync = Date.now()
-      await reconnect()
-    }
-    await refresh()
-  }
-  const resume = () => {
-    clearInterval(timer)
-    timer = undefined
-    if (!document.hidden) timer = setInterval(() => void tick(), 30000)
-  }
   const visible = () => {
-    resume()
-    if (!document.hidden) void tick()
+    if (!document.hidden) void refresh()
   }
   document.addEventListener('visibilitychange', visible)
-  resume()
-  return () => {
-    clearInterval(timer)
-    document.removeEventListener('visibilitychange', visible)
-  }
+  return () => document.removeEventListener('visibilitychange', visible)
 }
 // 立即用本地缓存启动真实桌面，不等待壁纸、不添加首屏过渡层。
 let stopPluginCacheCleanup: (() => void) | undefined
