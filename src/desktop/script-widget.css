@@ -396,7 +396,8 @@
   color: #50617a;
   font-size: 13px;
 }
-.xtab-script-detail-loading::before {
+.xtab-script-detail-loading::before,
+.xtab-script-download::before {
   content: '';
   width: 16px;
   height: 16px;
@@ -428,7 +429,8 @@
   animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .xtab-script-detail-loading::before {
+  .xtab-script-detail-loading::before,
+  .xtab-script-download::before {
     animation: none;
   }
   .xtab-script-surface.is-detail[open] {
@@ -478,36 +480,18 @@
   }
 }
 
-/* 首次安装下载提示使用中性状态，不将网络缺包显示为脚本错误。 */
+/* 缺包及自动重试期间仅显示居中转圈，不渲染文字或手动下载按钮。 */
 .xtab-script-download {
   position: absolute;
   inset: 0;
   display: flex;
-  flex-direction: column;
   justify-content: center;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 12px;
-  overflow: auto;
+  align-items: center;
+  overflow: hidden;
   background: #f6f9fd;
   color: #50617a;
-  font-size: 12px;
-  line-height: 1.5;
-}
-.xtab-script-download button {
-  padding: 4px 10px;
-  border: 1px solid #c9def5;
-  border-radius: 7px;
-  background: #edf5ff;
-  color: #1476e0;
-  cursor: pointer;
 }
 .dark .xtab-script-download {
   background: #182333;
   color: #c6d4e8;
-}
-.dark .xtab-script-download button {
-  background: #17304b;
-  border-color: #2b5a86;
-  color: #8cc3ff;
 }

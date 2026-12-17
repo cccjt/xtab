@@ -167,10 +167,8 @@ window.addEventListener('message',async event=>{
  if(message?.type!=='xtab:init'||initialized)return;initialized=true;
  try{
   version=message.version;instance=message.instance;window.__XTAB_NAMESPACE=encodeURIComponent(message.key);isolate();
-  // 服务端初始化配置随消息到达：默认桌面供重置使用，目录驱动组件库，快照兜底壁纸列表。
+  // 服务端初始化配置随消息到达：默认桌面供重置使用。
   window.__XTAB_DEFAULTS=message.defaults||null;
-  window.__XTAB_CATALOG=Array.isArray(message.catalog)?message.catalog:[];
-  window.__XTAB_WALLHAVEN=message.wallhaven||null;
   // 旧内容组件一次性转换为独立脚本；已有脚本及未知系统入口原样保留。
   const {migrateBuiltins}=await import('./chunks/builtin-migration.js');
   const migration=migrateBuiltins(message.snapshot);let snapshot=migration.snapshot;
@@ -190,7 +188,7 @@ window.addEventListener('message',async event=>{
   try{const pending=window.chrome?.runtime?.sendMessage?.({type:'assetPrefetch'});pending?.catch?.(()=>{});}catch{}
   // 退出登录必须同时清掉userInfo，否则侧栏会残留上一个账号的昵称和头像。
   if(message.profile){localStorage.setItem('userInfo',JSON.stringify({_id:message.profile.userId,nickname:message.profile.nickname||message.profile.username||'云创未来用户',avatar:message.profile.avatar||''}));localStorage.setItem('token','host-session');}else{localStorage.removeItem('userInfo');localStorage.removeItem('token');}
-  if(!window.chrome?.runtime)window.chrome={...(window.chrome||{}),runtime:{onMessage:{addListener(){}},sendMessage(_message,callback){callback?.({});return Promise.resolve({});},getManifest:()=>({version:'0.1.2'}),id:undefined}};
+  if(!window.chrome?.runtime)window.chrome={...(window.chrome||{}),runtime:{onMessage:{addListener(){}},sendMessage(_message,callback){callback?.({});return Promise.resolve({});},getManifest:()=>({version:'0.1.3'}),id:undefined}};
   const db=await import('./chunks/indexdbAppStore-BP0kO0fJ.js');notesTable=db.appStoreNotes;
   await notesTable.db.transaction('rw',notesTable,async()=>{await notesTable.clear();if(snapshot.notes.length)await notesTable.bulkPut(snapshot.notes);await notesTable.put({id:'__xtabNotesMeta__',_meta:'sync',since:1});});
   // 与传入快照比较，确保转换后的源码通过已有版本校验保存到宿主；壁纸签名差异不算编辑。

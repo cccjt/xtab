@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import ts from 'typescript'
 import * as changes from '../src/notes-sync'
+import { runtimeDesktopChanged } from '../src/component-config-view'
 
 // 执行实际便签迁移与桥接初始化写入，重现首帧后的自动保存。
 function runtimeSnapshot(snapshot: ReturnType<typeof createDesktop>) {
@@ -51,8 +52,6 @@ afterEach(() => {
 const config = () => ({
   version: 'test',
   desktop: createDesktop(),
-  catalog: [{ id: 'clock', component: 'clock', name: '时钟', description: '', category: '生活', size: '2x4', kind: 'clock' }],
-  wallhaven: { data: [] },
 })
 
 // 真实宿主与协调器组合复现：默认配置先落盘，旧 iframe 随后自动捕获初始化标记。
@@ -72,6 +71,7 @@ it.each(['automatic', 'layout', 'notes'])('配置先返回再捕获 %s：自动�
   if (kind === 'layout') captured.navConfig[0].name = '真实分组编辑'
   if (kind === 'notes') captured.notes.push({ id: 'edit', title: '真实便签', content: '不能被覆盖' })
   const context = vm.createContext({
+    componentSyncPending: { value: false },
     state: { value: local },
     pending: captured,
     draft: captured,
@@ -109,6 +109,7 @@ it.each(['automatic', 'layout', 'notes'])('配置先返回再捕获 %s：自动�
     reopenAccount: false,
     __XTAB_BUILD__: 'test',
     readRuntimeConfig,
+    runtimeDesktopChanged,
     ...changes,
   })
   vm.runInContext(ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, context)
@@ -172,9 +173,13 @@ it('流程要求：已登录且无本地配置时应应用已有用户配置，�
   const cloud = createDesktop()
   cloud.navConfig[0].name = '用户自己的云端配置'
   fixture.api.mockImplementation(async (path: string) => {
-    if (path === '/xtab/config') return defaults
+    if (path === '/xtab/config')
+      return {
+        ...defaults,
+        auth: { status: 'authenticated', profile: { userId: '42' } },
+        userDesktop: { revision: 4, schemaVersion: 2, snapshot: cloud },
+      }
     if (path === '/xtab/catalog') return defaults
-    if (path === '/xtab/desktop') return { revision: 4, schemaVersion: 2, snapshot: cloud }
     if (path === '/xtab/notes') return { revision: 0, notes: [] }
     throw Error(path)
   })
@@ -195,7 +200,7 @@ it('流程要求：默认配置请求未完成时不能把空骨架上传作为�
   fixture.api.mockImplementation(async (path: string, _token: string, body?: any) => {
     if (path === '/xtab/config') return new Promise(() => {})
     if (path === '/xtab/catalog') return new Promise(() => {})
-    if (path === '/xtab/desktop')
+    if (path === '/xtab/sync')
       return body ? { revision: 1, schemaVersion: 2, snapshot: body.snapshot } : { revision: 0, schemaVersion: 2, snapshot: null }
     if (path === '/xtab/notes') return { revision: 0, notes: [] }
     throw Error(path)
@@ -206,7 +211,7 @@ it('流程要求：默认配置请求未完成时不能把空骨架上传作为�
   await dispatch({ type: 'load', startup: true })
   await vi.advanceTimersByTimeAsync(3500)
   await dispatch({ type: 'load' })
-  const uploads = fixture.api.mock.calls.filter(([path, _token, body]) => path === '/xtab/desktop' && body)
+  const uploads = fixture.api.mock.calls.filter(([path, _token, body]) => path === '/xtab/sync' && body)
   expect(uploads).toHaveLength(0)
 })
 

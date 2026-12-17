@@ -1,0 +1,116 @@
+import { beforeEach, expect, it, vi } from 'vitest'
+import { createDesktop } from '../src/native-model'
+import type { LocalDocument } from '../src/sync'
+import { readStore } from '../src/storage'
+import { operateComponentStorage } from '../src/component-config-storage'
+
+vi.mock('../src/storage', () => ({ readStore: vi.fn() }))
+const component = 'weather-instance'
+let document: LocalDocument
+beforeEach(() => {
+  vi.mocked(readStore).mockReset().mockResolvedValue(undefined)
+  document = { snapshot: createDesktop(), version: 1, baseRevision: 0, dirty: false }
+  document.snapshot.navConfig[0].children = [
+    { id: component, type: 'component', component: 'xtabScript', name: '天气', config: { pluginId: 'p-7b98e5524bd64d52bbcb80bb' } },
+  ]
+})
+
+it('天气读取唯一配置默认值，写入不影响其他实例且不保存实况', async () => {
+  const first = await operateComponentStorage(document, { component, kind: 'config', action: 'get', key: 'preferences' })
+  expect(first.result).toMatchObject({ autoLocate: true })
+  expect(document.snapshot.componentConfig?.instances).toHaveProperty(component)
+  await expect(
+    operateComponentStorage(document, {
+      component,
+      kind: 'config',
+      action: 'set',
+      key: 'preferences',
+      value: { autoLocate: true, now: { tmp: 20 } },
+    }),
+  ).rejects.toThrow('天气')
+})
+
+it('旧天气偏好迁移只保留城市配置，读取失败不覆写', async () => {
+  vi.mocked(readStore).mockRejectedValueOnce(Error('读取失败'))
+  await expect(operateComponentStorage(document, { component, kind: 'config', action: 'get', key: 'preferences' })).rejects.toThrow(
+    '读取失败',
+  )
+  expect((document.snapshot.componentConfig?.instances as any)?.[component]).toBeUndefined()
+  vi.mocked(readStore)
+    .mockResolvedValueOnce(undefined)
+    .mockResolvedValueOnce({
+      preferences: {
+        autoLocate: false,
+        autoLocateChosen: true,
+        recentCities: [{ location: { coords: '116,39', name: '北京' }, now: { tmp: 20 } }],
+        now: { tmp: 25 },
+      },
+    })
+  const result = await operateComponentStorage(document, { component, kind: 'config', action: 'get', key: 'preferences' })
+  expect(result.result).toMatchObject({ autoLocate: false, recentCities: [{ location: { coords: '116,39', name: '北京' } }] })
+  expect(JSON.stringify(result.result)).not.toContain('tmp')
+})
+
+it('删除配置后不会在重读时恢复默认，未安装实例不能访问', async () => {
+  await operateComponentStorage(document, { component, kind: 'config', action: 'remove', key: 'preferences' })
+  expect((await operateComponentStorage(document, { component, kind: 'config', action: 'get', key: 'preferences' })).result).toBeNull()
+  await expect(
+    operateComponentStorage(document, { component: 'forged', kind: 'config', action: 'get', key: 'preferences' }),
+  ).rejects.toThrow('组件')
+})
+
+it.each([
+  ['p-7b98e5524bd64d52bbcb80bb', ''],
+  ['p-7f967b23ab974582b38566ae', ''],
+  ['p-90e9f29331b94c4f9fbbac80', ''],
+  ['p-32d72fc788094a7ca827f910', ''],
+  ['p-d91737422ffa4961be3de7f9', ''],
+  ['p-2d84dc698262433ba19dc79a', ''],
+  ['p-e8aa2714d7d449c29266a116', ''],
+  ['', 'xtab-open-clock'],
+  ['', 'xtab-open-search'],
+])('官方组件 %s %s 的默认配置能通过真实存储校验写回', async (pluginId, scriptUid) => {
+  const item: any = (document.snapshot.navConfig[0].children as any[])[0]
+  item.config = { pluginId, scriptUid }
+  const { result } = await operateComponentStorage(document, { component, kind: 'config', action: 'poll' })
+  for (const [key, value] of Object.entries((result as any).values)) {
+    await expect(operateComponentStorage(document, { component, kind: 'config', action: 'set', key, value })).resolves.toMatchObject({
+      changed: false,
+    })
+  }
+})
+
+it('备忘录正文使用独立通道，不能写入配置', async () => {
+  const item: any = (document.snapshot.navConfig[0].children as any[])[0]
+  item.config.pluginId = 'p-32d72fc788094a7ca827f910'
+  await expect(
+    operateComponentStorage(document, { component, kind: 'config', action: 'set', key: 'notes:v1', value: { notes: [] } }),
+  ).rejects.toThrow('配置')
+  await operateComponentStorage(document, {
+    component,
+    kind: 'notes',
+    action: 'set',
+    key: 'notes:v1',
+    value: { version: 1, notes: [{ id: 'one', title: '标题', content: '正文', ct: 1, ut: 1, fixed: false }] },
+  })
+  expect(JSON.stringify(document.snapshot.componentConfig)).not.toContain('正文')
+  expect((await operateComponentStorage(document, { component, kind: 'notes', action: 'get', key: 'notes:v1' })).result).toMatchObject({
+    version: 1,
+    notes: [{ id: 'one', content: '正文' }],
+  })
+})
+
+it('旧备忘录尚未初始化本地键时，直接从当前实例备份迁移正文', async () => {
+  const item: any = (document.snapshot.navConfig[0].children as any[])[0]
+  item.config = {
+    pluginId: 'p-32d72fc788094a7ca827f910',
+    scriptStorage: { 'notes:v1': { version: 1, notes: [{ id: 'backup', title: '保留', content: '旧正文' }] } },
+  }
+  const first = await operateComponentStorage(document, { component, kind: 'notes', action: 'get', key: 'notes:v1' })
+  expect(first.result).toMatchObject({ notes: [{ id: 'backup', content: '旧正文' }] })
+  await operateComponentStorage(document, { component, kind: 'notes', action: 'remove', key: 'notes:v1' })
+  expect((await operateComponentStorage(document, { component, kind: 'notes', action: 'get', key: 'notes:v1' })).result).toEqual({
+    version: 1,
+    notes: [],
+  })
+})

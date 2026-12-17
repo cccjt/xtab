@@ -9,6 +9,15 @@ beforeEach(() => {
 })
 const note = (content = '正文') => ({ id: 'n1', title: '标题', content, fixed: true, ct: 1, ut: 2 })
 const doc = (): LocalDocument => ({ snapshot: { ...createDesktop(), notes: [note()] }, version: 1, baseRevision: 1, dirty: false })
+it('componentConfig 中的天气偏好属于配置修改，不属于备忘录数据', async () => {
+  const document = doc()
+  const next = structuredClone(document.snapshot)
+  next.componentConfig!.weather = { autoLocate: false, location: { id: 'bj', coords: '116,39' }, recentCities: [] }
+  expect(desktopChanged(document.snapshot, next)).toBe(true)
+  await markChanges(document, next)
+  expect(document.dirty).toBe(true)
+  expect(document.notesSync?.dirty).not.toBe(true)
+})
 // 天气状态仍须落盘供下次打开使用，但不能因此产生配置冲突。
 it('天气选城允许本地保存但不标记配置待上传', async () => {
   const d = doc()
@@ -27,6 +36,25 @@ it('桌面上传剥离正文与旧摘要，本地备份保持完整', () => {
   expect(clean.storage['db:notes']).toBeUndefined()
   expect(d.snapshot.notes).toEqual([note()])
   expect(notesChanged(d.snapshot, { ...d.snapshot, notes: [note('改动')] })).toBe(true)
+})
+it('官方备忘录嵌入的旧本地正文不能随配置上传，原始备份不受影响', () => {
+  const document = doc()
+  document.snapshot.navConfig[0].children = [
+    {
+      id: 'memo',
+      type: 'component',
+      component: 'xtabScript',
+      name: '备忘录',
+      config: {
+        pluginId: 'p-32d72fc788094a7ca827f910',
+        scriptStorage: { 'notes:v1': { version: 1, notes: [note()] }, preferences: { sourceMode: true } },
+      },
+    },
+  ]
+  const clean: any = (withoutNotes(document.snapshot).navConfig[0].children as any[])[0]
+  expect(clean.config.scriptStorage).toEqual({ preferences: { sourceMode: true } })
+  const original: any = (document.snapshot.navConfig[0].children as any[])[0]
+  expect(original.config.scriptStorage['notes:v1'].notes).toEqual([note()])
 })
 it('首次迁移调用独立接口，成功后记录备忘录版本', async () => {
   const d = doc()

@@ -8,7 +8,8 @@ const source = fs.readFileSync(new URL('../plugins/calendar/main.js', import.met
 const calendarLibrary = fs.readFileSync(new URL('../plugins/calendar/assets/tyme.js', import.meta.url), 'utf8')
 
 /** 执行真实插件入口与打包历法库，仅替换宿主 SDK 和 DOM 挂载。 */
-async function calendarPlugin(storedWeekStart: boolean | null = null) {
+async function calendarPlugin(storedWeekStart: boolean | null = null, readError = false) {
+  let changed = (_event: { key: string }) => {}
   let state: Record<string, any> | undefined
   let dispose: () => void = () => {}
   let changeView: (view: string) => void = () => {}
@@ -44,12 +45,16 @@ async function calendarPlugin(storedWeekStart: boolean | null = null) {
       changeView = callback
       return unwatchView
     },
-    GM_storage: {
+    cloudstrong: {
       async getItem() {
+        if (readError) throw Error('读取中断')
         return storedWeekStart
       },
       setItem,
-      onChange: () => unwatchStorage,
+      onChange: (callback: typeof changed) => {
+        changed = callback
+        return unwatchStorage
+      },
     },
     GM_openDetail: openDetail,
     Vue: {
@@ -71,10 +76,37 @@ async function calendarPlugin(storedWeekStart: boolean | null = null) {
   expect(root.textContent).not.toContain('加载失败')
   expect(state).toBeDefined()
   expect(compileErrors).toEqual([])
-  return { state: state!, dispose, changeView, changeLayout, clearInterval, unmount, unwatchView, unwatchStorage, setItem, openDetail }
+  return {
+    state: state!,
+    dispose,
+    changeView,
+    changeLayout,
+    clearInterval,
+    unmount,
+    unwatchView,
+    unwatchStorage,
+    setItem,
+    openDetail,
+    change: (value: boolean) => {
+      storedWeekStart = value
+      changed({ key: 'weekBegin1' })
+    },
+  }
 }
 
 describe('日历 ZIP 插件离线回归', () => {
+  it('配置通知更新一周开始日，读取失败阻止默认偏好写入', async () => {
+    const plugin = await calendarPlugin()
+    plugin.change(false)
+    await new Promise((resolve) => realSetImmediate(resolve))
+    expect(plugin.state.weekBegin1.value).toBe(false)
+    plugin.dispose()
+    expect(plugin.unwatchStorage).toHaveBeenCalled()
+    const failed = await calendarPlugin(null, true)
+    await failed.state.saveWeekStart()
+    expect(failed.setItem).not.toHaveBeenCalled()
+    failed.dispose()
+  })
   it('闰日显示正确农历、年内天数及完整月历网格', async () => {
     const plugin = await calendarPlugin()
     plugin.state.chooseDate(new Date(2024, 1, 29))

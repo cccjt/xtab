@@ -38,8 +38,8 @@ Chromium 减少约 90%。排除 212 项已发布非执行素材和 1 个无引�
 
 ## 初始化通知与按需更新
 
-- 新增轻量接口约定为 `GET /xtab/init`，客户端读取响应 `data.mediaVersion` 和 `data.wallpaperVersion`；后端仅读取小版本标记。静态素材来自上述 `version.json`，官方壁纸的独立标记 `official/wallpaper-version.json` 在管理操作提交后更新。**该后端接口尚未部署**，不能把静态索引已发布视为通知接口已上线。
-- 初始化读取按五分钟共享窗口合并，跨标签及后台重启复用持久记录；素材自身没有定时版本检查。没有变更通知时复用已缓存清单和文件。
+- 当前宿主只从统一 `GET /xtab/config` 读取 `data.mediaVersion`，不单独请求 init。它是静态素材清单 assets 的 SHA-256 摘要，服务端读取上述 `version.json` 小标记，不扫描素材文件；不是扩展版本或壁纸签名。
+- `wallpaperVersion` 已从 config/init 和客户端读取链路移除。素材自身没有定时版本检查；没有静态素材变更通知时复用已缓存清单和文件。壁纸签名仍仅从 `desktop.baseConfig.wallpaper` 取得。
 - 收到不同素材版本后读取对应 `manifest-<version>.json`，只在实际使用文件时下载并校验长度、MIME 和 SHA-256，不全量下载或逐个远程检查未使用素材。已缓存素材继续支持离线使用；首次离线且从未缓存的素材仍使用内置回退。
 - 本地存在会话即显示登录；启动与定时器不调用浏览器登录状态接口。自动桌面同步共用五分钟窗口，实际同步明确返回 401 才清本地会话并显示一次退出提示。网络故障和服务端 5xx 不注销；显式登录、退出和手动同步立即执行必要请求。
 - 2026-12-13 已发布通知版本 `da822be0f38ceeff079b5bb7437f5f28340d9ec386dd6acfd35120674aa72f27`：206 个内容对象 SFTP 复核、212 条逻辑素材 HTTPS 校验通过；版本索引、活动索引及通知标记均完成 SFTP/HTTPS 字节核验。发布回执为 `artifacts/media-release/upload-verified.json`。此次仅发布静态素材元数据，没有部署后端。

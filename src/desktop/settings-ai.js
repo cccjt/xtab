@@ -22,7 +22,8 @@ export default {
       aiState = ref(null),
       busy = ref(false),
       error = ref(''),
-      copied = ref(false)
+      copied = ref(false),
+      tipOpen = ref(false)
     let requestSeq = 0
     const service = (name, params = {}) => {
       if (context.service) return context.service(name, params)
@@ -59,7 +60,8 @@ export default {
       return '等待 AI 桥接'
     }
     const statusDetail = () => {
-      if (!enabled()) return '未开启。开启后 AI 才能连接本机 xTab。'
+      // 未开启时仅显示主状态，不再展示额外说明行。
+      if (!enabled()) return ''
       if (aiState.value?.status === 'pairing') return '已发现本机 AI 桥接，请在桌面弹窗中确认。'
       if (aiState.value?.status === 'connected' || aiState.value?.status === 'active')
         return 'AI 已连接' + (connectedFor() ? '，持续 ' + connectedFor() : '')
@@ -86,11 +88,20 @@ export default {
     }
     const installUrl = 'https://xtab.ycwlsoft.com/dev/xtab-ai.html'
     const introduction =
-      '接入 Codex、Claude Code、WorkBuddy、Trae、Cursor 等 AI 开发工具，开发桌面组件与爬虫脚本，读写网页 DOM、Cookie 和存储，截图、查看日志与网络请求，并调用浏览器 API。'
-    // 展示与复制共用提示词片段，仅保留基本提示词，详细约定见安装页；界面与提示词均不展示端口号。
+      '接入 Codex、Claude Code、WorkBuddy、Trae、Cursor 等 AI 开发工具，开发桌面组件'
+    // 默认提示词仅保留基本约定，详细步骤见安装页；界面与提示词均不展示端口号。
     const promptSuffix = () =>
-      ' 并按页面说明接入 xTab AI 桥接，按我的要求开发组件或调试网页、爬虫脚本与浏览器 API。提交审核、删除组件或从桌面移除前，必须先问我。' +
+      ' 并按页面说明接入 xTab AI 桥接，按我的要求开发组件或调试网页、爬虫脚本与浏览器 API。生成好后自动帮我打开页面，然后等待我进行下一步调整。提交审核、删除组件或从桌面移除前，必须先问我。' +
       (aiState.value?.browser?.id ? '\n' + aiPromptTarget({ state: aiState.value }) : '')
+    /** 页面提示词框与帮助弹窗共用同一段默认提示词，安装页链接可点击。 */
+    const promptContent = () => [
+      '请阅读 ',
+      h('a', { href: installUrl, target: '_blank', rel: 'noopener noreferrer' }, installUrl),
+      promptSuffix(),
+    ]
+    /** 帮助弹窗底部示例指令，用于演示如何向 AI 描述组件需求。 */
+    const examplePrompt = '帮我开发一个B站去广告平铺优化版组件，并帮我自动添加到主页。只有通过这个组件入口打开才生效'
+    /** 复制到剪贴板使用的纯文本默认提示词，与页面展示内容一致。 */
     const installPrompt = () => '请阅读 ' + installUrl + promptSuffix()
     function applyAiState(data) {
       if (data?.settings) aiSettings.value = data.settings
@@ -155,6 +166,17 @@ export default {
         error.value = reason?.message || '复制失败，请刷新后重试'
       }
     }
+    /** 鼠标移入或键盘聚焦时显示示例提示浮层，离开后隐藏。 */
+    const showTip = () => {
+      tipOpen.value = true
+    }
+    const hideTip = () => {
+      tipOpen.value = false
+    }
+    /** 焦点移入浮层内部（如点击链接）时保持提示显示，离开触发区域后才隐藏。 */
+    const onTipFocusout = (event) => {
+      if (!event.relatedTarget || !event.currentTarget?.contains?.(event.relatedTarget)) hideTip()
+    }
     const icon = (Component) => h('span', { class: 'xtab-ai-icon' }, [h(Component, { size: 20, 'aria-hidden': 'true' })])
     const blockText = (title, lines) =>
       h('div', { class: 'xtab-ai-block-text' }, [h('p', { class: 'xtab-ai-block-title' }, title), ...lines])
@@ -186,7 +208,7 @@ export default {
           h('div', { class: 'setting-panel xtab-ai-panel' }, [
             h('div', { class: 'xtab-ai-block xtab-ai-allow' }, [
               icon(Bot),
-              blockText('允许 AI 连接', [sub(introduction), sub('关闭后断开连接、解除调试并移除事件监听；已执行的操作不会回滚。')]),
+              blockText('允许 AI 连接', [sub(introduction)]),
               switchControl(enabled(), '允许 AI 连接', busy.value, toggleEnabled),
             ]),
             h('div', { class: 'xtab-ai-block xtab-ai-indicator' }, [
@@ -196,7 +218,7 @@ export default {
             ]),
             h('div', { class: 'xtab-ai-block xtab-ai-status' }, [
               icon(Activity),
-              blockText('访问状态', [sub(statusText()), sub(statusDetail())]),
+              blockText('访问状态', [sub(statusText()), ...(statusDetail() ? [sub(statusDetail())] : [])]),
               h('div', { class: 'xtab-ai-status-actions' }, [
                 h('span', { class: 'xtab-ai-pill' }, [
                   h('span', { class: 'xtab-ai-dot ' + pillTone(), 'aria-hidden': 'true' }),
@@ -236,21 +258,49 @@ export default {
                 icon(MessageSquare),
                 blockText('接入提示词', [sub('复制以下指令，发送给可执行命令或编辑文件的 AI 客户端，由其按页面说明接入 xTab。')]),
                 h(
+                  'div',
+                  {
+                    class: 'xtab-ai-tip-wrap',
+                    onMouseenter: showTip,
+                    onMouseleave: hideTip,
+                    onFocusin: showTip,
+                    onFocusout: onTipFocusout,
+                  },
+                  [
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        class: 'xtab-ai-secondary',
+                        'aria-label': '示例',
+                        'aria-describedby': tipOpen.value ? 'xtab-ai-prompt-tip' : undefined,
+                      },
+                      '示例',
+                    ),
+                    tipOpen.value
+                      ? h('div', { id: 'xtab-ai-prompt-tip', class: 'xtab-ai-tip', role: 'tooltip' }, [
+                          ...promptContent(),
+                          // 与默认提示词空一行分隔，并用独立颜色区分用户输入内容。
+                          '\n\n',
+                          h('span', { class: 'xtab-ai-tip-example' }, examplePrompt),
+                        ])
+                      : null,
+                  ],
+                ),
+              ]),
+              h('div', { class: 'xtab-ai-prompt-body' }, [
+                ...promptContent(),
+                h(
                   'button',
                   {
                     type: 'button',
-                    class: 'xtab-ai-secondary xtab-ai-copy',
-                    'aria-label': '复制 AI 安装提示词',
+                    class: 'xtab-ai-prompt-copy',
+                    'aria-label': copied.value ? '已复制' : '复制 AI 安装提示词',
                     title: copied.value ? '已复制' : '复制指令',
                     onClick: copyPrompt,
                   },
-                  [h(copied.value ? Check : Copy, { size: 15, 'aria-hidden': 'true' }), copied.value ? '已复制' : '复制指令'],
+                  [h(copied.value ? Check : Copy, { size: 14, 'aria-hidden': 'true' })],
                 ),
-              ]),
-              h('p', { class: 'xtab-ai-prompt-body' }, [
-                '请阅读 ',
-                h('a', { href: installUrl, target: '_blank', rel: 'noopener noreferrer' }, installUrl),
-                promptSuffix(),
               ]),
             ]),
             error.value ? h('p', { class: 'xtab-ai-error', role: 'alert' }, error.value) : null,

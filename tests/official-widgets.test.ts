@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
-import { createDesktop } from '../src/native-model'
+// 单元夹具使用固定骨架，避免完整默认分组干扰组件场景。
+import { createBootstrapDesktop as createDesktop } from '../src/native-model'
 import {
   OFFICIAL_WIDGETS,
   OFFICIAL_WIDGETS_VERSION,
@@ -89,10 +90,7 @@ describe('官方内置组件', () => {
       expect(widgets.map((item) => item.config?.scriptUid).sort()).toEqual(['xtab-open-clock', 'xtab-open-search'])
     }
     expect((home.children as Entry[])[0]).toBe(firstClock)
-    const allIds = desktop.navConfig.flatMap((group) => [
-      group.id as string,
-      ...(group.children as Entry[]).map((item) => item.id),
-    ])
+    const allIds = desktop.navConfig.flatMap((group) => [group.id as string, ...(group.children as Entry[]).map((item) => item.id)])
     expect(new Set(allIds).size).toBe(allIds.length)
     expect(migrateOfficialWidgets(desktop)).toBe(false)
     // 当前版本下用户主动删除某分组的组件后不会再次补回。

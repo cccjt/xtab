@@ -109,6 +109,33 @@ it('不同资源最多4个同时下载', async () => {
   expect(maximum).toBe(4)
 })
 
+it('已缓存图标绕过下载队列和跨页下载锁，同页缓存读取也合并', async () => {
+  const blocked: (() => void)[] = []
+  const lock = vi.fn(async <T>(_key: string, action: () => Promise<T>) => {
+    await new Promise<void>((resolve) => blocked.push(resolve))
+    return action()
+  })
+  const { resolve, saved, deps } = fixture({ lock })
+  const cold = catalog.assets
+    .filter((asset) => asset.sha256 !== item.sha256)
+    .slice(0, 4)
+    .map((asset) => resolve(asset.path))
+  await vi.waitFor(() => expect(blocked).toHaveLength(4))
+  saved.set(item.sha256, new Blob([bytes], { type: item.type }))
+  let result: string[] | undefined
+  void Promise.all([resolve(item.path), resolve(item.path)]).then((value) => {
+    result = value
+  })
+  try {
+    await vi.waitFor(() => expect(result).toEqual(['blob:verified', 'blob:verified']), { timeout: 300 })
+    expect(lock).toHaveBeenCalledTimes(4)
+    expect(deps.read.mock.calls.filter(([key]) => key === item.sha256)).toHaveLength(1)
+  } finally {
+    for (const release of blocked) release()
+    await Promise.all(cold)
+  }
+})
+
 it('两个独立标签在共享锁中重查缓存，首次相同素材只下载一次', async () => {
   let queue = Promise.resolve<unknown>(undefined)
   const lock = <T>(_key: string, operation: () => Promise<T>): Promise<T> => {

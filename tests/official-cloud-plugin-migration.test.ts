@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createDesktop } from '../src/native-model'
+// 单元夹具使用固定骨架，避免完整默认分组干扰组件场景。
+import { createBootstrapDesktop as createDesktop } from '../src/native-model'
 import { migrateOfficialCloudPlugins } from '../src/desktop/official-cloud-plugins'
 import { OFFICIAL_CLOUD_PLUGIN_IDS } from '../src/desktop/official-cloud-plugin-ids'
 import {
@@ -41,8 +42,15 @@ function builtinWeather() {
   }
 }
 
+/** 固定远程版本，升级内置源码不改变迁移前后版本的测试边界。 */
+function withVersion(source: string, version = '9.8.7'): string {
+  return source.replace(/(@version\s+)[^\r\n]+/, '$1' + version)
+}
+
 function runtimeFor(source: string) {
-  return vi.fn(async (id: string) => ((Object.values(OFFICIAL_CLOUD_PLUGIN_IDS) as string[]).includes(id) ? { source } : null))
+  return vi.fn(async (id: string) =>
+    (Object.values(OFFICIAL_CLOUD_PLUGIN_IDS) as string[]).includes(id) ? { source: withVersion(source) } : null,
+  )
 }
 
 describe('天气/日历自动迁移为云端官方插件', () => {
@@ -66,7 +74,7 @@ describe('天气/日历自动迁移为云端官方插件', () => {
     const before = structuredClone(desktop)
     const runtime = vi.fn(async () => {
       if (!available) throw Error('offline')
-      return { source: OFFICIAL_CALENDAR_SOURCE.replace('@version 1.0.4', '@version 1.0.3') }
+      return { source: withVersion(OFFICIAL_CALENDAR_SOURCE, '1.0.3') }
     })
     expect(await migrateOfficialCloudPlugins(desktop, { runtime })).toBe(available)
     expect(runtime).toHaveBeenCalledWith(OFFICIAL_CLOUD_PLUGIN_IDS.calendar)
@@ -93,7 +101,7 @@ describe('天气/日历自动迁移为云端官方插件', () => {
     expect(item).toMatchObject({ id: 'builtin-weather', component: 'xtabScript', name: '天气', size: '2x4', pos: '12:4,2', fixed: true })
     expect(item.config).toMatchObject({
       pluginId: OFFICIAL_CLOUD_PLUGIN_IDS.weather,
-      pluginVersion: '1.3.7',
+      pluginVersion: '9.8.7',
       pluginOpenSource: true,
       pluginPackage: true,
       scriptEnabled: true,
@@ -142,7 +150,7 @@ describe('天气/日历自动迁移为云端官方插件', () => {
     expect(item.component).toBe('xtabScript')
     expect(item.config).toMatchObject({
       pluginId: OFFICIAL_CLOUD_PLUGIN_IDS.calendar,
-      pluginVersion: '1.0.4',
+      pluginVersion: '9.8.7',
       pluginOpenSource: true,
       pluginPackage: true,
     })
@@ -177,7 +185,7 @@ describe('天气/日历自动迁移为云端官方插件', () => {
     expect(item).toMatchObject({ id: 'builtin-news', component: 'xtabScript', name: '新闻', size: '2x4', pos: '12:5,2', fixed: true })
     expect(item.config).toMatchObject({
       pluginId: OFFICIAL_CLOUD_PLUGIN_IDS.news,
-      pluginVersion: '1.2.7',
+      pluginVersion: '9.8.7',
       pluginOpenSource: true,
       pluginPackage: true,
       scriptEnabled: true,
@@ -192,7 +200,7 @@ describe('天气/日历自动迁移为云端官方插件', () => {
     expect(runtime).toHaveBeenCalledTimes(1)
   })
 
-  it('内置备忘录把旧便签正文写入插件存储并同步到云端脚本存储', async () => {
+  it('内置备忘录仅保留本地迁移正文，不调用旧云端脚本存储', async () => {
     const desktop = createDesktop()
     desktop.notes = [
       { id: 'keep', title: '待办', content: '买牛奶', fixed: true, ct: 100, ut: 200 },
@@ -212,19 +220,19 @@ describe('天气/日历自动迁移为云端官方插件', () => {
     const runtime = runtimeFor(OFFICIAL_NOTES_SOURCE)
     const seedCloud = vi.fn(async () => {})
 
-    expect(await migrateOfficialCloudPlugins(desktop, { runtime, seedCloud })).toBe(true)
+    const deps = { runtime, seedCloud }
+    expect(await migrateOfficialCloudPlugins(desktop, deps)).toBe(true)
     const item = desktop.navConfig[0].children![0] as Record<string, any>
     const seeded = { version: 1, notes: [{ id: 'keep', title: '待办', content: '买牛奶', fixed: true, ct: 100, ut: 200 }] }
     expect(item.config).toMatchObject({
       pluginId: OFFICIAL_CLOUD_PLUGIN_IDS.notes,
-      pluginVersion: '1.2.3',
+      pluginVersion: '9.8.7',
       pluginOpenSource: true,
       pluginPackage: true,
       scriptUid: OFFICIAL_CLOUD_PLUGIN_IDS.notes,
       scriptStorage: { 'notes:v1': seeded },
     })
-    expect(seedCloud).toHaveBeenCalledTimes(1)
-    expect(seedCloud).toHaveBeenCalledWith('builtin-notes', 'notes:v1', seeded)
+    expect(seedCloud).not.toHaveBeenCalled()
     // 旧便签仍留在桌面快照中作为备份。
     expect(desktop.notes).toHaveLength(3)
   })
@@ -267,24 +275,24 @@ describe('天气/日历自动迁移为云端官方插件', () => {
       },
     ]
     const runtime = vi.fn(async (id: string) => ({
-      source: id === OFFICIAL_CLOUD_PLUGIN_IDS.news ? OFFICIAL_NEWS_SOURCE : OFFICIAL_NOTES_SOURCE,
+      source: withVersion(id === OFFICIAL_CLOUD_PLUGIN_IDS.news ? OFFICIAL_NEWS_SOURCE : OFFICIAL_NOTES_SOURCE),
     }))
     const seedCloud = vi.fn(async () => {})
 
-    expect(await migrateOfficialCloudPlugins(desktop, { runtime, seedCloud })).toBe(true)
+    const deps = { runtime, seedCloud }
+    expect(await migrateOfficialCloudPlugins(desktop, deps)).toBe(true)
     const [news, notes, empty] = desktop.navConfig[0].children as Record<string, any>[]
-    expect(news.config).toMatchObject({ pluginId: OFFICIAL_CLOUD_PLUGIN_IDS.news, pluginVersion: '1.2.7', scriptEnabled: false })
+    expect(news.config).toMatchObject({ pluginId: OFFICIAL_CLOUD_PLUGIN_IDS.news, pluginVersion: '9.8.7', scriptEnabled: false })
     expect(news.name).toBe('我的新闻')
     expect(notes.config).toMatchObject({
       pluginId: OFFICIAL_CLOUD_PLUGIN_IDS.notes,
-      pluginVersion: '1.2.3',
+      pluginVersion: '9.8.7',
       scriptStorage: storage,
     })
-    // 没有历史存储的脚本实例补入桌面便签正文，并写入该实例的云端存储。
+    // 没有历史存储的脚本实例只补入本地正文，交给独立数据入口迁移。
     const seeded = { version: 1, notes: [{ id: 'b', title: '桌面便签', content: '', fixed: false, ct: 1, ut: 1 }] }
     expect(empty.config.scriptStorage['notes:v1']).toEqual(seeded)
-    expect(seedCloud).toHaveBeenCalledTimes(1)
-    expect(seedCloud).toHaveBeenCalledWith('notes-empty', 'notes:v1', seeded)
+    expect(seedCloud).not.toHaveBeenCalled()
   })
 
   it('历史官方天气脚本只替换云端归属，保留用户存储、位置与启停状态', async () => {
@@ -315,10 +323,10 @@ describe('天气/日历自动迁移为云端官方插件', () => {
     const item = desktop.navConfig[0].children![0] as Record<string, any>
     expect(item).toMatchObject({ component: 'xtabScript', name: '我的天气', size: '2x4', pos: '10:1,1' })
     expect(item.config).toMatchObject({
-      sourceScript: OFFICIAL_WEATHER_SOURCE,
+      sourceScript: withVersion(OFFICIAL_WEATHER_SOURCE),
       scriptEnabled: false,
       pluginId: OFFICIAL_CLOUD_PLUGIN_IDS.weather,
-      pluginVersion: '1.3.7',
+      pluginVersion: '9.8.7',
       pluginOpenSource: true,
       pluginPackage: true,
       scriptStorage: storage,

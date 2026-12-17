@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, onUnmounted, ref, shallowRef } from 'vue'
+import { defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { X, Cloud, Download, Upload, RotateCcw } from 'lucide-vue-next'
 import accountStyles from './account-inline.css?url'
 import AiBridgeOverlay from './components/AiBridgeOverlay.vue'
@@ -15,6 +15,7 @@ import { exportScriptBackup, restoreScriptBackup } from './script-backup'
 import { createScriptWriteBarrier } from './script-write-barrier'
 import { desktopChanged, stable } from './notes-sync'
 import { watchStore } from './storage'
+import { preserveComponentState, runtimeDesktopChanged } from './component-config-view'
 import { startPluginCacheCleanup } from './plugin-cache-cleanup'
 import { clearDesktopCache } from './desktop/settings-reset'
 import { scriptNetwork, disposeScriptNetwork } from './script-network'
@@ -27,7 +28,8 @@ import {
 } from './plugin-package-service'
 import { migrateOfficialCloudPlugins } from './desktop/official-cloud-plugins'
 import { syncComponentsFromInit } from './plugin-init-sync'
-import { runComponentInit } from './component-init'
+import { isCloudPluginDeleted } from './plugin-availability'
+import { readInitComponents } from './component-init'
 import type { ComponentManifestEntry } from './media-manifest'
 import { renderWebsiteIcon, disposeWebsiteIconRenders } from './website-icon-client'
 import { renderScriptPage, disposeScriptPageRenders } from './script-render-client'
@@ -38,7 +40,6 @@ import { useAiBridgeStore } from './ai-ui'
 import { writeExitCheckpoint, clearExitCheckpoint, clearExitCheckpoints, readExitCheckpoints } from './exit-checkpoint'
 import { setPluginResourceProvider } from '../native/plugin-package-store.js'
 import { readScriptResourceFiles } from './script-resource-store'
-import { seedScriptCloudStorage } from './script-storage'
 // 账号与历史仅在对应面板打开后加载，不参与每次刷新时的桌面启动。
 const AccountPanel = defineAsyncComponent(() => import('./components/AccountPanel.vue'))
 const HistoryPanel = defineAsyncComponent(() => import('./components/HistoryPanel.vue'))
@@ -124,6 +125,7 @@ let refreshing = false,
 let componentSyncTask: Promise<void> | undefined,
   componentSyncAgain = false,
   initComponents = new Map<string, ComponentManifestEntry>()
+const componentSyncPending = ref(false)
 /**
  * 本地渲染后异步比对版本列表；清单缺失不扩散为逐组件详情请求。
  */
@@ -135,13 +137,17 @@ function syncComponentsOnOpen(): Promise<void> | undefined {
     componentSyncAgain = true
     return componentSyncTask
   }
-  if (busy.value || blocked || saving || pending || editing || panel.value || accountTarget.value) return
+  if (!ready.value || busy.value || blocked || saving || pending || editing || panel.value || accountTarget.value) {
+    componentSyncPending.value = true
+    return
+  }
+  componentSyncPending.value = false
   const generation = revision,
     key = current.key,
     snapshotText = JSON.stringify(current.document.snapshot)
   componentSyncTask = (async () => {
     try {
-      const entries = await runComponentInit()
+      const entries = await readInitComponents()
       if (!entries) return
       initComponents = new Map((entries || []).map((entry) => [entry.id, entry]))
       // 使用同一份快照完成迁移和更新，最后只提交一次，避免两次写入互相覆盖。
@@ -155,16 +161,28 @@ function syncComponentsOnOpen(): Promise<void> | undefined {
           if (!runtime) throw Error('本地组件缓存尚未就绪')
           return { source: runtime.source }
         },
-        seedCloud: (component, key, value) => seedScriptCloudStorage(component, key, value),
       })
       const result = await syncComponentsFromInit(next, entries, {
         cached: readCachedPluginRuntime,
         download: (id, version, openSource, sha256) => fetchPluginRuntimeDirect(id, version, openSource, sha256),
+        deleted: (id) => isCloudPluginDeleted(id),
       })
-      if (!migrated && !result.updated.length) return
-      if (generation !== revision || state.value?.key !== key) return
-      if (JSON.stringify(state.value.document.snapshot) !== snapshotText) return
-      if (busy.value || blocked || saving || pending || editing || panel.value || accountTarget.value) return
+      if (!migrated && !result.updated.length && !result.removed.length) return
+      if (
+        generation !== revision ||
+        state.value?.key !== key ||
+        JSON.stringify(state.value.document.snapshot) !== snapshotText ||
+        busy.value ||
+        blocked ||
+        saving ||
+        pending ||
+        editing ||
+        panel.value ||
+        accountTarget.value
+      ) {
+        componentSyncPending.value = true
+        return
+      }
       commitDesktop(result.desktop)
     } catch {
       /* 离线或组件服务不可用时保留本机版本，下次打开页面再试。 */
@@ -178,7 +196,12 @@ function syncComponentsOnOpen(): Promise<void> | undefined {
   })()
   return componentSyncTask
 }
-/** 本地快照挂载后打开指定入口，再启动已有的后台刷新。 */
+// 面板关闭或桌面重建后继续本地比对；普通编辑结束由既有本地 refresh 补偿，不新增联网计时器。
+watch([panel, accountTarget, busy, ready], () => {
+  if (componentSyncPending.value && !document.hidden) void syncComponentsOnOpen()
+})
+let startupRequested = false
+/** 本地快照挂载后只发起一次 config；桌面内部重建不重复请求。 */
 function initialize() {
   ready.value = true
   void nextTick(() => {
@@ -188,12 +211,12 @@ function initialize() {
     else if (location.hash === '#history') panel.value = 'history'
     reopenAccount = false
   })
-  void request({ type: 'load', startup: true })
-    .then(() => refresh())
-    .then(() => syncComponentsOnOpen())
-    .catch(() => undefined)
-  // 版本检查与配置请求并行；任何一个网络响应都不作为本地渲染前置条件。
-  void syncComponentsOnOpen()
+  if (!startupRequested) {
+    startupRequested = true
+    void request({ type: 'load', startup: true })
+      .then(() => refresh())
+      .catch(() => undefined)
+  }
 }
 /** 切换用户或云端桌面时重新创建运行环境，释放旧用户状态。 */
 function reloadDesktop() {
@@ -378,7 +401,7 @@ function commitDesktop(snapshot: unknown) {
   // 替换期间旧桌面的异步轮换/导入结果不能与新快照竞争。
   if (busy.value) return
   try {
-    draft = validateDesktop(snapshot)
+    draft = preserveComponentState(validateDesktop(snapshot), state.value!.document.snapshot)
     ownDraft.value = draft
     pending = draft
     void flush()
@@ -409,10 +432,11 @@ function close() {
 }
 /** 导出桌面及脚本独立本地数据；不读取账号令牌或云端业务数据。 */
 async function exportBackup() {
-  const snapshot = draft || state.value?.document.snapshot
-  if (!snapshot) return
+  const current = state.value?.document.snapshot
+  if (!current) return
   try {
-    const backup = await exportScriptBackup(snapshot)
+    const snapshot = draft ? preserveComponentState(draft, current) : current
+    const backup = await exportScriptBackup(snapshot, state.value?.document.componentNotesMigrated)
     const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }))
     const a = document.createElement('a')
     a.href = url
@@ -475,7 +499,7 @@ async function refresh() {
     initialState = state.value,
     initialSnapshot = lastSnapshot
   try {
-    // 存储通知和视图轮询只读取本地；联网由启动/自动同步的共享窗口统一安排。
+    // 存储通知和返回前台只读取本地；配置获取与待提交修改由协调器统一安排。
     const next = await request({ type: 'load', localOnly: true })
     showAuthNotice(next)
     if (
@@ -492,7 +516,7 @@ async function refresh() {
       return
     const previousKey = state.value.key,
       // 本机落盘后的键顺序变化不应触发重载，避免首次启动反复闪烁。
-      changed = next.key !== previousKey || stable(next.document.snapshot) !== stable(JSON.parse(lastSnapshot))
+      changed = next.key !== previousKey || runtimeDesktopChanged(JSON.parse(lastSnapshot), next.document.snapshot)
     if (changed && (editing || panel.value || accountTarget.value)) return
     // 账号变化后旧分区不会再被读取，清掉其未确认记录，避免下次启动误恢复已清空的数据。
     if (next.key !== previousKey) {
@@ -526,10 +550,15 @@ async function refresh() {
     showCloudUpdate(next)
     state.value = next
     if (changed) reloadDesktop()
+    else {
+      lastSnapshot = JSON.stringify(next.document.snapshot)
+      window.dispatchEvent(new Event('xtab:component-state-changed'))
+    }
   } catch {
     /* 离线保留已加载桌面。 */
   } finally {
     refreshing = false
+    if (componentSyncPending.value && !document.hidden) void syncComponentsOnOpen()
   }
 }
 /** 显式恢复默认时才按需获取默认桌面；失败保留现有内容，不用骨架代替。 */
@@ -545,7 +574,7 @@ async function resetDesktop() {
     busy.value = false
   }
 }
-/** 初始化配置失败后手动重试；实际结果仍由轮询刷新。 */
+/** 初始化配置失败后手动重试；实际结果由存储通知刷新。 */
 async function retryInit() {
   if (initBusy.value) return
   initBusy.value = true
@@ -692,33 +721,13 @@ function onRuntimeMessage(
   return true
 }
 
-/** 存储通知负责即时更新；仅可见页面低频补偿，隐藏后释放计时器，返回立即校对。 */
+/** 存储通知负责即时更新；返回前台时只校对本地状态，不轮询云端。 */
 function startRefreshPolling(): () => void {
-  let timer: ReturnType<typeof setInterval> | undefined
-  let lastSync = 0
-  // 可见页面每分钟唤醒共享调度，访客仅补取缺失配置；有账号时按五分钟窗口同步。
-  const tick = async () => {
-    if (Date.now() - lastSync >= 60000) {
-      lastSync = Date.now()
-      await reconnect()
-    }
-    await refresh()
-  }
-  const resume = () => {
-    clearInterval(timer)
-    timer = undefined
-    if (!document.hidden) timer = setInterval(() => void tick(), 30000)
-  }
   const visible = () => {
-    resume()
-    if (!document.hidden) void tick()
+    if (!document.hidden) void refresh()
   }
   document.addEventListener('visibilitychange', visible)
-  resume()
-  return () => {
-    clearInterval(timer)
-    document.removeEventListener('visibilitychange', visible)
-  }
+  return () => document.removeEventListener('visibilitychange', visible)
 }
 // 立即用本地缓存启动真实桌面，不等待壁纸、不添加首屏过渡层。
 let stopPluginCacheCleanup: (() => void) | undefined
@@ -740,9 +749,19 @@ onMounted(async () => {
   }
   unwatchStore = watchStore((key) => {
     if (suppressStoreRefresh) return
-    if (!document.hidden && (key === state.value?.key || ['guest', 'session', 'initConfig', 'runtimeConfig'].includes(key))) void refresh()
-    // 其他标签页写入版本列表时复用同一套比对，不额外联网。
-    if (!document.hidden && key === 'componentVersionsV1') void syncComponentsOnOpen()
+    if (!document.hidden && (key === state.value?.key || ['guest', 'session'].includes(key))) void refresh()
+    // config 成功落盘后使用其中的完整数组比对，不再请求独立版本列表。
+    if (['initConfig', 'runtimeConfig'].includes(key)) {
+      componentSyncPending.value = true
+      if (!document.hidden)
+        void refresh()
+          .then(async () => {
+            // 已显示的目录也更新；首次默认桌面挂载仍由 refresh 处理。
+            if (initConfig.value) initConfig.value = await readRuntimeConfig()
+            return syncComponentsOnOpen()
+          })
+          .catch(() => undefined)
+    }
   })
   try {
     state.value = await request({ type: 'load', localOnly: true })
@@ -791,7 +810,6 @@ onUnmounted(() => {
     :blocked="busy"
     :profile="state.profile ? { ...state.profile, avatar: avatarImageUrl(state.profile.avatar) } : null"
     :defaults="initConfig?.desktop"
-    :catalog="initConfig?.catalog"
     :service="desktopService"
     :namespace="encodeURIComponent(state.key)"
     @change="commitDesktop"

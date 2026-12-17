@@ -24,6 +24,13 @@ const {
   recentWeatherCities,
 } = scope
 
+it('原生天气从统一定位服务取城市，不请求天气定位接口', async () => {
+  const service = vi.fn(async () => ({ status: 'ok', source: 'ip', city: { name: '深圳', latitude: 22.5, longitude: 114 } }))
+  scope.window = { __XTAB_SERVICE: service }
+  expect(await scope.getIpCity()).toMatchObject({ name: '深圳', coords: '114,22.5' })
+  expect(service).toHaveBeenCalledWith('location')
+})
+
 it('城市保留经纬度且拒绝无效坐标，不把城市编号当经纬度', () => {
   const city = cityShape({ id: 1, name: '成都', admin1: '四川', latitude: 30.67, longitude: 104.07 })
   expect(city).toMatchObject({ id: '1', name: '成都', adm1: '四川', coords: '104.07,30.67' })

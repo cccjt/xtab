@@ -194,7 +194,7 @@ it('init空版本/失败不触发资源检查；失败也防止连续开页请�
   expect(notify).not.toHaveBeenCalled()
 })
 
-it('官方壁纸通知独立于静态清单版本，并跨页保留', async () => {
+it('不保存或广播已移除的独立壁纸版本', async () => {
   const f = fixture()
   let state: InitState | undefined
   const notify = vi.fn(async () => {})
@@ -212,7 +212,8 @@ it('官方壁纸通知独立于静态清单版本，并跨页保留', async () =
   await createClientInit(deps)()
   await createClientInit(deps)()
   expect(request).toHaveBeenCalledTimes(1)
-  expect(notify).toHaveBeenLastCalledWith('', wallpaperVersion)
+  expect(notify).not.toHaveBeenCalled()
+  expect(state).not.toHaveProperty('wallpaperVersion')
   expect(f.deps.fetch).not.toHaveBeenCalled()
 })
 
@@ -245,4 +246,15 @@ it('init 组件清单丢弃非法条目并保留可用版本与摘要', () => {
     { id: 'p-d', version: '', sha256: '', hasPackage: false, openSource: true },
   ])
   expect(normalizeInitComponents('bad')).toBeUndefined()
+})
+
+it('公开组件超过两千项时仍保留完整版本清单', () => {
+  const components = Array.from({ length: 2001 }, (_, i) => ({
+    id: 'p-' + i,
+    version: '1.0.0',
+    sha256: 'a'.repeat(64),
+    hasPackage: false,
+    openSource: true,
+  }))
+  expect(normalizeInitComponents(components)).toEqual(components)
 })

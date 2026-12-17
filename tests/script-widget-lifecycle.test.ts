@@ -5,6 +5,7 @@ import vm from 'node:vm'
 import { effectScope, reactive, ref as vueRef, watch as vueWatch, nextTick } from 'vue'
 import { jsonValue, scriptMessage as realScriptMessage, scriptMetadata as realScriptMetadata, scriptSource as realScriptSource } from '../native/script-model.js'
 import { notesClipPath } from '../native/notes-surfaces.js'
+import * as snapshotCache from '../native/card-snapshot.js'
 import {
   cardMenuItems,
   clearCardMenu,
@@ -130,6 +131,8 @@ function widget(
     config?: Record<string, any>
     /** 使用真实的头部解析，验证无源码预览必须由运行包接管。 */
     realMetadata?: boolean
+    cachedSnapshot?: { image: string; width: number; height: number }
+    saveSnapshot?: Function
   } = {},
 ) {
   const messages: any[] = [],
@@ -146,6 +149,11 @@ function widget(
     preview: options.preview ?? true,
   })
   const context = vm.createContext({
+    Date,
+    ...snapshotCache,
+    acquireSnapshotLease: snapshotCache.snapshotLease,
+    saveCardSnapshot: options.saveSnapshot || snapshotCache.saveCardSnapshot,
+    readCardSnapshot: options.cachedSnapshot ? () => options.cachedSnapshot : snapshotCache.readCardSnapshot,
     h: (tag: any, attrs: any, children: any) => ({ tag, attrs, children }),
     ref: options.reactive ? vueRef : (value: any) => ({ value }),
     inject: () => vueRef('light'),
@@ -314,6 +322,91 @@ it('详情首帧全屏，局部更新和重复打开保持外观，重新打开�
   expect(w.detail().children[0].attrs.style.display).toBe('flex')
   expect(w.detail().attrs.class).not.toContain('has-custom-header')
   await w.exposed.changeView('card')
+})
+
+it('首屏有快照时先显示图片，旧来源和 ready 不能接管，绘制回执接管且不重建 iframe', async () => {
+  const w = widget({ preview: false, cachedSnapshot: { image: 'data:image/svg+xml,test', width: 300, height: 140 } })
+  w.tree.attrs.ref.value = { getBoundingClientRect: () => ({ left: 10, top: 20, width: 300, height: 140 }) }
+  const children = () => w.render().children[1].children[0].children
+  expect(children().find((n: any) => n?.tag === 'img')?.attrs.src).toBe('data:image/svg+xml,test')
+  const key = w.frame.attrs.key
+  await w.frame.attrs.onLoad()
+  w.receive('xtab-script:ready', null)
+  expect(children().some((n: any) => n?.tag === 'img')).toBe(true)
+  w.listeners.get('message')!({ source: {}, data: { type: 'xtab-script:painted', run: w.messages.find(m => m.type === 'xtab-script:init').run, value: { width: 300, height: 140, theme: 'light' } } })
+  expect(children().some((n: any) => n?.tag === 'img')).toBe(true)
+  w.receive('xtab-script:painted', { width: 300, height: 140, theme: 'light' })
+  expect(children().some((n: any) => n?.tag === 'img')).toBe(false)
+  expect(children().find((n: any) => n?.tag === 'iframe').attrs.key).toBe(key)
+  w.unmount(); w.reply()
+})
+
+it('快照等待最多五秒，沙箱失联仍恢复真实卡片，不保留遮罩', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const w = widget({ preview: false, cachedSnapshot: { image: 'data:image/svg+xml,test', width: 300, height: 140 } })
+  const images = () => w.render().children[1].children[0].children.filter((n: any) => n?.tag === 'img')
+  expect(images()).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(images()).toHaveLength(0)
+  w.unmount(); w.reply()
+  vi.useRealTimers()
+})
+
+it('改变尺寸保留 iframe，重新绑定签名并接受新尺寸快照', async () => {
+  const scope = effectScope(), save = vi.fn()
+  const w = scope.run(() => widget({ reactive: true, preview: false, saveSnapshot: save }))!
+  w.tree.attrs.ref.value = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 300, height: 140 }) }
+  await w.frame.attrs.onLoad()
+  const run = w.exposed.status().run
+  w.receive('xtab-script:painted', { width: 300, height: 140, theme: 'light' })
+  w.props.data.size = '3x3'
+  await nextTick(); await nextTick()
+  expect(w.exposed.status().run).toBe(run)
+  expect(w.messages.some(m => m.type === 'xtab-script:snapshotRefresh')).toBe(true)
+  w.receive('xtab-script:snapshot', { width: 300, height: 140, theme: 'light', tree: { tag: 'div', children: ['new'] } })
+  expect(save.mock.calls[0]?.[2]).toBe(snapshotCache.snapshotSignature(w.props.data))
+  w.unmount(); w.reply(); scope.stop()
+})
+
+it('启动异步填充后及时替换快照，最多三次且拒绝频繁消息', async () => {
+  vi.useFakeTimers({toFake:['setTimeout','clearTimeout','Date']})
+  const save=vi.fn(),w=widget({preview:false,saveSnapshot:save})
+  w.tree.attrs.ref.value={getBoundingClientRect:()=>({left:0,top:0,width:300,height:140})}
+  await w.frame.attrs.onLoad()
+  w.receive('xtab-script:painted',{width:300,height:140,theme:'light'})
+  const value={width:300,height:140,theme:'light',tree:{tag:'div',children:['data']}}
+  w.receive('xtab-script:snapshot',value)
+  w.receive('xtab-script:snapshot',value)
+  expect(save).toHaveBeenCalledTimes(1)
+  for(let i=0;i<2;i++){await vi.advanceTimersByTimeAsync(1100);w.receive('xtab-script:snapshot',value)}
+  expect(save).toHaveBeenCalledTimes(3)
+  await vi.advanceTimersByTimeAsync(1100);w.receive('xtab-script:snapshot',value)
+  expect(save).toHaveBeenCalledTimes(3)
+  w.unmount();w.reply();vi.useRealTimers()
+})
+
+it('限频拒绝最终画面后延迟补拍，销毁取消补拍且不保留大消息', async () => {
+  vi.useFakeTimers({toFake:['setTimeout','clearTimeout','Date']})
+  try {
+    const save=vi.fn(),w=widget({preview:false,saveSnapshot:save})
+    w.tree.attrs.ref.value={getBoundingClientRect:()=>({left:0,top:0,width:300,height:140})}
+    await w.frame.attrs.onLoad()
+    w.receive('xtab-script:painted',{width:300,height:140,theme:'light'})
+    const value={width:300,height:140,theme:'light',tree:{tag:'div',children:['data']}}
+    w.receive('xtab-script:snapshot',value)
+    await vi.advanceTimersByTimeAsync(800)
+    w.receive('xtab-script:snapshot',value)
+    expect(save).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(220)
+    expect(w.messages.filter(m=>m.type==='xtab-script:snapshotRefresh')).toHaveLength(1)
+    w.receive('xtab-script:snapshot',value)
+    expect(save).toHaveBeenCalledTimes(2)
+    w.receive('xtab-script:snapshot',value)
+    w.unmount();w.reply()
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(w.messages.filter(m=>m.type==='xtab-script:snapshotRefresh')).toHaveLength(1)
+    expect(vi.getTimerCount()).toBe(0)
+  } finally { vi.useRealTimers() }
 })
 
 it('百分比详情尺寸、拖拽和键盘调整保持响应式与实例，关闭或禁用后释放捕获', async () => {
@@ -1273,23 +1366,30 @@ it('已有完整本地源码的组件不等待网络运行包，先启动缓存�
   w.unmount()
 })
 
-it('缺包下载失败显示重试；同版本包就绪后自动恢复且不重复启动健康卡片', async () => {
+it('缺包仅显示无文字按钮的 loading，同版本包就绪后自动恢复且不重复启动健康卡片', async () => {
   const w = widget({ config: { pluginId: 'p-cold', pluginPackage: true } })
   let cached = false
+  let fail!: (error: Error) => void
   w.window.__XTAB_SERVICE = async (_service: string, params: any) => {
     if (params.action === 'runtimeCached') return cached ? { source: 'code', version: '1.0.0' } : null
-    throw Error('Failed to fetch')
+    return new Promise((_resolve, reject) => { fail = reject })
   }
-  await w.frame.attrs.onLoad()
+  const loading = w.frame.attrs.onLoad()
+  await vi.waitFor(() => expect(fail).toBeTypeOf('function'))
+  const status = () => w.render().children[1].children[0].children.find((n: any) => n?.attrs?.role === 'status')
+  expect(status().attrs['aria-busy']).toBe('true')
+  expect(status().children).toBeUndefined()
+  fail(Error('Failed to fetch'))
+  await loading
   expect(w.hosts).toHaveLength(0)
-  const notice = w.render().children[1].children[0].children.find((n: any) => n?.attrs?.role === 'status')
-  expect(notice.children.some((n: any) => n?.children === '组件下载未完成')).toBe(true)
+  expect(status().children).toBeUndefined()
   cached = true
   await w.listeners.get('xtab:plugin-package-ready')?.({ detail: { id: 'other' } })
   expect(w.hosts).toHaveLength(0)
   await w.listeners.get('xtab:plugin-package-ready')?.({ detail: { id: 'p-cold' } })
   expect(w.hosts).toHaveLength(1)
   expect(w.messages.some((m) => m.type === 'xtab-script:init')).toBe(true)
+  expect(status()).toBeUndefined()
   await w.listeners.get('xtab:plugin-package-ready')?.({ detail: { id: 'p-cold' } })
   expect(w.hosts).toHaveLength(1)
   w.unmount()

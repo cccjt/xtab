@@ -10,8 +10,9 @@
   line-height: 1.6;
 }
 .own-desktop .xtab-settings-modal .xtab-ai-prompt-body {
+  position: relative;
   margin: 12px 0 14px;
-  padding: 12px 14px;
+  padding: 12px 40px 12px 14px;
   border: 1px solid var(--ai-border, #e8ecf2);
   border-radius: 8px;
   background: var(--bg-card, #fff);
@@ -20,13 +21,88 @@
   overflow-wrap: anywhere;
   user-select: text;
 }
-.own-desktop .xtab-settings-modal .xtab-ai-prompt-body a {
+/* 提示词与浮层内链接覆盖设置页整行链接样式，保持与文字同段内联排版且不显示右侧箭头。 */
+.own-desktop .xtab-settings-modal .setting-panel .xtab-ai-prompt .xtab-ai-prompt-body a[href],
+.own-desktop .xtab-settings-modal .setting-panel .xtab-ai-prompt .xtab-ai-tip a[href] {
   display: inline;
-  color: var(--primary-color, #1890ff);
+  position: static;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-/* 提示词内链接不使用设置页整行链接的右侧箭头。 */
-.own-desktop .xtab-settings-modal .xtab-ai-prompt-body a::before {
+/* 页面提示词框链接使用主题色，黑色浮层内链接统一为白色文字。 */
+.own-desktop .xtab-settings-modal .setting-panel .xtab-ai-prompt .xtab-ai-prompt-body a[href] {
+  color: var(--primary-color, #1890ff);
+}
+.own-desktop .xtab-settings-modal .setting-panel .xtab-ai-prompt .xtab-ai-tip a[href] {
+  color: #fff;
+}
+.own-desktop .xtab-settings-modal .setting-panel .xtab-ai-prompt .xtab-ai-prompt-body a[href]::before,
+.own-desktop .xtab-settings-modal .setting-panel .xtab-ai-prompt .xtab-ai-tip a[href]::before {
   content: none;
+}
+/* 提示词框右上角复制图标，复制与页面一致的默认提示词。 */
+.own-desktop .xtab-settings-modal .xtab-ai-prompt-copy {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--d-sub);
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-prompt-copy:hover {
+  background: var(--settings-hover, #f7fafd);
+  color: var(--d-main);
+}
+.own-desktop .xtab-settings-modal .xtab-ai-prompt-copy:focus-visible {
+  outline: 2px solid var(--primary-color, #1890ff);
+  outline-offset: 2px;
+}
+/* 示例提示浮层：跟随示例按钮悬停展示，无边框无标题，只显示提示词与示例内容。 */
+.own-desktop .xtab-settings-modal .xtab-ai-tip-wrap {
+  position: relative;
+  flex: none;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-tip {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 20;
+  width: min(560px, calc(100vw - 96px));
+  padding: 12px 14px;
+  border: none;
+  border-radius: 10px;
+  /* 浮层盖在白色设置面板上，固定使用黑底白字保证对比度。 */
+  background: #000;
+  color: #fff;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  font-size: 12px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  text-align: left;
+  user-select: text;
+}
+/* 透明桥接区覆盖按钮与浮层间隙，鼠标移入浮层时不触发移出隐藏。 */
+.own-desktop .xtab-settings-modal .xtab-ai-tip::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 10px;
+}
+/* 用户输入的示例指令使用浅蓝色，与白色默认提示词区分。 */
+.own-desktop .xtab-settings-modal .xtab-ai-tip-example {
+  color: #7cc4ff;
 }

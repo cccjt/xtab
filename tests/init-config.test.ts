@@ -10,12 +10,11 @@ const hasBackendResources = fs.existsSync(new URL('default-desktop.json', resour
 // 后端默认桌面仍带旧资源目录，客户端校验会统一换到新路径，断言按迁移后的结果比对。
 const desktop = () =>
   JSON.parse(fs.readFileSync(new URL('default-desktop.json', resource), 'utf8').replaceAll(legacyResourceRoot(), '/xtab/'))
-const catalog = () => JSON.parse(fs.readFileSync(new URL('component-catalog.json', resource), 'utf8'))
-const wallhaven = () => JSON.parse(fs.readFileSync(new URL('wallhaven.json', resource), 'utf8'))
-const config = () => ({ version: '1', desktop: desktop(), catalog: catalog(), wallhaven: wallhaven() })
+const config = () => ({ version: '1', desktop: desktop() })
 /** 默认桌面在服务端快照基础上为缺失的分组补入官方开源内置组件与迁移标记。 */
 const defaultWithWidgets = (source: any) => {
   const value = JSON.parse(JSON.stringify(source))
+  value.notes = []
   value.baseConfig.officialWidgets = OFFICIAL_WIDGETS_VERSION
   value.navConfig.forEach((group: any, index: number) => {
     if (!Array.isArray(group.children) || group.children.length > 198) return
@@ -41,7 +40,7 @@ const defaultWithWidgets = (source: any) => {
     if (!has('native-clock', 'xtab-open-clock')) {
       const clock = createOfficialWidgetEntry(
         'native-clock',
-        { timeJson: JSON.stringify(value.baseConfig.time ?? {}) },
+        { timeJson: JSON.stringify(value.componentConfig?.clock ?? value.baseConfig.time ?? {}) },
         'native-clock' + suffix,
       )
       group.children.push(clock)
@@ -51,8 +50,8 @@ const defaultWithWidgets = (source: any) => {
         'native-search',
         {
           searchJson: JSON.stringify({
-            searchEngine: value.baseConfig.searchEngine ?? [],
-            useSearch: value.baseConfig.useSearch ?? '',
+            searchEngine: value.componentConfig?.search?.searchEngine ?? value.baseConfig.searchEngine ?? [],
+            useSearch: value.componentConfig?.search?.useSearch ?? value.baseConfig.useSearch ?? '',
           }),
         },
         'native-search' + suffix,
@@ -68,6 +67,9 @@ vi.mock('../src/storage', () => ({
   writeStore: async (key: string, value: unknown) => {
     store.data.set(key, structuredClone(value))
   },
+  removeStore: async (key: string) => {
+    store.data.delete(key)
+  },
 }))
 
 beforeEach(() => {
@@ -75,18 +77,14 @@ beforeEach(() => {
 })
 
 describe.skipIf(!hasBackendResources)('初始化配置', () => {
-  it('服务端配置通过校验并成为新建桌面默认值', () => {
-    const value = normalizeInitConfig(config())
-    expect(value.catalog.length).toBeGreaterThanOrEqual(33)
-    expect(value.catalog[0]).toMatchObject({ id: expect.any(String), name: expect.any(String), size: expect.any(String) })
+  it('服务端配置通过校验并成为新建桌面默认值，忽略已废弃的目录字段', () => {
+    const value = normalizeInitConfig({ ...config(), catalog: [{ id: 'clock' }] })
+    expect(value.version).toBe('1')
+    expect(value).not.toHaveProperty('catalog')
     expect(validateDesktop(createDesktop())).toEqual(defaultWithWidgets(desktop()))
   })
-  it('拒绝缺字段、超大目录与非法尺寸，不写入半份配置', () => {
-    expect(() => normalizeInitConfig({ desktop: desktop(), catalog: [], wallhaven: {} })).toThrow()
-    expect(() =>
-      normalizeInitConfig({ ...config(), catalog: [{ id: 'x', name: 'x', size: 'bad', description: '', category: '', component: 'x' }] }),
-    ).toThrow('尺寸')
-    expect(() => normalizeInitConfig({ ...config(), catalog: [{ id: 'x', size: '2x2' }] })).toThrow()
+  it('拒绝缺版本与非法桌面，不写入半份配置', () => {
+    expect(() => normalizeInitConfig({ ...config(), version: '' })).toThrow()
     expect(() => normalizeInitConfig({ ...config(), desktop: { schemaVersion: 2 } })).toThrow()
     // 校验失败的响应不能把默认值改坏。
     expect(validateDesktop(createDesktop())).toEqual(defaultWithWidgets(desktop()))
@@ -95,7 +93,7 @@ describe.skipIf(!hasBackendResources)('初始化配置', () => {
     expect(await readInitConfig()).toBeUndefined()
     await persistInitConfig(normalizeInitConfig(config()))
     expect((await readInitConfig())?.version).toBe('1')
-    store.data.set(INIT_CONFIG_KEY, { version: '1', desktop: {}, catalog: [] })
+    store.data.set(INIT_CONFIG_KEY, { version: '1', desktop: {} })
     expect(await readInitConfig()).toBeUndefined()
   })
   it('只请求公开配置接口，不携带会话', async () => {
@@ -106,5 +104,13 @@ describe.skipIf(!hasBackendResources)('初始化配置', () => {
     const value = await load()
     expect(api).toHaveBeenCalledWith('/xtab/config')
     expect(value.desktop.navConfig.length).toBe(5)
+  })
+  it('统一缓存保留组件哈希与源码包标记，移除身份和旧列表缓存', async () => {
+    store.data.set('componentVersionsV1', { components: [] })
+    const components = [{ id: 'source', version: '1.0.0', sha256: 'a'.repeat(64), hasPackage: false, openSource: true }]
+    await persistInitConfig(normalizeInitConfig({ ...config(), components, auth: { status: 'expired' } }))
+    expect((await readInitConfig())?.components).toEqual(components)
+    expect(store.data.get(INIT_CONFIG_KEY)).not.toHaveProperty('auth')
+    expect(store.data.has('componentVersionsV1')).toBe(false)
   })
 })

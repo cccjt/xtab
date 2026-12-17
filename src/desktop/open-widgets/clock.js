@@ -3,13 +3,13 @@
 // @description 数字时钟与日期；右键「设置」打开设置面板，设置保存在本地
 // @category 效率
 // @size 2x5
-// @version 1.1.4
+// @version 1.1.5
 // @author xTab 官方
 // @require vue3
 // ==/UserScript==
 /* eslint-disable no-undef -- 沙箱运行时注入 Vue、root 与 GM_* 方法 */
 
-// 内置时钟组件：默认值取自桌面迁移数据，之后完全由组件自己保存。
+// 内置时钟组件：偏好与默认值由宿主唯一配置入口提供。
 const { createApp, ref, computed, onBeforeUnmount } = Vue
 const defaults = {
   size: 89,
@@ -27,10 +27,9 @@ const defaults = {
 }
 const fonts = ['HarmonyOS_Sans', 'Arial', 'Microsoft YaHei', 'Georgia', 'monospace']
 const colors = ['#fff', '#9de5fe', '#b8ceff', '#efabc4', '#daccfd', '#df98fe', '#fceaba', '#f4f7ca', '#d0eabb']
-let hostTime = {}
-try { hostTime = JSON.parse((GM_info.data && GM_info.data.timeJson) || '{}') || {} } catch {}
-const initial = { ...defaults, ...hostTime }
+const initial = { ...defaults }
 const settings = ref(initial)
+let settingsReady = false, settingsRevision = 0, disposed = false
 const plain = (value) => JSON.parse(JSON.stringify(value))
 const pad = (value) => String(value).padStart(2, '0')
 // 农历日名沿用原时钟写法：初一、十四、廿四、三十。
@@ -43,8 +42,12 @@ const lunarDayName = (day) => {
   if (day < 30) return '廿' + digits[day - 20]
   return '三十'
 }
-// 组件只保存本地偏好，配置同步由宿主统一管理。
-const save = () => void GM_storage.setItem('settings', plain(settings.value)).catch(() => {})
+// 读取失败时禁止用界面默认值覆盖已有配置。
+const save = () => {
+  if (!settingsReady || disposed) return
+  ++settingsRevision
+  void cloudstrong.setItem('settings', plain(settings.value)).catch(() => {})
+}
 
 // 沙箱外卡片外壳：取消桌面悬停阴影与按下缩放，并注册「设置」右键入口。
 const card = GM_getCard()
@@ -89,12 +92,18 @@ GM_addStyle(`
 `)
 
 // 初始化只读取，避免每次打开页面回写或覆盖尚未迁移的设置。
-GM_storage
-  .getItem('settings')
-  .then((saved) => {
-    if (saved && typeof saved === 'object') settings.value = { ...initial, ...saved }
-  })
-  .catch(() => {})
+const loadSettings = async () => {
+  const revision = ++settingsRevision
+  try {
+    const saved = await cloudstrong.getItem('settings')
+    if (disposed || revision !== settingsRevision) return
+    settings.value = { ...initial, ...(saved && typeof saved === 'object' ? saved : {}) }
+    settingsReady = true
+  } catch { if (!disposed && revision === settingsRevision) settingsReady = false }
+}
+const offSettings = cloudstrong.onChange(event => { if (event.key == null || event.key === 'settings') void loadSettings() })
+GM_onDispose(() => { disposed = true; offSettings() })
+void loadSettings()
 
 const app = createApp({
   setup() {

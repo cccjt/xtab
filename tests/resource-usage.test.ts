@@ -8,8 +8,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-// 执行宿主生命周期，统计真实刷新调用；隐藏页面不能继续轮询后台。
-it('宿主空闲一分钟最多补偿刷新两次，隐藏后停止，返回立即刷新并释放监听', async () => {
+// 执行宿主生命周期，空闲时不补偿轮询，返回可见状态只校对本地数据。
+it('宿主空闲不轮询，返回前台刷新本地状态并释放监听', async () => {
   vi.useFakeTimers()
   const source = readFileSync('src/App.vue', 'utf8'),
     listeners = new Map<string, Function>()
@@ -85,7 +85,7 @@ it('宿主空闲一分钟最多补偿刷新两次，隐藏后停止，返回立�
   )
   await context.mount()
   await vi.advanceTimersByTimeAsync(60000)
-  expect(refresh.mock.calls.length).toBeLessThanOrEqual(2)
+  expect(refresh).not.toHaveBeenCalled()
   refresh.mockClear()
   doc.hidden = true
   listeners.get('visibilitychange')?.()

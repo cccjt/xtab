@@ -3,17 +3,17 @@
 // @description 记录备忘、搜索内容、固定到桌面与富文本编辑，内容保存在本地，同步由宿主统一管理。
 // @category 效率
 // @size 2x2
-// @version 1.2.3
+// @version 1.2.4
 // @author 云创未来
 // @require vue3
 // ==/UserScript==
 
-/* global GM_addStyle, GM_storage, GM_info, GM_loadLibrary, GM_onDispose, GM_onLayoutChange, GM_onViewChange, GM_openAccount, GM_openDetail, GM_readFile, GM_setSurfaces, GM_closeDetail, GM_setDetailFullscreen, GM_openPage, GM_user, Vue, root */
+/* global GM_addStyle, GM_notes, cloudstrong, GM_info, GM_loadLibrary, GM_onDispose, GM_onLayoutChange, GM_onViewChange, GM_openAccount, GM_openDetail, GM_readFile, GM_setSurfaces, GM_closeDetail, GM_setDetailFullscreen, GM_openPage, GM_user, Vue, root */
 
 (() => {
   'use strict';
   const { createApp, ref, computed, watch, nextTick } = Vue;
-  const storage = GM_storage;
+  const storage = GM_notes;
   const storageKey = 'notes:v1';
   let disposed = false;
   let app;
@@ -22,6 +22,8 @@
   let removeViewListener = () => {};
   let stopEditorWatch = () => {};
   let removeLayoutListener = () => {};
+  let removePreferenceListener = () => {};
+  let removeNotesListener = () => {};
   const view = ref(GM_info.view || 'card');
   const notes = ref([]);
   const selectedId = ref('');
@@ -56,6 +58,50 @@
   let revision = 0;
   let saveTask = null;
   let loadGeneration = 0;
+  let preferencesReady = false;
+  let preferencesDirty = false;
+  let preferencesRevision = 0;
+  let preferencesGeneration = 0;
+  let preferencesSaveTask = null;
+
+  // 编辑偏好只进入统一配置文档；正文及当前选中条目不属于偏好。
+  async function loadPreferences() {
+    const generation = ++preferencesGeneration;
+    const readingRevision = preferencesRevision;
+    try {
+      const value = await cloudstrong.getItem('preferences');
+      if (disposed || generation !== preferencesGeneration) return;
+      if (value != null && (typeof value !== 'object' || Array.isArray(value) || (value.sourceMode != null && typeof value.sourceMode !== 'boolean'))) {
+        throw new Error('备忘录偏好格式无效，原配置未覆盖');
+      }
+      preferencesReady = true;
+      if (readingRevision !== preferencesRevision || preferencesDirty) { void persistPreferences(); return; }
+      sourceMode.value = value?.sourceMode === true;
+    } catch (cause) {
+      if (!disposed && generation === preferencesGeneration) {
+        preferencesReady = false;
+        error.value = `偏好读取失败：${cause?.message || cause}`;
+      }
+    }
+  }
+
+  // 串行保存用户实际切换的偏好，读取失败不以默认值覆盖原配置。
+  function persistPreferences() {
+    if (preferencesSaveTask || !preferencesReady || !preferencesDirty) return preferencesSaveTask;
+    preferencesSaveTask = (async () => {
+      while (preferencesDirty && !disposed) {
+        const savingRevision = preferencesRevision;
+        try {
+          await cloudstrong.setItem('preferences', { sourceMode: sourceMode.value });
+          if (savingRevision === preferencesRevision) preferencesDirty = false;
+        } catch (cause) {
+          if (!disposed) error.value = `偏好保存失败：${cause?.message || cause}`;
+          break;
+        }
+      }
+    })().finally(() => { preferencesSaveTask = null; });
+    return preferencesSaveTask;
+  }
 
   // 统一把历史记录转换为普通 JSON；插件数据不依赖旧桌面的存储键。
   function normalize(value) {
@@ -93,20 +139,23 @@
   }
 
   // 读取失败时禁用写入，避免将空列表误保存覆盖已有记录。
-  async function load() {
+  async function load({ background = false } = {}) {
     const generation = ++loadGeneration;
     const readingRevision = revision;
-    loading.value = true;
+    if (!background) loading.value = true;
     try {
       const value = await storage.getItem(storageKey);
       if (disposed || generation !== loadGeneration) return;
-      if (ready.value && readingRevision !== revision) { remoteAvailable.value = true; return; }
-      notes.value = normalize(value);
+      if (ready.value && (readingRevision !== revision || dirty.value || saving.value)) { remoteAvailable.value = true; return; }
+      const nextNotes = normalize(value);
+      const changed = JSON.stringify(nextNotes) !== JSON.stringify(notes.value);
+      if (changed) notes.value = nextNotes;
       dirty.value = false;
       ready.value = true;
       remoteAvailable.value = false;
       error.value = '';
       if (!notes.value.some(row => row.id === selectedId.value)) selectedId.value = notes.value[0]?.id || '';
+      if (background && changed) { syncTitleField(); await renderEditor(); void updateSurfaces(); }
     } catch (cause) {
       if (!disposed && generation === loadGeneration) error.value = `读取失败：${cause?.message || cause}`;
     } finally {
@@ -279,9 +328,12 @@
       if (typeof value === 'string' && value !== active.value.content) { active.value.content = value; changed(active.value); }
     }
     sourceMode.value = !sourceMode.value;
+    preferencesRevision++; preferencesDirty = true;
+    if (preferencesReady) void persistPreferences();
+    else void loadPreferences();
     await nextTick();
     if (sourceMode.value) sourceEditor.value?.focus();
-    else { editor.value?.setContent(active.value.content); editor.value?.focus(); }
+    else { if (active.value) editor.value?.setContent(active.value.content); editor.value?.focus(); }
   }
   async function openDetail() {
     // 详情弹窗宽高较原版各增大 10%（1000×602 → 1100×662），内部布局随容器自适应。
@@ -699,8 +751,18 @@
         syncDocumentTheme();
         void updateSurfaces();
       });
-      // 正文只读写本地；组件不管理云端同步，也不订阅云端变化。
+      // 配置变更只刷新偏好，独立正文的读取与草稿保护保持分离。
+      removePreferenceListener = cloudstrong.onChange(event => {
+        if (event.key == null || event.key === 'preferences') void loadPreferences();
+      });
+      // 本实例保存回执不重读；其他正文变化仅在无未保存编辑时刷新。
+      removeNotesListener = storage.onChange(event => {
+        if (disposed || event.remote === false || (event.key != null && event.key !== storageKey)) return;
+        if (dirty.value || saving.value) { remoteAvailable.value = true; return; }
+        void load({ background: true });
+      });
       await load();
+      await loadPreferences();
       syncTitleField();
       await renderEditor();
       void updateSurfaces();
@@ -709,8 +771,8 @@
     }
   }
   GM_onDispose(() => {
-    disposed = true; loadGeneration++; clearTimer(autoTitleTimer); stopEditorWatch();
-    removeViewListener(); removeLayoutListener(); editor.value?.destroy(); floatObserver?.disconnect(); app?.unmount();
+    disposed = true; loadGeneration++; preferencesGeneration++; clearTimer(autoTitleTimer); stopEditorWatch();
+    removeViewListener(); removeLayoutListener(); removePreferenceListener(); removeNotesListener(); editor.value?.destroy(); floatObserver?.disconnect(); app?.unmount();
   });
   void start();
 })();

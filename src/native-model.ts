@@ -1,4 +1,5 @@
 import bootstrap from './bootstrap-defaults.json'
+import bundled from './default-desktop.json'
 import { validateDesktop as validateLegacy } from './model'
 import { addOfficialWidgetsToEveryGroup, migrateOfficialWidgets } from './desktop/official-widgets'
 
@@ -6,6 +7,8 @@ export type Json = null | boolean | number | string | Json[] | { [key: string]: 
 export interface Desktop {
   schemaVersion: 2
   baseConfig: Record<string, Json>
+  /** 顶层组件配置：按组件分组保存，旧快照可缺省并回退读取 baseConfig 旧字段。 */
+  componentConfig?: Record<string, Json>
   navConfig: Record<string, Json>[]
   storage: Record<string, Json>
   notes: Json[]
@@ -32,12 +35,9 @@ export const STORAGE_KEYS = [
   'search-custom-href',
   'searchHistory',
   'searchList',
-  'showAddIconFlag',
   'db:todo',
   'db:todoFolder',
   'db:notes',
-  'notesEnableV2',
-  'isNotesInited',
 ]
 /**
  * 旧版本品牌前缀：只用于迁移历史数据，用字符码拼装，避免仓库再次出现旧品牌字样。
@@ -118,27 +118,28 @@ function migrateLegacyPinnedEntries(desktop: Desktop): void {
   }
 }
 
-/** 首次启动先用骨架桌面，服务端初始化配置到达后再替换；已有本地桌面不覆盖。 */
+/** 完整内置桌面只初始化一次；接口缓存优先，已有用户桌面由协调器保护。 */
+let bundledDesktop: Desktop | undefined
 let defaultDesktop: Desktop | undefined
 /** 由首次启动配置缓存设置默认桌面，避免各入口重复读取内置数据。 */
 export function setDefaultDesktop(value: Desktop): void {
   defaultDesktop = structuredClone(value)
 }
-/** 仅保留时间与搜索框的骨架，供本地缓存为空且配置尚未就绪时渲染。 */
+/** 首次离线启动也使用与后端同源的完整默认桌面；每次返回独立副本。 */
 export function createDesktop(): Desktop {
-  const desktop = structuredClone(defaultDesktop ?? bootstrap) as Desktop
-  // 默认桌面与骨架都带上官方开源时钟/搜索组件；用户主动删除后由标记阻止重复补回。
+  const desktop = structuredClone(defaultDesktop ?? (bundledDesktop ??= validateDesktop(bundled)))
+  // 默认桌面带上当前官方开源时钟/搜索组件；用户主动删除后由标记阻止重复补回。
   migrateOfficialWidgets(desktop)
   return desktop
 }
-/** 登录用户没有缓存时只显示骨架，真正的默认副本由后端初始化。 */
+/** 轻量骨架仅供加载占位和离线背景兜底，不作为匿名用户的完整默认数据。 */
 export function createBootstrapDesktop(): Desktop {
   const desktop = structuredClone(bootstrap) as Desktop
   migrateOfficialWidgets(desktop)
   return desktop
 }
 /** 对原版可扩展组件配置逐层限界，禁止原型污染、凭据及可执行 URL。 */
-function walk(value: unknown, key = '', depth = 0, scriptConfigs = new Set<unknown>(), scriptData = false): void {
+function walk(value: unknown, key = '', depth = 0, scriptConfigs = new Set<unknown>(), scriptData = false, path = ''): void {
   // 脚本数据只在隔离环境解释，不应用桌面 URL/凭据字段规则，也不限制容量。
   if (scriptData) {
     const seen = new Set<object>()
@@ -186,7 +187,7 @@ function walk(value: unknown, key = '', depth = 0, scriptConfigs = new Set<unkno
   }
   if (Array.isArray(value)) {
     if (value.length > 1000) throw Error('桌面项目过多')
-    value.forEach((item) => walk(item, key, depth + 1, scriptConfigs))
+    value.forEach((item) => walk(item, key, depth + 1, scriptConfigs, false, path + '[]'))
     return
   }
   if (typeof value !== 'object') throw Error('无效桌面数据')
@@ -195,7 +196,15 @@ function walk(value: unknown, key = '', depth = 0, scriptConfigs = new Set<unkno
   for (const [field, item] of entries) {
     if (/^(?:__proto__|prototype|constructor|token|accessToken|refreshToken|password|smsCode|authorization)$/i.test(field))
       throw Error('桌面不能包含凭据或危险字段')
-    walk(item, field, depth + 1, scriptConfigs, scriptConfigs.has(value) && ['scriptStorage', 'scriptData'].includes(field))
+    const fieldPath = path + '.' + field
+    walk(
+      item,
+      field,
+      depth + 1,
+      scriptConfigs,
+      (scriptConfigs.has(value) && ['scriptStorage', 'scriptData'].includes(field)) || fieldPath === '.componentConfig.instances',
+      fieldPath,
+    )
   }
 }
 /** v2 保留原版布局结构，同时保证导入和云端数据满足基础约束。 */
@@ -203,13 +212,27 @@ export function validateDesktop(input: unknown): Desktop {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('桌面格式无效')
   const value = input as Desktop
   if (Number(value.schemaVersion) === 1) return migrateLegacy(input)
-  if (value.schemaVersion !== 2 || Object.keys(value).sort().join(',') !== 'baseConfig,navConfig,notes,schemaVersion,storage')
+  // 公共默认配置不包含正文；本地聚合快照仍为独立正文通道提供空容器。
+  if (!Object.hasOwn(value, 'notes')) value.notes = []
+  const topKeys = Object.keys(value).sort().join(',')
+  if (
+    value.schemaVersion !== 2 ||
+    !['baseConfig,navConfig,notes,schemaVersion,storage', 'baseConfig,componentConfig,navConfig,notes,schemaVersion,storage'].includes(
+      topKeys,
+    )
+  )
     throw Error('桌面版本或字段无效')
+  if (
+    value.componentConfig !== undefined &&
+    (!value.componentConfig || typeof value.componentConfig !== 'object' || Array.isArray(value.componentConfig))
+  )
+    throw Error('桌面结构无效')
   // 旧版跨页固定项统一收敛为普通条目并清理多余副本，避免残留状态影响渲染与布局。
   migrateLegacyPinnedEntries(value)
   // 升级旧版存储键与便签元数据标识：老用户的天气城市、云快照和导入文件继续可用。
   const storage = value.storage
   if (storage && typeof storage === 'object' && !Array.isArray(storage)) {
+    for (const key of ['notesEnableV2', 'isNotesInited', 'showAddIconFlag']) delete storage[key]
     const legacyCity = legacyKey('-city')
     if (legacyCity in storage) {
       if (storage['xtab-city'] === undefined) storage['xtab-city'] = storage[legacyCity]
@@ -247,17 +270,54 @@ export function validateDesktop(input: unknown): Desktop {
     throw Error('桌面结构无效')
   // 历史快照仍指向旧资源目录，进入渲染前统一换到新路径，旧 iframe 与自研桌面都受益。
   value.baseConfig = migrateResourcePaths(value.baseConfig) as Record<string, Json>
+  if (value.componentConfig !== undefined)
+    for (const key of Object.keys(value.componentConfig))
+      if (key !== 'instances') value.componentConfig[key] = migrateResourcePaths(value.componentConfig[key])
   value.navConfig = migrateResourcePaths(value.navConfig) as Record<string, Json>[]
   value.storage = migrateResourcePaths(value.storage) as Record<string, Json>
   value.notes = migrateResourcePaths(value.notes) as Json[]
-  for (const key of ['icon', 'time', 'search', 'sidebar', 'wallpaper', 'layout', 'theme', 'open'])
+  for (const key of ['icon', 'sidebar', 'wallpaper', 'layout', 'theme', 'open'])
     if (!value.baseConfig[key] || typeof value.baseConfig[key] !== 'object' || Array.isArray(value.baseConfig[key]))
       throw Error('缺少桌面设置')
-  for (const [key, fields] of [
-    ['searchEngine', ['key', 'href']],
-    ['topSearch', ['id', 'name']],
-  ] as const) {
-    const items = value.baseConfig[key]
+  const component = (value.componentConfig ?? {}) as Record<string, Json>
+  for (const key of ['clock', 'search'])
+    if (key in component && (!component[key] || typeof component[key] !== 'object' || Array.isArray(component[key])))
+      throw Error('缺少桌面设置')
+  if ('topSearch' in component || 'topSearch' in value.baseConfig) throw Error('搜索配置无效')
+  if ('instances' in component) {
+    const instances = component.instances
+    if (!instances || typeof instances !== 'object' || Array.isArray(instances)) throw Error('组件实例配置无效')
+    for (const [id, config] of Object.entries(instances))
+      if (!id || /^(?:__proto__|prototype|constructor)$/i.test(id) || !config || typeof config !== 'object' || Array.isArray(config))
+        throw Error('组件实例配置无效')
+  }
+  const hasComponentClock = Object.prototype.hasOwnProperty.call(component, 'clock')
+  const hasComponentSearch = Object.prototype.hasOwnProperty.call(component, 'search')
+  const clock = hasComponentClock ? component.clock : value.baseConfig.time
+  if (!clock || typeof clock !== 'object' || Array.isArray(clock)) throw Error('缺少桌面设置')
+  const search = hasComponentSearch ? component.search : value.baseConfig.search
+  if (!search || typeof search !== 'object' || Array.isArray(search)) throw Error('缺少桌面设置')
+  const searchEngines = hasComponentSearch ? (search as Record<string, Json>).searchEngine : value.baseConfig.searchEngine
+  // 热榜统一使用 hotSearch，启动骨架从 baseConfig 读取同名字段。
+  const hotSearch = Object.prototype.hasOwnProperty.call(component, 'hotSearch') ? component.hotSearch : value.baseConfig.hotSearch
+  const newsPreferences = hotSearch && typeof hotSearch === 'object' && !Array.isArray(hotSearch) ? hotSearch : null
+  if (newsPreferences) {
+    const subscriptions = newsPreferences.subscriptions
+    if (
+      !Array.isArray(subscriptions) ||
+      subscriptions.length > 30 ||
+      subscriptions.some((id) => typeof id !== 'string' || !id) ||
+      typeof newsPreferences.active !== 'string' ||
+      typeof newsPreferences.layout !== 'string' ||
+      !newsPreferences.layout ||
+      typeof newsPreferences.cacheTtlMs !== 'number' ||
+      newsPreferences.cacheTtlMs <= 0
+    )
+      throw Error('搜索配置无效')
+  }
+  const requiredLists: [Json | undefined, string[]][] = [[searchEngines, ['key', 'href']]]
+  if (!newsPreferences) requiredLists.push([hotSearch, ['id', 'name']])
+  for (const [items, fields] of requiredLists) {
     if (
       !Array.isArray(items) ||
       !items.length ||
@@ -272,18 +332,17 @@ export function validateDesktop(input: unknown): Desktop {
     )
       throw Error('搜索配置无效')
   }
-  for (const [section, key, min, max] of [
-    ['icon', 'iconSize', 1, 500],
-    ['icon', 'iconX', 0, 500],
-    ['icon', 'iconY', 0, 500],
-    ['icon', 'width', 1, 10000],
-    ['time', 'size', 0, 500],
-    ['sidebar', 'width', 0, 500],
-    ['search', 'height', 1, 500],
-  ] as const) {
-    const n = (value.baseConfig[section] as Record<string, Json>)[key]
+  const measure = (section: unknown, key: string, min: number, max: number) => {
+    const n = (section as Record<string, Json>)[key]
     if (typeof n !== 'number' || n < min || n > max) throw Error('布局尺寸无效')
   }
+  measure(value.baseConfig.icon, 'iconSize', 1, 500)
+  measure(value.baseConfig.icon, 'iconX', 0, 500)
+  measure(value.baseConfig.icon, 'iconY', 0, 500)
+  measure(value.baseConfig.icon, 'width', 1, 10000)
+  measure(clock, 'size', 0, 500)
+  measure(value.baseConfig.sidebar, 'width', 0, 500)
+  measure(search, 'height', 1, 500)
   const ids = new Set<string>()
   const identity = (item: Record<string, Json>) => {
     if (typeof item.id !== 'string' || !item.id || item.id.length > 100 || ids.has(item.id)) throw Error('桌面标识无效或重复')

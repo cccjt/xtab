@@ -17,7 +17,6 @@ export async function getWeather24HApi(params={}){try{return {data:{hourly:(awai
 export async function getCityLookup(params={}){
  try{const result=await window.__XTAB_SERVICE('native',{path:'/api/weather/cities?'+new URLSearchParams({q:String(params.location||'')})});return {data:(result.cities||[]).map(cityShape).filter(Boolean)};}catch{return {data:[]};}
 }
-// 定位只请求自有服务，由服务端解析当前请求 IP，不调用浏览器 GPS。
 export async function getIpCity(){
- try{const result=await window.__XTAB_SERVICE('native',{path:'/api/weather/location'});return cityShape(result.city);}catch{return null;}
+ try{const result=await window.__XTAB_SERVICE('location');return result?.status==='ok'?cityShape(result.city):null;}catch{return null;}
 }
