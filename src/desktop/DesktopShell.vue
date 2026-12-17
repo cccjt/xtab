@@ -81,6 +81,7 @@ import {
   type DesktopEntry,
   type DesktopGroup,
 } from './layout'
+import { searchComponentConfig } from './component-config'
 import './desktop.css'
 import './shell.css'
 // 常驻提示和弹窗也需要共享主题变量，不能等设置面板打开后才加载。
@@ -1026,7 +1027,7 @@ onMounted(() => {
   })
 })
 watch([activeGroup, layoutMode, viewMode, () => props.blocked], () => pixelDrag?.cancel())
-watch([() => local.value.baseConfig.time, () => local.value.baseConfig.search], () => nextTick(measure))
+watch([clock, search], () => nextTick(measure))
 onBeforeUnmount(() => {
   pixelDrag?.dispose()
   cancelDrag()
@@ -1823,7 +1824,7 @@ const appearance = computed(() => {
     autoHide: sidebar.autoHide === true,
     sidebarOpacity: typeof sidebar.opacity === 'number' ? sidebar.opacity : 0.4,
     blur: typeof wall.blur === 'number' ? wall.blur : 0,
-    searchVisible: (base.search as Record<string, unknown>)?.show !== false,
+    searchVisible: searchComponentConfig(local.value).show !== false,
   }
 })
 const sidebarActive = ref(false)
@@ -1862,7 +1863,7 @@ function hideSidebarTip() {
 
 /** 搜索框尺寸与透明度，取自桌面配置（原版通过同名 CSS 变量下发）。 */
 const searchMetrics = computed(() => {
-  const config = (local.value.baseConfig.search ?? {}) as Record<string, unknown>
+  const config = searchComponentConfig(local.value)
   return {
     height: typeof config.height === 'number' ? config.height : 46,
     radius: typeof config.radius === 'number' ? config.radius : 23,

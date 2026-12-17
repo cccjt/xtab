@@ -1,4 +1,5 @@
 import type { Desktop, Json } from '../native-model'
+import { clockComponentConfig } from './component-config'
 import {
   OFFICIAL_CALENDAR_SOURCE,
   OFFICIAL_NEWS_SOURCE,
@@ -144,7 +145,7 @@ function migrateStorage(kind: OfficialCloudPluginKind, config: Record<string, Js
     }
   }
   if (kind === 'calendar' && storage.weekBegin1 === undefined) {
-    const time = objectOf(objectOf(desktop.baseConfig).time)
+    const time = clockComponentConfig(desktop)
     if (typeof time.weekBegin1 === 'boolean') storage.weekBegin1 = time.weekBegin1
   }
   if (kind === 'news' && storage.preferences === undefined) {

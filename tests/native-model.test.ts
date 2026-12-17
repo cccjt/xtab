@@ -42,7 +42,7 @@ function defaultWithWidgets(source: Record<string, any>) {
     if (!has('native-clock', 'xtab-open-clock')) {
       const clock = createOfficialWidgetEntry(
         'native-clock',
-        { timeJson: JSON.stringify(value.baseConfig.time ?? {}) },
+        { timeJson: JSON.stringify(value.componentConfig?.clock ?? value.baseConfig.time ?? {}) },
         'native-clock' + suffix,
       )
       group.children.push(clock)
@@ -52,8 +52,8 @@ function defaultWithWidgets(source: Record<string, any>) {
         'native-search',
         {
           searchJson: JSON.stringify({
-            searchEngine: value.baseConfig.searchEngine ?? [],
-            useSearch: value.baseConfig.useSearch ?? '',
+            searchEngine: value.componentConfig?.search?.searchEngine ?? value.baseConfig.searchEngine ?? [],
+            useSearch: value.componentConfig?.search?.useSearch ?? value.baseConfig.useSearch ?? '',
           }),
         },
         'native-search' + suffix,
@@ -87,6 +87,16 @@ describe('原版结构与账号边界', () => {
     if (!remoteDefault) return
     const d = validateDesktop(remoteDefault)
     expect(d.navConfig.map((g) => g.name)).toEqual(['主页', '编程', '设计', '产品', 'AI'])
+    expect(d.componentConfig).toMatchObject({
+      clock: expect.objectContaining({ show: true, size: 94 }),
+      search: expect.objectContaining({ show: true, searchEngine: expect.any(Array), useSearch: 'baidu' }),
+      topSearch: expect.any(Array),
+    })
+    expect(d.baseConfig).not.toHaveProperty('time')
+    expect(d.baseConfig).not.toHaveProperty('search')
+    expect(d.baseConfig).not.toHaveProperty('searchEngine')
+    expect(d.baseConfig).not.toHaveProperty('useSearch')
+    expect(d.baseConfig).not.toHaveProperty('topSearch')
     // 服务端下发的默认桌面仍带旧资源目录，客户端校验时统一换到新路径。
     expect(JSON.parse(JSON.stringify(d))).toEqual(JSON.parse(JSON.stringify(remoteDefault).replaceAll(legacyResourceRoot(), '/xtab/')))
   })

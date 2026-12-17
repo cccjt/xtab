@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { createDesktop, legacyResourceRoot } from '../src/native-model'
 import {
   assetPath,
+  clockConfig,
   clockParts,
   dateText,
   desktopGroups,
@@ -229,6 +230,29 @@ describe('自研桌面渲染模型', () => {
     expect(lunarDayName(24)).toBe('廿四')
     expect(lunarDayName(30)).toBe('三十')
     expect(lunarDayName(0)).toBe('')
+  })
+
+  it('优先读取顶层 componentConfig，兼容旧 baseConfig 字段', () => {
+    const desktop = createDesktop()
+    desktop.baseConfig.time = { color: '#000', size: 40 }
+    desktop.baseConfig.searchEngine = [{ key: 'legacy', title: '旧引擎', href: 'https://old.example/?q=' }]
+    desktop.componentConfig = {
+      clock: { color: '#fff', size: 94, hour24: false, show: true },
+      search: {
+        bgColor: 0.2,
+        show: true,
+        height: 50,
+        radius: 25,
+        searchEngine: [{ key: 'new', title: '新引擎', href: 'https://new.example/?q=%s' }],
+        useSearch: 'new',
+      },
+      topSearch: [{ id: 'a', name: 'A' }],
+    }
+    expect(clockConfig(desktop)).toMatchObject({ color: '#fff', size: 94, hour24: false })
+    const config = searchConfig(desktop)
+    expect(config.engines).toEqual([{ key: 'new', title: '新引擎', href: 'https://new.example/?q=%s' }])
+    expect(config.active).toBe('new')
+    expect(config.alpha).toBe(0.2)
   })
 
   it('自定义引擎替换关键词占位，清空编辑时仍保留启用状态', () => {

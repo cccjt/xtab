@@ -39,7 +39,7 @@ const defaultWithWidgets = (source: any) => {
     if (!has('native-clock', 'xtab-open-clock')) {
       const clock = createOfficialWidgetEntry(
         'native-clock',
-        { timeJson: JSON.stringify(value.baseConfig.time ?? {}) },
+        { timeJson: JSON.stringify(value.componentConfig?.clock ?? value.baseConfig.time ?? {}) },
         'native-clock' + suffix,
       )
       group.children.push(clock)
@@ -49,8 +49,8 @@ const defaultWithWidgets = (source: any) => {
         'native-search',
         {
           searchJson: JSON.stringify({
-            searchEngine: value.baseConfig.searchEngine ?? [],
-            useSearch: value.baseConfig.useSearch ?? '',
+            searchEngine: value.componentConfig?.search?.searchEngine ?? value.baseConfig.searchEngine ?? [],
+            useSearch: value.componentConfig?.search?.useSearch ?? value.baseConfig.useSearch ?? '',
           }),
         },
         'native-search' + suffix,
