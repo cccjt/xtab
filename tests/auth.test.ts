@@ -5,9 +5,9 @@ it('关闭提交只为小请求启用 keepalive，普通同步不受影响', asy
   const fetchMock = vi.fn(async () => new Response(JSON.stringify({ code: 200, data: {} })))
   vi.stubGlobal('fetch', fetchMock)
   try {
-    await api('/xtab/desktop', 'test-only', { text: '设置' }, undefined, { keepalive: true })
-    await api('/xtab/desktop', 'test-only', { text: '中'.repeat(20000) }, undefined, { keepalive: true })
-    await api('/xtab/desktop', 'test-only')
+    await api('/xtab/sync', 'test-only', { text: '设置' }, undefined, { keepalive: true })
+    await api('/xtab/sync', 'test-only', { text: '中'.repeat(20000) }, undefined, { keepalive: true })
+    await api('/xtab/config', 'test-only')
     const calls = fetchMock.mock.calls as unknown as [string, RequestInit][]
     expect(calls.map((call) => call[1].keepalive)).toEqual([true, false, false])
     expect(calls[0][1].headers).toMatchObject({
@@ -24,7 +24,7 @@ it('只有 xTab 接口携带客户端版本头', async () => {
   const fetchMock = vi.fn(async () => new Response(JSON.stringify({ code: 200, data: {} })))
   vi.stubGlobal('fetch', fetchMock)
   try {
-    await api('/xtab/desktop', 'test-only')
+    await api('/xtab/config', 'test-only')
     await api('/app/auth/initialize', undefined, {})
     const calls = fetchMock.mock.calls as unknown as [string, RequestInit][]
     expect(calls[0][1].headers).toHaveProperty('X-XTab-Version')

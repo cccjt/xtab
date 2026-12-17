@@ -24,9 +24,9 @@ it('拒绝非自有接口路径，不能向网络发送凭据', async () => {
 it('自有接口固定域名且禁止重定向，保留真实响应', async () => {
   const request = vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: 200, data: { revision: 3 } })))
   vi.stubGlobal('fetch', request)
-  await expect(api('/xtab/desktop', 'session')).resolves.toEqual({ revision: 3 })
+  await expect(api('/xtab/config', 'session')).resolves.toEqual({ revision: 3 })
   expect(request).toHaveBeenCalledWith(
-    'https://api.ycwlsoft.com/xtab/desktop',
+    'https://api.ycwlsoft.com/xtab/config',
     expect.objectContaining({
       redirect: 'error',
       credentials: 'omit',
@@ -111,7 +111,7 @@ it('本地资源入口拒绝外部 API、伪造同源与重定向，保留本机
   ])
     expect(() => context.localResourceUrl(value)).toThrow()
   // 网页包目录与自有接口共用 /xtab/ 前缀，同步校验不再区分资源与接口路径；跨域、带查询串、路径穿越仍拒绝。
-  for (const value of ['/xtab/catalog/000.webp', '/xtab/desktop', 'blob:https://preview.example/id', 'data:image/png;base64,AAAA'])
+  for (const value of ['/xtab/catalog/000.webp', '/xtab/sync', 'blob:https://preview.example/id', 'data:image/png;base64,AAAA'])
     expect(() => context.localResourceUrl(value)).not.toThrow()
   expect(() => context.localResourceUrl('/xtab/catalog/000.webp', 'chrome-extension://abc/xtab/index.html')).not.toThrow()
   // 壁纸公开源只在扩展上下文放行固定 JSON 路径，网页版仍只能走自有后端。

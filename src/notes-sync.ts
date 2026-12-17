@@ -16,6 +16,8 @@ export interface NotesSync {
   dirty: boolean
   cloudMd5?: string
   legacyFingerprint?: string
+  /** 旧云端正文已接入本地，但独立数据接口尚未确认保存，期间禁止清理配置副本。 */
+  legacyPending?: boolean
   error?: string
   conflict?: NotesRemote
   lastSynced?: string
@@ -148,19 +150,14 @@ export async function syncNotes(
   const state = (document.notesSync ??= { initialized: false, baseRevision: 0, dirty: noteRows(document.snapshot).length > 0 })
   const call = (body?: unknown, query?: Record<string, string>) => api<NotesRemote>('/xtab/notes', token, body, query)
   try {
-    const remote = valid(
-      await call(
-        undefined,
-        !choice && state.initialized && state.cloudMd5
-          ? { knownMd5: state.cloudMd5, knownRevision: String(state.baseRevision) }
-          : undefined,
-      ),
-      state,
-    )
+    // 先保留旧正文，再访问独立接口；网络失败后的直接提交也不能丢失唯一副本。
     let rows = noteRows(document.snapshot)
     if (legacy.length) {
       const digest = await fingerprint(legacy)
       if (state.legacyFingerprint !== digest) {
+        state.legacyPending = true
+        // 本地已有相同正文也必须确认独立云端已保存，不能仅凭 initialized 清理旧副本。
+        state.dirty = true
         rows = await mergeLegacy(rows, legacy)
         if (stable(rows) !== stable(noteRows(document.snapshot))) {
           const next = validateDesktop({ ...document.snapshot, notes: rows })
@@ -172,6 +169,15 @@ export async function syncNotes(
         state.legacyFingerprint = digest
       }
     }
+    const remote = valid(
+      await call(
+        undefined,
+        !choice && state.initialized && state.cloudMd5
+          ? { knownMd5: state.cloudMd5, knownRevision: String(state.baseRevision) }
+          : undefined,
+      ),
+      state,
+    )
     let action: 'push' | 'pull' | 'idle' | 'conflict'
     if (state.initialized && remote.revision < state.baseRevision) action = 'conflict'
     else if (remote.notes && stable(rows) === stable(remote.notes)) action = 'idle'
@@ -215,6 +221,7 @@ export async function syncNotes(
       document.localSavedAt = new Date().toISOString()
     }
     state.initialized = true
+    delete state.legacyPending
     state.baseRevision = confirmed.revision
     state.cloudMd5 = confirmed.md5 || undefined
     state.dirty = false
