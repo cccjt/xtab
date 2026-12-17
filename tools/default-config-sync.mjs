@@ -47,12 +47,63 @@ function assertDesktop(value) {
     !record(components) ||
     !record(components.clock) ||
     !record(components.search) ||
-    !Array.isArray(components.hotSearch) ||
-    !components.hotSearch.length ||
+    !record(components.hotSearch) ||
+    !Array.isArray(components.hotSearch.subscriptions) ||
+    components.hotSearch.subscriptions.length > 30 ||
+    components.hotSearch.subscriptions.some((id) => typeof id !== 'string' || !id) ||
+    Object.keys(components.hotSearch).some((key) => !['subscriptions', 'active', 'layout', 'cacheTtlMs'].includes(key)) ||
+    typeof components.hotSearch.active !== 'string' ||
+    typeof components.hotSearch.layout !== 'string' ||
+    !components.hotSearch.layout ||
+    !Number.isFinite(components.hotSearch.cacheTtlMs) ||
+    components.hotSearch.cacheTtlMs <= 0 ||
     'topSearch' in components ||
     'topSearch' in value.baseConfig
   )
     throw Error('默认组件配置无效：必须使用 clock/search/hotSearch，不保留 topSearch')
+  // 天气偏好属于组件配置；实时响应和响应缓存不进入默认配置文档。
+  const weather = components.weather
+  const preferences = new Set(['autoLocate', 'autoLocateChosen', 'location', 'manualLocation', 'recentCities', 'cacheTtlMs'])
+  const cityFields = new Set(['id', 'name', 'adm1', 'adm2', 'country', 'coords', 'label', 'isAuto'])
+  const cityPreference = (city) => record(city) && Object.keys(city).every((key) => cityFields.has(key))
+  if (
+    !record(weather) ||
+    typeof weather.autoLocate !== 'boolean' ||
+    typeof weather.autoLocateChosen !== 'boolean' ||
+    !Number.isFinite(weather.cacheTtlMs) ||
+    weather.cacheTtlMs <= 0 ||
+    !cityPreference(weather.location) ||
+    !cityPreference(weather.manualLocation) ||
+    !Array.isArray(weather.recentCities) ||
+    Object.keys(weather).some((key) => !preferences.has(key)) ||
+    weather.recentCities.some(
+      (city) => !record(city) || Object.keys(city).some((key) => key !== 'location') || !cityPreference(city.location),
+    ) ||
+    ['weather', 'weather-list', 'weather-default-city', 'xtab-city'].some((key) => key in value.storage)
+  )
+    throw Error('默认天气配置无效：偏好只能放在 componentConfig.weather，天气数据使用独立接口')
+  if (
+    ['calendar', 'bilibili', 'movie', 'translate', 'notes', 'instances'].some((key) => !record(components[key])) ||
+    Object.keys(components.instances).length ||
+    typeof components.calendar.weekBegin1 !== 'boolean' ||
+    typeof components.bilibili.playbackMode !== 'string' ||
+    typeof components.bilibili.playbackLayout !== 'string' ||
+    !Number.isFinite(components.bilibili.cardWidth) ||
+    components.bilibili.cardWidth <= 0 ||
+    !Number.isInteger(components.movie.version) ||
+    !Array.isArray(components.movie.sites) ||
+    !components.movie.sites.length ||
+    components.movie.sites.some(
+      (site) => !record(site) || ['id', 'name', 'base'].some((key) => typeof site[key] !== 'string' || !site[key]),
+    ) ||
+    typeof components.movie.siteId !== 'string' ||
+    !record(components.movie.preferences) ||
+    typeof components.movie.preferences.fullscreen !== 'boolean' ||
+    ['width', 'height', 'theme'].some((key) => typeof components.movie.preferences[key] !== 'string') ||
+    ['from', 'to', 'appid', 'secret'].some((key) => typeof components.translate[key] !== 'string') ||
+    typeof components.notes.sourceMode !== 'boolean'
+  )
+    throw Error('默认组件配置不完整或包含用户实例数据')
   const allowed = new Set(['schemaVersion', 'baseConfig', 'componentConfig', 'navConfig', 'storage', 'notes'])
   if (Object.keys(value).some((key) => !allowed.has(key))) throw Error('默认桌面不能包含接口包装或动态身份字段')
   return value

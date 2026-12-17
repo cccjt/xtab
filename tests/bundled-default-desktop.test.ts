@@ -2,6 +2,29 @@ import { expect, it, vi } from 'vitest'
 import { isDeepStrictEqual } from 'node:util'
 import bundled from '../src/default-desktop.json'
 
+it('天气默认偏好只放组件配置，不携带实时天气或旧 storage.weather', () => {
+  const desktop: any = bundled
+  expect(desktop.storage).not.toHaveProperty('weather')
+  expect(desktop.componentConfig.weather).toMatchObject({ autoLocate: true, recentCities: [] })
+  expect(Object.keys(desktop.componentConfig.weather).sort()).toEqual(
+    ['autoLocate', 'autoLocateChosen', 'cacheTtlMs', 'location', 'manualLocation', 'recentCities'].sort(),
+  )
+  expect(desktop.componentConfig.weather).toMatchObject({ autoLocateChosen: false, cacheTtlMs: 7200000 })
+})
+
+it('所有内置组件的首次偏好来自统一默认源，实例区域不携带用户数据', () => {
+  expect(bundled.componentConfig).toMatchObject({
+    hotSearch: { subscriptions: ['Jb0vmloB1G', 'KqndgxeLl9', 'DpQvNABoNE'], active: 'Jb0vmloB1G', layout: 'list', cacheTtlMs: 14400000 },
+    calendar: { weekBegin1: true },
+    bilibili: { playbackMode: 'popup', playbackLayout: 'douyin', cardWidth: 360 },
+    movie: { version: 1, siteId: 'yyzy', preferences: { fullscreen: false, width: '90%', height: '88%', theme: 'dark' } },
+    translate: { from: 'auto', to: 'zh', appid: '', secret: '' },
+    notes: { sourceMode: false },
+    instances: {},
+  })
+  expect((bundled.componentConfig as any).instances).toEqual({})
+})
+
 it('无缓存时使用完整内置默认桌面，而不是只有时钟搜索的骨架', async () => {
   vi.resetModules()
   const { createDesktop, validateDesktop } = await import('../src/native-model')

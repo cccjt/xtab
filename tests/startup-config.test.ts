@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import ts from 'typescript'
 import * as changes from '../src/notes-sync'
+import { runtimeDesktopChanged } from '../src/component-config-view'
 
 // 执行实际便签迁移与桥接初始化写入，重现首帧后的自动保存。
 function runtimeSnapshot(snapshot: ReturnType<typeof createDesktop>) {
@@ -108,6 +109,7 @@ it.each(['automatic', 'layout', 'notes'])('配置先返回再捕获 %s：自动�
     reopenAccount: false,
     __XTAB_BUILD__: 'test',
     readRuntimeConfig,
+    runtimeDesktopChanged,
     ...changes,
   })
   vm.runInContext(ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, context)

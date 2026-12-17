@@ -1092,6 +1092,74 @@ describe('后台协调器', () => {
 
 // 请求次数通过真实 dispatch 和持久存储验证，覆盖新标签与后台重启后的共享窗口。
 describe('启动共享请求窗口', () => {
+  it.each([400, 401, 403, 404, 426])('config 返回不可重试的 %s 时停止自动下载', async (status) => {
+    vi.stubGlobal('chrome', { runtime: { id: 'test-extension' } })
+    const { ApiError } = await import('../src/auth')
+    fixtures.api.mockRejectedValue(new ApiError('请求被拒绝', status))
+    const { dispatch } = await import('../src/coordinator')
+    await dispatch({ type: 'load', startup: true })
+    await vi.advanceTimersByTimeAsync(20000)
+    expect(fixtures.api).toHaveBeenCalledTimes(1)
+  })
+  it.each([408, 429, 503])('config 返回暂时故障 %s 时仍保留三次有界重试', async (status) => {
+    vi.stubGlobal('chrome', { runtime: { id: 'test-extension' } })
+    const { ApiError } = await import('../src/auth')
+    fixtures.api.mockRejectedValue(new ApiError('暂时失败', status))
+    const { dispatch } = await import('../src/coordinator')
+    await dispatch({ type: 'load', startup: true })
+    await vi.advanceTimersByTimeAsync(20000)
+    expect(fixtures.api).toHaveBeenCalledTimes(4)
+  })
+  it('旧 config 字段校验失败只请求一次，普通读取不重新发起，显式重试仍可恢复', async () => {
+    vi.stubGlobal('chrome', { runtime: { id: 'test-extension' } })
+    fixtures.store.delete('initConfig')
+    const invalid = initConfig()
+    const components = invalid.desktop.componentConfig!
+    components.topSearch = components.hotSearch
+    delete components.hotSearch
+    fixtures.api.mockResolvedValue(invalid)
+    const { dispatch } = await import('../src/coordinator')
+    const first = await dispatch({ type: 'load', startup: true })
+    await vi.advanceTimersByTimeAsync(20000)
+    expect(fixtures.api).toHaveBeenCalledTimes(1)
+    expect(fixtures.store.has('initConfig')).toBe(false)
+    for (let index = 0; index < 3; index++) {
+      await dispatch({ type: 'load' })
+      await vi.advanceTimersByTimeAsync(60000)
+    }
+    expect(fixtures.api).toHaveBeenCalledTimes(1)
+    expect((await dispatch({ type: 'load', localOnly: true })).document.snapshot).toEqual(first.document.snapshot)
+    fixtures.api.mockResolvedValue({ ...initConfig(), version: 'recovered' })
+    await dispatch({ type: 'init' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fixtures.api).toHaveBeenCalledTimes(2)
+    expect((await dispatch({ type: 'load', localOnly: true })).init?.version).toBe('recovered')
+  })
+  it('config 下载成功后本地存储失败不重复下载', async () => {
+    vi.stubGlobal('chrome', { runtime: { id: 'test-extension' } })
+    fixtures.store.delete('initConfig')
+    fixtures.api.mockResolvedValue(initConfig())
+    fixtures.beforeWrite.mockImplementation((key: string) => {
+      if (key === 'initConfig') throw Error('quota')
+    })
+    const { dispatch } = await import('../src/coordinator')
+    await dispatch({ type: 'load', startup: true })
+    await vi.advanceTimersByTimeAsync(20000)
+    expect(fixtures.api).toHaveBeenCalledTimes(1)
+    expect(fixtures.store.get('requestWindow:config')).not.toHaveProperty('pendingUntil')
+  })
+  it('一次启动的网络重试耗尽后，普通读取不会再启动下一轮', async () => {
+    vi.stubGlobal('chrome', { runtime: { id: 'test-extension' } })
+    fixtures.store.delete('initConfig')
+    fixtures.api.mockRejectedValue(new TypeError('offline'))
+    const { dispatch } = await import('../src/coordinator')
+    await dispatch({ type: 'load', startup: true })
+    await vi.advanceTimersByTimeAsync(20000)
+    expect(fixtures.api).toHaveBeenCalledTimes(4)
+    await dispatch({ type: 'load' })
+    await vi.advanceTimersByTimeAsync(300000)
+    expect(fixtures.api).toHaveBeenCalledTimes(4)
+  })
   it.each([true, false])('插件配置持续失败时静默重试三次并保留本地使用能力（缓存=%s）', async (cached) => {
     vi.stubGlobal('chrome', { runtime: { id: 'test-extension' } })
     if (!cached) fixtures.store.delete('initConfig')

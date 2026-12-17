@@ -48,7 +48,7 @@ export const OFFICIAL_WIDGETS: OfficialWidgetCatalogItem[] = [
     category: '效率',
     size: '2x5',
     kind: 'clock',
-    version: '1.1.4',
+    version: '1.1.5',
     openSource: false,
     source: clockSource,
     scriptUid: OFFICIAL_WIDGET_UIDS.clock,
@@ -61,7 +61,7 @@ export const OFFICIAL_WIDGETS: OfficialWidgetCatalogItem[] = [
     category: '效率',
     size: '1x7',
     kind: 'search',
-    version: '2.3.3',
+    version: '2.3.4',
     openSource: false,
     source: searchSource,
     scriptUid: OFFICIAL_WIDGET_UIDS.search,
@@ -283,7 +283,7 @@ function isLegacyNotesSource(source: Json | undefined): source is string {
     !/^\/\/[ \t]*@name[ \t]+备忘录[ \t]*$/m.test(text) ||
     !/^\/\/[ \t]*@author[ \t]+云创未来[ \t]*$/m.test(text) ||
     !text.includes('notes:v1') ||
-    (!text.includes('GM_cloudStorage') && !text.includes('GM_storage'))
+    (!text.includes('GM_cloudStorage') && !text.includes('GM_storage') && !text.includes('cloudstrong'))
   )
     return false
   const version = /^\/\/[ \t]*@version[ \t]+(\S+)/m.exec(text)?.[1] || ''

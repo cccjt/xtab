@@ -4,12 +4,47 @@ import ts from 'typescript'
 import { expect, it, vi } from 'vitest'
 import { createDesktop } from '../src/native-model'
 import { desktopChanged, stable } from '../src/notes-sync'
+import { preserveComponentState, runtimeDesktopChanged } from '../src/component-config-view'
 
 // 执行宿主实际保存函数，覆盖无待保存内容时错误保留 Promise 的回归。
 const source = readFileSync(new URL('../src/App.vue', import.meta.url), 'utf8')
 const start = source.indexOf('function flush(')
 const end = source.indexOf('/** 打开账号', start)
 const implementation = ts.transpileModule(source.slice(start, end), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
+
+it.each([false, true])('备份导出保留布局草稿，但使用最新组件配置和正文（已删除：%s）', async (deleted) => {
+  const begin = source.indexOf('async function exportBackup(')
+  const code = ts.transpileModule(source.slice(begin, source.indexOf('/** 先恢复脚本记录', begin)), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  }).outputText
+  const draft = createDesktop()
+  draft.navConfig[0].name = '未提交布局'
+  draft.componentConfig!.instances = { notes: { preferences: { sourceMode: false } } }
+  draft.notes = [{ id: 'notes:same', title: '旧标题', content: '旧正文' }]
+  const current = structuredClone(draft)
+  current.navConfig[0].name = '已保存布局'
+  current.componentConfig!.instances = deleted ? {} : { notes: { preferences: { sourceMode: true } } }
+  current.notes = deleted ? [] : [{ id: 'notes:same', title: '新标题', content: '新正文' }]
+  const exportScriptBackup = vi.fn(async (snapshot) => snapshot)
+  const context = vm.createContext({
+    draft,
+    state: { value: { document: { snapshot: current, componentNotesMigrated: ['notes'] } } },
+    preserveComponentState,
+    exportScriptBackup,
+    Blob,
+    URL: { createObjectURL: vi.fn(() => 'blob:backup'), revokeObjectURL: vi.fn() },
+    document: { createElement: vi.fn(() => ({ click: vi.fn() })) },
+    setTimeout: vi.fn(),
+    error: { value: '' },
+  })
+  vm.runInContext(code, context)
+  await context.exportBackup()
+  expect(context.error.value).toBe('')
+  expect(exportScriptBackup).toHaveBeenCalledExactlyOnceWith({ ...draft, componentConfig: current.componentConfig, notes: current.notes }, [
+    'notes',
+  ])
+  expect(draft.notes[0]).toMatchObject({ content: '旧正文' })
+})
 
 it('自有桌面保持较新的乐观草稿，旧回执期间继续编辑不会丢字段', () => {
   const begin = source.indexOf('function commitDesktop(')
@@ -21,8 +56,10 @@ it('自有桌面保持较新的乐观草稿，旧回执期间继续编辑不会�
     ownDesktop: { value: true },
     busy: { value: false },
     ownDraft: { value: undefined },
+    state: { value: { document: { snapshot: createDesktop() } } },
     error: { value: '' },
     validateDesktop: structuredClone,
+    preserveComponentState,
     flush: async () => {},
     draft: undefined,
     pending: undefined,
@@ -140,6 +177,7 @@ it('配置读取等待期间完成的编辑不会被较早响应覆盖', async (
       }),
     reloadDesktop,
     stable,
+    runtimeDesktopChanged,
   })
   const task = vm.runInContext(
     ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText + '\nrefresh()',
@@ -186,6 +224,9 @@ it.each(['refresh', 'accountState'])('%s 收到仅字段顺序不同的桌面不
     next,
     reloadDesktop,
     stable,
+    runtimeDesktopChanged,
+    window: { dispatchEvent: vi.fn() },
+    Event,
   })
   vm.runInContext(ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, context)
   const invoke = () => vm.runInContext(action === 'refresh' ? 'refresh()' : 'accountState(next)', context)

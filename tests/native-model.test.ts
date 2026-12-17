@@ -14,6 +14,7 @@ import {
 } from '../src/native-model'
 import { legacyDesktop } from './fixtures/legacy'
 import { OFFICIAL_WIDGETS_VERSION, createOfficialWidgetEntry } from '../src/desktop/official-widgets'
+import { hotSearchComponentConfig } from '../src/desktop/component-config'
 
 /** 默认桌面 = 服务端默认桌面 + 缺失分组的官方开源内置组件与迁移标记。 */
 function defaultWithWidgets(source: Record<string, any>) {
@@ -71,6 +72,67 @@ const remoteDefault = fs.existsSync('../ycwlsoft-java/xtab/src/main/resources/xt
   : null
 
 describe('原版结构与账号边界', () => {
+  it('新闻偏好对象保持订阅顺序、空订阅和界面偏好，旧列表仍可读取', () => {
+    const desktop = createBootstrapDesktop()
+    const preferences = { subscriptions: ['board-b', 'board-a'], active: 'board-b', layout: 'list', cacheTtlMs: 14400000 }
+    desktop.componentConfig = { hotSearch: preferences }
+    expect(validateDesktop(desktop).componentConfig?.hotSearch).toEqual(preferences)
+    expect(hotSearchComponentConfig(desktop)).toEqual([
+      { id: 'board-b', name: 'board-b' },
+      { id: 'board-a', name: 'board-a' },
+    ])
+    preferences.subscriptions = []
+    preferences.active = ''
+    expect(validateDesktop(desktop).componentConfig?.hotSearch).toEqual(preferences)
+    expect(hotSearchComponentConfig(desktop)).toEqual([])
+  })
+  it('实例配置接受隔离的普通 JSON，不将其中的字段解释为宿主凭据或资源路径', () => {
+    const desktop = createBootstrapDesktop()
+    const stored = {
+      appid: 'custom',
+      secret: 'custom-secret',
+      password: 'widget-value',
+      url: 'javascript:example',
+      path: legacyResourceRoot() + 'opaque',
+      nested: [null, true, 2],
+    }
+    desktop.componentConfig = { instances: { 'widget-1': { preferences: stored } } }
+    expect(validateDesktop(desktop).componentConfig?.instances).toEqual({ 'widget-1': { preferences: stored } })
+    expect((desktop.componentConfig.instances as any)['widget-1'].preferences.path).toBe(legacyResourceRoot() + 'opaque')
+    desktop.baseConfig.instances = { 'widget-1': { password: 'host-secret' } }
+    expect(() => validateDesktop(desktop)).toThrow('凭据')
+  })
+  it('实例配置拒绝非对象命名空间、非 JSON 与危险实例标识', () => {
+    const desktop = createBootstrapDesktop()
+    for (const invalid of [
+      [],
+      null,
+      { widget: [] },
+      { widget: null },
+      { widget: { value: Infinity } },
+      { widget: { value: new Date() } },
+      JSON.parse('{"__proto__":{}}'),
+    ]) {
+      desktop.componentConfig = { instances: invalid as any }
+      expect(() => validateDesktop(desktop)).toThrow()
+    }
+    desktop.componentConfig = { instances: {} }
+    expect(validateDesktop(desktop).componentConfig?.instances).toEqual({})
+  })
+  it('新闻偏好不接受损坏订阅、类型或历史 topSearch 别名', () => {
+    const desktop = createBootstrapDesktop()
+    for (const invalid of [
+      { subscriptions: [1], active: '', layout: 'list', cacheTtlMs: 1 },
+      { subscriptions: [], active: 1, layout: 'list', cacheTtlMs: 1 },
+      { subscriptions: [], active: '', layout: '', cacheTtlMs: 1 },
+      { subscriptions: [], active: '', layout: 'list', cacheTtlMs: -1 },
+    ]) {
+      desktop.componentConfig = { hotSearch: invalid as any }
+      expect(() => validateDesktop(desktop)).toThrow('搜索配置')
+    }
+    desktop.componentConfig = { topSearch: [{ id: 'board', name: '热榜' }] }
+    expect(() => validateDesktop(desktop)).toThrow('搜索配置')
+  })
   it('热榜使用 hotSearch，顶层组件配置可独立往返', () => {
     const desktop = JSON.parse(fs.readFileSync('src/bootstrap-defaults.json', 'utf8'))
     const subscriptions = [{ id: 'board', name: '热榜' }]
@@ -107,7 +169,7 @@ describe('原版结构与账号边界', () => {
     expect(d.componentConfig).toMatchObject({
       clock: expect.objectContaining({ show: true, size: 94 }),
       search: expect.objectContaining({ show: true, searchEngine: expect.any(Array), useSearch: 'baidu' }),
-      hotSearch: expect.any(Array),
+      hotSearch: expect.objectContaining({ subscriptions: expect.any(Array), layout: 'list' }),
     })
     expect(d.componentConfig).not.toHaveProperty('topSearch')
     expect(d.baseConfig).not.toHaveProperty('time')

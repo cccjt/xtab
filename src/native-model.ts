@@ -142,7 +142,7 @@ export function createBootstrapDesktop(): Desktop {
   return desktop
 }
 /** 对原版可扩展组件配置逐层限界，禁止原型污染、凭据及可执行 URL。 */
-function walk(value: unknown, key = '', depth = 0, scriptConfigs = new Set<unknown>(), scriptData = false): void {
+function walk(value: unknown, key = '', depth = 0, scriptConfigs = new Set<unknown>(), scriptData = false, path = ''): void {
   // 脚本数据只在隔离环境解释，不应用桌面 URL/凭据字段规则，也不限制容量。
   if (scriptData) {
     const seen = new Set<object>()
@@ -190,7 +190,7 @@ function walk(value: unknown, key = '', depth = 0, scriptConfigs = new Set<unkno
   }
   if (Array.isArray(value)) {
     if (value.length > 1000) throw Error('桌面项目过多')
-    value.forEach((item) => walk(item, key, depth + 1, scriptConfigs))
+    value.forEach((item) => walk(item, key, depth + 1, scriptConfigs, false, path + '[]'))
     return
   }
   if (typeof value !== 'object') throw Error('无效桌面数据')
@@ -199,7 +199,15 @@ function walk(value: unknown, key = '', depth = 0, scriptConfigs = new Set<unkno
   for (const [field, item] of entries) {
     if (/^(?:__proto__|prototype|constructor|token|accessToken|refreshToken|password|smsCode|authorization)$/i.test(field))
       throw Error('桌面不能包含凭据或危险字段')
-    walk(item, field, depth + 1, scriptConfigs, scriptConfigs.has(value) && ['scriptStorage', 'scriptData'].includes(field))
+    const fieldPath = path + '.' + field
+    walk(
+      item,
+      field,
+      depth + 1,
+      scriptConfigs,
+      (scriptConfigs.has(value) && ['scriptStorage', 'scriptData'].includes(field)) || fieldPath === '.componentConfig.instances',
+      fieldPath,
+    )
   }
 }
 /** v2 保留原版布局结构，同时保证导入和云端数据满足基础约束。 */
@@ -262,7 +270,9 @@ export function validateDesktop(input: unknown): Desktop {
     throw Error('桌面结构无效')
   // 历史快照仍指向旧资源目录，进入渲染前统一换到新路径，旧 iframe 与自研桌面都受益。
   value.baseConfig = migrateResourcePaths(value.baseConfig) as Record<string, Json>
-  if (value.componentConfig !== undefined) value.componentConfig = migrateResourcePaths(value.componentConfig) as Record<string, Json>
+  if (value.componentConfig !== undefined)
+    for (const key of Object.keys(value.componentConfig))
+      if (key !== 'instances') value.componentConfig[key] = migrateResourcePaths(value.componentConfig[key])
   value.navConfig = migrateResourcePaths(value.navConfig) as Record<string, Json>[]
   value.storage = migrateResourcePaths(value.storage) as Record<string, Json>
   value.notes = migrateResourcePaths(value.notes) as Json[]
@@ -273,7 +283,14 @@ export function validateDesktop(input: unknown): Desktop {
   for (const key of ['clock', 'search'])
     if (key in component && (!component[key] || typeof component[key] !== 'object' || Array.isArray(component[key])))
       throw Error('缺少桌面设置')
-  if ('hotSearch' in component && !Array.isArray(component.hotSearch)) throw Error('搜索配置无效')
+  if ('topSearch' in component || 'topSearch' in value.baseConfig) throw Error('搜索配置无效')
+  if ('instances' in component) {
+    const instances = component.instances
+    if (!instances || typeof instances !== 'object' || Array.isArray(instances)) throw Error('组件实例配置无效')
+    for (const [id, config] of Object.entries(instances))
+      if (!id || /^(?:__proto__|prototype|constructor)$/i.test(id) || !config || typeof config !== 'object' || Array.isArray(config))
+        throw Error('组件实例配置无效')
+  }
   const hasComponentClock = Object.prototype.hasOwnProperty.call(component, 'clock')
   const hasComponentSearch = Object.prototype.hasOwnProperty.call(component, 'search')
   const clock = hasComponentClock ? component.clock : value.baseConfig.time
@@ -283,10 +300,24 @@ export function validateDesktop(input: unknown): Desktop {
   const searchEngines = hasComponentSearch ? (search as Record<string, Json>).searchEngine : value.baseConfig.searchEngine
   // 热榜统一使用 hotSearch，启动骨架从 baseConfig 读取同名字段。
   const hotSearch = Object.prototype.hasOwnProperty.call(component, 'hotSearch') ? component.hotSearch : value.baseConfig.hotSearch
-  for (const [items, fields] of [
-    [searchEngines, ['key', 'href']],
-    [hotSearch, ['id', 'name']],
-  ] as const) {
+  const newsPreferences = hotSearch && typeof hotSearch === 'object' && !Array.isArray(hotSearch) ? hotSearch : null
+  if (newsPreferences) {
+    const subscriptions = newsPreferences.subscriptions
+    if (
+      !Array.isArray(subscriptions) ||
+      subscriptions.length > 30 ||
+      subscriptions.some((id) => typeof id !== 'string' || !id) ||
+      typeof newsPreferences.active !== 'string' ||
+      typeof newsPreferences.layout !== 'string' ||
+      !newsPreferences.layout ||
+      typeof newsPreferences.cacheTtlMs !== 'number' ||
+      newsPreferences.cacheTtlMs <= 0
+    )
+      throw Error('搜索配置无效')
+  }
+  const requiredLists: [Json | undefined, string[]][] = [[searchEngines, ['key', 'href']]]
+  if (!newsPreferences) requiredLists.push([hotSearch, ['id', 'name']])
+  for (const [items, fields] of requiredLists) {
     if (
       !Array.isArray(items) ||
       !items.length ||

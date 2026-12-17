@@ -35,22 +35,32 @@ async function locked<T>(keys: string[], operation: () => Promise<T>): Promise<T
 }
 
 /** 仅补入本机组件数据；不读取会话、令牌、云存储或轮询缓存。 */
-async function hydrate(snapshot: Desktop): Promise<Desktop> {
+async function hydrate(snapshot: Desktop, componentNotesMigrated: readonly string[] = []): Promise<Desktop> {
+  const migrated = new Set(componentNotesMigrated)
   for (const item of scripts(snapshot)) {
-    const saved = await readStore(scriptStorageKey(String(item.scriptStorageId || item.id)))
+    const component = String(item.scriptStorageId || item.id)
+    const saved = await readStore(scriptStorageKey(component))
     const config = item.config && typeof item.config === 'object' && !Array.isArray(item.config) ? item.config : {}
     config.scriptStorage = values(saved === undefined ? (config.scriptStorage === undefined ? {} : config.scriptStorage) : saved)
+    // 已迁移正文以独立数据为准，空列表也覆盖旧记录，避免备份恢复时复活已删除条目。
+    if (migrated.has(component)) {
+      const prefix = component + ':'
+      const notes = snapshot.notes
+        .filter((row): row is Item => Boolean(row && typeof row === 'object' && !Array.isArray(row) && String(row.id).startsWith(prefix)))
+        .map((row) => ({ ...row, id: String(row.id).slice(prefix.length) }))
+      config.scriptStorage = { ...config.scriptStorage, 'notes:v1': { version: 1, notes } }
+    }
     item.config = config
   }
   return validateDesktop(snapshot)
 }
 
 /** 导出副本保留现有可移植桌面规则，并嵌入最新独立本地记录。 */
-export async function exportScriptBackup(snapshot: Desktop): Promise<Desktop> {
+export async function exportScriptBackup(snapshot: Desktop, componentNotesMigrated: readonly string[] = []): Promise<Desktop> {
   const copy = portableDesktop(snapshot)
   // 多页入口可能引用同一存储，重复取得同名锁会死锁。
   const keys = [...new Set(scripts(copy).map((item) => scriptStorageKey(String(item.scriptStorageId || item.id))))].sort()
-  return locked(keys, () => hydrate(copy))
+  return locked(keys, () => hydrate(copy, componentNotesMigrated))
 }
 
 /** 扩展以一次写入替换全部记录；网页逐项写入并由外层事务负责回滚。 */

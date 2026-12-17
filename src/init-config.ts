@@ -82,9 +82,22 @@ export async function readInitConfig(): Promise<InitConfig | undefined> {
   }
 }
 
-/** 每次打开由宿主异步请求统一配置；有令牌时同时校验登录状态，不另发探测请求。 */
+/** 响应内容不符合当前协议，重复下载同一份数据无法修复，不能当作网络故障重试。 */
+export class ConfigValidationError extends Error {
+  constructor(cause: unknown) {
+    super('初始化配置数据无效：' + (cause instanceof Error ? cause.message : '格式错误'), { cause })
+    this.name = 'ConfigValidationError'
+  }
+}
+
+/** 每次打开由宿主异步请求统一配置；将网络失败与响应校验失败明确分开。 */
 export async function fetchInitConfig(token?: string): Promise<InitConfig> {
-  return normalizeInitConfig(await (token ? api<unknown>('/xtab/config', token) : api<unknown>('/xtab/config')))
+  const response = await (token ? api<unknown>('/xtab/config', token) : api<unknown>('/xtab/config'))
+  try {
+    return normalizeInitConfig(response)
+  } catch (error) {
+    throw new ConfigValidationError(error)
+  }
 }
 
 /** 写入缓存成功后才切换内存默认值，避免缓存失败却表现为已初始化。 */

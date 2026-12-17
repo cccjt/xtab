@@ -1,12 +1,12 @@
 // ==UserScript==
 // @name 看电影
 // @description 看电影：内置资源站 API，实时获取影片，支持分类/搜索/筛选/在线播放，资源站可增删改
-// @version 1.2.3
+// @version 1.2.4
 // @author CCC
 // @require vue3
 // ==/UserScript==
 
-/* global root, GM_info, GM_addStyle, GM_openDetail, GM_closeDetail, GM_onBeforeDetailClose, GM_setDetailOptions, GM_onViewChange, GM_onLayoutChange, GM_onDispose, GM_fetch, GM_storage, GM_openURL, GM_createMedia */
+/* global Vue, root, GM_info, GM_addStyle, GM_openDetail, GM_closeDetail, GM_onBeforeDetailClose, GM_setDetailOptions, GM_onViewChange, GM_onLayoutChange, GM_onDispose, GM_fetch, cloudstrong, GM_openURL, GM_createMedia */
 
 const EXTERNAL_PLAYER = 'https://m3u8-player.com/#';
 
@@ -309,26 +309,28 @@ const app = createApp({
     const settingsBusy = ref(false);
     const storageInfo = ref('正在读取设置…');
     const settingsDirty = ref(false);
-    let savedConfig = '', flushTask = null;
+    let savedConfig = '', flushTask = null, settingsRevision = 0;
     // 先读完整设置，兼容旧版两键；读取失败不以默认值覆盖已有本地数据。
     async function loadSites() {
+      const revision = ++settingsRevision;
       settingsReady.value = false;
       formError.value = '';
       storageInfo.value = '正在读取设置…';
       try {
-        const config = await GM_storage.getItem('movie:settings');
+        const config = await cloudstrong.getItem('movie:settings');
         let savedSites, savedId;
         if (config !== null) {
           if (config?.version !== 1 || !Array.isArray(config.sites) || !config.sites.length) throw Error('保存的资源站设置格式无效');
           savedSites = config.sites; savedId = config.siteId;
         } else {
-          savedSites = await GM_storage.getItem('movie:sites');
-          savedId = await GM_storage.getItem('movie:siteId');
+          savedSites = await cloudstrong.getItem('movie:sites');
+          savedId = await cloudstrong.getItem('movie:siteId');
           if (savedSites !== null && !Array.isArray(savedSites)) throw Error('旧版资源站设置格式无效');
         }
         const loaded = Array.isArray(savedSites) && savedSites.length ? savedSites : DEFAULT_SITES;
         if (loaded.some(item => !item || typeof item.id !== 'string' || typeof item.name !== 'string' || typeof item.base !== 'string')) throw Error('资源站配置不完整');
         const loadedPreferences = normalizePreferences(config?.preferences);
+        if (revision !== settingsRevision || dimensionDisposed) return false;
         sites.value = JSON.parse(JSON.stringify(loaded));
         preferences.value = loadedPreferences; preferenceDraft.value = createPreferenceDraft(loadedPreferences);
         siteId.value = sites.value.some(item => item.id === savedId) ? savedId : sites.value[0].id;
@@ -337,6 +339,7 @@ const app = createApp({
         storageInfo.value = '已读取本地设置';
         return true;
       } catch (error) {
+        if (revision !== settingsRevision || dimensionDisposed) return false;
         formError.value = '读取设置失败：' + (error.message || error);
         storageInfo.value = '读取失败，暂不能修改；请重试';
         return false;
@@ -368,7 +371,7 @@ const app = createApp({
         try {
           while (settingsDirty.value) {
             const config = currentConfig();
-            await GM_storage.setItem('movie:settings', config);
+            await cloudstrong.setItem('movie:settings', config);
             savedConfig = JSON.stringify(config);
             settingsDirty.value = JSON.stringify(currentConfig()) !== savedConfig;
           }
@@ -383,6 +386,10 @@ const app = createApp({
       return flushTask;
     }
     async function retrySettings() { if (settingsBusy.value) return; if (await loadSites()) { preferenceDraft.value = createPreferenceDraft(preferences.value); if (view.value === 'detail') await loadList(); } }
+    GM_onDispose(cloudstrong.onChange(event => {
+      if (event.key != null && !['movie:settings','movie:sites','movie:siteId'].includes(event.key) || settingsDirty.value || settingsBusy.value || dimensionDisposed) return;
+      void retrySettings();
+    }));
 
     const dimensionError = ref('');
     let pendingSize = null, dimensionTask = null, dimensionDisposed = false;

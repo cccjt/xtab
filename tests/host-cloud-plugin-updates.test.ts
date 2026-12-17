@@ -16,6 +16,11 @@ const code = ts.transpileModule(app.slice(app.indexOf('let componentSyncTask:'),
   compilerOptions: { target: ts.ScriptTarget.ES2022 },
 }).outputText
 
+/** 固定下载与已安装版本，避免内置源码升级改变测试场景。 */
+function withVersion(source: string, version: string): string {
+  return source.replace(/(@version\s+)[^\r\n]+/, '$1' + version)
+}
+
 it('版本请求慢于配置切换时，旧任务结束后补查最新桌面', async () => {
   let release!: (value: unknown[]) => void
   const state = ref({ key: 'guest', document: { snapshot: createDesktop() } })
@@ -74,14 +79,14 @@ it.each(['migration', 'update', 'deletion'])('响应式桌面快照可完成云�
       config: {
         pluginId: mode === 'migration' ? 'p-16dac78d7d6c4a9ea58ec6cb' : OFFICIAL_CLOUD_PLUGIN_IDS.calendar,
         pluginVersion: '1.0.2',
-        sourceScript: OFFICIAL_CALENDAR_SOURCE.replace('@version 1.0.4', '@version 1.0.2'),
+        sourceScript: withVersion(OFFICIAL_CALENDAR_SOURCE, '1.0.2'),
         scriptStorage: { keep: true },
       },
     },
   ]
   const state = ref({ key: 'guest', document: { snapshot: desktop } })
   const commitDesktop = vi.fn()
-  const source = OFFICIAL_CALENDAR_SOURCE.replace('@version 1.0.4', '@version 1.0.3')
+  const source = withVersion(OFFICIAL_CALENDAR_SOURCE, '1.0.3')
   const entry = {
     id: OFFICIAL_CLOUD_PLUGIN_IDS.calendar,
     version: '1.0.3',
@@ -109,7 +114,7 @@ it.each(['migration', 'update', 'deletion'])('响应式桌面快照可完成云�
     readInitComponents: vi.fn(async () => (mode === 'deletion' ? [] : [entry])),
     isCloudPluginDeleted: vi.fn(async () => true),
     readCachedPluginRuntime: vi.fn(async () =>
-      mode === 'update' ? { source: OFFICIAL_CALENDAR_SOURCE, version: '1.0.2', digest: 'b'.repeat(64) } : null,
+      mode === 'update' ? { source: withVersion(OFFICIAL_CALENDAR_SOURCE, '1.0.2'), version: '1.0.2', digest: 'b'.repeat(64) } : null,
     ),
     fetchPluginRuntimeDirect: download,
     fetchPluginRuntime: vi.fn(async () => ({ source, version: '1.0.3' })),
@@ -134,7 +139,7 @@ it.each(['migration', 'update', 'deletion'])('响应式桌面快照可完成云�
 
 it('版本列表不可用时保留本地组件，不逐个查询详情', async () => {
   const desktop = createDesktop()
-  const oldSource = OFFICIAL_NOTES_SOURCE.replace('@version 1.2.3', '@version 1.2.1')
+  const oldSource = withVersion(OFFICIAL_NOTES_SOURCE, '1.2.1')
   desktop.navConfig[0].children = [
     {
       id: 'notes',
