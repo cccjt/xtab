@@ -2092,7 +2092,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
         </p>
       </div>
       <div
-        class="app-sidebar-setting d-flex-center opacity-60"
+        class="app-sidebar-setting app-sidebar-settings d-flex-center opacity-60"
         data-xtab-sidebar
         aria-label="设置"
         @click="hideSidebarTip(); openSettings()"

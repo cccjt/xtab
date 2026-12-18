@@ -979,6 +979,16 @@
   height: var(--icon-size);
 }
 
+/* 底部设置齿轮悬停时顺滑转动一下，鼠标移出复位。 */
+.app-sidebar-settings .d-icon[data-xtab-sidebar] {
+  transform-origin: center;
+  transition: transform 0.3s ease;
+}
+
+.app-sidebar-settings:hover .d-icon[data-xtab-sidebar] {
+  transform: rotate(90deg);
+}
+
 /* 侧边栏图标悬停提示：固定定位在图标外侧，左右侧栏方向自适应。 */
 .xtab-sidebar-tip {
   position: fixed;
