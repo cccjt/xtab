@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { createDesktop, type Desktop, type Json } from '../src/native-model'
 import { readStore, writeStore, removeStore } from '../src/storage'
-import { exportScriptBackup, restoreScriptBackup } from '../src/script-backup'
+import { restoreScriptBackup } from '../src/script-backup'
 
 vi.mock('../src/storage', () => ({ readStore: vi.fn(), writeStore: vi.fn(), removeStore: vi.fn() }))
 let records: Map<string, unknown>
@@ -44,51 +44,31 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
-it('已迁移正文删除后导出空列表，恢复备份不会复活旧脚本正文', async () => {
-  const source = desktop()
-  source.notes = []
-  records.set('script-storage:one', {
-    count: 88,
-    'notes:v1': { version: 1, notes: [{ id: 'deleted', title: '已删除', content: '旧正文' }] },
-  })
-  const backup = await exportScriptBackup(source, ['one'])
-  const children = backup.navConfig[0].children as Record<string, Json>[]
-  expect(children[0].config).toEqual({ scriptStorage: { count: 88, 'notes:v1': { version: 1, notes: [] } } })
-  await restoreScriptBackup(backup, async () => undefined)
-  expect(records.get('script-storage:one')).toEqual({ count: 88, 'notes:v1': { version: 1, notes: [] } })
-  expect(source.notes).toEqual([])
+it('恢复上一次桌面时补入最新独立记录，独立记录为空也覆盖旧快照副本', async () => {
+  records.set('script-storage:one', {})
+  records.set('script-storage:two', { count: 22, nested: { city: '杭州' } })
+  let recovery: Desktop | undefined
+  await restoreScriptBackup(
+    desktop(),
+    async (_snapshot, previous) => {
+      recovery = previous
+    },
+    desktop(),
+  )
+  const children = recovery!.navConfig[0]!.children as Record<string, Json>[]
+  expect(children[0]!.config).toEqual({ scriptStorage: {} })
+  expect((children[1]!.children as Record<string, Json>[])[0]!.config).toEqual({ scriptStorage: { count: 22, nested: { city: '杭州' } } })
 })
 
-it('已迁移正文按共享存储身份导出并去前缀，隔离多个实例且保留未迁移旧记录', async () => {
-  const source = desktop()
-  const children = source.navConfig[0].children as Record<string, Json>[]
-  children[0].scriptStorageId = 'shared'
-  source.notes = [
-    { id: 'shared:a', title: '当前正文', content: '共享实例', fixed: true, ct: 1, ut: 2 },
-    { id: 'two:a', title: '另一个实例', content: '独立正文' },
-    { id: 'shared-extra:a', title: '相似前缀', content: '不能混入' },
-    { id: 'ordinary', title: '宿主便签', content: '不能混入' },
-  ]
-  records.set('script-storage:shared', { 'notes:v1': { version: 1, notes: [{ id: 'old', title: '', content: '旧正文' }] } })
-  records.set('script-storage:two', { 'notes:v1': { version: 1, notes: [{ id: 'legacy', title: '', content: '未迁移' }] } })
-  const backup = await exportScriptBackup(source, ['shared', 'two'])
-  await restoreScriptBackup(backup, async () => undefined)
-  expect(records.get('script-storage:shared')).toEqual({
-    'notes:v1': { version: 1, notes: [{ id: 'a', title: '当前正文', content: '共享实例', fixed: true, ct: 1, ut: 2 }] },
-  })
-  expect(records.get('script-storage:two')).toEqual({
-    'notes:v1': { version: 1, notes: [{ id: 'a', title: '另一个实例', content: '独立正文' }] },
-  })
-  records.set('script-storage:two', { 'notes:v1': { version: 1, notes: [{ id: 'legacy', title: '', content: '未迁移' }] } })
-  const partial = await exportScriptBackup(source, ['shared'])
-  await restoreScriptBackup(partial, async () => undefined)
-  expect(records.get('script-storage:two')).toEqual({
-    'notes:v1': { version: 1, notes: [{ id: 'legacy', title: '', content: '未迁移' }] },
-  })
-  expect(source.notes[0]).toMatchObject({ id: 'shared:a' })
+it('独立记录损坏时保持当前数据，不生成陈旧恢复副本', async () => {
+  records.set('script-storage:one', null)
+  const commit = vi.fn(async () => undefined)
+  await expect(restoreScriptBackup(desktop(), commit, desktop())).rejects.toThrow()
+  expect(commit).not.toHaveBeenCalled()
+  expect(writeStore).not.toHaveBeenCalled()
 })
 
-it('共用业务存储身份的脚本备份读取同一记录且不重复加锁，恢复后内容不丢失', async () => {
+it('共用业务存储身份的脚本恢复同一记录且不重复加锁', async () => {
   const source = desktop()
   source.navConfig.push({
     id: 'page2',
@@ -104,7 +84,6 @@ it('共用业务存储身份的脚本备份读取同一记录且不重复加锁�
       },
     ],
   })
-  records.set('script-storage:one', { count: 88 })
   const held = new Set<string>()
   vi.stubGlobal('navigator', {
     locks: {
@@ -119,39 +98,8 @@ it('共用业务存储身份的脚本备份读取同一记录且不重复加锁�
       },
     },
   })
-  const backup = await exportScriptBackup(source)
-  const copy = (backup.navConfig[1].children as Record<string, Json>[])[0]
-  expect(copy.config).toEqual({ scriptStorage: { count: 88 } })
-  records.clear()
-  await restoreScriptBackup(backup, async () => undefined)
-  expect(records.get('script-storage:one')).toEqual({ count: 88 })
-  expect(records.has('script-storage:' + copy.id)).toBe(false)
-})
-
-it('导出递归读取真实脚本的本地数据，空记录优先于旧inline且不读取账号或云端', async () => {
-  const source = desktop()
-  records.set('script-storage:one', {})
-  records.set('script-storage:two', { count: 22, nested: { city: '杭州' } })
-  records.set('session', { token: '不要导出' })
-  const result = await exportScriptBackup(source)
-  const children = result.navConfig[0]!.children as Record<string, Json>[]
-  expect(children[0]!.config).toEqual({ scriptStorage: {} })
-  expect((children[1]!.children as Record<string, Json>[])[0]!.config).toEqual({ scriptStorage: { count: 22, nested: { city: '杭州' } } })
-  expect((source.navConfig[0]!.children as Record<string, Json>[])[0]!.config).toEqual({ scriptStorage: { count: 1 } })
-  expect(
-    vi
-      .mocked(readStore)
-      .mock.calls.map(([key]) => key)
-      .sort(),
-  ).toEqual(['script-storage:one', 'script-storage:two'])
-})
-
-it('独立记录缺失才回退inline，损坏或读取失败阻止导出', async () => {
-  expect((await exportScriptBackup(desktop())).navConfig).toEqual(desktop().navConfig)
-  records.set('script-storage:one', null)
-  await expect(exportScriptBackup(desktop())).rejects.toThrow()
-  vi.mocked(readStore).mockRejectedValueOnce(Error('读取失败'))
-  await expect(exportScriptBackup(desktop())).rejects.toThrow('读取失败')
+  await restoreScriptBackup(source, async () => undefined)
+  expect(records.get('script-storage:one')).toEqual({ count: 1 })
 })
 
 it('导入替换同ID独立记录并等待桌面提交，提交失败恢复旧记录和缺失状态', async () => {

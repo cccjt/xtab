@@ -43,8 +43,13 @@ function checkExtra(view, start, length) {
   }
 }
 
+/** 字节数换算成可读 MB，保持既有错误提示中的 5 MB / 20 MB 文案。 */
+function sizeMb(bytes) {
+  return Math.round((bytes / (1024 * 1024)) * 10) / 10
+}
+
 /** 从中央目录与本地头共同读取条目，拒绝多个解析器会产生不同结果的包。 */
-function centralDirectory(view, buffer) {
+function centralDirectory(view, buffer, maxFiles = MAX_FILES) {
   let eocd = -1
   for (let i = buffer.byteLength - 22; i >= Math.max(0, buffer.byteLength - 22 - 65_536); i--) {
     if (view.getUint32(i, true) === 0x06054b50 && i + 22 + view.getUint16(i + 20, true) === buffer.byteLength) {
@@ -60,7 +65,7 @@ function centralDirectory(view, buffer) {
   if (view.getUint16(eocd + 4, true) || view.getUint16(eocd + 6, true) || view.getUint16(eocd + 8, true) !== count) throw Error('不支持多磁盘插件包')
   if (offset + size !== eocd) throw Error('插件包目录已损坏')
   if (!count) throw Error('插件包为空')
-  if (count > MAX_FILES) throw Error('插件包文件数量超过 200 个')
+  if (count > maxFiles) throw Error(`插件包文件数量超过 ${maxFiles} 个`)
   const entries = []
   let pointer = offset
   for (let i = 0; i < count; i++) {
@@ -150,8 +155,10 @@ const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, value) => {
 })
 
 /** 读取单个条目；每块实际输出先计量再保留，超限立即取消解压。 */
-async function readEntry(buffer, entry, total) {
-  if (entry.uncompressed > MAX_FILE) throw Error('插件包单文件超过 5 MB')
+async function readEntry(buffer, entry, total, limits = {}) {
+  const maxFile = limits.maxFile ?? MAX_FILE
+  const maxTotal = limits.maxTotal ?? MAX_TOTAL
+  if (entry.uncompressed > maxFile) throw Error(`插件包单文件超过 ${sizeMb(maxFile)} MB`)
   const data = new Uint8Array(buffer, entry.start, entry.compressed)
   let stream = new Blob([data]).stream()
   if (entry.method === 8) {
@@ -167,8 +174,8 @@ async function readEntry(buffer, entry, total) {
       const { value, done } = await reader.read()
       if (done) break
       length += value.byteLength
-      if (length > MAX_FILE) throw Error('插件包单文件超过 5 MB')
-      if (total + length > MAX_TOTAL) throw Error('插件包解压后超过 20 MB')
+      if (length > maxFile) throw Error(`插件包单文件超过 ${sizeMb(maxFile)} MB`)
+      if (total + length > maxTotal) throw Error(`插件包解压后超过 ${sizeMb(maxTotal)} MB`)
       if (entry.directory && length) throw Error('插件包目录包含文件内容')
       for (const byte of value) crc = CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8)
       chunks.push(value)
@@ -254,13 +261,17 @@ function inferManifest(source, entry) {
   }
 }
 
-/** 解析完整插件包：返回入口源码、全部文件与资源清单。 */
-export async function parsePluginPackage(buffer) {
+/** 读取任意 zip 的全部文件；默认沿用插件包限制，调用方可按备份场景放宽上限。 */
+async function readArchiveFiles(buffer, options = {}) {
+  const maxBytes = options.maxBytes ?? MAX_BYTES
+  const maxFiles = options.maxFiles ?? MAX_FILES
+  const maxFile = options.maxFile ?? MAX_FILE
+  const maxTotal = options.maxTotal ?? MAX_TOTAL
   if (!(buffer instanceof ArrayBuffer) || !buffer.byteLength) throw Error('插件包读取失败')
   const bytes = new Uint8Array(buffer)
-  if (bytes.byteLength > MAX_BYTES) throw Error('插件包不能超过 20 MB')
+  if (bytes.byteLength > maxBytes) throw Error(`插件包不能超过 ${sizeMb(maxBytes)} MB`)
   const view = new DataView(buffer)
-  const entries = centralDirectory(view, buffer)
+  const entries = centralDirectory(view, buffer, maxFiles)
   const paths = new Set()
   for (const entry of entries) {
     const key = assetKey(entry.name).replace(/\/$/, '')
@@ -275,15 +286,25 @@ export async function parsePluginPackage(buffer) {
       if (filePaths.has(parts.slice(0, index).join('/'))) throw Error('插件包文件与目录路径冲突：' + key)
     }
   }
-
   let total = 0
   const files = new Map()
   for (const entry of entries) {
-    const result = await readEntry(buffer, entry, total)
+    const result = await readEntry(buffer, entry, total, { maxFile, maxTotal })
     total = result.total
     if (!entry.directory) files.set(assetKey(entry.name), result.bytes)
   }
   if (!files.size) throw Error('插件包为空')
+  return { files, total, byteLength: bytes.byteLength }
+}
+
+/** 读取普通 ZIP 归档内容，供备份包等非插件包结构复用校验逻辑。 */
+export async function parseZipArchive(buffer, options = {}) {
+  return (await readArchiveFiles(buffer, options)).files
+}
+
+/** 解析完整插件包：返回入口源码、全部文件与资源清单。 */
+export async function parsePluginPackage(buffer) {
+  const { files, total } = await readArchiveFiles(buffer)
 
   const manifestBytes = files.get('manifest.json')
   let manifest = null
