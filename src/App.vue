@@ -3,6 +3,7 @@ import { defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, onUnmounted
 import { X, Cloud, Download, Upload, RotateCcw } from 'lucide-vue-next'
 import accountStyles from './account-inline.css?url'
 import AiBridgeOverlay from './components/AiBridgeOverlay.vue'
+import AiUsageGuide from './components/AiUsageGuide.vue'
 import ScriptPermissionGuide from './components/ScriptPermissionGuide.vue'
 import ComponentPreparationNotice from './components/ComponentPreparationNotice.vue'
 import MessageStack from './components/MessageStack.vue'
@@ -898,6 +899,8 @@ onUnmounted(() => {
   </Teleport>
   <HistoryPanel v-if="panel === 'history'" @close="close" />
   <AiBridgeOverlay @open-settings-page="openAiSettingsPage" />
+  <!-- 扩展首次打开在右下角提示开启 AI 连接。 -->
+  <AiUsageGuide @open-settings-page="openAiSettingsPage" />
   <ScriptPermissionGuide />
   <ComponentPreparationNotice />
   <div v-if="state && panel === 'backup'" class="backup-overlay" @click.self="close"
