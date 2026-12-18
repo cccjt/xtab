@@ -43,6 +43,8 @@ import DesktopMenu from './DesktopMenu.vue'
 import DesktopConfirm from './DesktopConfirm.vue'
 import DesktopMessage from './DesktopMessage.vue'
 import PluginIntroduction from './PluginIntroduction'
+import PluginCardPreview from './PluginCardPreview'
+import { captureElementPreview, canCapturePreview, PLUGIN_PREVIEW_PATH } from '../plugin-preview'
 import {
   collectIntroductionFiles,
   fetchAuthorIntroductionPackage,
@@ -1688,6 +1690,59 @@ export default {
       return { metadata, name, description, size }
     }
 
+    /** 等待一段短时间，让预览沙箱完成首帧渲染后再截图。 */
+    function waitPreview(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms))
+    }
+
+    /**
+     * 提交审核前按推荐尺寸截取编辑器实时预览，作为组件包内的商城卡片图；
+     * 网页版、未显示预览、截图失败或超时都返回 null，不阻断送审。
+     */
+    async function captureCardPreview(targetSize) {
+      if (!canCapturePreview() || mode.value !== 'create') return null
+      const previousSize = previewSize.value
+      try {
+        if (previewSize.value !== targetSize) {
+          previewSize.value = targetSize
+          await nextTick()
+        }
+        const code = scriptSource(source.value)
+        if (!preview.value || preview.value.config?.sourceScript !== code || preview.value.size !== targetSize) {
+          if (!(await runPreview())) return null
+          await nextTick()
+        }
+        // 新建页首次送审时预览可能尚未挂载，先触发运行并等待沙箱就绪。
+        if (!previewHost.value) {
+          if (!(await runPreview())) return null
+          await nextTick()
+        }
+        const deadline = Date.now() + 1800
+        let status = previewHost.value?.status?.()
+        while (!status?.ready && !status?.error && Date.now() < deadline) {
+          await waitPreview(50)
+          status = previewHost.value?.status?.()
+        }
+        if (!status?.ready || status.error || !previewBox.value) return null
+        // 留出一次绘制时间，避免截到脚本就绪前的空白卡片。
+        await waitPreview(60)
+        if (typeof requestAnimationFrame === 'function') await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)))
+        return await captureElementPreview(previewBox.value)
+      } catch {
+        return null
+      } finally {
+        if (previewSize.value !== previousSize) {
+          previewSize.value = previousSize
+          try {
+            await nextTick()
+          } catch {
+            /* 页面可能已关闭，恢复尺寸失败不影响已完成的提交。 */
+          }
+          void runPreview().catch(() => undefined)
+        }
+      }
+    }
+
     /**
      * 「保存」只写本机草稿与本机桌面实例，不产生云端记录；
      * 「提交审核」才请求服务端，并把脚本 + 资源打包成 zip 一起上传。
@@ -1713,7 +1768,10 @@ export default {
           return { ok: true, plugin: null }
         }
         const owner = resourceOwner()
+        const previewImage = await captureCardPreview(draft.size)
         const files = await collectIntroductionFiles(owner, editorIntroduction.value, originalIntroductionPackage())
+        // 本次截图优先覆盖旧包同名文件；失败时保留原包已有截图。
+        if (previewImage) files.set(PLUGIN_PREVIEW_PATH, previewImage)
         const introductionEntries = introductionPackageEntries(editorIntroduction.value)
         // 在提交前完整打包，元信息和 ZIP 一次送审，失败时保留本机资源。
         const buffer =
@@ -2602,7 +2660,14 @@ export default {
         [
           h('div', { class: 'xtab-store-art' }, [
             ownerBadges(item),
-            h('div', { class: 'xtab-tile', style: tileStyle(sizeOf(item)) }, [tileContent(item, sizeOf(item))]),
+            h('div', { class: 'xtab-tile', style: tileStyle(sizeOf(item)) }, [
+              h(PluginCardPreview, {
+                key: 'market-preview-' + item.id,
+                item,
+                size: sizeOf(item),
+                fallback: () => tileContent(item, sizeOf(item)),
+              }),
+            ]),
           ]),
           h('div', { class: 'xtab-card-body' }, [
             h('div', { class: 'xtab-store-name' }, [

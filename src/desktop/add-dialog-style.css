@@ -644,6 +644,18 @@
   line-height: 12px;
   opacity: 0.72;
 }
+/* 组件商城列表卡片改为包内截图；加载中沿用占位底色，避免布局跳动。 */
+.xtab-tile-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  user-select: none;
+}
+.xtab-tile-placeholder.is-loading small {
+  opacity: 0.5;
+}
 .xtab-size-switch {
   display: inline-flex;
   align-items: center;

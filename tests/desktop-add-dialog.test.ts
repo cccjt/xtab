@@ -1538,3 +1538,36 @@ it('云端作品草稿资源写独立本机键，添加的预览标记为不参�
   expect(added.config.scriptUid).not.toBe('cloud-resource')
   expect(view.errors).toEqual([])
 })
+
+it('组件商城列表优先显示组件包内卡片截图，图片就绪后不启动预览沙箱', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const previewImage = 'data:image/webp;base64,UklGRg=='
+  const readFile = vi.spyOn(packageStore, 'readPluginFile').mockImplementation(async (id, file) => {
+    if (id === 'pic-component' && file === 'assets/preview.webp') return previewImage
+    throw Error('插件包中不存在资源')
+  })
+  const view = await mount(initial, undefined, [], {
+    list: [
+      {
+        id: 'pic-component',
+        name: '图片组件',
+        description: '使用包内截图',
+        category: '工具',
+        size: '2x2',
+        version: '1.0.0',
+        hasPackage: true,
+        published: true,
+        openSource: true,
+      },
+    ],
+  })
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.text === '图片组件')).toBe(true))
+  const card = storeCard(view, '图片组件')
+  await vi.waitFor(() => expect(flattenNodes(card).some((el) => el.tag === 'img')).toBe(true))
+  const preview = flattenNodes(card).find((el) => el.tag === 'img')!
+  expect(preview.props).toMatchObject({ class: 'xtab-tile-image', src: previewImage })
+  expect(flattenNodes(card).some((el) => el.tag === 'iframe')).toBe(false)
+  expect(readFile).toHaveBeenCalledWith('pic-component', 'assets/preview.webp', 'dataurl')
+  expect(view.errors).toEqual([])
+})
