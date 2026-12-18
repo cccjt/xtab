@@ -283,16 +283,6 @@ export function validateDesktop(input: unknown): Desktop {
   for (const key of ['clock', 'search'])
     if (key in component && (!component[key] || typeof component[key] !== 'object' || Array.isArray(component[key])))
       throw Error('缺少桌面设置')
-  // 原版新标签页快照把热榜命名为 topSearch；进入校验前统一迁移为 hotSearch，
-  // 已存在 hotSearch 时丢弃旧副本，避免历史云桌面和导入数据被直接拒绝。
-  if (value.baseConfig.topSearch !== undefined) {
-    if (value.baseConfig.hotSearch === undefined) value.baseConfig.hotSearch = value.baseConfig.topSearch
-    delete value.baseConfig.topSearch
-  }
-  if (component.topSearch !== undefined) {
-    if (component.hotSearch === undefined) component.hotSearch = component.topSearch
-    delete component.topSearch
-  }
   if ('topSearch' in component || 'topSearch' in value.baseConfig) throw Error('搜索配置无效')
   if ('instances' in component) {
     const instances = component.instances
