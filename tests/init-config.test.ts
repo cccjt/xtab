@@ -103,7 +103,33 @@ describe.skipIf(!hasBackendResources)('初始化配置', () => {
     const { fetchInitConfig: load } = await import('../src/init-config')
     const value = await load()
     expect(api).toHaveBeenCalledWith('/xtab/config')
-    expect(value.desktop.navConfig.length).toBe(5)
+    expect(value.desktop.navConfig.length).toBe(4)
+  })
+  it('云端桌面快照损坏时不阻断登录，去掉该字段并暂停自动上传', async () => {
+    const api = vi.fn().mockResolvedValue({
+      ...config(),
+      auth: { status: 'authenticated', profile: { userId: 'u1' } },
+      // 热榜偏好缺少必需字段，属于无法解析的历史云桌面。
+      userDesktop: { revision: 2, schemaVersion: 2, snapshot: { componentConfig: { hotSearch: {} } }, updatedAt: null },
+    })
+    vi.doMock('../src/auth', async (original) => ({ ...(await original<object>()), api }))
+    vi.resetModules()
+    const { fetchInitConfig: load, USER_DESKTOP_BROKEN } = await import('../src/init-config')
+    const value = await load('token-1')
+    expect(api).toHaveBeenCalledWith('/xtab/config', 'token-1')
+    expect(value.userDesktop).toBeUndefined()
+    expect(value.userDesktopError).toBe(USER_DESKTOP_BROKEN)
+    // 公共配置仍然可用，登录不会被整笔阻断。
+    expect(value.desktop.navConfig.length).toBe(4)
+    await (await import('../src/init-config')).persistInitConfig(value)
+    expect(store.data.get(INIT_CONFIG_KEY)).not.toHaveProperty('userDesktopError')
+  })
+  it('公共配置自身无效时仍按初始化失败上报', async () => {
+    const api = vi.fn().mockResolvedValue({ ...config(), desktop: { schemaVersion: 2 } })
+    vi.doMock('../src/auth', () => ({ api }))
+    vi.resetModules()
+    const { fetchInitConfig: load, ConfigValidationError } = await import('../src/init-config')
+    await expect(load('token-1')).rejects.toBeInstanceOf(ConfigValidationError)
   })
   it('统一缓存保留组件哈希与源码包标记，移除身份和旧列表缓存', async () => {
     store.data.set('componentVersionsV1', { components: [] })

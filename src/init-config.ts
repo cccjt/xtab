@@ -21,6 +21,8 @@ export interface RuntimeConfig {
   userDesktop?: Remote
   /** 本次响应需要弹出的未读消息，只随请求返回，不写入本地配置缓存。 */
   message?: MessageInbox
+  /** 账号云桌面快照无法解析时的说明；本次响应不携带 userDesktop，登录继续但暂停自动上传。 */
+  userDesktopError?: string
 }
 export interface InitConfig extends RuntimeConfig {
   desktop: Desktop
@@ -79,6 +81,9 @@ export function normalizeRuntimeConfig(value: unknown): RuntimeConfig {
   }
   // 媒体版本随统一配置下发，不另行请求初始化或壁纸解析接口。
   if (typeof row.mediaVersion === 'string' && /^[a-zA-Z0-9._-]{1,128}$/.test(row.mediaVersion)) config.mediaVersion = row.mediaVersion
+  // 云桌面无法解析的说明只用于本次提示与同步暂停，不进入公共默认缓存。
+  if (typeof row.userDesktopError === 'string' && row.userDesktopError.trim() && row.userDesktopError.length <= 200)
+    config.userDesktopError = row.userDesktopError
   if (new TextEncoder().encode(JSON.stringify(config)).length > 5 * 1024 * 1024) throw Error('初始化配置过大')
   return config
 }
@@ -112,20 +117,45 @@ export class ConfigValidationError extends Error {
   }
 }
 
+/** 仅当响应确实带有账号桌面字段时复制一份去掉它，其他失败不能被误当作云桌面问题。 */
+function withoutUserDesktop(value: unknown): Record<string, unknown> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const row = value as Record<string, unknown>
+  if (!Object.prototype.hasOwnProperty.call(row, 'userDesktop')) return undefined
+  const { userDesktop: _userDesktop, ...rest } = row
+  return rest
+}
+
+/** 云桌面快照无法解析时的统一提示，登录后写入本地状态，云端恢复可读时再清除。 */
+export const USER_DESKTOP_BROKEN = '云端桌面数据无法读取，已暂停自动同步，避免覆盖云端内容'
+
 /** 每次打开由宿主异步请求统一配置；将网络失败与响应校验失败明确分开。 */
 export async function fetchInitConfig(token?: string): Promise<InitConfig> {
   const response = await (token ? api<unknown>('/xtab/config', token) : api<unknown>('/xtab/config'))
   try {
     return normalizeInitConfig(response)
   } catch (error) {
+    // 账号云桌面只是同步内容，快照损坏时不能连登录一起失败：
+    // 去掉该字段按公共配置重试一次，并记录原因供页面提示与暂停自动上传。
+    const rest = withoutUserDesktop(response)
+    if (rest) {
+      try {
+        return {
+          ...normalizeInitConfig(rest),
+          userDesktopError: USER_DESKTOP_BROKEN,
+        }
+      } catch {
+        // 公共配置同样无效时仍按原始错误上报。
+      }
+    }
     throw new ConfigValidationError(error)
   }
 }
 
 /** 写入缓存成功后才切换内存默认值，避免缓存失败却表现为已初始化。 */
 export async function persistInitConfig(config: InitConfig): Promise<void> {
-  // message 属于本次响应的未读快照，落盘会变成过期弹窗，和 auth/userDesktop 一样只消费不缓存。
-  const { auth: _auth, userDesktop: _userDesktop, message: _message, ...shared } = config
+  // message 属于本次响应的未读快照，落盘会变成过期弹窗，和 auth/userDesktop/userDesktopError 一样只消费不缓存。
+  const { auth: _auth, userDesktop: _userDesktop, userDesktopError: _userDesktopError, message: _message, ...shared } = config
   await writeStore(INIT_CONFIG_KEY, shared)
   // 旧独立版本清单不再读取；统一配置落盘后回收，失败不影响已保存配置。
   await removeStore('componentVersionsV1').catch(() => undefined)
@@ -152,7 +182,8 @@ export async function fetchRuntimeConfig(): Promise<RuntimeConfig> {
 
 /** 缓存只包含白名单运行资料，不接收随响应夹带的桌面数据与未读消息。 */
 export async function persistRuntimeConfig(config: RuntimeConfig): Promise<void> {
-  const { auth: _auth, userDesktop: _userDesktop, message: _message, ...shared } = normalizeRuntimeConfig(config)
+  const { auth: _auth, userDesktop: _userDesktop, userDesktopError: _userDesktopError, message: _message, ...shared } =
+    normalizeRuntimeConfig(config)
   await writeStore(RUNTIME_CONFIG_KEY, shared)
 }
 

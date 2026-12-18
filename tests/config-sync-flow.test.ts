@@ -55,6 +55,31 @@ it('config 载入账号配置后空闲唤醒不查询云端', async () => {
   expect(fixture.store.get('initConfig')).not.toHaveProperty('userDesktop')
   expect(fixture.store.get('initConfig')).not.toHaveProperty('auth')
 })
+it('云桌面快照损坏时仍完成登录并暂停自动上传', async () => {
+  fixture.api.mockReset().mockImplementation(async (path: string) => {
+    if (path === '/xtab/config')
+      return {
+        ...config(),
+        // 热榜偏好缺少必需字段，模拟无法解析的历史云桌面。
+        userDesktop: { revision: 3, schemaVersion: 2, snapshot: { componentConfig: { hotSearch: {} } }, md5, updatedAt: null },
+      }
+    throw Error('意外接口 ' + path)
+  })
+  const { dispatch } = await import('../src/coordinator')
+  await dispatch({ type: 'load', startup: true })
+  await vi.waitFor(() => expect(fixture.store.get('guest')?.cloudBroken).toBe(true))
+  const state = await dispatch({ type: 'load', localOnly: true })
+  // 登录身份仍然生效，只是云端桌面内容不可用。
+  expect(state.profile?.userId).toBe('42')
+  expect(state.document.error).toContain('云端桌面数据无法读取')
+  // 本地编辑只保存在本机，不能覆盖仍可能恢复的云端快照。
+  const snapshot = structuredClone(state.document.snapshot)
+  snapshot.navConfig[0].name = '本机修改'
+  fixture.api.mockClear()
+  await dispatch({ type: 'save', key: state.key, version: state.document.version, desktop: snapshot })
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(fixture.api.mock.calls.map(([path]) => path)).not.toContain('/xtab/sync')
+})
 it('修改三秒后直接 POST sync 不预读配置', async () => {
   const { dispatch } = await import('../src/coordinator')
   await dispatch({ type: 'load', startup: true })

@@ -8,6 +8,7 @@ import {
   readRuntimeConfig,
   persistRuntimeConfig,
   normalizeRuntimeConfig,
+  USER_DESKTOP_BROKEN,
   type InitConfig,
   type RuntimeConfig,
 } from './init-config'
@@ -357,18 +358,36 @@ async function applyInit(
   const versionBeforeDefaults = ctx.document.version
   const normalized = normalizeInitConfig(config)
   await persistInitConfig(normalized)
-  const { auth, userDesktop, ...shared } = normalized
+  const { auth, userDesktop, userDesktopError: _userDesktopError, ...shared } = normalized
   initConfig = shared
   runtimeConfig = shared
   initError = ''
   // 只消费本次请求确认的身份，公共缓存和旧账号响应都不能改变当前登录。
   const currentSession = await readStore<Session | null>('session')
-  if (authToken !== undefined && authToken === (currentSession?.token || '') && authToken === (ctx.session?.token || '')) {
+  const identityReady =
+    authToken !== undefined && authToken === (currentSession?.token || '') && authToken === (ctx.session?.token || '')
+  if (identityReady) {
     if (auth?.status === 'expired' && ctx.session) await browserLoggedOut(ctx)
     else if (auth?.status === 'authenticated' && ctx.session && auth.profile.userId === ctx.session.profile.userId) {
       ctx.session = { ...ctx.session, profile: auth.profile }
       ctx.profile = auth.profile
       if (JSON.stringify(currentSession) !== JSON.stringify(ctx.session)) await writeStore('session', ctx.session)
+    }
+  }
+  let cloudBrokenChanged = false
+  // 云端桌面无法解析时仍保持登录可用，但暂停自动上传，避免本机内容覆盖仍可能恢复的云端快照。
+  if (identityReady && ctx.session) {
+    if (normalized.userDesktopError) {
+      ctx.document.error = normalized.userDesktopError
+      ctx.document.cloudBroken = true
+      // 登录身份已确认，不能继续挂着登录优先同步标记。
+      delete ctx.document.loginSyncPending
+      delete ctx.document.loginSyncVersion
+      cloudBrokenChanged = true
+    } else if (userDesktop && ctx.document.cloudBroken) {
+      delete ctx.document.cloudBroken
+      if (ctx.document.error === USER_DESKTOP_BROKEN) delete ctx.document.error
+      cloudBrokenChanged = true
     }
   }
   // 单一本机配置仍标记为未初始化时才应用默认值；真实编辑会先清除 seed。
@@ -403,6 +422,8 @@ async function applyInit(
     delete ctx.document.loginSyncVersion
     return synchronize(ctx, undefined, login, true, false, userDesktop)
   }
+  // 云桌面无法解析时没有可用的远端内容，只把暂停同步的状态落盘。
+  if (cloudBrokenChanged) return persist(ctx)
   return view(ctx)
 }
 /** config 响应应用远端配置；其余同步只提交本地修改，异常保留本机数据。 */
@@ -419,6 +440,8 @@ async function synchronize(
   delete ctx.document.authExpired
   // 无待提交修改时绝不查询；旧周期闹钟或页面在线事件也只能唤醒真实写任务。
   if (!suppliedRemote && !choice && !ctx.document.dirty && !ctx.document.notesSync?.dirty) return view(ctx)
+  // 云端桌面无法解析时只接受明确的账号操作，暂停自动上传，避免用本机内容覆盖仍可能恢复的云端快照。
+  if (!suppliedRemote && !choice && ctx.document.cloudBroken) return view(ctx)
   if (automatic && (ctx.document.conflict || ctx.document.notesSync?.conflict || ctx.document.loginSyncPending)) return view(ctx)
   const windowKey = 'sync:' + ctx.session.profile.userId
   const dirtyVersion = ctx.document.dirty || ctx.document.notesSync?.dirty || login ? ctx.document.version : undefined

@@ -20,6 +20,8 @@ export interface LocalDocument {
   /** 云端内容实际应用到本机的事件标记，仅供宿主弱提示去重。 */
   cloudUpdateId?: string
   error?: string
+  /** 云端桌面快照无法解析：保留登录与本机内容，但暂停自动上传，避免覆盖仍可能恢复的云端数据。 */
+  cloudBroken?: boolean
   authExpired?: boolean
   authNotice?: { id: string; message: string }
   loginSyncPending?: boolean
