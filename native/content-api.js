@@ -196,7 +196,7 @@ async function local(path,options={}){
  }
  if(path==='/wallpaper/video/use')return {data:null};
  if(path==='/wallpaper/use')return {data:null};
- if(path==='/wallpaper/random')return {data:null,status:'unavailable',message:'随机壁纸暂未接入'};
+ if(path==='/wallpaper/random')return wall('random');
  if(path==='/wallpaper/unsplash'||path==='/wallpaper/unsplash/category')return {data:[],count:0,status:'unavailable'};
  if(path==='/wallpaper/collect/exists')return {data:{exists:false}};
  if(path==='/wallpaper/collect/list'){try{const result=await wall('favorites',{page:query.page,size:query.size});return {...result,data:(result.data||[]).map(row=>String(row.type)==='3'?{...row,...gradientFields(row.raw)}:row)};}catch{return {data:[],count:0,status:'unavailable',message:'登录后可查看壁纸收藏'};}}

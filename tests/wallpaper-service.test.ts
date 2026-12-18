@@ -165,3 +165,21 @@ it('官方壁纸续期携带匿名票据并补全域名', async () => {
   expect(result.thumb).toBe(`https://api.ycwlsoft.com/xtab/wallpapers/official/cover/${id}?e=99&f=fp&s=sig`)
   await expect(wallpaperService({ action: 'officialResolve', id: '../../etc/passwd' })).rejects.toThrow('壁纸标识无效')
 })
+
+it('轮换只请求后端策略，忽略客户端分类并保留后端媒体类型', async () => {
+  vi.mocked(api).mockImplementation(async (path: string) =>
+    path.endsWith('/ticket')
+      ? { ticket: 'ticket-value', expires: Math.floor(Date.now() / 1000) + 1800 }
+      : { data: '/xtab/wallpapers/official/media/example?s=signed', thumb: '', type: 2, source: 'official', name: '动态壁纸' },
+  )
+  const result = await wallpaperService({ action: 'random', category: 'bing', source: 'douyin' })
+  expect(api).toHaveBeenCalledWith('/xtab/wallpapers/random', undefined, undefined, {}, { headers: { 'X-Xtab-Ticket': 'ticket-value' } })
+  expect(result).toEqual({
+    data: 'https://api.ycwlsoft.com/xtab/wallpapers/official/media/example?s=signed',
+    thumb: '',
+    type: 2,
+    source: 'official',
+    name: '动态壁纸',
+  })
+  expect(readStore).not.toHaveBeenCalled()
+})

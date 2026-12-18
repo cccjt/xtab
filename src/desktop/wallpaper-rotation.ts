@@ -50,7 +50,8 @@ export function createWallpaperRotation(options: RotationOptions) {
     const stamp = now(),
       date = new Date(stamp)
     const day = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
-    const daily = Number(wall.type) === 0 && lastDay !== day
+    // 开启轮换后统一服从后端图库策略；未开启时保留用户选择的每日必应更新。
+    const daily = Number(wall.time || 0) <= 0 && Number(wall.type) === 0 && lastDay !== day
     const due = Number(wall.time) > 0 && lastTime + Number(wall.time) * 3600000 < stamp
     if (!daily && !due) return
     pending = true
@@ -89,6 +90,7 @@ export function createWallpaperRotation(options: RotationOptions) {
       const latest = options.desktop(),
         current = (latest.baseConfig.wallpaper || {}) as Record<string, Json>
       if (disposed || String(current.src || '') !== identity || Number(current.type) !== originalType) return
+      if (!daily && Number(current.time) <= 0) return
       if (daily) lastDay = day
       if (
         current.src !== item.src ||
@@ -102,7 +104,8 @@ export function createWallpaperRotation(options: RotationOptions) {
           src: item.src,
           thumb: item.thumb,
           type: item.type,
-          ...(daily ? { name: item.name } : {}),
+          name: item.name,
+          ...(!daily ? { source: item.source } : {}),
         }
         options.change(snapshot)
       }

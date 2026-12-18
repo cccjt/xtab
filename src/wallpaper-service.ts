@@ -103,6 +103,11 @@ export async function wallpaperService(params: Record<string, unknown> | undefin
   const p = params || {},
     action = text(p.action, 30)
   if (action === 'picsum') return picsumList(Number(page(p.page)), Number(size(p.size, 24)))
+  // 轮换来源只由后端决定，复用官方匿名票据，不传本地分类或图库偏好。
+  if (action === 'random') {
+    const result = await officialRequest<Record<string, unknown>>('/xtab/wallpapers/random', {})
+    return { ...result, data: absolute(result.data), thumb: absolute(result.thumb) }
+  }
   // 抖音列表仅由后端固定数据源提供，不读取站点登录态或传入任意上游 URL。
   if (action === 'douyin') {
     const cursor = Number(p.cursor)
