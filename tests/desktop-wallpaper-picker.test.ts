@@ -147,7 +147,7 @@ describe('自有桌面壁纸库', () => {
       throw Error('菜单不可用')
     })
     await expect(loadWallpaperLibraries(service(request))).rejects.toThrow('菜单不可用')
-    expect(defaultWallpaperLibraries).toHaveLength(8)
+    expect(defaultWallpaperLibraries).toHaveLength(7)
     expect(defaultWallpaperLibraries.some((item) => item.category === 'userCollect')).toBe(false)
     expect(favoriteWallpaperLibrary).toMatchObject({ name: '我的收藏', category: 'userCollect' })
   })
