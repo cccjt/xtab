@@ -6,7 +6,6 @@
   transform: scale(1.1);
 }
 .d-figure[data-xtab-wallpaper-card] {
-  --btn-size: 40px;
   position: relative;
   width: 100%;
   height: auto;
@@ -100,16 +99,23 @@
   opacity: 0;
   transition: 0.2s;
 }
+/* 悬停操作使用文字按钮，在卡片内水平垂直居中，不再使用图标和原生提示气泡。 */
 .d-figure .d-image-select .d-image-select-btn[data-xtab-wallpaper-card] {
-  width: var(--btn-size);
-  display: block;
-  text-align: center;
-  height: var(--btn-size);
-  border-radius: 50%;
-  font-size: 12px;
-  background-color: #0006;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 96px;
+  height: 34px;
+  padding: 0 18px;
   border: none;
+  border-radius: 17px;
+  background-color: #0006;
   color: #fff;
+  font-size: 13px;
+  line-height: 1;
+  white-space: nowrap;
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
   transition: background 0.2s;
   cursor: pointer;
 }

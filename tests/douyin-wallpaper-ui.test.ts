@@ -211,9 +211,12 @@ it('应用失败保留当前壁纸，成功后保存实际可用候选地址', a
   await view.click('抖音壁纸')
   await settle()
   vi.mocked(resolveWallpaperItem).mockRejectedValueOnce(Error('下载失败'))
-  // 精确使用卡片的设为壁纸点击入口，不触发预览或来源链接。
-  const select = view.nodes().find((n) => n.props.title === '设为壁纸' && n.props.onClick)!
+  // 精确使用卡片的「设为壁纸」文字按钮入口，不触发预览或来源链接。
+  const select = view.nodes().find((n) => n.props.class === 'd-image-select' && n.props.onClick)!
   expect(select).toBeTruthy()
+  expect(view.text(select)).toBe('设为壁纸')
+  // 文字按钮自带文案，去掉原生 title 提示气泡。
+  expect(select.props.title).toBeUndefined()
   await select.props.onClick({ stopPropagation() {} })
   await settle()
   expect(view.change).not.toHaveBeenCalled()
