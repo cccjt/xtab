@@ -1,19 +1,8 @@
 import type { Desktop, Json } from '../native-model'
 import { clockComponentConfig, searchComponentConfig } from './component-config'
 import { OFFICIAL_WIDGET_UIDS } from './official-widget-limits'
-import { isOfficialCloudPluginId } from './official-cloud-plugin-ids'
 import clockSource from './open-widgets/clock.js?raw'
 import searchSource from './open-widgets/search.js?raw'
-import weatherSource from '../../plugins/weather/main.js?raw'
-import newsSource from '../../plugins/news/main.js?raw'
-import calendarSource from '../../plugins/calendar/main.js?raw'
-import notesSource from '../../plugins/notes/main.js?raw'
-
-/** 随扩展交付的天气/日历/新闻/备忘录源码；云端官方插件迁移时作为离线回退。 */
-export const OFFICIAL_WEATHER_SOURCE = weatherSource
-export const OFFICIAL_CALENDAR_SOURCE = calendarSource
-export const OFFICIAL_NEWS_SOURCE = newsSource
-export const OFFICIAL_NOTES_SOURCE = notesSource
 
 /** 官方内置组件的旧模板标识；仅用于识别历史快照，新实例统一是 xtabScript 脚本组件。 */
 export type OfficialWidgetTemplate = 'native-clock' | 'native-search'
@@ -150,178 +139,6 @@ function groupChildren(group: Json): Json[] | null {
   if (!group || typeof group !== 'object' || Array.isArray(group)) return null
   const children = (group as Record<string, Json>).children
   return Array.isArray(children) ? children : null
-}
-
-/** 官方天气插件随扩展交付的源码版本，用于升级旧安装实例。 */
-const WEATHER_PLUGIN_VERSION = /^\/\/\s*@version\s+(\S+)/m.exec(weatherSource)?.[1] ?? '1.1.0'
-
-/** 比较脚本版本号是否低于当前版本；缺少规范版本号时按旧版处理。 */
-function olderPluginVersion(version: string, current: string): boolean {
-  const parse = (value: string) => (/^\d+\.\d+\.\d+$/.test(value) ? value.split('.').map(Number) : null)
-  const left = parse(version),
-    right = parse(current)
-  if (!left || !right) return true
-  for (let index = 0; index < 3; index++) if (left[index] !== right[index]) return left[index] < right[index]
-  return false
-}
-
-/** 判断是否为需要升级的旧版官方天气插件源码。 */
-function isLegacyWeatherSource(source: Json | undefined): source is string {
-  if (typeof source !== 'string' || source === weatherSource) return false
-  const text = source.replace(/\r\n/g, '\n')
-  if (
-    !/^\/\/[ \t]*@name[ \t]+天气[ \t]*$/m.test(text) ||
-    !(/^\/\/[ \t]*@author[ \t]+云创未来[ \t]*$/m.test(text) || text.includes('原版天气卡片与详情')) ||
-    !text.includes('wx-detail') ||
-    !text.includes('weather-icon')
-  )
-    return false
-  const version = /^\/\/[ \t]*@version[ \t]+(\S+)/m.exec(text)?.[1] || ''
-  // 版本号可能被实例元数据写新，仍按旧详情特征（来源栏、可滚动根、旧折线高度）识别，确保升级到无滚动条的新详情。
-  const oldDetail =
-    text.includes('wx-source') || text.includes('#root{overflow:auto') || text.includes("height:'92px'") || text.includes("height:'150px'")
-  return oldDetail || !text.includes('wx-fullscreen') || olderPluginVersion(version, WEATHER_PLUGIN_VERSION)
-}
-
-/** 已归属云端官方插件的实例由云端版本与运行包维护，旧源码刷新不能覆盖。 */
-function isCloudManagedPlugin(config: Record<string, Json>): boolean {
-  return isOfficialCloudPluginId(config.pluginId)
-}
-
-/** 判断是否为官方天气脚本（当前版本或历史版本）；供云端官方插件迁移识别。 */
-export function isOfficialWeatherScript(source: Json | undefined): boolean {
-  return source === weatherSource || isLegacyWeatherSource(source)
-}
-
-/** 判断是否为官方日历脚本（当前版本或历史版本）；供云端官方插件迁移识别。 */
-export function isOfficialCalendarScript(source: Json | undefined): boolean {
-  return source === calendarSource || isLegacyCalendarSource(source)
-}
-
-/** 刷新旧版官方天气插件源码：补上详情内「刷新 → 全屏 → 关闭」按钮顺序并保留实例存储。 */
-function refreshLegacyWeather(item: Record<string, Json>): boolean {
-  if (item.component !== 'xtabScript') return false
-  const config = item.config && typeof item.config === 'object' && !Array.isArray(item.config) ? (item.config as Record<string, Json>) : {}
-  if (isCloudManagedPlugin(config)) return false
-  if (!isLegacyWeatherSource(config.sourceScript) || config.sourceScript === weatherSource) return false
-  item.config = { ...config, sourceScript: weatherSource, pluginVersion: WEATHER_PLUGIN_VERSION }
-  return true
-}
-
-/** 官方新闻（热搜榜）插件随扩展交付的源码版本，用于升级旧安装实例。 */
-const NEWS_PLUGIN_VERSION = /^\/\/\s*@version\s+(\S+)/m.exec(newsSource)?.[1] ?? '1.2.6'
-
-/** 判断是否为需要升级的旧版官方新闻插件源码。 */
-function isLegacyNewsSource(source: Json | undefined): source is string {
-  if (typeof source !== 'string' || source === newsSource) return false
-  const text = source.replace(/\r\n/g, '\n')
-  if (
-    !/^\/\/[ \t]*@name[ \t]+新闻[ \t]*$/m.test(text) ||
-    !/^\/\/[ \t]*@author[ \t]+云创未来[ \t]*$/m.test(text) ||
-    !text.includes('热搜榜')
-  )
-    return false
-  const version = /^\/\/[ \t]*@version[ \t]+(\S+)/m.exec(text)?.[1] || ''
-  // 旧版详情弹窗固定 850×560、头部 64px；低于随扩展交付的版本同样升级。
-  return text.includes('width: 850, height: 560') || olderPluginVersion(version, NEWS_PLUGIN_VERSION)
-}
-
-/** 判断是否为官方新闻脚本（当前版本或历史版本）；供云端官方插件迁移识别。 */
-export function isOfficialNewsScript(source: Json | undefined): boolean {
-  return source === newsSource || isLegacyNewsSource(source)
-}
-
-/** 刷新旧版官方新闻插件源码：详情弹窗与卡片字号随扩展版本生效，保留实例存储与订阅设置。 */
-function refreshLegacyNews(item: Record<string, Json>): boolean {
-  if (item.component !== 'xtabScript') return false
-  const config = item.config && typeof item.config === 'object' && !Array.isArray(item.config) ? (item.config as Record<string, Json>) : {}
-  if (isCloudManagedPlugin(config)) return false
-  if (!isLegacyNewsSource(config.sourceScript) || config.sourceScript === newsSource) return false
-  item.config = { ...config, sourceScript: newsSource, pluginVersion: NEWS_PLUGIN_VERSION }
-  return true
-}
-
-/** 官方日历插件随扩展交付的源码版本，用于升级旧安装实例。 */
-const CALENDAR_PLUGIN_VERSION = /^\/\/\s*@version\s+(\S+)/m.exec(calendarSource)?.[1] ?? '1.0.2'
-
-/** 判断是否为需要升级的旧版官方日历插件源码。 */
-function isLegacyCalendarSource(source: Json | undefined): source is string {
-  if (typeof source !== 'string' || source === calendarSource) return false
-  const text = source.replace(/\r\n/g, '\n')
-  if (
-    !/^\/\/[ \t]*@name[ \t]+日历[ \t]*$/m.test(text) ||
-    !/^\/\/[ \t]*@author[ \t]+云创未来[ \t]*$/m.test(text) ||
-    !text.includes('calendar-plugin')
-  )
-    return false
-  const version = /^\/\/[ \t]*@version[ \t]+(\S+)/m.exec(text)?.[1] || ''
-  // 旧详情弹窗固定 850×610；低于随扩展交付的版本同样升级。
-  return text.includes('width: 850, height: 610') || olderPluginVersion(version, CALENDAR_PLUGIN_VERSION)
-}
-
-/** 刷新旧版官方日历插件源码：详情弹窗宽高增加 10% 后随扩展生效，保留实例存储。 */
-function refreshLegacyCalendar(item: Record<string, Json>): boolean {
-  if (item.component !== 'xtabScript') return false
-  const config = item.config && typeof item.config === 'object' && !Array.isArray(item.config) ? (item.config as Record<string, Json>) : {}
-  if (isCloudManagedPlugin(config)) return false
-  if (!isLegacyCalendarSource(config.sourceScript) || config.sourceScript === calendarSource) return false
-  item.config = { ...config, sourceScript: calendarSource, pluginVersion: CALENDAR_PLUGIN_VERSION }
-  return true
-}
-
-/** 官方备忘录插件随扩展交付的源码版本，用于升级旧安装实例。 */
-const NOTES_PLUGIN_VERSION = /^\/\/\s*@version\s+(\S+)/m.exec(notesSource)?.[1] ?? '1.2.2'
-
-/**
- * 判断是否为需要升级的旧版官方备忘录源码。
- * 通过名称、作者和备忘录用存储键识别身份；版本被外部写新时仍按旧弹窗尺寸识别。
- */
-function isLegacyNotesSource(source: Json | undefined): source is string {
-  if (typeof source !== 'string' || source === notesSource) return false
-  const text = source.replace(/\r\n/g, '\n')
-  if (
-    !/^\/\/[ \t]*@name[ \t]+备忘录[ \t]*$/m.test(text) ||
-    !/^\/\/[ \t]*@author[ \t]+云创未来[ \t]*$/m.test(text) ||
-    !text.includes('notes:v1') ||
-    (!text.includes('GM_cloudStorage') && !text.includes('GM_storage') && !text.includes('notesStorage'))
-  )
-    return false
-  const version = /^\/\/[ \t]*@version[ \t]+(\S+)/m.exec(text)?.[1] || ''
-  // 旧详情弹窗为 1000×602，即使实例元数据写了新版本号也要换成随扩展交付的新源码。
-  return text.includes('width: 1000, height: 602') || olderPluginVersion(version, NOTES_PLUGIN_VERSION)
-}
-
-/** 判断是否为官方备忘录脚本（当前版本或历史版本）；供云端官方插件迁移识别。 */
-export function isOfficialNotesScript(source: Json | undefined): boolean {
-  return source === notesSource || isLegacyNotesSource(source)
-}
-
-/** 刷新旧版官方备忘录源码：把详情弹窗放大 10% 并保留实例存储。 */
-function refreshLegacyNotes(item: Record<string, Json>): boolean {
-  if (item.component !== 'xtabScript') return false
-  const config = item.config && typeof item.config === 'object' && !Array.isArray(item.config) ? (item.config as Record<string, Json>) : {}
-  if (isCloudManagedPlugin(config)) return false
-  if (!isLegacyNotesSource(config.sourceScript)) return false
-  item.config = { ...config, sourceScript: notesSource, pluginVersion: NOTES_PLUGIN_VERSION }
-  return true
-}
-
-/** 遍历桌面分组与文件夹，刷新已安装的旧版官方插件；不修改自定义脚本。 */
-function refreshLegacyPluginSources(desktop: Desktop): boolean {
-  let changed = false
-  const visit = (items: Json[] | null): void => {
-    for (const item of items || []) {
-      if (!item || typeof item !== 'object' || Array.isArray(item)) continue
-      const node = item as Record<string, Json>
-      if (refreshLegacyWeather(node)) changed = true
-      if (refreshLegacyNews(node)) changed = true
-      if (refreshLegacyCalendar(node)) changed = true
-      if (refreshLegacyNotes(node)) changed = true
-      if (node.type === 'folder' && Array.isArray(node.children)) visit(node.children)
-    }
-  }
-  for (const group of Array.isArray(desktop.navConfig) ? desktop.navConfig : []) visit(groupChildren(group))
-  return changed
 }
 
 /** 旧内置条目就地升级为官方脚本条目，已是脚本条目时只识别并刷新源码与开源状态。 */
@@ -469,7 +286,6 @@ export function migrateOfficialWidgets(desktop: Desktop): boolean {
         if (item.config !== previousConfig || item.name !== previousName) changed = true
       }
     }
-    if (refreshLegacyPluginSources(desktop)) changed = true
     return changed
   }
   // 只有旧标记且从未写过新版本号时才视为旧迁移；同时存在新版本号时仍需补齐所有分组。
@@ -486,7 +302,6 @@ export function migrateOfficialWidgets(desktop: Desktop): boolean {
     }
     if (!legacyMarked) addMissingGroupWidgets(desktop, group, groupIndex, present, used)
   }
-  refreshLegacyPluginSources(desktop)
   base.officialWidgets = OFFICIAL_WIDGETS_VERSION
   // 旧版标记只用于兼容，迁移完成后清理，避免继续使用“原生组件”语义。
   delete base.nativeWidgets

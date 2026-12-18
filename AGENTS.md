@@ -4,7 +4,7 @@
 
 ## 开发与验证
 
-- 使用 Node.js 22.12+、pnpm 11.10.0；正式桌面入口为 `src/App.vue` 与 `src/desktop/`，共享组件运行时在 `native/`，独立组件源码在 `plugins/`，公开使用和开发说明在 `site/`。
+- 使用 Node.js 22.12+、pnpm 11.10.0；正式桌面入口为 `src/App.vue` 与 `src/desktop/`，共享组件运行时在 `native/`，随扩展内置的组件源码在 `src/desktop/open-widgets/`（仅时钟与搜索），云组件由组件商城下发，公开使用和开发说明在 `site/`。
 - 按改动运行 `pnpm test`、`pnpm typecheck`、`pnpm lint`；涉及打包再运行 `pnpm build`。只做本地验证与提交，不推送、不部署，除非用户明确要求。
 - 删除代码前核对正式入口、动态加载、测试、资源生成与数据迁移调用；无静态引用不代表用户配置中的动态资源可以删除。
 - 默认桌面唯一业务来源是后端默认文件，使用 `pnpm defaults:sync` 生成 `src/default-desktop.json`，不得单独手改副本；发布仍须通过 `defaults:validate` 与 `defaults:check-cloud`。

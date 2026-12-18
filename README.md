@@ -68,7 +68,7 @@ pnpm format:check
 
 ## 文档与维护
 
-- [使用指南](site/guide.html) · [组件开发文档](site/widget-doc.html) · [组件源码](plugins/README.md)
+- [使用指南](site/guide.html) · [组件开发文档](site/widget-doc.html)
 - [仓库规范与组件配置契约](AGENTS.md)
 - [隐私说明](https://xtab.ycwlsoft.com/privacy.html)
 

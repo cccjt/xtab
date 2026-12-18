@@ -31,11 +31,9 @@ import {
   readCachedPluginRuntime,
   uploadPluginPackage,
 } from './plugin-package-service'
-import { migrateOfficialCloudPlugins } from './desktop/official-cloud-plugins'
 import { syncComponentsFromInit } from './plugin-init-sync'
 import { isCloudPluginDeleted } from './plugin-availability'
 import { readInitComponents } from './component-init'
-import type { ComponentManifestEntry } from './media-manifest'
 import { renderWebsiteIcon, disposeWebsiteIconRenders } from './website-icon-client'
 import { renderScriptPage, disposeScriptPageRenders } from './script-render-client'
 import { scriptScheduleStore } from './script-schedule-store'
@@ -149,8 +147,7 @@ let refreshing = false,
   suppressStoreRefresh = false,
   unwatchStore: (() => void) | undefined
 let componentSyncTask: Promise<void> | undefined,
-  componentSyncAgain = false,
-  initComponents = new Map<string, ComponentManifestEntry>()
+  componentSyncAgain = false
 const componentSyncPending = ref(false)
 /**
  * 本地渲染后异步比对版本列表；清单缺失不扩散为逐组件详情请求。
@@ -175,25 +172,14 @@ function syncComponentsOnOpen(): Promise<void> | undefined {
     try {
       const entries = await readInitComponents()
       if (!entries) return
-      initComponents = new Map((entries || []).map((entry) => [entry.id, entry]))
-      // 使用同一份快照完成迁移和更新，最后只提交一次，避免两次写入互相覆盖。
+      // 使用同一份快照完成云端组件更新，最后只提交一次，避免多次写入互相覆盖。
       const next = JSON.parse(snapshotText) as Desktop
-      const migrated = await migrateOfficialCloudPlugins(next, {
-        runtime: async (id) => {
-          const entry = initComponents.get(id)
-          const runtime = entry
-            ? await fetchPluginRuntimeDirect(id, entry.version, entry.openSource, entry.sha256)
-            : await readCachedPluginRuntime(id)
-          if (!runtime) throw Error('本地组件缓存尚未就绪')
-          return { source: runtime.source }
-        },
-      })
       const result = await syncComponentsFromInit(next, entries, {
         cached: readCachedPluginRuntime,
         download: (id, version, openSource, sha256) => fetchPluginRuntimeDirect(id, version, openSource, sha256),
         deleted: (id) => isCloudPluginDeleted(id),
       })
-      if (!migrated && !result.updated.length && !result.removed.length) return
+      if (!result.updated.length && !result.removed.length) return
       if (
         generation !== revision ||
         state.value?.key !== key ||
