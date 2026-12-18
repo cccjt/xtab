@@ -55,6 +55,38 @@ window.XTAB_WIDGET_DOC = [
         type: 'p',
         text: '编写界面前，应先确定组件的核心摘要、详情内容、用户操作与数据来源。加载、空数据与错误应可见；刷新失败保留已有内容。桌面拖动、右键菜单和尺寸调整由宿主管理，脚本只处理自身交互。',
       },
+      {
+        type: 'h3',
+        text: '弹窗不得超出视口（强制）',
+      },
+      {
+        type: 'list',
+        items: [
+          '所有详情、确认框、抽屉和选择面板的外框宽、高都不得超过当前可用视口。组件运行在 iframe 中时，以当前 iframe / root 的可用空间为准，不使用 screen.width / screen.height 等物理屏幕尺寸。宿主详情使用 GM_openDetail，组件内的小弹层仍须自行约束。',
+          '宽和高都必须有上限；边框、内边距、外边距、标题栏和定位偏移一并计算。使用 border-box，避免固定 min-width / min-height 大于视口；仅写 max-width 或给遮罩加 overflow 不能满足要求。最大化也不能越界。',
+          '内容超出时在弹窗内滚动，flex/grid 正文设置 min-width:0、min-height:0。关闭/返回和确认按钮必须可见或可滚动到达，不得用 overflow:hidden 把操作入口裁掉。长文本、表格、图片和视频不得撑大外框。',
+          '拖动、调整弹窗尺寸、缩小窗口或旋转屏幕后，重新限制尺寸及位置；上/下对齐的偏移不能把外框推出视口。首次打开和后续缩窗都需检查。',
+          '提交前至少验证常规桌面、320×240 矮小视口、窄 iframe、长文本/长列表、深浅主题与最大化；检查外框四边、关闭/返回、确认和内部滚动，不得只测默认桌面尺寸。',
+        ],
+      },
+      {
+        type: 'code',
+        title: '组件内小弹层的尺寸与滚动示例（详情外壳仍由 GM_openDetail 提供）',
+        text: `.component-panel {
+  box-sizing: border-box;
+  width: min(480px, calc(100vw - 16px));
+  max-width: 100%;
+  max-height: calc(100dvh - 16px);
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+.component-panel > header, .component-panel > footer { flex-shrink: 0; }
+.component-panel__body { min-width: 0; min-height: 0; overflow: auto; }
+/* 居中或锚点定位时另行限制位置，确保四边均在当前视口内。 */`,
+      },
     ],
   },
   {

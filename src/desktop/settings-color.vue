@@ -82,23 +82,30 @@ async function show() {
   target.value = trigger.value?.closest<HTMLElement>('.xtab-settings-modal, .own-wallpaper-picker') || undefined
   if (!target.value || !trigger.value) return
   load(props.modelValue || '#ffffff')
-  const bounds = trigger.value.getBoundingClientRect(),
-    height = 286
-  placement.value = window.innerHeight - bounds.bottom >= height ? 'bottom' : 'top'
-  position.value = {
-    left: `${Math.max(8, Math.min(bounds.left + bounds.width / 2 - 163, window.innerWidth - 334))}px`,
-    top: `${placement.value === 'bottom' ? bounds.bottom : bounds.top - height}px`,
-  }
   opened.value = true
   document.addEventListener('pointerdown', outside)
+  window.addEventListener('resize', positionPopup)
   await nextTick()
+  positionPopup()
   textInput.value?.focus()
+}
+/** 色盘按实际外框限制位置，矮窗口和缩窗时不把确认按钮挤出屏幕。 */
+function positionPopup() {
+  if (!trigger.value || !popup.value) return
+  const bounds = trigger.value.getBoundingClientRect(),
+    { width, height } = popup.value.getBoundingClientRect()
+  placement.value = window.innerHeight - bounds.bottom >= height ? 'bottom' : 'top'
+  position.value = {
+    left: `${Math.max(8, Math.min(bounds.left + bounds.width / 2 - width / 2, window.innerWidth - width - 8))}px`,
+    top: `${Math.max(8, Math.min(placement.value === 'bottom' ? bounds.bottom : bounds.top - height, window.innerHeight - height - 8))}px`,
+  }
 }
 /** 外点和 Esc 取消临时色，保持原版“OK 后更新”语义。 */
 function close() {
   opened.value = false
   cleanup()
   document.removeEventListener('pointerdown', outside)
+  window.removeEventListener('resize', positionPopup)
 }
 function outside(event: PointerEvent) {
   if (!trigger.value?.contains(event.target as Node) && !popup.value?.contains(event.target as Node)) close()
@@ -210,7 +217,14 @@ onBeforeUnmount(close)
       role="dialog"
       aria-modal="false"
       :data-popper-placement="placement"
-      :style="{ zIndex: 2013, position: 'fixed', ...position }"
+      :style="{
+        zIndex: 2013,
+        position: 'fixed',
+        maxWidth: 'calc(100vw - 16px)',
+        maxHeight: 'calc(100dvh - 16px)',
+        overflow: 'auto',
+        ...position,
+      }"
       @keydown.esc.stop="close"
     >
       <div class="el-color-picker-panel"

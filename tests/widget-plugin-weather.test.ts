@@ -189,6 +189,38 @@ async function harness(
 }
 
 describe('天气 ZIP 插件', () => {
+  it('选城浮层在窄视口及可视区域偏移后仍保留边距和内部滚动高度', async () => {
+    const test = await harness()
+    const render = test.api.WeatherDetail.setup()
+    const flatten = (node: any): any[] =>
+      !node || typeof node !== 'object'
+        ? []
+        : [node, ...(Array.isArray(node.children) ? node.children.flatMap(flatten) : flatten(node.children))]
+    const anchor = flatten(render()).find((node) => node.props?.class === 'wx-city-anchor')
+    anchor.props.ref.value = { getBoundingClientRect: () => ({ right: 680, bottom: 480 }) }
+    test.scope.window = { innerWidth: 320, innerHeight: 240 }
+    const toggle = () =>
+      flatten(render())
+        .find((node) => node.props?.['aria-controls'] === 'wx-city-popover')
+        .props.onClick()
+    toggle()
+    expect(flatten(render()).find((node) => node.props?.id === 'wx-city-popover').props.style).toEqual({
+      left: '12px',
+      top: '80px',
+      maxWidth: '304px',
+      maxHeight: '152px',
+    })
+    toggle()
+    test.scope.window.visualViewport = { width: 180, height: 160, offsetLeft: 20, offsetTop: 30 }
+    toggle()
+    expect(flatten(render()).find((node) => node.props?.id === 'wx-city-popover').props.style).toEqual({
+      left: '28px',
+      top: '38px',
+      maxWidth: '164px',
+      maxHeight: '144px',
+    })
+    test.dispose()
+  })
   it('详情缓存快照不能恢复旧城市配置或用户已删除的最近城市', async () => {
     const location = { name: '上海', coords: '121.47,31.23' }
     const old = { name: '成都', coords: '104.06667,30.66667' }
@@ -383,7 +415,7 @@ describe('天气 ZIP 插件', () => {
       expect(addedStyle).toContain('#root{overflow:hidden;color:#fff}')
       expect(addedStyle).toContain('wx-hero-temp{font-size:60px}')
       expect(addedStyle).not.toContain('.wx-source')
-      expect(source).toContain('@version 1.3.10')
+      expect(source).toContain('@version 1.3.11')
       expect(source).toContain('height:600')
       expect(source).toContain("class:'wx-fullscreen'")
       expect(source).toContain("height:'64px'")

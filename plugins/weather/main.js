@@ -3,7 +3,7 @@
 // @description 原版天气卡片与详情，支持城市查询、自动定位、逐小时和七日预报
 // @category 生活
 // @size 2x4
-// @version 1.3.10
+// @version 1.3.11
 // @author 云创未来
 // @require vue3
 // ==/UserScript==
@@ -335,7 +335,18 @@ const WeatherDetail={setup(){
  // 删除历史不切换当前城市；持久化空数组，避免下次打开重新生成记录。
  function removeRecent(city){recent.value=recent.value.filter(row=>row.location.coords!==city.coords);shared.value={...shared.value,recentCities:recent.value};weather.value=shared.value;storage.set('weather',shared.value,{removeCoords:city.coords});}
  // 城市浮窗锚定切换按钮；关闭浮窗不影响天气详情及输入焦点之外的桌面。
- function toggleCities(){search.value=!search.value;query.value='';cities.value=[];searchRequest++;clearTimeout(timer);searching.value=false;}
+ // 固定定位以当前 iframe 视口为边界；滚动和缩窗后重新夹紧锚点及可用高度。
+ const cityPosition=ref({});
+ function positionCities(){
+  if(!search.value||!cityAnchor.value)return;
+  const bounds=cityAnchor.value.getBoundingClientRect(),viewport=window.visualViewport;
+  const width=viewport?.width||window.innerWidth,height=viewport?.height||window.innerHeight;
+  const left=viewport?.offsetLeft||0,top=viewport?.offsetTop||0;
+  const x=Math.max(left+8,Math.min(bounds.right-300,left+width-Math.min(300,width-16)-8));
+  const y=Math.max(top+8,Math.min(bounds.bottom+10,top+Math.max(8,height-160)));
+  cityPosition.value={left:x+'px',top:y+'px',maxWidth:Math.max(0,width-16)+'px',maxHeight:Math.max(0,top+height-y-8)+'px'};
+ }
+ function toggleCities(){search.value=!search.value;query.value='';cities.value=[];searchRequest++;clearTimeout(timer);searching.value=false;positionCities();}
  function outside(event){if(search.value&&!cityAnchor.value?.contains(event.target))search.value=false;}
  function escape(event){if(search.value&&event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();search.value=false;cityAnchor.value?.querySelector('button')?.focus();}}
  // 轻滑动与箭头同粒度：一次翻一组可见小时，位移不足 28px 视为点击。
@@ -365,11 +376,11 @@ const WeatherDetail={setup(){
   if(Math.abs(wheelDelta)<40)return;
   const step=wheelDelta>0?1:-1;wheelDelta=0;page(step);
  }
- mounted(()=>{load();observer=new ResizeObserver(entries=>{hourWidth.value=entries[0].contentRect.width;});if(hourHost.value)observer.observe(hourHost.value);document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape,true);});
- unmounted(()=>{disposed=true;request++;searchRequest++;clearTimeout(timer);clearTimeout(noticeTimer);observer?.disconnect();document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape,true);});
+ mounted(()=>{load();observer=new ResizeObserver(entries=>{hourWidth.value=entries[0].contentRect.width;});if(hourHost.value)observer.observe(hourHost.value);document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape,true);window.addEventListener('resize',positionCities);document.addEventListener('scroll',positionCities,true);window.visualViewport?.addEventListener('resize',positionCities);window.visualViewport?.addEventListener('scroll',positionCities);});
+ unmounted(()=>{disposed=true;request++;searchRequest++;clearTimeout(timer);clearTimeout(noticeTimer);observer?.disconnect();document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape,true);window.removeEventListener('resize',positionCities);document.removeEventListener('scroll',positionCities,true);window.visualViewport?.removeEventListener('resize',positionCities);window.visualViewport?.removeEventListener('scroll',positionCities);});
  function button(label,component,action,extra={}){return h('button',{type:'button',title:label,'aria-label':label,onClick:action,...extra},[icon(component),extra.text||null]);}
  function metricBox(label,value,unit,component){return h('div',{class:'wx-metric'},[h('div',[icon(component,14),label]),h('p',[h('strong',show(value)),h('span',value==='—'||value==null?'':unit)])]);}
- function cityPopover(){return search.value?h('section',{class:'wx-city-search',id:'wx-city-popover',role:'dialog','aria-label':'切换城市'},[
+ function cityPopover(){return search.value?h('section',{class:'wx-city-search',style:cityPosition.value,id:'wx-city-popover',role:'dialog','aria-label':'切换城市'},[
   h('div',{class:'wx-city-title'},[h('label',{for:'wx-city-input'},'切换城市'),
   h('div',{class:'wx-auto-location'},[h('span','自动定位'),h('button',{type:'button',role:'switch','aria-label':'自动定位','aria-checked':shared.value.autoLocate===true,disabled:busy.value,onClick:()=>{const on=!shared.value.autoLocate;load(undefined,on,on);}},h('i'))])]),
   h('div',{class:'wx-city-input'},[icon(Search,15),h('input',{ref:cityInput,id:'wx-city-input',type:'search',name:'weather-city-query',autocomplete:'off',autocorrect:'off',autocapitalize:'off',spellcheck:false,placeholder:'输入城市、乡镇',value:query.value,onInput:e=>lookup(e.target.value)})]),
@@ -441,7 +452,7 @@ let css=await GM_readFile(['assets','weather.css'].join('/'),{mode:'text'});
 for(const [path,url]of assetMap)css=css.split(path).join(url);
 GM_addStyle(css+`
 html,body,#root{margin:0;width:100%;height:100%;min-width:0;min-height:0}html,body{background:#101623}body{font-family:Arial,'Microsoft YaHei',sans-serif}#root{overflow:hidden;color:#fff}*{box-sizing:border-box}button{font:inherit}button:focus-visible{outline:2px solid #8fcaff;outline-offset:-3px}
-.xtab-xtab-weather{width:100%;height:100%;min-height:0;container-type:size;overflow:hidden}.weather-icon{position:relative;display:flex;flex-direction:column;justify-content:space-between;width:100%;height:100%;padding:14px;background-color:#154280;background-size:cover;background-position:center;color:white;cursor:pointer;isolation:isolate}.weather-icon:before{z-index:-1;pointer-events:none}.weather-icon p{margin:0}.wx-card-main{display:flex;justify-content:space-between;gap:12px;width:100%}.wx-card-city{display:flex;align-items:center;gap:4px;font-size:13px}.wx-card-city span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.wx-card-temp{font-size:34px;font-weight:700;line-height:1.2}.wx-card-condition{text-align:right;font-size:13px;line-height:1.5;flex-shrink:0}.wx-card-condition>p:first-child{display:flex;align-items:center;justify-content:flex-end;gap:4px}.wx-card-condition img{width:28px;height:28px}.weather-icon ul{margin:0;padding:0;list-style:none}.weather-icon li img{display:block;margin:auto}.wx-card-notice{font-size:11px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wx-card-notice.error{color:#ffccc4}.wx-card-skeleton{font-size:12px;margin-top:8px;opacity:.8}.wx-detail{min-height:100%;overflow:hidden}.wx-detail>.wx-header{flex-wrap:wrap}.wx-heading{max-width:100%}.wx-title-row h2{overflow-wrap:anywhere}.wx-city-search{max-width:min(300px,calc(100vw - 32px))}.wx-city-anchor{position:static}.wx-actions{position:relative}.wx-city-search{right:0}.wx-detail .wx-close{display:inline-flex}.wx-chart svg{display:block;overflow:visible}
+.xtab-xtab-weather{width:100%;height:100%;min-height:0;container-type:size;overflow:hidden}.weather-icon{position:relative;display:flex;flex-direction:column;justify-content:space-between;width:100%;height:100%;padding:14px;background-color:#154280;background-size:cover;background-position:center;color:white;cursor:pointer;isolation:isolate}.weather-icon:before{z-index:-1;pointer-events:none}.weather-icon p{margin:0}.wx-card-main{display:flex;justify-content:space-between;gap:12px;width:100%}.wx-card-city{display:flex;align-items:center;gap:4px;font-size:13px}.wx-card-city span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.wx-card-temp{font-size:34px;font-weight:700;line-height:1.2}.wx-card-condition{text-align:right;font-size:13px;line-height:1.5;flex-shrink:0}.wx-card-condition>p:first-child{display:flex;align-items:center;justify-content:flex-end;gap:4px}.wx-card-condition img{width:28px;height:28px}.weather-icon ul{margin:0;padding:0;list-style:none}.weather-icon li img{display:block;margin:auto}.wx-card-notice{font-size:11px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wx-card-notice.error{color:#ffccc4}.wx-card-skeleton{font-size:12px;margin-top:8px;opacity:.8}.wx-detail{min-height:100%;overflow:hidden}.wx-detail>.wx-header{flex-wrap:wrap}.wx-heading{max-width:100%}.wx-title-row h2{overflow-wrap:anywhere}.wx-city-search{position:fixed;right:auto;width:300px;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow:auto;overscroll-behavior:contain}.wx-city-anchor{position:static}.wx-actions{position:relative}.wx-city-search{right:auto}.wx-detail .wx-close{display:inline-flex}.wx-chart svg{display:block;overflow:visible}
 /* 五种模板采用原版结构；超小容器限制字号，避免撑大卡片。 */
 .weather-icon.icon-1x1{align-items:center;justify-content:center;text-align:center;padding:0}.icon-1x1 .wx-card-main{justify-content:center}.icon-1x1 .wx-card-city{justify-content:center;font-size:12px}.icon-1x1 .wx-card-temp{font-size:16px}
 .weather-icon.icon-1x2{flex-direction:row;align-items:center;justify-content:space-between;padding:0 6px}.icon-1x2 .wx-card-main{align-items:center}.icon-1x2 .wx-card-city,.icon-1x2 .wx-card-condition{font-size:12px}.icon-1x2 .wx-card-temp{font-size:22px;font-weight:400;line-height:22px}.icon-1x2 .wx-card-condition{white-space:nowrap}.icon-1x2 .wx-card-condition img{width:16px;height:16px}

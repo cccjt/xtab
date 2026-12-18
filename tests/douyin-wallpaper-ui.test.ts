@@ -143,6 +143,33 @@ async function settle() {
   await nextTick()
 }
 
+it('抖音入口紧随官方壁纸菜单，直接进入且切回官方时恢复自有图库', async () => {
+  const request = vi.fn(async (p) =>
+    p.action === 'douyin' ? { data: [row], cursor: 0, hasMore: false, tags: [] } : { data: [], count: 0 },
+  )
+  const view = await mount(request)
+  const menu = view.nodes().filter((n) => n.tag === 'li' && n.props.name)
+  const officialIndex = menu.findIndex((n) => n.props.name === '官方壁纸')
+  expect(menu[officialIndex + 1]?.props.name).toBe('抖音壁纸')
+  expect(view.nodes().some((n) => n.props['aria-label'] === '官方壁纸来源')).toBe(false)
+  await view.click('抖音壁纸')
+  await settle()
+  expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'douyin', cursor: 0 }))
+  expect(menu[officialIndex + 1]?.props.class).toContain('active')
+  expect(menu[officialIndex]?.props.class).not.toContain('active')
+  await view.click('最新')
+  await settle()
+  const requestCount = request.mock.calls.length
+  await view.click('抖音壁纸')
+  await settle()
+  expect(request).toHaveBeenCalledTimes(requestCount)
+  expect(view.nodes().find((n) => n.props['data-xtab-wallpaper-sort'] !== undefined && view.text(n) === '最新')?.props.class).toContain('active')
+  await view.click('官方壁纸')
+  await settle()
+  expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'official' }))
+  expect(view.nodes().some((n) => n.props.href === row.sourceUrl)).toBe(false)
+})
+
 it('有管理权限也不能在抖音来源上传或删除，迟到自有图库响应不覆盖抖音', async () => {
   let finish!: (value: unknown) => void
   const request = vi.fn(async (p) =>

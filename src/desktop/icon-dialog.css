@@ -34,7 +34,7 @@
   width: 840px;
   height: 600px;
   max-width: 100%;
-  max-height: 90vh;
+  max-height: min(90dvh, calc(100dvh - 40px));
   display: flex;
   flex-direction: column;
   position: relative;
@@ -94,7 +94,7 @@
 .xtab-library.xtab-url-dialog {
   width: 520px;
   height: auto;
-  max-height: 90vh;
+  max-height: min(90dvh, calc(100dvh - 40px));
 }
 .xtab-url-header {
   display: flex;

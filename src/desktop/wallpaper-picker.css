@@ -1013,8 +1013,7 @@
   color: rgba(var(--alpha-color), 0.6);
 }
 .wallpaper-tabs {
-  backdrop-filter: blur(12px);
-  background: rgba(var(--alpha-bg), 0.7);
+  background: transparent;
 }
 .paper-tabs {
   width: 14%;
@@ -1222,7 +1221,9 @@
 }
 .wallpaper-preview .el-dialog {
   width: 100vw;
-  height: 100vh;
+  height: 100dvh;
+  max-width: 100vw;
+  max-height: 100dvh;
 }
 .wallpaper-preview-media {
   position: absolute;
@@ -1346,6 +1347,7 @@
   display: flex;
   flex-direction: column;
   max-width: 100vw;
+  max-height: 100dvh;
   pointer-events: auto;
   background: transparent;
 }
@@ -1376,8 +1378,15 @@
   --bg-input: #f0f1f4;
 }
 
-/* 原版对话框内联高度和纯色滚动层保持固定视口，卡片数量不参与弹窗高度。 */
+/* 整个窗口共用主题底色和模糊层，拖动标题栏不再透出深色遮罩。 */
 .own-wallpaper-picker .d-dialog {
+  width: min(1200px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 48px);
+  min-width: 0;
+  min-height: 0;
+  background: rgba(var(--alpha-bg), 0.7);
+  backdrop-filter: blur(12px);
   border: 1.2px solid rgba(var(--alpha-color), 0.13);
   border-radius: 20px;
   overflow: auto;
@@ -1386,9 +1395,23 @@
   height: 30px;
 }
 .own-wallpaper-picker .d-dialog-body {
-  height: min(600px, 100vh);
+  height: min(760px, calc(100dvh - 48px));
   /* 顶部留出窗口按钮与拖动条的高度，避免和第一行壁纸重叠。 */
   padding-top: 30px;
+  min-height: 0;
+}
+.own-wallpaper-picker .d-dialog .el-dialog__body {
+  min-height: 0;
+}
+.own-wallpaper-picker .d-dialog.is-fullscreen {
+  width: 100vw;
+  height: 100dvh;
+  max-width: 100vw;
+  max-height: 100dvh;
+  border-radius: 0;
+}
+.own-wallpaper-picker .d-dialog.is-fullscreen .d-dialog-body {
+  height: calc(100dvh - 2.4px);
 }
 .own-wallpaper-picker .d-icon svg {
   width: 1em;
@@ -1449,7 +1472,6 @@
   width: 1em;
   height: 1em;
 }
-.own-wallpaper-picker .wallpaper-official-sources,
 .own-wallpaper-picker .wallpaper-douyin-filters {
   display: flex;
   align-items: center;
@@ -1457,7 +1479,6 @@
   gap: 8px;
   margin-bottom: 12px;
 }
-.own-wallpaper-picker .wallpaper-official-sources button,
 .own-wallpaper-picker .wallpaper-douyin-filters select {
   border: 1px solid var(--el-border-color, #8886);
   border-radius: 5px;
@@ -1466,10 +1487,6 @@
   color: inherit;
   font: inherit;
   cursor: pointer;
-}
-.own-wallpaper-picker .wallpaper-official-sources button[aria-pressed='true'] {
-  color: var(--primary-color);
-  border-color: var(--primary-color);
 }
 .own-wallpaper-picker .wallpaper-douyin-filters a,
 .own-wallpaper-picker .wallpaper-douyin-credit a {

@@ -101,7 +101,7 @@
   width: 840px;
   height: 600px;
   max-width: 100%;
-  max-height: 90vh;
+  max-height: min(90dvh, calc(100dvh - 40px));
   display: flex;
   flex-direction: column;
   position: relative;
@@ -1867,7 +1867,8 @@
 }
 .xtab-resource-dialog {
   width: min(560px, 100%);
-  max-height: min(520px, calc(100vh - 48px));
+  max-height: min(520px, calc(100dvh - 48px));
+  overflow: auto;
   display: flex;
   flex-direction: column;
   gap: 10px;

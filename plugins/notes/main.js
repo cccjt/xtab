@@ -3,7 +3,7 @@
 // @description 记录备忘、搜索内容、固定到桌面与富文本编辑，内容保存在本地，同步由宿主统一管理。
 // @category 效率
 // @size 2x2
-// @version 1.2.6
+// @version 1.2.7
 // @author 云创未来
 // @require vue3
 // ==/UserScript==
@@ -569,6 +569,9 @@
 
   // 顶部账号区域样式内联在脚本中，保证仅更新云端源码时也能生效。
   const ACCOUNT_STYLE = `
+/* 弹层自身限高并内部滚动；菜单坐标随视口缩小自动回夹。 */
+.xtab-notes-menu{box-sizing:border-box;max-width:calc(100vw - 16px);--menu-top:clamp(8px,var(--menu-y),max(8px,calc(100dvh - 350px)));left:clamp(8px,var(--menu-x),max(8px,calc(100vw - 242px)));top:var(--menu-top);max-height:calc(100dvh - var(--menu-top) - 8px);overscroll-behavior:contain}
+.el-overlay-message-box .el-message-box{max-height:calc(100dvh - 32px);overflow:auto;overscroll-behavior:contain}
 .notes-account{display:flex;align-items:center;gap:8px;margin-left:auto;margin-right:88px;min-width:0;max-width:220px;height:32px;padding:0 8px;border-radius:16px;color:var(--d-label);font-size:13px;line-height:18px;cursor:pointer;transition:background-color .2s}
 .notes-account:hover{background:rgba(var(--alpha-color),.06)}
 .notes-account.is-guest{color:var(--d-label-2)}
@@ -702,7 +705,7 @@
               </div>
             </div>
             <teleport to="body">
-              <div v-if="menu" class="xtab-notes-menu" role="menu" aria-label="Markdown 格式" :style="{ left: menu.x + 'px', top: menu.y + 'px' }" @contextmenu.prevent @mousedown.prevent>
+              <div v-if="menu" class="xtab-notes-menu" role="menu" aria-label="Markdown 格式" :style="{ '--menu-x': menu.x + 'px', '--menu-y': menu.y + 'px' }" @contextmenu.prevent @mousedown.prevent>
                 <button v-for="item in formats" :key="item[0]" type="button" role="menuitem" @click="format(item[0])"><span>{{ item[1] }}</span><kbd>{{ item[2] }}</kbd></button>
               </div>
             </teleport>
