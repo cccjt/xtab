@@ -12,14 +12,15 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
  */
 export const AI_BRIDGE_PROTOCOL = 'xtab-ai/1'
 export const AI_BRIDGE_NAME = 'xTab AI Bridge'
-export const AI_BRIDGE_VERSION = '1.4.0'
-// 客户端身份仅展示近期活动会话；空闲后自动清理，无需客户端定时保活。
-const CLIENT_TTL_MS = 90000
+export const AI_BRIDGE_VERSION = '1.5.0'
+// AI 会话在线状态由心跳维持：连接期间每 3 秒调用一次 /client/heartbeat。
+// 心跳停止 10 秒后自动清理，xTab 立即切回等待上报，不会长期保留已断开的客户端。
+const CLIENT_TTL_MS = 10000
 // 给用户留出阅读配对信息的时间；需求方不要求 AI 为配对确认建立心跳任务。
 const PAIRING_TTL_MS = 10 * 60 * 1000
 // 同一时间只允许一个 AI 客户端：在线会话与待确认的申请都占用连接名额。
-// 正常管理请求携带客户端身份时自动登记并更新最近活动时间。
-// 每次管理请求必须上报 X-XTab-Client-Id / Name / Model，目标可由 query、命令体或身份头指定。
+// 连接期间由 /client/heartbeat 续期；其他管理请求也会携带身份并刷新最近活动时间。
+// 每次管理请求或心跳必须上报 X-XTab-Client-Id / Name / Model，目标由 query、请求体或身份头指定。
 // 名称与模型支持 encodeURIComponent 编码，便于传中文等非 ASCII 字符。
 const CLIENT_HEADERS = {
   browserId: 'x-xtab-browser-id',
@@ -844,6 +845,33 @@ export async function createAiBridgeServer(options = {}) {
         json(res, 200, { disconnected: true })
         return
       }
+      // AI 会话心跳：连接期间定时续期在线身份；停止心跳超过 TTL 后自动断开。
+      if (req.method === 'POST' && url.pathname === '/xtab-ai/client/heartbeat') {
+        if (!admin(req)) {
+          json(res, 401, { error: '管理令牌无效' })
+          return
+        }
+        const data = await body(req)
+        const browserId = clientField(
+          headerText(req, CLIENT_HEADERS.browserId) || String(data.browserId || ''),
+          'browserId',
+          128,
+        )
+        const entry = browsers.get(browserId)
+        if (!entry) {
+          json(res, 409, { error: '目标浏览器未连接', browserId })
+          return
+        }
+        touchClientFromHeaders(req, browserId)
+        const client = entry.clients.get(clientFromHeaders(req).id)
+        json(res, 200, {
+          ok: true,
+          browserId,
+          client: client ? { ...client } : null,
+          expiresAt: client ? client.lastSeen + CLIENT_TTL_MS : 0,
+        })
+        return
+      }
       if (req.method === 'GET' && url.pathname === '/xtab-ai/browsers') {
         if (!admin(req)) {
           json(res, 401, { error: '管理令牌无效' })
@@ -1079,6 +1107,7 @@ export async function createAiBridgeServer(options = {}) {
     logger.log('管理令牌：' + adminToken)
     logger.log('在 xTab 设置中开启「AI 连接」，然后调用 /pairing/request 申请连接并在桌面弹窗中确认；按 Ctrl+C 结束。')
   }
+  // 清理周期要短于心跳 TTL，停止心跳后能在约 10~15 秒内把「已断开」同步到 xTab。
   sweeper = setInterval(() => {
     const now = Date.now()
     // 连接申请过期后自动释放，不写入持久化配对文件。
@@ -1096,7 +1125,7 @@ export async function createAiBridgeServer(options = {}) {
         broadcastBrowsers()
       }
     }
-  }, 15000)
+  }, 5000)
   sweeper.unref?.()
 
   function close() {

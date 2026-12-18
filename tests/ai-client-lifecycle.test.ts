@@ -62,6 +62,17 @@ async function connected(execute: (method: string, params: any) => Promise<any>)
   return { client, socket: Socket.instance, reset, fetchImpl }
 }
 
+it('已认证通道存活时单次探测失败不切换为等待状态，通道断开才回到等待', async () => {
+  const { client, socket, fetchImpl } = await connected(async () => ({}))
+  expect(client.getState().status).toBe('awaiting-client')
+  // 心跳通道仍认证成功时，探测偶发失败不能把状态切成等待，避免界面在等待与已连接之间闪烁。
+  fetchImpl.mockRejectedValue(Error('本机桥接探测失败'))
+  await vi.advanceTimersByTimeAsync(60000)
+  expect(client.getState().status).toBe('awaiting-client')
+  socket.onclose?.()
+  expect(client.getState().status).toBe('waiting')
+})
+
 it('关闭连接时取消等待清理的命令，释放浏览器工具并保持 disabled 状态', async () => {
   let finish!: () => void
   const execute = vi.fn(

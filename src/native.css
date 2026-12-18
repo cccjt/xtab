@@ -83,11 +83,11 @@
   font-size: 12px;
   z-index: 100;
 }
-/* AI 连接状态条放在编辑器迷你窗上方，避免和右下角调试窗重叠。 */
+/* AI 连接状态条贴近右下角，避免和桌面通知、编辑器迷你窗挤在一起。 */
 .ai-bridge-indicator {
   position: fixed;
   right: 18px;
-  bottom: 96px;
+  bottom: 26px;
   z-index: 9000;
   font-size: 12px;
 }
@@ -467,6 +467,52 @@
   color: #999;
   margin-top: 4px;
   font-size: 12px;
+}
+/* 本机组件自动备份：说明与三个操作并排，避免再占用一整行按钮高度。 */
+.native-backup-local {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid #eee;
+}
+.native-backup-local h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.native-backup-local p {
+  margin: 0 0 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #888;
+}
+.native-backup-local p.is-warn {
+  color: #b74646;
+}
+.native-backup-local p.is-ok {
+  color: #1a7f4b;
+}
+.native-backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.native-backup-actions button {
+  flex: 1 1 140px;
+  border: 1px solid #e5eaf2;
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 12px;
+  background: #fff;
+  cursor: pointer;
+}
+.native-backup-actions button:hover:not(:disabled) {
+  background: #f5f8fc;
+  border-color: #b8d9ff;
+}
+.native-backup-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 .native-host .drawer {
   position: relative;

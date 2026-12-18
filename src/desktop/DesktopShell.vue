@@ -108,6 +108,7 @@ const emit = defineEmits<{
   backup: []
   history: []
   editing: [value: boolean]
+  localChange: []
 }>()
 // 图标和壁纸共用账号分区，跨账号私有媒体不能复用本地对象地址。
 provide(
@@ -2403,6 +2404,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
     :canvas-top="canvasTop"
     :service="service"
     @change="acceptSnapshot"
+    @local-change="emit('localChange')"
     @close="closeComponents"
   />
 </template>

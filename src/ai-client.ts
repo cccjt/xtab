@@ -757,8 +757,12 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
         if (gen !== generation) return
         const message = String((error as Error)?.message || error)
         discoveryFailures = Math.min(discoveryFailures + 1, 6)
-        // 本机服务未启动是最常见状态，不把它当作错误弹窗；只有协议不匹配才标红。
-        setStatus(/不是当前版本|不支持|HTTP 4|HTTP 5/.test(message) ? 'error' : 'waiting', { error: message })
+        // 已认证通道仍存活时，单次探测失败不改变连接状态，避免在等待与已连接之间闪烁；
+        // 通道真正断开时 socket/http 回调会切回等待。
+        if (!socketAuthenticated && !httpTask) {
+          // 本机服务未启动是最常见状态，不把它当作错误弹窗；只有协议不匹配才标红。
+          setStatus(/不是当前版本|不支持|HTTP 4|HTTP 5/.test(message) ? 'error' : 'waiting', { error: message })
+        }
       }
       // 隐藏页不抢网络；恢复可见时 visibilitychange 会立即唤醒本轮等待。
       await sleep(pageHidden() ? Math.max(probeDelay(), 60000) : probeDelay())

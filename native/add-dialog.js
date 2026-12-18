@@ -96,8 +96,8 @@ export default {setup(){
  const mode=ref('store'),full=ref(false),query=ref(''),category=ref('全部'),sourceFilter=ref('all'),sort=ref('hot'),sortMenuOpen=ref(false),sortButton=ref();
  const community=ref([]),mine=ref([]),loading=ref(false),error=ref(''),current=ref(null),detailFrom=ref('store');
  const chosenSize=ref({}),notice=ref(null),busy=ref(false),dialog=ref();
- // 网页插件与桌面组件双形态：启停与站点停用状态单独保存，安装动作共用。
- const pagePlugins=ref([]),pageCapability=ref({available:true,reason:''});
+ // 网页插件记录仅用于保存后同步源码；组件库只在网格中展示组件，不再单独列出网页运行状态。
+ const pagePlugins=ref([]);
  let noticeTimer,previousFocus,bodyOverflow='';
  const rows=new Map(BUILTINS.map(item=>[item.id,createBuiltin(item.id)]));
 
@@ -252,11 +252,16 @@ export default {setup(){
  });
  const filtered=computed(()=>{
   const keyword=query.value.trim().toLowerCase();
-  const list=storeItems.value.filter(item=>{
-   if(sourceFilter.value==='community'&&item.builtin)return false;
+  const match=item=>{
    if(category.value!=='全部'&&item.category!==category.value)return false;
    if(keyword&&!`${item.name}${item.description}${item.author}`.toLowerCase().includes(keyword))return false;
    return true;
+  };
+  // 已安装筛选只展示桌面已有实例的组件，不参与商城排序。
+  if(sourceFilter.value==='installed')return installedStoreItems.value.filter(match);
+  const list=storeItems.value.filter(item=>{
+   if(sourceFilter.value==='community'&&item.builtin)return false;
+   return match(item);
   });
   // 客户端排序只影响展示顺序，服务端仍按同一口径返回。
   return [...list].sort((a,b)=>{
@@ -301,7 +306,10 @@ export default {setup(){
   ...mine.value.map(item=>({...item,builtin:'',owned:true})),
   ...installedItems.value.filter(entry=>entry.custom).map(entry=>({id:entry.key,name:entry.name,description:entry.description,category:scriptHeaderFields(entry.source)?.category||'工具',author:'我',version:entry.version,size:entry.size,installs:0,rating:0,published:false,status:0,updatedAt:'',source:entry.source,builtin:'',owned:true,openSource:entry.desktop?.config?.pluginOpenSource!==false,hasPackage:!!entry.desktop?.config?.pluginPackage,packageSize:0,desktop:entry.desktop})),
  ]);
- const libraryCount=computed(()=>new Set([...installedKeys.value,...ownedItems.value.map(item=>item.id)]).size);
+ // 「已安装」筛选：桌面已有实例的组件，排除官方内置；与「我的插件」共用已安装卡片样式。
+ const installedStoreItems=computed(()=>installedItems.value.filter(entry=>!entry.builtin).map(entry=>{const item=libraryItem(entry);return {...item,category:item.category||scriptHeaderFields(entry.source)?.category||'工具'};}));
+ const installedCount=computed(()=>installedStoreItems.value.length);
+ const libraryCount=computed(()=>new Set(ownedItems.value.map(item=>item.id)).size);
 
  // 详情页使用当前插件；自己的未发布草稿可以在两个列表中打开。
  const detailCode=computed(()=>{
@@ -311,7 +319,7 @@ export default {setup(){
   if(item.openSource===false)return '';
   return item.source||'';
  });
- const title=computed(()=>mode.value==='library'?['我的插件','管理我创建的插件、已安装组件与本地数据']:mode.value==='detail'?['插件详情',`${current.value?.name||''} · ${current.value?.category||''}`]:mode.value==='create'?['创建插件','从一段脚本开始，或打包 zip 插件包']:mode.value==='upload'?['上传插件包','支持 zip 包与单文件脚本']:['插件商城','发现好用的新标签页插件']);
+ const title=computed(()=>mode.value==='library'?['我的插件','管理我创建的插件与本地数据']:mode.value==='detail'?['插件详情',`${current.value?.name||''} · ${current.value?.category||''}`]:mode.value==='create'?['创建插件','从一段脚本开始，或打包 zip 插件包']:mode.value==='upload'?['上传插件包','支持 zip 包与单文件脚本']:['插件商城','发现好用的新标签页插件']);
 
  /** 为内置组件生成只读说明，详情仍然满足「预览下方有代码」。 */
  function builtinCode(item){return ['// ==UserScript==','// @name '+(item.name||''),'// @description '+(item.description||''),'// @version 1.0.0','// @author xTab 官方','// ==/UserScript==','','// '+(item.name||'该组件')+' 由 xTab 原生实现，安装后可直接在桌面使用。','// 原生组件不依赖脚本沙箱，因此没有可编辑的脚本源码。'].join('\n');}
@@ -333,7 +341,7 @@ export default {setup(){
   catch{/* 未登录或离线时保留本机草稿 */ }
  }
 
- /** 网页插件走同一宿主通道；列表只在「我的插件」里展示。 */
+ /** 网页插件走同一宿主通道；组件库只在网格中展示组件，网页记录仅用于保存后同步源码。 */
  async function pageService(params={}){
   if(typeof window.__XTAB_SERVICE!=='function')throw Error('插件服务暂不可用，请刷新后重试');
   return window.__XTAB_SERVICE('pagePlugin',params);
@@ -342,7 +350,6 @@ export default {setup(){
   try{
    const result=await pageService({action:'list'});
    pagePlugins.value=Array.isArray(result?.plugins)?result.plugins:[];
-   pageCapability.value=result?.capability||{available:true,reason:''};
   }catch{/* 网页版或后台不可用时不影响商城其它功能 */}
  }
 
@@ -766,59 +773,21 @@ export default {setup(){
  }
 
  function storePage(){
+  const installed=sourceFilter.value==='installed';
+  // 已安装筛选不依赖商城请求，直接按桌面实例展示。
+  if(installed&&!filtered.value.length)return h('div',{class:'xtab-store-empty'},[h('span',{class:'xtab-store-empty-icon'},[icon('box',26)]),h('h3',null,'还没有已安装的插件'),h('p',null,'去商城挑一个，添加到桌面后会出现在这里。'),h('button',{class:'xtab-store-primary',type:'button',onClick:()=>{sourceFilter.value='all';category.value='全部';}},[icon('compass',15),'查看全部组件'])]);
   if(loading.value)return h('div',{class:'xtab-store-state'},[h('span',{class:'xtab-spinner','aria-hidden':'true'}),h('p',null,'正在加载插件市场…')]);
   if(!filtered.value.length)return h('div',{class:'xtab-store-empty'},[h('span',{class:'xtab-store-empty-icon'},[icon('search',26)]),h('h3',null,'没有找到相关组件'),h('p',null,'换个关键词试试，或者创建一个属于你的组件。'),h('button',{class:'xtab-store-primary',type:'button',onClick:()=>openCreate()},[icon('plus',15),'创建组件'])]);
-  return h('div',{class:'xtab-plugin-grid'},filtered.value.map(item=>card(item)));
- }
-
- /** 网页插件列表：启停、站点停用概览与单独移除。 */
- async function togglePagePlugin(item,enabled){
-  try{const result=await pageService({action:'toggle',id:item.id,enabled});pagePlugins.value=result?.plugins||pagePlugins.value;pageCapability.value=result?.capability||pageCapability.value;toast(enabled?'已启用「'+item.name+'」':'已停用「'+item.name+'」');}
-  catch(reason){error.value=reason?.message||'网页插件操作失败';}
- }
- async function removePagePlugin(item){
-  if(busy.value)return;busy.value=true;
-  try{const result=await pageService({action:'uninstall',id:item.id});pagePlugins.value=result?.plugins||[];pageCapability.value=result?.capability||pageCapability.value;toast('已移除网页插件「'+item.name+'」');}
-  catch(reason){error.value=reason?.message||'移除网页插件失败';}
-  finally{busy.value=false;}
- }
- async function clearPageSites(item){
-  try{const result=await pageService({action:'clearSites',id:item.id});pagePlugins.value=result?.plugins||pagePlugins.value;toast('已恢复「'+item.name+'」的站点停用');}
-  catch(reason){error.value=reason?.message||'恢复站点失败';}
- }
- function pagePluginRow(item){
-  return h('div',{class:'xtab-page-plugin-row',key:item.id},[
-   h('div',{class:'xtab-page-plugin-info'},[
-    h('strong',null,[item.name,h('em',null,'v'+(item.version||'1.0.0'))]),
-    h('small',null,(item.matches||[]).join('、')),
-    item.siteDisabled&&item.siteDisabled.length?h('small',null,'已停用站点：'+item.siteDisabled.join('、')):null,
-   ]),
-   h('label',{class:'xtab-page-plugin-switch'},[h('input',{type:'checkbox',checked:item.enabled!==false,onChange:event=>void togglePagePlugin(item,event.target.checked)}),h('span',null,item.enabled!==false?'已启用':'已停用')]),
-   item.siteDisabled&&item.siteDisabled.length?h('button',{class:'xtab-store-ghost',type:'button',onClick:()=>void clearPageSites(item)},'恢复全部站点'):null,
-   h('button',{class:'xtab-store-ghost',type:'button',onClick:()=>void removePagePlugin(item)},'移除网页插件'),
-  ]);
- }
- /** 只有装过网页插件时才显示分区，普通组件用户不受影响。 */
- function pagePluginSection(){
-  if(!pagePlugins.value.length)return null;
-  return h('section',{class:'xtab-page-plugins'},[
-   h('div',{class:'xtab-view-head'},[h('div',null,[h('h2',null,['网页插件 ',h('span',{class:'count'},pagePlugins.value.length)]),h('p',null,'这些插件会在匹配的网页上运行；页面右侧的浮动球可查看与临时停用。')])]),
-   pageCapability.value.available?null:h('p',{class:'xtab-web-note'},pageCapability.value.reason),
-   h('div',{class:'xtab-page-plugin-list'},pagePlugins.value.map(pagePluginRow)),
-  ]);
+  return h('div',{class:'xtab-plugin-grid'},filtered.value.map(item=>card(item,installed)));
  }
 
  function libraryPage(){
-  const own=ownedItems.value,ids=new Set(own.map(item=>item.id)),list=installedItems.value.filter(entry=>!ids.has(entry.key));
+  const own=ownedItems.value;
   return h('div',{class:'xtab-library-page'},[
    own.length?h('section',{class:'xtab-owned-section'},[
     h('div',{class:'xtab-view-head'},[h('div',null,[h('h2',null,['我创建的 ',h('span',{class:'count'},own.length)]),h('p',null,'保存的插件与自定义组件都在这里；提交审核后，通过审核才会公开上架。')])]),
     h('div',{class:'xtab-plugin-grid'},own.map(item=>card(item,true))),
-   ]):null,
-   h('div',{class:'xtab-view-head'},[h('div',null,[h('h2',null,[own.length?'其他已安装 ':'已安装 ',h('span',{class:'count'},list.length)]),h('p',null,'插件数据保存在本机；换设备后重新安装即可。')])]),
-   list.length?h('div',{class:'xtab-plugin-grid'},list.map(entry=>card(libraryItem(entry),true))):h('div',{class:'xtab-store-empty'},[h('span',{class:'xtab-store-empty-icon'},[icon('box',26)]),h('h3',null,own.length?'没有其他已安装的插件':'还没有已添加的插件'),h('p',null,'去商城挑一个，或者上传你自己的插件包。'),h('button',{class:'xtab-store-primary',type:'button',onClick:openStore},[icon('compass',15),'返回商城'])]),
-   pagePluginSection(),
-   h('p',{class:'xtab-library-note'},[icon('shield',14),'从桌面移除会移除该组件的全部实例；本地数据保留，重新添加后可继续使用。']),
+   ]):h('div',{class:'xtab-store-empty'},[h('span',{class:'xtab-store-empty-icon'},[icon('box',26)]),h('h3',null,'还没有创建组件'),h('p',null,'从一段脚本开始，或者上传自己的组件包。'),h('button',{class:'xtab-store-primary',type:'button',onClick:()=>openCreate()},[icon('plus',15),'创建组件'])]),
   ]);
  }
 
@@ -1023,6 +992,7 @@ function sizeInputs(state,label='卡片尺寸'){
   return h('div',{class:'xtab-store-filters'},[
    h('div',{class:'xtab-fchips',role:'tablist','aria-label':'组件筛选'},[
     chip('全部组件',sourceFilter.value==='all'&&category.value==='全部',storeItems.value.length,()=>{sourceFilter.value='all';category.value='全部';}),
+    chip('已安装',sourceFilter.value==='installed',installedCount.value,()=>{sourceFilter.value='installed';category.value='全部';}),
     chip('社区精选',sourceFilter.value==='community'&&category.value==='全部',communityCount.value,()=>{sourceFilter.value='community';category.value='全部';}),
     ...CATEGORIES.map(value=>chip(value,sourceFilter.value==='all'&&category.value===value,undefined,()=>{sourceFilter.value='all';category.value=value;})),
    ]),
@@ -1034,7 +1004,7 @@ function sizeInputs(state,label='卡片尺寸'){
  }
 
  function footer(){
-  const note=mode.value==='library'?'已添加的插件会自动更新':mode.value==='create'||mode.value==='upload'?'保存后仅自己可见；提交审核通过后公开上架':'插件代码在独立沙箱中运行，安装前会校验来源';
+  const note=mode.value==='library'?'从桌面移除会移除该组件的全部实例；本地数据保留，重新添加后可继续使用。':mode.value==='create'||mode.value==='upload'?'保存后仅自己可见；提交审核通过后公开上架':'插件代码在独立沙箱中运行，安装前会校验来源';
   let actions=[];
   if(mode.value==='library')actions=[h('button',{class:'xtab-store-ghost',type:'button',onClick:openStore},[icon('compass',14),'返回商城']),h('button',{class:'xtab-store-primary',type:'button',onClick:()=>openCreate()},[icon('plus',14),'创建插件'])];
   else if(mode.value==='detail'){

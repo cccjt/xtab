@@ -11,6 +11,13 @@ export interface ScriptMetadata {
   category?: string
   size?: string
 }
+export interface ScriptHeaderFields {
+  name?: string
+  description?: string
+  category?: string
+  size?: string
+}
+export declare function scriptHeaderFields(value: string): ScriptHeaderFields | null
 export declare function scriptMetadata(value: string): ScriptMetadata
 export declare function scriptPageCapable(value: string): boolean
 export declare function scriptSource(value: string): string

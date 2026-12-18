@@ -4031,12 +4031,6 @@
   color: #d14d4d;
   font-size: 12px;
 }
-/* 重置连接等操作的中性结果提示，与错误提示区分。 */
-.own-desktop .xtab-settings-modal .xtab-ai-notice {
-  margin: 10px 0 12px;
-  color: var(--d-sub);
-  font-size: 12px;
-}
 @media (max-width: 600px) {
   .own-desktop .xtab-settings-modal .xtab-account-row {
     align-items: flex-start;

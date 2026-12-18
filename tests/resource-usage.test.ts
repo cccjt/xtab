@@ -51,6 +51,8 @@ it('宿主空闲不轮询，返回前台刷新本地状态并释放监听', asyn
     showAuthNotice: vi.fn(),
     showCloudUpdate: vi.fn(),
     cloudNoticeTimer: undefined,
+    backupTimer: undefined,
+    dailyLocalBackup: async () => {},
     clearTimeout,
     revision: 0,
     disposeScriptNetwork() {},

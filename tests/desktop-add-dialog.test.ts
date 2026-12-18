@@ -137,6 +137,7 @@ async function mount(
   owned: Record<string, any>[] = [],
   store?: { list: Record<string, any>[] },
   detailEntry?: Record<string, any>,
+  pagePlugins: Record<string, any>[] = [],
 ) {
   vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {}, innerWidth: 1200 })
   vi.stubGlobal('document', {
@@ -189,7 +190,7 @@ async function mount(
   const service = vi.fn(async (_name: string, params: Record<string, unknown>) =>
     params.action === 'save'
       ? { plugin: { id: 'local-draft', version: '1', local: true, source: params.source } }
-      : { list: params.action === 'mine' ? owned : store?.list || [], plugins: [] },
+      : { list: params.action === 'mine' ? owned : store?.list || [], plugins: pagePlugins },
   )
   const root = node(),
     app = renderer.createApp(DesktopAddDialog, {
@@ -402,24 +403,17 @@ it('云端官方开源组件列表仅显示开源标记并允许下载', async (
   view.unmount()
 })
 
-it('我的组件中时钟与搜索框按普通闭源组件展示，源码保持隐藏', async () => {
-  for (const title of ['时钟', '搜索框']) {
-    const initial = desktop()
-    initial.navConfig[0].children = [createOfficialWidgetEntry('native-clock'), createOfficialWidgetEntry('native-search')]
-    const view = await mount(initial)
-    await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-store-state')).toBe(false))
-    const card = storeCard(view, title)
-    expect(flattenNodes(card).some((el) => el.props.class === 'xtab-official-open')).toBe(false)
-    card.props.onClick()
-    await nextTick()
-    expect(view.nodes().some((el) => el.text === '闭源')).toBe(true)
-    expect(view.nodes().some((el) => el.text === '闭源组件')).toBe(true)
-    expect(view.nodes().some((el) => el.text === '作者未开放源码')).toBe(true)
-    expect(view.nodes().some((el) => el.props.class === 'xtab-code-text')).toBe(false)
-    expect(view.nodes().some((el) => el.tag === 'button' && ['下载 zip', '编辑'].includes(nodeText(el)))).toBe(false)
-    expect(view.errors).toEqual([])
-    view.unmount()
-  }
+it('我的组件只展示我创建的组件，官方内置时钟与搜索不再混入', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = [createOfficialWidgetEntry('native-clock'), createOfficialWidgetEntry('native-search')]
+  const view = await mount(initial)
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-store-state')).toBe(false))
+  // 未创建组件时展示空状态；官方内置只留在商城，不进入「我的组件」。
+  expect(view.nodes().some((el) => el.text === '还没有创建组件')).toBe(true)
+  expect(view.nodes().some((el) => el.props.class === 'xtab-lib-card')).toBe(false)
+  expect(view.nodes().some((el) => el.text === '时钟' || el.text === '搜索框')).toBe(false)
+  expect(view.errors).toEqual([])
+  view.unmount()
 })
 
 it('默认时钟与搜索按固定 scriptUid 识别为已安装，商城不重复生成卡片', async () => {
@@ -434,6 +428,67 @@ it('默认时钟与搜索按固定 scriptUid 识别为已安装，商城不重�
   expect(cardButtonLabels(storeCard(view, '搜索框'))).toEqual(['添加到桌面'])
   expect(view.nodes().some((el) => el.text === '从桌面移除')).toBe(false)
   expect(view.errors).toEqual([])
+})
+
+it('独立安装的本机网页组件作为本机组件出现在我的组件', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const view = await mount(initial, undefined, [], undefined, undefined, [
+    {
+      id: 'page-only',
+      name: 'B站优化版 · 画中画',
+      version: '1.0.41',
+      matches: ['https://www.bilibili.com/*'],
+      enabled: true,
+      siteDisabled: [],
+      source,
+    },
+  ])
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-owned-section')).toBe(true))
+  const card = storeCard(view, 'B站优化版 · 画中画')
+  expect(nodeText(card)).toContain('本机组件')
+  expect(nodeText(card)).toContain('v1.0.41')
+  card.props.onClick()
+  await nextTick()
+  // 源码随组件记录返回，详情可直接查看与编辑。
+  expect(view.nodes().some((el) => el.props.class === 'xtab-code-text')).toBe(true)
+  expect(view.errors).toEqual([])
+  view.unmount()
+})
+
+it('已安装筛选展示桌面非内置实例，我的组件只列我创建的组件', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = [
+    {
+      id: 'installed-script',
+      type: 'component',
+      component: 'xtabScript',
+      name: '桌面脚本',
+      size: '1x2',
+      config: { pluginId: 'p-installed', sourceScript: source },
+    },
+    createOfficialWidgetEntry('native-clock'),
+  ]
+  const view = await mount(initial, undefined, [], { list: [] })
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-store-state')).toBe(false))
+  const installedChip = view
+    .nodes()
+    .find(
+      (el) =>
+        el.tag === 'button' &&
+        String(el.props.class || '').includes('xtab-fchip') &&
+        nodeText(el).startsWith('已安装'),
+    )!
+  expect(installedChip).toBeTruthy()
+  installedChip.props.onClick()
+  await nextTick()
+  // 官方内置不计入已安装筛选，只展示桌面上的非内置实例。
+  expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(1)
+  const card = storeCard(view, '桌面脚本')
+  expect(nodeText(card)).toContain('1 个实例')
+  expect(cardButtonLabels(card)).toEqual([])
+  expect(view.errors).toEqual([])
+  view.unmount()
 })
 
 it('时钟「添加到桌面」每点一次新增一个实例，按钮始终保持添加态', async () => {

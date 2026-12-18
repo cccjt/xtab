@@ -228,8 +228,8 @@ export async function pagePluginState(url: string, tabId?: number): Promise<unkn
   }
 }
 
-/** 管理页与内容脚本共用的只读列表，不含源码。 */
-async function listState(): Promise<unknown> {
+/** 管理页与内容脚本共用的只读列表；只有扩展页面才能附带源码用于本机组件展示。 */
+async function listState(includeSource = false): Promise<unknown> {
   return {
     preparation: await readStore<PreparationStatus>(PREPARATION_KEY),
     capability: await userScriptCapability(),
@@ -241,13 +241,14 @@ async function listState(): Promise<unknown> {
       matches: plugin.matches,
       enabled: plugin.enabled,
       siteDisabled: plugin.siteDisabled,
+      ...(includeSource ? { source: plugin.source } : {}),
     })),
   }
 }
 
 /** 注册结果与列表一起返回；注册失败时把原因纳入能力提示。 */
 async function syncedState(result: { available: boolean; reason: string; registered: number }): Promise<unknown> {
-  const list = (await listState()) as Record<string, any>
+  const list = (await listState(true)) as Record<string, any>
   return {
     ...list,
     ...result,
@@ -424,7 +425,7 @@ export async function pagePluginService(message: PagePluginMessage, sender: Send
     return pagePluginState(url, sender.tab?.id)
   }
 
-  if (action === 'list' || action === 'status') return listState()
+  if (action === 'list' || action === 'status') return listState(extensionSender(sender))
 
   // 用户完成浏览器授权后恢复已安装脚本，内容脚本无权触发全局注册。
   if (action === 'retryRegistration' || action === 'restoreDesktop') {
@@ -475,7 +476,7 @@ export async function pagePluginService(message: PagePluginMessage, sender: Send
     if (!extensionSender(sender)) throw Error('只能在扩展页面恢复站点')
     await clearSiteDisabled(String(params.id || ''))
     await broadcast({ type: 'pagePlugin:refresh' })
-    return listState()
+    return listState(true)
   }
 
   if (action === 'settings') {

@@ -23,6 +23,13 @@ import { aiPromptTarget, copyAiPromptText } from '../../native/ai-prompt.js'
 import { attachCodeScrollbars } from '../../native/code-scrollbars.js'
 import { javascriptTokens } from '../../native/script-highlight.js'
 import { readPluginPackage, sha256Hex } from '../../native/plugin-package.js'
+import {
+  chooseLocalBackupDirectory,
+  localBackupDirectoryStatus,
+  localBackupSupported,
+  requestLocalBackupPermission,
+  writeLocalComponentBackup,
+} from '../local-component-backup'
 import { savePluginPackage, deletePluginPackage, readPluginPackageRecord } from '../../native/plugin-package-store.js'
 import ScriptWidget from '../../native/script-widget.js'
 import './script-widget.css'
@@ -217,7 +224,7 @@ export default {
     editingEntry: Object,
     detailEntry: Object,
   },
-  emits: ['change', 'close'],
+  emits: ['change', 'close', 'local-change'],
   setup(props, { emit, slots }) {
     // 宿主快照为唯一持久化出口；异步动作完成时克隆最新桌面。
     const snapshot = ref(props.desktop)
@@ -377,9 +384,8 @@ export default {
       // 商城卡片右键菜单与删除确认的上下文；只作用于卡片列表，不影响编辑器。
       storeMenu = ref(null),
       deleteTarget = ref(null)
-    // 网页组件与桌面组件双形态：启停与站点停用状态单独保存，安装动作共用。
-    const pagePlugins = ref([]),
-      pageCapability = ref({ available: true, reason: '' })
+    // 网页组件记录只用于把独立安装的本机组件并入「我的组件」，不再提供独立管理列表。
+    const pagePlugins = ref([])
     let noticeTimer,
       previousFocus,
       bodyOverflow = ''
@@ -660,6 +666,8 @@ export default {
         if (keyword && !`${item.name}${item.description}${item.author}`.toLowerCase().includes(keyword)) return false
         return true
       }
+      // 已安装筛选只展示桌面已有实例的组件，不参与商城排序。
+      if (sourceFilter.value === 'installed') return installedStoreItems.value.filter(match)
       const list = storeItems.value.filter((item) => {
         if (sourceFilter.value === 'community' && item.builtin) return false
         return match(item)
@@ -787,10 +795,53 @@ export default {
         packageSize: 0,
       })),
     )
+    // 独立安装的本机网页组件没有桌面实例与草稿文件，按本机组件并入「我创建的」。
+    const pageOnlyItems = computed(() => {
+      const represented = new Set()
+      for (const draft of drafts.value) {
+        if (draft.id) represented.add(draft.id)
+        if (draft.pluginId) represented.add(draft.pluginId)
+      }
+      for (const plugin of mine.value) if (plugin.id) represented.add(plugin.id)
+      for (const entry of installedItems.value) {
+        if (entry.key) represented.add(entry.key)
+        const config = entry.desktop?.config
+        if (config?.scriptUid) represented.add(config.scriptUid)
+        if (config?.pluginId) represented.add(config.pluginId)
+      }
+      return pagePlugins.value
+        .filter((plugin) => plugin?.id && !represented.has(plugin.id))
+        .map((plugin) => {
+          const fields = plugin.source ? scriptHeaderFields(plugin.source) : null
+          return {
+            id: plugin.id,
+            name: plugin.name || '未命名组件',
+            description: fields?.description || '本机网页组件',
+            category: fields?.category || '工具',
+            author: '我',
+            version: plugin.version || '1.0.0',
+            size: '1x2',
+            installs: 0,
+            rating: 0,
+            published: false,
+            status: 0,
+            updatedAt: '',
+            source: plugin.source || '',
+            builtin: '',
+            owned: true,
+            draft: true,
+            pageOnly: true,
+            openSource: true,
+            hasPackage: false,
+            packageSize: 0,
+          }
+        })
+    })
     // 我创建的包含本机草稿、已保存草稿和未关联市场的桌面脚本，不因卸载桌面实例而隐藏作者草稿。
     const ownedItems = computed(() => {
       const draftPluginIds = new Set(drafts.value.filter((draft) => draft.pluginId).map((draft) => draft.pluginId))
       return [
+        ...pageOnlyItems.value,
         ...draftItems.value.filter((item) => !mine.value.some((plugin) => plugin.id === item.pluginId && publication(plugin).status === 2)),
         ...mine.value
           .filter((item) => publication(item).status === 2 || !draftPluginIds.has(item.id))
@@ -821,7 +872,17 @@ export default {
           })),
       ]
     })
-    const libraryCount = computed(() => new Set([...installedKeys.value, ...ownedItems.value.map((item) => item.id)]).size)
+    // 「已安装」筛选：桌面已有实例的组件，排除官方内置；与「我的组件」共用已安装卡片样式。
+    const installedStoreItems = computed(() =>
+      installedItems.value
+        .filter((entry) => !entry.builtin)
+        .map((entry) => {
+          const item = libraryItem(entry)
+          return { ...item, category: item.category || scriptHeaderFields(entry.source)?.category || '工具' }
+        }),
+    )
+    const installedCount = computed(() => installedStoreItems.value.length)
+    const libraryCount = computed(() => new Set(ownedItems.value.map((item) => item.id)).size)
 
     // 详情页使用当前组件；自己的未发布草稿可以在两个列表中打开。
     const detailCode = computed(() => {
@@ -835,7 +896,7 @@ export default {
     })
     const title = computed(() =>
       mode.value === 'library'
-        ? ['我的组件', '管理我创建的组件、已安装组件与本地数据']
+        ? ['我的组件', '管理我创建的组件与本地数据']
         : mode.value === 'detail'
           ? ['组件详情', `${current.value?.name || ''} · ${current.value?.category || ''}`]
           : mode.value === 'create'
@@ -883,7 +944,7 @@ export default {
       } catch {}
     }
 
-    /** 网页组件走同一宿主通道；列表只在「我的组件」里展示。 */
+    /** 网页能力恢复与独立本机组件读取走同一宿主通道；组件库只在网格中展示组件。 */
     async function pageService(params = {}) {
       return hostService('pagePlugin', params)
     }
@@ -891,8 +952,7 @@ export default {
       try {
         const result = await pageService({ action: 'list' })
         if (disposed) return
-        pagePlugins.value = result?.plugins || []
-        pageCapability.value = result?.capability || pageCapability.value
+        pagePlugins.value = Array.isArray(result?.plugins) ? result.plugins : []
       } catch {}
     }
 
@@ -1262,12 +1322,22 @@ export default {
       busy.value = true
       error.value = ''
       try {
+        // 独立网页组件没有草稿文件，删除时直接撤回本机网页记录。
+        if (item.pageOnly) {
+          await pageService({ action: 'uninstall', id: item.id })
+          await loadPagePlugins()
+          emit('local-change')
+          if (mode.value === 'detail' && current.value?.id === item.id) openLibrary()
+          toast('已删除本机组件「' + item.name + '」')
+          return
+        }
         // 本机草稿只存在于当前浏览器，删除时连同资源一起清理，不请求服务端。
         if (item.draft) {
           await deleteScriptDraft(item.id)
           await deleteScriptResources(item.id).catch(() => undefined)
           await deletePluginPackage(item.id).catch(() => undefined)
           await loadDrafts()
+          emit('local-change')
           if (mode.value === 'detail' && current.value?.id === item.id) openLibrary()
           toast('已删除本机草稿「' + item.name + '」')
           return
@@ -1301,7 +1371,66 @@ export default {
       void loadDrafts()
       void loadPagePlugins()
     }
+    // 所有进入编辑器的入口都先确认本机组件备份目录，避免新代码只存在浏览器存储里。
+    let backupGate
+    async function ensureLocalBackup() {
+      if (!localBackupSupported()) {
+        toast('当前浏览器不支持自动写入备份文件夹，建议在备份与恢复中手动导出', 'warning')
+        return true
+      }
+      if (backupGate) return backupGate
+      backupGate = (async () => {
+        let status = await localBackupDirectoryStatus()
+        if (status.configured && status.permission !== 'granted') {
+          const permission = await requestLocalBackupPermission().catch(() => 'denied')
+          if (permission === 'granted') status = { ...status, permission: 'granted' }
+        }
+        if (!status.configured) {
+          try {
+            await chooseLocalBackupDirectory()
+          } catch (reason) {
+            if (reason?.name === 'AbortError') return false
+            error.value = reason?.message || '选择本机组件备份文件夹失败'
+            return false
+          }
+        } else if (status.permission !== 'granted') {
+          error.value = '备份文件夹权限未授予，请先在备份与恢复中重新授权'
+          return false
+        }
+        // 进入编辑器前先落一份现有本机组件；首次备份失败不阻断编辑，但明确提示。
+        try {
+          await writeLocalComponentBackup(snapshot.value)
+        } catch (reason) {
+          toast(reason?.message || '本机组件备份失败', 'warning')
+        }
+        return true
+      })().finally(() => {
+        backupGate = undefined
+      })
+      return backupGate
+    }
+    /** 创建或编辑组件前统一走备份目录检查，取消选择时不进入编辑器。 */
+    function requestCreate(item) {
+      if (!localBackupSupported()) {
+        toast('当前浏览器不支持自动写入备份文件夹，建议在备份与恢复中手动导出', 'warning')
+        openCreate(item)
+        return
+      }
+      void ensureLocalBackup().then((ok) => {
+        if (ok) openCreate(item)
+      })
+    }
     function openUpload() {
+      if (!localBackupSupported()) {
+        toast('当前浏览器不支持自动写入备份文件夹，建议在备份与恢复中手动导出', 'warning')
+        enterUpload()
+        return
+      }
+      void ensureLocalBackup().then((ok) => {
+        if (ok) enterUpload()
+      })
+    }
+    function enterUpload() {
       detailRequest++
       mode.value = 'upload'
       error.value = ''
@@ -1521,7 +1650,7 @@ export default {
         if (needsOwner && !item.config.scriptShared)
           void loadMine().then(() => {
             if (!disposed && mode.value === 'detail' && detailRequest === request && mine.value.some((plugin) => plugin.id === marketId))
-              openCreate(item)
+              void requestCreate(item)
           })
         return
       }
@@ -2226,6 +2355,7 @@ export default {
       })
       if (linked && linked !== draftKey.value) await deleteScriptDraft(linked)
       await loadDrafts()
+      emit('local-change')
     }
 
     /** 导出条件：本人作品且开源；本机草稿与未提交组件都属于本人。 */
@@ -2459,7 +2589,7 @@ export default {
           } else if (data?.editCustom || data?.editScript) {
             const item = data.editCustom || data.editScript
             // 右键入口共用 editCustom；网址图标复用添加表单，脚本组件仍进入代码编辑器。
-            openCreate(item)
+            void requestCreate(item)
           } else {
             openStore()
             query.value = ''
@@ -2562,6 +2692,9 @@ export default {
     function tileContent(item, size) {
       const custom = slots.preview?.({ item, size })
       if (custom) return custom
+      // 网页入口组件没有可预览的卡片界面，显示名称而不是在卡片里运行页面脚本。
+      if (item?.pageOnly)
+        return h('div', { class: 'xtab-tile-placeholder' }, [h('b', null, item?.name || ''), h('small', null, '网页组件')])
       const code = item?.source || item?.previewSource || ''
       // 列表接口不带源码，云端组件仍进入沙箱，由运行包加载流程下载源码与资源。
       const cloud =
@@ -2679,7 +2812,11 @@ export default {
               h('span', { class: 'rec' }, '推荐 ' + sizeLabel(item.size)),
               item.rating ? h('span', null, [icon('star', 12), item.rating.toFixed(1)]) : h('span', null, '暂无评分'),
               item.installs ? h('span', null, formatInstalls(item.installs) + ' 安装') : null,
-              item.draft ? h('span', { class: 'draft' }, '本机草稿') : null,
+              item.pageOnly
+                ? h('span', { class: 'draft' }, '本机组件')
+                : item.draft
+                  ? h('span', { class: 'draft' }, '本机草稿')
+                  : null,
               h('span', null, 'v' + item.version),
               library && entry ? h('span', null, entry.count + ' 个实例') : null,
             ]),
@@ -2765,6 +2902,22 @@ export default {
     }
 
     function storePage() {
+      const installed = sourceFilter.value === 'installed'
+      // 已安装筛选不依赖商城请求，直接按桌面实例展示。
+      if (installed && !filtered.value.length)
+        return h('div', { class: 'xtab-store-empty' }, [
+          h('span', { class: 'xtab-store-empty-icon' }, [icon('box', 26)]),
+          h('h3', null, '还没有已安装的组件'),
+          h('p', null, '去商城挑一个，添加到桌面后会出现在这里。'),
+          h('button', {
+            class: 'xtab-store-primary',
+            type: 'button',
+            onClick: () => {
+              sourceFilter.value = 'all'
+              category.value = '全部'
+            },
+          }, [icon('compass', 15), '查看全部组件']),
+        ])
       if (loading.value)
         return h('div', { class: 'xtab-store-state' }, [
           h('span', { class: 'xtab-spinner', 'aria-hidden': 'true' }),
@@ -2775,89 +2928,17 @@ export default {
           h('span', { class: 'xtab-store-empty-icon' }, [icon('search', 26)]),
           h('h3', null, '没有找到相关组件'),
           h('p', null, '换个关键词试试，或者创建一个属于你的组件。'),
-          h('button', { class: 'xtab-store-primary', type: 'button', onClick: () => openCreate() }, [icon('plus', 15), '创建组件']),
+          h('button', { class: 'xtab-store-primary', type: 'button', onClick: () => void requestCreate() }, [icon('plus', 15), '创建组件']),
         ])
       return h(
         'div',
         { class: 'xtab-plugin-grid' },
-        filtered.value.map((item) => card(item)),
+        filtered.value.map((item) => card(item, installed)),
       )
     }
 
-    /** 网页组件列表：启停、站点停用概览与单独移除。 */
-    async function togglePagePlugin(item, enabled) {
-      try {
-        const result = await pageService({ action: 'toggle', id: item.id, enabled })
-        pagePlugins.value = result?.plugins || pagePlugins.value
-        pageCapability.value = result?.capability || pageCapability.value
-        toast(enabled ? '已启用「' + item.name + '」' : '已停用「' + item.name + '」')
-      } catch (reason) {
-        error.value = reason?.message || '网页组件操作失败'
-      }
-    }
-    async function removePagePlugin(item) {
-      if (busy.value) return
-      busy.value = true
-      try {
-        const result = await pageService({ action: 'uninstall', id: item.id })
-        pagePlugins.value = result?.plugins || []
-        pageCapability.value = result?.capability || pageCapability.value
-        toast('已移除网页组件「' + item.name + '」')
-      } catch (reason) {
-        error.value = reason?.message || '移除网页组件失败'
-      } finally {
-        busy.value = false
-      }
-    }
-    async function clearPageSites(item) {
-      try {
-        const result = await pageService({ action: 'clearSites', id: item.id })
-        pagePlugins.value = result?.plugins || pagePlugins.value
-        toast('已恢复「' + item.name + '」的站点停用')
-      } catch (reason) {
-        error.value = reason?.message || '恢复站点失败'
-      }
-    }
-    function pagePluginRow(item) {
-      return h('div', { class: 'xtab-page-plugin-row', key: item.id }, [
-        h('div', { class: 'xtab-page-plugin-info' }, [
-          h('strong', null, [item.name, h('em', null, 'v' + (item.version || '1.0.0'))]),
-          h('small', null, (item.matches || []).join('、')),
-          item.siteDisabled && item.siteDisabled.length ? h('small', null, '已停用站点：' + item.siteDisabled.join('、')) : null,
-        ]),
-        h('label', { class: 'xtab-page-plugin-switch' }, [
-          h('input', {
-            type: 'checkbox',
-            checked: item.enabled !== false,
-            onChange: (event) => void togglePagePlugin(item, event.target.checked),
-          }),
-          h('span', null, item.enabled !== false ? '已启用' : '已停用'),
-        ]),
-        item.siteDisabled && item.siteDisabled.length
-          ? h('button', { class: 'xtab-store-ghost', type: 'button', onClick: () => void clearPageSites(item) }, '恢复全部站点')
-          : null,
-        h('button', { class: 'xtab-store-ghost', type: 'button', onClick: () => void removePagePlugin(item) }, '移除网页组件'),
-      ])
-    }
-    /** 只有装过网页组件时才显示分区，普通组件用户不受影响。 */
-    function pagePluginSection() {
-      if (!pagePlugins.value.length) return null
-      return h('section', { class: 'xtab-page-plugins' }, [
-        h('div', { class: 'xtab-view-head' }, [
-          h('div', null, [
-            h('h2', null, ['网页组件 ', h('span', { class: 'count' }, pagePlugins.value.length)]),
-            h('p', null, '这些组件会在匹配的网页上运行；页面右侧的浮动球可查看与临时停用。'),
-          ]),
-        ]),
-        pageCapability.value.available ? null : h('p', { class: 'xtab-web-note' }, pageCapability.value.reason),
-        h('div', { class: 'xtab-page-plugin-list' }, pagePlugins.value.map(pagePluginRow)),
-      ])
-    }
-
     function libraryPage() {
-      const own = ownedItems.value,
-        ids = new Set(own.map((item) => item.id)),
-        list = installedItems.value.filter((entry) => !ids.has(entry.key))
+      const own = ownedItems.value
       return h('div', { class: 'xtab-library-page' }, [
         own.length
           ? h('section', { class: 'xtab-owned-section' }, [
@@ -2873,27 +2954,12 @@ export default {
                 own.map((item) => card(item, true)),
               ),
             ])
-          : null,
-        h('div', { class: 'xtab-view-head' }, [
-          h('div', null, [
-            h('h2', null, [own.length ? '其他已安装 ' : '已安装 ', h('span', { class: 'count' }, list.length)]),
-            h('p', null, '组件数据保存在本机；换设备后重新安装即可。'),
-          ]),
-        ]),
-        list.length
-          ? h(
-              'div',
-              { class: 'xtab-plugin-grid' },
-              list.map((entry) => card(libraryItem(entry), true)),
-            )
           : h('div', { class: 'xtab-store-empty' }, [
               h('span', { class: 'xtab-store-empty-icon' }, [icon('box', 26)]),
-              h('h3', null, own.length ? '没有其他已安装的组件' : '还没有已添加的组件'),
-              h('p', null, '去商城挑一个，或者上传你自己的组件包。'),
-              h('button', { class: 'xtab-store-primary', type: 'button', onClick: openStore }, [icon('compass', 15), '返回商城']),
+              h('h3', null, '还没有创建组件'),
+              h('p', null, '从一段脚本开始，或者上传自己的组件包。'),
+              h('button', { class: 'xtab-store-primary', type: 'button', onClick: () => void requestCreate() }, [icon('plus', 15), '创建组件']),
             ]),
-        pagePluginSection(),
-        h('p', { class: 'xtab-library-note' }, [icon('shield', 14), '组件数据保存在本机；要删除桌面图标，请在桌面右键选择「删除」。']),
       ])
     }
 
@@ -2928,7 +2994,14 @@ export default {
     }
 
     /** 作者草稿直接进入编辑器；只有真实桌面脚本才走实例写回，避免修改虚拟对象。 */
-    async function editOwned(item) {
+    function editOwned(item) {
+      if (!localBackupSupported()) {
+        toast('当前浏览器不支持自动写入备份文件夹，建议在备份与恢复中手动导出', 'warning')
+        return openOwnedEditor(item)
+      }
+      return ensureLocalBackup().then((ok) => (ok ? openOwnedEditor(item) : undefined))
+    }
+    async function openOwnedEditor(item) {
       // 本机草稿只存在于浏览器，打开时按 scriptUid 复用同一份资源。
       if (item.draft) {
         openCreate({
@@ -3071,6 +3144,7 @@ export default {
         })
         saved = true
         drafts.value = [record, ...drafts.value.filter((draft) => draft.id !== id)]
+        emit('local-change')
         if (!disposed && current.value === item && mode.value === 'detail')
           await editOwned({ ...record, draft: true, owned: true, local: true })
         toast('已创建独立副本「' + name + '」')
@@ -3739,6 +3813,10 @@ export default {
             sourceFilter.value = 'all'
             category.value = '全部'
           }),
+          chip('已安装', sourceFilter.value === 'installed', installedCount.value, () => {
+            sourceFilter.value = 'installed'
+            category.value = '全部'
+          }),
           chip('社区精选', sourceFilter.value === 'community' && category.value === '全部', communityCount.value, () => {
             sourceFilter.value = 'community'
             category.value = '全部'
@@ -3764,7 +3842,7 @@ export default {
     function footer() {
       const note =
         mode.value === 'library'
-          ? '已添加的组件会自动更新'
+          ? '组件数据保存在本机；要删除桌面图标，请在桌面右键选择「删除」。'
           : mode.value === 'create' || mode.value === 'upload'
             ? '保存后仅自己可见；提交审核通过后公开上架'
             : '组件代码在独立沙箱中运行，安装前会校验来源'
@@ -3772,7 +3850,7 @@ export default {
       if (mode.value === 'library')
         actions = [
           h('button', { class: 'xtab-store-ghost', type: 'button', onClick: openStore }, [icon('compass', 14), '返回商城']),
-          h('button', { class: 'xtab-store-primary', type: 'button', onClick: () => openCreate() }, [icon('plus', 14), '创建组件']),
+          h('button', { class: 'xtab-store-primary', type: 'button', onClick: () => void requestCreate() }, [icon('plus', 14), '创建组件']),
         ]
       else if (mode.value === 'detail') {
         const item = current.value,
@@ -3897,8 +3975,8 @@ export default {
         ]
       else
         actions = [
-          h('button', { class: 'xtab-store-ghost', type: 'button', onClick: openUpload }, [icon('upload', 14), '上传组件包']),
-          h('button', { class: 'xtab-store-primary', type: 'button', onClick: () => openCreate() }, [icon('plus', 14), '创建组件']),
+          h('button', { class: 'xtab-store-ghost', type: 'button', onClick: () => void openUpload() }, [icon('upload', 14), '上传组件包']),
+          h('button', { class: 'xtab-store-primary', type: 'button', onClick: () => void requestCreate() }, [icon('plus', 14), '创建组件']),
         ]
       return h('footer', { class: 'xtab-store-footer' }, [
         mode.value === 'detail' ? detailAuthor(current.value) : h('span', { class: 'xtab-store-note' }, [icon('shield', 14), note]),
