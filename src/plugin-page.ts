@@ -193,11 +193,12 @@ async function main() {
   const groups = state.document.snapshot.navConfig as unknown as ScriptItem[]
   const item: ScriptItem | undefined = findScript(groups, info.instance, info.uid)
   const config = item?.config
-  if (!item || typeof config?.sourceScript !== 'string' || !config.sourceScript) {
+  if (!item || !config) {
     fatal('找不到这个组件', '它可能已被删除，或链接来自另一台设备。')
     return
   }
-  source = config.sourceScript
+  // 配置备份不含云端组件源码，独立页允许先从本机运行包或云端补齐。
+  source = typeof config.sourceScript === 'string' ? config.sourceScript : ''
   uid = config.scriptUid || item.id || info.uid
   instanceId = item.id || ''
   initialData = config.scriptData || {}
@@ -210,16 +211,34 @@ async function main() {
   packageOpenSource = config.pluginOpenSource !== false
   cloudPlugin =
     typeof config.pluginId === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(config.pluginId) && !config.pluginId.startsWith('local-')
+  if (!source && !cloudPlugin && !packageExpected) {
+    fatal('找不到这个组件', '它可能已被删除，或链接来自另一台设备。')
+    return
+  }
   if (config.scriptEnabled === false) {
     renderPaused(item.name || '')
     return
   }
 
-  try {
-    metadata = scriptMetadata(source)
-  } catch (error) {
-    fatal('组件源码无效', (error as Error).message)
-    return
+  if (source) {
+    try {
+      metadata = scriptMetadata(source)
+    } catch (error) {
+      fatal('组件源码无效', (error as Error).message)
+      return
+    }
+  } else {
+    metadata = {
+      name: String(item.name || ''),
+      description: '',
+      version: packageVersion,
+      author: '',
+      vue: false,
+      matches: [],
+      excludes: [],
+      runAt: '',
+      extensionOnly: false,
+    }
   }
   componentName = (metadata.name || item?.name || '').trim()
   // 独立页沿用桌面上的实际尺寸，没有桌面实例时退回源码头部推荐值。
@@ -228,7 +247,7 @@ async function main() {
   currentRoute = info.route
 
   // 网页版没有注入能力，带匹配规则的组件只显示安装说明。
-  if (!isExtension && scriptPageCapable(source)) {
+  if (!isExtension && source && scriptPageCapable(source)) {
     shell.textContent = ''
     const lock = element('main', 'xtab-page-fatal')
     lock.append(element('strong', '', '请在扩展新标签页使用'))
@@ -310,17 +329,34 @@ async function initialize(event: Event) {
     }
     // 云端组件在独立页打开时检查最新运行包，升级后的源码同步用于本次运行。
     let effectiveSource = source
-    if ((packageExpected || cloudPlugin) && /^[A-Za-z0-9_-]{1,40}$/.test(packageKey)) {
+    if ((packageExpected || cloudPlugin || !effectiveSource) && /^[A-Za-z0-9_-]{1,40}$/.test(packageKey)) {
       try {
         // init 已按版本/摘要更新本地包；页面启动只读缓存，缺失时才请求详情。
         const runtime =
-          (await readCachedPluginRuntime(packageKey)) || (await fetchPluginRuntime(packageKey, packageVersion, packageOpenSource))
+          (await readCachedPluginRuntime(packageKey)) ||
+          (cloudPlugin || packageExpected ? await fetchPluginRuntime(packageKey, packageVersion, packageOpenSource) : null)
         const candidateVersion = runtime?.version || sourceScriptVersion(runtime?.source)
         const currentVersion = packageVersion || sourceScriptVersion(source)
         const older = candidateVersion && currentVersion ? comparePluginVersions(candidateVersion, currentVersion) < 0 : false
-        if (runtime?.source && !older) effectiveSource = runtime.source
+        if (runtime?.source && (!effectiveSource || !older)) effectiveSource = runtime.source
       } catch {
         /* 离线或网络失败时保留桌面已保存的源码 */
+      }
+    }
+    if (!effectiveSource) {
+      fatal('组件源码尚未就绪', '请联网后刷新重试，或先打开桌面准备组件资源。')
+      return
+    }
+    if (effectiveSource !== source) {
+      source = effectiveSource
+      try {
+        metadata = scriptMetadata(source)
+        componentName = (metadata.name || componentName).trim()
+        const label = shell.querySelector('.xtab-page-title b')
+        if (label) label.textContent = componentName
+        document.title = componentName ? componentName + ' · xTab' : 'xTab'
+      } catch {
+        /* 运行包源码异常时沿用已有标题与元数据 */
       }
     }
     let code = effectiveSource

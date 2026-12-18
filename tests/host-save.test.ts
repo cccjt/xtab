@@ -25,12 +25,12 @@ it.each([false, true])('备份导出保留布局草稿，但使用最新组件�
   current.navConfig[0].name = '已保存布局'
   current.componentConfig!.instances = deleted ? {} : { notes: { preferences: { sourceMode: true } } }
   current.notes = deleted ? [] : [{ id: 'notes:same', title: '新标题', content: '新正文' }]
-  const exportScriptBackup = vi.fn(async (snapshot) => snapshot)
+  const exportBackupArchive = vi.fn(async () => new ArrayBuffer(4))
   const context = vm.createContext({
     draft,
     state: { value: { document: { snapshot: current, componentNotesMigrated: ['notes'] } } },
     preserveComponentState,
-    exportScriptBackup,
+    exportBackupArchive,
     Blob,
     URL: { createObjectURL: vi.fn(() => 'blob:backup'), revokeObjectURL: vi.fn() },
     document: { createElement: vi.fn(() => ({ click: vi.fn() })) },
@@ -40,9 +40,7 @@ it.each([false, true])('备份导出保留布局草稿，但使用最新组件�
   vm.runInContext(code, context)
   await context.exportBackup()
   expect(context.error.value).toBe('')
-  expect(exportScriptBackup).toHaveBeenCalledExactlyOnceWith({ ...draft, componentConfig: current.componentConfig, notes: current.notes }, [
-    'notes',
-  ])
+  expect(exportBackupArchive).toHaveBeenCalledExactlyOnceWith({ ...draft, componentConfig: current.componentConfig, notes: current.notes })
   expect(draft.notes[0]).toMatchObject({ content: '旧正文' })
 })
 

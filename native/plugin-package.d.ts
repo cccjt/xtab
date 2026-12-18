@@ -30,6 +30,14 @@ export interface ParsedPluginPackage {
 export function readPluginPackage(file: Blob): Promise<PluginPackage>
 /** 解析完整插件包，返回全部资源。 */
 export function parsePluginPackage(buffer: ArrayBuffer): Promise<ParsedPluginPackage>
+export interface ZipArchiveLimits {
+  maxBytes?: number
+  maxFiles?: number
+  maxFile?: number
+  maxTotal?: number
+}
+/** 读取普通 ZIP 归档的全部文件，路径与 CRC 校验规则同插件包。 */
+export function parseZipArchive(buffer: ArrayBuffer, limits?: ZipArchiveLimits): Promise<Map<string, Uint8Array>>
 /** 把源码中静态资源路径替换为本机 data 地址。 */
 export function inlinePluginAssets(
   files: Map<string, Uint8Array>,

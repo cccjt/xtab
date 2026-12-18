@@ -1,4 +1,4 @@
-import { portableDesktop, validateDesktop, type Desktop, type Json } from './native-model'
+import { validateDesktop, type Desktop, type Json } from './native-model'
 import { scriptStorageKey } from './script-storage'
 import { readStore, writeStore, removeStore } from './storage'
 
@@ -53,14 +53,6 @@ async function hydrate(snapshot: Desktop, componentNotesMigrated: readonly strin
     item.config = config
   }
   return validateDesktop(snapshot)
-}
-
-/** 导出副本保留现有可移植桌面规则，并嵌入最新独立本地记录。 */
-export async function exportScriptBackup(snapshot: Desktop, componentNotesMigrated: readonly string[] = []): Promise<Desktop> {
-  const copy = portableDesktop(snapshot)
-  // 多页入口可能引用同一存储，重复取得同名锁会死锁。
-  const keys = [...new Set(scripts(copy).map((item) => scriptStorageKey(String(item.scriptStorageId || item.id))))].sort()
-  return locked(keys, () => hydrate(copy, componentNotesMigrated))
 }
 
 /** 扩展以一次写入替换全部记录；网页逐项写入并由外层事务负责回滚。 */

@@ -13,7 +13,8 @@ import { wallpaperCache, releaseWallpaperUrls } from './wallpaper-cache'
 import { releasePickerWallpaperUrls } from './desktop/wallpaper-local'
 import { validateDesktop, type Desktop } from './native-model'
 import { avatarImageUrl } from './avatar-url'
-import { exportScriptBackup, restoreScriptBackup } from './script-backup'
+import { restoreScriptBackup } from './script-backup'
+import { exportBackupArchive, readBackupArchive, restoreBackupArchive, type BackupArchive } from './backup-archive'
 import { createScriptWriteBarrier } from './script-write-barrier'
 import { desktopChanged, stable } from './notes-sync'
 import { watchStore } from './storage'
@@ -432,17 +433,17 @@ function close() {
   panel.value = ''
   if (previousFocus instanceof HTMLElement) previousFocus.focus()
 }
-/** 导出桌面及脚本独立本地数据；不读取账号令牌或云端业务数据。 */
+/** 导出配置与本地组件压缩包；不读取账号令牌或云端业务数据。 */
 async function exportBackup() {
   const current = state.value?.document.snapshot
   if (!current) return
   try {
     const snapshot = draft ? preserveComponentState(draft, current) : current
-    const backup = await exportScriptBackup(snapshot, state.value?.document.componentNotesMigrated)
-    const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }))
+    const archive = await exportBackupArchive(snapshot)
+    const url = URL.createObjectURL(new Blob([archive], { type: 'application/zip' }))
     const a = document.createElement('a')
     a.href = url
-    a.download = 'xtab-' + new Date().toISOString().slice(0, 10) + '.json'
+    a.download = 'xtab-' + new Date().toISOString().slice(0, 10) + '.zip'
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   } catch (e) {
@@ -482,11 +483,41 @@ async function replaceDesktop(snapshot: Desktop) {
     busy.value = false
   }
 }
+/** 导入配置备份：恢复本地组件包，仅替换配置并保留当前正文、待办与组件数据。 */
+async function replaceBackup(archive: BackupArchive) {
+  if (!state.value) return
+  busy.value = true
+  let suspended = false
+  try {
+    await flush()
+    if (blocked) throw Error('当前桌面尚未保存，请先导出当前编辑再导入备份。')
+    suspended = true
+    await scriptWrites.drain()
+    const current = state.value
+    state.value = await restoreBackupArchive(archive, current.document.snapshot, (desktop, backup) =>
+      request({
+        type: 'import',
+        key: current.key,
+        version: current.document.version,
+        desktop,
+        backup,
+      }),
+    )
+    pending = undefined
+    blocked = false
+    error.value = ''
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    if (suspended) reloadDesktop()
+    busy.value = false
+  }
+}
 async function importBackup(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0]
   if (!file) return
   try {
-    await replaceDesktop(validateDesktop(JSON.parse(await file.text())))
+    await replaceBackup(await readBackupArchive(await file.arrayBuffer()))
   } catch (e) {
     error.value = (e as Error).message
   }
@@ -842,7 +873,7 @@ onUnmounted(() => {
   >
   <div v-if="error" class="native-error" role="alert"
     ><span>{{ error }}</span
-    ><button @click="exportBackup">导出桌面</button><button aria-label="关闭提示" @click="error = ''"><X :size="16" /></button
+    ><button @click="exportBackup">导出备份</button><button aria-label="关闭提示" @click="error = ''"><X :size="16" /></button
   ></div>
   <Teleport v-if="state && accountTarget" :to="accountTarget"
     ><AccountPanel
@@ -862,13 +893,13 @@ onUnmounted(() => {
     ><section class="native-backup" role="dialog" aria-modal="true" aria-label="备份与恢复"
       ><header
         ><h2>备份与恢复</h2><button aria-label="关闭备份" @click="close"><X :size="20" /></button></header
-      ><p>保存完整桌面、分组、组件设置、待办和备忘录。</p>
+      ><p>保存桌面布局、基础设置和组件配置；不含备忘录、待办及组件数据。</p>
       <button @click="exportBackup"
-        ><Download :size="18" /><span>导出备份<small>将当前桌面保存为 JSON 文件</small></span></button
+        ><Download :size="18" /><span>导出备份<small>将配置和本地组件保存为 ZIP 压缩包</small></span></button
       >
       <button :disabled="busy" @click="fileInput?.click()"
-        ><Upload :size="18" /><span>导入备份<small>替换前自动保留当前桌面的恢复副本</small></span></button
-      ><input ref="fileInput" hidden type="file" accept="application/json,.json" @change="importBackup" />
+        ><Upload :size="18" /><span>导入备份<small>替换配置并恢复本地组件，当前用户数据保留</small></span></button
+      ><input ref="fileInput" hidden type="file" accept="application/zip,.zip" @change="importBackup" />
       <button :disabled="busy || !state.document.backup" @click="state.document.backup && replaceDesktop(state.document.backup)"
         ><RotateCcw :size="18" /><span>恢复上一次桌面<small>恢复导入或云端替换前的副本</small></span></button
       >
