@@ -12,12 +12,15 @@ import { resolveWallpaperItem } from './wallpaper-item-media'
 import { hasPersistedRemoteMedia } from '../remote-media-cache'
 import {
   applyDesktopWallpaper,
+  defaultWallpaperLibraries,
   defaultWallpaperPickerService,
+  favoriteWallpaperLibrary,
+  loadWallpaperLibraries,
   loadWallpaperPage,
   preloadPickerWallpaper,
-  wallpaperCategories,
   type WallpaperCategory,
   type WallpaperItem,
+  type WallpaperLibrary,
   type WallpaperPickerService,
 } from './wallpaper-picker'
 
@@ -53,11 +56,11 @@ const officialAdmin = ref(false),
   officialUploadBusy = ref(false),
   officialSort = ref('updateTime')
 const officialSource = ref<'xtab' | 'douyin'>('xtab')
-/** 抖音作为相邻菜单入口，仍复用官方图库的分页与媒体流程。 */
-const wallpaperMenu = wallpaperCategories.flatMap((item) => {
-  const entry = { ...item, officialSource: 'xtab' as 'xtab' | 'douyin' }
-  return item.source === 'video' ? [entry, { ...entry, name: '抖音壁纸', officialSource: 'douyin' as const }] : [entry]
-})
+// 壁纸库左侧菜单由后台动态下发；接口不可用时继续使用内置项。
+const libraries = ref<WallpaperLibrary[]>([...defaultWallpaperLibraries])
+const activeLibraryId = ref(defaultWallpaperLibraries.find((item) => item.category === 'mixed')?.id || '')
+/** 实际渲染的左侧菜单：后台菜单 + 固定在最底部的我的收藏。 */
+const wallpaperMenu = computed(() => [...libraries.value, favoriteWallpaperLibrary])
 const douyinType = ref<'all' | 'static' | 'dynamic'>('all')
 const douyinTag = ref('0'),
   douyinCursor = ref(0)
@@ -284,14 +287,39 @@ function resetOfficialList() {
   douyinCursor.value = 0
   void load()
 }
-/** 菜单直接选择图库；两种官方来源之间切换也刷新选中指示及第一页。 */
-function chooseCategory(target: WallpaperCategory, source: 'xtab' | 'douyin') {
-  const sourceChanged = officialSource.value !== source
-  if (category.value === target && !sourceChanged) return
-  officialSource.value = source
-  officialSort.value = source === 'douyin' ? 'useTotal' : 'updateTime'
-  if (category.value !== target) category.value = target
-  else if (target === 'video' && sourceChanged) {
+/** 后台菜单读取成功后才替换内置项；当前分类被删除或隐藏时切到第一项。 */
+async function loadLibraries() {
+  try {
+    const list = await loadWallpaperLibraries(service.value)
+    if (!alive) return
+    // 接口成功但为空时只保留固定的我的收藏，不回退内置菜单，尊重后台的隐藏与删除。
+    libraries.value = list
+    const current =
+      wallpaperMenu.value.find((item) => item.id === activeLibraryId.value) ||
+      list.find((item) => item.category === category.value && item.officialSource === officialSource.value)
+    if (current) {
+      activeLibraryId.value = current.id
+      void updateTabsIndicator()
+      return
+    }
+    const [first] = list
+    chooseLibrary(first || favoriteWallpaperLibrary)
+  } catch {
+    /* 菜单接口失败不阻断壁纸加载，继续使用内置菜单。 */
+  }
+}
+/** 选择壁纸库：高亮与数据源同步更新，分类变化复用既有重置与加载流程。 */
+function chooseLibrary(item: WallpaperLibrary) {
+  activeLibraryId.value = item.id
+  const sourceChanged = officialSource.value !== item.officialSource
+  if (category.value === item.category && !sourceChanged) {
+    void updateTabsIndicator()
+    return
+  }
+  officialSource.value = item.officialSource
+  officialSort.value = item.officialSource === 'douyin' ? 'useTotal' : 'updateTime'
+  if (category.value !== item.category) category.value = item.category
+  else {
     void updateTabsIndicator()
     resetOfficialList()
   }
@@ -571,6 +599,7 @@ async function fillGallery() {
 onMounted(() => {
   void updateTabsIndicator()
   void load()
+  void loadLibraries()
   document.addEventListener('keydown', keydown)
   if (typeof window !== 'undefined') window.addEventListener('resize', resizeDialog)
   timer = setInterval(() => {
@@ -642,21 +671,15 @@ onBeforeUnmount(() => {
                     <span class="d-tabs-active" data-xtab-tabs />
                     <li
                       v-for="item in wallpaperMenu"
-                      :key="item.source + ':' + item.officialSource"
+                      :key="item.id"
                       class="d-tabs-item"
-                      :class="{ active: category === item.source && (item.source !== 'video' || officialSource === item.officialSource) }"
+                      :class="{ active: activeLibraryId === item.id }"
                       :name="item.name"
                       data-xtab-tabs
-                      @click="chooseCategory(item.source, item.officialSource)"
+                      @click="chooseLibrary(item)"
                     >
-                      <div class="flex items-center d-main opacity-85" data-xtab-wallpaper
-                        ><span
-                          class="mr-1 size-4.5 bg-(--d-main)"
-                          :style="{ mask: `url(/media/setting/icon-wallpaper-${item.icon}.svg) center/contain no-repeat` }"
-                          data-xtab-wallpaper
-                        />
-                        {{ item.name }}</div
-                      >
+                      <!-- 动态菜单不绑定图标，只保留文字 -->
+                      <div class="flex items-center d-main opacity-85" data-xtab-wallpaper>{{ item.name }}</div>
                     </li>
                   </ul>
                 </div>

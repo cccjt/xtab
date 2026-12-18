@@ -41,17 +41,70 @@ export const defaultWallpaperPickerService: WallpaperPickerService = {
   upload: uploadWallpaper,
   uploadOfficial: uploadOfficialWallpaper,
 }
-export const wallpaperCategories: { name: string; source: WallpaperCategory; icon: string }[] = [
-  { name: '纯色', source: 'color', icon: 'color' },
-  { name: '精选合集', source: 'mixed', icon: 'mixed' },
-  { name: '开源图库', source: 'commons', icon: 'commons' },
-  { name: '摄影图库', source: 'picsum', icon: 'picsum' },
-  { name: '必应壁纸', source: 'bing', icon: 'bing' },
-  { name: '官方壁纸', source: 'video', icon: 'video' },
-  { name: 'Wallhaven', source: 'wallhaven', icon: 'wallhaven' },
-  { name: '自定义壁纸', source: 'local', icon: 'custom' },
-  { name: '我的收藏', source: 'userCollect', icon: 'favorite' },
+/** 壁纸库菜单项：id 由后台生成，category 决定取图流程，officialSource 区分官方与抖音。 */
+export interface WallpaperLibrary {
+  id: string
+  name: string
+  category: WallpaperCategory
+  officialSource: 'xtab' | 'douyin'
+}
+/** 数据源标识到取图分类的映射；未知标识一律丢弃，不渲染无效菜单。 */
+const LIBRARY_SOURCES: Record<string, { category: WallpaperCategory; officialSource: 'xtab' | 'douyin' }> = {
+  color: { category: 'color', officialSource: 'xtab' },
+  mixed: { category: 'mixed', officialSource: 'xtab' },
+  commons: { category: 'commons', officialSource: 'xtab' },
+  picsum: { category: 'picsum', officialSource: 'xtab' },
+  bing: { category: 'bing', officialSource: 'xtab' },
+  official: { category: 'video', officialSource: 'xtab' },
+  douyin: { category: 'video', officialSource: 'douyin' },
+  wallhaven: { category: 'wallhaven', officialSource: 'xtab' },
+  local: { category: 'local', officialSource: 'xtab' },
+}
+/** 我的收藏不进入后台菜单接口，固定追加在左侧导航最底部。 */
+export const favoriteWallpaperLibrary: WallpaperLibrary = {
+  id: 'builtin-favorites',
+  name: '我的收藏',
+  category: 'userCollect',
+  officialSource: 'xtab',
+}
+/** 后台接口不可用时的内置菜单，保持旧版分类与顺序，离线也能打开壁纸库。 */
+export const defaultWallpaperLibraries: WallpaperLibrary[] = [
+  { id: 'builtin-color', name: '纯色', category: 'color', officialSource: 'xtab' },
+  { id: 'builtin-mixed', name: '精选合集', category: 'mixed', officialSource: 'xtab' },
+  { id: 'builtin-commons', name: '开源图库', category: 'commons', officialSource: 'xtab' },
+  { id: 'builtin-picsum', name: '摄影图库', category: 'picsum', officialSource: 'xtab' },
+  { id: 'builtin-bing', name: '必应壁纸', category: 'bing', officialSource: 'xtab' },
+  { id: 'builtin-official', name: '官方壁纸', category: 'video', officialSource: 'xtab' },
+  { id: 'builtin-douyin', name: '抖音壁纸', category: 'video', officialSource: 'douyin' },
+  { id: 'builtin-wallhaven', name: 'Wallhaven', category: 'wallhaven', officialSource: 'xtab' },
+  { id: 'builtin-local', name: '自定义壁纸', category: 'local', officialSource: 'xtab' },
 ]
+/** 后端菜单归一化：字段不合法或数据源未知的条目直接丢弃，避免出现点不开的分类。 */
+export function normalizeWallpaperLibraries(result: unknown): WallpaperLibrary[] {
+  const value = (Array.isArray(result) ? { libraries: result } : result || {}) as Record<string, unknown>
+  const rows = Array.isArray(value.libraries) ? value.libraries : []
+  const libraries: WallpaperLibrary[] = []
+  const seen = new Set<string>()
+  for (const row of rows) {
+    if (!row || typeof row !== 'object') continue
+    const entry = row as Record<string, unknown>
+    const id = typeof entry.id === 'string' ? entry.id.trim().slice(0, 80) : ''
+    const name = typeof entry.name === 'string' ? entry.name.trim().slice(0, 20) : ''
+    const mapping = LIBRARY_SOURCES[String(entry.source || '')]
+    if (!id || !name || !mapping || seen.has(id)) continue
+    seen.add(id)
+    libraries.push({ id, name, category: mapping.category, officialSource: mapping.officialSource })
+  }
+  return libraries
+}
+/** 读取后台维护的壁纸库菜单；响应格式不符时按异常处理，由调用方回退内置菜单。 */
+export async function loadWallpaperLibraries(service = defaultWallpaperPickerService): Promise<WallpaperLibrary[]> {
+  const result = await service.request({ action: 'libraries' })
+  const value = (result || {}) as Record<string, unknown>
+  // 只有明确的 libraries 数组才算有效响应，空数组表示后台隐藏了全部菜单。
+  if (!Array.isArray(value.libraries)) throw Error('壁纸库菜单响应无效')
+  return normalizeWallpaperLibraries(value)
+}
 
 /** 服务响应统一成原版卡片字段；缺失图片丢弃，状态错误不伪装成空列表。 */
 export function normalizeWallpaperPage(result: unknown, source: string, page: number, size: number): WallpaperPage {
