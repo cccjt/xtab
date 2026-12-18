@@ -93,6 +93,33 @@ function fixture() {
   }
 }
 
+it('同一缓存视频的并发消费者只读取并校验一份完整文件', async () => {
+  const f = fixture()
+  const source = 'https://example.com/video.mp4'
+  await f.resolve(source)
+  const record = f.records.get(remoteMediaIdentity(source))!
+  const buffers = vi.spyOn(record.blob!, 'arrayBuffer')
+  const reads = vi.spyOn(f.store, 'read')
+  const next = createRemoteMediaResolver(f.deps)
+  const results = await Promise.all(Array.from({ length: 8 }, () => next(source, undefined, true)))
+  expect(new Set(results).size).toBe(1)
+  expect(reads).toHaveBeenCalledTimes(1)
+  expect(buffers).toHaveBeenCalledTimes(1)
+  buffers.mockRestore()
+})
+
+it('304 只更新版本标记，不为相同媒体重复分配对象地址', async () => {
+  const f = fixture()
+  const source = 'https://example.com/video.mp4'
+  const first = await f.resolve(source)
+  f.advance()
+  f.version('version2')
+  f.fetcher.mockResolvedValueOnce(new Response(null, { status: 304 }))
+  await f.resolve(source)
+  await vi.waitFor(() => expect(f.records.get(remoteMediaIdentity(source))?.revision).toBe('version2'))
+  expect(await f.resolve(source)).toBe(first)
+})
+
 it('首次成功必须落盘，新页面立即复用而不下载，多资源独立保存', async () => {
   const f = fixture()
   await f.resolve('https://example.com/a.png')

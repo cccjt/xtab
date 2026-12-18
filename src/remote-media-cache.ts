@@ -281,7 +281,8 @@ export function createRemoteMediaResolver(deps: Dependencies): ((input: string, 
     objectUrl = deps.objectUrl || URL.createObjectURL.bind(URL)
   const revision = deps.revision || (() => '')
   const pending = new Map<string, Promise<RemoteMediaRecord>>()
-  const urls = new Map<string, { revision: string; checkedAt: number; url: string }>()
+  const urls = new Map<string, { sha256: string; url: string }>()
+  const reads = new Map<string, Promise<RemoteMediaRecord | undefined>>()
   const volatile = new Map<string, RemoteMediaRecord>()
   const touches = new Set<string>()
   const verified = new Set<string>()
@@ -291,17 +292,18 @@ export function createRemoteMediaResolver(deps: Dependencies): ((input: string, 
   const lock = deps.lock || (async <T>(_key: string, action: () => Promise<T>) => action())
   const localUrl = (record: RemoteMediaRecord) => {
     const cached = urls.get(record.key)
-    if (cached?.checkedAt === record.checkedAt && cached.revision === record.revision) return cached.url
+    // 304 或配置版本变化没有改变文件内容，复用地址以免再次解码同一视频。
+    if (cached?.sha256 === record.sha256) return cached.url
     const url = objectUrl(record.blob!)
     // 已显示的旧对象地址保留至页面退出，防止后台更新打断正在播放的视频。
-    urls.set(record.key, { revision: record.revision, checkedAt: record.checkedAt, url })
+    urls.set(record.key, { sha256: record.sha256, url })
     return url
   }
-  const read = async (key: string, followed = new Set<string>()): Promise<RemoteMediaRecord | undefined> => {
+  const readRecord = async (key: string, followed = new Set<string>()): Promise<RemoteMediaRecord | undefined> => {
     if (followed.has(key) || followed.size >= 16) return undefined
     followed.add(key)
     const record = volatile.get(key) || (await deps.store.read(key).catch(() => undefined))
-    if (record?.alias) return read(record.alias, followed)
+    if (record?.alias) return readRecord(record.alias, followed)
     if (!record?.blob) return record
     const version = JSON.stringify([key, record.sha256])
     if (record.blob.size === record.size && /^[a-f0-9]{64}$/.test(record.sha256 || '')) {
@@ -312,6 +314,14 @@ export function createRemoteMediaResolver(deps: Dependencies): ((input: string, 
     }
     // 损坏/旧版无摘要记录按缺失处理，不携带条件请求头，必须重新取得完整文件。
     return { ...record, blob: undefined, etag: undefined, modified: undefined, retryAt: 0 }
+  }
+  /** 合并同页并发读取与整文件校验；完成即移除 Promise，避免长期持有大 Blob。 */
+  const read = (key: string): Promise<RemoteMediaRecord | undefined> => {
+    const existing = reads.get(key)
+    if (existing) return existing
+    const task = readRecord(key).finally(() => reads.delete(key))
+    reads.set(key, task)
+    return task
   }
   const refresh = (key: string, input: string, owner?: string): Promise<RemoteMediaRecord> => {
     const existing = pending.get(key)
@@ -451,7 +461,8 @@ export function createRemoteMediaResolver(deps: Dependencies): ((input: string, 
     // 直接读取同账号原地址的磁盘对象，不使用 volatile 或别名；不发起任何网络请求。
     persisted: async (input: string, owner: string) => {
       const record = await deps.store.read(remoteMediaIdentity(input, owner)).catch(() => undefined)
-      if (!record?.blob || record.blob.size === 0 || record.blob.size !== record.size || !/^[a-f0-9]{64}$/.test(record.sha256 || '')) return false
+      if (!record?.blob || record.blob.size === 0 || record.blob.size !== record.size || !/^[a-f0-9]{64}$/.test(record.sha256 || ''))
+        return false
       return (await digest(record.blob).catch(() => '')) === record.sha256
     },
     // 只接受同官方文件的签名/版本变更，普通外链和跨账号地址不得合并缓存身份。

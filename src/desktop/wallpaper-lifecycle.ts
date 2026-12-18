@@ -23,23 +23,32 @@ export function wallpaperColors(type: number): WallpaperColors {
   return { bg: type === 3 ? '0,0,0' : '34,34,34', text: '#fff' }
 }
 
+/** 停止解码并断开媒体源；已展示、取消和迟到的视频使用同一释放路径。 */
+export function releaseWallpaperVideo(video: HTMLVideoElement) {
+  video.onloadeddata = null
+  video.pause()
+  video.removeAttribute('src')
+  video.removeAttribute('poster')
+  video.load()
+}
+
 /** 沿用 wallpaper-media 的解码标准，并支持取消被后续切换取代的探测。 */
 export function preloadDesktopWallpaper(
   wallpaper: RenderedWallpaper,
   signal: AbortSignal,
   onDecoded?: (media?: HTMLImageElement | HTMLVideoElement) => void,
-): Promise<void> {
+): Promise<HTMLVideoElement | undefined> {
   if (signal.aborted) return Promise.reject(new DOMException('壁纸切换已取消', 'AbortError'))
   if (wallpaper.type === 3) {
     onDecoded?.()
-    return Promise.resolve()
+    return Promise.resolve(undefined)
   }
   return new Promise((resolve, reject) => {
     const video = wallpaper.type === 2
     const media = video ? document.createElement('video') : new Image()
     const event = video ? 'loadeddata' : 'load'
     let settled = false
-    /** 所有出口统一释放监听、超时与媒体地址，卸载不留下后台下载。 */
+    /** 成功的视频转交播放层；其他出口释放媒体源，所有出口都移除监听与超时。 */
     const finish = (error?: Error) => {
       if (settled) return
       settled = true
@@ -47,18 +56,19 @@ export function preloadDesktopWallpaper(
       media.removeEventListener(event, ready)
       media.removeEventListener('error', failed)
       signal.removeEventListener('abort', abort)
-      media.removeAttribute('src')
-      if (video) (media as HTMLVideoElement).load()
+      if (video && error) releaseWallpaperVideo(media as HTMLVideoElement)
+      else if (!video) media.removeAttribute('src')
       if (error) reject(error)
-      else resolve()
+      else resolve(video ? (media as HTMLVideoElement) : undefined)
     }
     // 释放媒体地址之前复用已解码像素生成首屏预览，避免第二次读取或下载。
     const ready = () => {
       if (settled) return
       try {
         onDecoded?.(media)
-      } finally {
         finish()
+      } catch (error) {
+        finish(error instanceof Error ? error : Error('壁纸首帧处理失败'))
       }
     }
     const failed = () => finish(Error(video ? '视频无法播放' : '图片无法加载'))

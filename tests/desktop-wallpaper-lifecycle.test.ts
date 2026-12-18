@@ -175,6 +175,39 @@ async function mount(source = 'first.jpg', type = 1, thumb = '') {
 }
 
 describe('桌面壁纸真实生命周期', () => {
+  it('已解码的视频直接接管播放，不再创建第二个视频解码器', async () => {
+    const view = await mount('video.mp4', 2)
+    const decoded = view.probe('video.mp4')!
+    await view.finish('video.mp4', 'loadeddata')
+    expect(view.background.querySelector('video')).toBe(decoded)
+    expect(decoded.src).toBe('video.mp4')
+    expect(decoded.load).not.toHaveBeenCalled()
+    expect(decoded.play).toHaveBeenCalledOnce()
+  })
+
+  it('页面离开释放播放和在途探测，BFCache 返回后恢复当前壁纸', async () => {
+    const view = await mount('video.mp4', 2)
+    await view.finish('video.mp4', 'loadeddata')
+    const video = view.background.querySelector('video')!
+    view.props.source = 'pending.mp4'
+    await flush()
+    const probe = view.probe('pending.mp4')!
+    window.dispatchEvent(new Event('pagehide'))
+    await flush()
+    expect(video.src).toBe('')
+    expect(probe.src).toBe('')
+    const applied = view.events.applied.mock.calls.length
+    probe.dispatchEvent(new Event('loadeddata'))
+    window.dispatchEvent(new Event('xtab:media-updated'))
+    await flush()
+    expect(view.events.applied).toHaveBeenCalledTimes(applied)
+    expect(view.probe('pending.mp4')).toBeUndefined()
+    window.dispatchEvent(new Event('pageshow'))
+    await flush()
+    await view.finish('pending.mp4', 'loadeddata')
+    expect(view.background.querySelector('video')?.src).toBe('pending.mp4')
+    expect(view.events.failure).not.toHaveBeenCalled()
+  })
   it('旧下载失败前收到统一配置新凭证，完成失败后仍会重试且不覆盖选择', async () => {
     let rejectDownload!: (error: Error) => void
     let failed = false
@@ -261,6 +294,7 @@ describe('桌面壁纸真实生命周期', () => {
   })
 
   it('视频命中缓存先显示本地封面，解码首帧不阻塞默认画面切换', async () => {
+    vi.useFakeTimers()
     const view = await mount('blob:cached-video', 2, 'blob:cached-poster')
     await view.finish('blob:cached-poster')
     expect(view.background.style.backgroundImage).toContain('blob:cached-poster')
@@ -268,11 +302,13 @@ describe('桌面壁纸真实生命周期', () => {
     await view.finish('blob:cached-video', 'loadeddata')
     const video = view.background.querySelector('video')!
     expect(video.src).toBe('blob:cached-video')
-    expect(video.classList.contains('pending')).toBe(true)
-    expect(view.background.classList.contains('painted')).toBe(false)
-    video.onloadeddata!()
+    expect(view.background.style.background).toContain('blob:cached-poster')
+    // 首帧探测节点直接显示，不再等待第二次 loadeddata。
     expect(video.classList.contains('pending')).toBe(false)
     expect(view.background.classList.contains('painted')).toBe(true)
+    await vi.advanceTimersByTimeAsync(680)
+    expect(view.background.style.background).toBe('none')
+    expect(video.getAttribute('poster')).toBeNull()
   })
 
   it.each([1, 2])('官方同ID媒体实际类型变为%s时，全局通知按解析类型比较而不重复应用', async (actualType) => {
@@ -321,7 +357,8 @@ describe('桌面壁纸真实生命周期', () => {
     window.dispatchEvent(new CustomEvent('xtab:media-updated', { detail: { source } }))
     await flush()
     await view.finish('blob:updated-video', 'loadeddata')
-    expect(video.src).toBe('blob:updated-video')
+    expect(video.src).toBe('')
+    expect(view.background.querySelector('video')?.src).toBe('blob:updated-video')
     expect(view.events.start).toHaveBeenCalledOnce()
     expect(view.events.applied).toHaveBeenCalledTimes(2)
   })
