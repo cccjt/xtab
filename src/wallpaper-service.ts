@@ -102,7 +102,7 @@ function text(value: unknown, max: number): string {
 export async function wallpaperService(params: Record<string, unknown> | undefined): Promise<unknown> {
   const p = params || {},
     action = text(p.action, 30)
-  if (action === 'picsum') return picsumList(Number(page(p.page)), Number(size(p.size, 24)))
+  if (action === 'picsum') return picsumList(Number(page(p.page)), Number(size(p.size, 24)), text(p.url, 2000), text(p.libraryId, 80))
   // 壁纸库左侧菜单由后台维护，公开只读，未登录也能获取。
   if (action === 'libraries') return api('/xtab/wallpapers/libraries')
   // 轮换来源只由后端决定，复用官方匿名票据，不传本地分类或图库偏好。
@@ -110,7 +110,7 @@ export async function wallpaperService(params: Record<string, unknown> | undefin
     const result = await officialRequest<Record<string, unknown>>('/xtab/wallpapers/random', {})
     return { ...result, data: absolute(result.data), thumb: absolute(result.thumb) }
   }
-  // 抖音列表仅由后端固定数据源提供，不读取站点登录态或传入任意上游 URL。
+  // 抖音列表仅由后端固定数据源提供，不读取站点登录态或传入任意上游 URL；libraryId 仅用于读取后台配置。
   if (action === 'douyin') {
     const cursor = Number(p.cursor)
     return api('/xtab/widgets/wallpapers/douyin/list', undefined, undefined, {
@@ -119,10 +119,15 @@ export async function wallpaperService(params: Record<string, unknown> | undefin
       tag: /^\d{1,6}$/.test(String(p.tag || '0')) ? String(p.tag || '0') : '0',
       type: ['static', 'dynamic'].includes(String(p.type)) ? String(p.type) : 'all',
       sort: p.sort === 'hot' ? 'hot' : 'latest',
+      ...(text(p.libraryId, 80) ? { libraryId: text(p.libraryId, 80) } : {}),
     })
   }
   if (action === 'bing')
-    return api('/xtab/widgets/wallpapers/bing/list', undefined, undefined, { page: page(p.page), size: size(p.size, 16) })
+    return api('/xtab/widgets/wallpapers/bing/list', undefined, undefined, {
+      page: page(p.page),
+      size: size(p.size, 16),
+      ...(text(p.libraryId, 80) ? { libraryId: text(p.libraryId, 80) } : {}),
+    })
   // 官方壁纸：需匿名票据；后端返回的资源地址已带短时签名，这里只补全自有域名。
   if (action === 'official') {
     const result = await officialList({ page: page(p.page), size: size(p.size, 24) })
@@ -161,7 +166,12 @@ export async function wallpaperService(params: Record<string, unknown> | undefin
     if (p.sort !== undefined && Number.isFinite(Number(p.sort))) body.sort = Number(p.sort)
     return api('/xtab/wallpapers/official/update', await token(), body)
   }
-  if (action === 'bingToday') return api('/xtab/widgets/wallpapers/bing/today')
+  if (action === 'bingToday') {
+    const libraryId = text(p.libraryId, 80)
+    return libraryId
+      ? api('/xtab/widgets/wallpapers/bing/today', undefined, undefined, { libraryId })
+      : api('/xtab/widgets/wallpapers/bing/today')
+  }
   if (action === 'wallhaven')
     return api('/xtab/widgets/wallpapers/wallhaven/list', undefined, undefined, {
       page: page(p.page),
@@ -169,6 +179,7 @@ export async function wallpaperService(params: Record<string, unknown> | undefin
       category: text(p.category, 30),
       sort: text(p.sort, 12),
       seed: text(p.seed, 9),
+      ...(text(p.libraryId, 80) ? { libraryId: text(p.libraryId, 80) } : {}),
     })
   if (action === 'mine') {
     const result = await api<{ items?: Record<string, unknown>[] }>('/xtab/wallpapers/mine', await token())

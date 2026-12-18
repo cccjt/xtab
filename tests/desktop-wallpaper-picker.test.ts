@@ -9,42 +9,52 @@ import {
   normalizeWallpaperLibraries,
   normalizeWallpaperPage,
   switchDesktopWallpaper,
+  type WallpaperLibrary,
   type WallpaperPickerService,
 } from '../src/desktop/wallpaper-picker'
 
-/** 用明确服务响应验证选图、混合来源和异常，不访问真实网络。 */
+/** 用明确服务响应验证选图、数据源配置与异常，不访问真实网络。 */
 function service(request: WallpaperPickerService['request']): WallpaperPickerService {
   return { request, upload: vi.fn(), commons: vi.fn(async () => ({ items: [], hasMore: false })) }
 }
 
 describe('自有桌面壁纸库', () => {
-  it('混合图库保留成功来源及原始身份，个别源失败不填充假图片', async () => {
-    const adapter = service(
-      vi.fn(async (params) => {
-        if (params.action === 'wallhaven') throw Error('上游不可用')
-        return {
-          status: 'ok',
-          data: [{ _id: 'bing-1', raw: 'https://www.bing.com/th?id=1', thumb: 'https://www.bing.com/thumb', name: '必应今日' }],
-          count: 1,
-        }
-      }),
+  it('壁纸库配置只保留标量参数，并在取图时传给摄影图库', async () => {
+    const list = normalizeWallpaperLibraries({
+      libraries: [
+        { id: 'a', name: '摄影图库', source: 'picsum', config: { url: 'https://mirror.example/list', days: 4, bad: { nested: true } } },
+      ],
+    })
+    expect(list[0].config).toEqual({ url: 'https://mirror.example/list', days: 4 })
+    const request = vi.fn(async () => ({ status: 'ok', data: [], hasMore: false }))
+    await loadWallpaperPage('picsum', 1, service(request), '', false, 'updateTime', undefined, list[0])
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'picsum', libraryId: 'a', url: 'https://mirror.example/list' }),
     )
-    const result = await loadWallpaperPage('mixed', 1, adapter)
-    expect(result.items).toHaveLength(1)
-    expect(result.items[0]).toMatchObject({ id: 'bing-1', source: 'bing', label: '必应', name: '必应今日' })
-    expect(result.hasMore).toBe(false)
   })
 
-  it('混合图库全部请求失败时明确报错', async () => {
+  it('壁纸库 ID 随必应/抖音请求下发，开源图库使用配置关键词', async () => {
+    const calls: Record<string, unknown>[] = []
     const adapter = service(
-      vi.fn(async () => {
-        throw Error('不可用')
+      vi.fn(async (params) => {
+        calls.push(params)
+        return { status: 'ok', data: [], count: 0 }
       }),
     )
-    adapter.commons = async () => {
-      throw Error('不可用')
-    }
-    await expect(loadWallpaperPage('mixed', 1, adapter)).rejects.toThrow('壁纸加载失败')
+    const bing: WallpaperLibrary = { id: 'lib-1', name: '必应', category: 'bing', officialSource: 'xtab', config: { url: 'https://mirror.example/api' } }
+    await loadWallpaperPage('bing', 1, adapter, '', false, 'updateTime', undefined, bing)
+    expect(calls[calls.length - 1]).toMatchObject({ action: 'bing', libraryId: 'lib-1' })
+    const douyin: WallpaperLibrary = { id: 'lib-2', name: '抖音', category: 'video', officialSource: 'douyin', config: { sort: 'latest' } }
+    await loadWallpaperPage('video', 1, adapter, '', false, 'useTotal', { source: 'douyin', cursor: 0, tag: '0', type: 'all' }, douyin)
+    expect(calls[calls.length - 1]).toMatchObject({ action: 'douyin', libraryId: 'lib-2' })
+    const commons = vi.fn(async (_page: number, _size: number, config?: Record<string, unknown>) => {
+      expect(config).toMatchObject({ keyword: 'mountain' })
+      return { items: [], hasMore: false }
+    })
+    adapter.commons = commons
+    const library: WallpaperLibrary = { id: 'lib-3', name: '开源', category: 'commons', officialSource: 'xtab', config: { keyword: 'mountain' } }
+    await loadWallpaperPage('commons', 1, adapter, '', false, 'updateTime', undefined, library)
+    expect(commons).toHaveBeenCalled()
   })
 
   it('官方视频保留封面且分页按后端 count 判断', () => {
@@ -137,7 +147,7 @@ describe('自有桌面壁纸库', () => {
       throw Error('菜单不可用')
     })
     await expect(loadWallpaperLibraries(service(request))).rejects.toThrow('菜单不可用')
-    expect(defaultWallpaperLibraries).toHaveLength(9)
+    expect(defaultWallpaperLibraries).toHaveLength(8)
     expect(defaultWallpaperLibraries.some((item) => item.category === 'userCollect')).toBe(false)
     expect(favoriteWallpaperLibrary).toMatchObject({ name: '我的收藏', category: 'userCollect' })
   })

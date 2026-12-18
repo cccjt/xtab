@@ -26,7 +26,7 @@ import {
 
 const props = defineProps<{ desktop: Desktop; service?: WallpaperPickerService; namespace?: string }>()
 const emit = defineEmits<{ change: [desktop: Desktop]; close: [] }>()
-const category = ref<WallpaperCategory>('mixed')
+const category = ref<WallpaperCategory>('picsum')
 const dialogElement = ref<HTMLElement>()
 const rows = ref<WallpaperItem[]>([]),
   page = ref(1),
@@ -58,9 +58,11 @@ const officialAdmin = ref(false),
 const officialSource = ref<'xtab' | 'douyin'>('xtab')
 // 壁纸库左侧菜单由后台动态下发；接口不可用时继续使用内置项。
 const libraries = ref<WallpaperLibrary[]>([...defaultWallpaperLibraries])
-const activeLibraryId = ref(defaultWallpaperLibraries.find((item) => item.category === 'mixed')?.id || '')
+const activeLibraryId = ref(defaultWallpaperLibraries.find((item) => item.category === 'picsum')?.id || '')
 /** 实际渲染的左侧菜单：后台菜单 + 固定在最底部的我的收藏。 */
 const wallpaperMenu = computed(() => [...libraries.value, favoriteWallpaperLibrary])
+/** 当前选中的壁纸库；取图参数与数据源配置都从这里读取。 */
+const activeLibrary = computed(() => wallpaperMenu.value.find((item) => item.id === activeLibraryId.value))
 const douyinType = ref<'all' | 'static' | 'dynamic'>('all')
 const douyinTag = ref('0'),
   douyinCursor = ref(0)
@@ -158,7 +160,7 @@ watch(currentPreview, async (item) => {
     if (generation === previewGeneration) error.value = reason instanceof Error ? reason.message : '壁纸加载失败'
   }
 })
-const galleryMode = computed(() => ['mixed', 'commons', 'picsum'].includes(category.value))
+const galleryMode = computed(() => ['commons', 'picsum'].includes(category.value))
 const now = ref(new Date())
 const clock = computed(() => clockParts(now.value, clockConfig(local.value).hour24, false))
 const lunar = computed(() => lunarText(now.value))
@@ -200,7 +202,10 @@ async function load(target = 1, append = false) {
     let result
     if (category.value === 'local') {
       // 游客正常展示本机清单；云端列表无权限不阻断本地上传。
-      const [device, cloud] = await Promise.allSettled([listLocalWallpapers(namespace.value), loadWallpaperPage('local', 1, service.value)])
+      const [device, cloud] = await Promise.allSettled([
+        listLocalWallpapers(namespace.value),
+        loadWallpaperPage('local', 1, service.value, '', false, 'updateTime', undefined, activeLibrary.value),
+      ])
       const localItems = device.status === 'fulfilled' ? device.value : []
       const remoteIds = new Set(localItems.map((item) => item.remoteId).filter(Boolean))
       const cloudItems = cloud.status === 'fulfilled' ? cloud.value.items.filter((item) => !remoteIds.has(item.id)) : []
@@ -208,8 +213,8 @@ async function load(target = 1, append = false) {
       result = { items: [...localItems, ...cloudItems], hasMore: false }
     } else if (category.value === 'bing') {
       const [listing, today] = await Promise.allSettled([
-        loadWallpaperPage('bing', target, service.value),
-        service.value.request({ action: 'bingToday' }),
+        loadWallpaperPage('bing', target, service.value, '', false, 'updateTime', undefined, activeLibrary.value),
+        service.value.request({ action: 'bingToday', ...(activeLibrary.value?.id ? { libraryId: activeLibrary.value.id } : {}) }),
       ])
       if (id !== requestId) return
       if (today.status === 'fulfilled') {
@@ -234,7 +239,7 @@ async function load(target = 1, append = false) {
         cursor: append ? douyinCursor.value : 0,
         tag: douyinTag.value,
         type: douyinType.value,
-      })
+      }, activeLibrary.value)
     if (id !== requestId) return
     // 热榜更新可能跨页重复，按来源内身份去重且保留当前已显示的条目。
     rows.value = append ? [...new Map([...rows.value, ...result.items].map((item) => [item.id, item])).values()] : result.items
@@ -249,15 +254,24 @@ async function load(target = 1, append = false) {
     if (id === requestId) loading.value = false
   }
 }
+/** 应用当前壁纸库的默认筛选：Wallhaven 分类/排序与抖音类型/排序，其余数据源保持默认。 */
+function applyLibraryConfig() {
+  const config = activeLibrary.value?.config || {}
+  const configCategory = typeof config.category === 'string' ? config.category : ''
+  categoryFilter.value = category.value === 'wallhaven' && filters.some((item) => item.id === configCategory) ? configCategory : ''
+  random.value = category.value === 'wallhaven' && config.sort === 'random'
+  const douyin = officialSource.value === 'douyin'
+  const configType = typeof config.type === 'string' ? config.type : ''
+  douyinType.value = douyin && ['all', 'static', 'dynamic'].includes(configType) ? configType as 'all' | 'static' | 'dynamic' : 'all'
+  officialSort.value = douyin ? (config.sort === 'latest' ? 'updateTime' : 'useTotal') : 'updateTime'
+}
 watch(category, () => {
   void updateTabsIndicator()
   rows.value = []
   page.value = 1
   preview.value = -1
-  categoryFilter.value = ''
-  random.value = false
+  applyLibraryConfig()
   if (category.value === 'video') {
-    officialSort.value = officialSource.value === 'douyin' ? 'useTotal' : 'updateTime'
     void checkOfficialPermission()
   }
   void load()
@@ -298,8 +312,7 @@ async function loadLibraries() {
       wallpaperMenu.value.find((item) => item.id === activeLibraryId.value) ||
       list.find((item) => item.category === category.value && item.officialSource === officialSource.value)
     if (current) {
-      activeLibraryId.value = current.id
-      void updateTabsIndicator()
+      chooseLibrary(current)
       return
     }
     const [first] = list
@@ -308,21 +321,23 @@ async function loadLibraries() {
     /* 菜单接口失败不阻断壁纸加载，继续使用内置菜单。 */
   }
 }
-/** 选择壁纸库：高亮与数据源同步更新，分类变化复用既有重置与加载流程。 */
+/** 选择壁纸库：应用该分组的默认筛选；分类或数据源变化时按既有流程重置并加载。 */
 function chooseLibrary(item: WallpaperLibrary) {
-  activeLibraryId.value = item.id
+  const changed = activeLibraryId.value !== item.id
   const sourceChanged = officialSource.value !== item.officialSource
-  if (category.value === item.category && !sourceChanged) {
+  activeLibraryId.value = item.id
+  officialSource.value = item.officialSource
+  if (category.value !== item.category) {
+    category.value = item.category
+    return
+  }
+  // 重复点击当前分组只更新指示条，保留用户已选的排序/筛选。
+  if (!changed && !sourceChanged) {
     void updateTabsIndicator()
     return
   }
-  officialSource.value = item.officialSource
-  officialSort.value = item.officialSource === 'douyin' ? 'useTotal' : 'updateTime'
-  if (category.value !== item.category) category.value = item.category
-  else {
-    void updateTabsIndicator()
-    resetOfficialList()
-  }
+  applyLibraryConfig()
+  resetOfficialList()
 }
 /** 官方图片直接上传，MP4 可选封面；取消封面选择也可上传无封面视频。 */
 function chooseOfficialUpload() {

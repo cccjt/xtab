@@ -1,7 +1,7 @@
 import type { Desktop, Json } from '../native-model'
 import { wallpaperService, uploadWallpaper, uploadOfficialWallpaper } from '../wallpaper-service'
 
-export type WallpaperCategory = 'color' | 'mixed' | 'commons' | 'picsum' | 'bing' | 'video' | 'wallhaven' | 'local' | 'userCollect'
+export type WallpaperCategory = 'color' | 'commons' | 'picsum' | 'bing' | 'video' | 'wallhaven' | 'local' | 'userCollect'
 export interface WallpaperItem {
   id: string
   src: string
@@ -33,7 +33,7 @@ export interface WallpaperPage {
 export interface WallpaperPickerService {
   request(params: Record<string, unknown>): Promise<unknown>
   upload(file: File): Promise<{ id: string; url: string; name: string; type: number; thumb: string }>
-  commons?(page: number, size: number): Promise<WallpaperPage>
+  commons?(page: number, size: number, config?: Record<string, unknown>): Promise<WallpaperPage>
   uploadOfficial?(file: File, cover: File | null, name: string): Promise<unknown>
 }
 export const defaultWallpaperPickerService: WallpaperPickerService = {
@@ -47,11 +47,12 @@ export interface WallpaperLibrary {
   name: string
   category: WallpaperCategory
   officialSource: 'xtab' | 'douyin'
+  /** 后台配置的数据源地址与专属参数；缺失表示使用官方默认。 */
+  config?: Record<string, unknown>
 }
 /** 数据源标识到取图分类的映射；未知标识一律丢弃，不渲染无效菜单。 */
 const LIBRARY_SOURCES: Record<string, { category: WallpaperCategory; officialSource: 'xtab' | 'douyin' }> = {
   color: { category: 'color', officialSource: 'xtab' },
-  mixed: { category: 'mixed', officialSource: 'xtab' },
   commons: { category: 'commons', officialSource: 'xtab' },
   picsum: { category: 'picsum', officialSource: 'xtab' },
   bing: { category: 'bing', officialSource: 'xtab' },
@@ -67,10 +68,9 @@ export const favoriteWallpaperLibrary: WallpaperLibrary = {
   category: 'userCollect',
   officialSource: 'xtab',
 }
-/** 后台接口不可用时的内置菜单，保持旧版分类与顺序，离线也能打开壁纸库。 */
+/** 后台接口不可用时的内置菜单，保持旧版分类与顺序（精选合集已下线），离线也能打开壁纸库。 */
 export const defaultWallpaperLibraries: WallpaperLibrary[] = [
   { id: 'builtin-color', name: '纯色', category: 'color', officialSource: 'xtab' },
-  { id: 'builtin-mixed', name: '精选合集', category: 'mixed', officialSource: 'xtab' },
   { id: 'builtin-commons', name: '开源图库', category: 'commons', officialSource: 'xtab' },
   { id: 'builtin-picsum', name: '摄影图库', category: 'picsum', officialSource: 'xtab' },
   { id: 'builtin-bing', name: '必应壁纸', category: 'bing', officialSource: 'xtab' },
@@ -79,6 +79,18 @@ export const defaultWallpaperLibraries: WallpaperLibrary[] = [
   { id: 'builtin-wallhaven', name: 'Wallhaven', category: 'wallhaven', officialSource: 'xtab' },
   { id: 'builtin-local', name: '自定义壁纸', category: 'local', officialSource: 'xtab' },
 ]
+/** 归一化后台配置：只保留标量键值，字符串按用途限长，异常结构直接丢弃。 */
+function normalizeLibraryConfig(value: unknown): Record<string, unknown> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const out: Record<string, unknown> = {}
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    if (!/^[a-zA-Z][a-zA-Z0-9]{0,31}$/.test(key)) continue
+    if (typeof item === 'string') out[key] = item.slice(0, key === 'url' ? 2000 : 200)
+    else if (typeof item === 'number' && Number.isFinite(item)) out[key] = item
+    else if (typeof item === 'boolean') out[key] = item
+  }
+  return Object.keys(out).length ? out : undefined
+}
 /** 后端菜单归一化：字段不合法或数据源未知的条目直接丢弃，避免出现点不开的分类。 */
 export function normalizeWallpaperLibraries(result: unknown): WallpaperLibrary[] {
   const value = (Array.isArray(result) ? { libraries: result } : result || {}) as Record<string, unknown>
@@ -93,7 +105,8 @@ export function normalizeWallpaperLibraries(result: unknown): WallpaperLibrary[]
     const mapping = LIBRARY_SOURCES[String(entry.source || '')]
     if (!id || !name || !mapping || seen.has(id)) continue
     seen.add(id)
-    libraries.push({ id, name, category: mapping.category, officialSource: mapping.officialSource })
+    const config = normalizeLibraryConfig(entry.config)
+    libraries.push({ id, name, category: mapping.category, officialSource: mapping.officialSource, ...(config ? { config } : {}) })
   }
   return libraries
 }
@@ -146,14 +159,31 @@ export function normalizeWallpaperPage(result: unknown, source: string, page: nu
   }
 }
 
-/** Commons 公开位图接口沿用原版图库协议，只接受 Wikimedia 图片地址。 */
-async function commonsPage(page: number, size: number): Promise<WallpaperPage> {
+/** 开源图库接口地址与关键词可由后台配置；默认沿用 Wikimedia 公开接口。 */
+const DEFAULT_COMMONS_URL = 'https://commons.wikimedia.org/w/api.php'
+const DEFAULT_COMMONS_KEYWORD = 'landscape filetype:bitmap'
+/** 读取配置里的字符串，非字符串按空值处理。 */
+function configText(config: Record<string, unknown> | undefined, key: string) {
+  const value = config?.[key]
+  return typeof value === 'string' ? value.trim() : ''
+}
+/** 接口地址只接受 http/https 绝对地址，否则回退官方默认。 */
+function configUrl(config: Record<string, unknown> | undefined, fallback: string) {
+  const value = configText(config, 'url')
+  return /^https?:\/\//i.test(value) ? value : fallback
+}
+/** 追加查询参数，兼容地址中已有查询串。 */
+function appendQuery(url: string, query: URLSearchParams) {
+  return url + (url.includes('?') ? '&' : '?') + query.toString()
+}
+/** Commons 公开位图接口沿用原版图库协议；镜像地址与关键词由后台配置覆盖。 */
+async function commonsPage(page: number, size: number, config?: Record<string, unknown>): Promise<WallpaperPage> {
   const query = new URLSearchParams({
     action: 'query',
     format: 'json',
     origin: '*',
     generator: 'search',
-    gsrsearch: 'landscape filetype:bitmap',
+    gsrsearch: configText(config, 'keyword') || DEFAULT_COMMONS_KEYWORD,
     gsrnamespace: '6',
     gsrlimit: String(size),
     gsroffset: String((page - 1) * size),
@@ -161,7 +191,7 @@ async function commonsPage(page: number, size: number): Promise<WallpaperPage> {
     iiprop: 'url|size|mime',
     iiurlwidth: '480',
   })
-  const response = await fetch('https://commons.wikimedia.org/w/api.php?' + query, {
+  const response = await fetch(appendQuery(configUrl(config, DEFAULT_COMMONS_URL), query), {
     credentials: 'omit',
     redirect: 'error',
     signal: AbortSignal.timeout(12000),
@@ -171,20 +201,22 @@ async function commonsPage(page: number, size: number): Promise<WallpaperPage> {
   const pages = Object.values(value?.query?.pages || {}) as Array<{
     pageid: number
     title: string
-    imageinfo?: Array<{ url: string; thumburl?: string; mime: string }>
+    imageinfo?: Array<{ url?: string; thumburl?: string; mime?: string }>
   }>
   const items = pages.flatMap((entry): WallpaperItem[] => {
     const info = entry.imageinfo?.[0]
-    if (!info || !info.mime.startsWith('image/') || !info.url.startsWith('https://upload.wikimedia.org/')) return []
-    const thumb = info.thumburl || info.url
-    const pos = thumb.indexOf('px-')
-    const src = pos > 0 ? thumb.slice(0, thumb.lastIndexOf('/', pos)) + '/1280px-' + thumb.slice(pos + 3) : info.url
-    return [{ id: 'commons-' + entry.pageid, name: entry.title.replace(/^File:/, ''), src, thumb, type: 1, source: 'commons' }]
+    const url = typeof info?.url === 'string' && /^https?:\/\//i.test(info.url) ? info.url : ''
+    if (!info || !info.mime?.startsWith('image/') || !url) return []
+    const thumb = typeof info.thumburl === 'string' && /^https?:\/\//i.test(info.thumburl) ? info.thumburl : url
+    // 只有 Wikimedia 缩略图能按 xxxpx- 规则提升到 1280px，镜像地址直接使用原图。
+    const pos = thumb.startsWith('https://upload.wikimedia.org/') ? thumb.indexOf('px-') : -1
+    const src = pos > 0 ? thumb.slice(0, thumb.lastIndexOf('/', pos)) + '/1280px-' + thumb.slice(pos + 3) : url
+    return [{ id: 'commons-' + entry.pageid, name: String(entry.title || '').replace(/^File:/, ''), src, thumb, type: 1, source: 'commons' }]
   })
   return { items, hasMore: items.length === size }
 }
 
-/** 所有分类复用自有服务；混合精选交错排列，单一源失败不丢掉其他真实结果。 */
+/** 所有分类复用自有服务；壁纸库配置会随请求下发给对应数据源。 */
 export async function loadWallpaperPage(
   category: WallpaperCategory,
   page: number,
@@ -193,8 +225,11 @@ export async function loadWallpaperPage(
   random = false,
   sortKey = 'updateTime',
   official?: OfficialWallpaperOptions,
+  library?: WallpaperLibrary,
 ): Promise<WallpaperPage> {
   const size = category === 'video' || category === 'userCollect' ? 16 : 24
+  const config = library?.config
+  const libraryId = library?.id || ''
   // 抖音按上游游标翻页，图集展开后的卡片数不参与下一页偏移计算。
   if (category === 'video' && official?.source === 'douyin') {
     return normalizeWallpaperPage(
@@ -205,44 +240,30 @@ export async function loadWallpaperPage(
         tag: official.tag || '0',
         type: official.type || 'all',
         sort: sortKey === 'useTotal' ? 'hot' : 'latest',
+        ...(libraryId ? { libraryId } : {}),
       }),
       'douyin',
       page,
       size,
     )
   }
-  if (category === 'commons') return (service.commons || commonsPage)(page, size)
-  if (category === 'mixed') {
-    const result = await Promise.allSettled([
-      page === 1
-        ? service.request({ action: 'bing', page, size: 8 }).then((value) => normalizeWallpaperPage(value, 'bing', page, 8))
-        : Promise.resolve({ items: [], hasMore: false }),
-      (service.commons || commonsPage)(page, 8),
-      service
-        .request({ action: 'wallhaven', page, size: 8, category: '', sort: 'toplist' })
-        .then((value) => normalizeWallpaperPage(value, 'wallhaven', page, 8)),
-    ])
-    const groups = result.map((entry) => (entry.status === 'fulfilled' ? entry.value : { items: [], hasMore: false }))
-    const items: WallpaperItem[] = []
-    for (let index = 0; index < Math.max(...groups.map((group) => group.items.length)); index++) {
-      for (const [groupIndex, group] of groups.entries())
-        if (group.items[index]) items.push({ ...group.items[index]!, label: ['必应', '开源', 'Wallhaven'][groupIndex] })
-    }
-    if (!items.length && result.every((entry) => entry.status === 'rejected')) throw Error('壁纸加载失败，请重试')
-    return { items, hasMore: groups.some((group) => group.hasMore) }
-  }
+  if (category === 'commons') return (service.commons || commonsPage)(page, size, config)
   if (category === 'color') return { items: [], hasMore: false }
   const action = ({ video: 'official', userCollect: 'favorites', local: 'mine' } as Record<string, string>)[category] || category
+  const request: Record<string, unknown> = {
+    action,
+    page,
+    size,
+    category: categoryFilter,
+    sort: random ? 'random' : 'toplist',
+    seed: random ? String(Date.now()).slice(-9) : '',
+    ...(category === 'video' ? { sortKey } : {}),
+  }
+  if (libraryId) request.libraryId = libraryId
+  // 摄影图库由插件直连上游，配置地址随请求传给 picsum 适配器。
+  if (category === 'picsum' && typeof config?.url === 'string' && config.url.trim()) request.url = config.url.trim()
   return normalizeWallpaperPage(
-    await service.request({
-      action,
-      page,
-      size,
-      category: categoryFilter,
-      sort: random ? 'random' : 'toplist',
-      seed: random ? String(Date.now()).slice(-9) : '',
-      ...(category === 'video' ? { sortKey } : {}),
-    }),
+    await service.request(request),
     category === 'local' ? 'custom' : category,
     page,
     size,
