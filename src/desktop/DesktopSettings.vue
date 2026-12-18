@@ -102,9 +102,14 @@ async function reset(kind: 'base' | 'icon') {
   const snapshot = await requestDesktopReset(kind, draft.value, props.defaults, props.service)
   if (snapshot) draft.value = reactive(snapshot as object) as Desktop
 }
+/** 反馈页未登录时跳转到账号页完成登录，不在反馈页内嵌登录表单。 */
+function openTab(tab: string) {
+  active.value = resolveTab(tab)
+}
 provide('desktopSettingsContext', {
   open,
   reset,
+  openTab,
   get canReset() {
     return !!props.defaults || !!props.service
   },

@@ -192,6 +192,8 @@ export function installDesktopSelection(options){
  function showMenu(event){
   if(!selected.size||dialog)return;const root=currentGrid(),item=event.target.closest('[data-dragid]');
   if(!root?.contains(event.target)||(item&&!selected.has(item.dataset.dragid))){clear();return;}
+  // 仅选中一项时不再弹批量菜单：图标右键交给自身菜单，空白右键回到桌面空白菜单。
+  if(selected.size===1){closeMenu();if(!item)clear();return;}
   event.preventDefault();event.stopImmediatePropagation();closeMenu();
   const items=chosen();if(!items.length){clear();return;}menu=document.createElement('div');menu.className='xtab-selection-menu';menu.style.fontFamily=desktopStyle.fontFamily;menu.setAttribute('role','menu');menu.setAttribute('aria-label','所选图标批量操作');
   const heading=document.createElement('div');heading.className='xtab-selection-count';heading.textContent=`已选择 ${items.length} 项`;menu.append(heading);

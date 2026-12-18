@@ -49,6 +49,9 @@ function retiresWeatherSource(candidate,current){
 export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Function},setup(props,context){
  const expose=context?.expose;
  const theme=inject('xtab-widget-theme',null),detail=ref({}),surfaces=ref([]),surfaceActive=ref(false),clip=ref(''),frameLayout=ref(null);
+ // 移动端模拟下沙箱 iframe 的内部视口会小于元素尺寸，按实测比例放大 iframe 画布后内容才能 1:1 落在卡片/详情上。
+ const frameRatio=ref(1),detailFrameRatio=ref(1);
+ let bootSeen=false,detailBootSeen=false;
  // 分组常驻后整块面板会被整屏平移：把卡片坐标换算成「本组在前台时」的位置，
  // iframe 偏移与沙箱根节点用同一个值，滑动过程中内容自然跟随卡片，无需逐帧纠正。
  function panelShift(element){
@@ -322,6 +325,7 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
   try{detailMedia?.destroy();}catch{};detailMedia=null;
   if(target&&id)try{target.postMessage({type:'xtab-script:dispose',run:id},'*');}catch{}
   detailActive.value=false;detailLoading.value=false;detailReady.value=false;detailError.value='';fullscreen.value=false;view.value='card';
+  detailBootSeen=false;detailFrameRatio.value=1;
   updateScrollLock();
   if(detailDialog.value?.open)try{detailDialog.value.close();}catch{}
  }
@@ -391,6 +395,8 @@ function detailRequest(target,params){
   const currentMedia=detailMedia;
   detailHost=createScriptHost({component:props.data.id+':detail',cacheComponent:props.data.id,storageComponent:props.data.scriptStorageId||props.data.id,runId:currentRun,preview:!!props.preview,initialStorage:props.data.config.scriptStorage||{},readFile:params=>readPluginFile(activePackageKey,params?.path,params?.mode),send:value=>{if(detailActive.value&&detailRun===currentRun)detailPost(value);},onDetail:detailRequest,onPage:params=>{const action=params?.action;if(action==='open'||action==='set'){openPage(params.route||'');return;}throw Error('页面操作无效');},onRoute:params=>{const action=params?.action;if(action==='get')return '';if(action==='set'){openPage(params.route||'');return;}throw Error('页面路由操作无效');},onMedia:params=>currentMedia.handle(params),onError:reason=>{if(detailActive.value&&detailRun===currentRun){detailError.value=String(reason?.message||reason);detailLoading.value=false;}}});
   target.postMessage({run:currentRun,type:'xtab-script:init',code:activeInit.code,metadata:jsonValue(activeInit.metadata),layout:jsonValue(layout()),view:'detail',preview:!!props.preview,debug:!!props.debug||!!debugSink,legacyBuiltin:activeInit.legacyBuiltin,initialData:jsonValue(props.data.config.scriptData||{}),detailData:jsonValue(detailOpenData)},'*');
+  // 详情初始化后补一次视口测量，补偿移动端沙箱内部视口小于弹窗正文的情况。
+  if(typeof window!=='undefined'&&window.innerWidth<=720)setTimeout(()=>{if(detailRun===currentRun&&detailActive.value&&!destroying)try{target.postMessage({type:'xtab-script:measure'},'*');}catch{}},80);
  }
  async function changeView(target,params){
   if(params?.action==='update')return updateDetail(params.options);
@@ -427,6 +433,8 @@ function detailRequest(target,params){
   do{
    restartQueued=false;await stop();if(destroying)break;
    view.value='card';fullscreen.value=false;ownDetailHeader.value=false;run=crypto.randomUUID();stopping=null;activeWindow=null;error.value='';activeInit=null;running.value=props.data.config.scriptEnabled!==false;revision.value++;
+   // iframe 即将重建，视口补偿比例与上报状态必须归零后重新测量。
+   bootSeen=false;frameRatio.value=1;
    loadSnapshot();
   }while(restartQueued);
   restarting=false;
@@ -529,10 +537,31 @@ function detailRequest(target,params){
    const initialLayout=layout();frameLayout.value=initialLayout;await nextTick();
    if(run!==currentRun||destroying||stopping||restarting||!running.value)return;
    post({type:'xtab-script:init',code,metadata:jsonValue(metadata.value),layout:initialLayout,preview:!!props.preview,debug:!!props.debug||!!debugSink,snapshot:!props.preview&&!props.debug&&!debugSink&&!overrideSource,legacyBuiltin:!!legacy,initialData:jsonValue(props.data.config.scriptData||{})});
+   // 启动上报可能早于宿主监听或晚于测量；窄屏初始化后再补一次视口测量。
+   const measureTarget=target;
+   if(typeof window!=='undefined'&&window.innerWidth<=720)setTimeout(()=>{if(run===currentRun&&!destroying)try{measureTarget?.postMessage({type:'xtab-script:measure'},'*');}catch{}},80);
   }catch(reason){if(run===currentRun&&!destroying){error.value=String(reason?.message||reason);debugEvent({type:'error',message:error.value,stack:reason?.stack});}}finally{if(initializing===currentRun)initializing=false;}
  }
  function receive(event){
   const data=event?.data;if(!data||typeof data!=='object')return;
+  // 沙箱启动/测量上报真实视口：只在首次收到时计算放大比例，避免补偿后再次上报把比例乘回去。
+  if(data.type==='xtab-script:boot'||data.type==='xtab-script:metrics'){
+   const width=Number(data.value?.width);
+   if(event.source===frame.value?.contentWindow){
+    // 卡片坐标系始终是宿主视口：用宿主视口宽 / 沙箱实际视口宽得到放大比例。
+    if(!bootSeen&&width>0&&window.innerWidth>width*1.02)frameRatio.value=window.innerWidth/width;
+    if(width>0)bootSeen=true;
+    return;
+   }
+   if(event.source===detailFrame.value?.contentWindow){
+    // 详情坐标系是弹窗正文大小；测量时 iframe 仍按 100% 布局，可直接取当前宽度。
+    const rect=detailFrame.value?.getBoundingClientRect?.();
+    if(!detailBootSeen&&width>0&&rect?.width>width*1.02)detailFrameRatio.value=rect.width/width;
+    if(width>0)detailBootSeen=true;
+    return;
+   }
+   return;
+  }
   // 沙箱存活回执：只解除对应的探测，不进入后续脚本消息处理。
   if(data.type==='xtab-script:pong'&&typeof data.token==='string'){pings.get(data.token)?.();return;}
   // 详情实例只处理自己的服务与轮询，不改变卡片实例状态或桌面交互。
@@ -616,10 +645,18 @@ function detailRequest(target,params){
  window.addEventListener('xtab:plugin-package-ready',packageReady);window.addEventListener('online',packageOnline);
  unmounted(()=>{destroying=true;clearPackageRetry();window.removeEventListener('xtab:plugin-package-ready',packageReady);window.removeEventListener('online',packageOnline);observer?.disconnect();window.removeEventListener('resize',syncSurfaces);window.removeEventListener('scroll',syncSurfaces,true);globalThis.document?.removeEventListener?.('pointerdown',onOutsidePointer,true);clearTimeout(outsideTimer);unregisterCard?.();window.removeEventListener('xtab:dispose-scripts',stopForImport);if(dialog.value?.open)dialog.value.close();if(detailDialog.value?.open)detailDialog.value.close();void stop().finally(()=>window.removeEventListener('message',receive));});
  // 卡片 iframe 始终保持整屏视口与固定偏移，详情打开与否都不改变卡片实例布局。
- function cardFrameStyle(){const value=frameLayout.value;if(props.preview||!value?.stableViewport)return undefined;const bounds=value.cardBounds;return{position:'absolute',left:(surfaceActive.value?0:-bounds.x)+'px',top:(surfaceActive.value?0:-bounds.y)+'px',width:value.viewport.width+'px',height:value.viewport.height+'px',maxWidth:'none',maxHeight:'none',flex:'none'};}
+ function cardFrameStyle(){
+  if(props.preview)return undefined;
+  // 沙箱实测内部视口小于宿主视口时按比例放大画布，让卡片的坐标系与宿主一致。
+  const ratio=frameRatio.value>1?frameRatio.value:1;
+  const viewport=frameLayout.value?.viewport||{width:window.innerWidth,height:window.innerHeight};
+  const bounds=frameLayout.value?.cardBounds;
+  if(!bounds||!frameLayout.value?.stableViewport)return{position:'absolute',left:0,top:0,width:viewport.width*ratio+'px',height:viewport.height*ratio+'px',maxWidth:'none',maxHeight:'none',flex:'none'};
+  return{position:'absolute',left:(surfaceActive.value?0:-bounds.x)+'px',top:(surfaceActive.value?0:-bounds.y)+'px',width:viewport.width*ratio+'px',height:viewport.height*ratio+'px',maxWidth:'none',maxHeight:'none',flex:'none'};
+ }
  // 详情样式只接受有限 CSS 变量，颜色值已在 setDetailOptions 校验。
  function detailDialogStyle(){
-  const o=detail.value,style={'--script-detail-width':detailLength(o.width,'vw'),'--script-detail-height':detailLength(o.height,'dvh')};
+  const o=detail.value,style={'--script-detail-width':detailLength(o.width,'vw'),'--script-detail-height':detailLength(o.height,'dvh'),'--script-frame-ratio':String(detailFrameRatio.value>1?detailFrameRatio.value:1)};
   if(o.radius!==undefined)style['--script-detail-radius']=o.radius+'px';
   if(o.background)style['--script-detail-bg']=o.background;
   if(o.color)style['--script-detail-color']=o.color;
@@ -638,6 +675,7 @@ function detailRequest(target,params){
   return ['xtab-script-surface','is-detail',fullscreen.value?'is-fullscreen':'',detailResizing.value?'is-resizing':'',detailDragging.value?'is-dragging':'',
    o.draggable===true&&ownHeader&&!fullscreen.value?'is-draggable':'',o.mask===false?'mask-hidden':'',o.maskBlur===false?'mask-no-blur':'',
    o.align==='top'?'align-top':o.align==='bottom'?'align-bottom':'',o.border===true?'has-border':'',o.shadow===false?'no-shadow':'',o.animation===false?'no-animation':'',
+   detailFrameRatio.value>1?'is-frame-ratio':'',
    ownHeader?'':'has-custom-header',o.frame?'has-legacy-frame':''];
  }
  // 独立页按钮：把当前组件放到新标签页，保留卡片与详情。

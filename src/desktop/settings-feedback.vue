@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { Send } from 'lucide-vue-next'
+import { inject, onBeforeUnmount, onMounted, ref } from 'vue'
+import { LogIn, Send } from 'lucide-vue-next'
 import { api, type Session } from '../auth'
 import { readStore, watchStore } from '../storage'
 import './settings-feedback.css'
@@ -34,6 +34,12 @@ const notice = ref('')
 let stopWatch: (() => void) | undefined
 // 请求代次：账号切换或重复刷新时丢弃迟到响应，避免把旧账号反馈显示给新账号。
 let generation = 0
+const settings = inject<{ openTab?: (tab: string) => void } | null>('desktopSettingsContext', null)
+
+/** 未登录引导：切到「账号与同步」页登录，返回本页后自动加载反馈。 */
+function goAccount(): void {
+  settings?.openTab?.('account')
+}
 
 /** 读取当前会话；设置页的账号面板在另一页，重新进入本页时即可拿到最新登录状态。 */
 async function readSession(): Promise<void> {
@@ -141,7 +147,7 @@ onBeforeUnmount(() => stopWatch?.())
     <!-- 提交区：登录后才能提交，内容限制 5～1000 字。 -->
     <section class="xtab-account-section" aria-label="提交反馈">
       <h3>提交反馈</h3>
-      <div class="setting-panel xtab-settings-panel xtab-feedback-panel">
+      <div class="setting-panel xtab-settings-panel" :class="{ 'xtab-feedback-panel': session }">
         <template v-if="session">
           <p class="xtab-feedback-tip">遇到问题或有功能建议，请在这里告诉我们；客服回复后可在下方查看结果。</p>
           <textarea
@@ -161,7 +167,16 @@ onBeforeUnmount(() => stopWatch?.())
           <p v-if="notice" class="xtab-feedback-notice" role="status">{{ notice }}</p>
         </template>
         <!-- 未登录只提示入口，不在设置页内嵌账号表单。 -->
-        <p v-else class="xtab-feedback-tip">登录后可提交反馈并查看客服回复，请先在「账号与同步」中登录。</p>
+        <div v-else class="xtab-settings-block">
+          <span class="xtab-settings-block-icon" aria-hidden="true"><LogIn :size="20" /></span>
+          <div class="xtab-settings-block-text">
+            <p class="xtab-settings-block-title">登录后提交反馈</p>
+            <p class="xtab-settings-block-desc">登录后可提交反馈并查看客服回复。</p>
+          </div>
+          <div class="xtab-settings-block-control">
+            <button type="button" class="xtab-account-action" @click="goAccount">去登录</button>
+          </div>
+        </div>
       </div>
     </section>
 

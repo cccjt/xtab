@@ -604,11 +604,6 @@
   z-index: 0;
 }
 
-/* 固定布局沿用配置宽度内的居中网格；只有自由布局才铺满整页。 */
-.app-main.is-canvas-layout.is-pixel-layout .app-icon-grid[data-xtab-grid] {
-  max-width: none;
-}
-
 .app-main.is-canvas-layout .app-grid {
   position: relative;
   margin: 0 auto;
@@ -685,9 +680,9 @@
   pointer-events: auto;
 }
 
+/* 容器铺满桌面，框选可从两侧空白起手；图标网格仍按 --app-grid-width 居中。 */
 .app-icon-grid[data-xtab-grid] {
   pointer-events: none;
-  max-width: var(--icon-max-width, 1350px);
   margin: 0 auto;
   padding: 0 var(--sidebar-width, 45px);
 }
@@ -901,6 +896,102 @@
 
 .app-sidebar.is-autoHide.active .app-sidebar-body[data-xtab-sidebar] {
   transform: translate(0);
+}
+
+/* 窄屏：侧栏不占内容宽度，收成底部悬浮按钮；点击展开完整侧栏面板。 */
+.app-sidebar.is-mobile[data-xtab-sidebar] {
+  top: auto;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  width: 100% !important;
+  height: auto;
+  max-height: min(78dvh, 560px);
+  z-index: 3;
+  animation: none;
+}
+
+.app-sidebar.is-mobile .app-sidebar-body[data-xtab-sidebar] {
+  justify-content: flex-start;
+  max-height: min(78dvh, 560px);
+  padding: 10px 10px calc(12px + env(safe-area-inset-bottom));
+  border-radius: 20px 20px 0 0;
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.28);
+  transform: translateY(105%);
+  transition: transform 0.24s ease;
+}
+
+.app-sidebar.is-mobile.is-mobile-open .app-sidebar-body[data-xtab-sidebar],
+.app-sidebar.is-mobile.is-autoHide.is-mobile-open .app-sidebar-body[data-xtab-sidebar] {
+  transform: translateY(0);
+}
+
+/* 自动隐藏配置在窄屏也由面板开关控制，不能被左右位移规则藏起来。 */
+.app-sidebar.is-mobile.is-autoHide .app-sidebar-body[data-xtab-sidebar] {
+  transform: translateY(105%);
+}
+
+.app-sidebar.is-mobile .app-sidebar-avatar[data-xtab-sidebar] {
+  margin: 4px auto 14px;
+}
+
+.app-sidebar.is-mobile .app-sidebar-group[data-xtab-sidebar] {
+  flex: none;
+  max-height: min(46dvh, 320px);
+}
+
+.app-sidebar.is-mobile .app-sidebar-setting[data-xtab-sidebar] {
+  height: 44px;
+}
+
+.app-sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+/* 底部悬浮入口：显示当前分组图标和名称，打开完整侧栏面板。 */
+.app-sidebar-fab {
+  position: fixed;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 18px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 22px;
+  color: var(--img-text, #fff);
+  background: rgba(var(--img-bg, 0, 0, 0), 0.55);
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.app-sidebar-fab:active {
+  transform: translateX(-50%) scale(0.96);
+}
+
+.app-sidebar-fab.is-open {
+  opacity: 0.92;
+}
+
+.app-sidebar-fab-icon {
+  display: inline-flex;
+}
+
+.app-sidebar-fab-name {
+  max-width: 8em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .app-sidebar-avatar[data-xtab-sidebar] {

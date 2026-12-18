@@ -4031,6 +4031,12 @@
   color: #d14d4d;
   font-size: 12px;
 }
+/* 重置连接等操作的中性结果提示，与错误提示区分。 */
+.own-desktop .xtab-settings-modal .xtab-ai-notice {
+  margin: 10px 0 12px;
+  color: var(--d-sub);
+  font-size: 12px;
+}
 @media (max-width: 600px) {
   .own-desktop .xtab-settings-modal .xtab-account-row {
     align-items: flex-start;
@@ -4109,14 +4115,14 @@
   box-shadow: 0 12px 40px #0005;
 }
 .own-desktop .xtab-settings-modal .el-dialog__header {
-  padding: 20px 52px 16px 22px;
+  padding: 14px 52px 12px 22px;
   flex-shrink: 0;
   margin: 0;
   border-bottom: 1px solid rgba(var(--alpha-color, 0, 0, 0), 0.06);
 }
+/* 顶部说明行已删除，标题不再保留两行最小高度，避免留下空白占位。 */
 .own-desktop .xtab-settings-modal .xtab-settings-heading {
   margin: 0;
-  min-height: 34px;
 }
 .own-desktop .xtab-settings-modal .xtab-settings-heading h3 {
   font-size: 17px;
@@ -4161,7 +4167,7 @@
 .own-desktop .xtab-settings-modal .setting-close {
   left: auto !important;
   right: 14px;
-  top: 15px;
+  top: 10px;
   width: 26px;
   height: 26px;
   border: 0;
@@ -4183,7 +4189,10 @@
     max-height: min(94dvh, calc(100dvh - 16px));
   }
   .own-desktop .xtab-settings-modal .el-dialog__header {
-    padding: 16px 44px 12px 16px;
+    padding: 12px 44px 10px 16px;
+  }
+  .own-desktop .xtab-settings-modal .setting-close {
+    top: 8px;
   }
   .own-desktop .xtab-settings-modal .el-dialog__body {
     padding: 8px;

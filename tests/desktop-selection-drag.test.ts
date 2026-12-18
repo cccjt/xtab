@@ -61,6 +61,8 @@ function harness(trackPreview = false, resizeEdge?: (event: any, id: string, edg
         const name = selector.replace(/^\./, '')
         return this.children.filter((child: any) => String(child.className).split(' ').includes(name))
       },
+      querySelector: () => null,
+      getBoundingClientRect: () => ({ left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100 }),
       setAttribute: vi.fn((name: string, value: string) => {
         attrs[name] = value
       }),
@@ -89,7 +91,7 @@ function harness(trackPreview = false, resizeEdge?: (event: any, id: string, edg
       return { left, top: 20, right: left + 60, bottom: 80 }
     },
     closest(selector: string): any {
-      return selector === '.app-item[data-dragid]' ? this : null
+      return selector === '.app-item[data-dragid]' || selector === '[data-dragid]' ? this : null
     },
     querySelector(selector: string): any {
       return selector === '.xtab-script-widget' ? {} : null
@@ -120,6 +122,7 @@ function harness(trackPreview = false, resizeEdge?: (event: any, id: string, edg
   let frameId = 0
   vi.stubGlobal('document', doc)
   vi.stubGlobal('window', bus())
+  vi.stubGlobal('innerWidth', 800)
   vi.stubGlobal('innerHeight', 600)
   vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => '18px' }))
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
@@ -325,6 +328,62 @@ it('直接选中单张卡片显示四边尺寸手柄，多选时不显示', () =
   const outlines = h.body.children[0].children.filter((child: any) => child.className === 'xtab-selection-outline')
   expect(outlines).toHaveLength(2)
   expect(outlines.every((child: any) => child.children.length === 0)).toBe(true)
+  h.controller()
+})
+
+it('只选中一项时右键图标不拦截事件，交由单项菜单并保留选中框', () => {
+  const h = harness()
+  h.controller.clear()
+  h.controller.select(['a'])
+  h.frame()
+  const event = {
+    target: h.items[0],
+    clientX: 40,
+    clientY: 40,
+    preventDefault: vi.fn(),
+    stopImmediatePropagation: vi.fn(),
+  }
+  h.doc.emit('contextmenu', event)
+  expect(event.preventDefault).not.toHaveBeenCalled()
+  expect(event.stopImmediatePropagation).not.toHaveBeenCalled()
+  expect(h.body.children.some((child: any) => child.className === 'xtab-selection-menu')).toBe(false)
+  expect(h.items[0].attrs['data-xtab-selected']).toBe('true')
+  h.controller()
+})
+
+it('只选中一项时右键桌面空白回到空白菜单并取消选择', () => {
+  const h = harness()
+  h.controller.clear()
+  h.controller.select(['a'])
+  h.frame()
+  const event = {
+    target: h.root,
+    clientX: 40,
+    clientY: 40,
+    preventDefault: vi.fn(),
+    stopImmediatePropagation: vi.fn(),
+  }
+  h.doc.emit('contextmenu', event)
+  expect(event.preventDefault).not.toHaveBeenCalled()
+  expect(h.items[0].attrs['data-xtab-selected']).toBeUndefined()
+  h.controller()
+})
+
+it('多选时右键仍拦截事件并显示批量菜单', () => {
+  const h = harness()
+  h.controller.clear()
+  h.controller.select(['a', 'b'])
+  h.frame()
+  const event = {
+    target: h.items[0],
+    clientX: 40,
+    clientY: 40,
+    preventDefault: vi.fn(),
+    stopImmediatePropagation: vi.fn(),
+  }
+  h.doc.emit('contextmenu', event)
+  expect(event.preventDefault).toHaveBeenCalled()
+  expect(h.body.children.some((child: any) => child.className === 'xtab-selection-menu')).toBe(true)
   h.controller()
 })
 

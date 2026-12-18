@@ -3118,7 +3118,7 @@
 }
 /* 说明区操作按钮沿用详情底栏的次级按钮尺寸，避免退化为紧贴文字的直角小方框。 */
 .xtab-introduction-head > .xtab-store-ghost,
-.xtab-introduction-tools > .xtab-store-ghost {
+.xtab-introduction-actions > .xtab-store-ghost {
   height: 28px;
   padding: 0 12px;
   border-radius: 8px;
@@ -3132,17 +3132,18 @@
     border-color 0.16s ease,
     color 0.16s ease;
 }
-.xtab-introduction-head > .xtab-store-ghost svg {
+.xtab-introduction-head > .xtab-store-ghost svg,
+.xtab-introduction-actions > .xtab-store-ghost svg {
   display: block;
   flex: none;
 }
 .xtab-introduction-head > .xtab-store-ghost:focus-visible,
-.xtab-introduction-tools > .xtab-store-ghost:focus-visible {
+.xtab-introduction-actions > .xtab-store-ghost:focus-visible {
   outline: 2px solid #1476d4;
   outline-offset: 2px;
 }
 .dark .xtab-introduction-head > .xtab-store-ghost:focus-visible,
-.dark .xtab-introduction-tools > .xtab-store-ghost:focus-visible {
+.dark .xtab-introduction-actions > .xtab-store-ghost:focus-visible {
   outline-color: #6db8ff;
 }
 .xtab-introduction h3 {
@@ -3253,10 +3254,47 @@
   color: #94a3b8;
   pointer-events: none;
 }
+/* 提示文案居左，操作按钮统一右对齐；保存为主操作使用商城蓝色，取消保留中性底板，窄宽度换行后按钮仍靠右。 */
 .xtab-introduction-tools {
   margin-top: 10px;
   font-size: 11px;
   color: #6f7f93;
+}
+.xtab-introduction-hint {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.xtab-introduction-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex: none;
+}
+.dark .xtab-introduction-tools {
+  color: #9aabc2;
+}
+.xtab-introduction-actions > .xtab-store-ghost.is-primary {
+  border-color: transparent;
+  background: linear-gradient(135deg, #3aa4ff, #1878f0);
+  color: #fff;
+  box-shadow: 0 4px 10px rgba(24, 144, 255, 0.24);
+}
+.xtab-introduction-actions > .xtab-store-ghost.is-primary:hover {
+  border-color: transparent;
+  background: linear-gradient(135deg, #4fb0ff, #2586f5);
+  color: #fff;
+  box-shadow: 0 6px 14px rgba(24, 144, 255, 0.32);
+}
+.xtab-introduction-actions > .xtab-store-ghost.is-primary:disabled {
+  background: #9db6cd;
+  box-shadow: none;
+  color: #fff;
+  cursor: default;
+}
+.xtab-introduction-actions > .xtab-store-ghost:not(.is-primary):disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 .xtab-introduction-upload {
   position: relative;

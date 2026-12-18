@@ -29,6 +29,8 @@ export interface AiBridgeSettings {
   bridgeId: string
   /** 用户已拒绝的连接申请 ID；AI 重新申请会生成新 ID 并再次弹窗。 */
   rejectedRequestId: string
+  /** 桥接暂时不可达时记下的重置意图；下次发现桥接后补发 /reset。 */
+  resetPending: boolean
   pairedLabel: string
 }
 
@@ -122,6 +124,7 @@ export function defaultAiBridgeSettings(browserId = ''): AiBridgeSettings {
     token: '',
     bridgeId: '',
     rejectedRequestId: '',
+    resetPending: false,
     pairedLabel: '',
   }
 }

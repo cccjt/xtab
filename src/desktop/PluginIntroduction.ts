@@ -184,8 +184,8 @@ export default defineComponent({
       }
     }
     expose({ savePending: async () => !editing.value || (await save()) })
-    /** 内联编辑图标，避免为单个按钮引入额外图标资源。 */
-    const editIcon = () =>
+    /** 内联图标，避免为单个按钮引入额外图标资源。 */
+    const icon = (...paths: string[]) =>
       h(
         'svg',
         {
@@ -199,12 +199,20 @@ export default defineComponent({
           'stroke-linejoin': 'round',
           'aria-hidden': 'true',
         },
-        [h('path', { d: 'M4 20h4l10-10-4-4L4 16v4Z' }), h('path', { d: 'm13.5 6.5 4 4' })],
+        paths.map((d) => h('path', { d })),
       )
-    const button = (label: string, click: () => void, iconNode?: VNode) =>
+    const editIcon = () => icon('M4 20h4l10-10-4-4L4 16v4Z', 'm13.5 6.5 4 4')
+    const saveIcon = () => icon('m5 12.5 4.5 4.5L19 7')
+    const cancelIcon = () => icon('M6 6l12 12M18 6 6 18')
+    const button = (label: string, click: () => void, iconNode?: VNode, variant?: string) =>
       h(
         'button',
-        { type: 'button', class: 'xtab-store-ghost', disabled: working.value, onClick: click },
+        {
+          type: 'button',
+          class: variant ? ['xtab-store-ghost', variant] : 'xtab-store-ghost',
+          disabled: working.value,
+          onClick: click,
+        },
         iconNode ? [iconNode, label] : label,
       )
     const tool = (label: string, text: string, name: string, value?: string) =>
@@ -327,9 +335,11 @@ export default defineComponent({
                 },
               }),
               h('div', { class: 'xtab-introduction-tools' }, [
-                button(working.value ? '处理中…' : '保存说明', () => void save()),
-                button('取消', cancel),
-                h('span', null, '支持粘贴截图，最多 8 张；保存到本机，提交审核时一并上传'),
+                h('span', { class: 'xtab-introduction-hint' }, '支持粘贴截图，最多 8 张；保存到本机，提交审核时一并上传'),
+                h('div', { class: 'xtab-introduction-actions' }, [
+                  button('取消', cancel, cancelIcon()),
+                  button(working.value ? '处理中…' : '保存说明', () => void save(), saveIcon(), 'is-primary'),
+                ]),
               ]),
               error.value ? h('p', { role: 'alert', class: 'xtab-review-reason' }, error.value) : null,
             ])

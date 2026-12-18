@@ -263,6 +263,7 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     if (typeof merged.token !== 'string') merged.token = ''
     if (typeof merged.bridgeId !== 'string') merged.bridgeId = ''
     if (typeof merged.rejectedRequestId !== 'string') merged.rejectedRequestId = ''
+    if (typeof merged.resetPending !== 'boolean') merged.resetPending = false
     settings = merged
     if (!stored?.browserId) await saveSettings(merged)
     deps.browser = browserInfo()
@@ -675,6 +676,38 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     }
   }
 
+  /** 通知桥接清除残留配对和占用；旧版桥接没有该接口时保留待办，更新后自动重试。 */
+  async function flushReset(currentHello: AiBridgeHello): Promise<'done' | 'pending' | 'outdated'> {
+    if (!settings?.resetPending) return 'done'
+    if (!fetchImpl) return 'pending'
+    let response: Response
+    try {
+      response = await fetchImpl('http://127.0.0.1:' + currentHello.port + '/xtab-ai/reset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pairId: currentHello.pairId, browser: browserInfo() }),
+        cache: 'no-store',
+        credentials: 'omit',
+        redirect: 'error',
+        referrerPolicy: 'no-referrer',
+        signal: AbortSignal.timeout?.(3000),
+      })
+    } catch {
+      return 'pending'
+    }
+    // 旧版桥接没有重置接口，提示更新后由发现循环继续补发。
+    if (response.status === 404) return 'outdated'
+    if (!response.ok) return 'pending'
+    const data = await response.json().catch(() => ({}))
+    if (!data?.reset) return 'pending'
+    settings.resetPending = false
+    // 桥接已清空申请，不能再拿重置前的 hello 快照弹配对。
+    currentHello.pairingRequest = null
+    hello = currentHello
+    await saveSettings()
+    return 'done'
+  }
+
   async function discover(gen: number) {
     if (!fetchImpl) throw Error('当前环境不支持本机网络请求')
     if (!settings?.enabled) {
@@ -684,6 +717,8 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     const currentHello = await probeHello(settings.port)
     if (currentHello?.protocol !== AI_BRIDGE_PROTOCOL) throw Error('本机端口上的服务不是当前版本的 xTab AI 桥接')
     hello = currentHello
+    // 桥接恢复后补发用户之前的重置请求，清除上次运行留下的配对与占用。
+    if (settings.resetPending) await flushReset(currentHello)
     if (settings.token && settings.bridgeId === currentHello.bridgeId) {
       if (transport === 'http') {
         void httpLoop(currentHello, gen)
@@ -814,6 +849,7 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     settings.token = data.token
     settings.bridgeId = data.bridgeId || hello.bridgeId
     settings.rejectedRequestId = ''
+    settings.resetPending = false
     settings.pairedLabel = browserInfo().label
     await saveSettings()
     // 申请已消费；后续重连只走令牌，不再保留过期的申请快照。
@@ -865,9 +901,10 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     setStatus(settings.enabled ? 'waiting' : 'disabled')
     await saveSettings()
     // 使用旧令牌通知桥接端撤销；桥接会推送“插件主动断开”事件并清理本次连接申请。
+    let notified = !previousToken
     if (previousToken && fetchImpl) {
       try {
-        await fetchImpl('http://127.0.0.1:' + (hello?.port || settings.port) + '/xtab-ai/unpair', {
+        const response = await fetchImpl('http://127.0.0.1:' + (hello?.port || settings.port) + '/xtab-ai/unpair', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + previousToken },
           body: JSON.stringify({ browser: browserInfo() }),
@@ -877,10 +914,13 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
           referrerPolicy: 'no-referrer',
           signal: AbortSignal.timeout?.(1500),
         })
+        notified = !!response?.ok
       } catch {
-        /* 桥接已退出时直接清本机令牌。 */
+        /* 桥接已退出时无法通知，保留待重置标记。 */
       }
     }
+    // 桥接没收到撤销时令牌仍可能留在状态文件里；下次发现桥接后补发重置，避免挡住新的 AI。
+    if (!notified) settings.resetPending = true
     settings.token = ''
     settings.bridgeId = ''
     settings.pairedLabel = ''
@@ -888,6 +928,27 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     stopSocket()
     // 断开后不弹配对；AI 必须重新申请连接才会再次出现允许对话框。
     setStatus(settings.enabled ? 'waiting' : 'disabled', hello ? { bridge: { ...bridgeInfo(hello), pairingRequest: null } } : {})
+  }
+
+  /** 用户主动重置：清空本机配对，并通知桥接释放残留配对与占用，让新的 AI 可以重新申请。 */
+  async function resetConnection(): Promise<{ reset: boolean; outdated: boolean }> {
+    if (!settings) settings = await loadSettings()
+    if (!settings.enabled) return { reset: false, outdated: false }
+    // 无论桥接是否可达都先清空本机配对；不可达时保留标记，发现桥接后补发。
+    settings.resetPending = true
+    settings.token = ''
+    settings.bridgeId = ''
+    settings.pairedLabel = ''
+    settings.rejectedRequestId = ''
+    stopSocket()
+    await saveSettings()
+    setStatus('waiting')
+    wake()
+    const current = await probeHello(settings.port).catch(() => undefined)
+    if (!current || current.protocol !== AI_BRIDGE_PROTOCOL) return { reset: false, outdated: false }
+    hello = current
+    const result = await flushReset(current)
+    return { reset: result === 'done', outdated: result === 'outdated' }
   }
 
   type SettingsPatch = Partial<Pick<AiBridgeSettings, 'enabled' | 'showIndicator' | 'guideSeen' | 'port'>>
@@ -949,6 +1010,7 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     pair,
     rejectPairing,
     unpair,
+    resetConnection,
     ensureStarted,
     browserInfo,
   }
