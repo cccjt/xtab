@@ -113,4 +113,19 @@ describe.skipIf(!hasBackendResources)('初始化配置', () => {
     expect(store.data.get(INIT_CONFIG_KEY)).not.toHaveProperty('auth')
     expect(store.data.has('componentVersionsV1')).toBe(false)
   })
+  it('消息随本次配置消费，但不写入本地配置缓存', async () => {
+    const message = {
+      count: 2,
+      list: [
+        { id: 3, type: 'activity', title: '活动标题', content: '活动正文', link: 'https://xtab.ycwlsoft.com/site/', time: '2026-12-18T06:00:00Z' },
+        { id: 'bad', type: 'unknown', title: '', content: '' },
+      ],
+    }
+    const value = normalizeInitConfig({ ...config(), message })
+    expect(value.message?.count).toBe(2)
+    expect(value.message?.list.map((item) => item.id)).toEqual([3])
+    await persistInitConfig(value)
+    expect(store.data.get(INIT_CONFIG_KEY)).not.toHaveProperty('message')
+    expect((await readInitConfig())?.message).toBeUndefined()
+  })
 })

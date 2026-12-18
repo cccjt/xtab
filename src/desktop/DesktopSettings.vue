@@ -10,6 +10,7 @@ import SettingsAccount from './settings-account.js'
 import SettingsAi from './settings-ai.js'
 import { Bot, LayoutGrid } from 'lucide-vue-next'
 import SettingsAbout from './settings-about.js'
+import SettingsFeedback from './settings-feedback.vue'
 import SettingsTheme from './settings-theme.vue'
 import SettingsLogo from './settings-logo.vue'
 import { SettingsToggle } from './settings-controls'
@@ -33,6 +34,8 @@ const tabs = [
   { name: '桌面外观', p: '主题与侧边栏', id: 'layout' },
   { name: 'AI 连接', p: '连接状态、配对与桥接设置', id: 'ai' },
   { name: '关于', p: '', id: 'about' },
+  // 用户反馈放在「关于」之后，承载反馈提交与客服回复结果。
+  { name: '用户反馈', p: '', id: 'feedback' },
 ]
 /** 旧侧边栏入口指向桌面外观；宿主切换入口时同步当前设置页。 */
 function resolveTab(tab?: string) {
@@ -267,6 +270,7 @@ onBeforeUnmount(() => {
                   ><h3 class="xtab-appearance-title">侧边栏</h3><SettingsSidebar :data="section('sidebar')" /></section
               ></div>
               <SettingsAbout v-else-if="active === 'about'" />
+              <SettingsFeedback v-else-if="active === 'feedback'" />
             </div>
           </div>
         </div>
