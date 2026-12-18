@@ -1,6 +1,5 @@
 import type { Desktop, Json } from '../native-model'
 import { wallpaperService, uploadWallpaper, uploadOfficialWallpaper } from '../wallpaper-service'
-import { requestRandomWallpaper } from './wallpaper-random'
 
 export type WallpaperCategory = 'color' | 'mixed' | 'commons' | 'picsum' | 'bing' | 'video' | 'wallhaven' | 'local' | 'userCollect'
 export interface WallpaperItem {
@@ -38,7 +37,7 @@ export interface WallpaperPickerService {
   uploadOfficial?(file: File, cover: File | null, name: string): Promise<unknown>
 }
 export const defaultWallpaperPickerService: WallpaperPickerService = {
-  request: (params) => (params.action === 'random' ? requestRandomWallpaper(String(params.category || '')) : wallpaperService(params)),
+  request: wallpaperService,
   upload: uploadWallpaper,
   uploadOfficial: uploadOfficialWallpaper,
 }
@@ -217,16 +216,20 @@ export function applyDesktopWallpaper(desktop: Desktop, item: WallpaperItem, res
   return snapshot
 }
 
-/** 原版随机接口传递全部分类，仅在返回地址时替换 src/thumb/type。 */
+/** 轮换图库由后端决定，客户端仅应用返回的媒体，旧分类配置不再影响请求。 */
 export async function switchDesktopWallpaper(desktop: Desktop, service = defaultWallpaperPickerService): Promise<Desktop> {
   const wall = (desktop.baseConfig.wallpaper || {}) as Record<string, Json>
-  const categories = Array.isArray(wall.autoCategory)
-    ? wall.autoCategory.filter((value): value is string => typeof value === 'string' && !!value)
-    : []
-  const result = (await service.request({ action: 'random', category: categories.join(',') })) as Record<string, unknown>
-  if (!result.data || typeof result.data !== 'string') return desktop
+  const result = (await service.request({ action: 'random' })) as Record<string, unknown>
+  if (!result.data || typeof result.data !== 'string' || ![1, 2].includes(Number(result.type))) return desktop
   const snapshot = JSON.parse(JSON.stringify(desktop)) as Desktop
-  snapshot.baseConfig.wallpaper = { ...wall, src: result.data, thumb: String(result.thumb || ''), type: 1 }
+  snapshot.baseConfig.wallpaper = {
+    ...wall,
+    src: result.data,
+    thumb: String(result.thumb || ''),
+    type: Number(result.type),
+    name: String(result.name || ''),
+    source: String(result.source || ''),
+  }
   return snapshot
 }
 

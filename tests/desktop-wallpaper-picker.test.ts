@@ -83,16 +83,25 @@ describe('自有桌面壁纸库', () => {
     expect(desktop.baseConfig.wallpaper).toEqual({ src: 'old', mask: 0.4, blur: 6, time: 99, autoCategory: ['nature'] })
   })
 
-  it('风车保留原版随机接口分类和字段语义，接口不可用时保持当前图片', async () => {
+  it('轮换忽略本地分类，应用后端媒体信息，接口不可用时保持当前图片', async () => {
     const desktop = createDesktop()
     desktop.baseConfig.wallpaper = { src: 'https://example.com/old.jpg', name: '旧名', time: 3, autoCategory: ['nature', 'bing'] }
     const request = vi.fn(async () => ({
       data: 'https://example.com/new.jpg',
       thumb: 'https://example.com/new-thumb.jpg',
+      type: 2,
+      source: 'official',
+      name: '官方视频',
     }))
     const next = await switchDesktopWallpaper(desktop, service(request))
-    expect(next.baseConfig.wallpaper).toMatchObject({ src: 'https://example.com/new.jpg', name: '旧名', time: 3, type: 1 })
-    expect(request).toHaveBeenCalledWith({ action: 'random', category: 'nature,bing' })
+    expect(next.baseConfig.wallpaper).toMatchObject({
+      src: 'https://example.com/new.jpg',
+      name: '官方视频',
+      time: 3,
+      type: 2,
+      source: 'official',
+    })
+    expect(request).toHaveBeenCalledWith({ action: 'random' })
     await expect(
       switchDesktopWallpaper(
         desktop,
