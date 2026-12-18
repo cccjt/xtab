@@ -785,11 +785,12 @@ onBeforeUnmount(() => {
                                 data-xtab-wallpaper-card
                                 @click.stop="openPreview(index)"
                               />
-                              <div class="d-image-select" title="设为壁纸" data-xtab-wallpaper-card @click.stop="select(item)"
+                              <!-- 悬停操作使用文字按钮，去掉原生 title 气泡 -->
+                              <div class="d-image-select" data-xtab-wallpaper-card @click.stop="select(item)"
                                 ><button class="d-image-select-btn d-flex-center" data-xtab-wallpaper-card :disabled="!!applying"
-                                  ><i class="d-icon f20" data-xtab-wallpaper-card
-                                    ><WallpaperIcon name="check" data-xtab-wallpaper-card /></i></button
-                              ></div>
+                                  >设为壁纸</button
+                                ></div
+                              >
                             </div>
                           </ul>
                         </div>
@@ -929,10 +930,11 @@ onBeforeUnmount(() => {
                           ><span class="wallpaper-card-name" data-xtab-wallpaper-card :title="bingToday.copyright || bingToday.name">{{
                             bingToday.copyright || bingToday.name
                           }}</span>
-                          <div class="d-image-select" title="设为壁纸" data-xtab-wallpaper-card @click.stop="select(bingToday)"
+                          <div class="d-image-select" data-xtab-wallpaper-card @click.stop="select(bingToday)"
                             ><button class="d-image-select-btn d-flex-center" data-xtab-wallpaper-card :disabled="!!applying"
-                              ><i class="d-icon f20" data-xtab-wallpaper-card><WallpaperIcon name="check" :size="20" /></i></button
-                          ></div>
+                              >设为壁纸</button
+                            ></div
+                          >
                         </div>
                         <div class="d-hidden" data-xtab-bing
                           ><p class="f12 d-elip mb10" :title="bingToday.copyright" data-xtab-bing>{{ bingToday.copyright }}</p
@@ -1011,10 +1013,11 @@ onBeforeUnmount(() => {
                                 loading="lazy"
                                 style="object-fit: cover" /></div
                           ></div>
-                          <div class="d-image-select" title="设为壁纸" data-xtab-wallpaper-card @click.stop="select(item)"
+                          <div class="d-image-select" data-xtab-wallpaper-card @click.stop="select(item)"
                             ><button class="d-image-select-btn d-flex-center" data-xtab-wallpaper-card :disabled="!!applying"
-                              ><i class="d-icon f20" data-xtab-wallpaper-card><WallpaperIcon name="check" :size="20" /></i></button
-                          ></div>
+                              >设为壁纸</button
+                            ></div
+                          >
                           <!-- 左上角类型图标与底部名称浮层，与后台预览保持一致 -->
                           <i class="wallpaper-card-badge" data-xtab-wallpaper-card
                             ><WallpaperIcon :name="cardTypeIcon(item)" :size="14" /></i
