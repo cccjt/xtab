@@ -75,6 +75,18 @@ export function officialWidgetSize(template: string): { rows: number; cols: numb
   return match ? { rows: Number(match[1]), cols: Number(match[2]) } : null
 }
 
+/** 默认分组内置时钟与搜索框的尺寸和位置串；新分组沿用同一布局，显示位置与其他分组一致。 */
+const GROUP_WIDGET_LAYOUT: Record<OfficialWidgetTemplate, { size: string; pos: string }> = {
+  'native-clock': {
+    size: '2x8',
+    pos: '4:1,1;5:1,1;6:1,1;7:2,1;8:2,1;9:3,1;10:3,1;11:4,1;12:4,1;13:5,1;14:5,1;15:6,1;17:7,1;18:7,1;19:8,1;20:8,1;21:9,1;22:9,1;23:10,1;24:10,1;25:11,1;26:11,1;27:12,1;28:12,1;29:13,1;30:13,1;16:5,2',
+  },
+  'native-search': {
+    size: '1x8',
+    pos: '4:1,3;5:1,3;6:1,3;7:1,3;8:1,3;9:2,3;10:2,3;11:3,3;12:3,3;13:4,3;14:4,3;15:5,3;17:6,3;18:6,3;19:7,3;20:7,3;21:8,3;22:8,3;23:9,3;24:9,3;25:10,3;26:10,3;27:11,3;28:11,3;29:12,3;30:12,3;16:5,4',
+  },
+}
+
 /** 典型列数下的居中默认位置；首行放时钟，搜索框排在其下，避免互相压住。 */
 function defaultPosition(template: OfficialWidgetTemplate): string {
   const size = officialWidgetSize(template)
@@ -226,7 +238,8 @@ function addMissingGroupWidgets(
   for (const widget of OFFICIAL_WIDGETS) {
     if (present.has(widget.id) || children.length >= 200) continue
     const id = widgetIdFor(widget.id, typeof group.id === 'string' ? group.id : '', groupIndex === 0, used)
-    children.push(createOfficialWidgetEntry(widget.id, initialData(widget.id, desktop), id))
+    const layout = GROUP_WIDGET_LAYOUT[widget.id]
+    children.push({ ...createOfficialWidgetEntry(widget.id, initialData(widget.id, desktop), id), size: layout.size, pos: layout.pos })
     present.add(widget.id)
     changed = true
   }

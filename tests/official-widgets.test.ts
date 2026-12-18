@@ -11,6 +11,8 @@ import {
   officialWidgetSize,
 } from '../src/desktop/official-widgets'
 import { officialWidgetLimit } from '../src/desktop/official-widget-limits'
+import { addGroup } from '../src/desktop/model'
+import { flowEntries, groupEntries } from '../src/desktop/layout'
 
 type Entry = Record<string, any>
 
@@ -231,6 +233,22 @@ describe('官方内置组件', () => {
       expect(x + width - 1).toBeLessThanOrEqual(Number(columns))
       expect(y).toBe(3)
     }
+  })
+
+  it('新建分组的时钟与搜索框沿用默认分组的位置并居中排布', () => {
+    const desktop = createDesktop()
+    const groupId = addGroup(desktop, '新分组')
+    const entries = groupEntries(desktop, groupId)
+    const clock = entries.find((entry) => entry.config?.scriptUid === 'xtab-open-clock')!
+    const search = entries.find((entry) => entry.config?.scriptUid === 'xtab-open-search')!
+    // 与默认桌面分组一致：8 列宽，标准 16 列下时钟在第 2 行、搜索在第 4 行且横向居中。
+    expect(clock).toMatchObject({ size: '2x8' })
+    expect(clock.pos.endsWith('16:5,2')).toBe(true)
+    expect(search).toMatchObject({ size: '1x8' })
+    expect(search.pos.endsWith('16:5,4')).toBe(true)
+    const placed = flowEntries(entries, 16)
+    expect(placed.find((cell) => cell.entry.id === clock.id)).toMatchObject({ x: 5, y: 2, w: 8, h: 2 })
+    expect(placed.find((cell) => cell.entry.id === search.id)).toMatchObject({ x: 5, y: 4, w: 8, h: 1 })
   })
 
   it('时钟设置面板分别控制时间与日期字体字号，显示项用方块按钮且时间常显', () => {
