@@ -90,6 +90,8 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
   if(value.resizable===false||value.fullscreen===true)endDetailResize();
   if(value.draggable===false||value.header===false||value.fullscreen===true||value.align!==undefined||value.offset!==undefined)resetDetailDrag();
   if(value.lockScroll!==undefined)updateScrollLock();
+  // 尺寸更新完成布局后重新收回旧拖动偏移，不改变脚本请求的尺寸和对齐选项。
+  scheduleDetailClamp();
  }
  // 百分比明确相对页面视口，避免嵌套容器改变参照；CSS 再施加最小尺寸与安全边距。
  const detailLength=(value,unit)=>typeof value==='string'?parseFloat(value)+unit:typeof value==='number'?value+'px':undefined;
@@ -137,7 +139,7 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
  function packageReady(event){if(event?.detail?.id===props.data.config.pluginId)return retryPackage();}
  function packageOnline(){return retryPackage(true);}
  const detailResizing=ref(false);let detailResizeSession=null;
- const detailDragging=ref(false),detailDrag=ref({x:0,y:0});let detailDragSession=null;
+ const detailDragging=ref(false),detailDrag=ref({x:0,y:0});let detailDragSession=null,detailClampQueued=false;
  let scrollLocked=false,scrollLockPrevious='';
  // 详情打开时可锁定页面滚动；恢复时写回打开前的内联值。
  function updateScrollLock(){
@@ -152,6 +154,20 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
  const canDragDetail=()=>detailActive.value&&detail.value.draggable===true&&detail.value.header===true&&!ownDetailHeader.value&&!fullscreen.value&&window.innerWidth>720;
  function resetDetailDrag(){const session=detailDragSession;detailDragSession=null;detailDragging.value=false;detailDrag.value={x:0,y:0};if(session)try{session.target.releasePointerCapture(session.pointerId);}catch{}}
  function endDetailDrag(event){const session=detailDragSession;if(!session||event?.pointerId!==undefined&&session.pointerId!==event.pointerId)return;detailDragSession=null;detailDragging.value=false;try{session.target.releasePointerCapture(session.pointerId);}catch{}}
+ // 视口缩小或详情放大后，按新的实际边框校正已保存位移，避免右侧/底部移出屏幕。
+ function scheduleDetailClamp(){
+  if(detailClampQueued)return;
+  detailClampQueued=true;
+  void nextTick().then(()=>{detailClampQueued=false;if(!destroying)clampDetailDrag();});
+ }
+ function clampDetailDrag(){
+  if(!detailActive.value||fullscreen.value||window.innerWidth<=720||(!detailDrag.value.x&&!detailDrag.value.y))return;
+  const rect=detailDialog.value?.getBoundingClientRect?.();
+  if(!rect||!(rect.width>0&&rect.height>0))return;
+  const margin=8,left=Math.max(margin,Math.min(rect.left,window.innerWidth-margin-rect.width)),top=Math.max(margin,Math.min(rect.top,window.innerHeight-margin-rect.height));
+  const x=detailDrag.value.x+left-rect.left,y=detailDrag.value.y+top-rect.top;
+  if(x!==detailDrag.value.x||y!==detailDrag.value.y){endDetailDrag();detailDrag.value={x,y};}
+ }
  // 拖动仅作用于宿主标题栏空白处，移动范围限制在视口内，避免把弹窗拖出可见区域。
  function startDetailDrag(event){
   if(event.button!==0||!canDragDetail())return;
@@ -276,7 +292,7 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
  // 每次布局更新重新限制浮窗总面积，窗口缩小时不能放大成整屏遮罩。
  function canFloat(){return !props.preview&&surfaces.value.length>0&&surfaces.value.every(rect=>rect.width<=Math.min(360,Math.max(0,window.innerWidth-32)))&&surfaces.value.reduce((sum,rect)=>sum+rect.width*rect.height,0)<=window.innerWidth*window.innerHeight*.4;}
  // Popover 进入浏览器顶层而不移动 iframe，裁切区域外的点击自然交还桌面。
- function syncSurfaces(){if(destroying||stopping||restarting)return;if(!canResizeDetail())endDetailResize();if(!canDragDetail())endDetailDrag();if(fullscreen.value||window.innerWidth<=720)resetDetailDrag();cardMedia?.sync();detailMedia?.sync();const element=surface.value,rect=anchor.value?.getBoundingClientRect?.();clip.value=notesClipPath(rect,surfaces.value,window.innerWidth,window.innerHeight);const floating=canFloat()&&view.value==='card';surfaceActive.value=floating;if(element){const visible=!!element.matches?.(':popover-open');if(floating){if(!visible)element.showPopover?.();}else if(visible)element.hidePopover?.();}const next=layout(),key=JSON.stringify(next);frameLayout.value=next;if(key!==lastLayout){lastLayout=key;post({type:'xtab-script:layout',layout:next});}const rectKey=rect?`${Math.round(rect.left)},${Math.round(rect.top)},${Math.round(rect.width)},${Math.round(rect.height)}`:'';  if(rectKey===stableRect)stableFrames+=1;else{stableRect=rectKey;stableFrames=0;}if(floating&&typeof requestAnimationFrame==='function'){if(stableFrames<8){if(positionTimer){clearTimeout(positionTimer);positionTimer=0;}if(positionFrame==null)positionFrame=requestAnimationFrame(()=>{positionFrame=null;syncSurfaces();});}else if(positionFrame==null&&!positionTimer)positionTimer=setTimeout(()=>{positionTimer=0;syncSurfaces();},100);}else{if(positionFrame!=null){cancelAnimationFrame(positionFrame);positionFrame=null;}if(positionTimer){clearTimeout(positionTimer);positionTimer=0;}}}
+ function syncSurfaces(){if(destroying||stopping||restarting)return;if(!canResizeDetail())endDetailResize();if(!canDragDetail())endDetailDrag();if(fullscreen.value||window.innerWidth<=720)resetDetailDrag();else scheduleDetailClamp();cardMedia?.sync();detailMedia?.sync();const element=surface.value,rect=anchor.value?.getBoundingClientRect?.();clip.value=notesClipPath(rect,surfaces.value,window.innerWidth,window.innerHeight);const floating=canFloat()&&view.value==='card';surfaceActive.value=floating;if(element){const visible=!!element.matches?.(':popover-open');if(floating){if(!visible)element.showPopover?.();}else if(visible)element.hidePopover?.();}const next=layout(),key=JSON.stringify(next);frameLayout.value=next;if(key!==lastLayout){lastLayout=key;post({type:'xtab-script:layout',layout:next});}const rectKey=rect?`${Math.round(rect.left)},${Math.round(rect.top)},${Math.round(rect.width)},${Math.round(rect.height)}`:'';  if(rectKey===stableRect)stableFrames+=1;else{stableRect=rectKey;stableFrames=0;}if(floating&&typeof requestAnimationFrame==='function'){if(stableFrames<8){if(positionTimer){clearTimeout(positionTimer);positionTimer=0;}if(positionFrame==null)positionFrame=requestAnimationFrame(()=>{positionFrame=null;syncSurfaces();});}else if(positionFrame==null&&!positionTimer)positionTimer=setTimeout(()=>{positionTimer=0;syncSurfaces();},100);}else{if(positionFrame!=null){cancelAnimationFrame(positionFrame);positionFrame=null;}if(positionTimer){clearTimeout(positionTimer);positionTimer=0;}}}
  function clearSurfaces(){surfaces.value=[];surfaceActive.value=false;lastLayout='';stableRect='';stableFrames=0;if(positionFrame!=null){cancelAnimationFrame(positionFrame);positionFrame=null;}if(positionTimer){clearTimeout(positionTimer);positionTimer=0;}if(surface.value?.matches?.(':popover-open'))surface.value.hidePopover();}
  // 点击组件以外的桌面区域时通知沙箱关闭内部下拉；组件收起后再由 surfaces 流程隐藏浮层。
  let outsideTimer=0;

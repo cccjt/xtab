@@ -44,3 +44,6 @@ body{--el-border-color-base: transparent;--el-border-base: transparent;--el-colo
 .d-watch-resize{position:relative}
 html,body,#root{margin:0}
 #root{overflow:hidden}
+
+/* 订阅抽屉以当前详情容器为边界，窄屏与极矮窗口允许内部滚动。 */
+.ts-manage-panel{box-sizing:border-box;max-width:100%;max-height:100%;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain}

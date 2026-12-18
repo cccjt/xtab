@@ -10,6 +10,13 @@
 - 默认桌面唯一业务来源是后端默认文件，使用 `pnpm defaults:sync` 生成 `src/default-desktop.json`，不得单独手改副本；发布仍须通过 `defaults:validate` 与 `defaults:check-cloud`。
 - 不维护 `docs/` 目录。项目约束集中在本文件，公开说明维护在 README 与 `site/`；生成报告写入忽略目录 `artifacts/`。媒体审计输出在 `artifacts/audits/`，固定发布范围在 `tools/media-release-assets.json`，审计结果不能自动改变发布清单。
 
+## 弹窗视口约束：强制契约
+
+- 所有宿主与组件弹窗（含详情、确认框、抽屉、选择面板及组件内嵌弹层）的外框宽高不得超过当前可用视口；iframe 内以自身视口/容器为准，不以物理屏幕分辨率为准。
+- 必须同时限制宽、高，并计入边框、内边距、外边距和定位偏移；使用 `box-sizing: border-box`、视口上限及可收缩的 `min-width/min-height`，禁止固定最小尺寸突破视口。最大化也不得越界。
+- 超出内容在弹窗内部滚动，flex/grid 内容区设置 `min-width: 0; min-height: 0`；标题、关闭/返回及确认操作须可见或可滚动到达，不能仅靠宿主遮罩滚动或裁切掩盖溢出。
+- 拖动、调整大小、窗口缩放和屏幕旋转后重新约束尺寸及位置。验收至少覆盖常规桌面、320×240 矮小视口、窄 iframe、长文本/长列表、深浅主题和最大化状态。公开规范同步维护在 `site/assets/js/widget-doc-data.js`。
+
 ## 开发阶段版本策略
 
 - 正式 1.x.x 前不要求兼容旧版宿主、旧 SDK 或旧协议，不新增旧版本分流或降级路径；组件与支持当前接口的宿主配套交付。

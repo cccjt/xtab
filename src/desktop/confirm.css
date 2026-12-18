@@ -25,7 +25,8 @@
   overflow-wrap: break-word;
   display: inline-block;
   position: relative;
-  overflow: hidden;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
 }
 .own-desktop .el-message-box:focus {
   outline: none !important;

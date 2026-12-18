@@ -225,6 +225,11 @@
   border: 0;
 }
 .xtab-script-surface.is-detail {
+  /* 对齐偏移与高度共用实际尺寸，任意 offset 都不能把窗口推出视口。 */
+  --script-detail-used-height: min(
+    max(var(--script-detail-min-height, 160px), var(--script-detail-height, 760px)),
+    min(var(--script-detail-max-height, 100dvh), calc(100dvh - 40px))
+  );
   position: fixed;
   inset: 0;
   margin: auto;
@@ -232,10 +237,7 @@
     max(var(--script-detail-min-width, 240px), var(--script-detail-width, 960px)),
     min(var(--script-detail-max-width, 100vw), calc(100vw - 40px))
   );
-  height: min(
-    max(var(--script-detail-min-height, 160px), var(--script-detail-height, 760px)),
-    min(var(--script-detail-max-height, 100dvh), calc(100dvh - 40px))
-  );
+  height: var(--script-detail-used-height);
   max-width: calc(100vw - 40px);
   max-height: calc(100dvh - 40px);
   border-radius: var(--script-detail-radius, 18px);
@@ -248,13 +250,13 @@
   border: 1px solid rgba(128, 128, 128, 0.35);
 }
 .xtab-script-surface.is-detail.align-top {
-  top: var(--script-detail-offset, 20px);
+  top: clamp(0px, var(--script-detail-offset, 20px), calc(100dvh - var(--script-detail-used-height)));
   bottom: auto;
   margin-top: 0;
   margin-bottom: 0;
 }
 .xtab-script-surface.is-detail.align-bottom {
-  bottom: var(--script-detail-offset, 20px);
+  bottom: clamp(0px, var(--script-detail-offset, 20px), calc(100dvh - var(--script-detail-used-height)));
   top: auto;
   margin-top: 0;
   margin-bottom: 0;

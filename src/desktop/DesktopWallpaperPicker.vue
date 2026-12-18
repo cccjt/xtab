@@ -24,6 +24,7 @@ import {
 const props = defineProps<{ desktop: Desktop; service?: WallpaperPickerService; namespace?: string }>()
 const emit = defineEmits<{ change: [desktop: Desktop]; close: [] }>()
 const category = ref<WallpaperCategory>('mixed')
+const dialogElement = ref<HTMLElement>()
 const rows = ref<WallpaperItem[]>([]),
   page = ref(1),
   more = ref(false),
@@ -52,6 +53,11 @@ const officialAdmin = ref(false),
   officialUploadBusy = ref(false),
   officialSort = ref('updateTime')
 const officialSource = ref<'xtab' | 'douyin'>('xtab')
+/** 抖音作为相邻菜单入口，仍复用官方图库的分页与媒体流程。 */
+const wallpaperMenu = wallpaperCategories.flatMap((item) => {
+  const entry = { ...item, officialSource: 'xtab' as 'xtab' | 'douyin' }
+  return item.source === 'video' ? [entry, { ...entry, name: '抖音壁纸', officialSource: 'douyin' as const }] : [entry]
+})
 const douyinType = ref<'all' | 'static' | 'dynamic'>('all')
 const douyinTag = ref('0'),
   douyinCursor = ref(0)
@@ -246,7 +252,7 @@ watch(category, () => {
   categoryFilter.value = ''
   random.value = false
   if (category.value === 'video') {
-    officialSort.value = 'updateTime'
+    officialSort.value = officialSource.value === 'douyin' ? 'useTotal' : 'updateTime'
     void checkOfficialPermission()
   }
   void load()
@@ -276,12 +282,17 @@ function resetOfficialList() {
   douyinCursor.value = 0
   void load()
 }
-/** 抖音为只读来源，官方维护权限不会扩展到第三方内容。 */
-function chooseOfficialSource(source: 'xtab' | 'douyin') {
-  if (officialSource.value === source) return
+/** 菜单直接选择图库；两种官方来源之间切换也刷新选中指示及第一页。 */
+function chooseCategory(target: WallpaperCategory, source: 'xtab' | 'douyin') {
+  const sourceChanged = officialSource.value !== source
+  if (category.value === target && !sourceChanged) return
   officialSource.value = source
   officialSort.value = source === 'douyin' ? 'useTotal' : 'updateTime'
-  resetOfficialList()
+  if (category.value !== target) category.value = target
+  else if (target === 'video' && sourceChanged) {
+    void updateTabsIndicator()
+    resetOfficialList()
+  }
 }
 /** 官方图片直接上传，MP4 可选封面；取消封面选择也可上传无封面视频。 */
 function chooseOfficialUpload() {
@@ -498,8 +509,24 @@ function startDrag(event: PointerEvent) {
   ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
 }
 function drag(event: PointerEvent) {
-  if (dragStart) offset.value = { x: dragStart.left + event.clientX - dragStart.x, y: dragStart.top + event.clientY - dragStart.y }
+  if (dragStart) constrainOffset({ x: dragStart.left + event.clientX - dragStart.x, y: dragStart.top + event.clientY - dragStart.y })
 }
+/** 拖动和缩窗后按实际外框收回偏移，关闭按钮始终留在当前视口。 */
+function constrainOffset(next = offset.value) {
+  const rect = dialogElement.value?.getBoundingClientRect()
+  if (!rect || fullscreen.value) return
+  const left = rect.left - offset.value.x,
+    top = rect.top - offset.value.y
+  offset.value = {
+    x: Math.max(-left, Math.min(next.x, window.innerWidth - left - rect.width)),
+    y: Math.max(-top, Math.min(next.y, window.innerHeight - top - rect.height)),
+  }
+}
+function resizeDialog() {
+  dragStart = undefined
+  void nextTick(() => constrainOffset())
+}
+watch(fullscreen, resizeDialog)
 /** 滚动列表距底部 80px 内继续加载；图库同样用无限滚动，不再提供上下页。 */
 function scroll(event: Event) {
   const element = event.target as HTMLElement
@@ -527,11 +554,13 @@ onMounted(() => {
   void updateTabsIndicator()
   void load()
   document.addEventListener('keydown', keydown)
+  if (typeof window !== 'undefined') window.addEventListener('resize', resizeDialog)
   timer = setInterval(() => {
     now.value = new Date()
   }, 1000)
 })
 onBeforeUnmount(() => {
+  if (typeof window !== 'undefined') window.removeEventListener('resize', resizeDialog)
   alive = false
   previewGeneration++
   requestId++
@@ -545,6 +574,7 @@ onBeforeUnmount(() => {
   <div class="own-wallpaper-picker el-overlay d-dialog-model app-wallpaper" :class="{ 'hide-app-wallpaper': setting }">
     <div class="el-overlay-dialog" @click.self="emit('close')">
       <div
+        ref="dialogElement"
         class="el-dialog is-draggable el-dialog--center d-dialog glass"
         :class="{ 'is-fullscreen': fullscreen }"
         role="dialog"
@@ -571,8 +601,8 @@ onBeforeUnmount(() => {
             </div>
             <div class="d-dialog-title" />
           </div>
-          <div class="d-dialog-body" style="height: min(600px, 100vh)">
-            <div class="d-layout h-full wallpaper-tabs backdrop-blur-md bg-[rgba(var(--alpha-bg),0.7)]" data-xtab-wallpaper>
+          <div class="d-dialog-body">
+            <div class="d-layout h-full wallpaper-tabs" data-xtab-wallpaper>
               <div
                 class="d-layout-aside paper-tabs d-left-tabs px-3 !overflow-x-hidden"
                 width="14%"
@@ -593,13 +623,13 @@ onBeforeUnmount(() => {
                   >
                     <span class="d-tabs-active" data-xtab-tabs />
                     <li
-                      v-for="item in wallpaperCategories"
-                      :key="item.source"
+                      v-for="item in wallpaperMenu"
+                      :key="item.source + ':' + item.officialSource"
                       class="d-tabs-item"
-                      :class="{ active: category === item.source }"
+                      :class="{ active: category === item.source && (item.source !== 'video' || officialSource === item.officialSource) }"
                       :name="item.name"
                       data-xtab-tabs
-                      @click="category = item.source"
+                      @click="chooseCategory(item.source, item.officialSource)"
                     >
                       <div class="flex items-center d-main opacity-85" data-xtab-wallpaper
                         ><span
@@ -689,12 +719,6 @@ onBeforeUnmount(() => {
                     ><button type="button" @click="load()">重试</button></div
                   >
                   <!-- 抖音来源与现有官方图库共用卡片、预览和应用，不开放维护按钮。 -->
-                  <div v-if="category === 'video'" class="wallpaper-official-sources" aria-label="官方壁纸来源">
-                    <button type="button" :aria-pressed="officialSource === 'xtab'" @click="chooseOfficialSource('xtab')">xTab 壁纸</button>
-                    <button type="button" :aria-pressed="officialSource === 'douyin'" @click="chooseOfficialSource('douyin')"
-                      >抖音壁纸</button
-                    >
-                  </div>
                   <div v-if="category === 'video' && officialSource === 'douyin'" class="wallpaper-douyin-filters">
                     <select v-model="douyinTag" aria-label="抖音壁纸分类" @change="resetOfficialList">
                       <option value="0">全部分类</option>

@@ -103,6 +103,8 @@
 }
 .own-dialog {
   width: min(360px, calc(100vw - 40px));
+  max-height: calc(100dvh - 40px);
+  overflow: auto;
   padding: 18px;
   border-radius: 14px;
   color: #1f2733;
@@ -404,7 +406,9 @@
   position: relative;
   width: var(--el-dialog-width);
   max-width: 100%;
-  margin: var(--el-dialog-margin-top) auto 50px;
+  margin: min(var(--el-dialog-margin-top), 20dvh) auto 16px;
+  max-height: calc(100dvh - min(var(--el-dialog-margin-top), 20dvh) - 16px);
+  overflow: auto;
   padding: 0;
   background: var(--el-bg-color);
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -419,6 +423,12 @@
   --icon-nameColor: #333;
 }
 :is(.own-desktop, .own-drag-layer) .icon-folder-dialog .el-dialog__header {
+  /* 标题也纳入弹窗边界，避免原先 top:-60px 在矮窗口不可见。 */
+  position: relative;
+  top: auto;
+  left: auto;
+  width: auto;
+  margin: 0;
   padding: 0;
   margin-right: 0;
 }

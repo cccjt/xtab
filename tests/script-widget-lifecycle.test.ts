@@ -1247,6 +1247,44 @@ it('详情支持 title、showClose、mask、maskBlur 与 draggable 配置', asyn
 })
 
 
+it('详情拖动后缩小视口或增大尺寸会重新收回可见边界', async () => {
+  const w = widget()
+  await w.frame.attrs.onLoad()
+  await w.exposed.changeView('detail', { options: { header: true, draggable: true, resizable: true } })
+  const header = () => w.detail().children[0]
+  const event = (x: number, y: number) => ({
+    button: 0, pointerId: 7, clientX: x, clientY: y,
+    target: { closest: () => null },
+    currentTarget: { setPointerCapture() {}, releasePointerCapture() {} },
+    preventDefault() {}, stopPropagation() {},
+  })
+  // 用随渲染偏移变化的真实边框模型，验证视口变小时旧位移被收回。
+  let width = 600, height = 400
+  w.detailElement.getBoundingClientRect = () => {
+    const style = w.detail().attrs.style
+    const left = (w.window.innerWidth - width) / 2 + (parseFloat(style['--script-detail-x']) || 0)
+    const top = (w.window.innerHeight - height) / 2 + (parseFloat(style['--script-detail-y']) || 0)
+    return { left, top, width, height, right: left + width, bottom: top + height }
+  }
+  header().attrs.onPointerdown(event(400, 220))
+  header().attrs.onPointermove(event(650, 380))
+  header().attrs.onPointerup(event(650, 380))
+  w.window.innerWidth = 900
+  w.window.innerHeight = 600
+  w.listeners.get('resize')!()
+  await Promise.resolve()
+  expect(w.detailElement.getBoundingClientRect().right).toBeLessThanOrEqual(892)
+  expect(w.detailElement.getBoundingClientRect().bottom).toBeLessThanOrEqual(592)
+  // 脚本更新尺寸与用户拖拽缩放共用同一边界校正。
+  width = 820
+  height = 520
+  await w.exposed.updateDetail({ width, height })
+  await Promise.resolve()
+  expect(w.detailElement.getBoundingClientRect().right).toBeLessThanOrEqual(892)
+  expect(w.detailElement.getBoundingClientRect().bottom).toBeLessThanOrEqual(592)
+  await w.exposed.changeView('card')
+})
+
 it('详情支持颜色、尺寸边界、对齐、动画、遮罩样式、锁滚动与标题栏按钮配置', async () => {
   const w = widget()
   await w.frame.attrs.onLoad()

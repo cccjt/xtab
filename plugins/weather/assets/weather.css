@@ -190,3 +190,6 @@
 
 /* 关闭按钮使用对称点击区域，使图标、悬停底色和键盘焦点框共用中心。 */
 .wx-actions .wx-close{width:34px;height:34px;flex-shrink:0;padding:0}
+
+/* 城市浮层按当前 iframe 视口限宽限高，完整内容在浮层内部滚动。 */
+.wx-city-search{position:fixed;right:auto;width:300px;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow:auto;overscroll-behavior:contain}

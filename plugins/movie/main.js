@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name 看电影
 // @description 看电影：内置资源站 API，实时获取影片，支持分类/搜索/筛选/在线播放，资源站可增删改
-// @version 1.2.5
+// @version 1.2.6
 // @author CCC
 // @require vue3
 // ==/UserScript==
@@ -231,12 +231,12 @@ GM_addStyle(`
   .dimension-grid .dimension-slider{gap:10px;padding:14px 16px;border:1px solid var(--border);border-radius:10px;background:var(--input)}
   .dimension-slider>span{display:flex;align-items:center;justify-content:space-between;gap:12px}.dimension-slider output{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--accent-text)}
   .dimension-slider input[type=range]{width:100%;height:24px;margin:0;accent-color:#f47720;cursor:ew-resize;touch-action:none;min-width:0}.dimension-slider input:disabled{cursor:wait}
-  /* 分类独立滚动，换源与设置固定底部；弹出层跟随当前亮暗主题。 */
+  /* 分类独立滚动；换源弹层随可用高度收缩，极矮窗口内整体滚动以保留所有操作。 */
   .side{overflow:hidden}.nav-list{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:.35em}.side .foot{flex:none;margin-top:8px}
   .side .foot .source-toggle{padding:9px 10px;gap:5px}.source-label{min-width:0;flex:1;display:flex;flex-direction:column;gap:4px}.source-label small{font-size:10px;color:var(--muted)}.source-label b{font-size:12px;font-weight:600}.source-toggle svg{transition:transform .15s}.source-toggle svg.expanded{transform:rotate(180deg)}
-  .source-backdrop{position:absolute;inset:0;z-index:13;background:transparent}.source-picker{position:absolute;left:12px;bottom:120px;z-index:14;width:min(310px,calc(100% - 24px));max-height:calc(100% - 140px);box-sizing:border-box;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--border);border-radius:14px;box-shadow:0 14px 48px #0005;padding:16px;font-size:13px}
+  .source-backdrop{position:absolute;inset:0;z-index:13;background:transparent}.source-picker{position:absolute;left:12px;--source-bottom:clamp(12px,calc(100% - 240px),120px);bottom:var(--source-bottom);z-index:14;width:min(310px,calc(100% - 24px));max-height:calc(100% - var(--source-bottom) - 12px);overflow:auto;overscroll-behavior:contain;box-sizing:border-box;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--border);border-radius:14px;box-shadow:0 14px 48px #0005;padding:16px;font-size:13px}
   .source-picker header{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex:none}.source-picker h3{margin:0;font-size:15px}.source-picker header p{font-size:11px;color:var(--muted);margin:6px 0 14px}.source-dismiss{border:0;background:transparent;color:var(--muted);font-size:22px!important;line-height:1;padding:0 3px}
-  .source-options{min-height:0;overflow:auto;display:flex;flex-direction:column;gap:6px}.source-options button{display:flex;align-items:center;gap:12px;justify-content:space-between;width:100%;text-align:left;border:1px solid transparent;background:var(--field);border-radius:8px;padding:11px 12px}.source-options button:hover{border-color:var(--border)}.source-options button.selected{border-color:#e16b19;background:var(--hover)}.source-options small{font-size:10px;white-space:nowrap;color:var(--muted)}.source-options button.selected small{color:var(--accent-text)}
+  .source-options{flex-shrink:0;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:6px}.source-options button{display:flex;align-items:center;gap:12px;justify-content:space-between;width:100%;text-align:left;border:1px solid transparent;background:var(--field);border-radius:8px;padding:11px 12px}.source-options button:hover{border-color:var(--border)}.source-options button.selected{border-color:#e16b19;background:var(--hover)}.source-options small{font-size:10px;white-space:nowrap;color:var(--muted)}.source-options button.selected small{color:var(--accent-text)}
   .source-message{font-size:12px;color:var(--muted);line-height:1.5;margin:10px 0 0}.source-message.error{color:var(--danger)}.source-manage{flex:none;margin-top:12px;padding:10px 0 0;border:0;border-top:1px solid var(--line);background:transparent;text-align:left;color:var(--muted)!important;font-size:12px!important}
 `);
 
