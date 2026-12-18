@@ -4,12 +4,23 @@ import { deleteScriptResource, listScriptResources, readScriptResourceFiles, sav
 type Row = { id: string; owner: string; name: string; path: string; type: string; size: number; url: string; createdAt: number }
 const rows = new Map<string, Row>()
 const scans = vi.fn()
+const materialized: string[] = []
 
 /** 只模拟编辑器用到的 IndexedDB 读写接口，验证资源按组件隔离与打包数据流。 */
 class FakeTransaction {
   oncomplete: (() => void) | null = null
   onerror: (() => void) | null = null
   objectStore() {
+    const query = (owner?: string) => {
+      scans()
+      const request: { result?: Row[]; onsuccess?: () => void; onerror?: () => void } = {}
+      queueMicrotask(() => {
+        request.result = [...rows.values()].filter((row) => owner === undefined || row.owner === owner)
+        materialized.push(...request.result.map((row) => row.id))
+        request.onsuccess?.()
+      })
+      return request
+    }
     return {
       put: (record: Row) => {
         rows.set(record.id, record)
@@ -19,14 +30,10 @@ class FakeTransaction {
         rows.delete(id)
         queueMicrotask(() => this.oncomplete?.())
       },
-      getAll: () => {
-        scans()
-        const request: { result?: Row[]; onsuccess?: () => void; onerror?: () => void } = {}
-        queueMicrotask(() => {
-          request.result = [...rows.values()]
-          request.onsuccess?.()
-        })
-        return request
+      getAll: () => query(),
+      index: (name: string) => {
+        if (name !== 'owner') throw Error('未知索引')
+        return { getAll: (owner: string) => query(owner) }
       },
     }
   }
@@ -53,6 +60,16 @@ afterEach(() => {
   vi.unstubAllGlobals()
   rows.clear()
   scans.mockClear()
+  materialized.length = 0
+})
+
+it('读取单个组件时不把其他组件的 Base64 素材载入内存', async () => {
+  vi.stubGlobal('indexedDB', indexedDB)
+  const own = await saveScriptResource('own', new File(['one'], 'own.txt'))
+  await saveScriptResource('other', new File(['unrelated'], 'other.txt'))
+  materialized.length = 0
+  expect(await listScriptResources('own')).toEqual([own])
+  expect(materialized).toEqual([own.id])
 })
 
 it('同一批组件素材读取共享磁盘查询与解码，后续写入和删除立即可读', async () => {
@@ -96,4 +113,36 @@ it('超过单个与合计上限时拒绝保存，并剔除路径分隔符', asyn
   await expect(saveScriptResource('script-a', big)).rejects.toThrow('5 MB')
   const saved = await saveScriptResource('script-a', new File(['a'], '../evil/type file.css'))
   expect(saved.path).toBe('assets/type file.css')
+})
+
+it('升级阻塞不会伪装成空资源，关闭迟到连接后允许重试', async () => {
+  vi.resetModules()
+  const store = await import('../src/script-resource-store')
+  const close = vi.fn()
+  const connection = { ...database, close, onversionchange: null as (() => void) | null }
+  let blocked!: { result: typeof connection; onblocked?: () => void; onsuccess?: () => void }
+  const open = vi
+    .fn()
+    .mockImplementationOnce(() => {
+      blocked = { result: connection }
+      queueMicrotask(() => blocked.onblocked?.())
+      return blocked
+    })
+    .mockImplementation(() => {
+      const request = { result: connection, onsuccess: null as (() => void) | null }
+      queueMicrotask(() => request.onsuccess?.())
+      return request
+    })
+  vi.stubGlobal('indexedDB', { open })
+  await expect(store.saveScriptResource('own', new File(['preserved'], 'image.txt'))).rejects.toThrow('旧页面')
+  expect(rows.size).toBe(0)
+  blocked.onsuccess?.()
+  expect(close).toHaveBeenCalledTimes(1)
+  const saved = await store.saveScriptResource('own', new File(['preserved'], 'image.txt'))
+  expect(await store.listScriptResources('own')).toEqual([saved])
+  expect(open).toHaveBeenCalledTimes(2)
+  connection.onversionchange?.()
+  expect(close).toHaveBeenCalledTimes(2)
+  expect(await store.listScriptResources('own')).toEqual([saved])
+  expect(open).toHaveBeenCalledTimes(3)
 })

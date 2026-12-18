@@ -19,7 +19,7 @@ interface Dependencies {
 const entries = new Map(catalog.assets.map((entry) => [entry.path, entry]))
 
 /** 只归一化扩展自身地址和历史本地根路径，用户外部地址不参与资源重写。 */
-function resourcePath(input: string): string {
+export function resourcePath(input: string): string {
   let value = input
   if (!value.startsWith('/')) {
     try {

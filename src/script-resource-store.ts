@@ -26,7 +26,7 @@ const STORE_NAME = 'resources'
 export const RESOURCE_MAX_FILE = 5 * 1024 * 1024
 export const RESOURCE_MAX_TOTAL = 20 * 1024 * 1024
 let database: Promise<IDBDatabase | null> | null = null
-// 仅共享当前正在读取的素材，完成或失败后释放，不增加长期缓存或数据库版本升级。
+// 仅共享当前正在读取的素材，完成或失败后释放，不增加长期缓存。
 const fileReads = new Map<string, Promise<Map<string, Uint8Array>>>()
 
 /** 打开浏览器 IndexedDB；非浏览器环境直接返回空，避免影响测试与服务端构建。 */
@@ -34,13 +34,38 @@ function openDatabase(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null)
   if (!database) {
     database = new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open(DB_NAME, 1)
+      const request = indexedDB.open(DB_NAME, 2)
+      let failed = false
       request.onupgradeneeded = () => {
-        if (!request.result.objectStoreNames.contains(STORE_NAME)) request.result.createObjectStore(STORE_NAME, { keyPath: 'id' })
+        // 为已有记录建立索引，不删除或重写用户素材。
+        const store = request.result.objectStoreNames.contains(STORE_NAME)
+          ? request.transaction!.objectStore(STORE_NAME)
+          : request.result.createObjectStore(STORE_NAME, { keyPath: 'id' })
+        if (!store.indexNames.contains('owner')) store.createIndex('owner', 'owner')
       }
-      request.onsuccess = () => resolve(request.result)
-      request.onerror = () => reject(request.error || Error('打开资源缓存失败'))
-    }).catch(() => null)
+      request.onsuccess = () => {
+        const db = request.result
+        // 阻塞解除后的迟到连接不能留在后台阻止下一次升级。
+        if (failed) return db.close()
+        db.onversionchange = () => {
+          db.close()
+          database = null
+        }
+        resolve(db)
+      }
+      request.onblocked = () => {
+        failed = true
+        reject(Error('资源缓存升级被旧页面占用，请关闭其他旧版 xTab 页面后重试'))
+      }
+      request.onerror = () => {
+        failed = true
+        reject(request.error || Error('打开资源缓存失败'))
+      }
+    }).catch((error: unknown) => {
+      database = null
+      // 失败不等于资源为空，防止后续保存绕过容量和文件名检查。
+      throw error
+    })
   }
   return database
 }
@@ -80,13 +105,14 @@ function dataUrlBytes(url: string): Uint8Array {
   return bytes
 }
 
-async function readAll(): Promise<ScriptResource[]> {
+/** 按组件索引读取，避免反序列化其他组件的大体积 Base64 素材。 */
+async function readOwner(owner: string): Promise<ScriptResource[]> {
   const db = await openDatabase()
   if (!db) return []
   return new Promise<ScriptResource[]>((resolve, reject) => {
     const transaction = db.transaction(STORE_NAME, 'readonly')
     transaction.onabort = () => reject(transaction.error || Error('读取资源缓存被中断'))
-    const request = transaction.objectStore(STORE_NAME).getAll()
+    const request = transaction.objectStore(STORE_NAME).index('owner').getAll(owner)
     request.onsuccess = () => resolve((request.result as ScriptResource[]) || [])
     request.onerror = () => reject(request.error || Error('读取资源缓存失败'))
   })
@@ -96,8 +122,8 @@ async function readAll(): Promise<ScriptResource[]> {
 export async function listScriptResources(owner: string): Promise<ScriptResource[]> {
   const key = String(owner || '')
   if (!key) return []
-  const rows = await readAll()
-  return rows.filter((row) => row.owner === key).sort((a, b) => b.createdAt - a.createdAt)
+  const rows = await readOwner(key)
+  return rows.sort((a, b) => b.createdAt - a.createdAt)
 }
 
 /** 读取组件资源并转成打包/运行需要的「路径 → 字节」映射。 */
