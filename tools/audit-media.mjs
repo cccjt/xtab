@@ -77,7 +77,8 @@ for (const file of cssFiles) {
   }
 }
 const pluginCopies = new Map()
-for (const file of files('plugins').filter((file) => file.includes('/assets/'))) {
+// 云组件源码已迁出仓库；目录不存在时跳过字节比对，避免审计直接失败。
+for (const file of (fs.existsSync(path.join(root, 'plugins')) ? files('plugins') : []).filter((file) => file.includes('/assets/'))) {
   const digest = crypto.createHash('sha256').update(fs.readFileSync(path.join(root, file))).digest('hex')
   for (const item of inventory.values()) if (item.sha256 === digest) add(pluginCopies, item.path, file + '：字节相同的独立插件资源；不读取 public/media')
 }
@@ -95,7 +96,7 @@ const summary = Object.fromEntries(Object.keys(labels).map((status) => {
 }))
 // 清理清单与磁盘状态必须一致，防止只登记删除却仍把品牌文件打包发布。
 if (records.some((item) => item.status === 'removed' && item.exists)) throw new Error('品牌清理清单中仍有文件存在于 public/media')
-const report = { scope: 'public/media；正式入口本地依赖闭包、CSS url、显式动态枚举、native 历史引用、plugins 资源字节比对', limitations: '静态审计不读取用户快照或线上后端配置；无引用不是任意用户配置下不可达。catalog/offline 未直接引用部分保留兼容；仅删除明确授权品牌资源。', summary, records }
+const report = { scope: 'public/media；正式入口本地依赖闭包、CSS url、显式动态枚举、native 历史引用、plugins 资源字节比对（目录存在时）', limitations: '静态审计不读取用户快照或线上后端配置；无引用不是任意用户配置下不可达。catalog/offline 未直接引用部分保留兼容；仅删除明确授权品牌资源。', summary, records }
 // 审计结果是可重新生成的本地产物，不进入开发文档或发布清单。
 const outputDir = path.join(root, 'artifacts/audits')
 fs.mkdirSync(outputDir, { recursive: true })

@@ -14,10 +14,6 @@ export default tseslint.config(
       'artifacts/**',
       'public/**',
       'native/**',
-      // 日历随包携带的上游压缩历法库；插件适配代码仍正常检查。
-      'plugins/calendar/assets/tyme.js',
-      // 便签编辑器同样由上游构建交付，不对压缩产物执行源码规则。
-      'plugins/notes/assets/editor.js',
       '.superpowers/**',
       'tests/fixtures/**',
       '*.crx',
