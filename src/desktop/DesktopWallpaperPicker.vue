@@ -703,7 +703,7 @@ onBeforeUnmount(() => {
                 style="min-width: 160px"
                 data-xtab-wallpaper
               >
-                <div class="d-auto-y d-scrollbar-hide" style="height: calc(100% - 78px)" data-xtab-wallpaper>
+                <div class="d-auto-y d-scrollbar-hide" style="height: calc(100% - 48px)" data-xtab-wallpaper>
                   <ul
                     ref="tabsElement"
                     class="d-tabs relative"

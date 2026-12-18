@@ -565,7 +565,8 @@
 .paper-tabs[data-xtab-wallpaper] {
   position: relative;
   height: 100%;
-  padding-top: 34px;
+  /* 标题已移到窗口头部，菜单紧贴标题下方，不再预留旧标题高度。 */
+  padding-top: 0;
   min-width: 166px;
   max-width: 220px;
 }
