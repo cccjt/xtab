@@ -275,3 +275,72 @@ it('轮换时间提供指定选项，关闭再开启保留间隔且不覆盖其�
   expect(JSON.stringify(desktop)).toBe(original)
   expect(view.errors).toEqual([])
 })
+
+it('打开壁纸库默认停在左侧菜单第一项，不再默认进入摄影图库', async () => {
+  const request = vi.fn(async (p) =>
+    p.action === 'libraries'
+      ? {
+          libraries: [
+            { id: 'lib-color', name: '纯色', source: 'color' },
+            { id: 'lib-picsum', name: '摄影图库', source: 'picsum' },
+          ],
+        }
+      : { data: [], count: 0 },
+  )
+  const view = await mount(request)
+  await settle()
+  const menu = view.nodes().filter((n) => n.tag === 'li' && n.props.name)
+  expect(menu.map((n) => n.props.name)).toEqual(['纯色', '摄影图库', '我的收藏'])
+  expect(menu[0]?.props.class).toContain('active')
+  expect(menu[1]?.props.class).not.toContain('active')
+  expect(request).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'picsum' }))
+  expect(view.errors).toEqual([])
+})
+
+it('我的收藏合并本人上传壁纸，重复地址只保留收藏记录且上传项不可取消收藏', async () => {
+  const request = vi.fn(async (p) => {
+    if (p.action === 'favorites')
+      return {
+        data: [
+          {
+            _id: 'fav-1',
+            raw: 'https://cdn.example/fav.jpg',
+            thumb: 'https://cdn.example/fav.jpg',
+            name: '收藏壁纸',
+            type: 1,
+            source: 'wallhaven',
+          },
+        ],
+        count: 1,
+      }
+    if (p.action === 'mine')
+      return {
+        items: [
+          {
+            id: 'u1',
+            url: 'https://api.example/xtab/wallpapers/u1.jpg',
+            thumb: 'https://api.example/xtab/wallpapers/u1.jpg',
+            name: '上传壁纸',
+            type: 4,
+          },
+          { id: 'u2', url: 'https://cdn.example/fav.jpg', thumb: 'https://cdn.example/fav.jpg', name: '重复上传', type: 4 },
+        ],
+      }
+    return { data: [], count: 0 }
+  })
+  const view = await mount(request)
+  await view.click('我的收藏')
+  await settle()
+  expect(request).toHaveBeenCalledWith(expect.objectContaining({ action: 'mine' }))
+  const names = view
+    .nodes()
+    .filter((n) => n.props.class === 'wallpaper-card-name')
+    .map((n) => view.text(n))
+  expect(names).toContain('收藏壁纸')
+  expect(names).toContain('上传壁纸')
+  expect(names).not.toContain('重复上传')
+  // 上传项没有收藏记录，不显示取消收藏；只有真实收藏项保留。
+  expect(view.nodes().filter((n) => n.props.title === '取消收藏')).toHaveLength(1)
+  expect(view.nodes().some((n) => view.text(n) === '上传壁纸' && n.props.onClick)).toBe(true)
+  expect(view.errors).toEqual([])
+})
