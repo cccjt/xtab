@@ -5,6 +5,8 @@ import accountStyles from './account-inline.css?url'
 import AiBridgeOverlay from './components/AiBridgeOverlay.vue'
 import ScriptPermissionGuide from './components/ScriptPermissionGuide.vue'
 import ComponentPreparationNotice from './components/ComponentPreparationNotice.vue'
+import MessageStack from './components/MessageStack.vue'
+import { claimMessages, type MessageInbox, type XtabMessage } from './message-center'
 import { startComponentPreparation } from './component-preparation'
 import WebLinks from './components/WebLinks.vue'
 import DesktopShell from './desktop/DesktopShell.vue'
@@ -61,6 +63,27 @@ const state = ref<ViewState>(),
   fileInput = ref<HTMLInputElement>()
 const aiBridgeStore = useAiBridgeStore()
 const ownShell = ref<InstanceType<typeof DesktopShell>>()
+// 右下角消息窗体只保留本次页面弹出且尚未关闭的消息；已读由 claimMessages 统一落盘。
+const messages = ref<XtabMessage[]>([])
+/** 配置响应带未读消息时弹出；失败静默，桌面和其他提示不受影响。 */
+async function showMessages(inbox?: MessageInbox) {
+  const list = await claimMessages(inbox).catch(() => [])
+  if (!list.length) return
+  const visible = new Set(messages.value.map((item) => item.id))
+  messages.value = messages.value.concat(list.filter((item) => !visible.has(item.id)))
+}
+/** 关闭单条右下角窗体；消息在弹出时已标记已读，此处只更新界面。 */
+function dismissMessage(id: number) {
+  messages.value = messages.value.filter((item) => item.id !== id)
+}
+// 首次配置与后续刷新都会带上 message；claimMessages 负责去重，重复触发不会重复弹出。
+watch(
+  () => state.value?.init?.message,
+  (inbox) => {
+    void showMessages(inbox)
+  },
+  { immediate: true },
+)
 // 沙箱宿主和共享轮询器沿用同一可信服务入口；只返回当前账号的公开展示资料。
 const scriptBridge = window as unknown as {
   __XTAB_SERVICE?: typeof desktopService
@@ -857,6 +880,8 @@ onUnmounted(() => {
   />
   <!-- 网页版右上角保留官网与各浏览器下载入口；扩展内已有自己的入口，不重复展示。 -->
   <WebLinks v-if="!isExtension" />
+  <!-- 配置下发的未读消息在右下角逐条堆叠，点击打开当前消息详情。 -->
+  <MessageStack v-if="messages.length" :messages="messages" @dismiss="dismissMessage" />
   <div v-if="cloudNotice" class="native-cloud-notice" role="status" aria-live="polite"
     ><Cloud :size="16" aria-hidden="true" /><span>已将云端数据更新到本地</span></div
   >

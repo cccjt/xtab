@@ -27,12 +27,13 @@ import { decideSync, type LocalDocument, type Remote } from './sync'
 import { syncNotes, withoutNotes, noteRows, markChanges, stable, desktopChanged, layoutFingerprint } from './notes-sync'
 import { migrateOfficialWidgets } from './desktop/official-widgets'
 import { operateComponentStorage, type ComponentStorageRequest } from './component-config-storage'
+import type { MessageInbox } from './message-center'
 export interface ViewState {
   storageResult?: unknown
   key: string
   document: LocalDocument
   profile: Profile | null
-  init?: { ready: boolean; version?: string; error?: string }
+  init?: { ready: boolean; version?: string; error?: string; message?: MessageInbox }
 }
 export type Message = {
   type:
@@ -92,6 +93,11 @@ let runtimeConfig: RuntimeConfig | undefined
 async function restoreConfig(): Promise<void> {
   if (!initConfig) initConfig = await readInitConfig()
   if (!runtimeConfig) runtimeConfig = initConfig ?? (await readRuntimeConfig())
+}
+/** 账号登录、退出或失效时清掉上一个身份的待弹消息，避免下一位使用者看到。 */
+function clearPendingMessages(): void {
+  if (runtimeConfig) delete runtimeConfig.message
+  if (initConfig) delete initConfig.message
 }
 /** 后台队列与网页跨标签页锁共同保护读取、版本校验和落盘这一完整操作。 */
 function enqueue(message: Message): Promise<ViewState> {
@@ -177,7 +183,13 @@ function view(ctx: ViewState): ViewState {
           : undefined),
     },
     profile: ctx.profile,
-    init: { ready: !!runtimeConfig, version: runtimeConfig?.version, error: initError || undefined },
+    init: {
+      ready: !!runtimeConfig,
+      version: runtimeConfig?.version,
+      error: initError || undefined,
+      // 未读消息只存在于本次配置响应，随状态交给页面弹出，不写入本地缓存。
+      message: runtimeConfig?.message,
+    },
   }
 }
 /** 标记本地修改并保留版本，标签页之间通过 storage 事件刷新。 */
@@ -187,6 +199,8 @@ async function persist(ctx: ViewState): Promise<ViewState> {
 }
 /** 所有登录入口统一重建基线；跨账号接续时隔离旧账号本机内容，禁止上传给新账号。 */
 async function activateSession(session: Session): Promise<Awaited<ReturnType<typeof context>>> {
+  // 换号前先丢弃旧账号未展示的消息；新账号的配置会重新下发自己的未读。
+  clearPendingMessages()
   const previous = await context(false)
   const previousUser = previous.profile?.userId ?? (await readStore<string>('browserPreviousUser'))
   if (previousUser && previousUser !== session.profile.userId) {
@@ -225,6 +239,8 @@ async function activateSession(session: Session): Promise<Awaited<ReturnType<typ
 /** 被动退出只停止认证和云写入，未上传的本机内容继续保留，提示由用户关闭后持久消除。 */
 async function browserLoggedOut(ctx: Awaited<ReturnType<typeof context>>): Promise<void> {
   if (!ctx.session) return
+  // 被动退出后游客不应看到上一个账号的未读消息。
+  clearPendingMessages()
   clearTimeout(debounce)
   debounce = undefined
   await writeStore('browserPreviousUser', ctx.session.profile.userId)
@@ -752,6 +768,8 @@ async function handle(m: Message): Promise<ViewState> {
     return view(ctx)
   }
   if (m.type === 'logout') {
+    // 主动退出同样丢弃上一个账号的待弹消息。
+    clearPendingMessages()
     clearTimeout(debounce)
     debounce = undefined
     const dirty = !!ctx.document.dirty || !!ctx.document.notesSync?.dirty

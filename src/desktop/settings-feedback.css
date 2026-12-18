@@ -1,0 +1,196 @@
+/* 用户反馈页：沿用设置页白色卡片与主题变量，避免影响其他设置分区。 */
+.own-desktop .xtab-settings-modal .xtab-feedback-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  cursor: default;
+  line-height: normal;
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-tip {
+  margin: 0;
+  color: var(--d-sub);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-input {
+  width: 100%;
+  min-height: 96px;
+  max-height: 220px;
+  padding: 10px 12px;
+  border: 1px solid var(--settings-border, #e6eaf0);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--d-main);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.7;
+  resize: vertical;
+  box-sizing: border-box;
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-input::placeholder {
+  color: var(--d-sub);
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-input:focus-visible {
+  border-color: var(--primary-color, #1890ff);
+  outline: 2px solid color-mix(in srgb, var(--primary-color, #1890ff) 25%, transparent);
+  outline-offset: 1px;
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-count {
+  color: var(--d-sub);
+  font-size: 11px;
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--primary-color, #1890ff);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-submit:hover {
+  opacity: 0.9;
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-submit:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-submit:focus-visible,
+.own-desktop .xtab-settings-modal .xtab-feedback-more:focus-visible {
+  outline: 2px solid var(--primary-color, #1890ff);
+  outline-offset: 2px;
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-error {
+  margin: 0;
+  color: #d14d4d;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-notice {
+  margin: 0;
+  color: #15803d;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-list {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 18px;
+  cursor: default;
+  line-height: normal;
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-empty {
+  margin: 0;
+  padding: 18px 0;
+  color: var(--d-sub);
+  font-size: 12px;
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--settings-divider, #eff2f6);
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-item:last-of-type {
+  border-bottom: 0;
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-item-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-item-head time {
+  margin-left: auto;
+  color: var(--d-sub);
+  font-size: 11px;
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-status {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1;
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-status.is-pending {
+  background: #fff7e6;
+  color: #b45309;
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-status.is-replied {
+  background: #e8f7ee;
+  color: #15803d;
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-text {
+  margin: 0;
+  color: var(--d-main);
+  font-size: 13px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-reply {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--settings-hover, #f7f9fc);
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-reply-label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--d-sub);
+  font-size: 11px;
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-reply p {
+  margin: 0;
+  color: var(--d-main);
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-reply time {
+  display: block;
+  margin-top: 6px;
+  color: var(--d-sub);
+  font-size: 11px;
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-more {
+  align-self: center;
+  margin: 12px 0 4px;
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid var(--settings-border, #e6eaf0);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--d-main);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-more:hover {
+  background: var(--settings-hover, #f7f9fc);
+}
+.own-desktop .xtab-settings-modal .xtab-feedback-more:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

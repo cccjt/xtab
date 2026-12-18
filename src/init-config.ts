@@ -4,6 +4,7 @@ import { readStore, writeStore, removeStore } from './storage'
 import { setDefaultDesktop, validateDesktop, type Desktop } from './native-model'
 import { normalizeInitComponents, type ComponentManifestEntry } from './media-manifest'
 import { normalizeConfigLocation, type ConfigLocation } from './config-location'
+import { normalizeMessageInbox, type MessageInbox } from './message-center'
 
 export type ConfigAuth = { status: 'guest' | 'expired' } | { status: 'authenticated'; profile: Profile }
 
@@ -18,6 +19,8 @@ export interface RuntimeConfig {
   auth?: ConfigAuth
   /** 当前账号配置仅供本次响应消费，不进入公共默认缓存。 */
   userDesktop?: Remote
+  /** 本次响应需要弹出的未读消息，只随请求返回，不写入本地配置缓存。 */
+  message?: MessageInbox
 }
 export interface InitConfig extends RuntimeConfig {
   desktop: Desktop
@@ -58,6 +61,9 @@ export function normalizeRuntimeConfig(value: unknown): RuntimeConfig {
   if (components) config.components = components
   const auth = normalizeConfigAuth(row.auth)
   if (auth) config.auth = auth
+  // 消息只用于本次弹窗；损坏时忽略该字段，不能阻断桌面初始化。
+  const message = normalizeMessageInbox(row.message)
+  if (message) config.message = message
   if (row.userDesktop !== undefined) {
     const remote = row.userDesktop as Remote
     if (
@@ -118,7 +124,8 @@ export async function fetchInitConfig(token?: string): Promise<InitConfig> {
 
 /** 写入缓存成功后才切换内存默认值，避免缓存失败却表现为已初始化。 */
 export async function persistInitConfig(config: InitConfig): Promise<void> {
-  const { auth: _auth, userDesktop: _userDesktop, ...shared } = config
+  // message 属于本次响应的未读快照，落盘会变成过期弹窗，和 auth/userDesktop 一样只消费不缓存。
+  const { auth: _auth, userDesktop: _userDesktop, message: _message, ...shared } = config
   await writeStore(INIT_CONFIG_KEY, shared)
   // 旧独立版本清单不再读取；统一配置落盘后回收，失败不影响已保存配置。
   await removeStore('componentVersionsV1').catch(() => undefined)
@@ -143,9 +150,9 @@ export async function fetchRuntimeConfig(): Promise<RuntimeConfig> {
   return normalizeRuntimeConfig(await api<unknown>('/xtab/config'))
 }
 
-/** 缓存只包含白名单运行资料，不接收随响应夹带的桌面数据。 */
+/** 缓存只包含白名单运行资料，不接收随响应夹带的桌面数据与未读消息。 */
 export async function persistRuntimeConfig(config: RuntimeConfig): Promise<void> {
-  const { auth: _auth, userDesktop: _userDesktop, ...shared } = normalizeRuntimeConfig(config)
+  const { auth: _auth, userDesktop: _userDesktop, message: _message, ...shared } = normalizeRuntimeConfig(config)
   await writeStore(RUNTIME_CONFIG_KEY, shared)
 }
 

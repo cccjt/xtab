@@ -132,6 +132,15 @@ describe('独立设置页迁移契约', () => {
     expect(ai).not.toContain('/media/setting/icon_ai.svg')
   })
 
+  it('关于之后提供用户反馈入口，未登录提示先登录', async () => {
+    const desktop = createBootstrapDesktop()
+    const html = await renderToString(h(DesktopSettings, { desktop, initialTab: 'feedback' }))
+    expect(html).toContain('name="用户反馈"')
+    expect(html).toContain('/media/setting/icon_feedback.svg')
+    expect(html).toContain('提交反馈')
+    expect(html).toContain('登录后可提交反馈并查看客服回复')
+  })
+
   it('滑块保留数值范围及小数精度，避免透明度显示口径漂移', async () => {
     const html = await renderToString(h(SettingsSlider, { modelValue: 1, min: 0.2, max: 1, step: 0.01, title: '不透明度', unit: '%' }))
     expect(html).toContain('class="d-flex-between d-slider" min="0.2" max="1" step="0.01"')
