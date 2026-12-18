@@ -59,7 +59,6 @@ const LIBRARY_SOURCES: Record<string, { category: WallpaperCategory; officialSou
   official: { category: 'video', officialSource: 'xtab' },
   douyin: { category: 'video', officialSource: 'douyin' },
   wallhaven: { category: 'wallhaven', officialSource: 'xtab' },
-  local: { category: 'local', officialSource: 'xtab' },
 }
 /** 我的收藏不进入后台菜单接口，固定追加在左侧导航最底部。 */
 export const favoriteWallpaperLibrary: WallpaperLibrary = {
@@ -68,7 +67,7 @@ export const favoriteWallpaperLibrary: WallpaperLibrary = {
   category: 'userCollect',
   officialSource: 'xtab',
 }
-/** 后台接口不可用时的内置菜单，保持旧版分类与顺序（精选合集已下线），离线也能打开壁纸库。 */
+/** 后台接口不可用时的内置菜单，保持旧版分类与顺序（精选合集、自定义壁纸已下线）。 */
 export const defaultWallpaperLibraries: WallpaperLibrary[] = [
   { id: 'builtin-color', name: '纯色', category: 'color', officialSource: 'xtab' },
   { id: 'builtin-commons', name: '开源图库', category: 'commons', officialSource: 'xtab' },
@@ -77,7 +76,6 @@ export const defaultWallpaperLibraries: WallpaperLibrary[] = [
   { id: 'builtin-official', name: '官方壁纸', category: 'video', officialSource: 'xtab' },
   { id: 'builtin-douyin', name: '抖音壁纸', category: 'video', officialSource: 'douyin' },
   { id: 'builtin-wallhaven', name: 'Wallhaven', category: 'wallhaven', officialSource: 'xtab' },
-  { id: 'builtin-local', name: '自定义壁纸', category: 'local', officialSource: 'xtab' },
 ]
 /** 归一化后台配置：只保留标量键值，字符串按用途限长，异常结构直接丢弃。 */
 function normalizeLibraryConfig(value: unknown): Record<string, unknown> | undefined {
