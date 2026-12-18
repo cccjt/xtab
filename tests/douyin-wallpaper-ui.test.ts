@@ -230,9 +230,9 @@ it('应用失败保留当前壁纸，成功后保存实际可用候选地址', a
   expect(view.errors).toEqual([])
 })
 
-it('自动轮换只有一行复选框，开关不覆盖当前壁纸及其他配置', async () => {
+it('轮换时间提供指定选项，关闭再开启保留间隔且不覆盖其他壁纸配置', async () => {
   const desktop = createDesktop()
-  desktop.baseConfig.wallpaper = { src: 'existing.jpg', mask: 0.4, blur: 7, time: 6, autoCategory: ['nature'] }
+  desktop.baseConfig.wallpaper = { src: 'existing.jpg', mask: 0.4, blur: 7, time: 4, autoCategory: ['nature'] }
   const original = JSON.stringify(desktop)
   const view = await mount(
     vi.fn(async () => ({ data: [], count: 0 })),
@@ -240,27 +240,34 @@ it('自动轮换只有一行复选框，开关不覆盖当前壁纸及其他配�
   )
   await view.click('参数设置')
   const toggle = () => view.nodes().find((n) => n.tag === 'input' && n.props.type === 'checkbox')!
+  const interval = () => view.nodes().find((n) => n.tag === 'select' && n.props['aria-label'] === '轮换时间')!
   expect(toggle().props.checked).toBe(true)
+  expect(interval().props.value).toBe(4)
+  expect(
+    interval()
+      .children.filter((n) => n.tag === 'option')
+      .map((n) => n.props.value),
+  ).toEqual([1, 2, 4, 16, 24])
   expect(view.nodes().some((n) => view.text(n) === '随机壁纸类型')).toBe(false)
-  expect(view.nodes().some((n) => n.props.id === 'wallpaper-rotation-time')).toBe(false)
+  interval().props.onChange({ target: { value: '16' } })
+  await nextTick()
+  expect(view.change.mock.lastCall?.[0].baseConfig.wallpaper.time).toBe(16)
   toggle().props.onChange({ target: { checked: false } })
   await nextTick()
   expect(toggle().props.checked).toBe(false)
-  expect(view.change.mock.lastCall?.[0].baseConfig.wallpaper).toEqual({
-    src: 'existing.jpg',
-    mask: 0.4,
-    blur: 7,
-    time: 0,
-    autoCategory: ['nature'],
-  })
+  expect(interval().props.disabled).toBe(true)
+  expect(interval().props.value).toBe(16)
+  expect(view.change.mock.lastCall?.[0].baseConfig.wallpaper.time).toBe(0)
   toggle().props.onChange({ target: { checked: true } })
   await nextTick()
   expect(toggle().props.checked).toBe(true)
+  expect(interval().props.disabled).toBe(false)
   expect(view.change.mock.lastCall?.[0].baseConfig.wallpaper).toEqual({
     src: 'existing.jpg',
     mask: 0.4,
     blur: 7,
-    time: 1,
+    time: 16,
+    rotationInterval: 16,
     autoCategory: ['nature'],
   })
   expect(JSON.stringify(desktop)).toBe(original)

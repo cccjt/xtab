@@ -72,6 +72,8 @@ const deleteMessage = computed(() => {
     : '删除后无法恢复。'
 })
 const wall = computed(() => (local.value.baseConfig.wallpaper || {}) as Record<string, Json>)
+const rotationIntervals = [1, 2, 4, 16, 24]
+const rotationInterval = computed(() => (Number(wall.value.time) > 0 ? Number(wall.value.time) : Number(wall.value.rotationInterval) || 1))
 const colorGroups = ['', ...new Set(wallpaperGradients.flatMap((item) => item.group))]
 const colors = [
   '#ffffff',
@@ -484,12 +486,21 @@ function changeParameter(name: 'mask' | 'blur', value: number) {
   snapshot.baseConfig.wallpaper = { ...wall.value, [name]: name === 'mask' ? value / 100 : value }
   commit(snapshot)
 }
-/** 复选框沿用轮换字段，默认每小时更换；保留当前壁纸及其他已有配置。 */
+/** 保存轮换间隔并保留关闭前的选择，实际调度仍读取 time。 */
+function saveRotation(interval: number, enabled: boolean) {
+  if (!rotationIntervals.includes(interval)) return
+  const snapshot = JSON.parse(JSON.stringify(local.value)) as Desktop
+  snapshot.baseConfig.wallpaper = { ...wall.value, time: enabled ? interval : 0, rotationInterval: interval }
+  commit(snapshot)
+}
+/** 开关只控制启停，再次开启沿用上次选择的间隔。 */
 function toggleRotation(event: Event) {
   const enabled = (event.target as HTMLInputElement).checked
-  const snapshot = JSON.parse(JSON.stringify(local.value)) as Desktop
-  snapshot.baseConfig.wallpaper = { ...wall.value, time: enabled ? Number(wall.value.time) || 1 : 0 }
-  commit(snapshot)
+  saveRotation(rotationIntervals.includes(rotationInterval.value) ? rotationInterval.value : 1, enabled)
+}
+/** 只接受预设小时数，间隔变化交给现有调度器重新计时。 */
+function changeRotationInterval(event: Event) {
+  saveRotation(Number((event.target as HTMLSelectElement).value), Number(wall.value.time) > 0)
 }
 /** 全屏预览支持原版左右键；Esc 按预览、参数面板、图库顺序关闭。 */
 function movePreview(delta: number) {
@@ -1039,12 +1050,21 @@ onBeforeUnmount(() => {
               @update:model-value="changeParameter('blur', $event)"
           /></div>
           <!-- 自动轮换与遮罩、模糊统一在壁纸参数中配置。 -->
-          <label class="wallpaper-rotation">
-            <span>自动轮换壁纸</span>
-            <input type="checkbox" :checked="Number(wall.time) > 0" @change="toggleRotation" />
-          </label>
+          <div class="wallpaper-rotation">
+            <label><span>自动轮换壁纸</span><input type="checkbox" :checked="Number(wall.time) > 0" @change="toggleRotation" /></label>
+            <select
+              aria-label="轮换时间"
+              :value="rotationIntervals.includes(rotationInterval) ? rotationInterval : ''"
+              :disabled="!(Number(wall.time) > 0)"
+              @change="changeRotationInterval"
+            >
+              <option v-if="!rotationIntervals.includes(rotationInterval)" value="" disabled>请选择轮换时间</option>
+              <option v-for="hours in rotationIntervals" :key="hours" :value="hours">{{ hours }}小时</option>
+            </select>
+          </div>
         </div>
-      </div> </div></div
+      </div>
+    </div></div
   ><!-- 全屏预览与桌面效果切换，仍然只在确认选图时更新快照。 -->
   <div
     v-if="currentPreview"
