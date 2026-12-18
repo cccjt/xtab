@@ -333,3 +333,24 @@ it('等待 AI 申请连接时不再重复显示说明句', async () => {
   expect(view.nodes().some((el) => el.text.includes('等待 AI 申请连接'))).toBe(true)
   expect(view.nodes().some((el) => el.text.includes('在 AI 客户端中打开安装页即可'))).toBe(false)
 })
+
+it('未连接且未配对时可重置连接，按桥接结果提示并只在未连接状态显示', async () => {
+  const view = await mount({ state: { status: 'waiting', bridge: { id: 'bridge' } } })
+  view.service.mockImplementationOnce(
+    async () =>
+      ({
+        settings: { enabled: true, paired: false },
+        state: { status: 'waiting', bridge: { id: 'bridge' } },
+        reset: { reset: true, outdated: false },
+      }) as any,
+  )
+  const button = view.byText('重置连接')
+  expect(button).toBeTruthy()
+  await button!.props.onClick()
+  await nextTick()
+  expect(view.service).toHaveBeenLastCalledWith('aiBridge.reset', {})
+  expect(view.nodes().some((el) => el.text.includes('已重置连接，请让 AI 重新申请连接'))).toBe(true)
+  // 已配对或已连接时由「断开并撤销配对」处理，不再重复提供重置入口。
+  expect((await mount({ settings: { paired: true }, state: { status: 'waiting' } })).byText('重置连接')).toBeUndefined()
+  expect((await mount({ state: { status: 'connected' } })).byText('重置连接')).toBeUndefined()
+})

@@ -125,6 +125,49 @@ it('撤销配对等待网络时也不能重新连接或执行后续命令', asyn
   expect((await client.getSettings()).paired).toBe(false)
 })
 
+it('重置连接清空本机配对并通知桥接释放残留占用', async () => {
+  store.set('aiBridge', { ...defaultAiBridgeSettings('browser'), enabled: true, token: 'test-token', bridgeId: 'bridge' })
+  const calls: string[] = []
+  const fetchImpl: any = vi.fn(async (url: string) => {
+    calls.push(String(url))
+    if (new URL(url).pathname.endsWith('/hello'))
+      return { ok: true, status: 200, json: async () => ({ protocol: 'xtab-ai/1', bridgeId: 'bridge', port: 17333, pairId: 'pair-1' }) }
+    return { ok: true, status: 200, json: async () => ({ reset: true }) }
+  })
+  const client = createAiBridgeClient({ mode: 'extension', onState() {}, fetchImpl })
+  cleanups.push(() => client.stop())
+  expect(await client.resetConnection()).toEqual({ reset: true, outdated: false })
+  expect(calls.some((url) => url.endsWith('/xtab-ai/reset'))).toBe(true)
+  expect((await client.getSettings()).paired).toBe(false)
+  expect(store.get('aiBridge')).toMatchObject({ token: '', bridgeId: '', resetPending: false })
+  expect(client.getState().status).toBe('waiting')
+})
+
+it('桥接未运行时保留重置待办，桥接出现后自动补发', async () => {
+  vi.useFakeTimers()
+  store.set('aiBridge', { ...defaultAiBridgeSettings('browser'), enabled: true, token: 'test-token', bridgeId: 'bridge' })
+  let online = false
+  const fetchImpl: any = vi.fn(async (url: string) => {
+    if (!online) throw Error('本机桥接未启动')
+    if (new URL(url).pathname.endsWith('/hello'))
+      return { ok: true, status: 200, json: async () => ({ protocol: 'xtab-ai/1', bridgeId: 'bridge', port: 17333, pairId: 'pair-1' }) }
+    return { ok: true, status: 200, json: async () => ({ reset: true }) }
+  })
+  const client = createAiBridgeClient({ mode: 'extension', onState() {}, fetchImpl })
+  cleanups.push(() => client.stop())
+  await client.start()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(await client.resetConnection()).toEqual({ reset: false, outdated: false })
+  expect(store.get('aiBridge').resetPending).toBe(true)
+  expect((await client.getSettings()).paired).toBe(false)
+  online = true
+  client.wake()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(fetchImpl.mock.calls.some(([url]: any[]) => String(url).endsWith('/xtab-ai/reset'))).toBe(true)
+  expect(store.get('aiBridge').resetPending).toBe(false)
+  expect(client.getState().status).toBe('waiting')
+})
+
 it('本机桥接未启动时按指数退避探测，不再固定每 3 秒请求', async () => {
   vi.useFakeTimers()
   store.set('aiBridge', { ...defaultAiBridgeSettings('browser'), enabled: true })

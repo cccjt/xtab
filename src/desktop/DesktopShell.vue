@@ -72,6 +72,7 @@ import {
   freeGridMetrics,
   gridMetrics,
   groupEntries,
+  MOBILE_BREAKPOINT,
   placeEntries,
   readEntry,
   assetPath,
@@ -220,6 +221,12 @@ function folderItemStyle(entry: DesktopEntry) {
     : style
 }
 const viewportWidth = ref(typeof window === 'undefined' ? 1440 : window.innerWidth)
+/** 窄屏把侧栏收成底部悬浮按钮，不再占用网格宽度。 */
+const isMobile = computed(() => viewportWidth.value <= MOBILE_BREAKPOINT)
+const mobileSidebarOpen = ref(false)
+watch(isMobile, (value) => {
+  if (!value) mobileSidebarOpen.value = false
+})
 const dragId = ref('')
 const desktopRoot = ref<HTMLElement>()
 const mainElement = ref<HTMLElement>()
@@ -695,6 +702,7 @@ function onDesktopKey(event: KeyboardEvent) {
     return
   }
   if (event.key === 'Escape') {
+    mobileSidebarOpen.value = false
     cancelDrag()
     openFolder.value = undefined
   }
@@ -1850,23 +1858,45 @@ const appearance = computed(() => {
 })
 const sidebarActive = ref(false)
 let sidebarHideTimer: ReturnType<typeof setTimeout> | undefined
-/** 原版自动隐藏延迟 500ms，编辑分组和菜单展开时保持侧栏可见。 */
+/** 原版自动隐藏延迟 500ms，编辑分组和菜单展开时保持侧栏可见；窄屏由悬浮按钮控制。 */
 function enterSidebar() {
+  if (isMobile.value) return
   clearTimeout(sidebarHideTimer)
   sidebarActive.value = true
 }
 function leaveSidebar() {
+  if (isMobile.value) return
   clearTimeout(sidebarHideTimer)
   sidebarHideTimer = setTimeout(() => {
     if (groupEditor.value === undefined && menu.value?.kind !== 'group') sidebarActive.value = false
   }, 500)
 }
+/** 窄屏底部悬浮按钮：显示当前分组图标与名称，点开完整侧栏面板。 */
+const activeGroupName = computed(() => groups.value.find((group) => group.id === activeGroup.value)?.name || '分组')
+const activeGroupGlyph = computed(() => {
+  const group = groups.value.find((item) => item.id === activeGroup.value)
+  return group ? glyphFor(group) : groupGlyph('home', '主页')
+})
+function toggleMobileSidebar() {
+  hideSidebarTip()
+  mobileSidebarOpen.value = !mobileSidebarOpen.value
+}
+function closeMobileSidebar() {
+  if (isMobile.value) mobileSidebarOpen.value = false
+}
+/** 窄屏选择分组后面板自动收起，桌面端保持原行为。 */
+function onGroupClick(groupId: string) {
+  hideSidebarTip()
+  closeMobileSidebar()
+  void switchGroup(groupId)
+}
 onBeforeUnmount(() => clearTimeout(sidebarHideTimer))
 /** 组件商城入口图标沿用右键菜单的九宫格圆点路径。 */
 const storeIconPaths = [5, 12, 19].flatMap((y) => [4, 11, 18].map((x) => `M${x} ${y}a1 1 0 1 0 2 0a1 1 0 1 0 -2 0`))
 const sidebarTip = ref<{ text: string; left: number; top: number; side: 'left' | 'right' } | null>(null)
-/** 侧边栏图标悬停时在图标外侧显示提示，自动避开左右侧边栏方向。 */
+/** 侧边栏图标悬停时在图标外侧显示提示，自动避开左右侧边栏方向；窄屏不显示悬停提示。 */
 function showSidebarTip(event: MouseEvent, text: string) {
+  if (isMobile.value) return
   const target = event.currentTarget as HTMLElement | null
   if (!target || !text) return
   const rect = target.getBoundingClientRect()
@@ -1993,18 +2023,21 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
     id="app-sidebar"
     :inert="blocked || undefined"
     class="app-sidebar fixed top-0 bottom-0"
-    :class="['is-' + appearance.placement, { 'is-autoHide': appearance.autoHide, active: sidebarActive }]"
+    :class="[
+      'is-' + appearance.placement,
+      { 'is-autoHide': appearance.autoHide, active: sidebarActive, 'is-mobile': isMobile, 'is-mobile-open': isMobile && mobileSidebarOpen },
+    ]"
     @mouseenter="enterSidebar"
     @mouseleave="leaveSidebar"
     data-xtab-sidebar
-    :style="{ width: metrics.sidebar + 'px' }"
+    :style="isMobile ? undefined : { width: metrics.sidebar + 'px' }"
   >
     <div class="app-sidebar-body text-center text-xs flex flex-col justify-center size-full" data-xtab-sidebar>
       <div
         class="app-sidebar-avatar"
         data-xtab-sidebar
         aria-label="账号与同步"
-        @click="hideSidebarTip(); openSettings('account')"
+        @click="hideSidebarTip(); closeMobileSidebar(); openSettings('account')"
         @mouseenter="showSidebarTip($event, '账号与同步')"
         @mouseleave="hideSidebarTip"
       >
@@ -2023,7 +2056,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
             :class="{ active: group.id === activeGroup }"
             :data-dragid="group.id"
             data-xtab-sidebar
-            @click="switchGroup(group.id)"
+            @click="onGroupClick(group.id)"
             @contextmenu="openGroupMenu($event, group)"
             @pointerenter="dragId && switchGroup(group.id)"
             @mouseenter="showSidebarTip($event, group.name)"
@@ -2070,7 +2103,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
         class="app-sidebar-setting app-sidebar-store d-flex-center opacity-60"
         data-xtab-sidebar
         aria-label="组件商城"
-        @click="hideSidebarTip(); openComponents()"
+        @click="hideSidebarTip(); closeMobileSidebar(); openComponents()"
         @mouseenter="showSidebarTip($event, '组件商城')"
         @mouseleave="hideSidebarTip"
       >
@@ -2095,7 +2128,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
         class="app-sidebar-setting app-sidebar-settings d-flex-center opacity-60"
         data-xtab-sidebar
         aria-label="设置"
-        @click="hideSidebarTip(); openSettings()"
+        @click="hideSidebarTip(); closeMobileSidebar(); openSettings()"
         @mouseenter="showSidebarTip($event, '设置')"
         @mouseleave="hideSidebarTip"
       >
@@ -2131,6 +2164,27 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
       >{{ sidebarTip.text }}</div
     >
   </Teleport>
+  <!-- 窄屏不占用内容宽度：侧栏收成底部悬浮按钮，点击展开完整侧栏面板。 -->
+  <template v-if="viewMode === 'widget' && isMobile">
+    <div v-if="mobileSidebarOpen" class="app-sidebar-backdrop" @click="mobileSidebarOpen = false"></div>
+    <button
+      type="button"
+      class="app-sidebar-fab"
+      :class="{ 'is-open': mobileSidebarOpen }"
+      :aria-expanded="mobileSidebarOpen"
+      aria-label="打开侧边栏"
+      :inert="blocked || undefined"
+      data-xtab-sidebar
+      @click="toggleMobileSidebar"
+    >
+      <i class="d-icon app-sidebar-fab-icon" data-xtab-glyph>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path v-for="(path, index) in activeGroupGlyph.paths" :key="index" :d="path" />
+        </svg>
+      </i>
+      <span class="app-sidebar-fab-name">{{ activeGroupName }}</span>
+    </button>
+  </template>
   <div
     id="app-main"
     ref="mainElement"

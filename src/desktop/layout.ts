@@ -174,15 +174,20 @@ export function entrySpan(entry: DesktopEntry): { rows: number; cols: number } {
   }
 }
 
+/** 窄屏（手机/小窗）断点：侧栏改为底部悬浮入口，网格不再为其预留宽度。 */
+export const MOBILE_BREAKPOINT = 720
+
 /**
  * 网格度量：完全按参考实现的公式还原。
  * 内容宽 = min(视口宽, icon.width) - 2 * 侧栏宽；小屏时按比例缩放图标与间距（最小 0.72），
  * 列数 = max(floor((内容宽 + 间距) / (图标 + 间距)), 4)。
+ * 窄屏不再为侧栏留白，也不按桌面最大宽度把图标缩到 0.72，保持接近配置的可读尺寸。
  */
 export function gridMetrics(desktop: Desktop, viewportWidth: number): GridMetrics {
   const icon = objectOf(desktop.baseConfig.icon),
     sidebarConfig = objectOf(desktop.baseConfig.sidebar)
-  const sidebar = numberOf(sidebarConfig.width, 50)
+  const mobile = viewportWidth <= MOBILE_BREAKPOINT
+  const sidebar = mobile ? 0 : numberOf(sidebarConfig.width, 50)
   const unit = textOf(icon.unit) || 'px',
     maxWidth = numberOf(icon.width, 1540)
   let radius = numberOf(icon.iconRadius, 18),
@@ -191,22 +196,32 @@ export function gridMetrics(desktop: Desktop, viewportWidth: number): GridMetric
   let rowGap = numberOf(icon.iconX, 30)
   const frame = unit === 'px' ? Math.min(viewportWidth, maxWidth) : (viewportWidth * Number(maxWidth || 100)) / 100
   const content = Math.floor(frame - 2 * sidebar)
-  // 视口比设定宽度小时整体等比缩放，最小 0.72；小屏再强制回落到 60/30。
-  if (unit === 'px' && viewportWidth < maxWidth) {
-    const ratio = Math.min(1, Math.max(0.72, viewportWidth / maxWidth))
-    radius *= ratio
-    cell *= ratio
-    gap *= ratio
-    rowGap *= ratio
-  }
-  if (viewportWidth < 568 && cell > 60) {
-    cell = 60
-    gap = 30
-    rowGap = 30
+  if (mobile) {
+    // 手机端用配置图标尺寸附近的值，只收紧间距，避免 2x4 组件卡片过小。
+    cell = Math.min(Math.max(cell, 52), 76)
+    gap = Math.min(gap, 20)
+    rowGap = Math.min(rowGap, 20)
+    radius = Math.min(radius, 18)
+  } else {
+    // 视口比设定宽度小时整体等比缩放，最小 0.72；小屏再强制回落到 60/30。
+    if (unit === 'px' && viewportWidth < maxWidth) {
+      const ratio = Math.min(1, Math.max(0.72, viewportWidth / maxWidth))
+      radius *= ratio
+      cell *= ratio
+      gap *= ratio
+      rowGap *= ratio
+    }
+    if (viewportWidth < 568 && cell > 60) {
+      cell = 60
+      gap = 30
+      rowGap = 30
+    }
   }
   // 原版 iconY 决定列数与横向尺寸，iconX 独立决定行距，不能合并。
   const spacing = gap
-  const columns = Math.max(Math.floor((content + spacing) / (cell + spacing)), 4)
+  const columns = mobile
+    ? Math.max(Math.floor((content + spacing) / (cell + spacing)), 2)
+    : Math.max(Math.floor((content + spacing) / (cell + spacing)), 4)
   return {
     columns,
     cell,
@@ -228,7 +243,7 @@ export function gridMetrics(desktop: Desktop, viewportWidth: number): GridMetric
 export function freeGridMetrics(desktop: Desktop, viewportWidth: number): GridMetrics {
   const base = gridMetrics(desktop, viewportWidth)
   const available = Math.max(base.cell, viewportWidth - base.sidebar * 2)
-  const columns = Math.max(Math.floor((available + base.gap) / (base.cell + base.gap)), 4)
+  const columns = Math.max(Math.floor((available + base.gap) / (base.cell + base.gap)), viewportWidth <= MOBILE_BREAKPOINT ? 2 : 4)
   // 列数确定后把剩余宽度均摊进列间距，网格宽度正好等于可用宽度。
   const gap = columns > 1 ? Math.max(base.gap, (available - columns * base.cell) / (columns - 1)) : base.gap
   return {

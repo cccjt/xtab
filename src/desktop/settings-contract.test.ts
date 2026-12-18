@@ -139,6 +139,7 @@ describe('独立设置页迁移契约', () => {
     expect(html).toContain('/media/setting/icon_feedback.svg')
     expect(html).toContain('提交反馈')
     expect(html).toContain('登录后可提交反馈并查看客服回复')
+    expect(html).toContain('去登录')
   })
 
   it('滑块保留数值范围及小数精度，避免透明度显示口径漂移', async () => {

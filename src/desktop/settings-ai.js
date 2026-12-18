@@ -2,7 +2,7 @@ import { h, getCurrentInstance, ref, onMounted as mounted, onUnmounted as unmoun
 import { useAiBridgeStore } from '../ai-ui'
 import { aiClientsText } from '../ai-protocol'
 import { aiPromptTarget, copyAiPromptText } from '../../native/ai-prompt.js'
-import { Bot, Activity, MonitorSmartphone, MessageSquare, Copy, Check, Unplug, ChevronLeft, ChevronRight } from 'lucide-vue-next'
+import { Bot, Activity, MonitorSmartphone, MessageSquare, Copy, Check, Unplug, RotateCcw, ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import './settings-ai.css'
 
 // AI 连接独立成页，保留宿主服务与连接状态订阅。
@@ -22,16 +22,19 @@ export default {
       aiState = ref(null),
       busy = ref(false),
       error = ref(''),
+      notice = ref(''),
       copied = ref(false),
       tipOpen = ref(false),
       tipIndex = ref(0)
     let requestSeq = 0
+    let noticeTimer = null
     const service = (name, params = {}) => {
       if (context.service) return context.service(name, params)
       const methods = {
         'aiBridge.get': () => ai.refresh(),
         'aiBridge.update': () => ai.update(params.patch),
         'aiBridge.unpair': () => ai.unpair(),
+        'aiBridge.reset': () => ai.reset(),
       }
       return methods[name]()
     }
@@ -89,6 +92,9 @@ export default {
       if (status === 'active') return 'is-active'
       return 'is-online'
     }
+    /** 未连接且未配对时提供重置入口，清理桥接里上一个 AI 留下的配对或占用。 */
+    const canReset = () =>
+      enabled() && !paired() && (aiState.value?.status === 'waiting' || aiState.value?.status === 'error')
     const installUrl = 'https://xtab.ycwlsoft.com/dev/xtab-ai.html'
     const introduction =
       '接入 Codex、Claude Code、WorkBuddy、Trae、Cursor 等 AI 开发工具，开发桌面组件'
@@ -144,7 +150,7 @@ export default {
       try {
         const data = await service(name, params)
         if (seq === requestSeq) applyAiState(data)
-        return true
+        return data
       } catch (reason) {
         if (seq === requestSeq) error.value = String(reason?.message || reason)
         return false
@@ -156,6 +162,21 @@ export default {
     const toggleEnabled = () => callAi('aiBridge.update', { patch: { enabled: !enabled(), guideSeen: true } })
     const toggleIndicator = () => callAi('aiBridge.update', { patch: { showIndicator: !aiSettings.value?.showIndicator } })
     const unpair = () => callAi('aiBridge.unpair')
+    /** 重置后按桥接返回结果提示；桥接未运行时说明会在启动后自动补发。 */
+    async function resetConnection() {
+      notice.value = ''
+      const data = await callAi('aiBridge.reset')
+      if (!data) return
+      notice.value = data.reset?.outdated
+        ? '本机桥接版本过旧，请让 AI 更新 xtab-ai.mjs 后重试。'
+        : data.reset?.reset
+          ? '已重置连接，请让 AI 重新申请连接。'
+          : '已清空本机连接，桥接启动后会自动完成重置。'
+      clearTimeout(noticeTimer)
+      noticeTimer = setTimeout(() => {
+        notice.value = ''
+      }, 6000)
+    }
     /** 每次复制先读取当前插件身份，读取失败时不复制无目标提示词。 */
     async function copyPrompt() {
       copied.value = false
@@ -242,6 +263,7 @@ export default {
     unmounted(() => {
       window.removeEventListener('xtab-ai-state', onAiState)
       stopTipAuto()
+      clearTimeout(noticeTimer)
     })
     return () =>
       h('div', { class: 'xtab-account-settings xtab-ai-settings' }, [
@@ -272,8 +294,15 @@ export default {
                       '断开并撤销配对',
                     ])
                   : null,
+                canReset()
+                  ? h('button', { type: 'button', class: 'xtab-ai-secondary', disabled: busy.value, onClick: resetConnection }, [
+                      h(RotateCcw, { size: 15, 'aria-hidden': 'true' }),
+                      '重置连接',
+                    ])
+                  : null,
               ]),
             ]),
+            notice.value ? h('p', { class: 'xtab-ai-notice', role: 'status' }, notice.value) : null,
             h('section', { class: 'xtab-ai-prompt', 'aria-label': 'AI 接入提示词' }, [
               h('div', { class: 'xtab-ai-block-head' }, [
                 icon(MessageSquare),

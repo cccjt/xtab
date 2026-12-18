@@ -1,6 +1,8 @@
 // 无同源权限的独立沙箱：宿主只接受带当前运行 ID 的 RPC，不向脚本暴露账号令牌。
 (()=>{
  let started=false,disposed=false,run='',serial=0,view='card',route='',gestureUntil=0,previousFocus,layout={size:'2x2',theme:'light'};
+ // 移动端模拟下沙箱 iframe 的内部视口可能小于元素尺寸；启动即上报实际视口，宿主据此放大画布。
+ try{parent.postMessage({type:'xtab-script:boot',value:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio}},'*')}catch{}
  // 缓存读取期间即可准备内置依赖；初始化复用任务，加载完成前不执行组件。
  let vueTask;
  function prepareVue(){return vueTask||=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='./vue.global.prod.js';script.onload=resolve;script.onerror=()=>reject(Error('内置 Vue 加载失败'));document.head.append(script);});}
@@ -319,6 +321,7 @@
  window.addEventListener('message',async event=>{
   if(event.source!==parent)return;const message=event.data;
   // 宿主用 ping/pong 判断本文档是否仍是已启动的沙箱；重载后的新文档不回应，宿主据此重新初始化。
+  if(message?.type==='xtab-script:measure'){try{parent.postMessage({type:'xtab-script:metrics',value:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio}},'*');}catch{}return;}
   if(message?.type==='xtab-script:prepare'){if(!started&&!disposed&&message.vue===true)void prepareVue().catch(()=>{});return;}
   if(message?.type==='xtab-script:ping'){if(started&&!disposed)try{parent.postMessage({type:'xtab-script:pong',token:message.token},'*');}catch{}return;}
   if(started&&message?.run===run){

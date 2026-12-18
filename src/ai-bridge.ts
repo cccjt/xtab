@@ -153,6 +153,10 @@ export async function handleAiBridgeMessage(message: Record<string, any>): Promi
     await api.unpair()
     return { settings: await api.getSettings(), state: api.getState() }
   }
+  if (message.type === 'aiBridge:reset') {
+    const reset = await api.resetConnection()
+    return { settings: await api.getSettings(), state: api.getState(), reset }
+  }
   if (message.type === 'aiBridge:restart') {
     await api.ensureStarted()
     return { settings: await api.getSettings(), state: api.getState() }

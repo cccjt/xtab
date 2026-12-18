@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
  */
 export const AI_BRIDGE_PROTOCOL = 'xtab-ai/1'
 export const AI_BRIDGE_NAME = 'xTab AI Bridge'
-export const AI_BRIDGE_VERSION = '1.3.0'
+export const AI_BRIDGE_VERSION = '1.4.0'
 // 客户端身份仅展示近期活动会话；空闲后自动清理，无需客户端定时保活。
 const CLIENT_TTL_MS = 90000
 // 给用户留出阅读配对信息的时间；需求方不要求 AI 为配对确认建立心跳任务。
@@ -781,6 +781,45 @@ export async function createAiBridgeServer(options = {}) {
           reason: 'xTab 用户主动断开连接；请立即停止操作，如需继续必须重新申请连接',
         })
         json(res, 200, { unpaired: true })
+        return
+      }
+      // xTab 侧的用户重置：清除本浏览器残留配对、待确认申请和内存中的 AI 占用。
+      // 不执行任何命令，也不影响其他浏览器的配对令牌；之后 AI 必须重新申请并经用户确认。
+      if (req.method === 'POST' && url.pathname === '/xtab-ai/reset') {
+        const data = await body(req)
+        if (!equalText(data.pairId, pairId)) {
+          json(res, 409, { error: '配对码已失效，请刷新 xTab 后重试' })
+          return
+        }
+        const info = browserInfo(data.browser)
+        const hadToken = !!state.tokens[info.id]
+        if (hadToken) {
+          delete state.tokens[info.id]
+          saveState(stateFile, state)
+        }
+        // 单客户端名额按客户端身份计算，残留的在线身份和待确认申请都一并释放。
+        const hadRequests = pairingRequests.size > 0
+        pairingRequests.clear()
+        for (const entry of browsers.values()) entry.clients.clear()
+        const entry = browsers.get(info.id)
+        if (entry) {
+          dropBrowserCommands(info.id, 0, 'xTab 已重置 AI 连接，命令未完成')
+          browsers.delete(info.id)
+          if (entry.ws) entry.ws.close(4000, 'reset')
+          pushEvent({ type: 'browser', action: 'unpaired', browserId: info.id, browser: { ...entry.info }, reason: 'xTab 已重置 AI 连接' })
+        }
+        released.set(info.id, { at: Date.now(), clientId: '' })
+        if (hadToken || hadRequests || entry) {
+          pushEvent({
+            type: 'pairing',
+            action: 'unpaired',
+            browserId: info.id,
+            client: null,
+            reason: 'xTab 用户重置了 AI 连接；请立即停止操作，如需继续必须重新申请连接',
+          })
+        }
+        broadcastBrowsers()
+        json(res, 200, { reset: true, clearedPairing: hadToken })
         return
       }
       // 任务结束时主动移除当前会话；登记与更新仅通过正常管理请求的身份头完成。

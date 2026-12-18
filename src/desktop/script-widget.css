@@ -387,6 +387,16 @@
   min-height: 0;
   border: 0;
 }
+/* 移动端沙箱视口小于元素尺寸：iframe 按实测比例放大，绘制区仍等于弹窗正文大小。 */
+.xtab-script-surface.is-detail.is-frame-ratio .xtab-script-detail-body > iframe {
+  position: absolute;
+  inset: 0;
+  flex: none;
+  width: calc(100% * var(--script-frame-ratio, 1));
+  height: calc(100% * var(--script-frame-ratio, 1));
+  max-width: none;
+  max-height: none;
+}
 .xtab-script-detail-loading {
   position: absolute;
   inset: 0;

@@ -75,7 +75,7 @@ export function useAiBridgeStore() {
     initialized = true
     initTask = init()
   }
-  return { settings, state, error, refresh, update, pair, rejectPairing, unpair }
+  return { settings, state, error, refresh, update, pair, rejectPairing, unpair, reset }
 }
 
 async function refresh() {
@@ -163,6 +163,25 @@ async function unpair() {
     throw reason
   }
   return { settings: settings.value, state: state.value }
+}
+
+/** 用户重置：清空本机配对并让桥接释放残留占用，结果供设置页提示。 */
+async function reset() {
+  if (initTask) await initTask
+  try {
+    let data: any
+    if (isExtension) data = await extensionRequest('aiBridge:reset')
+    else if (webClient) {
+      const result = await webClient.resetConnection()
+      data = { settings: await webClient.getSettings(), state: webClient.getState(), reset: result }
+    }
+    apply(data)
+    error.value = ''
+    return data
+  } catch (reason) {
+    error.value = String((reason as Error)?.message || reason)
+    throw reason
+  }
 }
 
 /** 页面关闭时释放网页版连接；扩展后台由 Service Worker 自行管理。 */

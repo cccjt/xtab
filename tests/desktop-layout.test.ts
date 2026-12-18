@@ -108,6 +108,16 @@ describe('自研桌面渲染模型', () => {
     ])
   })
 
+  it('窄屏网格不再为侧栏留白，也不按桌面最大宽度把图标缩到最小比例', () => {
+    const desktop = createDesktop()
+    const mobile = gridMetrics(desktop, 390)
+    expect(mobile).toMatchObject({ sidebar: 0, cell: 60, gap: 20, rowGap: 20 })
+    expect(mobile.columns).toBeGreaterThanOrEqual(4)
+    const free = freeGridMetrics(desktop, 390)
+    expect(free.sidebar).toBe(0)
+    expect(free.width).toBeCloseTo(390, 5)
+  })
+
   it('非同步间距分别保留行距与列距，百分比宽度不按像素解释', () => {
     const desktop = createDesktop()
     desktop.baseConfig.icon = { ...(desktop.baseConfig.icon as object), iconX: 45, iconY: 20 }

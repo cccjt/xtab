@@ -256,6 +256,70 @@ it('用户断开配对先通知 AI 并取消排队命令，重新申请后才能
   }
 })
 
+it('xTab 重置连接会删除残留配对令牌、待确认申请和在线占用', async () => {
+  const dir = await temp()
+  const app = await createAiBridgeServer({ port: 0, stateFile: path.join(dir, 'state.json'), logger: false })
+  const base = `http://127.0.0.1:${app.port}/xtab-ai`
+  const admin = adminOf(app)
+  const browser = { id: 'target', label: 'Chrome', browser: 'chrome', kind: 'extension' }
+  const sockets: any[] = []
+  const reset = (browserId: string, pairId = app.pairId) =>
+    fetch(base + '/reset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pairId, browser: { id: browserId, label: 'Chrome' } }),
+    })
+  try {
+    // 已配对浏览器的令牌留在桥接状态文件里，旧 AI 的待确认申请占用单客户端名额。
+    const first = await pairBrowser(base, app, 'target')
+    expect((await requestPairing(base, app, 'old-browser')).response.status).toBe(200)
+    const blocked = await requestPairing(base, app, 'fresh', cursorIdentity)
+    expect(blocked.response.status).toBe(409)
+    expect(blocked.body.error).toContain('TestClient')
+    // 配对码不匹配时拒绝重置。
+    expect((await reset('target', 'wrong-pair')).status).toBe(409)
+    expect((await reset('target')).status).toBe(200)
+    expect((await helloOf(base, 'old-browser')).pairingRequest).toBeNull()
+    // 令牌与申请都已清空，新 AI 可以重新申请并配对。
+    const renewed = await requestPairing(base, app, 'target', cursorIdentity)
+    expect(renewed.response.status).toBe(200)
+    const pairedAgain = await fetch(base + '/pair', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pairId: app.pairId, browser, requestId: renewed.body.requestId }),
+    }).then((response) => response.json())
+    expect(pairedAgain.token).toBeTruthy()
+    expect(pairedAgain.token).not.toBe(first.token)
+
+    // 在线身份同样占用名额；重置后立即释放。
+    const ws = openSocket('ws://127.0.0.1:' + app.port + '/xtab-ai/socket')
+    sockets.push(ws.socket)
+    await ws.opened
+    const ready = nextMessage(ws.socket, (data) => data.type === 'ready')
+    ws.socket.send(JSON.stringify({ type: 'auth', token: pairedAgain.token, browser, session: 'reset-1' }))
+    await ready
+    const clientA = { 'X-XTab-Client-Id': 'chat-a', 'X-XTab-Client-Name': 'Codex', 'X-XTab-Client-Model': 'model-a' }
+    const clientB = { 'X-XTab-Client-Id': 'chat-b', 'X-XTab-Client-Name': 'Cursor', 'X-XTab-Client-Model': 'model-b' }
+    const status = (identity: Record<string, string>) => fetch(base + '/status?browserId=target', { headers: { ...admin, ...identity } })
+    expect((await status(clientA)).status).toBe(200)
+    expect((await status(clientB)).status).toBe(409)
+    expect((await reset('target')).status).toBe(200)
+    // 重置关闭浏览器通道并清空身份，第二个客户端可以立即接入。
+    expect((await status(clientB)).status).toBe(200)
+    expect((await requestPairing(base, app, 'target')).response.status).toBe(200)
+  } finally {
+    for (const socket of sockets) {
+      try {
+        socket.close()
+      } catch {
+        /* 已关闭。 */
+      }
+    }
+    app.close()
+    await fs.rm(dir, { recursive: true, force: true })
+  }
+})
+
 it('首次接入和后续管理请求必须同时上报会话、客户端与模型，拒绝请求不登记或下发命令', async () => {
   const dir = await temp()
   const app = await createAiBridgeServer({ port: 0, stateFile: path.join(dir, 'state.json'), logger: false })
