@@ -230,7 +230,7 @@ it('应用失败保留当前壁纸，成功后保存实际可用候选地址', a
   expect(view.errors).toEqual([])
 })
 
-it('壁纸参数保留既有轮换配置，修改分类与间隔不覆盖当前壁纸，关闭轮换清空分类', async () => {
+it('自动轮换只有一行复选框，开关不覆盖当前壁纸及其他配置', async () => {
   const desktop = createDesktop()
   desktop.baseConfig.wallpaper = { src: 'existing.jpg', mask: 0.4, blur: 7, time: 6, autoCategory: ['nature'] }
   const original = JSON.stringify(desktop)
@@ -239,29 +239,29 @@ it('壁纸参数保留既有轮换配置，修改分类与间隔不覆盖当前�
     desktop,
   )
   await view.click('参数设置')
-  const interval = () => view.nodes().find((n) => n.props.id === 'wallpaper-rotation-time')!
-  expect(interval().props.value).toBe(6)
-  expect(view.nodes().find((n) => n.tag === 'button' && view.text(n) === '自然')?.props['aria-pressed']).toBe(true)
-  await view.click('城市')
-  expect(view.change.mock.lastCall?.[0].baseConfig.wallpaper).toEqual({
-    src: 'existing.jpg',
-    mask: 0.4,
-    blur: 7,
-    time: 6,
-    autoCategory: ['nature', 'city'],
-  })
-  interval().props.onChange({ target: { value: '12' } })
+  const toggle = () => view.nodes().find((n) => n.tag === 'input' && n.props.type === 'checkbox')!
+  expect(toggle().props.checked).toBe(true)
+  expect(view.nodes().some((n) => view.text(n) === '随机壁纸类型')).toBe(false)
+  expect(view.nodes().some((n) => n.props.id === 'wallpaper-rotation-time')).toBe(false)
+  toggle().props.onChange({ target: { checked: false } })
   await nextTick()
-  expect(view.change.mock.lastCall?.[0].baseConfig.wallpaper.time).toBe(12)
-  expect(view.change.mock.lastCall?.[0].baseConfig.wallpaper.autoCategory).toEqual(['nature', 'city'])
-  interval().props.onChange({ target: { value: '0' } })
-  await nextTick()
+  expect(toggle().props.checked).toBe(false)
   expect(view.change.mock.lastCall?.[0].baseConfig.wallpaper).toEqual({
     src: 'existing.jpg',
     mask: 0.4,
     blur: 7,
     time: 0,
-    autoCategory: [],
+    autoCategory: ['nature'],
+  })
+  toggle().props.onChange({ target: { checked: true } })
+  await nextTick()
+  expect(toggle().props.checked).toBe(true)
+  expect(view.change.mock.lastCall?.[0].baseConfig.wallpaper).toEqual({
+    src: 'existing.jpg',
+    mask: 0.4,
+    blur: 7,
+    time: 1,
+    autoCategory: ['nature'],
   })
   expect(JSON.stringify(desktop)).toBe(original)
   expect(view.errors).toEqual([])

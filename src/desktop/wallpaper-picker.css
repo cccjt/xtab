@@ -1361,41 +1361,20 @@
 .wallpaper-setting-overlay .paper-setting-wrap {
   width: 100%;
 }
-.wallpaper-rotation {
-  margin-top: 20px;
-}
-.wallpaper-rotation h2 {
-  margin: 0 0 12px;
-  font-size: 14px;
-}
-.wallpaper-rotation-time,
-.wallpaper-rotation-categories {
+.paper-setting-wrap .wallpaper-rotation {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.wallpaper-rotation-time {
   justify-content: space-between;
-}
-.wallpaper-rotation p {
-  margin: 14px 0 8px;
-  font-size: 12px;
-}
-.wallpaper-rotation select,
-.wallpaper-rotation button {
-  max-width: 100%;
-  padding: 6px 10px;
-  border: 1px solid rgba(var(--alpha-color), 0.15);
-  border-radius: 6px;
-  background: rgba(var(--alpha-bg), 0.8);
-  color: inherit;
-  font: inherit;
+  gap: 12px;
+  margin-top: 16px;
   cursor: pointer;
 }
-.wallpaper-rotation button[aria-pressed='true'] {
-  color: var(--primary-color);
-  border-color: var(--primary-color);
+.paper-setting-wrap .wallpaper-rotation input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex-shrink: 0;
+  cursor: pointer;
 }
 /* 原版抽屉遮罩透明，参数标题图标按文字尺寸参与行高。 */
 .own-wallpaper-picker.wallpaper-setting-overlay {
