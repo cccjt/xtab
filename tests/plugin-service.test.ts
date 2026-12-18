@@ -175,6 +175,20 @@ it('登录后新建或编辑本机草稿只保存本机，不访问云端', asyn
   expect(vi.mocked(api)).not.toHaveBeenCalled()
 })
 
+it('本机草稿不限制数量，超过 24 个仍可保存、读取和继续编辑', async () => {
+  const ids: string[] = []
+  for (let index = 0; index < 26; index += 1) {
+    const created = (await pluginService({ params: { action: 'save', ...draft, name: `草稿 ${index}` } })) as any
+    ids.push(created.plugin.id)
+  }
+  const list = (await pluginService({ params: { action: 'mine' } })) as any
+  expect(list.list.map((item: any) => item.id).sort()).toEqual([...ids].sort())
+  const oldest = ids[0]
+  const updated = (await pluginService({ params: { action: 'save', ...draft, id: oldest, name: '改名' } })) as any
+  expect(updated.plugin).toMatchObject({ id: oldest, name: '改名' })
+  expect((state.get('pluginDrafts') as any[]).filter((item) => item.id === oldest)).toHaveLength(1)
+})
+
 it('切换开源状态走独立接口，不进入保存/发布流程', async () => {
   state.set('session', { token: 'token', profile: {} })
   vi.mocked(api).mockResolvedValue({ ...row, id: 'p1', openSource: true })

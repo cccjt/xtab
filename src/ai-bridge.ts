@@ -149,10 +149,6 @@ export async function handleAiBridgeMessage(message: Record<string, any>): Promi
     await api.rejectPairing()
     return { settings: await api.getSettings(), state: api.getState() }
   }
-  if (message.type === 'aiBridge:allowPairing') {
-    await api.resetPairing()
-    return { settings: await api.getSettings(), state: api.getState() }
-  }
   if (message.type === 'aiBridge:unpair') {
     await api.unpair()
     return { settings: await api.getSettings(), state: api.getState() }

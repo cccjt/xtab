@@ -331,7 +331,6 @@ function serveAiBridge(service: string, params: Record<string, any>): Promise<un
   if (service === 'aiBridge.update') return aiBridgeStore.update(params.patch && typeof params.patch === 'object' ? params.patch : params)
   if (service === 'aiBridge.pair') return aiBridgeStore.pair(params.confirmation)
   if (service === 'aiBridge.rejectPairing') return aiBridgeStore.rejectPairing()
-  if (service === 'aiBridge.allowPairing') return aiBridgeStore.allowPairing()
   if (service === 'aiBridge.unpair') return aiBridgeStore.unpair()
   return Promise.reject(Error('不支持的 AI 连接操作'))
 }

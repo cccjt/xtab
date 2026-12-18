@@ -2,7 +2,7 @@ import { h, getCurrentInstance, ref, onMounted as mounted, onUnmounted as unmoun
 import { useAiBridgeStore } from '../ai-ui'
 import { aiClientsText } from '../ai-protocol'
 import { aiPromptTarget, copyAiPromptText } from '../../native/ai-prompt.js'
-import { Bot, Activity, MonitorSmartphone, Globe, MessageSquare, Copy, Check, RefreshCw, Unplug } from 'lucide-vue-next'
+import { Bot, Activity, MonitorSmartphone, MessageSquare, Copy, Check, Unplug, ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import './settings-ai.css'
 
 // AI 连接独立成页，保留宿主服务与连接状态订阅。
@@ -23,25 +23,20 @@ export default {
       busy = ref(false),
       error = ref(''),
       copied = ref(false),
-      tipOpen = ref(false)
+      tipOpen = ref(false),
+      tipIndex = ref(0)
     let requestSeq = 0
     const service = (name, params = {}) => {
       if (context.service) return context.service(name, params)
       const methods = {
         'aiBridge.get': () => ai.refresh(),
         'aiBridge.update': () => ai.update(params.patch),
-        'aiBridge.allowPairing': () => ai.allowPairing(),
         'aiBridge.unpair': () => ai.unpair(),
       }
       return methods[name]()
     }
     const enabled = () => !!aiSettings.value?.enabled
     const paired = () => !!aiSettings.value?.paired
-    const browsers = () => (Array.isArray(aiState.value?.browsers) ? aiState.value.browsers : [])
-    const browserLabel = () => {
-      const browser = aiState.value?.browser
-      return browser ? String(browser.label || '') + (browser.version ? ' ' + browser.version : '') : ''
-    }
     const connectedFor = () => {
       const started = aiState.value?.sessionStartedAt
       if (!started) return ''
@@ -50,13 +45,16 @@ export default {
       const minutes = Math.floor(seconds / 60)
       return minutes < 60 ? minutes + ' 分钟' : Math.floor(minutes / 60) + ' 小时 ' + (minutes % 60) + ' 分钟'
     }
+    /** 访问状态主行只展示连接状态与持续时间，客户端信息放在下方说明行。 */
     const statusText = () => {
       if (!enabled()) return 'AI 连接已关闭'
-      if (aiState.value?.status === 'pairing') return 'AI 待配对'
-      if (aiState.value?.status === 'waiting' && aiState.value?.bridge && !paired()) return 'AI 待配对'
-      if (aiState.value?.status === 'awaiting-client') return '等待 AI 上报客户端和模型 · ' + browserLabel()
-      if (aiState.value?.status === 'active') return 'AI 正在操作 · ' + aiClientsText(aiState.value.clients) + ' · ' + browserLabel()
-      if (aiState.value?.status === 'connected') return 'AI 已连接 · ' + aiClientsText(aiState.value.clients) + ' · ' + browserLabel()
+      if (aiState.value?.status === 'pairing') return 'AI 待确认'
+      if (aiState.value?.status === 'waiting' && aiState.value?.bridge && !paired()) return '等待 AI 申请连接'
+      if (aiState.value?.status === 'awaiting-client') return '等待 AI 上报客户端和模型'
+      const duration = connectedFor()
+      const suffix = duration ? ' · 持续 ' + duration : ''
+      if (aiState.value?.status === 'active') return 'AI 正在操作' + suffix
+      if (aiState.value?.status === 'connected') return 'AI 已连接' + suffix
       if (aiState.value?.status === 'error') return 'AI 连接异常'
       return '等待 AI 桥接'
     }
@@ -66,16 +64,17 @@ export default {
       if (aiState.value?.status === 'pairing') return '已发现本机 AI 桥接，请在桌面弹窗中确认。'
       if (aiState.value?.status === 'awaiting-client') return '本机桥接已就绪，AI 接入时必须上报客户端名称和实际模型。'
       if (aiState.value?.status === 'connected' || aiState.value?.status === 'active')
-        return 'AI 已连接' + (connectedFor() ? '，持续 ' + connectedFor() : '')
+        return '当前 AI 客户端：' + aiClientsText(aiState.value.clients)
       if (aiState.value?.status === 'error') return aiState.value.error || '连接异常，请检查服务是否正常运行'
-      if (aiState.value?.bridge && !paired()) return '已发现本机桥接，但还没有配对。点「重新配对」后再确认。'
-      return '等待 AI 启动本机桥接服务；在 AI 客户端中打开安装页即可。'
+      // 等待阶段主行已说明当前状态，不再重复展示说明句。
+      return ''
     }
     const pillText = () => {
       if (!enabled()) return '已关闭'
       const status = aiState.value?.status
       if (status === 'error') return '连接异常'
-      if (status === 'pairing') return '待配对'
+      if (status === 'pairing') return '待确认'
+      if (status === 'waiting' && aiState.value?.bridge && !paired()) return '等待申请'
       if (status === 'awaiting-client') return '等待 AI 接入'
       if (status === 'active') return '操作中'
       if (status === 'connected') return '已连接'
@@ -103,8 +102,13 @@ export default {
       h('a', { href: installUrl, target: '_blank', rel: 'noopener noreferrer' }, installUrl),
       promptSuffix(),
     ]
-    /** 帮助弹窗底部示例指令，用于演示如何向 AI 描述组件需求。 */
-    const examplePrompt = '帮我开发一个B站去广告平铺优化版组件，并帮我自动添加到主页。只有通过这个组件入口打开才生效'
+    /** 示例浮层轮播的指令模板，每屏在默认提示词下展示一个示例。 */
+    const examplePrompts = [
+      '帮我开发一个B站去广告平铺优化版组件，并帮我自动添加到主页。只有通过这个组件入口打开才生效',
+      '帮我做一个2048小游戏组件.',
+      '帮我做一个番茄钟组件',
+      '帮我做一个IP归属地查询组件,可以在卡片上直接查询',
+    ]
     /** 复制到剪贴板使用的纯文本默认提示词，与页面展示内容一致。 */
     const installPrompt = () => '请阅读 ' + installUrl + promptSuffix()
     function applyAiState(data) {
@@ -151,7 +155,6 @@ export default {
     }
     const toggleEnabled = () => callAi('aiBridge.update', { patch: { enabled: !enabled(), guideSeen: true } })
     const toggleIndicator = () => callAi('aiBridge.update', { patch: { showIndicator: !aiSettings.value?.showIndicator } })
-    const allowPairing = () => callAi('aiBridge.allowPairing')
     const unpair = () => callAi('aiBridge.unpair')
     /** 每次复制先读取当前插件身份，读取失败时不复制无目标提示词。 */
     async function copyPrompt() {
@@ -170,16 +173,50 @@ export default {
         error.value = reason?.message || '复制失败，请刷新后重试'
       }
     }
-    /** 鼠标移入或键盘聚焦时显示示例提示浮层，离开后隐藏。 */
+    /** 示例浮层按 4 秒自动轮播，悬停到浮层内或键盘进入时暂停。 */
+    let tipTimer = null
+    const stopTipAuto = () => {
+      if (tipTimer) {
+        clearInterval(tipTimer)
+        tipTimer = null
+      }
+    }
+    const startTipAuto = () => {
+      stopTipAuto()
+      tipTimer = setInterval(() => {
+        tipIndex.value = (tipIndex.value + 1) % examplePrompts.length
+      }, 4000)
+    }
+    /** 鼠标移入或键盘聚焦时显示示例浮层轮播，离开后停止并复位到第一个示例。 */
     const showTip = () => {
+      if (tipOpen.value) return
       tipOpen.value = true
+      tipIndex.value = 0
+      startTipAuto()
     }
     const hideTip = () => {
       tipOpen.value = false
+      stopTipAuto()
+    }
+    /** 鼠标停在浮层内时暂停轮播，移出后继续。 */
+    const pauseTip = () => stopTipAuto()
+    const resumeTip = () => {
+      if (tipOpen.value) startTipAuto()
+    }
+    const selectTip = (index) => {
+      tipIndex.value = index
+    }
+    /** 左右箭头循环切换示例，暂停状态由浮层悬停与焦点控制。 */
+    const stepTip = (delta) => {
+      tipIndex.value = (tipIndex.value + delta + examplePrompts.length) % examplePrompts.length
     }
     /** 焦点移入浮层内部（如点击链接）时保持提示显示，离开触发区域后才隐藏。 */
     const onTipFocusout = (event) => {
       if (!event.relatedTarget || !event.currentTarget?.contains?.(event.relatedTarget)) hideTip()
+    }
+    /** 键盘在浮层内操作时保持暂停，焦点离开浮层后恢复轮播。 */
+    const onTipCardFocusout = (event) => {
+      if (!event.relatedTarget || !event.currentTarget?.contains?.(event.relatedTarget)) resumeTip()
     }
     const icon = (Component) => h('span', { class: 'xtab-ai-icon' }, [h(Component, { size: 20, 'aria-hidden': 'true' })])
     const blockText = (title, lines) =>
@@ -204,6 +241,7 @@ export default {
     })
     unmounted(() => {
       window.removeEventListener('xtab-ai-state', onAiState)
+      stopTipAuto()
     })
     return () =>
       h('div', { class: 'xtab-account-settings xtab-ai-settings' }, [
@@ -233,30 +271,9 @@ export default {
                       h(Unplug, { size: 15, 'aria-hidden': 'true' }),
                       '断开并撤销配对',
                     ])
-                  : h('button', { type: 'button', class: 'xtab-ai-secondary', disabled: busy.value || !enabled(), onClick: allowPairing }, [
-                      h(RefreshCw, { size: 15, 'aria-hidden': 'true' }),
-                      '重新配对',
-                    ]),
+                  : null,
               ]),
             ]),
-            browsers().length
-              ? h('div', { class: 'xtab-ai-block xtab-ai-browsers' }, [
-                  icon(Globe),
-                  blockText('已连接的浏览器', [
-                    ...browsers().map((item) =>
-                      h('div', { class: 'xtab-ai-browser-item' }, [
-                        h('span', { class: 'xtab-ai-dot ' + (item.id === aiState.value?.browser?.id ? 'is-online' : 'is-waiting') }),
-                        h('span', null, String(item.label || '') + (item.version ? ' ' + item.version : '')),
-                        h(
-                          'em',
-                          null,
-                          (item.kind === 'web' ? '网页版' : '扩展') + ' · ' + (item.transport === 'http' ? 'HTTP' : 'WebSocket'),
-                        ),
-                      ]),
-                    ),
-                  ]),
-                ])
-              : null,
             h('section', { class: 'xtab-ai-prompt', 'aria-label': 'AI 接入提示词' }, [
               h('div', { class: 'xtab-ai-block-head' }, [
                 icon(MessageSquare),
@@ -282,12 +299,60 @@ export default {
                       '示例',
                     ),
                     tipOpen.value
-                      ? h('div', { id: 'xtab-ai-prompt-tip', class: 'xtab-ai-tip', role: 'tooltip' }, [
-                          ...promptContent(),
-                          // 与默认提示词空一行分隔，并用独立颜色区分用户输入内容。
-                          '\n\n',
-                          h('span', { class: 'xtab-ai-tip-example' }, examplePrompt),
-                        ])
+                      ? h(
+                          'div',
+                          {
+                            id: 'xtab-ai-prompt-tip',
+                            class: 'xtab-ai-tip',
+                            role: 'tooltip',
+                            onMouseenter: pauseTip,
+                            onMouseleave: resumeTip,
+                            onFocusin: pauseTip,
+                            onFocusout: onTipCardFocusout,
+                          },
+                          [
+                            // 每屏完整展示默认提示词与一个示例，切换时整屏淡入。
+                            h('div', { key: tipIndex.value, class: 'xtab-ai-tip-slide' }, [
+                              ...promptContent(),
+                              // 与默认提示词空一行分隔，并用独立颜色区分用户输入内容。
+                              '\n\n',
+                              h('span', { class: 'xtab-ai-tip-example' }, examplePrompts[tipIndex.value]),
+                            ]),
+                            h(
+                              'button',
+                              {
+                                type: 'button',
+                                class: 'xtab-ai-tip-arrow is-prev',
+                                'aria-label': '上一个示例',
+                                onClick: () => stepTip(-1),
+                              },
+                              [h(ChevronLeft, { size: 16, 'aria-hidden': 'true' })],
+                            ),
+                            h(
+                              'button',
+                              {
+                                type: 'button',
+                                class: 'xtab-ai-tip-arrow is-next',
+                                'aria-label': '下一个示例',
+                                onClick: () => stepTip(1),
+                              },
+                              [h(ChevronRight, { size: 16, 'aria-hidden': 'true' })],
+                            ),
+                            h(
+                              'div',
+                              { class: 'xtab-ai-tip-dots', role: 'group', 'aria-label': '示例提示轮播' },
+                              examplePrompts.map((_, index) =>
+                                h('button', {
+                                  type: 'button',
+                                  class: 'xtab-ai-tip-dot' + (index === tipIndex.value ? ' is-active' : ''),
+                                  'aria-label': '查看示例 ' + (index + 1),
+                                  'aria-current': index === tipIndex.value ? 'true' : undefined,
+                                  onClick: () => selectTip(index),
+                                }),
+                              ),
+                            ),
+                          ],
+                        )
                       : null,
                   ],
                 ),

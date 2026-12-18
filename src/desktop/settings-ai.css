@@ -79,7 +79,8 @@
   bottom: calc(100% + 8px);
   z-index: 20;
   width: min(560px, calc(100vw - 96px));
-  padding: 12px 14px;
+  /* 左右留出箭头位置，文字不被切换按钮遮挡。 */
+  padding: 12px 36px;
   border: none;
   border-radius: 10px;
   /* 浮层盖在白色设置面板上，固定使用黑底白字保证对比度。 */
@@ -102,7 +103,90 @@
   top: 100%;
   height: 10px;
 }
-/* 用户输入的示例指令使用浅蓝色，与白色默认提示词区分。 */
+/* 轮播每一屏整块淡入，避免示例切换时内容突变。 */
+.own-desktop .xtab-settings-modal .xtab-ai-tip-slide {
+  animation: xtab-ai-tip-fade 0.35s ease;
+}
+@keyframes xtab-ai-tip-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+/* 示例指令使用浅蓝色与白色默认提示词区分，并预留两行高度避免轮播时浮层抖动。 */
 .own-desktop .xtab-settings-modal .xtab-ai-tip-example {
+  display: block;
+  min-height: 3.4em;
   color: #7cc4ff;
+}
+/* 浮层左右切换箭头：贴在两侧边缘垂直居中，半透明圆形按钮。 */
+.own-desktop .xtab-settings-modal .xtab-ai-tip-arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition: background 0.15s ease;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-tip-arrow:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+.own-desktop .xtab-settings-modal .xtab-ai-tip-arrow:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-tip-arrow.is-prev {
+  left: 5px;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-tip-arrow.is-next {
+  right: 5px;
+}
+/* 浮层底部小圆点：标识当前示例并支持点击切换。 */
+.own-desktop .xtab-settings-modal .xtab-ai-tip-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-tip-dot {
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.32);
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    transform 0.15s ease;
+}
+.own-desktop .xtab-settings-modal .xtab-ai-tip-dot:hover {
+  background: rgba(255, 255, 255, 0.6);
+}
+.own-desktop .xtab-settings-modal .xtab-ai-tip-dot.is-active {
+  background: #fff;
+  transform: scale(1.2);
+}
+.own-desktop .xtab-settings-modal .xtab-ai-tip-dot:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+/* 用户减少动态效果时关闭轮播淡入动画。 */
+@media (prefers-reduced-motion: reduce) {
+  .own-desktop .xtab-settings-modal .xtab-ai-tip-slide {
+    animation: none;
+  }
 }

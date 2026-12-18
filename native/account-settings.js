@@ -23,8 +23,8 @@ export default {
   const statusTone=()=>{const status=aiState.value?.status;if(status==='active')return 'is-active';if(status==='connected')return 'is-online';if(status==='pairing')return 'is-pairing';if(status==='error')return 'is-error';return 'is-waiting'};
   const statusText=()=>{
    if(!enabled())return 'AI 连接已关闭';
-   if(aiState.value?.status==='pairing')return 'AI 待配对';
-   if(aiState.value?.status==='waiting'&&aiState.value?.bridge&&!paired())return 'AI 待配对';
+   if(aiState.value?.status==='pairing')return 'AI 待确认';
+   if(aiState.value?.status==='waiting'&&aiState.value?.bridge&&!paired())return '等待 AI 申请连接';
    if(aiState.value?.status==='awaiting-client')return '等待 AI 上报客户端和模型 · '+browserLabel();
    if(aiState.value?.status==='active')return 'AI 正在操作 · '+clientLabel()+' · '+browserLabel();
    if(aiState.value?.status==='connected')return 'AI 已连接 · '+clientLabel()+' · '+browserLabel();
@@ -37,8 +37,7 @@ export default {
    if(aiState.value?.status==='awaiting-client')return '本机桥接已就绪，AI 接入时必须上报客户端名称和实际模型。';
    if(aiState.value?.status==='connected'||aiState.value?.status==='active')return 'AI 已连接'+(connectedFor()?'，持续 '+connectedFor():'');
    if(aiState.value?.status==='error')return aiState.value.error||'连接异常，请检查端口是否被其他程序占用';
-   if(aiState.value?.bridge&&!paired())return '已发现本机桥接，但还没有配对。点「重新配对」后再确认。';
-   return '等待 AI 启动本机桥接服务；在 AI 客户端中打开安装页即可。';
+   return '等待 AI 客户端申请连接；在 AI 客户端中打开安装页即可。';
   };
   const installPrompt=()=>'请阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.html 并按页面说明接入 xTab AI 桥接（本机端口 '+port()+'）。接入后先读取已连接浏览器，再帮我创建或修改 xTab 组件。提交审核、删除组件或从桌面移除前，必须先问我。';
   function applyAiState(data){
@@ -70,7 +69,6 @@ export default {
   }
   const toggleEnabled=()=>callAi('aiBridge.update',{patch:{enabled:!enabled(),guideSeen:true}});
   const toggleIndicator=()=>callAi('aiBridge.update',{patch:{showIndicator:!aiSettings.value?.showIndicator}});
-  const allowPairing=()=>callAi('aiBridge.allowPairing');
   const unpair=()=>callAi('aiBridge.unpair');
   async function savePort(){
    const value=Number(portInput.value);
@@ -128,7 +126,6 @@ export default {
      h('div',{class:'xtab-ai-actions'},[
       h('button',{type:'button',class:'xtab-account-action',onClick:copyPrompt},copied.value?'已复制':'复制 AI 安装提示词'),
       h('button',{type:'button',class:'xtab-ai-secondary',onClick:openInstallPage},'打开安装页'),
-      !paired()?h('button',{type:'button',class:'xtab-ai-secondary',disabled:busy.value||!enabled(),onClick:allowPairing},'重新配对'):null,
      ]),
      error.value?h('p',{class:'xtab-ai-error',role:'alert'},error.value):null,
      h('p',{class:'xtab-ai-note'},'数据只在本机 127.0.0.1 传输；AI 提交审核、删除或移除组件前必须先征得你的同意。'),

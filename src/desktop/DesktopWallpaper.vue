@@ -248,6 +248,20 @@ async function renderWallpaper(onlyIfChanged = false) {
   }
 }
 
+/** 视频封面能直接用于首帧；本地缩略图生成后会覆盖它。 */
+function rememberCover() {
+  const api = wallpaperStartup()
+  if (!api?.cover || !startupToken) return
+  const thumb = props.thumb
+  if (!thumb || thumb === props.source) return
+  try {
+    // 官方封面可能保存为旧根路径，首帧需要可直接请求的绝对地址。
+    const url = thumb.startsWith('/xtab/wallpapers/') ? 'https://api.ycwlsoft.com' + thumb : new URL(thumb, location.href).href
+    if (url.startsWith('https://')) api.cover(startupToken, url)
+  } catch {
+    /* 非法封面地址只跳过首屏缓存，不影响壁纸解析。 */
+  }
+}
 /** 遮罩和模糊即时更新，调整参数不重启下载或视频播放。 */
 function updateEffects() {
   host?.style.setProperty('--wall-blur', props.blur + 'px')
@@ -307,9 +321,11 @@ onMounted(() => {
   background.className = 'wallpaper'
   // 缓存读取期间保持透明，让 HTML 已恢复的本机预览持续可见。
   startupToken = wallpaperStartup()?.begin(props.owner || 'guest', props.source, props.type) || ''
+  rememberCover()
   const style = document.createElement('style')
   style.textContent = `
-    .wallpaper{position:absolute;left:0;top:0;right:0;bottom:0;overflow:hidden;transition:background .3s,transform .3s,height .3s;background-size:cover;background-position:50%;z-index:0}
+    .wallpaper{position:absolute;left:0;top:0;right:0;bottom:0;overflow:hidden;opacity:0;transition:background .3s,transform .3s,height .3s,opacity .6s;background-size:cover;background-position:50%;z-index:0}
+    .wallpaper.painted{opacity:1}
     .wallpaper.change{transform:scale(1.1)}
     .wallpaper.painted:after{content:'';position:absolute;left:0;top:0;width:100%;height:100%;backdrop-filter:blur(var(--wall-blur));-webkit-backdrop-filter:blur(var(--wall-blur));background-color:rgba(0,0,0,var(--wall-mask))}
     .wallpaper .wallpaper-video{position:absolute;left:0;top:0;display:block;height:100%;width:100%;object-fit:cover;animation:wallpaper-video-in .6s;transition:.3s;background-size:cover;background-repeat:no-repeat;background-position:center}
@@ -339,6 +355,7 @@ watch(
     warming.clear()
     warmed = undefined
     startupToken = wallpaperStartup()?.begin(props.owner || 'guest', props.source, props.type) || ''
+    rememberCover()
     void renderWallpaper()
   },
 )

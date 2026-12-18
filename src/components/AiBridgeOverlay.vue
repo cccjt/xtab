@@ -9,8 +9,9 @@ const { settings, state, error } = store
 const busy = ref(false)
 
 const showIndicator = computed(() => !!settings.value?.enabled && settings.value.showIndicator !== false)
-// 首次打开不主动弹出 AI 引导，仅在用户开启连接后显示实际配对请求。
-const pairingOpen = computed(() => !!settings.value?.enabled && state.value?.status === 'pairing' && !!state.value?.bridge)
+// 仅 AI 显式申请连接时弹出；桥接存在但没有申请时不打扰用户。
+const pairingRequest = computed(() => state.value?.bridge?.pairingRequest || null)
+const pairingOpen = computed(() => !!settings.value?.enabled && state.value?.status === 'pairing' && !!pairingRequest.value)
 const indicatorText = computed(() => (state.value ? bridgeStatusText(state.value) : '正在读取 AI 连接状态'))
 const indicatorTone = computed(() => {
   const status = state.value?.status
@@ -28,9 +29,8 @@ const browserText = computed(() => {
   return browser.label + (browser.version ? ' ' + browser.version : '')
 })
 const pairCode = computed(() => String(state.value?.bridge?.pairId || '').slice(0, 8))
-// 身份由宿主按当前 browserId 获取；确认按钮与配对请求使用同一份身份快照。
-const pairingClients = computed(() => state.value?.bridge?.pairingClients || [])
-const pairingReady = computed(() => !!state.value?.bridge?.pairingRevision && pairingClients.value.length > 0)
+// 申请由桥接校验身份，弹窗只展示并确认这份快照。
+const pairingReady = computed(() => !!pairingRequest.value?.requestId && !!pairingRequest.value.client.id)
 
 async function acceptPairing() {
   if (busy.value || !pairingReady.value) return
@@ -40,7 +40,7 @@ async function acceptPairing() {
       bridgeId: state.value!.bridge!.bridgeId,
       pairId: state.value!.bridge!.pairId,
       browserId: state.value!.browser.id,
-      pairingRevision: state.value!.bridge!.pairingRevision!,
+      requestId: pairingRequest.value!.requestId,
     })
   } catch {
     /* 错误由 store.error 展示。 */
@@ -88,15 +88,8 @@ function openSettingsPage() {
         <h2>允许 AI 连接 xTab？</h2>
         <span class="ai-bridge-badge">首次配对</span>
       </header>
-      <p
-        >本机 AI 桥接服务请求连接。允许后，AI 可以管理组件和标签页、读写网页 DOM 与存储、访问 Cookie、截图、运行脚本，并通过浏览器 API
-        调试日志和网络请求。提交审核和删除组件前仍会先在对话里问你。</p
-      >
       <dl class="ai-bridge-facts">
-        <div v-for="client in pairingClients" :key="client.id"
-          ><dt>客户端 / 模型</dt><dd>{{ client.name }} / {{ client.model }}</dd></div
-        >
-        <div v-if="!pairingReady"><dt>客户端 / 模型</dt><dd>等待 AI 上报客户端和模型</dd></div>
+        <div><dt>客户端 / 模型</dt><dd>{{ pairingRequest?.client.name }} / {{ pairingRequest?.client.model }}</dd></div>
         <div
           ><dt>桥接</dt><dd>{{ state?.bridge?.name || 'xTab AI Bridge' }}</dd></div
         >

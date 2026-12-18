@@ -6,6 +6,7 @@ export function wallpaperStartup() {
       __XTAB_WALLPAPER_PAINT__?: {
         begin(owner: string, source: string, type: number): string
         save(token: string, media: HTMLImageElement | HTMLVideoElement | undefined, background: string, blur: number, mask: number): void
+        cover(token: string, url: string): void
         effects(token: string, blur: number, mask: number): void
         hide(): void
         show(): void

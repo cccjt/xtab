@@ -2,16 +2,19 @@
 ;(() => {
   const key = 'xtab:wallpaper-paint:v1'
   const style = document.documentElement.style
-  const fallback = '#ededed'
+  // 远程壁纸无法在首帧取色；深色兜底比浅灰更接近桌面与视频画面。
+  const fallback = '#101215'
   const limit = 256 * 1024
   let covered = false
+  let hideTimer
 
-  /** 仅接受小型 JPEG 或纯 CSS 颜色/渐变，首帧不能发起网络请求。 */
+  /** 仅接受小型 JPEG、已保存的封面地址或纯 CSS 颜色/渐变，避免写入任意样式。 */
   function validBackground(value) {
     return (
       typeof value === 'string' &&
       value.length <= limit &&
       (/^url\("data:image\/jpeg;base64,[A-Za-z0-9+/=]+"\)$/.test(value) ||
+        /^url\("https:\/\/[^\s"'()\\]{1,2048}"\)$/.test(value) ||
         (value.length < 4096 &&
           /^[#a-z0-9\s.,%()+-]+$/i.test(value) &&
           !/(?:url|var|image|paint)\s*\(/i.test(value) &&
@@ -47,6 +50,8 @@
   }
   /** 预览置于真实壁纸下面，解码期间不覆盖桌面或阻塞交互。 */
   function paint(value) {
+    clearTimeout(hideTimer)
+    hideTimer = undefined
     style.setProperty('--startup-wallpaper', value?.background || 'none')
     style.setProperty('--startup-color', value?.color || fallback)
     style.setProperty('--startup-blur', `${value?.blur || 0}px`)
@@ -66,6 +71,8 @@
   window.__XTAB_WALLPAPER_PAINT__ = {
     /** 账号切换清除旧画面；同账号换图保留当前背景，直到新图成功。 */
     begin(owner, source, type) {
+      clearTimeout(hideTimer)
+      hideTimer = undefined
       const previous = read()
       covered = false
       if (previous?.owner === owner && previous.source === source && previous.type === type) {
@@ -86,34 +93,36 @@
       try {
         const value = read()
         if (!token || value?.token !== token) return
-        if (!value.background) {
-          if (value.type === 3) {
-            if (!validBackground(background)) return
-            value.background = background
-          } else {
-            const width = media?.videoWidth || media?.naturalWidth
-            const height = media?.videoHeight || media?.naturalHeight
-            if (!width || !height) return
+        if (value.type === 3) {
+          if (validBackground(background)) value.background = background
+        } else if (media) {
+          // 每次媒体缓存完成都重新截帧；截帧失败时保留已有封面，首帧仍有画面。
+          const width = media?.videoWidth || media?.naturalWidth
+          const height = media?.videoHeight || media?.naturalHeight
+          if (width && height) {
             const canvas = document.createElement('canvas')
             const ratio = Math.min(1, 640 / Math.max(width, height))
             canvas.width = Math.max(1, Math.round(width * ratio))
             canvas.height = Math.max(1, Math.round(height * ratio))
             const context = canvas.getContext('2d')
-            if (!context) return
-            context.fillStyle = fallback
-            context.fillRect(0, 0, canvas.width, canvas.height)
-            context.drawImage(media, 0, 0, canvas.width, canvas.height)
-            const image = canvas.toDataURL('image/jpeg', 0.8)
-            value.background = `url("${image}")`
-            if (!validBackground(value.background)) return
-            // 缩到一像素取得平均底色，JPEG 解码前也不会露出白色画布。
-            context.drawImage(canvas, 0, 0, canvas.width, canvas.height, 0, 0, 1, 1)
-            value.color =
-              '#' +
-              Array.from(context.getImageData(0, 0, 1, 1).data)
-                .slice(0, 3)
-                .map((channel) => channel.toString(16).padStart(2, '0'))
-                .join('')
+            if (context) {
+              context.fillStyle = fallback
+              context.fillRect(0, 0, canvas.width, canvas.height)
+              context.drawImage(media, 0, 0, canvas.width, canvas.height)
+              const image = canvas.toDataURL('image/jpeg', 0.8)
+              const thumbnail = `url("${image}")`
+              if (validBackground(thumbnail)) {
+                value.background = thumbnail
+                // 缩到一像素取得平均底色，JPEG 解码前也不会露出浅色画布。
+                context.drawImage(canvas, 0, 0, canvas.width, canvas.height, 0, 0, 1, 1)
+                value.color =
+                  '#' +
+                  Array.from(context.getImageData(0, 0, 1, 1).data)
+                    .slice(0, 3)
+                    .map((channel) => channel.toString(16).padStart(2, '0'))
+                    .join('')
+              }
+            }
           }
         }
         value.blur = Math.max(0, Math.min(100, Number(blur) || 0))
@@ -123,14 +132,32 @@
         /* 跨域画布/空间不足仅跳过预览，不影响原壁纸。 */
       }
     },
+    /** 记录可直接用于首帧的远程封面；本地缩略图已存在时不覆盖。 */
+    cover(token, url) {
+      try {
+        const value = read()
+        if (!token || value?.token !== token || value.type === 3) return
+        if (value.background.startsWith('url("data:')) return
+        const background = `url(${JSON.stringify(String(url || ''))})`
+        if (!validBackground(background)) return
+        value.background = background
+        write(value)
+      } catch {
+        /* 封面不可用不影响首帧深色底和正常壁纸加载。 */
+      }
+    },
     /** 仅更新绘制效果，不重新解码或复制完整媒体。 */
     effects(token, blur, mask) {
       this.save(token, undefined, '', blur, mask)
     },
-    /** 完整媒体绘制后撤去预览及其效果，透明壁纸也不会重复叠色。 */
+    /** 真实壁纸淡入期间保留预览垫底，过渡结束再撤掉画面。 */
     hide() {
       covered = true
-      paint()
+      clearTimeout(hideTimer)
+      hideTimer = setTimeout(() => {
+        hideTimer = undefined
+        style.setProperty('--startup-wallpaper', 'none')
+      }, 680)
     },
     /** 视频换成实际播放节点时，先用已准备的封面/首帧承接解码空档。 */
     show() {

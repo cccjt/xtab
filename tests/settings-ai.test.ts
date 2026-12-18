@@ -13,6 +13,7 @@ const cleanups: (() => void)[] = []
 afterEach(() => {
   cleanups.splice(0).forEach((cleanup) => cleanup())
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 /** 以轻量宿主挂载真实组件，不读写本机 AI 配对配置。 */
@@ -85,8 +86,10 @@ it('界面不显示端口号，提示词展示安装页链接，鼠标移入示�
   expect(blockText.findIndex((text) => text.includes('在桌面显示连接状态'))).toBeLessThan(
     blockText.findIndex((text) => text.includes('访问状态')),
   )
-  const pair = view.byText('重新配对')!
-  expect(pair.parent?.props.class).toBe('xtab-ai-status-actions')
+  // 配对只由 AI 客户端主动发起，未配对时不再提供「重新配对」按钮。
+  expect(view.byText('重新配对')).toBeUndefined()
+  const actions = view.nodes().find((el) => el.props.class === 'xtab-ai-status-actions')!
+  expect(view.text(actions)).toContain('已开启')
   const link = view.nodes().find((el) => el.tag === 'a')!
   expect(link.props.href).toBe('https://xtab.ycwlsoft.com/dev/xtab-ai.html')
   expect(link.props.rel).toBe('noopener noreferrer')
@@ -120,10 +123,71 @@ it('界面不显示端口号，提示词展示安装页链接，鼠标移入示�
   expect(view.nodes().some((el) => el.props.role === 'tooltip')).toBe(false)
 })
 
-it('浏览器通道就绪但尚未上报身份时，设置页保持等待且不显示绿色已连接', async () => {
-  const view = await mount({ settings: { paired: true }, state: { status: 'awaiting-client', clients: [] } })
+it('示例浮层每屏展示提示词和一个示例，支持左右箭头与小圆点切换，自动轮播且悬停暂停', async () => {
+  vi.useFakeTimers()
+  const view = await mount()
+  const wrap = view.nodes().find((el) => el.props.class === 'xtab-ai-tip-wrap')!
+  wrap.props.onMouseenter()
+  await nextTick()
+  const tip = () => view.nodes().find((el) => el.props.role === 'tooltip')!
+  const dots = () =>
+    view.nodes().filter((el) => el.tag === 'button' && String(el.props.class || '').includes('xtab-ai-tip-dot'))
+  const example = () => view.text(view.nodes().find((el) => el.props.class === 'xtab-ai-tip-example')!)
+  // 保留原有 B站示例并追加 3 个模板，底部共 4 个可点击小圆点。
+  expect(dots().map((el) => el.props['aria-label'])).toEqual(['查看示例 1', '查看示例 2', '查看示例 3', '查看示例 4'])
+  expect(example()).toContain('B站去广告')
+  // 每 4 秒自动切换到下一个示例。
+  vi.advanceTimersByTime(4000)
+  await nextTick()
+  expect(example()).toBe('帮我做一个2048小游戏组件.')
+  // 鼠标停在浮层内时暂停轮播。
+  tip().props.onMouseenter()
+  vi.advanceTimersByTime(8000)
+  await nextTick()
+  expect(example()).toBe('帮我做一个2048小游戏组件.')
+  // 左右箭头可手动切换，并在首尾循环回绕。
+  const prev = view.byAria('上一个示例')!
+  const next = view.byAria('下一个示例')!
+  next.props.onClick()
+  await nextTick()
+  expect(example()).toBe('帮我做一个番茄钟组件')
+  prev.props.onClick()
+  await nextTick()
+  expect(example()).toBe('帮我做一个2048小游戏组件.')
+  prev.props.onClick()
+  await nextTick()
+  expect(example()).toBe('帮我开发一个B站去广告平铺优化版组件，并帮我自动添加到主页。只有通过这个组件入口打开才生效')
+  prev.props.onClick()
+  await nextTick()
+  expect(example()).toBe('帮我做一个IP归属地查询组件,可以在卡片上直接查询')
+  next.props.onClick()
+  await nextTick()
+  expect(example()).toBe('帮我开发一个B站去广告平铺优化版组件，并帮我自动添加到主页。只有通过这个组件入口打开才生效')
+  // 点击小圆点立即切换，并标记当前示例。
+  dots()[2].props.onClick()
+  await nextTick()
+  expect(example()).toBe('帮我做一个番茄钟组件')
+  expect(dots()[2].props['aria-current']).toBe('true')
+  expect(dots()[0].props['aria-current']).toBeUndefined()
+  // 鼠标移出浮层后继续轮播，并从最后一屏循环回第一屏。
+  tip().props.onMouseleave()
+  vi.advanceTimersByTime(4000)
+  await nextTick()
+  expect(example()).toBe('帮我做一个IP归属地查询组件,可以在卡片上直接查询')
+  vi.advanceTimersByTime(4000)
+  await nextTick()
+  expect(example()).toBe('帮我开发一个B站去广告平铺优化版组件，并帮我自动添加到主页。只有通过这个组件入口打开才生效')
+})
+
+it('浏览器通道就绪但尚未上报身份时，设置页保持等待且不显示浏览器版本', async () => {
+  const view = await mount({
+    settings: { paired: true },
+    state: { status: 'awaiting-client', clients: [], browser: { id: 'b1', label: 'Chrome', version: '159' } },
+  })
   expect(view.nodes().some((el) => el.text.includes('等待 AI 接入'))).toBe(true)
   expect(view.nodes().some((el) => el.text.includes('客户端名称和实际模型'))).toBe(true)
+  // 访问状态只等待 AI 客户端信息，不展示浏览器名称和版本号。
+  expect(view.nodes().some((el) => el.text.includes('Chrome 159'))).toBe(false)
   expect(view.nodes().some((el) => el.text.includes('AI 已连接'))).toBe(false)
   expect(view.nodes().some((el) => String(el.props.class || '').includes('is-online'))).toBe(false)
 })
@@ -201,17 +265,16 @@ it('旧版剪贴板也复制完整识别码，复制失败不显示成功', asyn
   expect(area.remove).toHaveBeenCalledTimes(2)
 })
 
-it('开关按当前设置调用更新接口，未配对时可重新配对', async () => {
+it('开关按当前设置调用更新接口，未配对时不显示重新配对按钮', async () => {
   const view = await mount()
   await view.byAria('允许 AI 连接')!.props.onChange()
   expect(view.service).toHaveBeenCalledWith('aiBridge.update', { patch: { enabled: false, guideSeen: true } })
   await view.byAria('在桌面显示连接状态')!.props.onChange()
   expect(view.service).toHaveBeenCalledWith('aiBridge.update', { patch: { showIndicator: false } })
-  await view.byText('重新配对')!.props.onClick()
-  expect(view.service).toHaveBeenLastCalledWith('aiBridge.allowPairing', {})
+  expect(view.byText('重新配对')).toBeUndefined()
 })
 
-it('已配对时显示断开并撤销配对，并列出已连接的浏览器', async () => {
+it('已配对时显示断开并撤销配对，不再展示已连接的浏览器区块', async () => {
   const view = await mount({
     settings: { paired: true },
     state: {
@@ -221,8 +284,9 @@ it('已配对时显示断开并撤销配对，并列出已连接的浏览器', a
     },
   })
   expect(view.byText('重新配对')).toBeUndefined()
-  expect(view.nodes().some((el) => el.text.includes('Chrome 120'))).toBe(true)
-  expect(view.nodes().some((el) => el.text.includes('扩展 · WebSocket'))).toBe(true)
+  // 状态已由访问状态行展示，页面不再单列已连接的浏览器列表。
+  expect(view.nodes().some((el) => el.text.includes('已连接的浏览器'))).toBe(false)
+  expect(view.nodes().some((el) => el.text.includes('扩展 · WebSocket'))).toBe(false)
   await view.byText('断开并撤销配对')!.props.onClick()
   expect(view.service).toHaveBeenLastCalledWith('aiBridge.unpair', {})
 })
@@ -243,16 +307,29 @@ it('示例提示支持键盘聚焦显示，焦点移到提示内链接时不隐�
   expect(view.nodes().some((el) => el.props.role === 'tooltip')).toBe(false)
 })
 
-it('已连接时展示客户端和模型，支持多个会话及未上报模型', async () => {
+it('已连接时主行显示持续时间，说明行展示客户端和模型，支持未上报模型', async () => {
   const view = await mount({
     state: {
       status: 'connected',
+      sessionStartedAt: Date.now() - 3 * 60 * 1000,
+      browser: { id: 'b1', label: 'Chrome', version: '159' },
       clients: [
         { id: 'chat-a', name: 'Codex', model: 'model-a' },
         { id: 'chat-b', name: 'Cursor', model: '' },
       ],
     },
   })
+  expect(view.nodes().some((el) => el.text.includes('AI 已连接 · 持续 3 分钟'))).toBe(true)
+  // 客户端信息放在说明行，主行不再拼接。
+  expect(view.nodes().some((el) => el.text.includes('当前 AI 客户端：Codex / model-a；Cursor / 模型未上报'))).toBe(true)
   expect(view.nodes().some((el) => el.text.includes('Codex / model-a'))).toBe(true)
   expect(view.nodes().some((el) => el.text.includes('Cursor / 模型未上报'))).toBe(true)
+  // 已连接状态同样只显示 AI 客户端，不附带浏览器名称和版本号。
+  expect(view.nodes().some((el) => el.text.includes('Chrome 159'))).toBe(false)
+})
+
+it('等待 AI 申请连接时不再重复显示说明句', async () => {
+  const view = await mount({ state: { status: 'waiting', bridge: { id: 'bridge' } } })
+  expect(view.nodes().some((el) => el.text.includes('等待 AI 申请连接'))).toBe(true)
+  expect(view.nodes().some((el) => el.text.includes('在 AI 客户端中打开安装页即可'))).toBe(false)
 })

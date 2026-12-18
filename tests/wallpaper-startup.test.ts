@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 
 const key = 'xtab:wallpaper-paint:v1'
 const image = 'url("data:image/jpeg;base64,YWJj")'
@@ -23,6 +23,9 @@ function boot(value: unknown = cached, denyStorage = false) {
     },
     crypto: { randomUUID: () => `token-${values.get(key)}` },
     CSS: { supports: () => true },
+    // 接管后的预览延迟撤除需要计时器；浏览器中由页面提供。
+    setTimeout: (callback: () => void, delay?: number) => setTimeout(callback, delay),
+    clearTimeout: (timer?: ReturnType<typeof setTimeout>) => clearTimeout(timer as never),
   })
   const head = readFileSync('newtab.html', 'utf8').split('</head>')[0]!
   for (const tag of head.matchAll(/<script\b([^>]*)><\/script>/g)) {
@@ -109,15 +112,42 @@ it('跨域媒体不能导出时跳过预览，保留正常壁纸加载路径', (
   expect(JSON.parse(page.values.get(key)!).background).toBe('')
 })
 
-it('真实媒体接管后不再叠加预览，效果修改仅更新下次启动缓存', () => {
+it('真实媒体接管后延迟撤去预览，效果修改仅更新下次启动缓存', () => {
+  vi.useFakeTimers()
+  try {
+    const page = boot()
+    const token = page.api.begin('guest', 'wall.jpg', 1)
+    page.api.hide()
+    // 真实壁纸淡入期间继续用预览垫底，避免交接瞬间露底色。
+    expect(page.styles.get('--startup-wallpaper')).toBe(image)
+    expect(page.styles.get('--startup-color')).toBe('#183048')
+    page.api.effects(token, 8, 0.5)
+    expect(page.styles.get('--startup-mask')).toBe('0.2')
+    vi.advanceTimersByTime(700)
+    expect(page.styles.get('--startup-wallpaper')).toBe('none')
+    expect(JSON.parse(page.values.get(key)!)).toMatchObject({ background: image, blur: 8, mask: 0.5 })
+    page.api.show()
+    expect(page.styles.get('--startup-wallpaper')).toBe(image)
+    expect(page.styles.get('--startup-mask')).toBe('0.5')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('远程封面可直接用于首帧，且不覆盖已生成的本地缩略图', () => {
+  const page = boot()
+  const token = page.api.begin('guest', 'video.mp4', 2)
+  page.api.cover(token, 'https://api.ycwlsoft.com/xtab/wallpapers/official/cover/abc')
+  const saved = JSON.parse(page.values.get(key)!)
+  expect(saved.background).toBe('url("https://api.ycwlsoft.com/xtab/wallpapers/official/cover/abc")')
+  expect(page.styles.get('--startup-wallpaper')).toBe(saved.background)
+  page.api.cover(token, 'http://remote.test/cover.jpg')
+  expect(JSON.parse(page.values.get(key)!).background).toBe(saved.background)
+})
+
+it('已有本地缩略图时忽略远程封面，迟到封面不会覆盖首帧画面', () => {
   const page = boot()
   const token = page.api.begin('guest', 'wall.jpg', 1)
-  page.api.hide()
-  page.api.effects(token, 8, 0.5)
-  expect(page.styles.get('--startup-wallpaper')).toBe('none')
-  expect(page.styles.get('--startup-mask')).toBe('0')
-  expect(JSON.parse(page.values.get(key)!)).toMatchObject({ background: image, blur: 8, mask: 0.5 })
-  page.api.show()
-  expect(page.styles.get('--startup-wallpaper')).toBe(image)
-  expect(page.styles.get('--startup-mask')).toBe('0.5')
+  page.api.cover(token, 'https://api.ycwlsoft.com/cover/abc')
+  expect(JSON.parse(page.values.get(key)!).background).toBe(image)
 })
