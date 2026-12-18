@@ -377,7 +377,8 @@ it('我的插件预览使用独立数据，自建草稿可编辑且卸载不删�
   ui.byClass('xtab-fchip action')!.props.onClick()
   await ui.settle()
   expect(ui.textOf(ui.context.render())).toContain('我创建的')
-  expect(ui.nodes().filter((node) => node.props.class === 'xtab-store-art')).toHaveLength(2)
+  // 我的插件只展示我创建的组件，已安装的内置与市场组件不再混入。
+  expect(ui.nodes().filter((node) => node.props.class === 'xtab-store-art')).toHaveLength(1)
   const preview = ui.nodes().find((node) => node.type === 'script-preview')!
   expect(preview.props.preview).toBe(true)
   expect(preview.props.data.config.scriptStorage).toEqual({})
@@ -614,7 +615,7 @@ it('闭源组件详情不展示源码或复制代码，只说明不可查看', a
   expect(ui.byClass('xtab-detail-code')!.props.class).toContain('is-closed')
 })
 
-it('添加内置组件后卡片显示可用的从桌面移除按钮', async () => {
+it('添加内置组件后商城卡片显示可用的从桌面移除按钮', async () => {
   const ui = store()
   await ui.boot()
   const installButton = ui.byClass('xtab-store-install')!
@@ -627,9 +628,6 @@ it('添加内置组件后卡片显示可用的从桌面移除按钮', async () =
   expect(ui.byClass('xtab-store-install')!.props.disabled).toBe(false)
   // 已安装后移除按钮使用中性灰样式，与「添加到桌面」区分
   expect(String(ui.byClass('xtab-store-install')!.props.class)).toContain('is-remove')
-  ui.byClass('xtab-fchip action')!.props.onClick()
-  await nextTick()
-  expect(ui.byClass('xtab-lib-card')).toBeTruthy()
 })
 
 it('商城卡片和详情可直接从桌面移除，移除后恢复添加按钮', async () => {
@@ -655,9 +653,17 @@ it('商城卡片和详情可直接从桌面移除，移除后恢复添加按钮'
   expect(ui.byClass('xtab-detail-install')!.children).toBe('添加到桌面')
 })
 
-it('卸载移除桌面实例并回到空状态', async () => {
+it('已安装筛选只展示非内置实例，移除后回到空状态', async () => {
   const ui = store({
     installed: [
+      {
+        id: 'i1',
+        type: 'component',
+        component: 'xtabScript',
+        name: '页面脚本',
+        size: '1x2',
+        config: { pluginId: 'p-installed', sourceScript: code },
+      },
       {
         id: 'w1',
         type: 'component',
@@ -669,13 +675,24 @@ it('卸载移除桌面实例并回到空状态', async () => {
     ],
   })
   await ui.boot()
-  ui.byClass('xtab-fchip action')!.props.onClick()
+  const installedChip = ui.nodes().find(
+    (node) =>
+      node.type === 'button' &&
+      String(node.props.class || '').includes('xtab-fchip') &&
+      ui.textOf(node.children).startsWith('已安装'),
+  )!
+  expect(installedChip).toBeTruthy()
+  installedChip.props.onClick()
   await nextTick()
-  expect(ui.byClass('xtab-lib-card')).toBeTruthy()
+  // 官方内置不计入已安装筛选，只展示有实例的非内置组件。
+  expect(ui.nodes().filter((node) => node.props.class === 'xtab-store-art')).toHaveLength(1)
+  const card = ui.byClass('xtab-lib-card')!
+  expect(ui.textOf(card.children)).toContain('1 个实例')
   await ui.byText('从桌面移除')!.props.onClick()
   await ui.settle()
-  expect(ui.groups).toHaveLength(0)
+  expect(ui.groups).toHaveLength(1)
   expect(ui.byClass('xtab-lib-card')).toBeUndefined()
+  expect(ui.textOf(ui.context.render())).toContain('还没有已安装的插件')
 })
 
 it('创建页运行真实预览，保存后提交进入待审核且可重新提交', async () => {
@@ -1015,7 +1032,7 @@ it('扩展内添加网页组件后恢复桌面身份，由宿主统一准备', a
   expect(ui.pageCalls.some((call) => call.action === 'install')).toBe(false)
 })
 
-it('我的插件显示网页插件分区，可单独启停与移除', async () => {
+it('我的插件只在网格中展示组件，不再单独列出网页插件分区', async () => {
   const ui = store({
     extension: true,
     pagePlugins: [
@@ -1025,12 +1042,8 @@ it('我的插件显示网页插件分区，可单独启停与移除', async () =
   await ui.boot()
   ui.byClass('xtab-fchip action')!.props.onClick()
   await ui.settle()
-  expect(ui.textOf(ui.context.render())).toContain('网页插件')
-  expect(ui.textOf(ui.context.render())).toContain('已停用站点：a.test')
-  await ui.byText('恢复全部站点')!.props.onClick()
-  await ui.settle()
-  expect(ui.pageCalls.some((call) => call.action === 'clearSites')).toBe(true)
-  await ui.byText('移除网页插件')!.props.onClick()
-  await ui.settle()
-  expect(ui.pageCalls.some((call) => call.action === 'uninstall')).toBe(true)
+  const text = ui.textOf(ui.context.render())
+  expect(text).not.toContain('网页插件')
+  expect(text).not.toContain('已停用站点')
+  expect(ui.byClass('xtab-page-plugin-row')).toBeUndefined()
 })

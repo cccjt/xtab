@@ -39,7 +39,7 @@ export function userScriptApi(target?: unknown): UserScriptApi | null {
   return api && typeof api.register === 'function' ? api : null
 }
 
-const PERMISSION_REASON = '请在 xTab 扩展详情页开启“允许用户脚本”；Chrome 138 之前的版本需在扩展管理页开启“开发者模式”。'
+export const PERMISSION_REASON = '请在 xTab 扩展详情页开启“允许用户脚本”；Chrome 138 之前的版本需在扩展管理页开启“开发者模式”。'
 
 /** 接口存在不等于获准执行：兼容同步抛错与异步拒绝，不能仅检查 register。 */
 export async function userScriptCapability(target?: unknown): Promise<UserScriptCapability> {

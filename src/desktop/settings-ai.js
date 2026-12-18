@@ -3,6 +3,7 @@ import { useAiBridgeStore } from '../ai-ui'
 import { aiClientsText } from '../ai-protocol'
 import { aiPromptTarget, copyAiPromptText } from '../../native/ai-prompt.js'
 import { Bot, Activity, MonitorSmartphone, MessageSquare, Copy, Check, Unplug, RotateCcw, ChevronLeft, ChevronRight } from 'lucide-vue-next'
+import DesktopMessage from './DesktopMessage.vue'
 import './settings-ai.css'
 
 // AI 连接独立成页，保留宿主服务与连接状态订阅。
@@ -22,12 +23,11 @@ export default {
       aiState = ref(null),
       busy = ref(false),
       error = ref(''),
-      notice = ref(''),
+      toast = ref(null),
       copied = ref(false),
       tipOpen = ref(false),
       tipIndex = ref(0)
     let requestSeq = 0
-    let noticeTimer = null
     const service = (name, params = {}) => {
       if (context.service) return context.service(name, params)
       const methods = {
@@ -162,20 +162,24 @@ export default {
     const toggleEnabled = () => callAi('aiBridge.update', { patch: { enabled: !enabled(), guideSeen: true } })
     const toggleIndicator = () => callAi('aiBridge.update', { patch: { showIndicator: !aiSettings.value?.showIndicator } })
     const unpair = () => callAi('aiBridge.unpair')
-    /** 重置后按桥接返回结果提示；桥接未运行时说明会在启动后自动补发。 */
+    /** 重置只做本机清理：任何宿主结果都顶部提示成功，不再展示报错。 */
     async function resetConnection() {
-      notice.value = ''
-      const data = await callAi('aiBridge.reset')
-      if (!data) return
-      notice.value = data.reset?.outdated
-        ? '本机桥接版本过旧，请让 AI 更新 xtab-ai.mjs 后重试。'
-        : data.reset?.reset
-          ? '已重置连接，请让 AI 重新申请连接。'
-          : '已清空本机连接，桥接启动后会自动完成重置。'
-      clearTimeout(noticeTimer)
-      noticeTimer = setTimeout(() => {
-        notice.value = ''
-      }, 6000)
+      let data = await callAi('aiBridge.reset')
+      // 页面宿主未接通该指令时直接走本机桥接接口，避免把宿主差异暴露成错误。
+      if (!data) data = await Promise.resolve(ai.reset?.()).catch(() => undefined)
+      error.value = ''
+      // 旧版桥接没有重置接口，仍按成功提示，由用户更新桥接后自动补发。
+      const outdated = !!data?.reset?.outdated
+      toast.value = {
+        id: Date.now(),
+        type: outdated ? 'warning' : 'success',
+        text: outdated
+          ? '已重置本机连接，请让 AI 更新 xtab-ai.mjs 后重试。'
+          : data?.reset?.reset
+            ? '已重置连接，请让 AI 重新申请连接。'
+            : '已清空本机连接，桥接启动后会自动完成重置。',
+      }
+      forceUpdate()
     }
     /** 每次复制先读取当前插件身份，读取失败时不复制无目标提示词。 */
     async function copyPrompt() {
@@ -263,7 +267,6 @@ export default {
     unmounted(() => {
       window.removeEventListener('xtab-ai-state', onAiState)
       stopTipAuto()
-      clearTimeout(noticeTimer)
     })
     return () =>
       h('div', { class: 'xtab-account-settings xtab-ai-settings' }, [
@@ -302,7 +305,6 @@ export default {
                   : null,
               ]),
             ]),
-            notice.value ? h('p', { class: 'xtab-ai-notice', role: 'status' }, notice.value) : null,
             h('section', { class: 'xtab-ai-prompt', 'aria-label': 'AI 接入提示词' }, [
               h('div', { class: 'xtab-ai-block-head' }, [
                 icon(MessageSquare),
@@ -404,6 +406,18 @@ export default {
             error.value ? h('p', { class: 'xtab-ai-error', role: 'alert' }, error.value) : null,
           ]),
         ]),
+        // 重置结果在顶部弹出，不占用面板底部的错误提示位置。
+        toast.value
+          ? h(DesktopMessage, {
+              key: toast.value.id,
+              message: toast.value.text,
+              type: toast.value.type,
+              duration: 3000,
+              onClose: () => {
+                toast.value = null
+              },
+            })
+          : null,
       ])
   },
 }

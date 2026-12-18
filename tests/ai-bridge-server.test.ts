@@ -584,7 +584,7 @@ it('客户端身份随管理请求更新，同一时间只允许一个会话并�
   const now = Date.now()
   const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
   const post = (route: string, data: any, headers = admin) => fetch(base + route, { method: 'POST', headers, body: JSON.stringify(data) })
-  // 使用正常管理请求登记身份，无需额外保活请求。
+  // 使用正常管理请求登记身份；心跳续期由 /client/heartbeat 用例覆盖。
   const register = (browserId: string, client: { id: string; name: string; model: string }, headers = admin) =>
     fetch(base + '/browsers?browserId=' + browserId, {
       headers: { ...headers, 'X-XTab-Client-Id': client.id, 'X-XTab-Client-Name': client.name, 'X-XTab-Client-Model': client.model },
@@ -639,11 +639,11 @@ it('客户端身份随管理请求更新，同一时间只允许一个会话并�
     const moved = (await list()).browsers
     expect(moved.find((b: any) => b.id === 'target').clients).toEqual([])
     expect(moved.find((b: any) => b.id === 'other').clients).toMatchObject([{ id: 'chat-a' }])
-    clock.mockReturnValue(now + 60000)
+    clock.mockReturnValue(now + 6000)
     await register('other', { ...client, model: 'model-b' })
     const other = (await list()).browsers.find((b: any) => b.id === 'other')
-    expect(other.clients[0]).toMatchObject({ model: 'model-b', connectedAt: now, lastSeen: now + 60000 })
-    // 空闲超过 TTL 后会话被清理，连接名额随之释放。
+    expect(other.clients[0]).toMatchObject({ model: 'model-b', connectedAt: now, lastSeen: now + 6000 })
+    // 心跳停止超过 TTL 后会话被清理，连接名额随之释放。
     clock.mockReturnValue(now + 160000)
     const expiredBroadcast = nextMessage(
       sockets[1],
@@ -656,6 +656,32 @@ it('客户端身份随管理请求更新，同一时间只允许一个会话并�
     inspect = clientHeaders(otherClient)
     expect((await register('other', otherClient)).status).toBe(200)
     expect((await list()).browsers.find((b: any) => b.id === 'other').clients).toMatchObject([{ id: 'chat-b' }])
+    // 心跳按身份与目标续期；缺目标、令牌错误或目标离线直接拒绝且不登记。
+    const heartbeat = (client: { id: string; name: string; model: string }, browserId = 'other', headers: Record<string, string> = admin) =>
+      fetch(base + '/client/heartbeat', {
+        method: 'POST',
+        headers: { ...headers, ...clientHeaders(client), 'X-XTab-Browser-Id': browserId },
+        body: JSON.stringify({ browserId }),
+      })
+    clock.mockReturnValue(now + 180000)
+    const beat = await heartbeat(otherClient)
+    expect(beat.status).toBe(200)
+    expect((await beat.json()).client).toMatchObject({ id: 'chat-b', lastSeen: now + 180000 })
+    expect((await list()).browsers.find((b: any) => b.id === 'other').clients).toMatchObject([
+      { id: 'chat-b', lastSeen: now + 180000 },
+    ])
+    expect((await heartbeat(otherClient, '')).status).toBe(400)
+    expect((await heartbeat(otherClient, 'other', { ...admin, Authorization: 'Bearer invalid' })).status).toBe(401)
+    expect((await heartbeat(otherClient, 'offline')).status).toBe(409)
+    // 心跳停止超过 TTL 后桥接主动广播已断开，xTab 回到等待上报。
+    clock.mockReturnValue(now + 220000)
+    const stopped = nextMessage(
+      sockets[1],
+      (message) => message.type === 'browsers' && message.browsers.find((b: any) => b.id === 'other')?.clients?.length === 0,
+    )
+    await vi.advanceTimersByTimeAsync(5000)
+    await stopped
+    expect((await list()).browsers.find((b: any) => b.id === 'other').clients).toEqual([])
     // 注销仍校验管理令牌、目标与会话字段，且允许重复注销。
     expect(
       (await post('/client/disconnect', { browserId: 'other', clientId: 'chat-b' }, { ...admin, Authorization: 'Bearer invalid' })).status,
@@ -707,7 +733,7 @@ it('管理请求头可自动登记、更新客户端身份，注销不重新登�
     expect(await targetClients()).toMatchObject([{ id: 'header-a', name: 'Codex', model: 'model-a', connectedAt: now, lastSeen: now }])
 
     // /events 请求同样续期；名称支持 encodeURIComponent 编码，模型每次明确上报。
-    clock.mockReturnValue(now + 60000)
+    clock.mockReturnValue(now + 6000)
     const events = await fetch(base + '/events?after=0&browserId=target', {
       headers: { ...admin, ...identity, 'X-XTab-Client-Name': encodeURIComponent('测试客户端') },
     }).then((response) => response.json())
@@ -716,20 +742,20 @@ it('管理请求头可自动登记、更新客户端身份，注销不重新登�
       name: '测试客户端',
       model: 'model-a',
       connectedAt: now,
-      lastSeen: now + 60000,
+      lastSeen: now + 6000,
     })
 
     // 多个浏览器时必须用 query、X-XTab-Browser-Id 或命令体指定目标，不能模糊登记。
     await openBrowser('other', otherPair.token)
-    clock.mockReturnValue(now + 120000)
+    clock.mockReturnValue(now + 14000)
     await fetch(base + '/status', { headers: { ...admin, ...identity } })
-    expect(await targetClients()).toMatchObject([{ id: 'header-a', lastSeen: now + 60000 }])
+    expect(await targetClients()).toMatchObject([{ id: 'header-a', lastSeen: now + 6000 }])
     expect(await targetClients('other')).toEqual([])
 
     await fetch(base + '/status?browserId=other', { headers: { ...admin, ...identity } })
-    expect(await targetClients('other')).toMatchObject([{ id: 'header-a', name: 'Codex', model: 'model-a', lastSeen: now + 120000 }])
+    expect(await targetClients('other')).toMatchObject([{ id: 'header-a', name: 'Codex', model: 'model-a', lastSeen: now + 14000 }])
 
-    // 同一时间只允许一个客户端；其他客户端在空闲超时前始终拒绝。
+    // 同一时间只允许一个客户端；其他客户端在心跳超时前始终拒绝。
     const denied = await fetch(base + '/status', {
       headers: { ...admin, 'X-XTab-Browser-Id': 'target', 'X-XTab-Client-Id': 'header-b', 'X-XTab-Client-Name': 'Cursor' },
     })
@@ -761,7 +787,7 @@ it('管理请求头可自动登记、更新客户端身份，注销不重新登�
     expect((await targetClients()).find((client: any) => client.id === 'header-a')).toMatchObject({
       name: 'Codex',
       model: 'model-a',
-      lastSeen: now + 120000,
+      lastSeen: now + 14000,
     })
 
     // 注销时即使带身份头也不会被重新登记；注销后其他客户端可以接入。

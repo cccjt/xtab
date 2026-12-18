@@ -225,6 +225,8 @@
 .xtab-store-empty-icon{display:grid;place-items:center;width:54px;height:54px;border-radius:16px;background:rgba(20,40,70,.05);color:#8b9bb0}
 .xtab-store-empty h3{margin:4px 0 0;font-size:15px;color:inherit;font-weight:600}
 .xtab-store-empty p{margin:0;font-size:12px;opacity:.8}
+/* 空状态内的主按钮补齐与底栏一致的尺寸和圆角，避免无内边距的方块观感。 */
+.xtab-store-empty .xtab-store-primary{height:32px;margin-top:6px;padding:0 14px;border-radius:10px;font-size:12px;font-weight:500}
 .xtab-store-alert{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:8px 12px;border-radius:10px;background:#fff2f0;color:#a5342b;font-size:12px}
 .xtab-store-alert>span{flex:1;min-width:0}
 .xtab-store-alert button{flex:none;border:0;background:none;color:inherit;padding:2px;display:grid;place-items:center}
@@ -265,18 +267,6 @@
 .xtab-library-note,.xtab-safe-note{display:flex;align-items:flex-start;gap:7px;margin:14px 0 0;padding:9px 12px;border-radius:10px;background:rgba(20,40,70,.04);font-size:11.5px;line-height:17px;color:#6f7f93}
 .dark .xtab-library-note,.dark .xtab-safe-note{background:#ffffff08;color:#9aabc2}
 .xtab-library-note svg,.xtab-safe-note svg{flex:none;margin-top:1px}
-/* 网页插件分区：行式列表更适合开关与站点名单，和商城卡片区分。 */
-.xtab-page-plugins{margin:22px 0 8px;padding:16px 18px;border-radius:16px;background:#fff;border:1px solid #e4ebf5;box-shadow:0 6px 18px rgba(20,40,70,.05)}
-.dark .xtab-page-plugins{background:#151d2b;border-color:#263143;box-shadow:0 6px 18px #0004}
-.xtab-page-plugin-list{display:flex;flex-direction:column;gap:8px}
-.xtab-page-plugin-row{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:11px;background:#f6f9fd}
-.dark .xtab-page-plugin-row{background:#1b2433}
-.xtab-page-plugin-info{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
-.xtab-page-plugin-info strong{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
-.xtab-page-plugin-info strong em{font-style:normal;font-size:10px;color:#7c8ba1}
-.xtab-page-plugin-info small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:#7c8ba1}
-.xtab-page-plugin-switch{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:11px;color:#66758a;cursor:pointer}
-.dark .xtab-page-plugin-switch{color:#9aabc2}
 .xtab-page-note{margin:6px 0 0;padding:6px 10px;border-radius:8px;background:#eef6ff;color:#1a62a8;font-size:12px;line-height:18px}
 .dark .xtab-page-note{background:#16283d;color:#8cc3ff}
 

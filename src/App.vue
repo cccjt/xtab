@@ -19,6 +19,17 @@ import { validateDesktop, type Desktop } from './native-model'
 import { avatarImageUrl } from './avatar-url'
 import { restoreScriptBackup } from './script-backup'
 import { exportBackupArchive, readBackupArchive, restoreBackupArchive, type BackupArchive } from './backup-archive'
+import {
+  chooseLocalBackupDirectory,
+  localBackupDirectoryStatus,
+  localBackupSupported,
+  readLocalBackupMeta,
+  requestLocalBackupPermission,
+  restoreLocalComponentBackup,
+  writeLocalComponentBackup,
+  type LocalBackupDirectoryStatus,
+  type LocalBackupMeta,
+} from './local-component-backup'
 import { createScriptWriteBarrier } from './script-write-barrier'
 import { desktopChanged, stable } from './notes-sync'
 import { watchStore } from './storage'
@@ -61,6 +72,18 @@ const state = ref<ViewState>(),
   initBusy = ref(false),
   initConfig = ref<RuntimeConfig>(),
   fileInput = ref<HTMLInputElement>()
+// 本机组件自动备份：用户选定文件夹后，保存组件时静默覆盖一份 zip。
+const backupDirectory = ref<LocalBackupDirectoryStatus>({
+  supported: false,
+  configured: false,
+  name: '',
+  permission: 'unsupported',
+})
+const backupMeta = ref<LocalBackupMeta>(),
+  backupNotice = ref(''),
+  backupBusy = ref(false)
+let backupTimer: ReturnType<typeof setTimeout> | undefined,
+  backupRunning = false
 const aiBridgeStore = useAiBridgeStore()
 const ownShell = ref<InstanceType<typeof DesktopShell>>()
 // 冲突必须由用户在弹窗中选择一端才能继续；登录过期或未登录时先不弹，避免无解阻塞。
@@ -309,8 +332,10 @@ async function openPanel(name: string) {
   busy.value = true
   try {
     await settleDesktop()
-    if (name === 'backup') panel.value = 'backup'
-    else {
+    if (name === 'backup') {
+      panel.value = 'backup'
+      void refreshLocalBackup()
+    } else {
       panel.value = ''
       ownShell.value?.openSettings()
     }
@@ -424,6 +449,8 @@ function commitDesktop(snapshot: unknown) {
     ownDraft.value = draft
     pending = draft
     void flush()
+      .then(() => scheduleLocalBackup())
+      .catch(() => undefined)
   } catch (e) {
     error.value = (e as Error).message
   }
@@ -538,6 +565,102 @@ async function importBackup(event: Event) {
     error.value = (e as Error).message
   }
   ;(event.target as HTMLInputElement).value = ''
+}
+/** 刷新本机组件自动备份的目录授权与最近备份时间。 */
+async function refreshLocalBackup() {
+  const fallback: LocalBackupDirectoryStatus = {
+    supported: localBackupSupported(),
+    configured: false,
+    name: '',
+    permission: localBackupSupported() ? 'prompt' : 'unsupported',
+  }
+  backupDirectory.value = await localBackupDirectoryStatus().catch(() => fallback)
+  backupMeta.value = await readLocalBackupMeta().catch(() => undefined)
+}
+/** 组件保存后延迟备份，连续编辑只写一次盘；未配置目录时静默跳过。 */
+function scheduleLocalBackup() {
+  if (!localBackupSupported()) return
+  clearTimeout(backupTimer)
+  backupTimer = setTimeout(() => void runLocalBackup(false), 2000)
+}
+async function runLocalBackup(manual: boolean) {
+  if (backupRunning) return
+  const snapshot = state.value?.document.snapshot
+  if (!snapshot) return
+  backupDirectory.value = backupDirectory.value.configured
+    ? backupDirectory.value
+    : await localBackupDirectoryStatus().catch(() => backupDirectory.value)
+  if (!backupDirectory.value.configured) {
+    if (manual) error.value = '请先选择本机组件备份文件夹'
+    return
+  }
+  if (backupDirectory.value.permission !== 'granted') {
+    if (manual) error.value = '备份文件夹权限已失效，请更换文件夹重新授权'
+    return
+  }
+  backupRunning = true
+  try {
+    backupMeta.value = await writeLocalComponentBackup(snapshot)
+    if (manual) backupNotice.value = '已备份 ' + backupMeta.value.count + ' 个本机组件'
+    error.value = ''
+  } catch (e) {
+    if (manual) error.value = (e as Error).message
+  } finally {
+    backupRunning = false
+  }
+}
+/** 首次选择或更换备份文件夹；必须由用户点击触发系统选择框。 */
+async function chooseBackupFolder() {
+  if (backupBusy.value) return
+  backupBusy.value = true
+  try {
+    await chooseLocalBackupDirectory()
+    await refreshLocalBackup()
+    backupNotice.value = ''
+    await runLocalBackup(true)
+  } catch (e) {
+    if ((e as Error)?.name !== 'AbortError') error.value = (e as Error).message
+  } finally {
+    backupBusy.value = false
+  }
+}
+/** 浏览器重启后重新授权原备份文件夹，不更换目录。 */
+async function authorizeBackupFolder() {
+  if (backupBusy.value) return
+  backupBusy.value = true
+  try {
+    const permission = await requestLocalBackupPermission()
+    await refreshLocalBackup()
+    if (permission === 'granted') await runLocalBackup(true)
+    else error.value = '未获得备份文件夹写入权限'
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    backupBusy.value = false
+  }
+}
+/** 从最近一次本机备份补齐缺失组件；已有草稿保持不动。 */
+async function restoreBackupComponents() {
+  if (backupBusy.value) return
+  backupBusy.value = true
+  try {
+    const result = await restoreLocalComponentBackup()
+    backupNotice.value =
+      '已恢复 ' + result.restored + ' 个组件，跳过 ' + result.skipped + ' 个，失败 ' + result.failed + ' 个'
+    error.value = ''
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    backupBusy.value = false
+  }
+}
+/** 打开新标签页时检查备份目录；超过一天没有备份就补一次。 */
+async function dailyLocalBackup() {
+  if (!state.value || !localBackupSupported()) return
+  await refreshLocalBackup()
+  if (!backupDirectory.value.configured || backupDirectory.value.permission !== 'granted') return
+  if (backupMeta.value && Date.now() - backupMeta.value.at < 24 * 60 * 60 * 1000) return
+  await runLocalBackup(false)
 }
 /** 设置页打开时也刷新同步结果；涉及桌面或账号变化则等待编辑结束，避免覆盖草稿。 */
 async function refresh() {
@@ -825,6 +948,8 @@ onMounted(async () => {
     lastSnapshot = JSON.stringify(state.value.document.snapshot)
     initialize()
     stopPolling = startRefreshPolling()
+    // 打开新标签页时补一次每日备份；组件保存后的自动备份由 scheduleLocalBackup 负责。
+    void dailyLocalBackup()
   } catch (e) {
     error.value = (e as Error).message
   }
@@ -846,6 +971,7 @@ onBeforeUnmount(() => {
   unwatchStore?.()
   stopPolling?.()
   clearTimeout(cloudNoticeTimer)
+  clearTimeout(backupTimer)
 })
 onUnmounted(() => {
   // 子组件先通过桥完成清理；只撤销本实例注册的桥，避免覆盖后续页面实例。
@@ -869,6 +995,7 @@ onUnmounted(() => {
     @editing="editing = $event"
     @account-mount="mountAccount"
     @backup="openPanel('backup')"
+    @local-change="scheduleLocalBackup"
     @history="panel = 'history'"
   />
   <!-- 网页版右上角保留官网与各浏览器下载入口；扩展内已有自己的入口，不重复展示。 -->
@@ -924,6 +1051,32 @@ onUnmounted(() => {
       <button :disabled="busy || !state.document.backup" @click="state.document.backup && replaceDesktop(state.document.backup)"
         ><RotateCcw :size="18" /><span>恢复上一次桌面<small>恢复导入或云端替换前的副本</small></span></button
       >
+      <div class="native-backup-local">
+        <h3>本机组件自动备份</h3>
+        <p v-if="!backupDirectory.supported">当前浏览器不支持自动写入本地文件夹，请使用上方「导出备份」。</p>
+        <template v-else>
+          <p>{{ backupDirectory.configured ? '备份文件夹：' + backupDirectory.name : '选择一次文件夹，之后保存组件时自动覆盖备份。' }}</p>
+          <p v-if="backupDirectory.configured && backupDirectory.permission !== 'granted'" class="is-warn"
+            >文件夹权限已失效，请点「更换文件夹」重新授权。</p
+          >
+          <p v-if="backupMeta">最近备份：{{ new Date(backupMeta.at).toLocaleString() }} · {{ backupMeta.count }} 个本机组件</p>
+          <p v-if="backupNotice" class="is-ok">{{ backupNotice }}</p>
+          <div class="native-backup-actions">
+            <button type="button" :disabled="backupBusy" @click="chooseBackupFolder">{{
+              backupDirectory.configured ? '更换文件夹' : '选择备份文件夹'
+            }}</button>
+            <button
+              v-if="backupDirectory.configured && backupDirectory.permission !== 'granted'"
+              type="button"
+              :disabled="backupBusy"
+              @click="authorizeBackupFolder"
+              >重新授权</button
+            >
+            <button type="button" :disabled="backupBusy || !backupDirectory.configured" @click="runLocalBackup(true)">立即备份</button>
+            <button type="button" :disabled="backupBusy || !backupDirectory.configured" @click="restoreBackupComponents">从备份恢复</button>
+          </div>
+        </template>
+      </div>
       <button v-if="state.document.exitRecovery" :disabled="busy" @click="replaceDesktop(state.document.exitRecovery)"
         ><RotateCcw :size="18" /><span>恢复上次未保存的编辑<small>查看自动保留的旧编辑，恢复前会备份当前桌面</small></span></button
       >

@@ -51,6 +51,8 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
  const theme=inject('xtab-widget-theme',null),detail=ref({}),surfaces=ref([]),surfaceActive=ref(false),clip=ref(''),frameLayout=ref(null);
  // 移动端模拟下沙箱 iframe 的内部视口会小于元素尺寸，按实测比例放大 iframe 画布后内容才能 1:1 落在卡片/详情上。
  const frameRatio=ref(1),detailFrameRatio=ref(1);
+ // 手机模拟下沙箱 iframe 视口被压缩且整屏画布只绘制左上角；检测到缩放后卡片改用局部坐标系。
+ const compactLayout=ref(false);
  let bootSeen=false,detailBootSeen=false;
  // 分组常驻后整块面板会被整屏平移：把卡片坐标换算成「本组在前台时」的位置，
  // iframe 偏移与沙箱根节点用同一个值，滑动过程中内容自然跟随卡片，无需逐帧纠正。
@@ -62,7 +64,7 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
   return{x:Number.isFinite(parts[index[0]])?parts[index[0]]:0,y:Number.isFinite(parts[index[1]])?parts[index[1]]:0};
  }
  // 仅公开卡片矩形和视口大小；桌面卡片共用稳定视口，预览保持容器原尺寸。
- const layout=()=>{const value={size:props.data.size||'2x2',theme:theme?.value==='dark'?'dark':'light'},rect=anchor.value?.getBoundingClientRect?.();if(rect){const shift=panelShift(anchor.value);value.cardBounds={x:rect.left-shift.x,y:rect.top-shift.y,width:rect.width,height:rect.height};value.viewport={width:window.innerWidth,height:window.innerHeight};const now=Date.now();if(now-radiusAt>500){radiusAt=now;const radius=parseFloat(globalThis.getComputedStyle?.(anchor.value)?.borderRadius);radiusCache=Number.isFinite(radius)?radius:NaN;}if(Number.isFinite(radiusCache))value.cardRadius=radiusCache;}if(!props.preview&&rect)value.stableViewport=true;if(canFloat())value.floating=true;return value;};
+ const layout=()=>{const value={size:props.data.size||'2x2',theme:theme?.value==='dark'?'dark':'light'},rect=anchor.value?.getBoundingClientRect?.();if(rect){if(compactLayout.value){value.cardBounds={x:0,y:0,width:rect.width,height:rect.height};value.viewport={width:rect.width,height:rect.height};}else{const shift=panelShift(anchor.value);value.cardBounds={x:rect.left-shift.x,y:rect.top-shift.y,width:rect.width,height:rect.height};value.viewport={width:window.innerWidth,height:window.innerHeight};}const now=Date.now();if(now-radiusAt>500){radiusAt=now;const radius=parseFloat(globalThis.getComputedStyle?.(anchor.value)?.borderRadius);radiusCache=Number.isFinite(radius)?radius:NaN;}if(Number.isFinite(radiusCache))value.cardRadius=radiusCache;}if(!props.preview&&rect)value.stableViewport=true;if(canFloat())value.floating=true;return value;};
  // 详情仅接受有限的尺寸、样式和交互选项，脚本不能注入任意宿主机样式或脚本。
  const DETAIL_COLOR=/^(?:#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(?:rgb|rgba|hsl|hsla)\(\s*[0-9.%\s,/]+\)|[a-zA-Z]{3,20})$/;
  function detailColor(value,label){
@@ -293,7 +295,7 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
  const detailPost=value=>{const target=detailFrame.value?.contentWindow;if(detailActive.value&&detailRun&&target)target.postMessage({run:detailRun,...value},'*');};
  let observer,positionFrame,positionTimer,lastLayout='',stableRect='',stableFrames=0,radiusCache=NaN,radiusAt=0;
  // 每次布局更新重新限制浮窗总面积，窗口缩小时不能放大成整屏遮罩。
- function canFloat(){return !props.preview&&surfaces.value.length>0&&surfaces.value.every(rect=>rect.width<=Math.min(360,Math.max(0,window.innerWidth-32)))&&surfaces.value.reduce((sum,rect)=>sum+rect.width*rect.height,0)<=window.innerWidth*window.innerHeight*.4;}
+ function canFloat(){return !compactLayout.value&&!props.preview&&surfaces.value.length>0&&surfaces.value.every(rect=>rect.width<=Math.min(360,Math.max(0,window.innerWidth-32)))&&surfaces.value.reduce((sum,rect)=>sum+rect.width*rect.height,0)<=window.innerWidth*window.innerHeight*.4;}
  // Popover 进入浏览器顶层而不移动 iframe，裁切区域外的点击自然交还桌面。
  function syncSurfaces(){if(destroying||stopping||restarting)return;if(!canResizeDetail())endDetailResize();if(!canDragDetail())endDetailDrag();if(fullscreen.value||window.innerWidth<=720)resetDetailDrag();else scheduleDetailClamp();cardMedia?.sync();detailMedia?.sync();const element=surface.value,rect=anchor.value?.getBoundingClientRect?.();clip.value=notesClipPath(rect,surfaces.value,window.innerWidth,window.innerHeight);const floating=canFloat()&&view.value==='card';surfaceActive.value=floating;if(element){const visible=!!element.matches?.(':popover-open');if(floating){if(!visible)element.showPopover?.();}else if(visible)element.hidePopover?.();}const next=layout(),key=JSON.stringify(next);frameLayout.value=next;if(key!==lastLayout){lastLayout=key;post({type:'xtab-script:layout',layout:next});}const rectKey=rect?`${Math.round(rect.left)},${Math.round(rect.top)},${Math.round(rect.width)},${Math.round(rect.height)}`:'';  if(rectKey===stableRect)stableFrames+=1;else{stableRect=rectKey;stableFrames=0;}if(floating&&typeof requestAnimationFrame==='function'){if(stableFrames<8){if(positionTimer){clearTimeout(positionTimer);positionTimer=0;}if(positionFrame==null)positionFrame=requestAnimationFrame(()=>{positionFrame=null;syncSurfaces();});}else if(positionFrame==null&&!positionTimer)positionTimer=setTimeout(()=>{positionTimer=0;syncSurfaces();},100);}else{if(positionFrame!=null){cancelAnimationFrame(positionFrame);positionFrame=null;}if(positionTimer){clearTimeout(positionTimer);positionTimer=0;}}}
  function clearSurfaces(){surfaces.value=[];surfaceActive.value=false;lastLayout='';stableRect='';stableFrames=0;if(positionFrame!=null){cancelAnimationFrame(positionFrame);positionFrame=null;}if(positionTimer){clearTimeout(positionTimer);positionTimer=0;}if(surface.value?.matches?.(':popover-open'))surface.value.hidePopover();}
@@ -434,7 +436,7 @@ function detailRequest(target,params){
    restartQueued=false;await stop();if(destroying)break;
    view.value='card';fullscreen.value=false;ownDetailHeader.value=false;run=crypto.randomUUID();stopping=null;activeWindow=null;error.value='';activeInit=null;running.value=props.data.config.scriptEnabled!==false;revision.value++;
    // iframe 即将重建，视口补偿比例与上报状态必须归零后重新测量。
-   bootSeen=false;frameRatio.value=1;
+   bootSeen=false;frameRatio.value=1;compactLayout.value=false;
    loadSnapshot();
   }while(restartQueued);
   restarting=false;
@@ -537,9 +539,9 @@ function detailRequest(target,params){
    const initialLayout=layout();frameLayout.value=initialLayout;await nextTick();
    if(run!==currentRun||destroying||stopping||restarting||!running.value)return;
    post({type:'xtab-script:init',code,metadata:jsonValue(metadata.value),layout:initialLayout,preview:!!props.preview,debug:!!props.debug||!!debugSink,snapshot:!props.preview&&!props.debug&&!debugSink&&!overrideSource,legacyBuiltin:!!legacy,initialData:jsonValue(props.data.config.scriptData||{})});
-   // 启动上报可能早于宿主监听或晚于测量；窄屏初始化后再补一次视口测量。
+   // 启动上报可能早于宿主监听或晚于测量；初始化后补一次视口测量，识别沙箱视口被压缩的模拟环境。
    const measureTarget=target;
-   if(typeof window!=='undefined'&&window.innerWidth<=720)setTimeout(()=>{if(run===currentRun&&!destroying)try{measureTarget?.postMessage({type:'xtab-script:measure'},'*');}catch{}},80);
+   setTimeout(()=>{if(run===currentRun&&!destroying)try{measureTarget?.postMessage({type:'xtab-script:measure'},'*');}catch{}},80);
   }catch(reason){if(run===currentRun&&!destroying){error.value=String(reason?.message||reason);debugEvent({type:'error',message:error.value,stack:reason?.stack});}}finally{if(initializing===currentRun)initializing=false;}
  }
  function receive(event){
@@ -548,8 +550,8 @@ function detailRequest(target,params){
   if(data.type==='xtab-script:boot'||data.type==='xtab-script:metrics'){
    const width=Number(data.value?.width);
    if(event.source===frame.value?.contentWindow){
-    // 卡片坐标系始终是宿主视口：用宿主视口宽 / 沙箱实际视口宽得到放大比例。
-    if(!bootSeen&&width>0&&window.innerWidth>width*1.02)frameRatio.value=window.innerWidth/width;
+    // 卡片坐标系默认是宿主视口；实测沙箱视口被压缩时改用卡片局部坐标系，避免整屏画布只绘制左上角。
+    if(!bootSeen&&width>0&&window.innerWidth>width*1.02){frameRatio.value=window.innerWidth/width;if(!props.preview)compactLayout.value=true;}
     if(width>0)bootSeen=true;
     return;
    }
@@ -638,19 +640,27 @@ function detailRequest(target,params){
  watch(anchor,()=>void nextTick().then(validateSnapshot));
  watch(frameLayout,validateSnapshot);
  watch(anchor,value=>{observer?.disconnect();if(value&&typeof ResizeObserver==='function'){observer=new ResizeObserver(syncSurfaces);observer.observe(value);}});
+ // 检测到沙箱视口缩放后改用卡片局部坐标：同步重发布局并让 iframe 按卡片尺寸重建画布。
+ watch(compactLayout,()=>{lastLayout='';void nextTick().then(syncSurfaces);});
  window.addEventListener('resize',syncSurfaces);window.addEventListener('scroll',syncSurfaces,true);
  // 渲染模型会被桌面重建；分别比较字段值，时钟更新不得重启脚本。
  watch([()=>props.data.config.sourceScript,()=>props.data.config.scriptEnabled,()=>props.data.config.pluginId,()=>props.data.config.scriptUid,()=>props.data.config.pluginVersion,()=>snapshotOwner?.value],()=>{syncWebLocked();restart()});window.addEventListener('message',receive);
  window.addEventListener('xtab:dispose-scripts',stopForImport);
  window.addEventListener('xtab:plugin-package-ready',packageReady);window.addEventListener('online',packageOnline);
  unmounted(()=>{destroying=true;clearPackageRetry();window.removeEventListener('xtab:plugin-package-ready',packageReady);window.removeEventListener('online',packageOnline);observer?.disconnect();window.removeEventListener('resize',syncSurfaces);window.removeEventListener('scroll',syncSurfaces,true);globalThis.document?.removeEventListener?.('pointerdown',onOutsidePointer,true);clearTimeout(outsideTimer);unregisterCard?.();window.removeEventListener('xtab:dispose-scripts',stopForImport);if(dialog.value?.open)dialog.value.close();if(detailDialog.value?.open)detailDialog.value.close();void stop().finally(()=>window.removeEventListener('message',receive));});
- // 卡片 iframe 始终保持整屏视口与固定偏移，详情打开与否都不改变卡片实例布局。
+ // 卡片 iframe 默认保持整屏视口与固定偏移；沙箱视口被压缩时改为卡片局部画布。
  function cardFrameStyle(){
   if(props.preview)return undefined;
   // 沙箱实测内部视口小于宿主视口时按比例放大画布，让卡片的坐标系与宿主一致。
   const ratio=frameRatio.value>1?frameRatio.value:1;
   const viewport=frameLayout.value?.viewport||{width:window.innerWidth,height:window.innerHeight};
   const bounds=frameLayout.value?.cardBounds;
+  if(compactLayout.value){
+   // 局部坐标系：iframe 左上角对齐卡片，画布仍按实测比例放大，内容按卡片真实尺寸绘制。
+   const width=bounds?.width||anchor.value?.getBoundingClientRect?.().width||viewport.width,
+    height=bounds?.height||anchor.value?.getBoundingClientRect?.().height||viewport.height;
+   return{position:'absolute',left:0,top:0,width:width*ratio+'px',height:height*ratio+'px',maxWidth:'none',maxHeight:'none',flex:'none'};
+  }
   if(!bounds||!frameLayout.value?.stableViewport)return{position:'absolute',left:0,top:0,width:viewport.width*ratio+'px',height:viewport.height*ratio+'px',maxWidth:'none',maxHeight:'none',flex:'none'};
   return{position:'absolute',left:(surfaceActive.value?0:-bounds.x)+'px',top:(surfaceActive.value?0:-bounds.y)+'px',width:viewport.width*ratio+'px',height:viewport.height*ratio+'px',maxWidth:'none',maxHeight:'none',flex:'none'};
  }
