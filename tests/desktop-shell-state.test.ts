@@ -240,3 +240,14 @@ it('任一弹窗或浮层打开时锁定桌面滚动，全部关闭后恢复', (
   context.props.blocked = true
   expect(locked()).toBe(false)
 })
+
+it('B站与抖音优化组件提供原版打开地址，普通组件不提供', () => {
+  const context = vm.createContext({})
+  vm.runInContext(functions('src/desktop/DesktopShell.vue', ['originalSiteURL']), context)
+  const url = (source: unknown, type = 'component') =>
+    vm.runInContext(`originalSiteURL(${JSON.stringify({ type, config: { sourceScript: source } })})`, context)
+  expect(url('const entryHash = "#xtab-bilibili-grid"')).toBe('https://www.bilibili.com/')
+  expect(url('const entryHash = "#xtab-douyin-opt"')).toBe('https://www.douyin.com/jingxuan')
+  expect(url('const entryHash = "#xtab-douyin-opt"', 'icon')).toBe('')
+  expect(url('console.log("other")')).toBe('')
+})

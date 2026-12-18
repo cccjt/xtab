@@ -1153,6 +1153,16 @@ function previewFor(entry: DesktopEntry) {
   if (!preview) return undefined
   return preview.key === entry.id ? preview : undefined
 }
+/** 优化版组件的「原版打开」目标：按脚本入口标识还原不带优化 hash 的原始页面。 */
+function originalSiteURL(entry: DesktopEntry): string {
+  if (entry.type !== 'component') return ''
+  const source = entry.config?.sourceScript
+  if (typeof source !== 'string') return ''
+  if (source.includes('#xtab-bilibili-grid')) return 'https://www.bilibili.com/'
+  if (source.includes('#xtab-douyin-opt')) return 'https://www.douyin.com/jingxuan'
+  return ''
+}
+
 const menuItems = computed<DesktopMenuItem[]>(() => {
   const state = menu.value
   if (!state) return []
@@ -1182,8 +1192,12 @@ const menuItems = computed<DesktopMenuItem[]>(() => {
         { key: 'edit', label: '编辑图标' },
         { key: 'remove', label: '删除' },
       ]
+    // 原版打开与脚本组件私有菜单统一放在分隔线下方，和宿主动作分组。
+    const privateItems: DesktopMenuItem[] = originalSiteURL(state.entry)
+      ? [{ key: 'open-original', label: '原版打开', divider: true }]
+      : []
     // 脚本组件通过 GM_getCard().menu 注册的项追加在宿主动作之后。
-    return [...base, ...(cardMenuItems.get(state.entry.id) || [])]
+    return [...base, ...privateItems, ...(cardMenuItems.get(state.entry.id) || [])]
   }
   if (state.kind === 'group')
     return [
@@ -1732,6 +1746,13 @@ function onMenuSelect(key: string) {
     menu.value = undefined
     if (state.entry.type === 'folder') return openEntry(state.entry)
     if (state.entry.url) window.open(state.entry.url, '_blank', 'noopener')
+    return
+  }
+  // 原版打开与优化版入口分离：只打开站点原页面，不改变组件当前实例或配置。
+  if (key === 'open-original' && state.kind === 'entry') {
+    menu.value = undefined
+    const url = originalSiteURL(state.entry)
+    if (url) window.open(url, '_blank', 'noopener')
     return
   }
   // 移动与修改尺寸统一为选中该卡片：显示框选框后直接拖动，悬停四边即可改尺寸。
