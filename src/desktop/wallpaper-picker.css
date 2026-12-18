@@ -576,10 +576,6 @@
 .paper-tabs .paper-setting[data-xtab-wallpaper]:hover {
   color: rgba(var(--alpha-color), 0.8);
 }
-.paper-tabs .d-left-tabs[data-xtab-wallpaper] {
-  overflow: auto;
-  height: calc(100% - var(--title-height) - 1px);
-}
 .paper-main[data-xtab-wallpaper] {
   height: calc(100% - 28px);
   margin-top: 10px;
