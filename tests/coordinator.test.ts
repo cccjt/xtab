@@ -1069,7 +1069,7 @@ describe('后台协调器', () => {
     const { dispatch } = await import('../src/coordinator')
     const { readInitConfig } = await import('../src/init-config')
     const first = await dispatch({ type: 'load', startup: true })
-    expect(first.document.snapshot.navConfig.map((group) => group.name)).toEqual(['主页', '编程', '设计', '产品', 'AI'])
+    expect(first.document.snapshot.navConfig.map((group) => group.name)).toEqual(['主页', '编程', '设计', '产品'])
     expect(first.init?.ready).toBe(false)
     expect(fixtures.api).toHaveBeenCalledWith('/xtab/config')
     release(config)
@@ -1088,11 +1088,11 @@ describe('后台协调器', () => {
     fixtures.api.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue(config)
     const { dispatch } = await import('../src/coordinator')
     const first = await dispatch({ type: 'load', startup: true })
-    expect(first.document.snapshot.navConfig.map((group) => group.name)).toEqual(['主页', '编程', '设计', '产品', 'AI'])
+    expect(first.document.snapshot.navConfig.map((group) => group.name)).toEqual(['主页', '编程', '设计', '产品'])
     await vi.waitFor(() => expect(fixtures.api).toHaveBeenCalledTimes(1))
     const failed = await dispatch({ type: 'load' })
     expect(failed.init?.error).toContain('fetch')
-    expect(failed.document.snapshot.navConfig.map((group) => group.name)).toEqual(['主页', '编程', '设计', '产品', 'AI'])
+    expect(failed.document.snapshot.navConfig.map((group) => group.name)).toEqual(['主页', '编程', '设计', '产品'])
     await dispatch({ type: 'init' })
     await vi.waitFor(() => expect(fixtures.store.get('initConfig')).toBeTruthy())
     expect((await dispatch({ type: 'load' })).document.snapshot.navConfig.map((group) => group.name)).toContain('服务端分组')
@@ -1104,7 +1104,7 @@ describe('后台协调器', () => {
     const first = await dispatch({ type: 'sync' })
     // 未编辑的内置桌面既不查询也不上传。
     expect(fixtures.api).not.toHaveBeenCalled()
-    expect(first.document.snapshot.navConfig.map((group) => group.name)).toEqual(['主页', '编程', '设计', '产品', 'AI'])
+    expect(first.document.snapshot.navConfig.map((group) => group.name)).toEqual(['主页', '编程', '设计', '产品'])
     expect(first.document.baseRevision).toBe(0)
 
     const edited = createDesktop()
@@ -1142,9 +1142,8 @@ describe('启动共享请求窗口', () => {
     vi.stubGlobal('chrome', { runtime: { id: 'test-extension' } })
     fixtures.store.delete('initConfig')
     const invalid = initConfig()
-    const components = invalid.desktop.componentConfig!
-    components.topSearch = components.hotSearch
-    delete components.hotSearch
+    // 新闻偏好缺少必需字段，属于当前协议无法解析的旧配置。
+    invalid.desktop.componentConfig!.hotSearch = {}
     fixtures.api.mockResolvedValue(invalid)
     const { dispatch } = await import('../src/coordinator')
     const first = await dispatch({ type: 'load', startup: true })
