@@ -55,7 +55,7 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 /** 用正式组件运行来源切换与异步请求，媒体下载隔离以避免依赖联网。 */
-async function mount(request: ReturnType<typeof vi.fn>) {
+async function mount(request: ReturnType<typeof vi.fn>, desktop = createDesktop()) {
   vi.stubGlobal('document', { addEventListener() {}, removeEventListener() {} })
   const node = (tag = '', text = ''): Node =>
     Object.assign(
@@ -104,7 +104,7 @@ async function mount(request: ReturnType<typeof vi.fn>) {
     change = vi.fn(),
     errors: unknown[] = []
   const app = renderer.createApp(Picker, {
-    desktop: createDesktop(),
+    desktop,
     service: { request, upload: vi.fn(), commons: async () => ({ items: [], hasMore: false }) },
     onChange: change,
   })
@@ -163,7 +163,9 @@ it('抖音入口紧随官方壁纸菜单，直接进入且切回官方时恢复�
   await view.click('抖音壁纸')
   await settle()
   expect(request).toHaveBeenCalledTimes(requestCount)
-  expect(view.nodes().find((n) => n.props['data-xtab-wallpaper-sort'] !== undefined && view.text(n) === '最新')?.props.class).toContain('active')
+  expect(view.nodes().find((n) => n.props['data-xtab-wallpaper-sort'] !== undefined && view.text(n) === '最新')?.props.class).toContain(
+    'active',
+  )
   await view.click('官方壁纸')
   await settle()
   expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'official' }))
@@ -225,5 +227,42 @@ it('应用失败保留当前壁纸，成功后保存实际可用候选地址', a
   await settle()
   expect(view.change).toHaveBeenCalledTimes(1)
   expect(view.change.mock.calls[0]![0].baseConfig.wallpaper.src).toBe('https://p9.douyinpic.com/working')
+  expect(view.errors).toEqual([])
+})
+
+it('壁纸参数保留既有轮换配置，修改分类与间隔不覆盖当前壁纸，关闭轮换清空分类', async () => {
+  const desktop = createDesktop()
+  desktop.baseConfig.wallpaper = { src: 'existing.jpg', mask: 0.4, blur: 7, time: 6, autoCategory: ['nature'] }
+  const original = JSON.stringify(desktop)
+  const view = await mount(
+    vi.fn(async () => ({ data: [], count: 0 })),
+    desktop,
+  )
+  await view.click('参数设置')
+  const interval = () => view.nodes().find((n) => n.props.id === 'wallpaper-rotation-time')!
+  expect(interval().props.value).toBe(6)
+  expect(view.nodes().find((n) => n.tag === 'button' && view.text(n) === '自然')?.props['aria-pressed']).toBe(true)
+  await view.click('城市')
+  expect(view.change.mock.lastCall?.[0].baseConfig.wallpaper).toEqual({
+    src: 'existing.jpg',
+    mask: 0.4,
+    blur: 7,
+    time: 6,
+    autoCategory: ['nature', 'city'],
+  })
+  interval().props.onChange({ target: { value: '12' } })
+  await nextTick()
+  expect(view.change.mock.lastCall?.[0].baseConfig.wallpaper.time).toBe(12)
+  expect(view.change.mock.lastCall?.[0].baseConfig.wallpaper.autoCategory).toEqual(['nature', 'city'])
+  interval().props.onChange({ target: { value: '0' } })
+  await nextTick()
+  expect(view.change.mock.lastCall?.[0].baseConfig.wallpaper).toEqual({
+    src: 'existing.jpg',
+    mask: 0.4,
+    blur: 7,
+    time: 0,
+    autoCategory: [],
+  })
+  expect(JSON.stringify(desktop)).toBe(original)
   expect(view.errors).toEqual([])
 })

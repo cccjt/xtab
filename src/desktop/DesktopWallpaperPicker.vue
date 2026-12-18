@@ -72,6 +72,16 @@ const deleteMessage = computed(() => {
     : '删除后无法恢复。'
 })
 const wall = computed(() => (local.value.baseConfig.wallpaper || {}) as Record<string, Json>)
+const rotationCategories = [
+  { id: '', name: '精选' },
+  { id: 'bing', name: '必应' },
+  { id: 'nature', name: '自然' },
+  { id: 'city', name: '城市' },
+  { id: 'space', name: '太空' },
+  { id: 'animal', name: '动物' },
+  { id: 'minimal', name: '极简' },
+]
+const rotationSelected = computed(() => (Array.isArray(wall.value.autoCategory) ? wall.value.autoCategory.filter(Boolean) : []))
 const colorGroups = ['', ...new Set(wallpaperGradients.flatMap((item) => item.group))]
 const colors = [
   '#ffffff',
@@ -483,6 +493,25 @@ function changeParameter(name: 'mask' | 'blur', value: number) {
   const snapshot = JSON.parse(JSON.stringify(local.value)) as Desktop
   snapshot.baseConfig.wallpaper = { ...wall.value, [name]: name === 'mask' ? value / 100 : value }
   commit(snapshot)
+}
+/** 轮换沿用原配置字段；通过快照保存，保留当前壁纸及其他参数。 */
+function changeRotation(time: number, categories: Json[] = rotationSelected.value) {
+  const snapshot = JSON.parse(JSON.stringify(local.value)) as Desktop
+  snapshot.baseConfig.wallpaper = { ...wall.value, time, autoCategory: categories }
+  commit(snapshot)
+}
+/** 关闭时保留原有清空分类的联动规则，精选表示不限制分类。 */
+function changeRotationTime(event: Event) {
+  const time = Number((event.target as HTMLSelectElement).value)
+  changeRotation(time, time ? rotationSelected.value : [])
+}
+function toggleRotationCategory(id: string) {
+  const categories = !id
+    ? []
+    : rotationSelected.value.includes(id)
+      ? rotationSelected.value.filter((value) => value !== id)
+      : [...rotationSelected.value, id]
+  changeRotation(Number(wall.value.time || 0), categories)
 }
 /** 全屏预览支持原版左右键；Esc 按预览、参数面板、图库顺序关闭。 */
 function movePreview(delta: number) {
@@ -1001,7 +1030,7 @@ onBeforeUnmount(() => {
   </div>
   <!-- 原版参数抽屉隐藏图库，露出真实桌面即时预览。 -->
   <div v-if="setting" class="own-wallpaper-picker el-overlay is-drawer paper-setting-modal el-modal-drawer wallpaper-setting-overlay"
-    ><div class="el-drawer btt open" role="dialog" aria-label="壁纸参数" style="height: 220px; --el-drawer-bg-color: none"
+    ><div class="el-drawer btt open" role="dialog" aria-label="壁纸参数" style="--el-drawer-bg-color: none"
       ><div class="el-drawer__body">
         <div class="paper-setting-wrap" data-xtab-wallpaper-detail
           ><h1 class="b d-flex-between" data-xtab-wallpaper-detail
@@ -1029,9 +1058,34 @@ onBeforeUnmount(() => {
               unit="%"
               :value="Number(wall.blur || 0) * 2.5"
               :model-value="Number(wall.blur || 0)"
-              @update:model-value="changeParameter('blur', $event)" /></div
-        ></div>
-      </div> </div></div
+              @update:model-value="changeParameter('blur', $event)"
+          /></div>
+          <!-- 自动轮换与遮罩、模糊统一在壁纸参数中配置。 -->
+          <section class="wallpaper-rotation" aria-label="自动轮换">
+            <h2>自动轮换</h2>
+            <div class="wallpaper-rotation-time">
+              <label for="wallpaper-rotation-time">自动壁纸</label>
+              <select id="wallpaper-rotation-time" :value="Number(wall.time || 0)" @change="changeRotationTime">
+                <option v-for="time in [0, 1, 2, 6, 12, 24]" :key="time" :value="time">{{
+                  time ? `间隔${time}小时更换` : '不自动切换'
+                }}</option>
+              </select>
+            </div>
+            <p>随机壁纸类型</p>
+            <div class="wallpaper-rotation-categories" role="group" aria-label="随机壁纸类型">
+              <button
+                v-for="item in rotationCategories"
+                :key="item.id"
+                type="button"
+                :aria-pressed="item.id ? rotationSelected.includes(item.id) : !rotationSelected.length"
+                @click="toggleRotationCategory(item.id)"
+                >{{ item.name }}</button
+              >
+            </div>
+          </section>
+        </div>
+      </div>
+    </div></div
   ><!-- 全屏预览与桌面效果切换，仍然只在确认选图时更新快照。 -->
   <div
     v-if="currentPreview"

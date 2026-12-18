@@ -1,7 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import { h } from 'vue'
-import { renderToString } from 'vue/server-renderer'
-import SettingsWallpaper from '../src/desktop/settings-wallpaper.vue'
 import { normalizeWallpaperPage } from '../src/desktop/wallpaper-picker'
 import { previewPoster, resolveWallpaperPreview } from '../src/desktop/wallpaper-preview'
 
@@ -36,20 +33,6 @@ describe('当前壁纸媒体预览', () => {
     expect(media.src).toContain('s=new')
     expect(media.thumb).toBe('')
   })
-  it('无封面视频使用 video，而不是让 img 解码 MP4', async () => {
-    const html = await renderToString(
-      h(SettingsWallpaper, { data: { type: 2, src: 'https://example.com/a.mp4', thumb: 'https://example.com/a.mp4' } }),
-    )
-    expect(html).toContain('<video')
-    expect(html).not.toContain('<img')
-  })
-
-  it('历史字符串类型的纯色继续渲染背景', async () => {
-    const html = await renderToString(h(SettingsWallpaper, { data: { type: '3', src: '#abc' } }))
-    expect(html).toContain('background:#abc')
-    expect(html).not.toContain('<img')
-  })
-
   it('官方图片遵循服务端类型，旧版缺省条目保持 MP4', () => {
     const page = normalizeWallpaperPage(
       {

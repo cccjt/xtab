@@ -2323,7 +2323,6 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
     @close="settingsOpen = false"
     @account-mount="emit('accountMount', $event)"
     @backup="emit('backup')"
-    @wallpaper="wallpaperOpen = true"
   />
   <DesktopWallpaperPicker
     v-if="wallpaperOpen"
