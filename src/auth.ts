@@ -154,14 +154,14 @@ export function validateLogin(mode: 'password' | 'sms', account: string, secret:
 export async function sendSms(account: string): Promise<void> {
   await api('/app/auth/sms/send', undefined, await encryptFields({ phone: validatePhone(account) }))
 }
-/** 短信首次登录由服务端自动注册；密码登录走 xTab 专用入口。 */
+/** 短信首次登录由服务端自动注册；密码与短信登录都走 xTab 专用入口，响应中的用户标识为 UUID。 */
 export async function login(mode: 'password' | 'sms', account: string, secret: string): Promise<Session> {
   validateLogin(mode, account, secret)
   const name = validateAccount(mode, account),
     fields: Record<string, string> = mode === 'password' ? { username: name, password: secret } : { phone: name, smsCode: secret.trim() }
   const payload = await encryptFields(fields)
   const raw = await api<Profile & { token: string }>(
-    mode === 'password' ? '/xtab/auth/password-login' : '/app/auth/sms/login',
+    mode === 'password' ? '/xtab/auth/password-login' : '/xtab/auth/sms/login',
     undefined,
     payload,
   )

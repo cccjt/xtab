@@ -110,7 +110,8 @@ it('短信注册登录与发码均通过自有后端且不发送明文凭据', a
     const session = await login('sms', '13800000000', '123456')
     expect(session.profile.userId).toBe('42')
     expect(bodies['/app/auth/sms/send'].phone).not.toContain('13800000000')
-    const fields = bodies['/app/auth/sms/login']
+    expect(bodies['/xtab/auth/sms/login']).toBeTruthy()
+    const fields = bodies['/xtab/auth/sms/login']
     expect(
       new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'RSA-OAEP' }, pair.privateKey, Buffer.from(fields.smsCode, 'base64'))),
     ).toBe('123456')
