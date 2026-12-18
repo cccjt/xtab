@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onBeforeUnmount, watch } from 'vue'
-import { Cloud as CloudCheck, RefreshCw, LogOut, ArrowRight, Download, HardDrive, Camera } from 'lucide-vue-next'
+import { Cloud as CloudCheck, RefreshCw, LogOut, ArrowRight, HardDrive, Camera } from 'lucide-vue-next'
 import { request } from '../bridge'
 import { validateLogin, validatePhone } from '../auth'
 import { avatarPresets, findPreset } from '../avatar-presets'
@@ -10,7 +10,6 @@ const props = defineProps<{ state: ViewState; prepare?: () => Promise<void> }>()
 const emit = defineEmits<{
   busy: [value: boolean]
   state: [state: ViewState]
-  export: []
   error: [message: string]
 }>()
 const mode = ref<'password' | 'sms'>('password')
@@ -158,10 +157,6 @@ function sendSms() {
   } catch (e) {
     emit('error', (e as Error).message)
   }
-}
-/** 冲突处理前显式保留用户选中的一端。 */
-function resolve(choice: 'local' | 'cloud') {
-  void run({ type: 'resolve', key: props.state.key, choice })
 }
 </script>
 <template>
@@ -323,16 +318,7 @@ function resolve(choice: 'local' | 'cloud') {
           >
         </div>
       </div>
-      <!-- 冲突处理沿用独立区块，替换前自动保留本地恢复副本。 -->
-      <div v-if="!needsLogin && state.document.conflict" class="conflict-box">
-        <h3>两端都有更新</h3>
-        <p>选择保留哪一份桌面。替换前自动保留一份本地恢复副本，也可以先导出备份。</p>
-        <div class="button-row"
-          ><button :disabled="busy" @click="resolve('local')">使用本机</button
-          ><button :disabled="busy || !state.document.conflict.snapshot" @click="resolve('cloud')">使用云端</button></div
-        >
-        <button class="text-button" @click="emit('export')"><Download :size="14" />先导出本机备份</button>
-      </div>
+      <!-- 冲突统一由宿主的阻塞弹窗处理，设置页只保留同步状态说明。 -->
       <p v-if="needsLogin" class="group-note">{{
         state.document.authExpired ? '重新登录后可继续同步账号桌面。' : '未登录时配置只保存在本机，登录后与云端同步。'
       }}</p>

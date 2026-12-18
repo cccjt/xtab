@@ -319,6 +319,96 @@
 .init-alert {
   bottom: 56px;
 }
+/* 冲突弹窗必须由用户选择保留哪一端；没有关闭按钮，未选择前阻断桌面与设置操作。 */
+.sync-conflict-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 21000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  box-sizing: border-box;
+  background: #0007;
+  backdrop-filter: blur(3px);
+}
+.sync-conflict-dialog {
+  display: flex;
+  flex-direction: column;
+  width: 460px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 24px;
+  border-radius: 14px;
+  background: #fff;
+  color: #2d3748;
+  box-shadow: 0 24px 80px #0004;
+}
+.sync-conflict-dialog h2 {
+  margin: 0 0 10px;
+  font-size: 18px;
+  font-weight: 600;
+  color: #1f2937;
+}
+.sync-conflict-dialog p {
+  margin: 0 0 16px;
+  color: #556070;
+  font-size: 13px;
+  line-height: 1.75;
+}
+.sync-conflict-actions {
+  display: flex;
+  gap: 12px;
+}
+.sync-conflict-actions button {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 40px;
+  padding: 9px 12px;
+  border: 1px solid #8882;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.sync-conflict-actions button:hover:not(:disabled),
+.sync-conflict-export:hover:not(:disabled) {
+  border-color: #1890ff;
+  color: #1890ff;
+}
+.sync-conflict-actions button:disabled,
+.sync-conflict-export:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.sync-conflict-export {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  margin-top: 14px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #1890ff;
+  font-size: 12px;
+  cursor: pointer;
+}
+.sync-conflict-dialog .sync-conflict-status {
+  margin: 12px 0 0;
+  color: #8a94a6;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.sync-conflict-dialog .sync-conflict-error {
+  margin: 12px 0 0;
+  color: #c0392b;
+  font-size: 12px;
+  line-height: 1.6;
+}
 .backup-overlay,
 .native-host .drawer-backdrop {
   position: fixed;
