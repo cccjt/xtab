@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from 'vue'
 import type { Desktop, Json } from '../native-model'
 import { requestDesktopReset } from './settings-reset'
 import { version } from '../../package.json'
@@ -46,7 +46,6 @@ watch(
     active.value = resolveTab(tab)
   },
 )
-const current = computed(() => tabs.find((tab) => tab.id === active.value)!)
 const draft = shallowRef<Desktop>(reactive(clone(props.desktop) as object) as Desktop)
 const dialog = ref<HTMLElement>()
 const content = ref<HTMLElement>()
@@ -171,8 +170,7 @@ onBeforeUnmount(() => {
           ><div data-xtab-settings class="xtab-settings-heading"
             ><!-- 顶部固定展示产品名与版本，分区标题由左侧标签高亮承担。 -->
             <h3 data-xtab-settings class="d-main"
-              >xTab 新标签页 <span data-xtab-settings class="xtab-settings-version">v{{ version }}</span></h3
-            ><p v-if="current.p" data-xtab-settings class="text-xs d-sub mt-1">{{ current.p }}</p></div
+              >xTab 新标签页 <span data-xtab-settings class="xtab-settings-version">v{{ version }}</span></h3></div
           ><SettingsLogo
         /></header>
         <div id="own-settings-content" class="el-dialog__body">
