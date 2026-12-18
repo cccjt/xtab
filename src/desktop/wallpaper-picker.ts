@@ -17,6 +17,8 @@ export interface WallpaperItem {
   urls?: string[]
   author?: string
   sourceUrl?: string
+  /** 由「我的收藏」合并进来的本人上传壁纸，没有独立收藏记录。 */
+  mine?: boolean
 }
 export interface OfficialWallpaperOptions {
   source: 'xtab' | 'douyin'
@@ -155,6 +157,26 @@ export function normalizeWallpaperPage(result: unknown, source: string, page: nu
         }
       : {}),
   }
+}
+
+/** 上传壁纸列表归一化为卡片；结构异常时返回空数组，不阻断收藏记录展示。 */
+export function normalizeUploadedWallpapers(result: unknown): WallpaperItem[] {
+  try {
+    return normalizeWallpaperPage(result, 'custom', 1, 24).items
+  } catch {
+    return []
+  }
+}
+/** 我的收藏合并本人上传壁纸：地址重复时保留收藏记录，上传项单独标记为 mine。 */
+export function mergeFavoriteWallpapers(favorites: WallpaperItem[], uploads: WallpaperItem[]): WallpaperItem[] {
+  const seen = new Set(favorites.map((item) => item.src))
+  const merged = [...favorites]
+  for (const item of uploads) {
+    if (!item.src || seen.has(item.src)) continue
+    seen.add(item.src)
+    merged.push({ ...item, source: 'custom', mine: true })
+  }
+  return merged
 }
 
 /** 开源图库接口地址与关键词可由后台配置；默认沿用 Wikimedia 公开接口。 */

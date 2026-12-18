@@ -208,7 +208,8 @@
   width: 100%;
   height: 100%;
 }
-.local-upload-cell[data-xtab-local-wallpaper] {
+.local-upload-cell[data-xtab-local-wallpaper],
+.local-upload-cell[data-xtab-favorites] {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -557,20 +558,10 @@
 }
 .paper-tabs[data-xtab-wallpaper] {
   position: relative;
-  --title-height: 40px;
   height: 100%;
-  padding-top: 30px;
+  padding-top: 34px;
   min-width: 166px;
   max-width: 220px;
-}
-.paper-tabs h2[data-xtab-wallpaper] {
-  box-sizing: border-box;
-  text-align: left;
-  line-height: var(--title-height);
-  color: var(--d-main);
-  padding-left: 16px;
-  font-size: 24px;
-  font-weight: 700;
 }
 .paper-tabs .paper-setting[data-xtab-wallpaper] {
   position: absolute;
@@ -1314,9 +1305,6 @@
     padding-left: 6px;
     padding-right: 6px;
   }
-  .paper-tabs h2[data-xtab-wallpaper] {
-    font-size: 20px;
-  }
   .paper-tabs .d-tabs-item[data-xtab-tabs] {
     padding: 8px;
   }
@@ -1448,6 +1436,23 @@
 }
 .own-wallpaper-picker .d-dialog-header {
   height: 30px;
+}
+/* 壁纸库标题移到窗体左上角，与窗口按钮同一行；不拦截头部拖动。 */
+.own-wallpaper-picker .wallpaper-title {
+  position: absolute;
+  left: 16px;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--d-main);
+  pointer-events: none;
+}
+.own-wallpaper-picker .wallpaper-title .d-icon {
+  color: var(--primary-color);
 }
 .own-wallpaper-picker .d-dialog-body {
   height: min(760px, calc(100dvh - 48px));

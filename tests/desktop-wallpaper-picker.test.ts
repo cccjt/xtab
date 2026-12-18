@@ -6,9 +6,12 @@ import {
   favoriteWallpaperLibrary,
   loadWallpaperLibraries,
   loadWallpaperPage,
+  mergeFavoriteWallpapers,
+  normalizeUploadedWallpapers,
   normalizeWallpaperLibraries,
   normalizeWallpaperPage,
   switchDesktopWallpaper,
+  type WallpaperItem,
   type WallpaperLibrary,
   type WallpaperPickerService,
 } from '../src/desktop/wallpaper-picker'
@@ -150,5 +153,29 @@ describe('自有桌面壁纸库', () => {
     expect(defaultWallpaperLibraries).toHaveLength(7)
     expect(defaultWallpaperLibraries.some((item) => item.category === 'userCollect')).toBe(false)
     expect(favoriteWallpaperLibrary).toMatchObject({ name: '我的收藏', category: 'userCollect' })
+  })
+
+  it('我的收藏合并上传壁纸，地址重复只保留收藏记录并标记上传项', () => {
+    const favorite: WallpaperItem = {
+      id: 'fav-1',
+      src: 'https://cdn.example/a.jpg',
+      thumb: 'https://cdn.example/a.jpg',
+      name: '已收藏',
+      type: 1,
+      source: 'wallhaven',
+    }
+    const uploads = normalizeUploadedWallpapers({
+      items: [
+        { id: 'u1', url: 'https://cdn.example/a.jpg', thumb: 'https://cdn.example/a.jpg', name: '重复上传', type: 4 },
+        { id: 'u2', url: 'https://cdn.example/b.mp4', thumb: 'https://cdn.example/b.jpg', name: '上传视频', type: 2 },
+      ],
+    })
+    expect(uploads.map((item) => item.id)).toEqual(['u1', 'u2'])
+    const merged = mergeFavoriteWallpapers([favorite], uploads)
+    expect(merged.map((item) => item.id)).toEqual(['fav-1', 'u2'])
+    expect(merged[0]!.mine).toBeUndefined()
+    expect(merged[1]).toMatchObject({ id: 'u2', source: 'custom', mine: true, type: 2 })
+    // 上传列表结构异常时只丢掉上传项，不阻断收藏展示。
+    expect(normalizeUploadedWallpapers({ status: 'unavailable' })).toEqual([])
   })
 })

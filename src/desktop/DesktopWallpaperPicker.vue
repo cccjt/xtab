@@ -17,6 +17,8 @@ import {
   favoriteWallpaperLibrary,
   loadWallpaperLibraries,
   loadWallpaperPage,
+  mergeFavoriteWallpapers,
+  normalizeUploadedWallpapers,
   preloadPickerWallpaper,
   type WallpaperCategory,
   type WallpaperItem,
@@ -26,7 +28,7 @@ import {
 
 const props = defineProps<{ desktop: Desktop; service?: WallpaperPickerService; namespace?: string }>()
 const emit = defineEmits<{ change: [desktop: Desktop]; close: [] }>()
-const category = ref<WallpaperCategory>('picsum')
+const category = ref<WallpaperCategory>('color')
 const dialogElement = ref<HTMLElement>()
 const rows = ref<WallpaperItem[]>([]),
   page = ref(1),
@@ -58,7 +60,8 @@ const officialAdmin = ref(false),
 const officialSource = ref<'xtab' | 'douyin'>('xtab')
 // 壁纸库左侧菜单由后台动态下发；接口不可用时继续使用内置项。
 const libraries = ref<WallpaperLibrary[]>([...defaultWallpaperLibraries])
-const activeLibraryId = ref(defaultWallpaperLibraries.find((item) => item.category === 'picsum')?.id || '')
+/** 打开时默认选中左侧菜单第一项，避免初始停在非首项的分类。 */
+const activeLibraryId = ref(defaultWallpaperLibraries[0]?.id || '')
 /** 实际渲染的左侧菜单：后台菜单 + 固定在最底部的我的收藏。 */
 const wallpaperMenu = computed(() => [...libraries.value, favoriteWallpaperLibrary])
 /** 当前选中的壁纸库；取图参数与数据源配置都从这里读取。 */
@@ -211,6 +214,21 @@ async function load(target = 1, append = false) {
       const cloudItems = cloud.status === 'fulfilled' ? cloud.value.items.filter((item) => !remoteIds.has(item.id)) : []
       if (device.status === 'rejected') throw device.reason
       result = { items: [...localItems, ...cloudItems], hasMore: false }
+    } else if (category.value === 'userCollect') {
+      // 我的收藏 = 收藏记录 + 本人上传壁纸；仅首屏合并上传项，后续分页继续取收藏。
+      const listing = loadWallpaperPage('userCollect', target, service.value, '', false, 'updateTime', undefined, activeLibrary.value)
+      if (target !== 1 || append) result = await listing
+      else {
+        const [favorites, uploads] = await Promise.allSettled([listing, service.value.request({ action: 'mine' })])
+        if (favorites.status === 'rejected') throw favorites.reason
+        result = {
+          ...favorites.value,
+          items: mergeFavoriteWallpapers(
+            favorites.value.items,
+            uploads.status === 'fulfilled' ? normalizeUploadedWallpapers(uploads.value) : [],
+          ),
+        }
+      }
     } else if (category.value === 'bing') {
       const [listing, today] = await Promise.allSettled([
         loadWallpaperPage('bing', target, service.value, '', false, 'updateTime', undefined, activeLibrary.value),
@@ -308,15 +326,13 @@ async function loadLibraries() {
     if (!alive) return
     // 接口成功但为空时只保留固定的我的收藏，不回退内置菜单，尊重后台的隐藏与删除。
     libraries.value = list
-    const current =
-      wallpaperMenu.value.find((item) => item.id === activeLibraryId.value) ||
-      list.find((item) => item.category === category.value && item.officialSource === officialSource.value)
+    // 当前分组仍存在就保留，否则固定回到左侧菜单第一项。
+    const current = wallpaperMenu.value.find((item) => item.id === activeLibraryId.value)
     if (current) {
       chooseLibrary(current)
       return
     }
-    const [first] = list
-    chooseLibrary(first || favoriteWallpaperLibrary)
+    chooseLibrary(list[0] || favoriteWallpaperLibrary)
   } catch {
     /* 菜单接口失败不阻断壁纸加载，继续使用内置菜单。 */
   }
@@ -438,13 +454,15 @@ function chooseUpload(localOnly = false) {
   uploadLocalOnly = localOnly
   fileInput.value?.click()
 }
-/** 未登录或云端失败时回落本机，持久化成功后才切换壁纸。 */
+/** 未登录或云端失败时回落本机；我的收藏上传只入库，不做本机回落也不切换壁纸。 */
 async function upload(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   if (!file || uploadBusy.value) return
   uploadBusy.value = true
   error.value = ''
+  // 收藏页上传必须落到服务器，否则本机文件不会出现在收藏列表。
+  const toFavorites = category.value === 'userCollect'
   try {
     let item: WallpaperItem
     if (uploadLocalOnly) item = await saveLocalWallpaper(namespace.value, file)
@@ -452,11 +470,13 @@ async function upload(event: Event) {
       try {
         const result = await service.value.upload(file)
         item = { id: result.id, src: result.url, thumb: result.thumb, name: result.name, type: result.type, source: 'custom' }
-      } catch {
+      } catch (reason) {
+        if (toFavorites) throw reason
         item = await saveLocalWallpaper(namespace.value, file)
       }
     }
-    await select(item)
+    // 我的收藏上传只加入收藏列表，当前桌面壁纸保持不变。
+    if (!toFavorites) await select(item)
     await load()
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : '上传失败'
@@ -471,9 +491,12 @@ function cardTypeIcon(item: { type?: number }) {
 }
 /** 收藏身份由来源协议确定，官方视频没有收藏接口，不展示无效操作。 */
 function canFavorite(item: WallpaperItem) {
+  // 本人上传的壁纸没有收藏记录，取消收藏会报错，不展示收藏操作。
+  if (item.mine) return false
   return ['custom', 'bing', 'wallhaven', 'picsum', 'commons', 'color'].includes(item.source)
 }
 async function favorite(item: WallpaperItem) {
+  if (item.mine) return
   try {
     await service.value.request(
       category.value === 'userCollect'
@@ -666,7 +689,11 @@ onBeforeUnmount(() => {
                 ><i class="d-icon f14"><WallpaperIcon name="close" :stroke-width="3" /></i
               ></span>
             </div>
-            <div class="d-dialog-title" />
+            <!-- 标题固定在窗体左上角，与右上角窗口按钮同一行；不拦截头部拖动。 -->
+            <div class="d-dialog-title d-flex-y wallpaper-title" data-xtab-wallpaper>
+              <i class="d-icon" data-xtab-wallpaper><WallpaperIcon name="image" :size="18" data-xtab-wallpaper /></i>
+              <span data-xtab-wallpaper>壁纸库</span>
+            </div>
           </div>
           <div class="d-dialog-body">
             <div class="d-layout h-full wallpaper-tabs" data-xtab-wallpaper>
@@ -676,8 +703,7 @@ onBeforeUnmount(() => {
                 style="min-width: 160px"
                 data-xtab-wallpaper
               >
-                <h2 data-xtab-wallpaper>壁纸库</h2>
-                <div class="d-auto-y d-scrollbar-hide" style="height: calc(100% - 95px)" data-xtab-wallpaper>
+                <div class="d-auto-y d-scrollbar-hide" style="height: calc(100% - 78px)" data-xtab-wallpaper>
                   <ul
                     ref="tabsElement"
                     class="d-tabs relative"
@@ -778,6 +804,14 @@ onBeforeUnmount(() => {
                   </div>
                 </div>
                 <section v-else :class="galleryMode ? 'picsum-gallery' : 'wallpaper-category'" aria-label="壁纸图库">
+                  <!-- 上传入口由本地壁纸与我的收藏共用，去向由当前分类决定。 -->
+                  <input
+                    ref="fileInput"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/bmp,video/mp4"
+                    hidden
+                    @change="upload"
+                  />
                   <div v-if="error" class="picsum-gallery-error" role="alert"
                     ><span>{{ error }}</span
                     ><button type="button" @click="load()">重试</button></div
@@ -834,14 +868,8 @@ onBeforeUnmount(() => {
                       ><p>上传壁纸</p
                       ><button class="local-img d-flex-center" data-xtab-local-wallpaper :disabled="uploadBusy" @click="chooseUpload()"
                         ><WallpaperIcon name="upload" :size="40" /><span>{{ uploadBusy ? '上传中…' : '选择图片或视频' }}</span></button
-                      ><p class="f12 d-sub">支持 jpg/png/bmp/gif/webp 图片和 MP4 视频；登录后自动同步云端，未登录仅保存在本机</p
-                      ><input
-                        ref="fileInput"
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/bmp,video/mp4"
-                        hidden
-                        @change="upload"
-                    /></div>
+                      ><p class="f12 d-sub">支持 jpg/png/bmp/gif/webp 图片和 MP4 视频；登录后自动同步云端，未登录仅保存在本机</p></div
+                    >
                   </div>
                   <div v-if="category === 'local'" class="local-media-hint f12" data-xtab-local-wallpaper
                     ><p>本地壁纸</p
@@ -924,7 +952,15 @@ onBeforeUnmount(() => {
                           ></div
                         >
                       </div>
+                      <!-- 我的收藏首个虚线卡片直接上传壁纸，上传成功即属于收藏且不切换当前壁纸。 -->
                       <button
+                        v-if="category === 'userCollect'"
+                        class="local-upload-cell"
+                        data-xtab-favorites
+                        :disabled="uploadBusy"
+                        @click="chooseUpload()"
+                        ><WallpaperIcon name="upload" :size="28" data-xtab-favorites />{{ uploadBusy ? '上传中…' : '上传壁纸' }}</button
+                      ><button
                         v-if="category === 'local'"
                         class="local-upload-cell"
                         data-xtab-local-wallpaper
@@ -1008,7 +1044,7 @@ onBeforeUnmount(() => {
                           ><WallpaperIcon name="close" :size="16"
                         /></button>
                         <i
-                          v-if="category === 'userCollect'"
+                          v-if="category === 'userCollect' && !item.mine"
                           class="d-icon collect-btn"
                           data-xtab-favorites
                           title="取消收藏"
@@ -1120,7 +1156,7 @@ onBeforeUnmount(() => {
           ><i title="下一张" @click="movePreview(1)"><WallpaperIcon name="right" :size="22" /></i
           ><i title="设为壁纸" @click="select(currentPreview)"><WallpaperIcon name="photo" :size="20" /></i
           ><i
-            v-if="canFavorite(currentPreview) || category === 'userCollect'"
+            v-if="category === 'userCollect' ? !currentPreview.mine : canFavorite(currentPreview)"
             :title="category === 'userCollect' ? '取消收藏' : '收藏壁纸'"
             @click="favorite(currentPreview)"
             ><WallpaperIcon name="heart" :size="20" /></i
