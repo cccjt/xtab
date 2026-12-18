@@ -4026,25 +4026,6 @@
 .own-desktop .xtab-settings-modal .xtab-settings-link {
   color: var(--primary-color, #1890ff);
 }
-.own-desktop .xtab-settings-modal .xtab-ai-browsers .xtab-ai-block-text {
-  display: flex;
-  flex-direction: column;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-browser-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 6px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--d-sub);
-}
-.own-desktop .xtab-settings-modal .xtab-ai-browser-item em {
-  margin-left: auto;
-  color: var(--d-sub);
-  font-style: normal;
-  opacity: 0.8;
-}
 .own-desktop .xtab-settings-modal .xtab-ai-error {
   margin: 10px 0 12px;
   color: #d14d4d;

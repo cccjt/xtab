@@ -145,6 +145,43 @@ it('本机桥接未启动时按指数退避探测，不再固定每 3 秒请求'
   expect(fetchImpl).toHaveBeenCalledTimes(3)
 })
 
+it('拒绝连接申请后同一申请不重复弹窗，AI 重新申请或重新开启开关后再次确认', async () => {
+  vi.useFakeTimers()
+  store.set('aiBridge', { ...defaultAiBridgeSettings('browser'), enabled: true })
+  let request: any = { requestId: 'request-a', client: { id: 'chat', name: 'Codex', model: 'model-a' } }
+  const fetchImpl: any = vi.fn(async (url: string) => {
+    if (String(url).endsWith('/pairing/reject')) return { ok: true, json: async () => ({ rejected: true }) }
+    return {
+      ok: true,
+      json: async () => ({ protocol: 'xtab-ai/1', bridgeId: 'bridge', port: 17333, pairId: 'pair-a', pairingRequest: request }),
+    }
+  })
+  const client = createAiBridgeClient({ mode: 'extension', onState() {}, fetchImpl, WebSocketImpl: Socket as any })
+  cleanups.push(() => client.stop())
+  await client.start()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(client.getState().status).toBe('pairing')
+  expect(client.getState().bridge?.pairingRequest?.requestId).toBe('request-a')
+  await client.rejectPairing()
+  // 拒绝时通知桥接，后续轮询仍返回同一申请也不再弹窗。
+  expect(fetchImpl.mock.calls.some(([url]: any[]) => String(url).endsWith('/pairing/reject'))).toBe(true)
+  client.wake()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(client.getState().status).toBe('waiting')
+  // AI 重新申请产生新 ID，自动再次弹出确认。
+  request = { requestId: 'request-b', client: { id: 'chat', name: 'Codex', model: 'model-a' } }
+  client.wake()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(client.getState().status).toBe('pairing')
+  expect(client.getState().bridge?.pairingRequest?.requestId).toBe('request-b')
+  // 重新开启「允许 AI 连接」总开关清除拒绝记录，同一申请可再次弹出确认。
+  await client.rejectPairing()
+  await client.updateSettings({ enabled: false })
+  await client.updateSettings({ enabled: true })
+  await vi.advanceTimersByTimeAsync(10)
+  expect(client.getState().status).toBe('pairing')
+})
+
 it('网页版本机桥接探测走 Worker，未启动桥接时不在主线程发起失败请求', async () => {
   vi.useFakeTimers()
   store.set('aiBridge', { ...defaultAiBridgeSettings('browser'), enabled: true })
@@ -197,8 +234,7 @@ it('网页版 Worker 探测到本机桥接后继续进入配对流程', async ()
               bridgeId: 'bridge',
               port: 17333,
               pairId: 'pair-1234',
-              pairingRevision: 'revision-1',
-              pairingClients: [{ id: 'chat', name: 'Codex', model: 'model-a' }],
+              pairingRequest: { requestId: 'request-1', client: { id: 'chat', name: 'Codex', model: 'model-a' } },
             },
           },
         }),
@@ -214,51 +250,43 @@ it('网页版 Worker 探测到本机桥接后继续进入配对流程', async ()
   expect(client.getState().status).toBe('pairing')
   expect(client.getState().bridge?.pairId).toBe('pair-1234')
   expect(client.getState().bridge).toMatchObject({
-    pairingRevision: 'revision-1',
-    pairingClients: [{ id: 'chat', name: 'Codex', model: 'model-a' }],
+    pairingRequest: { requestId: 'request-1', client: { id: 'chat', name: 'Codex', model: 'model-a' } },
   })
 })
 
-it.each(['extension', 'web'] as const)('%s 配对提交绑定弹窗身份，缺失时阻止请求、变更时刷新并要求重新确认', async (mode) => {
+it.each(['extension', 'web'] as const)('%s 配准确认绑定申请 ID，缺失时阻止请求、变化时要求重新确认', async (mode) => {
   vi.useFakeTimers()
   vi.stubGlobal('navigator', { userAgent: 'Chrome/159', platform: 'Win32' })
   store.set('aiBridge', { ...defaultAiBridgeSettings('browser'), enabled: true })
-  let identity: any = { pairingClients: [], pairingRevision: '' }
+  let request: any = null
   const requests: any[] = []
-  let changed = true
   const fetchImpl: any = vi.fn(async (url: string, options: any) => {
     if (new URL(url).pathname.endsWith('/hello')) {
       expect(new URL(url).searchParams.get('browserId')).toBe('browser')
-      return { ok: true, json: async () => ({ protocol: 'xtab-ai/1', bridgeId: 'bridge', port: 17333, pairId: 'pair', ...identity }) }
+      return { ok: true, json: async () => ({ protocol: 'xtab-ai/1', bridgeId: 'bridge', port: 17333, pairId: 'pair', pairingRequest: request }) }
     }
     requests.push(JSON.parse(options.body))
-    if (changed) {
-      identity = { pairingClients: [{ id: 'chat', name: 'Codex', model: 'model-b' }], pairingRevision: 'revision-b' }
-      return { ok: false, status: 409, json: async () => ({ error: '客户端或模型已变化，请重新确认配对' }) }
-    }
     return { ok: true, json: async () => ({ token: 'test-token', bridgeId: 'bridge' }) }
   })
   const client = createAiBridgeClient({ mode, onState() {}, fetchImpl, WebSocketImpl: Socket as any })
   cleanups.push(() => client.stop())
   await client.start()
   await vi.advanceTimersByTimeAsync(0)
-  await expect(client.pair()).rejects.toThrow('客户端和模型')
+  // 没有申请时不能提交配对。
+  await expect(client.pair()).rejects.toThrow('申请')
   expect(requests).toHaveLength(0)
-  identity = { pairingClients: [{ id: 'chat', name: 'Codex', model: 'model-a' }], pairingRevision: 'revision-a' }
-  const confirmation = { bridgeId: 'bridge', pairId: 'pair', browserId: 'browser', pairingRevision: 'revision-a' }
+  request = { requestId: 'request-a', client: { id: 'chat', name: 'Codex', model: 'model-a' } }
   client.wake()
   await vi.advanceTimersByTimeAsync(0)
-  await expect(client.pair(confirmation)).rejects.toThrow('重新确认配对')
-  expect(requests[0]).toMatchObject({ pairingRevision: 'revision-a', browser: { id: 'browser' } })
+  const confirmation = { bridgeId: 'bridge', pairId: 'pair', browserId: 'browser', requestId: 'request-a' }
+  // 申请变化后，旧页面展示的确认不能覆盖后台的新申请。
+  request = { requestId: 'request-b', client: { id: 'chat', name: 'Codex', model: 'model-b' } }
+  client.wake()
   await vi.advanceTimersByTimeAsync(0)
-  expect(client.getState().bridge?.pairingClients).toMatchObject([{ name: 'Codex', model: 'model-b' }])
-  expect((await client.getSettings()).paired).toBe(false)
-  changed = false
-  // 旧页面仍展示 A，但后台已探测到 B；不能把点击旧身份的确认替换为后台新身份。
-  await expect(client.pair(confirmation)).rejects.toThrow('重新确认配对')
-  expect(requests).toHaveLength(1)
-  await client.pair({ ...confirmation, pairingRevision: 'revision-b' })
-  expect(requests[1].pairingRevision).toBe('revision-b')
+  await expect(client.pair(confirmation)).rejects.toThrow('连接申请已变化')
+  expect(requests).toHaveLength(0)
+  await client.pair({ ...confirmation, requestId: 'request-b' })
+  expect(requests[0]).toMatchObject({ requestId: 'request-b', browser: { id: 'browser' } })
   expect((await client.getSettings()).paired).toBe(true)
 })
 

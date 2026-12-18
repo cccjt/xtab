@@ -26,14 +26,16 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
+const request = { requestId: 'request-1', client: { id: 'chat', name: 'Codex', model: 'model-a' } }
+
 /** 内存渲染真实弹窗，无浏览器配置或配对凭据副作用。 */
-function mount(clients: any[], pairingRevision = 'revision') {
+function mount(pairingRequest: any = request) {
   store.settings.value = { enabled: true, port: 17333 }
   store.state.value = {
     enabled: true,
-    status: 'pairing',
+    status: pairingRequest ? 'pairing' : 'waiting',
     browser: { id: 'browser', label: 'Chrome', version: '159' },
-    bridge: { bridgeId: 'bridge', pairId: 'pair-code', name: 'xTab AI Bridge', pairingClients: clients, pairingRevision },
+    bridge: { bridgeId: 'bridge', pairId: 'pair-code', name: 'xTab AI Bridge', pairingRequest },
   }
   const node = (text = ''): Node => ({ text, props: {}, children: [] })
   const insert = (el: Node, parent: Node, anchor: Node | null = null) => {
@@ -75,34 +77,33 @@ function mount(clients: any[], pairingRevision = 'revision') {
   cleanup = () => app.unmount()
   const nodes = (el: Node = root): Node[] => [el, ...el.children.flatMap((child) => nodes(child))]
   const text = (el: Node = root): string => el.text + el.children.map((child) => text(child)).join('')
-  return { text, allow: () => nodes().find((el) => text(el) === '允许连接' && el.props.onClick)! }
+  return { text, allow: () => nodes().find((el) => text(el) === '允许连接' && el.props.onClick) }
 }
 
-it('配对确认前展示每个请求客户端及模型，完整身份才允许点击', async () => {
-  const view = mount([
-    { id: 'a', name: 'Codex', model: 'model-a' },
-    { id: 'b', name: 'Cursor', model: 'model-b' },
-  ])
+it('展示申请连接的客户端与模型，确认时提交同一份申请快照', async () => {
+  const view = mount()
+  expect(view.text()).toContain('允许 AI 连接 xTab？')
   expect(view.text()).toContain('Codex / model-a')
-  expect(view.text()).toContain('Cursor / model-b')
-  expect(view.allow().props.disabled).toBe(false)
-  await view.allow().props.onClick()
+  // 弹窗只展示配对信息，不再出现已删除的权限说明段落。
+  expect(view.text()).not.toContain('本机 AI 桥接服务请求连接')
+  expect(view.text()).toContain('如果这不是你刚刚启动的 AI 服务，请拒绝。')
+  const allow = view.allow()!
+  expect(allow.props.disabled).toBe(false)
+  await allow.props.onClick()
   expect(store.pair).toHaveBeenCalledOnce()
-  expect(store.pair).toHaveBeenCalledWith({ bridgeId: 'bridge', pairId: 'pair-code', browserId: 'browser', pairingRevision: 'revision' })
+  expect(store.pair).toHaveBeenCalledWith({ bridgeId: 'bridge', pairId: 'pair-code', browserId: 'browser', requestId: 'request-1' })
 })
 
-it('未收到配对身份时显示等待说明并禁止确认，身份到达后自动更新', async () => {
-  const view = mount([], '')
-  expect(view.text()).toContain('等待 AI 上报客户端和模型')
-  expect(view.allow().props.disabled).toBe(true)
-  await view.allow().props.onClick()
-  expect(store.pair).not.toHaveBeenCalled()
-  store.state.value.bridge = {
-    ...store.state.value.bridge,
-    pairingClients: [{ id: 'a', name: 'Codex', model: 'model-a' }],
-    pairingRevision: 'new',
+it('没有 AI 连接申请时不弹窗，申请到达后自动展示并允许确认', async () => {
+  const view = mount(null)
+  expect(view.text()).not.toContain('允许 AI 连接 xTab？')
+  expect(view.allow()).toBeUndefined()
+  store.state.value = {
+    ...store.state.value,
+    status: 'pairing',
+    bridge: { ...store.state.value.bridge, pairingRequest: request },
   }
   await Vue.nextTick()
   expect(view.text()).toContain('Codex / model-a')
-  expect(view.allow().props.disabled).toBe(false)
+  expect(view.allow()?.props.disabled).toBe(false)
 })

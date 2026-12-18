@@ -48,11 +48,11 @@
 </head>
 <body>
   <h1>xTab AI 桥接（安装页）</h1>
-  <p>把本页链接发给 AI 客户端，AI 读完自己启动本机桥接、等待 xTab 配对，然后就能创建/修改组件、调试网页与爬虫脚本、调用浏览器 API、添加到桌面，并在你确认后提交审核。</p>
+  <p>把本页链接发给 AI 客户端，AI 读完自己启动本机桥接、申请连接 xTab，然后就能创建/修改组件、调试网页与爬虫脚本、调用浏览器 API、添加到桌面，并在你确认后提交审核。</p>
 
   <blockquote>
     <p>给 AI 的一句话提示词：</p>
-    <p>请阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.html，按页面说明启动 xTab AI 桥接并接入当前浏览器。创建连接的第一次管理请求就必须携带实际客户端名称和大模型，后续请求也必须携带，结束时注销会话；配对弹窗也会显示这些身份；无需定时保活，无法确认模型时停止接入并说明原因，不得猜测。提交审核、删除组件或从桌面移除前，必须先问我。</p>
+    <p>请阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.html，按页面说明启动 xTab AI 桥接并申请连接当前浏览器。申请连接和后续每个管理请求都必须携带实际客户端名称和大模型，结束时注销会话；同一时间只允许一个 AI 客户端，配对弹窗会显示申请身份，无需定时保活，无法确认模型时停止接入并说明原因，不得猜测。提交审核、删除组件或从桌面移除前，必须先问我。</p>
   </blockquote>
 
   <h2>接入必读</h2>
@@ -60,7 +60,7 @@
     <li>提示词末尾只附带当前 xTab 识别码（browserId），不展开匹配与携带说明；完整约束以本页为准，AI 必须按以下规则使用该识别码。</li>
     <li>接入后先读取 <code>GET /browsers</code>，只连接 <code>id</code> 与提示词中「当前 xTab 识别码（browserId）」完全一致的 xTab；再读取 <code>browser.capabilities</code> 确认当前浏览器可用的命令。</li>
     <li>后续每条 <code>POST /command</code> 都要带上该 <code>browserId</code>，事件查询也按它过滤，即使只有一个浏览器也不能省略；目标未连接时停止并提示用户打开对应 xTab，不得改用其他浏览器。</li>
-    <li>从第一次 <code>GET /browsers</code> 开始，所有管理请求必须携带完整的 <code>X-XTab-Client-Id/Name/Model</code>，自动登记和更新身份，结束时 <code>POST /client/disconnect</code>；无法确认实际模型时停止接入并说明原因，不得留空或猜测。无需独立登记或定时保活，空闲时不必发送请求。</li>
+    <li>调用 <code>POST /pairing/request</code> 申请连接时必须携带完整的 <code>X-XTab-Client-Id/Name/Model</code> 与目标 <code>browserId</code>；后续所有管理请求也要携带身份并在结束时 <code>POST /client/disconnect</code>；无法确认实际模型时停止接入并说明原因，不得留空或猜测。同一时间只允许一个 AI 客户端，空闲时不必发送请求。</li>
     <li>组件详情调试使用 <code>widget.detail.open/update/close</code> 和 <code>widget.runtime.status</code>，扩展中明确指定 <code>tabId</code>、<code>itemId</code>，确认脚本就绪后再截图，并单独验证真实点击入口；日志和网络事件使用 <code>browser.events</code> 读取。</li>
     <li>提交审核、删除组件或从桌面移除前，必须先询问用户并得到明确同意。</li>
   </ul>
@@ -68,7 +68,7 @@
   <h2>1. 准备</h2>
   <ul>
     <li>xTab 新标签页（扩展版或网页版）已更新到支持「AI 连接」的版本。</li>
-    <li>浏览器里打开 xTab 设置 → <strong>AI 连接</strong>，打开「允许 AI 连接」。首次连接会在桌面弹出配对确认。</li>
+    <li>浏览器里打开 xTab 设置 → <strong>AI 连接</strong>，打开「允许 AI 连接」。AI 申请连接后会在桌面弹出确认对话框，允许后建立连接。</li>
     <li>记下设置页显示的<strong>桥接端口</strong>，默认 <code>17333</code>。如果用户改过端口，以设置页为准，后面的命令都换成同一个端口。</li>
     <li>需要 Node.js 22 或更新版本。</li>
   </ul>
@@ -95,46 +95,29 @@ node .\xtab-ai.mjs --port 17333</code></pre>
   </ul>
   <p>AI 需要在自己的终端里保持这个进程运行。结束桥接时按 <code>Ctrl+C</code>。</p>
 
-  <h2>3. 等待浏览器配对</h2>
+  <h2>3. 申请连接与配对</h2>
   <ol>
-    <li>先向 <code>GET /browsers</code> 发送完整的客户端/模型请求头和提示词中的 <code>X-XTab-Browser-Id</code>（见下方示例）。即使目标浏览器尚未连接，桥接也会按该识别码保存待配对身份；不要等用户允许配对后才上报。</li>
-    <li>提醒用户打开 xTab 新标签页。</li>
-    <li>桌面会弹出「允许 AI 连接 xTab？」。弹窗会列出请求连接的「客户端 / 模型」。让用户核对名称、模型和配对码前 8 位，再点「允许连接」。未上报身份时按钮不可用；确认前身份发生变化时需查看更新后的信息并重新确认。</li>
-    <li>AI 轮询 <code>GET /browsers</code>，直到列表里出现与提示词中「当前 xTab 识别码（browserId）」完全匹配的 <code>id</code>。未匹配时停止操作并提示用户打开对应 xTab，不得改用其他浏览器。</li>
+    <li>提醒用户打开 xTab 新标签页，并确认设置里的「允许 AI 连接」已开启。</li>
+    <li>调用 <code>POST /pairing/request</code> 申请连接，携带管理令牌、完整的客户端身份头和提示词中的 <code>X-XTab-Browser-Id</code>。桌面会弹出确认对话框，不需要预先登记身份。</li>
+    <li>桌面会弹出「允许 AI 连接 xTab？」。弹窗会列出申请连接的「客户端 / 模型」。让用户核对名称、模型和配对码前 8 位，再点「允许连接」。用户拒绝时桥接会推送 <code>pairing</code> 事件（<code>action:"rejected"</code>），不要自动循环申请，等用户明确要求后再申请。</li>
+    <li>用户允许后连接立即建立。轮询 <code>GET /browsers</code>，直到列表里出现与提示词中「当前 xTab 识别码（browserId）」完全匹配的 <code>id</code>。未匹配时停止操作并提示用户打开对应 xTab，不得改用其他浏览器。</li>
   </ol>
-  <pre><code>curl -H "Authorization: Bearer ADMIN_TOKEN" -H "X-XTab-Client-Id: CHAT_UUID" -H "X-XTab-Client-Name: ACTUAL_CLIENT" -H "X-XTab-Client-Model: ACTUAL_MODEL" -H "X-XTab-Browser-Id: TARGET_BROWSER_ID" http://127.0.0.1:17333/xtab-ai/browsers</code></pre>
-  <p>返回示例：</p>
-  <pre><code>{
-  "browsers": [
-    {
-      "id": "b7c5...",
-      "label": "Chrome",
-      "browser": "chrome",
-      "version": "131",
-      "platform": "Windows",
-      "kind": "extension",
-      "extensionVersion": "1.1.26",
-      "transport": "websocket",
-      "connectedAt": 1765500000000,
-      "lastSeen": 1765500005000,
-      "activeAt": 0
-    }
-  ]
-}</code></pre>
+  <pre><code>curl -X POST -H "Authorization: Bearer ADMIN_TOKEN" -H "Content-Type: application/json" -H "X-XTab-Client-Id: CHAT_UUID" -H "X-XTab-Client-Name: ACTUAL_CLIENT" -H "X-XTab-Client-Model: ACTUAL_MODEL" -H "X-XTab-Browser-Id: TARGET_BROWSER_ID" -d "{\"browserId\":\"TARGET_BROWSER_ID\"}" http://127.0.0.1:17333/xtab-ai/pairing/request</code></pre>
+  <p>返回 <code>{ "requestId": "...", "browserId": "...", "expiresAt": 1765500600000 }</code>。申请 10 分钟内有效；用户拒绝、超时或重新申请后旧申请失效。</p>
   <p>xTab 中每次复制的提示词都会携带当前插件的稳定识别码，即 <code>browserId</code>。它用于区分浏览器和配置文件，不是配对令牌。收到识别码后，所有命令都必须显式带上该 <code>browserId</code>，事件查询也按它过滤；即使只有一个已连接浏览器也不能省略。不得根据浏览器名称、列表顺序或最近活动猜测目标。目标未连接时不得回退到其他浏览器。未提供识别码的旧客户端仍兼容单浏览器省略参数；多个浏览器时始终必填。</p>
 
-  <h3>创建连接时必须上报客户端与大模型</h3>
-  <p><strong>创建连接的第一次管理请求就必须上报会话 ID、实际客户端名称和大模型</strong>，包括等待配对时的 <code>GET /browsers</code>。配对前必须通过请求头或 query 明确指定目标 browserId。示例中的 CHAT_UUID、ACTUAL_CLIENT、ACTUAL_MODEL、TARGET_BROWSER_ID 必须替换为当前对话的真实信息。浏览器通道就绪但未登记完整身份时，界面显示等待 AI 上报，不能算作 AI 已连接。xTab 的连接指示器和 AI 设置页会显示「客户端 / 模型」，例如「Codex / 实际模型名称」。多个客户端同时连接时分别展示，不能只上报桥接进程名称。</p>
-  <p>使用本页配套的 <code>xtab-ai.mjs</code> <strong>1.2.4</strong> 与当前 xTab 宿主，通过 <code>GET /hello</code> 的 <code>version</code> 核对。服务未更新时应先更新；不要结束其他任务使用的进程。缺少或非法的身份字段返回 HTTP 400，拒绝登记和命令执行。配对前的身份按目标浏览器隔离，仅在内存保留 10 分钟；过期或任务取消后不可继续确认，无需定时保活。浏览器通过带自身 browserId 的 hello 读取身份，确认时提交身份版本；未上报、已过期或版本变化返回 HTTP 409。</p>
+  <h3>申请连接与每次管理请求都必须上报客户端与大模型</h3>
+  <p><strong>申请连接的请求就必须上报会话 ID、实际客户端名称和大模型</strong>，并通过 <code>X-XTab-Browser-Id</code> 或请求体明确指定目标 <code>browserId</code>；桌面弹窗展示的是这份申请身份。示例中的 CHAT_UUID、ACTUAL_CLIENT、ACTUAL_MODEL、TARGET_BROWSER_ID 必须替换为当前对话的真实信息。浏览器通道就绪但未登记完整身份时，界面显示等待 AI 上报，不能算作 AI 已连接。xTab 的连接指示器和 AI 设置页会显示「客户端 / 模型」，例如「Codex / 实际模型名称」。<strong>同一时间只允许一个 AI 客户端连接</strong>，不能只上报桥接进程名称。</p>
+  <p>使用本页配套的 <code>xtab-ai.mjs</code> <strong>1.3.0</strong> 与当前 xTab 宿主，通过 <code>GET /hello</code> 的 <code>version</code> 核对。服务未更新时应先更新；不要结束其他任务使用的进程。缺少或非法的身份字段返回 HTTP 400，拒绝登记和命令执行。连接申请仅在内存保留 10 分钟；用户拒绝、超时或重新申请后旧申请失效，确认时提交申请 ID。</p>
 
   <h2>4. AI 管理接口</h2>
   <p>基础地址：<code>http://127.0.0.1:PORT/xtab-ai</code></p>
-  <p>除 <code>/hello</code> 和 <code>/pair</code> 外，管理接口都带：</p>
+  <p>除 <code>/hello</code>、<code>/pair</code> 和 <code>/pairing/reject</code> 外，管理接口都带：</p>
   <pre><code>Authorization: Bearer ADMIN_TOKEN
 Content-Type: application/json</code></pre>
 
-  <h3>随每次管理请求完整上报身份（桥接 1.2.4）</h3>
-  <p>在正常管理请求（<code>GET /status</code>、<code>GET /browsers</code>、<code>GET /events</code>、<code>POST /command</code>）中必须携带完整客户端身份，包括首次发现浏览器的请求；桥接校验通过后自动登记并更新最近活动时间。不提供独立登记与心跳接口。<strong>不要创建后台定时任务或为了维持在线显示而轮询。</strong></p>
+  <h3>随每次管理请求完整上报身份（桥接 1.3.0）</h3>
+  <p>在正常管理请求（<code>GET /status</code>、<code>GET /browsers</code>、<code>GET /events</code>、<code>POST /command</code>）中必须携带完整客户端身份；桥接校验通过后自动登记并更新最近活动时间。不提供独立登记与心跳接口。<strong>不要创建后台定时任务或为了维持在线显示而轮询。</strong></p>
   <pre><code>Authorization: Bearer ADMIN_TOKEN
 X-XTab-Client-Id: 本次 AI 对话的 UUID
 X-XTab-Client-Name: Codex
@@ -147,7 +130,7 @@ X-XTab-Browser-Id: 提示词中的当前 xTab 识别码</code></pre>
     <li>身份字段均为普通字符串，不得包含控制字符。名称和模型仅用于显示，不代替管理令牌或用户配对。</li>
     <li>名称与模型可以包含非 ASCII 字符，发送前用 <code>encodeURIComponent</code> 编码，桥接会自动解码；标识与浏览器识别码不要编码。</li>
     <li>目标浏览器可以来自 <code>X-XTab-Browser-Id</code>，也可以来自管理请求 query 或命令体中的 <code>browserId</code>；必须精确使用提示词识别码，不得改选其他浏览器。目标离线时等待同一目标恢复。</li>
-    <li>缺失、空白、超长或含控制字符的身份字段返回 HTTP 400，不会登记身份或下发命令；每个浏览器最多 16 个会话，已满时拒绝新会话，已有会话仍可更新。</li>
+    <li>缺失、空白、超长或含控制字符的身份字段返回 HTTP 400，不会登记身份或下发命令；<strong>同一时间只允许一个 AI 客户端会话</strong>，第二个客户端的任何管理请求返回 HTTP 409 并提示当前客户端名称，已有客户端注销或连续 90 秒没有带身份头的管理请求后自动释放。</li>
     <li>连续 90 秒没有带身份头的管理请求，身份显示会过期，桌面最迟在下一次 15 秒清理周期移除；浏览器通道保持就绪，无剩余会话时显示等待 AI 上报。下次正常请求携带完整身份头时自动恢复显示，无需空闲保活。身份仅保存在桥接内存中，不写入配对文件。</li>
   </ul>
 
@@ -157,7 +140,7 @@ X-XTab-Browser-Id: 提示词中的当前 xTab 识别码</code></pre>
   "browserId": "提示词中的当前 xTab 识别码",
   "clientId": "登记时使用的同一 UUID"
 }</code></pre>
-  <p>返回 <code>200 {disconnected:true}</code>，重复注销也成功；只移除该浏览器中的这一会话（包括尚未确认的待配对身份），不断开其他客户端。异常退出无法注销时由空闲超时清理。<code>GET /browsers</code> 返回的每个浏览器包含 <code>clients</code> 数组，列出近期活动的上报身份；WebSocket 和 HTTP 连接均会把更新同步到 xTab。</p>
+  <p>返回 <code>200 {disconnected:true}</code>，重复注销也成功；移除该浏览器中的当前会话（含匹配的连接申请），释放单客户端名额。用户点击「断开并撤销配对」时由 xTab 调用 <code>/unpair</code>，桥接会推送 <code>pairing</code>（<code>action:"unpaired"</code>）事件并取消排队命令；收到后必须立即停止操作，如需继续必须重新调用 <code>/pairing/request</code>。异常退出无法注销时由空闲超时清理。<code>GET /browsers</code> 返回的每个浏览器包含 <code>clients</code> 数组，列出近期活动的上报身份；WebSocket 和 HTTP 连接均会把更新同步到 xTab。</p>
 
   <h3><code>POST /command</code></h3>
   <p>提交一条命令：</p>
@@ -177,11 +160,29 @@ X-XTab-Browser-Id: 提示词中的当前 xTab 识别码</code></pre>
     <li>没有事件时最多等待 750ms。</li>
     <li><code>result</code> 事件带 <code>id</code>、<code>commandSeq</code>、<code>method</code>、<code>ok</code>、<code>value</code> 或 <code>error</code>。</li>
     <li><code>browser</code> 事件表示浏览器连接、断开或配对。</li>
+    <li><code>pairing</code> 事件表示连接申请变化，<code>action</code> 为 <code>requested</code>、<code>paired</code>、<code>rejected</code> 或 <code>unpaired</code>。收到 <code>rejected</code> 时不要自动重复申请；收到 <code>unpaired</code> 时立即停止操作，只有用户明确要求后才能重新申请连接。</li>
     <li>建议每 0.5–1 秒读取一次。</li>
   </ul>
 
   <h3><code>GET /browsers</code></h3>
-  <p>列出当前已连接浏览器，附带 <code>bridge</code> 信息。</p>
+  <p>列出当前已连接浏览器，附带 <code>bridge</code> 信息。返回示例：</p>
+  <pre><code>{
+  "browsers": [
+    {
+      "id": "b7c5...",
+      "label": "Chrome",
+      "browser": "chrome",
+      "version": "131",
+      "platform": "Windows",
+      "kind": "extension",
+      "extensionVersion": "1.1.26",
+      "transport": "websocket",
+      "connectedAt": 1765500000000,
+      "lastSeen": 1765500005000,
+      "activeAt": 0
+    }
+  ]
+}</code></pre>
 
   <h3><code>GET /status</code></h3>
   <p>返回桥接版本、端口、待执行命令数和事件游标。</p>
@@ -319,7 +320,7 @@ X-XTab-Browser-Id: 提示词中的当前 xTab 识别码</code></pre>
   </ul>
 
   <h2>6. 浏览器 API、网页与爬虫调试</h2>
-  <p>扩展版配对后可使用下列工具，不需要逐条操作再次配对。先调用 <code>browser.capabilities</code> 获取当前浏览器实际提供的方法、事件、权限和调试目标；不可用的 API 会返回明确错误。更新扩展后也要更新本文件旁的 <code>xtab-ai.mjs</code>（桥接版本 1.1.0 或更新），旧服务会拒绝新命令。</p>
+  <p>扩展版配对后可使用下列工具，不需要逐条操作再次配对。先调用 <code>browser.capabilities</code> 获取当前浏览器实际提供的方法、事件、权限和调试目标；不可用的 API 会返回明确错误。更新扩展后也要更新本文件旁的 <code>xtab-ai.mjs</code>（桥接版本 1.3.0 或更新），旧服务会拒绝新命令。</p>
   <pre><code>{ "method": "browser.capabilities" }
 { "method": "browser.call", "params": { "api": "tabs.query", "args": [{}] } }</code></pre>
   <p>后续命令的 <code>tabId</code> 使用上一步返回的目标标签页 ID；存在多个已连接浏览器时仍须传外层 <code>browserId</code>。<code>browser.call</code> 使用相对 <code>chrome</code> 的方法路径，支持同步和 Promise API。仅支持回调的 API 加 <code>callback:true</code>，错误会读取 <code>runtime.lastError</code>；不会自动重试，以免重复写入。</p>
@@ -375,8 +376,8 @@ X-XTab-Browser-Id: 提示词中的当前 xTab 识别码</code></pre>
   <ul>
     <li>桥接只监听 <code>127.0.0.1</code>，不会上传桌面、源码或截图到云端；所有数据在本机流转。</li>
     <li>管理令牌只用于本机管理接口，不要写入公开文件或提交到代码仓库。</li>
-    <li>浏览器连接必须经过用户在桌面弹窗中的配对确认；拒绝后不会自动重试，除非用户在设置里重新配对。</li>
-    <li>脚本组件最小 1×1，宽高可独立设置；单个源码不超过 200 KB；本机草稿最多 24 个。</li>
+    <li>浏览器连接必须经过用户在桌面弹窗中的配对确认；同一时间只允许一个 AI 客户端。用户拒绝或主动断开后，同一申请不会重复弹窗，AI 重新申请连接后才会再次弹出确认。</li>
+    <li>脚本组件最小 1×1，宽高可独立设置；单个源码不超过 200 KB；本机草稿不限个数，总量不超过 3 MB。</li>
     <li>修改、发布、删除都受现有账号、审核和插件规则约束；没有登录时不能提交审核。</li>
     <li>网页版在页面关闭后断开；扩展版由后台保持连接，浏览器重启后会自动重连。</li>
     <li>截图可能让标签页短暂切到前台；如果用户正在其他页面操作，先提醒一下。</li>

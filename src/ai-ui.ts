@@ -75,7 +75,7 @@ export function useAiBridgeStore() {
     initialized = true
     initTask = init()
   }
-  return { settings, state, error, refresh, update, pair, rejectPairing, allowPairing, unpair }
+  return { settings, state, error, refresh, update, pair, rejectPairing, unpair }
 }
 
 async function refresh() {
@@ -137,23 +137,6 @@ async function rejectPairing() {
     if (isExtension) apply(await extensionRequest('aiBridge:rejectPairing'))
     else if (webClient) {
       await webClient.rejectPairing()
-      settings.value = await webClient.getSettings()
-      state.value = webClient.getState()
-    }
-    error.value = ''
-  } catch (reason) {
-    error.value = String((reason as Error)?.message || reason)
-    throw reason
-  }
-  return { settings: settings.value, state: state.value }
-}
-
-async function allowPairing() {
-  if (initTask) await initTask
-  try {
-    if (isExtension) apply(await extensionRequest('aiBridge:allowPairing'))
-    else if (webClient) {
-      await webClient.resetPairing()
       settings.value = await webClient.getSettings()
       state.value = webClient.getState()
     }

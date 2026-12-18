@@ -7,172 +7,139 @@ import { createAiBridgeServer } from '../public/dev/xtab-ai.mjs'
 
 const WebSocketImpl = (globalThis as any).WebSocket
 const testIdentity = { 'X-XTab-Client-Id': 'test-chat', 'X-XTab-Client-Name': 'TestClient', 'X-XTab-Client-Model': 'test-model' }
+const cursorIdentity = { 'X-XTab-Client-Id': 'other-chat', 'X-XTab-Client-Name': 'Cursor', 'X-XTab-Client-Model': 'cursor-model' }
 
-/** 通过真实管理请求预先上报身份，再读取浏览器实际确认的版本。 */
-async function preparePairing(base: string, app: any, browserId: string) {
-  await fetch(base + '/browsers?browserId=' + browserId, { headers: { Authorization: 'Bearer ' + app.adminToken, ...testIdentity } })
-  return (await fetch(base + '/hello?browserId=' + browserId).then((response) => response.json())).pairingRevision
+const temp = () => fs.mkdtemp(path.join(os.tmpdir(), 'xtab-ai-'))
+const adminOf = (app: any, identity: Record<string, string> = testIdentity) => ({
+  Authorization: 'Bearer ' + app.adminToken,
+  'Content-Type': 'application/json',
+  ...identity,
+})
+const helloOf = (base: string, browserId = 'target') => fetch(base + '/hello?browserId=' + browserId).then((response) => response.json())
+
+/** 调用显式连接申请接口；只有申请后桌面才会弹出配对确认。 */
+async function requestPairing(base: string, app: any, browserId: string, identity: Record<string, string> = testIdentity) {
+  const response = await fetch(base + '/pairing/request', {
+    method: 'POST',
+    headers: adminOf(app, identity),
+    body: JSON.stringify({ browserId }),
+  })
+  return { response, body: await response.json().catch(() => ({})) }
 }
 
-it('配对前按目标浏览器展示客户端和模型，缺失、过期或身份变化必须重新确认', async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'xtab-ai-pairing-'))
+/** 依次申请并允许，返回 /pair 的响应体。 */
+async function pairBrowser(base: string, app: any, browserId: string, label = 'Chrome', identity: Record<string, string> = testIdentity) {
+  const { body } = await requestPairing(base, app, browserId, identity)
+  const response = await fetch(base + '/pair', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pairId: app.pairId, browser: { id: browserId, label, kind: 'web' }, requestId: body.requestId }),
+  })
+  return response.json()
+}
+
+it('AI 显式申请连接后桌面才有待确认申请，同一时间只允许一个客户端', async () => {
+  const dir = await temp()
   const app = await createAiBridgeServer({ port: 0, stateFile: path.join(dir, 'state.json'), logger: false })
   const base = `http://127.0.0.1:${app.port}/xtab-ai`
-  const admin = { Authorization: 'Bearer ' + app.adminToken, ...testIdentity }
-  const hello = (id = 'target') => fetch(base + '/hello?browserId=' + id).then((response) => response.json())
-  const pair = (pairingRevision = '') =>
+  const pair = (requestId: string, browserId = 'target') =>
     fetch(base + '/pair', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pairId: app.pairId, browser: { id: 'target', label: 'Chrome', kind: 'web' }, pairingRevision }),
+      body: JSON.stringify({ pairId: app.pairId, browser: { id: browserId, label: 'Chrome', kind: 'web' }, requestId }),
     })
-  const clock = vi.spyOn(Date, 'now')
   try {
-    expect((await pair()).status).toBe(409)
-    expect((await hello()).pairingClients).toEqual([])
-    expect((await fetch(base + '/browsers?browserId=target', { headers: { ...admin, Authorization: 'Bearer wrong' } })).status).toBe(401)
-    expect((await hello()).pairingClients).toEqual([])
-    await fetch(base + '/browsers?browserId=target', { headers: admin })
-    const first = await hello()
-    expect(first.pairingClients).toMatchObject([{ id: 'test-chat', name: 'TestClient', model: 'test-model' }])
-    expect(first.pairingRevision).toBeTruthy()
-    expect((await hello('other')).pairingClients).toEqual([])
-    expect((await fetch(base + '/hello').then((response) => response.json())).pairingClients).toEqual([])
-    await fetch(base + '/browsers?browserId=other', { headers: admin })
-    const cancelled = await fetch(base + '/client/disconnect', {
-      method: 'POST',
-      headers: { ...admin, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ browserId: 'other', clientId: 'test-chat' }),
+    // 没有申请时不产生待确认身份，也不能配对。
+    expect((await helloOf(base)).pairingRequest).toBeNull()
+    expect((await pair('missing')).status).toBe(409)
+    // 申请必须带管理令牌、完整身份和目标浏览器。
+    expect(
+      (
+        await fetch(base + '/pairing/request', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer wrong', 'Content-Type': 'application/json', ...testIdentity },
+          body: JSON.stringify({ browserId: 'target' }),
+        })
+      ).status,
+    ).toBe(401)
+    expect(
+      (
+        await fetch(base + '/pairing/request', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + app.adminToken, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ browserId: 'target' }),
+        })
+      ).status,
+    ).toBe(400)
+    expect((await requestPairing(base, app, '')).response.status).toBe(400)
+    // 正确申请后只对目标浏览器披露身份。
+    const first = await requestPairing(base, app, 'target')
+    expect(first.response.status).toBe(200)
+    expect(first.body.requestId).toBeTruthy()
+    const pending = await helloOf(base)
+    expect(pending.pairingRequest).toMatchObject({
+      requestId: first.body.requestId,
+      client: { id: 'test-chat', name: 'TestClient', model: 'test-model' },
     })
-    expect(cancelled.status).toBe(200)
-    expect((await hello('other')).pairingClients).toEqual([])
-    expect((await hello()).pairingRevision).toBe(first.pairingRevision)
-    // 同一身份的普通请求不使用户正在确认的弹窗失效；切换模型则必须重新确认。
-    await fetch(base + '/browsers?browserId=target', { headers: admin })
-    expect((await hello()).pairingRevision).toBe(first.pairingRevision)
-    await fetch(base + '/browsers?browserId=target', { headers: { ...admin, 'X-XTab-Client-Model': 'next-model' } })
-    const changed = await hello()
-    expect(changed.pairingClients[0].model).toBe('next-model')
-    expect((await pair(first.pairingRevision)).status).toBe(409)
-    clock.mockReturnValue(Date.now() + 10 * 60 * 1000 + 1)
-    expect((await hello()).pairingClients).toEqual([])
-    expect((await pair(changed.pairingRevision)).status).toBe(409)
-    await fetch(base + '/browsers?browserId=target', { headers: admin })
-    const current = await hello()
-    const accepted = await pair(current.pairingRevision)
+    expect((await helloOf(base, 'other')).pairingRequest).toBeNull()
+    // 第二个客户端不能抢在用户确认前占用连接。
+    const second = await requestPairing(base, app, 'target', cursorIdentity)
+    expect(second.response.status).toBe(409)
+    expect(second.body.error).toContain('TestClient')
+    // 同一客户端重新申请会生成新 ID，旧的申请失效。
+    const renewed = await requestPairing(base, app, 'target')
+    expect(renewed.body.requestId).not.toBe(first.body.requestId)
+    expect((await pair(first.body.requestId)).status).toBe(409)
+    const accepted = await pair(renewed.body.requestId)
     expect(accepted.status).toBe(200)
     expect((await accepted.json()).token).toBeTruthy()
+    expect((await helloOf(base)).pairingRequest).toBeNull()
+    // 已配对的浏览器无需也不能重复申请。
+    const repeated = await requestPairing(base, app, 'target')
+    expect(repeated.response.status).toBe(409)
+    expect(repeated.body.paired).toBe(true)
   } finally {
-    clock.mockRestore()
     app.close()
     await fs.rm(dir, { recursive: true, force: true })
   }
 })
 
-it('已有令牌重连后注销会话，再次断线不能恢复离线期间的待配对身份', async () => {
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'xtab-ai-repair-'))
+it('拒绝连接申请会通知 AI，后续允许前不能下发命令', async () => {
+  const dir = await temp()
   const app = await createAiBridgeServer({ port: 0, stateFile: path.join(dir, 'state.json'), logger: false })
   const base = `http://127.0.0.1:${app.port}/xtab-ai`
-  const admin = { Authorization: 'Bearer ' + app.adminToken, ...testIdentity }
-  const browser = { id: 'target', label: 'Chrome', kind: 'web' }
-  const now = Date.now()
-  const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+  const admin = adminOf(app)
   try {
-    const pairingRevision = await preparePairing(base, app, browser.id)
-    const paired = await fetch(base + '/pair', {
+    const requested = await requestPairing(base, app, 'target')
+    const reject = await fetch(base + '/pairing/reject', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ browser, pairId: app.pairId, pairingRevision }),
-    }).then((response) => response.json())
-    // 浏览器离线期间登记，随后直接使用已有令牌恢复通道，不再经过 /pair。
-    await fetch(base + '/browsers?browserId=target', { headers: admin })
-    await fetch(base + '/exchange', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + paired.token, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ browser, session: 'restored', events: [] }),
+      body: JSON.stringify({ pairId: app.pairId, browser: { id: 'target', label: 'Chrome', kind: 'web' }, requestId: requested.body.requestId }),
     })
-    await fetch(base + '/browsers?browserId=target', { headers: admin })
-    await fetch(base + '/client/disconnect', {
+    expect(reject.status).toBe(200)
+    expect(await reject.json()).toEqual({ rejected: true })
+    expect((await helloOf(base)).pairingRequest).toBeNull()
+    const notice = await waitForEvent(base, admin, (event) => event.type === 'pairing' && event.action === 'rejected')
+    expect(notice).toMatchObject({ browserId: 'target', client: { id: 'test-chat' } })
+    // 拒绝后新的申请仍需要用户确认。
+    const next = await requestPairing(base, app, 'target')
+    const blocked = await fetch(base + '/command', {
       method: 'POST',
-      headers: { ...admin, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ browserId: 'target', clientId: 'test-chat' }),
+      headers: admin,
+      body: JSON.stringify({ browserId: 'target', method: 'status', params: {} }),
     })
-    clock.mockReturnValue(now + 60001)
-    await vi.advanceTimersByTimeAsync(15000)
-    const hello = await fetch(base + '/hello?browserId=target').then((response) => response.json())
-    expect(hello.browsers).toBe(0)
-    expect(hello.pairingClients).toEqual([])
-    expect(hello.pairingRevision).toBe('')
+    expect(blocked.status).toBe(409)
+    expect((await blocked.json()).pairingPending).toBe(true)
+    expect((await fetch(base + '/pair', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pairId: app.pairId, browser: { id: 'target', label: 'Chrome' }, requestId: next.body.requestId }),
+    })).status).toBe(200)
   } finally {
-    clock.mockRestore()
     app.close()
-    vi.useRealTimers()
     await fs.rm(dir, { recursive: true, force: true })
   }
 })
-
-it('首次接入和后续管理请求必须同时上报会话、客户端与模型，拒绝请求不登记或下发命令', async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'xtab-ai-required-identity-'))
-  const app = await createAiBridgeServer({ port: 0, stateFile: path.join(dir, 'state.json'), logger: false })
-  const base = `http://127.0.0.1:${app.port}/xtab-ai`
-  const auth = { Authorization: 'Bearer ' + app.adminToken, 'Content-Type': 'application/json' }
-  const identity = { 'X-XTab-Client-Id': 'chat', 'X-XTab-Client-Name': 'Codex', 'X-XTab-Client-Model': 'model-a' }
-  const browser = { id: 'target', label: 'Chrome', kind: 'web' }
-  try {
-    const paired = await fetch(base + '/pair', {
-      method: 'POST',
-      headers: auth,
-      body: JSON.stringify({ pairId: app.pairId, browser, pairingRevision: await preparePairing(base, app, browser.id) }),
-    }).then((response) => response.json())
-    const exchange = () =>
-      fetch(base + '/exchange', {
-        method: 'POST',
-        headers: { ...auth, Authorization: 'Bearer ' + paired.token },
-        body: JSON.stringify({ browser, session: 'session', events: [] }),
-      }).then((response) => response.json())
-    await exchange()
-    // 身份为空、缺字段、编码后空白或控制字符时，所有管理入口均应拒绝。
-    const invalid: Record<string, string>[] = [
-      {},
-      ...Object.keys(identity).flatMap((key) => {
-        const missing: Record<string, string> = { ...identity }
-        delete missing[key]
-        return [missing, { ...identity, [key]: ' ' }]
-      }),
-      { ...identity, 'X-XTab-Client-Model': '%20' },
-      { ...identity, 'X-XTab-Client-Name': '%00' },
-    ]
-    for (const headers of invalid) {
-      for (const route of ['/browsers', '/status', '/events', '/command']) {
-        const response = await fetch(base + route, {
-          method: route === '/command' ? 'POST' : 'GET',
-          headers: { ...auth, ...headers },
-          ...(route === '/command' ? { body: JSON.stringify({ browserId: 'target', method: 'status' }) } : {}),
-        })
-        expect(response.status, route + ' ' + JSON.stringify(headers)).toBe(400)
-        expect((await response.json()).error).toMatch(/x-xtab-client-/i)
-      }
-    }
-    const untouched = await exchange()
-    expect(untouched.browsers[0].clients).toEqual([])
-    expect(untouched.commands).toEqual([])
-    const connected = await fetch(base + '/browsers?browserId=target', { headers: { ...auth, ...identity } })
-    expect(connected.status).toBe(200)
-    expect((await connected.json()).browsers[0].clients).toMatchObject([{ id: 'chat', name: 'Codex', model: 'model-a' }])
-    // 已登记也不能靠旧模型通过后续请求，避免切换模型后显示过时身份。
-    const incomplete = await fetch(base + '/command', {
-      method: 'POST',
-      headers: { ...auth, 'X-XTab-Client-Id': 'chat', 'X-XTab-Client-Name': 'Codex' },
-      body: JSON.stringify({ browserId: 'target', method: 'status' }),
-    })
-    expect(incomplete.status).toBe(400)
-    expect((await exchange()).commands).toEqual([])
-  } finally {
-    app.close()
-    await fs.rm(dir, { recursive: true, force: true })
-  }
-}, 15000)
 
 function openSocket(url: string) {
   const socket = new WebSocketImpl(url)
@@ -217,33 +184,153 @@ async function waitForEvent(base: string, headers: Record<string, string>, predi
   throw Error('等待桥接事件超时')
 }
 
+it('用户断开配对先通知 AI 并取消排队命令，重新申请后才能再次连接', async () => {
+  const dir = await temp()
+  const app = await createAiBridgeServer({ port: 0, stateFile: path.join(dir, 'state.json'), logger: false })
+  const base = `http://127.0.0.1:${app.port}/xtab-ai`
+  const admin = adminOf(app)
+  const browser = { id: 'target', label: 'Chrome', browser: 'chrome', kind: 'extension' }
+  const sockets: any[] = []
+  try {
+    const paired = await pairBrowser(base, app, 'target', 'Chrome')
+    const ws = openSocket('ws://127.0.0.1:' + app.port + '/xtab-ai/socket')
+    sockets.push(ws.socket)
+    await ws.opened
+    const ready = nextMessage(ws.socket, (data) => data.type === 'ready')
+    ws.socket.send(JSON.stringify({ type: 'auth', token: paired.token, browser, session: 's1' }))
+    await ready
+    // 当前客户端占用连接；第二个客户端的管理请求直接拒绝。
+    expect((await fetch(base + '/browsers?browserId=target', { headers: admin })).status).toBe(200)
+    const denied = await fetch(base + '/browsers?browserId=target', { headers: adminOf(app, cursorIdentity) })
+    expect(denied.status).toBe(409)
+    expect((await denied.json()).error).toContain('TestClient')
+    // 排队的命令在断开时取消并通知结果。
+    const commandsPromise = nextMessage(ws.socket, (data) => data.type === 'commands')
+    const queued = await fetch(base + '/command', {
+      method: 'POST',
+      headers: admin,
+      body: JSON.stringify({ browserId: 'target', method: 'status', params: {} }),
+    }).then((response) => response.json())
+    await commandsPromise
+    // 用户点「断开并撤销配对」：桥接先推送主动断开通知。
+    const noticePromise = waitForEvent(base, admin, (event) => event.type === 'pairing' && event.action === 'unpaired')
+    const unpaired = await fetch(base + '/unpair', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + paired.token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ browser }),
+    })
+    expect(unpaired.status).toBe(200)
+    const notice = await noticePromise
+    expect(notice).toMatchObject({ browserId: 'target', client: { id: 'test-chat' }, reason: expect.stringContaining('重新申请') })
+    const cancelled = await waitForEvent(base, admin, (event) => event.type === 'result' && event.commandSeq === queued.seq)
+    expect(cancelled).toMatchObject({ ok: false, error: expect.stringContaining('断开连接') })
+    // 后续命令明确要求重新申请连接。
+    const blocked = await fetch(base + '/command', {
+      method: 'POST',
+      headers: admin,
+      body: JSON.stringify({ browserId: 'target', method: 'status', params: {} }),
+    })
+    expect(blocked.status).toBe(409)
+    const blockedBody = await blocked.json()
+    expect(blockedBody.released).toBe(true)
+    expect(blockedBody.error).toContain('/pairing/request')
+    // 同一客户端重新申请后才可再次确认并连接。
+    const renewed = await requestPairing(base, app, 'target')
+    expect(renewed.response.status).toBe(200)
+    const pairedAgain = await fetch(base + '/pair', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pairId: app.pairId, browser, requestId: renewed.body.requestId }),
+    })
+    expect(pairedAgain.status).toBe(200)
+  } finally {
+    for (const socket of sockets) {
+      try {
+        socket.close()
+      } catch {
+        /* 已关闭。 */
+      }
+    }
+    app.close()
+    await fs.rm(dir, { recursive: true, force: true })
+  }
+})
+
+it('首次接入和后续管理请求必须同时上报会话、客户端与模型，拒绝请求不登记或下发命令', async () => {
+  const dir = await temp()
+  const app = await createAiBridgeServer({ port: 0, stateFile: path.join(dir, 'state.json'), logger: false })
+  const base = `http://127.0.0.1:${app.port}/xtab-ai`
+  const auth = { Authorization: 'Bearer ' + app.adminToken, 'Content-Type': 'application/json' }
+  const identity = { 'X-XTab-Client-Id': 'chat', 'X-XTab-Client-Name': 'Codex', 'X-XTab-Client-Model': 'model-a' }
+  const browser = { id: 'target', label: 'Chrome', kind: 'web' }
+  try {
+    const paired = await pairBrowser(base, app, 'target')
+    const exchange = () =>
+      fetch(base + '/exchange', {
+        method: 'POST',
+        headers: { ...auth, Authorization: 'Bearer ' + paired.token },
+        body: JSON.stringify({ browser, session: 'session', events: [] }),
+      }).then((response) => response.json())
+    await exchange()
+    // 身份为空、缺字段、编码后空白或控制字符时，所有管理入口均应拒绝。
+    const invalid: Record<string, string>[] = [
+      {},
+      ...Object.keys(identity).flatMap((key) => {
+        const missing: Record<string, string> = { ...identity }
+        delete missing[key]
+        return [missing, { ...identity, [key]: ' ' }]
+      }),
+      { ...identity, 'X-XTab-Client-Model': '%20' },
+      { ...identity, 'X-XTab-Client-Name': '%00' },
+    ]
+    for (const headers of invalid) {
+      for (const route of ['/browsers', '/status', '/events', '/command']) {
+        const response = await fetch(base + route, {
+          method: route === '/command' ? 'POST' : 'GET',
+          headers: { ...auth, ...headers },
+          ...(route === '/command' ? { body: JSON.stringify({ browserId: 'target', method: 'status' }) } : {}),
+        })
+        expect(response.status, route + ' ' + JSON.stringify(headers)).toBe(400)
+        expect((await response.json()).error).toMatch(/x-xtab-client-/i)
+      }
+    }
+    const untouched = await exchange()
+    expect(untouched.browsers[0].clients).toEqual([])
+    expect(untouched.commands).toEqual([])
+    const connected = await fetch(base + '/browsers?browserId=target', { headers: { ...auth, ...identity } })
+    expect(connected.status).toBe(200)
+    expect((await connected.json()).browsers[0].clients).toMatchObject([{ id: 'chat', name: 'Codex', model: 'model-a' }])
+    // 已登记的客户端切换模型时必须随请求重新上报，不能沿用旧模型。
+    const incomplete = await fetch(base + '/command', {
+      method: 'POST',
+      headers: { ...auth, 'X-XTab-Client-Id': 'chat', 'X-XTab-Client-Name': 'Codex' },
+      body: JSON.stringify({ browserId: 'target', method: 'status' }),
+    })
+    expect(incomplete.status).toBe(400)
+    expect((await exchange()).commands).toEqual([])
+  } finally {
+    app.close()
+    await fs.rm(dir, { recursive: true, force: true })
+  }
+}, 15000)
+
 it('桥接服务支持配对、WebSocket 命令、多浏览器与 HTTP 退回', async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'xtab-ai-'))
+  const dir = await temp()
   const app = await createAiBridgeServer({
     port: 0,
     stateFile: path.join(dir, 'state.json'),
     logger: false,
   })
   const base = 'http://127.0.0.1:' + app.port + '/xtab-ai'
-  const admin = { Authorization: 'Bearer ' + app.adminToken, 'Content-Type': 'application/json', ...testIdentity }
+  const admin = adminOf(app)
   const sockets: any[] = []
   try {
     const hello = await fetch(base + '/hello').then((response) => response.json())
     expect(hello).toMatchObject({ protocol: 'xtab-ai/1', port: app.port })
     expect(hello.pairId).toBe(app.pairId)
+    expect(hello.pairingRequest).toBeNull()
 
-    const pair = async (id: string, label: string) =>
-      fetch(base + '/pair', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          pairId: app.pairId,
-          browser: { id, label, browser: 'chrome', version: '131', kind: 'extension' },
-          pairingRevision: await preparePairing(base, app, id),
-        }),
-      }).then((response) => response.json())
-
-    const first = await pair('b1', 'Chrome')
+    const first = await pairBrowser(base, app, 'b1', 'Chrome')
     expect(first.token).toBeTruthy()
 
     const ws1 = openSocket('ws://127.0.0.1:' + app.port + '/xtab-ai/socket')
@@ -316,7 +403,7 @@ it('桥接服务支持配对、WebSocket 命令、多浏览器与 HTTP 退回', 
       expect(await waitForEvent(base, admin, (event) => event.commandSeq === queued.seq)).toMatchObject({ value: { method } })
     }
 
-    const second = await pair('b2', 'Edge')
+    const second = await pairBrowser(base, app, 'b2', 'Edge')
     const ws2 = openSocket('ws://127.0.0.1:' + app.port + '/xtab-ai/socket')
     sockets.push(ws2.socket)
     await ws2.opened
@@ -353,7 +440,7 @@ it('桥接服务支持配对、WebSocket 命令、多浏览器与 HTTP 退回', 
     const failed = await waitForEvent(base, admin, (event) => event.type === 'result' && event.commandSeq === target.seq)
     expect(failed).toMatchObject({ ok: false, error: '测试错误', browserId: 'b2' })
 
-    const third = await pair('b3', '网页版')
+    const third = await pairBrowser(base, app, 'b3', '网页版')
     const exchange = (body: any) =>
       fetch(base + '/exchange', {
         method: 'POST',
@@ -368,24 +455,11 @@ it('桥接服务支持配对、WebSocket 命令、多浏览器与 HTTP 退回', 
     })
     expect(idle.ack).toBe(0)
     // HTTP 连接必须收到同一份身份列表，不能只更新 WebSocket 浏览器。
-    const httpIdentity = { id: 'http-chat', name: 'Cursor', model: 'http-model' }
-    const registerHttp = await fetch(base + '/browsers?browserId=b3', {
-      headers: {
-        ...admin,
-        'X-XTab-Client-Id': httpIdentity.id,
-        'X-XTab-Client-Name': httpIdentity.name,
-        'X-XTab-Client-Model': httpIdentity.model,
-      },
-    })
+    const registerHttp = await fetch(base + '/browsers?browserId=b3', { headers: admin })
     expect(registerHttp.status).toBe(200)
     const httpCommand = await fetch(base + '/command', {
       method: 'POST',
-      headers: {
-        ...admin,
-        'X-XTab-Client-Id': httpIdentity.id,
-        'X-XTab-Client-Name': httpIdentity.name,
-        'X-XTab-Client-Model': httpIdentity.model,
-      },
+      headers: admin,
       body: JSON.stringify({ browserId: 'b3', method: 'status', params: {} }),
     }).then((response) => response.json())
     const delivered = await exchange({
@@ -395,7 +469,9 @@ it('桥接服务支持配对、WebSocket 命令、多浏览器与 HTTP 退回', 
       lastCommand: 0,
     })
     expect(delivered.commands[0].id).toBe(httpCommand.id)
-    expect(delivered.browsers.find((browser: any) => browser.id === 'b3').clients).toMatchObject([httpIdentity])
+    expect(delivered.browsers.find((browser: any) => browser.id === 'b3').clients).toMatchObject([
+      { id: 'test-chat', name: 'TestClient', model: 'test-model' },
+    ])
     await exchange({
       browser: { id: 'b3', label: '网页版', browser: 'chrome', version: '131', kind: 'web' },
       session: 'h1',
@@ -433,13 +509,13 @@ it('桥接服务支持配对、WebSocket 命令、多浏览器与 HTTP 退回', 
   }
 }, 20000)
 
-it('客户端身份随管理请求更新，按浏览器和会话隔离，支持模型切换、退出及空闲清理', async () => {
+it('客户端身份随管理请求更新，同一时间只允许一个会话并支持切换目标与空闲清理', async () => {
   // 仅推进清理周期，HTTP/WebSocket 的真实 I/O 与等待超时仍使用真实时钟。
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'xtab-ai-identity-'))
+  const dir = await temp()
   const app = await createAiBridgeServer({ port: 0, stateFile: path.join(dir, 'state.json'), logger: false })
   const base = `http://127.0.0.1:${app.port}/xtab-ai`
-  const admin = { Authorization: 'Bearer ' + app.adminToken, 'Content-Type': 'application/json', ...testIdentity }
+  const admin = adminOf(app)
   const sockets: any[] = []
   const now = Date.now()
   const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
@@ -449,15 +525,21 @@ it('客户端身份随管理请求更新，按浏览器和会话隔离，支持�
     fetch(base + '/browsers?browserId=' + browserId, {
       headers: { ...headers, 'X-XTab-Client-Id': client.id, 'X-XTab-Client-Name': client.name, 'X-XTab-Client-Model': client.model },
     })
-  // 只检查快照，不把检查会话登记到目标浏览器。
+  // 只检查快照，不把检查会话登记到目标浏览器；检查请求也要使用当前占用连接的客户端身份。
+  const clientHeaders = (client: { id: string; name: string; model: string }) => ({
+    'X-XTab-Client-Id': client.id,
+    'X-XTab-Client-Name': client.name,
+    'X-XTab-Client-Model': client.model,
+  })
+  let inspect: Record<string, string> = testIdentity
   const list = () =>
-    fetch(base + '/browsers', { headers: { ...admin, 'X-XTab-Browser-Id': 'inspector-offline' } }).then((response) => response.json())
+    fetch(base + '/browsers', { headers: { ...admin, ...inspect, 'X-XTab-Browser-Id': 'inspector-offline' } }).then((response) =>
+      response.json(),
+    )
   try {
     for (const id of ['target', 'other']) {
       const browser = { id, label: 'Chrome', browser: 'chrome', kind: 'extension' }
-      const pair = await post('/pair', { pairId: app.pairId, browser, pairingRevision: await preparePairing(base, app, id) }).then(
-        (response) => response.json(),
-      )
+      const pair = await pairBrowser(base, app, id)
       const ws = openSocket(`ws://127.0.0.1:${app.port}/xtab-ai/socket`)
       sockets.push(ws.socket)
       await ws.opened
@@ -466,6 +548,8 @@ it('客户端身份随管理请求更新，按浏览器和会话隔离，支持�
       await ready
     }
     const client = { id: 'chat-a', name: 'Codex', model: 'model-a' }
+    const otherClient = { id: 'chat-b', name: 'Cursor', model: 'cursor-model' }
+    inspect = clientHeaders(client)
     // 旧心跳入口已移除，不能再登记身份；鉴权与非法身份校验由正常管理接口处理。
     expect((await post('/client', { browserId: 'target', client })).status).toBe(404)
     expect((await register('target', client, { ...admin, Authorization: 'Bearer invalid' })).status).toBe(401)
@@ -481,47 +565,42 @@ it('客户端身份随管理请求更新，按浏览器和会话隔离，支持�
     expect(registered.status).toBe(200)
     expect((await registered.json()).browsers.find((b: any) => b.id === 'target').clients).toMatchObject([client])
     expect((await broadcast).browsers.find((b: any) => b.id === 'target').clients).toMatchObject([client])
-    await register('target', { id: 'chat-b', name: 'Cursor', model: 'cursor-model' })
-    await register('other', { id: 'chat-a', name: 'Other', model: 'other-model' })
-    const first = (await list()).browsers
-    expect(first.find((b: any) => b.id === 'target').clients).toHaveLength(2)
-    expect(first.find((b: any) => b.id === 'other').clients).toMatchObject([{ name: 'Other' }])
+    // 同一时间只允许一个客户端：第二个客户端直接 409，且不会登记。
+    const denied = await register('target', otherClient)
+    expect(denied.status).toBe(409)
+    expect((await denied.json()).error).toContain('Codex')
+    expect((await list()).browsers.find((b: any) => b.id === 'target').clients).toMatchObject([client])
+    // 同一客户端可以切换目标浏览器；旧目标不再保留会话。
+    await register('other', client)
+    const moved = (await list()).browsers
+    expect(moved.find((b: any) => b.id === 'target').clients).toEqual([])
+    expect(moved.find((b: any) => b.id === 'other').clients).toMatchObject([{ id: 'chat-a' }])
     clock.mockReturnValue(now + 60000)
-    await register('target', { ...client, model: 'model-b' })
-    let target = (await list()).browsers.find((b: any) => b.id === 'target')
-    expect(target.clients.find((c: any) => c.id === 'chat-a')).toMatchObject({ model: 'model-b', connectedAt: now, lastSeen: now + 60000 })
-    clock.mockReturnValue(now + 90001)
+    await register('other', { ...client, model: 'model-b' })
+    const other = (await list()).browsers.find((b: any) => b.id === 'other')
+    expect(other.clients[0]).toMatchObject({ model: 'model-b', connectedAt: now, lastSeen: now + 60000 })
+    // 空闲超过 TTL 后会话被清理，连接名额随之释放。
+    clock.mockReturnValue(now + 160000)
     const expiredBroadcast = nextMessage(
-      sockets[0],
+      sockets[1],
       (message) =>
-        message.type === 'browsers' &&
-        message.browsers.find((b: any) => b.id === 'target')?.clients?.length === 1 &&
-        message.browsers.find((b: any) => b.id === 'other')?.clients?.length === 0,
+        message.type === 'browsers' && message.browsers.find((b: any) => b.id === 'other')?.clients?.length === 0,
     )
     await vi.advanceTimersByTimeAsync(15000)
     await expiredBroadcast
-    target = (await list()).browsers.find((b: any) => b.id === 'target')
-    expect(target.clients).toHaveLength(1)
-    expect(target.clients[0].id).toBe('chat-a')
-    expect((await post('/client/disconnect', { browserId: 'target', clientId: 'chat-a' })).status).toBe(200)
-    expect((await list()).browsers.find((b: any) => b.id === 'target').clients).toEqual([])
+    expect((await list()).browsers.find((b: any) => b.id === 'other').clients).toEqual([])
+    inspect = clientHeaders(otherClient)
+    expect((await register('other', otherClient)).status).toBe(200)
+    expect((await list()).browsers.find((b: any) => b.id === 'other').clients).toMatchObject([{ id: 'chat-b' }])
     // 注销仍校验管理令牌、目标与会话字段，且允许重复注销。
     expect(
-      (await post('/client/disconnect', { browserId: 'target', clientId: 'chat-a' }, { ...admin, Authorization: 'Bearer invalid' })).status,
+      (await post('/client/disconnect', { browserId: 'other', clientId: 'chat-b' }, { ...admin, Authorization: 'Bearer invalid' })).status,
     ).toBe(401)
-    expect((await post('/client/disconnect', { clientId: 'chat-a' })).status).toBe(400)
-    // 尚未连接的目标也可以注销已登记的待配对身份。
-    expect((await post('/client/disconnect', { browserId: 'offline', clientId: 'chat-a' })).status).toBe(200)
-    expect((await post('/client/disconnect', { browserId: 'never-registered', clientId: 'chat-a' })).status).toBe(409)
-    expect((await post('/client/disconnect', { browserId: 'target', clientId: '' })).status).toBe(400)
-    expect((await post('/client/disconnect', { browserId: 'target', clientId: 'chat-a' })).status).toBe(200)
-    // 会话数量有界；不能登记的新身份必须拒绝，已有会话仍可更新。
-    for (let index = 0; index < 16; index++) expect((await register('target', { ...client, id: 'cap-' + index })).status).toBe(200)
-    expect((await register('target', client)).status).toBe(400)
-    expect((await list()).browsers.find((b: any) => b.id === 'target').clients).toHaveLength(16)
-    expect((await list()).browsers.find((b: any) => b.id === 'target').clients.some((c: any) => c.id === client.id)).toBe(false)
-    await register('target', { ...client, id: 'cap-0', model: 'updated' })
-    expect((await list()).browsers.find((b: any) => b.id === 'target').clients.find((c: any) => c.id === 'cap-0').model).toBe('updated')
+    expect((await post('/client/disconnect', { clientId: 'chat-b' })).status).toBe(400)
+    expect((await post('/client/disconnect', { browserId: 'other', clientId: 'chat-b' })).status).toBe(200)
+    expect((await post('/client/disconnect', { browserId: 'other', clientId: 'chat-b' })).status).toBe(200)
+    expect((await post('/client/disconnect', { browserId: 'never-registered', clientId: 'chat-b' })).status).toBe(409)
+    expect((await post('/client/disconnect', { browserId: 'other', clientId: '' })).status).toBe(400)
   } finally {
     clock.mockRestore()
     for (const socket of sockets) socket.close()
@@ -532,32 +611,32 @@ it('客户端身份随管理请求更新，按浏览器和会话隔离，支持�
 }, 15000)
 
 it('管理请求头可自动登记、更新客户端身份，注销不重新登记，空闲后操作可恢复身份', async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'xtab-ai-header-identity-'))
+  const dir = await temp()
   const app = await createAiBridgeServer({ port: 0, stateFile: path.join(dir, 'state.json'), logger: false })
   const base = `http://127.0.0.1:${app.port}/xtab-ai`
-  const admin = { Authorization: 'Bearer ' + app.adminToken, 'Content-Type': 'application/json', ...testIdentity }
+  const admin = adminOf(app)
   const sockets: any[] = []
   const now = Date.now()
   const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
-  const connect = async (id: string) => {
+  const openBrowser = async (id: string, token: string) => {
     const browser = { id, label: 'Chrome', browser: 'chrome', kind: 'extension' }
-    const pair = await fetch(base + '/pair', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pairId: app.pairId, browser, pairingRevision: await preparePairing(base, app, id) }),
-    }).then((response) => response.json())
     const ws = openSocket(`ws://127.0.0.1:${app.port}/xtab-ai/socket`)
     sockets.push(ws.socket)
     await ws.opened
     const ready = nextMessage(ws.socket, (message) => message.type === 'ready')
-    ws.socket.send(JSON.stringify({ type: 'auth', token: pair.token, browser, session: id }))
+    ws.socket.send(JSON.stringify({ type: 'auth', token, browser, session: id }))
     await ready
   }
-  const list = () =>
-    fetch(base + '/browsers', { headers: { ...admin, 'X-XTab-Browser-Id': 'inspector-offline' } }).then((response) => response.json())
-  const targetClients = async (id = 'target') => (await list()).browsers.find((b: any) => b.id === id)?.clients || []
+  const connect = async (id: string) => openBrowser(id, (await pairBrowser(base, app, id)).token)
   const identity = { 'X-XTab-Client-Id': 'header-a', 'X-XTab-Client-Name': 'Codex', 'X-XTab-Client-Model': 'model-a' }
+  const list = () =>
+    fetch(base + '/browsers', { headers: { ...admin, ...identity, 'X-XTab-Browser-Id': 'inspector-offline' } }).then((response) =>
+      response.json(),
+    )
+  const targetClients = async (id = 'target') => (await list()).browsers.find((b: any) => b.id === id)?.clients || []
   try {
+    // 先完成两个浏览器的配对，再逐个连接；单客户端限制只针对 AI 客户端会话。
+    const otherPair = await pairBrowser(base, app, 'other')
     await connect('target')
     // 单浏览器且未指定浏览器时，任意管理请求带身份头即自动登记。
     expect((await fetch(base + '/status', { headers: { ...admin, ...identity } })).status).toBe(200)
@@ -577,7 +656,7 @@ it('管理请求头可自动登记、更新客户端身份，注销不重新登�
     })
 
     // 多个浏览器时必须用 query、X-XTab-Browser-Id 或命令体指定目标，不能模糊登记。
-    await connect('other')
+    await openBrowser('other', otherPair.token)
     clock.mockReturnValue(now + 120000)
     await fetch(base + '/status', { headers: { ...admin, ...identity } })
     expect(await targetClients()).toMatchObject([{ id: 'header-a', lastSeen: now + 60000 }])
@@ -586,15 +665,12 @@ it('管理请求头可自动登记、更新客户端身份，注销不重新登�
     await fetch(base + '/status?browserId=other', { headers: { ...admin, ...identity } })
     expect(await targetClients('other')).toMatchObject([{ id: 'header-a', name: 'Codex', model: 'model-a', lastSeen: now + 120000 }])
 
-    await fetch(base + '/status', {
+    // 同一时间只允许一个客户端；其他客户端在空闲超时前始终拒绝。
+    const denied = await fetch(base + '/status', {
       headers: { ...admin, 'X-XTab-Browser-Id': 'target', 'X-XTab-Client-Id': 'header-b', 'X-XTab-Client-Name': 'Cursor' },
     })
-    expect((await targetClients()).find((client: any) => client.id === 'header-b')).toMatchObject({
-      name: 'Cursor',
-      model: 'test-model',
-      connectedAt: now + 120000,
-      lastSeen: now + 120000,
-    })
+    expect(denied.status).toBe(409)
+    expect((await denied.json()).error).toContain('Codex')
 
     // 非法身份头明确拒绝，不能产生新的客户端登记。
     const bad = await fetch(base + '/status', {
@@ -610,32 +686,29 @@ it('管理请求头可自动登记、更新客户端身份，注销不重新登�
     )
     const commandResponse = await fetch(base + '/command', {
       method: 'POST',
-      headers: { ...admin, 'X-XTab-Client-Id': 'header-c', 'X-XTab-Client-Name': 'CommandClient' },
+      headers: { ...admin, ...identity },
       body: JSON.stringify({ browserId: 'target', method: 'status', params: {} }),
     })
     const command = await commandResponse.json()
     expect(commandResponse.status).toBe(202)
     await commandsPromise
     sockets[0].send(JSON.stringify({ type: 'result', id: command.id, commandSeq: command.seq, ok: true, value: { ok: 1 } }))
-    await waitForEvent(base, admin, (event) => event.type === 'result' && event.commandSeq === command.seq)
-    expect((await targetClients()).find((client: any) => client.id === 'header-c')).toMatchObject({
-      name: 'CommandClient',
-      model: 'test-model',
+    await waitForEvent(base, { ...admin, ...identity }, (event) => event.type === 'result' && event.commandSeq === command.seq)
+    expect((await targetClients()).find((client: any) => client.id === 'header-a')).toMatchObject({
+      name: 'Codex',
+      model: 'model-a',
       lastSeen: now + 120000,
     })
 
-    // 其他会话也随管理请求登记；注销时即使带身份头也不会被重新登记。
-    await fetch(base + '/status?browserId=target', {
-      headers: { ...admin, 'X-XTab-Client-Id': 'chat-a', 'X-XTab-Client-Name': 'Claude Code', 'X-XTab-Client-Model': 'model-x' },
-    })
-    expect((await targetClients()).map((client: any) => client.id).sort()).toEqual(['chat-a', 'header-a', 'header-b', 'header-c'])
+    // 注销时即使带身份头也不会被重新登记；注销后其他客户端可以接入。
     const disconnect = await fetch(base + '/client/disconnect', {
       method: 'POST',
       headers: { ...admin, ...identity },
       body: JSON.stringify({ browserId: 'target', clientId: 'header-a' }),
     })
     expect(disconnect.status).toBe(200)
-    expect((await targetClients()).map((client: any) => client.id).sort()).toEqual(['chat-a', 'header-b', 'header-c'])
+    expect(await targetClients()).toEqual([])
+    expect((await fetch(base + '/status', { headers: { ...admin, ...identity } })).status).toBe(200)
 
     // 超过 TTL 后带身份头的管理请求会重新登记并刷新 connectedAt。
     clock.mockReturnValue(now + 240000)

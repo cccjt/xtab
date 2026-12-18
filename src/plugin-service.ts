@@ -66,7 +66,6 @@ const KEY = /^[A-Za-z0-9_-]{1,40}$/
 const VERSION = /^\d{1,3}(?:\.\d{1,3}){0,2}$/
 const SOURCE_LIMIT = 200_000
 const DRAFT_KEY = 'pluginDrafts'
-const DRAFT_LIMIT = 24
 const DRAFT_BYTES = 3 * 1024 * 1024
 
 /** 只接受有界文本；超长或类型错误直接拒绝，不做静默截断。 */
@@ -184,7 +183,7 @@ async function session(): Promise<Session | null> {
 async function drafts(): Promise<PluginView[]> {
   const value = await readStore<unknown>(DRAFT_KEY)
   if (!Array.isArray(value)) return []
-  const list = value.slice(0, DRAFT_LIMIT).flatMap((row) => {
+  const list = value.flatMap((row) => {
     try {
       return [normalize({ ...(row as Record<string, unknown>), local: true })]
     } catch {
@@ -257,7 +256,6 @@ async function saveLocal(params: PluginInput, author: string): Promise<PluginVie
       packageSha256: row?.packageSha256 || '',
     }
     const merged = row ? list.map((item) => (item.id === row!.id ? next : item)) : [next, ...list]
-    if (merged.length > DRAFT_LIMIT) throw Error('本机草稿最多保存 24 个，请先发布或清理旧草稿')
     if (draftBytes(merged) > DRAFT_BYTES) throw Error('本机草稿占用空间过大，请先发布或清理旧草稿')
     await writeStore(DRAFT_KEY, merged)
     return next

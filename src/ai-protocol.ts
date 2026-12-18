@@ -27,7 +27,8 @@ export interface AiBridgeSettings {
   browserId: string
   token: string
   bridgeId: string
-  rejectedBridgeId: string
+  /** 用户已拒绝的连接申请 ID；AI 重新申请会生成新 ID 并再次弹窗。 */
+  rejectedRequestId: string
   pairedLabel: string
 }
 
@@ -49,19 +50,26 @@ export interface AiBridgeHello {
   name: string
   version: string
   startedAt: number
-  pairingClients?: AiPairingClient[]
-  pairingRevision?: string
+  /** AI 显式申请连接时生成；没有申请时不弹配对对话框。 */
+  pairingRequest?: AiPairingRequest | null
 }
 
 /** 配对前展示的自报身份；不包含令牌和连接计时。 */
 export type AiPairingClient = Pick<AiClientInfo, 'id' | 'name' | 'model'>
+
+/** AI 客户端主动发起的连接申请，与桥接启动的 pairId 一起用于确认。 */
+export interface AiPairingRequest {
+  requestId: string
+  client: AiPairingClient
+  requestedAt?: number
+}
 
 /** 用户点击允许时所见的配对快照，跨页面/后台消息传递时不能替换为最新身份。 */
 export interface AiPairingConfirmation {
   bridgeId: string
   pairId: string
   browserId: string
-  pairingRevision: string
+  requestId: string
 }
 
 /** 管理客户端自行上报的会话身份，仅用于展示，不参与授权。 */
@@ -98,7 +106,7 @@ export interface AiBridgeState {
   browser: AiBrowserInfo
   browsers: AiBridgeBrowser[]
   clients?: AiClientInfo[]
-  bridge?: Pick<AiBridgeHello, 'bridgeId' | 'name' | 'version' | 'pairId' | 'pairingClients' | 'pairingRevision'>
+  bridge?: Pick<AiBridgeHello, 'bridgeId' | 'name' | 'version' | 'pairId' | 'pairingRequest'>
   sessionStartedAt?: number
   lastActivity?: number
   error?: string
@@ -113,7 +121,7 @@ export function defaultAiBridgeSettings(browserId = ''): AiBridgeSettings {
     browserId,
     token: '',
     bridgeId: '',
-    rejectedBridgeId: '',
+    rejectedRequestId: '',
     pairedLabel: '',
   }
 }
@@ -176,8 +184,8 @@ export function aiClientsText(clients: AiClientInfo[] = []): string {
 export function bridgeStatusText(state: AiBridgeState): string {
   const label = state.browser.label + (state.browser.version ? ' ' + state.browser.version : '')
   if (!state.enabled) return 'AI 连接已关闭'
-  if (state.status === 'pairing') return 'AI 待配对'
-  if (state.status === 'waiting' && state.bridge && !state.paired) return 'AI 待配对'
+  if (state.status === 'pairing') return 'AI 待确认连接申请'
+  if (state.status === 'waiting' && state.bridge && !state.paired) return '等待 AI 申请连接'
   if (state.status === 'awaiting-client') return '等待 AI 上报客户端和模型 · ' + label
   if (state.status === 'connected') return 'AI 已连接 · ' + aiClientsText(state.clients) + ' · ' + label
   if (state.status === 'active') return 'AI 正在操作 · ' + aiClientsText(state.clients) + ' · ' + label
