@@ -119,7 +119,7 @@ describe('原版结构与账号边界', () => {
     desktop.componentConfig = { instances: {} }
     expect(validateDesktop(desktop).componentConfig?.instances).toEqual({})
   })
-  it('新闻偏好不接受损坏订阅或类型', () => {
+  it('新闻偏好不接受损坏订阅、类型或历史 topSearch 别名', () => {
     const desktop = createBootstrapDesktop()
     for (const invalid of [
       { subscriptions: [1], active: '', layout: 'list', cacheTtlMs: 1 },
@@ -130,6 +130,8 @@ describe('原版结构与账号边界', () => {
       desktop.componentConfig = { hotSearch: invalid as any }
       expect(() => validateDesktop(desktop)).toThrow('搜索配置')
     }
+    desktop.componentConfig = { topSearch: [{ id: 'board', name: '热榜' }] }
+    expect(() => validateDesktop(desktop)).toThrow('搜索配置')
   })
   it('热榜使用 hotSearch，顶层组件配置可独立往返', () => {
     const desktop = JSON.parse(fs.readFileSync('src/bootstrap-defaults.json', 'utf8'))
@@ -138,24 +140,7 @@ describe('原版结构与账号边界', () => {
     delete desktop.baseConfig.hotSearch
     expect(validateDesktop(desktop).componentConfig?.hotSearch).toEqual(subscriptions)
     desktop.componentConfig = { topSearch: subscriptions }
-    const migrated = validateDesktop(desktop)
-    expect(migrated.componentConfig?.hotSearch).toEqual(subscriptions)
-    expect(migrated.componentConfig).not.toHaveProperty('topSearch')
-  })
-  it('原版快照的 baseConfig.topSearch 迁移为 hotSearch，已存在新字段时保留新字段', () => {
-    const legacy = JSON.parse(fs.readFileSync('src/bootstrap-defaults.json', 'utf8'))
-    const subscriptions = [{ id: 'board', name: '热榜' }]
-    delete legacy.baseConfig.hotSearch
-    legacy.baseConfig.topSearch = subscriptions
-    const migrated = validateDesktop(legacy)
-    expect(migrated.baseConfig.hotSearch).toEqual(subscriptions)
-    expect(migrated.baseConfig).not.toHaveProperty('topSearch')
-    // 新旧字段同时存在时保留 hotSearch，旧副本直接丢弃。
-    legacy.baseConfig.hotSearch = [{ id: 'keep', name: '保留' }]
-    legacy.baseConfig.topSearch = subscriptions
-    const kept = validateDesktop(legacy)
-    expect(kept.baseConfig.hotSearch).toEqual([{ id: 'keep', name: '保留' }])
-    expect(kept.baseConfig).not.toHaveProperty('topSearch')
+    expect(() => validateDesktop(desktop)).toThrow('搜索配置无效')
   })
   it('hotSearch 存在时必须校验其内容，不回退骨架热榜掩盖错误', () => {
     const desktop = JSON.parse(fs.readFileSync('src/bootstrap-defaults.json', 'utf8'))
