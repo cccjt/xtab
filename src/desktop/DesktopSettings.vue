@@ -11,7 +11,6 @@ import SettingsAi from './settings-ai.js'
 import { Bot, LayoutGrid } from 'lucide-vue-next'
 import SettingsAbout from './settings-about.js'
 import SettingsTheme from './settings-theme.vue'
-import SettingsWallpaper from './settings-wallpaper.vue'
 import SettingsLogo from './settings-logo.vue'
 import { SettingsToggle } from './settings-controls'
 import './settings.css'
@@ -20,7 +19,6 @@ const props = defineProps<{
   desktop: Desktop
   initialTab?: string
   defaults?: Desktop
-  wallpaperCategories?: { id: string; name: string }[]
   service?: (name: string, params: Record<string, unknown>) => Promise<unknown>
 }>()
 const emit = defineEmits<{
@@ -28,13 +26,11 @@ const emit = defineEmits<{
   close: []
   backup: []
   accountMount: [target: HTMLElement | null]
-  wallpaper: []
 }>()
 const tabs = [
   { name: '账号与同步', p: '账号登录、云同步、备份恢复与重置', id: 'account' },
   { name: '图标', p: '图标样式、间距与打开方式', id: 'icon' },
   { name: '桌面外观', p: '主题与侧边栏', id: 'layout' },
-  { name: '壁纸设置', p: '壁纸、遮罩与轮换', id: 'wallpaper' },
   { name: 'AI 连接', p: '连接状态、配对与桥接设置', id: 'ai' },
   { name: '关于', p: '', id: 'about' },
 ]
@@ -92,7 +88,7 @@ watch(active, async () => {
   await nextTick()
   if (content.value) content.value.scrollTop = 0
 })
-/** 备份、账号与壁纸操作由可信宿主接管，认证凭据不经过桌面配置。 */
+/** 备份与账号操作由可信宿主接管，认证凭据不经过桌面配置。 */
 function open(panel: string, target?: HTMLElement) {
   if (panel === 'account-mount') emit('accountMount', target || null)
   else if (panel === 'account-unmount') emit('accountMount', null)
@@ -272,12 +268,6 @@ onBeforeUnmount(() => {
                 <section class="xtab-appearance-section" aria-label="侧边栏"
                   ><h3 class="xtab-appearance-title">侧边栏</h3><SettingsSidebar :data="section('sidebar')" /></section
               ></div>
-              <SettingsWallpaper
-                v-else-if="active === 'wallpaper'"
-                :data="section('wallpaper')"
-                :categories="wallpaperCategories"
-                @wallpaper="emit('wallpaper')"
-              />
               <SettingsAbout v-else-if="active === 'about'" />
             </div>
           </div>
