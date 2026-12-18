@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { defineAsyncComponent, computed, nextTick, onMounted, onBeforeUnmount, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { X, Cloud, Download, Upload, RotateCcw } from 'lucide-vue-next'
 import accountStyles from './account-inline.css?url'
 import AiBridgeOverlay from './components/AiBridgeOverlay.vue'
@@ -7,6 +7,7 @@ import AiUsageGuide from './components/AiUsageGuide.vue'
 import ScriptPermissionGuide from './components/ScriptPermissionGuide.vue'
 import ComponentPreparationNotice from './components/ComponentPreparationNotice.vue'
 import MessageStack from './components/MessageStack.vue'
+import SyncConflictDialog from './components/SyncConflictDialog.vue'
 import { claimMessages, type MessageInbox, type XtabMessage } from './message-center'
 import { startComponentPreparation } from './component-preparation'
 import WebLinks from './components/WebLinks.vue'
@@ -62,6 +63,11 @@ const state = ref<ViewState>(),
   fileInput = ref<HTMLInputElement>()
 const aiBridgeStore = useAiBridgeStore()
 const ownShell = ref<InstanceType<typeof DesktopShell>>()
+// 冲突必须由用户在弹窗中选择一端才能继续；登录过期或未登录时先不弹，避免无解阻塞。
+const conflictOpen = computed(() => {
+  const current = state.value
+  return !!current?.profile && !current.document.authExpired && !!current.document.conflict
+})
 // 右下角消息窗体只保留本次页面弹出且尚未关闭的消息；已读由 claimMessages 统一落盘。
 const messages = ref<XtabMessage[]>([])
 /** 配置响应带未读消息时弹出；失败静默，桌面和其他提示不受影响。 */
@@ -877,7 +883,7 @@ onUnmounted(() => {
     ><button aria-label="关闭登录提示" @click="dismissAuthNotice"><X :size="16" /></button
   ></div>
   <div v-if="busy && !error" class="native-loading">正在保存桌面…</div>
-  <button v-if="state?.document.conflict || state?.document.error" class="sync-alert" @click="openPanel('account')"
+  <button v-if="!conflictOpen && (state?.document.conflict || state?.document.error)" class="sync-alert" @click="openPanel('account')"
     ><Cloud :size="14" />{{ state.document.conflict ? '同步冲突' : '同步未完成' }}</button
   >
   <button v-if="state?.init?.error && !error" class="sync-alert init-alert" @click="retryInit"
@@ -893,11 +899,12 @@ onUnmounted(() => {
       :prepare="settleDesktop"
       @busy="accountBusy = $event"
       @state="accountState"
-      @export="exportBackup"
       @error="error = $event"
     />
   </Teleport>
   <HistoryPanel v-if="panel === 'history'" @close="close" />
+  <!-- 冲突处理是无关闭按钮的阻塞弹窗，未选择一端前不能继续操作。 -->
+  <SyncConflictDialog v-if="state && conflictOpen" :state="state" :prepare="settleDesktop" @state="accountState" @export="exportBackup" />
   <AiBridgeOverlay @open-settings-page="openAiSettingsPage" />
   <!-- 扩展首次打开在右下角提示开启 AI 连接。 -->
   <AiUsageGuide @open-settings-page="openAiSettingsPage" />

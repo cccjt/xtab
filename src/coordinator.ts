@@ -35,6 +35,8 @@ export interface ViewState {
   document: LocalDocument
   profile: Profile | null
   init?: { ready: boolean; version?: string; error?: string; message?: MessageInbox }
+  /** 冲突来源：桌面配置或备忘录；仅用于宿主区分阻塞弹窗文案。 */
+  conflictSource?: 'desktop' | 'notes'
 }
 export type Message = {
   type:
@@ -191,6 +193,8 @@ function view(ctx: ViewState): ViewState {
       // 未读消息只存在于本次配置响应，随状态交给页面弹出，不写入本地缓存。
       message: runtimeConfig?.message,
     },
+    // 桌面冲突优先于备忘录冲突；两者同时存在时先处理桌面。
+    conflictSource: d.conflict ? 'desktop' : n?.conflict ? 'notes' : undefined,
   }
 }
 /** 标记本地修改并保留版本，标签页之间通过 storage 事件刷新。 */

@@ -321,24 +321,6 @@
 .account-inline .primary:hover:not(:disabled) {
   background: color-mix(in srgb, var(--primary-color, #1890ff) 85%, #fff);
 }
-/* 冲突与错误提示独立成块，不再挤在行列表内。 */
-.account-inline .conflict-box {
-  margin-top: 12px;
-  padding: 14px 16px;
-  border-radius: 12px;
-  font-size: 12px;
-  line-height: 1.7;
-  background: color-mix(in srgb, var(--primary-color, #1890ff) 5%, transparent);
-  border: 1px solid color-mix(in srgb, var(--primary-color, #1890ff) 15%, transparent);
-}
-.account-inline .conflict-box h3 {
-  margin: 0 0 6px;
-  font-size: 13px;
-  font-weight: 500;
-}
-.account-inline .conflict-box .text-button {
-  margin-top: 10px;
-}
 .account-inline .notice {
   padding: 12px;
   margin-bottom: 16px;
