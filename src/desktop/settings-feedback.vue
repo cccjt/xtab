@@ -94,11 +94,13 @@ async function submit(): Promise<void> {
   }
 }
 
-/** 加载更多历史反馈。 */
+/** 加载更多历史反馈；失败时回退页码，避免下次点击跳过该页。 */
 async function more(): Promise<void> {
   if (rows.value.length >= total.value || loading.value) return
-  page.value += 1
+  const target = page.value + 1
+  page.value = target
   await load(true)
+  if (error.value) page.value = target - 1
 }
 
 /** ISO 时间按浏览器时区展示，异常值不显示。 */
