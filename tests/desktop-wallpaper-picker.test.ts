@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { createDesktop } from '../src/native-model'
 import {
   applyDesktopWallpaper,
+  defaultWallpaperLibraries,
+  favoriteWallpaperLibrary,
+  loadWallpaperLibraries,
   loadWallpaperPage,
+  normalizeWallpaperLibraries,
   normalizeWallpaperPage,
   switchDesktopWallpaper,
   type WallpaperPickerService,
@@ -109,5 +113,32 @@ describe('自有桌面壁纸库', () => {
       ),
     ).resolves.toBe(desktop)
     expect(desktop.baseConfig.wallpaper).toMatchObject({ src: 'https://example.com/old.jpg' })
+  })
+
+  it('动态菜单映射数据源并丢弃未知来源、重复 ID 与内置收藏', () => {
+    const list = normalizeWallpaperLibraries({
+      libraries: [
+        { id: 'a', name: '官方精选', source: 'official' },
+        { id: 'b', name: '抖音壁纸', source: 'douyin' },
+        { id: 'a', name: '重复 ID', source: 'bing' },
+        { id: 'c', name: '未知来源', source: 'evil' },
+        { id: 'd', name: '我的收藏', source: 'favorites' },
+        { id: '', name: '空 ID', source: 'bing' },
+      ],
+    })
+    expect(list).toEqual([
+      { id: 'a', name: '官方精选', category: 'video', officialSource: 'xtab' },
+      { id: 'b', name: '抖音壁纸', category: 'video', officialSource: 'douyin' },
+    ])
+  })
+
+  it('菜单接口失败时抛出错误，调用方可回退内置菜单且不含我的收藏', async () => {
+    const request = vi.fn(async () => {
+      throw Error('菜单不可用')
+    })
+    await expect(loadWallpaperLibraries(service(request))).rejects.toThrow('菜单不可用')
+    expect(defaultWallpaperLibraries).toHaveLength(9)
+    expect(defaultWallpaperLibraries.some((item) => item.category === 'userCollect')).toBe(false)
+    expect(favoriteWallpaperLibrary).toMatchObject({ name: '我的收藏', category: 'userCollect' })
   })
 })

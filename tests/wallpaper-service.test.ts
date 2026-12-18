@@ -62,6 +62,14 @@ it('网页版壁纸列表只走自有公开接口', async () => {
     seed: '123',
   })
 })
+/** 壁纸库菜单公开只读，访客无需登录即可获取左侧导航。 */
+it('壁纸库菜单走公开接口且不读取会话', async () => {
+  const menus = { libraries: [{ id: 'a', name: '官方壁纸', source: 'official', sort: 10 }] }
+  vi.mocked(api).mockResolvedValue(menus)
+  await expect(wallpaperService({ action: 'libraries' })).resolves.toEqual(menus)
+  expect(api).toHaveBeenCalledWith('/xtab/wallpapers/libraries')
+  expect(readStore).not.toHaveBeenCalled()
+})
 it('收藏图片地址补全自有域名并保持渐变', async () => {
   vi.mocked(readStore).mockResolvedValue(session)
   vi.mocked(api).mockResolvedValue({
