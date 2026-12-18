@@ -247,7 +247,7 @@ async function load(target = 1, append = false) {
     if (result.tags) douyinTags.value = result.tags
     page.value = target
     more.value = result.hasMore
-    if (galleryMode.value) void fillGallery()
+    void fillGallery()
   } catch (reason) {
     if (id === requestId) error.value = reason instanceof Error ? reason.message : '壁纸加载失败'
   } finally {
@@ -465,6 +465,10 @@ async function upload(event: Event) {
     input.value = ''
   }
 }
+/** 卡片左上角类型图标：视频、纯色渐变或图片。 */
+function cardTypeIcon(item: { type?: number }) {
+  return item.type === 2 ? 'video' : item.type === 3 ? 'palette' : 'image'
+}
 /** 收藏身份由来源协议确定，官方视频没有收藏接口，不展示无效操作。 */
 function canFavorite(item: WallpaperItem) {
   return ['custom', 'bing', 'wallhaven', 'picsum', 'commons', 'color'].includes(item.source)
@@ -593,7 +597,7 @@ function scroll(event: Event) {
   const element = event.target as HTMLElement
   if (more.value && !loading.value && element.scrollHeight - element.scrollTop - element.clientHeight < 80) void load(page.value + 1, true)
 }
-/** 图库首屏或追加后不足一屏时自动补页，直到可以滚动或没有更多，避免无限滚动停住。 */
+/** 列表首屏或追加后不足一屏时自动补页，直到可以滚动或没有更多，避免无限滚动停住。 */
 async function fillGallery() {
   if (filling) return
   filling = true
@@ -601,7 +605,8 @@ async function fillGallery() {
     for (let guard = 0; guard < 3 && alive; guard++) {
       await nextTick()
       const element = scrollElement.value
-      if (!galleryMode.value || !element || !more.value || loading.value) return
+      // 元素尚未完成布局（高度为 0）时跳过，避免测试环境或隐藏面板误触发补页。
+      if (!element || !element.clientHeight || !more.value || loading.value) return
       if (element.scrollHeight - element.clientHeight >= 80) return
       const before = rows.value.length
       await load(page.value + 1, true)
@@ -734,7 +739,6 @@ onBeforeUnmount(() => {
                               class="d-figure cursor-pointer d-paper-image"
                               data-xtab-wallpaper-card
                               data-xtab-gradient
-                              style="--62e27e96: 120px; --01865710: 100%"
                             >
                               <i
                                 class="paper-down flex items-center justify-center"
@@ -745,6 +749,10 @@ onBeforeUnmount(() => {
                                   ><WallpaperIcon name="eye" data-xtab-wallpaper-card /></i
                               ></i>
                               <span data-xtab-wallpaper-card />
+                              <!-- 左上角类型图标与底部名称浮层，与后台预览保持一致 -->
+                              <i class="wallpaper-card-badge" data-xtab-wallpaper-card
+                                ><WallpaperIcon :name="cardTypeIcon(item)" :size="14" /></i
+                              ><span class="wallpaper-card-name" data-xtab-wallpaper-card :title="item.name">{{ item.name }}</span>
                               <div
                                 class="el-image"
                                 :style="{ background: item.src }"
@@ -866,19 +874,9 @@ onBeforeUnmount(() => {
                     :aria-busy="loading"
                     @scroll="scroll"
                   >
-                    <div
-                      :class="[
-                        galleryMode ? 'wallpaper-gallery-contents' : 'd-paper-ul',
-                        { 'wallpaper-douyin-grid': category === 'video' && officialSource === 'douyin' },
-                      ]"
-                    >
+                    <div :class="galleryMode ? 'wallpaper-gallery-contents' : 'd-paper-ul'">
                       <div v-if="category === 'bing' && bingToday" class="paper-bing d-sub" data-xtab-bing>
-                        <div
-                          class="d-figure cursor-pointer paper-figure"
-                          data-xtab-wallpaper-card
-                          data-xtab-bing
-                          style="--62e27e96: 120px; --01865710: 100%; max-width: 198px"
-                        >
+                        <div class="d-figure cursor-pointer paper-figure" data-xtab-wallpaper-card data-xtab-bing>
                           <i
                             title="预览"
                             class="paper-down flex items-center justify-center"
@@ -897,6 +895,12 @@ onBeforeUnmount(() => {
                                 :alt="bingToday.name"
                                 style="object-fit: cover" /></div
                           ></div>
+                          <!-- 左上角类型图标与底部名称浮层，与后台预览保持一致 -->
+                          <i class="wallpaper-card-badge" data-xtab-wallpaper-card
+                            ><WallpaperIcon :name="cardTypeIcon(bingToday)" :size="14" /></i
+                          ><span class="wallpaper-card-name" data-xtab-wallpaper-card :title="bingToday.copyright || bingToday.name">{{
+                            bingToday.copyright || bingToday.name
+                          }}</span>
                           <div class="d-image-select" title="设为壁纸" data-xtab-wallpaper-card @click.stop="select(bingToday)"
                             ><button class="d-image-select-btn d-flex-center" data-xtab-wallpaper-card :disabled="!!applying"
                               ><i class="d-icon f20" data-xtab-wallpaper-card><WallpaperIcon name="check" :size="20" /></i></button
@@ -933,11 +937,7 @@ onBeforeUnmount(() => {
                         :class="galleryMode ? 'picsum-gallery-item' : category === 'video' ? 'official-cell' : 'local-media-card'"
                         :style="category === 'video' ? { position: 'relative' } : undefined"
                       >
-                        <div
-                          class="d-figure cursor-pointer d-paper-image"
-                          data-xtab-wallpaper-card
-                          style="--62e27e96: 120px; --01865710: 100%"
-                        >
+                        <div class="d-figure cursor-pointer d-paper-image" data-xtab-wallpaper-card>
                           <i
                             title="预览"
                             class="paper-down flex items-center justify-center"
@@ -979,6 +979,12 @@ onBeforeUnmount(() => {
                             ><button class="d-image-select-btn d-flex-center" data-xtab-wallpaper-card :disabled="!!applying"
                               ><i class="d-icon f20" data-xtab-wallpaper-card><WallpaperIcon name="check" :size="20" /></i></button
                           ></div>
+                          <!-- 左上角类型图标与底部名称浮层，与后台预览保持一致 -->
+                          <i class="wallpaper-card-badge" data-xtab-wallpaper-card
+                            ><WallpaperIcon :name="cardTypeIcon(item)" :size="14" /></i
+                          ><span v-if="item.name" class="wallpaper-card-name" data-xtab-wallpaper-card :title="item.name">{{
+                            item.name
+                          }}</span>
                         </div>
                         <span
                           v-if="category === 'video' && officialAdmin && item.source !== 'douyin'"
@@ -998,34 +1004,6 @@ onBeforeUnmount(() => {
                           @click.stop="remove(item, true)"
                           >删除</span
                         >
-                        <span
-                          v-if="category === 'video' && item.source !== 'douyin'"
-                          style="
-                            position: absolute;
-                            left: 4px;
-                            bottom: 4px;
-                            z-index: 10;
-                            background: rgba(0, 0, 0, 0.5);
-                            color: #fff;
-                            border-radius: 4px;
-                            padding: 0 5px;
-                            font-size: 11px;
-                            line-height: 16px;
-                          "
-                          >{{ String(item.createTime || '').slice(0, 10) }}</span
-                        >
-                        <div v-if="item.source === 'douyin'" class="wallpaper-douyin-credit">
-                          <span>{{ item.type === 2 ? '动态' : '静态' }}</span>
-                          <a v-if="item.sourceUrl" :href="item.sourceUrl" target="_blank" rel="noopener noreferrer" :title="item.name">{{
-                            item.author || '查看原作品'
-                          }}</a>
-                        </div>
-                        <span v-if="item.label" class="picsum-gallery-source">{{ item.label }}</span><span
-                          v-if="galleryMode"
-                          class="picsum-gallery-author"
-                          :title="item.name"
-                          >{{ item.name }}</span
-                        >
                         <button v-if="category === 'local'" class="local-del" data-xtab-local-wallpaper title="删除" @click="remove(item)"
                           ><WallpaperIcon name="close" :size="16"
                         /></button>
@@ -1040,12 +1018,9 @@ onBeforeUnmount(() => {
                       </div>
                     </div>
                     <p v-if="!cards.length" class="d-sub" role="status">{{ loading ? '正在加载壁纸…' : error ? '' : '没有更多图片' }}</p>
-                    <p v-else-if="galleryMode && (loading || !more)" class="picsum-gallery-status" role="status">{{
+                    <p v-else-if="loading || !more" class="picsum-gallery-status" role="status">{{
                       loading ? '正在加载更多…' : '没有更多图片'
                     }}</p>
-                    <button v-if="!galleryMode && more" class="wallpaper-load-more" :disabled="loading" @click="load(page + 1, true)">{{
-                      loading ? '加载中…' : '加载更多'
-                    }}</button>
                   </div>
                 </section>
               </div>

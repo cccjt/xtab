@@ -8,10 +8,57 @@
 .d-figure[data-xtab-wallpaper-card] {
   --btn-size: 40px;
   position: relative;
-  height: var(--62e27e96);
-  width: var(--01865710);
+  width: 100%;
+  height: auto;
+  /* 壁纸卡片统一按 16:9 展示，宽度跟随网格列宽（最小 280px） */
+  aspect-ratio: 16 / 9;
   border-radius: 12px;
   overflow: hidden;
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.16),
+    0 4px 10px rgba(0, 0, 0, 0.1);
+  transition: box-shadow 0.2s;
+}
+.d-figure[data-xtab-wallpaper-card]:hover {
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.22),
+    0 10px 24px rgba(0, 0, 0, 0.16);
+}
+/* 左上角类型图标：标明图片、视频或纯色渐变 */
+.wallpaper-card-badge {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+/* 底部名称浮层：单行截断，渐变遮罩保证文字可读 */
+.wallpaper-card-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  display: block;
+  padding: 24px 10px 6px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0.28) 55%, transparent);
+  color: #fff;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
 }
 .d-figure .d-figure-preview[data-xtab-wallpaper-card] {
   width: 100%;
@@ -104,7 +151,7 @@
   opacity: 1;
 }
 .d-figure[data-xtab-gradient] {
-  height: 120px;
+  height: auto;
 }
 .webGradients-group li[data-xtab-gradient] {
   cursor: pointer;
@@ -168,7 +215,9 @@
   justify-content: center;
   gap: 4px;
   width: 100%;
-  height: 120px;
+  height: auto;
+  /* 添加入口与壁纸卡片保持相同的 16:9 尺寸 */
+  aspect-ratio: 16 / 9;
   border-radius: 12px;
   border: 1px dashed rgba(var(--alpha-color), 0.16);
   background: rgba(var(--alpha-color), 0.05);
@@ -181,7 +230,7 @@
 }
 .local-media-card[data-xtab-local-wallpaper] {
   position: relative;
-  height: 120px;
+  height: auto;
 }
 .local-media-card[data-xtab-local-wallpaper] .is-active {
   box-shadow: inset 0 0 0 2px #1890ff;
@@ -299,21 +348,21 @@
   margin-right: 10px;
 }
 .paper-bing[data-xtab-bing] {
-  grid-column: span 4;
+  grid-column: 1 / -1;
   display: flex;
 }
 .paper-bing > div p[data-xtab-bing] {
   line-height: 16px;
 }
 .paper-bing .paper-figure[data-xtab-bing] {
-  max-width: 235px;
-  min-width: 188px;
+  max-width: 280px;
+  min-width: 200px;
   margin-right: 15px;
 }
 .collect-btn[data-xtab-favorites] {
   position: absolute;
   bottom: 6px;
-  left: 6px;
+  right: 6px;
   z-index: 9;
   font-size: 20px;
   color: #fe2c55;
@@ -802,7 +851,7 @@
 }
 .picsum-gallery-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   gap: 12px;
   overflow: auto;
   flex: 1;
@@ -814,15 +863,6 @@
 }
 .picsum-gallery-item .d-paper-image {
   width: 100%;
-}
-.picsum-gallery-author {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-  opacity: 0.7;
-  margin-top: 5px;
 }
 .picsum-gallery-status {
   grid-column: 1 / -1;
@@ -852,18 +892,6 @@
 }
 .picsum-gallery-item {
   position: relative;
-}
-.picsum-gallery-source {
-  position: absolute;
-  top: 6px;
-  left: 6px;
-  z-index: 1;
-  background: #0009;
-  color: #fff;
-  border-radius: 6px;
-  padding: 2px 6px;
-  font-size: 11px;
-  line-height: 1.4;
 }
 /* 原版依赖的布局及工具类局部展开，不加载原版 UI 运行时。 */
 .own-wallpaper-picker {
@@ -1051,8 +1079,7 @@
 }
 .d-paper-ul {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  grid-template-rows: 120px;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   grid-auto-flow: dense;
   grid-gap: 15px;
 }
@@ -1075,7 +1102,7 @@
 }
 .local-media-card {
   position: relative;
-  height: 120px;
+  height: auto;
 }
 .d-figure-preview video,
 .el-image,
@@ -1175,13 +1202,6 @@
 }
 .wall-ul {
   white-space: nowrap;
-}
-.wallpaper-load-more {
-  display: block;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  margin: 12px auto;
 }
 .wallpaper-setting-overlay {
   position: fixed;
@@ -1523,29 +1543,6 @@
   font: inherit;
   cursor: pointer;
 }
-.own-wallpaper-picker .wallpaper-douyin-filters a,
-.own-wallpaper-picker .wallpaper-douyin-credit a {
+.own-wallpaper-picker .wallpaper-douyin-filters a {
   color: var(--primary-color);
-}
-.own-wallpaper-picker .wallpaper-douyin-credit {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 2px;
-  font-size: 12px;
-  line-height: 20px;
-}
-.own-wallpaper-picker .wallpaper-douyin-grid {
-  grid-template-rows: minmax(148px, auto);
-  grid-auto-rows: minmax(148px, auto);
-}
-.own-wallpaper-picker .wallpaper-douyin-credit span {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-.own-wallpaper-picker .wallpaper-douyin-credit a {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }

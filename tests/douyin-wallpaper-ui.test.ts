@@ -169,7 +169,7 @@ it('抖音入口紧随官方壁纸菜单，直接进入且切回官方时恢复�
   await view.click('官方壁纸')
   await settle()
   expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'official' }))
-  expect(view.nodes().some((n) => n.props.href === row.sourceUrl)).toBe(false)
+  expect(view.nodes().some((n) => n.props.class === 'wallpaper-card-name' && view.text(n) === row.name)).toBe(false)
 })
 
 it('有管理权限也不能在抖音来源上传或删除，迟到自有图库响应不覆盖抖音', async () => {
@@ -191,12 +191,14 @@ it('有管理权限也不能在抖音来源上传或删除，迟到自有图库�
   await settle()
   finish({ data: [{ id: 'stale', url: 'https://example.com/stale' }], count: 1 })
   await settle()
-  expect(view.nodes().some((n) => n.props.href === row.sourceUrl)).toBe(true)
+  expect(view.nodes().some((n) => n.props.class === 'wallpaper-card-name' && view.text(n) === row.name)).toBe(true)
   expect(view.nodes().some((n) => view.text(n) === '上传壁纸' || view.text(n) === '删除')).toBe(false)
-  await view.click('加载更多')
+  // 「加载更多」按钮已由无限滚动取代，触底滚动继续请求下一页。
+  const scroller = view.nodes().find((n) => n.props.onScroll)!
+  scroller.props.onScroll({ target: { scrollHeight: 300, scrollTop: 250, clientHeight: 100 } })
   await settle()
   expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'douyin', cursor: 16 }))
-  expect(view.nodes().filter((n) => n.props.href === row.sourceUrl)).toHaveLength(1)
+  expect(view.nodes().filter((n) => n.props.class === 'wallpaper-card-name' && view.text(n) === row.name)).toHaveLength(1)
   expect(view.errors).toEqual([])
 })
 
