@@ -122,11 +122,18 @@ watch(
 const scriptBridge = window as unknown as {
   __XTAB_SERVICE?: typeof desktopService
   __XTAB_OPEN?: (panel: string) => void
-  __XTAB_USER?: () => { id: string; name: string; avatar: string } | null
+  __XTAB_USER?: () => Promise<{ id: string; name: string; avatar: string; token: string } | null>
 }
-const scriptUser = () => {
+const scriptUser = async () => {
   const profile = state.value?.profile
-  return profile ? { id: profile.userId, name: profile.nickname || '云创未来用户', avatar: avatarImageUrl(profile.avatar) } : null
+  if (!profile) return null
+  const session = await readStore<Session | null>('session')
+  return {
+    id: profile.userId,
+    name: profile.nickname || '云创未来用户',
+    avatar: avatarImageUrl(profile.avatar),
+    token: session?.token || '',
+  }
 }
 const scriptOpen = (panel: string) => ownShell.value?.openSettings(panel)
 // 自有 Vue 桌面持续展示最新编辑，不被串行保存中较早一轮的回执回滚。

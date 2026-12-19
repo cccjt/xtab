@@ -243,7 +243,7 @@ function folderItemStyle(entry: DesktopEntry) {
     : style
 }
 const viewportWidth = ref(typeof window === 'undefined' ? 1440 : window.innerWidth)
-/** 窄屏把侧栏收成底部悬浮按钮，不再占用网格宽度。 */
+/** 窄屏把侧栏收成左侧圆形入口，不再占用网格宽度。 */
 const isMobile = computed(() => viewportWidth.value <= MOBILE_BREAKPOINT)
 const mobileSidebarOpen = ref(false)
 watch(isMobile, (value) => {
@@ -251,6 +251,7 @@ watch(isMobile, (value) => {
 })
 const dragId = ref('')
 const desktopRoot = ref<HTMLElement>()
+const sidebarEl = ref<HTMLElement>()
 const mainElement = ref<HTMLElement>()
 const groupAdd = ref<HTMLElement>()
 const groupWrap = ref<HTMLElement>()
@@ -1907,7 +1908,7 @@ function leaveSidebar() {
     if (groupEditor.value === undefined && menu.value?.kind !== 'group') sidebarActive.value = false
   }, 500)
 }
-/** 窄屏底部悬浮按钮：显示当前分组图标与名称，点开完整侧栏面板。 */
+/** 窄屏左侧圆形入口：显示当前分组图标，点开向右展开的横向图标条。 */
 const activeGroupName = computed(() => groups.value.find((group) => group.id === activeGroup.value)?.name || '分组')
 const activeGroupGlyph = computed(() => {
   const group = groups.value.find((item) => item.id === activeGroup.value)
@@ -1920,6 +1921,44 @@ function toggleMobileSidebar() {
 function closeMobileSidebar() {
   if (isMobile.value) mobileSidebarOpen.value = false
 }
+/** 横向图标条定位：左侧入口 12px + 按钮 44px + 间距 8px，右侧留 12px。 */
+const MOBILE_BAR_LEFT = 64
+const MOBILE_BAR_RIGHT = 12
+/** 商城与 AI 两个可选入口的宽度：56px 项宽 + 左右各 2px 间距。 */
+const MOBILE_BAR_OPTIONAL_WIDTH = 120
+const mobileBarCompact = ref(false)
+/**
+ * 横向图标条宽度按桌面实际可用宽度约束；放不下时先隐藏商城与 AI，
+ * 分组区仍有溢出则在条内横向滚动。
+ */
+function updateMobileBarCompact() {
+  const body = sidebarEl.value?.querySelector<HTMLElement>('.app-sidebar-body')
+  if (!body) return
+  if (!isMobile.value) {
+    // 回到宽屏时清掉窄屏写入的宽度上限，避免影响可调宽度的桌面侧栏。
+    body.style.removeProperty('max-width')
+    mobileBarCompact.value = false
+    return
+  }
+  const group = body.querySelector<HTMLElement>('.app-sidebar-group')
+  if (!group) return
+  const width = desktopRoot.value?.clientWidth || window.innerWidth
+  const limit = Math.max(120, width - MOBILE_BAR_LEFT - MOBILE_BAR_RIGHT)
+  body.style.maxWidth = limit + 'px'
+  // 隐藏后按被隐藏入口的固定宽度补回自然宽度，避免显隐之间反复切换。
+  const natural =
+    body.clientWidth - group.clientWidth + group.scrollWidth + (mobileBarCompact.value ? MOBILE_BAR_OPTIONAL_WIDTH : 0)
+  mobileBarCompact.value = natural > limit
+}
+watch([mobileSidebarOpen, viewportWidth, () => groups.value.length], async () => {
+  await nextTick()
+  updateMobileBarCompact()
+})
+// 收起状态也有布局，挂载后先量一次，展开时不会先闪出商城与 AI 再隐藏。
+onMounted(async () => {
+  await nextTick()
+  updateMobileBarCompact()
+})
 /** 窄屏选择分组后面板自动收起，桌面端保持原行为。 */
 function onGroupClick(groupId: string) {
   hideSidebarTip()
@@ -2057,11 +2096,18 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
   <div
     v-if="viewMode === 'widget'"
     id="app-sidebar"
+    ref="sidebarEl"
     :inert="blocked || undefined"
     class="app-sidebar fixed top-0 bottom-0"
     :class="[
       'is-' + appearance.placement,
-      { 'is-autoHide': appearance.autoHide, active: sidebarActive, 'is-mobile': isMobile, 'is-mobile-open': isMobile && mobileSidebarOpen },
+      {
+        'is-autoHide': appearance.autoHide,
+        active: sidebarActive,
+        'is-mobile': isMobile,
+        'is-mobile-open': isMobile && mobileSidebarOpen,
+        'is-mobile-compact': isMobile && mobileBarCompact,
+      },
     ]"
     @mouseenter="enterSidebar"
     @mouseleave="leaveSidebar"
@@ -2133,6 +2179,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
               <path d="M5 12h14" />
             </svg>
           </i>
+          <p class="app-sidebar-entry-label" data-xtab-sidebar>添加</p>
         </li>
       </div>
       <div
@@ -2143,7 +2190,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
         @mouseenter="showSidebarTip($event, '组件商城')"
         @mouseleave="hideSidebarTip"
       >
-        <p data-xtab-sidebar>
+        <p class="app-sidebar-entry-icon" data-xtab-sidebar>
           <i class="f22 d-icon" data-xtab-sidebar data-xtab-glyph>
             <svg
               viewBox="0 0 24 24"
@@ -2159,6 +2206,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
             </svg>
           </i>
         </p>
+        <p class="app-sidebar-entry-label" data-xtab-sidebar>组件商城</p>
       </div>
       <div
         class="app-sidebar-setting app-sidebar-ai d-flex-center opacity-60"
@@ -2169,7 +2217,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
         @mouseenter="showSidebarTip($event, 'AI 连接')"
         @mouseleave="hideSidebarTip"
       >
-        <p data-xtab-sidebar>
+        <p class="app-sidebar-entry-icon" data-xtab-sidebar>
           <i class="f22 d-icon" data-xtab-sidebar data-xtab-glyph>
             <svg
               viewBox="0 0 24 24"
@@ -2190,6 +2238,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
             </svg>
           </i>
         </p>
+        <p class="app-sidebar-entry-label" data-xtab-sidebar>AI 连接</p>
       </div>
       <div
         class="app-sidebar-setting app-sidebar-settings d-flex-center opacity-60"
@@ -2199,7 +2248,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
         @mouseenter="showSidebarTip($event, '设置')"
         @mouseleave="hideSidebarTip"
       >
-        <p data-xtab-sidebar>
+        <p class="app-sidebar-entry-icon" data-xtab-sidebar>
           <i class="f22 d-icon" data-xtab-sidebar data-xtab-glyph>
             <svg
               viewBox="0 0 24 24"
@@ -2218,6 +2267,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
             </svg>
           </i>
         </p>
+        <p class="app-sidebar-entry-label" data-xtab-sidebar>设置</p>
       </div>
     </div>
   </div>
@@ -2231,7 +2281,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
       >{{ sidebarTip.text }}</div
     >
   </Teleport>
-  <!-- 窄屏不占用内容宽度：侧栏收成底部悬浮按钮，点击展开完整侧栏面板。 -->
+  <!-- 窄屏不占用内容宽度：左侧圆形入口只保留当前分组图标，点击向右展开横向图标条。 -->
   <template v-if="viewMode === 'widget' && isMobile">
     <div v-if="mobileSidebarOpen" class="app-sidebar-backdrop" @click="mobileSidebarOpen = false"></div>
     <button
@@ -2239,17 +2289,16 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
       class="app-sidebar-fab"
       :class="{ 'is-open': mobileSidebarOpen }"
       :aria-expanded="mobileSidebarOpen"
-      aria-label="打开侧边栏"
+      :aria-label="'展开侧边栏，当前分组：' + activeGroupName"
       :inert="blocked || undefined"
       data-xtab-sidebar
       @click="toggleMobileSidebar"
     >
       <i class="d-icon app-sidebar-fab-icon" data-xtab-glyph>
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
           <path v-for="(path, index) in activeGroupGlyph.paths" :key="index" :d="path" />
         </svg>
       </i>
-      <span class="app-sidebar-fab-name">{{ activeGroupName }}</span>
     </button>
   </template>
   <div

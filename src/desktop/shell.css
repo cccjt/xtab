@@ -898,56 +898,170 @@
   transform: translate(0);
 }
 
-/* 窄屏：侧栏不占内容宽度，收成底部悬浮按钮；点击展开完整侧栏面板。 */
+/* 窄屏：侧栏不占内容宽度，左侧只留圆形入口；点击向右展开一条横向图标条。 */
 .app-sidebar.is-mobile[data-xtab-sidebar] {
   top: auto;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  width: 100% !important;
-  height: auto;
-  max-height: min(78dvh, 560px);
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  left: 64px;
+  right: auto;
+  width: auto;
+  height: 64px;
+  max-height: none;
   z-index: 3;
+  transform: none;
   animation: none;
 }
 
+/* 横向图标条：与入口同处底部，每一项「图标 + 名称」两行，内容超出时先隐藏商城与 AI。 */
 .app-sidebar.is-mobile .app-sidebar-body[data-xtab-sidebar] {
+  flex-direction: row;
+  align-items: center;
   justify-content: flex-start;
-  max-height: min(78dvh, 560px);
-  padding: 10px 10px calc(12px + env(safe-area-inset-bottom));
-  border-radius: 20px 20px 0 0;
-  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.28);
-  transform: translateY(105%);
-  transition: transform 0.24s ease;
+  gap: 2px;
+  width: auto;
+  max-width: calc(100vw - 76px);
+  height: 64px;
+  padding: 0 8px;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-12px);
+  transition:
+    transform 0.22s ease,
+    opacity 0.22s ease,
+    visibility 0.22s;
   pointer-events: auto;
 }
 
-/* 面板收起后外层容器仍覆盖底部；必须让出指针，否则整块屏幕无法触摸滚动。 */
+/* 面板收起后外层容器仍覆盖视口；必须让出指针，否则无法点击桌面。 */
 .app-sidebar.is-mobile:not(.is-mobile-open)[data-xtab-sidebar] {
   pointer-events: none;
 }
 
 .app-sidebar.is-mobile.is-mobile-open .app-sidebar-body[data-xtab-sidebar],
 .app-sidebar.is-mobile.is-autoHide.is-mobile-open .app-sidebar-body[data-xtab-sidebar] {
-  transform: translateY(0);
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(0);
 }
 
-/* 自动隐藏配置在窄屏也由面板开关控制，不能被左右位移规则藏起来。 */
+/* 自动隐藏在窄屏不生效，展开状态只由左侧入口控制，不能被位移规则提前藏起。 */
 .app-sidebar.is-mobile.is-autoHide .app-sidebar-body[data-xtab-sidebar] {
-  transform: translateY(105%);
+  transform: translateX(-12px);
+}
+
+/* 每一项统一为「图标 + 名称」两行，图标区固定 30px，所有图标与文字基线一致。 */
+.app-sidebar.is-mobile .app-sidebar-avatar[data-xtab-sidebar],
+.app-sidebar.is-mobile .app-sidebar-setting[data-xtab-sidebar],
+.app-sidebar.is-mobile .app-sidebar-group .app-group-item[data-xtab-sidebar] {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 56px;
+  margin: 0 2px;
+  padding: 0;
 }
 
 .app-sidebar.is-mobile .app-sidebar-avatar[data-xtab-sidebar] {
-  margin: 4px auto 14px;
+  margin-left: 2px;
+  margin-right: 6px;
 }
 
+.app-sidebar.is-mobile .app-sidebar-avatar > span[data-xtab-sidebar] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.app-sidebar.is-mobile .d-icon[data-xtab-sidebar] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+}
+
+.app-sidebar.is-mobile .app-sidebar-avatar p[data-xtab-sidebar] {
+  margin: 0;
+  font-size: 10px;
+  line-height: 14px;
+}
+
+/* 头像改为块级尺寸，避免 inline 基线间隙让「登录」比其它名称低 2px。 */
+.app-sidebar.is-mobile .app-sidebar-avatar .el-avatar[data-xtab-sidebar] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: top;
+}
+
+/* 分组区横向排列；空间仍不足时在条内横向滚动，不撑破外框。 */
 .app-sidebar.is-mobile .app-sidebar-group[data-xtab-sidebar] {
-  flex: none;
-  max-height: min(46dvh, 320px);
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: row;
+  align-items: center;
+  min-width: 0;
+  max-height: none;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
-.app-sidebar.is-mobile .app-sidebar-setting[data-xtab-sidebar] {
-  height: 44px;
+.app-sidebar.is-mobile .app-sidebar-ul[data-xtab-sidebar] {
+  display: flex;
+  flex: none;
+  flex-direction: row;
+}
+
+.app-sidebar.is-mobile .app-sidebar-group .app-group-item[data-xtab-sidebar] {
+  width: 56px;
+}
+
+.app-sidebar.is-mobile .app-group-item > div[data-xtab-sidebar] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+}
+
+.app-sidebar.is-mobile .app-sidebar-entry-icon[data-xtab-sidebar] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  margin: 0;
+}
+
+/* 分组名与商城、AI、设置的名称统一 10px 一行，超长省略。 */
+.app-sidebar.is-mobile .app-sidebar-group .app-group-item-title[data-xtab-sidebar],
+.app-sidebar.is-mobile .app-sidebar-entry-label[data-xtab-sidebar] {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  font-size: 10px;
+  line-height: 14px;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 横向条放不下时优先隐藏商城与 AI，保留分组、添加与设置入口。 */
+.app-sidebar.is-mobile.is-mobile-compact .app-sidebar-store[data-xtab-sidebar],
+.app-sidebar.is-mobile.is-mobile-compact .app-sidebar-ai[data-xtab-sidebar] {
+  display: none;
+}
+
+/* 商城、AI 与设置的名称只在窄屏横向条显示，宽屏侧栏保持纯图标。 */
+.app-sidebar-entry-label {
+  display: none;
 }
 
 .app-sidebar-backdrop {
@@ -957,47 +1071,40 @@
   background: rgba(0, 0, 0, 0.35);
 }
 
-/* 底部悬浮入口：显示当前分组图标和名称，打开完整侧栏面板。 */
+/* 左下角圆形入口：只显示当前分组图标，点击向右展开横向图标条。 */
 .app-sidebar-fab {
   position: fixed;
-  left: 50%;
-  bottom: calc(16px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
+  left: 12px;
+  top: auto;
+  bottom: calc(26px + env(safe-area-inset-bottom));
+  transform: none;
   z-index: 4;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  display: grid;
+  place-items: center;
+  width: 44px;
   height: 44px;
-  padding: 0 18px;
+  padding: 0;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 22px;
+  border-radius: 50%;
   color: var(--img-text, #fff);
   background: rgba(var(--img-bg, 0, 0, 0), 0.55);
   backdrop-filter: blur(16px) saturate(150%);
   -webkit-backdrop-filter: blur(16px) saturate(150%);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
-  font-size: 13px;
   line-height: 1;
   cursor: pointer;
 }
 
 .app-sidebar-fab:active {
-  transform: translateX(-50%) scale(0.96);
+  transform: scale(0.94);
 }
 
 .app-sidebar-fab.is-open {
-  opacity: 0.92;
+  background: rgba(var(--img-bg, 0, 0, 0), 0.7);
 }
 
 .app-sidebar-fab-icon {
   display: inline-flex;
-}
-
-.app-sidebar-fab-name {
-  max-width: 8em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .app-sidebar-avatar[data-xtab-sidebar] {

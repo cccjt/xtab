@@ -96,7 +96,7 @@ async function backgroundService(service: string, params: Record<string, unknown
   throw Error('后台上下文不支持打开账号面板，请在组件界面中操作')
 }
 
-async function requestProfile(): Promise<{ id: string; name: string; avatar: string } | null> {
+async function requestProfile(): Promise<{ id: string; name: string; avatar: string; token: string } | null> {
   try {
     return await runtimeCall({ type: BACKGROUND_RUNTIME_MESSAGE, action: 'profile' })
   } catch {
