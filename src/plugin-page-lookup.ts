@@ -5,6 +5,8 @@ export interface ScriptLookupItem {
   type?: string
   name?: string
   size?: string
+  icon?: string
+  scriptStorageId?: string
   children?: ScriptLookupItem[]
   config?: {
     sourceScript?: string
