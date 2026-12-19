@@ -66,6 +66,66 @@ it('GM_cloudStorage 配置与备忘录专用正文接口隔离，并支持变更
   expect(runtime.root.changed).toEqual({ key: 'preferences', remote: true })
 })
 
+it('组件内部到达滚动边界后把滚轮和触摸增量转交宿主', async () => {
+  const r = runner(false, { getComputedStyle: () => ({ overflowY: 'visible' }) })
+  await r.start('root.ready=1')
+  const wheel = {
+    deltaY: 120,
+    deltaX: 0,
+    ctrlKey: false,
+    defaultPrevented: false,
+    target: { nodeType: 1, parentElement: null },
+    preventDefault() {
+      this.defaultPrevented = true
+    },
+  }
+  r.fire('wheel', wheel)
+  expect(wheel.defaultPrevented).toBe(true)
+  expect(r.messages.filter((m) => m.type === 'xtab-script:gesture').at(-1)?.value).toMatchObject({
+    kind: 'wheel',
+    phase: 'move',
+    deltaY: 120,
+  })
+  r.fire('touchstart', { touches: [{ clientY: 300 }] })
+  const move = {
+    touches: [{ clientY: 220 }],
+    defaultPrevented: false,
+    target: { nodeType: 1, parentElement: null },
+    preventDefault() {
+      this.defaultPrevented = true
+    },
+  }
+  r.fire('touchmove', move)
+  expect(move.defaultPrevented).toBe(true)
+  expect(r.messages.filter((m) => m.type === 'xtab-script:gesture').at(-1)?.value).toMatchObject({
+    kind: 'pan',
+    phase: 'move',
+    deltaY: 80,
+  })
+  r.fire('touchend', {})
+  expect(r.messages.filter((m) => m.type === 'xtab-script:gesture').at(-1)?.value).toMatchObject({ kind: 'pan', phase: 'end' })
+})
+
+it('组件内部还有可滚动区域时滚轮不被宿主接管', async () => {
+  const r = runner(false, { getComputedStyle: () => ({ overflowY: 'auto' }) })
+  await r.start('root.ready=1')
+  const scroller = { nodeType: 1, scrollHeight: 1000, clientHeight: 400, scrollTop: 100, parentElement: null }
+  const inner = { nodeType: 1, scrollHeight: 0, clientHeight: 0, parentElement: scroller }
+  let prevented = false
+  r.fire('wheel', {
+    deltaY: 120,
+    deltaX: 0,
+    ctrlKey: false,
+    defaultPrevented: false,
+    target: inner,
+    preventDefault() {
+      prevented = true
+    },
+  })
+  expect(prevented).toBe(false)
+  expect(r.messages.some((m) => m.type === 'xtab-script:gesture')).toBe(false)
+})
+
 function runner(debug = false, extraContext: Record<string, unknown> = {}) {
   const messages: any[] = [],
     handlers: Record<string, Function> = {},
@@ -139,8 +199,13 @@ function runner(debug = false, extraContext: Record<string, unknown> = {}) {
     gesture(type = 'click') {
       for (const fn of docHandlers[type] || []) fn({ type, isTrusted: true })
     },
-    async start(code: string, layout: any = { size: '2x2', theme: 'light' }, view = 'card', extra: Record<string, unknown> = {}) {
-      await send({
+    /** 触发沙箱窗口事件，用于验证滚轮/触摸边界转发。 */
+    fire(type: string, event: any) {
+      const fn = handlers[type]
+      if (!fn) throw Error('未注册事件：' + type)
+      return fn(event)
+    },
+    async start(code: string, layout: any = { size: '2x2', theme: 'light' }, view = 'card', extra: Record<string, unknown> = {}) {      await send({
         type: 'xtab-script:init',
         code,
         metadata: { name: '测试', description: '测试' },

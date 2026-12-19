@@ -41,6 +41,15 @@ it('图文说明随本机草稿保存并随审核请求上传和回读', async (
   expect(published.plugin.introduction).toBe(introduction)
 })
 
+it('AI 桥接保存的草稿保留 aiManaged，后续普通保存继续保留', async () => {
+  const first = (await pluginService({ params: { action: 'save', ...draft, aiManaged: true } })) as any
+  expect(first.plugin).toMatchObject({ local: true, aiManaged: true })
+  const second = (await pluginService({ params: { action: 'save', ...draft, id: first.plugin.id } })) as any
+  expect(second.plugin).toMatchObject({ aiManaged: true })
+  const ordinary = (await pluginService({ params: { action: 'save', ...draft, name: '普通保存' } })) as any
+  expect(ordinary.plugin.aiManaged).toBeUndefined()
+})
+
 it('作者未发布的插件详情从我的插件读取，避免公开详情必然返回 404', async () => {
   state.set('session', { token: 'draft-detail-owner', profile: {} })
   vi.mocked(api).mockImplementation(async (path) => {

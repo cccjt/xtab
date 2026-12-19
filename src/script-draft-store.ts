@@ -24,6 +24,8 @@ export interface ScriptDraft {
   openSource: boolean
   /** 已提交过的云端组件标识；空表示纯本机草稿。 */
   pluginId: string
+  /** 由 AI 桥接创建或更新：源码由 AI 自行保留，保存时不再要求本机备份目录。 */
+  aiManaged?: boolean
   createdAt: number
   updatedAt: number
 }

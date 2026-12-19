@@ -3,7 +3,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 // @ts-expect-error 参考服务是可直接下载运行的单文件 mjs，没有单独类型声明
-import { createAiBridgeServer } from '../public/dev/xtab-ai.mjs'
+import { AI_BRIDGE_VERSION, createAiBridgeServer } from '../public/dev/xtab-ai.mjs'
 
 const WebSocketImpl = (globalThis as any).WebSocket
 const testIdentity = { 'X-XTab-Client-Id': 'test-chat', 'X-XTab-Client-Name': 'TestClient', 'X-XTab-Client-Model': 'test-model' }
@@ -932,3 +932,10 @@ it('多个客户端可声明正在修改的目标，命令返回冲突提示并�
     await fs.rm(dir, { recursive: true, force: true })
   }
 }, 15000)
+
+it('安装页标题展示与桥接服务一致的版本号', async () => {
+  const html = await fs.readFile(path.join(process.cwd(), 'public/dev/xtab-ai.html'), 'utf8')
+  const heading = html.match(/<h1>([\s\S]*?)<\/h1>/)?.[1] || ''
+  expect(heading).toContain('xTab AI 桥接（安装页）')
+  expect(heading).toContain('桥接版本 ' + AI_BRIDGE_VERSION)
+})

@@ -237,3 +237,74 @@ it('无旧式 wheelDelta 时仍保留原版 deltaY 兼容方向', () => {
   vi.advanceTimersByTime(500)
   expect(f.boxes[0].scrollTop).toBe(70)
 })
+/** Node 没有 TouchEvent，只补齐处理器实际读取的 touches 与 target。 */
+function touch(target: Box, type: string, y: number) {
+  const event = new Event(type, { cancelable: true })
+  Object.defineProperties(event, {
+    touches: { value: type === 'touchend' ? [] : [{ clientY: y }] },
+    target: { value: target },
+  })
+  target.dispatchEvent(event)
+}
+it('宿主页面触屏在边界继续滑动时切换分组，单次手势只切换一次', () => {
+  const f = fixture()
+  touch(f.main, 'touchstart', 300)
+  touch(f.main, 'touchmove', 250)
+  expect(f.switches).toEqual([])
+  touch(f.main, 'touchmove', 180)
+  expect(f.switches).toEqual(['b'])
+  touch(f.main, 'touchmove', 100)
+  expect(f.switches).toEqual(['b'])
+  touch(f.main, 'touchend', 100)
+  // 长分组在顶部继续下滑切上一组，底部继续上滑切下一组。
+  const top = fixture(1000)
+  touch(top.main, 'touchstart', 100)
+  touch(top.main, 'touchmove', 200)
+  expect(top.switches).toEqual(['b'])
+  expect(top.directions).toEqual(['prev'])
+  const bottom = fixture(1000)
+  bottom.boxes[0].scrollTop = 600
+  touch(bottom.main, 'touchstart', 300)
+  touch(bottom.main, 'touchmove', 200)
+  expect(bottom.switches).toEqual(['b'])
+  expect(bottom.directions).toEqual(['next'])
+})
+it('组件沙箱转发的触屏增量先滚动网格，到边界后再切组', () => {
+  const target = new EventTarget()
+  vi.stubGlobal('window', target)
+  const f = fixture(1000)
+  const gesture = (detail: unknown) => {
+    const event = new Event('xtab:desktop-gesture')
+    Object.defineProperty(event, 'detail', { value: detail })
+    target.dispatchEvent(event)
+  }
+  gesture({ kind: 'pan', phase: 'start', deltaY: 0 })
+  gesture({ kind: 'pan', phase: 'move', deltaY: 120 })
+  expect(f.boxes[0].scrollTop).toBe(120)
+  expect(f.switches).toEqual([])
+  f.boxes[0].scrollTop = 600
+  gesture({ kind: 'pan', phase: 'start', deltaY: 0 })
+  gesture({ kind: 'pan', phase: 'move', deltaY: 30 })
+  gesture({ kind: 'pan', phase: 'move', deltaY: 30 })
+  expect(f.switches).toEqual(['b'])
+  expect(f.directions).toEqual(['next'])
+  gesture({ kind: 'pan', phase: 'end', deltaY: 0 })
+})
+it('组件沙箱转发的滚轮按原版节流切组', () => {
+  const target = new EventTarget()
+  vi.stubGlobal('window', target)
+  const f = fixture()
+  const gesture = (deltaY: number) => {
+    const event = new Event('xtab:desktop-gesture')
+    Object.defineProperty(event, 'detail', { value: { kind: 'wheel', deltaY } })
+    target.dispatchEvent(event)
+  }
+  gesture(120)
+  expect(f.switches).toEqual(['b'])
+  gesture(120)
+  expect(f.switches).toEqual(['b'])
+  vi.advanceTimersByTime(551)
+  gesture(-120)
+  expect(f.switches).toEqual(['b', 'a'])
+  expect(f.directions).toEqual(['next', 'prev'])
+})

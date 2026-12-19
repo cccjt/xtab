@@ -487,7 +487,9 @@ export default {
     let previewTimer, specTimer, copyTimer
     // AI 调试结束后自动保存：记录最近一次落盘内容，只保存真正有改动且可写的草稿。
     let savedSource = '',
-      draftWritable = true
+      draftWritable = true,
+      // AI 桥接创建或更新的草稿由 AI 自行保留源码，保存时不再要求本机备份目录。
+      draftManagedByAi = false
     let resourcePreparation = Promise.resolve()
 
     const spec = ref({ open: false, left: 0, top: 0, width: 420, maxHeight: 420 }),
@@ -811,6 +813,7 @@ export default {
         hasPackage: draft.hasPackage === true,
         packageSha256: draft.packageSha256 || '',
         packageSize: 0,
+        aiManaged: draft.aiManaged === true,
       })),
     )
     // 独立安装的本机网页组件没有桌面实例与草稿文件，按本机组件并入「我创建的」。
@@ -1150,7 +1153,7 @@ export default {
       storeMenu.value = null
       if (!target) return
       if (key === 'detail') void openDetail(target)
-      else if (key === 'edit') void editOwned(target)
+      else if (key === 'edit') void openOwnedEditor(target)
       else if (key === 'delete') requestDeleteOwned(target)
       else if (key === 'submitAudit') void submitAudit(target)
       else if (key === 'cancelAudit') void cancelOwnAudit(target)
@@ -1161,7 +1164,7 @@ export default {
       if (busy.value || publication(item).status === 2) return
       // 本机图文草稿复用完整提交流程，脚本资源与说明同时送审。
       if (item.draft || (item.desktop?.component === 'xtabScript' && !item.desktop.config?.pluginId)) {
-        await editOwned(item)
+        await openOwnedEditor(item)
         await submitCurrent()
         return
       }
@@ -1262,6 +1265,7 @@ export default {
           openSource: target.openSource !== false,
           hasPackage: !!target.hasPackage,
           packageSha256: digest,
+          ...(previousDraft?.aiManaged === true || item.aiManaged === true ? { aiManaged: true } : {}),
         })
         const result = await service('cancelAudit', { id: item.id })
         const plugin = result?.plugin
@@ -1389,64 +1393,46 @@ export default {
       void loadDrafts()
       void loadPagePlugins()
     }
-    // 所有进入编辑器的入口都先确认本机组件备份目录，避免新代码只存在浏览器存储里。
+    // 进入编辑器不再要求先设置备份目录；只在本机保存时提示，AI 托管的草稿由 AI 自行备份。
     let backupGate
-    async function ensureLocalBackup() {
-      if (!localBackupSupported()) {
-        toast('当前浏览器不支持自动写入备份文件夹，建议在备份与恢复中手动导出', 'warning')
-        return true
-      }
+    /** 手动保存前确认本机备份目录；返回 true 表示本次新选择或重新授权了目录。取消不影响保存。 */
+    async function promptSaveBackupDirectory() {
+      if (!localBackupSupported()) return false
       if (backupGate) return backupGate
       backupGate = (async () => {
-        let status = await localBackupDirectoryStatus()
-        if (status.configured && status.permission !== 'granted') {
-          const permission = await requestLocalBackupPermission().catch(() => 'denied')
-          if (permission === 'granted') status = { ...status, permission: 'granted' }
-        }
-        if (!status.configured) {
-          try {
-            await chooseLocalBackupDirectory()
-          } catch (reason) {
-            if (reason?.name === 'AbortError') return false
-            error.value = reason?.message || '选择本机组件备份文件夹失败'
-            return false
+        try {
+          const status = await localBackupDirectoryStatus()
+          if (!status.configured) {
+            try {
+              await chooseLocalBackupDirectory()
+            } catch (reason) {
+              toast(
+                reason?.name === 'AbortError'
+                  ? '未设置本地保存目录，组件仍只保存在浏览器存储'
+                  : reason?.message || '选择本机组件备份文件夹失败',
+                'warning',
+              )
+              return false
+            }
+            return true
           }
-        } else if (status.permission !== 'granted') {
-          error.value = '备份文件夹权限未授予，请先在备份与恢复中重新授权'
+          if (status.permission !== 'granted') {
+            const permission = await requestLocalBackupPermission().catch(() => 'denied')
+            if (permission !== 'granted') {
+              toast('备份文件夹权限未授予，组件仍只保存在浏览器存储', 'warning')
+              return false
+            }
+            return true
+          }
+          return false
+        } catch (reason) {
+          toast(reason?.message || '检查本机组件备份文件夹失败', 'warning')
           return false
         }
-        // 进入编辑器前先落一份现有本机组件；首次备份失败不阻断编辑，但明确提示。
-        try {
-          await writeLocalComponentBackup(snapshot.value)
-        } catch (reason) {
-          toast(reason?.message || '本机组件备份失败', 'warning')
-        }
-        return true
       })().finally(() => {
         backupGate = undefined
       })
       return backupGate
-    }
-    /** 创建或编辑组件前统一走备份目录检查，取消选择时不进入编辑器。 */
-    function requestCreate(item) {
-      if (!localBackupSupported()) {
-        toast('当前浏览器不支持自动写入备份文件夹，建议在备份与恢复中手动导出', 'warning')
-        openCreate(item)
-        return
-      }
-      void ensureLocalBackup().then((ok) => {
-        if (ok) openCreate(item)
-      })
-    }
-    function openUpload() {
-      if (!localBackupSupported()) {
-        toast('当前浏览器不支持自动写入备份文件夹，建议在备份与恢复中手动导出', 'warning')
-        enterUpload()
-        return
-      }
-      void ensureLocalBackup().then((ok) => {
-        if (ok) enterUpload()
-      })
     }
     function enterUpload() {
       detailRequest++
@@ -1668,7 +1654,7 @@ export default {
         if (needsOwner && !item.config.scriptShared)
           void loadMine().then(() => {
             if (!disposed && mode.value === 'detail' && detailRequest === request && mine.value.some((plugin) => plugin.id === marketId))
-              void requestCreate(item)
+              void openCreate(item)
           })
         return
       }
@@ -1715,6 +1701,13 @@ export default {
           id && !id.startsWith('local-')
             ? localEditorKey(id)
             : id || item.config?.scriptUid || (item.id ? installedKey(item) : '') || newScriptUid()
+        // AI 桥接创建或更新过的组件由 AI 自行保留源码，保存时不再要求本机备份目录。
+        draftManagedByAi =
+          item.aiManaged === true ||
+          item.config?.aiManaged === true ||
+          known?.aiManaged === true ||
+          (!!id && mine.value.some((plugin) => plugin.aiManaged === true && (plugin.id === id || plugin.pluginId === id))) ||
+          drafts.value.some((draft) => draft.id === draftKey.value && draft.aiManaged === true)
         // 旧编辑资源从公开键迁走；只迁移作者本机 assets，不触碰公开运行 ZIP。
         resourcePreparation = id && !id.startsWith('local-') ? prepareDraftResources(id, draftKey.value) : Promise.resolve()
         publishedInfo.value = id
@@ -1738,6 +1731,7 @@ export default {
             if (found && publishedInfo.value === initial) {
               publishedInfo.value = { ...found }
               draftWritable = true
+              if (found.aiManaged === true) draftManagedByAi = true
             }
           })
         }
@@ -1758,6 +1752,7 @@ export default {
         draftKey.value = newScriptUid()
         resourcePreparation = Promise.resolve()
         draftWritable = true
+        draftManagedByAi = false
       }
       previewSize.value = form.value.size
       preview.value = null
@@ -1962,7 +1957,16 @@ export default {
 
     /** 保存按钮：只落盘，不提交审核；auto 表示 AI 调试结束后的自动保存。 */
     async function saveCurrent(publish, auto = false) {
+      // 只有手动保存才提示本机目录；AI 托管的草稿由 AI 自行备份，自动保存也不打扰用户。
+      const backupChanged = !publish && !auto && !draftManagedByAi ? await promptSaveBackupDirectory() : false
       const result = await persistCurrent(publish, auto)
+      if (result.ok && backupChanged) {
+        try {
+          await writeLocalComponentBackup(snapshot.value)
+        } catch (reason) {
+          toast(reason?.message || '本机组件备份失败', 'warning')
+        }
+      }
       if (result.ok && result.plugin) savedNotice(result.plugin, publish, auto)
     }
 
@@ -2357,6 +2361,13 @@ export default {
       const linked =
         publishedInfo.value?.pluginId ||
         (publishedInfo.value && !publishedInfo.value.local ? publishedInfo.value.id || '' : editorItem.value?.config?.pluginId || '')
+      // AI 桥接标记随草稿保留，避免后续手动保存再次要求本机备份目录。
+      const aiManaged =
+        draftManagedByAi ||
+        publishedInfo.value?.aiManaged === true ||
+        editorItem.value?.config?.aiManaged === true ||
+        (await readScriptDraft(draftKey.value))?.aiManaged === true
+      if (aiManaged) draftManagedByAi = true
       await saveScriptDraft({
         id: draftKey.value,
         name: draft.name,
@@ -2370,6 +2381,7 @@ export default {
         version: publishedInfo.value?.version || '1.0.0',
         openSource: form.value.openSource,
         pluginId: linked || '',
+        ...(aiManaged ? { aiManaged: true } : {}),
       })
       if (linked && linked !== draftKey.value) await deleteScriptDraft(linked)
       await loadDrafts()
@@ -2607,7 +2619,7 @@ export default {
           } else if (data?.editCustom || data?.editScript) {
             const item = data.editCustom || data.editScript
             // 右键入口共用 editCustom；网址图标复用添加表单，脚本组件仍进入代码编辑器。
-            void requestCreate(item)
+            void openCreate(item)
           } else {
             openStore()
             query.value = ''
@@ -2866,7 +2878,7 @@ export default {
                     'aria-label': '编辑',
                     onClick: (event) => {
                       event.stopPropagation()
-                      void editOwned(item)
+                      void openOwnedEditor(item)
                     },
                   },
                   cardActionIcon('edit', '编辑'),
@@ -2953,7 +2965,7 @@ export default {
           h('span', { class: 'xtab-store-empty-icon' }, [icon('search', 26)]),
           h('h3', null, '没有找到相关组件'),
           h('p', null, '换个关键词试试，或者创建一个属于你的组件。'),
-          h('button', { class: 'xtab-store-primary', type: 'button', onClick: () => void requestCreate() }, [icon('plus', 15), '创建组件']),
+          h('button', { class: 'xtab-store-primary', type: 'button', onClick: () => openCreate() }, [icon('plus', 15), '创建组件']),
         ])
       return h(
         'div',
@@ -2983,7 +2995,7 @@ export default {
               h('span', { class: 'xtab-store-empty-icon' }, [icon('box', 26)]),
               h('h3', null, '还没有创建组件'),
               h('p', null, '从一段脚本开始，或者上传自己的组件包。'),
-              h('button', { class: 'xtab-store-primary', type: 'button', onClick: () => void requestCreate() }, [icon('plus', 15), '创建组件']),
+              h('button', { class: 'xtab-store-primary', type: 'button', onClick: () => openCreate() }, [icon('plus', 15), '创建组件']),
             ]),
       ])
     }
@@ -3019,13 +3031,6 @@ export default {
     }
 
     /** 作者草稿直接进入编辑器；只有真实桌面脚本才走实例写回，避免修改虚拟对象。 */
-    function editOwned(item) {
-      if (!localBackupSupported()) {
-        toast('当前浏览器不支持自动写入备份文件夹，建议在备份与恢复中手动导出', 'warning')
-        return openOwnedEditor(item)
-      }
-      return ensureLocalBackup().then((ok) => (ok ? openOwnedEditor(item) : undefined))
-    }
     async function openOwnedEditor(item) {
       // 本机草稿只存在于浏览器，打开时按 scriptUid 复用同一份资源。
       if (item.draft) {
@@ -3098,7 +3103,7 @@ export default {
       busy.value = true
       try {
         const target = await editableDetail(item)
-        if (!disposed && current.value === item && mode.value === 'detail') await editOwned(target)
+        if (!disposed && current.value === item && mode.value === 'detail') await openOwnedEditor(target)
       } catch (reason) {
         error.value = reason?.message || '打开编辑失败'
       } finally {
@@ -3171,7 +3176,7 @@ export default {
         drafts.value = [record, ...drafts.value.filter((draft) => draft.id !== id)]
         emit('local-change')
         if (!disposed && current.value === item && mode.value === 'detail')
-          await editOwned({ ...record, draft: true, owned: true, local: true })
+          await openOwnedEditor({ ...record, draft: true, owned: true, local: true })
         toast('已创建独立副本「' + name + '」')
       } catch (reason) {
         // 只回收本次新建且尚未保存的副本，原组件及其资源不做任何修改。
@@ -3876,7 +3881,7 @@ export default {
       if (mode.value === 'library')
         actions = [
           h('button', { class: 'xtab-store-ghost', type: 'button', onClick: openStore }, [icon('compass', 14), '返回商城']),
-          h('button', { class: 'xtab-store-primary', type: 'button', onClick: () => void requestCreate() }, [icon('plus', 14), '创建组件']),
+          h('button', { class: 'xtab-store-primary', type: 'button', onClick: () => openCreate() }, [icon('plus', 14), '创建组件']),
         ]
       else if (mode.value === 'detail') {
         const item = current.value,
@@ -4001,8 +4006,8 @@ export default {
         ]
       else
         actions = [
-          h('button', { class: 'xtab-store-ghost', type: 'button', onClick: () => void openUpload() }, [icon('upload', 14), '上传组件包']),
-          h('button', { class: 'xtab-store-primary', type: 'button', onClick: () => void requestCreate() }, [icon('plus', 14), '创建组件']),
+          h('button', { class: 'xtab-store-ghost', type: 'button', onClick: () => enterUpload() }, [icon('upload', 14), '上传组件包']),
+          h('button', { class: 'xtab-store-primary', type: 'button', onClick: () => openCreate() }, [icon('plus', 14), '创建组件']),
         ]
       return h('footer', { class: 'xtab-store-footer' }, [
         mode.value === 'detail' ? detailAuthor(current.value) : h('span', { class: 'xtab-store-note' }, [icon('shield', 14), note]),

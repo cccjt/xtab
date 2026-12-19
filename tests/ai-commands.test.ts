@@ -85,6 +85,7 @@ function harness() {
             local: id.startsWith('local-'),
             status: 0,
             published: false,
+            ...(params.aiManaged === true || previous?.aiManaged === true ? { aiManaged: true } : {}),
           }
           plugins.set(id, plugin)
           return { plugin }
@@ -141,6 +142,20 @@ it('创建时只保存草稿不添加桌面', async () => {
   const result = await handleAiCommand(h.deps, 'widget.create', { source, addToDesktop: false })
   expect(result.plugin.id).toMatch(/^local-/)
   expect(h.snapshot().navConfig[0].children).toHaveLength(0)
+})
+
+it('AI 创建或更新的组件带 aiManaged 标记，编辑器保存时跳过本机目录提示', async () => {
+  const h = harness()
+  const created = await handleAiCommand(h.deps, 'widget.create', { source, groupId: 'g1' })
+  expect(created.plugin.aiManaged).toBe(true)
+  const card = h.snapshot().navConfig[0].children[0]
+  expect(card.config.aiManaged).toBe(true)
+  await handleAiCommand(h.deps, 'widget.update', { itemId: card.id, source: source + '\n// 更新' })
+  expect(h.snapshot().navConfig[0].children[0].config.aiManaged).toBe(true)
+  // 直接带源码加入桌面的本机卡片同样由 AI 创建；添加已有插件不额外标记。
+  const added = await handleAiCommand(h.deps, 'desktop.add', { source, groupId: 'g1' })
+  expect(added.plugin).toBeNull()
+  expect(h.snapshot().navConfig[0].children.at(-1).config.aiManaged).toBe(true)
 })
 
 it('读取桌面结构和组件时返回摘要与源码', async () => {

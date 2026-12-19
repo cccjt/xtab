@@ -29,7 +29,7 @@ export default {
    if(aiState.value?.status==='waiting'&&aiState.value?.bridge&&!paired())return '等待 AI 申请连接';
    if(aiState.value?.status==='awaiting-client')return '等待 AI 上报客户端和模型 · '+browserLabel();
    if(aiState.value?.status==='active')return 'AI 正在操作 · '+clientLabel();
-   if(aiState.value?.status==='connected')return clientLabel();
+   if(aiState.value?.status==='connected')return 'AI 已连接 · '+clientLabel();
    if(aiState.value?.status==='error')return 'AI 连接异常';
    return '等待 AI 桥接';
   };
@@ -41,7 +41,7 @@ export default {
    if(aiState.value?.status==='error')return aiState.value.error||'连接异常，请检查端口是否被其他程序占用';
    return '等待 AI 客户端申请连接；在 AI 客户端中打开安装页即可。';
   };
-  const installPrompt=()=>'请阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.html 并按页面说明接入 xTab AI 桥接（本机端口 '+port()+'）。多个 AI 客户端可能同时在线，修改前先声明正在修改的目标；任务结束后必须主动断开 AI 连接。接入后先读取已连接浏览器，再帮我创建或修改 xTab 组件。提交审核、删除组件或从桌面移除前，必须先问我。';
+  const installPrompt=()=>'请阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.html 并按页面说明接入 xTab AI 桥接。';
   function applyAiState(data){
    if(data?.settings)aiSettings.value=data.settings;
    if(data?.state)aiState.value=data.state;

@@ -4,7 +4,7 @@ import { Sparkles, X } from 'lucide-vue-next'
 import { isExtension } from '../bridge'
 import { useAiBridgeStore } from '../ai-ui'
 
-const emit = defineEmits<{ (event: 'open-settings-page'): void }>()
+const emit = defineEmits<{ (event: 'open-ai-dialog'): void }>()
 const { settings, update } = useAiBridgeStore()
 /** 本次页面内点击关闭或按钮后立即隐藏，不必等待设置写入回执。 */
 const closed = ref(false)
@@ -24,10 +24,10 @@ async function markSeen() {
 function dismiss() {
   void markSeen()
 }
-/** 「打开 AI 连接」直接进入设置面板的 AI 连接页，并视为已完成本次引导。 */
-function openSettings() {
+/** 「打开 AI 连接」直接打开独立 AI 连接弹窗，并视为已完成本次引导。 */
+function openAiDialog() {
   void markSeen()
-  emit('open-settings-page')
+  emit('open-ai-dialog')
 }
 </script>
 <template>
@@ -41,7 +41,7 @@ function openSettings() {
       <h3>使用说明</h3>
       <p>在「AI 连接」中打开「允许 AI 连接」，AI 就能自己修改桌面配置、创建组件并添加到桌面。</p>
     </div>
-    <button type="button" class="ai-usage-action" @click="openSettings">打开 AI 连接</button>
+    <button type="button" class="ai-usage-action" @click="openAiDialog">打开 AI 连接</button>
   </aside>
 </template>
 <style scoped>

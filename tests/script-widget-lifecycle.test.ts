@@ -47,6 +47,20 @@ it('关闭详情等待保存回执，拒绝错误来源及旧回执，失败保�
   expect(w.detailElement.open).toBe(false)
 })
 
+it('组件内边界手势在卡片视图转发为桌面滚动事件，预览不转发', async () => {
+  const w = widget({ preview: false })
+  await w.frame.attrs.onLoad()
+  w.receive('xtab-script:gesture', { kind: 'pan', phase: 'move', deltaY: 48 })
+  expect(w.events.at(-1)).toMatchObject({
+    type: 'xtab:desktop-gesture',
+    detail: { kind: 'pan', phase: 'move', deltaY: 48 },
+  })
+  const preview = widget({ preview: true })
+  await preview.frame.attrs.onLoad()
+  preview.receive('xtab-script:gesture', { kind: 'wheel', deltaY: 120 })
+  expect(preview.events).toEqual([])
+})
+
 it('详情打开携带数据并支持关闭回传，不写入存储', async () => {
   const w = widget()
   await w.frame.attrs.onLoad()
@@ -136,6 +150,7 @@ function widget(
   } = {},
 ) {
   const messages: any[] = [],
+    events: any[] = [],
     hosts: any[] = [],
     listeners = new Map<string, Function>()
   let restart!: Function, unmount!: Function
@@ -188,6 +203,18 @@ function widget(
       innerHeight: 800,
       addEventListener: (name: string, fn: Function) => listeners.set(name, fn),
       removeEventListener: (name: string) => listeners.delete(name),
+      dispatchEvent: (event: any) => {
+        events.push(event)
+        return true
+      },
+    },
+    CustomEvent: class {
+      type: string
+      detail: any
+      constructor(type: string, init?: { detail?: any }) {
+        this.type = type
+        this.detail = init?.detail
+      }
     },
     BUILTINS: [],
     LEGACY_BUILTINS: [],
@@ -278,6 +305,7 @@ function widget(
     detail: () => render().children[2],
     detailElement,
     messages,
+    events,
     hosts,
     listeners,
     window: context.window,

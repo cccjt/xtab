@@ -31,6 +31,14 @@ export function installDesktopGridScroll(options: DesktopGridScrollOptions) {
   let resetTimer: ReturnType<typeof setTimeout> | undefined
   const switchTimers = new Set<ReturnType<typeof setTimeout>>()
   let disposed = false
+  /** 触屏或组件内转发的手势在边界继续移动的距离；达到后切换分组。 */
+  const SWITCH_DISTANCE = 56
+  let panAccum = 0
+  let panSwitched = false
+  let touchEdge: '' | 'top' | 'bottom' | 'both' = ''
+  let touchStartY = 0
+  let touchStartX = 0
+  let touchSwitched = false
 
   /** 监听范围保持 #app-main；搜索框和作为兄弟节点的弹层保留自身滚动。 */
   function currentGrid() {
@@ -108,8 +116,8 @@ export function installDesktopGridScroll(options: DesktopGridScrollOptions) {
   }
 
   /** 原版的首尾分组循环与 mouseGroup 配置，只在网格边界触发。 */
-  function moveGroup(up: boolean) {
-    if (options.config().sidebar?.mouseGroup === false) return
+  function moveGroup(up: boolean, force = false) {
+    if (!force && options.config().sidebar?.mouseGroup === false) return
     const groups = options.groups()
     if (!groups.length) return
     let index = groups.findIndex((group) => group.id === options.active()) + (up ? -1 : 1)
@@ -153,8 +161,8 @@ export function installDesktopGridScroll(options: DesktopGridScrollOptions) {
     if (!box || !content) return
     if (frame === null) targetTop = box.scrollTop
     if (
-      box.clientHeight >= content.clientHeight ||
-      (!up && box.scrollTop + box.clientHeight + 1.5 >= content.clientHeight) ||
+      box.clientHeight >= box.scrollHeight ||
+      (!up && box.scrollTop + box.clientHeight + 1.5 >= box.scrollHeight) ||
       (up && box.scrollTop <= 0)
     ) {
       if (ignoreGesture(event, up ? 'up' : 'down')) return
@@ -166,10 +174,108 @@ export function installDesktopGridScroll(options: DesktopGridScrollOptions) {
       return
     }
     const step = (Number(options.config().icon?.iconSize) || 60) / 2
-    targetTop = up ? Math.max(0, targetTop - step) : Math.min(content.clientHeight - box.clientHeight, targetTop + step)
+    targetTop = up ? Math.max(0, targetTop - step) : Math.min(box.scrollHeight - box.clientHeight, targetTop + step)
     ignoreGesture(event, up ? 'up' : 'down')
     event.preventDefault()
     if (frame === null) animate()
+  }
+
+  /** 组件沙箱内到达边界后转发的滚轮增量：与桌面滚轮共用滚动和切组规则，忽略触控板过滤。 */
+  function forwardedWheel(delta: number) {
+    if (disposed || options.blocked?.() || options.scrollLocked?.()) {
+      stopScroll()
+      return
+    }
+    const up = delta < 0
+    const { box, content } = currentGrid()
+    if (!box || !content) return
+    if (frame === null) targetTop = box.scrollTop
+    if (
+      box.clientHeight >= box.scrollHeight ||
+      (!up && box.scrollTop + box.clientHeight + 1.5 >= box.scrollHeight) ||
+      (up && box.scrollTop <= 0)
+    ) {
+      if (Date.now() - lastMotion > 350 && frame === null) {
+        lastMotion = Date.now()
+        moveGroup(up)
+      }
+      return
+    }
+    const step = (Number(options.config().icon?.iconSize) || 60) / 2
+    targetTop = up ? Math.max(0, targetTop - step) : Math.min(box.scrollHeight - box.clientHeight, targetTop + step)
+    if (frame === null) animate()
+  }
+
+  /** 触屏或组件内转发的手势直接按像素平移网格，到达边界后累计距离并切换分组。 */
+  function panBy(delta: number, phase: 'start' | 'move' | 'end') {
+    if (phase === 'start' || phase === 'end') {
+      panAccum = 0
+      panSwitched = false
+      if (phase === 'end') return
+    }
+    if (disposed || options.blocked?.() || options.scrollLocked?.() || !Number.isFinite(delta) || delta === 0) return
+    stopScroll()
+    const { box, content } = currentGrid()
+    if (!box || !content) return
+    const max = Math.max(0, box.scrollHeight - box.clientHeight)
+    if (max > 0) {
+      const before = box.scrollTop
+      box.scrollTop = Math.min(max, Math.max(0, before + delta))
+      if (Math.abs(box.scrollTop - before) > 0.01) {
+        panAccum = 0
+        return
+      }
+    }
+    if (panSwitched) return
+    // 方向反转时重新累计，避免来回摆动的残余位移误触发切组。
+    if (panAccum !== 0 && Math.sign(panAccum) !== Math.sign(delta)) panAccum = 0
+    panAccum += delta
+    if (Math.abs(panAccum) < SWITCH_DISTANCE) return
+    panSwitched = true
+    panAccum = 0
+    moveGroup(delta < 0, true)
+  }
+
+  /** 手势在宿主页面上起手时让浏览器原生滚动，只在顶部/底部继续滑动时切组。 */
+  function touchStart(event: TouchEvent) {
+    if (disposed || options.blocked?.() || options.scrollLocked?.() || event.touches.length !== 1) return
+    const { box, content } = currentGrid()
+    if (!box || !content) return
+    const atTop = box.scrollTop <= 0.5
+    const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 1.5
+    touchEdge = box.scrollHeight <= box.clientHeight + 1 ? 'both' : atBottom ? 'bottom' : atTop ? 'top' : ''
+    touchStartY = event.touches[0]!.clientY
+    touchStartX = event.touches[0]!.clientX
+    touchSwitched = false
+  }
+  function touchMove(event: TouchEvent) {
+    if (!touchEdge || touchSwitched || event.touches.length !== 1) return
+    if (options.blocked?.() || options.scrollLocked?.()) return
+    const delta = touchStartY - event.touches[0]!.clientY
+    // 横向拖动交给组件和页面本身，避免轮播或滑块被当成切组手势。
+    if (Math.abs(delta) < Math.abs(touchStartX - event.touches[0]!.clientX)) return
+    if ((touchEdge === 'bottom' && delta <= 0) || (touchEdge === 'top' && delta >= 0)) return
+    if (touchEdge === 'both' && delta === 0) return
+    if (Math.abs(delta) < SWITCH_DISTANCE) return
+    touchSwitched = true
+    moveGroup(delta < 0, true)
+  }
+  function touchEnd() {
+    touchEdge = ''
+    touchSwitched = false
+  }
+
+  /** 组件沙箱转发滚轮与触屏增量；事件由 ScriptWidget 在窗口上派发。 */
+  function forwardedGesture(event: Event) {
+    const detail = (event as CustomEvent<{ kind?: string; phase?: string; deltaY?: number }>).detail
+    if (!detail || disposed) return
+    if (detail.kind === 'pan') {
+      const phase = detail.phase === 'start' || detail.phase === 'end' ? detail.phase : 'move'
+      panBy(Number(detail.deltaY) || 0, phase)
+      return
+    }
+    const delta = Number(detail.deltaY)
+    if (Number.isFinite(delta)) forwardedWheel(delta)
   }
 
   /** 分组 DOM 更新后回到新分组顶部，并取消前一分组尚未结束的动画。 */
@@ -188,6 +294,11 @@ export function installDesktopGridScroll(options: DesktopGridScrollOptions) {
   function dispose() {
     disposed = true
     options.main.removeEventListener('wheel', wheel)
+    options.main.removeEventListener('touchstart', touchStart)
+    options.main.removeEventListener('touchmove', touchMove)
+    options.main.removeEventListener('touchend', touchEnd)
+    options.main.removeEventListener('touchcancel', touchEnd)
+    if (typeof window !== 'undefined') window.removeEventListener('xtab:desktop-gesture', forwardedGesture)
     if (frame !== null) cancelAnimationFrame(frame)
     frame = null
     clearTimeout(gestureTimer)
@@ -196,5 +307,11 @@ export function installDesktopGridScroll(options: DesktopGridScrollOptions) {
     switchTimers.clear()
   }
   options.main.addEventListener('wheel', wheel, { passive: false })
+  // 触屏让浏览器原生滚动；这里只观察顶部/底部的继续滑动，不拦截 normal 手势。
+  options.main.addEventListener('touchstart', touchStart, { passive: true })
+  options.main.addEventListener('touchmove', touchMove, { passive: true })
+  options.main.addEventListener('touchend', touchEnd, { passive: true })
+  options.main.addEventListener('touchcancel', touchEnd, { passive: true })
+  if (typeof window !== 'undefined') window.addEventListener('xtab:desktop-gesture', forwardedGesture)
   return { reset, dispose }
 }
