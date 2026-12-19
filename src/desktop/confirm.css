@@ -344,6 +344,18 @@
   background-color: var(--el-color-primary-light-9);
   border-color: var(--el-color-primary-light-8);
 }
+/* 危险确认按钮：用于重置账号等不可恢复操作。 */
+.own-desktop .el-button--danger {
+  --el-button-text-color: #fff;
+  --el-button-bg-color: #d14d4d;
+  --el-button-border-color: #d14d4d;
+  --el-button-outline-color: #e88989;
+  --el-button-hover-text-color: #fff;
+  --el-button-hover-bg-color: #dc6363;
+  --el-button-hover-border-color: #dc6363;
+  --el-button-active-bg-color: #b83e3e;
+  --el-button-active-border-color: #b83e3e;
+}
 .own-desktop .el-message-box {
   --el-messagebox-border-radius: 16px !important;
   border: 1.2px solid rgba(255, 255, 255, 0.1);

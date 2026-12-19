@@ -32,10 +32,16 @@ import {
 } from './local-component-backup'
 import { createScriptWriteBarrier } from './script-write-barrier'
 import { desktopChanged, stable } from './notes-sync'
-import { watchStore } from './storage'
+import { readStore, watchStore } from './storage'
 import { preserveComponentState, runtimeDesktopChanged } from './component-config-view'
 import { startPluginCacheCleanup } from './plugin-cache-cleanup'
-import { clearDesktopCache } from './desktop/settings-reset'
+import {
+  clearAccountLocalCaches,
+  clearDesktopCache,
+  clearOptionalLocalData,
+  type ClearSettingsOptions,
+} from './desktop/settings-reset'
+import { api, type Session } from './auth'
 import { scriptNetwork, disposeScriptNetwork } from './script-network'
 import {
   downloadPluginPackage,
@@ -385,16 +391,41 @@ function mountAccount(ownTarget?: HTMLElement | null) {
   accountTarget.value = target
 }
 /**
- * 设置页确认重置后等待在途保存结束，清掉本机桌面缓存并刷新一次。
- * 只删除桌面配置键与配色缓存，会话、默认配置和已安装组件均保留。
+ * 设置页确认清空后等待在途保存结束，清掉默认桌面缓存与勾选的浏览器端数据并刷新一次。
+ * 只删除本机数据，不访问云端；会话、默认配置和已安装组件仅在勾选对应范围时清理。
  */
-async function resetDesktopCache(): Promise<void> {
+async function clearSettingsFlow(params: Record<string, any> = {}): Promise<void> {
+  const options = (params.options || {}) as ClearSettingsOptions
   pending = undefined
   await saveTask?.catch(() => undefined)
   suppressStoreRefresh = true
-  clearExitCheckpoints(state.value?.key || 'guest')
-  await clearDesktopCache(state.value?.profile?.userId)
-  location.reload()
+  try {
+    clearExitCheckpoints(state.value?.key || 'guest')
+    await clearDesktopCache(state.value?.profile?.userId)
+    await clearOptionalLocalData(options)
+    location.reload()
+  } catch (error) {
+    suppressStoreRefresh = false
+    throw error
+  }
+}
+/** 重置账号：先清空云端全部数据，成功后再清理本地除登录会话外的全部缓存并刷新。 */
+async function resetAccountFlow(): Promise<void> {
+  const session = await readStore<Session | null>('session')
+  if (!session?.token) throw Error('请先登录后再重置账号')
+  pending = undefined
+  await saveTask?.catch(() => undefined)
+  // 暂停后台待执行的自动同步，避免旧本地内容在云端清理期间被重新上传。
+  await request({ type: 'suspendSync' }).catch(() => undefined)
+  await api('/xtab/account/reset', session.token, {})
+  suppressStoreRefresh = true
+  try {
+    await clearAccountLocalCaches()
+    location.reload()
+  } catch (error) {
+    suppressStoreRefresh = false
+    throw error
+  }
 }
 /** 桌面直接调用可信宿主服务，保持当前账号和版本边界。 */
 async function desktopService(service: string, params: Record<string, any> = {}): Promise<any> {
@@ -409,7 +440,8 @@ async function desktopService(service: string, params: Record<string, any> = {})
   else if (service === 'scriptSchedule') task = scriptScheduleStore(params)
   else if (service === 'wallpaperCache') task = wallpaperCache(current.key, params)
   else if (service === 'defaults') task = ensureDefaultConfig().then((config) => config.desktop)
-  else if (service === 'resetCache') task = resetDesktopCache()
+  else if (service === 'clearSettings') task = clearSettingsFlow(params)
+  else if (service === 'resetAccount') task = resetAccountFlow()
   else if (service === 'pluginPackage') task = pluginPackageCommand(params)
   else task = requestWidget({ type: 'widgetService', key: current.key, service, params })
   if (service === 'scriptStorage' && ['seed', 'set', 'remove'].includes(params.action)) scriptWrites.track(task)

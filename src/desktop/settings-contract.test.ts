@@ -2,9 +2,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import DesktopSettings from './DesktopSettings.vue'
+import ClearSettingsDialog from './ClearSettingsDialog.vue'
 import { SettingsSlider } from './settings-controls'
 import { SettingsColorParser } from './settings-color-parser.js'
-import { clearDesktopCache, requestDesktopReset, resetSettingsSnapshot } from './settings-reset'
+import {
+  clearAccountLocalCaches,
+  clearDesktopCache,
+  clearOptionalLocalData,
+  requestClearSettings,
+  requestResetAccount,
+} from './settings-reset'
 import { createBootstrapDesktop } from '../native-model'
 import type { Desktop, Json } from '../native-model'
 
@@ -29,45 +36,73 @@ describe('独立设置页迁移契约', () => {
     expect(new SettingsColorParser('transparent').toHsv()).toEqual({ h: 0, s: 0, v: 0, a: 0 })
     expect(new SettingsColorParser('invalid').isValid).toBe(false)
   })
-  it('重置按需调用defaults，成功只换指定分区，失败保留输入', async () => {
-    const desktop = createBootstrapDesktop(),
-      initial = createBootstrapDesktop()
-    initial.navConfig = [{ id: 'reset-home', name: '默认', children: [] }]
-    const before = JSON.stringify(desktop)
-    freeze(desktop)
-    const service = vi.fn().mockResolvedValue(initial)
-    const icon = await resetSettingsSnapshot(desktop, 'icon', undefined, service)
-    expect(service).toHaveBeenCalledWith('defaults', {})
-    expect(icon.navConfig).toEqual(initial.navConfig)
-    expect(icon.baseConfig).toEqual(desktop.baseConfig)
-    expect(icon.storage.menuActiveId).toBe('reset-home')
-    service.mockRejectedValueOnce(Error('加载失败'))
-    await expect(resetSettingsSnapshot(desktop, 'base', undefined, service)).rejects.toThrow('加载失败')
-    expect(JSON.stringify(desktop)).toBe(before)
-    const cached = vi.fn()
-    await resetSettingsSnapshot(desktop, 'base', initial, cached)
-    expect(cached).not.toHaveBeenCalled()
-  })
-  it('基础重置只清本机缓存并交给宿主刷新，不写回默认快照', async () => {
-    const desktop = createBootstrapDesktop()
-    const before = JSON.stringify(desktop)
+  it('清空设置按勾选范围交给宿主，未传服务时明确拒绝', async () => {
     const service = vi.fn().mockResolvedValue(undefined)
-    const result = await requestDesktopReset('base', desktop, createBootstrapDesktop(), service)
-    expect(service).toHaveBeenCalledWith('resetCache', {})
-    expect(service).not.toHaveBeenCalledWith('defaults', {})
-    expect(result).toBeUndefined()
-    expect(JSON.stringify(desktop)).toBe(before)
-    await expect(requestDesktopReset('base', desktop, createBootstrapDesktop())).rejects.toThrow('不支持清空本机缓存')
+    await requestClearSettings({ session: true, media: true }, service)
+    expect(service).toHaveBeenCalledWith('clearSettings', {
+      options: { session: true, drafts: false, media: true, backup: false },
+    })
+    await expect(requestClearSettings({}, undefined)).rejects.toThrow('不支持清空设置')
   })
-  it('图标重置仍按需加载默认值且只替换导航分区', async () => {
-    const desktop = createBootstrapDesktop(),
-      initial = createBootstrapDesktop()
-    initial.navConfig = [{ id: 'icon-reset-home', name: '默认', children: [] }]
-    const service = vi.fn().mockResolvedValue(initial)
-    const result = await requestDesktopReset('icon', desktop, undefined, service)
-    expect(service).toHaveBeenCalledWith('defaults', {})
-    expect(result?.navConfig).toEqual(initial.navConfig)
-    expect(result?.baseConfig).toEqual(desktop.baseConfig)
+  it('重置账号交由宿主清理本地与云端，未传服务时明确拒绝', async () => {
+    const service = vi.fn().mockResolvedValue(undefined)
+    await requestResetAccount(service)
+    expect(service).toHaveBeenCalledWith('resetAccount', {})
+    await expect(requestResetAccount(undefined)).rejects.toThrow('不支持重置账号')
+  })
+  it('可选清理范围只清理对应浏览器端存储', async () => {
+    const remove = vi.fn().mockResolvedValue(undefined)
+    const clearDatabase = vi.fn().mockResolvedValue(undefined)
+    await clearOptionalLocalData(
+      { session: true, drafts: true, media: true, backup: true },
+      { remove, clearDatabase },
+    )
+    expect(remove.mock.calls.map(([key]) => key)).toEqual(
+      expect.arrayContaining([
+        'session',
+        'browserSession',
+        'browserLogout',
+        'browserPreviousUser',
+        'pluginDrafts',
+        'mediaManifestV1',
+        'localComponentBackup',
+      ]),
+    )
+    expect(clearDatabase.mock.calls.map(([name]) => name)).toEqual(
+      expect.arrayContaining([
+        'xtab-script-drafts-v1',
+        'xtab-script-resources-v1',
+        'xtab-wallpapers',
+        'xtab-wallpaper-v1',
+        'xtab-static-media-v1',
+        'xtab-remote-media-v1',
+        'xtab-assets-v1',
+        'xtab-local-backup-v1',
+      ]),
+    )
+    remove.mockClear()
+    clearDatabase.mockClear()
+    await clearOptionalLocalData({}, { remove, clearDatabase })
+    expect(remove).not.toHaveBeenCalled()
+    expect(clearDatabase).not.toHaveBeenCalled()
+  })
+  it('重置账号本地清理保留登录会话并清空其余缓存', async () => {
+    vi.stubGlobal('localStorage', { length: 0, key: () => null, getItem: () => null, setItem: () => {}, removeItem: () => {}, clear: () => {} })
+    const remove = vi.fn().mockResolvedValue(undefined)
+    const clearAllDatabases = vi.fn().mockResolvedValue(undefined)
+    const clearLocalStorage = vi.fn()
+    const clearCaches = vi.fn().mockResolvedValue(undefined)
+    await clearAccountLocalCaches({
+      listKeys: async () => ['session', 'guest', 'initConfig', 'pluginDrafts'],
+      remove,
+      clearAllDatabases,
+      clearLocalStorage,
+      clearCaches,
+    })
+    expect(remove.mock.calls.map(([key]) => key)).toEqual(['guest', 'initConfig', 'pluginDrafts'])
+    expect(clearAllDatabases).toHaveBeenCalledTimes(1)
+    expect(clearLocalStorage).toHaveBeenCalledTimes(1)
+    expect(clearCaches).toHaveBeenCalledTimes(1)
   })
   it('清缓存只删除桌面配置键，保留会话与默认配置缓存', async () => {
     const remove = vi.fn().mockResolvedValue(undefined),
@@ -111,14 +146,24 @@ describe('独立设置页迁移契约', () => {
     expect(sidebar).toContain('data-xtab-sidebar-settings')
   })
 
-  it('AI 连接通过独立菜单打开，账号页保留备份与重置', async () => {
+  it('清空设置弹窗展示固定默认范围与四个可选项', async () => {
+    const html = await renderToString(h(ClearSettingsDialog))
+    expect(html).toContain('清空设置')
+    expect(html).toContain('默认：本机配置缓存')
+    expect((html.match(/type="checkbox"/g) || []).length).toBe(5)
+    for (const label of ['登录会话', '组件草稿', '壁纸与媒体缓存', '本地备份']) expect(html).toContain(label)
+  })
+  it('AI 连接通过独立菜单打开，账号页保留备份与清空重置', async () => {
     const desktop = createBootstrapDesktop()
     const account = await renderToString(h(DesktopSettings, { desktop, initialTab: 'account' }))
     const ai = await renderToString(h(DesktopSettings, { desktop, initialTab: 'ai' }))
     expect(account).toContain('name="AI 连接"')
     expect(account).toContain('id="xtab-account-host"')
     expect(account).toContain('管理备份')
-    expect(account).toContain('重置设置')
+    expect(account).toContain('清空设置')
+    expect(account).toContain('重置账号')
+    expect(account).not.toContain('重置设置')
+    expect(account).not.toContain('重置图标')
     expect(account).not.toContain('允许 AI 连接')
     expect(ai).toContain('允许 AI 连接')
     expect(ai).toContain('访问状态')

@@ -26,7 +26,7 @@ export default {
             h('button', { type: 'button', class: 'xtab-settings-action', onClick: () => open('backup') }, '管理备份'),
           ),
         ),
-        h('section', { class: 'xtab-account-section' }, [h('h3', null, '重置设置'), h(ResetSettings)]),
+        h('section', { class: 'xtab-account-section' }, [h('h3', null, '清空与重置'), h(ResetSettings)]),
       ])
   },
 }

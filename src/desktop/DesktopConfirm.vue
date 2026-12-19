@@ -3,10 +3,11 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import './confirm.css'
 
 const emit = defineEmits<{ cancel: []; confirm: [] }>()
-withDefaults(defineProps<{ title?: string; message?: string; confirmText?: string }>(), {
+withDefaults(defineProps<{ title?: string; message?: string; confirmText?: string; danger?: boolean }>(), {
   title: '删除文件夹',
   message: '删除文件夹后文件夹内的图标也会一并删除, 如不想删除请先释放图标，是否删除?',
   confirmText: '确认删除',
+  danger: false,
 })
 const confirm = ref<HTMLButtonElement>()
 let previous: Element | null = null
@@ -67,7 +68,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="el-message-box__btns">
           <button type="button" class="el-button" @click="emit('cancel')"><span>取消</span></button>
-          <button ref="confirm" type="button" class="el-button el-button--primary" @click="emit('confirm')"
+          <button ref="confirm" type="button" class="el-button" :class="danger ? 'el-button--danger' : 'el-button--primary'" @click="emit('confirm')"
             ><span>{{ confirmText }}</span></button
           >
         </div>

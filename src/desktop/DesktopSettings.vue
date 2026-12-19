@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from 'vue'
 import type { Desktop, Json } from '../native-model'
-import { requestDesktopReset } from './settings-reset'
+import { requestClearSettings, requestResetAccount, type ClearSettingsOptions } from './settings-reset'
 import { version } from '../../package.json'
 import SettingsIcon from './settings-icon.js'
 import SettingsSidebar from './settings-sidebar.js'
@@ -96,11 +96,13 @@ function open(panel: string, target?: HTMLElement) {
   else if (panel === 'account-unmount') emit('accountMount', null)
   else if (panel === 'backup') emit('backup')
 }
-/** 保留原版“设置”和“图标”两种重置范围，确认由子页完成。 */
-async function reset(kind: 'base' | 'icon') {
-  // 重置设置只清本机缓存并刷新，由启动流程重建默认桌面；重置图标仍换草稿快照。
-  const snapshot = await requestDesktopReset(kind, draft.value, props.defaults, props.service)
-  if (snapshot) draft.value = reactive(snapshot as object) as Desktop
+/** 清空设置只清本机缓存并刷新；重置账号交由宿主同时清理本地与云端数据。 */
+async function clearSettings(options: ClearSettingsOptions) {
+  await requestClearSettings(options, props.service)
+}
+/** 重置账号成功后由宿主刷新页面，桌面将重新按默认配置构建。 */
+async function resetAccount() {
+  await requestResetAccount(props.service)
 }
 /** 反馈页未登录时跳转到账号页完成登录，不在反馈页内嵌登录表单。 */
 function openTab(tab: string) {
@@ -108,7 +110,8 @@ function openTab(tab: string) {
 }
 provide('desktopSettingsContext', {
   open,
-  reset,
+  clearSettings,
+  resetAccount,
   openTab,
   get canReset() {
     return !!props.defaults || !!props.service
