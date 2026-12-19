@@ -10,6 +10,15 @@
 - 默认桌面唯一业务来源是后端默认文件，使用 `pnpm defaults:sync` 生成 `src/default-desktop.json`，不得单独手改副本；发布仍须通过 `defaults:validate` 与 `defaults:check-cloud`。
 - 不维护 `docs/` 目录。项目约束集中在本文件，公开说明维护在 README 与 `site/`；生成报告写入忽略目录 `artifacts/`。媒体审计输出在 `artifacts/audits/`，固定发布范围在 `tools/media-release-assets.json`，审计结果不能自动改变发布清单。
 
+## 后台常驻与跨页面消息：能力契约
+
+- `@background`（可省略值或写 `true`/`self`）声明组件入口源码可运行在隐藏后台上下文；同一源码用 `GM_info.view === 'background'` 区分后台入口。`@backgroundAutoStart true` 仅表示声明允许自动启动，实际默认关闭，需要用户显式同意并持久化保存开关后才会在浏览器启动/扩展更新时恢复，不得自动开启。
+- 组件商城对声明 `@background` 的组件卡片与详情显示「后台运行」标记；云端列表无源码时由后端公开视图返回 `background` 布尔字段，前端 `plugin-service` 与商城同时按源码兜底解析，闭源组件也必须保留标记；不增加独立设置页。
+- 后台必须使用单个共享 `offscreen.html` 宿主（Chrome 每个扩展同时只允许一个 offscreen 文档；reasons 使用 `IFRAME_SCRIPTING`，不使用静音 30 秒后自动关闭的 `AUDIO_PLAYBACK`）；组件仍在 `sandbox/widget.html` 无同源 iframe 中运行，禁止把组件源码加载到扩展页面直接执行。
+- 后台身份绑定桌面组件实例（`storageComponent = scriptStorageId || 实例 id`），每个实例最多 1 个后台、全局最多同时运行 4 个；桌面组件移除或草稿删除默认停止后台并在空闲时关闭 offscreen 文档，但不得主动删除 `GM_storage` 业务数据。
+- 后台/页面消息统一普通 JSON，单条上限 256 KB，超限显式报错而非截断；`GM_onBackgroundStop` / `GM_onDispose` 仅为同步 best-effort 收尾，不保证浏览器强关或扩展更新时执行，关键状态应随时保存。
+- 需要可见界面、音频、画中画或用户手势的能力必须走 `GM_openPage` 独立页与 `GM_pagePostMessage` / `GM_onPageMessage`，不得依赖隐藏后台实现画中画或自动弹页。仅 Chromium 扩展支持后台上下文；Firefox 包移除 `offscreen` 权限并明确拒绝，网页版与编辑器预览同样拒绝；公开说明同步维护在 `site/assets/js/widget-doc-data.js`。
+
 ## 弹窗视口约束：强制契约
 
 - 所有宿主与组件弹窗（含详情、确认框、抽屉、选择面板及组件内嵌弹层）的外框宽高不得超过当前可用视口；iframe 内以自身视口/容器为准，不以物理屏幕分辨率为准。

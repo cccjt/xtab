@@ -29,13 +29,14 @@ afterEach(() => {
 const request = { requestId: 'request-1', client: { id: 'chat', name: 'Codex', model: 'model-a' } }
 
 /** 内存渲染真实弹窗，无浏览器配置或配对凭据副作用。 */
-function mount(pairingRequest: any = request) {
-  store.settings.value = { enabled: true, port: 17333 }
+function mount(pairingRequest: any = request, extra: Record<string, any> = {}) {
+  store.settings.value = { enabled: true, port: 17333, ...(extra.settings || {}) }
   store.state.value = {
     enabled: true,
     status: pairingRequest ? 'pairing' : 'waiting',
     browser: { id: 'browser', label: 'Chrome', version: '159' },
-    bridge: { bridgeId: 'bridge', pairId: 'pair-code', name: 'xTab AI Bridge', pairingRequest },
+    bridge: { bridgeId: 'bridge', pairId: 'pair-code', name: 'xTab AI Bridge', pairingRequest, pairingRequests: pairingRequest ? [pairingRequest] : [] },
+    ...extra.state,
   }
   const node = (text = ''): Node => ({ text, props: {}, children: [] })
   const insert = (el: Node, parent: Node, anchor: Node | null = null) => {
@@ -101,9 +102,48 @@ it('没有 AI 连接申请时不弹窗，申请到达后自动展示并允许确
   store.state.value = {
     ...store.state.value,
     status: 'pairing',
-    bridge: { ...store.state.value.bridge, pairingRequest: request },
+    bridge: { ...store.state.value.bridge, pairingRequest: request, pairingRequests: [request] },
   }
   await Vue.nextTick()
   expect(view.text()).toContain('Codex / model-a')
+  expect(view.allow()?.props.disabled).toBe(false)
+})
+
+it('已连接时仍显示其他客户端的申请队列与操作声明', () => {
+  const second = { requestId: 'request-2', browserId: 'browser', client: { id: 'chat-b', name: 'Cursor', model: 'model-b' } }
+  const view = mount(request, {
+    settings: { paired: true },
+    state: {
+      status: 'connected',
+      browsers: [
+        {
+          id: 'browser',
+          clients: [{ id: 'chat-a', name: 'Codex', model: 'model-a' }],
+          intents: [
+            {
+              clientId: 'chat-a',
+              clientName: 'Codex',
+              kind: 'widget',
+              target: 'item-1',
+              summary: '重构来源',
+              updatedAt: Date.now(),
+            },
+          ],
+        },
+      ],
+      bridge: {
+        bridgeId: 'bridge',
+        pairId: 'pair-code',
+        name: 'xTab AI Bridge',
+        pairingRequest: request,
+        pairingRequests: [request, second],
+      },
+    },
+  })
+  // 已配对后仍需逐个确认新客户端，并展示操作声明。
+  expect(view.text()).toContain('允许 AI 连接 xTab？')
+  expect(view.text()).toContain('第 1 / 2 个申请')
+  expect(view.text()).toContain('确认后继续处理下一个客户端申请。')
+  expect(view.text()).toContain('Codex 正在修改：组件 item-1（重构来源）')
   expect(view.allow()?.props.disabled).toBe(false)
 })

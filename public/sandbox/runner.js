@@ -1,6 +1,9 @@
 // 无同源权限的独立沙箱：宿主只接受带当前运行 ID 的 RPC，不向脚本暴露账号令牌。
 (()=>{
  let started=false,disposed=false,run='',serial=0,view='card',route='',gestureUntil=0,previousFocus,layout={size:'2x2',theme:'light'};
+ // 后台上下文：组件界面通过端口收发消息，后台入口通过单次消息钩子处理请求。
+ const MESSAGE_LIMIT=256*1024;
+ let backgroundHandlers=new Set(),backgroundStopListeners=new Set(),backgroundMessageListeners=new Set(),backgroundStateListeners=new Set(),backgroundPorts=new Set(),backgroundState='stopped',backgroundError='',backgroundStartedAt=0;
  // 移动端模拟下沙箱 iframe 的内部视口可能小于元素尺寸；启动即上报实际视口，宿主据此放大画布。
  try{parent.postMessage({type:'xtab-script:boot',value:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio}},'*')}catch{}
  // 缓存读取期间即可准备内置依赖；初始化复用任务，加载完成前不执行组件。
@@ -11,9 +14,11 @@
  function readLayout(value){const next={size:/^[1-9]\d{0,2}x[1-9]\d{0,2}$/.test(value?.size)?value.size:'2x2',theme:value?.theme==='dark'?'dark':'light'};for(const [key,fields]of [['viewport',['width','height']],['cardBounds',['x','y','width','height']]])if(fields.every(field=>Number.isFinite(value?.[key]?.[field])))next[key]=Object.freeze(Object.fromEntries(fields.map(field=>[field,value[key][field]])));if(Number.isFinite(value?.cardRadius))next.cardRadius=Math.max(0,Math.min(200,value.cardRadius));if(value?.floating===true)next.floating=true;if(value?.stableViewport===true)next.stableViewport=true;return next;}
  // 宿主稳定视口下始终按卡片锚点布局，浮层开关不改变根节点；旧宿主仍兼容 floating 协议。
  let viewportStyle;
- function applyLayout(){const node=document.getElementById('root');if(!node?.style)return;const stable=layout.stableViewport&&view==='card',bounds=(stable||layout.floating)&&view==='card'?layout.cardBounds:null;if(!viewportStyle){viewportStyle=document.createElement('style');document.head.append(viewportStyle);}viewportStyle.textContent=stable?'html,body{overflow:hidden!important}':'';Object.assign(node.style,bounds?{position:'absolute',left:bounds.x+'px',top:bounds.y+'px',width:bounds.width+'px',height:bounds.height+'px',borderRadius:(layout.cardRadius||0)+'px'}:{position:'',left:'',top:'',width:'100%',height:'100%',borderRadius:''});}
+ function applyLayout(){if(view==='background')return;const node=document.getElementById('root');if(!node?.style)return;const stable=layout.stableViewport&&view==='card',bounds=(stable||layout.floating)&&view==='card'?layout.cardBounds:null;if(!viewportStyle){viewportStyle=document.createElement('style');document.head.append(viewportStyle);}viewportStyle.textContent=stable?'html,body{overflow:hidden!important}':'';Object.assign(node.style,bounds?{position:'absolute',left:bounds.x+'px',top:bounds.y+'px',width:bounds.width+'px',height:bounds.height+'px',borderRadius:(layout.cardRadius||0)+'px'}:{position:'',left:'',top:'',width:'100%',height:'100%',borderRadius:''});}
  const requests=new Map(),disposers=new Set(),viewListeners=new Set(),routeListeners=new Set(),storageListeners={local:new Set(),cloud:new Set(),config:new Set(),notes:new Set()},polls=new Map(),loads=new Map(),libraries=new Map();
  const detailCloseListeners=new Set(),detailClosedListeners=new Set();let detailCloseTask=null;
+ // 同组件页面广播与后台端口共用的轻量消息监听。
+ const pageMessageListeners=new Set();
  const mediaPlayers=new Map(),MEDIA_EVENTS=new Set(['loadedmetadata','play','playing','pause','ended','waiting','canplay','volumechange','error']);
  // 关闭前仍可调用存储 RPC；保存失败只拒绝关闭，不把整个脚本标记为运行失败。
  async function beforeDetailClose(token){
@@ -158,6 +163,19 @@
  function enableDebug(){debugging=true;for(const level of ['log','info','debug','warn','error','table']){const original=console[level];if(typeof original!=='function')continue;const wrapper=function(...args){original.apply(console,args);debugLog(level,args);};consoles.set(level,{original,wrapper});console[level]=wrapper;}}
  const report=reason=>{if(!disposed){debugLog('error',[reason],reason?.stack||'');send('error',String(reason?.message||reason||'脚本运行失败'));}};
  const invoke=(callback,...args)=>{try{Promise.resolve(callback(...args)).catch(report);}catch(error){report(error);}};
+ // 后台消息与回复只接受普通 JSON，单条上限 256 KB，超限报错而非静默截断。
+ function messageBytes(text){return typeof TextEncoder==='function'?new TextEncoder().encode(text).length:text.length*3;}
+ function cloneMessage(value){const copy=clone(value===undefined?null:value);if(messageBytes(JSON.stringify(copy))>MESSAGE_LIMIT)throw Error('后台消息不能超过 256 KB');return copy;}
+ async function handleBackgroundMessage(requestId,data){
+  if(view!=='background'||disposed||typeof requestId!=='string')return;
+  const handlers=[...backgroundHandlers];
+  if(!handlers.length){send('backgroundReply',{requestId,error:'后台未注册消息处理函数'});return;}
+  try{
+   const payload=clone(data??null);let result,received=false;
+   for(const callback of handlers){const value=await callback(payload);if(!received&&value!==undefined){result=value;received=true;}}
+   if(!disposed)send('backgroundReply',{requestId,value:cloneMessage(received?result:null)});
+  }catch(error){if(!disposed)send('backgroundReply',{requestId,error:String(error?.message||error)});}
+ }
  // 校验 JSON 后复制，拒绝被 stringify 静默截断的函数、undefined、非有限数字和循环引用。
  function clone(value){
   const active=new Set();function check(item){
@@ -296,13 +314,16 @@
  }
  // 销毁顺序固定；通知结束前允许清理逻辑取消注册，拒绝启动新异步工作。
  function dispose(){
-  if(disposed)return;disposed=true;for(const entry of polls.values())entry.handle.stop();
+  if(disposed)return;disposed=true;
+  // 后台停止钩子为同步 best-effort 收尾，先于其他清理执行且不等待异步任务。
+  if(view==='background'){for(const callback of [...backgroundStopListeners])try{callback();}catch(error){send('error',String(error?.message||error));}backgroundStopListeners.clear();backgroundHandlers.clear();}
+  for(const entry of polls.values())entry.handle.stop();
   for(const [level,{original,wrapper}]of consoles)if(console[level]===wrapper)console[level]=original;consoles.clear();debugging=false;
   // 清理异常仍报告到当前组件，但不会中断后续清理。
   const reportCleanup=error=>send('error',String(error?.message||error));
   for(const callback of disposers)try{Promise.resolve(callback()).catch(reportCleanup);}catch(error){reportCleanup(error);}disposers.clear();
   for(const task of requests.values()){task.cleanup();task.reject(abort());}requests.clear();
-  detailCloseListeners.clear();detailClosedListeners.clear();viewListeners.clear();layoutListeners.clear();routeListeners.clear();for(const listeners of Object.values(storageListeners))listeners.clear();menuHandlers.clear();menuEntries.clear();mediaPlayers.clear();send('disposed');
+  detailCloseListeners.clear();detailClosedListeners.clear();viewListeners.clear();layoutListeners.clear();routeListeners.clear();for(const listeners of Object.values(storageListeners))listeners.clear();menuHandlers.clear();menuEntries.clear();mediaPlayers.clear();backgroundMessageListeners.clear();backgroundStateListeners.clear();backgroundPorts.clear();pageMessageListeners.clear();send('disposed');
  }
  window.addEventListener('error',event=>report(event.error||event.message));
  window.addEventListener('unhandledrejection',event=>report(event.reason));
@@ -331,6 +352,16 @@
    // 详情关闭后把回传数据交给卡片注册的监听；只传内存数据，不写入存储。
    if(message.type==='xtab-script:detailClose'){for(const callback of detailClosedListeners)invoke(callback,clone(message.data??null));return;}
    if(message.type==='xtab-script:serviceResult'){const task=requests.get(message.id);if(task){requests.delete(message.id);task.cleanup();message.error?task.reject(named(message.errorName||'Error',message.error)):task.resolve(message.value);}return;}
+   if(message.type==='xtab-script:backgroundMessage'){void handleBackgroundMessage(message.requestId,message.data);return;}
+   // 组件界面端口接收后台广播与运行状态变化；后台视图忽略这类通知。
+   if(message.type==='xtab-script:backgroundBroadcast'&&view!=='background'){const data=clone(message.data??null);for(const port of [...backgroundPorts])port.relayMessage(data);return;}
+   if(message.type==='xtab-script:backgroundState'&&view!=='background'){
+    backgroundState=message.state==='running'?'running':message.state==='starting'?'starting':'stopped';backgroundError=typeof message.error==='string'?message.error:'';backgroundStartedAt=Number.isFinite(message.startedAt)?message.startedAt:0;
+    const info={state:backgroundState,startedAt:backgroundStartedAt,error:backgroundError};
+    for(const callback of [...backgroundStateListeners])invoke(callback,info);
+    return;
+   }
+   if(message.type==='xtab-script:pageMessage'&&view!=='background'){const data=clone(message.data??null);for(const callback of [...pageMessageListeners])invoke(callback,data);return;}
    if(message.type==='xtab-script:layout'){const next=readLayout(message.layout);if(JSON.stringify(next)!==JSON.stringify(layout)){layout=next;applyLayout();for(const callback of layoutListeners)invoke(callback,{...layout});}return;}
    if(message.type==='xtab-script:view'){if(view===message.view)return;if(message.view==='detail')previousFocus=document.activeElement;view=message.view;applyLayout();for(const callback of viewListeners)invoke(callback,view);if(view==='card')queueMicrotask(()=>previousFocus?.isConnected&&previousFocus.focus());return;}
   // 宿主在浮层外点击后转来合成 pointerdown，组件原有的外部点击关闭逻辑即可收起下拉。
@@ -352,7 +383,7 @@
    }
   }
   if(started||message?.type!=='xtab-script:init')return;
-  started=true;run=message.run;view=message.view==='page'?'page':message.view==='detail'?'detail':'card';route=pageRoute(message.route||'');if(message.debug)enableDebug();
+  started=true;run=message.run;view=message.view==='page'?'page':message.view==='detail'?'detail':message.view==='background'?'background':'card';route=pageRoute(message.route||'');if(message.debug)enableDebug();
   try{
    const metadata=message.metadata||{};layout=readLayout(message.layout);applyLayout();
    if(metadata.vue)await prepareVue();
@@ -425,9 +456,37 @@
     // 插件包资源统一按相对路径读取，返回 data 地址、文本或 base64；离线时由宿主本机缓存响应。
     GM_readFile(path,options={}){const mode=['text','base64','dataurl'].includes(options?.mode)?options.mode:'dataurl';return request('file',{path:String(path),mode});},
     // 最多声明 32 个有限矩形，宿主负责裁切命中范围；预览不提升桌面浮层。
-    GM_setSurfaces(value){if(!Array.isArray(value)||value.length>32||value.some(rect=>!rect||!['x','y','width','height'].every(key=>Number.isFinite(rect[key]))||rect.width<=0||rect.height<=0))throw Error('浮动区域无效');if(!disposed)send('surfaces',value.map(({x,y,width,height})=>({x,y,width,height})));},
-    // 卡片视觉层句柄：桌面卡片与编辑器预览都可用，独立页没有卡片。
-    GM_getCard(){if(disposed)throw abort();if(view==='page')throw Error('独立页没有桌面卡片');return cardHandle;},
+    GM_setSurfaces(value){if(view==='background')throw Error('后台上下文不支持浮动区域');if(!Array.isArray(value)||value.length>32||value.some(rect=>!rect||!['x','y','width','height'].every(key=>Number.isFinite(rect[key]))||rect.width<=0||rect.height<=0))throw Error('浮动区域无效');if(!disposed)send('surfaces',value.map(({x,y,width,height})=>({x,y,width,height})));},
+    // 卡片视觉层句柄：桌面卡片与编辑器预览都可用，独立页与后台没有卡片。
+    GM_getCard(){if(disposed)throw abort();if(view==='page')throw Error('独立页没有桌面卡片');if(view==='background')throw Error('后台上下文没有桌面卡片');return cardHandle;},
+    // 组件界面连接后台上下文：未运行时按声明自动启动，返回独立消息端口。
+    GM_backgroundConnect(options={}){
+     if(view==='background')throw Error('后台上下文不能连接后台自身');
+     if(disposed)throw abort();
+     if(!options||typeof options!=='object'||Array.isArray(options))throw Error('后台选项无效');
+     if(options.start!==undefined&&typeof options.start!=='boolean')throw Error('start 必须是布尔值');
+     return request('background',{action:'connect',start:options.start!==false}).then(result=>{
+      if(disposed)throw abort();
+      backgroundState=result?.state==='running'?'running':result?.state==='starting'?'starting':'stopped';backgroundStartedAt=Number.isFinite(result?.startedAt)?result.startedAt:0;backgroundError=typeof result?.error==='string'?result.error:'';
+      const listeners=new Set();let closed=false;
+      const port={
+       id:'bg-'+String(++serial),
+       get state(){return backgroundState;},
+       postMessage(data){if(closed||disposed)throw abort();const copy=cloneMessage(data);return request('background',{action:'post',data:copy}).then(value=>value===undefined?null:value);},
+       onMessage(callback){if(typeof callback!=='function')throw Error('监听必须是函数');if(closed)throw Error('后台连接已关闭');listeners.add(callback);return ()=>listeners.delete(callback);},
+       close(){if(closed)return Promise.resolve();closed=true;listeners.clear();backgroundPorts.delete(port);return Promise.resolve();},
+       stop(){if(closed)return Promise.resolve();return request('background',{action:'stop'}).then(()=>undefined);},
+       relayMessage(data){for(const callback of [...listeners])invoke(callback,data);},
+      };
+      backgroundPorts.add(port);
+      return port;
+     });
+    },
+    GM_onBackgroundStateChange(callback){if(typeof callback!=='function')throw Error('监听必须是函数');if(disposed)throw abort();backgroundStateListeners.add(callback);return ()=>backgroundStateListeners.delete(callback);},
+    // 仅后台视图：处理组件界面消息，返回值为回复，抛出错误作为拒绝回传。
+    GM_onBackgroundMessage(callback){if(view!=='background')throw Error('仅后台视图可注册消息处理函数');if(typeof callback!=='function')throw Error('监听必须是函数');if(disposed)throw abort();backgroundHandlers.add(callback);return ()=>backgroundHandlers.delete(callback);},
+    GM_backgroundBroadcast(data){if(view!=='background')throw Error('仅后台视图可广播消息');if(disposed)throw abort();send('backgroundBroadcast',{data:cloneMessage(data)});},
+    GM_onBackgroundStop(callback){if(view!=='background')throw Error('仅后台视图可注册停止回调');if(typeof callback!=='function')throw Error('监听必须是函数');backgroundStopListeners.add(callback);return ()=>backgroundStopListeners.delete(callback);},
     // 打开详情：第二个参数 data 作为 GM_info.detailData 交给详情沙箱；兼容写在 options.data。
     GM_openDetail(options={},data){
      if(options&&typeof options==='object'&&!Array.isArray(options)&&Object.hasOwn(options,'data')){if(data===undefined)data=options.data;const {data:_data,...rest}=options;options=rest;}
@@ -450,6 +509,9 @@
     GM_openPage:value=>request('page',{action:'open',route:pageRoute(value)}).then(()=>undefined),
     GM_setRoute:value=>request('page',{action:'set',route:pageRoute(value)}).then(()=>undefined),
     GM_onRouteChange(callback){if(typeof callback!=='function')throw Error('监听必须是函数');routeListeners.add(callback);return ()=>routeListeners.delete(callback);},
+    // 同组件页面（卡片/详情/独立页）之间的普通 JSON 广播，不经过配置或业务存储。
+    GM_pagePostMessage(data){if(view==='background')throw Error('后台上下文不支持跨页面消息');if(disposed)throw abort();send('pageMessage',{data:cloneMessage(data)});},
+    GM_onPageMessage(callback){if(view==='background')throw Error('后台上下文不支持跨页面消息');if(typeof callback!=='function')throw Error('监听必须是函数');if(disposed)throw abort();pageMessageListeners.add(callback);return ()=>pageMessageListeners.delete(callback);},
     GM_onViewChange(callback){if(typeof callback!=='function')throw Error('监听必须是函数');viewListeners.add(callback);return ()=>viewListeners.delete(callback);},
     GM_onLayoutChange(callback){if(typeof callback!=='function')throw Error('监听必须是函数');if(disposed)throw abort();layoutListeners.add(callback);return ()=>layoutListeners.delete(callback);},
     GM_onDispose(callback){if(typeof callback!=='function')throw Error('清理回调必须是函数');if(disposed)throw abort();disposers.add(callback);return ()=>disposers.delete(callback);},

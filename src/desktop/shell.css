@@ -1066,8 +1066,26 @@
   padding: 0 4x;
 }
 
+/* AI、组件商城与设置三个底部入口按图标本身高度排布，行距收紧后更紧凑。 */
 .app-sidebar-setting[data-xtab-sidebar] {
-  height: var(--icon-size);
+  height: 44px;
+}
+
+/* 侧边栏 AI 入口图标与右下角连接状态圆点同色，等待申请与已连接一致使用绿色。 */
+.app-sidebar-ai.is-waiting {
+  color: #22c55e;
+}
+.app-sidebar-ai.is-online {
+  color: #22c55e;
+}
+.app-sidebar-ai.is-active {
+  color: #38bdf8;
+}
+.app-sidebar-ai.is-pairing {
+  color: #f0b23c;
+}
+.app-sidebar-ai.is-error {
+  color: #ef4444;
 }
 
 /* 底部设置齿轮悬停时顺滑转动一下，鼠标移出复位。 */

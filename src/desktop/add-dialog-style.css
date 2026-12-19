@@ -291,6 +291,66 @@
   font: 10px/16px inherit;
   color: #8b99ab;
 }
+/* 搜索框右侧的 AI 连接入口：文字按钮，悬停显示用途说明。 */
+.xtab-store-ai {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid #d7e6f8;
+  border-radius: 9px;
+  background: #fff;
+  color: #1476d4;
+  font-size: 12.5px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.xtab-store-ai:hover {
+  background: #eef6ff;
+  border-color: #b9d9fa;
+}
+.xtab-store-ai:focus-visible {
+  outline: 2px solid #1890ff;
+  outline-offset: 2px;
+}
+.dark .xtab-store-ai {
+  background: #151d2b;
+  border-color: #263143;
+  color: #7cc4ff;
+}
+.dark .xtab-store-ai:hover {
+  background: #1b2537;
+  border-color: #35507a;
+}
+.xtab-store-ai-label {
+  display: inline-block;
+}
+.xtab-store-ai-tip {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 50%;
+  z-index: 30;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(17, 24, 39, 0.92);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+.xtab-store-ai:hover .xtab-store-ai-tip,
+.xtab-store-ai:focus-visible .xtab-store-ai-tip {
+  opacity: 1;
+  visibility: visible;
+}
 .xtab-store-actions {
   display: flex;
   align-items: center;
@@ -887,6 +947,24 @@
 .dark .xtab-web-only {
   background: #3d2f18;
   color: #f0c177;
+}
+/* 后台运行标记：声明 @background 的组件在商城卡片与详情展示。 */
+.xtab-background-only {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: #e6f7ee;
+  color: #157a4e;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.dark .xtab-background-only {
+  background: #173a2b;
+  color: #7ee0ae;
 }
 /* 开源标记与标题共用明确行高，避免文字基线偏移。 */
 .xtab-official-open,

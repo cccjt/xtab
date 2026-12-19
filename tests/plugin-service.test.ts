@@ -138,6 +138,30 @@ it('匹配规则与扩展字段共同决定仅扩展可用，列表缺源码时�
   expect(local.plugin).toMatchObject({ extensionOnly: true, local: true })
 })
 
+const backgroundSource =
+  '// ==UserScript==\n// @name 后台组件\n// @description 关闭 xTab 继续运行\n// @background\n// ==/UserScript==\nroot.textContent="1";'
+
+it('后台运行标记同时兼容服务端字段与源码声明，闭源也可以标记', async () => {
+  state.set('session', { token: 'token', profile: {} })
+  vi.mocked(api).mockResolvedValue({
+    list: [
+      { ...row, id: 'bg-source', source: backgroundSource },
+      { ...row, id: 'bg-server', background: true, openSource: false },
+      { ...row, id: 'bg-plain' },
+    ],
+  })
+  const result = (await pluginService({ params: { action: 'list' } })) as any
+  expect(result.list.map((item: any) => [item.id, item.background])).toEqual([
+    ['bg-source', true],
+    ['bg-server', true],
+    ['bg-plain', false],
+  ])
+  // 本机草稿没有服务端字段时按源码解析。
+  state.set('session', null)
+  const local = (await pluginService({ params: { action: 'save', ...draft, source: backgroundSource } })) as any
+  expect(local.plugin).toMatchObject({ background: true, local: true })
+})
+
 it('保存和发布把匹配规则算成 extensionOnly 一起提交，非法规则直接拒绝', async () => {
   state.set('session', { token: 'token', profile: {} })
   vi.mocked(api).mockResolvedValue({ ...row, id: 'p1', extensionOnly: true })

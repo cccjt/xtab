@@ -151,33 +151,42 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
 
   /** 配对状态只来自 AI 的显式申请；缺失或不完整的申请不弹窗、不允许确认。 */
   function bridgeInfo(value: AiBridgeHello): NonNullable<AiBridgeState['bridge']> {
-    const request = value.pairingRequest
-    const client = request?.client
-    const complete =
-      !!request &&
-      typeof request.requestId === 'string' &&
-      !!request.requestId &&
-      !!client &&
-      [
-        ['id', 128],
-        ['name', 80],
-        ['model', 160],
-      ].every(([key, limit]) => {
-        const field = client[key as keyof typeof client]
-        return typeof field === 'string' && field.trim() && field.length <= Number(limit) && !/[\u0000-\u001f\u007f]/.test(field)
+    // 新桥接返回 pairingRequests 队列；旧桥接只有单个 pairingRequest，按一条队列兼容。
+    const raw = Array.isArray(value.pairingRequests) ? value.pairingRequests : value.pairingRequest ? [value.pairingRequest] : []
+    const rejected = new Set(settings?.rejectedRequestIds || [])
+    const requests = raw
+      .filter((request) => {
+        const client = request?.client
+        return (
+          !!request &&
+          typeof request.requestId === 'string' &&
+          !!request.requestId &&
+          !rejected.has(request.requestId) &&
+          !!client &&
+          [
+            ['id', 128],
+            ['name', 80],
+            ['model', 160],
+          ].every(([key, limit]) => {
+            const field = client[key as keyof typeof client]
+            return typeof field === 'string' && field.trim() && field.length <= Number(limit) && !/[\u0000-\u001f\u007f]/.test(field)
+          })
+        )
       })
+      .slice(0, 16)
+      .map((request) => ({
+        requestId: request.requestId,
+        browserId: request.browserId,
+        client: { id: request.client.id, name: request.client.name, model: request.client.model },
+        requestedAt: request.requestedAt,
+      }))
     return {
       bridgeId: value.bridgeId,
       name: value.name,
       version: value.version,
       pairId: value.pairId,
-      pairingRequest: complete
-        ? {
-            requestId: request!.requestId,
-            client: { id: client!.id, name: client!.name, model: client!.model },
-            requestedAt: request!.requestedAt,
-          }
-        : null,
+      pairingRequest: requests[0] || null,
+      pairingRequests: requests,
     }
   }
 
@@ -263,6 +272,13 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     if (typeof merged.token !== 'string') merged.token = ''
     if (typeof merged.bridgeId !== 'string') merged.bridgeId = ''
     if (typeof merged.rejectedRequestId !== 'string') merged.rejectedRequestId = ''
+    // 旧版本只记录一个 rejectedRequestId，升级时并入列表，避免重复弹窗。
+    const legacyRejected = merged.rejectedRequestId ? [merged.rejectedRequestId] : []
+    merged.rejectedRequestIds = Array.isArray(merged.rejectedRequestIds)
+      ? merged.rejectedRequestIds.filter((id) => typeof id === 'string' && id).slice(-20)
+      : legacyRejected
+    if (merged.rejectedRequestId && !merged.rejectedRequestIds.includes(merged.rejectedRequestId))
+      merged.rejectedRequestIds.push(merged.rejectedRequestId)
     if (typeof merged.resetPending !== 'boolean') merged.resetPending = false
     settings = merged
     if (!stored?.browserId) await saveSettings(merged)
@@ -439,6 +455,37 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
             connectedAt: Number(client.connectedAt || 0),
             lastSeen: Number(client.lastSeen || 0),
           })),
+        // 操作声明由客户端自报，只用于显示与其他 AI 的冲突提示，不参与授权。
+        intents: (Array.isArray(item.intents) ? item.intents : [])
+          .filter((intent: any) => {
+            const kind = intent?.kind
+            const fields = [
+              ['target', 200],
+              ['summary', 300],
+            ]
+            return (
+              intent &&
+              ['widget', 'desktop', 'page', 'other'].includes(kind) &&
+              intent.client &&
+              typeof intent.client.id === 'string' &&
+              !!intent.client.id &&
+              fields.every(([key, limit]) => {
+                const value = intent[key]
+                return value === undefined || value === null || (typeof value === 'string' && value.length <= Number(limit) && !/[\u0000-\u001f\u007f]/.test(value))
+              })
+            )
+          })
+          .slice(0, 32)
+          .map((intent: any) => ({
+            id: typeof intent.id === 'string' ? intent.id.slice(0, 128) : undefined,
+            clientId: intent.client.id.slice(0, 128),
+            clientName: typeof intent.client.name === 'string' ? intent.client.name.slice(0, 80) : '',
+            kind: intent.kind,
+            target: typeof intent.target === 'string' ? intent.target.slice(0, 200) : '',
+            summary: typeof intent.summary === 'string' ? intent.summary.slice(0, 300) : '',
+            auto: intent.auto === true,
+            updatedAt: Number(intent.updatedAt || 0),
+          })),
       }))
     setStatus(state?.status || 'waiting')
   }
@@ -502,6 +549,11 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
       }
       if (data?.type === 'browsers') {
         acceptBrowsers(data.browsers)
+        // 已连接时也要看到其他 AI 客户端的配对申请与操作声明，不能只在发现循环里读取。
+        if (Array.isArray(data.pairingRequests)) {
+          hello = { ...currentHello, pairingRequests: data.pairingRequests, pairingRequest: data.pairingRequests[0] || null }
+          publish({ bridge: bridgeInfo(hello) })
+        }
         return
       }
     }
@@ -576,6 +628,10 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     lastActivity = Date.now()
     // 先应用本次身份快照，避免短暂发布已过期身份；缺失快照按无客户端处理。
     acceptBrowsers(Array.isArray(data.browsers) ? data.browsers : [])
+    if (Array.isArray(data.pairingRequests)) {
+      hello = { ...currentHello, pairingRequests: data.pairingRequests, pairingRequest: data.pairingRequests[0] || null }
+      publish({ bridge: bridgeInfo(hello) })
+    }
     setStatus('connected')
     for (const command of Array.isArray(data.commands) ? data.commands : []) executeCommand(command)
   }
@@ -703,6 +759,7 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     settings.resetPending = false
     // 桥接已清空申请，不能再拿重置前的 hello 快照弹配对。
     currentHello.pairingRequest = null
+    currentHello.pairingRequests = []
     hello = currentHello
     await saveSettings()
     return 'done'
@@ -720,6 +777,8 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     // 桥接恢复后补发用户之前的重置请求，清除上次运行留下的配对与占用。
     if (settings.resetPending) await flushReset(currentHello)
     if (settings.token && settings.bridgeId === currentHello.bridgeId) {
+      // 已配对后仍要刷新待确认队列：其他 AI 客户端可能随时申请连接。
+      publish({ bridge: bridgeInfo(currentHello) })
       if (transport === 'http') {
         void httpLoop(currentHello, gen)
         return
@@ -734,8 +793,8 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
       return
     }
     const bridge = bridgeInfo(currentHello)
-    // 只有 AI 显式申请连接才弹窗；拒绝过同一申请后保持静默，等待新的申请。
-    if (bridge.pairingRequest && settings.rejectedRequestId !== bridge.pairingRequest.requestId) {
+    // 只有 AI 显式申请连接才弹窗；bridgeInfo 已过滤用户拒绝过的申请。
+    if (bridge.pairingRequest) {
       setStatus('pairing', { bridge })
       return
     }
@@ -822,8 +881,11 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     }
     if (!hello) throw Error('还没有发现本机 AI 桥接，请确认 AI 已启动桥接服务')
     if (!fetchImpl) throw Error('当前环境不支持本机网络请求')
-    const request = bridgeInfo(hello).pairingRequest
+    const bridge = bridgeInfo(hello)
+    const request = bridge.pairingRequest
     if (!request) throw Error('AI 还没有申请连接，请先在 AI 客户端重新申请')
+    // 浏览器已配对时仍会逐个确认新客户端；确认只消费申请，不重建已有连接。
+    const alreadyPaired = !!settings.token && settings.bridgeId === hello.bridgeId
     // 后台可能先于页面收到新的申请；只允许提交用户点击时看到的完整快照。
     if (
       !confirmation ||
@@ -853,11 +915,17 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     settings.token = data.token
     settings.bridgeId = data.bridgeId || hello.bridgeId
     settings.rejectedRequestId = ''
+    settings.rejectedRequestIds = settings.rejectedRequestIds.filter((id) => id !== request.requestId)
     settings.resetPending = false
     settings.pairedLabel = browserInfo().label
     await saveSettings()
-    // 申请已消费；后续重连只走令牌，不再保留过期的申请快照。
-    hello = { ...hello, pairingRequest: null }
+    // 只消费本次申请；队列里其他客户端的申请继续逐个确认。
+    const remaining = (bridge.pairingRequests || []).filter((item) => item.requestId !== request.requestId)
+    hello = { ...hello, pairingRequests: remaining, pairingRequest: remaining[0] || null }
+    if (alreadyPaired) {
+      publish({ bridge: bridgeInfo(hello) })
+      return
+    }
     transport = 'websocket'
     setStatus('waiting', { bridge: bridgeInfo(hello) })
     connectSocket(hello)
@@ -865,13 +933,15 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
 
   async function rejectPairing() {
     if (!settings) settings = await loadSettings()
-    const request = hello ? bridgeInfo(hello).pairingRequest : null
+    const bridge = hello ? bridgeInfo(hello) : null
+    const request = bridge?.pairingRequest || null
     if (!hello || !request) {
-      setStatus('waiting')
+      if (!settings.token) setStatus('waiting')
       return
     }
     // 先记录本次申请，避免拒绝通知在途时重复弹窗；AI 重新申请会产生新 ID。
     settings.rejectedRequestId = request.requestId
+    settings.rejectedRequestIds = [...settings.rejectedRequestIds.filter((id) => id !== request.requestId), request.requestId].slice(-20)
     await saveSettings()
     // 通知桥接与 AI 本次申请已被拒绝；网络失败时本地拒绝仍然生效。
     if (fetchImpl) {
@@ -890,7 +960,11 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
         /* 桥接已退出时本地拒绝仍然生效。 */
       }
     }
-    setStatus('waiting', { bridge: { ...bridgeInfo(hello), pairingRequest: null } })
+    // 只移除本次申请；已连接时其他客户端申请仍按队列展示，不打断当前连接。
+    const remaining = (bridge?.pairingRequests || []).filter((item) => item.requestId !== request.requestId)
+    hello = { ...hello, pairingRequests: remaining, pairingRequest: remaining[0] || null }
+    if (settings.token && settings.bridgeId === hello.bridgeId) publish({ bridge: bridgeInfo(hello) })
+    else setStatus('waiting', { bridge: bridgeInfo(hello) })
   }
 
   async function unpair() {
@@ -902,6 +976,7 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     settings.bridgeId = ''
     settings.pairedLabel = ''
     settings.rejectedRequestId = ''
+    settings.rejectedRequestIds = []
     setStatus(settings.enabled ? 'waiting' : 'disabled')
     await saveSettings()
     // 使用旧令牌通知桥接端撤销；桥接会推送“插件主动断开”事件并清理本次连接申请。
@@ -931,7 +1006,10 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     await saveSettings()
     stopSocket()
     // 断开后不弹配对；AI 必须重新申请连接才会再次出现允许对话框。
-    setStatus(settings.enabled ? 'waiting' : 'disabled', hello ? { bridge: { ...bridgeInfo(hello), pairingRequest: null } } : {})
+    setStatus(
+      settings.enabled ? 'waiting' : 'disabled',
+      hello ? { bridge: { ...bridgeInfo(hello), pairingRequest: null, pairingRequests: [] } } : {},
+    )
   }
 
   /** 用户主动重置：清空本机配对，并通知桥接释放残留配对与占用，让新的 AI 可以重新申请。 */
@@ -944,6 +1022,7 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     settings.bridgeId = ''
     settings.pairedLabel = ''
     settings.rejectedRequestId = ''
+    settings.rejectedRequestIds = []
     stopSocket()
     await saveSettings()
     setStatus('waiting')
@@ -967,7 +1046,10 @@ export function createAiBridgeClient(options: AiBridgeClientOptions) {
     const portChanged = next.port !== settings.port
     const wasEnabled = settings.enabled
     // 重新开启总开关视为用户重新授权，清除对上一次连接申请的拒绝记录。
-    if (next.enabled && !wasEnabled) next.rejectedRequestId = ''
+    if (next.enabled && !wasEnabled) {
+      next.rejectedRequestId = ''
+      next.rejectedRequestIds = []
+    }
     await saveSettings(next)
     deps.browser = browserInfo()
     // 只切换显示开关时保持现有连接状态，不能把已连接误报成等待。

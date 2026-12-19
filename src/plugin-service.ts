@@ -1,5 +1,6 @@
 import { api, apiForm, ApiError, type Session } from './auth'
 import { readPageRules, validatePageRules } from './page-plugins/match'
+import { scriptMetadata } from '../native/script-model.js'
 import { readStore, withStoreLock, writeStore } from './storage'
 import { deletePluginPackage, hasPluginPackage } from '../native/plugin-package-store.js'
 import { isOfficialCloudPluginId } from './desktop/official-cloud-plugin-ids'
@@ -30,6 +31,8 @@ export interface PluginView {
   local?: boolean
   /** 需要扩展才能运行；网页版只允许查看，不能安装。 */
   extensionOnly: boolean
+  /** 组件声明 @background：可在关闭 xTab 标签页后继续运行，商城展示对应标记。 */
+  background: boolean
   /** 是否开源：开源展示源码并允许下载 zip，闭源只允许使用。 */
   openSource: boolean
   /** 是否上传过 zip 插件包；有包时安装后需要缓存资源。 */
@@ -84,6 +87,15 @@ function source(value: unknown): string {
   return value
 }
 
+/** 源码头部声明 @background 时视为支持后台常驻；解析失败按不支持处理。 */
+function supportsBackground(sourceText: string): boolean {
+  try {
+    return scriptMetadata(sourceText).background === true
+  } catch {
+    return false
+  }
+}
+
 /** 服务端或本机记录统一白名单化，避免异常字段进入界面。 */
 function normalize(value: unknown): PluginView {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('插件数据无效')
@@ -119,6 +131,7 @@ function normalize(value: unknown): PluginView {
     updatedAt,
     // 服务端字段优先；源码可用时按匹配规则兜底，兼容尚未补字段的历史记录。
     extensionOnly: row.extensionOnly === true || (sourceText !== undefined && readPageRules(sourceText).extensionOnly),
+    background: row.background === true || (sourceText !== undefined && supportsBackground(sourceText)),
     openSource: row.openSource !== false,
     hasPackage: row.hasPackage === true || Number(row.packageSize) > 0,
     packageSize: Number.isFinite(Number(row.packageSize)) ? Math.max(0, Math.trunc(Number(row.packageSize))) : 0,
@@ -227,6 +240,7 @@ async function saveLocal(params: PluginInput, author: string): Promise<PluginVie
       source: '',
       local: true,
       extensionOnly: false,
+      background: false,
       openSource: true,
       hasPackage: false,
       packageSize: 0,
@@ -250,6 +264,7 @@ async function saveLocal(params: PluginInput, author: string): Promise<PluginVie
       updatedAt: new Date().toISOString(),
       local: true,
       extensionOnly: params.extensionOnly,
+      background: supportsBackground(params.source),
       openSource: params.openSource,
       hasPackage: row?.hasPackage === true,
       packageSize: row?.packageSize || 0,

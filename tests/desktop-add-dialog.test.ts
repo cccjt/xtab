@@ -1626,3 +1626,76 @@ it('组件商城列表优先显示组件包内卡片截图，图片就绪后不�
   expect(readFile).toHaveBeenCalledWith('pic-component', 'assets/preview.webp', 'dataurl')
   expect(view.errors).toEqual([])
 })
+
+it('商城卡片与详情为声明后台运行的组件显示标记，云端由服务端字段标记', async () => {
+  const backgroundSource = [
+    '// ==UserScript==',
+    '// @name 后台组件',
+    '// @description 关闭 xTab 继续运行',
+    '// @category 工具',
+    '// @size 2x2',
+    '// @background',
+    '// ==/UserScript==',
+    'root.textContent="bg";',
+  ].join('\n')
+  const catalog = {
+    list: [
+      {
+        id: 'bg-source',
+        name: '后台组件',
+        description: '按源码声明展示标记',
+        category: '工具',
+        author: '我',
+        version: '1.0.0',
+        size: '2x2',
+        installs: 0,
+        rating: 0,
+        published: true,
+        status: 1,
+        updatedAt: '',
+        source: backgroundSource,
+      },
+      {
+        id: 'bg-cloud',
+        name: '云端后台',
+        description: '列表无源码时按服务端字段标记',
+        category: '工具',
+        author: '我',
+        version: '1.0.0',
+        size: '2x2',
+        installs: 0,
+        rating: 0,
+        published: true,
+        status: 1,
+        updatedAt: '',
+        background: true,
+        openSource: false,
+      },
+      {
+        id: 'bg-plain',
+        name: '普通组件',
+        description: '未声明后台运行',
+        category: '工具',
+        author: '我',
+        version: '1.0.0',
+        size: '2x2',
+        installs: 0,
+        rating: 0,
+        published: true,
+        status: 1,
+        updatedAt: '',
+        source,
+      },
+    ],
+  }
+  const view = await mount(desktop(), undefined, [], catalog)
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.text === '后台组件')).toBe(true))
+  const badgeOf = (title: string) =>
+    flattenNodes(storeCard(view, title)).filter(
+      (el) => el.props.class === 'xtab-background-only' && nodeText(el) === '后台运行',
+    )
+  expect(badgeOf('后台组件')).toHaveLength(1)
+  expect(badgeOf('云端后台')).toHaveLength(1)
+  expect(badgeOf('普通组件')).toEqual([])
+  expect(view.errors).toEqual([])
+})

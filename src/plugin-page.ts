@@ -9,6 +9,8 @@ import { comparePluginVersions, sourceScriptVersion } from './cloud-plugin-updat
 import { avatarImageUrl } from './avatar-url'
 import { createScriptHost, type ScriptHost } from '../native/script-host.js'
 import { createScriptMedia, type ScriptMediaController } from '../native/script-media.js'
+import { createBackgroundBridge } from '../native/script-background-client.js'
+import { createPageChannel } from '../native/script-page-channel.js'
 import { readPluginFile, resolvePluginSource, retainPluginPackage } from '../native/plugin-package-store.js'
 import { scriptMessage, scriptMetadata, scriptPageCapable, websiteUrl } from '../native/script-model.js'
 import { pageHash, parsePageUrl, validScriptRoute } from '../native/script-share.js'
@@ -44,6 +46,8 @@ const EXTENSION_INSTALL_URL = 'https://xtab.ycwlsoft.com/site/'
 let host: ScriptHost | undefined
 let frame: HTMLIFrameElement | undefined
 let media: ScriptMediaController | undefined
+let backgroundBridge: ReturnType<typeof createBackgroundBridge> | undefined
+let pageChannel: ReturnType<typeof createPageChannel> | undefined
 let currentRoute = ''
 let packageKey = ''
 let packageExpected = false
@@ -380,6 +384,28 @@ async function initialize(event: Event) {
         frame?.contentWindow?.postMessage({ run, type: 'xtab-script:mediaEvent', mediaId, event, data }, '*'),
     })
     const currentMedia = media
+    try {
+      backgroundBridge?.dispose()
+    } catch {
+      /* 旧后台连接已释放 */
+    }
+    backgroundBridge = instanceId
+      ? createBackgroundBridge(instanceId, {
+          onBroadcast: (data) =>
+            frame?.contentWindow?.postMessage({ run, type: 'xtab-script:backgroundBroadcast', data }, '*'),
+          onState: (info) =>
+            frame?.contentWindow?.postMessage({ run, type: 'xtab-script:backgroundState', ...info }, '*'),
+        })
+      : undefined
+    try {
+      pageChannel?.dispose()
+    } catch {
+      /* 旧页面通道已释放 */
+    }
+    pageChannel = createPageChannel(instanceId || uid, (data) =>
+      frame?.contentWindow?.postMessage({ run, type: 'xtab-script:pageMessage', data }, '*'),
+    )
+    pageChannel.start()
     host = createScriptHost({
       component: /^[A-Za-z0-9_-]{1,64}$/.test(component) ? component : 'tmp-' + uid,
       runId: run,
@@ -390,6 +416,10 @@ async function initialize(event: Event) {
       send: (value) => target.postMessage({ run, ...value }, '*'),
       onDetail: () => undefined,
       onMedia: (params) => currentMedia.handle(params),
+      onBackground: (params) =>
+        backgroundBridge
+          ? backgroundBridge.handleService(params)
+          : Promise.reject(Error('后台运行仅支持桌面组件实例')),
       onPage: routeAction,
       onRoute: routeAction,
       user: () =>
@@ -476,6 +506,14 @@ function receive(event: MessageEvent) {
     }
     return
   }
+  if (type === 'xtab-script:pageMessage') {
+    try {
+      pageChannel?.post((value as { data?: unknown } | undefined)?.data)
+    } catch (error) {
+      toast(String((error as Error)?.message || error))
+    }
+    return
+  }
   if (type === 'xtab-script:error') toast(String(value || '组件运行失败'))
 }
 
@@ -507,6 +545,18 @@ window.addEventListener('pagehide', () => {
   releasePackage?.()
   releasePackage = undefined
   disposeScriptPageRenders()
+  try {
+    backgroundBridge?.dispose()
+  } catch {
+    /* 页面关闭时忽略后台连接清理异常 */
+  }
+  backgroundBridge = undefined
+  try {
+    pageChannel?.dispose()
+  } catch {
+    /* 页面关闭时忽略页面通道清理异常 */
+  }
+  pageChannel = undefined
   try {
     media?.destroy()
   } catch {

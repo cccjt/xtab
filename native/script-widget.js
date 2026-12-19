@@ -10,6 +10,8 @@ import {resolvePluginSource,readPluginFile,retainPluginPackage,packageKeyOf} fro
 import {notesClipPath} from './notes-surfaces.js';
 import {registerCardMenu,updateCardMenu,unregisterCardMenu,clearCardMenu} from './script-card-menu.js';
 import {createScriptMedia} from './script-media.js';
+import {createBackgroundBridge} from './script-background-client.js';
+import {createPageChannel} from './script-page-channel.js';
 import {snapshotSignature,snapshotLease as acquireSnapshotLease,readCardSnapshot,saveCardSnapshot,clearCardSnapshots} from './card-snapshot.js';
 
 // 网页版没有扩展注入能力，带匹配规则的组件只显示说明，不启动沙箱。
@@ -286,6 +288,8 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
  let run=crypto.randomUUID(),host,previousFocus,restarting=false,restartQueued=false,stopping,disposedReply,cleanupTimer,activeWindow,destroying=false,debugSink=null,overrideSource='',unregisterCard=null,initializing=false;
  loadSnapshot();
  let detailHost=null,detailRun='',detailLoadingTimer=0,activeInit=null,activePackageKey='';
+ // 卡片/详情各自的后台连接与跨页面广播通道；只转发到当前存活的沙箱实例。
+ let cardBackground=null,cardPageChannel=null,detailBackground=null,detailPageChannel=null;
  let cardMedia=null,detailMedia=null;
  let detailCloseGuard=false,detailClosePending=null,detailCloseTask=null;
  // 卡片与详情只通过内存传递数据：打开时带入详情，关闭时回传卡片，不写入存储。
@@ -321,6 +325,8 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
  function destroyDetail(){
   detailClosePending?.finish(false);detailCloseGuard=false;detailCloseError.value='';
   endDetailResize();resetDetailDrag();
+  try{detailBackground?.dispose();}catch{};detailBackground=null;
+  try{detailPageChannel?.dispose();}catch{};detailPageChannel=null;
   const current=detailHost,target=detailRun?detailFrame.value?.contentWindow:null,id=detailRun;
   detailHost=null;detailRun='';detailOpenData=null;detailCurrentData=undefined;clearTimeout(detailLoadingTimer);detailLoadingTimer=0;
   if(current)try{current.stop();}catch{}
@@ -395,7 +401,9 @@ function detailRequest(target,params){
   try{detailMedia?.destroy();}catch{}
   detailMedia=createScriptMedia({getFrame:()=>detailFrame.value,notify:(mediaId,event,data)=>{if(detailActive.value&&detailRun===currentRun)detailPost({type:'xtab-script:mediaEvent',mediaId,event,data});}});
   const currentMedia=detailMedia;
-  detailHost=createScriptHost({component:props.data.id+':detail',cacheComponent:props.data.id,storageComponent:props.data.scriptStorageId||props.data.id,runId:currentRun,preview:!!props.preview,initialStorage:props.data.config.scriptStorage||{},readFile:params=>readPluginFile(activePackageKey,params?.path,params?.mode),send:value=>{if(detailActive.value&&detailRun===currentRun)detailPost(value);},onDetail:detailRequest,onPage:params=>{const action=params?.action;if(action==='open'||action==='set'){openPage(params.route||'');return;}throw Error('页面操作无效');},onRoute:params=>{const action=params?.action;if(action==='get')return '';if(action==='set'){openPage(params.route||'');return;}throw Error('页面路由操作无效');},onMedia:params=>currentMedia.handle(params),onError:reason=>{if(detailActive.value&&detailRun===currentRun){detailError.value=String(reason?.message||reason);detailLoading.value=false;}}});
+  try{detailBackground?.dispose();}catch{};detailBackground=typeof createBackgroundBridge==='function'&&!props.preview?createBackgroundBridge(String(props.data.id),{onBroadcast:data=>{if(detailActive.value&&detailRun===currentRun)detailPost({type:'xtab-script:backgroundBroadcast',data});},onState:info=>{if(detailActive.value&&detailRun===currentRun)detailPost({type:'xtab-script:backgroundState',...info});}}):null;
+  try{detailPageChannel?.dispose();}catch{};detailPageChannel=typeof createPageChannel==='function'&&!props.preview?createPageChannel(String(props.data.id),data=>{if(detailActive.value&&detailRun===currentRun)detailPost({type:'xtab-script:pageMessage',data});}):null;detailPageChannel?.start?.();
+  detailHost=createScriptHost({component:props.data.id+':detail',cacheComponent:props.data.id,storageComponent:props.data.scriptStorageId||props.data.id,runId:currentRun,preview:!!props.preview,initialStorage:props.data.config.scriptStorage||{},readFile:params=>readPluginFile(activePackageKey,params?.path,params?.mode),send:value=>{if(detailActive.value&&detailRun===currentRun)detailPost(value);},onDetail:detailRequest,onPage:params=>{const action=params?.action;if(action==='open'||action==='set'){openPage(params.route||'');return;}throw Error('页面操作无效');},onRoute:params=>{const action=params?.action;if(action==='get')return '';if(action==='set'){openPage(params.route||'');return;}throw Error('页面路由操作无效');},onMedia:params=>currentMedia.handle(params),onBackground:params=>props.preview?Promise.reject(Error('预览不支持后台运行')):detailBackground?detailBackground.handleService(params):Promise.reject(Error('当前环境不支持后台运行')),onError:reason=>{if(detailActive.value&&detailRun===currentRun){detailError.value=String(reason?.message||reason);detailLoading.value=false;}}});
   target.postMessage({run:currentRun,type:'xtab-script:init',code:activeInit.code,metadata:jsonValue(activeInit.metadata),layout:jsonValue(layout()),view:'detail',preview:!!props.preview,debug:!!props.debug||!!debugSink,legacyBuiltin:activeInit.legacyBuiltin,initialData:jsonValue(props.data.config.scriptData||{}),detailData:jsonValue(detailOpenData)},'*');
   // 详情初始化后补一次视口测量，补偿移动端沙箱内部视口小于弹窗正文的情况。
   if(typeof window!=='undefined'&&window.innerWidth<=720)setTimeout(()=>{if(detailRun===currentRun&&detailActive.value&&!destroying)try{target.postMessage({type:'xtab-script:measure'},'*');}catch{}},80);
@@ -419,7 +427,7 @@ function detailRequest(target,params){
   hideSnapshot();cancelSnapshotRetry();snapshotPainted=false;
   // 停止宿主即释放使用锁，详情与卡片共用同一份锁；页面退出也由浏览器兜底释放。
   releasePackage?.();releasePackage=null;
-  clearSurfaces();clearCard();destroyDetail();cardReady.value=false;activeInit=null;host?.stop();host=null;try{cardMedia?.destroy();}catch{};cardMedia=null;if(stopping)return stopping;
+  clearSurfaces();clearCard();destroyDetail();cardReady.value=false;activeInit=null;host?.stop();host=null;try{cardBackground?.dispose();}catch{};cardBackground=null;try{cardPageChannel?.dispose();}catch{};cardPageChannel=null;try{cardMedia?.destroy();}catch{};cardMedia=null;if(stopping)return stopping;
   const target=activeWindow||frame.value?.contentWindow;if(!target)return Promise.resolve();
   stopping=new Promise(resolve=>{disposedReply=()=>{clearTimeout(cleanupTimer);disposedReply=null;resolve();};cleanupTimer=setTimeout(()=>disposedReply?.(),1000);target.postMessage({type:'xtab-script:dispose',run},'*');});return stopping;
  }
@@ -533,7 +541,9 @@ function detailRequest(target,params){
    try{cardMedia?.destroy();}catch{}
    cardMedia=createScriptMedia({getFrame:()=>frame.value,notify:(mediaId,event,data)=>{if(run===currentRun)post({type:'xtab-script:mediaEvent',mediaId,event,data});}});
    const currentMedia=cardMedia;
-   host=createScriptHost({component:props.data.id,storageComponent:props.data.scriptStorageId||props.data.id,runId:run,preview:!!props.preview,initialStorage:props.data.config.scriptStorage||{},readFile:params=>readPluginFile(packageKey,params?.path,params?.mode),send:value=>{if(run===currentRun)target?.postMessage({run:currentRun,...value},'*');},onDetail:changeView,onPage:params=>{const action=params?.action;if(action==='open'||action==='set'){openPage(params.route||'');return;}throw Error('页面操作无效');},onRoute:params=>{const action=params?.action;if(action==='get')return '';if(action==='set'){openPage(params.route||'');return;}throw Error('页面路由操作无效');},onMedia:params=>currentMedia.handle(params),onError:reason=>{if(run===currentRun){error.value=String(reason?.message||reason);debugEvent({type:'error',message:error.value});}}});
+   try{cardBackground?.dispose();}catch{};cardBackground=typeof createBackgroundBridge==='function'&&!props.preview?createBackgroundBridge(String(props.data.id),{onBroadcast:data=>{if(run===currentRun)post({type:'xtab-script:backgroundBroadcast',data});},onState:info=>{if(run===currentRun)post({type:'xtab-script:backgroundState',...info});}}):null;
+   try{cardPageChannel?.dispose();}catch{};cardPageChannel=typeof createPageChannel==='function'&&!props.preview?createPageChannel(String(props.data.id),data=>{if(run===currentRun)post({type:'xtab-script:pageMessage',data});}):null;cardPageChannel?.start?.();
+   host=createScriptHost({component:props.data.id,storageComponent:props.data.scriptStorageId||props.data.id,runId:run,preview:!!props.preview,initialStorage:props.data.config.scriptStorage||{},readFile:params=>readPluginFile(packageKey,params?.path,params?.mode),send:value=>{if(run===currentRun)target?.postMessage({run:currentRun,...value},'*');},onDetail:changeView,onPage:params=>{const action=params?.action;if(action==='open'||action==='set'){openPage(params.route||'');return;}throw Error('页面操作无效');},onRoute:params=>{const action=params?.action;if(action==='get')return '';if(action==='set'){openPage(params.route||'');return;}throw Error('页面路由操作无效');},onMedia:params=>currentMedia.handle(params),onBackground:params=>props.preview?Promise.reject(Error('预览不支持后台运行')):cardBackground?cardBackground.handleService(params):Promise.reject(Error('当前环境不支持后台运行')),onError:reason=>{if(run===currentRun){error.value=String(reason?.message||reason);debugEvent({type:'error',message:error.value});}}});
    // 元数据和实例数据都可能被 Vue 包装为代理，跨窗口前统一复制为普通 JSON。
    // 先提交 iframe 的稳定尺寸，再启动沙箱，避免首次执行时读到旧卡片视口。
    const initialLayout=layout();frameLayout.value=initialLayout;await nextTick();
@@ -583,11 +593,13 @@ function detailRequest(target,params){
    if(type==='xtab-script:pointerdown'){document.dispatchEvent(new Event('xtab:widget-pointerdown'));return;}
    if(type==='xtab-script:open'){try{if(!props.preview){const target=value&&typeof value==='object'?value:{url:value,newTab:true};const url=websiteUrl(target.url);if(target.newTab===false)window.location.assign(url);else window.open(url,'_blank','noopener,noreferrer');}}catch(reason){detailError.value=reason.message;}return;}
    if(type==='xtab-script:debug'){debugEvent({type:'log',level:value?.level,args:value?.args,stack:value?.stack});return;}
+   if(type==='xtab-script:pageMessage'){try{detailPageChannel?.post(value?.data);}catch(reason){detailError.value=reason.message;}return;}
    return;
   }
   if(!scriptMessage(event,activeWindow||frame.value?.contentWindow,run))return;const {type,value}=data;
   if(type==='xtab-script:disposed'){disposedReply?.();return;}
   if(type==='xtab-script:debug'){debugEvent({type:'log',level:value?.level,args:value?.args,stack:value?.stack});return;}
+  if(type==='xtab-script:pageMessage'){try{cardPageChannel?.post(value?.data);}catch(reason){error.value=reason.message;debugEvent({type:'error',message:error.value});}return;}
   if(type==='xtab-script:ready'){cardReady.value=true;debugEvent({type:'ready'});return;}
   // 当前窗口与 run 已校验；快照永远只生成 img，不能把组件节点挂到宿主。
   if(type==='xtab-script:painted'||type==='xtab-script:snapshot'){

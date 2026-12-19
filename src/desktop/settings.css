@@ -3828,155 +3828,7 @@
 .own-desktop .xtab-settings-modal .xtab-settings-block-control .el-select__wrapper {
   min-height: 32px;
 }
-/* AI 连接直接内嵌在设置页，沿用单张白色面板，行内图标、开关、状态胶囊与描边按钮参考截图风格。 */
-.own-desktop .xtab-settings-modal .xtab-ai-panel {
-  --ai-border: var(--settings-border);
-  --ai-divider: var(--settings-divider);
-  --ai-hover: var(--settings-hover);
-  padding: 2px 18px;
-  cursor: default;
-  line-height: normal;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-block,
-.own-desktop .xtab-settings-modal .xtab-ai-block-head {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 16px 0;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-block {
-  border-bottom: 1px solid var(--ai-divider);
-}
-.own-desktop .xtab-settings-modal .xtab-ai-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  flex: none;
-  color: var(--d-main);
-}
-.own-desktop .xtab-settings-modal .xtab-ai-icon svg {
-  flex: none;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-block-text {
-  flex: 1;
-  min-width: 0;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-block-text p {
-  margin: 0;
-  line-height: 1.6;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-block-title {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--d-main);
-}
-.own-desktop .xtab-settings-modal .xtab-ai-block-text .d-sub {
-  font-size: 12px;
-  margin-top: 3px;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-dot {
-  width: 8px;
-  height: 8px;
-  flex: none;
-  border-radius: 50%;
-  background: #87909b;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-dot.is-online {
-  background: #22c55e;
-  box-shadow: 0 0 0 3px #22c55e2e;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-dot.is-active {
-  background: #38bdf8;
-  box-shadow: 0 0 0 3px #38bdf82e;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-dot.is-pairing {
-  background: #f0b23c;
-  box-shadow: 0 0 0 3px #f0b23c2e;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-dot.is-error {
-  background: #ef4444;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-status-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: none;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--ai-border);
-  border-radius: 999px;
-  background: var(--bg-card, #fff);
-  color: var(--d-main);
-  font-size: 12px;
-  line-height: 1;
-  white-space: nowrap;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-switch {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-  cursor: pointer;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-switch-text {
-  font-size: 12px;
-  color: var(--d-sub);
-}
-.own-desktop .xtab-settings-modal .xtab-ai-switch input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-  z-index: 1;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-switch input:disabled {
-  cursor: not-allowed;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-switch-track {
-  position: relative;
-  width: 40px;
-  height: 22px;
-  flex: none;
-  border-radius: 999px;
-  /* 公共开关直接读取设置页色板，避免依赖 AI 面板内的局部变量。 */
-  background: var(--settings-switch-off);
-  transition: background 0.18s ease;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-switch-thumb {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-  transition: transform 0.18s ease;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-switch input:checked ~ .xtab-ai-switch-track {
-  background: var(--primary-color, #1890ff);
-}
-.own-desktop .xtab-settings-modal .xtab-ai-switch input:checked ~ .xtab-ai-switch-track .xtab-ai-switch-thumb {
-  transform: translateX(18px);
-}
-.own-desktop .xtab-settings-modal .xtab-ai-switch input:focus-visible ~ .xtab-ai-switch-track {
-  outline: 2px solid var(--primary-color, #1890ff);
-  outline-offset: 2px;
-}
-.own-desktop .xtab-settings-modal .xtab-ai-switch input:disabled ~ .xtab-ai-switch-track {
-  opacity: 0.5;
-}
+/* AI 连接面板的基础样式随组件定义在 settings-ai.css，设置页与独立弹窗共用。 */
 .own-desktop .xtab-settings-modal .xtab-ai-secondary,
 .own-desktop .xtab-settings-modal .xtab-ai-danger,
 .own-desktop .xtab-settings-modal .xtab-settings-action {
@@ -4026,25 +3878,11 @@
 .own-desktop .xtab-settings-modal .xtab-settings-link {
   color: var(--primary-color, #1890ff);
 }
-.own-desktop .xtab-settings-modal .xtab-ai-error {
-  margin: 10px 0 12px;
-  color: #d14d4d;
-  font-size: 12px;
-}
 @media (max-width: 600px) {
   .own-desktop .xtab-settings-modal .xtab-account-row {
     align-items: flex-start;
     flex-direction: column;
     gap: 10px;
-  }
-  .own-desktop .xtab-settings-modal .xtab-ai-block,
-  .own-desktop .xtab-settings-modal .xtab-ai-block-head {
-    align-items: flex-start;
-    flex-wrap: wrap;
-  }
-  .own-desktop .xtab-settings-modal .xtab-ai-status-actions,
-  .own-desktop .xtab-settings-modal .xtab-ai-switch {
-    margin-left: 36px;
   }
 }
 .own-desktop .xtab-settings-modal a.setting-panel {

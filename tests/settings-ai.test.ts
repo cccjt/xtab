@@ -341,6 +341,51 @@ it('已连接时主行显示持续时间，说明行展示客户端和模型，�
   expect(view.nodes().some((el) => el.text.includes('Chrome 159'))).toBe(false)
 })
 
+it('多个客户端在线时展示各自的操作声明和待确认申请数量', async () => {
+  const view = await mount({
+    settings: { paired: true },
+    state: {
+      status: 'connected',
+      browser: { id: 'b1', label: 'Chrome', version: '159' },
+      clients: [
+        { id: 'chat-a', name: 'Codex', model: 'model-a' },
+        { id: 'chat-b', name: 'Cursor', model: 'model-b' },
+      ],
+      browsers: [
+        {
+          id: 'b1',
+          intents: [
+            {
+              clientId: 'chat-a',
+              clientName: 'Codex',
+              kind: 'widget',
+              target: 'item-1',
+              summary: '重构来源',
+              updatedAt: Date.now(),
+            },
+            {
+              clientId: 'chat-b',
+              clientName: 'Cursor',
+              kind: 'page',
+              target: '7',
+              summary: '调试页面',
+              updatedAt: Date.now(),
+            },
+          ],
+        },
+      ],
+      bridge: {
+        pairingRequest: { requestId: 'request-c', client: { id: 'chat-c', name: 'Trae', model: 'model-c' } },
+        pairingRequests: [{ requestId: 'request-c', client: { id: 'chat-c', name: 'Trae', model: 'model-c' } }],
+      },
+    },
+  })
+  expect(view.nodes().some((el) => el.text.includes('当前 AI 客户端：Codex / model-a；Cursor / model-b'))).toBe(true)
+  expect(view.nodes().some((el) => el.text.includes('Codex 正在修改：组件 item-1（重构来源）'))).toBe(true)
+  expect(view.nodes().some((el) => el.text.includes('Cursor 正在修改：页面 7（调试页面）'))).toBe(true)
+  expect(view.nodes().some((el) => el.text.includes('还有 1 个客户端申请连接，等待确认。'))).toBe(true)
+})
+
 it('等待 AI 申请连接时不再重复显示说明句', async () => {
   const view = await mount({ state: { status: 'waiting', bridge: { id: 'bridge' } } })
   expect(view.nodes().some((el) => el.text.includes('等待 AI 申请连接'))).toBe(true)

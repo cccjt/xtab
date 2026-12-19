@@ -5,11 +5,259 @@
   user-select: text !important;
 }
 
-/* 提示词标题行沿用图标行样式，正文放进描边框，长链接允许换行。 */
-.own-desktop .xtab-settings-modal .xtab-ai-prompt {
+/* AI 面板基础样式跟随组件：设置页与侧边栏独立弹窗共用同一份定义，不依赖设置面板样式表。 */
+.own-desktop .xtab-ai-settings {
+  --settings-border: #e6eaf0;
+  --settings-divider: #eff2f6;
+  --settings-hover: #f7f9fc;
+  --settings-switch-off: #cfd6dd;
+}
+.own-desktop.dark .xtab-ai-settings {
+  --settings-border: #3a3a3f;
+  --settings-divider: #2e2e33;
+  --settings-hover: #2b2b30;
+  --settings-switch-off: #4a4f57;
+}
+.own-desktop .xtab-ai-settings :is(h3, p) {
+  margin: 0;
+}
+.own-desktop .xtab-ai-settings > .xtab-account-section > h3 {
+  margin: 0 0 10px 12px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--d-main);
+}
+.own-desktop .xtab-ai-settings button {
+  font: inherit;
+  cursor: pointer;
+}
+.own-desktop .xtab-ai-settings button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.own-desktop .xtab-ai-settings input {
+  font: inherit;
+}
+/* 内嵌面板沿用设置页白色卡片；独立弹窗中同样生效。 */
+.own-desktop .xtab-ai-settings .setting-panel.xtab-ai-panel {
+  padding: 2px 18px;
+  background-color: var(--bg-card);
+  border-radius: 12px;
+  cursor: default;
+  line-height: normal;
+  color: var(--d-main);
+}
+/* 行内图标、开关、状态胶囊与描边按钮参考设置页截图风格。 */
+.own-desktop .xtab-ai-settings .xtab-ai-panel {
+  --ai-border: var(--settings-border);
+  --ai-divider: var(--settings-divider);
+  --ai-hover: var(--settings-hover);
+}
+.own-desktop .xtab-ai-settings .xtab-ai-block,
+.own-desktop .xtab-ai-settings .xtab-ai-block-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 0;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-block {
+  border-bottom: 1px solid var(--ai-divider);
+}
+.own-desktop .xtab-ai-settings .xtab-ai-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  color: var(--d-main);
+}
+.own-desktop .xtab-ai-settings .xtab-ai-icon svg {
+  flex: none;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-block-text {
+  flex: 1;
+  min-width: 0;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-block-text p {
+  margin: 0;
   line-height: 1.6;
 }
-.own-desktop .xtab-settings-modal .xtab-ai-prompt-body {
+.own-desktop .xtab-ai-settings .xtab-ai-block-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--d-main);
+}
+.own-desktop .xtab-ai-settings .xtab-ai-block-text .d-sub {
+  font-size: 12px;
+  margin-top: 3px;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: #87909b;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-dot.is-online {
+  background: #22c55e;
+  box-shadow: 0 0 0 3px #22c55e2e;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-dot.is-active {
+  background: #38bdf8;
+  box-shadow: 0 0 0 3px #38bdf82e;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-dot.is-pairing {
+  background: #f0b23c;
+  box-shadow: 0 0 0 3px #f0b23c2e;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-dot.is-error {
+  background: #ef4444;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-status-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--ai-border);
+  border-radius: 999px;
+  background: var(--bg-card, #fff);
+  color: var(--d-main);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  cursor: pointer;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-switch-text {
+  font-size: 12px;
+  color: var(--d-sub);
+}
+.own-desktop .xtab-ai-settings .xtab-ai-switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 1;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-switch input:disabled {
+  cursor: not-allowed;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-switch-track {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  flex: none;
+  border-radius: 999px;
+  /* 公共开关直接读取组件内色板，设置页与独立弹窗表现一致。 */
+  background: var(--settings-switch-off);
+  transition: background 0.18s ease;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.18s ease;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-switch input:checked ~ .xtab-ai-switch-track {
+  background: var(--primary-color, #1890ff);
+}
+.own-desktop .xtab-ai-settings .xtab-ai-switch input:checked ~ .xtab-ai-switch-track .xtab-ai-switch-thumb {
+  transform: translateX(18px);
+}
+.own-desktop .xtab-ai-settings .xtab-ai-switch input:focus-visible ~ .xtab-ai-switch-track {
+  outline: 2px solid var(--primary-color, #1890ff);
+  outline-offset: 2px;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-switch input:disabled ~ .xtab-ai-switch-track {
+  opacity: 0.5;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-secondary,
+.own-desktop .xtab-ai-settings .xtab-ai-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--settings-border, #e6eaf0);
+  border-radius: 8px;
+  background: var(--bg-card, #fff);
+  color: var(--d-main);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-danger {
+  color: #d14d4d;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-secondary:hover,
+.own-desktop .xtab-ai-settings .xtab-ai-danger:hover {
+  background: var(--settings-hover, #f7fafd);
+}
+.own-desktop .xtab-ai-settings .xtab-ai-secondary:disabled,
+.own-desktop .xtab-ai-settings .xtab-ai-danger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-secondary svg,
+.own-desktop .xtab-ai-settings .xtab-ai-danger svg {
+  flex: none;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-secondary:focus-visible,
+.own-desktop .xtab-ai-settings .xtab-ai-danger:focus-visible {
+  outline: 2px solid var(--primary-color, #1890ff);
+  outline-offset: 2px;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-error {
+  margin: 10px 0 12px;
+  color: #d14d4d;
+  font-size: 12px;
+}
+/* 窄视口下状态行换行，操作与开关跟随文字缩进，避免按钮挤出面板。 */
+@media (max-width: 600px) {
+  .own-desktop .xtab-ai-settings .xtab-ai-block,
+  .own-desktop .xtab-ai-settings .xtab-ai-block-head {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .own-desktop .xtab-ai-settings .xtab-ai-status-actions,
+  .own-desktop .xtab-ai-settings .xtab-ai-switch {
+    margin-left: 36px;
+  }
+}
+
+/* 提示词标题行沿用图标行样式，正文放进描边框，长链接允许换行。 */
+.own-desktop .xtab-ai-settings .xtab-ai-prompt {
+  line-height: 1.6;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-prompt-body {
   position: relative;
   margin: 12px 0 14px;
   padding: 12px 40px 12px 14px;
@@ -22,26 +270,26 @@
   user-select: text;
 }
 /* 提示词与浮层内链接覆盖设置页整行链接样式，保持与文字同段内联排版且不显示右侧箭头。 */
-.own-desktop .xtab-settings-modal .setting-panel .xtab-ai-prompt .xtab-ai-prompt-body a[href],
-.own-desktop .xtab-settings-modal .setting-panel .xtab-ai-prompt .xtab-ai-tip a[href] {
+.own-desktop .xtab-ai-settings .setting-panel .xtab-ai-prompt .xtab-ai-prompt-body a[href],
+.own-desktop .xtab-ai-settings .setting-panel .xtab-ai-prompt .xtab-ai-tip a[href] {
   display: inline;
   position: static;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 /* 页面提示词框链接使用主题色，黑色浮层内链接统一为白色文字。 */
-.own-desktop .xtab-settings-modal .setting-panel .xtab-ai-prompt .xtab-ai-prompt-body a[href] {
+.own-desktop .xtab-ai-settings .setting-panel .xtab-ai-prompt .xtab-ai-prompt-body a[href] {
   color: var(--primary-color, #1890ff);
 }
-.own-desktop .xtab-settings-modal .setting-panel .xtab-ai-prompt .xtab-ai-tip a[href] {
+.own-desktop .xtab-ai-settings .setting-panel .xtab-ai-prompt .xtab-ai-tip a[href] {
   color: #fff;
 }
-.own-desktop .xtab-settings-modal .setting-panel .xtab-ai-prompt .xtab-ai-prompt-body a[href]::before,
-.own-desktop .xtab-settings-modal .setting-panel .xtab-ai-prompt .xtab-ai-tip a[href]::before {
+.own-desktop .xtab-ai-settings .setting-panel .xtab-ai-prompt .xtab-ai-prompt-body a[href]::before,
+.own-desktop .xtab-ai-settings .setting-panel .xtab-ai-prompt .xtab-ai-tip a[href]::before {
   content: none;
 }
 /* 提示词框右上角复制图标，复制与页面一致的默认提示词。 */
-.own-desktop .xtab-settings-modal .xtab-ai-prompt-copy {
+.own-desktop .xtab-ai-settings .xtab-ai-prompt-copy {
   position: absolute;
   top: 8px;
   right: 8px;
@@ -60,20 +308,20 @@
     background 0.15s ease,
     color 0.15s ease;
 }
-.own-desktop .xtab-settings-modal .xtab-ai-prompt-copy:hover {
+.own-desktop .xtab-ai-settings .xtab-ai-prompt-copy:hover {
   background: var(--settings-hover, #f7fafd);
   color: var(--d-main);
 }
-.own-desktop .xtab-settings-modal .xtab-ai-prompt-copy:focus-visible {
+.own-desktop .xtab-ai-settings .xtab-ai-prompt-copy:focus-visible {
   outline: 2px solid var(--primary-color, #1890ff);
   outline-offset: 2px;
 }
 /* 示例提示浮层：跟随示例按钮悬停展示，无边框无标题，只显示提示词与示例内容。 */
-.own-desktop .xtab-settings-modal .xtab-ai-tip-wrap {
+.own-desktop .xtab-ai-settings .xtab-ai-tip-wrap {
   position: relative;
   flex: none;
 }
-.own-desktop .xtab-settings-modal .xtab-ai-tip {
+.own-desktop .xtab-ai-settings .xtab-ai-tip {
   position: absolute;
   right: 0;
   bottom: calc(100% + 8px);
@@ -95,7 +343,7 @@
   user-select: text;
 }
 /* 透明桥接区覆盖按钮与浮层间隙，鼠标移入浮层时不触发移出隐藏。 */
-.own-desktop .xtab-settings-modal .xtab-ai-tip::before {
+.own-desktop .xtab-ai-settings .xtab-ai-tip::before {
   content: '';
   position: absolute;
   left: 0;
@@ -104,7 +352,7 @@
   height: 10px;
 }
 /* 轮播每一屏整块淡入，避免示例切换时内容突变。 */
-.own-desktop .xtab-settings-modal .xtab-ai-tip-slide {
+.own-desktop .xtab-ai-settings .xtab-ai-tip-slide {
   animation: xtab-ai-tip-fade 0.35s ease;
 }
 @keyframes xtab-ai-tip-fade {
@@ -116,13 +364,13 @@
   }
 }
 /* 示例指令使用浅蓝色与白色默认提示词区分，并预留两行高度避免轮播时浮层抖动。 */
-.own-desktop .xtab-settings-modal .xtab-ai-tip-example {
+.own-desktop .xtab-ai-settings .xtab-ai-tip-example {
   display: block;
   min-height: 3.4em;
   color: #7cc4ff;
 }
 /* 浮层左右切换箭头：贴在两侧边缘垂直居中，半透明圆形按钮。 */
-.own-desktop .xtab-settings-modal .xtab-ai-tip-arrow {
+.own-desktop .xtab-ai-settings .xtab-ai-tip-arrow {
   position: absolute;
   top: 50%;
   z-index: 1;
@@ -140,28 +388,28 @@
   transform: translateY(-50%);
   transition: background 0.15s ease;
 }
-.own-desktop .xtab-settings-modal .xtab-ai-tip-arrow:hover {
+.own-desktop .xtab-ai-settings .xtab-ai-tip-arrow:hover {
   background: rgba(255, 255, 255, 0.3);
 }
-.own-desktop .xtab-settings-modal .xtab-ai-tip-arrow:focus-visible {
+.own-desktop .xtab-ai-settings .xtab-ai-tip-arrow:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
 }
-.own-desktop .xtab-settings-modal .xtab-ai-tip-arrow.is-prev {
+.own-desktop .xtab-ai-settings .xtab-ai-tip-arrow.is-prev {
   left: 5px;
 }
-.own-desktop .xtab-settings-modal .xtab-ai-tip-arrow.is-next {
+.own-desktop .xtab-ai-settings .xtab-ai-tip-arrow.is-next {
   right: 5px;
 }
 /* 浮层底部小圆点：标识当前示例并支持点击切换。 */
-.own-desktop .xtab-settings-modal .xtab-ai-tip-dots {
+.own-desktop .xtab-ai-settings .xtab-ai-tip-dots {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   margin-top: 10px;
 }
-.own-desktop .xtab-settings-modal .xtab-ai-tip-dot {
+.own-desktop .xtab-ai-settings .xtab-ai-tip-dot {
   width: 7px;
   height: 7px;
   padding: 0;
@@ -173,20 +421,20 @@
     background 0.15s ease,
     transform 0.15s ease;
 }
-.own-desktop .xtab-settings-modal .xtab-ai-tip-dot:hover {
+.own-desktop .xtab-ai-settings .xtab-ai-tip-dot:hover {
   background: rgba(255, 255, 255, 0.6);
 }
-.own-desktop .xtab-settings-modal .xtab-ai-tip-dot.is-active {
+.own-desktop .xtab-ai-settings .xtab-ai-tip-dot.is-active {
   background: #fff;
   transform: scale(1.2);
 }
-.own-desktop .xtab-settings-modal .xtab-ai-tip-dot:focus-visible {
+.own-desktop .xtab-ai-settings .xtab-ai-tip-dot:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
 }
 /* 用户减少动态效果时关闭轮播淡入动画。 */
 @media (prefers-reduced-motion: reduce) {
-  .own-desktop .xtab-settings-modal .xtab-ai-tip-slide {
+  .own-desktop .xtab-ai-settings .xtab-ai-tip-slide {
     animation: none;
   }
 }
