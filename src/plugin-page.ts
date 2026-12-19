@@ -15,30 +15,7 @@ import { readPluginFile, resolvePluginSource, retainPluginPackage } from '../nat
 import { scriptMessage, scriptMetadata, scriptPageCapable, websiteUrl } from '../native/script-model.js'
 import { pageHash, parsePageUrl, validScriptRoute } from '../native/script-share.js'
 import type { ViewState } from './coordinator'
-
-interface ScriptConfig {
-  sourceScript?: string
-  scriptEnabled?: boolean
-  scriptStorage?: Record<string, unknown>
-  scriptData?: Record<string, unknown>
-  scriptUid?: string
-  pluginId?: string
-  pluginVersion?: string
-  pluginPackage?: boolean
-  pluginOpenSource?: boolean
-  builtinTemplate?: string
-}
-interface ScriptItem {
-  id?: string
-  scriptStorageId?: string
-  name?: string
-  description?: string
-  size?: string
-  type?: string
-  component?: string
-  config?: ScriptConfig
-  children?: ScriptItem[]
-}
+import { findScriptItem, type ScriptLookupItem } from './plugin-page-lookup'
 
 const shell = document.getElementById('plugin')!
 const EXTENSION_INSTALL_URL = 'https://xtab.ycwlsoft.com/site/'
@@ -104,22 +81,9 @@ function openDesktop(hash = '') {
   else window.open(url, '_blank', 'noopener,noreferrer')
 }
 
-/** 在桌面分组里按实例 ID 或唯一 ID 找到脚本组件。 */
-function findScript(items: ScriptItem[] | undefined, instance: string, uid: string): ScriptItem | undefined {
-  const list: ScriptItem[] = []
-  const collect = (nodes: ScriptItem[] | undefined) => {
-    for (const node of nodes || []) {
-      if (node.type === 'folder') collect(node.children)
-      else if (node.component === 'xtabScript') list.push(node)
-    }
-  }
-  collect(items)
-  if (instance) {
-    const exact = list.find((node) => node.id === instance)
-    if (exact) return exact
-  }
-  if (uid) return list.find((node) => node.config?.scriptUid === uid)
-  return undefined
+/** 在桌面分组里按实例 ID 或唯一 ID 找到脚本组件；顶层分组没有 type 字段，统一按 children 递归。 */
+function findScript(items: ScriptLookupItem[] | undefined, instance: string, uid: string): ScriptLookupItem | undefined {
+  return findScriptItem(items, instance, uid)
 }
 
 /** 页面内的路由统一写回地址栏，并通知沙箱监听者。 */
@@ -194,8 +158,8 @@ async function main() {
   profile = state.profile
   stateKey = state.key
 
-  const groups = state.document.snapshot.navConfig as unknown as ScriptItem[]
-  const item: ScriptItem | undefined = findScript(groups, info.instance, info.uid)
+  const groups = state.document.snapshot.navConfig as unknown as ScriptLookupItem[]
+  const item: ScriptLookupItem | undefined = findScript(groups, info.instance, info.uid)
   const config = item?.config
   if (!item || !config) {
     fatal('找不到这个组件', '它可能已被删除，或链接来自另一台设备。')
