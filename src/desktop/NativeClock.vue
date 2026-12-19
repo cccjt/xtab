@@ -15,6 +15,7 @@ const defaults = {
   dateSize: 14,
   dateFont: 'HarmonyOS_Sans',
   dateGap: 2,
+  timeGap: 0,
   hour24: true,
   sec: true,
   month: 'inline',
@@ -92,6 +93,7 @@ const rootStyle = computed(() => ({
   '--time-fontWeight': String(Number(settings.value.fontWeight) || 400),
   '--time-sec': settings.value.sec ? 'inline' : 'none',
   '--time-color': settings.value.color,
+  '--time-gap': Number(settings.value.timeGap || 0) + 'px',
   '--date-size': Number(settings.value.dateSize || 14) + 'px',
   '--date-font': fontFamily(settings.value.dateFont),
   '--date-gap': Number(settings.value.dateGap || 0) + 'px',
@@ -168,6 +170,9 @@ onBeforeUnmount(() => {
             ><option v-for="font in fonts" :key="font" :value="font">{{ font }}</option></select
           ></label
         >
+        <label class="field"
+          ><span>间距</span><input type="range" min="0" max="40" v-model.number="settings.timeGap" @input="update"
+        /></label>
       </div>
       <h3>日期行</h3>
       <div class="check-row">
@@ -226,6 +231,8 @@ onBeforeUnmount(() => {
 }
 .clock .time .colon {
   vertical-align: calc(var(--time-size, 89px) / 12);
+  /* 时分秒之间的距离由设置面板控制，用冒号两侧外边距实现且不破坏基线抬升。 */
+  margin: 0 var(--time-gap, 0px);
 }
 .clock .time.fontFamily-align .colon {
   vertical-align: unset !important;

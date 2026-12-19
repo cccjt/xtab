@@ -67,6 +67,7 @@ import {
 import {
   clockConfig,
   desktopGroups,
+  entryCardHeight,
   entrySpan,
   flowEntries,
   freeGridMetrics,
@@ -457,7 +458,7 @@ function mainItemStyle(entry: DesktopEntry, groupId: string) {
   return {
     gridArea: itemGridArea(entry, groupId),
     width: (preview ? preview.width : cols * grid.cell + (cols - 1) * grid.gap) + 'px',
-    height: (preview ? preview.height : span.rows * grid.cell + (span.rows - 1) * grid.rowGap) + 'px',
+    height: (preview ? preview.height : entryCardHeight(entry, span.rows, grid.cell, grid.rowGap)) + 'px',
     // 左/上边拖拽时整体反向平移，保证对边视觉固定。
     ...(preview && (preview.offsetX || preview.offsetY) ? { transform: `translate(${-preview.offsetX}px, ${-preview.offsetY}px)` } : {}),
     ...(layoutMode.value === 'sparse'

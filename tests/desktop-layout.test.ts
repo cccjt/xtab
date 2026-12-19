@@ -8,6 +8,7 @@ import {
   clockParts,
   dateText,
   desktopGroups,
+  entryCardHeight,
   entrySpan,
   flowEntries,
   freeGridMetrics,
@@ -78,6 +79,21 @@ describe('自研桌面渲染模型', () => {
     expect(entrySpan(entries[0])).toEqual({ rows: 1, cols: 1 })
     expect(entrySpan({ ...entries[0], size: 'bad' })).toEqual({ rows: 1, cols: 1 })
     expect(groupEntries(desktop, 'missing')).toEqual([])
+  })
+
+  it('内置时钟卡片高度固定 140px，其他条目保持网格槽位', () => {
+    const clock = readEntry({
+      id: 'clock',
+      type: 'component',
+      component: 'xtabScript',
+      config: { scriptUid: 'xtab-open-clock' },
+    })!
+    // 默认 2 行 × 68 + 30 行距 = 166，时钟视觉高度 140，其余 26px 留给桌面 Y 间距。
+    expect(entryCardHeight(clock, 2, 68, 30)).toBe(140)
+    expect(entryCardHeight(clock, 3, 68, 30)).toBe(238)
+    expect(entryCardHeight(readEntry({ id: 'card', type: 'component' })!, 2, 68, 30)).toBe(166)
+    // 小屏槽位不足 140 时贴合槽位，不越出网格。
+    expect(entryCardHeight(clock, 2, 52, 20)).toBe(124)
   })
 
   it('网格按参考公式计算列数与宽度', () => {

@@ -1,5 +1,6 @@
 import { legacyResourceRoot, type Desktop, type Json } from '../native-model'
 import { clockComponentConfig, searchComponentConfig } from './component-config'
+import { OFFICIAL_WIDGET_UIDS } from './official-widget-limits'
 import retiredMedia from './retired-media.json'
 
 /** 渲染用的标准条目：只保留画桌面需要的字段，坏数据在转换阶段丢弃。 */
@@ -172,6 +173,16 @@ export function entrySpan(entry: DesktopEntry): { rows: number; cols: number } {
     rows: Number(match[1]),
     cols: Number(match[2]),
   }
+}
+
+/** 内置时钟卡片的视觉高度；网格仍占两行，差额由桌面「Y 间距」控制。 */
+export const CLOCK_CARD_HEIGHT = 140
+
+/** 计算卡片实际高度：内置时钟固定 140px（多行按行距延伸），其他条目保持网格槽位高度。 */
+export function entryCardHeight(entry: DesktopEntry, rows: number, cell: number, rowGap: number): number {
+  const slot = rows * cell + Math.max(0, rows - 1) * rowGap
+  if (entry.config?.scriptUid !== OFFICIAL_WIDGET_UIDS.clock || rows < 2) return slot
+  return Math.min(slot, CLOCK_CARD_HEIGHT + (rows - 2) * (cell + rowGap))
 }
 
 /** 窄屏（手机/小窗）断点：侧栏改为底部悬浮入口，网格不再为其预留宽度。 */
