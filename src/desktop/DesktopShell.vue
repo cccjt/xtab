@@ -424,6 +424,12 @@ function wallpaperFailed(failure: WallpaperFailure) {
 const mask = computed(() => wallpaperMask(local.value))
 const metrics = computed(() => gridMetrics(local.value, viewportWidth.value))
 const noWrap = computed(() => (local.value.baseConfig.icon as Record<string, Json>)?.autoWrap === false)
+/** 卡片沙箱通过该度量读取当前网格，用于 GM_getCard().layout 与实际渲染尺寸对齐。 */
+const widgetGrid = computed(() => {
+  const grid = gridFor(activeGroup.value)
+  return { cell: grid.cell, gap: grid.gap, rowGap: grid.rowGap, columns: grid.columns }
+})
+provide('xtab-widget-grid', widgetGrid)
 /** 不换行模式按每个分组的总跨度计算，复用原版圆整与最小 24px 算法。 */
 function gridFor(groupId: string) {
   // 自由布局铺满整页；固定布局按配置宽度收口，交给外层居中，宽屏时网格不再偏左。

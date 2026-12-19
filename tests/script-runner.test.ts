@@ -479,16 +479,81 @@ it('浮层外点击由宿主转来合成事件，组件按外部点击关闭下�
 
 it('布局更新保留实例并实时通知尺寸和主题，取消监听后不再回调', async () => {
   const r = runner()
-  await r.start('root.info=GM_info;root.events=[];root.stop=GM_onLayoutChange(v=>root.events.push(v));root.started=1')
+  await r.start('root.info=GM_info;root.events=[];root.card=GM_getCard();root.stop=GM_onLayoutChange(v=>root.events.push(v));root.started=1')
   expect(r.root.info.size).toBe('2x2')
+  expect(r.root.card.layout).toMatchObject({
+    size: '2x2',
+    rows: 2,
+    columns: 2,
+    renderedRows: 2,
+    renderedColumns: 2,
+    width: 0,
+    height: 0,
+    cell: 0,
+    gap: 0,
+    rowGap: 0,
+    compressed: false,
+  })
   await r.send({ type: 'xtab-script:layout', layout: { size: '1x2', theme: 'dark' } })
   expect(r.root.info.size).toBe('1x2')
   expect(r.root.info.theme).toBe('dark')
-  expect(r.root.events).toEqual([{ size: '1x2', theme: 'dark' }])
+  expect(r.root.events).toEqual([
+    {
+      size: '1x2',
+      theme: 'dark',
+      rows: 1,
+      columns: 2,
+      renderedRows: 1,
+      renderedColumns: 2,
+      width: 0,
+      height: 0,
+      cell: 0,
+      gap: 0,
+      rowGap: 0,
+      compressed: false,
+    },
+  ])
   r.root.stop()
   await r.send({ type: 'xtab-script:layout', layout: { size: '2x4', theme: 'light' } })
   expect(r.root.events).toHaveLength(1)
   expect(r.root.started).toBe(1)
+})
+it('卡片句柄的 layout 提供实际行列、像素尺寸与压缩状态', async () => {
+  const r = runner()
+  await r.start('root.read=()=>GM_getCard().layout;root.first=root.read();root.frozen=Object.isFrozen(root.first)')
+  expect(r.root.first).toMatchObject({ size: '2x2', rows: 2, columns: 2, renderedColumns: 2, compressed: false })
+  expect(r.root.frozen).toBe(true)
+  await r.send({
+    type: 'xtab-script:layout',
+    layout: {
+      size: '2x4',
+      theme: 'light',
+      rows: 2,
+      columns: 4,
+      renderedRows: 2,
+      renderedColumns: 3,
+      width: 268,
+      height: 156,
+      cell: 76,
+      gap: 20,
+      rowGap: 20,
+      compressed: true,
+    },
+  })
+  expect(r.root.read()).toEqual({
+    size: '2x4',
+    theme: 'light',
+    rows: 2,
+    columns: 4,
+    renderedRows: 2,
+    renderedColumns: 3,
+    width: 268,
+    height: 156,
+    cell: 76,
+    gap: 20,
+    rowGap: 20,
+    compressed: true,
+  })
 })
 it('自定义详情尺寸和标题选项经 RPC 传递，全屏独立操作', async () => {
   const r = runner()

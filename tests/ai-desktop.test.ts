@@ -49,6 +49,12 @@ it('尺寸按桌面“行x列”协议校验', () => {
   expect(() => normalizeSize('10x2')).toThrow('尺寸')
 })
 
+it('从 UserScript 头部提取声明支持尺寸', () => {
+  const declared = source.replace('// ==/UserScript==', '// @sizes 2x3,4x2\n// ==/UserScript==')
+  expect(readScriptMeta(declared).sizes).toEqual(['2x3', '4x2'])
+  expect(readScriptMeta(source).sizes).toEqual([])
+})
+
 it('从 UserScript 头部提取名称、简介、分类和推荐尺寸', () => {
   expect(readScriptMeta(source)).toMatchObject({
     name: '测试组件',

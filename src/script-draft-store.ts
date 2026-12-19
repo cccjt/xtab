@@ -19,6 +19,8 @@ export interface ScriptDraft {
   category: string
   /** 桌面协议的行x列，例如 1x2。 */
   size: string
+  /** 作者声明的额外支持尺寸，行x列；推荐尺寸仍以 size 为准。 */
+  sizes?: string[]
   source: string
   version: string
   openSource: boolean

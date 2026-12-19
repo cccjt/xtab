@@ -41,6 +41,20 @@ it('图文说明随本机草稿保存并随审核请求上传和回读', async (
   expect(published.plugin.introduction).toBe(introduction)
 })
 
+it('声明支持尺寸随本机草稿保存，并在发布请求中上传', async () => {
+  const sizes = ['2x3', '4x2']
+  const local = (await pluginService({ params: { action: 'save', ...draft, sizes } })) as any
+  expect(local.plugin.sizes).toEqual(sizes)
+  const fromSource = draft.source.replace('// ==/UserScript==', '// @sizes 2x3 4x2\n// ==/UserScript==')
+  const parsed = (await pluginService({ params: { action: 'save', ...draft, source: fromSource } })) as any
+  expect(parsed.plugin.sizes).toEqual(sizes)
+  state.set('session', { token: 'token', profile: {} })
+  vi.mocked(api).mockResolvedValue({ ...row, status: 2, sizes })
+  const published = (await pluginService({ params: { action: 'publish', ...draft, sizes, id: local.plugin.id } })) as any
+  expect(vi.mocked(api).mock.calls[0]?.[2]).toMatchObject({ sizes })
+  expect(published.plugin.sizes).toEqual(sizes)
+})
+
 it('AI 桥接保存的草稿保留 aiManaged，后续普通保存继续保留', async () => {
   const first = (await pluginService({ params: { action: 'save', ...draft, aiManaged: true } })) as any
   expect(first.plugin).toMatchObject({ local: true, aiManaged: true })

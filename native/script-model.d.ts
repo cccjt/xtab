@@ -10,6 +10,8 @@ export interface ScriptMetadata {
   extensionOnly: boolean
   category?: string
   size?: string
+  /** 声明 @sizes：组件支持的额外尺寸，逗号或空格分隔，行x列。 */
+  sizes?: string[]
   /** 声明 @background：组件源码可运行在隐藏后台上下文。 */
   background?: boolean
   /** 声明 @backgroundAutoStart true：允许用户在设置中开启随浏览器自动启动。 */
@@ -20,8 +22,11 @@ export interface ScriptHeaderFields {
   description?: string
   category?: string
   size?: string
+  /** @sizes 的原始声明文本，用于编辑时宽松读取。 */
+  sizes?: string
 }
 export declare function scriptHeaderFields(value: string): ScriptHeaderFields | null
+export declare function scriptSizes(value: unknown): string[]
 export declare function scriptMetadata(value: string): ScriptMetadata
 export declare function scriptPageCapable(value: string): boolean
 export declare function scriptSource(value: string): string

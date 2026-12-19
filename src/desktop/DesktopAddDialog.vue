@@ -11,6 +11,7 @@ import {
   scriptMetadata,
   scriptPageCapable,
   scriptHeaderFields,
+  scriptSizes,
   updateScriptHeader,
   SCRIPT_CATEGORIES,
   SCRIPT_EXAMPLE,
@@ -798,6 +799,7 @@ export default {
         author: '我',
         version: draft.version || '1.0.0',
         size: draft.size || '1x2',
+        sizes: Array.isArray(draft.sizes) ? draft.sizes : scriptSizes(scriptHeaderFields(draft.source)?.sizes || ''),
         installs: 0,
         rating: 0,
         published: false,
@@ -878,6 +880,7 @@ export default {
             author: '我',
             version: entry.version,
             size: entry.size,
+            sizes: scriptSizes(scriptHeaderFields(entry.source)?.sizes || ''),
             installs: 0,
             rating: 0,
             published: false,
@@ -1260,6 +1263,7 @@ export default {
           introduction: target.introduction,
           category: target.category || '工具',
           size: target.size || '1x1',
+          sizes: target.sizes || scriptSizes(scriptHeaderFields(target.source)?.sizes || ''),
           source: target.source,
           version: target.version || '1.0.0',
           openSource: target.openSource !== false,
@@ -1829,7 +1833,8 @@ export default {
         return null
       }
       form.value.size = size
-      return { metadata, name, description, size }
+      const sizes = Array.isArray(metadata.sizes) ? metadata.sizes : []
+      return { metadata, name, description, size, sizes }
     }
 
     /** 等待一段短时间，让预览沙箱完成首帧渲染后再截图。 */
@@ -1933,6 +1938,7 @@ export default {
           introduction: editorIntroduction.value,
           category: form.value.category,
           size: draft.size,
+          sizes: draft.sizes,
           source: source.value,
           openSource: form.value.openSource,
         })
@@ -2122,6 +2128,7 @@ export default {
           introduction: state.introduction,
           category: state.category,
           size: state.size,
+          sizes: Array.isArray(state.sizes) ? state.sizes : scriptSizes(scriptHeaderFields(state.source)?.sizes || ''),
           source: state.source,
           openSource: state.openSource !== false,
         }
@@ -2377,6 +2384,7 @@ export default {
         packageSha256: publishedInfo.value?.packageSha256 || '',
         category: form.value.category,
         size: draft.size,
+        sizes: draft.sizes,
         source: source.value,
         version: publishedInfo.value?.version || '1.0.0',
         openSource: form.value.openSource,
@@ -2717,7 +2725,12 @@ export default {
       return chosenSize.value[item.id] || item.size
     }
     function sizeOptions(item) {
-      return PREVIEW_VALUES.includes(item.size) ? PREVIEW_VALUES : [...PREVIEW_VALUES, item.size]
+      const values = [...PREVIEW_VALUES]
+      if (!values.includes(item.size)) values.push(item.size)
+      for (const size of Array.isArray(item.sizes) ? item.sizes : []) {
+        if (!values.includes(size)) values.push(size)
+      }
+      return values
     }
 
     // 两个列表共用隔离预览，不向预览暴露桌面实例的私有存储。
@@ -2782,7 +2795,9 @@ export default {
               type: 'button',
               class: { 'is-active': value === size },
               'data-rec': value === item.size ? 'true' : undefined,
+              'data-support': value !== item.size && Array.isArray(item.sizes) && item.sizes.includes(value) ? 'true' : undefined,
               'aria-label': sizeLabel(value),
+              title: value === item.size ? '推荐尺寸' : Array.isArray(item.sizes) && item.sizes.includes(value) ? '声明支持' : undefined,
               onClick: (event) => {
                 event.stopPropagation()
                 chosenSize.value = { ...chosenSize.value, [item.id]: value }
@@ -3166,6 +3181,7 @@ export default {
           introduction,
           category: target.category || '工具',
           size: target.size || '1x1',
+          sizes: target.sizes || scriptSizes(scriptHeaderFields(target.source)?.sizes || ''),
           source: copiedSource,
           version: target.version || '1.0.0',
           openSource: true,
@@ -3239,6 +3255,7 @@ export default {
         description: target.description,
         category: target.category || '工具',
         size: target.size || '1x1',
+        sizes: target.sizes || scriptSizes(scriptHeaderFields(target.source)?.sizes || ''),
         source: target.source,
         hasPackage: target.hasPackage === true,
         packageSha256: target.packageSha256 || '',
@@ -3291,6 +3308,8 @@ export default {
         open = item.openSource !== false,
         official = !!item.official
       const canDownload = open && !item.local && (official || (!item.builtin && item.published === true))
+      const size = sizeOf(item),
+        supportSizes = (Array.isArray(item.sizes) ? item.sizes : []).filter((value) => value !== item.size)
       return h('div', { class: 'xtab-detail-page' }, [
         h('div', { class: 'xtab-detail-hero' }, [
           h('div', null, [
@@ -3312,6 +3331,7 @@ export default {
             h('div', { class: 'xtab-detail-spec' }, [
               h('span', null, ['版本 ', h('b', null, item.version)]),
               h('span', null, ['推荐尺寸 ', h('b', null, sizeLabel(item.size))]),
+              supportSizes.length ? h('span', null, ['支持尺寸 ', h('b', null, supportSizes.map(sizeLabel).join('、'))]) : null,
               h('span', null, ['分类 ', h('b', null, item.category || '—')]),
               h('span', null, ['开源状态 ', h('b', null, open ? '开源' : '闭源')]),
               h('span', null, ['兼容 ', h('b', null, 'xTab 1.1.18+')]),
@@ -3330,10 +3350,19 @@ export default {
         h('div', { class: 'xtab-detail-viewer' }, [
           h('div', { class: 'xtab-viewer-bar' }, [
             h('span', null, '预览'),
-            h('span', { class: 'xtab-size-tag' }, '推荐 ' + sizeLabel(item.size)),
+            sizeSwitch(item),
+            h(
+              'span',
+              { class: 'xtab-size-tag' },
+              size === item.size
+                ? '推荐 ' + sizeLabel(size)
+                : supportSizes.includes(size)
+                  ? '支持 ' + sizeLabel(size)
+                  : sizeLabel(size),
+            ),
           ]),
           h('div', { class: 'xtab-detail-stage' }, [
-            h('div', { class: 'xtab-tile has-shadow', style: fitTileStyle(item.size, 1.25) }, [tileContent(item, item.size)]),
+            h('div', { class: 'xtab-tile has-shadow', style: fitTileStyle(size, 1.25) }, [tileContent(item, size)]),
           ]),
           open
             ? h('div', { class: 'xtab-detail-code' }, [
@@ -3429,7 +3458,10 @@ export default {
       const locked = editorLocked()
       const lines = source.value.split('\n')
       const rec = form.value.size
-      const options = PREVIEW_VALUES.includes(rec) ? PREVIEW_VALUES : [...PREVIEW_VALUES, rec]
+      const declared = scriptSizes(scriptHeaderFields(source.value)?.sizes || '')
+      const options = [...PREVIEW_VALUES]
+      if (!options.includes(rec)) options.push(rec)
+      for (const value of declared) if (!options.includes(value)) options.push(value)
       return h('div', { class: 'xtab-create-page' }, [
         locked ? h('p', { class: 'xtab-review-reason' }, '审核中不能编辑，请先取消审核') : null,
         publishedInfo.value && publication(publishedInfo.value).status === 3 && publishedInfo.value.reviewReason
@@ -3488,6 +3520,8 @@ export default {
                         type: 'button',
                         class: { 'is-active': previewSize.value === value },
                         'data-rec': value === rec ? 'true' : undefined,
+                        'data-support': value !== rec && declared.includes(value) ? 'true' : undefined,
+                        title: value === rec ? '推荐尺寸' : declared.includes(value) ? '声明支持' : undefined,
                         onClick: () => {
                           previewSize.value = value
                         },

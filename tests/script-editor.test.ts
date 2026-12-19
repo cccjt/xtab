@@ -573,6 +573,41 @@ it('卡片尺寸切换只改变预览容器，推荐尺寸保留星标', async (
   const recommended = ui.nodes().find((node) => node.type === 'button' && node.props['data-rec'] === 'true')!
   expect(recommended.children).toBe('4×2')
 })
+it('商城卡片追加作者声明的支持尺寸并带支持标记', async () => {
+  const ui = store({
+    builtins: [],
+    community: [
+      {
+        id: 'p-support',
+        name: '多尺寸组件',
+        description: '声明支持尺寸',
+        category: '工具',
+        author: '我',
+        version: '1.0.0',
+        size: '2x2',
+        sizes: ['2x3', '2x4'],
+        installs: 0,
+        rating: 0,
+        published: true,
+        status: 1,
+        updatedAt: '',
+        source: '// ==UserScript==\n// @name 多尺寸组件\n// @description 声明支持尺寸\n// ==/UserScript==\n',
+        openSource: true,
+      },
+    ],
+  })
+  await ui.boot()
+  const support = ui.nodes().filter((node) => node.type === 'button' && node.props['data-support'] === 'true')
+  expect(support.map((node) => node.children)).toEqual(['3×2', '4×2'])
+  const recommended = ui.nodes().find((node) => node.type === 'button' && node.props['data-rec'] === 'true')
+  expect(recommended?.children).toBe('2×2')
+  // 默认档位仍保留，只是不带推荐或支持标记。
+  for (const label of ['1×1', '2×1', '1×2']) {
+    const node = ui.nodes().find((item) => item.type === 'button' && item.children === label)
+    expect(node?.props['data-rec']).toBeUndefined()
+    expect(node?.props['data-support']).toBeUndefined()
+  }
+})
 
 it('详情同时显示预览和代码，复制代码写入剪贴板', async () => {
   const ui = store()

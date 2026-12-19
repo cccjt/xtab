@@ -7,7 +7,7 @@ import BuiltinWidget from './builtin-widget.js';
 import {BUILTINS,createBuiltin} from './builtin-migration.js';
 import {parseSize,layoutBounds,fitLayout,measureSizeLimits} from './icon-size.js';
 import {componentSizeBounds} from './icon-size-controls.js';
-import {scriptSource,scriptMetadata,scriptPageCapable,scriptHeaderFields,updateScriptHeader,SCRIPT_CATEGORIES,SCRIPT_EXAMPLE,SCRIPT_AI_PROMPT,SCRIPT_DOC_URL} from './script-model.js';
+import {scriptSource,scriptMetadata,scriptPageCapable,scriptHeaderFields,scriptSizes,updateScriptHeader,SCRIPT_CATEGORIES,SCRIPT_EXAMPLE,SCRIPT_AI_PROMPT,SCRIPT_DOC_URL} from './script-model.js';
 import {newScriptUid,pageHash} from './script-share.js';
 import {createDebugSession,scriptDebugPrompt} from './script-debug.js';
 import {aiPromptTarget,copyAiPromptText} from './ai-prompt.js';
@@ -304,7 +304,7 @@ export default {setup(){
  // 我创建的包含已保存草稿和未关联市场的桌面脚本，不因卸载桌面实例而隐藏作者草稿。
  const ownedItems=computed(()=>[
   ...mine.value.map(item=>({...item,builtin:'',owned:true})),
-  ...installedItems.value.filter(entry=>entry.custom).map(entry=>({id:entry.key,name:entry.name,description:entry.description,category:scriptHeaderFields(entry.source)?.category||'工具',author:'我',version:entry.version,size:entry.size,installs:0,rating:0,published:false,status:0,updatedAt:'',source:entry.source,builtin:'',owned:true,openSource:entry.desktop?.config?.pluginOpenSource!==false,hasPackage:!!entry.desktop?.config?.pluginPackage,packageSize:0,desktop:entry.desktop})),
+  ...installedItems.value.filter(entry=>entry.custom).map(entry=>({id:entry.key,name:entry.name,description:entry.description,category:scriptHeaderFields(entry.source)?.category||'工具',author:'我',version:entry.version,size:entry.size,sizes:scriptSizes(scriptHeaderFields(entry.source)?.sizes||''),installs:0,rating:0,published:false,status:0,updatedAt:'',source:entry.source,builtin:'',owned:true,openSource:entry.desktop?.config?.pluginOpenSource!==false,hasPackage:!!entry.desktop?.config?.pluginPackage,packageSize:0,desktop:entry.desktop})),
  ]);
  // 「已安装」筛选：桌面已有实例的组件，排除官方内置；与「我的插件」共用已安装卡片样式。
  const installedStoreItems=computed(()=>installedItems.value.filter(entry=>!entry.builtin).map(entry=>{const item=libraryItem(entry);return {...item,category:item.category||scriptHeaderFields(entry.source)?.category||'工具'};}));
@@ -548,7 +548,7 @@ export default {setup(){
    const result=await service(publish?'publish':'save',{
     ...(publishedInfo.value?.id?{id:publishedInfo.value.id}:{}),
     ...(publishedInfo.value?.version?{version:publishedInfo.value.version}:{}),
-    name,description,category:form.value.category,size,source:source.value,openSource:form.value.openSource,
+    name,description,category:form.value.category,size,sizes:Array.isArray(metadata.sizes)?metadata.sizes:[],source:source.value,openSource:form.value.openSource,
    });
    const plugin=result.plugin,previous=publishedInfo.value;
    publishedInfo.value={...plugin};
@@ -609,7 +609,7 @@ export default {setup(){
    const result=await service(publish?'publish':'save',{
     ...(uploadPlugin.value?.id?{id:uploadPlugin.value.id}:{}),
     ...(uploadPlugin.value?.version?{version:uploadPlugin.value.version}:{}),
-    name:state.name,description:state.description,category:state.category,size:state.size,source:state.source,openSource:state.openSource!==false,
+    name:state.name,description:state.description,category:state.category,size:state.size,sizes:Array.isArray(state.sizes)?state.sizes:scriptSizes(scriptHeaderFields(state.source)?.sizes||''),source:state.source,openSource:state.openSource!==false,
    });
    const previous=uploadPlugin.value;
    let plugin=result.plugin||{};
@@ -725,20 +725,20 @@ export default {setup(){
 
  /** 当前卡片选中的预览尺寸；推荐尺寸本身也参与切换。 */
  function sizeOf(item){return chosenSize.value[item.id]||item.size;}
- function sizeOptions(item){return PREVIEW_VALUES.includes(item.size)?PREVIEW_VALUES:[...PREVIEW_VALUES,item.size];}
+ function sizeOptions(item){const values=[...PREVIEW_VALUES];if(!values.includes(item.size))values.push(item.size);for(const size of Array.isArray(item.sizes)?item.sizes:[])if(!values.includes(size))values.push(size);return values;}
 
  // 两个列表共用隔离预览，不向预览暴露桌面实例的私有存储。
  function tileContent(item,size){
   if(item?.builtin)return h(BuiltinWidget,{data:rows.get(item.builtin),preview:true,class:'xtab-tile-widget'});
   const code=item?.source||item?.previewSource||'';
   if(!code)return h('div',{class:'xtab-tile-placeholder'},[h('b',null,item?.name||''),h('small',null,item?.openSource===false?'闭源组件':'脚本组件')]);
-  const data={id:'market-'+item.id,name:item.name,description:item.description,type:'component',component:'xtabScript',config:{sourceScript:code,scriptEnabled:true,scriptStorage:{},scriptData:{},pluginId:item.id,pluginPackage:!!item.hasPackage,pluginOpenSource:item.openSource!==false}};
+  const data={id:'market-'+item.id,size:typeof size==='string'?size:'2x2',name:item.name,description:item.description,type:'component',component:'xtabScript',config:{sourceScript:code,scriptEnabled:true,scriptStorage:{},scriptData:{},pluginId:item.id,pluginPackage:!!item.hasPackage,pluginOpenSource:item.openSource!==false}};
   return h(ScriptWidget,{data,preview:true,key:'market-'+item.id});
  }
 
  function sizeSwitch(item){
   const size=sizeOf(item);
-  return h('div',{class:'xtab-size-switch',onClick:event=>event.stopPropagation()},sizeOptions(item).map(value=>h('button',{type:'button',class:{'is-active':value===size},'data-rec':value===item.size?'true':undefined,'aria-label':sizeLabel(value),onClick:event=>{event.stopPropagation();chosenSize.value={...chosenSize.value,[item.id]:value};}},sizeLabel(value))));
+  return h('div',{class:'xtab-size-switch',onClick:event=>event.stopPropagation()},sizeOptions(item).map(value=>h('button',{type:'button',class:{'is-active':value===size},'data-rec':value===item.size?'true':undefined,'data-support':value!==item.size&&Array.isArray(item.sizes)&&item.sizes.includes(value)?'true':undefined,'aria-label':sizeLabel(value),title:value===item.size?'推荐尺寸':Array.isArray(item.sizes)&&item.sizes.includes(value)?'声明支持':undefined,onClick:event=>{event.stopPropagation();chosenSize.value={...chosenSize.value,[item.id]:value};}},sizeLabel(value))));
  }
 
  /** 只保留审核状态标记并贴预览区左上角；作者身份已由管理页标题表达，不再重复贴标签。 */
@@ -795,7 +795,7 @@ export default {setup(){
  function libraryItem(entry){
   const known=storeItems.value.find(item=>item.id===entry.key);
   if(known)return {...known,source:known.source||entry.source,desktop:entry.desktop,shared:entry.shared};
-  return {id:entry.key,name:entry.name,description:entry.description,category:'',author:'',version:entry.version,size:entry.size,installs:0,rating:0,published:!entry.custom,updatedAt:'',builtin:entry.builtin?entry.key:'',source:entry.source||'',desktop:entry.desktop,shared:entry.shared,openSource:entry.openSource!==false,hasPackage:entry.hasPackage===true,packageSize:entry.packageSize||0};
+  return {id:entry.key,name:entry.name,description:entry.description,category:'',author:'',version:entry.version,size:entry.size,sizes:scriptSizes(scriptHeaderFields(entry.source)?.sizes||''),installs:0,rating:0,published:!entry.custom,updatedAt:'',builtin:entry.builtin?entry.key:'',source:entry.source||'',desktop:entry.desktop,shared:entry.shared,openSource:entry.openSource!==false,hasPackage:entry.hasPackage===true,packageSize:entry.packageSize||0};
  }
 
  /** 作者草稿直接进入编辑器；只有真实桌面脚本才走实例写回，避免修改虚拟对象。 */
@@ -823,6 +823,7 @@ export default {setup(){
   if(!item)return null;
   const code=detailCode.value,open=item.openSource!==false;
   const canDownload=open&&!item.builtin&&!item.local&&item.published===true;
+  const size=sizeOf(item),supportSizes=(Array.isArray(item.sizes)?item.sizes:[]).filter(value=>value!==item.size);
   return h('div',{class:'xtab-detail-page'},[
    h('div',{class:'xtab-detail-hero'},[
     h('div',null,[h('h2',null,[item.name,webBadge(item)]),h('p',null,item.description),ownerBadges(item),webBlocked(item)?h('p',{class:'xtab-web-note'},'该插件需要安装 xTab 扩展后才能使用，网页版暂不支持网页操作能力。'):extensionOnly(item)?h('p',{class:'xtab-page-note'},'该插件会在匹配的网页上运行，安装后可通过页面右侧的浮动球查看与停用。'):null,item.owned&&publication(item).status===3&&item.reviewReason?h('p',{class:'xtab-review-reason'},'驳回原因：'+item.reviewReason):null]),
@@ -837,8 +838,8 @@ export default {setup(){
     ]),
    ]),
    h('div',{class:'xtab-detail-viewer'},[
-    h('div',{class:'xtab-viewer-bar'},[h('span',null,'预览'),h('span',{class:'xtab-size-tag'},'推荐 '+sizeLabel(item.size))]),
-    h('div',{class:'xtab-detail-stage'},[h('div',{class:'xtab-tile has-shadow',style:fitTileStyle(item.size,2)},[tileContent(item,item.size)])]),
+    h('div',{class:'xtab-viewer-bar'},[h('span',null,'预览'),sizeSwitch(item),h('span',{class:'xtab-size-tag'},size===item.size?'推荐 '+sizeLabel(size):supportSizes.includes(size)?'支持 '+sizeLabel(size):sizeLabel(size))]),
+    h('div',{class:'xtab-detail-stage'},[h('div',{class:'xtab-tile has-shadow',style:fitTileStyle(size,2)},[tileContent(item,size)])]),
     open?h('div',{class:'xtab-detail-code'},[
      h('div',{class:'xtab-detail-code-bar'},[h('span',null,'代码'),h('span',{class:'xtab-file-tab'},[icon('file',13),item.packageEntry||'main.js']),h('button',{class:'xtab-code-copy',type:'button',onClick:()=>void copyText(code,'代码已复制')},[icon('copy',13),'复制代码']),canDownload?h('button',{class:'xtab-code-copy',type:'button',onClick:()=>void downloadPackage(item)},[icon('down',13),'下载 zip']):null]),
      h('div',{class:'xtab-detail-code-body'},[h('pre',{class:'xtab-code-gutter'},code.split('\n').map((_,index)=>index+1).join('\n')),h('pre',{class:'xtab-code-text'},code)]),
@@ -846,8 +847,8 @@ export default {setup(){
    ]),
    h('div',{class:'xtab-detail-simple'},[
     h('h3',null,'介绍'),
-    h('p',null,item.description+' 添加到桌面后，支持 1×1 / 2×1 / 1×2 等尺寸预览。'),
-    h('div',{class:'xtab-detail-spec'},[h('span',null,['版本 ',h('b',null,item.version)]),h('span',null,['推荐尺寸 ',h('b',null,sizeLabel(item.size))]),h('span',null,['分类 ',h('b',null,item.category||'—')]),h('span',null,['开源状态 ',h('b',null,open?'开源':'闭源')]),h('span',null,['兼容 ',h('b',null,'xTab 1.1.18+')])]),
+    h('p',null,item.description+' 添加到桌面后，支持 '+sizeOptions(item).map(sizeLabel).join(' / ')+' 尺寸预览。'),
+    h('div',{class:'xtab-detail-spec'},[h('span',null,['版本 ',h('b',null,item.version)]),h('span',null,['推荐尺寸 ',h('b',null,sizeLabel(item.size))]),supportSizes.length?h('span',null,['支持尺寸 ',h('b',null,supportSizes.map(sizeLabel).join('、'))]):null,h('span',null,['分类 ',h('b',null,item.category||'—')]),h('span',null,['开源状态 ',h('b',null,open?'开源':'闭源')]),h('span',null,['兼容 ',h('b',null,'xTab 1.1.18+')])]),
    ]),
   ]);
  }
@@ -874,7 +875,10 @@ function sizeInputs(state,label='卡片尺寸'){
  function createPage(){
   const lines=source.value.split('\n');
   const rec=form.value.size;
-  const options=PREVIEW_VALUES.includes(rec)?PREVIEW_VALUES:[...PREVIEW_VALUES,rec];
+  const declared=scriptSizes(scriptHeaderFields(source.value)?.sizes||'');
+  const options=[...PREVIEW_VALUES];
+  if(!options.includes(rec))options.push(rec);
+  for(const value of declared)if(!options.includes(value))options.push(value);
   return h('div',{class:'xtab-create-page'},[
    h('div',{class:'xtab-create-toolbar'},[
     h('div',{class:'xtab-steps'},[
@@ -898,7 +902,7 @@ function sizeInputs(state,label='卡片尺寸'){
       h('div',{class:'xtab-field'},[h('span',null,'开源状态'),openSourceField(form.value,toggleOpenSource)]),
      ]),
      h('aside',{class:'xtab-preview-pane'},[
-      h('div',{class:'xtab-pane-head'},[h('h3',null,['实时预览 ',h('em',{class:'xtab-rec-hint'},'推荐 '+sizeLabel(rec))]),h('div',{class:'xtab-size-switch is-create'},options.map(value=>h('button',{type:'button',class:{'is-active':previewSize.value===value},'data-rec':value===rec?'true':undefined,onClick:()=>{previewSize.value=value;}},sizeLabel(value))))]),
+      h('div',{class:'xtab-pane-head'},[h('h3',null,['实时预览 ',h('em',{class:'xtab-rec-hint'},'推荐 '+sizeLabel(rec))]),h('div',{class:'xtab-size-switch is-create'},options.map(value=>h('button',{type:'button',class:{'is-active':previewSize.value===value},'data-rec':value===rec?'true':undefined,'data-support':value!==rec&&declared.includes(value)?'true':undefined,title:value===rec?'推荐尺寸':declared.includes(value)?'声明支持':undefined,onClick:()=>{previewSize.value=value;}},sizeLabel(value))))]),
       h('div',{class:'xtab-preview-stage'},[
        previewError.value?h('div',{class:'xtab-preview-message is-error'},[h('strong',null,'预览暂不可用'),h('span',null,previewError.value)]):null,
        preview.value?h('div',{ref:previewBox,class:'xtab-create-frame',style:previewLayout.value.width?previewLayout.value:{width:parseSize(previewSize.value).w*UNIT*1.7+'px',height:parseSize(previewSize.value).h*UNIT*1.7+'px',maxWidth:'100%'}},[h(ScriptWidget,{ref:previewHost,key:'draft-preview',data:preview.value,preview:true,debug:!!debugSession,onDebug:debugReceiver(preview.value.id)})]):!previewError.value?h('div',{class:'xtab-preview-message'},[icon('play',22),h('span',null,'正在运行预览…')]):null,
