@@ -29,6 +29,8 @@ export interface AiBridgeSettings {
   bridgeId: string
   /** 用户已拒绝的连接申请 ID；AI 重新申请会生成新 ID 并再次弹窗。 */
   rejectedRequestId: string
+  /** 多客户端逐个确认时，记录所有已拒绝的申请 ID，避免离线拒绝通知失败后重复弹窗。 */
+  rejectedRequestIds: string[]
   /** 桥接暂时不可达时记下的重置意图；下次发现桥接后补发 /reset。 */
   resetPending: boolean
   pairedLabel: string
@@ -54,6 +56,8 @@ export interface AiBridgeHello {
   startedAt: number
   /** AI 显式申请连接时生成；没有申请时不弹配对对话框。 */
   pairingRequest?: AiPairingRequest | null
+  /** 同一个浏览器可能有多个 AI 客户端分别申请，宿主逐个展示与确认。 */
+  pairingRequests?: AiPairingRequest[]
 }
 
 /** 配对前展示的自报身份；不包含令牌和连接计时。 */
@@ -62,8 +66,21 @@ export type AiPairingClient = Pick<AiClientInfo, 'id' | 'name' | 'model'>
 /** AI 客户端主动发起的连接申请，与桥接启动的 pairId 一起用于确认。 */
 export interface AiPairingRequest {
   requestId: string
+  browserId?: string
   client: AiPairingClient
   requestedAt?: number
+}
+
+/** 客户端通过 /client/intent 声明的操作目标；只用于提示其他 AI，不阻断命令。 */
+export interface AiClientIntent {
+  id?: string
+  clientId: string
+  clientName: string
+  kind: 'widget' | 'desktop' | 'page' | 'other'
+  target: string
+  summary: string
+  auto?: boolean
+  updatedAt: number
 }
 
 /** 用户点击允许时所见的配对快照，跨页面/后台消息传递时不能替换为最新身份。 */
@@ -96,6 +113,7 @@ export interface AiBridgeBrowser {
   activeAt: number
   transport: 'websocket' | 'http'
   clients?: AiClientInfo[]
+  intents?: AiClientIntent[]
 }
 
 export interface AiBridgeState {
@@ -108,7 +126,7 @@ export interface AiBridgeState {
   browser: AiBrowserInfo
   browsers: AiBridgeBrowser[]
   clients?: AiClientInfo[]
-  bridge?: Pick<AiBridgeHello, 'bridgeId' | 'name' | 'version' | 'pairId' | 'pairingRequest'>
+  bridge?: Pick<AiBridgeHello, 'bridgeId' | 'name' | 'version' | 'pairId' | 'pairingRequest' | 'pairingRequests'>
   sessionStartedAt?: number
   lastActivity?: number
   error?: string
@@ -124,6 +142,7 @@ export function defaultAiBridgeSettings(browserId = ''): AiBridgeSettings {
     token: '',
     bridgeId: '',
     rejectedRequestId: '',
+    rejectedRequestIds: [],
     resetPending: false,
     pairedLabel: '',
   }
@@ -181,6 +200,23 @@ export function browserVersionOf(userAgent: string): string {
 /** 未知客户端或模型明确标记，不能把桥接进程名称当作真实 AI 客户端。 */
 export function aiClientsText(clients: AiClientInfo[] = []): string {
   return clients.length ? clients.map((client) => `${client.name} / ${client.model || '模型未上报'}`).join('；') : '客户端未上报'
+}
+
+const AI_INTENT_KIND_TEXT: Record<AiClientIntent['kind'], string> = {
+  widget: '组件',
+  desktop: '桌面',
+  page: '页面',
+  other: '其他',
+}
+
+/** 设置页与指示器共用同一段「谁在改什么」描述，不展示内部自动声明的细节。 */
+export function aiIntentsText(intents: AiClientIntent[] = []): string[] {
+  return intents.map((intent) => {
+    const kind = AI_INTENT_KIND_TEXT[intent.kind] || AI_INTENT_KIND_TEXT.other
+    const target = intent.target === '*' ? '全部' : intent.target
+    const summary = intent.summary ? `（${intent.summary}）` : ''
+    return `${intent.clientName || 'AI 客户端'} 正在修改：${kind} ${target}${summary}`
+  })
 }
 
 /** 指示器与设置页共用同一段状态文案。 */

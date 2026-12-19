@@ -10,6 +10,10 @@ export interface ScriptMetadata {
   extensionOnly: boolean
   category?: string
   size?: string
+  /** 声明 @background：组件源码可运行在隐藏后台上下文。 */
+  background?: boolean
+  /** 声明 @backgroundAutoStart true：允许用户在设置中开启随浏览器自动启动。 */
+  backgroundAutoStart?: boolean
 }
 export interface ScriptHeaderFields {
   name?: string

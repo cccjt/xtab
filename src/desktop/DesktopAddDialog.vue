@@ -81,6 +81,20 @@ function openExtension() {
 function webBadge(item) {
   return webBlocked(item) ? h('span', { class: 'xtab-web-only' }, '仅扩展可用') : null
 }
+/** 声明 @background 的组件可在关闭 xTab 标签页后继续运行；云端列表使用服务端字段，本机与已安装记录按源码兜底。 */
+function backgroundCapable(item) {
+  if (item?.background === true) return true
+  const text = item?.source || item?.previewSource || ''
+  if (!text) return false
+  try {
+    return scriptMetadata(text).background === true
+  } catch {
+    return false
+  }
+}
+function backgroundBadge(item) {
+  return backgroundCapable(item) ? h('span', { class: 'xtab-background-only' }, '后台运行') : null
+}
 /** 官方开源内置组件标记；项目内置组件与普通组件不显示。 */
 function officialBadge(item) {
   return item?.official && item?.openSource !== false ? h('span', { class: 'xtab-official-open' }, '官方开源') : null
@@ -105,6 +119,8 @@ const CATEGORIES = SCRIPT_CATEGORIES
 const ICONS = {
   back: '<path d="M19 12H5m6-7-7 7 7 7"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>',
+  // AI 连接入口与侧边栏使用同一机器人造型，避免同一功能出现两种图标。
+  bot: '<path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   // 最大化/还原与壁纸弹窗共用 Tabler 四角图标，避免同一桌面上出现两种最大化样式。
   maximize:
@@ -221,10 +237,12 @@ export default {
     canvasTop: { type: Number, default: 0 },
     service: Function,
     panel: { type: String, default: 'store' },
+    // AI 弹窗叠加在商城之上时，商城不再接管 Esc 与焦点按键。
+    aiOpen: Boolean,
     editingEntry: Object,
     detailEntry: Object,
   },
-  emits: ['change', 'close', 'local-change'],
+  emits: ['change', 'close', 'local-change', 'open-ai'],
   setup(props, { emit, slots }) {
     // 宿主快照为唯一持久化出口；异步动作完成时克隆最新桌面。
     const snapshot = ref(props.desktop)
@@ -2620,6 +2638,8 @@ export default {
 
     // 编辑器禁止 Esc 关闭；商城、详情与我的组件允许 Esc 返回或关闭；最小化时不接管键盘。
     function keyboard(event) {
+      // AI 弹窗打开时由它独占 Escape 与 Tab，避免连带关闭商城。
+      if (props.aiOpen) return
       // 删除确认框独占 Escape 与 Tab，避免按取消键时连商城一起关闭。
       if (mode.value === 'icon' || !dialogIcon.visible || minimized.value || deleteTarget.value) return
       if (event.key === 'Escape') {
@@ -2804,7 +2824,12 @@ export default {
           ]),
           h('div', { class: 'xtab-card-body' }, [
             h('div', { class: 'xtab-store-name' }, [
-              h('h3', null, [h('span', { class: 'xtab-store-title' }, item.name), cardOpenBadge(item), webBadge(item)]),
+              h('h3', null, [
+                h('span', { class: 'xtab-store-title' }, item.name),
+                backgroundBadge(item),
+                cardOpenBadge(item),
+                webBadge(item),
+              ]),
               sizeSwitch(item),
             ]),
             h('p', { class: 'xtab-store-desc' }, item.description),
@@ -3267,6 +3292,7 @@ export default {
             h('h2', null, [
               item.name,
               h('span', { class: ['xtab-publication', 'is-' + publication(item).kind] }, publication(item).label),
+              backgroundBadge(item),
               officialBadge(item),
               webBadge(item),
             ]),
@@ -4142,6 +4168,23 @@ export default {
                             }),
                             h('kbd', { 'aria-hidden': 'true' }, '⌘ K'),
                           ])
+                        : null,
+                      // AI 入口紧跟搜索框，保留商城弹窗并叠加打开 AI 连接弹窗。
+                      mode.value === 'store'
+                        ? h(
+                            'button',
+                            {
+                              class: 'xtab-store-ai',
+                              type: 'button',
+                              'aria-label': '开启 AI 客户端连接，使用 AI 实现组件',
+                              onClick: () => emit('open-ai'),
+                            },
+                            [
+                              icon('bot', 16),
+                              h('span', { class: 'xtab-store-ai-label' }, 'AI 连接'),
+                              h('span', { class: 'xtab-store-ai-tip', role: 'tooltip' }, '开启 AI 客户端连接，使用 AI 实现组件'),
+                            ],
+                          )
                         : null,
                       h('div', { class: 'xtab-store-actions' }, [
                         h(

@@ -20,7 +20,8 @@
     "history",
     "scripting",
     "unlimitedStorage",
-    "userScripts"
+    "userScripts",
+    "offscreen"
   ],
   "optional_permissions": [
     "bookmarks"

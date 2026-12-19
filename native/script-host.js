@@ -1,7 +1,7 @@
 import {createScriptScheduler} from './script-scheduler.js';
 import {jsonValue,widgetStorage} from './script-model.js';
 
-const previewRecords=new Map(),hosts=new Set(),snapshotCache=new Map();let watchTimer;
+const previewRecords=new Map(),hosts=new Set(),snapshotCache=new Map();let watchTimer,backgroundHosts=0;
 const service=(name,params)=>window.__XTAB_SERVICE(name,params);
 // 同一组件的并发检查共享一次本地存储快照，避免多个宿主同时读取。
 function cachedSnapshot(key,load){
@@ -26,13 +26,13 @@ const scheduler=createScriptScheduler({
 function wake(){scheduler.wake();for(const host of hosts)void host.check({shared:true});}
 // 唯一文档变化立即通知存储监听，不重启沙箱或触发配置网络轮询。
 if(typeof window!=='undefined')window.addEventListener('xtab:component-state-changed',()=>{snapshotCache.clear();for(const host of hosts)void host.check();});
-function scheduleWatch(){clearTimeout(watchTimer);if(hosts.size)watchTimer=setTimeout(()=>{if(typeof document==='undefined'||!document.hidden)wake();scheduleWatch();},60000);}
-if(typeof window!=='undefined'){window.addEventListener('online',wake);window.addEventListener('focus',wake);document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake();});}
+function scheduleWatch(){clearTimeout(watchTimer);if(hosts.size)watchTimer=setTimeout(()=>{if(backgroundHosts>0||typeof document==='undefined'||!document.hidden)wake();scheduleWatch();},60000);}
+if(typeof window!=='undefined'){window.addEventListener('online',wake);window.addEventListener('focus',wake);document.addEventListener('visibilitychange',()=>{if(backgroundHosts>0||!document.hidden)wake();});}
 const errorInfo=error=>({error:String(error?.message||error),errorName:error?.name||'Error'});
 const named=(name,text)=>Object.assign(Error(text),{name});
 
 /** 每次沙箱运行独立持有 RPC 生命周期，共享宿主调度器而不共享脚本函数。 */
-export function createScriptHost({component,storageComponent=component,cacheComponent=component,runId,preview=false,initialStorage={},send,onDetail,onError,call=service,onPage,onRoute,user,readFile,onMedia}){
+export function createScriptHost({component,storageComponent=component,cacheComponent=component,runId,preview=false,initialStorage={},send,onDetail,onError,call=service,onPage,onRoute,user,readFile,onMedia,background=false,onBackground}){
  let alive=true,sequence=0,local=widgetStorage(initialStorage),checking=false,checkAgain=false,writing=0,writeQueue=Promise.resolve();
  // 预览配置、正文与历史本地存储各自持有临时副本，不能写入真实文档。
  const previewValues={config:{},notes:{}};
@@ -49,7 +49,7 @@ export function createScriptHost({component,storageComponent=component,cacheComp
  const changed=(kind,event)=>{if(alive&&!paused&&subscriptions.has(kind))send({type:'xtab-script:storageChange',kind,event});};
  // 本地存储快照按组件隔离检查；云端存储不轮询，只在打开时读取。
  async function check({shared=false}={}){
-  if(!alive||paused||!subscriptions.size)return;if(typeof document!=='undefined'&&document.hidden)return;if(checking||writing){checkAgain=true;return;}checking=true;
+  if(!alive||paused||!subscriptions.size)return;if(!background&&typeof document!=='undefined'&&document.hidden)return;if(checking||writing){checkAgain=true;return;}checking=true;
   try{await ready;for(const kind of subscriptions){if(kind==='cloud')continue;const version=subscriptionVersions.get(kind);
    try{const next=await (shared&&!preview?cachedSnapshot(storageComponent+':'+kind,()=>snapshot(kind)):snapshot(kind));if(!alive)return;if(writing){checkAgain=true;continue;}if(!subscriptions.has(kind)||subscriptionVersions.get(kind)!==version)continue;
     const previous=snapshots.get(kind);snapshots.set(kind,next);
@@ -162,7 +162,8 @@ async function handle(id,name,params={}){
  if(name==='user')return preview?null:typeof user==='function'?user():sharedUser();
  if(name==='location')return preview?{status:'unavailable',source:'ip',city:null}:call('location');
  if(name==='account'){if(!preview)window.__XTAB_OPEN?.('account');return;}
- if(name==='detail')return onDetail(params.view,params);
+ if(name==='detail')return typeof onDetail==='function'?onDetail(params.view,params):Promise.reject(Error('当前环境不支持详情弹窗'));
+ if(name==='background'){if(typeof onBackground!=='function')throw Error('当前环境不支持后台运行');return onBackground(params);}
  if(name==='media'){if(typeof onMedia!=='function')throw Error('当前环境不支持媒体播放');return onMedia(params);}
  // 自动预览不能跳出当前页面，也不能借用浏览器已登录接口的凭据。
  if(preview&&(name==='page'||name==='route'))throw Error('预览不支持打开组件页面');
@@ -198,7 +199,7 @@ async function handle(id,name,params={}){
   result(value){const task=loads.get(value?.callId);if(!task)return;loads.delete(value.callId);task.cleanup();try{value.error?task.reject(named(value.errorName||'Error',value.error)):task.resolve(jsonValue(value.data));}catch(error){task.reject(error);}},
   // 独立页切换路由后主动通知沙箱，组件用 GM_onRouteChange 更新界面。
   route(value){if(alive)send({type:'xtab-script:route',route:String(value||'')});},
-  stop(){if(!alive)return;alive=false;paused=false;pausedTasks.clear();for(const {task}of tasks.values())task.stop();tasks.clear();for(const pending of loads.values()){pending.cleanup();pending.reject(named('AbortError','组件已停止'));}loads.clear();for(const requestKey of network)void call('scriptFetch',{action:'abort',requestKey}).catch(()=>{});for(const requestKey of renders.values())void call('scriptRender',{action:'abort',requestKey}).catch(()=>{});renders.clear();subscriptions.clear();hosts.delete(hostApi);if(preview)for(const key of previewRecords.keys())if(key.startsWith(prefix))previewRecords.delete(key);scheduleWatch();},
+  stop(){if(!alive)return;alive=false;if(background)backgroundHosts=Math.max(0,backgroundHosts-1);paused=false;pausedTasks.clear();for(const {task}of tasks.values())task.stop();tasks.clear();for(const pending of loads.values()){pending.cleanup();pending.reject(named('AbortError','组件已停止'));}loads.clear();for(const requestKey of network)void call('scriptFetch',{action:'abort',requestKey}).catch(()=>{});for(const requestKey of renders.values())void call('scriptRender',{action:'abort',requestKey}).catch(()=>{});renders.clear();subscriptions.clear();hosts.delete(hostApi);if(preview)for(const key of previewRecords.keys())if(key.startsWith(prefix))previewRecords.delete(key);scheduleWatch();},
  };
- hosts.add(hostApi);scheduleWatch();return hostApi;
+ hosts.add(hostApi);if(background)backgroundHosts++;scheduleWatch();return hostApi;
 }

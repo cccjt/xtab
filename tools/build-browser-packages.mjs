@@ -116,8 +116,10 @@ export function chromiumManifest(manifest) {
 export function firefoxManifest(manifest) {
   const next = structuredClone(manifest)
   delete next.minimum_chrome_version
-  // Firefox 不提供 chrome.debugger；AI 通道仍可调用其实际提供的扩展 API。
-  next.permissions = (next.permissions || []).filter((permission) => permission !== 'debugger')
+  // Firefox 不提供 chrome.debugger 与 chrome.offscreen；AI 通道仍可调用其实际提供的扩展 API。
+  next.permissions = (next.permissions || []).filter(
+    (permission) => permission !== 'debugger' && permission !== 'offscreen',
+  )
   // Firefox 不支持 service_worker；后台页面从 Firefox 109 起可用，比 scripts + type=module 覆盖更广。
   next.background = { page: 'background.html' }
   next.browser_specific_settings = { gecko: { id: FIREFOX_ID, strict_min_version: '115.0' } }

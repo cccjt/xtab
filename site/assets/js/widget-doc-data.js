@@ -138,7 +138,7 @@ window.XTAB_WIDGET_DOC = [
           ['root', '界面根元素，宽高由宿主实时提供。'],
           [
             'GM_info',
-            '只读：name、description、preview、view（card/detail）、data（初始业务数据副本）、detailData（打开详情时传入的数据副本）。',
+            '只读：name、description、preview、view（card/detail/page/background）、data（初始业务数据副本）、detailData（打开详情时传入的数据副本）。',
           ],
           ['GM_addStyle(css)', '插入 CSS，返回 style 元素。'],
           [
@@ -152,6 +152,18 @@ window.XTAB_WIDGET_DOC = [
           ['GM_onDetailClose(fn)', '仅卡片视图可用，详情关闭后调用 fn(data)，接收回传数据（无数据为 null）；返回取消监听函数。'],
           ['GM_onViewChange(fn)', '视图变化后调用 fn(view)，注册时不触发；返回取消监听函数。'],
           ['GM_onDispose(fn)', '销毁前执行同步清理，返回取消注册函数；适合 app.unmount()、断开观察器。'],
+          [
+            'GM_openPage(route?) / GM_setRoute(route)',
+            '返回 Promise<void>；打开当前组件的独立标签页 / 在独立页内切换地址栏路由；卡片与详情中调用会打开新标签页，独立页（GM_info.view === "page"）中调用保留当前标签页。route 为 1–200 字符的可见路径字符串；独立页通过 GM_info.route 与 GM_onRouteChange(fn) 获取当前路由。',
+          ],
+          [
+            'GM_pagePostMessage(data) / GM_onPageMessage(fn)',
+            '同组件卡片、详情与独立页之间的普通 JSON 广播（单条 256 KB），不持久化、不经过存储；GM_onPageMessage 返回取消监听函数，发送方不会收到自己的广播。后台视图不可用。',
+          ],
+          [
+            'GM_backgroundConnect(options?)',
+            '返回 Promise<端口>；连接本组件后台上下文，已声明 @background 且未运行时按 options.start（默认 true）自动启动。端口提供 postMessage(data)（返回 Promise<回复>）、onMessage(fn)、stop()、close()、只读 state。后台视图与其他 API 见第 8 节。',
+          ],
           [
             'GM_user()',
             '返回 Promise<{id, name, avatar} | null>；读取当前 xTab 账号，与备忘录共用登录态。访客返回 null；avatar 是可直接用于 img src 的图片地址；不返回令牌、手机号等敏感字段。',
@@ -750,8 +762,140 @@ GM_onDispose(() => task.stop());`,
   },
   // 本地连接步骤集中在官网，编辑器帮助只提供任务和会话参数。
   {
+    id: 'background',
+    title: '8. 后台常驻与跨页面消息',
+    summary:
+      '声明 @background 后，组件入口源码可在关闭 xTab 标签页后继续运行；需要可见界面、音频或画中画时改用 GM_openPage 独立页。',
+    blocks: [
+      {
+        type: 'p',
+        text: '在组件源码头部添加 // @background（可省略值或写 true/self），同一份入口源码通过 GM_info.view === "background" 区分后台视图。后台上下文运行在浏览器会话的隐藏宿主中，关闭或刷新 xTab 标签页不影响它；每个桌面组件实例最多 1 个后台，最多同时运行 4 个组件，单条消息上限 256 KB。仅 Chromium 扩展支持，网页版、Firefox 与编辑器预览不可用。',
+      },
+      {
+        type: 'table',
+        head: ['API', '用法'],
+        rows: [
+          [
+            'GM_backgroundConnect(options?)',
+            '组件界面（card/detail/page）调用，返回 Promise<端口>。options.start 默认 true：后台未运行且已声明 @background 时自动启动。端口含 postMessage(data)（返回 Promise<后台处理函数返回值>）、onMessage(fn)（接收后台广播）、stop()、close() 与只读 state。',
+          ],
+          [
+            'GM_onBackgroundStateChange(fn)',
+            '监听后台运行状态变化，回调参数 { state: "starting"|"running"|"stopped", startedAt, error }；返回取消监听函数。',
+          ],
+          [
+            'GM_onBackgroundMessage(fn)',
+            '仅后台视图可用；接收界面消息，返回普通 JSON 或 Promise 作为回复，抛出错误会拒绝对应的 postMessage。建议在源码顶部同步注册，未注册时消息返回错误。',
+          ],
+          [
+            'GM_backgroundBroadcast(data)',
+            '仅后台视图可用；向该组件所有已连接界面广播消息，不包含回复。',
+          ],
+          [
+            'GM_onBackgroundStop(fn)',
+            '仅后台视图可用；后台销毁前执行同步清理（停止计时器、保存最后状态等），不要在其中等待异步请求或调用 stop()。浏览器关闭、扩展停用/更新不保证执行。',
+          ],
+          [
+            '后台可用能力',
+            'GM_fetch、GM_storage、GM_cloudStorage、GM_user、GM_poll、GM_readFile、GM_loadLibrary 与浏览器原生 DOM/定时器可用；不支持 root 布局、GM_openDetail、GM_getCard、GM_createMedia、GM_openPage、GM_renderPage、GM_openURL 与跨页面消息。',
+          ],
+        ],
+      },
+      {
+        type: 'p',
+        text: '声明 @background 即可在组件界面连接时启动后台；头部另写 @backgroundAutoStart true 表示声明允许随浏览器自动启动；自动启动默认关闭，需用户显式同意并开启后才生效。开启后仅在浏览器启动或扩展更新时按桌面组件恢复，不恢复已暂停或已删除组件。源码或组件包版本变化会在下次对账时重启后台。删除桌面组件或草稿会停止后台并清理草稿资源，但不主动删除 GM_storage 业务数据；需要保留的状态应随时保存并在后台启动时恢复。',
+      },
+      {
+        type: 'code',
+        title: '后台常驻示例：关闭 xTab 后继续记录运行时长',
+        text: `// ==UserScript==
+// @name 后台计时
+// @description 关闭 xTab 标签页后仍继续记录运行时长
+// @category 工具
+// @size 2x2
+// @background
+// @backgroundAutoStart true
+// ==/UserScript==
+
+if (GM_info.view === 'background') {
+  const startedAt = Date.now();
+  GM_onBackgroundMessage(async (msg) => {
+    if (msg?.type === 'status') return { startedAt, now: Date.now() };
+    return null;
+  });
+  GM_onBackgroundStop(() => { /* 同步保存最后状态；不要等待网络 */ });
+} else {
+  GM_addStyle('#root{height:100%;display:grid;place-content:center;font:14px system-ui}');
+  const status = document.createElement('div');
+  status.textContent = '连接后台中…';
+  root.append(status);
+  let port;
+  let timer;
+  GM_onDispose(() => { clearInterval(timer); port?.close(); });
+  GM_backgroundConnect().then((p) => {
+    port = p;
+    const tick = () => p.postMessage({ type: 'status' }).then((value) => {
+      status.textContent = '已运行 ' + Math.round((value.now - value.startedAt) / 1000) + ' 秒';
+    }).catch((error) => { status.textContent = error.message; });
+    tick();
+    timer = setInterval(tick, 1000);
+  }).catch((error) => { status.textContent = error.message; });
+}`,
+      },
+      {
+        type: 'h3',
+        text: '常驻独立页与跨页面消息',
+      },
+      {
+        type: 'p',
+        text: '需要可见界面、音频、画中画或用户手势时不要放在隐藏后台，应使用独立页：卡片或详情调用 GM_openPage(route?) 打开当前组件的独立标签页（GM_info.view === "page"），独立页内用 GM_setRoute(route) 切换地址栏路由，用 GM_onRouteChange(callback) 监听变化，GM_info.route 读取当前路由。关闭 xTab 标签页不影响已打开的独立页。',
+      },
+      {
+        type: 'p',
+        text: '同一组件的卡片、详情与独立页可通过 GM_pagePostMessage(data) 与 GM_onPageMessage(fn) 广播普通 JSON 消息（单条上限 256 KB）。消息只在本机同一浏览器的同组件页面间传递，不持久化、不跨设备、不进入配置或业务存储，发送方不会收到自己的广播。',
+      },
+      {
+        type: 'code',
+        title: '独立页播放器 + 卡片控制',
+        text: `// ==UserScript==
+// @name 在线听歌
+// @description 独立页播放，关闭 xTab 不中断
+// @category 娱乐
+// @size 2x2
+// ==/UserScript==
+
+if (GM_info.view === 'page') {
+  GM_onPageMessage((msg) => {
+    if (msg?.type === 'play') document.body.dataset.state = 'playing';
+  });
+  document.body.innerHTML = '<button id="open">独立页播放器</button>';
+} else {
+  GM_addStyle('#root{height:100%;display:grid;place-content:center}');
+  GM_onPageMessage((msg) => { root.dataset.reply = msg?.type || ''; });
+  const button = document.createElement('button');
+  button.textContent = '打开播放器';
+  button.onclick = () => {
+    GM_openPage('/player');
+    GM_pagePostMessage({ type: 'play' });
+  };
+  root.append(button);
+}`,
+      },
+      {
+        type: 'list',
+        items: [
+          '后台视图没有桌面/详情布局，不要使用 fixed 遮罩、root 尺寸或 GM_getCard；界面与后台通过消息同步状态，在状态变化或重新连接后重新拉取完整状态。',
+          'GM_poll 在后台视图持续运行，请设置合理的 interval 与 retryInterval；网络失败保留上次缓存，业务数据不得写入 GM_cloudStorage。',
+          '浏览器关闭、扩展停用/更新或后台宿主崩溃时不保证执行 GM_onBackgroundStop；关键数据应随时保存，并在后台重新启动时从 GM_storage 恢复。',
+          '自动启动会在浏览器启动后直接运行组件，默认关闭且需用户显式开启；组件应避免未经交互自动出声或执行高风险操作。',
+          '组件商城会在声明了 @background 的组件卡片与详情上显示「后台运行」标记；最多同时运行 4 个后台组件。',
+        ],
+      },
+    ],
+  },
+  {
     id: 'local-debug',
-    title: '8. AI 开发与本地调试',
+    title: '9. AI 开发与本地调试',
     blocks: [
       {
         type: 'p',
@@ -855,7 +999,7 @@ GM_onDispose(() => task.stop());`,
   },
   {
     id: 'common-errors',
-    title: '9. 常见错误',
+    title: '10. 常见错误',
     summary: '排查时应先查看编辑器预览日志，再核对桌面卡片上的错误原文。两者运行环境不同，预览正常不代表桌面运行正常。',
     blocks: [
       {
@@ -973,7 +1117,7 @@ window.XTAB_WIDGET_DOC.push(
   ...[
     {
       id: 'packages',
-      title: '10. 资源包与网页插件',
+      title: '11. 资源包与网页插件',
       blocks: [
         {
           type: 'table',
@@ -999,7 +1143,7 @@ window.XTAB_WIDGET_DOC.push(
     },
     {
       id: 'ai-bridge',
-      title: '11. AI 连接与编辑器调试',
+      title: '12. AI 连接与编辑器调试',
       blocks: [
         {
           type: 'table',
@@ -1011,7 +1155,7 @@ window.XTAB_WIDGET_DOC.push(
         },
         {
           type: 'p',
-          text: 'AI 连接需要用户主动开启，首次打开不自动显示引导。接入前阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.html，按当前提示词的 browserId 精确匹配目标；目标离线时停止，不回退到其他浏览器。创建连接的第一次管理请求就必须上报会话 ID、实际客户端名称和大模型，配对前须指定目标 browserId，配对弹窗显示客户端/模型，身份齐全后才允许确认；后续请求也必须完整携带，模型无法确认时停止接入，不得留空或猜测。不需要独立心跳任务。',
+          text: 'AI 连接需要用户主动开启，首次打开不自动显示引导。接入前阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.html，按当前提示词的 browserId 精确匹配目标；目标离线时停止，不回退到其他浏览器。创建连接的第一次管理请求就必须上报会话 ID、实际客户端名称和大模型，配对前须指定目标 browserId，配对弹窗显示客户端/模型，身份齐全后才允许确认；后续请求也必须完整携带，模型无法确认时停止接入，不得留空或猜测。心跳由桥接服务维护，不需要独立心跳任务；多个 AI 客户端可以同时连接，修改前用 /client/intent 声明目标并查看其他客户端的声明，发现同一目标时先询问用户或避开。',
         },
         {
           type: 'p',

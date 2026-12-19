@@ -78,7 +78,7 @@ export function scriptMetadata(value){
    if(list.length>PAGE_MATCH_LIMIT)throw Error('@'+key+' 最多填写 '+PAGE_MATCH_LIMIT+' 条');
    continue;
   }
-  if(!['name','description','version','author','require','category','size','run-at'].includes(key))continue;
+  if(!['name','description','version','author','require','category','size','run-at','background','backgroundAutoStart'].includes(key))continue;
   if(fields.has(key))throw Error('头部字段重复：@'+key);fields.set(key,current);
  }
  if(!fields.has('name')||!fields.has('description'))throw Error('头部必须填写 @name 和 @description');
@@ -86,14 +86,20 @@ export function scriptMetadata(value){
  if(fields.has('run-at')&&!PAGE_RUN_AT[fields.get('run-at')])throw Error('@run-at 仅支持 document-start、document-end 或 document-idle');
  if(fields.has('category')&&!SCRIPT_CATEGORIES.includes(fields.get('category')))throw Error('@category 请选择效率、生活、资讯、工具、开发或娱乐');
  if(fields.has('size')&&!/^[1-9]x[1-9]$/.test(fields.get('size')))throw Error('@size 请填写行x列，宽高均为 1-9，例如 1x2 表示宽 2、高 1');
- return {name:fields.get('name'),description:fields.get('description'),version:fields.get('version')||'',author:fields.get('author')||'',vue:fields.has('require'),matches,excludes,runAt:PAGE_RUN_AT[fields.get('run-at')]||'document_idle',extensionOnly:matches.length>0,...(fields.has('category')?{category:fields.get('category')}:{}),...(fields.has('size')?{size:fields.get('size')}:{})};
+ // 后台入口与组件共用源码；仅声明存在性，避免作者误以为能填写第二个文件路径。
+ if(fields.has('background')&&!['','true','self'].includes(fields.get('background')))throw Error('@background 仅需声明，可省略值或填写 true/self，后台与组件共用同一份源码');
+ if(fields.has('backgroundAutoStart')){
+  if(!fields.has('background'))throw Error('@backgroundAutoStart 需要同时声明 @background');
+  if(!['true','false'].includes(fields.get('backgroundAutoStart')))throw Error('@backgroundAutoStart 只支持 true 或 false');
+ }
+ return {name:fields.get('name'),description:fields.get('description'),version:fields.get('version')||'',author:fields.get('author')||'',vue:fields.has('require'),matches,excludes,runAt:PAGE_RUN_AT[fields.get('run-at')]||'document_idle',extensionOnly:matches.length>0,...(fields.has('category')?{category:fields.get('category')}:{}),...(fields.has('size')?{size:fields.get('size')}:{}),...(fields.has('background')?{background:true}:{}),...(fields.get('backgroundAutoStart')==='true'?{backgroundAutoStart:true}:{})};
 }
 /** 带匹配规则的插件只能在扩展里运行；解析失败按普通桌面组件处理，不阻断渲染。 */
 export function scriptPageCapable(value){try{return scriptMetadata(value).extensionOnly;}catch{return false;}}
 export function scriptSource(value){scriptMetadata(value);return value;}
 /** 运行 ID 和窗口来源防止旧实例继续调用宿主。 */
 // 绘制/快照消息与 RPC 共用来源和运行代次校验，旧 iframe 不能接管新卡片。
-export function scriptMessage(event,source,run){return !!source&&event.source===source&&event.origin==='null'&&event.data?.run===run&&['xtab-script:debug','xtab-script:error','xtab-script:ready','xtab-script:painted','xtab-script:snapshot','xtab-script:context','xtab-script:service','xtab-script:cancel','xtab-script:open','xtab-script:pollResult','xtab-script:disposed','xtab-script:escape','xtab-script:surfaces','xtab-script:card','xtab-script:detailCloseGuard','xtab-script:detailCloseResult'].includes(event.data?.type);}
+export function scriptMessage(event,source,run){return !!source&&event.source===source&&event.origin==='null'&&event.data?.run===run&&['xtab-script:debug','xtab-script:error','xtab-script:ready','xtab-script:painted','xtab-script:snapshot','xtab-script:context','xtab-script:service','xtab-script:cancel','xtab-script:open','xtab-script:pollResult','xtab-script:disposed','xtab-script:escape','xtab-script:surfaces','xtab-script:card','xtab-script:detailCloseGuard','xtab-script:detailCloseResult','xtab-script:backgroundReply','xtab-script:backgroundBroadcast','xtab-script:pageMessage'].includes(event.data?.type);}
 /** 使用浏览器 Fetch 的校验，开放 HTTP、鉴权头与浏览器支持的请求正文。 */
 export function scriptFetch(value){
  const url=new URL(value?.url);if(!['http:','https:'].includes(url.protocol))throw Error('GM_fetch 只支持 HTTP/HTTPS');
@@ -124,4 +130,4 @@ button.onclick=async()=>{button.disabled=true;try{await GM_storage.setItem('coun
 void initialize();`;
 // 构建时由开发文档生成，编辑器与公开文档共用唯一规范。
 export const SCRIPT_DOC_URL='https://xtab.ycwlsoft.com/site/widget-doc.html';
-export const SCRIPT_AI_PROMPT=`帮我开发 xTab 自定义组件，开发文档地址是：${SCRIPT_DOC_URL}\n注意：未登录用户脚本只保存在当前浏览器，已登录用户会保存在云端。卡片和详情是独立沙箱，各自从 GM_info.view 初始化，不共享内存；需要保留的设置通过存储 API 保存，临时传递数据可用 GM_openDetail(options, data) 的 data，详情通过 GM_info.detailData 读取，关闭时 GM_closeDetail(data) 或 GM_setDetailData(data) 回传，卡片用 GM_onDetailClose(callback) 接收，不写入存储。详情可用 GM_openDetail({fullscreen:true}) 打开即铺满标签页；详情标题栏默认隐藏（header 默认 false），组件须在详情内提供 GM_closeDetail() 关闭入口，需要宿主标题栏时显式传 header:true；支持 title、showOpenPage/showFullscreen/showClose、mask/maskBlur/maskColor、background/color/border/shadow、padding、minWidth/minHeight/maxWidth/maxHeight、align/offset、draggable、animation、lockScroll、restoreFocus；title 自定义标题，showClose:false 隐藏标题栏关闭按钮，mask:false 隐藏遮罩，maskBlur:false 取消遮罩模糊，draggable:true 允许拖动标题栏移动弹窗；closeOnBackdrop/closeOnEsc 默认 true，传 false 可禁用点击遮罩或 Esc 关闭；运行中用 GM_setDetailOptions() 局部调整。动态内容优先 width:"90%",height:"88%"，resizable:true 启用右下角拖拽缩放，普通窗口受视口安全边距限制。普通/无标题/全屏模板见 https://xtab.ycwlsoft.com/dev/xtab-ai.html#widget-runtime 。通用 AI 桥接先读取 browser.capabilities，再按 browserId、tabId、itemId 使用 widget.detail.open/close/update 和 widget.runtime.status；日志与网络用 browser.events。直接打开宿主不执行组件点击处理函数，仍须单独验证真实入口。编辑器 xtab-debug 会话可用 desktop.attach，编辑器预览不能代替桌面运行。需要账号信息时用 GM_user()，未登录可调用 GM_openAccount()。`;
+export const SCRIPT_AI_PROMPT=`帮我开发 xTab 自定义组件，开发文档地址是：${SCRIPT_DOC_URL}\n需要关闭 xTab 标签页后继续运行的无界面任务，在头部声明 @background（另可加 @backgroundAutoStart true，由用户开启自动启动），同一源码用 GM_info.view === 'background' 区分后台入口，界面用 GM_backgroundConnect() 连接，后台用 GM_onBackgroundMessage / GM_backgroundBroadcast / GM_onBackgroundStop；需要可见页面、音频或画中画时改用 GM_openPage 独立页（view === 'page'）并用 GM_pagePostMessage / GM_onPageMessage 跨页面通信。注意：未登录用户脚本只保存在当前浏览器，已登录用户会保存在云端。卡片和详情是独立沙箱，各自从 GM_info.view 初始化，不共享内存；需要保留的设置通过存储 API 保存，临时传递数据可用 GM_openDetail(options, data) 的 data，详情通过 GM_info.detailData 读取，关闭时 GM_closeDetail(data) 或 GM_setDetailData(data) 回传，卡片用 GM_onDetailClose(callback) 接收，不写入存储。详情可用 GM_openDetail({fullscreen:true}) 打开即铺满标签页；详情标题栏默认隐藏（header 默认 false），组件须在详情内提供 GM_closeDetail() 关闭入口，需要宿主标题栏时显式传 header:true；支持 title、showOpenPage/showFullscreen/showClose、mask/maskBlur/maskColor、background/color/border/shadow、padding、minWidth/minHeight/maxWidth/maxHeight、align/offset、draggable、animation、lockScroll、restoreFocus；title 自定义标题，showClose:false 隐藏标题栏关闭按钮，mask:false 隐藏遮罩，maskBlur:false 取消遮罩模糊，draggable:true 允许拖动标题栏移动弹窗；closeOnBackdrop/closeOnEsc 默认 true，传 false 可禁用点击遮罩或 Esc 关闭；运行中用 GM_setDetailOptions() 局部调整。动态内容优先 width:"90%",height:"88%"，resizable:true 启用右下角拖拽缩放，普通窗口受视口安全边距限制。普通/无标题/全屏模板见 https://xtab.ycwlsoft.com/dev/xtab-ai.html#widget-runtime 。通用 AI 桥接先读取 browser.capabilities，再按 browserId、tabId、itemId 使用 widget.detail.open/close/update 和 widget.runtime.status；日志与网络用 browser.events。直接打开宿主不执行组件点击处理函数，仍须单独验证真实入口。编辑器 xtab-debug 会话可用 desktop.attach，编辑器预览不能代替桌面运行。需要账号信息时用 GM_user()，未登录可调用 GM_openAccount()。`;

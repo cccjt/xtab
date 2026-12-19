@@ -19,6 +19,8 @@ export default {
   const browserLabel=()=>{const browser=aiState.value?.browser;return browser?(String(browser.label||'')+(browser.version?' '+browser.version:'')):''};
   // 原生参考页与当前桌面同样显示客户端自报身份，缺少模型时不猜测。
   const clientLabel=()=>{const clients=aiState.value?.clients||[];return clients.length?clients.map(client=>client.name+' / '+(client.model||'模型未上报')).join('；'):'客户端未上报'};
+  // 多客户端同时在线时展示各自声明，便于用户看出谁在改什么。
+  const intentLabel=()=>{const browser=browsers().find(item=>item?.id===aiState.value?.browser?.id);const intents=Array.isArray(browser?.intents)?browser.intents:[];const kind={widget:'组件',desktop:'桌面',page:'页面',other:'其他'};return intents.map(intent=>`${intent.client?.name||'AI 客户端'} 正在修改：${kind[intent.kind]||'其他'} ${intent.target==='*'?'全部':intent.target}${intent.summary?'（'+intent.summary+'）':''}`)};
   const connectedFor=()=>{const started=aiState.value?.sessionStartedAt;if(!started)return '';const seconds=Math.max(0,Math.floor((Date.now()-started)/1000));if(seconds<60)return seconds+' 秒';const minutes=Math.floor(seconds/60);return minutes<60?minutes+' 分钟':Math.floor(minutes/60)+' 小时 '+(minutes%60)+' 分钟'};
   const statusTone=()=>{const status=aiState.value?.status;if(status==='active')return 'is-active';if(status==='connected')return 'is-online';if(status==='pairing')return 'is-pairing';if(status==='error')return 'is-error';return 'is-waiting'};
   const statusText=()=>{
@@ -35,11 +37,11 @@ export default {
    if(!enabled())return '未开启。开启后 AI 才能连接本机 xTab。';
    if(aiState.value?.status==='pairing')return '已发现本机 AI 桥接，请在桌面弹窗中确认。';
    if(aiState.value?.status==='awaiting-client')return '本机桥接已就绪，AI 接入时必须上报客户端名称和实际模型。';
-   if(aiState.value?.status==='connected'||aiState.value?.status==='active')return 'AI 已连接'+(connectedFor()?'，持续 '+connectedFor():'');
+   if(aiState.value?.status==='connected'||aiState.value?.status==='active'){const intents=intentLabel();return 'AI 已连接'+(connectedFor()?'，持续 '+connectedFor():'')+(intents.length?'；'+intents.join('；'):'')}
    if(aiState.value?.status==='error')return aiState.value.error||'连接异常，请检查端口是否被其他程序占用';
    return '等待 AI 客户端申请连接；在 AI 客户端中打开安装页即可。';
   };
-  const installPrompt=()=>'请阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.html 并按页面说明接入 xTab AI 桥接（本机端口 '+port()+'）。接入后先读取已连接浏览器，再帮我创建或修改 xTab 组件。提交审核、删除组件或从桌面移除前，必须先问我。';
+  const installPrompt=()=>'请阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.html 并按页面说明接入 xTab AI 桥接（本机端口 '+port()+'）。多个 AI 客户端可能同时在线，修改前先声明正在修改的目标。接入后先读取已连接浏览器，再帮我创建或修改 xTab 组件。提交审核、删除组件或从桌面移除前，必须先问我。';
   function applyAiState(data){
    if(data?.settings)aiSettings.value=data.settings;
    if(data?.state)aiState.value=data.state;

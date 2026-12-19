@@ -10,7 +10,7 @@ export default defineConfig(({ mode }) => ({
   test: { setupFiles: ['tests/setup.ts'], include: ['tests/**/*.test.ts', 'src/**/*.test.ts'] },
   build: {
     rollupOptions: {
-      input: { newtab: 'newtab.html', popup: 'popup.html', plugin: 'plugin.html', background: 'src/background.ts' },
+      input: { newtab: 'newtab.html', popup: 'popup.html', plugin: 'plugin.html', offscreen: 'offscreen.html', background: 'src/background.ts' },
       output: { entryFileNames: (chunk) => (chunk.name === 'background' ? 'background.js' : 'assets/[name]-[hash].js') },
     },
   },

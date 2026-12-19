@@ -16,9 +16,23 @@ import { clearTabSession, handlePagePluginPort, pagePluginService, type PagePlug
 import { prepareInstalledComponents, startComponentPreparation } from './component-preparation'
 import { ensureAiBridgeStarted, handleAiBridgeMessage, isAiBridgeMessage } from './ai-bridge'
 import { CACHE_CLEANUP_ALARM, reconcilePluginCaches } from './plugin-cache-cleanup'
+import { readStore, writeStore } from './storage'
+import { createBackgroundRuntime, type RuntimePortLike } from './background-runtime'
+import {
+  BACKGROUND_CLIENT_PREFIX,
+  BACKGROUND_HOST_PORT,
+  BACKGROUND_RUNTIME_MESSAGE,
+} from './background-runtime-shared'
 
 const renderWebsiteIcon = createWebsiteIconRenderer(chrome)
 const renderScriptPage = createScriptPageRenderer(chrome)
+// 隐藏后台运行协调者：注册表与路由在 Service Worker，沙箱运行在共享 offscreen 文档。
+const backgroundRuntime = createBackgroundRuntime({
+  chromeApi: chrome as unknown as Parameters<typeof createBackgroundRuntime>[0]['chromeApi'],
+  loadDesktop: async () => (await dispatch({ type: 'load', localOnly: true })).document.snapshot,
+  storage: { read: readStore, write: writeStore },
+})
+backgroundRuntime.attachStorageListener()
 
 // 先移除旧周期闹钟，再仅恢复待提交修改的单次任务，避免清掉刚恢复的闹钟。
 const syncReady = chrome.alarms
@@ -61,6 +75,7 @@ chrome.runtime.onMessage.addListener(
       | WebsiteIconRequest
       | ScriptRenderRequest
       | PagePluginMessage
+      | { type: typeof BACKGROUND_RUNTIME_MESSAGE; action?: string; itemId?: string; start?: boolean; enabled?: boolean }
       | { type: 'assetPrefetch' },
     sender,
     respond,
@@ -70,6 +85,8 @@ chrome.runtime.onMessage.addListener(
     let operation: Promise<unknown>
     if (isAiBridgeMessage((message as { type?: string }).type)) {
       operation = handleAiBridgeMessage(message as Record<string, unknown>)
+    } else if (message.type === BACKGROUND_RUNTIME_MESSAGE) {
+      operation = backgroundRuntime.handleMessage(message as unknown as Record<string, unknown>, sender)
     } else if (message.type === 'pagePlugin') {
       operation = pagePluginService(message, sender)
     } else if (message.type === 'websiteIconRender') {
@@ -109,6 +126,8 @@ chrome.runtime.onInstalled?.addListener(() => {
   void runAssetPrefetch().catch(() => undefined)
   void prepareInstalledComponents().catch(() => undefined)
   void ensureAiBridgeStarted().catch(() => undefined)
+  // 扩展安装/更新后按用户开关恢复仍在桌面的自动启动后台组件。
+  void backgroundRuntime.scheduleReconcile({ autoStart: true })
 })
 // 每次浏览器启动读取一次配置并恢复未提交修改；访客不会联网。
 chrome.runtime.onStartup.addListener(() => {
@@ -117,6 +136,9 @@ chrome.runtime.onStartup.addListener(() => {
   void runAssetPrefetch().catch(() => undefined)
   void prepareInstalledComponents().catch(() => undefined)
   void ensureAiBridgeStarted().catch(() => undefined)
+  void syncReady
+    .then(() => backgroundRuntime.scheduleReconcile({ autoStart: true }))
+    .catch(() => undefined)
 })
 // worker 每次重建都恢复期限；不依赖新版本 Chrome 的 alarm 持久化属性。
 void startUpdateScheduler().catch(() => undefined)
@@ -125,7 +147,17 @@ void ensureAiBridgeStarted().catch(() => undefined)
 // 网页插件的注册随 worker 重建恢复，避免浏览器回收后台后脚本失效。
 startComponentPreparation()
 // USER_SCRIPT 世界只能通过长连接与宿主通信；连接名与页面地址在服务层再次校验。
-chrome.runtime.onConnect?.addListener((port) => handlePagePluginPort(port))
+chrome.runtime.onConnect?.addListener((port) => {
+  if (port.name === BACKGROUND_HOST_PORT) {
+    backgroundRuntime.handleHostPort(port as unknown as RuntimePortLike)
+    return
+  }
+  if (typeof port.name === 'string' && port.name.startsWith(BACKGROUND_CLIENT_PREFIX)) {
+    backgroundRuntime.handleClientPort(port as unknown as RuntimePortLike)
+    return
+  }
+  handlePagePluginPort(port)
+})
 // Firefox 把用户脚本连接送到专用事件，Chrome 与 Firefox 各挂一次互不影响。
 ;(
   chrome.runtime as unknown as { onUserScriptConnect?: { addListener(callback: (port: unknown) => void): void } }

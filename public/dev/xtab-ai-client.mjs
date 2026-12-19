@@ -8,9 +8,10 @@ import { pathToFileURL } from 'node:url'
  * 所有会话信息都通过命令行参数传入，客户端不保存任何本地会话文件；
  * 管理令牌默认从桥接写入的 ~/.xtab-ai/state.json 读取。
  *
- * 典型顺序：pair -> wait -> keepalive（后台常驻）-> command -> disconnect。
+ * 典型顺序：pair -> wait -> command -> disconnect。
+ * 在线状态由桥接按请求活动自动维持，不需要常驻心跳进程；heartbeat 仅用于手动续期。
  */
-export const AI_CLIENT_VERSION = '1.0.0'
+export const AI_CLIENT_VERSION = '1.1.0'
 export const AI_BRIDGE_DEFAULT_PORT = 17333
 
 const DEFAULT_COMMAND_TIMEOUT = 30000
@@ -18,13 +19,29 @@ const MIN_COMMAND_TIMEOUT = 5000
 const MAX_COMMAND_TIMEOUT = 120000
 const DEFAULT_HEARTBEAT_INTERVAL = 3000
 const REQUEST_TIMEOUT = 15000
+const INTENT_KINDS = new Set(['widget', 'desktop', 'page', 'other'])
 
-const COMMANDS = new Set(['hello', 'browsers', 'status', 'pair', 'wait', 'heartbeat', 'keepalive', 'events', 'command', 'disconnect', 'help'])
+const COMMANDS = new Set([
+  'hello',
+  'browsers',
+  'status',
+  'pair',
+  'wait',
+  'heartbeat',
+  'keepalive',
+  'events',
+  'intent',
+  'intents',
+  'command',
+  'disconnect',
+  'help',
+])
 const GLOBAL_FLAGS = new Set(['port', 'url', 'token', 'state', 'browser', 'client-id', 'client-name', 'model', 'help', 'verbose'])
 const COMMAND_FLAGS = {
   events: new Set(['after']),
-  wait: new Set(['timeout']),
+  wait: new Set(['timeout', 'request']),
   keepalive: new Set(['interval']),
+  intent: new Set(['kind', 'target', 'summary', 'release']),
   command: new Set(['method', 'params', 'params-file', 'timeout', 'output']),
 }
 
@@ -229,10 +246,22 @@ async function pair(args) {
 async function waitForBrowser(args) {
   const browserId = browserOf(args)
   const identity = identityOf(args)
+  const requestId = optionalText(args.request, '--request')
   const timeout = args.timeout === undefined ? 600 : Number(args.timeout)
   if (!Number.isFinite(timeout) || timeout <= 0) throw new UsageError('--timeout 需要大于 0 的秒数')
   const deadline = Date.now() + timeout * 1000
   while (Date.now() < deadline) {
+    // 传入申请 ID 时先等用户逐个确认本次客户端的申请；被拒绝或过期立即失败。
+    if (requestId) {
+      const status = await manage(args, '/pairing/status?requestId=' + encodeURIComponent(requestId), { browserId })
+      if (status.status === 'rejected') throw new Error('用户已拒绝本次连接申请；如需继续必须重新申请')
+      if (status.status === 'expired' || status.status === 'replaced') throw new Error('连接申请已失效，请重新调用 pair')
+      // 等待期间不请求 /browsers，避免把尚未确认的客户端提前登记为在线。
+      if (status.status === 'pending') {
+        await sleep(1000)
+        continue
+      }
+    }
     const data = await manage(args, '/browsers?browserId=' + encodeURIComponent(browserId), { browserId })
     const hit = (Array.isArray(data.browsers) ? data.browsers : []).find((item) => item && item.id === browserId)
     // /browsers 会顺带登记身份；clients 里出现本会话才说明 AI 已在线。
@@ -252,6 +281,7 @@ async function heartbeat(args) {
   return 0
 }
 
+/** 可选：显式常驻心跳。桥接已自动维护心跳，正常接入不再需要运行本命令。 */
 async function keepalive(args) {
   const browserId = browserOf(args)
   const interval = args.interval === undefined ? DEFAULT_HEARTBEAT_INTERVAL : Number(args.interval)
@@ -285,6 +315,30 @@ async function keepalive(args) {
   return 0
 }
 
+async function intent(args) {
+  const browserId = browserOf(args)
+  const release = args.release === true
+  const kind = optionalText(args.kind, '--kind')
+  if (kind && !INTENT_KINDS.has(kind)) throw new UsageError('--kind 只能是 widget / desktop / page / other')
+  const target = optionalText(args.target, '--target')
+  const summary = optionalText(args.summary, '--summary')
+  if (!release && (!kind || !target)) throw new UsageError('声明操作需要 --kind 与 --target；释放可省略，省略时释放本客户端全部声明')
+  const body = { browserId, ...(kind ? { kind } : {}), ...(target ? { target } : {}), ...(!release && summary ? { summary } : {}) }
+  const data = await manage(args, release ? '/client/intent/release' : '/client/intent', {
+    method: 'POST',
+    browserId,
+    body,
+  })
+  print(data)
+  return 0
+}
+
+async function intents(args) {
+  const browserId = browserOf(args)
+  print(await manage(args, '/client/intents?browserId=' + encodeURIComponent(browserId), { browserId }))
+  return 0
+}
+
 async function events(args) {
   const browserId = browserOf(args)
   const after = args.after === undefined ? 0 : Number(args.after)
@@ -309,6 +363,15 @@ async function runCommand(args) {
   })
   if (!ack || !Number.isSafeInteger(ack.seq) || typeof ack.id !== 'string') {
     throw new Error('桥接没有返回命令序号：' + JSON.stringify(ack))
+  }
+  // 其他 AI 客户端正在修改同一目标时只提示，不阻断；由当前 AI 决定是否先与用户确认。
+  if (Array.isArray(ack.conflicts) && ack.conflicts.length) {
+    console.error(
+      '注意：其他 AI 客户端正在修改同一目标：' +
+        ack.conflicts
+          .map((item) => (item.client ? item.client.name + ' / ' + (item.client.model || '模型未上报') : '未知客户端') + '：' + (item.summary || item.target))
+          .join('；'),
+    )
   }
   // 202 只代表已排队；持续读取事件，直到拿到同一 commandSeq 的 result。
   const deadline = Date.now() + timeout + 15000
@@ -360,13 +423,15 @@ function helpText() {
     '  hello        读取桥接版本与待确认的申请（不需要管理令牌）',
     '  browsers     列出已连接浏览器',
     '  status       读取桥接状态、事件游标和待执行命令数',
-    '  pair         申请连接，等待用户在 xTab 弹窗中确认',
-    '  wait         轮询到目标浏览器连接，并登记当前客户端身份',
-    '  heartbeat    发送一次心跳',
-    '  keepalive    每 3 秒心跳；Ctrl+C 结束时自动注销会话',
+    '  pair         申请连接，等待用户在 xTab 弹窗中逐个确认',
+    '  wait         轮询到目标浏览器连接，并登记当前客户端身份；--request 传申请 ID 时先等确认',
+    '  heartbeat    手动续期一次在线状态（可选，桥接已自动维护心跳）',
+    '  keepalive    显式常驻心跳（可选；桥接已自动维护，不会再有 3 秒进程要求）',
     '  events       读取事件；--after 传上次返回的 cursor',
+    '  intent       声明当前正在修改的目标，广播给其他 AI 客户端',
+    '  intents      查看同一浏览器下所有客户端的操作声明',
     '  command      提交命令并等待同一 commandSeq 的 result',
-    '  disconnect   注销当前 AI 会话，立即释放单客户端名额',
+    '  disconnect   注销当前 AI 会话，立即离线',
     '',
     '身份（除 hello/help 外必填）：',
     '  --client-id <id>        本次 AI 对话固定的 UUID，后续请求复用',
@@ -383,14 +448,15 @@ function helpText() {
     '命令选项：',
     '  command --method <method> [--params <JSON> | --params-file <文件>] [--timeout <毫秒>] [--output <文件>]',
     '  events --after <游标>',
-    '  wait --timeout <秒>             默认 600',
-    '  keepalive --interval <毫秒>     默认 3000，最小 1000',
-    '  --verbose                       输出每次心跳',
+    '  wait --timeout <秒> [--request <申请 ID>]   --request 时等待该客户端申请被用户确认',
+    '  keepalive --interval <毫秒>     可选，默认 3000，最小 1000',
+    '  intent --kind <widget|desktop|page|other> --target <目标> --summary <摘要>',
+    '  intent --release [--kind <类型>] [--target <目标>]   释放声明，省略时释放全部',
     '',
     '示例：',
     '  node xtab-ai-client.mjs pair --browser BROWSER_ID --client-id CLIENT_UUID --client-name Trae --model MODEL',
-    '  node xtab-ai-client.mjs wait --browser BROWSER_ID --client-id CLIENT_UUID --client-name Trae --model MODEL',
-    '  node xtab-ai-client.mjs keepalive --browser BROWSER_ID --client-id CLIENT_UUID --client-name Trae --model MODEL',
+    '  node xtab-ai-client.mjs wait --request REQUEST_ID --browser BROWSER_ID --client-id CLIENT_UUID --client-name Trae --model MODEL',
+    '  node xtab-ai-client.mjs intent --kind widget --target ITEM_ID --summary "重构组件脚本" --browser BROWSER_ID --client-id CLIENT_UUID --client-name Trae --model MODEL',
     '  node xtab-ai-client.mjs command --method widget.list --params "{}" --browser BROWSER_ID --client-id CLIENT_UUID --client-name Trae --model MODEL',
     '  node xtab-ai-client.mjs command --method widget.create --params-file params.json --browser BROWSER_ID --client-id CLIENT_UUID --client-name Trae --model MODEL',
     '  node xtab-ai-client.mjs disconnect --browser BROWSER_ID --client-id CLIENT_UUID --client-name Trae --model MODEL',
@@ -423,6 +489,10 @@ export async function main(argv = process.argv.slice(2)) {
       return keepalive(args)
     case 'events':
       return events(args)
+    case 'intent':
+      return intent(args)
+    case 'intents':
+      return intents(args)
     case 'command':
       return runCommand(args)
     case 'disconnect':

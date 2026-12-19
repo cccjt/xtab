@@ -16,6 +16,7 @@ import WallpaperRotation from './wallpaper-rotation.vue'
 import { createWallpaperRecovery } from './wallpaper-recovery'
 import type { WallpaperColors, WallpaperFailure, WallpaperSwitchEnd } from './wallpaper-lifecycle'
 import { THEME_VARIABLES } from './theme-variables'
+import { useAiBridgeStore } from '../ai-ui'
 import { scriptNetwork } from '../script-network'
 import { renderWebsiteIcon } from '../website-icon-client'
 import { folderDialogLayout, singleRowMetrics } from '../../native/icon-size.js'
@@ -94,6 +95,7 @@ const DesktopLocalSearch = defineAsyncComponent(() => import('./DesktopLocalSear
 const DesktopSettings = defineAsyncComponent(() => import('./DesktopSettings.vue'))
 const DesktopWallpaperPicker = defineAsyncComponent(() => import('./DesktopWallpaperPicker.vue'))
 const DesktopAddDialog = defineAsyncComponent(() => import('./DesktopAddDialog.vue'))
+const DesktopAiDialog = defineAsyncComponent(() => import('./DesktopAiDialog.vue'))
 
 const props = defineProps<{
   desktop: Desktop
@@ -120,6 +122,7 @@ const settingsOpen = ref(false),
   settingsTab = ref('account'),
   wallpaperOpen = ref(false),
   componentsOpen = ref(false),
+  aiDialogOpen = ref(false),
   componentEditing = shallowRef<Record<string, Json>>(),
   componentDetail = shallowRef<Record<string, Json>>(),
   guideOpen = ref(false),
@@ -130,6 +133,22 @@ function openSettings(tab = 'account') {
   settingsOpen.value = true
   menu.value = undefined
 }
+/** 侧边栏 AI 入口打开独立弹窗，与设置页 AI 连接复用同一组件。 */
+function openAiDialog() {
+  aiDialogOpen.value = true
+  menu.value = undefined
+}
+// 侧边栏 AI 图标颜色跟随右下角连接状态圆点：等待灰、已连接绿、操作中蓝、配对黄、异常红。
+const aiBridge = useAiBridgeStore()
+const aiEntryTone = computed(() => {
+  if (!aiBridge.settings.value?.enabled) return ''
+  const status = aiBridge.state.value?.status
+  if (status === 'active') return 'is-active'
+  if (status === 'connected') return 'is-online'
+  if (status === 'pairing') return 'is-pairing'
+  if (status === 'error') return 'is-error'
+  return 'is-waiting'
+})
 function openComponents() {
   componentEditing.value = undefined
   componentDetail.value = undefined
@@ -142,7 +161,7 @@ function closeComponents() {
   componentEditing.value = undefined
   componentDetail.value = undefined
 }
-defineExpose({ openSettings, openComponents, getItemRect })
+defineExpose({ openSettings, openComponents, openAiDialog, getItemRect })
 
 /**
  * 本地编辑副本：修改后立即渲染并交给宿主保存，宿主校验回来的快照再覆盖本地，
@@ -283,10 +302,12 @@ onMounted(() => {
   const previousInert = root.inert
   root.classList.add('own-desktop', 'native-own-host')
   const stop = watch(
-    [rootStyle, () => theme.value.mode, () => props.blocked],
+    [rootStyle, () => theme.value.mode, () => props.blocked, () => appearance.value.placement],
     () => {
       root.classList.toggle('dark', theme.value.mode === 'dark')
       root.classList.toggle('light', theme.value.mode === 'light')
+      // AI 状态条等贴边浮层跟随侧栏所在方向镜像定位。
+      root.classList.toggle('is-sidebar-right', appearance.value.placement === 'right')
       // 片段根节点的弹层也是兄弟节点；保存/导入期间统一阻止键盘与鼠标输入。
       root.inert = !!props.blocked
       for (const [key, value] of Object.entries(rootStyle.value)) root.style.setProperty(key, value)
@@ -2127,6 +2148,37 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
         </p>
       </div>
       <div
+        class="app-sidebar-setting app-sidebar-ai d-flex-center opacity-60"
+        :class="aiEntryTone"
+        data-xtab-sidebar
+        aria-label="AI 连接"
+        @click="hideSidebarTip(); closeMobileSidebar(); openAiDialog()"
+        @mouseenter="showSidebarTip($event, 'AI 连接')"
+        @mouseleave="hideSidebarTip"
+      >
+        <p data-xtab-sidebar>
+          <i class="f22 d-icon" data-xtab-sidebar data-xtab-glyph>
+            <svg
+              viewBox="0 0 24 24"
+              width="24"
+              height="24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M12 8V4H8" />
+              <rect width="16" height="12" x="4" y="8" rx="2" />
+              <path d="M2 14h2" />
+              <path d="M20 14h2" />
+              <path d="M15 13v2" />
+              <path d="M9 13v2" />
+            </svg>
+          </i>
+        </p>
+      </div>
+      <div
         class="app-sidebar-setting app-sidebar-settings d-flex-center opacity-60"
         data-xtab-sidebar
         aria-label="设置"
@@ -2380,6 +2432,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
     @account-mount="emit('accountMount', $event)"
     @backup="emit('backup')"
   />
+  <DesktopAiDialog v-if="aiDialogOpen" :service="service" @close="aiDialogOpen = false" />
   <DesktopWallpaperPicker
     v-if="wallpaperOpen"
     :desktop="local"
@@ -2404,8 +2457,10 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
     :legacy-columns="metrics.columns"
     :canvas-top="canvasTop"
     :service="service"
+    :ai-open="aiDialogOpen"
     @change="acceptSnapshot"
     @local-change="emit('localChange')"
+    @open-ai="openAiDialog"
     @close="closeComponents"
   />
 </template>

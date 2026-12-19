@@ -12,15 +12,25 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
  */
 export const AI_BRIDGE_PROTOCOL = 'xtab-ai/1'
 export const AI_BRIDGE_NAME = 'xTab AI Bridge'
-export const AI_BRIDGE_VERSION = '1.5.0'
-// AI 会话在线状态由心跳维持：连接期间每 3 秒调用一次 /client/heartbeat。
-// 心跳停止 10 秒后自动清理，xTab 立即切回等待上报，不会长期保留已断开的客户端。
-const CLIENT_TTL_MS = 10000
-// 给用户留出阅读配对信息的时间；需求方不要求 AI 为配对确认建立心跳任务。
+export const AI_BRIDGE_VERSION = '1.6.0'
+// 心跳由桥接维护：客户端首次管理请求即上线，桥接每 10 秒为其续期。
+// 在线状态与桥接进程生命周期一致：桥接退出时全部结束，不会出现「桥接还在、心跳没了」。
+// 手动 /client/heartbeat 仍然保留；显式 /client/disconnect 立即离线。同一浏览器允许多个客户端。
+const CLIENT_HEARTBEAT_MS = 10000
+// 给用户留出逐个阅读配对信息的时间；配对确认不依赖 AI 心跳。
 const PAIRING_TTL_MS = 10 * 60 * 1000
-// 同一时间只允许一个 AI 客户端：在线会话与待确认的申请都占用连接名额。
-// 连接期间由 /client/heartbeat 续期；其他管理请求也会携带身份并刷新最近活动时间。
-// 每次管理请求或心跳必须上报 X-XTab-Client-Id / Name / Model，目标由 query、请求体或身份头指定。
+// 已确认/拒绝/过期结果保留一段时间，供 AI 查询自己的申请结果；不写入状态文件。
+const PAIRING_RESULT_TTL_MS = 10 * 60 * 1000
+// 每个浏览器最多保留的待确认申请与操作声明数量，避免异常客户端无限累积。
+const MAX_PAIRING_REQUESTS = 16
+const MAX_INTENTS = 64
+const INTENT_KINDS = new Set(['widget', 'desktop', 'page', 'other'])
+// browser.call 无法判断读写语义，只对常见写入前缀自动补声明，避免读取类调用产生噪音。
+const WRITE_BROWSER_API =
+  /^(?:set|remove|clear|create|update|delete|add|move|execute|send|open|close|reload|goBack|goForward|duplicate|highlight|attach|detach|install|uninstall|enable|disable|reset|save|write|put|post|patch|download)/i
+// 多个 AI 客户端通过 /client/intent 声明自己正在修改的目标；桥接只广播和提示冲突，不阻断命令。
+// 每次管理请求必须上报 X-XTab-Client-Id / Name / Model，目标由 query、请求体或身份头指定；
+// 桥接会按请求活动自动续期在线状态，/client/heartbeat 仅作为可选的手动续期。
 // 名称与模型支持 encodeURIComponent 编码，便于传中文等非 ASCII 字符。
 const CLIENT_HEADERS = {
   browserId: 'x-xtab-browser-id',
@@ -276,8 +286,11 @@ export async function createAiBridgeServer(options = {}) {
     saveState(stateFile, state)
   }
   const browsers = new Map()
-  // 待用户确认的连接申请（browserId -> { requestId, client, requestedAt }）；显式申请才创建。
+  // 待用户确认的连接申请（requestId -> { requestId, browserId, client, requestedAt }）。
+  // 每个客户端单独一条，同一浏览器可同时有多条；显式申请才创建。
   const pairingRequests = new Map()
+  // 已经处理完的申请结果（requestId -> { status, browserId, client, resolvedAt }），只保留内存。
+  const pairingResults = new Map()
   // 用户主动断开的浏览器，后续命令返回明确提示，必须重新申请连接。
   const released = new Map()
   const pending = new Map()
@@ -353,74 +366,160 @@ export async function createAiBridgeServer(options = {}) {
     }
   }
 
-  /** 409 需要保留明确的冲突语义，不能与身份校验失败共用 400。 */
-  function conflict(message) {
-    const error = Error(message)
-    error.status = 409
-    return error
-  }
-
-  function describeClient(client) {
-    return client ? client.name + ' / ' + (client.model || '模型未上报') : '未知客户端'
-  }
-
-  /** 同一时间只允许一个 AI 客户端：在线会话和待确认的申请都算占用。 */
-  function activeClient(clientId = '') {
+  /** 待确认申请按提出时间排序；只返回目标浏览器仍有效的申请。 */
+  function pairingList(browserId) {
     const now = Date.now()
-    for (const entry of browsers.values()) {
-      for (const client of entry.clients.values()) {
-        if (client.id !== clientId && now - client.lastSeen < CLIENT_TTL_MS) return client
-      }
-    }
-    for (const request of pairingRequests.values()) {
-      if (request.client.id !== clientId && now - request.requestedAt < PAIRING_TTL_MS) return request.client
-    }
-    return null
+    return [...pairingRequests.values()]
+      .filter((request) => request.browserId === browserId && now - request.requestedAt < PAIRING_TTL_MS)
+      .sort((a, b) => a.requestedAt - b.requestedAt)
+      .slice(0, MAX_PAIRING_REQUESTS)
   }
 
-  /** 读取仍有效的连接申请；过期申请按不存在处理。 */
-  function currentPairingRequest(browserId) {
-    const request = browserId ? pairingRequests.get(browserId) : null
-    if (!request) return null
-    if (Date.now() - request.requestedAt >= PAIRING_TTL_MS) {
-      pairingRequests.delete(browserId)
-      return null
-    }
+  /** 结束一条申请并记录结果，供 AI 查询自己的申请是否被允许、拒绝或过期。 */
+  function resolvePairing(request, status) {
+    if (!request) return
+    pairingRequests.delete(request.requestId)
+    pairingResults.set(request.requestId, {
+      status,
+      browserId: request.browserId,
+      client: { ...request.client },
+      resolvedAt: Date.now(),
+    })
+    while (pairingResults.size > 256) pairingResults.delete(pairingResults.keys().next().value)
+  }
+
+  function pairingView(request) {
     return request
+      ? { requestId: request.requestId, browserId: request.browserId, client: { ...request.client }, requestedAt: request.requestedAt }
+      : null
   }
 
-  /** 管理请求先校验完整身份；未连接的浏览器不再登记待配对身份，只能通过显式申请连接。 */
+  /** 管理请求先校验完整身份；同一浏览器允许多个客户端，各自独立登记与续期。 */
   function touchClientFromHeaders(req, browserIdHint = '') {
     const input = clientFromHeaders(req)
     const browserId = browserIdHint || headerText(req, CLIENT_HEADERS.browserId)
     if (browserId) clientField(browserId, 'browserId', 128)
-    const other = activeClient(input.id)
-    if (other) throw conflict('同一时间只允许一个 AI 客户端连接，当前：' + describeClient(other))
     const list = [...browsers.values()]
     const entry = browserId ? browsers.get(browserId) : list.length === 1 ? list[0] : null
-    if (!entry) return
+    if (!entry) return null
     // 同一客户端切换目标浏览器时只保留一个在线会话。
     for (const item of list) if (item !== entry) item.clients.delete(input.id)
     const now = Date.now()
-    const expired = expireClients(entry, now)
     const previous = entry.clients.get(input.id)
-    const model = input.model
-    const changed = !previous || previous.name !== input.name || previous.model !== model
-    const client = { id: input.id, name: input.name, model, connectedAt: previous?.connectedAt ?? now, lastSeen: now }
+    const changed = !previous || previous.name !== input.name || previous.model !== input.model
+    // lastSeen 由桥接心跳续期，客户端会随桥接进程一起结束，不做空闲过期。
+    const client = {
+      id: input.id,
+      name: input.name,
+      model: input.model,
+      connectedAt: previous?.connectedAt ?? now,
+      lastSeen: now,
+    }
     entry.clients.set(input.id, client)
-    if (changed || expired) broadcastBrowsers()
+    if (changed) broadcastBrowsers()
+    return client
   }
 
-  /** 清理失联会话；只操作所属浏览器，不能影响其他浏览器的同名会话。 */
-  function expireClients(entry, now = Date.now(), ttl = CLIENT_TTL_MS) {
-    let changed = false
-    for (const [id, client] of entry.clients) {
-      if (now - client.lastSeen >= ttl) {
-        entry.clients.delete(id)
-        changed = true
+  function intentKey(clientId, kind, target) {
+    return clientId + '\u0000' + kind + '\u0000' + target
+  }
+
+  /** 客户端注销或浏览器重置后不再保留其声明，避免其他 AI 看到已经失效的目标。 */
+  function pruneIntents(entry) {
+    for (const [key, intent] of entry.intents) if (!entry.clients.has(intent.client.id)) entry.intents.delete(key)
+  }
+
+  /** 超出上限时优先丢弃最早的自动声明，再丢弃最早的显式声明。 */
+  function trimIntents(entry) {
+    while (entry.intents.size > MAX_INTENTS) {
+      let oldest = null
+      for (const [key, intent] of entry.intents) {
+        if (!oldest || (intent.auto && !oldest.intent.auto) || (intent.auto === oldest.intent.auto && intent.updatedAt < oldest.intent.updatedAt))
+          oldest = { key, intent }
       }
+      if (!oldest) break
+      entry.intents.delete(oldest.key)
     }
-    return changed
+  }
+
+  function intentList(entry) {
+    pruneIntents(entry)
+    return [...entry.intents.values()].sort((a, b) => b.updatedAt - a.updatedAt)
+  }
+
+  /** 同一浏览器、同一类型下目标相同或任一方为全范围时视为可能冲突；只提示不阻断。 */
+  function intentConflicts(entry, clientId, kind, target) {
+    return intentList(entry).filter(
+      (intent) => intent.client.id !== clientId && intent.kind === kind && (intent.target === '*' || target === '*' || intent.target === target),
+    )
+  }
+
+  function declareIntent(entry, client, kind, target, summary, auto = false) {
+    const key = intentKey(client.id, kind, target)
+    const previous = entry.intents.get(key)
+    const now = Date.now()
+    const intent = {
+      id: previous?.id || randomUUID(),
+      client: { id: client.id, name: client.name, model: client.model },
+      kind,
+      target,
+      summary,
+      auto,
+      declaredAt: previous?.declaredAt || now,
+      updatedAt: now,
+    }
+    entry.intents.set(key, intent)
+    trimIntents(entry)
+    pushEvent({
+      type: 'intent',
+      action: previous ? 'updated' : 'declared',
+      browserId: entry.info.id,
+      client: { ...intent.client },
+      intent: { ...intent },
+    })
+    return { intent, conflicts: intentConflicts(entry, client.id, kind, target) }
+  }
+
+  /** 客户端未主动声明时，按写命令自动补充一条可广播的操作声明。 */
+  function autoIntentOf(method, params) {
+    const text = (value, limit = 200) => String(value ?? '').slice(0, limit)
+    const target = (value) => (value === undefined || value === null || value === '' ? '*' : text(value))
+    const name = text(params?.name || '', 80)
+    switch (method) {
+      case 'widget.create':
+        return {
+          kind: 'widget',
+          target: params?.pluginId ? text(params.pluginId) : name ? 'name:' + name : '*',
+          summary: '创建组件' + (name ? '：' + name : ''),
+        }
+      case 'widget.update':
+        return { kind: 'widget', target: target(params?.itemId || params?.pluginId), summary: '修改组件' }
+      case 'widget.publish':
+        return { kind: 'widget', target: target(params?.pluginId || params?.itemId), summary: '提交组件审核' }
+      case 'widget.delete':
+        return { kind: 'widget', target: target(params?.itemId || params?.pluginId), summary: '删除组件' }
+      case 'desktop.add':
+        return { kind: 'desktop', target: target(params?.itemId || params?.pluginId || params?.groupId), summary: '添加到桌面' }
+      case 'desktop.remove':
+        return { kind: 'desktop', target: target(params?.itemId || params?.groupId), summary: '从桌面移除' }
+      case 'url.create':
+        return {
+          kind: 'desktop',
+          target: params?.url ? text(params.url) : '*',
+          summary: '创建网址图标' + (name ? '：' + name : ''),
+        }
+      case 'page.evaluate':
+        return { kind: 'page', target: target(params?.tabId), summary: '执行页面脚本' }
+      case 'debugger.command':
+        return { kind: 'page', target: target(params?.tabId), summary: '调试命令' + (params?.method ? '：' + text(params.method, 80) : '') }
+      case 'browser.call': {
+        const api = String(params?.api || '')
+        if (!WRITE_BROWSER_API.test(api)) return null
+        return { kind: 'page', target: api ? 'api:' + text(api, 80) : '*', summary: '浏览器写入：' + text(api, 80) }
+      }
+      default:
+        return null
+    }
   }
 
   function browserList() {
@@ -431,7 +530,8 @@ export async function createAiBridgeServer(options = {}) {
         lastSeen: entry.lastSeen,
         activeAt: entry.activeAt,
         transport: entry.transport,
-        clients: [...entry.clients.values()].filter((client) => Date.now() - client.lastSeen < CLIENT_TTL_MS),
+        clients: [...entry.clients.values()],
+        intents: intentList(entry),
       }))
       .sort((a, b) => b.lastSeen - a.lastSeen)
   }
@@ -450,7 +550,9 @@ export async function createAiBridgeServer(options = {}) {
   function broadcastBrowsers() {
     const list = browserList()
     for (const entry of browsers.values()) {
-      if (entry.transport === 'websocket' && entry.ws) entry.ws.sendJson({ type: 'browsers', browsers: list })
+      // 配对申请按浏览器分别下发，已连接时也能立即看到其他客户端的新申请。
+      const payload = { type: 'browsers', browsers: list, pairingRequests: pairingList(entry.info.id) }
+      if (entry.transport === 'websocket' && entry.ws) entry.ws.sendJson(payload)
       else wakeHttp(entry)
     }
   }
@@ -554,6 +656,7 @@ export async function createAiBridgeServer(options = {}) {
         delivered: new Set(),
         httpWaiters: new Set(),
         clients: new Map(),
+        intents: new Map(),
       }
       browsers.set(info.id, entry)
       pushEvent({ type: 'browser', action: 'connected', browserId: info.id, browser: { ...info }, transport })
@@ -561,8 +664,9 @@ export async function createAiBridgeServer(options = {}) {
       entry.info = { ...entry.info, ...info }
       entry.lastSeen = Date.now()
       if (session && entry.session !== session) {
-        // 页面或后台重建后必须重新登记身份，不能继承前一浏览器会话的客户端。
+        // 页面或后台重建后必须重新登记身份，不能继承前一浏览器会话的客户端与声明。
         entry.clients.clear()
+        entry.intents.clear()
         entry.session = session
       }
     }
@@ -633,7 +737,7 @@ export async function createAiBridgeServer(options = {}) {
       }
       const url = new URL(req.url, 'http://127.0.0.1')
       if (req.method === 'GET' && url.pathname === '/xtab-ai/hello') {
-        const request = currentPairingRequest(String(url.searchParams.get('browserId') || ''))
+        const requests = pairingList(String(url.searchParams.get('browserId') || ''))
         json(res, 200, {
           protocol: AI_BRIDGE_PROTOCOL,
           bridgeId: state.bridgeId,
@@ -643,9 +747,9 @@ export async function createAiBridgeServer(options = {}) {
           version: AI_BRIDGE_VERSION,
           startedAt,
           browsers: browsers.size,
-          pairingRequest: request
-            ? { requestId: request.requestId, client: { ...request.client }, requestedAt: request.requestedAt }
-            : null,
+          // 旧宿主只读取 pairingRequest；新宿主读取 pairingRequests 逐个确认多个客户端。
+          pairingRequest: pairingView(requests[0] || null),
+          pairingRequests: requests.map((request) => pairingView(request)),
         })
         return
       }
@@ -658,22 +762,23 @@ export async function createAiBridgeServer(options = {}) {
         const input = clientFromHeaders(req)
         const browserId = headerText(req, CLIENT_HEADERS.browserId) || String(data.browserId || '')
         clientField(browserId, 'browserId', 128)
-        if (state.tokens[browserId]) {
-          json(res, 409, { error: '该浏览器已完成配对，无需重复申请连接', paired: true })
-          return
+        // 每个客户端单独确认：同一客户端重新申请只替换自己的旧申请，其他客户端保留。
+        for (const request of pairingRequests.values()) {
+          if (request.browserId === browserId && request.client.id === input.id) resolvePairing(request, 'replaced')
         }
-        const other = activeClient(input.id)
-        if (other) {
-          json(res, 409, { error: '同一时间只允许一个 AI 客户端连接，当前：' + describeClient(other) })
-          return
-        }
-        const request = { requestId: randomUUID(), client: input, requestedAt: Date.now() }
-        // 单客户端：新申请替换所有旧申请，避免残留其他浏览器或旧身份的待确认项。
-        pairingRequests.clear()
-        pairingRequests.set(browserId, request)
+        const pendingForBrowser = pairingList(browserId)
+        if (pendingForBrowser.length >= MAX_PAIRING_REQUESTS) resolvePairing(pendingForBrowser[0], 'expired')
+        const request = { requestId: randomUUID(), browserId, client: input, requestedAt: Date.now() }
+        pairingRequests.set(request.requestId, request)
         released.delete(browserId)
         pushEvent({ type: 'pairing', action: 'requested', browserId, requestId: request.requestId, client: { ...input } })
-        json(res, 200, { requestId: request.requestId, browserId, expiresAt: request.requestedAt + PAIRING_TTL_MS })
+        broadcastBrowsers()
+        json(res, 200, {
+          requestId: request.requestId,
+          browserId,
+          expiresAt: request.requestedAt + PAIRING_TTL_MS,
+          pending: pairingList(browserId).length,
+        })
         return
       }
       if (req.method === 'POST' && url.pathname === '/xtab-ai/pairing/reject') {
@@ -683,14 +788,34 @@ export async function createAiBridgeServer(options = {}) {
           return
         }
         const info = browserInfo(data.browser)
-        const request = currentPairingRequest(info.id)
-        if (!request || !equalText(data.requestId, request.requestId)) {
+        const request = pairingRequests.get(String(data.requestId || ''))
+        if (!request || request.browserId !== info.id || !equalText(data.requestId, request.requestId)) {
           json(res, 200, { rejected: false })
           return
         }
-        pairingRequests.delete(info.id)
+        resolvePairing(request, 'rejected')
         pushEvent({ type: 'pairing', action: 'rejected', browserId: info.id, requestId: request.requestId, client: { ...request.client } })
+        broadcastBrowsers()
         json(res, 200, { rejected: true })
+        return
+      }
+      if (req.method === 'GET' && url.pathname === '/xtab-ai/pairing/status') {
+        if (!admin(req)) {
+          json(res, 401, { error: '管理令牌无效' })
+          return
+        }
+        // 只校验身份格式，不登记在线状态；申请结果在被确认前也要能查询。
+        clientFromHeaders(req)
+        const requestId = String(url.searchParams.get('requestId') || '')
+        clientField(requestId, 'requestId', 128)
+        const pendingRequest = pairingRequests.get(requestId)
+        const result = pairingResults.get(requestId)
+        json(res, 200, {
+          requestId,
+          status: pendingRequest ? 'pending' : result?.status || 'unknown',
+          browserId: pendingRequest?.browserId || result?.browserId || '',
+          client: pendingRequest ? { ...pendingRequest.client } : result?.client || null,
+        })
         return
       }
       if (req.method === 'POST' && url.pathname === '/xtab-ai/pair') {
@@ -700,21 +825,25 @@ export async function createAiBridgeServer(options = {}) {
           return
         }
         const info = browserInfo(data.browser)
-        const request = currentPairingRequest(info.id)
-        if (!request || !equalText(data.requestId, request.requestId)) {
+        const request = pairingRequests.get(String(data.requestId || ''))
+        if (!request || request.browserId !== info.id || !equalText(data.requestId, request.requestId)) {
           json(res, 409, { error: '连接申请已失效，请在 AI 客户端重新申请连接' })
           return
         }
-        const token = randomBytes(24).toString('hex')
-        state.tokens[info.id] = { token, label: info.label, createdAt: new Date().toISOString() }
-        saveState(stateFile, state)
-        pairingRequests.delete(info.id)
+        // 浏览器已配对时复用现有令牌：确认新客户端不打断已有连接，也不重新发令牌。
+        const existingToken = state.tokens[info.id]?.token
+        let token = existingToken
+        if (!token) {
+          token = randomBytes(24).toString('hex')
+          state.tokens[info.id] = { token, label: info.label, createdAt: new Date().toISOString() }
+          saveState(stateFile, state)
+        }
+        resolvePairing(request, 'approved')
         released.delete(info.id)
-        const existing = browsers.get(info.id)
-        if (existing?.ws) existing.ws.close(4000, 'paired again')
-        json(res, 200, { token, bridgeId: state.bridgeId })
+        json(res, 200, { token, bridgeId: state.bridgeId, reused: !!existingToken })
         pushEvent({ type: 'browser', action: 'paired', browserId: info.id, browser: { ...info } })
         pushEvent({ type: 'pairing', action: 'paired', browserId: info.id, requestId: request.requestId, client: { ...request.client } })
+        broadcastBrowsers()
         return
       }
       if (req.method === 'POST' && url.pathname === '/xtab-ai/exchange') {
@@ -741,7 +870,12 @@ export async function createAiBridgeServer(options = {}) {
         const respond = () => {
           entry.httpWaiters.delete(respond)
           clearTimeout(timer)
-          json(res, 200, { ack: entry.eventSeq || 0, commands: claimCommands(entry), browsers: browserList() })
+          json(res, 200, {
+            ack: entry.eventSeq || 0,
+            commands: claimCommands(entry),
+            browsers: browserList(),
+            pairingRequests: pairingList(info.id),
+          })
         }
         const timer = setTimeout(respond, 750)
         entry.httpWaiters.add(respond)
@@ -761,9 +895,10 @@ export async function createAiBridgeServer(options = {}) {
         }
         delete state.tokens[info.id]
         saveState(stateFile, state)
-        const request = pairingRequests.get(info.id)
-        pairingRequests.delete(info.id)
+        const pendingRequests = [...pairingRequests.values()].filter((request) => request.browserId === info.id)
+        for (const request of pendingRequests) resolvePairing(request, 'rejected')
         const entry = browsers.get(info.id)
+        const clients = entry ? [...entry.clients.values()] : pendingRequests.map((request) => ({ ...request.client }))
         // 先取消排队命令并通知 AI，再移除浏览器通道。
         dropBrowserCommands(info.id, 0, '用户已在 xTab 中断开连接，命令未执行')
         if (entry) {
@@ -772,15 +907,17 @@ export async function createAiBridgeServer(options = {}) {
           pushEvent({ type: 'browser', action: 'unpaired', browserId: info.id, browser: { ...entry.info } })
           broadcastBrowsers()
         }
-        const client = request?.client || (entry ? [...entry.clients.values()][0] : null) || null
-        released.set(info.id, { at: Date.now(), clientId: client?.id || '' })
-        pushEvent({
-          type: 'pairing',
-          action: 'unpaired',
-          browserId: info.id,
-          client,
-          reason: 'xTab 用户主动断开连接；请立即停止操作，如需继续必须重新申请连接',
-        })
+        released.set(info.id, { at: Date.now(), clientId: clients[0]?.id || '' })
+        // 每个在线客户端都会收到断开通知，避免多客户端时只通知其中一个。
+        for (const client of clients.length ? clients : [null]) {
+          pushEvent({
+            type: 'pairing',
+            action: 'unpaired',
+            browserId: info.id,
+            client: client ? { ...client } : null,
+            reason: 'xTab 用户主动断开连接；请立即停止操作，如需继续必须重新申请连接',
+          })
+        }
         json(res, 200, { unpaired: true })
         return
       }
@@ -798,12 +935,14 @@ export async function createAiBridgeServer(options = {}) {
           delete state.tokens[info.id]
           saveState(stateFile, state)
         }
-        // 单客户端名额按客户端身份计算，残留的在线身份和待确认申请都一并释放。
-        const hadRequests = pairingRequests.size > 0
-        pairingRequests.clear()
-        for (const entry of browsers.values()) entry.clients.clear()
+        // 多客户端下重置只清理当前浏览器：它的待确认申请、在线身份与声明，不影响其他浏览器。
+        const pendingRequests = [...pairingRequests.values()].filter((request) => request.browserId === info.id)
+        const hadRequests = pendingRequests.length > 0
+        for (const request of pendingRequests) resolvePairing(request, 'expired')
         const entry = browsers.get(info.id)
         if (entry) {
+          entry.clients.clear()
+          entry.intents.clear()
           dropBrowserCommands(info.id, 0, 'xTab 已重置 AI 连接，命令未完成')
           browsers.delete(info.id)
           if (entry.ws) entry.ws.close(4000, 'reset')
@@ -832,20 +971,23 @@ export async function createAiBridgeServer(options = {}) {
         const data = await body(req)
         const browserId = clientField(data.browserId, 'browserId', 128)
         const entry = browsers.get(browserId)
-        const waiting = pairingRequests.get(browserId)
-        if (!entry && !waiting) {
+        const clientId = clientField(data.clientId, 'clientId', 128)
+        const waiting = [...pairingRequests.values()].filter(
+          (request) => request.browserId === browserId && request.client.id === clientId,
+        )
+        if (!entry && !waiting.length) {
           json(res, 409, { error: '目标浏览器未连接' })
           return
         }
-        const clientId = clientField(data.clientId, 'clientId', 128)
-        // 注销同时清理在线会话与匹配的连接申请，避免离线/重连交错时残留另一份记录。
+        // 注销同时清理在线会话、声明与匹配的连接申请，避免离线/重连交错时残留记录。
         entry?.clients.delete(clientId)
-        if (waiting && waiting.client.id === clientId) pairingRequests.delete(browserId)
+        if (entry) for (const [key, intent] of entry.intents) if (intent.client.id === clientId) entry.intents.delete(key)
+        for (const request of waiting) resolvePairing(request, 'rejected')
         broadcastBrowsers()
         json(res, 200, { disconnected: true })
         return
       }
-      // AI 会话心跳：连接期间定时续期在线身份；停止心跳超过 TTL 后自动断开。
+      // 可选的手动续期；桥接已按请求活动自动续期，不再要求常驻心跳进程。
       if (req.method === 'POST' && url.pathname === '/xtab-ai/client/heartbeat') {
         if (!admin(req)) {
           json(res, 401, { error: '管理令牌无效' })
@@ -868,8 +1010,93 @@ export async function createAiBridgeServer(options = {}) {
           ok: true,
           browserId,
           client: client ? { ...client } : null,
-          expiresAt: client ? client.lastSeen + CLIENT_TTL_MS : 0,
+          expiresAt: client ? client.lastSeen + CLIENT_HEARTBEAT_MS : 0,
         })
+        return
+      }
+      // 多 AI 客户端协作：声明自己正在修改的目标并广播给其他客户端；只提示冲突，不阻断命令。
+      if (req.method === 'POST' && url.pathname === '/xtab-ai/client/intent') {
+        if (!admin(req)) {
+          json(res, 401, { error: '管理令牌无效' })
+          return
+        }
+        const data = await body(req)
+        const browserId = headerText(req, CLIENT_HEADERS.browserId) || String(data.browserId || '')
+        if (!browserId) {
+          json(res, 400, { error: '缺少 browserId' })
+          return
+        }
+        const entry = browsers.get(browserId)
+        if (!entry) {
+          json(res, 409, { error: '目标浏览器未连接', browserId })
+          return
+        }
+        const client = touchClientFromHeaders(req, browserId)
+        const kind = clientField(data.kind, 'kind', 20)
+        if (!INTENT_KINDS.has(kind)) {
+          json(res, 400, { error: '不支持的声明类型：' + kind })
+          return
+        }
+        const target = clientField(data.target, 'target', 200)
+        const summary = clientField(data.summary, 'summary', 300, true) || ''
+        const declared = declareIntent(entry, client, kind, target, summary)
+        broadcastBrowsers()
+        json(res, 200, {
+          intent: { ...declared.intent },
+          conflicts: declared.conflicts.map((intent) => ({ ...intent })),
+          intents: intentList(entry),
+        })
+        return
+      }
+      if (req.method === 'POST' && url.pathname === '/xtab-ai/client/intent/release') {
+        if (!admin(req)) {
+          json(res, 401, { error: '管理令牌无效' })
+          return
+        }
+        const data = await body(req)
+        const browserId = headerText(req, CLIENT_HEADERS.browserId) || String(data.browserId || '')
+        if (!browserId) {
+          json(res, 400, { error: '缺少 browserId' })
+          return
+        }
+        const entry = browsers.get(browserId)
+        if (!entry) {
+          json(res, 409, { error: '目标浏览器未连接', browserId })
+          return
+        }
+        const client = touchClientFromHeaders(req, browserId)
+        const kind = data.kind === undefined || data.kind === '' ? '' : clientField(data.kind, 'kind', 20)
+        if (kind && !INTENT_KINDS.has(kind)) {
+          json(res, 400, { error: '不支持的声明类型：' + kind })
+          return
+        }
+        const target = data.target === undefined || data.target === '' ? '' : clientField(data.target, 'target', 200)
+        let released = 0
+        for (const [key, intent] of entry.intents) {
+          if (intent.client.id !== client.id || (kind && intent.kind !== kind) || (target && intent.target !== target)) continue
+          entry.intents.delete(key)
+          released++
+          pushEvent({ type: 'intent', action: 'released', browserId, client: { ...intent.client }, intent: { ...intent } })
+        }
+        if (released) broadcastBrowsers()
+        json(res, 200, { released, intents: intentList(entry) })
+        return
+      }
+      if (req.method === 'GET' && url.pathname === '/xtab-ai/client/intents') {
+        if (!admin(req)) {
+          json(res, 401, { error: '管理令牌无效' })
+          return
+        }
+        // 只校验身份，不登记在线状态；查询声明不应产生新的在线客户端。
+        clientFromHeaders(req)
+        const browserId = String(url.searchParams.get('browserId') || '')
+        clientField(browserId, 'browserId', 128)
+        const entry = browsers.get(browserId)
+        if (!entry) {
+          json(res, 409, { error: '目标浏览器未连接', browserId })
+          return
+        }
+        json(res, 200, { browserId, intents: intentList(entry), clients: [...entry.clients.values()] })
         return
       }
       if (req.method === 'GET' && url.pathname === '/xtab-ai/browsers') {
@@ -937,24 +1164,47 @@ export async function createAiBridgeServer(options = {}) {
           browserId = list[0].id
         }
         if (!browsers.has(browserId)) {
-          const pendingRequest = currentPairingRequest(browserId)
+          const pairingPending = pairingList(browserId).length > 0
           const releasedInfo = released.get(browserId)
           json(res, 409, {
-            error: pendingRequest
+            error: pairingPending
               ? '等待用户在 xTab 中允许连接'
               : releasedInfo
                 ? '用户已在 xTab 中断开连接；如需继续，请重新调用 /pairing/request 申请连接'
                 : '目标浏览器未连接',
             browsers: browserList(),
-            ...(pendingRequest ? { pairingPending: true } : {}),
+            ...(pairingPending ? { pairingPending: true } : {}),
             ...(releasedInfo ? { released: true } : {}),
           })
           return
         }
-        touchClientFromHeaders(req, browserId)
+        const client = touchClientFromHeaders(req, browserId)
         if (pending.size >= 100) {
           json(res, 429, { error: '待执行命令过多，请先读取结果' })
           return
+        }
+        const params = data.params && typeof data.params === 'object' ? data.params : {}
+        const entry = browsers.get(browserId)
+        // 未显式声明时按写命令自动补一条声明，并把其他客户端的重叠声明作为提示返回，不阻断命令。
+        let intent = null
+        let conflicts = []
+        const spec = autoIntentOf(method, params)
+        if (spec && client) {
+          const existing = intentList(entry).find(
+            (item) =>
+              item.client.id === client.id &&
+              item.kind === spec.kind &&
+              (item.target === spec.target || item.target === '*' || spec.target === '*'),
+          )
+          if (existing) {
+            intent = existing
+            conflicts = intentConflicts(entry, client.id, spec.kind, spec.target)
+          } else {
+            for (const [key, item] of entry.intents) if (item.client.id === client.id && item.auto) entry.intents.delete(key)
+            const declared = declareIntent(entry, client, spec.kind, spec.target, spec.summary, true)
+            intent = declared.intent
+            conflicts = declared.conflicts
+          }
         }
         const timeoutMs = Math.min(120000, Math.max(5000, Number(data.timeoutMs) || 30000))
         const command = {
@@ -962,7 +1212,7 @@ export async function createAiBridgeServer(options = {}) {
           seq: ++commandSeq,
           browserId,
           method,
-          params: data.params && typeof data.params === 'object' ? data.params : {},
+          params,
           createdAt: Date.now(),
         }
         const timer = setTimeout(() => {
@@ -983,11 +1233,16 @@ export async function createAiBridgeServer(options = {}) {
         timer.unref?.()
         timers.set(command.seq, timer)
         pending.set(command.seq, command)
-        const entry = browsers.get(browserId)
         entry.activeAt = Date.now()
         sendCommands(entry)
         broadcastBrowsers()
-        json(res, 202, { id: command.id, seq: command.seq, browserId, method })
+        json(res, 202, {
+          id: command.id,
+          seq: command.seq,
+          browserId,
+          method,
+          ...(intent ? { intent: { ...intent }, conflicts } : {}),
+        })
         return
       }
       if (req.method === 'GET' && url.pathname === '/xtab-ai/status') {
@@ -1105,23 +1360,30 @@ export async function createAiBridgeServer(options = {}) {
     logger.log('xTab AI 桥接已启动：' + message.url)
     logger.log('配对码：' + pairId.slice(0, 8) + '（申请连接时在 xTab 桌面确认）')
     logger.log('管理令牌：' + adminToken)
-    logger.log('在 xTab 设置中开启「AI 连接」，然后调用 /pairing/request 申请连接并在桌面弹窗中确认；按 Ctrl+C 结束。')
+    logger.log('在 xTab 设置中开启「AI 连接」，然后调用 /pairing/request 申请连接并在桌面弹窗中确认；多个 AI 客户端可分别申请。按 Ctrl+C 结束。')
   }
-  // 清理周期要短于心跳 TTL，停止心跳后能在约 10~15 秒内把「已断开」同步到 xTab。
+  // 心跳由桥接托管：这里只负责空闲超时、申请过期和浏览器通道失联，不要求 AI 维持常驻心跳进程。
   sweeper = setInterval(() => {
     const now = Date.now()
-    // 连接申请过期后自动释放，不写入持久化配对文件。
-    for (const [id, request] of pairingRequests) {
-      if (now - request.requestedAt >= PAIRING_TTL_MS) pairingRequests.delete(id)
+    // 连接申请过期后自动释放并记录结果，不写入持久化配对文件。
+    for (const request of [...pairingRequests.values()]) {
+      if (now - request.requestedAt >= PAIRING_TTL_MS) resolvePairing(request, 'expired')
+    }
+    for (const [id, info] of pairingResults) {
+      if (now - info.resolvedAt >= PAIRING_RESULT_TTL_MS) pairingResults.delete(id)
     }
     for (const [id, info] of released) {
       if (now - info.at >= PAIRING_TTL_MS) released.delete(id)
     }
     for (const entry of [...browsers.values()]) {
-      if (expireClients(entry, now)) broadcastBrowsers()
+      // 桥接维护心跳：已登记客户端的 lastSeen 由桥接持续续期，AI 不再需要常驻心跳进程。
+      // 在线状态与桥接进程同生命周期，不做空闲过期，避免出现「桥接还在、心跳没了」。
+      for (const client of entry.clients.values()) {
+        if (now - client.lastSeen >= CLIENT_HEARTBEAT_MS) client.lastSeen = now
+      }
       if (entry.transport === 'http' && now - entry.lastSeen > 60000) {
         browsers.delete(entry.info.id)
-        pushEvent({ type: 'browser', action: 'disconnected', browserId: entry.info.id, browser: { ...entry.info }, reason: 'HTTP 心跳超时' })
+        pushEvent({ type: 'browser', action: 'disconnected', browserId: entry.info.id, browser: { ...entry.info }, reason: 'HTTP 浏览器通道超时' })
         broadcastBrowsers()
       }
     }
@@ -1141,6 +1403,7 @@ export async function createAiBridgeServer(options = {}) {
     }
     browsers.clear()
     pairingRequests.clear()
+    pairingResults.clear()
     released.clear()
     server.closeAllConnections?.()
     server.close()

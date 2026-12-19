@@ -344,6 +344,50 @@ it.each(['extension', 'web'] as const)('%s 配准确认绑定申请 ID，缺失�
   expect((await client.getSettings()).paired).toBe(true)
 })
 
+it('已配对后仍展示其他客户端的配对申请队列，逐个确认不打断现有连接', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('navigator', { userAgent: 'Chrome/130', platform: 'Win32' })
+  store.set('aiBridge', { ...defaultAiBridgeSettings('browser'), enabled: true, token: 'test-token', bridgeId: 'bridge' })
+  const queue = [
+    { requestId: 'request-a', browserId: 'browser', client: { id: 'chat-a', name: 'Codex', model: 'model-a' } },
+    { requestId: 'request-b', browserId: 'browser', client: { id: 'chat-b', name: 'Cursor', model: 'model-b' } },
+  ]
+  const pairBodies: any[] = []
+  const fetchImpl: any = vi.fn(async (url: string, options: any) => {
+    if (String(url).endsWith('/pair')) {
+      pairBodies.push(JSON.parse(options.body))
+      return { ok: true, json: async () => ({ token: 'test-token', bridgeId: 'bridge', reused: true }) }
+    }
+    return {
+      ok: true,
+      json: async () => ({ protocol: 'xtab-ai/1', bridgeId: 'bridge', port: 17333, pairId: 'pair', pairingRequests: queue }),
+    }
+  })
+  const client = createAiBridgeClient({ mode: 'extension', onState() {}, fetchImpl, WebSocketImpl: Socket as any })
+  cleanups.push(() => client.stop())
+  await client.start()
+  await vi.advanceTimersByTimeAsync(0)
+  Socket.instance.onopen?.()
+  Socket.instance.receive({ type: 'ready' })
+  // 已连接时 hello 仍返回队列，并随 WebSocket 广播即时更新。
+  expect(client.getState().status).toBe('awaiting-client')
+  expect(client.getState().bridge?.pairingRequests?.map((item: any) => item.requestId)).toEqual(['request-a', 'request-b'])
+  await client.pair({ bridgeId: 'bridge', pairId: 'pair', browserId: 'browser', requestId: 'request-a' })
+  expect(pairBodies[0]).toMatchObject({ requestId: 'request-a' })
+  expect(client.getState().bridge?.pairingRequests?.map((item: any) => item.requestId)).toEqual(['request-b'])
+  // 确认第二个客户端时继续复用同一浏览器连接，不切回等待或重建通道。
+  expect(client.getState().status).toBe('awaiting-client')
+  Socket.instance.receive({
+    type: 'browsers',
+    browsers: [{ id: 'browser', clients: [{ id: 'chat-a', name: 'Codex', model: 'model-a' }] }],
+    pairingRequests: [{ requestId: 'request-c', browserId: 'browser', client: { id: 'chat-c', name: 'Trae', model: 'model-c' } }],
+  })
+  expect(client.getState().bridge?.pairingRequests?.map((item: any) => item.requestId)).toEqual(['request-c'])
+  await client.pair({ bridgeId: 'bridge', pairId: 'pair', browserId: 'browser', requestId: 'request-c' })
+  expect(pairBodies).toHaveLength(2)
+  expect(client.getState().bridge?.pairingRequests).toEqual([])
+})
+
 it('WebSocket 身份广播只显示本机客户端，注销或断开后清空', async () => {
   const { client, socket } = await connected(vi.fn())
   expect(client.getState().status).toBe('awaiting-client')

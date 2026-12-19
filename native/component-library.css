@@ -211,6 +211,9 @@
 /* 仅扩展可用：网页版不能安装，按钮只做扩展引导。 */
 .xtab-web-only{display:inline-flex;align-items:center;flex:none;padding:1px 7px;border-radius:6px;background:#fff2e2;color:#a5620f;font-size:10px;font-weight:500;line-height:16px;white-space:nowrap}
 .dark .xtab-web-only{background:#3d2f18;color:#f0c177}
+/* 后台运行标记：声明 @background 的组件在商城卡片与详情展示。 */
+.xtab-background-only{display:inline-flex;align-items:center;flex:none;padding:1px 7px;border-radius:6px;background:#e6f7ee;color:#157a4e;font-size:10px;font-weight:500;line-height:16px;white-space:nowrap}
+.dark .xtab-background-only{background:#173a2b;color:#7ee0ae}
 .xtab-store-install.is-locked{border-color:#f0d9bd;background:#fff7ec;color:#a5620f}
 .xtab-store-install.is-locked:hover{background:#ffefd9}
 .dark .xtab-store-install.is-locked{border-color:#4a3a22;background:#2c2418;color:#f0c177}

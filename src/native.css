@@ -83,13 +83,18 @@
   font-size: 12px;
   z-index: 100;
 }
-/* AI 连接状态条贴近右下角，避免和桌面通知、编辑器迷你窗挤在一起。 */
+/* AI 连接状态条贴近左下角 AI 入口图标，高度与图标行对齐；侧栏在右侧时自动镜像。 */
 .ai-bridge-indicator {
   position: fixed;
-  right: 18px;
-  bottom: 26px;
+  left: calc(var(--sidebar-width, 56px) + 12px);
+  right: auto;
+  bottom: 52px;
   z-index: 9000;
   font-size: 12px;
+}
+.own-desktop.is-sidebar-right .ai-bridge-indicator {
+  left: auto;
+  right: calc(var(--sidebar-width, 56px) + 12px);
 }
 .ai-bridge-indicator .ai-bridge-pill {
   display: flex;
@@ -103,7 +108,7 @@
   backdrop-filter: blur(6px);
   font-size: 12px;
   line-height: 1.2;
-  max-width: min(580px, calc(100vw - 36px));
+  max-width: min(580px, calc(100vw - var(--sidebar-width, 56px) - 36px));
 }
 /* 多客户端或较长模型名称在状态条省略，悬浮详情和设置页保留完整内容。 */
 .ai-bridge-pill > span:last-child {
@@ -120,6 +125,12 @@
   flex: none;
   border-radius: 50%;
   background: #87909b;
+}
+/* 等待 AI 申请连接时与设置页状态胶囊一致使用绿色。 */
+.ai-bridge-dot.is-waiting,
+.ai-bridge-indicator.is-waiting .ai-bridge-dot {
+  background: #22c55e;
+  box-shadow: 0 0 0 3px #22c55e2e;
 }
 .ai-bridge-dot.is-online,
 .ai-bridge-indicator.is-online .ai-bridge-dot {
@@ -144,7 +155,8 @@
 .ai-bridge-tip {
   display: none;
   position: absolute;
-  right: 0;
+  left: 0;
+  right: auto;
   bottom: calc(100% + 9px);
   width: 236px;
   padding: 10px 12px;
@@ -168,6 +180,10 @@
 }
 .ai-bridge-tip .is-error {
   color: #fca5a5;
+}
+.own-desktop.is-sidebar-right .ai-bridge-tip {
+  left: auto;
+  right: 0;
 }
 .ai-bridge-indicator:hover .ai-bridge-tip,
 .ai-bridge-indicator:focus-within .ai-bridge-tip {
@@ -311,9 +327,17 @@
   .ai-bridge-dialog {
     padding: 18px;
   }
-  .ai-bridge-indicator {
+  /* 窄屏收起侧栏为悬浮按钮，状态条回到右下角避免遮挡底部入口。 */
+  .ai-bridge-indicator,
+  .own-desktop.is-sidebar-right .ai-bridge-indicator {
+    left: auto;
     right: 12px;
     bottom: 84px;
+  }
+  .ai-bridge-tip,
+  .own-desktop.is-sidebar-right .ai-bridge-tip {
+    left: auto;
+    right: 0;
   }
 }
 .init-alert {

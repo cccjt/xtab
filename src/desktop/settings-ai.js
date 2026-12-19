@@ -1,22 +1,27 @@
 import { h, getCurrentInstance, ref, onMounted as mounted, onUnmounted as unmounted, inject, watch } from 'vue'
 import { useAiBridgeStore } from '../ai-ui'
-import { aiClientsText } from '../ai-protocol'
+import { aiClientsText, aiIntentsText } from '../ai-protocol'
 import { aiPromptTarget, copyAiPromptText } from '../../native/ai-prompt.js'
 import { Bot, Activity, MonitorSmartphone, MessageSquare, Copy, Check, Unplug, RotateCcw, ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import DesktopMessage from './DesktopMessage.vue'
 import './settings-ai.css'
 
-// AI 连接独立成页，保留宿主服务与连接状态订阅。
+// AI 连接独立成页，设置页与侧边栏独立弹窗共用同一套视图与状态订阅。
 export default {
   name: 'XtabAiSettings',
-  setup() {
+  props: {
+    // 独立弹窗已有标题栏，隐藏内嵌分区标题避免重复。
+    showHeading: { type: Boolean, default: true },
+  },
+  setup(props) {
     const instance = getCurrentInstance()
     const forceUpdate = () => {
       try {
         instance?.proxy?.$forceUpdate?.()
       } catch {}
     }
-    const context = inject('desktopSettingsContext')
+    // 设置页提供宿主服务；独立弹窗未提供时直接走 AI 桥接 store。
+    const context = inject('desktopSettingsContext', null)
     const ai = useAiBridgeStore()
     watch([ai.settings, ai.state], ([settings, state]) => applyAiState({ settings, state }))
     const aiSettings = ref(null),
@@ -29,7 +34,7 @@ export default {
       tipIndex = ref(0)
     let requestSeq = 0
     const service = (name, params = {}) => {
-      if (context.service) return context.service(name, params)
+      if (context?.service) return context.service(name, params)
       const methods = {
         'aiBridge.get': () => ai.refresh(),
         'aiBridge.update': () => ai.update(params.patch),
@@ -63,14 +68,21 @@ export default {
     }
     const statusDetail = () => {
       // 未开启时仅显示主状态，不再展示额外说明行。
-      if (!enabled()) return ''
-      if (aiState.value?.status === 'pairing') return '已发现本机 AI 桥接，请在桌面弹窗中确认。'
-      if (aiState.value?.status === 'awaiting-client') return '本机桥接已就绪，AI 接入时必须上报客户端名称和实际模型。'
-      if (aiState.value?.status === 'connected' || aiState.value?.status === 'active')
-        return '当前 AI 客户端：' + aiClientsText(aiState.value.clients)
-      if (aiState.value?.status === 'error') return aiState.value.error || '连接异常，请检查服务是否正常运行'
+      if (!enabled()) return []
+      if (aiState.value?.status === 'pairing') return ['已发现本机 AI 桥接，请在桌面弹窗中确认。']
+      if (aiState.value?.status === 'awaiting-client') return ['本机桥接已就绪，AI 接入时必须上报客户端名称和实际模型。']
+      if (aiState.value?.status === 'connected' || aiState.value?.status === 'active') {
+        const lines = ['当前 AI 客户端：' + aiClientsText(aiState.value.clients)]
+        // 多个 AI 客户端同时在线时，展示各自的声明，便于用户判断谁在改什么。
+        const browser = aiState.value?.browsers?.find((item) => item.id === aiState.value?.browser?.id)
+        lines.push(...aiIntentsText(browser?.intents || []))
+        const pending = aiState.value?.bridge?.pairingRequests?.length || 0
+        if (pending) lines.push('还有 ' + pending + ' 个客户端申请连接，等待确认。')
+        return lines
+      }
+      if (aiState.value?.status === 'error') return [aiState.value.error || '连接异常，请检查服务是否正常运行']
       // 等待阶段主行已说明当前状态，不再重复展示说明句。
-      return ''
+      return []
     }
     const pillText = () => {
       if (!enabled()) return '已关闭'
@@ -100,7 +112,7 @@ export default {
       '接入 Codex、Claude Code、WorkBuddy、Trae、Cursor 等 AI 开发工具，开发桌面组件'
     // 默认提示词仅保留基本约定，详细步骤见安装页；界面与提示词均不展示端口号。
     const promptSuffix = () =>
-      ' 并按页面说明接入 xTab AI 桥接，按我的要求开发组件或调试网页、爬虫脚本与浏览器 API。生成好后自动帮我打开页面，然后等待我进行下一步调整。提交审核、删除组件或从桌面移除前，必须先问我。' +
+      ' 并按页面说明接入 xTab AI 桥接；多个 AI 客户端可能同时在线，修改前先声明正在修改的目标。按我的要求开发组件或调试网页、爬虫脚本与浏览器 API。生成好后自动帮我打开页面，然后等待我进行下一步调整。提交审核、删除组件或从桌面移除前，必须先问我。' +
       (aiState.value?.browser?.id ? '\n' + aiPromptTarget({ state: aiState.value }) : '')
     /** 页面提示词框与帮助弹窗共用同一段默认提示词，安装页链接可点击。 */
     const promptContent = () => [
@@ -271,7 +283,7 @@ export default {
     return () =>
       h('div', { class: 'xtab-account-settings xtab-ai-settings' }, [
         h('section', { class: 'xtab-account-section' }, [
-          h('h3', null, 'AI 连接'),
+          props.showHeading ? h('h3', null, 'AI 连接') : null,
           h('div', { class: 'setting-panel xtab-ai-panel' }, [
             h('div', { class: 'xtab-ai-block xtab-ai-allow' }, [
               icon(Bot),
@@ -285,7 +297,7 @@ export default {
             ]),
             h('div', { class: 'xtab-ai-block xtab-ai-status' }, [
               icon(Activity),
-              blockText('访问状态', [sub(statusText()), ...(statusDetail() ? [sub(statusDetail())] : [])]),
+              blockText('访问状态', [sub(statusText()), ...statusDetail().map((line) => sub(line))]),
               h('div', { class: 'xtab-ai-status-actions' }, [
                 h('span', { class: 'xtab-ai-pill' }, [
                   h('span', { class: 'xtab-ai-dot ' + pillTone(), 'aria-hidden': 'true' }),

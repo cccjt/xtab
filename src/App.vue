@@ -345,9 +345,14 @@ async function openPanel(name: string) {
     busy.value = false
   }
 }
-/** 指示器和首次引导直接打开独立 AI 连接页。 */
+/** 首次使用引导打开设置页中的 AI 连接。 */
 function openAiSettingsPage() {
   void nextTick(() => ownShell.value?.openSettings('ai'))
+}
+
+/** 桌面 AI 状态条点击打开独立 AI 连接弹窗。 */
+function openAiDialogPage() {
+  void nextTick(() => ownShell.value?.openAiDialog())
 }
 
 /** 设置页通过宿主服务读写 AI 状态，保持同一账号边界。 */
@@ -1032,7 +1037,7 @@ onUnmounted(() => {
   <HistoryPanel v-if="panel === 'history'" @close="close" />
   <!-- 冲突处理是无关闭按钮的阻塞弹窗，未选择一端前不能继续操作。 -->
   <SyncConflictDialog v-if="state && conflictOpen" :state="state" :prepare="settleDesktop" @state="accountState" @export="exportBackup" />
-  <AiBridgeOverlay @open-settings-page="openAiSettingsPage" />
+  <AiBridgeOverlay @open-ai-dialog="openAiDialogPage" />
   <!-- 扩展首次打开在右下角提示开启 AI 连接。 -->
   <AiUsageGuide @open-settings-page="openAiSettingsPage" />
   <ScriptPermissionGuide />
