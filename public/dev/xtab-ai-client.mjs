@@ -9,7 +9,8 @@ import { pathToFileURL } from 'node:url'
  * 管理令牌默认从桥接写入的 ~/.xtab-ai/state.json 读取。
  *
  * 典型顺序：pair -> wait -> command -> disconnect。
- * 在线状态由桥接按请求活动自动维持，不需要常驻心跳进程；heartbeat 仅用于手动续期。
+ * 在线状态由桥接维护，不需要常驻心跳进程；heartbeat 仅用于手动续期。
+ * 任务结束后必须主动执行 disconnect，不能只依赖桥接进程退出。
  */
 export const AI_CLIENT_VERSION = '1.1.0'
 export const AI_BRIDGE_DEFAULT_PORT = 17333
@@ -431,7 +432,7 @@ function helpText() {
     '  intent       声明当前正在修改的目标，广播给其他 AI 客户端',
     '  intents      查看同一浏览器下所有客户端的操作声明',
     '  command      提交命令并等待同一 commandSeq 的 result',
-    '  disconnect   注销当前 AI 会话，立即离线',
+    '  disconnect   注销当前 AI 会话，立即离线；任务结束后必须主动调用',
     '',
     '身份（除 hello/help 外必填）：',
     '  --client-id <id>        本次 AI 对话固定的 UUID，后续请求复用',

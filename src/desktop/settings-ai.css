@@ -114,6 +114,57 @@
 .own-desktop .xtab-ai-settings .xtab-ai-dot.is-error {
   background: #ef4444;
 }
+/* 访问状态主行以状态灯开头，客户端列表移到下方独立格子，避免长文本把弹窗撑高。 */
+.own-desktop .xtab-ai-settings .xtab-ai-status-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-status-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-clients {
+  align-items: flex-start;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-clients-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-height: 168px;
+  margin-top: 8px;
+  padding-right: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-client-row {
+  min-width: 0;
+  padding: 7px 0;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-client-row + .xtab-ai-client-row {
+  border-top: 1px solid var(--ai-divider);
+}
+.own-desktop .xtab-ai-settings .xtab-ai-client-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--d-main);
+}
+.own-desktop .xtab-ai-settings .xtab-ai-client-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.own-desktop .xtab-ai-settings .xtab-ai-client-intent {
+  margin: 3px 0 0 16px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--d-sub);
+  overflow-wrap: anywhere;
+}
 .own-desktop .xtab-ai-settings .xtab-ai-status-actions {
   display: flex;
   align-items: center;

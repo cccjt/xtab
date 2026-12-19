@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useAiBridgeStore } from '../ai-ui'
-import { aiIntentsText, bridgeStatusText, formatConnectedDuration } from '../ai-protocol'
+import { aiIntentText, bridgeStatusText, formatConnectedDuration } from '../ai-protocol'
 
 const emit = defineEmits<{ (event: 'open-ai-dialog'): void }>()
 const store = useAiBridgeStore()
@@ -13,9 +13,30 @@ const showIndicator = computed(() => !!settings.value?.enabled && settings.value
 const pairingRequest = computed(() => state.value?.bridge?.pairingRequest || null)
 const pendingCount = computed(() => state.value?.bridge?.pairingRequests?.length || (pairingRequest.value ? 1 : 0))
 const pairingOpen = computed(() => !!settings.value?.enabled && !!pairingRequest.value)
-const intentLines = computed(() => {
+const tipClients = computed(() => {
   const browser = state.value?.browsers?.find((item) => item.id === state.value?.browser?.id)
-  return aiIntentsText(browser?.intents || [])
+  const intents = browser?.intents || []
+  const clients = state.value?.clients || []
+  if (clients.length) {
+    // 每个客户端单独一行，声明缩进显示在对应客户端下面。
+    return clients.map((client) => ({
+      ...client,
+      intents: intents.filter((intent) => intent.clientId === client.id),
+    }))
+  }
+  // 身份快照短暂缺失时仍按声明里的客户端分组展示，不能把已声明的目标隐藏掉。
+  const grouped = new Map<string, { id: string; name: string; model: string; intents: typeof intents }>()
+  for (const intent of intents) {
+    const entry = grouped.get(intent.clientId) || {
+      id: intent.clientId,
+      name: intent.clientName || 'AI 客户端',
+      model: '',
+      intents: [],
+    }
+    entry.intents.push(intent)
+    grouped.set(intent.clientId, entry)
+  }
+  return [...grouped.values()]
 })
 const pairingBadge = computed(() => {
   if (pendingCount.value > 1) return `第 1 / ${pendingCount.value} 个申请`
@@ -32,12 +53,8 @@ const indicatorTone = computed(() => {
 })
 const port = computed(() => settings.value?.port || 17333)
 const connectedFor = computed(() => formatConnectedDuration(state.value?.sessionStartedAt))
-const browserText = computed(() => {
-  const browser = state.value?.browser
-  if (!browser) return ''
-  return browser.label + (browser.version ? ' ' + browser.version : '')
-})
-const pairCode = computed(() => String(state.value?.bridge?.pairId || '').slice(0, 8))
+const browserLabel = computed(() => String(state.value?.browser?.label || ''))
+const pairCode = computed(() => String(state.value?.bridge?.pairId || ''))
 // 申请由桥接校验身份，弹窗只展示并确认这份快照。
 const pairingReady = computed(() => !!pairingRequest.value?.requestId && !!pairingRequest.value.client.id)
 
@@ -83,9 +100,16 @@ function openAiDialog() {
       <span>{{ indicatorText }}</span>
     </button>
     <div class="ai-bridge-tip" role="tooltip">
-      <strong>{{ browserText || '当前浏览器' }}</strong>
-      <span v-for="client in state?.clients || []" :key="client.id">{{ client.name }} / {{ client.model || '模型未上报' }}</span>
-      <span v-for="line in intentLines" :key="line" class="is-intent">{{ line }}</span>
+      <strong>{{ browserLabel || '当前浏览器' }}</strong>
+      <div v-for="client in tipClients" :key="client.id" class="ai-bridge-client">
+        <span>{{ client.name }} / {{ client.model || '模型未上报' }}</span>
+        <span
+          v-for="intent in client.intents"
+          :key="intent.id || intent.target + ':' + intent.updatedAt"
+          class="ai-bridge-intent"
+          >{{ aiIntentText(intent, false) }}</span
+        >
+      </div>
       <span>端口 {{ port }}{{ connectedFor ? ' · 已连接 ' + connectedFor : '' }}</span>
       <span v-if="state?.lastActivity">最近活动 {{ new Date(state.lastActivity).toLocaleTimeString() }}</span>
       <span v-if="error" class="is-error">{{ error }}</span>
@@ -108,10 +132,10 @@ function openAiDialog() {
           ><dt>端口</dt><dd>127.0.0.1:{{ port }}</dd></div
         >
         <div
-          ><dt>配对码</dt><dd>{{ pairCode }}…（与 AI 终端输出一致）</dd></div
+          ><dt>配对码</dt><dd>{{ pairCode }}（4 位数字，与 AI 终端输出一致）</dd></div
         >
         <div
-          ><dt>浏览器</dt><dd>{{ browserText }}</dd></div
+          ><dt>浏览器</dt><dd>{{ browserLabel }}</dd></div
         >
       </dl>
       <p v-if="error" class="ai-bridge-error" role="alert">{{ error }}</p>

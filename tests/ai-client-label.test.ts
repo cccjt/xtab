@@ -26,4 +26,10 @@ it.each(['connected', 'active'])('桌面 %s 指示器展示上报的客户端及
   expect(bridgeStatusText(state)).toContain('Cursor / 模型未上报')
   expect(bridgeStatusText({ ...state, clients: [] })).toContain('客户端未上报')
   expect(bridgeStatusText({ ...state, status: 'waiting' })).not.toContain('Codex')
+  // 已连接不再重复「AI 已连接」；正在操作保留前置提示。
+  expect(bridgeStatusText({ ...state, status: 'connected' })).not.toContain('AI 已连接')
+  expect(bridgeStatusText({ ...state, status: 'active' })).toContain('AI 正在操作')
+  // 桌面状态条不展示浏览器版本。
+  expect(bridgeStatusText({ ...state, status: 'connected' })).not.toContain('131')
+  expect(bridgeStatusText({ ...state, status: 'awaiting-client' })).not.toContain('131')
 })
