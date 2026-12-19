@@ -562,17 +562,16 @@
           "view": 4
         },
         {
-          "backgroundColor": "#0599d9",
+          "backgroundColor": "#ffffff",
           "freePosition": { "x": 1354, "y": 306 },
           "gridPosition": "4:2,16;10:1,5;11:7,6;12:5,4;13:10,5;14:10,5;15:10,5;17:15,3;16:12,8",
-          "id": "k67HgbHCCHn_wvZBHbYR-",
-          "name": "历史记录",
+          "id": "xtab-default-baidu-map",
+          "name": "百度地图",
           "pos": "4:2,16;10:1,5;11:7,6;12:5,4;13:10,5;14:10,5;15:10,5;17:15,3;16:12,8",
           "size": "1x1",
-          "src": "/xtab/catalog/027.svg",
+          "src": "https://map.baidu.com/favicon.ico",
           "type": "icon",
-          "url": "chrome://history/",
-          "view": 8
+          "url": "https://map.baidu.com/"
         },
         {
           "backgroundColor": "#e7f6ee",
@@ -592,16 +591,28 @@
           "view": 15
         },
         {
-          "backgroundColor": "#7dac68",
+          "backgroundColor": "#1488f5",
           "freePosition": { "x": 519, "y": 816 },
           "gridPosition": "16:14,8",
-          "id": "da22f597-5b89-47bf-a783-9b870a511650",
-          "name": "码上飞",
+          "id": "xtab-default-baidu-translate",
+          "name": "百度翻译",
           "pos": "16:14,8",
           "size": "1x1",
-          "src": "/xtab/catalog/020.png",
+          "src": "https://fanyi.baidu.com/favicon.ico",
           "type": "icon",
-          "url": "https://www.codeflying.net/"
+          "url": "https://fanyi.baidu.com/"
+        },
+        {
+          "backgroundColor": "#ffffff",
+          "freePosition": { "x": 0, "y": 1020 },
+          "gridPosition": "16:1,9",
+          "id": "xtab-default-google",
+          "name": "谷歌",
+          "pos": "16:1,9",
+          "size": "1x1",
+          "src": "https://www.google.com/favicon.ico",
+          "type": "icon",
+          "url": "https://www.google.com/"
         },
         {
           "backgroundColor": "#ffffff",
