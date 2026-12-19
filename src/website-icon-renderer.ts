@@ -96,6 +96,7 @@ export function createWebsiteIconRenderer(api: typeof chrome) {
     )
       throw Error('不允许的图标抓取来源')
     const owner = `${sender.tab.id}:${sender.documentId || sender.url}`
+    const originTabId = sender.tab.id
     if (typeof params.requestKey !== 'string' || !params.requestKey || params.requestKey.length > 100) throw Error('抓取标识无效')
     const key = owner + ':' + params.requestKey
     if (params.action === 'abort') {
@@ -122,6 +123,11 @@ export function createWebsiteIconRenderer(api: typeof chrome) {
     const removed = (id: number) => {
       if (id === tabId || id === sender.tab!.id) controller.abort(Error('已取消获取'))
     }
+    // 部分 Chrome 版本会忽略 active:false 把临时页切到前台，立即切回原标签，抓取页继续在后台执行。
+    const restoreOrigin = async () => {
+      if (originTabId == null) return
+      await api.tabs.update(originTabId, { active: true }).catch(() => undefined)
+    }
     const updated = (id: number, change: chrome.tabs.OnUpdatedInfo) => {
       if (id === sender.tab!.id && (change.status === 'loading' || change.url)) controller.abort(Error('已取消获取'))
     }
@@ -140,6 +146,8 @@ export function createWebsiteIconRenderer(api: typeof chrome) {
         throw signal.reason
       }
       if (tabId == null) throw Error('无法创建临时标签页')
+      // 仅在临时页确实被激活时切回，避免抢走用户主动切换到的其他标签。
+      if (tab.active) await restoreOrigin()
       const start = Date.now()
       // 即使站点持续加载，也在八秒后尝试读取已渲染 DOM；完成加载后留两秒给异步组件。
       let current = await api.tabs.get(tabId)
@@ -152,6 +160,10 @@ export function createWebsiteIconRenderer(api: typeof chrome) {
       }
       await wait(2000)
       if (signal.aborted) throw signal.reason
+      current = await api.tabs.get(tabId)
+      if (signal.aborted) throw signal.reason
+      // 页面脚本可能在加载后再次抢焦点，注入前再确认一次并切回原标签。
+      if (current.active) await restoreOrigin()
       const results = await api.scripting.executeScript({ target: { tabId }, func: collectRenderedWebsiteIcons, world: 'ISOLATED' })
       const result = results[0]?.result as RenderedWebsiteIcons | undefined
       if (!result) throw Error('无法读取目标网页图标')

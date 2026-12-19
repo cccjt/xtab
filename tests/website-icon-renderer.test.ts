@@ -13,8 +13,9 @@ function browser() {
     tabs: {
       create: vi.fn(async (_options: unknown) => {
         tabs.add(10)
-        return { id: 10 }
+        return { id: 10, active: true }
       }),
+      update: vi.fn(async () => ({})),
       get: vi.fn(async () => ({ status: 'complete', url: 'https://example.com/', favIconUrl: 'https://example.com/favicon.ico' })),
       remove: vi.fn(async (id: number) => {
         tabs.delete(id)
@@ -53,6 +54,7 @@ it('等待页面 JS 后读取图标，关闭非激活临时标签并移除监听
   await vi.advanceTimersByTimeAsync(2500)
   expect(await task).toMatchObject({ name: '动态网站', icons: expect.arrayContaining([{ href: 'https://example.com/logo.png' }]) })
   expect(b.api.tabs.create).toHaveBeenCalledWith({ url: 'https://example.com/', active: false })
+  expect(b.api.tabs.update).toHaveBeenCalledWith(1, { active: true })
   expect(b.tabs.size).toBe(0)
   expect(b.removed.size).toBe(0)
 })
@@ -65,7 +67,7 @@ it.each(['https://example.com/', 'chrome-extension://extension/sandbox/widget.ht
 
 it('取消发生在标签页创建完成前，迟到的标签页仍被关闭', async () => {
   const b = browser()
-  let finish!: (tab: { id: number }) => void
+  let finish!: (tab: { id: number; active: boolean }) => void
   b.api.tabs.create.mockImplementation(
     () =>
       new Promise((resolve) => {
@@ -77,7 +79,7 @@ it('取消发生在标签页创建完成前，迟到的标签页仍被关闭', a
   await b.renderer({ action: 'abort', requestKey: 'one' }, b.sender)
   expect(await caught).toContain('取消')
   b.tabs.add(10)
-  finish({ id: 10 })
+  finish({ id: 10, active: false })
   await new Promise((resolve) => setTimeout(resolve, 0))
   expect(b.tabs.size).toBe(0)
 })

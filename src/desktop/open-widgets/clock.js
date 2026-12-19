@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name
-// @description 数字时钟与日期；右键「设置」打开设置面板，设置保存在本地
+// @description 数字时钟与日期；右键「设置」打开设置面板，可调时分秒间距，设置保存在本地
 // @category 效率
 // @size 2x5
-// @version 1.1.5
+// @version 1.1.6
 // @author xTab 官方
 // @require vue3
 // ==/UserScript==
@@ -19,6 +19,7 @@ const defaults = {
   dateSize: 14,
   dateFont: 'HarmonyOS_Sans',
   dateGap: 2,
+  timeGap: 0,
   hour24: true,
   sec: true,
   month: 'inline',
@@ -61,7 +62,7 @@ GM_addStyle(`
   /* 表盘排版严格沿用原时钟：无额外间距、冒号按字号抬升、日期行紧凑排列。 */
   .clock{width:100%;height:100%;container-type:size;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--time-color,#fff)}
   .clock .time{display:inline-block;font-size:min(var(--time-size,89px),21cqw,72cqh);line-height:1.02;font-family:var(--time-font);font-weight:var(--time-fontWeight);text-shadow:0 2px 6px rgba(0,0,0,.16);transition:font .2s}
-  .clock .time .colon{vertical-align:calc(var(--time-size,89px) / 12)}
+  .clock .time .colon{vertical-align:calc(var(--time-size,89px) / 12);margin:0 var(--time-gap,0px)}
   .clock .time.fontFamily-align .colon{vertical-align:unset!important}
   .clock .sec{display:var(--time-sec,inline)}
   /* 日期行的字体、字号与距时间行的行距均由设置面板单独控制。 */
@@ -140,6 +141,7 @@ const app = createApp({
       '--time-fontWeight': String(Number(settings.value.fontWeight) || 400),
       '--time-sec': settings.value.sec ? 'inline' : 'none',
       '--time-color': settings.value.color,
+      '--time-gap': Number(settings.value.timeGap || 0) + 'px',
       '--date-size': Number(settings.value.dateSize || 14) + 'px',
       '--date-font': fontFamily(settings.value.dateFont),
       '--date-gap': Number(settings.value.dateGap || 0) + 'px',
@@ -177,6 +179,7 @@ const app = createApp({
       <div class="fields">
         <label class="field"><span>字号</span><input type="range" min="30" max="130" v-model.number="settings.size" @input="update"></label>
         <label class="field"><span>字体</span><select v-model="settings.font" @change="update"><option v-for="font in fonts" :key="font" :value="font">{{ font }}</option></select></label>
+        <label class="field"><span>间距</span><input type="range" min="0" max="40" v-model.number="settings.timeGap" @input="update"></label>
       </div>
       <h3>日期行</h3>
       <div class="check-row">

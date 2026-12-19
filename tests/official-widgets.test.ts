@@ -266,6 +266,11 @@ describe('官方内置组件', () => {
     expect(clock.source).toContain('v-model.number="settings.dateSize"')
     expect(clock.source).toContain('v-model="settings.dateFont"')
     expect(clock.source).toContain('v-model.number="settings.dateGap"')
+    // 时分秒之间的间距单独可调，用冒号两侧外边距保持基线抬升。
+    expect(clock.source).toContain('timeGap: 0')
+    expect(clock.source).toContain('--time-gap')
+    expect(clock.source).toContain('v-model.number="settings.timeGap"')
+    expect(clock.source).toContain('margin:0 var(--time-gap,0px)')
     // 时间与日期显示项都改用 checkbox-btn 方块按钮。
     expect(clock.source).toContain('class="check-row"')
     expect(clock.source).toContain('class="check-btn"')

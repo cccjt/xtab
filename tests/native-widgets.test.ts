@@ -116,7 +116,7 @@ it('只有固定内置 UID 走原生渲染，带云包的同名组件仍隔离',
 it('时钟首次渲染即有真实时间和本地外观，卸载清理计时器', () => {
   vi.useFakeTimers()
   vi.setSystemTime(new Date(2026, 11, 17, 13, 5, 6))
-  const view = mount(NativeClock, { settings: { hour24: false, sec: false, color: '#9de5fe' } })
+  const view = mount(NativeClock, { settings: { hour24: false, sec: false, color: '#9de5fe', timeGap: 12 } })
   expect(
     view
       .nodes()
@@ -126,6 +126,7 @@ it('时钟首次渲染即有真实时间和本地外观，卸载清理计时器'
   const clock = view.nodes().find((el) => el.props.class === 'clock')
   expect(clock.props.style['--time-sec']).toBe('none')
   expect(clock.props.style['--time-color']).toBe('#9de5fe')
+  expect(clock.props.style['--time-gap']).toBe('12px')
   expect(view.nodes().some((el) => el.tag === 'iframe')).toBe(false)
   expect(vi.getTimerCount()).toBeGreaterThan(0)
   view.unmount()
