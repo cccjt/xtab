@@ -251,8 +251,6 @@ const isMultiSearch = computed(() => selectedEngines.value.length > 1)
 const historyItems = computed(() =>
   historyEnabled.value && !inputKeyword.value ? history.value : [],
 )
-/** 历史列表是否真的展开在搜索框下方；用于让搜索框下沿与列表贴合。 */
-const suggestOpen = computed(() => historyOpen.value && historyItems.value.length > 0)
 // 主题变量与搜索栏外观合并下发，滑块调整后无需重载即可生效。
 const rootStyle = computed(() => {
   const style = {
@@ -822,8 +820,6 @@ GM_addStyle(`
   .app-search-box.is-page{height:auto;max-width:600px;margin:3vh auto 20px;padding:0}
   .se-form{position:relative;z-index:1;display:flex;align-items:center;overflow:hidden;flex:1 1 auto;min-width:0;height:var(--search-height);border-radius:var(--search-radius);background-color:var(--search-bgColor);border:1.2px solid rgba(var(--alpha-color),.15);color:var(--d-main);transition:background .2s;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
   .se-form:hover,.se-form.active{background-color:rgba(var(--alpha-bg),.7)}
-  /* 历史列表展开时搜索框下沿改为直角，与列表拼成一块，避免中间出现间隙。 */
-  .se-form.has-suggest{border-radius:var(--search-radius) var(--search-radius) 0 0}
   .se-input{flex:1;min-width:0;width:100%;height:100%;margin:0;padding:0;border:0;outline:0;background:transparent;color:var(--d-main);font-size:14px;line-height:20px}
   .se-input::-webkit-input-placeholder{color:rgba(var(--alpha-color),.56)!important}
   .se-input::-moz-placeholder{color:rgba(var(--alpha-color),.56)!important}
@@ -872,8 +868,8 @@ GM_addStyle(`
   .se-engine.is-settings{margin-left:auto;flex:0 0 36px;width:36px;padding:0;align-self:center;border-radius:50%}
   .se-engine.is-settings .se-engine-icon{width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:rgba(var(--alpha-color),.55)}
   .se-engine.is-settings:hover .se-engine-icon{box-shadow:none;background-color:rgba(var(--alpha-color),.08);color:var(--d-main)}
-  /* 历史列表紧贴搜索框下沿，不留间隙；悬停只换底色，文字不位移，避免左右抖动。 */
-  .se-suggest{--row-count:0;height:calc(var(--row-count) * 30px);margin:0;padding:0;overflow:hidden;list-style:none;border-radius:0 0 20px 20px;background-color:rgba(var(--alpha-bg),.98);transition:height .2s;text-align:left;-webkit-backdrop-filter:blur(15px);backdrop-filter:blur(15px)}
+  /* 历史浮层与引擎菜单一致：独立圆角卡片并留出上方间距；悬停只换底色，文字不位移。 */
+  .se-suggest{--row-count:0;height:calc(var(--row-count) * 30px);margin:6px 0;padding:0;overflow:hidden;list-style:none;border-radius:var(--search-radius);background-color:rgba(var(--alpha-bg),.98);box-shadow:0 0 10px 3px #00000029;transition:height .2s;text-align:left;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
   .se-suggest-item{display:flex;align-items:center;height:30px;padding:0 22px;color:rgba(var(--alpha-color),.8);font-size:14px;line-height:33px;cursor:pointer;transition:background-color .2s}
   .se-suggest-item.focus,.se-suggest-item:hover{background-color:rgba(var(--alpha-bg),.3)}
   .se-suggest-icon{display:inline-flex;align-items:center;justify-content:center;flex:none;width:16px;height:16px;margin-right:10px;color:rgba(var(--alpha-color),.52);font-size:16px}
@@ -1140,7 +1136,6 @@ const app = createApp({
       appearance,
       historyOpen,
       historyItems,
-      suggestOpen,
       historyIndex,
       historyEnabled,
       openInNewTab,
@@ -1199,7 +1194,7 @@ const app = createApp({
   template: `
     <div ref="rootEl" class="search-root" :style="rootStyle">
       <div v-show="showSearch" class="app-search-box" :class="{ 'is-page': view === 'page' }">
-        <form class="se-form" :class="{ active: !!query, 'has-suggest': suggestOpen }" @submit.prevent>
+        <form class="se-form" :class="{ active: !!query }" @submit.prevent>
           <div class="se-engine-btn" :class="{ 'has-stack': isMultiSearch }" role="button" :aria-label="'搜索引擎：' + (isMultiSearch ? selectedEngines.map(engineTitle).join('、') : engineTitle(current))" @click="openEngineMenu">
             <span v-if="isMultiSearch" class="se-icon-stack">
               <span v-for="(engine, index) in selectedEngines" :key="engine.key" class="se-icon-stack-item" :style="{ zIndex: selectedEngines.length - index }">

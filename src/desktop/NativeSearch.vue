@@ -200,8 +200,6 @@ const selectedEngines = computed(() => {
 // 多选时搜索栏左侧显示层叠图标，搜索时改用聚合页同时查询多个引擎。
 const isMultiSearch = computed(() => selectedEngines.value.length > 1)
 const historyItems = computed(() => (historyEnabled.value && !inputKeyword.value ? history.value : []))
-/** 历史列表是否真的展开在搜索框下方；用于让搜索框下沿与列表贴合。 */
-const suggestOpen = computed(() => historyOpen.value && historyItems.value.length > 0)
 // 主题变量与搜索栏外观合并下发，滑块调整后无需重载即可生效。
 const rootStyle = computed(() => {
   const style = {
@@ -808,7 +806,7 @@ onBeforeUnmount(() => {
 <template>
   <div ref="rootEl" class="search-root" :style="rootStyle">
     <div v-show="showSearch" class="app-search-box" :class="{ 'is-page': view === 'page' }">
-      <form class="se-form" :class="{ active: !!query, 'has-suggest': suggestOpen }" @submit.prevent>
+      <form class="se-form" :class="{ active: !!query }" @submit.prevent>
         <div
           class="se-engine-btn"
           :class="{ 'has-stack': isMultiSearch }"
@@ -1460,10 +1458,6 @@ button {
 .se-form.active {
   background-color: rgba(var(--alpha-bg), 0.7);
 }
-/* 历史列表展开时搜索框下沿改为直角，与列表拼成一块，避免中间出现间隙。 */
-.se-form.has-suggest {
-  border-radius: var(--search-radius) var(--search-radius) 0 0;
-}
 .se-input {
   flex: 1;
   min-width: 0;
@@ -1763,20 +1757,21 @@ button {
   background-color: rgba(var(--alpha-color), 0.08);
   color: var(--d-main);
 }
-/* 历史列表紧贴搜索框下沿，不留间隙；悬停只换底色，文字不位移，避免左右抖动。 */
+/* 历史浮层与引擎菜单一致：独立圆角卡片并留出上方间距；悬停只换底色，文字不位移。 */
 .se-suggest {
   --row-count: 0;
   height: calc(var(--row-count) * 30px);
-  margin: 0;
+  margin: 6px 0;
   padding: 0;
   overflow: hidden;
   list-style: none;
-  border-radius: 0 0 20px 20px;
+  border-radius: var(--search-radius);
   background-color: rgba(var(--alpha-bg), 0.98);
+  box-shadow: 0 0 10px 3px #00000029;
   transition: height 0.2s;
   text-align: left;
-  -webkit-backdrop-filter: blur(15px);
-  backdrop-filter: blur(15px);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 .se-suggest-item {
   display: flex;

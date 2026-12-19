@@ -166,6 +166,18 @@ it('内置搜索设置提供顶部标签、结果增强与开关样式的新标�
   expect(dialog).toContain('.native-widget-dialog:focus {')
 })
 
+it('搜索历史浮层沿用引擎菜单的独立圆角卡片样式', () => {
+  const sources = [
+    readFileSync(new URL('../src/desktop/NativeSearch.vue', import.meta.url), 'utf8'),
+    readFileSync(new URL('../src/desktop/open-widgets/search.js', import.meta.url), 'utf8'),
+  ]
+  for (const source of sources) {
+    expect(source).not.toContain('has-suggest')
+    expect(source).not.toContain('suggestOpen')
+    expect(source).toMatch(/\.se-suggest\s*\{[^}]*margin:\s*6px 0;[^}]*border-radius:\s*var\(--search-radius\);[^}]*box-shadow:/s)
+  }
+})
+
 it('搜索首帧有输入框，支持历史/中文输入保护/新标签搜索，Escape 与卸载释放监听', async () => {
   const view = mount(NativeSearch, {
     engines: { engines: [{ key: 'bing', title: '必应', href: 'https://www.bing.com/search?q=%s' }], active: 'bing', openInNewTab: true },
