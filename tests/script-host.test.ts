@@ -85,12 +85,12 @@ it('自动预览不携带浏览器凭据或打开独立页面，正式桌面保�
 it('商城预览不读取账号资料或打开账号面板，桌面使用当前会话资料', async () => {
   const s = setup()
   const opened = vi.fn()
-  Object.assign(s.window, { __XTAB_USER: () => ({ id: 'current', name: '当前用户', avatar: '' }), __XTAB_OPEN: opened })
+  Object.assign(s.window, { __XTAB_USER: () => ({ id: 'current', name: '当前用户', avatar: '', token: 'token-current' }), __XTAB_OPEN: opened })
   const preview = s.host(true)
   expect(await preview.api.handle('user', 'user')).toBeNull()
   await preview.api.handle('account', 'account')
   expect(opened).not.toHaveBeenCalled()
-  expect(await s.host().api.handle('user', 'user')).toEqual({ id: 'current', name: '当前用户', avatar: '' })
+  expect(await s.host().api.handle('user', 'user')).toEqual({ id: 'current', name: '当前用户', avatar: '', token: 'token-current' })
 })
 it('宿主暂停后停止轮询与存储检查，恢复时按原参数重新注册', async () => {
   const s = setup(),
@@ -530,7 +530,7 @@ it('排队的自身写入失败时不能吞掉同键真实远端变化', async (
   ])
 })
 
-it('账号资料与备忘录共用登录态，只返回展示字段并可打开账号面板', async () => {
+it('账号资料与备忘录共用登录态，返回展示字段与会话令牌并可打开账号面板', async () => {
   const s = setup(),
     host = s.host()
   expect(await host.api.handle('user', 'user', {})).toBeNull()
@@ -544,6 +544,7 @@ it('账号资料与备忘录共用登录态，只返回展示字段并可打开�
     id: 'u-1',
     name: '云创用户',
     avatar: 'data:image/svg+xml,%3Csvg%3E',
+    token: '',
   })
   const opened: string[] = []
   ;(s.window as any).__XTAB_OPEN = (panel: string) => opened.push(panel)

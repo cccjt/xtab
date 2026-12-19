@@ -480,6 +480,10 @@
   :is(.own-desktop, .own-drag-layer) .app-sidebar {
     width: 40px !important;
   }
+  /* 窄屏侧栏已改为左侧横向图标条，宽度按内容与视口自适应，不再固定 40px。 */
+  :is(.own-desktop, .own-drag-layer) .app-sidebar.is-mobile {
+    width: auto !important;
+  }
   :is(.own-desktop, .own-drag-layer) .app-sidebar-body {
     font-size: 11px !important;
   }

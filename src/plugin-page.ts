@@ -1,6 +1,8 @@
 import './tokens.css'
 import './plugin-page.css'
 import { isExtension, request, requestWidget } from './bridge'
+import { readStore } from './storage'
+import type { Session } from './auth'
 import { scriptNetwork } from './script-network'
 import { renderScriptPage, disposeScriptPageRenders } from './script-render-client'
 import { scriptScheduleStore } from './script-schedule-store'
@@ -386,14 +388,16 @@ async function initialize(event: Event) {
           : Promise.reject(Error('后台运行仅支持桌面组件实例')),
       onPage: routeAction,
       onRoute: routeAction,
-      user: () =>
-        profile
-          ? {
-              id: profile.userId,
-              name: profile.nickname || '云创未来用户',
-              avatar: avatarImageUrl(profile.avatar),
-            }
-          : null,
+      user: async () => {
+        if (!profile) return null
+        const session = await readStore<Session | null>('session')
+        return {
+          id: profile.userId,
+          name: profile.nickname || '云创未来用户',
+          avatar: avatarImageUrl(profile.avatar),
+          token: session?.token || '',
+        }
+      },
       onError: (error) => toast(String((error as Error)?.message || error)),
     })
     target.postMessage(

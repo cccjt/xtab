@@ -641,13 +641,14 @@ export function createBackgroundRuntime(deps: BackgroundRuntimeDeps) {
 
   async function profile() {
     const session = await deps.storage
-      .read<{ profile?: { userId?: string; nickname?: string; avatar?: string | null } } | null>('session')
+      .read<{ token?: string; profile?: { userId?: string; nickname?: string; avatar?: string | null } } | null>('session')
       .catch(() => undefined)
     if (!session?.profile?.userId) return null
     return {
       id: session.profile.userId,
       name: session.profile.nickname || '云创未来用户',
       avatar: avatarImageUrl(session.profile.avatar),
+      token: session.token || '',
     }
   }
 

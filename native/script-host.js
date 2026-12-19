@@ -124,7 +124,7 @@ export function createScriptHost({component,storageComponent=component,cacheComp
   // 本地存储按组件隔离；其他组件不会因本次写入改变，只唤醒同一组件的其他宿主。
   for(const host of hosts)if(host!==hostApi&&host.component===storageComponent)void host.check({shared:true});
  }
-/** 桌面侧栏共享的账号资料：只返回展示字段，不暴露令牌、手机号和内部角色。 */
+/** 桌面侧栏共享的账号资料：展示字段与组件调用自有后端所需的会话令牌。 */
 function sharedUser(){
  try{
   // 自有桌面直接提供当前账号资料，不依赖旧 iframe 的 localStorage 镜像。
@@ -135,6 +135,7 @@ function sharedUser(){
    id:value._id.slice(0,64),
    name:String(value.nickname||'云创未来用户').slice(0,40),
    avatar:typeof value.avatar==='string'&&/^data:image\//.test(value.avatar)?value.avatar.slice(0,300000):'',
+   token:'',
   };
  }catch{return null}
 }
