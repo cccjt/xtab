@@ -70,7 +70,7 @@ function mount(settings: Record<string, any> = {}, listener?: () => void) {
     },
   })
   const root = node()
-  const app = renderer.createApp(compiled.default, listener ? { onOpenSettingsPage: listener } : {})
+  const app = renderer.createApp(compiled.default, listener ? { onOpenAiDialog: listener } : {})
   app.mount(root)
   cleanups.push(() => app.unmount())
   const nodes = (el: Node = root): Node[] => [el, ...el.children.flatMap((child) => nodes(child))]
@@ -103,7 +103,7 @@ it('已开启、已配对、已读或网页版都不显示使用说明', async (
   bridge.isExtension = true
 })
 
-it('点击「打开 AI 连接」记录已读并通知宿主打开设置面板的 AI 连接页', async () => {
+it('点击「打开 AI 连接」记录已读并通知宿主打开独立 AI 连接弹窗', async () => {
   bridge.isExtension = true
   const listener = vi.fn()
   const view = mount({}, listener)

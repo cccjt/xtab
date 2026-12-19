@@ -919,6 +919,12 @@
   box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.28);
   transform: translateY(105%);
   transition: transform 0.24s ease;
+  pointer-events: auto;
+}
+
+/* 面板收起后外层容器仍覆盖底部；必须让出指针，否则整块屏幕无法触摸滚动。 */
+.app-sidebar.is-mobile:not(.is-mobile-open)[data-xtab-sidebar] {
+  pointer-events: none;
 }
 
 .app-sidebar.is-mobile.is-mobile-open .app-sidebar-body[data-xtab-sidebar],

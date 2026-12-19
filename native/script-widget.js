@@ -54,7 +54,11 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
  // 移动端模拟下沙箱 iframe 的内部视口会小于元素尺寸，按实测比例放大 iframe 画布后内容才能 1:1 落在卡片/详情上。
  const frameRatio=ref(1),detailFrameRatio=ref(1);
  // 手机模拟下沙箱 iframe 视口被压缩且整屏画布只绘制左上角；检测到缩放后卡片改用局部坐标系。
- const compactLayout=ref(false);
+ // 手机网页版直接使用卡片局部坐标系：整屏画布在部分内置浏览器里会被裁切或错位。
+ const compactLayout=ref(false),detectedCompact=ref(false);
+ const narrowHost=()=>!IS_EXTENSION&&typeof window!=='undefined'&&window.innerWidth<=480;
+ function refreshCompact(){compactLayout.value=detectedCompact.value||narrowHost();}
+ refreshCompact();
  let bootSeen=false,detailBootSeen=false;
  // 分组常驻后整块面板会被整屏平移：把卡片坐标换算成「本组在前台时」的位置，
  // iframe 偏移与沙箱根节点用同一个值，滑动过程中内容自然跟随卡片，无需逐帧纠正。
@@ -301,8 +305,8 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
  // 每次布局更新重新限制浮窗总面积，窗口缩小时不能放大成整屏遮罩。
  function canFloat(){return !compactLayout.value&&!props.preview&&surfaces.value.length>0&&surfaces.value.every(rect=>rect.width<=Math.min(360,Math.max(0,window.innerWidth-32)))&&surfaces.value.reduce((sum,rect)=>sum+rect.width*rect.height,0)<=window.innerWidth*window.innerHeight*.4;}
  // Popover 进入浏览器顶层而不移动 iframe，裁切区域外的点击自然交还桌面。
- function syncSurfaces(){if(destroying||stopping||restarting)return;if(!canResizeDetail())endDetailResize();if(!canDragDetail())endDetailDrag();if(fullscreen.value||window.innerWidth<=720)resetDetailDrag();else scheduleDetailClamp();cardMedia?.sync();detailMedia?.sync();const element=surface.value,rect=anchor.value?.getBoundingClientRect?.();clip.value=notesClipPath(rect,surfaces.value,window.innerWidth,window.innerHeight);const floating=canFloat()&&view.value==='card';surfaceActive.value=floating;if(element){const visible=!!element.matches?.(':popover-open');if(floating){if(!visible)element.showPopover?.();}else if(visible)element.hidePopover?.();}const next=layout(),key=JSON.stringify(next);frameLayout.value=next;if(key!==lastLayout){lastLayout=key;post({type:'xtab-script:layout',layout:next});}const rectKey=rect?`${Math.round(rect.left)},${Math.round(rect.top)},${Math.round(rect.width)},${Math.round(rect.height)}`:'';  if(rectKey===stableRect)stableFrames+=1;else{stableRect=rectKey;stableFrames=0;}if(floating&&typeof requestAnimationFrame==='function'){if(stableFrames<8){if(positionTimer){clearTimeout(positionTimer);positionTimer=0;}if(positionFrame==null)positionFrame=requestAnimationFrame(()=>{positionFrame=null;syncSurfaces();});}else if(positionFrame==null&&!positionTimer)positionTimer=setTimeout(()=>{positionTimer=0;syncSurfaces();},100);}else{if(positionFrame!=null){cancelAnimationFrame(positionFrame);positionFrame=null;}if(positionTimer){clearTimeout(positionTimer);positionTimer=0;}}}
- function clearSurfaces(){surfaces.value=[];surfaceActive.value=false;lastLayout='';stableRect='';stableFrames=0;if(positionFrame!=null){cancelAnimationFrame(positionFrame);positionFrame=null;}if(positionTimer){clearTimeout(positionTimer);positionTimer=0;}if(surface.value?.matches?.(':popover-open'))surface.value.hidePopover();}
+ function syncSurfaces(){if(destroying||stopping||restarting)return;if(!canResizeDetail())endDetailResize();if(!canDragDetail())endDetailDrag();if(fullscreen.value||window.innerWidth<=720)resetDetailDrag();else scheduleDetailClamp();cardMedia?.sync();detailMedia?.sync();const element=surface.value,rect=anchor.value?.getBoundingClientRect?.();clip.value=notesClipPath(rect,surfaces.value,window.innerWidth,window.innerHeight);const floating=canFloat()&&view.value==='card';surfaceActive.value=floating;if(element){let visible=false;try{visible=!!element.matches?.(':popover-open')}catch{}if(floating){if(!visible){try{element.showPopover?.()}catch{/* 内置浏览器不支持顶层浮层时退回普通容器，不能把卡片一起隐藏。*/try{element.removeAttribute?.('popover')}catch{}}}}else if(visible){try{element.hidePopover?.()}catch{}}}const next=layout(),key=JSON.stringify(next);frameLayout.value=next;if(key!==lastLayout){lastLayout=key;post({type:'xtab-script:layout',layout:next});}const rectKey=rect?`${Math.round(rect.left)},${Math.round(rect.top)},${Math.round(rect.width)},${Math.round(rect.height)}`:'';  if(rectKey===stableRect)stableFrames+=1;else{stableRect=rectKey;stableFrames=0;}if(floating&&typeof requestAnimationFrame==='function'){if(stableFrames<8){if(positionTimer){clearTimeout(positionTimer);positionTimer=0;}if(positionFrame==null)positionFrame=requestAnimationFrame(()=>{positionFrame=null;syncSurfaces();});}else if(positionFrame==null&&!positionTimer)positionTimer=setTimeout(()=>{positionTimer=0;syncSurfaces();},100);}else{if(positionFrame!=null){cancelAnimationFrame(positionFrame);positionFrame=null;}if(positionTimer){clearTimeout(positionTimer);positionTimer=0;}}}
+ function clearSurfaces(){surfaces.value=[];surfaceActive.value=false;lastLayout='';stableRect='';stableFrames=0;if(positionFrame!=null){cancelAnimationFrame(positionFrame);positionFrame=null;}if(positionTimer){clearTimeout(positionTimer);positionTimer=0;}if(surface.value?.matches?.(':popover-open'))try{surface.value.hidePopover()}catch{}}
  // 点击组件以外的桌面区域时通知沙箱关闭内部下拉；组件收起后再由 surfaces 流程隐藏浮层。
  let outsideTimer=0;
  const onOutsidePointer=event=>{
@@ -561,7 +565,10 @@ function detailRequest(target,params){
    const width=Number(data.value?.width);
    if(event.source===frame.value?.contentWindow){
     // 卡片坐标系默认是宿主视口；实测沙箱视口被压缩时改用卡片局部坐标系，避免整屏画布只绘制左上角。
-    if(!bootSeen&&width>0&&window.innerWidth>width*1.02){frameRatio.value=window.innerWidth/width;if(!props.preview)compactLayout.value=true;}
+    if(!bootSeen&&width>0){
+     const target=compactLayout.value?(anchor.value?.getBoundingClientRect?.().width||window.innerWidth):window.innerWidth;
+     if(target>width*1.02){frameRatio.value=target/width;if(!props.preview){detectedCompact.value=true;compactLayout.value=true;}}
+    }
     if(width>0)bootSeen=true;
     return;
    }
@@ -601,6 +608,14 @@ function detailRequest(target,params){
   if(type==='xtab-script:debug'){debugEvent({type:'log',level:value?.level,args:value?.args,stack:value?.stack});return;}
   if(type==='xtab-script:pageMessage'){try{cardPageChannel?.post(value?.data);}catch(reason){error.value=reason.message;debugEvent({type:'error',message:error.value});}return;}
   if(type==='xtab-script:ready'){cardReady.value=true;debugEvent({type:'ready'});return;}
+  // 组件内部无法继续滚动时，把滚轮/触屏增量交给桌面滚动和分组切换。
+  if(type==='xtab-script:gesture'){
+   if(!props.preview&&!props.debug&&view.value==='card'&&typeof window.dispatchEvent==='function'&&typeof CustomEvent==='function'){
+    const kind=value?.kind==='pan'?'pan':'wheel',phase=value?.phase==='start'||value?.phase==='end'?value.phase:'move',deltaY=Number(value?.deltaY);
+    if(kind==='pan'||Number.isFinite(deltaY))window.dispatchEvent(new CustomEvent('xtab:desktop-gesture',{detail:{kind,phase,deltaY:Number.isFinite(deltaY)?deltaY:0}}));
+   }
+   return;
+  }
   // 当前窗口与 run 已校验；快照永远只生成 img，不能把组件节点挂到宿主。
   if(type==='xtab-script:painted'||type==='xtab-script:snapshot'){
    if(props.preview||props.debug||debugSink||overrideSource||stopping||restarting||destroying||error.value||!running.value)return;
@@ -654,12 +669,13 @@ function detailRequest(target,params){
  watch(anchor,value=>{observer?.disconnect();if(value&&typeof ResizeObserver==='function'){observer=new ResizeObserver(syncSurfaces);observer.observe(value);}});
  // 检测到沙箱视口缩放后改用卡片局部坐标：同步重发布局并让 iframe 按卡片尺寸重建画布。
  watch(compactLayout,()=>{lastLayout='';void nextTick().then(syncSurfaces);});
- window.addEventListener('resize',syncSurfaces);window.addEventListener('scroll',syncSurfaces,true);
+ const resizeSurfaces=()=>{refreshCompact();syncSurfaces();};
+ window.addEventListener('resize',resizeSurfaces);window.addEventListener('scroll',syncSurfaces,true);
  // 渲染模型会被桌面重建；分别比较字段值，时钟更新不得重启脚本。
  watch([()=>props.data.config.sourceScript,()=>props.data.config.scriptEnabled,()=>props.data.config.pluginId,()=>props.data.config.scriptUid,()=>props.data.config.pluginVersion,()=>snapshotOwner?.value],()=>{syncWebLocked();restart()});window.addEventListener('message',receive);
  window.addEventListener('xtab:dispose-scripts',stopForImport);
  window.addEventListener('xtab:plugin-package-ready',packageReady);window.addEventListener('online',packageOnline);
- unmounted(()=>{destroying=true;clearPackageRetry();window.removeEventListener('xtab:plugin-package-ready',packageReady);window.removeEventListener('online',packageOnline);observer?.disconnect();window.removeEventListener('resize',syncSurfaces);window.removeEventListener('scroll',syncSurfaces,true);globalThis.document?.removeEventListener?.('pointerdown',onOutsidePointer,true);clearTimeout(outsideTimer);unregisterCard?.();window.removeEventListener('xtab:dispose-scripts',stopForImport);if(dialog.value?.open)dialog.value.close();if(detailDialog.value?.open)detailDialog.value.close();void stop().finally(()=>window.removeEventListener('message',receive));});
+ unmounted(()=>{destroying=true;clearPackageRetry();window.removeEventListener('xtab:plugin-package-ready',packageReady);window.removeEventListener('online',packageOnline);observer?.disconnect();window.removeEventListener('resize',resizeSurfaces);window.removeEventListener('scroll',syncSurfaces,true);globalThis.document?.removeEventListener?.('pointerdown',onOutsidePointer,true);clearTimeout(outsideTimer);unregisterCard?.();window.removeEventListener('xtab:dispose-scripts',stopForImport);if(dialog.value?.open)dialog.value.close();if(detailDialog.value?.open)detailDialog.value.close();void stop().finally(()=>window.removeEventListener('message',receive));});
  // 卡片 iframe 默认保持整屏视口与固定偏移；沙箱视口被压缩时改为卡片局部画布。
  function cardFrameStyle(){
   if(props.preview)return undefined;

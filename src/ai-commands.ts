@@ -146,6 +146,8 @@ function scriptPluginPayload(meta: ReturnType<typeof readScriptMeta>, source: st
     category: normalizeCategory(meta.category),
     size: meta.size,
     source,
+    // AI 桥接写入的草稿由 AI 自行保留源码，编辑器保存时不再要求本机备份目录。
+    aiManaged: true,
   }
 }
 
@@ -263,6 +265,7 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
       pluginId: plugin.id,
       pluginVersion: plugin.version,
       scriptUid: cleanText(params.scriptUid, 64) || undefined,
+      aiManaged: true,
     })
     const mutation = await mutate(deps, (snapshot) => insertItem(snapshot, placementOf(params), item))
     return {
@@ -340,6 +343,7 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
             source,
             pluginId: plugin?.id,
             pluginVersion: plugin?.version,
+            aiManaged: true,
           })
           return 1
         }
@@ -349,6 +353,7 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
           description: meta!.description,
           size: nextSize || undefined,
           pluginVersion: plugin?.version,
+          aiManaged: true,
         })
         return updated.items.length
       })
@@ -462,6 +467,8 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
       size: scriptItemSize(meta.size),
       pluginId: plugin?.id || pluginId || undefined,
       pluginVersion: plugin?.version,
+      // 已有插件只是添加到桌面；直接带源码新建的本机卡片属于 AI 创建。
+      aiManaged: !pluginId,
     })
     const mutation = await mutate(deps, (snapshot) => insertItem(snapshot, placementOf(params), item))
     if (plugin?.id && !String(plugin.id).startsWith('local-'))

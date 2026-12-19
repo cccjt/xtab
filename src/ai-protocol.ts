@@ -239,7 +239,7 @@ export function bridgeStatusText(state: AiBridgeState): string {
   if (state.status === 'pairing') return 'AI 待确认连接申请'
   if (state.status === 'waiting' && state.bridge && !state.paired) return '等待 AI 申请连接'
   if (state.status === 'awaiting-client') return '等待 AI 上报客户端和模型 · ' + label
-  if (state.status === 'connected') return aiClientsText(state.clients)
+  if (state.status === 'connected') return 'AI 已连接 · ' + aiClientsText(state.clients)
   if (state.status === 'active') return 'AI 正在操作 · ' + aiClientsText(state.clients)
   if (state.status === 'error') return 'AI 连接异常'
   return '等待 AI 桥接'

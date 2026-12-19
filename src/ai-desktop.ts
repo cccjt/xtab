@@ -135,6 +135,7 @@ export function updateItem(
     iconText?: string
     backgroundColor?: string
     iconSrc?: string
+    aiManaged?: boolean
   },
 ): { snapshot: AiDesktopSnapshot; item: AiDesktopItem; group: AiDesktopGroup } {
   const found = findItem(snapshot, itemId)
@@ -163,6 +164,10 @@ export function updateItem(
     item.type = 'icon'
     item.customIcon = true
   }
+  if (patch.aiManaged !== undefined) {
+    if (!item.config || typeof item.config !== 'object') item.config = {}
+    item.config.aiManaged = patch.aiManaged
+  }
   return { snapshot, item, group: found.group }
 }
 
@@ -170,7 +175,7 @@ export function updateItem(
 export function updatePluginItems(
   snapshot: AiDesktopSnapshot,
   pluginId: string,
-  patch: { source?: string; name?: string; description?: string; size?: string; pluginVersion?: string },
+  patch: { source?: string; name?: string; description?: string; size?: string; pluginVersion?: string; aiManaged?: boolean },
   oldPluginId = '',
 ): { snapshot: AiDesktopSnapshot; items: AiDesktopItem[] } {
   const items: AiDesktopItem[] = []
@@ -192,6 +197,7 @@ export function updatePluginItems(
       if (patch.size !== undefined) item.size = patch.size
       config.pluginId = pluginId
       if (patch.pluginVersion !== undefined) config.pluginVersion = patch.pluginVersion
+      if (patch.aiManaged !== undefined) config.aiManaged = patch.aiManaged
       items.push(item)
     }
   }
@@ -250,6 +256,8 @@ export function createScriptItem(input: {
   pluginId?: string
   pluginVersion?: string
   scriptUid?: string
+  /** AI 桥接创建的本机组件：源码由 AI 自行保留，编辑保存时跳过本机备份目录提示。 */
+  aiManaged?: boolean
 }): AiDesktopItem {
   const config: Record<string, any> = {
     sourceScript: input.source,
@@ -260,6 +268,7 @@ export function createScriptItem(input: {
   }
   if (input.pluginId) config.pluginId = input.pluginId
   if (input.pluginVersion) config.pluginVersion = input.pluginVersion
+  if (input.aiManaged) config.aiManaged = true
   return {
     id: iconId(),
     type: 'component',

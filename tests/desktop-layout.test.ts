@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest'
 import { createBootstrapDesktop as createDesktop, legacyResourceRoot } from '../src/native-model'
 import { hotSearchComponentConfig } from '../src/desktop/component-config'
 import {
+  aloneInRows,
   assetPath,
   clockConfig,
   clockParts,
@@ -44,6 +45,23 @@ describe('自研桌面渲染模型', () => {
     }
     expect(assetPath('/media/catalog/002.svg')).toBe('/media/catalog/002.svg')
     expect(assetPath('https://example.com/media/icon/logo.svg')).toBe('https://example.com/media/icon/logo.svg')
+  })
+
+  it('独占整行的卡片才居中，多卡共享行保持原格位', () => {
+    const cell = (id: string, x: number, y: number, w: number, h: number) => ({ entry: readEntry({ id })!, x, y, w, h })
+    // 7 列窄窗口里 4 列卡片各占一行：前后卡片不共享行，可以居中。
+    const weather = cell('weather', 1, 5, 4, 2),
+      calendar = cell('calendar', 1, 7, 4, 2)
+    expect(aloneInRows(weather, [weather, calendar], 7)).toBe(true)
+    // 已经铺满整行的卡片无需居中。
+    const wide = cell('wide', 1, 1, 7, 1)
+    expect(aloneInRows(wide, [wide], 7)).toBe(false)
+    // 同一行放了两张卡片时保持左右排布。
+    const pair = [cell('a', 1, 1, 4, 2), cell('b', 5, 1, 4, 2)]
+    expect(aloneInRows(pair[0]!, pair, 8)).toBe(false)
+    // 跨行卡片与另一行的卡片重叠行时也不能居中，避免跳位。
+    const stacked = [cell('a', 1, 1, 4, 2), cell('b', 5, 1, 2, 1)]
+    expect(aloneInRows(stacked[0]!, stacked, 8)).toBe(false)
   })
 
   it('条目转换丢弃缺少标识的数据并展开文件夹一层', () => {

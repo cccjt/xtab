@@ -66,6 +66,7 @@ import {
   updateEntry,
 } from './model'
 import {
+  aloneInRows as isAloneInRows,
   clockConfig,
   desktopGroups,
   entryCardHeight,
@@ -475,9 +476,11 @@ function mainItemStyle(entry: DesktopEntry, groupId: string) {
   const grid = gridFor(groupId),
     span = entrySpan(entry),
     cols = Math.min(span.cols, grid.columns),
-    preview = previewFor(entry)
+    preview = previewFor(entry),
+    centered = aloneInRows(entry, groupId)
   return {
-    gridArea: itemGridArea(entry, groupId),
+    gridArea: itemGridArea(entry, groupId, centered),
+    justifySelf: centered ? ('center' as const) : undefined,
     width: (preview ? preview.width : cols * grid.cell + (cols - 1) * grid.gap) + 'px',
     height: (preview ? preview.height : entryCardHeight(entry, span.rows, grid.cell, grid.rowGap)) + 'px',
     // 左/上边拖拽时整体反向平移，保证对边视觉固定。
@@ -801,10 +804,20 @@ const placementCache = computed(
 function placements(groupId: string) {
   return placementCache.value.get(groupId) || []
 }
-function itemGridArea(entry: DesktopEntry, groupId: string) {
+/** 独占整行（含跨行卡片占用的全部行）的条目横向居中，窄窗口只剩一列时不再整体贴左。 */
+function aloneInRows(entry: DesktopEntry, groupId: string) {
+  if (layoutMode.value === 'sparse') return false
+  const columns = gridFor(groupId).columns,
+    cells = placements(groupId),
+    cell = cells.find((item) => item.entry.id === entry.id)
+  return !!cell && isAloneInRows(cell, cells, columns)
+}
+/** 独占一行的卡片把网格区域扩展到整行，再由 justify-self 居中，宽度仍保持卡片尺寸。 */
+function itemGridArea(entry: DesktopEntry, groupId: string, centered = false) {
+  const grid = gridFor(groupId)
   const cell = placements(groupId).find((item) => item.entry.id === entry.id)
-  if (cell) return `${cell.y} / ${cell.x} / span ${cell.h} / span ${cell.w}`
-  return `span ${entrySpan(entry).rows} / span ${Math.min(entrySpan(entry).cols, gridFor(groupId).columns)}`
+  if (cell) return centered ? `${cell.y} / 1 / span ${cell.h} / span ${grid.columns}` : `${cell.y} / ${cell.x} / span ${cell.h} / span ${cell.w}`
+  return `span ${entrySpan(entry).rows} / span ${Math.min(entrySpan(entry).cols, grid.columns)}`
 }
 /** 落下后等待引擎清理克隆节点，再交给 Vue 更新快照，防止两者同时操作 DOM。 */
 function finishDrag(result: DragResult) {

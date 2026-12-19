@@ -295,6 +295,14 @@ function savedPosition(entry: DesktopEntry, columns: number, fallback = false): 
   return picked ? { x: picked.x, y: picked.y } : null
 }
 
+/** 判断条目是否独占它占用的所有行；窄窗口一行只放得下一张卡片时用于横向居中。 */
+export function aloneInRows(cell: GridPlacement, cells: GridPlacement[], columns: number): boolean {
+  if (cell.w >= columns) return false
+  return !cells.some(
+    (other) => other.entry.id !== cell.entry.id && other.y <= cell.y + cell.h - 1 && other.y + other.h - 1 >= cell.y,
+  )
+}
+
 /**
  * 网格装箱：完全照搬参考实现的落位顺序。
  * 1) 当前列数下保存的坐标可用且未被占用时直接使用；

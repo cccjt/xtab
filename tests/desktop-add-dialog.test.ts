@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createRenderer, nextTick, reactive, ssrContextKey } from 'vue'
 import * as scriptDraftStore from '../src/script-draft-store'
 import DesktopAddDialog from '../src/desktop/DesktopAddDialog.vue'
@@ -11,6 +11,16 @@ import * as packageStore from '../native/plugin-package-store.js'
 import { parsePluginPackage } from '../native/plugin-package.js'
 import * as introductionAssets from '../src/plugin-introduction-assets'
 import { buildPluginPackageZip } from '../src/desktop/plugin-package-export'
+import * as localBackup from '../src/local-component-backup'
+
+// 备份目录由用户手势选择，测试里只验证提示时机，不真正访问文件系统。
+vi.mock('../src/local-component-backup', () => ({
+  chooseLocalBackupDirectory: vi.fn(),
+  localBackupDirectoryStatus: vi.fn(),
+  localBackupSupported: vi.fn(() => false),
+  requestLocalBackupPermission: vi.fn(),
+  writeLocalComponentBackup: vi.fn(),
+}))
 
 // 只隔离本机调试传输与编辑器滚动条；组件 setup、响应式状态和保存逻辑均真实执行。
 vi.mock('../src/desktop/add-dialog-debug.js', () => ({
@@ -84,6 +94,13 @@ type Node = {
   focus(): void
 }
 const unmounts: (() => void)[] = []
+beforeEach(() => {
+  vi.mocked(localBackup.localBackupSupported).mockReturnValue(false)
+  vi.mocked(localBackup.localBackupDirectoryStatus).mockReset()
+  vi.mocked(localBackup.chooseLocalBackupDirectory).mockReset()
+  vi.mocked(localBackup.requestLocalBackupPermission).mockReset()
+  vi.mocked(localBackup.writeLocalComponentBackup).mockReset()
+})
 afterEach(async () => {
   for (const unmount of unmounts.splice(0)) unmount()
   // 执行器卸载后异步撤销消息监听，等清理结束再恢复浏览器测试环境。
@@ -569,6 +586,51 @@ it('外部脚本编辑入口直接进入代码编辑器，保存回同一实例�
   expect(items[1]).toMatchObject({ id: 'script', name: '从桌面编辑', config: { scriptStorage: { secret: '保留' } } })
   expect(initial).toEqual(before)
   expect(view.service.mock.calls.some(([, params]) => params.action === 'save')).toBe(false)
+  expect(view.errors).toEqual([])
+})
+
+it('点击编辑不再弹出本机备份目录，手动保存时才提示选择', async () => {
+  vi.mocked(localBackup.localBackupSupported).mockReturnValue(true)
+  vi.mocked(localBackup.localBackupDirectoryStatus).mockResolvedValue({
+    supported: true,
+    configured: false,
+    name: '',
+    permission: 'prompt',
+  })
+  vi.mocked(localBackup.chooseLocalBackupDirectory).mockResolvedValue({ name: '备份' } as any)
+  vi.mocked(localBackup.writeLocalComponentBackup).mockResolvedValue({ at: 1, count: 0, name: '备份' })
+  const saved = vi.spyOn(draftStore, 'saveScriptDraft')
+  const initial = desktop()
+  const view = await mount(initial, (initial.navConfig[0].children as Record<string, any>[])[1])
+  // 进入编辑器不再检查目录，也不再打断编辑。
+  expect(localBackup.localBackupDirectoryStatus).not.toHaveBeenCalled()
+  expect(localBackup.chooseLocalBackupDirectory).not.toHaveBeenCalled()
+  view.button('保存').props.onClick()
+  await vi.waitFor(() => expect(localBackup.chooseLocalBackupDirectory).toHaveBeenCalledTimes(1))
+  await vi.waitFor(() => expect(view.change).toHaveBeenCalledTimes(1))
+  expect(localBackup.writeLocalComponentBackup).toHaveBeenCalledTimes(1)
+  expect(saved.mock.calls.at(-1)?.[0].aiManaged).toBeUndefined()
+  expect(view.errors).toEqual([])
+})
+
+it('AI 创建的组件保存时不再提示本机备份目录并保留 aiManaged', async () => {
+  vi.mocked(localBackup.localBackupSupported).mockReturnValue(true)
+  vi.mocked(localBackup.localBackupDirectoryStatus).mockResolvedValue({
+    supported: true,
+    configured: false,
+    name: '',
+    permission: 'prompt',
+  })
+  const saved = vi.spyOn(draftStore, 'saveScriptDraft')
+  const initial = desktop()
+  const entry = (initial.navConfig[0].children as Record<string, any>[])[1]
+  entry.config.aiManaged = true
+  const view = await mount(initial, entry)
+  view.button('保存').props.onClick()
+  await vi.waitFor(() => expect(view.change).toHaveBeenCalledTimes(1))
+  expect(localBackup.localBackupDirectoryStatus).not.toHaveBeenCalled()
+  expect(localBackup.chooseLocalBackupDirectory).not.toHaveBeenCalled()
+  expect(saved.mock.calls.at(-1)?.[0]).toMatchObject({ aiManaged: true })
   expect(view.errors).toEqual([])
 })
 

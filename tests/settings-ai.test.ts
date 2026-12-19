@@ -214,7 +214,11 @@ it('点击提示词框右上角复制图标复制默认提示词并显示已复�
   expect(writeText).toHaveBeenCalledTimes(1)
   const prompt = writeText.mock.calls[0][0]
   expect(prompt).toContain('https://xtab.ycwlsoft.com/dev/xtab-ai.html')
-  expect(prompt).toContain('生成好后自动帮我打开页面，然后等待我进行下一步调整')
+  expect(prompt).toContain('并按页面说明接入 xTab AI 桥接。')
+  // 配对、声明、断开与提交审核等规则统一由安装页说明，提示词不再重复。
+  expect(prompt).not.toContain('多个 AI 客户端可能同时在线')
+  expect(prompt).not.toContain('任务结束后必须主动断开')
+  expect(prompt).not.toContain('提交审核')
   expect(prompt).toContain('当前 xTab 识别码（browserId）：local-xtab')
   expect(prompt).not.toContain('端口')
   expect(view.byAria('已复制')).toBeTruthy()
@@ -332,8 +336,8 @@ it('已连接时主行显示持续时间，说明行展示客户端和模型，�
       ],
     },
   })
-  // 已连接不再显示「AI 已连接」，主行直接以状态灯和客户端摘要开头。
-  expect(view.nodes().some((el) => el.text.includes('AI 已连接'))).toBe(false)
+  // 已连接保留提示文字：状态灯 +「AI 已连接」+ 客户端摘要。
+  expect(view.nodes().some((el) => el.text.includes('AI 已连接 · Codex 等 2 个 AI 客户端'))).toBe(true)
   expect(view.nodes().some((el) => el.text.includes('Codex 等 2 个 AI 客户端'))).toBe(true)
   expect(view.nodes().some((el) => el.text.includes('持续 3 分钟'))).toBe(true)
   // 客户端另起内置格子，每个客户端一行，不混在状态说明里。

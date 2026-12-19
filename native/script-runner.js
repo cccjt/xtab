@@ -534,4 +534,60 @@
    new Function(...Object.keys(api),'"use strict";\n'+message.code+'\n//# sourceURL=xtab-script-'+encodeURIComponent(metadata.name||'script')+'.js')(...Object.values(api));send('ready');
   }catch(error){report(error);}
  });
+ // 组件内部先滚动；到达边界后把滚轮或触摸增量交给宿主，用于滚动桌面和切换分组。
+ function edgeScrollable(target,delta){
+  for(let node=target;node&&node!==document.body&&node!==document.documentElement;node=node.parentElement){
+   if(!node||node.nodeType!==1||node.scrollHeight<=node.clientHeight+1)continue;
+   const overflow=getComputedStyle(node).overflowY;
+   if(!['auto','scroll','overlay'].includes(overflow))continue;
+   const max=node.scrollHeight-node.clientHeight;
+   if(delta>0?node.scrollTop<max-0.5:node.scrollTop>0.5)return true;
+  }
+  const root=document.scrollingElement;
+  if(root&&root.scrollHeight>root.clientHeight+1){const max=root.scrollHeight-root.clientHeight;if(delta>0?root.scrollTop<max-0.5:root.scrollTop>0.5)return true;}
+  return false;
+ }
+ // 鼠标一格约 100px；触控板小增量先累积，避免每个事件都让桌面滚动半格。
+ let wheelAccum=0,wheelTimer=0;
+ window.addEventListener('wheel',event=>{
+  if(!run||view!=='card'||event.defaultPrevented||event.ctrlKey||Math.abs(event.deltaX)>Math.abs(event.deltaY))return;
+  const delta=event.deltaY;
+  if(!Number.isFinite(delta)||!delta)return;
+  if(edgeScrollable(event.target,delta))return;
+  event.preventDefault();
+  if(Math.sign(delta)!==Math.sign(wheelAccum))wheelAccum=0;
+  wheelAccum+=delta;
+  clearTimeout(wheelTimer);wheelTimer=setTimeout(()=>{wheelAccum=0},160);
+  if(Math.abs(wheelAccum)<40)return;
+  const step=wheelAccum;wheelAccum=0;
+  send('gesture',{kind:'wheel',phase:'move',deltaY:step});
+ },{passive:false});
+ let touchY=0,startX=0,startY=0,touchForwarding=false,touchAxis='';
+ window.addEventListener('touchstart',event=>{
+  if(!run||view!=='card'||event.touches.length!==1)return;
+  touchY=startY=event.touches[0].clientY;startX=event.touches[0].clientX;touchForwarding=false;touchAxis='';
+  send('gesture',{kind:'pan',phase:'start',deltaY:0});
+ },{passive:true});
+ window.addEventListener('touchmove',event=>{
+  if(!run||view!=='card'||event.touches.length!==1||event.defaultPrevented)return;
+  const y=event.touches[0].clientY,x=event.touches[0].clientX,delta=touchY-y;
+  // 先判定手势主轴：横向拖动交还组件（如轮播图），不抢事件也不转发。
+  if(!touchAxis&&(Math.abs(startX-x)>8||Math.abs(startY-y)>8))touchAxis=Math.abs(startX-x)>Math.abs(startY-y)?'x':'y';
+  if(touchAxis==='x'){touchForwarding=false;return;}
+  if(touchAxis!=='y')return;
+  touchY=y;
+  if(!delta)return;
+  if(edgeScrollable(event.target,delta)){touchForwarding=false;return;}
+  // 组件内部没有可滚动区域或已到边界：接住手势，由宿主滚动桌面。
+  event.preventDefault();
+  touchForwarding=true;
+  send('gesture',{kind:'pan',phase:'move',deltaY:delta});
+ },{passive:false});
+ const endTouch=()=>{
+  if(!run||view!=='card'||!touchForwarding)return;
+  touchForwarding=false;
+  send('gesture',{kind:'pan',phase:'end',deltaY:0});
+ };
+ window.addEventListener('touchend',endTouch,{passive:true});
+ window.addEventListener('touchcancel',endTouch,{passive:true});
 })();

@@ -45,6 +45,8 @@ export interface PluginView {
   packageSha256: string
   /** 云端官方插件标识；空串表示普通组件，用于展示官方开源标记。 */
   official: string
+  /** 由 AI 桥接创建或更新：源码由 AI 自行保留，界面不再强制本机备份目录。 */
+  aiManaged?: boolean
 }
 
 /** 插件保存入参；id 为空表示新建。 */
@@ -60,6 +62,8 @@ interface PluginInput {
   author?: string
   extensionOnly: boolean
   openSource: boolean
+  /** AI 桥接写入的草稿标记；只在本地保存。 */
+  aiManaged?: boolean
 }
 
 const ACTIONS = new Set(['list', 'detail', 'mine', 'save', 'publish', 'install', 'uninstall', 'visibility', 'delete', 'cancelAudit'])
@@ -114,6 +118,7 @@ function normalize(value: unknown): PluginView {
   return {
     ...(row.local === true && typeof row.pluginId === 'string' && KEY.test(row.pluginId) ? { pluginId: row.pluginId } : {}),
     ...(row.privateDraft === true ? { privateDraft: true } : {}),
+    ...(row.aiManaged === true ? { aiManaged: true } : {}),
     id,
     name: text(row.name, 60, true),
     description: text(row.description, 500),
@@ -179,6 +184,7 @@ function input(value: Record<string, unknown>): PluginInput {
     extensionOnly: pageRules.extensionOnly,
     // 开源状态只是可见性开关，不进入审核；缺省视为开源，兼容旧客户端。
     openSource: value.openSource !== false,
+    ...(value.aiManaged === true ? { aiManaged: true } : {}),
   }
 }
 
@@ -269,6 +275,8 @@ async function saveLocal(params: PluginInput, author: string): Promise<PluginVie
       hasPackage: row?.hasPackage === true,
       packageSize: row?.packageSize || 0,
       packageSha256: row?.packageSha256 || '',
+      // 一旦由 AI 桥接写入，后续普通保存也保留标记，避免再次要求本机备份目录。
+      ...(row?.aiManaged === true || params.aiManaged === true ? { aiManaged: true } : {}),
     }
     const merged = row ? list.map((item) => (item.id === row!.id ? next : item)) : [next, ...list]
     if (draftBytes(merged) > DRAFT_BYTES) throw Error('本机草稿占用空间过大，请先发布或清理旧草稿')

@@ -65,14 +65,14 @@ export default {
       const minutes = Math.floor(seconds / 60)
       return minutes < 60 ? minutes + ' 分钟' : Math.floor(minutes / 60) + ' 小时 ' + (minutes % 60) + ' 分钟'
     }
-    /** 访问状态主行直接以状态灯和客户端开头；只有「正在操作」保留前置提示。 */
+    /** 访问状态主行以状态灯开头，保留「已连接/正在操作」提示文字后跟客户端。 */
     const statusText = () => {
       if (!enabled()) return 'AI 连接已关闭'
       if (aiState.value?.status === 'pairing') return 'AI 待确认'
       if (aiState.value?.status === 'waiting' && aiState.value?.bridge && !paired()) return '等待 AI 申请连接'
       if (aiState.value?.status === 'awaiting-client') return '等待 AI 上报客户端和模型'
       if (aiState.value?.status === 'active') return 'AI 正在操作 · ' + aiClientSummary(aiState.value?.clients)
-      if (aiState.value?.status === 'connected') return aiClientSummary(aiState.value?.clients)
+      if (aiState.value?.status === 'connected') return 'AI 已连接 · ' + aiClientSummary(aiState.value?.clients)
       if (aiState.value?.status === 'error') return 'AI 连接异常'
       return '等待 AI 桥接'
     }
@@ -160,9 +160,9 @@ export default {
     const installUrl = 'https://xtab.ycwlsoft.com/dev/xtab-ai.html'
     const introduction =
       '接入 Codex、Claude Code、WorkBuddy、Trae、Cursor 等 AI 开发工具，开发桌面组件'
-    // 默认提示词仅保留基本约定，详细步骤见安装页；界面与提示词均不展示端口号。
+    // 默认提示词只保留接入指令；配对、声明、断开与提交审核等规则统一由安装页说明。
     const promptSuffix = () =>
-      ' 并按页面说明接入 xTab AI 桥接；多个 AI 客户端可能同时在线，修改前先声明正在修改的目标，任务结束后必须主动断开 AI 连接。按我的要求开发组件或调试网页、爬虫脚本与浏览器 API。生成好后自动帮我打开页面，然后等待我进行下一步调整。提交审核、删除组件或从桌面移除前，必须先问我。' +
+      ' 并按页面说明接入 xTab AI 桥接。' +
       (aiState.value?.browser?.id ? '\n' + aiPromptTarget({ state: aiState.value }) : '')
     /** 页面提示词框与帮助弹窗共用同一段默认提示词，安装页链接可点击。 */
     const promptContent = () => [
