@@ -3859,6 +3859,12 @@
 .own-desktop .xtab-settings-modal .xtab-settings-action:hover {
   background: var(--settings-hover, #f7fafd);
 }
+.own-desktop .xtab-settings-modal .xtab-settings-action.is-danger {
+  color: #d14d4d;
+}
+.own-desktop .xtab-settings-modal .xtab-settings-action.is-danger:hover {
+  background: rgba(209, 77, 77, 0.08);
+}
 .own-desktop .xtab-settings-modal .xtab-ai-secondary:disabled,
 .own-desktop .xtab-settings-modal .xtab-ai-danger:disabled,
 .own-desktop .xtab-settings-modal .xtab-settings-action:disabled {

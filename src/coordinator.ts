@@ -56,6 +56,7 @@ export type Message = {
     | 'applyCatalog'
     | 'dismissAuthNotice'
     | 'componentStorage'
+    | 'suspendSync'
   componentStorage?: ComponentStorageRequest
   noticeId?: string
   key?: string
@@ -689,6 +690,13 @@ async function handle(m: Message): Promise<ViewState> {
       delete ctx.document.authNotice
       return persist(ctx)
     }
+    return view(ctx)
+  }
+  // 账号重置前暂停自动同步：清掉待执行定时器与闹钟，避免旧本地内容在云端清理期间被重新上传。
+  if (m.type === 'suspendSync') {
+    clearTimeout(debounce)
+    debounce = undefined
+    if (typeof globalThis.chrome?.alarms?.clear === 'function') await globalThis.chrome.alarms.clear('xtab-sync')
     return view(ctx)
   }
   // 首帧只恢复本地数据；宿主收到桌面绘制通知后才启动配置补取和云同步。
