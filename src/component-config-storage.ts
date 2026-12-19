@@ -3,6 +3,7 @@ import bundledDesktop from './default-desktop.json'
 import type { LocalDocument } from './sync'
 import { readStore } from './storage'
 import { jsonCopy, scriptStorageKey } from './script-storage'
+import { DEFAULT_SEARCH_ENHANCE, isValidSearchEnhanceConfig } from './search-enhance/settings'
 
 type RecordValue = Record<string, Json>
 export interface ComponentStorageRequest {
@@ -108,6 +109,8 @@ function defaults(desktop: Desktop, kind: string): RecordValue {
         height: search.height ?? 46,
         radius: search.radius ?? 23,
         alpha: search.bgColor ?? 0.5,
+        // 搜索结果增强默认全部关闭，避免升级后改变用户结果页行为。
+        enhance: { ...DEFAULT_SEARCH_ENHANCE, blockRules: [], customCss: '' },
       },
     }
   }
@@ -221,6 +224,7 @@ function checkPreference(kind: string, key: string, value: Json): void {
       height: number,
       radius: number,
       alpha: number,
+      enhance: (item) => isValidSearchEnhanceConfig(item),
     })
   )
     throw Error('搜索配置不能包含搜索结果')

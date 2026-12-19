@@ -12,6 +12,8 @@ onMounted(() => {
   previousOverflow = document.documentElement.style.overflow
   document.documentElement.style.overflow = 'hidden'
   dialog.value?.showModal()
+  // 打开模态框时聚焦容器本身，避免浏览器自动把焦点落到设置面板的第一个标签按钮上出现焦点环。
+  dialog.value?.focus({ preventScroll: true })
 })
 onBeforeUnmount(() => {
   dialog.value?.close()
@@ -32,6 +34,7 @@ function outside(event: MouseEvent) {
     <dialog
       ref="dialog"
       class="native-widget-dialog"
+      tabindex="-1"
       :aria-label="title"
       :style="{ ...variables, width: width + 'px', height: height + 'px' }"
       @cancel.prevent="emit('close')"
@@ -56,6 +59,9 @@ function outside(event: MouseEvent) {
   background: var(--d-bg-page, #fff);
   color: var(--d-main, #183153);
   box-shadow: 0 12px 60px #0005;
+}
+.native-widget-dialog:focus {
+  outline: none;
 }
 .native-widget-dialog::backdrop {
   background: #0005;

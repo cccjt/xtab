@@ -80,6 +80,38 @@ it.each([
   }
 })
 
+it('搜索配置接受结果增强并拒绝非法字段与越界规则', async () => {
+  const item: any = (document.snapshot.navConfig[0].children as any[])[0]
+  item.config = { scriptUid: 'xtab-open-search' }
+  const { result } = await operateComponentStorage(document, { component, kind: 'config', action: 'get', key: 'engines' })
+  const engines = result as Record<string, any>
+  expect(engines.enhance).toMatchObject({ redirect: false, blockHide: true, blockRules: [], customCss: '' })
+  const next = {
+    ...engines,
+    enhance: {
+      ...engines.enhance,
+      updatedAt: 200,
+      redirect: true,
+      blockEnabled: true,
+      blockRules: ['zhihu.com', '# 注释'],
+      customCss: '#content_left{max-width:960px}',
+    },
+  }
+  await expect(operateComponentStorage(document, { component, kind: 'config', action: 'set', key: 'engines', value: next })).resolves.toMatchObject({
+    changed: true,
+  })
+  for (const enhance of [
+    { ...next.enhance, redirect: 'yes' },
+    { ...next.enhance, unknown: true },
+    { ...next.enhance, blockRules: ['x'.repeat(201)] },
+    { ...next.enhance, blockRules: Array.from({ length: 201 }, (_, index) => 'site' + index + '.com') },
+    { ...next.enhance, customCss: 'a'.repeat(20001) },
+  ])
+    await expect(
+      operateComponentStorage(document, { component, kind: 'config', action: 'set', key: 'engines', value: { ...next, enhance } }),
+    ).rejects.toThrow('搜索配置')
+})
+
 it('备忘录正文使用独立通道，不能写入配置', async () => {
   const item: any = (document.snapshot.navConfig[0].children as any[])[0]
   item.config.pluginId = 'p-32d72fc788094a7ca827f910'
