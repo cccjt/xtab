@@ -210,6 +210,7 @@ export interface ScriptMeta {
   description: string
   category: string
   size: string
+  sizes: string[]
   version: string
 }
 
@@ -223,7 +224,14 @@ export function readScriptMeta(
   const description = cleanText(overrides.description, 500) || cleanText(metadata.description, 500) || name
   const category = cleanText(overrides.category, 20) || cleanText(metadata.category, 20) || '工具'
   const size = normalizeSize(overrides.size || metadata.size || '2x2', '2x2').label
-  return { name, description, category, size, version: cleanText(metadata.version, 20) || '1.0.0' }
+  return {
+    name,
+    description,
+    category,
+    size,
+    sizes: Array.isArray(metadata.sizes) ? metadata.sizes : [],
+    version: cleanText(metadata.version, 20) || '1.0.0',
+  }
 }
 
 export function cleanText(value: unknown, max: number): string {

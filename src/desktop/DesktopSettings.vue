@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from 'vue'
 import type { Desktop, Json } from '../native-model'
 import { requestClearSettings, requestResetAccount, type ClearSettingsOptions } from './settings-reset'
 import { version } from '../../package.json'
@@ -37,12 +37,23 @@ const tabs = [
   // 用户反馈放在「关于」之后，承载反馈提交与客服回复结果。
   { name: '用户反馈', p: '', id: 'feedback' },
 ]
-/** 旧侧边栏入口指向桌面外观；宿主切换入口时同步当前设置页。 */
+/** 旧侧边栏入口指向桌面外观；窄屏隐藏 AI 连接分区，从其它入口带入时回到账号与同步。 */
 function resolveTab(tab?: string) {
   if (tab === 'sidebar') return 'layout'
-  return tabs.some((item) => item.id === tab) ? tab! : 'account'
+  const next = tabs.some((item) => item.id === tab) ? tab! : 'account'
+  return narrow.value && next === 'ai' ? 'account' : next
 }
+/** 窄屏（≤720px）铺满视口，左侧分区菜单收成标题栏按钮打开的抽屉。 */
+const narrow = ref(typeof window !== 'undefined' && window.innerWidth <= 720)
+const menuOpen = ref(false)
+const visibleTabs = computed(() => tabs.filter((tab) => !(narrow.value && tab.id === 'ai')))
 const active = ref(resolveTab(props.initialTab))
+const activeTabName = computed(() => visibleTabs.value.find((tab) => tab.id === active.value)?.name || '设置')
+/** 窄屏选择分区后自动收起抽屉；宽屏保持常驻菜单。 */
+function selectTab(id: string) {
+  active.value = id
+  menuOpen.value = false
+}
 watch(
   () => props.initialTab,
   (tab) => {
@@ -87,9 +98,18 @@ watch(
   { deep: true },
 )
 watch(active, async () => {
+  menuOpen.value = false
   await nextTick()
   if (content.value) content.value.scrollTop = 0
 })
+/** 视口跨过窄屏断点时关闭抽屉；回到宽屏恢复常驻菜单。 */
+function syncNarrow() {
+  const next = typeof window !== 'undefined' && window.innerWidth <= 720
+  if (next === narrow.value) return
+  narrow.value = next
+  if (!next) menuOpen.value = false
+  if (next && active.value === 'ai') active.value = 'account'
+}
 /** 备份与账号操作由可信宿主接管，认证凭据不经过桌面配置。 */
 function open(panel: string, target?: HTMLElement) {
   if (panel === 'account-mount') emit('accountMount', target || null)
@@ -151,8 +171,10 @@ function backdrop(event: PointerEvent) {
 onMounted(() => {
   previousFocus = document.activeElement as HTMLElement
   dialog.value?.focus()
+  window.addEventListener('resize', syncNarrow)
 })
 onBeforeUnmount(() => {
+  window.removeEventListener('resize', syncNarrow)
   emit('accountMount', null)
   previousFocus?.focus()
 })
@@ -179,9 +201,36 @@ onBeforeUnmount(() => {
       <div ref="dialog" class="el-dialog is-align-center" tabindex="-1" with-header="true" style="--el-dialog-width: 840px">
         <header class="el-dialog__header"
           ><div data-xtab-settings class="xtab-settings-heading"
-            ><!-- 顶部固定展示产品名与版本，分区标题由左侧标签高亮承担。 -->
-            <h3 data-xtab-settings class="d-main"
-              >xTab 新标签页 <span data-xtab-settings class="xtab-settings-version">v{{ version }}</span></h3></div
+            ><!-- 宽屏展示产品名与版本；窄屏展示汉堡按钮与当前分区名，点击汉堡打开抽屉菜单。 -->
+            <button
+              v-if="narrow"
+              data-xtab-settings
+              type="button"
+              class="xtab-settings-menu-toggle"
+              :aria-expanded="menuOpen"
+              aria-controls="own-settings-menu"
+              aria-label="设置分区菜单"
+              @click="menuOpen = !menuOpen"
+              ><svg
+                data-xtab-settings
+                xmlns="http://www.w3.org/2000/svg"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M4 6h16"></path>
+                <path d="M4 12h16"></path>
+                <path d="M4 18h16"></path></svg></button
+            ><h3 data-xtab-settings class="d-main"
+              ><template v-if="narrow">{{ activeTabName }}</template
+              ><template v-else
+                >xTab 新标签页 <span data-xtab-settings class="xtab-settings-version">v{{ version }}</span></template
+              ></h3></div
           ><SettingsLogo
         /></header>
         <div id="own-settings-content" class="el-dialog__body">
@@ -209,7 +258,14 @@ onBeforeUnmount(() => {
                 <path d="M6 6l12 12"></path></svg></i
           ></button>
           <div data-xtab-settings class="d-layout mask-shadow xtab-settings-layout">
-            <div data-xtab-settings class="d-layout-aside d-scrollbar-hide setting-aside">
+            <!-- 窄屏抽屉打开时用遮罩接管点击，避免误触内容区。 -->
+            <div v-if="narrow && menuOpen" class="xtab-settings-drawer-backdrop" @click="menuOpen = false"></div>
+            <div
+              id="own-settings-menu"
+              data-xtab-settings
+              class="d-layout-aside d-scrollbar-hide setting-aside"
+              :class="{ 'is-drawer-open': narrow && menuOpen }"
+            >
               <ul
                 data-xtab-tabs
                 data-xtab-settings
@@ -220,20 +276,20 @@ onBeforeUnmount(() => {
                   '--padding': '8px 10px',
                   '--bg-radius': '12px',
                   '--active-bg': 'color-mix(in srgb, var(--primary-color, #1890ff) 10%, transparent)',
-                  '--target-top': `${tabs.findIndex((tab) => tab.id === active) * 48}px`,
+                  '--target-top': `${visibleTabs.findIndex((tab) => tab.id === active) * 48}px`,
                   '--height': '40px',
                 }"
               >
                 <span data-xtab-tabs class="d-tabs-active"></span>
                 <li
-                  v-for="tab in tabs"
+                  v-for="tab in visibleTabs"
                   :key="tab.id"
                   data-xtab-tabs
                   :class="['d-tabs-item', { active: active === tab.id }]"
                   :name="tab.name"
                   tabindex="0"
-                  @click="active = tab.id"
-                  @keydown.enter="active = tab.id"
+                  @click="selectTab(tab.id)"
+                  @keydown.enter="selectTab(tab.id)"
                   ><div data-xtab-settings class="setting-aside-item d-flex-y"
                     ><span data-xtab-settings class="item-icon size-6"
                       ><Bot v-if="tab.id === 'ai'" :size="24" class="text-white" aria-hidden="true" /><img

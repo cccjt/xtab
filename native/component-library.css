@@ -175,6 +175,7 @@
 .dark .xtab-size-switch{background:#1b2433;border-color:#263143}
 .xtab-size-switch button{height:18px;padding:0 5px;border:0;border-radius:4px;background:none;color:#7d8a9c;font-size:9px;line-height:18px}
 .xtab-size-switch button[data-rec="true"]::before{content:'★';margin-right:1px;font-size:7px;color:#f5a623;vertical-align:1px}
+.xtab-size-switch button[data-support="true"]::before{content:'+';margin-right:1px;font-size:8px;color:#2f9e63;vertical-align:1px}
 .xtab-size-switch button.is-active{background:#fff;color:#1476d4;box-shadow:0 1px 3px rgba(20,40,70,.16);font-weight:600}
 .dark .xtab-size-switch button.is-active{background:#26344a;color:#8cc3ff}
 .xtab-size-switch.is-create{gap:3px;padding:3px}
@@ -289,6 +290,7 @@
 .xtab-detail-viewer{border-radius:18px;overflow:hidden;background:#fff;border:1px solid #e4ebf5}
 .dark .xtab-detail-viewer{background:#151d2b;border-color:#263143}
 .xtab-viewer-bar{display:flex;align-items:center;justify-content:space-between;padding:10px 16px 0;font-size:11.5px;color:#7c8ba1}
+.xtab-viewer-bar .xtab-size-switch{margin-left:auto;margin-right:8px}
 .xtab-size-tag{padding:1px 7px;border-radius:6px;background:#eaf4ff;color:#1476d4}
 .dark .xtab-size-tag{background:#17304b;color:#8cc3ff}
 .xtab-detail-stage{display:flex;align-items:center;justify-content:center;min-height:300px;margin:10px 14px 14px;padding:16px;border-radius:12px;background:#eef1f5;overflow:auto}

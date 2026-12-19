@@ -56,6 +56,23 @@ it('分类和尺寸头部兼容旧脚本，显式非法值与重复配置仍拒�
   }
 })
 
+it('@sizes 支持逗号或空格分隔的声明尺寸，去重、最多 9 个并拒绝非法值', () => {
+  const m = model()
+  const declared = header.replace('// ==/UserScript==', '// @size 2x2\n// @sizes 2x3,4x2 1x1\n// ==/UserScript==')
+  expect(m.scriptMetadata(declared)).toMatchObject({ size: '2x2', sizes: ['2x3', '4x2', '1x1'] })
+  expect(m.scriptHeaderFields(declared)).toMatchObject({ sizes: '2x3,4x2 1x1' })
+  for (const value of [
+    '',
+    '2x3,2x3',
+    '0x3',
+    '2x10',
+    '2x3;4x2',
+    Array.from({ length: 10 }, (_, index) => index + 1 + 'x1').join(','),
+  ]) {
+    expect(() => m.scriptSource(declared.replace('2x3,4x2 1x1', value))).toThrow('@sizes')
+  }
+  expect(m.scriptSizes('2X3, 4x2, 2x3 abc')).toEqual(['2x3', '4x2'])
+})
 it('表单头部更新保留 BOM、CRLF、额外指令及正文中的同名文本', () => {
   const m = model()
   const body = '\r\n\r\nconst text = "// @name 正文";\r\n'

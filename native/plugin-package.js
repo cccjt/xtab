@@ -346,6 +346,28 @@ export async function parsePluginPackage(buffer) {
   }
 }
 
+/** 组件包声明尺寸：源码 @sizes 优先，manifest.sizes 作为兜底，统一转换为「行x列」。 */
+function packageSizes(manifest, source) {
+  let meta = null
+  try {
+    meta = scriptMetadata(source)
+  } catch {
+    /* 旧包可能没有完整头部，回退 manifest */
+  }
+  if (Array.isArray(meta?.sizes) && meta.sizes.length) return meta.sizes.slice(0, 9)
+  const declared = Array.isArray(manifest.sizes) ? manifest.sizes : String(manifest.sizes || '').split(/[\s,]+/)
+  const list = []
+  for (const value of declared) {
+    const text = String(value || '').trim()
+    if (!/^[1-9]\s*[x×*]\s*[1-9]$/i.test(text)) continue
+    const size = normalizeSize(text)
+    if (!/^[1-9]x[1-9]$/.test(size) || list.includes(size)) continue
+    if (list.length >= 9) break
+    list.push(size)
+  }
+  return list
+}
+
 /** 解析插件包并返回可直接保存/发布的字段；保留原有 files 数字以兼容旧调用。 */
 export async function readPluginPackage(file) {
   if (!file || typeof file.arrayBuffer !== 'function') throw Error('插件包读取失败')
@@ -362,6 +384,7 @@ export async function readPluginPackage(file) {
     description: description.slice(0, 500),
     category,
     size,
+    sizes: packageSizes(manifest, parsed.source),
     version,
     source: withHeader(parsed.source, { ...manifest, name, description, version }),
     files: parsed.files.size,

@@ -1,6 +1,6 @@
 import { api, apiForm, ApiError, type Session } from './auth'
 import { readPageRules, validatePageRules } from './page-plugins/match'
-import { scriptMetadata } from '../native/script-model.js'
+import { scriptHeaderFields, scriptMetadata, scriptSizes } from '../native/script-model.js'
 import { readStore, withStoreLock, writeStore } from './storage'
 import { deletePluginPackage, hasPluginPackage } from '../native/plugin-package-store.js'
 import { isOfficialCloudPluginId } from './desktop/official-cloud-plugin-ids'
@@ -21,6 +21,8 @@ export interface PluginView {
   author: string
   version: string
   size: string
+  /** 作者声明的额外支持尺寸，行x列，最多 9 个；推荐尺寸仍以 size 为准。 */
+  sizes: string[]
   installs: number
   rating: number
   published: boolean
@@ -57,6 +59,7 @@ interface PluginInput {
   introduction?: string
   category: string
   size: string
+  sizes: string[]
   source: string
   version?: string
   author?: string
@@ -100,6 +103,12 @@ function supportsBackground(sourceText: string): boolean {
   }
 }
 
+/** 声明支持尺寸：数组或逗号/空格字符串都接受，统一为行x列并去重。 */
+function sizesOf(value: unknown): string[] {
+  if (Array.isArray(value)) return scriptSizes(value.filter((item) => typeof item === 'string').join(' '))
+  return typeof value === 'string' ? scriptSizes(value) : []
+}
+
 /** 服务端或本机记录统一白名单化，避免异常字段进入界面。 */
 function normalize(value: unknown): PluginView {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('插件数据无效')
@@ -128,6 +137,7 @@ function normalize(value: unknown): PluginView {
     version,
     liveVersion,
     size: typeof row.size === 'string' && SIZE.test(row.size) ? row.size : '1x1',
+    sizes: sizesOf(row.sizes).length ? sizesOf(row.sizes) : sizesOf(scriptHeaderFields(sourceText || '')?.sizes || ''),
     installs: Number.isFinite(Number(row.installs)) ? Math.max(0, Math.trunc(Number(row.installs))) : 0,
     rating: Number.isFinite(Number(row.rating)) ? Math.min(5, Math.max(0, Number(row.rating))) : 0,
     published: status === 1,
@@ -166,6 +176,8 @@ function input(value: Record<string, unknown>): PluginInput {
   if (!CATEGORIES.has(category)) throw Error('插件分类无效')
   const size = text(value.size, 10) || '1x1'
   if (!SIZE.test(size)) throw Error('插件推荐尺寸无效')
+  const declaredSizes = Array.isArray(value.sizes) && value.sizes.length ? value.sizes : scriptHeaderFields(sourceText)?.sizes || ''
+  const sizes = sizesOf(declaredSizes)
   const id = value.id === undefined || value.id === null || value.id === '' ? undefined : text(value.id, 40, true)
   if (id !== undefined && !KEY.test(id)) throw Error('插件标识无效')
   const version = text(value.version ?? '', 20)
@@ -178,6 +190,7 @@ function input(value: Record<string, unknown>): PluginInput {
     ...(value.introduction == null ? {} : { introduction: serializeIntroduction(parseIntroduction(value.introduction)) }),
     category,
     size,
+    sizes,
     source: sourceText,
     version,
     author,
@@ -239,6 +252,7 @@ async function saveLocal(params: PluginInput, author: string): Promise<PluginVie
       liveVersion: params.version || '1.0.0',
       packageSha256: '',
       size: '1x1',
+      sizes: [],
       installs: 0,
       rating: 0,
       published: false,
@@ -260,6 +274,7 @@ async function saveLocal(params: PluginInput, author: string): Promise<PluginVie
       ...(params.introduction === undefined ? {} : { introduction: params.introduction }),
       category: params.category,
       size: params.size,
+      sizes: params.sizes,
       source: params.source,
       author: row?.author || author,
       version: params.version || base.version,
@@ -383,6 +398,7 @@ export async function pluginService(message: { params?: Record<string, unknown> 
         ...(body.introduction === undefined ? {} : { introduction: body.introduction }),
         category: body.category,
         size: body.size,
+        sizes: body.sizes,
         source: body.source,
         author,
         // 服务端据此让网页版拦截安装，审核后台仍可覆盖。

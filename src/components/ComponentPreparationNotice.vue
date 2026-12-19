@@ -100,7 +100,8 @@ onBeforeUnmount(() => {
   position: fixed;
   left: 24px;
   bottom: 24px;
-  z-index: 1500;
+  /* 组件准备提示需要盖住「等待 AI 申请连接」状态条（9000），仍低于全局弹层与菜单。 */
+  z-index: 9100;
   max-width: min(380px, calc(100vw - 48px));
   max-height: 45vh;
   overflow: auto;

@@ -44,6 +44,10 @@ const fullscreen = ref(false),
   colorGroup = ref(''),
   customColor = ref(''),
   onlineUrl = ref('')
+/** 窄屏（≤720px）强制全屏，左侧壁纸分类收成标题栏按钮打开的抽屉。 */
+const narrow = ref(typeof window !== 'undefined' && window.innerWidth <= 720)
+const categoryMenuOpen = ref(false)
+const expanded = computed(() => fullscreen.value || narrow.value)
 const categoryFilter = ref(''),
   random = ref(false),
   fileInput = ref<HTMLInputElement>(),
@@ -339,6 +343,7 @@ async function loadLibraries() {
 }
 /** 选择壁纸库：应用该分组的默认筛选；分类或数据源变化时按既有流程重置并加载。 */
 function chooseLibrary(item: WallpaperLibrary) {
+  categoryMenuOpen.value = false
   const changed = activeLibraryId.value !== item.id
   const sourceChanged = officialSource.value !== item.officialSource
   activeLibraryId.value = item.id
@@ -590,9 +595,9 @@ function keydown(event: KeyboardEvent) {
   if (preview.value >= 0 && event.key === 'ArrowLeft') movePreview(-1)
   if (preview.value >= 0 && event.key === 'ArrowRight') movePreview(1)
 }
-/** 原版弹窗允许拖动头部；全屏时锁定位置。 */
+/** 原版弹窗允许拖动头部；全屏（含窄屏强制全屏）时锁定位置。 */
 function startDrag(event: PointerEvent) {
-  if (fullscreen.value || (event.target as HTMLElement).closest('.d-dialog-tool')) return
+  if (expanded.value || (event.target as HTMLElement).closest('.d-dialog-tool')) return
   dragStart = { x: event.clientX, y: event.clientY, left: offset.value.x, top: offset.value.y }
   ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
 }
@@ -602,7 +607,7 @@ function drag(event: PointerEvent) {
 /** 拖动和缩窗后按实际外框收回偏移，关闭按钮始终留在当前视口。 */
 function constrainOffset(next = offset.value) {
   const rect = dialogElement.value?.getBoundingClientRect()
-  if (!rect || fullscreen.value) return
+  if (!rect || expanded.value) return
   const left = rect.left - offset.value.x,
     top = rect.top - offset.value.y
   offset.value = {
@@ -612,6 +617,12 @@ function constrainOffset(next = offset.value) {
 }
 function resizeDialog() {
   dragStart = undefined
+  // 视口跨过窄屏断点时切换强制全屏，并收起分类抽屉。
+  const next = typeof window !== 'undefined' && window.innerWidth <= 720
+  if (next !== narrow.value) {
+    narrow.value = next
+    if (!next) categoryMenuOpen.value = false
+  }
   void nextTick(() => constrainOffset())
 }
 watch(fullscreen, resizeDialog)
@@ -666,17 +677,18 @@ onBeforeUnmount(() => {
       <div
         ref="dialogElement"
         class="el-dialog is-draggable el-dialog--center d-dialog glass"
-        :class="{ 'is-fullscreen': fullscreen }"
+        :class="{ 'is-fullscreen': expanded }"
         role="dialog"
         aria-modal="true"
         aria-label="壁纸库"
-        :style="{ transform: fullscreen ? '' : `translate(${offset.x}px,${offset.y}px)` }"
+        :style="{ transform: expanded ? '' : `translate(${offset.x}px,${offset.y}px)` }"
       >
         <header class="el-dialog__header" />
         <div class="el-dialog__body">
           <div class="d-dialog-header" @pointerdown="startDrag" @pointermove="drag" @pointerup="dragStart = undefined">
             <div class="d-dialog-tool is-win">
               <span
+                v-if="!narrow"
                 class="toggle-fullscreen"
                 title="放大/缩小"
                 role="button"
@@ -689,16 +701,47 @@ onBeforeUnmount(() => {
                 ><i class="d-icon f14"><WallpaperIcon name="close" :stroke-width="3" /></i
               ></span>
             </div>
-            <!-- 标题固定在窗体左上角，与右上角窗口按钮同一行；不拦截头部拖动。 -->
+            <!-- 标题固定在窗体左上角，与右上角窗口按钮同一行；窄屏用汉堡按钮打开分类抽屉。 -->
             <div class="d-dialog-title d-flex-y wallpaper-title" data-xtab-wallpaper>
+              <button
+                v-if="narrow"
+                type="button"
+                class="wallpaper-menu-toggle"
+                :aria-expanded="categoryMenuOpen"
+                aria-label="壁纸分类菜单"
+                @click="categoryMenuOpen = !categoryMenuOpen"
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M4 6h16" />
+                  <path d="M4 12h16" />
+                  <path d="M4 18h16" />
+                </svg>
+              </button>
               <i class="d-icon" data-xtab-wallpaper><WallpaperIcon name="image" :size="18" data-xtab-wallpaper /></i>
-              <span data-xtab-wallpaper>壁纸库</span>
+              <span data-xtab-wallpaper>{{ narrow ? activeLibrary?.name || '壁纸库' : '壁纸库' }}</span>
             </div>
           </div>
           <div class="d-dialog-body">
             <div class="d-layout h-full wallpaper-tabs" data-xtab-wallpaper>
+              <!-- 窄屏分类抽屉打开时用遮罩接管点击，避免误触壁纸网格。 -->
+              <div
+                v-if="narrow && categoryMenuOpen"
+                class="wallpaper-tabs-backdrop"
+                @click="categoryMenuOpen = false"
+              ></div>
               <div
                 class="d-layout-aside paper-tabs d-left-tabs px-3 !overflow-x-hidden"
+                :class="{ 'is-drawer-open': narrow && categoryMenuOpen }"
                 width="14%"
                 style="min-width: 160px"
                 data-xtab-wallpaper
@@ -729,7 +772,7 @@ onBeforeUnmount(() => {
                     </li>
                   </ul>
                 </div>
-                <i class="d-icon paper-setting" data-xtab-wallpaper @click="setting = true"
+                <i class="d-icon paper-setting" data-xtab-wallpaper @click="categoryMenuOpen = false; setting = true"
                   ><WallpaperIcon name="settings" /><span class="f14" data-xtab-wallpaper>参数设置</span></i
                 >
               </div>

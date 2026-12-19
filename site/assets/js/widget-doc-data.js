@@ -27,11 +27,36 @@ window.XTAB_WIDGET_DOC = [
       {
         type: 'list',
         items: [
-          '卡片宽、高各支持 1–9 格。@size 按「行x列」声明，例如 1x2 表示高 1、宽 2；用户可在桌面继续调整。格数是桌面布局单位，不代表固定像素；用户还可调整单格大小和间距。',
+          '卡片宽、高各支持 1–9 格，必须能适配 1×1、2×2、3×2、4×2 以及更宽档位（按宽×高计，对应 @size 的 1x1、2x2、2x3、2x4）。@size 按「行x列」声明，例如 1x2 表示高 1、宽 2；用户可在桌面继续调整。格数是桌面布局单位，不代表固定像素；用户还可调整单格大小和间距。',
+          '图标最大宽度使用像素单位时，桌面会在窗口变窄时等比缩小格子与间距，最低为设置值的 0.72 倍；手机端单格为 52–76px、间距最多 20px。卡片宽度不会超过当前桌面列数，列数不足时按可用列数渲染，例如手机窄屏中的 4×2 可能按 3×2 显示。',
+          '需要按尺寸切换布局时，读取 GM_getCard().layout：rows/columns 是声明行列，renderedRows/renderedColumns 是实际渲染行列，width/height 是实际像素宽高，cell/gap/rowGap 是当前格子与间距，compressed 表示是否因列数不足被压缩；GM_onLayoutChange(fn) 会在布局变化时通知。',
+          '组件商城的尺寸切换固定保留 1×1、2×1、1×2 与推荐尺寸；@sizes 声明的额外尺寸追加在后并标记「支持」，未声明时只显示默认档位与推荐尺寸。',
           'root 的实际可用宽高由宿主实时更新。脚本应铺满 root，使用 flex/grid 进行自然排列与换行；不固定卡片像素宽高，不针对每种格数组合编写模板，也不依赖内容撑开宿主尺寸。',
           '小尺寸卡片保留核心指标，更多内容置于详情视图。字号与间距可同时参考容器宽、高（container-type:size + cqw/cqh）；长文字换行或省略，必要时内部滚动。',
           '连续调整尺寸只重新排版。Canvas/图表使用 ResizeObserver 重绘，不重新创建 Vue 应用、重新注册 GM_poll 或请求数据。应覆盖宽扁、窄高、长文本以及加载与失败状态。',
         ],
+      },
+      {
+        type: 'h3',
+        text: '卡片尺寸范围（宽×高，单位 px）',
+      },
+      {
+        type: 'table',
+        head: ['尺寸', '桌面最小', '桌面最大', '手机最小', '手机最大'],
+        rows: [
+          ['1×1', '36×36', '100×100', '52×52', '76×76'],
+          ['2×1', '72×36', '300×100', '104×52', '172×76'],
+          ['2×2', '72×72', '300×300', '104×104', '172×172'],
+          ['3×2', '108×72', '500×300', '156×104', '268×172'],
+          ['4×2', '144×72', '700×300', '208×104', '364×172'],
+          ['5×2', '180×72', '900×300', '260×104', '460×172'],
+          ['6×2', '216×72', '1100×300', '312×104', '556×172'],
+          ['9×2', '324×72', '1700×300', '468×104', '844×172'],
+        ],
+      },
+      {
+        type: 'p',
+        text: '表中为可实现的像素范围：桌面按单格 36–100px、间距 0–100px 计算；手机按单格 52–76px、间距 0–20px 计算。桌面最小值为窗口缩放到 0.72 倍且间距为 0 时，最大值为单格与间距都取上限时。实际宽高还受当前列数限制，手机表格中的最大宽度通常不能完整显示；请以 root 实际尺寸或 GM_getCard().layout 为准。其余档位按「宽 = 列数 × 单格 + (列数 − 1) × 列间距，高 = 行数 × 单格 + (行数 − 1) × 行间距」计算。',
       },
       {
         type: 'h3',
@@ -138,7 +163,11 @@ window.XTAB_WIDGET_DOC = [
           ['root', '界面根元素，宽高由宿主实时提供。'],
           [
             'GM_info',
-            '只读：name、description、preview、view（card/detail/page/background）、data（初始业务数据副本）、detailData（打开详情时传入的数据副本）。',
+            '只读：name、description、preview、size（行x列）、theme、viewport、cardBounds、cardRadius、view（card/detail/page/background）、data（初始业务数据副本）、detailData（打开详情时传入的数据副本）。',
+          ],
+          [
+            'GM_getCard()',
+            '仅卡片与详情视图可用（独立页、后台抛错），返回卡片句柄。layout 为只读布局快照：size、rows/columns（声明行列）、renderedRows/renderedColumns（实际渲染行列）、width/height、cell/gap/rowGap、compressed（编辑器预览中 cell 按容器推算、gap/rowGap 为 0）；menu/style/classList/setAttribute 用于卡片右键菜单与外观。',
           ],
           ['GM_addStyle(css)', '插入 CSS，返回 style 元素。'],
           [
@@ -151,6 +180,10 @@ window.XTAB_WIDGET_DOC = [
           ],
           ['GM_onDetailClose(fn)', '仅卡片视图可用，详情关闭后调用 fn(data)，接收回传数据（无数据为 null）；返回取消监听函数。'],
           ['GM_onViewChange(fn)', '视图变化后调用 fn(view)，注册时不触发；返回取消监听函数。'],
+          [
+            'GM_onLayoutChange(fn)',
+            '卡片尺寸、行列数、格子或间距变化后调用 fn(layout)，参数与 GM_getCard().layout 相同，注册时不立即触发；返回取消监听函数。',
+          ],
           ['GM_onDispose(fn)', '销毁前执行同步清理，返回取消注册函数；适合 app.unmount()、断开观察器。'],
           [
             'GM_openPage(route?) / GM_setRoute(route)',
@@ -1131,6 +1164,7 @@ window.XTAB_WIDGET_DOC.push(
           rows: [
             ['@category', '效率、生活、资讯、工具、开发、娱乐。'],
             ['@size', '行x列，均为 1–9；1x2 表示宽 2、高 1。'],
+            ['@sizes', '声明额外支持尺寸，逗号或空格分隔，行x列，最多 9 个，例如 2x3,4x2；商城尺寸切换会追加这些档位并标记为「支持」。'],
             ['@match / @exclude', '允许多行，使用浏览器 match pattern；声明 @match 即成为网页插件，仅扩展可运行。'],
             ['@run-at', 'document-start、document-end、document-idle；默认 document-idle。'],
             ['ZIP 资源包', '包含 manifest.json 与入口 JS，相对路径引用资源；包及解压内容合计不超过 20 MB。'],

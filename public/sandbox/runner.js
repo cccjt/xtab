@@ -11,7 +11,16 @@
  function prepareVue(){return vueTask||=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='./vue.global.prod.js';script.onload=resolve;script.onerror=()=>reject(Error('内置 Vue 加载失败'));document.head.append(script);});}
  const layoutListeners=new Set();
  // 仅接收宿主提供的布局值，不向脚本暴露桌面 DOM 或用户配置。
- function readLayout(value){const next={size:/^[1-9]\d{0,2}x[1-9]\d{0,2}$/.test(value?.size)?value.size:'2x2',theme:value?.theme==='dark'?'dark':'light'};for(const [key,fields]of [['viewport',['width','height']],['cardBounds',['x','y','width','height']]])if(fields.every(field=>Number.isFinite(value?.[key]?.[field])))next[key]=Object.freeze(Object.fromEntries(fields.map(field=>[field,value[key][field]])));if(Number.isFinite(value?.cardRadius))next.cardRadius=Math.max(0,Math.min(200,value.cardRadius));if(value?.floating===true)next.floating=true;if(value?.stableViewport===true)next.stableViewport=true;return next;}
+ function readLayout(value){
+  const size=/^[1-9]\d{0,2}x[1-9]\d{0,2}$/.test(value?.size)?value.size:'2x2',match=/^([1-9]\d{0,2})x([1-9]\d{0,2})$/.exec(size);
+  const next={size,theme:value?.theme==='dark'?'dark':'light',rows:match?Number(match[1]):2,columns:match?Number(match[2]):2,renderedRows:match?Number(match[1]):2,renderedColumns:match?Number(match[2]):2,width:0,height:0,cell:0,gap:0,rowGap:0,compressed:false};
+  for(const [key,fields]of [['viewport',['width','height']],['cardBounds',['x','y','width','height']]])if(fields.every(field=>Number.isFinite(value?.[key]?.[field])))next[key]=Object.freeze(Object.fromEntries(fields.map(field=>[field,value[key][field]])));
+  if(Number.isFinite(value?.cardRadius))next.cardRadius=Math.max(0,Math.min(200,value.cardRadius));if(value?.floating===true)next.floating=true;if(value?.stableViewport===true)next.stableViewport=true;
+  for(const key of ['rows','columns','renderedRows','renderedColumns'])if(Number.isFinite(value?.[key])&&value[key]>=1)next[key]=Math.floor(value[key]);
+  for(const key of ['width','height','cell','gap','rowGap'])if(Number.isFinite(value?.[key])&&value[key]>=0)next[key]=value[key];
+  next.compressed=value?.compressed===true||next.renderedColumns<next.columns;
+  return next;
+ }
  // 宿主稳定视口下始终按卡片锚点布局，浮层开关不改变根节点；旧宿主仍兼容 floating 协议。
  let viewportStyle;
  function applyLayout(){if(view==='background')return;const node=document.getElementById('root');if(!node?.style)return;const stable=layout.stableViewport&&view==='card',bounds=(stable||layout.floating)&&view==='card'?layout.cardBounds:null;if(!viewportStyle){viewportStyle=document.createElement('style');document.head.append(viewportStyle);}viewportStyle.textContent=stable?'html,body{overflow:hidden!important}':'';Object.assign(node.style,bounds?{position:'absolute',left:bounds.x+'px',top:bounds.y+'px',width:bounds.width+'px',height:bounds.height+'px',borderRadius:(layout.cardRadius||0)+'px'}:{position:'',left:'',top:'',width:'100%',height:'100%',borderRadius:''});}
@@ -436,6 +445,8 @@
    // 句柄每次返回同一对象，脚本可缓存；本地镜像用于同步读取操作结果。
    const cardHandle=Object.freeze({
     menu:cardMenu,
+    /** 只读布局快照：声明与实际行列、像素宽高、当前格子与间距、是否被压缩。 */
+    get layout(){return Object.freeze({...layout});},
     style:Object.freeze({
      setProperty(name,value,priority=''){const key=cardPropertyName(name),text=cardPropertyValue(value),level=priority===true||String(priority).toLowerCase()==='important'?'important':'';if(cardState.styles.size>=32&&!cardState.styles.has(key))throw Error('卡片样式最多 32 项');cardState.styles.set(key,text);cardSend('style',{name:key,value:text,priority:level});},
      removeProperty(name){const key=cardPropertyName(name);cardState.styles.delete(key);cardSend('style-remove',{name:key});},

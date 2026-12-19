@@ -143,6 +143,8 @@ function widget(
     retainPackage?: (key: string) => Promise<() => void>
     preview?: boolean
     config?: Record<string, any>
+    /** 桌面网格上下文，用于验证 GM_getCard().layout 的实际列数与格子度量。 */
+    grid?: any
     /** 使用真实的头部解析，验证无源码预览必须由运行包接管。 */
     realMetadata?: boolean
     cachedSnapshot?: { image: string; width: number; height: number }
@@ -171,7 +173,7 @@ function widget(
     readCardSnapshot: options.cachedSnapshot ? () => options.cachedSnapshot : snapshotCache.readCardSnapshot,
     h: (tag: any, attrs: any, children: any) => ({ tag, attrs, children }),
     ref: options.reactive ? vueRef : (value: any) => ({ value }),
-    inject: () => vueRef('light'),
+    inject: (key?: string) => (key === 'xtab-widget-grid' ? options.grid : vueRef('light')),
     watch: options.reactive
       ? vueWatch
       : (_read: any, fn: Function) => {
@@ -609,9 +611,23 @@ it('浮层通过普通容器打开，只有详情聚焦 dialog，尺寸与视图
     w.props.data.size = '2x4'
     await nextTick()
     await new Promise((resolve) => setImmediate(resolve))
-    expect(w.messages.at(-1)).toMatchObject({
+    const layoutMessage = w.messages.at(-1)
+    expect(layoutMessage).toMatchObject({
       type: 'xtab-script:layout',
       layout: { size: '2x4', cardBounds: { x: 350, y: 280, width: 120, height: 120 } },
+    })
+    // 预览没有桌面网格上下文，按容器宽高与声明列数推算格子尺寸。
+    expect(layoutMessage?.layout).toMatchObject({
+      rows: 2,
+      columns: 4,
+      renderedRows: 2,
+      renderedColumns: 4,
+      width: 120,
+      height: 120,
+      cell: 30,
+      gap: 0,
+      rowGap: 0,
+      compressed: false,
     })
     expect(w.messages.some((m) => m.type === 'xtab-script:dispose')).toBe(false)
     // 预览不能创建覆盖桌面的浮窗；正式实例只接受有限矩形。
@@ -657,6 +673,30 @@ it('浮层通过普通容器打开，只有详情聚焦 dialog，尺寸与视图
   } finally {
     scope.stop()
   }
+})
+it('桌面网格列数不足时 layout 报告实际渲染列数与压缩状态', async () => {
+  const w = widget({ reactive: true, preview: false, grid: vueRef({ cell: 76, gap: 20, rowGap: 20, columns: 3 }) })
+  w.props.data.size = '2x4'
+  w.tree.attrs.ref.value = {
+    getBoundingClientRect: () => ({ left: 350, top: 280, width: 268, height: 156, right: 618, bottom: 436 }),
+  }
+  await w.frame.attrs.onLoad()
+  await nextTick()
+  await new Promise((resolve) => setImmediate(resolve))
+  const layout = w.messages.filter((message) => message.type === 'xtab-script:layout').at(-1)?.layout
+  expect(layout).toMatchObject({
+    size: '2x4',
+    rows: 2,
+    columns: 4,
+    renderedRows: 2,
+    renderedColumns: 3,
+    width: 268,
+    height: 156,
+    cell: 76,
+    gap: 20,
+    rowGap: 20,
+    compressed: true,
+  })
 })
 it('详情使用独立实例，打开时暂停卡片宿主，关闭后销毁详情并恢复卡片', async () => {
   const w = widget({ reactive: true, preview: false })

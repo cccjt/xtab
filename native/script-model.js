@@ -28,16 +28,27 @@ export function scriptHeaderFields(value){
  const fields={};
  for(const line of match[2].split(/\r?\n/)){
   const field=/^\s*\/\/[^\S\r\n]*@([\w-]+)(?:[^\S\r\n]+(.*))?$/.exec(line);
-  if(field&&['name','description','category','size'].includes(field[1])&&!Object.hasOwn(fields,field[1]))fields[field[1]]=(field[2]||'').trim();
+  if(field&&['name','description','category','size','sizes'].includes(field[1])&&!Object.hasOwn(fields,field[1]))fields[field[1]]=(field[2]||'').trim();
  }
  return fields;
+}
+/** 宽松解析 @sizes：逗号或空格分隔，忽略非法项并去重，最多 9 个。 */
+export function scriptSizes(value){
+ const list=[];
+ for(const part of String(value||'').split(/[\s,]+/)){
+  const size=part.trim().toLowerCase();
+  if(!/^[1-9]x[1-9]$/.test(size)||list.includes(size))continue;
+  if(list.length>=9)break;
+  list.push(size);
+ }
+ return list;
 }
 /** 表单只改对应头部行，保留其他指令、换行风格和全部正文。 */
 export function updateScriptHeader(value,changes){
  const match=SCRIPT_HEADER.exec(value);if(!match||match.index!==0)return value;
  const newline=match[1].endsWith('\r\n')?'\r\n':'\n';
  let header=match[2];
- for(const key of ['name','description','category','size']){
+ for(const key of ['name','description','category','size','sizes']){
   if(!Object.hasOwn(changes,key))continue;
   const text=String(changes[key]??'').replace(/[\r\n\u2028\u2029]+/g,' ');
   const pattern=new RegExp('^([\\t ]*//[\\t ]*@'+key+')(?=[\\t \\r\\n]|$)[^\\r\\n]*','gm');
@@ -78,7 +89,7 @@ export function scriptMetadata(value){
    if(list.length>PAGE_MATCH_LIMIT)throw Error('@'+key+' 最多填写 '+PAGE_MATCH_LIMIT+' 条');
    continue;
   }
-  if(!['name','description','version','author','require','category','size','run-at','background','backgroundAutoStart'].includes(key))continue;
+  if(!['name','description','version','author','require','category','size','sizes','run-at','background','backgroundAutoStart'].includes(key))continue;
   if(fields.has(key))throw Error('头部字段重复：@'+key);fields.set(key,current);
  }
  if(!fields.has('name')||!fields.has('description'))throw Error('头部必须填写 @name 和 @description');
@@ -86,13 +97,25 @@ export function scriptMetadata(value){
  if(fields.has('run-at')&&!PAGE_RUN_AT[fields.get('run-at')])throw Error('@run-at 仅支持 document-start、document-end 或 document-idle');
  if(fields.has('category')&&!SCRIPT_CATEGORIES.includes(fields.get('category')))throw Error('@category 请选择效率、生活、资讯、工具、开发或娱乐');
  if(fields.has('size')&&!/^[1-9]x[1-9]$/.test(fields.get('size')))throw Error('@size 请填写行x列，宽高均为 1-9，例如 1x2 表示宽 2、高 1');
+ if(fields.has('sizes')){
+  const parts=fields.get('sizes').split(/[\s,]+/).filter(Boolean);
+  if(!parts.length)throw Error('@sizes 不能为空');
+  if(parts.length>9)throw Error('@sizes 最多声明 9 个尺寸');
+  const seen=new Set();
+  for(const part of parts){
+   const size=part.toLowerCase();
+   if(!/^[1-9]x[1-9]$/.test(size))throw Error('@sizes 请填写行x列，宽高均为 1-9，用逗号或空格分隔');
+   if(seen.has(size))throw Error('@sizes 包含重复尺寸：'+size);
+   seen.add(size);
+  }
+ }
  // 后台入口与组件共用源码；仅声明存在性，避免作者误以为能填写第二个文件路径。
  if(fields.has('background')&&!['','true','self'].includes(fields.get('background')))throw Error('@background 仅需声明，可省略值或填写 true/self，后台与组件共用同一份源码');
  if(fields.has('backgroundAutoStart')){
   if(!fields.has('background'))throw Error('@backgroundAutoStart 需要同时声明 @background');
   if(!['true','false'].includes(fields.get('backgroundAutoStart')))throw Error('@backgroundAutoStart 只支持 true 或 false');
  }
- return {name:fields.get('name'),description:fields.get('description'),version:fields.get('version')||'',author:fields.get('author')||'',vue:fields.has('require'),matches,excludes,runAt:PAGE_RUN_AT[fields.get('run-at')]||'document_idle',extensionOnly:matches.length>0,...(fields.has('category')?{category:fields.get('category')}:{}),...(fields.has('size')?{size:fields.get('size')}:{}),...(fields.has('background')?{background:true}:{}),...(fields.get('backgroundAutoStart')==='true'?{backgroundAutoStart:true}:{})};
+ return {name:fields.get('name'),description:fields.get('description'),version:fields.get('version')||'',author:fields.get('author')||'',vue:fields.has('require'),matches,excludes,runAt:PAGE_RUN_AT[fields.get('run-at')]||'document_idle',extensionOnly:matches.length>0,...(fields.has('category')?{category:fields.get('category')}:{}),...(fields.has('size')?{size:fields.get('size')}:{}),...(fields.has('sizes')?{sizes:scriptSizes(fields.get('sizes'))}:{}),...(fields.has('background')?{background:true}:{}),...(fields.get('backgroundAutoStart')==='true'?{backgroundAutoStart:true}:{})};
 }
 /** 带匹配规则的插件只能在扩展里运行；解析失败按普通桌面组件处理，不阻断渲染。 */
 export function scriptPageCapable(value){try{return scriptMetadata(value).extensionOnly;}catch{return false;}}

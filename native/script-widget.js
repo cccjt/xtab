@@ -70,7 +70,10 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
   return{x:Number.isFinite(parts[index[0]])?parts[index[0]]:0,y:Number.isFinite(parts[index[1]])?parts[index[1]]:0};
  }
  // 仅公开卡片矩形和视口大小；桌面卡片共用稳定视口，预览保持容器原尺寸。
- const layout=()=>{const value={size:props.data.size||'2x2',theme:theme?.value==='dark'?'dark':'light'},rect=anchor.value?.getBoundingClientRect?.();if(rect){if(compactLayout.value){value.cardBounds={x:0,y:0,width:rect.width,height:rect.height};value.viewport={width:rect.width,height:rect.height};}else{const shift=panelShift(anchor.value);value.cardBounds={x:rect.left-shift.x,y:rect.top-shift.y,width:rect.width,height:rect.height};value.viewport={width:window.innerWidth,height:window.innerHeight};}const now=Date.now();if(now-radiusAt>500){radiusAt=now;const radius=parseFloat(globalThis.getComputedStyle?.(anchor.value)?.borderRadius);radiusCache=Number.isFinite(radius)?radius:NaN;}if(Number.isFinite(radiusCache))value.cardRadius=radiusCache;}if(!props.preview&&rect)value.stableViewport=true;if(canFloat())value.floating=true;return value;};
+ const widgetGrid=inject('xtab-widget-grid',null);
+ /** 尺寸协议为「行x列」，兼容旧值 mini/small/medium。 */
+ function layoutSpan(value){const text=({mini:'1x1',small:'2x2',medium:'2x4'})[value]||value||'2x2',match=/^([1-9]\d{0,2})x([1-9]\d{0,2})$/i.exec(text);return match?{rows:Number(match[1]),cols:Number(match[2])}:{rows:2,cols:2};}
+ const layout=()=>{const span=layoutSpan(props.data.size),grid=props.preview?null:widgetGrid?.value,value={size:span.rows+'x'+span.cols,theme:theme?.value==='dark'?'dark':'light',rows:span.rows,columns:span.cols,renderedRows:span.rows,renderedColumns:span.cols,width:0,height:0,cell:0,gap:0,rowGap:0,compressed:false},rect=anchor.value?.getBoundingClientRect?.();if(rect){value.width=rect.width;value.height=rect.height;value.renderedColumns=Math.max(1,Math.min(span.cols,Number.isFinite(grid?.columns)?Math.floor(grid.columns):span.cols));value.compressed=value.renderedColumns<span.cols;value.cell=Number.isFinite(grid?.cell)&&grid.cell>0?grid.cell:value.width/value.renderedColumns;value.gap=Number.isFinite(grid?.gap)&&grid.gap>=0?grid.gap:0;value.rowGap=Number.isFinite(grid?.rowGap)&&grid.rowGap>=0?grid.rowGap:0;if(compactLayout.value){value.cardBounds={x:0,y:0,width:rect.width,height:rect.height};value.viewport={width:rect.width,height:rect.height};}else{const shift=panelShift(anchor.value);value.cardBounds={x:rect.left-shift.x,y:rect.top-shift.y,width:rect.width,height:rect.height};value.viewport={width:window.innerWidth,height:window.innerHeight};}const now=Date.now();if(now-radiusAt>500){radiusAt=now;const radius=parseFloat(globalThis.getComputedStyle?.(anchor.value)?.borderRadius);radiusCache=Number.isFinite(radius)?radius:NaN;}if(Number.isFinite(radiusCache))value.cardRadius=radiusCache;}if(!props.preview&&rect)value.stableViewport=true;if(canFloat())value.floating=true;return value;};
  // 详情仅接受有限的尺寸、样式和交互选项，脚本不能注入任意宿主机样式或脚本。
  const DETAIL_COLOR=/^(?:#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(?:rgb|rgba|hsl|hsla)\(\s*[0-9.%\s,/]+\)|[a-zA-Z]{3,20})$/;
  function detailColor(value,label){
@@ -659,8 +662,8 @@ function detailRequest(target,params){
   stopDebug:()=>{overrideSource='';debugSink=null;return restart();},
   changeView,updateDetail,
  });
- // 布局变化只发消息，不重启编辑器或清空正在编辑的内容。
- watch([()=>props.data.size,()=>theme?.value],()=>void nextTick().then(syncSurfaces));
+ // 布局变化只发消息，不重启编辑器或清空正在编辑的内容；网格缩放也会改变卡片实际尺寸。
+ watch([()=>props.data.size,()=>theme?.value,()=>widgetGrid?.value?.cell,()=>widgetGrid?.value?.gap,()=>widgetGrid?.value?.rowGap,()=>widgetGrid?.value?.columns],()=>void nextTick().then(syncSurfaces));
  watch([()=>props.data.size,()=>theme?.value],()=>void nextTick().then(renewSnapshotLayout));
  watch(()=>snapshotOwner?.value,hideSnapshot);
  watch(error,value=>{if(value){hideSnapshot();cancelSnapshotRetry();}});
