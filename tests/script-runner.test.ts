@@ -570,6 +570,32 @@ it('打开时全屏与局部详情设置通过同一详情服务传递', async (
     { action: 'update', options: { width: 900 } },
   ])
 })
+it('GM_openDetailForm 仅卡片视图按指定形态打开详情并校验参数', async () => {
+  const r = runner()
+  await r.start(
+    `root.opened=GM_openDetailForm('pip',{width:800,height:600,data:{fromOption:true}});GM_openDetailForm('popup',{title:'播放'},{text:'hello'});GM_openDetailForm('dialog');`,
+  )
+  expect(r.messages.filter((m) => m.value?.service === 'detail').map((m) => m.value.params)).toEqual([
+    { view: 'detail', form: 'pip', options: { width: 800, height: 600 }, data: { fromOption: true } },
+    { view: 'detail', form: 'popup', options: { title: '播放' }, data: { text: 'hello' } },
+    { view: 'detail', form: 'dialog', options: {} },
+  ])
+  const bad = runner()
+  await bad.start(
+    `root.errors=[];for(const args of [['tab'],['pip','bad'],['popup',[]],['pip',null]]){try{GM_openDetailForm(...args)}catch(e){root.errors.push(e.message)}}`,
+  )
+  expect(bad.root.errors).toEqual([
+    '详情形态无效，仅支持 dialog、pip 或 popup',
+    '详情选项必须为对象',
+    '详情选项必须为对象',
+    '详情选项必须为对象',
+  ])
+  expect(bad.messages.some((m) => m.value?.service === 'detail')).toBe(false)
+  const detail = runner()
+  await detail.start(`try{GM_openDetailForm('pip')}catch(e){root.error=e.message}`, undefined, 'detail')
+  expect(detail.root.error).toMatch(/仅卡片/)
+  expect(detail.messages.some((m) => m.value?.service === 'detail')).toBe(false)
+})
 it('详情打开与关闭通过参数传递内存数据，卡片监听回调可取消', async () => {
   const r = runner()
   await r.start(

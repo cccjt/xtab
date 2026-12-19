@@ -96,16 +96,37 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
    else if(['background','color','maskColor'].includes(key)){next[key]=detailColor(item,key);}
    else if(key==='align'){if(!['center','top','bottom'].includes(item))throw Error('align 只支持 center、top 或 bottom');next.align=item;}
    else if(key==='title'){if(typeof item!=='string')throw Error('title 必须为字符串');const text=item.trim();if(text.length>80||/[\u0000-\u001f\u007f]/.test(text))throw Error('title 最多 80 个字符且不能包含控制字符');next.title=text;}
+   else if(key==='dragRegion'){
+    if(item===null){next.dragRegion=null;}
+    else if(!item||typeof item!=='object'||Array.isArray(item))throw Error('dragRegion 必须为对象');
+    else{
+     const r={};
+     for(const field of ['x','y','width','height']){
+      const v=item[field];if(typeof v!=='number'||!Number.isFinite(v))throw Error('dragRegion.'+field+' 必须为有限数字');
+      r[field]=Math.max(0,Math.min(4000,v));
+     }
+     if(r.width<=0||r.height<=0)throw Error('dragRegion 宽高必须大于 0');
+     next.dragRegion=r;
+    }
+   }
    else throw Error('不支持的详情选项：'+key);
   }
   if(Number.isFinite(next.minWidth)&&Number.isFinite(next.maxWidth)&&next.minWidth>next.maxWidth)throw Error('minWidth 不能大于 maxWidth');
   if(Number.isFinite(next.minHeight)&&Number.isFinite(next.maxHeight)&&next.minHeight>next.maxHeight)throw Error('minHeight 不能大于 maxHeight');
   detail.value=next;
   if(value.resizable===false||value.fullscreen===true)endDetailResize();
-  if(value.draggable===false||value.header===false||value.fullscreen===true||value.align!==undefined||value.offset!==undefined)resetDetailDrag();
+  const dragEnabled=next.draggable===true&&next.fullscreen!==true&&next.align===undefined&&next.offset===undefined&&(next.header===true||hasDragRegion(next));
+  if(!dragEnabled)resetDetailDrag();
   if(value.lockScroll!==undefined)updateScrollLock();
   // 尺寸更新完成布局后重新收回旧拖动偏移，不改变脚本请求的尺寸和对齐选项。
   scheduleDetailClamp();
+ }
+ /** 自绘标题栏组件可声明一块相对详情左上角的透明拖拽区，覆盖品牌区而不遮挡交互控件。 */
+ function hasDragRegion(o){const r=o&&o.dragRegion;return !!r&&typeof r==='object'&&['x','y','width','height'].every(k=>typeof r[k]==='number'&&Number.isFinite(r[k]))&&r.width>0&&r.height>0;}
+ function detailDragRegionStyle(){
+  const r=detail.value?.dragRegion;
+  if(!hasDragRegion(detail.value))return {};
+  return {left:r.x+'px',top:r.y+'px',width:r.width+'px',height:r.height+'px'};
  }
  // 百分比明确相对页面视口，避免嵌套容器改变参照；CSS 再施加最小尺寸与安全边距。
  const detailLength=(value,unit)=>typeof value==='string'?parseFloat(value)+unit:typeof value==='number'?value+'px':undefined;
@@ -165,7 +186,7 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
  }
  // 所有全屏入口共用清理，手柄移除前先释放捕获。
  function setDetailFullscreen(value){if(value){endDetailResize();resetDetailDrag();}fullscreen.value=value;void nextTick().then(()=>detailMedia?.sync());}
- const canDragDetail=()=>detailActive.value&&detail.value.draggable===true&&detail.value.header===true&&!ownDetailHeader.value&&!fullscreen.value&&window.innerWidth>720;
+ const canDragDetail=()=>detailActive.value&&detail.value.draggable===true&&!ownDetailHeader.value&&!fullscreen.value&&window.innerWidth>720&&(detail.value.header===true||hasDragRegion(detail.value));
  function resetDetailDrag(){const session=detailDragSession;detailDragSession=null;detailDragging.value=false;detailDrag.value={x:0,y:0};if(session)try{session.target.releasePointerCapture(session.pointerId);}catch{}}
  function endDetailDrag(event){const session=detailDragSession;if(!session||event?.pointerId!==undefined&&session.pointerId!==event.pointerId)return;detailDragSession=null;detailDragging.value=false;try{session.target.releasePointerCapture(session.pointerId);}catch{}}
  // 视口缩小或详情放大后，按新的实际边框校正已保存位移，避免右侧/底部移出屏幕。
@@ -294,16 +315,152 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
  }
  let run=crypto.randomUUID(),host,previousFocus,restarting=false,restartQueued=false,stopping,disposedReply,cleanupTimer,activeWindow,destroying=false,debugSink=null,overrideSource='',unregisterCard=null,initializing=false;
  loadSnapshot();
- let detailHost=null,detailRun='',detailLoadingTimer=0,activeInit=null,activePackageKey='';
- // 卡片/详情各自的后台连接与跨页面广播通道；只转发到当前存活的沙箱实例。
- let cardBackground=null,cardPageChannel=null,detailBackground=null,detailPageChannel=null;
- let cardMedia=null,detailMedia=null;
- let detailCloseGuard=false,detailClosePending=null,detailCloseTask=null;
- // 卡片与详情只通过内存传递数据：打开时带入详情，关闭时回传卡片，不写入存储。
- let detailOpenData=null,detailCurrentData=undefined;
- const detailCloseError=ref(''),detailClosing=ref(false);
- const post=value=>frame.value?.contentWindow?.postMessage({run,...value},'*');
- const detailPost=value=>{const target=detailFrame.value?.contentWindow;if(detailActive.value&&detailRun&&target)target.postMessage({run:detailRun,...value},'*');};
+let detailHost=null,detailRun='',detailLoadingTimer=0,activeInit=null,activePackageKey='';
+// 外置详情窗口：画中画或独立浮出窗口内承载独立详情沙箱，不能移动原 iframe，只新建同 URL 沙箱并通过当前宿主转发 RPC。
+let externalDetail=null;
+// 卡片/详情各自的后台连接与跨页面广播通道；只转发到当前存活的沙箱实例。
+let cardBackground=null,cardPageChannel=null,detailBackground=null,detailPageChannel=null;
+let cardMedia=null,detailMedia=null;
+let detailCloseGuard=false,detailClosePending=null,detailCloseTask=null;
+// 卡片与详情只通过内存传递数据：打开时带入详情，关闭时回传卡片，不写入存储。
+let detailOpenData=null,detailCurrentData=undefined;
+const detailCloseError=ref(''),detailClosing=ref(false);
+const post=value=>frame.value?.contentWindow?.postMessage({run,...value},'*');
+// 当前详情沙箱所在的 iframe：外置窗口优先，普通页内弹窗回落到 dialog 内 iframe。
+const detailFrameNode=()=>externalDetail?.frame||detailFrame.value;
+// 外置详情窗口需要显式关闭，页面卸载和宿主停止时都不能留下独立窗口。
+// 外置窗口内的沙箱 parent 是独立窗口本身，消息需经窗口内的桥接脚本转发，来源校验才能通过。
+function postDetailRaw(payload){
+ const ext=externalDetail;
+ if(ext){try{ext.win.postMessage({__xtabDetailHost:true,payload},'*');}catch{} return;}
+ const target=detailFrame.value?.contentWindow;
+ if(detailActive.value&&detailRun&&target)try{target.postMessage(payload,'*');}catch{}
+}
+const detailPost=value=>{if(detailActive.value&&detailRun)postDetailRaw({run:detailRun,...value});};
+/** 画中画或独立窗口形态按详情尺寸选项换算初始窗口尺寸。 */
+function detailWindowSize(o={}){
+ const length=(value,fallback,available)=>{if(typeof value==='number'&&Number.isFinite(value))return value;if(typeof value==='string'&&/^\d+(?:\.\d+)?%$/.test(value))return Math.round(parseFloat(value)/100*available);return fallback;};
+ const viewportW=window.innerWidth||960,viewportH=window.innerHeight||760;
+ let width=length(o.width,960,viewportW),height=length(o.height,760,viewportH);
+ if(Number.isFinite(o.minWidth))width=Math.max(width,o.minWidth);
+ if(Number.isFinite(o.maxWidth))width=Math.min(width,o.maxWidth);
+ if(Number.isFinite(o.minHeight))height=Math.max(height,o.minHeight);
+ if(Number.isFinite(o.maxHeight))height=Math.min(height,o.maxHeight);
+ return{width:Math.max(240,Math.min(1920,Math.round(width))),height:Math.max(160,Math.min(1440,Math.round(height)))};
+}
+/** 外置详情窗口底色：优先详情选项，其次宿主主题变量，最后按明暗主题兜底。 */
+function externalDetailColors(o={}){
+ const read=(name,fallback)=>{try{const value=globalThis.getComputedStyle?.(document.documentElement)?.getPropertyValue?.(name)?.trim();if(value)return value;}catch{}return fallback;};
+ const dark=theme?.value==='dark';
+ return{background:o.background||read('--d-bg',dark?'#141c29':'#fff'),color:o.color||read('--d-main',dark?'#e6ecff':'#183153')};
+}
+/** 外置窗口没有 Vue 外壳，加载与错误提示由宿主直接同步到窗口内节点。 */
+function syncExternalDetail(){
+ const ext=externalDetail;if(!ext)return;
+ let colors={background:'#fff',color:'#183153'};try{colors=externalDetailColors(detail.value);}catch{}
+ try{
+  ext.wrapper.style.background=colors.background;
+  ext.content.style.padding=Number.isFinite(detail.value.padding)?detail.value.padding+'px':'0px';
+  const headerVisible=detail.value.header===true&&!ownDetailHeader.value;
+  if(ext.header)ext.header.style.display=headerVisible?'flex':'none';
+  if(ext.header)ext.header.style.color=colors.color;
+  if(ext.title)ext.title.textContent=detail.value.title||metadata.value.name||'';
+  if(ext.frame)ext.frame.title=detail.value.title||metadata.value.name||'组件';
+  if(ext.loading){ext.loading.style.display=detailActive.value&&detailLoading.value&&!detailError.value?'flex':'none';ext.loading.style.color=colors.color;}
+  if(ext.error){ext.error.style.display=detailError.value?'flex':'none';if(ext.errorText)ext.errorText.textContent=detailError.value||'';}
+  ext.doc.title=(detail.value.title||metadata.value.name||'组件')+' · 详情';
+ }catch{}
+}
+/** 在画中画或独立浮出窗口内搭建详情容器，并把沙箱消息继续路由回当前宿主。 */
+function mountExternalDetail(win,form){
+ let doc;try{doc=win.document;}catch{return false;}
+ if(!doc)return false;
+ if(!doc.body){const body=doc.createElement('body');doc.documentElement.appendChild(body);}
+ const make=(tag,styles)=>{const node=doc.createElement(tag);if(styles)node.style.cssText=styles;return node;};
+ try{doc.documentElement.style.cssText='width:100%;height:100%;margin:0;overflow:hidden;';doc.body.style.cssText='width:100%;height:100%;margin:0;overflow:hidden;';doc.body.replaceChildren?.();}catch{return false;}
+ const wrapper=make('div','display:flex;flex-direction:column;width:100%;height:100%;min-width:0;min-height:0;box-sizing:border-box;overflow:hidden;');
+ const headerVisible=detail.value.header===true&&!ownDetailHeader.value;
+ let header=null,title=null;
+ if(headerVisible){
+  header=make('div','display:none;align-items:center;justify-content:space-between;gap:12px;flex:0 0 auto;min-height:48px;padding:8px 12px 8px 18px;border-bottom:1px solid rgba(128,128,128,0.25);box-sizing:border-box;');
+  title=make('strong','min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;');
+  header.append(title);
+  const actions=make('div','display:flex;align-items:center;gap:6px;flex:none;');
+  if(detail.value.showClose!==false){
+   const close=make('button','flex:none;width:32px;height:32px;border:0;border-radius:8px;background:rgba(128,128,128,0.18);color:inherit;font-size:24px;line-height:1;cursor:pointer;');
+   close.type='button';close.textContent='×';close.setAttribute('aria-label','关闭详情');close.addEventListener('click',()=>requestDetailClose());
+   actions.append(close);
+  }
+  header.append(actions);
+ }
+ const content=make('div','position:relative;flex:1 1 0;min-height:0;min-width:0;display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden;');
+ const frameEl=doc.createElement('iframe');
+ frameEl.style.cssText='display:block;width:100%;height:100%;flex:1 1 0;min-width:0;min-height:0;border:0;background:transparent;';
+ frameEl.setAttribute('sandbox','allow-scripts');frameEl.setAttribute('data-xtab-detail-frame','');frameEl.referrerPolicy='no-referrer';frameEl.title=detail.value.title||metadata.value.name||'组件';
+ const loading=make('div','position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:10px;font-size:13px;pointer-events:none;');
+ loading.textContent='正在加载 '+(detail.value.title||metadata.value.name||'组件');
+ const error=make('div','position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;box-sizing:border-box;text-align:center;font-size:13px;background:#fff4f2;color:#b73826;');
+ const errorTitle=make('strong','font-size:13px;');errorTitle.textContent='脚本运行出错';
+ const errorText=make('span','');error.append(errorTitle,errorText);
+ content.append(frameEl,loading,error);
+ wrapper.append(...(header?[header]:[]),content);
+ doc.body.append(wrapper);
+ // 注入同源桥接脚本，把宿主发往本窗口的消息转交给沙箱 iframe。
+ try{
+  const bridge=doc.createElement('script');
+  bridge.src=new URL('/sandbox/detail-window.js',location.origin).href;
+  (doc.head||doc.documentElement).append(bridge);
+ }catch{}
+ let frameUrl=SANDBOX_PAGE_URL;try{frameUrl=new URL(SANDBOX_PAGE_URL,location.href).href;}catch{}
+ const ext={form,win,doc,frame:frameEl,header,title,loading,error,errorText,wrapper,content,pageHide:null};
+ const onPageHide=()=>{if(externalDetail!==ext)return;closeDetail(undefined,true).catch(()=>{});};
+ ext.pageHide=onPageHide;
+ frameEl.addEventListener('load',initializeDetail);
+ win.addEventListener('message',receive);
+ win.addEventListener('pagehide',onPageHide);
+ externalDetail=ext;
+ detailRun=crypto.randomUUID();detailActive.value=true;view.value='detail';detailLoading.value=true;detailReady.value=false;detailError.value='';fullscreen.value=false;
+ detailBootSeen=false;detailFrameRatio.value=1;
+ pauseCard();
+ syncExternalDetail();
+ try{frameEl.src=frameUrl;}catch{
+  externalDetail=null;detailRun='';detailActive.value=false;detailLoading.value=false;view.value='card';
+  try{win.removeEventListener('message',receive);win.removeEventListener('pagehide',onPageHide);}catch{}
+  resumeCard();
+  return false;
+ }
+ return true;
+}
+/** 打开外置详情窗口；浏览器不支持或用户未激活导致打开失败时回退普通页内详情弹窗。 */
+async function openExternalDetail(form){
+ if(props.preview||!IS_EXTENSION)return openDetail();
+ const size=detailWindowSize(detail.value);
+ previousFocus=globalThis.document?.activeElement;
+ if(form==='popup'){
+  let win=null;
+  try{
+   const base=String(props.data.id||'widget').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,24)||'widget';
+   const sx=Number.isFinite(window.screenX)?window.screenX:0,sy=Number.isFinite(window.screenY)?window.screenY:0;
+   const ow=window.outerWidth||window.innerWidth||size.width,oh=window.outerHeight||window.innerHeight||size.height;
+   const left=Math.max(0,Math.round(sx+(ow-size.width)/2)),top=Math.max(0,Math.round(sy+(oh-size.height)/2));
+   win=window.open('','xtab-detail-'+base+'-'+crypto.randomUUID().slice(0,8),'popup=yes,resizable=yes,width='+size.width+',height='+size.height+',left='+left+',top='+top);
+  }catch{win=null;}
+  if(!win||win.closed)return openDetail();
+  let mounted=false;try{mounted=mountExternalDetail(win,'popup');}catch{mounted=false;}
+  if(mounted)return;
+  try{win.close();}catch{}
+  return openDetail();
+ }
+ const api=window.documentPictureInPicture;
+ if(!api||typeof api.requestWindow!=='function')return openDetail();
+ let win=null;
+ try{win=await api.requestWindow({width:size.width,height:size.height});}catch{win=null;}
+ if(!win||win.closed)return openDetail();
+ let mounted=false;try{mounted=mountExternalDetail(win,'pip');}catch{mounted=false;}
+ if(mounted)return;
+ try{win.close();}catch{}
+ return openDetail();
+}
  let observer,positionFrame,positionTimer,lastLayout='',stableRect='',stableFrames=0,radiusCache=NaN,radiusAt=0;
  // 每次布局更新重新限制浮窗总面积，窗口缩小时不能放大成整屏遮罩。
  function canFloat(){return !compactLayout.value&&!props.preview&&surfaces.value.length>0&&surfaces.value.every(rect=>rect.width<=Math.min(360,Math.max(0,window.innerWidth-32)))&&surfaces.value.reduce((sum,rect)=>sum+rect.width*rect.height,0)<=window.innerWidth*window.innerHeight*.4;}
@@ -324,7 +481,7 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
  // 预览调试回传编辑器；桌面卡片只在调试会话连接后回传，正常使用不采集日志。
  const debugEvent=value=>{if(destroying)return;if(props.preview&&props.debug)props.onDebug?.({...value,run});debugSink?.({...value,run});};
  // 就绪仅由沙箱 ready 消息确认，弹窗可见与业务数据加载是不同状态。
- const status=()=>{const rect=detailDialog.value?.getBoundingClientRect?.();return{view:view.value,running:running.value,ready:cardReady.value&&!error.value,error:error.value,run,debug:!!debugSink,override:!!overrideSource,detail:{open:detailActive.value&&!!detailDialog.value?.open,loading:detailLoading.value,ready:detailReady.value&&!detailError.value,error:detailError.value,fullscreen:detailActive.value&&(fullscreen.value||window.innerWidth<=720),fullscreenRequested:fullscreen.value,header:detail.value.header===true&&!ownDetailHeader.value,title:detail.value.title||metadata.value.name||'',mask:detail.value.mask!==false,maskBlur:detail.value.mask!==false&&detail.value.maskBlur!==false,showClose:detail.value.showClose!==false,showOpenPage:detail.value.showOpenPage!==false,showFullscreen:detail.value.showFullscreen!==false,draggable:canDragDetail(),dragging:detailDragging.value,align:detail.value.align||'center',animation:detail.value.animation!==false,lockScroll:detail.value.lockScroll!==false,restoreFocus:detail.value.restoreFocus!==false,resizable:canResizeDetail(),resizing:detailResizing.value,options:{...detail.value},bounds:detailActive.value&&rect?{x:rect.left,y:rect.top,width:rect.width,height:rect.height}:null}};};
+ const status=()=>{const rect=detailDialog.value?.getBoundingClientRect?.();const external=!!externalDetail;return{view:view.value,running:running.value,ready:cardReady.value&&!error.value,error:error.value,run,debug:!!debugSink,override:!!overrideSource,detail:{form:external?externalDetail.form:'dialog',open:detailActive.value&&(external||!!detailDialog.value?.open),loading:detailLoading.value,ready:detailReady.value&&!detailError.value,error:detailError.value,fullscreen:detailActive.value&&(fullscreen.value||window.innerWidth<=720),fullscreenRequested:fullscreen.value,header:detail.value.header===true&&!ownDetailHeader.value,title:detail.value.title||metadata.value.name||'',mask:detail.value.mask!==false,maskBlur:detail.value.mask!==false&&detail.value.maskBlur!==false,showClose:detail.value.showClose!==false,showOpenPage:detail.value.showOpenPage!==false,showFullscreen:detail.value.showFullscreen!==false,draggable:canDragDetail(),dragging:detailDragging.value,align:detail.value.align||'center',animation:detail.value.animation!==false,lockScroll:detail.value.lockScroll!==false,restoreFocus:detail.value.restoreFocus!==false,resizable:canResizeDetail(),resizing:detailResizing.value,options:{...detail.value},bounds:!external&&detailActive.value&&rect?{x:rect.left,y:rect.top,width:rect.width,height:rect.height}:null}};};
  expose?.({changeView,updateDetail,stop:async()=>{await stop();running.value=false;},status});
  // 卡片宿主在详情打开期间停止轮询与存储检查，关闭详情后按原参数恢复。
  function pauseCard(){try{host?.pause?.();}catch{}}
@@ -334,19 +491,29 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
   endDetailResize();resetDetailDrag();
   try{detailBackground?.dispose();}catch{};detailBackground=null;
   try{detailPageChannel?.dispose();}catch{};detailPageChannel=null;
-  const current=detailHost,target=detailRun?detailFrame.value?.contentWindow:null,id=detailRun;
+  const ext=externalDetail,current=detailHost,target=detailRun?detailFrameNode()?.contentWindow:null,id=detailRun;
+  if(target&&id)try{postDetailRaw({type:'xtab-script:dispose',run:id});}catch{}
+  externalDetail=null;
+  if(ext){
+   try{ext.win.removeEventListener('message',receive);}catch{}
+   try{ext.win.removeEventListener('pagehide',ext.pageHide);}catch{}
+  }
   detailHost=null;detailRun='';detailOpenData=null;detailCurrentData=undefined;clearTimeout(detailLoadingTimer);detailLoadingTimer=0;
   if(current)try{current.stop();}catch{}
   try{detailMedia?.destroy();}catch{};detailMedia=null;
-  if(target&&id)try{target.postMessage({type:'xtab-script:dispose',run:id},'*');}catch{}
+  if(ext)try{ext.win.close();}catch{}
   detailActive.value=false;detailLoading.value=false;detailReady.value=false;detailError.value='';fullscreen.value=false;view.value='card';
   detailBootSeen=false;detailFrameRatio.value=1;
   updateScrollLock();
   if(detailDialog.value?.open)try{detailDialog.value.close();}catch{}
  }
- async function openDetail(){
+ async function openDetail(form){
   if(webLocked.value||!running.value||!activeInit)throw Error('组件尚未就绪');
   if(detailActive.value)return;
+  if(form==='pip'||form==='popup'){
+   try{await openExternalDetail(form);}catch(reason){destroyDetail();resumeCard();throw reason;}
+   return;
+  }
   previousFocus=globalThis.document?.activeElement;
   view.value='detail';fullscreen.value=detail.value.fullscreen===true;detailError.value='';detailReady.value=false;detailLoading.value=true;detailRevision.value++;
   detailRun=crypto.randomUUID();detailActive.value=true;pauseCard();updateScrollLock();
@@ -356,12 +523,12 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
   clearTimeout(detailLoadingTimer);detailLoadingTimer=setTimeout(()=>{detailLoading.value=false;},5000);
  }
  // 等待当前详情的关闭前保存；重复关闭共用一次请求，超时或失败保留原窗口。
- function closeDetail(data){
+ function closeDetail(data,force){
   if(detailCloseTask)return detailCloseTask;
   const currentRun=detailRun;detailCloseError.value='';detailClosing.value=true;
   detailCloseTask=(async()=>{
    try{
-    if(detailCloseGuard&&detailActive.value){
+    if(detailCloseGuard&&detailActive.value&&!force){
      const allowed=await new Promise((resolve,reject)=>{
       const token=crypto.randomUUID(),timer=setTimeout(()=>finish(false,'关闭前同步超时，请重试'),15000);
       function finish(ok,error){clearTimeout(timer);detailClosePending=null;error?reject(Error(error)):resolve(ok);}
@@ -389,6 +556,7 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
   if(typeof options?.fullscreen==='boolean')fullscreen.value=options.fullscreen;
   await nextTick();
   detailMedia?.sync();
+  syncExternalDetail();
  }
  // 详情实例自己的视图请求：关闭详情、切换全屏或只更新标题与尺寸选项。
 function detailRequest(target,params){
@@ -401,19 +569,19 @@ function detailRequest(target,params){
   throw Error('视图无效');
 }
  function initializeDetail(event){
-  if(webLocked.value||destroying||restarting||stopping||!running.value||!detailActive.value||detailHost||!activeInit||event?.target&&event.target!==detailFrame.value)return;
-  const currentRun=detailRun,target=detailFrame.value?.contentWindow;
+  if(webLocked.value||destroying||restarting||stopping||!running.value||!detailActive.value||detailHost||!activeInit||event?.target&&event.target!==detailFrameNode())return;
+  const currentRun=detailRun,target=detailFrameNode()?.contentWindow;
   if(!currentRun||!target)return;
   // 详情暂停卡片后接管同一轮询缓存，关闭后卡片恢复即可读取详情更新的结果。
   try{detailMedia?.destroy();}catch{}
-  detailMedia=createScriptMedia({getFrame:()=>detailFrame.value,notify:(mediaId,event,data)=>{if(detailActive.value&&detailRun===currentRun)detailPost({type:'xtab-script:mediaEvent',mediaId,event,data});}});
+  detailMedia=createScriptMedia({getFrame:()=>detailFrameNode(),notify:(mediaId,event,data)=>{if(detailActive.value&&detailRun===currentRun)detailPost({type:'xtab-script:mediaEvent',mediaId,event,data});}});
   const currentMedia=detailMedia;
   try{detailBackground?.dispose();}catch{};detailBackground=typeof createBackgroundBridge==='function'&&!props.preview?createBackgroundBridge(String(props.data.id),{onBroadcast:data=>{if(detailActive.value&&detailRun===currentRun)detailPost({type:'xtab-script:backgroundBroadcast',data});},onState:info=>{if(detailActive.value&&detailRun===currentRun)detailPost({type:'xtab-script:backgroundState',...info});}}):null;
   try{detailPageChannel?.dispose();}catch{};detailPageChannel=typeof createPageChannel==='function'&&!props.preview?createPageChannel(String(props.data.id),data=>{if(detailActive.value&&detailRun===currentRun)detailPost({type:'xtab-script:pageMessage',data});}):null;detailPageChannel?.start?.();
-  detailHost=createScriptHost({component:props.data.id+':detail',cacheComponent:props.data.id,storageComponent:props.data.scriptStorageId||props.data.id,runId:currentRun,preview:!!props.preview,initialStorage:props.data.config.scriptStorage||{},readFile:params=>readPluginFile(activePackageKey,params?.path,params?.mode),send:value=>{if(detailActive.value&&detailRun===currentRun)detailPost(value);},onDetail:detailRequest,onPage:params=>{const action=params?.action;if(action==='open'||action==='set'){openPage(params.route||'');return;}throw Error('页面操作无效');},onRoute:params=>{const action=params?.action;if(action==='get')return '';if(action==='set'){openPage(params.route||'');return;}throw Error('页面路由操作无效');},onMedia:params=>currentMedia.handle(params),onBackground:params=>props.preview?Promise.reject(Error('预览不支持后台运行')):detailBackground?detailBackground.handleService(params):Promise.reject(Error('当前环境不支持后台运行')),onError:reason=>{if(detailActive.value&&detailRun===currentRun){detailError.value=String(reason?.message||reason);detailLoading.value=false;}}});
-  target.postMessage({run:currentRun,type:'xtab-script:init',code:activeInit.code,metadata:jsonValue(activeInit.metadata),layout:jsonValue(layout()),view:'detail',preview:!!props.preview,debug:!!props.debug||!!debugSink,legacyBuiltin:activeInit.legacyBuiltin,initialData:jsonValue(props.data.config.scriptData||{}),detailData:jsonValue(detailOpenData)},'*');
+  detailHost=createScriptHost({component:props.data.id+':detail',cacheComponent:props.data.id,storageComponent:props.data.scriptStorageId||props.data.id,runId:currentRun,preview:!!props.preview,initialStorage:props.data.config.scriptStorage||{},readFile:params=>readPluginFile(activePackageKey,params?.path,params?.mode),send:value=>{if(detailActive.value&&detailRun===currentRun)detailPost(value);},onDetail:detailRequest,onPage:params=>{const action=params?.action;if(action==='open'||action==='set'){openPage(params.route||'');return;}throw Error('页面操作无效');},onRoute:params=>{const action=params?.action;if(action==='get')return '';if(action==='set'){openPage(params.route||'');return;}throw Error('页面路由操作无效');},onMedia:params=>currentMedia.handle(params),onBackground:params=>props.preview?Promise.reject(Error('预览不支持后台运行')):detailBackground?detailBackground.handleService(params):Promise.reject(Error('当前环境不支持后台运行')),onError:reason=>{if(detailActive.value&&detailRun===currentRun){detailError.value=String(reason?.message||reason);detailLoading.value=false;syncExternalDetail();}}});
+  if(detailActive.value&&detailRun===currentRun)postDetailRaw({run:currentRun,type:'xtab-script:init',code:activeInit.code,metadata:jsonValue(activeInit.metadata),layout:jsonValue(layout()),view:'detail',preview:!!props.preview,debug:!!props.debug||!!debugSink,legacyBuiltin:activeInit.legacyBuiltin,initialData:jsonValue(props.data.config.scriptData||{}),detailData:jsonValue(detailOpenData)});
   // 详情初始化后补一次视口测量，补偿移动端沙箱内部视口小于弹窗正文的情况。
-  if(typeof window!=='undefined'&&window.innerWidth<=720)setTimeout(()=>{if(detailRun===currentRun&&detailActive.value&&!destroying)try{target.postMessage({type:'xtab-script:measure'},'*');}catch{}},80);
+  if(typeof window!=='undefined'&&window.innerWidth<=720)setTimeout(()=>{if(detailRun===currentRun&&detailActive.value&&!destroying)try{postDetailRaw({run:currentRun,type:'xtab-script:measure'});}catch{}},80);
  }
  async function changeView(target,params){
   if(params?.action==='update')return updateDetail(params.options);
@@ -424,7 +592,8 @@ function detailRequest(target,params){
    setDetailOptions(params?.options||{});
    detailOpenData=params&&Object.hasOwn(params,'data')?jsonValue(params.data):null;
    detailCurrentData=undefined;
-   return openDetail();
+   const form=['pip','popup'].includes(params?.form)?params.form:'dialog';
+   return openDetail(form);
   }
   return closeDetail();
  }
@@ -575,9 +744,9 @@ function detailRequest(target,params){
     if(width>0)bootSeen=true;
     return;
    }
-   if(event.source===detailFrame.value?.contentWindow){
+   if(event.source===detailFrameNode()?.contentWindow){
     // 详情坐标系是弹窗正文大小；测量时 iframe 仍按 100% 布局，可直接取当前宽度。
-    const rect=detailFrame.value?.getBoundingClientRect?.();
+    const rect=detailFrameNode()?.getBoundingClientRect?.();
     if(!detailBootSeen&&width>0&&rect?.width>width*1.02)detailFrameRatio.value=rect.width/width;
     if(width>0)detailBootSeen=true;
     return;
@@ -587,7 +756,7 @@ function detailRequest(target,params){
   // 沙箱存活回执：只解除对应的探测，不进入后续脚本消息处理。
   if(data.type==='xtab-script:pong'&&typeof data.token==='string'){pings.get(data.token)?.();return;}
   // 详情实例只处理自己的服务与轮询，不改变卡片实例状态或桌面交互。
-  if(detailActive.value&&detailRun&&scriptMessage(event,detailFrame.value?.contentWindow,detailRun)){
+  if(detailActive.value&&detailRun&&scriptMessage(event,detailFrameNode()?.contentWindow,detailRun)){
    const {type,value}=data;
    if(type==='xtab-script:detailCloseGuard'){detailCloseGuard=value?.enabled===true;return;}
    if(type==='xtab-script:detailCloseResult'){if(value?.token===detailClosePending?.token)detailClosePending?.finish(!value.error,value.error);return;}
@@ -597,11 +766,11 @@ function detailRequest(target,params){
    }
    if(type==='xtab-script:cancel'){detailHost?.cancel(value?.id);return;}
    if(type==='xtab-script:pollResult'){try{detailHost?.result(value);}catch{}return;}
-   if(type==='xtab-script:ready'){detailReady.value=true;detailLoading.value=false;clearTimeout(detailLoadingTimer);detailLoadingTimer=0;debugEvent({type:'ready'});return;}
-   if(type==='xtab-script:error'){detailReady.value=false;detailError.value=String(value||'脚本运行失败');detailLoading.value=false;return;}
+   if(type==='xtab-script:ready'){detailReady.value=true;detailLoading.value=false;clearTimeout(detailLoadingTimer);detailLoadingTimer=0;syncExternalDetail();debugEvent({type:'ready'});return;}
+   if(type==='xtab-script:error'){detailReady.value=false;detailError.value=String(value||'脚本运行失败');detailLoading.value=false;syncExternalDetail();return;}
    if(type==='xtab-script:escape'){if(detail.value.closeOnEsc!==false)requestDetailClose();return;}
    if(type==='xtab-script:pointerdown'){document.dispatchEvent(new Event('xtab:widget-pointerdown'));return;}
-   if(type==='xtab-script:open'){try{if(!props.preview){const target=value&&typeof value==='object'?value:{url:value,newTab:true};const url=websiteUrl(target.url);if(target.newTab===false)window.location.assign(url);else window.open(url,'_blank','noopener,noreferrer');}}catch(reason){detailError.value=reason.message;}return;}
+   if(type==='xtab-script:open'){try{if(!props.preview){const target=value&&typeof value==='object'?value:{url:value,newTab:true};const url=websiteUrl(target.url);if(target.newTab===false)window.location.assign(url);else window.open(url,'_blank','noopener,noreferrer');}}catch(reason){detailError.value=reason.message;syncExternalDetail();}return;}
    if(type==='xtab-script:debug'){debugEvent({type:'log',level:value?.level,args:value?.args,stack:value?.stack});return;}
    if(type==='xtab-script:pageMessage'){try{detailPageChannel?.post(value?.data);}catch(reason){detailError.value=reason.message;}return;}
    return;
@@ -714,7 +883,7 @@ function detailRequest(target,params){
  function detailDialogClass(){
   const o=detail.value,ownHeader=o.header===true&&!ownDetailHeader.value;
   return ['xtab-script-surface','is-detail',fullscreen.value?'is-fullscreen':'',detailResizing.value?'is-resizing':'',detailDragging.value?'is-dragging':'',
-   o.draggable===true&&ownHeader&&!fullscreen.value?'is-draggable':'',o.mask===false?'mask-hidden':'',o.maskBlur===false?'mask-no-blur':'',
+   o.draggable===true&&!ownDetailHeader.value&&!fullscreen.value&&(ownHeader||hasDragRegion(o))?'is-draggable':'',o.mask===false?'mask-hidden':'',o.maskBlur===false?'mask-no-blur':'',
    o.align==='top'?'align-top':o.align==='bottom'?'align-bottom':'',o.border===true?'has-border':'',o.shadow===false?'no-shadow':'',o.animation===false?'no-animation':'',
    detailFrameRatio.value>1?'is-frame-ratio':'',
    ownHeader?'':'has-custom-header',o.frame?'has-legacy-frame':''];
@@ -766,6 +935,7 @@ function detailRequest(target,params){
     detailActive.value?h('iframe',{key:'detail-'+detailRevision.value,ref:detailFrame,src:SANDBOX_PAGE_URL,sandbox:'allow-scripts',referrerpolicy:'no-referrer',title:metadata.value.name,onLoad:initializeDetail}):null,
     detailLoading.value?h('div',{class:'xtab-script-detail-loading',role:'status','aria-live':'polite'},[h('span',null,'正在加载 '+(metadata.value.name||'组件'))]):null,
    ]),
+   detail.value.header!==true&&detail.value.draggable===true&&hasDragRegion(detail.value)?h('div',{class:'xtab-script-detail-dragzone',style:detailDragRegionStyle(),onPointerdown:startDetailDrag,onPointermove:moveDetailDrag,onPointerup:endDetailDrag,onPointercancel:endDetailDrag,onLostpointercapture:endDetailDrag}):null,
    detailError.value?h('div',{class:'xtab-script-error',role:'alert'},[h('strong',null,'脚本运行出错'),h('span',null,detailError.value),h('button',{type:'button',onClick:()=>detailError.value=''},'关闭提示')]):null,
    detailCloseError.value?h('div',{class:'xtab-script-error',role:'alert'},[h('strong',null,'尚未关闭'),h('span',null,detailCloseError.value),h('button',{type:'button',disabled:detailClosing.value,onClick:requestDetailClose},'重试同步并关闭'),h('button',{type:'button',onClick:()=>detailCloseError.value=''},'返回修改')]):null,
    canResizeDetail()?h('button',{class:'xtab-script-detail-resize',type:'button','aria-label':'调整窗口尺寸',title:'拖拽调整尺寸；方向键微调，Shift 加速',onPointerdown:startDetailResize,onPointermove:moveDetailResize,onPointerup:endDetailResize,onPointercancel:endDetailResize,onLostpointercapture:endDetailResize,onKeydown:resizeDetailKey,onClick:event=>{event.preventDefault();event.stopPropagation();}}):null,

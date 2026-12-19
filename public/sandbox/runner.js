@@ -505,6 +505,16 @@
      if(data!==undefined)payload.data=clone(data);
      return request('detail',payload).then(()=>undefined);
     },
+    // 仅卡片视图按形态打开详情：dialog 普通页内弹窗，pip 无边框画中画，popup 独立浮出窗口；宿主不支持时自动回退普通弹窗。
+    GM_openDetailForm(form,options={},data){
+     if(view!=='card')throw Error('仅卡片视图可按形态打开详情');
+     if(!['dialog','pip','popup'].includes(form))throw Error('详情形态无效，仅支持 dialog、pip 或 popup');
+     if(!options||typeof options!=='object'||Array.isArray(options))throw Error('详情选项必须为对象');
+     if(Object.hasOwn(options,'data')){if(data===undefined)data=options.data;const {data:_data,...rest}=options;options=rest;}
+     const payload={view:'detail',form,options:clone(options)};
+     if(data!==undefined)payload.data=clone(data);
+     return request('detail',payload).then(()=>undefined);
+    },
     // 关闭详情并把 data 交给卡片注册的 GM_onDetailClose 回调。
     GM_closeDetail(data){
      const payload={view:'card'};

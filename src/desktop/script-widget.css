@@ -333,6 +333,18 @@
 .xtab-script-surface.is-detail.is-dragging .xtab-script-detail-body {
   pointer-events: none;
 }
+/* 自绘标题栏组件声明的透明拖拽区：只覆盖品牌区，不遮挡搜索框和按钮。 */
+.xtab-script-detail-dragzone {
+  position: absolute;
+  z-index: 25;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  background: transparent;
+}
+.xtab-script-surface.is-detail.is-dragging .xtab-script-detail-dragzone {
+  cursor: grabbing;
+}
 .xtab-script-detail-header {
   flex: 0 0 auto;
   align-items: center;

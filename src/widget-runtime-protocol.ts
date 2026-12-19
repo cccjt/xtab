@@ -59,6 +59,16 @@ export function validateWidgetRuntimeCommand(method: string, params: Record<stri
       } else if (key === 'title') {
         if (typeof value !== 'string' || value.trim().length > 80 || /[\u0000-\u001f\u007f]/.test(value))
           throw Error('title 最多 80 个字符且不能包含控制字符')
+      } else if (key === 'dragRegion') {
+        if (value === null) continue
+        if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('dragRegion 必须为对象')
+        const region = value as Record<string, unknown>
+        for (const field of ['x', 'y', 'width', 'height']) {
+          const item = region[field]
+          if (typeof item !== 'number' || !Number.isFinite(item) || item < 0 || item > 4000)
+            throw Error('dragRegion.' + field + ' 必须为 0-4000 的有限数字')
+        }
+        if ((region.width as number) <= 0 || (region.height as number) <= 0) throw Error('dragRegion 宽高必须大于 0')
       } else throw Error('不支持的详情选项：' + key)
     }
   }
