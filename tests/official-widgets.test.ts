@@ -308,4 +308,18 @@ describe('官方内置组件', () => {
     expect(search.source).toContain('aria-label="搜索栏圆角"')
     expect(search.source).toContain('aria-label="搜索栏透明"')
   })
+
+  it('搜索设置顶部使用标签切换，并提供结果增强与屏蔽规则设置', () => {
+    const search = OFFICIAL_WIDGETS.find((item) => item.id === 'native-search')!
+    expect(search.source).toContain('class="picker-tabs"')
+    expect(search.source).toContain('role="tablist"')
+    expect(search.source).toContain('settingsTab === \'engines\'')
+    expect(search.source).toContain('settingsTab === \'enhance\'')
+    expect(search.source).toContain("toggleEnhance('redirect')")
+    expect(search.source).toContain("toggleEnhance('autoPage')")
+    expect(search.source).toContain("toggleEnhance('blockEnabled')")
+    expect(search.source).toContain('aria-label="屏蔽网站规则"')
+    expect(search.source).toContain('aria-label="自定义样式 CSS"')
+    expect(search.source).toContain('enhance: { ...enhance.value, updatedAt: Date.now() }')
+  })
 })

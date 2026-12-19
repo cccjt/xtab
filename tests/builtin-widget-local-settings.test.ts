@@ -115,6 +115,59 @@ it('搜索从本地恢复引擎、外观和历史，修改设置后本地保存'
   expect(search.network).not.toHaveBeenCalled()
 })
 
+it('搜索加载并保存结果增强设置与顶部设置标签', async () => {
+  const saved = new Map<string, unknown>([
+    [
+      'engines',
+      {
+        engines: [{ key: 'baidu', title: '百度', href: 'https://www.baidu.com/s?wd=' }],
+        active: 'baidu',
+        enhance: {
+          updatedAt: 123,
+          redirect: true,
+          blockRules: ['zhihu.com', '# 注释'],
+          customCss: '#content_left{max-width:960px}',
+        },
+      },
+    ],
+    ['history', []],
+  ])
+  const search = await start('search', saved)
+  expect(search.state.settingsTab.value).toBe('engines')
+  expect(search.state.settingsTabs.map((tab: { key: string }) => tab.key)).toEqual(['engines', 'appearance', 'enhance', 'history'])
+  expect(search.state.enhance.value).toMatchObject({
+    updatedAt: 123,
+    redirect: true,
+    favicon: false,
+    blockHide: true,
+    blockRules: ['zhihu.com', '# 注释'],
+    customCss: '#content_left{max-width:960px}',
+  })
+  expect(search.state.blockRulesText.value).toBe('zhihu.com\n# 注释')
+  expect(search.state.customCssText.value).toBe('#content_left{max-width:960px}')
+  search.state.selectTab('enhance')
+  expect(search.state.settingsTab.value).toBe('enhance')
+  search.state.selectTab('unknown')
+  expect(search.state.settingsTab.value).toBe('enhance')
+  search.state.toggleEnhance('favicon')
+  const first = saved.get('engines') as { enhance: Record<string, any> }
+  expect(first.enhance).toMatchObject({ redirect: true, favicon: true, blockHide: true })
+  expect(first.enhance.updatedAt).not.toBe(123)
+  expect(typeof first.enhance.updatedAt).toBe('number')
+  search.state.onBlockRulesInput({ target: { value: 'a.com\nB.com\na.com\n# 说明\n' } })
+  expect(search.state.enhance.value.blockRules).toEqual(['a.com', 'B.com', '# 说明'])
+  search.state.onCustomCssInput({ target: { value: '#content_left{color:red}' } })
+  expect(search.state.enhance.value.customCss).toBe('#content_left{color:red}')
+  search.state.toggleEnhance('counter')
+  const second = saved.get('engines') as { enhance: Record<string, any> }
+  expect(second.enhance).toMatchObject({
+    counter: true,
+    blockRules: ['a.com', 'B.com', '# 说明'],
+    customCss: '#content_left{color:red}',
+  })
+  expect(search.network).not.toHaveBeenCalled()
+})
+
 it.each(['clock', 'search'] as const)('%s 本地读取失败时不写默认值覆盖旧设置', async (name) => {
   const saved = new Map<string, unknown>([
     ['settings', { color: '#123456' }],

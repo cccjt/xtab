@@ -133,6 +133,30 @@ it('时钟首次渲染即有真实时间和本地外观，卸载清理计时器'
   expect(vi.getTimerCount()).toBe(0)
 })
 
+it('内置搜索设置提供顶部标签、结果增强与开关样式的新标签页打开', () => {
+  const source = readFileSync(new URL('../src/desktop/NativeSearch.vue', import.meta.url), 'utf8')
+  expect(source).toContain('class="picker-tabs"')
+  expect(source).toContain('role="tablist"')
+  expect(source).toContain("settingsTab === 'engines'")
+  expect(source).toContain("settingsTab === 'appearance'")
+  expect(source).toContain("settingsTab === 'enhance'")
+  expect(source).toContain("toggleEnhance('redirect')")
+  expect(source).toContain("toggleEnhance('blockEnabled')")
+  expect(source).toContain('aria-label="屏蔽网站规则"')
+  expect(source).toContain('aria-label="自定义样式 CSS"')
+  // 新标签页打开使用与搜索历史一致的开关，不再使用勾选框。
+  expect(source).toContain('aria-label="在新标签页打开搜索结果"')
+  expect(source).toContain('@click="toggleOpenInNewTab"')
+  expect(source).not.toContain('class="option-check"')
+  // 打开弹窗先聚焦容器本身，标签只保留键盘焦点样式，避免刚进入就出现浏览器默认焦点环。
+  expect(source).toContain('.picker-tab:focus {')
+  expect(source).toContain('.picker-tab:focus-visible {')
+  const dialog = readFileSync(new URL('../src/desktop/NativeWidgetDialog.vue', import.meta.url), 'utf8')
+  expect(dialog).toContain('tabindex="-1"')
+  expect(dialog).toContain('dialog.value?.focus({ preventScroll: true })')
+  expect(dialog).toContain('.native-widget-dialog:focus {')
+})
+
 it('搜索首帧有输入框，支持历史/中文输入保护/新标签搜索，Escape 与卸载释放监听', async () => {
   const view = mount(NativeSearch, {
     engines: { engines: [{ key: 'bing', title: '必应', href: 'https://www.bing.com/search?q=%s' }], active: 'bing', openInNewTab: true },

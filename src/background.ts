@@ -14,6 +14,9 @@ import { createWebsiteIconRenderer, type WebsiteIconRequest } from './website-ic
 import { createScriptPageRenderer, type ScriptRenderRequest } from './script-page-render'
 import { clearTabSession, handlePagePluginPort, pagePluginService, type PagePluginMessage } from './page-plugins/service'
 import { prepareInstalledComponents, startComponentPreparation } from './component-preparation'
+import { searchEnhanceService, type SearchEnhanceRequest } from './search-enhance/service'
+import { searchInstanceIds } from './search-enhance/settings'
+import { scriptStorageKey } from './script-storage'
 import { ensureAiBridgeStarted, handleAiBridgeMessage, isAiBridgeMessage } from './ai-bridge'
 import { CACHE_CLEANUP_ALARM, reconcilePluginCaches } from './plugin-cache-cleanup'
 import { readStore, writeStore } from './storage'
@@ -75,6 +78,7 @@ chrome.runtime.onMessage.addListener(
       | WebsiteIconRequest
       | ScriptRenderRequest
       | PagePluginMessage
+      | SearchEnhanceRequest
       | { type: typeof BACKGROUND_RUNTIME_MESSAGE; action?: string; itemId?: string; start?: boolean; enabled?: boolean }
       | { type: 'assetPrefetch' },
     sender,
@@ -89,6 +93,19 @@ chrome.runtime.onMessage.addListener(
       operation = backgroundRuntime.handleMessage(message as unknown as Record<string, unknown>, sender)
     } else if (message.type === 'pagePlugin') {
       operation = pagePluginService(message, sender)
+    } else if (message.type === 'searchEnhance') {
+      // 内容脚本只在主框架运行，读取当前账号快照与内置搜索框本地存储中的最新增强设置。
+      operation = searchEnhanceService(message, async () => {
+        const snapshot = (await dispatch({ type: 'load', localOnly: true })).document.snapshot
+        const localStores: Record<string, unknown> = {}
+        for (const id of searchInstanceIds(snapshot)) {
+          try {
+            const saved = await readStore<unknown>(scriptStorageKey(id))
+            if (saved !== undefined) localStores[id] = saved
+          } catch {}
+        }
+        return { snapshot, localStores }
+      })
     } else if (message.type === 'websiteIconRender') {
       operation = renderWebsiteIcon(message.params, sender)
     } else if (message.type === 'scriptRender') {

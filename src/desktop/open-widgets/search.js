@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name
-// @description 与改造前内置搜索框一致的组件，自带引擎下拉、历史与设置
+// @description 内置搜索框组件：引擎下拉、历史、外观设置与搜索结果增强
 // @category 效率
 // @size 1x7
-// @version 2.3.4
+// @version 2.4.0
 // @author xTab 官方
 // @require vue3
 // ==/UserScript==
@@ -18,6 +18,43 @@ const defaults = [
 ]
 const MAX_ENGINES = 8
 const MAX_HISTORY = 10
+// 搜索结果增强：随 engines 配置文档保存，内容脚本读取最新一份后作用于结果页。
+const MAX_ENHANCE_RULES = 200
+const MAX_ENHANCE_RULE_LENGTH = 200
+const MAX_ENHANCE_CSS = 20000
+const ENHANCE_FLAGS = [
+  'redirect',
+  'removeAds',
+  'favicon',
+  'twoColumn',
+  'autoPage',
+  'counter',
+  'darkMode',
+  'noUnderline',
+  'blockEnabled',
+  'blockHide',
+]
+const DEFAULT_ENHANCE = {
+  updatedAt: 0,
+  redirect: false,
+  removeAds: false,
+  favicon: false,
+  twoColumn: false,
+  autoPage: false,
+  counter: false,
+  darkMode: false,
+  noUnderline: false,
+  blockEnabled: false,
+  blockHide: true,
+  blockRules: [],
+  customCss: '',
+}
+const SETTINGS_TABS = [
+  { key: 'engines', label: '搜索引擎' },
+  { key: 'appearance', label: '外观' },
+  { key: 'enhance', label: '结果增强' },
+  { key: 'history', label: '历史与打开' },
+]
 // 搜索栏外观默认值与原内置搜索栏一致：宽度占满卡片、高 46px、圆角 23px、背景透明度 0.5。
 const DEFAULT_APPEARANCE = { width: 100, height: 46, radius: 23, alpha: 0.5 }
 // 外观取值范围沿用旧版「桌面外观 → 搜索栏」的滑块区间；宽度是相对卡片宽度的百分比。
@@ -110,6 +147,32 @@ const copyEngines = (list) =>
       href: String(item && item.href ? item.href : ''),
     }))
     .filter((item, index, all) => item.key && all.findIndex((entry) => entry.key === item.key) === index)
+/** 屏蔽规则按行保存：保留以 # / ! 开头的注释行，限制单行与总条数。 */
+const readEnhanceRules = (text) => {
+  const rules = [],
+    seen = new Set()
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const rule = line.replace(/\r/g, '').trim().slice(0, MAX_ENHANCE_RULE_LENGTH)
+    if (!rule) continue
+    const key = rule.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    rules.push(rule)
+    if (rules.length >= MAX_ENHANCE_RULES) break
+  }
+  return rules
+}
+/** 恢复增强设置：缺失或非法字段回落到默认值，避免旧配置缺字段导致保存失败。 */
+const normalizeEnhance = (value) => {
+  const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+  const result = { ...DEFAULT_ENHANCE, blockRules: [], customCss: '' }
+  result.updatedAt =
+    typeof source.updatedAt === 'number' && Number.isFinite(source.updatedAt) && source.updatedAt >= 0 ? source.updatedAt : 0
+  for (const key of ENHANCE_FLAGS) if (typeof source[key] === 'boolean') result[key] = source[key]
+  result.blockRules = Array.isArray(source.blockRules) ? readEnhanceRules(source.blockRules.join('\n')) : []
+  result.customCss = typeof source.customCss === 'string' ? source.customCss.slice(0, MAX_ENHANCE_CSS) : ''
+  return result
+}
 const engines = ref(defaults.map((item) => ({ ...item })))
 const active = ref(engines.value[0].key)
 // 搜索栏外观完全由组件自己保存，设置面板中的滑块直接改这几项。
@@ -119,7 +182,7 @@ const query = ref('')
 const inputKeyword = ref('')
 const history = ref([])
 const historyEnabled = ref(true)
-// 默认在当前标签页打开搜索结果；勾选后改在新标签页打开。
+// 默认在当前标签页打开搜索结果；开启开关后改在新标签页打开。
 const openInNewTab = ref(false)
 const historyOpen = ref(false)
 const historyIndex = ref(-1)
@@ -135,6 +198,13 @@ const adding = ref(false)
 const draftTitle = ref('')
 const draftHref = ref('')
 const pageSettings = ref(false)
+// 搜索设置面板的顶部标签与结果增强状态；增强项随 engines 配置一起保存。
+const settingsTab = ref('engines')
+const enhance = ref(normalizeEnhance(null))
+const blockRulesText = ref('')
+const customCssText = ref('')
+const blockRulesEl = ref(null)
+const customCssEl = ref(null)
 const view = ref(GM_info.view)
 const theme = ref(GM_info.theme === 'dark' ? 'dark' : 'light')
 const layout = ref({ cardBounds: GM_info.cardBounds, viewport: GM_info.viewport })
@@ -143,6 +213,7 @@ let suggestionTimer = 0
 let resetTimer = 0
 let surfaceTimer = 0
 let surfaceSettleTimer = 0
+let enhanceSaveTimer = 0
 
 const current = computed(
   () => engines.value.find((item) => item.key === active.value) || engines.value[0],
@@ -200,7 +271,7 @@ function normalizeActive() {
     active.value = engines.value[0] ? engines.value[0].key : 'baidu'
   }
 }
-// 引擎与外观使用唯一配置入口，读取失败不写回默认值。
+// 引擎、外观与搜索增强使用唯一配置入口，读取失败不写回默认值。
 const saveSettings = () => {
   if (!settingsReady || disposed) return
   ++settingsRevision
@@ -216,9 +287,16 @@ const saveSettings = () => {
         height: appearance.value.height,
         radius: appearance.value.radius,
         alpha: appearance.value.alpha,
+        enhance: { ...enhance.value, updatedAt: Date.now() },
       }),
     )
     .catch(() => {})
+}
+/** 文本草稿仅在输入框未聚焦时跟随配置刷新，避免保存回执覆盖正在输入的内容。 */
+function syncEnhanceTexts(value) {
+  const focused = typeof document !== 'undefined' ? document.activeElement : null
+  if (!blockRulesEl.value || focused !== blockRulesEl.value) blockRulesText.value = value.blockRules.join('\n')
+  if (!customCssEl.value || focused !== customCssEl.value) customCssText.value = value.customCss
 }
 const loadSettings = async () => {
   const revision = ++settingsRevision
@@ -240,11 +318,18 @@ const loadSettings = async () => {
       radius: clampNumber(saved && saved.radius, APPEARANCE_LIMITS.radius, appearance.value.radius),
       alpha: clampNumber(saved && saved.alpha, APPEARANCE_LIMITS.alpha, appearance.value.alpha),
     }
+    const nextEnhance = normalizeEnhance(saved && saved.enhance)
+    const focused = typeof document !== 'undefined' ? document.activeElement : null
+    // 输入框聚焦期间保留本地草稿，避免保存回执或其它实例更新覆盖正在编辑的规则与样式。
+    if (blockRulesEl.value && focused === blockRulesEl.value) nextEnhance.blockRules = enhance.value.blockRules
+    if (customCssEl.value && focused === customCssEl.value) nextEnhance.customCss = enhance.value.customCss
+    enhance.value = nextEnhance
+    syncEnhanceTexts(nextEnhance)
     settingsReady = true
   } catch { if (!disposed && revision === settingsRevision) settingsReady = false }
 }
 const offSettings = GM_cloudStorage.onChange(event => { if (event.key == null || event.key === 'engines') void loadSettings() })
-GM_onDispose(() => { disposed = true; offSettings() })
+GM_onDispose(() => { flushEnhanceSave(); disposed = true; offSettings() })
 const saveHistory = () => void GM_storage.setItem('history', plain(history.value)).catch(() => {})
 const addHistory = (keyword) => {
   if (!keyword) return
@@ -435,6 +520,7 @@ function openSettings() {
   void GM_openDetail({ width: 740, height: 680, radius: 12, header: false })
 }
 function closeSettings() {
+  flushEnhanceSave()
   if (view.value === 'page') {
     pageSettings.value = false
     return
@@ -564,9 +650,48 @@ function toggleHistory() {
   saveSettings()
   scheduleSurfaces()
 }
-/** 「新标签页打开」勾选切换：只影响提交搜索时的跳转目标。 */
-function toggleOpenInNewTab(event) {
-  openInNewTab.value = !!(event && event.target && event.target.checked)
+/** 「新标签页打开」开关切换：只影响提交搜索时的跳转目标。 */
+function toggleOpenInNewTab() {
+  openInNewTab.value = !openInNewTab.value
+  saveSettings()
+}
+/** 切换搜索设置面板顶部的分类标签。 */
+function selectTab(key) {
+  if (!SETTINGS_TABS.some((tab) => tab.key === key)) return
+  settingsTab.value = key
+  scheduleSurfaces()
+}
+/** 结果增强开关即时生效；修改时间随配置保存供搜索结果页读取最新设置。 */
+function toggleEnhance(key) {
+  if (!ENHANCE_FLAGS.includes(key)) return
+  enhance.value = { ...enhance.value, [key]: !enhance.value[key] }
+  saveSettings()
+  scheduleSurfaces()
+}
+function onBlockRulesInput(event) {
+  const text = event && event.target ? event.target.value : ''
+  blockRulesText.value = text
+  enhance.value = { ...enhance.value, blockRules: readEnhanceRules(text) }
+  scheduleEnhanceSave()
+}
+function onCustomCssInput(event) {
+  const text = event && event.target ? event.target.value : ''
+  customCssText.value = text
+  enhance.value = { ...enhance.value, customCss: text.slice(0, MAX_ENHANCE_CSS) }
+  scheduleEnhanceSave()
+}
+/** 文本输入防抖保存，避免每次按键都写一整份配置。 */
+function scheduleEnhanceSave() {
+  clearTimeout(enhanceSaveTimer)
+  enhanceSaveTimer = setTimeout(() => {
+    enhanceSaveTimer = 0
+    saveSettings()
+  }, 400)
+}
+function flushEnhanceSave() {
+  if (!enhanceSaveTimer) return
+  clearTimeout(enhanceSaveTimer)
+  enhanceSaveTimer = 0
   saveSettings()
 }
 
@@ -694,12 +819,30 @@ GM_addStyle(`
   .appearance-value{flex:none;width:56px;text-align:right;color:rgba(var(--alpha-color),.55);font-variant-numeric:tabular-nums}
   .history-option{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:18px;padding:14px 16px;border-radius:12px;background-color:rgba(var(--alpha-color),.04);font-size:13px}
   .history-option small{display:block;margin-top:2px;font-size:12px;color:rgba(var(--alpha-color),.5)}
-  .history-option.is-check{cursor:pointer}
-  .option-check{flex:none;width:18px;height:18px;margin:0;padding:0;accent-color:var(--primary-color);cursor:pointer}
   .switch{position:relative;flex:none;width:42px;height:24px;margin:0;padding:0;border:0;border-radius:12px;background:rgba(var(--alpha-color),.2);cursor:pointer;transition:background .2s}
   .switch::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:left .2s}
   .switch.is-on{background:var(--primary-color)}
   .switch.is-on::after{left:21px}
+  /* 设置面板顶部标签：窄视口时横向滚动，不换行挤压关闭按钮。 */
+  .picker-tabs{display:flex;flex:none;gap:4px;padding:0 22px 10px;overflow-x:auto;scrollbar-width:none}
+  .picker-tabs::-webkit-scrollbar{display:none}
+  .picker-tab{flex:none;height:32px;padding:0 12px;border:1px solid transparent;border-radius:9px;background:transparent;color:rgba(var(--alpha-color),.62);font-size:13px;line-height:30px;white-space:nowrap;cursor:pointer;transition:background .2s,color .2s,border-color .2s}
+  .picker-tab:hover{background:rgba(var(--alpha-color),.06);color:var(--d-main)}
+  .picker-tab.is-active{border-color:rgba(43,127,255,.28);background:rgba(43,127,255,.1);color:#2b7fff;font-weight:600}
+  .picker-tab:focus{outline:none}
+  .picker-tab:focus-visible{outline:2px solid rgba(43,127,255,.55);outline-offset:1px}
+  .enhance-note{margin:0 0 12px;padding:10px 12px;border-radius:10px;background:rgba(43,127,255,.07);color:rgba(var(--alpha-color),.66);font-size:12px;line-height:18px}
+  .enhance-group{margin-top:18px}
+  .enhance-group:first-of-type{margin-top:0}
+  .enhance-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px;padding:11px 16px;border-radius:12px;border:1px solid rgba(var(--alpha-color),.035);background-color:var(--d-bg-panel);font-size:13px}
+  .enhance-row>span{min-width:0}
+  .enhance-row small{display:block;margin-top:2px;font-size:12px;font-weight:400;line-height:17px;color:rgba(var(--alpha-color),.5)}
+  .enhance-field{margin-top:8px;padding:12px 16px;border-radius:12px;border:1px solid rgba(var(--alpha-color),.035);background-color:var(--d-bg-panel)}
+  .enhance-field>label{display:block;margin-bottom:8px;font-size:13px;color:var(--d-main)}
+  .enhance-field small{display:block;margin-top:6px;font-size:12px;line-height:17px;color:rgba(var(--alpha-color),.5)}
+  .enhance-textarea{display:block;width:100%;min-height:96px;padding:8px 10px;box-sizing:border-box;border:1px solid rgba(var(--alpha-color),.12);border-radius:8px;background:var(--d-bg-page);color:var(--d-main);font:12px/18px ui-monospace,SFMono-Regular,Consolas,monospace;resize:vertical;outline:0;transition:border-color .2s}
+  .enhance-textarea:focus{border-color:#2b7fff}
+  .enhance-textarea::placeholder{color:rgba(var(--alpha-color),.4)}
 `)
 
 // 下拉超出卡片时，通过宿主浮层按 360px 以内的分块声明可见区域。
@@ -820,6 +963,7 @@ const app = createApp({
       clearTimeout(surfaceTimer)
       clearTimeout(surfaceSettleTimer)
       clearTimeout(clearSurfacesTimer)
+      clearTimeout(enhanceSaveTimer)
     })
     return {
       rootEl,
@@ -829,6 +973,20 @@ const app = createApp({
       showSearch,
       showSettings,
       pageSettings,
+      settingsTab,
+      settingsTabs: SETTINGS_TABS,
+      enhance,
+      blockRulesText,
+      customCssText,
+      blockRulesEl,
+      customCssEl,
+      MAX_ENHANCE_RULES,
+      MAX_ENHANCE_RULE_LENGTH,
+      MAX_ENHANCE_CSS,
+      selectTab,
+      toggleEnhance,
+      onBlockRulesInput,
+      onCustomCssInput,
       composing,
       query,
       engines,
@@ -980,12 +1138,26 @@ const app = createApp({
       <section v-show="showSettings" class="engine-picker">
         <header class="picker-header">
           <div class="picker-title">搜索设置</div>
-          <p class="picker-sub">搜索引擎、外观与历史；支持增加、修改与删除引擎</p>
+          <p class="picker-sub">搜索引擎、外观、结果增强与历史；设置即时保存</p>
           <button type="button" class="picker-close" aria-label="关闭" @click="closeSettings">
             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path v-for="path in CLEAR_PATHS" :key="path" :d="path"></path></svg>
           </button>
         </header>
+        <nav class="picker-tabs" role="tablist" aria-label="搜索设置分类">
+          <button
+            v-for="tab in settingsTabs"
+            :key="tab.key"
+            type="button"
+            class="picker-tab"
+            :class="{ 'is-active': settingsTab === tab.key }"
+            role="tab"
+            :aria-selected="settingsTab === tab.key"
+            :data-tab="tab.key"
+            @click="selectTab(tab.key)"
+          >{{ tab.label }}</button>
+        </nav>
         <div class="picker-body">
+          <template v-if="settingsTab === 'engines'">
           <h3 class="custom-title is-first">搜索引擎<span class="title-count">已添加 {{ engines.length }} / {{ MAX_ENGINES }}</span></h3>
           <div class="engine-list">
             <div
@@ -1058,7 +1230,9 @@ const app = createApp({
             </div>
           </div>
           <p v-if="settingsError" class="picker-error" role="alert">{{ settingsError }}</p>
-          <h3 class="custom-title">搜索栏外观</h3>
+          </template>
+          <template v-else-if="settingsTab === 'appearance'">
+          <h3 class="custom-title is-first">搜索栏外观</h3>
           <label class="appearance-row">
             <span class="appearance-label">宽度</span>
             <input class="appearance-range" type="range" min="30" max="100" step="1" :value="appearance.width" aria-label="搜索栏宽度" @input="updateAppearance('width', $event)">
@@ -1079,6 +1253,94 @@ const app = createApp({
             <input class="appearance-range" type="range" min="0.1" max="1" step="0.01" :value="appearance.alpha" aria-label="搜索栏透明" @input="updateAppearance('alpha', $event)">
             <span class="appearance-value">{{ appearance.alpha.toFixed(2) }}</span>
           </label>
+          </template>
+          <template v-else-if="settingsTab === 'enhance'">
+          <h3 class="custom-title is-first">搜索结果增强</h3>
+          <p class="enhance-note">作用于百度、必应、Google、360、搜狗、DuckDuckGo、多吉等搜索结果页；开启后刷新已打开的搜索页生效，仅浏览器扩展可用。</p>
+          <div class="enhance-group">
+            <div class="enhance-row">
+              <span>重定向优化<small>把跳转链接替换为原始网址，链接可直接复制与右键打开</small></span>
+              <button type="button" class="switch" :class="{ 'is-on': enhance.redirect }" role="switch" :aria-checked="enhance.redirect" aria-label="重定向优化" @click="toggleEnhance('redirect')"></button>
+            </div>
+            <div class="enhance-row">
+              <span>去除广告<small>隐藏带广告标记的搜索结果（实验性）</small></span>
+              <button type="button" class="switch" :class="{ 'is-on': enhance.removeAds }" role="switch" :aria-checked="enhance.removeAds" aria-label="去除广告" @click="toggleEnhance('removeAds')"></button>
+            </div>
+            <div class="enhance-row">
+              <span>显示网站图标<small>在结果标题前显示来源站点图标</small></span>
+              <button type="button" class="switch" :class="{ 'is-on': enhance.favicon }" role="switch" :aria-checked="enhance.favicon" aria-label="显示网站图标" @click="toggleEnhance('favicon')"></button>
+            </div>
+            <div class="enhance-row">
+              <span>双列显示<small>宽屏下将搜索结果排成两列</small></span>
+              <button type="button" class="switch" :class="{ 'is-on': enhance.twoColumn }" role="switch" :aria-checked="enhance.twoColumn" aria-label="双列显示" @click="toggleEnhance('twoColumn')"></button>
+            </div>
+            <div class="enhance-row">
+              <span>自动翻页<small>滚动到页面底部自动加载下一页结果</small></span>
+              <button type="button" class="switch" :class="{ 'is-on': enhance.autoPage }" role="switch" :aria-checked="enhance.autoPage" aria-label="自动翻页" @click="toggleEnhance('autoPage')"></button>
+            </div>
+            <div class="enhance-row">
+              <span>结果计数<small>在结果顶部显示当前结果数量</small></span>
+              <button type="button" class="switch" :class="{ 'is-on': enhance.counter }" role="switch" :aria-checked="enhance.counter" aria-label="结果计数" @click="toggleEnhance('counter')"></button>
+            </div>
+            <div class="enhance-row">
+              <span>暗黑模式<small>为结果页启用反转配色（实验性）</small></span>
+              <button type="button" class="switch" :class="{ 'is-on': enhance.darkMode }" role="switch" :aria-checked="enhance.darkMode" aria-label="暗黑模式" @click="toggleEnhance('darkMode')"></button>
+            </div>
+            <div class="enhance-row">
+              <span>去除下划线<small>取消搜索结果标题与链接下划线</small></span>
+              <button type="button" class="switch" :class="{ 'is-on': enhance.noUnderline }" role="switch" :aria-checked="enhance.noUnderline" aria-label="去除下划线" @click="toggleEnhance('noUnderline')"></button>
+            </div>
+          </div>
+          <div class="enhance-group">
+            <h3 class="custom-title">网站屏蔽</h3>
+            <div class="enhance-row">
+              <span>启用网站屏蔽<small>隐藏或标记命中规则的搜索结果</small></span>
+              <button type="button" class="switch" :class="{ 'is-on': enhance.blockEnabled }" role="switch" :aria-checked="enhance.blockEnabled" aria-label="启用网站屏蔽" @click="toggleEnhance('blockEnabled')"></button>
+            </div>
+            <div class="enhance-row">
+              <span>隐藏被屏蔽的结果<small>关闭后保留结果并显示「已屏蔽」标记</small></span>
+              <button type="button" class="switch" :class="{ 'is-on': enhance.blockHide }" role="switch" :aria-checked="enhance.blockHide" aria-label="隐藏被屏蔽的结果" @click="toggleEnhance('blockHide')"></button>
+            </div>
+            <div class="enhance-field">
+              <label for="xtab-enhance-rules">屏蔽规则</label>
+              <textarea
+                id="xtab-enhance-rules"
+                ref="blockRulesEl"
+                class="enhance-textarea"
+                :value="blockRulesText"
+                rows="4"
+                spellcheck="false"
+                autocomplete="off"
+                placeholder="例如：&#10;zhihu.com&#10;tieba.baidu.com&#10;*.example.com"
+                aria-label="屏蔽网站规则"
+                @input="onBlockRulesInput"
+              ></textarea>
+              <small>每行一条，支持域名、*.example.com 与站点路径（如 mp.weixin.qq.com/s）；# 或 ! 开头为注释，最多 {{ MAX_ENHANCE_RULES }} 条。</small>
+            </div>
+          </div>
+          <div class="enhance-group">
+            <h3 class="custom-title">自定义样式</h3>
+            <div class="enhance-field">
+              <label for="xtab-enhance-css">结果页 CSS</label>
+              <textarea
+                id="xtab-enhance-css"
+                ref="customCssEl"
+                class="enhance-textarea"
+                :value="customCssText"
+                rows="4"
+                :maxlength="MAX_ENHANCE_CSS"
+                spellcheck="false"
+                autocomplete="off"
+                placeholder="例如：&#10;#content_left{max-width:960px}"
+                aria-label="自定义样式 CSS"
+                @input="onCustomCssInput"
+              ></textarea>
+              <small>仅注入搜索结果页，保存为纯 CSS（不支持 less），最多 {{ MAX_ENHANCE_CSS }} 字符。</small>
+            </div>
+          </div>
+          </template>
+          <template v-else>
+          <h3 class="custom-title is-first">搜索历史与打开方式</h3>
           <div class="history-option">
             <span>搜索历史<small>在本机保留最近 10 条搜索记录</small></span>
             <button
@@ -1091,16 +1353,19 @@ const app = createApp({
               @click="toggleHistory"
             ></button>
           </div>
-          <label class="history-option is-check">
-            <span>在新标签页打开<small>不勾选时在当前标签页打开搜索结果</small></span>
-            <input
-              class="option-check"
-              type="checkbox"
-              :checked="openInNewTab"
+          <div class="history-option">
+            <span>在新标签页打开<small>关闭时在当前标签页打开搜索结果</small></span>
+            <button
+              type="button"
+              class="switch"
+              :class="{ 'is-on': openInNewTab }"
+              role="switch"
+              :aria-checked="openInNewTab"
               aria-label="在新标签页打开搜索结果"
-              @change="toggleOpenInNewTab"
-            >
-          </label>
+              @click="toggleOpenInNewTab"
+            ></button>
+          </div>
+          </template>
         </div>
       </section>
     </div>

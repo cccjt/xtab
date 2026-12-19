@@ -40,6 +40,30 @@
       ],
       "run_at": "document_idle",
       "all_frames": false
+    },
+    {
+      "matches": [
+        "https://www.baidu.com/s*",
+        "https://baidu.com/s*",
+        "https://www.bing.com/search*",
+        "https://cn.bing.com/search*",
+        "https://bing.com/search*",
+        "https://www.google.com/search*",
+        "https://www.google.com.hk/search*",
+        "https://www.sogou.com/web*",
+        "https://sogou.com/web*",
+        "https://www.so.com/s*",
+        "https://so.com/s*",
+        "https://www.haosou.com/s*",
+        "https://duckduckgo.com/*",
+        "https://html.duckduckgo.com/*",
+        "https://www.dogedoge.com/results*"
+      ],
+      "js": [
+        "content/search-enhance.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
     }
   ],
   "background": {
