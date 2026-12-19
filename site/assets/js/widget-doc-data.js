@@ -78,6 +78,10 @@ window.XTAB_WIDGET_DOC = [
       },
       {
         type: 'p',
+        text: '需要把详情放到独立窗口时，在卡片点击事件中调用 GM_openDetailForm(form, options, data)：form 传 "pip" 用 Document Picture-in-Picture 打开无边框画中画窗口，传 "popup" 用独立弹窗窗口，传 "dialog" 与 GM_openDetail 相同。窗口内会重新创建详情沙箱（GM_info.view 仍为 "detail"），首次尺寸按 width/height 计算并受 min/max 约束；组件仍用 GM_closeDetail(data) / GM_setDetailData(data) 回传、卡片用 GM_onDetailClose(callback) 接收，用户关闭画中画或独立窗口也会触发回传。pip / popup 仅 Chromium 扩展支持且 popup 需要用户手势，请在点击或键盘回调里直接调用；网页版、编辑器预览、Firefox 或不支持/被浏览器拦截时自动回退普通页内详情弹窗。外置窗口内只支持详情内容与关闭/回传，不支持拖动/缩放弹窗外壳。',
+      },
+      {
+        type: 'p',
         text: '编写界面前，应先确定组件的核心摘要、详情内容、用户操作与数据来源。加载、空数据与错误应可见；刷新失败保留已有内容。桌面拖动、右键菜单和尺寸调整由宿主管理，脚本只处理自身交互。',
       },
       {
@@ -173,6 +177,10 @@ window.XTAB_WIDGET_DOC = [
           [
             'GM_openDetail(options?, data?) / GM_closeDetail(data?)',
             '返回 Promise<void>；打开详情 / 回到卡片。第二个参数 data 为普通 JSON，不写入存储：详情用 GM_info.detailData 读取 openDetail 的 data，关闭时通过 GM_closeDetail(data) 或 GM_setDetailData(data) 回传，卡片用 GM_onDetailClose(callback) 接收。options.header 默认 false 不显示宿主标题栏，传 header:true 才显示；支持 width/height/radius/fullscreen/frame/resizable/draggable/title/showOpenPage/showFullscreen/showClose/mask/maskBlur/maskColor/background/color/border/shadow/padding/minWidth/minHeight/maxWidth/maxHeight/align/offset/animation/closeOnBackdrop/closeOnEsc/lockScroll/restoreFocus。',
+          ],
+          [
+            'GM_openDetailForm(form, options?, data?)',
+            '仅卡片视图可用，按指定形态打开详情：form 为 "dialog"（普通页内弹窗，等同 GM_openDetail）、"pip"（无边框画中画窗口）或 "popup"（独立浮出窗口）。options 与 data 同 GM_openDetail；pip / popup 仅 Chromium 扩展支持，网页版、编辑器预览、Firefox、浏览器不支持或被拦截时自动回退普通页内弹窗。详情沙箱仍按 GM_info.view === "detail" 初始化，用 GM_closeDetail(data) 或 GM_setDetailData(data) 回传，卡片用 GM_onDetailClose(callback) 接收；用户直接关闭画中画或独立窗口也会触发关闭回传。已打开详情时重复调用只更新选项、不切换形态，需关闭后重开。',
           ],
           [
             'GM_setDetailData(data)',

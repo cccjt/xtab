@@ -17,7 +17,7 @@
 - 后台必须使用单个共享 `offscreen.html` 宿主（Chrome 每个扩展同时只允许一个 offscreen 文档；reasons 使用 `IFRAME_SCRIPTING`，不使用静音 30 秒后自动关闭的 `AUDIO_PLAYBACK`）；组件仍在 `sandbox/widget.html` 无同源 iframe 中运行，禁止把组件源码加载到扩展页面直接执行。
 - 后台身份绑定桌面组件实例（`storageComponent = scriptStorageId || 实例 id`），每个实例最多 1 个后台、全局最多同时运行 4 个；桌面组件移除或草稿删除默认停止后台并在空闲时关闭 offscreen 文档，但不得主动删除 `GM_storage` 业务数据。
 - 后台/页面消息统一普通 JSON，单条上限 256 KB，超限显式报错而非截断；`GM_onBackgroundStop` / `GM_onDispose` 仅为同步 best-effort 收尾，不保证浏览器强关或扩展更新时执行，关键状态应随时保存。
-- 需要可见界面、音频、画中画或用户手势的能力必须走 `GM_openPage` 独立页与 `GM_pagePostMessage` / `GM_onPageMessage`，不得依赖隐藏后台实现画中画或自动弹页。仅 Chromium 扩展支持后台上下文；Firefox 包移除 `offscreen` 权限并明确拒绝，网页版与编辑器预览同样拒绝；公开说明同步维护在 `site/assets/js/widget-doc-data.js`。
+- 需要可见界面、音频、画中画或用户手势的能力必须走 `GM_openPage` 独立页与 `GM_pagePostMessage` / `GM_onPageMessage`（详情需要无边框画中画或独立浮出窗口时使用卡片视图的 `GM_openDetailForm`，不支持或被拦截时回退页内详情），不得依赖隐藏后台实现画中画或自动弹页。仅 Chromium 扩展支持后台上下文；Firefox 包移除 `offscreen` 权限并明确拒绝，网页版与编辑器预览同样拒绝；公开说明同步维护在 `site/assets/js/widget-doc-data.js`。
 
 ## 弹窗视口约束：强制契约
 

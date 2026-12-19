@@ -89,6 +89,84 @@ it('详情打开携带数据并支持关闭回传，不写入存储', async () =
   expect(w.messages.filter((m) => m.type === 'xtab-script:detailClose').at(-1).data).toEqual({ explicit: true })
 })
 
+it('GM_openDetailForm 在独立浮出窗口内创建详情沙箱并支持关闭回传与窗口关闭', async () => {
+  const w = widget({ preview: false, extension: true })
+  await w.frame.attrs.onLoad()
+  const openPopup = async (options: Record<string, any>, data: any) => {
+    const popup = fakeExternalWindow()
+    w.window.open = () => popup
+    await w.exposed.changeView('detail', { form: 'popup', options, data })
+    expect(w.exposed.status().detail).toMatchObject({ form: 'popup', open: true, loading: true })
+    const wrapper = popup.document.body.children[0]
+    const content = wrapper.children.find((child: any) => child.children.some((item: any) => item.tag === 'iframe'))
+    const frame = content.children[0]
+    const messages: any[] = []
+    frame.contentWindow = { postMessage: (value: any) => messages.push(structuredClone(value)) }
+    popup.postMessage = (data: any) => {
+      if (data?.__xtabDetailHost) frame.contentWindow.postMessage(structuredClone(data.payload))
+    }
+    frame.listeners.get('load')({ target: frame })
+    return { popup, frame, messages }
+  }
+
+  const first = await openPopup({ width: 900, height: 620, header: true, title: '播放' }, { text: 'hello' })
+  expect(first.popup.document.title).toBe('播放 · 详情')
+  expect(first.messages[0]).toMatchObject({ type: 'xtab-script:init', view: 'detail', detailData: { text: 'hello' } })
+  first.popup.dispatch('message', { source: first.frame.contentWindow, data: { run: first.messages[0].run, type: 'xtab-script:ready' } })
+  expect(w.exposed.status().detail).toMatchObject({ form: 'popup', ready: true, loading: false })
+  w.hosts.at(-1).options.onDetail('detail', { action: 'data', data: { done: 1 } })
+  await w.exposed.changeView('card')
+  expect(first.popup.closed).toBe(true)
+  expect(w.messages.filter((m) => m.type === 'xtab-script:detailClose').at(-1)).toMatchObject({ data: { done: 1 } })
+  expect(w.exposed.status().detail.open).toBe(false)
+  expect(first.popup.listeners.get('message')?.size || 0).toBe(0)
+
+  const second = await openPopup({ header: false }, null)
+  expect(second.popup.document.body.children[0].children).toHaveLength(1)
+  second.popup.dispatch('pagehide', {})
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(second.popup.closed).toBe(true)
+  expect(w.exposed.status().detail.open).toBe(false)
+  w.unmount()
+  w.reply()
+})
+
+it('GM_openDetailForm 画中画形态按尺寸请求窗口，缺少接口或被拦截时回退普通弹窗', async () => {
+  const w = widget({ preview: false, extension: true })
+  await w.frame.attrs.onLoad()
+  const popup = fakeExternalWindow()
+  const requested: any[] = []
+  w.window.documentPictureInPicture = {
+    requestWindow: async (size: any) => {
+      requested.push(size)
+      return popup
+    },
+  }
+  await w.exposed.changeView('detail', { form: 'pip', options: { width: 820, height: 560 }, data: { mode: 'pip' } })
+  expect(requested).toEqual([{ width: 820, height: 560 }])
+  expect(w.exposed.status().detail).toMatchObject({ form: 'pip', open: true })
+  await w.exposed.changeView('card')
+  expect(popup.closed).toBe(true)
+
+  delete w.window.documentPictureInPicture
+  await w.exposed.changeView('detail', { form: 'pip', options: {}, data: { mode: 'fallback' } })
+  expect(w.exposed.status().detail).toMatchObject({ form: 'dialog', open: true })
+  expect(w.detailElement.open).toBe(true)
+  await w.exposed.changeView('card')
+  expect(w.detailElement.open).toBe(false)
+
+  w.window.documentPictureInPicture = {
+    requestWindow: async () => {
+      throw Error('没有用户手势')
+    },
+  }
+  await w.exposed.changeView('detail', { form: 'pip', options: {} })
+  expect(w.exposed.status().detail).toMatchObject({ form: 'dialog', open: true })
+  await w.exposed.changeView('card')
+  w.unmount()
+  w.reply()
+})
+
 it('关闭前保存超时保留窗口，不无限等待', async () => {
   vi.useFakeTimers()
   try {
@@ -136,6 +214,66 @@ it('使用锁迟到时已卸载的组件立即释放，不创建宿主也不遗�
   expect(w.hosts).toHaveLength(0)
 })
 
+/** 模拟画中画 / 独立弹窗的同源窗口与最小 DOM，用于验证外置详情宿主流程。 */
+function fakeExternalWindow() {
+  const listeners = new Map<string, Set<Function>>()
+  const node = (tag: string) => {
+    const child: any = {
+      tag,
+      style: { cssText: '' },
+      attrs: {} as Record<string, string>,
+      children: [] as any[],
+      listeners: new Map<string, Function>(),
+      textContent: '',
+      parentElement: null,
+      setAttribute(name: string, value: string) {
+        this.attrs[name] = value
+      },
+      addEventListener(type: string, fn: Function) {
+        this.listeners.set(type, fn)
+      },
+      removeEventListener(type: string) {
+        this.listeners.delete(type)
+      },
+      append(...items: any[]) {
+        for (const item of items) {
+          item.parentElement = this
+          this.children.push(item)
+        }
+      },
+      appendChild(item: any) {
+        this.append(item)
+      },
+      replaceChildren() {
+        this.children = []
+      },
+    }
+    return child
+  }
+  const document: any = { documentElement: node('html'), body: node('body'), title: '', createElement: node }
+  document.documentElement.appendChild(document.body)
+  const win: any = {
+    closed: false,
+    document,
+    listeners,
+    addEventListener(type: string, fn: Function) {
+      let set = listeners.get(type)
+      if (!set) listeners.set(type, (set = new Set()))
+      set.add(fn)
+    },
+    removeEventListener(type: string, fn: Function) {
+      listeners.get(type)?.delete(fn)
+    },
+    dispatch(type: string, event: any) {
+      for (const fn of [...(listeners.get(type) || [])]) fn(event)
+    },
+    close() {
+      this.closed = true
+    },
+  }
+  return win
+}
+
 function widget(
   options: {
     reactive?: boolean
@@ -149,6 +287,8 @@ function widget(
     realMetadata?: boolean
     cachedSnapshot?: { image: string; width: number; height: number }
     saveSnapshot?: Function
+    /** 模拟 Chromium 扩展环境，供画中画与独立浮出窗口路径使用。 */
+    extension?: boolean
   } = {},
 ) {
   const messages: any[] = [],
@@ -230,6 +370,7 @@ function widget(
     pageUrl: () => 'plugin.html',
     retainPluginPackage: options.retainPackage || (async () => () => {}),
     packageKeyOf: (config: any) => config.pluginId || config.scriptUid || config.packageKey || '',
+    ...(options.extension ? { chrome: { runtime: { id: 'test-extension' } } } : {}),
     ...(options.resolveSource ? { resolvePluginSource: options.resolveSource } : {}),
     scriptMessage: (event: any, target: any, run: string) => realScriptMessage({ origin: 'null', ...event }, target, run),
     createScriptMedia: () => ({ handle: () => Promise.resolve(), sync() {}, destroy() {} }),
