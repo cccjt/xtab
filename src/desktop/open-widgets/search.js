@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name
-// @description 内置搜索框组件：引擎下拉、历史、外观设置与搜索结果增强
+// @description 内置搜索框组件：引擎下拉、多选聚合搜索、历史、外观设置与搜索结果增强
 // @category 效率
 // @size 1x7
-// @version 2.4.0
+// @version 2.5.0
 // @author xTab 官方
 // @require vue3
 // ==/UserScript==
@@ -14,9 +14,10 @@ const { createApp, ref, computed, watch, nextTick, onBeforeUnmount } = Vue
 const defaults = [
   { key: 'baidu', title: '百度', href: 'https://www.baidu.com/s?wd=' },
   { key: 'bing', title: '必应', href: 'https://www.bing.com/search?q=' },
-  { key: '360', title: '360搜索', href: 'https://www.so.com/s?q=' },
+  { key: 'google', title: '谷歌', href: 'https://www.google.com/search?q=' },
 ]
 const MAX_ENGINES = 8
+const MAX_SELECTED_ENGINES = 4
 const MAX_HISTORY = 10
 // 搜索结果增强：随 engines 配置文档保存，内容脚本读取最新一份后作用于结果页。
 const MAX_ENHANCE_RULES = 200
@@ -26,7 +27,6 @@ const ENHANCE_FLAGS = [
   'redirect',
   'removeAds',
   'favicon',
-  'twoColumn',
   'autoPage',
   'counter',
   'darkMode',
@@ -39,7 +39,9 @@ const DEFAULT_ENHANCE = {
   redirect: false,
   removeAds: false,
   favicon: false,
-  twoColumn: false,
+  columns: 1,
+  contentMinWidth: 960,
+  contentMaxWidth: 1600,
   autoPage: false,
   counter: false,
   darkMode: false,
@@ -49,6 +51,13 @@ const DEFAULT_ENHANCE = {
   blockRules: [],
   customCss: '',
 }
+const ENHANCE_WIDTH_LIMITS = { contentMinWidth: [320, 2400, 960], contentMaxWidth: [480, 2400, 1600] }
+const ENHANCE_COLUMNS = [
+  { value: 1, label: '单列' },
+  { value: 2, label: '双列' },
+  { value: 3, label: '三列' },
+  { value: 4, label: '四列' },
+]
 const SETTINGS_TABS = [
   { key: 'engines', label: '搜索引擎' },
   { key: 'appearance', label: '外观' },
@@ -169,12 +178,23 @@ const normalizeEnhance = (value) => {
   result.updatedAt =
     typeof source.updatedAt === 'number' && Number.isFinite(source.updatedAt) && source.updatedAt >= 0 ? source.updatedAt : 0
   for (const key of ENHANCE_FLAGS) if (typeof source[key] === 'boolean') result[key] = source[key]
+  result.columns = source.columns === 2 || source.columns === 3 || source.columns === 4 ? source.columns : source.twoColumn === true ? 2 : 1
+  const widthValue = (key) => {
+    const limits = ENHANCE_WIDTH_LIMITS[key]
+    const raw = source[key]
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) return limits[2]
+    return Math.round(Math.min(limits[1], Math.max(limits[0], raw)))
+  }
+  result.contentMinWidth = widthValue('contentMinWidth')
+  result.contentMaxWidth = Math.max(result.contentMinWidth, widthValue('contentMaxWidth'))
   result.blockRules = Array.isArray(source.blockRules) ? readEnhanceRules(source.blockRules.join('\n')) : []
   result.customCss = typeof source.customCss === 'string' ? source.customCss.slice(0, MAX_ENHANCE_CSS) : ''
   return result
 }
 const engines = ref(defaults.map((item) => ({ ...item })))
 const active = ref(engines.value[0].key)
+// 同时搜索的引擎集合：至少保留一个、最多 MAX_SELECTED_ENGINES 个；旧配置缺省为当前引擎。
+const selected = ref([engines.value[0].key])
 // 搜索栏外观完全由组件自己保存，设置面板中的滑块直接改这几项。
 const appearance = ref({ ...DEFAULT_APPEARANCE })
 let settingsReady = false, settingsRevision = 0, disposed = false
@@ -218,6 +238,16 @@ let enhanceSaveTimer = 0
 const current = computed(
   () => engines.value.find((item) => item.key === active.value) || engines.value[0],
 )
+/** 已勾选同时搜索的引擎；当前引擎排在最前，其余按引擎列表顺序层叠展示。 */
+const selectedEngines = computed(() => {
+  const keys = new Set(selected.value)
+  const list = engines.value.filter((item) => keys.has(item.key))
+  if (list.length <= 1) return list.length ? list : current.value ? [current.value] : []
+  const primary = list.find((item) => item.key === active.value)
+  return primary ? [primary, ...list.filter((item) => item.key !== primary.key)] : list
+})
+// 多选时搜索栏左侧显示层叠图标，搜索时改用聚合页同时查询多个引擎。
+const isMultiSearch = computed(() => selectedEngines.value.length > 1)
 const historyItems = computed(() =>
   historyEnabled.value && !inputKeyword.value ? history.value : [],
 )
@@ -265,11 +295,28 @@ function customKey() {
   return 'custom-' + Date.now().toString(36) + '-' + customSeed.toString(36)
 }
 
-/** 当前引擎被删除或列表变化后，选中项回落到第一个可用引擎。 */
+/** 归一化多选集合：按引擎列表顺序保留存在项、去重，至少 1 个、最多 4 个；当前引擎需属于勾选集合。 */
+function normalizeSelection() {
+  const available = engines.value.map((item) => item.key)
+  const keys = new Set(selected.value.filter((key) => available.includes(key)))
+  let list = engines.value
+    .filter((item) => keys.has(item.key))
+    .map((item) => item.key)
+    .slice(0, MAX_SELECTED_ENGINES)
+  if (!list.length) {
+    const fallback = available.includes(active.value) ? active.value : available[0]
+    if (fallback) list = [fallback]
+  }
+  selected.value = list
+  if (available.includes(active.value) && list.includes(active.value)) return
+  active.value = list[0] || available[0] || 'baidu'
+}
+/** 当前引擎被删除或列表变化后，选中项回落到可用引擎并同步多选集合。 */
 function normalizeActive() {
   if (!engines.value.some((item) => item.key === active.value)) {
     active.value = engines.value[0] ? engines.value[0].key : 'baidu'
   }
+  normalizeSelection()
 }
 // 引擎、外观与搜索增强使用唯一配置入口，读取失败不写回默认值。
 const saveSettings = () => {
@@ -281,6 +328,7 @@ const saveSettings = () => {
       plain({
         engines: engines.value,
         active: active.value,
+        selected: selected.value.slice(),
         history: historyEnabled.value,
         openInNewTab: openInNewTab.value,
         width: appearance.value.width,
@@ -307,6 +355,10 @@ const loadSettings = async () => {
     if (list.length) {
       engines.value = list
       active.value = typeof saved.active === 'string' ? saved.active : list[0].key
+      // 旧配置没有 selected 时回落到当前引擎，不改变已有单引擎行为。
+      selected.value = Array.isArray(saved.selected)
+        ? saved.selected.filter((key) => typeof key === 'string')
+        : []
       normalizeActive()
     }
     if (saved && typeof saved.history === 'boolean') historyEnabled.value = saved.history
@@ -420,12 +472,21 @@ function pickHistory(keyword) {
 function submit() {
   if (!canSubmit()) return
   const keyword = query.value.trim()
-  const engine = current.value
-  if (!keyword || !engine || !engine.href) return
+  const chosen = selectedEngines.value.filter((engine) => engine && engine.href)
+  if (!keyword || !chosen.length) return
   const encoded = encodeURIComponent(keyword)
-  const url = engine.href.includes('%s') ? engine.href.replace(/%s/g, encoded) : engine.href + encoded
+  const resolveUrl = (engine) => (engine.href.includes('%s') ? engine.href.replace(/%s/g, encoded) : engine.href + encoded)
   try {
-    GM_openURL(url, { newTab: openInNewTab.value })
+    if (chosen.length > 1) {
+      // 多选搜索：每个勾选引擎拼好结果地址后交给宿主打开内置聚合页，每列一个 iframe。
+      GM_openAggregateSearch({
+        query: keyword,
+        engines: chosen.map((engine) => ({ key: engine.key, title: engineTitle(engine), url: resolveUrl(engine) })),
+        newTab: openInNewTab.value,
+      })
+    } else {
+      GM_openURL(resolveUrl(chosen[0]), { newTab: openInNewTab.value })
+    }
   } catch (reason) {
     console.error(reason)
   }
@@ -465,7 +526,33 @@ function openEngineMenu() {
 function selectEngine(key) {
   if (!engines.value.some((item) => item.key === key)) return
   active.value = key
+  // 点击引擎图标本体仍是单选：只勾选当前引擎并关闭菜单。
+  selected.value = [key]
   engineOpen.value = false
+  saveSettings()
+  scheduleSurfaces()
+}
+/** 判断引擎是否在同时搜索集合中。 */
+const isEngineChecked = (key) => selected.value.includes(key)
+/** 最后一个已勾选引擎不可取消，已满 4 个时其他引擎不可再勾选。 */
+const isEngineCheckDisabled = (engine) => {
+  const checked = selected.value.includes(engine.key)
+  return checked ? selected.value.length <= 1 : selected.value.length >= MAX_SELECTED_ENGINES
+}
+/** 勾选框提示文案：说明当前操作与数量限制。 */
+const engineCheckTitle = (engine) => {
+  const checked = selected.value.includes(engine.key)
+  if (checked) return selected.value.length <= 1 ? '至少保留一个搜索引擎' : '取消勾选同时搜索'
+  return selected.value.length >= MAX_SELECTED_ENGINES ? '最多勾选 ' + MAX_SELECTED_ENGINES + ' 个搜索引擎' : '勾选后同时搜索'
+}
+/** 勾选/取消同时搜索的引擎；菜单保持展开并即时保存。 */
+function toggleEngineCheck(key) {
+  const engine = engines.value.find((item) => item.key === key)
+  if (!engine || isEngineCheckDisabled(engine)) return
+  selected.value = selected.value.includes(key)
+    ? selected.value.filter((item) => item !== key)
+    : [...selected.value, key]
+  normalizeSelection()
   saveSettings()
   scheduleSurfaces()
 }
@@ -628,6 +715,8 @@ function removeEngine(engine) {
     const next = engines.value[index] || engines.value[index - 1] || engines.value[0]
     active.value = next ? next.key : 'baidu'
   }
+  selected.value = selected.value.filter((key) => key !== engine.key)
+  normalizeActive()
   if (editingKey.value === engine.key) editingKey.value = ''
   settingsError.value = ''
   saveSettings()
@@ -665,6 +754,26 @@ function selectTab(key) {
 function toggleEnhance(key) {
   if (!ENHANCE_FLAGS.includes(key)) return
   enhance.value = { ...enhance.value, [key]: !enhance.value[key] }
+  saveSettings()
+  scheduleSurfaces()
+}
+function setEnhanceContentWidth(key, event) {
+  const limits = ENHANCE_WIDTH_LIMITS[key]
+  if (!limits) return
+  const raw = Number(event && event.target ? event.target.value : NaN)
+  if (!Number.isFinite(raw)) return
+  const value = Math.round(Math.min(limits[1], Math.max(limits[0], raw)))
+  const next = { ...enhance.value, [key]: value }
+  if (key === 'contentMinWidth' && next.contentMaxWidth < value) next.contentMaxWidth = value
+  if (key === 'contentMaxWidth' && value < next.contentMinWidth) next.contentMinWidth = value
+  enhance.value = next
+  saveSettings()
+  scheduleSurfaces()
+}
+function setEnhanceColumns(event) {
+  const value = Number(event && event.target ? event.target.value : 0)
+  if (![1, 2, 3, 4].includes(value)) return
+  enhance.value = { ...enhance.value, columns: value }
   saveSettings()
   scheduleSurfaces()
 }
@@ -723,6 +832,12 @@ GM_addStyle(`
   .se-engine-btn,.se-submit{display:flex;align-items:center;justify-content:center;position:relative;height:100%;min-width:50px;max-width:50px;margin:0;padding:0;border:0;background:transparent;color:inherit;cursor:pointer;transition:.2s}
   .se-engine-btn:hover,.se-submit:hover{background-color:rgba(var(--alpha-bg),.4)}
   .se-icon{width:20px;height:20px;display:inline-block;vertical-align:middle}
+  /* 多选时按钮略加宽，为层叠图标和右侧箭头同时留出空间。 */
+  .se-engine-btn.has-stack{min-width:60px;max-width:60px;padding:0 16px 0 2px;box-sizing:border-box}
+  .se-icon-stack{display:flex;align-items:center;justify-content:center;min-width:0}
+  .se-icon-stack-item{display:flex;align-items:center;justify-content:center;flex:none;width:16px;height:16px;box-sizing:border-box;border-radius:50%;border:1px solid var(--d-card-border-color);background:var(--d-bg-panel);box-shadow:0 1px 2px rgba(0,0,0,.12);overflow:hidden}
+  .se-icon-stack-item+.se-icon-stack-item{margin-left:-8px}
+  .se-icon-stack .se-icon{width:11px;height:11px}
   .select-icon{display:inline-flex;align-items:center;justify-content:center;color:rgba(var(--alpha-color),.52)}
   .select-icon-arrow{position:absolute;top:50%;right:2px;margin-top:-5px;width:12px;height:12px;font-size:12px}
   .select-icon-arrow svg{width:12px;height:12px}
@@ -742,6 +857,17 @@ GM_addStyle(`
   .se-engine-icon{display:flex;align-items:center;justify-content:center;height:36px;width:36px;margin:0 auto;border-radius:12px;border:1px solid var(--d-card-border-color);background-color:var(--d-bg-panel);color:rgba(var(--alpha-bg),.8);line-height:30px}
   .se-engine:hover .se-engine-icon{box-shadow:0 0 10px 3px #0000000d}
   .se-engine-title{margin:0;font-size:12px;line-height:22px;color:var(--d-main);text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* 已勾选引擎保留选中描边，勾选框在已勾选时持续显示，其余悬停或聚焦时出现。 */
+  .se-engine.is-selected .se-engine-icon{border-color:rgba(43,127,255,.55);box-shadow:0 0 0 2px rgba(43,127,255,.12)}
+  .se-engine-check{position:absolute;top:2px;right:2px;z-index:2;display:flex;align-items:center;justify-content:center;width:16px;height:16px;box-sizing:border-box;border:1.5px solid rgba(var(--alpha-color),.28);border-radius:50%;background:rgba(var(--alpha-bg),.94);color:#fff;cursor:pointer;opacity:0;pointer-events:none;transform:scale(.85);transition:opacity .15s,transform .15s,background .15s,border-color .15s}
+  .se-engine:hover .se-engine-check,.se-engine:focus-within .se-engine-check,.se-engine.is-selected .se-engine-check{opacity:1;pointer-events:auto;transform:scale(1)}
+  .se-engine-check:hover{border-color:#2b7fff}
+  .se-engine-check:focus-visible{outline:2px solid rgba(43,127,255,.55);outline-offset:1px}
+  .se-engine-check svg{width:10px;height:10px;opacity:0;transition:opacity .15s}
+  .se-engine-check.is-checked{border-color:#2b7fff;background:#2b7fff}
+  .se-engine-check.is-checked svg{opacity:1}
+  .se-engine-check.is-disabled{cursor:not-allowed}
+  .se-engine-check.is-disabled:not(.is-checked){border-style:dashed;color:rgba(var(--alpha-color),.35)}
   /* 设置齿轮固定在下拉最右侧，点击打开「搜索设置」。 */
   .se-engine.is-settings{margin-left:auto;flex:0 0 36px;width:36px;padding:0;align-self:center;border-radius:50%}
   .se-engine.is-settings .se-engine-icon{width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:rgba(var(--alpha-color),.55)}
@@ -840,6 +966,12 @@ GM_addStyle(`
   .enhance-field{margin-top:8px;padding:12px 16px;border-radius:12px;border:1px solid rgba(var(--alpha-color),.035);background-color:var(--d-bg-panel)}
   .enhance-field>label{display:block;margin-bottom:8px;font-size:13px;color:var(--d-main)}
   .enhance-field small{display:block;margin-top:6px;font-size:12px;line-height:17px;color:rgba(var(--alpha-color),.5)}
+  .enhance-number{display:flex;flex:none;align-items:center;gap:6px;font-size:12px;color:rgba(var(--alpha-color),.55)}
+  .enhance-number input{width:84px;height:32px;padding:0 8px;box-sizing:border-box;border:1px solid rgba(var(--alpha-color),.14);border-radius:8px;background:var(--d-bg-page);color:var(--d-main);font-size:13px;text-align:right;outline:0;transition:border-color .2s}
+  .enhance-number input:focus{border-color:#2b7fff}
+  .enhance-number em{font-style:normal}
+  .enhance-select{flex:none;width:96px;height:32px;padding:0 8px;border:1px solid rgba(var(--alpha-color),.14);border-radius:8px;background:var(--d-bg-page);color:var(--d-main);font-size:13px;cursor:pointer;outline:0;transition:border-color .2s}
+  .enhance-select:focus{border-color:#2b7fff}
   .enhance-textarea{display:block;width:100%;min-height:96px;padding:8px 10px;box-sizing:border-box;border:1px solid rgba(var(--alpha-color),.12);border-radius:8px;background:var(--d-bg-page);color:var(--d-main);font:12px/18px ui-monospace,SFMono-Regular,Consolas,monospace;resize:vertical;outline:0;transition:border-color .2s}
   .enhance-textarea:focus{border-color:#2b7fff}
   .enhance-textarea::placeholder{color:rgba(var(--alpha-color),.4)}
@@ -975,6 +1107,7 @@ const app = createApp({
       pageSettings,
       settingsTab,
       settingsTabs: SETTINGS_TABS,
+      enhanceColumns: ENHANCE_COLUMNS,
       enhance,
       blockRulesText,
       customCssText,
@@ -985,6 +1118,8 @@ const app = createApp({
       MAX_ENHANCE_CSS,
       selectTab,
       toggleEnhance,
+      setEnhanceColumns,
+      setEnhanceContentWidth,
       onBlockRulesInput,
       onCustomCssInput,
       composing,
@@ -992,7 +1127,14 @@ const app = createApp({
       engines,
       catalog,
       active,
+      selected,
       current,
+      selectedEngines,
+      isMultiSearch,
+      isEngineChecked,
+      isEngineCheckDisabled,
+      engineCheckTitle,
+      toggleEngineCheck,
       engineOpen,
       engineReady,
       appearance,
@@ -1058,8 +1200,13 @@ const app = createApp({
     <div ref="rootEl" class="search-root" :style="rootStyle">
       <div v-show="showSearch" class="app-search-box" :class="{ 'is-page': view === 'page' }">
         <form class="se-form" :class="{ active: !!query, 'has-suggest': suggestOpen }" @submit.prevent>
-          <div class="se-engine-btn" role="button" :aria-label="'搜索引擎：' + engineTitle(current)" @click="openEngineMenu">
-            <img class="se-icon" :src="engineIcon(current)" alt="">
+          <div class="se-engine-btn" :class="{ 'has-stack': isMultiSearch }" role="button" :aria-label="'搜索引擎：' + (isMultiSearch ? selectedEngines.map(engineTitle).join('、') : engineTitle(current))" @click="openEngineMenu">
+            <span v-if="isMultiSearch" class="se-icon-stack">
+              <span v-for="(engine, index) in selectedEngines" :key="engine.key" class="se-icon-stack-item" :style="{ zIndex: selectedEngines.length - index }">
+                <img class="se-icon" :src="engineIcon(engine)" alt="">
+              </span>
+            </span>
+            <img v-else class="se-icon" :src="engineIcon(current)" alt="">
             <i class="select-icon select-icon-arrow" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" stroke="none"><path :d="CARET_PATH"></path></svg>
             </i>
@@ -1095,7 +1242,7 @@ const app = createApp({
               v-for="(engine, index) in engines"
               :key="engine.key"
               class="se-engine"
-              :class="{ 'is-dragging': dragIndex === index, 'is-over': dragOver === index && dragIndex !== index }"
+              :class="{ 'is-dragging': dragIndex === index, 'is-over': dragOver === index && dragIndex !== index, 'is-selected': isEngineChecked(engine.key) }"
               draggable="true"
               :title="engineTitle(engine)"
               @dragstart="onEngineDragStart(index, $event)"
@@ -1106,6 +1253,24 @@ const app = createApp({
             >
               <span class="se-engine-icon"><img class="se-icon" :src="engineIcon(engine)" alt="" loading="lazy"></span>
               <p class="se-engine-title">{{ engineTitle(engine) }}</p>
+              <span
+                class="se-engine-check"
+                :class="{ 'is-checked': isEngineChecked(engine.key), 'is-disabled': isEngineCheckDisabled(engine) }"
+                role="checkbox"
+                :aria-checked="isEngineChecked(engine.key)"
+                :aria-disabled="isEngineCheckDisabled(engine)"
+                :tabindex="isEngineCheckDisabled(engine) ? -1 : 0"
+                :aria-label="'同时搜索 ' + engineTitle(engine)"
+                :title="engineCheckTitle(engine)"
+                draggable="false"
+                @click.stop="toggleEngineCheck(engine.key)"
+                @mousedown.stop
+                @dragstart.stop.prevent
+                @keydown.enter.stop.prevent="toggleEngineCheck(engine.key)"
+                @keydown.space.stop.prevent="toggleEngineCheck(engine.key)"
+              >
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l4 4l10 -10"></path></svg>
+              </span>
             </li>
             <li class="se-engine is-settings" title="搜索设置" aria-label="搜索设置" role="button" @click="openSettings">
               <span class="se-engine-icon">
@@ -1271,8 +1436,24 @@ const app = createApp({
               <button type="button" class="switch" :class="{ 'is-on': enhance.favicon }" role="switch" :aria-checked="enhance.favicon" aria-label="显示网站图标" @click="toggleEnhance('favicon')"></button>
             </div>
             <div class="enhance-row">
-              <span>双列显示<small>宽屏下将搜索结果排成两列</small></span>
-              <button type="button" class="switch" :class="{ 'is-on': enhance.twoColumn }" role="switch" :aria-checked="enhance.twoColumn" aria-label="双列显示" @click="toggleEnhance('twoColumn')"></button>
+              <span>每行列数<small>双列及以上为卡片式布局，宽屏生效</small></span>
+              <select class="enhance-select" :value="enhance.columns" aria-label="每行列数" @change="setEnhanceColumns">
+                <option v-for="option in enhanceColumns" :key="option.value" :value="option.value">{{ option.label }}</option>
+              </select>
+            </div>
+            <div class="enhance-row">
+              <span>内容区最小宽度<small>多列布局下结果内容区最小宽度（默认 960px），单列保持原站点布局</small></span>
+              <label class="enhance-number">
+                <input type="number" min="320" max="2400" step="10" :value="enhance.contentMinWidth" aria-label="内容区最小宽度" @change="setEnhanceContentWidth('contentMinWidth', $event)">
+                <em>px</em>
+              </label>
+            </div>
+            <div class="enhance-row">
+              <span>内容区最大宽度<small>多列布局下结果内容区的最大宽度（默认 1600px），超出时居中显示</small></span>
+              <label class="enhance-number">
+                <input type="number" min="480" max="2400" step="10" :value="enhance.contentMaxWidth" aria-label="内容区最大宽度" @change="setEnhanceContentWidth('contentMaxWidth', $event)">
+                <em>px</em>
+              </label>
             </div>
             <div class="enhance-row">
               <span>自动翻页<small>滚动到页面底部自动加载下一页结果</small></span>

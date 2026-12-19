@@ -648,6 +648,47 @@ it('打开网页默认新标签页，传 newTab:false 改为当前标签页', as
   // 离开真实点击手势后立即拒绝，定时器与 Promise 回调不能被动打开网页。
   expect(() => r.root.open('https://www.baidu.com/s?wd=c')).toThrow('点击')
 })
+it('打开聚合搜索校验手势与参数，并发送 1-4 个引擎的核验载荷', async () => {
+  const r = runner()
+  await r.start('root.open=(options)=>GM_openAggregateSearch(options)')
+  expect(() =>
+    r.root.open({
+      query: '测试',
+      engines: [{ key: 'baidu', title: '百度', url: 'https://www.baidu.com/s?wd=a' }],
+    }),
+  ).toThrow('点击')
+  r.gesture()
+  expect(() => r.root.open({ query: '', engines: [] })).toThrow('搜索内容')
+  expect(() => r.root.open({ query: '测试', engines: [] })).toThrow('1-4')
+  expect(() => r.root.open({ query: '测试', engines: [{ key: 'x', title: 'X', url: 'javascript:alert(1)' }] })).toThrow(
+    'HTTP/HTTPS',
+  )
+  // 失败调用不消耗手势，合法调用后立即失效。
+  r.root.open({
+    query: ' 多引擎 ',
+    engines: [
+      { key: 'baidu', title: '百度', url: 'https://www.baidu.com/s?wd=a' },
+      { key: 'bing', title: '必应', url: 'https://www.bing.com/search?q=a' },
+    ],
+    newTab: false,
+  })
+  expect(r.messages.filter((m) => m.type === 'xtab-script:aggregate').map((m) => m.value)).toEqual([
+    {
+      query: '多引擎',
+      engines: [
+        { key: 'baidu', title: '百度', url: 'https://www.baidu.com/s?wd=a' },
+        { key: 'bing', title: '必应', url: 'https://www.bing.com/search?q=a' },
+      ],
+      newTab: false,
+    },
+  ])
+  expect(() =>
+    r.root.open({
+      query: '测试',
+      engines: [{ key: 'baidu', title: '百度', url: 'https://www.baidu.com/s?wd=a' }],
+    }),
+  ).toThrow('点击')
+})
 it('桌面浮动区域通过专用消息报告，布局提供有限视口与卡片坐标', async () => {
   const r = runner()
   await r.start('root.info=GM_info;GM_setSurfaces([{x:90,y:90,width:210,height:160}])')

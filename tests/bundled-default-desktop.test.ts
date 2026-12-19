@@ -30,6 +30,16 @@ it('所有内置组件的首次偏好来自统一默认源，实例区域不携�
   expect((bundled.componentConfig as any).instances).toEqual({})
 })
 
+it('默认搜索引擎去掉综合搜索并包含谷歌搜索', () => {
+  const desktop: any = bundled
+  expect(desktop.componentConfig.search.searchEngine.map((item: any) => item.key)).toEqual(['baidu', 'bing', 'google'])
+  const searchEntry = desktop.navConfig
+    .flatMap((group: any) => group.children || [])
+    .find((item: any) => item.config?.scriptUid === 'xtab-open-search')
+  const data = JSON.parse(searchEntry.config.scriptData.searchJson)
+  expect(data.searchEngine.map((item: any) => item.key)).toEqual(['baidu', 'bing', 'google'])
+})
+
 it('无缓存时使用完整内置默认桌面，而不是只有时钟搜索的骨架', async () => {
   vi.resetModules()
   const { createDesktop, validateDesktop } = await import('../src/native-model')

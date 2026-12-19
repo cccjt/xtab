@@ -1,14 +1,18 @@
 import { detectSearchEngine, type SearchEngineProfile, type SearchEngineScope } from './engines'
+import { bindAggregateFrameLinks, buildAggregateFrameCss, EMBED_STYLE_ID, isAggregateFrame } from './embed'
 import { decodeRedirectUrl, hostnameOfUrl, safeHttpUrl } from './redirect'
 import { findBlockedRule } from './rules'
 import { hasActiveSearchEnhance, normalizeSearchEnhance, type SearchEnhanceSettings } from './settings'
 
 const STYLE_ID = 'xtab-search-enhance-style'
+const BOOT_STYLE_ID = 'xtab-search-enhance-boot'
+const BOOT_TIMEOUT_MS = 3000
 const COUNTER_ID = 'xtab-search-enhance-counter'
 const FAVICON_ATTR = 'data-xtab-favicon'
 const BLOCKED_ATTR = 'data-xtab-blocked'
 const BLOCKED_BADGE_ATTR = 'data-xtab-blocked-badge'
 const RESOLVE_ATTR = 'data-xtab-resolving'
+const EMPTY_ATTR = 'data-xtab-empty'
 const MAX_AUTO_PAGES = 20
 const RESOLVE_CONCURRENCY = 3
 
@@ -26,6 +30,8 @@ interface EnhancerState {
   resolveQueues: Map<string, Promise<string | null>>
   pendingResolves: Array<{ href: string; apply: (url: string | null) => void }>
   runningResolves: number
+  bootTimer: ReturnType<typeof setTimeout> | undefined
+  revealed: boolean
 }
 
 function sendMessage<T>(payload: Record<string, unknown>): Promise<T> {
@@ -56,8 +62,191 @@ function safeQuery<T extends Element>(root: ParentNode, selector: string): T | n
 
 /** 只保留同一列表内的顶层结果项，避免嵌套匹配重复处理。 */
 function scopedItems(scope: SearchEngineScope, doc: Document = document): HTMLElement[] {
-  const items = safeQueryAll<HTMLElement>(doc, scope.item).filter((item) => item.isConnected || doc !== document)
+  const items = safeQueryAll<HTMLElement>(doc, scope.item).filter(
+    (item) => (item.isConnected || doc !== document) && !item.hasAttribute(EMPTY_ATTR),
+  )
   return items.filter((item) => !items.some((other) => other !== item && other.contains(item)))
+}
+
+/** 页面进入时先隐藏原始内容容器，设置读取和首次优化完成后再显示，避免闪原始结构。 */
+function installBootHide(profile: SearchEngineProfile): HTMLStyleElement | null {
+  const selectors = new Set<string>()
+  if (profile.id === 'baidu')
+    for (const selector of ['#container', '#content_left', '#content_right', '#content_bottom']) selectors.add(selector)
+  for (const scope of profile.scopes) selectors.add(scope.root)
+  for (const selector of profile.multiColumnHide || []) selectors.add(selector)
+  if (!selectors.size) return null
+  const style = document.createElement('style')
+  style.id = BOOT_STYLE_ID
+  style.setAttribute('data-xtab-enhance', 'boot')
+  style.textContent = Array.from(selectors)
+    .map((selector) => `${selector}{visibility:hidden!important}`)
+    .join('')
+  const attach = (): boolean => {
+    const parent = document.head || document.documentElement
+    if (!parent) return false
+    if (!style.isConnected) parent.appendChild(style)
+    return true
+  }
+  if (!attach()) {
+    try {
+      const observer = new MutationObserver(() => {
+        if (attach()) observer.disconnect()
+      })
+      observer.observe(document, { childList: true, subtree: true })
+    } catch {}
+  }
+  return style
+}
+
+function removeBootHide(): void {
+  document.getElementById(BOOT_STYLE_ID)?.remove()
+}
+
+function revealPage(state: EnhancerState): void {
+  if (state.revealed) return
+  state.revealed = true
+  if (state.bootTimer !== undefined) {
+    clearTimeout(state.bootTimer)
+    state.bootTimer = undefined
+  }
+  removeBootHide()
+}
+
+function looksLikeModuleHeading(el: HTMLElement): boolean {
+  const text = (el.textContent || '').trim()
+  if (!text || text.length > 24) return false
+  if (/^H[1-6]$/.test(el.tagName)) return true
+  const className = String(el.className || '').toLowerCase()
+  return /(title|head|heading)/.test(className)
+}
+
+/** 移除百度侧栏/底部的「相关搜索」模块，保留百度热搜等其他侧栏内容。 */
+function removeRelatedSearchBlocks(root: HTMLElement): void {
+  const titles = safeQueryAll<HTMLElement>(root, '*').filter((el) => {
+    if ((el.textContent || '').trim() !== '相关搜索') return false
+    return !Array.from(el.children).some((child) => (child.textContent || '').trim() === '相关搜索')
+  })
+  for (const title of titles) {
+    if (!title.isConnected) continue
+    let module: HTMLElement = title
+    while (module.parentElement && module.parentElement !== root && module.parentElement !== document.body) {
+      const parent = module.parentElement
+      const parentText = parent.textContent || ''
+      if (/百度热搜/.test(parentText) && !/百度热搜/.test(module.textContent || '')) break
+      if (parentText.length > 1500) break
+      module = parent
+    }
+    const moduleText = (module.textContent || '').trim()
+    if (
+      module !== root &&
+      module.parentElement &&
+      !/百度热搜/.test(moduleText) &&
+      (moduleText.length > '相关搜索'.length + 4 || !!module.querySelector('a'))
+    ) {
+      module.remove()
+      continue
+    }
+    const parent = title.parentElement
+    if (!parent) continue
+    const nodes: HTMLElement[] = [title]
+    let sibling = title.nextElementSibling
+    while (sibling) {
+      const text = (sibling.textContent || '').trim()
+      if (/百度热搜/.test(text) || looksLikeModuleHeading(sibling as HTMLElement)) break
+      nodes.push(sibling as HTMLElement)
+      sibling = sibling.nextElementSibling
+    }
+    for (const node of nodes) node.remove()
+    if (parent !== root && parent !== document.body && !(parent.textContent || '').trim()) parent.remove()
+  }
+}
+
+/** 移除百度结果页「上一条搜索内容，你觉得满意吗？」满意度调查卡片。 */
+function removeBaiduSurvey(): void {
+  const hasSurvey = (el: HTMLElement): boolean => {
+    const text = el.textContent || ''
+    return text.includes('上一条搜索内容') || (text.includes('你觉得满意吗') && text.includes('很差') && text.includes('很好'))
+  }
+  const nodes = safeQueryAll<HTMLElement>(document, 'div, section, aside, form, p, span').filter(
+    (el) => hasSurvey(el) && !Array.from(el.children).some((child) => hasSurvey(child as HTMLElement)),
+  )
+  for (const node of nodes) {
+    if (!node.isConnected) continue
+    let block: HTMLElement = node
+    while (block.parentElement && block.parentElement !== document.body && block.parentElement !== document.documentElement) {
+      const parent = block.parentElement
+      if ((parent.textContent || '').trim().length > 240) break
+      block = parent
+    }
+    block.remove()
+  }
+}
+
+/** 百度结果页移除「大家还在搜」推荐块、「相关搜索」模块与满意度调查卡片。 */
+function removeBaiduNoise(profile: SearchEngineProfile): void {
+  if (profile.id !== 'baidu') return
+  removeBaiduSurvey()
+  for (const item of safeQueryAll<HTMLElement>(document, '#content_left > div')) {
+    if (!item.isConnected) continue
+    const heading = safeQuery<HTMLElement>(item, 'h3, h2')
+    const headingText = heading ? (heading.textContent || '').trim() : ''
+    if (headingText === '大家还在搜' || headingText === '相关搜索') {
+      item.remove()
+      continue
+    }
+    if (heading) continue
+    const text = (item.textContent || '').trim()
+    if (text.startsWith('大家还在搜') || text.startsWith('相关搜索')) {
+      item.remove()
+      continue
+    }
+    const title = safeQuery<HTMLElement>(item, '[class*="title"], [class*="Title"], [class*="head"]')
+    if (title && ['大家还在搜', '相关搜索'].includes((title.textContent || '').trim())) item.remove()
+  }
+  for (const selector of ['#content_right', '#content_bottom']) {
+    const root = safeQuery<HTMLElement>(document, selector)
+    if (root) removeRelatedSearchBlocks(root)
+  }
+}
+
+/** 移除必应结果页「相关搜索」模块，保留普通结果卡片。 */
+function removeBingNoise(): void {
+  for (const block of safeQueryAll<HTMLElement>(document, '#b_results > li.b_ans')) {
+    const heading = safeQuery<HTMLElement>(block, 'h2, h3')
+    const headingText = heading ? (heading.textContent || '').trim() : ''
+    if (/相关搜索|Related searches|People also ask/i.test(headingText)) {
+      block.remove()
+      continue
+    }
+    if (safeQuery<HTMLElement>(block, '.richrsrailtitle')) block.remove()
+  }
+}
+
+/** 谷歌结果页同样按标题文本清理相关搜索模块。 */
+function removeGoogleNoise(): void {
+  for (const selector of ['#rso', '#search']) {
+    const root = safeQuery<HTMLElement>(document, selector)
+    if (root) removeRelatedSearchBlocks(root)
+  }
+}
+
+function removeSearchNoise(profile: SearchEngineProfile): void {
+  if (profile.id === 'baidu') removeBaiduNoise(profile)
+  else if (profile.id === 'bing') removeBingNoise()
+  else if (profile.id === 'google') removeGoogleNoise()
+}
+
+/** 谷歌结果列表中夹杂空占位 div，标记为隐藏，避免生成空卡片并影响计数。 */
+function markEmptyGoogleItems(profile: SearchEngineProfile): void {
+  if (profile.id !== 'google') return
+  for (const scope of profile.scopes) {
+    for (const item of safeQueryAll<HTMLElement>(document, scope.item)) {
+      const meaningful = !!(item.textContent || '').trim() || !!item.querySelector('h3') || !!item.querySelector('a[href]')
+      if (meaningful) item.removeAttribute(EMPTY_ATTR)
+      else item.setAttribute(EMPTY_ATTR, '')
+    }
+  }
 }
 
 function findScope(doc: Document, profile: SearchEngineProfile): { scope: SearchEngineScope; container: HTMLElement } | null {
@@ -71,13 +260,24 @@ function findScope(doc: Document, profile: SearchEngineProfile): { scope: Search
 function engineHostMatcher(profile: SearchEngineProfile): (host: string) => boolean {
   const id = profile.id
   return (host: string): boolean => {
-    if (id === 'baidu') return host === 'baidu.com' || host.endsWith('.baidu.com')
-    if (id === 'bing') return host === 'bing.com' || host.endsWith('.bing.com')
-    if (id === 'google') return /(^|\.)google\.[a-z.]{2,}$/i.test(host)
-    if (id === 'sogou') return host === 'sogou.com' || host.endsWith('.sogou.com')
-    if (id === 'so360') return /(^|\.)(so|haosou)\.com$/i.test(host)
-    if (id === 'duckduckgo') return host === 'duckduckgo.com' || host.endsWith('.duckduckgo.com')
-    return host === 'dogedoge.com' || host.endsWith('.dogedoge.com')
+    // 只跳过结果页所在的引擎主域；baike.baidu.com 等子域仍应按目标站点显示图标。
+    if (id === 'baidu') return host === 'baidu.com' || host === 'www.baidu.com' || host === 'm.baidu.com'
+    if (id === 'bing') return host === 'bing.com' || host === 'www.bing.com' || host === 'cn.bing.com'
+    if (id === 'google') return /^(?:www\.)?google\.[a-z.]{2,}$/i.test(host)
+    if (id === 'sogou') return host === 'sogou.com' || host === 'www.sogou.com'
+    if (id === 'so360') return ['so.com', 'www.so.com', 'haosou.com', 'www.haosou.com'].includes(host)
+    if (id === 'duckduckgo') return host === 'duckduckgo.com' || host === 'html.duckduckgo.com'
+    return host === 'dogedoge.com' || host === 'www.dogedoge.com'
+  }
+}
+
+/** 百度部分富结果使用内部占位地址，不能当作真实站点改写链接或取图标。 */
+function isPlaceholderTarget(href: string): boolean {
+  try {
+    const host = new URL(href).hostname.toLowerCase()
+    return host === 'nourl.ubs.baidu.com' || host === 'recommend_list.baidu.com' || host.endsWith('.recommend_list.baidu.com')
+  } catch {
+    return false
   }
 }
 
@@ -98,12 +298,21 @@ function needsRemoteResolve(href: string, profile: SearchEngineProfile): boolean
   return false
 }
 
-/** 百度结果链接上的直连属性；其它引擎返回 null。 */
-function directHrefFromAttributes(anchor: HTMLAnchorElement, profile: SearchEngineProfile): string | null {
+/** 百度结果项/链接上的直连属性（结果项常带 mu）；其它引擎返回 null。 */
+function directHrefFromAttributes(item: HTMLElement, anchor: HTMLAnchorElement, profile: SearchEngineProfile): string | null {
   if (profile.id !== 'baidu') return null
-  for (const name of ['mu', 'data-landurl']) {
-    const value = safeHttpUrl(anchor.getAttribute(name))
-    if (value) return value
+  for (const node of [anchor, item]) {
+    for (const name of ['mu', 'data-landurl']) {
+      const value = safeHttpUrl(node.getAttribute(name))
+      if (value && !isPlaceholderTarget(value)) return value
+    }
+  }
+  const nested = safeQuery<HTMLElement>(item, '[mu], [data-landurl]')
+  if (nested) {
+    for (const name of ['mu', 'data-landurl']) {
+      const value = safeHttpUrl(nested.getAttribute(name))
+      if (value && !isPlaceholderTarget(value)) return value
+    }
   }
   return null
 }
@@ -127,17 +336,51 @@ function setAnchorHref(anchor: HTMLAnchorElement, target: string): void {
 function buildCss(profile: SearchEngineProfile, settings: SearchEnhanceSettings): string {
   const parts: string[] = [
     `[${BLOCKED_ATTR}]{display:none!important}`,
+    `[${EMPTY_ATTR}]{display:none!important}`,
     `.xtab-search-favicon{display:inline-block;width:16px;height:16px;margin:0 5px 0 0;vertical-align:-2px;border-radius:3px}`,
     `[${BLOCKED_BADGE_ATTR}]{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:5px;background:rgba(229,72,77,.12);color:#e5484d;font-size:11px;line-height:16px;font-weight:500;vertical-align:2px}`,
     `#${COUNTER_ID}{margin:0 0 8px 4px;font-size:12px;line-height:20px;color:#8a8f98}`,
   ]
+  if (settings.autoPage && profile.autoPage && profile.autoPageHide?.length) {
+    parts.push(`${profile.autoPageHide.join(',')}{display:none!important}`)
+  }
+  if (profile.id === 'bing') parts.push('.richrsrailtitle,.richrswrapper{display:none!important}')
   if (settings.noUnderline) {
     parts.push(profile.scopes.map((scope) => `${scope.item} a, ${scope.item} a *{text-decoration:none!important}`).join('\n'))
   }
-  if (settings.twoColumn) {
-    for (const scope of profile.scopes) {
+  if (settings.columns > 1 && profile.multiColumn) {
+    const columns = settings.columns
+    const minWidth = settings.contentMinWidth
+    const maxWidth = Math.max(minWidth, settings.contentMaxWidth)
+    const hide = profile.multiColumnHide?.length ? `${profile.multiColumnHide.join(',')}{display:none!important}` : ''
+    const frameCss = (selectors: string[]) =>
+      selectors
+        .map(
+          (selector) =>
+            `${selector}{width:min(100%,calc(100vw - 32px))!important;min-width:${minWidth}px!important;max-width:${maxWidth}px!important;margin-left:auto!important;margin-right:auto!important}`,
+        )
+        .join('')
+    // 谷歌 #search 是外层容器，#rso 才是结果列表；同时置为网格会形成嵌套半宽布局。
+    const gridScopes = profile.id === 'google' ? profile.scopes.slice(0, 1) : profile.scopes
+    for (const scope of gridScopes) {
+      const frames = profile.multiColumnFrame?.length ? profile.multiColumnFrame : [scope.root]
       parts.push(
-        `@media (min-width:1100px){${scope.root}{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;column-gap:24px!important;align-items:start!important;width:auto!important;max-width:none!important}${scope.item}{width:auto!important;max-width:none!important;min-width:0!important;margin-left:0!important;margin-right:0!important;float:none!important;clear:none!important;box-sizing:border-box!important}${scope.root}::before,${scope.root}::after{display:none!important}}`,
+        `@media (min-width:1100px){${hide}${scope.root}{display:grid!important;grid-template-columns:repeat(${columns},minmax(0,1fr))!important;gap:16px!important;align-items:stretch!important;width:auto!important;max-width:none!important;float:none!important}${scope.root}::before,${scope.root}::after{display:none!important}${scope.item}{width:auto!important;max-width:none!important;min-width:0!important;margin:0!important;padding:16px 18px!important;box-sizing:border-box!important;float:none!important;clear:none!important;background:#fff!important;border:1px solid rgba(15,23,42,.09)!important;border-radius:4px!important;box-shadow:0 2px 10px rgba(15,23,42,.06)!important;overflow:hidden!important;height:auto!important;align-self:stretch!important;transition:box-shadow .18s ease!important}${scope.item}:hover{box-shadow:0 4px 14px rgba(15,23,42,.12)!important;position:relative!important;z-index:1!important}${frameCss(frames)}}`,
+      )
+    }
+    if (profile.id === 'bing') {
+      parts.push(
+        '@media (min-width:1100px){#b_content{padding-left:0!important;padding-right:0!important;width:100%!important}#b_results{margin-left:auto!important;margin-right:auto!important}}',
+      )
+    }
+    if (profile.id === 'bing') {
+      parts.push(
+        '@media (min-width:1100px){#b_content{padding-left:0!important;padding-right:0!important;width:100%!important}#b_results{margin-left:auto!important;margin-right:auto!important}}',
+      )
+    }
+    if (profile.id === 'google') {
+      parts.push(
+        '@media (min-width:1100px){#rcnt{grid-template-columns:minmax(0,1fr)!important}#center_col{grid-column:1/-1!important;width:100%!important;max-width:none!important;min-width:0!important;justify-self:stretch!important}#search,#rso{width:100%!important;max-width:none!important;min-width:0!important;margin-left:0!important;margin-right:0!important}}',
       )
     }
   }
@@ -161,6 +404,61 @@ function mountStyle(state: EnhancerState): void {
   }
   style.textContent = buildCss(state.profile, state.settings)
   state.style = style
+}
+
+/** 聚合搜索页的引擎列 iframe：按引擎注入全宽样式，并开启无缝滚动自动加载下一页。 */
+function startAggregateFrame(profile: SearchEngineProfile): void {
+  // 谷歌结果页原布局已合理，不注入宽度覆盖，避免破坏其自适应布局。
+  const embedCss = buildAggregateFrameCss(profile)
+  if (embedCss) {
+    const style = document.createElement('style')
+    style.id = EMBED_STYLE_ID
+    style.setAttribute('data-xtab-enhance', 'embed')
+    style.textContent = embedCss
+    const attach = (): boolean => {
+      const parent = document.head || document.documentElement
+      if (!parent) return false
+      if (!style.isConnected) parent.appendChild(style)
+      return true
+    }
+    if (!attach()) {
+      try {
+        const observer = new MutationObserver(() => {
+          if (attach()) observer.disconnect()
+        })
+        observer.observe(document, { childList: true, subtree: true })
+      } catch {}
+    }
+  }
+  // 列内结果页是单列布局：无需读取增强配置，固定开启自动翻页与分页隐藏。
+  const settings = normalizeSearchEnhance({ autoPage: true })
+  const state: EnhancerState = {
+    profile,
+    settings,
+    style: null,
+    observer: null,
+    processTimer: undefined,
+    scrollTimer: undefined,
+    processing: false,
+    nextPageUrl: null,
+    loadingMore: false,
+    loadedPages: 0,
+    resolveQueues: new Map(),
+    pendingResolves: [],
+    runningResolves: 0,
+    bootTimer: undefined,
+    revealed: true,
+  }
+  mountStyle(state)
+  bindAggregateFrameLinks(profile)
+  bindAutoPage(state)
+  processPage(state)
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => scheduleProcess(state, 0), { once: true })
+  }
+  const observer = new MutationObserver(() => scheduleProcess(state, 180))
+  observer.observe(document.documentElement || document, { childList: true, subtree: true })
+  state.observer = observer
 }
 
 /** 移除引擎广告节点；命中广告特征时连同所在结果项一起移除。 */
@@ -194,15 +492,56 @@ function markBlocked(item: HTMLElement, rule: string, hide: boolean, profile: Se
   return false
 }
 
+/** 在标题子树中找到直接承载标题文字的容器（按直接文本长度选择，兼容多段 span 与高亮 em）。 */
+function titleTextHost(base: HTMLElement): HTMLElement {
+  let best: HTMLElement | null = null
+  let bestDirect = 0
+  let bestTotal = 0
+  const visit = (node: HTMLElement, depth: number): void => {
+    if (depth > 5) return
+    let direct = ''
+    for (const child of Array.from(node.childNodes)) if (child.nodeType === Node.TEXT_NODE) direct += child.textContent || ''
+    const directLength = direct.trim().length
+    const total = (node.textContent || '').trim().length
+    if (directLength > bestDirect || (directLength > 0 && directLength === bestDirect && total > bestTotal)) {
+      best = node
+      bestDirect = directLength
+      bestTotal = total
+    }
+    for (const child of Array.from(node.children)) {
+      const element = child as HTMLElement
+      if (element.hasAttribute(FAVICON_ATTR) || element.tagName === 'SCRIPT' || element.tagName === 'STYLE') continue
+      if ((element.textContent || '').trim()) visit(element, depth + 1)
+    }
+  }
+  visit(base, 0)
+  return best || base
+}
+
+/** 图标跟随标题文字所在的内联容器：百度/必应是 h3/h2 > a，谷歌是 a > h3。 */
+function faviconHostNode(item: HTMLElement, profile: SearchEngineProfile): HTMLElement | null {
+  const heading = safeQuery<HTMLElement>(item, 'h3, h2')
+  const anchor = findTitleLink(item, profile)
+  let base: HTMLElement | null = null
+  if (anchor && heading) {
+    if (heading.contains(anchor)) base = anchor
+    else if (anchor.contains(heading)) base = heading
+  }
+  base = base || anchor || heading
+  return base ? titleTextHost(base) : null
+}
+
 function ensureFavicon(item: HTMLElement, host: string, profile: SearchEngineProfile): void {
   // 加载失败后记录主机，避免 MutationObserver 触发重复插入死循环。
   if (item.getAttribute('data-xtab-favicon-failed') === host) return
-  if (item.getAttribute('data-xtab-favicon-host') === host && item.querySelector(`img[${FAVICON_ATTR}]`)) return
-  const heading = safeQuery<HTMLElement>(item, 'h3, h2')
-  const anchor = findTitleLink(item, profile)
-  const hostNode = heading || anchor
+  const hostNode = faviconHostNode(item, profile)
   if (!hostNode) return
   let image = safeQuery<HTMLImageElement>(item, `img[${FAVICON_ATTR}]`)
+  if (image && item.getAttribute('data-xtab-favicon-host') === host) {
+    // 已插入或待加载：确保位于承载标题文字的容器内，页面重排后仍与文字同行。
+    if (image.parentElement !== hostNode) hostNode.insertBefore(image, hostNode.firstChild)
+    return
+  }
   if (!image) {
     image = document.createElement('img')
     image.setAttribute(FAVICON_ATTR, '')
@@ -215,12 +554,12 @@ function ensureFavicon(item: HTMLElement, host: string, profile: SearchEnginePro
       'error',
       () => {
         image?.remove()
-        item.setAttribute('data-xtab-favicon-failed', host)
+        item.setAttribute('data-xtab-favicon-failed', item.getAttribute('data-xtab-favicon-host') || host)
       },
       { once: true },
     )
-    hostNode.insertBefore(image, hostNode.firstChild)
   }
+  if (image.parentElement !== hostNode) hostNode.insertBefore(image, hostNode.firstChild)
   image.src = `https://${host}/favicon.ico`
   item.setAttribute('data-xtab-favicon-host', host)
 }
@@ -275,48 +614,36 @@ function processItem(state: EnhancerState, item: HTMLElement, scope: { scope: Se
   }
   const anchor = findTitleLink(item, profile)
   let href = anchor ? safeHttpUrl(anchor.href) : null
-  let resolved = false
   if (anchor && href) {
-    if (settings.redirect) {
-      const direct = directHrefFromAttributes(anchor, profile)
-      if (direct && direct !== href) {
-        setAnchorHref(anchor, direct)
-        href = direct
-        resolved = true
-      } else {
-        const decoded = decodeRedirectUrl(href)
-        if (decoded && decoded !== href) {
-          setAnchorHref(anchor, decoded)
-          href = decoded
-          resolved = true
-        }
-      }
+    // 结果项属性与可本地解码的跳转始终用于屏蔽和站点图标；仅在开启重定向优化时改写链接。
+    const direct = directHrefFromAttributes(item, anchor, profile) || decodeRedirectUrl(href)
+    if (direct && direct !== href) {
+      if (settings.redirect) setAnchorHref(anchor, direct)
+      href = direct
     }
     if (settings.blockEnabled && settings.blockRules.length) {
       const rule = findBlockedRule(href, settings.blockRules)
-      if (rule) {
-        if (markBlocked(item, rule, settings.blockHide, profile)) return
-      }
+      if (rule && markBlocked(item, rule, settings.blockHide, profile)) return
     }
-    if (settings.redirect && !resolved && needsRemoteResolve(href, profile)) {
+    if (
+      needsRemoteResolve(href, profile) &&
+      (settings.redirect || settings.favicon || (settings.blockEnabled && settings.blockRules.length > 0))
+    ) {
       if (anchor.getAttribute(RESOLVE_ATTR) !== href) {
         anchor.setAttribute(RESOLVE_ATTR, href)
         const sourceHref = href
         queueResolve(state, sourceHref, (target) => {
           if (!anchor.isConnected || !target) return
           anchor.removeAttribute(RESOLVE_ATTR)
-          setAnchorHref(anchor, target)
-          if (!settings.blockEnabled || !settings.blockRules.length) {
-            applyFavicon(state, item, target)
-            return
+          if (settings.redirect) setAnchorHref(anchor, target)
+          if (settings.blockEnabled && settings.blockRules.length) {
+            const rule = findBlockedRule(target, settings.blockRules)
+            if (rule && markBlocked(item, rule, settings.blockHide, profile)) return
           }
-          const rule = findBlockedRule(target, settings.blockRules)
-          if (rule && markBlocked(item, rule, settings.blockHide, profile)) return
           applyFavicon(state, item, target)
         })
       }
     }
-    if (item === scope.container) return
     applyFavicon(state, item, href)
   }
   if (!anchor && settings.blockEnabled && settings.blockRules.length) {
@@ -393,17 +720,21 @@ function processPage(state: EnhancerState): void {
   try {
     const scope = findScope(document, state.profile)
     if (!scope) return
+    removeSearchNoise(state.profile)
+    markEmptyGoogleItems(state.profile)
     removeAdNodes(state, scope)
-    for (const item of scopedItems(scope.scope)) processItem(state, item, scope)
+    const items = scopedItems(scope.scope)
+    for (const item of items) processItem(state, item, scope)
     updateCounter(state, scope)
     if (state.settings.autoPage && state.profile.autoPage && !state.nextPageUrl && state.loadedPages === 0) {
       state.nextPageUrl = findNextPage(document, state.profile, location.href)
     }
+    if (!state.revealed && items.length > 0 && document.readyState !== 'loading') revealPage(state)
   } finally {
     state.processing = false
     if (state.observer) {
       state.observer.takeRecords()
-      state.observer.observe(document.documentElement, { childList: true, subtree: true })
+      state.observer.observe(document.documentElement || document, { childList: true, subtree: true })
     }
   }
 }
@@ -450,8 +781,10 @@ function bindAutoPage(state: EnhancerState): void {
       clearTimeout(state.scrollTimer)
       state.scrollTimer = setTimeout(() => {
         const root = document.documentElement
-        if (root.scrollHeight - (window.scrollY + window.innerHeight) < 800) void loadNextPage(state)
-      }, 200)
+        // 提前约 3 屏开始加载下一页，并在分页区域进入视口前隐藏分页。
+        const prefetch = Math.max(3000, Math.round(window.innerHeight * 3))
+        if (root.scrollHeight - (window.scrollY + window.innerHeight) < prefetch) void loadNextPage(state)
+      }, 160)
     },
     { passive: true },
   )
@@ -460,14 +793,36 @@ function bindAutoPage(state: EnhancerState): void {
 async function start(): Promise<void> {
   const profile = detectSearchEngine(location.href)
   if (!profile) return
+  // 聚合搜索页的引擎列 iframe：注入全宽样式并开启无缝翻页，不读取增强设置或隐藏首屏。
+  if (isAggregateFrame(window)) {
+    startAggregateFrame(profile)
+    return
+  }
+  // 首次同步隐藏原始结果区，随后读取设置并完成首轮 DOM 优化再显示。
+  installBootHide(profile)
+  let failSafe: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
+    failSafe = undefined
+    removeBootHide()
+  }, BOOT_TIMEOUT_MS)
+  const stopFailSafe = (): void => {
+    if (failSafe === undefined) return
+    clearTimeout(failSafe)
+    failSafe = undefined
+  }
   let payload: unknown
   try {
     payload = await sendMessage<unknown>({ action: 'settings' })
   } catch {
+    stopFailSafe()
+    removeBootHide()
     return
   }
   const settings = normalizeSearchEnhance(payload)
-  if (!hasActiveSearchEnhance(settings)) return
+  if (!hasActiveSearchEnhance(settings)) {
+    stopFailSafe()
+    removeBootHide()
+    return
+  }
   const state: EnhancerState = {
     profile,
     settings,
@@ -482,12 +837,17 @@ async function start(): Promise<void> {
     resolveQueues: new Map(),
     pendingResolves: [],
     runningResolves: 0,
+    bootTimer: failSafe,
+    revealed: false,
   }
   mountStyle(state)
   bindAutoPage(state)
   processPage(state)
-  const observer = new MutationObserver(() => scheduleProcess(state))
-  observer.observe(document.documentElement, { childList: true, subtree: true })
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => scheduleProcess(state, 0), { once: true })
+  }
+  const observer = new MutationObserver(() => scheduleProcess(state, state.revealed ? 180 : 0))
+  observer.observe(document.documentElement || document, { childList: true, subtree: true })
   state.observer = observer
 }
 

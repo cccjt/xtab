@@ -47,6 +47,7 @@ it('运行时拼接的字体与搜索入口也必须随新标签包交付', () =
     'newtab.html',
     'popup.html',
     'plugin.html',
+    'aggregate.html',
     'background.js',
     'icons/icon48.png',
     'icons/icon128.png',

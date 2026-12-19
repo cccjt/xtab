@@ -19,6 +19,7 @@
     "alarms",
     "history",
     "scripting",
+    "declarativeNetRequest",
     "unlimitedStorage",
     "userScripts",
     "offscreen"
@@ -62,8 +63,8 @@
       "js": [
         "content/search-enhance.js"
       ],
-      "run_at": "document_idle",
-      "all_frames": false
+      "run_at": "document_start",
+      "all_frames": true
     }
   ],
   "background": {

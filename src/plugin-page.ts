@@ -10,6 +10,7 @@ import { fetchPluginRuntime, readCachedPluginRuntime } from './plugin-package-se
 import { comparePluginVersions, sourceScriptVersion } from './cloud-plugin-updates'
 import { avatarImageUrl } from './avatar-url'
 import { createScriptHost, type ScriptHost } from '../native/script-host.js'
+import { aggregateSearchUrl } from '../native/aggregate-search.js'
 import { createScriptMedia, type ScriptMediaController } from '../native/script-media.js'
 import { createBackgroundBridge } from '../native/script-background-client.js'
 import { createPageChannel } from '../native/script-page-channel.js'
@@ -467,6 +468,18 @@ function receive(event: MessageEvent) {
       // 兼容旧的字符串载荷；newTab 为 false 时在当前标签页打开。
       const target = value && typeof value === 'object' ? (value as { url?: unknown; newTab?: unknown }) : { url: value, newTab: true }
       const url = websiteUrl(target.url)
+      if (target.newTab === false) window.location.assign(url)
+      else window.open(url, '_blank', 'noopener,noreferrer')
+    } catch (error) {
+      toast(String((error as Error)?.message || error))
+    }
+    return
+  }
+  if (type === 'xtab-script:aggregate') {
+    try {
+      // 聚合搜索页位于扩展根目录，相对地址在当前独立页上下文中解析。
+      const target = value && typeof value === 'object' ? (value as { query?: unknown; engines?: unknown; newTab?: unknown }) : {}
+      const url = aggregateSearchUrl(target.query, target.engines)
       if (target.newTab === false) window.location.assign(url)
       else window.open(url, '_blank', 'noopener,noreferrer')
     } catch (error) {

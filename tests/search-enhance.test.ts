@@ -55,7 +55,9 @@ describe('搜索结果增强设置', () => {
       redirect: false,
       removeAds: false,
       favicon: false,
-      twoColumn: false,
+      columns: 1,
+      contentMinWidth: 960,
+      contentMaxWidth: 1600,
       autoPage: false,
       counter: false,
       darkMode: false,
@@ -79,11 +81,13 @@ describe('搜索结果增强设置', () => {
       updatedAt: 120,
       redirect: true,
       favicon: 'yes',
+      columns: 3,
       blockRules: [' zhihu.com ', 'ZHIHU.COM', '', '# 注释', 'mp.weixin.qq.com/s', 3, 'x'.repeat(250)],
       customCss: 'a{}'.repeat(8000),
     })
     expect(normalized.redirect).toBe(true)
     expect(normalized.favicon).toBe(false)
+    expect(normalized.columns).toBe(3)
     expect(normalized.updatedAt).toBe(120)
     expect(normalized.blockRules.slice(0, 4)).toEqual(['zhihu.com', '# 注释', 'mp.weixin.qq.com/s', 'x'.repeat(200)])
     expect(normalized.blockRules).toHaveLength(4)
@@ -95,7 +99,23 @@ describe('搜索结果增强设置', () => {
     expect(isValidSearchEnhanceConfig({ redirect: 'true' })).toBe(false)
     expect(isValidSearchEnhanceConfig({ updatedAt: -1 })).toBe(false)
     expect(isValidSearchEnhanceConfig({ unknown: true })).toBe(false)
+    expect(isValidSearchEnhanceConfig({ columns: 5 })).toBe(false)
+    expect(isValidSearchEnhanceConfig({ columns: '2' })).toBe(false)
+    expect(isValidSearchEnhanceConfig({ columns: 4 })).toBe(true)
+    expect(isValidSearchEnhanceConfig({ contentMinWidth: 960, contentMaxWidth: 1600 })).toBe(true)
+    expect(isValidSearchEnhanceConfig({ contentMinWidth: 319 })).toBe(false)
+    expect(isValidSearchEnhanceConfig({ contentMaxWidth: 2401 })).toBe(false)
+    expect(isValidSearchEnhanceConfig({ contentMinWidth: 1200, contentMaxWidth: 1000 })).toBe(false)
     expect(isValidSearchEnhanceConfig([])).toBe(false)
+    // 旧版布尔开关映射为列数，新写入只接受 columns。
+    expect(normalizeSearchEnhance({ twoColumn: true }).columns).toBe(2)
+    expect(normalizeSearchEnhance({ columns: 4 }).columns).toBe(4)
+    expect(normalizeSearchEnhance({ contentMinWidth: 200, contentMaxWidth: 500 }).contentMinWidth).toBe(320)
+    expect(normalizeSearchEnhance({ contentMinWidth: 1800, contentMaxWidth: 1000 })).toMatchObject({
+      contentMinWidth: 1800,
+      contentMaxWidth: 1800,
+    })
+    expect(hasActiveSearchEnhance({ ...normalized, columns: 2 })).toBe(true)
   })
 
   it('从搜索框实例读取最新一份增强配置，兼容旧 scriptStorage 且忽略其它脚本', () => {
@@ -135,7 +155,9 @@ describe('搜索结果增强设置', () => {
     })
     expect(extractSearchEnhance(snapshot, { other: localStores['native-search'] })).toMatchObject({ updatedAt: 100, redirect: true })
     expect(searchInstanceIds(snapshot)).toEqual(['native-search', 'search-2'])
-    expect(searchInstanceIds({ navConfig: [{ children: [{ id: 'x', component: 'xtabScript', config: { scriptUid: 'other' } }] }] })).toEqual([])
+    expect(
+      searchInstanceIds({ navConfig: [{ children: [{ id: 'x', component: 'xtabScript', config: { scriptUid: 'other' } }] }] }),
+    ).toEqual([])
   })
 })
 

@@ -19,10 +19,13 @@ async function start(name: 'clock' | 'search', saved: Map<string, unknown>, read
   const network = vi.fn(() => {
     throw Error('unexpected network request')
   })
+  const openURL = vi.fn()
+  const openAggregate = vi.fn()
   const scope = vm.createContext({
     URL,
     URLSearchParams,
     Intl,
+    console: { error: empty, warn: empty, log: empty },
     setInterval: () => 1,
     clearInterval: empty,
     setTimeout: () => 1,
@@ -55,6 +58,8 @@ async function start(name: 'clock' | 'search', saved: Map<string, unknown>, read
     },
     GM_fetch: network,
     fetch: network,
+    GM_openURL: openURL,
+    GM_openAggregateSearch: openAggregate,
     GM_getCard: () => ({ style: { setProperty: empty }, menu: { add: empty } }),
     GM_addStyle: empty,
     GM_onDispose: empty,
@@ -69,6 +74,8 @@ async function start(name: 'clock' | 'search', saved: Map<string, unknown>, read
     getItem,
     setItem,
     network,
+    openURL,
+    openAggregate,
     historyStore,
     change: (key: string, value: unknown) => {
       saved.set(key, value)
@@ -105,13 +112,90 @@ it('搜索从本地恢复引擎、外观和历史，修改设置后本地保存'
   ])
   const search = await start('search', saved)
   expect(search.state.engines.value[0].key).toBe('custom')
+  // 旧配置没有 selected 时回落到当前引擎，不改变已有单选行为。
+  expect(search.state.selected.value).toEqual(['custom'])
   expect(search.state.appearance.value.height).toBe(52)
   expect(search.state.historyItems.value).toEqual(['本地记录'])
   expect(search.setItem).not.toHaveBeenCalled()
   search.state.toggleHistory()
-  expect(saved.get('engines')).toMatchObject({ active: 'custom', history: false, openInNewTab: false })
+  expect(saved.get('engines')).toMatchObject({
+    active: 'custom',
+    selected: ['custom'],
+    history: false,
+    openInNewTab: false,
+  })
   const reopened = await start('search', saved)
   expect(reopened.state.historyEnabled.value).toBe(false)
+  expect(search.network).not.toHaveBeenCalled()
+})
+it('搜索多选最多 4 个且至少保留 1 个，多选提交调用聚合搜索，单选仍走原引擎', async () => {
+  const saved = new Map<string, unknown>([
+    [
+      'engines',
+      {
+        engines: [
+          { key: 'baidu', title: '百度', href: 'https://www.baidu.com/s?wd=' },
+          { key: 'bing', title: '必应', href: 'https://www.bing.com/search?q=' },
+          { key: 'google', title: '谷歌', href: 'https://www.google.com/search?q=' },
+          { key: 'sogou', title: '搜狗', href: 'https://www.sogou.com/web?query=' },
+          { key: 'so', title: '360', href: 'https://www.so.com/s?q=' },
+          { key: 'custom', title: '自定义', href: 'https://example.com/?q=' },
+        ],
+        active: 'baidu',
+        openInNewTab: true,
+      },
+    ],
+    ['history', []],
+  ])
+  const search = await start('search', saved)
+  expect(search.state.selected.value).toEqual(['baidu'])
+  expect(search.state.isEngineCheckDisabled(search.state.engines.value[0])).toBe(true)
+  expect(search.state.isEngineCheckDisabled(search.state.engines.value[1])).toBe(false)
+  for (const key of ['bing', 'google', 'sogou']) search.state.toggleEngineCheck(key)
+  expect(search.state.selected.value).toEqual(['baidu', 'bing', 'google', 'sogou'])
+  expect(search.state.selectedEngines.value.map((item: any) => item.key)).toEqual(['baidu', 'bing', 'google', 'sogou'])
+  expect((saved.get('engines') as { selected: string[] }).selected).toEqual(['baidu', 'bing', 'google', 'sogou'])
+  // 第 5 个不可勾选，点击无效果。
+  expect(search.state.isEngineCheckDisabled(search.state.engines.value[4])).toBe(true)
+  const writes = search.setItem.mock.calls.length
+  search.state.toggleEngineCheck('so')
+  expect(search.state.selected.value).toHaveLength(4)
+  expect(search.setItem.mock.calls.length).toBe(writes)
+  // 取消当前引擎时，当前引擎切换到剩余已选第一项。
+  search.state.toggleEngineCheck('baidu')
+  expect(search.state.selected.value).toEqual(['bing', 'google', 'sogou'])
+  expect(search.state.active.value).toBe('bing')
+  // 多选提交只调用聚合搜索，不逐个打开单引擎结果页。
+  search.state.query.value = '多引擎'
+  search.state.submit()
+  expect(search.openAggregate).toHaveBeenCalledWith({
+    query: '多引擎',
+    engines: [
+      { key: 'bing', title: '必应', url: 'https://www.bing.com/search?q=%E5%A4%9A%E5%BC%95%E6%93%8E' },
+      { key: 'google', title: '谷歌', url: 'https://www.google.com/search?q=%E5%A4%9A%E5%BC%95%E6%93%8E' },
+      { key: 'sogou', title: '搜狗', url: 'https://www.sogou.com/web?query=%E5%A4%9A%E5%BC%95%E6%93%8E' },
+    ],
+    newTab: true,
+  })
+  expect(search.openURL).not.toHaveBeenCalled()
+  // 关闭新标签页开关后，多选同样携带 newTab:false。
+  search.state.toggleOpenInNewTab()
+  search.state.query.value = '原窗口'
+  search.state.submit()
+  expect(search.openAggregate).toHaveBeenLastCalledWith(expect.objectContaining({ query: '原窗口', newTab: false }))
+  // 点击引擎图标本体回到单选并关闭菜单，提交时继续打开该引擎结果页。
+  search.state.openEngineMenu()
+  search.state.selectEngine('google')
+  expect(search.state.selected.value).toEqual(['google'])
+  expect(search.state.engineOpen.value).toBe(false)
+  search.state.query.value = '单引擎'
+  search.state.submit()
+  expect(search.openURL).toHaveBeenCalledWith('https://www.google.com/search?q=%E5%8D%95%E5%BC%95%E6%93%8E', { newTab: false })
+  // 删除已选引擎后同步收敛多选集合。
+  search.state.toggleEngineCheck('bing')
+  search.state.removeEngine({ key: 'google' })
+  expect(search.state.selected.value).toEqual(['bing'])
+  expect(search.state.active.value).toBe('bing')
   expect(search.network).not.toHaveBeenCalled()
 })
 
@@ -162,9 +246,17 @@ it('搜索加载并保存结果增强设置与顶部设置标签', async () => {
   const second = saved.get('engines') as { enhance: Record<string, any> }
   expect(second.enhance).toMatchObject({
     counter: true,
+    columns: 1,
     blockRules: ['a.com', 'B.com', '# 说明'],
     customCss: '#content_left{color:red}',
   })
+  search.state.setEnhanceColumns({ target: { value: '3' } })
+  expect((saved.get('engines') as { enhance: Record<string, any> }).enhance.columns).toBe(3)
+  search.state.setEnhanceColumns({ target: { value: '9' } })
+  expect(search.state.enhance.value.columns).toBe(3)
+  // 旧版 twoColumn 开关恢复后映射为双列。
+  const legacy = await start('search', new Map([['engines', { enhance: { twoColumn: true, updatedAt: 5 } }]]))
+  expect(legacy.state.enhance.value.columns).toBe(2)
   expect(search.network).not.toHaveBeenCalled()
 })
 

@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import NativeClock from '../src/desktop/NativeClock.vue'
 import NativeSearch from '../src/desktop/NativeSearch.vue'
 import { builtinWidgetKind } from '../native/builtin-widget-kind.js'
+import { SEARCH_ENHANCE_COLUMN_OPTIONS } from '../src/search-enhance/settings'
 
 // 测试使用客户端编译模板和真实 Vue 生命周期；生产组件由 Vite 预编译，无运行时编译。
 for (const [name, component] of Object.entries({ NativeClock, NativeSearch })) {
@@ -144,6 +145,14 @@ it('内置搜索设置提供顶部标签、结果增强与开关样式的新标�
   expect(source).toContain("toggleEnhance('blockEnabled')")
   expect(source).toContain('aria-label="屏蔽网站规则"')
   expect(source).toContain('aria-label="自定义样式 CSS"')
+  // 每行列数使用下拉选择单列/双列/三列/四列，双列及以上为卡片式布局。
+  expect(source).toContain('class="enhance-select"')
+  expect(source).toContain('aria-label="每行列数"')
+  expect(SEARCH_ENHANCE_COLUMN_OPTIONS.map((item) => item.label)).toEqual(['单列', '双列', '三列', '四列'])
+  expect(source).toContain('setEnhanceColumns')
+  expect(source).toContain('aria-label="内容区最小宽度"')
+  expect(source).toContain('aria-label="内容区最大宽度"')
+  expect(source).toContain('setEnhanceContentWidth')
   // 新标签页打开使用与搜索历史一致的开关，不再使用勾选框。
   expect(source).toContain('aria-label="在新标签页打开搜索结果"')
   expect(source).toContain('@click="toggleOpenInNewTab"')
@@ -190,4 +199,112 @@ it('搜索首帧有输入框，支持历史/中文输入保护/新标签搜索�
   expect(view.listeners.size).toBe(0)
   expect(view.disconnect).toHaveBeenCalled()
   expect(vi.getTimerCount()).toBe(0)
+})
+
+it('内置搜索支持多选勾选（最多 4 个至少 1 个）、层叠图标与聚合页同时搜索', async () => {
+  const engineList = [
+    { key: 'baidu', title: '百度', href: 'https://www.baidu.com/s?wd=' },
+    { key: 'bing', title: '必应', href: 'https://www.bing.com/search?q=' },
+    { key: 'google', title: '谷歌', href: 'https://www.google.com/search?q=' },
+    { key: 'sogou', title: '搜狗', href: 'https://www.sogou.com/web?query=' },
+    { key: 'so', title: '360', href: 'https://www.so.com/s?q=' },
+  ]
+  const view = mount(NativeSearch, {
+    engines: { engines: engineList, active: 'baidu', selected: ['baidu'], openInNewTab: true },
+    history: [],
+  })
+  const nodes = () => view.nodes()
+  const engineBtn = nodes().find((el) => el.props.role === 'button' && String(el.props['aria-label'] || '').startsWith('搜索引擎：'))
+  expect(engineBtn).toBeDefined()
+  engineBtn.props.onClick()
+  await Vue.nextTick()
+  const checkbox = (title: string) =>
+    nodes().find((el) => el.props.role === 'checkbox' && el.props['aria-label'] === '同时搜索 ' + title)
+  const click = { stopPropagation() {}, preventDefault() {} }
+  // 最后一个已勾选引擎不可取消。
+  expect(checkbox('百度').props['aria-disabled']).toBe(true)
+  expect(checkbox('必应').props['aria-disabled']).toBe(false)
+  checkbox('必应').props.onClick(click)
+  await Vue.nextTick()
+  expect(view.save).toHaveBeenCalledWith(
+    'engines',
+    expect.objectContaining({ selected: ['baidu', 'bing'], active: 'baidu' }),
+  )
+  expect(nodes().filter((el) => el.props.class === 'se-icon-stack-item')).toHaveLength(2)
+  for (const title of ['谷歌', '搜狗']) {
+    const box = checkbox(title)
+    expect(box.props['aria-disabled']).toBe(false)
+    box.props.onClick(click)
+    await Vue.nextTick()
+  }
+  expect(view.save).toHaveBeenLastCalledWith(
+    'engines',
+    expect.objectContaining({ selected: ['baidu', 'bing', 'google', 'sogou'] }),
+  )
+  // 已满 4 个后其余引擎不可再勾选。
+  expect(checkbox('360').props['aria-disabled']).toBe(true)
+  const savesBeforeLimit = view.save.mock.calls.length
+  checkbox('360').props.onClick(click)
+  await Vue.nextTick()
+  expect(view.save.mock.calls.length).toBe(savesBeforeLimit)
+  // 多选提交打开聚合搜索页，携带关键词与最终结果地址。
+  const input = nodes().find((el) => el.tag === 'input')
+  input.props.onInput({ target: { value: '多引擎' } })
+  await Vue.nextTick()
+  input.props.onKeydown({ key: 'Enter', preventDefault() {} })
+  expect(view.open).toHaveBeenCalledTimes(1)
+  const aggregate = String(view.open.mock.calls[0][0])
+  expect(aggregate.startsWith('aggregate.html?')).toBe(true)
+  const params = new URLSearchParams(aggregate.slice(aggregate.indexOf('?') + 1))
+  expect(params.get('q')).toBe('多引擎')
+  expect(JSON.parse(params.get('engines') || '[]').map((item: any) => item.key)).toEqual([
+    'baidu',
+    'bing',
+    'google',
+    'sogou',
+  ])
+  // 点击引擎图标本体回到单选并关闭菜单，搜索仍直接打开该引擎结果页。
+  view.open.mockClear()
+  const li = nodes().find((el) => el.tag === 'li' && el.props.title === '谷歌')
+  li.props.onClick()
+  await Vue.nextTick()
+  expect(view.save).toHaveBeenLastCalledWith('engines', expect.objectContaining({ selected: ['google'], active: 'google' }))
+  expect(nodes().filter((el) => el.props.class === 'se-icon-stack-item')).toHaveLength(0)
+  input.props.onInput({ target: { value: '单引擎' } })
+  await Vue.nextTick()
+  input.props.onKeydown({ key: 'Enter', preventDefault() {} })
+  expect(view.open).toHaveBeenCalledWith(
+    'https://www.google.com/search?q=%E5%8D%95%E5%BC%95%E6%93%8E',
+    '_blank',
+    'noopener,noreferrer',
+  )
+  // 脚本版保持同类交互与聚合接口调用。
+  const scriptSource = readFileSync(new URL('../src/desktop/open-widgets/search.js', import.meta.url), 'utf8')
+  for (const token of ['MAX_SELECTED_ENGINES', 'toggleEngineCheck', 'se-engine-check', 'se-icon-stack', 'GM_openAggregateSearch']) {
+    expect(scriptSource).toContain(token)
+  }
+  expect(scriptSource).toContain("selected: selected.value.slice()")
+})
+
+it('搜索增强内容脚本在文档开始时注入，先行隐藏原始结果并移除百度推荐模块', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../public/manifest.json', import.meta.url), 'utf8'))
+  const entry = manifest.content_scripts.find((item: any) => (item.js || []).includes('content/search-enhance.js'))
+  expect(entry.run_at).toBe('document_start')
+  const source = readFileSync(new URL('../src/search-enhance/content.ts', import.meta.url), 'utf8')
+  expect(source).toContain('BOOT_STYLE_ID')
+  expect(source).toContain('installBootHide(profile)')
+  expect(source).toContain('大家还在搜')
+  expect(source).toContain('相关搜索')
+  expect(source).toContain('上一条搜索内容')
+  expect(source).toContain('removeBaiduSurvey')
+  const nativeSource = readFileSync(new URL('../src/desktop/NativeSearch.vue', import.meta.url), 'utf8')
+  expect(nativeSource).toContain("{ key: 'google', title: '谷歌', href: 'https://www.google.com/search?q=' }")
+  expect(nativeSource).not.toContain("{ key: '360', title: '360搜索'")
+  expect(source).toContain('removeBingNoise')
+  expect(source).toContain('removeGoogleNoise')
+  expect(source).toContain('markEmptyGoogleItems')
+  expect(source).toContain('#b_content{padding-left:0')
+  expect(source).toContain('removeRelatedSearchBlocks')
+  expect(source).toContain('autoPageHide')
+  expect(source).toContain('Math.max(3000, Math.round(window.innerHeight * 3))')
 })

@@ -541,6 +541,27 @@
     GM_onDetailClose(callback){if(typeof callback!=='function')throw Error('详情关闭回调必须是函数');if(disposed)throw abort();if(view!=='card')throw Error('仅卡片视图可注册详情关闭回调');detailClosedListeners.add(callback);return ()=>detailClosedListeners.delete(callback);},
     // 打开网页：可选 options.newTab=false 在当前标签页打开，默认仍开新标签页。
     GM_openURL(url,options){if(Date.now()>gestureUntil)throw Error('请在点击或键盘事件中打开网页');const href=new URL(url);if(!['http:','https:'].includes(href.protocol))throw Error('只支持 HTTP/HTTPS');gestureUntil=0;const newTab=!(options&&typeof options==='object'&&options.newTab===false);send('open',{url:href.href,newTab});},
+    // 打开内置聚合搜索页：每个搜索引擎一列；参数只含关键词与 1-4 个 http/https 搜索地址。
+    GM_openAggregateSearch(options){
+     if(Date.now()>gestureUntil)throw Error('请在点击或键盘事件中打开网页');
+     if(!options||typeof options!=='object'||Array.isArray(options))throw Error('聚合搜索参数无效');
+     const query=typeof options.query==='string'?options.query.replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,220):'';
+     if(!query)throw Error('请输入搜索内容');
+     if(!Array.isArray(options.engines)||options.engines.length<1||options.engines.length>4)throw Error('搜索引擎数量需为 1-4 个');
+     const engines=options.engines.map(item=>{
+      if(!item||typeof item!=='object'||Array.isArray(item))throw Error('搜索引擎参数无效');
+      const key=typeof item.key==='string'?item.key.replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,120):'';
+      const title=typeof item.title==='string'?item.title.replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,40):'';
+      let href;
+      try{href=new URL(String(item.url||''));}catch{throw Error('搜索地址无效');}
+      if(!['http:','https:'].includes(href.protocol)||href.username||href.password||!href.hostname)throw Error('只支持 HTTP/HTTPS');
+      if(!title&&!key)throw Error('搜索引擎名称不能为空');
+      return {key:key||title,title:title||key,url:href.href};
+     });
+     gestureUntil=0;
+     const newTab=!(options.newTab===false);
+     send('aggregate',{query,engines,newTab});
+    },
    };
    if(metadata.vue)api.Vue=window.Vue;
    // 固定历史内置模板保留同步读取界面；数据仍走新的持久化通道，失败按组件错误报告。

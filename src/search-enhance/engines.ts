@@ -25,9 +25,15 @@ export interface SearchEngineProfile {
   /** 结果项上的广告特征选择器。 */
   adItem?: string
   /** 是否支持双列样式。 */
-  twoColumn: boolean
+  multiColumn: boolean
+  /** 多列模式下隐藏的侧栏容器，避免网格建立独立格式化上下文后被浮动侧栏挤到下方。 */
+  multiColumnHide?: string[]
+  /** 多列模式下承载内容区宽度的外层容器；省略时直接约束结果根节点。 */
+  multiColumnFrame?: string[]
   /** 是否支持滚动自动加载下一页。 */
   autoPage: boolean
+  /** 自动翻页开启时隐藏的底部分页容器。 */
+  autoPageHide?: string[]
   /** 是否支持去广告节点清理。 */
   removeAds: boolean
   /** 跳转链接处理：local 本地解码；remote 需宿主请求解析；both 先本地属性再远程。 */
@@ -44,8 +50,11 @@ const PROFILES: SearchEngineProfile[] = [
     nextText: /^(?:下一页|下一頁|next)/i,
     adNodes: ['#content_left .ec_tuiguang_pplink', '#content_left .ec_wise_ad'],
     adItem: '[cmatchid], [data-tuiguang], [data-placeid]',
-    twoColumn: true,
+    multiColumn: true,
+    multiColumnHide: ['#content_right'],
+    multiColumnFrame: ['#container'],
     autoPage: true,
+    autoPageHide: ['#page'],
     removeAds: true,
     redirect: 'both',
   },
@@ -57,8 +66,10 @@ const PROFILES: SearchEngineProfile[] = [
     nextLinks: ['a.sb_pagN', 'a[title*="Next"]', 'a[aria-label*="Next"]', 'a[rel="next"]'],
     adNodes: ['#b_results > li.b_ad', '#b_results > li.b_adLastChild', '#b_results .b_adTop', '#b_results .b_adBottom'],
     adItem: undefined,
-    twoColumn: true,
+    multiColumn: true,
+    multiColumnHide: ['#b_context'],
     autoPage: true,
+    autoPageHide: ['.b_pag'],
     removeAds: true,
     redirect: 'local',
   },
@@ -73,8 +84,11 @@ const PROFILES: SearchEngineProfile[] = [
     nextLinks: ['a#pnnext', '#pnnext', 'a[rel="next"]'],
     adNodes: ['#tads', '#bottomads', '#tadsb', '[data-text-ad]'],
     adItem: '[data-text-ad], .uEierd',
-    twoColumn: true,
+    multiColumn: true,
+    multiColumnHide: ['#rhs'],
+    multiColumnFrame: ['#rcnt'],
     autoPage: true,
+    autoPageHide: ['#botstuff #nav', '#botstuff [role="navigation"]', '#botstuff .AaVjTc'],
     removeAds: true,
     redirect: 'local',
   },
@@ -90,8 +104,9 @@ const PROFILES: SearchEngineProfile[] = [
     nextText: /^(?:下一页|下一頁|next)/i,
     adNodes: [],
     adItem: undefined,
-    twoColumn: false,
+    multiColumn: false,
     autoPage: true,
+    autoPageHide: ['#pagebar_container', '#pagebar'],
     removeAds: false,
     redirect: 'remote',
   },
@@ -104,8 +119,9 @@ const PROFILES: SearchEngineProfile[] = [
     nextText: /^(?:下一页|下一頁|next)/i,
     adNodes: [],
     adItem: '.e_li',
-    twoColumn: false,
+    multiColumn: false,
     autoPage: true,
+    autoPageHide: ['#page', '.page'],
     removeAds: false,
     redirect: 'remote',
   },
@@ -121,8 +137,9 @@ const PROFILES: SearchEngineProfile[] = [
     nextLinks: ['a.nav-link[rel="next"]', '.result--more__btn', 'a[rel="next"]', 'button#more-results'],
     adNodes: ['#links .result--ad'],
     adItem: '.result--ad, [data-testid="ad"]',
-    twoColumn: true,
+    multiColumn: true,
     autoPage: true,
+    autoPageHide: ['#links_next', '.nav-link', '#more-results', '.result--more__btn'],
     removeAds: true,
     redirect: 'local',
   },
@@ -135,8 +152,9 @@ const PROFILES: SearchEngineProfile[] = [
     nextText: /^(?:下一页|下一頁|next)/i,
     adNodes: [],
     adItem: undefined,
-    twoColumn: false,
+    multiColumn: false,
     autoPage: true,
+    autoPageHide: ['.pagination'],
     removeAds: false,
     redirect: 'remote',
   },

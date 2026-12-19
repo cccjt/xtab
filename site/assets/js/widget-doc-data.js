@@ -215,6 +215,10 @@ window.XTAB_WIDGET_DOC = [
             '在真实点击或键盘事件中打开 HTTP/HTTPS 地址；返回 undefined，预览不打开。options.newTab 默认 true（新标签页），传 false 在当前标签页打开。',
           ],
           [
+            'GM_openAggregateSearch(options)',
+            '在真实点击或键盘事件中打开内置聚合搜索页，每个搜索引擎一列（扩展环境按标签页临时移除 iframe 嵌入限制）；返回 undefined，预览不打开。options.query 为关键词（最多 220 字符），options.engines 为 1–4 个 { key, title, url }（url 为最终 http/https 搜索地址），options.newTab 默认 true（新标签页），传 false 在当前标签页打开。',
+          ],
+          [
             'GM_createMedia(options)',
             '由非沙箱宿主代理播放 MP4 / HLS(m3u8)，返回 Promise<媒体句柄>；参数含 url、rect、type、controls、autoplay、muted、volume、title、radius，句柄支持 setRect/setVisible/setInteractive/play/pause/seek/setMuted/setVolume/load/state/on/close。',
           ],
@@ -838,7 +842,7 @@ GM_onDispose(() => task.stop());`,
           ],
           [
             '后台可用能力',
-            'GM_fetch、GM_storage、GM_cloudStorage、GM_user、GM_poll、GM_readFile、GM_loadLibrary 与浏览器原生 DOM/定时器可用；不支持 root 布局、GM_openDetail、GM_getCard、GM_createMedia、GM_openPage、GM_renderPage、GM_openURL 与跨页面消息。',
+            'GM_fetch、GM_storage、GM_cloudStorage、GM_user、GM_poll、GM_readFile、GM_loadLibrary 与浏览器原生 DOM/定时器可用；不支持 root 布局、GM_openDetail、GM_getCard、GM_createMedia、GM_openPage、GM_renderPage、GM_openURL、GM_openAggregateSearch 与跨页面消息。',
           ],
         ],
       },

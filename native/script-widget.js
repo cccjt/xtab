@@ -1,6 +1,7 @@
 // 正式桌面与商城共用当前 Vue，避免混用旧归档运行时导致生命周期失效。
 import {h,ref,watch,inject,onBeforeUnmount as unmounted,nextTick} from 'vue';
 import {jsonValue,scriptMessage,scriptPageCapable,scriptSource,scriptMetadata,websiteUrl} from './script-model.js';
+import {aggregateSearchUrl} from './aggregate-search.js';
 import {pageUrl} from './script-share.js';
 import {createScriptHost} from './script-host.js';
 import {BUILTINS,LEGACY_BUILTINS} from './builtin-scripts.js';
@@ -771,6 +772,8 @@ function detailRequest(target,params){
    if(type==='xtab-script:escape'){if(detail.value.closeOnEsc!==false)requestDetailClose();return;}
    if(type==='xtab-script:pointerdown'){document.dispatchEvent(new Event('xtab:widget-pointerdown'));return;}
    if(type==='xtab-script:open'){try{if(!props.preview){const target=value&&typeof value==='object'?value:{url:value,newTab:true};const url=websiteUrl(target.url);if(target.newTab===false)window.location.assign(url);else window.open(url,'_blank','noopener,noreferrer');}}catch(reason){detailError.value=reason.message;syncExternalDetail();}return;}
+   // 聚合搜索：每个搜索引擎一列，按 newTab 决定新标签页或替换当前标签页。
+   if(type==='xtab-script:aggregate'){try{if(!props.preview){const target=value&&typeof value==='object'?value:{};const url=aggregateSearchUrl(target.query,target.engines);if(target.newTab===false)window.location.assign(url);else window.open(url,'_blank','noopener,noreferrer');}}catch(reason){detailError.value=reason.message;syncExternalDetail();}return;}
    if(type==='xtab-script:debug'){debugEvent({type:'log',level:value?.level,args:value?.args,stack:value?.stack});return;}
    if(type==='xtab-script:pageMessage'){try{detailPageChannel?.post(value?.data);}catch(reason){detailError.value=reason.message;}return;}
    return;
@@ -817,6 +820,8 @@ function detailRequest(target,params){
   if(type==='xtab-script:pointerdown'){document.dispatchEvent(new Event('xtab:widget-pointerdown'));return;}
   // 打开网页：默认新标签页；脚本传 newTab:false 时改为替换当前标签页。
   if(type==='xtab-script:open'){try{if(!props.preview){const target=value&&typeof value==='object'?value:{url:value,newTab:true};const url=websiteUrl(target.url);if(target.newTab===false)window.location.assign(url);else window.open(url,'_blank','noopener,noreferrer');}}catch(reason){error.value=reason.message;}return;}
+  // 聚合搜索：每个搜索引擎一列，按 newTab 决定新标签页或替换当前标签页。
+  if(type==='xtab-script:aggregate'){try{if(!props.preview){const target=value&&typeof value==='object'?value:{};const url=aggregateSearchUrl(target.query,target.engines);if(target.newTab===false)window.location.assign(url);else window.open(url,'_blank','noopener,noreferrer');}}catch(reason){error.value=reason.message;}return;}
   if(type==='xtab-script:context'&&!props.preview&&view.value==='card'&&Number.isFinite(value?.x)&&Number.isFinite(value?.y)){
    const rect=frame.value.getBoundingClientRect();anchor.value.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:rect.left+Math.max(0,Math.min(rect.width,value.x)),clientY:rect.top+Math.max(0,Math.min(rect.height,value.y))}));
   }

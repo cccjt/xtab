@@ -6,6 +6,7 @@ const REQUIRED = [
   'newtab.html',
   'popup.html',
   'plugin.html',
+  'aggregate.html',
   'background.js',
   'icons/icon48.png',
   'icons/icon128.png',

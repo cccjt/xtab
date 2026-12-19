@@ -100,7 +100,6 @@
       "history": false,
       "radius": 23,
       "searchEngine": [
-        { "href": "https://www.so.com/s?q=", "key": "360", "title": "360搜索" },
         {
           "href": "https://www.baidu.com/s?wd=",
           "key": "baidu",
@@ -110,6 +109,11 @@
           "href": "https://www.bing.com/search?q=",
           "key": "bing",
           "title": "必应"
+        },
+        {
+          "href": "https://www.google.com/search?q=",
+          "key": "google",
+          "title": "谷歌"
         }
       ],
       "show": true,
@@ -172,7 +176,7 @@
           "config": {
             "pluginOpenSource": false,
             "scriptData": {
-              "searchJson": "{\"searchEngine\":[{\"href\":\"https://www.so.com/s?q=\",\"key\":\"360\",\"title\":\"360搜索\"},{\"href\":\"https://www.baidu.com/s?wd=\",\"key\":\"baidu\",\"title\":\"百度\"},{\"href\":\"https://www.bing.com/search?q=\",\"key\":\"bing\",\"title\":\"必应\"}],\"useSearch\":\"baidu\"}"
+              "searchJson": "{\"searchEngine\":[{\"href\":\"https://www.baidu.com/s?wd=\",\"key\":\"baidu\",\"title\":\"百度\"},{\"href\":\"https://www.bing.com/search?q=\",\"key\":\"bing\",\"title\":\"必应\"},{\"href\":\"https://www.google.com/search?q=\",\"key\":\"google\",\"title\":\"谷歌\"}],\"useSearch\":\"baidu\"}"
             },
             "scriptEnabled": true,
             "scriptStorage": {},
@@ -742,7 +746,7 @@
           "config": {
             "pluginOpenSource": false,
             "scriptData": {
-              "searchJson": "{\"searchEngine\":[{\"href\":\"https://www.so.com/s?q=\",\"key\":\"360\",\"title\":\"360搜索\"},{\"href\":\"https://www.baidu.com/s?wd=\",\"key\":\"baidu\",\"title\":\"百度\"},{\"href\":\"https://www.bing.com/search?q=\",\"key\":\"bing\",\"title\":\"必应\"}],\"useSearch\":\"baidu\"}"
+              "searchJson": "{\"searchEngine\":[{\"href\":\"https://www.baidu.com/s?wd=\",\"key\":\"baidu\",\"title\":\"百度\"},{\"href\":\"https://www.bing.com/search?q=\",\"key\":\"bing\",\"title\":\"必应\"},{\"href\":\"https://www.google.com/search?q=\",\"key\":\"google\",\"title\":\"谷歌\"}],\"useSearch\":\"baidu\"}"
             },
             "scriptEnabled": true,
             "scriptStorage": {},
@@ -1511,7 +1515,7 @@
           "config": {
             "pluginOpenSource": false,
             "scriptData": {
-              "searchJson": "{\"searchEngine\":[{\"href\":\"https://www.so.com/s?q=\",\"key\":\"360\",\"title\":\"360搜索\"},{\"href\":\"https://www.baidu.com/s?wd=\",\"key\":\"baidu\",\"title\":\"百度\"},{\"href\":\"https://www.bing.com/search?q=\",\"key\":\"bing\",\"title\":\"必应\"}],\"useSearch\":\"baidu\"}"
+              "searchJson": "{\"searchEngine\":[{\"href\":\"https://www.baidu.com/s?wd=\",\"key\":\"baidu\",\"title\":\"百度\"},{\"href\":\"https://www.bing.com/search?q=\",\"key\":\"bing\",\"title\":\"必应\"},{\"href\":\"https://www.google.com/search?q=\",\"key\":\"google\",\"title\":\"谷歌\"}],\"useSearch\":\"baidu\"}"
             },
             "scriptEnabled": true,
             "scriptStorage": {},
@@ -2034,7 +2038,7 @@
           "config": {
             "pluginOpenSource": false,
             "scriptData": {
-              "searchJson": "{\"searchEngine\":[{\"href\":\"https://www.so.com/s?q=\",\"key\":\"360\",\"title\":\"360搜索\"},{\"href\":\"https://www.baidu.com/s?wd=\",\"key\":\"baidu\",\"title\":\"百度\"},{\"href\":\"https://www.bing.com/search?q=\",\"key\":\"bing\",\"title\":\"必应\"}],\"useSearch\":\"baidu\"}"
+              "searchJson": "{\"searchEngine\":[{\"href\":\"https://www.baidu.com/s?wd=\",\"key\":\"baidu\",\"title\":\"百度\"},{\"href\":\"https://www.bing.com/search?q=\",\"key\":\"bing\",\"title\":\"必应\"},{\"href\":\"https://www.google.com/search?q=\",\"key\":\"google\",\"title\":\"谷歌\"}],\"useSearch\":\"baidu\"}"
             },
             "scriptEnabled": true,
             "scriptStorage": {},

@@ -5,7 +5,12 @@ export interface SearchEnhanceSettings {
   redirect: boolean
   removeAds: boolean
   favicon: boolean
-  twoColumn: boolean
+  /** 结果每行显示列数：1 单列（保留原布局），2/3/4 为卡片式多列布局。 */
+  columns: SearchEnhanceColumns
+  /** 多列布局下结果内容区最小宽度（px）。 */
+  contentMinWidth: number
+  /** 多列布局下结果内容区最大宽度（px）。 */
+  contentMaxWidth: number
   autoPage: boolean
   counter: boolean
   darkMode: boolean
@@ -22,11 +27,24 @@ export const SEARCH_ENHANCE_LIMITS = {
   cssLength: 20000,
 } as const
 
+export const SEARCH_ENHANCE_WIDTH_LIMITS = {
+  contentMinWidth: { min: 320, max: 2400, fallback: 960 },
+  contentMaxWidth: { min: 480, max: 2400, fallback: 1600 },
+} as const
+
+export const SEARCH_ENHANCE_COLUMNS = [1, 2, 3, 4] as const
+export type SearchEnhanceColumns = (typeof SEARCH_ENHANCE_COLUMNS)[number]
+export const SEARCH_ENHANCE_COLUMN_OPTIONS = [
+  { value: 1, label: '单列' },
+  { value: 2, label: '双列' },
+  { value: 3, label: '三列' },
+  { value: 4, label: '四列' },
+] as const
+
 export const SEARCH_ENHANCE_FLAGS = [
   'redirect',
   'removeAds',
   'favicon',
-  'twoColumn',
   'autoPage',
   'counter',
   'darkMode',
@@ -42,7 +60,9 @@ export const DEFAULT_SEARCH_ENHANCE: Readonly<SearchEnhanceSettings> = Object.fr
   redirect: false,
   removeAds: false,
   favicon: false,
-  twoColumn: false,
+  columns: 1,
+  contentMinWidth: 960,
+  contentMaxWidth: 1600,
   autoPage: false,
   counter: false,
   darkMode: false,
@@ -97,6 +117,18 @@ export function normalizeSearchEnhance(value: unknown): SearchEnhanceSettings {
   for (const key of SEARCH_ENHANCE_FLAGS) {
     if (typeof source[key] === 'boolean') result[key] = source[key]
   }
+  // 兼容旧版布尔开关 twoColumn：未提供 columns 时 true 映射为双列。
+  if (typeof source.columns === 'number' && SEARCH_ENHANCE_COLUMNS.includes(source.columns as SearchEnhanceColumns))
+    result.columns = source.columns as SearchEnhanceColumns
+  else if (source.twoColumn === true) result.columns = 2
+  const widthValue = (key: keyof typeof SEARCH_ENHANCE_WIDTH_LIMITS): number => {
+    const spec = SEARCH_ENHANCE_WIDTH_LIMITS[key]
+    const raw = source[key]
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) return spec.fallback
+    return Math.round(Math.min(spec.max, Math.max(spec.min, raw)))
+  }
+  result.contentMinWidth = widthValue('contentMinWidth')
+  result.contentMaxWidth = Math.max(result.contentMinWidth, widthValue('contentMaxWidth'))
   result.blockRules = normalizeBlockRules(source.blockRules)
   result.customCss = typeof source.customCss === 'string' ? source.customCss.slice(0, SEARCH_ENHANCE_LIMITS.cssLength) : ''
   return result
@@ -108,14 +140,34 @@ export function isValidSearchEnhanceConfig(value: unknown): boolean {
   const proto = Object.getPrototypeOf(value)
   if (proto !== Object.prototype && proto !== null) return false
   const source = value as Record<string, unknown>
-  const allowed = new Set<string>(['updatedAt', 'blockRules', 'customCss', ...SEARCH_ENHANCE_FLAGS])
+  const allowed = new Set<string>([
+    'updatedAt',
+    'blockRules',
+    'customCss',
+    'columns',
+    'contentMinWidth',
+    'contentMaxWidth',
+    ...SEARCH_ENHANCE_FLAGS,
+  ])
   for (const key of Object.keys(source)) if (!allowed.has(key)) return false
   if (
     source.updatedAt !== undefined &&
     !(typeof source.updatedAt === 'number' && Number.isFinite(source.updatedAt) && source.updatedAt >= 0)
   )
     return false
+  if (source.columns !== undefined) {
+    if (typeof source.columns !== 'number' || !SEARCH_ENHANCE_COLUMNS.includes(source.columns as SearchEnhanceColumns)) return false
+  }
   for (const key of SEARCH_ENHANCE_FLAGS) if (source[key] !== undefined && typeof source[key] !== 'boolean') return false
+  const widths: Record<string, number> = {}
+  for (const key of ['contentMinWidth', 'contentMaxWidth'] as const) {
+    if (source[key] === undefined) continue
+    const spec = SEARCH_ENHANCE_WIDTH_LIMITS[key]
+    if (typeof source[key] !== 'number' || !Number.isFinite(source[key]) || source[key] < spec.min || source[key] > spec.max) return false
+    widths[key] = source[key] as number
+  }
+  if (widths.contentMinWidth !== undefined && widths.contentMaxWidth !== undefined && widths.contentMaxWidth < widths.contentMinWidth)
+    return false
   if (source.blockRules !== undefined) {
     if (!Array.isArray(source.blockRules) || source.blockRules.length > SEARCH_ENHANCE_LIMITS.rules) return false
     const seen = new Set<string>()
@@ -139,7 +191,7 @@ export function hasActiveSearchEnhance(settings: SearchEnhanceSettings): boolean
     settings.redirect ||
     settings.removeAds ||
     settings.favicon ||
-    settings.twoColumn ||
+    settings.columns > 1 ||
     settings.autoPage ||
     settings.counter ||
     settings.darkMode ||

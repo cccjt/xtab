@@ -1,0 +1,185 @@
+:root {
+  color-scheme: light dark;
+  --aggregate-bg: #f3f4f6;
+  --aggregate-panel: #ffffff;
+  --aggregate-border: #e5e7eb;
+  --aggregate-text: #1f2937;
+  --aggregate-muted: #6b7280;
+  --aggregate-hover: #f3f4f6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --aggregate-bg: #111315;
+    --aggregate-panel: #1c1f22;
+    --aggregate-border: #2c3035;
+    --aggregate-text: #e5e7eb;
+    --aggregate-muted: #9ca3af;
+    --aggregate-hover: #272b30;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: var(--aggregate-bg);
+  color: var(--aggregate-text);
+  font-family: Arial, 'Microsoft YaHei', sans-serif;
+  overflow: hidden;
+}
+#aggregate-root {
+  width: 100%;
+  height: 100%;
+}
+.aggregate-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+}
+/* 站点嵌入限制无法解除时提示用户使用列标题的打开按钮。 */
+.aggregate-banner {
+  flex: none;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--aggregate-border);
+  background: rgba(217, 119, 6, 0.12);
+  color: #b45309;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+}
+.aggregate-columns {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--aggregate-columns, 2), minmax(0, 1fr));
+  overflow: hidden;
+}
+.aggregate-column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--aggregate-border);
+  background: var(--aggregate-panel);
+}
+.aggregate-column:last-child {
+  border-right: 0;
+}
+.aggregate-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 8px 0 10px;
+  border-bottom: 1px solid var(--aggregate-border);
+  background: var(--aggregate-panel);
+}
+.aggregate-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+}
+.aggregate-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.aggregate-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.aggregate-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--aggregate-muted);
+  cursor: pointer;
+  text-decoration: none;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.aggregate-action:hover {
+  background: var(--aggregate-hover);
+  color: var(--aggregate-text);
+}
+.aggregate-body {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: #fff;
+}
+.aggregate-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--aggregate-panel);
+  color: var(--aggregate-muted);
+  font-size: 13px;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.aggregate-body.is-loaded .aggregate-loading {
+  opacity: 0;
+  visibility: hidden;
+}
+.aggregate-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #fff;
+}
+.aggregate-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 100%;
+  padding: 24px;
+  text-align: center;
+}
+.aggregate-error strong {
+  font-size: 18px;
+}
+.aggregate-error p {
+  margin: 0;
+  color: var(--aggregate-muted);
+  font-size: 13px;
+}
+/* 窄屏下保持多列并允许横向滚动，避免每列被压到无法阅读。 */
+@media (max-width: 720px) {
+  body {
+    overflow-x: auto;
+  }
+  .aggregate-columns {
+    min-width: calc(var(--aggregate-columns, 2) * 300px);
+  }
+}
