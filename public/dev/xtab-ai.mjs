@@ -1,5 +1,5 @@
 import http from 'node:http'
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -275,7 +275,8 @@ export async function createAiBridgeServer(options = {}) {
   const stateFile = options.stateFile || defaultStateFile()
   const logger = options.logger === false ? null : options.logger || console
   const state = loadState(stateFile)
-  const pairId = randomUUID()
+  // 配对码只用于本机桌面确认，使用 4 位纯数字便于口述和输入。
+  const pairId = String(randomInt(0, 10000)).padStart(4, '0')
   const startedAt = Date.now()
   let adminToken = state.adminToken
   if (options.adminToken) {
@@ -1358,7 +1359,7 @@ export async function createAiBridgeServer(options = {}) {
     }
     logger.log(JSON.stringify(message))
     logger.log('xTab AI 桥接已启动：' + message.url)
-    logger.log('配对码：' + pairId.slice(0, 8) + '（申请连接时在 xTab 桌面确认）')
+    logger.log('配对码：' + pairId + '（4 位数字，申请连接时在 xTab 桌面确认）')
     logger.log('管理令牌：' + adminToken)
     logger.log('在 xTab 设置中开启「AI 连接」，然后调用 /pairing/request 申请连接并在桌面弹窗中确认；多个 AI 客户端可分别申请。按 Ctrl+C 结束。')
   }

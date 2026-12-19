@@ -332,11 +332,15 @@ it('已连接时主行显示持续时间，说明行展示客户端和模型，�
       ],
     },
   })
-  expect(view.nodes().some((el) => el.text.includes('AI 已连接 · 持续 3 分钟'))).toBe(true)
-  // 客户端信息放在说明行，主行不再拼接。
-  expect(view.nodes().some((el) => el.text.includes('当前 AI 客户端：Codex / model-a；Cursor / 模型未上报'))).toBe(true)
+  // 已连接不再显示「AI 已连接」，主行直接以状态灯和客户端摘要开头。
+  expect(view.nodes().some((el) => el.text.includes('AI 已连接'))).toBe(false)
+  expect(view.nodes().some((el) => el.text.includes('Codex 等 2 个 AI 客户端'))).toBe(true)
+  expect(view.nodes().some((el) => el.text.includes('持续 3 分钟'))).toBe(true)
+  // 客户端另起内置格子，每个客户端一行，不混在状态说明里。
+  expect(view.nodes().some((el) => el.text.includes('AI 客户端'))).toBe(true)
   expect(view.nodes().some((el) => el.text.includes('Codex / model-a'))).toBe(true)
   expect(view.nodes().some((el) => el.text.includes('Cursor / 模型未上报'))).toBe(true)
+  expect(view.nodes().some((el) => el.text.includes('当前 AI 客户端：'))).toBe(false)
   // 已连接状态同样只显示 AI 客户端，不附带浏览器名称和版本号。
   expect(view.nodes().some((el) => el.text.includes('Chrome 159'))).toBe(false)
 })
@@ -380,10 +384,26 @@ it('多个客户端在线时展示各自的操作声明和待确认申请数量'
       },
     },
   })
-  expect(view.nodes().some((el) => el.text.includes('当前 AI 客户端：Codex / model-a；Cursor / model-b'))).toBe(true)
-  expect(view.nodes().some((el) => el.text.includes('Codex 正在修改：组件 item-1（重构来源）'))).toBe(true)
-  expect(view.nodes().some((el) => el.text.includes('Cursor 正在修改：页面 7（调试页面）'))).toBe(true)
+  expect(view.nodes().some((el) => el.text.includes('Codex 等 2 个 AI 客户端'))).toBe(true)
+  expect(view.nodes().some((el) => el.text.includes('当前 AI 客户端：'))).toBe(false)
+  // 声明归属到各自客户端行，不再重复客户端名称。
+  expect(view.nodes().some((el) => el.text.includes('Codex / model-a'))).toBe(true)
+  expect(view.nodes().some((el) => el.text.includes('Cursor / model-b'))).toBe(true)
+  expect(view.nodes().some((el) => el.text.includes('正在修改：组件 item-1（重构来源）'))).toBe(true)
+  expect(view.nodes().some((el) => el.text.includes('正在修改：页面 7（调试页面）'))).toBe(true)
   expect(view.nodes().some((el) => el.text.includes('还有 1 个客户端申请连接，等待确认。'))).toBe(true)
+})
+
+it('正在操作时保留前置提示，并继续展示客户端列表', async () => {
+  const view = await mount({
+    state: {
+      status: 'active',
+      browser: { id: 'b1', label: 'Chrome', version: '159' },
+      clients: [{ id: 'chat-a', name: 'Codex', model: 'model-a' }],
+    },
+  })
+  expect(view.nodes().some((el) => el.text.includes('AI 正在操作 · Codex / model-a'))).toBe(true)
+  expect(view.nodes().some((el) => el.text.includes('AI 客户端'))).toBe(true)
 })
 
 it('等待 AI 申请连接时不再重复显示说明句', async () => {

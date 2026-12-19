@@ -33,6 +33,14 @@
 .xtab-ai-secondary{flex:none;border:1px solid var(--settings-border,#e6eaf0);border-radius:6px;background:var(--bg-card,#fff);color:var(--d-main);padding:6px 12px;font:inherit;font-size:12px;line-height:1.5;cursor:pointer}
 .xtab-ai-secondary:hover{border-color:var(--settings-border,#e6eaf0);background:var(--settings-hover,#f7f9fc)}
 .xtab-ai-secondary:disabled{opacity:.55;cursor:not-allowed}
+.xtab-ai-clients{padding:16px 0;border-bottom:1px solid #eff2f6}
+.xtab-ai-clients-title{margin:0 0 6px;font-size:12px;color:var(--d-sub)}
+.xtab-ai-clients-grid{display:flex;flex-direction:column;max-height:168px;overflow-y:auto;overscroll-behavior:contain}
+.xtab-ai-client-item{padding:6px 0;min-width:0}
+.xtab-ai-client-item+.xtab-ai-client-item{border-top:1px solid #eff2f6}
+.xtab-ai-client-head{display:flex;align-items:center;gap:8px;min-width:0;font-size:12px;color:var(--d-main)}
+.xtab-ai-client-name{min-width:0;overflow-wrap:anywhere}
+.xtab-ai-client-intent{margin:3px 0 0 16px;font-size:12px;line-height:1.6;color:var(--d-sub);overflow-wrap:anywhere}
 .xtab-ai-browsers{padding:16px 0;border-bottom:1px solid #eff2f6}
 .xtab-ai-browsers-title{margin:0 0 6px;font-size:12px;color:var(--d-sub)}
 .xtab-ai-browser-item{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:12px;color:var(--d-sub)}

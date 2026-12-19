@@ -52,7 +52,7 @@
 
   <blockquote>
     <p>给 AI 的一句话提示词：</p>
-    <p>请阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.html，按页面说明启动 xTab AI 桥接并申请连接当前浏览器。申请连接和后续每个管理请求都必须携带实际客户端名称和大模型；心跳由桥接服务维护，不需要另起常驻心跳进程，结束时注销会话。多个 AI 客户端可以同时连接，修改组件、桌面或页面前先用 /client/intent 声明目标并查看其他客户端的声明，配对弹窗会显示申请身份；无法确认模型时停止接入并说明原因，不得猜测。提交审核、删除组件或从桌面移除前，必须先问我。</p>
+    <p>请阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.html，按页面说明启动 xTab AI 桥接并申请连接当前浏览器。申请连接和后续每个管理请求都必须携带实际客户端名称和大模型；心跳由桥接服务维护，不需要另起常驻心跳进程；任务结束后必须主动调用 POST /client/disconnect 断开，不能只等桥接退出。多个 AI 客户端可以同时连接，修改组件、桌面或页面前先用 /client/intent 声明目标并查看其他客户端的声明，配对弹窗会显示申请身份；无法确认模型时停止接入并说明原因，不得猜测。提交审核、删除组件或从桌面移除前，必须先问我。</p>
   </blockquote>
 
   <h2>接入必读</h2>
@@ -60,7 +60,7 @@
     <li>提示词末尾只附带当前 xTab 识别码（browserId），不展开匹配与携带说明；完整约束以本页为准，AI 必须按以下规则使用该识别码。</li>
     <li>接入后先读取 <code>GET /browsers</code>，只连接 <code>id</code> 与提示词中「当前 xTab 识别码（browserId）」完全一致的 xTab；再读取 <code>browser.capabilities</code> 确认当前浏览器可用的命令。</li>
     <li>后续每条 <code>POST /command</code> 都要带上该 <code>browserId</code>，事件查询也按它过滤，即使只有一个浏览器也不能省略；目标未连接时停止并提示用户打开对应 xTab，不得改用其他浏览器。</li>
-    <li>调用 <code>POST /pairing/request</code> 申请连接时必须携带完整的 <code>X-XTab-Client-Id/Name/Model</code> 与目标 <code>browserId</code>；后续所有管理请求也要携带身份。心跳由桥接服务维护，已登记客户端会持续在线，不需要另起 3 秒心跳进程；<code>POST /client/heartbeat</code> 仅作为可选的手动续期。任务结束、用户断开或客户端退出时调用 <code>POST /client/disconnect</code> 立即离线；无法确认实际模型时停止接入并说明原因，不得留空或猜测。多个 AI 客户端可以同时连接，同一个浏览器会逐个弹出配对确认。</li>
+    <li>调用 <code>POST /pairing/request</code> 申请连接时必须携带完整的 <code>X-XTab-Client-Id/Name/Model</code> 与目标 <code>browserId</code>；后续所有管理请求也要携带身份。心跳由桥接服务维护，已登记客户端会持续在线，不需要另起 3 秒心跳进程；<code>POST /client/heartbeat</code> 仅作为可选的手动续期。任务结束、用户断开或客户端退出时必须主动调用 <code>POST /client/disconnect</code> 立即离线，不能只依赖桥接进程退出；无法确认实际模型时停止接入并说明原因，不得留空或猜测。多个 AI 客户端可以同时连接，同一个浏览器会逐个弹出配对确认。</li>
     <li>修改组件、桌面或浏览器页面前，先调用 <code>POST /client/intent</code> 声明目标（<code>kind</code> 为 <code>widget/desktop/page/other</code>），并读取 <code>GET /client/intents</code> 或 <code>/events</code> 里的 <code>intent</code> 事件；发现其他客户端正在修改同一目标时先询问用户或避开，不要同时改同一处。桥接只提示冲突，不会阻断命令。</li>
     <li>组件详情调试使用 <code>widget.detail.open/update/close</code> 和 <code>widget.runtime.status</code>，扩展中明确指定 <code>tabId</code>、<code>itemId</code>，确认脚本就绪后再截图，并单独验证真实点击入口；日志和网络事件使用 <code>browser.events</code> 读取。</li>
     <li>可直接使用本页配套的 <code>xtab-ai-client.mjs</code> 按参数执行连接、心跳、命令与事件查询，不必为每个对话单独编写客户端脚本；身份仍须每次随请求上报，客户端不保存会话。</li>
@@ -86,7 +86,7 @@ node .\xtab-ai.mjs --port 17333</code></pre>
   <ul>
     <li><code>url</code>：<code>http://127.0.0.1:17333/xtab-ai</code></li>
     <li><code>adminToken</code>：AI 调用管理接口的令牌</li>
-    <li><code>pairId</code>：本次启动的配对码，桌面弹窗会显示前 8 位</li>
+    <li><code>pairId</code>：本次启动的配对码，4 位纯数字，桌面弹窗会显示同一组数字</li>
     <li><code>stateFile</code>：状态文件，令牌也保存在这里</li>
   </ul>
   <p>如果端口被占用：</p>
@@ -120,14 +120,14 @@ node xtab-ai-client.mjs disconnect --browser TARGET_BROWSER_ID --client-id CHAT_
     <li>心跳由桥接服务维护，不需要运行 <code>keepalive</code>；<code>heartbeat</code> 仅用于需要手动续期的特殊场景。桥接退出时全部客户端一起离线。</li>
     <li><code>command</code> 提交后持续读取 <code>/events</code>，只在拿到同一 <code>commandSeq</code> 的 <code>result</code> 后输出结果；成功输出 <code>value</code> 并以 0 退出，失败以非零退出码输出错误。需要传复杂 JSON 时用 <code>--params-file</code>，避免 Windows 引号转义问题。</li>
     <li>长任务同时设置 <code>command --timeout</code>（外层等待，默认 30000ms，范围 5000–120000）和 <code>params.timeoutMs</code>（浏览器内执行）。结果较大（例如截图 <code>dataUrl</code>）时加 <code>--output 结果.json</code>，客户端把 <code>value</code> 写成 UTF-8 JSON 并只输出保存路径。</li>
-    <li>客户端在线状态跟随桥接进程生命周期：桥接运行时由桥接持续续期，桥接退出或显式 <code>disconnect</code> 才结束，不会出现「桥接还在、心跳没了」。任务结束仍建议主动运行 <code>disconnect</code>。提交审核、删除组件或从桌面移除前，必须先询问用户并得到明确同意。</li>
+    <li>客户端在线状态跟随桥接进程生命周期：桥接运行时由桥接持续续期，桥接退出或显式 <code>disconnect</code> 才结束，不会出现「桥接还在、心跳没了」。任务结束后必须主动运行 <code>disconnect</code>，不能只依赖桥接退出。提交审核、删除组件或从桌面移除前，必须先询问用户并得到明确同意。</li>
   </ul>
 
   <h2>3. 申请连接与配对</h2>
   <ol>
     <li>提醒用户打开 xTab 新标签页，并确认设置里的「允许 AI 连接」已开启。</li>
     <li>调用 <code>POST /pairing/request</code> 申请连接，携带管理令牌、完整的客户端身份头和提示词中的 <code>X-XTab-Browser-Id</code>。桌面会弹出确认对话框，不需要预先登记身份。同一浏览器允许多个客户端分别申请，互不替换。</li>
-    <li>桌面会逐个弹出「允许 AI 连接 xTab？」。弹窗会列出申请连接的「客户端 / 模型」，多个申请时显示「第 1 / N 个申请」。让用户核对名称、模型和配对码前 8 位，再点「允许连接」。用户拒绝时桥接会推送 <code>pairing</code> 事件（<code>action:"rejected"</code>），不要自动循环申请，等用户明确要求后再申请。</li>
+    <li>桌面会逐个弹出「允许 AI 连接 xTab？」。弹窗会列出申请连接的「客户端 / 模型」，多个申请时显示「第 1 / N 个申请」。让用户核对名称、模型和 4 位数字配对码，再点「允许连接」。用户拒绝时桥接会推送 <code>pairing</code> 事件（<code>action:"rejected"</code>），不要自动循环申请，等用户明确要求后再申请。</li>
     <li>用户允许后连接立即建立。轮询 <code>GET /browsers</code>，直到列表里出现与提示词中「当前 xTab 识别码（browserId）」完全匹配的 <code>id</code>。未匹配时停止操作并提示用户打开对应 xTab，不得改用其他浏览器。</li>
   </ol>
   <pre><code>curl -X POST -H "Authorization: Bearer ADMIN_TOKEN" -H "Content-Type: application/json" -H "X-XTab-Client-Id: CHAT_UUID" -H "X-XTab-Client-Name: ACTUAL_CLIENT" -H "X-XTab-Client-Model: ACTUAL_MODEL" -H "X-XTab-Browser-Id: TARGET_BROWSER_ID" -d "{\"browserId\":\"TARGET_BROWSER_ID\"}" http://127.0.0.1:17333/xtab-ai/pairing/request</code></pre>
@@ -171,7 +171,7 @@ X-XTab-Browser-Id: 提示词中的当前 xTab 识别码</code></pre>
   <p>返回 <code>200 {ok:true, browserId, client, expiresAt}</code>。目标浏览器未连接返回 409，此时应提示用户重新打开 xTab 或重新申请连接；管理令牌或身份无效分别返回 401/400。会话结束立即调用下面的 <code>/client/disconnect</code>。</p>
 
   <h3><code>POST /client/disconnect</code>：结束会话</h3>
-  <p>任务结束、用户断开或客户端退出时，使用相同管理令牌提交：</p>
+  <p>任务结束后必须主动断开，用户断开或客户端退出时也要调用；使用相同管理令牌提交：</p>
   <pre><code>{
   "browserId": "提示词中的当前 xTab 识别码",
   "clientId": "登记时使用的同一 UUID"
@@ -425,7 +425,7 @@ X-XTab-Browser-Id: 提示词中的当前 xTab 识别码</code></pre>
   <h2>7. 推荐工作流</h2>
   <ol>
     <li><code>GET /browsers</code> 精确匹配提示词中的 xTab 识别码，后续请求始终指定同一 <code>browserId</code>。</li>
-    <li>首次接入及后续每次管理请求必须携带完整的 <code>X-XTab-Client-Id/Name/Model</code> 上报实际客户端和模型；心跳由桥接维护，不需要常驻心跳进程，结束时立即 <code>POST /client/disconnect</code>。</li>
+    <li>首次接入及后续每次管理请求必须携带完整的 <code>X-XTab-Client-Id/Name/Model</code> 上报实际客户端和模型；心跳由桥接维护，不需要常驻心跳进程；任务结束后必须主动 <code>POST /client/disconnect</code>，不能只等桥接退出。</li>
     <li>修改前先 <code>POST /client/intent</code> 声明目标并读取 <code>GET /client/intents</code>；存在同一目标的声明时先问用户或避开。其他客户端可能同时在操作，不要假设只有自己。</li>
     <li><code>desktop.groups</code> 选择分组；需要精确位置时再看 <code>desktop.list</code>。</li>
     <li>先写完整脚本，再 <code>widget.create</code>，等待 <code>result</code>。</li>

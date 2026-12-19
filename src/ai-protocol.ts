@@ -209,25 +209,38 @@ const AI_INTENT_KIND_TEXT: Record<AiClientIntent['kind'], string> = {
   other: '其他',
 }
 
-/** 设置页与指示器共用同一段「谁在改什么」描述，不展示内部自动声明的细节。 */
-export function aiIntentsText(intents: AiClientIntent[] = []): string[] {
-  return intents.map((intent) => {
-    const kind = AI_INTENT_KIND_TEXT[intent.kind] || AI_INTENT_KIND_TEXT.other
-    const target = intent.target === '*' ? '全部' : intent.target
-    const summary = intent.summary ? `（${intent.summary}）` : ''
-    return `${intent.clientName || 'AI 客户端'} 正在修改：${kind} ${target}${summary}`
-  })
+/** 单个客户端的简短摘要；多客户端时只显示首个名称和数量，避免状态行被撑高。 */
+export function aiClientSummary(clients: AiClientInfo[] = []): string {
+  if (!clients.length) return '等待 AI 上报客户端和模型'
+  const first = clients[0]
+  if (clients.length === 1) return `${first.name} / ${first.model || '模型未上报'}`
+  return `${first.name} 等 ${clients.length} 个 AI 客户端`
 }
 
-/** 指示器与设置页共用同一段状态文案。 */
+/** 单个操作声明文案；客户端行内展示时可以省略重复的客户端名称。 */
+export function aiIntentText(intent: AiClientIntent, includeClient = true): string {
+  const kind = AI_INTENT_KIND_TEXT[intent.kind] || AI_INTENT_KIND_TEXT.other
+  const target = intent.target === '*' ? '全部' : intent.target
+  const summary = intent.summary ? `（${intent.summary}）` : ''
+  const prefix = includeClient ? `${intent.clientName || 'AI 客户端'} ` : ''
+  return `${prefix}正在修改：${kind} ${target}${summary}`
+}
+
+/** 设置页与指示器共用同一段「谁在改什么」描述，不展示内部自动声明的细节。 */
+export function aiIntentsText(intents: AiClientIntent[] = []): string[] {
+  return intents.map((intent) => aiIntentText(intent, true))
+}
+
+/** 指示器与设置页共用同一段状态文案；已连接时直接从客户端开始，不再重复「AI 已连接」。 */
 export function bridgeStatusText(state: AiBridgeState): string {
-  const label = state.browser.label + (state.browser.version ? ' ' + state.browser.version : '')
+  // 桌面状态条只展示状态与客户端，不展示浏览器版本；版本只保留在配对确认等必要位置。
+  const label = state.browser.label
   if (!state.enabled) return 'AI 连接已关闭'
   if (state.status === 'pairing') return 'AI 待确认连接申请'
   if (state.status === 'waiting' && state.bridge && !state.paired) return '等待 AI 申请连接'
   if (state.status === 'awaiting-client') return '等待 AI 上报客户端和模型 · ' + label
-  if (state.status === 'connected') return 'AI 已连接 · ' + aiClientsText(state.clients) + ' · ' + label
-  if (state.status === 'active') return 'AI 正在操作 · ' + aiClientsText(state.clients) + ' · ' + label
+  if (state.status === 'connected') return aiClientsText(state.clients)
+  if (state.status === 'active') return 'AI 正在操作 · ' + aiClientsText(state.clients)
   if (state.status === 'error') return 'AI 连接异常'
   return '等待 AI 桥接'
 }

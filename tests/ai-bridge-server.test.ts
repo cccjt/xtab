@@ -423,6 +423,8 @@ it('桥接服务支持配对、WebSocket 命令、多浏览器与 HTTP 退回', 
     const hello = await fetch(base + '/hello').then((response) => response.json())
     expect(hello).toMatchObject({ protocol: 'xtab-ai/1', port: app.port })
     expect(hello.pairId).toBe(app.pairId)
+    // 配对码固定为 4 位纯数字，便于桌面弹窗核对。
+    expect(app.pairId).toMatch(/^\d{4}$/)
     expect(hello.pairingRequest).toBeNull()
 
     const first = await pairBrowser(base, app, 'b1', 'Chrome')

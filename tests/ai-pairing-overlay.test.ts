@@ -35,7 +35,7 @@ function mount(pairingRequest: any = request, extra: Record<string, any> = {}) {
     enabled: true,
     status: pairingRequest ? 'pairing' : 'waiting',
     browser: { id: 'browser', label: 'Chrome', version: '159' },
-    bridge: { bridgeId: 'bridge', pairId: 'pair-code', name: 'xTab AI Bridge', pairingRequest, pairingRequests: pairingRequest ? [pairingRequest] : [] },
+    bridge: { bridgeId: 'bridge', pairId: '1234', name: 'xTab AI Bridge', pairingRequest, pairingRequests: pairingRequest ? [pairingRequest] : [] },
     ...extra.state,
   }
   const node = (text = ''): Node => ({ text, props: {}, children: [] })
@@ -88,11 +88,13 @@ it('展示申请连接的客户端与模型，确认时提交同一份申请快�
   // 弹窗只展示配对信息，不再出现已删除的权限说明段落。
   expect(view.text()).not.toContain('本机 AI 桥接服务请求连接')
   expect(view.text()).toContain('如果这不是你刚刚启动的 AI 服务，请拒绝。')
+  // 配对码为 4 位纯数字，不再截取长 UUID。
+  expect(view.text()).toContain('1234（4 位数字，与 AI 终端输出一致）')
   const allow = view.allow()!
   expect(allow.props.disabled).toBe(false)
   await allow.props.onClick()
   expect(store.pair).toHaveBeenCalledOnce()
-  expect(store.pair).toHaveBeenCalledWith({ bridgeId: 'bridge', pairId: 'pair-code', browserId: 'browser', requestId: 'request-1' })
+  expect(store.pair).toHaveBeenCalledWith({ bridgeId: 'bridge', pairId: '1234', browserId: 'browser', requestId: 'request-1' })
 })
 
 it('没有 AI 连接申请时不弹窗，申请到达后自动展示并允许确认', async () => {
@@ -133,7 +135,7 @@ it('已连接时仍显示其他客户端的申请队列与操作声明', () => {
       ],
       bridge: {
         bridgeId: 'bridge',
-        pairId: 'pair-code',
+        pairId: '1234',
         name: 'xTab AI Bridge',
         pairingRequest: request,
         pairingRequests: [request, second],
@@ -144,6 +146,8 @@ it('已连接时仍显示其他客户端的申请队列与操作声明', () => {
   expect(view.text()).toContain('允许 AI 连接 xTab？')
   expect(view.text()).toContain('第 1 / 2 个申请')
   expect(view.text()).toContain('确认后继续处理下一个客户端申请。')
-  expect(view.text()).toContain('Codex 正在修改：组件 item-1（重构来源）')
+  // 每个客户端一行，声明缩进在对应客户端下面，不重复客户端名称。
+  expect(view.text()).toContain('Codex / model-a')
+  expect(view.text()).toContain('正在修改：组件 item-1（重构来源）')
   expect(view.allow()?.props.disabled).toBe(false)
 })
