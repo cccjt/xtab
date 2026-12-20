@@ -289,6 +289,8 @@ function widget(
     saveSnapshot?: Function
     /** 模拟 Chromium 扩展环境，供画中画与独立浮出窗口路径使用。 */
     extension?: boolean
+    localStorage?: { getItem: Function; setItem: Function }
+    owner?: any
   } = {},
 ) {
   const messages: any[] = [],
@@ -307,13 +309,14 @@ function widget(
   })
   const context = vm.createContext({
     Date,
+    localStorage: options.localStorage,
     ...snapshotCache,
     acquireSnapshotLease: snapshotCache.snapshotLease,
     saveCardSnapshot: options.saveSnapshot || snapshotCache.saveCardSnapshot,
     readCardSnapshot: options.cachedSnapshot ? () => options.cachedSnapshot : snapshotCache.readCardSnapshot,
     h: (tag: any, attrs: any, children: any) => ({ tag, attrs, children }),
     ref: options.reactive ? vueRef : (value: any) => ({ value }),
-    inject: (key?: string) => (key === 'xtab-widget-grid' ? options.grid : vueRef('light')),
+    inject: (key?: string) => (key === 'xtab-widget-grid' ? options.grid : key === 'xtab-media-owner' && options.owner ? options.owner : vueRef('light')),
     watch: options.reactive
       ? vueWatch
       : (_read: any, fn: Function) => {
@@ -1721,4 +1724,85 @@ it('组件下载中的旧请求失败不能覆盖新代次或触发重试', asyn
   await first
   expect(w.hosts).toHaveLength(0)
   expect(w.listeners.has('online')).toBe(false)
+})
+
+it('本地记住用户调整的详情边框，跨实例重开恢复且最大化和小视口不污染普通窗口', async () => {
+  const memory = new Map<string, string>()
+  const localStorage = { getItem: (k: string) => memory.get(k) || null, setItem: (k: string, v: string) => memory.set(k, v) }
+  const options = { header: true, draggable: true, resizable: true, width: 600, height: 400 }
+  const make = async () => {
+    const w = widget({ preview: false, localStorage })
+    w.detailElement.getBoundingClientRect = () => {
+      const s = w.detail().attrs.style
+      const width = Math.min(parseFloat(s['--script-detail-width']) || 600, w.window.innerWidth - 40)
+      const height = Math.min(parseFloat(s['--script-detail-height']) || 400, w.window.innerHeight - 40)
+      const left = (w.window.innerWidth - width) / 2 + (parseFloat(s['--script-detail-x']) || 0)
+      const top = (w.window.innerHeight - height) / 2 + (parseFloat(s['--script-detail-y']) || 0)
+      return { left, top, width, height, right: left + width, bottom: top + height }
+    }
+    await w.frame.attrs.onLoad()
+    return w
+  }
+  const a = await make()
+  await a.exposed.changeView('detail', { options })
+  const event = (x: number, y: number) => ({ button: 0, pointerId: 1, clientX: x, clientY: y,
+    target: { closest: () => null }, currentTarget: { setPointerCapture() {}, releasePointerCapture() {} }, preventDefault() {}, stopPropagation() {} })
+  a.detail().children[0].attrs.onPointerdown(event(400, 200))
+  a.detail().children[0].attrs.onPointermove(event(470, 240))
+  a.detail().children[0].attrs.onPointerup(event(470, 240))
+  const resize = a.detail().children.find((n: any) => n?.attrs?.class === 'xtab-script-detail-resize')
+  resize.attrs.onKeydown({ key: 'ArrowRight', shiftKey: true, preventDefault() {}, stopPropagation() {} })
+  await Promise.resolve()
+  const before = a.detailElement.getBoundingClientRect()
+  await a.exposed.updateDetail({ fullscreen: true })
+  await a.exposed.changeView('card')
+  expect(memory.size).toBe(1)
+  const b = await make()
+  await b.exposed.changeView('detail', { options })
+  expect(b.detailElement.getBoundingClientRect()).toEqual(before)
+  expect(b.detail().attrs.class).toContain('no-animation')
+  await b.exposed.changeView('card')
+  b.window.innerWidth = 800; b.window.innerHeight = 300
+  await b.exposed.changeView('detail', { options })
+  const rect = b.detailElement.getBoundingClientRect()
+  expect(rect.right).toBeLessThanOrEqual(792)
+  expect(rect.bottom).toBeLessThanOrEqual(292)
+  expect(rect.left).toBeGreaterThanOrEqual(8)
+  await b.exposed.changeView('card')
+  b.window.innerWidth = 320; b.window.innerHeight = 240
+  const saved = [...memory.values()]
+  await b.exposed.changeView('detail', { options })
+  await b.exposed.changeView('card')
+  expect([...memory.values()]).toEqual(saved)
+})
+
+// 恢复必须使用完整的账号/实例键，且百分比窗口不受像素选项的 1920 上限截断。
+it('详情记忆按账号隔离并恢复大屏百分比尺寸，损坏缓存不阻止打开', async () => {
+  const owner = vueRef('a'), memory = new Map<string, string>()
+  const key = (id: string) => 'xtab:detail-bounds:v1:' + id + ':test'
+  memory.set(key('a'), JSON.stringify({ left: 100, top: 70, width: 2688, height: 1600 }))
+  memory.set(key('b'), JSON.stringify({ left: 50, top: 60, width: 900, height: 600 }))
+  const w = widget({ preview: false, owner, localStorage: { getItem: (k: string) => memory.get(k) || null, setItem: (k: string, v: string) => memory.set(k, v) } })
+  w.window.innerWidth = 3840; w.window.innerHeight = 2160
+  w.detailElement.getBoundingClientRect = () => {
+    const s = w.detail().attrs.style
+    const px = (key: string, viewport: number) => parseFloat(s[key]) * (s[key]?.includes('v') ? viewport / 100 : 1)
+    const width = px('--script-detail-width', w.window.innerWidth), height = px('--script-detail-height', w.window.innerHeight)
+    const left = (w.window.innerWidth - width) / 2 + (parseFloat(s['--script-detail-x']) || 0)
+    const top = (w.window.innerHeight - height) / 2 + (parseFloat(s['--script-detail-y']) || 0)
+    return { left, top, width, height, right: left + width, bottom: top + height }
+  }
+  await w.frame.attrs.onLoad()
+  const options = { draggable: true, resizable: true, header: true, width: '70%', height: '75%' }
+  await w.exposed.changeView('detail', { options })
+  expect(w.detailElement.getBoundingClientRect().width).toBeCloseTo(2688)
+  await w.exposed.changeView('detail', { fullscreen: true }) // 保存 A 的内存边框
+  await w.exposed.changeView('card')
+  owner.value = 'b'
+  await w.exposed.changeView('detail', { options })
+  expect(w.detailElement.getBoundingClientRect()).toMatchObject({ left: 50, top: 60, width: 900, height: 600 })
+  await w.exposed.changeView('card')
+  owner.value = 'broken'; memory.set(key('broken'), '{')
+  await expect(w.exposed.changeView('detail', { options })).resolves.toBeUndefined()
+  await w.exposed.changeView('card')
 })

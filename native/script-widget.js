@@ -185,6 +185,35 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
  function packageOnline(){return retryPackage(true);}
  const detailResizing=ref(false);let detailResizeSession=null;
  const detailDragging=ref(false),detailDrag=ref({x:0,y:0});let detailDragSession=null,detailClampQueued=false;
+ // 窗口边框仅保存在宿主本机，按账号和桌面实例隔离，不进入组件配置文档。
+ const detailBoundsKey=()=> 'xtab:detail-bounds:v1:'+encodeURIComponent(owner())+':'+encodeURIComponent(String(props.data.id));
+ const remembersDetail=()=>!props.preview&&!props.debug&&!externalDetail&&!!props.data.id&&(detail.value.draggable===true||detail.value.resizable===true)&&!detail.value.align&&detail.value.offset===undefined;
+ let normalDetailBounds=null,normalDetailBoundsKey='';
+ const restoredDetailBounds=ref(false);
+ function readDetailBounds(){
+  if(!remembersDetail())return null;
+  try{const b=JSON.parse(localStorage.getItem(detailBoundsKey()));return b&&['left','top','width','height'].every(k=>Number.isFinite(b[k]))&&b.width>0&&b.height>0?b:null;}catch{return null;}
+ }
+ function saveDetailBounds(){
+  if(!remembersDetail()||!detailActive.value||fullscreen.value||window.innerWidth<=720)return;
+  const r=detailDialog.value?.getBoundingClientRect?.();if(!r||!(r.width>0&&r.height>0))return;
+  normalDetailBounds={left:r.left,top:r.top,width:r.width,height:r.height};normalDetailBoundsKey=detailBoundsKey();
+  try{localStorage.setItem(detailBoundsKey(),JSON.stringify(normalDetailBounds));}catch{/* 本机存储不可用不阻止拖动与关闭。 */}
+ }
+ async function restoreDetailBounds(){
+  if(!remembersDetail()||fullscreen.value||window.innerWidth<=720)return;
+  const b=(normalDetailBoundsKey===detailBoundsKey()?normalDetailBounds:null)||readDetailBounds();if(!b)return;
+  // 已记忆窗口直接恢复静态布局，避免入场 scale(.97) 扭曲边框测量。
+  restoredDetailBounds.value=true;
+  // 先用当前视口收紧宽高，再按渲染后的真实边框恢复坐标。
+  const o=detail.value,next={...o};
+  for(const [key,viewport,hard]of [['width',window.innerWidth,1920],['height',window.innerHeight,1440]]){const percent=typeof o[key]==='string',size=Math.max(1,Math.min(b[key],viewport-40,o[key==='width'?'maxWidth':'maxHeight']||(percent?Infinity:hard)));next[key]=percent?(size/viewport*100)+'%':size;}
+  detail.value=next;
+  detailDrag.value={x:0,y:0};await nextTick();
+  const r=detailDialog.value?.getBoundingClientRect?.();if(!r||!detailActive.value||fullscreen.value)return;
+  detailDrag.value={x:Math.max(8,Math.min(b.left,window.innerWidth-8-r.width))-r.left,y:Math.max(8,Math.min(b.top,window.innerHeight-8-r.height))-r.top};
+  scheduleDetailClamp();
+ }
  let scrollLocked=false,scrollLockPrevious='';
  // 详情打开时可锁定页面滚动；恢复时写回打开前的内联值。
  function updateScrollLock(){
@@ -195,10 +224,10 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
   else if(!should&&scrollLocked){root.style.overflow=scrollLockPrevious;scrollLocked=false;}
  }
  // 所有全屏入口共用清理，手柄移除前先释放捕获。
- function setDetailFullscreen(value){if(value){endDetailResize();resetDetailDrag();}fullscreen.value=value;void nextTick().then(()=>detailMedia?.sync());}
+ function setDetailFullscreen(value,boundsSaved=false){if(value){if(!boundsSaved)saveDetailBounds();endDetailResize();resetDetailDrag();}fullscreen.value=value;if(!value)void restoreDetailBounds();void nextTick().then(()=>detailMedia?.sync());}
  const canDragDetail=()=>detailActive.value&&detail.value.draggable===true&&!ownDetailHeader.value&&!fullscreen.value&&window.innerWidth>720&&(detail.value.header===true||hasDragRegion(detail.value));
  function resetDetailDrag(){const session=detailDragSession;detailDragSession=null;detailDragging.value=false;detailDrag.value={x:0,y:0};if(session)try{session.target.releasePointerCapture(session.pointerId);}catch{}}
- function endDetailDrag(event){const session=detailDragSession;if(!session||event?.pointerId!==undefined&&session.pointerId!==event.pointerId)return;detailDragSession=null;detailDragging.value=false;try{session.target.releasePointerCapture(session.pointerId);}catch{}}
+ function endDetailDrag(event){const session=detailDragSession;if(!session||event?.pointerId!==undefined&&session.pointerId!==event.pointerId)return;detailDragSession=null;detailDragging.value=false;saveDetailBounds();try{session.target.releasePointerCapture(session.pointerId);}catch{}}
  // 视口缩小或详情放大后，按新的实际边框校正已保存位移，避免右侧/底部移出屏幕。
  function scheduleDetailClamp(){
   if(detailClampQueued)return;
@@ -242,7 +271,7 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
  }
  const canResizeDetail=()=>detailActive.value&&detail.value.resizable===true&&!fullscreen.value&&window.innerWidth>720;
  // 捕获指针后可跨 iframe 连续拖拽；关闭、取消与禁用时释放，避免残留操作。
- function endDetailResize(){const session=detailResizeSession;detailResizeSession=null;detailResizing.value=false;if(session)try{session.target.releasePointerCapture(session.pointerId);}catch{}}
+ function endDetailResize(){const session=detailResizeSession;if(session)saveDetailBounds();detailResizeSession=null;detailResizing.value=false;if(session)try{session.target.releasePointerCapture(session.pointerId);}catch{}}
  function startDetailResize(event){
   if(event.button!==0||!canResizeDetail())return;
   event.preventDefault();event.stopPropagation();endDetailResize();
@@ -276,6 +305,7 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
   if(!canResizeDetail()||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return;
   event.preventDefault();event.stopPropagation();const rect=detailDialog.value?.getBoundingClientRect();if(!rect)return;
   const step=event.shiftKey?50:10;resizeDetailTo(rect.width+(event.key==='ArrowRight'?step:event.key==='ArrowLeft'?-step:0),rect.height+(event.key==='ArrowDown'?step:event.key==='ArrowUp'?-step:0));
+  void nextTick().then(saveDetailBounds);
  }
  /** 网页版只拦截带匹配规则的组件；预览与扩展内始终正常运行。 */
  function syncWebLocked(){webLocked.value=!props.preview&&!IS_EXTENSION&&scriptPageCapable(props.data.config.sourceScript);}
@@ -530,6 +560,7 @@ async function openExternalDetail(form){
   await nextTick();syncSurfaces();
   const element=detailDialog.value;
   try{if(!element)throw Error('详情容器尚未挂载');if(!element.open)element.showModal();}catch(reason){destroyDetail();resumeCard();throw reason;}
+  await restoreDetailBounds();
   clearTimeout(detailLoadingTimer);detailLoadingTimer=setTimeout(()=>{detailLoading.value=false;},5000);
  }
  // 等待当前详情的关闭前保存；重复关闭共用一次请求，超时或失败保留原窗口。
@@ -562,8 +593,9 @@ async function openExternalDetail(form){
  /** 局部修改已打开的详情，保留其他选项并等待 Vue 更新实际外壳。 */
  async function updateDetail(options){
   if(!detailActive.value)throw Error('详情未打开，请先打开详情');
+  if(options?.fullscreen===true)saveDetailBounds();
   setDetailOptions(options,true);
-  if(typeof options?.fullscreen==='boolean')fullscreen.value=options.fullscreen;
+  if(typeof options?.fullscreen==='boolean')setDetailFullscreen(options.fullscreen,options.fullscreen===true);
   await nextTick();
   detailMedia?.sync();
   syncExternalDetail();
@@ -599,6 +631,7 @@ function detailRequest(target,params){
   if(!['card','detail'].includes(target))throw Error('视图无效');
   if(target==='detail'){
    if(detailActive.value)return updateDetail(params?.options||{});
+   restoredDetailBounds.value=false;
    setDetailOptions(params?.options||{});
    detailOpenData=params&&Object.hasOwn(params,'data')?jsonValue(params.data):null;
    detailCurrentData=undefined;
@@ -898,7 +931,7 @@ function detailRequest(target,params){
   const o=detail.value,ownHeader=o.header===true&&!ownDetailHeader.value;
   return ['xtab-script-surface','is-detail',fullscreen.value?'is-fullscreen':'',detailResizing.value?'is-resizing':'',detailDragging.value?'is-dragging':'',
    o.draggable===true&&!ownDetailHeader.value&&!fullscreen.value&&(ownHeader||hasDragRegion(o))?'is-draggable':'',o.mask===false?'mask-hidden':'',o.maskBlur===false?'mask-no-blur':'',
-   o.align==='top'?'align-top':o.align==='bottom'?'align-bottom':'',o.border===true?'has-border':'',o.shadow===false?'no-shadow':'',o.animation===false?'no-animation':'',
+   o.align==='top'?'align-top':o.align==='bottom'?'align-bottom':'',o.border===true?'has-border':'',o.shadow===false?'no-shadow':'',o.animation===false||restoredDetailBounds.value?'no-animation':'',
    detailFrameRatio.value>1?'is-frame-ratio':'',
    ownHeader?'':'has-custom-header',o.frame?'has-legacy-frame':''];
  }
