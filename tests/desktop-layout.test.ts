@@ -48,7 +48,7 @@ describe('自研桌面渲染模型', () => {
   })
 
   it('独占整行的卡片才居中，多卡共享行保持原格位', () => {
-    const cell = (id: string, x: number, y: number, w: number, h: number) => ({ entry: readEntry({ id })!, x, y, w, h })
+    const cell = (id: string, x: number, y: number, w: number, h: number) => ({ entry: readEntry({ id, type: 'component' })!, x, y, w, h })
     // 7 列窄窗口里 4 列卡片各占一行：前后卡片不共享行，可以居中。
     const weather = cell('weather', 1, 5, 4, 2),
       calendar = cell('calendar', 1, 7, 4, 2)
@@ -62,6 +62,18 @@ describe('自研桌面渲染模型', () => {
     // 跨行卡片与另一行的卡片重叠行时也不能居中，避免跳位。
     const stacked = [cell('a', 1, 1, 4, 2), cell('b', 5, 1, 2, 1)]
     expect(aloneInRows(stacked[0]!, stacked, 8)).toBe(false)
+  })
+
+  it.each(['icon', 'text', 'folder'])('固定布局末行仅剩一个 %s 时保留最左侧格位', (type) => {
+    // 前两行填满后，末行单项仍应使用真实格位，不能套用组件的整行居中。
+    const entries = readEntries([
+      ...Array.from({ length: 8 }, (_, index) => ({ id: `icon-${index}`, type: 'icon', size: '1x1' })),
+      { id: 'last', type, size: '1x1' },
+    ])
+    const cells = flowEntries(entries, 4)
+    const last = cells.find((cell) => cell.entry.id === 'last')!
+    expect(last).toMatchObject({ x: 1, y: 3, w: 1, h: 1 })
+    expect(aloneInRows(last, cells, 4)).toBe(false)
   })
 
   it('条目转换丢弃缺少标识的数据并展开文件夹一层', () => {

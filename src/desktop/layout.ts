@@ -295,9 +295,9 @@ function savedPosition(entry: DesktopEntry, columns: number, fallback = false): 
   return picked ? { x: picked.x, y: picked.y } : null
 }
 
-/** 判断条目是否独占它占用的所有行；窄窗口一行只放得下一张卡片时用于横向居中。 */
+/** 仅组件独占全部占用行时居中；网址图标和文件夹保持实际格位，避免末行单项拖到左侧后又回中间。 */
 export function aloneInRows(cell: GridPlacement, cells: GridPlacement[], columns: number): boolean {
-  if (cell.w >= columns) return false
+  if (cell.entry.type !== 'component' || cell.w >= columns) return false
   return !cells.some(
     (other) => other.entry.id !== cell.entry.id && other.y <= cell.y + cell.h - 1 && other.y + other.h - 1 >= cell.y,
   )

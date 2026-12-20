@@ -811,7 +811,7 @@ const placementCache = computed(
 function placements(groupId: string) {
   return placementCache.value.get(groupId) || []
 }
-/** 独占整行（含跨行卡片占用的全部行）的条目横向居中，窄窗口只剩一列时不再整体贴左。 */
+/** 独占整行（含跨行卡片占用的全部行）的组件横向居中，网址图标和文件夹保持网格落点。 */
 function aloneInRows(entry: DesktopEntry, groupId: string) {
   if (layoutMode.value === 'sparse') return false
   const columns = gridFor(groupId).columns,
