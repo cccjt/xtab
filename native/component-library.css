@@ -46,11 +46,12 @@
 .xtab-script-surface.is-detail::backdrop{background:var(--script-detail-mask,#101b2e88)}
 .xtab-script-surface.is-detail.mask-hidden::backdrop{background:transparent;backdrop-filter:none}
 .xtab-script-surface.is-detail.mask-no-blur::backdrop{backdrop-filter:none}
-.xtab-script-surface.is-detail.is-draggable .xtab-script-detail-header{cursor:grab;touch-action:none;user-select:none}
-.xtab-script-surface.is-detail.is-dragging .xtab-script-detail-header{cursor:grabbing}
+/* 详情标题栏和自绘拖动区统一使用默认箭头。 */
+.xtab-script-surface.is-detail.is-draggable .xtab-script-detail-header{cursor:default;touch-action:none;user-select:none}
+.xtab-script-surface.is-detail.is-dragging .xtab-script-detail-header{cursor:default}
 .xtab-script-surface.is-detail.is-dragging .xtab-script-detail-body{pointer-events:none}
-.xtab-script-detail-dragzone{position:absolute;z-index:25;cursor:grab;touch-action:none;user-select:none;background:transparent}
-.xtab-script-surface.is-detail.is-dragging .xtab-script-detail-dragzone{cursor:grabbing}
+.xtab-script-detail-dragzone{position:absolute;z-index:25;cursor:default;touch-action:none;user-select:none;background:transparent}
+.xtab-script-surface.is-detail.is-dragging .xtab-script-detail-dragzone{cursor:default}
 .xtab-script-detail-header{flex:0 0 auto;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:8px 12px 8px 18px;border-bottom:1px solid #8883}
 .xtab-script-detail-header strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
 .xtab-script-detail-header button{flex:none;width:32px;height:32px;border:0;border-radius:8px;background:#8882;color:inherit;font-size:24px;line-height:1;cursor:pointer}

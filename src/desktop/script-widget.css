@@ -321,14 +321,14 @@
 .xtab-script-surface.is-detail.mask-no-blur::backdrop {
   backdrop-filter: none;
 }
-/* 可拖动详情：仅标题栏空白处响应拖动，拖动期间屏蔽内容命中。 */
+/* 可拖动详情：标题栏保持默认箭头，拖动期间屏蔽内容命中。 */
 .xtab-script-surface.is-detail.is-draggable .xtab-script-detail-header {
-  cursor: grab;
+  cursor: default;
   touch-action: none;
   user-select: none;
 }
 .xtab-script-surface.is-detail.is-dragging .xtab-script-detail-header {
-  cursor: grabbing;
+  cursor: default;
 }
 .xtab-script-surface.is-detail.is-dragging .xtab-script-detail-body {
   pointer-events: none;
@@ -337,13 +337,13 @@
 .xtab-script-detail-dragzone {
   position: absolute;
   z-index: 25;
-  cursor: grab;
+  cursor: default;
   touch-action: none;
   user-select: none;
   background: transparent;
 }
 .xtab-script-surface.is-detail.is-dragging .xtab-script-detail-dragzone {
-  cursor: grabbing;
+  cursor: default;
 }
 .xtab-script-detail-header {
   flex: 0 0 auto;
