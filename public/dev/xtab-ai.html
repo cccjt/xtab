@@ -50,406 +50,153 @@
 </head>
 <body>
   <h1>xTab AI 桥接（安装页）<span class="version">桥接版本 1.6.0</span></h1>
-  <p>把本页链接发给 AI 客户端，AI 读完自己启动本机桥接、申请连接 xTab，然后就能创建/修改组件、调试网页与爬虫脚本、调用浏览器 API、添加到桌面，并在你确认后提交审核。</p>
+  <p>本地 AI 客户端接入规范：连接 xTab、管理组件与桌面、调试浏览器。组件 SDK 见<a href="https://xtab.ycwlsoft.com/site/widget-doc.html">组件开发文档</a>；当前编辑器调试使用独立的 <a href="xtab-debug.md">xtab-debug 协议</a>。</p>
+  <nav aria-label="文档目录"><a href="#connect">连接</a> · <a href="#identity">身份与授权</a> · <a href="#protocol">管理接口</a> · <a href="#widgets">组件与审核</a> · <a href="#widget-runtime">运行验证</a> · <a href="#browser-tools">浏览器工具</a></nav>
+  <blockquote><p>AI 提示词：请按本页规范连接提示词指定的 browserId，使用真实客户端与模型身份；修改前检查操作声明，任务结束主动断开。提交审核、删除组件或移除桌面实例须取得用户明确同意。</p></blockquote>
 
-  <blockquote>
-    <p>给 AI 的一句话提示词：</p>
-    <p>请阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.html，按页面说明启动 xTab AI 桥接并申请连接当前浏览器。申请连接和后续每个管理请求都必须携带实际客户端名称和大模型；心跳由桥接服务维护，不需要另起常驻心跳进程；任务结束后必须主动调用 POST /client/disconnect 断开，不能只等桥接退出。多个 AI 客户端可以同时连接，修改组件、桌面或页面前先用 /client/intent 声明目标并查看其他客户端的声明，配对弹窗会显示申请身份；无法确认模型时停止接入并说明原因，不得猜测。提交审核、删除组件或从桌面移除前，必须先问我。</p>
-  </blockquote>
-
-  <h2>接入必读</h2>
-  <ul>
-    <li>提示词末尾只附带当前 xTab 识别码（browserId），不展开匹配与携带说明；完整约束以本页为准，AI 必须按以下规则使用该识别码。</li>
-    <li>接入后先读取 <code>GET /browsers</code>，只连接 <code>id</code> 与提示词中「当前 xTab 识别码（browserId）」完全一致的 xTab；再读取 <code>browser.capabilities</code> 确认当前浏览器可用的命令。</li>
-    <li>后续每条 <code>POST /command</code> 都要带上该 <code>browserId</code>，事件查询也按它过滤，即使只有一个浏览器也不能省略；目标未连接时停止并提示用户打开对应 xTab，不得改用其他浏览器。</li>
-    <li>调用 <code>POST /pairing/request</code> 申请连接时必须携带完整的 <code>X-XTab-Client-Id/Name/Model</code> 与目标 <code>browserId</code>；后续所有管理请求也要携带身份。心跳由桥接服务维护，已登记客户端会持续在线，不需要另起 3 秒心跳进程；<code>POST /client/heartbeat</code> 仅作为可选的手动续期。任务结束、用户断开或客户端退出时必须主动调用 <code>POST /client/disconnect</code> 立即离线，不能只依赖桥接进程退出；无法确认实际模型时停止接入并说明原因，不得留空或猜测。多个 AI 客户端可以同时连接；首次出现的新客户端名称会逐个弹出配对确认，用户允许成功过的同名客户端后续申请自动确认。</li>
-    <li>修改组件、桌面或浏览器页面前，先调用 <code>POST /client/intent</code> 声明目标（<code>kind</code> 为 <code>widget/desktop/page/other</code>），并读取 <code>GET /client/intents</code> 或 <code>/events</code> 里的 <code>intent</code> 事件；发现其他客户端正在修改同一目标时先询问用户或避开，不要同时改同一处。桥接只提示冲突，不会阻断命令。</li>
-    <li>组件详情调试使用 <code>widget.detail.open/update/close</code> 和 <code>widget.runtime.status</code>，扩展中明确指定 <code>tabId</code>、<code>itemId</code>，确认脚本就绪后再截图，并单独验证真实点击入口；日志和网络事件使用 <code>browser.events</code> 读取。</li>
-    <li>可直接使用本页配套的 <code>xtab-ai-client.mjs</code> 按参数执行连接、心跳、命令与事件查询，不必为每个对话单独编写客户端脚本；身份仍须每次随请求上报，客户端不保存会话。</li>
-    <li>提交审核、删除组件或从桌面移除前，必须先询问用户并得到明确同意。</li>
-  </ul>
-
-  <h2>1. 准备</h2>
-  <ul>
-    <li>xTab 新标签页（扩展版或网页版）已更新到支持「AI 连接」的版本。</li>
-    <li>浏览器里打开 xTab 设置 → <strong>AI 连接</strong>，打开「允许 AI 连接」。AI 申请连接后会在桌面弹出确认对话框，允许后建立连接。</li>
-    <li>记下设置页显示的<strong>桥接端口</strong>，默认 <code>17333</code>。如果用户改过端口，以设置页为准，后面的命令都换成同一个端口。</li>
-    <li>需要 Node.js 22 或更新版本。</li>
-  </ul>
-
-  <h2>2. 启动本机桥接</h2>
-  <p>把参考服务下载到临时目录并运行。桥接只监听 <code>127.0.0.1</code>，不需要数据库、不需要云端账号。</p>
+  <h2 id="connect">1. 连接</h2>
+  <p>要求 Node.js 22+、当前 xTab 宿主与本页配套桥接。用户在 xTab「设置 → AI 连接」启用连接；端口默认 <code>17333</code>，自定义端口须与桥接一致。</p>
   <pre><code>curl -o xtab-ai.mjs https://xtab.ycwlsoft.com/dev/xtab-ai.mjs
+curl -o xtab-ai-client.mjs https://xtab.ycwlsoft.com/dev/xtab-ai-client.mjs
 node xtab-ai.mjs --port 17333</code></pre>
-  <p>Windows PowerShell：</p>
-  <pre><code>curl.exe -o xtab-ai.mjs https://xtab.ycwlsoft.com/dev/xtab-ai.mjs
-node .\xtab-ai.mjs --port 17333</code></pre>
-  <p>启动后会输出一行 JSON，包含：</p>
-  <ul>
-    <li><code>url</code>：<code>http://127.0.0.1:17333/xtab-ai</code></li>
-    <li><code>adminToken</code>：AI 调用管理接口的令牌</li>
-    <li><code>pairId</code>：本次启动的配对码，4 位纯数字，桌面弹窗会显示同一组数字</li>
-    <li><code>stateFile</code>：状态文件，令牌也保存在这里</li>
-  </ul>
-  <p>如果端口被占用：</p>
-  <ul>
-    <li>先访问 <code>http://127.0.0.1:17333/xtab-ai/hello</code>。返回 <code>"protocol":"xtab-ai/1"</code> 说明已经有一个桥接在运行，直接复用它，管理令牌从状态文件读取：<code>~/.xtab-ai/state.json</code>。</li>
-    <li>如果不是 xTab 桥接，换一个端口（例如 <code>--port 17334</code>），并提醒用户在 xTab 设置里改成同一个端口。</li>
-    <li>不要随意结束其他进程。</li>
-  </ul>
-  <p>AI 需要在自己的终端里保持这个进程运行。结束桥接时按 <code>Ctrl+C</code>。AI 客户端意外退出后，xTab 设置中的「重置连接」会清理配对残留和内存中的占用；旧版桥接不支持该操作，会提示更新本文件。</p>
-
-  <h3>配套客户端：用参数执行，不必每次重写脚本</h3>
-  <p>下载与本页配套的 <a href="xtab-ai-client.mjs"><code>xtab-ai-client.mjs</code></a>，后续连接、声明、命令和事件查询都用参数调用。客户端只读取桥接状态文件中的管理令牌，不保存会话；除显式指定 <code>--output</code> 外不写任何文件。需要 Node.js 22 或更新版本。</p>
-  <pre><code>curl -o xtab-ai-client.mjs https://xtab.ycwlsoft.com/dev/xtab-ai-client.mjs
-node xtab-ai-client.mjs --help</code></pre>
-  <p>Windows PowerShell：</p>
-  <pre><code>curl.exe -o xtab-ai-client.mjs https://xtab.ycwlsoft.com/dev/xtab-ai-client.mjs
-node .\xtab-ai-client.mjs --help</code></pre>
-  <p>管理令牌默认从 <code>~/.xtab-ai/state.json</code> 读取；桥接用 <code>--state</code> 指定了其他路径时，客户端也要传同一个 <code>--state</code>，或直接传 <code>--token</code>。端口默认 <code>17333</code>，改过端口时传 <code>--port</code> 或完整的 <code>--url</code>。</p>
-  <p>除 <code>hello</code> 外，每条命令都必须携带本次对话固定的 <code>--client-id</code>、实际客户端名称 <code>--client-name</code>、实际模型 <code>--model</code>，以及提示词中的 <code>--browser</code>（<code>browsers</code>、<code>status</code> 可省略）。客户端不保存这些值，由 AI 在每次调用时传入。示例中的占位符必须替换为真实信息。</p>
-  <pre><code>node xtab-ai-client.mjs browsers --client-id CHAT_UUID --client-name ACTUAL_CLIENT --model ACTUAL_MODEL
-node xtab-ai-client.mjs pair --browser TARGET_BROWSER_ID --client-id CHAT_UUID --client-name ACTUAL_CLIENT --model ACTUAL_MODEL
-node xtab-ai-client.mjs wait --request REQUEST_ID --browser TARGET_BROWSER_ID --client-id CHAT_UUID --client-name ACTUAL_CLIENT --model ACTUAL_MODEL
-node xtab-ai-client.mjs intent --kind widget --target ITEM_ID --summary "重构组件脚本" --browser TARGET_BROWSER_ID --client-id CHAT_UUID --client-name ACTUAL_CLIENT --model ACTUAL_MODEL
-node xtab-ai-client.mjs intents --browser TARGET_BROWSER_ID --client-id CHAT_UUID --client-name ACTUAL_CLIENT --model ACTUAL_MODEL
-node xtab-ai-client.mjs command --method widget.list --params "{}" --browser TARGET_BROWSER_ID --client-id CHAT_UUID --client-name ACTUAL_CLIENT --model ACTUAL_MODEL
-node xtab-ai-client.mjs command --method widget.create --params-file params.json --timeout 60000 --browser TARGET_BROWSER_ID --client-id CHAT_UUID --client-name ACTUAL_CLIENT --model ACTUAL_MODEL
-node xtab-ai-client.mjs events --after 0 --browser TARGET_BROWSER_ID --client-id CHAT_UUID --client-name ACTUAL_CLIENT --model ACTUAL_MODEL
+  <p>PowerShell 使用 <code>curl.exe</code>。桥接仅监听 <code>127.0.0.1</code>；启动输出 <code>url/adminToken/pairId/stateFile</code>。<code>pairId</code> 为四位数字配对码，管理令牌默认保存在 <code>~/.xtab-ai/state.json</code>。端口占用时先读取 <code>/xtab-ai/hello</code>：若 <code>protocol:"xtab-ai/1"</code> 且版本匹配则复用，否则协调更换端口；不得终止其他任务的进程。</p>
+  <p>配套客户端读取管理令牌，不持久化会话身份。除 <code>hello/help</code> 外，每次调用均携带下列身份参数；占位符须替换为实际值。<code>browsers/status</code> 可省略浏览器参数，其他命令必须指定目标。</p>
+  <pre><code>--browser TARGET_BROWSER_ID --client-id CHAT_UUID --client-name ACTUAL_CLIENT --model ACTUAL_MODEL</code></pre>
+  <p>连接示例：</p>
+  <pre><code>node xtab-ai-client.mjs pair --browser TARGET_BROWSER_ID --client-id CHAT_UUID --client-name ACTUAL_CLIENT --model ACTUAL_MODEL
+node xtab-ai-client.mjs wait --request REQUEST_ID --timeout 60 --browser TARGET_BROWSER_ID --client-id CHAT_UUID --client-name ACTUAL_CLIENT --model ACTUAL_MODEL
+node xtab-ai-client.mjs command --method widget.list --params-file params.json --browser TARGET_BROWSER_ID --client-id CHAT_UUID --client-name ACTUAL_CLIENT --model ACTUAL_MODEL
 node xtab-ai-client.mjs disconnect --browser TARGET_BROWSER_ID --client-id CHAT_UUID --client-name ACTUAL_CLIENT --model ACTUAL_MODEL</code></pre>
+  <p><code>pair</code> 返回 <code>requestId</code>；<code>wait</code> 等待申请获准且浏览器 <code>clients</code> 包含当前会话。连接后读取 <code>browsers</code> 核对目标，再调用 <code>browser.capabilities</code>。示例 <code>params.json</code> 内容为 <code>{}</code>。</p>
+  <table><thead><tr><th>客户端参数</th><th>含义</th></tr></thead><tbody>
+    <tr><td><code>--port / --url</code></td><td>端口或完整桥接地址；默认端口 17333。</td></tr>
+    <tr><td><code>--state / --token</code></td><td>自定义状态文件或管理令牌；状态文件须与服务一致。</td></tr>
+    <tr><td><code>--params-file</code></td><td>从 UTF-8 JSON 文件读取参数，避免命令行转义错误。</td></tr>
+    <tr><td><code>command --timeout</code></td><td>等待结果的毫秒数，默认 30000，范围 5000–120000；<code>wait --timeout</code> 的单位是秒。</td></tr>
+    <tr><td><code>--output</code></td><td>将结果写为 JSON，适用于截图等大结果；未指定时不写文件。</td></tr>
+  </tbody></table>
+  <p><code>command</code> 等待匹配的 <code>commandSeq/result</code> 后才返回：成功输出 <code>value</code>、退出码 0；失败返回非零。其他命令与参数见 <code>node xtab-ai-client.mjs --help</code>。</p>
+
+  <h2 id="identity">2. 身份、授权与协作</h2>
   <ul>
-    <li><code>pair</code> 只提交申请，不等待确认；把返回的 <code>requestId</code> 传给 <code>wait --request</code>，直到该申请被确认且 <code>clients</code> 中包含当前 <code>--client-id</code>。客户端名称在 xTab 中首次允许并配对成功后会保存在本机，后续同名客户端申请自动确认、不再弹窗；未允许过的名称仍需用户确认。在 xTab 中点击「断开并撤销配对」或「重置连接」会清空全部信任记录，之后需要重新手动允许。</li>
-    <li>心跳由桥接服务维护，不需要运行 <code>keepalive</code>；<code>heartbeat</code> 仅用于需要手动续期的特殊场景。桥接退出时全部客户端一起离线。</li>
-    <li><code>command</code> 提交后持续读取 <code>/events</code>，只在拿到同一 <code>commandSeq</code> 的 <code>result</code> 后输出结果；成功输出 <code>value</code> 并以 0 退出，失败以非零退出码输出错误。需要传复杂 JSON 时用 <code>--params-file</code>，避免 Windows 引号转义问题。</li>
-    <li>长任务同时设置 <code>command --timeout</code>（外层等待，默认 30000ms，范围 5000–120000）和 <code>params.timeoutMs</code>（浏览器内执行）。结果较大（例如截图 <code>dataUrl</code>）时加 <code>--output 结果.json</code>，客户端把 <code>value</code> 写成 UTF-8 JSON 并只输出保存路径。</li>
-    <li>客户端在线状态跟随桥接进程生命周期：桥接运行时由桥接持续续期，桥接退出或显式 <code>disconnect</code> 才结束，不会出现「桥接还在、心跳没了」。任务结束后必须主动运行 <code>disconnect</code>，不能只依赖桥接退出。提交审核、删除组件或从桌面移除前，必须先询问用户并得到明确同意。</li>
+    <li><strong>目标绑定：</strong>使用提示词中的稳定 <code>browserId</code>，命令和事件查询均显式指定。它不是配对令牌；不得按名称、列表顺序或最近活动推测目标。目标离线时暂停，等待同一目标恢复。</li>
+    <li><strong>客户端身份：</strong>每个对话生成独立 UUID 并持续复用；每次管理请求携带实际客户端名称和模型。无法确认模型时停止接入，不得猜测。身份用于显示，不能代替令牌与配对授权。</li>
+    <li><strong>首次授权：</strong>用户核对客户端、模型和配对码后允许。申请有效期 10 分钟，状态为 <code>pending/approved/rejected/expired/replaced</code>；拒绝后不得自动重复申请。</li>
+    <li><strong>保留授权：</strong>成功配对后按客户端名称保存本机信任记录，后续同名申请自动确认并复用浏览器令牌。普通会话断开不撤销授权；「断开并撤销配对」或「重置连接」清空信任记录，之后需重新确认。</li>
+    <li><strong>会话生命周期：</strong>桥接负责心跳，无需单独运行 keepalive；任务结束、用户停止或客户端退出时必须调用 <code>/client/disconnect</code>。桥接退出会结束全部会话；网页版关闭页面后断开，扩展后台可保持连接并在浏览器重启后重连。</li>
+    <li><strong>并行协作：</strong>多个客户端可同时连接。写入前声明 <code>/client/intent</code> 并查询其他声明；同一目标有冲突时避开或请用户协调。声明是提示机制，不是写锁。</li>
+    <li><strong>数据边界：</strong>令牌不得写入源码、公开文档、截图或仓库。桥接本身在本机传输数据；组件送审、宿主云同步和业务网络请求仍按各自流程执行。</li>
   </ul>
 
-  <h2>3. 申请连接与配对</h2>
-  <ol>
-    <li>提醒用户打开 xTab 新标签页，并确认设置里的「允许 AI 连接」已开启。</li>
-    <li>调用 <code>POST /pairing/request</code> 申请连接，携带管理令牌、完整的客户端身份头和提示词中的 <code>X-XTab-Browser-Id</code>。未信任的新客户端名称会在桌面弹出确认对话框；已允许过的同名客户端由 xTab 自动确认，不需要预先登记身份。同一浏览器允许多个客户端分别申请，互不替换。</li>
-    <li>桌面会为未信任的客户端逐个弹出「允许 AI 连接 xTab？」。弹窗会列出申请连接的「客户端 / 模型」，多个申请时显示「第 1 / N 个申请」。让用户核对名称、模型和 4 位数字配对码，再点「允许连接」；允许并配对成功后会按客户端名称记住，下次同名客户端申请直接自动确认，不弹窗。用户拒绝时桥接会推送 <code>pairing</code> 事件（<code>action:"rejected"</code>），不要自动循环申请，等用户明确要求后再申请。</li>
-    <li>用户允许后连接立即建立。轮询 <code>GET /browsers</code>，直到列表里出现与提示词中「当前 xTab 识别码（browserId）」完全匹配的 <code>id</code>。未匹配时停止操作并提示用户打开对应 xTab，不得改用其他浏览器。</li>
-  </ol>
-  <pre><code>curl -X POST -H "Authorization: Bearer ADMIN_TOKEN" -H "Content-Type: application/json" -H "X-XTab-Client-Id: CHAT_UUID" -H "X-XTab-Client-Name: ACTUAL_CLIENT" -H "X-XTab-Client-Model: ACTUAL_MODEL" -H "X-XTab-Browser-Id: TARGET_BROWSER_ID" -d "{\"browserId\":\"TARGET_BROWSER_ID\"}" http://127.0.0.1:17333/xtab-ai/pairing/request</code></pre>
-  <p>返回 <code>{ "requestId": "...", "browserId": "...", "expiresAt": 1765500600000, "pending": 2 }</code>。申请 10 分钟内有效；用户拒绝、超时或同一客户端重新申请后旧申请失效。浏览器已完成配对时仍可为新客户端单独申请，用户确认后复用原浏览器令牌，不打断已有连接；已记住的同名客户端会由 xTab 自动确认申请并复用令牌，无需再次点击，点击「断开并撤销配对」或「重置连接」后信任记录清空，需重新允许。可用 <code>GET /pairing/status?requestId=...</code> 查询 <code>pending/approved/rejected/expired/replaced</code>。</p>
-  <p>xTab 中每次复制的提示词都会携带当前插件的稳定识别码，即 <code>browserId</code>。它用于区分浏览器和配置文件，不是配对令牌。收到识别码后，所有命令都必须显式带上该 <code>browserId</code>，事件查询也按它过滤；即使只有一个已连接浏览器也不能省略。不得根据浏览器名称、列表顺序或最近活动猜测目标。目标未连接时不得回退到其他浏览器。未提供识别码的旧客户端仍兼容单浏览器省略参数；多个浏览器时始终必填。</p>
-
-  <h3>申请连接与每次管理请求都必须上报客户端与大模型</h3>
-  <p><strong>申请连接的请求就必须上报会话 ID、实际客户端名称和大模型</strong>，并通过 <code>X-XTab-Browser-Id</code> 或请求体明确指定目标 <code>browserId</code>；桌面弹窗展示的是这份申请身份。示例中的 CHAT_UUID、ACTUAL_CLIENT、ACTUAL_MODEL、TARGET_BROWSER_ID 必须替换为当前对话的真实信息。浏览器通道就绪但未登记完整身份时，界面显示等待 AI 上报，不能算作 AI 已连接。xTab 的连接指示器和 AI 设置页会显示所有在线的「客户端 / 模型」，例如「Codex / 实际模型名称；Cursor / 实际模型名称」。<strong>多个 AI 客户端可以同时连接同一浏览器</strong>，每个客户端都必须上报自己的真实身份，不能只上报桥接进程名称。</p>
-  <p>使用本页配套的 <code>xtab-ai.mjs</code> <strong>1.6.0</strong> 与当前 xTab 宿主，通过 <code>GET /hello</code> 的 <code>version</code> 核对。服务未更新时应先更新；不要结束其他任务使用的进程。缺少或非法的身份字段返回 HTTP 400，拒绝登记和命令执行。连接申请仅在内存保留 10 分钟；用户拒绝、超时或重新申请后旧申请失效，确认时提交申请 ID。</p>
-
-  <h2>4. AI 管理接口</h2>
-  <p>基础地址：<code>http://127.0.0.1:PORT/xtab-ai</code></p>
-  <p>除 <code>/hello</code>、<code>/pair</code> 和 <code>/pairing/reject</code> 外，管理接口都带：</p>
+  <h2 id="protocol">3. 管理接口</h2>
+  <p>基础地址 <code>http://127.0.0.1:PORT/xtab-ai</code>。AI 管理请求统一携带以下头部；POST 使用 JSON。<code>/hello</code> 无需管理令牌；宿主侧 <code>/pair</code>、<code>/pairing/reject</code> 使用配对流程，不由 AI 代替用户确认。</p>
   <pre><code>Authorization: Bearer ADMIN_TOKEN
-Content-Type: application/json</code></pre>
+Content-Type: application/json
+X-XTab-Client-Id: CHAT_UUID
+X-XTab-Client-Name: ACTUAL_CLIENT
+X-XTab-Client-Model: ACTUAL_MODEL
+X-XTab-Browser-Id: TARGET_BROWSER_ID</code></pre>
+  <p>身份字段为非空普通字符串，不含控制字符；ID、名称、模型上限分别为 128、80、160 字符。名称与模型含非 ASCII 字符时使用 <code>encodeURIComponent</code> 编码，ID 不编码。浏览器 ID 也可通过 query 或请求体传入。身份非法返回 400，管理令牌无效返回 401，目标未连接返回 409。</p>
+  <table><thead><tr><th>接口</th><th>参数与结果</th></tr></thead><tbody>
+    <tr><td><code>GET /hello</code></td><td>读取协议、桥接版本和配对码。</td></tr>
+    <tr><td><code>POST /pairing/request</code></td><td>指定 <code>browserId</code>；返回 <code>{requestId,browserId,expiresAt,pending}</code>。完整身份必须随首次申请提供。</td></tr>
+    <tr><td><code>GET /pairing/status?requestId=...</code></td><td>查询申请状态；重新申请使旧申请失效。</td></tr>
+    <tr><td><code>GET /browsers</code></td><td>返回 <code>{browsers,bridge}</code>；浏览器记录含身份、版本、传输方式、连接时间及 <code>clients/intents</code>。</td></tr>
+    <tr><td><code>GET /status</code></td><td>桥接版本、端口、待执行命令数和事件游标。</td></tr>
+    <tr><td><code>POST /client/heartbeat</code></td><td>可选手动续期，不下发命令；返回 <code>{ok,browserId,client,expiresAt}</code>。</td></tr>
+    <tr><td><code>POST /client/disconnect</code></td><td><code>{browserId,clientId}</code>；返回 <code>{disconnected:true}</code>，重复调用安全。仅清理当前会话、申请与声明。</td></tr>
+    <tr><td><code>POST /client/intent</code></td><td><code>{browserId,kind,target,summary}</code>；kind 为 <code>widget/desktop/page/other</code>，target 为目标 ID 或 <code>*</code>；返回 <code>{intent,conflicts,intents}</code>。</td></tr>
+    <tr><td><code>GET /client/intents?browserId=...</code></td><td>读取目标浏览器的操作声明。同 kind 且目标相同或任一为 <code>*</code> 时构成冲突。</td></tr>
+    <tr><td><code>POST /client/intent/release</code></td><td>传 <code>kind/target</code> 释放指定声明，省略则释放当前客户端全部声明。</td></tr>
+  </tbody></table>
+  <p>写命令未声明目标时，桥接会自动补充声明，并在 202 响应中附带 <code>intent/conflicts</code>；客户端仍应主动检查冲突。注销、重置、浏览器通道关闭或桥接退出会清除对应声明。</p>
+  <p>宿主「撤销配对」调用 <code>/unpair</code> 并取消排队命令；收到 <code>pairing.action:"unpaired"</code> 后立即停止。宿主 <code>POST /reset</code> 使用本次 <code>pairId</code> 与浏览器身份清理该浏览器的配对、申请、会话和声明，不影响其他浏览器。恢复连接须重新申请，不应以重置作为常规重连步骤。</p>
 
-  <h3>随每次管理请求与心跳完整上报身份（桥接 1.6.0）</h3>
-  <p>在管理请求（<code>GET /status</code>、<code>GET /browsers</code>、<code>GET /events</code>、<code>POST /command</code>、<code>POST /client/intent</code>）和可选心跳（<code>POST /client/heartbeat</code>）中必须携带完整客户端身份；桥接校验通过后自动登记。首次管理请求即上线，之后由桥接维护心跳，<strong>不需要另起 3 秒心跳进程</strong>；客户端在线状态跟随桥接进程生命周期，桥接退出时全部结束。</p>
-  <pre><code>Authorization: Bearer ADMIN_TOKEN
-X-XTab-Client-Id: 本次 AI 对话的 UUID
-X-XTab-Client-Name: Codex
-X-XTab-Client-Model: 实际模型名称或 ID（必填）
-X-XTab-Browser-Id: 提示词中的当前 xTab 识别码</code></pre>
+  <h3>命令与结果</h3>
+  <pre><code>POST /command
+{"browserId":"TARGET_BROWSER_ID","method":"widget.list","params":{},"timeoutMs":30000}
+
+GET /events?after=CURSOR&amp;browserId=TARGET_BROWSER_ID</code></pre>
+  <p><code>/command</code> 返回 <code>202 {id,seq,browserId,method}</code>，只表示入队。继续读取事件，直到同一 <code>commandSeq</code> 的 <code>result</code> 返回；成功含 <code>ok:true,value</code>，失败含 <code>ok:false,error</code>。有依赖的操作须等待前一结果，超时不等于撤销操作，不得盲目重复写入。</p>
+  <p><code>/events</code> 返回 <code>{events,cursor,dropped,browsers}</code>；下次用返回的 cursor 作为 after。无事件时最多等待 750ms，建议每 0.5–1 秒读取。<code>dropped:true</code> 表示旧事件已截断。</p>
+  <table><thead><tr><th>事件</th><th>内容</th></tr></thead><tbody>
+    <tr><td><code>result</code></td><td><code>id/commandSeq/method/ok/value/error</code>。</td></tr>
+    <tr><td><code>browser</code></td><td>浏览器连接、断开与配对变化。</td></tr>
+    <tr><td><code>pairing</code></td><td><code>requested/paired/rejected/unpaired</code>；拒绝或撤销后停止，等待用户明确指示。</td></tr>
+    <tr><td><code>intent</code></td><td><code>declared/updated/released</code>，用于跟踪其他会话操作。</td></tr>
+  </tbody></table>
+
+  <h2 id="widgets">4. 组件、桌面与审核</h2>
+  <p><code>pluginId</code> 标识作品或本机草稿；<code>itemId</code> 标识桌面实例，二者不能互换。<code>groupId/index</code> 表示分组及组内顺序，index 从 0 开始，省略时追加；不传网格坐标。尺寸为行×列，例如 <code>2x3</code> 表示高 2、宽 3。</p>
+  <table><thead><tr><th>命令</th><th>参数与行为</th></tr></thead><tbody>
+    <tr><td><code>status</code></td><td><code>{}</code>；当前浏览器及桌面数量摘要。</td></tr>
+    <tr><td><code>desktop.groups / desktop.list</code></td><td><code>{}</code>；分组信息 / 分组与实例摘要，不含源码。</td></tr>
+    <tr><td><code>widget.list</code></td><td><code>{}</code>；本人作品、草稿及桌面脚本实例。</td></tr>
+    <tr><td><code>widget.get</code></td><td><code>{pluginId}</code> 读取作品源码，本人作品优先读取最新工作副本；<code>{itemId}</code> 读取实例保存的源码。</td></tr>
+    <tr><td><code>widget.create</code></td><td>必填 <code>source</code>；可选 <code>name/description/category/size/groupId/index/addToDesktop</code>。先保存草稿，默认添加桌面；返回 <code>plugin/item/group/desktop</code>。<code>addToDesktop:false</code> 仅保存。</td></tr>
+    <tr><td><code>widget.update</code></td><td>指定 <code>itemId</code> 或 <code>pluginId</code>；可选 <code>source/name/description/category/size/syncDesktop</code>。不传 source 时沿用现有内容；默认更新指定实例或关联实例，<code>syncDesktop:false</code> 仅保存草稿。</td></tr>
+    <tr><td><code>desktop.add</code></td><td><code>{pluginId,groupId?,index?}</code> 添加已有组件；仅传 source 创建本机脚本实例，不生成草稿。同时传入不同 source 时执行编辑权限和复制规则。</td></tr>
+    <tr><td><code>widget.publish</code></td><td><code>{pluginId,confirm:true,source?}</code>；提交审核，返回云端 <code>plugin</code>、本机 <code>workingCopyId</code> 和 <code>migratedItems</code>。</td></tr>
+    <tr><td><code>widget.delete</code></td><td><code>{itemId?,pluginId?,deleteDraft?,confirm:true}</code>；移除实例，deleteDraft 仅删除指定 local-* 草稿，不删除云端作品。</td></tr>
+    <tr><td><code>desktop.remove</code></td><td><code>{itemId,confirm:true}</code>；移除实例，保留草稿。</td></tr>
+  </tbody></table>
+  <p>源码须含完整 UserScript 头部，名称等元信息默认从头部读取；分类为效率、生活、资讯、工具、开发、娱乐。源码上限 200,000 字符，本机草稿总量上限 3 MB。仅更新源码保留每个实例的现有尺寸，只有显式传入 size 才修改尺寸。</p>
+  <h3>工作副本与权限</h3>
   <ul>
-    <li><code>X-XTab-Client-Id</code>：每个独立 AI 对话生成一次 UUID（如 Node.js <code>crypto.randomUUID()</code>），该对话后续请求复用，不能跨对话共用；长度 1–128。</li>
-    <li><code>X-XTab-Client-Name</code>：实际客户端名称，例如 Codex、Claude Code、Cursor、Trae、WorkBuddy，长度 1–80，必填，不得用会话 ID 或桥接进程名称代替。</li>
-    <li><code>X-XTab-Client-Model</code>：实际模型名称或 ID，长度 1–160，必填，从客户端配置或运行时可见信息读取，不得猜测。无法确认时停止接入并说明原因，不得省略或留空；每次请求均重新上报当前模型，切换模型时随下一次正常请求更新。</li>
-    <li>身份字段均为普通字符串，不得包含控制字符。名称和模型仅用于显示，不代替管理令牌或用户配对。</li>
-    <li>名称与模型可以包含非 ASCII 字符，发送前用 <code>encodeURIComponent</code> 编码，桥接会自动解码；标识与浏览器识别码不要编码。</li>
-    <li>目标浏览器可以来自 <code>X-XTab-Browser-Id</code>，也可以来自管理请求 query 或命令体中的 <code>browserId</code>；必须精确使用提示词识别码，不得改选其他浏览器。目标离线时等待同一目标恢复。</li>
-    <li>缺失、空白、超长或含控制字符的身份字段返回 HTTP 400，不会登记身份或下发命令；<strong>同一浏览器允许多个客户端同时在线</strong>，各自独立登记、续期与注销，互不占用名额。</li>
-    <li>心跳由桥接维护：客户端登记后桥接会自动续期并在 xTab 显示「AI 已连接」，AI 不需要额外运行心跳进程；<code>POST /client/heartbeat</code> 仅作为可选的手动续期。任务结束、用户要求停止或客户端退出时应主动 <code>POST /client/disconnect</code>；桥接进程结束会同时结束所有客户端。身份仅保存在桥接内存中，不写入配对文件。</li>
+    <li><strong>本人作品：</strong>编辑保存到受保护的本机工作副本；布局同步及公开版本更新不会覆盖该预览。编辑器与 AI 后续读取采用已保存的最新工作内容。</li>
+    <li><strong>他人开源作品：</strong>编辑前创建独立副本，返回 <code>copied:true</code>、<code>originalPluginId</code> 与副本 <code>plugin/item</code>。原作品和原实例不变；副本使用独立存储身份，不复制授权或业务数据。后续命令使用返回的副本 ID；<code>syncDesktop:false</code> 时不创建实例。</li>
+    <li><strong>他人闭源作品：</strong>禁止复制修改。归属检查失败时停止，不将错误视为编辑授权。</li>
+    <li><strong>保存与送审：</strong>保存仅落本机，与登录状态无关；提交审核须取得用户明确同意并传 <code>confirm:true</code>。提交包含实际源码与完整资源，成功后保留工作副本及资源绑定，后续编辑使用 <code>workingCopyId</code>。再次提交遵循服务端版本与审核规则。</li>
+    <li><strong>并发与失败：</strong>准备提交期间检测到新编辑时拒绝旧提交；重新读取后再提交。迟到回执不会回写旧稿。未登录或网络不可用时保留本机草稿并报错，不能报告审核成功。</li>
   </ul>
+  <p>删除组件和移除桌面实例同样须获得用户明确同意。修改完成后应回读源码、检查运行状态，并在刷新后确认工作副本仍保留；保存成功不等于已完成视觉验证或审核。</p>
+  <pre><code>{"method":"widget.update","params":{"pluginId":"local-...","source":"完整源码","syncDesktop":true}}
+{"method":"widget.publish","params":{"pluginId":"local-...","confirm":true}}</code></pre>
 
-  <h3><code>POST /client/heartbeat</code>：可选的手动续期</h3>
-  <p>心跳由桥接维护，正常接入不需要调用该接口。需要手动确认或延长在线状态时，可用同一套身份头发送一次心跳；心跳只刷新在线状态，不下发命令。桥接会持续为已登记客户端续期，客户端在线状态与桥接进程同生命周期。</p>
-  <pre><code>curl -X POST -H "Authorization: Bearer ADMIN_TOKEN" -H "Content-Type: application/json" \
-  -H "X-XTab-Client-Id: CHAT_UUID" -H "X-XTab-Client-Name: ACTUAL_CLIENT" \
-  -H "X-XTab-Client-Model: ACTUAL_MODEL" -H "X-XTab-Browser-Id: TARGET_BROWSER_ID" \
-  -d "{\"browserId\":\"TARGET_BROWSER_ID\"}" http://127.0.0.1:17333/xtab-ai/client/heartbeat</code></pre>
-  <p>返回 <code>200 {ok:true, browserId, client, expiresAt}</code>。目标浏览器未连接返回 409，此时应提示用户重新打开 xTab 或重新申请连接；管理令牌或身份无效分别返回 401/400。会话结束立即调用下面的 <code>/client/disconnect</code>。</p>
+  <h3>网址图标</h3>
+  <pre><code>{"method":"url.create","params":{"url":"https://example.com","name":"示例网站","groupId":"...","index":0,"iconText":"示例","backgroundColor":"#1890ff","size":"1x1"}}</code></pre>
+  <p>可选 <code>iconSrc</code> 支持 HTTP(S) 图片或 PNG/JPEG/WebP/GIF 的 base64 data URL。外部图片会下载并转换，失败可直接传 data URL；未提供图片时使用文字图标。</p>
 
-  <h3><code>POST /client/disconnect</code>：结束会话</h3>
-  <p>任务结束后必须主动断开，用户断开或客户端退出时也要调用；使用相同管理令牌提交：</p>
-  <pre><code>{
-  "browserId": "提示词中的当前 xTab 识别码",
-  "clientId": "登记时使用的同一 UUID"
-}</code></pre>
-  <p>返回 <code>200 {disconnected:true}</code>，重复注销也成功；移除该浏览器中的当前客户端会话、操作声明与匹配的连接申请，其他客户端不受影响。用户点击「断开并撤销配对」时由 xTab 调用 <code>/unpair</code>，桥接会向每个在线客户端推送 <code>pairing</code>（<code>action:"unpaired"</code>）事件并取消排队命令；收到后必须立即停止操作，如需继续必须重新调用 <code>/pairing/request</code>。<code>GET /browsers</code> 返回的每个浏览器包含 <code>clients</code> 与 <code>intents</code> 数组；WebSocket 和 HTTP 连接均会把更新同步到 xTab。</p>
-
-  <h3><code>POST /reset</code>：xTab 侧重置连接</h3>
-  <p>xTab 设置中的「重置连接」按钮由宿主调用该接口，用于清理该浏览器上残留的配对或客户端。请求体携带本次运行 <code>GET /hello</code> 返回的 <code>pairId</code> 和当前浏览器身份；桥接会删除该浏览器的配对令牌，清空它的待确认申请、在线客户端与操作声明，不执行任何命令，其他浏览器的配对令牌和客户端不受影响。重置后必须重新调用 <code>/pairing/request</code> 申请连接并由用户确认。旧版桥接没有该接口时，xTab 会提示更新本文件。</p>
-
-  <h3><code>POST /client/intent</code>：声明正在修改的目标（多 AI 协作）</h3>
-  <p>多个 AI 客户端同时连接时，修改组件、桌面或浏览器页面前先声明目标。桥接会把声明广播给其他客户端，并在写命令的 <code>202</code> 响应里返回 <code>intent</code> 与 <code>conflicts</code>。<strong>声明只提示、不阻断命令</strong>；发现其他客户端正在修改同一目标时，先询问用户或避开，不要同时改同一处。</p>
-  <pre><code>{
-  "browserId": "TARGET_BROWSER_ID",
-  "kind": "widget",
-  "target": "桌面卡片 itemId 或插件 pluginId",
-  "summary": "重构组件脚本"
-}</code></pre>
-  <pre><code>curl -X POST -H "Authorization: Bearer ADMIN_TOKEN" -H "Content-Type: application/json" \
-  -H "X-XTab-Client-Id: CHAT_UUID" -H "X-XTab-Client-Name: ACTUAL_CLIENT" \
-  -H "X-XTab-Client-Model: ACTUAL_MODEL" -H "X-XTab-Browser-Id: TARGET_BROWSER_ID" \
-  -d "{\"browserId\":\"TARGET_BROWSER_ID\",\"kind\":\"widget\",\"target\":\"ITEM_ID\",\"summary\":\"重构组件脚本\"}" \
-  http://127.0.0.1:17333/xtab-ai/client/intent</code></pre>
+  <h2 id="widget-runtime">5. 运行状态与截图</h2>
+  <p>先通过 capabilities 确认命令可用。扩展必须指定目标 xTab 的 <code>tabId</code> 和桌面 <code>itemId</code>；网页版仅控制当前页面，不接受 tabId。目标实例须已挂载，必要时先打开所在分组或文件夹。</p>
+  <pre><code>{"method":"widget.detail.open","params":{"tabId":7,"itemId":"...","options":{"width":"90%","height":"82%","header":false}}}
+{"method":"widget.detail.update","params":{"tabId":7,"itemId":"...","options":{"fullscreen":true}}}
+{"method":"widget.runtime.status","params":{"tabId":7,"itemId":"..."}}
+{"method":"widget.detail.close","params":{"tabId":7,"itemId":"..."}}</code></pre>
   <ul>
-    <li><code>kind</code> 只能是 <code>widget</code>（组件草稿/源码）、<code>desktop</code>（桌面布局）、<code>page</code>（浏览器页面/标签页）、<code>other</code>；<code>target</code> 为具体目标 ID，<code>*</code> 表示该类型全部目标；<code>summary</code> 说明正在做什么。</li>
-    <li>返回 <code>{ intent, conflicts, intents }</code>。<code>conflicts</code> 列出同一浏览器下 <code>kind</code> 相同且目标相同或任一方为 <code>*</code> 的其他客户端声明。</li>
-    <li><code>GET /client/intents?browserId=TARGET_BROWSER_ID</code> 读取当前所有声明；<code>POST /client/intent/release</code> 释放声明，传 <code>kind/target</code> 只释放对应项，省略则释放本客户端全部声明。</li>
-    <li>未主动声明就发送写命令时，桥接会自动补一条声明并广播：<code>widget.create/update/publish/delete</code>、<code>desktop.add/remove</code>、<code>url.create</code>、<code>page.evaluate</code>、<code>debugger.command</code>，以及常见写入类 <code>browser.call</code>；自动声明会随下一条写命令更新。</li>
-    <li>声明在客户端注销、用户重置、浏览器通道关闭或桥接退出时清除；<code>/events</code> 会推送 <code>type:"intent"</code>、<code>action</code> 为 <code>declared/updated/released</code> 的事件。</li>
+    <li>打开、更新使用 <a href="https://xtab.ycwlsoft.com/site/widget-doc.html#api">GM_openDetail 配置项</a>；更新保留未传字段，未打开时拒绝更新。重复打开仅更新选项，关闭重开恢复该次参数与默认值。</li>
+    <li>宽高可为像素或 (0,100]% 字符串；外框始终受可用视口约束。fullscreen 是标签页内最大化，header 默认 false，组件需提供关闭入口。</li>
+    <li>状态含 <code>detail.open/loading/ready/error/fullscreen/header/options/bounds/resizable/resizing</code>。ready 仅表示脚本初始化完成，业务数据和图片需另行验证。</li>
+    <li>命令不修改源码、桌面布局或组件存储，也不触发组件点击函数；须单独验证真实入口。日志与网络事件通过 <code>browser.events</code> 读取。</li>
   </ul>
+  <pre><code>{"method":"screenshot","params":{"itemId":"...","groupId":"..."}}</code></pre>
+  <p>组件截图仅扩展支持，需要现有 xTab 标签页；会临时激活目标页后恢复。返回 PNG <code>dataUrl</code> 和宽高，可保存本地。浏览器权限或内部页面限制导致失败时应如实报告，不能用运行状态替代截图验收。</p>
+  <p>组件实现参考：<a href="templates/detail-window.js">普通详情</a> · <a href="templates/detail-custom.js">自定义标题栏</a> · <a href="templates/detail-fullscreen.js">全屏详情</a> · <a href="templates/render-crawler.js">页面采集</a>。独立详情窗口、后台常驻和跨页面消息的完整契约见开发文档的 <a href="https://xtab.ycwlsoft.com/site/widget-doc.html#api">GM API</a>、<a href="https://xtab.ycwlsoft.com/site/widget-doc.html#render-crawler">页面渲染</a>及<a href="https://xtab.ycwlsoft.com/site/widget-doc.html#background">后台运行</a>。</p>
 
-  <h3><code>POST /command</code></h3>
-  <p>提交一条命令：</p>
-  <pre><code>{
-  "browserId": "提示词中的当前 xTab 识别码",
-  "method": "widget.create",
-  "params": {},
-  "timeoutMs": 30000
-}</code></pre>
-  <p>返回 <code>202 {id, seq, browserId, method}</code>。202 只表示已排队，<strong>必须继续读取 <code>/events</code> 直到拿到同 <code>seq</code> 的 <code>result</code></strong>。</p>
-
-  <h3><code>GET /events?after=CURSOR&amp;browserId=可省略</code></h3>
-  <p>返回：</p>
-  <pre><code>{ "events": [], "cursor": 12, "dropped": false, "browsers": [] }</code></pre>
+  <h2 id="browser-tools">6. 浏览器工具</h2>
+  <p>扩展配对后按 <code>browser.capabilities</code> 返回的方法、事件与权限操作，无需逐条重新配对。Firefox 不支持 Chromium debugger；网页版不提供扩展工具。内部页面、企业策略、用户手势和文件权限仍受浏览器限制。</p>
+  <table><thead><tr><th>命令</th><th>参数与行为</th></tr></thead><tbody>
+    <tr><td><code>browser.capabilities</code></td><td><code>{}</code>；实际可用方法、事件、权限与调试目标。</td></tr>
+    <tr><td><code>browser.call</code></td><td><code>{api,args,callback?}</code>；api 为相对 chrome 的方法路径，支持同步和 Promise；仅回调 API 传 callback:true，读取 runtime.lastError，不自动重试。</td></tr>
+    <tr><td><code>page.evaluate</code></td><td><code>{tabId,expression,contextId?,returnByValue?}</code>；自动连接调试，默认等待 Promise，返回原始 CDP result；页面异常使命令失败。</td></tr>
+    <tr><td><code>page.dom</code></td><td><code>{tabId,depth?,pierce?}</code>；读取 DOM。</td></tr>
+    <tr><td><code>page.screenshot</code></td><td><code>{tabId,fullPage?}</code>；返回 PNG dataUrl，默认截取视口，不切换标签页。</td></tr>
+    <tr><td><code>debugger.attach / debugger.detach</code></td><td><code>{tabId}</code>；连接 / 释放调试。复现前 attach，历史日志不保证可恢复。</td></tr>
+    <tr><td><code>debugger.command</code></td><td><code>{tabId,method,params?}</code>；发送 CDP 命令，也支持 <code>target:{tabId,sessionId}</code> 子会话。</td></tr>
+    <tr><td><code>browser.subscribe / browser.unsubscribe</code></td><td><code>{event,args?}</code> 订阅浏览器事件；用返回的 <code>{id}</code> 取消订阅。</td></tr>
+    <tr><td><code>browser.events</code></td><td><code>{after,limit?}</code>；读取控制台、异常、网络与订阅事件。</td></tr>
+  </tbody></table>
+  <pre><code>{"method":"browser.call","params":{"api":"tabs.query","args":[{}]}}
+{"method":"page.evaluate","params":{"tabId":7,"expression":"document.title"}}
+{"method":"browser.subscribe","params":{"event":"webRequest.onBeforeRequest","args":[{"urls":["https://example.com/*"]},["requestBody"]]}}
+{"method":"debugger.command","params":{"tabId":7,"method":"Network.getResponseBody","params":{"requestId":"..."}}}</code></pre>
   <ul>
-    <li>把上一次的 <code>cursor</code> 作为下一次的 <code>after</code>。</li>
-    <li>没有事件时最多等待 750ms。</li>
-    <li><code>result</code> 事件带 <code>id</code>、<code>commandSeq</code>、<code>method</code>、<code>ok</code>、<code>value</code> 或 <code>error</code>。</li>
-    <li><code>browser</code> 事件表示浏览器连接、断开或配对。</li>
-    <li><code>pairing</code> 事件表示连接申请变化，<code>action</code> 为 <code>requested</code>、<code>paired</code>、<code>rejected</code> 或 <code>unpaired</code>。收到 <code>rejected</code> 时不要自动重复申请；收到 <code>unpaired</code> 时立即停止操作，只有用户明确要求后才能重新申请连接。</li>
-    <li><code>intent</code> 事件表示某个客户端声明或释放了操作目标，<code>action</code> 为 <code>declared</code>、<code>updated</code>、<code>released</code>。看到其他客户端正在修改同一目标时先与用户确认或避开。</li>
-    <li>建议每 0.5–1 秒读取一次。</li>
-  </ul>
-
-  <h3><code>GET /browsers</code></h3>
-  <p>列出当前已连接浏览器，附带 <code>bridge</code> 信息。返回示例：</p>
-  <pre><code>{
-  "browsers": [
-    {
-      "id": "b7c5...",
-      "label": "Chrome",
-      "browser": "chrome",
-      "version": "131",
-      "platform": "Windows",
-      "kind": "extension",
-      "extensionVersion": "1.1.26",
-      "transport": "websocket",
-      "connectedAt": 1765500000000,
-      "lastSeen": 1765500005000,
-      "activeAt": 0
-    }
-  ]
-}</code></pre>
-
-  <h3><code>GET /status</code></h3>
-  <p>返回桥接版本、端口、待执行命令数和事件游标。</p>
-
-  <h2>5. 命令</h2>
-  <p>所有命令都在 <code>params</code> 里传参。分组位置使用<strong>分组内顺序</strong>（<code>index</code> 从 0 开始，省略表示追加），不传网格坐标。</p>
-
-  <h3>只读</h3>
-  <table>
-    <thead>
-      <tr><th>method</th><th>params</th><th>返回</th></tr>
-    </thead>
-    <tbody>
-      <tr><td><code>status</code></td><td><code>{}</code></td><td>当前浏览器、桌面分组与图标数量</td></tr>
-      <tr><td><code>desktop.groups</code></td><td><code>{}</code></td><td>分组 <code>id</code>、名称、顺序、图标数</td></tr>
-      <tr><td><code>desktop.list</code></td><td><code>{}</code></td><td>分组与图标摘要（不含源码）</td></tr>
-      <tr><td><code>widget.list</code></td><td><code>{}</code></td><td>「我创建的」插件摘要 + 桌面脚本卡片</td></tr>
-      <tr><td><code>widget.get</code></td><td><code>{"itemId":"..."}</code> 或 <code>{"pluginId":"..."}</code></td><td>组件摘要和源码</td></tr>
-    </tbody>
-  </table>
-
-  <h3 id="widget-runtime">组件详情与运行状态调试</h3>
-  <p>先读取 <code>browser.capabilities</code>，确认其 <code>commands</code> 包含以下命令。需要更新扩展及本机 <code>xtab-ai.mjs</code>。每条命令外层明确指定 <code>browserId</code>，结果查询也按该 ID 过滤。</p>
-  <pre><code>{"browserId":"目标识别码","method":"widget.detail.open","params":{"tabId":7,"itemId":"卡片实例 ID","options":{"fullscreen":true,"header":false,"width":1100,"height":720}}}
-{"browserId":"目标识别码","method":"widget.detail.update","params":{"tabId":7,"itemId":"卡片实例 ID","options":{"fullscreen":false,"width":900}}}
-{"browserId":"目标识别码","method":"widget.runtime.status","params":{"tabId":7,"itemId":"卡片实例 ID"}}
-{"browserId":"目标识别码","method":"widget.detail.close","params":{"tabId":7,"itemId":"卡片实例 ID"}}</code></pre>
-  <ul>
-    <li><code>itemId</code> 来自 <code>widget.list</code> 的桌面实例，不能替换为插件草稿 ID。扩展必须指定目标 xTab 的 <code>tabId</code>；网页版只控制当前页面，禁止传 tabId。未挂载实例请先打开所在分组或文件夹。</li>
-    <li>打开和更新支持 <code>width/height/radius/padding/minWidth/minHeight/maxWidth/maxHeight/offset</code> 数字；<code>fullscreen/header/frame/resizable/closeOnBackdrop/closeOnEsc/showOpenPage/showFullscreen/showClose/mask/maskBlur/draggable/border/shadow/animation/lockScroll/restoreFocus</code> 布尔值；<code>title</code>（最多 80 字符）、<code>background/color/maskColor</code> 颜色、<code>align</code>（center/top/bottom）。<code>header</code> 默认 false，<code>showClose/showOpenPage/showFullscreen/mask/maskBlur/closeOnBackdrop/closeOnEsc/shadow/animation/lockScroll/restoreFocus</code> 默认 true，<code>draggable/border</code> 默认 false；<code>width/height</code> 接受像素数字或大于 0、不超过 100 的百分比字符串（如 <code>"90%"</code>）。动态内容优先百分比。普通窗口保留 20px 安全边距，100% 也不溢出。全屏为标签页内最大化，不是浏览器 F11。更新保留未传字段，详情未打开时拒绝更新。</li>
-    <li><code>resizable:true</code> 启用右下角拖拽手柄（默认 false）；方向键微调、Shift 加速。最大化和小屏自动全屏时暂停缩放；百分比尺寸拖拽后仍使用百分比，关闭重开恢复声明值。状态中的 <code>detail.resizable/resizing</code> 表示当前是否可调整/正在调整。</li>
-    <li>返回 <code>itemId/tabId</code> 和实际 <code>detail.open/loading/ready/error/fullscreen/header/options/bounds</code>。ready 仅表示脚本初始化成功，业务网络、图片仍需另外等待；先核对状态再截图。</li>
-    <li>控制详情不修改源码、桌面布局或用户存储。已打开时重复打开只更新明确选项，不重建实例；关闭后再次打开使用该次参数与默认值。</li>
-    <li>直接控制宿主不会触发组件的点击处理函数，仍需单独验证真实入口。日志和网络统一用 <code>browser.events</code>。</li>
-  </ul>
-  <p>组件脚本可直接使用 <code>GM_openDetail({width:'90%',height:'88%',resizable:true})</code>，用 <code>GM_setDetailOptions({fullscreen:true})</code> 最大化或 <code>GM_setDetailOptions({resizable:false})</code> 禁用拖拽。<code>header</code> 默认 <code>false</code>（不显示宿主标题栏），组件应在详情内提供 <code>GM_closeDetail()</code> 关闭入口；需要宿主标题栏时显式传 <code>header:true</code>；设置 <code>closeOnBackdrop:false</code> / <code>closeOnEsc:false</code> 可分别禁用点击遮罩 / Esc 关闭；还可配置 <code>title</code>、<code>showOpenPage/showFullscreen/showClose</code>、<code>mask/maskBlur/maskColor</code>、<code>background/color/border/shadow</code>、<code>padding</code>、<code>minWidth/minHeight/maxWidth/maxHeight</code>、<code>align/offset</code>、<code>animation</code>、<code>lockScroll</code>、<code>restoreFocus</code> 等。临时跨详情数据可用 <code>GM_openDetail(options, data)</code> 传入并由详情读取 <code>GM_info.detailData</code>；详情用 <code>GM_closeDetail(data)</code> 或 <code>GM_setDetailData(data)</code> 回传，卡片用 <code>GM_onDetailClose(callback)</code> 接收，不写入存储。</p>
-  <p>需要把详情脱离页面显示为独立窗口时，卡片可调用 <code>GM_openDetailForm(form, options?, data?)</code>：<code>form</code> 为 <code>"dialog"</code>（普通页内弹窗，等同 <code>GM_openDetail</code>）、<code>"pip"</code>（无边框画中画窗口，Document Picture-in-Picture）或 <code>"popup"</code>（独立浮出窗口）。<code>options</code> 与 <code>data</code> 同 <code>GM_openDetail</code>，窗口内重新创建详情沙箱（<code>GM_info.view === "detail"</code>），关闭回传与 <code>GM_onDetailClose</code> 不变，用户直接关闭画中画或独立窗口也会触发回传；已打开详情时重复调用只更新选项、不切换形态。<code>pip</code> / <code>popup</code> 仅 Chromium 扩展支持，网页版、编辑器预览、Firefox 或不支持/被浏览器拦截时自动回退普通页内详情弹窗；<code>popup</code> 需在点击或键盘回调中直接调用。</p>
-  <p>关窗前同步设置可在详情注册 <code>GM_onBeforeDetailClose(async () =&gt; { await syncSettings(); })</code>。正常关闭（包括 Esc、点击外部、<code>GM_closeDetail()</code> 和 AI <code>widget.detail.close</code>）会等待同步，失败或 15 秒超时保留窗口供重试；重复关闭不会重复写入。回调中不要再次关闭详情；页面刷新或浏览器强制关闭不保证执行。</p>
-  <p>需要后台读取 JS 渲染页面而不打开可见页面时，组件可调用 <code>GM_renderPage(url, options)</code>：默认 <code>mode:'hidden'</code> 在当前扩展页用屏幕外隐藏 iframe 加载目标页，渲染后按脚本提供的 <code>extract</code> 声明式规则只读提取文本/属性/HTML，结束后立即移除，不创建标签页/窗口或抢焦点；目标站点禁止嵌入时会超时提示，可显式改用 <code>tab</code>/<code>window</code> 兼容。网页版和编辑器预览不可用。规则与爬虫实践见组件开发文档「宿主页面渲染」/在线文档第 7 节，可直接复制模板 <a href="templates/render-crawler.js">百度热搜无感采集模板</a>。</p>
-  <p>需要组件在关闭 xTab 标签页后继续运行时，在源码头部声明 <code>@background</code>（可另写 <code>@backgroundAutoStart true</code> 声明允许自动启动，默认关闭且需用户同意）。同一份源码用 <code>GM_info.view === 'background'</code> 区分后台入口：组件界面调用 <code>GM_backgroundConnect({start?})</code> 连接并取得端口（<code>postMessage/onMessage/stop/close/state</code>），配合 <code>GM_onBackgroundStateChange(fn)</code> 监听状态；后台入口用 <code>GM_onBackgroundMessage(fn)</code> 接收消息并返回回复、<code>GM_backgroundBroadcast(data)</code> 广播、<code>GM_onBackgroundStop(fn)</code> 同步收尾。后台可用 GM_fetch、GM_storage、GM_cloudStorage、GM_user、GM_poll、GM_readFile、GM_loadLibrary，不支持详情/卡片/媒体/页面/跨页面能力；最多同时运行 4 个后台，单条消息上限 256 KB，仅 Chromium 扩展可用；后台可用能力与生命周期、商城「后台运行」标记规则见组件开发文档第 8 节。</p>
-  <p>需要可见界面、音频、画中画或用户手势时改用独立页：卡片或详情调用 <code>GM_openPage(route?)</code> 打开当前组件标签页（<code>GM_info.view === 'page'</code>），独立页内用 <code>GM_setRoute(route)</code> / <code>GM_onRouteChange(fn)</code> / <code>GM_info.route</code> 管理路由；同一组件的卡片、详情与独立页可通过 <code>GM_pagePostMessage(data)</code> / <code>GM_onPageMessage(fn)</code> 广播普通 JSON（单条 256 KB，仅本机同组件页面间传递，不持久化，发送方不收自己的广播）。</p>
-  <p>完整可复制模板：<a href="templates/detail-window.js">普通窗口</a> · <a href="templates/detail-custom.js">无标题窗口</a> · <a href="templates/detail-fullscreen.js">全屏应用</a>。卡片与详情各自在独立沙箱执行源码，按 GM_info.view 初始化，不共享内存。</p>
-
-  <h3>创建脚本组件</h3>
-  <pre><code>{
-  "method": "widget.create",
-  "params": {
-    "source": "完整 UserScript 源码，含 ==UserScript== 头部",
-    "name": "可选，默认取 @name",
-    "description": "可选，默认取 @description",
-    "category": "效率 / 生活 / 资讯 / 工具 / 开发 / 娱乐",
-    "size": "行x列，宽高可独立设置，最小 1x1；2x3 表示 2 行 3 列",
-    "groupId": "desktop.groups 返回的分组 id",
-    "index": 0,
-    "addToDesktop": true
-  }
-}</code></pre>
-  <ul>
-    <li>会先保存为「我创建的」草稿，再按 <code>groupId/index</code> 添加到桌面。</li>
-    <li>返回 <code>plugin</code>、<code>item</code>、<code>group</code>、<code>desktop</code>。</li>
-    <li><code>source</code> 不超过 200 KB；必须包含完整的 <code>// ==UserScript== ... // ==/UserScript==</code> 头部。</li>
-    <li>组件开发规范见 <a href="https://xtab.ycwlsoft.com/site/widget-doc.html">https://xtab.ycwlsoft.com/site/widget-doc.html</a>。</li>
-  </ul>
-
-  <h3>修改脚本组件</h3>
-  <pre><code>{
-  "method": "widget.update",
-  "params": {
-    "itemId": "桌面卡片 id，或",
-    "pluginId": "插件草稿 id",
-    "source": "可选，不传则使用现有源码",
-    "name": "可选",
-    "description": "可选",
-    "size": "可选，行x列",
-    "syncDesktop": true
-  }
-}</code></pre>
-  <ul>
-    <li>修改草稿后，默认自动同步桌面所有同款卡片（<code>syncDesktop:false</code> 可关闭）。</li>
-    <li>仅更新源码会保留各张桌面卡片已有的宽高；显式传入 <code>size</code> 才改变桌面尺寸。</li>
-    <li>修改自己的已发布作品会保存为受保护的本机草稿，可继续编辑并提交新版审核；布局同步和公开版本更新不会覆盖作者预览。修改他人的开源组件会先创建独立副本，返回 <code>copied: true</code> 和副本 <code>plugin</code>/<code>item</code>，后续操作使用副本标识；原组件不变。闭源组件不允许复制修改，归属无法确认时停止。</li>
-  </ul>
-
-  <h3>提交审核</h3>
-  <pre><code>{
-  "method": "widget.publish",
-  "params": {
-    "pluginId": "插件草稿 id",
-    "confirm": true
-  }
-}</code></pre>
-  <ul>
-    <li><strong>调用前必须在对话里问用户是否提交审核</strong>，得到明确同意后才传 <code>confirm:true</code>。</li>
-    <li>未登录或网络不可用时只会保存本机草稿，并返回错误；告诉用户登录后再试。</li>
-    <li>已发布插件再次提交会走服务端版本与审核规则。</li>
-    <li>送审成功返回云端 <code>plugin</code> 与本机 <code>workingCopyId</code>；桌面继续绑定本机工作副本和资源，后续编辑使用 <code>workingCopyId</code>。准备提交期间若草稿已被更新，会保留新编辑并提示重新读取后提交。</li>
-  </ul>
-
-  <h3>删除 / 移除</h3>
-  <pre><code>{ "method": "widget.delete", "params": { "itemId": "桌面卡片 id", "confirm": true } }</code></pre>
-  <pre><code>{ "method": "widget.delete", "params": { "pluginId": "local-...", "deleteDraft": true, "confirm": true } }</code></pre>
-  <pre><code>{ "method": "desktop.remove", "params": { "itemId": "桌面卡片 id", "confirm": true } }</code></pre>
-  <ul>
-    <li>同样<strong>必须先问用户</strong>。</li>
-    <li><code>deleteDraft</code> 只对本机 <code>local-*</code> 草稿有效；已发布插件不能删除服务端记录，只能从桌面移除。</li>
-    <li>从桌面移除不会删除「我创建的」草稿。</li>
-  </ul>
-
-  <h3>把已有草稿或源码添加到桌面</h3>
-  <pre><code>{ "method": "desktop.add", "params": { "pluginId": "插件 id", "groupId": "分组 id", "index": 0 } }</code></pre>
-  <p>也可以直接传 <code>source</code> 创建一张本机脚本卡片（不生成草稿）。</p>
-
-  <h3>创建网址图标</h3>
-  <pre><code>{
-  "method": "url.create",
-  "params": {
-    "url": "https://example.com",
-    "name": "示例网站",
-    "groupId": "分组 id",
-    "index": 0,
-    "iconText": "示例",
-    "iconSrc": "data:image/png;base64,...",
-    "backgroundColor": "#1890ff",
-    "size": "1x1"
-  }
-}</code></pre>
-  <ul>
-    <li><code>iconSrc</code> 支持 <code>http(s)</code> 图片或 <code>data:image/(png|jpeg|webp|gif);base64,...</code>；外部图片会先下载并转成 data URL，失败时请直接传 data URL。</li>
-    <li>不传 <code>iconSrc</code> 时按 <code>iconText</code> 生成文字图标。</li>
-    <li>AI 可以自己生成小尺寸图标，但不要把大图或无关内容塞进桌面。</li>
-  </ul>
-
-  <h3>截图</h3>
-  <pre><code>{ "method": "screenshot", "params": { "itemId": "桌面卡片 id", "groupId": "分组 id" } }</code></pre>
-  <ul>
-    <li>仅扩展版支持；网页版会返回「网页版暂不支持组件截图」。</li>
-    <li>需要 xTab 桌面标签页存在；后台会临时切到该标签页截图，然后恢复原来的标签页。</li>
-    <li>返回 <code>dataUrl</code>（PNG）和宽高。AI 可以保存成文件发给用户看，不要上传到外部服务。</li>
-  </ul>
-
-  <h2>6. 浏览器 API、网页与爬虫调试</h2>
-  <p>扩展版配对后可使用下列工具，不需要逐条操作再次配对。先调用 <code>browser.capabilities</code> 获取当前浏览器实际提供的方法、事件、权限和调试目标；不可用的 API 会返回明确错误。更新扩展后也要更新本文件旁的 <code>xtab-ai.mjs</code>（桥接版本 1.6.0 或更新），旧服务会拒绝新命令。</p>
-  <pre><code>{ "method": "browser.capabilities" }
-{ "method": "browser.call", "params": { "api": "tabs.query", "args": [{}] } }</code></pre>
-  <p>后续命令的 <code>tabId</code> 使用上一步返回的目标标签页 ID；存在多个已连接浏览器时仍须传外层 <code>browserId</code>。<code>browser.call</code> 使用相对 <code>chrome</code> 的方法路径，支持同步和 Promise API。仅支持回调的 API 加 <code>callback:true</code>，错误会读取 <code>runtime.lastError</code>；不会自动重试，以免重复写入。</p>
-  <pre><code>{ "method": "browser.call", "params": { "api": "tabs.create", "args": [{ "url": "https://example.com" }] } }
-{ "method": "browser.call", "params": { "api": "tabs.reload", "args": [7] } }
-{ "method": "browser.call", "params": { "api": "cookies.getAll", "args": [{ "url": "https://example.com" }] } }
-{ "method": "browser.call", "params": { "api": "storage.local.get", "args": [["crawlerState"]] } }
-{ "method": "browser.call", "params": { "api": "storage.local.set", "args": [{ "crawlerState": { "page": 2 } }] } }
-{ "method": "browser.call", "params": { "api": "downloads.download", "args": [{ "url": "https://example.com/report.csv", "filename": "report.csv" }] } }</code></pre>
-  <h3>页面执行、DOM 和截图</h3>
-  <p>下列页面命令会自动 attach 并启用 Runtime、Log、Network 事件。执行返回原始 CDP <code>result</code>，页面异常使命令失败。表达式可返回 Promise，默认等待完成；返回 DOM 节点等对象时使用 <code>returnByValue:false</code> 获取句柄，再调用 <code>Runtime.getProperties</code>，使用后调用 <code>Runtime.releaseObject</code>。原始 DOM 和 CDP 操作均可通过 <code>debugger.command</code> 调用。</p>
-  <pre><code>{ "method": "page.evaluate", "params": { "tabId": 7, "expression": "JSON.stringify(Array.from(document.querySelectorAll('a'), a =&gt; ({text:a.textContent,href:a.href})))" } }
-{ "method": "page.dom", "params": { "tabId": 7, "depth": 3, "pierce": true } }
-{ "method": "page.evaluate", "params": { "tabId": 7, "expression": "document.querySelector('h1').textContent = '调试页面'" } }
-{ "method": "page.screenshot", "params": { "tabId": 7, "fullPage": true } }</code></pre>
-  <p><code>page.screenshot</code> 返回 PNG <code>dataUrl</code>，不要求切换标签页。省略 <code>fullPage</code> 截取视口。超大页面应使用 <code>Page.captureScreenshot</code> 的 <code>clip</code> 分块截图或 JPEG 压缩参数。原有 <code>screenshot</code> 仍用于 xTab 指定组件截图。</p>
-  <h3>缓存与网页存储</h3>
-  <p>网页 localStorage、sessionStorage、IndexedDB 和 Cache Storage 可在目标页面通过 <code>page.evaluate</code> 使用原生 JavaScript 操作，遵循该执行上下文的来源。扩展存储用 <code>browser.call</code> 的 <code>storage.local/session/sync</code>。清理指定来源的浏览数据可用 <code>browsingData.remove</code>，HTTP 缓存调试可用 CDP Network 域。</p>
-  <pre><code>{ "method": "page.evaluate", "params": { "tabId": 7, "expression": "localStorage.setItem('crawler:page','2'); localStorage.getItem('crawler:page')" } }
-{ "method": "page.evaluate", "params": { "tabId": 7, "expression": "caches.keys()" } }
-{ "method": "page.evaluate", "params": { "tabId": 7, "expression": "caches.open('crawler-debug').then(async c =&gt; { await c.put('/crawler-result', new Response('test')); return (await c.match('/crawler-result')).text(); })" } }
-{ "method": "page.evaluate", "params": { "tabId": 7, "expression": "indexedDB.databases()" } }
-{ "method": "debugger.command", "params": { "tabId": 7, "method": "Network.setCacheDisabled", "params": { "cacheDisabled": true } } }</code></pre>
-  <h3>控制台、异常、网络请求与浏览器事件</h3>
-  <pre><code>{ "method": "debugger.attach", "params": { "tabId": 7 } }
-{ "method": "browser.events", "params": { "after": 0, "limit": 100 } }
-{ "method": "debugger.command", "params": { "tabId": 7, "method": "Network.getResponseBody", "params": { "requestId": "从 Network.responseReceived 获取" } } }
-{ "method": "browser.subscribe", "params": { "event": "webNavigation.onCompleted" } }
-{ "method": "browser.subscribe", "params": { "event": "webRequest.onBeforeRequest", "args": [{ "urls": ["https://example.com/*"] }, ["requestBody"]] } }
-{ "method": "browser.unsubscribe", "params": { "id": "订阅返回的 id" } }
-{ "method": "debugger.detach", "params": { "tabId": 7 } }</code></pre>
-  <p>浏览器事件存放在扩展侧，通过 <code>browser.events</code> 命令返回，与 HTTP <code>/events</code> 的命令结果游标分开。将返回的 <code>cursor</code> 作为下一次 <code>after</code>。调试事件含 <code>source</code>、<code>method</code>、<code>params</code>；包括 console、异常及网络活动。最多保留 512 条/4 MB，单条大事件带 <code>truncated:true</code>，过旧游标带 <code>dropped:true</code>。后台重建后旧游标可能返回 <code>reset:true</code>，此时从返回的新游标继续。历史控制台日志不保证可恢复；需在复现前 attach。</p>
-  <p>同进程 iframe 可从 Runtime 执行上下文事件找到 <code>contextId</code>，传给 <code>page.evaluate</code>。跨进程 iframe/worker 可通过 <code>Target.setAutoAttach</code> 建立子会话，再使用 <code>target:{tabId:7,sessionId:"..."}</code> 调用 <code>debugger.command</code>，并在子会话开启需要的域。浏览器版本决定子会话支持情况。</p>
-  <p>默认超时 30 秒，可传 <code>timeoutMs</code>（1000–120000）；超时仅停止等待，不代表撤销已执行操作。结果上限 6 MB，超限会报错，需要缩小查询或分页。关闭、撤销配对或连接中断会解除本连接的调试、取消旧排队命令并移除事件监听，已执行的修改不会回滚。</p>
-  <p>上述工具超时位于 <code>params.timeoutMs</code>；HTTP 请求体外层的 <code>timeoutMs</code> 独立控制桥接等待时间（默认 30000，上限 120000）。长任务应同时设置，并给传输预留时间，例如外层 <code>timeoutMs:120000</code>、内层 <code>params.timeoutMs:110000</code>。</p>
-  <p>浏览器开发命令可并发执行，因此脚本暂停时仍可读取事件和发送 <code>Fetch.continueRequest</code> / <code>Debugger.resume</code>；有依赖的操作须等待前一条 <code>result</code> 成功后再提交。网络请求体中的 ArrayBuffer/TypedArray 返回 <code>{type:"binary",encoding:"base64",data:"...",byteLength:123}</code>，可按 base64 还原字节。</p>
-  <p>浏览器仍会限制内部页面、企业策略、用户手势、文件访问和未授予权限；调试时 Chromium 会显示自己的调试提示条。JSON 不能直接传递函数，<code>scripting.executeScript</code> 可传扩展文件，动态源码请用 <code>page.evaluate</code>；需返回同步值的阻断事件不能通过事件订阅实现，可用 CDP Fetch 域调试请求。Firefox 支持其实际提供的浏览器 API，不支持 Chromium debugger；网页版不提供这些扩展能力。</p>
-
-  <h2>7. 推荐工作流</h2>
-  <ol>
-    <li><code>GET /browsers</code> 精确匹配提示词中的 xTab 识别码，后续请求始终指定同一 <code>browserId</code>。</li>
-    <li>首次接入及后续每次管理请求必须携带完整的 <code>X-XTab-Client-Id/Name/Model</code> 上报实际客户端和模型；心跳由桥接维护，不需要常驻心跳进程；任务结束后必须主动 <code>POST /client/disconnect</code>，不能只等桥接退出。</li>
-    <li>修改前先 <code>POST /client/intent</code> 声明目标并读取 <code>GET /client/intents</code>；存在同一目标的声明时先问用户或避开。其他客户端可能同时在操作，不要假设只有自己。</li>
-    <li><code>desktop.groups</code> 选择分组；需要精确位置时再看 <code>desktop.list</code>。</li>
-    <li>先写完整脚本，再 <code>widget.create</code>，等待 <code>result</code>。</li>
-    <li>用返回的 <code>item.id</code> 调 <code>screenshot</code>，把图片给用户看。</li>
-    <li>问用户是否提交审核；确认后 <code>widget.publish</code>（<code>confirm:true</code>）。</li>
-    <li>用户要改时，用 <code>widget.list</code> / <code>widget.get</code> 找组件，再 <code>widget.update</code>。</li>
-    <li>用户要删除或移除时，先问，再 <code>widget.delete</code> / <code>desktop.remove</code>（<code>confirm:true</code>）。</li>
-  </ol>
-  <p>每次只提交一条命令，等到对应的 <code>result</code> 再提交下一条。不要把 <code>202</code> 当作执行成功。</p>
-
-  <h2>7. 边界与安全</h2>
-  <ul>
-    <li>桥接只监听 <code>127.0.0.1</code>，不会上传桌面、源码或截图到云端；所有数据在本机流转。</li>
-    <li>管理令牌只用于本机管理接口，不要写入公开文件或提交到代码仓库。</li>
-    <li>浏览器连接必须经过用户在桌面弹窗中的配对确认；同一浏览器允许多个 AI 客户端，首次出现的客户端名称单独申请、逐个确认，允许并配对成功后按客户端名称保存在本机，后续同名客户端申请自动确认、不再弹窗。用户拒绝或主动断开后，同一申请不会重复弹窗，AI 重新申请连接后才会再次确认；在 xTab 中点击「断开并撤销配对」或「重置连接」会清空全部信任记录，之后所有客户端都需要重新手动允许。</li>
-    <li>多个 AI 客户端通过 <code>/client/intent</code> 互相告知正在修改的目标；冲突只提示、不阻断，AI 必须先与用户确认或主动避开。</li>
-    <li>脚本组件宽高各支持 1–9 格，必须覆盖 1×1、2×2、3×2、4×2 及更宽档位；图标最大宽度使用像素单位时，桌面窗口变窄会按格子与间距等比缩小（最低 0.72 倍），手机端单格 52–76px、间距最多 20px，列数不足时按可用列数渲染。用 <code>GM_getCard().layout</code> 读取 rows/columns、renderedRows/renderedColumns、width/height、cell/gap/rowGap 与 compressed；脚本头部可用 <code>@sizes</code> 声明额外支持尺寸（逗号或空格分隔，最多 9 个）。单个源码不超过 200 KB；本机草稿不限个数，总量不超过 3 MB。</li>
-    <li>修改、发布、删除都受现有账号、审核和插件规则约束；没有登录时不能提交审核。</li>
-    <li>网页版在页面关闭后断开；扩展版由后台保持连接，浏览器重启后会自动重连。</li>
-    <li>截图可能让标签页短暂切到前台；如果用户正在其他页面操作，先提醒一下。</li>
+    <li><strong>执行上下文：</strong>同进程 iframe 使用 Runtime 事件中的 contextId；跨进程 iframe/worker 可用 <code>Target.setAutoAttach</code> 建立子会话并启用所需域。支持情况以浏览器为准。</li>
+    <li><strong>对象与存储：</strong><code>returnByValue:false</code> 返回对象句柄，通过 <code>Runtime.getProperties</code> 读取，用完调用 <code>Runtime.releaseObject</code>。网页存储由 page.evaluate 在目标来源操作；扩展存储使用 browser.call 的 <code>storage.local/session/sync</code>。</li>
+    <li><strong>事件游标：</strong>browser.events 与 HTTP /events 使用独立游标；下次 after 使用返回 cursor。调试事件含 <code>source/method/params</code>；缓冲最多 512 条/4 MB，大事件带 truncated，旧游标带 dropped，后台重建后 reset:true 时使用新游标。</li>
+    <li><strong>超时与体积：</strong><code>params.timeoutMs</code> 默认 30000，范围 1000–120000；HTTP 外层 timeoutMs 独立控制桥接等待，上限 120000。长任务为外层预留传输时间。结果上限 6 MB，超限需分页或缩小范围；大截图可用 CDP clip 分块或 JPEG 压缩。</li>
+    <li><strong>并发与清理：</strong>浏览器开发命令可并发，暂停时仍可读取事件或发送 <code>Fetch.continueRequest/Debugger.resume</code>。断连会释放本连接调试与监听、取消旧排队命令，已执行修改不回滚。</li>
+    <li><strong>序列化：</strong>JSON 不传函数；动态源码用 page.evaluate，扩展文件可用 scripting.executeScript。二进制结果为 <code>{type:"binary",encoding:"base64",data,byteLength}</code>。需同步返回值的阻断事件不能用普通订阅处理，可使用 CDP Fetch 域。</li>
   </ul>
 </body>
 </html>

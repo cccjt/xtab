@@ -2,43 +2,29 @@
 window.XTAB_WIDGET_DOC = [
   {
     id: 'purpose',
-    title: '1. 脚本的用途与呈现效果',
+    title: '1. 卡片、详情与布局',
     blocks: [
       {
         type: 'p',
-        text: 'xTab 自定义脚本用于在新标签页桌面中添加一个独立、可交互的组件。用户添加脚本后，首先看到网格中的卡片；需要更多信息或设置时，点击卡片进入详情弹窗。脚本负责业务数据、卡片内容和详情正文，宿主负责桌面布局及弹窗外壳。',
-      },
-      {
-        type: 'table',
-        head: ['位置', '预期效果（以天气为例）'],
-        rows: [
-          ['桌面卡片', '紧凑摘要：城市、温度、天气状况、更新状态。可快速获取核心信息，点击卡片进入详情视图。'],
-          ['详情弹窗', '覆盖桌面的更大区域：详细指标、更新时间、单位或城市设置、手动刷新。详情以独立弹窗呈现，而非在卡片内嵌小弹窗。'],
-          [
-            '返回卡片',
-            '显示详情中修改后的状态，例如新温度单位；关闭详情会销毁详情沙箱，卡片继续运行；通过回传数据或显式读取存储更新卡片。',
-          ],
-        ],
+        text: '组件负责业务数据、卡片内容与详情正文；宿主管理桌面布局和详情外壳。卡片展示摘要，详情承载完整信息及设置，加载、空状态和错误应明确可见。',
       },
       {
         type: 'h3',
-        text: '卡片的展示规范',
+        text: '卡片布局',
       },
       {
         type: 'list',
         items: [
-          '卡片宽、高各支持 1–9 格，必须能适配 1×1、2×2、3×2、4×2 以及更宽档位（按宽×高计，对应 @size 的 1x1、2x2、2x3、2x4）。@size 按「行x列」声明，例如 1x2 表示高 1、宽 2；用户可在桌面继续调整。格数是桌面布局单位，不代表固定像素；用户还可调整单格大小和间距。',
-          '图标最大宽度使用像素单位时，桌面会在窗口变窄时等比缩小格子与间距，最低为设置值的 0.72 倍；手机端单格为 52–76px、间距最多 20px。卡片宽度不会超过当前桌面列数，列数不足时按可用列数渲染，例如手机窄屏中的 4×2 可能按 3×2 显示。',
-          '需要按尺寸切换布局时，读取 GM_getCard().layout：rows/columns 是声明行列，renderedRows/renderedColumns 是实际渲染行列，width/height 是实际像素宽高，cell/gap/rowGap 是当前格子与间距，compressed 表示是否因列数不足被压缩；GM_onLayoutChange(fn) 会在布局变化时通知。',
-          '组件商城的尺寸切换固定保留 1×1、2×1、1×2 与推荐尺寸；@sizes 声明的额外尺寸追加在后并标记「支持」，未声明时只显示默认档位与推荐尺寸。',
-          'root 的实际可用宽高由宿主实时更新。脚本应铺满 root，使用 flex/grid 进行自然排列与换行；不固定卡片像素宽高，不针对每种格数组合编写模板，也不依赖内容撑开宿主尺寸。',
-          '小尺寸卡片保留核心指标，更多内容置于详情视图。字号与间距可同时参考容器宽、高（container-type:size + cqw/cqh）；长文字换行或省略，必要时内部滚动。',
-          '连续调整尺寸只重新排版。Canvas/图表使用 ResizeObserver 重绘，不重新创建 Vue 应用、重新注册 GM_poll 或请求数据。应覆盖宽扁、窄高、长文本以及加载与失败状态。',
+          '卡片宽、高各为 1–9 格。@size 按行x列声明，例如 1x2 表示高 1、宽 2；用户可继续调整。至少适配 1×1、2×2、3×2、4×2（宽×高）及更宽、窄高档位。',
+          'root 尺寸由宿主提供。使用 flex/grid 自适应，不固定卡片像素宽高，不按每种格数组合重复建模板。小卡保留核心信息，长文本换行或省略，溢出内容内部滚动。',
+          'GM_getCard().layout 提供声明与实际行列、像素尺寸、格子和间距；GM_onLayoutChange 通知变化，字段见第 3 节。列数不足时会压缩渲染宽度，应以实际容器为准。',
+          '调整尺寸只重新排版；Canvas/图表通过 ResizeObserver 重绘，不重复挂载应用、注册 GM_poll 或请求数据。字号和间距可用 clamp()、cqw/cqh 随容器变化。',
+          '商城保留 1×1、2×1、1×2 与推荐尺寸；@sizes 声明的额外档位标为「支持」，格式见第 11 节。',
         ],
       },
       {
         type: 'h3',
-        text: '卡片尺寸范围（宽×高，单位 px）',
+        text: '尺寸参考（宽×高，px）',
       },
       {
         type: 'table',
@@ -56,46 +42,32 @@ window.XTAB_WIDGET_DOC = [
       },
       {
         type: 'p',
-        text: '表中为可实现的像素范围：桌面按单格 36–100px、间距 0–100px 计算；手机按单格 52–76px、间距 0–20px 计算。桌面最小值为窗口缩放到 0.72 倍且间距为 0 时，最大值为单格与间距都取上限时。实际宽高还受当前列数限制，手机表格中的最大宽度通常不能完整显示；请以 root 实际尺寸或 GM_getCard().layout 为准。其余档位按「宽 = 列数 × 单格 + (列数 − 1) × 列间距，高 = 行数 × 单格 + (行数 − 1) × 行间距」计算。',
+        text: '桌面单格 36–100px、间距 0–100px；窗口变窄时格子与间距最低缩至设置值的 0.72 倍。手机单格 52–76px、间距 0–20px。表中为理论范围，实际宽度受可用列数限制。宽 = 列数×单格 + (列数−1)×列间距；高按行数及行间距计算。',
       },
       {
         type: 'h3',
-        text: '点击卡片 → 打开详情 → 返回卡片',
+        text: '卡片与详情',
       },
       {
         type: 'list',
-        ordered: true,
         items: [
-          '脚本先渲染 card 视图。在卡片点击事件中调用 GM_openDetail()；宿主不会根据 HTML 自动推断详情入口。整卡可用 button，若内部还有按钮或链接，应拆成独立控件，避免嵌套 button 或事件冒泡重复触发。',
-          '宿主提供桌面级遮罩和响应式弹窗尺寸，并把当前视图切为 detail；宿主标题栏默认隐藏（header 默认 false），组件应在详情内自行提供关闭/返回入口。可通过 GM_openDetail 传 header:true 显示宿主标题栏，并按需配置标题、按钮、遮罩、外观、动画与关闭方式。脚本从 GM_info.view 识别当前沙箱视图，按新的容器尺寸布局；无需自行创建 fixed 遮罩或访问父页面。',
-          '脚本调用 GM_closeDetail() 后回到 card；用户按 Esc、点击遮罩或（启用 header:true 时）点击宿主关闭按钮也会关闭（受 closeOnBackdrop / closeOnEsc 控制）。内层弹窗优先处理 Esc，宿主负责恢复焦点。两个方法均返回 Promise，失败应显示提示。',
-          '卡片与详情是独立沙箱，各自从 GM_info.view 初始化，不共享内存状态。临时数据用 GM_openDetail(options, data) 传入详情并从 GM_info.detailData 读取；详情用 GM_closeDetail(data) 或 GM_setDetailData(data) 回传，卡片注册 GM_onDetailClose(callback) 接收，不写入存储。配置通过 GM_cloudStorage 保存，本地业务数据使用 GM_storage；临时快照不能覆盖当前配置。',
+          '卡片点击或键盘处理函数调用 GM_openDetail()；宿主不会自动推断入口。内部按钮和链接应独立处理，避免嵌套按钮及冒泡导致重复打开。',
+          '卡片、详情分别在独立沙箱中从 GM_info.view 初始化，不共享内存。临时数据用 GM_openDetail(options,data) / GM_info.detailData 传入，用 GM_closeDetail(data) 或 GM_setDetailData(data) 回传，卡片通过 GM_onDetailClose 接收。',
+          '详情由宿主提供遮罩和响应式外壳，窄屏（≤720px）自动全屏。header 默认 false，组件须提供关闭/返回入口；header:true 显示宿主标题栏。关闭方式及独立窗口见第 3 节。',
+          '关闭详情会销毁详情沙箱，卡片继续运行。配置通过 GM_cloudStorage 保存，本地业务数据使用 GM_storage，临时快照不得覆盖当前配置。',
         ],
       },
       {
-        type: 'p',
-        text: '详情外壳由宿主适配：窄屏（≤720px）自动全屏显示；默认不显示宿主标题栏（header 默认 false），组件应在详情内自行提供关闭/返回入口，需要宿主标题栏（标题、全屏、关闭按钮）时显式传 header:true。脚本只按容器尺寸自适应，不应创建 fixed 遮罩、固定像素宽高或依赖特定屏幕尺寸。',
-      },
-      {
-        type: 'p',
-        text: '需要把详情放到独立窗口时，在卡片点击事件中调用 GM_openDetailForm(form, options, data)：form 传 "pip" 用 Document Picture-in-Picture 打开无边框画中画窗口，传 "popup" 用独立弹窗窗口，传 "dialog" 与 GM_openDetail 相同。窗口内会重新创建详情沙箱（GM_info.view 仍为 "detail"），首次尺寸按 width/height 计算并受 min/max 约束；组件仍用 GM_closeDetail(data) / GM_setDetailData(data) 回传、卡片用 GM_onDetailClose(callback) 接收，用户关闭画中画或独立窗口也会触发回传。pip / popup 仅 Chromium 扩展支持且 popup 需要用户手势，请在点击或键盘回调里直接调用；网页版、编辑器预览、Firefox 或不支持/被浏览器拦截时自动回退普通页内详情弹窗。外置窗口内只支持详情内容与关闭/回传，不支持拖动/缩放弹窗外壳。',
-      },
-      {
-        type: 'p',
-        text: '编写界面前，应先确定组件的核心摘要、详情内容、用户操作与数据来源。加载、空数据与错误应可见；刷新失败保留已有内容。桌面拖动、右键菜单和尺寸调整由宿主管理，脚本只处理自身交互。',
-      },
-      {
         type: 'h3',
-        text: '弹窗不得超出视口（强制）',
+        text: '弹窗视口约束',
       },
       {
         type: 'list',
         items: [
-          '所有详情、确认框、抽屉和选择面板的外框宽、高都不得超过当前可用视口。组件运行在 iframe 中时，以当前 iframe / root 的可用空间为准，不使用 screen.width / screen.height 等物理屏幕尺寸。宿主详情使用 GM_openDetail，组件内的小弹层仍须自行约束。',
-          '宽和高都必须有上限；边框、内边距、外边距、标题栏和定位偏移一并计算。使用 border-box，避免固定 min-width / min-height 大于视口；仅写 max-width 或给遮罩加 overflow 不能满足要求。最大化也不能越界。',
-          '内容超出时在弹窗内滚动，flex/grid 正文设置 min-width:0、min-height:0。关闭/返回和确认按钮必须可见或可滚动到达，不得用 overflow:hidden 把操作入口裁掉。长文本、表格、图片和视频不得撑大外框。',
-          '拖动、调整弹窗尺寸、缩小窗口或旋转屏幕后，重新限制尺寸及位置；上/下对齐的偏移不能把外框推出视口。首次打开和后续缩窗都需检查。',
-          '提交前至少验证常规桌面、320×240 矮小视口、窄 iframe、长文本/长列表、深浅主题与最大化；检查外框四边、关闭/返回、确认和内部滚动，不得只测默认桌面尺寸。',
+          '详情、确认框、抽屉和选择面板的外框宽高均不得超过可用视口；iframe 内以自身容器为准，不使用 screen.width/height。详情外壳使用 GM_openDetail，组件内弹层自行约束。',
+          '使用 border-box，将边框、内外边距、标题栏和定位偏移计入尺寸上限。min-width/min-height 必须可收缩；最大化同样不得越界。',
+          '溢出内容在弹窗内部滚动；flex/grid 正文设置 min-width:0、min-height:0。关闭、返回和确认操作须可见或可滚动到达，不得裁切。',
+          '拖动、缩放、窗口变化和屏幕旋转后重新约束尺寸及位置。验收覆盖常规桌面、320×240、窄 iframe、长文本/长列表、深浅主题及最大化。',
         ],
       },
       {
@@ -144,7 +116,7 @@ window.XTAB_WIDGET_DOC = [
       },
       {
         type: 'p',
-        text: '各组件的 DOM 与数据独立。源码与存储不设额外固定容量额度，受实际可用资源影响；通过 GM 方法访问网络和存储，不可访问外层桌面、账号令牌或扩展 API。',
+        text: '各组件的 DOM 与数据独立，资源、草稿及消息限额按对应接口执行。通过 GM 方法访问网络和存储，不可访问外层桌面、账号令牌或扩展 API。',
       },
       {
         type: 'p',
@@ -176,17 +148,21 @@ window.XTAB_WIDGET_DOC = [
           ['GM_addStyle(css)', '插入 CSS，返回 style 元素。'],
           [
             'GM_openDetail(options?, data?) / GM_closeDetail(data?)',
-            '返回 Promise<void>；打开详情 / 回到卡片。第二个参数 data 为普通 JSON，不写入存储：详情用 GM_info.detailData 读取 openDetail 的 data，关闭时通过 GM_closeDetail(data) 或 GM_setDetailData(data) 回传，卡片用 GM_onDetailClose(callback) 接收。options.header 默认 false 不显示宿主标题栏，传 header:true 才显示；支持 width/height/radius/fullscreen/frame/resizable/draggable/title/showOpenPage/showFullscreen/showClose/mask/maskBlur/maskColor/background/color/border/shadow/padding/minWidth/minHeight/maxWidth/maxHeight/align/offset/animation/closeOnBackdrop/closeOnEsc/lockScroll/restoreFocus。',
+            'Promise<void>；打开详情 / 关闭并返回卡片。data 为临时普通 JSON：详情通过 GM_info.detailData 读取，关闭时回传，卡片通过 GM_onDetailClose 接收。选项见下表；header 默认 false。',
           ],
           [
             'GM_openDetailForm(form, options?, data?)',
-            '仅卡片视图可用，按指定形态打开详情：form 为 "dialog"（普通页内弹窗，等同 GM_openDetail）、"pip"（无边框画中画窗口）或 "popup"（独立浮出窗口）。options 与 data 同 GM_openDetail；pip / popup 仅 Chromium 扩展支持，网页版、编辑器预览、Firefox、浏览器不支持或被拦截时自动回退普通页内弹窗。详情沙箱仍按 GM_info.view === "detail" 初始化，用 GM_closeDetail(data) 或 GM_setDetailData(data) 回传，卡片用 GM_onDetailClose(callback) 接收；用户直接关闭画中画或独立窗口也会触发关闭回传。已打开详情时重复调用只更新选项、不切换形态，需关闭后重开。',
+            '仅卡片视图可用。form 为 dialog（页内）、pip（无边框画中画）或 popup（独立窗口，需用户手势）；options/data 同 GM_openDetail。外置详情仍以 detail 沙箱运行，关闭及回传一致。pip/popup 仅 Chromium 扩展支持，其他环境或被拦截时回退页内详情。已打开时只更新选项，切换形态须关闭重开。',
           ],
           [
             'GM_setDetailData(data)',
             '仅详情视图可用，设置关闭详情时回传给卡片的数据（Esc、点击遮罩、宿主关闭按钮也会携带），返回 Promise<void>。',
           ],
           ['GM_onDetailClose(fn)', '仅卡片视图可用，详情关闭后调用 fn(data)，接收回传数据（无数据为 null）；返回取消监听函数。'],
+          [
+            'GM_onBeforeDetailClose(fn)',
+            '仅详情视图可用，返回取消注册函数。正常关闭等待回调完成，失败或 15 秒超时保留窗口；重复关闭不重复执行。回调中不得再次关闭详情，页面刷新或浏览器强关不保证执行。',
+          ],
           ['GM_onViewChange(fn)', '视图变化后调用 fn(view)，注册时不触发；返回取消监听函数。'],
           [
             'GM_onLayoutChange(fn)',
@@ -201,10 +177,7 @@ window.XTAB_WIDGET_DOC = [
             'GM_pagePostMessage(data) / GM_onPageMessage(fn)',
             '同组件卡片、详情与独立页之间的普通 JSON 广播（单条 256 KB），不持久化、不经过存储；GM_onPageMessage 返回取消监听函数，发送方不会收到自己的广播。后台视图不可用。',
           ],
-          [
-            'GM_backgroundConnect(options?)',
-            '返回 Promise<端口>；连接本组件后台上下文，已声明 @background 且未运行时按 options.start（默认 true）自动启动。端口提供 postMessage(data)（返回 Promise<回复>）、onMessage(fn)、stop()、close()、只读 state。后台视图与其他 API 见第 8 节。',
-          ],
+          ['GM_backgroundConnect(options?)', 'Promise<端口>；连接组件后台，start 默认 true。声明、端口方法、权限及生命周期见第 8 节。'],
           [
             'GM_user()',
             '返回 Promise<{id, name, avatar} | null>；读取当前 xTab 账号，与备忘录共用登录态。访客返回 null；avatar 是可直接用于 img src 的图片地址；不返回令牌、手机号等敏感字段。',
@@ -225,7 +198,7 @@ window.XTAB_WIDGET_DOC = [
           ['GM_fetch(url, options?)', '返回 Promise<GMResponse>；浏览器直连 HTTP/HTTPS，不需要登录，不走服务端代理。'],
           [
             'GM_renderPage(url, options?)',
-            '扩展端默认在宿主页隐藏框架中等待 JS 渲染后按脚本声明规则提取数据，返回 Promise<{url,title,mode,data}>；mode 默认 hidden（隐藏框架，不新建标签页/窗口、不抢焦点），可选 tab（后台标签页）与 window（最小化窗口）兼容禁止嵌入的站点；网页版与预览不可用。',
+            'Promise<{url,title,mode,data}>；等待 JS 页面渲染后按声明规则只读提取。仅扩展可用，预览不可用；模式、参数及示例见第 7 节。',
           ],
           [
             'GM_loadLibrary(url)',
@@ -335,10 +308,7 @@ root.textContent = user.name;`,
         type: 'p',
         text: '可直接使用 HTTP/HTTPS 图片和字体，仍遵循浏览器资源策略。样式用 GM_addStyle；远程 CSS 先用 GM_fetch 读取再注入，CSS 内相对资源地址需改为绝对地址。外部脚本通过 GM_loadLibrary 加载。',
       },
-      {
-        type: 'p',
-        text: 'GM_renderPage(url, options?) 默认在宿主页隐藏跨域框架中加载目标页，等待页面 JS 渲染后，按组件脚本声明的 extract 规则只读提取节点文本、属性或 HTML，返回 { url, title, mode, data }，不创建标签页、窗口或改变焦点；隐藏框架受目标站点 X-Frame-Options/CSP frame-ancestors 限制。options 支持 mode（hidden 默认隐藏框架 / tab 后台标签页 / window 最小化窗口，后两者仅用于兼容禁止嵌入的站点）、waitFor（选择器或数组，最多 8 个）、timeout（1000–30000）、delay（0–5000）、signal 和必填的 extract。extract 每项为单值规则 { selector, mode?:"text"|"attr"|"html", attr?, all?, limit? }，或列表规则 { selector, fields:{...}, all?（默认 true）, limit? }；最多 16 个顶层字段，单层字段嵌套。结束即关闭/移除临时页面，网页版和编辑器预览不可用，不绕过登录或验证码。',
-      },
+
       {
         type: 'code',
         title: '加载远程样式（放在 async 函数中）',
@@ -358,15 +328,11 @@ GM_addStyle(await response.text());`,
     blocks: [
       {
         type: 'p',
-        text: '强制契约（2026-12-17）：所有组件需要云存储的配置信息，只使用 GM_cloudStorage 存储入口。组件只关注自身本地配置读写，不自行获取或发送配置，不根据登录或联网状态切换存储。所有组件配置属于唯一配置文档。',
+        text: '所有组件配置归属唯一配置文档，只能通过 GM_cloudStorage 访问自身区域。登录、离线或网络变化不改变调用路径；不维护第二份权威副本，也不替换整份文档。GM_storage 仅保存与配置隔离的本地业务数据。',
       },
       {
         type: 'p',
-        text: '配置获取、更新和向服务端发送的行为由宿主黑盒负责，不公开或承诺触发条件、时间、周期、内部协议和端点。组件不得通过 GM_fetch 绕过存储入口，不提供强制上传或“立即同步”操作；保存成功不代表服务端已收到。',
-      },
-      {
-        type: 'p',
-        text: '当前 SDK 已实现 GM_cloudStorage 配置入口。正式 1.x.x 前不承诺旧版宿主兼容，组件与当前 SDK 配套交付；不提供旧存储别名或配置回退。GM_storage 只保存与配置隔离的本地业务数据；GM_cloudStorage 是唯一配置开发接口。',
+        text: '配置获取、发送、重试和服务端交互由宿主处理，不公开内部时序、协议或端点。组件不得直接调用配置云接口、读取宿主令牌、自行定时同步或提供「立即同步」。保存成功仅表示本地保存完成。',
       },
       {
         type: 'table',
@@ -380,26 +346,30 @@ GM_addStyle(await response.text());`,
         ],
       },
       {
-        type: 'p',
-        text: 'key 为字符串，value 为普通 JSON，不可传入函数、循环引用、BigInt 或 Vue 响应式代理。监听注册时不回调；组件始终读取本地，登录与离线不改变 API 用法。异步操作应使用 await/try-catch，失败保留原显示数据，业务修改时及时保存。',
-      },
-      {
-        type: 'p',
-        text: '默认值由统一默认配置提供，只有配置缺失时才初始化；读取失败不是缺失，不能把默认值或空值写回覆盖用户配置。组件只能访问自身配置区域。',
-      },
-      {
-        type: 'p',
-        text: '先注册 onChange 再读取初值；注册时不回调。配置变化通知只用于重新读取本地配置并更新界面，不是上传回执，remote 也不能用来判断服务端状态。读取到的副本不会自动保存，异步重读不能覆盖较新的用户编辑，回调不能无条件写回形成循环。',
-      },
-      {
         type: 'list',
         items: [
-          '天气定位偏好、新闻订阅/排序/当前榜单/布局、B站布局、电影资源站与窗口偏好、备忘录显示和编辑偏好属于配置，统一归入唯一配置文档。',
-          '备忘录条目、标题、正文与时间戳属于业务数据，使用独立数据接口，不混入配置文档或公共默认配置。',
-          '新闻条目、榜单目录、天气响应、影片列表等业务数据走独立接口，只使用与配置隔离的本地缓存；禁止使用 GM_cloudStorage 缓存业务数据或完整接口响应。缓存有效期是配置，缓存内容和取数时间是数据。',
-          '各组件数据接口可以附带当前组件配置，但配置与数据必须明确分区，配置仍由宿主配置层归入唯一文档。禁止用缓存或迟到响应覆盖本地修改；缺失配置字段不表示清空。响应格式以对应后端契约为准。',
-          '不符合强制规范的组件不得验收或发布。',
+          'key 为字符串，value 为普通 JSON；禁止函数、BigInt、循环引用及 Vue 响应式代理。异步操作使用 await/try-catch，失败保留现有配置和界面。',
+          '先注册 onChange，再读取初值；注册时不回调。通知仅用于回读，remote 不是上传回执，不能据此推断云端状态。异步回读不得覆盖较新编辑，回调不得无条件写回。',
+          '默认值只初始化缺失项；读取失败不等于缺失，不以空值或默认值覆盖用户选择。',
+          '组件与当前 SDK 配套交付，正式 1.x.x 前不维护旧宿主分支、存储别名或配置回退；数据迁移仍须保留原数据，接收确认后才能清理旧副本。',
         ],
+      },
+      {
+        type: 'table',
+        head: ['类别', '存储边界'],
+        rows: [
+          ['配置', '天气选城、新闻订阅/排序/布局、电影偏好、备忘录显示与编辑偏好、缓存有效期：使用 GM_cloudStorage。'],
+          [
+            '业务数据',
+            '新闻条目、榜单目录、天气响应、影片列表、缓存内容与取数时间：使用独立业务接口或本地业务缓存，禁止写入 GM_cloudStorage。',
+          ],
+          ['备忘录正文', '条目、标题、正文及时间戳通过专用数据接口保存，不进入配置或公共默认文档。'],
+          ['附带配置的业务响应', '配置与数据明确分区，由宿主配置层处理；不得整包写入配置，不以迟到响应或缺失字段覆盖、清空用户编辑。'],
+        ],
+      },
+      {
+        type: 'p',
+        text: '验收须覆盖多实例隔离、离线读写、通知回读、默认值保护、并发编辑及读取失败。配置与业务数据未隔离的组件不得发布。',
       },
     ],
   },
@@ -809,8 +779,7 @@ GM_onDispose(() => task.stop());`,
   {
     id: 'background',
     title: '8. 后台常驻与跨页面消息',
-    summary:
-      '声明 @background 后，组件入口源码可在关闭 xTab 标签页后继续运行；需要可见界面、音频或画中画时改用 GM_openPage 独立页。',
+    summary: '声明 @background 后，组件入口源码可在关闭 xTab 标签页后继续运行；需要可见界面、音频或画中画时改用 GM_openPage 独立页。',
     blocks: [
       {
         type: 'p',
@@ -832,10 +801,7 @@ GM_onDispose(() => task.stop());`,
             'GM_onBackgroundMessage(fn)',
             '仅后台视图可用；接收界面消息，返回普通 JSON 或 Promise 作为回复，抛出错误会拒绝对应的 postMessage。建议在源码顶部同步注册，未注册时消息返回错误。',
           ],
-          [
-            'GM_backgroundBroadcast(data)',
-            '仅后台视图可用；向该组件所有已连接界面广播消息，不包含回复。',
-          ],
+          ['GM_backgroundBroadcast(data)', '仅后台视图可用；向该组件所有已连接界面广播消息，不包含回复。'],
           [
             'GM_onBackgroundStop(fn)',
             '仅后台视图可用；后台销毁前执行同步清理（停止计时器、保存最后状态等），不要在其中等待异步请求或调用 stop()。浏览器关闭、扩展停用/更新不保证执行。',
@@ -940,124 +906,77 @@ if (GM_info.view === 'page') {
   },
   {
     id: 'local-debug',
-    title: '9. AI 开发与本地调试',
+    title: '9. 编辑器本地调试',
     blocks: [
       {
         type: 'p',
-        text: '打开 xTab 的自定义组件窗口后，页面自动等待本机 AI IDE 连接。展开“帮助”，点击复制图标或直接选中内容，将提示词交给 AI。提示词附带当前编辑会话的 port、token、origin；调试已连接时，关闭按钮将编辑器最小化到右下角，预览与连接继续，点击迷你窗恢复。未连接时关闭会停止预览并保留草稿，同一页面的后续开发命令可恢复。灰色呼吸灯表示等待连接，绿色表示已连接，悬停可查看详情。',
-      },
-      {
-        type: 'note',
-        tone: 'info',
-        title: '脚本保存与预览',
-        text: '未登录用户脚本只保存在当前浏览器，已登录用户会保存在云端。调试源码和日志在浏览器与本机服务之间传递，不经过云端；预览存储是临时副本，AI 连接断开或服务退出时，有改动的草稿会自动保存一次；新建草稿保持未发布，公开分发仍需主动提交审核。',
-      },
-      {
-        type: 'note',
-        tone: 'warning',
-        title: 'AI 请自行保存组件源码',
-        text: '组件草稿、预览源码与已保存内容都依赖浏览器存储：清理浏览器数据、无痕模式、重装或更新扩展、更换设备与浏览器、结束调试会话都可能丢失。AI 开发组件时必须自己保留完整源码副本，例如写入本地文件或当前工作区，并在每次修改后同步更新；不要把编辑器草稿、预览或浏览器里的版本当作唯一副本。',
+        text: '组件编辑器「帮助」提供当前会话的 port、token、origin。该通道仅调试当前组件；全局桌面与浏览器操作使用第 12 节的 AI 桥接。源码和日志在本机传输。',
       },
       {
         type: 'h3',
-        text: 'AI 启动本地调试服务',
+        text: '启动与会话',
       },
       {
         type: 'p',
-        text: 'AI 根据本机环境选择 HTTP（Node.js 零第三方依赖）或 WebSocket（Node.js + ws），在自己的终端启动和管理临时服务，无需用户安装专用工具。参考服务需要 Node.js 22 或更新版本。请先阅读完整协议并下载参考文件：',
+        text: '使用 Node.js 22+ 下载参考服务。PORT、TOKEN、ORIGIN 必须取自当前提示词，origin 完整匹配扩展 ID 或开发端口。服务仅监听 127.0.0.1，空闲 15 分钟退出；端口占用时核对已有进程，不终止无关服务。本地网络访问权限由用户授权。',
       },
       {
         type: 'code',
-        title: '协议与参考服务（公开地址）',
-        text: 'https://xtab.ycwlsoft.com/dev/xtab-debug.md\nhttps://xtab.ycwlsoft.com/dev/xtab-debug.mjs',
-      },
-      {
-        type: 'p',
-        text: '把帮助中的 port、token、origin 分别代入下面的 PORT、TOKEN、ORIGIN；来源必须完整匹配，包括扩展 ID 或本地开发端口。请勿使用固定示例凭据，也不应将会话密钥写入组件源码或云端。',
+        title: '协议与参考服务',
+        text: `https://xtab.ycwlsoft.com/dev/xtab-debug.md
+https://xtab.ycwlsoft.com/dev/xtab-debug.mjs`,
       },
       {
         type: 'code',
-        title: 'HTTP：默认选择，无第三方依赖',
-        text: 'node xtab-debug.mjs --mode http --port PORT --token TOKEN --origin ORIGIN',
-      },
-      {
-        type: 'code',
-        title: 'WebSocket：在参考文件目录安装 ws 后启动',
-        text: 'npm install ws@8\nnode xtab-debug.mjs --mode websocket --port PORT --token TOKEN --origin ORIGIN',
-      },
-      {
-        type: 'p',
-        text: '服务仅监听 127.0.0.1，空闲 15 分钟后退出。端口占用时先检查是否为此前的同一服务，不可终止无关进程。浏览器如请求本地网络访问权限，需由用户授权；CORS 和预检响应不能代替授权。',
-      },
-      {
-        type: 'h3',
-        text: '推送源码、读取日志与验证',
-      },
-      {
-        type: 'p',
-        text: '控制地址为 http://127.0.0.1:PORT/xtab-debug。请求均携带 Authorization: Bearer TOKEN，POST 另带 Content-Type: application/json。POST /command 的请求体为 {"method":"source.set","params":{"code":"完整脚本源码"}}；源码更新后自动运行上方预览。HTTP 202 只表示命令入队，不代表预览成功。',
+        title: '启动命令',
+        text: `# HTTP：无需第三方依赖
+node xtab-debug.mjs --mode http --port PORT --token TOKEN --origin ORIGIN
+
+# WebSocket：在参考文件目录安装依赖
+npm install ws@8
+node xtab-debug.mjs --mode websocket --port PORT --token TOKEN --origin ORIGIN`,
       },
       {
         type: 'table',
-        head: ['method', 'params', '用途'],
+        head: ['编辑器状态', '行为'],
         rows: [
-          ['editor.open', '{}', '确保原编辑器打开并保留草稿，返回 editorOpen:true，不运行预览'],
-          ['source.get', '{}', '读取当前源码和版本'],
-          ['source.set', '{"code":"完整脚本源码"}', '更新源码并自动预览'],
-          ['status', '{}', '读取 editorOpen、运行状态、视图和错误，不唤起弹窗'],
-          ['run / stop', '{}', '重新运行 / 停止预览'],
-          ['view', '{"view":"detail"} 或 {"view":"card"}', '切换详情与卡片'],
-          ['resize', '{"width":330,"height":150}', '调整预览宽高，范围 80–4096 像素'],
-          ['desktop.list', '{}', '列出与当前编辑目标关联的桌面卡片：正在编辑的实例或同一插件'],
-          ['desktop.attach', '{}', '把编辑器当前源码临时推送到关联卡片并转发日志与错误，不写入桌面配置'],
-          ['desktop.detach', '{}', '恢复卡片已保存的源码并停止转发'],
-          ['desktop.view', '{"view":"detail"} 或 {"view":"card"}', '切换桌面卡片的详情或卡片视图'],
+          ['已连接时关闭', '最小化到右下角；editorOpen:true，预览和命令继续。点击迷你窗恢复，editor.open 不改变最小化状态。'],
+          ['未连接时关闭', '停止预览，保留草稿；同页开发命令可恢复编辑器，随后 run 或 source.set。'],
+          ['断开或服务退出', '有改动时自动保存一次本机草稿；相同源码不重复保存，不自动提交审核。'],
+          ['取消、保存、返回列表、切换目标或关闭页面', '旧会话结束；刷新页面或重启服务后重新打开编辑器、复制新参数。'],
         ],
+      },
+      {
+        type: 'h3',
+        text: '调试流程',
       },
       {
         type: 'list',
         ordered: true,
         items: [
-          '每次操作前可发送 status，editorOpen 为 false 时发送 editor.open 并等待成功。source.get、source.set、run、view、resize 也会自动检查并恢复弹窗；status、stop 和事件轮询不会唤起弹窗。只有未连接时关闭才停止预览；恢复后先 run 或 source.set。已连接时关闭仅最小化，预览与命令继续运行。',
-          '提交 source.set 后记录返回的 id，轮询 GET /events?after=0；后续 after 使用上次返回的 cursor，建议每 0.5–1 秒读取。',
-          '等待同 id 的 result 并确认 ok，再查看对应 preview、version、run 的 ready、log、error。ready 仅表示顶层执行结束，异步初始化仍可能失败；旧版本日志不能用于验证新代码。',
-          '根据日志修改源码并再次推送；通过 view 和 resize 检查卡片、详情和不同尺寸。也可在编辑器按 Ctrl/Cmd + Enter 运行，拖动代码区右下角放大输入区，拖动预览右下角调整卡片。',
-          '连接断开时浏览器自动重试。取消、返回组件列表、保存成功、打开另一个编辑目标或刷新/关闭 xTab 标签页会结束旧会话；仅误关弹窗可恢复。服务进程重启时，先返回组件列表再打开自定义组件，复制新参数重建会话。结束后终止临时服务，断开时有改动的草稿自动保存一次，公开发布仍由作者主动提交。',
+          '向 http://127.0.0.1:PORT/xtab-debug/command 发送 {method,params}，携带 Authorization: Bearer TOKEN 和 Content-Type: application/json。命令表、握手与传输格式见协议文件。',
+          '先读取 status；editorOpen:false 时调用 editor.open。source.get/source.set/run/view/resize 也会恢复编辑器，status/stop/事件轮询不会唤起。',
+          'source.set 推送完整代码并自动预览。HTTP 202 仅表示入队；轮询 /events，等待同 id 的 result，再按 preview/version/run 检查 ready/log/error。ready 不保证异步初始化成功。',
+          '用 view 切换 card/detail、resize 检查不同尺寸（80–4096px）。预览使用临时存储，但网络写请求仍真实执行。',
+          '桌面复现先检查 status.desktop，再 desktop.attach 临时推送源码；事件带 preview:"desktop" 和 desktopId。desktop.detach、stop 或结束会话恢复已保存源码，attach 本身不持久化修改。',
+          '保存后回读实际源码，验证桌面入口、尺寸、运行状态及刷新后的保留情况。工作副本、复制权限和审核规则见第 11 节。',
         ],
       },
       {
-        type: 'h3',
-        text: '桌面卡片调试',
-      },
-      {
-        type: 'p',
-        text: '编辑器预览正常不代表桌面正常：预览使用临时存储和独立数据副本，桌面卡片使用真实存储、真实尺寸和响应式桌面配置。组件已经添加到桌面时，status 会额外返回 desktop 数组，包含卡片 id、名称、视图、运行状态、错误原文和调试状态。应先检查 desktop，不应仅凭预览结果判断桌面状态。',
-      },
-      {
-        type: 'list',
-        items: [
-          '发送 desktop.attach 把编辑器当前源码临时推送到关联卡片，并开启桌面卡片的日志与错误转发；之后 source.set / run 会同时更新预览和已连接的桌面卡片。',
-          '桌面卡片的 ready、log、error 事件带 preview:"desktop" 和 desktopId；按版本和运行 ID 区分新代码与旧代码。',
-          '发送 desktop.detach、stop 或结束会话会恢复卡片已保存的源码；调试推送的源码不会写入桌面配置，最终仍需用户点击保存修改。',
-          'desktop 为空表示没有关联卡片：需先将组件添加至桌面，或从桌面卡片右键编辑进入当前编辑器。',
-        ],
-      },
-      {
-        type: 'p',
-        text: 'GET /events 返回 events、cursor、dropped、connected。事件缓冲最多保留 512 条，dropped 为 true 表示较早记录已截断。完整身份握手、HTTP / WebSocket 帧格式、命令去重和重连规则以公开协议为准；AI 也可按协议自行实现临时服务，无需专用 IDE 插件。',
+        type: 'note',
+        title: '源码与会话保管',
+        text: '保留独立源码备份；清理浏览器数据、重装或更换设备可能丢失本机草稿。token 仅用于当前会话，不得写入源码、文档、截图或云端。',
       },
     ],
   },
   {
     id: 'common-errors',
     title: '10. 常见错误',
-    summary: '排查时应先查看编辑器预览日志，再核对桌面卡片上的错误原文。两者运行环境不同，预览正常不代表桌面运行正常。',
+    summary: '按实际运行环境定位错误，再验证保存、运行与交互。',
     blocks: [
       {
-        type: 'note',
-        tone: 'warning',
-        title: '预览与桌面不是同一套环境',
-        text: '编辑器预览使用临时存储和独立的数据副本，桌面卡片使用真实存储、真实尺寸和响应式桌面配置。只在桌面出现的错误，必须读取卡片上的错误原文再排查，不应反复运行预览。',
+        type: 'p',
+        text: '先定位实际出错环境：预览使用临时数据，桌面使用真实存储与布局。读取该环境的错误原文，按源码版本和运行 ID 排除旧日志。',
       },
       {
         type: 'table',
@@ -1089,9 +1008,9 @@ if (GM_info.view === 'page') {
             '调用 GM_openAccount() 打开 xTab 登录；登录或切换账号后桌面组件会重新运行，重新读取即可。',
           ],
           [
-            '桌面卡片显示「脚本运行出错」，原因含 Failed to execute postMessage on Window: #<Object> could not be cloned.',
-            '桌面配置里的对象被宿主的响应式系统包装成 Proxy，旧版 xTab 直接把它传给沙箱，结构化克隆失败；并非脚本语法错误，编辑器预览通常正常。',
-            '更新或重新加载 xTab 到包含修复的版本；脚本侧不应将 Vue 响应式代理、函数或 DOM 传给 GM 方法；若仍出现，应复制卡片错误原文交给 AI，并要求通过 desktop.attach 调试桌面卡片，不应仅检查编辑器预览。',
+            '桌面 postMessage 报 could not be cloned',
+            '传递了代理或其他不可克隆对象；预览与桌面数据来源不同。',
+            '保留桌面完整错误，通过 desktop.attach 复现；GM 参数转换为普通 JSON，并核对当前宿主实现。',
           ],
           [
             '脚本运行出错，原因含 HTTP 403、HTTP 429 或 Failed to fetch',
@@ -1111,18 +1030,8 @@ if (GM_info.view === 'page') {
         ],
       },
       {
-        type: 'h3',
-        text: '排查顺序',
-      },
-      {
-        type: 'list',
-        ordered: true,
-        items: [
-          '首先查看编辑器预览的 log 与 error，排除头部、语法和接口错误；ready 只表示顶层执行结束，异步初始化仍可能失败。',
-          '预览正常但桌面报错时，应读取桌面卡片上的完整错误原文；不应以预览结果替代桌面验证。',
-          '将错误原文、复现步骤与相关源码提供给 AI；组件已在桌面时，应明确要求 AI 调试桌面卡片，而非仅检查编辑器预览。',
-          '修改后重新运行；桌面卡片执行的是已保存源码，保存修改或重新添加后才会更新。',
-        ],
+        type: 'p',
+        text: '修复后依次验证命令 result、运行 ready/error、真实交互及刷新持久化。异步业务数据和视觉效果需单独验证，不能由 ready 或预览成功推断。',
       },
     ],
   },
@@ -1185,38 +1094,57 @@ window.XTAB_WIDGET_DOC.push(
         },
         {
           type: 'p',
-          text: '网页插件在匹配页面的用户脚本世界运行，可以操作页面 DOM，但不能直接访问页面自身的 JavaScript 全局变量。需要扩展用户脚本权限；网页版只能查看介绍，不能安装或打开。已安装用户必须打开扩展新标签页，不能在手动打开的网站中使用扩展专属能力。',
+          text: '网页插件在匹配页面的用户脚本世界运行，可操作 DOM，不能直接读取页面 JavaScript 全局变量。需要扩展用户脚本权限；网页版仅展示介绍，不提供安装或运行。',
+        },
+        {
+          type: 'h3',
+          text: '工作副本与审核',
+        },
+        {
+          type: 'table',
+          head: ['操作', '规则'],
+          rows: [
+            [
+              '保存本人组件',
+              '始终保存到当前浏览器的本机工作副本，与登录状态无关。已发布作品保留原作品关联，布局同步和公开更新不覆盖作者预览；编辑器与 AI 继续编辑时读取已保存的最新内容。',
+            ],
+            [
+              '修改他人组件',
+              '开源作品必须先创建属于自己的独立副本，AI 客户端同样适用。副本保留源码和资源，使用独立实例及存储身份，不复制授权或业务数据；原作品和原实例不变。他人闭源作品禁止复制修改。',
+            ],
+            ['提交审核', '上传实际源码与完整资源；成功后保留本机工作副本，可继续修改并再次提交。公开展示和版本状态以服务端审核结果为准。'],
+            [
+              '并发与失败',
+              '准备提交时发现新编辑则拒绝旧提交，需重新读取；迟到回执不覆盖较新修改。资源准备、登录或网络失败时保留已有内容，不报告提交成功。',
+            ],
+          ],
         },
         {
           type: 'p',
-          text: '开源组件允许查看源码与下载 ZIP；闭源组件只提供使用。保存后仅自己可见，提交审核并通过后才在公开商城展示。首次运行包下载失败时支持手动重试与恢复联网后重试。',
+          text: '开源作品允许查看源码和下载 ZIP；闭源作品仅允许使用，作者仍可编辑自己的工作副本。组件初次下载失败可手动重试，恢复联网后也会重试。',
         },
       ],
     },
     {
       id: 'ai-bridge',
-      title: '12. AI 连接与编辑器调试',
+      title: '12. AI 桥接入口',
       blocks: [
         {
           type: 'table',
-          head: ['入口', '用途'],
+          head: ['入口', '适用范围'],
           rows: [
-            ['组件编辑器 → 帮助', '当前脚本开发：推送代码、读取日志、调整卡片与详情预览。'],
-            ['设置 → AI 连接', '开启本机桥接、配对当前浏览器，让 AI 操作 xTab 与浏览器。'],
+            ['组件编辑器 → 帮助', '当前组件的源码、预览与桌面联调，见第 9 节。'],
+            ['设置 → AI 连接', '经用户主动开启与配对后，管理桌面组件及浏览器。'],
           ],
         },
         {
           type: 'p',
-          text: 'AI 连接需要用户主动开启，首次打开不自动显示引导。接入前阅读 https://xtab.ycwlsoft.com/dev/xtab-ai.html，按当前提示词的 browserId 精确匹配目标；目标离线时停止，不回退到其他浏览器。创建连接的第一次管理请求就必须上报会话 ID、实际客户端名称和大模型，配对前须指定目标 browserId，配对弹窗显示客户端/模型，身份齐全后才允许确认；客户端名称首次允许并配对成功后会保存在本机，后续同名客户端申请自动确认、不再弹窗，断开并撤销配对或重置连接会清空全部信任记录；后续请求也必须完整携带，模型无法确认时停止接入，不得留空或猜测。心跳由桥接服务维护，不需要独立心跳任务；多个 AI 客户端可以同时连接，修改前用 /client/intent 声明目标并查看其他客户端的声明，发现同一目标时先询问用户或避开。任务结束后必须主动调用 /client/disconnect 断开，不能只依赖桥接退出。',
+          text: 'AI 桥接的安装、身份、授权保留、协作声明、命令与结果格式统一见下列说明。按提示词 browserId 精确定位目标；任务结束主动断开会话。组件复制和送审遵守第 11 节，提交审核、删除或移除实例须取得用户明确同意。',
         },
         {
-          type: 'p',
-          text: '编辑器调试已连接时，关闭会最小化到右下角，预览继续运行，editorOpen 仍为 true。未连接时关闭停止预览并保留草稿。断开后有改动的草稿自动保存一次；自己的已发布作品保留本机工作副本，可继续编辑并提交新版审核，布局同步和公开更新不会覆盖作者预览。编辑他人的开源组件必须先创建独立副本，自动保存只修改副本；闭源组件不允许复制修改。',
-        },
-        {
-          type: 'note',
-          title: '保护会话信息',
-          text: 'port、token、origin 来自当前调试会话。不要把会话密钥写入源码、文档、截图或云端。配对与权限确认由用户完成。',
+          type: 'code',
+          title: 'AI 桥接说明',
+          text: 'https://xtab.ycwlsoft.com/dev/xtab-ai.html',
         },
       ],
     },
