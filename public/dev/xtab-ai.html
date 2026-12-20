@@ -326,7 +326,7 @@ X-XTab-Browser-Id: 提示词中的当前 xTab 识别码</code></pre>
   <ul>
     <li>修改草稿后，默认自动同步桌面所有同款卡片（<code>syncDesktop:false</code> 可关闭）。</li>
     <li>仅更新源码会保留各张桌面卡片已有的宽高；显式传入 <code>size</code> 才改变桌面尺寸。</li>
-    <li>只能修改自己的草稿或本机脚本；别人的社区插件只读，会返回错误。</li>
+    <li>修改自己的已发布作品会保存为受保护的本机草稿，可继续编辑并提交新版审核；布局同步和公开版本更新不会覆盖作者预览。修改他人的开源组件会先创建独立副本，返回 <code>copied: true</code> 和副本 <code>plugin</code>/<code>item</code>，后续操作使用副本标识；原组件不变。闭源组件不允许复制修改，归属无法确认时停止。</li>
   </ul>
 
   <h3>提交审核</h3>
@@ -341,6 +341,7 @@ X-XTab-Browser-Id: 提示词中的当前 xTab 识别码</code></pre>
     <li><strong>调用前必须在对话里问用户是否提交审核</strong>，得到明确同意后才传 <code>confirm:true</code>。</li>
     <li>未登录或网络不可用时只会保存本机草稿，并返回错误；告诉用户登录后再试。</li>
     <li>已发布插件再次提交会走服务端版本与审核规则。</li>
+    <li>送审成功返回云端 <code>plugin</code> 与本机 <code>workingCopyId</code>；桌面继续绑定本机工作副本和资源，后续编辑使用 <code>workingCopyId</code>。准备提交期间若草稿已被更新，会保留新编辑并提示重新读取后提交。</li>
   </ul>
 
   <h3>删除 / 移除</h3>

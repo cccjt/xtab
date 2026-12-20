@@ -136,6 +136,7 @@ export function updateItem(
     backgroundColor?: string
     iconSrc?: string
     aiManaged?: boolean
+    localDraft?: boolean
   },
 ): { snapshot: AiDesktopSnapshot; item: AiDesktopItem; group: AiDesktopGroup } {
   const found = findItem(snapshot, itemId)
@@ -168,6 +169,11 @@ export function updateItem(
     if (!item.config || typeof item.config !== 'object') item.config = {}
     item.config.aiManaged = patch.aiManaged
   }
+  // 作者草稿与普通云卡片分离，布局同步必须保留本机编辑。
+  if (patch.localDraft !== undefined) {
+    if (!item.config || typeof item.config !== 'object') item.config = {}
+    item.config.localDraft = patch.localDraft
+  }
   return { snapshot, item, group: found.group }
 }
 
@@ -175,7 +181,15 @@ export function updateItem(
 export function updatePluginItems(
   snapshot: AiDesktopSnapshot,
   pluginId: string,
-  patch: { source?: string; name?: string; description?: string; size?: string; pluginVersion?: string; aiManaged?: boolean },
+  patch: {
+    source?: string
+    name?: string
+    description?: string
+    size?: string
+    pluginVersion?: string
+    aiManaged?: boolean
+    localDraft?: boolean
+  },
   oldPluginId = '',
 ): { snapshot: AiDesktopSnapshot; items: AiDesktopItem[] } {
   const items: AiDesktopItem[] = []
@@ -198,6 +212,7 @@ export function updatePluginItems(
       config.pluginId = pluginId
       if (patch.pluginVersion !== undefined) config.pluginVersion = patch.pluginVersion
       if (patch.aiManaged !== undefined) config.aiManaged = patch.aiManaged
+      if (patch.localDraft !== undefined) config.localDraft = patch.localDraft
       items.push(item)
     }
   }
@@ -266,6 +281,8 @@ export function createScriptItem(input: {
   scriptUid?: string
   /** AI 桥接创建的本机组件：源码由 AI 自行保留，编辑保存时跳过本机备份目录提示。 */
   aiManaged?: boolean
+  /** 作者本机草稿受布局拉取和公开版本更新保护。 */
+  localDraft?: boolean
 }): AiDesktopItem {
   const config: Record<string, any> = {
     sourceScript: input.source,
@@ -277,6 +294,7 @@ export function createScriptItem(input: {
   if (input.pluginId) config.pluginId = input.pluginId
   if (input.pluginVersion) config.pluginVersion = input.pluginVersion
   if (input.aiManaged) config.aiManaged = true
+  if (input.localDraft) config.localDraft = true
   return {
     id: iconId(),
     type: 'component',

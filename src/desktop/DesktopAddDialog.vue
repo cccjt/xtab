@@ -1629,8 +1629,10 @@ export default {
       }
     }
 
-    /** 初始化创建或编辑草稿，兼容没有分类和尺寸头部的旧脚本。 */
-    function openCreate(item) {
+    let editorOpenRequest = 0
+    /** 初始化创建或编辑草稿，异步归属与草稿读取不能覆盖后来打开的编辑器。 */
+    async function openCreate(item) {
+      const opening = ++editorOpenRequest
       // 官方闭源组件只展示详情，不进入源码编辑器。
       if (item && OFFICIAL_WIDGETS.some((entry) => entry.openSource === false && entry.scriptUid === item.config?.scriptUid)) {
         openEntryProperties(item)
@@ -1638,6 +1640,41 @@ export default {
       }
       // 闭源分享及未确认作者身份的市场组件先进入详情，不能经桌面右键暴露源码。
       const marketId = item?.config?.pluginId || ''
+      let workingDraft = null
+      // 所有源码入口（包括 AI 调试）先确认归属；他人作品先建独立副本才进入编辑器。
+      if (marketId && !marketId.startsWith('local-') && !item.config?.saveAsDraft) {
+        try {
+          const result = await service('mine')
+          if (disposed || opening !== editorOpenRequest) return
+          if (!Array.isArray(result?.list)) throw Error('无法确认组件归属，请重试')
+          const owned = result.list.some((plugin) => plugin.id === marketId)
+          if (!owned) {
+            mine.value = result.list
+            openEntryProperties(item)
+            if (item.config?.pluginOpenSource !== false) {
+              await nextTick()
+              await copyDetail()
+            }
+            return
+          }
+          // 重新编辑原作品时优先恢复本机工作副本，不能让公开旧源码覆盖已保存修改。
+          const candidates = [
+            ...(await listScriptDrafts()).filter((draft) => draft.pluginId === marketId),
+            ...result.list.filter((draft) => draft.local && draft.pluginId === marketId),
+          ]
+          workingDraft =
+            candidates.sort(
+              (a, b) =>
+                (typeof b.updatedAt === 'number' ? b.updatedAt : Date.parse(b.updatedAt) || 0) -
+                (typeof a.updatedAt === 'number' ? a.updatedAt : Date.parse(a.updatedAt) || 0),
+            )[0] || null
+          if (disposed || opening !== editorOpenRequest) return
+          mine.value = result.list
+        } catch (cause) {
+          error.value = cause?.message || '无法读取组件归属或本机草稿，请重试'
+          return
+        }
+      }
       const needsOwner = marketId && !marketId.startsWith('local-') && !mine.value.some((plugin) => plugin.id === marketId)
       if (item?.config?.pluginOpenSource === false && (item.config.scriptShared === true || needsOwner)) {
         void openDetail(
@@ -1672,7 +1709,7 @@ export default {
       formError.value = ''
       stopDebug()
       if (item) {
-        const code = item.config?.sourceScript || SCRIPT_EXAMPLE
+        const code = workingDraft?.source || item.config?.sourceScript || SCRIPT_EXAMPLE
         let metadata = { name: item.name || '自定义组件', description: item.description || '' }
         try {
           metadata = { ...metadata, ...scriptMetadata(code) }
@@ -1702,11 +1739,13 @@ export default {
           known = id ? mine.value.find((plugin) => plugin.id === id) : null
         // 资源归属键与实例一致：云端组件沿用 pluginId，本机脚本沿用 scriptUid。
         draftKey.value =
-          id && !id.startsWith('local-')
+          workingDraft?.id ||
+          (id && !id.startsWith('local-')
             ? localEditorKey(id)
-            : id || item.config?.scriptUid || (item.id ? installedKey(item) : '') || newScriptUid()
+            : id || item.config?.scriptUid || (item.id ? installedKey(item) : '') || newScriptUid())
         // AI 桥接创建或更新过的组件由 AI 自行保留源码，保存时不再要求本机备份目录。
         draftManagedByAi =
+          workingDraft?.aiManaged === true ||
           item.aiManaged === true ||
           item.config?.aiManaged === true ||
           known?.aiManaged === true ||
@@ -3049,7 +3088,7 @@ export default {
     async function openOwnedEditor(item) {
       // 本机草稿只存在于浏览器，打开时按 scriptUid 复用同一份资源。
       if (item.draft) {
-        openCreate({
+        await openCreate({
           name: item.name,
           description: item.description,
           introduction: item.introduction,
@@ -3073,11 +3112,11 @@ export default {
         return
       }
       if (item.desktop) {
-        openCreate(item.desktop)
+        await openCreate(item.desktop)
         if (item.introduction !== undefined) editorIntroduction.value = item.introduction
         return
       }
-      openCreate({
+      await openCreate({
         name: item.name,
         description: item.description,
         introduction: item.introduction,
@@ -3088,7 +3127,6 @@ export default {
           sourceScript: item.source,
           pluginId: item.id,
           pluginVersion: item.version,
-          saveAsDraft: true,
           pluginOpenSource: item.openSource !== false,
           pluginPackage: item.hasPackage === true,
         },
@@ -3115,6 +3153,19 @@ export default {
     async function editDetail() {
       if (busy.value || !detailEditable(current.value)) return
       const item = current.value
+      const cloudId = item.desktop?.config?.pluginId || (!item.draft && !item.local && !item.custom ? item.id : '')
+      // 详情入口同样不能直接编辑他人的作品，复用包含完整资源复制的既有流程。
+      if (cloudId && !cloudId.startsWith('local-') && !mine.value.some((plugin) => plugin.id === cloudId)) {
+        try {
+          const result = await service('mine')
+          if (!Array.isArray(result?.list)) throw Error('无法确认组件归属，请重试')
+          mine.value = result.list
+          if (!mine.value.some((plugin) => plugin.id === cloudId)) return await copyDetail()
+        } catch (cause) {
+          error.value = cause?.message || '无法确认组件归属，请重试'
+          return
+        }
+      }
       busy.value = true
       try {
         const target = await editableDetail(item)

@@ -676,9 +676,9 @@ function detailRequest(target,params){
    // 仅识别项目交付过且逐字未改的内置模板，保留无法转换为原生组件的历史业务数据。
    const normalize=text=>typeof text==='string'?text.replace(/\r\n/g,'\n'):text;
    const legacy=[...BUILTINS,...LEGACY_BUILTINS].find(item=>item.id===props.data.config.builtinTemplate&&normalize(item.source)===normalize(source));
-   // 云端组件先读本地包或源码；只有缺失必要资源时等待下载，升级检查由宿主后台统一负责。
+   // 作者本机预览始终运行已保存源码；普通云端组件缺少必要资源时才等待下载。
    const pluginId=typeof props.data.config.pluginId==='string'?props.data.config.pluginId.trim():'';
-   if(!legacy&&/^[A-Za-z0-9_-]{1,40}$/.test(pluginId)&&!pluginId.startsWith('local-')&&typeof window.__XTAB_SERVICE==='function'){
+   if(!legacy&&props.data.config.localDraft!==true&&/^[A-Za-z0-9_-]{1,40}$/.test(pluginId)&&!pluginId.startsWith('local-')&&typeof window.__XTAB_SERVICE==='function'){
     try{
      // 页面打开时的 init 已按版本/摘要更新本地包；挂载只读缓存，缺失时才回退网络。
      let runtime=null;

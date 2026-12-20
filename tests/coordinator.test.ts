@@ -85,6 +85,57 @@ async function incoming(dispatch: typeof import('../src/coordinator').dispatch, 
   return dispatch({ type: 'applyInit', config: accountConfig(userDesktop, current.profile.userId), configAuthToken: current.token })
 }
 describe('后台协调器', () => {
+  it('AI 保存的本机草稿经后台重启和云布局拉取后仍绑定最新源码', async () => {
+    session()
+    const snapshot = createDesktop()
+    const oldItem = {
+      id: 'drive',
+      name: '云盘',
+      type: 'component',
+      component: 'xtabScript',
+      size: '2x2',
+      config: { pluginId: 'local-old', sourceScript: 'old source', scriptUid: 'drive-storage' },
+    }
+    snapshot.navConfig[0].children = [oldItem]
+    fixtures.store.set('guest', { snapshot, version: 1, baseRevision: 1, dirty: false })
+    const { dispatch } = await import('../src/coordinator')
+    const { handleAiCommand } = await import('../src/ai-commands')
+    const { createDefaultDeps } = await import('../src/ai-defaults')
+    const deps = createDefaultDeps({ mode: 'extension', browser: {} as any })
+    // 模拟作者云作品保存为本机草稿，桌面最初仍引用旧草稿。
+    deps.plugin.call = async (params) =>
+      params.action === 'mine'
+        ? { list: [{ id: 'cloud-drive' }] }
+        : {
+            plugin: {
+              id: params.action === 'save' ? 'local-new' : 'cloud-drive',
+              local: params.action === 'save',
+              version: '1.0.1',
+              source: params.source || 'old source',
+            },
+          }
+    await handleAiCommand(deps, 'widget.update', {
+      itemId: 'drive',
+      pluginId: 'cloud-drive',
+      source: '// ==UserScript==\n// @name 云盘\n// @description 保留本机编辑\n// @version 1.0.1\n// ==/UserScript==\n// new source',
+    })
+    fixtures.api.mockImplementation(async (_path: string, _token: string, body: { snapshot: unknown }) => ({
+      revision: 2,
+      schemaVersion: 2,
+      snapshot: body.snapshot,
+    }))
+    await dispatch({ type: 'sync' })
+    // 同步回执后重建后台，再接纳包含旧卡片的另一设备布局。
+    vi.resetModules()
+    const restarted = await import('../src/coordinator')
+    const result = await incoming(restarted.dispatch, { revision: 3, schemaVersion: 2, snapshot })
+    const item = (result.document.snapshot.navConfig[0].children as any[]).find((entry) => entry.id === 'drive')
+    expect(item.config.pluginId).toBe('local-new')
+    expect(item.config.sourceScript).toContain('new source')
+    expect(item.config.scriptUid).toBe('drive-storage')
+    expect(item.size).toBe('2x2')
+    expect(JSON.stringify(fixtures.api.mock.calls)).not.toContain('new source')
+  })
   it('仅有本机草稿预览的干净桌面切号时也保留恢复副本', async () => {
     session()
     const snapshot = createDesktop()

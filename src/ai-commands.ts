@@ -1,4 +1,5 @@
 import type { AiBrowserInfo } from './ai-protocol'
+import { updateScriptHeader } from '../native/script-model.js'
 import { WIDGET_RUNTIME_COMMANDS, validateWidgetRuntimeCommand, type WidgetRuntimePort } from './widget-runtime-protocol'
 import { AI_BROWSER_COMMANDS, type AiBrowserTools } from './ai-browser'
 import type { AiDesktopItem, AiDesktopSnapshot } from './ai-desktop'
@@ -28,6 +29,12 @@ export interface AiDesktopPort {
 }
 export interface AiPluginPort {
   call(params: Record<string, unknown>): Promise<any>
+  /** 编辑器和 AI 共享最新工作内容，保留原作品身份与资源来源。 */
+  latestDraft?(plugin: any): Promise<any>
+  prepareResources?(original: any, owned: boolean): Promise<Map<string, Uint8Array>>
+  /** 独立复制组件包，副本只继承源码资源，不继承实例业务数据或原作品身份。 */
+  copyResources?(original: any, copy: any, owned: boolean, files?: Map<string, Uint8Array>): Promise<void>
+  submissionPackage?(plugin: any, source: string): Promise<Blob>
   deleteLocalDraft?(id: string): Promise<boolean>
 }
 export interface AiCommandDeps {
@@ -67,6 +74,16 @@ async function mutate<T>(
 
 function pluginOf(value: any): any {
   return value?.plugin || value
+}
+
+/** 先准备完整资源再保存；下载失败不能留下缺包且被后续编辑优先使用的草稿。 */
+async function saveWorkingDraft(deps: AiCommandDeps, known: any, payload: Record<string, unknown>, copied = false): Promise<any> {
+  const needsResources = known?.hasPackage && (!known.local || known.resourceOwner)
+  if (needsResources && (!deps.plugin.prepareResources || !deps.plugin.copyResources)) throw Error('当前环境不支持完整复制组件资源包')
+  const files = needsResources ? await deps.plugin.prepareResources!(known, !copied) : undefined
+  const saved = pluginOf(await deps.plugin.call({ action: 'save', ...payload }))
+  if (needsResources) await deps.plugin.copyResources!(known, saved, !copied, files)
+  return saved
 }
 
 function walkScripts(snapshot: AiDesktopSnapshot): Array<Record<string, unknown>> {
@@ -238,9 +255,14 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
     }
     let plugin: any = null
     if (pluginId) {
-      const detail = await deps.plugin.call({ action: 'detail', id: pluginId })
+      // 作者再次读取自己的云作品时返回当前本机工作副本，便于连续修改。
+      const mine = pluginId.startsWith('local-') ? null : await deps.plugin.call({ action: 'mine' })
+      const working = mine?.list?.find((entry: any) => entry.local === true && entry.pluginId === pluginId)
+      const detail = await deps.plugin.call({ action: 'detail', id: working?.id || pluginId })
       plugin = pluginOf(detail)
-      if (!source) source = String(plugin?.source || '')
+      if ((plugin?.local || mine?.list?.some((entry: any) => entry.id === pluginId)) && deps.plugin.latestDraft)
+        plugin = await deps.plugin.latestDraft(plugin)
+      if (!source || working || plugin?.resourceOwner) source = String(plugin?.source || source)
     }
     return { item, plugin, source }
   }
@@ -266,6 +288,7 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
       pluginVersion: plugin.version,
       scriptUid: cleanText(params.scriptUid, 64) || undefined,
       aiManaged: true,
+      localDraft: plugin.local === true,
     })
     const mutation = await mutate(deps, (snapshot) => insertItem(snapshot, placementOf(params), item))
     return {
@@ -291,35 +314,45 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
     let meta: ReturnType<typeof readScriptMeta> | null = null
     let plugin: any = null
     let nextSize = ''
+    let copied = false
     if (effectivePluginId) {
-      // 社区插件只读；本机草稿和「我创建的」才允许改源码并同步桌面。
+      let localWorkingCopy: any
+      // 身份不明时停止，不能把网络失败当作作者授权；他人开源作品必须独立复制。
       if (!effectivePluginId.startsWith('local-')) {
-        try {
-          const mine = await deps.plugin.call({ action: 'mine' })
-          const owned = Array.isArray(mine?.list) && mine.list.some((item: any) => String(item.id) === effectivePluginId)
-          if (!owned) throw Error('只能修改自己创建的组件；社区插件只读')
-        } catch (error) {
-          if (String((error as Error)?.message || error).includes('只能修改')) throw error
-          /* 网络或未登录时继续走保存流程，由插件服务决定是否落本机副本。 */
-        }
+        const mine = await deps.plugin.call({ action: 'mine' })
+        if (!Array.isArray(mine?.list)) throw Error('无法确认组件归属，请重试')
+        localWorkingCopy = mine.list.find((item: any) => item.local === true && item.pluginId === effectivePluginId)
+        const owned = mine.list.some((item: any) => String(item.id) === effectivePluginId) || !!localWorkingCopy
+        copied = !owned
       }
-      const detail = await deps.plugin.call({ action: 'detail', id: effectivePluginId })
-      const known = pluginOf(detail)
+      const detail = await deps.plugin.call({ action: 'detail', id: localWorkingCopy?.id || effectivePluginId })
+      let known = pluginOf(detail)
+      if (!copied && deps.plugin.latestDraft) known = await deps.plugin.latestDraft(known)
+      if (copied && known?.openSource === false) throw Error('闭源组件不能复制或修改源码')
+      if (known?.hasPackage && !known.local && !deps.plugin.copyResources) throw Error('当前环境不支持完整复制组件资源包')
+      // 没有显式源码时沿用最新作者工作副本，而非旧桌面或公开版本。
+      if (typeof params.source !== 'string') source = String(known?.source || source)
       if (!source) source = String(known?.source || '')
       if (!source) throw Error('没有找到可修改的源码')
+      if (copied) source = updateScriptHeader(source, { name: nameOverride || String(known?.name || '组件').slice(0, 56) + '(拷贝)' })
       meta = readScriptMeta(source, {
-        name: nameOverride || known?.name,
+        name: nameOverride || (copied ? undefined : known?.name),
         description: descriptionOverride || known?.description,
         category: params.category || known?.category,
         size: params.size || known?.size,
       })
-      const saved = await deps.plugin.call({
-        action: 'save',
-        id: known?.id,
-        version: known?.version,
-        ...scriptPluginPayload(meta, source),
-      })
-      plugin = pluginOf(saved)
+      plugin = await saveWorkingDraft(
+        deps,
+        known,
+        {
+          ...(copied ? {} : { id: known?.id }),
+          version: known?.version,
+          ...scriptPluginPayload(meta, source),
+          openSource: copied || known?.openSource !== false,
+          ...(known?.introduction !== undefined ? { introduction: known.introduction } : {}),
+        },
+        copied,
+      )
       // 更新源码不覆盖用户为各实例设置的宽高；只有明确传入尺寸才同步改动。
       nextSize = params.size ? scriptItemSize(meta.size) : ''
     } else {
@@ -333,8 +366,25 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
       nextSize = params.size ? scriptItemSize(meta.size) : ''
     }
     let updatedItems = 0
+    let copiedItem: any = null
     if (params.syncDesktop !== false) {
       const mutation = await mutate(deps, (snapshot) => {
+        if (copied) {
+          // 新实例使用独立存储身份，绝不覆盖原实例或复制其授权/业务数据。
+          const item = createScriptItem({
+            name: meta!.name,
+            description: meta!.description,
+            source,
+            size: nextSize || found?.item.size || scriptItemSize(meta!.size),
+            pluginId: plugin.id,
+            pluginVersion: plugin.version,
+            aiManaged: true,
+            localDraft: true,
+          })
+          const placed = insertItem(snapshot, { ...placementOf(params), ...(found ? { groupId: found.group.id } : {}) }, item)
+          copiedItem = describeItem(item, placed.index)
+          return 1
+        }
         if (itemId) {
           updateItem(snapshot, itemId, {
             name: meta!.name,
@@ -344,29 +394,42 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
             pluginId: plugin?.id,
             pluginVersion: plugin?.version,
             aiManaged: true,
+            localDraft: plugin?.local === true ? true : undefined,
           })
           return 1
         }
-        const updated = updatePluginItems(snapshot, plugin?.id || effectivePluginId, {
-          source,
-          name: meta!.name,
-          description: meta!.description,
-          size: nextSize || undefined,
-          pluginVersion: plugin?.version,
-          aiManaged: true,
-        })
+        // 云作品另存本机草稿时同时匹配原 ID，不能只找到新草稿已绑定的实例。
+        const updated = updatePluginItems(
+          snapshot,
+          plugin?.id || effectivePluginId,
+          {
+            source,
+            name: meta!.name,
+            description: meta!.description,
+            size: nextSize || undefined,
+            pluginVersion: plugin?.version,
+            aiManaged: true,
+            localDraft: plugin?.local === true ? true : undefined,
+          },
+          effectivePluginId,
+        )
         return updated.items.length
       })
       updatedItems = mutation.result
     }
-    return { plugin, source, updatedItems }
+    return { plugin, source, updatedItems, ...(copied ? { copied: true, item: copiedItem, originalPluginId: effectivePluginId } : {}) }
   }
 
   if (method === 'widget.publish') {
     requireConfirm(params)
     const pluginId = requireString(params.pluginId || params.id, 'pluginId', 40)
-    const detail = await deps.plugin.call({ action: 'detail', id: pluginId })
-    const known = pluginOf(detail)
+    const mine = pluginId.startsWith('local-') ? null : await deps.plugin.call({ action: 'mine' })
+    if (mine && !mine.list?.some((entry: any) => entry.id === pluginId || (entry.local && entry.pluginId === pluginId)))
+      throw Error('不能提交他人的作品，请先修改并创建自己的副本')
+    const working = mine?.list?.find((entry: any) => entry.local === true && entry.pluginId === pluginId)
+    const detail = await deps.plugin.call({ action: 'detail', id: working?.id || pluginId })
+    let known = pluginOf(detail)
+    if (deps.plugin.latestDraft) known = await deps.plugin.latestDraft(known)
     const source = typeof params.source === 'string' ? params.source : String(known?.source || '')
     if (!source) throw Error('没有找到可提交的源码')
     const meta = readScriptMeta(source, {
@@ -375,36 +438,59 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
       category: params.category || known?.category,
       size: params.size || known?.size,
     })
-    const saved = await deps.plugin.call({
-      action: 'publish',
+    // 提交的实际源码先落本机，继续编辑和离线重试均使用同一工作副本。
+    known = await saveWorkingDraft(deps, known, {
       id: known?.id,
       version: known?.version,
       ...scriptPluginPayload(meta, source),
+      openSource: known?.openSource !== false,
+      ...(known?.introduction !== undefined ? { introduction: known.introduction } : {}),
+    })
+    const beforeSubmit = (await deps.desktop.load()).snapshot
+    const originals = new Map(
+      walkScripts(beforeSubmit).map((row) => [String(row.itemId), findItem(beforeSubmit, String(row.itemId))!.item]),
+    )
+    const saved = await deps.plugin.call({
+      action: 'publish',
+      id: known?.id,
+      expectedDraft: { source: known.source, updatedAt: known.updatedAt },
+      version: known?.version,
+      ...scriptPluginPayload(meta, source),
+      openSource: known?.openSource !== false,
+      ...(known?.introduction !== undefined ? { introduction: known.introduction } : {}),
+      ...(known?.hasPackage
+        ? {
+            packageFile: await (deps.plugin.submissionPackage
+              ? deps.plugin.submissionPackage(known, source)
+              : Promise.reject(Error('当前环境不支持完整提交组件资源包'))),
+          }
+        : {}),
     })
     const published = pluginOf(saved)
     if (published?.local) throw Error('未登录或网络不可用：已保存为本机草稿，但未提交审核')
-    const oldIds = [known?.id, saved?.previousLocalId].filter((id) => typeof id === 'string' && id && id !== published?.id) as string[]
-    let migrated = 0
-    // 同一 ID 的已发布插件也要同步新版本和源码；本机草稿发布后额外迁移旧 local-* 关联。
-    for (const sourceId of [String(published?.id || pluginId), ...new Set(oldIds)]) {
-      const mutation = await mutate(deps, (snapshot) => {
-        const updated = updatePluginItems(
-          snapshot,
-          String(published?.id || pluginId),
-          {
-            source,
-            name: meta.name,
-            description: meta.description,
-            size: scriptItemSize(meta.size),
-            pluginVersion: String(published?.version || ''),
-          },
-          sourceId === String(published?.id || pluginId) ? '' : sourceId,
-        )
-        return updated.items.length
-      })
-      migrated += mutation.result
-    }
-    return { plugin: published, migratedItems: migrated }
+    const ids = new Set([pluginId, known.id, published?.id, saved?.previousLocalId].filter(Boolean))
+    const mutation = await mutate(deps, (snapshot) => {
+      let count = 0
+      for (const row of walkScripts(snapshot)) {
+        if (!ids.has(row.pluginId)) continue
+        const item = findItem(snapshot, String(row.itemId))!.item
+        const original = originals.get(String(row.itemId))
+        // 新实例、在途改动和调整过的布局均保留，迟到回执不能回写旧内容。
+        if (!original || JSON.stringify(item) !== JSON.stringify(original)) continue
+        updateItem(snapshot, String(row.itemId), {
+          source,
+          name: meta.name,
+          description: meta.description,
+          size: params.size ? scriptItemSize(meta.size) : undefined,
+          pluginId: known.id,
+          pluginVersion: String(published?.version || ''),
+          localDraft: true,
+        })
+        count++
+      }
+      return count
+    })
+    return { plugin: published, workingCopyId: known.id, migratedItems: mutation.result }
   }
 
   if (method === 'widget.delete') {
@@ -451,6 +537,11 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
     if (pluginId) {
       const detail = await deps.plugin.call({ action: 'detail', id: pluginId })
       plugin = pluginOf(detail)
+      // 带修改源码添加现有作品也必须走归属检查和本机草稿流程，不能绕过 widget.update。
+      if (source && source !== plugin?.source) {
+        const saved = await handleAiCommand(deps, 'widget.update', { ...params, pluginId, source, syncDesktop: false })
+        return handleAiCommand(deps, 'desktop.add', { ...params, pluginId: saved.plugin.id, source: undefined })
+      }
       if (!source) source = String(plugin?.source || '')
     }
     source = requireString(source, 'source 或 pluginId', 200_000)
@@ -469,6 +560,7 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
       pluginVersion: plugin?.version,
       // 已有插件只是添加到桌面；直接带源码新建的本机卡片属于 AI 创建。
       aiManaged: !pluginId,
+      localDraft: plugin?.local === true,
     })
     const mutation = await mutate(deps, (snapshot) => insertItem(snapshot, placementOf(params), item))
     if (plugin?.id && !String(plugin.id).startsWith('local-'))

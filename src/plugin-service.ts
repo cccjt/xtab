@@ -237,11 +237,13 @@ function draftBytes(list: PluginView[]): number {
 }
 
 /** 本机回退只能保存未发布副本，审核与版本递增必须由服务端完成。 */
-async function saveLocal(params: PluginInput, author: string): Promise<PluginView> {
+async function saveLocal(params: PluginInput, author: string, expected?: { source: unknown; updatedAt: unknown }): Promise<PluginView> {
   return withStoreLock(async () => {
     const list = await drafts()
     // 远端插件在本机没有草稿时落地为本地副本，网络恢复后仍可继续编辑。
     const row = params.id ? list.find((item) => item.id === params.id || item.pluginId === params.id) : undefined
+    if (expected && (!row || row.source !== expected.source || row.updatedAt !== expected.updatedAt))
+      throw Error('草稿已在准备提交期间更新，已保留新编辑，请重新读取后提交')
     const base = row ?? {
       id: 'local-' + crypto.randomUUID().replace(/-/g, '').slice(0, 16),
       name: '',
@@ -387,8 +389,14 @@ export async function pluginService(message: { params?: Record<string, unknown> 
     const author = current?.profile?.nickname?.slice(0, 40) || '我'
     // 未提交审核的草稿只保存在本机；新建或编辑本机草稿都不访问云端。
     if (!publish) return { plugin: await saveLocal(body, author) }
-    if (!token) return { plugin: await saveLocal(body, author) }
-    const local = body.id ? (await drafts()).find((item) => item.id === body.id) : undefined
+    const expected =
+      params.expectedDraft && typeof params.expectedDraft === 'object'
+        ? (params.expectedDraft as { source: unknown; updatedAt: unknown })
+        : undefined
+    if (!token) return { plugin: await saveLocal(body, author, expected) }
+    const existing = body.id ? (await drafts()).find((item) => item.id === body.id) : undefined
+    // 显式提交的新源码也属于工作副本；网络请求开始前保存，回执不得恢复旧稿。
+    const local = existing || expected ? await saveLocal(body, author, expected) : undefined
     try {
       const submission = {
         // 本机草稿在服务端尚无记录，不能把 local-* 标识当作远端更新请求。
@@ -415,19 +423,28 @@ export async function pluginService(message: { params?: Record<string, unknown> 
         value = await apiForm<unknown>('/xtab/plugin/publish', token, form, { timeout: 60000 })
       } else value = await api<unknown>('/xtab/plugin/publish', token, submission, undefined, { timeout: 60000 })
       const plugin = normalize(value)
-      // 清理失败不推翻已经收到的审核回执，避免误报离线并重复提交。
+      // 送审只关联作品，不删除作者工作副本；后续可继续编辑并再次提交。
       if (local)
         await withStoreLock(async () => {
           const currentDrafts = await drafts()
           await writeStore(
             DRAFT_KEY,
-            // 另一标签页若在请求期间改过草稿，保留较新的副本而非按 id 一概删除。
-            currentDrafts.filter((item) => item.id !== local.id || JSON.stringify(item) !== JSON.stringify(local)),
+            // 在途的新编辑保留源码和版本，只补本次确认的云端关联。
+            currentDrafts.map((item) =>
+              item.id !== local.id
+                ? item
+                : {
+                    ...item,
+                    pluginId: plugin.id,
+                    ...(JSON.stringify(item) === JSON.stringify(local) ? { version: plugin.version } : {}),
+                  },
+            ),
           )
         }).catch(() => undefined)
       return { plugin, ...(local ? { previousLocalId: local.id } : {}) }
     } catch (reason) {
       if (!remoteFailure(reason)) throw reason
+      if (local) return { plugin: (await drafts()).find((item) => item.id === local.id) || local }
       return { plugin: await saveLocal(body, author) }
     }
   }

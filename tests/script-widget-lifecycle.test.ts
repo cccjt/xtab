@@ -1613,6 +1613,16 @@ it('已有完整本地源码的组件不等待网络运行包，先启动缓存�
   w.unmount()
 })
 
+it('作者送审预览不从公开运行包回填旧源码', async () => {
+  const w = widget({ preview: false, config: { pluginId: 'p-author', localDraft: true, sourceScript: 'author code' } })
+  const service = vi.fn(async () => ({ source: 'public old code', version: '1.0.0' }))
+  w.window.__XTAB_SERVICE = service
+  await w.frame.attrs.onLoad()
+  expect(w.messages.some((m) => m.type === 'xtab-script:init' && m.code === 'author code')).toBe(true)
+  expect(service).not.toHaveBeenCalled()
+  w.unmount()
+})
+
 it('缺包仅显示无文字按钮的 loading，同版本包就绪后自动恢复且不重复启动健康卡片', async () => {
   const w = widget({ config: { pluginId: 'p-cold', pluginPackage: true } })
   let cached = false

@@ -26,6 +26,8 @@ function patchItems(items: Json[] | undefined, patch: PluginRuntimePatch): boole
         ? (item.config as Record<string, Json>)
         : null
     if (!config) continue
+    // 原作者的本机编辑/送审预览不能被同作品普通实例的公开更新覆盖。
+    if (config.localDraft === true) continue
     const id = typeof config.pluginId === 'string' ? config.pluginId : ''
     if (id !== patch.pluginId && (!patch.fromPluginId || id !== patch.fromPluginId)) continue
     if (config.pluginId !== patch.pluginId) {

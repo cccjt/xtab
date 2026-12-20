@@ -490,12 +490,7 @@ it('已安装筛选展示桌面非内置实例，我的组件只列我创建的�
   await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-store-state')).toBe(false))
   const installedChip = view
     .nodes()
-    .find(
-      (el) =>
-        el.tag === 'button' &&
-        String(el.props.class || '').includes('xtab-fchip') &&
-        nodeText(el).startsWith('已安装'),
-    )!
+    .find((el) => el.tag === 'button' && String(el.props.class || '').includes('xtab-fchip') && nodeText(el).startsWith('已安装'))!
   expect(installedChip).toBeTruthy()
   installedChip.props.onClick()
   await nextTick()
@@ -663,6 +658,37 @@ it('确认市场闭源组件为本人作品后允许编辑源码', async () => {
   await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'textarea' && el.props.value.includes('@name 原名称'))).toBe(true))
   // 已添加到桌面后仍可再次添加，按钮不再是禁用态。
   expect(view.button('添加到桌面').props.disabled).toBe(false)
+  expect(view.errors).toEqual([])
+})
+
+it('编辑他人桌面组件自动建立独立副本，原实例和云作品关联不变', async () => {
+  const initial = desktop()
+  const entry = (initial.navConfig[0].children as any[])[1]
+  entry.config.pluginId = 'other-author'
+  entry.config.pluginOpenSource = true
+  const before = structuredClone(initial)
+  const saved = vi.spyOn(draftStore, 'saveScriptDraft')
+  const view = await mount(initial, entry)
+  await vi.waitFor(() => expect(saved).toHaveBeenCalled())
+  expect(saved.mock.calls[0]![0]).toMatchObject({ pluginId: '', name: '原名称(拷贝)' })
+  expect(saved.mock.calls[0]![0].id).not.toBe('other-author')
+  expect(initial).toEqual(before)
+  expect(view.change).not.toHaveBeenCalled()
+  expect(view.errors).toEqual([])
+})
+
+it('原作者重新编辑已发布作品时恢复本机较新源码，保存和送审沿用原作品关联', async () => {
+  const initial = desktop()
+  const entry = (initial.navConfig[0].children as any[])[1]
+  entry.config.pluginId = 'author-work'
+  const working = { id: 'local-working', pluginId: 'author-work', source: source + '\n// latest edit', updatedAt: Date.now() }
+  vi.spyOn(draftStore, 'listScriptDrafts').mockResolvedValue([working as any])
+  const saved = vi.spyOn(draftStore, 'saveScriptDraft')
+  const view = await mount(initial, entry, [{ id: 'author-work', name: '原名称', source, published: true, status: 1, size: '2x2' }])
+  await vi.waitFor(() => expect(view.nodes().find((node) => node.props.id === 'xtab-script-code')?.props.value).toContain('// latest edit'))
+  view.button('保存').props.onClick()
+  await vi.waitFor(() => expect(saved).toHaveBeenCalled())
+  expect(saved.mock.calls.at(-1)![0]).toMatchObject({ id: 'local-working', pluginId: 'author-work', source: working.source })
   expect(view.errors).toEqual([])
 })
 
@@ -933,6 +959,7 @@ it.each(['detail', 'editor'])('待审核组件在 %s 显示取消审核按钮，
       .find((el) => el.tag === 'button' && nodeText(el) === '编辑')!
       .props.onClick({ stopPropagation() {} })
   await nextTick()
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '取消审核')).toBe(true))
   const cancel = view.button('取消审核')
   let resolveCancel!: (value: any) => void
   view.service.mockImplementation(async (_name, params) => {
@@ -1308,6 +1335,7 @@ it('编辑器已读取旧云端说明时提交仍以本机图文草稿为准', a
     .find((node) => node.tag === 'button' && nodeText(node) === '编辑')!
     .props.onClick({ stopPropagation() {} })
   await nextTick()
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '提交新版审核')).toBe(true))
   view.service.mockImplementation(async (_name, params) =>
     params.action === 'publish' ? ({ plugin: { ...params, id: 'cloud-p', status: 2 } } as any) : { list: [cloud], plugins: [] },
   )
@@ -1589,6 +1617,7 @@ it('首次审核撤回前先保存本机草稿，删除云记录后清除关联�
     .find((node) => node.tag === 'button' && nodeText(node) === '编辑')!
     .props.onClick({ stopPropagation() {} })
   await nextTick()
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '取消审核')).toBe(true))
   view.service.mockImplementation(async (_name, params) => {
     if (params.action === 'cancelAudit') {
       expect(saved).toHaveBeenCalledWith(expect.objectContaining({ source, pluginId: pending.id }))
@@ -1753,9 +1782,7 @@ it('商城卡片与详情为声明后台运行的组件显示标记，云端由�
   const view = await mount(desktop(), undefined, [], catalog)
   await vi.waitFor(() => expect(view.nodes().some((el) => el.text === '后台组件')).toBe(true))
   const badgeOf = (title: string) =>
-    flattenNodes(storeCard(view, title)).filter(
-      (el) => el.props.class === 'xtab-background-only' && nodeText(el) === '后台运行',
-    )
+    flattenNodes(storeCard(view, title)).filter((el) => el.props.class === 'xtab-background-only' && nodeText(el) === '后台运行')
   expect(badgeOf('后台组件')).toHaveLength(1)
   expect(badgeOf('云端后台')).toHaveLength(1)
   expect(badgeOf('普通组件')).toEqual([])

@@ -71,7 +71,8 @@ function harness() {
     plugin: {
       async call(params) {
         if (params.action === 'save') {
-          const id = String(params.id || 'local-' + ++localId)
+          const requestedId = String(params.id || '')
+          const id = requestedId.startsWith('local-') ? requestedId : 'local-' + ++localId
           const previous = plugins.get(id)
           const plugin = {
             ...(previous || {}),
@@ -83,6 +84,7 @@ function harness() {
             source: params.source,
             version: String(params.version || previous?.version || '1.0.0'),
             local: id.startsWith('local-'),
+            ...(requestedId && !requestedId.startsWith('local-') ? { pluginId: requestedId } : {}),
             status: 0,
             published: false,
             ...(params.aiManaged === true || previous?.aiManaged === true ? { aiManaged: true } : {}),
@@ -100,7 +102,7 @@ function harness() {
           const old = plugins.get(String(params.id))
           if (!old) throw Error('插件不存在')
           const plugin = { ...old, ...params, id: 'server-1', local: false, status: 2, published: true }
-          plugins.delete(String(params.id))
+          plugins.set(old.id, { ...old, pluginId: plugin.id })
           plugins.set(plugin.id, plugin)
           return { plugin, previousLocalId: String(params.id).startsWith('local-') ? String(params.id) : undefined }
         }
@@ -142,6 +144,107 @@ it('创建时只保存草稿不添加桌面', async () => {
   const result = await handleAiCommand(h.deps, 'widget.create', { source, addToDesktop: false })
   expect(result.plugin.id).toMatch(/^local-/)
   expect(h.snapshot().navConfig[0].children).toHaveLength(0)
+})
+
+it('AI 创建及添加本机草稿接入预览保护，普通云组件保持同步规则', async () => {
+  const h = harness()
+  const created = await handleAiCommand(h.deps, 'widget.create', { source })
+  expect(h.snapshot().navConfig[0].children[0].config.localDraft).toBe(true)
+  await handleAiCommand(h.deps, 'desktop.add', { pluginId: created.plugin.id })
+  expect(h.snapshot().navConfig[0].children.at(-1).config.localDraft).toBe(true)
+  h.plugins.set('cloud-readonly', { id: 'cloud-readonly', source, local: false })
+  await handleAiCommand(h.deps, 'desktop.add', { pluginId: 'cloud-readonly' })
+  expect(h.snapshot().navConfig[0].children.at(-1).config.localDraft).toBeUndefined()
+})
+
+it.each([true, false])('更新作者作品转本机草稿时保留绑定和实例数据，指定实例=%s', async (byItem) => {
+  const h = harness()
+  h.plugins.set('cloud-owned', { id: 'cloud-owned', source, local: false })
+  const added = await handleAiCommand(h.deps, 'desktop.add', { pluginId: 'cloud-owned' })
+  const original = h.snapshot().navConfig[0].children[0]
+  original.config.scriptStorage = { kept: 'business-data' }
+  const uid = original.config.scriptUid
+  const call = h.deps.plugin.call
+  // 真正的插件服务将云作品保存为 local 草稿，不能用原云 ID 的模拟回执掩盖迁移。
+  h.deps.plugin.call = (params) => call(params.action === 'save' ? { ...params, id: 'local-edited' } : params)
+  const result = await handleAiCommand(h.deps, 'widget.update', {
+    ...(byItem ? { itemId: added.item.id } : {}),
+    pluginId: 'cloud-owned',
+    source: source + '\n// edited',
+  })
+  expect(result.updatedItems).toBe(1)
+  const item = h.snapshot().navConfig[0].children[0]
+  expect(item.config).toMatchObject({
+    pluginId: 'local-edited',
+    localDraft: true,
+    scriptUid: uid,
+    scriptStorage: { kept: 'business-data' },
+  })
+  expect(item.config.sourceScript).toContain('// edited')
+  expect(item.size).toBe('2x2')
+})
+
+it('修改他人的开源组件先生成独立副本，不改原作品、原实例或继承业务数据', async () => {
+  const h = harness()
+  h.plugins.set('other-author', { id: 'other-author', source, local: false, openSource: true })
+  const original = await handleAiCommand(h.deps, 'desktop.add', { pluginId: 'other-author' })
+  const before = structuredClone(h.snapshot())
+  const call = h.deps.plugin.call
+  h.deps.plugin.call = (params) => (params.action === 'mine' ? Promise.resolve({ list: [] }) : call(params))
+  const result = await handleAiCommand(h.deps, 'widget.update', { itemId: original.item.id, source: source + '\n// my edit' })
+  expect(result.copied).toBe(true)
+  expect(result.plugin.id).toMatch(/^local-/)
+  expect(result.plugin.pluginId).toBeUndefined()
+  expect(h.snapshot().navConfig[0].children[0]).toEqual(before.navConfig[0].children[0])
+  const copy = h.snapshot().navConfig[0].children[1]
+  expect(copy.id).not.toBe(original.item.id)
+  expect(copy.config.scriptUid).not.toBe(before.navConfig[0].children[0].config.scriptUid)
+  expect(copy.config.scriptStorage).toEqual({})
+  expect(copy.config.sourceScript).toContain('// my edit')
+  expect(copy.config.localDraft).toBe(true)
+})
+
+it('携带修改源码添加他人组件同样建立自己的副本，不能继承原作品标识', async () => {
+  const h = harness()
+  h.plugins.set('other-author', { id: 'other-author', source, local: false, openSource: true })
+  const call = h.deps.plugin.call
+  h.deps.plugin.call = (params) => (params.action === 'mine' ? Promise.resolve({ list: [] }) : call(params))
+  const result = await handleAiCommand(h.deps, 'desktop.add', { pluginId: 'other-author', source: source + '\n// my edit' })
+  expect(result.plugin.id).toMatch(/^local-/)
+  expect(result.plugin.pluginId).toBeUndefined()
+  expect(h.snapshot().navConfig[0].children[0].config).toMatchObject({ pluginId: result.plugin.id, localDraft: true })
+  expect(h.plugins.get('other-author').source).toBe(source)
+})
+
+it.each(['closed', 'unknown'])('他人组件 %s 时不能原地修改或复制源码', async (mode) => {
+  const h = harness()
+  h.plugins.set('other-author', { id: 'other-author', source, local: false, openSource: mode !== 'closed' })
+  const original = await handleAiCommand(h.deps, 'desktop.add', { pluginId: 'other-author' })
+  const before = structuredClone(h.snapshot())
+  const call = h.deps.plugin.call
+  h.deps.plugin.call = (params) =>
+    params.action === 'mine' ? (mode === 'unknown' ? Promise.reject(Error('offline')) : Promise.resolve({ list: [] })) : call(params)
+  await expect(handleAiCommand(h.deps, 'widget.update', { itemId: original.item.id, source })).rejects.toThrow()
+  expect(h.snapshot()).toEqual(before)
+  expect(h.plugins.size).toBe(1)
+})
+
+it('作者按原作品读取和再次提交时使用本机最新草稿，预览保持保护标记和尺寸', async () => {
+  const h = harness()
+  h.plugins.set('cloud-owned', { id: 'cloud-owned', source, local: false })
+  const added = await handleAiCommand(h.deps, 'desktop.add', { pluginId: 'cloud-owned' })
+  h.snapshot().navConfig[0].children[0].size = '3x1'
+  const edited = source + '\n// working copy'
+  h.plugins.set('local-working', { id: 'local-working', pluginId: 'cloud-owned', source: edited, local: true })
+  const got = await handleAiCommand(h.deps, 'widget.get', { pluginId: 'cloud-owned' })
+  expect(got.source).toBe(edited)
+  expect(got.plugin.id).toBe('local-working')
+  await handleAiCommand(h.deps, 'widget.update', { itemId: added.item.id, pluginId: 'cloud-owned' })
+  await handleAiCommand(h.deps, 'widget.publish', { pluginId: 'cloud-owned', confirm: true })
+  const card = h.snapshot().navConfig[0].children[0]
+  expect(card.config.sourceScript).toBe(edited)
+  expect(card.config.localDraft).toBe(true)
+  expect(card.size).toBe('3x1')
 })
 
 it('AI 创建或更新的组件带 aiManaged 标记，编辑器保存时跳过本机目录提示', async () => {
@@ -203,7 +306,7 @@ it('仅更新源码保留每张桌面卡片的宽高，显式尺寸才覆盖', a
   expect(h.snapshot().navConfig[0].children.map((item: any) => item.size)).toEqual(['1x1', '3x1'])
 })
 
-it('发布必须确认，并把本机草稿迁移为服务端记录', async () => {
+it('发布必须确认，送审后保留本机工作副本及其资源包键', async () => {
   const h = harness()
   const created = await handleAiCommand(h.deps, 'widget.create', { source, groupId: 'g1' })
   await expect(handleAiCommand(h.deps, 'widget.publish', { pluginId: created.plugin.id })).rejects.toThrow('确认')
@@ -211,8 +314,52 @@ it('发布必须确认，并把本机草稿迁移为服务端记录', async () =
   expect(result.plugin.id).toBe('server-1')
   expect(result.migratedItems).toBe(1)
   const card = h.snapshot().navConfig[0].children[0]
-  expect(card.config.pluginId).toBe('server-1')
+  expect(card.config.pluginId).toBe(created.plugin.id)
   expect(card.config.pluginVersion).toBe('1.0.0')
+})
+
+it('直接送审作者云作品的新源码先保存本机工作副本，后续读取不会倒退', async () => {
+  const h = harness()
+  h.plugins.set('cloud-owned', { id: 'cloud-owned', source, local: false })
+  await handleAiCommand(h.deps, 'desktop.add', { pluginId: 'cloud-owned' })
+  const submitted = source + '\n// submitted B'
+  await handleAiCommand(h.deps, 'widget.publish', { pluginId: 'cloud-owned', source: submitted, confirm: true })
+  const card = h.snapshot().navConfig[0].children[0]
+  expect(card.config.pluginId).toMatch(/^local-/)
+  expect(h.plugins.get(card.config.pluginId).source).toBe(submitted)
+  expect(card.config.sourceScript).toBe(submitted)
+})
+
+it('送审回执不覆盖请求在途期间的新桌面编辑', async () => {
+  const h = harness()
+  const created = await handleAiCommand(h.deps, 'widget.create', { source })
+  const call = h.deps.plugin.call
+  const newer = source + '\n// newer edit'
+  h.deps.plugin.call = async (params) => {
+    if (params.action === 'publish') await handleAiCommand(h.deps, 'widget.update', { pluginId: created.plugin.id, source: newer })
+    return call(params)
+  }
+  await handleAiCommand(h.deps, 'widget.publish', { pluginId: created.plugin.id, confirm: true })
+  expect(h.plugins.get(created.plugin.id).source).toBe(newer)
+  expect(h.snapshot().navConfig[0].children[0].config.sourceScript).toBe(newer)
+})
+
+it('资源准备失败不留下会跳过资源复制的关联草稿，重试可完整复制', async () => {
+  const h = harness()
+  h.plugins.set('cloud-owned', { id: 'cloud-owned', source, local: false, hasPackage: true })
+  let fail = true
+  h.deps.plugin.prepareResources = async () => {
+    if (fail) throw Error('资源下载失败')
+    return new Map()
+  }
+  h.deps.plugin.copyResources = async (_original, copy) => {
+    h.plugins.get(copy.id).hasPackage = true
+  }
+  await expect(handleAiCommand(h.deps, 'widget.update', { pluginId: 'cloud-owned', source })).rejects.toThrow('资源下载失败')
+  expect([...h.plugins.values()].filter((item) => item.local)).toHaveLength(0)
+  fail = false
+  const result = await handleAiCommand(h.deps, 'widget.update', { pluginId: 'cloud-owned', source })
+  expect(h.plugins.get(result.plugin.id).hasPackage).toBe(true)
 })
 
 it('删除必须先确认，删除本机草稿会同时移除桌面实例', async () => {

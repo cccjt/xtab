@@ -41,6 +41,42 @@ it('图文说明随本机草稿保存并随审核请求上传和回读', async (
   expect(published.plugin.introduction).toBe(introduction)
 })
 
+it('显式送审的新源码保留在草稿中，失败回执同样不能覆盖在途编辑', async () => {
+  const local = (await pluginService({ params: { action: 'save', ...draft } })) as any
+  state.set('session', { token: 'token', profile: {} })
+  const submitted = draft.source + '\n// submitted'
+  vi.mocked(api).mockResolvedValue({ ...row, source: submitted, status: 2 })
+  await pluginService({ params: { action: 'publish', ...draft, source: submitted, id: local.plugin.id } })
+  expect((state.get('pluginDrafts') as any[])[0].source).toBe(submitted)
+  const newer = submitted + '\n// newer'
+  vi.mocked(api).mockImplementation(async () => {
+    await pluginService({ params: { action: 'save', ...draft, source: newer, id: local.plugin.id } })
+    throw Error('network interrupted')
+  })
+  const result = (await pluginService({ params: { action: 'publish', ...draft, source: submitted, id: local.plugin.id } })) as any
+  expect(result.plugin.source).toBe(newer)
+  expect((state.get('pluginDrafts') as any[])[0].source).toBe(newer)
+})
+
+it.each([true, false])('准备资源期间发生新编辑时拒绝旧提交，不回写旧源码，登录=%s', async (loggedIn) => {
+  const saved = (await pluginService({ params: { action: 'save', ...draft } })) as any
+  const newer = draft.source + '\n// newer while preparing package'
+  await pluginService({ params: { action: 'save', ...draft, id: saved.plugin.id, source: newer } })
+  if (loggedIn) state.set('session', { token: 'token', profile: {} })
+  await expect(
+    pluginService({
+      params: {
+        action: 'publish',
+        ...draft,
+        id: saved.plugin.id,
+        expectedDraft: { source: saved.plugin.source, updatedAt: saved.plugin.updatedAt },
+      },
+    }),
+  ).rejects.toThrow('准备提交期间更新')
+  expect((state.get('pluginDrafts') as any[])[0].source).toBe(newer)
+  expect(api).not.toHaveBeenCalled()
+})
+
 it('声明支持尺寸随本机草稿保存，并在发布请求中上传', async () => {
   const sizes = ['2x3', '4x2']
   const local = (await pluginService({ params: { action: 'save', ...draft, sizes } })) as any
@@ -115,7 +151,7 @@ it('审核字段保留，旧接口 published 仍兼容，旧本机已发布记�
   )
 })
 
-it('本机草稿登录后提交不携带本地 id，成功后清理旧草稿并返回待审核记录', async () => {
+it('本机草稿送审后保留源码并关联原作品，方便下次继续编辑送审', async () => {
   state.set('session', { token: 'token', profile: {} })
   state.set('pluginDrafts', [{ ...row, id: 'local-own', local: true }])
   vi.mocked(api).mockResolvedValue({ ...row, status: 2 })
@@ -123,7 +159,9 @@ it('本机草稿登录后提交不携带本地 id，成功后清理旧草稿并�
   expect(vi.mocked(api).mock.calls[0]?.[2]).not.toHaveProperty('id')
   expect(result.plugin).toMatchObject({ id: 'p1', status: 2, published: false })
   expect(result.previousLocalId).toBe('local-own')
-  expect(state.get('pluginDrafts')).toEqual([])
+  expect(state.get('pluginDrafts')).toEqual([
+    expect.objectContaining({ id: 'local-own', pluginId: 'p1', source: draft.source, local: true }),
+  ])
 })
 
 it('提交在途期间另一标签页的新草稿不会被成功回执清理', async () => {
@@ -314,7 +352,7 @@ it('云端官方插件按固定标识展示官方标记，作者名相同也不�
 })
 
 // 发布包与元信息共用一次请求，失败时草稿保留且不能落入独立上传接口。
-it('ZIP 与元信息一次提交审核，成功才清理本机草稿', async () => {
+it('ZIP 与元信息一次提交审核，成功仍保留本机工作副本', async () => {
   state.set('session', { token: 'token', profile: {} })
   state.set('pluginDrafts', [{ ...row, id: 'local-zip', local: true }])
   const packageFile = new Blob(['zip'], { type: 'application/zip' })
@@ -326,7 +364,7 @@ it('ZIP 与元信息一次提交审核，成功才清理本机草稿', async () 
   expect(path).toBe('/xtab/plugin/publish')
   expect(JSON.parse(await (form.get('params') as Blob).text())).toMatchObject({ source: draft.source })
   expect(await (form.get('file') as Blob).text()).toBe('zip')
-  expect(state.get('pluginDrafts')).toEqual([])
+  expect(state.get('pluginDrafts')).toEqual([expect.objectContaining({ id: 'local-zip', pluginId: 'p1' })])
 })
 
 it('首次提交撤回返回已删除标识，不尝试解析成云端草稿', async () => {

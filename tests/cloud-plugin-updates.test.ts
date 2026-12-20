@@ -33,6 +33,13 @@ function scriptItem(id: string, pluginId: string, version: string, extra: Record
 }
 
 describe('云端脚本组件更新', () => {
+  it('同一作品的普通实例更新时不能覆盖作者本机预览，包括已送审的草稿', () => {
+    const author = scriptItem('author', 'p-cloud1', '1.0.0', { localDraft: true, sourceScript: '// author editing' })
+    const desktop = desktopOf([scriptItem('installed', 'p-cloud1', '1.0.0'), author])
+    applyPluginRuntime(desktop, { pluginId: 'p-cloud1', source: '// public', version: '2.0.0' })
+    expect((desktop.navConfig[0].children as any[])[0].config.sourceScript).toBe('// public')
+    expect((desktop.navConfig[0].children as any[])[1]).toEqual(author)
+  })
   it('作者私有草稿不作为已发布版本自动覆盖已安装源码', async () => {
     const desktop = desktopOf([scriptItem('a', 'p-draft', '1.0.0')])
     const result = await refreshCloudPlugins(desktop, {

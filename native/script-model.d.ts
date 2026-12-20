@@ -26,6 +26,8 @@ export interface ScriptHeaderFields {
   sizes?: string
 }
 export declare function scriptHeaderFields(value: string): ScriptHeaderFields | null
+/** 复制组件时只更新白名单头部字段，保留正文与其余声明。 */
+export declare function updateScriptHeader(value: string, fields: ScriptHeaderFields): string
 export declare function scriptSizes(value: unknown): string[]
 export declare function scriptMetadata(value: string): ScriptMetadata
 export declare function scriptPageCapable(value: string): boolean
