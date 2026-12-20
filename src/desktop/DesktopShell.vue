@@ -134,6 +134,10 @@ function openSettings(tab = 'account') {
   settingsOpen.value = true
   menu.value = undefined
 }
+/** 登录完成后由宿主收起设置，沿用卸载流程释放账号表单和焦点。 */
+function closeSettings() {
+  settingsOpen.value = false
+}
 /** 侧边栏 AI 入口打开独立弹窗，与设置页 AI 连接复用同一组件。 */
 function openAiDialog() {
   aiDialogOpen.value = true
@@ -162,7 +166,7 @@ function closeComponents() {
   componentEditing.value = undefined
   componentDetail.value = undefined
 }
-defineExpose({ openSettings, openComponents, openAiDialog, getItemRect })
+defineExpose({ openSettings, closeSettings, openComponents, openAiDialog, getItemRect })
 
 /**
  * 本地编辑副本：修改后立即渲染并交给宿主保存，宿主校验回来的快照再覆盖本地，

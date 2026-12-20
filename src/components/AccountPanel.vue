@@ -9,7 +9,7 @@ import type { ViewState, Message } from '../coordinator'
 const props = defineProps<{ state: ViewState; prepare?: () => Promise<void> }>()
 const emit = defineEmits<{
   busy: [value: boolean]
-  state: [state: ViewState]
+  state: [state: ViewState, action?: Message['type']]
   error: [message: string]
 }>()
 const mode = ref<'password' | 'sms'>('password')
@@ -128,7 +128,8 @@ async function run(message: Message) {
     if (!active) return
     const state = await request({ ...message, key: props.state.key, version: props.state.document.version })
     if (!active) return
-    emit('state', state)
+    // 带上已成功完成的操作类型，宿主只在登录成功时关闭设置。
+    emit('state', state, message.type)
     if (message.type === 'login') secret.value = ''
     if (message.type === 'sendSms') startCountdown()
   } catch (e) {

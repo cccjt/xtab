@@ -12,9 +12,13 @@ it('分组布局完成后仍只创建已访问组件；切组保留旧实例，�
   vm.runInContext(ts.transpileModule(declarations, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, context)
   const expression = source.match(/v-for="entry in ([^"]+)"/)![1]
   // 执行模板的真实循环表达式；模拟高度测量完成，而非只验证第一帧。
-  const render = () => vm.runInContext(`(() => { const activeGroup = ${JSON.stringify(context.active)}; const groupsReady = true;
+  const render = () =>
+    vm.runInContext(
+      `(() => { const activeGroup = ${JSON.stringify(context.active)}; const groupsReady = true;
     const dragId = ${JSON.stringify(context.drag || '')}; const local = {}; const visibleGroupEntries = (_d, id) => [id];
-    return ['a','b','c'].flatMap(id => { const group = {id}; return (${expression}); }); })()`, context)
+    return ['a','b','c'].flatMap(id => { const group = {id}; return (${expression}); }); })()`,
+      context,
+    )
   context.active = 'a'
   expect(render()).toEqual(['a'])
   vm.runInContext("activeGroup.value='b'", context)
@@ -36,6 +40,134 @@ function functions(path: string, names: string[]) {
     { compilerOptions: { target: ts.ScriptTarget.ES2022 } },
   ).outputText
 }
+
+/** 串起真实账号提交、宿主状态接纳和桌面重建，只替换网络与资源释放。 */
+function accountFlow(sameAccount = false) {
+  const snapshot = { navConfig: [], baseConfig: {} }
+  const previous = {
+    key: sameAccount ? 'user:42' : 'guest',
+    profile: sameAccount ? { userId: '42' } : null,
+    document: { snapshot, version: 1, authExpired: sameAccount },
+  }
+  const next = { key: 'user:42', profile: { userId: '42' }, document: { snapshot, version: 2, authExpired: false } }
+  const ticks: (() => void)[] = []
+  const context = vm.createContext({
+    state: ref(previous),
+    props: { state: previous },
+    busy: ref(false),
+    forceLogout: ref(false),
+    secret: ref('secret'),
+    active: true,
+    request: vi.fn(async () => next),
+    emit: vi.fn(),
+    startCountdown: vi.fn(),
+    refresh: vi.fn(),
+    settingsOpen: ref(true),
+    settingsTab: ref('account'),
+    menu: ref(),
+    ownShell: ref(),
+    accountTarget: ref({}),
+    reopenAccount: false,
+    ready: ref(true),
+    editing: true,
+    draft: undefined,
+    ownDraft: ref(),
+    pending: undefined,
+    blocked: false,
+    revision: 0,
+    lastSnapshot: JSON.stringify(snapshot),
+    startupRequested: true,
+    location: { hash: '#account' },
+    panel: ref(''),
+    stable: JSON.stringify,
+    clearExitCheckpoints: vi.fn(),
+    showCloudUpdate: vi.fn(),
+    releaseWallpaperUrls: vi.fn(),
+    releasePickerWallpaperUrls: vi.fn(),
+    disposeScriptNetwork: vi.fn(),
+    disposeWebsiteIconRenders: vi.fn(),
+    disposeScriptPageRenders: vi.fn(),
+    nextTick: (callback: () => void) => ticks.push(callback),
+  })
+  vm.runInContext(functions('src/desktop/DesktopShell.vue', ['openSettings', 'closeSettings']), context)
+  vm.runInContext(functions('src/App.vue', ['accountState', 'reloadDesktop', 'initialize']), context)
+  vm.runInContext(functions('src/components/AccountPanel.vue', ['run']), context)
+  context.ownShell.value = { openSettings: context.openSettings, closeSettings: context.closeSettings }
+  context.emit.mockImplementation((event: string, ...args: unknown[]) => {
+    if (event === 'state') context.accountState(...args)
+  })
+  return {
+    context,
+    flush: () => {
+      while (ticks.length) ticks.shift()!()
+    },
+  }
+}
+
+it.each(['password', 'sms'])('成功 %s 登录后关闭设置，桌面重建与 #account 入口不再重开', async (mode) => {
+  const { context, flush } = accountFlow()
+  await context.run({ type: 'login', mode })
+  flush()
+  expect(context.state.value.key).toBe('user:42')
+  expect(context.settingsOpen.value).toBe(false)
+  expect(context.accountTarget.value).toBeNull()
+  expect(context.secret.value).toBe('')
+  expect(context.reopenAccount).toBe(false)
+})
+
+it('同账号过期后重新登录、无需重建桌面时也关闭设置', async () => {
+  const { context, flush } = accountFlow(true)
+  await context.run({ type: 'login', mode: 'password' })
+  flush()
+  expect(context.revision).toBe(0)
+  expect(context.settingsOpen.value).toBe(false)
+  expect(context.state.value.document.authExpired).toBe(false)
+})
+
+it('登录失败保留设置、输入与原账号状态', async () => {
+  const { context, flush } = accountFlow()
+  context.request.mockRejectedValue(new Error('登录失败'))
+  await context.run({ type: 'login', mode: 'password' })
+  flush()
+  expect(context.settingsOpen.value).toBe(true)
+  expect(context.secret.value).toBe('secret')
+  expect(context.state.value.key).toBe('guest')
+  expect(context.emit.mock.calls.some(([event]: string[]) => event === 'error')).toBe(true)
+})
+
+it.each(['sendSms', 'sync', 'logout'])('%s 成功不触发登录后的自动关闭', async (type) => {
+  const { context, flush } = accountFlow()
+  context.request.mockResolvedValue(context.props.state)
+  await context.run({ type })
+  flush()
+  expect(context.settingsOpen.value).toBe(true)
+})
+
+it('首次打开 #account 仍显示设置，后续重建不重复消费入口', () => {
+  const { context, flush } = accountFlow()
+  context.startupRequested = false
+  context.settingsOpen.value = false
+  context.initialize()
+  flush()
+  expect(context.settingsOpen.value).toBe(true)
+  context.closeSettings()
+  context.initialize()
+  flush()
+  expect(context.settingsOpen.value).toBe(false)
+})
+
+it('首次打开 #history 仍显示历史面板，关闭后的桌面重建不重开', () => {
+  const { context, flush } = accountFlow()
+  context.startupRequested = false
+  context.location.hash = '#history'
+  context.initialize()
+  flush()
+  expect(context.panel.value).toBe('history')
+  context.panel.value = ''
+  context.initialize()
+  flush()
+  expect(context.panel.value).toBe('')
+})
 
 it('壁纸颜色更新根变量，只有纯色按原版无前缀键保存侧栏颜色', () => {
   const localStorage = { setItem: vi.fn() }

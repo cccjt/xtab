@@ -57,7 +57,7 @@ import { renderWebsiteIcon, disposeWebsiteIconRenders } from './website-icon-cli
 import { renderScriptPage, disposeScriptPageRenders } from './script-render-client'
 import { scriptScheduleStore } from './script-schedule-store'
 import { readRuntimeConfig, ensureDefaultConfig, type RuntimeConfig } from './init-config'
-import type { ViewState } from './coordinator'
+import type { ViewState, Message } from './coordinator'
 import { useAiBridgeStore } from './ai-ui'
 import { writeExitCheckpoint, clearExitCheckpoint, clearExitCheckpoints, readExitCheckpoints } from './exit-checkpoint'
 import { setPluginResourceProvider } from '../native/plugin-package-store.js'
@@ -258,12 +258,14 @@ watch([panel, accountTarget, busy, ready], () => {
 let startupRequested = false
 /** 本地快照挂载后只发起一次 config；桌面内部重建不重复请求。 */
 function initialize() {
+  // URL 入口只在首次挂载消费，登录后的桌面重建不能再次弹出设置。
+  const initialHash = startupRequested ? '' : location.hash
   ready.value = true
   void nextTick(() => {
-    if (['#account', '#settings', '#ai'].includes(location.hash) || reopenAccount)
-      ownShell.value?.openSettings(location.hash === '#ai' ? 'ai' : 'account')
-    else if (location.hash === '#plugins') ownShell.value?.openComponents()
-    else if (location.hash === '#history') panel.value = 'history'
+    if (['#account', '#settings', '#ai'].includes(initialHash) || reopenAccount)
+      ownShell.value?.openSettings(initialHash === '#ai' ? 'ai' : 'account')
+    else if (initialHash === '#plugins') ownShell.value?.openComponents()
+    else if (initialHash === '#history') panel.value = 'history'
     reopenAccount = false
   })
   if (!startupRequested) {
@@ -496,7 +498,7 @@ function commitDesktop(snapshot: unknown) {
 }
 
 /** 账号操作返回后应用唯一本机配置，丢弃旧运行环境的待提交消息。 */
-function accountState(next: ViewState) {
+function accountState(next: ViewState, action?: Message['type']) {
   const previousKey = state.value?.key,
     // 后台规范化会调整 JSON 键顺序，只有实际内容变化才重建桌面。
     changed = next.key !== previousKey || stable(next.document.snapshot) !== stable(JSON.parse(lastSnapshot))
@@ -507,6 +509,12 @@ function accountState(next: ViewState) {
   if (previousKey && next.key !== previousKey) {
     clearExitCheckpoints(previousKey)
     clearExitCheckpoints(next.key)
+  }
+  // 成功登录先关闭设置并清掉恢复标记，换账号重建和原账号续登都直接回到桌面。
+  if (action === 'login') {
+    ownShell.value?.closeSettings()
+    accountTarget.value = null
+    reopenAccount = false
   }
   // 头像由响应式 profile 直接传入侧栏，无布局变化时不重建桌面。
   if (changed) reloadDesktop()

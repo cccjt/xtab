@@ -47,7 +47,7 @@ it('扩展声明历史权限，宿主与工具栏都能打开历史面板', () =
   const app = readFileSync('src/App.vue', 'utf8')
   expect(app).toContain('@history="panel = \'history\'"')
   expect(app).toContain('<HistoryPanel')
-  expect(app).toMatch(/location\.hash\s*===\s*'#history'/)
+  // #history 首次入口与重建行为由 desktop-shell-state 执行真实 initialize 验证。
   expect(readFileSync('src/popup.ts', 'utf8')).toContain("open('history')")
 })
 
