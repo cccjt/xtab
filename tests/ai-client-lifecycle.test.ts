@@ -551,3 +551,208 @@ it('撤销配对后丢弃在途 HTTP 响应，不能恢复旧客户端身份', a
   expect(client.getState().status).toBe('waiting')
   expect(client.getState().clients).toEqual([])
 })
+
+it('首次允许成功后按客户端名称记住信任，同名客户端新对话自动确认不再弹窗', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('navigator', { userAgent: 'Chrome/159', platform: 'Win32' })
+  store.set('aiBridge', { ...defaultAiBridgeSettings('browser'), enabled: true })
+  let request: any = { requestId: 'request-a', browserId: 'browser', client: { id: 'chat-1', name: 'Codex', model: 'model-a' } }
+  const pairBodies: any[] = []
+  const states: any[] = []
+  const fetchImpl: any = vi.fn(async (url: string, options: any) => {
+    if (String(url).includes('/hello')) {
+      return {
+        ok: true,
+        json: async () => ({
+          protocol: 'xtab-ai/1',
+          bridgeId: 'bridge',
+          port: 17333,
+          pairId: 'pair',
+          pairingRequests: request ? [request] : [],
+        }),
+      }
+    }
+    pairBodies.push(JSON.parse(options.body))
+    return { ok: true, json: async () => ({ token: 'token-1', bridgeId: 'bridge' }) }
+  })
+  const client = createAiBridgeClient({
+    mode: 'extension',
+    onState: (state) => states.push(state),
+    fetchImpl,
+    WebSocketImpl: Socket as any,
+  })
+  cleanups.push(() => client.stop())
+  await client.start()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(client.getState().status).toBe('pairing')
+  expect(client.getState().bridge?.pairingRequest?.requestId).toBe('request-a')
+  // 首次手动允许并配对成功：写入同名信任记录。
+  await client.pair({ bridgeId: 'bridge', pairId: 'pair', browserId: 'browser', requestId: 'request-a' })
+  expect(pairBodies.map((body) => body.requestId)).toEqual(['request-a'])
+  expect(store.get('aiBridge').trustedClients).toMatchObject([{ name: 'Codex', model: 'model-a' }])
+  // 新对话更换会话 ID 与模型，只要客户端名称相同就自动确认，不进入待确认状态。
+  states.length = 0
+  request = { requestId: 'request-b', browserId: 'browser', client: { id: 'chat-2', name: 'Codex', model: 'model-b' } }
+  client.wake()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(pairBodies.map((body) => body.requestId)).toEqual(['request-a', 'request-b'])
+  expect(states.some((state) => state.status === 'pairing')).toBe(false)
+  expect(states.some((state) => state.bridge?.pairingRequest?.requestId === 'request-b')).toBe(false)
+  expect(client.getState().bridge?.pairingRequests).toEqual([])
+  expect(client.getState().paired).toBe(true)
+  // 未信任过的客户端名称仍进入原有弹窗确认流程。
+  request = { requestId: 'request-c', browserId: 'browser', client: { id: 'chat-3', name: 'Cursor', model: 'model-c' } }
+  client.wake()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(pairBodies).toHaveLength(2)
+  expect(client.getState().bridge?.pairingRequest?.requestId).toBe('request-c')
+})
+
+it('已连接时广播收到的同名信任申请自动确认且不打断连接，未信任申请仍弹窗', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('navigator', { userAgent: 'Chrome/159', platform: 'Win32' })
+  store.set('aiBridge', {
+    ...defaultAiBridgeSettings('browser'),
+    enabled: true,
+    token: 'test-token',
+    bridgeId: 'bridge',
+    trustedClients: [{ name: 'Codex', model: 'model-a', approvedAt: 1 }],
+  })
+  const pairBodies: any[] = []
+  const states: any[] = []
+  const fetchImpl: any = vi.fn(async (url: string, options: any) => {
+    if (String(url).endsWith('/pair')) {
+      pairBodies.push(JSON.parse(options.body))
+      return { ok: true, json: async () => ({ token: 'test-token', bridgeId: 'bridge', reused: true }) }
+    }
+    return {
+      ok: true,
+      json: async () => ({ protocol: 'xtab-ai/1', bridgeId: 'bridge', port: 17333, pairId: 'pair', pairingRequests: [] }),
+    }
+  })
+  const client = createAiBridgeClient({
+    mode: 'extension',
+    onState: (state) => states.push(state),
+    fetchImpl,
+    WebSocketImpl: Socket as any,
+  })
+  cleanups.push(() => client.stop())
+  await client.start()
+  await vi.advanceTimersByTimeAsync(0)
+  Socket.instance.onopen?.()
+  Socket.instance.receive({ type: 'ready' })
+  expect(client.getState().status).toBe('awaiting-client')
+  states.length = 0
+  const trusted = { requestId: 'request-w', browserId: 'browser', client: { id: 'chat-2', name: 'Codex', model: 'model-b' } }
+  Socket.instance.receive({ type: 'browsers', browsers: [], pairingRequests: [trusted] })
+  // 自动确认在途时不暴露弹窗申请。
+  expect(client.getState().bridge?.pairingRequests).toEqual([])
+  await vi.advanceTimersByTimeAsync(0)
+  expect(pairBodies.map((body) => body.requestId)).toEqual(['request-w'])
+  expect(client.getState().status).toBe('awaiting-client')
+  expect(states.some((state) => state.bridge?.pairingRequest?.requestId === 'request-w')).toBe(false)
+  // 未信任客户端仍按队列弹窗且不会自动提交配对。
+  const untrusted = { requestId: 'request-u', browserId: 'browser', client: { id: 'chat-3', name: 'Cursor', model: 'model-c' } }
+  Socket.instance.receive({ type: 'browsers', browsers: [], pairingRequests: [untrusted] })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(pairBodies).toHaveLength(1)
+  expect(client.getState().bridge?.pairingRequest?.requestId).toBe('request-u')
+})
+
+it('信任客户端的自动确认失败两次后回退手动弹窗，用户拒绝会移除信任记录', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('navigator', { userAgent: 'Chrome/159', platform: 'Win32' })
+  store.set('aiBridge', {
+    ...defaultAiBridgeSettings('browser'),
+    enabled: true,
+    trustedClients: [{ name: 'Codex', model: 'model-a', approvedAt: 1 }],
+  })
+  const request = { requestId: 'request-fail', browserId: 'browser', client: { id: 'chat', name: 'Codex', model: 'model-a' } }
+  const pairBodies: any[] = []
+  const fetchImpl: any = vi.fn(async (url: string, options: any) => {
+    if (String(url).endsWith('/pair')) {
+      pairBodies.push(JSON.parse(options.body))
+      return { ok: false, status: 409, json: async () => ({ error: '连接申请已失效，请在 AI 客户端重新申请连接' }) }
+    }
+    if (String(url).endsWith('/pairing/reject')) return { ok: true, json: async () => ({ rejected: true }) }
+    return {
+      ok: true,
+      json: async () => ({ protocol: 'xtab-ai/1', bridgeId: 'bridge', port: 17333, pairId: 'pair', pairingRequests: [request] }),
+    }
+  })
+  const client = createAiBridgeClient({ mode: 'extension', onState() {}, fetchImpl, WebSocketImpl: Socket as any })
+  cleanups.push(() => client.stop())
+  await client.start()
+  await vi.advanceTimersByTimeAsync(0)
+  // 第一次失效后唤醒并再次自动尝试，仍失败后保留申请由用户手动确认。
+  expect(pairBodies).toHaveLength(2)
+  expect(client.getState().status).toBe('pairing')
+  expect(client.getState().bridge?.pairingRequest?.requestId).toBe('request-fail')
+  await client.rejectPairing()
+  expect(store.get('aiBridge').trustedClients).toEqual([])
+  expect(client.getState().status).toBe('waiting')
+})
+
+it('断开并撤销配对时清空所有信任记录，之后同名客户端仍需手动允许', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('navigator', { userAgent: 'Chrome/159', platform: 'Win32' })
+  store.set('aiBridge', {
+    ...defaultAiBridgeSettings('browser'),
+    enabled: true,
+    token: 'test-token',
+    bridgeId: 'bridge',
+    trustedClients: [
+      { name: 'Codex', model: 'model-a', approvedAt: 1 },
+      { name: 'Trae', model: 'model-b', approvedAt: 2 },
+    ],
+  })
+  let request: any = null
+  const pairBodies: any[] = []
+  const fetchImpl: any = vi.fn(async (url: string, options: any) => {
+    if (String(url).endsWith('/unpair')) return { ok: true, json: async () => ({ ok: true }) }
+    if (String(url).endsWith('/pair')) {
+      pairBodies.push(JSON.parse(options.body))
+      return { ok: true, json: async () => ({ token: 'test-token', bridgeId: 'bridge' }) }
+    }
+    return {
+      ok: true,
+      json: async () => ({ protocol: 'xtab-ai/1', bridgeId: 'bridge', port: 17333, pairId: 'pair', pairingRequests: request ? [request] : [] }),
+    }
+  })
+  const client = createAiBridgeClient({ mode: 'extension', onState() {}, fetchImpl, WebSocketImpl: Socket as any })
+  cleanups.push(() => client.stop())
+  await client.start()
+  await vi.advanceTimersByTimeAsync(0)
+  await client.unpair()
+  expect(store.get('aiBridge').trustedClients).toEqual([])
+  // 撤销后同一客户端重新申请必须再次弹窗，不能自动配对。
+  request = { requestId: 'request-again', browserId: 'browser', client: { id: 'chat-new', name: 'Codex', model: 'model-a' } }
+  client.wake()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(pairBodies).toEqual([])
+  expect(client.getState().status).toBe('pairing')
+  expect(client.getState().bridge?.pairingRequest?.requestId).toBe('request-again')
+})
+
+it('重置连接同样清空信任记录', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('navigator', { userAgent: 'Chrome/159', platform: 'Win32' })
+  store.set('aiBridge', {
+    ...defaultAiBridgeSettings('browser'),
+    enabled: true,
+    trustedClients: [{ name: 'Codex', model: 'model-a', approvedAt: 1 }],
+  })
+  const fetchImpl: any = vi.fn(async (url: string) => {
+    if (String(url).endsWith('/reset')) return { ok: true, json: async () => ({ reset: true }) }
+    return {
+      ok: true,
+      json: async () => ({ protocol: 'xtab-ai/1', bridgeId: 'bridge', port: 17333, pairId: 'pair', pairingRequests: [] }),
+    }
+  })
+  const client = createAiBridgeClient({ mode: 'extension', onState() {}, fetchImpl, WebSocketImpl: Socket as any })
+  cleanups.push(() => client.stop())
+  await client.start()
+  await vi.advanceTimersByTimeAsync(0)
+  await client.resetConnection()
+  expect(store.get('aiBridge').trustedClients).toEqual([])
+})

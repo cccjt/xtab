@@ -31,10 +31,25 @@ export interface AiBridgeSettings {
   rejectedRequestId: string
   /** 多客户端逐个确认时，记录所有已拒绝的申请 ID，避免离线拒绝通知失败后重复弹窗。 */
   rejectedRequestIds: string[]
+  /** 首次允许连接成功后的 AI 客户端名单；同名客户端后续申请自动确认。 */
+  trustedClients: AiTrustedClient[]
   /** 桥接暂时不可达时记下的重置意图；下次发现桥接后补发 /reset。 */
   resetPending: boolean
   pairedLabel: string
 }
+
+/** 已允许过的 AI 客户端；按客户端名称匹配，模型仅记录展示。 */
+export interface AiTrustedClient {
+  /** 客户端名称（去掉首尾空白后作为信任匹配键）。 */
+  name: string
+  /** 最近一次允许连接时上报的模型名称。 */
+  model: string
+  /** 允许连接成功的时间戳。 */
+  approvedAt: number
+}
+
+/** 信任名单最多保留的客户端数量，避免异常数据无限累积。 */
+export const AI_TRUSTED_CLIENT_LIMIT = 32
 
 /** 页面只读取公开设置，配对令牌始终留在后台或网页脚本内部。 */
 export interface AiBridgePublicSettings {
@@ -143,9 +158,51 @@ export function defaultAiBridgeSettings(browserId = ''): AiBridgeSettings {
     bridgeId: '',
     rejectedRequestId: '',
     rejectedRequestIds: [],
+    trustedClients: [],
     resetPending: false,
     pairedLabel: '',
   }
+}
+
+/** 清理并去重本地信任名单，字段异常或超限的记录直接丢弃，不阻断连接流程。 */
+export function normalizeTrustedClients(value: unknown): AiTrustedClient[] {
+  if (!Array.isArray(value)) return []
+  const byName = new Map<string, AiTrustedClient>()
+  for (const item of value) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Partial<AiTrustedClient>
+    const name = typeof raw.name === 'string' ? raw.name.trim() : ''
+    if (!name || name.length > 80 || /[\u0000-\u001f\u007f]/.test(name)) continue
+    const rawModel = typeof raw.model === 'string' ? raw.model.trim() : ''
+    const model = rawModel.length <= 160 && !/[\u0000-\u001f\u007f]/.test(rawModel) ? rawModel : ''
+    const approvedAt = Number.isFinite(Number(raw.approvedAt)) && Number(raw.approvedAt) > 0 ? Number(raw.approvedAt) : 0
+    const existing = byName.get(name)
+    if (!existing || approvedAt >= existing.approvedAt) byName.set(name, { name, model, approvedAt })
+  }
+  return [...byName.values()]
+    .sort((a, b) => a.approvedAt - b.approvedAt)
+    .slice(-AI_TRUSTED_CLIENT_LIMIT)
+}
+
+/** 判断客户端名称是否在信任名单中；只比较名称，模型变化不影响自动连接。 */
+export function isTrustedClient(clients: AiTrustedClient[] | undefined, name: string): boolean {
+  const target = String(name || '').trim()
+  return !!target && (clients || []).some((item) => item.name === target)
+}
+
+/** 允许连接成功后写入信任名单；同名客户端更新模型并保留首次允许时间。 */
+export function rememberTrustedClient(
+  clients: AiTrustedClient[] | undefined,
+  name: string,
+  model: string,
+  now = Date.now(),
+): AiTrustedClient[] {
+  const target = String(name || '').trim()
+  if (!target) return normalizeTrustedClients(clients)
+  const previous = (clients || []).find((item) => item.name === target)
+  const next = (clients || []).filter((item) => item.name !== target)
+  next.push({ name: target, model: String(model || '').trim(), approvedAt: previous?.approvedAt || now })
+  return normalizeTrustedClients(next)
 }
 
 /** 端口只接受用户可输入的普通整数，避免把调试端口或系统端口当作桥接端口。 */

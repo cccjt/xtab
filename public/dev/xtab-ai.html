@@ -62,7 +62,7 @@
     <li>提示词末尾只附带当前 xTab 识别码（browserId），不展开匹配与携带说明；完整约束以本页为准，AI 必须按以下规则使用该识别码。</li>
     <li>接入后先读取 <code>GET /browsers</code>，只连接 <code>id</code> 与提示词中「当前 xTab 识别码（browserId）」完全一致的 xTab；再读取 <code>browser.capabilities</code> 确认当前浏览器可用的命令。</li>
     <li>后续每条 <code>POST /command</code> 都要带上该 <code>browserId</code>，事件查询也按它过滤，即使只有一个浏览器也不能省略；目标未连接时停止并提示用户打开对应 xTab，不得改用其他浏览器。</li>
-    <li>调用 <code>POST /pairing/request</code> 申请连接时必须携带完整的 <code>X-XTab-Client-Id/Name/Model</code> 与目标 <code>browserId</code>；后续所有管理请求也要携带身份。心跳由桥接服务维护，已登记客户端会持续在线，不需要另起 3 秒心跳进程；<code>POST /client/heartbeat</code> 仅作为可选的手动续期。任务结束、用户断开或客户端退出时必须主动调用 <code>POST /client/disconnect</code> 立即离线，不能只依赖桥接进程退出；无法确认实际模型时停止接入并说明原因，不得留空或猜测。多个 AI 客户端可以同时连接，同一个浏览器会逐个弹出配对确认。</li>
+    <li>调用 <code>POST /pairing/request</code> 申请连接时必须携带完整的 <code>X-XTab-Client-Id/Name/Model</code> 与目标 <code>browserId</code>；后续所有管理请求也要携带身份。心跳由桥接服务维护，已登记客户端会持续在线，不需要另起 3 秒心跳进程；<code>POST /client/heartbeat</code> 仅作为可选的手动续期。任务结束、用户断开或客户端退出时必须主动调用 <code>POST /client/disconnect</code> 立即离线，不能只依赖桥接进程退出；无法确认实际模型时停止接入并说明原因，不得留空或猜测。多个 AI 客户端可以同时连接；首次出现的新客户端名称会逐个弹出配对确认，用户允许成功过的同名客户端后续申请自动确认。</li>
     <li>修改组件、桌面或浏览器页面前，先调用 <code>POST /client/intent</code> 声明目标（<code>kind</code> 为 <code>widget/desktop/page/other</code>），并读取 <code>GET /client/intents</code> 或 <code>/events</code> 里的 <code>intent</code> 事件；发现其他客户端正在修改同一目标时先询问用户或避开，不要同时改同一处。桥接只提示冲突，不会阻断命令。</li>
     <li>组件详情调试使用 <code>widget.detail.open/update/close</code> 和 <code>widget.runtime.status</code>，扩展中明确指定 <code>tabId</code>、<code>itemId</code>，确认脚本就绪后再截图，并单独验证真实点击入口；日志和网络事件使用 <code>browser.events</code> 读取。</li>
     <li>可直接使用本页配套的 <code>xtab-ai-client.mjs</code> 按参数执行连接、心跳、命令与事件查询，不必为每个对话单独编写客户端脚本；身份仍须每次随请求上报，客户端不保存会话。</li>
@@ -118,7 +118,7 @@ node xtab-ai-client.mjs command --method widget.create --params-file params.json
 node xtab-ai-client.mjs events --after 0 --browser TARGET_BROWSER_ID --client-id CHAT_UUID --client-name ACTUAL_CLIENT --model ACTUAL_MODEL
 node xtab-ai-client.mjs disconnect --browser TARGET_BROWSER_ID --client-id CHAT_UUID --client-name ACTUAL_CLIENT --model ACTUAL_MODEL</code></pre>
   <ul>
-    <li><code>pair</code> 只提交申请，不等待确认；把返回的 <code>requestId</code> 传给 <code>wait --request</code>，直到该申请被用户确认且 <code>clients</code> 中包含当前 <code>--client-id</code>。已有浏览器配对不会让新客户端跳过确认。</li>
+    <li><code>pair</code> 只提交申请，不等待确认；把返回的 <code>requestId</code> 传给 <code>wait --request</code>，直到该申请被确认且 <code>clients</code> 中包含当前 <code>--client-id</code>。客户端名称在 xTab 中首次允许并配对成功后会保存在本机，后续同名客户端申请自动确认、不再弹窗；未允许过的名称仍需用户确认。在 xTab 中点击「断开并撤销配对」或「重置连接」会清空全部信任记录，之后需要重新手动允许。</li>
     <li>心跳由桥接服务维护，不需要运行 <code>keepalive</code>；<code>heartbeat</code> 仅用于需要手动续期的特殊场景。桥接退出时全部客户端一起离线。</li>
     <li><code>command</code> 提交后持续读取 <code>/events</code>，只在拿到同一 <code>commandSeq</code> 的 <code>result</code> 后输出结果；成功输出 <code>value</code> 并以 0 退出，失败以非零退出码输出错误。需要传复杂 JSON 时用 <code>--params-file</code>，避免 Windows 引号转义问题。</li>
     <li>长任务同时设置 <code>command --timeout</code>（外层等待，默认 30000ms，范围 5000–120000）和 <code>params.timeoutMs</code>（浏览器内执行）。结果较大（例如截图 <code>dataUrl</code>）时加 <code>--output 结果.json</code>，客户端把 <code>value</code> 写成 UTF-8 JSON 并只输出保存路径。</li>
@@ -128,12 +128,12 @@ node xtab-ai-client.mjs disconnect --browser TARGET_BROWSER_ID --client-id CHAT_
   <h2>3. 申请连接与配对</h2>
   <ol>
     <li>提醒用户打开 xTab 新标签页，并确认设置里的「允许 AI 连接」已开启。</li>
-    <li>调用 <code>POST /pairing/request</code> 申请连接，携带管理令牌、完整的客户端身份头和提示词中的 <code>X-XTab-Browser-Id</code>。桌面会弹出确认对话框，不需要预先登记身份。同一浏览器允许多个客户端分别申请，互不替换。</li>
-    <li>桌面会逐个弹出「允许 AI 连接 xTab？」。弹窗会列出申请连接的「客户端 / 模型」，多个申请时显示「第 1 / N 个申请」。让用户核对名称、模型和 4 位数字配对码，再点「允许连接」。用户拒绝时桥接会推送 <code>pairing</code> 事件（<code>action:"rejected"</code>），不要自动循环申请，等用户明确要求后再申请。</li>
+    <li>调用 <code>POST /pairing/request</code> 申请连接，携带管理令牌、完整的客户端身份头和提示词中的 <code>X-XTab-Browser-Id</code>。未信任的新客户端名称会在桌面弹出确认对话框；已允许过的同名客户端由 xTab 自动确认，不需要预先登记身份。同一浏览器允许多个客户端分别申请，互不替换。</li>
+    <li>桌面会为未信任的客户端逐个弹出「允许 AI 连接 xTab？」。弹窗会列出申请连接的「客户端 / 模型」，多个申请时显示「第 1 / N 个申请」。让用户核对名称、模型和 4 位数字配对码，再点「允许连接」；允许并配对成功后会按客户端名称记住，下次同名客户端申请直接自动确认，不弹窗。用户拒绝时桥接会推送 <code>pairing</code> 事件（<code>action:"rejected"</code>），不要自动循环申请，等用户明确要求后再申请。</li>
     <li>用户允许后连接立即建立。轮询 <code>GET /browsers</code>，直到列表里出现与提示词中「当前 xTab 识别码（browserId）」完全匹配的 <code>id</code>。未匹配时停止操作并提示用户打开对应 xTab，不得改用其他浏览器。</li>
   </ol>
   <pre><code>curl -X POST -H "Authorization: Bearer ADMIN_TOKEN" -H "Content-Type: application/json" -H "X-XTab-Client-Id: CHAT_UUID" -H "X-XTab-Client-Name: ACTUAL_CLIENT" -H "X-XTab-Client-Model: ACTUAL_MODEL" -H "X-XTab-Browser-Id: TARGET_BROWSER_ID" -d "{\"browserId\":\"TARGET_BROWSER_ID\"}" http://127.0.0.1:17333/xtab-ai/pairing/request</code></pre>
-  <p>返回 <code>{ "requestId": "...", "browserId": "...", "expiresAt": 1765500600000, "pending": 2 }</code>。申请 10 分钟内有效；用户拒绝、超时或同一客户端重新申请后旧申请失效。浏览器已完成配对时仍可为新客户端单独申请，用户确认后复用原浏览器令牌，不打断已有连接；可用 <code>GET /pairing/status?requestId=...</code> 查询 <code>pending/approved/rejected/expired/replaced</code>。</p>
+  <p>返回 <code>{ "requestId": "...", "browserId": "...", "expiresAt": 1765500600000, "pending": 2 }</code>。申请 10 分钟内有效；用户拒绝、超时或同一客户端重新申请后旧申请失效。浏览器已完成配对时仍可为新客户端单独申请，用户确认后复用原浏览器令牌，不打断已有连接；已记住的同名客户端会由 xTab 自动确认申请并复用令牌，无需再次点击，点击「断开并撤销配对」或「重置连接」后信任记录清空，需重新允许。可用 <code>GET /pairing/status?requestId=...</code> 查询 <code>pending/approved/rejected/expired/replaced</code>。</p>
   <p>xTab 中每次复制的提示词都会携带当前插件的稳定识别码，即 <code>browserId</code>。它用于区分浏览器和配置文件，不是配对令牌。收到识别码后，所有命令都必须显式带上该 <code>browserId</code>，事件查询也按它过滤；即使只有一个已连接浏览器也不能省略。不得根据浏览器名称、列表顺序或最近活动猜测目标。目标未连接时不得回退到其他浏览器。未提供识别码的旧客户端仍兼容单浏览器省略参数；多个浏览器时始终必填。</p>
 
   <h3>申请连接与每次管理请求都必须上报客户端与大模型</h3>
@@ -443,7 +443,7 @@ X-XTab-Browser-Id: 提示词中的当前 xTab 识别码</code></pre>
   <ul>
     <li>桥接只监听 <code>127.0.0.1</code>，不会上传桌面、源码或截图到云端；所有数据在本机流转。</li>
     <li>管理令牌只用于本机管理接口，不要写入公开文件或提交到代码仓库。</li>
-    <li>浏览器连接必须经过用户在桌面弹窗中的配对确认；同一浏览器允许多个 AI 客户端，每个客户端单独申请、逐个确认。用户拒绝或主动断开后，同一申请不会重复弹窗，AI 重新申请连接后才会再次弹出确认。</li>
+    <li>浏览器连接必须经过用户在桌面弹窗中的配对确认；同一浏览器允许多个 AI 客户端，首次出现的客户端名称单独申请、逐个确认，允许并配对成功后按客户端名称保存在本机，后续同名客户端申请自动确认、不再弹窗。用户拒绝或主动断开后，同一申请不会重复弹窗，AI 重新申请连接后才会再次确认；在 xTab 中点击「断开并撤销配对」或「重置连接」会清空全部信任记录，之后所有客户端都需要重新手动允许。</li>
     <li>多个 AI 客户端通过 <code>/client/intent</code> 互相告知正在修改的目标；冲突只提示、不阻断，AI 必须先与用户确认或主动避开。</li>
     <li>脚本组件宽高各支持 1–9 格，必须覆盖 1×1、2×2、3×2、4×2 及更宽档位；图标最大宽度使用像素单位时，桌面窗口变窄会按格子与间距等比缩小（最低 0.72 倍），手机端单格 52–76px、间距最多 20px，列数不足时按可用列数渲染。用 <code>GM_getCard().layout</code> 读取 rows/columns、renderedRows/renderedColumns、width/height、cell/gap/rowGap 与 compressed；脚本头部可用 <code>@sizes</code> 声明额外支持尺寸（逗号或空格分隔，最多 9 个）。单个源码不超过 200 KB；本机草稿不限个数，总量不超过 3 MB。</li>
     <li>修改、发布、删除都受现有账号、审核和插件规则约束；没有登录时不能提交审核。</li>
