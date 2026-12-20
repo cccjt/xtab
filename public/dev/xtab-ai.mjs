@@ -703,8 +703,11 @@ export async function createAiBridgeServer(options = {}) {
     entry.lastSeen = Date.now()
     entry.session = String(data.session || entry.session)
     const lastCommand = Number(data.lastCommand || 0)
-    if (Number.isSafeInteger(lastCommand) && lastCommand > 0)
+    if (Number.isSafeInteger(lastCommand) && lastCommand > 0) {
+      // 桥接重启后接续已认证浏览器的执行进度，避免重新下发使用过的序号。
+      commandSeq = Math.max(commandSeq, lastCommand)
       dropBrowserCommands(info.id, lastCommand, '命令在浏览器重连前已执行，结果未回传')
+    }
     entry.delivered = new Set()
     peer.sendJson({ type: 'ready', browserId: info.id })
     peer.sendJson({ type: 'browsers', browsers: browserList() })
@@ -866,8 +869,11 @@ export async function createAiBridgeServer(options = {}) {
         entry.session = String(data.session || entry.session)
         acceptEvents(entry, data.events || [], String(data.session || ''))
         const lastCommand = Number(data.lastCommand || 0)
-        if (Number.isSafeInteger(lastCommand) && lastCommand > 0)
+        if (Number.isSafeInteger(lastCommand) && lastCommand > 0) {
+          // HTTP 回退与 WebSocket 使用同一递增序号，迟到进度不能令其回退。
+          commandSeq = Math.max(commandSeq, lastCommand)
           dropBrowserCommands(info.id, lastCommand, '命令在浏览器重连前已执行，结果未回传')
+        }
         const respond = () => {
           entry.httpWaiters.delete(respond)
           clearTimeout(timer)

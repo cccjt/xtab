@@ -17,6 +17,50 @@ const adminOf = (app: any, identity: Record<string, string> = testIdentity) => (
 })
 const helloOf = (base: string, browserId = 'target') => fetch(base + '/hello?browserId=' + browserId).then((response) => response.json())
 
+it.each(['websocket', 'http'])('桥接重启后按 %s 浏览器已执行序号接续新命令', async (transport) => {
+  const dir = await temp()
+  const app = await createAiBridgeServer({ port: 0, stateFile: path.join(dir, 'state.json'), logger: false })
+  const base = `http://127.0.0.1:${app.port}/xtab-ai`
+  let socket: any
+  try {
+    const paired = await pairBrowser(base, app, 'target')
+    // 模拟浏览器在上一次桥接运行时已执行 200 条命令，重新连接后不能再次收到旧序号。
+    const connect = async (lastCommand: number) => {
+      const payload = { browser: { id: 'target', label: 'Chrome', kind: 'extension' }, session: 's1', lastCommand }
+      if (transport === 'http') {
+        await fetch(base + '/exchange', {
+          method: 'POST', headers: { Authorization: 'Bearer ' + paired.token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...payload, waitMs: 0 }),
+        })
+      } else {
+        if (socket) {
+          const closed = new Promise<void>((resolve) => socket.addEventListener('close', () => resolve(), { once: true }))
+          socket.close()
+          await closed
+        }
+        const ws = openSocket(`ws://127.0.0.1:${app.port}/xtab-ai/socket`)
+        socket = ws.socket
+        await ws.opened
+        const ready = nextMessage(socket, (data) => data.type === 'ready')
+        socket.send(JSON.stringify({ ...payload, type: 'auth', token: paired.token }))
+        await ready
+      }
+    }
+    await connect(200)
+    const send = () => fetch(base + '/command', {
+      method: 'POST', headers: adminOf(app), body: JSON.stringify({ browserId: 'target', method: 'status' }),
+    }).then((response) => response.json())
+    expect((await send()).seq).toBe(201)
+    // 迟到的较小进度不得回退桥接编号。
+    await connect(100)
+    expect((await send()).seq).toBe(202)
+  } finally {
+    socket?.close()
+    await app.close()
+    await fs.rm(dir, { recursive: true, force: true })
+  }
+})
+
 /** 调用显式连接申请接口；只有申请后桌面才会弹出配对确认。 */
 async function requestPairing(base: string, app: any, browserId: string, identity: Record<string, string> = testIdentity) {
   const response = await fetch(base + '/pairing/request', {
