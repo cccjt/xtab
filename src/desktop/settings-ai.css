@@ -299,10 +299,16 @@
 .own-desktop .xtab-ai-settings .xtab-ai-prompt {
   line-height: 1.6;
 }
+/* 正文紧接说明，并与标题文字对齐，避开左侧图标列。 */
+.own-desktop .xtab-ai-settings .xtab-ai-prompt > .xtab-ai-block-head {
+  padding-bottom: 4px;
+}
 .own-desktop .xtab-ai-settings .xtab-ai-prompt-body {
   position: relative;
-  margin: 12px 0 14px;
-  padding: 12px 40px 12px 14px;
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0 0 14px 36px;
+  padding: 8px 40px 8px 12px;
   border: 1px solid var(--ai-border, #e8ecf2);
   border-radius: 8px;
   background: var(--bg-card, #fff);
