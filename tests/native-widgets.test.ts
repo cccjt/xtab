@@ -166,7 +166,7 @@ it('内置搜索设置提供顶部标签、结果增强与开关样式的新标�
   expect(dialog).toContain('.native-widget-dialog:focus {')
 })
 
-it('搜索历史浮层沿用引擎菜单的独立圆角卡片样式', () => {
+it('搜索历史浮层使用独立圆角卡片、加高行距并强化悬停与删除按钮层级', () => {
   const sources = [
     readFileSync(new URL('../src/desktop/NativeSearch.vue', import.meta.url), 'utf8'),
     readFileSync(new URL('../src/desktop/open-widgets/search.js', import.meta.url), 'utf8'),
@@ -175,6 +175,9 @@ it('搜索历史浮层沿用引擎菜单的独立圆角卡片样式', () => {
     expect(source).not.toContain('has-suggest')
     expect(source).not.toContain('suggestOpen')
     expect(source).toMatch(/\.se-suggest\s*\{[^}]*margin:\s*6px 0;[^}]*border-radius:\s*var\(--search-radius\);[^}]*box-shadow:/s)
+    expect(source).toMatch(/\.se-suggest\s*\{[^}]*--row-height:\s*36px;[^}]*height:\s*calc\(var\(--row-count\) \* var\(--row-height\)\)/s)
+    expect(source).toMatch(/\.se-suggest-item\.focus\s*,\s*\.se-suggest-item:hover\s*\{[^}]*box-shadow:\s*inset 3px 0 0 /s)
+    expect(source).toMatch(/\.se-suggest-del\s*\{[^}]*width:\s*18px;[^}]*height:\s*18px;[^}]*color:\s*rgba\(var\(--alpha-color\),\s*(?:0?\.38|\.38)\)/s)
   }
 })
 

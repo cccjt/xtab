@@ -1757,10 +1757,11 @@ button {
   background-color: rgba(var(--alpha-color), 0.08);
   color: var(--d-main);
 }
-/* 历史浮层与引擎菜单一致：独立圆角卡片并留出上方间距；悬停只换底色，文字不位移。 */
+/* 历史浮层与引擎菜单一致：独立圆角卡片；悬停增强底色与左侧标记，文字不位移。 */
 .se-suggest {
   --row-count: 0;
-  height: calc(var(--row-count) * 30px);
+  --row-height: 36px;
+  height: calc(var(--row-count) * var(--row-height));
   margin: 6px 0;
   padding: 0;
   overflow: hidden;
@@ -1776,17 +1777,20 @@ button {
 .se-suggest-item {
   display: flex;
   align-items: center;
-  height: 30px;
+  height: var(--row-height);
   padding: 0 22px;
   color: rgba(var(--alpha-color), 0.8);
   font-size: 14px;
-  line-height: 33px;
+  line-height: var(--row-height);
   cursor: pointer;
-  transition: background-color 0.2s;
+  transition:
+    background-color 0.2s,
+    box-shadow 0.2s;
 }
 .se-suggest-item.focus,
 .se-suggest-item:hover {
-  background-color: rgba(var(--alpha-bg), 0.3);
+  background-color: rgba(var(--alpha-color), 0.06);
+  box-shadow: inset 3px 0 0 rgba(43, 127, 255, 0.55);
 }
 .se-suggest-icon {
   display: inline-flex;
@@ -1798,28 +1802,33 @@ button {
   margin-right: 10px;
   color: rgba(var(--alpha-color), 0.52);
   font-size: 16px;
+  transition: color 0.2s;
 }
 .se-suggest-icon svg {
   width: 1em;
   height: 1em;
+}
+.se-suggest-item.focus .se-suggest-icon,
+.se-suggest-item:hover .se-suggest-icon {
+  color: var(--primary-color);
 }
 .se-suggest-del {
   display: none;
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
   margin-left: 6px;
-  color: rgba(var(--alpha-color), 0.8);
-  font-size: 22px;
+  color: rgba(var(--alpha-color), 0.38);
+  font-size: 16px;
   cursor: pointer;
 }
 .se-suggest-item:hover .se-suggest-del {
   display: inline-flex;
 }
 .se-suggest-del:hover {
-  color: #1681ff;
+  color: var(--primary-color);
 }
 .se-suggest-del svg {
   width: 1em;

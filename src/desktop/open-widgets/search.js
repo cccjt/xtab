@@ -868,15 +868,16 @@ GM_addStyle(`
   .se-engine.is-settings{margin-left:auto;flex:0 0 36px;width:36px;padding:0;align-self:center;border-radius:50%}
   .se-engine.is-settings .se-engine-icon{width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:rgba(var(--alpha-color),.55)}
   .se-engine.is-settings:hover .se-engine-icon{box-shadow:none;background-color:rgba(var(--alpha-color),.08);color:var(--d-main)}
-  /* 历史浮层与引擎菜单一致：独立圆角卡片并留出上方间距；悬停只换底色，文字不位移。 */
-  .se-suggest{--row-count:0;height:calc(var(--row-count) * 30px);margin:6px 0;padding:0;overflow:hidden;list-style:none;border-radius:var(--search-radius);background-color:rgba(var(--alpha-bg),.98);box-shadow:0 0 10px 3px #00000029;transition:height .2s;text-align:left;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
-  .se-suggest-item{display:flex;align-items:center;height:30px;padding:0 22px;color:rgba(var(--alpha-color),.8);font-size:14px;line-height:33px;cursor:pointer;transition:background-color .2s}
-  .se-suggest-item.focus,.se-suggest-item:hover{background-color:rgba(var(--alpha-bg),.3)}
-  .se-suggest-icon{display:inline-flex;align-items:center;justify-content:center;flex:none;width:16px;height:16px;margin-right:10px;color:rgba(var(--alpha-color),.52);font-size:16px}
+  /* 历史浮层与引擎菜单一致：独立圆角卡片；悬停增强底色与左侧标记，文字不位移。 */
+  .se-suggest{--row-count:0;--row-height:36px;height:calc(var(--row-count) * var(--row-height));margin:6px 0;padding:0;overflow:hidden;list-style:none;border-radius:var(--search-radius);background-color:rgba(var(--alpha-bg),.98);box-shadow:0 0 10px 3px #00000029;transition:height .2s;text-align:left;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  .se-suggest-item{display:flex;align-items:center;height:var(--row-height);padding:0 22px;color:rgba(var(--alpha-color),.8);font-size:14px;line-height:var(--row-height);cursor:pointer;transition:background-color .2s,box-shadow .2s}
+  .se-suggest-item.focus,.se-suggest-item:hover{background-color:rgba(var(--alpha-color),.06);box-shadow:inset 3px 0 0 rgba(43,127,255,.55)}
+  .se-suggest-icon{display:inline-flex;align-items:center;justify-content:center;flex:none;width:16px;height:16px;margin-right:10px;color:rgba(var(--alpha-color),.52);font-size:16px;transition:color .2s}
   .se-suggest-icon svg{width:1em;height:1em}
-  .se-suggest-del{display:none;align-items:center;justify-content:center;flex:none;width:22px;height:22px;margin-left:6px;color:rgba(var(--alpha-color),.8);font-size:22px;cursor:pointer}
+  .se-suggest-item.focus .se-suggest-icon,.se-suggest-item:hover .se-suggest-icon{color:var(--primary-color)}
+  .se-suggest-del{display:none;align-items:center;justify-content:center;flex:none;width:18px;height:18px;margin-left:6px;color:rgba(var(--alpha-color),.38);font-size:16px;cursor:pointer}
   .se-suggest-item:hover .se-suggest-del{display:inline-flex}
-  .se-suggest-del:hover{color:#1681ff}
+  .se-suggest-del:hover{color:var(--primary-color)}
   .se-suggest-del svg{width:1em;height:1em}
   .d-cell{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .engine-picker{width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden;background:var(--d-bg-page);color:var(--d-main)}

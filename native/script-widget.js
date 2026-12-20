@@ -98,17 +98,11 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
    else if(key==='align'){if(!['center','top','bottom'].includes(item))throw Error('align 只支持 center、top 或 bottom');next.align=item;}
    else if(key==='title'){if(typeof item!=='string')throw Error('title 必须为字符串');const text=item.trim();if(text.length>80||/[\u0000-\u001f\u007f]/.test(text))throw Error('title 最多 80 个字符且不能包含控制字符');next.title=text;}
    else if(key==='dragRegion'){
-    if(item===null){next.dragRegion=null;}
-    else if(!item||typeof item!=='object'||Array.isArray(item))throw Error('dragRegion 必须为对象');
-    else{
-     const r={};
-     for(const field of ['x','y','width','height']){
-      const v=item[field];if(typeof v!=='number'||!Number.isFinite(v))throw Error('dragRegion.'+field+' 必须为有限数字');
-      r[field]=Math.max(0,Math.min(4000,v));
-     }
-     if(r.width<=0||r.height<=0)throw Error('dragRegion 宽高必须大于 0');
-     next.dragRegion=r;
-    }
+    next.dragRegion=item===null?null:normalizeDragRect(item);
+   }
+   else if(key==='dragRegions'){
+    if(!Array.isArray(item)||item.length>8)throw Error('dragRegions 必须是至多 8 个矩形的数组');
+    next.dragRegions=item.map(normalizeDragRect);
    }
    else throw Error('不支持的详情选项：'+key);
   }
@@ -122,12 +116,27 @@ export default {props:{data:Object,preview:Boolean,debug:Boolean,onDebug:Functio
   // 尺寸更新完成布局后重新收回旧拖动偏移，不改变脚本请求的尺寸和对齐选项。
   scheduleDetailClamp();
  }
- /** 自绘标题栏组件可声明一块相对详情左上角的透明拖拽区，覆盖品牌区而不遮挡交互控件。 */
- function hasDragRegion(o){const r=o&&o.dragRegion;return !!r&&typeof r==='object'&&['x','y','width','height'].every(k=>typeof r[k]==='number'&&Number.isFinite(r[k]))&&r.width>0&&r.height>0;}
- function detailDragRegionStyle(){
-  const r=detail.value?.dragRegion;
-  if(!hasDragRegion(detail.value))return {};
-  return {left:r.x+'px',top:r.y+'px',width:r.width+'px',height:r.height+'px'};
+ /** 自绘标题栏组件可声明多块相对详情左上角的透明拖拽区，覆盖顶栏空白而不遮挡交互控件。 */
+ function normalizeDragRect(value){
+  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('拖拽区域无效');
+  const r={};
+  for(const field of ['x','y','width','height']){
+   const v=value[field];if(typeof v!=='number'||!Number.isFinite(v))throw Error('拖拽区域 '+field+' 必须为有限数字');
+   r[field]=Math.max(0,Math.min(4000,v));
+  }
+  if(r.width<=0||r.height<=0)throw Error('拖拽区域宽高必须大于 0');
+  return r;
+ }
+ function validDragRect(r){return !!r&&typeof r==='object'&&['x','y','width','height'].every(k=>typeof r[k]==='number'&&Number.isFinite(r[k]))&&r.width>0&&r.height>0;}
+ function hasDragRegion(o){
+  if(!o)return false;
+  if(validDragRect(o.dragRegion))return true;
+  return Array.isArray(o.dragRegions)&&o.dragRegions.some(validDragRect);
+ }
+ function detailDragRegionStyles(){
+  const o=detail.value||{};
+  const list=Array.isArray(o.dragRegions)&&o.dragRegions.length?o.dragRegions.filter(validDragRect):(validDragRect(o.dragRegion)?[o.dragRegion]:[]);
+  return list.map(r=>({left:r.x+'px',top:r.y+'px',width:r.width+'px',height:r.height+'px'}));
  }
  // 百分比明确相对页面视口，避免嵌套容器改变参照；CSS 再施加最小尺寸与安全边距。
  const detailLength=(value,unit)=>typeof value==='string'?parseFloat(value)+unit:typeof value==='number'?value+'px':undefined;
@@ -940,7 +949,9 @@ function detailRequest(target,params){
     detailActive.value?h('iframe',{key:'detail-'+detailRevision.value,ref:detailFrame,src:SANDBOX_PAGE_URL,sandbox:'allow-scripts',referrerpolicy:'no-referrer',title:metadata.value.name,onLoad:initializeDetail}):null,
     detailLoading.value?h('div',{class:'xtab-script-detail-loading',role:'status','aria-live':'polite'},[h('span',null,'正在加载 '+(metadata.value.name||'组件'))]):null,
    ]),
-   detail.value.header!==true&&detail.value.draggable===true&&hasDragRegion(detail.value)?h('div',{class:'xtab-script-detail-dragzone',style:detailDragRegionStyle(),onPointerdown:startDetailDrag,onPointermove:moveDetailDrag,onPointerup:endDetailDrag,onPointercancel:endDetailDrag,onLostpointercapture:endDetailDrag}):null,
+   detail.value.header!==true&&detail.value.draggable===true&&hasDragRegion(detail.value)
+    ?detailDragRegionStyles().map((style,i)=>h('div',{key:'dragzone-'+i,class:'xtab-script-detail-dragzone',style,onPointerdown:startDetailDrag,onPointermove:moveDetailDrag,onPointerup:endDetailDrag,onPointercancel:endDetailDrag,onLostpointercapture:endDetailDrag}))
+    :null,
    detailError.value?h('div',{class:'xtab-script-error',role:'alert'},[h('strong',null,'脚本运行出错'),h('span',null,detailError.value),h('button',{type:'button',onClick:()=>detailError.value=''},'关闭提示')]):null,
    detailCloseError.value?h('div',{class:'xtab-script-error',role:'alert'},[h('strong',null,'尚未关闭'),h('span',null,detailCloseError.value),h('button',{type:'button',disabled:detailClosing.value,onClick:requestDetailClose},'重试同步并关闭'),h('button',{type:'button',onClick:()=>detailCloseError.value=''},'返回修改')]):null,
    canResizeDetail()?h('button',{class:'xtab-script-detail-resize',type:'button','aria-label':'调整窗口尺寸',title:'拖拽调整尺寸；方向键微调，Shift 加速',onPointerdown:startDetailResize,onPointermove:moveDetailResize,onPointerup:endDetailResize,onPointercancel:endDetailResize,onLostpointercapture:endDetailResize,onKeydown:resizeDetailKey,onClick:event=>{event.preventDefault();event.stopPropagation();}}):null,

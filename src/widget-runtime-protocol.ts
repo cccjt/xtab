@@ -59,16 +59,23 @@ export function validateWidgetRuntimeCommand(method: string, params: Record<stri
       } else if (key === 'title') {
         if (typeof value !== 'string' || value.trim().length > 80 || /[\u0000-\u001f\u007f]/.test(value))
           throw Error('title 最多 80 个字符且不能包含控制字符')
-      } else if (key === 'dragRegion') {
-        if (value === null) continue
-        if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('dragRegion 必须为对象')
-        const region = value as Record<string, unknown>
-        for (const field of ['x', 'y', 'width', 'height']) {
-          const item = region[field]
-          if (typeof item !== 'number' || !Number.isFinite(item) || item < 0 || item > 4000)
-            throw Error('dragRegion.' + field + ' 必须为 0-4000 的有限数字')
+      } else if (key === 'dragRegion' || key === 'dragRegions') {
+        const checkRegion = (item: unknown, label: string) => {
+          if (!item || typeof item !== 'object' || Array.isArray(item)) throw Error(label + ' 必须为对象')
+          const region = item as Record<string, unknown>
+          for (const field of ['x', 'y', 'width', 'height']) {
+            const number = region[field]
+            if (typeof number !== 'number' || !Number.isFinite(number) || number < 0 || number > 4000)
+              throw Error(label + '.' + field + ' 必须为 0-4000 的有限数字')
+          }
+          if ((region.width as number) <= 0 || (region.height as number) <= 0) throw Error(label + ' 宽高必须大于 0')
         }
-        if ((region.width as number) <= 0 || (region.height as number) <= 0) throw Error('dragRegion 宽高必须大于 0')
+        if (key === 'dragRegion') {
+          if (value !== null) checkRegion(value, 'dragRegion')
+        } else {
+          if (!Array.isArray(value) || value.length > 8) throw Error('dragRegions 必须是至多 8 个矩形的数组')
+          value.forEach((item) => checkRegion(item, 'dragRegions'))
+        }
       } else throw Error('不支持的详情选项：' + key)
     }
   }
