@@ -8,7 +8,8 @@ import { startMediaUpdates } from './media-manifest'
 import { startWallpaperAccessUpdates } from './wallpaper-access'
 import { executeWidgetRuntime } from './widget-runtime'
 import { installWidgetRuntimeReceiver } from './widget-runtime-bridge'
-createApp(App).mount('#app')
+import { WidgetUI } from './ui'
+createApp(App).use(WidgetUI).mount('#app')
 // 桌面接收运行控制；后台负责精确选择页面，不需要安装内容脚本。
 const runtimeReceiver = isExtension
   ? installWidgetRuntimeReceiver(chrome, executeWidgetRuntime).catch((error) => {
@@ -30,6 +31,7 @@ const disposeUpdates = bindUpdatePageLifecycle(window, async () => {
 })
 if (import.meta.hot)
   import.meta.hot.dispose(() => {
+    WidgetUI.dispose()
     void runtimeReceiver.then((stop) => stop())
     stopMediaUpdates()
     stopWallpaperAccess()

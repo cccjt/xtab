@@ -172,6 +172,8 @@ it('沙箱入口与脚本带版本参数，部署后不会沿用旧静态缓存'
   const html = fs.readFileSync('public/sandbox/widget.html', 'utf8')
   expect(html).toContain(`./runner.js?v=${version('native/script-runner.js')}`)
   expect(html).toContain(`./scrollbars.js?v=${version('native/widget-scrollbars.js')}`)
+  expect(html).toContain(`./ui.js?v=${version('public/sandbox/ui.js')}`)
+  expect(html.indexOf('./ui.js')).toBeLessThan(html.indexOf('./runner.js'))
 })
 
 it('调试日志经过与其他沙箱消息相同的来源和运行 ID 校验', () => {

@@ -10,6 +10,21 @@
  let vueTask;
  function prepareVue(){return vueTask||=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='./vue.global.prod.js';script.onload=resolve;script.onerror=()=>reject(Error('内置 Vue 加载失败'));document.head.append(script);});}
  const layoutListeners=new Set();
+ let widgetUI;
+ function getWidgetUI(){
+  if(disposed)throw abort();
+  if(view==='background')throw Error('后台上下文不支持 UI 组件库');
+  if(!widgetUI){
+   if(!globalThis.XtabWidgetUI?.createWidgetUI)throw Error('内置 UI 组件库加载失败');
+   widgetUI=globalThis.XtabWidgetUI.createWidgetUI({theme:layout.theme,vue:window.Vue});
+   disposers.add(()=>widgetUI.dispose());
+   layoutListeners.add(next=>widgetUI.setTheme(next.theme));
+  }
+  return widgetUI;
+ }
+ const uiMessage=(...args)=>getWidgetUI().message(...args);
+ for(const type of ['success','error','warning','info'])uiMessage[type]=(...args)=>getWidgetUI().message[type](...args);
+ const uiAPI=Object.freeze({register(){return getWidgetUI().register();},enhance(container){return getWidgetUI().enhance(container);},install(app){return getWidgetUI().install(app,window.Vue);},message:Object.freeze(uiMessage),notification(...args){return getWidgetUI().notification(...args);},loading(...args){return getWidgetUI().loading(...args);}});
  // 仅接收宿主提供的布局值，不向脚本暴露桌面 DOM 或用户配置。
  function readLayout(value){
   const size=/^[1-9]\d{0,2}x[1-9]\d{0,2}$/.test(value?.size)?value.size:'2x2',match=/^([1-9]\d{0,2})x([1-9]\d{0,2})$/.exec(size);
@@ -463,7 +478,7 @@
     getAttribute(name){return cardState.attributes.get(cardAttributeName(name))??null;},
    });
    // notesStorage 仅用于备忘录正文，独立于通用 GM SDK 与配置存储。
-   const api={notesStorage:storage('notes'),root:document.getElementById('root'),GM_info:info,GM_addStyle(css){const node=document.createElement('style');node.textContent=String(css);document.head.append(node);return node;},GM_storage:storage('local'),GM_cloudStorage:storage('config'),GM_fetch:gmFetch,GM_loadLibrary:loadLibrary,GM_poll:poll,GM_createMedia:createMedia,GM_renderPage:gmRenderPage,
+   const api={notesStorage:storage('notes'),root:document.getElementById('root'),GM_info:info,GM_ui:uiAPI,GM_addStyle(css){const node=document.createElement('style');node.textContent=String(css);document.head.append(node);return node;},GM_storage:storage('local'),GM_cloudStorage:storage('config'),GM_fetch:gmFetch,GM_loadLibrary:loadLibrary,GM_poll:poll,GM_createMedia:createMedia,GM_renderPage:gmRenderPage,
     // 插件包资源统一按相对路径读取，返回 data 地址、文本或 base64；离线时由宿主本机缓存响应。
     GM_readFile(path,options={}){const mode=['text','base64','dataurl'].includes(options?.mode)?options.mode:'dataurl';return request('file',{path:String(path),mode});},
     // 最多声明 32 个有限矩形，宿主负责裁切命中范围；预览不提升桌面浮层。

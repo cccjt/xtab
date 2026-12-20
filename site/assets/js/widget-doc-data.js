@@ -320,6 +320,59 @@ GM_addStyle(await response.text());`,
         type: 'p',
         text: '预览支持真实网络、在线库、Vue 和详情；存储使用临时本地副本，轮询缓存也是临时的。网络写请求仍会真实执行。停用、删除或重新运行时执行清理；调整尺寸不重启脚本；关闭详情会销毁详情沙箱，卡片继续运行。',
       },
+      { type: 'h3', text: '内置 UI：普通 HTML 与 Vue 共用' },
+      { type: 'p', text: 'GM_ui 无需下载、无需 Vue。register() 注册 xt-button、xt-input、xt-select、xt-switch、xt-dialog，直接在 HTML 中声明。自动跟随宿主深浅主题；样式隔离在 Shadow DOM，弹窗和下拉菜单限制在当前 iframe 视口内。后台上下文不可用。' },
+      {
+        type: 'table', head: ['控件', '常用属性与事件'],
+        rows: [
+          ['xt-button / XButton', 'variant="primary|danger|ghost"、disabled；click。默认普通按钮；type="submit|reset" 可触发外层表单。'],
+          ['xt-input / XInput', 'value / v-model、type、placeholder、disabled、readonly；input/change。'],
+          ['xt-select / XSelect', 'value / v-model；option 子节点或 options=[{value,label,disabled?,group?,font?}]；change。单选，支持键盘、长列表和动态选项。'],
+          ['xt-switch / XSwitch', 'checked / v-model、disabled；change。'],
+          ['xt-dialog / XDialog', 'open / v-model、title、width（像素）；默认内容与 footer 插槽；showModal()/close()；close 事件。'],
+        ],
+      },
+      {
+        type: 'code', title: '不用 Vue：声明标签即可使用',
+        text: `GM_ui.register();
+root.innerHTML = '<xt-select id="view" label="默认视图"><option value="grid">网格视图</option><option value="list">列表视图</option></xt-select><xt-button variant="primary">确定</xt-button>';
+root.querySelector('#view').onchange = event => {
+  GM_ui.message.success('当前选择：' + event.target.value);
+};`,
+      },
+      { type: 'p', text: 'HTML 控件通过元素的 value、checked、open 属性读取或更新；input/change 还提供 event.detail.value。布尔 HTML 属性以是否存在表示真假，不要写 disabled="false"。设置 label 提供可访问名称。输入值由业务读取，除 enhance 保留的原生 select 外，不自动加入 FormData；配置仍通过 GM_cloudStorage 保存。' },
+      {
+        type: 'code', title: 'Vue：声明 @vue true，安装后直接 v-model',
+        text: `// @vue true
+const app = Vue.createApp({
+  setup() {
+    const view = Vue.ref('grid');
+    const choices = [{value:'grid',label:'网格视图'},{value:'list',label:'列表视图'}];
+    return {view, choices};
+  },
+  template: '<XSelect v-model="view" :options="choices" label="默认视图" />'
+});
+app.use(GM_ui).mount(root);
+GM_onDispose(() => app.unmount());`,
+      },
+      { type: 'p', text: '已有普通脚本可调用 GM_ui.enhance(container)，一行增强原生单选 select；保留原值、表单、input/change 和动态选项，返回撤销函数。设置 select.value/selectedIndex 会同步界面；组件销毁自动撤销。Vue 新代码使用 XSelect，避免增强 Vue 管理的 DOM。宿主源码可从 src/ui 导入 WidgetUI、XSelect 等，app.use(WidgetUI) 或按需导入包装组件；非 Vue 宿主可直接导入 native/widget-ui.js 的 createWidgetUI。' },
+      { type: 'h3', text: '消息、通知与加载提示' },
+      {
+        type: 'code', title: '普通脚本和 Vue 使用相同调用',
+        text: `GM_ui.message.success('保存成功');
+GM_ui.message.error('保存失败，请重试');
+const notice = GM_ui.notification({title:'任务完成', message:'已处理 12 个文件', duration:4500});
+notice.update({message:'已处理 13 个文件'});
+notice.close();
+const loading = GM_ui.loading('正在读取…');
+try {
+  // await 你的异步操作
+  loading.update('正在整理…');
+} finally {
+  loading.close();
+}`,
+      },
+      { type: 'p', text: 'message 接受字符串或 {message,type,duration}，也提供 success/error/warning/info；notification 额外支持 title。duration 单位毫秒，message 默认 3000、notification 默认 4500，0 表示手动关闭。loading 默认持续显示，须在 finally 中关闭。三者返回 {update,close}，销毁自动清理；纯文本渲染，不阻塞操作、不抢焦点。提示仅在当前组件内显示，不是系统通知或跨页面数据消息。' },
     ],
   },
   {
@@ -808,7 +861,7 @@ GM_onDispose(() => task.stop());`,
           ],
           [
             '后台可用能力',
-            'GM_fetch、GM_storage、GM_cloudStorage、GM_user、GM_poll、GM_readFile、GM_loadLibrary 与浏览器原生 DOM/定时器可用；不支持 root 布局、GM_openDetail、GM_getCard、GM_createMedia、GM_openPage、GM_renderPage、GM_openURL、GM_openAggregateSearch 与跨页面消息。',
+            'GM_fetch、GM_storage、GM_cloudStorage、GM_user、GM_poll、GM_readFile、GM_loadLibrary 与浏览器原生 DOM/定时器可用；不支持 root 布局、GM_ui、GM_openDetail、GM_getCard、GM_createMedia、GM_openPage、GM_renderPage、GM_openURL、GM_openAggregateSearch 与跨页面消息。',
           ],
         ],
       },

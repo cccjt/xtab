@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import NativeWidgetDialog from './NativeWidgetDialog.vue'
+import { XSelect } from '../ui'
 const props = defineProps({
   data: { type: Object, default: () => ({}) },
   values: { type: Object, default: () => ({}) },
@@ -23,6 +24,7 @@ const defaults = {
   lunar: 'inline',
 }
 const fonts = ['HarmonyOS_Sans', 'Arial', 'Microsoft YaHei', 'Georgia', 'monospace']
+const fontOptions = fonts.map(font => ({ value: font, label: font, font }))
 const colors = ['#fff', '#9de5fe', '#b8ceff', '#efabc4', '#daccfd', '#df98fe', '#fceaba', '#f4f7ca', '#d0eabb']
 let hostTime = {}
 try {
@@ -166,9 +168,7 @@ onBeforeUnmount(() => {
         /></label>
         <label class="field"
           ><span>字体</span
-          ><select v-model="settings.font" @change="update"
-            ><option v-for="font in fonts" :key="font" :value="font">{{ font }}</option></select
-          ></label
+          ><XSelect v-model="settings.font" :options="fontOptions" label="时间字体" @change="update" /></label
         >
         <label class="field"
           ><span>间距</span><input type="range" min="0" max="40" v-model.number="settings.timeGap" @input="update"
@@ -186,9 +186,7 @@ onBeforeUnmount(() => {
         /></label>
         <label class="field"
           ><span>字体</span
-          ><select v-model="settings.dateFont" @change="update"
-            ><option v-for="font in fonts" :key="font" :value="font">{{ font }}</option></select
-          ></label
+          ><XSelect v-model="settings.dateFont" :options="fontOptions" label="日期字体" @change="update" /></label
         >
         <label class="field"
           ><span>行距</span><input type="range" min="0" max="30" v-model.number="settings.dateGap" @input="update"

@@ -3,6 +3,46 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 const flush = () => new Promise((resolve) => setImmediate(resolve))
 
+it('GM_ui 按需共享内置库，同步主题并随沙箱销毁', async () => {
+  const ui = { register: vi.fn(), install: vi.fn(), enhance: vi.fn(), setTheme: vi.fn(), dispose: vi.fn() }
+  const create = vi.fn(() => ui)
+  const r = runner(false, { XtabWidgetUI: { createWidgetUI: create } })
+  await r.start('GM_ui.register();GM_ui.enhance(root);root.library=GM_ui;')
+  expect(create).toHaveBeenCalledTimes(1)
+  expect(ui.register).toHaveBeenCalledTimes(1)
+  expect(ui.enhance).toHaveBeenCalledWith(r.root)
+  await r.send({ type: 'xtab-script:layout', layout: { size: '2x2', theme: 'dark' } })
+  expect(ui.setTheme).toHaveBeenLastCalledWith('dark')
+  await r.send({ type: 'xtab-script:dispose' })
+  expect(ui.dispose).toHaveBeenCalledTimes(1)
+  expect(() => r.root.library.register()).toThrow()
+})
+
+it('后台明确拒绝 UI，未使用 UI 的脚本不初始化组件库', async () => {
+  const create = vi.fn()
+  const r = runner(false, { XtabWidgetUI: { createWidgetUI: create } })
+  await r.start('try{GM_ui.register()}catch(e){root.error=e.message}', undefined, 'background')
+  expect(r.root.error).toMatch(/后台/)
+  expect(create).not.toHaveBeenCalled()
+  const plain = runner(false, { XtabWidgetUI: { createWidgetUI: create } })
+  await plain.start('root.ok=true')
+  expect(create).not.toHaveBeenCalled()
+})
+
+it('GM_ui 消息、通知和加载提示共用内置库，不经过服务 RPC', async () => {
+  const handle = { update: vi.fn(), close: vi.fn() }
+  const message = Object.assign(vi.fn(() => handle), { success: vi.fn(() => handle) })
+  const ui = { message, notification: vi.fn(() => handle), loading: vi.fn(() => handle), dispose: vi.fn() }
+  const r = runner(false, { XtabWidgetUI: { createWidgetUI: () => ui } })
+  await r.start(`GM_ui.message.success('已保存');GM_ui.notification({title:'通知',message:'完成'});const h=GM_ui.loading('加载');h.update('即将完成');h.close();`)
+  expect(message.success).toHaveBeenCalledWith('已保存')
+  expect(ui.notification).toHaveBeenCalledWith({ title: '通知', message: '完成' })
+  expect(ui.loading).toHaveBeenCalledWith('加载')
+  expect(handle.update).toHaveBeenCalledWith('即将完成')
+  expect(handle.close).toHaveBeenCalledOnce()
+  expect(r.messages.some(m => m.type === 'xtab-script:service')).toBe(false)
+})
+
 it('GM_getLocation 通过只读定位 RPC 交付当前城市', async () => {
   const runtime = runner()
   await runtime.start('GM_getLocation().then(value=>{root.location=value;});')

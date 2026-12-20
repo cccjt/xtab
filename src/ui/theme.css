@@ -1,0 +1,11 @@
+/* 宿主主题向 Shadow DOM 继承，组件沙箱由 GM_onLayoutChange 自动更新。 */
+.own-desktop.dark {
+  --xt-ui-bg: #1d2635;
+  --xt-ui-soft: #263245;
+  --xt-ui-text: #e7edf6;
+  --xt-ui-muted: #9baac0;
+  --xt-ui-line: #3c4960;
+  --xt-ui-accent: #8aabff;
+  --xt-ui-hover: #2e4161;
+  --xt-ui-on-accent: #10203a;
+}
