@@ -1,6 +1,6 @@
 import { h, getCurrentInstance, ref, onMounted as mounted, onUnmounted as unmounted, inject, watch } from 'vue'
 import { useAiBridgeStore } from '../ai-ui'
-import { aiClientSummary, aiIntentText } from '../ai-protocol'
+import { aiIntentText } from '../ai-protocol'
 import { aiPromptTarget, copyAiPromptText } from '../../native/ai-prompt.js'
 import {
   Bot,
@@ -57,47 +57,7 @@ export default {
     }
     const enabled = () => !!aiSettings.value?.enabled
     const paired = () => !!aiSettings.value?.paired
-    const connectedFor = () => {
-      const started = aiState.value?.sessionStartedAt
-      if (!started) return ''
-      const seconds = Math.max(0, Math.floor((Date.now() - started) / 1000))
-      if (seconds < 60) return seconds + ' 秒'
-      const minutes = Math.floor(seconds / 60)
-      return minutes < 60 ? minutes + ' 分钟' : Math.floor(minutes / 60) + ' 小时 ' + (minutes % 60) + ' 分钟'
-    }
-    /** 访问状态主行以状态灯开头，保留「已连接/正在操作」提示文字后跟客户端。 */
-    const statusText = () => {
-      if (!enabled()) return 'AI 连接已关闭'
-      if (aiState.value?.status === 'pairing') return 'AI 待确认'
-      if (aiState.value?.status === 'waiting' && aiState.value?.bridge && !paired()) return '等待 AI 申请连接'
-      if (aiState.value?.status === 'awaiting-client') return '等待 AI 上报客户端和模型'
-      if (aiState.value?.status === 'active') return 'AI 正在操作 · ' + aiClientSummary(aiState.value?.clients)
-      if (aiState.value?.status === 'connected') return 'AI 已连接 · ' + aiClientSummary(aiState.value?.clients)
-      if (aiState.value?.status === 'error') return 'AI 连接异常'
-      return '等待 AI 桥接'
-    }
-    const statusDetail = () => {
-      // 未开启时仅显示主状态，不再展示额外说明行。
-      if (!enabled()) return []
-      if (aiState.value?.status === 'pairing') return ['已发现本机 AI 桥接，请在桌面弹窗中确认。']
-      if (aiState.value?.status === 'awaiting-client') return ['本机桥接已就绪，AI 接入时必须上报客户端名称和实际模型。']
-      if (aiState.value?.status === 'connected' || aiState.value?.status === 'active') {
-        const duration = connectedFor()
-        const lines = duration ? ['持续 ' + duration] : []
-        const pending = aiState.value?.bridge?.pairingRequests?.length || 0
-        if (pending) lines.push('还有 ' + pending + ' 个客户端申请连接，等待确认。')
-        return lines
-      }
-      if (aiState.value?.status === 'error') return [aiState.value.error || '连接异常，请检查服务是否正常运行']
-      // 等待阶段主行已说明当前状态，不再重复展示说明句。
-      return []
-    }
-    /** 状态灯与客户端同处一行；客户端列表另起一个可滚动内置格子。 */
-    const statusLine = () =>
-      h('p', { class: 'xtab-ai-status-line d-sub' }, [
-        h('span', { class: 'xtab-ai-dot ' + pillTone(), 'aria-hidden': 'true' }),
-        h('span', { class: 'xtab-ai-status-value' }, statusText()),
-      ])
+    /** 客户端与操作说明集中展示在独立列表，访问状态仅保留介绍语。 */
     const clientBlock = () => {
       const status = aiState.value?.status
       if (status !== 'connected' && status !== 'active') return null
@@ -144,15 +104,6 @@ export default {
       if (status === 'active') return '操作中'
       if (status === 'connected') return '已连接'
       return '已开启'
-    }
-    const pillTone = () => {
-      if (!enabled()) return 'is-waiting'
-      const status = aiState.value?.status
-      if (status === 'error') return 'is-error'
-      if (status === 'pairing') return 'is-pairing'
-      if (status === 'awaiting-client') return 'is-waiting'
-      if (status === 'active') return 'is-active'
-      return 'is-online'
     }
     /** 未连接且未配对时提供重置入口，清理桥接里上一个 AI 留下的配对或占用。 */
     const canReset = () =>
@@ -347,7 +298,7 @@ export default {
             ]),
             h('div', { class: 'xtab-ai-block xtab-ai-status' }, [
               icon(Activity),
-              blockText('访问状态', [statusLine(), ...statusDetail().map((line) => sub(line))]),
+              blockText('访问状态', [sub('查看 AI 连接状态，管理当前配对。')]),
               h('div', { class: 'xtab-ai-status-actions' }, [
                 h('span', { class: 'xtab-ai-pill' }, [pillText()]),
                 paired()

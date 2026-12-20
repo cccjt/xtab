@@ -198,8 +198,8 @@ it('浏览器通道就绪但尚未上报身份时，设置页保持等待且不�
     state: { status: 'awaiting-client', clients: [], browser: { id: 'b1', label: 'Chrome', version: '159' } },
   })
   expect(view.nodes().some((el) => el.text.includes('等待 AI 接入'))).toBe(true)
-  expect(view.nodes().some((el) => el.text.includes('客户端名称和实际模型'))).toBe(true)
-  // 访问状态只等待 AI 客户端信息，不展示浏览器名称和版本号。
+  expect(view.nodes().some((el) => el.text.includes('查看 AI 连接状态，管理当前配对。'))).toBe(true)
+  // 等待状态由胶囊展示，介绍语不附带浏览器名称和版本号。
   expect(view.nodes().some((el) => el.text.includes('Chrome 159'))).toBe(false)
   expect(view.nodes().some((el) => el.text.includes('AI 已连接'))).toBe(false)
   expect(view.nodes().some((el) => String(el.props.class || '').includes('is-online'))).toBe(false)
@@ -324,7 +324,7 @@ it('示例提示支持键盘聚焦显示，焦点移到提示内链接时不隐�
   expect(view.nodes().some((el) => el.props.role === 'tooltip')).toBe(false)
 })
 
-it('已连接时主行显示持续时间，说明行展示客户端和模型，支持未上报模型', async () => {
+it('访问状态仅显示介绍语，客户端列表展示名称和模型，支持未上报模型', async () => {
   const view = await mount({
     state: {
       status: 'connected',
@@ -336,10 +336,11 @@ it('已连接时主行显示持续时间，说明行展示客户端和模型，�
       ],
     },
   })
-  // 已连接保留提示文字：状态灯 +「AI 已连接」+ 客户端摘要。
-  expect(view.nodes().some((el) => el.text.includes('AI 已连接 · Codex 等 2 个 AI 客户端'))).toBe(true)
-  expect(view.nodes().some((el) => el.text.includes('Codex 等 2 个 AI 客户端'))).toBe(true)
-  expect(view.nodes().some((el) => el.text.includes('持续 3 分钟'))).toBe(true)
+  // 访问状态只保留一句介绍，客户端名称与时长不再重复展示。
+  const status = view.nodes().find((el) => el.props.class === 'xtab-ai-block xtab-ai-status')!
+  const description = status.children.find((el) => el.props.class === 'xtab-ai-block-text')!
+  expect(description.children.map((el) => view.text(el))).toEqual(['访问状态', '查看 AI 连接状态，管理当前配对。'])
+  expect(view.nodes().some((el) => el.text.includes('持续 3 分钟'))).toBe(false)
   // 客户端另起内置格子，每个客户端一行，不混在状态说明里。
   expect(view.nodes().some((el) => el.text.includes('AI 客户端'))).toBe(true)
   expect(view.nodes().some((el) => el.text.includes('Codex / model-a'))).toBe(true)
@@ -349,7 +350,7 @@ it('已连接时主行显示持续时间，说明行展示客户端和模型，�
   expect(view.nodes().some((el) => el.text.includes('Chrome 159'))).toBe(false)
 })
 
-it('多个客户端在线时展示各自的操作声明和待确认申请数量', async () => {
+it('多个客户端在线时在各自行内展示操作声明', async () => {
   const view = await mount({
     settings: { paired: true },
     state: {
@@ -388,17 +389,17 @@ it('多个客户端在线时展示各自的操作声明和待确认申请数量'
       },
     },
   })
-  expect(view.nodes().some((el) => el.text.includes('Codex 等 2 个 AI 客户端'))).toBe(true)
+  expect(view.nodes().some((el) => el.text.includes('Codex 等 2 个 AI 客户端'))).toBe(false)
   expect(view.nodes().some((el) => el.text.includes('当前 AI 客户端：'))).toBe(false)
   // 声明归属到各自客户端行，不再重复客户端名称。
   expect(view.nodes().some((el) => el.text.includes('Codex / model-a'))).toBe(true)
   expect(view.nodes().some((el) => el.text.includes('Cursor / model-b'))).toBe(true)
   expect(view.nodes().some((el) => el.text.includes('正在修改：组件 item-1（重构来源）'))).toBe(true)
   expect(view.nodes().some((el) => el.text.includes('正在修改：页面 7（调试页面）'))).toBe(true)
-  expect(view.nodes().some((el) => el.text.includes('还有 1 个客户端申请连接，等待确认。'))).toBe(true)
+  expect(view.nodes().some((el) => el.text.includes('还有 1 个客户端申请连接，等待确认。'))).toBe(false)
 })
 
-it('正在操作时保留前置提示，并继续展示客户端列表', async () => {
+it('正在操作时状态胶囊显示操作中，并继续展示客户端列表', async () => {
   const view = await mount({
     state: {
       status: 'active',
@@ -406,13 +407,14 @@ it('正在操作时保留前置提示，并继续展示客户端列表', async (
       clients: [{ id: 'chat-a', name: 'Codex', model: 'model-a' }],
     },
   })
-  expect(view.nodes().some((el) => el.text.includes('AI 正在操作 · Codex / model-a'))).toBe(true)
+  expect(view.text(view.nodes().find((el) => el.props.class === 'xtab-ai-pill')!)).toBe('操作中')
+  expect(view.nodes().filter((el) => el.text === 'Codex / model-a')).toHaveLength(1)
   expect(view.nodes().some((el) => el.text.includes('AI 客户端'))).toBe(true)
 })
 
 it('等待 AI 申请连接时不再重复显示说明句', async () => {
   const view = await mount({ state: { status: 'waiting', bridge: { id: 'bridge' } } })
-  expect(view.nodes().some((el) => el.text.includes('等待 AI 申请连接'))).toBe(true)
+  expect(view.text(view.nodes().find((el) => el.props.class === 'xtab-ai-pill')!)).toBe('等待申请')
   expect(view.nodes().some((el) => el.text.includes('在 AI 客户端中打开安装页即可'))).toBe(false)
 })
 
