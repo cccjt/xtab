@@ -768,8 +768,9 @@ function setEnhanceContentWidth(key, event) {
   saveSettings()
   scheduleSurfaces()
 }
-function setEnhanceColumns(event) {
-  const value = Number(event && event.target ? event.target.value : 0)
+// 官方单选框直接返回选项值，保留原配置键与范围校验。
+function setEnhanceColumns(selected) {
+  const value = Number(selected)
   if (![1, 2, 3, 4].includes(value)) return
   enhance.value = { ...enhance.value, columns: value }
   saveSettings()
@@ -967,8 +968,8 @@ GM_addStyle(`
   .enhance-number input{width:84px;height:32px;padding:0 8px;box-sizing:border-box;border:1px solid rgba(var(--alpha-color),.14);border-radius:8px;background:var(--d-bg-page);color:var(--d-main);font-size:13px;text-align:right;outline:0;transition:border-color .2s}
   .enhance-number input:focus{border-color:#2b7fff}
   .enhance-number em{font-style:normal}
-  .enhance-select{flex:none;width:96px;height:32px;padding:0 8px;border:1px solid rgba(var(--alpha-color),.14);border-radius:8px;background:var(--d-bg-page);color:var(--d-main);font-size:13px;cursor:pointer;outline:0;transition:border-color .2s}
-  .enhance-select:focus{border-color:#2b7fff}
+  .enhance-select{flex:0 1 96px;width:96px;min-width:0}
+  .enhance-select::part(control){height:32px}
   .enhance-textarea{display:block;width:100%;min-height:96px;padding:8px 10px;box-sizing:border-box;border:1px solid rgba(var(--alpha-color),.12);border-radius:8px;background:var(--d-bg-page);color:var(--d-main);font:12px/18px ui-monospace,SFMono-Regular,Consolas,monospace;resize:vertical;outline:0;transition:border-color .2s}
   .enhance-textarea:focus{border-color:#2b7fff}
   .enhance-textarea::placeholder{color:rgba(var(--alpha-color),.4)}
@@ -1433,9 +1434,7 @@ const app = createApp({
             </div>
             <div class="enhance-row">
               <span>每行列数<small>双列及以上为卡片式布局，宽屏生效</small></span>
-              <select class="enhance-select" :value="enhance.columns" aria-label="每行列数" @change="setEnhanceColumns">
-                <option v-for="option in enhanceColumns" :key="option.value" :value="option.value">{{ option.label }}</option>
-              </select>
+              <XSelect class="enhance-select" :model-value="enhance.columns" :options="enhanceColumns" label="每行列数" @change="setEnhanceColumns" />
             </div>
             <div class="enhance-row">
               <span>内容区最小宽度<small>多列布局下结果内容区最小宽度（默认 960px），单列保持原站点布局</small></span>
@@ -1553,5 +1552,6 @@ app.config.errorHandler = (error) => {
     throw error
   }, 0)
 }
+app.use(GM_ui)
 app.mount(root)
 GM_onDispose(() => app.unmount())

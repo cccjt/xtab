@@ -38,10 +38,11 @@ async function start(name: 'clock' | 'search', saved: Map<string, unknown>, read
       onBeforeUnmount: empty,
       createApp: (options: any) => {
         state = options.setup()
-        return { config: {}, mount: empty, unmount: empty }
+        return { config: {}, use: empty, mount: empty, unmount: empty }
       },
     },
     GM_info: { view: 'card', data: {} },
+    GM_ui: {},
     GM_cloudStorage: {
       getItem,
       setItem,
@@ -250,9 +251,9 @@ it('搜索加载并保存结果增强设置与顶部设置标签', async () => {
     blockRules: ['a.com', 'B.com', '# 说明'],
     customCss: '#content_left{color:red}',
   })
-  search.state.setEnhanceColumns({ target: { value: '3' } })
+  search.state.setEnhanceColumns(3)
   expect((saved.get('engines') as { enhance: Record<string, any> }).enhance.columns).toBe(3)
-  search.state.setEnhanceColumns({ target: { value: '9' } })
+  search.state.setEnhanceColumns(9)
   expect(search.state.enhance.value.columns).toBe(3)
   // 旧版 twoColumn 开关恢复后映射为双列。
   const legacy = await start('search', new Map([['engines', { enhance: { twoColumn: true, updatedAt: 5 } }]]))

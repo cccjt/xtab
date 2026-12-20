@@ -12,6 +12,7 @@ import {
   SEARCH_ENHANCE_WIDTH_LIMITS,
 } from '../search-enhance/settings'
 import NativeWidgetDialog from './NativeWidgetDialog.vue'
+import { XSelect } from '../ui'
 const props = defineProps({
   data: { type: Object, default: () => ({}) },
   values: { type: Object, default: () => ({}) },
@@ -694,8 +695,9 @@ function setEnhanceContentWidth(key, event) {
   saveSettings()
   scheduleSurfaces()
 }
-function setEnhanceColumns(event) {
-  const value = Number(event && event.target ? event.target.value : 0)
+// 官方单选框直接返回选项值，保留原配置键与范围校验。
+function setEnhanceColumns(selected) {
+  const value = Number(selected)
   if (!SEARCH_ENHANCE_COLUMNS.includes(value)) return
   enhance.value = { ...enhance.value, columns: value }
   saveSettings()
@@ -1237,9 +1239,7 @@ onBeforeUnmount(() => {
               </div>
               <div class="enhance-row">
                 <span>每行列数<small>双列及以上为卡片式布局，宽屏生效</small></span>
-                <select class="enhance-select" :value="enhance.columns" aria-label="每行列数" @change="setEnhanceColumns">
-                  <option v-for="option in ENHANCE_COLUMNS" :key="option.value" :value="option.value">{{ option.label }}</option>
-                </select>
+                <XSelect class="enhance-select" :model-value="enhance.columns" :options="ENHANCE_COLUMNS" label="每行列数" @change="setEnhanceColumns" />
               </div>
               <div class="enhance-row">
                 <span>内容区最小宽度<small>多列布局下结果内容区最小宽度（默认 960px），单列保持原站点布局</small></span>
@@ -2028,21 +2028,12 @@ button {
   font-style: normal;
 }
 .enhance-select {
-  flex: none;
+  flex: 0 1 96px;
   width: 96px;
-  height: 32px;
-  padding: 0 8px;
-  border: 1px solid rgba(var(--alpha-color), 0.14);
-  border-radius: 8px;
-  background: var(--d-bg-page);
-  color: var(--d-main);
-  font-size: 13px;
-  cursor: pointer;
-  outline: 0;
-  transition: border-color 0.2s;
+  min-width: 0;
 }
-.enhance-select:focus {
-  border-color: #2b7fff;
+.enhance-select::part(control) {
+  height: 32px;
 }
 .enhance-textarea {
   display: block;

@@ -147,7 +147,7 @@ it('内置搜索设置提供顶部标签、结果增强与开关样式的新标�
   expect(source).toContain('aria-label="自定义样式 CSS"')
   // 每行列数使用下拉选择单列/双列/三列/四列，双列及以上为卡片式布局。
   expect(source).toContain('class="enhance-select"')
-  expect(source).toContain('aria-label="每行列数"')
+  expect(source).toContain('label="每行列数"')
   expect(SEARCH_ENHANCE_COLUMN_OPTIONS.map((item) => item.label)).toEqual(['单列', '双列', '三列', '四列'])
   expect(source).toContain('setEnhanceColumns')
   expect(source).toContain('aria-label="内容区最小宽度"')

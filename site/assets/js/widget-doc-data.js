@@ -146,6 +146,7 @@ window.XTAB_WIDGET_DOC = [
             '仅卡片与详情视图可用（独立页、后台抛错），返回卡片句柄。layout 为只读布局快照：size、rows/columns（声明行列）、renderedRows/renderedColumns（实际渲染行列）、width/height、cell/gap/rowGap、compressed（编辑器预览中 cell 按容器推算、gap/rowGap 为 0）；menu/style/classList/setAttribute 用于卡片右键菜单与外观。',
           ],
           ['GM_addStyle(css)', '插入 CSS，返回 style 元素。'],
+          ['GM_ui', '官方 UI：register / enhance / install、message / notification / loading。普通 HTML 与 Vue 共用；无需网络依赖，后台和网页插件不可用。用法见本节「内置 UI」。'],
           [
             'GM_openDetail(options?, data?) / GM_closeDetail(data?)',
             'Promise<void>；打开详情 / 关闭并返回卡片。data 为临时普通 JSON：详情通过 GM_info.detailData 读取，关闭时回传，卡片通过 GM_onDetailClose 接收。选项见下表；header 默认 false。',
@@ -342,8 +343,12 @@ root.querySelector('#view').onchange = event => {
       },
       { type: 'p', text: 'HTML 控件通过元素的 value、checked、open 属性读取或更新；input/change 还提供 event.detail.value。布尔 HTML 属性以是否存在表示真假，不要写 disabled="false"。设置 label 提供可访问名称。输入值由业务读取，除 enhance 保留的原生 select 外，不自动加入 FormData；配置仍通过 GM_cloudStorage 保存。' },
       {
-        type: 'code', title: 'Vue：声明 @vue true，安装后直接 v-model',
-        text: `// @vue true
+        type: 'code', title: 'Vue：声明 @require vue3，安装后直接 v-model',
+        text: `// ==UserScript==
+// @name 官方 UI 示例
+// @description 使用官方单选框切换视图
+// @require vue3
+// ==/UserScript==
 const app = Vue.createApp({
   setup() {
     const view = Vue.ref('grid');
@@ -355,7 +360,13 @@ const app = Vue.createApp({
 app.use(GM_ui).mount(root);
 GM_onDispose(() => app.unmount());`,
       },
-      { type: 'p', text: '已有普通脚本可调用 GM_ui.enhance(container)，一行增强原生单选 select；保留原值、表单、input/change 和动态选项，返回撤销函数。设置 select.value/selectedIndex 会同步界面；组件销毁自动撤销。Vue 新代码使用 XSelect，避免增强 Vue 管理的 DOM。宿主源码可从 src/ui 导入 WidgetUI、XSelect 等，app.use(WidgetUI) 或按需导入包装组件；非 Vue 宿主可直接导入 native/widget-ui.js 的 createWidgetUI。' },
+      { type: 'p', text: '已有普通脚本可调用 GM_ui.enhance(container)，增强原生单选 select；保留原值、表单、input/change 和动态选项，返回撤销函数。设置 select.value/selectedIndex 会同步界面；组件销毁自动撤销。multiple 或 size > 1 的选择器保持原样。Vue 使用 XSelect，避免增强 Vue 管理的 DOM。' },
+      { type: 'p', text: 'Vue 的 @input / @change 接收值本身，不是原生 Event；XSelect 的 options 值为数字时返回数字，普通 HTML 的 value 为字符串。XSwitch 返回布尔值。字段集 disabled 不穿透 Shadow DOM，Vue 控件应显式传入 :disabled；enhance 会同步原生 select 所在字段集的禁用状态。' },
+      { type: 'p', text: 'XDialog 使用布尔 v-model 管理开关，footer 插槽放确认/取消操作；关闭按钮与 Esc 只关闭对话框。删除、提交等业务操作应放在确认按钮处理函数中。卡片的详情外壳仍通过 GM_openDetail 打开，xt-dialog 只用于当前 iframe 内的确认和辅助弹层。' },
+      { type: 'code', title: '已有 HTML 单选框：保留原配置和事件', text: `const stopEnhancing = GM_ui.enhance(root);
+// root 内后续创建的单选框也会自动增强；不改配置键或读写逻辑。
+// 提前移除整块界面时可以调用 stopEnhancing()；宿主销毁时会自动清理。` },
+      { type: 'p', text: '官方 UI 自动跟随宿主主题。通过容器 CSS 变量 --xt-ui-accent、--xt-ui-bg、--xt-ui-text、--xt-ui-line、--xt-ui-font 调整风格；使用 xt-select::part(control) 等公开 part 调整尺寸，普通后代选择器不能进入 Shadow DOM。容器仍须 min-width:0、min-height:0，并在 320×240 和窄 iframe 验证。迁移只替换通用 UI，保留配置键、读取失败保护、业务缓存及正文存储。' },
       { type: 'h3', text: '消息、通知与加载提示' },
       {
         type: 'code', title: '普通脚本和 Vue 使用相同调用',

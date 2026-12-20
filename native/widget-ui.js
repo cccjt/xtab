@@ -331,7 +331,7 @@ export function createWidgetUI(options = {}) {
   const components = options.vue ? vueComponents(options.vue) : null;
   return {
     register, enhance, setTheme, components, message, notification, loading,
-    install(app, Vue = options.vue) { register(); if (!Vue?.h) throw Error('Vue 用法需要声明 @vue true'); for (const [name, component] of Object.entries(components || vueComponents(Vue))) app.component(name, component); },
+    install(app, Vue = options.vue) { register(); if (!Vue?.h) throw Error('Vue 用法需要声明 @require vue3'); for (const [name, component] of Object.entries(components || vueComponents(Vue))) app.component(name, component); },
     dispose() { if (disposed) return; for (const entry of [...feedback]) entry.close(); for (const cleanup of [...cleanups]) cleanup(); libraries.delete(owner); style?.remove(); if (!libraries.size && style) { document.removeEventListener('focusin', recordModalFocus, true); for (const node of [...live]) node.release?.(); if (originalTheme === null) document.documentElement.removeAttribute('data-xt-ui-theme'); else document.documentElement.setAttribute('data-xt-ui-theme', originalTheme); } else if (style) document.documentElement.setAttribute('data-xt-ui-theme', [...libraries].at(-1).theme); disposed = true; },
   };
 }

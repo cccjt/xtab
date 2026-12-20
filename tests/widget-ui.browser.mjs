@@ -8,7 +8,7 @@ const script = await fs.readFile('public/sandbox/ui.js', 'utf8')
 const vue = await fs.readFile('node_modules/vue/dist/vue.global.prod.js', 'utf8')
 const results = []
 try {
-  for (const [width, height, theme] of [[1000, 760, 'light'], [1000, 760, 'dark'], [320, 240, 'light'], [320, 240, 'dark'], [280, 480, 'light']]) {
+  for (const [width, height, theme] of [[1000, 760, 'light'], [1000, 760, 'dark'], [320, 240, 'light'], [320, 240, 'dark'], [280, 480, 'light'], [180, 160, 'light'], [180, 160, 'dark']]) {
     const page = await browser.newPage({ viewport: { width, height } })
     const errors = []; page.on('pageerror', e => errors.push(e.message))
     await page.setContent('<style>body{margin:12px;font:13px system-ui}label{display:block}xt-select{max-width:260px}</style><main id="root"></main>')
@@ -31,6 +31,9 @@ try {
     await page.locator('xt-button').first().click()
     await page.evaluate(() => document.querySelector('xt-dialog').showModal())
     const checkBox = async locator => { const r = await locator.boundingBox(); assert(r && r.x >= 0 && r.y >= 0 && r.x + r.width <= width + 1 && r.y + r.height <= height + 1, JSON.stringify(r)) }
+    await checkBox(page.locator('xt-dialog dialog'))
+    // 超大目标尺寸仍受当前 iframe 视口限制，相当于最大化后的边界。
+    await page.locator('xt-dialog').evaluate(e => e.setAttribute('width', '10000'))
     await checkBox(page.locator('xt-dialog dialog'))
     await page.locator('xt-dialog xt-select button').click(); await checkBox(page.locator('xt-dialog .popup'))
     await page.keyboard.press('Escape'); assert.equal(await page.locator('xt-dialog').evaluate(e => e.open), true)

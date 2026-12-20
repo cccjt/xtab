@@ -178,7 +178,7 @@ const app = createApp({
       </div>
       <div class="fields">
         <label class="field"><span>字号</span><input type="range" min="30" max="130" v-model.number="settings.size" @input="update"></label>
-        <label class="field"><span>字体</span><select v-model="settings.font" @change="update"><option v-for="font in fonts" :key="font" :value="font">{{ font }}</option></select></label>
+        <label class="field"><span>字体</span><XSelect v-model="settings.font" :options="fonts.map(font => ({value:font,label:font,font}))" label="时间字体" @change="update" /></label>
         <label class="field"><span>间距</span><input type="range" min="0" max="40" v-model.number="settings.timeGap" @input="update"></label>
       </div>
       <h3>日期行</h3>
@@ -189,7 +189,7 @@ const app = createApp({
       </div>
       <div class="fields">
         <label class="field"><span>字号</span><input type="range" min="8" max="28" v-model.number="settings.dateSize" @input="update"></label>
-        <label class="field"><span>字体</span><select v-model="settings.dateFont" @change="update"><option v-for="font in fonts" :key="font" :value="font">{{ font }}</option></select></label>
+        <label class="field"><span>字体</span><XSelect v-model="settings.dateFont" :options="fonts.map(font => ({value:font,label:font,font}))" label="日期字体" @change="update" /></label>
         <label class="field"><span>行距</span><input type="range" min="0" max="30" v-model.number="settings.dateGap" @input="update"></label>
       </div>
       <h3>颜色</h3>
@@ -198,5 +198,7 @@ const app = createApp({
   `,
 })
 app.config.errorHandler = (error) => { setTimeout(() => { throw error }, 0) }
+// 字体控件与原生时钟共用实现，保存路径和配置键不变。
+app.use(GM_ui)
 app.mount(root)
 GM_onDispose(() => app.unmount())
