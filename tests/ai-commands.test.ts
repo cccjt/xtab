@@ -184,15 +184,16 @@ it.each([true, false])('更新作者作品转本机草稿时保留绑定和实�
   expect(item.size).toBe('2x2')
 })
 
-it('修改他人的开源组件先生成独立副本，不改原作品、原实例或继承业务数据', async () => {
+it.each([undefined, '重命名'])('修改他人组件先建立带副本后缀的独立组件（名称覆盖：%s），不继承身份和数据', async (name) => {
   const h = harness()
   h.plugins.set('other-author', { id: 'other-author', source, local: false, openSource: true })
   const original = await handleAiCommand(h.deps, 'desktop.add', { pluginId: 'other-author' })
   const before = structuredClone(h.snapshot())
   const call = h.deps.plugin.call
   h.deps.plugin.call = (params) => (params.action === 'mine' ? Promise.resolve({ list: [] }) : call(params))
-  const result = await handleAiCommand(h.deps, 'widget.update', { itemId: original.item.id, source: source + '\n// my edit' })
+  const result = await handleAiCommand(h.deps, 'widget.update', { itemId: original.item.id, source: source + '\n// my edit', name })
   expect(result.copied).toBe(true)
+  expect(result.plugin.name).toMatch(/（副本）$/)
   expect(result.plugin.id).toMatch(/^local-/)
   expect(result.plugin.pluginId).toBeUndefined()
   expect(h.snapshot().navConfig[0].children[0]).toEqual(before.navConfig[0].children[0])

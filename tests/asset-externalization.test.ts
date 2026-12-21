@@ -131,8 +131,8 @@ it('交付分块已改用资源库解析，共享模块与源文件一致', () =
   expect(icon).toContain('"url("+__xtabAsset("/xtab/offline/ddd37fee3d378bd8.png")+")"')
   expect(fs.readFileSync('public/shared/asset-store.js', 'utf8')).toBe(fs.readFileSync('native/asset-store.js', 'utf8'))
   expect(fs.readFileSync(referencePath('public/builtin/runtime.js'), 'utf8')).toBe(fs.readFileSync('native/builtin-runtime.js', 'utf8'))
-  // bridge 的 import 会追加 桌面统一缓存版本，比较时忽略查询参数。
-  const stripVersion = (text: string) => text.replace(/\?v=[\w-]+/g, '')
+  // 参考归档的发布版本固定；当前版本的生成契约由 branding.test 验证。
+  const stripVersion = (text: string) => text.replace(/\?v=[\w-]+/g, '').replace(/getManifest:\(\)=>\(\{version:'[^']*'\}\)/g, 'getManifest:VERSION')
   expect(stripVersion(fs.readFileSync(referencePath('public/xtab/bridge.js'), 'utf8'))).toBe(
     stripVersion(fs.readFileSync('native/bridge.js', 'utf8')),
   )

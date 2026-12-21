@@ -263,9 +263,11 @@ describe('原版结构与账号边界', () => {
     ;(d.navConfig[0].children as unknown[]).push({ id: 'custom', type: 'text', name: '自建站', url: 'https://example.com', iconText: '自' })
     expect(validateDesktop(d)).toEqual(d)
   })
-  it('拒绝导致原版组件崩溃的搜索配置和无效尺寸', () => {
+  it('配置文档优先于旧热榜字段，缺失时拒绝无效回退配置和尺寸', () => {
     const d = createDesktop()
     d.baseConfig.hotSearch = []
+    expect(validateDesktop(d).componentConfig?.hotSearch).toEqual(d.componentConfig?.hotSearch)
+    delete d.componentConfig?.hotSearch
     expect(() => validateDesktop(d)).toThrow('搜索配置')
     const other = createDesktop()
     ;(other.baseConfig.icon as Record<string, number>).iconSize = 0

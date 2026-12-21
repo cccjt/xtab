@@ -32,7 +32,7 @@ const errorInfo=error=>({error:String(error?.message||error),errorName:error?.na
 const named=(name,text)=>Object.assign(Error(text),{name});
 
 /** 每次沙箱运行独立持有 RPC 生命周期，共享宿主调度器而不共享脚本函数。 */
-export function createScriptHost({component,storageComponent=component,cacheComponent=component,runId,preview=false,initialStorage={},send,onDetail,onError,call=service,onPage,onRoute,user,readFile,onMedia,background=false,onBackground}){
+export function createScriptHost({component,storageComponent=component,cacheComponent=component,runId,preview=false,initialStorage={},send,onDetail,onError,call=service,onPage,onRoute,user,readFile,onMedia,background=false,onBackground,onTaskOutput}){
  let alive=true,sequence=0,local=widgetStorage(initialStorage),checking=false,checkAgain=false,writing=0,writeQueue=Promise.resolve();
  // 预览配置、正文与历史本地存储各自持有临时副本，不能写入真实文档。
  const previewValues={config:{},notes:{}};
@@ -165,6 +165,7 @@ async function handle(id,name,params={}){
  if(name==='account'){if(!preview)window.__XTAB_OPEN?.('account');return;}
  if(name==='detail')return typeof onDetail==='function'?onDetail(params.view,params):Promise.reject(Error('当前环境不支持详情弹窗'));
  if(name==='background'){if(typeof onBackground!=='function')throw Error('当前环境不支持后台运行');return onBackground(params);}
+ if(name==='taskOutput'){if(preview||!background||typeof onTaskOutput!=='function')throw Error('任务文件输出仅支持扩展后台上下文');return onTaskOutput(params);}
  if(name==='media'){if(typeof onMedia!=='function')throw Error('当前环境不支持媒体播放');return onMedia(params);}
  // 自动预览不能跳出当前页面，也不能借用浏览器已登录接口的凭据。
  if(preview&&(name==='page'||name==='route'))throw Error('预览不支持打开组件页面');

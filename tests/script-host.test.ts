@@ -3,6 +3,17 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 
 const cleanups: (() => void)[] = []
+it('通用任务文件输出只能由后台宿主承接，卡片和预览拒绝', async () => {
+  const runtime = setup(), output = vi.fn(async () => 'saved')
+  const preview = runtime.host(true, { background: true, onTaskOutput: output })
+  const card = runtime.host(false, { onTaskOutput: output })
+  await expect(preview.api.handle('o1', 'taskOutput', {})).rejects.toThrow('仅支持扩展后台')
+  await expect(card.api.handle('o2', 'taskOutput', {})).rejects.toThrow('仅支持扩展后台')
+  expect(output).not.toHaveBeenCalled()
+  const worker = runtime.host(false, { background: true, onTaskOutput: output })
+  await expect(worker.api.handle('o3', 'taskOutput', { filename: 'result.txt' })).resolves.toBe('saved')
+  expect(output).toHaveBeenCalledWith({ filename: 'result.txt' })
+})
 it('定位只从宿主读取，预览不暴露用户真实城市', async () => {
   const runtime = setup()
   const preview = runtime.host(true)

@@ -1,3 +1,4 @@
+import { scriptCopyName } from './script-copy-name'
 import type { AiBrowserInfo } from './ai-protocol'
 import { updateScriptHeader } from '../native/script-model.js'
 import { WIDGET_RUNTIME_COMMANDS, validateWidgetRuntimeCommand, type WidgetRuntimePort } from './widget-runtime-protocol'
@@ -334,9 +335,9 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
       if (typeof params.source !== 'string') source = String(known?.source || source)
       if (!source) source = String(known?.source || '')
       if (!source) throw Error('没有找到可修改的源码')
-      if (copied) source = updateScriptHeader(source, { name: nameOverride || String(known?.name || '组件').slice(0, 56) + '(拷贝)' })
+      if (copied) source = updateScriptHeader(source, { name: scriptCopyName(nameOverride || String(known?.name || '组件')) })
       meta = readScriptMeta(source, {
-        name: nameOverride || (copied ? undefined : known?.name),
+        name: copied ? undefined : nameOverride || known?.name,
         description: descriptionOverride || known?.description,
         category: params.category || known?.category,
         size: params.size || known?.size,

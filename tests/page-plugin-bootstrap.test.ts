@@ -13,6 +13,13 @@ const plugin = {
   source: '',
 }
 
+it('网页插件明确拒绝内置播放器库，不发出下载或媒体请求', async () => {
+  const runtime = run(`GM_loadLibrary('player').catch(error=>{globalThis.__libraryError=error.message;});`)
+  await Promise.resolve()
+  expect(runtime.context.__libraryError).toMatch(/网页插件.*播放器/)
+  expect(runtime.sent).toHaveLength(0)
+})
+
 it('网页插件 GM_cloudStorage 始终读写配置并响应和取消配置通知', () => {
   const runtime = run(`
     globalThis.__changes = [];

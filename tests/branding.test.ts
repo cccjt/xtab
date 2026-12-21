@@ -1,6 +1,10 @@
 import { referencePath } from '../tools/reference-path.mjs'
 import { expect, it } from 'vitest'
-import { readFile, readdir } from 'node:fs/promises'
+import { readFile, readdir, mkdir, mkdtemp, copyFile, rm } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+// @ts-expect-error 品牌资源生成器使用 JavaScript，未提供类型声明。
+import { patchBranding } from '../tools/patch-branding.mjs'
 
 // 旧品牌名运行期拼接，测试夹具仍覆盖旧数据，但源码中不保留该字面量。
 const B = ['i', 'Tab'].join('')
@@ -94,9 +98,19 @@ it('关于页与设置标题的版本号跟随扩展清单', async () => {
   const { version } = JSON.parse(await read('public/manifest.json'))
   expect(await read('native/about.js')).toContain("import {v as version} from './version-C6sBjQzu.js'")
   expect(await read('native/about.js')).toContain("'官网'")
-  expect(await read(referencePath('public/xtab/chunks/version-C6sBjQzu.js'))).toContain(`const v=${JSON.stringify(version)}`)
-  expect(await read(referencePath('public/xtab/chunks/xtab-eSYlkI7P.js'))).toContain(`version:'${version}'`)
-  expect(await read(referencePath('public/xtab/bridge.js'))).toContain(`getManifest:()=>({version:'${version}'})`)
+  // 参考归档固定保留旧版本；验收实际生成器输出，不要求修改项目外的归档。
+  const target = await mkdtemp(path.join(os.tmpdir(), 'xtab-branding-'))
+  try {
+    await mkdir(path.join(target, 'chunks'))
+    for (const file of ['chunks/xtab-eSYlkI7P.js', 'chunks/BrowserGuide-CAiiwWh7.js', 'bridge.js', 'index.html'])
+      await copyFile(referencePath('public/xtab/' + file), path.join(target, file))
+    await patchBranding(target)
+    expect(await read(path.join(target, 'chunks/version-C6sBjQzu.js'))).toContain(`const v=${JSON.stringify(version)}`)
+    expect(await read(path.join(target, 'chunks/xtab-eSYlkI7P.js'))).toContain(`version:'${version}'`)
+    expect(await read(path.join(target, 'bridge.js'))).toContain(`getManifest:()=>({version:'${version}'})`)
+  } finally {
+    await rm(target, { recursive: true, force: true })
+  }
   expect(await read('native/bridge.js')).toContain(`getManifest:()=>({version:'${version}'})`)
 })
 

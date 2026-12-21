@@ -632,10 +632,13 @@ function detailRequest(target,params){
   if(target==='detail'){
    if(detailActive.value)return updateDetail(params?.options||{});
    restoredDetailBounds.value=false;
-   setDetailOptions(params?.options||{});
+   const form=['pip','popup'].includes(params?.form)?params.form:'dialog';
+   const options=params?.options||{};
+   if(typeof options!=='object'||Array.isArray(options))throw Error('详情选项必须为对象');
+   // 画中画及其页内回退默认没有插件遮罩、模糊或投影，显式选项仍可覆盖。
+   setDetailOptions(form==='pip'?{mask:false,maskBlur:false,shadow:false,...options}:options);
    detailOpenData=params&&Object.hasOwn(params,'data')?jsonValue(params.data):null;
    detailCurrentData=undefined;
-   const form=['pip','popup'].includes(params?.form)?params.form:'dialog';
    return openDetail(form);
   }
   return closeDetail();

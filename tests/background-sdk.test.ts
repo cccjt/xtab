@@ -32,6 +32,7 @@ function runner() {
     Request,
     Headers,
     Blob,
+    File,
     TextEncoder,
     TextDecoder,
     Uint8Array,
@@ -45,6 +46,7 @@ function runner() {
     btoa,
     atob,
   })
+  vm.runInContext(fs.readFileSync('native/script-tasks.js', 'utf8').replace('export function createTaskRuntime', 'function createTaskRuntime') + '\nglobalThis.XtabTasks={createTaskRuntime};', ctx)
   vm.runInContext(fs.readFileSync('native/script-runner.js', 'utf8'), ctx)
   const send = (data: any) => handlers.message!({ source: parent, data: { run: 'r', ...data } })
   return {
@@ -71,6 +73,37 @@ afterEach(() => {
 })
 
 describe('后台视图沙箱 API', () => {
+  it('GM_jobs 在真实 runner 中注册处理器并通过通用结果通道交付文件', async () => {
+    const r = runner(), replied = new Set<string>()
+    await r.start(`root.oldName=typeof GM_tasks;root.runningName=typeof GM_running;root.downloadName=typeof GM_download;GM_jobs.register('convert',async({data,report,publish})=>{report({phase:'转换',loaded:1,total:1});await publish(new Blob([data.text.toUpperCase()]),'result.txt');return {converted:true};});`, 'background')
+    const pump = async (outputs = false) => {
+      for (let n = 0; n < 8; n++) {
+        for (const m of r.messages.filter(m => m.type === 'xtab-script:service')) {
+          if (replied.has(m.value.id) || m.value.service === 'taskOutput' && !outputs) continue
+          replied.add(m.value.id)
+          await r.send({ type: 'xtab-script:serviceResult', id: m.value.id, value: null })
+        }
+        await flush()
+      }
+    }
+    await pump()
+    await r.send({ type: 'xtab-script:backgroundMessage', requestId: 'begin', data: { type: 'xtab:task', action: 'begin', taskType: 'convert', label: '转换', data: { text: 'abc' }, files: [] } })
+    await pump()
+    const id = r.messages.find(m => m.type === 'xtab-script:backgroundReply' && m.value.requestId === 'begin')?.value.value
+    expect(id).toBeTypeOf('string')
+    await r.send({ type: 'xtab-script:backgroundMessage', requestId: 'commit', data: { type: 'xtab:task', action: 'commit', id } })
+    await pump()
+    const output = r.messages.find(m => m.type === 'xtab-script:service' && m.value.service === 'taskOutput')
+    expect(await output.value.params.blob.text()).toBe('ABC')
+    expect(output.value.params.filename).toBe('result.txt')
+    expect(r.root.oldName).toBe('undefined')
+    expect(r.root.runningName).toBe('undefined')
+    expect(r.root.downloadName).toBe('undefined')
+    await pump(true)
+    const last = r.messages.filter(m => m.type === 'xtab-script:backgroundBroadcast' && m.value.data.type === 'xtab:task').at(-1)
+    expect(last.value.data.value.tasks[0]).toMatchObject({ status: 'success', result: { converted: true } })
+    await r.send({ type: 'xtab-script:dispose' })
+  })
   it('后台视图处理消息请求、广播、停止钩子并拒绝界面专用能力', async () => {
     const r = runner()
     await r.start(

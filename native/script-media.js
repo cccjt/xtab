@@ -1,8 +1,10 @@
 // 宿主媒体层：在非沙箱宿主页面替脚本组件播放 HLS/MP4。
 // 组件仍运行在不透明来源沙箱中，只通过受控 RPC 提交地址、显示矩形和播放控制。
 const MEDIA_LIMIT = 4
-const MEDIA_EVENTS = ['loadedmetadata', 'play', 'playing', 'pause', 'ended', 'waiting', 'canplay', 'volumechange']
+const MEDIA_EVENTS = ['loadedmetadata', 'play', 'playing', 'pause', 'ended', 'waiting', 'canplay', 'volumechange', 'timeupdate', 'durationchange', 'seeking', 'seeked', 'ratechange']
 let hlsPromise = null
+let pictureSerial = 0
+const DEFAULT_PICTURE = Object.freeze({ fit: 'contain', brightness: 1, contrast: 1, saturation: 1, temperature: 0 })
 
 /** 按需加载随扩展打包的 hls.js，只在第一次播放 HLS 时注入脚本。 */
 function loadHls() {
@@ -70,6 +72,30 @@ function mediaVolume(value) {
   return value
 }
 
+function mediaPauseIndicator(value) {
+  if (value === undefined) return false
+  if (typeof value !== 'boolean') throw Error('暂停指示参数必须为布尔值')
+  return value
+}
+
+function mediaPicture(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('画面设置必须为普通 JSON 对象')
+  const proto = Object.getPrototypeOf(value)
+  if (proto !== null && (Object.getPrototypeOf(proto) !== null || proto.constructor?.name !== 'Object')) throw Error('画面设置必须为普通 JSON 对象')
+  const patch = {}
+  for (const key of Reflect.ownKeys(value)) {
+    if (!Object.hasOwn(DEFAULT_PICTURE, key)) throw Error('画面设置字段无效')
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)
+    if (!Object.hasOwn(descriptor, 'value')) throw Error('画面设置必须为普通 JSON 对象')
+    const item = descriptor.value
+    if (key === 'fit') {
+      if (!['contain', 'cover', 'fill'].includes(item)) throw Error('画面填充模式无效')
+    } else if (typeof item !== 'number' || !Number.isFinite(item) || item < (key === 'temperature' ? -1 : 0) || item > (key === 'temperature' ? 1 : 2)) throw Error('画面设置数值超出范围')
+    patch[key] = item
+  }
+  return patch
+}
+
 function mediaType(value) {
   if (value === undefined || value === null || value === '') return 'auto'
   if (!['auto', 'hls', 'video'].includes(value)) throw Error('媒体类型无效')
@@ -95,9 +121,11 @@ function snapshot(player) {
     duration: Number.isFinite(video.duration) ? video.duration : 0,
     muted: video.muted,
     volume: video.volume,
+    playbackRate: video.playbackRate,
     readyState: video.readyState,
     ended: video.ended,
     visible: player.visible,
+    picture: { ...player.picture },
   }
 }
 
@@ -172,15 +200,89 @@ export function createScriptMedia({ getFrame, notify } = {}) {
   }
 
   function applyRect(player, rect) {
-    const style = player.video.style
-    style.left = rect.x + 'px'
-    style.top = rect.y + 'px'
-    style.width = rect.width + 'px'
-    style.height = rect.height + 'px'
+    player.rect = rect
+    for (const element of [player.video, player.indicator]) {
+      const style = element.style
+      style.left = rect.x + 'px'
+      style.top = rect.y + 'px'
+      style.width = rect.width + 'px'
+      style.height = rect.height + 'px'
+    }
+    const size = Math.min(72, rect.width * 0.22, rect.height * 0.32)
+    player.indicator.style.backgroundSize = size + 'px ' + size + 'px'
+    applyOverlays(player)
+  }
+
+  function applyIndicator(player) {
+    const video = player.video
+    player.indicator.style.display = player.options.pauseIndicator && player.visible && !player.destroyed && !player.awaitingFrame && !player.error && video.paused && video.readyState >= 2 && !video.ended ? 'block' : 'none'
+  }
+
+  /** 浮层仍由沙箱绘制；只裁去媒体层被遮挡的像素，保持视频布局与播放状态。 */
+  function applyOverlays(player) {
+    const rect = player.rect
+    let parts = [{ x: 0, y: 0, width: rect.width, height: rect.height }]
+    for (const overlayRect of player.overlayRects) {
+      const cut = { x: overlayRect.x - rect.x, y: overlayRect.y - rect.y, width: overlayRect.width, height: overlayRect.height }
+      parts = parts.flatMap((part) => {
+        const left = Math.max(part.x, cut.x), top = Math.max(part.y, cut.y)
+        const right = Math.min(part.x + part.width, cut.x + cut.width), bottom = Math.min(part.y + part.height, cut.y + cut.height)
+        if (left >= right || top >= bottom) return [part]
+        // 四个互不重叠的剩余矩形，避免重叠浮层产生偶奇规则穿孔。
+        return [
+          { x: part.x, y: part.y, width: part.width, height: top - part.y },
+          { x: part.x, y: bottom, width: part.width, height: part.y + part.height - bottom },
+          { x: part.x, y: top, width: left - part.x, height: bottom - top },
+          { x: right, y: top, width: part.x + part.width - right, height: bottom - top },
+        ].filter((p) => p.width > 0 && p.height > 0)
+      })
+    }
+    const complete = parts.length === 1 && parts[0].width === rect.width && parts[0].height === rect.height
+    player.video.style.clipPath = complete ? '' : parts.length ? 'path("' + parts.map((p) => `M${p.x} ${p.y}H${p.x + p.width}V${p.y + p.height}H${p.x}Z`).join('') + '")' : 'inset(50%)'
+    player.indicator.style.clipPath = player.video.style.clipPath
   }
 
   function applyPointer(player) {
     player.video.style.pointerEvents = player.visible && player.interactive ? 'auto' : 'none'
+  }
+
+  function applyPicture(player, patch) {
+    const next = { ...(player.picture || DEFAULT_PICTURE), ...patch }
+    const filters = []
+    for (const [key, css] of [['brightness', 'brightness'], ['contrast', 'contrast'], ['saturation', 'saturate']]) {
+      if (next[key] !== 1) filters.push(css + '(' + next[key] + ')')
+    }
+    if (next.temperature !== 0) {
+      if (!player.pictureFilter) {
+        // 色温只调整红/蓝通道增益。节点和属性均由宿主创建，不接收组件 HTML 或滤镜字符串。
+        const ns = 'http://www.w3.org/2000/svg'
+        const svg = document.createElementNS(ns, 'svg')
+        svg.setAttribute('width', '0'); svg.setAttribute('height', '0')
+        svg.setAttribute('aria-hidden', 'true')
+        svg.style.cssText = 'position:absolute;pointer-events:none;'
+        const defs = document.createElementNS(ns, 'defs')
+        const filter = document.createElementNS(ns, 'filter')
+        const id = 'xtab-media-temperature-' + ++pictureSerial
+        filter.setAttribute('id', id)
+        filter.setAttribute('x', '0%'); filter.setAttribute('y', '0%')
+        filter.setAttribute('width', '100%'); filter.setAttribute('height', '100%')
+        filter.setAttribute('color-interpolation-filters', 'sRGB')
+        const matrix = document.createElementNS(ns, 'feColorMatrix')
+        matrix.setAttribute('type', 'matrix')
+        filter.appendChild(matrix); defs.appendChild(filter); svg.appendChild(defs)
+        overlay.appendChild(svg)
+        player.pictureFilter = { id, svg, matrix }
+      }
+      const red = 1 + 0.15 * next.temperature, blue = 1 - 0.15 * next.temperature
+      player.pictureFilter.matrix.setAttribute('values', `${red} 0 0 0 0 0 1 0 0 0 0 0 ${blue} 0 0 0 0 0 1 0`)
+      filters.push('url("#' + player.pictureFilter.id + '")')
+    } else if (player.pictureFilter) {
+      player.pictureFilter.svg.remove()
+      player.pictureFilter = null
+    }
+    player.picture = next
+    player.video.style.objectFit = next.fit
+    player.video.style.filter = filters.join(' ')
   }
 
   function applyOptions(player, options) {
@@ -189,6 +291,7 @@ export function createScriptMedia({ getFrame, notify } = {}) {
     const next = { ...previous }
     for (const key of ['type', 'title', 'radius']) if (options[key] !== undefined) next[key] = options[key]
     for (const key of ['controls', 'autoplay', 'muted', 'loop']) if (options[key] !== undefined) next[key] = !!options[key]
+    if (options.pauseIndicator !== undefined) next.pauseIndicator = mediaPauseIndicator(options.pauseIndicator)
     const volume = mediaVolume(options.volume)
     if (volume !== undefined) next.volume = volume
     if (next.type === undefined) next.type = 'auto'
@@ -205,9 +308,14 @@ export function createScriptMedia({ getFrame, notify } = {}) {
     if (next.volume !== undefined) video.volume = next.volume
     video.setAttribute('aria-label', next.title || '媒体播放器')
     video.style.borderRadius = next.radius ? next.radius + 'px' : ''
+    player.indicator.style.borderRadius = video.style.borderRadius
+    if (options.picture !== undefined || !player.picture) applyPicture(player, options.picture || {})
+    applyIndicator(player)
   }
 
   function destroyPlayback(player) {
+    player.awaitingFrame = true
+    applyIndicator(player)
     if (player.hls) {
       try {
         player.hls.destroy()
@@ -255,6 +363,7 @@ export function createScriptMedia({ getFrame, notify } = {}) {
           const detail = String(data.details || data.type || '')
           const message = /manifest/i.test(detail) ? '线路不可用（' + detail + '）' : 'HLS 播放失败（' + detail + '）'
           player.error = { code: detail || 'hls', message }
+          applyIndicator(player)
           emit(player, 'error', player.error)
         })
         hls.loadSource(url)
@@ -279,6 +388,9 @@ export function createScriptMedia({ getFrame, notify } = {}) {
     player.destroyed = true
     destroyPlayback(player)
     player.video.remove()
+    player.indicator.remove()
+    player.pictureFilter?.svg.remove()
+    player.pictureFilter = null
     players.delete(id)
   }
 
@@ -297,6 +409,8 @@ export function createScriptMedia({ getFrame, notify } = {}) {
         muted: params.muted === true,
         loop: params.loop === true,
         volume: mediaVolume(params.volume),
+        pauseIndicator: mediaPauseIndicator(params.pauseIndicator),
+        picture: params.picture === undefined ? {} : mediaPicture(params.picture),
       }
       ensureOverlay()
       const id = 'm' + ++serial
@@ -306,19 +420,33 @@ export function createScriptMedia({ getFrame, notify } = {}) {
       video.setAttribute('playsinline', '')
       video.style.cssText =
         'position:absolute;display:block;pointer-events:auto;background:#000;object-fit:contain;outline:none;'
-      const player = { id, video, hls: null, url: '', type: '', visible: true, interactive: true, destroyed: false, error: null, options: {} }
+      const indicator = document.createElement('div')
+      indicator.dataset.xtabMediaPause = ''
+      indicator.setAttribute('aria-hidden', 'true')
+      Object.assign(indicator.style, {
+        position: 'absolute', display: 'none', pointerEvents: 'none', backgroundColor: 'transparent', opacity: '0.4',
+        backgroundImage: 'linear-gradient(to right,transparent 15%,white 15%,white 38%,transparent 38%,transparent 62%,white 62%,white 85%,transparent 85%)',
+        backgroundPosition: 'center', backgroundRepeat: 'no-repeat',
+      })
+      const player = { id, video, indicator, hls: null, url: '', type: '', visible: true, interactive: true, destroyed: false, awaitingFrame: true, error: null, options: {}, overlayRects: [] }
       applyOptions(player, options)
       applyRect(player, rect)
       video.addEventListener('error', () => {
         if (player.suppressError || player.destroyed) return
         player.error = videoErrorInfo(video.error)
+        applyIndicator(player)
         emit(player, 'error', player.error)
       })
-      for (const event of MEDIA_EVENTS)
+      for (const event of [...MEDIA_EVENTS, 'loadeddata', 'emptied'])
         video.addEventListener(event, () => {
-          if (!player.destroyed) emit(player, event, snapshot(player))
+          if (player.destroyed) return
+          if (event === 'emptied') player.awaitingFrame = true
+          else if (['loadeddata', 'canplay', 'playing', 'timeupdate'].includes(event) && video.readyState >= 2) player.awaitingFrame = false
+          applyIndicator(player)
+          if (MEDIA_EVENTS.includes(event)) emit(player, event, snapshot(player))
         })
       overlay.appendChild(video)
+      overlay.appendChild(indicator)
       players.set(id, player)
       syncNow()
       try {
@@ -342,10 +470,17 @@ export function createScriptMedia({ getFrame, notify } = {}) {
       applyRect(player, mediaRect(params.rect))
       return undefined
     }
+    if (action === 'overlays') {
+      if (!Array.isArray(params.rects) || params.rects.length > 8) throw Error('媒体浮层矩形最多 8 个')
+      player.overlayRects = params.rects.map(mediaRect)
+      applyOverlays(player)
+      return undefined
+    }
     if (action === 'visible') {
       player.visible = params.visible === true
       player.video.style.visibility = player.visible ? 'visible' : 'hidden'
       applyPointer(player)
+      applyIndicator(player)
       return undefined
     }
     if (action === 'interactive') {
@@ -382,6 +517,16 @@ export function createScriptMedia({ getFrame, notify } = {}) {
       player.video.volume = volume
       return undefined
     }
+    if (action === 'rate') {
+      const rate = params.playbackRate
+      if (typeof rate !== 'number' || !Number.isFinite(rate) || rate < 0.25 || rate > 4) throw Error('播放倍速必须在 0.25 到 4 之间')
+      player.video.playbackRate = rate
+      return undefined
+    }
+    if (action === 'picture') {
+      applyPicture(player, mediaPicture(params.picture))
+      return undefined
+    }
     if (action === 'load') {
       const url = mediaUrl(params.url)
       const patch = {}
@@ -390,6 +535,8 @@ export function createScriptMedia({ getFrame, notify } = {}) {
       if (params.radius !== undefined) patch.radius = mediaRadius(params.radius)
       for (const key of ['controls', 'autoplay', 'muted', 'loop']) if (params[key] !== undefined) patch[key] = params[key]
       if (params.volume !== undefined) patch.volume = mediaVolume(params.volume)
+      if (params.pauseIndicator !== undefined) patch.pauseIndicator = mediaPauseIndicator(params.pauseIndicator)
+      if (params.picture !== undefined) patch.picture = mediaPicture(params.picture)
       applyOptions(player, patch)
       const task = loadMedia(player, url, player.options.type, player.options)
       if (task && typeof task.then === 'function') return task.then(() => undefined)

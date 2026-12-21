@@ -145,6 +145,7 @@ it('GM_openDetailForm 画中画形态按尺寸请求窗口，缺少接口或被�
   await w.exposed.changeView('detail', { form: 'pip', options: { width: 820, height: 560 }, data: { mode: 'pip' } })
   expect(requested).toEqual([{ width: 820, height: 560 }])
   expect(w.exposed.status().detail).toMatchObject({ form: 'pip', open: true })
+  expect(w.exposed.status().detail.options).toMatchObject({ mask: false, maskBlur: false, shadow: false })
   await w.exposed.changeView('card')
   expect(popup.closed).toBe(true)
 
@@ -152,6 +153,7 @@ it('GM_openDetailForm 画中画形态按尺寸请求窗口，缺少接口或被�
   await w.exposed.changeView('detail', { form: 'pip', options: {}, data: { mode: 'fallback' } })
   expect(w.exposed.status().detail).toMatchObject({ form: 'dialog', open: true })
   expect(w.detailElement.open).toBe(true)
+  expect(w.detail().attrs.class).toEqual(expect.arrayContaining(['mask-hidden', 'mask-no-blur', 'no-shadow']))
   await w.exposed.changeView('card')
   expect(w.detailElement.open).toBe(false)
 
@@ -162,6 +164,14 @@ it('GM_openDetailForm 画中画形态按尺寸请求窗口，缺少接口或被�
   }
   await w.exposed.changeView('detail', { form: 'pip', options: {} })
   expect(w.exposed.status().detail).toMatchObject({ form: 'dialog', open: true })
+  expect(w.exposed.status().detail.options).toMatchObject({ mask: false, maskBlur: false, shadow: false })
+  await w.exposed.changeView('card')
+  await w.exposed.changeView('detail', { form: 'pip', options: { mask: true, maskBlur: true, shadow: true } })
+  expect(w.exposed.status().detail.options).toMatchObject({ mask: true, maskBlur: true, shadow: true })
+  await w.exposed.changeView('card')
+  await w.exposed.changeView('detail')
+  expect(w.exposed.status().detail).toMatchObject({ mask: true, maskBlur: true })
+  expect(w.detail().attrs.class).not.toContain('no-shadow')
   await w.exposed.changeView('card')
   w.unmount()
   w.reply()
