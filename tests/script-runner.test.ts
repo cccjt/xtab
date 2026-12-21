@@ -9,9 +9,9 @@ it('公开静态入口和天气示例在真实 SDK 中声明动作，配置监�
   const section = ctx.window.XTAB_WIDGET_DOC.find((section: any) => section.id === 'static-card')
   expect(section).toBeDefined()
   const examples = section.blocks.filter((block: any) => block.type === 'code')
-  const entry = runner(); await entry.start(examples[0].text)
+  const entry = runner(); await entry.start(examples.find((block: any) => block.title === '静态入口：详情独立初始化').text)
   expect(entry.messages.find(m => m.value?.service === 'staticCard')?.value.params).toMatchObject({ mode: 'entry', action: { type: 'detail' } })
-  const weather = runner(); await weather.start(examples[1].text.replace("const WEATHER_URL = '';", "const WEATHER_URL = 'https://weather.example.test/forecast';"))
+  const weather = runner(); await weather.start(examples.find((block: any) => block.title === '天气：沿用业务轮询，更新后再静态化').text.replace("const WEATHER_URL = '';", "const WEATHER_URL = 'https://weather.example.test/forecast';"))
   const storage = weather.messages.filter(m => m.value?.service === 'storage')
   expect(storage.map(m => m.value.params.action)).toEqual(['subscribe', 'get'])
   await weather.send({ type: 'xtab-script:serviceResult', id: storage[1].value.id, value: { city: '杭州' } })
@@ -503,6 +503,16 @@ it('大型月历样式去重后可采集，业务读取未结束的拒绝允许�
   await r.send({type:'xtab-script:staticCapture',token:'ready',mode:'cover'})
   expect(r.messages.at(-1).value.error).toBeUndefined()
   expect(JSON.stringify(r.messages.at(-1).value.card).length).toBeLessThan(50000)
+})
+
+it('初始化标记等待结束后再采集，不立即冻结加载画面', async () => {
+ const r=runner(false,{getComputedStyle:()=>({display:'block',visibility:'visible',getPropertyValue:()=>''})})
+ let busy=true
+ Object.assign(r.root,{nodeType:1,localName:'main',matches:(selector:string)=>busy&&selector.includes('data-xtab-loading'),querySelector:()=>null,getBoundingClientRect:()=>({width:300,height:140}),childNodes:[{nodeType:3,textContent:'新闻'}]})
+ await r.start('',undefined,'card');await r.send({type:'xtab-script:staticCapture',token:'busy',mode:'auto'})
+ expect(r.messages.at(-1).value).toMatchObject({retryable:true})
+ busy=false;await r.send({type:'xtab-script:staticCapture',token:'ready',mode:'auto'})
+ expect(r.messages.at(-1).value.card).toBeDefined()
 })
 
 it('静态按钮保留自动宽度，避免计算样式小数截断使中文标题多换一行', async () => {
@@ -1139,6 +1149,15 @@ it('已加载 SVG 图片转成内嵌位图，未加载图片返回可重试错�
 })
 
 // 图片采集恢复原生按钮和亚像素宽度，进度环不能退化成完整圆环。
+it('采集保留网格双向居中，根节点交由宿主统一圆角裁切', async () => {
+ const r=runner(false,{getComputedStyle:()=>({display:'grid',visibility:'visible',getPropertyValue:(key:string)=>({'justify-items':'center','justify-self':'end','border-radius':'18px'}[key]||'')})})
+ Object.assign(r.root,{nodeType:1,localName:'main',querySelector:()=>null,getBoundingClientRect:()=>({width:300,height:140}),childNodes:[{nodeType:1,localName:'div',childNodes:[]}]})
+ await r.start('',undefined,'card');await r.send({type:'xtab-script:staticCapture',token:'alignment',mode:'cover'})
+ const card=r.messages.at(-1).value.card
+ expect(card.styles[card.tree.style]['border-radius']).toBe('0px')
+ expect(card.styles[card.tree.children[0].style]).toMatchObject({'justify-items':'center','justify-self':'end','border-radius':'18px'})
+})
+
 it('图片采集保留按钮、精确尺寸和 SVG 虚线进度', async () => {
  const r=runner(false,{getComputedStyle:()=>({display:'block',visibility:'visible',getPropertyValue:(key:string)=>({'width':'94.9531px','grid-template-columns':'23.3906px 23.3906px','stroke-dasharray':'0, 188.5','stroke-dashoffset':'2'}[key]||'')})})
  const button={nodeType:1,localName:'button',childNodes:[{nodeType:3,textContent:'♪'}]}

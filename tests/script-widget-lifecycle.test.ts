@@ -7,6 +7,7 @@ import { jsonValue, scriptMessage as realScriptMessage, scriptMetadata as realSc
 import { notesClipPath } from '../native/notes-surfaces.js'
 import * as snapshotCache from '../native/card-snapshot.js'
 import * as staticCards from '../native/static-card.js'
+import {validateStaticTabs} from '../native/static-card-tabs.js'
 import { createCardActivationQueue } from '../native/card-activation.js'
 import { createCardLifecycle, createCardWakeScheduler } from '../native/card-lifecycle.js'
 import {
@@ -46,6 +47,39 @@ it('普通卡片默认保存图片后卸载，热缓存不再启动 iframe', asy
     w.unmount(); next.unmount()
   } finally { vi.useRealTimers() }
 })
+
+it('首次配置迟到不重复启动已绘制实例，声明采集重试后仍冻结完整榜单', async () => {
+  vi.useFakeTimers()
+  try {
+    const startedAt = Date.now()
+    const w = widget({
+      preview: false,
+      initialService: (service: string) => service === 'scriptStorage'
+        ? new Promise(resolve => setTimeout(() => resolve({}), 1000))
+        : Promise.resolve(null),
+      captureReply: () => Date.now() - startedAt < 1100
+        ? { error: '卡片业务读取尚未结束', retryable: true }
+        : { card: { width: 300, height: 140, theme: 'light', tree: { tag: 'div', children: ['完整榜单'] } } },
+    })
+    // 可见性检查先于配置 RPC 返回，模拟浏览器首帧的 IntersectionObserver 唤醒。
+    w.listeners.get('document:visibilitychange')!()
+    await w.mountCard()
+    w.receive('xtab-script:ready', null)
+    w.receive('xtab-script:viewPainted', null)
+    const tabs = { active: 'a', boards: [{ id: 'a', label: '榜单', items: [{ title: '完整标题', url: 'https://example.com/news' }] }] }
+    await w.hosts[0].options.onStaticCard({ mode: 'ready', action: { type: 'detail' }, tabs })
+    await vi.advanceTimersByTimeAsync(1001)
+    const frame = w.render().children[1].children[0].children.find((node: any) => node?.tag === 'iframe')
+    expect(frame.attrs.style.opacity).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(w.exposed.status()).toMatchObject({ static: true, running: false, error: '' })
+    const record = w.displayCache.findLatest(['light', 'test', snapshotCache.snapshotSignature(w.props.data), 'light', '', 'package'])?.record
+    expect(record?.tabs).toEqual(tabs)
+    expect(w.messages.filter(message => message.type === 'xtab-script:init')).toHaveLength(1)
+    w.unmount()
+  } finally { vi.useRealTimers() }
+})
+
 it('组件声明展示更新时间不能绕过一小时自动调度下限', async () => {
   vi.useFakeTimers()
   try {
@@ -60,6 +94,25 @@ it('组件声明展示更新时间不能绕过一小时自动调度下限', asyn
 })
 
 // 默认休眠必须继承宿主截止时间，详情打开仍立即提供加载反馈。
+it('声明榜单后卸载组件，刷新复用全部榜单缓存且拒绝危险链接', async () => {
+ vi.useFakeTimers()
+ try {
+  const w=widget({preview:false})
+  await w.frame.attrs.onLoad();w.receive('xtab-script:ready',null)
+  const tabs={active:'a',boards:[{id:'a',label:'百度',items:[{title:'头条',url:'https://example.com/'}]},{id:'b',label:'微博',items:[]}]}
+  expect(()=>w.hosts[0].options.onStaticCard({mode:'ready',action:{type:'detail'},tabs:{...tabs,boards:[{id:'a',label:'榜单',items:[{title:'危险',url:'javascript:alert(1)'}]}]}})).toThrow()
+  await w.hosts[0].options.onStaticCard({mode:'ready',action:{type:'detail'},tabs})
+  await vi.advanceTimersByTimeAsync(100)
+  expect(w.exposed.status().running).toBe(false)
+  const record=w.displayCache.findLatest(['light','test',snapshotCache.snapshotSignature(w.props.data),'light','','package'])?.record
+  expect(record?.tabs).toEqual(tabs)
+  const next=widget({preview:false,displayCache:w.displayCache})
+  expect(next.exposed.status().static).toBe(true)
+  expect(next.hosts).toHaveLength(0)
+  w.unmount();next.unmount()
+ } finally {vi.useRealTimers()}
+})
+
 it('普通卡片继承轮询到期时间，点击立即打开详情并在关闭后重新运行', async () => {
   vi.useFakeTimers()
   try {
@@ -720,6 +773,7 @@ function widget(
     AbortController,
     DOMException,
     ...staticCards,
+    validateStaticTabs,
     staticCardCache: () => displayCache,
     cardActivationQueue: options.queue || createCardActivationQueue(),
     createCardLifecycle,
@@ -880,7 +934,7 @@ function widget(
     mountCard: async () => { const node=render().children[1].children[0].children.find((n:any)=>n?.tag==='iframe');node.attrs.ref.value={contentWindow:source};await node.attrs.onLoad() },
     receive: (type: string, value: any) =>
       listeners.get('message')?.({
-        source: frame.attrs.ref.value.contentWindow,
+        source: frame?.attrs.ref.value?.contentWindow || source,
         data: { type, value, run: messages.filter((m) => m.type === 'xtab-script:init').at(-1).run },
       }),
   }

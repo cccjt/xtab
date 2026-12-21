@@ -1,10 +1,12 @@
 // 采集节点经过白名单重建成图片；展示层不执行组件 HTML、脚本或外部资源。
+import {validateStaticTabs,renderStaticTabs} from './static-card-tabs.js';
 export const STATIC_CARD_PREFIX = 'xtab:static-card:v1:';
+const RENDERER_VERSION = 2;
 const MAX_ITEM = 256 * 1024, MAX_TOTAL = 2 * 1024 * 1024;
 const tags = new Set('div button span p b strong em i small br ul ol li section article header footer main h1 h2 h3 h4 img svg g path circle ellipse rect line polyline polygon text tspan time label figure figcaption dl dt dd abbr mark hr'.split(' '));
 const svgTags = new Set('svg g path circle ellipse rect line polyline polygon text tspan'.split(' '));
 const attrs = new Set('viewBox d cx cy r rx ry x y x1 x2 y1 y2 width height points fill stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset fill-rule clip-rule preserveAspectRatio'.split(' '));
-export const staticStyleKeys = ('display position box-sizing width height min-width min-height max-width max-height padding padding-top padding-right padding-bottom padding-left margin margin-top margin-right margin-bottom margin-left border border-width border-style border-color border-radius border-top border-right border-bottom border-left background-color background-image background-size background-position background-repeat color opacity font-family font-size font-weight font-style line-height letter-spacing text-align text-decoration white-space word-break overflow overflow-x overflow-y text-overflow flex flex-direction flex-wrap flex-grow flex-shrink flex-basis align-items align-self align-content justify-content gap row-gap column-gap grid-template-columns grid-template-rows grid-column grid-row vertical-align top right bottom left transform transform-origin object-fit object-position box-shadow fill stroke stroke-width stroke-dasharray stroke-dashoffset stroke-linecap stroke-linejoin text-shadow list-style-type list-style-position word-spacing font-variant font-variant-numeric isolation z-index').split(' ');
+export const staticStyleKeys = ('display position box-sizing width height min-width min-height max-width max-height padding padding-top padding-right padding-bottom padding-left margin margin-top margin-right margin-bottom margin-left border border-width border-style border-color border-radius border-top border-right border-bottom border-left background-color background-image background-size background-position background-repeat color opacity font-family font-size font-weight font-style line-height letter-spacing text-align text-decoration white-space word-break overflow overflow-x overflow-y text-overflow flex flex-direction flex-wrap flex-grow flex-shrink flex-basis align-items align-self align-content justify-content justify-items justify-self gap row-gap column-gap grid-template-columns grid-template-rows grid-column grid-row vertical-align top right bottom left transform transform-origin object-fit object-position box-shadow fill stroke stroke-width stroke-dasharray stroke-dashoffset stroke-linecap stroke-linejoin text-shadow list-style-type list-style-position word-spacing font-variant font-variant-numeric isolation z-index').split(' ');
 const styles = new Set(staticStyleKeys);
 const bytes = value => new TextEncoder().encode(JSON.stringify(value)).length;
 const raster = value => typeof value === 'string' && value.length <= 64000 && /^data:image\/(?:png|jpeg|webp|gif);base64,[a-zA-Z0-9+/=]+$/.test(value);
@@ -87,7 +89,8 @@ export function snapshotStaticCard(value) {
   return validateStaticCard({width:safe.width,height:safe.height,theme:safe.theme,image:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)});
 }
 // 首屏只挂一张图片；组件文字、按钮和样式不会成为宿主交互节点。
-export function renderStaticCard(root, card) {
+export function renderStaticCard(root, card, options = {}) {
+  if(options.tabs)return renderStaticTabs(root,options.tabs,options);
   const safe = snapshotStaticCard(card); if (!safe) throw Error('静态卡片无效');
   const image=root.ownerDocument.createElement('img');image.src=safe.image;image.alt='';image.draggable=false;
   image.style.cssText='display:block;width:100%;height:100%;object-fit:fill;pointer-events:none';
@@ -103,6 +106,9 @@ export function createStaticCardCache(storage) {
       const value = JSON.parse(storage.getItem(keyOf(key)));
       if (!value || !Number.isFinite(value.savedAt) || value.savedAt > Date.now() || Date.now() - value.savedAt > 7 * 86400000) return null;
       value.card=snapshotStaticCard(value.card);if(!value.card)return null;
+      if(value.tabs!==undefined)value.tabs=validateStaticTabs(value.tabs);
+      // 采集器更新只使显示失效；旧图片继续首屏展示，新画面就绪后替换。
+      if(value.rendererVersion!==RENDERER_VERSION){value.mode='cover';delete value.action;}
       if (value.mode !== 'cover') value.action = validateStaticAction(value.action);
       return value;
     } catch { return null; }
@@ -127,7 +133,7 @@ export function createStaticCardCache(storage) {
     try {
       if (revisions.get(key) !== revision) return false;
       const card = snapshotStaticCard(record.card); if (!card) return false;
-      const value = { card, refreshOnDetailClose: record.refreshOnDetailClose === true, mode: record.mode === 'cover' ? 'cover' : 'static', ...(record.mode === 'cover' ? {} : { action: validateStaticAction(record.action) }), nextRefreshAt: Number.isFinite(record.nextRefreshAt) ? record.nextRefreshAt : null, savedAt: Date.now() };
+      const value = { card, rendererVersion:RENDERER_VERSION, ...(record.tabs?{tabs:validateStaticTabs(record.tabs)}:{}), refreshOnDetailClose: record.refreshOnDetailClose === true, mode: record.mode === 'cover' ? 'cover' : 'static', ...(record.mode === 'cover' ? {} : { action: validateStaticAction(record.action) }), nextRefreshAt: Number.isFinite(record.nextRefreshAt) ? record.nextRefreshAt : null, savedAt: Date.now() };
       const text = JSON.stringify(value); if (bytes(value) > MAX_ITEM) return false;
       // 先写入再淘汰，配额不足时旧记录保持原样。
       storage.setItem(keyOf(key), text);

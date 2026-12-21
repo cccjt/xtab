@@ -1,6 +1,21 @@
 import { expect, it } from 'vitest'
 import { validateStaticCard, validateStaticAction, renderStaticCard, createStaticCardCache, snapshotStaticCard } from '../native/static-card.js'
 const card = (tree: any) => ({ width: 200, height: 120, theme: 'light', tree })
+it('缓存保存声明式榜单；采集器修订后保留旧图作封面，不执行旧动作', () => {
+ const values = new Map<string,string>()
+ const storage = {getItem:(k:string)=>values.get(k)??null,setItem:(k:string,v:string)=>values.set(k,v),removeItem:(k:string)=>values.delete(k),key:(i:number)=>[...values.keys()][i],get length(){return values.size}}
+ const cache=createStaticCardCache(storage)
+ const tabs={active:'a',boards:[{id:'a',label:'百度',items:[{title:'头条',url:'https://example.com/'}]}]}
+ expect(cache.write('news',{card:card({tag:'div',children:['新闻']}),tabs,action:{type:'detail'}},cache.begin('news'))).toBe(true)
+ expect(cache.read('news')?.tabs).toEqual(tabs)
+ const key=[...values.keys()][0],old=JSON.parse(values.get(key)!);delete old.rendererVersion;values.set(key,JSON.stringify(old))
+ expect(cache.read('news')).toMatchObject({mode:'cover',card:{image:expect.any(String)}})
+})
+it('网格居中样式在受控图片中保留', () => {
+ const result=snapshotStaticCard(card({tag:'div',style:{display:'grid','justify-items':'center','justify-self':'end'},children:['云盘']}))
+ expect(result).not.toBeNull()
+ expect(decodeURIComponent(result!.image!)).toContain('justify-items:center;justify-self:end')
+})
 it('拒绝脚本、事件、外链、越界定位和 CSS 资源，不把文本当 HTML', () => {
   for (const tree of [
     { tag: 'script', children: ['bad()'] }, { tag: 'iframe' }, { tag: 'foreignObject' },
