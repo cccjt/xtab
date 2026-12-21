@@ -16,7 +16,7 @@ import {createPageChannel} from './script-page-channel.js';
 import {snapshotSignature,clearCardSnapshots} from './card-snapshot.js';
 import {cardActivationQueue} from './card-activation.js';
 import {createCardLifecycle,cardWakeScheduler} from './card-lifecycle.js';
-import {staticCardCache,validateStaticCard,validateStaticAction,renderStaticCard} from './static-card.js';
+import {staticCardCache,validateStaticAction,renderStaticCard,snapshotStaticCard} from './static-card.js';
 
 // 网页版没有扩展注入能力，带匹配规则的组件只显示说明，不启动沙箱。
 // 沙箱入口附带构建版本号，部署后浏览器会请求新的 HTML 与脚本，避免沿用旧缓存。
@@ -148,7 +148,7 @@ export default {props:{data:Object,visible:{type:Boolean,default:true},preview:B
  const detailDialog=ref(),detailFrame=ref(),detailRevision=ref(0),detailActive=ref(false),detailError=ref(''),detailLoading=ref(false),detailReady=ref(false),cardReady=ref(false);
  // 首次缺包单独展示下载状态；脚本业务错误不进入自动重试循环。
  const packageLoading=ref(false),packageFailed=ref(false);
- // 静态 HTML 与运行沙箱分开持有；账号/源码/配置/主题共同决定显示身份。
+ // 图片封面与运行沙箱分开持有；账号/源码/配置/主题共同决定显示身份。
  const snapshotOwner=inject('xtab-media-owner',null),staticRecord=ref(null),cardMounted=ref(false),detailMounted=ref(false);
  const owner=()=>snapshotOwner?.value||'guest',snapshotTheme=()=>theme?.value==='dark'?'dark':'light';
  let refreshTimer,intersectionObserver,intersecting=true,staticPointer,staticGeneration=0,detailInitializing='';
@@ -161,8 +161,8 @@ export default {props:{data:Object,visible:{type:Boolean,default:true},preview:B
  function renewStaticKey(){cache.release(staticKey,staticRevision);staticKey=JSON.stringify(staticIdentity());staticRevision=cache.begin(staticKey);}
  // 首屏同步命中最近显示，不等待配置 RPC、下载或启动队列；旧动作须等配置确认。
  function primeStatic(){if(props.preview||props.debug||debugSink||overrideSource||props.data.config.scriptEnabled===false||webLocked.value)return;const latest=cache.findLatest(staticIdentity());if(latest){staticRecord.value=latest.record;provisionalStatic=true;}}
- // 显示缓存验证失败时只回到脚本，不修改配置或业务数据。
- function loadStatic(){renewStaticKey();const cached=!props.preview&&!props.debug&&!debugSink&&!overrideSource?cache.read(staticKey):null;provisionalStatic=false;if(cached){presentStatic(cached);validateStaticLayout();if(staticRecord.value.mode==='cover')void wakeCard('startup');else{running.value=false;scheduleStaticWake();}}else{clearStatic();void wakeCard('startup');}}
+ // 配置确认只决定动作与更新；已有同身份图片继续作封面，避免精确缓存未命中时闪空白。
+ function loadStatic(){renewStaticKey();const cached=!props.preview&&!props.debug&&!debugSink&&!overrideSource?cache.read(staticKey):null;provisionalStatic=false;if(cached){presentStatic(cached);validateStaticLayout();if(staticRecord.value.mode==='cover')void wakeCard('startup');else{running.value=false;scheduleStaticWake();}}else{if(staticRecord.value)presentStatic({...staticRecord.value,mode:'cover',action:undefined,nextRefreshAt:null});else clearStatic();void wakeCard('startup');}}
  // 查询结果展示相同时保留原节点，只更新动作和下次查询时间。
  function presentStatic(record){const previous=staticRecord.value;if(previous&&JSON.stringify(previous.card)===JSON.stringify(record.card)){Object.assign(previous,{action:record.action,mode:record.mode,refreshOnDetailClose:record.refreshOnDetailClose,nextRefreshAt:record.nextRefreshAt});return;}staticRecord.value=record;void nextTick().then(()=>{if(staticElement)bindStatic(staticElement);});}
  // 网格尺寸变化先缩放旧画面，缓存只作为封面；新沙箱画好前不露出加载占位。
@@ -205,7 +205,7 @@ export default {props:{data:Object,visible:{type:Boolean,default:true},preview:B
     if(!valid())return;if(!host?.canSleep())throw Object.assign(Error('卡片仍在处理任务'),{retryable:true});await host.waitForIdle();
     const value=await captureCard({mode:'cover'},signal);
     if(!valid())return;if(!host?.canSleep())throw Object.assign(Error('卡片仍在处理任务'),{retryable:true});
-    const card=validateStaticCard(value);if(card)cache.write(staticKey,{card,mode:'cover'},staticRevision);
+    const card=snapshotStaticCard(value);if(card)cache.write(staticKey,{card,mode:'cover'},staticRevision);
     if(staticRecord.value?.mode==='cover')clearStatic();
    }});}catch(reason){if(valid()&&reason?.retryable&&++attempts<30){coverTimer=setTimeout(attempt,500);return;}if(valid()&&staticRecord.value?.mode==='cover'&&cardPainted.value)clearStatic();}
   };
@@ -568,7 +568,7 @@ async function openExternalDetail(form){
  // 卡片宿主在详情打开期间停止轮询与存储检查，关闭详情后按原参数恢复。
  function pauseCard(){try{host?.pause?.();}catch{}}
  // 展示卡片在详情操作结束后重新读取，保留旧画面；纯入口无需重建。
- function resumeCard(){try{host?.resume?.();}catch{}if(!cardMounted.value&&(!staticRecord.value||staticRecord.value.refreshOnDetailClose)){cardWakeScheduler.remove(wakeKey);void wakeCard('refresh');}else scheduleStaticWake();}
+ function resumeCard(){try{host?.resume?.();}catch{}if(!cardMounted.value&&(!staticRecord.value||staticRecord.value.mode==='cover'||staticRecord.value.refreshOnDetailClose)){cardWakeScheduler.remove(wakeKey);void wakeCard('refresh');}else scheduleStaticWake();}
  function destroyDetail(){
   detailAbort?.abort();detailBootFinish?.();detailMounted.value=false;releaseDetailPackage?.();releaseDetailPackage=null;
   detailClosePending?.finish(false);detailCloseGuard=false;detailCloseError.value='';
@@ -925,8 +925,9 @@ function detailRequest(target,params){
  watch([()=>props.data.size,()=>theme?.value],()=>{if(staticRecord.value)invalidateStatic();});
  watch(anchor,()=>void nextTick().then(validateStaticLayout));
  watch(frameLayout,validateStaticLayout);
- watch(()=>props.visible,value=>{if(value!==false){if(!cardMounted.value&&!staticRecord.value)void wakeCard('startup');scheduleStaticWake();}});
- watch(anchor,value=>{intersectionObserver?.disconnect();if(value&&typeof IntersectionObserver==='function'){intersectionObserver=new IntersectionObserver(entries=>{intersecting=entries.some(entry=>entry.isIntersecting);if(intersecting){if(!cardMounted.value&&!staticRecord.value)void wakeCard('startup');scheduleStaticWake();}});intersectionObserver.observe(value);}observer?.disconnect();if(value&&typeof ResizeObserver==='function'){observer=new ResizeObserver(syncSurfaces);observer.observe(value);}});
+ // 图片封面仍需运行组件；后台标签或屏外卡片重新可见时不能被封面阻止启动。
+ watch(()=>props.visible,value=>{if(value!==false){if(!cardMounted.value&&(!staticRecord.value||staticRecord.value.mode==='cover'))void wakeCard('startup');scheduleStaticWake();}});
+ watch(anchor,value=>{intersectionObserver?.disconnect();if(value&&typeof IntersectionObserver==='function'){intersectionObserver=new IntersectionObserver(entries=>{intersecting=entries.some(entry=>entry.isIntersecting);if(intersecting){if(!cardMounted.value&&(!staticRecord.value||staticRecord.value.mode==='cover'))void wakeCard('startup');scheduleStaticWake();}});intersectionObserver.observe(value);}observer?.disconnect();if(value&&typeof ResizeObserver==='function'){observer=new ResizeObserver(syncSurfaces);observer.observe(value);}});
  // 检测到沙箱视口缩放后改用卡片局部坐标：同步重发布局并让 iframe 按卡片尺寸重建画布。
  watch(compactLayout,()=>{lastLayout='';void nextTick().then(syncSurfaces);});
  const resizeSurfaces=()=>{refreshCompact();syncSurfaces();};
@@ -935,7 +936,7 @@ function detailRequest(target,params){
  watch([()=>props.data.config.sourceScript,()=>props.data.config.scriptEnabled,()=>props.data.config.pluginId,()=>props.data.config.scriptUid,()=>props.data.config.pluginVersion,()=>snapshotOwner?.value],()=>{syncWebLocked();restart()});window.addEventListener('message',receive);
  window.addEventListener('xtab:dispose-scripts',stopForImport);
  const configChanged=()=>refreshConfig(false);window.addEventListener('xtab:component-state-changed',configChanged);
- const visibilityChanged=()=>{if(!document.hidden){if(!cardMounted.value&&!staticRecord.value)void wakeCard('startup');scheduleStaticWake();}};globalThis.document?.addEventListener?.('visibilitychange',visibilityChanged);
+ const visibilityChanged=()=>{if(!document.hidden){if(!cardMounted.value&&(!staticRecord.value||staticRecord.value.mode==='cover'))void wakeCard('startup');scheduleStaticWake();}};globalThis.document?.addEventListener?.('visibilitychange',visibilityChanged);
  window.addEventListener('xtab:plugin-package-ready',packageReady);window.addEventListener('online',packageOnline);
  unmounted(()=>{destroying=true;intersectionObserver?.disconnect();globalThis.document?.removeEventListener?.('visibilitychange',visibilityChanged);configSerial++;cache.release(staticKey,staticRevision);cardWakeScheduler.remove(wakeKey);window.removeEventListener('xtab:component-state-changed',configChanged);clearTimeout(staticTimer);capturePending?.finish({error:'组件已卸载'});life?.invalidate();clearPackageRetry();window.removeEventListener('xtab:plugin-package-ready',packageReady);window.removeEventListener('online',packageOnline);observer?.disconnect();window.removeEventListener('resize',resizeSurfaces);window.removeEventListener('scroll',syncSurfaces,true);globalThis.document?.removeEventListener?.('pointerdown',onOutsidePointer,true);clearTimeout(outsideTimer);unregisterCard?.();window.removeEventListener('xtab:dispose-scripts',stopForImport);if(dialog.value?.open)dialog.value.close();if(detailDialog.value?.open)detailDialog.value.close();void stop().finally(()=>window.removeEventListener('message',receive));});
  // 卡片 iframe 默认保持整屏视口与固定偏移；沙箱视口被压缩时改为卡片局部画布。
@@ -1011,7 +1012,7 @@ function detailRequest(target,params){
   startCard:signal=>new Promise(resolve=>{if(destroying||signal.aborted||detailActive.value||props.visible===false||!props.preview&&(globalThis.document?.hidden||!intersecting)){finishRefresh();resolve();return;}declaredStatic=false;cardPainted.value=false;running.value=true;cardMounted.value=true;let timeout;const finish=()=>{clearTimeout(timeout);signal.removeEventListener('abort',finish);bootFinish=null;resolve();};bootFinish=finish;signal.addEventListener('abort',finish,{once:true});timeout=setTimeout(()=>{error.value='卡片初始化超时，请重新加载组件';void sleepCard();},15000);}),
   waitForIdle:async()=>{await host?.waitForIdle();},canSleep:()=>!destroying&&!detailActive.value&&!props.debug&&!debugSink&&!overrideSource&&!error.value&&!!host?.canSleep(),
   capture:captureCard,
-  commit:(value,descriptor)=>{const card=validateStaticCard(value),current=layout();if(!card||card.theme!==snapshotTheme()||current.width&&Math.abs(current.width-card.width)>1||current.height&&Math.abs(current.height-card.height)>1)return false;const schedule=host?.getWakeSchedule?.(),times=[descriptor.nextRefreshAt,schedule?.nextRunAt].filter(Number.isFinite),record={card,action:descriptor.action,refreshOnDetailClose:descriptor.mode==='ready',nextRefreshAt:times.length?Math.min(...times):null};if(!cache.write(staticKey,record,staticRevision))return false;presentStatic(record);scheduleStaticWake();return true;},stopCard:sleepCard
+  commit:(value,descriptor)=>{const card=snapshotStaticCard(value),current=layout();if(!card||card.theme!==snapshotTheme()||current.width&&Math.abs(current.width-card.width)>1||current.height&&Math.abs(current.height-card.height)>1)return false;const schedule=host?.getWakeSchedule?.(),times=[descriptor.nextRefreshAt,schedule?.nextRunAt].filter(Number.isFinite),record={card,action:descriptor.action,refreshOnDetailClose:descriptor.mode==='ready',nextRefreshAt:times.length?Math.min(...times):null};if(!cache.write(staticKey,record,staticRevision))return false;presentStatic(record);scheduleStaticWake();return true;},stopCard:sleepCard
  }});
  onMounted(()=>{primeStatic();refreshConfig(true);});
  return ()=>{

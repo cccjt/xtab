@@ -32,7 +32,7 @@ it('刷新先同步显示缓存，配置读取和启动队列阻塞时也不出�
   first.unmount(); second.unmount()
 })
 
-it('普通展示卡片保存 HTML 首屏封面但继续运行，下次打开先显示封面', async () => {
+it('普通展示卡片保存图片首屏封面但继续运行，下次打开先显示封面', async () => {
   vi.useFakeTimers()
   try {
     const w = widget({ preview: false })
@@ -1944,4 +1944,29 @@ it('详情记忆按账号隔离并恢复大屏百分比尺寸，损坏缓存不�
   owner.value = 'broken'; memory.set(key('broken'), '{')
   await expect(w.exposed.changeView('detail', { options })).resolves.toBeUndefined()
   await w.exposed.changeView('card')
+})
+
+// 配置确认未命中精确缓存时，旧图片只能展示，不能恢复旧动作或露出占位。
+it('首次配置变化或读取失败时保留已命中的图片，直到新卡片接管', async () => {
+ const first=widget({preview:false})
+ await first.frame.attrs.onLoad();first.receive('xtab-script:ready',null)
+ await first.hosts[0].options.onStaticCard({mode:'entry',title:'缓存入口',action:{type:'detail'}})
+ await new Promise(resolve=>setTimeout(resolve,30))
+ for(const initialService of [async()=>({values:{city:'新城市'}}),async()=>{throw Error('读取暂不可用')}]){
+  const next=widget({preview:false,displayCache:first.displayCache,initialService})
+  next.document.hidden=true
+  await new Promise(resolve=>setImmediate(resolve))
+  expect(next.exposed.status().static).toBe(true)
+  expect(JSON.stringify(next.render())).not.toContain('xtab-card-initial')
+  const cover=next.render().children[1].children[0].children.find((n:any)=>n?.attrs?.class==='xtab-static-card')
+  expect(cover.attrs.role).toBe('img')
+  await cover.attrs.onClick({stopPropagation(){}})
+  expect(next.exposed.status().detail.open).toBe(false)
+  expect(next.exposed.status().running).toBe(false)
+  next.document.hidden=false;next.listeners.get('document:visibilitychange')!()
+  await new Promise(resolve=>setImmediate(resolve))
+  expect(next.exposed.status().running).toBe(true)
+  next.unmount()
+ }
+ first.unmount()
 })

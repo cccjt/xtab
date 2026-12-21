@@ -75,17 +75,19 @@
    if(document.fonts?.ready)await document.fonts.ready;
    if(typeof requestAnimationFrame==='function')await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
    if(disposed)throw Error('卡片已停止');assertSafe();
-   const allowed=new Set('div span p b strong em i small br ul ol li section article header footer main h1 h2 h3 h4 img svg g path circle ellipse rect line polyline polygon text tspan time label figure figcaption dl dt dd abbr mark hr'.split(' '));
-   const svgAttrs=new Set('viewBox d cx cy r rx ry x y x1 x2 y1 y2 width height points fill stroke stroke-width stroke-linecap stroke-linejoin fill-rule clip-rule preserveAspectRatio'.split(' '));
-   const keys='display position box-sizing width height min-width min-height max-width max-height padding padding-top padding-right padding-bottom padding-left margin margin-top margin-right margin-bottom margin-left border border-width border-style border-color border-radius border-top border-right border-bottom border-left background-color background-image background-size background-position background-repeat color opacity font-family font-size font-weight font-style line-height letter-spacing text-align text-decoration white-space word-break overflow overflow-x overflow-y text-overflow flex flex-direction flex-wrap flex-grow flex-shrink flex-basis align-items align-self align-content justify-content gap row-gap column-gap grid-template-columns grid-template-rows grid-column grid-row vertical-align top right bottom left transform transform-origin object-fit object-position box-shadow fill stroke stroke-width text-shadow list-style-type list-style-position word-spacing font-variant font-variant-numeric isolation z-index'.split(' ');let count=0;const styleTable=[],styleIndex=new Map();
+   const allowed=new Set('div button span p b strong em i small br ul ol li section article header footer main h1 h2 h3 h4 img svg g path circle ellipse rect line polyline polygon text tspan time label figure figcaption dl dt dd abbr mark hr'.split(' '));
+   const svgAttrs=new Set('viewBox d cx cy r rx ry x y x1 x2 y1 y2 width height points fill stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset fill-rule clip-rule preserveAspectRatio'.split(' '));
+   const keys='display position box-sizing width height min-width min-height max-width max-height padding padding-top padding-right padding-bottom padding-left margin margin-top margin-right margin-bottom margin-left border border-width border-style border-color border-radius border-top border-right border-bottom border-left background-color background-image background-size background-position background-repeat color opacity font-family font-size font-weight font-style line-height letter-spacing text-align text-decoration white-space word-break overflow overflow-x overflow-y text-overflow flex flex-direction flex-wrap flex-grow flex-shrink flex-basis align-items align-self align-content justify-content gap row-gap column-gap grid-template-columns grid-template-rows grid-column grid-row vertical-align top right bottom left transform transform-origin object-fit object-position box-shadow fill stroke stroke-width stroke-dasharray stroke-dashoffset stroke-linecap stroke-linejoin text-shadow list-style-type list-style-position word-spacing font-variant font-variant-numeric isolation z-index'.split(' ');let count=0;const styleTable=[],styleIndex=new Map();
    function copy(node,depth=0){
     if(++count>500||depth>24)throw Error('静态卡片过于复杂');
     if(node.nodeType===3)return node.textContent||'';
     if(node.nodeType!==1)return null;
     let tag=node.localName;if(['style','script','link'].includes(tag))return null;
-    if(['a','button','form'].includes(tag))tag='div';if(!allowed.has(tag))throw Error('无法静态化此节点');
+    if(['a','form'].includes(tag))tag='div';if(!allowed.has(tag))throw Error('无法静态化此节点');
     const css=getComputedStyle(node);if(css.display==='none'||css.visibility==='hidden')return null;
     const style={};for(const key of keys){const value=css.getPropertyValue(key);if(value&&!/url|image-set|expression|var\s*\(|[\\@;{}<>]/i.test(value))style[key]=value;}
+    // 恢复旧图片采集的亚像素精度，避免 CSSOM 截短后窄文本多换一行。
+    for(const key of ['width','height'])if(/^\d+(?:\.\d+)?px$/.test(style[key]||''))style[key]=Math.round(parseFloat(style[key])*64)/64+'px';
     // 自动宽度按钮保持内容自适应，避免像素序列化截断后中文标题意外换行。
     if(node.localName==='button'&&node.computedStyleMap?.().get('width')?.value==='auto')style.width='auto';
     if(style.position==='fixed'||style.position==='sticky')throw Error('静态卡片不能越界定位');

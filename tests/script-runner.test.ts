@@ -976,3 +976,17 @@ it('已加载 SVG 图片转成内嵌位图，未加载图片返回可重试错�
   await r.send({type:'xtab-script:staticCapture',token:'waiting',mode:'cover'})
   expect(r.messages.at(-1).value.retryable).toBe(true)
 })
+
+// 图片采集恢复原生按钮和亚像素宽度，进度环不能退化成完整圆环。
+it('图片采集保留按钮、精确尺寸和 SVG 虚线进度', async () => {
+ const r=runner(false,{getComputedStyle:()=>({display:'block',visibility:'visible',getPropertyValue:(key:string)=>({'width':'94.9531px','stroke-dasharray':'0, 188.5','stroke-dashoffset':'2'}[key]||'')})})
+ const button={nodeType:1,localName:'button',childNodes:[{nodeType:3,textContent:'♪'}]}
+ const circle={nodeType:1,localName:'circle',namespaceURI:'http://www.w3.org/2000/svg',childNodes:[],attributes:[{name:'stroke-dasharray',value:'0 188.5'}]}
+ Object.assign(r.root,{nodeType:1,localName:'main',querySelector:()=>null,getBoundingClientRect:()=>({width:300,height:140}),childNodes:[button,circle]})
+ await r.start('',undefined,'card');await r.send({type:'xtab-script:staticCapture',token:'image-layout',mode:'cover'})
+ const card=r.messages.at(-1).value.card
+ expect(card.tree.children[0].tag).toBe('button')
+ expect(card.styles[card.tree.children[0].style].width).toBe('94.953125px')
+ expect(card.styles[card.tree.children[1].style]['stroke-dasharray']).toBe('0, 188.5')
+ expect(card.tree.children[1].attrs['stroke-dasharray']).toBe('0 188.5')
+})

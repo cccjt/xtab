@@ -1,10 +1,10 @@
-// 静态层只接收普通节点描述；不解释 HTML、脚本、样式表或外部资源。
+// 采集节点经过白名单重建成图片；展示层不执行组件 HTML、脚本或外部资源。
 export const STATIC_CARD_PREFIX = 'xtab:static-card:v1:';
 const MAX_ITEM = 256 * 1024, MAX_TOTAL = 2 * 1024 * 1024;
-const tags = new Set('div span p b strong em i small br ul ol li section article header footer main h1 h2 h3 h4 img svg g path circle ellipse rect line polyline polygon text tspan time label figure figcaption dl dt dd abbr mark hr'.split(' '));
+const tags = new Set('div button span p b strong em i small br ul ol li section article header footer main h1 h2 h3 h4 img svg g path circle ellipse rect line polyline polygon text tspan time label figure figcaption dl dt dd abbr mark hr'.split(' '));
 const svgTags = new Set('svg g path circle ellipse rect line polyline polygon text tspan'.split(' '));
-const attrs = new Set('viewBox d cx cy r rx ry x y x1 x2 y1 y2 width height points fill stroke stroke-width stroke-linecap stroke-linejoin fill-rule clip-rule preserveAspectRatio'.split(' '));
-export const staticStyleKeys = ('display position box-sizing width height min-width min-height max-width max-height padding padding-top padding-right padding-bottom padding-left margin margin-top margin-right margin-bottom margin-left border border-width border-style border-color border-radius border-top border-right border-bottom border-left background-color background-image background-size background-position background-repeat color opacity font-family font-size font-weight font-style line-height letter-spacing text-align text-decoration white-space word-break overflow overflow-x overflow-y text-overflow flex flex-direction flex-wrap flex-grow flex-shrink flex-basis align-items align-self align-content justify-content gap row-gap column-gap grid-template-columns grid-template-rows grid-column grid-row vertical-align top right bottom left transform transform-origin object-fit object-position box-shadow fill stroke stroke-width text-shadow list-style-type list-style-position word-spacing font-variant font-variant-numeric isolation z-index').split(' ');
+const attrs = new Set('viewBox d cx cy r rx ry x y x1 x2 y1 y2 width height points fill stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset fill-rule clip-rule preserveAspectRatio'.split(' '));
+export const staticStyleKeys = ('display position box-sizing width height min-width min-height max-width max-height padding padding-top padding-right padding-bottom padding-left margin margin-top margin-right margin-bottom margin-left border border-width border-style border-color border-radius border-top border-right border-bottom border-left background-color background-image background-size background-position background-repeat color opacity font-family font-size font-weight font-style line-height letter-spacing text-align text-decoration white-space word-break overflow overflow-x overflow-y text-overflow flex flex-direction flex-wrap flex-grow flex-shrink flex-basis align-items align-self align-content justify-content gap row-gap column-gap grid-template-columns grid-template-rows grid-column grid-row vertical-align top right bottom left transform transform-origin object-fit object-position box-shadow fill stroke stroke-width stroke-dasharray stroke-dashoffset stroke-linecap stroke-linejoin text-shadow list-style-type list-style-position word-spacing font-variant font-variant-numeric isolation z-index').split(' ');
 const styles = new Set(staticStyleKeys);
 const bytes = value => new TextEncoder().encode(JSON.stringify(value)).length;
 const raster = value => typeof value === 'string' && value.length <= 64000 && /^data:image\/(?:png|jpeg|webp|gif);base64,[a-zA-Z0-9+/=]+$/.test(value);
@@ -30,6 +30,8 @@ export function validateStaticCard(value) {
   try {
     if (!plain(value) || bytes(value) > MAX_ITEM || ![value.width, value.height].every(n => Number.isFinite(n) && n > 0 && n <= 4096)) return null;
     if (!['light', 'dark'].includes(value.theme)) return null;
+    // 图片只作为 img 资源解码，永远不插入 SVG/HTML 文档。
+    if (typeof value.image === 'string') return value.image.startsWith('data:image/svg+xml;charset=utf-8,') && value.image.length <= MAX_ITEM ? {width:value.width,height:value.height,theme:value.theme,image:value.image} : null;
     let count = 0;
     // 重复计算样式用表索引保存，月历等多节点卡片不会因重复字段撑满缓存。
     const styleTable = [], styleIndex = new Map();
@@ -59,19 +61,28 @@ export function validateStaticCard(value) {
     return bytes(result) <= MAX_ITEM ? result : null;
   } catch { return null; }
 }
-// ShadowRoot 内逐节点构造，组件字符串永远作为文字处理。
-export function renderStaticCard(root, card) {
-  const safe = validateStaticCard(card); if (!safe) throw Error('静态卡片无效');
-  const doc = root.ownerDocument;
-  const make = node => {
-    if (typeof node === 'string') return doc.createTextNode(node);
-    const element = svgTags.has(node.tag) ? doc.createElementNS('http://www.w3.org/2000/svg', node.tag) : doc.createElement(node.tag);
-    for (const [key, val] of Object.entries(safe.styles[node.style])) element.style.setProperty(key, val);
-    for (const [key, val] of Object.entries(node.attrs)) element.setAttribute(key, val);
-    for (const child of node.children) element.append(make(child));
-    return element;
+// 沿用旧快照的 SVG 图片封装：白名单重建后仅保存图片，刷新不再重建组件 DOM。
+export function snapshotStaticCard(value) {
+  const safe=validateStaticCard(value);if(!safe||safe.image)return safe;
+  // XML 1.0 不接受控制字符与孤立代理项；仅修正显示副本，不改业务原文。
+  const escape=text=>String(text).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff\ufffe\uffff]/gu,'�').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'})[c]);
+  const visit=node=>{
+    if(typeof node==='string')return escape(node);
+    const ns=node.tag==='svg'?' xmlns="http://www.w3.org/2000/svg"':'';
+    const attrs=Object.entries(node.attrs).map(([key,val])=>` ${key}="${escape(val)}"`).join('');
+    return `<${node.tag}${ns}${attrs} class="s${node.style}">${node.children.map(visit).join('')}</${node.tag}>`;
   };
-  root.replaceChildren(make(safe.tree));
+  // 图片无滚动交互，去掉滚动条占位，保持原先内容的可用宽度。
+  const css=safe.styles.map((style,index)=>`.s${index}{${Object.entries(style).map(([key,val])=>`${key}:${/^overflow(?:-[xy])?$/.test(key)&&/auto|scroll/.test(val)?'hidden':val}`).join(';')}}`).join('');
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${safe.width}" height="${safe.height}" viewBox="0 0 ${safe.width} ${safe.height}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:100%;height:100%;overflow:hidden"><style>${escape(css)}</style>${visit(safe.tree)}</div></foreignObject></svg>`;
+  return validateStaticCard({width:safe.width,height:safe.height,theme:safe.theme,image:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)});
+}
+// 首屏只挂一张图片；组件文字、按钮和样式不会成为宿主交互节点。
+export function renderStaticCard(root, card) {
+  const safe = snapshotStaticCard(card); if (!safe) throw Error('静态卡片无效');
+  const image=root.ownerDocument.createElement('img');image.src=safe.image;image.alt='';image.draggable=false;
+  image.style.cssText='display:block;width:100%;height:100%;object-fit:fill;pointer-events:none';
+  root.replaceChildren(image);
   return () => root.replaceChildren();
 }
 // 容量和保存失败只影响显示缓存；永不接触配置或业务存储。
@@ -81,7 +92,8 @@ export function createStaticCardCache(storage) {
   function read(key) {
     try {
       const value = JSON.parse(storage.getItem(keyOf(key)));
-      if (!value || !Number.isFinite(value.savedAt) || value.savedAt > Date.now() || Date.now() - value.savedAt > 7 * 86400000 || !validateStaticCard(value.card)) return null;
+      if (!value || !Number.isFinite(value.savedAt) || value.savedAt > Date.now() || Date.now() - value.savedAt > 7 * 86400000) return null;
+      value.card=snapshotStaticCard(value.card);if(!value.card)return null;
       if (value.mode !== 'cover') value.action = validateStaticAction(value.action);
       return value;
     } catch { return null; }
@@ -105,7 +117,7 @@ export function createStaticCardCache(storage) {
   function write(key, record, revision) {
     try {
       if (revisions.get(key) !== revision) return false;
-      const card = validateStaticCard(record.card); if (!card) return false;
+      const card = snapshotStaticCard(record.card); if (!card) return false;
       const value = { card, refreshOnDetailClose: record.refreshOnDetailClose === true, mode: record.mode === 'cover' ? 'cover' : 'static', ...(record.mode === 'cover' ? {} : { action: validateStaticAction(record.action) }), nextRefreshAt: Number.isFinite(record.nextRefreshAt) ? record.nextRefreshAt : null, savedAt: Date.now() };
       const text = JSON.stringify(value); if (bytes(value) > MAX_ITEM) return false;
       // 先写入再淘汰，配额不足时旧记录保持原样。
