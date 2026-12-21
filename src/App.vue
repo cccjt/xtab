@@ -79,8 +79,8 @@ const state = ref<ViewState>(),
   initBusy = ref(false),
   initConfig = ref<RuntimeConfig>()
 // 统一备份列表：未登录显示本机备份，登录后合并云端备份；满十条淘汰最早一条。
-const backupList = ref<BackupRecord[]>([]),
-  backupNotice = ref(''),
+const   backupList = ref<BackupRecord[]>([]),
+  operationNotice = ref(''),
   backupBusy = ref(false),
   backupTarget = ref<BackupRecord>(),
   backupConfirm = ref<'restore' | 'delete'>()
@@ -145,7 +145,8 @@ const accountTarget = shallowRef<HTMLElement | null>(null),
 let reopenAccount = false
 let dismissedAuthNotice = ''
 let lastCloudUpdate = '',
-  cloudNoticeTimer: ReturnType<typeof setTimeout> | undefined
+  cloudNoticeTimer: ReturnType<typeof setTimeout> | undefined,
+  operationNoticeTimer: ReturnType<typeof setTimeout> | undefined
 /** 提示单独于错误和编辑状态展示；关闭后持久确认，刷新或重开页面不重复弹出。 */
 function showAuthNotice(next: ViewState) {
   const notice = next.document.authNotice
@@ -162,6 +163,14 @@ async function dismissAuthNotice() {
   } catch {
     /* 本页不重复提示，后续可再次确认。 */
   }
+}
+/** 顶层通用操作提醒：备份、下载、恢复、删除共用，不占用弹窗内部空间。 */
+function showOperationNotice(message: string) {
+  clearTimeout(operationNoticeTimer)
+  operationNotice.value = message
+  operationNoticeTimer = setTimeout(() => {
+    operationNotice.value = ''
+  }, 3000)
 }
 /** 仅在新云端结果被本页接纳后提示；读取旧缓存或重复轮询不会延长提示。 */
 function showCloudUpdate(next: ViewState) {
@@ -647,7 +656,7 @@ async function createCloudBackup() {
   try {
     const buffer = await exportBackupArchive(snapshot)
     await createBackup(buffer, backupComponentCount(snapshot), await backupToken())
-    backupNotice.value = '已生成一次备份' + ((await backupToken()) ? '并同步到云端' : '（仅保存在本机，登录后自动同步）')
+    showOperationNotice('已生成一次备份' + ((await backupToken()) ? '并同步到云端' : '（仅保存在本机，登录后自动同步）'))
     error.value = ''
     await refreshBackups()
   } catch (e) {
@@ -672,7 +681,7 @@ async function downloadBackup(record: BackupRecord) {
     a.download = 'xtab-backup-' + formatBackupTime(record.createdAt).replace(/[-: ]/g, '') + '.zip'
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
-    backupNotice.value = '备份已下载'
+    showOperationNotice('备份已下载')
     error.value = ''
   } catch (e) {
     error.value = friendlyError(e)
@@ -704,11 +713,11 @@ async function confirmBackupAction() {
   try {
     if (action === 'delete') {
       await removeBackup(record, await backupToken())
-      backupNotice.value = '备份已删除'
+      showOperationNotice('备份已删除')
     } else {
       await settleDesktop()
       await replaceBackup(await readBackup(record, await backupToken()))
-      backupNotice.value = '已恢复到 ' + formatBackupTime(record.createdAt)
+      showOperationNotice('已恢复到 ' + formatBackupTime(record.createdAt))
     }
     // 删除和恢复后都重新拉取列表，避免已删除的条目继续显示并被再次点击。
     backupList.value = await listBackups(await backupToken())
@@ -1059,6 +1068,7 @@ onBeforeUnmount(() => {
   unwatchStore?.()
   stopPolling?.()
   clearTimeout(cloudNoticeTimer)
+  clearTimeout(operationNoticeTimer)
 })
 onUnmounted(() => {
   // 子组件先通过桥完成清理；只撤销本实例注册的桥，避免覆盖后续页面实例。
@@ -1090,6 +1100,9 @@ onUnmounted(() => {
   <MessageStack v-if="messages.length" :messages="messages" @dismiss="dismissMessage" />
   <div v-if="cloudNotice" class="native-cloud-notice" role="status" aria-live="polite"
     ><Cloud :size="16" aria-hidden="true" /><span>已将云端数据更新到本地</span></div
+  >
+  <div v-if="operationNotice" class="native-cloud-notice native-operation-notice" role="status" aria-live="polite"
+    ><span>{{ operationNotice }}</span></div
   >
   <div v-if="authNotice" class="native-auth-notice" role="alert"
     ><span>{{ authNotice.message }}</span
@@ -1140,7 +1153,6 @@ onUnmounted(() => {
           ><CloudUpload :size="15" />{{ backupBusy ? '生成中…' : '立即备份' }}</button
         >
       </div>
-      <div v-if="backupNotice" class="backup-notice" role="status">{{ backupNotice }}</div>
       <div class="backup-list">
         <div v-for="record in backupList" :key="record.key" class="backup-row">
           <i :class="['backup-dot', { 'is-latest': record === backupList[0] }]"></i>

@@ -51,6 +51,9 @@
   bottom: 24px;
 }
 /* 同步成功弱提示不遮罩、不抢焦点，也不阻挡桌面操作。 */
+.native-operation-notice {
+  bottom: 130px;
+}
 .native-cloud-notice {
   position: fixed;
   z-index: 19000;
@@ -571,11 +574,6 @@
   font-weight: 400;
   color: #888;
   margin-top: 2px;
-}
-.backup-notice {
-  font-size: 12px;
-  color: #1a7f4b;
-  margin: -2px 2px 8px;
 }
 .backup-list {
   border: 1px solid #eee;
