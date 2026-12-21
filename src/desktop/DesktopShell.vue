@@ -2360,6 +2360,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
                   v-for="entry in group.id === activeGroup || (groupsReady && mountedGroups.has(group.id)) || dragId ? visibleGroupEntries(local, group.id) : []"
                   :key="entry.id"
                   :entry="entry"
+                  :visible="group.id === activeGroup"
                   :cell="gridFor(group.id).cell"
                   :gap="gridFor(group.id).gap"
                   :radius="gridFor(group.id).radius"

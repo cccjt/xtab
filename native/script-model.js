@@ -122,7 +122,7 @@ export function scriptPageCapable(value){try{return scriptMetadata(value).extens
 export function scriptSource(value){scriptMetadata(value);return value;}
 /** 运行 ID 和窗口来源防止旧实例继续调用宿主。 */
 // 绘制/快照消息与 RPC 共用来源和运行代次校验，旧 iframe 不能接管新卡片。
-export function scriptMessage(event,source,run){return !!source&&event.source===source&&event.origin==='null'&&event.data?.run===run&&['xtab-script:debug','xtab-script:error','xtab-script:ready','xtab-script:painted','xtab-script:snapshot','xtab-script:context','xtab-script:service','xtab-script:cancel','xtab-script:open','xtab-script:aggregate','xtab-script:pollResult','xtab-script:disposed','xtab-script:escape','xtab-script:surfaces','xtab-script:card','xtab-script:gesture','xtab-script:detailCloseGuard','xtab-script:detailCloseResult','xtab-script:backgroundReply','xtab-script:backgroundBroadcast','xtab-script:pageMessage'].includes(event.data?.type);}
+export function scriptMessage(event,source,run){return !!source&&event.source===source&&event.origin==='null'&&event.data?.run===run&&['xtab-script:debug','xtab-script:error','xtab-script:ready','xtab-script:viewPainted','xtab-script:staticCapture','xtab-script:context','xtab-script:service','xtab-script:cancel','xtab-script:open','xtab-script:aggregate','xtab-script:pollResult','xtab-script:disposed','xtab-script:escape','xtab-script:surfaces','xtab-script:card','xtab-script:gesture','xtab-script:detailCloseGuard','xtab-script:detailCloseResult','xtab-script:backgroundReply','xtab-script:backgroundBroadcast','xtab-script:pageMessage'].includes(event.data?.type);}
 /** 使用浏览器 Fetch 的校验，开放 HTTP、鉴权头与浏览器支持的请求正文。 */
 export function scriptFetch(value){
  const url=new URL(value?.url);if(!['http:','https:'].includes(url.protocol))throw Error('GM_fetch 只支持 HTTP/HTTPS');

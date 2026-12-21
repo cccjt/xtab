@@ -519,3 +519,10 @@
   background: #182333;
   color: #c6d4e8;
 }
+/* 静态树在 Shadow DOM 内布局，宿主边界同时限制宽高与命中范围。 */
+.xtab-static-card{position:absolute;inset:0;box-sizing:border-box;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;contain:layout paint style;border-radius:inherit;cursor:pointer;user-select:text;z-index:1}
+.xtab-static-card:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
+
+/* 首次打开没有历史显示时，保留可识别的组件名称。 */
+.xtab-card-initial{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px;box-sizing:border-box;text-align:center;color:inherit;pointer-events:none}
+.xtab-card-initial span{font-size:12px;opacity:.65}

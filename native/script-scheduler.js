@@ -15,8 +15,14 @@ function copyJson(value, ancestors = new Set()) {
   return result;
 }
 
+// 浏览器同源标签与 offscreen 使用同一业务锁，锁内回读后再决定是否联网。
+function businessLock(id, signal, work) {
+  const locks = globalThis.navigator?.locks;
+  return locks ? locks.request('xtab:poll:' + id, { signal }, () => work(true)) : work(false);
+}
+
 // 宿主提供稳定的组件与缓存命名空间，read/write 必须分别读取与原子保存整条记录。
-export function createScriptScheduler({ read, write, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, onError = console.error }) {
+export function createScriptScheduler({ read, write, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, onError = console.error, withLock = businessLock }) {
   if (typeof read !== 'function' || typeof write !== 'function') throw new TypeError('缺少轮询持久化方法');
   const tasks = new Map();
   const writes = new Map();
@@ -93,11 +99,31 @@ export function createScriptScheduler({ read, write, now = Date.now, setTimer = 
   }
 
   // 合并同任务请求；任何保存失败都保留上一份数据并按内存失败时间继续调度。
-  function run(task) {
+  function run(task, force = false) {
     if (task.inFlight) return task.inFlight;
     task.controller = new AbortController();
-    task.inFlight = Promise.resolve().then(async () => {
+    const observed = JSON.stringify(task.record);
+    task.inFlight = Promise.resolve().then(() => withLock(task.id, task.controller.signal, async protectedRead => {
       assertActive(task);
+      if (protectedRead) {
+        let latest;
+        try { latest = restore(await read(task.id)); }
+        catch (error) {
+          assertActive(task);
+          // 回读失败不等于缺失，保留磁盘记录并仅在内存安排下一次尝试。
+          const failedAt = now();
+          task.record = { ...task.record, failedAt, nextRunAt: failedAt + task.options.retryInterval,
+            interval: task.options.interval, retryInterval: task.options.retryInterval };
+          fail(task, error); throw error;
+        }
+        assertActive(task);
+        if (latest) {
+          task.record = latest;
+          const deadline = Object.hasOwn(latest, 'failedAt') ? latest.failedAt + task.options.retryInterval : latest.updatedAt + task.options.interval;
+          latest.nextRunAt = deadline;
+          if (now() < deadline && (!force || JSON.stringify(latest) !== observed)) { publish(task, true); return; }
+        }
+      }
       try {
         const data = copyJson(await task.options.load({ signal: task.controller.signal }));
         assertActive(task);
@@ -119,7 +145,7 @@ export function createScriptScheduler({ read, write, now = Date.now, setTimer = 
         fail(task, error);
         throw error;
       }
-    }).finally(() => { task.inFlight = null; task.controller = null; schedule(); });
+    })).finally(() => { task.inFlight = null; task.controller = null; schedule(); });
     schedule();
     return task.inFlight;
   }
@@ -144,7 +170,7 @@ export function createScriptScheduler({ read, write, now = Date.now, setTimer = 
       || (options.onError !== undefined && typeof options.onError !== 'function')) throw new TypeError('GM_poll 参数无效');
     if (tasks.has(id)) return tasks.get(id).handle;
     const task = { id, options: { ...options, retryInterval: options.retryInterval ?? options.interval },
-      active: true, ready: false, record: undefined, inFlight: null, controller: null };
+      active: true, ready: false, record: undefined, inFlight: null, controller: new AbortController() };
     let rejectStopped;
     const stopped = new Promise((_, reject) => { rejectStopped = reject; });
     stopped.catch(() => {});
@@ -164,7 +190,7 @@ export function createScriptScheduler({ read, write, now = Date.now, setTimer = 
             fail(task, error);
             throw error;
           }
-          return run(task);
+          return run(task, !!refreshOptions.force);
         });
         return Promise.race([operation, stopped]);
       },
@@ -179,7 +205,7 @@ export function createScriptScheduler({ read, write, now = Date.now, setTimer = 
       },
     };
     tasks.set(id, task);
-    task.initialized = Promise.resolve().then(async () => {
+    task.initialized = Promise.resolve().then(() => withLock(task.id, task.controller.signal, async () => {
       // 已开始的原子保存不能撤回；先等待它，避免新实例与旧保存发生倒序。
       await writes.get(id)?.catch(() => {});
       assertActive(task);
@@ -196,7 +222,7 @@ export function createScriptScheduler({ read, write, now = Date.now, setTimer = 
       }
       publish(task, true);
       task.ready = true;
-    });
+    }));
     task.initialized.then(() => { if (task.active) wake(); }, () => {});
     schedule();
     return task.handle;
@@ -209,5 +235,10 @@ export function createScriptScheduler({ read, write, now = Date.now, setTimer = 
     if (timer !== null) clearTimer(timer);
     timer = null;
   }
-  return { register, wake, dispose };
+  // 只导出期限和忙碌状态，不暴露响应正文或沙箱 load 回调。
+  function describe(id) {
+    const task = tasks.get(id); if (!task) return null;
+    return { nextRunAt: task.record?.nextRunAt ?? null, interval: task.options.interval, retryInterval: task.options.retryInterval, busy: !task.ready || !!task.inFlight };
+  }
+  return { register, wake, dispose, describe };
 }

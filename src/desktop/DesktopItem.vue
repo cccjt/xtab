@@ -8,6 +8,7 @@ import DesktopIcon from './DesktopIcon.vue'
 const props = defineProps<{
   entry: DesktopEntry
   cell: number
+  visible?: boolean
   gap: number
   radius: number
   nameSize: number
@@ -53,7 +54,7 @@ function middleOpen(event: MouseEvent) {
   >
     <!-- 原版点击与右键绑定在图标区域；标题不触发网址打开。 -->
     <div class="app-item-icon w-full h-full" @click="emit('open', entry, $event)" @contextmenu="onContextMenu" @mouseup.middle="middleOpen">
-      <DesktopIcon class="w-full" :entry="entry" :cell="cell" @open="(child, event) => emit('open', child, event)" />
+      <DesktopIcon class="w-full" :entry="entry" :cell="cell" :visible="visible" @open="(child, event) => emit('open', child, event)" />
     </div>
     <p v-if="!legacyOfficialCard" class="app-item-title d-elip" :data-xtab-folder="tag === 'li' ? '' : undefined">{{ entry.name }}</p>
   </component>

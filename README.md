@@ -73,3 +73,10 @@ pnpm format:check
 - [隐私说明](https://xtab.ycwlsoft.com/privacy.html)
 
 媒体审计：先运行 `node tools/audit-media.mjs`，再运行 `python tools/audit-extension-size.py`（需要已有 Chromium 安装包）；外部地址盘点使用 `node tools/audit-external-urls.mjs`。生成结果位于 `artifacts/audits/`，不参与发布范围选择。媒体发布工具使用固定的 `tools/media-release-assets.json`，调整清单前核对动态资源与用户配置引用。
+# 静态卡片本地试验
+
+新标签页优先显示已有 HTML 缓存，随后确认配置并按需更新；同样的展示内容保留原节点。未声明休眠的安全展示卡片也可保存首屏封面，原脚本继续运行；含输入或私密内容的界面不保存。没有缓存时显示组件名称与加载状态。
+
+脚本卡片启动使用共享并发队列。组件可通过 `GM_staticCard.entry` 声明轻量入口，或通过 `GM_staticCard.ready` 在展示就绪后申请静态 HTML 化；成功后卡片沙箱释放，详情按点击独立启动，定时业务更新继续使用原 `GM_poll` 缓存期限。未适配及含输入、媒体或持续任务的组件保持运行。完整契约与示例见 [组件开发文档](site/widget-doc.html)。
+
+这是宿主能力变更，已安装云组件须完成源码适配才会休眠；仅更新宿主不会自动改变它们的声明或发布商城新版本。显示缓存仍占用 DOM/图片内存，不能理解为零内存。

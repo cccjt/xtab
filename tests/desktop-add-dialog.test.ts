@@ -13,6 +13,12 @@ import * as introductionAssets from '../src/plugin-introduction-assets'
 import { buildPluginPackageZip } from '../src/desktop/plugin-package-export'
 import * as localBackup from '../src/local-component-backup'
 
+// 自定义渲染器没有 iframe 文档，不能产生 ready；队列限额由真实队列及浏览器测试覆盖。
+vi.mock('../native/card-activation.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../native/card-activation.js')>()
+  return { ...actual, cardActivationQueue: actual.createCardActivationQueue({ startupLimit: 100 }) }
+})
+
 // 备份目录由用户手势选择，测试里只验证提示时机，不真正访问文件系统。
 vi.mock('../src/local-component-backup', () => ({
   chooseLocalBackupDirectory: vi.fn(),

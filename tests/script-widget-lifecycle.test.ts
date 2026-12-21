@@ -6,6 +6,9 @@ import { effectScope, reactive, ref as vueRef, watch as vueWatch, nextTick } fro
 import { jsonValue, scriptMessage as realScriptMessage, scriptMetadata as realScriptMetadata, scriptSource as realScriptSource } from '../native/script-model.js'
 import { notesClipPath } from '../native/notes-surfaces.js'
 import * as snapshotCache from '../native/card-snapshot.js'
+import * as staticCards from '../native/static-card.js'
+import { createCardActivationQueue } from '../native/card-activation.js'
+import { createCardLifecycle, createCardWakeScheduler } from '../native/card-lifecycle.js'
 import {
   cardMenuItems,
   clearCardMenu,
@@ -16,6 +19,146 @@ import {
 } from '../native/script-card-menu.js'
 
 // 执行宿主真实生命周期，保留跨窗口清理回执的异步边界。
+it('刷新先同步显示缓存，配置读取和启动队列阻塞时也不出现空白', async () => {
+  const first = widget({ preview: false })
+  await first.frame.attrs.onLoad(); first.receive('xtab-script:ready', null)
+  await first.hosts[0].options.onStaticCard({ mode: 'entry', title: '已有卡片', action: { type: 'detail' } })
+  await new Promise(resolve => setTimeout(resolve, 30))
+  const second = widget({ preview: false, displayCache: first.displayCache, initialService: () => new Promise(() => {}) })
+  expect(second.exposed.status().static).toBe(true)
+  expect(second.exposed.status().running).toBe(false)
+  expect(second.hosts).toHaveLength(0)
+  expect(JSON.stringify(second.render())).toContain('xtab-static-card')
+  first.unmount(); second.unmount()
+})
+
+it('普通展示卡片保存 HTML 首屏封面但继续运行，下次打开先显示封面', async () => {
+  vi.useFakeTimers()
+  try {
+    const w = widget({ preview: false })
+    await w.frame.attrs.onLoad(); w.receive('xtab-script:ready', null); w.receive('xtab-script:viewPainted', null)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(w.exposed.status().running).toBe(true)
+    expect(w.hosts[0].stopped).toBe(false)
+    const next = widget({ preview: false, displayCache: w.displayCache, initialService: () => new Promise(() => {}) })
+    expect(next.exposed.status().static).toBe(true)
+    expect(next.hosts).toHaveLength(0)
+    w.unmount(); next.unmount()
+  } finally { vi.useRealTimers() }
+})
+
+it('无定时数据的展示卡片关闭详情后重新读取，入口卡片继续保持静态', async () => {
+  for (const mode of ['ready', 'entry']) {
+    const w = widget({ preview: false })
+    await w.frame.attrs.onLoad(); w.receive('xtab-script:ready', null)
+    await w.hosts[0].options.onStaticCard({ mode, title: '云盘', action: { type: 'detail' } })
+    await new Promise(resolve => setTimeout(resolve, 30))
+    expect(w.exposed.status().static).toBe(true)
+    await w.exposed.changeView('detail')
+    await w.exposed.changeView('card')
+    expect(w.exposed.status().static).toBe(true)
+    expect(w.exposed.status().running).toBe(mode === 'ready')
+    w.unmount()
+  }
+})
+
+it('静态卡片详情打开时配置变化，关闭后重新启动卡片而不留下空白', async () => {
+  const w = widget({ preview: false })
+  await w.frame.attrs.onLoad(); w.receive('xtab-script:ready', null)
+  await w.hosts[0].options.onStaticCard({ mode: 'entry', title: '入口', action: { type: 'detail' } })
+  await new Promise(resolve => setTimeout(resolve, 30))
+  expect(w.exposed.status().static).toBe(true)
+  await w.exposed.changeView('detail')
+  w.window.__XTAB_SERVICE = async () => ({ values: { preferences: { city: '上海' } } })
+  w.listeners.get('xtab:component-state-changed')!()
+  await new Promise(resolve => setImmediate(resolve))
+  await w.exposed.changeView('card')
+  expect(w.exposed.status().running).toBe(true)
+  w.unmount()
+})
+
+it('配置通知取消旧静态声明的延迟重试，等待新画面重新声明', async () => {
+  vi.useFakeTimers()
+  try {
+    const w = widget({ preview: false })
+    await w.frame.attrs.onLoad(); w.receive('xtab-script:ready', null)
+    let release!: () => void
+    const idle = new Promise<void>(resolve => { release = resolve })
+    w.hosts[0].waitForIdle = () => idle
+    await w.hosts[0].options.onStaticCard({ mode: 'entry', title: '旧城市', action: { type: 'detail' } })
+    await vi.advanceTimersByTimeAsync(1)
+    w.window.__XTAB_SERVICE = async () => ({ values: { city: '新城市' } })
+    w.listeners.get('xtab:component-state-changed')!()
+    await vi.advanceTimersByTimeAsync(1)
+    release()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(w.exposed.status().static).toBe(false)
+    await w.hosts[0].options.onStaticCard({ mode: 'entry', title: '新城市', action: { type: 'detail' } })
+    await vi.advanceTimersByTimeAsync(10)
+    expect(w.exposed.status().static).toBe(true)
+    w.unmount()
+  } finally { vi.useRealTimers() }
+})
+
+it('详情排队超时取消任务，释放名额后不会迟到挂载', async () => {
+  vi.useFakeTimers()
+  const queue = createCardActivationQueue({ startupLimit: 1 })
+  try {
+    const w = widget({ queue })
+    await w.frame.attrs.onLoad(); w.receive('xtab-script:ready', null)
+    await Promise.resolve(); await Promise.resolve()
+    let release!: () => void
+    const blocker = queue.enqueue({ key: 'blocked', run: () => new Promise<void>(resolve => { release = resolve }) })
+    await w.exposed.changeView('detail')
+    await vi.advanceTimersByTimeAsync(15001)
+    expect(w.exposed.status().detail.error).toContain('超时')
+    release(); await blocker; await vi.advanceTimersByTimeAsync(1)
+    expect(w.detail().children[1].children.some((n: any) => n?.tag === 'iframe')).toBe(false)
+    w.unmount()
+  } finally { queue.dispose(); vi.useRealTimers() }
+})
+
+it('刷新入队后页面隐藏，获得名额时仍不启动 iframe', async () => {
+  const queue = createCardActivationQueue({ startupLimit: 1 })
+  const w = widget({ preview: false, queue })
+  await w.frame.attrs.onLoad(); w.receive('xtab-script:ready', null)
+  await w.hosts[0].options.onStaticCard({ mode: 'entry', title: '入口', action: { type: 'detail' } })
+  await new Promise(resolve => setTimeout(resolve, 30))
+  let release!: () => void
+  const blocker = queue.enqueue({ key: 'blocked', run: () => new Promise<void>(resolve => { release = resolve }) })
+  w.window.__XTAB_SERVICE = async () => ({ values: { city: '上海' } })
+  w.listeners.get('xtab:component-state-changed')!()
+  await new Promise(resolve => setImmediate(resolve))
+  w.document.hidden = true
+  release(); await blocker; await new Promise(resolve => setImmediate(resolve))
+  expect(w.exposed.status().running).toBe(false)
+  w.document.hidden = false; w.listeners.get('document:visibilitychange')!()
+  await new Promise(resolve => setImmediate(resolve))
+  expect(w.exposed.status().running).toBe(true)
+  w.unmount(); queue.dispose()
+})
+
+it('声明静态入口后卸载卡片，点击直接打开独立详情，ready 不提前移除加载层', async () => {
+  const w = widget({ preview: false })
+  await w.frame.attrs.onLoad(); w.receive('xtab-script:ready', null)
+  await w.hosts[0].options.onStaticCard({ mode: 'entry', title: '入口', action: { type: 'detail' } })
+  await new Promise(resolve => setTimeout(resolve, 20))
+  await new Promise(resolve => setTimeout(resolve, 10))
+  expect(w.render().children[1].children[0].children.some((n: any) => n?.tag === 'iframe')).toBe(false)
+  expect(w.hosts[0].stopped).toBe(true)
+  await w.exposed.changeView('detail')
+  expect(w.detailElement.open).toBe(true)
+  expect(w.exposed.status().detail.loading).toBe(true)
+  const frame = w.detail().children[1].children.find((n: any) => n?.tag === 'iframe')
+  const messages: any[] = [], source = { postMessage: (data: any) => messages.push(data) }
+  frame.attrs.ref.value = { contentWindow: source }; await frame.attrs.onLoad()
+  const send = (type: string) => w.listeners.get('message')!({ source, data: { run: messages[0].run, type: 'xtab-script:' + type } })
+  send('ready'); expect(w.exposed.status().detail.loading).toBe(true)
+  send('viewPainted'); expect(w.exposed.status().detail.loading).toBe(false)
+  await w.exposed.changeView('card')
+  expect(w.exposed.status().running).toBe(false)
+  w.unmount()
+})
 it('关闭详情等待保存回执，拒绝错误来源及旧回执，失败保留窗口并可重试', async () => {
   const w = widget()
   await w.frame.attrs.onLoad()
@@ -105,7 +248,7 @@ it('GM_openDetailForm 在独立浮出窗口内创建详情沙箱并支持关闭�
     popup.postMessage = (data: any) => {
       if (data?.__xtabDetailHost) frame.contentWindow.postMessage(structuredClone(data.payload))
     }
-    frame.listeners.get('load')({ target: frame })
+    await frame.listeners.get('load')({ target: frame })
     return { popup, frame, messages }
   }
 
@@ -113,7 +256,9 @@ it('GM_openDetailForm 在独立浮出窗口内创建详情沙箱并支持关闭�
   expect(first.popup.document.title).toBe('播放 · 详情')
   expect(first.messages[0]).toMatchObject({ type: 'xtab-script:init', view: 'detail', detailData: { text: 'hello' } })
   first.popup.dispatch('message', { source: first.frame.contentWindow, data: { run: first.messages[0].run, type: 'xtab-script:ready' } })
-  expect(w.exposed.status().detail).toMatchObject({ form: 'popup', ready: true, loading: false })
+  expect(w.exposed.status().detail).toMatchObject({ form: 'popup', ready: true, loading: true })
+  first.popup.dispatch('message', { source: first.frame.contentWindow, data: { run: first.messages[0].run, type: 'xtab-script:viewPainted' } })
+  expect(w.exposed.status().detail.loading).toBe(false)
   w.hosts.at(-1).options.onDetail('detail', { action: 'data', data: { done: 1 } })
   await w.exposed.changeView('card')
   expect(first.popup.closed).toBe(true)
@@ -178,6 +323,8 @@ it('关闭前保存超时保留窗口，不无限等待', async () => {
     const source = { postMessage: (data: any) => messages.push(data) }
     frame.attrs.ref.value = { contentWindow: source }
     await frame.attrs.onLoad()
+    w.listeners.get('message')!({ source, data: { run: messages[0].run, type: 'xtab-script:ready' } })
+    w.listeners.get('message')!({ source, data: { run: messages[0].run, type: 'xtab-script:viewPainted' } })
     w.listeners.get('message')!({ source, data: { run: messages[0].run, type: 'xtab-script:detailCloseGuard', value: { enabled: true } } })
     const closing = expect(w.exposed.changeView('card')).rejects.toThrow(/超时/)
     await vi.advanceTimersByTimeAsync(15000)
@@ -291,6 +438,9 @@ function widget(
     extension?: boolean
     localStorage?: { getItem: Function; setItem: Function }
     owner?: any
+    queue?: ReturnType<typeof createCardActivationQueue>
+    displayCache?: ReturnType<typeof staticCards.createStaticCardCache>
+    initialService?: Function
   } = {},
 ) {
   const messages: any[] = [],
@@ -298,7 +448,7 @@ function widget(
     hosts: any[] = [],
     listeners = new Map<string, Function>()
   let restart!: Function, unmount!: Function
-  const source = { postMessage: (value: any) => messages.push(structuredClone(value)) }
+  const source = { postMessage: (value: any) => { messages.push(structuredClone(value)); if(value.type === 'xtab-script:staticCapture') queueMicrotask(()=>listeners.get('message')?.({ source, data: { type: 'xtab-script:staticCapture', run: value.run, value: value.mode === 'entry' ? { token: value.token, safe: true } : { token: value.token, card: { width: 300, height: 140, theme: 'light', tree: { tag: 'div', children: ['缓存内容'] } } } } })) } }
   const props = reactive({
     data: {
       id: 'test',
@@ -307,13 +457,19 @@ function widget(
     },
     preview: options.preview ?? true,
   })
+  const staticValues = new Map<string, string>()
+  const displayCache = options.displayCache || staticCards.createStaticCardCache({ getItem: key => staticValues.get(key) ?? null, setItem: (key, value) => { staticValues.set(key, value) }, removeItem: key => { staticValues.delete(key) }, key: index => [...staticValues.keys()][index] ?? null, get length() { return staticValues.size } })
   const context = vm.createContext({
     Date,
+    AbortController,
+    DOMException,
+    ...staticCards,
+    staticCardCache: () => displayCache,
+    cardActivationQueue: options.queue || createCardActivationQueue(),
+    createCardLifecycle,
+    cardWakeScheduler: createCardWakeScheduler({ setTimer: () => 0, clearTimer() {} }),
     localStorage: options.localStorage,
     ...snapshotCache,
-    acquireSnapshotLease: snapshotCache.snapshotLease,
-    saveCardSnapshot: options.saveSnapshot || snapshotCache.saveCardSnapshot,
-    readCardSnapshot: options.cachedSnapshot ? () => options.cachedSnapshot : snapshotCache.readCardSnapshot,
     h: (tag: any, attrs: any, children: any) => ({ tag, attrs, children }),
     ref: options.reactive ? vueRef : (value: any) => ({ value }),
     inject: (key?: string) => (key === 'xtab-widget-grid' ? options.grid : key === 'xtab-media-owner' && options.owner ? options.owner : vueRef('light')),
@@ -325,6 +481,7 @@ function widget(
     unmounted: (fn: Function) => {
       unmount = fn
     },
+    onMounted: (fn: Function) => fn(),
     nextTick: async () => {},
     crypto,
     jsonValue,
@@ -344,6 +501,7 @@ function widget(
       activeElement: undefined,
     },
     window: {
+      __XTAB_SERVICE: options.initialService,
       innerWidth: 1200,
       innerHeight: 800,
       addEventListener: (name: string, fn: Function) => listeners.set(name, fn),
@@ -382,6 +540,9 @@ function widget(
         options,
         stopped: false,
         paused: false,
+        waitForIdle: async () => {},
+        canSleep: () => true,
+        getWakeSchedule: () => ({ nextRunAt: null }),
         stop() {
           this.stopped = true
         },
@@ -418,7 +579,7 @@ function widget(
     tree = render(),
     popover = tree.children[1],
     surface = popover.children[0],
-    frame = surface.children.find((child: any) => child?.tag === 'iframe')
+    frame = surface?.children.find((child: any) => child?.tag === 'iframe')
   // 详情弹窗是独立元素，用固定假元素承接 showModal/close，卡片弹窗不再参与详情。
   const detailElement = {
     open: false,
@@ -434,7 +595,7 @@ function widget(
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 }),
   }
   tree.children[2].attrs.ref.value = detailElement
-  frame.attrs.ref.value = { contentWindow: source }
+  if (frame) frame.attrs.ref.value = { contentWindow: source }
   const reply = () =>
     listeners.get('message')?.({
       source: frame.attrs.ref.value.contentWindow,
@@ -442,6 +603,7 @@ function widget(
     })
   return {
     exposed,
+    displayCache,
     props,
     render,
     tree,
@@ -498,89 +660,13 @@ it('详情首帧全屏，局部更新和重复打开保持外观，重新打开�
   await w.exposed.changeView('card')
 })
 
-it('首屏有快照时先显示图片，旧来源和 ready 不能接管，绘制回执接管且不重建 iframe', async () => {
-  const w = widget({ preview: false, cachedSnapshot: { image: 'data:image/svg+xml,test', width: 300, height: 140 } })
-  w.tree.attrs.ref.value = { getBoundingClientRect: () => ({ left: 10, top: 20, width: 300, height: 140 }) }
-  const children = () => w.render().children[1].children[0].children
-  expect(children().find((n: any) => n?.tag === 'img')?.attrs.src).toBe('data:image/svg+xml,test')
-  const key = w.frame.attrs.key
-  await w.frame.attrs.onLoad()
-  w.receive('xtab-script:ready', null)
-  expect(children().some((n: any) => n?.tag === 'img')).toBe(true)
-  w.listeners.get('message')!({ source: {}, data: { type: 'xtab-script:painted', run: w.messages.find(m => m.type === 'xtab-script:init').run, value: { width: 300, height: 140, theme: 'light' } } })
-  expect(children().some((n: any) => n?.tag === 'img')).toBe(true)
-  w.receive('xtab-script:painted', { width: 300, height: 140, theme: 'light' })
-  expect(children().some((n: any) => n?.tag === 'img')).toBe(false)
-  expect(children().find((n: any) => n?.tag === 'iframe').attrs.key).toBe(key)
+it('未声明组件保持 live，不处理旧图片快照，不为显示缓存遍历组件', async () => {
+  const w = widget({ preview: false })
+  await w.frame.attrs.onLoad(); w.receive('xtab-script:ready', null)
+  w.receive('xtab-script:snapshot', { width: 300, height: 140, tree: { tag: 'div' } })
+  expect(w.exposed.status().running).toBe(true)
+  expect(w.render().children[1].children[0].children.some((n: any) => n?.tag === 'img')).toBe(false)
   w.unmount(); w.reply()
-})
-
-it('快照等待最多五秒，沙箱失联仍恢复真实卡片，不保留遮罩', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  const w = widget({ preview: false, cachedSnapshot: { image: 'data:image/svg+xml,test', width: 300, height: 140 } })
-  const images = () => w.render().children[1].children[0].children.filter((n: any) => n?.tag === 'img')
-  expect(images()).toHaveLength(1)
-  await vi.advanceTimersByTimeAsync(5000)
-  expect(images()).toHaveLength(0)
-  w.unmount(); w.reply()
-  vi.useRealTimers()
-})
-
-it('改变尺寸保留 iframe，重新绑定签名并接受新尺寸快照', async () => {
-  const scope = effectScope(), save = vi.fn()
-  const w = scope.run(() => widget({ reactive: true, preview: false, saveSnapshot: save }))!
-  w.tree.attrs.ref.value = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 300, height: 140 }) }
-  await w.frame.attrs.onLoad()
-  const run = w.exposed.status().run
-  w.receive('xtab-script:painted', { width: 300, height: 140, theme: 'light' })
-  w.props.data.size = '3x3'
-  await nextTick(); await nextTick()
-  expect(w.exposed.status().run).toBe(run)
-  expect(w.messages.some(m => m.type === 'xtab-script:snapshotRefresh')).toBe(true)
-  w.receive('xtab-script:snapshot', { width: 300, height: 140, theme: 'light', tree: { tag: 'div', children: ['new'] } })
-  expect(save.mock.calls[0]?.[2]).toBe(snapshotCache.snapshotSignature(w.props.data))
-  w.unmount(); w.reply(); scope.stop()
-})
-
-it('启动异步填充后及时替换快照，最多三次且拒绝频繁消息', async () => {
-  vi.useFakeTimers({toFake:['setTimeout','clearTimeout','Date']})
-  const save=vi.fn(),w=widget({preview:false,saveSnapshot:save})
-  w.tree.attrs.ref.value={getBoundingClientRect:()=>({left:0,top:0,width:300,height:140})}
-  await w.frame.attrs.onLoad()
-  w.receive('xtab-script:painted',{width:300,height:140,theme:'light'})
-  const value={width:300,height:140,theme:'light',tree:{tag:'div',children:['data']}}
-  w.receive('xtab-script:snapshot',value)
-  w.receive('xtab-script:snapshot',value)
-  expect(save).toHaveBeenCalledTimes(1)
-  for(let i=0;i<2;i++){await vi.advanceTimersByTimeAsync(1100);w.receive('xtab-script:snapshot',value)}
-  expect(save).toHaveBeenCalledTimes(3)
-  await vi.advanceTimersByTimeAsync(1100);w.receive('xtab-script:snapshot',value)
-  expect(save).toHaveBeenCalledTimes(3)
-  w.unmount();w.reply();vi.useRealTimers()
-})
-
-it('限频拒绝最终画面后延迟补拍，销毁取消补拍且不保留大消息', async () => {
-  vi.useFakeTimers({toFake:['setTimeout','clearTimeout','Date']})
-  try {
-    const save=vi.fn(),w=widget({preview:false,saveSnapshot:save})
-    w.tree.attrs.ref.value={getBoundingClientRect:()=>({left:0,top:0,width:300,height:140})}
-    await w.frame.attrs.onLoad()
-    w.receive('xtab-script:painted',{width:300,height:140,theme:'light'})
-    const value={width:300,height:140,theme:'light',tree:{tag:'div',children:['data']}}
-    w.receive('xtab-script:snapshot',value)
-    await vi.advanceTimersByTimeAsync(800)
-    w.receive('xtab-script:snapshot',value)
-    expect(save).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(220)
-    expect(w.messages.filter(m=>m.type==='xtab-script:snapshotRefresh')).toHaveLength(1)
-    w.receive('xtab-script:snapshot',value)
-    expect(save).toHaveBeenCalledTimes(2)
-    w.receive('xtab-script:snapshot',value)
-    w.unmount();w.reply()
-    await vi.advanceTimersByTimeAsync(30_000)
-    expect(w.messages.filter(m=>m.type==='xtab-script:snapshotRefresh')).toHaveLength(1)
-    expect(vi.getTimerCount()).toBe(0)
-  } finally { vi.useRealTimers() }
 })
 
 it('百分比详情尺寸、拖拽和键盘调整保持响应式与实例，关闭或禁用后释放捕获', async () => {
@@ -705,7 +791,9 @@ it('详情状态区分打开、脚本就绪和错误，不把加载提示消失�
   await frame.attrs.onLoad()
   const run = messages.find((m) => m.type === 'xtab-script:init').run
   w.listeners.get('message')?.({ source: target, data: { run, type: 'xtab-script:ready' } })
-  expect(w.exposed.status().detail).toMatchObject({ open: true, ready: true, loading: false })
+  expect(w.exposed.status().detail).toMatchObject({ open: true, ready: true, loading: true })
+  w.listeners.get('message')?.({ source: target, data: { run, type: 'xtab-script:viewPainted' } })
+  expect(w.exposed.status().detail.loading).toBe(false)
   w.listeners.get('message')?.({ source: target, data: { run, type: 'xtab-script:error', value: '详情失败' } })
   expect(w.exposed.status().detail).toMatchObject({ ready: false, error: '详情失败' })
   await w.exposed.changeView('card')
@@ -1626,7 +1714,7 @@ it('作者送审预览不从公开运行包回填旧源码', async () => {
   w.unmount()
 })
 
-it('缺包仅显示无文字按钮的 loading，同版本包就绪后自动恢复且不重复启动健康卡片', async () => {
+it('缺包保留组件名称与加载状态，同版本包就绪后自动恢复且不重复启动健康卡片', async () => {
   const w = widget({ config: { pluginId: 'p-cold', pluginPackage: true } })
   let cached = false
   let fail!: (error: Error) => void
@@ -1638,17 +1726,18 @@ it('缺包仅显示无文字按钮的 loading，同版本包就绪后自动恢�
   await vi.waitFor(() => expect(fail).toBeTypeOf('function'))
   const status = () => w.render().children[1].children[0].children.find((n: any) => n?.attrs?.role === 'status')
   expect(status().attrs['aria-busy']).toBe('true')
-  expect(status().children).toBeUndefined()
+  expect(JSON.stringify(status().children)).toContain('正在加载')
   fail(Error('Failed to fetch'))
   await loading
   expect(w.hosts).toHaveLength(0)
-  expect(status().children).toBeUndefined()
+  expect(JSON.stringify(status().children)).toContain('正在加载')
   cached = true
   await w.listeners.get('xtab:plugin-package-ready')?.({ detail: { id: 'other' } })
   expect(w.hosts).toHaveLength(0)
   await w.listeners.get('xtab:plugin-package-ready')?.({ detail: { id: 'p-cold' } })
   expect(w.hosts).toHaveLength(1)
   expect(w.messages.some((m) => m.type === 'xtab-script:init')).toBe(true)
+  w.receive('xtab-script:viewPainted', null)
   expect(status()).toBeUndefined()
   await w.listeners.get('xtab:plugin-package-ready')?.({ detail: { id: 'p-cold' } })
   expect(w.hosts).toHaveLength(1)

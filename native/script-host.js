@@ -32,12 +32,14 @@ const errorInfo=error=>({error:String(error?.message||error),errorName:error?.na
 const named=(name,text)=>Object.assign(Error(text),{name});
 
 /** 每次沙箱运行独立持有 RPC 生命周期，共享宿主调度器而不共享脚本函数。 */
-export function createScriptHost({component,storageComponent=component,cacheComponent=component,runId,preview=false,initialStorage={},send,onDetail,onError,call=service,onPage,onRoute,user,readFile,onMedia,background=false,onBackground}){
+export function createScriptHost({component,storageComponent=component,cacheComponent=component,runId,preview=false,initialStorage={},send,onDetail,onError,call=service,onPage,onRoute,user,readFile,onMedia,background=false,onBackground,onStaticCard}){
  let alive=true,sequence=0,local=widgetStorage(initialStorage),checking=false,checkAgain=false,writing=0,writeQueue=Promise.resolve();
  // 预览配置、正文与历史本地存储各自持有临时副本，不能写入真实文档。
  const previewValues={config:{},notes:{}};
  const previewData=kind=>kind==='config'||kind==='notes'?previewValues[kind]:local;
  let paused=false;const pausedTasks=new Map();
+ // 使用过持续能力的运行实例保守保持 live；失败写入也不能通过休眠丢弃草稿。
+ let sustained=false,writeFailed=false;
  const tasks=new Map(),loads=new Map(),network=new Set(),renders=new Map(),subscriptions=new Set(),snapshots=new Map(),subscriptionVersions=new Map(),reconnects=new Set(),pendingWrites=new Set();
  // 卡片与详情顺序接管同一缓存；运行身份仍隔离网络与回执，预览不复用桌面数据。
  const prefix=preview?'preview:'+component+':'+runId+':':'desktop:'+cacheComponent+':';
@@ -158,14 +160,15 @@ function sharedUser(){
  function resume(){if(!alive||!paused)return;paused=false;const pending=[...pausedTasks];pausedTasks.clear();for(const [,params]of pending)try{registerPoll(params);}catch{}void check();}
 async function handle(id,name,params={}){
  if(!alive)throw named('AbortError','组件已停止');
- if(name==='storage')return storage(params);
+ if(name==='storage'){try{return await storage(params);}catch(error){if(['set','remove'].includes(params.action))writeFailed=true;throw error;}}
+ if(name==='staticCard'){if(background||typeof onStaticCard!=='function')throw Error('静态声明仅支持卡片视图');return onStaticCard(params);}
  // 商城自动预览不可读取真实账号或弹出账号面板；正式实例仍按当前会话处理。
  if(name==='user')return preview?null:typeof user==='function'?user():sharedUser();
  if(name==='location')return preview?{status:'unavailable',source:'ip',city:null}:call('location');
  if(name==='account'){if(!preview)window.__XTAB_OPEN?.('account');return;}
  if(name==='detail')return typeof onDetail==='function'?onDetail(params.view,params):Promise.reject(Error('当前环境不支持详情弹窗'));
- if(name==='background'){if(typeof onBackground!=='function')throw Error('当前环境不支持后台运行');return onBackground(params);}
- if(name==='media'){if(typeof onMedia!=='function')throw Error('当前环境不支持媒体播放');return onMedia(params);}
+ if(name==='background'){sustained=true;if(typeof onBackground!=='function')throw Error('当前环境不支持后台运行');return onBackground(params);}
+ if(name==='media'){sustained=true;if(typeof onMedia!=='function')throw Error('当前环境不支持媒体播放');return onMedia(params);}
  // 自动预览不能跳出当前页面，也不能借用浏览器已登录接口的凭据。
  if(preview&&(name==='page'||name==='route'))throw Error('预览不支持打开组件页面');
  if(name==='page'){if(typeof onPage!=='function')throw Error('当前环境不支持组件页面');return onPage(params);}
@@ -194,6 +197,10 @@ async function handle(id,name,params={}){
   throw Error('调度操作无效');
  }
  const hostApi={component:storageComponent,handle,check,pause,resume,
+  // 写入屏障只等待本地保存；轮询/网络仍忙时由调用者保留运行实例。
+  async waitForIdle(){await writeQueue;if(writeFailed)throw Error('存在未成功保存的数据');},
+  canSleep(){return alive&&!sustained&&!writeFailed&&!writing&&!network.size&&!renders.size&&!loads.size&&[...tasks.values()].every(entry=>!scheduler.describe(entry.cacheId)?.busy);},
+  getWakeSchedule(){const list=[...tasks.values()].map(entry=>scheduler.describe(entry.cacheId)).filter(Boolean);const deadlines=list.map(info=>info.nextRunAt).filter(Number.isFinite),retries=list.map(info=>info.retryInterval).filter(Number.isFinite);return{nextRunAt:deadlines.length?Math.min(...deadlines):null,retryInterval:retries.length?Math.min(...retries):null};},
   schedulerError(id,error){if(id.startsWith(prefix))report(error);},
   cancel(id){if(renders.has(id)){const requestKey=renders.get(id);renders.delete(id);void call('scriptRender',{action:'abort',requestKey}).catch(()=>{});return;}void call('scriptFetch',{action:'abort',requestKey:networkPrefix+id}).catch(()=>{});},
   // 校验失败必须拒绝对应请求，不能先移除 pending 再让异常逃出桥接层。

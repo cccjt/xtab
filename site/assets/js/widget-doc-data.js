@@ -1,6 +1,72 @@
 /* xTab 组件开发文档：与当前运行时及 AGENTS.md 中的组件配置契约同步维护。 */
 window.XTAB_WIDGET_DOC = [
   {
+    id: 'static-card',
+    title: '静态卡片与按需运行',
+    blocks: [
+      { type: 'p', text: '新标签页先展示安全 HTML 缓存，再按需查询；展示相同则保留原节点，无需组件提供变化标记。天气沿用 GM_poll 到期查询；无定时数据的入口无需设置更新期限。云盘等操作型组件在详情打开、业务操作完成或主动刷新后自行查询并重绘；ready 展示卡片在关闭详情后也会重新运行卡片入口读取数据，更新期间保留旧画面，entry 纯入口无需重建。其他设备的变化不会自动推送，需下次查询获取。普通运行卡片的安全首屏封面仅用于加快展示，不代表已休眠；含输入、私密内容或媒体的界面不采集。' },
+      { type: 'p', text: 'GM_staticCard 只用于卡片视图：entry({title, icon?, action}) 声明文字/位图入口；ready({action, nextRefreshAt?}) 声明当前界面可静态化。action 为 {type:"detail", options?} 、{type:"page", route} 或 {type:"url", url}（点击后新标签打开 HTTP/HTTPS，保留网址标记）。Promise 成功仅表示请求受理。宿主确认写入与任务结束后，保存受控 HTML 并卸载卡片沙箱；预览只验证参数，不保存或卸载，详情与后台调用会拒绝。未声明的组件保持运行。' },
+      { type: 'list', items: [
+        '详情必须独立读取配置和业务缓存，不能依赖卡片闭包、未保存数据或 GM_onDetailClose 回传后保存。输入、私密区域、媒体、卡片菜单、未完成请求和失败写入会阻止休眠。',
+        '点击静态层立即显示宿主详情加载界面；脚本 ready、可见首屏 painted、业务网络完成是三个不同状态。可见首屏可以是组件自己的加载界面。初始化超时显示错误；业务请求继续沿用原组件实现。',
+        'GM_poll 的原到期时间和重试规则继续生效，宿主到期短暂启动卡片，保留旧 HTML，成功后替换并再次卸载。页面隐藏、分组不可见或详情打开时延后；关闭标签不会启动后台。日历等可用 nextRefreshAt 指定下一次展示更新时间。',
+        '静态层可选择文字；只执行声明式整卡动作，不保留原事件回调。具有文章直达链接、切换标签、编辑或其他卡片操作的组件，在完成独立动作适配前应保持 live。',
+        '支持有限 HTML/SVG 节点、计算样式和内嵌原始位图，不接受原始 HTML、事件属性、外链、CSS URL、输入和嵌入文档。不能安全采集时继续运行。每卡最多 500 节点、24 层、256 KiB；本机显示缓存最多 24 条/2 MiB，不能据此推算运行内存。',
+        '显示缓存按账号、实例、源码、资源包、配置、尺寸与主题失效；它不是业务数据或配置来源，不会回写 GM_cloudStorage。',
+      ] },
+      { type: 'code', title: '静态入口：详情独立初始化', text: `// ==UserScript==
+// @name 静态入口
+// @description 点击后独立加载详情
+// ==/UserScript==
+if (GM_info.view === 'card') {
+  root.textContent = '打开工具';
+  GM_staticCard.entry({ title: '打开工具', action: { type: 'detail', options: { header: true, width: 600, height: 400 } } }).catch(error => { root.title = error.message; });
+} else {
+  root.textContent = '在这里独立读取配置和业务数据。';
+}
+` },
+      { type: 'code', title: '天气：沿用业务轮询，更新后再静态化', text: `// ==UserScript==
+// @name 静态天气示例
+// @description 配置与业务数据分离，到期短暂更新卡片
+// ==/UserScript==
+const WEATHER_URL = ''; // 填入支持 city 参数且返回 {temp:26, condition:'多云'} 的接口
+let task, revision = 0;
+GM_addStyle('#root{padding:16px;font:16px system-ui;display:grid;place-content:center;overflow:auto}');
+const action = { type: 'detail', options: { header: true, width: 600, height: 400 } };
+async function initialize() {
+  const current = ++revision;
+  try {
+    const preferences = await GM_cloudStorage.getItem('preferences');
+    if (current !== revision) return;
+    const city = typeof preferences?.city === 'string' ? preferences.city : '杭州';
+    if (!WEATHER_URL) { root.textContent = '请填写天气接口'; return; }
+    task?.stop();
+    task = GM_poll({ key: 'static-weather:' + city, interval: 7200000, retryInterval: 600000,
+      async load({ signal }) {
+        const url = new URL(WEATHER_URL); url.searchParams.set('city', city);
+        const response = await GM_fetch(url.href, { signal });
+        if (!response.ok) throw Error('天气接口暂不可用');
+        const data = await response.json();
+        if (!Number.isFinite(data.temp) || typeof data.condition !== 'string') throw Error('天气数据无效');
+        return { temp: data.temp, condition: data.condition };
+      },
+      onData(data) {
+        if (current !== revision) return;
+        root.textContent = city + ' · ' + data.temp + '°C · ' + data.condition;
+        if (GM_info.view === 'card') GM_staticCard.ready({ action }).catch(error => { root.title = error.message; });
+      },
+      onError(error) { if (current === revision) root.title = '更新失败，保留已有内容：' + error.message; },
+    });
+  } catch (error) { if (current === revision) root.title = '配置读取失败，保留已有内容：' + error.message; }
+}
+// 先监听再初读；读取失败不写默认值，不将天气响应写入配置。
+const unlisten = GM_cloudStorage.onChange(event => { if (event.key === null || event.key === 'preferences') void initialize(); });
+void initialize();
+GM_onDispose(() => { revision++; unlisten(); task?.stop(); });
+` },
+    ],
+  },
+  {
     id: 'purpose',
     title: '1. 卡片、详情与布局',
     blocks: [

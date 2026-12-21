@@ -2,6 +2,7 @@ export interface ScriptHostOptions {
   component: string
   /** 跨页入口共享业务数据，调度和网络仍按 component 隔离。 */
   storageComponent?: string
+  cacheComponent?: string
   runId: string
   preview?: boolean
   initialStorage?: Record<string, unknown>
@@ -20,6 +21,7 @@ export interface ScriptHostOptions {
   background?: boolean
   /** 组件界面连接/控制本组件后台上下文的 RPC。 */
   onBackground?: (params?: Record<string, unknown>) => unknown
+  onStaticCard?: (params: Record<string, unknown>) => unknown
 }
 export interface ScriptHost {
   handle(id: string, name: string, params?: Record<string, unknown>): Promise<unknown>
@@ -28,5 +30,8 @@ export interface ScriptHost {
   result(value: unknown): void
   route(value: string): void
   stop(): void
+  waitForIdle(): Promise<void>
+  canSleep(): boolean
+  getWakeSchedule(): { nextRunAt: number | null; retryInterval: number | null }
 }
 export declare function createScriptHost(options: ScriptHostOptions): ScriptHost

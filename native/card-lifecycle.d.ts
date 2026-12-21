@@ -1,0 +1,4 @@
+import type { CardActivationQueue } from './card-activation.js'
+export function createCardWakeScheduler(options?: { now?: () => number; visible?: () => boolean; setTimer?: Function; clearTimer?: Function }): { set(key: string, at: number, run: () => unknown): void; remove(key: string): void; wake(): void; dispose(): void }
+export const cardWakeScheduler: ReturnType<typeof createCardWakeScheduler>
+export function createCardLifecycle(options: { key: string; queue: CardActivationQueue; adapter: { startCard(signal: AbortSignal): Promise<unknown>; waitForIdle(): Promise<unknown>; canSleep(): boolean; capture(descriptor: any, signal: AbortSignal): Promise<any>; commit(card: any, descriptor: any): boolean | Promise<boolean>; stopCard(): Promise<unknown>; changed?(state: string): void } }): { readonly state: string; wake(reason?: string): Promise<unknown>; requestStatic(descriptor: any): Promise<boolean>; invalidate(): void; dispose(): Promise<void> }

@@ -2,6 +2,54 @@ import { describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import vm from 'node:vm'
 
+it('两个标签页到期后在同一业务锁内回读，只请求一次且旧响应不能倒序覆盖', async () => {
+  const ctx = vm.createContext({ AbortController, DOMException, console, setTimeout, clearTimeout })
+  vm.runInContext(fs.readFileSync('native/script-scheduler.js', 'utf8').replaceAll('export function', 'function'), ctx)
+  let tail = Promise.resolve(), record: any, release!: (value: any) => void
+  const withLock = (_id: string, _signal: AbortSignal, work: (protectedRead: boolean) => Promise<any>) => {
+    const pending = tail.then(() => work(true)); tail = pending.catch(() => {}); return pending
+  }
+  const io = { read: async () => structuredClone(record), write: async (_id: string, value: any) => { record = structuredClone(value) }, withLock, now: () => 1000, setTimer: () => 0, clearTimer() {} }
+  const first = ctx.createScriptScheduler(io), second = ctx.createScriptScheduler(io)
+  const load = vi.fn(() => new Promise(resolve => { release = resolve })), otherLoad = vi.fn(async () => ({ stale: true }))
+  const data = vi.fn(), otherData = vi.fn()
+  first.register('same:weather', { key: 'weather', interval: 1000, load, onData: data })
+  second.register('same:weather', { key: 'weather', interval: 1000, load: otherLoad, onData: otherData })
+  await settle()
+  expect(load).toHaveBeenCalledTimes(1)
+  expect(otherLoad).not.toHaveBeenCalled()
+  release({ city: '上海', temperature: 26 }); await settle()
+  expect(record.data).toEqual({ city: '上海', temperature: 26 })
+  expect(otherData).toHaveBeenLastCalledWith({ city: '上海', temperature: 26 }, expect.objectContaining({ fromCache: true }))
+  expect(otherLoad).not.toHaveBeenCalled()
+  first.dispose(); second.dispose()
+})
+
+it('休眠接管只读取真实期限且保存中保持 busy，不重置缓存期限', async () => {
+  const s = setup({ data: { city: '北京' }, updatedAt: 500, nextRunAt: 1500, interval: 1000, retryInterval: 200 })
+  const task = s.scheduler.register('card:weather', s.options)
+  await task.refresh()
+  expect(s.scheduler.describe('card:weather')).toMatchObject({ nextRunAt: 1500, interval: 1000, retryInterval: 200, busy: false })
+  task.stop()
+  expect(s.scheduler.describe('card:weather')).toBeNull()
+  s.scheduler.dispose()
+})
+
+it('跨标签锁内回读失败按重试期限等待，不覆盖缓存或立即循环请求', async () => {
+  const ctx = vm.createContext({ AbortController, DOMException, console, setTimeout, clearTimeout })
+  vm.runInContext(fs.readFileSync('native/script-scheduler.js', 'utf8').replaceAll('export function', 'function'), ctx)
+  const read = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValue(Error('storage unavailable'))
+  const load = vi.fn(), write = vi.fn(), fail = vi.fn()
+  let delay = -1
+  const scheduler = ctx.createScriptScheduler({ read, write, now: () => 1000, withLock: (_id: string, _signal: unknown, work: Function) => work(true), setTimer: (_fn: Function, ms: number) => { delay = ms; return 0 }, clearTimer() {} })
+  scheduler.register('card', { key: 'weather', interval: 1000, retryInterval: 200, load, onData() {}, onError: fail })
+  await settle()
+  expect(fail).toHaveBeenCalledWith(expect.objectContaining({ message: 'storage unavailable' }))
+  expect(delay).toBe(200)
+  expect(load).not.toHaveBeenCalled(); expect(write).not.toHaveBeenCalled()
+  scheduler.dispose()
+})
+
 // 使用可控系统时间与单次唤醒器验证真实调度模块，避免等待真实网络和计时器。
 function setup(initial?: unknown) {
   let time = 1000,

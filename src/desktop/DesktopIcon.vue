@@ -10,7 +10,7 @@ import './script-widget.css'
 import { useMediaImages } from './media-images'
 import { createIconPreviewSession } from './icon-preview'
 
-const props = defineProps<{ entry: DesktopEntry; cell: number }>()
+const props = defineProps<{ entry: DesktopEntry; cell: number; visible?: boolean }>()
 const emit = defineEmits<{ open: [entry: DesktopEntry, event?: MouseEvent] }>()
 const failed = ref(false)
 const images = useMediaImages(() => (props.entry.type === 'icon' ? [props.entry.src] : []))
@@ -61,7 +61,7 @@ function openChild(event: MouseEvent, entry: DesktopEntry) {
     :key="owner + ':' + entry.id + ':' + (entry.scriptStorageId || '') + ':' + entry.config?.scriptUid"
     :entry="entry"
   />
-  <ScriptWidget v-else-if="entry.type === 'component' && entry.component === 'xtabScript'" :data="entry" />
+  <ScriptWidget v-else-if="entry.type === 'component' && entry.component === 'xtabScript'" :data="entry" :visible="visible !== false" />
   <span v-else-if="entry.type === 'component'" class="own-card" :class="'own-card-' + (entry.template || 'other')">
     <template v-if="entry.template === 'notes'"
       ><span class="own-card-head">{{ entry.name }}</span
@@ -81,7 +81,7 @@ function openChild(event: MouseEvent, entry: DesktopEntry) {
     >
       <section class="app-item-folder-section" :title="child.name" @click="openChild($event, child)">
         <DesktopTextIcon v-if="child.component" :text="(child.name || '').slice(0, 2)" background="#496780" />
-        <DesktopIcon v-else :entry="child" :cell="cell" @open="(child, event) => emit('open', child, event)" />
+        <DesktopIcon v-else :entry="child" :cell="cell" :visible="visible" @open="(child, event) => emit('open', child, event)" />
       </section>
     </li>
   </div>

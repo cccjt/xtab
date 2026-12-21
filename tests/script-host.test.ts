@@ -3,6 +3,20 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 
 const cleanups: (() => void)[] = []
+it('休眠屏障等待配置保存，失败后保持存活以保留未保存状态', async () => {
+  const s = setup(), h = s.host(), saved = deferred<void>()
+  await settle()
+  const original = s.call.getMockImplementation()!
+  s.call.mockImplementation(async (name, params) => { if (name === 'scriptStorage' && params.action === 'set') await saved.promise; return original(name, params) })
+  const write = h.storage('config', 'set', { key: 'preferences', value: { city: '上海' } })
+  let idle = false; const barrier = h.api.waitForIdle().then(() => { idle = true })
+  await settle(); expect(idle).toBe(false); expect(h.api.canSleep()).toBe(false)
+  saved.resolve(); await write; await barrier; expect(h.api.canSleep()).toBe(true)
+  s.call.mockImplementation(async () => { throw Error('磁盘写入失败') })
+  await expect(h.storage('config', 'set', { key: 'preferences', value: { city: '北京' } })).rejects.toThrow('磁盘写入失败')
+  expect(h.api.canSleep()).toBe(false)
+  await expect(h.api.waitForIdle()).rejects.toThrow()
+})
 it('定位只从宿主读取，预览不暴露用户真实城市', async () => {
   const runtime = setup()
   const preview = runtime.host(true)
