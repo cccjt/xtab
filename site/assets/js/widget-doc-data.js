@@ -252,7 +252,7 @@ GM_onDispose(() => { revision++; unlisten(); task?.stop(); });
           ],
           [
             'GM_openDetailForm(form, options?, data?)',
-            '仅卡片视图可用。form 为 dialog（页内）、pip（无边框画中画）或 popup（独立窗口，需用户手势）；options/data 同 GM_openDetail。外置详情仍以 detail 沙箱运行，关闭及回传一致。pip/popup 仅 Chromium 扩展支持，其他环境或被拦截时回退页内详情。已打开时只更新选项，切换形态须关闭重开。',
+            '卡片或详情视图可用。form 为 dialog（页内）、pip（无边框画中画）或 popup（独立窗口，需用户手势）；options/data 同 GM_openDetail。pip 优先使用浏览器原生画中画，默认 mask:false、maskBlur:false、shadow:false，页内回退保持相同默认，可显式覆盖；操作系统窗口装饰不由插件控制。外置详情仍以 detail 沙箱运行，关闭及回传一致。pip/popup 仅 Chromium 扩展支持，其他环境或被拦截时回退页内详情。详情内调用会先等待 GM_onBeforeDetailClose 保存检查，成功后销毁当前实例并创建目标详情，data 交给新实例；保存失败保留当前窗口。导航期间卡片保持冻结。不应等待该调用后在旧实例继续修改状态；只改尺寸或标题使用 GM_setDetailOptions。',
           ],
           [
             'GM_setDetailData(data)',
@@ -293,7 +293,11 @@ GM_onDispose(() => { revision++; unlisten(); task?.stop(); });
           ],
           [
             'GM_createMedia(options)',
-            '由非沙箱宿主代理播放 MP4 / HLS(m3u8)，返回 Promise<媒体句柄>；参数含 url、rect、type、controls、autoplay、muted、volume、title、radius，句柄支持 setRect/setVisible/setInteractive/play/pause/seek/setMuted/setVolume/load/state/on/close。',
+            '由非沙箱宿主代理播放 MP4 / HLS(m3u8)，返回 Promise<媒体句柄>；参数含 url、rect、type、controls、autoplay、muted、volume、title、radius、pauseIndicator，句柄支持 setRect/setOverlayRects/setVisible/setInteractive/play/pause/seek/setMuted/setVolume/setPlaybackRate/load/state/on/close。pauseIndicator为布尔值，默认false；true时在已有画面的暂停状态中央显示半透明双竖条，不拦截点击，播放结束、错误或隐藏时不显示；load(url,options)也接受该选项。setPlaybackRate 接受0.25～4的有限数字；state和事件快照包含currentTime、duration、paused、volume、muted、playbackRate。可监听timeupdate、durationchange、seeking、seeked、ratechange，以及loadedmetadata/play/playing/pause/ended/waiting/canplay/volumechange/error。自绘独立底部控制栏时传controls:false，并将rect限制在画面区域。setOverlayRects(rects)接收最多8个沙箱视口坐标矩形（x/y/width/height），让沙箱自绘的不透明矩形浮层显示在媒体上方；只遮挡覆盖像素（包括暂停标识），不改变画面尺寸或播放状态。浮层位置变化后更新，关闭时传空数组清除。',
+          ],
+          [
+            'media.setPicture(picture)',
+            '返回Promise<void>，局部更新画面设置；GM_createMedia(options)及media.load(url,options)也可传options.picture。picture为普通JSON对象，只接受fit（contain完整显示/cover裁切铺满/fill拉伸铺满，默认contain）、brightness亮度/contrast对比度/saturation饱和度（有限数字0～2，默认1）、temperature色温（有限数字-1～1，默认0，负值偏冷、正值偏暖）。未传字段保留当前值，未知字段或非法值会整次拒绝。state()与事件快照包含picture副本；画面更新不改变播放位置或浮层裁剪，暂停标识不受颜色设置影响。需要固定画幅时由界面约束setRect矩形，picture不接受aspect。偏好仍通过GM_cloudStorage保存，不把媒体地址、播放进度或业务响应写入配置。',
           ],
           ['GM_fetch(url, options?)', '返回 Promise<GMResponse>；浏览器直连 HTTP/HTTPS，不需要登录，不走服务端代理。'],
           [
@@ -301,8 +305,12 @@ GM_onDispose(() => { revision++; unlisten(); task?.stop(); });
             'Promise<{url,title,mode,data}>；等待 JS 页面渲染后按声明规则只读提取。仅扩展可用，预览不可用；模式、参数及示例见第 7 节。',
           ],
           [
-            'GM_loadLibrary(url)',
-            '返回 Promise<void>；加载全局 JS 库（UMD/IIFE），await 后使用 window 上的导出。同一 URL 合并加载并只执行一次。',
+            'GM_loadLibrary(nameOrUrl)',
+            '传入内置名 "player" 返回 Promise<{createPlayer}>，用于复用宿主随包提供的播放器界面，无需下载库或自行绑定SDK；桌面组件、详情与组件独立页可用，后台上下文和网页插件不支持。其他值保持组件沙箱在线/包内全局 JS 库（UMD/IIFE）的加载行为，返回 Promise<void>，await后使用window上的导出，同一地址合并加载并只执行一次。',
+          ],
+          [
+            'player.createPlayer(container, options)',
+            '先 const player = await GM_loadLibrary("player")，再将有可用尺寸的DOM容器与options传入createPlayer。options.url为HTTP/HTTPS媒体地址；可选type（auto/hls/video）、title、autoplay（默认true）、theme（light/dark）、settingsKey（默认playerPreferences）、onStatus和onError回调。同步返回控制器，ready是初始化Promise；play()/pause()控制播放，state()返回当前快照副本，resize()重新约束画面与浮层，setTheme(theme)更新主题，destroy()/close()销毁。提供底部单行控件、悬停音量/倍速面板、点击音量按钮静音、暂停中央标识，以及自动隐藏控件/记住音量与倍速的设置。画面页支持自动/16:9/4:3/1:1画幅、完整显示/填满裁切/拉伸铺满、默认/柔和/鲜艳预设、亮度/对比度/饱和度/冷暖色温及恢复默认；固定比例会按所选画幅拉伸。偏好通过本组件GM_cloudStorage保存；同实例多个播放器需独立偏好时使用不同settingsKey，媒体地址和播放进度不会进入配置。沙箱销毁时自动清理，也可提前调用destroy()。',
           ],
         ],
       },
@@ -325,13 +333,13 @@ GM_onDispose(() => { revision++; unlisten(); task?.stop(); });
           ['title', '组件 @name', '自定义标题，最多 80 字符且不能包含控制字符'],
           ['showOpenPage / showFullscreen / showClose', 'true', '是否显示标题栏的「在标签页打开」「全屏」「关闭」按钮'],
           ['frame', 'false', '使用旧版内置组件边框、底色、投影与遮罩'],
-          ['mask / maskBlur', 'true / true', '是否显示遮罩背景 / 是否启用背景模糊；mask:false 时遮罩透明但仍可点击外部区域'],
+          ['mask / maskBlur', 'true / true；pip为false / false', '是否显示遮罩背景 / 是否启用背景模糊；mask:false 时遮罩透明但仍可点击外部区域'],
           [
             'maskColor / background / color',
             '主题默认',
             '遮罩色、弹窗背景色、文字色；支持 #rgb/#rrggbb/#rrggbbaa、rgb()/rgba()/hsl()/hsla() 或常见颜色名',
           ],
-          ['border / shadow', 'false / true', '是否绘制弹窗边框 / 投影'],
+          ['border / shadow', 'false / true；pip投影默认false', '是否绘制弹窗边框 / 投影'],
           ['padding', '0', '正文区域内边距 0–120px'],
           ['minWidth / minHeight', '240 / 160', '最小尺寸 120–1920 / 80–1440px，同时约束拖拽缩放'],
           ['maxWidth / maxHeight', '视口上限', '最大尺寸 240–3840 / 120–3840px，不能小于对应 min'],
@@ -415,6 +423,25 @@ root.textContent = user.name;`,
         text: `const response = await GM_fetch(cssUrl);
 if (!response.ok) throw Error('样式加载失败');
 GM_addStyle(await response.text());`,
+      },
+      {
+        type: 'code',
+        title: '使用共享播放器（放在 async 函数中）',
+        text: `const { createPlayer } = await GM_loadLibrary('player');
+// root 或自建容器须有可用宽高；不会替组件自动打开弹窗。
+const player = createPlayer(root, {
+  url: videoUrl,
+  title: '视频',
+  theme: GM_info.theme,
+  settingsKey: 'playerPreferences',
+});
+await player.ready;
+const offLayout = GM_onLayoutChange(() => {
+  player.setTheme(GM_info.theme);
+  player.resize();
+});
+GM_onDispose(offLayout);
+// 提前结束时 await player.destroy()；沙箱销毁也会自动清理。`,
       },
       {
         type: 'p',
@@ -966,13 +993,17 @@ GM_onDispose(() => task.stop());`,
             '仅后台视图可用；接收界面消息，返回普通 JSON 或 Promise 作为回复，抛出错误会拒绝对应的 postMessage。建议在源码顶部同步注册，未注册时消息返回错误。',
           ],
           ['GM_backgroundBroadcast(data)', '仅后台视图可用；向该组件所有已连接界面广播消息，不包含回复。'],
+          ['GM_jobs.register(type, handler)', '后台注册通用任务处理器；handler({data, files, signal, report, publish}) 可执行上传、转换、压缩等任务，返回普通 JSON 结果（最大 1KB）。同实例串行执行，关闭发起界面不停止任务。须声明 @background，不自动开启浏览器自启。'],
+          ['GM_jobs.submit(type, data?, options?)', '界面提交任务，返回 Promise<任务ID>；data 为普通 JSON（最大64KB），options 可含 label（80字符）、metadata（512字节）、files（File/Blob数组，最多200个）。SDK分块交接文件，Promise 成功后才可安全销毁界面。未交接完成时关闭、浏览器退出或扩展更新不保证继续，组件应在交接期间拦截关闭。'],
+          ['GM_jobs.list() / onChange(callback) / cancel(id)', 'list 返回任务快照数组；onChange 订阅后再读初值，回调收到最新任务数组；cancel 取消等待任务或通过 signal 合作取消运行任务。快照包含 id/type/label/metadata/status/progress/result/error；不含原始文件或输入数据。最多100个未完成任务，保留有限完成历史。浏览器/后台重启后未完成任务标记失败，不自动重放有副作用的任务。'],
+          ['任务 report(progress) / publish(blob, filename)', 'report 接受普通 JSON 进度（512字节），loaded/total 若提供必须是非负数；无可计量字节时使用阶段文字。publish 将任务产生的 Blob 交给浏览器保存到默认下载目录，重名自动区分，filename 不得含路径，完成后才成功；取消或保存失败拒绝。两者是处理器上下文方法，publish 可用于任意任务的文件结果，不提供专用下载 SDK。任务配置仍使用 GM_cloudStorage，运行状态和文件不进入配置。仅 Chromium 扩展后台支持此任务 SDK。'],
           [
             'GM_onBackgroundStop(fn)',
             '仅后台视图可用；后台销毁前执行同步清理（停止计时器、保存最后状态等），不要在其中等待异步请求或调用 stop()。浏览器关闭、扩展停用/更新不保证执行。',
           ],
           [
             '后台可用能力',
-            'GM_fetch、GM_storage、GM_cloudStorage、GM_user、GM_poll、GM_readFile、GM_loadLibrary 与浏览器原生 DOM/定时器可用；不支持 root 布局、GM_ui、GM_openDetail、GM_getCard、GM_createMedia、GM_openPage、GM_renderPage、GM_openURL、GM_openAggregateSearch 与跨页面消息。',
+            'GM_fetch、GM_storage、GM_cloudStorage、GM_user、GM_poll、GM_readFile、GM_loadLibrary（在线/包内库）与浏览器原生 DOM/定时器可用；不支持内置player播放器库、root 布局、GM_ui、GM_openDetail、GM_getCard、GM_createMedia、GM_openPage、GM_renderPage、GM_openURL、GM_openAggregateSearch 与跨页面消息。',
           ],
         ],
       },

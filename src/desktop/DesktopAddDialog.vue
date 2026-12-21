@@ -1,6 +1,7 @@
 <script>
 import { h, Teleport, ref, computed, watch, nextTick, onMounted, onBeforeUnmount as unmounted, reactive, toRef } from 'vue'
 import { findEntry, newId } from './model'
+import { scriptCopyName } from '../script-copy-name'
 import { entrySpan, readEntry } from './layout'
 import { appendGroupPlacement, applyAppendPlacement } from './canvas-layout'
 import { resizeDesktopEntry } from './resize-model'
@@ -219,10 +220,9 @@ function publication(item) {
     kind: ['draft', 'published', 'pending', 'rejected'][status],
   }
 }
-/** 提交按钮明确告知审核步骤，重提仍由后端校验当前版本。 */
-function submitLabel(item) {
-  const status = publication(item).status
-  return status === 1 ? '提交新版审核' : status === 2 ? '审核中' : status === 3 ? '重新提交审核' : '提交审核'
+/** 发布入口统一命名，审核状态由状态标签与确认说明展示。 */
+function submitLabel() {
+  return '发布到商店'
 }
 
 /** 组件商城和脚本编辑器；普通网址仍交给独立弹窗。 */
@@ -402,7 +402,45 @@ export default {
       dialog = ref(),
       // 商城卡片右键菜单与删除确认的上下文；只作用于卡片列表，不影响编辑器。
       storeMenu = ref(null),
-      deleteTarget = ref(null)
+      deleteTarget = ref(null),
+      publicationConfirm = ref(null),
+      editorWorkingCopy = ref(false)
+
+    /** 所有发布入口共用一次确认；取消、关闭与重复点击均不发送。 */
+    function confirmPublication() {
+      if (busy.value || publicationConfirm.value || disposed) return Promise.resolve(false)
+      return new Promise((resolve) => {
+        publicationConfirm.value = resolve
+      })
+    }
+    function finishPublicationConfirmation(accepted) {
+      const resolve = publicationConfirm.value
+      publicationConfirm.value = null
+      resolve?.(accepted && !disposed)
+    }
+    function ownedComponent(item) {
+      return (
+        !!item &&
+        !item.builtin &&
+        !item.shared &&
+        !item.desktop?.config?.scriptShared &&
+        !!(
+          item.owned ||
+          item.draft ||
+          mine.value.some((plugin) => plugin.id === item.id) ||
+          (item.custom && !item.desktop?.config?.pluginId)
+        )
+      )
+    }
+    function publicationLocked(item) {
+      if (!item) return false
+      const backup = drafts.value.find((draft) => draft.id === item.id)
+      if (item.submitted || backup?.submitted) {
+        const linked = mine.value.find((plugin) => plugin.id === (item.pluginId || backup?.pluginId))
+        return !linked || [1, 2].includes(publication(linked).status)
+      }
+      return [1, 2].includes(publication(item).status)
+    }
     // 网页组件记录只用于把独立安装的本机组件并入「我的组件」，不再提供独立管理列表。
     const pagePlugins = ref([])
     let noticeTimer,
@@ -468,9 +506,11 @@ export default {
       form.value.openSource = value
       if (upload.value) upload.value.openSource = value
     }
-    /** 审核期间冻结所有编辑入口；撤回后恢复本机编辑。 */
+    /** 送审与已发布原版本只读；此前独立本机工作副本仍可编辑。 */
     function editorLocked() {
-      return publication(mode.value === 'upload' ? uploadPlugin.value : publishedInfo.value).status === 2
+      return mode.value === 'upload'
+        ? publicationLocked(uploadPlugin.value)
+        : !editorWorkingCopy.value && publicationLocked(publishedInfo.value)
     }
     /** 提交或试用旧脚本时补齐可选配置，输入过程中不主动重写文本或移动光标。 */
     function completeEditorHeader() {
@@ -633,7 +673,7 @@ export default {
       if (command.method === 'editor.open') return { editorOpen: true }
       if (command.method === 'source.get') return { code: source.value, version: sourceVersion }
       if (command.method === 'source.set') {
-        if (busy.value || editorLocked()) throw Error('审核或提交期间不能编辑，请先取消审核')
+        if (busy.value || editorLocked()) throw Error('已发布或送审版本不能编辑，请复制为副本后继续编辑')
         if (typeof params.code !== 'string') throw Error('code 必须为字符串')
         source.value = params.code
         measure()
@@ -816,6 +856,7 @@ export default {
         packageSha256: draft.packageSha256 || '',
         packageSize: 0,
         aiManaged: draft.aiManaged === true,
+        submitted: draft.submitted === true,
       })),
     )
     // 独立安装的本机网页组件没有桌面实例与草稿文件，按本机组件并入「我创建的」。
@@ -1135,7 +1176,7 @@ export default {
         if (deletableOwned(item)) items.push({ key: 'delete', label: '删除', icon: 'remove', danger: true })
       }
       items.push({ key: 'detail', label: '详情', icon: 'open' })
-      if (item.owned)
+      if (item.owned && (publication(item).status === 2 || !publicationLocked(item)))
         items.push(
           publication(item).status === 2
             ? { key: 'cancelAudit', label: '取消审核', icon: 'lock' }
@@ -1163,12 +1204,13 @@ export default {
     }
 
     /** 右键提交审核补齐源码后直接送审，不打开编辑器，避免把只读卡片当成草稿改写。 */
-    async function submitAudit(item) {
-      if (busy.value || publication(item).status === 2) return
+    async function submitAudit(item, confirmed = false) {
+      if (busy.value || !ownedComponent(item) || publicationLocked(item)) return
+      if (!confirmed && !(await confirmPublication())) return
       // 本机图文草稿复用完整提交流程，脚本资源与说明同时送审。
       if (item.draft || (item.desktop?.component === 'xtabScript' && !item.desktop.config?.pluginId)) {
         await openOwnedEditor(item)
-        await submitCurrent()
+        await submitCurrent(true)
         return
       }
       busy.value = true
@@ -1194,6 +1236,10 @@ export default {
           ...(target.version ? { version: target.version } : {}),
           openSource: target.openSource !== false,
         })
+        if (result.plugin && !result.plugin.local) {
+          if (current.value?.id === item.id) current.value = { ...item, ...result.plugin, owned: true }
+          await saveScriptDraft({ ...target, id: item.id, pluginId: result.plugin.id, submitted: true })
+        }
         await Promise.all([loadCommunity(), loadMine()])
         savedNotice(result.plugin, true)
       } catch (reason) {
@@ -1242,8 +1288,10 @@ export default {
         // 云端撤回可能删除首次提交记录，先完整落盘源码与包，任何失败都不撤回。
         const target = item.source ? item : { ...item, ...(await service('detail', { id: item.id })).plugin }
         if (!target.source) throw Error('组件源码不可用，暂不能取消审核')
-        const previousDraft = drafts.value.find((draft) => draft.pluginId === item.id)
-        const key = previousDraft?.id && previousDraft.id !== item.id ? previousDraft.id : localEditorKey(item.id)
+        const previousDraft = drafts.value.find((draft) => draft.pluginId === item.id && draft.submitted)
+        const preferredKey = previousDraft?.id && previousDraft.id !== item.id ? previousDraft.id : localEditorKey(item.id)
+        // 已有独立工作副本可能包含更新的编辑；撤回备份必须使用另一份资源键。
+        const key = drafts.value.some((draft) => draft.id === preferredKey && draft !== previousDraft) ? newScriptUid() : preferredKey
         let digest = ''
         if (target.hasPackage) {
           const buffer = await fetchAuthorIntroductionPackage(item.id)
@@ -1258,6 +1306,7 @@ export default {
         const backup = await saveScriptDraft({
           id: key,
           pluginId: item.id,
+          submitted: true,
           name: target.name,
           description: target.description,
           introduction: target.introduction,
@@ -1275,7 +1324,7 @@ export default {
         const plugin = result?.plugin
         if (!result?.removed && (!plugin || plugin.id !== item.id || publication(plugin).status === 2))
           throw Error('取消审核未成功，请刷新状态后重试')
-        const record = await saveScriptDraft({ ...backup, pluginId: result.removed ? '' : item.id })
+        const record = await saveScriptDraft({ ...backup, pluginId: result.removed ? '' : item.id, submitted: false })
         if (previousDraft && previousDraft.id !== key) await deleteScriptDraft(previousDraft.id)
         mine.value = result.removed
           ? mine.value.filter((entry) => entry.id !== item.id)
@@ -1287,6 +1336,7 @@ export default {
               : { ...state.value, ...plugin, hasPackage: record.hasPackage, packageSha256: record.packageSha256 }
         }
         if (mode.value === 'create') {
+          editorWorkingCopy.value = true
           draftKey.value = key
           startDebug()
         }
@@ -1633,6 +1683,7 @@ export default {
     /** 初始化创建或编辑草稿，异步归属与草稿读取不能覆盖后来打开的编辑器。 */
     async function openCreate(item) {
       const opening = ++editorOpenRequest
+      editorWorkingCopy.value = false
       // 官方闭源组件只展示详情，不进入源码编辑器。
       if (item && OFFICIAL_WIDGETS.some((entry) => entry.openSource === false && entry.scriptUid === item.config?.scriptUid)) {
         openEntryProperties(item)
@@ -1658,10 +1709,11 @@ export default {
             return
           }
           // 重新编辑原作品时优先恢复本机工作副本，不能让公开旧源码覆盖已保存修改。
-          const candidates = [
-            ...(await listScriptDrafts()).filter((draft) => draft.pluginId === marketId),
-            ...result.list.filter((draft) => draft.local && draft.pluginId === marketId),
-          ]
+          const localDrafts = await listScriptDrafts()
+          const submittedIds = new Set(localDrafts.filter((draft) => draft.submitted).map((draft) => draft.id))
+          const candidates = [...localDrafts, ...result.list.filter((draft) => draft.local)].filter(
+            (draft) => draft.pluginId === marketId && !draft.submitted && !submittedIds.has(draft.id),
+          )
           workingDraft =
             candidates.sort(
               (a, b) =>
@@ -1670,6 +1722,7 @@ export default {
             )[0] || null
           if (disposed || opening !== editorOpenRequest) return
           mine.value = result.list
+          editorWorkingCopy.value = !!workingDraft
         } catch (cause) {
           error.value = cause?.message || '无法读取组件归属或本机草稿，请重试'
           return
@@ -1764,6 +1817,10 @@ export default {
               packageSha256: known?.packageSha256 || item.packageSha256 || '',
             }
           : null
+        if (item.config?.saveAsDraft) {
+          editorWorkingCopy.value = !item.submitted || !publicationLocked({ submitted: true, pluginId: id })
+          if (item.submitted) publishedInfo.value = { ...publishedInfo.value, submitted: true, pluginId: id }
+        }
         // 只有新建草稿、本机草稿与本人组件可以落盘；别人的社区组件只读，不做自动保存。
         draftWritable = !id || !!known || id.startsWith('local-')
         // 直接从桌面编辑时作者列表可能尚未加载；只补当前记录状态，不覆盖后续保存回执。
@@ -1982,7 +2039,9 @@ export default {
           openSource: form.value.openSource,
         })
         const plugin = result.plugin
+        if (!plugin) throw Error('发布未返回组件状态，请重试')
         publishedInfo.value = { ...plugin }
+        if (!plugin.local) editorWorkingCopy.value = false
         // 待审核内容不写入公开运行缓存与桌面实例；保留本机草稿用于撤回后继续编辑。
         await saveLocalDraft(draft)
         if (!plugin.local) {
@@ -2016,7 +2075,8 @@ export default {
     }
 
     /** 提交审核：先按保存逻辑静默落盘，确保本机有这条记录，再送审。 */
-    async function submitCurrent() {
+    async function submitCurrent(confirmed = false) {
+      if (busy.value || editorLocked() || (!confirmed && !(await confirmPublication()))) return
       const saved = await persistCurrent(false, false, true)
       if (!saved.ok) return
       const result = await persistCurrent(true)
@@ -2148,6 +2208,7 @@ export default {
 
     async function saveUpload(publish) {
       if (!upload.value || busy.value || editorLocked()) return
+      if (publish && !(await confirmPublication())) return
       formError.value = ''
       const parsed = readSizeInput(upload.value)
       if (!parsed) {
@@ -2188,6 +2249,16 @@ export default {
           const submitted = await service('publish', { ...fields, id: plugin.id, ...(state.file ? { packageFile: state.file } : {}) })
           plugin = submitted.plugin
           uploadPlugin.value = plugin
+          if (!plugin.local)
+            await saveScriptDraft({
+              ...fields,
+              id: saved.plugin.id,
+              pluginId: plugin.id,
+              submitted: true,
+              version: plugin.version,
+              hasPackage: !!state.file || plugin.hasPackage === true,
+              packageSha256: plugin.packageSha256 || '',
+            })
         }
         await Promise.all([loadCommunity(), loadMine()])
         savedNotice(plugin, publish)
@@ -2428,6 +2499,7 @@ export default {
         version: publishedInfo.value?.version || '1.0.0',
         openSource: form.value.openSource,
         pluginId: linked || '',
+        submitted: editorLocked(),
         ...(aiManaged ? { aiManaged: true } : {}),
       })
       if (linked && linked !== draftKey.value) await deleteScriptDraft(linked)
@@ -2643,6 +2715,7 @@ export default {
         if (!visible) {
           if (minimized.value) return
           disposed = true
+          finishPublicationConfirmation(false)
           emit('close')
           previewRequest++
           preview.value = null
@@ -2700,7 +2773,7 @@ export default {
       // AI 弹窗打开时由它独占 Escape 与 Tab，避免连带关闭商城。
       if (props.aiOpen) return
       // 删除确认框独占 Escape 与 Tab，避免按取消键时连商城一起关闭。
-      if (mode.value === 'icon' || !dialogIcon.visible || minimized.value || deleteTarget.value) return
+      if (mode.value === 'icon' || !dialogIcon.visible || minimized.value || deleteTarget.value || publicationConfirm.value) return
       if (event.key === 'Escape') {
         if (sortMenuOpen.value) {
           event.preventDefault()
@@ -2745,6 +2818,7 @@ export default {
     document.addEventListener('pointerdown', outsideSort)
     unmounted(() => {
       disposed = true
+      finishPublicationConfirmation(false)
       detailRequest++
       listRequest++
       stopDebug()
@@ -2856,6 +2930,12 @@ export default {
         : null
     }
 
+    /** 关联云端作品的本机工作副本仅标注展示名，不能把副本后缀写回原作品。 */
+    function componentDisplayName(item) {
+      const workingCopy = (item.local || item.draft) && item.pluginId && item.pluginId !== item.id
+      return workingCopy || /[（(]拷贝[）)]$/.test(item.name) ? scriptCopyName(item.name) : item.name
+    }
+
     /** 商城和我的组件使用同一张预览卡，管理页补充实例数量。 */
     function card(item, library = false) {
       const entry = installedMap.value.get(item.id)
@@ -2891,7 +2971,7 @@ export default {
           h('div', { class: 'xtab-card-body' }, [
             h('div', { class: 'xtab-store-name' }, [
               h('h3', null, [
-                h('span', { class: 'xtab-store-title' }, item.name),
+                h('span', { class: 'xtab-store-title' }, componentDisplayName(item)),
                 backgroundBadge(item),
                 cardOpenBadge(item),
                 webBadge(item),
@@ -2900,14 +2980,9 @@ export default {
             ]),
             h('p', { class: 'xtab-store-desc' }, item.description),
             h('div', { class: 'xtab-store-meta' }, [
-              h('span', { class: 'rec' }, '推荐 ' + sizeLabel(item.size)),
               item.rating ? h('span', null, [icon('star', 12), item.rating.toFixed(1)]) : h('span', null, '暂无评分'),
               item.installs ? h('span', null, formatInstalls(item.installs) + ' 安装') : null,
-              item.pageOnly
-                ? h('span', { class: 'draft' }, '本机组件')
-                : item.draft
-                  ? h('span', { class: 'draft' }, '本机草稿')
-                  : null,
+              item.pageOnly ? h('span', { class: 'draft' }, '本机组件') : item.draft ? h('span', { class: 'draft' }, '本机草稿') : null,
               h('span', null, 'v' + item.version),
               library && entry ? h('span', null, entry.count + ' 个实例') : null,
             ]),
@@ -3000,14 +3075,18 @@ export default {
           h('span', { class: 'xtab-store-empty-icon' }, [icon('box', 26)]),
           h('h3', null, '还没有已安装的组件'),
           h('p', null, '去商城挑一个，添加到桌面后会出现在这里。'),
-          h('button', {
-            class: 'xtab-store-primary',
-            type: 'button',
-            onClick: () => {
-              sourceFilter.value = 'all'
-              category.value = '全部'
+          h(
+            'button',
+            {
+              class: 'xtab-store-primary',
+              type: 'button',
+              onClick: () => {
+                sourceFilter.value = 'all'
+                category.value = '全部'
+              },
             },
-          }, [icon('compass', 15), '查看全部组件']),
+            [icon('compass', 15), '查看全部组件'],
+          ),
         ])
       if (loading.value)
         return h('div', { class: 'xtab-store-state' }, [
@@ -3089,6 +3168,7 @@ export default {
       // 本机草稿只存在于浏览器，打开时按 scriptUid 复用同一份资源。
       if (item.draft) {
         await openCreate({
+          submitted: item.submitted === true,
           name: item.name,
           description: item.description,
           introduction: item.introduction,
@@ -3151,7 +3231,7 @@ export default {
 
     /** 详情页编辑本地草稿或原组件；不要求存在桌面实例。 */
     async function editDetail() {
-      if (busy.value || !detailEditable(current.value)) return
+      if (busy.value || !detailEditable(current.value) || publicationLocked(current.value)) return
       const item = current.value
       const cloudId = item.desktop?.config?.pluginId || (!item.draft && !item.local && !item.custom ? item.id : '')
       // 详情入口同样不能直接编辑他人的作品，复用包含完整资源复制的既有流程。
@@ -3209,7 +3289,7 @@ export default {
         const introduction = target.introduction === undefined ? undefined : await persistIntroductionAssets(id, target.introduction)
         for (const [path, bytes] of await readScriptResourceFiles(id)) files.set(path, bytes)
         // 名称上限 60 字符，为固定后缀预留长度，副本才能继续提交。
-        const name = (target.name || '组件').slice(0, 56) + '(拷贝)'
+        const name = scriptCopyName(target.name)
         const copiedSource = updateScriptHeader(target.source, { name })
         const hasPackage = files.size > 0
         if (hasPackage) {
@@ -3259,15 +3339,7 @@ export default {
 
     /** 说明编辑只授权作者，开源代码可编辑并不代表可以修改原作者介绍。 */
     function introductionEditable(item) {
-      if (
-        !item ||
-        publication(item).status === 2 ||
-        mine.value.some((plugin) => plugin.id === item.pluginId && publication(plugin).status === 2) ||
-        item.shared ||
-        item.desktop?.config?.scriptShared ||
-        item.builtin
-      )
-        return false
+      if (!item || publicationLocked(item) || item.shared || item.desktop?.config?.scriptShared || item.builtin) return false
       return !!(item.owned || mine.value.some((plugin) => plugin.id === item.id) || (item.custom && !item.desktop?.config?.pluginId))
     }
 
@@ -3348,8 +3420,10 @@ export default {
 
     /** 详情提交包含当前尚未手动保存的图文文稿。 */
     async function submitDetail() {
-      if (busy.value || !(await introductionEditor.value?.savePending())) return
-      await submitAudit(current.value)
+      const item = current.value
+      if (busy.value || !ownedComponent(item) || publicationLocked(item) || !(await confirmPublication())) return
+      if (current.value !== item || !(await introductionEditor.value?.savePending())) return
+      await submitAudit(current.value, true)
     }
 
     function detailPage() {
@@ -3365,7 +3439,7 @@ export default {
         h('div', { class: 'xtab-detail-hero' }, [
           h('div', null, [
             h('h2', null, [
-              item.name,
+              componentDisplayName(item),
               h('span', { class: ['xtab-publication', 'is-' + publication(item).kind] }, publication(item).label),
               backgroundBadge(item),
               officialBadge(item),
@@ -3405,11 +3479,7 @@ export default {
             h(
               'span',
               { class: 'xtab-size-tag' },
-              size === item.size
-                ? '推荐 ' + sizeLabel(size)
-                : supportSizes.includes(size)
-                  ? '支持 ' + sizeLabel(size)
-                  : sizeLabel(size),
+              size === item.size ? '推荐 ' + sizeLabel(size) : supportSizes.includes(size) ? '支持 ' + sizeLabel(size) : sizeLabel(size),
             ),
           ]),
           h('div', { class: 'xtab-detail-stage' }, [
@@ -3514,7 +3584,7 @@ export default {
       if (!options.includes(rec)) options.push(rec)
       for (const value of declared) if (!options.includes(value)) options.push(value)
       return h('div', { class: 'xtab-create-page' }, [
-        locked ? h('p', { class: 'xtab-review-reason' }, '审核中不能编辑，请先取消审核') : null,
+        locked ? h('p', { class: 'xtab-review-reason' }, '已发布或送审版本不能继续编辑，请返回详情复制为副本后编辑。') : null,
         publishedInfo.value && publication(publishedInfo.value).status === 3 && publishedInfo.value.reviewReason
           ? h('p', { class: 'xtab-review-reason' }, '驳回原因：' + publishedInfo.value.reviewReason)
           : null,
@@ -3973,17 +4043,9 @@ export default {
           desktop = item?.desktop,
           installed = !!item && installedKeys.value.has(item.id)
         const next = []
-        if (introductionEditable(item))
-          next.push(
-            h(
-              'button',
-              { class: 'xtab-store-ghost', type: 'button', disabled: busy.value, onClick: () => void submitDetail() },
-              submitLabel(item),
-            ),
-          )
         next.push(cancelAuditButton(item))
         // 详情底栏按开源状态提供编辑/复制；删除仅针对本机草稿，复用现有确认与实例保护。
-        if (detailEditable(item))
+        if (detailEditable(item) && !publicationLocked(item))
           next.push(
             h('button', { class: 'xtab-store-ghost', type: 'button', disabled: busy.value, onClick: () => void editDetail() }, [
               icon('edit', 14),
@@ -4009,28 +4071,39 @@ export default {
           next.push(
             h('button', { class: 'xtab-store-ghost', type: 'button', disabled: busy.value, onClick: () => void copyDetail() }, [
               icon('copy', 14),
-              '复制',
+              '复制为副本',
             ]),
           )
         if (installed && desktop?.component === 'xtabScript')
           next.push(h('button', { class: 'xtab-store-ghost', type: 'button', onClick: () => openScriptPage(desktop) }, '打开页面'))
         next.push(
-          webBlocked(item)
+          ownedComponent(item)
             ? h(
                 'button',
-                { class: 'xtab-store-primary xtab-detail-install is-locked', type: 'button', onClick: openExtension },
-                '安装扩展后可用',
-              )
-            : h(
-                'button',
                 {
-                  class: ['xtab-store-primary', 'xtab-detail-install'],
+                  class: 'xtab-store-primary xtab-detail-install',
                   type: 'button',
-                  disabled: busy.value || !item,
-                  onClick: () => void addToDesktop(item),
+                  disabled: busy.value || publicationLocked(item),
+                  onClick: () => void submitDetail(),
                 },
-                '添加到桌面',
-              ),
+                '发布到商店',
+              )
+            : webBlocked(item)
+              ? h(
+                  'button',
+                  { class: 'xtab-store-primary xtab-detail-install is-locked', type: 'button', onClick: openExtension },
+                  '安装扩展后可用',
+                )
+              : h(
+                  'button',
+                  {
+                    class: ['xtab-store-primary', 'xtab-detail-install'],
+                    type: 'button',
+                    disabled: busy.value || !item,
+                    onClick: () => void addToDesktop(item),
+                  },
+                  '添加到桌面',
+                ),
         )
         actions = next
       } else if (mode.value === 'create')
@@ -4352,6 +4425,15 @@ export default {
                     deleteTarget.value = null
                     if (target) void removeOwned(target)
                   },
+                })
+              : null,
+            publicationConfirm.value
+              ? h(DesktopConfirm, {
+                  title: '发布到商店',
+                  message: '发布到商店后不能继续编辑，需要编辑可使用副本继续编辑，然后再发布到商店。提交后需审核，审核通过后上架。',
+                  confirmText: '发布到商店',
+                  onCancel: () => finishPublicationConfirmation(false),
+                  onConfirm: () => finishPublicationConfirmation(true),
                 })
               : null,
           ])

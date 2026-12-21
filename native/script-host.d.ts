@@ -24,6 +24,8 @@ export interface ScriptHostOptions {
   /** 组件界面连接/控制本组件后台上下文的 RPC。 */
   onBackground?: (params?: Record<string, unknown>) => unknown
   onStaticCard?: (params: Record<string, unknown>) => unknown
+  /** 通用任务输出：任务生成的 Blob 经宿主交付，完成或失败后结束。 */
+  onTaskOutput?: (params?: Record<string, unknown>) => unknown
 }
 export interface ScriptHost {
   handle(id: string, name: string, params?: Record<string, unknown>): Promise<unknown>

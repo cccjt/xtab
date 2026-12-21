@@ -411,7 +411,7 @@ let externalDetail=null;
 // 卡片/详情各自的后台连接与跨页面广播通道；只转发到当前存活的沙箱实例。
 let cardBackground=null,cardPageChannel=null,detailBackground=null,detailPageChannel=null;
 let cardMedia=null,detailMedia=null;
-let detailCloseGuard=false,detailClosePending=null,detailCloseTask=null;
+let detailCloseGuard=false,detailClosePending=null,detailCloseTask=null,detailOpenGeneration=0;
 // 卡片与详情只通过内存传递数据：打开时带入详情，关闭时回传卡片，不写入存储。
 let detailOpenData=null,detailCurrentData=undefined;
 const detailCloseError=ref(''),detailClosing=ref(false);
@@ -522,7 +522,7 @@ function mountExternalDetail(win,form){
  return true;
 }
 /** 打开外置详情窗口；浏览器不支持或用户未激活导致打开失败时回退普通页内详情弹窗。 */
-async function openExternalDetail(form){
+async function openExternalDetail(form,generation){
  if(props.preview||!IS_EXTENSION)return openDetail();
  const size=detailWindowSize(detail.value);
  previousFocus=globalThis.document?.activeElement;
@@ -545,6 +545,8 @@ async function openExternalDetail(form){
  if(!api||typeof api.requestWindow!=='function')return openDetail();
  let win=null;
  try{win=await api.requestWindow({width:size.width,height:size.height});}catch{win=null;}
+ // 窗口申请不可取消；停止、卸载或新打开使迟到结果失效，失败也不能回退重开。
+ if(generation!==detailOpenGeneration||destroying||stopping||restarting){try{win?.close();}catch{}return;}
  if(!win||win.closed)return openDetail();
  let mounted=false;try{mounted=mountExternalDetail(win,'pip');}catch{mounted=false;}
  if(mounted)return;
@@ -578,6 +580,7 @@ async function openExternalDetail(form){
  // 展示卡片在详情操作结束后重新读取，保留旧画面；纯入口无需重建。
  function resumeCard(){try{host?.resume?.();}catch{}if(cardMounted.value&&!declaredStatic)scheduleCover();if(!cardMounted.value&&(!staticRecord.value||staticRecord.value.mode==='cover'||staticRecord.value.refreshOnDetailClose)){cardWakeScheduler.remove(wakeKey);void wakeCard('refresh');}else scheduleStaticWake();}
  function destroyDetail(){
+  detailOpenGeneration++;
   detailAbort?.abort();detailBootFinish?.();detailMounted.value=false;releaseDetailPackage?.();releaseDetailPackage=null;
   detailClosePending?.finish(false);detailCloseGuard=false;detailCloseError.value='';
   endDetailResize();resetDetailDrag();
@@ -601,22 +604,24 @@ async function openExternalDetail(form){
  }
  async function openDetail(form){
   if(webLocked.value||props.data.config.scriptEnabled===false)throw Error('组件已停用');
+  if(destroying||stopping||restarting)return;
   if(detailActive.value)return;
+  const generation=++detailOpenGeneration;
   if(form==='pip'||form==='popup'){
-   try{await openExternalDetail(form);}catch(reason){destroyDetail();resumeCard();throw reason;}
+   try{await openExternalDetail(form,generation);}catch(reason){if(generation===detailOpenGeneration){destroyDetail();resumeCard();}throw reason;}
    return;
   }
   previousFocus=globalThis.document?.activeElement;
   view.value='detail';fullscreen.value=detail.value.fullscreen===true;detailError.value='';detailReady.value=false;detailLoading.value=true;detailRevision.value++;
   detailRun=crypto.randomUUID();detailActive.value=true;pauseCard();updateScrollLock();queueDetail();
-  await nextTick();syncSurfaces();
+  await nextTick();if(generation!==detailOpenGeneration||destroying||stopping||restarting)return;syncSurfaces();
   const element=detailDialog.value;
   try{if(!element)throw Error('详情容器尚未挂载');if(!element.open)element.showModal();}catch(reason){destroyDetail();resumeCard();throw reason;}
   await restoreDetailBounds();
 
  }
  // 等待当前详情的关闭前保存；重复关闭共用一次请求，超时或失败保留原窗口。
- function closeDetail(data,force){
+ function closeDetail(data,force,destination){
   if(detailCloseTask)return detailCloseTask;
   const currentRun=detailRun;detailCloseError.value='';detailClosing.value=true;
   detailCloseTask=(async()=>{
@@ -631,6 +636,12 @@ async function openExternalDetail(form){
     }
     // 显式传入的关闭数据优先，否则使用详情通过 GM_setDetailData 更新的最新数据。
     const closeData=jsonValue(data!==undefined?data:(detailCurrentData===undefined?null:detailCurrentData));
+    // 详情导航沿用保存保护，销毁旧实例后直接打开下一详情，不短暂恢复卡片。
+    if(destination){
+     destroyDetail();setDetailOptions(destination.options);detailOpenData=destination.data;
+     try{await openDetail(destination.form);}catch(reason){resumeCard();throw reason;}
+     return;
+    }
     destroyDetail();resumeCard();await nextTick();syncSurfaces();
     // 详情正常关闭后通知卡片，卡片仍未销毁且 run 未变化时才投递。
     if(currentRun&&!destroying&&!stopping&&!restarting)post({type:'xtab-script:detailClose',data:closeData});
@@ -659,6 +670,14 @@ function detailRequest(target,params){
   if(params?.action==='update')return updateDetail(params.options);
   if(typeof params?.fullscreen==='boolean'){setDetailFullscreen(params.fullscreen);return;}
   if(target==='card')return closeDetail(params?.data);
+  if(target==='detail'&&params?.form){
+   if(!['dialog','pip','popup'].includes(params.form))throw Error('详情形态无效');
+   // 先完整校验目标，坏参数不能导致当前编辑窗口消失。
+   const previous=detail.value;let options;
+   try{setDetailOptions(params.options||{});options={...(params.form==='pip'?{mask:false,maskBlur:false,shadow:false}:{}),...detail.value};}finally{detail.value=previous;}
+   const destination={form:params.form,options,data:jsonValue(params.data??null)};
+   return closeDetail(undefined,false,destination);
+  }
   if(target==='detail')return updateDetail(params?.options||{});
   throw Error('视图无效');
 }
@@ -687,10 +706,13 @@ function detailRequest(target,params){
   if(target==='detail'){
    if(detailActive.value)return updateDetail(params?.options||{});
    restoredDetailBounds.value=false;
-   setDetailOptions(params?.options||{});
+   const form=['pip','popup'].includes(params?.form)?params.form:'dialog';
+   const options=params?.options||{};
+   if(typeof options!=='object'||Array.isArray(options))throw Error('详情选项必须为对象');
+   // 画中画及其页内回退默认没有插件遮罩、模糊或投影，显式选项仍可覆盖。
+   setDetailOptions(form==='pip'?{mask:false,maskBlur:false,shadow:false,...options}:options);
    detailOpenData=params&&Object.hasOwn(params,'data')?jsonValue(params.data):null;
    detailCurrentData=undefined;
-   const form=['pip','popup'].includes(params?.form)?params.form:'dialog';
    return openDetail(form);
   }
   return closeDetail();

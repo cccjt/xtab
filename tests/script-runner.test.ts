@@ -37,6 +37,71 @@ it('静态入口经宿主验证后受理，详情视图明确拒绝休眠声明'
   await flush(); expect(detail.root.error).toMatch(/卡片/)
   expect(detail.messages.some(m => m.value?.service === 'staticCard')).toBe(false)
 })
+it('媒体画面设置在create/load/setPicture透传且无效字段不会发起RPC', async () => {
+  const r = runner()
+  await r.start(`root.create=GM_createMedia;root.pending=GM_createMedia({url:'https://example.com/a.mp4',rect:{x:0,y:0,width:320,height:180},picture:{brightness:1.2,fit:'cover'}})`)
+  let request = r.messages.filter(m => m.value?.service === 'media').at(-1).value
+  expect(request.params.picture).toEqual({ brightness: 1.2, fit: 'cover' })
+  await r.send({ type: 'xtab-script:serviceResult', id: request.id, value: { id: 'm1' } })
+  const media = await r.root.pending
+  const before = r.messages.length
+  for (const picture of [null, [], { fit: 'stretch' }, { brightness: -1 }, { contrast: 3 }, { saturation: NaN }, { temperature: -2 }, { temperature: Infinity }, { aspect: '16:9' }, { contrast: '1' }]) {
+    expect(() => media.setPicture(picture)).toThrow()
+    expect(() => media.load('https://example.com/b.mp4', { picture })).toThrow()
+    await expect(r.root.create({ url: 'https://example.com/a.mp4', rect: { x: 0, y: 0, width: 320, height: 180 }, picture })).rejects.toThrow()
+  }
+  expect(r.messages).toHaveLength(before)
+  let pending = media.setPicture({ temperature: 0.5, saturation: 0 })
+  request = r.messages.at(-1).value
+  expect(request.params).toEqual({ action: 'picture', mediaId: 'm1', picture: { temperature: 0.5, saturation: 0 } })
+  await r.send({ type: 'xtab-script:serviceResult', id: request.id, value: null }); await pending
+  pending = media.load('https://example.com/b.mp4', { picture: { fit: 'fill' } })
+  request = r.messages.at(-1).value
+  expect(request.params.picture).toEqual({ fit: 'fill' })
+  await r.send({ type: 'xtab-script:serviceResult', id: request.id, value: null }); await pending
+})
+
+it('内置 player 库绑定当前实例媒体、配置和销毁接口，不发起库下载', async () => {
+  let sdk: any
+  const controller = { ready: Promise.resolve() }, cleanup = vi.fn()
+  const create = vi.fn((container, options, currentSdk) => { sdk = currentSdk; return controller })
+  const r = runner(false, { XtabPlayer: { createPlayer: create } })
+  await r.start(`(async()=>{root.library=await GM_loadLibrary('player');root.same=root.library===await GM_loadLibrary('player');root.player=root.library.createPlayer(root,{url:'https://example.com/a.mp4'});})().catch(e=>root.fail=e.message)`)
+  expect(r.root.fail).toBeUndefined()
+  expect(r.root.player).toBe(controller)
+  expect(r.root.same).toBe(true)
+  expect(create).toHaveBeenCalledWith(r.root, { url: 'https://example.com/a.mp4' }, sdk)
+  expect(r.messages.some(m => m.value?.service === 'fetch' || m.value?.service === 'file')).toBe(false)
+  const write = sdk.storage.setItem('player:settings', { volume: 0.5 })
+  let request = r.messages.at(-1).value
+  expect(request.params).toMatchObject({ kind: 'config', action: 'set', key: 'player:settings', value: { volume: 0.5 } })
+  await r.send({ type: 'xtab-script:serviceResult', id: request.id, value: null }); await write
+  const media = sdk.createMedia({ url: 'https://example.com/a.mp4', rect: { x: 0, y: 0, width: 320, height: 180 }, pauseIndicator: true })
+  request = r.messages.at(-1).value
+  expect(request.params).toMatchObject({ action: 'create', pauseIndicator: true })
+  await r.send({ type: 'xtab-script:serviceResult', id: request.id, value: { id: 'm1' } })
+  const handle = await media
+  expect(() => handle.load('https://example.com/b.mp4', { pauseIndicator: 'yes' })).toThrow('参数')
+  const load = handle.load('https://example.com/b.mp4', { pauseIndicator: false })
+  request = r.messages.at(-1).value
+  expect(request.params).toMatchObject({ action: 'load', pauseIndicator: false })
+  await r.send({ type: 'xtab-script:serviceResult', id: request.id, value: null }); await load
+  sdk.onDispose(cleanup)
+  const cancelled = vi.fn(); sdk.onDispose(cancelled)()
+  await r.send({ type: 'xtab-script:dispose' })
+  expect(cleanup).toHaveBeenCalledOnce()
+  expect(cancelled).not.toHaveBeenCalled()
+  expect(() => r.root.library.createPlayer(r.root, {})).toThrow()
+})
+
+it('内置 player 库在后台和资源缺失时明确拒绝', async () => {
+  for (const view of ['background', 'card']) {
+    const r = runner()
+    await r.start(`GM_loadLibrary('player').catch(e=>root.fail=e.message)`, undefined, view)
+    expect(r.root.fail).toMatch(view === 'background' ? /后台/ : /播放器库/)
+    expect(r.messages.some(m => m.value?.service === 'file')).toBe(false)
+  }
+})
 
 it('GM_ui 按需共享内置库，同步主题并随沙箱销毁', async () => {
   const ui = { register: vi.fn(), install: vi.fn(), enhance: vi.fn(), setTheme: vi.fn(), dispose: vi.fn() }
@@ -637,7 +702,7 @@ it('打开时全屏与局部详情设置通过同一详情服务传递', async (
     { action: 'update', options: { width: 900 } },
   ])
 })
-it('GM_openDetailForm 仅卡片视图按指定形态打开详情并校验参数', async () => {
+it('GM_openDetailForm 卡片打开、详情导航，独立页和后台拒绝', async () => {
   const r = runner()
   await r.start(
     `root.opened=GM_openDetailForm('pip',{width:800,height:600,data:{fromOption:true}});GM_openDetailForm('popup',{title:'播放'},{text:'hello'});GM_openDetailForm('dialog');`,
@@ -659,9 +724,13 @@ it('GM_openDetailForm 仅卡片视图按指定形态打开详情并校验参数'
   ])
   expect(bad.messages.some((m) => m.value?.service === 'detail')).toBe(false)
   const detail = runner()
-  await detail.start(`try{GM_openDetailForm('pip')}catch(e){root.error=e.message}`, undefined, 'detail')
-  expect(detail.root.error).toMatch(/仅卡片/)
-  expect(detail.messages.some((m) => m.value?.service === 'detail')).toBe(false)
+  await detail.start(`GM_openDetailForm('pip',{title:'预览'},{file:'a.txt'})`, undefined, 'detail')
+  expect(detail.messages.find((m) => m.value?.service === 'detail')?.value.params).toMatchObject({form:'pip',data:{file:'a.txt'}})
+  for(const view of ['page','background']){
+    const other=runner();await other.start(`try{GM_openDetailForm('pip')}catch(e){root.error=e.message}`,undefined,view)
+    expect(other.root.error).toMatch(/卡片或详情/)
+    expect(other.messages.some((m)=>m.value?.service==='detail')).toBe(false)
+  }
 })
 it('详情打开与关闭通过参数传递内存数据，卡片监听回调可取消', async () => {
   const r = runner()
@@ -938,10 +1007,15 @@ it('GM_createMedia 经宿主 RPC 创建媒体、更新矩形并接收事件', as
       await GM_createMedia({url:'file:///x',rect:{x:0,y:0,width:10,height:10}}).catch(e=>root.log.push('bad:'+e.message));
       const media=await GM_createMedia({url:'https://example.com/a.m3u8',rect:{x:1,y:2,width:320,height:180},autoplay:true,title:'测试'});
       media.on('error',data=>root.events.push(data));
+      media.on('timeupdate',data=>root.time=data.currentTime);
       await media.setRect({x:10,y:20,width:640,height:360});
+      try{media.setOverlayRects(Array(9).fill({x:0,y:0,width:10,height:10}));}catch(e){root.badOverlays=e.message;}
+      await media.setOverlayRects([{x:500,y:100,width:60,height:120}]);
       await media.play();
       await media.setMuted(true);
       await media.seek(12);
+      try{media.setPlaybackRate(5);}catch(e){root.badRate=e.message;}
+      await media.setPlaybackRate(1.5);
       root.state=await media.state();
       await media.close();
       await media.play().catch(e=>{root.afterClose=e.name;});
@@ -962,9 +1036,16 @@ it('GM_createMedia 经宿主 RPC 创建媒体、更新矩形并接收事件', as
   await flush()
   await r.send({ type: 'xtab-script:mediaEvent', mediaId: 'm1', event: 'error', data: { message: '线路不可用' } })
   expect(r.root.events).toEqual([{ message: '线路不可用' }])
+  await r.send({ type: 'xtab-script:mediaEvent', mediaId: 'm1', event: 'timeupdate', data: { currentTime: 4 } })
+  expect(r.root.time).toBe(4)
 
   request = pending().at(-1).value
   expect(request.params).toMatchObject({ action: 'rect', mediaId: 'm1', rect: { x: 10, y: 20, width: 640, height: 360 } })
+  await r.send({ type: 'xtab-script:serviceResult', id: request.id, value: null })
+  await flush()
+  request = pending().at(-1).value
+  expect(r.root.badOverlays).toContain('8')
+  expect(request.params).toMatchObject({ action: 'overlays', mediaId: 'm1', rects: [{ x: 500, y: 100, width: 60, height: 120 }] })
   await r.send({ type: 'xtab-script:serviceResult', id: request.id, value: null })
   await flush()
   request = pending().at(-1).value
@@ -977,6 +1058,11 @@ it('GM_createMedia 经宿主 RPC 创建媒体、更新矩形并接收事件', as
   await flush()
   request = pending().at(-1).value
   expect(request.params).toMatchObject({ action: 'seek', mediaId: 'm1', seconds: 12 })
+  await r.send({ type: 'xtab-script:serviceResult', id: request.id, value: null })
+  await flush()
+  request = pending().at(-1).value
+  expect(r.root.badRate).toContain('倍速')
+  expect(request.params).toMatchObject({ action: 'rate', mediaId: 'm1', playbackRate: 1.5 })
   await r.send({ type: 'xtab-script:serviceResult', id: request.id, value: null })
   await flush()
   request = pending().at(-1).value

@@ -1,5 +1,6 @@
 import type { Desktop } from './native-model'
 import { avatarImageUrl } from './avatar-url'
+import { createTaskFileOutputs } from './script-task-outputs'
 import type { ScriptMetadata } from '../native/script-model.js'
 import {
   BACKGROUND_CLIENT_PREFIX,
@@ -733,6 +734,7 @@ export function createBackgroundRuntime(deps: BackgroundRuntimeDeps) {
     return () => onChanged.removeListener?.(listener)
   }
 
+  let downloads: ReturnType<typeof createTaskFileOutputs> | undefined
   async function handleMessage(
     message: Record<string, unknown>,
     sender: { id?: string; url?: string },
@@ -742,6 +744,13 @@ export function createBackgroundRuntime(deps: BackgroundRuntimeDeps) {
     }
     const action = String(message?.action || '')
     const itemId = typeof message?.itemId === 'string' ? message.itemId : ''
+    if (action === 'taskOutputStart' || action === 'taskOutputStatus') {
+      if (sender.url?.split('?')[0] !== api.runtime.getURL(BACKGROUND_OFFSCREEN_PATH)) throw Error('下载仅接受后台宿主请求')
+      if (!ITEM_ID_PATTERN.test(itemId)) throw Error('组件标识无效')
+      if (action === 'taskOutputStart' && stateInfo(itemId).state !== 'running') throw Error('组件后台未运行')
+      downloads ||= createTaskFileOutputs(chrome.downloads, api.runtime.getURL(''))
+      return action === 'taskOutputStart' ? downloads.start(itemId, message.url, message.filename) : downloads.status(itemId, message.downloadId)
+    }
     if (action === 'profile') return profile()
     if (action === 'list') return list()
     if (action === 'ensure') return ensureItem(itemId, message.start !== false)

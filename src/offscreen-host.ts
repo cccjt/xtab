@@ -9,6 +9,7 @@ import {
   setPluginResourceProvider,
 } from '../native/plugin-package-store.js'
 import { scriptNetwork } from './script-network'
+import { publishTaskFile } from '../native/script-task-output.js'
 import { readScriptResourceFiles } from './script-resource-store'
 import {
   BACKGROUND_HOST_PORT,
@@ -377,6 +378,15 @@ async function startContext(descriptor: BackgroundDescriptor): Promise<Backgroun
           return readPluginFile(packageKey, String(params?.path || ''), params?.mode)
         },
         user: () => requestProfile(),
+        onTaskOutput: (params) => publishTaskFile(params || {}, async (url, filename) => {
+          const id = await runtimeCall<number>({ type: BACKGROUND_RUNTIME_MESSAGE, action: 'taskOutputStart', itemId, url, filename })
+          for (;;) {
+            const result = await runtimeCall<{ state: string; error: string }>({ type: BACKGROUND_RUNTIME_MESSAGE, action: 'taskOutputStatus', itemId, downloadId: id })
+            if (result.state === 'complete') return
+            if (result.state === 'interrupted') throw Error(result.error || '下载被中断或取消')
+            await new Promise((resolve) => setTimeout(resolve, 500))
+          }
+        }),
         onError: (error) => {
           const message = errorText(error)
           if (context.state === 'starting') {

@@ -374,6 +374,67 @@ it('关闭详情等待保存回执，拒绝错误来源及旧回执，失败保�
   expect(w.detailElement.open).toBe(false)
 })
 
+it('冻结卡片的详情可保存后导航至画中画，失败保留原详情且不唤醒卡片', async () => {
+  const w=widget({preview:false,extension:true})
+  await w.frame.attrs.onLoad();w.receive('xtab-script:ready',null)
+  await w.hosts[0].options.onStaticCard({mode:'entry',title:'云盘',action:{type:'detail'}})
+  await new Promise(resolve=>setTimeout(resolve,30))
+  expect(w.hosts[0].stopped).toBe(true)
+  await w.exposed.changeView('detail')
+  const frame=w.detail().children[1].children.find((node:any)=>node?.tag==='iframe'),messages:any[]=[]
+  const source={postMessage:(data:any)=>messages.push(data)}
+  frame.attrs.ref.value={contentWindow:source};await frame.attrs.onLoad()
+  const host=w.hosts.at(-1),run=messages[0].run
+  const send=(type:string,value:any)=>w.listeners.get('message')!({source,data:{run,type:'xtab-script:'+type,value}})
+  send('detailCloseGuard',{enabled:true})
+  const popup=fakeExternalWindow();w.window.documentPictureInPicture={requestWindow:async()=>popup}
+  const params={form:'pip',options:{width:800,height:600},data:{file:'a.txt'}}
+  const failed=host.options.onDetail('detail',params)
+  expect(messages.at(-1).type).toBe('xtab-script:beforeDetailClose')
+  const rejected=expect(failed).rejects.toThrow('保存失败')
+  send('detailCloseResult',{token:messages.at(-1).token,error:'保存失败'});await rejected
+  expect(host.stopped).toBe(false);expect(w.exposed.status().detail.form).toBe('dialog')
+  const next=host.options.onDetail('detail',params)
+  send('detailCloseResult',{token:messages.at(-1).token});await next
+  expect(host.stopped).toBe(true);expect(w.exposed.status().detail).toMatchObject({form:'pip',open:true})
+  expect(w.exposed.status().detail.options).toMatchObject({mask:false,maskBlur:false,shadow:false})
+  expect(w.exposed.status().running).toBe(false)
+  expect(w.messages.filter((m:any)=>m.type==='xtab-script:detailClose')).toHaveLength(0)
+  const wrapper=popup.document.body.children[0],content=wrapper.children.find((child:any)=>child.children.some((item:any)=>item.tag==='iframe')),newFrame=content.children[0],nextMessages:any[]=[]
+  newFrame.contentWindow={postMessage:(data:any)=>nextMessages.push(data)}
+  popup.postMessage=(data:any)=>{if(data?.__xtabDetailHost)newFrame.contentWindow.postMessage(data.payload)}
+  await newFrame.listeners.get('load')({target:newFrame})
+  expect(nextMessages[0]).toMatchObject({view:'detail',detailData:{file:'a.txt'}})
+  await w.hosts.at(-1).options.onDetail('detail',{form:'dialog',options:{title:'云盘'}})
+  expect(popup.closed).toBe(true);expect(w.exposed.status().detail).toMatchObject({form:'dialog',open:true})
+  w.unmount()
+})
+
+it.each(['stop', 'unmount', 'reopen', 'reject'] as const)('画中画导航待决时 %s 使迟到窗口失效，不挂载或覆盖新详情', async (action) => {
+  const w = widget({ preview: false, extension: true })
+  await w.frame.attrs.onLoad()
+  await w.exposed.changeView('detail')
+  const frame = w.detail().children[1].children.find((node: any) => node?.tag === 'iframe')
+  frame.attrs.ref.value = { contentWindow: { postMessage() {} } }
+  await frame.attrs.onLoad()
+  let resolve!: (win: any) => void, reject!: (error: Error) => void
+  w.window.documentPictureInPicture = { requestWindow: () => new Promise((ok, fail) => { resolve = ok; reject = fail }) }
+  const navigating = w.hosts.at(-1).options.onDetail('detail', { form: 'pip', options: { title: '旧目标' } })
+  await vi.waitFor(() => expect(resolve).toBeTypeOf('function'))
+  if (action === 'unmount') w.unmount()
+  else if (action === 'stop' || action === 'reject') { void w.exposed.stop(); w.reply() }
+  else await w.exposed.changeView('detail', { options: { title: '新目标' } })
+  const popup = fakeExternalWindow()
+  if (action === 'reject') reject(Error('打开失败'))
+  else resolve(popup)
+  await navigating
+  if (action !== 'reject') expect(popup.closed).toBe(true)
+  expect(popup.document.body.children).toHaveLength(0)
+  expect(w.exposed.status().detail).toMatchObject(action === 'reopen' ? { open: true, form: 'dialog', title: '新目标' } : { open: false })
+  if (action !== 'unmount') w.unmount()
+  w.reply()
+})
+
 it('组件内边界手势在卡片视图转发为桌面滚动事件，预览不转发', async () => {
   const w = widget({ preview: false })
   await w.frame.attrs.onLoad()
@@ -474,6 +535,7 @@ it('GM_openDetailForm 画中画形态按尺寸请求窗口，缺少接口或被�
   await w.exposed.changeView('detail', { form: 'pip', options: { width: 820, height: 560 }, data: { mode: 'pip' } })
   expect(requested).toEqual([{ width: 820, height: 560 }])
   expect(w.exposed.status().detail).toMatchObject({ form: 'pip', open: true })
+  expect(w.exposed.status().detail.options).toMatchObject({ mask: false, maskBlur: false, shadow: false })
   await w.exposed.changeView('card')
   expect(popup.closed).toBe(true)
 
@@ -481,6 +543,7 @@ it('GM_openDetailForm 画中画形态按尺寸请求窗口，缺少接口或被�
   await w.exposed.changeView('detail', { form: 'pip', options: {}, data: { mode: 'fallback' } })
   expect(w.exposed.status().detail).toMatchObject({ form: 'dialog', open: true })
   expect(w.detailElement.open).toBe(true)
+  expect(w.detail().attrs.class).toEqual(expect.arrayContaining(['mask-hidden', 'mask-no-blur', 'no-shadow']))
   await w.exposed.changeView('card')
   expect(w.detailElement.open).toBe(false)
 
@@ -491,6 +554,14 @@ it('GM_openDetailForm 画中画形态按尺寸请求窗口，缺少接口或被�
   }
   await w.exposed.changeView('detail', { form: 'pip', options: {} })
   expect(w.exposed.status().detail).toMatchObject({ form: 'dialog', open: true })
+  expect(w.exposed.status().detail.options).toMatchObject({ mask: false, maskBlur: false, shadow: false })
+  await w.exposed.changeView('card')
+  await w.exposed.changeView('detail', { form: 'pip', options: { mask: true, maskBlur: true, shadow: true } })
+  expect(w.exposed.status().detail.options).toMatchObject({ mask: true, maskBlur: true, shadow: true })
+  await w.exposed.changeView('card')
+  await w.exposed.changeView('detail')
+  expect(w.exposed.status().detail).toMatchObject({ mask: true, maskBlur: true })
+  expect(w.detail().attrs.class).not.toContain('no-shadow')
   await w.exposed.changeView('card')
   w.unmount()
   w.reply()

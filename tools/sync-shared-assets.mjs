@@ -20,6 +20,14 @@ const ui = await transformWithEsbuild(await fs.readFile('native/widget-ui.js', '
   format: 'iife', globalName: 'XtabWidgetUI', target: 'es2022', minify: true,
 })
 await fs.writeFile('public/sandbox/ui.js', ui.code)
+const tasks = await transformWithEsbuild(await fs.readFile('native/script-tasks.js', 'utf8'), 'script-tasks.js', {
+  format: 'iife', globalName: 'XtabTasks', target: 'es2022', minify: true,
+})
+await fs.writeFile('public/sandbox/tasks.js', tasks.code)
+const player = await transformWithEsbuild(await fs.readFile('native/widget-player.js', 'utf8'), 'widget-player.js', {
+  format: 'iife', globalName: 'XtabPlayer', target: 'es2022', minify: true,
+})
+await fs.writeFile('public/sandbox/player.js', player.code)
 
 // 沙箱脚本使用固定文件名且站点对 JS 设置 12 小时缓存；在 HTML 中附加内容哈希，部署后自动命中新脚本。
 async function contentVersion(file) {
@@ -28,11 +36,15 @@ async function contentVersion(file) {
 const runnerVersion = await contentVersion('native/script-runner.js')
 const scrollbarsVersion = await contentVersion('native/widget-scrollbars.js')
 const uiVersion = await contentVersion('public/sandbox/ui.js')
+const tasksVersion = await contentVersion('public/sandbox/tasks.js')
+const playerVersion = await contentVersion('public/sandbox/player.js')
 // 统一使用 LF 输出，避免 Windows 检出时的 CRLF 被带入生成文件。
 const sandboxHtml = (await fs.readFile('native/script-runner.html', 'utf8'))
   .replace(/\r\n/g, '\n')
   .replace('./runner.js', `./runner.js?v=${runnerVersion}`)
   .replace('./scrollbars.js', `./scrollbars.js?v=${scrollbarsVersion}`)
   .replace('./ui.js', `./ui.js?v=${uiVersion}`)
+  .replace('./tasks.js', `./tasks.js?v=${tasksVersion}`)
+  .replace('./player.js', `./player.js?v=${playerVersion}`)
 await fs.writeFile('public/sandbox/widget.html', sandboxHtml)
 console.log('已同步当前页面共享模块与插件沙箱')

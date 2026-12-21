@@ -847,16 +847,6 @@
   gap: 2px;
   white-space: nowrap;
 }
-.xtab-store-meta .rec {
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: #eaf4ff;
-  color: #1476d4;
-}
-.dark .xtab-store-meta .rec {
-  background: #17304b;
-  color: #8cc3ff;
-}
 /* 操作按钮紧邻排列，作者信息独立靠左，不再把编辑和安装分散。 */
 .xtab-store-foot {
   display: flex;

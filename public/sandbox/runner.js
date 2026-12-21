@@ -43,7 +43,7 @@
  const detailCloseListeners=new Set(),detailClosedListeners=new Set();let detailCloseTask=null;
  // 同组件页面广播与后台端口共用的轻量消息监听。
  const pageMessageListeners=new Set();
- const mediaPlayers=new Map(),MEDIA_EVENTS=new Set(['loadedmetadata','play','playing','pause','ended','waiting','canplay','volumechange','error']);
+ const mediaPlayers=new Map(),MEDIA_EVENTS=new Set(['loadedmetadata','play','playing','pause','ended','waiting','canplay','volumechange','timeupdate','durationchange','seeking','seeked','ratechange','error']);
  // 关闭前仍可调用存储 RPC；保存失败只拒绝关闭，不把整个脚本标记为运行失败。
  async function beforeDetailClose(token){
   if(typeof token!=='string'||view!=='detail')return;
@@ -205,14 +205,26 @@
   if(rect.width<=0||rect.height<=0||rect.width>20000||rect.height>20000)throw Error('媒体尺寸无效');
   return rect;
  }
+ function mediaPicture(value){
+  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('画面设置必须为普通 JSON 对象');
+  const patch=clone(value),keys=['fit','brightness','contrast','saturation','temperature'];
+  for(const key of Reflect.ownKeys(value)){
+   if(!keys.includes(key))throw Error('画面设置字段无效');
+   const item=patch[key];
+   if(key==='fit'){if(!['contain','cover','fill'].includes(item))throw Error('画面填充模式无效');}
+   else if(typeof item!=='number'||!Number.isFinite(item)||item<(key==='temperature'?-1:0)||item>(key==='temperature'?1:2))throw Error('画面设置数值超出范围');
+  }
+  return patch;
+ }
  function mediaPatch(options={}){
   if(!options||typeof options!=='object'||Array.isArray(options))throw Error('媒体参数无效');
   const patch={};
   if(options.type!==undefined){if(!['auto','hls','video'].includes(options.type))throw Error('媒体类型无效');patch.type=options.type;}
-  for(const key of ['controls','autoplay','muted','loop'])if(options[key]!==undefined){if(typeof options[key]!=='boolean')throw Error('媒体参数无效');patch[key]=options[key];}
+  for(const key of ['controls','autoplay','muted','loop','pauseIndicator'])if(options[key]!==undefined){if(typeof options[key]!=='boolean')throw Error('媒体参数无效');patch[key]=options[key];}
   if(options.volume!==undefined){if(typeof options.volume!=='number'||!Number.isFinite(options.volume)||options.volume<0||options.volume>1)throw Error('音量必须在 0 到 1 之间');patch.volume=options.volume;}
   if(options.title!==undefined){if(typeof options.title!=='string'||options.title.length>120||/[\u0000-\u001f\u007f]/.test(options.title))throw Error('媒体标题无效');patch.title=options.title.trim();}
   if(options.radius!==undefined){if(typeof options.radius!=='number'||!Number.isFinite(options.radius)||options.radius<0||options.radius>64)throw Error('媒体圆角无效');patch.radius=options.radius;}
+  if(options.picture!==undefined)patch.picture=mediaPicture(options.picture);
   return patch;
  }
  async function createMedia(options={}){
@@ -227,6 +239,7 @@
   const call=(action,extra={})=>{if(disposed||!mediaPlayers.has(mediaId))return Promise.reject(abort());return request('media',{action,mediaId,...extra});};
   return Object.freeze({
    setRect(value){return call('rect',{rect:mediaRect(value)}).then(()=>undefined);},
+   setOverlayRects(value){if(!Array.isArray(value)||value.length>8)throw Error('媒体浮层矩形最多 8 个');return call('overlays',{rects:value.map(mediaRect)}).then(()=>undefined);},
    setVisible(value){if(typeof value!=='boolean')throw Error('显示参数无效');return call('visible',{visible:value}).then(()=>undefined);},
    setInteractive(value){if(typeof value!=='boolean')throw Error('交互参数无效');return call('interactive',{interactive:value}).then(()=>undefined);},
    play(){return call('play').then(()=>undefined);},
@@ -234,6 +247,8 @@
    seek(seconds){if(typeof seconds!=='number'||!Number.isFinite(seconds)||seconds<0)throw Error('播放位置无效');return call('seek',{seconds}).then(()=>undefined);},
    setMuted(value){if(typeof value!=='boolean')throw Error('静音参数无效');return call('muted',{muted:value}).then(()=>undefined);},
    setVolume(value){if(typeof value!=='number'||!Number.isFinite(value)||value<0||value>1)throw Error('音量必须在 0 到 1 之间');return call('volume',{volume:value}).then(()=>undefined);},
+   setPlaybackRate(value){if(typeof value!=='number'||!Number.isFinite(value)||value<0.25||value>4)throw Error('播放倍速必须在 0.25 到 4 之间');return call('rate',{playbackRate:value}).then(()=>undefined);},
+   setPicture(value){return call('picture',{picture:mediaPicture(value)}).then(()=>undefined);},
    load(url,opts={}){return call('load',{url:mediaUrl(url),...mediaPatch(opts)}).then(()=>undefined);},
    state(){return call('state');},
    on(event,callback){if(!MEDIA_EVENTS.has(event))throw Error('不支持的媒体事件');if(typeof callback!=='function')throw Error('监听必须是函数');let set=entry.listeners.get(event);if(!set){set=new Set();entry.listeners.set(event,set);}set.add(callback);return ()=>{set.delete(callback);};},
@@ -313,6 +328,16 @@
   polls.set(options.key,entry);entry.ready=request('poll',{action:'register',taskId,key:options.key,interval,retryInterval});entry.ready.catch(error=>{if(!entry.stopped){entry.stopped=true;if(polls.get(options.key)===entry)polls.delete(options.key);report(error);}});return entry.handle;
  }
  async function loadLibrary(url){
+  if(disposed)throw abort();
+  if(url==='player'){
+   if(view==='background')throw Error('后台不支持播放器库');
+   if(typeof globalThis.XtabPlayer?.createPlayer!=='function')throw Error('内置播放器库不可用');
+   if(!libraries.has('builtin:player')){
+    const sdk={createMedia,storage:storage('config'),onDispose(callback){if(disposed)throw abort();if(typeof callback!=='function')throw Error('监听必须是函数');disposers.add(callback);return ()=>disposers.delete(callback);}};
+    libraries.set('builtin:player',Object.freeze({createPlayer(container,options){if(disposed)throw abort();return globalThis.XtabPlayer.createPlayer(container,options,sdk);}}));
+   }
+   return libraries.get('builtin:player');
+  }
   const local=localFilePath(url);
   const href=local?'file:'+local:new URL(url).href;
   if(libraries.has(href))return libraries.get(href);
@@ -462,7 +487,10 @@
     getAttribute(name){return cardState.attributes.get(cardAttributeName(name))??null;},
    });
    // notesStorage 仅用于备忘录正文，独立于通用 GM SDK 与配置存储。
-   const api={notesStorage:storage('notes'),root:document.getElementById('root'),GM_info:info,GM_staticCard:Object.freeze({entry:options=>declareStatic('entry',options),ready:options=>declareStatic('ready',options)}),GM_ui:uiAPI,GM_addStyle(css){const node=document.createElement('style');node.textContent=String(css);document.head.append(node);return node;},GM_storage:storage('local'),GM_cloudStorage:storage('config'),GM_fetch:gmFetch,GM_loadLibrary:loadLibrary,GM_poll:poll,GM_createMedia:createMedia,GM_renderPage:gmRenderPage,
+   let taskRuntime;
+   function tasks(){if(disposed)throw abort();if(!taskRuntime){if(!globalThis.XtabTasks?.createTaskRuntime)throw Error('通用任务 SDK 未加载');taskRuntime=globalThis.XtabTasks.createTaskRuntime({view,storage:api.GM_storage,connect:api.GM_backgroundConnect,onMessage:api.GM_onBackgroundMessage,broadcast:api.GM_backgroundBroadcast,onState:api.GM_onBackgroundStateChange,output:params=>request('taskOutput',params)});disposers.add(()=>taskRuntime.dispose());}return taskRuntime;}
+   const taskAPI=Object.freeze(Object.fromEntries(['register','submit','list','onChange','cancel'].map(name=>[name,(...args)=>tasks()[name](...args)])));
+   const api={GM_jobs:taskAPI,notesStorage:storage('notes'),root:document.getElementById('root'),GM_info:info,GM_staticCard:Object.freeze({entry:options=>declareStatic('entry',options),ready:options=>declareStatic('ready',options)}),GM_ui:uiAPI,GM_addStyle(css){const node=document.createElement('style');node.textContent=String(css);document.head.append(node);return node;},GM_storage:storage('local'),GM_cloudStorage:storage('config'),GM_fetch:gmFetch,GM_loadLibrary:loadLibrary,GM_poll:poll,GM_createMedia:createMedia,GM_renderPage:gmRenderPage,
     // 插件包资源统一按相对路径读取，返回 data 地址、文本或 base64；离线时由宿主本机缓存响应。
     GM_readFile(path,options={}){const mode=['text','base64','dataurl'].includes(options?.mode)?options.mode:'dataurl';return request('file',{path:String(path),mode});},
     // 最多声明 32 个有限矩形，宿主负责裁切命中范围；预览不提升桌面浮层。
@@ -504,9 +532,9 @@
      if(data!==undefined)payload.data=clone(data);
      return request('detail',payload).then(()=>undefined);
     },
-    // 仅卡片视图按形态打开详情：dialog 普通页内弹窗，pip 无边框画中画，popup 独立浮出窗口；宿主不支持时自动回退普通弹窗。
+    // 卡片打开详情；详情内按形态导航到新实例，先完成关闭前保存，卡片保持冻结。
     GM_openDetailForm(form,options={},data){
-     if(view!=='card')throw Error('仅卡片视图可按形态打开详情');
+     if(view!=='card'&&view!=='detail')throw Error('仅卡片或详情视图可按形态打开详情');
      if(!['dialog','pip','popup'].includes(form))throw Error('详情形态无效，仅支持 dialog、pip 或 popup');
      if(!options||typeof options!=='object'||Array.isArray(options))throw Error('详情选项必须为对象');
      if(Object.hasOwn(options,'data')){if(data===undefined)data=options.data;const {data:_data,...rest}=options;options=rest;}

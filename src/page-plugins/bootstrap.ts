@@ -206,6 +206,9 @@ function pagePluginRuntime(meta: RuntimeMeta) {
     GM_cloudStorage: storage('config'),
     GM_getLocation: () => request('location'),
     GM_fetch: (url: unknown, options?: unknown) => request('fetch', { url: String(url), options: requestOptions(options) }).then(response),
+    async GM_loadLibrary(name: unknown): Promise<never> {
+      throw Error(name === 'player' ? '网页插件不支持内置播放器库；请在桌面组件、详情或独立页使用' : '网页插件不支持动态加载库')
+    },
     GM_openURL: (url: unknown) => request('open', { url: String(url) }).then(() => undefined),
     GM_registerMenuCommand(label: unknown, callback: unknown, control?: MenuControl) {
       if (typeof callback !== 'function') throw Error('菜单回调必须是函数')
@@ -233,6 +236,7 @@ const GM_NAMES = [
   'GM_cloudStorage',
   'GM_getLocation',
   'GM_fetch',
+  'GM_loadLibrary',
   'GM_openURL',
   'GM_registerMenuCommand',
   'GM_onDispose',
