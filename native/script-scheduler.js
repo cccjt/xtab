@@ -63,14 +63,14 @@ export function createScriptScheduler({ read, write, now = Date.now, setTimer = 
 
   // 一个 id 的保存串行化，新实例读取等待旧保存完成，防止旧保存覆盖新结果。
   function persist(task, record) {
-    const previous = writes.get(task.id) || Promise.resolve();
+    const previous = writes.get(task.cacheId) || Promise.resolve();
     const pending = previous.catch(() => {}).then(() => {
       assertActive(task);
-      return write(task.id, copyJson(record));
+      return write(task.cacheId, copyJson(record));
     });
-    writes.set(task.id, pending);
-    pending.then(() => { if (writes.get(task.id) === pending) writes.delete(task.id); },
-      () => { if (writes.get(task.id) === pending) writes.delete(task.id); });
+    writes.set(task.cacheId, pending);
+    pending.then(() => { if (writes.get(task.cacheId) === pending) writes.delete(task.cacheId); },
+      () => { if (writes.get(task.cacheId) === pending) writes.delete(task.cacheId); });
     return pending;
   }
 
@@ -103,11 +103,11 @@ export function createScriptScheduler({ read, write, now = Date.now, setTimer = 
     if (task.inFlight) return task.inFlight;
     task.controller = new AbortController();
     const observed = JSON.stringify(task.record);
-    task.inFlight = Promise.resolve().then(() => withLock(task.id, task.controller.signal, async protectedRead => {
+    task.inFlight = Promise.resolve().then(() => withLock(task.cacheId, task.controller.signal, async protectedRead => {
       assertActive(task);
       if (protectedRead) {
         let latest;
-        try { latest = restore(await read(task.id)); }
+        try { latest = restore(await read(task.cacheId)); }
         catch (error) {
           assertActive(task);
           // 回读失败不等于缺失，保留磁盘记录并仅在内存安排下一次尝试。
@@ -169,7 +169,7 @@ export function createScriptScheduler({ read, write, now = Date.now, setTimer = 
       || typeof options.load !== 'function' || typeof options.onData !== 'function'
       || (options.onError !== undefined && typeof options.onError !== 'function')) throw new TypeError('GM_poll 参数无效');
     if (tasks.has(id)) return tasks.get(id).handle;
-    const task = { id, options: { ...options, retryInterval: options.retryInterval ?? options.interval },
+    const task = { id, cacheId: options.cacheId || id, options: { ...options, retryInterval: options.retryInterval ?? options.interval },
       active: true, ready: false, record: undefined, inFlight: null, controller: new AbortController() };
     let rejectStopped;
     const stopped = new Promise((_, reject) => { rejectStopped = reject; });
@@ -205,12 +205,12 @@ export function createScriptScheduler({ read, write, now = Date.now, setTimer = 
       },
     };
     tasks.set(id, task);
-    task.initialized = Promise.resolve().then(() => withLock(task.id, task.controller.signal, async () => {
+    task.initialized = Promise.resolve().then(() => withLock(task.cacheId, task.controller.signal, async () => {
       // 已开始的原子保存不能撤回；先等待它，避免新实例与旧保存发生倒序。
-      await writes.get(id)?.catch(() => {});
+      await writes.get(task.cacheId)?.catch(() => {});
       assertActive(task);
       let record;
-      try { record = restore(await read(id)); } catch (error) { fail(task, error); }
+      try { record = restore(await read(task.cacheId)); } catch (error) { fail(task, error); }
       assertActive(task);
       task.record = record;
       if (record && (record.interval !== task.options.interval || record.retryInterval !== task.options.retryInterval)) {

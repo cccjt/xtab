@@ -375,6 +375,7 @@ async function initialize(event: Event) {
     pageChannel.start()
     host = createScriptHost({
       component: /^[A-Za-z0-9_-]{1,64}$/.test(component) ? component : 'tmp-' + uid,
+      cacheComponent: instanceId || component,
       runId: run,
       preview: false,
       initialStorage,

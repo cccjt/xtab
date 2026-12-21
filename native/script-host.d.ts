@@ -19,6 +19,8 @@ export interface ScriptHostOptions {
   onMedia?: (params?: Record<string, unknown>) => unknown
   /** 隐藏后台视图：跳过页面可见性对轮询与存储检查的暂停限制。 */
   background?: boolean
+  /** 默认卡片禁止使用持续媒体阻止冻结。 */
+  freezeCard?: boolean
   /** 组件界面连接/控制本组件后台上下文的 RPC。 */
   onBackground?: (params?: Record<string, unknown>) => unknown
   onStaticCard?: (params: Record<string, unknown>) => unknown

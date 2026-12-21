@@ -35,6 +35,27 @@ it('休眠接管只读取真实期限且保存中保持 busy，不重置缓存�
   s.scheduler.dispose()
 })
 
+it('同页独立运行句柄共享稳定缓存与业务锁，停止旧句柄不影响另一视图', async () => {
+  const ctx = vm.createContext({ AbortController, DOMException, console, setTimeout, clearTimeout })
+  vm.runInContext(fs.readFileSync('native/script-scheduler.js', 'utf8').replaceAll('export function', 'function'), ctx)
+  let tail = Promise.resolve(), record: any
+  const withLock = (_id: string, _signal: AbortSignal, work: Function) => {
+    const result = tail.then(() => work(true)); tail = result.catch(() => {}); return result
+  }
+  const read = vi.fn(async () => record), write = vi.fn(async (_id, value) => { record = value })
+  const scheduler = ctx.createScriptScheduler({ read, write, withLock, now: () => 1000, setTimer: () => 0, clearTimer() {} })
+  const load = vi.fn(async () => 42), firstData = vi.fn(), secondData = vi.fn()
+  const first = scheduler.register('run-a', { key: 'weather', cacheId: 'shared', interval: 3600000, load, onData: firstData })
+  const second = scheduler.register('run-b', { key: 'weather', cacheId: 'shared', interval: 3600000, load, onData: secondData })
+  await settle()
+  expect(load).toHaveBeenCalledTimes(1)
+  expect(firstData).toHaveBeenCalled(); expect(secondData).toHaveBeenCalled()
+  expect(write).toHaveBeenCalledWith('shared', expect.objectContaining({ data: 42 }))
+  first.stop(); await second.refresh()
+  expect(load).toHaveBeenCalledTimes(1)
+  scheduler.dispose()
+})
+
 it('跨标签锁内回读失败按重试期限等待，不覆盖缓存或立即循环请求', async () => {
   const ctx = vm.createContext({ AbortController, DOMException, console, setTimeout, clearTimeout })
   vm.runInContext(fs.readFileSync('native/script-scheduler.js', 'utf8').replaceAll('export function', 'function'), ctx)

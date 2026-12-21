@@ -296,6 +296,42 @@ function runner(debug = false, extraContext: Record<string, unknown> = {}) {
   }
 }
 
+it('后台 rAF 停止时仍确认稳定内容，尺寸恢复也会重新检查首帧', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  try {
+    let resize: Function = () => {}, width = 0
+    const r = runner(false, {
+      MutationObserver: class { observe() {} disconnect() {} },
+      ResizeObserver: class { constructor(fn: Function) { resize = fn } observe() {} disconnect() {} },
+      requestAnimationFrame: () => 1, cancelAnimationFrame() {},
+      getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1', getPropertyValue: () => '' }),
+    })
+    r.root.childNodes = [{ nodeType: 1, localName: 'div', getBoundingClientRect: () => ({ width, height: 140 }), childNodes: [{ nodeType: 3, textContent: '已加载' }] }]
+    await r.start('', undefined, 'detail')
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(r.messages.some(m => m.type === 'xtab-script:viewPainted')).toBe(false)
+    width = 300; resize()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(r.messages.filter(m => m.type === 'xtab-script:viewPainted')).toHaveLength(1)
+    await r.send({ type: 'xtab-script:dispose' })
+    expect(vi.getTimerCount()).toBe(0)
+  } finally { vi.useRealTimers() }
+})
+
+it('后台停止绘制回调时采集不会超时退成通用入口', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  try {
+    const r = runner(false, { requestAnimationFrame: () => 1, cancelAnimationFrame() {}, getComputedStyle: () => ({ display: 'block', visibility: 'visible', getPropertyValue: () => '' }) })
+    Object.assign(r.root, { nodeType: 1, localName: 'main', attributes: [], querySelector: () => null, getBoundingClientRect: () => ({ width: 300, height: 140 }), childNodes: [{ nodeType: 3, textContent: '真实内容' }] })
+    await r.start('', undefined, 'card')
+    await r.send({ type: 'xtab-script:staticCapture', token: 'hidden', mode: 'auto' })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(r.messages.find(m => m.type === 'xtab-script:staticCapture')?.value.card.tree.children).toEqual(['真实内容'])
+    await r.send({ type: 'xtab-script:dispose' })
+    expect(vi.getTimerCount()).toBe(0)
+  } finally { vi.useRealTimers() }
+})
+
 it('详情可见首屏跨两帧交接，隐藏或空内容不误报，销毁后停止观察', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   let mutation: Function = () => {}
@@ -378,6 +414,17 @@ it('只按请求采集白名单节点，保留原位图，输入区阻止休眠�
   r.root.querySelector = () => ({ tagName: 'INPUT' })
   await r.send({ type: 'xtab-script:staticCapture', token: 'b' })
   expect(r.messages.at(-1).value).toMatchObject({ token: 'b', error: expect.stringContaining('交互') })
+})
+
+it('默认冻结允许销毁旧卡片通知监听，但仍拒绝复制输入内容', async () => {
+  const r=runner(false,{TextEncoder,getComputedStyle:()=>({display:'block',visibility:'visible',getPropertyValue:()=>''})})
+  Object.assign(r.root,{nodeType:1,localName:'main',querySelector:()=>null,getBoundingClientRect:()=>({width:300,height:140}),childNodes:[{nodeType:3,textContent:'卡片'}]})
+  await r.start('GM_onDetailClose(()=>{})',undefined,'card')
+  await r.send({type:'xtab-script:staticCapture',token:'auto',mode:'auto'})
+  expect(r.messages.at(-1).value.card).toBeDefined()
+  r.root.querySelector=()=>({tagName:'INPUT'})
+  await r.send({type:'xtab-script:staticCapture',token:'input',mode:'auto'})
+  expect(r.messages.at(-1).value.error).toContain('交互')
 })
 
 it('大型月历样式去重后可采集，业务读取未结束的拒绝允许稍后重试', async () => {
@@ -825,6 +872,34 @@ it('轮询只注册一次，共用句柄，停止后拒绝刷新', async () => {
   expect(r.messages.find((m) => m.type === 'xtab-script:pollResult').value.data).toEqual({ temp: 2 })
   r.root.task.stop()
   await expect(r.root.task.refresh()).rejects.toMatchObject({ name: 'AbortError' })
+})
+it('poll 自动提高间隔并限制单任务，失败注册和 stop 释放名额', async () => {
+  const r = runner(true)
+  await r.start("root.register=key=>GM_poll({key,interval:1000,retryInterval:600000,load:async()=>1,onData(){}});root.task=root.register('a');")
+  const registration = r.messages.find(m => m.value?.service === 'poll')
+  expect(registration.value.params).toMatchObject({ interval: 3600000, retryInterval: 3600000 })
+  expect(r.messages.some(m => m.type === 'xtab-script:debug' && JSON.stringify(m).includes('1 小时'))).toBe(true)
+  expect(() => r.root.register('b')).toThrow('一个')
+  await r.send({ type: 'xtab-script:serviceResult', id: registration.value.id, error: '注册失败' })
+  await flush()
+  expect(() => { r.root.task = r.root.register('b') }).not.toThrow()
+  r.root.task.stop()
+  expect(() => r.root.register('c')).not.toThrow()
+})
+it('强制刷新需要真实用户手势，自动调用不能绕过轮询周期', async () => {
+  const r = runner()
+  await r.start("root.task=GM_poll({key:'a',interval:3600000,load:async()=>1,onData(){}})")
+  await expect(r.root.task.refresh({ force: true })).rejects.toThrow('点击或键盘')
+  const register = r.messages.find(m => m.value?.service === 'poll')
+  await r.send({ type: 'xtab-script:serviceResult', id: register.value.id })
+  r.gesture()
+  const refreshed = r.root.task.refresh({ force: true })
+  await flush()
+  const refresh = r.messages.find(m => m.value?.service === 'poll' && m.value.params.action === 'refresh')
+  expect(refresh.value.params.force).toBe(true)
+  await r.send({ type: 'xtab-script:serviceResult', id: refresh.value.id })
+  await refreshed
+  await expect(r.root.task.refresh({ force: true })).rejects.toThrow('点击或键盘')
 })
 it('注册回执未到达时停止也立即拒绝正在等待的刷新', async () => {
   const r = runner()

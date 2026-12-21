@@ -56,27 +56,34 @@
  // 卡片右键菜单的回调留在沙箱，宿主只保存显示字段并转发点击。
  const menuEntries=new Map(),menuHandlers=new Map();let menuSerial=0;
  const send=(type,value)=>parent.postMessage({type:'xtab-script:'+type,run,value},'*');
+ // 后台或被遮挡的 iframe 可能暂停 rAF；有界等待仍需经过两次布局与最终安全校验。
+ function layoutTick(callback){
+  let frame,timer,done=false;
+  const cancel=()=>{if(done)return;done=true;clearTimeout(timer);if(typeof cancelAnimationFrame==='function')cancelAnimationFrame(frame);disposers.delete(cancel);};
+  const finish=()=>{if(done)return;cancel();if(!disposed)callback();};
+  disposers.add(cancel);timer=setTimeout(finish,250);frame=requestAnimationFrame(finish);return cancel;
+ }
  // 首屏绘制与业务请求分开：组件自己的加载界面也可接替宿主加载层。
  function observeFirstPaint(){
   if(!['card','detail'].includes(view)||typeof MutationObserver!=='function'||typeof requestAnimationFrame!=='function')return;
-  const root=document.getElementById('root');let raf=0,done=false;
+  const root=document.getElementById('root');let cancelFrame=null,done=false;
   function visible(node){if(node.nodeType===3)return !!node.textContent?.trim();if(node.nodeType!==1||['script','style','link'].includes(node.localName))return false;const css=getComputedStyle(node);if(css.display==='none'||css.visibility==='hidden'||css.opacity==='0')return false;const rect=node.getBoundingClientRect?.();if(rect&&(!rect.width||!rect.height))return false;return ['img','svg','input','canvas'].includes(node.localName)||Array.from(node.childNodes||[]).some(visible);}
-  function check(){if(done||disposed||raf||!Array.from(root.childNodes||[]).some(visible))return;raf=requestAnimationFrame(()=>{raf=requestAnimationFrame(()=>{raf=0;if(disposed||done)return;if(!Array.from(root.childNodes||[]).some(visible))return;done=true;observer.disconnect();send('viewPainted',{});});});}
-  const observer=new MutationObserver(check);observer.observe(root,{subtree:true,childList:true,characterData:true,attributes:true});check();disposers.add(()=>{done=true;observer.disconnect();if(raf)cancelAnimationFrame(raf);});
+  function check(){if(done||disposed||cancelFrame||!Array.from(root.childNodes||[]).some(visible))return;cancelFrame=layoutTick(()=>{cancelFrame=layoutTick(()=>{cancelFrame=null;if(disposed||done)return;if(!Array.from(root.childNodes||[]).some(visible))return;done=true;observer.disconnect();resize?.disconnect();send('viewPainted',{});});});}
+  const observer=new MutationObserver(check),resize=typeof ResizeObserver==='function'?new ResizeObserver(check):null;observer.observe(root,{subtree:true,childList:true,characterData:true,attributes:true});resize?.observe(root);check();disposers.add(()=>{done=true;observer.disconnect();resize?.disconnect();cancelFrame?.();});
  }
- // 只按宿主请求采集安全 HTML；首屏封面不暂停脚本，也不做截图。
+ // 只按宿主请求采集安全画面；默认卡片在采集成功后由宿主卸载。
  async function captureStatic(token,mode){
   if(view!=='card'||disposed)return;
   try{
    const root=document.getElementById('root');
-   function assertSafe(){if(requests.size||loads.size)throw Object.assign(Error('卡片业务读取尚未结束'),{retryable:true});if(mediaPlayers.size||(mode!=='cover'&&(menuEntries.size||detailClosedListeners.size))||root.matches?.('[contenteditable],[data-xtab-private],[aria-busy="true"],[data-xtab-loading]')||root.querySelector?.('input,textarea,select,[contenteditable],[data-xtab-private],video,audio,canvas,[aria-busy="true"],[data-xtab-loading]'))throw Error('卡片仍有交互、任务或私密内容');}
+   function assertSafe(){if(requests.size||loads.size)throw Object.assign(Error('卡片业务读取尚未结束'),{retryable:true});if(mediaPlayers.size||(!['cover','auto'].includes(mode)&&(menuEntries.size||detailClosedListeners.size))||root.matches?.('[contenteditable],[data-xtab-private],[aria-busy="true"],[data-xtab-loading]')||root.querySelector?.('input,textarea,select,[contenteditable],[data-xtab-private],video,audio,canvas,[aria-busy="true"],[data-xtab-loading]'))throw Error('卡片仍有交互、任务或私密内容');}
    assertSafe();
    if(mode==='entry'){send('staticCapture',{token,safe:true});return;}
    if(document.fonts?.ready)await document.fonts.ready;
    // 两帧前后核对实际布局；仍在变动时交给宿主有界重试，不保存过渡画面。
    const geometry=()=>JSON.stringify([root,...Array.from(root.querySelectorAll?.('*')||[]).slice(0,500)].map(node=>{const r=node.getBoundingClientRect?.();return r?[r.x,r.y,r.width,r.height]:null;}));
    const before=geometry();
-   if(typeof requestAnimationFrame==='function')await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+   if(typeof requestAnimationFrame==='function')await new Promise(resolve=>layoutTick(()=>layoutTick(resolve)));
    if(disposed)throw Error('卡片已停止');assertSafe();
    if(before!==geometry()||document.fonts?.status==='loading'||root.getAnimations?.({subtree:true}).some(a=>a.playState==='running'&&Number.isFinite(a.effect?.getComputedTiming().endTime)))throw Object.assign(Error('卡片布局或字体尚未稳定'),{retryable:true});
    const allowed=new Set('div button span p b strong em i small br ul ol li section article header footer main h1 h2 h3 h4 img svg g path circle ellipse rect line polyline polygon text tspan time label figure figcaption dl dt dd abbr mark hr'.split(' '));
@@ -293,13 +300,17 @@
   if(disposed)throw abort();
   if(!options||typeof options.key!=='string'||!options.key||!Number.isFinite(options.interval)||options.interval<=0||!Number.isFinite(options.retryInterval??options.interval)||(options.retryInterval??options.interval)<=0||typeof options.load!=='function'||typeof options.onData!=='function'||options.onError!==undefined&&typeof options.onError!=='function')throw Error('GM_poll 参数无效');
   if(polls.has(options.key))return polls.get(options.key).handle;
+  if(polls.size)throw Error('每个组件只能注册一个 GM_poll 任务，请先 stop 旧任务');
+  // 旧组件的正数短周期自动提高，开发者控制台给出迁移提示。
+  const interval=Math.max(3600000,options.interval),retryInterval=Math.max(3600000,options.retryInterval??options.interval);
+  if(interval!==options.interval||retryInterval!==(options.retryInterval??options.interval))console.warn('GM_poll 的 interval / retryInterval 最低为 1 小时，已自动提高，请修改组件源码');
   const taskId=String(++serial),entry={taskId,options,stopped:false,handle:null,ready:null};
   let rejectStopped;const stopped=new Promise((_,reject)=>{rejectStopped=reject;});stopped.catch(()=>{});
   entry.handle=Object.freeze({
-   async refresh(settings={}){if(entry.stopped||disposed)throw abort();await Promise.race([entry.ready.then(()=>{if(entry.stopped||disposed)throw abort();return request('poll',{action:'refresh',taskId,force:settings.force===true});}),stopped]);},
+   async refresh(settings={}){if(entry.stopped||disposed)throw abort();if(settings.force===true){if(Date.now()>gestureUntil)throw Error('请在点击或键盘事件中强制刷新');gestureUntil=0;}await Promise.race([entry.ready.then(()=>{if(entry.stopped||disposed)throw abort();return request('poll',{action:'refresh',taskId,force:settings.force===true});}),stopped]);},
    stop(){if(entry.stopped)return;entry.stopped=true;rejectStopped(abort());polls.delete(options.key);for(const [callId,load]of loads)if(load.taskId===taskId){load.controller.abort();loads.delete(callId);}if(!disposed)void request('poll',{action:'stop',taskId}).catch(report);},
   });
-  polls.set(options.key,entry);entry.ready=request('poll',{action:'register',taskId,key:options.key,interval:options.interval,retryInterval:options.retryInterval??options.interval});entry.ready.catch(error=>{if(!entry.stopped)report(error);});return entry.handle;
+  polls.set(options.key,entry);entry.ready=request('poll',{action:'register',taskId,key:options.key,interval,retryInterval});entry.ready.catch(error=>{if(!entry.stopped){entry.stopped=true;if(polls.get(options.key)===entry)polls.delete(options.key);report(error);}});return entry.handle;
  }
  async function loadLibrary(url){
   const local=localFilePath(url);

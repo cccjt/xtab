@@ -3,6 +3,58 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 
 const cleanups: (() => void)[] = []
+it('跨页占位等待中暂停或销毁，不会迟到启动任务或泄漏名额', async () => {
+  for (const dispose of [false, true]) {
+    const s = setup(), h = s.host(), lease = deferred<any>(), release = vi.fn(async () => {})
+    s.ctx.claimScriptPoll = () => lease.promise
+    const registration = h.poll('register')
+    const observed = registration.catch((error: Error) => error)
+    await settle()
+    expect(h.api.canSleep()).toBe(false)
+    if (dispose) h.api.stop(); else h.api.pause()
+    lease.resolve(release)
+    const result = await observed
+    expect(release).toHaveBeenCalledOnce()
+    expect(h.loads()).toHaveLength(0)
+    if (dispose) expect(result).toMatchObject({ name: 'AbortError' })
+    else {
+      expect(result).toBeUndefined()
+      await h.poll('stop')
+    }
+  }
+})
+it('同组件的不同宿主不能注册不同 poll，释放后才能换 key', async () => {
+  const s = setup(), first = s.host(), second = s.host()
+  await first.poll('register')
+  await expect(second.poll('register', { key: 'other' })).rejects.toThrow('一个')
+  await first.poll('stop')
+  await expect(second.poll('register', { key: 'other' })).resolves.toBeUndefined()
+})
+it('同 key 的并行宿主各自接收结果，停止其中一个不会停止另一个', async () => {
+  const s = setup(), first = s.host(), second = s.host()
+  await first.poll('register'); await second.poll('register'); await settle()
+  expect(first.loads()).toHaveLength(1)
+  expect(second.loads()).toHaveLength(1)
+  first.api.stop()
+  second.api.result({ callId: second.loads()[0].callId, data: 2 })
+  await settle()
+  expect(second.send.mock.calls.some(([m]) => m.type === 'xtab-script:pollData' && m.data === 2)).toBe(true)
+})
+it('宿主也提高 poll 间隔，并拒绝第二任务及暂停时追加任务', async () => {
+  const s = setup(), h = s.host(true)
+  await h.poll('register', { interval: 1000, retryInterval: 600000 })
+  await settle()
+  const load = h.loads()[0]
+  h.api.result({ callId: load.callId, data: { temp: 2 } })
+  await settle()
+  expect(h.api.getWakeSchedule().retryInterval).toBe(3600000)
+  await expect(h.poll('register', { taskId: 'other', key: 'other' })).rejects.toThrow('一个')
+  h.api.pause()
+  await expect(h.poll('register', { taskId: 'other', key: 'other' })).rejects.toThrow('一个')
+  await h.poll('stop')
+  await expect(h.poll('register', { taskId: 'other', key: 'other' })).resolves.toBeUndefined()
+})
+
 it('休眠屏障等待配置保存，失败后保持存活以保留未保存状态', async () => {
   const s = setup(), h = s.host(), saved = deferred<void>()
   await settle()
@@ -16,6 +68,22 @@ it('休眠屏障等待配置保存，失败后保持存活以保留未保存状�
   await expect(h.storage('config', 'set', { key: 'preferences', value: { city: '北京' } })).rejects.toThrow('磁盘写入失败')
   expect(h.api.canSleep()).toBe(false)
   await expect(h.api.waitForIdle()).rejects.toThrow()
+})
+it('已授权的独立后台不要求桌面卡片常驻', async () => {
+  const runtime=setup(),onBackground=vi.fn(async()=>({state:'running'}))
+  const h=runtime.host(false,{onBackground})
+  await h.api.handle('background-connect','background',{action:'connect'})
+  expect(onBackground).toHaveBeenCalled()
+  expect(h.api.canSleep()).toBe(true)
+  h.api.stop()
+  expect(onBackground).toHaveBeenCalledTimes(1)
+})
+it('卡片不能借媒体对象阻止冻结，详情媒体能力保持独立', async () => {
+  const runtime=setup(),onMedia=vi.fn()
+  const h=runtime.host(false,{freezeCard:true,onMedia})
+  await expect(h.api.handle('media','media',{action:'create'})).rejects.toThrow('静态卡片不运行媒体')
+  expect(onMedia).not.toHaveBeenCalled()
+  expect(h.api.canSleep()).toBe(true)
 })
 it('定位只从宿主读取，预览不暴露用户真实城市', async () => {
   const runtime = setup()
@@ -173,12 +241,13 @@ function setup() {
   })
   Object.assign(window, { __XTAB_SERVICE: call })
   const ctx = vm.createContext({ window, document, console, AbortController, DOMException, setTimeout, clearTimeout, URL, Request })
-  for (const file of ['script-model', 'script-scheduler', 'script-host'])
+  for (const file of ['script-model', 'script-scheduler', 'script-poll-registry', 'script-host'])
     vm.runInContext(
       fs
         .readFileSync(`native/${file}.js`, 'utf8')
         .replace(/^import .*;\s*$/gm, '')
         .replaceAll('export function', 'function')
+        .replaceAll('export async function', 'async function')
         .replaceAll('export const', 'const'),
       ctx,
     )

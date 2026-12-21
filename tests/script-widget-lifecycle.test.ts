@@ -32,19 +32,132 @@ it('刷新先同步显示缓存，配置读取和启动队列阻塞时也不出�
   first.unmount(); second.unmount()
 })
 
-it('普通展示卡片保存图片首屏封面但继续运行，下次打开先显示封面', async () => {
+it('普通卡片默认保存图片后卸载，热缓存不再启动 iframe', async () => {
   vi.useFakeTimers()
   try {
     const w = widget({ preview: false })
     await w.frame.attrs.onLoad(); w.receive('xtab-script:ready', null); w.receive('xtab-script:viewPainted', null)
     await vi.advanceTimersByTimeAsync(1000)
-    expect(w.exposed.status().running).toBe(true)
-    expect(w.hosts[0].stopped).toBe(false)
-    const next = widget({ preview: false, displayCache: w.displayCache, initialService: () => new Promise(() => {}) })
+    expect(w.exposed.status().running).toBe(false)
+    expect(w.hosts[0].stopped).toBe(true)
+    const next = widget({ preview: false, displayCache: w.displayCache })
     expect(next.exposed.status().static).toBe(true)
     expect(next.hosts).toHaveLength(0)
     w.unmount(); next.unmount()
   } finally { vi.useRealTimers() }
+})
+it('组件声明展示更新时间不能绕过一小时自动调度下限', async () => {
+  vi.useFakeTimers()
+  try {
+    const w = widget({ preview: false }), start = Date.now()
+    await w.frame.attrs.onLoad(); w.receive('xtab-script:ready', null)
+    await w.hosts[0].options.onStaticCard({ mode: 'entry', title: '入口', action: { type: 'detail' }, nextRefreshAt: start + 1000 })
+    await vi.advanceTimersByTimeAsync(100)
+    const record = w.displayCache.findLatest(['light','test',snapshotCache.snapshotSignature(w.props.data),'light','','package'])?.record
+    expect(record?.nextRefreshAt).toBeGreaterThanOrEqual(start + 3600000)
+    w.unmount()
+  } finally { vi.useRealTimers() }
+})
+
+// 默认休眠必须继承宿主截止时间，详情打开仍立即提供加载反馈。
+it('普通卡片继承轮询到期时间，点击立即打开详情并在关闭后重新运行', async () => {
+  vi.useFakeTimers()
+  try {
+    const w=widget({preview:false})
+    await w.frame.attrs.onLoad();w.receive('xtab-script:ready',null)
+    const deadline=Date.now()+600000
+    w.hosts[0].getWakeSchedule=()=>({nextRunAt:deadline})
+    w.receive('xtab-script:viewPainted',null)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(w.exposed.status().running).toBe(false)
+    expect(w.exposed.status().static).toBe(true)
+    const record=w.displayCache.findLatest(['light','test',snapshotCache.snapshotSignature(w.props.data),'light','', 'package'])?.record
+    expect(record?.nextRefreshAt).toBe(deadline)
+    const card=w.render().children[1].children[0].children.find((n:any)=>n?.attrs?.class==='xtab-static-card')
+    card.attrs.onClick({type:'click',stopPropagation(){}})
+    await vi.advanceTimersByTimeAsync(1)
+    expect(w.detailElement.open).toBe(true)
+    expect(w.exposed.status().detail.loading).toBe(true)
+    await w.exposed.changeView('card')
+    expect(w.exposed.status().running).toBe(true)
+    w.unmount()
+  } finally {vi.useRealTimers()}
+})
+
+it('不可安全复制的卡片只保留通用入口并冻结，不复制私密区域', async () => {
+  vi.useFakeTimers()
+  try {
+    const w=widget({preview:false,captureReply:()=>({error:'卡片包含私密区域'})})
+    await w.frame.attrs.onLoad();w.receive('xtab-script:ready',null);w.receive('xtab-script:viewPainted',null)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(w.hosts[0].stopped).toBe(true)
+    expect(w.exposed.status().static).toBe(true)
+    w.unmount()
+  }finally{vi.useRealTimers()}
+})
+
+it('自动休眠等待业务写入，显示缓存失败不让卡片永久常驻', async () => {
+  vi.useFakeTimers()
+  try {
+    const w=widget({preview:false})
+    await w.frame.attrs.onLoad();w.receive('xtab-script:ready',null)
+    let busy=true;w.hosts[0].canSleep=()=>!busy
+    w.receive('xtab-script:viewPainted',null)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(w.hosts[0].stopped).toBe(false)
+    busy=false;w.displayCache.write=()=>false
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(w.hosts[0].stopped).toBe(true)
+    expect(w.exposed.status().static).toBe(true)
+    w.unmount()
+  }finally{vi.useRealTimers()}
+})
+
+// 运行时间与交互异常不能成为默认冻结的隐式豁免。
+it('卡片启动时不可聚焦或输入，空首帧也会生成入口并冻结', async () => {
+  vi.useFakeTimers()
+  try {
+    const w=widget({preview:false})
+    expect(w.frame.attrs.inert).toBe(true)
+    expect(w.frame.attrs.tabindex).toBe(-1)
+    await w.frame.attrs.onLoad();w.receive('xtab-script:ready',null)
+    await vi.advanceTimersByTimeAsync(17000)
+    expect(w.hosts[0].stopped).toBe(true)
+    expect(w.exposed.status().static).toBe(true)
+    w.unmount()
+  }finally{vi.useRealTimers()}
+})
+
+it('长业务读取完成或长详情关闭后仍会冻结', async () => {
+  vi.useFakeTimers()
+  try {
+    for(const detail of [false,true]){
+      const w=widget({preview:false})
+      await w.frame.attrs.onLoad();w.receive('xtab-script:ready',null);w.receive('xtab-script:viewPainted',null)
+      let busy=!detail;w.hosts[0].canSleep=()=>!busy
+      if(detail)await w.exposed.changeView('detail')
+      await vi.advanceTimersByTimeAsync(17000)
+      expect(w.hosts[0].stopped).toBe(false)
+      busy=false;if(detail)await w.exposed.changeView('card')
+      await vi.advanceTimersByTimeAsync(6000)
+      expect(w.hosts[0].stopped).toBe(true)
+      w.unmount()
+    }
+  }finally{vi.useRealTimers()}
+})
+
+it('显式声明无法采集也使用通用入口冻结并保留声明动作', async () => {
+  vi.useFakeTimers()
+  try {
+    const w=widget({preview:false,captureReply:()=>({error:'无法安全采集'})})
+    await w.frame.attrs.onLoad();w.receive('xtab-script:ready',null);w.receive('xtab-script:viewPainted',null)
+    await w.hosts[0].options.onStaticCard({mode:'ready',action:{type:'url',url:'https://example.test/'}})
+    await vi.advanceTimersByTimeAsync(20000)
+    expect(w.hosts[0].stopped).toBe(true)
+    const record=w.displayCache.findLatest(['light','test',snapshotCache.snapshotSignature(w.props.data),'light','','package'])?.record
+    expect(record?.action).toEqual({type:'url',url:'https://example.test/'})
+    w.unmount()
+  }finally{vi.useRealTimers()}
 })
 
 it('首屏封面采集遇到暂时读取忙会重试并缓存，刷新时继续显示旧卡片', async () => {
@@ -62,6 +175,26 @@ it('首屏封面采集遇到暂时读取忙会重试并缓存，刷新时继续�
 })
 
 // 无关组件的配置广播不能取消当前卡片的首次缓存。
+it('配置变化取消旧声明后仍冻结，ready 空画面也保留兜底', async () => {
+  vi.useFakeTimers()
+  try {
+    for (const declared of [false, true]) {
+      const w = widget({ preview: false })
+      await w.frame.attrs.onLoad(); w.receive('xtab-script:ready', null)
+      let busy = true; w.hosts[0].canSleep = () => !busy
+      if (declared) await w.hosts[0].options.onStaticCard({ mode: 'entry', title: '旧值', action: { type: 'detail' } })
+      w.window.__XTAB_SERVICE = async () => ({ values: { city: '新城市' } })
+      w.listeners.get('xtab:component-state-changed')!()
+      await vi.advanceTimersByTimeAsync(10)
+      busy = false
+      await vi.advanceTimersByTimeAsync(20000)
+      expect(w.hosts[0].stopped).toBe(true)
+      expect(w.exposed.status().static).toBe(true)
+      w.unmount()
+    }
+  } finally { vi.useRealTimers() }
+})
+
 it('相同配置通知不取消首屏封面采集，实际配置更新后仍重新保存', async () => {
   vi.useFakeTimers()
   try {
@@ -74,6 +207,8 @@ it('相同配置通知不取消首屏封面采集，实际配置更新后仍重�
     next.unmount()
     w.window.__XTAB_SERVICE=async()=>({values:{city:'上海'}})
     w.listeners.get('xtab:component-state-changed')!()
+    await vi.advanceTimersByTimeAsync(1)
+    await w.mountCard();w.receive('xtab-script:ready',null);w.receive('xtab-script:viewPainted',null)
     await vi.advanceTimersByTimeAsync(1000)
     const updated=widget({preview:false,displayCache:w.displayCache,initialService:()=>new Promise(()=>{})})
     expect(updated.exposed.status().static).toBe(true)
@@ -671,10 +806,11 @@ function widget(
     restart: () => restart(),
     unmount: () => unmount(),
     reply,
+    mountCard: async () => { const node=render().children[1].children[0].children.find((n:any)=>n?.tag==='iframe');node.attrs.ref.value={contentWindow:source};await node.attrs.onLoad() },
     receive: (type: string, value: any) =>
       listeners.get('message')?.({
         source: frame.attrs.ref.value.contentWindow,
-        data: { type, value, run: messages.find((m) => m.type === 'xtab-script:init').run },
+        data: { type, value, run: messages.filter((m) => m.type === 'xtab-script:init').at(-1).run },
       }),
   }
 }

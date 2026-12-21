@@ -1,17 +1,49 @@
 /* xTab 组件开发文档：与当前运行时及 AGENTS.md 中的组件配置契约同步维护。 */
 window.XTAB_WIDGET_DOC = [
   {
+    id: 'card-lifecycle',
+    title: '最高规范：卡片冻结与生命周期',
+    blocks: [
+      {type:'p',text:'本节优先于其他示例和历史行为，适用于官方、第三方与自写组件。新标签页先展示缓存；未打开的脚本卡片默认冻结，不提供 keepAlive 常驻开关。冻结是卸载 iframe 与执行上下文，不是只隐藏界面或仅暂停轮询。'},
+      {type:'table',head:['阶段','宿主行为 / 作者责任'],rows:[
+        ['创建 / 挂载','启动新实例，root 与声明的库就绪后执行源码；注册监听后读取配置和业务缓存。每次唤醒都重新初始化。'],
+        ['绘制 / 可见','卡片生成静态展示；详情与独立页执行交互。脚本就绪、首帧绘制、业务请求完成是三个不同状态。'],
+        ['冻结前','宿主等待已提交业务写入与受控请求，确认字体、布局稳定后采集。修改时及时保存，不依赖冻结前临时补写。'],
+        ['冻结','仅保留图片与宿主调度信息，卸载卡片 iframe。此状态没有可执行的组件回调。'],
+        ['唤醒','点击立即显示详情加载界面；到期任务由宿主队列短暂运行卡片。重新读取持久化数据，不恢复旧 JS 内存。'],
+        ['隐藏 / 销毁','隐藏仅描述可见性，不代表已经释放内存。关闭详情销毁详情实例并更新、重新冻结卡片；移除组件清理运行资源。'],
+      ]},
+      {type:'p',text:'冻结后，自建循环、setTimeout、setInterval、requestAnimationFrame、观察器和闭包均不会继续执行；不会自动转成后台任务，也不会在唤醒时从原指令位置恢复或补执行。不得依赖未保存草稿、全局变量或旧回调。Vue 挂载/卸载钩子只作用于当前实例。'},
+      {type:'table',head:['已有接口','生命周期用法'],rows:[
+        ['源码入口 / Vue onMounted','每次新建实例重新挂载。GM_info.view 区分 card、detail、page、background。'],
+        ['GM_staticCard.entry / ready','可选声明入口动作或展示更新时间；不声明也默认冻结。它们不是允许永久运行的开关。'],
+        ['GM_poll / nextRefreshAt','业务定时请求使用 GM_poll，每个组件最多一个逻辑任务，正常与失败重试周期最低 1 小时；展示定时更新用 ready 的 nextRefreshAt（最早为声明后 1 小时）。宿主保存截止时间、统一排队，到期短暂唤醒，完成后再次冻结。'],
+        ['GM_onBeforeDetailClose','详情正常关闭时可等待保存；失败或超时保留窗口。关键数据仍应随修改及时保存。'],
+        ['GM_onDispose','同步 best-effort 清理，可 app.unmount()、取消观察器；不等待异步保存，浏览器强关不保证执行。'],
+        ['GM_onViewChange / GM_onDetailClose','只通知仍存活的实例；冻结后没有接收者。详情必须独立读取并保存，不能靠回传到卡片后才保存。'],
+      ]},
+      {type:'list',items:[
+        '卡片只展示与打开；编辑、切换、播放和复杂操作放在详情或独立页。默认点击打开详情，明确声明的 URL / 页面 / 详情动作优先。',
+        '不安全或无法复制的画面使用不含正文的通用入口。显示缓存写入失败不使卡片永久常驻；业务写入失败则必须保留错误和待保存状态，不得强停丢数据或谎报冻结。',
+        '热缓存未到期不启动卡片。普通自动卡片由宿主跨日校准显示；更精确的时间界面应声明 nextRefreshAt。关闭详情后重新读取已保存业务数据并更新卡片。',
+        '持续后台任务使用独立 @background 能力及用户显式授权；卡片冻结不关闭已授权后台，也不自动启动后台。媒体在已打开的详情或独立页运行。',
+        '配置只用 GM_cloudStorage，业务数据独立存储；不能依赖浏览器关闭时保存。本文列出的已有接口可用，没有额外的 onFrozen 或自动恢复内存钩子。',
+      ]},
+      {type:'p',text:'设计借鉴 Vue 的实例挂载/卸载和 Android、小程序对创建、显示、隐藏、销毁的区分；xTab 额外规定卡片默认冻结及独立后台授权，不照搬其他平台的常驻行为。'},
+    ],
+  },
+  {
     id: 'static-card',
     title: '静态卡片与按需运行',
     blocks: [
-      { type: 'p', text: '新标签页先展示本机卡片图片缓存，再按需查询；展示相同则保留原节点，无需组件提供变化标记。天气沿用 GM_poll 到期查询；无定时数据的入口无需设置更新期限。云盘等操作型组件在详情打开、业务操作完成或主动刷新后自行查询并重绘；ready 展示卡片在关闭详情后也会重新运行卡片入口读取数据，更新期间保留旧画面，entry 纯入口无需重建。其他设备的变化不会自动推送，需下次查询获取。普通运行卡片的安全首屏封面仅用于加快展示，不代表已休眠；含输入、私密内容或媒体的界面不采集。' },
-      { type: 'p', text: 'GM_staticCard 只用于卡片视图：entry({title, icon?, action}) 声明文字/位图入口；ready({action, nextRefreshAt?}) 声明当前界面可静态化。action 为 {type:"detail", options?} 、{type:"page", route} 或 {type:"url", url}（点击后新标签打开 HTTP/HTTPS，保留网址标记）。Promise 成功仅表示请求受理。宿主确认写入与任务结束后，保存受控图片并卸载卡片沙箱；预览只验证参数，不保存或卸载，详情与后台调用会拒绝。未声明的组件保持运行。' },
+      { type: 'p', text: '新标签页先展示本机卡片图片缓存，再按需查询；展示相同则保留原节点，无需组件提供变化标记。天气沿用 GM_poll 到期查询；无定时数据的入口无需设置更新期限。云盘等操作型组件在详情打开、业务操作完成或主动刷新后自行查询并重绘；ready 展示卡片在关闭详情后也会重新运行卡片入口读取数据，更新期间保留旧画面，entry 纯入口无需重建。其他设备的变化不会自动推送，需下次查询获取。普通卡片也默认采集后冻结；含输入、私密内容或不支持画面时只显示通用入口，不复制正文。' },
+      { type: 'p', text: 'GM_staticCard 只用于卡片视图：entry({title, icon?, action}) 声明文字/位图入口；ready({action, nextRefreshAt?}) 声明当前界面可静态化。action 为 {type:"detail", options?} 、{type:"page", route} 或 {type:"url", url}（点击后新标签打开 HTTP/HTTPS，保留网址标记）。Promise 成功仅表示请求受理。宿主确认写入与任务结束后，保存受控图片并卸载卡片沙箱；预览只验证参数，不保存或卸载，详情与后台调用会拒绝。未声明的组件也默认冻结，点击打开独立详情。' },
       { type: 'list', items: [
         '详情必须独立读取配置和业务缓存，不能依赖卡片闭包、未保存数据或 GM_onDetailClose 回传后保存。输入、私密区域、媒体、卡片菜单、未完成请求和失败写入会阻止休眠。',
         '点击静态层立即显示宿主详情加载界面；脚本 ready、可见首屏 painted、业务网络完成是三个不同状态。可见首屏可以是组件自己的加载界面。初始化超时显示错误；业务请求继续沿用原组件实现。',
-        'GM_poll 的原到期时间和重试规则继续生效，宿主到期短暂启动卡片，保留旧图片，成功后替换并再次卸载。页面隐藏、分组不可见或详情打开时延后；关闭标签不会启动后台。日历等可用 nextRefreshAt 指定下一次展示更新时间。',
-        '图片封面不提供文字选择；只执行声明式整卡动作，不保留原事件回调。具有文章直达链接、切换标签、编辑或其他卡片操作的组件，在完成独立动作适配前应保持 live。',
-        '采集有限 HTML/SVG 节点、计算样式和内嵌位图后封装为图片，首屏只以 img 展示，不接受原始 HTML、事件属性、外链、节点样式中的 CSS URL、输入和嵌入文档。采集等待字体并检查布局稳定；已内嵌且使用的字体可随图片保存，最多 4 项、字体数据合计 64000 字符，不额外下载字体。不能安全采集时继续运行。每卡最多 500 节点、24 层、256 KiB；本机显示缓存最多 24 条/2 MiB，不能据此推算运行内存。',
+        'GM_poll 的原到期时间和重试规则继续生效，宿主到期短暂启动卡片，保留旧图片，成功后替换并再次卸载。页面隐藏、分组不可见或详情打开时延后；关闭标签不会启动后台。日历等可用 nextRefreshAt 指定下一次展示更新时间；最早为声明后 1 小时，过短的未来时间自动提高并在控制台提示。',
+        '图片封面不提供文字选择；只执行声明式整卡动作，不保留原事件回调。文章直达链接可声明 URL 动作；切换、编辑等复杂操作必须移到详情或独立页，不得要求卡片常驻。',
+        '采集有限 HTML/SVG 节点、计算样式和内嵌位图后封装为图片，首屏只以 img 展示，不接受原始 HTML、事件属性、外链、节点样式中的 CSS URL、输入和嵌入文档。采集等待字体并检查布局稳定；已内嵌且使用的字体可随图片保存，最多 4 项、字体数据合计 64000 字符，不额外下载字体。不能安全采集时使用通用入口并冻结；未成功保存的业务数据除外，须显式报告阻塞。每卡最多 500 节点、24 层、256 KiB；本机显示缓存最多 24 条/2 MiB，不能据此推算运行内存。',
         '显示缓存按账号、实例、源码、资源包、配置、尺寸与主题失效；它不是业务数据或配置来源，不会回写 GM_cloudStorage。',
       ] },
       { type: 'code', title: '静态入口：详情独立初始化', text: `// ==UserScript==
@@ -41,7 +73,7 @@ async function initialize() {
     const city = typeof preferences?.city === 'string' ? preferences.city : '杭州';
     if (!WEATHER_URL) { root.textContent = '请填写天气接口'; return; }
     task?.stop();
-    task = GM_poll({ key: 'static-weather:' + city, interval: 7200000, retryInterval: 600000,
+    task = GM_poll({ key: 'static-weather:' + city, interval: 7200000, retryInterval: 3600000,
       async load({ signal }) {
         const url = new URL(WEATHER_URL); url.searchParams.set('city', city);
         const response = await GM_fetch(url.href, { signal });
@@ -117,7 +149,7 @@ GM_onDispose(() => { revision++; unlisten(); task?.stop(); });
       {
         type: 'list',
         items: [
-          '卡片点击或键盘处理函数调用 GM_openDetail()；宿主不会自动推断入口。内部按钮和链接应独立处理，避免嵌套按钮及冒泡导致重复打开。',
+          '默认静态卡片由宿主处理点击与键盘，打开独立详情；需要自定义动作时使用 GM_staticCard 的 action。交互按钮和链接放在详情或独立页，避免嵌套按钮及事件冒泡重复触发。',
           '卡片、详情分别在独立沙箱中从 GM_info.view 初始化，不共享内存。临时数据用 GM_openDetail(options,data) / GM_info.detailData 传入，用 GM_closeDetail(data) 或 GM_setDetailData(data) 回传，卡片通过 GM_onDetailClose 接收。',
           '详情由宿主提供遮罩和响应式外壳，窄屏（≤720px）自动全屏。header 默认 false，组件须提供关闭/返回入口；header:true 显示宿主标题栏。关闭方式及独立窗口见第 3 节。',
           '关闭详情会销毁详情沙箱，卡片继续运行。配置通过 GM_cloudStorage 保存，本地业务数据使用 GM_storage，临时快照不得覆盖当前配置。',
@@ -216,7 +248,7 @@ GM_onDispose(() => { revision++; unlisten(); task?.stop(); });
           ['GM_ui', '官方 UI：register / enhance / install、message / notification / loading。普通 HTML 与 Vue 共用；无需网络依赖，后台和网页插件不可用。用法见本节「内置 UI」。'],
           [
             'GM_openDetail(options?, data?) / GM_closeDetail(data?)',
-            'Promise<void>；打开详情 / 关闭并返回卡片。data 为临时普通 JSON：详情通过 GM_info.detailData 读取，关闭时回传，卡片通过 GM_onDetailClose 接收。选项见下表；header 默认 false。',
+            'Promise<void>；打开详情 / 关闭并返回卡片。data 为临时普通 JSON：详情通过 GM_info.detailData 读取，关闭时仅仍存活的卡片可通过 GM_onDetailClose 接收；冻结卡片重新读取已保存数据。选项见下表；header 默认 false。',
           ],
           [
             'GM_openDetailForm(form, options?, data?)',
@@ -226,7 +258,7 @@ GM_onDispose(() => { revision++; unlisten(); task?.stop(); });
             'GM_setDetailData(data)',
             '仅详情视图可用，设置关闭详情时回传给卡片的数据（Esc、点击遮罩、宿主关闭按钮也会携带），返回 Promise<void>。',
           ],
-          ['GM_onDetailClose(fn)', '仅卡片视图可用，详情关闭后调用 fn(data)，接收回传数据（无数据为 null）；返回取消监听函数。'],
+          ['GM_onDetailClose(fn)', '仅卡片视图可用，仅实例仍存活时在详情关闭后调用 fn(data)（无数据为 null）；冻结后不接收，不能依赖回传保存正文；返回取消监听函数。'],
           [
             'GM_onBeforeDetailClose(fn)',
             '仅详情视图可用，返回取消注册函数。正常关闭等待回调完成，失败或 15 秒超时保留窗口；重复关闭不重复执行。回调中不得再次关闭详情，页面刷新或浏览器强关不保证执行。',
@@ -508,6 +540,7 @@ try {
     id: 'poll',
     title: '5. GM_poll：定时请求与缓存',
     blocks: [
+      { type: 'p', text: '每个组件只注册一个逻辑 poll。多个业务接口应在同一个 load({signal}) 中按需请求并返回一个 JSON 对象，再由 onData 分配给不同展示区域；不得为每个接口或每个榜单各建一个 poll。旧组件必须同步改造，不能因是官方组件而豁免。' },
       {
         type: 'p',
         text: '每个组件可独立设置业务数据缓存有效期：cacheTtlMs 等偏好属于配置，须通过 GM_cloudStorage 读取并校验后作为 GM_poll.interval。当前默认天气两小时、新闻四小时；这些是业务数据刷新规则，不是配置发送规则。网络响应缓存不进入配置文档。',
@@ -521,7 +554,7 @@ try {
         head: ['参数', '说明'],
         rows: [
           ['key', '本组件缓存标识；城市、单位或数据结构改变时使用新 key。'],
-          ['interval / retryInterval', '正数毫秒；更新间隔 / 失败重试间隔，后者默认等于 interval。'],
+          ['interval / retryInterval', '正有限毫秒数；更新间隔 / 失败重试间隔，后者默认等于 interval。最低均为 3600000（1 小时）；较小正数自动提高并在开发者控制台提示作者修改，0、负数、NaN、Infinity 仍报错。'],
           ['load({ signal })', '必填异步函数，返回普通 JSON；GM_fetch 传入 signal。'],
           ['onData(data, info)', '必填；展示数据。info：updatedAt（毫秒时间戳）、fromCache、stale。'],
           ['onError(error)', '可选；读取、请求或缓存写入失败时调用，旧缓存保留。'],
@@ -533,7 +566,7 @@ try {
       },
       {
         type: 'p',
-        text: 'refresh() 返回 Promise<void>，未到期使用缓存；refresh({force:true}) 强制请求，失败需 catch。stop() 取消任务和请求、保留缓存，旧句柄不可重新启动。同实例同 key 共用任务和请求，重复注册不替换回调；更换城市时应先 stop，再使用新 key 注册。',
+        text: 'refresh() 返回 Promise<void>，未到期使用缓存；refresh({force:true}) 仅允许真实点击或键盘事件触发的手动强制请求，不能由定时器调用；失败需 catch。stop() 取消任务和请求、保留缓存，旧句柄不可重新启动。每个组件实例最多一个逻辑 poll 任务。同一运行实例同 key 重复调用返回原句柄，不替换回调；注册第二个不同 key 显式报错。更换城市先 stop，再用新 key 注册。同源标签页、详情与后台的同 key 注册接入同一逻辑任务；其他视图仍持有旧 key 时不能同时注册新 key。不同组件实例互不占用名额。',
       },
       {
         type: 'table',
@@ -548,11 +581,11 @@ try {
       },
       {
         type: 'p',
-        text: 'interval/retryInterval 单位均为毫秒，必须为正有限数。缓存按“组件实例 + key”隔离，updatedAt 为上次成功时间。框架保留绝对 nextRunAt，不以页面启动时间重新倒计时；成功保存后才通知新数据。浏览器关闭时不后台运行。目标规范要求宿主跨标签页合并同一缓存的请求，并在取数前重读共享缓存；当前实现尚未保证跨页合并，属于待改造项。',
+        text: 'interval/retryInterval 单位均为毫秒，最低 1 小时；正数低于下限自动提高并提示，非法值仍报错。缓存按“组件实例 + key”隔离，updatedAt 为上次成功时间。框架保留绝对 nextRunAt，不以页面启动时间重新倒计时；成功保存后才通知新数据。浏览器关闭时不后台运行。支持 Web Locks 的浏览器由宿主跨标签页串行取数，并在锁内回读共享缓存，避免重复到期请求；不支持 Web Locks 的环境仅保证当前页面内任务名额与调度。',
       },
       {
         type: 'p',
-        text: '普通 refresh() 遵循缓存和重试时间；强制 refresh({force:true}) 才忽略等待。有进行中的请求时共用请求，手动调用失败会拒绝 Promise，调用方需 catch。stop() 可重复调用，旧句柄随后 refresh 会拒绝为 AbortError；需要重新运行时重新注册。',
+        text: '普通 refresh() 遵循缓存和重试时间；真实用户点击或键盘操作中的 refresh({force:true}) 才忽略等待，同一次手势只能使用一次。有进行中的请求时共用请求，手动调用失败会拒绝 Promise，调用方需 catch。stop() 可重复调用，旧句柄随后 refresh 会拒绝为 AbortError；需要重新运行时重新注册。',
       },
       {
         type: 'h3',
@@ -582,7 +615,7 @@ if (WEATHER_URL) {
   const task = GM_poll({
     key: 'weather:hangzhou:celsius:v1',
     interval: 2 * 60 * 60 * 1000,
-    retryInterval: 10 * 60 * 1000,
+    retryInterval: 60 * 60 * 1000,
     // 只在框架判定需要更新时执行；signal 让 stop 能取消请求。
     async load({ signal }) {
       const response = await GM_fetch(WEATHER_URL, { signal, timeout: 15000 });
@@ -707,7 +740,7 @@ const app = createApp({
       task = GM_poll({
         key: 'weather:hangzhou:celsius:v1',
         interval: 2 * 60 * 60 * 1000,
-        retryInterval: 10 * 60 * 1000,
+        retryInterval: 60 * 60 * 1000,
         async load({ signal }) {
           const response = await GM_fetch(WEATHER_URL, { signal, timeout: 15000 });
           if (!response.ok) throw Error('HTTP ' + response.status);
@@ -852,8 +885,8 @@ async function fetchHotList(signal) {
 
 const task = GM_poll({
   key: 'crawler:baidu-hot:hidden:v1',
-  interval: 5 * 60 * 1000,
-  retryInterval: 60 * 1000,
+  interval: 60 * 60 * 1000,
+  retryInterval: 60 * 60 * 1000,
   async load({ signal }) {
     return fetchHotList(signal);
   },
@@ -895,7 +928,7 @@ GM_onDispose(() => task.stop());`,
       {
         type: 'list',
         items: [
-          '搜索词、页码等作为 URL 查询参数传入；切换条件时使用新的 GM_poll key，或先 stop 旧任务再注册新任务，避免旧结果覆盖新条件。',
+          '搜索词、页码等作为 URL 查询参数传入；切换条件必须先 stop 旧任务，再使用新 GM_poll key 注册，避免占用第二个任务或让旧结果覆盖新条件。',
           '需要多页采集时按顺序请求并在页间稍作延迟，或等用户点击“加载更多”再采集，不要在卡片初始化时批量抓取几十页。',
           '目标站点必须允许被 iframe 嵌入；如返回 X-Frame-Options 或 CSP frame-ancestors 禁止嵌入，隐藏模式会超时并提示，可显式改用 mode:"tab" 或 "window" 兼容（会在标签栏/任务栏短暂出现）。',
           'waitFor 不命中或结果为空：核对选择器、页面是否要求登录/验证码、是否存在地区/排序参数差异，以及站点是否改版或 A/B 测试；不要只依赖带哈希的样式类名。',
@@ -1027,7 +1060,7 @@ if (GM_info.view === 'page') {
         type: 'list',
         items: [
           '后台视图没有桌面/详情布局，不要使用 fixed 遮罩、root 尺寸或 GM_getCard；界面与后台通过消息同步状态，在状态变化或重新连接后重新拉取完整状态。',
-          'GM_poll 在后台视图持续运行，请设置合理的 interval 与 retryInterval；网络失败保留上次缓存，业务数据不得写入 GM_cloudStorage。',
+          'GM_poll 在后台视图持续受宿主调度，interval 与 retryInterval 最低均为 1 小时，组件各视图合计只允许一个逻辑 poll 任务；网络失败保留上次缓存，业务数据不得写入 GM_cloudStorage。',
           '浏览器关闭、扩展停用/更新或后台宿主崩溃时不保证执行 GM_onBackgroundStop；关键数据应随时保存，并在后台重新启动时从 GM_storage 恢复。',
           '自动启动会在浏览器启动后直接运行组件，默认关闭且需用户显式开启；组件应避免未经交互自动出声或执行高风险操作。',
           '组件商城会在声明了 @background 的组件卡片与详情上显示「后台运行」标记；最多同时运行 4 个后台组件。',
@@ -1155,8 +1188,8 @@ node xtab-debug.mjs --mode websocket --port PORT --token TOKEN --origin ORIGIN`,
           ],
           [
             '点击卡片打不开详情',
-            '卡片点击没有调用 GM_openDetail()，或内部按钮嵌套导致事件冒泡或重复触发。',
-            '在卡片根元素的 click 中调用；内部按钮应添加 @click.stop；详情正文只根据 GM_onViewChange 切换。',
+            '静态 action 不是 detail、配置尚未确认或当前显示的是等待新尺寸画面的旧封面。',
+            '确认静态 action 和配置确认状态；默认点击由宿主打开详情，组件通过 GM_info.view 初始化详情内容。',
           ],
         ],
       },

@@ -1,3 +1,4 @@
+import {claimScriptPoll} from './script-poll-registry.js';
 import {createScriptScheduler} from './script-scheduler.js';
 import {jsonValue,widgetStorage} from './script-model.js';
 
@@ -32,12 +33,14 @@ const errorInfo=error=>({error:String(error?.message||error),errorName:error?.na
 const named=(name,text)=>Object.assign(Error(text),{name});
 
 /** 每次沙箱运行独立持有 RPC 生命周期，共享宿主调度器而不共享脚本函数。 */
-export function createScriptHost({component,storageComponent=component,cacheComponent=component,runId,preview=false,initialStorage={},send,onDetail,onError,call=service,onPage,onRoute,user,readFile,onMedia,background=false,onBackground,onStaticCard}){
+export function createScriptHost({component,storageComponent=component,cacheComponent=component,runId,preview=false,initialStorage={},send,onDetail,onError,call=service,onPage,onRoute,user,readFile,onMedia,background=false,onBackground,onStaticCard,freezeCard=false}){
  let alive=true,sequence=0,local=widgetStorage(initialStorage),checking=false,checkAgain=false,writing=0,writeQueue=Promise.resolve();
  // 预览配置、正文与历史本地存储各自持有临时副本，不能写入真实文档。
  const previewValues={config:{},notes:{}};
  const previewData=kind=>kind==='config'||kind==='notes'?previewValues[kind]:local;
- let paused=false;const pausedTasks=new Map();
+ let paused=false,pollOperations=0,pollQueue=Promise.resolve();const pausedTasks=new Map();
+ // 注册和停止按发送顺序处理，跨页占位等待期间不能提前冻结。
+ function queuePoll(work){pollOperations++;const pending=pollQueue.catch(()=>{}).then(()=>{if(!alive)throw named('AbortError','组件已停止');return work();});pollQueue=pending;return pending.finally(()=>{pollOperations--;});}
  // 使用过持续能力的运行实例保守保持 live；失败写入也不能通过休眠丢弃草稿。
  let sustained=false,writeFailed=false;
  const tasks=new Map(),loads=new Map(),network=new Set(),renders=new Map(),subscriptions=new Set(),snapshots=new Map(),subscriptionVersions=new Map(),reconnects=new Set(),pendingWrites=new Set();
@@ -143,21 +146,28 @@ function sharedUser(){
 }
 
 // 宿主级暂停：详情实例接管期间停掉卡片的轮询任务与存储检查，关闭详情后按原参数恢复。
- function registerPoll(params){
+ async function registerPoll(params){
   const taskId=params.taskId;if(typeof taskId!=='string'||tasks.has(taskId)||pausedTasks.has(taskId))throw Error('任务标识无效');
+  if(tasks.size||pausedTasks.size)throw Error('每个组件只能注册一个 GM_poll 任务，请先 stop 旧任务');
+  if(typeof params.key!=='string'||!params.key.trim()||!Number.isFinite(params.interval)||params.interval<=0||!Number.isFinite(params.retryInterval??params.interval)||(params.retryInterval??params.interval)<=0)throw Error('GM_poll 参数无效');
+  // 可信宿主再次限制周期，不能依赖沙箱传入值。
+  params={...params,interval:Math.max(3600000,params.interval),retryInterval:Math.max(3600000,params.retryInterval??params.interval)};
   if(paused){pausedTasks.set(taskId,{taskId,key:params.key,interval:params.interval,retryInterval:params.retryInterval});return;}
-  const cacheId=prefix+JSON.stringify(params.key);
-  const task=scheduler.register(cacheId,{key:params.key,interval:params.interval,retryInterval:params.retryInterval,
+  const release=await claimScriptPoll(prefix,params.key);
+  if(!alive){await release();throw named('AbortError','组件已停止');}
+  if(paused){await release();pausedTasks.set(taskId,params);return;}
+  const cacheId=prefix+JSON.stringify(params.key),scheduleId=cacheId+':run:'+runId;
+  let task;try{task=scheduler.register(scheduleId,{cacheId,key:params.key,interval:params.interval,retryInterval:params.retryInterval,
    load:({signal})=>new Promise((resolve,reject)=>{
     const callId=String(++sequence),cancel=()=>{loads.delete(callId);send({type:'xtab-script:pollAbort',taskId,callId});reject(named('AbortError','任务已停止'));};
     signal.addEventListener('abort',cancel,{once:true});loads.set(callId,{resolve,reject,cleanup:()=>signal.removeEventListener('abort',cancel)});send({type:'xtab-script:pollLoad',taskId,callId});
    }),
    onData:(data,info)=>{if(alive&&!paused)send({type:'xtab-script:pollData',taskId,data,info});},
    onError:error=>{if(alive&&!paused)send({type:'xtab-script:pollError',taskId,...errorInfo(error)});},
-  });tasks.set(taskId,{task,cacheId,params:{taskId,key:params.key,interval:params.interval,retryInterval:params.retryInterval}});
+  });}catch(error){await release();throw error;}tasks.set(taskId,{task,release,cacheId:scheduleId,params:{taskId,key:params.key,interval:params.interval,retryInterval:params.retryInterval}});
  }
- function pause(){if(!alive||paused)return;paused=true;for(const [taskId,entry]of tasks){entry.task.stop();pausedTasks.set(taskId,entry.params);}tasks.clear();}
- function resume(){if(!alive||!paused)return;paused=false;const pending=[...pausedTasks];pausedTasks.clear();for(const [,params]of pending)try{registerPoll(params);}catch{}void check();}
+ function pause(){if(!alive||paused)return;paused=true;for(const [taskId,entry]of tasks){entry.task.stop();void entry.release();pausedTasks.set(taskId,entry.params);}tasks.clear();}
+ function resume(){if(!alive||!paused)return;paused=false;const pending=[...pausedTasks];pausedTasks.clear();for(const [,params]of pending)void queuePoll(()=>registerPoll(params)).catch(report);void check();}
 async function handle(id,name,params={}){
  if(!alive)throw named('AbortError','组件已停止');
  if(name==='storage'){try{return await storage(params);}catch(error){if(['set','remove'].includes(params.action))writeFailed=true;throw error;}}
@@ -167,8 +177,9 @@ async function handle(id,name,params={}){
  if(name==='location')return preview?{status:'unavailable',source:'ip',city:null}:call('location');
  if(name==='account'){if(!preview)window.__XTAB_OPEN?.('account');return;}
  if(name==='detail')return typeof onDetail==='function'?onDetail(params.view,params):Promise.reject(Error('当前环境不支持详情弹窗'));
- if(name==='background'){sustained=true;if(typeof onBackground!=='function')throw Error('当前环境不支持后台运行');return onBackground(params);}
- if(name==='media'){sustained=true;if(typeof onMedia!=='function')throw Error('当前环境不支持媒体播放');return onMedia(params);}
+ if(name==='background'){if(typeof onBackground!=='function')throw Error('当前环境不支持后台运行');return onBackground(params);}
+ // 默认卡片不能借媒体保持常驻；播放必须发生在已打开的详情或独立页。
+ if(name==='media'){if(freezeCard)throw Error('静态卡片不运行媒体，请在详情或独立页播放');sustained=true;if(typeof onMedia!=='function')throw Error('当前环境不支持媒体播放');return onMedia(params);}
  // 自动预览不能跳出当前页面，也不能借用浏览器已登录接口的凭据。
  if(preview&&(name==='page'||name==='route'))throw Error('预览不支持打开组件页面');
  if(name==='page'){if(typeof onPage!=='function')throw Error('当前环境不支持组件页面');return onPage(params);}
@@ -186,11 +197,11 @@ async function handle(id,name,params={}){
    try{return await call('scriptRender',{...params,requestKey});}finally{renders.delete(id);}
   }
   if(name!=='poll')throw Error('不支持此脚本服务');
-  if(params.action==='register'){registerPoll(params);return;}
-  if(params.action==='stop'){
+  if(params.action==='register')return queuePoll(()=>registerPoll(params));
+  if(params.action==='stop')return queuePoll(async()=>{
    if(pausedTasks.delete(params.taskId))return;
-   const stopped=tasks.get(params.taskId);if(!stopped)return;stopped.task.stop();tasks.delete(params.taskId);return;
-  }
+   const stopped=tasks.get(params.taskId);if(!stopped)return;stopped.task.stop();tasks.delete(params.taskId);await stopped.release();
+  });
   const current=tasks.get(params.taskId);
   if(!current)throw named('AbortError',pausedTasks.has(params.taskId)?'组件已暂停':'任务已停止');
   if(params.action==='refresh')return current.task.refresh({force:params.force===true});
@@ -199,7 +210,7 @@ async function handle(id,name,params={}){
  const hostApi={component:storageComponent,handle,check,pause,resume,
   // 写入屏障只等待本地保存；轮询/网络仍忙时由调用者保留运行实例。
   async waitForIdle(){await writeQueue;if(writeFailed)throw Error('存在未成功保存的数据');},
-  canSleep(){return alive&&!sustained&&!writeFailed&&!writing&&!network.size&&!renders.size&&!loads.size&&[...tasks.values()].every(entry=>!scheduler.describe(entry.cacheId)?.busy);},
+  canSleep(){return alive&&!pollOperations&&!sustained&&!writeFailed&&!writing&&!network.size&&!renders.size&&!loads.size&&[...tasks.values()].every(entry=>!scheduler.describe(entry.cacheId)?.busy);},
   getWakeSchedule(){const list=[...tasks.values()].map(entry=>scheduler.describe(entry.cacheId)).filter(Boolean);const deadlines=list.map(info=>info.nextRunAt).filter(Number.isFinite),retries=list.map(info=>info.retryInterval).filter(Number.isFinite);return{nextRunAt:deadlines.length?Math.min(...deadlines):null,retryInterval:retries.length?Math.min(...retries):null};},
   schedulerError(id,error){if(id.startsWith(prefix))report(error);},
   cancel(id){if(renders.has(id)){const requestKey=renders.get(id);renders.delete(id);void call('scriptRender',{action:'abort',requestKey}).catch(()=>{});return;}void call('scriptFetch',{action:'abort',requestKey:networkPrefix+id}).catch(()=>{});},
@@ -207,7 +218,7 @@ async function handle(id,name,params={}){
   result(value){const task=loads.get(value?.callId);if(!task)return;loads.delete(value.callId);task.cleanup();try{value.error?task.reject(named(value.errorName||'Error',value.error)):task.resolve(jsonValue(value.data));}catch(error){task.reject(error);}},
   // 独立页切换路由后主动通知沙箱，组件用 GM_onRouteChange 更新界面。
   route(value){if(alive)send({type:'xtab-script:route',route:String(value||'')});},
-  stop(){if(!alive)return;alive=false;if(background)backgroundHosts=Math.max(0,backgroundHosts-1);paused=false;pausedTasks.clear();for(const {task}of tasks.values())task.stop();tasks.clear();for(const pending of loads.values()){pending.cleanup();pending.reject(named('AbortError','组件已停止'));}loads.clear();for(const requestKey of network)void call('scriptFetch',{action:'abort',requestKey}).catch(()=>{});for(const requestKey of renders.values())void call('scriptRender',{action:'abort',requestKey}).catch(()=>{});renders.clear();subscriptions.clear();hosts.delete(hostApi);if(preview)for(const key of previewRecords.keys())if(key.startsWith(prefix))previewRecords.delete(key);scheduleWatch();},
+  stop(){if(!alive)return;alive=false;if(background)backgroundHosts=Math.max(0,backgroundHosts-1);paused=false;pausedTasks.clear();for(const {task,release}of tasks.values()){task.stop();void release();}tasks.clear();for(const pending of loads.values()){pending.cleanup();pending.reject(named('AbortError','组件已停止'));}loads.clear();for(const requestKey of network)void call('scriptFetch',{action:'abort',requestKey}).catch(()=>{});for(const requestKey of renders.values())void call('scriptRender',{action:'abort',requestKey}).catch(()=>{});renders.clear();subscriptions.clear();hosts.delete(hostApi);if(preview)for(const key of previewRecords.keys())if(key.startsWith(prefix))previewRecords.delete(key);scheduleWatch();},
  };
  hosts.add(hostApi);if(background)backgroundHosts++;scheduleWatch();return hostApi;
 }
