@@ -533,25 +533,32 @@
   margin-top: 2px;
 }
 .backup-create {
-  border-color: #cfe0ff !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  border: 1px solid #cfe0ff;
+  border-radius: 7px;
+  padding: 7px 12px;
   background: linear-gradient(180deg, #f7faff, #f2f7ff);
   color: #2563eb;
-  flex: 0 0 auto;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
 }
 .backup-create:hover:not(:disabled) {
-  border-color: #9dc2ff !important;
+  border-color: #9dc2ff;
   background: linear-gradient(180deg, #f2f8ff, #ebf3ff);
 }
-.backup-create b {
-  margin-left: auto;
-  font-size: 13px;
-  white-space: nowrap;
-  font-weight: 500;
+.backup-create:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 .backup-section {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   margin: 18px 2px 10px;
   flex: 0 0 auto;
 }
@@ -559,10 +566,14 @@
   font-size: 14px;
   font-weight: 500;
   margin: 0;
+  min-width: 0;
 }
-.backup-section span {
+.backup-section h3 small {
+  display: block;
   font-size: 12px;
+  font-weight: 400;
   color: #888;
+  margin-top: 2px;
 }
 .backup-notice {
   font-size: 12px;
@@ -673,29 +684,6 @@
   text-align: center;
   font-size: 13px;
   color: #888;
-}
-.backup-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  border-top: 1px solid #eee;
-  padding-top: 14px;
-  margin-top: 16px;
-  flex: 0 0 auto;
-}
-.backup-foot span {
-  font-size: 12px;
-  color: #888;
-  line-height: 1.5;
-}
-.backup-foot button {
-  border: 0;
-  background: none;
-  color: #2563eb;
-  font-size: 12px;
-  white-space: nowrap;
-  cursor: pointer;
 }
 .backup-confirm {
   position: absolute;

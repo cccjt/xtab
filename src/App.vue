@@ -1109,13 +1109,15 @@ onUnmounted(() => {
       <div v-if="!state.profile || state.document.authExpired" class="backup-local-tip">
         <Cloud :size="16" /><span>当前未登录，备份仅保存在本机，不同步到云端；登录后会自动同步。</span>
       </div>
-      <button class="backup-create" :disabled="backupBusy || busy" @click="createCloudBackup"
-        ><CloudUpload :size="18" /><span>立即备份<small>{{
-          state.profile && !state.document.authExpired ? '把当前桌面保存为一个备份，并同步到云端' : '把当前桌面保存为一个本机备份'
-        }}</small></span><b>{{ backupBusy ? '生成中…' : '生成备份 →' }}</b></button
-      >
       <div class="backup-section">
-        <h3>备份列表</h3><span>共 {{ backupList.length }} / {{ BACKUP_LIMIT }} 个{{ state.profile && !state.document.authExpired ? '' : ' · 本机' }}</span>
+        <h3
+          >备份列表<small
+            >共 {{ backupList.length }} / {{ BACKUP_LIMIT }} 个{{ state.profile && !state.document.authExpired ? '' : ' · 本机' }}</small
+          ></h3
+        >
+        <button class="backup-create" :disabled="backupBusy || busy" @click="createCloudBackup"
+          ><CloudUpload :size="15" />{{ backupBusy ? '生成中…' : '立即备份' }}</button
+        >
       </div>
       <div v-if="backupNotice" class="backup-notice" role="status">{{ backupNotice }}</div>
       <div class="backup-list">
@@ -1134,11 +1136,7 @@ onUnmounted(() => {
             <button class="backup-trash" aria-label="删除备份" :disabled="backupBusy || busy" @click="askDelete(record)"><Trash2 :size="15" /></button>
           </div>
         </div>
-        <div v-if="!backupList.length" class="backup-empty">还没有备份，点击上方「立即备份」创建第一个备份。</div>
-      </div>
-      <div class="backup-foot">
-        <span>恢复前会先把当前桌面自动存为一个备份；备忘录、待办等个人数据不受影响。</span>
-        <button @click="openPanel('account')">账号与云同步 →</button>
+        <div v-if="!backupList.length" class="backup-empty">还没有备份，点击右上角「立即备份」创建第一个备份。</div>
       </div>
       <div v-if="backupConfirm && backupTarget" class="backup-confirm" @click.self="closeBackupConfirm">
         <div class="backup-confirm-card" role="alertdialog" aria-modal="true">
