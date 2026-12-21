@@ -87,7 +87,82 @@ export interface InsertPlacement {
   beforeId?: unknown
 }
 
-/** 按分组和分组内顺序落位；不写网格坐标，交给桌面现有排布算法自动避让。 */
+/** 解析条目最后一次保存的网格坐标；旧断点坐标保留在位置串中，只取末尾最当前的一组。 */
+function latestPosition(entry: AiDesktopItem): { columns: number; x: number; y: number } | null {
+  const text = typeof entry?.pos === 'string' ? entry.pos : ''
+  let result: { columns: number; x: number; y: number } | null = null
+  for (const part of text.split(';')) {
+    const match = /^(\d+)\s*:\s*(\d+)\s*,\s*(\d+)$/.exec(part.trim())
+    if (!match) continue
+    const columns = Number(match[1]),
+      x = Number(match[2]),
+      y = Number(match[3])
+    if (columns > 0 && x > 0 && y > 0) result = { columns, x, y }
+  }
+  return result
+}
+
+/** 读取条目占位；异常尺寸按单个图标处理，避免历史脏数据阻断新增。 */
+function spanOf(entry: AiDesktopItem): { w: number; h: number } {
+  try {
+    const size = normalizeSize(entry?.size || '1x1', '1x1', 1)
+    return { w: size.cols, h: size.rows }
+  } catch {
+    return { w: 1, h: 1 }
+  }
+}
+
+/**
+ * AI 新增条目必须接在桌面末尾：固定布局只认保存坐标，
+ * 没有坐标的新条目会被排回时钟上方的空位，因此这里写入当前列数的下一个落点。
+ */
+function appendGridPosition(snapshot: AiDesktopSnapshot, children: AiDesktopItem[], item: AiDesktopItem): void {
+  if (typeof item.pos === 'string' && item.pos.trim()) return
+  const placed = children
+    .map((entry) => ({ entry, position: latestPosition(entry) }))
+    .filter((row) => row.position !== null)
+  const columns = Math.max(4, ...placed.map((row) => row.position!.columns))
+  let x = 1,
+    y = 1
+  if (placed.length) {
+    const last = placed.reduce(
+      (best, row) => {
+        const span = spanOf(row.entry)
+        const current = {
+          x: row.position!.x,
+          y: row.position!.y,
+          right: row.position!.x + span.w,
+          bottom: row.position!.y + span.h,
+        }
+        return !best || current.y > best.y || (current.y === best.y && current.right > best.right) ? current : best
+      },
+      null as { x: number; y: number; right: number; bottom: number } | null,
+    )!
+    const span = spanOf(item)
+    x = last.right
+    y = last.y
+    if (x + span.w - 1 > columns) {
+      x = 1
+      y = last.bottom
+    }
+  }
+  const saved =
+    typeof item.pos === 'string'
+      ? item.pos.split(';').filter((part) => part && !part.trim().startsWith(columns + ':'))
+      : []
+  saved.push(`${columns}:${x},${y}`)
+  item.pos = saved.join(';')
+  const icon = (snapshot.baseConfig as Record<string, any> | undefined)?.icon as Record<string, any> | undefined
+  if (icon?.autoSort === false) {
+    const cell = Number(icon.iconSize) || 60
+    const gapX = Number(icon.iconY) || 30
+    const gapY = Number(icon.iconX) || 30
+    item.gridPosition = item.pos
+    item.freePosition = { x: Math.max(0, (x - 1) * (cell + gapX)), y: Math.max(0, (y - 1) * (cell + gapY)) }
+  }
+}
+
+/** 按分组和分组内顺序落位；未指定顺序时把新条目写到桌面末尾网格坐标。 */
 export function insertItem(
   snapshot: AiDesktopSnapshot,
   placement: InsertPlacement,
@@ -98,6 +173,8 @@ export function insertItem(
   const children = group.children || (group.children = [])
   if (children.length >= 200) throw Error('此分组最多添加 200 个图标')
   if (children.some((entry) => String(entry?.id) === String(item.id))) throw Error('桌面已存在相同标识的图标')
+  const explicitPlacement =
+    !!placement.beforeId || (placement.index !== undefined && placement.index !== null && placement.index !== '')
   let index = children.length
   if (placement.beforeId) {
     const before = children.findIndex((entry) => String(entry?.id) === String(placement.beforeId))
@@ -107,6 +184,7 @@ export function insertItem(
     if (!Number.isInteger(value) || value < 0 || value > children.length) throw Error('插入位置必须是 0 到分组图标数量之间的整数')
     index = value
   }
+  if (!explicitPlacement) appendGridPosition(snapshot, children, item)
   children.splice(index, 0, item)
   return { snapshot, group, index }
 }

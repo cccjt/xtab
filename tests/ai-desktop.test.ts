@@ -98,6 +98,31 @@ it('插入位置支持索引和 beforeId，并拒绝越界', () => {
   ).toThrow('分组')
 })
 
+it('AI 新增图标接在桌面末尾，不占用顶部空位', () => {
+  const snapshot = desktop()
+  const existing = createUrlItem({ url: 'https://a.example', name: '已有' })
+  existing.pos = '16:1,9'
+  snapshot.navConfig[0].children.push(existing)
+  const first = createUrlItem({ url: 'https://b.example', name: '新增一' })
+  const second = createUrlItem({ url: 'https://c.example', name: '新增二' })
+  insertItem(snapshot, { groupId: 'g1' }, first)
+  insertItem(snapshot, { groupId: 'g1' }, second)
+  expect(first.pos).toBe('16:2,9')
+  expect(second.pos).toBe('16:3,9')
+  expect(snapshot.navConfig[0].children.map((item: any) => item.name)).toEqual(['已有', '新增一', '新增二'])
+
+  const wrapped = createUrlItem({ url: 'https://d.example', name: '换行' })
+  const lastColumn = createUrlItem({ url: 'https://e.example', name: '末列' })
+  lastColumn.pos = '16:16,9'
+  snapshot.navConfig[1].children.push(lastColumn)
+  insertItem(snapshot, { groupId: 'g2' }, wrapped)
+  expect(wrapped.pos).toBe('16:1,10')
+
+  const forced = createUrlItem({ url: 'https://f.example', name: '指定顺序' })
+  insertItem(snapshot, { groupId: 'g1', index: 0 }, forced)
+  expect(forced.pos).toBeUndefined()
+})
+
 it('更新单个组件元数据并同步同款插件卡片，源码不写入配置', () => {
   const snapshot = desktop()
   const item = createScriptItem({ name: '旧名', description: '旧', size: '2x2', pluginId: 'p1', pluginVersion: '1.0.0' })
