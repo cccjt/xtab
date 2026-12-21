@@ -60,9 +60,21 @@ vi.stubGlobal('indexedDB', {
 
 const uploaded: Array<{ at: number; components: number }> = []
 const apiCalls: string[] = []
+let deleteError: Error | undefined
+class ApiError extends Error {
+  constructor(message: string, public status: number) {
+    super(message)
+  }
+}
 vi.mock('../src/auth', () => ({
-  api: async (path: string) => {
+  ApiError,
+  api: async (path: string, _token?: string, body?: unknown) => {
     apiCalls.push(path)
+    if (path === '/xtab/backups/delete') {
+      if (deleteError) throw deleteError
+      cloud = cloud.filter((item) => item.id !== (body as { id: string }).id)
+      return {}
+    }
     return cloud
   },
   apiForm: async (_path: string, _token: string, form: FormData) => {
@@ -90,6 +102,7 @@ beforeEach(() => {
   cloud = []
   uploaded.length = 0
   apiCalls.length = 0
+  deleteError = undefined
 })
 
 const buffer = () => new Uint8Array([0x50, 0x4b, 0x03, 0x04]).buffer
@@ -126,6 +139,25 @@ it('云端已有备份时不再重复展示同一条同步记录', async () => {
   await store.syncLocalBackups('token')
   const list = await store.listBackups('token')
   expect(list.filter((item) => item.cloudId === 'c-' + local.createdAt)).toHaveLength(1)
+})
+
+it('云端已不存在的旧同步记录不再出现在列表', async () => {
+  await store.createBackup(buffer(), 1)
+  await store.syncLocalBackups('token')
+  // 模拟服务端按上限淘汰最早的备份后，本机还留着旧的「已同步」标记。
+  cloud = []
+  const list = await store.listBackups('token')
+  expect(list).toHaveLength(0)
+  expect(await store.listLocalBackups()).toHaveLength(0)
+})
+
+it('云端已删除的备份仍能清掉本机记录，不会卡在删除失败', async () => {
+  await store.createBackup(buffer(), 1)
+  await store.syncLocalBackups('token')
+  const record = (await store.listBackups('token'))[0]
+  deleteError = new ApiError('备份不存在', 404)
+  await store.removeBackup(record, 'token')
+  expect(await store.listLocalBackups()).toHaveLength(0)
 })
 
 it('恢复云端备份时按标识下载，本机备份直接用缓存', async () => {

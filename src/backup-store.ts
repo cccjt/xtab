@@ -4,7 +4,7 @@
  * 本机记录保留压缩包内容供离线恢复；同步成功后只保留云端标识与元数据，
  * 恢复时按需从云端下载。每个用户最多十条，按备份时间淘汰最早的一条。
  */
-import { api, apiBinary, apiForm } from './auth'
+import { ApiError, api, apiBinary, apiForm } from './auth'
 import { readBackupArchive, type BackupArchive } from './backup-archive'
 import { withStoreLock } from './storage'
 
@@ -142,15 +142,21 @@ export async function listBackups(token?: string): Promise<BackupRecord[]> {
   const local = await listLocalBackups()
   if (!token) return local.slice(0, BACKUP_LIMIT)
   const remote = await listCloudBackups(token)
+  // 登录同步后本机记录仍保留原键；列表要带出该键，删除时才能同时清掉本机副本。
   const synced = new Set(remote.map((item) => item.id))
+  const localByCloud = new Map(local.filter((item) => item.cloudId).map((item) => [item.cloudId!, item.key]))
   const merged: BackupRecord[] = remote.map((item) => ({
     ...item,
-    key: item.id,
+    key: localByCloud.get(item.id) || item.id,
     synced: true,
     cloudId: item.id,
   }))
   for (const record of local) {
-    if (record.synced && record.cloudId && synced.has(record.cloudId)) continue
+    // 已同步但云端已不存在（被淘汰、换账号或后端重置）时清掉本机残留，避免点恢复/删除报「备份不存在」。
+    if (record.synced) {
+      if (!record.cloudId || !synced.has(record.cloudId)) await removeLocal(record.key)
+      continue
+    }
     merged.push(record)
   }
   return merged.sort((a, b) => b.createdAt - a.createdAt).slice(0, BACKUP_LIMIT)
@@ -241,8 +247,15 @@ export async function readBackup(record: BackupRecord, token?: string): Promise<
   return readBackupArchive(await downloadCloudBackup(token, record.cloudId))
 }
 
-/** 删除一条备份：先删云端，再删本机；云端失败时保留本机记录供重试。 */
+/** 删除一条备份：先删云端，再删本机；云端不存在视为已删除，其他失败保留本机记录供重试。 */
 export async function removeBackup(record: BackupRecord, token?: string): Promise<void> {
-  if (record.cloudId && token) await deleteCloudBackup(token, record.cloudId)
+  if (record.cloudId && token) {
+    try {
+      await deleteCloudBackup(token, record.cloudId)
+    } catch (error) {
+      // 云端已删除（404）时继续清理本机，避免残留条目反复报错；网络/鉴权错误仍需重试。
+      if (!(error instanceof ApiError && error.status === 404)) throw error
+    }
+  }
   await removeLocal(record.key)
 }

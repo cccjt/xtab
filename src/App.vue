@@ -688,8 +688,9 @@ async function confirmBackupAction() {
       await settleDesktop()
       await replaceBackup(await readBackup(record, await backupToken()))
       backupNotice.value = '已恢复到 ' + formatBackupTime(record.createdAt)
-      backupList.value = await listBackups(await backupToken())
     }
+    // 删除和恢复后都重新拉取列表，避免已删除的条目继续显示并被再次点击。
+    backupList.value = await listBackups(await backupToken())
     error.value = ''
   } catch (e) {
     error.value = friendlyError(e)
