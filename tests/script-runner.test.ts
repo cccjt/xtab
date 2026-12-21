@@ -979,7 +979,7 @@ it('已加载 SVG 图片转成内嵌位图，未加载图片返回可重试错�
 
 // 图片采集恢复原生按钮和亚像素宽度，进度环不能退化成完整圆环。
 it('图片采集保留按钮、精确尺寸和 SVG 虚线进度', async () => {
- const r=runner(false,{getComputedStyle:()=>({display:'block',visibility:'visible',getPropertyValue:(key:string)=>({'width':'94.9531px','stroke-dasharray':'0, 188.5','stroke-dashoffset':'2'}[key]||'')})})
+ const r=runner(false,{getComputedStyle:()=>({display:'block',visibility:'visible',getPropertyValue:(key:string)=>({'width':'94.9531px','grid-template-columns':'23.3906px 23.3906px','stroke-dasharray':'0, 188.5','stroke-dashoffset':'2'}[key]||'')})})
  const button={nodeType:1,localName:'button',childNodes:[{nodeType:3,textContent:'♪'}]}
  const circle={nodeType:1,localName:'circle',namespaceURI:'http://www.w3.org/2000/svg',childNodes:[],attributes:[{name:'stroke-dasharray',value:'0 188.5'}]}
  Object.assign(r.root,{nodeType:1,localName:'main',querySelector:()=>null,getBoundingClientRect:()=>({width:300,height:140}),childNodes:[button,circle]})
@@ -987,6 +987,21 @@ it('图片采集保留按钮、精确尺寸和 SVG 虚线进度', async () => {
  const card=r.messages.at(-1).value.card
  expect(card.tree.children[0].tag).toBe('button')
  expect(card.styles[card.tree.children[0].style].width).toBe('94.953125px')
+ expect(card.styles[card.tree.children[0].style]['grid-template-columns']).toBe('23.390625px 23.390625px')
  expect(card.styles[card.tree.children[1].style]['stroke-dasharray']).toBe('0, 188.5')
  expect(card.tree.children[1].attrs['stroke-dasharray']).toBe('0 188.5')
+})
+
+// 只复制已经嵌入组件样式的字体，不发网络请求；变动中的布局须稍后重试。
+it('采集携带正在使用的内嵌字体，布局在绘制等待期间变化则重试', async () => {
+ const frames:Function[]=[];let width=300
+ const r=runner(false,{requestAnimationFrame:(fn:Function)=>frames.push(fn),getComputedStyle:()=>({display:'block',visibility:'visible',getPropertyValue:(key:string)=>key==='font-family'?'HarmonyOS_Sans, sans-serif':''})})
+ Object.assign(r.root,{nodeType:1,localName:'main',querySelector:()=>null,childNodes:[{nodeType:3,textContent:'日历'}],getBoundingClientRect:()=>({x:0,y:0,width,height:140})})
+ r.document.styleSheets=[{cssRules:[{type:5,style:{getPropertyValue:(key:string)=>({'font-family':'HarmonyOS_Sans',src:'url("data:font/woff;base64,AAAA") format("woff")'}[key]||'')}}]}]
+ await r.start('',undefined,'card');await r.send({type:'xtab-script:staticCapture',token:'moving',mode:'cover'})
+ width=320;frames.shift()?.();frames.shift()?.();await flush()
+ expect(r.messages.at(-1).value).toMatchObject({token:'moving',retryable:true})
+ await r.send({type:'xtab-script:staticCapture',token:'stable',mode:'cover'})
+ frames.shift()?.();frames.shift()?.();await flush()
+ expect(r.messages.at(-1).value.card.fonts).toEqual([{family:'HarmonyOS_Sans',src:'data:font/woff;base64,AAAA',weight:'normal',style:'normal',stretch:'normal'}])
 })

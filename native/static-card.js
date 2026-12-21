@@ -32,6 +32,14 @@ export function validateStaticCard(value) {
     if (!['light', 'dark'].includes(value.theme)) return null;
     // 图片只作为 img 资源解码，永远不插入 SVG/HTML 文档。
     if (typeof value.image === 'string') return value.image.startsWith('data:image/svg+xml;charset=utf-8,') && value.image.length <= MAX_ITEM ? {width:value.width,height:value.height,theme:value.theme,image:value.image} : null;
+    // 字体只接受有限内嵌字节与描述符；不能借字体规则引入外站或任意 CSS。
+    if(value.fonts!==undefined&&(!Array.isArray(value.fonts)||value.fonts.length>4))return null;
+    let fontBytes=0;const fonts=[];
+    for(const font of value.fonts||[]){
+      if(!plain(font)||Object.keys(font).some(key=>!['family','src','weight','style','stretch'].includes(key))||typeof font.family!=='string'||!font.family||font.family.length>100||/["'\\;{}<>@\r\n]/.test(font.family)||typeof font.src!=='string'||!/^data:font\/(?:woff2?|ttf|otf);base64,[A-Za-z0-9+/=]+$/.test(font.src))return null;
+      if((fontBytes+=font.src.length)>64000)return null;
+      const next={family:font.family,src:font.src};for(const key of ['weight','style','stretch']){const val=font[key]||'normal';if(typeof val!=='string'||val.length>40||!/^[a-zA-Z0-9.% -]+$/.test(val))return null;next[key]=val;}fonts.push(next);
+    }
     let count = 0;
     // 重复计算样式用表索引保存，月历等多节点卡片不会因重复字段撑满缓存。
     const styleTable = [], styleIndex = new Map();
@@ -57,7 +65,7 @@ export function validateStaticCard(value) {
       if (!styleIndex.has(signature)) { styleIndex.set(signature, styleTable.length); styleTable.push(style); }
       return { tag: node.tag, style: styleIndex.get(signature), attrs: attributes, children: (node.children || []).map(child => visit(child, depth + 1)) };
     };
-    const result = { width: value.width, height: value.height, theme: value.theme, tree: visit(value.tree), styles: styleTable };
+    const result = { width: value.width, height: value.height, theme: value.theme, tree: visit(value.tree), styles: styleTable, ...(fonts.length?{fonts}:{}) };
     return bytes(result) <= MAX_ITEM ? result : null;
   } catch { return null; }
 }
@@ -73,7 +81,8 @@ export function snapshotStaticCard(value) {
     return `<${node.tag}${ns}${attrs} class="s${node.style}">${node.children.map(visit).join('')}</${node.tag}>`;
   };
   // 图片无滚动交互，去掉滚动条占位，保持原先内容的可用宽度。
-  const css=safe.styles.map((style,index)=>`.s${index}{${Object.entries(style).map(([key,val])=>`${key}:${/^overflow(?:-[xy])?$/.test(key)&&/auto|scroll/.test(val)?'hidden':val}`).join(';')}}`).join('');
+  const fontCss=(safe.fonts||[]).map(font=>`@font-face{font-family:"${font.family}";src:url("${font.src}");font-weight:${font.weight};font-style:${font.style};font-stretch:${font.stretch};font-display:block}`).join('');
+  const css=fontCss+safe.styles.map((style,index)=>`.s${index}{${Object.entries(style).map(([key,val])=>`${key}:${/^overflow(?:-[xy])?$/.test(key)&&/auto|scroll/.test(val)?'hidden':val}`).join(';')}}`).join('');
   const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${safe.width}" height="${safe.height}" viewBox="0 0 ${safe.width} ${safe.height}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:100%;height:100%;overflow:hidden"><style>${escape(css)}</style>${visit(safe.tree)}</div></foreignObject></svg>`;
   return validateStaticCard({width:safe.width,height:safe.height,theme:safe.theme,image:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)});
 }

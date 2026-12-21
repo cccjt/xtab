@@ -73,8 +73,12 @@
    assertSafe();
    if(mode==='entry'){send('staticCapture',{token,safe:true});return;}
    if(document.fonts?.ready)await document.fonts.ready;
+   // 两帧前后核对实际布局；仍在变动时交给宿主有界重试，不保存过渡画面。
+   const geometry=()=>JSON.stringify([root,...Array.from(root.querySelectorAll?.('*')||[]).slice(0,500)].map(node=>{const r=node.getBoundingClientRect?.();return r?[r.x,r.y,r.width,r.height]:null;}));
+   const before=geometry();
    if(typeof requestAnimationFrame==='function')await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
    if(disposed)throw Error('卡片已停止');assertSafe();
+   if(before!==geometry()||document.fonts?.status==='loading'||root.getAnimations?.({subtree:true}).some(a=>a.playState==='running'&&Number.isFinite(a.effect?.getComputedTiming().endTime)))throw Object.assign(Error('卡片布局或字体尚未稳定'),{retryable:true});
    const allowed=new Set('div button span p b strong em i small br ul ol li section article header footer main h1 h2 h3 h4 img svg g path circle ellipse rect line polyline polygon text tspan time label figure figcaption dl dt dd abbr mark hr'.split(' '));
    const svgAttrs=new Set('viewBox d cx cy r rx ry x y x1 x2 y1 y2 width height points fill stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset fill-rule clip-rule preserveAspectRatio'.split(' '));
    const keys='display position box-sizing width height min-width min-height max-width max-height padding padding-top padding-right padding-bottom padding-left margin margin-top margin-right margin-bottom margin-left border border-width border-style border-color border-radius border-top border-right border-bottom border-left background-color background-image background-size background-position background-repeat color opacity font-family font-size font-weight font-style line-height letter-spacing text-align text-decoration white-space word-break overflow overflow-x overflow-y text-overflow flex flex-direction flex-wrap flex-grow flex-shrink flex-basis align-items align-self align-content justify-content gap row-gap column-gap grid-template-columns grid-template-rows grid-column grid-row vertical-align top right bottom left transform transform-origin object-fit object-position box-shadow fill stroke stroke-width stroke-dasharray stroke-dashoffset stroke-linecap stroke-linejoin text-shadow list-style-type list-style-position word-spacing font-variant font-variant-numeric isolation z-index'.split(' ');let count=0;const styleTable=[],styleIndex=new Map();
@@ -87,7 +91,7 @@
     const css=getComputedStyle(node);if(css.display==='none'||css.visibility==='hidden')return null;
     const style={};for(const key of keys){const value=css.getPropertyValue(key);if(value&&!/url|image-set|expression|var\s*\(|[\\@;{}<>]/i.test(value))style[key]=value;}
     // 恢复旧图片采集的亚像素精度，避免 CSSOM 截短后窄文本多换一行。
-    for(const key of ['width','height'])if(/^\d+(?:\.\d+)?px$/.test(style[key]||''))style[key]=Math.round(parseFloat(style[key])*64)/64+'px';
+    for(const key of ['width','height','grid-template-columns','grid-template-rows'])if(style[key])style[key]=style[key].replace(/\d+(?:\.\d+)?px/g,value=>Math.round(parseFloat(value)*64)/64+'px');
     // 自动宽度按钮保持内容自适应，避免像素序列化截断后中文标题意外换行。
     if(node.localName==='button'&&node.computedStyleMap?.().get('width')?.value==='auto')style.width='auto';
     if(style.position==='fixed'||style.position==='sticky')throw Error('静态卡片不能越界定位');
@@ -111,6 +115,11 @@
     return{tag,style:styleIndex.get(signature),attrs,children:Array.from(node.childNodes||[]).map(child=>copy(child,depth+1)).filter(child=>child!==null)};
    }
    const rect=root.getBoundingClientRect(),card={width:rect.width,height:rect.height,theme:layout.theme,tree:copy(root),styles:styleTable};
+   // 只复用组件已经内嵌且实际使用的字体，不下载资源；字体与节点共享缓存体积上限。
+   const used=new Set(styleTable.flatMap(style=>(style['font-family']||'').split(',').map(name=>name.trim().replace(/^['"]|['"]$/g,'')))),fonts=[],fontKeys=new Set();let fontBytes=0,ruleCount=0;
+   function collectFonts(rules,depth=0){if(depth>4)return;for(const rule of rules||[]){if(++ruleCount>1000)throw Error('组件样式过于复杂');if(rule.type===5){const family=rule.style.getPropertyValue('font-family').trim().replace(/^['"]|['"]$/g,'');if(!used.has(family))continue;const src=/url\(["']?(data:font\/(?:woff2?|ttf|otf);base64,[A-Za-z0-9+/=]+)["']?\)/.exec(rule.style.getPropertyValue('src'))?.[1];if(!src)throw Error('组件字体无法随图片保存');const font={family,src,weight:rule.style.getPropertyValue('font-weight')||'normal',style:rule.style.getPropertyValue('font-style')||'normal',stretch:rule.style.getPropertyValue('font-stretch')||'normal'},key=JSON.stringify(font);if(fontKeys.has(key))continue;fontKeys.add(key);fontBytes+=src.length;if(fonts.length>=4||fontBytes>64000)throw Error('组件字体超过图片缓存上限');fonts.push(font);}else if(rule.cssRules)collectFonts(rule.cssRules,depth+1);}}
+   for(const sheet of document.styleSheets||[]){let rules;try{rules=sheet.cssRules;}catch{continue;}collectFonts(rules);}
+   if(fonts.length)card.fonts=fonts;
    if(new TextEncoder().encode(JSON.stringify(card)).length>256*1024)throw Error('静态卡片超过大小上限');
    send('staticCapture',{token,card});
   }catch(error){send('staticCapture',{token,error:String(error?.message||error),retryable:error?.retryable===true});}

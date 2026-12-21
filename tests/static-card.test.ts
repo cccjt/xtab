@@ -94,3 +94,12 @@ it('图片序列化替换 XML 非法字符与孤立代理项，保留合法 Unic
   const xml=decodeURIComponent(image.image!.slice(image.image!.indexOf(',')+1))
   expect(xml).toContain('a�b�c�d�\n晴😀')
 })
+
+// 卡片内嵌字体必须随图片保存，否则字体回退改变文字宽度。
+it('图片保留有上限的内嵌字体，拒绝外站字体和 CSS 注入', () => {
+ const font={family:'HarmonyOS_Sans',src:'data:font/woff;base64,AAAA',weight:'normal',style:'normal',stretch:'normal'}
+ const value={...card({tag:'div',children:['日历']}),fonts:[font]}
+ expect(validateStaticCard(value)?.fonts).toEqual([font])
+ expect(decodeURIComponent(snapshotStaticCard(value)!.image!)).toContain('@font-face{font-family:&quot;HarmonyOS_Sans&quot;;src:url(&quot;data:font/woff;base64,AAAA&quot;)')
+ for(const bad of [{...font,src:'https://example.com/font.woff'},{...font,family:'x";color:red'},{...font,src:'data:font/woff;base64,'+'A'.repeat(66000)}])expect(validateStaticCard({...value,fonts:[bad]})).toBeNull()
+})
