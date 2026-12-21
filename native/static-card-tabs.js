@@ -85,7 +85,7 @@ const css = `
 .panel{flex:1 1 0;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;padding:.25em .67em 0}
 .list{margin:0;padding:0;list-style:none;height:100%;display:flex;flex-direction:column}
 .list>li{flex:0 0 25%;min-height:0;display:flex;align-items:center;overflow:hidden}
-.item{display:flex;align-items:center;gap:.33em;flex:1 1 0;min-width:0;min-height:0;height:100%;font-size:1.2083em;line-height:1.25;padding:.33em 0;color:inherit;text-decoration:none;border-radius:.33em}
+.item{display:flex;align-items:center;gap:.33em;flex:1 1 0;min-width:0;min-height:0;height:100%;font-size:1.1667em;line-height:1.25;padding:.33em 0;color:inherit;text-decoration:none;border-radius:.33em}
 .item:hover{background:#ffffff0b}
 .rank{flex:0 0 1em;text-align:center;color:#9da5b3;font-variant-numeric:tabular-nums}
 li:nth-child(-n+3) .rank{color:#ffac78}
