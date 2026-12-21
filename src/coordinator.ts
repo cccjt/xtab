@@ -115,12 +115,18 @@ export async function dispatch(message: Message): Promise<ViewState> {
     const session = await readStore<Session | null>('session'),
       key = session ? 'user:' + session.profile.userId : LOCAL_KEY
     const document = await readStore<LocalDocument>(LOCAL_KEY)
+    // 旧结构或携带源码/内联图片/业务数据的配置直接作废，交给队列重置为默认桌面。
+    let valid = false
+    if (document?.snapshot.schemaVersion === 2) {
+      try {
+        validateDesktop(document.snapshot)
+        valid = true
+      } catch {
+        valid = false
+      }
+    }
     // 旧账号分区存在时交给队列完成一次性迁移；其余只读缓存立即返回。
-    if (
-      document?.snapshot.schemaVersion === 2 &&
-      !document.seed &&
-      !(session && (await readStore<LocalDocument>('user:' + session.profile.userId)))
-    ) {
+    if (valid && document && !document.seed && !(session && (await readStore<LocalDocument>('user:' + session.profile.userId)))) {
       await restoreConfig()
       return view({ key, document, profile: session?.profile ?? null })
     }
@@ -151,6 +157,21 @@ async function context(migrate = true): Promise<ViewState & { session?: Session 
     document.version++
     document.dirty = true
     changed = true
+  }
+  if (document) {
+    try {
+      document.snapshot = validateDesktop(document.snapshot)
+    } catch {
+      // 不兼容旧结构（含组件源码、内联图标、业务数据或运行数据）直接作废并回到默认桌面。
+      document.snapshot = validateDesktop(createDesktop())
+      document.version++
+      document.baseRevision = 0
+      document.dirty = false
+      delete document.conflict
+      delete document.cloudBroken
+      delete document.syncedLayoutFingerprint
+      changed = true
+    }
   }
   if (!document) {
     document = { snapshot: validateDesktop(createDesktop()), version: 0, baseRevision: 0, dirty: false, seed: !initConfig }

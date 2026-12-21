@@ -18,7 +18,7 @@ let retryRequested = false
 async function inventory() {
   const document = await readStore<{ snapshot?: unknown }>('guest')
   const errors: PreparationStatus['errors'] = []
-  const components = collectInstalledComponents(document?.snapshot, (id, name, message) => errors.push({ id, name, message }))
+  const components = await collectInstalledComponents(document?.snapshot, (id, name, message) => errors.push({ id, name, message }))
   return { components, errors, signature: JSON.stringify({ components, errors }) }
 }
 

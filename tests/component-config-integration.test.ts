@@ -153,30 +153,15 @@ it('两个备忘录实例使用相同条目ID仍隔离，正文只标记独立�
   expect(second.storageResult).toMatchObject({ notes: [{ id: 'same', content: 'two正文' }] })
 })
 
-it.each(['embedded', 'empty-local', 'migrated'])('迁移快照正文只在独立记录缺失且未迁移时生效：%s', async (source) => {
+it('组件笔记只读取独立存储，不从桌面配置读取旧内联数据', async () => {
   install('notes')
-  const document = fixtures.store.get('guest') as LocalDocument
-  const item = (document.snapshot.navConfig[0].children as Json[])[0] as Record<string, Json>
-  item.config = {
-    ...(item.config as Record<string, Json>),
-    scriptStorage: { 'notes:v1': { version: 1, notes: [{ id: 'old', title: '历史', content: '保留的正文' }] } },
-  }
-  if (source === 'empty-local') fixtures.store.set('script-storage:one', { 'notes:v1': { version: 1, notes: [] } })
-  if (source === 'migrated') fixtures.store.set('component-notes-migrated:one', true)
+  fixtures.store.set('script-storage:one', { 'notes:v1': { version: 1, notes: [{ id: 'old', title: '历史', content: '保留的正文' }] } })
   const { dispatch } = await import('../src/coordinator')
   const next = await dispatch({
     type: 'componentStorage',
     componentStorage: { component: 'one', kind: 'notes', action: 'get', key: 'notes:v1' },
   })
-  const notes = source === 'embedded' ? [{ id: 'old', title: '历史', content: '保留的正文' }] : []
-  expect(next.storageResult).toEqual({ version: 1, notes })
-  expect(next.document.componentNotesMigrated).toContain('one')
-  const repeated = await dispatch({
-    type: 'componentStorage',
-    componentStorage: { component: 'one', kind: 'notes', action: 'get', key: 'notes:v1' },
-  })
-  expect(repeated.storageResult).toEqual(next.storageResult)
-  expect(repeated.document.version).toBe(next.document.version)
+  expect(next.storageResult).toEqual({ version: 1, notes: [{ id: 'old', title: '历史', content: '保留的正文' }] })
   expect(fixtures.api).not.toHaveBeenCalled()
 })
 

@@ -14,8 +14,10 @@ import {
   savePluginPackage,
 } from '../native/plugin-package-store.js'
 import { readScriptResourceFiles } from './script-resource-store'
+import { readScriptDraft, saveScriptDraft, deleteScriptDraft, type ScriptDraft } from './script-draft-store'
 import { portableDesktop, validateDesktop, type Desktop, type Json } from './native-model'
 import { sourceScriptVersion } from './cloud-plugin-updates'
+import { scriptHeaderFields, scriptSizes } from '../native/script-model.js'
 
 type Entry = Record<string, Json>
 
@@ -225,8 +227,12 @@ export async function exportBackupArchive(snapshot: Desktop): Promise<ArrayBuffe
       cached = await readCachedPackage(key)
       cachedPackages.set(key, cached)
     }
-    const configSource = typeof config.sourceScript === 'string' ? config.sourceScript : ''
-    const source = configSource || cached?.parsed.source || ''
+    const configSource = ''
+    const draftId = String(config.scriptUid || key || '')
+    const draft =
+      (draftId ? await readScriptDraft(draftId).catch(() => null) : null) ||
+      (key && key !== draftId ? await readScriptDraft(key).catch(() => null) : null)
+    const source = draft?.source || cached?.parsed.source || configSource
     if (!source) throw Error('本地组件「' + String(item.name || groupKey) + '」缺少源码，无法导出备份')
     const existing = groups.find((group) => group.key === groupKey && group.source === source)
     if (existing) {
@@ -241,7 +247,7 @@ export async function exportBackupArchive(snapshot: Desktop): Promise<ArrayBuffe
       files: packed.files,
       instances: [String(item.id || '')],
       name: String(item.name || ''),
-      version: String(config.pluginVersion || sourceScriptVersion(source) || ''),
+      version: String(config.pluginVersion || draft?.version || sourceScriptVersion(source) || ''),
       openSource: config.pluginOpenSource !== false,
     })
   }
@@ -373,28 +379,11 @@ export async function readBackupArchive(buffer: ArrayBuffer): Promise<BackupArch
     const key = manifestKey(item, config)
     const pkg = instancePackages.get(id) || keyPackages.get(key)
     if (!pkg) throw Error('备份缺少本地组件包：' + String(item.name || key))
-    config.sourceScript = pkg.source
+    // 源码存于本地草稿库，不写回桌面配置；此处仅确认每个本机实例都有对应组件包。
     usedPackages.add(pkg)
   }
   for (const pkg of packages) if (!usedPackages.has(pkg)) throw Error('备份包含未使用的组件包：' + pkg.file)
   return { snapshot, packages }
-}
-
-/** 云端组件源码缺省时先尝试本地运行包缓存；离线缺失留给后续组件准备流程。 */
-async function hydrateCloudSources(snapshot: Desktop): Promise<void> {
-  for (const { config } of scriptEntries(snapshot)) {
-    if (isLocalComponent(config) || isOfficialBuiltin(config)) continue
-    const pluginId = typeof config.pluginId === 'string' ? config.pluginId.trim() : ''
-    if (!pluginId || pluginId.startsWith('local-')) continue
-    if (typeof config.sourceScript === 'string' && config.sourceScript) continue
-    try {
-      const record = await readPluginPackageRecord(pluginId)
-      const parsed = record ? await parseCachedPluginPackage(pluginId, record) : null
-      if (parsed?.source) config.sourceScript = parsed.source
-    } catch {
-      /* 缓存不可用时保持配置，由后续组件准备流程联网补齐。 */
-    }
-  }
 }
 
 /** 仅配置导入不能删除当前设备已有的正文、待办和内联业务数据。 */
@@ -426,10 +415,45 @@ export async function restoreBackupArchive<T>(
   commit: (desktop: Desktop, backup?: Desktop) => Promise<T>,
 ): Promise<T> {
   const snapshot = structuredClone(archive.snapshot)
-  await hydrateCloudSources(snapshot)
   const prepared = preserveCurrentData(snapshot, current)
   migrateOfficialWidgets(prepared)
+  // 本机组件源码恢复到本地草稿库，桌面配置只保留 scriptUid 引用与元数据。
+  const restoredDrafts = new Map<string, ScriptDraft>()
+  for (const { item, config } of scriptEntries(prepared)) {
+    if (!isBackupLocal(config)) continue
+    const id = String(item.id || '')
+    const key = manifestKey(item, config)
+    const pkg =
+      archive.packages.find((entry) => entry.instances.includes(id)) ||
+      archive.packages.find((entry) => entry.key === key && !entry.key.startsWith('item:'))
+    if (!pkg) throw Error('备份缺少本地组件包：' + String(item.name || key))
+    const draftId = String(config.scriptUid || (pkg.key.startsWith('item:') ? 'local-' + id : pkg.key))
+    config.scriptUid = draftId
+    const fields = (() => {
+      try {
+        return scriptHeaderFields(pkg.source) || {}
+      } catch {
+        return {}
+      }
+    })() as Record<string, string>
+    restoredDrafts.set(draftId, {
+      id: draftId,
+      name: String(item.name || fields.name || '未命名组件'),
+      description: String(item.description || fields.description || ''),
+      category: fields.category || '工具',
+      size: String(item.size || fields.size || '1x2'),
+      sizes: scriptSizes(typeof (fields as any).sizes === 'string' ? (fields as any).sizes : ''),
+      source: pkg.source,
+      version: pkg.version || sourceScriptVersion(pkg.source) || '1.0.0',
+      openSource: pkg.openSource !== false,
+      pluginId: typeof config.pluginId === 'string' ? config.pluginId : '',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    })
+  }
   const finalSnapshot = validateDesktop(prepared)
+  const previousDrafts = new Map<string, ScriptDraft | null>()
+  for (const id of restoredDrafts.keys()) previousDrafts.set(id, await readScriptDraft(id).catch(() => null))
 
   const records = new Map<string, BackupPackage>()
   for (const pkg of archive.packages) {
@@ -459,7 +483,12 @@ export async function restoreBackupArchive<T>(
     )
   }
   const written: string[] = []
+  const writtenDrafts: string[] = []
   try {
+    for (const [id, draft] of restoredDrafts) {
+      await saveScriptDraft(draft)
+      writtenDrafts.push(id)
+    }
     for (const [key, pkg] of records) {
       await savePluginPackage(
         key,
@@ -482,6 +511,15 @@ export async function restoreBackupArchive<T>(
       try {
         if (previousRecord) await savePluginPackage(key, previousRecord.buffer, previousRecord.meta)
         else await deletePluginPackage(key)
+      } catch (reason) {
+        errors.push(reason)
+      }
+    }
+    for (const id of writtenDrafts) {
+      const before = previousDrafts.get(id) || null
+      try {
+        if (before) await saveScriptDraft(before)
+        else await deleteScriptDraft(id)
       } catch (reason) {
         errors.push(reason)
       }

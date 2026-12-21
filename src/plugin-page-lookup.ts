@@ -9,16 +9,15 @@ export interface ScriptLookupItem {
   scriptStorageId?: string
   children?: ScriptLookupItem[]
   config?: {
-    sourceScript?: string
     scriptEnabled?: boolean
-    scriptStorage?: Record<string, unknown>
-    scriptData?: Record<string, unknown>
     scriptUid?: string
     pluginId?: string
     pluginVersion?: string
     pluginPackage?: boolean
     pluginOpenSource?: boolean
     builtinTemplate?: string
+    localDraft?: boolean
+    scriptShared?: boolean
   }
 }
 

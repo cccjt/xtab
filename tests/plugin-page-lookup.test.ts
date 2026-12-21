@@ -10,7 +10,6 @@ const music: ScriptLookupItem = {
   config: {
     scriptUid: 'c71bdbb8d3d805b263e40',
     pluginId: 'local-8b73861777474766',
-    sourceScript: '// ==UserScript==\n// @name 在线听歌\n// ==/UserScript==',
     scriptEnabled: true,
   },
 }

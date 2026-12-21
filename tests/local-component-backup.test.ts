@@ -43,6 +43,7 @@ it('本机组件备份只收集草稿、本机桌面脚本与独立网页组件'
   drafts.push(
     { id: 'draft-1', name: '草稿一', description: '说明一', category: '工具', size: '1x2', source: source('草稿一'), version: '1.0.0', openSource: true, pluginId: '' },
     { id: 'draft-empty', name: '空草稿', description: '', category: '工具', size: '1x2', source: '', version: '1.0.0', openSource: true, pluginId: '' },
+    { id: 'local-uid', name: '桌面自建', description: '桌面自建 的说明', category: '工具', size: '1x2', source: source('桌面自建'), version: '1.0.0', openSource: true, pluginId: '' },
   )
   resources.set('draft-1', new Map([['assets/logo.png', new Uint8Array([1, 2, 3])]]))
   pagePlugins.push(
@@ -59,7 +60,7 @@ it('本机组件备份只收集草稿、本机桌面脚本与独立网页组件'
             id: 'local-instance',
             name: '桌面自建',
             size: '1x2',
-            config: { sourceScript: source('桌面自建'), scriptUid: 'local-uid', localDraft: true },
+            config: { scriptUid: 'local-uid', localDraft: true },
           },
           {
             type: 'component',
@@ -67,7 +68,7 @@ it('本机组件备份只收集草稿、本机桌面脚本与独立网页组件'
             id: 'market-instance',
             name: '市场组件',
             size: '1x2',
-            config: { sourceScript: source('市场组件'), pluginId: 'p-market' },
+            config: { pluginId: 'p-market' },
           },
         ],
       },

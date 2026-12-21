@@ -3,6 +3,8 @@ import type { AiBrowserInfo } from './ai-protocol'
 import { updateScriptHeader } from '../native/script-model.js'
 import { WIDGET_RUNTIME_COMMANDS, validateWidgetRuntimeCommand, type WidgetRuntimePort } from './widget-runtime-protocol'
 import { AI_BROWSER_COMMANDS, type AiBrowserTools } from './ai-browser'
+import { readScriptDraft, saveScriptDraft } from './script-draft-store'
+import { uploadDesktopIcon } from './icon-service'
 import type { AiDesktopItem, AiDesktopSnapshot } from './ai-desktop'
 import {
   cloneDesktop,
@@ -16,7 +18,6 @@ import {
   readScriptMeta,
   removeItem,
   scriptItemSize,
-  sourceOf,
   updateItem,
   updatePluginItems,
   cleanText,
@@ -44,6 +45,7 @@ export interface AiCommandDeps {
   desktop: AiDesktopPort
   plugin: AiPluginPort
   screenshot?: (params: { itemId?: string; groupId?: string }) => Promise<unknown>
+  uploadIcon?: (source: string) => Promise<string>
   browserTools?: AiBrowserTools
   widgetRuntime?: WidgetRuntimePort
 }
@@ -131,30 +133,60 @@ function requireConfirm(params: Record<string, unknown>) {
   if (params.confirm !== true) throw Error('需要用户确认：请先在对话中征得同意，再传 confirm:true')
 }
 
-/** 外部图标先在宿主转成 data URL，避免桌面 iframe 的 CSP 拦截远程图片。 */
-async function inlineIconSource(value: unknown): Promise<string | undefined> {
+/** AI 图标只保存远程地址：data URL 先上传到图标服务，避免内联图片写入桌面配置。 */
+async function resolveIconSource(deps: AiCommandDeps, value: unknown): Promise<string | undefined> {
   const text = cleanRaw(value, 1_200_000)
   if (!text) return undefined
-  if (!/^https?:\/\//i.test(text)) return text
-  if (typeof fetch !== 'function') throw Error('当前环境不能下载外部图标，请改传 data URL')
-  const response = await fetch(text, {
-    credentials: 'omit',
-    redirect: 'follow',
-    signal: typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(5000) : undefined,
+  if (/^https?:\/\//i.test(text)) return text
+  if (!/^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(text))
+    throw Error('图标只支持 http(s) 地址或 PNG/JPEG/WebP/GIF 的 data URL')
+  return (deps.uploadIcon || uploadDesktopIcon)(text)
+}
+
+/** 读取组件当前源码：本机草稿库优先，其次从插件服务读取本机草稿或公开源码。 */
+async function readItemSource(deps: AiCommandDeps, item: AiDesktopItem): Promise<string> {
+  const config = item?.config && typeof item.config === 'object' ? item.config : {}
+  const uid = typeof config.scriptUid === 'string' ? config.scriptUid : ''
+  if (uid) {
+    const draft = await readScriptDraft(uid).catch(() => null)
+    if (draft?.source) return draft.source
+  }
+  const pluginId = typeof config.pluginId === 'string' ? config.pluginId : ''
+  if (pluginId) {
+    try {
+      const detail = pluginOf(await deps.plugin.call({ action: 'detail', id: pluginId }))
+      if (typeof detail?.source === 'string' && detail.source) return detail.source
+    } catch {
+      /* 源码不可用时由调用方提示缺失 */
+    }
+  }
+  return ''
+}
+
+/** 本机/草稿组件源码写入本地草稿库；云组件源码不进入配置。 */
+async function persistAiDraft(
+  item: AiDesktopItem,
+  source: string,
+  meta: ReturnType<typeof readScriptMeta> | null,
+  plugin: any = null,
+): Promise<void> {
+  const config = item?.config && typeof item.config === 'object' ? item.config : {}
+  const pluginId = typeof config.pluginId === 'string' ? config.pluginId : ''
+  const local = config.localDraft === true || config.scriptShared === true || !pluginId || pluginId.startsWith('local-')
+  if (!local || !config.scriptUid || !source) return
+  await saveScriptDraft({
+    id: String(config.scriptUid),
+    name: meta?.name || String(item.name || '未命名组件'),
+    description: meta?.description || String(item.description || ''),
+    category: normalizeCategory(meta?.category),
+    size: meta?.size || String(item.size || '1x2'),
+    sizes: Array.isArray(meta?.sizes) ? meta.sizes : [],
+    source,
+    version: String(plugin?.version || meta?.version || '1.0.0'),
+    openSource: plugin?.openSource !== false && config.pluginOpenSource !== false,
+    pluginId,
+    ...(config.aiManaged === true ? { aiManaged: true } : {}),
   })
-  if (!response.ok) throw Error('图标下载失败：HTTP ' + response.status)
-  const type = String(response.headers.get('content-type') || '')
-    .split(';')[0]
-    .trim()
-    .toLowerCase()
-  const subtype = { 'image/png': 'png', 'image/jpeg': 'jpeg', 'image/webp': 'webp', 'image/gif': 'gif' }[type]
-  if (!subtype) throw Error('图标必须是 PNG、JPEG、WebP 或 GIF')
-  const bytes = new Uint8Array(await response.arrayBuffer())
-  if (bytes.length > 512 * 1024) throw Error('图标不能超过 512 KB')
-  let binary = ''
-  for (const byte of bytes) binary += String.fromCharCode(byte)
-  if (typeof btoa !== 'function') throw Error('当前环境不能编码图标，请改传 data URL')
-  return 'data:image/' + subtype + ';base64,' + btoa(binary)
 }
 
 function scriptPluginPayload(meta: ReturnType<typeof readScriptMeta>, source: string) {
@@ -252,7 +284,7 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
       const found = findItem(current.snapshot, itemId)
       if (!found) throw Error('没有找到该桌面组件')
       item = describeItem(found.item, found.index)
-      source = sourceOf(found.item)
+      source = await readItemSource(deps, found.item)
     }
     let plugin: any = null
     if (pluginId) {
@@ -283,7 +315,6 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
     const item = createScriptItem({
       name: meta.name,
       description: meta.description,
-      source,
       size: scriptItemSize(meta.size),
       pluginId: plugin.id,
       pluginVersion: plugin.version,
@@ -291,6 +322,7 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
       aiManaged: true,
       localDraft: plugin.local === true,
     })
+    await persistAiDraft(item, source, meta, plugin)
     const mutation = await mutate(deps, (snapshot) => insertItem(snapshot, placementOf(params), item))
     return {
       plugin,
@@ -308,7 +340,7 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
     const found = itemId ? findItem(current.snapshot, itemId) : undefined
     if (itemId && !found) throw Error('没有找到要修改的桌面组件')
     let source = typeof params.source === 'string' ? params.source : ''
-    if (!source && found) source = sourceOf(found.item)
+    if (!source && found) source = await readItemSource(deps, found.item)
     const effectivePluginId = pluginId || (found?.item.config?.pluginId ? String(found.item.config.pluginId) : '')
     const nameOverride = cleanText(params.name, 60)
     const descriptionOverride = cleanText(params.description, 500)
@@ -368,6 +400,8 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
     }
     let updatedItems = 0
     let copiedItem: any = null
+    const updatedTargets: AiDesktopItem[] = []
+    const copiedTargets: AiDesktopItem[] = []
     if (params.syncDesktop !== false) {
       const mutation = await mutate(deps, (snapshot) => {
         if (copied) {
@@ -375,7 +409,6 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
           const item = createScriptItem({
             name: meta!.name,
             description: meta!.description,
-            source,
             size: nextSize || found?.item.size || scriptItemSize(meta!.size),
             pluginId: plugin.id,
             pluginVersion: plugin.version,
@@ -384,19 +417,20 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
           })
           const placed = insertItem(snapshot, { ...placementOf(params), ...(found ? { groupId: found.group.id } : {}) }, item)
           copiedItem = describeItem(item, placed.index)
+          copiedTargets.push(item)
           return 1
         }
         if (itemId) {
-          updateItem(snapshot, itemId, {
+          const updated = updateItem(snapshot, itemId, {
             name: meta!.name,
             description: meta!.description,
             size: nextSize || undefined,
-            source,
             pluginId: plugin?.id,
             pluginVersion: plugin?.version,
             aiManaged: true,
             localDraft: plugin?.local === true ? true : undefined,
           })
+          updatedTargets.push(updated.item)
           return 1
         }
         // 云作品另存本机草稿时同时匹配原 ID，不能只找到新草稿已绑定的实例。
@@ -404,7 +438,6 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
           snapshot,
           plugin?.id || effectivePluginId,
           {
-            source,
             name: meta!.name,
             description: meta!.description,
             size: nextSize || undefined,
@@ -414,10 +447,12 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
           },
           effectivePluginId,
         )
+        updatedTargets.push(...updated.items)
         return updated.items.length
       })
       updatedItems = mutation.result
     }
+    for (const target of [...updatedTargets, ...copiedTargets]) await persistAiDraft(target, source, meta, plugin)
     return { plugin, source, updatedItems, ...(copied ? { copied: true, item: copiedItem, originalPluginId: effectivePluginId } : {}) }
   }
 
@@ -470,6 +505,7 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
     const published = pluginOf(saved)
     if (published?.local) throw Error('未登录或网络不可用：已保存为本机草稿，但未提交审核')
     const ids = new Set([pluginId, known.id, published?.id, saved?.previousLocalId].filter(Boolean))
+    const publishedTargets: AiDesktopItem[] = []
     const mutation = await mutate(deps, (snapshot) => {
       let count = 0
       for (const row of walkScripts(snapshot)) {
@@ -478,8 +514,7 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
         const original = originals.get(String(row.itemId))
         // 新实例、在途改动和调整过的布局均保留，迟到回执不能回写旧内容。
         if (!original || JSON.stringify(item) !== JSON.stringify(original)) continue
-        updateItem(snapshot, String(row.itemId), {
-          source,
+        const updated = updateItem(snapshot, String(row.itemId), {
           name: meta.name,
           description: meta.description,
           size: params.size ? scriptItemSize(meta.size) : undefined,
@@ -487,10 +522,12 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
           pluginVersion: String(published?.version || ''),
           localDraft: true,
         })
+        publishedTargets.push(updated.item)
         count++
       }
       return count
     })
+    for (const target of publishedTargets) await persistAiDraft(target, source, meta, { ...known, ...published })
     return { plugin: published, workingCopyId: known.id, migratedItems: mutation.result }
   }
 
@@ -555,7 +592,6 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
     const item = createScriptItem({
       name: meta.name,
       description: meta.description,
-      source,
       size: scriptItemSize(meta.size),
       pluginId: plugin?.id || pluginId || undefined,
       pluginVersion: plugin?.version,
@@ -563,6 +599,7 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
       aiManaged: !pluginId,
       localDraft: plugin?.local === true,
     })
+    await persistAiDraft(item, source, meta, plugin)
     const mutation = await mutate(deps, (snapshot) => insertItem(snapshot, placementOf(params), item))
     if (plugin?.id && !String(plugin.id).startsWith('local-'))
       void deps.plugin.call({ action: 'install', id: plugin.id }).catch(() => undefined)
@@ -587,7 +624,7 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
       name: requireString(params.name, 'name', 40),
       size: params.size as string | undefined,
       iconText: params.iconText as string | undefined,
-      iconSrc: await inlineIconSource(params.iconSrc),
+      iconSrc: await resolveIconSource(deps, params.iconSrc),
       backgroundColor: params.backgroundColor as string | undefined,
     })
     const mutation = await mutate(deps, (snapshot) => insertItem(snapshot, placementOf(params), item))

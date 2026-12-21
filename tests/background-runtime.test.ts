@@ -4,6 +4,9 @@ import vm from 'node:vm'
 import { createBackgroundRuntime, type BackgroundRuntimeChrome, type RuntimePortLike } from '../src/background-runtime'
 import { BACKGROUND_HOST_PORT, BACKGROUND_RUNTIME_MESSAGE } from '../src/background-runtime-shared'
 
+const { drafts } = vi.hoisted(() => ({ drafts: new Map<string, any>() }))
+vi.mock('../src/script-draft-store', () => ({ readScriptDraft: vi.fn(async (id: string) => drafts.get(id) || null) }))
+
 const SENDER = { id: 'ext-id', url: 'chrome-extension://ext-id/newtab.html' }
 const SOURCE = `// ==UserScript==
 // @name 听歌
@@ -44,6 +47,8 @@ function port(name: string, onPost?: (message: any) => void) {
 }
 
 function fakeDesktop(items: Array<{ id: string; source: string; autoStart?: boolean; enabled?: boolean }>) {
+  drafts.clear()
+  for (const item of items) drafts.set(item.id, { id: item.id, source: item.source, version: '1.0.0' })
   return {
     navConfig: [
       {
@@ -52,7 +57,7 @@ function fakeDesktop(items: Array<{ id: string; source: string; autoStart?: bool
           id: item.id,
           component: 'xtabScript',
           name: item.id,
-          config: { sourceScript: item.source, scriptEnabled: item.enabled !== false },
+          config: { scriptUid: item.id, localDraft: true, scriptEnabled: item.enabled !== false },
         })),
       },
     ],

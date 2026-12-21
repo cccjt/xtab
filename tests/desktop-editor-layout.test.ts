@@ -75,7 +75,9 @@ it.each([true, false])('仅保存组件内容不改任何位置，固定布局=%
     const updated = findEntry(after, node.id)!.node
     for (const key of ['pos', 'gridPosition', 'freePosition']) expect(updated[key]).toEqual(node[key])
   }
-  expect(findEntry(after, 'script')!.node.config).toMatchObject({ sourceScript: 'new source', scriptStorage: { keep: 1 } })
+  const config = findEntry(after, 'script')!.node.config as Record<string, unknown>
+  expect(config).toMatchObject({ scriptUid: 'custom', scriptStorage: { keep: 1 } })
+  expect('sourceScript' in config).toBe(false)
 })
 
 it('固定布局编辑尺寸使用实际画布列数，不按全屏列数重排邻居', async () => {

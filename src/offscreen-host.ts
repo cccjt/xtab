@@ -358,7 +358,7 @@ async function startContext(descriptor: BackgroundDescriptor): Promise<Backgroun
         runId: run,
         preview: false,
         background: true,
-        initialStorage: plainCopy(descriptor.config?.scriptStorage || {}),
+        initialStorage: {},
         call: backgroundService,
         send: (value) => context.send(value),
         onDetail: () => {
@@ -404,7 +404,7 @@ async function startContext(descriptor: BackgroundDescriptor): Promise<Backgroun
         preview: false,
         debug: false,
         legacyBuiltin: false,
-        initialData: plainCopy(descriptor.config?.scriptData || {}),
+        initialData: {},
         view: 'background',
       })
     } catch (error) {

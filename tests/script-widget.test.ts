@@ -108,21 +108,40 @@ it('消息只信任当前沙箱和当前运行 ID', () => {
   expect(m.scriptMessage({ ...event, source: {} }, source, 'a')).toBe(false)
   expect(m.scriptMessage({ ...event, origin: 'https://x.test' }, source, 'a')).toBe(false)
 })
-it('大源码和脚本 JSON 能通过桌面快照往返，普通桌面执行型 URL 仍被拒绝', () => {
+it('脚本 JSON 能通过桌面快照往返，配置内源码与内联图片被拒绝', () => {
   const desktop = createDesktop()
-  ;(desktop.navConfig[0]!.children as unknown[]).push({
+  ;(desktop.navConfig[0]!.children as any[]).push({
     id: 'script-test',
     type: 'component',
     component: 'xtabScript',
     name: '天气',
     size: '2x2',
     config: {
-      sourceScript: header + '// ' + 'a'.repeat(4500000),
-      scriptStorage: { content: '<script>文本</script>', password: '自有数据' },
       scriptEnabled: true,
     },
   })
   expect(validateDesktop(JSON.parse(JSON.stringify(desktop)))).toEqual(desktop)
+  const withBusiness = structuredClone(desktop)
+  ;(withBusiness.navConfig[0]!.children as any[])[(withBusiness.navConfig[0]!.children as any[]).length - 1].config.scriptStorage = { legacy: true }
+  expect(() => validateDesktop(withBusiness)).toThrow('业务数据')
+  const withSource = structuredClone(desktop)
+  ;(withSource.navConfig[0]!.children as any[]).push({
+    id: 'source-test',
+    type: 'component',
+    component: 'xtabScript',
+    name: '天气',
+    size: '2x2',
+    config: { sourceScript: header, scriptEnabled: true },
+  })
+  expect(() => validateDesktop(withSource)).toThrow('源码')
+  const withImage = structuredClone(desktop)
+  ;(withImage.navConfig[0]!.children as any[]).push({
+    id: 'data-icon',
+    type: 'icon',
+    name: '内联图标',
+    src: 'data:image/png;base64,AAAA',
+  })
+  expect(() => validateDesktop(withImage)).toThrow('内联数据')
   desktop.baseConfig.wallpaper = { src: 'javascript:alert(1)' }
   expect(() => validateDesktop(desktop)).toThrow()
 })
@@ -135,7 +154,7 @@ it('初始数据先复制成普通 JSON 再交给沙箱，桌面响应式代理�
   expect(() => structuredClone(initialData)).not.toThrow()
   expect(() => structuredClone(reactive)).toThrow()
   // 初始化消息必须使用复制后的数据，不能把桌面代理直接发给沙箱。
-  expect(fs.readFileSync('native/script-widget.js', 'utf8')).toContain('initialData:jsonValue(props.data.config.scriptData||{})')
+  expect(fs.readFileSync('native/script-widget.js', 'utf8')).toContain('initialData:jsonValue({})')
 })
 
 it('脚本详情提供全屏按钮并适配手机全屏，运行页暴露共享账号函数', () => {

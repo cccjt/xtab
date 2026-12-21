@@ -88,7 +88,6 @@ export async function syncComponentsFromInit(
           applyPluginRuntime(next, {
             pluginId: installed.id,
             version: entry.version,
-            source: cached.source,
             openSource: entry.openSource,
             pluginPackage: entry.hasPackage,
           })
@@ -104,7 +103,6 @@ export async function syncComponentsFromInit(
         applyPluginRuntime(next, {
           pluginId: installed.id,
           version: runtime.version || entry.version,
-          source: runtime.source,
           openSource: entry.openSource,
           pluginPackage: entry.hasPackage,
         })

@@ -4,6 +4,7 @@ import { readCachedPluginRuntime, fetchPluginRuntimeDirect } from '../src/plugin
 import { prepareInstalledComponents, startComponentPreparation } from '../src/component-preparation'
 import { pagePluginService } from '../src/page-plugins/service'
 import { readPagePlugins, installPagePlugin, setPagePluginEnabled, setSiteDisabled, uninstallPagePlugin } from '../src/page-plugins/store'
+import { readScriptDraft } from '../src/script-draft-store'
 
 vi.mock('../src/storage', () => ({
   readStore: vi.fn(),
@@ -12,6 +13,7 @@ vi.mock('../src/storage', () => ({
   withStoreLock: (run: () => unknown) => run(),
 }))
 vi.mock('../src/plugin-package-service', () => ({ readCachedPluginRuntime: vi.fn(), fetchPluginRuntimeDirect: vi.fn() }))
+vi.mock('../src/script-draft-store', () => ({ readScriptDraft: vi.fn() }))
 const state = new Map<string, any>()
 const scripts = new Map<string, any>()
 const source =
@@ -20,7 +22,7 @@ const card = (id = 'p-test', config: Record<string, unknown> = {}) => ({
   id: 'instance-' + id,
   component: 'xtabScript',
   name: '网页增强',
-  config: { pluginId: id, pluginVersion: '1.0.0', sourceScript: source, scriptEnabled: true, ...config },
+  config: { pluginId: id, pluginVersion: '1.0.0', scriptEnabled: true, ...config },
 })
 const desktop = (children: any[]) => ({ navConfig: [{ id: 'home', children }] })
 function save(children: any[]) {
@@ -36,7 +38,8 @@ beforeEach(() => {
     state.set(key, structuredClone(value))
   })
   vi.mocked(readCachedPluginRuntime).mockResolvedValue(null)
-  vi.mocked(fetchPluginRuntimeDirect).mockRejectedValue(Error('网络不可用'))
+  vi.mocked(fetchPluginRuntimeDirect).mockResolvedValue({ source, version: '1.0.0' } as any)
+  vi.mocked(readScriptDraft).mockResolvedValue(null)
   vi.stubGlobal('chrome', {
     userScripts: {
       getScripts: vi.fn(async () => [...scripts.values()]),
@@ -51,17 +54,18 @@ beforeEach(() => {
   })
 })
 
-it('默认桌面已有源码自动登记网页能力，不下载、不修改唯一配置文档', async () => {
+it('云端组件按需下载运行包后登记网页能力，不修改唯一配置文档', async () => {
   save([card()])
   const before = structuredClone(state.get('guest'))
   await prepareInstalledComponents()
   expect(scripts.get('xtab-page-p-test')).toMatchObject({ matches: ['https://www.bilibili.com/*'] })
   expect((await readPagePlugins())[0]).toMatchObject({ id: 'p-test', source, enabled: true })
-  expect(fetchPluginRuntimeDirect).not.toHaveBeenCalled()
+  expect(fetchPluginRuntimeDirect).toHaveBeenCalledOnce()
   expect(state.get('guest')).toEqual(before)
 })
 
-it('账号同步或导入的隐藏文件夹组件按身份去重，保留本机草稿身份', async () => {
+it('账号同步或导入的隐藏文件夹组件按身份去重，本机草稿从草稿库读取源码', async () => {
+  vi.mocked(readScriptDraft).mockImplementation(async (id) => (id === 'local-draft' ? ({ id, source, version: '1.0.0' } as any) : null))
   save([
     {
       type: 'folder',
@@ -72,14 +76,12 @@ it('账号同步或导入的隐藏文件夹组件按身份去重，保留本机�
   expect([...scripts.keys()].sort()).toEqual(['xtab-page-local-draft', 'xtab-page-p-test'])
 })
 
-it('同版包复用本地资源，缺少的包只下载一次；没有网页规则的组件不登记', async () => {
-  save([
-    card('cached', { pluginPackage: true }),
-    card('missing', { pluginPackage: true }),
-    card('plain', { sourceScript: '// ==UserScript==\n// @name 普通卡片\n// ==/UserScript==\n' }),
-  ])
-  vi.mocked(readCachedPluginRuntime).mockImplementation(async (id) => (id === 'cached' ? ({ source, version: '1.0.0' } as any) : null))
-  vi.mocked(fetchPluginRuntimeDirect).mockResolvedValue({ source, version: '1.0.0' } as any)
+it('同版包复用本地运行缓存，缺少的包只下载一次；没有网页规则的组件不登记', async () => {
+  const plain = '// ==UserScript==\n// @name 普通卡片\n// ==/UserScript==\n'
+  save([card('cached', { pluginPackage: true }), card('missing', { pluginPackage: true }), card('plain')])
+  vi.mocked(readCachedPluginRuntime).mockImplementation(async (id) =>
+    id === 'cached' ? ({ source, version: '1.0.0' } as any) : id === 'plain' ? ({ source: plain, version: '1.0.0' } as any) : null,
+  )
   await prepareInstalledComponents()
   expect(fetchPluginRuntimeDirect).toHaveBeenCalledTimes(1)
   expect(vi.mocked(fetchPluginRuntimeDirect).mock.calls[0][0]).toBe('missing')
@@ -91,7 +93,8 @@ it('启动补偿和源码更新保留全局停用与站点停用', async () => {
   await prepareInstalledComponents()
   await setPagePluginEnabled('p-test', false)
   await setSiteDisabled('p-test', 'www.bilibili.com', true)
-  save([card('p-test', { sourceScript: source.replace('1.0.0', '1.1.0'), pluginVersion: '1.1.0' })])
+  vi.mocked(fetchPluginRuntimeDirect).mockResolvedValue({ source: source.replace('1.0.0', '1.1.0'), version: '1.1.0' } as any)
+  save([card('p-test', { pluginVersion: '1.1.0' })])
   await prepareInstalledComponents()
   expect((await readPagePlugins())[0]).toMatchObject({ enabled: false, siteDisabled: ['www.bilibili.com'], version: '1.1.0' })
   expect(scripts.size).toBe(0)
@@ -122,7 +125,9 @@ it('主动移除网页能力后，启动补偿不悄悄恢复', async () => {
 })
 
 it('下载失败清楚报告组件名称，仍准备其它离线可用组件', async () => {
-  save([card('missing', { sourceScript: '', pluginPackage: true }), card('ready')])
+  save([card('missing', { pluginPackage: true }), card('ready')])
+  vi.mocked(readCachedPluginRuntime).mockImplementation(async (id) => (id === 'ready' ? ({ source, version: '1.0.0' } as any) : null))
+  vi.mocked(fetchPluginRuntimeDirect).mockRejectedValue(Error('网络不可用'))
   const result = await prepareInstalledComponents()
   expect(result.errors).toEqual([
     expect.objectContaining({ id: 'missing', name: '网页增强', message: expect.stringContaining('网络不可用') }),
@@ -170,15 +175,18 @@ it('重复准备相同源码不撤回或重复注册现有脚本', async () => {
 
 it('网页端只准备资源，不能注册网页脚本', async () => {
   save([card('package', { pluginPackage: true })])
-  vi.mocked(fetchPluginRuntimeDirect).mockResolvedValue({ source, version: '1.0.0' } as any)
   await prepareInstalledComponents({ web: true })
   expect(fetchPluginRuntimeDirect).toHaveBeenCalledOnce()
   expect(chrome.userScripts.register).not.toHaveBeenCalled()
   expect(state.has('pagePlugins')).toBe(false)
 })
 
-it('慢速资源下载不能阻塞已在本地的网页增强就绪', async () => {
-  save([card('a-package', { pluginPackage: true, sourceScript: '' }), card('b-ready')])
+it('慢速资源下载不能阻塞本机草稿网页增强就绪', async () => {
+  vi.mocked(readScriptDraft).mockImplementation(async (id) => (id === 'b-ready' ? ({ id, source, version: '1.0.0' } as any) : null))
+  save([
+    card('a-package', { pluginPackage: true }),
+    card('b-ready', { pluginId: undefined, localDraft: true, scriptUid: 'b-ready' }),
+  ])
   let finish!: (value: any) => void
   vi.mocked(fetchPluginRuntimeDirect).mockImplementation(
     () =>
@@ -195,7 +203,11 @@ it('慢速资源下载不能阻塞已在本地的网页增强就绪', async () =
 })
 
 it('旧桌面快照不能回滚已经登记的新版网页源码', async () => {
-  save([card('p-test', { sourceScript: source.replace('1.0.0', '2.0.0') })])
+  vi.mocked(fetchPluginRuntimeDirect).mockImplementation(async (_id, version) => ({
+    source: source.replace('1.0.0', version || '1.0.0'),
+    version: version || '1.0.0',
+  }) as any)
+  save([card('p-test', { pluginVersion: '2.0.0' })])
   await prepareInstalledComponents()
   save([card()])
   await prepareInstalledComponents()
@@ -249,7 +261,7 @@ it('启动监听覆盖默认配置稍后到达、同步与添加后的落盘，�
 })
 
 it('准备中的显式重试会传递到下一轮下载，解除首次失败冷却', async () => {
-  save([card('missing', { sourceScript: '', pluginPackage: true })])
+  save([card('missing', { pluginPackage: true })])
   let fail!: (reason: unknown) => void
   vi.mocked(fetchPluginRuntimeDirect).mockImplementationOnce(
     () =>

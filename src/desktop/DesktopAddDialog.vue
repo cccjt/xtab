@@ -369,7 +369,7 @@ export default {
         customIcon: true,
         name: template.name,
         size: template.size,
-        config: { builtinTemplate: id, templateVersion: 7, nativeStorage: {}, scriptData: { template: id }, scriptStorage: {} },
+        config: { builtinTemplate: id, templateVersion: 7 },
       }
     }
     // 编辑器与右键菜单共享最小跨度，缩窄页面也不把普通脚本保存成一格。
@@ -780,20 +780,23 @@ export default {
       const cloudKind = officialCloudPluginKind(item.config?.pluginId)
       const cloud = cloudKind ? OFFICIAL_CLOUD_PLUGIN_META[cloudKind] : null
       let description = template?.description || cloud?.description || item.description || ''
-      if (!builtin && !description) {
+      // 本机组件源码只在草稿库中保存，已加载的草稿可补齐名称与简介，缺失时保留桌面元信息。
+      const localDraft = drafts.value.find(
+        (draft) => draft.id === item.config?.scriptUid || (item.config?.pluginId && draft.id === item.config.pluginId),
+      )
+      if (!builtin && !description && localDraft?.source) {
         try {
-          description = scriptMetadata(item.config.sourceScript).description
+          description = scriptMetadata(localDraft.source).description
         } catch {
           /* 保留桌面名称即可 */
         }
-      }
-      return {
+      }      return {
         key,
         builtin,
         official: official?.id || (cloudKind ? OFFICIAL_CLOUD_PLUGIN_IDS[cloudKind] : ''),
         custom: !builtin && !item.config?.pluginId,
         desktop: item,
-        source: official ? official.source : builtin ? '' : item.config?.sourceScript || '',
+        source: official ? official.source : builtin ? '' : localDraft?.source || '',
         openSource: official ? official.openSource !== false : item.config?.pluginOpenSource !== false,
         shared: item.config?.scriptShared === true,
         name: template?.name || cloud?.name || item.name || '',
@@ -930,6 +933,8 @@ export default {
             source: entry.source,
             builtin: '',
             owned: true,
+            custom: true,
+            local: true,
             openSource: entry.desktop?.config?.pluginOpenSource !== false,
             hasPackage: !!entry.desktop?.config?.pluginPackage,
             packageSize: 0,
@@ -1029,7 +1034,7 @@ export default {
       if (!Array.isArray(group.children)) group.children = []
       if (group.children.length >= 200) throw Error('此分组最多添加 200 个图标')
       // 网页能力恢复用全新实例确认落盘；普通内置组件保留既有身份规则。
-      const fresh = data.component === 'xtabScript' && (!data.config?.sourceScript || extensionOnly({ source: data.config.sourceScript }))
+      const fresh = data.component === 'xtabScript' && (data.config?.localDraft === true || data.config?.scriptShared === true)
       const entry = { ...data, id: !fresh && data.id && !findEntry(next, data.id) ? data.id : newId() }
       const parsedEntry = readEntry(entry)
       const span = parsedEntry ? entrySpan(parsedEntry) : { rows: 1, cols: 1 }
@@ -1078,7 +1083,8 @@ export default {
         let text = item.source,
           runtime = null
         // 市场组件按服务端运行包安装：闭源源码不在详情中返回，开源包也需要整包缓存资源。
-        const market = !item.builtin && !item.shared && item.local !== true && /^[A-Za-z0-9_-]{8,40}$/.test(String(item.id || ''))
+        const market =
+          !item.builtin && !item.shared && item.draft !== true && item.local !== true && /^[A-Za-z0-9_-]{8,40}$/.test(String(item.id || ''))
         if (market && (item.hasPackage || !text)) {
           try {
             runtime = await ensureRuntime(item)
@@ -1092,11 +1098,28 @@ export default {
         const range = layoutBounds(null, capacity.value),
           size = fitLayout(parseSize(item.size), range, capacity.value)
         let data
-        // 分享链接导入的组件没有市场 ID，只保留唯一 ID 与源码本身。
+        // 分享链接与自建组件源码写入本地草稿库，桌面配置只保存引用与元数据。
         if (item.builtin) data = createBuiltin(item.builtin)
         else {
           const metadata = scriptMetadata(text),
-            shared = item.shared === true
+            shared = item.shared === true,
+            uid = item.scriptUid || item.desktop?.config?.scriptUid || (item.draft ? item.id : '') || newScriptUid()
+          if (!market) {
+            await saveScriptDraft({
+              id: uid,
+              name: metadata.name,
+              description: metadata.description,
+              category: item.category || '工具',
+              size: item.size || '1x2',
+              sizes: Array.isArray(item.sizes) ? item.sizes : scriptSizes(scriptHeaderFields(text)?.sizes || ''),
+              source: text,
+              version: item.version || metadata.version || '1.0.0',
+              openSource: item.openSource !== false,
+              pluginId: shared ? '' : item.pluginId || item.desktop?.config?.pluginId || '',
+            })
+            await loadDrafts()
+            emit('local-change')
+          }
           data = {
             type: 'component',
             component: 'xtabScript',
@@ -1105,15 +1128,11 @@ export default {
             description: metadata.description,
             size: size.h + 'x' + size.w,
             config: {
-              sourceScript: text,
               scriptEnabled: true,
-              scriptStorage: {},
-              scriptData: {},
-              scriptUid: item.scriptUid || newScriptUid(),
+              scriptUid: uid,
               pluginPackage: !!item.hasPackage,
               pluginOpenSource: item.openSource !== false,
-              scriptShared: shared,
-              ...(shared ? {} : { pluginId: item.id, pluginVersion: item.version }),
+              ...(shared ? { scriptShared: true } : market ? { pluginId: item.id, pluginVersion: item.version } : { localDraft: true }),
             },
           }
         }
@@ -1554,10 +1573,35 @@ export default {
       error.value = ''
       if (item.builtin) return
       try {
+        // 本机桌面组件草稿键与 scriptUid 一致；云端工作副本仍沿用作品/编辑键。
+        const desktopConfig = item.desktop?.config || {}
+        const localDesktopKey =
+          item.desktop &&
+          (desktopConfig.localDraft === true ||
+            desktopConfig.scriptShared === true ||
+            !desktopConfig.pluginId ||
+            String(desktopConfig.pluginId).startsWith('local-'))
+            ? String(desktopConfig.scriptUid || '')
+            : ''
         // 直接从桌面打开时草稿列表可能尚未加载，按稳定键恢复本机说明。
-        localDraft ||= await readLocalIntroductionDraft(introductionKey(item), item.pluginId || item.desktop?.config?.pluginId || item.id)
+        localDraft ||= await readLocalIntroductionDraft(
+          localDesktopKey || introductionKey(item),
+          item.pluginId || item.desktop?.config?.pluginId || item.id,
+        )
         if (disposed || request !== detailRequest) return
         if (localDraft?.introduction !== undefined) current.value = { ...current.value, introduction: localDraft.introduction }
+        // 本机桌面组件源码只存在草稿库中，详情页按 scriptUid 读取后展示源码与编辑入口。
+        if (item.desktop && !item.source && !item.builtin && !item.official && localDesktopKey) {
+          const sourceDraft = localDraft?.source ? localDraft : await readScriptDraft(localDesktopKey).catch(() => null)
+          if (disposed || request !== detailRequest) return
+          if (sourceDraft?.source)
+            current.value = {
+              ...current.value,
+              source: sourceDraft.source,
+              ...(sourceDraft.name ? { name: sourceDraft.name } : {}),
+              ...(sourceDraft.description ? { description: sourceDraft.description } : {}),
+            }
+        }
         if (item.draft || item.local || (item.owned && item.source)) return
         const result = await service('detail', { id: item.id })
         if (!disposed && request === detailRequest)
@@ -1580,7 +1624,7 @@ export default {
         official: '',
         custom: true,
         desktop: item,
-        source: item.config?.sourceScript || '',
+        source: drafts.value.find((draft) => draft.id === (item.config?.scriptUid || item.config?.pluginId))?.source || '',
         openSource: item.config?.pluginOpenSource !== false,
         shared: item.config?.scriptShared === true,
         name: item.name || '',
@@ -1659,12 +1703,11 @@ export default {
           description: metadata.description,
           type: 'component',
           component: 'xtabScript',
+          // 预览源码通过独立 prop 传入，不写进桌面配置结构。
+          source: code,
           // 编辑 ZIP 组件时沿用资源包键，但不复制实例的私有存储与数据。
           config: {
-            sourceScript: code,
             scriptEnabled: true,
-            scriptStorage: {},
-            scriptData: {},
             scriptUid: draftKey.value,
           },
         }
@@ -1737,7 +1780,7 @@ export default {
             name: item.name,
             description: item.description,
             size: item.size,
-            source: item.config.sourceScript,
+            source: '',
             openSource: false,
             shared: item.config.scriptShared === true,
             custom: !marketId,
@@ -1762,32 +1805,6 @@ export default {
       formError.value = ''
       stopDebug()
       if (item) {
-        const code = workingDraft?.source || item.config?.sourceScript || SCRIPT_EXAMPLE
-        let metadata = { name: item.name || '自定义组件', description: item.description || '' }
-        try {
-          metadata = { ...metadata, ...scriptMetadata(code) }
-        } catch {
-          /* 保留桌面元信息 */
-        }
-        const fields = scriptHeaderFields(code) || {},
-          size = fields.size || item.size || '1x2'
-        form.value = {
-          name: metadata.name,
-          description: metadata.description,
-          category: fields.category || item.category || '效率',
-          size,
-          ...sizeFields(size),
-          openSource: item.openSource !== false && item.config?.pluginOpenSource !== false,
-        }
-        // 旧脚本进入编辑器时补齐表单配置，已有头部参数优先于桌面缩放尺寸。
-        source.value = updateScriptHeader(code, {
-          name: metadata.name,
-          description: metadata.description,
-          category: form.value.category,
-          size,
-          ...fields,
-        })
-        editorItem.value = item
         const id = item.config?.pluginId || '',
           known = id ? mine.value.find((plugin) => plugin.id === id) : null
         // 资源归属键与实例一致：云端组件沿用 pluginId，本机脚本沿用 scriptUid。
@@ -1796,6 +1813,55 @@ export default {
           (id && !id.startsWith('local-')
             ? localEditorKey(id)
             : id || item.config?.scriptUid || (item.id ? installedKey(item) : '') || newScriptUid())
+        // 源码按身份读取：云端组件从运行包/云端详情按需获取，本机组件只读本地草稿库。
+        let code = workingDraft?.source || ''
+        if (!code)
+          code =
+            (await readScriptDraft(draftKey.value))?.source ||
+            (item.config?.scriptUid && item.config.scriptUid !== draftKey.value ? (await readScriptDraft(item.config.scriptUid))?.source : '') ||
+            ''
+        if (
+          !code &&
+          id &&
+          !id.startsWith('local-') &&
+          item.config?.localDraft !== true &&
+          item.config?.scriptShared !== true
+        ) {
+          try {
+            code =
+              (await ensureRuntime({
+                id,
+                version: item.config?.pluginVersion || '',
+                openSource: item.config?.pluginOpenSource !== false,
+              }))?.source || ''
+          } catch {
+            /* 离线且没有本地草稿时给出明确错误，不能用示例源码覆盖原组件 */
+          }
+        }
+        if (!code) {
+          error.value = '组件源码尚未可用，请联网后重试或从本机草稿重新打开'
+          return
+        }
+        if (disposed || opening !== editorOpenRequest) return
+        const fields = scriptHeaderFields(code) || {},
+          size = fields.size || item.size || '1x2'
+        form.value = {
+          name: item.name || fields.name || '自定义组件',
+          description: item.description || fields.description || '',
+          category: fields.category || item.category || '效率',
+          size,
+          ...sizeFields(size),
+          openSource: item.openSource !== false && item.config?.pluginOpenSource !== false,
+        }
+        // 旧脚本进入编辑器时补齐表单配置，已有头部参数优先于桌面缩放尺寸。
+        source.value = updateScriptHeader(code, {
+          name: form.value.name,
+          description: form.value.description,
+          category: form.value.category,
+          size,
+          ...fields,
+        })
+        editorItem.value = item
         // AI 桥接创建或更新过的组件由 AI 自行保留源码，保存时不再要求本机备份目录。
         draftManagedByAi =
           workingDraft?.aiManaged === true ||
@@ -1885,7 +1951,6 @@ export default {
         description: metadata.description,
         config: {
           ...(item.config || {}),
-          sourceScript: source.value,
           scriptEnabled: true,
           scriptUid: uid,
           pluginOpenSource: form.value.openSource,
@@ -1951,7 +2016,7 @@ export default {
           await nextTick()
         }
         const code = scriptSource(source.value)
-        if (!preview.value || preview.value.config?.sourceScript !== code || preview.value.size !== targetSize) {
+        if (!preview.value || preview.value.source !== code || preview.value.size !== targetSize) {
           if (!(await runPreview())) return null
           await nextTick()
         }
@@ -2121,6 +2186,45 @@ export default {
           plugin.hasPackage = true
         }
         const metadata = scriptMetadata(source.value)
+        // 新实例必须拥有本地草稿记录，卡片运行时从草稿库按 scriptUid 读取源码。
+        const baseDraft = await readScriptDraft(draftKey.value)
+        const draftRecord =
+          localUid === draftKey.value
+            ? baseDraft
+            : baseDraft
+              ? { ...baseDraft, id: localUid, pluginId: '', submitted: false }
+              : {
+                  id: localUid,
+                  name: metadata.name,
+                  description: metadata.description,
+                  category: form.value.category || '工具',
+                  size: form.value.size || '1x2',
+                  sizes: scriptSizes(metadata.sizes || ''),
+                  source: source.value,
+                  version: publishedInfo.value?.version || metadata.version || '1.0.0',
+                  openSource: form.value.openSource,
+                  pluginId: '',
+                }
+        if (draftRecord && (localUid !== draftKey.value || !baseDraft)) {
+          await saveScriptDraft(draftRecord)
+          await loadDrafts()
+          emit('local-change')
+        }
+        if (localUid !== draftKey.value) {
+          for (const resource of await listScriptResources(draftKey.value)) {
+            try {
+              const response = await fetch(resource.url)
+              await saveScriptResource(localUid, new File([await response.blob()], resource.name, { type: resource.type }))
+            } catch {
+              /* 单个资源配置失败不阻塞添加，包内资源已随压缩包保存。 */
+            }
+          }
+        }
+        if (typeof window !== 'undefined' && typeof window.CustomEvent === 'function') {
+          try {
+            window.dispatchEvent(new window.CustomEvent('xtab:local-draft-changed', { detail: { id: localUid } }))
+          } catch {}
+        }
         measure()
         const range = layoutBounds(null, capacity.value),
           size = fitLayout(parseSize(form.value.size), range, capacity.value)
@@ -2132,10 +2236,7 @@ export default {
           description: metadata.description,
           size: size.h + 'x' + size.w,
           config: {
-            sourceScript: source.value,
             scriptEnabled: true,
-            scriptStorage: {},
-            scriptData: {},
             scriptUid: localUid,
             localDraft: true,
             pluginPackage: plugin.hasPackage === true,
@@ -2503,6 +2604,11 @@ export default {
         ...(aiManaged ? { aiManaged: true } : {}),
       })
       if (linked && linked !== draftKey.value) await deleteScriptDraft(linked)
+      if (typeof window !== 'undefined' && typeof window.CustomEvent === 'function') {
+        try {
+          window.dispatchEvent(new window.CustomEvent('xtab:local-draft-changed', { detail: { id: draftKey.value } }))
+        } catch {}
+      }
       await loadDrafts()
       emit('local-change')
     }
@@ -2878,16 +2984,15 @@ export default {
       return h(ScriptWidget, {
         key: 'market-' + item.id,
         preview: true,
+        source: code,
         data: {
           id: 'market-' + item.id,
           size: typeof size === 'string' ? size : size.h + 'x' + size.w,
           name: item.name,
           config: {
-            sourceScript: code,
             scriptEnabled: true,
-            scriptStorage: {},
-            scriptData: {},
-            pluginId: item.id,
+            pluginId: cloud ? item.id : '',
+            localDraft: !cloud,
             pluginPackage: !!item.hasPackage,
             pluginOpenSource: item.openSource !== false,
             pluginVersion: item.version || '',
@@ -3178,7 +3283,6 @@ export default {
           size: item.size,
           openSource: item.openSource !== false,
           config: {
-            sourceScript: item.source,
             scriptUid: item.id,
             pluginId: item.pluginId || undefined,
             pluginVersion: item.version,
@@ -3204,7 +3308,6 @@ export default {
         size: item.size,
         openSource: item.openSource !== false,
         config: {
-          sourceScript: item.source,
           pluginId: item.id,
           pluginVersion: item.version,
           pluginOpenSource: item.openSource !== false,
@@ -3678,6 +3781,7 @@ export default {
                           ref: previewHost,
                           key: 'draft-preview',
                           data: { ...preview.value, size: previewSize.value || form.value.size },
+                          source: preview.value.source || source.value,
                           preview: true,
                           debug: !!debugSession,
                           onDebug: debugReceiver(preview.value.id),

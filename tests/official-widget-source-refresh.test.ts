@@ -16,10 +16,7 @@ describe('已安装官方组件的源码刷新', () => {
       pos: '12:3,2',
       config: {
         scriptUid: search.scriptUid,
-        sourceScript: '// 旧版搜索菜单仍使用高度过渡',
         scriptEnabled: false,
-        scriptStorage: { history: ['保留的搜索记录'] },
-        scriptData: { searchJson: '{"useSearch":"bing"}' },
         pluginOpenSource: true,
       },
     }
@@ -32,7 +29,7 @@ describe('已安装官方组件的源码刷新', () => {
     expect(migrateOfficialWidgets(desktop)).toBe(true)
     expect(desktop.navConfig[0].children).toEqual([])
     expect(desktop.navConfig[1].children).toEqual([
-      { ...before, name: '', config: { ...before.config, sourceScript: search.source, pluginOpenSource: false } },
+      { ...before, name: '', config: { ...before.config, pluginOpenSource: false } },
     ])
     expect(migrateOfficialWidgets(desktop)).toBe(false)
   })
@@ -49,7 +46,7 @@ describe('已安装官方组件的源码刷新', () => {
 
   it('当前标记下保留自定义脚本和已删除的官方组件', () => {
     const desktop = createDesktop()
-    const custom = { id: 'custom', component: 'xtabScript', config: { scriptUid: 'my-search', sourceScript: '// 自定义' } }
+    const custom = { id: 'custom', component: 'xtabScript', config: { scriptUid: 'my-search' } }
     desktop.navConfig[0].children = [custom]
     const before = structuredClone(desktop)
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 // 单元夹具使用固定骨架，避免完整默认分组干扰组件场景。
-import { createBootstrapDesktop as createDesktop } from '../src/native-model'
+import { createBootstrapDesktop as createDesktop, createDesktop as createFullDesktop } from '../src/native-model'
 import {
   OFFICIAL_WIDGETS,
   OFFICIAL_WIDGETS_VERSION,
@@ -60,13 +60,18 @@ describe('官方内置组件', () => {
     expect(openEntries(desktop)).toHaveLength(2)
   })
 
-  it('时钟初始数据带桌面时间设置，搜索带引擎与默认引擎', () => {
-    const desktop = createDesktop()
+  it('时钟与搜索默认偏好保存在统一组件配置，内置实例配置不包含业务与初始数据', () => {
+    const desktop = createFullDesktop()
     const [clock, search] = openEntries(desktop)
-    expect(JSON.parse(clock.config.scriptData.timeJson)).toMatchObject({ show: true, hour24: true, sec: true, month: 'inline' })
-    const searchData = JSON.parse(search.config.scriptData.searchJson)
+    expect(desktop.componentConfig?.clock).toMatchObject({ show: true, hour24: true, sec: true, month: 'inline' })
+    const searchData = desktop.componentConfig?.search as Record<string, any>
     expect(searchData.searchEngine.length).toBeGreaterThan(0)
     expect(searchData.useSearch).toBe('baidu')
+    for (const entry of [clock, search]) {
+      expect('scriptData' in entry.config).toBe(false)
+      expect('scriptStorage' in entry.config).toBe(false)
+      expect('sourceScript' in entry.config).toBe(false)
+    }
   })
 
   it('迁移为每个分组补齐独立的时钟与搜索框，已有实例不重复且标识不冲突', () => {
@@ -131,19 +136,18 @@ describe('官方内置组件', () => {
     expect(openEntries(desktop)[0]).toBe(clock)
   })
 
-  it('组件源码与闭源标记随版本升级刷新，实例设置保持不变', () => {
+  it('官方内置组件闭源标记随版本升级刷新，源码不进入配置且实例设置保持不变', () => {
     const desktop = createDesktop()
     const clock = openEntries(desktop)[0]
-    clock.config.sourceScript = '// 旧版时钟源码'
-    clock.config.scriptStorage = { keep: true }
+    clock.config.scriptStorage = { keep: '旧业务字段' }
     clock.config.scriptData = { timeJson: '{"size":64}' }
     clock.config.pluginOpenSource = true
     desktop.baseConfig.officialWidgets = OFFICIAL_WIDGETS_VERSION - 1
     expect(migrateOfficialWidgets(desktop)).toBe(true)
-    expect(clock.config.sourceScript).toBe(OFFICIAL_WIDGETS[0].source)
+    expect('sourceScript' in clock.config).toBe(false)
     expect(clock.config.pluginOpenSource).toBe(false)
-    expect(clock.config.scriptStorage).toEqual({ keep: true })
-    expect(clock.config.scriptData).toEqual({ timeJson: '{"size":64}' })
+    expect('scriptStorage' in clock.config).toBe(false)
+    expect('scriptData' in clock.config).toBe(false)
     expect(openEntries(desktop)[1].config.pluginOpenSource).toBe(false)
   })
 
@@ -175,10 +179,11 @@ describe('官方内置组件', () => {
       name: '',
       pos: '4:2,1',
     })
-    expect(children[0].config.sourceScript).toContain('card.menu.add')
+    expect('sourceScript' in children[0].config).toBe(false)
     expect(children[0].config.pluginOpenSource).toBe(false)
-    expect(/^\/\/ @name[ \t]*$/m.test(children[0].config.sourceScript)).toBe(true)
-    expect(JSON.parse(children[0].config.scriptData.timeJson)).toMatchObject({ size: 89 })
+    expect(children[0].config.scriptUid).toBe(OFFICIAL_WIDGETS.find((widget) => widget.id === 'native-clock')!.scriptUid)
+    expect('scriptData' in children[0].config).toBe(false)
+    expect('scriptStorage' in children[0].config).toBe(false)
     expect(openEntries(desktop).map((item) => item.id)).toEqual(['native-clock', 'native-search'])
   })
 
@@ -206,7 +211,8 @@ describe('官方内置组件', () => {
     expect(migrateOfficialWidgets(desktop)).toBe(true)
     expect(children[0]).toMatchObject({ id: 'native-search', component: 'xtabScript', name: '', pos: '4:1,3' })
     expect(children[0].config.pluginOpenSource).toBe(false)
-    expect(/^\/\/ @name[ \t]*$/m.test(children[0].config.sourceScript)).toBe(true)
+    expect('sourceScript' in children[0].config).toBe(false)
+    expect(children[0].config.scriptUid).toBe(OFFICIAL_WIDGETS.find((widget) => widget.id === 'native-search')!.scriptUid)
   })
 
   it('两个内置组件都取消卡片悬浮效果，时钟设置移入设置面板', () => {

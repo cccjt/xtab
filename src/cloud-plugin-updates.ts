@@ -39,14 +39,14 @@ export function comparePluginVersions(left: string, right: string): number {
   return 0
 }
 
-/** 优先取脚本头部版本，避免实例元数据被旧值写住时误判。 */
+/** 从脚本头部读取版本号；用于草稿、运行包等有源码的场景，不再读取桌面配置。 */
 export function sourceScriptVersion(source: unknown): string {
   if (typeof source !== 'string') return ''
   const match = /^\/\/[ \t]*@version[ \t]+(\S+)/m.exec(source)
   return match && VERSION.test(match[1]) ? match[1] : ''
 }
 
-/** 汇总桌面中已安装的云端脚本组件；本机草稿与官方内置无 pluginId 的脚本不参与。 */
+/** 汇总桌面中已安装的云端脚本组件；版本只取配置元数据，源码由云端按需下载。 */
 export function collectCloudPlugins(desktop: Desktop): InstalledCloudPlugin[] {
   const plugins = new Map<string, InstalledCloudPlugin>()
   const visit = (items: Json[] | undefined): void => {
@@ -63,14 +63,7 @@ export function collectCloudPlugins(desktop: Desktop): InstalledCloudPlugin[] {
       if (!config || config.localDraft === true) continue
       const id = typeof config.pluginId === 'string' ? config.pluginId.trim() : ''
       if (!id || id.startsWith('local-')) continue
-      const metaVersion = typeof config.pluginVersion === 'string' && VERSION.test(config.pluginVersion) ? config.pluginVersion : ''
-      const scriptVersion = sourceScriptVersion(config.sourceScript)
-      const version =
-        metaVersion && scriptVersion
-          ? comparePluginVersions(scriptVersion, metaVersion) > 0
-            ? scriptVersion
-            : metaVersion
-          : metaVersion || scriptVersion
+      const version = typeof config.pluginVersion === 'string' && VERSION.test(config.pluginVersion) ? config.pluginVersion : ''
       const openSource = config.pluginOpenSource !== false
       const existing = plugins.get(id)
       if (existing) {
@@ -88,8 +81,8 @@ export function collectCloudPlugins(desktop: Desktop): InstalledCloudPlugin[] {
 }
 
 /**
- * 检查已安装云端脚本的新版本并更新全部实例。
- * 只升级到更高的已发布版本；离线、详情失败或缺少源码时保留原实例。
+ * 检查已安装云端脚本的新版本并更新实例的版本元数据。
+ * 源码与资源不进入配置，由卡片/独立页按需下载运行包；这里只同步版本与发布状态。
  */
 export async function refreshCloudPlugins(desktop: Desktop, deps: CloudPluginUpdateDeps): Promise<{ desktop: Desktop; updated: string[] }> {
   const next = structuredClone(desktop)
@@ -106,22 +99,10 @@ export async function refreshCloudPlugins(desktop: Desktop, deps: CloudPluginUpd
     const latest = info.liveVersion && VERSION.test(info.liveVersion) ? info.liveVersion : info.version
     if (!latest || !VERSION.test(latest)) continue
     if (!installed.version || comparePluginVersions(latest, installed.version) <= 0) continue
-    let source = typeof info.source === 'string' && info.source ? info.source : undefined
-    let version = latest
-    if (info.hasPackage === true || !source) {
-      try {
-        const runtime = await deps.runtime(installed.id, latest, info.openSource !== false)
-        if (runtime?.source) source = runtime.source
-        if (runtime?.version && VERSION.test(runtime.version)) version = runtime.version
-      } catch {
-        if (!source) continue
-      }
-    }
-    if (!source) continue
+    // 运行包缓存由初始化清单与按需加载维护；配置只推进版本与发布元数据。
     const changed = applyPluginRuntime(next, {
       pluginId: installed.id,
-      source,
-      version,
+      version: latest,
       openSource: info.openSource !== false,
       ...(info.hasPackage === true ? { pluginPackage: true } : {}),
     })

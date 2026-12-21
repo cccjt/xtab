@@ -129,7 +129,6 @@ export function updateItem(
     name?: string
     description?: string
     size?: string
-    source?: string
     pluginId?: string
     pluginVersion?: string
     iconText?: string
@@ -142,14 +141,12 @@ export function updateItem(
   const found = findItem(snapshot, itemId)
   if (!found) throw Error('没有找到要修改的桌面图标')
   const item = found.item
+  if (item.config && typeof item.config === 'object') {
+    for (const field of ['scriptStorage', 'scriptData', 'nativeStorage']) delete item.config[field]
+  }
   if (patch.name !== undefined) item.name = patch.name
   if (patch.description !== undefined) item.description = patch.description
   if (patch.size !== undefined) item.size = patch.size
-  if (patch.source !== undefined) {
-    if (!item.config || typeof item.config !== 'object') item.config = {}
-    item.config.sourceScript = patch.source
-    item.config.scriptEnabled = true
-  }
   if (patch.pluginId !== undefined) {
     if (!item.config || typeof item.config !== 'object') item.config = {}
     item.config.pluginId = patch.pluginId
@@ -182,7 +179,6 @@ export function updatePluginItems(
   snapshot: AiDesktopSnapshot,
   pluginId: string,
   patch: {
-    source?: string
     name?: string
     description?: string
     size?: string
@@ -202,10 +198,7 @@ export function updatePluginItems(
       if (!config || typeof config !== 'object') continue
       const matches = String(config.pluginId) === String(pluginId) || (oldPluginId && String(config.pluginId) === String(oldPluginId))
       if (!matches) continue
-      if (patch.source !== undefined) {
-        config.sourceScript = patch.source
-        config.scriptEnabled = true
-      }
+      for (const field of ['scriptStorage', 'scriptData', 'nativeStorage']) delete config[field]
       if (patch.name !== undefined) item.name = patch.name
       if (patch.description !== undefined) item.description = patch.description
       if (patch.size !== undefined) item.size = patch.size
@@ -274,21 +267,17 @@ export function scriptItemSize(pluginSize: unknown): string {
 export function createScriptItem(input: {
   name: string
   description: string
-  source: string
   size: string
   pluginId?: string
   pluginVersion?: string
   scriptUid?: string
-  /** AI 桥接创建的本机组件：源码由 AI 自行保留，编辑保存时跳过本机备份目录提示。 */
+  /** AI 桥接创建的本机组件：源码存于本地草稿库，配置只保留引用。 */
   aiManaged?: boolean
   /** 作者本机草稿受布局拉取和公开版本更新保护。 */
   localDraft?: boolean
 }): AiDesktopItem {
   const config: Record<string, any> = {
-    sourceScript: input.source,
     scriptEnabled: true,
-    scriptStorage: {},
-    scriptData: {},
     scriptUid: input.scriptUid || newScriptUid(),
   }
   if (input.pluginId) config.pluginId = input.pluginId
@@ -326,8 +315,7 @@ export function createUrlItem(input: {
   const name = cleanText(input.name, 40)
   if (!name) throw Error('网址图标需要名称')
   const iconSrc = cleanRaw(input.iconSrc, 1_200_000)
-  if (iconSrc && !/^https?:\/\//i.test(iconSrc) && !/^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(iconSrc))
-    throw Error('图标只支持 http(s) 图片或 PNG/JPEG/WebP/GIF 的 data URL')
+  if (iconSrc && !/^https?:\/\//i.test(iconSrc)) throw Error('图标只支持 http(s) 图片地址，内联图片需先上传到图标服务')
   const backgroundColor = normalizeColor(input.backgroundColor)
   const size = itemSize(normalizeSize(input.size || '1x1', '1x1', 1))
   const text = cleanText(input.iconText, 40) || name.slice(0, 2)
@@ -403,8 +391,4 @@ export function listDesktop(snapshot: AiDesktopSnapshot): {
       children: (group.children || []).map((item, itemIndex) => describeItem(item, itemIndex)),
     })),
   }
-}
-
-export function sourceOf(item: AiDesktopItem): string {
-  return item?.config && typeof item.config === 'object' && typeof item.config.sourceScript === 'string' ? item.config.sourceScript : ''
 }

@@ -4,6 +4,7 @@ import {
   parseCachedPluginPackage,
   readPluginPackageRecord,
 } from '../native/plugin-package-store.js'
+import { readScriptDraft } from './script-draft-store'
 
 /** 每个扩展最多同时运行的后台组件数量（共享一个 offscreen 文档）。 */
 export const MAX_BACKGROUND_RUNTIMES = 4
@@ -23,16 +24,15 @@ export const BACKGROUND_OFFSCREEN_PATH = 'offscreen.html'
 export type BackgroundStateName = 'starting' | 'running' | 'stopped'
 
 export interface BackgroundItemConfig {
-  sourceScript?: string
   scriptEnabled?: boolean
   pluginId?: string
   scriptUid?: string
+  scriptShared?: boolean
+  localDraft?: boolean
   pluginVersion?: string
   pluginPackage?: boolean
   pluginOpenSource?: boolean
   builtinTemplate?: string
-  scriptStorage?: Record<string, unknown>
-  scriptData?: Record<string, unknown>
   scriptStorageId?: string
 }
 
@@ -125,31 +125,35 @@ export async function readCachedPackageSource(key: string): Promise<{ source: st
 
 /**
  * 与桌面卡片保持同一口径选择后台入口源码：
- * 优先使用本机缓存运行包，缺失时回退桌面保存的 sourceScript。
+ * 云端组件只读本机缓存运行包，源码不进入桌面配置；本机组件从草稿库读取源码。
  */
 export async function pickBackgroundSource(config: BackgroundItemConfig): Promise<ResolvedBackgroundSource | null> {
   const packageKey = packageKeyOf(config as Record<string, unknown>) || ''
-  const raw = typeof config.sourceScript === 'string' ? config.sourceScript : ''
-  let chosen = raw
+  const pluginId = typeof config.pluginId === 'string' ? config.pluginId.trim() : ''
+  const local = config.localDraft === true || config.scriptShared === true || !pluginId || pluginId.startsWith('local-')
+  let chosen = ''
   let metadata: ScriptMetadata | null = null
-  try {
-    if (raw) metadata = scriptMetadata(raw)
-  } catch {
-    metadata = null
-  }
-  if (packageKey) {
+  if (local) {
+    const draftId = typeof config.scriptUid === 'string' && config.scriptUid ? config.scriptUid : packageKey
+    if (draftId) {
+      const draft = await readScriptDraft(draftId).catch(() => null)
+      if (draft?.source) {
+        try {
+          metadata = scriptMetadata(draft.source)
+          chosen = draft.source
+        } catch {
+          metadata = null
+        }
+      }
+    }
+  } else if (packageKey) {
     const runtime = await readCachedPackageSource(packageKey)
     if (runtime?.source) {
-      let runtimeMeta: ScriptMetadata | null = null
       try {
-        runtimeMeta = scriptMetadata(runtime.source)
-      } catch {
-        runtimeMeta = null
-      }
-      const runtimeVersion = runtime.version || runtimeMeta?.version || ''
-      if (runtimeMeta && (!metadata || !olderScriptVersion(runtimeVersion, metadata.version || ''))) {
+        metadata = scriptMetadata(runtime.source)
         chosen = runtime.source
-        metadata = runtimeMeta
+      } catch {
+        metadata = null
       }
     }
   }

@@ -12,7 +12,6 @@ function desktopWith(...plugins: { id: string; version: string; source: string }
     name: plugin.id,
     size: '2x2',
     config: {
-      sourceScript: plugin.source,
       scriptEnabled: true,
       scriptStorage: {},
       scriptData: {},
@@ -161,6 +160,7 @@ it.each([false, true])('源码组件同版本哈希变化也更新；已缓存=%
     { cached: async () => (alreadyCached ? latest : runtime('1.0.0', 'a'.repeat(64))), download },
   )
   expect(result.updated).toEqual(['source'])
-  expect(configOf(result.desktop, 0)).toMatchObject({ sourceScript: latest.source, pluginPackage: false })
+  expect(configOf(result.desktop, 0)).toMatchObject({ pluginVersion: '1.0.0', pluginPackage: false })
+  expect('sourceScript' in configOf(result.desktop, 0)).toBe(false)
   expect(download).toHaveBeenCalledTimes(alreadyCached ? 0 : 1)
 })

@@ -16,29 +16,15 @@ export interface Desktop {
 export const STORAGE_KEYS = [
   'menuActiveId',
   'app-openFolder',
-  'todo',
-  'todoFolder',
   'noteSortBy',
   'calculatorSortBy',
-  'app-worldClock',
-  'app-worldClock-tzList',
-  'app-clock-isShowSecond',
-  'app-countdown-dayoff',
-  'daysmatter-festival',
-  'eatMenus',
-  'xtab-city',
-  'weather',
-  'weather-default-city',
-  'weather-list',
   'topsearchViewMode',
   'searchTopCategory',
   'search-custom-href',
-  'searchHistory',
   'searchList',
-  'db:todo',
-  'db:todoFolder',
-  'db:notes',
 ]
+/** 组件业务数据不进入配置；独立存储和统一配置区各自维护。 */
+export const BUSINESS_CONFIG_FIELDS = ['scriptStorage', 'scriptData', 'nativeStorage'] as const
 /**
  * 旧版本品牌前缀：只用于迁移历史数据，用字符码拼装，避免仓库再次出现旧品牌字样。
  * 旧版天气城市键、便签元数据标识和笔记迁移标记都以它开头。
@@ -171,12 +157,7 @@ function walk(value: unknown, key = '', depth = 0, scriptConfigs = new Set<unkno
       /^\s*(?:javascript|vbscript|file):/i.test(value.replace(/[\u0000-\u0020\u007f]/g, ''))
     )
       throw Error('禁止执行型网址')
-    if (
-      /^(?:src|url|href|iframeSrc|thumb)$/i.test(key) &&
-      /^\s*data:/i.test(value) &&
-      !/^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(value)
-    )
-      throw Error('不支持此数据地址')
+    if (/^(?:src|url|href|iframeSrc|thumb)$/i.test(key) && /^\s*data:/i.test(value)) throw Error('桌面图标等资源不能保存为内联数据，请上传后引用地址')
     if (key === 'content' && /<\s*(?:script|iframe|object|embed)|\son\w+\s*=|javascript\s*:/i.test(value)) throw Error('便签包含不安全内容')
     return
   }
@@ -194,17 +175,13 @@ function walk(value: unknown, key = '', depth = 0, scriptConfigs = new Set<unkno
   const entries = Object.entries(value)
   if (entries.length > 300) throw Error('桌面字段过多')
   for (const [field, item] of entries) {
+    if (field === 'sourceScript') throw Error('桌面配置不能包含组件源码，请从云端或本地草稿读取')
+    if (scriptConfigs.has(value) && (BUSINESS_CONFIG_FIELDS as readonly string[]).includes(field))
+      throw Error('桌面配置不能包含组件业务数据')
     if (/^(?:__proto__|prototype|constructor|token|accessToken|refreshToken|password|smsCode|authorization)$/i.test(field))
       throw Error('桌面不能包含凭据或危险字段')
     const fieldPath = path + '.' + field
-    walk(
-      item,
-      field,
-      depth + 1,
-      scriptConfigs,
-      (scriptConfigs.has(value) && ['scriptStorage', 'scriptData'].includes(field)) || fieldPath === '.componentConfig.instances',
-      fieldPath,
-    )
+    walk(item, field, depth + 1, scriptConfigs, fieldPath === '.componentConfig.instances', fieldPath)
   }
 }
 /** v2 保留原版布局结构，同时保证导入和云端数据满足基础约束。 */
@@ -441,18 +418,6 @@ export function migrateLegacy(input: unknown): Desktop {
   next.notes = old.widgets
     .filter((item) => item.kind === 'note')
     .map((item) => ({ id: item.id, title: item.title, content: item.text || '', ct: Date.now(), ut: Date.now(), deleted: false }))
-  next.storage['db:todo'] = old.widgets
-    .flatMap((item) => item.todos || [])
-    .map((item) => ({
-      id: item.id,
-      content: item.text,
-      folderId: '',
-      expire: '',
-      color: '',
-      done: item.done,
-      ct: Date.now(),
-      ut: Date.now(),
-    }))
   next.baseConfig.open = { iconBlank: old.settings.newWindow }
   // 旧版迁移得到的分组同样补齐时钟与搜索框，保证每个分组都能看到时间与搜索。
   addOfficialWidgetsToEveryGroup(next)

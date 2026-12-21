@@ -291,7 +291,8 @@ async function collectLocalComponents(snapshot: Desktop): Promise<LocalComponent
   for (const { key, item } of desktopScripts) {
     if (seen.has(key)) continue
     const config = (item.config || {}) as Record<string, any>
-    const source = text(config.sourceScript)
+    // 本机脚本源码保存在草稿库中，配置只记录 scriptUid 与元数据。
+    const source = key ? (await readScriptDraft(key).catch(() => null))?.source || '' : ''
     if (!source) continue
     seen.add(key)
     const fields = scriptHeaderFields(source)

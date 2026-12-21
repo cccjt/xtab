@@ -101,6 +101,9 @@ type Node = {
 }
 const unmounts: (() => void)[] = []
 beforeEach(() => {
+  vi.spyOn(draftStore, 'readScriptDraft').mockImplementation(async (id: string) =>
+    id === 'test-script' ? ({ ...fixtureDraft } as any) : null,
+  )
   vi.mocked(localBackup.localBackupSupported).mockReturnValue(false)
   vi.mocked(localBackup.localBackupDirectoryStatus).mockReset()
   vi.mocked(localBackup.chooseLocalBackupDirectory).mockReset()
@@ -125,6 +128,20 @@ const source = [
   'GM_setHtml("hello")',
 ].join('\n')
 
+const fixtureDraft = {
+  id: 'test-script',
+  name: '原名称',
+  description: '保留私有数据',
+  category: '工具',
+  size: '2x2',
+  source,
+  version: '1.0.0',
+  openSource: true,
+  pluginId: '',
+  createdAt: 1,
+  updatedAt: 2,
+}
+
 /** 同时保留两种列宽的位置与实例私有存储，保存时不能丢失这些已有数据。 */
 function desktop(): Desktop {
   return {
@@ -143,7 +160,7 @@ function desktop(): Desktop {
             name: '原名称',
             size: '2x2',
             pos: '4:2,1;8:3,4',
-            config: { sourceScript: source, scriptStorage: { secret: '保留' }, scriptData: { count: 7 } },
+            config: { scriptUid: 'test-script', scriptStorage: { secret: '保留' }, scriptData: { count: 7 } },
           },
         ],
       },
@@ -490,7 +507,7 @@ it('已安装筛选展示桌面非内置实例，我的组件只列我创建的�
       component: 'xtabScript',
       name: '桌面脚本',
       size: '1x2',
-      config: { pluginId: 'p-installed', sourceScript: source },
+      config: { pluginId: 'p-installed' },
     },
     createOfficialWidgetEntry('native-clock'),
   ]
@@ -564,7 +581,7 @@ it('编辑已安装脚本经真实表单保存，不突变入参并保留私有�
   expect(saved.storage).toEqual(before.storage)
   const item = (saved.navConfig[0].children as Record<string, any>[]).find((item) => item.id === 'script')!
   expect(item.name).toBe('更新名称')
-  expect(item.config.sourceScript).toContain('@name 更新名称')
+  expect('sourceScript' in item.config).toBe(false)
   expect(item.config.scriptStorage).toEqual({ secret: '保留' })
   expect(item.config.scriptData).toEqual({ count: 7 })
   expect(item.pos).toContain('8:3,4')
@@ -676,7 +693,7 @@ it('编辑他人桌面组件自动建立独立副本，原实例和云作品关�
   entry.config.pluginOpenSource = true
   const before = structuredClone(initial)
   const saved = vi.spyOn(draftStore, 'saveScriptDraft')
-  const view = await mount(initial, entry)
+  const view = await mount(initial, entry, [], { list: [{ id: 'other-author', name: '原名称', source, openSource: true }] })
   await vi.waitFor(() => expect(saved).toHaveBeenCalled())
   expect(saved.mock.calls[0]![0]).toMatchObject({ pluginId: '', name: '原名称（副本）' })
   expect(saved.mock.calls[0]![0].id).not.toBe('other-author')
@@ -717,7 +734,7 @@ it('创建页「添加到桌面」保存为本机草稿后生成卡片并关闭�
   // 纯本机脚本不写 pluginId，运行时按 scriptUid 直接读取本机资源。
   expect(added.config.pluginId).toBeUndefined()
   expect(added.config.scriptUid).toBeTruthy()
-  expect(added.config.sourceScript).toContain('// ==/UserScript==')
+  expect('sourceScript' in added.config).toBe(false)
   expect(view.errors).toEqual([])
 })
 
@@ -1379,7 +1396,7 @@ it('说明保存保留同一组件较新的源码草稿，直接审核也保存�
   const initial = desktop()
   const entry = structuredClone((initial.navConfig[0].children as Record<string, any>[])[1])
   const previous = {
-    id: 'script:script',
+    id: 'test-script',
     name: '原名称',
     description: '保留私有数据',
     source: source + '\n// 最新本机代码',
@@ -1435,7 +1452,7 @@ it('刷新后直接编辑桌面组件时审核恢复未加载列表中的本机�
   const entry = structuredClone((initial.navConfig[0].children as Record<string, any>[])[1])
   const introduction = JSON.stringify([{ type: 'text', text: '重开后保留的说明' }])
   vi.spyOn(draftStore, 'readScriptDraft').mockResolvedValue({
-    id: 'script:script',
+    id: 'test-script',
     name: entry.name,
     description: '保留私有数据',
     source,
@@ -1540,7 +1557,7 @@ it('含说明包提交失败后重开本机草稿，重试仍一次发送完整�
   const initial = desktop()
   const entry = structuredClone((initial.navConfig[0].children as Record<string, any>[])[1])
   let draft: any = {
-    id: 'script:script',
+    id: 'test-script',
     pluginId: '',
     name: '原名称',
     description: '保留私有数据',
@@ -1566,7 +1583,7 @@ it('含说明包提交失败后重开本机草稿，重试仍一次发送完整�
   first.button('发布到商店').props.onClick()
   await confirmStorePublish(first)
   await vi.waitFor(() => expect(first.nodes().some((node) => nodeText(node).includes('测试上传失败'))).toBe(true))
-  expect(draft).toMatchObject({ id: 'script:script', pluginId: '', introduction: '[{"type":"text","text":"待上传的说明"}]' })
+  expect(draft).toMatchObject({ id: 'test-script', pluginId: '', introduction: '[{"type":"text","text":"待上传的说明"}]' })
   first.unmount()
   const second = await mount(initial)
   await vi.waitFor(() =>
@@ -1596,9 +1613,9 @@ it('详情复制开源组件为独立本地草稿，名称、说明和资源保�
   const original = structuredClone(initial)
   const entry = structuredClone((initial.navConfig[0].children as Record<string, any>[])[1])
   const introduction = JSON.stringify([{ type: 'image', src: 'assets/shot.png', caption: '截图说明' }])
-  vi.spyOn(draftStore, 'readScriptDraft').mockResolvedValue({ id: 'script:script', introduction } as any)
+  vi.spyOn(draftStore, 'readScriptDraft').mockResolvedValue({ ...fixtureDraft, introduction } as any)
   vi.spyOn(resourceStore, 'readScriptResourceFiles').mockImplementation(async (owner) =>
-    owner === 'script:script'
+    owner === 'test-script'
       ? new Map([
           ['assets/shot.png', new TextEncoder().encode('image')],
           ['assets/icons/logo.png', new TextEncoder().encode('logo')],
@@ -1613,7 +1630,7 @@ it('详情复制开源组件为独立本地草稿，名称、说明和资源保�
   await vi.waitFor(() => expect(saved).toHaveBeenCalled())
   const copy = saved.mock.calls[0]![0]
   expect(copy).toMatchObject({ name: '原名称（副本）', introduction, pluginId: '', openSource: true })
-  expect(copy.id).not.toBe('script:script')
+  expect(copy.id).not.toBe('test-script')
   expect(copy.source).toContain('@name 原名称（副本）')
   expect(packages.mock.calls[0]![0]).toBe(copy.id)
   const files = (await parsePluginPackage(packages.mock.calls[0]![1])).files
@@ -1695,7 +1712,7 @@ it('复制时资源缺失保留原详情，不创建缺图副本', async () => {
   const initial = desktop()
   const entry = structuredClone((initial.navConfig[0].children as Record<string, any>[])[1])
   vi.spyOn(draftStore, 'readScriptDraft').mockResolvedValue({
-    id: 'script:script',
+    ...fixtureDraft,
     introduction: '[{"type":"image","src":"assets/missing.png","caption":""}]',
   } as any)
   const save = vi.spyOn(draftStore, 'saveScriptDraft')
@@ -1754,7 +1771,9 @@ it('最长名称的副本保留副本后缀且仍符合提交名称长度限制'
   const initial = desktop()
   const entry = structuredClone((initial.navConfig[0].children as Record<string, any>[])[1])
   entry.name = '字'.repeat(60)
-  entry.config.sourceScript = source.replace('原名称', entry.name)
+  vi.spyOn(draftStore, 'readScriptDraft').mockImplementation(async (id: string) =>
+    id === 'test-script' ? ({ ...fixtureDraft, name: entry.name, source: source.replace('原名称', entry.name) } as any) : null,
+  )
   ;(initial.navConfig[0].children as Record<string, any>[])[1] = entry
   const save = vi.spyOn(draftStore, 'saveScriptDraft')
   const view = await mount(initial, undefined, [], undefined, entry)

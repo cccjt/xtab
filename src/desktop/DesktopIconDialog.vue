@@ -6,6 +6,7 @@ import { parseSize } from '../../native/icon-size.js'
 import TextIcon from './DesktopTextIcon.vue'
 import { useMediaImages } from './media-images'
 import { resolveMediaAsset } from '../media-assets'
+import { uploadDesktopIcon } from '../icon-service'
 import './icon-dialog.css'
 // 保留参考运行时的 Tabler SVG 路径，避免替换图标库后改变描边和节点。
 const IconX = (props) =>
@@ -100,6 +101,7 @@ export default {
     active: String,
     saveIcon: { type: Function, required: true },
     service: Function,
+    loggedIn: Boolean,
   },
   emits: ['close'],
   setup(props, { emit }) {
@@ -252,19 +254,36 @@ export default {
       const selected = event.target.files?.[0]
       event.target.value = ''
       if (!selected) return
+      if (!props.loggedIn) {
+        error.value = '请先登录后上传图标'
+        return
+      }
       cancelImage()
       const current = revision
       uploading.value = true
       error.value = ''
       try {
-        const result = await prepareIconImage(selected)
+        const local = await prepareIconImage(selected)
         if (disposed || current !== revision) return
-        source.value = retained.value = result
+        notice.value = '正在上传图标…'
+        let matched = '#ffffff'
+        try {
+          matched = await imageColor(local)
+        } catch {
+          /* 取色失败仍可保存图标 */
+        }
+        const remote = await uploadDesktopIcon(local)
+        if (disposed || current !== revision) return
+        backgrounds.value = { ...backgrounds.value, [remote]: matched }
+        source.value = retained.value = remote
         type.value = 'icon'
         notice.value = ''
-        await matchColor(result)
+        if (autoColor.value) color.value = matched
       } catch (reason) {
-        if (!disposed && current === revision) error.value = reason.message
+        if (!disposed && current === revision) {
+          notice.value = ''
+          error.value = reason.message
+        }
       } finally {
         if (current === revision) uploading.value = false
       }
@@ -283,6 +302,16 @@ export default {
           title = name.value.trim()
         if (type.value === 'icon' && autoColor.value) await matchColor(source.value)
         if (disposed) return
+        let finalSource = type.value === 'icon' ? source.value : ''
+        // 站点抓取候选仍是临时 data URL：保存前上传到图标服务，配置只写永久地址。
+        if (type.value === 'icon' && /^data:image\//i.test(finalSource)) {
+          if (!props.loggedIn) throw Error('请先登录后保存图片图标')
+          notice.value = '正在上传图标…'
+          finalSource = await uploadDesktopIcon(finalSource)
+          notice.value = ''
+          if (disposed) return
+          source.value = retained.value = finalSource
+        }
         const fields = {
           url: href,
           name: title,
@@ -291,7 +320,7 @@ export default {
           iconTextMode: textManual.value ? 'manual' : 'auto',
           backgroundColor: color.value,
           iconBackgroundMode: autoColor.value ? 'auto' : 'manual',
-          src: type.value === 'icon' ? source.value : '',
+          src: finalSource,
           customIcon: true,
           // 桌面协议按行x列保存，界面输入的是宽×高。
           size: height + 'x' + width,
@@ -525,12 +554,13 @@ export default {
                         {
                           type: 'button',
                           class: 'xtab-url-tile',
-                          disabled: uploading.value || saving.value,
+                          disabled: uploading.value || saving.value || !props.loggedIn,
+                          title: props.loggedIn ? undefined : '请先登录后上传图标',
                           onClick: () => file.value?.click(),
                         },
                         [
                           h('span', { class: 'xtab-url-tile-image xtab-url-upload' }, [icon(IconPlus)]),
-                          h('span', null, uploading.value ? '读取中…' : '上传'),
+                          h('span', null, uploading.value ? '上传中…' : props.loggedIn ? '上传' : '登录后上传'),
                         ],
                       ),
                       h('input', {

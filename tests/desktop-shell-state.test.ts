@@ -376,10 +376,10 @@ it('任一弹窗或浮层打开时锁定桌面滚动，全部关闭后恢复', (
 it('B站与抖音优化组件提供原版打开地址，普通组件不提供', () => {
   const context = vm.createContext({})
   vm.runInContext(functions('src/desktop/DesktopShell.vue', ['originalSiteURL']), context)
-  const url = (source: unknown, type = 'component') =>
-    vm.runInContext(`originalSiteURL(${JSON.stringify({ type, config: { sourceScript: source } })})`, context)
-  expect(url('const entryHash = "#xtab-bilibili-grid"')).toBe('https://www.bilibili.com/')
-  expect(url('const entryHash = "#xtab-douyin-opt"')).toBe('https://www.douyin.com/jingxuan')
-  expect(url('const entryHash = "#xtab-douyin-opt"', 'icon')).toBe('')
-  expect(url('console.log("other")')).toBe('')
+  const url = (pluginId: unknown, type = 'component') =>
+    vm.runInContext(`originalSiteURL(${JSON.stringify({ type, config: { pluginId } })})`, context)
+  expect(url('p-d91737422ffa4961be3de7f9')).toBe('https://www.bilibili.com/')
+  expect(url('p-da040551089e4a0a90eb44b9')).toBe('https://www.douyin.com/jingxuan')
+  expect(url('p-da040551089e4a0a90eb44b9', 'icon')).toBe('')
+  expect(url('p-other')).toBe('')
 })

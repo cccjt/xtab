@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import type { DesktopEntry } from './layout'
 import { builtinWidgetKind } from '../../native/builtin-widget-kind.js'
 import { registerCardMenu, unregisterCardMenu } from '../../native/script-card-menu.js'
@@ -13,11 +13,12 @@ const kind = computed(() => builtinWidgetKind(props.entry))
 const settingsOpen = ref(false),
   error = ref('')
 const component = props.entry.scriptStorageId || props.entry.id
-const initial = props.entry.config?.scriptStorage
-// 仍走宿主本地服务，纳入配置同步和导入清理；绝不执行配置里的 sourceScript。
+// 初始设置来自统一组件配置，运行期偏好保存在独立本地存储；配置文档不携带业务数据。
+const componentConfig = inject<Ref<Record<string, any>> | undefined>('xtab-component-config', undefined)
+const initial = {}
 const storage = createNativeWidgetStorage(
   component,
-  initial && typeof initial === 'object' && !Array.isArray(initial) ? initial : {},
+  initial,
   (name, params) =>
     (window as unknown as { __XTAB_SERVICE: (name: string, params: Record<string, any>) => Promise<any> }).__XTAB_SERVICE(name, params),
   (reason) => {
@@ -26,8 +27,10 @@ const storage = createNativeWidgetStorage(
 )
 const values = storage.values
 const data = computed(() => {
-  const value = props.entry.config?.scriptData
-  return value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+  const config = componentConfig?.value || {}
+  if (kind.value === 'clock') return { timeJson: JSON.stringify(config.clock || {}) }
+  if (kind.value === 'search') return { searchJson: JSON.stringify(config.search || {}) }
+  return {}
 })
 const stopWatch = watchStore((key) => {
   if (key === 'script-storage:' + component) void storage.refresh()

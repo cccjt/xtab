@@ -94,7 +94,7 @@ describe('后台协调器', () => {
       type: 'component',
       component: 'xtabScript',
       size: '2x2',
-      config: { pluginId: 'local-old', sourceScript: 'old source', scriptUid: 'drive-storage' },
+      config: { pluginId: 'local-old', scriptUid: 'drive-storage' },
     }
     snapshot.navConfig[0].children = [oldItem]
     fixtures.store.set('guest', { snapshot, version: 1, baseRevision: 1, dirty: false })
@@ -131,7 +131,7 @@ describe('后台协调器', () => {
     const result = await incoming(restarted.dispatch, { revision: 3, schemaVersion: 2, snapshot })
     const item = (result.document.snapshot.navConfig[0].children as any[]).find((entry) => entry.id === 'drive')
     expect(item.config.pluginId).toBe('local-new')
-    expect(item.config.sourceScript).toContain('new source')
+    expect('sourceScript' in item.config).toBe(false)
     expect(item.config.scriptUid).toBe('drive-storage')
     expect(item.size).toBe('2x2')
     expect(JSON.stringify(fixtures.api.mock.calls)).not.toContain('new source')
@@ -144,7 +144,7 @@ describe('后台协调器', () => {
       name: '本机预览',
       type: 'component',
       component: 'xtabScript',
-      config: { localDraft: true, sourceScript: 'private source' },
+      config: { localDraft: true, scriptUid: 'private-source' },
     })
     fixtures.store.set('guest', { snapshot, version: 1, baseRevision: 1, dirty: false })
     fixtures.login.mockResolvedValue({ token: 'other', profile: { userId: '99' } })
@@ -153,8 +153,8 @@ describe('后台协调器', () => {
     )
     const { dispatch } = await import('../src/coordinator')
     await dispatch({ type: 'login' })
-    expect(JSON.stringify(fixtures.store.get('browserRecovery:42'))).toContain('private source')
-    expect(JSON.stringify(fixtures.api.mock.calls)).not.toContain('private source')
+    expect(JSON.stringify(fixtures.store.get('browserRecovery:42'))).toContain('private-source')
+    expect(JSON.stringify(fixtures.api.mock.calls)).not.toContain('private-source')
   })
   it('作者草稿预览不随桌面上传，拉取云布局后仍保留本机预览', async () => {
     session()
@@ -165,7 +165,7 @@ describe('后台协调器', () => {
       size: '1x2',
       type: 'component',
       component: 'xtabScript',
-      config: { localDraft: true, sourceScript: 'private draft source', scriptUid: 'local-editor-demo' },
+      config: { localDraft: true, scriptUid: 'local-editor-demo' },
     }
     ;(snapshot.navConfig[0].children as Json[]).push(preview)
     snapshot.navConfig[0].name = '本机布局编辑'
@@ -179,7 +179,7 @@ describe('后台协调器', () => {
     await dispatch({ type: 'sync' })
     const uploaded = fixtures.api.mock.calls.find((call) => !!call[2])?.[2]
     expect(uploaded).toBeDefined()
-    expect(JSON.stringify(uploaded)).not.toContain('private draft source')
+    expect(JSON.stringify(uploaded)).not.toContain('local-editor-demo')
     const cloud = createDesktop()
     cloud.navConfig[0].name = '云端新布局'
     fixtures.api.mockResolvedValue({ revision: 3, schemaVersion: 2, snapshot: cloud })
@@ -188,32 +188,16 @@ describe('后台协调器', () => {
     expect(pulled.document.snapshot.navConfig[0].children).toContainEqual(preview)
     expect(pulled.document.dirty).toBe(false)
   })
-  // 天气刷新与配置改回原样都没有待上传配置，云端新版应直接接管。
-  it.each(['weather', 'city', 'revert'])('%s 后没有实际配置修改时自动应用云端新版', async (kind) => {
+  // 配置改回原样后没有待上传配置，云端新版应直接接管。
+  it('配置改回原样后没有实际配置修改时自动应用云端新版', async () => {
     session()
     const snapshot = createDesktop()
-    snapshot.storage.weather = { location: { id: 'cd', coords: '104,30' }, now: { tmp: 15 }, fetchedAt: 1 }
     fixtures.store.set('guest', { snapshot, version: 1, baseRevision: 1, dirty: false })
     const { dispatch } = await import('../src/coordinator')
     const changed = structuredClone(snapshot)
-    if (kind === 'weather')
-      changed.storage.weather = {
-        location: { id: 'cd', coords: '104,30' },
-        manualLocation: { id: 'cd', coords: '104,30' },
-        autoLocate: false,
-        now: { tmp: 20 },
-        fetchedAt: 2,
-        locationError: '',
-        recentCities: [],
-      }
-    else if (kind === 'city') {
-      changed.storage.weather = { location: { id: 'bj', coords: '116,39' }, autoLocate: false }
-      changed.storage['weather-list'] = [{ location: { id: 'bj' } }]
-      changed.storage['weather-default-city'] = { location: { id: 'bj' } }
-      changed.storage['xtab-city'] = 'bj'
-    } else changed.navConfig[0].name = '临时修改'
+    changed.navConfig[0].name = '临时修改'
     const saved = await dispatch({ type: 'save', key: 'user:42', version: 1, desktop: changed })
-    if (kind === 'revert') await dispatch({ type: 'save', key: 'user:42', version: saved.document.version, desktop: snapshot })
+    await dispatch({ type: 'save', key: 'user:42', version: saved.document.version, desktop: snapshot })
     // 重启协调器，验证基线确实落盘，不能只依赖当前页面内存。
     vi.resetModules()
     const restarted = await import('../src/coordinator')
@@ -227,12 +211,11 @@ describe('后台协调器', () => {
     expect(fixtures.api.mock.calls.every((call) => call[2] === undefined)).toBe(true)
   })
   // 旧版误标或上传回执丢失后，两端配置相同就应自动确认同步。
-  it('云端新版与本地配置相同，仅天气缓存不同不再报冲突', async () => {
+  it('云端新版与本地配置相同，仅便签正文不同不再报冲突', async () => {
     session()
     const snapshot = createDesktop()
-    snapshot.storage.weather = { location: { id: 'cd', coords: '104,30' }, now: { tmp: 15 } }
-    const cloud = structuredClone(snapshot)
-    cloud.storage.weather = { location: { id: 'cd', coords: '104,30' }, now: { tmp: 20 } }
+    snapshot.notes = [{ id: 'n1', title: '标题', content: '正文' }]
+    const cloud = createDesktop()
     fixtures.store.set('guest', { snapshot, version: 1, baseRevision: 1, dirty: true })
     fixtures.api.mockResolvedValue({ revision: 2, schemaVersion: 2, snapshot: cloud })
     const { dispatch } = await import('../src/coordinator')
@@ -242,18 +225,12 @@ describe('后台协调器', () => {
     expect(result.document.baseRevision).toBe(2)
     expect(fixtures.api).not.toHaveBeenCalled()
   })
-  // 真正的布局编辑仍然受保护，不能被排除天气状态的规则吞掉。
+  // 真正的布局编辑仍然受保护，不能被合并规则吞掉。
   it('本地修改桌面分组遇到云端新版仍提示真实冲突', async () => {
     session()
     const snapshot = createDesktop()
-    snapshot.storage.weather = { location: { id: 'cd', coords: '104,30' }, now: { tmp: 15 } }
     fixtures.store.set('guest', { snapshot, version: 1, baseRevision: 1, dirty: false })
     const changed = structuredClone(snapshot)
-    changed.storage.weather = {
-      location: { id: 'bj', coords: '116,39' },
-      manualLocation: { id: 'bj', coords: '116,39' },
-      autoLocate: false,
-    }
     changed.navConfig[0].name = '本地修改'
     const { dispatch } = await import('../src/coordinator')
     await dispatch({ type: 'save', key: 'user:42', version: 1, desktop: changed })
@@ -262,7 +239,6 @@ describe('后台协调器', () => {
     fixtures.api.mockResolvedValue({ revision: 2, schemaVersion: 2, snapshot: cloud })
     const result = await incoming(dispatch, { revision: 2, schemaVersion: 2, snapshot: cloud })
     expect(result.document.conflict?.revision).toBe(2)
-    expect(result.document.snapshot.storage.weather).toEqual(changed.storage.weather)
     expect(result.document.snapshot.navConfig[0].name).toBe('本地修改')
     expect(result.document.dirty).toBe(true)
     expect(fixtures.api).not.toHaveBeenCalled()
@@ -989,6 +965,32 @@ describe('后台协调器', () => {
     await expect(dispatch({ type: 'resolve', key: 'user:42', version: 2, choice: 'cloud' })).rejects.toThrow('另一标签页')
     expect(fixtures.api).not.toHaveBeenCalled()
   })
+  it.each([
+    ['sourceScript', { sourceScript: '// old' }],
+    ['scriptStorage', { scriptStorage: { count: 1 } }],
+    ['内联图标', { src: 'data:image/png;base64,AAAA' }],
+  ])('旧本机配置包含%s时直接作废并重置为默认桌面', async (label, extra) => {
+    const snapshot = createDesktop()
+    if (label === '内联图标') {
+      ;(snapshot.navConfig[0].children as Record<string, any>[]).push({ id: 'legacy-icon', type: 'icon', name: '旧图标', ...extra })
+    } else {
+      ;(snapshot.navConfig[0].children as Record<string, any>[]).push({
+        id: 'legacy-script',
+        type: 'component',
+        component: 'xtabScript',
+        name: '旧组件',
+        config: extra,
+      })
+    }
+    if (label === 'scriptStorage') snapshot.storage.weather = { location: { name: '旧天气' } }
+    fixtures.store.set('guest', { snapshot, version: 3, baseRevision: 1, dirty: false })
+    const { dispatch } = await import('../src/coordinator')
+    const out = await dispatch({ type: 'load' })
+    expect(out.document.snapshot).toEqual(createDesktop())
+    expect(out.document.version).toBe(4)
+    expect(out.document.dirty).toBe(false)
+    expect(JSON.stringify(fixtures.store.get('guest'))).not.toContain('legacy-')
+  })
   it('首次打开便持久化默认桌面', async () => {
     const { dispatch } = await import('../src/coordinator')
     await dispatch({ type: 'load' })
@@ -1053,13 +1055,11 @@ describe('后台协调器', () => {
     expect(out.document.backup).toEqual(original.document.snapshot)
     expect(JSON.stringify(out.document.snapshot)).not.toContain('test-only')
   })
-  it('导入保存附带最新脚本本地数据的恢复副本，并拒绝无效副本', async () => {
+  it('导入保存当前有效桌面为恢复副本，并拒绝无效副本', async () => {
     const { dispatch } = await import('../src/coordinator')
     const original = await dispatch({ type: 'load' })
     const backup = structuredClone(original.document.snapshot)
-    backup.navConfig[0].children = [
-      { id: 'script-backup', type: 'component', component: 'xtabScript', name: '脚本', config: { scriptStorage: { count: 88 } } },
-    ]
+    backup.navConfig[0].name = '恢复副本'
     const out = await dispatch({ type: 'import', key: 'guest', version: 0, desktop: createDesktop(), backup })
     expect(out.document.backup).toEqual(backup)
     const invalid = structuredClone(backup)

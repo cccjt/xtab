@@ -129,10 +129,9 @@ function collectScriptNodes(desktop: Desktop | null): ScriptItemNode[] {
   return result
 }
 
-/** 传给后台宿主的配置不重复携带完整源码；源码由 descriptor.source 单独传递。 */
+/** 传给后台宿主的配置只保留运行元数据，源码由 descriptor.source 单独提供。 */
 function sanitizeConfig(config: BackgroundItemConfig): BackgroundItemConfig {
-  const { sourceScript: _sourceScript, ...rest } = config
-  return rest
+  return config
 }
 
 export function createBackgroundRuntime(deps: BackgroundRuntimeDeps) {

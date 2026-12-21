@@ -149,11 +149,11 @@ describe('原版结构与账号边界', () => {
       expect(() => validateDesktop(desktop)).toThrow('搜索配置无效')
     }
   })
-  it('天气城市与状态进入本地及云端快照，刷新后不丢失选择', () => {
+  it('天气运行数据不进入桌面配置，偏好只保存在组件配置', () => {
     const desktop = createDesktop()
+    expect(desktop.componentConfig?.weather).toMatchObject({ autoLocate: true })
     desktop.storage.weather = { location: { id: '1', name: '成都', coords: '104.06667,30.66667' }, now: { tmp: 15 } }
-    expect(validateDesktop(desktop).storage.weather).toEqual(desktop.storage.weather)
-    expect(portableDesktop(desktop).storage.weather).toEqual(desktop.storage.weather)
+    expect(() => validateDesktop(desktop)).toThrow('组件存储字段无效')
   })
   it('加载骨架只带时钟与搜索框组件，完整默认桌面由独立副本提供', () => {
     const d = validateDesktop(createBootstrapDesktop())
@@ -195,22 +195,20 @@ describe('原版结构与账号边界', () => {
     expect((next.baseConfig.wallpaper as Record<string, unknown>).src).toBe('/xtab/catalog/000.webp')
     expect((next.navConfig[0].children as Record<string, unknown>[])[0].src).toBe('/xtab/catalog/005.svg')
   })
-  it('旧版城市键与便签元数据标识升级到新键，且不覆盖已有新值', () => {
+  it('便签元数据标识升级到新键，旧城市/运行数据键不再进入配置', () => {
     const legacyCity = legacyKey('-city')
     const d = createDesktop()
-    d.storage[legacyCity] = 'cd'
     d.notes.push({ id: LEGACY_NOTES_META, _meta: 'sync', since: 1 })
     const next = validateDesktop(d)
-    expect(next.storage['xtab-city']).toBe('cd')
-    expect(next.storage).not.toHaveProperty(legacyCity)
     const meta = next.notes.find((n) => n && typeof n === 'object' && !Array.isArray(n) && n._meta === 'sync') as
       { id?: string } | undefined
     expect(meta?.id).toBe('__xtabNotesMeta__')
-    const both = createDesktop()
-    both.storage[legacyCity] = 'old'
-    both.storage['xtab-city'] = 'new'
-    expect(validateDesktop(both).storage['xtab-city']).toBe('new')
-    expect(validateDesktop(both).storage).not.toHaveProperty(legacyCity)
+    const legacy = createDesktop()
+    legacy.storage[legacyCity] = 'cd'
+    expect(() => validateDesktop(legacy)).toThrow('组件存储字段无效')
+    const xtabCity = createDesktop()
+    xtabCity.storage['xtab-city'] = 'new'
+    expect(() => validateDesktop(xtabCity)).toThrow('组件存储字段无效')
   })
   it('拒绝凭据混入组件配置', () => {
     const d = createDesktop()
@@ -291,10 +289,10 @@ describe('原版结构与账号边界', () => {
     expect(portableDesktop(d).baseConfig.wallpaper).toEqual(createDesktop().baseConfig.wallpaper)
     expect(d.baseConfig.wallpaper).toMatchObject({ source: 'local-image' })
   })
-  it('旧版待办迁移为原版 content 字段', () => {
+  it('旧版待办业务数据不再写入桌面配置', () => {
     const old = legacyDesktop()
     old.widgets = [{ id: 'todo', kind: 'todo', title: '待办', size: 'wide', todos: [{ id: 't1', text: '迁移内容', done: false }] }]
-    expect(migrateLegacy(old).storage['db:todo']).toMatchObject([{ content: '迁移内容', folderId: '', done: false }])
+    expect(migrateLegacy(old).storage).not.toHaveProperty('db:todo')
   })
 })
 
@@ -333,7 +331,7 @@ describe('旧跨页固定位置迁移清理', () => {
       pinnedPixel: { x: 137, y: 83 },
       pinned: true,
       scriptStorageId: 'source',
-      config: { scriptStorage: { count: 1 } },
+      config: {},
     }
     desktop.navConfig = [
       {

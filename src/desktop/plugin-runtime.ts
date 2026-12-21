@@ -4,13 +4,12 @@ export interface PluginRuntimePatch {
   pluginId: string
   /** 本机草稿提交为账号组件后，把旧 pluginId 的实例一并迁移。 */
   fromPluginId?: string
-  source?: string
   version?: string
   openSource?: boolean
   pluginPackage?: boolean
 }
 
-/** 递归更新桌面中同一云端组件的全部实例，保留各自存储、尺寸与启停状态。 */
+/** 递归更新桌面中同一云端组件的全部实例，保留各自存储、尺寸与启停状态。源码由云端按需下载，不写入配置。 */
 function patchItems(items: Json[] | undefined, patch: PluginRuntimePatch): boolean {
   let changed = false
   for (const raw of items || []) {
@@ -38,10 +37,6 @@ function patchItems(items: Json[] | undefined, patch: PluginRuntimePatch): boole
       config.pluginVersion = patch.version
       changed = true
     }
-    if (typeof patch.source === 'string' && config.sourceScript !== patch.source) {
-      config.sourceScript = patch.source
-      changed = true
-    }
     if (typeof patch.openSource === 'boolean' && config.pluginOpenSource !== patch.openSource) {
       config.pluginOpenSource = patch.openSource
       changed = true
@@ -54,7 +49,7 @@ function patchItems(items: Json[] | undefined, patch: PluginRuntimePatch): boole
   return changed
 }
 
-/** 在完整桌面快照上应用云端组件运行包更新，返回是否有变化。 */
+/** 在完整桌面快照上应用云端组件运行信息更新，返回是否有变化。 */
 export function applyPluginRuntime(desktop: Desktop, patch: PluginRuntimePatch): boolean {
   let changed = false
   for (const group of Array.isArray(desktop.navConfig) ? desktop.navConfig : []) {

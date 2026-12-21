@@ -62,6 +62,7 @@ import { useAiBridgeStore } from './ai-ui'
 import { writeExitCheckpoint, clearExitCheckpoint, clearExitCheckpoints, readExitCheckpoints } from './exit-checkpoint'
 import { setPluginResourceProvider } from '../native/plugin-package-store.js'
 import { readScriptResourceFiles } from './script-resource-store'
+import { readScriptDraft } from './script-draft-store'
 // 账号与历史仅在对应面板打开后加载，不参与每次刷新时的桌面启动。
 const AccountPanel = defineAsyncComponent(() => import('./components/AccountPanel.vue'))
 const HistoryPanel = defineAsyncComponent(() => import('./components/HistoryPanel.vue'))
@@ -447,6 +448,7 @@ async function desktopService(service: string, params: Record<string, any> = {})
   else if (service === 'clearSettings') task = clearSettingsFlow(params)
   else if (service === 'resetAccount') task = resetAccountFlow()
   else if (service === 'pluginPackage') task = pluginPackageCommand(params)
+  else if (service === 'scriptDraft') task = scriptDraftCommand(params)
   else task = requestWidget({ type: 'widgetService', key: current.key, service, params })
   if (service === 'scriptStorage' && ['seed', 'set', 'remove'].includes(params.action)) scriptWrites.track(task)
   const result = await task
@@ -454,6 +456,16 @@ async function desktopService(service: string, params: Record<string, any> = {})
   if (generation !== revision || current.key !== state.value?.key) throw Error('桌面已切换，请重试')
   return result
 }
+/** 桌面卡片按需读取本地草稿库源码；源码只存在本机草稿库，不进入配置文档。 */
+async function scriptDraftCommand(params: Record<string, any>): Promise<unknown> {
+  if (params?.action !== 'read') throw Error('不支持的草稿操作')
+  const id = typeof params.id === 'string' ? params.id.trim() : ''
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw Error('草稿标识无效')
+  const draft = await readScriptDraft(id)
+  if (!draft) throw Error('本地组件草稿缺失')
+  return { id: draft.id, name: draft.name, version: draft.version || '', source: draft.source }
+}
+
 /** 插件包运行/上传/下载：上传包含 File，必须走宿主直连而非后台 JSON 通道。 */
 async function pluginPackageCommand(params: Record<string, any>): Promise<unknown> {
   const action = params?.action

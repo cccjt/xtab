@@ -18,26 +18,23 @@ it('componentConfig 中的天气偏好属于配置修改，不属于备忘录数
   expect(document.dirty).toBe(true)
   expect(document.notesSync?.dirty).not.toBe(true)
 })
-// 天气状态仍须落盘供下次打开使用，但不能因此产生配置冲突。
-it('天气选城允许本地保存但不标记配置待上传', async () => {
+it('顶层天气与待办等运行数据不再允许写入桌面配置', () => {
   const d = doc()
   const next = structuredClone(d.snapshot)
   next.storage.weather = { location: { id: 'bj', coords: '116,39' } }
-  expect(desktopChanged(d.snapshot, next)).toBe(true)
-  await markChanges(d, next)
-  expect(d.dirty).toBe(false)
-  expect(d.notesSync?.dirty).not.toBe(true)
+  expect(() => withoutNotes(next)).toThrow('组件存储字段无效')
+  const withTodo = structuredClone(d.snapshot)
+  withTodo.storage['db:todo'] = [{ id: 't1', content: '待办' }]
+  expect(() => withoutNotes(withTodo)).toThrow('组件存储字段无效')
 })
-it('桌面上传剥离正文与旧摘要，本地备份保持完整', () => {
+it('桌面上传剥离正文，本地正文保持完整', () => {
   const d = doc()
-  d.snapshot.storage['db:notes'] = [note()]
   const clean = withoutNotes(d.snapshot)
   expect(clean.notes).toEqual([])
-  expect(clean.storage['db:notes']).toBeUndefined()
   expect(d.snapshot.notes).toEqual([note()])
   expect(notesChanged(d.snapshot, { ...d.snapshot, notes: [note('改动')] })).toBe(true)
 })
-it('官方备忘录嵌入的旧本地正文不能随配置上传，原始备份不受影响', () => {
+it('配置内嵌组件业务数据会被校验拒绝，不能随上传快照携带', () => {
   const document = doc()
   document.snapshot.navConfig[0].children = [
     {
@@ -51,10 +48,7 @@ it('官方备忘录嵌入的旧本地正文不能随配置上传，原始备份�
       },
     },
   ]
-  const clean: any = (withoutNotes(document.snapshot).navConfig[0].children as any[])[0]
-  expect(clean.config.scriptStorage).toEqual({ preferences: { sourceMode: true } })
-  const original: any = (document.snapshot.navConfig[0].children as any[])[0]
-  expect(original.config.scriptStorage['notes:v1'].notes).toEqual([note()])
+  expect(() => withoutNotes(document.snapshot)).toThrow('业务数据')
 })
 it('首次迁移调用独立接口，成功后记录备忘录版本', async () => {
   const d = doc()

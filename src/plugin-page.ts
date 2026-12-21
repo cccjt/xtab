@@ -19,6 +19,7 @@ import { scriptMessage, scriptMetadata, scriptPageCapable, websiteUrl } from '..
 import { pageHash, parsePageUrl, validScriptRoute } from '../native/script-share.js'
 import type { ViewState } from './coordinator'
 import { findScriptItem, type ScriptLookupItem } from './plugin-page-lookup'
+import { readScriptDraft } from './script-draft-store'
 
 const shell = document.getElementById('plugin')!
 const EXTENSION_INSTALL_URL = 'https://xtab.ycwlsoft.com/site/'
@@ -168,12 +169,12 @@ async function main() {
     fatal('找不到这个组件', '它可能已被删除，或链接来自另一台设备。')
     return
   }
-  // 配置备份不含云端组件源码，独立页允许先从本机运行包或云端补齐。
-  source = typeof config.sourceScript === 'string' ? config.sourceScript : ''
+  // 桌面配置不再保存源码：云端组件从运行包按需读取，本机组件从本地草稿库读取。
+  source = ''
   uid = config.scriptUid || item.id || info.uid
   instanceId = item.id || ''
-  initialData = config.scriptData || {}
-  initialStorage = config.scriptStorage || {}
+  initialData = {}
+  initialStorage = {}
   storageComponent = typeof item.scriptStorageId === 'string' ? item.scriptStorageId : undefined
   // 独立页与桌面共用缓存键：市场组件用 pluginId，本机组件用 scriptUid。
   packageKey = config.pluginId || config.scriptUid || uid
@@ -182,7 +183,18 @@ async function main() {
   packageOpenSource = config.pluginOpenSource !== false
   cloudPlugin =
     typeof config.pluginId === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(config.pluginId) && !config.pluginId.startsWith('local-')
-  if (!source && !cloudPlugin && !packageExpected) {
+  const localComponent = config.localDraft === true || config.scriptShared === true || !cloudPlugin
+  if (localComponent) {
+    try {
+      source = (await readScriptDraft(String(uid)))?.source || ''
+    } catch {
+      source = ''
+    }
+    if (!source) {
+      fatal('本地组件草稿缺失', '请在桌面重新保存该组件后再从桌面打开。')
+      return
+    }
+  } else if (!cloudPlugin && !packageExpected) {
     fatal('找不到这个组件', '它可能已被删除，或链接来自另一台设备。')
     return
   }
@@ -219,19 +231,24 @@ async function main() {
 
   // 网页版没有注入能力，带匹配规则的组件只显示安装说明。
   if (!isExtension && source && scriptPageCapable(source)) {
-    shell.textContent = ''
-    const lock = element('main', 'xtab-page-fatal')
-    lock.append(element('strong', '', '请在扩展新标签页使用'))
-    lock.append(element('p', '', '已安装 xTab？请打开浏览器新标签页，再从桌面打开此组件。网页版无法运行网页脚本。'))
-    lock.append(element('p', '', '请在 xTab 扩展详情中开启“允许用户脚本”；旧版 Chrome（138 之前）需开启“开发者模式”。'))
-    const action = element('button', 'xtab-page-primary', '尚未安装？安装扩展')
-    action.addEventListener('click', () => window.open(EXTENSION_INSTALL_URL, '_blank', 'noopener,noreferrer'))
-    lock.append(action)
-    shell.append(lock)
+    showWebLock()
     return
   }
 
   render()
+}
+
+/** 网页版不能运行需要扩展注入的组件，显示安装说明而不是创建沙箱。 */
+function showWebLock() {
+  shell.textContent = ''
+  const lock = element('main', 'xtab-page-fatal')
+  lock.append(element('strong', '', '请在扩展新标签页使用'))
+  lock.append(element('p', '', '已安装 xTab？请打开浏览器新标签页，再从桌面打开此组件。网页版无法运行网页脚本。'))
+  lock.append(element('p', '', '请在 xTab 扩展详情中开启“允许用户脚本”；旧版 Chrome（138 之前）需开启“开发者模式”。'))
+  const action = element('button', 'xtab-page-primary', '尚未安装？安装扩展')
+  action.addEventListener('click', () => window.open(EXTENSION_INSTALL_URL, '_blank', 'noopener,noreferrer'))
+  lock.append(action)
+  shell.append(lock)
 }
 
 /** 组件被暂停时保留标题和回桌面的入口。 */
@@ -307,15 +324,19 @@ async function initialize(event: Event) {
           (await readCachedPluginRuntime(packageKey)) ||
           (cloudPlugin || packageExpected ? await fetchPluginRuntime(packageKey, packageVersion, packageOpenSource) : null)
         const candidateVersion = runtime?.version || sourceScriptVersion(runtime?.source)
-        const currentVersion = packageVersion || sourceScriptVersion(source)
+        const currentVersion = packageVersion
         const older = candidateVersion && currentVersion ? comparePluginVersions(candidateVersion, currentVersion) < 0 : false
         if (runtime?.source && (!effectiveSource || !older)) effectiveSource = runtime.source
       } catch {
-        /* 离线或网络失败时保留桌面已保存的源码 */
+        /* 离线或网络失败时保留本地草稿源码；云端组件进入下一段错误提示 */
       }
     }
     if (!effectiveSource) {
       fatal('组件源码尚未就绪', '请联网后刷新重试，或先打开桌面准备组件资源。')
+      return
+    }
+    if (!isExtension && scriptPageCapable(effectiveSource)) {
+      showWebLock()
       return
     }
     if (effectiveSource !== source) {

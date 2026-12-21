@@ -44,6 +44,7 @@ function harness() {
   let conflicts = 0
   let localId = 0
   const plugins = new Map<string, any>()
+  const uploadedIcons: string[] = []
   const deps: AiCommandDeps = {
     mode: 'extension',
     browser: {
@@ -54,6 +55,10 @@ function harness() {
       platform: 'Windows',
       kind: 'extension',
       extensionVersion: '1.1.26',
+    },
+    uploadIcon: async (value) => {
+      uploadedIcons.push(value)
+      return 'https://api.ycwlsoft.com/xtab/icons/' + 'a'.repeat(64)
     },
     desktop: {
       async load() {
@@ -116,6 +121,7 @@ function harness() {
   return {
     deps,
     plugins,
+    uploadedIcons,
     snapshot: () => snapshot,
     setConflict: (count: number) => {
       conflicts = count
@@ -134,7 +140,7 @@ it('创建组件：保存草稿并按分组顺序添加桌面卡片', async () =
   expect(h.snapshot().navConfig[1].children).toHaveLength(1)
   expect(h.version()).toBe(2)
   const card = h.snapshot().navConfig[1].children[0]
-  expect(card.config.sourceScript).toBe(source)
+  expect('sourceScript' in card.config).toBe(false)
   expect(card.config.pluginId).toBe(result.plugin.id)
   expect(card.size).toBe('2x2')
 })
@@ -162,7 +168,7 @@ it.each([true, false])('更新作者作品转本机草稿时保留绑定和实�
   h.plugins.set('cloud-owned', { id: 'cloud-owned', source, local: false })
   const added = await handleAiCommand(h.deps, 'desktop.add', { pluginId: 'cloud-owned' })
   const original = h.snapshot().navConfig[0].children[0]
-  original.config.scriptStorage = { kept: 'business-data' }
+  original.config.scriptStorage = { legacy: '旧业务数据' }
   const uid = original.config.scriptUid
   const call = h.deps.plugin.call
   // 真正的插件服务将云作品保存为 local 草稿，不能用原云 ID 的模拟回执掩盖迁移。
@@ -178,9 +184,11 @@ it.each([true, false])('更新作者作品转本机草稿时保留绑定和实�
     pluginId: 'local-edited',
     localDraft: true,
     scriptUid: uid,
-    scriptStorage: { kept: 'business-data' },
   })
-  expect(item.config.sourceScript).toContain('// edited')
+  expect('scriptStorage' in item.config).toBe(false)
+  expect('scriptData' in item.config).toBe(false)
+  expect('sourceScript' in item.config).toBe(false)
+  expect(h.plugins.get(item.config.pluginId)?.source).toContain('// edited')
   expect(item.size).toBe('2x2')
 })
 
@@ -200,8 +208,9 @@ it.each([undefined, '重命名'])('修改他人组件先建立带副本后缀的
   const copy = h.snapshot().navConfig[0].children[1]
   expect(copy.id).not.toBe(original.item.id)
   expect(copy.config.scriptUid).not.toBe(before.navConfig[0].children[0].config.scriptUid)
-  expect(copy.config.scriptStorage).toEqual({})
-  expect(copy.config.sourceScript).toContain('// my edit')
+  expect('scriptStorage' in copy.config).toBe(false)
+  expect('scriptData' in copy.config).toBe(false)
+  expect('sourceScript' in copy.config).toBe(false)
   expect(copy.config.localDraft).toBe(true)
 })
 
@@ -243,7 +252,7 @@ it('作者按原作品读取和再次提交时使用本机最新草稿，预览�
   await handleAiCommand(h.deps, 'widget.update', { itemId: added.item.id, pluginId: 'cloud-owned' })
   await handleAiCommand(h.deps, 'widget.publish', { pluginId: 'cloud-owned', confirm: true })
   const card = h.snapshot().navConfig[0].children[0]
-  expect(card.config.sourceScript).toBe(edited)
+  expect('sourceScript' in card.config).toBe(false)
   expect(card.config.localDraft).toBe(true)
   expect(card.size).toBe('3x1')
 })
@@ -289,7 +298,7 @@ it('修改组件会同步桌面同款卡片', async () => {
   const card = h.snapshot().navConfig[0].children[0]
   expect(card.name).toBe('新名字')
   expect(card.size).toBe('2x3')
-  expect(card.config.sourceScript).toContain('// changed')
+  expect('sourceScript' in card.config).toBe(false)
   expect(h.plugins.get(card.config.pluginId).source).toContain('// changed')
 })
 
@@ -328,7 +337,7 @@ it('直接送审作者云作品的新源码先保存本机工作副本，后续�
   const card = h.snapshot().navConfig[0].children[0]
   expect(card.config.pluginId).toMatch(/^local-/)
   expect(h.plugins.get(card.config.pluginId).source).toBe(submitted)
-  expect(card.config.sourceScript).toBe(submitted)
+  expect('sourceScript' in card.config).toBe(false)
 })
 
 it('送审回执不覆盖请求在途期间的新桌面编辑', async () => {
@@ -342,7 +351,7 @@ it('送审回执不覆盖请求在途期间的新桌面编辑', async () => {
   }
   await handleAiCommand(h.deps, 'widget.publish', { pluginId: created.plugin.id, confirm: true })
   expect(h.plugins.get(created.plugin.id).source).toBe(newer)
-  expect(h.snapshot().navConfig[0].children[0].config.sourceScript).toBe(newer)
+  expect('sourceScript' in h.snapshot().navConfig[0].children[0].config).toBe(false)
 })
 
 it('资源准备失败不留下会跳过资源复制的关联草稿，重试可完整复制', async () => {
@@ -389,7 +398,8 @@ it('网址图标按分组顺序添加，支持 AI 生成图标', async () => {
   expect(result.item).toMatchObject({ name: '示例', type: 'icon', size: '1x1' })
   const card = h.snapshot().navConfig[0].children[0]
   expect(card.url).toBe('https://example.com/')
-  expect(card.src).toContain('data:image/png')
+  expect(card.src).toBe('https://api.ycwlsoft.com/xtab/icons/' + 'a'.repeat(64))
+  expect(h.uploadedIcons[0]).toBe('data:image/png;base64,iVBORw0KGgo=')
 })
 
 it('截图在网页版明确返回不支持', async () => {

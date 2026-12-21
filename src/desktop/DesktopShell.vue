@@ -434,6 +434,7 @@ const widgetGrid = computed(() => {
   return { cell: grid.cell, gap: grid.gap, rowGap: grid.rowGap, columns: grid.columns }
 })
 provide('xtab-widget-grid', widgetGrid)
+provide('xtab-component-config', computed(() => local.value.componentConfig || {}))
 /** 不换行模式按每个分组的总跨度计算，复用原版圆整与最小 24px 算法。 */
 function gridFor(groupId: string) {
   // 自由布局铺满整页；固定布局按配置宽度收口，交给外层居中，宽屏时网格不再偏左。
@@ -543,15 +544,13 @@ function commit(mutate: (desktop: Desktop) => void) {
 function acceptSnapshot(snapshot: Desktop) {
   commit((desktop) => Object.assign(desktop, snapshot))
 }
-/** 云端组件运行包更新后由脚本组件转发，更新该插件全部桌面实例的源码与版本。 */
+/** 云端组件运行包更新后由脚本组件转发，更新该插件全部桌面实例的版本元数据。 */
 function onPluginRuntime(event: Event) {
-  const detail = (event as CustomEvent<{ pluginId?: unknown; version?: unknown; source?: unknown }>).detail
-  if (!detail || typeof detail.pluginId !== 'string' || typeof detail.source !== 'string') return
-  const patch = {
-    pluginId: detail.pluginId,
-    source: detail.source,
-    ...(typeof detail.version === 'string' && detail.version ? { version: detail.version } : {}),
-  }
+  const detail = (event as CustomEvent<{ pluginId?: unknown; version?: unknown }>).detail
+  if (!detail || typeof detail.pluginId !== 'string') return
+  const version = typeof detail.version === 'string' && detail.version ? detail.version : ''
+  if (!version) return
+  const patch = { pluginId: detail.pluginId, version }
   const probe = JSON.parse(JSON.stringify(local.value)) as Desktop
   if (!applyPluginRuntime(probe, patch)) return
   commit((desktop) => {
@@ -1208,13 +1207,12 @@ function previewFor(entry: DesktopEntry) {
   if (!preview) return undefined
   return preview.key === entry.id ? preview : undefined
 }
-/** 优化版组件的「原版打开」目标：按脚本入口标识还原不带优化 hash 的原始页面。 */
+/** 已知优化版组件标识：源码不再进入配置，按插件标识还原原版打开入口。 */
 function originalSiteURL(entry: DesktopEntry): string {
   if (entry.type !== 'component') return ''
-  const source = entry.config?.sourceScript
-  if (typeof source !== 'string') return ''
-  if (source.includes('#xtab-bilibili-grid')) return 'https://www.bilibili.com/'
-  if (source.includes('#xtab-douyin-opt')) return 'https://www.douyin.com/jingxuan'
+  const id = entry.config?.pluginId
+  if (id === 'p-d91737422ffa4961be3de7f9') return 'https://www.bilibili.com/'
+  if (id === 'p-da040551089e4a0a90eb44b9') return 'https://www.douyin.com/jingxuan'
   return ''
 }
 
@@ -2454,6 +2452,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
     :active="activeGroup"
     :save-icon="saveIcon"
     :service="iconService"
+    :logged-in="!!profile"
     @close="iconDialog = undefined"
   />
   <DesktopConfirm v-if="deleteFolder" @cancel="deleteFolder = undefined" @confirm="confirmFolderRemoval" />

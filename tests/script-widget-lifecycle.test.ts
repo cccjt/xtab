@@ -732,6 +732,7 @@ function fakeExternalWindow() {
 function widget(
   options: {
     reactive?: boolean
+    source?: string
     resolveSource?: (key: string, source: string) => Promise<any>
     retainPackage?: (key: string) => Promise<() => void>
     preview?: boolean
@@ -758,13 +759,18 @@ function widget(
     listeners = new Map<string, Function>()
   let restart!: Function, unmount!: Function
   const source = { postMessage: (value: any) => { messages.push(structuredClone(value)); if(value.type === 'xtab-script:staticCapture') queueMicrotask(()=>listeners.get('message')?.({ source, data: { type: 'xtab-script:staticCapture', run: value.run, value: options.captureReply ? {token:value.token,...options.captureReply(value)} : value.mode === 'entry' ? { token: value.token, safe: true } : { token: value.token, card: { width: 300, height: 140, theme: 'light', tree: { tag: 'div', children: ['缓存内容'] } } } } })) } }
+  const rawConfig = { ...(options.config || {}) }
+  const hasLegacySource = Object.prototype.hasOwnProperty.call(rawConfig, 'sourceScript')
+  const explicitSource = options.source !== undefined ? options.source : hasLegacySource ? rawConfig.sourceScript : 'code'
+  delete rawConfig.sourceScript
   const props = reactive({
     data: {
       id: 'test',
       size: '2x2',
-      config: { sourceScript: 'code', scriptEnabled: true, pluginId: 'package', ...(options.config || {}) },
+      config: { scriptEnabled: true, pluginId: 'package', ...rawConfig },
     },
     preview: options.preview ?? true,
+    source: explicitSource,
   })
   const staticValues = new Map<string, string>()
   const displayCache = options.displayCache || staticCards.createStaticCardCache({ getItem: key => staticValues.get(key) ?? null, setItem: (key, value) => { staticValues.set(key, value) }, removeItem: key => { staticValues.delete(key) }, key: index => [...staticValues.keys()][index] ?? null, get length() { return staticValues.size } })
@@ -1350,7 +1356,7 @@ it('资源加载中重启，新 iframe 不被旧初始化阻塞', async () => {
   })
   const previous = w.frame.attrs.onLoad()
   await new Promise((resolve) => setImmediate(resolve))
-  w.props.data.config.sourceScript = 'new code'
+  w.props.source = 'new code'
   const restart = w.restart()
   w.reply()
   await restart
@@ -1546,6 +1552,54 @@ it('详情标题栏默认隐藏，显式 header:true 才显示宿主标题栏', 
   expect(normal.exposed.status().detail.header).toBe(false)
   await normal.exposed.changeView('card')
 })
+it('天气静态入口沿用组件尺寸与深色加载底，不出现默认高度留白和白屏', async () => {
+  vi.useFakeTimers()
+  try {
+    const pluginId = 'p-7b98e5524bd64d52bbcb80bb'
+    const source = "// ==UserScript==\n// @name 天气\n// @description 原版天气卡片与详情\n// @version 1.3.17\n// @author 云创未来\n// ==/UserScript==\nclass:'wx-detail' weather-icon"
+    const weather = { preview: false, source, config: { pluginId } }
+    const first = widget(weather)
+    await first.frame.attrs.onLoad()
+    first.receive('xtab-script:ready', null)
+    first.receive('xtab-script:viewPainted', null)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(first.exposed.status().static).toBe(true)
+    const cachedAction = first.displayCache.findLatest([
+      'light', 'test', snapshotCache.snapshotSignature(first.props.data), 'light', '', pluginId,
+    ])?.record.action
+    expect(cachedAction).toEqual({ type: 'detail', options: { header: true } })
+
+    // 复现旧静态缓存的默认动作：点击后应恢复天气详情尺寸和深色底，而不是 960×760 白底默认框。
+    const second = widget({ ...weather, displayCache: first.displayCache })
+    expect(second.exposed.status().static).toBe(true)
+    const nodes = (node: any): any[] =>
+      node && typeof node === 'object' ? [node, ...(Array.isArray(node.children) ? node.children.flatMap(nodes) : [])] : []
+    const card = nodes(second.render()).find((node) => typeof node.attrs?.class === 'string' && node.attrs.class.includes('xtab-static-card'))
+    card.attrs.onClick({ type: 'click', stopPropagation() {} })
+    await vi.advanceTimersByTimeAsync(10)
+    expect(second.exposed.status().detail.options).toEqual({
+      width: 920, height: 600, radius: 22, background: '#101623', color: '#e9edf5', header: false,
+    })
+    const dialog = second.detail()
+    expect(dialog.attrs.style['--script-detail-width']).toBe('920px')
+    expect(dialog.attrs.style['--script-detail-height']).toBe('600px')
+    expect(dialog.attrs.style['--script-detail-bg']).toBe('#101623')
+    expect(dialog.attrs.style['--script-detail-color']).toBe('#e9edf5')
+    expect(dialog.attrs.class).toContain('has-custom-header')
+    expect(dialog.children[0].attrs.style.display).toBe('none')
+    await second.exposed.changeView('card')
+
+    // 旧版天气 open() 只传尺寸和圆角，同样补齐深色底，避免加载层保持白色。
+    await second.exposed.changeView('detail', { options: { width: 920, height: 600, header: false, radius: 22 } })
+    expect(second.exposed.status().detail.options).toMatchObject({ width: 920, height: 600, background: '#101623', color: '#e9edf5' })
+    first.unmount(); second.unmount()
+  } finally { vi.useRealTimers() }
+})
+it('详情加载层跟随组件自定义底色与文字色，不覆盖为白底', () => {
+  const css = fs.readFileSync('src/desktop/script-widget.css', 'utf8')
+  expect(css).toMatch(/\.xtab-script-detail-loading\s*\{[^}]*background:\s*var\(--script-detail-bg, var\(--d-bg, #fff\)\)/)
+  expect(css).toMatch(/\.xtab-script-detail-loading\s*\{[^}]*color:\s*var\(--script-detail-color, #50617a\)/)
+})
 it('预览等待云端运行包就绪后加载资源，不回写桌面实例', async () => {
   let finishDownload!: (value: any) => void
   let downloaded = false
@@ -1680,7 +1734,7 @@ it('云端组件运行包升级后使用新源码并通知桌面更新全部实�
   expect(events).toEqual([
     {
       type: 'xtab:plugin-runtime',
-      detail: { pluginId: 'p-cloud', version: '2.0.0', source: source('2.0.0') },
+      detail: { pluginId: 'p-cloud', version: '2.0.0' },
     },
   ])
 

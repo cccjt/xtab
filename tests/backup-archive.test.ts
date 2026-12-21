@@ -6,6 +6,19 @@ import { buildPluginPackageZip } from '../src/desktop/plugin-package-export'
 import * as packageStore from '../native/plugin-package-store.js'
 import * as resourceStore from '../src/script-resource-store'
 
+const draftState = vi.hoisted(() => ({ drafts: new Map<string, any>() }))
+vi.mock('../src/script-draft-store', () => ({
+  readScriptDraft: vi.fn(async (id: string) => draftState.drafts.get(id) || null),
+  saveScriptDraft: vi.fn(async (input: any) => {
+    const record = { ...input, createdAt: input.createdAt || 1, updatedAt: input.updatedAt || 1 }
+    draftState.drafts.set(input.id, record)
+    return record
+  }),
+  deleteScriptDraft: vi.fn(async (id: string) => {
+    draftState.drafts.delete(id)
+  }),
+}))
+
 const LOCAL_SOURCE = '// ==UserScript==\n// @name 本地组件\n// @version 1.2.3\n// ==/UserScript==\nroot.textContent="local";'
 const SHARED_SOURCE = '// ==UserScript==\n// @name 分享组件\n// @version 1.0.0\n// ==/UserScript==\nroot.textContent="shared";'
 const CLOUD_SOURCE = '// ==UserScript==\n// @name 云组件\n// @version 2.0.0\n// ==/UserScript==\nroot.textContent="cloud";'
@@ -14,10 +27,6 @@ function sampleDesktop(): Desktop {
   const value = createDesktop()
   value.storage = {
     menuActiveId: '1',
-    todo: [{ id: 't1', content: '待办' }],
-    'db:todo': [{ id: 't1', content: '待办' }],
-    weather: { location: { name: '深圳' } },
-    searchHistory: ['天气'],
     noteSortBy: 'time',
   } as Record<string, Json>
   value.notes = [{ id: 'n1', title: '标题', content: '正文' }]
@@ -41,10 +50,6 @@ function sampleDesktop(): Desktop {
             scriptUid: 'local-one',
             localDraft: true,
             scriptEnabled: true,
-            sourceScript: LOCAL_SOURCE,
-            scriptStorage: { secret: 'local-data' },
-            scriptData: { cache: 'local-cache' },
-            nativeStorage: { legacy: 'local-legacy' },
             pluginOpenSource: true,
           },
         },
@@ -60,9 +65,6 @@ function sampleDesktop(): Desktop {
             pluginId: 'p-cloud-1',
             pluginVersion: '2.0.0',
             scriptEnabled: true,
-            sourceScript: CLOUD_SOURCE,
-            scriptStorage: { secret: 'cloud-data' },
-            scriptData: { cache: 'cloud-cache' },
             pluginOpenSource: true,
             pluginPackage: true,
           },
@@ -77,8 +79,6 @@ function sampleDesktop(): Desktop {
           config: {
             scriptUid: 'xtab-open-clock',
             scriptEnabled: true,
-            sourceScript: '// ==UserScript==\n// @name 时钟\n// ==/UserScript==\nroot.textContent="clock";',
-            scriptData: { timeJson: '{}' },
             pluginOpenSource: false,
           },
         },
@@ -98,7 +98,6 @@ function sampleDesktop(): Desktop {
                 scriptUid: 'shared-one',
                 scriptShared: true,
                 scriptEnabled: true,
-                sourceScript: SHARED_SOURCE,
                 pluginOpenSource: true,
               },
             },
@@ -136,6 +135,15 @@ function configOf(desktop: Desktop, id: string): Record<string, Json> {
 
 beforeEach(() => {
   vi.restoreAllMocks()
+  draftState.drafts.clear()
+  draftState.drafts.set('local-one', {
+    id: 'local-one', name: '本地组件', description: '', category: '工具', size: '2x2',
+    source: LOCAL_SOURCE, version: '1.2.3', openSource: true, pluginId: '', createdAt: 1, updatedAt: 1,
+  })
+  draftState.drafts.set('shared-one', {
+    id: 'shared-one', name: '分享组件', description: '', category: '工具', size: '1x1',
+    source: SHARED_SOURCE, version: '1.0.0', openSource: true, pluginId: '', createdAt: 1, updatedAt: 1,
+  })
   vi.spyOn(packageStore, 'readPluginPackageRecord').mockResolvedValue(null)
   vi.spyOn(packageStore, 'parseCachedPluginPackage').mockResolvedValue(null)
   vi.spyOn(packageStore, 'savePluginPackage').mockResolvedValue({})
@@ -185,7 +193,7 @@ it('导出压缩包只包含配置与本地组件包，云端和官方内置组�
   expect(new TextDecoder().decode(parsed.files.get('assets/logo.png'))).toBe('\u0001\u0002\u0003')
 })
 
-it('导出本地组件时合并缓存素材，但入口脚本使用桌面最新源码', async () => {
+it('导出本地组件时合并缓存素材，但入口脚本使用草稿库最新源码', async () => {
   const cachedZip = buildPluginPackageZip([
     { path: 'main.js', content: '// ==UserScript==\n// @name 本地组件\n// ==/UserScript==\nold();' },
     { path: 'assets/cached.txt', content: 'cached' },
@@ -221,10 +229,10 @@ it('读取备份压缩包恢复本地组件源码，云端组件只保留配置�
   expect(archive.packages.map((pkg) => pkg.key).sort()).toEqual(['local-one', 'shared-one'])
   expect(archive.packages.find((pkg) => pkg.key === 'local-one')?.source).toBe(LOCAL_SOURCE)
   const local = configOf(archive.snapshot, 'local-1')
-  expect(local.sourceScript).toBe(LOCAL_SOURCE)
-  expect(configOf(archive.snapshot, 'shared-1').sourceScript).toBe(SHARED_SOURCE)
-  expect(configOf(archive.snapshot, 'cloud-1').sourceScript).toBeUndefined()
-  expect(configOf(archive.snapshot, 'clock-1').sourceScript).toBeUndefined()
+  expect('sourceScript' in local).toBe(false)
+  expect('sourceScript' in configOf(archive.snapshot, 'shared-1')).toBe(false)
+  expect('sourceScript' in configOf(archive.snapshot, 'cloud-1')).toBe(false)
+  expect('sourceScript' in configOf(archive.snapshot, 'clock-1')).toBe(false)
 
   const legacy = new TextEncoder().encode(JSON.stringify(sampleDesktop())).buffer
   await expect(readBackupArchive(legacy)).rejects.toThrow('备份 ZIP')
@@ -235,21 +243,19 @@ it('恢复备份只替换配置，保留当前正文、待办和内联业务数�
   const archive = await readBackupArchive(buffer)
   const current = sampleDesktop()
   current.notes = [{ id: 'keep', title: '保留标题', content: '保留正文' }]
-  current.storage['todo'] = [{ id: 'keep-todo', content: '保留待办' }]
-  ;(configOf(current, 'local-1').scriptData as Record<string, Json>) = { kept: true }
-  ;(configOf(current, 'local-1').scriptStorage as Record<string, Json>) = { keptStorage: true }
   const commit = vi.fn(async (desktop: Desktop) => {
     expect(desktop.notes).toEqual(current.notes)
-    expect(desktop.storage.todo).toEqual([{ id: 'keep-todo', content: '保留待办' }])
-    expect(configOf(desktop, 'local-1').sourceScript).toBe(LOCAL_SOURCE)
-    expect(configOf(desktop, 'local-1').scriptData).toEqual({ kept: true })
-    expect(configOf(desktop, 'local-1').scriptStorage).toEqual({ keptStorage: true })
-    expect(configOf(desktop, 'cloud-1').sourceScript).toBeUndefined()
-    expect(configOf(desktop, 'clock-1').sourceScript).toContain('GM_')
+    for (const id of ['local-1', 'cloud-1', 'clock-1', 'shared-1']) {
+      const config = configOf(desktop, id)
+      for (const field of ['sourceScript', 'scriptStorage', 'scriptData', 'nativeStorage'])
+        expect(field in config).toBe(false)
+    }
     return 'ok'
   })
   await expect(restoreBackupArchive(archive, current, commit)).resolves.toBe('ok')
   expect(commit).toHaveBeenCalledOnce()
+  expect(draftState.drafts.get('local-one')?.source).toBe(LOCAL_SOURCE)
+  expect(draftState.drafts.get('shared-one')?.source).toBe(SHARED_SOURCE)
   expect(packageStore.savePluginPackage).toHaveBeenCalledWith(
     'local-one',
     expect.any(ArrayBuffer),
@@ -303,9 +309,10 @@ it('提交失败时还原已写入的本地组件包并删除新增包', async (
   expect(packageStore.deletePluginPackage).toHaveBeenCalledWith('shared-one')
 })
 
-it('恢复时优先使用本地缓存的云端组件源码', async () => {
+it('恢复时只恢复本机草稿源码，云端组件配置保持精简', async () => {
   const buffer = await exportBackupArchive(sampleDesktop())
   const archive = await readBackupArchive(buffer)
+  draftState.drafts.clear()
   const cloudZip = buildPluginPackageZip([{ path: 'main.js', content: CLOUD_SOURCE }])
   vi.spyOn(packageStore, 'readPluginPackageRecord').mockImplementation(async (key) =>
     key === 'p-cloud-1'
@@ -321,13 +328,12 @@ it('恢复时优先使用本地缓存的云端组件源码', async () => {
         }
       : null,
   )
-  vi.spyOn(packageStore, 'parseCachedPluginPackage').mockImplementation(async (key, record) => {
-    if (key !== 'p-cloud-1' || !record) return null
-    return parsePluginPackage(await record.blob.arrayBuffer())
-  })
   let restored: Desktop | undefined
   await restoreBackupArchive(archive, sampleDesktop(), async (desktop) => {
     restored = desktop
   })
-  expect(configOf(restored!, 'cloud-1').sourceScript).toBe(CLOUD_SOURCE)
+  expect(draftState.drafts.get('local-one')?.source).toBe(LOCAL_SOURCE)
+  expect(draftState.drafts.get('shared-one')?.source).toBe(SHARED_SOURCE)
+  expect('sourceScript' in configOf(restored!, 'cloud-1')).toBe(false)
+  expect('sourceScript' in configOf(restored!, 'local-1')).toBe(false)
 })
