@@ -994,7 +994,7 @@ function detailRequest(target,params){
  // 渲染模型会被桌面重建；分别比较字段值，时钟更新或草稿编辑不得重启云组件脚本。
  watch([()=>props.source,()=>props.data.config.scriptEnabled,()=>props.data.config.pluginId,()=>props.data.config.scriptUid,()=>props.data.config.pluginVersion,()=>props.data.config.pluginPackage,()=>snapshotOwner?.value],()=>{webLocked.value=false;restart()});window.addEventListener('message',receive);
  // 本机草稿保存后单独通知桌面卡片重新读取草稿库源码，不把源码写进配置。
- const draftChanged=event=>{const id=event?.detail?.id;if(id&&props.data.config.pluginId&&/^[A-Za-z0-9_-]{1,40}$/.test(String(props.data.config.pluginId))&&!String(props.data.config.pluginId).startsWith('local-')&&props.data.config.localDraft!==true&&props.data.config.scriptShared!==true)return;if(!id||String(id)===String(props.data.config.scriptUid||props.data.config.pluginId||'')){webLocked.value=false;restart();}};
+ const draftChanged=event=>{const id=event?.detail?.id;if(id&&props.data.config.pluginId&&/^[A-Za-z0-9_-]{1,40}$/.test(String(props.data.config.pluginId))&&!String(props.data.config.pluginId).startsWith('local-')&&props.data.config.localDraft!==true&&props.data.config.scriptShared!==true)return;if(!id||String(id)===String(props.data.config.scriptUid||props.data.config.pluginId||'')){try{cache.clearWhere(key=>{try{const parts=JSON.parse(key);return parts[0]===owner()&&parts[1]===String(props.data.id)}catch{return false}});}catch{}webLocked.value=false;restart();}};
  window.addEventListener('xtab:local-draft-changed',draftChanged);
  window.addEventListener('xtab:dispose-scripts',stopForImport);
  const configChanged=()=>refreshConfig(false);window.addEventListener('xtab:component-state-changed',configChanged);

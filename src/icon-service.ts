@@ -52,7 +52,8 @@ export async function uploadDesktopIcon(source: string | Blob): Promise<string> 
   if (!session?.token) throw Error('请先登录后上传图标')
   const original = typeof source === 'string' ? dataUrlToBlob(source) : source
   if (!(original instanceof Blob) || !original.size) throw Error('图标读取失败')
-  if (original.size > MAX_ICON_BYTES) throw Error('图标不能超过 256 KB')
+  if (original.size > 4 * 1024 * 1024) throw Error('图标原图不能超过 4 MB')
+  // 浏览器端先缩放转 PNG，再按服务端上限校验最终提交大小。
   const blob = await normalizedIconBlob(original)
   if (blob.size > MAX_ICON_BYTES) throw Error('图标不能超过 256 KB')
   const form = new FormData()
