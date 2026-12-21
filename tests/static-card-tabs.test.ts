@@ -261,6 +261,15 @@ describe('冻结后的宿主榜单交互', () => {
     expect(css).not.toContain('scrollbar-width:thin')
   })
 
+  it('标题字号随卡片宽度轻微缩小，限制在 12px 与 14px 之间', () => {
+    const ui = mount()
+    const css = ui.all().find((node) => node.tag === 'style')!.textContent
+    const root = css.match(/\.static-tabs\{[^}]*\}/)?.[0] ?? ''
+    const item = css.match(/\.item\{[^}]*\}/)?.[0] ?? ''
+    expect(root).toContain('container-type:inline-size')
+    expect(item).toContain('font-size:clamp(12px,calc(14px + (100cqw - 320px) * .02),14px)')
+  })
+
   it('仅宿主显式提供回调时接管普通链接点击，修饰键保留原生链接行为', () => {
     const open = vi.fn()
     const ui = mount({ onOpen: open })
