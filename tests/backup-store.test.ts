@@ -160,6 +160,15 @@ it('云端已删除的备份仍能清掉本机记录，不会卡在删除失败'
   expect(await store.listLocalBackups()).toHaveLength(0)
 })
 
+it('每条备份都能下载：本机用缓存，已同步用云端原文', async () => {
+  const local = await store.createBackup(buffer(), 1)
+  expect(await store.backupBuffer(local)).toBeInstanceOf(ArrayBuffer)
+  await store.syncLocalBackups('token')
+  const synced = (await store.listBackups('token'))[0]
+  expect(await store.backupBuffer(synced, 'token')).toBeInstanceOf(ArrayBuffer)
+  expect(apiCalls).toContain('/xtab/backups')
+})
+
 it('恢复云端备份时按标识下载，本机备份直接用缓存', async () => {
   const local = await store.createBackup(buffer(), 1)
   await store.readBackup(local)

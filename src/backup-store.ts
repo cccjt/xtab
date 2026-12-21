@@ -240,11 +240,16 @@ export async function syncLocalBackups(token: string): Promise<number> {
   })
 }
 
+/** 取得备份压缩包原文：本机记录用缓存，云端记录按标识下载，供恢复与下载共用。 */
+export async function backupBuffer(record: BackupRecord, token?: string): Promise<ArrayBuffer> {
+  if (record.buffer) return record.buffer
+  if (!token || !record.cloudId) throw Error('该备份仅保存在云端，请登录后再下载')
+  return downloadCloudBackup(token, record.cloudId)
+}
+
 /** 读取备份归档：本机记录直接用缓存，云端记录按标识下载。 */
 export async function readBackup(record: BackupRecord, token?: string): Promise<BackupArchive> {
-  if (record.buffer) return readBackupArchive(record.buffer)
-  if (!token || !record.cloudId) throw Error('该备份仅保存在云端，请登录后再恢复')
-  return readBackupArchive(await downloadCloudBackup(token, record.cloudId))
+  return readBackupArchive(await backupBuffer(record, token))
 }
 
 /** 删除一条备份：先删云端，再删本机；云端不存在视为已删除，其他失败保留本机记录供重试。 */

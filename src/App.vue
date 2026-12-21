@@ -21,6 +21,7 @@ import { restoreScriptBackup } from './script-backup'
 import { backupComponentCount, exportBackupArchive, restoreBackupArchive, type BackupArchive } from './backup-archive'
 import {
   BACKUP_LIMIT,
+  backupBuffer,
   createBackup,
   listBackups,
   readBackup,
@@ -659,6 +660,26 @@ async function createCloudBackup() {
     backupBusy.value = false
   }
 }
+/** 下载指定备份：浏览器本机缓存或云端压缩包都导出为带时间点的 ZIP。 */
+async function downloadBackup(record: BackupRecord) {
+  if (backupBusy.value) return
+  backupBusy.value = true
+  try {
+    const buffer = await backupBuffer(record, await backupToken())
+    const url = URL.createObjectURL(new Blob([buffer], { type: 'application/zip' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'xtab-backup-' + formatBackupTime(record.createdAt).replace(/[-: ]/g, '') + '.zip'
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    backupNotice.value = '备份已下载'
+    error.value = ''
+  } catch (e) {
+    error.value = friendlyError(e)
+  } finally {
+    backupBusy.value = false
+  }
+}
 /** 选择恢复时间点后先二次确认，避免误覆盖当前桌面。 */
 function askRestore(record: BackupRecord) {
   backupTarget.value = record
@@ -1133,7 +1154,8 @@ onUnmounted(() => {
           </div>
           <div class="backup-actions">
             <button :disabled="backupBusy || busy" @click="askRestore(record)">恢复</button>
-            <button class="backup-trash" aria-label="删除备份" :disabled="backupBusy || busy" @click="askDelete(record)"><Trash2 :size="15" /></button>
+            <button class="backup-icon" aria-label="下载备份" title="下载备份" :disabled="backupBusy || busy" @click="downloadBackup(record)"><Download :size="15" /></button>
+            <button class="backup-trash" aria-label="删除备份" title="删除备份" :disabled="backupBusy || busy" @click="askDelete(record)"><Trash2 :size="15" /></button>
           </div>
         </div>
         <div v-if="!backupList.length" class="backup-empty">还没有备份，点击右上角「立即备份」创建第一个备份。</div>

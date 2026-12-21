@@ -662,6 +662,7 @@
   color: #2563eb;
   background: #f7faff;
 }
+.backup-actions .backup-icon,
 .backup-actions .backup-trash {
   color: #999;
   padding: 7px;
