@@ -79,7 +79,13 @@ async function call(action: 'status' | 'bind' | 'logout', body: object = {}, tok
     redirect: 'error',
     signal: AbortSignal.timeout(5000),
   })
-  const result = await response.json()
+  let result: any
+  try {
+    result = await response.json()
+  } catch {
+    // 空响应或非 JSON 响应统一转为可读提示，不把解析器英文错误抛给界面。
+    throw new ApiError('浏览器会话服务暂不可用，请稍后重试', response.status >= 400 ? response.status : 502)
+  }
   if (!response.ok || result.code !== 200)
     throw new ApiError(result.message || '浏览器会话暂不可用', response.ok ? result.code : response.status)
   const state = validate(result.data)

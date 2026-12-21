@@ -38,12 +38,22 @@ it('旧保存确认不能删除更新后的恢复记录', () => {
 })
 it('存储失败立即报错，损坏记录不静默清空', () => {
   values.set('xtab:exit:guest:broken', 'bad-json')
-  expect(() => readExitCheckpoints('guest')).toThrow()
+  expect(() => readExitCheckpoints('guest')).toThrow('关闭前恢复记录无效，已保留原数据')
   expect(values.size).toBe(1)
+  values.set('xtab:exit:guest:empty', '')
+  expect(() => readExitCheckpoints('guest')).toThrow('关闭前恢复记录无效，已保留原数据')
+  expect(values.size).toBe(2)
   vi.stubGlobal('localStorage', {
     setItem: () => {
       throw new DOMException('quota', 'QuotaExceededError')
     },
   })
-  expect(() => writeExitCheckpoint('tab', 'guest', 0, createDesktop(), createDesktop())).toThrow('quota')
+  expect(() => writeExitCheckpoint('tab', 'guest', 0, createDesktop(), createDesktop())).toThrow('本地存储空间不足')
+})
+it('兼容旧记录中的损坏内容时清除本次记录不会抛英文解析错误', () => {
+  const base = createDesktop()
+  const record = writeExitCheckpoint('tab', 'guest', 0, base, base)
+  values.set('xtab:exit:guest:tab', '')
+  expect(() => clearExitCheckpoint(record)).not.toThrow()
+  expect(values.get('xtab:exit:guest:tab')).toBe('')
 })

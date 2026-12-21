@@ -28,15 +28,21 @@ async function root(namespace: string, create = false): Promise<FileSystemDirect
 }
 /** 清单不存在表示首次使用；损坏清单不覆盖，避免丢失已有文件。 */
 async function manifest(directory: FileSystemDirectoryHandle): Promise<LocalMeta[]> {
+  let file: File
   try {
-    const file = await (await directory.getFileHandle('manifest.json')).getFile()
-    const value = JSON.parse(await file.text())
-    if (!Array.isArray(value.items)) throw Error('本地壁纸清单已损坏')
-    return value.items
+    file = await (await directory.getFileHandle('manifest.json')).getFile()
   } catch (error) {
     if (error instanceof DOMException && error.name === 'NotFoundError') return []
     throw error
   }
+  let value: any
+  try {
+    value = JSON.parse(await file.text())
+  } catch {
+    throw Error('本地壁纸清单已损坏')
+  }
+  if (!Array.isArray(value?.items)) throw Error('本地壁纸清单已损坏')
+  return value.items
 }
 /** 完成写入后才确认持久化，文件流始终关闭。 */
 async function write(directory: FileSystemDirectoryHandle, name: string, data: Blob) {

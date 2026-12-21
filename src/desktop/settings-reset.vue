@@ -5,6 +5,7 @@ import DesktopConfirm from './DesktopConfirm.vue'
 import DesktopMessage from './DesktopMessage.vue'
 import ClearSettingsDialog from './ClearSettingsDialog.vue'
 import type { ClearSettingsOptions } from './settings-reset'
+import { friendlyError } from '../friendly-error'
 
 const context = inject<{
   clearSettings: (options: ClearSettingsOptions) => Promise<void>
@@ -24,7 +25,7 @@ async function confirmClear(options: ClearSettingsOptions) {
   try {
     await context.clearSettings(options)
   } catch (cause) {
-    error.value = String((cause as Error).message || cause)
+    error.value = friendlyError(cause)
   } finally {
     clearOpen.value = false
     busy.value = false
@@ -39,7 +40,7 @@ async function confirmAccount() {
   try {
     await context.resetAccount()
   } catch (cause) {
-    error.value = String((cause as Error).message || cause)
+    error.value = friendlyError(cause)
   } finally {
     accountOpen.value = false
     busy.value = false

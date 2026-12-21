@@ -7,6 +7,7 @@ import {
   type IntroductionBlock,
 } from '../plugin-introduction'
 import { introductionHtml, readIntroductionEditor } from './introduction-rich-text'
+import { friendlyError } from '../friendly-error'
 
 /** 单一富文本编辑区；以结构化文字和截图保存，沿用作者本机草稿及审核链路。 */
 export default defineComponent({
@@ -117,7 +118,7 @@ export default defineComponent({
         error.value = ''
         return true
       } catch (reason) {
-        error.value = (reason as Error).message
+        error.value = friendlyError(reason, '说明保存失败')
         return false
       }
     }
@@ -163,7 +164,7 @@ export default defineComponent({
           rememberSelection()
         }
       } catch (reason) {
-        error.value = (reason as Error).message
+        error.value = friendlyError(reason, '说明保存失败')
       } finally {
         working.value = false
       }
@@ -177,7 +178,7 @@ export default defineComponent({
         editing.value = false
         return true
       } catch (reason) {
-        error.value = (reason as Error).message || '说明保存失败'
+        error.value = friendlyError(reason, '说明保存失败')
         return false
       } finally {
         working.value = false

@@ -7,6 +7,7 @@ import { createNativeWidgetStorage } from './native-widget-storage'
 import { watchStore } from '../storage'
 import NativeClock from './NativeClock.vue'
 import NativeSearch from './NativeSearch.vue'
+import { friendlyError } from '../friendly-error'
 
 const props = defineProps<{ entry: DesktopEntry }>()
 const kind = computed(() => builtinWidgetKind(props.entry))
@@ -22,7 +23,7 @@ const storage = createNativeWidgetStorage(
   (name, params) =>
     (window as unknown as { __XTAB_SERVICE: (name: string, params: Record<string, any>) => Promise<any> }).__XTAB_SERVICE(name, params),
   (reason) => {
-    error.value = String(reason instanceof Error ? reason.message : reason)
+    error.value = friendlyError(reason, '组件加载失败')
   },
 )
 const values = storage.values

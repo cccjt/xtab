@@ -3,6 +3,7 @@ import * as Vue from 'vue'
 import { compileScript, parse } from 'vue/compiler-sfc'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
+import { friendlyError } from '../src/friendly-error'
 
 // 编译真实冲突弹窗，只替换宿主桥接与图标；验证必须选择、无关闭入口与按类型展示文案。
 const bridge = { request: vi.fn() }
@@ -15,6 +16,7 @@ const compiled: Record<string, any> = {}
 new Function('require', 'exports', code)((name: string) => {
   if (name === 'vue') return Vue
   if (name === '../bridge') return bridge
+  if (name === '../friendly-error') return { friendlyError }
   if (name === 'lucide-vue-next') return { Download: { render: () => null } }
   throw Error('未知依赖：' + name)
 }, compiled)

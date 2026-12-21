@@ -158,6 +158,7 @@ it('宿主忙碌时拒绝旧桌面提交，空闲提交正常', () => {
     pending: undefined,
     flush: vi.fn(),
     error: {},
+    friendlyError: (reason: unknown) => (reason instanceof Error ? reason.message : '操作失败'),
   })
   vm.runInContext(commitCode, context)
   context.commitDesktop('stale')

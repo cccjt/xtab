@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type ObjectDirective } from 'vue'
 import { createDesktop, type Desktop, type Json } from '../native-model'
+import { friendlyError } from '../friendly-error'
 import { listLocalWallpapers, saveLocalWallpaper, removeLocalWallpaper, LOCAL_WALLPAPER_LIMIT } from './wallpaper-local'
 import WallpaperIcon from './wallpaper-icon.vue'
 import WallpaperConfirm from './wallpaper-confirm.vue'
@@ -164,7 +165,7 @@ watch(currentPreview, async (item) => {
     const { media } = await resolveWallpaperItem(item, namespace.value)
     if (generation === previewGeneration) previewMedia.value = media
   } catch (reason) {
-    if (generation === previewGeneration) error.value = reason instanceof Error ? reason.message : '壁纸加载失败'
+    if (generation === previewGeneration) error.value = friendlyError(reason, '壁纸加载失败')
   }
 })
 const galleryMode = computed(() => ['commons', 'picsum'].includes(category.value))
@@ -271,7 +272,7 @@ async function load(target = 1, append = false) {
     more.value = result.hasMore
     void fillGallery()
   } catch (reason) {
-    if (id === requestId) error.value = reason instanceof Error ? reason.message : '壁纸加载失败'
+    if (id === requestId) error.value = friendlyError(reason, '壁纸加载失败')
   } finally {
     if (id === requestId) loading.value = false
   }
@@ -402,7 +403,7 @@ async function uploadOfficial(file: File, cover: File | null) {
     )
     if (alive && category.value === 'video') await load()
   } catch (reason) {
-    if (alive) error.value = String(reason instanceof Error ? reason.message : reason).slice(0, 120)
+    if (alive) error.value = friendlyError(reason, '壁纸加载失败').slice(0, 120)
   } finally {
     officialUploadBusy.value = false
   }
@@ -435,7 +436,7 @@ async function select(item: WallpaperItem) {
     commit(applyDesktopWallpaper(local.value, resolved.item))
     preview.value = -1
   } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : '壁纸加载失败'
+    error.value = friendlyError(reason, '壁纸加载失败')
   } finally {
     applying.value = ''
   }
@@ -484,7 +485,7 @@ async function upload(event: Event) {
     if (!toFavorites) await select(item)
     await load()
   } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : '上传失败'
+    error.value = friendlyError(reason, '上传失败')
   } finally {
     uploadBusy.value = false
     input.value = ''
@@ -513,7 +514,7 @@ async function favorite(item: WallpaperItem) {
       await load()
     }
   } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : '收藏失败'
+    error.value = friendlyError(reason, '收藏失败')
   }
 }
 /** 恢复原版记录的最近在线选择，无记录时恢复默认壁纸。 */
@@ -552,7 +553,7 @@ async function confirmDeletion() {
       else restoreOnline()
     }
   } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : '删除失败'
+    error.value = friendlyError(reason, '删除失败')
   }
 }
 /** 参数设置与原版一致：遮罩为 0–90%，模糊保存实际像素 0–40。 */

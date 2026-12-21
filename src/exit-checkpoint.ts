@@ -1,5 +1,7 @@
 import { validateDesktop, type Desktop } from './native-model'
+import { friendlyError } from './friendly-error'
 const PREFIX = 'xtab:exit:'
+const INVALID = '关闭前恢复记录无效，已保留原数据'
 export interface ExitCheckpoint {
   id: string
   key: string
@@ -20,14 +22,24 @@ export function writeExitCheckpoint(id: string, key: string, version: number, ba
     capturedAt: Date.now(),
     token: crypto.randomUUID(),
   }
-  localStorage.setItem(PREFIX + encodeURIComponent(key) + ':' + id, JSON.stringify(value))
+  try {
+    localStorage.setItem(PREFIX + encodeURIComponent(key) + ':' + id, JSON.stringify(value))
+  } catch (error) {
+    // 配额或权限失败转为中文提示，避免写入异常时把浏览器英文错误直接展示给用户。
+    throw Error(friendlyError(error, '关闭前恢复记录保存失败'))
+  }
   return value
 }
 /** 仅清除本次已确认的记录，不能清除等待保存的后续修改。 */
 export function clearExitCheckpoint(value: ExitCheckpoint): void {
   const name = PREFIX + encodeURIComponent(value.key) + ':' + value.id
   const current = localStorage.getItem(name)
-  if (current && JSON.parse(current).token === value.token) localStorage.removeItem(name)
+  if (!current) return
+  try {
+    if ((JSON.parse(current) as ExitCheckpoint).token === value.token) localStorage.removeItem(name)
+  } catch {
+    /* 损坏记录保留原样，交由启动恢复流程提示。 */
+  }
 }
 /** 切换账号或退出登录时清除旧配置的未确认记录，避免恢复已清空的数据。 */
 export function clearExitCheckpoints(key: string): void {
@@ -45,8 +57,17 @@ export function readExitCheckpoints(key: string): ExitCheckpoint[] {
   for (let i = 0; i < localStorage.length; i++) {
     const name = localStorage.key(i)
     if (!name?.startsWith(prefix)) continue
-    const value = JSON.parse(localStorage.getItem(name)!)
+    let value: ExitCheckpoint
+    try {
+      // 空值或截断的 JSON 与字段校验失败共用同一中文提示，不暴露解析器英文原文。
+      value = JSON.parse(localStorage.getItem(name) || '') as ExitCheckpoint
+    } catch {
+      throw Error(INVALID)
+    }
     if (
+      !value ||
+      typeof value !== 'object' ||
+      Array.isArray(value) ||
       value.key !== key ||
       !Number.isSafeInteger(value.version) ||
       value.version < 0 ||
@@ -55,7 +76,7 @@ export function readExitCheckpoints(key: string): ExitCheckpoint[] {
       typeof value.token !== 'string' ||
       !Number.isFinite(value.capturedAt)
     )
-      throw Error('关闭前恢复记录无效，已保留原数据')
+      throw Error(INVALID)
     values.push({ ...value, baseline: validateDesktop(value.baseline), snapshot: validateDesktop(value.snapshot) })
   }
   return values.sort((a, b) => a.capturedAt - b.capturedAt)

@@ -64,6 +64,7 @@ it.each(['automatic', 'layout', 'notes'])('配置先返回再捕获 %s：自动�
   await dispatch({ type: 'applyInit', config: defaults })
   const source = readFileSync('src/App.vue', 'utf8')
   const code =
+    source.slice(source.indexOf('/** 读取上次确认的基线快照'), source.indexOf('/** 顶部错误条')) +
     source.slice(source.indexOf('function reloadDesktop('), source.indexOf('/** 打开账号')) +
     source.slice(source.indexOf('async function refresh('), source.indexOf('/** 显式恢复默认'))
   const writeExitCheckpoint = vi.fn().mockReturnValue({})
@@ -90,6 +91,7 @@ it.each(['automatic', 'layout', 'notes'])('配置先返回再捕获 %s：自动�
     releasePickerWallpaperUrls: vi.fn(),
     lastSnapshot: JSON.stringify(local.document.snapshot),
     error: { value: '' },
+    friendlyError: (reason: unknown) => (reason instanceof Error ? reason.message : '操作失败'),
     ready: { value: true },
     busy: { value: false },
     accountBusy: { value: false },

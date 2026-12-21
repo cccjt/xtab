@@ -47,6 +47,7 @@ it('启动立即读取本地缓存并初始化真实桌面，不等待过渡页�
     state,
     request,
     error: {},
+    friendlyError: (reason: unknown) => (reason instanceof Error ? reason.message : '操作失败'),
     initConfig: {},
     readRuntimeConfig: async () => undefined,
     recoverExit: async () => {},

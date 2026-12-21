@@ -70,9 +70,13 @@ it('编辑期间暂缓的云端数据不提前提示，实际接纳后提示', a
     runtimeDesktopChanged,
   })
   vm.runInContext(
-    ts.transpileModule(source.slice(source.indexOf('async function refresh('), source.indexOf('/** 显式恢复默认')), {
-      compilerOptions: { target: ts.ScriptTarget.ES2022 },
-    }).outputText,
+    ts.transpileModule(
+      source.slice(source.indexOf('/** 读取上次确认的基线快照'), source.indexOf('/** 顶部错误条')) +
+        source.slice(source.indexOf('async function refresh('), source.indexOf('/** 显式恢复默认')),
+      {
+        compilerOptions: { target: ts.ScriptTarget.ES2022 },
+      },
+    ).outputText,
     context,
   )
   await context.refresh()

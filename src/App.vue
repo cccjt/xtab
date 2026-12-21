@@ -33,6 +33,7 @@ import {
 import { createScriptWriteBarrier } from './script-write-barrier'
 import { desktopChanged, stable } from './notes-sync'
 import { readStore, watchStore } from './storage'
+import { friendlyError } from './friendly-error'
 import { preserveComponentState, runtimeDesktopChanged } from './component-config-view'
 import { startPluginCacheCleanup } from './plugin-cache-cleanup'
 import {
@@ -186,6 +187,16 @@ let pending: Desktop | undefined,
   previousFocus: Element | null = null
 const checkpointId = crypto.randomUUID()
 const scriptWrites = createScriptWriteBarrier()
+/** 读取上次确认的基线快照；首屏尚未写入时使用当前桌面，避免解析空字符串。 */
+function baselineSnapshot(): Desktop {
+  if (!lastSnapshot) {
+    if (!state.value) throw Error('桌面尚未就绪，请稍后重试')
+    lastSnapshot = JSON.stringify(state.value.document.snapshot)
+  }
+  return JSON.parse(lastSnapshot) as Desktop
+}
+/** 顶部错误条统一转为中文；账号面板等直接赋值的英文技术错误也在此兜底。 */
+const errorText = computed(() => (error.value ? friendlyError(error.value) : ''))
 let refreshing = false,
   // 重置清缓存期间暂停按存储事件重载，避免新页面尚未刷新就把旧草稿写回。
   suppressStoreRefresh = false,
@@ -299,7 +310,7 @@ function flush(): Promise<void> {
   if (saveTask) return saveTask
   if (!state.value || blocked || !pending) return Promise.resolve()
   // 初始化标记不是编辑，不能用旧版本保存或生成恢复记录；直接读取已到达的配置。
-  if (!desktopChanged(JSON.parse(lastSnapshot), pending)) {
+  if (!desktopChanged(baselineSnapshot(), pending)) {
     pending = undefined
     draft = undefined
     return refresh()
@@ -311,12 +322,12 @@ function flush(): Promise<void> {
       while (pending && state.value && generation === revision) {
         const desktop = pending
         pending = undefined
-        if (!desktopChanged(JSON.parse(lastSnapshot), desktop)) continue
+        if (!desktopChanged(baselineSnapshot(), desktop)) continue
         const checkpoint = writeExitCheckpoint(
           checkpointId,
           state.value.key,
           state.value.document.version,
-          JSON.parse(lastSnapshot),
+          baselineSnapshot(),
           desktop,
         )
         const next = await request({ type: 'save', key: state.value.key, version: state.value.document.version, desktop })
@@ -328,7 +339,7 @@ function flush(): Promise<void> {
     } catch (e) {
       if (generation === revision) {
         blocked = true
-        error.value = (e as Error).message + '；请先导出当前编辑再刷新。'
+        error.value = friendlyError(e, '保存失败，请稍后重试') + '；请先导出当前编辑再刷新。'
       }
     } finally {
       saving = false
@@ -356,7 +367,7 @@ async function openPanel(name: string) {
       ownShell.value?.openSettings()
     }
   } catch (e) {
-    error.value = (e as Error).message
+    error.value = friendlyError(e)
   } finally {
     busy.value = false
   }
@@ -505,7 +516,7 @@ function commitDesktop(snapshot: unknown) {
       .then(() => scheduleLocalBackup())
       .catch(() => undefined)
   } catch (e) {
-    error.value = (e as Error).message
+    error.value = friendlyError(e)
   }
 }
 
@@ -513,7 +524,7 @@ function commitDesktop(snapshot: unknown) {
 function accountState(next: ViewState, action?: Message['type']) {
   const previousKey = state.value?.key,
     // 后台规范化会调整 JSON 键顺序，只有实际内容变化才重建桌面。
-    changed = next.key !== previousKey || stable(next.document.snapshot) !== stable(JSON.parse(lastSnapshot))
+    changed = next.key !== previousKey || stable(next.document.snapshot) !== stable(baselineSnapshot())
   showCloudUpdate(next)
   state.value = next
   pending = undefined
@@ -549,7 +560,7 @@ async function exportBackup() {
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   } catch (e) {
-    error.value = (e as Error).message
+    error.value = friendlyError(e)
   }
 }
 /** 先恢复脚本记录再提交桌面；提交失败回滚记录，最后重建运行环境读取确认后的数据。 */
@@ -579,7 +590,7 @@ async function replaceDesktop(snapshot: Desktop) {
     blocked = false
     error.value = ''
   } catch (e) {
-    error.value = (e as Error).message
+    error.value = friendlyError(e)
   } finally {
     if (suspended) reloadDesktop()
     busy.value = false
@@ -609,7 +620,7 @@ async function replaceBackup(archive: BackupArchive) {
     blocked = false
     error.value = ''
   } catch (e) {
-    error.value = (e as Error).message
+    error.value = friendlyError(e)
   } finally {
     if (suspended) reloadDesktop()
     busy.value = false
@@ -621,7 +632,7 @@ async function importBackup(event: Event) {
   try {
     await replaceBackup(await readBackupArchive(await file.arrayBuffer()))
   } catch (e) {
-    error.value = (e as Error).message
+    error.value = friendlyError(e)
   }
   ;(event.target as HTMLInputElement).value = ''
 }
@@ -663,7 +674,7 @@ async function runLocalBackup(manual: boolean) {
     if (manual) backupNotice.value = '已备份 ' + backupMeta.value.count + ' 个本机组件'
     error.value = ''
   } catch (e) {
-    if (manual) error.value = (e as Error).message
+    if (manual) error.value = friendlyError(e)
   } finally {
     backupRunning = false
   }
@@ -678,7 +689,7 @@ async function chooseBackupFolder() {
     backupNotice.value = ''
     await runLocalBackup(true)
   } catch (e) {
-    if ((e as Error)?.name !== 'AbortError') error.value = (e as Error).message
+    if ((e as Error)?.name !== 'AbortError') error.value = friendlyError(e)
   } finally {
     backupBusy.value = false
   }
@@ -693,7 +704,7 @@ async function authorizeBackupFolder() {
     if (permission === 'granted') await runLocalBackup(true)
     else error.value = '未获得备份文件夹写入权限'
   } catch (e) {
-    error.value = (e as Error).message
+    error.value = friendlyError(e)
   } finally {
     backupBusy.value = false
   }
@@ -708,7 +719,7 @@ async function restoreBackupComponents() {
       '已恢复 ' + result.restored + ' 个组件，跳过 ' + result.skipped + ' 个，失败 ' + result.failed + ' 个'
     error.value = ''
   } catch (e) {
-    error.value = (e as Error).message
+    error.value = friendlyError(e)
   } finally {
     backupBusy.value = false
   }
@@ -747,7 +758,7 @@ async function refresh() {
       return
     const previousKey = state.value.key,
       // 本机落盘后的键顺序变化不应触发重载，避免首次启动反复闪烁。
-      changed = next.key !== previousKey || runtimeDesktopChanged(JSON.parse(lastSnapshot), next.document.snapshot)
+      changed = next.key !== previousKey || runtimeDesktopChanged(baselineSnapshot(), next.document.snapshot)
     if (changed && (editing || panel.value || accountTarget.value)) return
     // 账号变化后旧分区不会再被读取，清掉其未确认记录，避免下次启动误恢复已清空的数据。
     if (next.key !== previousKey) {
@@ -800,7 +811,7 @@ async function resetDesktop() {
     initConfig.value = cached
     await replaceDesktop(cached.desktop)
   } catch (e) {
-    error.value = (e as Error).message
+    error.value = friendlyError(e)
   } finally {
     busy.value = false
   }
@@ -812,7 +823,7 @@ async function retryInit() {
   try {
     state.value = await request({ type: 'init' })
   } catch (e) {
-    error.value = (e as Error).message
+    error.value = friendlyError(e)
   } finally {
     initBusy.value = false
   }
@@ -846,7 +857,7 @@ async function recoverExit() {
     } catch (e) {
       draft = checkpoint.snapshot
       blocked = true
-      error.value = (e as Error).message
+      error.value = friendlyError(e)
       break
     }
   }
@@ -998,10 +1009,13 @@ onMounted(async () => {
     }
   })
   try {
-    state.value = await request({ type: 'load', localOnly: true })
+    const loaded = await request({ type: 'load', localOnly: true })
+    state.value = loaded
+    // 首屏渲染前立即写入基线，避免子组件在下方异步恢复完成前提交修改时读取空基线。
+    lastSnapshot = JSON.stringify(loaded.document.snapshot)
     // 初始缓存只是历史状态；首帧之后收到的新云端更新才弹出提示。
-    lastCloudUpdate = state.value.document.cloudUpdateId || ''
-    showAuthNotice(state.value)
+    lastCloudUpdate = loaded.document.cloudUpdateId || ''
+    showAuthNotice(loaded)
     initConfig.value = await readRuntimeConfig()
     await recoverExit()
     lastSnapshot = JSON.stringify(state.value.document.snapshot)
@@ -1010,7 +1024,7 @@ onMounted(async () => {
     // 打开新标签页时补一次每日备份；组件保存后的自动备份由 scheduleLocalBackup 负责。
     void dailyLocalBackup()
   } catch (e) {
-    error.value = (e as Error).message
+    error.value = friendlyError(e)
   }
 })
 onBeforeUnmount(() => {
@@ -1076,7 +1090,7 @@ onUnmounted(() => {
     ><RotateCcw :size="14" />{{ initBusy ? '正在重试配置…' : '配置资料加载失败，重试' }}</button
   >
   <div v-if="error" class="native-error" role="alert"
-    ><span>{{ error }}</span
+    ><span>{{ errorText }}</span
     ><button @click="exportBackup">导出备份</button><button aria-label="关闭提示" @click="error = ''"><X :size="16" /></button
   ></div>
   <Teleport v-if="state && accountTarget" :to="accountTarget"

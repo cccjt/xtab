@@ -14,6 +14,7 @@ import {
   type HistoryEntry,
   type HistoryGroup,
 } from '../history-service'
+import { friendlyError } from '../friendly-error'
 const emit = defineEmits<{ close: [] }>()
 const supported = historySupported()
 const items = ref<HistoryEntry[]>([]),
@@ -37,7 +38,7 @@ async function reload() {
     items.value = value
     groups.value = groupHistory(value)
   } catch (e) {
-    if (alive) error.value = e instanceof Error ? e.message : '历史记录读取失败'
+    if (alive) error.value = friendlyError(e, '历史记录读取失败')
   } finally {
     if (alive) loading.value = false
   }
@@ -73,7 +74,7 @@ async function remove(entry: HistoryEntry) {
     items.value = items.value.filter((item) => item.url !== entry.url)
     groups.value = groupHistory(items.value)
   } catch (e) {
-    error.value = e instanceof Error ? e.message : '删除失败'
+    error.value = friendlyError(e, '删除失败')
   } finally {
     busy.value = false
   }
@@ -98,7 +99,7 @@ async function clearAll() {
     items.value = []
     groups.value = []
   } catch (e) {
-    error.value = e instanceof Error ? e.message : '清空失败'
+    error.value = friendlyError(e, '清空失败')
   } finally {
     busy.value = false
   }

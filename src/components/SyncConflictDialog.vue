@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Download } from 'lucide-vue-next'
 import { request } from '../bridge'
 import type { ViewState } from '../coordinator'
+import { friendlyError } from '../friendly-error'
 
 const props = defineProps<{ state: ViewState; prepare?: () => Promise<void> }>()
 const emit = defineEmits<{
@@ -68,7 +69,7 @@ async function resolve(choice: 'local' | 'cloud') {
     if (!active) return
     emit('state', next)
   } catch (e) {
-    failure.value = e instanceof Error ? e.message : '冲突处理失败，请重试'
+    failure.value = friendlyError(e, '冲突处理失败，请重试')
   } finally {
     busy.value = false
   }

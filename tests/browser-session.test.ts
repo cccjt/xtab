@@ -103,6 +103,12 @@ it('网络失败保留本地关联，不伪装成退出', async () => {
   expect(store.get('browserSession')).toEqual(link)
 })
 
+it('会话接口返回空正文时提示服务不可用，不暴露 JSON 解析英文错误', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('')))
+  const { checkBrowserSession } = await import('../src/browser-session')
+  await expect(checkBrowserSession(null)).rejects.toThrow('浏览器会话服务暂不可用，请稍后重试')
+})
+
 it('离线退出持久保存旧版本，恢复后只重试该版本并接受新的登录', async () => {
   store.set('browserSession', { browserKey, revision: 'revision-1', linked: true })
   const fetcher = vi

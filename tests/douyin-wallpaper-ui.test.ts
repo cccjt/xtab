@@ -11,6 +11,7 @@ import * as layoutModule from '../src/desktop/layout'
 import * as gradientModule from '../src/desktop/wallpaper-gradients'
 import * as itemModule from '../src/desktop/wallpaper-item-media'
 import * as cacheModule from '../src/remote-media-cache'
+import * as friendlyModule from '../src/friendly-error'
 import { createDesktop } from '../src/native-model'
 import { resolveWallpaperItem } from '../src/desktop/wallpaper-item-media'
 
@@ -32,6 +33,7 @@ new Function('require', 'exports', code)((name: string) => {
   const modules: Record<string, unknown> = {
     vue: Vue,
     '../native-model': nativeModel,
+    '../friendly-error': friendlyModule,
     './wallpaper-picker': pickerModule,
     './wallpaper-local': localModule,
     './layout': layoutModule,

@@ -90,7 +90,7 @@ function accountFlow(sameAccount = false) {
     nextTick: (callback: () => void) => ticks.push(callback),
   })
   vm.runInContext(functions('src/desktop/DesktopShell.vue', ['openSettings', 'closeSettings']), context)
-  vm.runInContext(functions('src/App.vue', ['accountState', 'reloadDesktop', 'initialize']), context)
+  vm.runInContext(functions('src/App.vue', ['baselineSnapshot', 'accountState', 'reloadDesktop', 'initialize']), context)
   vm.runInContext(functions('src/components/AccountPanel.vue', ['run']), context)
   context.ownShell.value = { openSettings: context.openSettings, closeSettings: context.closeSettings }
   context.emit.mockImplementation((event: string, ...args: unknown[]) => {

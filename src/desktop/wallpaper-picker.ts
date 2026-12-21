@@ -217,7 +217,12 @@ async function commonsPage(page: number, size: number, config?: Record<string, u
     signal: AbortSignal.timeout(12000),
   })
   if (!response.ok) throw Error('开源图库暂不可用')
-  const value = await response.json()
+  let value: any
+  try {
+    value = await response.json()
+  } catch {
+    throw Error('开源图库数据格式异常，请稍后重试')
+  }
   const pages = Object.values(value?.query?.pages || {}) as Array<{
     pageid: number
     title: string

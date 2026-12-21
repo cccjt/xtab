@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import type { Desktop, Json } from '../native-model'
+import { friendlyError } from '../friendly-error'
 import { preloadPickerWallpaper, switchDesktopWallpaper, type WallpaperPickerService } from './wallpaper-picker'
 
 const props = defineProps<{ desktop: Desktop; service?: WallpaperPickerService; settingsVisible?: boolean }>()
@@ -48,7 +49,7 @@ async function next() {
     }
   } catch (error) {
     if (mounted) {
-      message.value = error instanceof Error ? error.message : '壁纸切换失败'
+      message.value = friendlyError(error, '壁纸切换失败')
       emit('error', message.value)
     }
   } finally {

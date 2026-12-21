@@ -8,6 +8,10 @@ import { preserveComponentState, runtimeDesktopChanged } from '../src/component-
 
 // 执行宿主实际保存函数，覆盖无待保存内容时错误保留 Promise 的回归。
 const source = readFileSync(new URL('../src/App.vue', import.meta.url), 'utf8')
+const baselineCode = ts.transpileModule(
+  source.slice(source.indexOf('/** 读取上次确认的基线快照'), source.indexOf('/** 顶部错误条')),
+  { compilerOptions: { target: ts.ScriptTarget.ES2022 } },
+).outputText
 const start = source.indexOf('function flush(')
 const end = source.indexOf('/** 打开账号', start)
 const implementation = ts.transpileModule(source.slice(start, end), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
@@ -42,6 +46,44 @@ it.each([false, true])('备份导出保留布局草稿，但使用最新组件�
   expect(context.error.value).toBe('')
   expect(exportBackupArchive).toHaveBeenCalledExactlyOnceWith({ ...draft, componentConfig: current.componentConfig, notes: current.notes })
   expect(draft.notes[0]).toMatchObject({ content: '旧正文' })
+})
+
+it('首屏基线尚未写入时提交编辑使用当前桌面为基线，不产生空 JSON 解析错误', async () => {
+  const flushBegin = source.indexOf('function flush(')
+  const flushCode =
+    baselineCode +
+    ts.transpileModule(source.slice(flushBegin, source.indexOf('/** 打开账号', flushBegin)), {
+      compilerOptions: { target: ts.ScriptTarget.ES2022 },
+    }).outputText
+  const base = createDesktop()
+  const changed = structuredClone(base)
+  changed.navConfig[0].name = '首屏编辑'
+  const request = vi.fn(async () => ({
+    key: 'guest',
+    document: { snapshot: structuredClone(changed), version: 1 },
+  }))
+  const context = vm.createContext({
+    state: { value: { key: 'guest', document: { snapshot: structuredClone(base), version: 0 } } },
+    error: { value: '' },
+    blocked: false,
+    pending: changed,
+    draft: structuredClone(changed),
+    saving: false,
+    revision: 0,
+    saveTask: undefined,
+    lastSnapshot: '',
+    checkpointId: 'tab',
+    desktopChanged,
+    writeExitCheckpoint: vi.fn(() => ({ key: 'guest', id: 'tab', token: 'token' })),
+    clearExitCheckpoint: vi.fn(),
+    request,
+    refresh: vi.fn(async () => {}),
+  })
+  vm.runInContext(flushCode, context)
+  await context.flush()
+  expect(context.error.value).toBe('')
+  expect(request).toHaveBeenCalledTimes(1)
+  expect(context.lastSnapshot).toBe(JSON.stringify(changed))
 })
 
 it('自有桌面保持较新的乐观草稿，旧回执期间继续编辑不会丢字段', () => {
@@ -127,6 +169,7 @@ it('空 flush 后继续编辑仍然提交，并允许后续多轮保存', async 
  const state={value:{key:'guest',document:{version:0}}},error={value:''};
  const send=()=>{};
  const request=async()=>{count++;return {key:'guest',document:{version:count}};};
+ ${baselineCode}
  ${implementation}
  await flush();pending=createDesktop();pending.navConfig[0].name='first';await flush();await flush();pending=createDesktop();pending.navConfig[0].name='second';await flush();
  return {count,version:state.value.document.version,blocked,taskCleared:saveTask===undefined};
@@ -145,7 +188,7 @@ it('宿主与运行时不注册关闭保存事件，隐藏只管理刷新轮询'
 
 // 配置资料读取期间编辑可能已经保存完毕，不能只检查 saving/pending 瞬时标记。
 it('配置读取等待期间完成的编辑不会被较早响应覆盖', async () => {
-  const code = source.slice(source.indexOf('async function refresh('), source.indexOf('/** 显式恢复默认'))
+  const code = baselineCode + source.slice(source.indexOf('async function refresh('), source.indexOf('/** 显式恢复默认'))
   const before = { key: 'guest', document: { version: 1, snapshot: { name: 'before' } } },
     after = { key: 'guest', document: { version: 2, snapshot: { name: 'saved edit' } } }
   let release!: (value: unknown) => void
@@ -192,9 +235,10 @@ it('配置读取等待期间完成的编辑不会被较早响应覆盖', async (
 
 it.each(['refresh', 'accountState'])('%s 收到仅字段顺序不同的桌面不重载，真实编辑仍重载', async (action) => {
   const code =
-    action === 'refresh'
+    baselineCode +
+    (action === 'refresh'
       ? source.slice(source.indexOf('async function refresh('), source.indexOf('/** 显式恢复默认'))
-      : source.slice(source.indexOf('function accountState('), source.indexOf('function close('))
+      : source.slice(source.indexOf('function accountState('), source.indexOf('function close(')))
   const before = createDesktop()
   // 模拟后台持久化按键排序，内容与当前运行桌面完全相同。
   const snapshot = JSON.parse(stable(before))
