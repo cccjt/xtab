@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { defineAsyncComponent, computed, nextTick, onMounted, onBeforeUnmount, onUnmounted, ref, shallowRef, watch } from 'vue'
-import { X, Cloud, Download, Upload, RotateCcw } from 'lucide-vue-next'
+import { X, Cloud, Download, CloudUpload, RotateCcw, Trash2 } from 'lucide-vue-next'
 import accountStyles from './account-inline.css?url'
 import AiBridgeOverlay from './components/AiBridgeOverlay.vue'
 import AiUsageGuide from './components/AiUsageGuide.vue'
@@ -18,18 +18,16 @@ import { releasePickerWallpaperUrls } from './desktop/wallpaper-local'
 import { validateDesktop, type Desktop } from './native-model'
 import { avatarImageUrl } from './avatar-url'
 import { restoreScriptBackup } from './script-backup'
-import { exportBackupArchive, readBackupArchive, restoreBackupArchive, type BackupArchive } from './backup-archive'
+import { backupComponentCount, exportBackupArchive, restoreBackupArchive, type BackupArchive } from './backup-archive'
 import {
-  chooseLocalBackupDirectory,
-  localBackupDirectoryStatus,
-  localBackupSupported,
-  readLocalBackupMeta,
-  requestLocalBackupPermission,
-  restoreLocalComponentBackup,
-  writeLocalComponentBackup,
-  type LocalBackupDirectoryStatus,
-  type LocalBackupMeta,
-} from './local-component-backup'
+  BACKUP_LIMIT,
+  createBackup,
+  listBackups,
+  readBackup,
+  removeBackup,
+  syncLocalBackups,
+  type BackupRecord,
+} from './backup-store'
 import { createScriptWriteBarrier } from './script-write-barrier'
 import { desktopChanged, stable } from './notes-sync'
 import { readStore, watchStore } from './storage'
@@ -78,20 +76,13 @@ const state = ref<ViewState>(),
   busy = ref(false),
   ready = ref(false),
   initBusy = ref(false),
-  initConfig = ref<RuntimeConfig>(),
-  fileInput = ref<HTMLInputElement>()
-// 本机组件自动备份：用户选定文件夹后，保存组件时静默覆盖一份 zip。
-const backupDirectory = ref<LocalBackupDirectoryStatus>({
-  supported: false,
-  configured: false,
-  name: '',
-  permission: 'unsupported',
-})
-const backupMeta = ref<LocalBackupMeta>(),
+  initConfig = ref<RuntimeConfig>()
+// 统一备份列表：未登录显示本机备份，登录后合并云端备份；满十条淘汰最早一条。
+const backupList = ref<BackupRecord[]>([]),
   backupNotice = ref(''),
-  backupBusy = ref(false)
-let backupTimer: ReturnType<typeof setTimeout> | undefined,
-  backupRunning = false
+  backupBusy = ref(false),
+  backupTarget = ref<BackupRecord>(),
+  backupConfirm = ref<'restore' | 'delete'>()
 const aiBridgeStore = useAiBridgeStore()
 const ownShell = ref<InstanceType<typeof DesktopShell>>()
 // 冲突必须由用户在弹窗中选择一端才能继续；登录过期或未登录时先不弹，避免无解阻塞。
@@ -119,6 +110,13 @@ watch(
     void showMessages(inbox)
   },
   { immediate: true },
+)
+// 登录或切换到已有会话时补传本机备份；只按账号标识变化触发，不阻塞账号面板关闭。
+watch(
+  () => state.value?.profile?.userId,
+  (userId, previous) => {
+    if (userId && userId !== previous) void syncBackupsAfterLogin()
+  },
 )
 // 沙箱宿主和共享轮询器沿用同一可信服务入口；只返回当前账号的公开展示资料。
 const scriptBridge = window as unknown as {
@@ -361,7 +359,7 @@ async function openPanel(name: string) {
     await settleDesktop()
     if (name === 'backup') {
       panel.value = 'backup'
-      void refreshLocalBackup()
+      void refreshBackups()
     } else {
       panel.value = ''
       ownShell.value?.openSettings()
@@ -512,9 +510,7 @@ function commitDesktop(snapshot: unknown) {
     draft = preserveComponentState(validateDesktop(snapshot), state.value!.document.snapshot)
     ownDraft.value = draft
     pending = draft
-    void flush()
-      .then(() => scheduleLocalBackup())
-      .catch(() => undefined)
+    void flush().catch(() => undefined)
   } catch (e) {
     error.value = friendlyError(e)
   }
@@ -626,97 +622,74 @@ async function replaceBackup(archive: BackupArchive) {
     busy.value = false
   }
 }
-async function importBackup(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0]
-  if (!file) return
+/** 读取当前会话令牌；未登录或登录过期一律按本机备份处理。 */
+async function backupToken(): Promise<string | undefined> {
+  if (!state.value?.profile || state.value.document.authExpired) return undefined
+  const session = await readStore<Session | null>('session')
+  return session?.token
+}
+/** 刷新统一备份列表；首次打开或每次登录后都重新读取，避免展示旧账号的数据。 */
+async function refreshBackups() {
   try {
-    await replaceBackup(await readBackupArchive(await file.arrayBuffer()))
+    backupList.value = await listBackups(await backupToken())
   } catch (e) {
     error.value = friendlyError(e)
   }
-  ;(event.target as HTMLInputElement).value = ''
 }
-/** 刷新本机组件自动备份的目录授权与最近备份时间。 */
-async function refreshLocalBackup() {
-  const fallback: LocalBackupDirectoryStatus = {
-    supported: localBackupSupported(),
-    configured: false,
-    name: '',
-    permission: localBackupSupported() ? 'prompt' : 'unsupported',
-  }
-  backupDirectory.value = await localBackupDirectoryStatus().catch(() => fallback)
-  backupMeta.value = await readLocalBackupMeta().catch(() => undefined)
-}
-/** 组件保存后延迟备份，连续编辑只写一次盘；未配置目录时静默跳过。 */
-function scheduleLocalBackup() {
-  if (!localBackupSupported()) return
-  clearTimeout(backupTimer)
-  backupTimer = setTimeout(() => void runLocalBackup(false), 2000)
-}
-async function runLocalBackup(manual: boolean) {
-  if (backupRunning) return
-  const snapshot = state.value?.document.snapshot
-  if (!snapshot) return
-  backupDirectory.value = backupDirectory.value.configured
-    ? backupDirectory.value
-    : await localBackupDirectoryStatus().catch(() => backupDirectory.value)
-  if (!backupDirectory.value.configured) {
-    if (manual) error.value = '请先选择本机组件备份文件夹'
-    return
-  }
-  if (backupDirectory.value.permission !== 'granted') {
-    if (manual) error.value = '备份文件夹权限已失效，请更换文件夹重新授权'
-    return
-  }
-  backupRunning = true
+/** 立即备份：未登录写本机，已登录上传云端；满十条后端与本机都淘汰最早一条。 */
+async function createCloudBackup() {
+  if (backupBusy.value || !state.value) return
+  await settleDesktop()
+  const current = state.value.document.snapshot
+  const snapshot = draft ? preserveComponentState(draft, current) : current
+  backupBusy.value = true
   try {
-    backupMeta.value = await writeLocalComponentBackup(snapshot)
-    if (manual) backupNotice.value = '已备份 ' + backupMeta.value.count + ' 个本机组件'
+    const buffer = await exportBackupArchive(snapshot)
+    await createBackup(buffer, backupComponentCount(snapshot), await backupToken())
+    backupNotice.value = '已生成一次备份' + ((await backupToken()) ? '并同步到云端' : '（仅保存在本机，登录后自动同步）')
     error.value = ''
+    await refreshBackups()
   } catch (e) {
-    if (manual) error.value = friendlyError(e)
-  } finally {
-    backupRunning = false
-  }
-}
-/** 首次选择或更换备份文件夹；必须由用户点击触发系统选择框。 */
-async function chooseBackupFolder() {
-  if (backupBusy.value) return
-  backupBusy.value = true
-  try {
-    await chooseLocalBackupDirectory()
-    await refreshLocalBackup()
-    backupNotice.value = ''
-    await runLocalBackup(true)
-  } catch (e) {
-    if ((e as Error)?.name !== 'AbortError') error.value = friendlyError(e)
+    // 云端失败但本机已保留压缩包时给出明确口径，不能谎报备份已上云。
+    error.value = (e as { localSaved?: boolean })?.localSaved
+      ? '云端备份失败，已先保存到本机；登录后会自动重试同步。'
+      : friendlyError(e)
+    await refreshBackups()
   } finally {
     backupBusy.value = false
   }
 }
-/** 浏览器重启后重新授权原备份文件夹，不更换目录。 */
-async function authorizeBackupFolder() {
-  if (backupBusy.value) return
-  backupBusy.value = true
-  try {
-    const permission = await requestLocalBackupPermission()
-    await refreshLocalBackup()
-    if (permission === 'granted') await runLocalBackup(true)
-    else error.value = '未获得备份文件夹写入权限'
-  } catch (e) {
-    error.value = friendlyError(e)
-  } finally {
-    backupBusy.value = false
-  }
+/** 选择恢复时间点后先二次确认，避免误覆盖当前桌面。 */
+function askRestore(record: BackupRecord) {
+  backupTarget.value = record
+  backupConfirm.value = 'restore'
 }
-/** 从最近一次本机备份补齐缺失组件；已有草稿保持不动。 */
-async function restoreBackupComponents() {
-  if (backupBusy.value) return
+/** 删除同样需要确认；删除云端备份只在登录状态执行。 */
+function askDelete(record: BackupRecord) {
+  backupTarget.value = record
+  backupConfirm.value = 'delete'
+}
+function closeBackupConfirm() {
+  backupConfirm.value = undefined
+  backupTarget.value = undefined
+}
+/** 按所选时间点恢复：登录时从云端下载，未登录用本机缓存，恢复前自动保留当前桌面。 */
+async function confirmBackupAction() {
+  const record = backupTarget.value,
+    action = backupConfirm.value
+  if (!record || !action || backupBusy.value) return
+  closeBackupConfirm()
   backupBusy.value = true
   try {
-    const result = await restoreLocalComponentBackup()
-    backupNotice.value =
-      '已恢复 ' + result.restored + ' 个组件，跳过 ' + result.skipped + ' 个，失败 ' + result.failed + ' 个'
+    if (action === 'delete') {
+      await removeBackup(record, await backupToken())
+      backupNotice.value = '备份已删除'
+    } else {
+      await settleDesktop()
+      await replaceBackup(await readBackup(record, await backupToken()))
+      backupNotice.value = '已恢复到 ' + formatBackupTime(record.createdAt)
+      backupList.value = await listBackups(await backupToken())
+    }
     error.value = ''
   } catch (e) {
     error.value = friendlyError(e)
@@ -724,13 +697,34 @@ async function restoreBackupComponents() {
     backupBusy.value = false
   }
 }
-/** 打开新标签页时检查备份目录；超过一天没有备份就补一次。 */
-async function dailyLocalBackup() {
-  if (!state.value || !localBackupSupported()) return
-  await refreshLocalBackup()
-  if (!backupDirectory.value.configured || backupDirectory.value.permission !== 'granted') return
-  if (backupMeta.value && Date.now() - backupMeta.value.at < 24 * 60 * 60 * 1000) return
-  await runLocalBackup(false)
+/** 登录成功后把本机未同步备份补传到云端，刷新面板避免继续显示「未同步」。 */
+async function syncBackupsAfterLogin() {
+  const token = await backupToken()
+  if (!token) return
+  try {
+    await syncLocalBackups(token)
+    if (panel.value === 'backup') await refreshBackups()
+  } catch (e) {
+    error.value = friendlyError(e)
+  }
+}
+/** 备份时间统一按本机时区展示，与列表和确认框保持一致。 */
+function formatBackupTime(at: number): string {
+  const date = new Date(at)
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return (
+    date.getFullYear() +
+    '-' +
+    pad(date.getMonth() + 1) +
+    '-' +
+    pad(date.getDate()) +
+    ' ' +
+    pad(date.getHours()) +
+    ':' +
+    pad(date.getMinutes()) +
+    ':' +
+    pad(date.getSeconds())
+  )
 }
 /** 设置页打开时也刷新同步结果；涉及桌面或账号变化则等待编辑结束，避免覆盖草稿。 */
 async function refresh() {
@@ -1021,8 +1015,7 @@ onMounted(async () => {
     lastSnapshot = JSON.stringify(state.value.document.snapshot)
     initialize()
     stopPolling = startRefreshPolling()
-    // 打开新标签页时补一次每日备份；组件保存后的自动备份由 scheduleLocalBackup 负责。
-    void dailyLocalBackup()
+    // 备份面板打开时才读取列表；启动阶段不生成备份，也不读取账号云端数据。
   } catch (e) {
     error.value = friendlyError(e)
   }
@@ -1044,7 +1037,6 @@ onBeforeUnmount(() => {
   unwatchStore?.()
   stopPolling?.()
   clearTimeout(cloudNoticeTimer)
-  clearTimeout(backupTimer)
 })
 onUnmounted(() => {
   // 子组件先通过桥完成清理；只撤销本实例注册的桥，避免覆盖后续页面实例。
@@ -1068,7 +1060,6 @@ onUnmounted(() => {
     @editing="editing = $event"
     @account-mount="mountAccount"
     @backup="openPanel('backup')"
-    @local-change="scheduleLocalBackup"
     @history="panel = 'history'"
   />
   <!-- 网页版右上角保留官网与各浏览器下载入口；扩展内已有自己的入口，不重复展示。 -->
@@ -1111,62 +1102,57 @@ onUnmounted(() => {
   <ScriptPermissionGuide />
   <ComponentPreparationNotice />
   <div v-if="state && panel === 'backup'" class="backup-overlay" @click.self="close"
-    ><section class="native-backup" role="dialog" aria-modal="true" aria-label="备份与恢复"
+    ><section class="native-backup backup-panel" role="dialog" aria-modal="true" aria-label="备份与恢复"
       ><header
         ><h2>备份与恢复</h2><button aria-label="关闭备份" @click="close"><X :size="20" /></button></header
-      ><p>保存桌面布局、基础设置和组件配置；不含备忘录、待办及组件数据。</p>
-      <button @click="exportBackup"
-        ><Download :size="18" /><span>导出备份<small>将配置和本地组件保存为 ZIP 压缩包</small></span></button
-      >
-      <button :disabled="busy" @click="fileInput?.click()"
-        ><Upload :size="18" /><span>导入备份<small>替换配置并恢复本地组件，当前用户数据保留</small></span></button
-      ><input ref="fileInput" hidden type="file" accept="application/zip,.zip" @change="importBackup" />
-      <button :disabled="busy || !state.document.backup" @click="state.document.backup && replaceDesktop(state.document.backup)"
-        ><RotateCcw :size="18" /><span>恢复上一次桌面<small>恢复导入或云端替换前的副本</small></span></button
-      >
-      <div class="native-backup-local">
-        <h3>本机组件自动备份</h3>
-        <p v-if="!backupDirectory.supported">当前浏览器不支持自动写入本地文件夹，请使用上方「导出备份」。</p>
-        <template v-else>
-          <p>{{ backupDirectory.configured ? '备份文件夹：' + backupDirectory.name : '选择一次文件夹，之后保存组件时自动覆盖备份。' }}</p>
-          <p v-if="backupDirectory.configured && backupDirectory.permission !== 'granted'" class="is-warn"
-            >文件夹权限已失效，请点「更换文件夹」重新授权。</p
-          >
-          <p v-if="backupMeta">最近备份：{{ new Date(backupMeta.at).toLocaleString() }} · {{ backupMeta.count }} 个本机组件</p>
-          <p v-if="backupNotice" class="is-ok">{{ backupNotice }}</p>
-          <div class="native-backup-actions">
-            <button type="button" :disabled="backupBusy" @click="chooseBackupFolder">{{
-              backupDirectory.configured ? '更换文件夹' : '选择备份文件夹'
-            }}</button>
-            <button
-              v-if="backupDirectory.configured && backupDirectory.permission !== 'granted'"
-              type="button"
-              :disabled="backupBusy"
-              @click="authorizeBackupFolder"
-              >重新授权</button
-            >
-            <button type="button" :disabled="backupBusy || !backupDirectory.configured" @click="runLocalBackup(true)">立即备份</button>
-            <button type="button" :disabled="backupBusy || !backupDirectory.configured" @click="restoreBackupComponents">从备份恢复</button>
-          </div>
-        </template>
+      ><p class="backup-intro">按时间点保存桌面布局与组件配置，最多保留 {{ BACKUP_LIMIT }} 个备份。</p>
+      <div v-if="!state.profile || state.document.authExpired" class="backup-local-tip">
+        <Cloud :size="16" /><span>当前未登录，备份仅保存在本机，不同步到云端；登录后会自动同步。</span>
       </div>
-      <button v-if="state.document.exitRecovery" :disabled="busy" @click="replaceDesktop(state.document.exitRecovery)"
-        ><RotateCcw :size="18" /><span>恢复上次未保存的编辑<small>查看自动保留的旧编辑，恢复前会备份当前桌面</small></span></button
+      <button class="backup-create" :disabled="backupBusy || busy" @click="createCloudBackup"
+        ><CloudUpload :size="18" /><span>立即备份<small>{{
+          state.profile && !state.document.authExpired ? '把当前桌面保存为一个备份，并同步到云端' : '把当前桌面保存为一个本机备份'
+        }}</small></span><b>{{ backupBusy ? '生成中…' : '生成备份 →' }}</b></button
       >
-      <button
-        v-if="state.profile && state.document.accountRecovery"
-        :disabled="busy"
-        @click="replaceDesktop(state.document.accountRecovery)"
-        ><RotateCcw :size="18" /><span
-          >恢复此账号未同步内容<small>找回切换账号前保留的本机编辑，恢复前可先导出当前桌面</small></span
-        ></button
-      >
-      <button :disabled="busy" @click="resetDesktop"
-        ><RotateCcw :size="18" /><span>恢复默认布局<small>恢复服务端下发的默认桌面，当前桌面保留为恢复副本</small></span></button
-      >
-      <button @click="openPanel('account')"
-        ><Cloud :size="18" /><span>账号与云同步<small>连接云创未来账号</small></span></button
-      >
+      <div class="backup-section">
+        <h3>备份列表</h3><span>共 {{ backupList.length }} / {{ BACKUP_LIMIT }} 个{{ state.profile && !state.document.authExpired ? '' : ' · 本机' }}</span>
+      </div>
+      <div v-if="backupNotice" class="backup-notice" role="status">{{ backupNotice }}</div>
+      <div class="backup-list">
+        <div v-for="record in backupList" :key="record.key" class="backup-row">
+          <i :class="['backup-dot', { 'is-latest': record === backupList[0] }]"></i>
+          <div class="backup-meta">
+            <div class="backup-time">
+              {{ formatBackupTime(record.createdAt) }}
+              <span v-if="record === backupList[0]" class="backup-tag">最新</span>
+              <span :class="['backup-tag', record.synced ? 'is-synced' : 'is-local']">{{ record.synced ? '已同步' : '未同步' }}</span>
+            </div>
+            <div class="backup-desc">{{ record.components }} 个组件 · {{ Math.ceil(record.size / 1024) }} KB</div>
+          </div>
+          <div class="backup-actions">
+            <button :disabled="backupBusy || busy" @click="askRestore(record)">恢复</button>
+            <button class="backup-trash" aria-label="删除备份" :disabled="backupBusy || busy" @click="askDelete(record)"><Trash2 :size="15" /></button>
+          </div>
+        </div>
+        <div v-if="!backupList.length" class="backup-empty">还没有备份，点击上方「立即备份」创建第一个备份。</div>
+      </div>
+      <div class="backup-foot">
+        <span>恢复前会先把当前桌面自动存为一个备份；备忘录、待办等个人数据不受影响。</span>
+        <button @click="openPanel('account')">账号与云同步 →</button>
+      </div>
+      <div v-if="backupConfirm && backupTarget" class="backup-confirm" @click.self="closeBackupConfirm">
+        <div class="backup-confirm-card" role="alertdialog" aria-modal="true">
+          <h4>{{ backupConfirm === 'restore' ? '恢复这个备份？' : '删除这个备份？' }}</h4>
+          <p v-if="backupConfirm === 'restore'">确认后，桌面布局与组件配置将恢复到所选时间点的状态。</p>
+          <p v-else>删除后该时间点的备份不可恢复，当前桌面不会改变。</p>
+          <div class="backup-pick"><Cloud :size="16" /><b>{{ formatBackupTime(backupTarget.createdAt) }}</b><span>· {{ backupTarget.components }} 个组件</span></div>
+          <div v-if="backupConfirm === 'restore'" class="backup-warn">恢复会替换当前布局与组件配置；当前状态会先自动备份。</div>
+          <div class="backup-confirm-actions">
+            <button :disabled="backupBusy" @click="closeBackupConfirm">取消</button>
+            <button class="is-primary" :disabled="backupBusy" @click="confirmBackupAction">{{ backupConfirm === 'restore' ? '确认恢复' : '确认删除' }}</button>
+          </div>
+        </div>
+      </div>
     </section></div
   >
 </template>

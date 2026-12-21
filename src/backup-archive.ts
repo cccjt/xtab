@@ -183,6 +183,12 @@ function configOnlyDesktop(snapshot: Desktop): Desktop {
   return validateDesktop(value)
 }
 
+/** 统计会进入备份的本机组件数量，与导出清单口径一致，供备份列表展示。 */
+export function backupComponentCount(snapshot: Desktop): number {
+  const copy = portableDesktop(snapshot)
+  return scriptEntries(copy).filter(({ config }) => isBackupLocal(config)).length
+}
+
 /** 生成安全的组件包文件名，避免路径字符或大小写冲突。 */
 function safeComponentName(key: string): string {
   const cleaned = key
