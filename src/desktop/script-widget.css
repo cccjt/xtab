@@ -416,8 +416,8 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  background: var(--d-bg, #fff);
-  color: #50617a;
+  background: var(--script-detail-bg, var(--d-bg, #fff));
+  color: var(--script-detail-color, #50617a);
   font-size: 13px;
 }
 .xtab-script-detail-loading::before,

@@ -243,6 +243,20 @@ describe('冻结后的宿主榜单交互', () => {
     expect(ui.detail).not.toHaveBeenCalled()
   })
 
+  it('列表默认显示四行且保持可滚动，滚动条全部隐藏', () => {
+    const ui = mount()
+    const css = ui.all().find((node) => node.tag === 'style')!.textContent
+    const panel = css.match(/\.panel\{[^}]*\}/)?.[0] ?? ''
+    const row = css.match(/\.list>li\{[^}]*\}/)?.[0] ?? ''
+    expect(panel).toContain('overflow:auto')
+    expect(panel).toContain('scrollbar-width:none')
+    expect(panel).toContain('padding:.25em .67em 0')
+    expect(row).toContain('flex:0 0 25%')
+    expect(row).toContain('overflow:hidden')
+    expect(css).toMatch(/\*::-webkit-scrollbar\{display:none/)
+    expect(css).not.toContain('scrollbar-width:thin')
+  })
+
   it('仅宿主显式提供回调时接管普通链接点击，修饰键保留原生链接行为', () => {
     const open = vi.fn()
     const ui = mount({ onOpen: open })
