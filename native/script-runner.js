@@ -90,7 +90,19 @@
     if(node.localName==='button'&&node.computedStyleMap?.().get('width')?.value==='auto')style.width='auto';
     if(style.position==='fixed'||style.position==='sticky')throw Error('静态卡片不能越界定位');
     if(node===root)Object.assign(style,{position:'relative',left:'0px',top:'0px',right:'auto',bottom:'auto',margin:'0px',transform:'none'});
-    const attrs={};if(tag==='img'){const src=node.currentSrc||node.src;if(!node.complete||!node.naturalWidth||typeof src!=='string'||src.length>64000||!/^data:image\/(?:png|jpeg|webp|gif);base64,[a-zA-Z0-9+/=]+$/.test(src))throw Error('静态图片尚未就绪或不是内嵌位图');attrs.src=src;}
+    const attrs={};if(tag==='img'){
+     if(!node.complete)throw Object.assign(Error('静态图片尚未就绪'),{retryable:true});
+     if(!node.naturalWidth)throw Error('静态图片加载失败');
+     let src=node.currentSrc||node.src;
+     if(typeof src!=='string'||src.length>64000||!/^data:image\/(?:png|jpeg|webp|gif);base64,[a-zA-Z0-9+/=]+$/.test(src)){
+      // 仅转换已加载图片的像素；SVG 源码、外站 URL 和脚本不进入宿主，也不额外请求网络。
+      const rect=node.getBoundingClientRect(),scale=Math.min(2,globalThis.devicePixelRatio||1),canvas=document.createElement('canvas');
+      canvas.width=Math.max(1,Math.min(512,Math.ceil(rect.width*scale)));canvas.height=Math.max(1,Math.min(512,Math.ceil(rect.height*scale)));
+      try{canvas.getContext('2d').drawImage(node,0,0,canvas.width,canvas.height);src=canvas.toDataURL('image/png');}finally{canvas.width=canvas.height=0;}
+      if(src.length>64000||!/^data:image\/png;base64,[a-zA-Z0-9+/=]+$/.test(src))throw Error('静态图片超过大小上限');
+     }
+     attrs.src=src;
+    }
     if(node.namespaceURI==='http://www.w3.org/2000/svg')for(const attr of node.attributes||[])if(svgAttrs.has(attr.name))attrs[attr.name]=attr.value;
     // 相同样式只传一份，维持原 256 KB 上限而不丢失月历节点。
     const signature=JSON.stringify(style);if(!styleIndex.has(signature)){styleIndex.set(signature,styleTable.length);styleTable.push(style);}

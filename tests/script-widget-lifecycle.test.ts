@@ -61,6 +61,41 @@ it('首屏封面采集遇到暂时读取忙会重试并缓存，刷新时继续�
   }finally{vi.useRealTimers()}
 })
 
+// 无关组件的配置广播不能取消当前卡片的首次缓存。
+it('相同配置通知不取消首屏封面采集，实际配置更新后仍重新保存', async () => {
+  vi.useFakeTimers()
+  try {
+    const w=widget({preview:false})
+    await w.frame.attrs.onLoad();w.receive('xtab-script:ready',null);w.receive('xtab-script:viewPainted',null)
+    w.listeners.get('xtab:component-state-changed')!()
+    await vi.advanceTimersByTimeAsync(1000)
+    const next=widget({preview:false,displayCache:w.displayCache,initialService:()=>new Promise(()=>{})})
+    expect(next.exposed.status().static).toBe(true)
+    next.unmount()
+    w.window.__XTAB_SERVICE=async()=>({values:{city:'上海'}})
+    w.listeners.get('xtab:component-state-changed')!()
+    await vi.advanceTimersByTimeAsync(1000)
+    const updated=widget({preview:false,displayCache:w.displayCache,initialService:()=>new Promise(()=>{})})
+    expect(updated.exposed.status().static).toBe(true)
+    updated.unmount();w.unmount()
+  }finally{vi.useRealTimers()}
+})
+
+// 宽度变化不能在已命中缓存后重新露出加载占位。
+it('刷新后网格尺寸变化仍保留旧封面，等待新尺寸画面接替', async () => {
+  const first=widget({preview:false})
+  await first.frame.attrs.onLoad();first.receive('xtab-script:ready',null)
+  await first.hosts[0].options.onStaticCard({mode:'entry',title:'已有卡片',action:{type:'detail'}})
+  await new Promise(resolve=>setTimeout(resolve,30))
+  const scope=effectScope()
+  const second=scope.run(()=>widget({reactive:true,preview:false,displayCache:first.displayCache,initialService:()=>new Promise(()=>{})}))!
+  second.tree.attrs.ref.value={getBoundingClientRect:()=>({left:0,top:0,width:420,height:180,right:420,bottom:180})}
+  await nextTick();await nextTick()
+  expect(second.exposed.status().static).toBe(true)
+  expect(second.render().children[1].children[0].children.some((n:any)=>n?.attrs?.class==='xtab-card-initial')).toBe(false)
+  first.unmount();second.unmount();scope.stop()
+})
+
 it('无定时数据的展示卡片关闭详情后重新读取，入口卡片继续保持静态', async () => {
   for (const mode of ['ready', 'entry']) {
     const w = widget({ preview: false })

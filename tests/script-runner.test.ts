@@ -963,3 +963,16 @@ it('GM_renderPage 的取消信号通过沙箱取消消息通知宿主', async ()
   const request = r.messages.find((m) => m.type === 'xtab-script:service' && m.value?.service === 'render')
   expect(r.messages.some((m) => m.type === 'xtab-script:cancel' && m.value.id === request.value.id)).toBe(true)
 })
+
+// 图片仅复制已绘制像素，不把 SVG 源码或外站 URL 带进宿主。
+it('已加载 SVG 图片转成内嵌位图，未加载图片返回可重试错误', async () => {
+  const r=runner(false,{getComputedStyle:()=>({display:'block',visibility:'visible',getPropertyValue:()=>''})})
+  const img={nodeType:1,localName:'img',complete:true,naturalWidth:64,naturalHeight:64,src:'data:image/svg+xml;base64,PHN2Zy8+',childNodes:[],getBoundingClientRect:()=>({width:32,height:32})}
+  Object.assign(r.root,{nodeType:1,localName:'main',querySelector:()=>null,getBoundingClientRect:()=>({width:300,height:140}),childNodes:[img]})
+  r.document.createElement=()=>({getContext:()=>({drawImage(){}}),toDataURL:()=> 'data:image/png;base64,AAAA'})
+  await r.start('',undefined,'card');await r.send({type:'xtab-script:staticCapture',token:'image',mode:'cover'})
+  expect(r.messages.at(-1).value.card?.tree.children[0].attrs.src).toBe('data:image/png;base64,AAAA')
+  img.complete=false
+  await r.send({type:'xtab-script:staticCapture',token:'waiting',mode:'cover'})
+  expect(r.messages.at(-1).value.retryable).toBe(true)
+})
