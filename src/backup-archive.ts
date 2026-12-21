@@ -15,6 +15,7 @@ import {
 } from '../native/plugin-package-store.js'
 import { readScriptResourceFiles } from './script-resource-store'
 import { readScriptDraft, saveScriptDraft, deleteScriptDraft, type ScriptDraft } from './script-draft-store'
+import { listLocalIcons, readLocalIcon, removeLocalIcon, saveLocalIconRecord, type LocalIconRecord } from './icon-service'
 import { portableDesktop, validateDesktop, type Desktop, type Json } from './native-model'
 import { sourceScriptVersion } from './cloud-plugin-updates'
 import { scriptHeaderFields, scriptSizes } from '../native/script-model.js'
@@ -35,6 +36,8 @@ export interface BackupManifest {
   version: 1
   config: 'config.json'
   components: BackupManifestEntry[]
+  /** 本机未同步图标的内容摘要；旧备份可缺省。 */
+  icons?: string[]
 }
 
 export interface BackupPackage extends BackupManifestEntry {
@@ -48,6 +51,8 @@ export interface BackupPackage extends BackupManifestEntry {
 export interface BackupArchive {
   snapshot: Desktop
   packages: BackupPackage[]
+  /** 备份内嵌的本机图标，恢复时写回本地图标库。 */
+  icons: LocalIconRecord[]
 }
 
 const BACKUP_FORMAT = 'xtab-backup'
@@ -276,16 +281,25 @@ export async function exportBackupArchive(snapshot: Desktop): Promise<ArrayBuffe
       openSource: group.openSource,
     })
   }
+  // 本机图标以内容摘要命名一并打包，保证未登录备份在换机或离线恢复后仍能显示。
+  const localIcons = await listLocalIcons().catch(() => [])
+  const iconFiles: PluginPackageZipEntry[] = []
+  for (const icon of localIcons) {
+    if (!/^[0-9a-f]{64}$/.test(icon.id) || icon.size > 256 * 1024) continue
+    iconFiles.push({ path: 'icons/' + icon.id + '.png', content: new Uint8Array(await icon.blob.arrayBuffer()) })
+  }
   const manifest: BackupManifest = {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
     config: BACKUP_CONFIG,
     components: manifestComponents,
+    ...(iconFiles.length ? { icons: iconFiles.map((file) => file.path.slice('icons/'.length, -'.png'.length)) } : {}),
   }
   return buildPluginPackageZip([
     { path: 'manifest.json', content: JSON.stringify(manifest, null, 2) },
     { path: BACKUP_CONFIG, content: JSON.stringify(configOnlyDesktop(copy), null, 2) },
     ...files,
+    ...iconFiles,
   ])
 }
 
@@ -349,6 +363,26 @@ export async function readBackupArchive(buffer: ArrayBuffer): Promise<BackupArch
       ...(typeof entry.openSource === 'boolean' ? { openSource: entry.openSource } : {}),
     })
   }
+  const icons: LocalIconRecord[] = []
+  if (manifest.icons !== undefined) {
+    if (!Array.isArray(manifest.icons) || manifest.icons.length > 300) throw Error('备份图标清单无效')
+    for (const id of manifest.icons) {
+      if (typeof id !== 'string' || !/^[0-9a-f]{64}$/.test(id)) throw Error('备份图标标识无效')
+      const file = 'icons/' + id + '.png'
+      if (declared.has(file) || !files.has(file)) throw Error('备份缺少图标文件：' + file)
+      const bytes = files.get(file)!
+      if (!bytes.byteLength || bytes.byteLength > 256 * 1024) throw Error('备份图标文件无效：' + file)
+      declared.add(file)
+      icons.push({
+        id,
+        blob: new Blob([exactBuffer(bytes)], { type: 'image/png' }),
+        mime: 'image/png',
+        size: bytes.byteLength,
+        synced: false,
+        createdAt: Date.now(),
+      })
+    }
+  }
   for (const path of files.keys()) if (!declared.has(path)) throw Error('备份文件包含未声明的条目：' + path)
 
   let snapshot: Desktop
@@ -389,7 +423,7 @@ export async function readBackupArchive(buffer: ArrayBuffer): Promise<BackupArch
     usedPackages.add(pkg)
   }
   for (const pkg of packages) if (!usedPackages.has(pkg)) throw Error('备份包含未使用的组件包：' + pkg.file)
-  return { snapshot, packages }
+  return { snapshot, packages, icons }
 }
 
 /** 仅配置导入不能删除当前设备已有的正文、待办和内联业务数据。 */
@@ -490,7 +524,14 @@ export async function restoreBackupArchive<T>(
   }
   const written: string[] = []
   const writtenDrafts: string[] = []
+  const writtenIcons: string[] = []
+  const previousIcons = new Map<string, LocalIconRecord | undefined>()
+  for (const icon of archive.icons || []) previousIcons.set(icon.id, await readLocalIcon(icon.id))
   try {
+    for (const icon of archive.icons || []) {
+      await saveLocalIconRecord(icon)
+      writtenIcons.push(icon.id)
+    }
     for (const [id, draft] of restoredDrafts) {
       await saveScriptDraft(draft)
       writtenDrafts.push(id)
@@ -530,7 +571,16 @@ export async function restoreBackupArchive<T>(
         errors.push(reason)
       }
     }
-    if (errors.length) throw Error('导入失败，原本地组件未能完整恢复；请保留备份并检查浏览器存储空间或权限。')
+    for (const id of writtenIcons) {
+      try {
+        const before = previousIcons.get(id)
+        if (before) await saveLocalIconRecord(before)
+        else await removeLocalIcon(id)
+      } catch (reason) {
+        errors.push(reason)
+      }
+    }
+    if (errors.length) throw Error('导入失败，原本地组件或图标未能完整恢复；请保留备份并检查浏览器存储空间或权限。')
     throw error
   }
 }

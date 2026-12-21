@@ -16,7 +16,7 @@ export function iconBackground(pixels,width,height){
 
 // 仅解码已保存的本地图片，不为配色发起第三方请求。
 export async function readIconBackground(src){
- if(!String(src).startsWith('data:image/'))return '#ffffff';
+ if(!/^(?:data:image\/|blob:)/i.test(String(src)))return '#ffffff';
  const image=new Image();let timer;
  try{
   await new Promise((resolve,reject)=>{timer=setTimeout(()=>reject(Error('图片读取超时')),5000);image.onload=resolve;image.onerror=()=>reject(Error('无法读取图标'));image.src=src;});

@@ -7,6 +7,21 @@ import * as packageStore from '../native/plugin-package-store.js'
 import * as resourceStore from '../src/script-resource-store'
 
 const draftState = vi.hoisted(() => ({ drafts: new Map<string, any>() }))
+const iconState = vi.hoisted(() => ({ icons: [] as any[], saved: [] as any[], removed: [] as string[] }))
+vi.mock('../src/icon-service', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/icon-service')>()
+  return {
+    ...actual,
+    listLocalIcons: vi.fn(async () => iconState.icons),
+    readLocalIcon: vi.fn(async (id: string) => iconState.icons.find((icon) => icon.id === id)),
+    saveLocalIconRecord: vi.fn(async (record: any) => {
+      iconState.saved.push(record)
+    }),
+    removeLocalIcon: vi.fn(async (id: string) => {
+      iconState.removed.push(id)
+    }),
+  }
+})
 vi.mock('../src/script-draft-store', () => ({
   readScriptDraft: vi.fn(async (id: string) => draftState.drafts.get(id) || null),
   saveScriptDraft: vi.fn(async (input: any) => {
@@ -116,6 +131,7 @@ async function exportPackage(buffer: ArrayBuffer) {
     version: number
     config: string
     components: Array<{ key: string; file: string; instances: string[]; version?: string; openSource?: boolean }>
+    icons?: string[]
   }
   const config = JSON.parse(new TextDecoder().decode(files.get('config.json'))) as Desktop
   return { files, manifest, config }
@@ -136,6 +152,9 @@ function configOf(desktop: Desktop, id: string): Record<string, Json> {
 beforeEach(() => {
   vi.restoreAllMocks()
   draftState.drafts.clear()
+  iconState.icons = []
+  iconState.saved = []
+  iconState.removed = []
   draftState.drafts.set('local-one', {
     id: 'local-one', name: '本地组件', description: '', category: '工具', size: '2x2',
     source: LOCAL_SOURCE, version: '1.2.3', openSource: true, pluginId: '', createdAt: 1, updatedAt: 1,
@@ -336,4 +355,21 @@ it('恢复时只恢复本机草稿源码，云端组件配置保持精简', asyn
   expect(draftState.drafts.get('shared-one')?.source).toBe(SHARED_SOURCE)
   expect('sourceScript' in configOf(restored!, 'cloud-1')).toBe(false)
   expect('sourceScript' in configOf(restored!, 'local-1')).toBe(false)
+})
+
+it('备份内嵌本机未同步图标，解析与恢复时写回本地图标库', async () => {
+  const id = 'a'.repeat(64)
+  const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
+  iconState.icons = [{ id, blob: new Blob([bytes], { type: 'image/png' }), mime: 'image/png', size: bytes.length, synced: false, createdAt: 1 }]
+  const buffer = await exportBackupArchive(sampleDesktop())
+  const { files, manifest } = await exportPackage(buffer)
+  expect(manifest.icons).toEqual([id])
+  expect(files.has('icons/' + id + '.png')).toBe(true)
+  const archive = await readBackupArchive(buffer)
+  expect(archive.icons).toHaveLength(1)
+  expect(archive.icons[0].id).toBe(id)
+  expect(new Uint8Array(await archive.icons[0].blob.arrayBuffer())).toEqual(bytes)
+  await restoreBackupArchive(archive, sampleDesktop(), async () => undefined)
+  expect(iconState.saved.some((icon) => icon.id === id)).toBe(true)
+  expect(iconState.removed).toEqual([])
 })

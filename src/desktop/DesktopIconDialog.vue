@@ -6,7 +6,7 @@ import { parseSize } from '../../native/icon-size.js'
 import TextIcon from './DesktopTextIcon.vue'
 import { useMediaImages } from './media-images'
 import { resolveMediaAsset } from '../media-assets'
-import { uploadDesktopIcon } from '../icon-service'
+import { isLocalIconSource, resolveLocalIconSource, saveLocalIcon, uploadDesktopIcon } from '../icon-service'
 import './icon-dialog.css'
 // 保留参考运行时的 Tabler SVG 路径，避免替换图标库后改变描边和节点。
 const IconX = (props) =>
@@ -200,7 +200,7 @@ export default {
     async function imageColor(image) {
       if (!image) return '#ffffff'
       if (backgrounds.value[image]) return backgrounds.value[image]
-      const resolved = await resolveMediaAsset(image)
+      const resolved = isLocalIconSource(image) ? await resolveLocalIconSource(image) : await resolveMediaAsset(image)
       if (!resolved) return '#ffffff'
       const value = await readIconBackground(resolved)
       backgrounds.value = { ...backgrounds.value, [image]: value }
@@ -254,10 +254,6 @@ export default {
       const selected = event.target.files?.[0]
       event.target.value = ''
       if (!selected) return
-      if (!props.loggedIn) {
-        error.value = '请先登录后上传图标'
-        return
-      }
       cancelImage()
       const current = revision
       uploading.value = true
@@ -265,19 +261,19 @@ export default {
       try {
         const local = await prepareIconImage(selected)
         if (disposed || current !== revision) return
-        notice.value = '正在上传图标…'
+        notice.value = props.loggedIn ? '正在上传图标…' : '正在保存图标到本机…'
         let matched = '#ffffff'
         try {
-          matched = await imageColor(local)
+          matched = await readIconBackground(local)
         } catch {
           /* 取色失败仍可保存图标 */
         }
-        const remote = await uploadDesktopIcon(local)
+        const stored = props.loggedIn ? await uploadDesktopIcon(local) : await saveLocalIcon(local)
         if (disposed || current !== revision) return
-        backgrounds.value = { ...backgrounds.value, [remote]: matched }
-        source.value = retained.value = remote
+        backgrounds.value = { ...backgrounds.value, [stored]: matched }
+        source.value = retained.value = stored
         type.value = 'icon'
-        notice.value = ''
+        notice.value = props.loggedIn ? '' : '图标已保存在本机，登录后会自动同步'
         if (autoColor.value) color.value = matched
       } catch (reason) {
         if (!disposed && current === revision) {
@@ -303,11 +299,10 @@ export default {
         if (type.value === 'icon' && autoColor.value) await matchColor(source.value)
         if (disposed) return
         let finalSource = type.value === 'icon' ? source.value : ''
-        // 站点抓取候选仍是临时 data URL：保存前上传到图标服务，配置只写永久地址。
+        // 站点抓取候选仍是临时 data URL：登录上传图标服务，未登录存本机，配置只写稳定引用。
         if (type.value === 'icon' && /^data:image\//i.test(finalSource)) {
-          if (!props.loggedIn) throw Error('请先登录后保存图片图标')
-          notice.value = '正在上传图标…'
-          finalSource = await uploadDesktopIcon(finalSource)
+          notice.value = props.loggedIn ? '正在上传图标…' : '正在保存图标到本机…'
+          finalSource = props.loggedIn ? await uploadDesktopIcon(finalSource) : await saveLocalIcon(finalSource)
           notice.value = ''
           if (disposed) return
           source.value = retained.value = finalSource
@@ -554,13 +549,12 @@ export default {
                         {
                           type: 'button',
                           class: 'xtab-url-tile',
-                          disabled: uploading.value || saving.value || !props.loggedIn,
-                          title: props.loggedIn ? undefined : '请先登录后上传图标',
+                          disabled: uploading.value || saving.value,
                           onClick: () => file.value?.click(),
                         },
                         [
                           h('span', { class: 'xtab-url-tile-image xtab-url-upload' }, [icon(IconPlus)]),
-                          h('span', null, uploading.value ? '上传中…' : props.loggedIn ? '上传' : '登录后上传'),
+                          h('span', null, uploading.value ? '上传中…' : '上传'),
                         ],
                       ),
                       h('input', {

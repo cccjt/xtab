@@ -13,6 +13,11 @@ const fixtures = vi.hoisted(() => ({
   browserCheck: vi.fn(),
   browserConnect: vi.fn(),
   browserEnd: vi.fn(),
+  syncIcons: vi.fn(),
+}))
+vi.mock('../src/icon-service', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  syncLocalIcons: fixtures.syncIcons,
 }))
 vi.mock('../src/browser-session', () => ({
   browserSessionEnabled: fixtures.browserEnabled,
@@ -59,6 +64,7 @@ beforeEach(() => {
   fixtures.browserCheck.mockReset().mockResolvedValue(undefined)
   fixtures.browserConnect.mockReset().mockImplementation(async (session) => session)
   fixtures.browserEnd.mockReset().mockResolvedValue(undefined)
+  fixtures.syncIcons.mockReset().mockResolvedValue({})
   vi.stubGlobal('chrome', { alarms: { create: vi.fn().mockResolvedValue(undefined) } })
 })
 afterEach(() => {
@@ -858,6 +864,36 @@ describe('后台协调器', () => {
     expect(state.document.baseRevision).toBe(1)
     const upload = fixtures.api.mock.calls.find(([path, _token, body]) => path === '/xtab/sync' && body)
     expect(upload![2].snapshot.navConfig[0].name).toBe('本机编辑')
+  })
+  it('登录先补传本机图标并把桌面引用替换为永久地址，local-icon 不进入云端配置', async () => {
+    const { dispatch } = await import('../src/coordinator')
+    const id = 'a'.repeat(64),
+      local = 'local-icon:' + id,
+      remote = 'https://api.ycwlsoft.com/xtab/icons/' + id
+    const initial = await dispatch({ type: 'load' }),
+      edited = createDesktop()
+    edited.navConfig[0].children = [{ id: 'guest-icon', type: 'icon', name: '游客图标', src: local, url: 'https://example.com', size: '1x1' } as Json]
+    await dispatch({ type: 'save', key: initial.key, version: initial.document.version, desktop: edited })
+    fixtures.login.mockResolvedValue({ token: 'test-only', profile: { userId: '42' } })
+    fixtures.syncIcons.mockImplementation(async (token: string) => {
+      expect(token).toBe('test-only')
+      return { [local]: remote }
+    })
+    fixtures.api.mockImplementation(async (path: string, _token: string, body?: { snapshot?: ReturnType<typeof createDesktop> }) => {
+      if (path === '/xtab/config') return accountConfig({ revision: 0, schemaVersion: 2, snapshot: null })
+      if (path === '/xtab/sync')
+        return body
+          ? { baseRevision: body.snapshot ? 1 : 0, revision: 1, schemaVersion: 2, snapshot: body.snapshot }
+          : { revision: 0, schemaVersion: 2, snapshot: null }
+      throw Error(path)
+    })
+    const state = await dispatch({ type: 'login' })
+    expect(fixtures.syncIcons).toHaveBeenCalledExactlyOnceWith('test-only')
+    const children = state.document.snapshot.navConfig[0].children as Array<Record<string, unknown>> | undefined
+    expect(children?.[0].src).toBe(remote)
+    const upload = fixtures.api.mock.calls.find(([path, _token, body]) => path === '/xtab/sync' && body)
+    expect(JSON.stringify(upload![2].snapshot)).not.toContain('local-icon:')
+    expect((upload![2].snapshot.navConfig[0].children as Array<Record<string, unknown>>)[0].src).toBe(remote)
   })
   it('登录时云端没有配置且本机未编辑，不上传默认配置也不报错', async () => {
     const { dispatch } = await import('../src/coordinator')

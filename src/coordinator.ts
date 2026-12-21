@@ -26,6 +26,7 @@ import { api, ApiError, sendSms, login, avatarOf, type Session, type Profile } f
 import { browserSessionEnabled, connectBrowserSession, endBrowserSession } from './browser-session'
 import { decideSync, type LocalDocument, type Remote } from './sync'
 import { syncNotes, withoutNotes, noteRows, markChanges, stable, desktopChanged, layoutFingerprint } from './notes-sync'
+import { remapLocalIconReferences, syncLocalIcons } from './icon-service'
 import { migrateOfficialWidgets } from './desktop/official-widgets'
 import { operateComponentStorage, type ComponentStorageRequest } from './component-config-storage'
 import type { MessageInbox } from './message-center'
@@ -225,7 +226,7 @@ async function persist(ctx: ViewState): Promise<ViewState> {
   return view(ctx)
 }
 /** 所有登录入口统一重建基线；跨账号接续时隔离旧账号本机内容，禁止上传给新账号。 */
-async function activateSession(session: Session): Promise<Awaited<ReturnType<typeof context>>> {
+async function activateSession(session: Session, iconRemap: Record<string, string> = {}): Promise<Awaited<ReturnType<typeof context>>> {
   // 换号前先丢弃旧账号未展示的消息；新账号的配置会重新下发自己的未读。
   clearPendingMessages()
   const previous = await context(false)
@@ -245,6 +246,11 @@ async function activateSession(session: Session): Promise<Awaited<ReturnType<typ
   await writeStore('session', session)
   await writeStore('browserPreviousUser', session.profile.userId)
   const ctx = await context(false)
+  // 登录补传成功后先把本机图标引用换成永久地址，防止 local-icon 进入云端配置。
+  if (Object.keys(iconRemap).length) {
+    const mapped = remapLocalIconReferences(ctx.document.snapshot, iconRemap)
+    if (mapped.changed) ctx.document.snapshot = validateDesktop(mapped.value)
+  }
   const recovery = await readStore<LocalDocument>('browserRecovery:' + session.profile.userId)
   if (recovery) ctx.document.accountRecovery = validateDesktop(recovery.snapshot)
   else delete ctx.document.accountRecovery
@@ -672,7 +678,9 @@ async function handle(m: Message): Promise<ViewState> {
   // 登录先切换会话再读取唯一本机配置；这个时机不能迁移旧账号分区，否则会跳过当前访客内容。
   if (m.type === 'login') {
     const session = await connectBrowserSession(await login(m.mode ?? 'password', m.account ?? '', m.secret ?? ''))
-    const ctx = await activateSession(session)
+    // 桌面云同步之前补传本机未同步图标，拿到引用映射后再切换会话。
+    const iconRemap = await syncLocalIcons(session.token)
+    const ctx = await activateSession(session, iconRemap)
     const config = await fetchInitConfig(ctx.session!.token)
     return applyInit(ctx, config, ctx.session!.token, ctx.document.version, ctx.document.baseRevision)
   }
