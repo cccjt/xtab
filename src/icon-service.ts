@@ -3,7 +3,7 @@ import { readStore } from './storage'
 
 /** 图标只保存服务端永久公开地址；上传接口沿用 xTab 固定 API 域名。 */
 const ORIGIN = 'https://api.ycwlsoft.com'
-const MAX_ICON_BYTES = 512 * 1024
+const MAX_ICON_BYTES = 256 * 1024
 const MAX_ICON_SIDE = 256
 
 /** 把 data URL 解码成二进制，避免把整张图片写进桌面配置。 */
@@ -55,7 +55,7 @@ export async function uploadDesktopIcon(source: string | Blob): Promise<string> 
   if (original.size > 4 * 1024 * 1024) throw Error('图标原图不能超过 4 MB')
   // 浏览器端先缩放转 PNG，再按服务端上限校验最终提交大小。
   const blob = await normalizedIconBlob(original)
-  if (blob.size > MAX_ICON_BYTES) throw Error('图标不能超过 512 KB')
+  if (blob.size > MAX_ICON_BYTES) throw Error('图标不能超过 256 KB')
   const form = new FormData()
   form.append('file', blob, blob.type === 'image/png' ? 'icon.png' : 'icon')
   const result = await apiForm<{ url?: unknown }>('/xtab/icons/upload', session.token, form, { timeout: 30000 })

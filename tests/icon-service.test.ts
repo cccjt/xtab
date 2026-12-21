@@ -41,12 +41,12 @@ it('data URL 只接受合法图片 base64', () => {
   expect(() => dataUrlToBlob('data:image/png;base64,***')).toThrow('格式无效')
 })
 
-it('图标按 512 KB 上限校验，超限直接拒绝且不发起请求', async () => {
+it('图标按 256 KB 上限校验，超限直接拒绝且不发起请求', async () => {
   mocks.readStore.mockResolvedValue({ token: 'token' })
   mocks.apiForm.mockResolvedValue({ url: '/xtab/icons/' + 'a'.repeat(64) })
-  const oversized = new Blob([new Uint8Array(512 * 1024 + 1)], { type: 'image/png' })
-  await expect(uploadDesktopIcon(oversized)).rejects.toThrow('图标不能超过 512 KB')
+  const oversized = new Blob([new Uint8Array(256 * 1024 + 1)], { type: 'image/png' })
+  await expect(uploadDesktopIcon(oversized)).rejects.toThrow('图标不能超过 256 KB')
   expect(mocks.apiForm).not.toHaveBeenCalled()
-  const allowed = new Blob([new Uint8Array(512 * 1024)], { type: 'image/png' })
+  const allowed = new Blob([new Uint8Array(256 * 1024)], { type: 'image/png' })
   await expect(uploadDesktopIcon(allowed)).resolves.toBe('https://api.ycwlsoft.com/xtab/icons/' + 'a'.repeat(64))
 })
