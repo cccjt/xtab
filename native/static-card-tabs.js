@@ -85,11 +85,11 @@ const css = `
 .panel{flex:1 1 0;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;padding:.25em .67em 0}
 .list{margin:0;padding:0;list-style:none;height:100%;display:flex;flex-direction:column}
 .list>li{flex:0 0 25%;min-height:0;display:flex;align-items:center;overflow:hidden}
-.item{display:flex;align-items:center;gap:.33em;flex:1 1 0;min-width:0;min-height:0;height:100%;line-height:1.25;padding:.33em 0;color:inherit;text-decoration:none;border-radius:.33em}
+.item{display:flex;align-items:center;gap:.33em;flex:1 1 0;min-width:0;min-height:0;height:100%;font-size:1.2083em;line-height:1.25;padding:.33em 0;color:inherit;text-decoration:none;border-radius:.33em}
 .item:hover{background:#ffffff0b}
 .rank{flex:0 0 1em;text-align:center;color:#9da5b3;font-variant-numeric:tabular-nums}
 li:nth-child(-n+3) .rank{color:#ffac78}
-.title{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.title{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .meta{flex:0 1 auto;max-width:28%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#9da5b3;font-size:.92em;text-align:right}
 .message{margin:16px 4px;color:#b4bac5;overflow-wrap:anywhere;white-space:pre-wrap}
 `;
@@ -171,8 +171,8 @@ export function renderStaticTabs(root, data, { onOpen, onChange, onDetail } = {}
     }
     if (focus) tabs[active].focus();
   }
+  // 榜单切换只由点击或键盘触发，鼠标滑过不改变当前榜单。
   tabs.forEach((tab, index) => {
-    listen(tab, 'mouseenter', () => select(index));
     listen(tab, 'focus', () => select(index));
     listen(tab, 'click', () => select(index));
     listen(tab, 'keydown', event => {

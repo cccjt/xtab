@@ -202,11 +202,15 @@ describe('冻结后的宿主榜单交互', () => {
     expect(ui.detail).not.toHaveBeenCalled()
   })
 
-  it('悬停、聚焦和触摸点击只切换本地榜单，保留各榜滚动位置', () => {
+  it('悬停不切换榜单，聚焦和点击才切换并保留各榜滚动位置', () => {
     const change = vi.fn()
     const ui = mount({ onChange: change })
     ui.panel().scrollTop = 99
     fire(ui.tabs()[1]!, 'mouseenter')
+    expect(ui.links()).toHaveLength(1)
+    expect(ui.tabs()[0]!.attributes['aria-selected']).toBe('true')
+    expect(change).not.toHaveBeenCalled()
+    fire(ui.tabs()[1]!, 'click')
     expect(ui.links()).toHaveLength(0)
     expect(ui.all().some((node) => node.textContent === '暂无内容')).toBe(true)
     expect(ui.tabs()[1]!.attributes['aria-selected']).toBe('true')
