@@ -57,3 +57,13 @@ it('首屏可同步读取同账号和源码的最近显示，配置确认后仍�
     expect(cache.findLatest(other)).toBeNull()
   }
 })
+
+it('月历重复样式只存一份，经过校验和缓存仍保持紧凑，非法样式引用拒绝', () => {
+  const style = { 'font-family': 'x'.repeat(900), 'font-variant': 'y'.repeat(900), color: 'rgb(20, 20, 20)' }
+  const source = { ...card({ tag: 'div', children: Array.from({length: 200}, (_, i) => ({ tag: 'span', style: 0, children: [String(i)] })) }), styles: [style] }
+  const safe = validateStaticCard(source)
+  expect(safe).not.toBeNull()
+  expect(JSON.stringify(safe).length).toBeLessThan(50000)
+  expect(validateStaticCard(safe)).toEqual(safe)
+  for (const index of [-1, 9]) expect(validateStaticCard({...source, tree: {tag:'div',style:index}})).toBeNull()
+})

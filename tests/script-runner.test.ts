@@ -380,6 +380,28 @@ it('只按请求采集白名单节点，保留原位图，输入区阻止休眠�
   expect(r.messages.at(-1).value).toMatchObject({ token: 'b', error: expect.stringContaining('交互') })
 })
 
+it('大型月历样式去重后可采集，业务读取未结束的拒绝允许稍后重试', async () => {
+  const r = runner(false, {TextEncoder, getComputedStyle: () => ({display:'block',visibility:'visible',getPropertyValue:(key:string)=> key==='font-family'||key==='font-variant'?'x'.repeat(900):''})})
+  Object.assign(r.root,{nodeType:1,localName:'main',querySelector:()=>null,getBoundingClientRect:()=>({width:360,height:170}),childNodes:Array.from({length:200},()=>({nodeType:1,localName:'span',childNodes:[{nodeType:3,textContent:'21'}]}))})
+  await r.start('GM_cloudStorage.getItem("preferences")', undefined, 'card')
+  await r.send({type:'xtab-script:staticCapture',token:'busy',mode:'cover'})
+  expect(r.messages.at(-1).value.retryable).toBe(true)
+  const request=r.messages.find(m=>m.value?.service==='storage')
+  await r.send({type:'xtab-script:serviceResult',id:request.value.id,value:null})
+  await r.send({type:'xtab-script:staticCapture',token:'ready',mode:'cover'})
+  expect(r.messages.at(-1).value.error).toBeUndefined()
+  expect(JSON.stringify(r.messages.at(-1).value.card).length).toBeLessThan(50000)
+})
+
+it('静态按钮保留自动宽度，避免计算样式小数截断使中文标题多换一行', async () => {
+  const r=runner(false,{TextEncoder,getComputedStyle:()=>({display:'block',visibility:'visible',getPropertyValue:(key:string)=>key==='width'?'102.984px':''})})
+  const button={nodeType:1,localName:'button',computedStyleMap:()=>new Map([['width',{value:'auto'}]]),childNodes:[{nodeType:3,textContent:'2026年12月'}]}
+  Object.assign(r.root,{nodeType:1,localName:'main',querySelector:()=>null,getBoundingClientRect:()=>({width:360,height:170}),childNodes:[button]})
+  await r.start('',undefined,'card');await r.send({type:'xtab-script:staticCapture',token:'width',mode:'cover'})
+  const value=r.messages.at(-1).value.card
+  expect(value.styles[value.tree.children[0].style].width).toBe('auto')
+})
+
 it('字体与绘制等待期间新增私密区域，最终采集仍拒绝保存', async () => {
   const frames: Function[] = []
   const r = runner(false, { TextEncoder, requestAnimationFrame: (fn: Function) => frames.push(fn), getComputedStyle: () => ({ display: 'block', visibility: 'visible', getPropertyValue: () => '' }) })

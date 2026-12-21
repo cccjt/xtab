@@ -31,12 +31,15 @@ export function validateStaticCard(value) {
     if (!plain(value) || bytes(value) > MAX_ITEM || ![value.width, value.height].every(n => Number.isFinite(n) && n > 0 && n <= 4096)) return null;
     if (!['light', 'dark'].includes(value.theme)) return null;
     let count = 0;
+    // 重复计算样式用表索引保存，月历等多节点卡片不会因重复字段撑满缓存。
+    const styleTable = [], styleIndex = new Map();
     const visit = (node, depth = 0) => {
       if (++count > 500 || depth > 24) throw Error('静态卡片过于复杂');
       if (typeof node === 'string') return node;
       if (!plain(node) || !tags.has(node.tag)) throw Error('不支持此静态节点');
       const style = {}, attributes = {};
-      const inputStyle = Number.isInteger(node.style) ? value.styles?.[node.style] : node.style;
+      if (Number.isInteger(node.style) && (node.style < 0 || !Array.isArray(value.styles) || !plain(value.styles[node.style]))) throw Error('静态样式引用无效');
+      const inputStyle = Number.isInteger(node.style) ? value.styles[node.style] : node.style;
       if (inputStyle !== undefined && !plain(inputStyle)) throw Error('静态样式无效');
       for (const [key, val] of Object.entries(inputStyle || {})) {
         if (!styles.has(key) || typeof val !== 'string' || val.length > 1000 || /url|image-set|expression|var\s*\(|[\\@;{}<>]/i.test(val) || key === 'position' && !['static', 'relative', 'absolute'].includes(val)) throw Error('静态样式不安全');
@@ -48,9 +51,11 @@ export function validateStaticCard(value) {
         attributes[key] = val;
       }
       if (node.children !== undefined && !Array.isArray(node.children)) throw Error('静态节点无效');
-      return { tag: node.tag, style, attrs: attributes, children: (node.children || []).map(child => visit(child, depth + 1)) };
+      const signature = JSON.stringify(style);
+      if (!styleIndex.has(signature)) { styleIndex.set(signature, styleTable.length); styleTable.push(style); }
+      return { tag: node.tag, style: styleIndex.get(signature), attrs: attributes, children: (node.children || []).map(child => visit(child, depth + 1)) };
     };
-    const result = { width: value.width, height: value.height, theme: value.theme, tree: visit(value.tree) };
+    const result = { width: value.width, height: value.height, theme: value.theme, tree: visit(value.tree), styles: styleTable };
     return bytes(result) <= MAX_ITEM ? result : null;
   } catch { return null; }
 }
@@ -61,7 +66,7 @@ export function renderStaticCard(root, card) {
   const make = node => {
     if (typeof node === 'string') return doc.createTextNode(node);
     const element = svgTags.has(node.tag) ? doc.createElementNS('http://www.w3.org/2000/svg', node.tag) : doc.createElement(node.tag);
-    for (const [key, val] of Object.entries(node.style)) element.style.setProperty(key, val);
+    for (const [key, val] of Object.entries(safe.styles[node.style])) element.style.setProperty(key, val);
     for (const [key, val] of Object.entries(node.attrs)) element.setAttribute(key, val);
     for (const child of node.children) element.append(make(child));
     return element;

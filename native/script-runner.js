@@ -69,7 +69,7 @@
   if(view!=='card'||disposed)return;
   try{
    const root=document.getElementById('root');
-   function assertSafe(){if(requests.size||loads.size||mediaPlayers.size||(mode!=='cover'&&(menuEntries.size||detailClosedListeners.size))||root.matches?.('[contenteditable],[data-xtab-private],[aria-busy="true"],[data-xtab-loading]')||root.querySelector?.('input,textarea,select,[contenteditable],[data-xtab-private],video,audio,canvas,[aria-busy="true"],[data-xtab-loading]'))throw Error('卡片仍有交互、任务或私密内容');}
+   function assertSafe(){if(requests.size||loads.size)throw Object.assign(Error('卡片业务读取尚未结束'),{retryable:true});if(mediaPlayers.size||(mode!=='cover'&&(menuEntries.size||detailClosedListeners.size))||root.matches?.('[contenteditable],[data-xtab-private],[aria-busy="true"],[data-xtab-loading]')||root.querySelector?.('input,textarea,select,[contenteditable],[data-xtab-private],video,audio,canvas,[aria-busy="true"],[data-xtab-loading]'))throw Error('卡片仍有交互、任务或私密内容');}
    assertSafe();
    if(mode==='entry'){send('staticCapture',{token,safe:true});return;}
    if(document.fonts?.ready)await document.fonts.ready;
@@ -77,7 +77,7 @@
    if(disposed)throw Error('卡片已停止');assertSafe();
    const allowed=new Set('div span p b strong em i small br ul ol li section article header footer main h1 h2 h3 h4 img svg g path circle ellipse rect line polyline polygon text tspan time label figure figcaption dl dt dd abbr mark hr'.split(' '));
    const svgAttrs=new Set('viewBox d cx cy r rx ry x y x1 x2 y1 y2 width height points fill stroke stroke-width stroke-linecap stroke-linejoin fill-rule clip-rule preserveAspectRatio'.split(' '));
-   const keys='display position box-sizing width height min-width min-height max-width max-height padding padding-top padding-right padding-bottom padding-left margin margin-top margin-right margin-bottom margin-left border border-width border-style border-color border-radius border-top border-right border-bottom border-left background-color background-image background-size background-position background-repeat color opacity font-family font-size font-weight font-style line-height letter-spacing text-align text-decoration white-space word-break overflow overflow-x overflow-y text-overflow flex flex-direction flex-wrap flex-grow flex-shrink flex-basis align-items align-self align-content justify-content gap row-gap column-gap grid-template-columns grid-template-rows grid-column grid-row vertical-align top right bottom left transform transform-origin object-fit object-position box-shadow fill stroke stroke-width text-shadow list-style-type list-style-position word-spacing font-variant font-variant-numeric isolation z-index'.split(' ');let count=0;
+   const keys='display position box-sizing width height min-width min-height max-width max-height padding padding-top padding-right padding-bottom padding-left margin margin-top margin-right margin-bottom margin-left border border-width border-style border-color border-radius border-top border-right border-bottom border-left background-color background-image background-size background-position background-repeat color opacity font-family font-size font-weight font-style line-height letter-spacing text-align text-decoration white-space word-break overflow overflow-x overflow-y text-overflow flex flex-direction flex-wrap flex-grow flex-shrink flex-basis align-items align-self align-content justify-content gap row-gap column-gap grid-template-columns grid-template-rows grid-column grid-row vertical-align top right bottom left transform transform-origin object-fit object-position box-shadow fill stroke stroke-width text-shadow list-style-type list-style-position word-spacing font-variant font-variant-numeric isolation z-index'.split(' ');let count=0;const styleTable=[],styleIndex=new Map();
    function copy(node,depth=0){
     if(++count>500||depth>24)throw Error('静态卡片过于复杂');
     if(node.nodeType===3)return node.textContent||'';
@@ -86,16 +86,20 @@
     if(['a','button','form'].includes(tag))tag='div';if(!allowed.has(tag))throw Error('无法静态化此节点');
     const css=getComputedStyle(node);if(css.display==='none'||css.visibility==='hidden')return null;
     const style={};for(const key of keys){const value=css.getPropertyValue(key);if(value&&!/url|image-set|expression|var\s*\(|[\\@;{}<>]/i.test(value))style[key]=value;}
+    // 自动宽度按钮保持内容自适应，避免像素序列化截断后中文标题意外换行。
+    if(node.localName==='button'&&node.computedStyleMap?.().get('width')?.value==='auto')style.width='auto';
     if(style.position==='fixed'||style.position==='sticky')throw Error('静态卡片不能越界定位');
     if(node===root)Object.assign(style,{position:'relative',left:'0px',top:'0px',right:'auto',bottom:'auto',margin:'0px',transform:'none'});
     const attrs={};if(tag==='img'){const src=node.currentSrc||node.src;if(!node.complete||!node.naturalWidth||typeof src!=='string'||src.length>64000||!/^data:image\/(?:png|jpeg|webp|gif);base64,[a-zA-Z0-9+/=]+$/.test(src))throw Error('静态图片尚未就绪或不是内嵌位图');attrs.src=src;}
     if(node.namespaceURI==='http://www.w3.org/2000/svg')for(const attr of node.attributes||[])if(svgAttrs.has(attr.name))attrs[attr.name]=attr.value;
-    return{tag,style,attrs,children:Array.from(node.childNodes||[]).map(child=>copy(child,depth+1)).filter(child=>child!==null)};
+    // 相同样式只传一份，维持原 256 KB 上限而不丢失月历节点。
+    const signature=JSON.stringify(style);if(!styleIndex.has(signature)){styleIndex.set(signature,styleTable.length);styleTable.push(style);}
+    return{tag,style:styleIndex.get(signature),attrs,children:Array.from(node.childNodes||[]).map(child=>copy(child,depth+1)).filter(child=>child!==null)};
    }
-   const rect=root.getBoundingClientRect(),card={width:rect.width,height:rect.height,theme:layout.theme,tree:copy(root)};
+   const rect=root.getBoundingClientRect(),card={width:rect.width,height:rect.height,theme:layout.theme,tree:copy(root),styles:styleTable};
    if(new TextEncoder().encode(JSON.stringify(card)).length>256*1024)throw Error('静态卡片超过大小上限');
    send('staticCapture',{token,card});
-  }catch(error){send('staticCapture',{token,error:String(error?.message||error)});}
+  }catch(error){send('staticCapture',{token,error:String(error?.message||error),retryable:error?.retryable===true});}
  }
  // 声明只表示请求受理，宿主仍需通过写入/媒体屏障才能卸载。
  async function declareStatic(mode,options){

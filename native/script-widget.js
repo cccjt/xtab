@@ -196,15 +196,15 @@ export default {props:{data:Object,visible:{type:Boolean,default:true},preview:B
   const valid=()=>current===run&&generation===staticGeneration&&configVersion===configSerial&&!destroying&&!declaredStatic&&cardMounted.value;
   const attempt=async()=>{
    if(!valid())return;
-   if(!cardPainted.value||!cardReady.value||detailActive.value||!host?.canSleep()||error.value){if(++attempts<30)coverTimer=setTimeout(attempt,500);return;}
+   if(!cardPainted.value||!cardReady.value||detailActive.value||!host?.canSleep()||error.value){if(++attempts<30)coverTimer=setTimeout(attempt,500);else if(cardPainted.value&&staticRecord.value?.mode==='cover')clearStatic();return;}
    const controller=new AbortController();coverAbort=controller;
    try{await cardActivationQueue.enqueue({key:wakeKey+':cover:'+current,kind:'maintenance',priority:-10,signal:controller.signal,run:async signal=>{
-    if(!valid()||!host?.canSleep())return;await host.waitForIdle();
+    if(!valid())return;if(!host?.canSleep())throw Object.assign(Error('卡片仍在处理任务'),{retryable:true});await host.waitForIdle();
     const value=await captureCard({mode:'cover'},signal);
-    if(!valid()||!host?.canSleep())return;
+    if(!valid())return;if(!host?.canSleep())throw Object.assign(Error('卡片仍在处理任务'),{retryable:true});
     const card=validateStaticCard(value);if(card)cache.write(staticKey,{card,mode:'cover'},staticRevision);
     if(staticRecord.value?.mode==='cover')clearStatic();
-   }});}catch{if(valid()&&staticRecord.value?.mode==='cover'&&cardPainted.value)clearStatic();}
+   }});}catch(reason){if(valid()&&reason?.retryable&&++attempts<30){coverTimer=setTimeout(attempt,500);return;}if(valid()&&staticRecord.value?.mode==='cover'&&cardPainted.value)clearStatic();}
   };
   coverTimer=setTimeout(attempt,300);
  }
@@ -877,7 +877,7 @@ function detailRequest(target,params){
   if(type==='xtab-script:pageMessage'){try{cardPageChannel?.post(value?.data);}catch(reason){error.value=reason.message;debugEvent({type:'error',message:error.value});}return;}
   if(type==='xtab-script:ready'){cardReady.value=true;bootFinish?.();debugEvent({type:'ready'});return;}
   // 新实例真正绘制后交还交互；首屏封面的采集另走空闲队列。
-  if(type==='xtab-script:viewPainted'){cardPainted.value=true;if(staticRecord.value?.mode==='cover')clearStatic();scheduleCover();return;}
+  if(type==='xtab-script:viewPainted'){cardPainted.value=true;scheduleCover();return;}
   // 组件内部无法继续滚动时，把滚轮/触屏增量交给桌面滚动和分组切换。
   if(type==='xtab-script:gesture'){
    if(!props.preview&&!props.debug&&view.value==='card'&&typeof window.dispatchEvent==='function'&&typeof CustomEvent==='function'){
@@ -1003,7 +1003,7 @@ function detailRequest(target,params){
   await nextTick();finishRefresh();
  }
  // 卡片休眠与首屏封面共用安全采集，取消仅影响当前请求。
- function captureCard(descriptor,signal){if(signal.aborted)return Promise.reject(Error('静态采集已取消'));if(capturePending)return Promise.reject(Error('静态采集进行中'));const current=layout();const entry={width:current.width||300,height:current.height||140,theme:snapshotTheme(),tree:{tag:'div',style:{display:'flex','flex-direction':'column','align-items':'center','justify-content':'center',width:'100%',height:'100%',gap:'8px'},children:[...(descriptor.icon?[{tag:'img',attrs:{src:descriptor.icon},style:{width:'48px',height:'48px'}}]:[]),descriptor.title]}};return new Promise((resolve,reject)=>{const token=crypto.randomUUID(),timer=setTimeout(()=>finish({error:'静态采集超时'}),4000);const abort=()=>finish({error:'静态采集已取消'});function finish(value){clearTimeout(timer);signal.removeEventListener('abort',abort);if(capturePending?.token===token)capturePending=null;value.error?reject(Error(value.error)):resolve(descriptor.mode==='entry'&&value.safe===true?entry:value.card);}capturePending={token,finish};signal.addEventListener('abort',abort,{once:true});post({type:'xtab-script:staticCapture',token,mode:descriptor.mode});});}
+ function captureCard(descriptor,signal){if(signal.aborted)return Promise.reject(Error('静态采集已取消'));if(capturePending)return Promise.reject(Error('静态采集进行中'));const current=layout();const entry={width:current.width||300,height:current.height||140,theme:snapshotTheme(),tree:{tag:'div',style:{display:'flex','flex-direction':'column','align-items':'center','justify-content':'center',width:'100%',height:'100%',gap:'8px'},children:[...(descriptor.icon?[{tag:'img',attrs:{src:descriptor.icon},style:{width:'48px',height:'48px'}}]:[]),descriptor.title]}};return new Promise((resolve,reject)=>{const token=crypto.randomUUID(),timer=setTimeout(()=>finish({error:'静态采集超时'}),4000);const abort=()=>finish({error:'静态采集已取消'});function finish(value){clearTimeout(timer);signal.removeEventListener('abort',abort);if(capturePending?.token===token)capturePending=null;value.error?reject(Object.assign(Error(value.error),{retryable:value.retryable===true})):resolve(descriptor.mode==='entry'&&value.safe===true?entry:value.card);}capturePending={token,finish};signal.addEventListener('abort',abort,{once:true});post({type:'xtab-script:staticCapture',token,mode:descriptor.mode});});}
  life=createCardLifecycle({key:wakeKey,queue:cardActivationQueue,adapter:{
   startCard:signal=>new Promise(resolve=>{if(destroying||signal.aborted||detailActive.value||props.visible===false||!props.preview&&(globalThis.document?.hidden||!intersecting)){finishRefresh();resolve();return;}declaredStatic=false;cardPainted.value=false;running.value=true;cardMounted.value=true;let timeout;const finish=()=>{clearTimeout(timeout);signal.removeEventListener('abort',finish);bootFinish=null;resolve();};bootFinish=finish;signal.addEventListener('abort',finish,{once:true});timeout=setTimeout(()=>{error.value='卡片初始化超时，请重新加载组件';void sleepCard();},15000);}),
   waitForIdle:async()=>{await host?.waitForIdle();},canSleep:()=>!destroying&&!detailActive.value&&!props.debug&&!debugSink&&!overrideSource&&!error.value&&!!host?.canSleep(),

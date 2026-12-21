@@ -47,6 +47,20 @@ it('普通展示卡片保存 HTML 首屏封面但继续运行，下次打开先�
   } finally { vi.useRealTimers() }
 })
 
+it('首屏封面采集遇到暂时读取忙会重试并缓存，刷新时继续显示旧卡片', async () => {
+  vi.useFakeTimers()
+  try {
+    let calls=0
+    const w=widget({preview:false,captureReply:()=>++calls===1?{error:'业务读取中',retryable:true}:{card:{width:300,height:140,theme:'light',tree:{tag:'div',children:['已加载']}}}})
+    await w.frame.attrs.onLoad();w.receive('xtab-script:ready',null);w.receive('xtab-script:viewPainted',null)
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(calls).toBe(2)
+    const next=widget({preview:false,displayCache:w.displayCache,initialService:()=>new Promise(()=>{})})
+    expect(next.exposed.status().static).toBe(true)
+    w.unmount();next.unmount()
+  }finally{vi.useRealTimers()}
+})
+
 it('无定时数据的展示卡片关闭详情后重新读取，入口卡片继续保持静态', async () => {
   for (const mode of ['ready', 'entry']) {
     const w = widget({ preview: false })
@@ -441,6 +455,7 @@ function widget(
     queue?: ReturnType<typeof createCardActivationQueue>
     displayCache?: ReturnType<typeof staticCards.createStaticCardCache>
     initialService?: Function
+    captureReply?: (message: any) => any
   } = {},
 ) {
   const messages: any[] = [],
@@ -448,7 +463,7 @@ function widget(
     hosts: any[] = [],
     listeners = new Map<string, Function>()
   let restart!: Function, unmount!: Function
-  const source = { postMessage: (value: any) => { messages.push(structuredClone(value)); if(value.type === 'xtab-script:staticCapture') queueMicrotask(()=>listeners.get('message')?.({ source, data: { type: 'xtab-script:staticCapture', run: value.run, value: value.mode === 'entry' ? { token: value.token, safe: true } : { token: value.token, card: { width: 300, height: 140, theme: 'light', tree: { tag: 'div', children: ['缓存内容'] } } } } })) } }
+  const source = { postMessage: (value: any) => { messages.push(structuredClone(value)); if(value.type === 'xtab-script:staticCapture') queueMicrotask(()=>listeners.get('message')?.({ source, data: { type: 'xtab-script:staticCapture', run: value.run, value: options.captureReply ? {token:value.token,...options.captureReply(value)} : value.mode === 'entry' ? { token: value.token, safe: true } : { token: value.token, card: { width: 300, height: 140, theme: 'light', tree: { tag: 'div', children: ['缓存内容'] } } } } })) } }
   const props = reactive({
     data: {
       id: 'test',

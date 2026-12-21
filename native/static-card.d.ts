@@ -1,6 +1,6 @@
 export const STATIC_CARD_PREFIX: string
 export const staticStyleKeys: string[]
-export interface StaticCard { width: number; height: number; theme: string; tree: any }
+export interface StaticCard { width: number; height: number; theme: string; tree: any; styles?: Record<string, string>[] }
 export interface StaticRecord { card: StaticCard; action?: any; mode?: 'cover' | 'static'; refreshOnDetailClose?: boolean; nextRefreshAt?: number | null; savedAt?: number }
 export function validateStaticCard(value: unknown): StaticCard | null
 export function validateStaticAction(value: unknown): any
