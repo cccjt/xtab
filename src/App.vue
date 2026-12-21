@@ -1105,8 +1105,7 @@ onUnmounted(() => {
     ><section class="native-backup backup-panel" role="dialog" aria-modal="true" aria-label="备份与恢复"
       ><header
         ><h2>备份与恢复</h2><button aria-label="关闭备份" @click="close"><X :size="20" /></button></header
-      ><p class="backup-intro">按时间点保存桌面布局与组件配置，最多保留 {{ BACKUP_LIMIT }} 个备份。</p>
-      <div v-if="!state.profile || state.document.authExpired" class="backup-local-tip">
+      ><div v-if="!state.profile || state.document.authExpired" class="backup-local-tip">
         <Cloud :size="16" /><span>当前未登录，备份仅保存在本机，不同步到云端；登录后会自动同步。</span>
       </div>
       <div class="backup-section">

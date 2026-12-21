@@ -512,9 +512,6 @@
   min-height: 0;
   overflow: hidden;
 }
-.backup-panel .backup-intro {
-  margin-bottom: 14px;
-}
 .backup-local-tip {
   display: flex;
   align-items: flex-start;
