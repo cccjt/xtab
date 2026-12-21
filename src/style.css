@@ -37,12 +37,20 @@ button {
   background: none;
 }
 button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-textarea:focus-visible,
-select:focus-visible {
+a:focus-visible {
   outline: 2px solid #9ccfc1;
   outline-offset: 4px;
+}
+/* 输入框不显示浏览器或组件库自定义的焦点框，保留各控件自己的边框反馈。 */
+input:focus,
+input:focus-visible,
+textarea:focus,
+textarea:focus-visible,
+select:focus,
+select:focus-visible,
+[contenteditable]:focus,
+[contenteditable]:focus-visible {
+  outline: none !important;
 }
 input,
 select,
