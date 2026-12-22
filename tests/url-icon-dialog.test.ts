@@ -286,6 +286,21 @@ it('获取结果展示清晰候选数量和低清过滤数量', async () => {
   expect(d.nodes().find((n) => n.props.role === 'status')?.children).toBe('已获取 1 张清晰图标，已过滤 4 张小于 16KB 或低清的图片')
 })
 
+it('Esc 与点击遮罩可关闭弹窗，点弹窗内部不关闭', () => {
+  const d = dialog()
+  const prevented = { preventDefault: 0, stopPropagation: 0 }
+  d.listeners.keydown({ key: 'Escape', preventDefault: () => prevented.preventDefault++, stopPropagation: () => prevented.stopPropagation++ })
+  expect(d.closes).toHaveLength(1)
+  expect(prevented).toEqual({ preventDefault: 1, stopPropagation: 1 })
+
+  const overlay = d.nodes().find((node) => node.props.class === 'xtab-library-overlay')!
+  const section = d.nodes().find((node) => node.props.class === 'xtab-library xtab-url-dialog')!
+  overlay.props.onClick({ target: section, currentTarget: overlay })
+  expect(d.closes).toHaveLength(1)
+  overlay.props.onClick({ target: overlay, currentTarget: overlay })
+  expect(d.closes).toHaveLength(2)
+})
+
 it('低清候选和当前图标都标注低清，仍可保存；换网址清除旧标记', async () => {
   const d = dialog({ url: 'https://example.com/', name: '示例', type: 'icon', src: 'data:image/png;base64,AQ==' }, async () => ({
     src: 'data:image/png;base64,AQ==',

@@ -818,9 +818,10 @@
   line-height: 15px;
   flex: none;
 }
-/* 简介按实际行数占位，单行内容不在推荐尺寸上方预留空行。 */
+/* 简介固定预留两行，超出两行省略，避免卡片高度随文案长短跳动。 */
 .xtab-store-desc {
   margin: 0;
+  min-height: 36px;
   font-size: 12px;
   line-height: 18px;
   color: #6f7f93;

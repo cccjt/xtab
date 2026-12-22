@@ -30,6 +30,8 @@ export default {props:{item:Object},emits:['close'],setup(props,{emit}){
  let disposed=false,revision=0,request,previousFocus;
  function cancelImage(){revision++;request?.abort();request=null;loading.value=uploading.value=false;}
  function close(){cancelImage();emit('close');}
+ // Esc 与点击遮罩按关闭按钮同样的规则退出；保存中不打断落盘。
+ function dismiss(){if(saving.value)return;close();}
  function reset(){cancelImage();url.value=name.value=text.value='';textManual.value=false;source.value=retained.value='';images.value=[];lowQualityImages.value=[];type.value='text';autoColor.value=true;color.value='#1890ff';backgrounds.value={};error.value='';if(file.value)file.value.value='';}
  // 配色只随当前选择更新；异步结果不能覆盖手动选色或后来选择的图片。
  async function imageColor(image){if(!image)return '#ffffff';if(backgrounds.value[image])return backgrounds.value[image];const value=await readIconBackground(image);backgrounds.value={...backgrounds.value,[image]:value};return value;}
@@ -57,8 +59,8 @@ export default {props:{item:Object},emits:['close'],setup(props,{emit}){
   else{const group=groups.value.find(group=>group.id===target.value);if(!group)throw Error('请选择添加分组');if(group.children.length>=200)throw Error('此分组最多添加 200 个图标');const {default:add}=await import('./addToDesk-DdSV-SpL.js');if(disposed)return;active.value=target.value;await add({...fields});}
   if(disposed)return;if(keepOpen&&!props.item){reset();notice.value='已添加，可继续添加下一个图标';await nextTick();dialog.value?.querySelector('input')?.focus();}else close();
  }catch(reason){if(!disposed)error.value=String(reason.message||reason);}finally{saving.value=false;}}
- // 与添加组件一致：只通过显式按钮关闭，Tab 焦点始终留在弹窗内。
- function keyboard(event){if(event.key==='Escape'){event.preventDefault();event.stopPropagation();return;}if(event.key!=='Tab'||!dialog.value)return;const nodes=[...dialog.value.querySelectorAll('button,input,select')].filter(el=>!el.disabled&&el.getClientRects().length),first=nodes[0],last=nodes.at(-1);if(event.shiftKey&&(document.activeElement===first||document.activeElement===dialog.value)){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}
+ // Esc 和遮罩点击可关闭，Tab 焦点仍循环在弹窗内。
+ function keyboard(event){if(event.key==='Escape'){event.preventDefault();event.stopPropagation();dismiss();return;}if(event.key!=='Tab'||!dialog.value)return;const nodes=[...dialog.value.querySelectorAll('button,input,select')].filter(el=>!el.disabled&&el.getClientRects().length),first=nodes[0],last=nodes.at(-1);if(event.shiftKey&&(document.activeElement===first||document.activeElement===dialog.value)){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}
  mounted(()=>{previousFocus=document.activeElement;dialog.value?.querySelector('input')?.focus();if(source.value&&autoColor.value)void matchColor(source.value);});window.addEventListener('keydown',keyboard);
  unmounted(()=>{disposed=true;cancelImage();window.removeEventListener('keydown',keyboard);if(previousFocus?.isConnected)previousFocus.focus();});
  const icon=(component)=>h(component,{size:16,'aria-hidden':'true'});
@@ -74,7 +76,7 @@ export default {props:{item:Object},emits:['close'],setup(props,{emit}){
  function tile(kind,label,child,image=''){const selected=type.value===kind&&(kind!=='icon'||source.value===image);if(kind==='icon'&&lowQualityImages.value.includes(image))label+=' · 低清';return h('button',{key:kind+image,type:'button',class:['xtab-url-tile',selected?'is-selected':''],'aria-label':label,'aria-pressed':selected,onClick:()=>{cancelImage();type.value=kind;if(kind==='icon'){source.value=image;return matchColor(image);}if(autoColor.value)color.value='#1890ff';}},[h('span',{class:'xtab-url-tile-image',style:{background:tileBackground(kind,image)}},[child,selected?h('span',{class:'xtab-url-selected'},[icon(IconCheck)]):null]),h('span',null,label)]);}
  // 当前图片固定保留；同地址候选只展示一次，文字预览复用桌面自适应字体组件。
  function imageTiles(){return [retained.value?tile('icon','当前图标',h('img',{src:retained.value,alt:''}),retained.value):null,tile('text','文字图标',h(TextIcon,{text:text.value.trim()||name.value.trim()||'文字',bgColor:tileBackground('text')})),...images.value.map((image,index)=>image===retained.value?null:tile('icon',`候选图标 ${index+1}`,h('img',{src:image,alt:''}),image))];}
- return ()=>h(Teleport,{to:'body'},[h('div',{class:'xtab-library-overlay'},[h('section',{ref:dialog,class:'xtab-library xtab-url-dialog',role:'dialog','aria-modal':'true','aria-label':props.item?'编辑图标':'添加图标',tabindex:-1},[
+ return ()=>h(Teleport,{to:'body'},[h('div',{class:'xtab-library-overlay',onClick:event=>{if(event.target===event.currentTarget)dismiss();}},[h('section',{ref:dialog,class:'xtab-library xtab-url-dialog',role:'dialog','aria-modal':'true','aria-label':props.item?'编辑图标':'添加图标',tabindex:-1},[
   h('header',{class:'xtab-url-header'},[h('h2',null,props.item?'编辑图标':'添加图标'),!props.item?h('label',{class:'xtab-group-select'},[h('span',null,'添加到'),h('select',{'aria-label':'添加到分组',value:target.value,onChange:event=>target.value=event.target.value},groups.value.map(group=>h('option',{value:group.id},group.name)))]):null,h('button',{type:'button',class:'xtab-url-close','aria-label':'关闭添加图标',disabled:saving.value,onClick:close},[icon(IconX)])]),
   h('form',{class:'xtab-url-body',onSubmit:event=>{event.preventDefault();void save();}},[
    h('div',{class:'xtab-url-card'},[field('网址',url,{placeholder:'example.com',autocomplete:'url',inputmode:'url',autocapitalize:'off',spellcheck:false}),field('名称',name,{placeholder:'网站名称',maxlength:40})]),

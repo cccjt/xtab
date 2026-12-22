@@ -182,6 +182,11 @@ export default {
       cancelImage()
       emit('close')
     }
+    /** Esc 与点击遮罩按关闭按钮同样的规则退出；保存中不打断落盘。 */
+    function dismiss() {
+      if (saving.value) return
+      close()
+    }
     function reset() {
       cancelImage()
       url.value = name.value = text.value = ''
@@ -341,11 +346,12 @@ export default {
         saving.value = false
       }
     }
-    // 与添加组件一致：只通过显式按钮关闭，Tab 焦点始终留在弹窗内。
+    // Esc 和遮罩点击可关闭，Tab 焦点仍循环在弹窗内。
     function keyboard(event) {
       if (event.key === 'Escape') {
         event.preventDefault()
         event.stopPropagation()
+        dismiss()
         return
       }
       if (event.key !== 'Tab' || !dialog.value) return
@@ -491,7 +497,12 @@ export default {
     }
     return () =>
       h(Teleport, { to: 'body', disabled: true }, [
-        h('div', { class: 'xtab-library-overlay' }, [
+        h('div', {
+          class: 'xtab-library-overlay',
+          onClick: (event) => {
+            if (event.target === event.currentTarget) dismiss()
+          },
+        }, [
           h(
             'section',
             {
