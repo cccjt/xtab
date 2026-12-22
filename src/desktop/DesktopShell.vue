@@ -8,7 +8,7 @@ import DesktopMessage from './DesktopMessage.vue'
 import DesktopDialog, { type DialogField } from './DesktopDialog.vue'
 import DesktopShareDialog from './DesktopShareDialog.vue'
 import { detailUrl } from '../../native/script-share.js'
-import { resolveEntrySharePluginId } from './share-link'
+import { entrySharePluginId } from './share-link'
 import DesktopIconDialog from './DesktopIconDialog.vue'
 import DesktopConfirm from './DesktopConfirm.vue'
 import DesktopWallpaper from './DesktopWallpaper.vue'
@@ -1232,16 +1232,17 @@ const menuItems = computed<DesktopMenuItem[]>(() => {
         { key: 'release', label: '释放' },
       ]
     // 组件类条目统一提供「属性」查看详情，编辑入口收进属性界面；其余图标保留图标编辑。
-    else if (state.entry.type === 'component')
+    else if (state.entry.type === 'component') {
+      const share = entrySharePluginId(state.entry.config) ? [{ key: 'share', label: '分享' }] : []
       base = [
         { key: 'move', label: '移动' },
         ...(isOfficialWidgetTemplate(state.entry.template) ? [] : [{ key: 'open', label: '在新标签页打开' }]),
-        { key: 'share', label: '分享' },
+        ...share,
         { key: 'resize', label: '修改尺寸' },
         { key: 'properties', label: '属性' },
         { key: 'remove', label: '删除' },
       ]
-    else
+    } else
       base = [
         { key: 'move', label: '移动' },
         { key: 'open', label: '在新标签页打开' },
@@ -1625,27 +1626,9 @@ function openEntryProperties(entry: DesktopEntry) {
 }
 
 /** 桌面组件右键「分享」：仅已发布到商城的组件生成固定官网详情链接并打开分享弹窗。 */
-async function openShare(entry: DesktopEntry) {
+function openShare(entry: DesktopEntry) {
   menu.value = undefined
-  const service = props.service
-  let pluginId = ''
-  try {
-    pluginId = await resolveEntrySharePluginId(entry, {
-      readDraft:
-        typeof service === 'function'
-          ? async (id) => (await service('scriptDraft', { action: 'read', id })) as { pluginId?: string }
-          : undefined,
-      verifyPublished:
-        typeof service === 'function'
-          ? async (id) => {
-              const result = await service('plugin', { action: 'detail', id })
-              return result?.plugin?.published === true
-            }
-          : undefined,
-    })
-  } catch {
-    pluginId = ''
-  }
+  const pluginId = entrySharePluginId(entry.config)
   if (!pluginId) {
     showDesktopMessage('该组件尚未发布到组件商城，发布后可分享', 'warning')
     return
@@ -1862,7 +1845,7 @@ function onMenuSelect(key: string) {
   // 组件属性复用组件商城的详情页展示当前桌面实例。
   if (key === 'properties' && state.kind === 'entry') return openEntryProperties(state.entry)
   if (key === 'share' && state.kind === 'entry') {
-    void openShare(state.entry)
+    openShare(state.entry)
     return
   }
   if (key === 'copy' && state.kind === 'entry') return copyEntry(state.entry)

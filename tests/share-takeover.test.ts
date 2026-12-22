@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { extensionDetailTarget } from '../src/share-takeover'
 import { sharedDetailIdentity, sharedDetailLayout } from '../src/plugin-detail-share'
-import { entrySharePluginId, resolveEntrySharePluginId } from '../src/desktop/share-link'
+import { entrySharePluginId } from '../src/desktop/share-link'
 
 const PLUGIN_ID = 'p-7b98e5524bd64d52bbcb80bb'
 const OFFICIAL_LINK = `https://xtab.ycwlsoft.com/plugin.html#/detail/${PLUGIN_ID}`
@@ -90,20 +90,14 @@ it('整页详情布局占满视口并校验尺寸与主题', () => {
   })
 })
 
-it('仅已关联商城的桌面组件可直接分享；本机草稿需读取草稿并确认已发布', async () => {
+it('仅已关联商城的桌面组件可分享，本地草稿和分享导入组件不显示分享入口', () => {
   expect(entrySharePluginId({ pluginId: PLUGIN_ID, scriptShared: false })).toBe(PLUGIN_ID)
   expect(entrySharePluginId({ pluginId: 'local-123' })).toBe('')
   expect(entrySharePluginId({ pluginId: PLUGIN_ID, localDraft: true })).toBe('')
   expect(entrySharePluginId({ pluginId: PLUGIN_ID, scriptShared: true })).toBe('')
+  expect(entrySharePluginId({ scriptUid: 'draft-1', localDraft: true })).toBe('')
+  expect(entrySharePluginId({ scriptUid: 'draft-1' })).toBe('')
   expect(entrySharePluginId(null)).toBe('')
-
-  const readDraft = async () => ({ pluginId: PLUGIN_ID })
-  expect(await resolveEntrySharePluginId({ config: { scriptUid: 'draft-1' } }, { readDraft, verifyPublished: async () => true })).toBe(
-    PLUGIN_ID,
-  )
-  expect(await resolveEntrySharePluginId({ config: { scriptUid: 'draft-1' } }, { readDraft, verifyPublished: async () => false })).toBe('')
-  expect(await resolveEntrySharePluginId({ config: { pluginId: PLUGIN_ID } }, { readDraft })).toBe(PLUGIN_ID)
-  expect(await resolveEntrySharePluginId({ config: { scriptUid: 'draft-1' } }, { readDraft: async () => null })).toBe('')
 })
 
 it('整页详情页以 detail 视图运行公开组件，并支持关闭与详情内跳转', () => {
@@ -118,9 +112,9 @@ it('整页详情页以 detail 视图运行公开组件，并支持关闭与详�
   expect(readFileSync('src/plugin-page.css', 'utf8')).toContain('.xtab-page-loading')
 })
 
-it('桌面组件右键菜单包含分享入口，弹窗展示链接并支持复制', () => {
+it('桌面组件右键菜单按发布状态显示分享入口，弹窗展示链接并支持复制', () => {
   const shell = readFileSync('src/desktop/DesktopShell.vue', 'utf8')
-  expect(shell).toContain("{ key: 'share', label: '分享' }")
+  expect(shell).toContain("entrySharePluginId(state.entry.config) ? [{ key: 'share', label: '分享' }] : []")
   expect(shell).toContain("if (key === 'share' && state.kind === 'entry')")
   expect(shell).toContain('<DesktopShareDialog')
   expect(shell).toContain("showDesktopMessage('分享链接已复制', 'success')")
