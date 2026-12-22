@@ -8,6 +8,7 @@ import { watchStore } from '../storage'
 import NativeClock from './NativeClock.vue'
 import NativeSearch from './NativeSearch.vue'
 import { friendlyError } from '../friendly-error'
+import { isNativeWidgetDragControl } from './native-widget-drag'
 
 const props = defineProps<{ entry: DesktopEntry }>()
 const kind = computed(() => builtinWidgetKind(props.entry))
@@ -61,9 +62,13 @@ function save(key: string, value: unknown) {
   error.value = ''
   void storage.setItem(key, value).catch(() => {})
 }
+/** 输入框、按钮与下拉浮层独占按下事件，其余空白区域允许桌面拖拽移动卡片。 */
+function onPointerDown(event: PointerEvent) {
+  if (isNativeWidgetDragControl(event.target)) event.stopPropagation()
+}
 </script>
 <template>
-  <div class="native-official-widget" :data-native-widget="kind" @click.stop @pointerdown.stop @keydown.stop>
+  <div class="native-official-widget" :data-native-widget="kind" @click.stop @pointerdown="onPointerDown" @keydown.stop>
     <component
       :is="kind === 'clock' ? NativeClock : NativeSearch"
       v-if="enabled"
