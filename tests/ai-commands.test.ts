@@ -143,7 +143,62 @@ it('创建组件：保存草稿并按分组顺序添加桌面卡片', async () =
   const card = h.snapshot().navConfig[1].children[0]
   expect('sourceScript' in card.config).toBe(false)
   expect(card.config.pluginId).toBe(result.plugin.id)
+  // 本机草稿的脚本草稿键与插件标识一致，避免我的组件出现两份草稿卡。
+  expect(card.config.scriptUid).toBe(result.plugin.id)
   expect(card.size).toBe('2x2')
+})
+
+it('AI 创建与重复添加本机草稿沿用同一脚本草稿，不新增第二份草稿', async () => {
+  const h = harness()
+  const drafts: any[] = []
+  const listSpy = vi.spyOn(scriptDraftStore, 'listScriptDrafts').mockImplementation(async () => drafts as any)
+  const saveSpy = vi.spyOn(scriptDraftStore, 'saveScriptDraft').mockImplementation(async (input: any) => {
+    const record = { ...input, createdAt: 1, updatedAt: 2 }
+    const existing = drafts.findIndex((item) => item.id === record.id)
+    if (existing >= 0) drafts[existing] = record
+    else drafts.unshift(record)
+    return record
+  })
+  try {
+    const created = await handleAiCommand(h.deps, 'widget.create', { source })
+    expect(h.snapshot().navConfig[0].children[0].config.scriptUid).toBe(created.plugin.id)
+    expect(saveSpy).toHaveBeenLastCalledWith(expect.objectContaining({ id: created.plugin.id, pluginId: created.plugin.id }))
+    await handleAiCommand(h.deps, 'desktop.add', { pluginId: created.plugin.id })
+    expect(h.snapshot().navConfig[0].children.at(-1).config.scriptUid).toBe(created.plugin.id)
+    expect(drafts).toHaveLength(1)
+    expect(saveSpy).toHaveBeenLastCalledWith(expect.objectContaining({ id: created.plugin.id }))
+  } finally {
+    listSpy.mockRestore()
+    saveSpy.mockRestore()
+  }
+})
+
+it('AI 修改未发布的草稿继续写同一草稿键，不创建新草稿', async () => {
+  const h = harness()
+  const drafts: any[] = []
+  const listSpy = vi.spyOn(scriptDraftStore, 'listScriptDrafts').mockImplementation(async () => drafts as any)
+  const saveSpy = vi.spyOn(scriptDraftStore, 'saveScriptDraft').mockImplementation(async (input: any) => {
+    const record = { ...input, createdAt: 1, updatedAt: 2 }
+    const existing = drafts.findIndex((item) => item.id === record.id)
+    if (existing >= 0) drafts[existing] = record
+    else drafts.unshift(record)
+    return record
+  })
+  try {
+    const created = await handleAiCommand(h.deps, 'widget.create', { source })
+    const cardId = created.item.id
+    await handleAiCommand(h.deps, 'widget.update', { itemId: cardId, source: source + '\n// first edit' })
+    await handleAiCommand(h.deps, 'widget.update', { itemId: cardId, source: source + '\n// second edit' })
+    expect(drafts).toHaveLength(1)
+    expect(drafts[0].id).toBe(created.plugin.id)
+    expect(drafts[0].source).toContain('// second edit')
+    expect(h.snapshot().navConfig[0].children).toHaveLength(1)
+    expect(h.snapshot().navConfig[0].children[0].config.pluginId).toBe(created.plugin.id)
+    expect(saveSpy).toHaveBeenCalled()
+  } finally {
+    listSpy.mockRestore()
+    saveSpy.mockRestore()
+  }
 })
 
 it('创建时只保存草稿不添加桌面', async () => {

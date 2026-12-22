@@ -6,6 +6,7 @@ import { scriptCopyName } from '../script-copy-name'
 import { entrySpan, readEntry } from './layout'
 import { appendGroupPlacement, applyAppendPlacement } from './canvas-layout'
 import { resizeDesktopEntry } from './resize-model'
+import { isLayoutLocked } from './layout-lock'
 import './add-dialog-style.css'
 import { parseSize, layoutBounds, fitLayout, measureSizeLimits } from '../../native/icon-size.js'
 import {
@@ -20,7 +21,8 @@ import {
   SCRIPT_AI_PROMPT,
   SCRIPT_DOC_URL,
 } from '../../native/script-model.js'
-import { newScriptUid, pageHash } from '../../native/script-share.js'
+import { newScriptUid, pageHash, shareablePluginId } from '../../native/script-share.js'
+import { entrySharePluginId } from './share-link'
 import { createDebugSession, scriptDebugPrompt } from './add-dialog-debug.js'
 import { aiPromptTarget, copyAiPromptText } from '../../native/ai-prompt.js'
 import { attachCodeScrollbars } from '../../native/code-scrollbars.js'
@@ -155,6 +157,7 @@ const ICONS = {
   external:
     '<path d="M14 4h6v6M20 4l-8 8"/><path d="M18 14v4.5A1.5 1.5 0 0 1 16.5 20h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>',
   compass: '<circle cx="12" cy="12" r="9"/><path d="m16 8-2.2 5.8L8 16l2.2-5.8L16 8Z"/>',
+  share: '<circle cx="6" cy="12" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="m8.7 10.7 6.6-3.4M8.7 13.3l6.6 3.4"/>',
   edit: '<path d="M4 20h4l10-10-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/>',
   trash: '<path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6"/>',
   down: '<path d="m6 9 6 6 6-6"/>',
@@ -273,10 +276,12 @@ export default {
     panel: { type: String, default: 'store' },
     // AI 弹窗叠加在商城之上时，商城不再接管 Esc 与焦点按键。
     aiOpen: Boolean,
+    // 详情页分享弹窗叠加在商城之上时，键盘与焦点交给分享弹窗独占。
+    shareOpen: Boolean,
     editingEntry: Object,
     detailEntry: Object,
   },
-  emits: ['change', 'close', 'local-change', 'open-ai'],
+  emits: ['change', 'close', 'local-change', 'open-ai', 'share'],
   setup(props, { emit, slots }) {
     // 宿主快照为唯一持久化出口；异步动作完成时克隆最新桌面。
     const snapshot = ref(props.desktop)
@@ -956,11 +961,35 @@ export default {
     // 我创建的包含本机草稿、已保存草稿和未关联市场的桌面脚本，不因卸载桌面实例而隐藏作者草稿。
     const ownedItems = computed(() => {
       const allDraftIds = new Set(drafts.value.map((draft) => draft.id))
-      // 待审核云端作品对应的草稿不展示时，本机插件备份记录也不重复出现。
-      const visibleDrafts = draftItems.value.filter(
-        (item) => !mine.value.some((plugin) => plugin.id === item.pluginId && publication(plugin).status === 2),
+      // 脚本草稿的 pluginId 可能指向本机草稿记录（local-*）或云端作品，按关联隐藏被代表的其他记录。
+      const allDraftPluginIds = new Set(drafts.value.filter((draft) => draft.pluginId).map((draft) => draft.pluginId))
+      const pendingCloudIds = new Set(
+        mine.value.filter((plugin) => publication(plugin).status === 2).map((plugin) => plugin.id),
       )
+      // 草稿直接关联待审核云端作品，或经本机工作副本（local-*）关联待审核作品时，由云端作品卡片代表。
+      const pendingDraft = (draft) => {
+        if (!draft.pluginId) return false
+        if (pendingCloudIds.has(draft.pluginId)) return true
+        return mine.value.some(
+          (plugin) =>
+            plugin.local === true &&
+            plugin.id === draft.pluginId &&
+            Boolean(plugin.pluginId) &&
+            pendingCloudIds.has(String(plugin.pluginId)),
+        )
+      }
+      // 待审核云端作品对应的草稿不展示时，本机插件备份记录也不重复出现。
+      const visibleDrafts = draftItems.value.filter((item) => !pendingDraft(item))
       const draftPluginIds = new Set(visibleDrafts.filter((draft) => draft.pluginId).map((draft) => draft.pluginId))
+      // 仅未提交的草稿（含工作副本）代表云端作品；已提交/已发布的草稿备份不隐藏云端记录。
+      const activeDraftPluginIds = new Set(
+        visibleDrafts.filter((draft) => draft.submitted !== true && draft.pluginId).map((draft) => draft.pluginId),
+      )
+      const cloudDraftIds = new Set(
+        mine.value
+          .filter((plugin) => plugin.local === true && activeDraftPluginIds.has(plugin.id) && plugin.pluginId)
+          .map((plugin) => String(plugin.pluginId)),
+      )
       const items = [
         ...pageOnlyItems.value,
         ...visibleDrafts,
@@ -969,7 +998,9 @@ export default {
           .filter(
             (item) =>
               publication(item).status === 2 ||
-              (item.local === true ? !allDraftIds.has(item.id) : !draftPluginIds.has(item.id)),
+              (item.local === true
+                ? !allDraftIds.has(item.id) && !allDraftPluginIds.has(item.id)
+                : !draftPluginIds.has(item.id) && !cloudDraftIds.has(item.id)),
           )
           .map((item) => ({ ...item, builtin: '', owned: true })),
         ...installedItems.value
@@ -2104,7 +2135,8 @@ export default {
       })
       delete item.layoutBounds
       const size = fit.h + 'x' + fit.w
-      if (item.size !== size) {
+      // 布局锁定时编辑组件脚本不改变桌面卡片尺寸，避免绕过锁定限制。
+      if (item.size !== size && !isLayoutLocked(next)) {
         // 固定布局必须使用宿主实际列数，不能用全屏列数清空并重排整组位置。
         const columns = Math.max(1, Number(props.placementColumns) || Number(props.grid.column) || 1)
         resizeDesktopEntry(
@@ -3101,8 +3133,8 @@ export default {
 
     // 编辑器禁止 Esc 关闭；商城、详情与我的组件允许 Esc 返回或关闭；最小化时不接管键盘。
     function keyboard(event) {
-      // AI 弹窗打开时由它独占 Escape 与 Tab，避免连带关闭商城。
-      if (props.aiOpen) return
+      // AI 或分享弹窗打开时由它独占 Escape 与 Tab，避免连带关闭或返回商城。
+      if (props.aiOpen || props.shareOpen) return
       // 删除确认框独占 Escape 与 Tab，避免按取消键时连商城一起关闭。
       if (mode.value === 'icon' || !dialogIcon.visible || minimized.value || deleteTarget.value || publicationConfirm.value) return
       if (event.key === 'Escape') {
@@ -3262,7 +3294,9 @@ export default {
 
     /** 关联云端作品的本机工作副本仅标注展示名，不能把副本后缀写回原作品。 */
     function componentDisplayName(item) {
-      const workingCopy = (item.local || item.draft) && item.pluginId && item.pluginId !== item.id
+      // 脚本草稿的 pluginId 指向本机草稿记录（local-*）只是同一组件的关联，不按独立副本命名。
+      const localAssociation = typeof item.pluginId === 'string' && item.pluginId.startsWith('local-')
+      const workingCopy = (item.local || item.draft) && item.pluginId && item.pluginId !== item.id && !localAssociation
       return workingCopy || /[（(]拷贝[）)]$/.test(item.name) ? scriptCopyName(item.name) : item.name
     }
 
@@ -3758,6 +3792,21 @@ export default {
         formatDate(item.updatedAt) ? h('span', { class: 'xtab-detail-updated' }, '修改时间 ' + formatDate(item.updatedAt)) : null,
         item.installs ? h('span', null, formatInstalls(item.installs) + ' 安装') : null,
       ])
+    }
+
+    /** 详情页可分享标识：仅已公开发布的商城组件显示顶栏分享入口；桌面组件沿用实例发布判定。 */
+    function detailSharePluginId(item) {
+      if (!item) return ''
+      if (item.desktop) return entrySharePluginId(item.desktop.config)
+      if (item.local || item.draft || item.custom || item.scriptUid) return ''
+      return publication(item).status === 1 ? shareablePluginId(item.id) : ''
+    }
+
+    /** 详情页顶栏分享：把公开标识交给宿主统一生成固定官网链接并打开分享弹窗。 */
+    function shareDetail(item) {
+      const pluginId = detailSharePluginId(item)
+      if (!pluginId) return
+      emit('share', { pluginId, name: componentDisplayName(item), version: item.version || '' })
     }
 
     /** 详情提交包含当前尚未手动保存的图文文稿。 */
@@ -4755,6 +4804,20 @@ export default {
                           )
                         : null,
                       h('div', { class: 'xtab-store-actions' }, [
+                        // 详情页分享入口位于顶栏右侧图标区；不可公开分享的组件不显示。
+                        mode.value === 'detail' && detailSharePluginId(current.value)
+                          ? h(
+                              'button',
+                              {
+                                class: 'xtab-icon-btn xtab-store-share',
+                                type: 'button',
+                                title: '分享',
+                                'aria-label': '分享组件',
+                                onClick: () => shareDetail(current.value),
+                              },
+                              [icon('share', 16)],
+                            )
+                          : null,
                         h(
                           'button',
                           {

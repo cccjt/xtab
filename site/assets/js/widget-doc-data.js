@@ -326,7 +326,7 @@ GM_onDispose(() => { revision++; unlisten(); task?.stop(); });
       },
       {
         type: 'p',
-        text: '以下选项均可用于 GM_openDetail(options)、GM_setDetailOptions(options) 与 AI widget.detail.open/update 的 options；未传字段保留当前值，关闭重开或重复打开省略字段时恢复默认。数字超范围会夹紧；类型错误、未知字段或非法枚举/颜色会原子拒绝整次更新。',
+        text: '以下选项均可用于 GM_openDetail(options)、GM_setDetailOptions(options) 与 AI widget.detail.open/update 的 options；未传字段保留当前值，关闭重开或重复打开省略字段时恢复默认。数字超范围会夹紧；类型错误、未知字段或非法枚举/颜色会原子拒绝整次更新。详情默认沉浸式（header:false）：由组件自绘与卡片一致的顶栏并提供关闭（GM_closeDetail）、按需提供全屏（GM_setDetailOptions）与独立页（GM_openPage）入口；仅在需要宿主拖拽标题栏等明确场景使用 header:true。',
       },
       {
         type: 'table',

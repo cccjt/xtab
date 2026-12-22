@@ -188,6 +188,20 @@ it('Esc 关闭菜单，卸载后不再响应外部单击或键盘事件', async 
   expect(view.close).toHaveBeenCalledTimes(1)
 })
 
+it('内置菜单项各有专属图标，未登记图标回退到中性省略号', async () => {
+  const keys = ['move', 'open', 'edit', 'share', 'resize', 'properties', 'remove', 'release', 'open-original']
+  const view = await mountMenu([...keys.map((key) => ({ key, label: key })), { key: 'custom-action', label: '自定义' }])
+  const shapeOf = (li: MenuNode): string => {
+    const collect = (el: MenuNode): string[] =>
+      [el.tag === 'path' ? String(el.props.d) : '', ...el.children.flatMap(collect)].filter(Boolean)
+    return collect(li).join('|')
+  }
+  const shapes = view.nodes.filter((el) => el.tag === 'li' && el.props.onClick).map(shapeOf)
+  expect(shapes).toHaveLength(keys.length + 1)
+  expect(shapes.slice(0, keys.length).every(Boolean)).toBe(true)
+  expect(new Set(shapes).size).toBe(keys.length + 1)
+})
+
 it('禁用项保留展示但不响应选择，分隔线不参与菜单项', async () => {
   const view = await mountMenu([
     { key: 'disabled-action', label: '不可用操作', disabled: true },

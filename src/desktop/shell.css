@@ -823,6 +823,11 @@
 .app-item[data-xtab-selected='true'] .xtab-script-widget iframe {
   pointer-events: none;
 }
+/* 布局锁定后图标不可拖动，保持默认箭头且选中组件不再提示可拖动。 */
+.app-main.is-layout-locked .app-item,
+.app-main.is-layout-locked .app-item[data-xtab-selected='true'] .xtab-script-widget {
+  cursor: default;
+}
 /* 框选官方内置组件后整卡让出指针，按住任意位置即可移动卡片，取消选中恢复输入。 */
 .app-item[data-xtab-selected='true'] .native-official-widget {
   pointer-events: none;

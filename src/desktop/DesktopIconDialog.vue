@@ -102,6 +102,8 @@ export default {
     saveIcon: { type: Function, required: true },
     service: Function,
     loggedIn: Boolean,
+    /** 桌面布局锁定后，编辑已有图标时禁止修改卡片尺寸。 */
+    sizeLocked: Boolean,
   },
   emits: ['close'],
   setup(props, { emit }) {
@@ -416,8 +418,9 @@ export default {
         ]),
       ])
     }
-    /** 卡片尺寸按宽×高输入，保存时换算为桌面协议的行x列。 */
+    /** 卡片尺寸按宽×高输入，保存时换算为桌面协议的行x列；布局锁定时编辑态禁用。 */
     function sizeField() {
+      const locked = props.sizeLocked && !!props.item
       const part = (key, label, placeholder) => {
         const value = () => (key === 'sizeW' ? sizeW : sizeH)
         return h('input', {
@@ -427,6 +430,7 @@ export default {
           value: value().value,
           'aria-label': label,
           placeholder,
+          disabled: locked,
           onInput: (event) => {
             value().value = String(event.target.value || '')
               .replace(/\D/g, '')
@@ -438,7 +442,7 @@ export default {
           },
         })
       }
-      return h('label', { class: 'xtab-url-field' }, [
+      return h('label', { class: 'xtab-url-field', title: locked ? '布局已锁定，解锁后可修改尺寸' : undefined }, [
         h('span', null, '卡片尺寸'),
         h('div', { class: 'xtab-url-input xtab-url-size' }, [
           part('sizeW', '卡片尺寸宽', '宽'),

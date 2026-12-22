@@ -212,12 +212,13 @@ function pointerEvent(clientX: number, clientY: number, pointerId = 1) {
 }
 
 /** 用最小依赖运行尺寸会话，网格度量与范围使用固定值。 */
-function resizeHarness() {
+function resizeHarness(locked = false) {
   const edge = fakeCapture()
   const documentListeners = new Map<string, (event: any) => void>()
   const windowListeners = new Map<string, () => void>()
   const context = vm.createContext({
     props: { blocked: false },
+    layoutLocked: { value: locked },
     entryResize: undefined,
     dragId: { value: '' },
     local: { value: {} },
@@ -282,5 +283,13 @@ describe('四边拖拽的指针会话', () => {
     documentListeners.get('pointerup')!(pointerEvent(270, 100, 2))
     expect(context.entryResize).toBeDefined()
     expect(context.applyEntrySize).not.toHaveBeenCalled()
+  })
+  it('布局锁定时按下边框不启动尺寸会话', () => {
+    const { edge, context, documentListeners, down } = resizeHarness(true)
+    context.startEdgeResize(down, 'item', 'right')
+    expect(edge.setPointerCapture).not.toHaveBeenCalled()
+    expect(context.entryResize).toBeUndefined()
+    expect(context.resizePreview.value).toBeUndefined()
+    expect(documentListeners.size).toBe(0)
   })
 })

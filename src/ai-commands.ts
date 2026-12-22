@@ -3,7 +3,7 @@ import type { AiBrowserInfo } from './ai-protocol'
 import { updateScriptHeader } from '../native/script-model.js'
 import { WIDGET_RUNTIME_COMMANDS, validateWidgetRuntimeCommand, type WidgetRuntimePort } from './widget-runtime-protocol'
 import { AI_BROWSER_COMMANDS, type AiBrowserTools } from './ai-browser'
-import { readScriptDraft, saveScriptDraft } from './script-draft-store'
+import { listScriptDrafts, readScriptDraft, saveScriptDraft } from './script-draft-store'
 import { uploadDesktopIcon } from './icon-service'
 import type { AiDesktopItem, AiDesktopSnapshot } from './ai-desktop'
 import {
@@ -161,6 +161,17 @@ async function readItemSource(deps: AiCommandDeps, item: AiDesktopItem): Promise
     }
   }
   return ''
+}
+
+/**
+ * 本机插件草稿（local-*）对应的脚本草稿键：已有脚本草稿沿用其 id，
+ * 没有时直接用插件标识，避免同一组件在草稿库生成第二个键。
+ */
+async function localDraftUid(plugin: any): Promise<string | undefined> {
+  if (plugin?.local !== true || !plugin.id) return undefined
+  const drafts = await listScriptDrafts().catch(() => [])
+  const existing = drafts.find((draft) => draft.pluginId === plugin.id)
+  return existing?.id || plugin.id
 }
 
 /** 本机/草稿组件源码写入本地草稿库；云组件源码不进入配置。 */
@@ -321,7 +332,8 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
       size: scriptItemSize(meta.size),
       pluginId: plugin.id,
       pluginVersion: plugin.version,
-      scriptUid: cleanText(params.scriptUid, 64) || undefined,
+      // 本机草稿的脚本草稿键与插件标识一致，不再生成第二个草稿键。
+      scriptUid: cleanText(params.scriptUid, 64) || (await localDraftUid(plugin)),
       aiManaged: true,
       localDraft: plugin.local === true,
     })
@@ -415,6 +427,7 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
             size: nextSize || found?.item.size || scriptItemSize(meta!.size),
             pluginId: plugin.id,
             pluginVersion: plugin.version,
+            scriptUid: plugin.local === true ? plugin.id : undefined,
             aiManaged: true,
             localDraft: true,
           })
@@ -598,6 +611,8 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
       size: scriptItemSize(meta.size),
       pluginId: plugin?.id || pluginId || undefined,
       pluginVersion: plugin?.version,
+      // 本机草稿插件已有脚本草稿时沿用同一草稿键，继续修改同一草稿。
+      scriptUid: await localDraftUid(plugin),
       // 已有插件只是添加到桌面；直接带源码新建的本机卡片属于 AI 创建。
       aiManaged: !pluginId,
       localDraft: plugin?.local === true,

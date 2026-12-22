@@ -15,7 +15,7 @@ export function installDesktopSelection(options){
  /** 单选框选框四边附尺寸手柄；手势或拖动进行中不生成，避免手柄干扰指针。 */
  function makeOutline(rect){
   const outline=rectangle('xtab-selection-outline',rect);outline.dataset.id=String(rect.id??'');
-  if(options.resizeEdge&&selected.size===1&&!gesture?.started&&!drag&&!draggingId)for(const edge of resizeEdges){
+  if(options.resizeEdge&&!options.locked?.()&&selected.size===1&&!gesture?.started&&!drag&&!draggingId)for(const edge of resizeEdges){
    const handle=document.createElement('div');handle.className='xtab-selection-resize-edge';handle.dataset.edge=edge;
    handle.addEventListener('pointerdown',event=>{event.preventDefault();event.stopPropagation();options.resizeEdge(event,String(rect.id),edge);});
    outline.append(handle);
@@ -81,6 +81,7 @@ export function installDesktopSelection(options){
  }
  /** 从已选中的图标开始整组拖动；只拦截多选项，单选仍交给原拖拽引擎。 */
  function startGroupDrag(event,root){
+  if(options.locked?.())return false;
   const ids=chosen().map(item=>String(item.id)).filter(id=>[...root.querySelectorAll('.app-item')].some(el=>el.dataset.dragid===id&&el.dataset.draggable!=='false'));
   if(ids.length<2||!options.context||!options.dropGroup)return false;
   const mode=options.context.mode();
@@ -203,7 +204,7 @@ export function installDesktopSelection(options){
    button.onclick=()=>{closeMenu();action();};menu.append(button);
   }
   const urls=collectUrls(items);entry('打开全部','↗',()=>{for(const url of urls){if(window.chrome?.tabs?.create)void window.chrome.tabs.create({url,active:false});else window.open(url,'_blank','noopener,noreferrer');}notice(`已请求打开 ${urls.length} 个网址`);},!urls.length,'仅打开选中的网址及文件夹内网址');
-  entry('合并到文件夹','▣',()=>{const target=group(),items=mergeItems(target.children,[...selected],crypto.randomUUID());if(items){save(target,items);notice('已合并到文件夹');}},!canMergeSelection(items),'请选择至少两个图标、组件或文件夹');
+  entry('合并到文件夹','▣',()=>{const target=group(),items=mergeItems(target.children,[...selected],crypto.randomUUID());if(items){save(target,items);notice('已合并到文件夹');}},!canMergeSelection(items)||!!options.locked?.(),options.locked?.()?'布局已锁定，解锁后可合并':'请选择至少两个图标、组件或文件夹');
   entry('全部删除','×',confirmDelete);entry('取消选择','−',clear);
   document.body.append(menu);const rect=menu.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(event.clientX,innerWidth-rect.width-8))+'px';menu.style.top=Math.max(8,Math.min(event.clientY,innerHeight-rect.height-8))+'px';
   menu.querySelector('button:not(:disabled)')?.focus();

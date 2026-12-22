@@ -7,8 +7,7 @@ import DesktopMenu, { type DesktopMenuItem } from './DesktopMenu.vue'
 import DesktopMessage from './DesktopMessage.vue'
 import DesktopDialog, { type DialogField } from './DesktopDialog.vue'
 import DesktopShareDialog from './DesktopShareDialog.vue'
-import { detailUrl } from '../../native/script-share.js'
-import { entrySharePluginId } from './share-link'
+import { detailUrl, shareablePluginId } from '../../native/script-share.js'
 import { isWebAppEntry, webAppPageUrl } from '../webapp-entry'
 import DesktopIconDialog from './DesktopIconDialog.vue'
 import DesktopConfirm from './DesktopConfirm.vue'
@@ -40,6 +39,7 @@ import {
 import { isOfficialWidgetTemplate } from './official-widgets'
 import { applyPluginRuntime } from './plugin-runtime'
 import { isSubmittedDraftCard, submittedDraftIds } from './draft-status'
+import { isLayoutLocked, setLayoutLocked } from './layout-lock'
 import { listScriptDrafts } from '../script-draft-store'
 import { reconcileCardSnapshots, sweepCardSnapshots, invalidatePackageSnapshots } from '../../native/card-snapshot.js'
 import { reconcileIconPreviews, sweepIconPreviews } from './icon-preview'
@@ -845,8 +845,18 @@ function cancelDrag() {
   folderHidden.value = false
 }
 const layoutMode = computed(() => ((local.value.baseConfig.icon as Record<string, Json>)?.autoSort === false ? 'sparse' : 'dense'))
+/** 布局锁定：桌面右键开关，开启后禁止手工移动、改尺寸和合并文件夹。 */
+const layoutLocked = computed(() => isLayoutLocked(local.value))
 // 切页、切视图或切换布局后目标条目已不在原位，退出尺寸编辑避免悬空拖拽框。
-watch([activeGroup, viewMode, layoutMode], () => cancelEntryResize())
+watch([activeGroup, viewMode, layoutMode, layoutLocked], () => cancelEntryResize())
+/** 锁定或云端同步锁定状态时立刻结束拖动、改尺寸与选择，避免留下悬空预览。 */
+watch(layoutLocked, (locked) => {
+  if (!locked) return
+  cancelDrag()
+  cancelEntryResize()
+  disposeSelection?.clear()
+  menu.value = undefined
+})
 /** 两种模式共用全屏画布度量，区别仅为网格吸附或逐像素移动。 */
 const layoutMetrics = computed(() => freeGridMetrics(local.value, viewportWidth.value))
 /** 分组条目按当前桌面快照读取；脚本组件自行决定是否显示内容。 */
@@ -963,7 +973,8 @@ function sparseGapDrop(result: DragResult, root: HTMLElement, folder: boolean) {
 }
 /** 原版引擎负责排序、悬停合并、自动滚动与自由布局碰撞。 */
 function bindGrids() {
-  const roots = [...(desktopRoot.value?.querySelectorAll<HTMLElement>('.app-grid[data-dragroot]') || [])]
+  // 布局锁定时不创建图标拖拽实例，同时由下方清理循环销毁已存在的实例。
+  const roots = layoutLocked.value ? [] : [...(desktopRoot.value?.querySelectorAll<HTMLElement>('.app-grid[data-dragroot]') || [])]
   for (const [root, instance] of dragInstances)
     if (!roots.includes(root)) {
       instance.destroy()
@@ -1096,7 +1107,7 @@ function bindGrids() {
   }
 }
 let folderCloseTimer: ReturnType<typeof setTimeout> | undefined
-watch([() => groups.value.map((group) => group.id).join('|'), openFolder, layoutMode, viewMode], () => nextTick(bindGrids), {
+watch([() => groups.value.map((group) => group.id).join('|'), openFolder, layoutMode, layoutLocked, viewMode], () => nextTick(bindGrids), {
   flush: 'post',
 })
 onMounted(bindGrids)
@@ -1106,7 +1117,7 @@ onMounted(() => {
   if (!mainElement.value) return
   pixelDrag = installPixelDrag({
     root: mainElement.value,
-    enabled: () => layoutMode.value === 'sparse' && viewMode.value === 'widget' && !props.blocked,
+    enabled: () => layoutMode.value === 'sparse' && viewMode.value === 'widget' && !layoutLocked.value && !props.blocked,
     active: () => activeGroup.value,
     start: (id) => {
       const entry = groupEntries(local.value, activeGroup.value).find((entry) => entry.id === id)
@@ -1134,7 +1145,7 @@ onMounted(() => {
     },
   })
 })
-watch([activeGroup, layoutMode, viewMode, () => props.blocked], () => pixelDrag?.cancel())
+watch([activeGroup, layoutMode, viewMode, layoutLocked, () => props.blocked], () => pixelDrag?.cancel())
 watch([clock, search], () => nextTick(measure))
 onBeforeUnmount(() => {
   pixelDrag?.dispose()
@@ -1191,9 +1202,11 @@ onMounted(() => {
     },
     /** 单选框选框四边的尺寸手柄交给宿主开始尺寸会话。 */
     resizeEdge: (event, id, edge) => startEdgeResize(event, id, edge),
+    /** 布局锁定时不生成尺寸手柄、不启动整组拖动与合并文件夹。 */
+    locked: () => layoutLocked.value,
     /** 整组落下：网格按相对位移提交并让未选中项顺延，自由布局按同一像素位移写入坐标。 */
     dropGroup: (payload) =>
-      commit((desktop) => {
+      !layoutLocked.value && commit((desktop) => {
         setCanvasMode(desktop, layoutMode.value === 'dense', layoutMetrics.value, placementCache.value)
         if (payload.mode === 'sparse') {
           for (const move of payload.moves) moveCanvasEntry(desktop, move.id, move.point, move.canvas, move.size)
@@ -1274,30 +1287,26 @@ const menuItems = computed<DesktopMenuItem[]>(() => {
   const state = menu.value
   if (!state) return []
   if (state.kind === 'entry') {
+    const lockHint = layoutLocked.value ? '布局已锁定，解锁后可移动或修改尺寸' : undefined
+    const move: DesktopMenuItem = { key: 'move', label: '移动', disabled: layoutLocked.value, title: lockHint }
+    const resize: DesktopMenuItem = { key: 'resize', label: '修改尺寸', disabled: layoutLocked.value, title: lockHint }
     let base: DesktopMenuItem[]
     if (state.entry.type === 'folder')
-      base = [
-        { key: 'move', label: '移动' },
-        { key: 'resize', label: '修改尺寸' },
-        { key: 'remove', label: '删除' },
-        { key: 'release', label: '释放' },
-      ]
+      base = [move, resize, { key: 'remove', label: '删除' }, { key: 'release', label: '释放' }]
     // 组件类条目统一提供「属性」查看详情，编辑入口收进属性界面；其余图标保留图标编辑。
     else if (state.entry.type === 'component') {
-      const share = entrySharePluginId(state.entry.config) ? [{ key: 'share', label: '分享' }] : []
       base = [
-        { key: 'move', label: '移动' },
-        ...(isOfficialWidgetTemplate(state.entry.template) ? [] : [{ key: 'open', label: '在新标签页打开' }]),
-        ...share,
-        { key: 'resize', label: '修改尺寸' },
-        { key: 'properties', label: '属性' },
+        ...(isOfficialWidgetTemplate(state.entry.template) ? [] : [{ key: 'open', label: '新页面打开' }]),
+        move,
+        resize,
         { key: 'remove', label: '删除' },
+        { key: 'properties', label: '属性' },
       ]
     } else
       base = [
-        { key: 'move', label: '移动' },
-        { key: 'open', label: '在新标签页打开' },
-        { key: 'resize', label: '修改尺寸' },
+        { key: 'open', label: '新页面打开' },
+        move,
+        resize,
         { key: 'edit', label: '编辑图标' },
         { key: 'remove', label: '删除' },
       ]
@@ -1322,6 +1331,11 @@ const menuItems = computed<DesktopMenuItem[]>(() => {
       label: layoutMode.value === 'dense' ? '自由布局' : '固定布局',
       icon: layoutMode.value === 'dense' ? 'unlock' : 'lock',
     },
+    {
+      key: 'toggle-lock',
+      label: layoutLocked.value ? '解锁布局' : '锁定布局',
+      icon: layoutLocked.value ? 'unlock' : 'lock',
+    },
     { key: 'wallpaper', label: '换壁纸', title: '使用快捷键Ctrl+G快速打开壁纸库' },
     { key: 'settings', label: '设置' },
   ]
@@ -1342,6 +1356,7 @@ function visibleCapacity() {
 }
 /** 尺寸提交统一入口：按条目范围收紧并沿用网格碰撞规则。 */
 function applyEntrySize(id: string, size: string, shift?: ResizeShift, grid?: ResizeMetrics): boolean {
+  if (layoutLocked.value) return false
   const found = findEntry(local.value, id)
   if (!found) return false
   const range = entrySizeRange(found.node, visibleCapacity())
@@ -1389,7 +1404,7 @@ function resizeMetrics(folder: boolean): ResizeMetrics {
 }
 /** 框选框四边按下后开始按格吸附的尺寸会话；仅单选卡片提供手柄。 */
 function startEdgeResize(event: PointerEvent, id: string, edge: ResizeEdge) {
-  if (props.blocked || entryResize || dragId.value || event.button !== 0 || event.isPrimary === false) return
+  if (props.blocked || layoutLocked.value || entryResize || dragId.value || event.button !== 0 || event.isPrimary === false) return
   const chosen = disposeSelection?.selectedIds() || []
   if (chosen.length !== 1 || chosen[0] !== id) return
   const found = findEntry(local.value, id)
@@ -1676,18 +1691,17 @@ function openEntryProperties(entry: DesktopEntry) {
   componentDetail.value = snapshot
 }
 
-/** 桌面组件右键「分享」：仅已发布到商城的组件生成固定官网详情链接并打开分享弹窗。 */
-function openShare(entry: DesktopEntry) {
-  menu.value = undefined
-  const pluginId = entrySharePluginId(entry.config)
+/** 详情页分享：已公开发布的组件由宿主生成固定官网详情链接并打开分享弹窗。 */
+function shareDetailPlugin(target: { pluginId?: string; name?: string; version?: string }) {
+  const pluginId = shareablePluginId(target?.pluginId)
   if (!pluginId) {
     showDesktopMessage('该组件尚未发布到组件商城，发布后可分享', 'warning')
     return
   }
   try {
     shareTarget.value = {
-      name: entry.name || '组件',
-      version: typeof entry.config?.pluginVersion === 'string' ? entry.config.pluginVersion : '',
+      name: target.name || '组件',
+      version: target.version || '',
       url: detailUrl({ pluginId }),
     }
   } catch (error) {
@@ -1708,7 +1722,8 @@ function saveIcon({ id, groupId, fields }: { id?: string; groupId: string; field
       if (!found) return
       const { size, ...rest } = fields
       Object.assign(found.node, rest)
-      if (typeof size !== 'string') return
+      // 布局锁定时编辑已有图标不改尺寸，避免绕过移动/改尺寸限制。
+      if (typeof size !== 'string' || layoutLocked.value) return
       const range = entrySizeRange(found.node, visibleCapacity())
       resizeDesktopEntry(
         desktop,
@@ -1892,6 +1907,18 @@ function onMenuSelect(key: string) {
     showDesktopMessage(layoutMode.value === 'sparse' ? '已切换为自由布局' : '已切换为固定布局', 'success')
     return
   }
+  if (key === 'toggle-lock') {
+    menu.value = undefined
+    const locked = !layoutLocked.value
+    if (locked) {
+      cancelDrag()
+      cancelEntryResize()
+      disposeSelection?.clear()
+    }
+    commit((desktop) => setLayoutLocked(desktop, locked))
+    showDesktopMessage(locked ? '已锁定布局' : '已解锁布局', 'success')
+    return
+  }
   if (key === 'add-group') return createGroup()
   if (key === 'open' && state.kind === 'entry') {
     menu.value = undefined
@@ -1906,9 +1933,10 @@ function onMenuSelect(key: string) {
     if (url) window.open(url, '_blank', 'noopener')
     return
   }
-  // 移动与修改尺寸统一为选中该卡片：显示框选框后直接拖动，悬停四边即可改尺寸。
+  // 移动与修改尺寸统一为选中该卡片：显示框选框后直接拖动，悬停四边即可改尺寸；布局锁定时不可用。
   if ((key === 'move' || key === 'resize') && state.kind === 'entry') {
     menu.value = undefined
+    if (layoutLocked.value) return
     cancelDrag()
     disposeSelection?.select([state.entry.id])
     return
@@ -1916,10 +1944,6 @@ function onMenuSelect(key: string) {
   if (key === 'edit' && state.kind === 'entry') return editEntry(state.entry)
   // 组件属性复用组件商城的详情页展示当前桌面实例。
   if (key === 'properties' && state.kind === 'entry') return openEntryProperties(state.entry)
-  if (key === 'share' && state.kind === 'entry') {
-    openShare(state.entry)
-    return
-  }
   if (key === 'copy' && state.kind === 'entry') return copyEntry(state.entry)
   if (key === 'remove' && state.kind === 'entry') {
     if (state.entry.type === 'folder') {
@@ -2421,6 +2445,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
       'is-pixel-layout': viewMode === 'widget' && layoutMode === 'sparse',
       'is-sidebar-right': appearance.placement === 'right',
       'is-entry-resizing': !!resizePreview,
+      'is-layout-locked': layoutLocked,
       'is-scroll-locked': desktopScrollLocked(),
     }"
     data-xtab-main
@@ -2565,6 +2590,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
     :save-icon="saveIcon"
     :service="iconService"
     :logged-in="!!profile"
+    :size-locked="layoutLocked"
     @close="iconDialog = undefined"
   />
   <DesktopConfirm v-if="deleteFolder" @cancel="deleteFolder = undefined" @confirm="confirmFolderRemoval" />
@@ -2642,9 +2668,11 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
     :canvas-top="canvasTop"
     :service="service"
     :ai-open="aiDialogOpen"
+    :share-open="!!shareTarget"
     @change="acceptSnapshot"
     @local-change="onLocalDraftChange"
     @open-ai="openAiDialog"
+    @share="shareDetailPlugin"
     @close="closeComponents"
   />
 </template>

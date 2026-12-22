@@ -22,14 +22,28 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ select: [key: string]; close: [] }>()
 
-/** 菜单使用参考运行时 Tabler 图标的原始路径。 */
+/** 菜单使用参考运行时 Tabler 图标的原始路径；键名与菜单项 key 或 item.icon 对应。 */
 const paths: Record<string, string[]> = {
+  // 移动：四向箭头（arrows-move）。
+  move: ['M18 9l3 3l-3 3', 'M15 12h6', 'M6 9l-3 3l3 3', 'M3 12h6', 'M9 18l3 3l3 -3', 'M12 15v6', 'M15 6l-3 -3l-3 3', 'M12 3v6'],
   open: ['M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6', 'M11 13l9 -9', 'M15 4h5v5'],
   edit: [
     'M7 7h-1a2 2 0 0 0 -2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2 -2v-1',
     'M20.385 6.585a2.1 2.1 0 0 0 -2.97 -2.97l-8.415 8.385v3h3l8.385 -8.415',
     'M16 5l3 3',
   ],
+  // 分享：三点连线（share）。
+  share: [
+    'M6 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0',
+    'M18 6m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0',
+    'M18 18m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0',
+    'M8.7 10.7l6.6 -3.4',
+    'M8.7 13.3l6.6 3.4',
+  ],
+  // 修改尺寸：四角外扩箭头（arrows-maximize）。
+  resize: ['M16 4l4 0l0 4', 'M14 10l6 -6', 'M8 20l-4 0l0 -4', 'M4 20l6 -6', 'M16 20l4 0l0 -4', 'M14 14l6 6', 'M8 4l-4 0l0 4', 'M4 4l6 6'],
+  // 属性：信息圆（info-circle）。
+  properties: ['M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0', 'M12 9h.01', 'M11 12h1v4h1'],
   remove: [
     'M4 7l16 0',
     'M10 11l0 6',
@@ -60,6 +74,16 @@ const paths: Record<string, string[]> = {
     'M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0',
   ],
   release: ['M12 19h-7a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2h4l3 3h7a2 2 0 0 1 2 2v6', 'M16 19h6'],
+  // 原版打开：站点地球（world），与「在新标签页打开」的外链图标区分。
+  'open-original': [
+    'M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0',
+    'M3.6 9h16.8',
+    'M3.6 15h16.8',
+    'M11.5 3a17 17 0 0 0 0 18',
+    'M12.5 3a17 17 0 0 1 0 18',
+  ],
+  // 未登记图标（如脚本自定义菜单项）使用中性省略号，避免回退成铅笔误导为编辑。
+  more: [5, 12, 19].map((x) => `M${x - 1} 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0`),
 }
 const iconNames: Record<string, string> = {
   add: 'plus',
@@ -163,7 +187,7 @@ onBeforeUnmount(() => {
                 stroke-linecap="round"
                 stroke-linejoin="round"
               >
-                <path v-for="path in paths[item.icon || item.key]" :key="path" :d="path" /></svg></i></span
+                <path v-for="path in paths[item.icon || item.key] || paths.more" :key="path" :d="path" /></svg></i></span
           ><i v-else class="item-icon d-icon"
             ><svg
               :class="'tabler-icon tabler-icon-' + (iconNames[item.icon || item.key] || item.icon || item.key)"
@@ -176,7 +200,7 @@ onBeforeUnmount(() => {
               stroke-linecap="round"
               stroke-linejoin="round"
             >
-              <path v-for="path in paths[item.icon || item.key]" :key="path" :d="path" /></svg></i
+              <path v-for="path in paths[item.icon || item.key] || paths.more" :key="path" :d="path" /></svg></i
         ></span>
         <template v-else
           ><i class="item-icon d-icon"
@@ -190,7 +214,7 @@ onBeforeUnmount(() => {
               stroke-linecap="round"
               stroke-linejoin="round"
             >
-              <path v-for="path in paths[item.icon || item.key] || paths.edit" :key="path" :d="path" /></svg
+              <path v-for="path in paths[item.icon || item.key] || paths.more" :key="path" :d="path" /></svg
           ></i>
           {{ ' ' + item.label + ' ' }}
         </template>

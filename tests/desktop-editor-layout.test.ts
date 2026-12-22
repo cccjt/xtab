@@ -11,7 +11,7 @@ import { resizeDesktopEntry } from '../src/desktop/resize-model'
 import { parseSize, fitLayout } from '../native/icon-size.js'
 
 /** 提取编辑器实际保存函数，隔离弹窗 DOM，保留真实布局与尺寸算法。 */
-async function saveEditor(fixed: boolean, size = '2x2', columns = 26) {
+async function saveEditor(fixed: boolean, size = '2x2', columns = 26, locked = false) {
   const source = readFileSync('src/desktop/DesktopAddDialog.vue', 'utf8').match(/<script[^>]*>([\s\S]*?)<\/script>/)![1]
   const ast = ts.createSourceFile('editor.js', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS)
   let code = ''
@@ -62,6 +62,7 @@ async function saveEditor(fixed: boolean, size = '2x2', columns = 26) {
     readEntries,
     writePosition,
     resizeDesktopEntry,
+    isLayoutLocked: () => locked,
     publish,
   })
   vm.runInContext(code, context)
@@ -95,4 +96,12 @@ it('自由布局编辑尺寸保留像素与网格坐标', async () => {
     const updated = findEntry(after, node.id)!.node
     for (const key of ['pos', 'gridPosition', 'freePosition']) expect(updated[key]).toEqual(node[key])
   }
+})
+
+it('布局锁定时编辑器保存脚本不改变桌面卡片尺寸', async () => {
+  const { before, after } = await saveEditor(true, '3x2', 26, true)
+  const updated = findEntry(after, 'script')!.node
+  expect(updated.size).toBe('2x2')
+  expect(updated.name).toBe('new name')
+  expect(updated.pos).toBe(findEntry(before, 'script')!.node.pos)
 })

@@ -121,7 +121,8 @@ onBeforeUnmount(() => {
 /* 分享弹窗沿用桌面主题变量，宽高受视口约束，内容超出时仅弹窗内部滚动。 */
 .own-share-mask {
   position: fixed;
-  z-index: 60;
+  /* 分享入口位于组件详情顶栏（商城遮罩 z-index 4000），需压在商城之上。 */
+  z-index: 4500;
   inset: 0;
   display: grid;
   place-items: center;

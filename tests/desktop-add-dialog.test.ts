@@ -227,6 +227,7 @@ async function mount(
   })
   const change = vi.fn(),
     close = vi.fn(),
+    share = vi.fn(),
     errors: unknown[] = []
   const service = vi.fn(async (_name: string, params: Record<string, unknown>) =>
     params.action === 'save'
@@ -246,6 +247,7 @@ async function mount(
       service,
       onChange: change,
       onClose: close,
+      onShare: share,
     })
   app.config.errorHandler = (error) => errors.push(error)
   // Vite 的 SSR 编译只要求收集模块名；仍使用客户端自定义渲染器执行完整生命周期。
@@ -270,7 +272,7 @@ async function mount(
     return found!
   }
   await nextTick()
-  return { nodes, button, change, close, service, errors, unmount }
+  return { nodes, button, change, close, share, service, errors, unmount }
 }
 
 /** 展开虚拟节点树；卡片定位与卡片内按钮点击共用。 */
@@ -688,6 +690,80 @@ it('发布后待审核云端组件与旧本机插件记录只显示一张卡片'
   await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'article' && nodeText(el).includes('智美魔镜'))).toBe(true))
   expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(1)
   expect(nodeText(storeCard(view, '智美魔镜'))).toContain('已提交待审核')
+  expect(view.errors).toEqual([])
+})
+
+it('AI 新建组件的脚本草稿与本机插件记录不同键时只显示一张卡片', async () => {
+  const local = {
+    ...pendingPlugin(),
+    id: 'local-ai-created',
+    name: '2048',
+    status: 0,
+    published: false,
+    local: true,
+    updatedAt: '',
+  }
+  // AI 早期创建的草稿：脚本草稿键（scriptUid）与本机插件记录标识不一致，只有 pluginId 关联。
+  const draft = { ...fixtureDraft, id: 'script-key-2048', name: '2048', pluginId: local.id, updatedAt: 10 }
+  vi.spyOn(scriptDraftStore, 'listScriptDrafts').mockResolvedValue([draft as any])
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const view = await mount(initial, undefined, [local as any])
+  await vi.waitFor(() => expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(1))
+  expect(nodeText(storeCard(view, '2048'))).toContain('草稿')
+  expect(view.errors).toEqual([])
+})
+
+it('已发布作品存在未提交工作草稿时只显示草稿卡片', async () => {
+  const cloud = {
+    ...pendingPlugin(),
+    id: 'p-cloud-published',
+    name: '云盘',
+    status: 1,
+    published: true,
+    local: false,
+    updatedAt: '2026-12-20T00:00:00.000Z',
+  }
+  const working = {
+    ...pendingPlugin(),
+    id: 'local-work-cloud',
+    name: '云盘',
+    status: 0,
+    published: false,
+    local: true,
+    pluginId: cloud.id,
+    updatedAt: '',
+  }
+  const draft = { ...fixtureDraft, id: 'work-script-cloud', name: '云盘', pluginId: working.id, updatedAt: 20 }
+  vi.spyOn(scriptDraftStore, 'listScriptDrafts').mockResolvedValue([draft as any])
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const view = await mount(initial, undefined, [cloud as any, working as any])
+  await vi.waitFor(() => expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(1))
+  expect(nodeText(storeCard(view, '云盘'))).toContain('草稿')
+  expect(view.errors).toEqual([])
+})
+
+it('AI 送审后经本机工作副本关联待审核作品，只显示待审核卡片', async () => {
+  const pending = { ...pendingPlugin(), id: 'p-ai-pending', name: '日历', status: 2, updatedAt: '2026-12-22T00:00:00.000Z' }
+  const working = {
+    ...pendingPlugin(),
+    id: 'local-ai-working',
+    name: '日历',
+    status: 0,
+    published: false,
+    local: true,
+    pluginId: pending.id,
+    updatedAt: '',
+  }
+  const draft = { ...fixtureDraft, id: 'local-ai-working', name: '日历', pluginId: 'local-ai-working', submitted: true, updatedAt: 30 }
+  vi.spyOn(scriptDraftStore, 'listScriptDrafts').mockResolvedValue([draft as any])
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const view = await mount(initial, undefined, [pending as any, working as any])
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'article' && nodeText(el).includes('日历'))).toBe(true))
+  expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(1)
+  expect(nodeText(storeCard(view, '日历'))).toContain('已提交待审核')
   expect(view.errors).toEqual([])
 })
 
@@ -1549,6 +1625,82 @@ it.each([0, 1, 3])('状态 %s 的本人组件不显示取消审核按钮', async
   const view = await mount(desktop(), undefined, [{ ...pendingPlugin(), status, published: status === 1 }])
   await vi.waitFor(() => expect(view.nodes().some((el) => el.text === '待审核作品')).toBe(true))
   expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '取消审核')).toBe(false)
+})
+
+it('详情页顶栏右侧图标区为已发布组件提供分享入口，本地草稿不显示', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const published = {
+    id: 'publishedOne',
+    name: '已发布组件',
+    description: '',
+    category: '工具',
+    size: '1x1',
+    version: '2.1.0',
+    published: true,
+    status: 1,
+    source,
+  }
+  const view = await mount(initial, undefined, [], { list: [published] })
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-store-state')).toBe(false))
+  storeCard(view, '已发布组件').props.onClick()
+  await nextTick()
+  const actions = view.nodes().find((el) => el.props.class === 'xtab-store-actions')!
+  const shareButton = flattenNodes(actions).find(
+    (el) => el.tag === 'button' && String(el.props.class).includes('xtab-store-share'),
+  )!
+  expect(shareButton.props.title).toBe('分享')
+  expect(shareButton.props['aria-label']).toBe('分享组件')
+  expect(flattenNodes(shareButton).some((el) => el.tag === 'svg' && el.innerHTML.includes('<circle'))).toBe(true)
+  shareButton.props.onClick()
+  expect(view.share).toHaveBeenCalledExactlyOnceWith({ pluginId: 'publishedOne', name: '已发布组件', version: '2.1.0' })
+  // 顶栏顺序为 分享、最大化、关闭，分享位于右侧图标区最前。
+  const buttons = flattenNodes(actions).filter((el) => el.tag === 'button')
+  expect(buttons.map((el) => el.props.title)).toEqual(['分享', '最大化', '关闭'])
+  expect(view.errors).toEqual([])
+  view.unmount()
+
+  // 桌面组件「属性」进入同一详情页，已发布实例可分享，名称与版本取自当前实例。
+  const desktopPublished = desktop()
+  const publishedEntry = structuredClone((desktopPublished.navConfig[0].children as Record<string, any>[])[1])
+  publishedEntry.name = '已发布组件'
+  publishedEntry.config = { ...publishedEntry.config, pluginId: 'publishedOne', pluginVersion: '2.1.0' }
+  ;(desktopPublished.navConfig[0].children as Record<string, any>[])[1] = publishedEntry
+  const publishedView = await mount(desktopPublished, undefined, [], undefined, publishedEntry)
+  await nextTick()
+  const publishedActions = publishedView.nodes().find((el) => el.props.class === 'xtab-store-actions')!
+  const publishedShare = flattenNodes(publishedActions).find(
+    (el) => el.tag === 'button' && String(el.props.class).includes('xtab-store-share'),
+  )!
+  publishedShare.props.onClick()
+  expect(publishedView.share).toHaveBeenCalledExactlyOnceWith({
+    pluginId: 'publishedOne',
+    name: '已发布组件',
+    version: '2.1.0',
+  })
+  expect(publishedView.errors).toEqual([])
+  publishedView.unmount()
+
+  const localDesktop = desktop()
+  const localEntry = structuredClone((localDesktop.navConfig[0].children as Record<string, any>[])[1])
+  localEntry.name = '本机草稿组件'
+  localEntry.config = { scriptUid: 'local-only-1', scriptEnabled: true }
+  ;(localDesktop.navConfig[0].children as Record<string, any>[])[1] = localEntry
+  const localView = await mount(localDesktop, undefined, [], undefined, localEntry)
+  await nextTick()
+  const localActions = localView.nodes().find((el) => el.props.class === 'xtab-store-actions')!
+  expect(flattenNodes(localActions).some((el) => String(el.props.class).includes('xtab-store-share'))).toBe(false)
+  expect(flattenNodes(localActions).filter((el) => el.tag === 'button').map((el) => el.props.title)).toEqual(['最大化', '关闭'])
+  // 仅分享导入副本与未关联商城的本机组件同样不显示分享。
+  const imported = structuredClone(localEntry)
+  imported.config = { scriptUid: 'shared-1', scriptEnabled: true, pluginId: 'publishedOne', scriptShared: true }
+  ;(localDesktop.navConfig[0].children as Record<string, any>[])[1] = imported
+  const importView = await mount(localDesktop, undefined, [], undefined, imported)
+  await nextTick()
+  const importActions = importView.nodes().find((el) => el.props.class === 'xtab-store-actions')!
+  expect(flattenNodes(importActions).some((el) => String(el.props.class).includes('xtab-store-share'))).toBe(false)
+  expect(localView.errors).toEqual([])
+  expect(importView.errors).toEqual([])
 })
 
 it('桌面组件属性复用详情页：开源组件显示编辑并可进入代码编辑器', async () => {

@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import { installDesktopSelection } from '../src/desktop/selection.js'
 
 /** 仅替代浏览器事件、动画与矩形测量，选择和拖动生命周期执行真实模块。 */
-function harness(trackPreview = false, resizeEdge?: (event: any, id: string, edge: string) => void) {
+function harness(trackPreview = false, resizeEdge?: (event: any, id: string, edge: string) => void, locked?: () => boolean) {
   const bus = () => {
     const handlers = new Map<string, Function>()
     return {
@@ -132,6 +132,7 @@ function harness(trackPreview = false, resizeEdge?: (event: any, id: string, edg
   vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id))
   const controller = installDesktopSelection({
     resizeEdge,
+    locked,
     nav: ref([{ id: 'group', children: items.map((item) => ({ id: item.dataset.dragid })) }]),
     active: ref('group'),
     save: vi.fn(),
@@ -406,5 +407,39 @@ it('按下框选框手柄回调宿主且不清空选中，预览刷新只改几�
   h.controller.refresh()
   expect(outline.style.left).toBe('100px')
   expect(outline.children).toContain(handle)
+  h.controller()
+})
+
+it('布局锁定时不生成尺寸手柄、整组不可拖动且批量合并被禁用', () => {
+  const resizeEdge = vi.fn()
+  const h = harness(false, resizeEdge, () => true)
+  h.controller.clear()
+  h.controller.select(['a'])
+  h.frame()
+  expect(h.items[0].attrs['data-xtab-selected']).toBe('true')
+  const outline = h.body.children[0].children.find((child: any) => child.className === 'xtab-selection-outline')
+  expect(outline.children).toHaveLength(0)
+  expect(resizeEdge).not.toHaveBeenCalled()
+  // 多选后按住图标拖动不产生预览位移，也不触发落下提交。
+  h.controller.select(['a', 'b'])
+  h.startDrag()
+  h.drop()
+  expect(h.items.map((item) => item.left)).toEqual([20, 100])
+  expect(h.items.every((item) => !item.classList.contains('is-multi-dragging'))).toBe(true)
+  // 批量菜单仍可删除，但合并到文件夹被禁用并说明原因。
+  const event = {
+    target: h.items[0],
+    clientX: 40,
+    clientY: 40,
+    preventDefault: vi.fn(),
+    stopImmediatePropagation: vi.fn(),
+  }
+  h.doc.emit('contextmenu', event)
+  const menu = h.body.children.find((child: any) => child.className === 'xtab-selection-menu')
+  expect(menu).toBeTruthy()
+  // 测试替身的 append 只保留首个图标子节点，用合并图标定位按钮。
+  const merge = menu.children.find((button: any) => button.children?.[0]?.textContent === '▣')
+  expect(merge.disabled).toBe(true)
+  expect(merge.title).toContain('布局已锁定')
   h.controller()
 })

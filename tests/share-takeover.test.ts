@@ -112,12 +112,25 @@ it('整页详情页以 detail 视图运行公开组件，并支持关闭与详�
   expect(readFileSync('src/plugin-page.css', 'utf8')).toContain('.xtab-page-loading')
 })
 
-it('桌面组件右键菜单按发布状态显示分享入口，弹窗展示链接并支持复制', () => {
+it('分享入口位于组件详情顶栏右侧图标区，弹窗展示链接并支持复制', () => {
   const shell = readFileSync('src/desktop/DesktopShell.vue', 'utf8')
-  expect(shell).toContain("entrySharePluginId(state.entry.config) ? [{ key: 'share', label: '分享' }] : []")
-  expect(shell).toContain("if (key === 'share' && state.kind === 'entry')")
+  // 桌面右键菜单不再包含分享项；详情页把公开组件标识交给宿主生成分享弹窗。
+  expect(shell).not.toContain("key: 'share'")
+  expect(shell).toContain('@share="shareDetailPlugin"')
+  expect(shell).toContain(':share-open="!!shareTarget"')
+  expect(shell).toContain('shareablePluginId(target?.pluginId)')
   expect(shell).toContain('<DesktopShareDialog')
   expect(shell).toContain("showDesktopMessage('分享链接已复制', 'success')")
+  const addDialog = readFileSync('src/desktop/DesktopAddDialog.vue', 'utf8')
+  expect(addDialog).toContain("import { entrySharePluginId } from './share-link'")
+  expect(addDialog).toContain('if (item.desktop) return entrySharePluginId(item.desktop.config)')
+  expect(addDialog).toContain('publication(item).status === 1 ? shareablePluginId(item.id) :')
+  expect(addDialog).toContain("class: 'xtab-icon-btn xtab-store-share'")
+  expect(addDialog).toContain("mode.value === 'detail' && detailSharePluginId(current.value)")
+  expect(addDialog).toContain("emit('share', { pluginId, name: componentDisplayName(item), version: item.version || '' })")
+  expect(addDialog).toContain('if (props.aiOpen || props.shareOpen) return')
+  // 分享弹窗需压在组件商城遮罩（z-index 4000）之上。
+  expect(readFileSync('src/desktop/DesktopShareDialog.vue', 'utf8')).toContain('z-index: 4500;')
   const dialog = readFileSync('src/desktop/DesktopShareDialog.vue', 'utf8')
   expect(dialog).toContain('navigator.clipboard.writeText')
   expect(dialog).toContain('role="dialog"')

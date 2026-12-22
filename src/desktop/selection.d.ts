@@ -49,4 +49,6 @@ export function installDesktopSelection(options: {
   dropGroup?: (payload: GroupDropPayload) => void
   /** 单选框选框四边的尺寸手柄按下时交给宿主开始尺寸会话。 */
   resizeEdge?: (event: PointerEvent, id: string, edge: 'top' | 'right' | 'bottom' | 'left') => void
+  /** 布局锁定期间禁止整组拖动、合并到文件夹，并不生成尺寸手柄。 */
+  locked?: () => boolean
 }): DesktopSelection
