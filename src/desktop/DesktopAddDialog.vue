@@ -1,6 +1,7 @@
 <script>
-import { h, Teleport, ref, computed, watch, nextTick, onMounted, onBeforeUnmount as unmounted, reactive, toRef } from 'vue'
+import { h, Teleport, ref, computed, watch, nextTick, onMounted, onBeforeUnmount as unmounted, reactive, toRef, withDirectives } from 'vue'
 import { findEntry, newId, removeEntry } from './model'
+import { pinGroupLayout } from './drag-model'
 import { scriptCopyName } from '../script-copy-name'
 import { entrySpan, readEntry } from './layout'
 import { appendGroupPlacement, applyAppendPlacement } from './canvas-layout'
@@ -55,6 +56,7 @@ import DesktopConfirm from './DesktopConfirm.vue'
 import DesktopMessage from './DesktopMessage.vue'
 import PluginIntroduction from './PluginIntroduction'
 import PluginCardPreview from './PluginCardPreview'
+import { vFitPreview } from './preview-fit'
 import { captureElementPreview, canCapturePreview, PLUGIN_PREVIEW_PATH } from '../plugin-preview'
 import {
   collectIntroductionFiles,
@@ -84,6 +86,10 @@ function openExtension() {
 /** 卡片与详情共用的「仅扩展可用」标记。 */
 function webBadge(item) {
   return webBlocked(item) ? h('span', { class: 'xtab-web-only' }, '仅扩展可用') : null
+}
+/** 仅支持扩展端的组件在卡片预览区右上角标注；两端通用的组件不显示。 */
+function pluginOnlyBadge(item) {
+  return extensionOnly(item) ? h('span', { class: 'xtab-plugin-only' }, '只支持插件') : null
 }
 /** 声明 @background 的组件可在关闭 xTab 标签页后继续运行；云端列表使用服务端字段，本机与已安装记录按源码兜底。 */
 function backgroundCapable(item) {
@@ -1192,6 +1198,8 @@ export default {
               source: text,
               version: item.version || metadata.version || '1.0.0',
               openSource: item.openSource !== false,
+              // 已提交审核的本机草稿添加到桌面时保留送审标记，不能把卡片重新变回草稿。
+              ...(item.draft === true && item.submitted === true ? { submitted: true } : {}),
               pluginId: shared ? '' : item.pluginId || item.desktop?.config?.pluginId || '',
               ...(item.hasPackage === true ? { hasPackage: true } : {}),
             })
@@ -1265,6 +1273,16 @@ export default {
     function removeDesktopInstances(ids) {
       if (!ids.length) return 0
       const next = JSON.parse(JSON.stringify(snapshot.value))
+      // 固定布局先固定当前显示位置，移除实例后其余图标不能整片重排。
+      if (next.baseConfig?.icon?.autoSort !== false) {
+        const columns = Math.max(1, Number(props.placementColumns) || Number(props.grid?.column) || 1)
+        const groupIds = new Set()
+        for (const id of ids) {
+          const found = findEntry(next, id)
+          if (found && !found.folderId) groupIds.add(found.groupId)
+        }
+        for (const groupId of groupIds) pinGroupLayout(next, groupId, columns)
+      }
       let removed = 0
       for (const id of ids) if (removeEntry(next, id)) removed++
       if (removed) publish(next)
@@ -2347,11 +2365,6 @@ export default {
             }
           }
         }
-        if (typeof window !== 'undefined' && typeof window.CustomEvent === 'function') {
-          try {
-            window.dispatchEvent(new window.CustomEvent('xtab:local-draft-changed', { detail: { id: localUid } }))
-          } catch {}
-        }
         measure()
         const range = layoutBounds(null, capacity.value),
           size = fitLayout(parseSize(form.value.size), range, capacity.value)
@@ -2811,11 +2824,6 @@ export default {
         ...(aiManaged ? { aiManaged: true } : {}),
       })
       if (linked && linked !== draftKey.value) await deleteScriptDraft(linked)
-      if (typeof window !== 'undefined' && typeof window.CustomEvent === 'function') {
-        try {
-          window.dispatchEvent(new window.CustomEvent('xtab:local-draft-changed', { detail: { id: draftKey.value } }))
-        } catch {}
-      }
       await loadDrafts()
       emit('local-change')
     }
@@ -3279,8 +3287,9 @@ export default {
           },
         },
         [
-          h('div', { class: 'xtab-store-art' }, [
+          withDirectives(h('div', { class: 'xtab-store-art' }, [
             ownerBadges(item),
+            pluginOnlyBadge(item),
             h('div', { class: 'xtab-tile', style: tileStyle(sizeOf(item)) }, [
               h(PluginCardPreview, {
                 key: 'market-preview-' + item.id,
@@ -3289,14 +3298,13 @@ export default {
                 fallback: () => tileContent(item, sizeOf(item)),
               }),
             ]),
-          ]),
+          ]), [[vFitPreview]]),
           h('div', { class: 'xtab-card-body' }, [
             h('div', { class: 'xtab-store-name' }, [
               h('h3', null, [
                 h('span', { class: 'xtab-store-title' }, componentDisplayName(item)),
                 backgroundBadge(item),
                 cardOpenBadge(item),
-                webBadge(item),
               ]),
               sizeSwitch(item),
             ]),
@@ -3440,17 +3448,21 @@ export default {
       )
     }
 
+    /** 「我创建的」顶部标题栏与商城筛选栏同高，切换视图时卡片网格顶部对齐。 */
+    function libraryHead() {
+      const own = ownedItems.value
+      if (!own.length) return null
+      return h('div', { class: 'xtab-library-head' }, [
+        h('h2', null, ['我创建的 ', h('span', { class: 'count' }, own.length)]),
+        h('p', null, '保存的组件都在这里；提交审核后，通过审核才会公开上架。'),
+      ])
+    }
+
     function libraryPage() {
       const own = ownedItems.value
       return h('div', { class: 'xtab-library-page' }, [
         own.length
           ? h('section', { class: 'xtab-owned-section' }, [
-              h('div', { class: 'xtab-view-head' }, [
-                h('div', null, [
-                  h('h2', null, ['我创建的 ', h('span', { class: 'count' }, own.length)]),
-                  h('p', null, '保存的组件都在这里；提交审核后，通过审核才会公开上架。'),
-                ]),
-              ]),
               h(
                 'div',
                 { class: 'xtab-plugin-grid' },
@@ -4771,6 +4783,7 @@ export default {
                       ]),
                     ]),
                     mode.value === 'store' ? filters() : null,
+                    mode.value === 'library' ? libraryHead() : null,
                     h('div', { class: 'xtab-store-body' }, [
                       mode.value === 'store'
                         ? storePage()

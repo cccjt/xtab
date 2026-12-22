@@ -83,3 +83,26 @@ it('桌面草稿组件卡片显示左上角草稿标记', async () => {
   expect(publishedHtml).not.toContain('is-draft')
   expect(publishedHtml).not.toContain('>草稿<')
 })
+
+/** 已提交审核的草稿不算草稿：桌面卡片不再显示草稿角标和黄色边框。 */
+it('已提交审核的草稿桌面卡片不显示草稿标记', async () => {
+  vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} })
+  const entry = readEntry({
+    id: 'submitted-draft-card',
+    name: '云盘',
+    type: 'component',
+    component: 'xtabScript',
+    size: '2x2',
+    config: {
+      sourceScript: '// ==UserScript==\n// @name 云盘\n// @description 云盘\n// ==/UserScript==\nroot.textContent="云盘"',
+      scriptEnabled: true,
+      localDraft: true,
+      scriptUid: 'submitted-source',
+    },
+  })!
+  const props = { cell: 60, gap: 20, radius: 20, nameSize: 14, nameColor: '#fff' }
+  const html = await renderToString(createSSRApp(DesktopItem, { ...props, entry, submittedDraft: true }))
+  expect(html).not.toContain('app-item-draft-badge')
+  expect(html).not.toContain('is-draft')
+  expect(html).not.toContain('>草稿<')
+})

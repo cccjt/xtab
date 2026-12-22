@@ -627,7 +627,7 @@
   align-items: center;
   justify-content: center;
   height: 140px;
-  padding: 10px;
+  padding: 16px;
   background: #eef1f5;
   border-bottom: 1px solid rgba(20, 40, 70, 0.05);
   overflow: hidden;
@@ -645,6 +645,8 @@
   box-shadow:
     0 8px 20px rgba(22, 45, 76, 0.16),
     inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  transform: scale(var(--xtab-tile-scale, 1));
+  transform-origin: center;
   transition:
     width 0.18s ease,
     height 0.18s ease;
@@ -709,7 +711,7 @@
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   pointer-events: none;
   user-select: none;
 }
@@ -1176,21 +1178,33 @@
   color: #ffb4aa;
 }
 
-/* 我的插件。 */
-.xtab-view-head {
+/* 我的插件：标题栏与商城筛选栏同高同底边，切换视图时卡片网格顶部对齐。 */
+.xtab-library-head {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 6px 0 14px;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  min-height: 48px;
+  padding: 0 18px;
+  flex: none;
+  overflow: hidden;
+  border-bottom: 1px solid rgba(20, 40, 70, 0.06);
+  background: rgba(255, 255, 255, 0.16);
 }
-.xtab-view-head h2 {
+.dark .xtab-library-head {
+  background: rgba(255, 255, 255, 0.02);
+  border-bottom-color: rgba(255, 255, 255, 0.05);
+}
+.xtab-library-head h2 {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
   margin: 0;
-  font-size: 20px;
-  line-height: 26px;
+  font-size: 15px;
+  line-height: 22px;
   font-weight: 600;
 }
-.xtab-view-head h2 .count {
+.xtab-library-head h2 .count {
   margin-left: 6px;
   padding: 1px 8px;
   border-radius: 10px;
@@ -1198,12 +1212,24 @@
   color: #1476d4;
   font-size: 12px;
   font-weight: 500;
-  vertical-align: 3px;
+  line-height: 16px;
 }
-.xtab-view-head p {
-  margin: 4px 0 0;
-  font-size: 12px;
+.dark .xtab-library-head h2 .count {
+  background: #1b2a3f;
+  color: #8cc3ff;
+}
+.xtab-library-head p {
+  min-width: 0;
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 16px;
   color: #7c8ba1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dark .xtab-library-head p {
+  color: #8492a8;
 }
 /* 两个列表共用卡片结构，管理页仅扩展操作按钮。 */
 .xtab-owned-section {
@@ -1263,6 +1289,30 @@
   z-index: 2;
   max-width: calc(100% - 12px);
   margin: 0;
+}
+/* 仅支持扩展端的组件贴预览右上角，与左上角状态标记分列两侧；通用组件不显示。 */
+.xtab-store-art > .xtab-plugin-only {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  z-index: 2;
+}
+.xtab-plugin-only {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #e6f0ff;
+  color: #1f62c4;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.dark .xtab-plugin-only {
+  background: #17304b;
+  color: #8cc3ff;
 }
 .xtab-publication {
   display: inline-flex;
@@ -3027,6 +3077,11 @@
     flex-wrap: wrap;
     min-height: 44px;
     padding: 6px 12px;
+  }
+  .xtab-library-head {
+    height: 44px;
+    min-height: 44px;
+    padding: 0 12px;
   }
   .xtab-fchips {
     flex-wrap: wrap;

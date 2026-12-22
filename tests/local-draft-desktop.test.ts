@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { createDesktop, validateDesktop, type Json } from '../src/native-model'
 import { withoutLocalDraftPreviews, retainLocalDraftPreviews } from '../src/local-draft-desktop'
+import { isSubmittedDraftCard, submittedDraftIds } from '../src/desktop/draft-status'
 import { desktopChanged, layoutFingerprint } from '../src/notes-sync'
 
 const preview = () => ({
@@ -70,4 +71,19 @@ it('所有分组满容量时通知宿主独立归档，仍返回有效云布局'
   expect(overflow).toBe(true)
   expect(result).toEqual(remote)
   expect(() => validateDesktop(result)).not.toThrow()
+})
+
+it('草稿送审标记只匹配已提交审核的草稿键，桌面草稿卡片按 scriptUid 隐藏', () => {
+  const submitted = submittedDraftIds([
+    { id: 'draft-submitted', submitted: true },
+    { id: 'draft-open', submitted: false },
+    { id: 'draft-plain' },
+  ])
+  expect([...submitted]).toEqual(['draft-submitted'])
+  const card = (config: Record<string, unknown>) => ({ component: 'xtabScript', config })
+  expect(isSubmittedDraftCard(card({ localDraft: true, scriptUid: 'draft-submitted' }), submitted)).toBe(true)
+  // 再次编辑后草稿不再带送审标记，卡片恢复草稿；其他草稿和云端实例不受影响。
+  expect(isSubmittedDraftCard(card({ localDraft: true, scriptUid: 'draft-open' }), submitted)).toBe(false)
+  expect(isSubmittedDraftCard(card({ localDraft: true, scriptUid: 'draft-submitted' }), submittedDraftIds([]))).toBe(false)
+  expect(isSubmittedDraftCard(card({ pluginId: 'cloud', scriptUid: 'draft-submitted' }), submitted)).toBe(false)
 })

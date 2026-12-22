@@ -169,6 +169,7 @@ async function persistAiDraft(
   source: string,
   meta: ReturnType<typeof readScriptMeta> | null,
   plugin: any = null,
+  submitted = false,
 ): Promise<void> {
   const config = item?.config && typeof item.config === 'object' ? item.config : {}
   const pluginId = typeof config.pluginId === 'string' ? config.pluginId : ''
@@ -185,6 +186,8 @@ async function persistAiDraft(
     version: String(plugin?.version || meta?.version || '1.0.0'),
     openSource: plugin?.openSource !== false && config.pluginOpenSource !== false,
     pluginId,
+    // 送审成功后的草稿备份不算草稿；再次编辑保存（submitted=false）恢复草稿状态。
+    submitted: submitted === true,
     ...(config.aiManaged === true ? { aiManaged: true } : {}),
   })
 }
@@ -527,7 +530,7 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
       }
       return count
     })
-    for (const target of publishedTargets) await persistAiDraft(target, source, meta, { ...known, ...published })
+    for (const target of publishedTargets) await persistAiDraft(target, source, meta, { ...known, ...published }, true)
     return { plugin: published, workingCopyId: known.id, migratedItems: mutation.result }
   }
 

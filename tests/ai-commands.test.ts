@@ -1,5 +1,6 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { handleAiCommand, type AiCommandDeps } from '../src/ai-commands'
+import * as scriptDraftStore from '../src/script-draft-store'
 
 it('浏览器开发命令路由到独立端口，缺少端口时说明需要扩展', async () => {
   const deps: any = { mode: 'web' }
@@ -326,6 +327,27 @@ it('发布必须确认，送审后保留本机工作副本及其资源包键', a
   const card = h.snapshot().navConfig[0].children[0]
   expect(card.config.pluginId).toBe(created.plugin.id)
   expect(card.config.pluginVersion).toBe('1.0.0')
+})
+
+it('AI 送审后的草稿不算草稿，再次编辑恢复草稿标记', async () => {
+  const saved: any[] = []
+  const spy = vi.spyOn(scriptDraftStore, 'saveScriptDraft').mockImplementation(async (input: any) => {
+    const record = { ...input, createdAt: 1, updatedAt: 2 }
+    saved.push(record)
+    return record as any
+  })
+  try {
+    const h = harness()
+    const created = await handleAiCommand(h.deps, 'widget.create', { source, groupId: 'g1' })
+    expect(saved.at(-1)).toMatchObject({ id: h.snapshot().navConfig[0].children[0].config.scriptUid, submitted: false })
+    await handleAiCommand(h.deps, 'widget.publish', { pluginId: created.plugin.id, confirm: true })
+    expect(saved.at(-1)).toMatchObject({ id: h.snapshot().navConfig[0].children[0].config.scriptUid, submitted: true })
+    const itemId = h.snapshot().navConfig[0].children[0].id
+    await handleAiCommand(h.deps, 'widget.update', { itemId, source: source + '\n// 再次编辑' })
+    expect(saved.at(-1)).toMatchObject({ id: h.snapshot().navConfig[0].children[0].config.scriptUid, submitted: false })
+  } finally {
+    spy.mockRestore()
+  }
 })
 
 it('直接送审作者云作品的新源码先保存本机工作副本，后续读取不会倒退', async () => {

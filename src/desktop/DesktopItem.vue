@@ -16,6 +16,8 @@ const props = defineProps<{
   tag?: 'section' | 'li'
   /** 尺寸预览中：保留宽高过渡，边框与手柄交给框选层。 */
   dragging?: boolean
+  /** 对应草稿已提交审核：不算草稿，不显示草稿标记。 */
+  submittedDraft?: boolean
 }>()
 const emit = defineEmits<{
   open: [entry: DesktopEntry, event?: MouseEvent]
@@ -31,9 +33,13 @@ const framelessOfficialCard = computed(
       props.entry.component === 'xtabScript' &&
       Object.values(OFFICIAL_WIDGET_UIDS).some((uid) => uid === props.entry.config?.scriptUid)),
 )
-/** 仅本机草稿预览卡片显示左上角草稿标记；已发布云端实例和官方内置卡片不显示。 */
+/** 仅未送审的本机草稿预览卡片显示左上角草稿标记；已提交审核、已发布云端实例和官方内置卡片不显示。 */
 const draftCard = computed(
-  () => props.entry.type === 'component' && props.entry.component === 'xtabScript' && props.entry.config?.localDraft === true,
+  () =>
+    props.entry.type === 'component' &&
+    props.entry.component === 'xtabScript' &&
+    props.entry.config?.localDraft === true &&
+    props.submittedDraft !== true,
 )
 /** 图标右键交给桌面菜单，防止再次冒泡为桌面空白菜单。 */
 function onContextMenu(event: MouseEvent) {

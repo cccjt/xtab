@@ -76,6 +76,21 @@ describe('自研桌面渲染模型', () => {
     expect(aloneInRows(last, cells, 4)).toBe(false)
   })
 
+  it('独占行组件被手动拖到左侧后不再强制居中，默认与居中位置保持居中', () => {
+    const entries = readEntries([
+      { id: 'left', type: 'component', size: '1x1', pos: '14:1,3' },
+      { id: 'center', type: 'component', size: '1x1', pos: '14:8,5' },
+      { id: 'old-width', type: 'component', size: '1x1', pos: '16:1,7' },
+    ])
+    const cells = flowEntries(entries, 14)
+    const byId = new Map(cells.map((cell) => [cell.entry.id, cell]))
+    // 14 列中 1x1 的居中列位约在 7.5，保存为第 1 列说明用户主动拖到最左。
+    expect(aloneInRows(byId.get('left')!, cells, 14)).toBe(false)
+    expect(aloneInRows(byId.get('center')!, cells, 14)).toBe(true)
+    // 旧断点坐标仍按默认居中处理。
+    expect(aloneInRows(byId.get('old-width')!, cells, 14)).toBe(true)
+  })
+
   it('条目转换丢弃缺少标识的数据并展开文件夹一层', () => {
     expect(readEntry({ name: '缺少标识' })).toBeNull()
     expect(readEntry({ id: 'a' })).toMatchObject({ id: 'a', name: '' })

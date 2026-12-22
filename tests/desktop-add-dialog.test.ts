@@ -575,6 +575,83 @@ it('同标识的本机插件记录与脚本草稿在我的组件只显示一张�
   expect(view.errors).toEqual([])
 })
 
+it('商城卡片右上角只给仅支持扩展端的组件标注「只支持插件」', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const pageSource = [
+    '// ==UserScript==',
+    '// @name 页面助手',
+    '// @description 在匹配的网页中运行',
+    '// @match https://example.com/*',
+    '// ==/UserScript==',
+    'root.textContent = "1"',
+  ].join('\n')
+  const view = await mount(initial, undefined, [], {
+    list: [
+      {
+        id: 'pluginonly01',
+        name: '页面助手',
+        description: '仅扩展端可用',
+        category: '工具',
+        size: '1x1',
+        published: true,
+        extensionOnly: true,
+        source: pageSource,
+      },
+      {
+        id: 'universal01',
+        name: '通用组件',
+        description: '网页与扩展端通用',
+        category: '工具',
+        size: '1x1',
+        published: true,
+        extensionOnly: false,
+        source,
+      },
+    ],
+  })
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-store-state')).toBe(false))
+  const pluginOnlyArt = flattenNodes(storeCard(view, '页面助手')).find((el) => el.props.class === 'xtab-store-art')!
+  const badge = flattenNodes(pluginOnlyArt).find((el) => el.props.class === 'xtab-plugin-only')
+  expect(badge).toBeTruthy()
+  expect(nodeText(badge!)).toBe('只支持插件')
+  const universalArt = flattenNodes(storeCard(view, '通用组件')).find((el) => el.props.class === 'xtab-store-art')!
+  expect(flattenNodes(universalArt).some((el) => el.props.class === 'xtab-plugin-only')).toBe(false)
+  expect(view.errors).toEqual([])
+  view.unmount()
+})
+
+it('我的组件草稿按源码匹配规则仅在右上角标注「只支持插件」', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const pageDraft = {
+    ...fixtureDraft,
+    id: 'page-draft',
+    name: '页面草稿',
+    source: [
+      '// ==UserScript==',
+      '// @name 页面草稿',
+      '// @description 在匹配的网页中运行',
+      '// @match https://example.com/*',
+      '// ==/UserScript==',
+      'root.textContent = "1"',
+    ].join('\n'),
+    updatedAt: 4,
+  }
+  const universalDraft = { ...fixtureDraft, id: 'universal-draft', name: '通用草稿', updatedAt: 3 }
+  vi.spyOn(scriptDraftStore, 'listScriptDrafts').mockResolvedValue([pageDraft, universalDraft] as any)
+  const view = await mount(initial)
+  await vi.waitFor(() => expect(storeCard(view, '页面草稿')).toBeTruthy())
+  const pageArt = flattenNodes(storeCard(view, '页面草稿')).find((el) => el.props.class === 'xtab-store-art')!
+  const pageBadge = flattenNodes(pageArt).find((el) => el.props.class === 'xtab-plugin-only')
+  expect(pageBadge).toBeTruthy()
+  expect(nodeText(pageBadge!)).toBe('只支持插件')
+  const universalArt = flattenNodes(storeCard(view, '通用草稿')).find((el) => el.props.class === 'xtab-store-art')!
+  expect(flattenNodes(universalArt).some((el) => el.props.class === 'xtab-plugin-only')).toBe(false)
+  expect(view.errors).toEqual([])
+  view.unmount()
+})
+
 it('发布后待审核云端组件与旧本机插件记录只显示一张卡片', async () => {
   const pending = {
     ...pendingPlugin(),
@@ -2464,6 +2541,27 @@ it('我的组件把修改时间放到操作栏左侧，商城卡片仍保留在�
   expect(nodeText(storeFoot)).not.toContain('修改 2026-12-22 00:00:00')
   expect(store.errors).toEqual([])
   store.unmount()
+})
+
+it('我的组件标题栏与商城筛选栏同层，卡片网格顶部对齐', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const plugin = { ...pendingPlugin(), id: 'p-lib-head', name: '标题栏测试组件', status: 2, updatedAt: '2026-12-22' }
+  const view = await mount(initial, undefined, [plugin])
+  await vi.waitFor(() => expect(view.nodes().some((el) => String(el.props.class || '').includes('xtab-lib-card'))).toBe(true))
+  const head = view.nodes().find((el) => el.props.class === 'xtab-library-head')!
+  expect(head).toBeTruthy()
+  expect(nodeText(head)).toContain('我创建的')
+  expect(nodeText(head)).toContain('保存的组件都在这里；提交审核后，通过审核才会公开上架。')
+  // 标题栏与商城筛选栏同层：弹窗主体直接子节点，位于顶部栏之后、滚动内容区之前。
+  expect(String(head.parent?.props.class || '')).toContain('xtab-store-dialog')
+  const siblings = head.parent!.children
+  const body = siblings.find((el) => el.props.class === 'xtab-store-body')!
+  expect(siblings.indexOf(head)).toBe(siblings.indexOf(body) - 1)
+  // 旧的分组标题会撑高内容区顶部，改为固定高度标题栏后不再出现。
+  expect(view.nodes().some((el) => el.props.class === 'xtab-view-head')).toBe(false)
+  expect(view.errors).toEqual([])
+  view.unmount()
 })
 
 it('商城列表已用左上角标记草稿时信息行不再重复本机草稿', async () => {

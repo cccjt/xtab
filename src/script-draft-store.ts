@@ -70,7 +70,20 @@ export async function listScriptDrafts(strict = false): Promise<ScriptDraft[]> {
 /** 保存或覆盖本机草稿；同样的草稿键只保留一条记录。 */
 export async function saveScriptDraft(input: Omit<ScriptDraft, 'createdAt' | 'updatedAt'>): Promise<ScriptDraft> {
   // 草稿增加引用与缓存回收共用设置锁，防止最终检查后出现未受保护的新引用。
-  return withStoreLock(() => saveScriptDraftLocked(input))
+  const record = await withStoreLock(() => saveScriptDraftLocked(input))
+  // 桌面卡片需要重读草稿源码与送审标记（已提交审核的卡片不再显示草稿）。
+  notifyDraftChanged(record.id)
+  return record
+}
+
+/** 通知桌面卡片与桌面壳刷新草稿；仅在保存成功后派发，测试与 SSR 没有 window 时跳过。 */
+function notifyDraftChanged(id: string) {
+  if (typeof window === 'undefined' || typeof window.CustomEvent !== 'function') return
+  try {
+    window.dispatchEvent(new window.CustomEvent('xtab:local-draft-changed', { detail: { id } }))
+  } catch {
+    /* 事件派发失败不影响草稿已保存 */
+  }
 }
 
 /** 已持有引用锁时保存草稿。 */

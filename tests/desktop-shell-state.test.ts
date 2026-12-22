@@ -5,7 +5,7 @@ import { expect, it, vi } from 'vitest'
 import { createDesktop } from '../src/native-model'
 import { reactive, ref, watch } from 'vue'
 
-it('分组布局完成后仍只创建已访问组件；切组保留旧实例，拖拽可用未访问目标', () => {
+it('分组布局完成后仍只创建已访问组件；切组保留旧实例，拖拽也不预加载未访问分组', () => {
   const source = readFileSync('src/desktop/DesktopShell.vue', 'utf8')
   const declarations = source.slice(source.indexOf('const activeGroup ='), source.indexOf('/** 分组面板在'))
   const context = vm.createContext({ ref, reactive, watch, props: { desktop: {} }, activeGroupId: () => 'a', desktopGroups: () => [] })
@@ -25,7 +25,7 @@ it('分组布局完成后仍只创建已访问组件；切组保留旧实例，�
   context.active = 'b'
   expect(render()).toEqual(['a', 'b'])
   context.drag = 'entry'
-  expect(render()).toEqual(['a', 'b', 'c'])
+  expect(render()).toEqual(['a', 'b'])
 })
 
 /** 执行 SFC 中实际声明，检查持久化状态和宿主分支，不复制待测算法。 */

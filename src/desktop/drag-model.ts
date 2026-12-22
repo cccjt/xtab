@@ -2,7 +2,7 @@ import type { Desktop, Json } from '../native-model'
 import { findEntry, groupList, newId } from './model'
 import type { DragResult } from './grid-draggable'
 import { GridStore, type GridCell } from './grid-store.js'
-import { groupEntries, placeEntries } from './layout'
+import { aloneInRows, groupEntries, flowEntries, placeEntries, type GridPlacement } from './layout'
 
 /** 切换布局时保存固定网格的实际顺序，避免自由布局突然恢复旧空洞。 */
 export function setAutoSort(desktop: Desktop, enabled: boolean, columnsFor: (id: string) => number) {
@@ -41,6 +41,28 @@ export function writePosition(node: Record<string, Json>, columns: number, x: nu
   node.pos = saved.join(';')
   // 已迁入整页画布的条目同时更新网格坐标，自由像素坐标保持独立。
   if (typeof node.gridPosition === 'string') node.gridPosition = node.pos
+}
+
+/** 固定布局条目保存格位：独占行居中的组件写入居中列位，其余保留实际格位。 */
+export function pinnedGridPosition(cell: GridPlacement, cells: GridPlacement[], columns: number) {
+  const x = aloneInRows(cell, cells, columns) ? Math.max(1, Math.round(1 + (columns - cell.w) / 2)) : cell.x
+  return { columns, x, y: cell.y }
+}
+
+/**
+ * 固定布局删除/移除条目前把当前显示位置固定到当前列数。
+ * 否则屏幕宽度与保存坐标列数不一致时，删除任意图标都会按流式排布重新计算，
+ * 导致其余图标整片跳到别的行列。
+ */
+export function pinGroupLayout(desktop: Desktop, groupId: string, columns: number): void {
+  if (!(columns > 0)) return
+  const cells = flowEntries(groupEntries(desktop, groupId), columns)
+  for (const cell of cells) {
+    const found = findEntry(desktop, cell.entry.id)
+    if (!found || found.folderId) continue
+    const position = pinnedGridPosition(cell, cells, columns)
+    writePosition(found.node, columns, position.x, position.y)
+  }
 }
 
 /** 接收原版引擎结果；快照层只处理数据移动，不重新计算指针意图。 */

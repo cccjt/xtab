@@ -27,7 +27,7 @@ import { folderDialogLayout, singleRowMetrics } from '../../native/icon-size.js'
 import { cardMenuItems, invokeCardMenu } from '../../native/script-card-menu.js'
 import { GridDraggable, gridDraggableState, cancelGridDrag, type DragResult } from './grid-draggable.js'
 import { GridStore } from './grid-store.js'
-import { applyDrag, applyGroupGridMove, canMergeDrag, writePosition } from './drag-model'
+import { applyDrag, applyGroupGridMove, canMergeDrag, pinGroupLayout, pinnedGridPosition, writePosition } from './drag-model'
 import {
   edgeResizeSpan,
   entrySizeRange,
@@ -39,6 +39,8 @@ import {
 } from './resize-model'
 import { isOfficialWidgetTemplate } from './official-widgets'
 import { applyPluginRuntime } from './plugin-runtime'
+import { isSubmittedDraftCard, submittedDraftIds } from './draft-status'
+import { listScriptDrafts } from '../script-draft-store'
 import { reconcileCardSnapshots, sweepCardSnapshots, invalidatePackageSnapshots } from '../../native/card-snapshot.js'
 import { reconcileIconPreviews, sweepIconPreviews } from './icon-preview'
 import { onPluginPackageChange } from '../../native/plugin-package-store.js'
@@ -118,6 +120,34 @@ const emit = defineEmits<{
   editing: [value: boolean]
   localChange: []
 }>()
+// 已提交审核的草稿不算草稿：桌面卡片按草稿库送审标记隐藏草稿角标与边框，再次编辑保存后恢复。
+const submittedDraftIdsState = ref<Set<string>>(new Set())
+let submittedDraftsRequest = 0
+async function refreshSubmittedDrafts() {
+  const request = ++submittedDraftsRequest
+  try {
+    const drafts = await listScriptDrafts()
+    if (request !== submittedDraftsRequest) return
+    submittedDraftIdsState.value = submittedDraftIds(drafts)
+  } catch {
+    /* 读取失败保留现有标记，不能把已送审卡片误显示为草稿。 */
+  }
+}
+function isSubmittedDraft(entry: DesktopEntry): boolean {
+  return isSubmittedDraftCard(entry, submittedDraftIdsState.value)
+}
+function onDraftStoreChanged() {
+  void refreshSubmittedDrafts()
+}
+function onLocalDraftChange() {
+  void refreshSubmittedDrafts()
+  emit('localChange')
+}
+onMounted(() => {
+  window.addEventListener('xtab:local-draft-changed', onDraftStoreChanged)
+  void refreshSubmittedDrafts()
+})
+onBeforeUnmount(() => window.removeEventListener('xtab:local-draft-changed', onDraftStoreChanged))
 // 图标和壁纸共用账号分区，跨账号私有媒体不能复用本地对象地址。
 provide(
   'xtab-media-owner',
@@ -1731,12 +1761,20 @@ function editGroupName(group: DesktopGroup) {
 /** 删除条目并关闭可能打开的文件夹浮层。 */
 function removeById(id: string) {
   const found = findEntry(local.value, id)
+  // 固定布局删除前先记录当前显示位置；其余图标原地固定，不能在删除后重新流式排布。
+  const fixedColumns = found && !found.folderId && layoutMode.value === 'dense' ? gridFor(found.groupId).columns : 0
+  const cell = fixedColumns ? placements(found!.groupId).find((item) => item.entry.id === id) : undefined
   if (found) {
+    const placement =
+      fixedColumns && cell
+        ? pinnedGridPosition(cell, placements(found.groupId), fixedColumns)
+        : undefined
     removedIcon.value = {
       item: JSON.parse(JSON.stringify(found.node)),
       index: found.index,
       groupId: found.groupId,
       folderId: found.folderId,
+      ...(placement ? { placement } : {}),
     }
     clearTimeout(undoTimer)
     undoTimer = setTimeout(() => {
@@ -1746,9 +1784,18 @@ function removeById(id: string) {
   menu.value = undefined
   dialog.value = undefined
   if (openFolder.value?.id === id) openFolder.value = undefined
-  commit((desktop) => removeEntry(desktop, id))
+  commit((desktop) => {
+    if (fixedColumns) pinGroupLayout(desktop, found!.groupId, fixedColumns)
+    removeEntry(desktop, id)
+  })
 }
-const removedIcon = ref<{ item: Record<string, Json>; index: number; groupId: string; folderId?: string }>()
+const removedIcon = ref<{
+  item: Record<string, Json>
+  index: number
+  groupId: string
+  folderId?: string
+  placement?: { columns: number; x: number; y: number }
+}>()
 let undoTimer: ReturnType<typeof setTimeout> | undefined
 /** 撤销仅插回被删条目，不覆盖删除以后发生的图标编辑或新增。 */
 function undoRemove() {
@@ -1760,6 +1807,10 @@ function undoRemove() {
       ? (findEntry(desktop, removed.folderId)?.node.children as Json[] | undefined)
       : groupList(desktop, removed.groupId)
     list?.splice(Math.min(removed.index, list.length), 0, removed.item)
+    // 恢复删除前的固定布局格位，撤销后其余图标也保持原位。
+    const restored = findEntry(desktop, String(removed.item.id))
+    if (restored && removed.placement && removed.placement.columns === gridFor(removed.groupId).columns)
+      writePosition(restored.node, removed.placement.columns, removed.placement.x, removed.placement.y)
   })
   clearTimeout(undoTimer)
   removedIcon.value = undefined
@@ -2406,7 +2457,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
                 :style="canvasStyle(group.id)"
               >
                 <DesktopItem
-                  v-for="entry in group.id === activeGroup || (groupsReady && mountedGroups.has(group.id)) || dragId ? visibleGroupEntries(local, group.id) : []"
+                  v-for="entry in group.id === activeGroup || (groupsReady && mountedGroups.has(group.id)) ? visibleGroupEntries(local, group.id) : []"
                   :key="entry.id"
                   :entry="entry"
                   :visible="group.id === activeGroup"
@@ -2417,6 +2468,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
                   :name-color="iconConfig.nameColor"
                   :style="mainItemStyle(entry, group.id)"
                   :dragging="!!previewFor(entry)"
+                  :submitted-draft="isSubmittedDraft(entry)"
                   @open="openEntry"
                   @menu="openEntryMenu"
                 />
@@ -2463,6 +2515,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
                 :entry="child"
                 :style="folderItemStyle(child)"
                 :dragging="!!previewFor(child)"
+                :submitted-draft="isSubmittedDraft(child)"
                 :cell="metrics.cell"
                 :gap="metrics.gap"
                 :radius="metrics.radius"
@@ -2590,7 +2643,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
     :service="service"
     :ai-open="aiDialogOpen"
     @change="acceptSnapshot"
-    @local-change="emit('localChange')"
+    @local-change="onLocalDraftChange"
     @open-ai="openAiDialog"
     @close="closeComponents"
   />

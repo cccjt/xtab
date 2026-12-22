@@ -295,9 +295,19 @@ function savedPosition(entry: DesktopEntry, columns: number, fallback = false): 
   return picked ? { x: picked.x, y: picked.y } : null
 }
 
-/** 仅组件独占全部占用行时居中；网址图标和文件夹保持实际格位，避免末行单项拖到左侧后又回中间。 */
+/**
+ * 仅组件独占全部占用行时居中；网址图标、文件夹和静态 Web 应用保持实际格位。
+ * 当前列数下明确保存过非居中列位的组件视为用户主动摆放，不能再拉回中间，
+ * 否则拖到最左侧会失效。
+ */
 export function aloneInRows(cell: GridPlacement, cells: GridPlacement[], columns: number): boolean {
   if (cell.entry.type !== 'component' || cell.w >= columns) return false
+  const saved = cell.entry.pos
+    .split(';')
+    .reverse()
+    .map((part) => parsePosition(part.trim()))
+    .find((position) => position !== null)
+  if (saved && saved.columns === columns && Math.abs(saved.x - (1 + (columns - cell.w) / 2)) > 0.5) return false
   return !cells.some(
     (other) => other.entry.id !== cell.entry.id && other.y <= cell.y + cell.h - 1 && other.y + other.h - 1 >= cell.y,
   )
@@ -394,7 +404,7 @@ export function flowEntries(entries: DesktopEntry[], columns: number): GridPlace
   const placements: GridPlacement[] = []
   // writePosition 把最近修改的列数追加到末尾；顺序必须基于这次保存，不能随视口读回旧断点的排序。
   // 没有保存坐标的条目保持原顺序排在最后。
-  const savedOf = new Map<string, { x: number; y: number } | null>()
+  const savedOf = new Map<string, { columns: number; x: number; y: number } | null>()
   for (const entry of entries) {
     const latest = entry.pos
       .split(';')
@@ -415,10 +425,18 @@ export function flowEntries(entries: DesktopEntry[], columns: number): GridPlace
     const { rows, cols } = entrySpan(entry),
       w = Math.min(cols, columns),
       saved = savedOf.get(entry.id),
-      savedY = saved ? Math.max(saved.y, 1) : cursorY
+      savedY = saved ? Math.max(saved.y, 1) : cursorY,
+      maxX = Math.max(columns - w + 1, 1),
+      // 仅当前列数保存的坐标视为精确定位：删除或撤销后在原行留下空位，后面的图标不能整体左移。
+      // 其他宽度保存的旧坐标继续按流式顺排，保留宽度变化时只向下换行的既有行为。
+      exact = !!saved && saved.columns === columns,
+      anchored = exact && saved!.x >= 1 && saved!.x <= maxX
     let row = Math.max(cursorY, savedY),
-      // 回到新的一行时从该条目原来的列继续，保持原有行的起始位置。
-      col = row > cursorY && saved ? Math.min(Math.max(saved.x, 1), Math.max(columns - w + 1, 1)) : cursorX
+      col = row > cursorY ? (saved ? Math.min(Math.max(saved.x, 1), maxX) : cursorX) : anchored ? Math.max(saved!.x, cursorX) : cursorX
+    if (col > maxX) {
+      col = 1
+      row++
+    }
     while (!fits(col, row, w, rows)) {
       col++
       if (col + w - 1 > columns) {
