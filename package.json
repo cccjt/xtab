@@ -13,7 +13,7 @@
     "defaults:check-cloud": "node tools/default-config-sync.mjs --cloud",
     "release": "pnpm defaults:sync && pnpm defaults:validate && pnpm defaults:check-cloud && pnpm build:prepared",
     "build": "pnpm defaults:sync && pnpm defaults:validate && pnpm build:prepared",
-    "build:prepared": "node tools/sync-shared-assets.mjs && vue-tsc --noEmit && vite build && vite build --config vite.content.config.ts && vite build --config vite.search-content.config.ts && node tools/build-browser-packages.mjs",
+    "build:prepared": "node tools/sync-shared-assets.mjs && vue-tsc --noEmit && vite build && vite build --config vite.content.config.ts && vite build --config vite.search-content.config.ts && vite build --config vite.share-content.config.ts && node tools/build-browser-packages.mjs",
     "package:browsers": "node tools/build-browser-packages.mjs",
     "test": "vitest run",
     "preview": "vite preview --host 127.0.0.1",

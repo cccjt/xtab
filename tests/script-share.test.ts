@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { SCRIPT_UID, newScriptUid, pageHash, pageUrl, parsePageUrl, validScriptRoute } from '../native/script-share.js'
+import {
+  SCRIPT_UID,
+  detailHash,
+  detailUrl,
+  newScriptUid,
+  pageHash,
+  pageUrl,
+  parseDetailUrl,
+  parsePageUrl,
+  shareablePluginId,
+  validScriptRoute,
+} from '../native/script-share.js'
 
 describe('组件唯一 ID 与页面路由', () => {
   it('生成的 ID 满足存储命名空间限制且互不相同', () => {
@@ -27,5 +38,26 @@ describe('组件唯一 ID 与页面路由', () => {
     expect(validScriptRoute('  ')).toBe('')
     expect(() => validScriptRoute('a'.repeat(201))).toThrow('页面路由过长')
     expect(() => validScriptRoute('a\u0000b')).toThrow('页面路由包含无效字符')
+  })
+
+  it('分享详情地址固定指向官网 plugin.html 的详情哈希并可还原公开组件标识', () => {
+    const href = detailUrl({ pluginId: 'p-7b98e5524bd64d52bbcb80bb' })
+    expect(href).toBe('https://xtab.ycwlsoft.com/plugin.html#/detail/p-7b98e5524bd64d52bbcb80bb')
+    expect(detailHash('p-demo_1')).toBe('#/detail/p-demo_1')
+    expect(parseDetailUrl(href)).toEqual({ pluginId: 'p-7b98e5524bd64d52bbcb80bb' })
+    expect(parseDetailUrl('https://xtab.ycwlsoft.com/plugin.html#/p/uid')).toEqual({ pluginId: '' })
+    expect(parseDetailUrl('https://xtab.ycwlsoft.com/plugin.html#/detail/p-demo_1')).toEqual({ pluginId: 'p-demo_1' })
+  })
+
+  it('拒绝本机草稿标识、非法分享标识与损坏的详情哈希', () => {
+    expect(shareablePluginId('p-demo_1')).toBe('p-demo_1')
+    expect(shareablePluginId('local-abc')).toBe('')
+    expect(shareablePluginId(' p-demo_1 ')).toBe('p-demo_1')
+    expect(shareablePluginId('bad*id')).toBe('')
+    expect(() => detailUrl({ pluginId: 'local-abc' })).toThrow('组件标识无效')
+    expect(() => detailUrl({ pluginId: '' })).toThrow('组件标识无效')
+    expect(() => parseDetailUrl('https://xtab.ycwlsoft.com/plugin.html#/detail/')).toThrow('组件标识无效')
+    expect(() => parseDetailUrl('https://xtab.ycwlsoft.com/plugin.html#/detail/local-abc')).toThrow('组件标识无效')
+    expect(() => parseDetailUrl('https://xtab.ycwlsoft.com/plugin.html#/detail/%E0%A4%A')).toThrow('组件标识无效')
   })
 })

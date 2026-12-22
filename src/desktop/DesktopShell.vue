@@ -6,6 +6,9 @@ import DesktopItem from './DesktopItem.vue'
 import DesktopMenu, { type DesktopMenuItem } from './DesktopMenu.vue'
 import DesktopMessage from './DesktopMessage.vue'
 import DesktopDialog, { type DialogField } from './DesktopDialog.vue'
+import DesktopShareDialog from './DesktopShareDialog.vue'
+import { detailUrl } from '../../native/script-share.js'
+import { resolveEntrySharePluginId } from './share-link'
 import DesktopIconDialog from './DesktopIconDialog.vue'
 import DesktopConfirm from './DesktopConfirm.vue'
 import DesktopWallpaper from './DesktopWallpaper.vue'
@@ -1233,6 +1236,7 @@ const menuItems = computed<DesktopMenuItem[]>(() => {
       base = [
         { key: 'move', label: '移动' },
         ...(isOfficialWidgetTemplate(state.entry.template) ? [] : [{ key: 'open', label: '在新标签页打开' }]),
+        { key: 'share', label: '分享' },
         { key: 'resize', label: '修改尺寸' },
         { key: 'properties', label: '属性' },
         { key: 'remove', label: '删除' },
@@ -1569,6 +1573,8 @@ interface DialogState {
   remove?: () => void
 }
 const dialog = ref<DialogState>()
+/** 分享弹窗目标：组件名称、版本和固定官网详情链接；空值表示未打开。 */
+const shareTarget = ref<{ name: string; version: string; url: string }>()
 const dialogFields = computed(() => dialog.value?.fields ?? [])
 
 /** 图标编辑：名称可留空，图标可改网址与背景色；文件夹只改名称。 */
@@ -1616,6 +1622,43 @@ function openEntryProperties(entry: DesktopEntry) {
   const snapshot = JSON.parse(JSON.stringify(source)) as Record<string, Json>
   openComponents()
   componentDetail.value = snapshot
+}
+
+/** 桌面组件右键「分享」：仅已发布到商城的组件生成固定官网详情链接并打开分享弹窗。 */
+async function openShare(entry: DesktopEntry) {
+  menu.value = undefined
+  const service = props.service
+  let pluginId = ''
+  try {
+    pluginId = await resolveEntrySharePluginId(entry, {
+      readDraft:
+        typeof service === 'function'
+          ? async (id) => (await service('scriptDraft', { action: 'read', id })) as { pluginId?: string }
+          : undefined,
+      verifyPublished:
+        typeof service === 'function'
+          ? async (id) => {
+              const result = await service('plugin', { action: 'detail', id })
+              return result?.plugin?.published === true
+            }
+          : undefined,
+    })
+  } catch {
+    pluginId = ''
+  }
+  if (!pluginId) {
+    showDesktopMessage('该组件尚未发布到组件商城，发布后可分享', 'warning')
+    return
+  }
+  try {
+    shareTarget.value = {
+      name: entry.name || '组件',
+      version: typeof entry.config?.pluginVersion === 'string' ? entry.config.pluginVersion : '',
+      url: detailUrl({ pluginId }),
+    }
+  } catch (error) {
+    showDesktopMessage(String((error as Error)?.message || '分享链接生成失败'), 'warning')
+  }
 }
 /** 新建图标：填名称与网址后追加到当前分组末尾。 */
 function addIcon() {
@@ -1818,6 +1861,10 @@ function onMenuSelect(key: string) {
   if (key === 'edit' && state.kind === 'entry') return editEntry(state.entry)
   // 组件属性复用组件商城的详情页展示当前桌面实例。
   if (key === 'properties' && state.kind === 'entry') return openEntryProperties(state.entry)
+  if (key === 'share' && state.kind === 'entry') {
+    void openShare(state.entry)
+    return
+  }
   if (key === 'copy' && state.kind === 'entry') return copyEntry(state.entry)
   if (key === 'remove' && state.kind === 'entry') {
     if (state.entry.type === 'folder') {
@@ -2444,6 +2491,14 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
     @save="onDialogSave"
     @remove="onDialogRemove"
     @cancel="dialog = undefined"
+  />
+  <DesktopShareDialog
+    v-if="shareTarget"
+    :name="shareTarget.name"
+    :version="shareTarget.version"
+    :url="shareTarget.url"
+    @close="shareTarget = undefined"
+    @copied="showDesktopMessage('分享链接已复制', 'success')"
   />
   <DesktopIconDialog
     v-if="iconDialog !== undefined"

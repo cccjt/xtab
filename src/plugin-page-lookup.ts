@@ -22,11 +22,7 @@ export interface ScriptLookupItem {
 }
 
 /** 递归收集桌面分组与文件夹内的脚本组件：按 children 是否存在判断文件夹，兼容无 type 和历史 type:'folder'。 */
-export function findScriptItem(
-  items: ScriptLookupItem[] | undefined,
-  instance: string,
-  uid: string,
-): ScriptLookupItem | undefined {
+function collectScriptItems(items: ScriptLookupItem[] | undefined): ScriptLookupItem[] {
   const list: ScriptLookupItem[] = []
   const collect = (nodes: ScriptLookupItem[] | undefined) => {
     for (const node of nodes || []) {
@@ -36,10 +32,25 @@ export function findScriptItem(
     }
   }
   collect(items)
+  return list
+}
+
+export function findScriptItem(
+  items: ScriptLookupItem[] | undefined,
+  instance: string,
+  uid: string,
+): ScriptLookupItem | undefined {
+  const list = collectScriptItems(items)
   if (instance) {
     const exact = list.find((node) => node.id === instance)
     if (exact) return exact
   }
   if (uid) return list.find((node) => node.config?.scriptUid === uid)
   return undefined
+}
+
+/** 分享详情页按公开组件标识查找桌面已安装实例，用于沿用同一存储身份。 */
+export function findPluginItem(items: ScriptLookupItem[] | undefined, pluginId: string): ScriptLookupItem | undefined {
+  if (!pluginId) return undefined
+  return collectScriptItems(items).find((node) => node.config?.pluginId === pluginId)
 }

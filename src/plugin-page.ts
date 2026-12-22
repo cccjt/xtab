@@ -15,10 +15,12 @@ import { createScriptMedia, type ScriptMediaController } from '../native/script-
 import { createBackgroundBridge } from '../native/script-background-client.js'
 import { createPageChannel } from '../native/script-page-channel.js'
 import { readPluginFile, resolvePluginSource, retainPluginPackage } from '../native/plugin-package-store.js'
-import { scriptMessage, scriptMetadata, scriptPageCapable, websiteUrl } from '../native/script-model.js'
-import { pageHash, parsePageUrl, validScriptRoute } from '../native/script-share.js'
+import { jsonValue, scriptMessage, scriptMetadata, scriptPageCapable, websiteUrl } from '../native/script-model.js'
+import { pageHash, pageUrl, parseDetailUrl, parsePageUrl, validScriptRoute } from '../native/script-share.js'
 import type { ViewState } from './coordinator'
-import { findScriptItem, type ScriptLookupItem } from './plugin-page-lookup'
+import { ensureDefaultConfig } from './init-config'
+import { findPluginItem, findScriptItem, type ScriptLookupItem } from './plugin-page-lookup'
+import { sharedDetailIdentity, sharedDetailLayout, type SharedDetailIdentity } from './plugin-detail-share'
 import { readScriptDraft } from './script-draft-store'
 
 const shell = document.getElementById('plugin')!
@@ -35,8 +37,21 @@ let packageExpected = false
 let packageVersion = ''
 let packageOpenSource = true
 let cloudPlugin = false
-const run = crypto.randomUUID()
+let run = crypto.randomUUID()
 let toastTimer: ReturnType<typeof setTimeout> | undefined
+let detailPage = false
+let detailIdentity: SharedDetailIdentity | undefined
+let detailVersion = ''
+let detailData: unknown = null
+let detailCloseGuard = false
+let detailClosePending: { token: string; finish: (error?: string) => void } | null = null
+let detailFrameHost: HTMLElement | undefined
+let detailLoading: HTMLElement | undefined
+let detailInitializing = ''
+let detailThemeConfig: { system?: boolean; mode?: string } = {}
+let detailThemeQuery: MediaQueryList | undefined
+let detailThemeListener: (() => void) | undefined
+let detailResizeListener: (() => void) | undefined
 
 /** 在根节点渲染完整页面骨架，失败信息也走同一入口。 */
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string) {
@@ -139,7 +154,30 @@ let storageComponent: string | undefined
 let profile: ViewState['profile']
 let stateKey = 'guest'
 
+/** 独立页与分享详情共用宿主账号资料；游客及未登录状态返回 null。 */
+async function currentUser() {
+  if (!profile) return null
+  const session = await readStore<Session | null>('session')
+  return {
+    id: profile.userId,
+    name: profile.nickname || '云创未来用户',
+    avatar: avatarImageUrl(profile.avatar),
+    token: session?.token || '',
+  }
+}
+
 async function main() {
+  let detail: { pluginId: string }
+  try {
+    detail = parseDetailUrl(location.href, location.origin + '/')
+  } catch (error) {
+    fatal('页面地址无效', (error as Error).message)
+    return
+  }
+  if (detail.pluginId) {
+    await openSharedDetail(detail.pluginId)
+    return
+  }
   let info
   try {
     info = parsePageUrl(location.href, location.origin + '/')
@@ -239,13 +277,17 @@ async function main() {
 }
 
 /** 网页版不能运行需要扩展注入的组件，显示安装说明而不是创建沙箱。 */
-function showWebLock() {
+function showWebLock(detail = false) {
   shell.textContent = ''
   const lock = element('main', 'xtab-page-fatal')
-  lock.append(element('strong', '', '请在扩展新标签页使用'))
-  lock.append(element('p', '', '已安装 xTab？请打开浏览器新标签页，再从桌面打开此组件。网页版无法运行网页脚本。'))
-  lock.append(element('p', '', '请在 xTab 扩展详情中开启“允许用户脚本”；旧版 Chrome（138 之前）需开启“开发者模式”。'))
-  const action = element('button', 'xtab-page-primary', '尚未安装？安装扩展')
+  lock.append(element('strong', '', detail ? '请在扩展中打开此链接' : '请在扩展新标签页使用'))
+  if (detail) {
+    lock.append(element('p', '', '该组件需要扩展能力，安装 xTab 扩展后重新打开分享链接即可自动使用扩展打开。'))
+  } else {
+    lock.append(element('p', '', '已安装 xTab？请打开浏览器新标签页，再从桌面打开此组件。网页版无法运行网页脚本。'))
+    lock.append(element('p', '', '请在 xTab 扩展详情中开启“允许用户脚本”；旧版 Chrome（138 之前）需开启“开发者模式”。'))
+  }
+  const action = element('button', 'xtab-page-primary', detail ? '安装扩展' : '尚未安装？安装扩展')
   action.addEventListener('click', () => window.open(EXTENSION_INSTALL_URL, '_blank', 'noopener,noreferrer'))
   lock.append(action)
   shell.append(lock)
@@ -261,6 +303,417 @@ function renderPaused(name: string) {
   action.addEventListener('click', () => openDesktop())
   box.append(action)
   shell.append(box)
+}
+
+/** 隐藏整页详情的加载占位；收到首个运行回执或错误后调用。 */
+function hideDetailLoading() {
+  detailLoading?.remove()
+  detailLoading = undefined
+}
+
+/** 分享详情沿用桌面主题设置；系统模式实时跟随媒体查询。 */
+function resolveDetailTheme(): 'light' | 'dark' {
+  if (detailThemeConfig.system) return detailThemeQuery?.matches ? 'dark' : 'light'
+  return detailThemeConfig.mode === 'dark' ? 'dark' : 'light'
+}
+
+/** 整页详情视口布局；详情组件按 detail 视图运行并占满页面，不读取卡片坐标。 */
+function detailLayout() {
+  const rect = frame?.getBoundingClientRect?.()
+  return sharedDetailLayout({
+    size: metadata?.size || componentSize,
+    theme: resolveDetailTheme(),
+    width: rect?.width || window.innerWidth,
+    height: rect?.height || window.innerHeight,
+  })
+}
+
+/** 窗口尺寸或主题变化时通知详情沙箱更新布局，媒体层同步重新约束画面。 */
+function pushDetailLayout() {
+  if (!detailPage || !frame || !host) return
+  try {
+    frame.contentWindow?.postMessage({ run, type: 'xtab-script:layout', layout: detailLayout() }, '*')
+  } catch {
+    /* 旧 iframe 已销毁 */
+  }
+  try {
+    media?.sync()
+  } catch {
+    /* 媒体层尚未就绪 */
+  }
+}
+
+/** 详情关闭前等待组件保存守卫；成功返回空串，失败返回可展示原因。 */
+function waitDetailCloseGuard(): Promise<string> {
+  if (!detailCloseGuard) return Promise.resolve('')
+  if (detailClosePending) return Promise.resolve('组件正在关闭，请稍后重试')
+  return new Promise((resolve) => {
+    const token = crypto.randomUUID()
+    const timer = setTimeout(() => {
+      if (detailClosePending?.token === token) detailClosePending = null
+      resolve('关闭前保存超时，请重试')
+    }, 15000)
+    detailClosePending = {
+      token,
+      finish: (error) => {
+        clearTimeout(timer)
+        if (detailClosePending?.token === token) detailClosePending = null
+        resolve(error || '')
+      },
+    }
+    try {
+      frame?.contentWindow?.postMessage({ run, type: 'xtab-script:beforeDetailClose', token }, '*')
+    } catch {
+      clearTimeout(timer)
+      detailClosePending = null
+      resolve('关闭前保存失败，请重试')
+    }
+  })
+}
+
+/** 关闭整页详情回到桌面首页；守卫失败时保留当前页面与错误提示。 */
+async function leaveSharedDetail() {
+  const error = await waitDetailCloseGuard()
+  if (error) throw Error(error)
+  location.replace(desktopUrl())
+}
+
+/** 详情内打开独立页：仅桌面已安装同一组件时可用，沿用实例身份打开展示页。 */
+function detailPageAction(params?: Record<string, unknown>) {
+  const action = params?.action
+  if (action === 'get') return ''
+  if (action === 'open' || action === 'set') {
+    if (!detailIdentity?.installed || !detailIdentity.instanceId) throw Error('请先将组件添加到桌面后再打开独立页')
+    const route = validScriptRoute(params?.route || '')
+    const href = pageUrl({ base: location.origin + '/', instance: detailIdentity.instanceId, uid: detailIdentity.uid, route })
+    if (isExtension) void chrome.tabs.create({ url: href })
+    else window.open(href, '_blank', 'noopener,noreferrer')
+    return
+  }
+  throw Error('页面路由操作无效')
+}
+
+/** 整页详情的详情控制：关闭回到桌面；详情内导航在同一页面重建新详情实例。 */
+async function detailRequest(view: unknown, params: Record<string, unknown> = {}) {
+  if (!params || typeof params !== 'object') params = {}
+  const action = params.action
+  if (action === 'data' || action === 'update') return
+  if (typeof params.fullscreen === 'boolean') return
+  if (view === 'card') {
+    await leaveSharedDetail()
+    return
+  }
+  if (view === 'detail') {
+    const error = await waitDetailCloseGuard()
+    if (error) throw Error(error)
+    mountDetailFrame(params.data ?? null)
+    return
+  }
+  throw Error('当前页面不支持此详情操作')
+}
+
+/** 销毁当前整页详情沙箱、媒体与后台连接，准备重建或退出页面。 */
+function teardownDetail() {
+  detailClosePending?.finish('组件详情已关闭')
+  detailClosePending = null
+  detailCloseGuard = false
+  const previousRun = run
+  const target = frame?.contentWindow
+  if (target && previousRun) {
+    try {
+      target.postMessage({ type: 'xtab-script:dispose', run: previousRun }, '*')
+    } catch {
+      /* iframe 已卸载 */
+    }
+  }
+  try {
+    host?.stop()
+  } catch {
+    /* 旧宿主已停止 */
+  }
+  host = undefined
+  try {
+    media?.destroy()
+  } catch {
+    /* 旧媒体层已清理 */
+  }
+  media = undefined
+  try {
+    backgroundBridge?.dispose()
+  } catch {
+    /* 旧后台连接已释放 */
+  }
+  backgroundBridge = undefined
+  try {
+    pageChannel?.dispose()
+  } catch {
+    /* 旧页面通道已释放 */
+  }
+  pageChannel = undefined
+  if (frame) {
+    frame.removeEventListener('load', initializeDetail)
+    frame.remove()
+  }
+  frame = undefined
+  releasePackage?.()
+  releasePackage = undefined
+  hideDetailLoading()
+}
+
+/** 创建或重建详情 iframe；详情内跳转到新详情时保留同一页面容器。 */
+function mountDetailFrame(data: unknown) {
+  teardownDetail()
+  if (!detailFrameHost) return
+  detailData = data ?? null
+  run = crypto.randomUUID()
+  detailLoading = element('div', 'xtab-page-loading', '正在加载组件详情…')
+  const next = document.createElement('iframe')
+  next.className = 'xtab-page-frame xtab-detail-frame'
+  // 附带构建版本号绕过旧静态缓存，避免部署后仍加载缓存的沙箱页面与脚本。
+  next.src = '/sandbox/widget.html?v=' + encodeURIComponent(__XTAB_BUILD__)
+  next.setAttribute('sandbox', 'allow-scripts')
+  next.referrerPolicy = 'no-referrer'
+  next.title = componentName || '组件详情'
+  next.addEventListener('load', initializeDetail)
+  frame = next
+  detailFrameHost.append(next, detailLoading)
+}
+
+/** 整页详情沙箱初始化：以 detail 视图发送与桌面详情一致的初始数据。 */
+async function initializeDetail(event: Event) {
+  if (!detailPage || !frame || event.target !== frame || host) return
+  const currentRun = run
+  if (!currentRun || detailInitializing === currentRun) return
+  const activeFrame = frame
+  const target = activeFrame.contentWindow
+  if (!target || pageHidden) return
+  detailInitializing = currentRun
+  const valid = () => detailPage && run === currentRun && frame === activeFrame && !pageHidden
+  try {
+    // 独立详情页持有组件包使用锁，退出时由浏览器兜底释放。
+    const release = await retainPluginPackage(packageKey)
+    if (!valid()) {
+      release()
+      return
+    }
+    releasePackage?.()
+    releasePackage = release
+    let code = source
+    try {
+      code = (await resolvePluginSource(packageKey, source)).code
+    } catch {
+      /* 没有资源缓存时按原源码运行 */
+    }
+    if (!valid()) return
+    try {
+      media?.destroy()
+    } catch {
+      /* 旧媒体层已清理 */
+    }
+    media = createScriptMedia({
+      getFrame: () => activeFrame,
+      notify: (mediaId, event, data) => {
+        if (valid())
+          activeFrame.contentWindow?.postMessage(
+            { run: currentRun, type: 'xtab-script:mediaEvent', mediaId, event, data },
+            '*',
+          )
+      },
+    })
+    const currentMedia = media
+    try {
+      backgroundBridge?.dispose()
+    } catch {
+      /* 旧后台连接已释放 */
+    }
+    backgroundBridge = detailIdentity?.instanceId
+      ? createBackgroundBridge(detailIdentity.instanceId, {
+          onBroadcast: (data) => {
+            if (valid())
+              activeFrame.contentWindow?.postMessage(
+                { run: currentRun, type: 'xtab-script:backgroundBroadcast', data },
+                '*',
+              )
+          },
+          onState: (info) => {
+            if (valid())
+              activeFrame.contentWindow?.postMessage({ run: currentRun, type: 'xtab-script:backgroundState', ...info }, '*')
+          },
+        })
+      : undefined
+    try {
+      pageChannel?.dispose()
+    } catch {
+      /* 旧页面通道已释放 */
+    }
+    pageChannel = createPageChannel(detailIdentity?.instanceId || detailIdentity?.component || uid, (data) => {
+      if (valid()) activeFrame.contentWindow?.postMessage({ run: currentRun, type: 'xtab-script:pageMessage', data }, '*')
+    })
+    pageChannel.start()
+    host = createScriptHost({
+      component: detailIdentity?.component || uid,
+      cacheComponent: detailIdentity?.component || uid,
+      runId: currentRun,
+      preview: false,
+      initialStorage: {},
+      storageComponent: storageComponent || detailIdentity?.storageComponent || uid,
+      readFile: (params) => readPluginFile(packageKey, String(params?.path || ''), params?.mode),
+      send: (value) => {
+        if (valid()) activeFrame.contentWindow?.postMessage({ run: currentRun, ...value }, '*')
+      },
+      onDetail: detailRequest,
+      onMedia: (params) => currentMedia.handle(params),
+      onBackground: (params) =>
+        backgroundBridge
+          ? backgroundBridge.handleService(params)
+          : Promise.reject(Error('后台运行仅支持桌面组件实例')),
+      onPage: detailPageAction,
+      onRoute: detailPageAction,
+      user: currentUser,
+      onError: (error) => {
+        if (!valid()) return
+        hideDetailLoading()
+        toast(String((error as Error)?.message || error))
+      },
+    })
+    if (!valid()) {
+      host?.stop()
+      host = undefined
+      return
+    }
+    let initialDetailData: unknown = null
+    try {
+      initialDetailData = jsonValue(detailData === undefined ? null : detailData)
+    } catch {
+      initialDetailData = null
+    }
+    target.postMessage(
+      {
+        run: currentRun,
+        type: 'xtab-script:init',
+        code,
+        metadata: jsonValue(metadata),
+        layout: detailLayout(),
+        preview: false,
+        debug: false,
+        legacyBuiltin: false,
+        initialData: {},
+        detailData: initialDetailData,
+        view: 'detail',
+        route: '',
+      },
+      '*',
+    )
+  } catch (error) {
+    if (valid()) {
+      hideDetailLoading()
+      fatal('无法打开组件详情', String((error as Error)?.message || error))
+    }
+  } finally {
+    if (detailInitializing === currentRun) detailInitializing = ''
+  }
+}
+
+/** 搭建整页详情外壳并挂载首个详情 iframe。 */
+function renderDetailSurface() {
+  shell.textContent = ''
+  detailFrameHost = element('div', 'xtab-page-body xtab-detail-body')
+  const page = element('main', 'xtab-page xtab-detail-page')
+  page.append(detailFrameHost)
+  shell.append(page)
+  try {
+    detailThemeQuery = window.matchMedia('(prefers-color-scheme: dark)')
+  } catch {
+    detailThemeQuery = undefined
+  }
+  detailThemeListener = () => {
+    if (detailThemeConfig.system) pushDetailLayout()
+  }
+  detailThemeQuery?.addEventListener?.('change', detailThemeListener)
+  detailResizeListener = () => pushDetailLayout()
+  window.addEventListener('resize', detailResizeListener)
+  mountDetailFrame(null)
+}
+
+/** 分享详情入口：按公开组件标识读取公开详情与运行包，整页展示组件自身详情。 */
+async function openSharedDetail(pluginId: string) {
+  shell.textContent = ''
+  const boot = element('main', 'xtab-page-fatal')
+  boot.append(element('strong', '', '正在打开组件详情…'))
+  shell.append(boot)
+  let state: ViewState
+  try {
+    state = await request({ type: 'load', localOnly: true })
+  } catch (error) {
+    fatal('无法读取桌面数据', (error as Error).message)
+    return
+  }
+  profile = state.profile
+  stateKey = state.key
+  // 首次直接打开分享详情时同时预取统一配置，保证自动定位等只读宿主能力可用。
+  void ensureDefaultConfig().catch(() => undefined)
+  const groups = state.document.snapshot.navConfig as unknown as ScriptLookupItem[]
+  const installed = findPluginItem(groups, pluginId)
+  let info: Record<string, any>
+  try {
+    const result = (await requestWidget({
+      type: 'widgetService',
+      key: stateKey,
+      service: 'plugin',
+      params: { action: 'detail', id: pluginId },
+    })) as { plugin?: Record<string, any> }
+    info = result?.plugin && typeof result.plugin === 'object' ? result.plugin : {}
+    // 只有已公开发布的商城组件可以通过分享链接打开，作者私有草稿不可访问。
+    if (info.privateDraft === true || info.published !== true) throw Error('该组件尚未发布到组件商城')
+  } catch (error) {
+    fatal('找不到这个组件', (error as Error).message || '它可能已下架，或链接无效。')
+    return
+  }
+  const openSource = info.openSource !== false
+  const version = String(info.liveVersion || info.version || '')
+  let runtime: Awaited<ReturnType<typeof fetchPluginRuntime>> | null = null
+  try {
+    runtime = await fetchPluginRuntime(pluginId, version, openSource)
+  } catch {
+    runtime = await readCachedPluginRuntime(pluginId).catch(() => null)
+  }
+  if (!runtime?.source) {
+    fatal('组件源码尚未就绪', '请联网后刷新重试。')
+    return
+  }
+  let meta: ReturnType<typeof scriptMetadata>
+  try {
+    meta = scriptMetadata(runtime.source)
+  } catch (error) {
+    fatal('组件源码无效', (error as Error).message)
+    return
+  }
+  if (!isExtension && scriptPageCapable(runtime.source)) {
+    showWebLock(true)
+    return
+  }
+  detailPage = true
+  detailIdentity = sharedDetailIdentity(pluginId, installed)
+  detailVersion = runtime.version || version
+  packageKey = pluginId
+  packageVersion = detailVersion
+  packageOpenSource = openSource
+  cloudPlugin = true
+  source = runtime.source
+  metadata = meta
+  componentName = (meta.name || info.name || '').trim()
+  componentSize = (meta.size || info.size || '').trim()
+  uid = detailIdentity.uid
+  instanceId = detailIdentity.instanceId
+  storageComponent = detailIdentity.storageComponent
+  detailData = null
+  currentRoute = ''
+  detailThemeConfig = ((state.document.snapshot.baseConfig as Record<string, unknown> | undefined)?.theme || {}) as {
+    system?: boolean
+    mode?: string
+  }
+  document.title = componentName ? componentName + ' · xTab' : 'xTab'
+  renderDetailSurface()
 }
 
 /** 顶部栏提供回桌面入口；下方整块区域交给组件。 */
@@ -411,16 +864,7 @@ async function initialize(event: Event) {
           : Promise.reject(Error('后台运行仅支持桌面组件实例')),
       onPage: routeAction,
       onRoute: routeAction,
-      user: async () => {
-        if (!profile) return null
-        const session = await readStore<Session | null>('session')
-        return {
-          id: profile.userId,
-          name: profile.nickname || '云创未来用户',
-          avatar: avatarImageUrl(profile.avatar),
-          token: session?.token || '',
-        }
-      },
+      user: currentUser,
       onError: (error) => toast(String((error as Error)?.message || error)),
     })
     target.postMessage(
@@ -458,6 +902,26 @@ function routeAction(params?: Record<string, unknown>) {
 function receive(event: MessageEvent) {
   if (!frame || !scriptMessage(event, frame.contentWindow, run)) return
   const { type, value } = event.data as { type: string; value?: unknown }
+  if (type === 'xtab-script:detailCloseGuard') {
+    detailCloseGuard = (value as { enabled?: unknown } | undefined)?.enabled === true
+    return
+  }
+  if (type === 'xtab-script:detailCloseResult') {
+    const result = value as { token?: unknown; error?: unknown } | undefined
+    const token = detailClosePending?.token
+    if (token && result?.token === token)
+      detailClosePending?.finish(typeof result.error === 'string' ? result.error : '')
+    return
+  }
+  if (detailPage && (type === 'xtab-script:ready' || type === 'xtab-script:viewPainted')) {
+    if (type === 'xtab-script:viewPainted') hideDetailLoading()
+    return
+  }
+  if (detailPage && type === 'xtab-script:error') {
+    hideDetailLoading()
+    toast(String(value || '组件运行失败'))
+    return
+  }
   if (type === 'xtab-script:service') {
     const id = (value as { id?: unknown })?.id
     if (typeof id !== 'string' || !host) return
@@ -545,6 +1009,19 @@ window.addEventListener('hashchange', syncRoute)
 window.addEventListener('popstate', syncRoute)
 window.addEventListener('pagehide', () => {
   pageHidden = true
+  detailClosePending?.finish('页面已关闭')
+  detailClosePending = null
+  if (detailThemeQuery && detailThemeListener) {
+    try {
+      detailThemeQuery.removeEventListener('change', detailThemeListener)
+    } catch {
+      /* 主题监听已释放 */
+    }
+  }
+  detailThemeQuery = undefined
+  detailThemeListener = undefined
+  if (detailResizeListener) window.removeEventListener('resize', detailResizeListener)
+  detailResizeListener = undefined
   releasePackage?.()
   releasePackage = undefined
   disposeScriptPageRenders()

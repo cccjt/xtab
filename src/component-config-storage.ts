@@ -3,6 +3,7 @@ import bundledDesktop from './default-desktop.json'
 import type { LocalDocument } from './sync'
 import { readStore } from './storage'
 import { jsonCopy, scriptStorageKey } from './script-storage'
+import { shareablePluginId } from '../native/script-share.js'
 import { DEFAULT_SEARCH_ENHANCE, isValidSearchEnhanceConfig } from './search-enhance/settings'
 
 type RecordValue = Record<string, Json>
@@ -50,6 +51,9 @@ async function installed(desktop: Desktop, component: string): Promise<{ kind: s
     const plugin = plugins?.find((item) => 'page-' + item.id === component)
     if (plugin) return { kind: pluginKinds[plugin.id] || '', config: {} }
   }
+  // 分享详情页未安装组件时使用 share-<pluginId> 隔离命名空间，只允许该公开组件的默认配置。
+  const sharedPluginId = shareablePluginId(component.startsWith('share-') ? component.slice('share-'.length) : '')
+  if (sharedPluginId && sharedPluginId.length >= 8) return { kind: pluginKinds[sharedPluginId] || '', config: {} }
   throw Error('组件未安装或已经移除')
 }
 

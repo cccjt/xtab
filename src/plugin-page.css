@@ -108,6 +108,19 @@ select:focus-visible,
   background: #fff;
 }
 
+.xtab-page-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+  color: #6b7c60;
+  font-size: 13px;
+  pointer-events: none;
+}
+
 .xtab-page-frame {
   display: block;
   width: 100%;
@@ -210,6 +223,11 @@ select:focus-visible,
   .xtab-page-body,
   .xtab-page-frame {
     background: #141a13;
+  }
+
+  .xtab-page-loading {
+    background: #141a13;
+    color: #93a389;
   }
 
   .xtab-page-fatal p {

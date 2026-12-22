@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { findScriptItem, type ScriptLookupItem } from '../src/plugin-page-lookup'
+import { findPluginItem, findScriptItem, type ScriptLookupItem } from '../src/plugin-page-lookup'
 
 const music: ScriptLookupItem = {
   id: '1b9b460e-b4c5-4430-8f05-b058092720e2',
@@ -50,4 +50,20 @@ it('兼容历史 type:"folder" 文件夹与空配置', () => {
   expect(findScriptItem(legacy, '', music.config?.scriptUid || '')).toBe(music)
   expect(findScriptItem(undefined, '', '')).toBeUndefined()
   expect(findScriptItem([null as never, { id: 'x', component: 'notes' }], '', '')).toBeUndefined()
+})
+
+it('分享详情按公开组件标识查找已安装实例，包括文件夹内组件', () => {
+  const cloud: ScriptLookupItem = {
+    id: 'cloud-instance',
+    type: 'component',
+    component: 'xtabScript',
+    config: { pluginId: 'p-7b98e5524bd64d52bbcb80bb', scriptUid: 'uid-cloud' },
+  }
+  const list: ScriptLookupItem[] = [
+    { id: 'group', children: [{ id: 'folder', children: [cloud] }, music] },
+  ]
+  expect(findPluginItem(list, 'p-7b98e5524bd64d52bbcb80bb')).toBe(cloud)
+  expect(findPluginItem(list, 'missing')).toBeUndefined()
+  expect(findPluginItem(list, '')).toBeUndefined()
+  expect(findPluginItem(undefined, 'p-7b98e5524bd64d52bbcb80bb')).toBeUndefined()
 })

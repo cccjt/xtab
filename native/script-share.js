@@ -5,12 +5,20 @@
 export const SHARE_ORIGIN = 'https://xtab.ycwlsoft.com'
 export const SCRIPT_UID = /^[A-Za-z0-9_-]{1,64}$/
 const MAX_ROUTE = 200
+const PLUGIN_ID = /^[A-Za-z0-9_-]{1,40}$/
+const DETAIL_PREFIX = '#/detail/'
 
 /** 生成组件唯一 ID；格式与组件存储的命名空间校验保持一致。 */
 export function newScriptUid() {
   const bytes = new Uint8Array(10)
   crypto.getRandomValues(bytes)
   return 'c' + Array.from(bytes, (value) => value.toString(16).padStart(2, '0')).join('')
+}
+
+/** 分享详情只面向已关联组件商城的公开标识，本机草稿和 local-* 标识不能生成链接。 */
+export function shareablePluginId(value) {
+  const id = typeof value === 'string' ? value.trim() : ''
+  return PLUGIN_ID.test(id) && !id.startsWith('local-') ? id : ''
 }
 
 /** 路由必须是短小的可见字符串；空字符串表示组件首页。 */
@@ -35,6 +43,41 @@ export function pageUrl({ base = SHARE_ORIGIN + '/', instance = '', uid, route =
   if (instance) url.searchParams.set('i', instance)
   url.hash = pageHash(uid, route).slice(1)
   return url.href
+}
+
+/** 分享详情地址固定写在官方 plugin.html 的哈希路由中，打开即整页展示组件自身详情。 */
+export function detailHash(pluginId) {
+  const id = shareablePluginId(pluginId)
+  if (!id) throw Error('组件标识无效')
+  return DETAIL_PREFIX + encodeURIComponent(id)
+}
+
+/** 生成公开组件详情的网页端专用地址；默认指向固定官网域名，不随当前扩展地址变化。 */
+export function detailUrl({ base = SHARE_ORIGIN + '/', pluginId } = {}) {
+  const url = new URL('plugin.html', base)
+  url.hash = detailHash(pluginId).slice(1)
+  return url.href
+}
+
+/** 解析分享详情路由；不是详情地址时返回空标识，格式错误直接抛出。 */
+export function parseDetailUrl(href, base = SHARE_ORIGIN + '/') {
+  let url
+  try {
+    url = new URL(href, base)
+  } catch {
+    throw Error('页面地址无效')
+  }
+  const hash = url.hash || ''
+  if (!hash.startsWith(DETAIL_PREFIX)) return { pluginId: '' }
+  let value
+  try {
+    value = decodeURIComponent(hash.slice(DETAIL_PREFIX.length))
+  } catch {
+    throw Error('组件标识无效')
+  }
+  const pluginId = shareablePluginId(value)
+  if (!pluginId) throw Error('组件标识无效')
+  return { pluginId }
 }
 
 /** 解析组件页面地址：本地实例、唯一 ID 与内部路由互不混淆。 */

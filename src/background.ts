@@ -21,6 +21,7 @@ import { ensureAiBridgeStarted, handleAiBridgeMessage, isAiBridgeMessage } from 
 import { CACHE_CLEANUP_ALARM, reconcilePluginCaches } from './plugin-cache-cleanup'
 import { readStore, writeStore } from './storage'
 import { createBackgroundRuntime, type RuntimePortLike } from './background-runtime'
+import { extensionDetailTarget } from './share-takeover'
 import {
   BACKGROUND_CLIENT_PREFIX,
   BACKGROUND_HOST_PORT,
@@ -67,6 +68,16 @@ async function runAssetPrefetch() {
   assetAttempt = 0
   void chrome.alarms.clear(ASSET_ALARM)
 }
+/** 官网详情分享链接在已安装扩展的浏览器中自动切到扩展内详情页，仅接受固定官网 plugin.html 详情地址。 */
+async function redirectShareDetail(href: unknown, sender: chrome.runtime.MessageSender) {
+  const tabId = sender.tab?.id
+  if (typeof tabId !== 'number' || typeof href !== 'string') return { redirected: false }
+  const target = extensionDetailTarget(href, chrome.runtime.getURL('plugin.html'))
+  if (!target) return { redirected: false }
+  await chrome.tabs.update(tabId, { url: target })
+  return { redirected: true }
+}
+
 // 不向网页提供外部消息通道，所有消息必须来自本扩展页面。
 chrome.runtime.onMessage.addListener(
   (
@@ -80,7 +91,8 @@ chrome.runtime.onMessage.addListener(
       | PagePluginMessage
       | SearchEnhanceRequest
       | { type: typeof BACKGROUND_RUNTIME_MESSAGE; action?: string; itemId?: string; start?: boolean; enabled?: boolean }
-      | { type: 'assetPrefetch' },
+      | { type: 'assetPrefetch' }
+      | { type: 'shareTakeover'; href?: unknown },
     sender,
     respond,
   ) => {
@@ -89,6 +101,8 @@ chrome.runtime.onMessage.addListener(
     let operation: Promise<unknown>
     if (isAiBridgeMessage((message as { type?: string }).type)) {
       operation = handleAiBridgeMessage(message as Record<string, unknown>)
+    } else if (message.type === 'shareTakeover') {
+      operation = redirectShareDetail(message.href, sender)
     } else if (message.type === BACKGROUND_RUNTIME_MESSAGE) {
       operation = backgroundRuntime.handleMessage(message as unknown as Record<string, unknown>, sender)
     } else if (message.type === 'pagePlugin') {

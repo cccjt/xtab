@@ -59,6 +59,30 @@ it('删除配置后不会在重读时恢复默认，未安装实例不能访问'
   ).rejects.toThrow('组件')
 })
 
+it('分享详情页以 share-<pluginId> 隔离读写公开组件默认配置，不能伪造本机标识', async () => {
+  const shared = 'share-p-7b98e5524bd64d52bbcb80bb'
+  const first = await operateComponentStorage(document, { component: shared, kind: 'config', action: 'get', key: 'preferences' })
+  expect(first.result).toMatchObject({ autoLocate: true })
+  await expect(
+    operateComponentStorage(document, {
+      component: shared,
+      kind: 'config',
+      action: 'set',
+      key: 'preferences',
+      value: { autoLocate: false, autoLocateChosen: true, recentCities: [], cacheTtlMs: 7200000 },
+    }),
+  ).resolves.toMatchObject({ changed: true })
+  const saved = await operateComponentStorage(document, { component: shared, kind: 'config', action: 'get', key: 'preferences' })
+  expect(saved.result).toMatchObject({ autoLocate: false, autoLocateChosen: true })
+  // 未安装实例与伪造分享命名空间仍被拒绝。
+  await expect(
+    operateComponentStorage(document, { component: 'share-local-abc', kind: 'config', action: 'get', key: 'preferences' }),
+  ).rejects.toThrow('组件')
+  await expect(
+    operateComponentStorage(document, { component: 'share-forged', kind: 'config', action: 'get', key: 'preferences' }),
+  ).rejects.toThrow('组件')
+})
+
 it.each([
   ['p-7b98e5524bd64d52bbcb80bb', ''],
   ['p-7f967b23ab974582b38566ae', ''],

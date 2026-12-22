@@ -482,7 +482,13 @@ async function scriptDraftCommand(params: Record<string, any>): Promise<unknown>
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw Error('草稿标识无效')
   const draft = await readScriptDraft(id)
   if (!draft) throw Error('本地组件草稿缺失')
-  return { id: draft.id, name: draft.name, version: draft.version || '', source: draft.source }
+  return {
+    id: draft.id,
+    name: draft.name,
+    version: draft.version || '',
+    source: draft.source,
+    pluginId: draft.pluginId || '',
+  }
 }
 
 /** 插件包运行/上传/下载：上传包含 File，必须走宿主直连而非后台 JSON 通道。 */
