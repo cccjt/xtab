@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createDesktop, type Json } from '../src/native-model'
 import { readEntry } from '../src/desktop/layout'
 import { findEntry } from '../src/desktop/model'
+import { isWebAppEntry, webAppPageUrl } from '../src/webapp-entry'
 
 /** 提取实际 SFC 函数执行，确保测试覆盖生产分支而非复制实现。 */
 function functionsFrom(path: string, names: string[]) {
@@ -17,7 +18,7 @@ function functionsFrom(path: string, names: string[]) {
   }).outputText
 }
 
-const openCode = functionsFrom('src/desktop/DesktopShell.vue', ['openEntry', 'openSearchEntry', 'openChild', 'commit', 'recordEntryOpen'])
+const openCode = functionsFrom('src/desktop/DesktopShell.vue', ['openEntry', 'openSearchEntry', 'openChild', 'openWebApp', 'commit', 'recordEntryOpen'])
 const commitCode = functionsFrom('src/App.vue', ['commitDesktop'])
 const icon = { id: 'site', name: '网站', type: 'icon', url: 'https://example.com' }
 const click = { button: 0, ctrlKey: false, metaKey: false }
@@ -41,16 +42,36 @@ function harness(nodes: Json[] = [icon], iconBlank = true) {
     emit: vi.fn(),
     readEntry,
     findEntry,
+    isWebAppEntry,
+    webAppPageUrl,
     navigator: { platform: 'Win32' },
     window: { open: vi.fn() },
-    location: { href: '' },
-    chrome: { tabs: { create: vi.fn() } },
+    location: { href: '', origin: 'chrome-extension://test' },
+    chrome: { tabs: { create: vi.fn() }, runtime: { getURL: (path: string) => 'chrome-extension://test/' + path } },
   })
   vm.runInContext(openCode, context)
   return context
 }
 
 describe('真实 Shell 图标开页链路', () => {
+  it('静态 Web 应用图标点击直接打开整页应用并记录使用次数', () => {
+    const app = {
+      ...icon,
+      id: 'webapp-1',
+      name: '静态应用',
+      type: 'component',
+      component: 'xtabScript',
+      size: '1x1',
+      config: { webApp: true, scriptUid: 'local-web' },
+    }
+    const context = harness([app])
+    context.openEntry(readEntry(app), click)
+    expect(context.chrome.tabs.create).toHaveBeenCalledExactlyOnceWith({
+      url: 'chrome-extension://test/app.html?i=webapp-1&u=local-web',
+    })
+    expect(context.window.open).not.toHaveBeenCalled()
+    expect(findEntry(context.local.value, 'webapp-1')!.node.view).toBe(1)
+  })
   it('指南走自有弹层，普通与修饰键点击每次只累计一次使用次数', () => {
     const guide = { ...icon, id: 'guide', url: 'xtab://guide', view: 3 }
     const context = harness([icon, guide])

@@ -396,6 +396,8 @@ export async function readPluginPackage(file) {
 /** 把源码中静态写死的资源路径替换成本机 data 地址；动态路径继续走 GM_readFile。 */
 export function inlinePluginAssets(files, source) {
   if (!files || typeof source !== 'string') return { code: source, inlined: 0, skipped: 0 }
+  // 静态 Web 应用包由独立沙箱加载 index.html；占位 main.js 头部不能因包内文件名被替换。
+  try { if (scriptMetadata(source).runtime === 'webapp') return { code: source, inlined: 0, skipped: 0 } } catch {}
   const paths = [...files.keys()]
     .filter((path) => path !== 'manifest.json' && !/\.(?:js|mjs)$/i.test(path))
     .sort((a, b) => b.length - a.length)

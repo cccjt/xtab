@@ -9,6 +9,7 @@ import * as draftStore from '../src/script-draft-store'
 import * as resourceStore from '../src/script-resource-store'
 import * as packageStore from '../native/plugin-package-store.js'
 import { parsePluginPackage } from '../native/plugin-package.js'
+import { scriptMetadata } from '../native/script-model.js'
 import * as introductionAssets from '../src/plugin-introduction-assets'
 import { buildPluginPackageZip } from '../src/desktop/plugin-package-export'
 import * as localBackup from '../src/local-component-backup'
@@ -546,6 +547,162 @@ it('我的组件卡片保留添加到桌面按钮，点击后生成新的草稿�
   const added = (next.navConfig[0].children as Record<string, any>[]).filter((item) => item.component === 'xtabScript')
   expect(added).toHaveLength(1)
   expect(added[0].config).toMatchObject({ scriptUid: 'my-draft', localDraft: true, scriptEnabled: true })
+  expect(view.errors).toEqual([])
+})
+
+it('同标识的本机插件记录与脚本草稿在我的组件只显示一张卡片', async () => {
+  const local = {
+    id: 'local-same',
+    name: '智美魔镜',
+    description: '由静态站点构建产物生成的 Web 应用',
+    category: '工具',
+    size: '1x1',
+    version: '1.0.0',
+    source,
+    local: true,
+    status: 0,
+    published: false,
+  }
+  const draft = { ...fixtureDraft, id: 'local-same', name: '智美魔镜', size: '1x1', pluginId: '', updatedAt: 5 }
+  vi.spyOn(scriptDraftStore, 'listScriptDrafts').mockResolvedValue([draft as any])
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const view = await mount(initial, undefined, [local as any])
+  await vi.waitFor(() => expect(storeCard(view, '智美魔镜')).toBeTruthy())
+  // 脚本草稿优先展示，同 id 的本机插件记录不再生成第二张草稿卡片。
+  expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(1)
+  expect(nodeText(storeCard(view, '智美魔镜'))).toContain('草稿')
+  expect(view.errors).toEqual([])
+})
+
+it('发布后待审核云端组件与旧本机插件记录只显示一张卡片', async () => {
+  const pending = {
+    ...pendingPlugin(),
+    id: 'p-published-new',
+    name: '智美魔镜',
+    status: 2,
+    updatedAt: '2026-12-22T13:44:22.000Z',
+  }
+  const legacy = {
+    id: 'local-same',
+    name: '智美魔镜',
+    description: '旧本机记录',
+    category: '工具',
+    size: '1x1',
+    version: '1.0.0',
+    source,
+    local: true,
+    status: 0,
+    published: false,
+  }
+  const draft = {
+    ...fixtureDraft,
+    id: 'local-same',
+    name: '智美魔镜',
+    size: '1x1',
+    pluginId: pending.id,
+    submitted: true,
+    updatedAt: 1797947062293,
+  }
+  vi.spyOn(scriptDraftStore, 'listScriptDrafts').mockResolvedValue([draft as any])
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const view = await mount(initial, undefined, [pending as any, legacy as any])
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'article' && nodeText(el).includes('智美魔镜'))).toBe(true))
+  expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(1)
+  expect(nodeText(storeCard(view, '智美魔镜'))).toContain('已提交待审核')
+  expect(view.errors).toEqual([])
+})
+
+it('我创建的按修改时间倒序展示最近修改的组件', async () => {
+  const mineOld = { ...pendingPlugin(), id: 'cloud-old', name: '旧云端', status: 0, published: false, updatedAt: '2026-12-19T00:00:00.000Z' }
+  const mineNew = { ...pendingPlugin(), id: 'cloud-new', name: '新云端', status: 0, published: false, updatedAt: '2026-12-22T00:00:00.000Z' }
+  const draftOld = { ...fixtureDraft, id: 'draft-old', name: '旧草稿', pluginId: '', updatedAt: Date.parse('2026-12-21T00:00:00.000Z') }
+  const draftNew = { ...fixtureDraft, id: 'draft-new', name: '新草稿', pluginId: '', updatedAt: Date.parse('2026-12-23T00:00:00.000Z') }
+  vi.spyOn(scriptDraftStore, 'listScriptDrafts').mockResolvedValue([draftOld as any, draftNew as any])
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const view = await mount(initial, undefined, [mineOld as any, mineNew as any])
+  await vi.waitFor(() => expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(4))
+  const titles = view
+    .nodes()
+    .filter((el) => el.tag === 'article')
+    .map((card) => flattenNodes(card).find((el) => el.props.class === 'xtab-store-title')?.text)
+  expect(titles).toEqual(['新草稿', '新云端', '旧草稿', '旧云端'])
+  expect(view.errors).toEqual([])
+})
+
+it('本机插件记录添加到桌面时复用同一草稿标识，不新增草稿', async () => {
+  const local = {
+    id: 'local-same',
+    name: '智美魔镜',
+    description: '由静态站点构建产物生成的 Web 应用',
+    category: '工具',
+    size: '1x1',
+    version: '1.0.0',
+    source,
+    local: true,
+    status: 0,
+    published: false,
+    hasPackage: false,
+  }
+  const saved = vi.spyOn(scriptDraftStore, 'saveScriptDraft').mockImplementation(async (input: any) => ({ ...input, createdAt: 1, updatedAt: 2 }))
+  const view = await mount(desktop(), undefined, [local as any])
+  await vi.waitFor(() => expect(storeCard(view, '智美魔镜')).toBeTruthy())
+  const add = flattenNodes(storeCard(view, '智美魔镜')).find(
+    (el) => el.tag === 'button' && nodeText(el) === '添加到桌面',
+  )!
+  add.props.onClick({ stopPropagation() {} })
+  await vi.waitFor(() => expect(view.change).toHaveBeenCalledTimes(1))
+  expect(saved).toHaveBeenCalledWith(expect.objectContaining({ id: 'local-same' }))
+  const next = view.change.mock.calls[0][0] as Desktop
+  const added = (next.navConfig[0].children as Record<string, any>[]).filter(
+    (item) => item.component === 'xtabScript' && item.config?.localDraft,
+  )
+  expect(added).toHaveLength(1)
+  expect(added[0].config.scriptUid).toBe('local-same')
+  expect(view.errors).toEqual([])
+})
+
+it('删除同标识脚本草稿时清理本机插件记录，避免残留卡片重新出现', async () => {
+  const owned: Record<string, any>[] = [
+    {
+      id: 'local-same',
+      name: '智美魔镜',
+      description: '由静态站点构建产物生成的 Web 应用',
+      category: '工具',
+      size: '1x1',
+      version: '1.0.0',
+      source,
+      local: true,
+      status: 0,
+      published: false,
+    },
+  ]
+  const draft = { ...fixtureDraft, id: 'local-same', name: '智美魔镜', size: '1x1', pluginId: '', updatedAt: 5 }
+  const rows = [draft as any]
+  vi.spyOn(scriptDraftStore, 'listScriptDrafts').mockImplementation(async () => rows.slice())
+  vi.spyOn(scriptDraftStore, 'deleteScriptDraft').mockImplementation(async () => {
+    rows.length = 0
+  })
+  const view = await mount(desktop(), undefined, owned)
+  await vi.waitFor(() => expect(storeCard(view, '智美魔镜')).toBeTruthy())
+  const base = view.service.getMockImplementation()!
+  view.service.mockImplementation((async (name: string, params: Record<string, any>) => {
+    if (params.action === 'delete') {
+      owned.length = 0
+      return { id: params.id }
+    }
+    return base(name, params)
+  }) as any)
+  flattenNodes(storeCard(view, '智美魔镜'))
+    .find((el) => el.tag === 'button' && nodeText(el) === '删除')!
+    .props.onClick({ stopPropagation() {} })
+  await nextTick()
+  view.button('确认删除').props.onClick()
+  await vi.waitFor(() => expect(scriptDraftStore.deleteScriptDraft).toHaveBeenCalledWith('local-same'))
+  await vi.waitFor(() => expect(view.service).toHaveBeenCalledWith('plugin', { action: 'delete', id: 'local-same' }))
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'article' && nodeText(el).includes('智美魔镜'))).toBe(false))
   expect(view.errors).toEqual([])
 })
 
@@ -1168,6 +1325,14 @@ it.each([1, 2, 3])('已送审本机备份重开遵守云端状态 %s，驳回后
   vi.spyOn(draftStore, 'listScriptDrafts').mockResolvedValue([draft])
   vi.spyOn(draftStore, 'readScriptDraft').mockResolvedValue(draft)
   const view = await mount(desktop(), undefined, [cloud, { ...draft, local: true, status: 0, published: false }])
+  if (status === 2) {
+    // 待审核时只显示云端待审卡片，同标识的脚本草稿与本机备份记录不再重复出现。
+    await vi.waitFor(() => expect(view.nodes().some((node) => node.tag === 'article' && nodeText(node).includes('已提交待审核'))).toBe(true))
+    const cards = view.nodes().filter((node) => node.tag === 'article').map(nodeText)
+    expect(cards.filter((text) => text.includes('待审核作品'))).toHaveLength(1)
+    expect(cards.some((text) => text.includes('副本'))).toBe(false)
+    return
+  }
   await vi.waitFor(() => expect(view.nodes().some((node) => node.tag === 'article' && nodeText(node).includes('副本'))).toBe(true))
   const card = view.nodes().find((node) => node.tag === 'article' && nodeText(node).includes('副本'))!
   flattenNodes(card)
@@ -1950,6 +2115,101 @@ it('首次审核撤回前先保存本机草稿，删除云记录后清除关联�
   expect(view.errors).toEqual([])
 })
 
+// 上传静态 Web 应用：识别 Vite 产物、追加占位 main.js 重打包、以本机包键保存并直接生成图标入口。
+it('上传静态 Web 应用可保存本机包并添加为桌面图标入口', async () => {
+  const packages = vi.spyOn(packageStore, 'savePluginPackage').mockResolvedValue({} as any)
+  const savedDrafts = vi.spyOn(draftStore, 'saveScriptDraft')
+  const view = await mount(desktop(), undefined, [], { list: [] })
+  view.service.mockImplementation(async (_name, params) => {
+    if (params.action === 'save') return { plugin: { ...params, id: 'local-static-app', local: true, status: 0, version: '1.0.0' } } as any
+    return { list: [], plugins: [] }
+  })
+  view.button('上传组件包').props.onClick()
+  await nextTick()
+  const zip = buildPluginPackageZip([
+    {
+      path: 'index.html',
+      content: '<!doctype html><html><head><title>静态应用</title><script type="module" src="/assets/index-a.js"></script></head><body><div id="app"></div></body></html>',
+    },
+    { path: 'assets/index-a.js', content: 'document.querySelector("#app").textContent="ok"' },
+  ])
+  const file = new File([zip], 'dist.zip', { type: 'application/zip' })
+  await view
+    .nodes()
+    .find((node) => node.props['aria-label'] === '选择组件包')!
+    .props.onChange({ target: { files: [file], value: 'dist.zip' } })
+  await vi.waitFor(() => expect(view.nodes().some((node) => nodeText(node).includes('静态 Web 应用已识别'))).toBe(true))
+  view.button('添加到桌面').props.onClick()
+  await vi.waitFor(() => expect(view.change).toHaveBeenCalled())
+  const saved = view.service.mock.calls.find(([, params]) => params.action === 'save')?.[1]
+  expect(saved).toMatchObject({ name: '静态应用', size: '1x1', sizes: [], source: expect.stringContaining('@runtime webapp') })
+  expect(packages).toHaveBeenCalledWith('local-static-app', expect.any(ArrayBuffer), expect.objectContaining({ entry: 'main.js' }))
+  const packed = packages.mock.calls[0]![1] as ArrayBuffer
+  const parsed = await parsePluginPackage(packed)
+  expect(parsed.entry).toBe('main.js')
+  expect(parsed.files.has('index.html')).toBe(true)
+  expect(parsed.files.has('assets/index-a.js')).toBe(true)
+  expect(scriptMetadataOf(parsed.source).runtime).toBe('webapp')
+  const added = view.change.mock.calls.at(-1)![0].navConfig[0].children.at(-1)
+  expect(added).toMatchObject({
+    type: 'component',
+    component: 'xtabScript',
+    name: '静态应用',
+    size: '1x1',
+    config: {
+      scriptEnabled: true,
+      scriptUid: 'local-static-app',
+      pluginPackage: true,
+      localDraft: true,
+      webApp: true,
+    },
+  })
+  expect(savedDrafts).toHaveBeenCalledWith(expect.objectContaining({ id: 'local-static-app', source: expect.stringContaining('@runtime webapp') }))
+  expect(view.errors).toEqual([])
+})
+
+function scriptMetadataOf(source: string) {
+  return (scriptMetadata as (value: string) => any)(source)
+}
+
+// 上传解压后的目录：浏览器目录选择得到相对路径文件列表，本地打包后按静态应用保存。
+it('选择解压后的目录可导入静态应用并保存为本机组件包', async () => {
+  const packages = vi.spyOn(packageStore, 'savePluginPackage').mockResolvedValue({} as any)
+  const view = await mount(desktop(), undefined, [], { list: [] })
+  view.service.mockImplementation(async (_name, params) => {
+    if (params.action === 'save') return { plugin: { ...params, id: 'local-dir-app', local: true, status: 0, version: '1.0.0' } } as any
+    return { list: [], plugins: [] }
+  })
+  view.button('上传组件包').props.onClick()
+  await nextTick()
+  const directoryFile = (path: string, content: string) => {
+    const file = new File([content], path.split('/').pop() || 'file')
+    Object.defineProperty(file, 'webkitRelativePath', { value: path })
+    return file
+  }
+  const files = [
+    directoryFile(
+      'dist/index.html',
+      '<!doctype html><html><head><title>目录应用</title><script type="module" src="/assets/index-a.js"></script></head><body><div id="app"></div></body></html>',
+    ),
+    directoryFile('dist/assets/index-a.js', 'document.querySelector("#app").textContent="ok"'),
+  ]
+  await view
+    .nodes()
+    .find((node) => node.props['aria-label'] === '选择解压后的目录')!
+    .props.onChange({ target: { files, value: 'dist' } })
+  await vi.waitFor(() => expect(view.nodes().some((node) => nodeText(node).includes('静态 Web 应用已识别'))).toBe(true))
+  expect(view.nodes().some((node) => nodeText(node).includes('dist（解压后的目录）'))).toBe(true)
+  view.button('保存').props.onClick()
+  await vi.waitFor(() => expect(packages).toHaveBeenCalled())
+  const saved = view.service.mock.calls.find(([, params]) => params.action === 'save')?.[1]
+  expect(saved).toMatchObject({ name: '目录应用', source: expect.stringContaining('@runtime webapp') })
+  const buffer = packages.mock.calls[0]![1] as ArrayBuffer
+  const parsed = await parsePluginPackage(buffer)
+  expect([...parsed.files.keys()].sort()).toEqual(['assets/index-a.js', 'index.html', 'main.js'])
+  expect(view.errors).toEqual([])
+})
+
 // 上传页先可靠保存本机 ZIP，再把同一文件随元信息原子送审。
 it('上传包提交先保存独立本机草稿，送审不写公开包且进入只读状态', async () => {
   const packages = vi.spyOn(packageStore, 'savePluginPackage').mockResolvedValue({} as any)
@@ -2156,6 +2416,71 @@ it('卡片与详情都展示到秒的修改时间，便于区分副本和原件'
   expect(nodeText(footer)).toContain('修改时间 2026-12-22 00:00:00')
   expect(nodeText(footer)).not.toContain('评分')
   expect(view.errors).toEqual([])
+})
+
+it('我的组件把修改时间放到操作栏左侧，商城卡片仍保留在信息行', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const plugin = { ...pendingPlugin(), id: 'p-lib-updated', name: '我的定时组件', status: 2, updatedAt: '2026-12-22' }
+  const library = await mount(initial, undefined, [plugin])
+  await vi.waitFor(() => expect(library.nodes().some((el) => String(el.props.class || '').includes('xtab-lib-card'))).toBe(true))
+  const libraryCard = storeCard(library, '我的定时组件')
+  const libraryMeta = flattenNodes(libraryCard).find((el) => el.props.class === 'xtab-store-meta')!
+  const libraryFoot = flattenNodes(libraryCard).find((el) => el.props.class === 'xtab-store-foot')!
+  expect(nodeText(libraryMeta)).not.toContain('修改 2026-12-22 00:00:00')
+  expect(nodeText(libraryFoot)).toContain('修改 2026-12-22 00:00:00')
+  const updated = flattenNodes(libraryFoot).find((el) => String(el.props.class || '').includes('xtab-lib-updated'))!
+  // 空间不足时只省略时间文案，完整时间保留在悬停提示里。
+  expect(updated.props.title).toBe('修改 2026-12-22 00:00:00')
+  expect(libraryFoot.children.indexOf(updated)).toBeLessThan(
+    libraryFoot.children.findIndex((el) => String(el.props.class || '').includes('xtab-card-action')),
+  )
+  expect(library.errors).toEqual([])
+  library.unmount()
+
+  const store = await mount(initial, undefined, [], {
+    list: [
+      {
+        id: 'p-store-updated',
+        name: '商城带时间组件',
+        description: '商城卡片',
+        category: '工具',
+        author: '作者',
+        version: '1.0.0',
+        size: '2x2',
+        installs: 3,
+        rating: 0,
+        published: true,
+        status: 1,
+        updatedAt: '2026-12-22',
+      },
+    ],
+  })
+  await vi.waitFor(() => expect(store.nodes().some((el) => el.props.class === 'xtab-store-state')).toBe(false))
+  const storeItemCard = storeCard(store, '商城带时间组件')
+  const storeMeta = flattenNodes(storeItemCard).find((el) => el.props.class === 'xtab-store-meta')!
+  const storeFoot = flattenNodes(storeItemCard).find((el) => el.props.class === 'xtab-store-foot')!
+  expect(nodeText(storeMeta)).toContain('修改 2026-12-22 00:00:00')
+  expect(nodeText(storeFoot)).not.toContain('修改 2026-12-22 00:00:00')
+  expect(store.errors).toEqual([])
+  store.unmount()
+})
+
+it('商城列表已用左上角标记草稿时信息行不再重复本机草稿', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const draft = { ...pendingPlugin(), id: 'p-store-local-draft', name: '本机草稿组件', local: true, owned: true, draft: true, updatedAt: '2026-12-22' }
+  const view = await mount(initial, undefined, [draft], { list: [] })
+  await vi.waitFor(() => expect(storeCard(view, '本机草稿组件')).toBeTruthy())
+  const card = storeCard(view, '本机草稿组件')
+  // 左上角仍保留草稿状态标记，信息行只去掉重复的本机草稿标签。
+  const badges = flattenNodes(card).filter((el) => String(el.props.class || '').includes('xtab-publication'))
+  expect(badges.map((node) => nodeText(node))).toEqual(['草稿'])
+  const meta = flattenNodes(card).find((el) => el.props.class === 'xtab-store-meta')!
+  expect(nodeText(meta)).not.toContain('本机草稿')
+  expect(nodeText(meta)).toContain('修改 2026-12-22 00:00:00')
+  expect(view.errors).toEqual([])
+  view.unmount()
 })
 
 it('保存草稿先把响应式尺寸数组转成普通 JSON，避免 IndexedDB 克隆失败', async () => {

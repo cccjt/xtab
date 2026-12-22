@@ -94,11 +94,12 @@
   },
   "content_security_policy": {
     "extension_pages": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' http: https: blob: data: http://127.0.0.1:* ws://127.0.0.1:*; img-src 'self' http: https: data: blob: https://api.ycwlsoft.com https://xtab.ycwlsoft.com; media-src 'self' https: http: blob: data:; font-src 'self' data:; worker-src 'self'; frame-src 'self' https: http:; form-action 'none'; object-src 'none'; base-uri 'self'",
-    "sandbox": "sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-eval'; style-src 'unsafe-inline'; img-src http: https: data: blob:; font-src http: https: data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'"
+    "sandbox": "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-downloads allow-forms; default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data:; style-src 'self' 'unsafe-inline' blob: data: http: https:; img-src 'self' http: https: data: blob:; font-src 'self' http: https: data: blob:; media-src 'self' http: https: data: blob:; connect-src http: https: ws: wss: data: blob:; worker-src 'self' blob: data:; frame-src http: https:; form-action http: https:; base-uri http: https:; object-src 'none'"
   },
   "sandbox": {
     "pages": [
-      "sandbox/widget.html"
+      "sandbox/widget.html",
+      "sandbox/webapp.html"
     ]
   }
 }

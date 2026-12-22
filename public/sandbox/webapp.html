@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data:; style-src 'self' 'unsafe-inline' blob: data: http: https:; img-src 'self' http: https: data: blob:; font-src 'self' http: https: data: blob:; media-src 'self' http: https: data: blob:; connect-src http: https: ws: wss: data: blob:; worker-src 'self' blob: data:; frame-src http: https:; form-action http: https:; base-uri http: https:; object-src 'none'"
+    />
+    <style>
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+      }
+      #root {
+        width: 100%;
+        height: 100%;
+      }
+    </style>
+    <script src="./webapp-loader.js?v=2" defer></script>
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

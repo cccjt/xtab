@@ -31,6 +31,24 @@ it('SSR 保留脚本外壳但不占用启动名额，暂停后显示暂停状态
   expect(stopped).not.toContain('<iframe')
 })
 
+/** 静态 Web 应用入口只渲染桌面图标，不创建脚本卡片或隐藏沙箱。 */
+it('静态 Web 应用桌面图标不进入脚本卡片渲染', async () => {
+  vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} })
+  const entry = readEntry({
+    id: 'webapp-icon',
+    name: '静态应用',
+    type: 'component',
+    component: 'xtabScript',
+    size: '1x1',
+    config: { scriptEnabled: true, webApp: true, localDraft: true, scriptUid: 'local-static', pluginPackage: true },
+  })!
+  const html = await renderToString(createSSRApp(DesktopIcon, { entry, cell: 60 }))
+  expect(html).toContain('静态')
+  expect(html).toContain('data-xtab-text-icon')
+  expect(html).not.toContain('xtab-script-widget')
+  expect(html).not.toContain('<iframe')
+})
+
 /** 只有本机草稿预览组件在桌面卡片左上角显示草稿标记，云端已发布实例不显示。 */
 it('桌面草稿组件卡片显示左上角草稿标记', async () => {
   vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} })

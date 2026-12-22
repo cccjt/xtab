@@ -4,6 +4,13 @@ export function websiteUrl(value){
  const url=new URL(/^[a-z][a-z\d+.-]*:/i.test(raw)?raw:'https://'+raw);
  if(!['http:','https:'].includes(url.protocol)||url.username||url.password||!url.hostname)throw Error('只支持不含账号密码的 http / https 网址');return url.href;
 }
+/** 静态 Web 应用相对接口解析基点：只接受不带账号密码的完整 HTTP(S) 地址。 */
+export function webBaseUrl(value){
+ const raw=String(value||'').trim();if(!raw||/[\u0000-\u0020\u007f]/.test(raw))throw Error('@web-base 不能为空');
+ let url;try{url=new URL(raw)}catch{throw Error('@web-base 必须是有效的 HTTP 或 HTTPS 地址')}
+ if(!['http:','https:'].includes(url.protocol)||url.username||url.password||!url.hostname)throw Error('@web-base 只支持不含账号密码的 HTTP 或 HTTPS 地址');
+ if(!url.pathname.endsWith('/'))url.pathname+='/';url.search='';url.hash='';return url.href;
+}
 /** 校验普通 JSON，不截断内容，不把用户数据中的字段当作宿主配置。 */
 export function jsonValue(value){
  const active=new Set();
@@ -89,7 +96,7 @@ export function scriptMetadata(value){
    if(list.length>PAGE_MATCH_LIMIT)throw Error('@'+key+' 最多填写 '+PAGE_MATCH_LIMIT+' 条');
    continue;
   }
-  if(!['name','description','version','author','require','category','size','sizes','run-at','background','backgroundAutoStart'].includes(key))continue;
+  if(!['name','description','version','author','require','category','size','sizes','run-at','background','backgroundAutoStart','runtime','web-base'].includes(key))continue;
   if(fields.has(key))throw Error('头部字段重复：@'+key);fields.set(key,current);
  }
  if(!fields.has('name')||!fields.has('description'))throw Error('头部必须填写 @name 和 @description');
@@ -115,7 +122,11 @@ export function scriptMetadata(value){
   if(!fields.has('background'))throw Error('@backgroundAutoStart 需要同时声明 @background');
   if(!['true','false'].includes(fields.get('backgroundAutoStart')))throw Error('@backgroundAutoStart 只支持 true 或 false');
  }
- return {name:fields.get('name'),description:fields.get('description'),version:fields.get('version')||'',author:fields.get('author')||'',vue:fields.has('require'),matches,excludes,runAt:PAGE_RUN_AT[fields.get('run-at')]||'document_idle',extensionOnly:matches.length>0,...(fields.has('category')?{category:fields.get('category')}:{}),...(fields.has('size')?{size:fields.get('size')}:{}),...(fields.has('sizes')?{sizes:scriptSizes(fields.get('sizes'))}:{}),...(fields.has('background')?{background:true}:{}),...(fields.get('backgroundAutoStart')==='true'?{backgroundAutoStart:true}:{})};
+ // 静态 Web 应用包只在独立沙箱加载包内构建产物，不执行 main.js 占位正文，也不支持脚本组件能力。
+ if(fields.has('runtime')&&fields.get('runtime')!=='webapp')throw Error('@runtime 仅支持 webapp');
+ if(fields.has('web-base')&&!fields.has('runtime'))throw Error('@web-base 需要同时声明 @runtime webapp');
+ const webBase=fields.has('web-base')?webBaseUrl(fields.get('web-base')):'';
+ return {name:fields.get('name'),description:fields.get('description'),version:fields.get('version')||'',author:fields.get('author')||'',vue:fields.has('require'),matches,excludes,runAt:PAGE_RUN_AT[fields.get('run-at')]||'document_idle',extensionOnly:matches.length>0,...(fields.has('category')?{category:fields.get('category')}:{}),...(fields.has('size')?{size:fields.get('size')}:{}),...(fields.has('sizes')?{sizes:scriptSizes(fields.get('sizes'))}:{}),...(fields.has('background')?{background:true}:{}),...(fields.get('backgroundAutoStart')==='true'?{backgroundAutoStart:true}:{}),...(fields.has('runtime')?{runtime:'webapp'}:{}),...(webBase?{webBase}:{})};
 }
 /** 带匹配规则的插件只能在扩展里运行；解析失败按普通桌面组件处理，不阻断渲染。 */
 export function scriptPageCapable(value){try{return scriptMetadata(value).extensionOnly;}catch{return false;}}

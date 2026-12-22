@@ -18,6 +18,9 @@ export interface ScriptLookupItem {
     builtinTemplate?: string
     localDraft?: boolean
     scriptShared?: boolean
+    /** 静态 Web 应用条目：图标入口，点击打开 app.html 整页沙箱。 */
+    webApp?: boolean
+    webBase?: string
   }
 }
 

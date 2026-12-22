@@ -9,8 +9,10 @@ import { builtinWidgetKind } from '../../native/builtin-widget-kind.js'
 import './script-widget.css'
 import { useMediaImages } from './media-images'
 import { createIconPreviewSession } from './icon-preview'
+import { isWebAppEntry } from '../webapp-entry'
 
 const props = defineProps<{ entry: DesktopEntry; cell: number; visible?: boolean }>()
+const webApp = computed(() => isWebAppEntry(props.entry))
 const emit = defineEmits<{ open: [entry: DesktopEntry, event?: MouseEvent] }>()
 const failed = ref(false)
 const images = useMediaImages(() => (props.entry.type === 'icon' ? [props.entry.src] : []))
@@ -61,6 +63,8 @@ function openChild(event: MouseEvent, entry: DesktopEntry) {
     :key="owner + ':' + entry.id + ':' + (entry.scriptStorageId || '') + ':' + entry.config?.scriptUid"
     :entry="entry"
   />
+  <!-- 静态 Web 应用只显示图标入口，点击由外层打开整页应用，不创建桌面卡片沙箱。 -->
+  <DesktopTextIcon v-else-if="webApp" :text="(entry.name || '').slice(0, 2)" background="#0f766e" />
   <ScriptWidget v-else-if="entry.type === 'component' && entry.component === 'xtabScript'" :data="entry" :visible="visible !== false" />
   <span v-else-if="entry.type === 'component'" class="own-card" :class="'own-card-' + (entry.template || 'other')">
     <template v-if="entry.template === 'notes'"

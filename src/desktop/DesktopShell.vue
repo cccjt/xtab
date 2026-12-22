@@ -9,6 +9,7 @@ import DesktopDialog, { type DialogField } from './DesktopDialog.vue'
 import DesktopShareDialog from './DesktopShareDialog.vue'
 import { detailUrl } from '../../native/script-share.js'
 import { entrySharePluginId } from './share-link'
+import { isWebAppEntry, webAppPageUrl } from '../webapp-entry'
 import DesktopIconDialog from './DesktopIconDialog.vue'
 import DesktopConfirm from './DesktopConfirm.vue'
 import DesktopWallpaper from './DesktopWallpaper.vue'
@@ -644,11 +645,31 @@ async function switchGroup(groupId: string, direction?: GroupSlideDirection) {
   normalizeGroupSlotsLater(token)
 }
 
+/** 静态 Web 应用入口打开整页应用沙箱，不进入组件卡片/详情流程。 */
+function openWebApp(entry: DesktopEntry) {
+  const uid = String(entry.config?.scriptUid || '')
+  const base = globalThis.chrome?.runtime?.getURL
+    ? globalThis.chrome.runtime.getURL('app.html')
+    : new URL('app.html', location.origin + '/').href
+  const url = webAppPageUrl(base, String(entry.id || ''), uid)
+  if (globalThis.chrome?.tabs?.create) {
+    void globalThis.chrome.tabs.create({ url })
+    return
+  }
+  if (local.value.baseConfig.open && (local.value.baseConfig.open as Record<string, unknown>).iconBlank === false) location.href = url
+  else window.open(url, '_blank', 'noopener')
+}
+
 /** 图标打开目标网址；文件夹展开浮层，组件卡片暂不响应。 */
 function openEntry(entry: DesktopEntry, event?: MouseEvent) {
   if (props.blocked || entryResize || gridDraggableState.dragId || Date.now() < suppressOpenUntil) return
   if (entry.type === 'folder') {
     openFolder.value = entry
+    return
+  }
+  if (isWebAppEntry(entry)) {
+    recordEntryOpen(entry.id)
+    openWebApp(entry)
     return
   }
   // 鼠标入口统一交给开页分支，避免修饰键路径重复累计次数。

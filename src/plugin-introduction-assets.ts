@@ -1,4 +1,4 @@
-import { bytesToDataUrl, parsePluginPackage, sha256Hex } from '../native/plugin-package.js'
+import { bytesToDataUrl, parsePluginPackage, parseZipArchive, sha256Hex } from '../native/plugin-package.js'
 import { readPluginFile, readPluginPackageRecord } from '../native/plugin-package-store.js'
 import { listScriptResources, readScriptResourceFiles, saveScriptResource } from './script-resource-store'
 import { introductionAssetPath, parseIntroduction, serializeIntroduction } from './plugin-introduction'
@@ -111,12 +111,13 @@ export function introductionPackageEntries(value?: string): PluginPackageZipEntr
 
 /** 导入本应用导出的组件包时恢复说明，外部 HTML 不作为可信编辑内容执行。 */
 export async function readPackageIntroduction(file: File): Promise<string | undefined> {
-  const parsed = await parsePluginPackage(await file.arrayBuffer())
-  const bytes = parsed.files.get('introduction.json')
+  // 只读取 introduction.json 及图片存在性；静态 Web 应用包没有 main.js，不能要求组件入口解析成功。
+  const files = await parseZipArchive(await file.arrayBuffer())
+  const bytes = files.get('introduction.json')
   if (!bytes) return undefined
   const value = serializeIntroduction(parseIntroduction(new TextDecoder().decode(bytes)))
   for (const block of parseIntroduction(value))
-    if (block.type === 'image' && introductionAssetPath(block.src) && !parsed.files.has(block.src))
+    if (block.type === 'image' && introductionAssetPath(block.src) && !files.has(block.src))
       throw Error('组件包缺少说明图片：' + block.src)
   return value
 }

@@ -887,6 +887,31 @@
 .dark .xtab-store-meta .xtab-card-updated {
   color: #f5cd6b;
 }
+/* 我的组件的修改时间放到操作栏左侧：独占剩余空间；字号收窄到 10px，最小卡片（286px）也能完整显示时间。 */
+.xtab-store-foot > .xtab-lib-updated {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-right: auto;
+  font-size: 10px;
+  line-height: 20px;
+  color: #c98a12;
+  white-space: nowrap;
+}
+.xtab-store-foot > .xtab-lib-updated svg {
+  flex: none;
+  opacity: 0.85;
+}
+.xtab-lib-updated-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dark .xtab-store-foot > .xtab-lib-updated {
+  color: #f5cd6b;
+}
 /* 操作按钮紧邻排列，作者信息独立靠左，不再把编辑和安装分散。 */
 .xtab-store-foot {
   display: flex;

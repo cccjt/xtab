@@ -14,6 +14,7 @@ export default defineConfig(({ mode }) => ({
         newtab: 'newtab.html',
         popup: 'popup.html',
         plugin: 'plugin.html',
+        app: 'app.html',
         aggregate: 'aggregate.html',
         offscreen: 'offscreen.html',
         background: 'src/background.ts',

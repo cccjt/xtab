@@ -1,0 +1,243 @@
+/* Web 应用整页运行壳：顶部精简导航栏，正文整块交给独立沙箱 iframe。 */
+html,
+body,
+#app-page {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: #eef3ea;
+  color: var(--ink, #3c4d36);
+  font-family: 'Microsoft YaHei', 'PingFang SC', 'Segoe UI', sans-serif;
+  overflow: hidden;
+}
+
+.xtab-app {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.xtab-app-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  height: 44px;
+  padding: 0 12px;
+  border-bottom: 1px solid #d8e2d2;
+  background: rgba(249, 251, 240, 0.96);
+  box-sizing: border-box;
+}
+
+.xtab-app-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.xtab-app-icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #0f766e;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  text-transform: uppercase;
+}
+
+.xtab-app-title b {
+  min-width: 0;
+  max-width: 46vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.xtab-app-badge {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #dcebe0;
+  color: #35614d;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.xtab-app-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.xtab-app-action {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid #d3dfca;
+  border-radius: 7px;
+  background: #fff;
+  color: #44563c;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.xtab-app-action:hover {
+  background: #f2f7ec;
+}
+
+.xtab-app-action:focus-visible,
+.xtab-app-primary:focus-visible {
+  outline: 2px solid #1890ff;
+  outline-offset: 2px;
+}
+
+.xtab-app-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  background: #fff;
+}
+
+.xtab-app-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #fff;
+}
+
+.xtab-app-state,
+.xtab-app-error {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px;
+  box-sizing: border-box;
+  text-align: center;
+  background: #f6f9fd;
+  color: #50617a;
+  font-size: 13px;
+  overflow: auto;
+}
+
+.xtab-app-error strong {
+  font-size: 15px;
+  color: #3c4d36;
+}
+
+.xtab-app-error-detail {
+  max-width: min(520px, 90%);
+  margin: 0;
+  line-height: 1.6;
+  color: #5b6b7c;
+  word-break: break-word;
+}
+
+.xtab-app-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.xtab-app-primary {
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: #2f6f4f;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.xtab-app-fatal {
+  width: 100%;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  box-sizing: border-box;
+  text-align: center;
+  color: #50617a;
+}
+
+.xtab-app-fatal strong {
+  font-size: 17px;
+  color: #3c4d36;
+}
+
+.xtab-app-fatal p {
+  max-width: 520px;
+  margin: 0;
+  line-height: 1.6;
+  font-size: 13px;
+  color: #627486;
+  word-break: break-word;
+}
+
+.xtab-app-fatal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.xtab-app-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  max-width: min(420px, calc(100vw - 24px));
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(50, 62, 44, 0.92);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.4;
+  box-sizing: border-box;
+  z-index: 10;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+}
+
+@media (max-width: 480px) {
+  .xtab-app-badge {
+    display: none;
+  }
+  .xtab-app-title b {
+    max-width: 36vw;
+  }
+}
+
+@media (max-height: 240px) {
+  .xtab-app-bar {
+    height: 36px;
+    min-height: 36px;
+  }
+}

@@ -39,6 +39,8 @@ import { OFFICIAL_WIDGETS, createOfficialWidgetEntry, officialWidgetById } from 
 import { OFFICIAL_CLOUD_PLUGIN_IDS, OFFICIAL_CLOUD_PLUGIN_META, officialCloudPluginKind } from './official-cloud-plugin-ids'
 import { officialWidgetLimit } from './official-widget-limits'
 import { buildPluginPackageZip } from './plugin-package-export'
+import { buildStaticWebAppPackage, buildWebAppStub, buildWebAppZipFromDirectory, readStaticWebAppPackage } from './static-webapp-package'
+import { webAppPageUrl } from '../webapp-entry'
 import {
   listScriptResources,
   saveScriptResource,
@@ -225,6 +227,12 @@ function formatDate(value) {
     ':' +
     pad(date.getSeconds())
   )
+}
+/** 修改时间戳（毫秒），兼容草稿数字时间与服务端 ISO 字符串，无法解析时排到最后。 */
+function modifiedTime(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  const time = Date.parse(String(value || ''))
+  return Number.isFinite(time) ? time : 0
 }
 /** 官方作者用「官」作为头像，其他作者取名称首字。 */
 function authorInitial(value) {
@@ -451,6 +459,16 @@ export default {
         )
       )
     }
+    /** 静态 Web 应用只有元信息占位源码，不开放脚本编辑器与源码导出。 */
+    function isWebAppItem(item) {
+      if (!item) return false
+      if (item.desktop?.config?.webApp === true || item.config?.webApp === true) return true
+      try {
+        return scriptMetadata(item.source || '').runtime === 'webapp'
+      } catch {
+        return false
+      }
+    }
     function publicationLocked(item) {
       if (!item) return false
       const backup = drafts.value.find((draft) => draft.id === item.id)
@@ -544,6 +562,7 @@ export default {
       publishedInfo = ref(null)
     const upload = ref(null),
       uploadPlugin = ref(null)
+    let directoryInput = null
     let previewTimer, specTimer, copyTimer
     // AI 调试结束后自动保存：记录最近一次落盘内容，只保存真正有改动且可写的草稿。
     let savedSource = '',
@@ -826,6 +845,7 @@ export default {
         description,
         size: item.size || template?.size || cloud?.size || '1x1',
         version: official ? official.version : builtin ? '1.0.0' : item.config?.pluginVersion || '1.0.0',
+        hasPackage: item.config?.pluginPackage === true,
         count: 1,
       }
     }
@@ -929,12 +949,22 @@ export default {
     })
     // 我创建的包含本机草稿、已保存草稿和未关联市场的桌面脚本，不因卸载桌面实例而隐藏作者草稿。
     const ownedItems = computed(() => {
-      const draftPluginIds = new Set(drafts.value.filter((draft) => draft.pluginId).map((draft) => draft.pluginId))
-      return [
+      const allDraftIds = new Set(drafts.value.map((draft) => draft.id))
+      // 待审核云端作品对应的草稿不展示时，本机插件备份记录也不重复出现。
+      const visibleDrafts = draftItems.value.filter(
+        (item) => !mine.value.some((plugin) => plugin.id === item.pluginId && publication(plugin).status === 2),
+      )
+      const draftPluginIds = new Set(visibleDrafts.filter((draft) => draft.pluginId).map((draft) => draft.pluginId))
+      const items = [
         ...pageOnlyItems.value,
-        ...draftItems.value.filter((item) => !mine.value.some((plugin) => plugin.id === item.pluginId && publication(plugin).status === 2)),
+        ...visibleDrafts,
+        // 脚本草稿已代表同一组件（同 id 的本机插件记录或已关联的云端作品）时不再重复展示。
         ...mine.value
-          .filter((item) => publication(item).status === 2 || !draftPluginIds.has(item.id))
+          .filter(
+            (item) =>
+              publication(item).status === 2 ||
+              (item.local === true ? !allDraftIds.has(item.id) : !draftPluginIds.has(item.id)),
+          )
           .map((item) => ({ ...item, builtin: '', owned: true })),
         ...installedItems.value
           .filter((entry) => entry.custom && !entry.shared)
@@ -964,6 +994,11 @@ export default {
             desktop: entry.desktop,
           })),
       ]
+      // 「我创建的」按修改时间倒序展示，最近修改的排在最前；缺少时间的旧记录保持原顺序排在末尾。
+      return items
+        .map((item, index) => ({ item, index, time: modifiedTime(item.updatedAt) }))
+        .sort((a, b) => b.time - a.time || a.index - b.index)
+        .map((entry) => entry.item)
     })
     // 「已安装」筛选：桌面已有实例的组件，排除官方内置；与「我的组件」共用已安装卡片样式。
     const installedStoreItems = computed(() =>
@@ -1121,24 +1156,44 @@ export default {
         const range = layoutBounds(null, capacity.value),
           size = fitLayout(parseSize(item.size), range, capacity.value)
         let data
+        let webApp = false
         // 分享链接与自建组件源码写入本地草稿库，桌面配置只保存引用与元数据。
         if (item.builtin) data = createBuiltin(item.builtin)
         else {
-          const metadata = scriptMetadata(text),
-            shared = item.shared === true,
-            uid = item.scriptUid || item.desktop?.config?.scriptUid || (item.draft ? item.id : '') || newScriptUid()
+          const metadata = scriptMetadata(text)
+          webApp = metadata.runtime === 'webapp'
+          const shared = item.shared === true,
+            // 本机上传的组件包以本机组件包标识作为草稿/实例身份，保证离线启动时能按同一键读到 IndexedDB 中的包。
+            localPackageKey =
+              !market &&
+              (item.hasPackage === true || item.desktop?.config?.pluginPackage === true) &&
+              typeof item.id === 'string' &&
+              item.id.startsWith('local-')
+          const localId =
+            !market && item.local === true && typeof item.id === 'string' && item.id && !item.id.startsWith('script:')
+              ? item.id
+              : ''
+          const uid =
+            item.scriptUid ||
+            item.desktop?.config?.scriptUid ||
+            (item.draft ? item.id : '') ||
+            (localPackageKey ? item.id : '') ||
+            // 本机插件记录已有稳定标识，添加桌面时复用同一草稿键，避免每次生成新草稿。
+            localId ||
+            newScriptUid()
           if (!market) {
             await saveScriptDraft({
               id: uid,
               name: metadata.name,
               description: metadata.description,
               category: item.category || '工具',
-              size: item.size || '1x2',
-              sizes: Array.isArray(item.sizes) ? [...item.sizes] : scriptSizes(scriptHeaderFields(text)?.sizes || ''),
+              size: webApp ? '1x1' : item.size || '1x2',
+              sizes: webApp ? [] : Array.isArray(item.sizes) ? [...item.sizes] : scriptSizes(scriptHeaderFields(text)?.sizes || ''),
               source: text,
               version: item.version || metadata.version || '1.0.0',
               openSource: item.openSource !== false,
               pluginId: shared ? '' : item.pluginId || item.desktop?.config?.pluginId || '',
+              ...(item.hasPackage === true ? { hasPackage: true } : {}),
             })
             await loadDrafts()
             emit('local-change')
@@ -1149,17 +1204,19 @@ export default {
             customIcon: true,
             name: metadata.name,
             description: metadata.description,
-            size: size.h + 'x' + size.w,
+            size: webApp ? '1x1' : size.h + 'x' + size.w,
             config: {
               scriptEnabled: true,
               scriptUid: uid,
               pluginPackage: !!item.hasPackage,
               pluginOpenSource: item.openSource !== false,
+              ...(webApp ? { webApp: true, ...(metadata.webBase ? { webBase: metadata.webBase } : {}) } : {}),
               ...(shared ? { scriptShared: true } : market ? { pluginId: item.id, pluginVersion: item.version } : { localDraft: true }),
             },
           }
         }
-        data.size = size.h + 'x' + size.w
+        // Web 应用以图标入口呈现，固定单格，不参与卡片尺寸计算。
+        data.size = webApp ? '1x1' : size.h + 'x' + size.w
         if (item.local && item.desktop?.id) data.id = item.desktop.id
         const group = await addData(data)
         // 市场只统计安装量，网页能力统一由宿主在桌面成功落盘后准备。
@@ -1249,9 +1306,11 @@ export default {
       const item = storeMenu.value?.item
       if (!item) return []
       const items = []
-      if (item.owned) {
+      if (item.owned && !isWebAppItem(item)) {
         items.push({ key: 'edit', label: '编辑', icon: 'edit' })
         // 已提交审核的组件不允许删除，菜单里也不再展示删除入口。
+        if (deletableOwned(item)) items.push({ key: 'delete', label: '删除', icon: 'remove', danger: true })
+      } else if (item.owned) {
         if (deletableOwned(item)) items.push({ key: 'delete', label: '删除', icon: 'remove', danger: true })
       }
       items.push({ key: 'detail', label: '详情', icon: 'open' })
@@ -1488,10 +1547,17 @@ export default {
         // 本机草稿只存在于当前浏览器，删除时连同资源一起清理，不请求服务端。
         if (item.draft) {
           await deleteScriptDraft(item.id)
+          // 同标识的本机插件记录已由脚本草稿代表，删除草稿时一并清理，避免残留记录重新出现。
+          if (
+            String(item.id || '').startsWith('local-') &&
+            mine.value.some((plugin) => plugin.id === item.id && plugin.local === true)
+          )
+            await service('delete', { id: item.id }).catch(() => undefined)
           await deleteScriptResources(item.id).catch(() => undefined)
           await deletePluginPackage(item.id).catch(() => undefined)
           const removed = removeDesktopInstances(currentDesktopIds)
           await loadDrafts()
+          await loadMine()
           emit('local-change')
           if (mode.value === 'detail' && current.value?.id === item.id) openLibrary()
           toast('已删除本机草稿「' + item.name + '」' + removedSuffix(removed))
@@ -2338,6 +2404,33 @@ export default {
         publish && plugin.local ? 'warning' : 'ok',
       )
     }
+    /** 校验 ZIP 文件并解析为脚本组件包或静态 Web 应用包，所有校验都在本机完成。 */
+    async function parsePackageFile(file, originName = '') {
+      let result
+      let webApp = false
+      try {
+        result = await readPluginPackage(file)
+      } catch (scriptError) {
+        try {
+          result = await readStaticWebAppPackage(file)
+          webApp = true
+        } catch (staticError) {
+          throw staticError || scriptError
+        }
+      }
+      const introduction = await readPackageIntroduction(file)
+      upload.value = {
+        file,
+        ...result,
+        webApp,
+        introduction,
+        ...sizeFields(result.size),
+        openSource: true,
+        ...(webApp ? { baseUrl: '' } : {}),
+        ...(originName ? { originName } : {}),
+      }
+    }
+
     /** 选择 zip 包后解析 manifest 与入口脚本，所有校验都在本机完成。 */
     async function choosePackage(event) {
       if (busy.value || editorLocked()) return
@@ -2357,9 +2450,7 @@ export default {
       }
       busy.value = true
       try {
-        const result = await readPluginPackage(file)
-        const introduction = await readPackageIntroduction(file)
-        upload.value = { file, ...result, introduction, ...sizeFields(result.size), openSource: true }
+        await parsePackageFile(file)
       } catch (reason) {
         upload.value = null
         formError.value = reason?.message || '组件包解析失败'
@@ -2368,20 +2459,63 @@ export default {
       }
     }
 
-    async function saveUpload(publish) {
-      if (!upload.value || busy.value || editorLocked()) return
-      if (publish && !(await confirmPublication())) return
+    /** 选择解压后的目录：在本地打成内存 ZIP 后复用 ZIP 导入链路，不读取或上传目录以外文件。 */
+    async function chooseDirectory(event) {
+      if (busy.value || editorLocked()) return
+      const files = Array.from(event.target?.files || [])
+      event.target.value = ''
+      if (!files.length) return
+      error.value = ''
       formError.value = ''
-      const parsed = readSizeInput(upload.value)
-      if (!parsed) {
-        formError.value = '推荐尺寸请填写 1-9 之间的宽和高'
-        return
+      uploadPlugin.value = null
+      busy.value = true
+      try {
+        const { buffer, rootName } = await buildWebAppZipFromDirectory(files)
+        const zipped = new File([buffer], rootName + '.zip', { type: 'application/zip' })
+        await parsePackageFile(zipped, rootName + '/')
+      } catch (reason) {
+        upload.value = null
+        formError.value = reason?.message || '目录解析失败'
+      } finally {
+        busy.value = false
       }
-      upload.value.size = parsed
+    }
+
+    async function saveUpload(publish) {
+      if (!upload.value || busy.value || editorLocked()) return false
+      if (publish && !(await confirmPublication())) return false
+      formError.value = ''
+      const isWebApp = upload.value.webApp === true
+      if (!isWebApp) {
+        const parsed = readSizeInput(upload.value)
+        if (!parsed) {
+          formError.value = '推荐尺寸请填写 1-9 之间的宽和高'
+          return false
+        }
+        upload.value.size = parsed
+      } else {
+        upload.value.size = '1x1'
+      }
       busy.value = true
       error.value = ''
       try {
         const state = upload.value
+        let source = state.source
+        let packageBuffer = null
+        let packageBlob = null
+        if (isWebApp) {
+          // 静态 Web 应用：用最新表单元信息生成占位 main.js，并把原始构建产物与占位入口一起重打包。
+          source = buildWebAppStub({
+            name: state.name,
+            description: state.description,
+            category: state.category,
+            version: uploadPlugin.value?.version || state.version || '1.0.0',
+            baseUrl: state.baseUrl || '',
+          })
+          packageBuffer = await buildStaticWebAppPackage(await state.file.arrayBuffer(), source)
+          packageBlob = new Blob([packageBuffer], { type: 'application/zip' })
+          state.source = source
+        }
         const fields = {
           ...(uploadPlugin.value?.id ? { id: uploadPlugin.value.id } : {}),
           ...(uploadPlugin.value?.version ? { version: uploadPlugin.value.version } : {}),
@@ -2389,9 +2523,9 @@ export default {
           description: state.description,
           introduction: state.introduction,
           category: state.category,
-          size: state.size,
-          sizes: Array.isArray(state.sizes) ? state.sizes : scriptSizes(scriptHeaderFields(state.source)?.sizes || ''),
-          source: state.source,
+          size: isWebApp ? '1x1' : state.size,
+          sizes: isWebApp ? [] : Array.isArray(state.sizes) ? state.sizes : scriptSizes(scriptHeaderFields(state.source)?.sizes || ''),
+          source,
           openSource: state.openSource !== false,
         }
         // 先完整保存本机草稿和 ZIP；上传失败或业务拒绝仍可重新打开重试。
@@ -2399,16 +2533,17 @@ export default {
         let plugin = saved.plugin
         uploadPlugin.value = plugin
         if (state.file && plugin.id && plugin.local) {
-          const buffer = await state.file.arrayBuffer()
+          const buffer = isWebApp ? packageBuffer : await state.file.arrayBuffer()
           await savePluginPackage(plugin.id, buffer, {
             version: plugin.version || state.version || '',
-            entry: state.entry || 'main.js',
+            entry: isWebApp ? 'main.js' : state.entry || 'main.js',
             openSource: plugin.openSource !== false,
             digest: await sha256Hex(buffer),
           })
         }
         if (publish) {
-          const submitted = await service('publish', { ...fields, id: plugin.id, ...(state.file ? { packageFile: state.file } : {}) })
+          const packageFile = isWebApp ? packageBlob : state.file
+          const submitted = await service('publish', { ...fields, id: plugin.id, ...(packageFile ? { packageFile } : {}) })
           plugin = submitted.plugin
           uploadPlugin.value = plugin
           if (!plugin.local)
@@ -2418,17 +2553,28 @@ export default {
               pluginId: plugin.id,
               submitted: true,
               version: plugin.version,
-              hasPackage: !!state.file || plugin.hasPackage === true,
+              hasPackage: !!packageFile || plugin.hasPackage === true,
               packageSha256: plugin.packageSha256 || '',
             })
         }
         await Promise.all([loadCommunity(), loadMine()])
         savedNotice(plugin, publish)
+        return true
       } catch (reason) {
         error.value = reason?.message || '保存失败'
+        return false
       } finally {
         busy.value = false
       }
+    }
+
+    /** 上传静态 Web 应用后先保存本机包，再生成桌面图标入口（与普通组件一样可复用本机包离线启动）。 */
+    async function addUploadToDesktop() {
+      if (!upload.value || busy.value || editorLocked()) return
+      const state = upload.value
+      const saved = await saveUpload(false)
+      if (!saved || !uploadPlugin.value) return
+      await install({ ...uploadPlugin.value, source: state.source, hasPackage: true, draft: true })
     }
 
     /** 复制文本；剪贴板被拒绝时退回隐藏文本框选中复制。 */
@@ -2789,14 +2935,24 @@ export default {
       }
     }
 
-    /** 已安装的自定义脚本可以直接在独立标签页打开。 */
+    /** 已安装的自定义脚本/Web 应用可以直接在独立标签页打开。 */
     function openScriptPage(item) {
       try {
         const uid = item?.config?.scriptUid || item?.id
         if (!uid) throw Error('组件标识无效')
-        const url = new URL('plugin.html', location.origin + '/')
-        if (item?.id) url.searchParams.set('i', item.id)
-        url.hash = pageHash(uid).slice(1)
+        const url = item?.config?.webApp
+          ? new URL(
+              webAppPageUrl(
+                globalThis.chrome?.runtime?.getURL ? globalThis.chrome.runtime.getURL('app.html') : new URL('app.html', location.origin + '/').href,
+                item.id || '',
+                uid,
+              ),
+            )
+          : new URL('plugin.html', location.origin + '/')
+        if (!item?.config?.webApp) {
+          if (item?.id) url.searchParams.set('i', item.id)
+          url.hash = pageHash(uid).slice(1)
+        }
         if (globalThis.chrome?.tabs?.create) void globalThis.chrome.tabs.create({ url: url.href })
         else window.open(url.href, '_blank', 'noopener,noreferrer')
       } catch (reason) {
@@ -3146,9 +3302,11 @@ export default {
             ]),
             h('p', { class: 'xtab-store-desc' }, item.description),
             h('div', { class: 'xtab-store-meta' }, [
-              item.pageOnly ? h('span', { class: 'draft' }, '本机组件') : item.draft ? h('span', { class: 'draft' }, '本机草稿') : null,
+              // 左上角审核状态标记已显示「草稿」，信息行不再重复「本机草稿」；独立本机网页组件仍保留「本机组件」说明。
+              item.pageOnly ? h('span', { class: 'draft' }, '本机组件') : null,
               library && entry ? h('span', { class: 'xtab-meta-instances' }, entry.count + ' 个实例') : null,
-              formatDate(item.updatedAt)
+              // 我的组件的修改时间放到操作栏左侧，信息行只留实例数与安装量，避免元信息拥挤折行。
+              !library && formatDate(item.updatedAt)
                 ? h('span', { class: 'xtab-card-updated' }, [icon('clock', 12), '修改 ' + formatDate(item.updatedAt)])
                 : null,
               item.installs ? h('span', { class: 'xtab-meta-installs' }, formatInstalls(item.installs) + ' 安装') : null,
@@ -3165,6 +3323,13 @@ export default {
                   h('i', { 'aria-hidden': 'true' }, author.slice(0, 1)),
                   h('span', { class: 'xtab-store-author-name' }, author),
                 ]),
+            library && formatDate(item.updatedAt)
+              ? h(
+                  'span',
+                  { class: 'xtab-card-updated xtab-lib-updated', title: '修改 ' + formatDate(item.updatedAt) },
+                  [icon('clock', 12), h('span', { class: 'xtab-lib-updated-text' }, '修改 ' + formatDate(item.updatedAt))],
+                )
+              : null,
             item.owned
               ? h(
                   'button',
@@ -3383,7 +3548,7 @@ export default {
 
     /** 详情底栏的源码操作只面向开源组件，与作者身份及是否安装无关。 */
     function detailEditable(item) {
-      return !!item && !item.builtin && item.openSource !== false && item.desktop?.config?.pluginOpenSource !== false
+      return !!item && !item.builtin && !isWebAppItem(item) && item.openSource !== false && item.desktop?.config?.pluginOpenSource !== false
     }
 
     /** 点击前再次检查开源状态，列表没有源码时先读取详情。 */
@@ -3929,12 +4094,13 @@ export default {
 
     function uploadPage() {
       const state = upload.value
+      const webApp = state?.webApp === true
       return h(
         'fieldset',
         { class: 'xtab-upload-page', disabled: editorLocked() || busy.value, style: { border: 'none', margin: 0, minWidth: 0 } },
         [
           h('div', { class: 'xtab-upload-top' }, [
-            h('span', { class: 'xtab-top-hint' }, [icon('shield', 14), '代码在沙箱运行，审核通过后公开上架']),
+            h('span', { class: 'xtab-top-hint' }, [icon('shield', 14), webApp ? '静态制品在本机沙箱离线运行，无需本地服务' : '代码在沙箱运行，审核通过后公开上架']),
             h('span', { class: ['xtab-create-state', uploadPlugin.value?.published ? 'is-published' : ''] }, [
               h('i'),
               publication(uploadPlugin.value).label + (uploadPlugin.value?.version ? ' v' + uploadPlugin.value.version : ''),
@@ -3944,28 +4110,52 @@ export default {
           h('label', { class: 'xtab-dropzone' }, [
             h('span', { class: 'xtab-dz-icon' }, [icon('upload', 26)]),
             h('h3', null, '拖入组件包，或点击选择文件'),
-            h('p', null, '支持 .zip，单个包不超过 20 MB；入口与资源必须使用相对路径'),
+            h('p', null, '支持 .zip 文件或解压后的目录（不超过 20 MB）；支持脚本组件包（main.js）或 Vite 等构建产物（index.html）'),
             h('span', { class: 'xtab-store-soft' }, '选择 zip 文件'),
-            // 分行说明组件包的固定文件名与资源目录，便于上传前检查。
+            // 分行说明两类组件包的入口约定，静态产物无需改造成脚本组件。
             h('small', null, [
-              '入口文件必须命名为 main.js，放在 zip 包根目录。',
+              '脚本组件：包根目录 main.js（含 UserScript 头部）+ assets/ 资源。',
               h('br'),
-              '图片、图标、音频等资源必须统一放在 assets/ 目录下，并使用相对路径引用。',
+              '静态 Web 应用：Vite 等构建产物根目录或单层 dist 目录内含 index.html + assets/ 资源，无需本地服务。',
               h('br'),
-              '详情说明必须使用 readme.html 文件，放在 zip 包根目录。',
+              '详情说明可使用 readme.html 或 introduction.json，放在产物根目录。',
             ]),
             h('input', { type: 'file', accept: '.zip,application/zip', onChange: choosePackage, 'aria-label': '选择组件包' }),
           ]),
+          h(
+            'button',
+            {
+              class: 'xtab-store-ghost',
+              type: 'button',
+              style: { alignSelf: 'center', height: '30px', padding: '0 14px', font: 'inherit', fontSize: '12px', cursor: 'pointer' },
+              disabled: editorLocked(),
+              onClick: () => directoryInput?.click(),
+            },
+            '选择解压后的目录（含 index.html）',
+          ),
+          h('input', {
+            type: 'file',
+            multiple: true,
+            webkitdirectory: '',
+            directory: '',
+            style: { display: 'none' },
+            ref: (node) => {
+              directoryInput = node
+            },
+            onChange: chooseDirectory,
+            'aria-label': '选择解压后的目录',
+          }),
           state
             ? h('div', { class: 'xtab-file-card' }, [
                 h('span', { class: 'xtab-file-icon' }, [icon('file', 20)]),
                 h('div', { class: 'xtab-file-info' }, [
-                  h('b', null, state.file.name),
+                  h('b', null, state.originName ? String(state.originName).replace(/\/$/, '') + '（解压后的目录）' : state.file.name),
                   h(
                     'span',
                     null,
                     (state.file.size / 1024 / 1024).toFixed(1) +
                       ' MB · ' +
+                      (webApp ? '静态 Web 应用 · ' : '') +
                       state.files +
                       ' 个文件' +
                       (state.assets?.length ? ' · ' + state.assets.length + ' 个资源' : '') +
@@ -3990,19 +4180,33 @@ export default {
               ])
             : null,
           state
-            ? h('div', { class: 'xtab-check-card' }, [
-                checkRow('manifest.json 可解析', '名称、版本、入口均完整'),
-                checkRow('入口文件存在', state.entry),
-                checkRow(
-                  '资源路径安全',
-                  state.files + ' 个文件' + (state.assets?.length ? '，' + state.assets.length + ' 个资源可离线使用' : '') + '，无路径穿越',
-                ),
-                h('div', { class: 'xtab-check-row warn' }, [
-                  h('span', { class: 'ck' }, [icon('eye', 13)]),
-                  h('b', null, '本地保存待确认'),
-                  h('em', null, '保存为草稿，提交审核通过后才会公开上架'),
-                ]),
-              ])
+            ? h('div', { class: 'xtab-check-card' }, webApp
+                ? [
+                    checkRow('静态 Web 应用已识别', '将离线保存在组件包中并由本机沙箱运行'),
+                    checkRow('入口文件存在', 'index.html'),
+                    checkRow(
+                      '资源路径安全',
+                      state.files + ' 个文件' + (state.assets?.length ? '，' + state.assets.length + ' 个资源' : '') + '，无路径穿越',
+                    ),
+                    h('div', { class: 'xtab-check-row warn' }, [
+                      h('span', { class: 'ck' }, [icon('eye', 13)]),
+                      h('b', null, '本地保存待确认'),
+                      h('em', null, '保存后添加桌面图标即可离线打开；提交审核通过后才会公开上架'),
+                    ]),
+                  ]
+                : [
+                    checkRow('manifest.json 可解析', '名称、版本、入口均完整'),
+                    checkRow('入口文件存在', state.entry),
+                    checkRow(
+                      '资源路径安全',
+                      state.files + ' 个文件' + (state.assets?.length ? '，' + state.assets.length + ' 个资源可离线使用' : '') + '，无路径穿越',
+                    ),
+                    h('div', { class: 'xtab-check-row warn' }, [
+                      h('span', { class: 'ck' }, [icon('eye', 13)]),
+                      h('b', null, '本地保存待确认'),
+                      h('em', null, '保存为草稿，提交审核通过后才会公开上架'),
+                    ]),
+                  ])
             : null,
           state
             ? h('div', { class: 'xtab-upload-form' }, [
@@ -4022,7 +4226,16 @@ export default {
                       CATEGORIES.map((value) => h('option', { value }, value)),
                     ),
                   ),
-                  formField('推荐尺寸', sizeInputs(state, '推荐尺寸')),
+                  webApp
+                    ? formField(
+                        '原站点地址（可选）',
+                        h('input', {
+                          value: state.baseUrl || '',
+                          placeholder: 'https://example.com/，用于相对接口路径',
+                          onInput: (event) => (state.baseUrl = event.target.value),
+                        }),
+                      )
+                    : formField('推荐尺寸', sizeInputs(state, '推荐尺寸')),
                 ]),
                 openSourceField(state, toggleOpenSource),
               ])
@@ -4241,7 +4454,9 @@ export default {
             ]),
           )
         if (installed && desktop?.component === 'xtabScript')
-          next.push(h('button', { class: 'xtab-store-ghost', type: 'button', onClick: () => openScriptPage(desktop) }, '打开页面'))
+          next.push(
+            h('button', { class: 'xtab-store-ghost', type: 'button', onClick: () => openScriptPage(desktop) }, desktop?.config?.webApp ? '打开应用' : '打开页面'),
+          )
         next.push(
           ownedComponent(item)
             ? h(
@@ -4307,6 +4522,18 @@ export default {
       else if (mode.value === 'upload')
         actions = [
           cancelAuditButton(uploadPlugin.value),
+          upload.value?.webApp
+            ? h(
+                'button',
+                {
+                  class: 'xtab-store-ghost',
+                  type: 'button',
+                  disabled: busy.value || editorLocked() || !upload.value,
+                  onClick: () => void addUploadToDesktop(),
+                },
+                [icon('plus', 14), '添加到桌面'],
+              )
+            : null,
           h(
             'button',
             {

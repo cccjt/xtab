@@ -177,9 +177,13 @@ it('脚本详情提供全屏按钮并适配手机全屏，运行页暴露共享�
 
 it('沙箱维持独立来源，不允许直接访问扩展权限', () => {
   const manifest = JSON.parse(fs.readFileSync('public/manifest.json', 'utf8'))
-  expect(manifest.sandbox.pages).toEqual(['sandbox/widget.html'])
+  expect(manifest.sandbox.pages).toEqual(['sandbox/widget.html', 'sandbox/webapp.html'])
   expect(manifest.content_security_policy.extension_pages).not.toContain('unsafe-eval')
-  expect(manifest.content_security_policy.sandbox).toContain("connect-src 'none'")
+  // 脚本沙箱仍由 widget.html 自身的严格 CSP 限制；放宽的沙箱策略只服务独立 Web 应用页面。
+  expect(manifest.content_security_policy.sandbox).toContain('connect-src http: https:')
+  const widgetHtml = fs.readFileSync('public/sandbox/widget.html', 'utf8')
+  expect(widgetHtml).toContain("connect-src 'none'")
+  expect(widgetHtml).toContain("script-src 'self' 'unsafe-eval'")
 })
 
 it('沙箱入口与脚本带版本参数，部署后不会沿用旧静态缓存', () => {
