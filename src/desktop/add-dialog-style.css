@@ -847,6 +847,12 @@
   gap: 2px;
   white-space: nowrap;
 }
+.xtab-store-meta .xtab-card-updated {
+  color: #3473ad;
+}
+.dark .xtab-store-meta .xtab-card-updated {
+  color: #8fc0f0;
+}
 /* 操作按钮紧邻排列，作者信息独立靠左，不再把编辑和安装分散。 */
 .xtab-store-foot {
   display: flex;
@@ -1376,6 +1382,12 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
+}
+.xtab-detail-meta .xtab-detail-updated {
+  color: #3473ad;
+}
+.dark .xtab-detail-meta .xtab-detail-updated {
+  color: #8fc0f0;
 }
 .xtab-detail-meta .author {
   font-size: 12px;

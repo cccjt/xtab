@@ -203,9 +203,27 @@ function formatInstalls(value) {
   const count = Number(value) || 0
   return count >= 10000 ? (count / 10000).toFixed(1).replace('.0', '') + ' 万' : count.toLocaleString('en-US')
 }
-/** 服务端 ISO 时间只展示日期；没有更新时间时返回空串。 */
+/** 修改时间统一显示为本地时区的「年-月-日 时:分:秒」，便于区分刚编辑的副本与原件。 */
 function formatDate(value) {
-  return typeof value === 'string' && value.length >= 10 ? value.slice(0, 10) : ''
+  if (value === null || value === undefined || value === '') return ''
+  // 服务端纯日期串按本地日期解释，避免 UTC 解析造成时分秒整体偏移。
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value + ' 00:00:00'
+  const date = value instanceof Date ? value : new Date(typeof value === 'number' ? value : String(value))
+  if (Number.isNaN(date.getTime())) return ''
+  const pad = (part) => String(part).padStart(2, '0')
+  return (
+    date.getFullYear() +
+    '-' +
+    pad(date.getMonth() + 1) +
+    '-' +
+    pad(date.getDate()) +
+    ' ' +
+    pad(date.getHours()) +
+    ':' +
+    pad(date.getMinutes()) +
+    ':' +
+    pad(date.getSeconds())
+  )
 }
 /** 官方作者用「官」作为头像，其他作者取名称首字。 */
 function authorInitial(value) {
@@ -1111,7 +1129,7 @@ export default {
               description: metadata.description,
               category: item.category || '工具',
               size: item.size || '1x2',
-              sizes: Array.isArray(item.sizes) ? item.sizes : scriptSizes(scriptHeaderFields(text)?.sizes || ''),
+              sizes: Array.isArray(item.sizes) ? [...item.sizes] : scriptSizes(scriptHeaderFields(text)?.sizes || ''),
               source: text,
               version: item.version || metadata.version || '1.0.0',
               openSource: item.openSource !== false,
@@ -3088,6 +3106,7 @@ export default {
               item.rating ? h('span', null, [icon('star', 12), item.rating.toFixed(1)]) : h('span', null, '暂无评分'),
               item.installs ? h('span', null, formatInstalls(item.installs) + ' 安装') : null,
               item.pageOnly ? h('span', { class: 'draft' }, '本机组件') : item.draft ? h('span', { class: 'draft' }, '本机草稿') : null,
+              formatDate(item.updatedAt) ? h('span', { class: 'xtab-card-updated' }, '修改 ' + formatDate(item.updatedAt)) : null,
               h('span', null, 'v' + item.version),
               library && entry ? h('span', null, entry.count + ' 个实例') : null,
             ]),
@@ -3515,7 +3534,7 @@ export default {
           h('i', null, authorInitial(item.author)),
           h('b', null, item.author || (introductionEditable(item) ? '我' : '匿名作者')),
         ]),
-        formatDate(item.updatedAt) ? h('span', null, '最近更新 ' + formatDate(item.updatedAt)) : null,
+        formatDate(item.updatedAt) ? h('span', { class: 'xtab-detail-updated' }, '修改时间 ' + formatDate(item.updatedAt)) : null,
         h('span', null, item.rating ? item.rating.toFixed(1) + ' 分' : '暂无评分'),
         item.installs ? h('span', null, formatInstalls(item.installs) + ' 安装') : null,
       ])

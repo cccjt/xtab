@@ -2036,3 +2036,69 @@ it.each(['云盘', '云盘（副本）'])('我的组件区分工作副本（%s�
   expect(local.name).toBe(name)
   expect(view.errors).toEqual([])
 })
+
+it('卡片与详情都展示到秒的修改时间，便于区分副本和原件', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const plugin = { ...pendingPlugin(), id: 'p-updated', name: '带时间的组件', status: 0, updatedAt: '2026-12-22' }
+  const view = await mount(initial, undefined, [plugin], { list: [] })
+  await vi.waitFor(() => expect(storeCard(view, '带时间的组件')).toBeTruthy())
+  expect(nodeText(storeCard(view, '带时间的组件'))).toContain('修改 2026-12-22 00:00:00')
+  storeCard(view, '带时间的组件').props.onClick()
+  await nextTick()
+  const footer = view.nodes().find((node) => node.tag === 'footer')!
+  expect(nodeText(footer)).toContain('修改时间 2026-12-22 00:00:00')
+  expect(view.errors).toEqual([])
+})
+
+it('保存草稿先把响应式尺寸数组转成普通 JSON，避免 IndexedDB 克隆失败', async () => {
+  const records = new Map<string, any>()
+  vi.stubGlobal('indexedDB', {
+    open: () => {
+      const request: any = {
+        result: {
+          objectStoreNames: { contains: () => true },
+          transaction: () => {
+            const tx: any = {}
+            tx.objectStore = () => ({
+              get: (key: string) => {
+                const read: any = {}
+                queueMicrotask(() => {
+                  read.result = records.get(key) || null
+                  read.onsuccess?.()
+                  queueMicrotask(() => tx.oncomplete?.())
+                })
+                return read
+              },
+              put: (value: any) => {
+                records.set(value.id, structuredClone(value))
+                queueMicrotask(() => tx.oncomplete?.())
+              },
+            })
+            return tx
+          },
+        },
+      }
+      queueMicrotask(() => request.onsuccess?.())
+      return request
+    },
+  })
+  // 草稿库会缓存数据库连接；重新导入以使用本用例的模拟 IndexedDB。
+  vi.resetModules()
+  const fresh = await import('../src/script-draft-store')
+  const sizes = reactive(['2x2', '3x3'])
+  const saved = await fresh.saveScriptDraft({
+    id: 'proxy-draft',
+    name: '副本',
+    description: '',
+    category: '工具',
+    size: '2x2',
+    sizes: sizes as unknown as string[],
+    source,
+    version: '1.0.0',
+    openSource: true,
+    pluginId: '',
+  })
+  expect(saved.sizes).toEqual(['2x2', '3x3'])
+  expect(records.get('proxy-draft').sizes).toEqual(['2x2', '3x3'])
+})

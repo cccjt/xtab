@@ -78,12 +78,15 @@ async function saveScriptDraftLocked(input: Omit<ScriptDraft, 'createdAt' | 'upd
   if (!input.id) throw Error('草稿标识缺失')
   const db = await openDatabase()
   const previous = db ? await readScriptDraft(input.id) : null
-  const record: ScriptDraft = {
-    ...input,
-    ...(input.introduction === undefined && previous?.introduction !== undefined ? { introduction: previous.introduction } : {}),
-    createdAt: previous?.createdAt || Date.now(),
-    updatedAt: Date.now(),
-  }
+  // 商城卡片的数据来自 Vue 响应式状态，代理数组直接写入 IndexedDB 会抛 DataCloneError。
+  const record: ScriptDraft = JSON.parse(
+    JSON.stringify({
+      ...input,
+      ...(input.introduction === undefined && previous?.introduction !== undefined ? { introduction: previous.introduction } : {}),
+      createdAt: previous?.createdAt || Date.now(),
+      updatedAt: Date.now(),
+    }),
+  )
   if (db)
     await new Promise<void>((resolve, reject) => {
       const transaction = db.transaction(STORE_NAME, 'readwrite')

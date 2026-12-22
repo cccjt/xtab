@@ -8,10 +8,10 @@
 (function () {
   'use strict';
 
-  var FALLBACK_VERSION = '0.2.31';
+  var FALLBACK_VERSION = '0.2.32';
   var DOWNLOAD_BASE = 'https://www.ycwlsoft.com/downloads/xtab';
   // 同版本安装包重新发布时刷新下载缓存，确保与当前组件接口配套。
-  var DOWNLOAD_REVISION = '20261222v231';
+  var DOWNLOAD_REVISION = '20261222v232';
 
   // 安装步骤与版本说明与 home 原产品数据保持一致，{file}/{version} 由实际版本替换。
   var installGroups = [
