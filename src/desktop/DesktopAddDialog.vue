@@ -470,6 +470,13 @@ export default {
         )
       )
     }
+    /** 作者本人已发布组件可直接进入工作副本编辑（保存后成为草稿）；审核中的版本仍须先取消审核。 */
+    function authorPublishedEditable(item) {
+      if (!item || item.local || item.submitted || item.openSource === false || !item.id || String(item.id).startsWith('local-'))
+        return false
+      if (publication(item).status !== 1) return false
+      return item.owned === true || mine.value.some((plugin) => plugin.id === item.id)
+    }
     /** 静态 Web 应用只有元信息占位源码，不开放脚本编辑器与源码导出。 */
     function isWebAppItem(item) {
       if (!item) return false
@@ -554,11 +561,14 @@ export default {
       form.value.openSource = value
       if (upload.value) upload.value.openSource = value
     }
-    /** 送审与已发布原版本只读；此前独立本机工作副本仍可编辑。 */
+    /** 审核中的版本只读；作者本人已发布组件可直接编辑，保存后成为草稿并可再次提交审核。 */
     function editorLocked() {
-      return mode.value === 'upload'
-        ? publicationLocked(uploadPlugin.value)
-        : !editorWorkingCopy.value && publicationLocked(publishedInfo.value)
+      if (mode.value === 'upload') return publicationLocked(uploadPlugin.value)
+      const info = publishedInfo.value
+      // 审核中的版本始终只读，必须先取消审核；作者已发布组件可直接修改为草稿后再次送审。
+      if (info && !info.local && publication(info).status === 2) return true
+      if (editorWorkingCopy.value || authorPublishedEditable(info)) return false
+      return publicationLocked(info)
     }
     /** 提交或试用旧脚本时补齐可选配置，输入过程中不主动重写文本或移动光标。 */
     function completeEditorHeader() {
@@ -722,7 +732,7 @@ export default {
       if (command.method === 'editor.open') return { editorOpen: true }
       if (command.method === 'source.get') return { code: source.value, version: sourceVersion }
       if (command.method === 'source.set') {
-        if (busy.value || editorLocked()) throw Error('已发布或送审版本不能编辑，请复制为副本后继续编辑')
+        if (busy.value || editorLocked()) throw Error('审核中的版本不能继续编辑，请先取消审核后再修改')
         if (typeof params.code !== 'string') throw Error('code 必须为字符串')
         source.value = params.code
         measure()
@@ -978,8 +988,13 @@ export default {
             pendingCloudIds.has(String(plugin.pluginId)),
         )
       }
-      // 待审核云端作品对应的草稿不展示时，本机插件备份记录也不重复出现。
-      const visibleDrafts = draftItems.value.filter((item) => !pendingDraft(item))
+      // 待审核云端作品对应的草稿不展示时，本机插件备份记录也不重复出现；已发布作品的已送审备份不再冒充草稿卡片。
+      const publishedCloudIds = new Set(
+        mine.value.filter((plugin) => publication(plugin).status === 1).map((plugin) => plugin.id),
+      )
+      const visibleDrafts = draftItems.value.filter(
+        (item) => !pendingDraft(item) && !(item.submitted === true && publishedCloudIds.has(item.pluginId)),
+      )
       const draftPluginIds = new Set(visibleDrafts.filter((draft) => draft.pluginId).map((draft) => draft.pluginId))
       // 仅未提交的草稿（含工作副本）代表云端作品；已提交/已发布的草稿备份不隐藏云端记录。
       const activeDraftPluginIds = new Set(
@@ -1927,11 +1942,14 @@ export default {
             }
             return
           }
-          // 重新编辑原作品时优先恢复本机工作副本，不能让公开旧源码覆盖已保存修改。
+          // 重新编辑原作品时优先恢复本机工作副本；已发布作品也沿用已送审后的工作副本，保存后重新变为草稿。
           const localDrafts = await listScriptDrafts()
+          const cloudRecord = result.list.find((plugin) => plugin.id === marketId)
+          const resumeSubmitted = !!cloudRecord && publication(cloudRecord).status === 1
           const submittedIds = new Set(localDrafts.filter((draft) => draft.submitted).map((draft) => draft.id))
           const candidates = [...localDrafts, ...result.list.filter((draft) => draft.local)].filter(
-            (draft) => draft.pluginId === marketId && !draft.submitted && !submittedIds.has(draft.id),
+            (draft) =>
+              draft.pluginId === marketId && (resumeSubmitted || (!draft.submitted && !submittedIds.has(draft.id))),
           )
           workingDraft =
             candidates.sort(
@@ -2062,6 +2080,17 @@ export default {
         if (item.config?.saveAsDraft) {
           editorWorkingCopy.value = !item.submitted || !publicationLocked({ submitted: true, pluginId: id })
           if (item.submitted) publishedInfo.value = { ...publishedInfo.value, submitted: true, pluginId: id }
+          else if (publishedInfo.value && !publishedInfo.value.local)
+            publishedInfo.value = { ...publishedInfo.value, status: 0, published: false }
+        } else if (
+          publishedInfo.value &&
+          !publishedInfo.value.local &&
+          workingDraft &&
+          workingDraft.submitted !== true &&
+          publication(publishedInfo.value).status === 1
+        ) {
+          // 已发布组件存在未提交的本机工作副本时按草稿展示，再次送审沿用云端 ID 升版。
+          publishedInfo.value = { ...publishedInfo.value, status: 0, published: false }
         }
         // 只有新建草稿、本机草稿与本人组件可以落盘；别人的社区组件只读，不做自动保存。
         draftWritable = !id || !!known || id.startsWith('local-')
@@ -2245,6 +2274,11 @@ export default {
         if (localIntroduction !== undefined) editorIntroduction.value = localIntroduction
         await saveLocalDraft(draft)
         if (!publish) {
+          // 作者直接编辑已发布组件并保存后，本机工作副本立即转为草稿；仍保留云端 ID 供再次提交审核。
+          if (publishedInfo.value && !publishedInfo.value.local && !editorLocked()) {
+            editorWorkingCopy.value = true
+            publishedInfo.value = { ...publishedInfo.value, status: 0, published: false }
+          }
           // 公开实例始终运行已发布版本，本机草稿不能覆盖其源码。
           if (editorItem.value && (!editorItem.value.config?.pluginId || editorItem.value.config.pluginId.startsWith('local-')))
             await writeBack(draft.metadata)
@@ -3608,7 +3642,8 @@ export default {
 
     /** 详情页编辑本地草稿或原组件；不要求存在桌面实例。 */
     async function editDetail() {
-      if (busy.value || !detailEditable(current.value) || publicationLocked(current.value)) return
+      if (busy.value || !detailEditable(current.value) || (publicationLocked(current.value) && !authorPublishedEditable(current.value)))
+        return
       const item = current.value
       const cloudId = item.desktop?.config?.pluginId || (!item.draft && !item.local && !item.custom ? item.id : '')
       // 详情入口同样不能直接编辑他人的作品，复用包含完整资源复制的既有流程。
@@ -3716,7 +3751,7 @@ export default {
 
     /** 说明编辑只授权作者，开源代码可编辑并不代表可以修改原作者介绍。 */
     function introductionEditable(item) {
-      if (!item || publicationLocked(item) || item.shared || item.desktop?.config?.scriptShared || item.builtin) return false
+      if (!item || (publicationLocked(item) && !authorPublishedEditable(item)) || item.shared || item.desktop?.config?.scriptShared || item.builtin) return false
       return !!(item.owned || mine.value.some((plugin) => plugin.id === item.id) || (item.custom && !item.desktop?.config?.pluginId))
     }
 
@@ -3770,6 +3805,8 @@ export default {
               : target.id,
         ...previous,
         id: key,
+        // 编辑已发布组件的说明后立即回到草稿状态，等待再次提交审核。
+        submitted: false,
         introduction,
       })
       if (previous && previous.id !== key) await deleteScriptDraft(previous.id)
@@ -3975,7 +4012,7 @@ export default {
       if (!options.includes(rec)) options.push(rec)
       for (const value of declared) if (!options.includes(value)) options.push(value)
       return h('div', { class: 'xtab-create-page' }, [
-        locked ? h('p', { class: 'xtab-review-reason' }, '已发布或送审版本不能继续编辑，请返回详情复制为副本后编辑。') : null,
+        locked ? h('p', { class: 'xtab-review-reason' }, '审核中的版本不能继续编辑，请先取消审核后再修改。') : null,
         publishedInfo.value && publication(publishedInfo.value).status === 3 && publishedInfo.value.reviewReason
           ? h('p', { class: 'xtab-review-reason' }, '驳回原因：' + publishedInfo.value.reviewReason)
           : null,
@@ -4485,7 +4522,7 @@ export default {
         const next = []
         next.push(cancelAuditButton(item))
         // 详情底栏按开源状态提供编辑/复制；删除仅针对本机草稿，复用现有确认与实例保护。
-        if (detailEditable(item) && !publicationLocked(item))
+        if (detailEditable(item) && (!publicationLocked(item) || authorPublishedEditable(item)))
           next.push(
             h('button', { class: 'xtab-store-ghost', type: 'button', disabled: busy.value, onClick: () => void editDetail() }, [
               icon('edit', 14),
@@ -4900,7 +4937,7 @@ export default {
             publicationConfirm.value
               ? h(DesktopConfirm, {
                   title: '发布到商店',
-                  message: '发布到商店后不能继续编辑，需要编辑可使用副本继续编辑，然后再发布到商店。提交后需审核，审核通过后上架。',
+                  message: '提交后进入审核，审核期间不能继续编辑，可取消审核后修改；审核通过后上架。',
                   confirmText: '发布到商店',
                   onCancel: () => finishPublicationConfirmation(false),
                   onConfirm: () => finishPublicationConfirmation(true),

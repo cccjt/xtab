@@ -1393,7 +1393,7 @@ async function confirmStorePublish(view: Awaited<ReturnType<typeof mount>>) {
   await nextTick()
   const dialog = view.nodes().find((node) => node.props.class === 'el-message-box')
   expect(dialog, '发布前应说明锁定与审核规则').toBeTruthy()
-  expect(nodeText(dialog!)).toContain('发布到商店后不能继续编辑')
+  expect(nodeText(dialog!)).toContain('审核期间不能继续编辑')
   expect(nodeText(dialog!)).toContain('审核通过后上架')
   flattenNodes(dialog!)
     .find((node) => node.tag === 'button' && nodeText(node) === '发布到商店')!
@@ -1457,11 +1457,11 @@ it('发布到商店失败保留编辑，重试仅确认一次且成功后锁定'
   expect(view.nodes().some((node) => node.props.class === 'el-message-box')).toBe(false)
 })
 
-it.each([1, 2])('发布到商店原版本状态 %s 只读，不能修改或再次送审', async (status) => {
+it('发布到商店原版本审核中只读，取消审核前不能修改或再次送审', async () => {
   const initial = desktop()
   const entry = (initial.navConfig[0].children as any[])[1]
   entry.config.pluginId = 'locked-original'
-  const owned = { ...pendingPlugin(), id: 'locked-original', status, published: status === 1 }
+  const owned = { ...pendingPlugin(), id: 'locked-original', status: 2, published: false }
   const view = await mount(initial, entry, [owned])
   await vi.waitFor(() => expect(view.nodes().find((node) => node.props.id === 'xtab-script-code')).toBeTruthy())
   const code = view.nodes().find((node) => node.props.id === 'xtab-script-code')!
@@ -1472,7 +1472,7 @@ it.each([1, 2])('发布到商店原版本状态 %s 只读，不能修改或再�
   expect(view.button('发布到商店').props.disabled).toBe(true)
 })
 
-it.each([1, 2, 3])('已送审本机备份重开遵守云端状态 %s，驳回后恢复编辑', async (status) => {
+it.each([1, 2, 3])('已发布作品不再显示副本草稿，审核中锁定，驳回后恢复编辑：状态 %s', async (status) => {
   const cloud = { ...pendingPlugin(), id: 'submitted-cloud', status, published: status === 1 }
   const draft = { ...cloud, id: 'local-submitted', pluginId: cloud.id, submitted: true, createdAt: 1, updatedAt: 2 }
   vi.spyOn(draftStore, 'listScriptDrafts').mockResolvedValue([draft])
@@ -1486,26 +1486,89 @@ it.each([1, 2, 3])('已送审本机备份重开遵守云端状态 %s，驳回后
     expect(cards.some((text) => text.includes('副本'))).toBe(false)
     return
   }
+  if (status === 1) {
+    // 已发布作品展示云端卡片（已发布），已送审备份不再作为「副本」草稿卡片出现。
+    await vi.waitFor(() => expect(view.nodes().some((node) => node.tag === 'article' && nodeText(node).includes('已发布'))).toBe(true))
+    const cards = view.nodes().filter((node) => node.tag === 'article').map(nodeText)
+    expect(cards.filter((text) => text.includes('待审核作品'))).toHaveLength(1)
+    expect(cards.some((text) => text.includes('副本'))).toBe(false)
+    const card = view.nodes().find((node) => node.tag === 'article' && nodeText(node).includes('已发布'))!
+    flattenNodes(card)
+      .find((node) => node.tag === 'button' && nodeText(node) === '编辑')!
+      .props.onClick({ stopPropagation() {} })
+    await vi.waitFor(() => expect(view.nodes().find((node) => node.props.id === 'xtab-script-code')).toBeTruthy())
+    expect(view.nodes().find((node) => node.props.id === 'xtab-script-code')?.props.readOnly).toBe(false)
+    expect(view.button('保存').props.disabled).toBe(false)
+    expect(view.button('发布到商店').props.disabled).toBe(false)
+    return
+  }
   await vi.waitFor(() => expect(view.nodes().some((node) => node.tag === 'article' && nodeText(node).includes('副本'))).toBe(true))
   const card = view.nodes().find((node) => node.tag === 'article' && nodeText(node).includes('副本'))!
   flattenNodes(card)
     .find((node) => node.tag === 'button' && nodeText(node) === '编辑')!
     .props.onClick({ stopPropagation() {} })
   await vi.waitFor(() => expect(view.nodes().find((node) => node.props.id === 'xtab-script-code')).toBeTruthy())
-  expect(view.nodes().find((node) => node.props.id === 'xtab-script-code')?.props.readOnly).toBe(status !== 3)
-  expect(view.button('发布到商店').props.disabled).toBe(status !== 3)
+  expect(view.nodes().find((node) => node.props.id === 'xtab-script-code')?.props.readOnly).toBe(false)
+  expect(view.button('发布到商店').props.disabled).toBe(false)
 })
 
-it('已送审备份不被服务列表中的同名本机记录重新当作工作副本', async () => {
+it('待审核云端组件不被已送审备份与同名本机记录当作可编辑工作副本', async () => {
   const initial = desktop()
   const entry = (initial.navConfig[0].children as any[])[1]
   entry.config.pluginId = 'submitted-cloud'
-  const cloud = { ...pendingPlugin(), id: 'submitted-cloud', status: 1, published: true }
+  const cloud = { ...pendingPlugin(), id: 'submitted-cloud', status: 2, published: false }
   const draft = { ...cloud, id: 'local-submitted', pluginId: cloud.id, submitted: true, createdAt: 1, updatedAt: 2 }
   vi.spyOn(draftStore, 'listScriptDrafts').mockResolvedValue([draft])
   const view = await mount(initial, entry, [cloud, { ...draft, submitted: undefined, local: true, status: 0, published: false }])
   await vi.waitFor(() => expect(view.nodes().find((node) => node.props.id === 'xtab-script-code')).toBeTruthy())
   expect(view.nodes().find((node) => node.props.id === 'xtab-script-code')?.props.readOnly).toBe(true)
+})
+
+it('作者已发布组件可直接编辑为草稿并再次发布审核，无需复制副本', async () => {
+  const published = { ...pendingPlugin(), id: 'cloud-own', status: 1, published: true, version: '1.0.0' }
+  const backup = {
+    ...published,
+    id: 'local-editor-cloud-own',
+    pluginId: published.id,
+    submitted: true,
+    version: published.version,
+    createdAt: 1,
+    updatedAt: 2,
+  }
+  vi.spyOn(draftStore, 'listScriptDrafts').mockResolvedValue([backup])
+  const saved = vi.spyOn(draftStore, 'saveScriptDraft')
+  const view = await mount(desktop(), undefined, [published])
+  await vi.waitFor(() => expect(view.nodes().some((node) => node.text === published.name)).toBe(true))
+  storeCard(view, published.name).props.onClick()
+  await nextTick()
+  const footer = flattenNodes(view.nodes().find((el) => el.tag === 'footer')!)
+  expect(footer.some((el) => el.tag === 'button' && nodeText(el) === '编辑')).toBe(true)
+  expect(footer.some((el) => el.tag === 'button' && nodeText(el) === '复制为副本')).toBe(true)
+  view.button('编辑').props.onClick()
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'textarea')).toBe(true))
+  const code = view.nodes().find((node) => node.props.id === 'xtab-script-code')!
+  expect(code.props.readOnly).toBe(false)
+  expect(view.nodes().some((el) => el.tag === 'p' && nodeText(el).includes('不能继续编辑'))).toBe(false)
+  code.props.onInput({ target: { value: source + '\n// 直接修改已发布组件' } })
+  view.button('保存').props.onClick()
+  await vi.waitFor(() =>
+    expect(saved).toHaveBeenCalledWith(
+      expect.objectContaining({ id: backup.id, pluginId: published.id, submitted: false }),
+    ),
+  )
+  expect(saved.mock.calls.at(-1)![0].source).toContain('// 直接修改已发布组件')
+  view.service.mockImplementation(async (_name, params) =>
+    params.action === 'publish'
+      ? ({ plugin: { ...published, status: 2, published: false, version: '1.0.1', source: params.source } } as any)
+      : { list: params.action === 'mine' ? [{ ...published, status: 2, published: false }] : [], plugins: [] },
+  )
+  await vi.waitFor(() => expect(view.button('发布到商店').props.disabled).toBe(false))
+  view.button('发布到商店').props.onClick()
+  await confirmStorePublish(view)
+  await vi.waitFor(() => expect(view.nodes().some((node) => nodeText(node).includes('已提交待审核'))).toBe(true))
+  expect(view.button('保存').props.disabled).toBe(true)
+  expect(view.service.mock.calls.find(([, params]) => params.action === 'publish')![1].id).toBe(published.id)
+  expect(view.errors).toEqual([])
 })
 
 it.each(['detail', 'menu'])('本人未发布云端组件从 %s 确认后真实送审且只请求一次', async (surface) => {
@@ -2294,7 +2357,9 @@ it('公开组件本机保存不改桌面，提交后锁定编辑且不覆盖公�
   const saved = vi.spyOn(draftStore, 'saveScriptDraft')
   const packages = vi.spyOn(packageStore, 'savePluginPackage')
   const view = await mount(initial, entry, [published])
-  await vi.waitFor(() => expect(view.nodes().some((node) => nodeText(node).includes('已发布'))).toBe(true))
+  await vi.waitFor(() => expect(view.nodes().find((node) => node.props.id === 'xtab-script-code')).toBeTruthy())
+  // 已发布组件存在未提交工作副本时按草稿展示，可直接编辑并再次送审。
+  expect(view.nodes().some((node) => nodeText(node).includes('草稿'))).toBe(true)
   const code = view.nodes().find((node) => node.props.id === 'xtab-script-code')!
   code.props.onInput({ target: { value: source + '\n// 本机修改' } })
   view.button('保存').props.onClick()
