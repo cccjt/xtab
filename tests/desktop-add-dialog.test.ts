@@ -498,6 +498,57 @@ it('独立安装的本机网页组件作为本机组件出现在我的组件', a
   view.unmount()
 })
 
+it('同一草稿的多个桌面副本归并到同一张我的组件卡片', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = [
+    {
+      id: 'copy-1',
+      type: 'component',
+      component: 'xtabScript',
+      name: '云盘',
+      size: '2x2',
+      config: { scriptUid: 'my-draft', localDraft: true, scriptEnabled: true },
+    },
+    {
+      id: 'copy-2',
+      type: 'component',
+      component: 'xtabScript',
+      name: '云盘',
+      size: '2x2',
+      config: { scriptUid: 'my-draft', localDraft: true, scriptEnabled: true },
+    },
+  ]
+  const draft = { ...fixtureDraft, id: 'my-draft', name: '云盘', pluginId: 'p-cloud', updatedAt: 3 }
+  vi.spyOn(draftStore, 'listScriptDrafts').mockResolvedValue([draft as any])
+  const view = await mount(initial)
+  await vi.waitFor(() => expect(storeCard(view, '云盘（副本）')).toBeTruthy())
+  expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(1)
+  expect(nodeText(storeCard(view, '云盘（副本）'))).toContain('2 个实例')
+  expect(nodeText(storeCard(view, '云盘（副本）'))).not.toContain('script:copy')
+  expect(view.errors).toEqual([])
+})
+
+it('我的组件卡片保留添加到桌面按钮，点击后生成新的草稿预览实例', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const draft = { ...fixtureDraft, id: 'my-draft', name: '我的草稿', pluginId: '', updatedAt: 3 }
+  vi.spyOn(draftStore, 'listScriptDrafts').mockResolvedValue([draft as any])
+  const view = await mount(initial)
+  await vi.waitFor(() => expect(storeCard(view, '我的草稿')).toBeTruthy())
+  const card = storeCard(view, '我的草稿')
+  expect(cardButtonLabels(card)).toEqual(['编辑', '删除', '添加到桌面'])
+  const add = flattenNodes(card).find((el) => el.tag === 'button' && nodeText(el) === '添加到桌面')!
+  expect(add.props.title).toBe('添加到桌面')
+  expect(add.props['aria-label']).toBe('添加到桌面')
+  add.props.onClick({ stopPropagation() {} })
+  await vi.waitFor(() => expect(view.change).toHaveBeenCalledTimes(1))
+  const next = view.change.mock.calls[0][0] as Desktop
+  const added = (next.navConfig[0].children as Record<string, any>[]).filter((item) => item.component === 'xtabScript')
+  expect(added).toHaveLength(1)
+  expect(added[0].config).toMatchObject({ scriptUid: 'my-draft', localDraft: true, scriptEnabled: true })
+  expect(view.errors).toEqual([])
+})
+
 it('已安装筛选展示桌面非内置实例，我的组件只列我创建的组件', async () => {
   const initial = desktop()
   initial.navConfig[0].children = [
@@ -752,7 +803,7 @@ it('提交审核只请求 publish，草稿同步保存在本机', async () => {
   expect(view.errors).toEqual([])
 })
 
-it('桌面自建组件点击删除只提示先从桌面移除，不修改桌面', async () => {
+it('桌面自建组件删除需确认，确认后从桌面移除实例并删除', async () => {
   const view = await mount(desktop())
   await vi.waitFor(() => expect(view.nodes().some((el) => String(el.props.class || '').includes('xtab-lib-card'))).toBe(true))
   const card = view.nodes().find((el) => el.tag === 'article' && String(el.props.class || '').includes('xtab-lib-card'))!
@@ -767,10 +818,29 @@ it('桌面自建组件点击删除只提示先从桌面移除，不修改桌面'
 
   view.button('删除').props.onClick({ stopPropagation() {} })
   await nextTick()
-  expect(view.nodes().some((el) => nodeText(el).includes('请先从桌面移除'))).toBe(true)
-  expect(view.nodes().some((el) => String(el.props.class || '').includes('el-message-box'))).toBe(false)
+  const confirmation = view.nodes().find((el) => el.props.class === 'el-message-box')!
+  expect(nodeText(confirmation)).toContain('已添加到桌面（共 1 个实例）')
+  expect(nodeText(confirmation)).toContain('是否从桌面移除并删除组件')
+  view.button('取消').props.onClick()
+  await nextTick()
+  expect(view.nodes().some((el) => el.props.class === 'el-message-box')).toBe(false)
   expect(view.change).not.toHaveBeenCalled()
+  expect(view.nodes().some((el) => String(el.props.class || '').includes('xtab-lib-card'))).toBe(true)
+
+  card.props.onContextmenu({ clientX: 120, clientY: 80, preventDefault() {} })
+  await nextTick()
+  view
+    .nodes()
+    .find((el) => el.tag === 'li' && nodeText(el) === '删除')!
+    .props.onClick()
+  await nextTick()
+  view.button('移除并删除').props.onClick()
+  await vi.waitFor(() => expect(view.change).toHaveBeenCalledTimes(1))
+  const next = view.change.mock.calls[0][0] as Desktop
+  expect(JSON.stringify(next.navConfig[0].children)).not.toContain('"id":"script"')
+  expect(view.change.mock.calls[0][0]).not.toBe(desktop())
   expect(view.service.mock.calls.some(([, params]) => params.action === 'delete')).toBe(false)
+  await vi.waitFor(() => expect(view.nodes().some((el) => String(el.props.class || '').includes('xtab-lib-card'))).toBe(false))
   expect(view.errors).toEqual([])
 })
 
@@ -834,7 +904,7 @@ it.each([false, true])('未添加的云端组件确认后才删除且不修改�
   expect(view.errors).toEqual([])
 })
 
-it.each(['cloud', 'draft-uid', 'draft-plugin'])('其他分组文件夹内的组件实例也阻止删除（%s）', async (kind) => {
+it.each(['cloud', 'draft-uid', 'draft-plugin'])('其他分组文件夹内的组件实例确认后一并移除并删除（%s）', async (kind) => {
   const initial = desktop()
   const instance = (initial.navConfig[0].children as Record<string, any>[]).pop()!
   instance.config = { ...instance.config, ...(kind === 'draft-uid' ? { scriptUid: 'draft-one' } : { pluginId: 'cloud-one' }) }
@@ -848,8 +918,10 @@ it.each(['cloud', 'draft-uid', 'draft-plugin'])('其他分组文件夹内的组�
     vi.spyOn(scriptDraftStore, 'listScriptDrafts').mockResolvedValue([
       { ...component, id: 'draft-one', pluginId: kind === 'draft-plugin' ? 'cloud-one' : '', openSource: true, updatedAt: 1 } as any,
     ])
+    vi.spyOn(scriptDraftStore, 'deleteScriptDraft').mockResolvedValue()
   }
   const view = await mount(initial, undefined, kind === 'cloud' ? [component] : [])
+  if (kind === 'cloud') view.service.mockImplementation(async (_name, params) => ({ id: params.id, list: [], plugins: [] }))
   const displayName = kind === 'draft-plugin' ? '待删除组件（副本）' : '待删除组件'
   await vi.waitFor(() => expect(view.nodes().some((el) => el.text === displayName)).toBe(true))
   const card = storeCard(view, displayName)
@@ -860,13 +932,21 @@ it.each(['cloud', 'draft-uid', 'draft-plugin'])('其他分组文件夹内的组�
     .find((el) => el.tag === 'li' && nodeText(el) === '删除')!
     .props.onClick()
   await nextTick()
-  expect(view.nodes().some((el) => nodeText(el).includes('请先从桌面移除'))).toBe(true)
-  expect(view.nodes().some((el) => el.props.class === 'el-message-box')).toBe(false)
-  expect(view.service.mock.calls.some(([, params]) => params.action === 'delete')).toBe(false)
-  expect(view.change).not.toHaveBeenCalled()
+  const confirmation = view.nodes().find((el) => el.props.class === 'el-message-box')!
+  expect(nodeText(confirmation)).toContain('已添加到桌面（共 1 个实例）')
+  expect(nodeText(confirmation)).toContain('是否从桌面移除并删除组件')
+  view.button('移除并删除').props.onClick()
+  await vi.waitFor(() => expect(view.change).toHaveBeenCalledTimes(1))
+  const next = view.change.mock.calls[0][0] as Desktop
+  expect((next.navConfig[1] as any).children?.[0]?.children).toEqual([])
+  if (kind === 'cloud') {
+    await vi.waitFor(() => expect(view.service).toHaveBeenCalledWith('plugin', { action: 'delete', id: 'cloud-one' }))
+  } else {
+    await vi.waitFor(() => expect(scriptDraftStore.deleteScriptDraft).toHaveBeenCalledWith('draft-one'))
+  }
 })
 
-it('确认框打开后新增桌面实例，确认时重新检查并阻止删除', async () => {
+it('确认框打开后新增桌面实例，确认时中止并提示重新确认', async () => {
   const initial = reactive<any>(desktop()) as Desktop
   const component = { id: 'cloud-one', name: '待删除组件', source, size: '2x2', status: 0, version: '1.0.0' }
   const view = await mount(initial, undefined, [component])
@@ -880,9 +960,32 @@ it('确认框打开后新增桌面实例，确认时重新检查并阻止删除'
   await nextTick()
   view.button('确认删除').props.onClick()
   await nextTick()
-  expect(view.nodes().some((el) => nodeText(el).includes('请先从桌面移除'))).toBe(true)
+  expect(view.nodes().some((el) => nodeText(el).includes('桌面上的组件实例已变化，请重新确认删除'))).toBe(true)
   expect(view.service.mock.calls.some(([, params]) => params.action === 'delete')).toBe(false)
   expect(view.change).not.toHaveBeenCalled()
+})
+
+it('已添加到桌面的云端组件删除失败时不移除桌面实例', async () => {
+  const initial = desktop()
+  const instance = (initial.navConfig[0].children as Record<string, any>[])[1]!
+  instance.config = { ...instance.config, pluginId: 'cloud-one' }
+  const component = { id: 'cloud-one', name: '待删除组件', source, size: '2x2', status: 0, version: '1.0.0' }
+  const view = await mount(initial, undefined, [component])
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.text === '待删除组件')).toBe(true))
+  view.service.mockImplementation(async (_name, params) => {
+    if (params.action === 'delete') throw Error('删除失败，请稍后重试')
+    return { list: [component], plugins: [] }
+  })
+  flattenNodes(storeCard(view, '待删除组件'))
+    .find((el) => el.tag === 'button' && nodeText(el) === '删除')!
+    .props.onClick({ stopPropagation() {} })
+  await nextTick()
+  expect(nodeText(view.nodes().find((el) => el.props.class === 'el-message-box')!)).toContain('已添加到桌面（共 1 个实例）')
+  view.button('移除并删除').props.onClick()
+  await vi.waitFor(() => expect(view.nodes().some((el) => nodeText(el).includes('删除失败，请稍后重试'))).toBe(true))
+  expect(view.change).not.toHaveBeenCalled()
+  expect(storeCard(view, '待删除组件')).toBeTruthy()
+  expect(view.errors).toEqual([])
 })
 
 it('已提交审核的组件不展示删除入口，快捷删除只提示原因不弹确认框', async () => {
@@ -1152,7 +1255,7 @@ it.each(['detail', 'editor'])('待审核组件在 %s 显示取消审核按钮，
   owned[0] = { ...owned[0], status: 0 }
   resolveCancel({ plugin: owned[0] })
   await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '取消审核')).toBe(false))
-  expect(view.nodes().some((el) => nodeText(el).includes('未发布'))).toBe(true)
+  expect(view.nodes().some((el) => nodeText(el).includes('草稿'))).toBe(true)
   if (surface === 'editor') expect(view.button('发布到商店')).toBeTruthy()
   expect(view.change).not.toHaveBeenCalled()
   expect(view.errors).toEqual([])
@@ -1347,7 +1450,7 @@ it('详情将状态和资料放入首卡、作者置底，作者说明本机保�
   expect(hero.children[0]!.children.some((node) => node.tag === 'p')).toBe(false)
   expect(nodeText(hero)).toContain('版本')
   const heading = flattenNodes(hero).find((node) => node.tag === 'h2')!
-  expect(nodeText(heading)).toContain('未发布')
+  expect(nodeText(heading)).toContain('草稿')
   const footer = view.nodes().find((node) => node.tag === 'footer')!
   expect(nodeText(footer)).not.toContain('独立沙箱')
   expect(flattenNodes(footer).some((node) => node.props.class === 'xtab-detail-meta')).toBe(true)
@@ -2028,7 +2131,8 @@ it.each(['云盘', '云盘（副本）'])('我的组件区分工作副本（%s�
   const original = storeCard(view, '云盘')
   const copy = storeCard(view, '云盘（副本）')
   expect(nodeText(original)).toContain('已提交待审核')
-  expect(nodeText(copy)).toContain('未发布')
+  expect(nodeText(copy)).toContain('草稿')
+  expect(flattenNodes(copy).some((el) => el.props.class === 'xtab-publication is-draft' && nodeText(el) === '草稿')).toBe(true)
   for (const card of [original, copy]) {
     expect(flattenNodes(card).filter((el) => el.props['data-rec'] === 'true')).toHaveLength(1)
     expect(flattenNodes(card).some((el) => el.props.class === 'rec')).toBe(false)
@@ -2043,11 +2147,14 @@ it('卡片与详情都展示到秒的修改时间，便于区分副本和原件'
   const plugin = { ...pendingPlugin(), id: 'p-updated', name: '带时间的组件', status: 0, updatedAt: '2026-12-22' }
   const view = await mount(initial, undefined, [plugin], { list: [] })
   await vi.waitFor(() => expect(storeCard(view, '带时间的组件')).toBeTruthy())
-  expect(nodeText(storeCard(view, '带时间的组件'))).toContain('修改 2026-12-22 00:00:00')
+  const card = storeCard(view, '带时间的组件')
+  expect(nodeText(card)).toContain('修改 2026-12-22 00:00:00')
+  expect(nodeText(card)).not.toContain('评分')
   storeCard(view, '带时间的组件').props.onClick()
   await nextTick()
   const footer = view.nodes().find((node) => node.tag === 'footer')!
   expect(nodeText(footer)).toContain('修改时间 2026-12-22 00:00:00')
+  expect(nodeText(footer)).not.toContain('评分')
   expect(view.errors).toEqual([])
 })
 

@@ -563,6 +563,44 @@
   overflow: visible;
 }
 
+/* 本机草稿预览卡片左上角的草稿标记，颜色与组件商城草稿标签一致。 */
+.app-item-draft-badge {
+  position: absolute;
+  top: 5px;
+  left: 6px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #fff4c2;
+  color: #8a5a00;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+.dark .app-item-draft-badge {
+  background: #443a16;
+  color: #f6d36e;
+}
+/* 草稿卡片加一圈很弱的黄色边框，不改变卡片尺寸与悬停阴影。 */
+.app-item.is-draft > .app-item-icon::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border: 3px solid rgba(230, 174, 42, 0.65);
+  border-radius: inherit;
+  pointer-events: none;
+}
+.dark .app-item.is-draft > .app-item-icon::after {
+  border-color: rgba(246, 211, 110, 0.5);
+}
+
 /* 脚本详情的遮罩点击也会激活卡片祖先，禁止缩放以免关闭时向沙箱同步缩小中的尺寸。 */
 .app-item .app-item-icon:has(.add-icon-from-store):active,
 .app-item .app-item-icon:has(.xtab-script-widget):active {

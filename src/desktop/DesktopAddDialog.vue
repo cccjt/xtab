@@ -1,6 +1,6 @@
 <script>
 import { h, Teleport, ref, computed, watch, nextTick, onMounted, onBeforeUnmount as unmounted, reactive, toRef } from 'vue'
-import { findEntry, newId } from './model'
+import { findEntry, newId, removeEntry } from './model'
 import { scriptCopyName } from '../script-copy-name'
 import { entrySpan, readEntry } from './layout'
 import { appendGroupPlacement, applyAppendPlacement } from './canvas-layout'
@@ -135,6 +135,7 @@ const ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   arrow: '<path d="M5 12h14m-6-7 7 7-7 7"/>',
   star: '<path d="m12 3.6 2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8L12 3.6Z"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 1.8"/>',
   upload: '<path d="M12 16V4m-5 5 5-5 5 5M5 20h14"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7"/>',
   shield: '<path d="M12 3 5.5 5.8v5.4c0 4.4 2.8 7.5 6.5 9 3.7-1.5 6.5-4.6 6.5-9V5.8L12 3Z"/><path d="m9.2 11.8 2 2 3.6-3.8"/>',
@@ -229,12 +230,12 @@ function formatDate(value) {
 function authorInitial(value) {
   return /^xTab/i.test(String(value || '')) ? '官' : (String(value || '') || '匿').slice(0, 1)
 }
-/** 审核状态兼容旧接口的 published 字段，本机副本始终保持未发布。 */
+/** 审核状态兼容旧接口的 published 字段，本机副本始终保持草稿。 */
 function publication(item) {
   const status = item?.local ? 0 : [0, 1, 2, 3].includes(item?.status) ? item.status : item?.published ? 1 : 0
   return {
     status,
-    label: ['未发布', '已发布', '已提交待审核', '审核被驳回'][status],
+    label: ['草稿', '已发布', '已提交待审核', '审核被驳回'][status],
     kind: ['draft', 'published', 'pending', 'rejected'][status],
   }
 }
@@ -775,13 +776,17 @@ export default {
      * - 旧内置组件按 builtinTemplate；
      * - 市场脚本按 pluginId；
      * - 官方内置组件没有 pluginId，按固定 scriptUid 对齐目录，便于「我的组件」统计实例数量；
+     * - 本机草稿预览按 scriptUid 对齐草稿库，同草稿的多个桌面实例归并到同一张卡片；
      * - 其余未关联市场的自定义脚本用实例标识，保证可单独卸载。
      */
     function installedKey(item) {
       if (item.component === 'xtabBuiltin') return item.config?.builtinTemplate || ''
       if (item.component !== 'xtabScript') return ''
       const official = OFFICIAL_WIDGETS.find((entry) => entry.scriptUid === item.config?.scriptUid)
-      return item.config?.pluginId || official?.id || 'script:' + item.id
+      if (item.config?.pluginId) return item.config.pluginId
+      if (official) return official.id
+      if (item.config?.localDraft === true && item.config?.scriptUid) return String(item.config.scriptUid)
+      return 'script:' + item.id
     }
     /** 单个桌面组件实例转换成商城/详情记录；非组件条目或缺少标识时返回 null。 */
     function installedEntry(item) {
@@ -1178,20 +1183,57 @@ export default {
       })
     }
 
-    /** 删除组件前遍历全部分组和文件夹，兼容云端标识、本机草稿及旧桌面脚本标识。 */
-    function hasDesktopInstances(item) {
+    /** 列出添加到桌面的同款实例（含其他分组与文件夹），兼容云端、本机草稿和旧脚本标识。 */
+    function desktopInstanceIds(item) {
       const keys = new Set(
         [item.id, item.pluginId, item.scriptUid, item.desktop?.config?.pluginId, item.desktop?.config?.scriptUid].filter(Boolean),
       )
-      const visit = (items) =>
-        (items || []).some((entry) => {
-          if (!entry) return false
-          if (entry.type === 'folder') return visit(entry.children)
+      const ids = []
+      const visit = (items) => {
+        for (const entry of items || []) {
+          if (!entry) continue
+          if (entry.type === 'folder') {
+            visit(entry.children)
+            continue
+          }
           const key = installedKey(entry)
-          return !!key && (keys.has(key) || keys.has(entry.config?.pluginId) || keys.has(entry.config?.scriptUid))
-        })
-      return groups.value.some((group) => visit(group.children))
+          if (key && (keys.has(key) || keys.has(entry.config?.pluginId) || keys.has(entry.config?.scriptUid))) ids.push(String(entry.id))
+        }
+      }
+      for (const group of groups.value) visit(group.children)
+      return [...new Set(ids)]
     }
+
+    /** 从桌面快照移除指定实例；成功返回实际移除数量，并通知宿主落盘。 */
+    function removeDesktopInstances(ids) {
+      if (!ids.length) return 0
+      const next = JSON.parse(JSON.stringify(snapshot.value))
+      let removed = 0
+      for (const id of ids) if (removeEntry(next, id)) removed++
+      if (removed) publish(next)
+      return removed
+    }
+
+    /** 确认框与实际执行之间桌面实例必须保持一致，避免未提示就移除新出现的实例。 */
+    function sameIds(left, right) {
+      if (left.length !== right.length) return false
+      const set = new Set(left)
+      return right.every((id) => set.has(id))
+    }
+
+    /** 删除提示根据是否已添加到桌面区分文案与确认按钮。 */
+    const deletePrompt = computed(() => {
+      const target = deleteTarget.value
+      if (!target) return null
+      const count = target.desktopIds.length
+      return {
+        title: count ? '移除并删除组件' : '删除组件',
+        message: count
+          ? '组件「' + target.item.name + '」已添加到桌面（共 ' + count + ' 个实例），是否从桌面移除并删除组件？删除后无法恢复。'
+          : '是否删除组件「' + target.item.name + '」？删除后无法恢复。',
+        confirmText: count ? '移除并删除' : '确认删除',
+      }
+    })
 
     /** 卡片和详情统一走添加；已安装的组件照样可以再添加一个实例。 */
     function addToDesktop(item) {
@@ -1397,13 +1439,9 @@ export default {
       return String(item.id || '').startsWith('script:') || publication(item).status === 0
     }
 
-    /** 删除组件与桌面移除分开：仍有实例时先提示，无实例才进入确认框。 */
+    /** 所有可删除组件都先进入确认框；已添加到桌面的会在确认后一并移除实例。 */
     function requestDeleteOwned(item) {
       if (busy.value) return
-      if (hasDesktopInstances(item)) {
-        error.value = '该组件已添加到桌面，请先从桌面移除'
-        return
-      }
       if (!deletableOwned(item)) {
         const status = publication(item).status
         error.value =
@@ -1417,15 +1455,16 @@ export default {
         return
       }
       error.value = ''
-      deleteTarget.value = item
+      deleteTarget.value = { item, desktopIds: desktopInstanceIds(item) }
     }
 
-    /** 删除组件本身：云端草稿先收到删除回执再清理本地；二次确认由确认框承担。 */
-    async function removeOwned(item) {
+    /** 删除组件本身：确认后先删除组件，成功后再移除已提示的桌面实例，失败时保留桌面布局。 */
+    async function removeOwned(item, expectedDesktopIds = []) {
       if (busy.value) return
-      // 确认框打开期间桌面可能变化，执行删除前再次检查，绝不代替用户移除桌面实例。
-      if (hasDesktopInstances(item)) {
-        error.value = '该组件已添加到桌面，请先从桌面移除'
+      // 确认框打开期间桌面可能变化：实例集合与提示时不一致时中止，让用户重新确认。
+      const currentDesktopIds = desktopInstanceIds(item)
+      if (!sameIds(currentDesktopIds, expectedDesktopIds)) {
+        error.value = '桌面上的组件实例已变化，请重新确认删除'
         return
       }
       if (!deletableOwned(item)) {
@@ -1434,14 +1473,16 @@ export default {
       }
       busy.value = true
       error.value = ''
+      const removedSuffix = (removed) => (removed ? '，并从桌面移除 ' + removed + ' 个实例' : '')
       try {
         // 独立网页组件没有草稿文件，删除时直接撤回本机网页记录。
         if (item.pageOnly) {
           await pageService({ action: 'uninstall', id: item.id })
+          const removed = removeDesktopInstances(currentDesktopIds)
           await loadPagePlugins()
           emit('local-change')
           if (mode.value === 'detail' && current.value?.id === item.id) openLibrary()
-          toast('已删除本机组件「' + item.name + '」')
+          toast('已删除本机组件「' + item.name + '」' + removedSuffix(removed))
           return
         }
         // 本机草稿只存在于当前浏览器，删除时连同资源一起清理，不请求服务端。
@@ -1449,17 +1490,19 @@ export default {
           await deleteScriptDraft(item.id)
           await deleteScriptResources(item.id).catch(() => undefined)
           await deletePluginPackage(item.id).catch(() => undefined)
+          const removed = removeDesktopInstances(currentDesktopIds)
           await loadDrafts()
           emit('local-change')
           if (mode.value === 'detail' && current.value?.id === item.id) openLibrary()
-          toast('已删除本机草稿「' + item.name + '」')
+          toast('已删除本机草稿「' + item.name + '」' + removedSuffix(removed))
           return
         }
-        // 服务层区分 local-* 与旧云端草稿；桌面自建脚本没有服务端记录。
-        if (!String(item.id || '').startsWith('script:')) await service('delete', { id: item.id })
+        // 服务层区分 local-* 与旧云端草稿；桌面自建脚本和本机草稿预览没有服务端记录。
+        if (!item.custom && !String(item.id || '').startsWith('script:')) await service('delete', { id: item.id })
         await deleteScriptResources(item.id).catch(() => undefined)
+        const removed = removeDesktopInstances(currentDesktopIds)
         await Promise.all([loadCommunity(), loadMine()])
-        toast('已删除「' + item.name + '」')
+        toast('已删除「' + item.name + '」' + removedSuffix(removed))
       } catch (reason) {
         error.value = reason?.message || '删除失败'
       } finally {
@@ -3059,8 +3102,8 @@ export default {
       return workingCopy || /[（(]拷贝[）)]$/.test(item.name) ? scriptCopyName(item.name) : item.name
     }
 
-    /** 商城和我的组件使用同一张预览卡，管理页补充实例数量。 */
-    function card(item, library = false) {
+    /** 商城和我的组件使用同一张预览卡，管理页补充实例数量；我的组件也保留添加到桌面入口。 */
+    function card(item, library = false, showAdd = !library) {
       const entry = installedMap.value.get(item.id)
       // 列表保留作者名称，去掉官方身份后缀与专属头像标记。
       const author = (item.author || '').replace(/\s*官方$/, '').trim() || '匿名作者'
@@ -3103,12 +3146,13 @@ export default {
             ]),
             h('p', { class: 'xtab-store-desc' }, item.description),
             h('div', { class: 'xtab-store-meta' }, [
-              item.rating ? h('span', null, [icon('star', 12), item.rating.toFixed(1)]) : h('span', null, '暂无评分'),
-              item.installs ? h('span', null, formatInstalls(item.installs) + ' 安装') : null,
               item.pageOnly ? h('span', { class: 'draft' }, '本机组件') : item.draft ? h('span', { class: 'draft' }, '本机草稿') : null,
-              formatDate(item.updatedAt) ? h('span', { class: 'xtab-card-updated' }, '修改 ' + formatDate(item.updatedAt)) : null,
-              h('span', null, 'v' + item.version),
-              library && entry ? h('span', null, entry.count + ' 个实例') : null,
+              library && entry ? h('span', { class: 'xtab-meta-instances' }, entry.count + ' 个实例') : null,
+              formatDate(item.updatedAt)
+                ? h('span', { class: 'xtab-card-updated' }, [icon('clock', 12), '修改 ' + formatDate(item.updatedAt)])
+                : null,
+              item.installs ? h('span', { class: 'xtab-meta-installs' }, formatInstalls(item.installs) + ' 安装') : null,
+              h('span', { class: 'xtab-meta-version' }, 'v' + item.version),
             ]),
             item.owned && publication(item).status === 3 && item.reviewReason
               ? h('p', { class: 'xtab-review-reason' }, '驳回原因：' + item.reviewReason)
@@ -3153,8 +3197,8 @@ export default {
                   cardActionIcon('trash', '删除'),
                 )
               : null,
-            // 商城卡片只提供添加，同一组件可重复添加；列表卡片不再提供移除入口。
-            library
+            // 商城与我的组件都提供添加入口，同一组件可重复添加；已安装筛选不重复给添加按钮。
+            !showAdd
               ? null
               : webBlocked(item)
                 ? h(
@@ -3245,7 +3289,7 @@ export default {
               h(
                 'div',
                 { class: 'xtab-plugin-grid' },
-                own.map((item) => card(item, true)),
+                own.map((item) => card(item, true, true)),
               ),
             ])
           : h('div', { class: 'xtab-store-empty' }, [
@@ -3535,7 +3579,6 @@ export default {
           h('b', null, item.author || (introductionEditable(item) ? '我' : '匿名作者')),
         ]),
         formatDate(item.updatedAt) ? h('span', { class: 'xtab-detail-updated' }, '修改时间 ' + formatDate(item.updatedAt)) : null,
-        h('span', null, item.rating ? item.rating.toFixed(1) + ' 分' : '暂无评分'),
         item.installs ? h('span', null, formatInstalls(item.installs) + ' 安装') : null,
       ])
     }
@@ -4535,18 +4578,19 @@ export default {
                   },
                 })
               : null,
-            deleteTarget.value
+            deletePrompt.value
               ? h(DesktopConfirm, {
-                  title: '删除组件',
-                  message: '是否删除组件「' + deleteTarget.value.name + '」？删除后无法恢复。',
-                  confirmText: '确认删除',
+                  title: deletePrompt.value.title,
+                  message: deletePrompt.value.message,
+                  confirmText: deletePrompt.value.confirmText,
+                  danger: true,
                   onCancel: () => {
                     deleteTarget.value = null
                   },
                   onConfirm: () => {
                     const target = deleteTarget.value
                     deleteTarget.value = null
-                    if (target) void removeOwned(target)
+                    if (target) void removeOwned(target.item, target.desktopIds)
                   },
                 })
               : null,

@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import DesktopIcon from '../src/desktop/DesktopIcon.vue'
+import DesktopItem from '../src/desktop/DesktopItem.vue'
 import { readEntry } from '../src/desktop/layout'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -28,4 +29,39 @@ it('SSR 保留脚本外壳但不占用启动名额，暂停后显示暂停状态
   const stopped = await renderToString(createSSRApp(DesktopIcon, { entry: paused, cell: 60 }))
   expect(stopped).toContain('脚本已暂停')
   expect(stopped).not.toContain('<iframe')
+})
+
+/** 只有本机草稿预览组件在桌面卡片左上角显示草稿标记，云端已发布实例不显示。 */
+it('桌面草稿组件卡片显示左上角草稿标记', async () => {
+  vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} })
+  const base = {
+    id: 'draft-card',
+    name: '云盘',
+    type: 'component',
+    component: 'xtabScript',
+    size: '2x2',
+    config: {
+      sourceScript: '// ==UserScript==\n// @name 云盘\n// @description 云盘\n// ==/UserScript==\nroot.textContent="云盘"',
+      scriptEnabled: true,
+      localDraft: true,
+      scriptUid: 'draft-source',
+    },
+  }
+  const props = { cell: 60, gap: 20, radius: 20, nameSize: 14, nameColor: '#fff' }
+  const draftHtml = await renderToString(createSSRApp(DesktopItem, { ...props, entry: readEntry(base)! }))
+  expect(draftHtml).toContain('app-item-draft-badge')
+  expect(draftHtml).toContain('is-draft')
+  expect(draftHtml).toContain('草稿')
+  const published = {
+    id: 'cloud-card',
+    name: base.name,
+    type: base.type,
+    component: base.component,
+    size: base.size,
+    config: { sourceScript: base.config.sourceScript, scriptEnabled: true, pluginId: 'p-cloud', scriptUid: 'draft-source' },
+  }
+  const publishedHtml = await renderToString(createSSRApp(DesktopItem, { ...props, entry: readEntry(published)! }))
+  expect(publishedHtml).not.toContain('app-item-draft-badge')
+  expect(publishedHtml).not.toContain('is-draft')
+  expect(publishedHtml).not.toContain('>草稿<')
 })
