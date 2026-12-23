@@ -11,6 +11,9 @@ export const AI_BROWSER_COMMANDS = [
   'page.evaluate',
   'page.dom',
   'page.screenshot',
+  'page.antiDebug',
+  'mouse.move',
+  'mouse.click',
 ] as const
 
 export interface AiBrowserTools {
@@ -24,6 +27,118 @@ const FORBIDDEN = new Set(['__proto__', 'prototype', 'constructor', 'caller', 'c
 const MAX_RESULT = 6 * 1024 * 1024
 const MAX_EVENTS = 512
 const MAX_EVENT_BYTES = 4 * 1024 * 1024
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+const rand = (min: number, max: number) => min + Math.random() * (max - min)
+const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
+function finite(value: unknown, min: number, max: number, name: string) {
+  const num = Number(value)
+  if (!Number.isFinite(num) || num < min || num > max) throw Error(name + ' 超出范围')
+  return num
+}
+const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
+
+/** 文档启动前注入的通用反调试防护：跳过 debugger 断点、屏蔽 console 计时探针与窗口关闭。 */
+const ANTIDEBUG_CORE = `(() => {
+  if (window.__xtabAntiDebugInstalled) return;
+  window.__xtabAntiDebugInstalled = true;
+  const hidden = new WeakSet();
+  const origToString = Function.prototype.toString;
+  const patchedToString = function toString() {
+    if (hidden.has(this) || this === patchedToString) return 'function toString() { [native code] }';
+    return origToString.call(this);
+  };
+  hidden.add(patchedToString);
+  try { Function.prototype.toString = patchedToString; } catch {}
+  const noopClose = function close() {};
+  hidden.add(noopClose);
+  try { window.close = noopClose; } catch {}
+  const savedConsole = {};
+  const blank = function () {};
+  hidden.add(blank);
+  for (const key of ['log', 'info', 'debug', 'warn', 'error', 'clear', 'dir', 'dirxml', 'table', 'trace', 'assert', 'group', 'groupCollapsed', 'groupEnd', 'time', 'timeEnd']) {
+    const orig = console[key];
+    if (typeof orig === 'function') {
+      savedConsole[key] = orig;
+      try { console[key] = blank; } catch {}
+    }
+  }
+  window.__xtabRestoreConsole = function () { Object.assign(console, savedConsole); };
+  for (const [key, get] of [['outerWidth', () => window.innerWidth], ['outerHeight', () => window.innerHeight]]) {
+    try { Object.defineProperty(window, key, { configurable: true, get }); } catch {}
+  }
+  try { Object.defineProperty(navigator, 'webdriver', { configurable: true, get: () => undefined }); } catch {}
+})();`
+
+/** 通用登录/注册弹窗自动关闭：MutationObserver + 定时巡检，优先点击关闭按钮。 */
+const LOGIN_POPUP_CLOSER = `(() => {
+  const LOGIN_RE = /(登录|注册|登陆|sign\\s*in|log\\s*in|验证码|扫码)/i;
+  const CLOSE_RE = /(关闭|取消|×|✕|✖|close|dismiss)/i;
+  const OVERLAY_RE = /(dialog|modal|popup|login|overlay|mask|layer)/i;
+  let closedCount = 0, lastClosed = null;
+  const describe = (el) => el.tagName + '.' + String(el.className || '').trim().replace(/\\s+/g, '.');
+  const visible = (el) => {
+    const s = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    return s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity) > 0.05 &&
+      r.width >= 80 && r.height >= 80 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
+  };
+  const smallVisible = (el) => {
+    const s = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0 && r.width <= 80 && r.height <= 80;
+  };
+  const findClose = (root) => {
+    const nodes = root.querySelectorAll('[class*=close],[class*=dismiss],[aria-label],[title],[role=button],button,a,span,i');
+    let best = null, bestScore = Infinity;
+    for (const el of nodes) {
+      const label = (el.getAttribute('aria-label') || el.getAttribute('title') || el.textContent || '').trim();
+      const cls = String(el.className || '');
+      if (!(CLOSE_RE.test(label) || /(close|dismiss)/i.test(cls)) || !smallVisible(el)) continue;
+      const r = el.getBoundingClientRect();
+      const score = r.width * r.height;
+      if (score < bestScore) { bestScore = score; best = el; }
+    }
+    return best;
+  };
+  const sweep = () => {
+    const nodes = document.querySelectorAll('[role=dialog],[role=alertdialog],[class*=dialog],[class*=modal],[class*=popup],[class*=login],[id*=login],[class*=mask],[class*=overlay]');
+    for (const el of nodes) {
+      if (!visible(el)) continue;
+      const content = (el.innerText || '').trim();
+      if (!LOGIN_RE.test(content) || content.length > 800) continue;
+      const s = getComputedStyle(el);
+      if (s.position !== 'fixed' && s.position !== 'absolute' && (Number(s.zIndex) || 0) < 100) continue;
+      const btn = findClose(el);
+      if (btn) {
+        btn.click(); closedCount += 1;
+        lastClosed = { type: 'button', button: describe(btn), dialog: describe(el) };
+        return true;
+      }
+      if (/^(fixed|absolute)$/.test(s.position) && OVERLAY_RE.test(String(el.className) + ' ' + String(el.id))) {
+        lastClosed = { type: 'remove', dialog: describe(el) };
+        el.remove(); closedCount += 1; return true;
+      }
+    }
+    return false;
+  };
+  window.__xtabClosedLoginPopups = () => closedCount;
+  window.__xtabLastClosedLogin = () => lastClosed;
+  window.__xtabCloseLoginPopup = sweep;
+  let last = 0;
+  const schedule = () => {
+    const now = Date.now();
+    if (now - last < 120) return;
+    last = now;
+    try { sweep(); } catch {}
+  };
+  if (window.MutationObserver && document.documentElement) {
+    new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+  }
+  setInterval(schedule, 500);
+  document.addEventListener('DOMContentLoaded', schedule, true);
+  schedule();
+})();`
 
 function integer(value: unknown, fallback: number, min: number, max: number, name: string) {
   if (value === undefined) return fallback
@@ -95,6 +210,7 @@ export function createAiBrowserTools(api: any): AiBrowserTools {
   const subscriptions = new Map<string, { event: string; source: ApiEvent; listener: (...args: any[]) => void }>()
   const sessions = new Map<string, Target>()
   const attaching = new Map<string, Promise<any>>()
+  const mousePositions = new Map<number, { x: number; y: number }>()
 
   function resolve(path: string) {
     const parts = text(path, 'api/event', 200).split('.')
@@ -267,6 +383,134 @@ export function createAiBrowserTools(api: any): AiBrowserTools {
     }
   }
 
+  async function evaluateJs(target: Target, expression: string) {
+    const result = await command(target, 'Runtime.evaluate', {
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
+      timeout: 30000,
+    })
+    if (result?.exceptionDetails)
+      throw Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text || '页面执行失败')
+    return result
+  }
+
+  /** 文档启动前注入通用反调试与登录弹窗自动关闭，适用于任意站点。 */
+  async function antiDebug(params: Record<string, any>) {
+    const target = targetOf(params)
+    if (target.sessionId) throw Error('page.antiDebug 不支持子会话')
+    const started = epoch
+    await attach(rootTarget(target))
+    if (started !== epoch) throw Error('AI 连接已断开')
+    const closeLoginPopups = params.closeLoginPopups !== false
+    const source = closeLoginPopups ? ANTIDEBUG_CORE + '\n' + LOGIN_POPUP_CLOSER : ANTIDEBUG_CORE
+    await command(target, 'Page.enable')
+    await command(target, 'Debugger.enable')
+    await command(target, 'Debugger.setSkipAllPauses', { skip: true })
+    await command(target, 'Page.addScriptToEvaluateOnNewDocument', { source })
+    const reloaded = params.reload !== false
+    if (reloaded) await command(target, 'Page.reload', { ignoreCache: true })
+    return { tabId: target.tabId ?? null, installed: true, closeLoginPopups, reloaded }
+  }
+
+  /** 拟人化鼠标：贝塞尔轨迹 + 缓动 + 微抖动 + 随机悬停/按住时长，基于 CDP Input 域。 */
+  async function mouse(params: Record<string, any>, clickDefault: boolean) {
+    const target = targetOf(params)
+    const tabId = target.tabId
+    if (tabId === undefined) throw Error('mouse 命令需要 tabId')
+    if (target.sessionId) throw Error('mouse 命令不支持子会话')
+    const started = epoch
+    await attach(rootTarget(target))
+    if (started !== epoch) throw Error('AI 连接已断开')
+    // 激活目标标签页，避免后台标签页的 CDP 命令被节流到数秒一条。
+    await raw('tabs.update', [tabId, { active: true }])
+    let x = Number(params.x)
+    let y = Number(params.y)
+    if (params.selector && (!Number.isFinite(x) || !Number.isFinite(y))) {
+      const selector = JSON.stringify(text(params.selector, 'selector', 500))
+      const resolved = await evaluateJs(
+        target,
+        `(() => { const el = document.querySelector(${selector}); if (!el) return null; const r = el.getBoundingClientRect(); if (!r.width && !r.height) return null; return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`,
+      )
+      const value = resolved?.result?.value
+      if (!value || !Number.isFinite(Number(value.x))) throw Error('未找到可见目标元素：' + params.selector)
+      x = Number(value.x)
+      y = Number(value.y)
+    }
+    if (!Number.isFinite(x) || !Number.isFinite(y)) throw Error('mouse 命令需要 x/y 坐标或 selector')
+    const click = clickDefault ? params.click !== false : params.click === true
+    const last = mousePositions.get(tabId)
+    const startX =
+      params.fromX !== undefined ? finite(params.fromX, 0, 100000, 'fromX') : last ? last.x : clamp(x + rand(-260, 260), 20, 1500)
+    const startY =
+      params.fromY !== undefined ? finite(params.fromY, 0, 100000, 'fromY') : last ? last.y : clamp(y + rand(-160, 160), 20, 900)
+    const steps = integer(params.steps, 12, 3, 30, 'steps')
+    const jitter = finite(params.jitter === undefined ? 7 : params.jitter, 0, 40, 'jitter')
+    const hoverMs = finite(params.hoverMs === undefined ? rand(80, 220) : params.hoverMs, 0, 3000, 'hoverMs')
+    const holdMs = finite(params.holdMs === undefined ? rand(40, 110) : params.holdMs, 10, 1500, 'holdMs')
+    const showCursor = params.showCursor === true
+    const hideCursorAfter = params.hideCursorAfter !== false
+
+    const setCursor = (cx: number, cy: number) =>
+      evaluateJs(
+        target,
+        `(() => { let d = document.getElementById('__xtab_ai_cursor'); if (!d) { d = document.createElement('div'); d.id = '__xtab_ai_cursor'; d.style.cssText = 'position:fixed;left:0;top:0;width:20px;height:20px;z-index:2147483647;pointer-events:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.4))'; d.innerHTML = '<svg width="20" height="20" viewBox="0 0 20 20"><path d="M2 1 L2 17 L6.5 12.8 L9.8 19 L12.4 17.8 L9.1 11.6 L15 11.6 Z" fill="#111" stroke="#fff" stroke-width="1.2"/></svg>'; document.body.appendChild(d); } d.style.display = 'block'; d.style.transform = 'translate(${cx}px,${cy}px)'; })()`,
+      )
+    if (showCursor) await setCursor(startX, startY)
+
+    const dx = x - startX
+    const dy = y - startY
+    const len = Math.hypot(dx, dy) || 1
+    const bend = rand(-1, 1) * jitter * 4
+    const ctrlX = (startX + x) / 2 - (dy / len) * bend
+    const ctrlY = (startY + y) / 2 + (dx / len) * bend
+    const points: Array<{ x: number; y: number }> = []
+    for (let i = 1; i <= steps; i += 1) {
+      const t = easeInOut(i / steps)
+      const u = 1 - t
+      const bx = u * u * startX + 2 * u * t * ctrlX + t * t * x
+      const by = u * u * startY + 2 * u * t * ctrlY + t * t * y
+      const j = i === steps ? 0 : rand(-jitter, jitter)
+      points.push({ x: bx - (dy / len) * j, y: by + (dx / len) * j })
+    }
+    const move = (type: string, px: number, py: number, extra: Record<string, any> = {}) =>
+      command(target, 'Input.dispatchMouseEvent', {
+        type,
+        x: Math.round(px * 10) / 10,
+        y: Math.round(py * 10) / 10,
+        button: type === 'mouseMoved' ? 'none' : 'left',
+        buttons: type === 'mousePressed' ? 1 : 0,
+        clickCount: 1,
+        pointerType: 'mouse',
+        ...extra,
+      })
+    for (const point of points) {
+      await move('mouseMoved', point.x, point.y)
+      if (showCursor) await setCursor(point.x, point.y)
+      await sleep(rand(12, 36))
+    }
+    mousePositions.set(tabId, { x, y })
+    if (hoverMs) await sleep(hoverMs)
+    if (click) {
+      await move('mousePressed', x, y, { buttons: 1 })
+      await sleep(holdMs)
+      await move('mouseReleased', x, y, { buttons: 0 })
+    }
+    if (showCursor && hideCursorAfter) {
+      await evaluateJs(target, `(() => { const d = document.getElementById('__xtab_ai_cursor'); if (d) d.remove(); })()`)
+    }
+    return {
+      tabId,
+      from: { x: startX, y: startY },
+      to: { x, y },
+      steps,
+      hoverMs: Math.round(hoverMs),
+      holdMs: Math.round(holdMs),
+      clicked: click,
+      showCursor,
+    }
+  }
+
   async function run(method: string, params: Record<string, any>) {
     if (method === 'browser.capabilities') return capabilities()
     if (method === 'browser.call') return call(params)
@@ -307,6 +551,8 @@ export function createAiBrowserTools(api: any): AiBrowserTools {
       return attach(targetOf(params), params.version === undefined ? '1.3' : text(params.version, 'version', 20))
     if (method === 'debugger.command') return command(targetOf(params), params.method, params.params)
     if (method === 'debugger.detach') return detach(targetOf(params))
+    if (method === 'page.antiDebug') return antiDebug(params)
+    if (method === 'mouse.move' || method === 'mouse.click') return mouse(params, method === 'mouse.click')
     if (!['page.evaluate', 'page.dom', 'page.screenshot'].includes(method)) throw Error('不支持的浏览器命令：' + method)
     const target = targetOf(params)
     const started = epoch
@@ -360,6 +606,7 @@ export function createAiBrowserTools(api: any): AiBrowserTools {
     }
     const targets = [...sessions.values()]
     sessions.clear()
+    mousePositions.clear()
     events.length = 0
     eventBytes = 0
     droppedThrough = sequence

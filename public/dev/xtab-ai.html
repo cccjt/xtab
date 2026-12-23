@@ -181,6 +181,8 @@ GET /events?after=CURSOR&amp;browserId=TARGET_BROWSER_ID</code></pre>
     <tr><td><code>page.evaluate</code></td><td><code>{tabId,expression,contextId?,returnByValue?}</code>；自动连接调试，默认等待 Promise，返回原始 CDP result；页面异常使命令失败。</td></tr>
     <tr><td><code>page.dom</code></td><td><code>{tabId,depth?,pierce?}</code>；读取 DOM。</td></tr>
     <tr><td><code>page.screenshot</code></td><td><code>{tabId,fullPage?}</code>；返回 PNG dataUrl，默认截取视口，不切换标签页。</td></tr>
+    <tr><td><code>page.antiDebug</code></td><td><code>{tabId,reload?,closeLoginPopups?}</code>；文档启动前注入通用反调试防护（跳过 debugger 断点、屏蔽 console 计时探针与 window.close、抹平视口差、隐藏 webdriver），默认同时启用登录/注册弹窗自动关闭，默认刷新当前页使其生效。</td></tr>
+    <tr><td><code>mouse.move / mouse.click</code></td><td><code>{tabId,x,y? 或 selector,fromX?,fromY?,steps?,jitter?,hoverMs?,holdMs?,showCursor?,hideCursorAfter?,click?}</code>；拟人化鼠标轨迹（贝塞尔曲线 + 缓动 + 微抖动 + 随机悬停/按住时长），通过 CDP Input 域下发真实输入事件；<code>showCursor:true</code> 可在页面内显示跟随指针图层，默认点击后移除。<code>mouse.move</code> 默认不点击，<code>mouse.click</code> 默认点击。</td></tr>
     <tr><td><code>debugger.attach / debugger.detach</code></td><td><code>{tabId}</code>；连接 / 释放调试。复现前 attach，历史日志不保证可恢复。</td></tr>
     <tr><td><code>debugger.command</code></td><td><code>{tabId,method,params?}</code>；发送 CDP 命令，也支持 <code>target:{tabId,sessionId}</code> 子会话。</td></tr>
     <tr><td><code>browser.subscribe / browser.unsubscribe</code></td><td><code>{event,args?}</code> 订阅浏览器事件；用返回的 <code>{id}</code> 取消订阅。</td></tr>
@@ -188,6 +190,8 @@ GET /events?after=CURSOR&amp;browserId=TARGET_BROWSER_ID</code></pre>
   </tbody></table>
   <pre><code>{"method":"browser.call","params":{"api":"tabs.query","args":[{}]}}
 {"method":"page.evaluate","params":{"tabId":7,"expression":"document.title"}}
+{"method":"page.antiDebug","params":{"tabId":7}}
+{"method":"mouse.click","params":{"tabId":7,"selector":"a.job-name","showCursor":true}}
 {"method":"browser.subscribe","params":{"event":"webRequest.onBeforeRequest","args":[{"urls":["https://example.com/*"]},["requestBody"]]}}
 {"method":"debugger.command","params":{"tabId":7,"method":"Network.getResponseBody","params":{"requestId":"..."}}}</code></pre>
   <ul>

@@ -52,6 +52,9 @@ const METHODS = new Set([
   'page.evaluate',
   'page.dom',
   'page.screenshot',
+  'page.antiDebug',
+  'mouse.move',
+  'mouse.click',
   'status',
   'desktop.list',
   'desktop.groups',
@@ -511,6 +514,11 @@ export async function createAiBridgeServer(options = {}) {
         }
       case 'page.evaluate':
         return { kind: 'page', target: target(params?.tabId), summary: '执行页面脚本' }
+      case 'page.antiDebug':
+        return { kind: 'page', target: target(params?.tabId), summary: '注入通用反调试与登录弹窗自动关闭' }
+      case 'mouse.move':
+      case 'mouse.click':
+        return { kind: 'page', target: target(params?.tabId), summary: method === 'mouse.click' ? '拟人化鼠标点击' : '拟人化鼠标移动' }
       case 'debugger.command':
         return { kind: 'page', target: target(params?.tabId), summary: '调试命令' + (params?.method ? '：' + text(params.method, 80) : '') }
       case 'browser.call': {

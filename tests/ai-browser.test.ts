@@ -31,6 +31,9 @@ function fixture() {
       async query() {
         return this.rows
       },
+      async update() {
+        return { id: 7 }
+      },
       legacy(callback: any) {
         callback('callback result')
       },
@@ -216,5 +219,80 @@ it('网络事件和 API 返回中的二进制数据保留字节，不静默变�
     data: 'AgM=',
     byteLength: 2,
   })
+  await tools.reset()
+})
+
+it('page.antiDebug 在文档启动前注入通用反调试与登录弹窗关闭并默认刷新', async () => {
+  const { tools, requests } = fixture()
+  const result: any = await tools.execute('page.antiDebug', { tabId: 7 })
+  expect(result).toMatchObject({ tabId: 7, installed: true, closeLoginPopups: true, reloaded: true })
+  const injected = requests.find((r) => r.method === 'Page.addScriptToEvaluateOnNewDocument')
+  expect(injected.params.source).toContain('__xtabAntiDebugInstalled')
+  expect(injected.params.source).toContain('__xtabClosedLoginPopups')
+  expect(requests).toContainEqual(expect.objectContaining({ method: 'Debugger.setSkipAllPauses', params: { skip: true } }))
+  expect(requests.some((r) => r.method === 'Page.reload')).toBe(true)
+  await tools.reset()
+})
+
+it('page.antiDebug 可关闭登录弹窗清理与自动刷新', async () => {
+  const { tools, requests } = fixture()
+  const result: any = await tools.execute('page.antiDebug', { tabId: 7, reload: false, closeLoginPopups: false })
+  expect(result).toMatchObject({ closeLoginPopups: false, reloaded: false })
+  const injected = requests.find((r) => r.method === 'Page.addScriptToEvaluateOnNewDocument')
+  expect(injected.params.source).toContain('__xtabAntiDebugInstalled')
+  expect(injected.params.source).not.toContain('__xtabClosedLoginPopups')
+  expect(requests.some((r) => r.method === 'Page.reload')).toBe(false)
+  await tools.reset()
+})
+
+it('mouse.click 按选择器拟人化移动后点击，并可显示可见指针图层', async () => {
+  const { tools, requests, api } = fixture()
+  api.debugger.sendCommand = async (target: any, method: string, params: any) => {
+    requests.push({ target, method, params })
+    if (method === 'Runtime.evaluate' && params.expression.includes('getBoundingClientRect'))
+      return { result: { type: 'object', value: { x: 120, y: 60 } } }
+    return {}
+  }
+  const result: any = await tools.execute('mouse.click', {
+    tabId: 7,
+    selector: 'a.job-name',
+    steps: 3,
+    jitter: 0,
+    hoverMs: 0,
+    holdMs: 10,
+    fromX: 10,
+    fromY: 10,
+    showCursor: true,
+  })
+  expect(result).toMatchObject({ tabId: 7, to: { x: 120, y: 60 }, steps: 3, clicked: true, showCursor: true })
+  const inputs = requests.filter((r) => r.method === 'Input.dispatchMouseEvent')
+  expect(inputs.map((r) => r.params.type)).toEqual(['mouseMoved', 'mouseMoved', 'mouseMoved', 'mousePressed', 'mouseReleased'])
+  expect(inputs.at(-1)).toMatchObject({ params: { x: 120, y: 60, button: 'left', buttons: 0, pointerType: 'mouse' } })
+  expect(requests.filter((r) => r.method === 'Runtime.evaluate').length).toBeGreaterThan(2)
+  await tools.reset()
+})
+
+it('mouse.move 默认不点击，并记住指针位置供后续操作衔接', async () => {
+  const { tools, requests } = fixture()
+  const moved: any = await tools.execute('mouse.move', {
+    tabId: 7,
+    x: 200,
+    y: 100,
+    steps: 3,
+    jitter: 0,
+    hoverMs: 0,
+    holdMs: 10,
+    fromX: 100,
+    fromY: 100,
+  })
+  expect(moved).toMatchObject({ clicked: false, to: { x: 200, y: 100 } })
+  expect(requests.filter((r) => r.method === 'Input.dispatchMouseEvent').map((r) => r.params.type)).toEqual([
+    'mouseMoved',
+    'mouseMoved',
+    'mouseMoved',
+  ])
+  const clicked: any = await tools.execute('mouse.click', { tabId: 7, x: 240, y: 120, steps: 3, jitter: 0, hoverMs: 0, holdMs: 10 })
+  expect(clicked.from).toEqual({ x: 200, y: 100 })
+  expect(requests.filter((r) => r.method === 'Input.dispatchMouseEvent').some((r) => r.params.type === 'mousePressed')).toBe(true)
   await tools.reset()
 })
