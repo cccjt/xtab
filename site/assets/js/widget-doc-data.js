@@ -251,6 +251,10 @@ GM_onDispose(() => { revision++; unlisten(); task?.stop(); });
             '仅卡片与详情视图可用（独立页、后台抛错），返回卡片句柄。layout 为只读布局快照：size、rows/columns（声明行列）、renderedRows/renderedColumns（实际渲染行列）、width/height、cell/gap/rowGap、compressed（编辑器预览中 cell 按容器推算、gap/rowGap 为 0）；menu/style/classList/setAttribute 用于卡片右键菜单与外观。',
           ],
           ['GM_addStyle(css)', '插入 CSS，返回 style 元素。'],
+          [
+            'GM_notify({ id, title, body?, ackText? })',
+            'Promise<{shown, acknowledged?, duplicate?}>；在桌面右上侧弹出提醒浮层，由宿主渲染并受视口约束。id 用于去重与已确认记录，用户点击「我已知道了」（可自定义 ackText）后宿主持久化确认状态，相同 id 不再弹出；后台上下文不可用，编辑器预览不弹出。配合 GM_poll 定时检查到期事项。',
+          ],
           ['GM_ui', '官方 UI：register / enhance / install、message / notification / loading。普通 HTML 与 Vue 共用；无需网络依赖，后台和网页插件不可用。用法见本节「内置 UI」。'],
           [
             'GM_openDetail(options?, data?) / GM_closeDetail(data?)',

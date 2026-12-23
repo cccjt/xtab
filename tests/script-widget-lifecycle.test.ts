@@ -2285,3 +2285,23 @@ it('首次配置变化或读取失败时保留已命中的图片，直到新卡�
  }
  first.unmount()
 })
+
+// GM_notify 桌面右上侧提醒浮层：同 id 点击「我已知道了」后持久确认，不再重复弹出。
+it('提醒浮层按 id 去重，点击我已知道了后不再弹出', async () => {
+ const memory = new Map<string, string>()
+ const localStorage = { getItem: (k: string) => memory.get(k) || null, setItem: (k: string, v: string) => memory.set(k, v) }
+ const w = widget({ preview: false, localStorage })
+ await w.frame.attrs.onLoad()
+ const notify = w.hosts[0].options.onNotify
+ expect(notify({ id: 'r1', title: '喝水', body: '记得补水' })).toEqual({ shown: true })
+ const stack = () => w.render().children.find((n: any) => n?.attrs?.class === 'xtab-script-notify-stack')
+ expect(stack().children).toHaveLength(1)
+ expect(notify({ id: 'r1', title: '喝水' })).toMatchObject({ shown: false, duplicate: true })
+ const ack = stack().children[0].children.find((n: any) => n?.tag === 'button')
+ expect(ack.children).toBe('我已知道了')
+ ack.attrs.onClick()
+ expect(stack()).toBeUndefined()
+ expect(notify({ id: 'r1', title: '喝水' })).toEqual({ shown: false, acknowledged: true })
+ expect(notify({ id: 'r2', title: '开会' })).toEqual({ shown: true })
+ w.unmount()
+})

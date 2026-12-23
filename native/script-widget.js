@@ -147,6 +147,25 @@ export default {props:{data:Object,visible:{type:Boolean,default:true},preview:B
  // 百分比明确相对页面视口，避免嵌套容器改变参照；CSS 再施加最小尺寸与安全边距。
  const detailLength=(value,unit)=>typeof value==='string'?parseFloat(value)+unit:typeof value==='number'?value+'px':undefined;
  const anchor=ref(),hovered=ref(false),frame=ref(),dialog=ref(),surface=ref(),revision=ref(0),error=ref(''),view=ref('card'),fullscreen=ref(false),metadata=ref({name:'脚本组件'}),running=ref(props.data.config.scriptEnabled!==false),webLocked=ref(false),ownDetailHeader=ref(false);
+ // 桌面右上侧提醒浮层：确认状态按组件实例持久化到本机，避免同一提醒重复弹出。
+ const notifications=ref([]);
+ const notifyAckKey=()=>'xtab:notify-ack:'+String(props.data.scriptStorageId||props.data.id||'widget');
+ function readNotifyAcks(){try{const list=JSON.parse(localStorage.getItem(notifyAckKey())||'[]');return Array.isArray(list)?list.filter(item=>typeof item==='string'):[];}catch{return [];}}
+ function showNotify(params){
+  if(props.preview)return {shown:false,reason:'预览不支持桌面提醒'};
+  const title=String(params?.title||'').trim().slice(0,120),body=String(params?.body||'').trim().slice(0,600);
+  const id=String(params?.id||'').trim().slice(0,160)||(title+'|'+body);
+  if(!title)throw Error('提醒标题不能为空');
+  if(readNotifyAcks().includes(id))return {shown:false,acknowledged:true};
+  if(notifications.value.some(item=>item.id===id))return {shown:false,duplicate:true};
+  const entry={id,title,body,ackText:String(params?.ackText||'我已知道了').trim().slice(0,24)||'我已知道了'};
+  notifications.value=[...notifications.value.slice(-3),entry];
+  return {shown:true};
+ }
+ function acknowledgeNotify(id){
+  try{const list=readNotifyAcks();if(!list.includes(id)){list.push(id);localStorage.setItem(notifyAckKey(),JSON.stringify(list.slice(-500)));}}catch{}
+  notifications.value=notifications.value.filter(item=>item.id!==id);
+ }
  // 组件源码尚未加载时也能从官方标识识别天气详情，沿用其尺寸与底色。
  const isWeatherDetail=()=>ownDetailHeader.value||props.data.config?.pluginId===WEATHER_PLUGIN_ID||weatherOwnHeader(props.source);
  const normalizeDetailOptions=options=>isWeatherDetail()&&options&&typeof options==='object'&&!Array.isArray(options)?{...WEATHER_DETAIL_DEFAULTS,...options,header:false}:options;
@@ -712,7 +731,7 @@ function detailRequest(target,params){
   const currentMedia=detailMedia;
   try{detailBackground?.dispose();}catch{};detailBackground=typeof createBackgroundBridge==='function'&&!props.preview?createBackgroundBridge(String(props.data.id),{onBroadcast:data=>{if(detailActive.value&&detailRun===currentRun)detailPost({type:'xtab-script:backgroundBroadcast',data});},onState:info=>{if(detailActive.value&&detailRun===currentRun)detailPost({type:'xtab-script:backgroundState',...info});}}):null;
   try{detailPageChannel?.dispose();}catch{};detailPageChannel=typeof createPageChannel==='function'&&!props.preview?createPageChannel(String(props.data.id),data=>{if(detailActive.value&&detailRun===currentRun)detailPost({type:'xtab-script:pageMessage',data});}):null;detailPageChannel?.start?.();
-  detailHost=createScriptHost({component:props.data.id+':detail',cacheComponent:props.data.id,storageComponent:props.data.scriptStorageId||props.data.id,runId:currentRun,preview:!!props.preview,initialStorage:{},readFile:params=>readPluginFile(prepared.packageKey,params?.path,params?.mode),send:value=>{if(detailActive.value&&detailRun===currentRun)detailPost(value);},onDetail:detailRequest,onPage:params=>{const action=params?.action;if(action==='open'||action==='set'){openPage(params.route||'');return;}throw Error('页面操作无效');},onRoute:params=>{const action=params?.action;if(action==='get')return '';if(action==='set'){openPage(params.route||'');return;}throw Error('页面路由操作无效');},onMedia:params=>currentMedia.handle(params),onBackground:params=>props.preview?Promise.reject(Error('预览不支持后台运行')):detailBackground?detailBackground.handleService(params):Promise.reject(Error('当前环境不支持后台运行')),onError:reason=>{if(detailActive.value&&detailRun===currentRun){detailError.value=String(reason?.message||reason);detailLoading.value=false;syncExternalDetail();}}});
+  detailHost=createScriptHost({component:props.data.id+':detail',cacheComponent:props.data.id,storageComponent:props.data.scriptStorageId||props.data.id,runId:currentRun,preview:!!props.preview,initialStorage:{},readFile:params=>readPluginFile(prepared.packageKey,params?.path,params?.mode),send:value=>{if(detailActive.value&&detailRun===currentRun)detailPost(value);},onDetail:detailRequest,onNotify:showNotify,onPage:params=>{const action=params?.action;if(action==='open'||action==='set'){openPage(params.route||'');return;}throw Error('页面操作无效');},onRoute:params=>{const action=params?.action;if(action==='get')return '';if(action==='set'){openPage(params.route||'');return;}throw Error('页面路由操作无效');},onMedia:params=>currentMedia.handle(params),onBackground:params=>props.preview?Promise.reject(Error('预览不支持后台运行')):detailBackground?detailBackground.handleService(params):Promise.reject(Error('当前环境不支持后台运行')),onError:reason=>{if(detailActive.value&&detailRun===currentRun){detailError.value=String(reason?.message||reason);detailLoading.value=false;syncExternalDetail();}}});
   if(detailActive.value&&detailRun===currentRun)postDetailRaw({run:currentRun,type:'xtab-script:init',code:prepared.code,metadata:jsonValue(prepared.metadata),layout:jsonValue(layout()),view:'detail',preview:!!props.preview,debug:!!props.debug||!!debugSink,legacyBuiltin:prepared.legacyBuiltin,initialData:jsonValue({}),detailData:jsonValue(detailOpenData)});
   // 详情初始化后补一次视口测量，补偿移动端沙箱内部视口小于弹窗正文的情况。
   if(typeof window!=='undefined'&&window.innerWidth<=720)setTimeout(()=>{if(detailRun===currentRun&&detailActive.value&&!destroying)try{postDetailRaw({run:currentRun,type:'xtab-script:measure'});}catch{}},80);
@@ -874,7 +893,7 @@ function detailRequest(target,params){
    const currentMedia=cardMedia;
    try{cardBackground?.dispose();}catch{};cardBackground=typeof createBackgroundBridge==='function'&&!props.preview?createBackgroundBridge(String(props.data.id),{onBroadcast:data=>{if(run===currentRun)post({type:'xtab-script:backgroundBroadcast',data});},onState:info=>{if(run===currentRun)post({type:'xtab-script:backgroundState',...info});}}):null;
    try{cardPageChannel?.dispose();}catch{};cardPageChannel=typeof createPageChannel==='function'&&!props.preview?createPageChannel(String(props.data.id),data=>{if(run===currentRun)post({type:'xtab-script:pageMessage',data});}):null;cardPageChannel?.start?.();
-   host=createScriptHost({freezeCard:!props.preview&&!props.debug&&!debugSink&&!overrideSource,component:props.data.id,storageComponent:props.data.scriptStorageId||props.data.id,runId:run,preview:!!props.preview,initialStorage:{},readFile:params=>readPluginFile(packageKey,params?.path,params?.mode),send:value=>{if(run===currentRun)target?.postMessage({run:currentRun,...value},'*');},onDetail:changeView,onStaticCard:declareStatic,onPage:params=>{const action=params?.action;if(action==='open'||action==='set'){openPage(params.route||'');return;}throw Error('页面操作无效');},onRoute:params=>{const action=params?.action;if(action==='get')return '';if(action==='set'){openPage(params.route||'');return;}throw Error('页面路由操作无效');},onMedia:params=>currentMedia.handle(params),onBackground:params=>props.preview?Promise.reject(Error('预览不支持后台运行')):cardBackground?cardBackground.handleService(params):Promise.reject(Error('当前环境不支持后台运行')),onError:reason=>{if(run===currentRun){error.value=String(reason?.message||reason);debugEvent({type:'error',message:error.value});}}});
+   host=createScriptHost({freezeCard:!props.preview&&!props.debug&&!debugSink&&!overrideSource,component:props.data.id,storageComponent:props.data.scriptStorageId||props.data.id,runId:run,preview:!!props.preview,initialStorage:{},readFile:params=>readPluginFile(packageKey,params?.path,params?.mode),send:value=>{if(run===currentRun)target?.postMessage({run:currentRun,...value},'*');},onDetail:changeView,onStaticCard:declareStatic,onNotify:showNotify,onPage:params=>{const action=params?.action;if(action==='open'||action==='set'){openPage(params.route||'');return;}throw Error('页面操作无效');},onRoute:params=>{const action=params?.action;if(action==='get')return '';if(action==='set'){openPage(params.route||'');return;}throw Error('页面路由操作无效');},onMedia:params=>currentMedia.handle(params),onBackground:params=>props.preview?Promise.reject(Error('预览不支持后台运行')):cardBackground?cardBackground.handleService(params):Promise.reject(Error('当前环境不支持后台运行')),onError:reason=>{if(run===currentRun){error.value=String(reason?.message||reason);debugEvent({type:'error',message:error.value});}}});
    // 元数据和实例数据都可能被 Vue 包装为代理，跨窗口前统一复制为普通 JSON。
    // 先提交 iframe 的稳定尺寸，再启动沙箱，避免首次执行时读到旧卡片视口。
    const initialLayout=layout();frameLayout.value=initialLayout;await nextTick();
@@ -1121,6 +1140,10 @@ function detailRequest(target,params){
    canResizeDetail()?h('button',{class:'xtab-script-detail-resize',type:'button','aria-label':'调整窗口尺寸',title:'拖拽调整尺寸；方向键微调，Shift 加速',onPointerdown:startDetailResize,onPointermove:moveDetailResize,onPointerup:endDetailResize,onPointercancel:endDetailResize,onLostpointercapture:endDetailResize,onKeydown:resizeDetailKey,onClick:event=>{event.preventDefault();event.stopPropagation();}}):null,
   ]),
   h('div',{key:'paused',class:'xtab-script-paused',style:{display:running.value||staticRecord.value?'none':undefined}},'脚本已暂停'),
+  notifications.value.length?h('div',{key:'notify',class:'xtab-script-notify-stack',role:'region','aria-label':'组件提醒'},notifications.value.map(item=>h('div',{key:item.id,class:'xtab-script-notify',role:'alert'},[
+   h('div',{class:'xtab-script-notify-text'},[h('strong',null,item.title),item.body?h('p',null,item.body):null]),
+   h('button',{type:'button',class:'xtab-script-notify-ack',onClick:()=>acknowledgeNotify(item.id)},item.ackText),
+  ]))):null,
  ]);
  // Vue 透传属性会克隆 transition；每次克隆都保留同一宿主的清理等待。
  function leaveHooks(){return{persisted:false,beforeEnter(){},enter(){},leave:(_element,remove)=>{void stop().finally(remove);},clone:leaveHooks};}

@@ -736,3 +736,38 @@
 .own-desktop .global-search-model .hover\:bg-\[rgba\(255\,255\,255\,\.2\)\]:hover {
   background-color: rgba(255, 255, 255, 0.2);
 }
+
+/* 组件桌面右上侧提醒浮层（GM_notify），受视口约束且确认后不再重复弹出 */
+.xtab-script-notify-stack {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 6000;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(360px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  pointer-events: none;
+}
+.xtab-script-notify {
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--d-panel, #fff);
+  color: var(--d-label, #222);
+  border: 1px solid var(--d-line, #e5e7eb);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
+  font-size: 13px;
+  line-height: 1.5;
+  pointer-events: auto;
+}
+.xtab-script-notify-text { min-width: 0; flex: 1; }
+.xtab-script-notify-text strong { display: block; font-size: 14px; }
+.xtab-script-notify-text p { margin: 4px 0 0; color: var(--muted, #666); white-space: pre-wrap; word-break: break-word; }
+.xtab-script-notify-ack { flex: 0 0 auto; border: 0; border-radius: 8px; padding: 5px 10px; background: #367df1; color: #fff; cursor: pointer; font-size: 12px; }

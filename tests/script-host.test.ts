@@ -106,6 +106,14 @@ it('定位只从宿主读取，预览不暴露用户真实城市', async () => {
   await desktop.api.handle('location', 'location')
   expect(runtime.call).toHaveBeenLastCalledWith('location')
 })
+it('桌面提醒服务转发给宿主浮层，宿主未提供时明确拒绝', async () => {
+  const s = setup(), onNotify = vi.fn(async () => ({ shown: true }))
+  const host = s.host(false, { onNotify })
+  await expect(host.api.handle('notify', 'notify', { id: 'r1', title: '喝水' })).resolves.toEqual({ shown: true })
+  expect(onNotify).toHaveBeenCalledWith({ id: 'r1', title: '喝水' })
+  const unsupported = s.host()
+  await expect(unsupported.api.handle('notify', 'notify', { title: '喝水' })).rejects.toThrow('不支持桌面提醒')
+})
 it('配置与正文使用不同服务类型，预览副本不互相串写或落盘', async () => {
   const runtime = setup()
   const host = runtime.host(true)

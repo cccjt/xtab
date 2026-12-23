@@ -491,6 +491,8 @@
    function tasks(){if(disposed)throw abort();if(!taskRuntime){if(!globalThis.XtabTasks?.createTaskRuntime)throw Error('通用任务 SDK 未加载');taskRuntime=globalThis.XtabTasks.createTaskRuntime({view,storage:api.GM_storage,connect:api.GM_backgroundConnect,onMessage:api.GM_onBackgroundMessage,broadcast:api.GM_backgroundBroadcast,onState:api.GM_onBackgroundStateChange,output:params=>request('taskOutput',params)});disposers.add(()=>taskRuntime.dispose());}return taskRuntime;}
    const taskAPI=Object.freeze(Object.fromEntries(['register','submit','list','onChange','cancel'].map(name=>[name,(...args)=>tasks()[name](...args)])));
    const api={GM_jobs:taskAPI,notesStorage:storage('notes'),root:document.getElementById('root'),GM_info:info,GM_staticCard:Object.freeze({entry:options=>declareStatic('entry',options),ready:options=>declareStatic('ready',options)}),GM_ui:uiAPI,GM_addStyle(css){const node=document.createElement('style');node.textContent=String(css);document.head.append(node);return node;},GM_storage:storage('local'),GM_cloudStorage:storage('config'),GM_fetch:gmFetch,GM_loadLibrary:loadLibrary,GM_poll:poll,GM_createMedia:createMedia,GM_renderPage:gmRenderPage,
+    // 桌面右上侧提醒浮层：同 id 确认后不再重复弹出，由宿主统一记录确认状态。
+    GM_notify(options){if(view==='background')throw Error('后台上下文不支持桌面提醒');return request('notify',clone(options));},
     // 插件包资源统一按相对路径读取，返回 data 地址、文本或 base64；离线时由宿主本机缓存响应。
     GM_readFile(path,options={}){const mode=['text','base64','dataurl'].includes(options?.mode)?options.mode:'dataurl';return request('file',{path:String(path),mode});},
     // 最多声明 32 个有限矩形，宿主负责裁切命中范围；预览不提升桌面浮层。
