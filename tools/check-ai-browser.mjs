@@ -29,7 +29,9 @@ const server = http.createServer(async (req, res) => {
     res.end('{"crawler":true}')
   } else {
     res.setHeader('Content-Type', 'text/html; charset=utf-8')
-    res.end('<!doctype html><title>AI browser fixture</title><h1>Before</h1><div style="height:1800px">Long page</div>')
+    res.end(
+      '<!doctype html><title>AI browser fixture</title><h1>Before</h1><button id="human-click" onclick="this.dataset.clicked=\'yes\'">Click</button><div style="height:1800px">Long page</div>',
+    )
   }
 })
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -71,6 +73,15 @@ async function check() {
   const own = await chrome.tabs.create({url:chrome.runtime.getURL('test.html'),active:true});
   for(let i=0;i<100;i++){if((await chrome.tabs.get(own.id)).status==='complete')break;await new Promise(r=>setTimeout(r,50));}
   results.extensionScreenshot = (await execute('browser.call',{api:'tabs.captureVisibleTab',args:[own.windowId,{format:'png'}]})).startsWith('data:image/png;base64,');
+  // 拟人化鼠标与通用反调试放在最后，避免注入脚本影响前面的常规检查。
+  const clicked = await execute('mouse.click',{tabId,selector:'#human-click',steps:3,jitter:0,hoverMs:0,holdMs:10,showCursor:true});
+  results.humanMouse = clicked.clicked === true && clicked.showCursor === true
+    && (await execute('page.evaluate',{tabId,expression:"document.querySelector('#human-click').dataset.clicked === 'yes' && !document.getElementById('__xtab_ai_cursor')"})).result.value === true;
+  // 注入脚本只在新文档生效，按默认 reload:true 刷新后验证防护已落地。
+  const anti = await execute('page.antiDebug',{tabId});
+  for(let i=0;i<100;i++){if((await chrome.tabs.get(tabId)).status==='complete')break;await new Promise(r=>setTimeout(r,50));}
+  results.antiDebug = anti.installed === true && anti.reloaded === true
+    && (await execute('page.evaluate',{tabId,expression:"typeof window.__xtabRestoreConsole === 'function' && navigator.webdriver === undefined"})).result.value === true;
   await tools.reset();
   results.cleanup = !(await chrome.debugger.getTargets()).some(t=>t.tabId===tabId&&t.attached);
   if (Object.values(results).some(value=>value!==true)) throw Error('One or more checks failed');

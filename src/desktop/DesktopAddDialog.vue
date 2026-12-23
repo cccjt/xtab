@@ -111,6 +111,16 @@ function backgroundBadge(item) {
 function officialBadge(item) {
   return item?.official && item?.openSource !== false ? h('span', { class: 'xtab-official-open' }, '官方开源') : null
 }
+/** 时钟与搜索随扩展交付，不属于商店草稿与版本发布体系。 */
+function isOfficialBuiltin(item) {
+  if (!item) return false
+  return OFFICIAL_WIDGETS.some(
+    (entry) =>
+      entry.id === item.official ||
+      entry.id === item.builtin ||
+      (!!item.scriptUid && entry.scriptUid === item.scriptUid),
+  )
+}
 /** 列表仅标明是否开源，不突出作者身份。 */
 function cardOpenBadge(item) {
   return item?.openSource !== false ? h('span', { class: 'xtab-card-open-source' }, '开源') : null
@@ -3386,7 +3396,7 @@ export default {
                 ? h('span', { class: 'xtab-card-updated' }, [icon('clock', 12), '修改 ' + formatDate(item.updatedAt)])
                 : null,
               item.installs ? h('span', { class: 'xtab-meta-installs' }, formatInstalls(item.installs) + ' 安装') : null,
-              h('span', { class: 'xtab-meta-version' }, 'v' + item.version),
+              isOfficialBuiltin(item) ? null : h('span', { class: 'xtab-meta-version' }, 'v' + item.version),
             ]),
             item.owned && publication(item).status === 3 && item.reviewReason
               ? h('p', { class: 'xtab-review-reason' }, '驳回原因：' + item.reviewReason)
@@ -3915,7 +3925,8 @@ export default {
       if (!item) return null
       const code = detailCode.value,
         open = item.openSource !== false,
-        official = !!item.official
+        official = !!item.official,
+        builtin = isOfficialBuiltin(item)
       const canDownload = open && !item.local && (official || (!item.builtin && item.published === true))
       const size = sizeOf(item),
         supportSizes = (Array.isArray(item.sizes) ? item.sizes : []).filter((value) => value !== item.size)
@@ -3924,7 +3935,8 @@ export default {
           h('div', null, [
             h('h2', null, [
               componentDisplayName(item),
-              h('span', { class: ['xtab-publication', 'is-' + publication(item).kind] }, publication(item).label),
+              // 内置组件不显示「草稿」等审核状态标记。
+              builtin ? null : h('span', { class: ['xtab-publication', 'is-' + publication(item).kind] }, publication(item).label),
               backgroundBadge(item),
               officialBadge(item),
               webBadge(item),
@@ -3938,7 +3950,8 @@ export default {
               ? h('p', { class: 'xtab-review-reason' }, '驳回原因：' + item.reviewReason)
               : null,
             h('div', { class: 'xtab-detail-spec' }, [
-              h('span', null, ['版本 ', h('b', null, item.version)]),
+              // 内置组件随宿主交付，不展示版本号与版本记录。
+              builtin ? null : h('span', null, ['版本 ', h('b', null, item.version)]),
               h('span', null, ['推荐尺寸 ', h('b', null, sizeLabel(item.size))]),
               supportSizes.length ? h('span', null, ['支持尺寸 ', h('b', null, supportSizes.map(sizeLabel).join('、'))]) : null,
               h('span', null, ['分类 ', h('b', null, item.category || '—')]),
@@ -4004,7 +4017,7 @@ export default {
                 ]),
               ]),
         ]),
-        detailVersions(item),
+        builtin ? null : detailVersions(item),
       ])
     }
 

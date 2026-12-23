@@ -47,7 +47,7 @@ window.XTAB_WIDGET_DOC = [
       ] },
       { type: 'p', text: 'tabs 格式为 {active, boards:[{id,label,items:[{title,url,meta?}],message?}]}。active 必须匹配唯一 id；最多 12 个榜单、每榜 50 条且总计 300 条，UTF-8 合计不超过 64 KiB，与图片共同受每卡 256 KiB 限制。id/label/meta 最长 80 字符，title/message 最长 500，url 最长 4096 且只能为无凭据 HTTP/HTTPS；不接受 HTML、样式或回调。请在配置及所有待展示榜单读取完成后声明，首次初始化可在 root 设置 data-xtab-loading，完成后移除；宿主有界等待，不应永久保留标记。无数据时提交明确 message，不得编造条目。' },
       { type: 'code', title: '冻结榜单：交互由宿主操作缓存', text: `GM_staticCard.ready({
-  action: { type: 'detail', options: { header: true } },
+  action: { type: 'detail', options: { header: false } },
   tabs: { active: 'news', boards: [{ id: 'news', label: '新闻', items: [
     { title: '文章标题', url: 'https://example.com/article', meta: '1.2万' }
   ] }] }
@@ -58,7 +58,7 @@ window.XTAB_WIDGET_DOC = [
 // ==/UserScript==
 if (GM_info.view === 'card') {
   root.textContent = '打开工具';
-  GM_staticCard.entry({ title: '打开工具', action: { type: 'detail', options: { header: true, width: 600, height: 400 } } }).catch(error => { root.title = error.message; });
+  GM_staticCard.entry({ title: '打开工具', action: { type: 'detail', options: { header: false, width: 600, height: 400 } } }).catch(error => { root.title = error.message; });
 } else {
   root.textContent = '在这里独立读取配置和业务数据。';
 }
@@ -70,7 +70,7 @@ if (GM_info.view === 'card') {
 const WEATHER_URL = ''; // 填入支持 city 参数且返回 {temp:26, condition:'多云'} 的接口
 let task, revision = 0;
 GM_addStyle('#root{padding:16px;font:16px system-ui;display:grid;place-content:center;overflow:auto}');
-const action = { type: 'detail', options: { header: true, width: 600, height: 400 } };
+const action = { type: 'detail', options: { header: false, width: 600, height: 400 } };
 async function initialize() {
   const current = ++revision;
   try {
@@ -294,6 +294,10 @@ GM_onDispose(() => { revision++; unlisten(); task?.stop(); });
           ],
           ['GM_openAccount()', '返回 Promise<void>；打开 xTab 登录/账号面板，用于 GM_user() 返回 null 时引导登录。'],
           [
+            'GM_getLocation()',
+            '返回 Promise<{status, source: "ip", city}>；只读共享 IP 城市，不可用时为 {status:"unavailable", source:"ip", city:null}。不返回原始 IP、不用 GPS，编辑器预览返回不可用；组件不得重复定位或另建定位缓存，自动城市不写入 GM_cloudStorage，手动选城和开关仍属于配置。',
+          ],
+          [
             'GM_openURL(url, options?)',
             '在真实点击或键盘事件中打开 HTTP/HTTPS 地址；返回 undefined，预览不打开。options.newTab 默认 true（新标签页），传 false 在当前标签页打开。',
           ],
@@ -374,6 +378,7 @@ GM_onDispose(() => { revision++; unlisten(); task?.stop(); });
   height: '82%',
   radius: 16,
   resizable: true,
+  // 仅在需要宿主标题栏拖拽与统一标题按钮时使用；默认沉浸式请省略或设 false。
   header: true,
   title: '组件设置',
   draggable: true,
@@ -564,6 +569,7 @@ try {
             '新闻条目、榜单目录、天气响应、影片列表、缓存内容与取数时间：使用独立业务接口或本地业务缓存，禁止写入 GM_cloudStorage。',
           ],
           ['备忘录正文', '条目、标题、正文及时间戳通过专用数据接口保存，不进入配置或公共默认文档。'],
+          ['共享 IP 城市', '只读 GM_getLocation() 获取，自动城市不写入 GM_cloudStorage，也不另建定位缓存；手动选城与自动定位开关属于配置。'],
           ['附带配置的业务响应', '配置与数据明确分区，由宿主配置层处理；不得整包写入配置，不以迟到响应或缺失字段覆盖、清空用户编辑。'],
         ],
       },
@@ -1267,7 +1273,7 @@ window.XTAB_WIDGET_DOC.unshift(
         {
           type: 'code',
           title: '最小卡片与详情示例',
-          text: "// ==UserScript==\n// @name 我的第一个组件\n// @description 点击卡片查看详情\n// @category 工具\n// @size 2x2\n// ==/UserScript==\nGM_addStyle('#root{height:100%;display:grid;place-content:center;gap:12px;text-align:center;padding:16px;box-sizing:border-box}button{font:inherit;padding:12px;border:0;border-radius:12px;background:#2476e8;color:white}');\nconst detail = GM_info.view === 'detail';\nconst title = document.createElement('strong');\ntitle.textContent = detail ? '这是独立的详情视图' : '你好，xTab';\nconst button = document.createElement('button');\nbutton.textContent = detail ? '返回卡片' : '打开详情';\nconst status = document.createElement('small');\nstatus.setAttribute('role', 'status');\nbutton.onclick = async () => {\n  try {\n    if (detail) await GM_closeDetail();\n    else await GM_openDetail({header: true, title: '我的第一个组件'});\n  } catch (error) { status.textContent = error.message; }\n};\nroot.append(title, button, status);",
+          text: "// ==UserScript==\n// @name 我的第一个组件\n// @description 点击卡片查看详情\n// @category 工具\n// @size 2x2\n// ==/UserScript==\nGM_addStyle('#root{height:100%;display:grid;place-content:center;gap:12px;text-align:center;padding:16px;box-sizing:border-box}button{font:inherit;padding:12px;border:0;border-radius:12px;background:#2476e8;color:white}');\nconst detail = GM_info.view === 'detail';\nconst title = document.createElement('strong');\ntitle.textContent = detail ? '这是独立的详情视图' : '你好，xTab';\nconst button = document.createElement('button');\nbutton.textContent = detail ? '返回卡片' : '打开详情';\nconst status = document.createElement('small');\nstatus.setAttribute('role', 'status');\nbutton.onclick = async () => {\n  try {\n    if (detail) await GM_closeDetail();\n    else await GM_openDetail(); // 默认沉浸式，关闭按钮由详情自行绘制\n  } catch (error) { status.textContent = error.message; }\n};\nroot.append(title, button, status);",
         },
         {
           type: 'note',

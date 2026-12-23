@@ -2798,6 +2798,29 @@ it('商城列表已用左上角标记草稿时信息行不再重复本机草稿'
   view.unmount()
 })
 
+it.each([
+  ['native-clock', '时钟'],
+  ['native-search', '搜索框'],
+])('内置组件 %s 的卡片与详情不显示草稿和版本', async (official, name) => {
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const view = await mount(initial, undefined, [], { list: [] })
+  await vi.waitFor(() => expect(storeCard(view, name)).toBeTruthy())
+  const card = storeCard(view, name)
+  expect(flattenNodes(card).some((el) => el.props.class === 'xtab-meta-version')).toBe(false)
+  expect(flattenNodes(card).some((el) => String(el.props.class || '').includes('xtab-publication'))).toBe(false)
+  card.props.onClick()
+  await nextTick()
+  const detail = view.nodes().find((el) => el.props.class === 'xtab-detail-page')!
+  expect(detail).toBeTruthy()
+  const detailText = nodeText(detail)
+  expect(detailText).not.toContain('草稿')
+  expect(detailText).not.toContain('版本')
+  expect(flattenNodes(detail).some((el) => el.props.class === 'xtab-detail-versions')).toBe(false)
+  expect(view.errors).toEqual([])
+  view.unmount()
+})
+
 it('保存草稿先把响应式尺寸数组转成普通 JSON，避免 IndexedDB 克隆失败', async () => {
   const records = new Map<string, any>()
   vi.stubGlobal('indexedDB', {
