@@ -49,6 +49,19 @@ export interface PluginView {
   official: string
   /** 由 AI 桥接创建或更新：源码由 AI 自行保留，界面不再强制本机备份目录。 */
   aiManaged?: boolean
+  /** 服务端记录的版本历史（版本、修改时间、发布与审核结果）；旧接口没有该字段。 */
+  versions?: PluginVersionRecord[]
+}
+
+/** 单个版本记录：只包含展示所需元数据，不含源码。 */
+export interface PluginVersionRecord {
+  version: string
+  modifiedAt: string
+  published: boolean
+  publishedAt: string
+  reviewStatus: 0 | 1 | 2
+  reviewTime: string
+  reviewReason: string
 }
 
 /** 插件保存入参；id 为空表示新建。 */
@@ -110,6 +123,28 @@ function sizesOf(value: unknown): string[] {
 }
 
 /** 服务端或本机记录统一白名单化，避免异常字段进入界面。 */
+/** 规范化服务端版本记录；缺少有效版本的条目直接丢弃，不编造历史。 */
+function versionRecords(value: unknown[]): PluginVersionRecord[] {
+  const out: PluginVersionRecord[] = []
+  for (const item of value.slice(0, 100)) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+    const row = item as Record<string, unknown>
+    const version = text(row.version, 20)
+    if (!VERSION.test(version)) continue
+    const reviewStatus = [0, 1, 2].includes(row.reviewStatus as number) ? (row.reviewStatus as 0 | 1 | 2) : 0
+    out.push({
+      version,
+      modifiedAt: text(row.modifiedAt, 40),
+      published: row.published === true,
+      publishedAt: text(row.publishedAt, 40),
+      reviewStatus,
+      reviewTime: text(row.reviewTime, 40),
+      reviewReason: reviewStatus === 2 ? text(row.reviewReason, 500) : '',
+    })
+  }
+  return out
+}
+
 function normalize(value: unknown): PluginView {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('插件数据无效')
   const row = value as Record<string, unknown>
@@ -124,7 +159,9 @@ function normalize(value: unknown): PluginView {
   const version = text(row.version, 20) || '1.0.0'
   const liveVersion = typeof row.liveVersion === 'string' && VERSION.test(row.liveVersion.trim()) ? row.liveVersion.trim() : version
   const packageSha256 = typeof row.packageSha256 === 'string' && /^[a-f0-9]{64}$/.test(row.packageSha256) ? row.packageSha256 : ''
+  const versions = Array.isArray(row.versions) ? versionRecords(row.versions) : undefined
   return {
+    ...(versions && versions.length ? { versions } : {}),
     ...(row.local === true && typeof row.pluginId === 'string' && KEY.test(row.pluginId) ? { pluginId: row.pluginId } : {}),
     ...(row.privateDraft === true ? { privateDraft: true } : {}),
     ...(row.aiManaged === true ? { aiManaged: true } : {}),

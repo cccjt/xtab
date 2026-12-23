@@ -3831,6 +3831,62 @@ export default {
       ])
     }
 
+    /** 版本记录：优先使用服务端返回的历史记录，旧接口或本机草稿用当前记录合成一行。 */
+    function versionRows(item) {
+      if (Array.isArray(item?.versions) && item.versions.length) return item.versions
+      if (!item?.version) return []
+      const status = publication(item).status
+      return [
+        {
+          version: item.version,
+          modifiedAt: item.updatedAt || '',
+          published: status === 1,
+          publishedAt: status === 1 ? item.updatedAt || '' : '',
+          reviewStatus: status === 1 ? 1 : status === 3 ? 2 : 0,
+          reviewTime: status === 1 || status === 3 ? item.updatedAt || '' : '',
+          reviewReason: status === 3 ? item.reviewReason || '' : '',
+        },
+      ]
+    }
+    /** 审核列文案：通过/驳回带时间，驳回补充原因，待审核不伪造时间。 */
+    function versionReviewText(row) {
+      if (row.reviewStatus === 1) return '审核通过' + (formatDate(row.reviewTime) ? ' ' + formatDate(row.reviewTime) : '')
+      if (row.reviewStatus === 2)
+        return '审核驳回' + (formatDate(row.reviewTime) ? ' ' + formatDate(row.reviewTime) : '') + (row.reviewReason ? '：' + row.reviewReason : '')
+      return '待审核'
+    }
+    /** 发布列文案：记录实际发布时间，未发布或已下架明确显示未发布。 */
+    function versionPublishText(row) {
+      if (!row.published) return '未发布'
+      return '已发布' + (formatDate(row.publishedAt) ? ' ' + formatDate(row.publishedAt) : '')
+    }
+    /** 详情底部版本记录：版本、修改时间、发布、审核四列。 */
+    function detailVersions(item) {
+      const rows = versionRows(item)
+      return h('div', { class: 'xtab-detail-versions' }, [
+        h('h3', null, '版本记录'),
+        rows.length
+          ? h('div', { class: 'xtab-version-table-wrap' }, [
+              h('table', { class: 'xtab-version-table' }, [
+                h('thead', null, h('tr', null, ['版本', '修改时间', '发布', '审核'].map((label) => h('th', { scope: 'col' }, label)))),
+                h(
+                  'tbody',
+                  null,
+                  rows.map((row) =>
+                    h('tr', null, [
+                      h('td', null, 'v' + row.version),
+                      h('td', null, formatDate(row.modifiedAt) || '—'),
+                      h('td', null, versionPublishText(row)),
+                      h('td', null, versionReviewText(row)),
+                    ]),
+                  ),
+                ),
+              ]),
+            ])
+          : h('p', { class: 'xtab-version-empty' }, '暂无版本记录'),
+      ])
+    }
+
     /** 详情页可分享标识：仅已公开发布的商城组件显示顶栏分享入口；桌面组件沿用实例发布判定。 */
     function detailSharePluginId(item) {
       if (!item) return ''
@@ -3948,6 +4004,7 @@ export default {
                 ]),
               ]),
         ]),
+        detailVersions(item),
       ])
     }
 

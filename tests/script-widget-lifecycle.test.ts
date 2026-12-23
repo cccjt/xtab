@@ -2305,3 +2305,27 @@ it('提醒浮层按 id 去重，点击我已知道了后不再弹出', async () 
  expect(notify({ id: 'r2', title: '开会' })).toEqual({ shown: true })
  w.unmount()
 })
+
+// 列表预览容器被宿主 transform 缩放后，布局必须报告未缩放尺寸，避免组件只绘制左上角。
+it('列表预览使用未缩放尺寸作为卡片边界与视口', async () => {
+  const w = widget({ reactive: true, preview: true })
+  w.props.data.size = '3x4'
+  w.tree.attrs.ref.value = {
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 116, height: 87, right: 116, bottom: 87 }),
+    clientWidth: 232,
+    clientHeight: 174,
+  }
+  await w.frame.attrs.onLoad()
+  await nextTick()
+  await new Promise((resolve) => setImmediate(resolve))
+  const layout = w.messages.filter((message) => message.type === 'xtab-script:layout').at(-1)?.layout
+  expect(layout).toMatchObject({
+    size: '3x4',
+    width: 232,
+    height: 174,
+    cell: 58,
+    cardBounds: { x: 0, y: 0, width: 232, height: 174 },
+    viewport: { width: 232, height: 174 },
+  })
+  w.unmount()
+})

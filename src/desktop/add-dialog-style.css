@@ -3462,3 +3462,71 @@
 .dark .xtab-rich-toolbar .xtab-introduction-upload:hover {
   background: #31415a;
 }
+
+/* 组件详情底部版本记录：版本、修改时间、发布、审核 */
+.xtab-detail-versions {
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid #e4ebf5;
+  box-shadow: 0 6px 18px rgba(20, 40, 70, 0.05);
+}
+.dark .xtab-detail-versions {
+  background: #151d2b;
+  border-color: #263143;
+  box-shadow: 0 6px 18px #0004;
+}
+.xtab-detail-versions h3 {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #1f2b3d;
+}
+.dark .xtab-detail-versions h3 {
+  color: #e6eefb;
+}
+.xtab-version-table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.xtab-version-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  line-height: 18px;
+}
+.xtab-version-table th,
+.xtab-version-table td {
+  padding: 7px 8px;
+  text-align: left;
+  border-bottom: 1px solid #e8eef7;
+  color: #4a5a70;
+  vertical-align: top;
+  word-break: break-word;
+}
+.dark .xtab-version-table th,
+.dark .xtab-version-table td {
+  border-bottom-color: #263143;
+  color: #b6c5da;
+}
+.xtab-version-table th {
+  font-weight: 600;
+  color: #7c8ba1;
+  white-space: nowrap;
+}
+.xtab-version-table tr:last-child td {
+  border-bottom: 0;
+}
+.xtab-version-table td:first-child {
+  font-weight: 600;
+  white-space: nowrap;
+  color: #2f6fed;
+}
+.dark .xtab-version-table td:first-child {
+  color: #8cb8ff;
+}
+.xtab-version-empty {
+  margin: 0;
+  font-size: 12px;
+  color: #7c8ba1;
+}
