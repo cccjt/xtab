@@ -872,7 +872,9 @@ describe('后台协调器', () => {
       remote = 'https://api.ycwlsoft.com/xtab/icons/' + id
     const initial = await dispatch({ type: 'load' }),
       edited = createDesktop()
-    edited.navConfig[0].children = [{ id: 'guest-icon', type: 'icon', name: '游客图标', src: local, url: 'https://example.com', size: '1x1' } as Json]
+    edited.navConfig[0].children = [
+      { id: 'guest-icon', type: 'icon', name: '游客图标', src: local, url: 'https://example.com', size: '1x1' } as Json,
+    ]
     await dispatch({ type: 'save', key: initial.key, version: initial.document.version, desktop: edited })
     fixtures.login.mockResolvedValue({ token: 'test-only', profile: { userId: '42' } })
     fixtures.syncIcons.mockImplementation(async (token: string) => {
@@ -1586,5 +1588,35 @@ describe('启动共享请求窗口', () => {
     await dispatch({ type: 'load', localOnly: false })
     expect(fixtures.api.mock.calls.filter((call) => call[2])).toHaveLength(1)
     expect(fixtures.api).toHaveBeenCalledTimes(1)
+  })
+  it('标签栏右键添加到分组只追加到目标分组并跳过重复网址', async () => {
+    const snapshot = createDesktop()
+    snapshot.navConfig = [{ id: 'collect', name: '收集', icon: '', children: [] }]
+    fixtures.store.set('guest', { snapshot, version: 1, baseRevision: 0, dirty: false })
+    const { dispatch } = await import('../src/coordinator')
+    const added = await dispatch({
+      type: 'addGroupEntry',
+      groupEntry: { groupId: 'collect', url: 'https://example.com/a', name: 'Example', iconSrc: 'https://example.com/favicon.ico' },
+    })
+    expect(added.document.version).toBe(2)
+    expect(added.document.dirty).toBe(true)
+    const entries = added.document.snapshot.navConfig[0].children as any[]
+    expect(entries).toHaveLength(1)
+    expect(entries[0]).toMatchObject({
+      type: 'icon',
+      name: 'Example',
+      url: 'https://example.com/a',
+      src: 'https://example.com/favicon.ico',
+    })
+    const duplicate = await dispatch({
+      type: 'addGroupEntry',
+      groupEntry: { groupId: 'collect', url: 'https://example.com/a', name: '重复' },
+    })
+    expect(duplicate.document.version).toBe(2)
+    expect(duplicate.document.snapshot.navConfig[0].children as any[]).toHaveLength(1)
+    await expect(dispatch({ type: 'addGroupEntry', groupEntry: { groupId: 'collect', url: 'chrome://settings' } })).rejects.toThrow()
+    await expect(dispatch({ type: 'addGroupEntry', groupEntry: { groupId: 'missing', url: 'https://example.com/' } })).rejects.toThrow(
+      '目标分组不存在',
+    )
   })
 })

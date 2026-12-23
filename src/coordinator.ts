@@ -28,6 +28,7 @@ import { decideSync, type LocalDocument, type Remote } from './sync'
 import { syncNotes, withoutNotes, noteRows, markChanges, stable, desktopChanged, layoutFingerprint } from './notes-sync'
 import { remapLocalIconReferences, syncLocalIcons } from './icon-service'
 import { migrateOfficialWidgets } from './desktop/official-widgets'
+import { addWebsiteToTabGroup } from './tab-group-menu'
 import { operateComponentStorage, type ComponentStorageRequest } from './component-config-storage'
 import type { MessageInbox } from './message-center'
 export interface ViewState {
@@ -58,7 +59,10 @@ export type Message = {
     | 'dismissAuthNotice'
     | 'componentStorage'
     | 'suspendSync'
+    | 'addGroupEntry'
   componentStorage?: ComponentStorageRequest
+  /** 标签栏右键“添加到分组”提交的网站与目标分组。 */
+  groupEntry?: { groupId?: string; url?: string; name?: string; iconSrc?: string }
   noticeId?: string
   key?: string
   version?: number
@@ -396,8 +400,7 @@ async function applyInit(
   initError = ''
   // 只消费本次请求确认的身份，公共缓存和旧账号响应都不能改变当前登录。
   const currentSession = await readStore<Session | null>('session')
-  const identityReady =
-    authToken !== undefined && authToken === (currentSession?.token || '') && authToken === (ctx.session?.token || '')
+  const identityReady = authToken !== undefined && authToken === (currentSession?.token || '') && authToken === (ctx.session?.token || '')
   if (identityReady) {
     if (auth?.status === 'expired' && ctx.session) await browserLoggedOut(ctx)
     else if (auth?.status === 'authenticated' && ctx.session && auth.profile.userId === ctx.session.profile.userId) {
@@ -708,6 +711,23 @@ async function handle(m: Message): Promise<ViewState> {
       (m.componentStorage.kind === 'notes' ? 'component-notes-migrated:' : 'component-config-migrated:') + m.componentStorage.component
     if (!(await readStore(migrationKey))) await writeStore(migrationKey, true)
     return { ...view(ctx), storageResult: operation.result }
+  }
+  // 标签栏右键添加到分组：在锁内基于最新桌面追加，重复网址不重复添加。
+  if (m.type === 'addGroupEntry') {
+    const input = m.groupEntry
+    if (!input?.groupId) throw Error('请选择添加分组')
+    const candidate = structuredClone(ctx.document.snapshot)
+    const added = addWebsiteToTabGroup(candidate, input.groupId, input)
+    if (!added.added) return view(ctx)
+    const next = validateDesktop(candidate)
+    await markChanges(ctx.document, next)
+    ctx.document.snapshot = next
+    ctx.document.version++
+    if (ctx.document.dirty || ctx.document.notesSync?.dirty) delete ctx.document.seed
+    ctx.document.localSavedAt = new Date().toISOString()
+    const result = await persist(ctx)
+    if (ctx.session) schedule(ctx.key)
+    return result
   }
   // 账号面板或定时器可能来自旧会话，不能将其命令套用到新账号。
   if (['sync', 'resolve', 'logout', 'recover'].includes(m.type) && m.key !== undefined && m.key !== ctx.key)

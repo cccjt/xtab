@@ -21,12 +21,9 @@ import { ensureAiBridgeStarted, handleAiBridgeMessage, isAiBridgeMessage } from 
 import { CACHE_CLEANUP_ALARM, reconcilePluginCaches } from './plugin-cache-cleanup'
 import { readStore, writeStore } from './storage'
 import { createBackgroundRuntime, type RuntimePortLike } from './background-runtime'
+import { startTabGroupMenu } from './tab-group-menu'
 import { extensionDetailTarget } from './share-takeover'
-import {
-  BACKGROUND_CLIENT_PREFIX,
-  BACKGROUND_HOST_PORT,
-  BACKGROUND_RUNTIME_MESSAGE,
-} from './background-runtime-shared'
+import { BACKGROUND_CLIENT_PREFIX, BACKGROUND_HOST_PORT, BACKGROUND_RUNTIME_MESSAGE } from './background-runtime-shared'
 
 const renderWebsiteIcon = createWebsiteIconRenderer(chrome)
 const renderScriptPage = createScriptPageRenderer(chrome)
@@ -167,9 +164,7 @@ chrome.runtime.onStartup.addListener(() => {
   void runAssetPrefetch().catch(() => undefined)
   void prepareInstalledComponents().catch(() => undefined)
   void ensureAiBridgeStarted().catch(() => undefined)
-  void syncReady
-    .then(() => backgroundRuntime.scheduleReconcile({ autoStart: true }))
-    .catch(() => undefined)
+  void syncReady.then(() => backgroundRuntime.scheduleReconcile({ autoStart: true })).catch(() => undefined)
 })
 // worker 每次重建都恢复期限；不依赖新版本 Chrome 的 alarm 持久化属性。
 void startUpdateScheduler().catch(() => undefined)
@@ -177,6 +172,16 @@ void startUpdateScheduler().catch(() => undefined)
 void ensureAiBridgeStarted().catch(() => undefined)
 // 网页插件的注册随 worker 重建恢复，避免浏览器回收后台后脚本失效。
 startComponentPreparation()
+// 浏览器标签栏右键“添加到”分组菜单：点击后直接写入桌面配置并沿用现有同步。
+startTabGroupMenu(chrome, {
+  loadDesktop: async () => (await dispatch({ type: 'load', localOnly: true })).document.snapshot,
+  addWebsite: async (groupId, site) => {
+    await dispatch({
+      type: 'addGroupEntry',
+      groupEntry: { groupId, url: site.url, name: site.name, iconSrc: site.iconSrc },
+    })
+  },
+})
 // USER_SCRIPT 世界只能通过长连接与宿主通信；连接名与页面地址在服务层再次校验。
 chrome.runtime.onConnect?.addListener((port) => {
   if (port.name === BACKGROUND_HOST_PORT) {
