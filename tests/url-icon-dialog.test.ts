@@ -301,6 +301,17 @@ it('Esc 与点击遮罩可关闭弹窗，点弹窗内部不关闭', () => {
   expect(d.closes).toHaveLength(2)
 })
 
+it('编辑已有图标时点击遮罩不关闭，Esc 仍可关闭', () => {
+  const d = dialog({ id: 'existing', url: 'https://example.com/', name: '示例' })
+  const overlay = d.nodes().find((node) => node.props.class === 'xtab-library-overlay')!
+  const section = d.nodes().find((node) => node.props.class === 'xtab-library xtab-url-dialog')!
+  overlay.props.onClick({ target: section, currentTarget: overlay })
+  overlay.props.onClick({ target: overlay, currentTarget: overlay })
+  expect(d.closes).toHaveLength(0)
+  d.listeners.keydown({ key: 'Escape', preventDefault() {}, stopPropagation() {} })
+  expect(d.closes).toHaveLength(1)
+})
+
 it('低清候选和当前图标都标注低清，仍可保存；换网址清除旧标记', async () => {
   const d = dialog({ url: 'https://example.com/', name: '示例', type: 'icon', src: 'data:image/png;base64,AQ==' }, async () => ({
     src: 'data:image/png;base64,AQ==',

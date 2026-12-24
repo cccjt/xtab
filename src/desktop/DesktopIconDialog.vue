@@ -184,7 +184,7 @@ export default {
       cancelImage()
       emit('close')
     }
-    /** Esc 与点击遮罩按关闭按钮同样的规则退出；保存中不打断落盘。 */
+    /** Esc 按关闭按钮同样的规则退出；保存中不打断落盘。 */
     function dismiss() {
       if (saving.value) return
       close()
@@ -348,7 +348,7 @@ export default {
         saving.value = false
       }
     }
-    // Esc 和遮罩点击可关闭，Tab 焦点仍循环在弹窗内。
+    // Esc 可关闭；点击遮罩仅在新增图标时关闭，避免编辑已有图标时误触丢失修改，Tab 焦点仍循环在弹窗内。
     function keyboard(event) {
       if (event.key === 'Escape') {
         event.preventDefault()
@@ -504,7 +504,8 @@ export default {
         h('div', {
           class: 'xtab-library-overlay',
           onClick: (event) => {
-            if (event.target === event.currentTarget) dismiss()
+            // 编辑已有图标时点击遮罩不关闭，避免误触丢失正在修改的内容。
+            if (event.target === event.currentTarget && !props.item) dismiss()
           },
         }, [
           h(
