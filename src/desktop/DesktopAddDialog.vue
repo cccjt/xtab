@@ -447,6 +447,8 @@ export default {
     const chosenSize = ref({}),
       notice = ref(null),
       busy = ref(false),
+      // 提交审核期间的居中遮罩状态；阻止误关弹窗导致请求中断。
+      submitting = ref(false),
       dialog = ref(),
       // 商城卡片右键菜单与删除确认的上下文；只作用于卡片列表，不影响编辑器。
       storeMenu = ref(null),
@@ -465,6 +467,18 @@ export default {
       const resolve = publicationConfirm.value
       publicationConfirm.value = null
       resolve?.(accepted && !disposed)
+    }
+    // 支持嵌套送审入口共用同一层遮罩，最外层结束后才解除锁定。
+    let submittingDepth = 0
+    async function withSubmitting(run) {
+      submittingDepth++
+      submitting.value = true
+      try {
+        return await run()
+      } finally {
+        submittingDepth = Math.max(0, submittingDepth - 1)
+        submitting.value = submittingDepth > 0
+      }
     }
     function ownedComponent(item) {
       return (
@@ -1419,46 +1433,48 @@ export default {
     async function submitAudit(item, confirmed = false) {
       if (busy.value || !ownedComponent(item) || publicationLocked(item)) return
       if (!confirmed && !(await confirmPublication())) return
-      // 本机图文草稿复用完整提交流程，脚本资源与说明同时送审。
-      if (item.draft || (item.desktop?.component === 'xtabScript' && !item.desktop.config?.pluginId)) {
-        await openOwnedEditor(item)
-        await submitCurrent(true)
-        return
-      }
-      busy.value = true
-      error.value = ''
-      try {
-        let target = item
-        if (!target.source && !target.local && !target.builtin) {
-          const result = await service('detail', { id: item.id })
-          target = { ...item, ...result.plugin }
+      await withSubmitting(async () => {
+        // 本机图文草稿复用完整提交流程，脚本资源与说明同时送审。
+        if (item.draft || (item.desktop?.component === 'xtabScript' && !item.desktop.config?.pluginId)) {
+          await openOwnedEditor(item)
+          await submitCurrent(true)
+          return
         }
-        if (!target.source) throw Error('组件源码不可用，无法提交审核')
-        const packageRecord = target.local && target.hasPackage ? await readPluginPackageRecord(target.id) : null
-        if (target.local && target.hasPackage && !packageRecord?.blob) throw Error('本机组件包缺失，无法完整提交')
-        const result = await service('publish', {
-          ...(packageRecord?.blob ? { packageFile: packageRecord.blob } : {}),
-          id: item.id,
-          name: target.name,
-          description: target.description,
-          introduction: target.introduction,
-          category: CATEGORIES.includes(target.category) ? target.category : '工具',
-          size: target.size || '1x1',
-          source: target.source,
-          ...(target.version ? { version: target.version } : {}),
-          openSource: target.openSource !== false,
-        })
-        if (result.plugin && !result.plugin.local) {
-          if (current.value?.id === item.id) current.value = { ...item, ...result.plugin, owned: true }
-          await saveScriptDraft({ ...target, id: item.id, pluginId: result.plugin.id, submitted: true })
+        busy.value = true
+        error.value = ''
+        try {
+          let target = item
+          if (!target.source && !target.local && !target.builtin) {
+            const result = await service('detail', { id: item.id })
+            target = { ...item, ...result.plugin }
+          }
+          if (!target.source) throw Error('组件源码不可用，无法提交审核')
+          const packageRecord = target.local && target.hasPackage ? await readPluginPackageRecord(target.id) : null
+          if (target.local && target.hasPackage && !packageRecord?.blob) throw Error('本机组件包缺失，无法完整提交')
+          const result = await service('publish', {
+            ...(packageRecord?.blob ? { packageFile: packageRecord.blob } : {}),
+            id: item.id,
+            name: target.name,
+            description: target.description,
+            introduction: target.introduction,
+            category: CATEGORIES.includes(target.category) ? target.category : '工具',
+            size: target.size || '1x1',
+            source: target.source,
+            ...(target.version ? { version: target.version } : {}),
+            openSource: target.openSource !== false,
+          })
+          if (result.plugin && !result.plugin.local) {
+            if (current.value?.id === item.id) current.value = { ...item, ...result.plugin, owned: true }
+            await saveScriptDraft({ ...target, id: item.id, pluginId: result.plugin.id, submitted: true })
+          }
+          await Promise.all([loadCommunity(), loadMine()])
+          savedNotice(result.plugin, true)
+        } catch (reason) {
+          error.value = reason?.message || '提交审核失败'
+        } finally {
+          busy.value = false
         }
-        await Promise.all([loadCommunity(), loadMine()])
-        savedNotice(result.plugin, true)
-      } catch (reason) {
-        error.value = reason?.message || '提交审核失败'
-      } finally {
-        busy.value = false
-      }
+      })
     }
 
     /** 只有本人待审核作品可撤回；编辑器与上传页刚收到的提交回执也属于本人。 */
@@ -1718,7 +1734,7 @@ export default {
       void loadMine()
     }
     function back() {
-      if (busy.value) return
+      if (busy.value || submitting.value) return
       detailRequest++
       if (mode.value === 'detail') {
         // 从桌面「属性」进入组件详情时，返回即关闭弹窗，不跳到组件商城。
@@ -1843,8 +1859,9 @@ export default {
       void openDetail(detail, 'desktop')
     }
 
-    /** 关闭和取消：调试已连接时只最小化，否则保留草稿但立即停止预览。 */
+    /** 关闭和取消：提交审核中禁止关闭，调试已连接时只最小化，否则保留草稿但立即停止预览。 */
     function dismiss() {
+      if (submitting.value) return
       if (mode.value === 'create' && debugStatus.value.status === 'connected') {
         minimize()
         return
@@ -1862,6 +1879,7 @@ export default {
     }
     /** 最小化：只收起浮层，草稿、预览与调试会话都保留，AI 仍可继续同步源码并运行预览。 */
     function minimize() {
+      if (submitting.value) return
       minimized.value = true
       dialogIcon.visible = false
       spec.value = { ...spec.value, open: false }
@@ -2363,10 +2381,12 @@ export default {
     /** 提交审核：先按保存逻辑静默落盘，确保本机有这条记录，再送审。 */
     async function submitCurrent(confirmed = false) {
       if (busy.value || editorLocked() || (!confirmed && !(await confirmPublication()))) return
-      const saved = await persistCurrent(false, false, true)
-      if (!saved.ok) return
-      const result = await persistCurrent(true)
-      if (result.ok && result.plugin) savedNotice(result.plugin, true)
+      await withSubmitting(async () => {
+        const saved = await persistCurrent(false, false, true)
+        if (!saved.ok) return
+        const result = await persistCurrent(true)
+        if (result.ok && result.plugin) savedNotice(result.plugin, true)
+      })
     }
 
     /** 添加到桌面：先保存，再按当前表单尺寸在当前分组生成卡片，完成后关闭商城；允许重复添加多个实例。 */
@@ -3179,6 +3199,14 @@ export default {
     function keyboard(event) {
       // AI 或分享弹窗打开时由它独占 Escape 与 Tab，避免连带关闭或返回商城。
       if (props.aiOpen || props.shareOpen) return
+      // 提交审核中吞掉 Esc 与 Tab，防止误关弹窗或切走焦点导致送审中断。
+      if (submitting.value) {
+        if (event.key === 'Escape' || event.key === 'Tab') {
+          event.preventDefault()
+          event.stopPropagation()
+        }
+        return
+      }
       // 删除确认框独占 Escape 与 Tab，避免按取消键时连商城一起关闭。
       if (mode.value === 'icon' || !dialogIcon.visible || minimized.value || deleteTarget.value || publicationConfirm.value) return
       if (event.key === 'Escape') {
@@ -4853,7 +4881,7 @@ export default {
                   full.value ? 'is-fullscreen' : '',
                 ],
                 onClick: (event) => {
-                  if (event.target === event.currentTarget && mode.value !== 'create') dismiss()
+                  if (event.target === event.currentTarget && mode.value !== 'create' && !submitting.value) dismiss()
                 },
               },
               [
@@ -5012,6 +5040,19 @@ export default {
                   onCancel: () => finishPublicationConfirmation(false),
                   onConfirm: () => finishPublicationConfirmation(true),
                 })
+              : null,
+            // 提交审核期间居中显示遮罩并拦截点击，避免用户误关导致送审未完成。
+            submitting.value
+              ? h(
+                  'div',
+                  { class: 'xtab-submit-overlay', role: 'status', 'aria-live': 'polite', 'aria-busy': 'true' },
+                  [
+                    h('div', { class: 'xtab-submit-card' }, [
+                      h('span', { class: 'xtab-spinner', 'aria-hidden': 'true' }),
+                      h('p', null, '正在提交审核，请勿关闭…'),
+                    ]),
+                  ],
+                )
               : null,
           ])
         : null

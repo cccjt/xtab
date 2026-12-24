@@ -180,7 +180,19 @@ async function mount(
   detailEntry?: Record<string, any>,
   pagePlugins: Record<string, any>[] = [],
 ) {
-  vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {}, innerWidth: 1200 })
+  const keydowns: ((event: any) => void)[] = []
+  vi.stubGlobal('window', {
+    addEventListener(type: string, listener: any) {
+      if (type === 'keydown') keydowns.push(listener)
+    },
+    removeEventListener(type: string, listener: any) {
+      if (type === 'keydown') {
+        const index = keydowns.indexOf(listener)
+        if (index >= 0) keydowns.splice(index, 1)
+      }
+    },
+    innerWidth: 1200,
+  })
   vi.stubGlobal('document', {
     body: { style: { overflow: '' } },
     activeElement: { isConnected: false },
@@ -272,7 +284,7 @@ async function mount(
     return found!
   }
   await nextTick()
-  return { nodes, button, change, close, share, service, errors, unmount }
+  return { nodes, button, change, close, share, service, errors, unmount, keydowns }
 }
 
 /** 展开虚拟节点树；卡片定位与卡片内按钮点击共用。 */
@@ -1455,6 +1467,51 @@ it('发布到商店失败保留编辑，重试仅确认一次且成功后锁定'
   await vi.waitFor(() => expect(view.nodes().some((node) => nodeText(node).includes('已提交待审核'))).toBe(true))
   expect(code.props.readOnly).toBe(true)
   expect(view.nodes().some((node) => node.props.class === 'el-message-box')).toBe(false)
+})
+
+it.each(['editor', 'menu'])('提交审核期间显示居中 loading 且阻止误关：%s', async (surface) => {
+  const initial = desktop()
+  const entry = (initial.navConfig[0].children as any[])[1]
+  const view = await mount(initial, surface === 'editor' ? entry : undefined)
+  let finishPublish!: (value: any) => void
+  view.service.mockImplementation(async (_name: string, params: Record<string, unknown>) => {
+    if (params.action === 'publish') return new Promise((resolve) => (finishPublish = resolve))
+    if (params.action === 'save') return { plugin: { id: 'local-draft', version: '1', local: true, source: params.source } } as any
+    return { list: [], plugins: [] } as any
+  })
+  if (surface === 'menu') {
+    await vi.waitFor(() => expect(view.nodes().some((node) => node.tag === 'article')).toBe(true))
+    storeCard(view, '原名称').props.onContextmenu({ clientX: 10, clientY: 10, preventDefault() {} })
+    await nextTick()
+    view.nodes().find((node) => node.tag === 'li' && nodeText(node) === '发布到商店')!.props.onClick()
+  } else {
+    view.button('发布到商店').props.onClick()
+  }
+  await confirmStorePublish(view)
+  await vi.waitFor(() => expect(view.nodes().some((node) => node.props.class === 'xtab-submit-overlay')).toBe(true))
+  const overlay = view.nodes().find((node) => node.props.class === 'xtab-submit-overlay')!
+  expect(overlay.props.role).toBe('status')
+  expect(flattenNodes(overlay).some((node) => node.props.class === 'xtab-spinner')).toBe(true)
+  expect(nodeText(overlay)).toContain('正在提交审核，请勿关闭')
+
+  // 关闭按钮、点击遮罩与 Esc 均不能中断正在进行的送审。
+  view.nodes().find((node) => node.props['aria-label'] === '关闭组件商城')!.props.onClick()
+  const backdrop = view.nodes().find((node) => String(node.props.class || '').includes('xtab-store-overlay'))!
+  backdrop.props.onClick({ target: backdrop, currentTarget: backdrop })
+  const esc = { key: 'Escape', preventDefault: vi.fn(), stopPropagation: vi.fn() }
+  for (const listener of view.keydowns) listener(esc)
+  expect(esc.preventDefault).toHaveBeenCalled()
+  expect(esc.stopPropagation).toHaveBeenCalled()
+  expect(view.close).not.toHaveBeenCalled()
+  expect(view.nodes().some((node) => String(node.props.class || '').includes('xtab-library'))).toBe(true)
+  expect(view.nodes().some((node) => node.props.class === 'xtab-submit-overlay')).toBe(true)
+
+  await vi.waitFor(() => expect(finishPublish).toBeTypeOf('function'))
+  finishPublish({ plugin: pendingPlugin() })
+  await vi.waitFor(() => expect(view.nodes().some((node) => node.props.class === 'xtab-submit-overlay')).toBe(false))
+  view.nodes().find((node) => node.props['aria-label'] === '关闭组件商城')!.props.onClick()
+  await nextTick()
+  expect(view.close).toHaveBeenCalledTimes(1)
 })
 
 it('发布到商店原版本审核中只读，取消审核前不能修改或再次送审', async () => {
