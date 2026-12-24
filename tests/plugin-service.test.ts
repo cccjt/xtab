@@ -385,3 +385,43 @@ it('同一公开组件重复保存复用本机副本，送审才使用原云端�
   await pluginService({ params: { action: 'publish', ...draft, id: second.plugin.id } })
   expect(vi.mocked(api).mock.calls[0]?.[2]).toMatchObject({ id: 'p1' })
 })
+
+// 版本记录里未发布/未审核的时间字段为 null，不能让一条记录导致整份「我的组件」被静默吞掉。
+it('版本记录含 null 时间与非法版本号时仍返回全部作者组件', async () => {
+  state.set('session', { token: 'token', profile: {} })
+  vi.mocked(api).mockResolvedValue({
+    list: [
+      {
+        ...row,
+        versions: [
+          {
+            version: '1.0.1',
+            modifiedAt: '2026-12-24T08:37:33.655Z',
+            published: true,
+            publishedAt: '2026-12-24T08:37:41.550Z',
+            reviewStatus: 1,
+            reviewTime: '2026-12-24T08:37:41.550Z',
+            reviewReason: '',
+          },
+          {
+            version: '1.0.0',
+            modifiedAt: '2026-12-24T08:37:17.662Z',
+            published: false,
+            publishedAt: null,
+            reviewStatus: 0,
+            reviewTime: null,
+            reviewReason: '',
+          },
+          { version: 123, modifiedAt: null, published: false, publishedAt: null, reviewStatus: 0, reviewTime: null, reviewReason: null },
+        ],
+      },
+      { ...row, id: 'p2' },
+    ],
+  })
+  const result = (await pluginService({ params: { action: 'mine' } })) as any
+  expect(result.list.map((item: any) => item.id)).toEqual(['p1', 'p2'])
+  expect(result.list[0].versions).toEqual([
+    expect.objectContaining({ version: '1.0.1', publishedAt: '2026-12-24T08:37:41.550Z' }),
+    expect.objectContaining({ version: '1.0.0', publishedAt: '', reviewTime: '' }),
+  ])
+})

@@ -123,23 +123,29 @@ function sizesOf(value: unknown): string[] {
 }
 
 /** 服务端或本机记录统一白名单化，避免异常字段进入界面。 */
+/** 版本记录中的可选时间/原因允许为 null，空值按空串处理，不能让一条记录毁掉整份作者组件列表。 */
+function optionalText(value: unknown, max: number): string {
+  return value === null || value === undefined ? '' : text(value, max)
+}
+
 /** 规范化服务端版本记录；缺少有效版本的条目直接丢弃，不编造历史。 */
 function versionRecords(value: unknown[]): PluginVersionRecord[] {
   const out: PluginVersionRecord[] = []
   for (const item of value.slice(0, 100)) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) continue
     const row = item as Record<string, unknown>
+    if (typeof row.version !== 'string') continue
     const version = text(row.version, 20)
     if (!VERSION.test(version)) continue
     const reviewStatus = [0, 1, 2].includes(row.reviewStatus as number) ? (row.reviewStatus as 0 | 1 | 2) : 0
     out.push({
       version,
-      modifiedAt: text(row.modifiedAt, 40),
+      modifiedAt: optionalText(row.modifiedAt, 40),
       published: row.published === true,
-      publishedAt: text(row.publishedAt, 40),
+      publishedAt: optionalText(row.publishedAt, 40),
       reviewStatus,
-      reviewTime: text(row.reviewTime, 40),
-      reviewReason: reviewStatus === 2 ? text(row.reviewReason, 500) : '',
+      reviewTime: optionalText(row.reviewTime, 40),
+      reviewReason: reviewStatus === 2 ? optionalText(row.reviewReason, 500) : '',
     })
   }
   return out
