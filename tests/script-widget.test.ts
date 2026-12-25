@@ -179,11 +179,14 @@ it('沙箱维持独立来源，不允许直接访问扩展权限', () => {
   const manifest = JSON.parse(fs.readFileSync('public/manifest.json', 'utf8'))
   expect(manifest.sandbox.pages).toEqual(['sandbox/widget.html', 'sandbox/webapp.html'])
   expect(manifest.content_security_policy.extension_pages).not.toContain('unsafe-eval')
-  // 脚本沙箱仍由 widget.html 自身的严格 CSP 限制；放宽的沙箱策略只服务独立 Web 应用页面。
-  expect(manifest.content_security_policy.sandbox).toContain('connect-src http: https:')
+  // 组件沙箱仍无同源权限与扩展 API；网络直连与独立 Web 应用策略一致（仅限 HTTP/HTTPS/WS/WSS）。
+  expect(manifest.content_security_policy.sandbox).toContain('connect-src http: https: ws: wss:')
   const widgetHtml = fs.readFileSync('public/sandbox/widget.html', 'utf8')
-  expect(widgetHtml).toContain("connect-src 'none'")
+  expect(widgetHtml).toContain('connect-src http: https: ws: wss: data: blob:')
   expect(widgetHtml).toContain("script-src 'self' 'unsafe-eval'")
+  expect(widgetHtml).toContain("frame-src 'none'")
+  const runnerHtml = fs.readFileSync('native/script-runner.html', 'utf8')
+  expect(runnerHtml).toContain('connect-src http: https: ws: wss: data: blob:')
 })
 
 it('沙箱入口与脚本带版本参数，部署后不会沿用旧静态缓存', () => {
