@@ -257,6 +257,40 @@ describe('自研桌面渲染模型', () => {
     ])
   })
 
+  it('固定布局行带有 2 格高度时条目从顶格开始排，不出现半行错位', () => {
+    const desktop = createDesktop()
+    desktop.navConfig[0].children = [
+      { id: 'weather', name: '天气', type: 'component', size: '2x4', pos: '16:1,1' },
+      { id: 'calendar', name: '日历', type: 'component', size: '2x4', pos: '16:9,1' },
+      { id: 'notes', name: '备忘录', type: 'component', size: '2x4', pos: '16:13,1' },
+      { id: 'news', name: '新闻', type: 'component', size: '2x4', pos: '16:5,2' },
+      { id: 'bili', name: 'B站优化版', type: 'component', size: '1x2', pos: '16:9,3' },
+      { id: 'douyin', name: '抖音优化版', type: 'component', size: '1x2', pos: '16:11,3' },
+    ]
+    const cells = flowEntries(readEntries(desktop.navConfig[0].children), 16)
+    const at = (id: string) => cells.find((cell) => cell.entry.id === id)!
+    // 行带顶行（第 1 行）有空位时，保存在第 2 行的跨行卡片回到行带顶格。
+    expect(at('news')).toMatchObject({ x: 5, y: 1, w: 4, h: 2 })
+    // 下方行带的单行图标保持从该行带顶格开始排。
+    expect(at('bili')).toMatchObject({ x: 9, y: 3, w: 2, h: 1 })
+    expect(at('douyin')).toMatchObject({ x: 11, y: 3, w: 2, h: 1 })
+    // 一行只有 1 格高度（上方全是单格图标）时，第二行是行带顶格，不应被上移。
+    const single = createDesktop()
+    single.navConfig[0].children = [
+      { id: 'a', name: 'A', type: 'icon', size: '1x1', pos: '4:1,1' },
+      { id: 'b', name: 'B', type: 'icon', size: '1x1', pos: '4:2,1' },
+      { id: 'c', name: 'C', type: 'icon', size: '1x1', pos: '4:3,1' },
+      { id: 'd', name: 'D', type: 'icon', size: '1x1', pos: '4:4,1' },
+      { id: 'next', name: 'N', type: 'icon', size: '1x1', pos: '4:1,2' },
+    ]
+    expect(flowEntries(readEntries(single.navConfig[0].children), 4).find((cell) => cell.entry.id === 'next')).toMatchObject({
+      x: 1,
+      y: 2,
+      w: 1,
+      h: 1,
+    })
+  })
+
   it('窗口变窄时沿用最近保存的排列顺序，不恢复旧宽度的过期顺序', () => {
     const desktop = createDesktop()
     // 曾在窄窗口排成 B、A，之后在宽窗口调整为 A、B；缩窗不能撤销这次排序。

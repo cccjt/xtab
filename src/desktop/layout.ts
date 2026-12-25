@@ -448,6 +448,41 @@ export function flowEntries(entries: DesktopEntry[], columns: number): GridPlace
     cursorX = col + w
     cursorY = row
   }
+  /**
+   * 行带里存在跨行条目（如 2 行高卡片）时，同一行带的条目必须从最上面一格开始排。
+   * 保存行坐标落在行带中间行时会尝试上移到行带顶行，避免出现只占下半格的错位；
+   * 顶行原列不可用时按从左到右补到顶行第一个可放下的位置，仍放不下才保留原落点。
+   */
+  const liftToBandTop = (cell: GridPlacement) => {
+    // 仅跨行条目会因停在行带中间行而出现半行错位；单行图标可正常填满行带第二行。
+    if (cell.h < 2 || cell.y <= 1) return
+    let top = cell.y
+    let covering = true
+    // 向上查找覆盖当前起点的跨行条目，得到当前行带真正的顶行。
+    while (covering) {
+      covering = false
+      for (const other of placements) {
+        if (other.entry.id === cell.entry.id) continue
+        if (other.y < top && other.y + other.h > top) {
+          top = other.y
+          covering = true
+        }
+      }
+    }
+    if (top >= cell.y) return
+    // 先释放原占位，才能在包含自身旧行的情况下检测行带顶行是否放得下。
+    for (let row = cell.y; row < cell.y + cell.h; row++) for (let col = cell.x; col < cell.x + cell.w; col++) occupied.delete(key(col, row))
+    const maxX = Math.max(columns - cell.w + 1, 1)
+    const candidates = [cell.x, ...Array.from({ length: maxX }, (_, index) => index + 1).filter((col) => col !== cell.x)]
+    const spot = candidates.find((col) => col >= 1 && col <= maxX && fits(col, top, cell.w, cell.h))
+    if (spot !== undefined) {
+      cell.x = spot
+      cell.y = top
+    }
+    for (let row = cell.y; row < cell.y + cell.h; row++)
+      for (let col = cell.x; col < cell.x + cell.w; col++) occupied.set(key(col, row), cell.entry.id)
+  }
+  for (const cell of placements) liftToBandTop(cell)
   const byId = new Map(placements.map((cell) => [cell.entry.id, cell]))
   return entries.map((entry) => byId.get(entry.id)!)
 }
