@@ -8,3 +8,7 @@ artifacts/
 .env.local
 /CHANGELOG.md
 /design-qa.md
+/AGENTS.md
+/.workbuddy
+/.uploads
+/.trae-html-share-packages
