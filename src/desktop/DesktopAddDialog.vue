@@ -1826,6 +1826,11 @@ export default {
     function localEditorKey(id) {
       return 'local-editor-' + id
     }
+    /** 本机工作副本（local-*）沿用插件自身标识，修正历史误加编辑前缀的草稿键。 */
+    function localDraftKey(id, pluginId) {
+      const linked = String(pluginId || '')
+      return linked.startsWith('local-') && id === localEditorKey(linked) ? linked : id
+    }
     /** 恢复旧本机编辑资源并复制预览包，始终只写独立草稿键。 */
     async function prepareDraftResources(id, key) {
       await migrateScriptResources(id, key)
@@ -2109,11 +2114,13 @@ export default {
         const id = item.config?.pluginId || '',
           known = id ? mine.value.find((plugin) => plugin.id === id) : null
         // 资源归属键与实例一致：云端组件沿用 pluginId，本机脚本优先沿用桌面实例实际引用的 scriptUid。
-        draftKey.value =
+        draftKey.value = localDraftKey(
           workingDraft?.id ||
-          (id && !id.startsWith('local-')
-            ? localEditorKey(id)
-            : item.config?.scriptUid || id || (item.id ? installedKey(item) : '') || newScriptUid())
+            (id && !id.startsWith('local-')
+              ? localEditorKey(id)
+              : item.config?.scriptUid || id || (item.id ? installedKey(item) : '') || newScriptUid()),
+          id,
+        )
         // 源码按身份读取：云端组件从运行包/云端详情按需获取，本机组件只读本地草稿库。
         let code = workingDraft?.source || ''
         if (!code)
@@ -3625,6 +3632,7 @@ export default {
     async function openOwnedEditor(item) {
       // 本机草稿只存在于浏览器，打开时按 scriptUid 复用同一份资源。
       if (item.draft) {
+        const draftKeyForItem = localDraftKey(item.id, item.pluginId)
         await openCreate({
           submitted: item.submitted === true,
           name: item.name,
@@ -3636,15 +3644,18 @@ export default {
           size: item.size,
           openSource: item.openSource !== false,
           config: {
-            scriptUid: item.id,
+            scriptUid: draftKeyForItem,
             pluginId: item.pluginId || undefined,
             pluginVersion: item.version,
             pluginOpenSource: item.openSource !== false,
             saveAsDraft: true,
           },
         })
-        // 云端关联不改变失败上传前的本机资源归属，成功上传后才迁移。
-        draftKey.value = item.pluginId && item.id === item.pluginId ? localEditorKey(item.pluginId) : item.id
+        // 云端关联不改变失败上传前的本机资源归属，成功上传后才迁移；本机草稿（local-*）沿用原 scriptUid。
+        draftKey.value =
+          item.pluginId && !String(item.pluginId).startsWith('local-') && item.id === item.pluginId
+            ? localEditorKey(item.pluginId)
+            : draftKeyForItem
         editorItem.value = null
         return
       }

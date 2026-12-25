@@ -110,17 +110,62 @@ async function saveScriptDraftLocked(input: Omit<ScriptDraft, 'createdAt' | 'upd
   return record
 }
 
+/** 读取指定键的草稿库单条记录。 */
+function readDraftRecord(db: IDBDatabase, key: string): Promise<ScriptDraft | null> {
+  return new Promise<ScriptDraft | null>((resolve, reject) => {
+    const request = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).get(key)
+    request.onsuccess = () => resolve((request.result as ScriptDraft) || null)
+    request.onerror = () => reject(request.error || Error('读取草稿失败'))
+  })
+}
+
+/** 写入完整草稿记录，事务完成后才视为落盘成功。 */
+function putDraftRecord(db: IDBDatabase, record: ScriptDraft): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const transaction = db.transaction(STORE_NAME, 'readwrite')
+    transaction.objectStore(STORE_NAME).put(record)
+    transaction.oncomplete = () => resolve()
+    transaction.onerror = () => reject(transaction.error || Error('保存草稿失败'))
+  })
+}
+
+/** 删除草稿记录，仅在确认恢复副本已落盘后清理旧键。 */
+function deleteDraftRecord(db: IDBDatabase, key: string): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const transaction = db.transaction(STORE_NAME, 'readwrite')
+    transaction.objectStore(STORE_NAME).delete(key)
+    transaction.oncomplete = () => resolve()
+    transaction.onerror = () => reject(transaction.error || Error('删除草稿失败'))
+  })
+}
+
+/**
+ * 恢复历史版本误写到 local-editor-local-* 的本机草稿键：
+ * 桌面实例仍引用 local-*（未加前缀），按原标识复制回正确键并核对源码一致后再清理旧键。
+ */
+async function restoreMiskeyedDraft(db: IDBDatabase, key: string): Promise<ScriptDraft | null> {
+  if (!key.startsWith('local-') || key.startsWith('local-editor-')) return null
+  const legacyKey = 'local-editor-' + key
+  const legacy = await readDraftRecord(db, legacyKey).catch(() => null)
+  if (!legacy || legacy.pluginId !== key || !legacy.source) return null
+  const restored: ScriptDraft = { ...legacy, id: key }
+  await putDraftRecord(db, restored).catch(() => undefined)
+  const verified = await readDraftRecord(db, key).catch(() => null)
+  if (!verified || verified.source !== legacy.source) return null
+  // 新键已确认写入同一份源码后才清理错误键，避免失败时丢失原草稿。
+  await deleteDraftRecord(db, legacyKey).catch(() => undefined)
+  return verified
+}
+
 /** 读取单个草稿；不存在时返回 null。 */
 export async function readScriptDraft(id: string): Promise<ScriptDraft | null> {
   const key = String(id || '')
   if (!key) return null
   const db = await openDatabase()
   if (!db) return null
-  return new Promise<ScriptDraft | null>((resolve, reject) => {
-    const request = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).get(key)
-    request.onsuccess = () => resolve((request.result as ScriptDraft) || null)
-    request.onerror = () => reject(request.error || Error('读取草稿失败'))
-  })
+  const draft = await readDraftRecord(db, key)
+  if (draft) return draft
+  return restoreMiskeyedDraft(db, key).catch(() => null)
 }
 
 /** 删除本机草稿；不影响云端组件与桌面实例。 */

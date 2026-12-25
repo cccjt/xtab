@@ -589,6 +589,30 @@ it('同标识的本机插件记录与脚本草稿在我的组件只显示一张�
   expect(view.errors).toEqual([])
 })
 
+it('编辑我的组件中的本机草稿沿用 local-* 键，不写入 local-editor-local-* 或删除原草稿', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const draft = { ...fixtureDraft, id: 'local-9bee', name: '纸牌接龙', pluginId: 'local-9bee', updatedAt: 3 }
+  vi.spyOn(scriptDraftStore, 'listScriptDrafts').mockResolvedValue([draft as any])
+  vi.spyOn(scriptDraftStore, 'readScriptDraft').mockResolvedValue(draft as any)
+  const saved = vi.spyOn(scriptDraftStore, 'saveScriptDraft').mockImplementation(async (input: any) => ({
+    ...input,
+    createdAt: 1,
+    updatedAt: 2,
+  }))
+  const remove = vi.spyOn(scriptDraftStore, 'deleteScriptDraft').mockResolvedValue()
+  const view = await mount(initial)
+  await vi.waitFor(() => expect(storeCard(view, '纸牌接龙')).toBeTruthy())
+  const edit = flattenNodes(storeCard(view, '纸牌接龙')).find((el) => el.tag === 'button' && nodeText(el) === '编辑')!
+  edit.props.onClick({ stopPropagation() {} })
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'textarea')).toBe(true))
+  view.button('保存').props.onClick()
+  await vi.waitFor(() => expect(saved).toHaveBeenCalled())
+  expect(saved.mock.calls.at(-1)![0]).toMatchObject({ id: 'local-9bee', pluginId: 'local-9bee' })
+  expect(remove).not.toHaveBeenCalled()
+  expect(view.errors).toEqual([])
+})
+
 it('商城卡片右上角只给仅支持扩展端的组件标注「只支持插件」', async () => {
   const initial = desktop()
   initial.navConfig[0].children = []
