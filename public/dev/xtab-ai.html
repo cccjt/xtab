@@ -140,7 +140,8 @@ GET /events?after=CURSOR&amp;browserId=TARGET_BROWSER_ID</code></pre>
     <tr><td><code>widget.delete</code></td><td><code>{itemId?,pluginId?,deleteDraft?,confirm:true}</code>；移除实例，deleteDraft 仅删除指定 local-* 草稿，不删除云端作品。</td></tr>
     <tr><td><code>desktop.remove</code></td><td><code>{itemId,confirm:true}</code>；移除实例，保留草稿。</td></tr>
   </tbody></table>
-  <p>源码须含完整 UserScript 头部，名称等元信息默认从头部读取；分类为效率、生活、资讯、工具、开发、娱乐。源码上限 200,000 字符，本机草稿总量上限 3 MB。仅更新源码保留每个实例的现有尺寸，只有显式传入 size 才修改尺寸。</p>
+  <p>源码须含完整 UserScript 头部，名称等元信息默认从头部读取；分类为效率、生活、资讯、工具、开发、娱乐。组件包总大小上限 20 MB（入口源码与内置资源文件按 UTF-8 字节合计），本机草稿总量上限 64 MB。仅更新源码保留每个实例的现有尺寸，只有显式传入 size 才修改尺寸。</p>
+  <p><strong>新建组件规则文件：</strong>新建组件必须在组件项目根目录创建 <code>AGENTS.MD</code>（全大写），记录用户创建需求、规则、禁止事项与验收口径；在提交审核/发布时将其作为组件包根目录文件一并随包上传。后续修改、审查与发布前先读取并同步更新，与宿主强制契约冲突时以宿主规范为准。存量组件不强制补建。</p>
   <h3>工作副本与权限</h3>
   <ul>
     <li><strong>本人作品：</strong>编辑保存到受保护的本机工作副本；布局同步及公开版本更新不会覆盖该预览。编辑器与 AI 后续读取采用已保存的最新工作内容。修改已有组件优先原地修改同一组件或当前工作副本，保留原有作品 ID、实例与存储身份，直接复用更新命令；除非用户明确要求复制一份副本，否则不新增副本、不另起草稿或重复添加实例。</li>

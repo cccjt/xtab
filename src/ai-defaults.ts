@@ -106,6 +106,19 @@ const pluginPort: AiPluginPort = {
     ])
     return new Blob([buffer], { type: 'application/zip' })
   },
+  async copyPackage(fromId, toId) {
+    if (!fromId || !toId || fromId === toId) return
+    const record = await readPluginPackageRecord(fromId)
+    if (!record?.blob) throw Error('工作副本资源包缺失，无法同步到桌面实例')
+    const buffer = await record.blob.arrayBuffer()
+    const digest = record.digest || (await sha256Hex(buffer))
+    await savePluginPackage(toId, buffer, {
+      version: record.version || '',
+      entry: record.entry || 'main.js',
+      openSource: record.openSource !== false,
+      digest,
+    })
+  },
   /** 只允许删除本机草稿；已发布插件的服务端记录不会在这里被删除。 */
   async deleteLocalDraft(id) {
     return withStoreLock(async () => {

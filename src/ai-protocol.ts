@@ -2,8 +2,8 @@
 export const AI_BRIDGE_PROTOCOL = 'xtab-ai/1'
 export const AI_BRIDGE_DEFAULT_PORT = 17333
 export const AI_BRIDGE_STORAGE_KEY = 'aiBridge'
-/** 单次命令体上限；组件源码本身另有 200 KB 限制。 */
-export const AI_BRIDGE_MAX_BODY = 8 * 1024 * 1024
+/** 单次命令体上限；组件包总大小（源码与内置资源合计）不超过 20 MB。 */
+export const AI_BRIDGE_MAX_BODY = 32 * 1024 * 1024
 
 export type AiBridgeMode = 'extension' | 'web'
 export type AiBridgeStatus = 'disabled' | 'waiting' | 'pairing' | 'awaiting-client' | 'connected' | 'active' | 'error'

@@ -221,7 +221,7 @@ GM_onDispose(() => { revision++; unlisten(); task?.stop(); });
       },
       {
         type: 'p',
-        text: '各组件的 DOM 与数据独立，资源、草稿及消息限额按对应接口执行。网络与存储须经 GM 方法访问，不得访问外层桌面、账号令牌或扩展 API。',
+        text: '各组件的 DOM 与数据独立，资源、草稿及消息限额按对应接口执行。存储只能读写自身组件身份下的 GM_storage / GM_cloudStorage，不得访问其他组件、外层桌面、账号令牌或扩展 API。卡片与详情沙箱允许直连任意 HTTP(S)/WS(S) 地址（含原生 fetch / WebSocket），真实网络交互仅在已打开的详情或独立页进行；卡片冻结或详情关闭后沙箱卸载，连接随执行上下文释放。',
       },
       {
         type: 'p',
@@ -234,6 +234,10 @@ GM_onDispose(() => { revision++; unlisten(); task?.stop(); });
       {
         type: 'p',
         text: '修改已有组件须原地修改当前组件或本机工作副本，保留原有作品 ID、实例与存储身份，不新增副本；除非用户明确要求复制一份副本，或修改他人开源组件按权限规则必须创建独立副本，否则能不用副本就不用副本。已创建的副本后续修改继续复用，不得每次修改都重新复制。',
+      },
+      {
+        type: 'p',
+        text: '新建组件必须在组件项目根目录创建 AGENTS.MD（文件名全大写），记录用户创建该组件的需求、规则、禁止事项与验收口径；后续修改、审查与发布前先读取并同步更新。提交审核或打包发布时，将 AGENTS.MD 作为组件包根目录文件一并随包发布，供后续维护者与 AI 客户端读取；不与 GM_cloudStorage 配置或 GM_storage 业务数据混用。存量组件不强制补建。',
       },
     ],
   },
@@ -317,7 +321,7 @@ GM_onDispose(() => { revision++; unlisten(); task?.stop(); });
             'media.setPicture(picture)',
             '返回Promise<void>，局部更新画面设置；GM_createMedia(options)及media.load(url,options)也可传options.picture。picture为普通JSON对象，只接受fit（contain完整显示/cover裁切铺满/fill拉伸铺满，默认contain）、brightness亮度/contrast对比度/saturation饱和度（有限数字0～2，默认1）、temperature色温（有限数字-1～1，默认0，负值偏冷、正值偏暖）。未传字段保留当前值，未知字段或非法值会整次拒绝。state()与事件快照包含picture副本；画面更新不改变播放位置或浮层裁剪，暂停标识不受颜色设置影响。需要固定画幅时由界面约束setRect矩形，picture不接受aspect。偏好仍通过GM_cloudStorage保存，不把媒体地址、播放进度或业务响应写入配置。',
           ],
-          ['GM_fetch(url, options?)', '返回 Promise<GMResponse>；浏览器直连 HTTP/HTTPS，不需要登录，不走服务端代理。'],
+          ['GM_fetch(url, options?)', '返回 Promise<GMResponse>；浏览器直连 HTTP/HTTPS，不需要登录，不走服务端代理。组件也可在详情/独立页沙箱内直接使用原生 fetch、XMLHttpRequest 与 WebSocket（含 ws/wss），目标地址不限，但无法读取宿主或其他组件数据。'],
           [
             'GM_renderPage(url, options?)',
             'Promise<{url,title,mode,data}>；等待 JS 页面渲染后按声明规则只读提取。仅扩展可用，预览不可用；模式、参数及示例见第 7 节。',
@@ -362,7 +366,8 @@ GM_onDispose(() => { revision++; unlisten(); task?.stop(); });
           ['minWidth / minHeight', '240 / 160', '最小尺寸 120–1920 / 80–1440px，同时约束拖拽缩放'],
           ['maxWidth / maxHeight', '视口上限', '最大尺寸 240–3840 / 120–3840px，不能小于对应 min'],
           ['resizable', 'false', '显示右下角拖拽手柄，支持鼠标/触控与方向键（10px，Shift 50px）'],
-          ['draggable', 'false', '显示宿主标题栏时可拖动标题栏空白处移动弹窗，限制在视口内'],
+          ['draggable', 'true', '默认允许移动窗口位置：宿主标题栏空白处或自绘标题栏声明的 dragRegion/dragRegions 均可拖动，限制在视口内；传 false 禁用'],
+          ['dragRegion / dragRegions', '无', '沉浸式详情自绘顶栏时声明相对窗口左上角的透明拖拽矩形（{x,y,width,height}，至多 8 块），不遮挡交互控件'],
           ['align / offset', 'center / 20', '垂直对齐 center/top/bottom；top/bottom 时距视口边缘 0–2000px'],
           ['animation', 'true', '打开时播放淡入缩放动画；false 立即显示，系统减少动效时始终关闭'],
           [
@@ -1304,6 +1309,7 @@ window.XTAB_WIDGET_DOC.push(
             ['@match / @exclude', '允许多行，使用浏览器 match pattern；声明 @match 即成为网页插件，仅扩展可运行。'],
             ['@run-at', 'document-start、document-end、document-idle；默认 document-idle。'],
             ['ZIP 资源包', '包含 manifest.json 与入口 JS，相对路径引用资源；包及解压内容合计不超过 20 MB。'],
+            ['AGENTS.MD', '新建组件必须创建于组件项目根目录，记录用户需求与规则，随组件包根目录一并发布；详见第 2 节。'],
             ['编辑器资源', '单文件不超过 5 MB、合计不超过 20 MB；本机保存，提交审核时打包。'],
           ],
         },

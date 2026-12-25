@@ -146,3 +146,19 @@ it('升级阻塞不会伪装成空资源，关闭迟到连接后允许重试', a
   expect(await store.listScriptResources('own')).toEqual([saved])
   expect(open).toHaveBeenCalledTimes(3)
 })
+
+it('保存资源时把入口源码字节计入组件包总大小上限', async () => {
+  vi.stubGlobal('indexedDB', indexedDB)
+  const { COMPONENT_PACKAGE_MAX_BYTES } = await import('../src/component-package-limit')
+  const owner = 'package-limit-' + Date.now()
+  await expect(
+    saveScriptResource(owner, new File(['x'], 'data.txt'), COMPONENT_PACKAGE_MAX_BYTES + 1),
+  ).rejects.toThrow('组件包总大小不能超过 20 MB')
+  const saved = await saveScriptResource(owner, new File(['ok'], 'data.txt'), COMPONENT_PACKAGE_MAX_BYTES - 2)
+  expect(saved.size).toBe(2)
+  expect((await listScriptResources(owner)).length).toBe(1)
+  await expect(
+    saveScriptResource(owner, new File(['y'], 'more.txt'), COMPONENT_PACKAGE_MAX_BYTES - 1),
+  ).rejects.toThrow('组件包总大小不能超过 20 MB')
+  expect((await listScriptResources(owner)).length).toBe(1)
+})

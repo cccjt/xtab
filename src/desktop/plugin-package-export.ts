@@ -1,4 +1,6 @@
 /** 插件包导出：官方开源组件在客户端生成可被商城导入的 zip。 */
+import { COMPONENT_PACKAGE_MAX_BYTES } from '../component-package-limit'
+
 export interface PluginPackageZipEntry {
   path: string
   content: string | Uint8Array
@@ -31,14 +33,21 @@ function dosTimestamp(date = new Date()) {
 export function buildPluginPackageZip(files: PluginPackageZipEntry[]): ArrayBuffer {
   if (!files.length) throw Error('插件包至少需要一个文件')
   const encoder = new TextEncoder()
+  const prepared = files.map((file) => ({
+    name: encoder.encode(file.path),
+    data: typeof file.content === 'string' ? encoder.encode(file.content) : file.content,
+  }))
+  // 组件包总大小按入口源码与全部内置资源文件的 UTF-8 字节合计计算。
+  const totalBytes = prepared.reduce((sum, item) => sum + item.data.length, 0)
+  if (totalBytes > COMPONENT_PACKAGE_MAX_BYTES) throw Error('组件包总大小不能超过 20 MB（入口源码与内置资源合计）')
   const stamp = dosTimestamp()
   const localParts: Uint8Array[] = []
   const centralParts: Uint8Array[] = []
   let offset = 0
 
-  for (const file of files) {
-    const name = encoder.encode(file.path)
-    const data = typeof file.content === 'string' ? encoder.encode(file.content) : file.content
+  for (const item of prepared) {
+    const name = item.name
+    const data = item.data
     const crc = crc32(data)
 
     const local = new Uint8Array(30 + name.length)

@@ -425,3 +425,10 @@ it('版本记录含 null 时间与非法版本号时仍返回全部作者组件'
     expect.objectContaining({ version: '1.0.0', publishedAt: '', reviewTime: '' }),
   ])
 })
+
+it('组件源码不再按 200,000 字符限制，超过旧字符上限但组件包未超 20 MB 仍可保存', async () => {
+  const source = draft.source + '\n// ' + 'a'.repeat(210_000)
+  const saved = (await pluginService({ params: { action: 'save', ...draft, source } })) as any
+  expect(saved.plugin.source.length).toBeGreaterThan(200_000)
+  expect(saved.plugin.local).toBe(true)
+})

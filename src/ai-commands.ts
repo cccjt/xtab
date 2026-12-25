@@ -5,6 +5,7 @@ import { WIDGET_RUNTIME_COMMANDS, validateWidgetRuntimeCommand, type WidgetRunti
 import { AI_BROWSER_COMMANDS, type AiBrowserTools } from './ai-browser'
 import { listScriptDrafts, readScriptDraft, saveScriptDraft } from './script-draft-store'
 import { uploadDesktopIcon } from './icon-service'
+import { COMPONENT_PACKAGE_MAX_BYTES, assertComponentPackageSize } from './component-package-limit'
 import type { AiDesktopItem, AiDesktopSnapshot } from './ai-desktop'
 import {
   cloneDesktop,
@@ -38,6 +39,8 @@ export interface AiPluginPort {
   copyResources?(original: any, copy: any, owned: boolean, files?: Map<string, Uint8Array>): Promise<void>
   submissionPackage?(plugin: any, source: string): Promise<Blob>
   deleteLocalDraft?(id: string): Promise<boolean>
+  /** 把工作副本资源包同步到沿用旧 scriptUid 的桌面实例包键，保留实例存储身份。 */
+  copyPackage?(fromId: string, toId: string): Promise<void>
 }
 export interface AiCommandDeps {
   mode: 'extension' | 'web'
@@ -84,6 +87,12 @@ async function saveWorkingDraft(deps: AiCommandDeps, known: any, payload: Record
   const needsResources = known?.hasPackage && (!known.local || known.resourceOwner)
   if (needsResources && (!deps.plugin.prepareResources || !deps.plugin.copyResources)) throw Error('当前环境不支持完整复制组件资源包')
   const files = needsResources ? await deps.plugin.prepareResources!(known, !copied) : undefined
+  const sourceText = typeof payload.source === 'string' ? payload.source : ''
+  if (sourceText) {
+    let resourceBytes = 0
+    if (files) for (const bytes of files.values()) resourceBytes += bytes.length
+    assertComponentPackageSize(sourceText, resourceBytes)
+  }
   const saved = pluginOf(await deps.plugin.call({ action: 'save', ...payload }))
   if (needsResources) await deps.plugin.copyResources!(known, saved, !copied, files)
   return saved
@@ -315,7 +324,7 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
   }
 
   if (method === 'widget.create') {
-    const source = requireString(params.source, 'source', 200_000)
+    const source = requireString(params.source, 'source', COMPONENT_PACKAGE_MAX_BYTES)
     const meta = readScriptMeta(source, {
       name: params.name,
       description: params.description,
@@ -469,6 +478,16 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
       updatedItems = mutation.result
     }
     for (const target of [...updatedTargets, ...copiedTargets]) await persistAiDraft(target, source, meta, plugin)
+    if (!copied && plugin?.local === true && plugin.hasPackage && deps.plugin.copyPackage) {
+      // 已打包的云实例保留原 scriptUid 作为包键与存储身份，需要把工作副本资源包同步过去。
+      const keys = new Set<string>()
+      for (const target of updatedTargets) {
+        const config = target.config || {}
+        if (config.pluginPackage !== false && typeof config.scriptUid === 'string' && config.scriptUid && config.scriptUid !== plugin.id)
+          keys.add(config.scriptUid)
+      }
+      for (const key of keys) await deps.plugin.copyPackage(plugin.id, key)
+    }
     return { plugin, source, updatedItems, ...(copied ? { copied: true, item: copiedItem, originalPluginId: effectivePluginId } : {}) }
   }
 
@@ -598,7 +617,8 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
       }
       if (!source) source = String(plugin?.source || '')
     }
-    source = requireString(source, 'source 或 pluginId', 200_000)
+    source = requireString(source, 'source 或 pluginId', COMPONENT_PACKAGE_MAX_BYTES)
+    assertComponentPackageSize(source)
     const meta = readScriptMeta(source, {
       name: params.name || plugin?.name,
       description: params.description || plugin?.description,

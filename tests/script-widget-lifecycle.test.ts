@@ -1856,8 +1856,11 @@ it('详情支持 title、showClose、mask、maskBlur 与 draggable 配置', asyn
   await expect(w.exposed.updateDetail({ showClose: 'false' })).rejects.toThrow('showClose')
   await w.exposed.changeView('card')
 
-  // 拖拽仅显式开启且显示宿主标题栏时生效，移动范围限制在视口内。
+  // 拖拽默认开启且显示宿主标题栏时生效，移动范围限制在视口内。
   w.detailElement.getBoundingClientRect = () => ({ left: 300, top: 200, width: 600, height: 400, right: 900, bottom: 600 })
+  await w.exposed.changeView('detail', { options: { header: true } })
+  expect(w.detail().attrs.class).toContain('is-draggable')
+  await w.exposed.changeView('card')
   await w.exposed.changeView('detail', { options: { header: true, draggable: true } })
   let captured = false
   const target = {
@@ -1905,10 +1908,23 @@ it('详情支持 title、showClose、mask、maskBlur 与 draggable 配置', asyn
   expect(captured).toBe(false)
   expect(w.exposed.status().detail.dragging).toBe(false)
   await w.exposed.changeView('card')
-  // 未开启 draggable 时标题栏没有拖动事件。
-  await w.exposed.changeView('detail', { options: { header: true } })
+  // 显式关闭 draggable 时标题栏没有拖动事件。
+  await w.exposed.changeView('detail', { options: { header: true, draggable: false } })
   expect(w.detail().attrs.class).not.toContain('is-draggable')
   await w.exposed.changeView('card')
+})
+
+it('沉浸式详情声明 dragRegion 后默认允许移动位置，draggable:false 可禁用', async () => {
+  const w = widget()
+  await w.frame.attrs.onLoad()
+  const zone = () => w.detail().children.flat(Infinity).find((node: any) => typeof node?.attrs?.class === 'string' && node.attrs.class.includes('xtab-script-detail-dragzone'))
+  await w.exposed.changeView('detail', { options: { header: false, dragRegion: { x: 0, y: 0, width: 240, height: 36 } } })
+  expect(w.detail().attrs.class).toContain('is-draggable')
+  expect(w.exposed.status().detail.draggable).toBe(true)
+  expect(zone()?.attrs?.style).toMatchObject({ left: '0px', top: '0px', width: '240px', height: '36px' })
+  await w.exposed.updateDetail({ draggable: false })
+  expect(w.detail().attrs.class).not.toContain('is-draggable')
+  expect(zone()).toBeFalsy()
 })
 
 

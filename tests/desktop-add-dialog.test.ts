@@ -756,6 +756,201 @@ it('已发布作品存在未提交工作草稿时只显示草稿卡片', async (
   expect(view.errors).toEqual([])
 })
 
+it('本机工作副本与脚本草稿同关联云端作品时只显示一张卡片并统计实例', async () => {
+  const cloud = {
+    ...pendingPlugin(),
+    id: 'p-cloud-published',
+    name: '云盘',
+    status: 1,
+    published: true,
+    local: false,
+    updatedAt: '2026-12-20T00:00:00.000Z',
+  }
+  const working = {
+    ...pendingPlugin(),
+    id: 'local-work-cloud',
+    name: '云盘',
+    status: 0,
+    published: false,
+    local: true,
+    pluginId: cloud.id,
+    updatedAt: '2026-12-25T12:23:45.572Z',
+  }
+  const draft = {
+    ...fixtureDraft,
+    id: 'work-script-cloud',
+    name: '云盘',
+    pluginId: working.id,
+    updatedAt: 20,
+  }
+  vi.spyOn(scriptDraftStore, 'listScriptDrafts').mockResolvedValue([draft as any])
+  const initial = desktop()
+  initial.navConfig[0].children = [
+    {
+      id: 'cloud-copy',
+      type: 'component',
+      component: 'xtabScript',
+      name: '云盘',
+      size: '2x2',
+      config: { pluginId: working.id, scriptUid: draft.id, localDraft: true, scriptEnabled: true },
+    },
+  ]
+  const view = await mount(initial, undefined, [cloud as any, working as any])
+  await vi.waitFor(() => expect(storeCard(view, '云盘')).toBeTruthy())
+  expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(1)
+  const text = nodeText(storeCard(view, '云盘'))
+  expect(text).toContain('草稿')
+  expect(text).toContain('1 个实例')
+  expect(text).not.toContain('副本')
+  expect(view.errors).toEqual([])
+})
+
+it('旧数据里工作副本与脚本草稿都指向云端标识时仍合并为一张卡片', async () => {
+  const cloud = {
+    ...pendingPlugin(),
+    id: 'p-cloud-published',
+    name: '云盘',
+    status: 1,
+    published: true,
+    local: false,
+    updatedAt: '2026-12-20T00:00:00.000Z',
+  }
+  const working = {
+    ...pendingPlugin(),
+    id: 'local-work-cloud',
+    name: '云盘',
+    status: 0,
+    published: false,
+    local: true,
+    pluginId: cloud.id,
+    updatedAt: '2026-12-25T12:23:45.572Z',
+  }
+  // 旧保存逻辑把脚本草稿的 pluginId 写成了云端标识，而不是本机工作副本标识。
+  const draft = {
+    ...fixtureDraft,
+    id: 'work-script-cloud',
+    name: '云盘',
+    pluginId: cloud.id,
+    updatedAt: 20,
+  }
+  vi.spyOn(scriptDraftStore, 'listScriptDrafts').mockResolvedValue([draft as any])
+  const initial = desktop()
+  initial.navConfig[0].children = [
+    {
+      id: 'cloud-copy',
+      type: 'component',
+      component: 'xtabScript',
+      name: '云盘',
+      size: '2x2',
+      config: { pluginId: working.id, scriptUid: draft.id, localDraft: true, scriptEnabled: true },
+    },
+  ]
+  const view = await mount(initial, undefined, [cloud as any, working as any])
+  await vi.waitFor(() => expect(storeCard(view, '云盘（副本）')).toBeTruthy())
+  expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(1)
+  expect(nodeText(storeCard(view, '云盘（副本）'))).toContain('1 个实例')
+  expect(view.errors).toEqual([])
+})
+
+it('保存工作副本脚本草稿时关联保持指向本机工作副本', async () => {
+  const cloud = {
+    ...pendingPlugin(),
+    id: 'p-cloud-published',
+    name: '云盘',
+    status: 1,
+    published: true,
+    local: false,
+    updatedAt: '2026-12-20T00:00:00.000Z',
+  }
+  const working = {
+    ...pendingPlugin(),
+    id: 'local-work-cloud',
+    name: '云盘',
+    status: 0,
+    published: false,
+    local: true,
+    pluginId: cloud.id,
+    updatedAt: '2026-12-25T12:23:45.572Z',
+  }
+  const draft = {
+    ...fixtureDraft,
+    id: 'work-script-cloud',
+    name: '云盘',
+    pluginId: working.id,
+    updatedAt: 20,
+  }
+  vi.spyOn(scriptDraftStore, 'listScriptDrafts').mockResolvedValue([draft as any])
+  vi.spyOn(scriptDraftStore, 'readScriptDraft').mockResolvedValue(draft as any)
+  const saved = vi.spyOn(scriptDraftStore, 'saveScriptDraft').mockImplementation(async (input: any) => ({
+    ...input,
+    createdAt: 1,
+    updatedAt: 2,
+  }))
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const view = await mount(initial, undefined, [cloud as any, working as any])
+  await vi.waitFor(() => expect(storeCard(view, '云盘')).toBeTruthy())
+  const edit = flattenNodes(storeCard(view, '云盘')).find((el) => el.tag === 'button' && nodeText(el) === '编辑')!
+  edit.props.onClick({ stopPropagation() {} })
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'textarea')).toBe(true))
+  view.button('保存').props.onClick()
+  await vi.waitFor(() => expect(saved).toHaveBeenCalled())
+  expect(saved.mock.calls.at(-1)![0]).toMatchObject({ id: draft.id, pluginId: working.id })
+  expect(view.errors).toEqual([])
+})
+
+it('从桌面编辑本机工作副本时沿用实例的脚本草稿键', async () => {
+  const cloud = {
+    ...pendingPlugin(),
+    id: 'p-cloud-published',
+    name: '云盘',
+    status: 1,
+    published: true,
+    local: false,
+    updatedAt: '2026-12-20T00:00:00.000Z',
+  }
+  const working = {
+    ...pendingPlugin(),
+    id: 'local-work-cloud',
+    name: '云盘',
+    status: 0,
+    published: false,
+    local: true,
+    pluginId: cloud.id,
+    updatedAt: '2026-12-25T12:23:45.572Z',
+  }
+  const draft = {
+    ...fixtureDraft,
+    id: 'work-script-cloud',
+    name: '云盘',
+    pluginId: working.id,
+    updatedAt: 20,
+  }
+  vi.spyOn(scriptDraftStore, 'listScriptDrafts').mockResolvedValue([draft as any])
+  vi.spyOn(scriptDraftStore, 'readScriptDraft').mockResolvedValue(draft as any)
+  const saved = vi.spyOn(scriptDraftStore, 'saveScriptDraft').mockImplementation(async (input: any) => ({
+    ...input,
+    createdAt: 1,
+    updatedAt: 2,
+  }))
+  const initial = desktop()
+  const entry = {
+    id: 'cloud-copy',
+    type: 'component',
+    component: 'xtabScript',
+    name: '云盘',
+    size: '2x2',
+    config: { pluginId: working.id, scriptUid: draft.id, localDraft: true, scriptEnabled: true },
+  }
+  initial.navConfig[0].children = [entry]
+  const view = await mount(initial, entry, [cloud as any, working as any])
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'textarea')).toBe(true))
+  view.button('保存').props.onClick()
+  await vi.waitFor(() => expect(saved).toHaveBeenCalled())
+  expect(saved.mock.calls.at(-1)![0]).toMatchObject({ id: draft.id, pluginId: working.id })
+  expect(view.errors).toEqual([])
+})
+
 it('AI 送审后经本机工作副本关联待审核作品，只显示待审核卡片', async () => {
   const pending = { ...pendingPlugin(), id: 'p-ai-pending', name: '日历', status: 2, updatedAt: '2026-12-22T00:00:00.000Z' }
   const working = {
@@ -1090,35 +1285,15 @@ it('原作者重新编辑已发布作品时恢复本机较新源码，保存和�
   expect(view.errors).toEqual([])
 })
 
-it('创建页「添加到桌面」保存为本机草稿后生成卡片并关闭商城', async () => {
+it('创建页「提交审核发布」只请求 publish，草稿同步保存在本机', async () => {
   const initial = desktop()
   initial.navConfig[0].children = []
   const view = await mount(initial)
   view.button('创建组件').props.onClick()
   await nextTick()
-  view.button('添加到桌面').props.onClick()
-  await vi.waitFor(() => expect(view.close).toHaveBeenCalledTimes(1))
-  const actions = view.service.mock.calls.map(([, params]) => params.action)
-  // 保存只写本机草稿，不再请求服务端 save。
-  expect(actions).not.toContain('save')
-  const saved = view.change.mock.calls.at(-1)?.[0] as Desktop
-  const added = (saved.navConfig[0].children as Record<string, any>[]).at(-1)!
-  expect(added).toMatchObject({ component: 'xtabScript', config: { scriptEnabled: true } })
-  // 纯本机脚本不写 pluginId，运行时按 scriptUid 直接读取本机资源。
-  expect(added.config.pluginId).toBeUndefined()
-  expect(added.config.scriptUid).toBeTruthy()
-  expect('sourceScript' in added.config).toBe(false)
-  expect(view.errors).toEqual([])
-})
-
-it('提交审核只请求 publish，草稿同步保存在本机', async () => {
-  const initial = desktop()
-  initial.navConfig[0].children = []
-  const view = await mount(initial)
-  view.button('创建组件').props.onClick()
-  await nextTick()
-  view.button('发布到商店').props.onClick()
-  await confirmStorePublish(view)
+  expect(view.nodes().some((node) => node.tag === 'button' && nodeText(node) === '添加到桌面')).toBe(false)
+  view.button('提交审核发布').props.onClick()
+  await confirmStorePublish(view, '提交审核发布')
   await vi.waitFor(() => expect(view.service.mock.calls.some(([, params]) => params.action === 'publish')).toBe(true))
   const actions = view.service.mock.calls.map(([, params]) => params.action)
   expect(actions).not.toContain('save')
@@ -1401,19 +1576,20 @@ function pendingPlugin() {
   }
 }
 
-async function confirmStorePublish(view: Awaited<ReturnType<typeof mount>>) {
+async function confirmStorePublish(view: Awaited<ReturnType<typeof mount>>, label = '发布到商店') {
   await nextTick()
   const dialog = view.nodes().find((node) => node.props.class === 'el-message-box')
   expect(dialog, '发布前应说明锁定与审核规则').toBeTruthy()
   expect(nodeText(dialog!)).toContain('审核期间不能继续编辑')
   expect(nodeText(dialog!)).toContain('审核通过后上架')
   flattenNodes(dialog!)
-    .find((node) => node.tag === 'button' && nodeText(node) === '发布到商店')!
+    .find((node) => node.tag === 'button' && nodeText(node) === label)!
     .props.onClick()
   await nextTick()
 }
 
-it.each(['detail', 'editor', 'menu'])('发布到商店统一确认且取消不提交：%s', async (surface) => {
+it.each(['detail', 'editor', 'menu'])('提交审核发布统一确认且取消不提交：%s', async (surface) => {
+  const label = surface === 'menu' ? '发布到商店' : '提交审核发布'
   const initial = desktop()
   const entry = (initial.navConfig[0].children as any[])[1]
   const view = await mount(initial, surface === 'editor' ? entry : undefined, [], undefined, surface === 'detail' ? entry : undefined)
@@ -1423,19 +1599,23 @@ it.each(['detail', 'editor', 'menu'])('发布到商店统一确认且取消不�
     await nextTick()
     view
       .nodes()
-      .find((node) => node.tag === 'li' && nodeText(node) === '发布到商店')!
+      .find((node) => node.tag === 'li' && nodeText(node) === label)!
       .props.onClick()
   } else {
-    const publish = view.button('发布到商店')
+    const publish = view.button(label)
     if (surface === 'detail') {
       expect(String(publish.props.class)).toContain('xtab-store-primary')
       expect(view.nodes().some((node) => node.tag === 'button' && nodeText(node) === '添加到桌面')).toBe(false)
       expect(view.button('复制为副本')).toBeTruthy()
     }
+    if (surface === 'editor') expect(view.nodes().some((node) => node.tag === 'button' && nodeText(node) === '添加到桌面')).toBe(false)
     publish.props.onClick()
   }
   await nextTick()
   expect(view.service.mock.calls.some(([, params]) => params.action === 'publish')).toBe(false)
+  const dialog = view.nodes().find((node) => node.props.class === 'el-message-box')
+  expect(dialog).toBeTruthy()
+  expect(flattenNodes(dialog!).some((node) => node.tag === 'button' && nodeText(node) === label)).toBe(true)
   view.button('取消').props.onClick()
   await nextTick()
   expect(view.nodes().some((node) => node.props.class === 'el-message-box')).toBe(false)
@@ -1443,7 +1623,7 @@ it.each(['detail', 'editor', 'menu'])('发布到商店统一确认且取消不�
   expect(view.change).not.toHaveBeenCalled()
 })
 
-it('发布到商店失败保留编辑，重试仅确认一次且成功后锁定', async () => {
+it('提交审核发布失败保留编辑，重试仅确认一次且成功后锁定', async () => {
   const view = await mount(desktop(), (desktop().navConfig[0].children as any[])[1])
   let fail = true
   view.service.mockImplementation(async (_name, params) => {
@@ -1455,14 +1635,14 @@ it('发布到商店失败保留编辑，重试仅确认一次且成功后锁定'
   })
   const code = view.nodes().find((node) => node.props.id === 'xtab-script-code')!
   code.props.onInput({ target: { value: source + '\n// 编辑保留' } })
-  view.button('发布到商店').props.onClick()
-  await confirmStorePublish(view)
+  view.button('提交审核发布').props.onClick()
+  await confirmStorePublish(view, '提交审核发布')
   await vi.waitFor(() => expect(view.nodes().some((node) => nodeText(node).includes('发布网络失败'))).toBe(true))
   expect(code.props.readOnly).toBe(false)
   expect(code.props.value).toContain('// 编辑保留')
   fail = false
-  view.button('发布到商店').props.onClick()
-  await confirmStorePublish(view)
+  view.button('提交审核发布').props.onClick()
+  await confirmStorePublish(view, '提交审核发布')
   await vi.waitFor(() => expect(view.service.mock.calls.filter(([, params]) => params.action === 'publish')).toHaveLength(2))
   await vi.waitFor(() => expect(view.nodes().some((node) => nodeText(node).includes('已提交待审核'))).toBe(true))
   expect(code.props.readOnly).toBe(true)
@@ -1485,9 +1665,9 @@ it.each(['editor', 'menu'])('提交审核期间显示居中 loading 且阻止误
     await nextTick()
     view.nodes().find((node) => node.tag === 'li' && nodeText(node) === '发布到商店')!.props.onClick()
   } else {
-    view.button('发布到商店').props.onClick()
+    view.button('提交审核发布').props.onClick()
   }
-  await confirmStorePublish(view)
+  await confirmStorePublish(view, surface === 'menu' ? '发布到商店' : '提交审核发布')
   await vi.waitFor(() => expect(view.nodes().some((node) => node.props.class === 'xtab-submit-overlay')).toBe(true))
   const overlay = view.nodes().find((node) => node.props.class === 'xtab-submit-overlay')!
   expect(overlay.props.role).toBe('status')
@@ -1514,7 +1694,7 @@ it.each(['editor', 'menu'])('提交审核期间显示居中 loading 且阻止误
   expect(view.close).toHaveBeenCalledTimes(1)
 })
 
-it('发布到商店原版本审核中只读，取消审核前不能修改或再次送审', async () => {
+it('编辑页原版本审核中只读，显示取消审核发布且取消前不能修改或再次送审', async () => {
   const initial = desktop()
   const entry = (initial.navConfig[0].children as any[])[1]
   entry.config.pluginId = 'locked-original'
@@ -1526,7 +1706,8 @@ it('发布到商店原版本审核中只读，取消审核前不能修改或再�
   code.props.onInput({ target: { value: '不应写入' } })
   expect(code.props.value).toContain('@name 原名称')
   expect(view.button('保存').props.disabled).toBe(true)
-  expect(view.button('发布到商店').props.disabled).toBe(true)
+  expect(view.button('取消审核发布').props.disabled).toBe(false)
+  expect(view.nodes().some((node) => node.tag === 'button' && nodeText(node) === '提交审核发布')).toBe(false)
 })
 
 it.each([1, 2, 3])('已发布作品不再显示副本草稿，审核中锁定，驳回后恢复编辑：状态 %s', async (status) => {
@@ -1553,10 +1734,15 @@ it.each([1, 2, 3])('已发布作品不再显示副本草稿，审核中锁定，
     flattenNodes(card)
       .find((node) => node.tag === 'button' && nodeText(node) === '编辑')!
       .props.onClick({ stopPropagation() {} })
-    await vi.waitFor(() => expect(view.nodes().find((node) => node.props.id === 'xtab-script-code')).toBeTruthy())
-    expect(view.nodes().find((node) => node.props.id === 'xtab-script-code')?.props.readOnly).toBe(false)
+    await vi.waitFor(() => expect(view.nodes().find((node) => node.props.id === 'xtab-script-code')?.props.value).toContain('@name 原名称'))
+    const code = view.nodes().find((node) => node.props.id === 'xtab-script-code')!
+    expect(code.props.readOnly).toBe(false)
     expect(view.button('保存').props.disabled).toBe(false)
-    expect(view.button('发布到商店').props.disabled).toBe(false)
+    // 已发布且未修改时提交按钮置灰，修改源码后才恢复可点击。
+    expect(view.button('提交审核发布').props.disabled).toBe(true)
+    code.props.onInput({ target: { value: source + '\n// 修改已发布内容' } })
+    await nextTick()
+    expect(view.button('提交审核发布').props.disabled).toBe(false)
     return
   }
   await vi.waitFor(() => expect(view.nodes().some((node) => node.tag === 'article' && nodeText(node).includes('副本'))).toBe(true))
@@ -1564,9 +1750,9 @@ it.each([1, 2, 3])('已发布作品不再显示副本草稿，审核中锁定，
   flattenNodes(card)
     .find((node) => node.tag === 'button' && nodeText(node) === '编辑')!
     .props.onClick({ stopPropagation() {} })
-  await vi.waitFor(() => expect(view.nodes().find((node) => node.props.id === 'xtab-script-code')).toBeTruthy())
+  await vi.waitFor(() => expect(view.nodes().find((node) => node.props.id === 'xtab-script-code')?.props.value).toContain('@name 原名称'))
   expect(view.nodes().find((node) => node.props.id === 'xtab-script-code')?.props.readOnly).toBe(false)
-  expect(view.button('发布到商店').props.disabled).toBe(false)
+  expect(view.button('提交审核发布').props.disabled).toBe(false)
 })
 
 it('待审核云端组件不被已送审备份与同名本机记录当作可编辑工作副本', async () => {
@@ -1619,9 +1805,9 @@ it('作者已发布组件可直接编辑为草稿并再次发布审核，无需�
       ? ({ plugin: { ...published, status: 2, published: false, version: '1.0.1', source: params.source } } as any)
       : { list: params.action === 'mine' ? [{ ...published, status: 2, published: false }] : [], plugins: [] },
   )
-  await vi.waitFor(() => expect(view.button('发布到商店').props.disabled).toBe(false))
-  view.button('发布到商店').props.onClick()
-  await confirmStorePublish(view)
+  await vi.waitFor(() => expect(view.button('提交审核发布').props.disabled).toBe(false))
+  view.button('提交审核发布').props.onClick()
+  await confirmStorePublish(view, '提交审核发布')
   await vi.waitFor(() => expect(view.nodes().some((node) => nodeText(node).includes('已提交待审核'))).toBe(true))
   expect(view.button('保存').props.disabled).toBe(true)
   expect(view.service.mock.calls.find(([, params]) => params.action === 'publish')![1].id).toBe(published.id)
@@ -1662,20 +1848,23 @@ it.each(['detail', 'menu'])('本人未发布云端组件从 %s 确认后真实�
   if (surface === 'detail') expect(view.button('发布到商店').props.disabled).toBe(true)
 })
 
-it.each(['detail', 'editor'])('待审核组件在 %s 显示取消审核按钮，回执同步状态且不重复提交', async (surface) => {
+it.each(['detail', 'editor'])('待审核组件在 %s 显示取消审核发布入口，回执同步状态且不重复提交', async (surface) => {
   const owned = [pendingPlugin()]
+  const cancelLabel = surface === 'editor' ? '取消审核发布' : '取消审核'
   const view = await mount(desktop(), undefined, owned)
   await vi.waitFor(() => expect(view.nodes().some((el) => el.text === '待审核作品')).toBe(true))
   const card = storeCard(view, '待审核作品')
-  expect(flattenNodes(card).some((el) => el.tag === 'button' && nodeText(el) === '取消审核')).toBe(false)
+  expect(flattenNodes(card).some((el) => el.tag === 'button' && nodeText(el) === cancelLabel)).toBe(false)
   if (surface === 'detail') card.props.onClick()
   if (surface === 'editor')
     flattenNodes(card)
       .find((el) => el.tag === 'button' && nodeText(el) === '编辑')!
       .props.onClick({ stopPropagation() {} })
   await nextTick()
-  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '取消审核')).toBe(true))
-  const cancel = view.button('取消审核')
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === cancelLabel)).toBe(true))
+  if (surface === 'editor')
+    expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '提交审核发布')).toBe(false)
+  const cancel = view.button(cancelLabel)
   let resolveCancel!: (value: any) => void
   view.service.mockImplementation(async (_name, params) => {
     if (params.action === 'cancelAudit')
@@ -1689,12 +1878,12 @@ it.each(['detail', 'editor'])('待审核组件在 %s 显示取消审核按钮，
   cancel.props.onClick(event)
   await nextTick()
   await vi.waitFor(() => expect(view.service.mock.calls.filter(([, p]) => p.action === 'cancelAudit')).toHaveLength(1))
-  expect(view.button('取消审核').props.disabled).toBe(true)
+  expect(view.button(cancelLabel).props.disabled).toBe(true)
   owned[0] = { ...owned[0], status: 0 }
   resolveCancel({ plugin: owned[0] })
-  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '取消审核')).toBe(false))
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === cancelLabel)).toBe(false))
   expect(view.nodes().some((el) => nodeText(el).includes('草稿'))).toBe(true)
-  if (surface === 'editor') expect(view.button('发布到商店')).toBeTruthy()
+  if (surface === 'editor') expect(view.button('提交审核发布')).toBeTruthy()
   expect(view.change).not.toHaveBeenCalled()
   expect(view.errors).toEqual([])
 })
@@ -1837,6 +2026,119 @@ it('桌面组件属性复用详情页：开源组件显示编辑并可进入代�
   expect(view.errors).toEqual([])
 })
 
+/** 构造桌面属性入口：指定组件实例与插件绑定标识。 */
+function propertyEntry(pluginId: string, name = '云枢副本') {
+  const initial = desktop()
+  const entry = structuredClone((initial.navConfig[0].children as Record<string, any>[])[1])
+  entry.name = name
+  entry.config = { scriptUid: pluginId, pluginId, scriptEnabled: true, pluginOpenSource: true }
+  ;(initial.navConfig[0].children as Record<string, any>[])[1] = entry
+  return { initial, entry }
+}
+
+it('桌面组件属性把添加到桌面改为提交审核发布，提交后切换取消审核发布并可撤回', async () => {
+  const { initial, entry } = propertyEntry('local-yunshu')
+  const localDraft = { ...pendingPlugin(), id: 'local-yunshu', name: '云枢副本', status: 0, published: false, local: true }
+  const view = await mount(initial, undefined, [localDraft], undefined, entry)
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '提交审核发布')).toBe(true))
+  expect(view.nodes().some((el) => el.tag === 'button' && ['添加到桌面', '取消审核', '取消审核发布'].includes(nodeText(el)))).toBe(false)
+  expect(view.button('提交审核发布').props.disabled).toBe(false)
+
+  const submitted = { ...pendingPlugin(), id: 'cloud-yunshu', name: '云枢副本', status: 2, published: false }
+  view.service.mockImplementation(async (_name, params) => {
+    if (params.action === 'publish') return { plugin: submitted } as any
+    if (params.action === 'cancelAudit') return { plugin: { ...submitted, status: 0, published: false } } as any
+    return { list: params.action === 'mine' ? [submitted] : [], plugins: [] }
+  })
+  view.button('提交审核发布').props.onClick()
+  await nextTick()
+  const dialog = view.nodes().find((node) => node.props.class === 'el-message-box')!
+  expect(nodeText(dialog)).toContain('审核期间不能继续编辑')
+  flattenNodes(dialog)
+    .find((node) => node.tag === 'button' && nodeText(node) === '提交审核发布')!
+    .props.onClick()
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '取消审核发布')).toBe(true))
+  expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '提交审核发布')).toBe(false)
+  expect(view.button('取消审核发布').props.disabled).toBe(false)
+
+  view.button('取消审核发布').props.onClick({ stopPropagation() {} })
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '提交审核发布')).toBe(true))
+  expect(view.button('提交审核发布').props.disabled).toBe(false)
+  expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '取消审核发布')).toBe(false)
+  expect(view.errors).toEqual([])
+})
+
+it('桌面组件属性已发布且无未提交改动时提交审核发布置灰，出现本机工作副本后恢复可点', async () => {
+  const published = { ...pendingPlugin(), id: 'cloud-published', name: '已发布作品', status: 1, published: true }
+  const first = propertyEntry('cloud-published', '已发布作品')
+  const clean = await mount(first.initial, undefined, [published], undefined, first.entry)
+  await vi.waitFor(() => expect(clean.nodes().some((el) => el.tag === 'button' && nodeText(el) === '提交审核发布')).toBe(true))
+  expect(clean.button('提交审核发布').props.disabled).toBe(true)
+  expect(clean.nodes().some((el) => el.tag === 'button' && ['添加到桌面', '取消审核'].includes(nodeText(el)))).toBe(false)
+  clean.unmount()
+
+  vi.spyOn(draftStore, 'listScriptDrafts').mockResolvedValue([
+    {
+      ...published,
+      id: 'local-editor-cloud-published',
+      pluginId: published.id,
+      submitted: false,
+      source: source + '\n// 本机改动',
+      createdAt: 1,
+      updatedAt: 2,
+    } as any,
+  ])
+  const second = propertyEntry('cloud-published', '已发布作品')
+  const modified = await mount(second.initial, undefined, [published], undefined, second.entry)
+  await vi.waitFor(() =>
+    expect(
+      modified.nodes().some((el) => el.tag === 'button' && nodeText(el) === '提交审核发布' && el.props.disabled === false),
+    ).toBe(true),
+  )
+  expect(modified.errors).toEqual([])
+})
+
+it('桌面组件属性已发布且有本机改动时提交工作副本送审并切换为取消审核发布', async () => {
+  const published = { ...pendingPlugin(), id: 'cloud-modified', name: '已发布改动', status: 1, published: true }
+  const working = {
+    ...published,
+    id: 'local-editor-cloud-modified',
+    pluginId: published.id,
+    submitted: false,
+    source: source + '\n// 本机改动',
+    createdAt: 1,
+    updatedAt: 2,
+  }
+  vi.spyOn(draftStore, 'listScriptDrafts').mockResolvedValue([working as any])
+  vi.spyOn(draftStore, 'readScriptDraft').mockImplementation(async (id) => (id === working.id ? (working as any) : null))
+  const saved = vi.spyOn(draftStore, 'saveScriptDraft')
+  const { initial, entry } = propertyEntry('cloud-modified', '已发布改动')
+  const view = await mount(initial, undefined, [published], undefined, entry)
+  await vi.waitFor(() =>
+    expect(
+      view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '提交审核发布' && el.props.disabled === false),
+    ).toBe(true),
+  )
+  view.service.mockImplementation(async (_name, params) => {
+    if (params.action === 'publish')
+      return { plugin: { ...published, status: 2, published: false, source: params.source } } as any
+    return { list: params.action === 'mine' ? [published] : [], plugins: [] }
+  })
+  view.button('提交审核发布').props.onClick()
+  await nextTick()
+  const dialog = view.nodes().find((node) => node.props.class === 'el-message-box')!
+  flattenNodes(dialog)
+    .find((node) => node.tag === 'button' && nodeText(node) === '提交审核发布')!
+    .props.onClick()
+  await vi.waitFor(() => expect(view.service.mock.calls.some(([, params]) => params.action === 'publish')).toBe(true))
+  const request = view.service.mock.calls.find(([, params]) => params.action === 'publish')![1]
+  expect(request.source).toContain('// 本机改动')
+  expect(request.id).toBe('cloud-modified')
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '取消审核发布')).toBe(true))
+  expect(saved).toHaveBeenCalled()
+  expect(view.errors).toEqual([])
+})
+
 it('详情底栏的闭源组件均不显示编辑或复制，包括作者和本地脚本', async () => {
   const closed = desktop()
   const entry = structuredClone((closed.navConfig[0].children as Record<string, any>[])[1])
@@ -1889,48 +2191,6 @@ it('桌面组件属性打开旧内置组件详情，不显示脚本编辑', asyn
   await nextTick()
   expect(view.nodes().some((el) => el.tag === 'div' && el.props.class === 'xtab-detail-page')).toBe(true)
   expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '编辑')).toBe(false)
-  expect(view.errors).toEqual([])
-})
-
-it('固定布局添加卡片追加到最后一个图标/卡片之后，不回填前面空位', async () => {
-  const initial = desktop()
-  initial.navConfig[0].children = [
-    { id: 'top', type: 'icon', name: '顶部', url: 'https://example.com', size: '1x1', pos: '4:1,1' },
-    { id: 'wide', type: 'component', name: '卡片', size: '2x2', pos: '4:1,2' },
-    { id: 'last', type: 'icon', name: '最后', url: 'https://example.com', size: '1x1', pos: '4:1,4' },
-  ]
-  const view = await mount(initial)
-  view.button('创建组件').props.onClick()
-  await nextTick()
-  view.button('添加到桌面').props.onClick()
-  await vi.waitFor(() => expect(view.close).toHaveBeenCalledTimes(1))
-  const saved = view.change.mock.calls.at(-1)?.[0] as Desktop
-  const items = saved.navConfig[0].children as Record<string, any>[]
-  expect(items).toHaveLength(4)
-  // 第一行第 3-4 列虽是可用空位，新卡片仍应接在最后一行最后条目后面 (2,4)。
-  expect(items[3].pos).toBe('4:2,4')
-  expect(view.errors).toEqual([])
-})
-
-it('自由布局添加卡片按已有条目的像素坐标追加并保存像素落点', async () => {
-  const initial = desktop()
-  initial.baseConfig.icon = { autoSort: false }
-  initial.navConfig[0].children = [
-    { id: 'left', type: 'icon', name: '左', url: 'https://example.com', size: '1x1', pos: '4:1,1', freePosition: { x: 0, y: 60 } },
-    { id: 'right', type: 'icon', name: '右', url: 'https://example.com', size: '1x1', pos: '4:2,1', freePosition: { x: 120, y: 60 } },
-  ]
-  const view = await mount(initial)
-  view.button('创建组件').props.onClick()
-  await nextTick()
-  view.button('添加到桌面').props.onClick()
-  await vi.waitFor(() => expect(view.close).toHaveBeenCalledTimes(1))
-  const saved = view.change.mock.calls.at(-1)?.[0] as Desktop
-  const items = saved.navConfig[0].children as Record<string, any>[]
-  // 单格预览不再被强制放大为两格，直接接在右条目的像素位置后。
-  expect(items[2].size).toBe('1x1')
-  expect(items[2].freePosition).toEqual({ x: 200, y: 60 })
-  expect(items[2].gridPosition).toBe(items[2].pos)
-  expect(items[2].pos).toBe('4:4,2')
   expect(view.errors).toEqual([])
 })
 
@@ -1987,8 +2247,8 @@ it('详情将状态和资料放入首卡、作者置底，作者说明本机保�
       ? ({ plugin: { ...params, id: 'p-cloud', version: '1.0.0', status: 2 } } as any)
       : { list: [], plugins: [] },
   )
-  view.button('发布到商店').props.onClick()
-  await confirmStorePublish(view)
+  view.button('提交审核发布').props.onClick()
+  await confirmStorePublish(view, '提交审核发布')
   await vi.waitFor(() => expect(view.service.mock.calls.some(([, params]) => params.action === 'publish')).toBe(true))
   const request = view.service.mock.calls.find(([, params]) => params.action === 'publish')![1]
   expect(JSON.parse(request.introduction as string)).toEqual([
@@ -2039,8 +2299,8 @@ it('说明保存保留同一组件较新的源码草稿，直接审核也保存�
     .nodes()
     .find((node) => node.props['aria-label'] === '说明文字')!
     .props.onInput({ target: { childNodes: [{ nodeType: 3, textContent: '未手动保存的新说明' }] } })
-  view.button('发布到商店').props.onClick()
-  await confirmStorePublish(view)
+  view.button('提交审核发布').props.onClick()
+  await confirmStorePublish(view, '提交审核发布')
   await vi.waitFor(() => expect(view.service.mock.calls.some(([, params]) => params.action === 'publish')).toBe(true))
   expect(save.mock.calls[0]![0]).toMatchObject({ source: previous.source, version: '1.2.0', category: '开发' })
   const request = view.service.mock.calls.find(([, params]) => params.action === 'publish')![1]
@@ -2057,8 +2317,8 @@ it('未编辑说明的纯本机桌面详情直接审核不发送虚拟组件 ID'
   view.service.mockImplementation(async (_name, params) =>
     params.action === 'publish' ? ({ plugin: { ...params, id: 'p-cloud', status: 2 } } as any) : { list: [], plugins: [] },
   )
-  view.button('发布到商店').props.onClick()
-  await confirmStorePublish(view)
+  view.button('提交审核发布').props.onClick()
+  await confirmStorePublish(view, '提交审核发布')
   await vi.waitFor(() => expect(view.service.mock.calls.some(([, params]) => params.action === 'publish')).toBe(true))
   expect(view.service.mock.calls.find(([, params]) => params.action === 'publish')![1].id).toBeUndefined()
   expect(view.errors).toEqual([])
@@ -2086,8 +2346,8 @@ it('刷新后直接编辑桌面组件时审核恢复未加载列表中的本机�
   view.service.mockImplementation(async (_name, params) =>
     params.action === 'publish' ? ({ plugin: { ...params, id: 'p-cloud', status: 2 } } as any) : { list: [], plugins: [] },
   )
-  view.button('发布到商店').props.onClick()
-  await confirmStorePublish(view)
+  view.button('提交审核发布').props.onClick()
+  await confirmStorePublish(view, '提交审核发布')
   await vi.waitFor(() => expect(view.service.mock.calls.some(([, params]) => params.action === 'publish')).toBe(true))
   expect(view.service.mock.calls.find(([, params]) => params.action === 'publish')![1].introduction).toBe(introduction)
   expect(view.errors).toEqual([])
@@ -2159,12 +2419,12 @@ it('编辑器已读取旧云端说明时提交仍以本机图文草稿为准', a
     .find((node) => node.tag === 'button' && nodeText(node) === '编辑')!
     .props.onClick({ stopPropagation() {} })
   await nextTick()
-  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '发布到商店')).toBe(true))
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '提交审核发布')).toBe(true))
   view.service.mockImplementation(async (_name, params) =>
     params.action === 'publish' ? ({ plugin: { ...params, id: 'cloud-p', status: 2 } } as any) : { list: [cloud], plugins: [] },
   )
-  view.button('发布到商店').props.onClick()
-  await confirmStorePublish(view)
+  view.button('提交审核发布').props.onClick()
+  await confirmStorePublish(view, '提交审核发布')
   await vi.waitFor(() => expect(view.service.mock.calls.some(([, params]) => params.action === 'publish')).toBe(true))
   expect(view.service.mock.calls.find(([, params]) => params.action === 'publish')![1].introduction).toBe(introduction)
   expect(view.errors).toEqual([])
@@ -2197,8 +2457,8 @@ it('含说明包提交失败后重开本机草稿，重试仍一次发送完整�
       ? ({ plugin: { ...params, id: 'cloud-retry', version: '1.0.1', status: 2, hasPackage: false } } as any)
       : { list: [], plugins: [] }
   })
-  first.button('发布到商店').props.onClick()
-  await confirmStorePublish(first)
+  first.button('提交审核发布').props.onClick()
+  await confirmStorePublish(first, '提交审核发布')
   await vi.waitFor(() => expect(first.nodes().some((node) => nodeText(node).includes('测试上传失败'))).toBe(true))
   expect(draft).toMatchObject({ id: 'test-script', pluginId: '', introduction: '[{"type":"text","text":"待上传的说明"}]' })
   first.unmount()
@@ -2215,8 +2475,8 @@ it('含说明包提交失败后重开本机草稿，重试仍一次发送完整�
       ? ({ plugin: { ...params, id: 'cloud-retry', version: '1.0.2', status: 2, hasPackage: false } } as any)
       : { list: [], plugins: [] },
   )
-  second.button('发布到商店').props.onClick()
-  await confirmStorePublish(second)
+  second.button('提交审核发布').props.onClick()
+  await confirmStorePublish(second, '提交审核发布')
   await vi.waitFor(() => expect(second.service.mock.calls.some(([, params]) => params.action === 'publish')).toBe(true))
   const submitted = second.service.mock.calls.find(([, params]) => params.action === 'publish')![1]
   expect(submitted.id).toBeUndefined()
@@ -2422,14 +2682,14 @@ it('公开组件本机保存不改桌面，提交后锁定编辑且不覆盖公�
   view.button('保存').props.onClick()
   await vi.waitFor(() => expect(saved).toHaveBeenCalled())
   expect(view.change).not.toHaveBeenCalled()
-  await vi.waitFor(() => expect(view.button('发布到商店').props.disabled).toBe(false))
+  await vi.waitFor(() => expect(view.button('提交审核发布').props.disabled).toBe(false))
   view.service.mockImplementation(async (_name, params) =>
     params.action === 'publish'
       ? ({ plugin: { ...published, source: params.source, status: 2, published: false } } as any)
       : { list: params.action === 'mine' ? [{ ...published, status: 2, published: false }] : [], plugins: [] },
   )
-  view.button('发布到商店').props.onClick()
-  await confirmStorePublish(view)
+  view.button('提交审核发布').props.onClick()
+  await confirmStorePublish(view, '提交审核发布')
   await vi.waitFor(() => expect(view.nodes().some((node) => nodeText(node).includes('已提交待审核'))).toBe(true))
   expect(view.button('保存').props.disabled).toBe(true)
   expect(code.props.readOnly).toBe(true)
@@ -2451,7 +2711,7 @@ it('首次审核撤回前先保存本机草稿，删除云记录后清除关联�
     .find((node) => node.tag === 'button' && nodeText(node) === '编辑')!
     .props.onClick({ stopPropagation() {} })
   await nextTick()
-  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '取消审核')).toBe(true))
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '取消审核发布')).toBe(true))
   view.service.mockImplementation(async (_name, params) => {
     if (params.action === 'cancelAudit') {
       expect(saved).toHaveBeenCalledWith(expect.objectContaining({ source, pluginId: pending.id }))
@@ -2459,10 +2719,10 @@ it('首次审核撤回前先保存本机草稿，删除云记录后清除关联�
     }
     return { list: [], plugins: [] }
   })
-  view.button('取消审核').props.onClick({ stopPropagation() {} })
+  view.button('取消审核发布').props.onClick({ stopPropagation() {} })
   await vi.waitFor(() => expect(saved).toHaveBeenLastCalledWith(expect.objectContaining({ source, pluginId: '' })))
   expect(view.button('保存').props.disabled).toBe(false)
-  expect(view.button('发布到商店').props.disabled).toBe(false)
+  expect(view.button('提交审核发布').props.disabled).toBe(false)
   expect(view.errors).toEqual([])
 })
 
@@ -2601,7 +2861,7 @@ it('上传包提交先保存独立本机草稿，送审不写公开包且进入�
   expect(view.errors).toEqual([])
 })
 
-it('云端作品草稿资源写独立本机键，添加的预览标记为不参与云同步', async () => {
+it('云端作品草稿资源写独立本机键，编辑页不再提供添加到桌面', async () => {
   const initial = desktop()
   const entry = (initial.navConfig[0].children as Record<string, any>[])[1]
   entry.config.pluginId = 'cloud-resource'
@@ -2619,12 +2879,7 @@ it('云端作品草稿资源写独立本机键，添加的预览标记为不参�
   await picker.props.onChange({ target: { files: [new File(['image'], 'test.png')], value: '' } })
   await vi.waitFor(() => expect(resource.mock.calls[0]?.[0]).toBe('local-editor-cloud-resource'))
   view.button('关闭').props.onClick()
-  view.button('添加到桌面').props.onClick()
-  await vi.waitFor(() => expect(view.change).toHaveBeenCalled())
-  const added = view.change.mock.calls[0]![0].navConfig[0].children.at(-1)
-  expect(added.config.localDraft).toBe(true)
-  expect(added.config.pluginId).toBeUndefined()
-  expect(added.config.scriptUid).not.toBe('cloud-resource')
+  expect(view.nodes().some((node) => node.tag === 'button' && nodeText(node) === '添加到桌面')).toBe(false)
   expect(view.errors).toEqual([])
 })
 

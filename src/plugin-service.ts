@@ -6,6 +6,7 @@ import { deletePluginPackage, hasPluginPackage } from '../native/plugin-package-
 import { isOfficialCloudPluginId } from './desktop/official-cloud-plugin-ids'
 import { readCloudPluginDetail } from './plugin-detail'
 import { parseIntroduction, serializeIntroduction } from './plugin-introduction'
+import { assertComponentPackageSize } from './component-package-limit'
 
 /** 插件商城记录：市场与详情共用一套白名单字段，源码只在详情/我的插件里返回。 */
 export interface PluginView {
@@ -87,9 +88,9 @@ const CATEGORIES = new Set(['效率', '生活', '资讯', '工具', '开发', '�
 const SIZE = /^\d{1,2}x\d{1,2}$/
 const KEY = /^[A-Za-z0-9_-]{1,40}$/
 const VERSION = /^\d{1,3}(?:\.\d{1,3}){0,2}$/
-const SOURCE_LIMIT = 200_000
 const DRAFT_KEY = 'pluginDrafts'
-const DRAFT_BYTES = 3 * 1024 * 1024
+/** 本机草稿总量足以容纳 20 MB 组件包及其工作副本。 */
+const DRAFT_BYTES = 64 * 1024 * 1024
 
 /** 只接受有界文本；超长或类型错误直接拒绝，不做静默截断。 */
 function text(value: unknown, max: number, required = false): string {
@@ -100,10 +101,10 @@ function text(value: unknown, max: number, required = false): string {
   return result
 }
 
-/** 源码保留原始空白与末尾换行，不能因为校验而改写用户代码。 */
+/** 源码保留原始空白与末尾换行；限制的是组件包总大小（源码与内置资源合计 20 MB），不按字符数截断。 */
 function source(value: unknown): string {
   if (typeof value !== 'string' || !value.trim()) throw Error('插件代码不能为空')
-  if (value.length > SOURCE_LIMIT) throw Error('插件代码不能超过 200 KB')
+  assertComponentPackageSize(value)
   return value
 }
 

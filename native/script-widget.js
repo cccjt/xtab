@@ -117,7 +117,8 @@ export default {props:{data:Object,visible:{type:Boolean,default:true},preview:B
   if(Number.isFinite(next.minHeight)&&Number.isFinite(next.maxHeight)&&next.minHeight>next.maxHeight)throw Error('minHeight 不能大于 maxHeight');
   detail.value=next;
   if(value.resizable===false||value.fullscreen===true)endDetailResize();
-  const dragEnabled=next.draggable===true&&next.fullscreen!==true&&next.align===undefined&&next.offset===undefined&&(next.header===true||hasDragRegion(next));
+  // draggable 默认开启，仅显式传 false 时禁用拖动。
+  const dragEnabled=next.draggable!==false&&next.fullscreen!==true&&next.align===undefined&&next.offset===undefined&&(next.header===true||hasDragRegion(next));
   if(!dragEnabled)resetDetailDrag();
   if(value.lockScroll!==undefined)updateScrollLock();
   // 尺寸更新完成布局后重新收回旧拖动偏移，不改变脚本请求的尺寸和对齐选项。
@@ -276,7 +277,8 @@ export default {props:{data:Object,visible:{type:Boolean,default:true},preview:B
  const detailDragging=ref(false),detailDrag=ref({x:0,y:0});let detailDragSession=null,detailClampQueued=false;
  // 窗口边框仅保存在宿主本机，按账号和桌面实例隔离，不进入组件配置文档。
  const detailBoundsKey=()=> 'xtab:detail-bounds:v1:'+encodeURIComponent(owner())+':'+encodeURIComponent(String(props.data.id));
- const remembersDetail=()=>!props.preview&&!props.debug&&!externalDetail&&!!props.data.id&&(detail.value.draggable===true||detail.value.resizable===true)&&!detail.value.align&&detail.value.offset===undefined;
+ // 仅在窗口实际可拖动或可缩放时记忆边框，避免给不可移动的详情写入位置。
+ const remembersDetail=()=>!props.preview&&!props.debug&&!externalDetail&&!!props.data.id&&(canDragDetail()||canResizeDetail())&&!detail.value.align&&detail.value.offset===undefined;
  let normalDetailBounds=null,normalDetailBoundsKey='';
  const restoredDetailBounds=ref(false);
  function readDetailBounds(){
@@ -314,7 +316,8 @@ export default {props:{data:Object,visible:{type:Boolean,default:true},preview:B
  }
  // 所有全屏入口共用清理，手柄移除前先释放捕获。
  function setDetailFullscreen(value,boundsSaved=false){if(value){if(!boundsSaved)saveDetailBounds();endDetailResize();resetDetailDrag();}fullscreen.value=value;if(!value)void restoreDetailBounds();void nextTick().then(()=>detailMedia?.sync());}
- const canDragDetail=()=>detailActive.value&&detail.value.draggable===true&&!ownDetailHeader.value&&!fullscreen.value&&window.innerWidth>720&&(detail.value.header===true||hasDragRegion(detail.value));
+ // 默认允许拖动位置；自绘标题栏需声明 dragRegion dragRegions 才能提供拖拽区。
+ const canDragDetail=()=>detailActive.value&&detail.value.draggable!==false&&!ownDetailHeader.value&&!fullscreen.value&&window.innerWidth>720&&(detail.value.header===true||hasDragRegion(detail.value));
  function resetDetailDrag(){const session=detailDragSession;detailDragSession=null;detailDragging.value=false;detailDrag.value={x:0,y:0};if(session)try{session.target.releasePointerCapture(session.pointerId);}catch{}}
  function endDetailDrag(event){const session=detailDragSession;if(!session||event?.pointerId!==undefined&&session.pointerId!==event.pointerId)return;detailDragSession=null;detailDragging.value=false;saveDetailBounds();try{session.target.releasePointerCapture(session.pointerId);}catch{}}
  // 视口缩小或详情放大后，按新的实际边框校正已保存位移，避免右侧/底部移出屏幕。
@@ -1056,7 +1059,7 @@ function detailRequest(target,params){
  function detailDialogClass(){
   const o=detail.value,ownHeader=o.header===true&&!ownDetailHeader.value;
   return ['xtab-script-surface','is-detail',fullscreen.value?'is-fullscreen':'',detailResizing.value?'is-resizing':'',detailDragging.value?'is-dragging':'',
-   o.draggable===true&&!ownDetailHeader.value&&!fullscreen.value&&(ownHeader||hasDragRegion(o))?'is-draggable':'',o.mask===false?'mask-hidden':'',o.maskBlur===false?'mask-no-blur':'',
+   o.draggable!==false&&!ownDetailHeader.value&&!fullscreen.value&&(ownHeader||hasDragRegion(o))?'is-draggable':'',o.mask===false?'mask-hidden':'',o.maskBlur===false?'mask-no-blur':'',
    o.align==='top'?'align-top':o.align==='bottom'?'align-bottom':'',o.border===true?'has-border':'',o.shadow===false?'no-shadow':'',o.animation===false||restoredDetailBounds.value?'no-animation':'',
    detailFrameRatio.value>1?'is-frame-ratio':'',
    ownHeader?'':'has-custom-header',o.frame?'has-legacy-frame':''];
@@ -1133,7 +1136,7 @@ function detailRequest(target,params){
     detailActive.value&&detailMounted.value?h('iframe',{key:'detail-'+detailRevision.value,ref:detailFrame,src:SANDBOX_PAGE_URL,sandbox:'allow-scripts',referrerpolicy:'no-referrer',title:metadata.value.name,onLoad:initializeDetail}):null,
     detailLoading.value?h('div',{class:'xtab-script-detail-loading',role:'status','aria-live':'polite'},[h('span',null,'正在加载 '+(metadata.value.name||'组件'))]):null,
    ]),
-   detail.value.header!==true&&detail.value.draggable===true&&hasDragRegion(detail.value)
+   detail.value.header!==true&&detail.value.draggable!==false&&hasDragRegion(detail.value)
     ?detailDragRegionStyles().map((style,i)=>h('div',{key:'dragzone-'+i,class:'xtab-script-detail-dragzone',style,onPointerdown:startDetailDrag,onPointermove:moveDetailDrag,onPointerup:endDetailDrag,onPointercancel:endDetailDrag,onLostpointercapture:endDetailDrag}))
     :null,
    detailError.value?h('div',{class:'xtab-script-error',role:'alert'},[h('strong',null,'脚本运行出错'),h('span',null,detailError.value),h('button',{type:'button',onClick:()=>detailError.value=''},'关闭提示')]):null,

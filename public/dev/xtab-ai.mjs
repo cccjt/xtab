@@ -73,11 +73,11 @@ const METHODS = new Set([
   'url.create',
   'screenshot',
 ])
-const MAX_BODY = 8 * 1024 * 1024
+const MAX_BODY = 32 * 1024 * 1024
 const MAX_EVENT_BYTES = 16 * 1024 * 1024
 const MAX_EVENTS = 512
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
-const WS_MAX_MESSAGE = 16 * 1024 * 1024
+const WS_MAX_MESSAGE = 32 * 1024 * 1024
 
 function equalText(a, b) {
   return typeof a === 'string' && typeof b === 'string' && Buffer.byteLength(a) === Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a), Buffer.from(b))
@@ -330,7 +330,7 @@ export async function createAiBridgeServer(options = {}) {
     const chunks = []
     for await (const chunk of req) {
       size += chunk.length
-      if (size > MAX_BODY) throw Error('请求超过 8 MiB')
+      if (size > MAX_BODY) throw Error('请求超过 32 MiB')
       chunks.push(chunk)
     }
     return JSON.parse(Buffer.concat(chunks).toString() || '{}')

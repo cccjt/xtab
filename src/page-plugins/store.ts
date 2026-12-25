@@ -1,6 +1,7 @@
 import { readPageRules, validatePageRules, type PageRunAt } from './match'
 import { readStore, withStoreLock, writeStore } from '../storage'
 import { comparePluginVersions } from '../cloud-plugin-updates'
+import { COMPONENT_PACKAGE_MAX_BYTES, utf8ByteLength } from '../component-package-limit'
 
 /** 网页插件记录：只保存源码与用户状态，匹配范围每次读取时重新解析。 */
 export interface PagePlugin {
@@ -47,7 +48,6 @@ const KEY = /^[A-Za-z0-9_-]{1,64}$/
 const HOST = /^[a-z\d.-]{1,253}$/
 const COLOR = /^#[0-9a-f]{6}$/i
 export const MAX_PAGE_PLUGINS = 24
-const MAX_SOURCE = 200_000
 const MAX_SITES = 200
 
 export const DEFAULT_BALL_SETTINGS: BallSettings = {
@@ -67,6 +67,15 @@ function text(value: unknown, max: number, required = false): string {
   const result = value.trim()
   if (required && !result) throw Error('网页插件字段不能为空')
   if (result.length > max) throw Error('网页插件字段超过长度限制')
+  return result
+}
+
+/** 网页插件源码同样按 UTF-8 字节计算组件包大小，不按字符数判断。 */
+function pageSource(value: unknown): string {
+  if (typeof value !== 'string') throw Error('网页插件字段无效')
+  const result = value.trim()
+  if (!result) throw Error('网页插件字段不能为空')
+  if (utf8ByteLength(result) > COMPONENT_PACKAGE_MAX_BYTES) throw Error('组件包总大小不能超过 20 MB（入口源码与内置资源合计）')
   return result
 }
 
@@ -90,7 +99,7 @@ function normalize(value: unknown): PagePlugin | null {
   try {
     const id = text(row.id, 64, true)
     if (!KEY.test(id)) return null
-    const source = text(row.source, MAX_SOURCE, true)
+    const source = pageSource(row.source)
     const rules = readPageRules(source)
     if (!rules.extensionOnly) return null
     return {
@@ -215,7 +224,7 @@ export async function installPagePlugin(input: PagePluginInput): Promise<PagePlu
   if (!KEY.test(id)) throw Error('插件标识无效')
   const name = text(input.name, 60, true)
   const version = text(input.version, 20) || '1.0.0'
-  const source = text(input.source, MAX_SOURCE, true)
+  const source = pageSource(input.source)
   const rules = readPageRules(source)
   if (!rules.extensionOnly) throw Error('插件没有有效的 @match，不能作为网页插件安装')
   return withStoreLock(async () => {

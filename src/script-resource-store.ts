@@ -6,6 +6,7 @@
  */
 import { bytesToBase64, fileMime } from '../native/plugin-package.js'
 import { invalidatePackageSnapshots } from '../native/card-snapshot.js'
+import { COMPONENT_PACKAGE_MAX_BYTES } from './component-package-limit'
 
 export interface ScriptResource {
   id: string
@@ -22,9 +23,9 @@ export interface ScriptResource {
 
 const DB_NAME = 'xtab-script-resources-v1'
 const STORE_NAME = 'resources'
-/** 与插件包解析器保持一致：单文件 5 MB、合计 20 MB。 */
+/** 与插件包解析器保持一致：单文件 5 MB；源码与资源合计的组件包总大小上限 20 MB。 */
 export const RESOURCE_MAX_FILE = 5 * 1024 * 1024
-export const RESOURCE_MAX_TOTAL = 20 * 1024 * 1024
+export const RESOURCE_MAX_TOTAL = COMPONENT_PACKAGE_MAX_BYTES
 let database: Promise<IDBDatabase | null> | null = null
 // 仅共享当前正在读取的素材，完成或失败后释放，不增加长期缓存。
 const fileReads = new Map<string, Promise<Map<string, Uint8Array>>>()
@@ -145,16 +146,17 @@ export async function readScriptResourceFiles(owner: string): Promise<Map<string
   }
 }
 
-/** 把文件读成 data URL 存入当前组件的资源列表。 */
-export async function saveScriptResource(owner: string, file: File): Promise<ScriptResource> {
+/** 把文件读成 data URL 存入当前组件的资源列表；extraBytes 为入口源码字节数，用于校验组件包总大小。 */
+export async function saveScriptResource(owner: string, file: File, extraBytes = 0): Promise<ScriptResource> {
   const key = String(owner || '')
   if (!key) throw Error('组件标识缺失，无法保存资源')
   if (!file || typeof file.arrayBuffer !== 'function') throw Error('资源读取失败')
   const size = Number(file.size) || 0
   if (size > RESOURCE_MAX_FILE) throw Error('单个资源不能超过 5 MB')
+  const sourceBytes = Math.max(0, Math.trunc(Number(extraBytes) || 0))
   const current = await listScriptResources(key)
   const total = current.reduce((sum, item) => sum + item.size, 0)
-  if (total + size > RESOURCE_MAX_TOTAL) throw Error('资源合计不能超过 20 MB')
+  if (total + size + sourceBytes > RESOURCE_MAX_TOTAL) throw Error('组件包总大小不能超过 20 MB（入口源码与内置资源合计）')
   const name = safeName(file.name)
   const path = assetPath(name, new Set(current.map((item) => item.path)))
   const bytes = new Uint8Array(await file.arrayBuffer())
