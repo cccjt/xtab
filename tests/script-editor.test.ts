@@ -546,19 +546,31 @@ it('创建页为左信息加预览、右代码两栏布局', async () => {
   expect(grid.children[1].props.class).toBe('xtab-code-pane')
 })
 
-it('创建页的开源开关随保存一起提交', async () => {
+it('创建页默认闭源，保存时提交闭源状态', async () => {
   const ui = store()
   await ui.boot()
   ui.byText('创建插件')!.props.onClick()
   await nextTick()
   const checkbox = ui.nodes().find((node) => node.props?.type === 'checkbox')!
   expect(checkbox).toBeTruthy()
-  expect(checkbox.props.checked).toBe(true)
-  checkbox.props.onChange({ target: { checked: false } })
-  await ui.settle()
+  expect(checkbox.props.checked).toBe(false)
   await ui.byText('保存')!.props.onClick()
   await ui.settle()
   expect(ui.calls.find((call) => call.action === 'save')).toMatchObject({ openSource: false })
+})
+
+it('创建页勾选开源后随保存一起提交', async () => {
+  const ui = store()
+  await ui.boot()
+  ui.byText('创建插件')!.props.onClick()
+  await nextTick()
+  const checkbox = ui.nodes().find((node) => node.props?.type === 'checkbox')!
+  expect(checkbox.props.checked).toBe(false)
+  checkbox.props.onChange({ target: { checked: true } })
+  await ui.settle()
+  await ui.byText('保存')!.props.onClick()
+  await ui.settle()
+  expect(ui.calls.find((call) => call.action === 'save')).toMatchObject({ openSource: true })
 })
 
 it('卡片尺寸切换只改变预览容器，推荐尺寸保留星标', async () => {

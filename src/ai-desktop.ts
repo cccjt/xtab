@@ -214,6 +214,7 @@ export function updateItem(
     iconSrc?: string
     aiManaged?: boolean
     localDraft?: boolean
+    pluginOpenSource?: boolean
   },
 ): { snapshot: AiDesktopSnapshot; item: AiDesktopItem; group: AiDesktopGroup } {
   const found = findItem(snapshot, itemId)
@@ -249,6 +250,10 @@ export function updateItem(
     if (!item.config || typeof item.config !== 'object') item.config = {}
     item.config.localDraft = patch.localDraft
   }
+  if (patch.pluginOpenSource !== undefined) {
+    if (!item.config || typeof item.config !== 'object') item.config = {}
+    item.config.pluginOpenSource = patch.pluginOpenSource
+  }
   return { snapshot, item, group: found.group }
 }
 
@@ -263,6 +268,7 @@ export function updatePluginItems(
     pluginVersion?: string
     aiManaged?: boolean
     localDraft?: boolean
+    pluginOpenSource?: boolean
   },
   oldPluginId = '',
 ): { snapshot: AiDesktopSnapshot; items: AiDesktopItem[] } {
@@ -284,6 +290,7 @@ export function updatePluginItems(
       if (patch.pluginVersion !== undefined) config.pluginVersion = patch.pluginVersion
       if (patch.aiManaged !== undefined) config.aiManaged = patch.aiManaged
       if (patch.localDraft !== undefined) config.localDraft = patch.localDraft
+      if (patch.pluginOpenSource !== undefined) config.pluginOpenSource = patch.pluginOpenSource
       items.push(item)
     }
   }
@@ -353,6 +360,8 @@ export function createScriptItem(input: {
   aiManaged?: boolean
   /** 作者本机草稿受布局拉取和公开版本更新保护。 */
   localDraft?: boolean
+  /** 组件开源状态；新建默认闭源，显式写入避免存量兼容口径误判。 */
+  pluginOpenSource?: boolean
 }): AiDesktopItem {
   const config: Record<string, any> = {
     scriptEnabled: true,
@@ -362,6 +371,7 @@ export function createScriptItem(input: {
   if (input.pluginVersion) config.pluginVersion = input.pluginVersion
   if (input.aiManaged) config.aiManaged = true
   if (input.localDraft) config.localDraft = true
+  if (input.pluginOpenSource !== undefined) config.pluginOpenSource = input.pluginOpenSource
   return {
     id: iconId(),
     type: 'component',

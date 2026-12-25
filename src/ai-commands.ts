@@ -331,7 +331,9 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
       category: params.category,
       size: params.size,
     })
-    const saved = await deps.plugin.call({ action: 'save', ...scriptPluginPayload(meta, source) })
+    // 默认闭源：仅当用户明确要求开源（openSource:true）时才开放源码。
+    const openSource = params.openSource === true
+    const saved = await deps.plugin.call({ action: 'save', ...scriptPluginPayload(meta, source), openSource })
     const plugin = pluginOf(saved)
     if (!plugin?.id) throw Error('插件保存失败：没有返回插件标识')
     if (params.addToDesktop === false) return { plugin, item: null }
@@ -345,6 +347,7 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
       scriptUid: cleanText(params.scriptUid, 64) || (await localDraftUid(plugin)),
       aiManaged: true,
       localDraft: plugin.local === true,
+      pluginOpenSource: plugin.openSource === true,
     })
     await persistAiDraft(item, source, meta, plugin)
     const mutation = await mutate(deps, (snapshot) => insertItem(snapshot, placementOf(params), item))
@@ -398,6 +401,8 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
         category: params.category || known?.category,
         size: params.size || known?.size,
       })
+      // 复制新建默认闭源；原地更新沿用原有开源状态，仅显式 openSource 可改变。
+      const openSource = params.openSource === true || (!copied && known?.openSource !== false)
       plugin = await saveWorkingDraft(
         deps,
         known,
@@ -405,7 +410,7 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
           ...(copied ? {} : { id: known?.id }),
           version: known?.version,
           ...scriptPluginPayload(meta, source),
-          openSource: copied || known?.openSource !== false,
+          openSource,
           ...(known?.introduction !== undefined ? { introduction: known.introduction } : {}),
         },
         copied,
@@ -439,6 +444,7 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
             scriptUid: plugin.local === true ? plugin.id : undefined,
             aiManaged: true,
             localDraft: true,
+            pluginOpenSource: plugin.openSource === true,
           })
           const placed = insertItem(snapshot, { ...placementOf(params), ...(found ? { groupId: found.group.id } : {}) }, item)
           copiedItem = describeItem(item, placed.index)
@@ -454,6 +460,7 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
             pluginVersion: plugin?.version,
             aiManaged: true,
             localDraft: plugin?.local === true ? true : undefined,
+            ...(params.openSource === undefined ? {} : { pluginOpenSource: params.openSource === true }),
           })
           updatedTargets.push(updated.item)
           return 1
@@ -469,6 +476,7 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
             pluginVersion: plugin?.version,
             aiManaged: true,
             localDraft: plugin?.local === true ? true : undefined,
+            ...(params.openSource === undefined ? {} : { pluginOpenSource: params.openSource === true }),
           },
           effectivePluginId,
         )
@@ -509,12 +517,13 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
       category: params.category || known?.category,
       size: params.size || known?.size,
     })
-    // 提交的实际源码先落本机，继续编辑和离线重试均使用同一工作副本。
+    // 提交的实际源码先落本机，继续编辑和离线重试均使用同一工作副本；开源状态沿用当前组件，仅显式要求可改变。
+    const openSource = params.openSource === true || known?.openSource !== false
     known = await saveWorkingDraft(deps, known, {
       id: known?.id,
       version: known?.version,
       ...scriptPluginPayload(meta, source),
-      openSource: known?.openSource !== false,
+      openSource,
       ...(known?.introduction !== undefined ? { introduction: known.introduction } : {}),
     })
     const beforeSubmit = (await deps.desktop.load()).snapshot
@@ -527,7 +536,7 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
       expectedDraft: { source: known.source, updatedAt: known.updatedAt },
       version: known?.version,
       ...scriptPluginPayload(meta, source),
-      openSource: known?.openSource !== false,
+      openSource,
       ...(known?.introduction !== undefined ? { introduction: known.introduction } : {}),
       ...(known?.hasPackage
         ? {
@@ -556,6 +565,7 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
           pluginId: known.id,
           pluginVersion: String(published?.version || ''),
           localDraft: true,
+          pluginOpenSource: published?.openSource !== false,
         })
         publishedTargets.push(updated.item)
         count++

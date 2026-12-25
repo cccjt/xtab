@@ -93,6 +93,7 @@ function harness() {
             ...(requestedId && !requestedId.startsWith('local-') ? { pluginId: requestedId } : {}),
             status: 0,
             published: false,
+            ...(params.openSource === undefined ? {} : { openSource: params.openSource }),
             ...(params.aiManaged === true || previous?.aiManaged === true ? { aiManaged: true } : {}),
           }
           plugins.set(id, plugin)
@@ -146,6 +147,60 @@ it('创建组件：保存草稿并按分组顺序添加桌面卡片', async () =
   // 本机草稿的脚本草稿键与插件标识一致，避免我的组件出现两份草稿卡。
   expect(card.config.scriptUid).toBe(result.plugin.id)
   expect(card.size).toBe('2x2')
+})
+
+it('AI 创建组件默认闭源，草稿与桌面实例均记录闭源状态', async () => {
+  const h = harness()
+  const saveSpy = vi.spyOn(scriptDraftStore, 'saveScriptDraft').mockImplementation(async () => undefined as any)
+  const callSpy = vi.spyOn(h.deps.plugin, 'call')
+  try {
+    const result = await handleAiCommand(h.deps, 'widget.create', { source })
+    expect(callSpy).toHaveBeenCalledWith(expect.objectContaining({ action: 'save', openSource: false }))
+    expect(h.snapshot().navConfig[0].children[0].config.pluginOpenSource).toBe(false)
+    expect(saveSpy).toHaveBeenLastCalledWith(expect.objectContaining({ openSource: false }))
+  } finally {
+    saveSpy.mockRestore()
+    callSpy.mockRestore()
+  }
+})
+
+it('用户明确要求开源时 AI 创建组件传 openSource:true 并落盘', async () => {
+  const h = harness()
+  const saveSpy = vi.spyOn(scriptDraftStore, 'saveScriptDraft').mockImplementation(async () => undefined as any)
+  const callSpy = vi.spyOn(h.deps.plugin, 'call')
+  try {
+    const result = await handleAiCommand(h.deps, 'widget.create', { source, openSource: true })
+    expect(callSpy).toHaveBeenCalledWith(expect.objectContaining({ action: 'save', openSource: true }))
+    expect(h.snapshot().navConfig[0].children[0].config.pluginOpenSource).toBe(true)
+    expect(saveSpy).toHaveBeenLastCalledWith(expect.objectContaining({ openSource: true }))
+  } finally {
+    saveSpy.mockRestore()
+    callSpy.mockRestore()
+  }
+})
+
+it('AI 创建闭源组件送审后仍保持闭源，修改他人开源组件新建副本默认闭源', async () => {
+  const h = harness()
+  h.plugins.set('other-author', { id: 'other-author', source, local: false, openSource: true })
+  const originalCall = h.deps.plugin.call
+  h.deps.plugin.call = (params) => (params.action === 'mine' ? Promise.resolve({ list: [] }) : originalCall(params))
+  const callSpy = vi.spyOn(h.deps.plugin, 'call')
+  const saveSpy = vi.spyOn(scriptDraftStore, 'saveScriptDraft').mockImplementation(async () => undefined as any)
+  try {
+    const created = await handleAiCommand(h.deps, 'widget.create', { source })
+    const published = await handleAiCommand(h.deps, 'widget.publish', { pluginId: created.plugin.id, confirm: true })
+    expect(callSpy).toHaveBeenCalledWith(expect.objectContaining({ action: 'publish', openSource: false }))
+    expect(published.plugin.openSource).toBe(false)
+
+    const copied = await handleAiCommand(h.deps, 'widget.update', { pluginId: 'other-author', source: source + '\n// edited' })
+    expect(copied.copied).toBe(true)
+    expect(copied.plugin.openSource).toBe(false)
+    expect(h.snapshot().navConfig[0].children.at(-1).config.pluginOpenSource).toBe(false)
+    expect(saveSpy).toHaveBeenLastCalledWith(expect.objectContaining({ openSource: false }))
+  } finally {
+    saveSpy.mockRestore()
+    callSpy.mockRestore()
+  }
 })
 
 it('AI 创建与重复添加本机草稿沿用同一脚本草稿，不新增第二份草稿', async () => {

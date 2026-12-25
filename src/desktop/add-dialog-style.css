@@ -1147,6 +1147,41 @@
   background: rgba(30, 41, 59, 0.94);
   color: #e5edf8;
 }
+/* 送审 loading 与审核中只读提示共用的居中列，提示始终位于 loading 正下方。 */
+.xtab-submit-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  max-height: 100%;
+  min-width: 0;
+}
+.xtab-submit-reason {
+  margin: 0;
+  max-width: min(440px, 100%);
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: rgba(255, 245, 245, 0.94);
+  box-shadow: 0 4px 16px #0002;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.dark .xtab-submit-reason {
+  background: rgba(69, 41, 46, 0.94);
+}
+/* 非送审期间固定在 loading 下方的同一位置；不拦截「取消审核」等操作。 */
+.xtab-locked-notice {
+  position: fixed;
+  left: 50%;
+  top: calc(50% + 62px);
+  z-index: 4201;
+  transform: translateX(-50%);
+  pointer-events: none;
+  max-width: calc(100% - 40px);
+}
 .xtab-store-empty {
   grid-column: 1/-1;
   display: flex;
@@ -1215,59 +1250,6 @@
   color: #ffb4aa;
 }
 
-/* 我的插件：标题栏与商城筛选栏同高同底边，切换视图时卡片网格顶部对齐。 */
-.xtab-library-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 48px;
-  min-height: 48px;
-  padding: 0 18px;
-  flex: none;
-  overflow: hidden;
-  border-bottom: 1px solid rgba(20, 40, 70, 0.06);
-  background: rgba(255, 255, 255, 0.16);
-}
-.dark .xtab-library-head {
-  background: rgba(255, 255, 255, 0.02);
-  border-bottom-color: rgba(255, 255, 255, 0.05);
-}
-.xtab-library-head h2 {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  margin: 0;
-  font-size: 15px;
-  line-height: 22px;
-  font-weight: 600;
-}
-.xtab-library-head h2 .count {
-  margin-left: 6px;
-  padding: 1px 8px;
-  border-radius: 10px;
-  background: #eaf4ff;
-  color: #1476d4;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 16px;
-}
-.dark .xtab-library-head h2 .count {
-  background: #1b2a3f;
-  color: #8cc3ff;
-}
-.xtab-library-head p {
-  min-width: 0;
-  margin: 0;
-  font-size: 11.5px;
-  line-height: 16px;
-  color: #7c8ba1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.dark .xtab-library-head p {
-  color: #8492a8;
-}
 /* 两个列表共用卡片结构，管理页仅扩展操作按钮。 */
 .xtab-owned-section {
   margin-bottom: 26px;
@@ -1375,6 +1357,14 @@
   background: #ffeded;
   color: #b74646;
 }
+.xtab-publication.is-pending-offline {
+  background: #ffe6cc;
+  color: #a8520a;
+}
+.xtab-publication.is-offline {
+  background: #eef0f4;
+  color: #5b6778;
+}
 .xtab-review-reason {
   margin: 4px 0 8px;
   font-size: 11px;
@@ -1398,6 +1388,14 @@
 .dark .xtab-publication.is-rejected {
   background: #45292e;
   color: #f5a6a6;
+}
+.dark .xtab-publication.is-pending-offline {
+  background: #47311b;
+  color: #f3b678;
+}
+.dark .xtab-publication.is-offline {
+  background: #2c3543;
+  color: #aab5c6;
 }
 .dark .xtab-review-reason {
   color: #f5a6a6;
@@ -3114,11 +3112,6 @@
     flex-wrap: wrap;
     min-height: 44px;
     padding: 6px 12px;
-  }
-  .xtab-library-head {
-    height: 44px;
-    min-height: 44px;
-    padding: 0 12px;
   }
   .xtab-fchips {
     flex-wrap: wrap;

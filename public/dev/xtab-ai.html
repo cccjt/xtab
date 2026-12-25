@@ -133,7 +133,7 @@ GET /events?after=CURSOR&amp;browserId=TARGET_BROWSER_ID</code></pre>
     <tr><td><code>desktop.groups / desktop.list</code></td><td><code>{}</code>；分组信息 / 分组与实例摘要，不含源码。</td></tr>
     <tr><td><code>widget.list</code></td><td><code>{}</code>；本人作品、草稿及桌面脚本实例。</td></tr>
     <tr><td><code>widget.get</code></td><td><code>{pluginId}</code> 读取作品源码，本人作品优先读取最新工作副本；<code>{itemId}</code> 读取实例保存的源码。</td></tr>
-    <tr><td><code>widget.create</code></td><td>必填 <code>source</code>；可选 <code>name/description/category/size/groupId/index/addToDesktop</code>。先保存草稿，默认添加桌面；返回 <code>plugin/item/group/desktop</code>。<code>addToDesktop:false</code> 仅保存。</td></tr>
+    <tr><td><code>widget.create</code></td><td>必填 <code>source</code>；可选 <code>name/description/category/size/groupId/index/addToDesktop/openSource</code>。默认闭源（<code>openSource:false</code>），仅当用户明确要求开源时传 <code>true</code>。先保存草稿，默认添加桌面；返回 <code>plugin/item/group/desktop</code>。<code>addToDesktop:false</code> 仅保存。</td></tr>
     <tr><td><code>widget.update</code></td><td>指定 <code>itemId</code> 或 <code>pluginId</code>；可选 <code>source/name/description/category/size/syncDesktop</code>。不传 source 时沿用现有内容；默认更新指定实例或关联实例，<code>syncDesktop:false</code> 仅保存草稿。修改已有组件优先使用本命令原地更新，不新增副本。</td></tr>
     <tr><td><code>desktop.add</code></td><td><code>{pluginId,groupId?,index?}</code> 添加已有组件；仅传 source 创建本机脚本实例，不生成草稿。同时传入不同 source 时执行编辑权限和复制规则。</td></tr>
     <tr><td><code>widget.publish</code></td><td><code>{pluginId,confirm:true,source?}</code>；提交审核，返回云端 <code>plugin</code>、本机 <code>workingCopyId</code> 和 <code>migratedItems</code>。</td></tr>
@@ -147,6 +147,7 @@ GET /events?after=CURSOR&amp;browserId=TARGET_BROWSER_ID</code></pre>
     <li><strong>本人作品：</strong>编辑保存到受保护的本机工作副本；布局同步及公开版本更新不会覆盖该预览。编辑器与 AI 后续读取采用已保存的最新工作内容。修改已有组件优先原地修改同一组件或当前工作副本，保留原有作品 ID、实例与存储身份，直接复用更新命令；除非用户明确要求复制一份副本，否则不新增副本、不另起草稿或重复添加实例。</li>
     <li><strong>他人开源作品：</strong>编辑前创建独立副本，返回 <code>copied:true</code>、<code>originalPluginId</code> 与副本 <code>plugin/item</code>。原作品和原实例不变；副本使用独立存储身份，不复制授权或业务数据。后续命令使用返回的副本 ID，继续修改同一副本而不重复复制；<code>syncDesktop:false</code> 时不创建实例。</li>
     <li><strong>他人闭源作品：</strong>禁止复制修改。归属检查失败时停止，不将错误视为编辑授权。</li>
+    <li><strong>开源状态：</strong>组件默认闭源，AI 创建组件（含复制新建）默认 <code>openSource:false</code>，不得自行推断或默认开放源码；仅当用户明确要求「开源」「公开源码」或「允许下载 ZIP」时传 <code>openSource:true</code>。送审与发布沿用当前开源状态，不因送审自动开源；修改已有组件沿用其原有开源状态，存量组件的历史开源标记保持不变。</li>
     <li><strong>保存与送审：</strong>保存仅落本机，与登录状态无关；提交审核须取得用户明确同意并传 <code>confirm:true</code>。提交包含实际源码与完整资源，成功后保留工作副本及资源绑定，后续编辑使用 <code>workingCopyId</code>。再次提交遵循服务端版本与审核规则。</li>
     <li><strong>并发与失败：</strong>准备提交期间检测到新编辑时拒绝旧提交；重新读取后再提交。迟到回执不会回写旧稿。未登录或网络不可用时保留本机草稿并报错，不能报告审核成功。</li>
   </ul>

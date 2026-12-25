@@ -27,6 +27,17 @@ const draft = {
 }
 const row = { ...draft, id: 'p1', author: '我', version: '1.0.0', installs: 0, rating: 0, updatedAt: '', published: false }
 
+it('新建草稿缺省闭源，仅显式 openSource:true 开放源码，存量读取仍按开源兼容', async () => {
+  const local = (await pluginService({ params: { action: 'save', ...draft } })) as any
+  expect(local.plugin.openSource).toBe(false)
+  const open = (await pluginService({ params: { action: 'save', ...draft, openSource: true } })) as any
+  expect(open.plugin.openSource).toBe(true)
+  state.set('session', { token: 'token', profile: {} })
+  vi.mocked(api).mockResolvedValue({ list: [{ ...row, id: 'legacy' }] })
+  const legacy = (await pluginService({ params: { action: 'mine' } })) as any
+  expect(legacy.list[0].openSource).toBe(true)
+})
+
 it('图文说明随本机草稿保存并随审核请求上传和回读', async () => {
   const introduction = JSON.stringify([
     { type: 'text', text: '详细使用说明' },

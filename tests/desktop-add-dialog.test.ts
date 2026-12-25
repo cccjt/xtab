@@ -551,7 +551,7 @@ it('我的组件卡片保留添加到桌面按钮，点击后生成新的草稿�
   const view = await mount(initial)
   await vi.waitFor(() => expect(storeCard(view, '我的草稿')).toBeTruthy())
   const card = storeCard(view, '我的草稿')
-  expect(cardButtonLabels(card)).toEqual(['编辑', '删除', '添加到桌面'])
+  expect(cardButtonLabels(card)).toEqual(['添加到桌面'])
   const add = flattenNodes(card).find((el) => el.tag === 'button' && nodeText(el) === '添加到桌面')!
   expect(add.props.title).toBe('添加到桌面')
   expect(add.props['aria-label']).toBe('添加到桌面')
@@ -603,8 +603,10 @@ it('编辑我的组件中的本机草稿沿用 local-* 键，不写入 local-edi
   const remove = vi.spyOn(scriptDraftStore, 'deleteScriptDraft').mockResolvedValue()
   const view = await mount(initial)
   await vi.waitFor(() => expect(storeCard(view, '纸牌接龙')).toBeTruthy())
-  const edit = flattenNodes(storeCard(view, '纸牌接龙')).find((el) => el.tag === 'button' && nodeText(el) === '编辑')!
-  edit.props.onClick({ stopPropagation() {} })
+  expect(cardButtonLabels(storeCard(view, '纸牌接龙'))).not.toContain('编辑')
+  storeCard(view, '纸牌接龙').props.onClick()
+  await nextTick()
+  view.button('编辑').props.onClick()
   await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'textarea')).toBe(true))
   view.button('保存').props.onClick()
   await vi.waitFor(() => expect(saved).toHaveBeenCalled())
@@ -914,8 +916,9 @@ it('保存工作副本脚本草稿时关联保持指向本机工作副本', asyn
   initial.navConfig[0].children = []
   const view = await mount(initial, undefined, [cloud as any, working as any])
   await vi.waitFor(() => expect(storeCard(view, '云盘')).toBeTruthy())
-  const edit = flattenNodes(storeCard(view, '云盘')).find((el) => el.tag === 'button' && nodeText(el) === '编辑')!
-  edit.props.onClick({ stopPropagation() {} })
+  storeCard(view, '云盘').props.onClick()
+  await nextTick()
+  view.button('编辑').props.onClick()
   await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'textarea')).toBe(true))
   view.button('保存').props.onClick()
   await vi.waitFor(() => expect(saved).toHaveBeenCalled())
@@ -1079,9 +1082,9 @@ it('删除同标识脚本草稿时清理本机插件记录，避免残留卡片�
     }
     return base(name, params)
   }) as any)
-  flattenNodes(storeCard(view, '智美魔镜'))
-    .find((el) => el.tag === 'button' && nodeText(el) === '删除')!
-    .props.onClick({ stopPropagation() {} })
+  storeCard(view, '智美魔镜').props.onClick()
+  await nextTick()
+  view.button('删除').props.onClick()
   await nextTick()
   view.button('确认删除').props.onClick()
   await vi.waitFor(() => expect(scriptDraftStore.deleteScriptDraft).toHaveBeenCalledWith('local-same'))
@@ -1158,7 +1161,10 @@ it('编辑已安装脚本经真实表单保存，不突变入参并保留私有�
   const initial = desktop(),
     before = structuredClone(initial),
     view = await mount(initial)
-  view.button('编辑').props.onClick({ stopPropagation() {} })
+  await vi.waitFor(() => expect(storeCard(view, '原名称')).toBeTruthy())
+  storeCard(view, '原名称').props.onClick()
+  await nextTick()
+  view.button('编辑').props.onClick()
   await nextTick()
   view
     .nodes()
@@ -1337,7 +1343,10 @@ it('桌面自建组件删除需确认，确认后从桌面移除实例并删除'
       .map((el) => (el.text + el.children.map((child) => child.text).join('')).trim())
   expect(menuLabels()).toEqual(['编辑', '删除', '详情', '发布到商店'])
 
-  view.button('删除').props.onClick({ stopPropagation() {} })
+  view
+    .nodes()
+    .find((el) => el.tag === 'li' && nodeText(el) === '删除')!
+    .props.onClick()
   await nextTick()
   const confirmation = view.nodes().find((el) => el.props.class === 'el-message-box')!
   expect(nodeText(confirmation)).toContain('已添加到桌面（共 1 个实例）')
@@ -1396,9 +1405,9 @@ it.each([false, true])('未添加的云端组件确认后才删除且不修改�
     return { list: params.action === 'mine' ? [...owned] : [], plugins: [] }
   })
   const card = storeCard(view, '旧云端草稿')
-  flattenNodes(card)
-    .find((el) => el.tag === 'button' && nodeText(el) === '删除')!
-    .props.onClick({ stopPropagation() {} })
+  card.props.onClick()
+  await nextTick()
+  view.button('删除').props.onClick()
   await nextTick()
   expect(view.service.mock.calls.some(([, params]) => params.action === 'delete')).toBe(false)
   const confirmation = view.nodes().find((el) => el.props.class === 'el-message-box')!
@@ -1408,15 +1417,13 @@ it.each([false, true])('未添加的云端组件确认后才删除且不修改�
   await nextTick()
   expect(view.nodes().some((el) => el.props.class === 'el-message-box')).toBe(false)
   expect(view.service.mock.calls.some(([, params]) => params.action === 'delete')).toBe(false)
-  flattenNodes(card)
-    .find((el) => el.tag === 'button' && nodeText(el) === '删除')!
-    .props.onClick({ stopPropagation() {} })
+  view.button('删除').props.onClick({ stopPropagation() {} })
   await nextTick()
   view.button('确认删除').props.onClick()
   await vi.waitFor(() => expect(view.service).toHaveBeenCalledWith('plugin', { action: 'delete', id: 'legacy-draft' }))
   if (fail) {
     await vi.waitFor(() => expect(view.nodes().some((el) => nodeText(el).includes('删除失败，请稍后重试'))).toBe(true))
-    expect(storeCard(view, '旧云端草稿')).toBeTruthy()
+    expect(view.nodes().some((el) => el.text === '旧云端草稿')).toBe(true)
     expect(view.change).not.toHaveBeenCalled()
   } else {
     await vi.waitFor(() => expect(view.nodes().some((el) => el.text === '旧云端草稿')).toBe(false))
@@ -1472,9 +1479,9 @@ it('确认框打开后新增桌面实例，确认时中止并提示重新确认'
   const component = { id: 'cloud-one', name: '待删除组件', source, size: '2x2', status: 0, version: '1.0.0' }
   const view = await mount(initial, undefined, [component])
   await vi.waitFor(() => expect(view.nodes().some((el) => el.text === '待删除组件')).toBe(true))
-  flattenNodes(storeCard(view, '待删除组件'))
-    .find((el) => el.tag === 'button' && nodeText(el) === '删除')!
-    .props.onClick({ stopPropagation() {} })
+  storeCard(view, '待删除组件').props.onClick()
+  await nextTick()
+  view.button('删除').props.onClick()
   await nextTick()
   const instance = (initial.navConfig[0].children as Record<string, any>[])[1]!
   instance.config.pluginId = 'cloud-one'
@@ -1497,15 +1504,15 @@ it('已添加到桌面的云端组件删除失败时不移除桌面实例', asyn
     if (params.action === 'delete') throw Error('删除失败，请稍后重试')
     return { list: [component], plugins: [] }
   })
-  flattenNodes(storeCard(view, '待删除组件'))
-    .find((el) => el.tag === 'button' && nodeText(el) === '删除')!
-    .props.onClick({ stopPropagation() {} })
+  storeCard(view, '待删除组件').props.onClick()
+  await nextTick()
+  view.button('删除').props.onClick()
   await nextTick()
   expect(nodeText(view.nodes().find((el) => el.props.class === 'el-message-box')!)).toContain('已添加到桌面（共 1 个实例）')
   view.button('移除并删除').props.onClick()
   await vi.waitFor(() => expect(view.nodes().some((el) => nodeText(el).includes('删除失败，请稍后重试'))).toBe(true))
   expect(view.change).not.toHaveBeenCalled()
-  expect(storeCard(view, '待删除组件')).toBeTruthy()
+  expect(view.nodes().some((el) => el.text === '待删除组件')).toBe(true)
   expect(view.errors).toEqual([])
 })
 
@@ -1539,9 +1546,11 @@ it('已提交审核的组件不展示删除入口，快捷删除只提示原因�
       .filter((el) => el.tag === 'li' && String(el.props.class || '').includes('d-contextmenu-item'))
       .map((el) => (el.text + el.children.map((child) => child.text).join('')).trim())
   expect(menuLabels()).not.toContain('删除')
-  // 卡片按钮仍保留删除，但点击后只给出顶部提示，不进入二次确认。
-  const remove = flattenNodes(card).find((el) => el.tag === 'button' && nodeText(el) === '删除')!
-  remove.props.onClick({ stopPropagation() {} })
+  // 详情底栏承接删除入口，待审核组件点击后只给出顶部提示，不进入二次确认。
+  expect(cardButtonLabels(card)).not.toContain('删除')
+  card.props.onClick()
+  await nextTick()
+  view.button('删除').props.onClick()
   await nextTick()
   // 错误提示复用项目统一的 Element 消息样式，顶部居中显示原因。
   expect(
@@ -1677,10 +1686,14 @@ it.each(['editor', 'menu'])('提交审核期间显示居中 loading 且阻止误
   const initial = desktop()
   const entry = (initial.navConfig[0].children as any[])[1]
   const view = await mount(initial, surface === 'editor' ? entry : undefined)
-  let finishPublish!: (value: any) => void
+  let finishPublish!: (value: any) => void,
+    releaseLists!: () => void
+  let holdLists = false
+  const listsHeld = new Promise<void>((resolve) => (releaseLists = resolve))
   view.service.mockImplementation(async (_name: string, params: Record<string, unknown>) => {
     if (params.action === 'publish') return new Promise((resolve) => (finishPublish = resolve))
     if (params.action === 'save') return { plugin: { id: 'local-draft', version: '1', local: true, source: params.source } } as any
+    if (holdLists && (params.action === 'list' || params.action === 'mine')) await listsHeld
     return { list: [], plugins: [] } as any
   })
   if (surface === 'menu') {
@@ -1711,8 +1724,19 @@ it.each(['editor', 'menu'])('提交审核期间显示居中 loading 且阻止误
   expect(view.nodes().some((node) => node.props.class === 'xtab-submit-overlay')).toBe(true)
 
   await vi.waitFor(() => expect(finishPublish).toBeTypeOf('function'))
+  holdLists = true
   finishPublish({ plugin: pendingPlugin() })
+  // 提交返回待审核状态后，只读提示出现在居中 loading 正下方，不再留在表单左上角。
+  await vi.waitFor(() => expect(view.nodes().some((node) => String(node.props.class || '').includes('xtab-submit-reason'))).toBe(true))
+  const overlayAfterPublish = view.nodes().find((node) => node.props.class === 'xtab-submit-overlay')!
+  const stack = flattenNodes(overlayAfterPublish).find((node) => node.props.class === 'xtab-submit-stack')!
+  expect(stack.children.map((child) => child.props.class || child.tag)).toEqual(['xtab-submit-card', 'xtab-review-reason xtab-submit-reason'])
+  expect(nodeText(stack.children[1])).toContain('审核中的版本不能继续编辑')
+  expect(view.nodes().some((node) => node.props.class === 'xtab-create-page' && nodeText(node).includes('审核中的版本不能继续编辑'))).toBe(false)
+  releaseLists()
   await vi.waitFor(() => expect(view.nodes().some((node) => node.props.class === 'xtab-submit-overlay')).toBe(false))
+  await vi.waitFor(() => expect(view.nodes().some((node) => node.props.class === 'xtab-locked-notice')).toBe(true))
+  expect(nodeText(view.nodes().find((node) => node.props.class === 'xtab-locked-notice')!)).toContain('审核中的版本不能继续编辑')
   view.nodes().find((node) => node.props['aria-label'] === '关闭组件商城')!.props.onClick()
   await nextTick()
   expect(view.close).toHaveBeenCalledTimes(1)
@@ -1755,9 +1779,9 @@ it.each([1, 2, 3])('已发布作品不再显示副本草稿，审核中锁定，
     expect(cards.filter((text) => text.includes('待审核作品'))).toHaveLength(1)
     expect(cards.some((text) => text.includes('副本'))).toBe(false)
     const card = view.nodes().find((node) => node.tag === 'article' && nodeText(node).includes('已发布'))!
-    flattenNodes(card)
-      .find((node) => node.tag === 'button' && nodeText(node) === '编辑')!
-      .props.onClick({ stopPropagation() {} })
+    card.props.onClick()
+    await nextTick()
+    view.button('编辑').props.onClick()
     await vi.waitFor(() => expect(view.nodes().find((node) => node.props.id === 'xtab-script-code')?.props.value).toContain('@name 原名称'))
     const code = view.nodes().find((node) => node.props.id === 'xtab-script-code')!
     expect(code.props.readOnly).toBe(false)
@@ -1771,9 +1795,9 @@ it.each([1, 2, 3])('已发布作品不再显示副本草稿，审核中锁定，
   }
   await vi.waitFor(() => expect(view.nodes().some((node) => node.tag === 'article' && nodeText(node).includes('副本'))).toBe(true))
   const card = view.nodes().find((node) => node.tag === 'article' && nodeText(node).includes('副本'))!
-  flattenNodes(card)
-    .find((node) => node.tag === 'button' && nodeText(node) === '编辑')!
-    .props.onClick({ stopPropagation() {} })
+  card.props.onClick()
+  await nextTick()
+  view.button('编辑').props.onClick()
   await vi.waitFor(() => expect(view.nodes().find((node) => node.props.id === 'xtab-script-code')?.props.value).toContain('@name 原名称'))
   expect(view.nodes().find((node) => node.props.id === 'xtab-script-code')?.props.readOnly).toBe(false)
   expect(view.button('提交审核发布').props.disabled).toBe(false)
@@ -1853,7 +1877,7 @@ it.each(['detail', 'menu'])('本人未发布云端组件从 %s 确认后真实�
   if (surface === 'detail') {
     card.props.onClick()
     await nextTick()
-    view.button('发布到商店').props.onClick()
+    view.button('提交审核').props.onClick()
   } else {
     card.props.onContextmenu({ clientX: 10, clientY: 10, preventDefault() {} })
     await nextTick()
@@ -1869,7 +1893,7 @@ it.each(['detail', 'menu'])('本人未发布云端组件从 %s 确认后真实�
   expect(publications[0]![1]).toMatchObject({ id: owned.id, source })
   expect(view.nodes().some((node) => node.props.class === 'el-message-box')).toBe(false)
   expect(view.change).not.toHaveBeenCalled()
-  if (surface === 'detail') expect(view.button('发布到商店').props.disabled).toBe(true)
+  if (surface === 'detail') expect(view.button('取消审核').props.disabled).toBe(false)
 })
 
 it.each(['detail', 'editor'])('待审核组件在 %s 显示取消审核发布入口，回执同步状态且不重复提交', async (surface) => {
@@ -1879,11 +1903,9 @@ it.each(['detail', 'editor'])('待审核组件在 %s 显示取消审核发布入
   await vi.waitFor(() => expect(view.nodes().some((el) => el.text === '待审核作品')).toBe(true))
   const card = storeCard(view, '待审核作品')
   expect(flattenNodes(card).some((el) => el.tag === 'button' && nodeText(el) === cancelLabel)).toBe(false)
-  if (surface === 'detail') card.props.onClick()
-  if (surface === 'editor')
-    flattenNodes(card)
-      .find((el) => el.tag === 'button' && nodeText(el) === '编辑')!
-      .props.onClick({ stopPropagation() {} })
+  card.props.onClick()
+  await nextTick()
+  if (surface === 'editor') view.button('编辑').props.onClick()
   await nextTick()
   await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === cancelLabel)).toBe(true))
   if (surface === 'editor')
@@ -2439,9 +2461,9 @@ it('编辑器已读取旧云端说明时提交仍以本机图文草稿为准', a
   vi.spyOn(draftStore, 'listScriptDrafts').mockResolvedValue([
     { ...cloud, id: 'local-editor-cloud-p', pluginId: cloud.id, introduction, createdAt: 1, updatedAt: 2 },
   ])
-  flattenNodes(storeCard(view, '云端作品'))
-    .find((node) => node.tag === 'button' && nodeText(node) === '编辑')!
-    .props.onClick({ stopPropagation() {} })
+  storeCard(view, '云端作品').props.onClick()
+  await nextTick()
+  view.button('编辑').props.onClick()
   await nextTick()
   await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '提交审核发布')).toBe(true))
   view.service.mockImplementation(async (_name, params) =>
@@ -2490,9 +2512,9 @@ it('含说明包提交失败后重开本机草稿，重试仍一次发送完整�
   await vi.waitFor(() =>
     expect(second.nodes().some((node) => node.props.class === 'xtab-store-title' && node.text === '原名称')).toBe(true),
   )
-  flattenNodes(storeCard(second, '原名称'))
-    .find((node) => node.tag === 'button' && nodeText(node) === '编辑')!
-    .props.onClick({ stopPropagation() {} })
+  storeCard(second, '原名称').props.onClick()
+  await nextTick()
+  second.button('编辑').props.onClick()
   await nextTick()
   second.service.mockImplementation(async (_name, params) =>
     params.action === 'publish'
@@ -2731,9 +2753,9 @@ it('首次审核撤回前先保存本机草稿，删除云记录后清除关联�
   const saved = vi.spyOn(draftStore, 'saveScriptDraft')
   const view = await mount(desktop(), undefined, [pending])
   await vi.waitFor(() => expect(view.nodes().some((node) => node.text === pending.name)).toBe(true))
-  flattenNodes(storeCard(view, pending.name))
-    .find((node) => node.tag === 'button' && nodeText(node) === '编辑')!
-    .props.onClick({ stopPropagation() {} })
+  storeCard(view, pending.name).props.onClick()
+  await nextTick()
+  view.button('编辑').props.onClick()
   await nextTick()
   await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '取消审核发布')).toBe(true))
   view.service.mockImplementation(async (_name, params) => {
@@ -3096,23 +3118,85 @@ it('我的组件把修改时间放到操作栏左侧，商城卡片仍保留在�
   store.unmount()
 })
 
-it('我的组件标题栏与商城筛选栏同层，卡片网格顶部对齐', async () => {
+/** 定位状态筛选胶囊或右侧操作按钮，避免按钮文案与计数拼接时匹配失败。 */
+function filterChip(view: { nodes: () => Node[] }, label: string): Node {
+  const found = view
+    .nodes()
+    .find(
+      (el) =>
+        el.tag === 'button' &&
+        String(el.props.class || '').includes('xtab-fchip') &&
+        nodeText(el).startsWith(label),
+    )
+  expect(found, `筛选按钮 ${label} 应存在`).toBeTruthy()
+  return found!
+}
+
+it('我的组件筛选栏与商城筛选栏同结构，按状态筛选并可返回全部组件', async () => {
   const initial = desktop()
   initial.navConfig[0].children = []
-  const plugin = { ...pendingPlugin(), id: 'p-lib-head', name: '标题栏测试组件', status: 2, updatedAt: '2026-12-22' }
-  const view = await mount(initial, undefined, [plugin])
-  await vi.waitFor(() => expect(view.nodes().some((el) => String(el.props.class || '').includes('xtab-lib-card'))).toBe(true))
-  const head = view.nodes().find((el) => el.props.class === 'xtab-library-head')!
+  const owned = [
+    { ...pendingPlugin(), id: 'p-lib-pub', name: '已发布测试组件', status: 1, updatedAt: '2026-12-25' },
+    { ...pendingPlugin(), id: 'p-lib-pending', name: '审核中测试组件', status: 2, updatedAt: '2026-12-24' },
+    { ...pendingPlugin(), id: 'p-lib-draft', name: '草稿测试组件', status: 0, updatedAt: '2026-12-23' },
+    { ...pendingPlugin(), id: 'p-lib-reject', name: '驳回测试组件', status: 3, updatedAt: '2026-12-22' },
+  ]
+  const view = await mount(initial, undefined, owned)
+  await vi.waitFor(() => expect(storeCard(view, '已发布测试组件')).toBeTruthy())
+  const head = view.nodes().find((el) => el.props.class === 'xtab-store-filters')!
   expect(head).toBeTruthy()
-  expect(nodeText(head)).toContain('我创建的')
-  expect(nodeText(head)).toContain('保存的组件都在这里；提交审核后，通过审核才会公开上架。')
-  // 标题栏与商城筛选栏同层：弹窗主体直接子节点，位于顶部栏之后、滚动内容区之前。
+  expect(flattenNodes(head).some((el) => el.props.class === 'xtab-fchips')).toBe(true)
+  expect(flattenNodes(head).some((el) => el.props.class === 'xtab-filter-right')).toBe(true)
+  // 与商城筛选栏同层：弹窗主体直接子节点，位于顶部栏之后、滚动内容区之前。
   expect(String(head.parent?.props.class || '')).toContain('xtab-store-dialog')
   const siblings = head.parent!.children
   const body = siblings.find((el) => el.props.class === 'xtab-store-body')!
   expect(siblings.indexOf(head)).toBe(siblings.indexOf(body) - 1)
-  // 旧的分组标题会撑高内容区顶部，改为固定高度标题栏后不再出现。
   expect(view.nodes().some((el) => el.props.class === 'xtab-view-head')).toBe(false)
+  expect(nodeText(filterChip(view, '我的组件'))).toBe('我的组件4')
+  expect(String(filterChip(view, '我的组件').props.class)).toContain('is-active')
+  expect(nodeText(filterChip(view, '已发布'))).toBe('已发布1')
+  expect(nodeText(filterChip(view, '审核中'))).toBe('审核中1')
+  expect(nodeText(filterChip(view, '草稿'))).toBe('草稿1')
+  expect(nodeText(filterChip(view, '已驳回'))).toBe('已驳回1')
+  expect(nodeText(filterChip(view, '全部组件'))).toBe('全部组件')
+
+  // 点击状态胶囊后仅展示对应状态的组件，选中态随之切换。
+  filterChip(view, '已发布').props.onClick?.()
+  await nextTick()
+  expect(String(filterChip(view, '已发布').props.class)).toContain('is-active')
+  expect(String(filterChip(view, '我的组件').props.class)).not.toContain('is-active')
+  expect(view.nodes().some((el) => el.tag === 'article' && nodeText(el).includes('已发布测试组件'))).toBe(true)
+  expect(view.nodes().some((el) => el.tag === 'article' && nodeText(el).includes('审核中测试组件'))).toBe(false)
+  expect(view.nodes().some((el) => el.tag === 'article' && nodeText(el).includes('草稿测试组件'))).toBe(false)
+  expect(view.nodes().some((el) => el.tag === 'article' && nodeText(el).includes('驳回测试组件'))).toBe(false)
+
+  filterChip(view, '已驳回').props.onClick?.()
+  await nextTick()
+  expect(view.nodes().some((el) => el.tag === 'article' && nodeText(el).includes('驳回测试组件'))).toBe(true)
+  expect(view.nodes().some((el) => el.tag === 'article' && nodeText(el).includes('已发布测试组件'))).toBe(false)
+
+  filterChip(view, '我的组件').props.onClick?.()
+  await nextTick()
+  expect(storeCard(view, '已发布测试组件')).toBeTruthy()
+  expect(storeCard(view, '驳回测试组件')).toBeTruthy()
+
+  // 右侧「全部组件」按钮返回组件商城视图。
+  filterChip(view, '全部组件').props.onClick?.()
+  await nextTick()
+  expect(String(filterChip(view, '全部组件').props.class)).toContain('is-active')
+  expect(nodeText(filterChip(view, '我的组件'))).toBe('我的组件4')
+  expect(view.errors).toEqual([])
+  view.unmount()
+})
+
+it('我的组件没有驳回作品时不显示「已驳回」筛选标签', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const view = await mount(initial, undefined, [{ ...pendingPlugin(), id: 'p-lib-no-reject', status: 0 }])
+  await vi.waitFor(() => expect(flattenNodes(view.nodes().find((el) => el.props.class === 'xtab-store-filters')!)).toBeTruthy())
+  expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el).startsWith('已驳回'))).toBe(false)
+  expect(nodeText(filterChip(view, '草稿'))).toBe('草稿1')
   expect(view.errors).toEqual([])
   view.unmount()
 })
@@ -3207,4 +3291,73 @@ it('保存草稿先把响应式尺寸数组转成普通 JSON，避免 IndexedDB 
   })
   expect(saved.sizes).toEqual(['2x2', '3x3'])
   expect(records.get('proxy-draft').sizes).toEqual(['2x2', '3x3'])
+})
+
+it.each([
+  [0, '提交审核', false],
+  [1, '申请下架', true],
+  [2, '取消审核', false],
+  [3, '提交审核', false],
+  [4, '取消审核', true],
+  [5, '申请上架', false],
+])('卡片不显示编辑删除，详情底栏按状态 %i 显示主按钮「%s」', async (status, label, published) => {
+  const owned = [{ ...pendingPlugin(), status, published, openSource: true }]
+  const view = await mount(desktop(), undefined, owned)
+  await vi.waitFor(() => expect(storeCard(view, '待审核作品')).toBeTruthy())
+  expect(cardButtonLabels(storeCard(view, '待审核作品'))).toEqual(['添加到桌面'])
+  storeCard(view, '待审核作品').props.onClick()
+  await nextTick()
+  const footer = view.nodes().find((el) => el.tag === 'footer')!
+  expect(flattenNodes(footer).some((el) => el.tag === 'button' && nodeText(el) === '编辑')).toBe(true)
+  expect(flattenNodes(footer).some((el) => el.tag === 'button' && nodeText(el) === '删除')).toBe(true)
+  expect(flattenNodes(footer).some((el) => el.tag === 'button' && nodeText(el) === label)).toBe(true)
+  expect(view.errors).toEqual([])
+})
+
+it('详情底栏申请下架与取消下架审核按状态切换并同步服务端回执', async () => {
+  const published = { ...pendingPlugin(), status: 1, published: true, openSource: true }
+  const owned = [published]
+  const view = await mount(desktop(), undefined, owned)
+  await vi.waitFor(() => expect(storeCard(view, '待审核作品')).toBeTruthy())
+  storeCard(view, '待审核作品').props.onClick()
+  await nextTick()
+  view.service.mockImplementation(async (_name, params) =>
+    params.action === 'applyUnpublish'
+      ? ({ plugin: { ...published, status: 4, published: true } } as any)
+      : params.action === 'cancelAudit'
+        ? ({ plugin: published } as any)
+        : { list: params.action === 'mine' ? [{ ...published, status: 4, published: true }] : [], plugins: [] },
+  )
+  view.button('申请下架').props.onClick()
+  await nextTick()
+  expect(nodeText(view.nodes().find((el) => el.props.class === 'el-message-box')!)).toContain('下架审核')
+  flattenNodes(view.nodes().find((el) => el.props.class === 'el-message-box')!)
+    .find((el) => el.tag === 'button' && nodeText(el) === '申请下架')!
+    .props.onClick()
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '取消审核')).toBe(true))
+  expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '申请下架')).toBe(false)
+  view.button('取消审核').props.onClick({ stopPropagation() {} })
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '申请下架')).toBe(true))
+  expect(view.service.mock.calls.some(([, params]) => params.action === 'cancelAudit')).toBe(true)
+  expect(view.errors).toEqual([])
+})
+
+it('已下架组件在详情底栏申请上架后进入上架审核', async () => {
+  const offline = { ...pendingPlugin(), status: 5, published: false, openSource: true }
+  const owned = [offline]
+  const view = await mount(desktop(), undefined, owned)
+  await vi.waitFor(() => expect(storeCard(view, '待审核作品')).toBeTruthy())
+  storeCard(view, '待审核作品').props.onClick()
+  await nextTick()
+  expect(view.button('申请上架').props.disabled).toBe(false)
+  view.service.mockImplementation(async (_name, params) =>
+    params.action === 'publish'
+      ? ({ plugin: { ...offline, status: 2 } } as any)
+      : { list: params.action === 'mine' ? owned : [], plugins: [] },
+  )
+  view.button('申请上架').props.onClick()
+  await confirmStorePublish(view)
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '取消审核')).toBe(true))
+  expect(view.service.mock.calls.some(([, params]) => params.action === 'publish')).toBe(true)
+  expect(view.errors).toEqual([])
 })

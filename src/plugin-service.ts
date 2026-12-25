@@ -27,7 +27,7 @@ export interface PluginView {
   installs: number
   rating: number
   published: boolean
-  status: 0 | 1 | 2 | 3
+  status: 0 | 1 | 2 | 3 | 4 | 5
   reviewReason: string
   updatedAt: string
   source?: string
@@ -83,7 +83,7 @@ interface PluginInput {
   aiManaged?: boolean
 }
 
-const ACTIONS = new Set(['list', 'detail', 'mine', 'save', 'publish', 'install', 'uninstall', 'visibility', 'delete', 'cancelAudit'])
+const ACTIONS = new Set(['list', 'detail', 'mine', 'save', 'publish', 'install', 'uninstall', 'visibility', 'delete', 'cancelAudit', 'applyUnpublish'])
 const CATEGORIES = new Set(['效率', '生活', '资讯', '工具', '开发', '娱乐'])
 const SIZE = /^\d{1,2}x\d{1,2}$/
 const KEY = /^[A-Za-z0-9_-]{1,40}$/
@@ -161,7 +161,7 @@ function normalize(value: unknown): PluginView {
   const updatedAt = typeof row.updatedAt === 'string' && row.updatedAt.length <= 40 ? row.updatedAt : ''
   // 新接口状态优先，旧接口按 published 兼容；本机草稿从未真正上架。
   const status = (
-    row.local === true ? 0 : [0, 1, 2, 3].includes(row.status as number) ? row.status : row.published === true ? 1 : 0
+    row.local === true ? 0 : [0, 1, 2, 3, 4, 5].includes(row.status as number) ? row.status : row.published === true ? 1 : 0
   ) as PluginView['status']
   const version = text(row.version, 20) || '1.0.0'
   const liveVersion = typeof row.liveVersion === 'string' && VERSION.test(row.liveVersion.trim()) ? row.liveVersion.trim() : version
@@ -184,7 +184,7 @@ function normalize(value: unknown): PluginView {
     sizes: sizesOf(row.sizes).length ? sizesOf(row.sizes) : sizesOf(scriptHeaderFields(sourceText || '')?.sizes || ''),
     installs: Number.isFinite(Number(row.installs)) ? Math.max(0, Math.trunc(Number(row.installs))) : 0,
     rating: Number.isFinite(Number(row.rating)) ? Math.min(5, Math.max(0, Number(row.rating))) : 0,
-    published: status === 1,
+    published: status === 1 || status === 4,
     status,
     reviewReason: status === 3 && typeof row.reviewReason === 'string' ? row.reviewReason.slice(0, 500) : '',
     updatedAt,
@@ -239,8 +239,8 @@ function input(value: Record<string, unknown>): PluginInput {
     version,
     author,
     extensionOnly: pageRules.extensionOnly,
-    // 开源状态只是可见性开关，不进入审核；缺省视为开源，兼容旧客户端。
-    openSource: value.openSource !== false,
+    // 开源状态只是可见性开关，不进入审核；新建缺省闭源，仅显式 openSource:true 开放源码，存量读取兼容在 normalize 中保留。
+    openSource: value.openSource === true,
     ...(value.aiManaged === true ? { aiManaged: true } : {}),
   }
 }
@@ -307,7 +307,7 @@ async function saveLocal(params: PluginInput, author: string, expected?: { sourc
       local: true,
       extensionOnly: false,
       background: false,
-      openSource: true,
+      openSource: false,
       hasPackage: false,
       packageSize: 0,
       official: '',
@@ -565,12 +565,26 @@ export async function pluginService(message: { params?: Record<string, unknown> 
         if (list.some((item) => item.id === id))
           await writeStore(
             DRAFT_KEY,
-            list.map((item) => (item.id === id ? { ...item, status: 0, published: false, reviewReason: '' } : item)),
+            list.map((item) =>
+              item.id === id
+                ? { ...item, status: plugin.status, published: plugin.published, reviewReason: '' }
+                : item,
+            ),
           )
       }).catch(() => undefined)
       return { plugin }
     } catch (reason) {
       if (remoteFailure(reason)) throw Error('取消审核失败，请检查网络后重试')
+      throw reason
+    }
+  }
+  // 作者申请下架：服务端回执为准，失败保留原已发布状态。
+  if (action === 'applyUnpublish') {
+    if (!token) throw Error('请登录后再申请下架')
+    try {
+      return { plugin: normalize(await api<unknown>('/xtab/plugin/apply-unpublish', token, { id }, undefined, { timeout: 20000 })) }
+    } catch (reason) {
+      if (remoteFailure(reason)) throw Error('申请下架失败，请检查网络后重试')
       throw reason
     }
   }

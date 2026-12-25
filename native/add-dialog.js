@@ -105,7 +105,7 @@ export default {setup(){
  const source=ref(SCRIPT_EXAMPLE),preview=ref(null),previewError=ref(''),previewSize=ref('1x1');
  // 配色只依赖源码，其他表单和预览变化复用缓存。
  const highlighted=computed(()=>javascriptTokens(source.value));
- const form=ref({name:'',description:'',category:'效率',size:'1x2',sizeW:'2',sizeH:'1',openSource:true});
+ const form=ref({name:'',description:'',category:'效率',size:'1x2',sizeW:'2',sizeH:'1',openSource:false});
  let updatingHeader=false;
  /** 源码输入（含调试器）立即更新表单；未闭合头部暂保留表单，不改写正在输入的源码。 */
  function readEditorHeader(){
@@ -510,7 +510,7 @@ export default {setup(){
    if(id&&!known){const initial=publishedInfo.value;void loadMine().then(()=>{const found=mine.value.find(plugin=>plugin.id===id);if(found&&publishedInfo.value===initial){publishedInfo.value={...found};draftWritable=true;}});}
   }else{
    const metadata=scriptMetadata(SCRIPT_EXAMPLE);
-   form.value={name:metadata.name,description:metadata.description,category:'效率',size:'1x2',sizeW:'2',sizeH:'1',openSource:true};
+   form.value={name:metadata.name,description:metadata.description,category:'效率',size:'1x2',sizeW:'2',sizeH:'1',openSource:false};
    source.value=updateScriptHeader(SCRIPT_EXAMPLE,{category:'效率',size:'1x2'});editorItem.value=null;publishedInfo.value=null;draftWritable=true;
   }
   previewSize.value=form.value.size;preview.value=null;previewError.value='';previewLayout.value={};
@@ -593,7 +593,7 @@ export default {setup(){
   busy.value=true;
   try{
    const result=await readPluginPackage(file);
-   upload.value={file,...result,...sizeFields(result.size),openSource:true};
+   upload.value={file,...result,...sizeFields(result.size),openSource:false};
   }catch(reason){upload.value=null;error.value=reason?.message||'插件包解析失败';}
   finally{busy.value=false;}
  }
