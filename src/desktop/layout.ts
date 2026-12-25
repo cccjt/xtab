@@ -452,10 +452,11 @@ export function flowEntries(entries: DesktopEntry[], columns: number): GridPlace
    * 行带里存在跨行条目（如 2 行高卡片）时，同一行带的条目必须从最上面一格开始排。
    * 保存行坐标落在行带中间行时会尝试上移到行带顶行，避免出现只占下半格的错位；
    * 顶行原列不可用时按从左到右补到顶行第一个可放下的位置，仍放不下才保留原落点。
+   * 单行图标只填补行带顶行最左侧之前的前导空位，避免删除图标后把第二行图标拉回上方空位。
    */
+  const lifted = new Set<string>()
   const liftToBandTop = (cell: GridPlacement) => {
-    // 仅跨行条目会因停在行带中间行而出现半行错位；单行图标可正常填满行带第二行。
-    if (cell.h < 2 || cell.y <= 1) return
+    if (cell.y <= 1) return
     let top = cell.y
     let covering = true
     // 向上查找覆盖当前起点的跨行条目，得到当前行带真正的顶行。
@@ -470,6 +471,15 @@ export function flowEntries(entries: DesktopEntry[], columns: number): GridPlace
       }
     }
     if (top >= cell.y) return
+    if (cell.h < 2) {
+      // 行带顶行原始条目最靠左的列号：只有落在其左侧的图标才属于未从顶格开始排的前导空位。
+      const leftmost = placements.reduce(
+        (min, other) =>
+          other.entry.id !== cell.entry.id && !lifted.has(other.entry.id) && other.y === top ? Math.min(min, other.x) : min,
+        Number.POSITIVE_INFINITY,
+      )
+      if (cell.x >= leftmost) return
+    }
     // 先释放原占位，才能在包含自身旧行的情况下检测行带顶行是否放得下。
     for (let row = cell.y; row < cell.y + cell.h; row++) for (let col = cell.x; col < cell.x + cell.w; col++) occupied.delete(key(col, row))
     const maxX = Math.max(columns - cell.w + 1, 1)
@@ -478,6 +488,7 @@ export function flowEntries(entries: DesktopEntry[], columns: number): GridPlace
     if (spot !== undefined) {
       cell.x = spot
       cell.y = top
+      lifted.add(cell.entry.id)
     }
     for (let row = cell.y; row < cell.y + cell.h; row++)
       for (let col = cell.x; col < cell.x + cell.w; col++) occupied.set(key(col, row), cell.entry.id)

@@ -900,6 +900,9 @@ function finishDrag(result: DragResult) {
   if (result.toDraggableId === 'folder' && !result.folderData) result.folderData = pendingFolder
   pendingFolder = undefined
   suppressOpenUntil = Date.now() + 350
+  // 固定布局拖动前记录原格位：行带对齐若把落点拉回原位，需要按拖动方向换到相邻行带。
+  const dragGroupId = activeGroup.value
+  const dragBefore = layoutMode.value === 'dense' ? placements(dragGroupId).find((cell) => cell.entry.id === result.dragId) : undefined
   queueMicrotask(() => {
     commit((desktop) => {
       // 首次拖动前保存整页初始坐标，碰撞后的其他条目不会跳回旧坐标系。
@@ -933,7 +936,48 @@ function finishDrag(result: DragResult) {
       // 固定布局把流式排布写回当前列数坐标，后续重排和刷新读取同一套位置。
       if (layoutMode.value === 'dense') {
         const columns = gridFor(activeGroup.value).columns
-        for (const cell of flowEntries(groupEntries(desktop, activeGroup.value), columns)) {
+        let cells = flowEntries(groupEntries(desktop, activeGroup.value), columns)
+        const target = result.movedItems?.find((item) => item.id === result.dragId)
+        const placed = cells.find((cell) => cell.entry.id === result.dragId)
+        const node = findEntry(desktop, result.dragId)?.node
+        // 拖动落点被行带对齐还原回原格位时，按拖动方向换到相邻行带或收拢后的目标列，避免卡片看似无法移动。
+        if (
+          dragBefore &&
+          target &&
+          placed &&
+          node &&
+          placed.x === dragBefore.x &&
+          placed.y === dragBefore.y &&
+          (target.x !== dragBefore.x || target.y !== dragBefore.y)
+        ) {
+          const maxX = Math.max(columns - placed.w + 1, 1)
+          const targetX = Math.min(Math.max(target.x, 1), maxX)
+          const retryY =
+            target.y === dragBefore.y
+              ? dragBefore.y
+              : (() => {
+                  // 找到当前行带的底行/顶行，向拖动方向跨过整个行带落到相邻行带。
+                  const band = cells.filter(
+                    (cell) =>
+                      cell.entry.id !== result.dragId &&
+                      cell.y <= dragBefore.y + dragBefore.h - 1 &&
+                      cell.y + cell.h - 1 >= dragBefore.y,
+                  )
+                  if (target.y > dragBefore.y) {
+                    const bottom = Math.max(dragBefore.y + dragBefore.h - 1, ...band.map((cell) => cell.y + cell.h - 1))
+                    return bottom + 1
+                  }
+                  const top = Math.min(dragBefore.y, ...band.map((cell) => cell.y))
+                  return Math.max(1, top - placed.h)
+                })()
+          if (targetX !== dragBefore.x || retryY !== dragBefore.y) {
+            writePosition(node, columns, targetX, retryY)
+            const retried = flowEntries(groupEntries(desktop, activeGroup.value), columns)
+            const retriedCell = retried.find((cell) => cell.entry.id === result.dragId)
+            if (retriedCell && (retriedCell.x !== dragBefore.x || retriedCell.y !== dragBefore.y)) cells = retried
+          }
+        }
+        for (const cell of cells) {
           const found = findEntry(desktop, cell.entry.id)
           if (found && !found.folderId) writePosition(found.node, columns, cell.x, cell.y)
         }

@@ -291,6 +291,31 @@ describe('自研桌面渲染模型', () => {
     })
   })
 
+  it('跨行卡片的行带内单行图标从前导顶格开始排，顶行已满的图标保留第二行', () => {
+    const desktop = createDesktop()
+    desktop.navConfig[0].children = [
+      { id: 'memo', name: '备忘录', type: 'component', size: '2x4', pos: '16:1,2' },
+      { id: 'calendar', name: '日历', type: 'component', size: '2x4', pos: '16:6,1' },
+      { id: 'news', name: '新闻', type: 'component', size: '2x4', pos: '16:10,1' },
+      { id: 'weather', name: '天气', type: 'component', size: '2x4', pos: '16:5,3' },
+      { id: 'taobao', name: '淘宝', type: 'component', size: '1x2', pos: '16:9,3' },
+      { id: 'weiyun', name: '微云', type: 'component', size: '1x2', pos: '16:11,3' },
+      { id: 'bili', name: 'B站优化版', type: 'component', size: '1x2', pos: '16:13,3' },
+      { id: 'movie', name: '看电影', type: 'component', size: '1x2', pos: '16:1,4' },
+      { id: 'google', name: '谷歌', type: 'component', size: '1x2', pos: '16:3,4' },
+      { id: 'map', name: '百度地图', type: 'component', size: '1x2', pos: '16:9,4' },
+    ]
+    const cells = flowEntries(readEntries(desktop.navConfig[0].children), 16)
+    const at = (id: string) => cells.find((cell) => cell.entry.id === id)!
+    // 第 1 行行带：备忘录从第 2 行回到行带顶格。
+    expect(at('memo')).toMatchObject({ x: 1, y: 1, w: 4, h: 2 })
+    // 第 3 行行带：天气卡片撑起两行高度，左侧前导空位的图标从顶行排起。
+    expect(at('movie')).toMatchObject({ x: 1, y: 3, w: 2, h: 1 })
+    expect(at('google')).toMatchObject({ x: 3, y: 3, w: 2, h: 1 })
+    // 顶行已满时，百度地图继续填行带第二行，不越位也不被挤走。
+    expect(at('map')).toMatchObject({ x: 9, y: 4, w: 2, h: 1 })
+  })
+
   it('窗口变窄时沿用最近保存的排列顺序，不恢复旧宽度的过期顺序', () => {
     const desktop = createDesktop()
     // 曾在窄窗口排成 B、A，之后在宽窗口调整为 A、B；缩窗不能撤销这次排序。
