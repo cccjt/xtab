@@ -26,6 +26,12 @@ const icon=(component,size=16)=>h(component,{size,'stroke-width':1.5,'aria-hidde
 const image=(src,label,className='')=>h('img',{src:src||'/builtin/weather-icons/not-available.svg',alt:label||'',class:className});
 const show=(value,unit='')=>value==null||value==='—'?'—':`${value}${unit}`;
 const dayName=(day,index)=>index===0?'今天':index===1?'明天':index===2?'后天':'周'+['日','一','二','三','四','五','六'][new Date(day.date+'T12:00:00').getDay()];
+/** 从预报中筛出今天起最多七天；兼容旧缓存中带历史日期的 31 天预报。 */
+function upcomingDays(days,todayKey){
+ const list=Array.isArray(days)?days:[];
+ const future=list.filter(day=>typeof day?.date==='string'&&day.date>=todayKey);
+ return (future.length?future:list).slice(0,7);
+}
 
 export default {setup(){
  const shared=useWeather(),weather=ref(shared.value),recent=ref(shared.value.recentCities||recentWeatherCities([],shared.value)),busy=ref(false),error=ref(''),notice=ref(''),cities=ref([]),search=ref(false),query=ref(''),searching=ref(false),metric=ref('temp'),offset=ref(0),hourWidth=ref(980),hourHost=ref(),cityAnchor=ref(),cityInput=ref();
@@ -95,7 +101,7 @@ export default {setup(){
   ]),button('删除'+row.location.name+'的历史记录',Close,()=>removeRecent(row.location),{class:'wx-recent-remove'})]);})])
  ]):null;}
  return ()=>{
-  const data=weather.value||{},now=data.now||{},location=data.location||{},days=(data.daily_forecast||[]).slice(0,7),today=days[0]||{},hours=data.hourly||[];
+  const data=weather.value||{},now=data.now||{},location=data.location||{},nowDate=new Date(),todayKey=`${nowDate.getFullYear()}-${String(nowDate.getMonth()+1).padStart(2,'0')}-${String(nowDate.getDate()).padStart(2,'0')}`,days=upcomingDays(data.daily_forecast,todayKey),today=days[0]||{},hours=data.hourly||[];
   const count=Math.max(4,Math.floor(hourWidth.value/61)),maxOffset=Math.max(0,hours.length-count),start=Math.min(offset.value,maxOffset),visible=hours.slice(start,start+count);
   const unit=metric.value==='temp'?'°':metric.value==='pop'?'%':'',values=visible.map(item=>typeof item[metric.value]==='number'?item[metric.value]:null),valid=values.filter(v=>v!==null);
   // 温度/降水/风速共用一条折线：数值直接标在点上，图标与时间由 DOM 网格对齐。

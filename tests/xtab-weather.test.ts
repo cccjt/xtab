@@ -56,6 +56,37 @@ it('空响应不能转换为晴天、零温度或伪造预报', () => {
   expect(() => weatherShape({})).toThrow()
   expect(() => weatherShape({ current: { temperature: null, weatherCode: 0 } })).toThrow()
 })
+it('后端 31 天逐日预报只保留当地今天起的七天，日出日落也取当天', () => {
+  const forecast = Array.from({ length: 31 }, (_, i) => {
+    const date = new Date(Date.UTC(2026, 11, 11 + i))
+    const day = date.toISOString().slice(0, 10)
+    return {
+      date: day,
+      weatherCode: 3,
+      low: 0,
+      high: 10,
+      sunrise: `${day}T00:00:00Z`,
+      sunset: `${day}T10:00:00Z`,
+    }
+  })
+  const result = weatherShape({
+    timezone: 'Asia/Shanghai',
+    updatedAt: '2026-12-26T04:00:00Z',
+    current: { time: '2026-12-26T04:00:00Z', temperature: 5, weatherCode: 3, isDay: true },
+    forecast,
+  })
+  expect(result.daily_forecast).toHaveLength(7)
+  expect(result.daily_forecast.map((day: any) => day.date)).toEqual([
+    '2026-12-26',
+    '2026-12-27',
+    '2026-12-28',
+    '2026-12-29',
+    '2026-12-30',
+    '2026-12-31',
+    '2027-01-01',
+  ])
+  expect(result.sun).toEqual({ rise: '08:00', set: '18:00' })
+})
 it('窄卡片取整且多日温度条共用刻度，缺失温度不冒充零', () => {
   expect(compactTemperature(10.2)).toBe(10)
   expect(compactTemperature(-2.7)).toBe(-3)
@@ -220,6 +251,67 @@ it('详情首次渲染及空数据可渲染，单个图标和温度条必须作�
     .find((node) => node.props?.['aria-label'] === '刷新天气')
     .props.onClick()
   expect(refreshWeather).toHaveBeenCalledTimes(1)
+})
+
+it('详情渲染跳过旧缓存中的历史日期，只显示今天起七天', () => {
+  const today = new Date(),
+    key = (date: Date) =>
+      `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+  const data: any = {
+    location: { name: '成都', coords: '104,30' },
+    now: { tmp: 0, cond_txt: '晴' },
+    daily_forecast: Array.from({ length: 31 }, (_, i) => {
+      const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 15 + i)
+      return { date: key(date), tmp_min: 0, tmp_max: 10, cond_txt_d: '晴', iconSrc: '', wind_sc: 2 }
+    }),
+    hourly: [],
+  }
+  const vnode = (type: any, props: any, children: any) => ({ __v_isVNode: true, type, props, children })
+  const sandbox = vm.createContext({
+    vnode,
+    ref: (value: any) => ({ value }),
+    mounted: () => {},
+    unmounted: () => {},
+    register: () => {},
+    Line: 'Line',
+    Grid: 'Grid',
+    Canvas: 'Canvas',
+    Chart: 'Chart',
+    useWeather: () => ({ value: data }),
+    storage: { set: () => {} },
+    setTimeout,
+    clearTimeout,
+    document: { querySelector: () => true },
+    compactTemperature,
+    temp: compactTemperature,
+    temperatureRange,
+    recentWeatherCities,
+    refreshWeather: async () => {},
+    weatherIsFresh: () => true,
+    weatherBackground: () => '',
+  })
+  for (const name of [
+    'MapPin', 'Refresh', 'Search', 'Close', 'Calendar', 'Clock', 'Left', 'Right',
+    'Droplet', 'Eye', 'Thermometer', 'Gauge', 'Wind', 'Sunrise', 'Sunset', 'Drops', 'Cloud',
+  ])
+    sandbox[name] = name
+  vm.runInContext(
+    fs
+      .readFileSync('native/weather-detail.js', 'utf8')
+      .replace(/^import .*;\r?\n/gm, '')
+      .replace('export default', 'globalThis.Detail='),
+    sandbox,
+  )
+  const result = sandbox.Detail.setup()()
+  const nodes = (node: any): any[] =>
+    node && typeof node === 'object' ? [node, ...(Array.isArray(node.children) ? node.children.flatMap(nodes) : [])] : []
+  const dates = nodes(result)
+    .filter((node) => node.props?.class === 'wx-week-date')
+    .map((node) => node.children)
+  expect(dates).toHaveLength(7)
+  expect(dates[0]).toBe(key(today).slice(5).replace('-', '/'))
+  const next = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 6)
+  expect(dates[6]).toBe(key(next).slice(5).replace('-', '/'))
 })
 
 it('最近城市按坐标去重并保留六条摘要，不保存整段逐小时天气', () => {

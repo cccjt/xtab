@@ -17,12 +17,24 @@ function condition(code,isDay=true){const data=weatherCondition(code,isDay);retu
 /** 服务端风速单位为 km/h，按蒲福风级阈值换算，不把风速误作风级。 */
 function wind(speed){if(typeof speed!=='number'||!Number.isFinite(speed)||speed<0)return '—';return [1,6,12,20,29,39,50,62,75,89,103,118,Infinity].findIndex(limit=>speed<limit);}
 function direction(degrees){return typeof degrees==='number'&&Number.isFinite(degrees)?['北','东北','东','东南','南','西南','西','西北'][Math.round(((degrees%360)+360)%360/45)%8]+'风':'—';}
+/** 按天气所在时区取当地日期 YYYY-MM-DD，用于从 31 天预报中筛出从今天开始的七天。 */
+function localDate(input,zone){
+ const date=new Date(input);
+ if(!Number.isFinite(date.getTime()))return '';
+ try{
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);
+  const part=type=>parts.find(item=>item.type===type)?.value;
+  return `${part('year')}-${part('month')}-${part('day')}`;
+ }catch{return '';}
+}
 /** 保留真实缺失状态；空气质量、降水和预报没有数据时不合成数值。 */
 export function weatherShape(data){
  const current=data?.current;if(!current||!Number.isFinite(current.temperature))throw Error('天气暂不可用');
  const zone=data.timezone||'Asia/Shanghai';
  const time=input=>{if(!input||!Number.isFinite(Date.parse(input)))return '—';try{return new Intl.DateTimeFormat('en-GB',{timeZone:zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(input));}catch{return '—';}};
- const info=condition(current.weatherCode,current.isDay),forecast=Array.isArray(data.forecast)?data.forecast:[];
+ const info=condition(current.weatherCode,current.isDay),today=localDate(current.time||data.updatedAt||Date.now(),zone);
+ // 后端返回过去 15 天 + 今天 + 未来 15 天共 31 天，卡片与七日详情只取今天起的前七天。
+ const forecast=(Array.isArray(data.forecast)?data.forecast:[]).filter(day=>typeof day?.date==='string'&&(!today||day.date>=today)).slice(0,7);
  return {status:'ok',moment:current.isDay===false?'n':'d',updateTime:Number.isFinite(Date.parse(data.updatedAt))?Date.parse(data.updatedAt):null,
   now:{tmp:value(current.temperature),feelsLike:value(current.feelsLike),visibility:value(current.visibility),windSpeed:value(current.windSpeed),cond_code:info.code,cond_txt:info.label,iconSrc:info.icon,hum:value(current.humidity),pres:value(current.pressure),pcpn:value(current.precipitationAmount),wind_dir:direction(current.windDirection),wind_sc:wind(current.windSpeed)},
   daily_forecast:forecast.map(day=>{const info=condition(day.weatherCode);return {date:day.date,tmp_min:value(day.low),tmp_max:value(day.high),cond_code_d:info.code,cond_txt_d:info.label,iconSrc:info.icon,wind_sc:wind(day.windSpeed)};}),
