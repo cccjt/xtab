@@ -443,3 +443,20 @@ it('组件源码不再按 200,000 字符限制，超过旧字符上限但组件�
   expect(saved.plugin.source.length).toBeGreaterThan(200_000)
   expect(saved.plugin.local).toBe(true)
 })
+
+it('待上架组件可按分享链接读取，作者点击上架调用 apply-publish 后进入商城', async () => {
+  state.set('session', { token: 'token', profile: {} })
+  vi.mocked(api).mockImplementation(async (url) => {
+    if (url === '/xtab/plugin/mine') return { list: [] }
+    if (url === '/xtab/plugin/apply-publish') return { ...row, status: 1, published: true, shareable: true, listed: true }
+    return { ...row, status: 5, published: false, shareable: true, listed: false }
+  })
+  const shared = (await pluginService({ params: { action: 'detail', id: 'p1' } })) as any
+  expect(shared.plugin.status).toBe(5)
+  expect(shared.plugin.published).toBe(false)
+  expect(shared.plugin.shareable).toBe(true)
+  const listed = (await pluginService({ params: { action: 'applyPublish', id: 'p1' } })) as any
+  expect(vi.mocked(api).mock.calls.at(-1)?.[0]).toBe('/xtab/plugin/apply-publish')
+  expect(listed.plugin.published).toBe(true)
+  expect(listed.plugin.listed).toBe(true)
+})

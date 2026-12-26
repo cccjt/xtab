@@ -271,7 +271,7 @@ function publication(item) {
           : 0
   return {
     status,
-    label: ['草稿', '已发布', '已提交待审核', '审核被驳回', '下架审核中', '已下架'][status],
+    label: ['草稿', '已发布', '已提交待审核', '审核被驳回', '下架审核中', '待上架'][status],
     kind: ['draft', 'published', 'pending', 'rejected', 'pending-offline', 'offline'][status],
   }
 }
@@ -468,8 +468,10 @@ export default {
       deleteTarget = ref(null),
       publicationConfirm = ref(null),
       publicationConfirmLabel = ref('发布到商店'),
-      publicationConfirmMessage = ref('提交后进入审核，审核期间不能继续编辑，可取消审核后修改；审核通过后上架。'),
-      editorWorkingCopy = ref(false)
+      publicationConfirmMessage = ref('提交后进入审核，审核期间不能继续编辑，可取消审核后修改；审核通过后默认为待上架，仅可通过分享链接使用，点击「上架」后才会在组件商城展示。'),
+      editorWorkingCopy = ref(false),
+      // 本次编辑页刚提交成功：不再显示审核中只读提示，避免新组件首次送审被误认为报错。
+      justSubmitted = ref(false)
 
     /** 所有发布/下架入口共用一次确认；取消、关闭与重复点击均不发送。 */
     function confirmPublication(label = '发布到商店', message = '提交后进入审核，审核期间不能继续编辑，可取消审核后修改；审核通过后上架。') {
@@ -1481,8 +1483,9 @@ export default {
       const pubStatus = publication(item).status
       if (item.owned && [2, 4].includes(pubStatus)) items.push({ key: 'cancelAudit', label: '取消审核', icon: 'lock' })
       else if (item.owned && pubStatus === 1) items.push({ key: 'applyUnpublish', label: '申请下架', icon: 'lock' })
+      else if (item.owned && pubStatus === 5) items.push({ key: 'applyPublish', label: '上架', icon: 'release' })
       else if (item.owned && !publicationLocked(item))
-        items.push({ key: 'submitAudit', label: pubStatus === 5 ? '申请上架' : submitLabel(item), icon: 'release' })
+        items.push({ key: 'submitAudit', label: submitLabel(item), icon: 'release' })
       return items
     })
 
@@ -1502,6 +1505,7 @@ export default {
       else if (key === 'delete') requestDeleteOwned(target)
       else if (key === 'submitAudit') void submitAudit(target)
       else if (key === 'cancelAudit') void cancelOwnAudit(target)
+      else if (key === 'applyPublish') void applyPublish(target)
       else if (key === 'applyUnpublish') void applyUnpublish(target)
     }
 
@@ -1661,6 +1665,7 @@ export default {
               ? { ...record, id: '', local: true, status: 0, published: false }
               : { ...state.value, ...plugin, hasPackage: record.hasPackage, packageSha256: record.packageSha256 }
         }
+        justSubmitted.value = false
         if (mode.value === 'create') {
           editorWorkingCopy.value = true
           draftKey.value = key
@@ -1670,6 +1675,28 @@ export default {
         toast('已取消审核')
       } catch (reason) {
         error.value = reason?.message || '取消审核失败'
+      } finally {
+        busy.value = false
+      }
+    }
+
+    /** 作者上架：审核通过但未上架的组件无需再次审核，直接展示到组件商城。 */
+    async function applyPublish(item) {
+      if (busy.value || !ownedComponent(item) || publication(item).status !== 5) return
+      busy.value = true
+      error.value = ''
+      try {
+        const result = await service('applyPublish', { id: item.id })
+        const plugin = result?.plugin
+        if (!plugin || plugin.id !== item.id || publication(plugin).status !== 1)
+          throw Error('上架未成功，请刷新状态后重试')
+        mine.value = mine.value.map((entry) => (entry.id === item.id ? { ...entry, ...plugin } : entry))
+        for (const state of [current, publishedInfo, uploadPlugin])
+          if (state.value?.id === item.id) state.value = { ...state.value, ...plugin }
+        await Promise.all([loadCommunity(), loadMine()])
+        toast('已上架，组件现在展示在组件商城')
+      } catch (reason) {
+        error.value = reason?.message || '上架失败'
       } finally {
         busy.value = false
       }
@@ -1855,6 +1882,7 @@ export default {
       formError.value = ''
       upload.value = null
       uploadPlugin.value = null
+      justSubmitted.value = false
       void loadMine()
     }
     function back() {
@@ -2076,6 +2104,9 @@ export default {
     async function openCreate(item) {
       const opening = ++editorOpenRequest
       editorWorkingCopy.value = false
+      // 先清空上一个组件的发布状态，避免异步读取新草稿期间沿用旧的审核中只读提示。
+      publishedInfo.value = null
+      justSubmitted.value = false
       editorBaselineReady.value = false
       editorBaseline.value = ''
       // 官方闭源组件只展示详情，不进入源码编辑器。
@@ -2488,7 +2519,10 @@ export default {
         const plugin = result.plugin
         if (!plugin) throw Error('发布未返回组件状态，请重试')
         publishedInfo.value = { ...plugin }
-        if (!plugin.local) editorWorkingCopy.value = false
+        if (!plugin.local) {
+          editorWorkingCopy.value = false
+          justSubmitted.value = true
+        }
         // 待审核内容不写入公开运行缓存与桌面实例；保留本机草稿用于撤回后继续编辑。
         await saveLocalDraft(draft)
         if (!plugin.local) {
@@ -2697,6 +2731,7 @@ export default {
           const submitted = await service('publish', { ...fields, id: plugin.id, ...(packageFile ? { packageFile } : {}) })
           plugin = submitted.plugin
           uploadPlugin.value = plugin
+          if (!plugin.local) justSubmitted.value = true
           if (!plugin.local)
             await saveScriptDraft({
               ...fields,
@@ -3968,12 +4003,13 @@ export default {
       ])
     }
 
-    /** 详情页可分享标识：仅已公开发布的商城组件显示顶栏分享入口；桌面组件沿用实例发布判定。 */
+    /** 详情页可分享标识：已审核通过（含待上架仅分享）的组件显示顶栏分享入口；桌面组件沿用实例发布判定。 */
     function detailSharePluginId(item) {
       if (!item) return ''
       if (item.desktop) return entrySharePluginId(item.desktop.config)
       if (item.local || item.draft || item.custom || item.scriptUid) return ''
-      return publication(item).status === 1 ? shareablePluginId(item.id) : ''
+      const status = publication(item).status
+      return [1, 4, 5].includes(status) || item.shareable === true ? shareablePluginId(item.id) : ''
     }
 
     /** 详情页顶栏分享：把公开标识交给宿主统一生成固定官网链接并打开分享弹窗。 */
@@ -4034,10 +4070,13 @@ export default {
           {
             class: 'xtab-store-primary xtab-detail-install',
             type: 'button',
-            disabled: busy.value,
-            onClick: () => void submitProperty(item),
+            disabled: busy.value || !ownedComponent(item),
+            onClick: (event) => {
+              event?.stopPropagation()
+              void applyPublish(item)
+            },
           },
-          '申请上架',
+          '上架',
         )
       // 已发布且没有未提交改动时保持置灰，避免重复提交相同内容。
       const unchanged = propertyPublishedUnmodified(item)
@@ -4085,6 +4124,20 @@ export default {
           },
           '申请下架',
         )
+      if (status === 5)
+        return h(
+          'button',
+          {
+            class: cls,
+            type: 'button',
+            disabled: busy.value || !ownedComponent(item),
+            onClick: (event) => {
+              event?.stopPropagation()
+              void applyPublish(item)
+            },
+          },
+          '上架',
+        )
       return h(
         'button',
         {
@@ -4093,7 +4146,7 @@ export default {
           disabled: busy.value || publicationLocked(item),
           onClick: () => void submitDetail(),
         },
-        status === 5 ? '申请上架' : '提交审核',
+        '提交审核',
       )
     }
 
@@ -4104,7 +4157,7 @@ export default {
         open = item.openSource !== false,
         official = !!item.official,
         builtin = isOfficialBuiltin(item)
-      const canDownload = open && !item.local && (official || (!item.builtin && item.published === true))
+      const canDownload = open && !item.local && (official || (!item.builtin && (item.published === true || item.shareable === true)))
       const size = sizeOf(item),
         supportSizes = (Array.isArray(item.sizes) ? item.sizes : []).filter((value) => value !== item.size)
       return h('div', { class: 'xtab-detail-page' }, [
@@ -4125,6 +4178,9 @@ export default {
                 : null,
             item.owned && publication(item).status === 3 && item.reviewReason
               ? h('p', { class: 'xtab-review-reason' }, '驳回原因：' + item.reviewReason)
+              : null,
+            publication(item).status === 5
+              ? h('p', { class: 'xtab-page-note' }, '审核已通过，尚未在组件商城展示；可通过分享链接给他人使用，点击「上架」后在商城公开。')
               : null,
             h('div', { class: 'xtab-detail-spec' }, [
               // 内置组件随宿主交付，不展示版本号与版本记录。
@@ -5192,7 +5248,7 @@ export default {
                   onConfirm: () => finishPublicationConfirmation(true),
                 })
               : null,
-            // 提交审核期间居中显示遮罩并拦截点击，避免用户误关导致送审未完成；只读提示紧随 loading 下方。
+            // 提交审核期间居中显示遮罩并拦截点击，避免用户误关导致送审未完成。
             submitting.value
               ? h(
                   'div',
@@ -5203,13 +5259,12 @@ export default {
                         h('span', { class: 'xtab-spinner', 'aria-hidden': 'true' }),
                         h('p', null, '正在提交审核，请勿关闭…'),
                       ]),
-                      editorLocked() ? lockedNotice() : null,
                     ]),
                   ],
                 )
               : null,
-            // 非送审期间仍在同一居中位置显示只读提示，且不拦截「取消审核」等按钮点击。
-            !submitting.value && (mode.value === 'create' || mode.value === 'upload') && editorLocked()
+            // 非送审期间仍显示只读提示；本次编辑页刚提交成功时不重复提示，避免被误认为失败报错。
+            !submitting.value && (mode.value === 'create' || mode.value === 'upload') && editorLocked() && !justSubmitted.value
               ? h('div', { class: 'xtab-locked-notice' }, [lockedNotice()])
               : null,
           ])

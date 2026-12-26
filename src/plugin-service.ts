@@ -27,6 +27,10 @@ export interface PluginView {
   installs: number
   rating: number
   published: boolean
+  /** 是否已在组件商城展示；审核通过但未上架时为 false。 */
+  listed?: boolean
+  /** 是否存在已审核通过、可按分享链接直接使用的版本（含待上架状态 5）。 */
+  shareable?: boolean
   status: 0 | 1 | 2 | 3 | 4 | 5
   reviewReason: string
   updatedAt: string
@@ -83,7 +87,10 @@ interface PluginInput {
   aiManaged?: boolean
 }
 
-const ACTIONS = new Set(['list', 'detail', 'mine', 'save', 'publish', 'install', 'uninstall', 'visibility', 'delete', 'cancelAudit', 'applyUnpublish'])
+const ACTIONS = new Set([
+  'list', 'detail', 'mine', 'save', 'publish', 'install', 'uninstall',
+  'visibility', 'delete', 'cancelAudit', 'applyPublish', 'applyUnpublish',
+])
 const CATEGORIES = new Set(['效率', '生活', '资讯', '工具', '开发', '娱乐'])
 const SIZE = /^\d{1,2}x\d{1,2}$/
 const KEY = /^[A-Za-z0-9_-]{1,40}$/
@@ -185,6 +192,8 @@ function normalize(value: unknown): PluginView {
     installs: Number.isFinite(Number(row.installs)) ? Math.max(0, Math.trunc(Number(row.installs))) : 0,
     rating: Number.isFinite(Number(row.rating)) ? Math.min(5, Math.max(0, Number(row.rating))) : 0,
     published: status === 1 || status === 4,
+    listed: row.listed === true || status === 1 || status === 4,
+    shareable: row.shareable === true || status === 1 || status === 4 || status === 5,
     status,
     reviewReason: status === 3 && typeof row.reviewReason === 'string' ? row.reviewReason.slice(0, 500) : '',
     updatedAt,
@@ -575,6 +584,16 @@ export async function pluginService(message: { params?: Record<string, unknown> 
       return { plugin }
     } catch (reason) {
       if (remoteFailure(reason)) throw Error('取消审核失败，请检查网络后重试')
+      throw reason
+    }
+  }
+  // 作者上架：已审核通过但未上架的组件直接展示到商城，失败保留原待上架状态。
+  if (action === 'applyPublish') {
+    if (!token) throw Error('请登录后再上架')
+    try {
+      return { plugin: normalize(await api<unknown>('/xtab/plugin/apply-publish', token, { id }, undefined, { timeout: 20000 })) }
+    } catch (reason) {
+      if (remoteFailure(reason)) throw Error('上架失败，请检查网络后重试')
       throw reason
     }
   }

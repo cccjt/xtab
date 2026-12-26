@@ -663,10 +663,11 @@ async function openSharedDetail(pluginId: string) {
       params: { action: 'detail', id: pluginId },
     })) as { plugin?: Record<string, any> }
     info = result?.plugin && typeof result.plugin === 'object' ? result.plugin : {}
-    // 只有已公开发布的商城组件可以通过分享链接打开，作者私有草稿不可访问。
-    if (info.privateDraft === true || info.published !== true) throw Error('该组件尚未发布到组件商城')
+    // 已上架或审核通过待上架的组件均可通过分享链接打开，作者私有草稿不可访问。
+    if (info.privateDraft === true || (info.shareable !== true && info.published !== true))
+      throw Error('该组件尚未通过审核，或不可分享')
   } catch (error) {
-    fatal('找不到这个组件', (error as Error).message || '它可能已下架，或链接无效。')
+    fatal('找不到这个组件', (error as Error).message || '它可能已被删除，或链接无效。')
     return
   }
   const openSource = info.openSource !== false
@@ -716,24 +717,10 @@ async function openSharedDetail(pluginId: string) {
   renderDetailSurface()
 }
 
-/** 顶部栏提供回桌面入口；下方整块区域交给组件。 */
+/** 独立页沉浸式：宿主不渲染标题栏，整块视口交给组件自绘顶栏。 */
 function render() {
   shell.textContent = ''
   const page = element('main', 'xtab-page')
-  const bar = element('header', 'xtab-page-bar')
-  const title = element('div', 'xtab-page-title')
-  title.append(element('b', '', componentName))
-  title.append(element('span', '', '组件页面'))
-  bar.append(title)
-
-  const actions = element('div', 'xtab-page-actions')
-  const open = element('button', 'xtab-page-action', '打开桌面')
-  open.type = 'button'
-  open.addEventListener('click', () => openDesktop())
-  actions.append(open)
-  bar.append(actions)
-  page.append(bar)
-
   const body = element('div', 'xtab-page-body')
   frame = document.createElement('iframe')
   frame.className = 'xtab-page-frame'
@@ -797,8 +784,6 @@ async function initialize(event: Event) {
       try {
         metadata = scriptMetadata(source)
         componentName = (metadata.name || componentName).trim()
-        const label = shell.querySelector('.xtab-page-title b')
-        if (label) label.textContent = componentName
         document.title = componentName ? componentName + ' · xTab' : 'xTab'
       } catch {
         /* 运行包源码异常时沿用已有标题与元数据 */

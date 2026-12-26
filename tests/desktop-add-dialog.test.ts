@@ -1330,6 +1330,39 @@ it('创建页「提交审核发布」只请求 publish，草稿同步保存在�
   expect(view.errors).toEqual([])
 })
 
+it('新建组件未提交前不显示审核中只读提示，首次提交成功后不再弹出该提示', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const pending = pendingPlugin()
+  const view = await mount(initial)
+  view.service.mockImplementation(async (_name, params) => {
+    if (params.action === 'publish') return { plugin: pending } as any
+    return { list: params.action === 'mine' ? [pending] : [], plugins: [] } as any
+  })
+  view.button('创建组件').props.onClick()
+  await nextTick()
+  expect(view.nodes().some((node) => node.props.class === 'xtab-locked-notice')).toBe(false)
+  expect(view.nodes().some((node) => node.props.class === 'xtab-create-page' && nodeText(node).includes('不能继续编辑'))).toBe(false)
+  view.button('提交审核发布').props.onClick()
+  await confirmStorePublish(view, '提交审核发布')
+  await vi.waitFor(() => expect(view.nodes().some((node) => nodeText(node).includes('已提交待审核'))).toBe(true))
+  expect(view.nodes().some((node) => String(node.props.class || '').includes('xtab-submit-reason'))).toBe(false)
+  expect(view.nodes().some((node) => node.props.class === 'xtab-locked-notice')).toBe(false)
+  expect(view.nodes().some((node) => node.tag === 'button' && nodeText(node) === '取消审核发布')).toBe(true)
+  expect(view.errors).toEqual([])
+})
+
+it('打开审核中的旧版本仍显示只读提示', async () => {
+  const initial = desktop()
+  const entry = (initial.navConfig[0].children as any[])[1]
+  entry.config.pluginId = 'locked-original'
+  const owned = { ...pendingPlugin(), id: 'locked-original', status: 2, published: false }
+  const view = await mount(initial, entry, [owned])
+  await vi.waitFor(() => expect(view.nodes().find((node) => node.props.id === 'xtab-script-code')).toBeTruthy())
+  expect(view.nodes().some((node) => node.props.class === 'xtab-locked-notice')).toBe(true)
+  expect(nodeText(view.nodes().find((node) => node.props.class === 'xtab-locked-notice')!)).toContain('审核中的版本不能继续编辑')
+})
+
 it('桌面自建组件删除需确认，确认后从桌面移除实例并删除', async () => {
   const view = await mount(desktop())
   await vi.waitFor(() => expect(view.nodes().some((el) => String(el.props.class || '').includes('xtab-lib-card'))).toBe(true))
@@ -1726,17 +1759,16 @@ it.each(['editor', 'menu'])('提交审核期间显示居中 loading 且阻止误
   await vi.waitFor(() => expect(finishPublish).toBeTypeOf('function'))
   holdLists = true
   finishPublish({ plugin: pendingPlugin() })
-  // 提交返回待审核状态后，只读提示出现在居中 loading 正下方，不再留在表单左上角。
-  await vi.waitFor(() => expect(view.nodes().some((node) => String(node.props.class || '').includes('xtab-submit-reason'))).toBe(true))
+  // 提交成功后进入审核中只读，但不显示「审核中的版本不能继续编辑」提示，避免新组件首次送审被误认为报错。
+  await vi.waitFor(() => expect(view.nodes().some((node) => node.props.class === 'xtab-submit-overlay')).toBe(true))
+  expect(view.nodes().some((node) => String(node.props.class || '').includes('xtab-submit-reason'))).toBe(false)
   const overlayAfterPublish = view.nodes().find((node) => node.props.class === 'xtab-submit-overlay')!
   const stack = flattenNodes(overlayAfterPublish).find((node) => node.props.class === 'xtab-submit-stack')!
-  expect(stack.children.map((child) => child.props.class || child.tag)).toEqual(['xtab-submit-card', 'xtab-review-reason xtab-submit-reason'])
-  expect(nodeText(stack.children[1])).toContain('审核中的版本不能继续编辑')
-  expect(view.nodes().some((node) => node.props.class === 'xtab-create-page' && nodeText(node).includes('审核中的版本不能继续编辑'))).toBe(false)
+  expect(stack.children.map((child) => child.props.class || child.tag)).toEqual(['xtab-submit-card'])
   releaseLists()
   await vi.waitFor(() => expect(view.nodes().some((node) => node.props.class === 'xtab-submit-overlay')).toBe(false))
-  await vi.waitFor(() => expect(view.nodes().some((node) => node.props.class === 'xtab-locked-notice')).toBe(true))
-  expect(nodeText(view.nodes().find((node) => node.props.class === 'xtab-locked-notice')!)).toContain('审核中的版本不能继续编辑')
+  expect(view.nodes().some((node) => node.props.class === 'xtab-locked-notice')).toBe(false)
+  await vi.waitFor(() => expect(view.nodes().some((node) => node.tag === 'button' && nodeText(node) === '取消审核发布')).toBe(true))
   view.nodes().find((node) => node.props['aria-label'] === '关闭组件商城')!.props.onClick()
   await nextTick()
   expect(view.close).toHaveBeenCalledTimes(1)
@@ -3299,7 +3331,7 @@ it.each([
   [2, '取消审核', false],
   [3, '提交审核', false],
   [4, '取消审核', true],
-  [5, '申请上架', false],
+  [5, '上架', false],
 ])('卡片不显示编辑删除，详情底栏按状态 %i 显示主按钮「%s」', async (status, label, published) => {
   const owned = [{ ...pendingPlugin(), status, published, openSource: true }]
   const view = await mount(desktop(), undefined, owned)
@@ -3342,22 +3374,25 @@ it('详情底栏申请下架与取消下架审核按状态切换并同步服务�
   expect(view.errors).toEqual([])
 })
 
-it('已下架组件在详情底栏申请上架后进入上架审核', async () => {
-  const offline = { ...pendingPlugin(), status: 5, published: false, openSource: true }
+it('待上架组件详情底栏点击「上架」后直接发布到商城，并提供分享入口', async () => {
+  const offline = { ...pendingPlugin(), status: 5, published: false, shareable: true, openSource: true }
+  const listed = { ...offline, status: 1, published: true, listed: true }
   const owned = [offline]
   const view = await mount(desktop(), undefined, owned)
   await vi.waitFor(() => expect(storeCard(view, '待审核作品')).toBeTruthy())
   storeCard(view, '待审核作品').props.onClick()
   await nextTick()
-  expect(view.button('申请上架').props.disabled).toBe(false)
+  expect(view.button('上架').props.disabled).toBe(false)
+  // 待上架审核通过的组件允许分享给他人使用。
+  expect(view.nodes().some((el) => el.props.class === 'xtab-icon-btn xtab-store-share')).toBe(true)
   view.service.mockImplementation(async (_name, params) =>
-    params.action === 'publish'
-      ? ({ plugin: { ...offline, status: 2 } } as any)
-      : { list: params.action === 'mine' ? owned : [], plugins: [] },
+    params.action === 'applyPublish'
+      ? ({ plugin: listed } as any)
+      : { list: params.action === 'mine' ? [listed] : [], plugins: [] },
   )
-  view.button('申请上架').props.onClick()
-  await confirmStorePublish(view)
-  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '取消审核')).toBe(true))
-  expect(view.service.mock.calls.some(([, params]) => params.action === 'publish')).toBe(true)
+  view.button('上架').props.onClick()
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '申请下架')).toBe(true))
+  expect(view.service.mock.calls.some(([, params]) => params.action === 'applyPublish')).toBe(true)
+  expect(view.service.mock.calls.some(([, params]) => params.action === 'publish')).toBe(false)
   expect(view.errors).toEqual([])
 })

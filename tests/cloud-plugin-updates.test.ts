@@ -50,6 +50,15 @@ describe('云端脚本组件更新', () => {
     expect(result.updated).toEqual([])
     expect(result.desktop).toEqual(desktop)
   })
+  it('服务器端删除组件后不清理桌面实例与业务配置，只从商城清单移除', async () => {
+    const desktop = desktopOf([scriptItem('installed', 'p-removed', '1.0.0')])
+    const result = await refreshCloudPlugins(desktop, {
+      lookup: async () => null,
+      runtime: vi.fn(),
+    })
+    expect(result.updated).toEqual([])
+    expect(result.desktop).toEqual(desktop)
+  })
   it('一次更新同一 pluginId 的全部桌面实例，包括文件夹内部，并保留实例设置', () => {
     const desktop = desktopOf([
       scriptItem('a', 'p-cloud1', '1.0.0'),

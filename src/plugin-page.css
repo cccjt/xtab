@@ -33,69 +33,6 @@ select:focus-visible,
   min-height: 0;
 }
 
-.xtab-page-bar {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 52px;
-  padding: 8px 16px;
-  border-bottom: 1px solid #d8e2d2;
-  background: rgba(249, 251, 240, 0.94);
-  box-sizing: border-box;
-}
-
-.xtab-page-title {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-}
-
-.xtab-page-title b {
-  max-width: 48vw;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 14px;
-  line-height: 20px;
-}
-
-.xtab-page-title span {
-  flex: none;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: #e3eddb;
-  color: #5c704f;
-  font-size: 11px;
-  line-height: 16px;
-}
-
-.xtab-page-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-}
-
-.xtab-page-action {
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid #d3dfca;
-  border-radius: 8px;
-  background: #fff;
-  color: #44563c;
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.xtab-page-action:hover {
-  background: #f2f7ec;
-}
-
-.xtab-page-action:focus-visible,
 .xtab-page-primary:focus-visible {
   outline: 2px solid #1890ff;
   outline-offset: 2px;
@@ -200,26 +137,6 @@ select:focus-visible,
     color: #d6e0d0;
   }
 
-  .xtab-page-bar {
-    border-bottom-color: #25342a;
-    background: rgba(20, 30, 24, 0.94);
-  }
-
-  .xtab-page-title span {
-    background: #24331f;
-    color: #a9c39a;
-  }
-
-  .xtab-page-action {
-    border-color: #2c3d2a;
-    background: #18221a;
-    color: #d6e0d0;
-  }
-
-  .xtab-page-action:hover {
-    background: #213021;
-  }
-
   .xtab-page-body,
   .xtab-page-frame {
     background: #141a13;
@@ -235,24 +152,4 @@ select:focus-visible,
   }
 }
 
-@media (max-width: 640px) {
-  .xtab-page-bar {
-    padding: 8px 10px;
-    gap: 8px;
-  }
-
-  .xtab-page-title b {
-    max-width: 34vw;
-    font-size: 13px;
-  }
-
-  .xtab-page-title span {
-    display: none;
-  }
-
-  .xtab-page-action {
-    height: 28px;
-    padding: 0 9px;
-    font-size: 11px;
-  }
-}
+/* 独立页沉浸式，不渲染宿主标题栏；窄屏由组件自身适配。 */

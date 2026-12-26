@@ -1739,7 +1739,7 @@ function openEntryProperties(entry: DesktopEntry) {
 function shareDetailPlugin(target: { pluginId?: string; name?: string; version?: string }) {
   const pluginId = shareablePluginId(target?.pluginId)
   if (!pluginId) {
-    showDesktopMessage('该组件尚未发布到组件商城，发布后可分享', 'warning')
+    showDesktopMessage('该组件尚未通过审核，审核通过后可分享', 'warning')
     return
   }
   try {

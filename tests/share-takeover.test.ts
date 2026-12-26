@@ -108,8 +108,21 @@ it('整页详情页以 detail 视图运行公开组件，并支持关闭与详�
   expect(page).toContain("type: 'xtab-script:beforeDetailClose'")
   expect(page).toContain('mountDetailFrame(params.data ?? null)')
   expect(page).toContain('ensureDefaultConfig')
-  expect(page).toContain('info.privateDraft === true || info.published !== true')
+  expect(page).toContain('info.privateDraft === true || (info.shareable !== true && info.published !== true)')
   expect(readFileSync('src/plugin-page.css', 'utf8')).toContain('.xtab-page-loading')
+})
+
+it('独立页沉浸式不再渲染宿主标题栏，整块视口交给组件自绘顶栏', () => {
+  const page = readFileSync('src/plugin-page.ts', 'utf8')
+  const css = readFileSync('src/plugin-page.css', 'utf8')
+  expect(page).not.toContain('xtab-page-bar')
+  expect(page).not.toContain('xtab-page-action')
+  expect(page).not.toContain('组件页面')
+  expect(css).not.toContain('.xtab-page-bar')
+  expect(css).not.toContain('.xtab-page-action')
+  // 错误与暂停态仍保留「打开桌面」入口，组件也可通过 __XTAB_OPEN 自行提供。
+  expect(page).toContain('__XTAB_OPEN')
+  expect(page).toContain('组件已暂停')
 })
 
 it('分享入口位于组件详情顶栏右侧图标区，弹窗展示链接并支持复制', () => {
@@ -124,7 +137,7 @@ it('分享入口位于组件详情顶栏右侧图标区，弹窗展示链接并�
   const addDialog = readFileSync('src/desktop/DesktopAddDialog.vue', 'utf8')
   expect(addDialog).toContain("import { entrySharePluginId } from './share-link'")
   expect(addDialog).toContain('if (item.desktop) return entrySharePluginId(item.desktop.config)')
-  expect(addDialog).toContain('publication(item).status === 1 ? shareablePluginId(item.id) :')
+  expect(addDialog).toContain('[1, 4, 5].includes(status) || item.shareable === true ? shareablePluginId(item.id) :')
   expect(addDialog).toContain("class: 'xtab-icon-btn xtab-store-share'")
   expect(addDialog).toContain("mode.value === 'detail' && detailSharePluginId(current.value)")
   expect(addDialog).toContain("emit('share', { pluginId, name: componentDisplayName(item), version: item.version || '' })")

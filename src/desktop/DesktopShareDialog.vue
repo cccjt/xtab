@@ -109,7 +109,7 @@ onBeforeUnmount(() => {
         </div>
       </label>
       <p v-if="copyState === 'failed'" class="own-share-error" role="alert">复制失败，请手动选中链接复制。</p>
-      <p class="own-share-note">链接指向网页端组件详情；分享只包含公开组件，不包含你的账号、本地数据与设置。</p>
+      <p class="own-share-note">链接指向网页端组件详情；分享仅包含已审核通过的组件（含待上架的仅分享组件），不包含你的账号、本地数据与设置。</p>
       <footer class="own-share-foot">
         <button type="button" class="own-share-done" @click="emit('close')">关闭</button>
       </footer>

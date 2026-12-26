@@ -334,3 +334,18 @@ it('等待新增实例落盘期间的再次移除优先于旧恢复请求', asyn
   expect(await readPagePlugins()).toEqual([])
   expect(scripts.has('xtab-page-p-test')).toBe(false)
 })
+
+it('服务器端删除组件后，商城清单不再包含它，已缓存在本地的组件继续运行', async () => {
+  save([card('deleted-server', { pluginPackage: true })])
+  // 模拟云端 init/config 清单已不含该组件，且远端运行包返回 410 已删除。
+  state.set('initConfig', { componentVersions: [] })
+  const before = structuredClone(state.get('guest'))
+  vi.mocked(readCachedPluginRuntime).mockResolvedValue({ source, version: '1.0.0' } as any)
+  vi.mocked(fetchPluginRuntimeDirect).mockRejectedValue(new Error('组件已删除'))
+  const status = await prepareInstalledComponents()
+  expect(status.errors).toEqual([])
+  expect(fetchPluginRuntimeDirect).not.toHaveBeenCalled()
+  expect(scripts.get('xtab-page-deleted-server')).toMatchObject({ matches: ['https://www.bilibili.com/*'] })
+  expect((await readPagePlugins())[0]).toMatchObject({ id: 'deleted-server', source, enabled: true })
+  expect(state.get('guest')).toEqual(before)
+})
