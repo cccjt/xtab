@@ -1,0 +1,89 @@
+# 不保留旧版本制品：仅保留 latest-build 最新一组构建包与最新的正式版 Release
+name: 清理旧版本制品
+
+on:
+  release:
+    types: [published, edited]
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 删除旧 Release 与历史构建附件
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          node --input-type=module <<'EOF'
+          const token = process.env.GH_TOKEN;
+          const repo = process.env.REPO;
+          // 统一调用 GitHub REST API，失败立即报错避免静默漏删
+          const api = async (path, options = {}) => {
+            const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
+              ...options,
+              headers: {
+                Authorization: `Bearer ${token}`,
+                Accept: 'application/vnd.github+json',
+                'X-GitHub-Api-Version': '2022-11-28',
+                'Content-Type': 'application/json',
+                ...(options.headers || {}),
+              },
+            });
+            if (!res.ok) throw new Error(`GitHub API ${path} 失败: ${res.status} ${await res.text()}`);
+            return res.status === 204 ? null : res.json();
+          };
+
+          const releases = await api('/releases?per_page=100');
+          const latestBuild = releases.find(r => r.tag_name === 'latest-build');
+          // 正式版按发布时间倒序，仅保留最新一个正式版 Release
+          const stable = releases
+            .filter(r => !r.prerelease && r.tag_name !== 'latest-build')
+            .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+          const keepReleaseIds = new Set([latestBuild?.id, stable[0]?.id].filter(Boolean));
+          for (const r of releases) {
+            if (!keepReleaseIds.has(r.id)) {
+              await api(`/releases/${r.id}`, { method: 'DELETE' });
+              console.log(`已删除旧 Release: ${r.tag_name}`);
+            }
+          }
+
+          // latest-build 按文件名中的版本号分组，只保留最新一组构建包及同批次辅助文件
+          if (latestBuild && latestBuild.assets.length) {
+            const versionOf = name => (name.match(/^xtab-(\d+\.\d+\.\d+)-/) || [])[1];
+            const versions = [...new Set(latestBuild.assets.map(a => versionOf(a.name)).filter(Boolean))]
+              .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+            const latestVersion = versions[0];
+            const latestAssetTime = Math.max(
+              ...latestBuild.assets
+                .filter(a => versionOf(a.name) === latestVersion)
+                .map(a => Date.parse(a.created_at))
+            );
+            for (const a of latestBuild.assets) {
+              const v = versionOf(a.name);
+              // 与最新构建同批次（1 小时内）的 build.json / sha256 等辅助文件一并保留
+              const keep = v === latestVersion ||
+                (v === undefined && Math.abs(Date.parse(a.created_at) - latestAssetTime) <= 3600000);
+              if (!keep) {
+                await api(`/releases/assets/${a.id}`, { method: 'DELETE' });
+                console.log(`已删除旧构建附件: ${a.name}`);
+              }
+            }
+          }
+
+          // Actions 制品只保留 1 天，避免占用账户存储配额
+          const artifacts = await api('/actions/artifacts?per_page=100');
+          const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+          for (const a of artifacts.artifacts || []) {
+            if (!a.expired && Date.parse(a.created_at) < cutoff) {
+              await api(`/actions/artifacts/${a.id}`, { method: 'DELETE' });
+              console.log(`已删除过期 Actions 制品: ${a.name}`);
+            }
+          }
+          EOF
