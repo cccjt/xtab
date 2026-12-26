@@ -105,11 +105,19 @@ it('整页详情页以 detail 视图运行公开组件，并支持关闭与详�
   expect(page).toContain('parseDetailUrl(location.href')
   expect(page).toContain("view: 'detail'")
   expect(page).toContain('detailData: initialDetailData')
+  expect(page).toContain('openSharedDetail(detail.pluginId, detail.data)')
+  expect(page).toContain('renderDetailSurface(initialData)')
+  expect(page).toContain('mountDetailFrame(initialData)')
   expect(page).toContain("type: 'xtab-script:beforeDetailClose'")
   expect(page).toContain('mountDetailFrame(params.data ?? null)')
   expect(page).toContain('ensureDefaultConfig')
   expect(page).toContain('info.privateDraft === true || (info.shareable !== true && info.published !== true)')
   expect(readFileSync('src/plugin-page.css', 'utf8')).toContain('.xtab-page-loading')
+})
+
+it('扩展接管保留分享邀请码参数', () => {
+  const query = '?data=' + encodeURIComponent(JSON.stringify({ inviteCode: 'AB12CD' }))
+  expect(extensionDetailTarget(`https://xtab.ycwlsoft.com/plugin.html${query}#/detail/${PLUGIN_ID}`, EXTENSION_PAGE)).toBe(`${EXTENSION_PAGE}${query}#/detail/${PLUGIN_ID}`)
 })
 
 it('独立页沉浸式不再渲染宿主标题栏，整块视口交给组件自绘顶栏', () => {

@@ -60,4 +60,20 @@ describe('组件唯一 ID 与页面路由', () => {
     expect(() => parseDetailUrl('https://xtab.ycwlsoft.com/plugin.html#/detail/local-abc')).toThrow('组件标识无效')
     expect(() => parseDetailUrl('https://xtab.ycwlsoft.com/plugin.html#/detail/%E0%A4%A')).toThrow('组件标识无效')
   })
+
+  it('分享链接携带临时 JSON 参数并在接收端还原，不混入组件标识', () => {
+    const data = { inviteCode: 'AB12CD' }
+    const href = detailUrl({ pluginId: 'p-demo_1', data })
+    expect(new URL(href).searchParams.get('data')).toBe(JSON.stringify(data))
+    expect(parseDetailUrl(href)).toEqual({ pluginId: 'p-demo_1', data })
+    expect(parseDetailUrl('plugin.html?data=%7B%22inviteCode%22%3A%22AB12CD%22%7D#/detail/p-demo_1')).toEqual({ pluginId: 'p-demo_1', data })
+  })
+
+  it('拒绝损坏、非对象、重复和过长分享参数', () => {
+    for (const data of ['{', 'null', '[]', '123', JSON.stringify({ text: '中'.repeat(2000) })]) {
+      expect(() => parseDetailUrl('plugin.html?data=' + encodeURIComponent(data) + '#/detail/p-demo_1')).toThrow('分享参数')
+    }
+    expect(() => parseDetailUrl('plugin.html?data=%7B%7D&data=%7B%7D#/detail/p-demo_1')).toThrow('分享参数')
+    expect(() => detailUrl({ pluginId: 'p-demo_1', data: { text: 'x'.repeat(4096) } })).toThrow('分享参数')
+  })
 })

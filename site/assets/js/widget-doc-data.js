@@ -259,6 +259,10 @@ GM_onDispose(() => { revision++; unlisten(); task?.stop(); });
             '只读：name、description、preview、size（行x列）、theme、viewport、cardBounds、cardRadius、view（card/detail/page/background）、data（初始业务数据副本）、detailData（打开详情时传入的数据副本）。',
           ],
           [
+            '分享链接入口参数',
+            '公开组件可使用 https://xtab.ycwlsoft.com/plugin.html?data=<URL 编码的 JSON 对象>#/detail/<公开组件 ID> 打开整页详情；data 可选，限 4096 UTF-8 字节，首次详情实例通过 GM_info.detailData 读取。扩展接管时保留参数。参数是链接提供的不可信输入，组件必须校验字段、类型及业务权限；仅携带公开信息（如邀请码），不要包含账号令牌、座位凭据或私密正文，宿主不会将其写入配置或业务存储。本机 local-* 草稿不能用作公开组件 ID。',
+          ],
+          [
             'GM_getCard()',
             '仅卡片与详情视图可用（独立页、后台抛错），返回卡片句柄。layout 为只读布局快照：size、rows/columns（声明行列）、renderedRows/renderedColumns（实际渲染行列）、width/height、cell/gap/rowGap、compressed（编辑器预览中 cell 按容器推算、gap/rowGap 为 0）；menu/style/classList/setAttribute 用于卡片右键菜单与外观。',
           ],

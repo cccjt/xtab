@@ -2,11 +2,26 @@
  * 组件独立页的协议层：唯一组件 ID、页面路由与页面地址。
  * 只在宿主与可信页面使用，不进入脚本沙箱。
  */
+import { jsonValue } from './script-model.js'
+
 export const SHARE_ORIGIN = 'https://xtab.ycwlsoft.com'
 export const SCRIPT_UID = /^[A-Za-z0-9_-]{1,64}$/
 const MAX_ROUTE = 200
 const PLUGIN_ID = /^[A-Za-z0-9_-]{1,40}$/
 const DETAIL_PREFIX = '#/detail/'
+const MAX_DETAIL_DATA_BYTES = 4096
+
+/** 分享参数仅接受有限普通 JSON 对象，作为临时入口数据交给组件，不写入存储。 */
+function detailDataText(value) {
+  try {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error()
+    const text = JSON.stringify(jsonValue(value))
+    if (new TextEncoder().encode(text).length > MAX_DETAIL_DATA_BYTES) throw Error()
+    return text
+  } catch {
+    throw Error('分享参数必须是 4096 字节以内的普通 JSON 对象')
+  }
+}
 
 /** 生成组件唯一 ID；格式与组件存储的命名空间校验保持一致。 */
 export function newScriptUid() {
@@ -53,8 +68,9 @@ export function detailHash(pluginId) {
 }
 
 /** 生成公开组件详情的网页端专用地址；默认指向固定官网域名，不随当前扩展地址变化。 */
-export function detailUrl({ base = SHARE_ORIGIN + '/', pluginId } = {}) {
+export function detailUrl({ base = SHARE_ORIGIN + '/', pluginId, data } = {}) {
   const url = new URL('plugin.html', base)
+  if (data !== undefined) url.searchParams.set('data', detailDataText(data))
   url.hash = detailHash(pluginId).slice(1)
   return url.href
 }
@@ -77,6 +93,13 @@ export function parseDetailUrl(href, base = SHARE_ORIGIN + '/') {
   }
   const pluginId = shareablePluginId(value)
   if (!pluginId) throw Error('组件标识无效')
+  const values = url.searchParams.getAll('data')
+  if (values.length) {
+    if (values.length !== 1 || new TextEncoder().encode(values[0]).length > MAX_DETAIL_DATA_BYTES) throw Error('分享参数无效或过长')
+    let data
+    try { data = JSON.parse(values[0]) } catch { throw Error('分享参数不是有效 JSON') }
+    return { pluginId, data: JSON.parse(detailDataText(data)) }
+  }
   return { pluginId }
 }
 

@@ -167,7 +167,7 @@ async function currentUser() {
 }
 
 async function main() {
-  let detail: { pluginId: string }
+  let detail: ReturnType<typeof parseDetailUrl>
   try {
     detail = parseDetailUrl(location.href, location.origin + '/')
   } catch (error) {
@@ -175,7 +175,7 @@ async function main() {
     return
   }
   if (detail.pluginId) {
-    await openSharedDetail(detail.pluginId)
+    await openSharedDetail(detail.pluginId, detail.data)
     return
   }
   let info
@@ -615,7 +615,7 @@ async function initializeDetail(event: Event) {
 }
 
 /** 搭建整页详情外壳并挂载首个详情 iframe。 */
-function renderDetailSurface() {
+function renderDetailSurface(initialData: unknown = null) {
   shell.textContent = ''
   detailFrameHost = element('div', 'xtab-page-body xtab-detail-body')
   const page = element('main', 'xtab-page xtab-detail-page')
@@ -632,11 +632,12 @@ function renderDetailSurface() {
   detailThemeQuery?.addEventListener?.('change', detailThemeListener)
   detailResizeListener = () => pushDetailLayout()
   window.addEventListener('resize', detailResizeListener)
-  mountDetailFrame(null)
+  // 链接中的临时参数只交给首个实例，后续详情导航使用组件显式传入的数据。
+  mountDetailFrame(initialData)
 }
 
 /** 分享详情入口：按公开组件标识读取公开详情与运行包，整页展示组件自身详情。 */
-async function openSharedDetail(pluginId: string) {
+async function openSharedDetail(pluginId: string, initialData: unknown = null) {
   shell.textContent = ''
   const boot = element('main', 'xtab-page-fatal')
   boot.append(element('strong', '', '正在打开组件详情…'))
@@ -714,7 +715,7 @@ async function openSharedDetail(pluginId: string) {
     mode?: string
   }
   document.title = componentName ? componentName + ' · xTab' : 'xTab'
-  renderDetailSurface()
+  renderDetailSurface(initialData)
 }
 
 /** 独立页沉浸式：宿主不渲染标题栏，整块视口交给组件自绘顶栏。 */

@@ -157,7 +157,8 @@ function store(
       .replaceAll('export function', 'function')
       .replaceAll('export const', 'const')
   vm.runInContext(read('native/icon-size.js') + '\n' + read('native/script-model.js'), context)
-  vm.runInContext(read('native/script-share.js'), context)
+  // script-model 已在同一上下文加载，分享模块复用其中的普通 JSON 校验。
+  vm.runInContext(read('native/script-share.js').replace("import { jsonValue } from './script-model.js'", ''), context)
   vm.runInContext(read('native/script-highlight.js'), context)
   vm.runInContext(read('native/ai-prompt.js'), context)
   vm.runInContext(read('native/script-debug.js').slice(read('native/script-debug.js').indexOf('function scriptDebugPrompt')), context)
