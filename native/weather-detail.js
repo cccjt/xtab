@@ -112,6 +112,8 @@ export default {setup(){
   // 顶部实况摘要：空气质量描述、风力文案、七日高低温曲线。
   const airNote=(()=>{const n=Number(data.air_now_city?.aqi);if(!Number.isFinite(n))return '';if(n<=50)return '空气质量令人满意，基本无空气污染。';if(n<=100)return '空气质量可接受，但某些污染物可能对极少数异常敏感人群健康有较弱影响。';if(n<=150)return '易感人群症状有轻度加剧，健康人群出现刺激症状。';if(n<=200)return '进一步加剧易感人群症状，可能对健康人群心脏、呼吸系统有影响。';return '心脏病和肺病患者症状显著加剧，运动耐受力降低。';})();
   const windText=[now.wind_dir,now.wind_sc!=null?now.wind_sc+'级':(now.windSpeed!=null?Math.round(now.windSpeed)+' km/h':null)].filter(Boolean).join(' ');
+  // 实况摘要首项显示当天日期与星期，与下方七日预报口径一致。
+  const todayLabel=today.date?`${String(today.date).slice(5).replace('-','/')} ${'周'+['日','一','二','三','四','五','六'][new Date(today.date+'T12:00:00').getDay()]}`:'';
   const highs=days.map(day=>typeof day.tmp_max==='number'?day.tmp_max:null),lows=days.map(day=>typeof day.tmp_min==='number'?day.tmp_min:null),weekValues=[...highs,...lows].filter(value=>value!==null);
   const weekChart={animation:false,grid:{left:0,right:0,top:22,bottom:22},xAxis:{type:'category',boundaryGap:true,data:days.map((day,index)=>dayName(day,index)),axisLine:{show:false},axisTick:{show:false},axisLabel:{show:false}},yAxis:{type:'value',show:false,scale:true,min:weekValues.length?Math.min(...weekValues)-2:0,max:weekValues.length?Math.max(...weekValues)+2:1},series:[{type:'line',data:highs,connectNulls:true,clip:false,symbol:'circle',symbolSize:5,lineStyle:{width:1.6,color:'rgba(255,255,255,.92)'},itemStyle:{color:'#fff'},label:{show:true,position:'top',distance:6,color:'#fff',fontSize:12,fontWeight:500,formatter:point=>point.value==null?'':Math.round(point.value)+'°'}},{type:'line',data:lows,connectNulls:true,clip:false,symbol:'circle',symbolSize:5,lineStyle:{width:1.6,color:'rgba(255,255,255,.6)'},itemStyle:{color:'#fff'},label:{show:true,position:'bottom',distance:6,color:'rgba(255,255,255,.86)',fontSize:12,fontWeight:500,formatter:point=>point.value==null?'':Math.round(point.value)+'°'}}]};
   // 城市标题使用标准链接，在新标签页搜索当前城市并隔离来源窗口。
@@ -126,7 +128,7 @@ export default {setup(){
      ])
     ]),
     airNote?h('p',{class:'wx-hero-note'},airNote):null,
-    h('ul',{class:'wx-hero-stats'},[['温度',`${show(temp(today.tmp_min),'°')}~${show(temp(today.tmp_max),'°')}`],['湿度',show(now.hum,'%')],['气压',show(now.pres,'hPa')],['降水',show(now.pcpn,'mm')],['日出',data.sun?.rise||'—'],['日落',data.sun?.set||'—']].map(([label,value])=>h('li',[h('span',label),h('b',value)])))
+    h('ul',{class:'wx-hero-stats'},[todayLabel?['日期',todayLabel]:null,['温度',`${show(temp(today.tmp_min),'°')}~${show(temp(today.tmp_max),'°')}`],['湿度',show(now.hum,'%')],['气压',show(now.pres,'hPa')],['降水',show(now.pcpn,'mm')],['日出',data.sun?.rise||'—'],['日落',data.sun?.set||'—']].filter(Boolean).map(([label,value])=>h('li',[h('span',label),h('b',value)])))
    ]),
    h('section',{class:'wx-hourly wx-panel'},[
     h('div',{class:'wx-hourly-head'},[

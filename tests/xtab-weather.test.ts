@@ -231,6 +231,10 @@ it('详情首次渲染及空数据可渲染，单个图标和温度条必须作�
   // 点击历史删除只写历史，不触发切换城市；浏览器原生历史提示关闭。
   const nodes = (node: any): any[] =>
     node && typeof node === 'object' ? [node, ...(Array.isArray(node.children) ? node.children.flatMap(nodes) : [])] : []
+  // 实况摘要首项显示当天日期与星期。
+  const statsItems = nodes(result).find((node) => node.props?.class === 'wx-hero-stats').children
+  expect(statsItems[0].children[0].children).toBe('日期')
+  expect(statsItems[0].children[1].children).toBe('12/05 周六')
   nodes(render())
     .find((node) => node.props?.['aria-label'] === '切换城市')
     .props.onClick()
@@ -312,6 +316,9 @@ it('详情渲染跳过旧缓存中的历史日期，只显示今天起七天', (
   expect(dates[0]).toBe(key(today).slice(5).replace('-', '/'))
   const next = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 6)
   expect(dates[6]).toBe(key(next).slice(5).replace('-', '/'))
+  const statsItems = nodes(result).find((node) => node.props?.class === 'wx-hero-stats').children
+  expect(statsItems[0].children[0].children).toBe('日期')
+  expect(statsItems[0].children[1].children).toContain(key(today).slice(5).replace('-', '/'))
 })
 
 it('最近城市按坐标去重并保留六条摘要，不保存整段逐小时天气', () => {
