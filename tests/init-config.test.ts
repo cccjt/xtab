@@ -103,7 +103,7 @@ describe.skipIf(!hasBackendResources)('初始化配置', () => {
     const { fetchInitConfig: load } = await import('../src/init-config')
     const value = await load()
     expect(api).toHaveBeenCalledWith('/xtab/config')
-    expect(value.desktop.navConfig.length).toBe(4)
+    expect(value.desktop.navConfig.length).toBe(3)
   })
   it('云端桌面快照损坏时不阻断登录，去掉该字段并暂停自动上传', async () => {
     const api = vi.fn().mockResolvedValue({
@@ -120,7 +120,7 @@ describe.skipIf(!hasBackendResources)('初始化配置', () => {
     expect(value.userDesktop).toBeUndefined()
     expect(value.userDesktopError).toBe(USER_DESKTOP_BROKEN)
     // 公共配置仍然可用，登录不会被整笔阻断。
-    expect(value.desktop.navConfig.length).toBe(4)
+    expect(value.desktop.navConfig.length).toBe(3)
     await (await import('../src/init-config')).persistInitConfig(value)
     expect(store.data.get(INIT_CONFIG_KEY)).not.toHaveProperty('userDesktopError')
   })

@@ -165,7 +165,7 @@ describe('原版结构与账号边界', () => {
   it('服务端默认桌面通过同一套校验', () => {
     if (!remoteDefault) return
     const d = validateDesktop(remoteDefault)
-    expect(d.navConfig.map((g) => g.name)).toEqual(['主页', '编程', '设计', '产品'])
+    expect(d.navConfig.map((g) => g.name)).toEqual(['主页', '娱乐', '编程'])
     expect(d.componentConfig).toMatchObject({
       clock: expect.objectContaining({ show: true, size: 94 }),
       search: expect.objectContaining({ show: true, searchEngine: expect.any(Array), useSearch: 'baidu' }),
