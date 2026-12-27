@@ -8,8 +8,19 @@ export const SHARE_ORIGIN = 'https://xtab.ycwlsoft.com'
 export const SCRIPT_UID = /^[A-Za-z0-9_-]{1,64}$/
 const MAX_ROUTE = 200
 const PLUGIN_ID = /^[A-Za-z0-9_-]{1,40}$/
-const DETAIL_PREFIX = '#/detail/'
+const DETAIL_PREFIX = '#/d/'
+const LEGACY_DETAIL_PREFIX = '#/detail/'
 const MAX_DETAIL_DATA_BYTES = 4096
+const INVITE_CODE = /^[A-Za-z0-9]{1,32}$/
+
+/** 仅包含邀请码的分享数据改走短参数，避免整段 JSON 编码后拉长链接；其他数据仍用 data。 */
+function compactInviteCode(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return ''
+  const keys = Object.keys(value)
+  if (keys.length !== 1 || keys[0] !== 'inviteCode') return ''
+  const code = value.inviteCode
+  return typeof code === 'string' && INVITE_CODE.test(code) ? code : ''
+}
 
 /** 分享参数仅接受有限普通 JSON 对象，作为临时入口数据交给组件，不写入存储。 */
 function detailDataText(value) {
@@ -60,7 +71,7 @@ export function pageUrl({ base = SHARE_ORIGIN + '/', instance = '', uid, route =
   return url.href
 }
 
-/** 分享详情地址固定写在官方 plugin.html 的哈希路由中，打开即整页展示组件自身详情。 */
+/** 分享详情地址固定写在官方 plugin.html 的短哈希路由中，兼容旧的 #/detail/ 路由。 */
 export function detailHash(pluginId) {
   const id = shareablePluginId(pluginId)
   if (!id) throw Error('组件标识无效')
@@ -70,12 +81,16 @@ export function detailHash(pluginId) {
 /** 生成公开组件详情的网页端专用地址；默认指向固定官网域名，不随当前扩展地址变化。 */
 export function detailUrl({ base = SHARE_ORIGIN + '/', pluginId, data } = {}) {
   const url = new URL('plugin.html', base)
-  if (data !== undefined) url.searchParams.set('data', detailDataText(data))
+  if (data !== undefined) {
+    const code = compactInviteCode(data)
+    if (code) url.searchParams.set('c', code)
+    else url.searchParams.set('data', detailDataText(data))
+  }
   url.hash = detailHash(pluginId).slice(1)
   return url.href
 }
 
-/** 解析分享详情路由；不是详情地址时返回空标识，格式错误直接抛出。 */
+/** 解析分享详情路由（#/d/ 短路由与旧 #/detail/ 路由均可）；不是详情地址时返回空标识，格式错误直接抛出。 */
 export function parseDetailUrl(href, base = SHARE_ORIGIN + '/') {
   let url
   try {
@@ -84,16 +99,27 @@ export function parseDetailUrl(href, base = SHARE_ORIGIN + '/') {
     throw Error('页面地址无效')
   }
   const hash = url.hash || ''
-  if (!hash.startsWith(DETAIL_PREFIX)) return { pluginId: '' }
+  const prefix = hash.startsWith(DETAIL_PREFIX)
+    ? DETAIL_PREFIX
+    : hash.startsWith(LEGACY_DETAIL_PREFIX)
+      ? LEGACY_DETAIL_PREFIX
+      : ''
+  if (!prefix) return { pluginId: '' }
   let value
   try {
-    value = decodeURIComponent(hash.slice(DETAIL_PREFIX.length))
+    value = decodeURIComponent(hash.slice(prefix.length))
   } catch {
     throw Error('组件标识无效')
   }
   const pluginId = shareablePluginId(value)
   if (!pluginId) throw Error('组件标识无效')
+  const codes = url.searchParams.getAll('c')
   const values = url.searchParams.getAll('data')
+  if (codes.length) {
+    // 短参数仅承载邀请码，且不得与完整 data 参数混用
+    if (codes.length !== 1 || values.length || !INVITE_CODE.test(codes[0])) throw Error('分享参数无效')
+    return { pluginId, data: { inviteCode: codes[0] } }
+  }
   if (values.length) {
     if (values.length !== 1 || new TextEncoder().encode(values[0]).length > MAX_DETAIL_DATA_BYTES) throw Error('分享参数无效或过长')
     let data

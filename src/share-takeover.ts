@@ -1,6 +1,6 @@
 import { detailHash, SHARE_ORIGIN, parseDetailUrl } from '../native/script-share.js'
 
-/** 官网插件页路径：分享详情地址固定为 https://xtab.ycwlsoft.com/plugin.html#/detail/<pluginId>。 */
+/** 官网插件页路径：分享详情地址固定为 https://xtab.ycwlsoft.com/plugin.html#/d/<pluginId>（旧 #/detail/ 同样兼容）。 */
 export const SHARE_DETAIL_PATH = '/plugin.html'
 
 /**

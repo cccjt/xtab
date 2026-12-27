@@ -9,9 +9,12 @@ const OFFICIAL_LINK = `https://xtab.ycwlsoft.com/plugin.html#/detail/${PLUGIN_ID
 const EXTENSION_PAGE = 'chrome-extension://abcdefghijklmnop/plugin.html'
 
 it('固定官网详情链接转换为扩展内同一页面地址，其他域名、路径与路由不接管', () => {
-  expect(extensionDetailTarget(OFFICIAL_LINK, EXTENSION_PAGE)).toBe(`chrome-extension://abcdefghijklmnop/plugin.html#/detail/${PLUGIN_ID}`)
+  expect(extensionDetailTarget(OFFICIAL_LINK, EXTENSION_PAGE)).toBe(`chrome-extension://abcdefghijklmnop/plugin.html#/d/${PLUGIN_ID}`)
   expect(extensionDetailTarget(`https://xtab.ycwlsoft.com/plugin.html?from=share#/detail/${PLUGIN_ID}`, EXTENSION_PAGE)).toBe(
-    `chrome-extension://abcdefghijklmnop/plugin.html?from=share#/detail/${PLUGIN_ID}`,
+    `chrome-extension://abcdefghijklmnop/plugin.html?from=share#/d/${PLUGIN_ID}`,
+  )
+  expect(extensionDetailTarget(`https://xtab.ycwlsoft.com/plugin.html?c=AB12CD#/d/${PLUGIN_ID}`, EXTENSION_PAGE)).toBe(
+    `chrome-extension://abcdefghijklmnop/plugin.html?c=AB12CD#/d/${PLUGIN_ID}`,
   )
   expect(extensionDetailTarget(`http://xtab.ycwlsoft.com/plugin.html#/detail/${PLUGIN_ID}`, EXTENSION_PAGE)).toBe('')
   expect(extensionDetailTarget(`https://xtab.ycwlsoft.com.evil.test/plugin.html#/detail/${PLUGIN_ID}`, EXTENSION_PAGE)).toBe('')
@@ -29,6 +32,7 @@ it('官网接管脚本与后台消息接线完整：固定官网匹配、文档�
   const content = readFileSync('src/content/share-takeover.ts', 'utf8')
   expect(content).toContain("type: 'shareTakeover'")
   expect(content).toContain("location.pathname !== '/plugin.html'")
+  expect(content).toContain("location.hash.startsWith('#/d/')")
   expect(content).toContain("location.hash.startsWith('#/detail/')")
   const background = readFileSync('src/background.ts', 'utf8')
   expect(background).toContain("message.type === 'shareTakeover'")
@@ -117,7 +121,10 @@ it('整页详情页以 detail 视图运行公开组件，并支持关闭与详�
 
 it('扩展接管保留分享邀请码参数', () => {
   const query = '?data=' + encodeURIComponent(JSON.stringify({ inviteCode: 'AB12CD' }))
-  expect(extensionDetailTarget(`https://xtab.ycwlsoft.com/plugin.html${query}#/detail/${PLUGIN_ID}`, EXTENSION_PAGE)).toBe(`${EXTENSION_PAGE}${query}#/detail/${PLUGIN_ID}`)
+  expect(extensionDetailTarget(`https://xtab.ycwlsoft.com/plugin.html${query}#/detail/${PLUGIN_ID}`, EXTENSION_PAGE)).toBe(`${EXTENSION_PAGE}${query}#/d/${PLUGIN_ID}`)
+  expect(extensionDetailTarget(`https://xtab.ycwlsoft.com/plugin.html?c=AB12CD#/d/${PLUGIN_ID}`, EXTENSION_PAGE)).toBe(
+    `${EXTENSION_PAGE}?c=AB12CD#/d/${PLUGIN_ID}`,
+  )
 })
 
 it('独立页沉浸式不再渲染宿主标题栏，整块视口交给组件自绘顶栏', () => {

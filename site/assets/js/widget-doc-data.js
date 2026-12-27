@@ -261,7 +261,7 @@ GM_onDispose(() => { revision++; unlisten(); task?.stop(); });
           ],
           [
             '分享链接入口参数',
-            '公开组件可使用 https://xtab.ycwlsoft.com/plugin.html?data=<URL 编码的 JSON 对象>#/detail/<公开组件 ID> 打开整页详情；data 可选，限 4096 UTF-8 字节，首次详情实例通过 GM_info.detailData 读取。扩展接管时保留参数。参数是链接提供的不可信输入，组件必须校验字段、类型及业务权限；仅携带公开信息（如邀请码），不要包含账号令牌、座位凭据或私密正文，宿主不会将其写入配置或业务存储。本机 local-* 草稿不能用作公开组件 ID。',
+            '公开组件可使用 https://xtab.ycwlsoft.com/plugin.html?c=<邀请码>#/d/<公开组件 ID> 打开短链直达详情（邀请码会作为 GM_info.detailData.inviteCode 传入）；通用写法为 https://xtab.ycwlsoft.com/plugin.html?data=<URL 编码的 JSON 对象>#/d/<公开组件 ID>，旧的 #/detail/<公开组件 ID> 路由与 data 写法继续兼容。data 可选，限 4096 UTF-8 字节，首次详情实例通过 GM_info.detailData 读取。扩展接管时保留参数。参数是链接提供的不可信输入，组件必须校验字段、类型及业务权限；仅携带公开信息（如邀请码），不要包含账号令牌、座位凭据或私密正文，宿主不会将其写入配置或业务存储。本机 local-* 草稿不能用作公开组件 ID。',
           ],
           [
             'GM_getCard()',
