@@ -162,6 +162,7 @@ it('内置搜索设置提供顶部标签、结果增强与开关样式的新标�
   expect(source).toContain('.picker-tab:focus-visible {')
   const dialog = readFileSync(new URL('../src/desktop/NativeWidgetDialog.vue', import.meta.url), 'utf8')
   expect(dialog).toContain('tabindex="-1"')
+  expect(dialog).toContain('@contextmenu.prevent.stop')
   expect(dialog).toContain('dialog.value?.focus({ preventScroll: true })')
   expect(dialog).toContain('.native-widget-dialog:focus {')
 })

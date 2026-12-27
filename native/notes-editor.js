@@ -30,7 +30,8 @@ export default {props:['modelValue','readonly','limit'],emits:['update:modelValu
   const action=noteShortcut(event);if(action){event.preventDefault();event.stopPropagation();void apply(action);}
  }
  function context(event){
-  if(props.readonly)return;event.preventDefault();event.stopPropagation();
+  event.preventDefault();event.stopPropagation();
+  if(props.readonly)return;
   menu.value={x:Math.max(8,Math.min(event.clientX,innerWidth-242)),y:Math.max(8,Math.min(event.clientY,innerHeight-350))};
  }
  function closeMenu(event){if(!event.target.closest?.('.xtab-notes-menu'))menu.value=null;}

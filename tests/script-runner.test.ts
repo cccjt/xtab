@@ -320,19 +320,32 @@ function runner(debug = false, extraContext: Record<string, unknown> = {}) {
     root,
     send,
     dispatched,
-    /** 触发沙箱内的右键事件，返回默认行为是否被阻止。 */
-    contextmenu(target: any, defaultPrevented = false) {
-      let prevented = false
-      const event = {
+    /** 触发沙箱内的右键事件：先走 window 捕获监听，再交给组件文档监听，返回默认行为是否被阻止。 */
+    async contextmenu(target: any, component?: (event: any) => void) {
+      let prevented = false,
+        stopped = false
+      const event: any = {
         target,
-        defaultPrevented,
+        defaultPrevented: false,
         clientX: 12,
         clientY: 34,
         preventDefault() {
           prevented = true
+          this.defaultPrevented = true
+        },
+        stopPropagation() {
+          stopped = true
+        },
+        stopImmediatePropagation() {
+          stopped = true
         },
       }
-      for (const fn of docHandlers.contextmenu || []) fn(event)
+      handlers.contextmenu?.(event)
+      if (!stopped) {
+        component?.(event)
+        for (const fn of docHandlers.contextmenu || []) fn(event)
+      }
+      await Promise.resolve()
       return prevented
     },
     /** 模拟真实点击/键盘手势，供 GM_openURL 的用户手势校验通过。 */
@@ -597,18 +610,28 @@ it('宿主稳定视口内的卡片不随浮层开关重新布局，详情和独�
   await page.start('root.ready=true', layout, 'page')
   expect(page.root.style).toMatchObject({ left: '', top: '', width: '100%', height: '100%' })
 })
-it('输入框保留浏览器原生右键，其它区域仍转给宿主组件菜单', async () => {
+it('组件内默认禁止浏览器原生右键菜单，输入框与组件自行阻止传播也不例外', async () => {
   const r = runner()
   await r.start('root.ready=1')
-  // 搜索框等文本输入控件不被拦截，浏览器原生复制/粘贴菜单照常出现。
-  expect(r.contextmenu({ closest: () => ({}) })).toBe(false)
-  expect(r.messages.filter((m) => m.type === 'xtab-script:context')).toEqual([])
-  // 组件空白区域仍沿用桌面组件菜单。
-  expect(r.contextmenu({ closest: () => null })).toBe(true)
-  expect(r.messages.filter((m) => m.type === 'xtab-script:context').map((m) => m.value)).toEqual([{ x: 12, y: 34 }])
-  // 组件自己已经阻止默认行为时不重复弹菜单。
-  expect(r.contextmenu({ closest: () => null }, true)).toBe(false)
-  expect(r.messages.filter((m) => m.type === 'xtab-script:context')).toHaveLength(1)
+  // 输入框与普通区域都阻止浏览器原生菜单；组件未自行处理时，卡片视图仍通知宿主显示组件菜单。
+  expect(await r.contextmenu({ closest: () => ({}) })).toBe(true)
+  expect(await r.contextmenu({ closest: () => null })).toBe(true)
+  expect(r.messages.filter((m) => m.type === 'xtab-script:context').map((m) => m.value)).toEqual([
+    { x: 12, y: 34 },
+    { x: 12, y: 34 },
+  ])
+  // 组件自行 preventDefault 或停止传播视为已处理，不再弹出宿主组件菜单。
+  expect(await r.contextmenu({ closest: () => null }, (event) => event.preventDefault())).toBe(true)
+  expect(await r.contextmenu({ closest: () => null }, (event) => event.stopPropagation())).toBe(true)
+  expect(r.messages.filter((m) => m.type === 'xtab-script:context')).toHaveLength(2)
+})
+
+it('组件自身右键监听仍收到事件并可弹出自绘菜单', async () => {
+  const r = runner()
+  await r.start("root.menu=false;document.addEventListener('contextmenu',event=>{root.menu=true;event.preventDefault();})")
+  expect(await r.contextmenu({ closest: () => null })).toBe(true)
+  expect(r.root.menu).toBe(true)
+  expect(r.messages.some((m) => m.type === 'xtab-script:context')).toBe(false)
 })
 
 it('浮层外点击由宿主转来合成事件，组件按外部点击关闭下拉', async () => {

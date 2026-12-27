@@ -47,6 +47,72 @@ it('原生存储接收快捷链接键，拒绝无关键和超额写入', () => {
   expect(() => vm.runInContext("local.setItem('newtab:large','x'.repeat(1048577))", scope)).toThrow()
   expect(vm.runInContext("local.getItem('newtab:large')", scope)).toBeNull()
 })
+it('内置组件默认禁止原生右键菜单，未展开且组件未处理时仍转发宿主卡片菜单', async () => {
+  const listeners = new Map<string, Function>(),
+    messages: any[] = []
+  const scope = vm.createContext({
+    location: { origin: 'https://local.test', href: 'https://local.test/builtin/index.html' },
+    parent: { postMessage: (value: any) => messages.push(value) },
+    navigator: {},
+    URL,
+    Map,
+    TextEncoder,
+    setTimeout,
+    clearTimeout,
+    queueMicrotask,
+    document: {
+      hidden: false,
+      documentElement: { dataset: {} },
+      body: {},
+      getElementById: () => ({ textContent: '', style: {} }),
+      querySelector: () => null,
+      addEventListener: () => {},
+    },
+    addEventListener: (name: string, fn: Function) => listeners.set(name, fn),
+    fetch: async () => {},
+    indexedDB: { open() {}, deleteDatabase() {} },
+    MutationObserver: class {
+      observe() {}
+    },
+    importModule: () => new Promise(() => {}),
+  })
+  scope.window = scope
+  vm.runInContext(fs.readFileSync('native/builtin-runtime.js', 'utf8').replace(/\bimport\(/g, 'importModule('), scope)
+  const contextmenu = async (component?: (event: any) => void) => {
+    let prevented = false,
+      stopped = false
+    const event: any = {
+      defaultPrevented: false,
+      clientX: 12,
+      clientY: 34,
+      preventDefault() {
+        prevented = true
+        this.defaultPrevented = true
+      },
+      stopPropagation() {
+        stopped = true
+      },
+      stopImmediatePropagation() {
+        stopped = true
+      },
+    }
+    listeners.get('contextmenu')!(event)
+    if (!stopped) component?.(event)
+    await Promise.resolve()
+    return prevented
+  }
+  // 输入框与普通区域都禁止浏览器原生菜单；未展开且组件未自行处理时仍转给宿主卡片菜单。
+  expect(await contextmenu()).toBe(true)
+  expect(await contextmenu((event) => event.preventDefault())).toBe(true)
+  expect(await contextmenu((event) => event.stopPropagation())).toBe(true)
+  expect(messages.filter((message) => message.type === 'xtab-builtin:context').map((message) => message.value)).toEqual([
+    { x: 12, y: 34 },
+  ])
+  // 弹窗展开时同样禁止原生菜单，但不再向宿主转发卡片菜单。
+  vm.runInContext('expanded=true', scope)
+  expect(await contextmenu()).toBe(true)
+  expect(messages.filter((message) => message.type === 'xtab-builtin:context')).toHaveLength(1)
+})
 // 原生滚动条只在视觉上隐藏，滚动仍由原有 overflow 处理；内置组件的浮动滑块脚本不在此规则内。
 it('新标签页与宿主全局隐藏原生滚动条，交付副本与源文件一致', () => {
   const css = fs.readFileSync('native/adapter.css', 'utf8')

@@ -3,11 +3,12 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import './confirm.css'
 
 const emit = defineEmits<{ cancel: []; confirm: [] }>()
-withDefaults(defineProps<{ title?: string; message?: string; confirmText?: string; danger?: boolean }>(), {
+withDefaults(defineProps<{ title?: string; message?: string; confirmText?: string; danger?: boolean; zIndex?: number }>(), {
   title: '删除文件夹',
   message: '删除文件夹后文件夹内的图标也会一并删除, 如不想删除请先释放图标，是否删除?',
   confirmText: '确认删除',
   danger: false,
+  zIndex: 4001,
 })
 const confirm = ref<HTMLButtonElement>()
 let previous: Element | null = null
@@ -36,7 +37,7 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <div class="el-overlay is-message-box" style="z-index: 4001">
+  <div class="el-overlay is-message-box" :style="{ zIndex }">
     <div class="el-overlay-message-box" role="dialog" aria-modal="true" :aria-label="title" @click.self="emit('cancel')">
       <div class="el-message-box el-message-box--center" tabindex="-1">
         <div class="el-message-box__header show-close">

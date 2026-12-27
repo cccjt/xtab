@@ -10,7 +10,7 @@ declare const DesktopAddDialog: DefineComponent<{
   legacyColumns?: number
   canvasTop?: number
   service?: (name: string, params: Record<string, any>) => Promise<unknown>
-  panel?: 'store' | 'library'
+  panel?: 'store' | 'library' | ''
   editingEntry?: Record<string, any>
   detailEntry?: Record<string, any>
   onChange?: (snapshot: Desktop) => void

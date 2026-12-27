@@ -23,6 +23,8 @@ import { findPluginItem, findScriptItem, type ScriptLookupItem } from './plugin-
 import { sharedDetailIdentity, sharedDetailLayout, type SharedDetailIdentity } from './plugin-detail-share'
 import { readScriptDraft } from './script-draft-store'
 
+// 独立页宿主加载/错误界面同样禁止浏览器原生右键菜单，组件内容由沙箱默认拦截。
+document.addEventListener('contextmenu', (event) => event.preventDefault(), true)
 const shell = document.getElementById('plugin')!
 const EXTENSION_INSTALL_URL = 'https://xtab.ycwlsoft.com/site/'
 

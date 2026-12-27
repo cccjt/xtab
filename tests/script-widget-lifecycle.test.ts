@@ -1766,7 +1766,7 @@ it('脚本菜单项注册到卡片外壳，点击回传沙箱并在停止时清�
   expect(invokeCardMenu('card:' + id)).toBe(false)
 })
 
-it('详情支持配置点击遮罩与 Esc 是否关闭，默认都关闭', async () => {
+it('详情默认点击遮罩与 Esc 不关闭，显式开启后生效', async () => {
   const w = widget()
   await w.frame.attrs.onLoad()
   const outsideClick = () => {
@@ -1787,37 +1787,52 @@ it('详情支持配置点击遮罩与 Esc 是否关闭，默认都关闭', async
     })
     return prevented
   }
-  // 默认：点击遮罩和 Esc 都关闭详情。
-  await w.exposed.changeView('detail')
+  // 打开详情并接入详情 iframe 的 Esc 消息通道。
+  const openDetail = async (options: Record<string, unknown> = {}) => {
+    await w.exposed.changeView('detail', { options })
+    const frame = w.detail().children[1].children.find((node: any) => node?.tag === 'iframe')
+    const messages: any[] = []
+    const source = { postMessage: (data: any) => messages.push(data) }
+    frame.attrs.ref.value = { contentWindow: source }
+    await frame.attrs.onLoad()
+    const run = messages.find((message) => message.type === 'xtab-script:init')?.run
+    return () => w.listeners.get('message')!({ source, data: { run, type: 'xtab-script:escape' } })
+  }
+  // 默认：点击遮罩、宿主 Esc 与详情内 Esc 都不关闭详情。
+  let escape = await openDetail()
   expect(w.exposed.status().detail.open).toBe(true)
   outsideClick()
-  await nextTick()
-  expect(w.exposed.status().detail.open).toBe(false)
-  await w.exposed.changeView('detail')
   expect(pressEsc()).toBe(true)
+  escape()
+  await nextTick()
+  expect(w.exposed.status().detail.open).toBe(true)
+  await w.exposed.changeView('card')
+  expect(w.exposed.status().detail.open).toBe(false)
+
+  // closeOnBackdrop:true：遮罩点击关闭，Esc 仍不关闭。
+  await openDetail({ closeOnBackdrop: true })
+  pressEsc()
+  await nextTick()
+  expect(w.exposed.status().detail.open).toBe(true)
+  outsideClick()
   await nextTick()
   expect(w.exposed.status().detail.open).toBe(false)
 
-  // closeOnBackdrop:false：遮罩点击不关闭，Esc 仍可关闭。
-  await w.exposed.changeView('detail', { options: { closeOnBackdrop: false } })
+  // closeOnEsc:true：宿主 Esc 与详情内 Esc 关闭，遮罩点击仍不关闭。
+  escape = await openDetail({ closeOnEsc: true })
   outsideClick()
   await nextTick()
   expect(w.exposed.status().detail.open).toBe(true)
   pressEsc()
   await nextTick()
   expect(w.exposed.status().detail.open).toBe(false)
-
-  // closeOnEsc:false：Esc 不关闭，遮罩与脚本关闭仍可用。
-  await w.exposed.changeView('detail', { options: { closeOnEsc: false } })
-  pressEsc()
-  await nextTick()
-  expect(w.exposed.status().detail.open).toBe(true)
-  outsideClick()
+  escape = await openDetail({ closeOnEsc: true })
+  escape()
   await nextTick()
   expect(w.exposed.status().detail.open).toBe(false)
 
   // 局部更新只改显式字段；非法值原子拒绝。
-  await w.exposed.changeView('detail', { options: { closeOnBackdrop: false, closeOnEsc: false } })
+  await openDetail({ closeOnBackdrop: false, closeOnEsc: false })
   await expect(w.exposed.updateDetail({ closeOnEsc: 'false' })).rejects.toThrow('closeOnEsc')
   expect(w.exposed.status().detail.options).toMatchObject({ closeOnBackdrop: false, closeOnEsc: false })
   pressEsc()

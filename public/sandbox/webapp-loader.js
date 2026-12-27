@@ -1,5 +1,7 @@
 /* 静态 Web 应用加载器：不引入宿主 SDK，从本机组件包读取构建产物并在不透明源沙箱中按普通浏览器环境启动。 */
 ;(() => {
+  // Web 应用默认禁止浏览器原生右键菜单（含输入框与组件内 stopPropagation），自绘菜单仍可收到事件。
+  window.addEventListener('contextmenu', (event) => event.preventDefault(), true)
   const IMPORT_MAP_PREFIX = 'xtab-app:/'
   // 交给运行时拦截器识别并映射回 blob URL 的合成基址；.invalid 顶级域不会产生真实网络访问。
   const SYNTHETIC_BASE = 'https://xtab.invalid/'

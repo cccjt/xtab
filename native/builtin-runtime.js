@@ -77,7 +77,14 @@ window.addEventListener('message',async event=>{
  if(data.type==='xtab-builtin:result'){const job=pending.get(data.id);if(!job)return;clearTimeout(job.timer);pending.delete(data.id);if(job.signal?.aborted)job.reject(new DOMException('请求已取消','AbortError'));else if(data.error)job.reject(Error(data.error));else job.resolve(new Response(JSON.stringify(data.value),{headers:{'Content-Type':'application/json'}}));}
  if(data.type==='xtab-builtin:storageError')send('xtab-builtin:error',data.value);
 });
-document.addEventListener('contextmenu',event=>{if(!expanded){event.preventDefault();send('xtab-builtin:context',{x:event.clientX,y:event.clientY});}});
+// 内置组件默认禁止浏览器原生右键菜单（含输入框、弹窗展开与组件内 stopPropagation）；未展开且组件未自行处理时仍转给宿主卡片菜单。
+window.addEventListener('contextmenu',event=>{
+ let handled=false;const nativePrevent=typeof event.preventDefault==='function'?event.preventDefault.bind(event):null;
+ try{Object.defineProperty(event,'preventDefault',{configurable:true,value(){handled=true;nativePrevent?.();}});}catch{}
+ try{for(const name of ['stopPropagation','stopImmediatePropagation']){const native=event[name];if(typeof native==='function')Object.defineProperty(event,name,{configurable:true,value(){handled=true;return native.call(event);}});}}catch{}
+ nativePrevent?.();
+ queueMicrotask(()=>{if(!handled&&!expanded)send('xtab-builtin:context',{x:event.clientX,y:event.clientY});});
+},true);
 window.addEventListener('error',event=>send('xtab-builtin:error',event.message));
 parent.postMessage({type:'xtab-builtin:ready'},location.origin);
 

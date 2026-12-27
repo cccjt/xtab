@@ -12,7 +12,7 @@ export default {props:{data:Object,preview:Boolean},setup(props){
  function configure(event){if(event.detail?.id===props.data.id)open();}
  window.addEventListener('xtab:builtin-config',configure);
  unmounted(()=>window.removeEventListener('xtab:builtin-config',configure));
- return ()=>h('section',{ref:anchor,class:'xtab-xtab-notes',role:'button',tabindex:props.preview?-1:0,'aria-label':'打开备忘录',style:{width:'100%',height:'100%',overflow:'hidden',borderRadius:'inherit',cursor:'pointer'},onMouseenter:()=>hovered.value=true,onMouseleave:()=>hovered.value=false,onKeydown:event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open();}},onClick:event=>{event.stopPropagation();open();}},[
+ return ()=>h('section',{ref:anchor,class:'xtab-xtab-notes',role:'button',tabindex:props.preview?-1:0,'aria-label':'打开备忘录',style:{width:'100%',height:'100%',overflow:'hidden',borderRadius:'inherit',cursor:'pointer'},onMouseenter:()=>hovered.value=true,onMouseleave:()=>hovered.value=false,onContextmenu:event=>event.preventDefault(),onKeydown:event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open();}},onClick:event=>{event.stopPropagation();open();}},[
   h(Notes,{size:contentSize(props.data.size||'2x2')}),
   !props.preview?h(WidgetMoveHandle,{anchor:()=>anchor.value,hovered:hovered.value}):null
  ]);

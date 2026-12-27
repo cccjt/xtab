@@ -194,6 +194,20 @@ function openComponents() {
   componentsOpen.value = true
   menu.value = undefined
 }
+/** 桌面脚本编辑：直接打开独立编辑弹窗，不经过组件商城。 */
+function openComponentEditor(source: Record<string, Json>) {
+  componentEditing.value = source
+  componentDetail.value = undefined
+  componentsOpen.value = true
+  menu.value = undefined
+}
+/** 桌面组件「属性」：直接打开独立详情弹窗，不经过组件商城。 */
+function openComponentDetail(entry: Record<string, Json>) {
+  componentDetail.value = entry
+  componentEditing.value = undefined
+  componentsOpen.value = true
+  menu.value = undefined
+}
 /** 关闭商城时同时清理本次编辑与属性查看目标。 */
 function closeComponents() {
   componentsOpen.value = false
@@ -1694,8 +1708,7 @@ function editEntry(entry: DesktopEntry) {
   // 自定义脚本沿用商城源码编辑器，保持条目 id、私有存储与布局位置。
   const source = findEntry(local.value, entry.id)?.node
   if (source?.component === 'xtabScript') {
-    openComponents()
-    componentEditing.value = source
+    openComponentEditor(source)
     return
   }
   if (entry.type === 'icon' || entry.type === 'text') {
@@ -1731,8 +1744,7 @@ function openEntryProperties(entry: DesktopEntry) {
   if (!source) return
   // 传入纯 JSON 副本，避免弹窗与桌面编辑副本共享同一对象引用。
   const snapshot = JSON.parse(JSON.stringify(source)) as Record<string, Json>
-  openComponents()
-  componentDetail.value = snapshot
+  openComponentDetail(snapshot)
 }
 
 /** 详情页分享：已公开发布的组件由宿主生成固定官网详情链接并打开分享弹窗。 */
@@ -2704,6 +2716,7 @@ watch([dialog, iconDialog, groupEditor, openFolder, dragId, settingsOpen, wallpa
     v-if="componentsOpen"
     :desktop="local"
     :active="activeGroup"
+    :panel="componentEditing || componentDetail ? '' : 'store'"
     :editing-entry="componentEditing"
     :detail-entry="componentDetail"
     :grid="{ size: layoutMetrics.cell, x: layoutMetrics.gap, y: layoutMetrics.rowGap, column: layoutMetrics.columns }"

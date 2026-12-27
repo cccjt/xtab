@@ -41,7 +41,7 @@ function outside(event: MouseEvent) {
       @click.stop="outside"
       @pointerdown.stop
       @keydown.stop
-      @contextmenu.stop
+      @contextmenu.prevent.stop
     >
       <slot />
       <button class="native-dialog-close" type="button" aria-label="关闭设置" @click="emit('close')">×</button>

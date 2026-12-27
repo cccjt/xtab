@@ -360,12 +360,15 @@
  }
  window.addEventListener('error',event=>report(event.error||event.message));
  window.addEventListener('unhandledrejection',event=>report(event.reason));
- // 输入框保留浏览器原生右键菜单（复制/粘贴等），其它区域仍交给宿主显示组件菜单。
- document.addEventListener('contextmenu',event=>{
-  if(event.defaultPrevented)return;
-  if(event.target?.closest?.('input,textarea,[contenteditable]:not([contenteditable="false"])'))return;
-  event.preventDefault();send('context',{x:event.clientX,y:event.clientY});
- });
+ // 组件内默认禁止浏览器原生右键菜单（含输入框与组件内 stopPropagation）：在最早的捕获阶段拦截，组件自绘菜单仍可收到事件。
+ window.addEventListener('contextmenu',event=>{
+  let handled=false;const nativePrevent=typeof event.preventDefault==='function'?event.preventDefault.bind(event):null;
+  try{Object.defineProperty(event,'preventDefault',{configurable:true,value(){handled=true;nativePrevent?.();}});}catch{}
+  try{for(const name of ['stopPropagation','stopImmediatePropagation']){const native=event[name];if(typeof native==='function')Object.defineProperty(event,name,{configurable:true,value(){handled=true;return native.call(event);}});}}catch{}
+  nativePrevent?.();
+  // 组件未自行处理时，卡片视图仍通知宿主弹出组件菜单。
+  queueMicrotask(()=>{if(!handled&&!disposed)send('context',{x:event.clientX,y:event.clientY});});
+ },true);
  for(const type of ['click','keydown'])document.addEventListener(type,event=>{if(event.isTrusted)gestureUntil=Date.now()+500;},true);
  // 组件内任意按下都转发给宿主，外层右键菜单等浮层据此失去焦点即关闭。
  document.addEventListener('pointerdown',event=>{if(event.isTrusted&&!disposed)send('pointerdown');},true);

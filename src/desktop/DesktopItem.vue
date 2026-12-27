@@ -61,9 +61,10 @@ function middleOpen(event: MouseEvent) {
     :data-dragid="entry.id"
     :data-xtab-folder="tag === 'li' ? '' : undefined"
     :aria-label="entry.name"
+    @contextmenu="onContextMenu"
   >
-    <!-- 原版点击与右键绑定在图标区域；标题不触发网址打开。 -->
-    <div class="app-item-icon w-full h-full" @click="emit('open', entry, $event)" @contextmenu="onContextMenu" @mouseup.middle="middleOpen">
+    <!-- 原版点击绑定在图标区域，标题不触发网址打开；右键整项都由宿主组件菜单接管。 -->
+    <div class="app-item-icon w-full h-full" @click="emit('open', entry, $event)" @mouseup.middle="middleOpen">
       <DesktopIcon class="w-full" :entry="entry" :cell="cell" :visible="visible" @open="(child, event) => emit('open', child, event)" />
       <span v-if="draftCard" class="app-item-draft-badge" data-xtab-draft-badge>草稿</span>
     </div>

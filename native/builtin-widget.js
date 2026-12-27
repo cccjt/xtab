@@ -84,7 +84,7 @@ export default {props:{data:Object,preview:Boolean},setup(props){
  unmounted(()=>{clearInterval(timer);clearTimeout(saveTimer);resizeObserver?.disconnect();visibilityObserver?.disconnect();document.removeEventListener('visibilitychange',visibilityChanged);window.removeEventListener('message',receive);window.removeEventListener('xtab:builtin-config',configure);});
  // 预览直接嵌入滚动内容；只有桌面实例需要 Teleport 承载详情浮层。
  function renderFrame(){const node=h('iframe',{ref:frame,src:'/builtin/index.html',title:props.preview?props.data.name+'预览':props.data.name,style:position.value,referrerpolicy:'no-referrer',allow:"camera 'none'; microphone 'none'; geolocation 'none'",onLoad:initialize,onMouseenter:()=>hovered.value=true,onMouseleave:()=>hovered.value=false});return props.preview?node:h(Teleport,{to:'body'},[node]);}
- return ()=>h('section',{ref:anchor,class:'xtab-native-widget',style:{width:'100%',height:'100%',...(props.preview?{position:'relative',overflow:'hidden',borderRadius:'18px'}:{})},onClick:e=>e.stopPropagation()},[
+ return ()=>h('section',{ref:anchor,class:'xtab-native-widget',style:{width:'100%',height:'100%',...(props.preview?{position:'relative',overflow:'hidden',borderRadius:'18px'}:{})},onClick:e=>e.stopPropagation(),onContextmenu:e=>e.preventDefault()},[
   visible.value?renderFrame():null,
   !props.preview?h(WidgetMoveHandle,{anchor:()=>anchor.value,hovered:hovered.value,disabled:expanded.value||!visible.value}):null,
   error.value?h('span',{role:'alert',class:'xtab-script-error'},error.value):null

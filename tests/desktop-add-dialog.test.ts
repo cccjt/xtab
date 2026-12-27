@@ -1745,9 +1745,9 @@ it.each(['editor', 'menu'])('提交审核期间显示居中 loading 且阻止误
   expect(nodeText(overlay)).toContain('正在提交审核，请勿关闭')
 
   // 关闭按钮、点击遮罩与 Esc 均不能中断正在进行的送审。
-  view.nodes().find((node) => node.props['aria-label'] === '关闭组件商城')!.props.onClick()
-  const backdrop = view.nodes().find((node) => String(node.props.class || '').includes('xtab-store-overlay'))!
-  backdrop.props.onClick({ target: backdrop, currentTarget: backdrop })
+  view.nodes().find((node) => node.props['aria-label'] === '关闭组件编辑')!.props.onClick()
+  const backdrop = view.nodes().find((node) => String(node.props.class || '').includes('xtab-editor-overlay'))!
+  backdrop.props.onClick?.({ target: backdrop, currentTarget: backdrop })
   const esc = { key: 'Escape', preventDefault: vi.fn(), stopPropagation: vi.fn() }
   for (const listener of view.keydowns) listener(esc)
   expect(esc.preventDefault).toHaveBeenCalled()
@@ -1769,8 +1769,16 @@ it.each(['editor', 'menu'])('提交审核期间显示居中 loading 且阻止误
   await vi.waitFor(() => expect(view.nodes().some((node) => node.props.class === 'xtab-submit-overlay')).toBe(false))
   expect(view.nodes().some((node) => node.props.class === 'xtab-locked-notice')).toBe(false)
   await vi.waitFor(() => expect(view.nodes().some((node) => node.tag === 'button' && nodeText(node) === '取消审核发布')).toBe(true))
-  view.nodes().find((node) => node.props['aria-label'] === '关闭组件商城')!.props.onClick()
+  view.nodes().find((node) => node.props['aria-label'] === '关闭组件编辑')!.props.onClick()
   await nextTick()
+  if (surface === 'menu') {
+    // 从商城/我的组件进入编辑时，关闭编辑弹窗先回到下层商城，不直接关闭整个商城。
+    expect(view.close).not.toHaveBeenCalled()
+    expect(view.nodes().some((node) => String(node.props.class || '').includes('xtab-editor-overlay'))).toBe(false)
+    expect(view.nodes().some((node) => String(node.props.class || '').includes('xtab-store-overlay'))).toBe(true)
+    view.nodes().find((node) => node.props['aria-label'] === '关闭组件商城')!.props.onClick()
+    await nextTick()
+  }
   expect(view.close).toHaveBeenCalledTimes(1)
 })
 
@@ -2118,7 +2126,8 @@ it('桌面组件属性把添加到桌面改为提交审核发布，提交后切�
   const { initial, entry } = propertyEntry('local-yunshu')
   const localDraft = { ...pendingPlugin(), id: 'local-yunshu', name: '云枢副本', status: 0, published: false, local: true }
   const view = await mount(initial, undefined, [localDraft], undefined, entry)
-  await vi.waitFor(() => expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '提交审核发布')).toBe(true))
+  await vi.waitFor(() => expect(view.nodes().some((el) => el.props.class === 'xtab-code-text' && el.text.includes('@name 原名称'))).toBe(true))
+  expect(view.nodes().some((el) => el.tag === 'button' && nodeText(el) === '提交审核发布')).toBe(true)
   expect(view.nodes().some((el) => el.tag === 'button' && ['添加到桌面', '取消审核', '取消审核发布'].includes(nodeText(el)))).toBe(false)
   expect(view.button('提交审核发布').props.disabled).toBe(false)
 
@@ -3395,4 +3404,154 @@ it('待上架组件详情底栏点击「上架」后直接发布到商城，并�
   expect(view.service.mock.calls.some(([, params]) => params.action === 'applyPublish')).toBe(true)
   expect(view.service.mock.calls.some(([, params]) => params.action === 'publish')).toBe(false)
   expect(view.errors).toEqual([])
+})
+
+/** 独立弹窗层节点：按类名区分商城底层与详情/上传/编辑器弹窗。 */
+function dialogLayers(view: { nodes: () => Node[] }) {
+  return view.nodes().filter((node) => String(node.props.class || '').includes('xtab-library-overlay'))
+}
+function layerBy(view: { nodes: () => Node[] }, name: string) {
+  return dialogLayers(view).find((node) => String(node.props.class || '').includes(name))
+}
+
+it('详情、编辑与上传以独立弹窗叠在商城上方，关闭后回到原商城状态', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const draft = { ...fixtureDraft, id: 'local-layer', name: '层叠组件', pluginId: '', updatedAt: 3 }
+  vi.spyOn(scriptDraftStore, 'readScriptDraft').mockImplementation(async (id: string) => (id === draft.id ? (draft as any) : null))
+  const owned = { ...pendingPlugin(), id: draft.id, name: draft.name, pluginId: '', local: true, status: 0, published: false }
+  const view = await mount(initial, undefined, [owned], { list: [] })
+  await vi.waitFor(() => expect(storeCard(view, '层叠组件')).toBeTruthy())
+  // 先输入搜索关键字，验证上层弹窗关闭后商城搜索与列表状态保留。
+  view.nodes().find((node) => node.props['aria-label'] === '搜索组件')!.props.onInput({ target: { value: '层叠' } })
+  await nextTick()
+  storeCard(view, '层叠组件').props.onClick()
+  await nextTick()
+  const detailOverlay = layerBy(view, 'xtab-detail-overlay')!
+  expect(detailOverlay).toBeTruthy()
+  expect(dialogLayers(view)).toHaveLength(2)
+  expect(layerBy(view, 'xtab-detail-overlay')).toBeTruthy()
+  expect(view.nodes().find((node) => node.props['aria-label'] === '搜索组件')!.props.value).toBe('层叠')
+  // 底层商城被上层弹窗标记 inert，详情顶栏只保留标题、最大化与关闭。
+  const baseOverlay = dialogLayers(view).find((node) => !/xtab-(detail|upload|editor)-overlay/.test(String(node.props.class || '')))!
+  expect(baseOverlay.props.inert).toBe(true)
+  const detailHead = flattenNodes(detailOverlay).find((node) => node.props.class === 'xtab-store-head')!
+  expect(flattenNodes(detailHead).some((node) => node.props['aria-label'] === '返回')).toBe(false)
+  expect(flattenNodes(detailHead).map((node) => node.props.title).filter(Boolean)).toEqual(['最大化', '关闭'])
+
+  // 详情点编辑：编辑弹窗叠在详情上方，关闭编辑回到详情。
+  view.button('编辑').props.onClick()
+  await vi.waitFor(() => expect(view.nodes().some((node) => node.props.id === 'xtab-script-code')).toBe(true))
+  expect(dialogLayers(view)).toHaveLength(3)
+  expect(layerBy(view, 'xtab-editor-overlay')).toBeTruthy()
+  expect(layerBy(view, 'xtab-detail-overlay')!.props.inert).toBe(true)
+  view.nodes().find((node) => node.props['aria-label'] === '关闭组件编辑')!.props.onClick()
+  await nextTick()
+  expect(layerBy(view, 'xtab-editor-overlay')).toBeUndefined()
+  expect(layerBy(view, 'xtab-detail-overlay')).toBeTruthy()
+  expect(view.close).not.toHaveBeenCalled()
+
+  // 关闭详情回到原商城，搜索关键字保持不变。
+  view.nodes().find((node) => node.props['aria-label'] === '关闭组件详情')!.props.onClick()
+  await nextTick()
+  expect(layerBy(view, 'xtab-detail-overlay')).toBeUndefined()
+  expect(dialogLayers(view)).toHaveLength(1)
+  expect(view.nodes().find((node) => node.props['aria-label'] === '搜索组件')!.props.value).toBe('层叠')
+  expect(view.close).not.toHaveBeenCalled()
+
+  // 上传组件包同样是独立弹窗，关闭后回到商城。
+  view.button('上传组件包').props.onClick()
+  await nextTick()
+  expect(layerBy(view, 'xtab-upload-overlay')).toBeTruthy()
+  expect(view.nodes().find((node) => node.props['aria-label'] === '关闭上传组件包')).toBeTruthy()
+  view.nodes().find((node) => node.props['aria-label'] === '关闭上传组件包')!.props.onClick()
+  await nextTick()
+  expect(layerBy(view, 'xtab-upload-overlay')).toBeUndefined()
+  expect(dialogLayers(view)).toHaveLength(1)
+  expect(view.close).not.toHaveBeenCalled()
+
+  view.nodes().find((node) => node.props['aria-label'] === '关闭组件商城')!.props.onClick()
+  await nextTick()
+  expect(view.close).toHaveBeenCalledTimes(1)
+  expect(view.errors).toEqual([])
+})
+
+it('独立弹窗的 Esc 与遮罩只关闭当前顶层弹窗', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const draft = { ...fixtureDraft, id: 'local-esc', name: '层级组件', pluginId: '', updatedAt: 3 }
+  vi.spyOn(scriptDraftStore, 'readScriptDraft').mockImplementation(async (id: string) => (id === draft.id ? (draft as any) : null))
+  const owned = { ...pendingPlugin(), id: draft.id, name: draft.name, pluginId: '', local: true, status: 0, published: false }
+  const view = await mount(initial, undefined, [owned], { list: [] })
+  await vi.waitFor(() => expect(storeCard(view, '层级组件')).toBeTruthy())
+  const press = (key: string) => {
+    const event = { key, preventDefault: vi.fn(), stopPropagation: vi.fn() }
+    for (const listener of view.keydowns) listener(event)
+    return event
+  }
+  storeCard(view, '层级组件').props.onClick()
+  await nextTick()
+  expect(layerBy(view, 'xtab-detail-overlay')).toBeTruthy()
+  press('Escape')
+  await nextTick()
+  expect(layerBy(view, 'xtab-detail-overlay')).toBeUndefined()
+  expect(layerBy(view, 'xtab-store-overlay')).toBeTruthy()
+  expect(view.close).not.toHaveBeenCalled()
+
+  // 编辑弹窗禁止 Esc 关闭；关闭编辑后回到详情。
+  storeCard(view, '层级组件').props.onClick()
+  await nextTick()
+  view.button('编辑').props.onClick()
+  await vi.waitFor(() => expect(view.nodes().some((node) => node.props.id === 'xtab-script-code')).toBe(true))
+  press('Escape')
+  await nextTick()
+  expect(layerBy(view, 'xtab-editor-overlay')).toBeTruthy()
+  view.nodes().find((node) => node.props['aria-label'] === '关闭组件编辑')!.props.onClick()
+  await nextTick()
+  expect(layerBy(view, 'xtab-detail-overlay')).toBeTruthy()
+
+  // 点击详情遮罩只关闭详情，商城底层保留。
+  const detailOverlay = layerBy(view, 'xtab-detail-overlay')!
+  detailOverlay.props.onClick({ target: detailOverlay, currentTarget: detailOverlay })
+  await nextTick()
+  expect(layerBy(view, 'xtab-detail-overlay')).toBeUndefined()
+  expect(layerBy(view, 'xtab-store-overlay')).toBeTruthy()
+  expect(view.close).not.toHaveBeenCalled()
+
+  // 上传弹窗按 Esc 只回到商城。
+  view.button('上传组件包').props.onClick()
+  await nextTick()
+  expect(layerBy(view, 'xtab-upload-overlay')).toBeTruthy()
+  press('Escape')
+  await nextTick()
+  expect(layerBy(view, 'xtab-upload-overlay')).toBeUndefined()
+  expect(layerBy(view, 'xtab-store-overlay')).toBeTruthy()
+  expect(view.close).not.toHaveBeenCalled()
+  expect(view.errors).toEqual([])
+})
+
+it('桌面编辑与属性直接打开独立弹窗，不显示组件商城底层', async () => {
+  const initial = desktop()
+  const entry = structuredClone((initial.navConfig[0].children as Record<string, any>[])[1])
+  const editor = await mount(initial, entry)
+  await vi.waitFor(() => expect(editor.nodes().some((node) => node.props.id === 'xtab-script-code')).toBe(true))
+  expect(dialogLayers(editor)).toHaveLength(1)
+  expect(layerBy(editor, 'xtab-editor-overlay')).toBeTruthy()
+  expect(editor.nodes().some((node) => node.tag === 'article')).toBe(false)
+  expect(editor.nodes().some((node) => node.props['aria-label'] === '搜索组件')).toBe(false)
+  editor.nodes().find((node) => node.props['aria-label'] === '关闭组件编辑')!.props.onClick()
+  await nextTick()
+  expect(editor.close).toHaveBeenCalledTimes(1)
+  editor.unmount()
+
+  const properties = await mount(initial, undefined, [], undefined, entry)
+  await vi.waitFor(() => expect(properties.nodes().some((node) => node.props.class === 'xtab-detail-page')).toBe(true))
+  expect(dialogLayers(properties)).toHaveLength(1)
+  expect(layerBy(properties, 'xtab-detail-overlay')).toBeTruthy()
+  expect(properties.nodes().some((node) => node.tag === 'article')).toBe(false)
+  expect(properties.nodes().some((node) => node.props['aria-label'] === '搜索组件')).toBe(false)
+  properties.nodes().find((node) => node.props['aria-label'] === '关闭组件详情')!.props.onClick()
+  await nextTick()
+  expect(properties.close).toHaveBeenCalledTimes(1)
+  expect(properties.errors).toEqual([])
 })

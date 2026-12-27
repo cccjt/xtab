@@ -142,6 +142,16 @@
 .xtab-store-overlay.is-fullscreen {
   padding: 0;
 }
+/* 独立弹窗层叠在商城之上：详情 < 上传组件包 < 编辑器，均低于确认框、消息提示与分享弹窗。 */
+.xtab-library-overlay.xtab-detail-overlay {
+  z-index: 4020;
+}
+.xtab-library-overlay.xtab-upload-overlay {
+  z-index: 4040;
+}
+.xtab-library-overlay.xtab-editor-overlay {
+  z-index: 4060;
+}
 .xtab-library button,
 .xtab-library input,
 .xtab-library select,

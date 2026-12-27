@@ -19,7 +19,7 @@ export default {props:{data:Object,preview:Boolean},setup(props){
  function configure(event){if(event.detail?.id===props.data.id)open();}
  window.addEventListener('xtab:builtin-config',configure);
  unmounted(()=>{observer?.disconnect();window.removeEventListener('xtab:builtin-config',configure);});
- return ()=>h('section',{ref:bind,class:'xtab-xtab-calendar',style:{width:'100%',height:'100%',fontSize:fontSize.value+'px',overflow:'hidden',borderRadius:'inherit'},onMouseenter:()=>hovered.value=true,onMouseleave:()=>hovered.value=false,onClick:event=>{event.stopPropagation();open();}},[
+ return ()=>h('section',{ref:bind,class:'xtab-xtab-calendar',style:{width:'100%',height:'100%',fontSize:fontSize.value+'px',overflow:'hidden',borderRadius:'inherit'},onMouseenter:()=>hovered.value=true,onMouseleave:()=>hovered.value=false,onContextmenu:event=>event.preventDefault(),onClick:event=>{event.stopPropagation();open();}},[
   h(Calendar,{size:contentSize(props.data.size||'2x4')}),
   !props.preview?h(WidgetMoveHandle,{anchor:()=>anchor.value,hovered:hovered.value}):null
  ]);

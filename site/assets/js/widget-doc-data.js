@@ -28,6 +28,7 @@ window.XTAB_WIDGET_DOC = [
         '热缓存未到期不启动卡片。普通自动卡片由宿主跨日校准显示；更精确的时间界面应声明 nextRefreshAt。关闭详情后重新读取已保存业务数据并更新卡片。',
         '持续后台任务使用独立 @background 能力及用户显式授权；卡片冻结不关闭已授权后台，也不自动启动后台。媒体在已打开的详情或独立页运行。',
         '配置只用 GM_cloudStorage，业务数据独立存储；不能依赖浏览器关闭时保存。本文列出的已有接口可用，没有额外的 onFrozen 或自动恢复内存钩子。',
+        '组件内（含输入框与富文本）默认禁止浏览器原生右键菜单，组件可自行监听 contextmenu 绘制菜单；桌面卡片右键仍由宿主显示组件菜单（含 GM_getCard().menu 注册项），组件不能恢复原生菜单。',
       ]},
     ],
   },
@@ -380,8 +381,8 @@ GM_onDispose(() => { revision++; unlisten(); task?.stop(); });
           ['animation', 'true', '打开时播放淡入缩放动画；false 立即显示，系统减少动效时始终关闭'],
           [
             'closeOnBackdrop / closeOnEsc',
-            'true / true',
-            '点击遮罩 / 按 Esc 是否关闭详情；false 禁用对应方式，仍需保留关闭按钮或调用 GM_closeDetail()',
+            'false / false',
+            '点击遮罩 / 按 Esc 是否关闭详情；默认 false 不关闭，传 true 启用对应方式，仍需保留关闭按钮或调用 GM_closeDetail()',
           ],
           ['lockScroll', 'true', '详情打开期间锁定页面滚动，关闭后恢复原值'],
           ['restoreFocus', 'true', '关闭后把焦点恢复到打开前的元素'],
@@ -400,6 +401,7 @@ GM_onDispose(() => { revision++; unlisten(); task?.stop(); });
   title: '组件设置',
   draggable: true,
   align: 'center',
+  // 点击遮罩与 Esc 默认不关闭，需要时显式设为 true。
   closeOnBackdrop: false,
   closeOnEsc: false,
 });

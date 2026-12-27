@@ -507,7 +507,7 @@ function mountExternalDetail(win,form){
  if(!doc)return false;
  if(!doc.body){const body=doc.createElement('body');doc.documentElement.appendChild(body);}
  const make=(tag,styles)=>{const node=doc.createElement(tag);if(styles)node.style.cssText=styles;return node;};
- try{doc.documentElement.style.cssText='width:100%;height:100%;margin:0;overflow:hidden;';doc.body.style.cssText='width:100%;height:100%;margin:0;overflow:hidden;';doc.body.replaceChildren?.();}catch{return false;}
+ try{doc.documentElement.style.cssText='width:100%;height:100%;margin:0;overflow:hidden;';doc.body.style.cssText='width:100%;height:100%;margin:0;overflow:hidden;';doc.body.replaceChildren?.();doc.addEventListener?.('contextmenu',event=>event.preventDefault(),true);}catch{return false;}
  const wrapper=make('div','display:flex;flex-direction:column;width:100%;height:100%;min-width:0;min-height:0;box-sizing:border-box;overflow:hidden;');
  const headerVisible=detail.value.header===true&&!ownDetailHeader.value;
  let header=null,title=null;
@@ -947,7 +947,7 @@ function detailRequest(target,params){
    if(type==='xtab-script:ready'){detailReady.value=true;detailBootFinish?.();debugEvent({type:'ready'});return;}
    if(type==='xtab-script:viewPainted'){detailLoading.value=false;clearTimeout(detailLoadingTimer);detailLoadingTimer=0;syncExternalDetail();return;}
    if(type==='xtab-script:error'){detailBootFinish?.();detailReady.value=false;detailError.value=String(value||'脚本运行失败');detailLoading.value=false;syncExternalDetail();return;}
-   if(type==='xtab-script:escape'){if(detail.value.closeOnEsc!==false)requestDetailClose();return;}
+   if(type==='xtab-script:escape'){if(detail.value.closeOnEsc===true)requestDetailClose();return;}
    if(type==='xtab-script:pointerdown'){document.dispatchEvent(new Event('xtab:widget-pointerdown'));return;}
    if(type==='xtab-script:open'){try{if(!props.preview){const target=value&&typeof value==='object'?value:{url:value,newTab:true};const url=websiteUrl(target.url);if(target.newTab===false)window.location.assign(url);else window.open(url,'_blank','noopener,noreferrer');}}catch(reason){detailError.value=reason.message;syncExternalDetail();}return;}
    // 聚合搜索：每个搜索引擎一列，按 newTab 决定新标签页或替换当前标签页。
@@ -1102,7 +1102,7 @@ function detailRequest(target,params){
  onMounted(()=>{primeStatic();refreshConfig(true);});
  return ()=>{
   // 网页版只读说明：不创建沙箱 iframe，拖动与右键菜单仍由桌面层处理。
-  if(webLocked.value)return h('section',{ref:anchor,class:'xtab-script-widget is-web-locked','aria-label':'仅扩展可用的网页组件',onClick:event=>event.stopPropagation()},[
+  if(webLocked.value)return h('section',{ref:anchor,class:'xtab-script-widget is-web-locked','aria-label':'仅扩展可用的网页组件',onContextmenu:event=>event.preventDefault(),onClick:event=>event.stopPropagation()},[
    !props.preview?h(WidgetMoveHandle,{anchor:()=>anchor.value,hovered:hovered.value}):null,
    h('div',{class:'xtab-ext-lock',role:'note'},[
     h('strong',null,'请在扩展新标签页使用'),
@@ -1114,7 +1114,7 @@ function detailRequest(target,params){
   const node=h('section',{ref:anchor,class:['xtab-script-widget',props.preview?'is-preview':''],onMouseenter:()=>hovered.value=true,onMouseleave:()=>hovered.value=false,onClick:event=>event.stopPropagation()},[
   !props.preview?h(WidgetMoveHandle,{key:'handle',anchor:()=>anchor.value,hovered:hovered.value}):null,
   // 卡片弹窗永远是卡片视图，不随详情切换尺寸或层级。
-  h('div',{key:'surface',ref:surface,popover:'manual',class:'xtab-script-popover',style:{visibility:running.value||staticRecord.value||error.value?undefined:'hidden'}},!running.value&&!staticRecord.value&&!error.value?[]:[h('dialog',{ref:dialog,open:true,class:['xtab-script-surface',surfaceActive.value?'has-surfaces':''],style:{'--script-surfaces-clip':clip.value||undefined},'aria-label':metadata.value.name},[
+  h('div',{key:'surface',ref:surface,popover:'manual',class:'xtab-script-popover',style:{visibility:running.value||staticRecord.value||error.value?undefined:'hidden'}},!running.value&&!staticRecord.value&&!error.value?[]:[h('dialog',{ref:dialog,open:true,class:['xtab-script-surface',surfaceActive.value?'has-surfaces':''],style:{'--script-surfaces-clip':clip.value||undefined},'aria-label':metadata.value.name,onContextmenu:event=>event.preventDefault()},[
    // 无 allow-same-origin 的沙箱使用不透明来源，设备权限默认禁用；重复声明 none 会触发 Chromium 潜在违规告警。
    cardMounted.value?h('iframe',{key:revision.value,ref:frame,inert:!props.preview&&!props.debug&&!debugSink&&!overrideSource?true:undefined,tabindex:!props.preview&&!props.debug&&!debugSink&&!overrideSource?-1:undefined,style:{...cardFrameStyle(),opacity:staticRecord.value||!cardPainted.value?0:undefined,pointerEvents:staticRecord.value||!cardPainted.value||!props.preview&&!props.debug&&!debugSink&&!overrideSource?'none':undefined},src:SANDBOX_PAGE_URL,sandbox:'allow-scripts',referrerpolicy:'no-referrer',title:metadata.value.name,onLoad:initialize}):null,
    staticRecord.value?h('div',{key:'static',ref:bindStatic,class:'xtab-static-card',role:staticRecord.value.mode==='cover'?'img':staticRecord.value.tabs?'group':'button',tabindex:staticRecord.value.mode==='cover'||staticRecord.value.tabs?undefined:0,'aria-label':props.data.name||metadata.value.name,onPointerdown:event=>{staticPointer={x:event.clientX,y:event.clientY};},onClick:staticAction,onKeydown:staticAction}):null,
@@ -1125,8 +1125,9 @@ function detailRequest(target,params){
   ])]),
   // 详情弹窗使用独立实例与 iframe：打开时创建，关闭即销毁，卡片实例完全不参与。
   h('dialog',{key:'detail',ref:detailDialog,class:detailDialogClass(),style:detailDialogStyle(),'aria-label':metadata.value.name,
-   onCancel:event=>{event.preventDefault();if(detail.value.closeOnEsc!==false)requestDetailClose();},
-   onClick:event=>{const element=detailDialog.value;if(!element)return;const rect=element.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom){if(detail.value.closeOnBackdrop!==false)requestDetailClose();}}},[
+   onContextmenu:event=>event.preventDefault(),
+   onCancel:event=>{event.preventDefault();if(detail.value.closeOnEsc===true)requestDetailClose();},
+   onClick:event=>{const element=detailDialog.value;if(!element)return;const rect=element.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom){if(detail.value.closeOnBackdrop===true)requestDetailClose();}}},[
    h('header',{class:'xtab-script-detail-header',style:{display:detail.value.header===true&&!ownDetailHeader.value?'flex':'none'},onPointerdown:startDetailDrag,onPointermove:moveDetailDrag,onPointerup:endDetailDrag,onPointercancel:endDetailDrag,onLostpointercapture:endDetailDrag},[h('strong',null,detail.value.title||metadata.value.name),h('div',{class:'xtab-script-detail-actions'},[
     detail.value.showOpenPage!==false?h('button',{class:'xtab-script-detail-open',type:'button','aria-label':'在标签页打开',title:'在标签页打开',onClick:()=>openPage('')},[pageIcon()]):null,
     detail.value.showFullscreen!==false?h('button',{class:'xtab-script-detail-full',type:'button','aria-label':fullscreen.value?'退出全屏':'全屏','aria-pressed':fullscreen.value?'true':'false',title:fullscreen.value?'退出全屏':'全屏',onClick:()=>setDetailFullscreen(!fullscreen.value)},[fullscreenIcon()]):null,

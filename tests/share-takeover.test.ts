@@ -147,7 +147,7 @@ it('分享入口位于组件详情顶栏右侧图标区，弹窗展示链接并�
   expect(addDialog).toContain('if (item.desktop) return entrySharePluginId(item.desktop.config)')
   expect(addDialog).toContain('[1, 4, 5].includes(status) || item.shareable === true ? shareablePluginId(item.id) :')
   expect(addDialog).toContain("class: 'xtab-icon-btn xtab-store-share'")
-  expect(addDialog).toContain("mode.value === 'detail' && detailSharePluginId(current.value)")
+  expect(addDialog).toContain('detailOpen.value && detailSharePluginId(current.value)')
   expect(addDialog).toContain("emit('share', { pluginId, name: componentDisplayName(item), version: item.version || '' })")
   expect(addDialog).toContain('if (props.aiOpen || props.shareOpen) return')
   // 分享弹窗需压在组件商城遮罩（z-index 4000）之上。

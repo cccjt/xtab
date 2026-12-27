@@ -189,6 +189,35 @@ it('沙箱维持独立来源，不允许直接访问扩展权限', () => {
   expect(runnerHtml).toContain('connect-src http: https: ws: wss: data: blob:')
 })
 
+it('Web 应用默认在捕获阶段禁止浏览器原生右键菜单', () => {
+  const listeners = new Map<string, Function>()
+  const scope = vm.createContext({
+    window: { addEventListener: (name: string, fn: Function) => listeners.set(name, fn) },
+    parent: { postMessage() {} },
+    location: { origin: 'null', href: 'about:blank' },
+    URL,
+    Map,
+    Promise,
+    Error,
+    TextEncoder,
+    TextDecoder,
+    Uint8Array,
+    setTimeout,
+    clearTimeout,
+    queueMicrotask,
+    atob,
+    btoa,
+  })
+  vm.runInContext(fs.readFileSync('public/sandbox/webapp-loader.js', 'utf8'), scope)
+  let prevented = false
+  listeners.get('contextmenu')!({
+    preventDefault() {
+      prevented = true
+    },
+  })
+  expect(prevented).toBe(true)
+})
+
 it('沙箱入口与脚本带版本参数，部署后不会沿用旧静态缓存', () => {
   const widget = fs.readFileSync('native/script-widget.js', 'utf8')
   expect(widget).toContain("'/sandbox/widget.html'+(typeof __XTAB_BUILD__==='string'?'?v='+encodeURIComponent(__XTAB_BUILD__):'')")

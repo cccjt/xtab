@@ -369,18 +369,14 @@ export default {
       official: item.id,
       openSource: item.openSource !== false,
     }))
-    // 桌面脚本编辑入口优先于商城导航，保留原版 editScript 的初始化分支；「属性」直接打开详情。
-    const dialogIcon = reactive({
-      visible: true,
-      data: props.editingEntry
-        ? { editScript: props.editingEntry }
-        : props.detailEntry
-          ? { detailEntry: props.detailEntry }
-          : props.panel === 'library'
-            ? { panel: 'library' }
-            : null,
-      keepAlive: false,
-    })
+    // 组件商城/我的组件是底层弹窗；详情、编辑器与上传组件包各自独立成模态弹窗叠在上方。
+    // 桌面编辑/属性入口直接显示对应弹窗，不显示商城底层；普通入口先打开商城再按需叠加。
+    const baseOpen = ref(
+      !props.editingEntry && !props.detailEntry && (props.panel === 'store' || props.panel === 'library' || !props.panel),
+    )
+    const detailOpen = ref(false),
+      editorOpen = ref(false),
+      uploadOpen = ref(false)
     let disposed = false,
       listRequest = 0,
       detailRequest = 0
@@ -439,8 +435,8 @@ export default {
     window.addEventListener('resize', measure)
     watch(grid, measure, { deep: true })
 
-    const mode = ref('store'),
-      full = ref(false),
+    const mode = ref(props.panel === 'library' ? 'library' : 'store'),
+      full = reactive({ base: false, detail: false, editor: false, upload: false }),
       query = ref(''),
       category = ref('全部'),
       sourceFilter = ref('all'),
@@ -463,6 +459,9 @@ export default {
       // 提交审核期间的居中遮罩状态；阻止误关弹窗导致请求中断。
       submitting = ref(false),
       dialog = ref(),
+      detailDialog = ref(),
+      uploadDialog = ref(),
+      editorDialog = ref(),
       // 商城卡片右键菜单与删除确认的上下文；只作用于卡片列表，不影响编辑器。
       storeMenu = ref(null),
       deleteTarget = ref(null),
@@ -624,7 +623,7 @@ export default {
     }
     /** 审核中的版本只读；作者本人已发布组件可直接编辑，保存后成为草稿并可再次提交审核。 */
     function editorLocked() {
-      if (mode.value === 'upload') return publicationLocked(uploadPlugin.value)
+      if (uploadOpen.value) return publicationLocked(uploadPlugin.value)
       const info = publishedInfo.value
       // 上架或下架审核中的版本始终只读，必须先取消审核；作者已发布组件可直接修改为草稿后再次送审。
       if (info && !info.local && [2, 4].includes(publication(info).status)) return true
@@ -704,7 +703,6 @@ export default {
       previewRequest++
       debugSession?.stop()
       debugSession = null
-      dialogIcon.keepAlive = false
       minimized.value = false
     }
     // 父组件保留本实例接收本机命令，旧会话回调不能访问新草稿。
@@ -719,7 +717,6 @@ export default {
         },
       })
       debugSession = session
-      dialogIcon.keepAlive = true
       session.start()
     }
     /** 只在连接状态跨越时通知；等待重试与重复握手不刷新提醒。 */
@@ -738,7 +735,7 @@ export default {
     }
     /** AI 编辑结束（连接断开）后把改动落盘，避免用户忘记点保存导致编辑丢失。 */
     async function autoSaveDraft() {
-      if (mode.value !== 'create' || busy.value || !draftWritable || source.value === savedSource) return
+      if (!editorOpen.value || busy.value || !draftWritable || source.value === savedSource) return
       await saveCurrent(false, true)
     }
     function prompt() {
@@ -790,11 +787,11 @@ export default {
     // AI 调试命令只作用于创建页；查询与停止不弹窗，开发操作恢复原草稿。
     async function debugCommand(command, signal, session) {
       await nextTick()
-      const valid = () => !signal.aborted && debugSession === session && mode.value === 'create'
+      const valid = () => !signal.aborted && debugSession === session && editorOpen.value
       if (!valid()) throw Error('调试会话已结束，请重新复制帮助中的会话参数')
       const params = command.params || {}
       // 最小化只是界面形态：编辑器、预览与草稿仍在运行，命令照常执行且不主动恢复窗口。
-      const open = dialogIcon.visible || minimized.value
+      const open = editorOpen.value
       if (command.method === 'status')
         return {
           editorOpen: open,
@@ -806,9 +803,9 @@ export default {
       if (!['editor.open', 'source.get', 'source.set', 'run', 'stop', 'view', 'resize'].includes(command.method))
         throw Error('不支持的调试方法')
       if (command.method !== 'stop' && !open) {
-        dialogIcon.visible = true
+        editorOpen.value = true
         await nextTick()
-        if (!valid() || !dialogIcon.visible) throw Error('调试会话已结束')
+        if (!valid() || !editorOpen.value) throw Error('调试会话已结束')
       }
       if (command.method === 'editor.open') return { editorOpen: true }
       if (command.method === 'source.get') return { code: source.value, version: sourceVersion }
@@ -1176,17 +1173,15 @@ export default {
       if (item.builtin) return legacyBuiltinCode(item)
       return item.source || ''
     })
-    const title = computed(() =>
+    // 商城底层只保留商城与「我的组件」两个视图；其余页面各自拥有独立弹窗标题。
+    const baseTitle = computed(() =>
       mode.value === 'library'
         ? ['我的组件', '管理我创建的组件与本地数据']
-        : mode.value === 'detail'
-          ? ['组件详情', `${current.value?.name || ''} · ${current.value?.category || ''}`]
-          : mode.value === 'create'
-            ? ['创建组件', '从一段脚本开始，或打包 zip 组件包']
-            : mode.value === 'upload'
-              ? ['上传组件包', '支持 zip 包与单文件脚本']
-              : ['组件商城', '发现好用的新标签页组件'],
+        : ['组件商城', '发现好用的新标签页组件'],
     )
+    const detailTitle = computed(() => ['组件详情', `${current.value?.name || ''} · ${current.value?.category || ''}`])
+    const editorTitle = ['创建组件', '从一段脚本开始，或打包 zip 组件包']
+    const uploadTitle = ['上传组件包', '支持 zip 包与单文件脚本']
 
     /** 旧版原生内置组件没有脚本源码，详情仍给出只读说明。 */
     function legacyBuiltinCode(item) {
@@ -1666,7 +1661,7 @@ export default {
               : { ...state.value, ...plugin, hasPackage: record.hasPackage, packageSha256: record.packageSha256 }
         }
         justSubmitted.value = false
-        if (mode.value === 'create') {
+        if (editorOpen.value) {
           editorWorkingCopy.value = true
           draftKey.value = key
           startDebug()
@@ -1778,7 +1773,7 @@ export default {
           const removed = removeDesktopInstances(currentDesktopIds)
           await loadPagePlugins()
           emit('local-change')
-          if (mode.value === 'detail' && current.value?.id === item.id) openLibrary()
+          if (detailOpen.value && current.value?.id === item.id) leaveDetailAfterDelete()
           toast('已删除本机组件「' + item.name + '」' + removedSuffix(removed))
           return
         }
@@ -1797,7 +1792,7 @@ export default {
           await loadDrafts()
           await loadMine()
           emit('local-change')
-          if (mode.value === 'detail' && current.value?.id === item.id) openLibrary()
+          if (detailOpen.value && current.value?.id === item.id) leaveDetailAfterDelete()
           toast('已删除本机草稿「' + item.name + '」' + removedSuffix(removed))
           return
         }
@@ -1807,7 +1802,7 @@ export default {
         const removed = removeDesktopInstances(currentDesktopIds)
         await Promise.all([loadCommunity(), loadMine()])
         // 从详情底栏删除后返回列表，避免停留在已删除组件的详情视图。
-        if (mode.value === 'detail' && current.value?.id === item.id) openLibrary()
+        if (detailOpen.value && current.value?.id === item.id) leaveDetailAfterDelete()
         toast('已删除「' + item.name + '」' + removedSuffix(removed))
       } catch (reason) {
         error.value = reason?.message || '删除失败'
@@ -1816,17 +1811,15 @@ export default {
       }
     }
 
-    /** 打开商城首页。 */
+    /** 商城底层切回商城首页；详情、编辑器与上传弹窗各自独立，不在这里关闭。 */
     function openStore() {
-      detailRequest++
       mode.value = 'store'
       error.value = ''
-      preview.value = null
-      spec.value = { ...spec.value, open: false }
       sortMenuOpen.value = false
+      storeMenu.value = null
     }
+    /** 商城底层切到「我的组件」；独立弹窗保持各自层级。 */
     function openLibrary() {
-      detailRequest++
       mode.value = 'library'
       libraryStatus.value = 'all'
       error.value = ''
@@ -1875,34 +1868,17 @@ export default {
       })
       return backupGate
     }
+    /** 上传组件包作为独立弹窗叠在商城上方，关闭后回到原商城视图。 */
     function enterUpload() {
-      detailRequest++
-      mode.value = 'upload'
+      uploadOpen.value = true
       error.value = ''
       formError.value = ''
       upload.value = null
       uploadPlugin.value = null
       justSubmitted.value = false
+      sortMenuOpen.value = false
+      storeMenu.value = null
       void loadMine()
-    }
-    function back() {
-      if (busy.value || submitting.value) return
-      detailRequest++
-      if (mode.value === 'detail') {
-        // 从桌面「属性」进入组件详情时，返回即关闭弹窗，不跳到组件商城。
-        if (detailFrom.value === 'desktop') {
-          dismiss()
-          return
-        }
-        mode.value = detailFrom.value || 'store'
-        error.value = ''
-        return
-      }
-      if (mode.value === 'create') {
-        stopDebug()
-        document.body.style.overflow = bodyOverflow
-      }
-      openStore()
     }
 
     /** 云端作品的编辑副本使用独立本机键，运行包和 assets 都不能覆盖公开身份。 */
@@ -1940,10 +1916,12 @@ export default {
 
     async function openDetail(item, from) {
       const request = ++detailRequest
-      detailFrom.value = from || (mode.value === 'library' ? 'library' : 'store')
+      detailFrom.value = from || (baseOpen.value ? (mode.value === 'library' ? 'library' : 'store') : 'desktop')
+      sortMenuOpen.value = false
+      storeMenu.value = null
       let localDraft = drafts.value.find((draft) => draft.id === introductionKey(item) || (draft.pluginId && draft.pluginId === item.id))
       current.value = { ...item, ...(localDraft?.introduction === undefined ? {} : { introduction: localDraft.introduction }) }
-      mode.value = 'detail'
+      detailOpen.value = true
       error.value = ''
       if (item.builtin) return
       try {
@@ -2017,29 +1995,115 @@ export default {
       void openDetail(detail, 'desktop')
     }
 
-    /** 关闭和取消：提交审核中禁止关闭，调试已连接时只最小化，否则保留草稿但立即停止预览。 */
+    /** 当前最上层的弹窗元素；用于键盘焦点与 Tab 循环。 */
+    function activeDialog() {
+      if (minimized.value) return null
+      if (editorOpen.value) return editorDialog.value
+      if (uploadOpen.value) return uploadDialog.value
+      if (detailOpen.value) return detailDialog.value
+      if (baseOpen.value) return dialog.value
+      return null
+    }
+    /** 关闭全部弹窗层：提交审核中禁止关闭，恢复页面滚动与焦点并通知宿主卸载。 */
     function dismiss() {
       if (submitting.value) return
-      if (mode.value === 'create' && debugStatus.value.status === 'connected') {
-        minimize()
-        return
-      }
+      baseOpen.value = false
+      detailOpen.value = false
+      editorOpen.value = false
+      uploadOpen.value = false
+      detailRequest++
+      stopDebug()
       previewRequest++
-      dialogIcon.visible = false
       preview.value = null
+      previewError.value = ''
       spec.value = { ...spec.value, open: false }
       copied.value = false
       sortMenuOpen.value = false
+      storeMenu.value = null
       clearTimeout(specTimer)
       clearTimeout(copyTimer)
       clearTimeout(previewTimer)
+      finishPublicationConfirmation(false)
+      disposed = true
+      document.body.style.overflow = bodyOverflow
       if (previousFocus?.isConnected) previousFocus.focus()
+      emit('close')
     }
-    /** 最小化：只收起浮层，草稿、预览与调试会话都保留，AI 仍可继续同步源码并运行预览。 */
+    /** 关闭详情弹窗：有底层商城时回到原列表，从桌面属性独立打开时回到桌面。 */
+    function closeDetail() {
+      if (busy.value || submitting.value) return
+      detailRequest++
+      detailOpen.value = false
+      current.value = null
+      error.value = ''
+      if (!baseOpen.value && !editorOpen.value && !uploadOpen.value) dismiss()
+    }
+    /** 删除详情中的组件后离开详情：有底层商城时回到「我的组件」，独立打开时回到桌面。 */
+    function leaveDetailAfterDelete() {
+      detailRequest++
+      detailOpen.value = false
+      current.value = null
+      if (baseOpen.value) openLibrary()
+      else if (!editorOpen.value && !uploadOpen.value) dismiss()
+    }
+    /** 编辑弹窗关闭后回到详情时，用已保存的本机草稿同步当前详情显示。 */
+    function syncDetailAfterEdit() {
+      const item = current.value
+      if (!item || !detailOpen.value) return
+      const draft = drafts.value.find(
+        (entry) =>
+          entry.id === item.id ||
+          entry.id === item.scriptUid ||
+          (!!entry.pluginId && (entry.pluginId === item.id || entry.pluginId === item.pluginId)),
+      )
+      if (!draft) return
+      current.value = {
+        ...item,
+        name: draft.name ?? item.name,
+        description: draft.description ?? item.description,
+        category: draft.category ?? item.category,
+        size: draft.size ?? item.size,
+        source: draft.source ?? item.source,
+        introduction: draft.introduction !== undefined ? draft.introduction : item.introduction,
+        openSource: draft.openSource !== false,
+      }
+    }
+    /** 关闭编辑弹窗：从详情进入时回到详情，从商城或桌面进入时回到下层；AI 已连接时只最小化。 */
+    function closeEditor() {
+      if (submitting.value) return
+      if (editorOpen.value && debugStatus.value.status === 'connected') {
+        minimize()
+        return
+      }
+      editorOpen.value = false
+      stopDebug()
+      previewRequest++
+      preview.value = null
+      previewError.value = ''
+      spec.value = { ...spec.value, open: false }
+      copied.value = false
+      formError.value = ''
+      error.value = ''
+      closeResourceDialog()
+      clearTimeout(specTimer)
+      clearTimeout(copyTimer)
+      clearTimeout(previewTimer)
+      if (detailOpen.value) syncDetailAfterEdit()
+      if (!baseOpen.value && !detailOpen.value && !uploadOpen.value) dismiss()
+    }
+    /** 关闭上传组件包弹窗：回到下层组件商城。 */
+    function closeUpload() {
+      if (submitting.value) return
+      uploadOpen.value = false
+      error.value = ''
+      formError.value = ''
+      justSubmitted.value = false
+      if (!baseOpen.value && !detailOpen.value && !editorOpen.value) dismiss()
+    }
+    /** 最小化：只收起所有弹窗层，草稿、预览与调试会话都保留，AI 仍可继续同步源码并运行预览。 */
     function minimize() {
       if (submitting.value) return
       minimized.value = true
-      dialogIcon.visible = false
       spec.value = { ...spec.value, open: false }
       copied.value = false
       sortMenuOpen.value = false
@@ -2049,12 +2113,12 @@ export default {
       document.body.style.overflow = bodyOverflow
       toast('当前 AI 正在编辑组件，已最小化到右下角，点击可恢复')
     }
-    /** 恢复完整编辑窗口：重新打开浮层（由可见性观察统一锁定滚动），焦点回到弹窗。 */
+    /** 恢复完整编辑窗口：重新显示弹窗层并锁定页面滚动，焦点回到顶层弹窗。 */
     function restore() {
       if (!minimized.value) return
       minimized.value = false
-      dialogIcon.visible = true
-      void nextTick(() => dialog.value?.focus())
+      document.body.style.overflow = 'hidden'
+      void nextTick(() => activeDialog()?.focus())
     }
 
     function schedulePreview() {
@@ -2160,6 +2224,8 @@ export default {
           editorWorkingCopy.value = !!workingDraft
         } catch (cause) {
           error.value = cause?.message || '无法读取组件归属或本机草稿，请重试'
+          // 独立编辑弹窗尚未显示时用详情兜底，避免桌面编辑入口失败后没有任何可关闭的界面。
+          if (!baseOpen.value && !detailOpen.value && !editorOpen.value && !uploadOpen.value && item) openEntryProperties(item)
           return
         }
       }
@@ -2182,7 +2248,7 @@ export default {
         const request = detailRequest
         if (needsOwner && !item.config.scriptShared)
           void loadMine().then(() => {
-            if (!disposed && mode.value === 'detail' && detailRequest === request && mine.value.some((plugin) => plugin.id === marketId))
+            if (!disposed && detailOpen.value && detailRequest === request && mine.value.some((plugin) => plugin.id === marketId))
               void openCreate(item)
           })
         return
@@ -2192,7 +2258,9 @@ export default {
         item?.introduction ??
         drafts.value.find((draft) => draft.id === (item?.config?.pluginId || item?.config?.scriptUid))?.introduction ??
         mine.value.find((plugin) => plugin.id === item?.config?.pluginId)?.introduction
-      mode.value = 'create'
+      editorOpen.value = true
+      sortMenuOpen.value = false
+      storeMenu.value = null
       error.value = ''
       formError.value = ''
       stopDebug()
@@ -2416,7 +2484,7 @@ export default {
      * 网页版、未显示预览、截图失败或超时都返回 null，不阻断送审。
      */
     async function captureCardPreview(targetSize) {
-      if (!canCapturePreview() || mode.value !== 'create') return null
+      if (!canCapturePreview() || !editorOpen.value) return null
       const previousSize = previewSize.value
       try {
         if (previewSize.value !== targetSize) {
@@ -3238,54 +3306,33 @@ export default {
       }, 2200)
     }
 
-    // 关闭时取消预览；重新打开先按入口决定页面，普通入口固定回到商城。
-    watch(
-      () => dialogIcon.visible,
-      async (visible) => {
-        // 最小化只收起浮层：草稿、预览与调试会话保持，等迷你窗或外部入口恢复。
-        if (!visible) {
-          if (minimized.value) return
-          disposed = true
-          finishPublicationConfirmation(false)
-          emit('close')
-          previewRequest++
-          preview.value = null
-          spec.value = { ...spec.value, open: false }
-          document.body.style.overflow = bodyOverflow
-          return
-        }
-        minimized.value = false
-        bodyOverflow = document.body.style.overflow
-        document.body.style.overflow = 'hidden'
-        previousFocus = document.activeElement
-        if (!debugSession || mode.value !== 'create' || dialogIcon.data) {
-          stopDebug()
-          const data = dialogIcon.data
-          dialogIcon.data = null
-          if (data?.panel === 'library') {
-            openLibrary()
-          } else if (data?.detailEntry) {
-            // 桌面组件「属性」：直接显示该实例的组件详情。
-            openEntryProperties(data.detailEntry)
-          } else if (data?.editCustom || data?.editScript) {
-            const item = data.editCustom || data.editScript
-            // 右键入口共用 editCustom；网址图标复用添加表单，脚本组件仍进入代码编辑器。
-            void openCreate(item)
-          } else {
-            openStore()
-            query.value = ''
-            category.value = '全部'
-            sourceFilter.value = 'all'
-            sort.value = 'hot'
-            chosenSize.value = {}
-            await Promise.all([loadCommunity(), loadMine(), loadPagePlugins()])
-          }
-        }
-        await nextTick()
-        dialog.value?.focus()
-      },
-      { immediate: true },
-    )
+    /** 顶层弹窗获得焦点；关闭上层后焦点回到新的顶层弹窗。 */
+    function focusTopDialog() {
+      void nextTick(() => activeDialog()?.focus())
+    }
+    watch([baseOpen, detailOpen, uploadOpen, editorOpen], focusTopDialog)
+    // 初始化入口：桌面编辑/属性直接打开对应独立弹窗，其余入口先打开商城底层（或「我的组件」）。
+    bodyOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    previousFocus = document.activeElement
+    if (props.editingEntry) {
+      void openCreate(props.editingEntry)
+    } else if (props.detailEntry) {
+      openEntryProperties(props.detailEntry)
+    } else if (baseOpen.value) {
+      if (mode.value === 'library') {
+        openLibrary()
+      } else {
+        openStore()
+        query.value = ''
+        category.value = '全部'
+        sourceFilter.value = 'all'
+        sort.value = 'hot'
+        chosenSize.value = {}
+        void Promise.all([loadCommunity(), loadMine(), loadPagePlugins()])
+      }
+    }
+    focusTopDialog()
 
     // 创建页代码变化后延迟运行，连续输入不会反复重启沙箱。
     watch(source, () => {
@@ -3299,9 +3346,9 @@ export default {
       },
     )
 
-    // 编辑器禁止 Esc 关闭；商城、详情与我的组件允许 Esc 返回或关闭；最小化时不接管键盘。
+    // 编辑器禁止 Esc 关闭；上传、详情与商城按层级返回或关闭；最小化时不接管键盘。
     function keyboard(event) {
-      // AI 或分享弹窗打开时由它独占 Escape 与 Tab，避免连带关闭或返回商城。
+      // AI 或分享弹窗打开时由它独占 Escape 与 Tab，避免连带关闭或返回下层弹窗。
       if (props.aiOpen || props.shareOpen) return
       // 提交审核中吞掉 Esc 与 Tab，防止误关弹窗或切走焦点导致送审中断。
       if (submitting.value) {
@@ -3311,10 +3358,11 @@ export default {
         }
         return
       }
-      // 删除确认框独占 Escape 与 Tab，避免按取消键时连商城一起关闭。
-      if (mode.value === 'icon' || !dialogIcon.visible || minimized.value || deleteTarget.value || publicationConfirm.value) return
+      // 删除确认框独占 Escape 与 Tab，避免按取消键时连上层弹窗一起关闭。
+      if (minimized.value || deleteTarget.value || publicationConfirm.value) return
+      if (!baseOpen.value && !detailOpen.value && !editorOpen.value && !uploadOpen.value) return
       if (event.key === 'Escape') {
-        if (sortMenuOpen.value) {
+        if (sortMenuOpen.value && baseOpen.value && !detailOpen.value && !editorOpen.value && !uploadOpen.value) {
           event.preventDefault()
           event.stopPropagation()
           sortMenuOpen.value = false
@@ -3323,24 +3371,34 @@ export default {
         }
         event.preventDefault()
         event.stopPropagation()
-        if (mode.value === 'create') return
-        if (mode.value === 'detail') back()
+        if (editorOpen.value) return
+        if (uploadOpen.value) closeUpload()
+        else if (detailOpen.value) closeDetail()
         else dismiss()
         return
       }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && mode.value === 'store') {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        event.key.toLowerCase() === 'k' &&
+        baseOpen.value &&
+        !detailOpen.value &&
+        !editorOpen.value &&
+        !uploadOpen.value &&
+        mode.value === 'store'
+      ) {
         event.preventDefault()
         dialog.value?.querySelector('.xtab-store-search input')?.focus()
         return
       }
-      if (event.key === 'Tab' && dialog.value) {
+      const top = activeDialog()
+      if (event.key === 'Tab' && top) {
         const nodes = [
-          ...dialog.value.querySelectorAll('button,input,select,textarea,[tabindex="0"]'),
+          ...top.querySelectorAll('button,input,select,textarea,[tabindex="0"]'),
           ...document.querySelectorAll('.xtab-prompt-popover button,.xtab-prompt-popover a'),
         ].filter((el) => !el.disabled && el.getClientRects().length)
         const first = nodes[0],
           last = nodes.at(-1)
-        if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog.value)) {
+        if (event.shiftKey && (document.activeElement === first || document.activeElement === top)) {
           event.preventDefault()
           last?.focus()
         } else if (!event.shiftKey && document.activeElement === last) {
@@ -3850,7 +3908,7 @@ export default {
         saved = true
         drafts.value = [record, ...drafts.value.filter((draft) => draft.id !== id)]
         emit('local-change')
-        if (!disposed && current.value === item && mode.value === 'detail')
+        if (!disposed && current.value === item && detailOpen.value)
           await openOwnedEditor({ ...record, draft: true, owned: true, local: true })
         toast('已创建独立副本「' + name + '」')
       } catch (reason) {
@@ -4814,20 +4872,26 @@ export default {
       ])
     }
 
-    function footer() {
-      const note =
-        mode.value === 'library'
-          ? '组件数据保存在本机；要删除桌面图标，请在桌面右键选择「删除」。'
-          : mode.value === 'create' || mode.value === 'upload'
-            ? '保存后仅自己可见；提交审核通过后公开上架'
-            : '组件代码在独立沙箱中运行，安装前会校验来源'
-      let actions = []
-      if (mode.value === 'library')
-        actions = [
-          h('button', { class: 'xtab-store-ghost', type: 'button', onClick: openStore }, [icon('compass', 14), '返回商城']),
-          h('button', { class: 'xtab-store-primary', type: 'button', onClick: () => openCreate() }, [icon('plus', 14), '创建组件']),
-        ]
-      else if (mode.value === 'detail') {
+    /** 每个独立弹窗拥有自己的底栏；商城底层在商城与「我的组件」之间共用底栏。 */
+    function footer(kind) {
+      let lead = null,
+        actions = []
+      if (kind === 'base') {
+        const library = mode.value === 'library'
+        lead = h('span', { class: 'xtab-store-note' }, [
+          icon('shield', 14),
+          library ? '组件数据保存在本机；要删除桌面图标，请在桌面右键选择「删除」。' : '组件代码在独立沙箱中运行，安装前会校验来源',
+        ])
+        actions = library
+          ? [
+              h('button', { class: 'xtab-store-ghost', type: 'button', onClick: openStore }, [icon('compass', 14), '返回商城']),
+              h('button', { class: 'xtab-store-primary', type: 'button', onClick: () => openCreate() }, [icon('plus', 14), '创建组件']),
+            ]
+          : [
+              h('button', { class: 'xtab-store-ghost', type: 'button', onClick: () => enterUpload() }, [icon('upload', 14), '上传组件包']),
+              h('button', { class: 'xtab-store-primary', type: 'button', onClick: () => openCreate() }, [icon('plus', 14), '创建组件']),
+            ]
+      } else if (kind === 'detail') {
         const item = current.value,
           desktop = item?.desktop,
           installed = !!item && installedKeys.value.has(item.id)
@@ -4888,10 +4952,12 @@ export default {
                   '添加到桌面',
                 ),
         )
+        lead = detailAuthor(item)
         actions = next
-      } else if (mode.value === 'create') {
+      } else if (kind === 'editor') {
         const info = publishedInfo.value
         const pendingAudit = canCancelAudit(info)
+        lead = h('span', { class: 'xtab-store-note' }, [icon('shield', 14), '保存后仅自己可见；提交审核通过后公开上架'])
         actions = [
           h(
             'button',
@@ -4922,7 +4988,8 @@ export default {
                 [AUDIT_SUBMIT_LABEL, icon('arrow', 13)],
               ),
         ]
-      } else if (mode.value === 'upload')
+      } else if (kind === 'upload') {
+        lead = h('span', { class: 'xtab-store-note' }, [icon('shield', 14), '保存后仅自己可见；提交审核通过后公开上架'])
         actions = [
           cancelAuditButton(uploadPlugin.value),
           upload.value?.webApp
@@ -4958,15 +5025,8 @@ export default {
             [submitLabel(uploadPlugin.value), icon('arrow', 13)],
           ),
         ]
-      else
-        actions = [
-          h('button', { class: 'xtab-store-ghost', type: 'button', onClick: () => enterUpload() }, [icon('upload', 14), '上传组件包']),
-          h('button', { class: 'xtab-store-primary', type: 'button', onClick: () => openCreate() }, [icon('plus', 14), '创建组件']),
-        ]
-      return h('footer', { class: 'xtab-store-footer' }, [
-        mode.value === 'detail' ? detailAuthor(current.value) : h('span', { class: 'xtab-store-note' }, [icon('shield', 14), note]),
-        h('div', { class: 'xtab-store-footer-actions' }, actions),
-      ])
+      }
+      return h('footer', { class: 'xtab-store-footer' }, [lead, h('div', { class: 'xtab-store-footer-actions' }, actions)])
     }
 
     function helpPopover() {
@@ -5073,140 +5133,260 @@ export default {
       )
     }
 
-    // 弹窗沿用原版磨砂壁纸，商城自己控制顶部、内容与底栏三段；最小化时只留下迷你窗。
-    return () =>
-      dialogIcon.visible || minimized.value
-        ? h(Teleport, { to: 'body', disabled: true }, [
-            h(
-              'div',
-              {
-                class: [
-                  'xtab-library-overlay',
-                  'xtab-store-overlay',
-                  minimized.value ? 'is-minimized' : '',
-                  // 全屏时由遮罩自己去掉内边距，弹窗才能真正铺满视口。
-                  full.value ? 'is-fullscreen' : '',
-                ],
-                onClick: (event) => {
-                  if (event.target === event.currentTarget && mode.value !== 'create' && !submitting.value) dismiss()
-                },
+    /** 独立弹窗共用顶栏样式：标题 + 最大化/还原 + 关闭，不显示返回箭头。 */
+    function dialogHeader({ kind, title, back = false, middle = [], share = null, closeLabel, maximizeLabel, onClose }) {
+      return h('header', { class: 'xtab-store-head' }, [
+        back
+          ? h(
+              'button',
+              { class: 'xtab-icon-btn xtab-store-back', type: 'button', title: '返回', 'aria-label': '返回', onClick: openStore },
+              [icon('back', 18)],
+            )
+          : null,
+        h('div', { class: 'xtab-store-brand' }, [
+          h('span', { class: 'xtab-store-logo' }, [icon('grid', 18)]),
+          h('div', { class: 'xtab-store-title' }, [h('h1', null, title[0]), h('p', null, title[1])]),
+        ]),
+        ...middle,
+        h('div', { class: 'xtab-store-actions' }, [
+          share,
+          h(
+            'button',
+            {
+              class: 'xtab-icon-btn',
+              type: 'button',
+              title: full[kind] ? '还原' : '最大化',
+              'aria-label': full[kind] ? '还原' + maximizeLabel : '最大化' + maximizeLabel,
+              onClick: () => {
+                full[kind] = !full[kind]
               },
-              [
-                h(
-                  'section',
-                  {
-                    ref: dialog,
-                    class: ['xtab-library', 'xtab-store-dialog', full.value ? 'is-fullscreen' : ''],
-                    role: 'dialog',
-                    'aria-modal': 'true',
-                    'aria-label': title.value[0],
-                    tabindex: -1,
-                  },
-                  [
-                    h('header', { class: 'xtab-store-head' }, [
-                      mode.value === 'store'
-                        ? null
-                        : h(
-                            'button',
-                            { class: 'xtab-icon-btn xtab-store-back', type: 'button', title: '返回', 'aria-label': '返回', onClick: back },
-                            [icon('back', 18)],
-                          ),
-                      h('div', { class: 'xtab-store-brand' }, [
-                        h('span', { class: 'xtab-store-logo' }, [icon('grid', 18)]),
-                        h('div', { class: 'xtab-store-title' }, [h('h1', null, title.value[0]), h('p', null, title.value[1])]),
-                      ]),
-                      mode.value === 'store'
-                        ? h('label', { class: 'xtab-store-search' }, [
-                            icon('search', 16),
-                            h('input', {
-                              value: query.value,
-                              'aria-label': '搜索组件',
-                              placeholder: '搜索组件、作者或功能',
-                              autocomplete: 'off',
-                              onInput: (event) => (query.value = event.target.value),
-                            }),
-                            h('kbd', { 'aria-hidden': 'true' }, '⌘ K'),
-                          ])
-                        : null,
-                      // AI 入口紧跟搜索框，保留商城弹窗并叠加打开 AI 连接弹窗。
-                      mode.value === 'store'
-                        ? h(
-                            'button',
-                            {
-                              class: 'xtab-store-ai',
-                              type: 'button',
-                              'aria-label': '开启 AI 客户端连接，使用 AI 实现组件',
-                              onClick: () => emit('open-ai'),
-                            },
-                            [
-                              icon('bot', 16),
-                              h('span', { class: 'xtab-store-ai-label' }, 'AI 连接'),
-                              h('span', { class: 'xtab-store-ai-tip', role: 'tooltip' }, '开启 AI 客户端连接，使用 AI 实现组件'),
-                            ],
-                          )
-                        : null,
-                      h('div', { class: 'xtab-store-actions' }, [
-                        // 详情页分享入口位于顶栏右侧图标区；不可公开分享的组件不显示。
-                        mode.value === 'detail' && detailSharePluginId(current.value)
-                          ? h(
-                              'button',
-                              {
-                                class: 'xtab-icon-btn xtab-store-share',
-                                type: 'button',
-                                title: '分享',
-                                'aria-label': '分享组件',
-                                onClick: () => shareDetail(current.value),
-                              },
-                              [icon('share', 16)],
-                            )
-                          : null,
-                        h(
-                          'button',
-                          {
-                            class: 'xtab-icon-btn',
-                            type: 'button',
-                            title: full.value ? '还原' : '最大化',
-                            'aria-label': full.value ? '还原组件商城' : '最大化组件商城',
-                            onClick: () => {
-                              // 复用商城全屏布局，点击同一按钮可还原窗口。
-                              full.value = !full.value
-                            },
-                          },
-                          [icon(full.value ? 'minimize' : 'maximize', 16)],
-                        ),
-                        h(
-                          'button',
-                          {
-                            class: 'xtab-icon-btn xtab-store-close',
-                            type: 'button',
-                            title: '关闭',
-                            'aria-label': '关闭组件商城',
-                            onClick: dismiss,
-                          },
-                          [icon('close', 18)],
-                        ),
-                      ]),
-                    ]),
-                    mode.value === 'store' ? filters() : null,
-                    mode.value === 'library' ? libraryHead() : null,
-                    h('div', { class: 'xtab-store-body' }, [
-                      mode.value === 'store'
-                        ? storePage()
-                        : mode.value === 'library'
-                          ? libraryPage()
-                          : mode.value === 'detail'
-                            ? detailPage()
-                            : mode.value === 'create'
-                              ? createPage()
-                              : mode.value === 'upload'
-                                ? uploadPage()
-                                : null,
-                    ]),
-                    footer(),
-                  ],
-                ),
-              ],
-            ),
+            },
+            [icon(full[kind] ? 'minimize' : 'maximize', 16)],
+          ),
+          h(
+            'button',
+            {
+              class: 'xtab-icon-btn xtab-store-close',
+              type: 'button',
+              title: '关闭',
+              'aria-label': closeLabel,
+              onClick: onClose,
+            },
+            [icon('close', 18)],
+          ),
+        ]),
+      ])
+    }
+
+    function baseHeader() {
+      const store = mode.value === 'store'
+      return dialogHeader({
+        kind: 'base',
+        title: baseTitle.value,
+        back: !store,
+        middle: [
+          store
+            ? h('label', { class: 'xtab-store-search' }, [
+                icon('search', 16),
+                h('input', {
+                  value: query.value,
+                  'aria-label': '搜索组件',
+                  placeholder: '搜索组件、作者或功能',
+                  autocomplete: 'off',
+                  onInput: (event) => (query.value = event.target.value),
+                }),
+                h('kbd', { 'aria-hidden': 'true' }, '⌘ K'),
+              ])
+            : null,
+          // AI 入口紧跟搜索框，保留商城弹窗并叠加打开 AI 连接弹窗。
+          store
+            ? h(
+                'button',
+                {
+                  class: 'xtab-store-ai',
+                  type: 'button',
+                  'aria-label': '开启 AI 客户端连接，使用 AI 实现组件',
+                  onClick: () => emit('open-ai'),
+                },
+                [
+                  icon('bot', 16),
+                  h('span', { class: 'xtab-store-ai-label' }, 'AI 连接'),
+                  h('span', { class: 'xtab-store-ai-tip', role: 'tooltip' }, '开启 AI 客户端连接，使用 AI 实现组件'),
+                ],
+              )
+            : null,
+        ],
+        closeLabel: '关闭组件商城',
+        maximizeLabel: '组件商城',
+        onClose: dismiss,
+      })
+    }
+
+    function detailHeader() {
+      return dialogHeader({
+        kind: 'detail',
+        title: detailTitle.value,
+        // 详情页分享入口位于顶栏右侧图标区；不可公开分享的组件不显示。
+        share:
+          detailOpen.value && detailSharePluginId(current.value)
+            ? h(
+                'button',
+                {
+                  class: 'xtab-icon-btn xtab-store-share',
+                  type: 'button',
+                  title: '分享',
+                  'aria-label': '分享组件',
+                  onClick: () => shareDetail(current.value),
+                },
+                [icon('share', 16)],
+              )
+            : null,
+        closeLabel: '关闭组件详情',
+        maximizeLabel: '组件详情',
+        onClose: closeDetail,
+      })
+    }
+
+    function editorHeader() {
+      return dialogHeader({
+        kind: 'editor',
+        title: editorTitle,
+        closeLabel: '关闭组件编辑',
+        maximizeLabel: '组件编辑',
+        onClose: closeEditor,
+      })
+    }
+
+    function uploadHeader() {
+      return dialogHeader({
+        kind: 'upload',
+        title: uploadTitle,
+        closeLabel: '关闭上传组件包',
+        maximizeLabel: '上传组件包',
+        onClose: closeUpload,
+      })
+    }
+
+    /** 通用弹窗层：每层自带遮罩、最大化与关闭，底层弹窗在上层打开时标记 inert。 */
+    function dialogLayer({
+      kind,
+      overlayClass,
+      dialogClass,
+      dialogRef,
+      title,
+      header,
+      filters = null,
+      body,
+      footerNode,
+      inert = false,
+      onBackdrop = null,
+    }) {
+      return h(
+        'div',
+        {
+          class: [
+            'xtab-library-overlay',
+            'xtab-store-overlay',
+            overlayClass,
+            minimized.value ? 'is-minimized' : '',
+            // 全屏时由遮罩自己去掉内边距，弹窗才能真正铺满视口。
+            full[kind] ? 'is-fullscreen' : '',
+          ],
+          inert: inert ? true : undefined,
+          onClick: onBackdrop
+            ? (event) => {
+                if (event.target === event.currentTarget) onBackdrop()
+              }
+            : undefined,
+        },
+        [
+          h(
+            'section',
+            {
+              ref: dialogRef,
+              class: ['xtab-library', 'xtab-store-dialog', dialogClass, full[kind] ? 'is-fullscreen' : ''],
+              role: 'dialog',
+              'aria-modal': 'true',
+              'aria-label': title[0],
+              tabindex: -1,
+            },
+            [header, filters, h('div', { class: 'xtab-store-body' }, [body]), footerNode],
+          ),
+        ],
+      )
+    }
+
+    function editorLayer() {
+      if (!editorOpen.value) return null
+      return dialogLayer({
+        kind: 'editor',
+        overlayClass: 'xtab-editor-overlay',
+        dialogClass: 'xtab-editor-dialog',
+        dialogRef: editorDialog,
+        title: editorTitle,
+        header: editorHeader(),
+        body: createPage(),
+        footerNode: footer('editor'),
+      })
+    }
+
+    function uploadLayer() {
+      if (!uploadOpen.value) return null
+      return dialogLayer({
+        kind: 'upload',
+        overlayClass: 'xtab-upload-overlay',
+        dialogClass: 'xtab-upload-dialog',
+        dialogRef: uploadDialog,
+        title: uploadTitle,
+        header: uploadHeader(),
+        body: uploadPage(),
+        footerNode: footer('upload'),
+        inert: editorOpen.value,
+        onBackdrop: closeUpload,
+      })
+    }
+
+    function detailLayer() {
+      if (!detailOpen.value) return null
+      return dialogLayer({
+        kind: 'detail',
+        overlayClass: 'xtab-detail-overlay',
+        dialogClass: 'xtab-detail-dialog',
+        dialogRef: detailDialog,
+        title: detailTitle.value,
+        header: detailHeader(),
+        body: detailPage(),
+        footerNode: footer('detail'),
+        inert: editorOpen.value || uploadOpen.value,
+        onBackdrop: closeDetail,
+      })
+    }
+
+    function baseLayer() {
+      if (!baseOpen.value) return null
+      return dialogLayer({
+        kind: 'base',
+        overlayClass: '',
+        dialogClass: '',
+        dialogRef: dialog,
+        title: baseTitle.value,
+        header: baseHeader(),
+        filters: mode.value === 'store' ? filters() : libraryHead(),
+        body: mode.value === 'store' ? storePage() : libraryPage(),
+        footerNode: footer('base'),
+        inert: detailOpen.value || uploadOpen.value || editorOpen.value,
+        onBackdrop: dismiss,
+      })
+    }
+
+    // 弹窗沿用原版磨砂壁纸，各层独立控制顶部、内容与底栏；顶层先渲染，z-index 负责视觉叠放。
+    return () =>
+      baseOpen.value || detailOpen.value || uploadOpen.value || editorOpen.value || minimized.value
+        ? h(Teleport, { to: 'body', disabled: true }, [
+            editorLayer(),
+            uploadLayer(),
+            detailLayer(),
+            baseLayer(),
             minimized.value ? miniDock() : null,
             helpPopover(),
             toastNode(),
@@ -5229,6 +5409,7 @@ export default {
                   message: deletePrompt.value.message,
                   confirmText: deletePrompt.value.confirmText,
                   danger: true,
+                  zIndex: 4150,
                   onCancel: () => {
                     deleteTarget.value = null
                   },
@@ -5244,6 +5425,7 @@ export default {
                   title: publicationConfirmLabel.value,
                   message: publicationConfirmMessage.value,
                   confirmText: publicationConfirmLabel.value,
+                  zIndex: 4150,
                   onCancel: () => finishPublicationConfirmation(false),
                   onConfirm: () => finishPublicationConfirmation(true),
                 })
@@ -5264,7 +5446,7 @@ export default {
                 )
               : null,
             // 非送审期间仍显示只读提示；本次编辑页刚提交成功时不重复提示，避免被误认为失败报错。
-            !submitting.value && (mode.value === 'create' || mode.value === 'upload') && editorLocked() && !justSubmitted.value
+            !submitting.value && (editorOpen.value || uploadOpen.value) && editorLocked() && !justSubmitted.value
               ? h('div', { class: 'xtab-locked-notice' }, [lockedNotice()])
               : null,
           ])

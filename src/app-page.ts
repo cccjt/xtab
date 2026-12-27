@@ -8,6 +8,8 @@ import { fetchPluginRuntime } from './plugin-package-service'
 import { findScriptItem, type ScriptLookupItem } from './plugin-page-lookup'
 import { parseWebAppPageParams } from './webapp-entry'
 
+// Web 应用整页宿主加载/错误界面同样禁止浏览器原生右键菜单，应用内容由沙箱默认拦截。
+document.addEventListener('contextmenu', (event) => event.preventDefault(), true)
 const shell = document.getElementById('app-page') as HTMLElement
 const EXTENSION_INSTALL_URL = 'https://xtab.ycwlsoft.com/site/'
 
