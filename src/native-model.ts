@@ -178,7 +178,7 @@ function walk(value: unknown, key = '', depth = 0, scriptConfigs = new Set<unkno
     if (field === 'sourceScript') throw Error('桌面配置不能包含组件源码，请从云端或本地草稿读取')
     if (scriptConfigs.has(value) && (BUSINESS_CONFIG_FIELDS as readonly string[]).includes(field))
       throw Error('桌面配置不能包含组件业务数据')
-    if (/^(?:__proto__|prototype|constructor|token|accessToken|refreshToken|password|smsCode|authorization)$/i.test(field))
+    if (/^(?:__proto__|prototype|constructor|token|accessToken|refreshToken|password|smsCode|emailCode|authorization)$/i.test(field))
       throw Error('桌面不能包含凭据或危险字段')
     const fieldPath = path + '.' + field
     walk(item, field, depth + 1, scriptConfigs, fieldPath === '.componentConfig.instances', fieldPath)

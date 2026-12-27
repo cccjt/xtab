@@ -22,7 +22,7 @@ import {
   finishStartupRequest,
   renewStartupRequest,
 } from './request-window'
-import { api, ApiError, sendSms, login, avatarOf, type Session, type Profile } from './auth'
+import { api, ApiError, sendEmailCode, login, registerEmail, avatarOf, type Session, type Profile } from './auth'
 import { browserSessionEnabled, connectBrowserSession, endBrowserSession } from './browser-session'
 import { decideSync, type LocalDocument, type Remote } from './sync'
 import { syncNotes, withoutNotes, noteRows, markChanges, stable, desktopChanged, layoutFingerprint } from './notes-sync'
@@ -46,8 +46,9 @@ export type Message = {
     | 'sync'
     | 'resumeSync'
     | 'logout'
-    | 'sendSms'
+    | 'sendEmail'
     | 'login'
+    | 'register'
     | 'save'
     | 'import'
     | 'resolve'
@@ -77,7 +78,10 @@ export type Message = {
   catalogConfig?: RuntimeConfig
   account?: string
   secret?: string
-  mode?: 'password' | 'sms'
+  /** 邮箱注册提交的昵称与密码，仅注册消息使用。 */
+  nickname?: string
+  password?: string
+  mode?: 'password' | 'email'
   choice?: 'local' | 'cloud'
   avatar?: string | null
   automatic?: boolean
@@ -676,17 +680,22 @@ async function synchronize(
   }
   return result
 }
+/** 登录或注册成功后切换会话、切换本机配置并应用初始化配置。 */
+async function enterSession(raw: Session): Promise<ViewState> {
+  const session = await connectBrowserSession(raw)
+  // 桌面云同步之前补传本机未同步图标，拿到引用映射后再切换会话。
+  const iconRemap = await syncLocalIcons(session.token)
+  const ctx = await activateSession(session, iconRemap)
+  const config = await fetchInitConfig(ctx.session!.token)
+  return applyInit(ctx, config, ctx.session!.token, ctx.document.version, ctx.document.baseRevision)
+}
 /** 执行限定命令，任何页面传入的账号分区必须与当前会话一致。 */
 async function handle(m: Message): Promise<ViewState> {
   // 登录先切换会话再读取唯一本机配置；这个时机不能迁移旧账号分区，否则会跳过当前访客内容。
-  if (m.type === 'login') {
-    const session = await connectBrowserSession(await login(m.mode ?? 'password', m.account ?? '', m.secret ?? ''))
-    // 桌面云同步之前补传本机未同步图标，拿到引用映射后再切换会话。
-    const iconRemap = await syncLocalIcons(session.token)
-    const ctx = await activateSession(session, iconRemap)
-    const config = await fetchInitConfig(ctx.session!.token)
-    return applyInit(ctx, config, ctx.session!.token, ctx.document.version, ctx.document.baseRevision)
-  }
+  if (m.type === 'login') return enterSession(await login(m.mode ?? 'password', m.account ?? '', m.secret ?? ''))
+  // 邮箱注册成功直接签发会话，与登录共用会话切换与初始化流程。
+  if (m.type === 'register')
+    return enterSession(await registerEmail(m.account ?? '', m.secret ?? '', m.nickname ?? '', m.password ?? ''))
   const ctx = await context()
   // 组件只提交自身配置操作；锁内重读并合并，不把整份旧页面快照写回来。
   if (m.type === 'componentStorage') {
@@ -847,8 +856,8 @@ async function handle(m: Message): Promise<ViewState> {
     if (!m.choice) throw Error('请选择保留版本')
     return synchronize(ctx, m.choice)
   }
-  if (m.type === 'sendSms') {
-    await sendSms(m.account ?? '')
+  if (m.type === 'sendEmail') {
+    await sendEmailCode(m.account ?? '')
     return view(ctx)
   }
   if (m.type === 'logout') {

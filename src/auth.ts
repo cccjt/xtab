@@ -3,6 +3,7 @@ export interface Profile {
   userId: string
   nickname?: string
   phone?: string
+  email?: string
   role?: string
   avatar?: string | null
 }
@@ -131,40 +132,46 @@ export async function encryptFields(fields: Record<string, string>): Promise<Rec
   }
   return out
 }
+/** 与后端邮箱规则保持一致：去空格转小写，限制长度与基本格式。 */
+export function validateEmail(account: string): string {
+  const email = account.trim().toLowerCase()
+  if (email.length > 100 || !/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email)) throw Error('请输入正确的邮箱地址')
+  return email
+}
 /** 与后端普通用户手机号规则保持一致，拒绝无效输入后再发请求。 */
 export function validatePhone(account: string): string {
   const phone = account.trim()
   if (!/^1[3-9]\d{9}$/.test(phone)) throw Error('请输入正确的 11 位手机号')
   return phone
 }
-/** 密码登录仍接受管理员用户名（字母数字下划线等），短信登录只接受手机号。 */
-export function validateAccount(mode: 'password' | 'sms', account: string): string {
+/** 密码登录接受邮箱、手机号或管理员用户名（字母数字下划线等）；邮箱登录只接受邮箱。 */
+export function validateAccount(mode: 'password' | 'email', account: string): string {
   const value = account.trim()
-  if (mode === 'sms' || /^1[3-9]\d{9}$/.test(value)) return validatePhone(value)
+  if (mode === 'email' || value.includes('@')) return validateEmail(value)
+  if (/^1[3-9]\d{9}$/.test(value)) return validatePhone(value)
   if (/^[A-Za-z0-9_.-]{3,32}$/.test(value)) return value
-  throw Error('请输入正确的手机号')
+  throw Error('请输入正确的邮箱或手机号')
 }
-/** 密码不裁剪空格，验证码只接受六位数字；服务端仍执行最终认证及限流。 */
-export function validateLogin(mode: 'password' | 'sms', account: string, secret: string): void {
+/** 密码不裁剪空格，邮箱验证码只接受六位数字；服务端仍执行最终认证及限流。 */
+export function validateLogin(mode: 'password' | 'email', account: string, secret: string): void {
   validateAccount(mode, account)
-  if (mode === 'sms' && !/^\d{6}$/.test(secret.trim())) throw Error('请输入 6 位短信验证码')
+  if (mode === 'email' && !/^\d{6}$/.test(secret.trim())) throw Error('请输入 6 位邮箱验证码')
   if (mode === 'password' && (!secret || secret.length > 100)) throw Error('请输入密码，最多 100 个字符')
 }
-/** 发码复用自有客户端入口，手机号仅以 RSA 密文发送。 */
-export async function sendSms(account: string): Promise<void> {
-  await api('/app/auth/sms/send', undefined, await encryptFields({ phone: validatePhone(account) }))
+/** 邮箱注册校验：验证码 6 位数字、昵称 2-20 字、密码 6-64 位。 */
+export function validateRegister(account: string, secret: string, nickname: string, password: string): void {
+  validateEmail(account)
+  if (!/^\d{6}$/.test(secret.trim())) throw Error('请输入 6 位邮箱验证码')
+  const name = nickname.trim()
+  if (name.length < 2 || name.length > 20) throw Error('请输入 2-20 个字符的昵称')
+  if (password.length < 6 || password.length > 64) throw Error('请输入 6-64 位密码')
 }
-/** 短信首次登录由服务端自动注册；密码与短信登录都走 xTab 专用入口，响应中的用户标识为 UUID。 */
-export async function login(mode: 'password' | 'sms', account: string, secret: string): Promise<Session> {
-  validateLogin(mode, account, secret)
-  const name = validateAccount(mode, account),
-    fields: Record<string, string> = mode === 'password' ? { username: name, password: secret } : { phone: name, smsCode: secret.trim() }
-  const payload = await encryptFields(fields)
-  const raw = await api<Profile & { token: string }>(
-    mode === 'password' ? '/xtab/auth/password-login' : '/xtab/auth/sms/login',
-    undefined,
-    payload,
-  )
+/** 发码走 xTab 专用邮箱入口，邮箱仅以 RSA 密文发送。 */
+export async function sendEmailCode(account: string): Promise<void> {
+  await api('/xtab/auth/email/send', undefined, await encryptFields({ email: validateEmail(account) }))
+}
+/** 校验登录/注册响应并只保留白名单资料字段，异常响应不进入本地会话。 */
+function sessionOf(raw: (Profile & { token: string }) | null | undefined): Session {
   if (
     !raw ||
     typeof raw.token !== 'string' ||
@@ -175,8 +182,40 @@ export async function login(mode: 'password' | 'sms', account: string, secret: s
     throw Error('登录响应缺少会话信息')
   return {
     token: raw.token,
-    profile: { userId: String(raw.userId), nickname: raw.nickname, phone: raw.phone, role: raw.role, avatar: avatarOf(raw.avatar) },
+    profile: {
+      userId: String(raw.userId),
+      nickname: raw.nickname,
+      phone: raw.phone,
+      email: raw.email,
+      role: raw.role,
+      avatar: avatarOf(raw.avatar),
+    },
   }
+}
+/** 密码与邮箱验证码登录都走 xTab 专用入口，响应中的用户标识为 UUID。 */
+export async function login(mode: 'password' | 'email', account: string, secret: string): Promise<Session> {
+  validateLogin(mode, account, secret)
+  const name = validateAccount(mode, account),
+    fields: Record<string, string> = mode === 'password' ? { username: name, password: secret } : { email: name, emailCode: secret.trim() }
+  const payload = await encryptFields(fields)
+  const raw = await api<Profile & { token: string }>(
+    mode === 'password' ? '/xtab/auth/password-login' : '/xtab/auth/email/login',
+    undefined,
+    payload,
+  )
+  return sessionOf(raw)
+}
+/** 邮箱注册成功后服务端直接签发会话，前端与登录使用同一会话校验。 */
+export async function registerEmail(account: string, secret: string, nickname: string, password: string): Promise<Session> {
+  validateRegister(account, secret, nickname, password)
+  const payload = await encryptFields({
+    email: validateEmail(account),
+    emailCode: secret.trim(),
+    nickname: nickname.trim(),
+    password,
+  })
+  const raw = await api<Profile & { token: string }>('/xtab/auth/email/register', undefined, payload)
+  return sessionOf(raw)
 }
 /** 头像只接受预设标识或图片数据 URL，并限制长度，异常响应不进入本地会话。 */
 export function avatarOf(value: unknown): string | null {

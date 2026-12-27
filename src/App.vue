@@ -539,8 +539,8 @@ function accountState(next: ViewState, action?: Message['type']) {
     clearExitCheckpoints(previousKey)
     clearExitCheckpoints(next.key)
   }
-  // 成功登录先关闭设置并清掉恢复标记，换账号重建和原账号续登都直接回到桌面。
-  if (action === 'login') {
+  // 成功登录或注册先关闭设置并清掉恢复标记，换账号重建和原账号续登都直接回到桌面。
+  if (action === 'login' || action === 'register') {
     ownShell.value?.closeSettings()
     accountTarget.value = null
     reopenAccount = false

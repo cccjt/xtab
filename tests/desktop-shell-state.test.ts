@@ -57,6 +57,7 @@ function accountFlow(sameAccount = false) {
     busy: ref(false),
     forceLogout: ref(false),
     secret: ref('secret'),
+    password: ref('secret'),
     active: true,
     request: vi.fn(async () => next),
     emit: vi.fn(),
@@ -104,7 +105,7 @@ function accountFlow(sameAccount = false) {
   }
 }
 
-it.each(['password', 'sms'])('成功 %s 登录后关闭设置，桌面重建与 #account 入口不再重开', async (mode) => {
+it.each(['password', 'email'])('成功 %s 登录后关闭设置，桌面重建与 #account 入口不再重开', async (mode) => {
   const { context, flush } = accountFlow()
   await context.run({ type: 'login', mode })
   flush()
@@ -113,6 +114,15 @@ it.each(['password', 'sms'])('成功 %s 登录后关闭设置，桌面重建与 
   expect(context.accountTarget.value).toBeNull()
   expect(context.secret.value).toBe('')
   expect(context.reopenAccount).toBe(false)
+})
+
+it('邮箱注册成功同样关闭设置并回到桌面', async () => {
+  const { context, flush } = accountFlow()
+  await context.run({ type: 'register' })
+  flush()
+  expect(context.state.value.key).toBe('user:42')
+  expect(context.settingsOpen.value).toBe(false)
+  expect(context.password.value).toBe('')
 })
 
 it('同账号过期后重新登录、无需重建桌面时也关闭设置', async () => {
@@ -135,7 +145,7 @@ it('登录失败保留设置、输入与原账号状态', async () => {
   expect(context.emit.mock.calls.some(([event]: string[]) => event === 'error')).toBe(true)
 })
 
-it.each(['sendSms', 'sync', 'logout'])('%s 成功不触发登录后的自动关闭', async (type) => {
+it.each(['sendEmail', 'sync', 'logout'])('%s 成功不触发登录后的自动关闭', async (type) => {
   const { context, flush } = accountFlow()
   context.request.mockResolvedValue(context.props.state)
   await context.run({ type })

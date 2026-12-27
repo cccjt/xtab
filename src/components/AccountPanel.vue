@@ -2,7 +2,7 @@
 import { ref, computed, onBeforeUnmount, watch } from 'vue'
 import { Cloud as CloudCheck, RefreshCw, LogOut, ArrowRight, HardDrive, Camera } from 'lucide-vue-next'
 import { request } from '../bridge'
-import { validateLogin, validatePhone } from '../auth'
+import { validateLogin, validateEmail, validateRegister } from '../auth'
 import { avatarPresets, findPreset } from '../avatar-presets'
 import { shrinkAvatar } from '../avatar-image'
 import type { ViewState, Message } from '../coordinator'
@@ -12,9 +12,13 @@ const emit = defineEmits<{
   state: [state: ViewState, action?: Message['type']]
   error: [message: string]
 }>()
-const mode = ref<'password' | 'sms'>('password')
+const mode = ref<'password' | 'email'>('password')
+// 邮箱 Tab 内二级切换：默认验证码登录，可切到显式注册表单。
+const emailMode = ref<'login' | 'register'>('login')
 const account = ref('')
 const secret = ref('')
+const nickname = ref('')
+const password = ref('')
 const busy = ref(false)
 const forceLogout = ref(false)
 const sent = ref(false),
@@ -24,15 +28,24 @@ let countdown: ReturnType<typeof setInterval> | undefined,
 const editingAvatar = ref(false),
   fileInput = ref<HTMLInputElement>()
 const needsLogin = computed(() => !props.state.profile || props.state.document.authExpired)
+// 发码按钮仅在邮箱格式有效时可用，与后端校验口径一致。
+const emailValid = computed(() => /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(account.value.trim()))
 // 切换分类或关闭设置时清空敏感输入并释放计时器，忽略已卸载页面的异步结果。
 watch(mode, () => {
   secret.value = ''
+  password.value = ''
+  emit('error', '')
+})
+watch(emailMode, () => {
+  secret.value = ''
+  password.value = ''
   emit('error', '')
 })
 onBeforeUnmount(() => {
   active = false
   clearInterval(countdown)
   secret.value = ''
+  password.value = ''
   emit('busy', false)
 })
 /** 发码成功后按实际时间倒计时，后台标签页节流不会延长提示。 */
@@ -46,11 +59,16 @@ function startCountdown() {
     if (!remaining.value) clearInterval(countdown)
   }, 250)
 }
-const username = computed(() => props.state.profile?.nickname || props.state.profile?.phone || 'xTab 用户')
+const username = computed(() => props.state.profile?.nickname || props.state.profile?.email || props.state.profile?.phone || 'xTab 用户')
 // 头像只取昵称首字符，避免在设置页额外请求或缓存用户头像。
 const initial = computed(() => username.value.trim().slice(0, 1).toUpperCase() || 'X')
-// 手机号按国内号码习惯脱敏，只作身份提示；非手机号字段不展示。
-const maskedPhone = computed(() => {
+// 邮箱按本地部分脱敏、手机号按国内号码习惯脱敏，只作身份提示。
+const maskedAccount = computed(() => {
+  const email = props.state.profile?.email || ''
+  if (email.includes('@')) {
+    const [local, domain] = email.split('@')
+    return local.slice(0, Math.min(2, local.length)) + '***@' + domain
+  }
   const phone = props.state.profile?.phone || ''
   return /^\d{11}$/.test(phone) ? phone.slice(0, 3) + '****' + phone.slice(7) : ''
 })
@@ -128,10 +146,13 @@ async function run(message: Message) {
     if (!active) return
     const state = await request({ ...message, key: props.state.key, version: props.state.document.version })
     if (!active) return
-    // 带上已成功完成的操作类型，宿主只在登录成功时关闭设置。
+    // 带上已成功完成的操作类型，宿主只在登录或注册成功时关闭设置。
     emit('state', state, message.type)
-    if (message.type === 'login') secret.value = ''
-    if (message.type === 'sendSms') startCountdown()
+    if (message.type === 'login' || message.type === 'register') {
+      secret.value = ''
+      password.value = ''
+    }
+    if (message.type === 'sendEmail') startCountdown()
   } catch (e) {
     emit('error', e instanceof Error ? e.message : '请求失败')
     if (message.type === 'logout') forceLogout.value = true
@@ -140,21 +161,35 @@ async function run(message: Message) {
     emit('busy', false)
   }
 }
-/** 根据用户选择的登录方式提交表单。 */
+/** 根据当前模式提交密码登录、邮箱验证码登录或邮箱注册。 */
 function submit() {
   try {
-    validateLogin(mode.value, account.value, secret.value)
-    void run({ type: 'login', mode: mode.value, account: account.value, secret: secret.value })
+    if (mode.value === 'password') {
+      validateLogin('password', account.value, secret.value)
+      void run({ type: 'login', mode: 'password', account: account.value, secret: secret.value })
+    } else if (emailMode.value === 'register') {
+      validateRegister(account.value, secret.value, nickname.value, password.value)
+      void run({
+        type: 'register',
+        account: account.value,
+        secret: secret.value,
+        nickname: nickname.value,
+        password: password.value,
+      })
+    } else {
+      validateLogin('email', account.value, secret.value)
+      void run({ type: 'login', mode: 'email', account: account.value, secret: secret.value })
+    }
   } catch (e) {
     emit('error', (e as Error).message)
   }
 }
-/** 发码由服务器统一限流，客户端不自行生成验证码。 */
-function sendSms() {
+/** 邮箱验证码由服务器统一限流，客户端不自行生成验证码。 */
+function sendEmail() {
   if (remaining.value) return
   try {
-    validatePhone(account.value)
-    void run({ type: 'sendSms', account: account.value })
+    validateEmail(account.value)
+    void run({ type: 'sendEmail', account: account.value })
   } catch (e) {
     emit('error', (e as Error).message)
   }
@@ -194,7 +229,7 @@ function sendSms() {
             </button>
             <div class="identity-text">
               <strong>{{ username }}</strong>
-              <p>已连接{{ maskedPhone ? ' · ' + maskedPhone : '' }}</p>
+              <p>已连接{{ maskedAccount ? ' · ' + maskedAccount : '' }}</p>
             </div>
             <button type="button" class="row-action ghost" :disabled="busy" @click="run({ type: 'logout' })"
               ><LogOut :size="14" />退出登录</button
@@ -245,52 +280,104 @@ function sendSms() {
             <button type="button" class="text-button" :disabled="busy" @click="forceLogout = false">取消</button>
           </div>
         </template>
-        <!-- 普通用户登录复用现有密码及短信接口，不模拟成功。 -->
+        <!-- 普通用户登录使用密码或邮箱验证码接口，不模拟成功。 -->
         <template v-else>
           <p v-if="state.document.authExpired" class="notice">登录已过期，请重新验证账号。</p>
           <div class="segmented"
-            ><button :class="{ active: mode === 'password' }" :disabled="busy" @click="mode = 'password'">密码登录</button
-            ><button :class="{ active: mode === 'sms' }" :disabled="busy" @click="mode = 'sms'">短信注册 / 登录</button></div
+            ><button type="button" :class="{ active: mode === 'password' }" :disabled="busy" @click="mode = 'password'">密码登录</button
+            ><button type="button" :class="{ active: mode === 'email' }" :disabled="busy" @click="mode = 'email'">邮箱登录</button></div
           >
           <form class="login-form" @submit.prevent="submit">
-            <label
-              >手机号<input
-                v-model="account"
-                name="username"
-                :type="mode === 'password' ? 'text' : 'tel'"
-                autocomplete="username"
-                placeholder="请输入手机号"
-                :disabled="busy"
-                required
-                :maxlength="32"
-                :inputmode="mode === 'password' ? 'text' : 'tel'"
-            /></label>
-            <label
-              >{{ mode === 'password' ? '密码' : '验证码'
-              }}<div class="input-with-button"
-                ><input
-                  v-model="secret"
-                  :type="mode === 'password' ? 'password' : 'text'"
-                  :autocomplete="mode === 'password' ? 'current-password' : 'one-time-code'"
-                  :placeholder="mode === 'password' ? '请输入密码' : '6 位验证码'"
+            <template v-if="mode === 'password'">
+              <label
+                >邮箱 / 手机号<input
+                  v-model="account"
+                  name="username"
+                  type="text"
+                  autocomplete="username"
+                  placeholder="请输入邮箱或手机号"
                   :disabled="busy"
-                  :inputmode="mode === 'sms' ? 'numeric' : 'text'"
                   required
-                  :maxlength="mode === 'password' ? 100 : 6"
-                /><button
-                  v-if="mode === 'sms'"
-                  type="button"
-                  :disabled="busy || remaining > 0 || !/^1[3-9]\d{9}$/.test(account.trim())"
-                  @click="sendSms"
-                  >{{ remaining ? remaining + ' 秒后重发' : sent ? '重新发送' : '发送验证码' }}</button
-                ></div
-              ></label
-            >
+                  :maxlength="100"
+              /></label>
+              <label
+                >密码<input
+                  v-model="secret"
+                  type="password"
+                  autocomplete="current-password"
+                  placeholder="请输入密码"
+                  :disabled="busy"
+                  required
+                  :maxlength="100"
+              /></label>
+            </template>
+            <template v-else>
+              <label
+                >邮箱<input
+                  v-model="account"
+                  name="email"
+                  type="email"
+                  autocomplete="email"
+                  placeholder="请输入邮箱"
+                  :disabled="busy"
+                  required
+                  :maxlength="100"
+              /></label>
+              <label
+                >{{ emailMode === 'register' ? '邮箱验证码' : '验证码'
+                }}<div class="input-with-button"
+                  ><input
+                    v-model="secret"
+                    type="text"
+                    autocomplete="one-time-code"
+                    placeholder="6 位验证码"
+                    :disabled="busy"
+                    inputmode="numeric"
+                    required
+                    :maxlength="6"
+                  /><button type="button" :disabled="busy || remaining > 0 || !emailValid" @click="sendEmail"
+                    >{{ remaining ? remaining + ' 秒后重发' : sent ? '重新发送' : '发送验证码' }}</button
+                  ></div
+                ></label
+              >
+              <template v-if="emailMode === 'register'">
+                <label
+                  >昵称<input
+                    v-model="nickname"
+                    type="text"
+                    autocomplete="nickname"
+                    placeholder="2-20 个字符"
+                    :disabled="busy"
+                    required
+                    :maxlength="20"
+                /></label>
+                <label
+                  >密码<input
+                    v-model="password"
+                    type="password"
+                    autocomplete="new-password"
+                    placeholder="6-64 位密码"
+                    :disabled="busy"
+                    required
+                    :maxlength="64"
+                /></label>
+              </template>
+            </template>
             <button class="primary" :disabled="busy"
-              >{{ busy ? '正在连接…' : mode === 'sms' ? '注册 / 登录并同步' : '登录并同步' }}<ArrowRight :size="16"
+              >{{ busy ? '正在连接…' : mode === 'email' && emailMode === 'register' ? '注册并登录' : '登录并同步'
+              }}<ArrowRight :size="16"
             /></button>
           </form>
-          <p v-if="mode === 'sms'" class="card-note">首次短信验证将自动注册账号。</p>
+          <template v-if="mode === 'email'">
+            <p class="card-note">{{ emailMode === 'register' ? '注册后可用邮箱验证码或邮箱密码登录。' : '首次使用请先注册账号。' }}</p>
+            <button
+              type="button"
+              class="text-button"
+              :disabled="busy"
+              @click="emailMode = emailMode === 'register' ? 'login' : 'register'"
+              >{{ emailMode === 'register' ? '已有账号？返回登录' : '还没有账号？立即注册' }}</button
+            >
+          </template>
           <button v-if="state.document.authExpired" class="text-button" :disabled="busy" @click="run({ type: 'logout' })"
             >退出账号，恢复默认桌面</button
           >

@@ -57,7 +57,7 @@ pnpm format:check
 | 能力 | 接口 |
 | --- | --- |
 | 初始化配置 | `GET /xtab/config` |
-| 注册 / 登录 / 退出 | `POST /app/auth/initialize`、`/app/auth/sms/send`、`/app/auth/sms/login`、`/xtab/auth/password-login`、`/app/auth/logout` |
+| 注册 / 登录 / 退出 | `POST /app/auth/initialize`、`/xtab/auth/email/send`、`/xtab/auth/email/login`、`/xtab/auth/email/register`、`/xtab/auth/password-login`、`/app/auth/logout` |
 | 桌面配置上传 | `POST /xtab/sync` |
 | 备忘录正文 | 独立 `GET /xtab/notes`、`POST /xtab/notes` |
 | 内置组件数据 | 按需实现 `/xtab/widgets/*` |
