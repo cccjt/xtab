@@ -177,7 +177,7 @@ describe('独立设置页迁移契约', () => {
     expect(ai).not.toContain('/media/setting/icon_ai.svg')
   })
 
-  it('关于之后提供用户反馈入口，未登录提示先登录', async () => {
+  it('关于之前提供用户反馈入口，未登录提示先登录', async () => {
     const desktop = createBootstrapDesktop()
     const html = await renderToString(h(DesktopSettings, { desktop, initialTab: 'feedback' }))
     expect(html).toContain('name="用户反馈"')

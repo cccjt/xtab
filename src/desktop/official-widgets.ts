@@ -50,7 +50,7 @@ export const OFFICIAL_WIDGETS: OfficialWidgetCatalogItem[] = [
     category: '效率',
     size: '1x7',
     kind: 'search',
-    version: '2.5.0',
+    version: '2.6.0',
     openSource: false,
     source: searchSource,
     scriptUid: OFFICIAL_WIDGET_UIDS.search,

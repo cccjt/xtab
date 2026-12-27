@@ -68,9 +68,24 @@ export async function listScriptDrafts(strict = false): Promise<ScriptDraft[]> {
 }
 
 /** 保存或覆盖本机草稿；同样的草稿键只保留一条记录。 */
-export async function saveScriptDraft(input: Omit<ScriptDraft, 'createdAt' | 'updatedAt'>): Promise<ScriptDraft> {
+export async function saveScriptDraft(
+  input: Omit<ScriptDraft, 'createdAt' | 'updatedAt'>,
+  expected?: ScriptDraft | null,
+): Promise<ScriptDraft> {
   // 草稿增加引用与缓存回收共用设置锁，防止最终检查后出现未受保护的新引用。
-  const record = await withStoreLock(() => saveScriptDraftLocked(input))
+  const record = await withStoreLock(async () => {
+    if (expected !== undefined && typeof indexedDB !== 'undefined') {
+      const current = await readScriptDraft(input.id)
+      // 回执仅更新其提交快照；同毫秒的新编辑也按完整内容识别，删除后的记录不能复活。
+      if (JSON.stringify(current) !== JSON.stringify(expected)) {
+        if (!current) return { ...expected!, submitted: false }
+        if (expected && current.pluginId === expected.pluginId && input.pluginId !== current.pluginId)
+          return saveScriptDraftLocked({ ...current, pluginId: input.pluginId, submitted: false })
+        return current
+      }
+    }
+    return saveScriptDraftLocked(input)
+  })
   // 桌面卡片需要重读草稿源码与送审标记（已提交审核的卡片不再显示草稿）。
   notifyDraftChanged(record.id)
   return record

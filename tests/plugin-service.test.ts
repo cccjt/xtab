@@ -460,3 +460,27 @@ it('待上架组件可按分享链接读取，作者点击上架调用 apply-pub
   expect(listed.plugin.published).toBe(true)
   expect(listed.plugin.listed).toBe(true)
 })
+
+it('工作稿送审后标记已提交，再修改沿用 ID 并恢复未提交状态', async () => {
+  const local = (await pluginService({ params: { action: 'save', ...draft } })) as any
+  state.set('session', { token: 'token', profile: {} })
+  vi.mocked(api).mockResolvedValue({ ...row, status: 2 })
+  await pluginService({ params: { action: 'publish', ...draft, id: local.plugin.id } })
+  const mine = (await pluginService({ params: { action: 'mine' } })) as any
+  expect(mine.list.find((p: any) => p.id === local.plugin.id)).toMatchObject({ pluginId: row.id, submitted: true })
+  const updated = (await pluginService({ params: { action: 'save', ...draft, id: row.id, source: draft.source + '\n// new' } })) as any
+  expect(updated.plugin).toMatchObject({ id: local.plugin.id, pluginId: row.id, submitted: false })
+  expect(state.get('pluginDrafts')).toHaveLength(1)
+})
+
+it('送审成功回执不能把期间保存的新编辑标成已提交', async () => {
+  const local = (await pluginService({ params: { action: 'save', ...draft } })) as any
+  state.set('session', { token: 'token', profile: {} })
+  const newer = draft.source + '\n// saved while submitting'
+  vi.mocked(api).mockImplementation(async () => {
+    await pluginService({ params: { action: 'save', ...draft, id: local.plugin.id, source: newer } })
+    return { ...row, status: 2 }
+  })
+  await pluginService({ params: { action: 'publish', ...draft, id: local.plugin.id } })
+  expect((state.get('pluginDrafts') as any[])[0]).toMatchObject({ id: local.plugin.id, pluginId: row.id, source: newer, submitted: false })
+})

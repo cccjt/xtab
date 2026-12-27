@@ -88,3 +88,23 @@ it('正确键已有草稿时不迁移，关联其他插件的历史草稿也不�
   expect(await store.readScriptDraft('local-other')).toBeNull()
   expect(records.has('local-editor-local-other')).toBe(true)
 })
+
+it('送审回执按快照更新，同一毫秒保存的新源码仍保留未提交状态', async () => {
+  vi.stubGlobal('indexedDB', indexedDB)
+  vi.resetModules()
+  const store = await import('../src/script-draft-store')
+  const expected = { ...draft('stable-key', 'local-work'), submitted: false }
+  const newer = { ...expected, source: '// newer edit' }
+  records.set(expected.id, newer)
+  await store.saveScriptDraft({ ...expected, pluginId: 'cloud-work', submitted: true }, expected)
+  expect(records.get(expected.id)).toMatchObject({ source: '// newer edit', pluginId: 'cloud-work', submitted: false })
+})
+
+it('送审回执不能重建提交期间删除的脚本草稿', async () => {
+  vi.stubGlobal('indexedDB', indexedDB)
+  vi.resetModules()
+  const store = await import('../src/script-draft-store')
+  const expected = draft('deleted-key', 'local-work')
+  await store.saveScriptDraft({ ...expected, submitted: true }, expected)
+  expect(records.has(expected.id)).toBe(false)
+})

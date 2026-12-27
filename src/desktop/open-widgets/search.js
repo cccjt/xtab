@@ -3,7 +3,7 @@
 // @description 内置搜索框组件：引擎下拉、多选聚合搜索、历史、外观设置与搜索结果增强
 // @category 效率
 // @size 1x7
-// @version 2.5.0
+// @version 2.6.0
 // @author xTab 官方
 // @require vue3
 // ==/UserScript==
@@ -399,6 +399,14 @@ const removeHistory = (index) => {
   historyIndex.value = -1
   saveHistory()
   if (!history.value.length) historyOpen.value = false
+  scheduleSurfaces()
+}
+const clearHistory = () => {
+  if (!history.value.length) return
+  history.value = []
+  historyIndex.value = -1
+  historyOpen.value = false
+  saveHistory()
   scheduleSurfaces()
 }
 const canSubmit = () => !composing.value && Date.now() - composedAt >= 30
@@ -943,6 +951,9 @@ GM_addStyle(`
   .appearance-value{flex:none;width:56px;text-align:right;color:rgba(var(--alpha-color),.55);font-variant-numeric:tabular-nums}
   .history-option{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:18px;padding:14px 16px;border-radius:12px;background-color:rgba(var(--alpha-color),.04);font-size:13px}
   .history-option small{display:block;margin-top:2px;font-size:12px;color:rgba(var(--alpha-color),.5)}
+  .history-clear{flex:none;height:30px;padding:0 14px;border:1px solid rgba(229,72,77,.3);border-radius:8px;background:transparent;color:#e5484d;font-size:12px;cursor:pointer;transition:.2s}
+  .history-clear:hover:not(:disabled){background:rgba(229,72,77,.08);border-color:rgba(229,72,77,.45)}
+  .history-clear:disabled{border-color:rgba(var(--alpha-color),.12);color:rgba(var(--alpha-color),.35);cursor:not-allowed}
   .switch{position:relative;flex:none;width:42px;height:24px;margin:0;padding:0;border:0;border-radius:12px;background:rgba(var(--alpha-color),.2);cursor:pointer;transition:background .2s}
   .switch::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:left .2s}
   .switch.is-on{background:var(--primary-color)}
@@ -1139,6 +1150,7 @@ const app = createApp({
       historyOpen,
       historyItems,
       historyIndex,
+      history,
       historyEnabled,
       openInNewTab,
       dragIndex,
@@ -1169,6 +1181,7 @@ const app = createApp({
       compositionEnd,
       pickHistory,
       removeHistory,
+      clearHistory,
       submit,
       searchKeydown,
       clearSearch,
@@ -1291,7 +1304,7 @@ const app = createApp({
               </i>
               <span class="d-cell">{{ item }}</span>
               <i class="se-suggest-del" role="button" aria-label="删除历史" @mousedown.stop @click.stop="removeHistory(index)">
-                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path v-for="path in CLEAR_PATHS" :key="path" :d="path"></path></svg>
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path v-for="path in TRASH_PATHS" :key="path" :d="path"></path></svg>
               </i>
             </li>
           </ul>
@@ -1528,6 +1541,10 @@ const app = createApp({
               :aria-label="historyEnabled ? '关闭搜索历史' : '开启搜索历史'"
               @click="toggleHistory"
             ></button>
+          </div>
+          <div class="history-option">
+            <span>清空搜索历史<small>{{ history.length ? '删除本机保存的全部搜索记录（共 ' + history.length + ' 条）' : '暂无搜索记录' }}</small></span>
+            <button type="button" class="history-clear" :disabled="!history.length" aria-label="清空搜索历史" @click="clearHistory">清空</button>
           </div>
           <div class="history-option">
             <span>在新标签页打开<small>关闭时在当前标签页打开搜索结果</small></span>

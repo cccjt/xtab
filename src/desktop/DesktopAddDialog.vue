@@ -3,6 +3,7 @@ import { h, Teleport, ref, computed, watch, nextTick, onMounted, onBeforeUnmount
 import { findEntry, newId, removeEntry } from './model'
 import { pinGroupLayout } from './drag-model'
 import { scriptCopyName } from '../script-copy-name'
+import { componentIdentity, mergeComponentRecords } from '../component-identity'
 import { entrySpan, readEntry } from './layout'
 import { appendGroupPlacement, applyAppendPlacement } from './canvas-layout'
 import { resizeDesktopEntry } from './resize-model'
@@ -677,6 +678,8 @@ export default {
     const debugStatus = ref({ status: 'closed' }),
       previewHost = ref(),
       previewBox = ref(),
+      detailPreviewHost = ref(),
+      detailPreviewBox = ref(),
       previewLayout = ref({})
     let debugSession = null,
       debugEverConnected = false,
@@ -1049,61 +1052,11 @@ export default {
     })
     // 我创建的包含本机草稿、已保存草稿和未关联市场的桌面脚本，不因卸载桌面实例而隐藏作者草稿。
     const ownedItems = computed(() => {
-      const allDraftIds = new Set(drafts.value.map((draft) => draft.id))
-      // 脚本草稿的 pluginId 可能指向本机草稿记录（local-*）或云端作品，按关联隐藏被代表的其他记录。
-      const allDraftPluginIds = new Set(drafts.value.filter((draft) => draft.pluginId).map((draft) => draft.pluginId))
-      const pendingCloudIds = new Set(
-        mine.value.filter((plugin) => publication(plugin).status === 2).map((plugin) => plugin.id),
-      )
-      // 草稿直接关联待审核云端作品，或经本机工作副本（local-*）关联待审核作品时，由云端作品卡片代表。
-      const pendingDraft = (draft) => {
-        if (!draft.pluginId) return false
-        if (pendingCloudIds.has(draft.pluginId)) return true
-        return mine.value.some(
-          (plugin) =>
-            plugin.local === true &&
-            plugin.id === draft.pluginId &&
-            Boolean(plugin.pluginId) &&
-            pendingCloudIds.has(String(plugin.pluginId)),
-        )
-      }
-      // 待审核云端作品对应的草稿不展示时，本机插件备份记录也不重复出现；已发布作品的已送审备份不再冒充草稿卡片。
-      const publishedCloudIds = new Set(
-        mine.value.filter((plugin) => publication(plugin).status === 1).map((plugin) => String(plugin.id)),
-      )
-      // 本机工作副本关联已发布作品时，其已送审脚本备份同样按已发布作品隐藏。
-      for (const plugin of mine.value) {
-        if (plugin.local === true && plugin.pluginId && publishedCloudIds.has(String(plugin.pluginId)))
-          publishedCloudIds.add(String(plugin.id))
-      }
-      const visibleDrafts = draftItems.value.filter(
-        (item) => !pendingDraft(item) && !(item.submitted === true && publishedCloudIds.has(item.pluginId)),
-      )
-      const draftPluginIds = new Set(visibleDrafts.filter((draft) => draft.pluginId).map((draft) => draft.pluginId))
-      // 仅未提交的草稿（含工作副本）代表云端作品；已提交/已发布的草稿备份不隐藏云端记录。
-      const activeDraftPluginIds = new Set(
-        visibleDrafts.filter((draft) => draft.submitted !== true && draft.pluginId).map((draft) => draft.pluginId),
-      )
-      const cloudDraftIds = new Set(
-        mine.value
-          .filter((plugin) => plugin.local === true && activeDraftPluginIds.has(plugin.id) && plugin.pluginId)
-          .map((plugin) => String(plugin.pluginId)),
-      )
+      // 先收集所有记录，再按作品关联统一决策；不再按存储来源分别隐藏，避免漏合并或丢审核入口。
       const items = [
         ...pageOnlyItems.value,
-        ...visibleDrafts,
-        // 脚本草稿已代表同一组件（同 id 的本机插件记录或已关联的云端作品）时不再重复展示。
-        ...mine.value
-          .filter((item) => {
-            if (publication(item).status === 2) return true
-            if (item.local === true) {
-              if (allDraftIds.has(item.id) || allDraftPluginIds.has(item.id)) return false
-              // 工作副本与脚本草稿都关联同一云端作品时由草稿卡片代表，避免出现两张副本。
-              return !(item.pluginId && draftPluginIds.has(String(item.pluginId)))
-            }
-            return !draftPluginIds.has(item.id) && !cloudDraftIds.has(item.id)
-          })
-          .map((item) => ({ ...item, builtin: '', owned: true })),
+        ...draftItems.value,
+        ...mine.value.map((item) => ({ ...item, builtin: '', owned: true })),
         ...installedItems.value
           .filter((entry) => entry.custom && !entry.shared)
           .filter((entry) => !drafts.value.some((draft) => draft.id === entry.key || (draft.pluginId && draft.pluginId === entry.key)))
@@ -1133,7 +1086,20 @@ export default {
           })),
       ]
       // 「我创建的」按修改时间倒序展示，最近修改的排在最前；缺少时间的旧记录保持原顺序排在末尾。
-      return items
+      const records = [...mine.value, ...draftItems.value]
+      const identity = componentIdentity(records)
+      return mergeComponentRecords(items, records)
+        .map((item) => ({
+          ...item,
+          // 云端作品和本机工作稿共享管理入口，实例仍按原 scriptUid 计数，不修改存储身份。
+          instanceCount: installedItems.value.reduce(
+            (count, entry) => count + (
+              identity(entry.key) === item.componentId || identity(entry.desktop?.config?.pluginId || '') === item.componentId
+                ? entry.count : 0
+            ),
+            0,
+          ),
+        }))
         .map((item, index) => ({ item, index, time: modifiedTime(item.updatedAt) }))
         .sort((a, b) => b.time - a.time || a.index - b.index)
         .map((entry) => entry.item)
@@ -1504,14 +1470,150 @@ export default {
       else if (key === 'applyUnpublish') void applyUnpublish(target)
     }
 
+    /** 详情/属性提交成功后把当前展示记录同步为服务端回执，保留桌面实例与本地说明。 */
+    function syncDetailPublished(item, plugin) {
+      const shown = current.value
+      if (!shown || !plugin || plugin.local) return
+      const linked = String(item?.pluginId || item?.desktop?.config?.pluginId || '')
+      const matched =
+        shown === item ||
+        (!!item?.id && shown.id === item.id) ||
+        (!!plugin.id && (String(shown.id) === String(plugin.id) || String(shown.pluginId || '') === String(plugin.id))) ||
+        (!!linked && String(shown.id) === linked)
+      if (!matched) return
+      current.value = { ...shown, ...plugin, pluginId: plugin.id, local: false, draft: false, owned: true }
+    }
+
+    /** 详情内直接提交本机草稿或工作副本：落盘、打包与回执同步与编辑器送审一致，但不打开编辑页。 */
+    async function submitDraftInPlace(item, previewImage = null) {
+      const owner = introductionKey(item)
+      const stored = await readLocalIntroductionDraft(owner, item.pluginId || item.desktop?.config?.pluginId || item.id)
+      const code = item.source || stored?.source || ''
+      if (!code) throw Error('组件源码不可用，无法提交审核')
+      const header = scriptHeaderFields(code) || {}
+      const name = String(item.name || stored?.name || header.name || '').trim()
+      const description = String(item.description || stored?.description || header.description || '').trim()
+      const category =
+        header.category ||
+        (CATEGORIES.includes(item.category) ? item.category : '') ||
+        (CATEGORIES.includes(stored?.category) ? stored.category : '') ||
+        '工具'
+      const rawSize = header.size || item.size || stored?.size || '1x2'
+      if (!/^[1-9]x[1-9]$/.test(rawSize)) throw Error('卡片尺寸请填写 1-9 之间的宽和高')
+      const size = rawSize
+      const openSource = item.draft ? item.openSource !== false && stored?.openSource !== false : item.openSource !== false
+      const source = updateScriptHeader(code, { name, description, category, size, ...header })
+      const metadata = scriptMetadata(source)
+      const sizes = Array.isArray(metadata.sizes) ? metadata.sizes : []
+      // 草稿是否关联云端或本机组件与编辑器一致：本机草稿优先取 pluginId，桌面实例取 config.pluginId。
+      const linked = String(item.draft ? item.pluginId || stored?.pluginId || '' : item.desktop?.config?.pluginId || item.pluginId || '')
+      const cloudId = linked && !linked.startsWith('local-') ? linked : ''
+      const cloudPlugin = cloudId ? mine.value.find((plugin) => plugin.id === cloudId) : null
+      const publishVersion = linked ? cloudPlugin?.version || item.version || stored?.version || '1.0.0' : ''
+      const hasPackage = (cloudPlugin?.hasPackage ?? item.hasPackage ?? stored?.hasPackage) === true
+      const packageSha256 = cloudPlugin?.packageSha256 || item.packageSha256 || stored?.packageSha256 || ''
+      const original =
+        cloudId && hasPackage ? { sha256: packageSha256, download: () => fetchAuthorIntroductionPackage(cloudId) } : undefined
+      const aiManaged =
+        stored?.aiManaged === true ||
+        item.aiManaged === true ||
+        cloudPlugin?.aiManaged === true ||
+        (!!cloudId &&
+          mine.value.some((plugin) => plugin.aiManaged === true && (plugin.id === cloudId || plugin.pluginId === cloudId)))
+      let introduction = item.introduction !== undefined ? item.introduction : stored?.introduction
+      if (introduction !== undefined) {
+        introduction = await persistIntroductionAssets(owner, introduction)
+        if (current.value === item) current.value = { ...item, introduction }
+      }
+      assertComponentPackageSize(
+        source,
+        (await listScriptResources(owner)).reduce((sum, entry) => sum + (Number(entry.size) || 0), 0),
+      )
+      const draft = {
+        ...(stored || {}),
+        id: owner,
+        name,
+        description,
+        ...(introduction !== undefined ? { introduction } : {}),
+        hasPackage,
+        packageSha256,
+        category,
+        size,
+        sizes,
+        source,
+        version: publishVersion || '1.0.0',
+        openSource,
+        pluginId: linked,
+        submitted: false,
+        ...(aiManaged ? { aiManaged: true } : {}),
+      }
+      const submittedDraft = await saveScriptDraft(draft)
+      if (linked && linked !== owner) await deleteScriptDraft(linked)
+      await loadDrafts()
+      emit('local-change')
+      const files = await collectIntroductionFiles(owner, introduction, original)
+      if (previewImage) files.set(PLUGIN_PREVIEW_PATH, previewImage)
+      const introductionEntries = introductionPackageEntries(introduction)
+      const buffer =
+        files.size || introductionEntries.length
+          ? buildPluginPackageZip([
+              { path: 'main.js', content: source },
+              ...introductionEntries,
+              ...[...files].map(([path, content]) => ({ path, content })),
+            ])
+          : null
+      const result = await service('publish', {
+        ...(buffer ? { packageFile: new Blob([buffer], { type: 'application/zip' }) } : {}),
+        ...(linked ? { id: linked } : {}),
+        ...(publishVersion ? { version: publishVersion } : {}),
+        name,
+        description,
+        introduction,
+        category,
+        size,
+        sizes,
+        source,
+        openSource,
+      })
+      const plugin = result.plugin
+      if (!plugin) throw Error('发布未返回组件状态，请重试')
+      if (!plugin.local) syncDetailPublished(item, plugin)
+      await saveScriptDraft({
+        ...draft,
+        id: owner,
+        pluginId: plugin.local ? linked : plugin.id,
+        submitted: !plugin.local,
+        version: plugin.version || draft.version,
+        hasPackage: plugin.hasPackage === true,
+        packageSha256: plugin.packageSha256 || '',
+      }, submittedDraft)
+      // 回执不清理其他键，避免删除提交期间由另一页面保存的新工作内容。
+      await Promise.all([loadCommunity(), loadMine()])
+      await loadDrafts()
+      emit('local-change')
+      savedNotice(plugin, true)
+    }
+
     /** 右键提交审核补齐源码后直接送审，不打开编辑器，避免把只读卡片当成草稿改写。 */
-    async function submitAudit(item, confirmed = false) {
+    async function submitAudit(item, confirmed = false, direct = false) {
       if (busy.value || !ownedComponent(item) || publicationLocked(item)) return
       if (!confirmed && !(await confirmPublication())) return
       const fromCurrent = current.value === item
+      const localDraft = item.draft === true || (item.desktop?.component === 'xtabScript' && !item.desktop.config?.pluginId)
+      // 送审遮罩出现前先截取详情预览卡，避免把 loading 遮罩截进组件包卡片图。
+      let previewImage = null
+      if (localDraft && direct) {
+        busy.value = true
+        try {
+          previewImage = await captureDetailPreview()
+        } finally {
+          busy.value = false
+        }
+        if (disposed) return
+      }
       await withSubmitting(async () => {
         // 本机图文草稿复用完整提交流程，脚本资源与说明同时送审。
-        if (item.draft || (item.desktop?.component === 'xtabScript' && !item.desktop.config?.pluginId)) {
+        if (localDraft && !direct) {
           await openOwnedEditor(item)
           await submitCurrent(true)
           return
@@ -1519,6 +1621,10 @@ export default {
         busy.value = true
         error.value = ''
         try {
+          if (localDraft) {
+            await submitDraftInPlace(item, previewImage)
+            return
+          }
           let target = item
           if (!target.source && !target.local && !target.builtin) {
             const result = await service('detail', { id: item.id })
@@ -1527,6 +1633,7 @@ export default {
           if (!target.source) throw Error('组件源码不可用，无法提交审核')
           const packageRecord = target.local && target.hasPackage ? await readPluginPackageRecord(target.id) : null
           if (target.local && target.hasPackage && !packageRecord?.blob) throw Error('本机组件包缺失，无法完整提交')
+          const submittedDraft = await readScriptDraft(item.id)
           const result = await service('publish', {
             ...(packageRecord?.blob ? { packageFile: packageRecord.blob } : {}),
             id: item.id,
@@ -1550,7 +1657,7 @@ export default {
                 draft: false,
                 owned: true,
               }
-            await saveScriptDraft({ ...target, id: item.id, pluginId: result.plugin.id, submitted: true })
+            await saveScriptDraft({ ...target, id: item.id, pluginId: result.plugin.id, submitted: true }, submittedDraft)
           }
           await Promise.all([loadCommunity(), loadMine()])
           savedNotice(result.plugin, true)
@@ -1891,9 +1998,9 @@ export default {
       return linked.startsWith('local-') && id === localEditorKey(linked) ? linked : id
     }
     /** 恢复旧本机编辑资源并复制预览包，始终只写独立草稿键。 */
-    async function prepareDraftResources(id, key) {
+    async function prepareDraftResources(id, key, replacePackage = false) {
       await migrateScriptResources(id, key)
-      if (await readPluginPackageRecord(key).catch(() => null)) return
+      if (!replacePackage && await readPluginPackageRecord(key).catch(() => null)) return
       const original = await readPluginPackageRecord(id).catch(() => null)
       if (!original?.blob) return
       await savePluginPackage(key, await original.blob.arrayBuffer(), {
@@ -2187,7 +2294,8 @@ export default {
           const result = await service('mine')
           if (disposed || opening !== editorOpenRequest) return
           if (!Array.isArray(result?.list)) throw Error('无法确认组件归属，请重试')
-          const owned = result.list.some((plugin) => plugin.id === marketId)
+          // 离线时 mine 可能仅返回本机记录；已有关联工作稿仍证明这是本人作品，不能再次复制。
+          const owned = result.list.some((plugin) => plugin.id === marketId || (plugin.local && plugin.pluginId === marketId))
           if (!owned) {
             mine.value = result.list
             openEntryProperties(item)
@@ -2211,14 +2319,18 @@ export default {
             workingIds.has(String(draft.pluginId || '')) && (resumeSubmitted || (!draft.submitted && !submittedIds.has(draft.id)))
           const scriptCandidates = localDrafts.filter(matches)
           const pluginCandidates = result.list.filter((draft) => draft.local === true && matches(draft))
-          // 同一组件同时存在脚本草稿与本机插件记录时，编辑器优先沿用脚本草稿键。
-          const candidates = scriptCandidates.length ? scriptCandidates : pluginCandidates
+          // 内容按修改时间选择，键仍复用已有脚本草稿；旧脚本记录不能盖过较新的 AI 工作稿。
+          const candidates = [...scriptCandidates, ...pluginCandidates]
           workingDraft =
             candidates.sort(
               (a, b) =>
                 (typeof b.updatedAt === 'number' ? b.updatedAt : Date.parse(b.updatedAt) || 0) -
                 (typeof a.updatedAt === 'number' ? a.updatedAt : Date.parse(a.updatedAt) || 0),
             )[0] || null
+          if (workingDraft?.local && scriptCandidates.length) {
+            const script = scriptCandidates.sort((a, b) => b.updatedAt - a.updatedAt)[0]
+            workingDraft = { ...workingDraft, id: script.id, pluginId: script.pluginId, resourceSource: workingDraft.id }
+          }
           if (disposed || opening !== editorOpenRequest) return
           mine.value = result.list
           editorWorkingCopy.value = !!workingDraft
@@ -2229,7 +2341,8 @@ export default {
           return
         }
       }
-      const needsOwner = marketId && !marketId.startsWith('local-') && !mine.value.some((plugin) => plugin.id === marketId)
+      const needsOwner = marketId && !marketId.startsWith('local-') &&
+        !mine.value.some((plugin) => plugin.id === marketId || (plugin.local && plugin.pluginId === marketId))
       if (item?.config?.pluginOpenSource === false && (item.config.scriptShared === true || needsOwner)) {
         void openDetail(
           libraryItem({
@@ -2275,12 +2388,17 @@ export default {
               : item.config?.scriptUid || id || (item.id ? installedKey(item) : '') || newScriptUid()),
           id,
         )
-        // 源码按身份读取：云端组件从运行包/云端详情按需获取，本机组件只读本地草稿库。
+        // 源码与工作稿按修改时间对齐，已有脚本键不因内容来源改变。
+        const storedDraft = await readScriptDraft(draftKey.value)
+        const newerLocal = known?.local && (!storedDraft || modifiedTime(known.updatedAt) > modifiedTime(storedDraft.updatedAt))
         let code = workingDraft?.source || ''
         if (!code)
           code =
-            (await readScriptDraft(draftKey.value))?.source ||
+            (newerLocal ? known.source : '') ||
+            storedDraft?.source ||
             (item.config?.scriptUid && item.config.scriptUid !== draftKey.value ? (await readScriptDraft(item.config.scriptUid))?.source : '') ||
+            // 仅保存工作稿（未同步桌面）时可能尚无脚本草稿，继续读取本机记录，不能落入示例源码。
+            (known?.local ? known.source : '') ||
             ''
         if (
           !code &&
@@ -2333,7 +2451,10 @@ export default {
           (!!id && mine.value.some((plugin) => plugin.aiManaged === true && (plugin.id === id || plugin.pluginId === id))) ||
           drafts.value.some((draft) => draft.id === draftKey.value && draft.aiManaged === true)
         // 旧编辑资源从公开键迁走；只迁移作者本机 assets，不触碰公开运行 ZIP。
-        resourcePreparation = id && !id.startsWith('local-') ? prepareDraftResources(id, draftKey.value) : Promise.resolve()
+        const resourceSource = workingDraft?.resourceSource || (newerLocal && id !== draftKey.value ? id : '')
+        resourcePreparation = resourceSource
+          ? prepareDraftResources(resourceSource, draftKey.value, true)
+          : id && !id.startsWith('local-') ? prepareDraftResources(id, draftKey.value) : Promise.resolve()
         publishedInfo.value = id
           ? {
               ...known,
@@ -2361,7 +2482,7 @@ export default {
           publishedInfo.value = { ...publishedInfo.value, status: 0, published: false }
         }
         // 只有新建草稿、本机草稿与本人组件可以落盘；别人的社区组件只读，不做自动保存。
-        draftWritable = !id || !!known || id.startsWith('local-')
+        draftWritable = !id || !!known || !!workingDraft || id.startsWith('local-')
         // 直接从桌面编辑时作者列表可能尚未加载；只补当前记录状态，不覆盖后续保存回执。
         if (id && !known) {
           const initial = publishedInfo.value
@@ -2479,6 +2600,40 @@ export default {
       return new Promise((resolve) => setTimeout(resolve, ms))
     }
 
+    /** 详情内直接送审时截取详情预览卡作为商城卡片图；不可见、截图失败或超时返回 null，不阻断送审。 */
+    async function captureDetailPreview() {
+      if (!canCapturePreview() || !detailOpen.value || !detailPreviewBox.value) return null
+      try {
+        const rect = detailPreviewBox.value.getBoundingClientRect?.()
+        const viewportWidth = Number(globalThis.innerWidth) || 0,
+          viewportHeight = Number(globalThis.innerHeight) || 0
+        if (
+          rect &&
+          (rect.width < 8 ||
+            rect.height < 8 ||
+            viewportWidth < 1 ||
+            viewportHeight < 1 ||
+            rect.left < -0.5 ||
+            rect.top < -0.5 ||
+            rect.right > viewportWidth + 0.5 ||
+            rect.bottom > viewportHeight + 0.5)
+        )
+          return null
+        const deadline = Date.now() + 1800
+        let status = detailPreviewHost.value?.status?.()
+        while (status && !status.ready && !status.error && Date.now() < deadline) {
+          await waitPreview(50)
+          status = detailPreviewHost.value?.status?.()
+        }
+        if (status && (!status.ready || status.error)) return null
+        await waitPreview(60)
+        if (typeof requestAnimationFrame === 'function') await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)))
+        return await captureElementPreview(detailPreviewBox.value)
+      } catch {
+        return null
+      }
+    }
+
     /**
      * 提交审核前按推荐尺寸截取编辑器实时预览，作为组件包内的商城卡片图；
      * 网页版、未显示预览、截图失败或超时都返回 null，不阻断送审。
@@ -2542,7 +2697,7 @@ export default {
         await resourcePreparation
         const localIntroduction = (await readLocalIntroductionDraft(draftKey.value, publishedInfo.value?.id))?.introduction
         if (localIntroduction !== undefined) editorIntroduction.value = localIntroduction
-        await saveLocalDraft(draft)
+        const submittedDraft = await saveLocalDraft(draft)
         if (!publish) {
           // 作者直接编辑已发布组件并保存后，本机工作副本立即转为草稿；仍保留云端 ID 供再次提交审核。
           if (publishedInfo.value && !publishedInfo.value.local && !editorLocked()) {
@@ -2592,7 +2747,7 @@ export default {
           justSubmitted.value = true
         }
         // 待审核内容不写入公开运行缓存与桌面实例；保留本机草稿用于撤回后继续编辑。
-        await saveLocalDraft(draft)
+        await saveLocalDraft(draft, submittedDraft)
         if (!plugin.local) {
           stopDebug()
           closeResourceDialog()
@@ -2796,6 +2951,7 @@ export default {
         }
         if (publish) {
           const packageFile = isWebApp ? packageBlob : state.file
+          const submittedDraft = await readScriptDraft(plugin.id)
           const submitted = await service('publish', { ...fields, id: plugin.id, ...(packageFile ? { packageFile } : {}) })
           plugin = submitted.plugin
           uploadPlugin.value = plugin
@@ -2809,7 +2965,7 @@ export default {
               version: plugin.version,
               hasPackage: !!packageFile || plugin.hasPackage === true,
               packageSha256: plugin.packageSha256 || '',
-            })
+            }, submittedDraft)
         }
         await Promise.all([loadCommunity(), loadMine()])
         savedNotice(plugin, publish)
@@ -3035,7 +3191,7 @@ export default {
     }
 
     /** 保存按钮只写本机草稿；公开组件实例继续使用已发布内容。 */
-    async function saveLocalDraft(draft) {
+    async function saveLocalDraft(draft, expected) {
       if (editorIntroduction.value !== undefined)
         editorIntroduction.value = await persistIntroductionAssets(draftKey.value, editorIntroduction.value)
       // 组件包上限按入口源码与全部内置资源文件的字节合计计算。
@@ -3074,7 +3230,7 @@ export default {
         editorItem.value?.config?.aiManaged === true ||
         existingDraft?.aiManaged === true
       if (aiManaged) draftManagedByAi = true
-      await saveScriptDraft({
+      const input = {
         id: draftKey.value,
         name: draft.name,
         description: draft.description,
@@ -3090,10 +3246,12 @@ export default {
         pluginId: linked || '',
         submitted: editorLocked(),
         ...(aiManaged ? { aiManaged: true } : {}),
-      })
-      if (linked && linked !== draftKey.value) await deleteScriptDraft(linked)
+      }
+      const saved = expected === undefined ? await saveScriptDraft(input) : await saveScriptDraft(input, expected)
+      if (expected === undefined && linked && linked !== draftKey.value) await deleteScriptDraft(linked)
       await loadDrafts()
       emit('local-change')
+      return saved
     }
 
     /** 导出条件：本人作品且开源；本机草稿与未提交组件都属于本人。 */
@@ -3444,7 +3602,7 @@ export default {
     }
 
     // 两个列表共用隔离预览，不向预览暴露桌面实例的私有存储。
-    function tileContent(item, size) {
+    function tileContent(item, size, hostRef) {
       const custom = slots.preview?.({ item, size })
       if (custom) return custom
       // 网页入口组件没有可预览的卡片界面，显示名称而不是在卡片里运行页面脚本。
@@ -3473,6 +3631,7 @@ export default {
         ])
       // 只带资源包标识，预览存储使用空副本，不能读取桌面实例私有内容。
       return h(ScriptWidget, {
+        ...(hostRef ? { ref: hostRef } : {}),
         key: 'market-' + item.id,
         preview: true,
         source: code,
@@ -3521,17 +3680,19 @@ export default {
     /** 只保留审核状态标记并贴预览区左上角；作者身份已由管理页标题表达，不再重复贴标签。 */
     function ownerBadges(item) {
       const state = publication(item)
+      const changed = state.status === 0 && item.componentId && !item.componentId.startsWith('local-') && item.componentId !== item.id
+      const label = changed ? '未提交修改' : state.label
       return item.owned
-        ? h('div', { class: 'xtab-owner-state' }, [h('span', { class: ['xtab-publication', 'is-' + state.kind] }, state.label)])
+        ? h('div', { class: 'xtab-owner-state' }, [
+            h('span', { class: ['xtab-publication', 'is-' + state.kind] }, label),
+            [2, 4].includes(state.status) && item.hasLocalChanges ? h('span', { class: 'xtab-publication is-draft' }, '有未提交修改') : null,
+          ])
         : null
     }
 
-    /** 关联云端作品的本机工作副本仅标注展示名，不能把副本后缀写回原作品。 */
+    /** 工作稿沿用组件名称；只有显式复制时才在创建环节设置副本名称。 */
     function componentDisplayName(item) {
-      // 脚本草稿的 pluginId 指向本机草稿记录（local-*）只是同一组件的关联，不按独立副本命名。
-      const localAssociation = typeof item.pluginId === 'string' && item.pluginId.startsWith('local-')
-      const workingCopy = (item.local || item.draft) && item.pluginId && item.pluginId !== item.id && !localAssociation
-      return workingCopy || /[（(]拷贝[）)]$/.test(item.name) ? scriptCopyName(item.name) : item.name
+      return item.name
     }
 
     /** 商城和我的组件使用同一张预览卡，管理页补充实例数量；我的组件也保留添加到桌面入口。 */
@@ -3580,7 +3741,8 @@ export default {
             h('div', { class: 'xtab-store-meta' }, [
               // 左上角审核状态标记已显示「草稿」，信息行不再重复「本机草稿」；独立本机网页组件仍保留「本机组件」说明。
               item.pageOnly ? h('span', { class: 'draft' }, '本机组件') : null,
-              library && entry ? h('span', { class: 'xtab-meta-instances' }, entry.count + ' 个实例') : null,
+              library && (item.instanceCount || entry?.count)
+                ? h('span', { class: 'xtab-meta-instances' }, (item.instanceCount || entry.count) + ' 个实例') : null,
               // 我的组件的修改时间放到操作栏左侧，信息行只留实例数与安装量，避免元信息拥挤折行。
               !library && formatDate(item.updatedAt)
                 ? h('span', { class: 'xtab-card-updated' }, [icon('clock', 12), '修改 ' + formatDate(item.updatedAt)])
@@ -3819,6 +3981,7 @@ export default {
         openSource: item.openSource !== false,
         config: {
           pluginId: item.id,
+          scriptUid: item.scriptUid,
           pluginVersion: item.version,
           pluginOpenSource: item.openSource !== false,
           pluginPackage: item.hasPackage === true,
@@ -4082,10 +4245,10 @@ export default {
       const item = current.value
       if (busy.value || !ownedComponent(item) || publicationLocked(item) || !(await confirmPublication())) return
       if (current.value !== item || !(await introductionEditor.value?.savePending())) return
-      await submitAudit(current.value, true)
+      await submitAudit(current.value, true, true)
     }
 
-    /** 属性页提交：已发布但有未提交改动时打开本机工作副本送审，其余复用详情提交流程。 */
+    /** 属性页提交：已发布但有未提交改动时直接提交本机工作副本，其余复用详情提交流程。 */
     async function submitProperty(item) {
       if (busy.value || !ownedComponent(item) || publication(item).status === 2 || propertyPublishedUnmodified(item)) return
       if (!(await confirmPublication(AUDIT_SUBMIT_LABEL))) return
@@ -4096,13 +4259,10 @@ export default {
       if (publication(target).status === 1) {
         const draft = localWorkingDraft(target)
         if (!draft) return
-        await withSubmitting(async () => {
-          await openOwnedEditor({ ...draft, draft: true, owned: true, local: true })
-          await submitCurrent(true)
-        })
+        await submitAudit({ ...draft, draft: true, owned: true, local: true }, true, true)
         return
       }
-      await submitAudit(target, true)
+      await submitAudit(target, true, true)
     }
 
     /** 属性页主按钮：草稿/驳回/已发布有改动时提交审核发布，待审核时取消审核发布，已下架时申请上架。 */
@@ -4271,7 +4431,9 @@ export default {
             ),
           ]),
           h('div', { class: 'xtab-detail-stage' }, [
-            h('div', { class: 'xtab-tile has-shadow', style: fitTileStyle(size, 1.25) }, [tileContent(item, size)]),
+            h('div', { ref: detailPreviewBox, class: 'xtab-tile has-shadow', style: fitTileStyle(size, 1.25) }, [
+              tileContent(item, size, detailPreviewHost),
+            ]),
           ]),
           open
             ? h('div', { class: 'xtab-detail-code' }, [

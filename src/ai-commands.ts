@@ -1,6 +1,7 @@
 import { scriptCopyName } from './script-copy-name'
+import { componentIdentity } from './component-identity'
 import type { AiBrowserInfo } from './ai-protocol'
-import { updateScriptHeader } from '../native/script-model.js'
+import { scriptHeaderFields, updateScriptHeader } from '../native/script-model.js'
 import { WIDGET_RUNTIME_COMMANDS, validateWidgetRuntimeCommand, type WidgetRuntimePort } from './widget-runtime-protocol'
 import { AI_BROWSER_COMMANDS, type AiBrowserTools } from './ai-browser'
 import { listScriptDrafts, readScriptDraft, saveScriptDraft } from './script-draft-store'
@@ -279,9 +280,15 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
     } catch {
       /* 未登录或离线时仍返回桌面脚本摘要。 */
     }
+    const identity = componentIdentity(plugins)
     return {
       plugins: plugins.slice(0, 100).map((item: any) => ({
         id: String(item.id || ''),
+        // 列表保留可更新的本机标识与云端关联，AI 不必把工作稿误判为另一组件。
+        pluginId: String(item.pluginId || ''),
+        componentId: identity(String(item.id || '')),
+        workingCopyId: String(plugins.find((entry) => entry.local && identity(entry.id) === identity(item.id))?.id || ''),
+        ...(typeof item.submitted === 'boolean' ? { submitted: item.submitted } : {}),
         name: String(item.name || ''),
         description: String(item.description || ''),
         category: String(item.category || ''),
@@ -324,6 +331,8 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
   }
 
   if (method === 'widget.create') {
+    // 已有目标必须走更新，避免忽略调用方传来的身份后悄悄新建组件。
+    if (params.pluginId || params.itemId || params.id) throw Error('修改已有组件请使用 widget.update，不能通过 widget.create 新建')
     const source = requireString(params.source, 'source', COMPONENT_PACKAGE_MAX_BYTES)
     const meta = readScriptMeta(source, {
       name: params.name,
@@ -399,7 +408,8 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
         name: copied ? undefined : nameOverride || known?.name,
         description: descriptionOverride || known?.description,
         category: params.category || known?.category,
-        size: params.size || known?.size,
+        // 未显式传入 size 时以源码头部 @size 为准，避免历史记录中的旧尺寸覆盖新版源码尺寸。
+        size: params.size || (scriptHeaderFields(source)?.size ? undefined : known?.size),
       })
       // 复制新建默认闭源；原地更新沿用原有开源状态，仅显式 openSource 可改变。
       const openSource = params.openSource === true || (!copied && known?.openSource !== false)
@@ -478,7 +488,7 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
             localDraft: plugin?.local === true ? true : undefined,
             ...(params.openSource === undefined ? {} : { pluginOpenSource: params.openSource === true }),
           },
-          effectivePluginId,
+          plugin?.pluginId || effectivePluginId,
         )
         updatedTargets.push(...updated.items)
         return updated.items.length
@@ -515,7 +525,7 @@ export async function handleAiCommand(deps: AiCommandDeps, method: string, param
       name: params.name || known?.name,
       description: params.description || known?.description,
       category: params.category || known?.category,
-      size: params.size || known?.size,
+      size: params.size || (scriptHeaderFields(source)?.size ? undefined : known?.size),
     })
     // 提交的实际源码先落本机，继续编辑和离线重试均使用同一工作副本；开源状态沿用当前组件，仅显式要求可改变。
     const openSource = params.openSource === true || known?.openSource !== false

@@ -413,6 +413,18 @@ it('修改组件会同步桌面同款卡片', async () => {
   expect(h.plugins.get(card.config.pluginId).source).toContain('// changed')
 })
 
+it('未显式传尺寸时以源码头部 @size 更新工作副本记录，且不改变桌面卡片尺寸', async () => {
+  const h = harness()
+  h.plugins.set('cloud-owned', { id: 'cloud-owned', source, size: '1x1', local: false })
+  const added = await handleAiCommand(h.deps, 'desktop.add', { pluginId: 'cloud-owned' })
+  h.snapshot().navConfig[0].children[0].size = '2x2'
+  const resized = source.replace('// @size 2x2', '// @size 2x4') + '\n// 改尺寸源码'
+  await handleAiCommand(h.deps, 'widget.update', { itemId: added.item.id, source: resized })
+  const draft = [...h.plugins.values()].find((plugin) => plugin.local === true && plugin.pluginId === 'cloud-owned')
+  expect(draft?.size).toBe('2x4')
+  expect(h.snapshot().navConfig[0].children[0].size).toBe('2x2')
+})
+
 it('仅更新源码保留每张桌面卡片的宽高，显式尺寸才覆盖', async () => {
   const h = harness()
   const created = await handleAiCommand(h.deps, 'widget.create', { source, groupId: 'g1' })
@@ -546,4 +558,44 @@ it('未知命令和缺少参数会失败', async () => {
   const h = harness()
   await expect(handleAiCommand(h.deps, 'unknown', {})).rejects.toThrow('不支持')
   await expect(handleAiCommand(h.deps, 'widget.create', {})).rejects.toThrow('source')
+})
+
+it('AI 列表返回工作稿与云端作品的关联，重复更新沿用原身份', async () => {
+  const h = harness()
+  const created = await handleAiCommand(h.deps, 'widget.create', { source })
+  const uid = h.snapshot().navConfig[0].children[0].config.scriptUid
+  await handleAiCommand(h.deps, 'widget.publish', { pluginId: created.plugin.id, confirm: true })
+  const listed = await handleAiCommand(h.deps, 'widget.list')
+  expect(listed.plugins.find((p: any) => p.id === created.plugin.id)).toMatchObject({
+    pluginId: 'server-1', componentId: 'server-1', workingCopyId: created.plugin.id,
+  })
+  expect(listed.plugins.find((p: any) => p.id === 'server-1').workingCopyId).toBe(created.plugin.id)
+  for (const pluginId of ['server-1', created.plugin.id, 'server-1']) {
+    const result = await handleAiCommand(h.deps, 'widget.update', { pluginId, source: source + '\n// changed' })
+    expect(result.plugin.id).toBe(created.plugin.id)
+    expect(result.copied).not.toBe(true)
+  }
+  expect([...h.plugins.keys()]).toHaveLength(2)
+  expect(h.snapshot().navConfig[0].children).toHaveLength(1)
+  expect(h.snapshot().navConfig[0].children[0].config.scriptUid).toBe(uid)
+})
+
+it.each(['pluginId', 'itemId'])('create 携带已有目标 %s 时拒绝，避免误把更新当新建', async (field) => {
+  const h = harness()
+  await expect(handleAiCommand(h.deps, 'widget.create', { source, [field]: 'existing' })).rejects.toThrow('widget.update')
+  expect(h.plugins.size).toBe(0)
+  expect(h.snapshot().navConfig[0].children).toHaveLength(0)
+})
+
+it('按工作稿 ID 更新时同步仍引用云端 ID 的实例，保留实例和存储身份', async () => {
+  const h = harness()
+  const created = await handleAiCommand(h.deps, 'widget.create', { source })
+  await handleAiCommand(h.deps, 'widget.publish', { pluginId: created.plugin.id, confirm: true })
+  const card = h.snapshot().navConfig[0].children[0]
+  card.config.pluginId = 'server-1'
+  const uid = card.config.scriptUid
+  const result = await handleAiCommand(h.deps, 'widget.update', { pluginId: created.plugin.id, source: source + '\n// new' })
+  expect(result.updatedItems).toBe(1)
+  expect(h.snapshot().navConfig[0].children).toHaveLength(1)
+  expect(h.snapshot().navConfig[0].children[0]).toMatchObject({ id: card.id, config: { scriptUid: uid, pluginId: created.plugin.id } })
 })

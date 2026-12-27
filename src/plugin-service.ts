@@ -12,6 +12,8 @@ import { assertComponentPackageSize } from './component-package-limit'
 export interface PluginView {
   /** 本机草稿关联的公开组件；本机 id 始终独立，提交时才使用该关联。 */
   pluginId?: string
+  /** 工作内容是否已成功送审；继续保存恢复 false，不把内部备份当新草稿。 */
+  submitted?: boolean
   /** 当前作者未发布的私有记录，不能参与公开版本自动升级。 */
   privateDraft?: boolean
   id: string
@@ -179,6 +181,7 @@ function normalize(value: unknown): PluginView {
     ...(row.local === true && typeof row.pluginId === 'string' && KEY.test(row.pluginId) ? { pluginId: row.pluginId } : {}),
     ...(row.privateDraft === true ? { privateDraft: true } : {}),
     ...(row.aiManaged === true ? { aiManaged: true } : {}),
+    ...(row.local === true && typeof row.submitted === 'boolean' ? { submitted: row.submitted } : {}),
     id,
     name: text(row.name, 60, true),
     description: text(row.description, 500),
@@ -336,6 +339,7 @@ async function saveLocal(params: PluginInput, author: string, expected?: { sourc
       liveVersion: params.version || base.version,
       published: false,
       status: 0,
+      submitted: false,
       reviewReason: '',
       updatedAt: new Date().toISOString(),
       local: true,
@@ -489,7 +493,7 @@ export async function pluginService(message: { params?: Record<string, unknown> 
                 : {
                     ...item,
                     pluginId: plugin.id,
-                    ...(JSON.stringify(item) === JSON.stringify(local) ? { version: plugin.version } : {}),
+                    ...(JSON.stringify(item) === JSON.stringify(local) ? { version: plugin.version, submitted: true } : {}),
                   },
             ),
           )

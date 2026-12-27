@@ -142,7 +142,7 @@ onBeforeUnmount(() => stopWatch?.())
 </script>
 
 <template>
-  <!-- 用户反馈页放在「关于」之后，沿用设置页统一的分区与卡片样式。 -->
+  <!-- 用户反馈页放在「关于」之前，沿用设置页统一的分区与卡片样式。 -->
   <div class="xtab-feedback-settings">
     <!-- 提交区：登录后才能提交，内容限制 5～1000 字。 -->
     <section class="xtab-account-section" aria-label="提交反馈">

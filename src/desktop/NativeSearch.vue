@@ -333,6 +333,14 @@ const removeHistory = (index) => {
   if (!history.value.length) historyOpen.value = false
   scheduleSurfaces()
 }
+const clearHistory = () => {
+  if (!history.value.length) return
+  history.value = []
+  historyIndex.value = -1
+  historyOpen.value = false
+  saveHistory()
+  scheduleSurfaces()
+}
 const canSubmit = () => !composing.value && Date.now() - composedAt >= 30
 
 function clearSearch() {
@@ -975,7 +983,7 @@ onBeforeUnmount(() => {
                 stroke-linecap="round"
                 stroke-linejoin="round"
               >
-                <path v-for="path in CLEAR_PATHS" :key="path" :d="path"></path>
+                <path v-for="path in TRASH_PATHS" :key="path" :d="path"></path>
               </svg>
             </i>
           </li>
@@ -1381,6 +1389,10 @@ onBeforeUnmount(() => {
               :aria-label="historyEnabled ? '关闭搜索历史' : '开启搜索历史'"
               @click="toggleHistory"
             ></button>
+          </div>
+          <div class="history-option">
+            <span>清空搜索历史<small>{{ history.length ? '删除本机保存的全部搜索记录（共 ' + history.length + ' 条）' : '暂无搜索记录' }}</small></span>
+            <button type="button" class="history-clear" :disabled="!history.length" aria-label="清空搜索历史" @click="clearHistory">清空</button>
           </div>
           <div class="history-option">
             <span>在新标签页打开<small>关闭时在当前标签页打开搜索结果</small></span>
@@ -2418,6 +2430,27 @@ button {
   margin-top: 2px;
   font-size: 12px;
   color: rgba(var(--alpha-color), 0.5);
+}
+.history-clear {
+  flex: none;
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid rgba(229, 72, 77, 0.3);
+  border-radius: 8px;
+  background: transparent;
+  color: #e5484d;
+  font-size: 12px;
+  cursor: pointer;
+  transition: 0.2s;
+}
+.history-clear:hover:not(:disabled) {
+  background: rgba(229, 72, 77, 0.08);
+  border-color: rgba(229, 72, 77, 0.45);
+}
+.history-clear:disabled {
+  border-color: rgba(var(--alpha-color), 0.12);
+  color: rgba(var(--alpha-color), 0.35);
+  cursor: not-allowed;
 }
 .switch {
   position: relative;

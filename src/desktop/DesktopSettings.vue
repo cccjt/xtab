@@ -33,9 +33,9 @@ const tabs = [
   { name: '图标', p: '图标样式、间距与打开方式', id: 'icon' },
   { name: '桌面外观', p: '主题与侧边栏', id: 'layout' },
   { name: 'AI 连接', p: '连接状态、配对与桥接设置', id: 'ai' },
-  { name: '关于', p: '', id: 'about' },
-  // 用户反馈放在「关于」之后，承载反馈提交与客服回复结果。
+  // 用户反馈放在「关于」之前，承载反馈提交与客服回复结果。
   { name: '用户反馈', p: '', id: 'feedback' },
+  { name: '关于', p: '', id: 'about' },
 ]
 /** 旧侧边栏入口指向桌面外观；窄屏隐藏 AI 连接分区，从其它入口带入时回到账号与同步。 */
 function resolveTab(tab?: string) {

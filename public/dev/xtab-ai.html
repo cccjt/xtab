@@ -131,7 +131,7 @@ GET /events?after=CURSOR&amp;browserId=TARGET_BROWSER_ID</code></pre>
   <table><thead><tr><th>命令</th><th>参数与行为</th></tr></thead><tbody>
     <tr><td><code>status</code></td><td><code>{}</code>；当前浏览器及桌面数量摘要。</td></tr>
     <tr><td><code>desktop.groups / desktop.list</code></td><td><code>{}</code>；分组信息 / 分组与实例摘要，不含源码。</td></tr>
-    <tr><td><code>widget.list</code></td><td><code>{}</code>；本人作品、草稿及桌面脚本实例。</td></tr>
+    <tr><td><code>widget.list</code></td><td><code>{}</code>；本人作品、工作稿及桌面实例。<code>componentId</code> 是统一作品标识，<code>pluginId</code> 是工作稿关联的云端 ID，<code>workingCopyId</code> 是可复用的本机工作稿 ID；相同 <code>componentId</code> 的记录属于同一组件，不是独立副本。</td></tr>
     <tr><td><code>widget.get</code></td><td><code>{pluginId}</code> 读取作品源码，本人作品优先读取最新工作副本；<code>{itemId}</code> 读取实例保存的源码。</td></tr>
     <tr><td><code>widget.create</code></td><td>必填 <code>source</code>；可选 <code>name/description/category/size/groupId/index/addToDesktop/openSource</code>。默认闭源（<code>openSource:false</code>），仅当用户明确要求开源时传 <code>true</code>。先保存草稿，默认添加桌面；返回 <code>plugin/item/group/desktop</code>。<code>addToDesktop:false</code> 仅保存。</td></tr>
     <tr><td><code>widget.update</code></td><td>指定 <code>itemId</code> 或 <code>pluginId</code>；可选 <code>source/name/description/category/size/syncDesktop</code>。不传 source 时沿用现有内容；默认更新指定实例或关联实例，<code>syncDesktop:false</code> 仅保存草稿。修改已有组件优先使用本命令原地更新，不新增副本。</td></tr>
@@ -143,6 +143,7 @@ GET /events?after=CURSOR&amp;browserId=TARGET_BROWSER_ID</code></pre>
   <p>源码须含完整 UserScript 头部，名称等元信息默认从头部读取；分类为效率、生活、资讯、工具、开发、娱乐。组件包总大小上限 20 MB（入口源码与内置资源文件按 UTF-8 字节合计），本机草稿总量上限 64 MB。仅更新源码保留每个实例的现有尺寸，只有显式传入 size 才修改尺寸。</p>
   <p><strong>新建组件规则文件：</strong>新建组件必须在组件项目根目录创建 <code>AGENTS.MD</code>（全大写），记录用户创建需求、规则、禁止事项与验收口径；在提交审核/发布时将其作为组件包根目录文件一并随包上传。后续修改、审查与发布前先读取并同步更新，与宿主强制契约冲突时以宿主规范为准。存量组件不强制补建。</p>
   <h3>工作副本与权限</h3>
+  <p><strong>修改流程：</strong>先用 <code>widget.list</code> 定位已有组件，再用 <code>widget.get</code> 读取最新内容，随后 <code>widget.update</code> 更新返回的 <code>workingCopyId</code> 或原作品 ID，并回读验证。保存、送审和再次修改始终复用同一组件；不得因列表同时返回云端记录和本机工作稿而调用 <code>widget.create</code> 或额外添加桌面实例。<code>widget.create</code> 携带已有 <code>pluginId/itemId/id</code> 会被拒绝。工作稿是内部编辑记录，管理界面按作品关联显示一个入口；「未提交修改」表示本地内容尚未送审，不代表创建了新组件。</p>
   <ul>
     <li><strong>本人作品：</strong>编辑保存到受保护的本机工作副本；布局同步及公开版本更新不会覆盖该预览。编辑器与 AI 后续读取采用已保存的最新工作内容。修改已有组件优先原地修改同一组件或当前工作副本，保留原有作品 ID、实例与存储身份，直接复用更新命令；除非用户明确要求复制一份副本，否则不新增副本、不另起草稿或重复添加实例。</li>
     <li><strong>他人开源作品：</strong>编辑前创建独立副本，返回 <code>copied:true</code>、<code>originalPluginId</code> 与副本 <code>plugin/item</code>。原作品和原实例不变；副本使用独立存储身份，不复制授权或业务数据。后续命令使用返回的副本 ID，继续修改同一副本而不重复复制；<code>syncDesktop:false</code> 时不创建实例。</li>

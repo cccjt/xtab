@@ -182,6 +182,24 @@ it('搜索历史浮层使用独立圆角卡片、加高行距并强化悬停与�
   }
 })
 
+it('搜索历史单条删除使用垃圾箱图标，设置面板提供直接清空历史的入口', () => {
+  const sources = [
+    readFileSync(new URL('../src/desktop/NativeSearch.vue', import.meta.url), 'utf8'),
+    readFileSync(new URL('../src/desktop/open-widgets/search.js', import.meta.url), 'utf8'),
+  ]
+  for (const source of sources) {
+    const deleteButton = source.match(/<i class="se-suggest-del"[\s\S]*?<\/i>/)?.[0] || ''
+    expect(deleteButton).toContain('TRASH_PATHS')
+    expect(deleteButton).not.toContain('CLEAR_PATHS')
+    expect(source).toContain('清空搜索历史')
+    expect(source).toContain(':disabled="!history.length"')
+    expect(source).toContain('@click="clearHistory"')
+    expect(source).toContain('const clearHistory = () =>')
+    expect(source).toMatch(/const clearHistory\s*=\s*\(\)\s*=>\s*\{[\s\S]*?history\.value = \[\][\s\S]*?saveHistory\(\)/)
+    expect(source).toContain('.history-clear')
+  }
+})
+
 it('搜索首帧有输入框，支持历史/中文输入保护/新标签搜索，Escape 与卸载释放监听', async () => {
   const view = mount(NativeSearch, {
     engines: { engines: [{ key: 'bing', title: '必应', href: 'https://www.bing.com/search?q=%s' }], active: 'bing', openInNewTab: true },

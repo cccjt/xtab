@@ -536,10 +536,10 @@ it('同一草稿的多个桌面副本归并到同一张我的组件卡片', asyn
   const draft = { ...fixtureDraft, id: 'my-draft', name: '云盘', pluginId: 'p-cloud', updatedAt: 3 }
   vi.spyOn(draftStore, 'listScriptDrafts').mockResolvedValue([draft as any])
   const view = await mount(initial)
-  await vi.waitFor(() => expect(storeCard(view, '云盘（副本）')).toBeTruthy())
+  await vi.waitFor(() => expect(storeCard(view, '云盘')).toBeTruthy())
   expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(1)
-  expect(nodeText(storeCard(view, '云盘（副本）'))).toContain('2 个实例')
-  expect(nodeText(storeCard(view, '云盘（副本）'))).not.toContain('script:copy')
+  expect(nodeText(storeCard(view, '云盘'))).toContain('2 个实例')
+  expect(nodeText(storeCard(view, '云盘'))).not.toContain('script:copy')
   expect(view.errors).toEqual([])
 })
 
@@ -778,7 +778,7 @@ it('已发布作品存在未提交工作草稿时只显示草稿卡片', async (
   initial.navConfig[0].children = []
   const view = await mount(initial, undefined, [cloud as any, working as any])
   await vi.waitFor(() => expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(1))
-  expect(nodeText(storeCard(view, '云盘'))).toContain('草稿')
+  expect(nodeText(storeCard(view, '云盘'))).toContain('未提交修改')
   expect(view.errors).toEqual([])
 })
 
@@ -825,7 +825,7 @@ it('本机工作副本与脚本草稿同关联云端作品时只显示一张卡�
   await vi.waitFor(() => expect(storeCard(view, '云盘')).toBeTruthy())
   expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(1)
   const text = nodeText(storeCard(view, '云盘'))
-  expect(text).toContain('草稿')
+  expect(text).toContain('未提交修改')
   expect(text).toContain('1 个实例')
   expect(text).not.toContain('副本')
   expect(view.errors).toEqual([])
@@ -872,9 +872,9 @@ it('旧数据里工作副本与脚本草稿都指向云端标识时仍合并为�
     },
   ]
   const view = await mount(initial, undefined, [cloud as any, working as any])
-  await vi.waitFor(() => expect(storeCard(view, '云盘（副本）')).toBeTruthy())
+  await vi.waitFor(() => expect(storeCard(view, '云盘')).toBeTruthy())
   expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(1)
-  expect(nodeText(storeCard(view, '云盘（副本）'))).toContain('1 个实例')
+  expect(nodeText(storeCard(view, '云盘'))).toContain('1 个实例')
   expect(view.errors).toEqual([])
 })
 
@@ -1483,7 +1483,7 @@ it.each(['cloud', 'draft-uid', 'draft-plugin'])('其他分组文件夹内的组�
   }
   const view = await mount(initial, undefined, kind === 'cloud' ? [component] : [])
   if (kind === 'cloud') view.service.mockImplementation(async (_name, params) => ({ id: params.id, list: [], plugins: [] }))
-  const displayName = kind === 'draft-plugin' ? '待删除组件（副本）' : '待删除组件'
+  const displayName = '待删除组件'
   await vi.waitFor(() => expect(view.nodes().some((el) => el.text === displayName)).toBe(true))
   const card = storeCard(view, displayName)
   card.props.onContextmenu({ clientX: 120, clientY: 80, preventDefault() {} })
@@ -1833,8 +1833,8 @@ it.each([1, 2, 3])('已发布作品不再显示副本草稿，审核中锁定，
     expect(view.button('提交审核发布').props.disabled).toBe(false)
     return
   }
-  await vi.waitFor(() => expect(view.nodes().some((node) => node.tag === 'article' && nodeText(node).includes('副本'))).toBe(true))
-  const card = view.nodes().find((node) => node.tag === 'article' && nodeText(node).includes('副本'))!
+  await vi.waitFor(() => expect(view.nodes().some((node) => node.tag === 'article' && nodeText(node).includes('审核被驳回'))).toBe(true))
+  const card = view.nodes().find((node) => node.tag === 'article' && nodeText(node).includes('审核被驳回'))!
   card.props.onClick()
   await nextTick()
   view.button('编辑').props.onClick()
@@ -1899,6 +1899,74 @@ it('作者已发布组件可直接编辑为草稿并再次发布审核，无需�
   await vi.waitFor(() => expect(view.nodes().some((node) => nodeText(node).includes('已提交待审核'))).toBe(true))
   expect(view.button('保存').props.disabled).toBe(true)
   expect(view.service.mock.calls.find(([, params]) => params.action === 'publish')![1].id).toBe(published.id)
+  expect(view.errors).toEqual([])
+})
+
+it('详情内的本机草稿直接提交审核，不跳转编辑页', async () => {
+  const introduction = '[{"type":"text","text":"详情内的说明"}]'
+  const draft = {
+    ...fixtureDraft,
+    id: 'local-detail-direct',
+    name: '详情直提组件',
+    pluginId: '',
+    introduction,
+    updatedAt: 3,
+  }
+  vi.spyOn(draftStore, 'listScriptDrafts').mockResolvedValue([draft as any])
+  vi.spyOn(draftStore, 'readScriptDraft').mockImplementation(async (id) => (id === draft.id ? (draft as any) : null))
+  const saved = vi.spyOn(draftStore, 'saveScriptDraft').mockImplementation(async (value) => ({ ...value, createdAt: 1, updatedAt: 4 }) as any)
+  const submitted = {
+    ...pendingPlugin(),
+    id: 'cloud-detail-direct',
+    name: draft.name,
+    version: '1.0.1',
+    status: 2,
+    published: false,
+    source,
+  }
+  const view = await mount(desktop())
+  await vi.waitFor(() => expect(storeCard(view, '详情直提组件')).toBeTruthy())
+  view.service.mockImplementation(async (_name, params) =>
+    params.action === 'publish'
+      ? ({ plugin: submitted } as any)
+      : { list: params.action === 'mine' ? [submitted] : [], plugins: [] },
+  )
+  storeCard(view, '详情直提组件').props.onClick()
+  await nextTick()
+  expect(view.nodes().some((node) => node.props.class === 'xtab-detail-page')).toBe(true)
+  view.button('提交审核').props.onClick()
+  await confirmStorePublish(view)
+  await vi.waitFor(() => expect(view.nodes().some((node) => nodeText(node).includes('已提交待审核'))).toBe(true))
+  const publications = view.service.mock.calls.filter(([, params]) => params.action === 'publish')
+  expect(publications).toHaveLength(1)
+  expect(publications[0]![1]).toMatchObject({
+    name: draft.name,
+    description: draft.description,
+    introduction,
+    category: '工具',
+    size: '2x2',
+    source,
+    openSource: true,
+  })
+  expect(publications[0]![1].id).toBeUndefined()
+  expect(publications[0]![1].packageFile).toBeInstanceOf(Blob)
+  // 送审全程停留在详情弹窗，不打开编辑弹窗或源码输入框。
+  expect(layerBy(view, 'xtab-detail-overlay')).toBeTruthy()
+  expect(layerBy(view, 'xtab-editor-overlay')).toBeUndefined()
+  expect(view.nodes().some((node) => node.props.id === 'xtab-script-code')).toBe(false)
+  expect(saved).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      id: draft.id,
+      pluginId: submitted.id,
+      submitted: true,
+      version: submitted.version,
+      source,
+      introduction,
+      openSource: true,
+    }),
+    expect.objectContaining({ id: draft.id, source, submitted: false }),
+  )
+  await vi.waitFor(() => expect(view.nodes().some((node) => node.tag === 'button' && nodeText(node) === '取消审核')).toBe(true))
   expect(view.errors).toEqual([])
 })
 
@@ -2943,6 +3011,7 @@ it('上传包提交先保存独立本机草稿，送审不写公开包且进入�
   expect(packages.mock.calls.map(([id]) => id)).toEqual(['local-zip-draft'])
   expect(drafts).toHaveBeenLastCalledWith(
     expect.objectContaining({ id: 'local-zip-draft', pluginId: 'cloud-zip', submitted: true, hasPackage: true }),
+    null,
   )
   expect(view.service.mock.calls.some(([, params]) => params.action === 'upload')).toBe(false)
   expect(view.errors).toEqual([])
@@ -3074,19 +3143,17 @@ it('商城卡片与详情为声明后台运行的组件显示标记，云端由�
   expect(view.errors).toEqual([])
 })
 
-it.each(['云盘', '云盘（副本）'])('我的组件区分工作副本（%s）且只保留尺寸按钮的推荐星标', async (name) => {
+it.each(['云盘', '云盘（副本）'])('待审核作品与关联工作稿（%s）只显示一个管理入口', async (name) => {
   const initial = desktop()
   initial.navConfig[0].children = []
   const cloud = { ...pendingPlugin(), name: '云盘' }
   const local = { ...cloud, id: 'local-cloud-copy', name, pluginId: cloud.id, local: true, status: 0 }
   const view = await mount(initial, undefined, [cloud, local])
-  await vi.waitFor(() => expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(2))
+  await vi.waitFor(() => expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(1))
   const original = storeCard(view, '云盘')
-  const copy = storeCard(view, '云盘（副本）')
   expect(nodeText(original)).toContain('已提交待审核')
-  expect(nodeText(copy)).toContain('草稿')
-  expect(flattenNodes(copy).some((el) => el.props.class === 'xtab-publication is-draft' && nodeText(el) === '草稿')).toBe(true)
-  for (const card of [original, copy]) {
+  expect(nodeText(original)).not.toContain('副本')
+  for (const card of [original]) {
     expect(flattenNodes(card).filter((el) => el.props['data-rec'] === 'true')).toHaveLength(1)
     expect(flattenNodes(card).some((el) => el.props.class === 'rec')).toBe(false)
   }
@@ -3554,4 +3621,87 @@ it('桌面编辑与属性直接打开独立弹窗，不显示组件商城底层'
   await nextTick()
   expect(properties.close).toHaveBeenCalledTimes(1)
   expect(properties.errors).toEqual([])
+})
+
+it.each([false, true])('仅有本机插件记录时同一作品只显示一张卡片，已提交=%s', async (submitted) => {
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const cloud = { ...pendingPlugin(), id: 'cloud-single', name: '同一组件', status: 1, published: true }
+  const local = { ...cloud, id: 'local-single', pluginId: cloud.id, local: true, status: 0, published: false, submitted }
+  const view = await mount(initial, undefined, [cloud, local])
+  await vi.waitFor(() => expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(1))
+  const text = nodeText(storeCard(view, '同一组件'))
+  expect(text).not.toContain('副本')
+  expect(text).toContain(submitted ? '已发布' : '未提交修改')
+  expect(view.errors).toEqual([])
+})
+
+it('同名但没有作品关联的独立组件不合并，也不改写用户名称', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const cloud = { ...pendingPlugin(), id: 'cloud-distinct', name: '同名组件' }
+  const local = { ...cloud, id: 'local-distinct', local: true, status: 0 }
+  const view = await mount(initial, undefined, [cloud, local])
+  await vi.waitFor(() => expect(view.nodes().filter((el) => el.tag === 'article')).toHaveLength(2))
+  expect(view.nodes().filter((el) => el.tag === 'article').flatMap(flattenNodes).filter((el) => el.props.class === 'xtab-store-title').map(nodeText)).toEqual(['同名组件', '同名组件'])
+  expect(view.errors).toEqual([])
+})
+
+it('云端作者列表离线缺席但存在关联工作稿时，编辑复用工作稿而非复制作品', async () => {
+  const initial = desktop()
+  const entry = (initial.navConfig[0].children as any[])[1]
+  entry.config.pluginId = 'cloud-offline-owned'
+  entry.config.pluginOpenSource = true
+  const working = { ...pendingPlugin(), id: 'local-offline-owned', pluginId: entry.config.pluginId, local: true, status: 0, submitted: false, source: source + '\n// latest local' }
+  vi.spyOn(draftStore, 'listScriptDrafts').mockResolvedValue([])
+  const saved = vi.spyOn(draftStore, 'saveScriptDraft').mockImplementation(async (input: any) => ({ ...input, createdAt: 1, updatedAt: 2 }))
+  const view = await mount(initial, entry, [working])
+  await vi.waitFor(() => expect(view.nodes().find((node) => node.props.id === 'xtab-script-code')?.props.value).toContain('// latest local'))
+  expect(saved).not.toHaveBeenCalled()
+  expect(view.change).not.toHaveBeenCalled()
+  expect(view.errors).toEqual([])
+})
+
+it('仅有本机插件工作稿且无脚本草稿时，原入口可以继续编辑已有源码', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const working = { ...pendingPlugin(), id: 'local-only-edit', pluginId: 'cloud-only-edit', local: true, status: 0, submitted: false, source: source + '\n// plugin work source' }
+  const view = await mount(initial, undefined, [working])
+  await vi.waitFor(() => expect(storeCard(view, working.name)).toBeTruthy())
+  storeCard(view, working.name).props.onClick()
+  await nextTick()
+  view.button('编辑').props.onClick()
+  await vi.waitFor(() => expect(String(view.nodes().find((node) => node.props.id === 'xtab-script-code')?.props.value || '')).toContain('// plugin work source'))
+  expect(view.errors).toEqual([])
+})
+
+it('较新本机工作稿优先于旧脚本草稿，编辑仍保存到原脚本键', async () => {
+  const initial = desktop()
+  initial.navConfig[0].children = []
+  const cloud = { ...pendingPlugin(), id: 'cloud-latest', status: 1, published: true }
+  const old = { ...fixtureDraft, id: 'original-script-key', pluginId: 'local-latest', source: source + '\n// older', updatedAt: 10 }
+  const working = { ...cloud, id: 'local-latest', pluginId: cloud.id, local: true, status: 0, submitted: false, source: source + '\n// newest functionality', updatedAt: '2026-12-27T10:00:00Z' }
+  vi.spyOn(draftStore, 'listScriptDrafts').mockResolvedValue([old as any])
+  vi.spyOn(draftStore, 'readScriptDraft').mockImplementation(async (id) => id === old.id ? old as any : null)
+  const saved = vi.spyOn(draftStore, 'saveScriptDraft').mockImplementation(async (input: any) => ({ ...input, createdAt: 1, updatedAt: Date.now() }))
+  const view = await mount(initial, undefined, [cloud, working])
+  await vi.waitFor(() => expect(view.nodes().filter((node) => node.tag === 'article')).toHaveLength(1))
+  view.nodes().find((node) => node.tag === 'article')!.props.onClick()
+  await nextTick()
+  view.button('编辑').props.onClick()
+  await vi.waitFor(() => expect(String(view.nodes().find((node) => node.props.id === 'xtab-script-code')?.props.value || '')).toContain('// newest functionality'))
+  view.button('保存').props.onClick()
+  await vi.waitFor(() => expect(saved).toHaveBeenCalled())
+  expect(saved.mock.calls.at(-1)![0]).toMatchObject({ id: old.id, source: expect.stringContaining('// newest functionality') })
+  expect(view.errors).toEqual([])
+})
+
+it('缺少脚本草稿仍按实例 pluginId 统计同一组件，不改变 scriptUid', async () => {
+  const initial = desktop()
+  const cloud = { ...pendingPlugin(), id: 'cloud-count', name: '计数组件' }
+  const working = { ...cloud, id: 'local-count', pluginId: cloud.id, local: true, status: 0, submitted: true }
+  initial.navConfig[0].children = [{ id: 'card-count', type: 'component', component: 'xtabScript', name: cloud.name, size: '2x2', config: { scriptUid: 'script-missing', pluginId: working.id, localDraft: true } }] as any
+  const view = await mount(initial, undefined, [cloud, working])
+  await vi.waitFor(() => expect(nodeText(storeCard(view, cloud.name))).toContain('1 个实例'))
+  expect(view.change).not.toHaveBeenCalled()
 })
