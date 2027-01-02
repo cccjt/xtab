@@ -30,6 +30,42 @@ it('天气读取唯一配置默认值，写入不影响其他实例且不保存�
   ).rejects.toThrow('天气')
 })
 
+it('B站优化版网页插件配置接受主题、面板与旧键迁移标记，拒绝业务键与非法值', async () => {
+  vi.mocked(readStore).mockImplementation(async (key: string) =>
+    (key === 'pagePlugins' ? [{ id: 'p-d91737422ffa4961be3de7f9', source: '' }] : undefined) as never,
+  )
+  const page = 'page-p-d91737422ffa4961be3de7f9'
+  const rect = { left: 10, top: 20, width: 800, height: 600 }
+  const accepted: Array<[string, any]> = [
+    ['listTheme', 'dark'],
+    ['playerTheme', 'light'],
+    ['playbackMode', 'last'],
+    ['playbackLayout', 'original'],
+    ['cardWidth', 420],
+    ['playbackLast', 'pip'],
+    ['playerPanel', 570],
+    ['playerRect', rect],
+    ['legacyMigrated:listTheme', true],
+    ['legacyMigrated:playerRect', true],
+  ]
+  for (const [key, value] of accepted)
+    await expect(operateComponentStorage(document, { component: page, kind: 'config', action: 'set', key, value })).resolves.toBeDefined()
+  expect((await operateComponentStorage(document, { component: page, kind: 'config', action: 'get', key: 'listTheme' })).result).toBe('dark')
+  expect((await operateComponentStorage(document, { component: page, kind: 'config', action: 'get', key: 'playerRect' })).result).toEqual(rect)
+  for (const [key, value] of [
+    ['listTheme', 'blue'],
+    ['playbackMode', 'unknown'],
+    ['cardWidth', '420'],
+    ['cardWidth', 100],
+    ['playerPanel', -1],
+    ['playerRect', { left: 1, top: 2, width: 0, height: 3 }],
+    ['legacyMigrated:listTheme', 'yes'],
+    ['legacyMigrated:unknown', true],
+    ['now', { tmp: 20 }],
+  ] as Array<[string, any]>)
+    await expect(operateComponentStorage(document, { component: page, kind: 'config', action: 'set', key, value })).rejects.toThrow('组件')
+})
+
 it('旧天气偏好迁移只保留城市配置，读取失败不覆写', async () => {
   vi.mocked(readStore).mockRejectedValueOnce(Error('读取失败'))
   await expect(operateComponentStorage(document, { component, kind: 'config', action: 'get', key: 'preferences' })).rejects.toThrow(

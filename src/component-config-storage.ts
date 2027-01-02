@@ -131,6 +131,21 @@ function preferenceShape(value: Json, fields: Record<string, (value: Json) => bo
   )
 }
 
+/** B站优化版偏好与读取结果类型保持一致：主题、打开方式、布局、卡片宽度与播放器面板尺寸。 */
+function validBilibiliPreference(key: string, value: Json): boolean {
+  const finite = (item: Json) => typeof item === 'number' && Number.isFinite(item)
+  const positive = (item: Json) => finite(item) && (item as number) > 0
+  if (key === 'listTheme' || key === 'playerTheme') return value === 'light' || value === 'dark'
+  if (key === 'playbackMode') return value === 'popup' || value === 'pip' || value === 'page' || value === 'last'
+  if (key === 'playbackLast') return value === 'popup' || value === 'pip' || value === 'page'
+  if (key === 'playbackLayout') return value === 'douyin' || value === 'original'
+  if (key === 'cardWidth') return typeof value === 'number' && Number.isInteger(value) && value >= 200 && value <= 800
+  if (key === 'playerPanel') return finite(value) && (value as number) >= 0 && (value as number) <= 1200
+  if (key === 'playerRect')
+    return preferenceShape(value, { left: finite, top: finite, width: positive, height: positive })
+  return false
+}
+
 /** 已知组件拒绝业务键和嵌套响应；第三方配置仍遵循普通 JSON 契约。 */
 function checkPreference(kind: string, key: string, value: Json): void {
   const keys: Record<string, string[]> = {
@@ -138,11 +153,17 @@ function checkPreference(kind: string, key: string, value: Json): void {
     hotSearch: ['preferences'],
     notes: ['preferences'],
     calendar: ['weekBegin1'],
-    bilibili: ['playbackMode', 'playbackLayout', 'cardWidth'],
+    bilibili: ['playbackMode', 'playbackLayout', 'cardWidth', 'listTheme', 'playerTheme', 'playbackLast', 'playerPanel', 'playerRect'],
     movie: ['movie:settings', 'movie:sites', 'movie:siteId'],
     clock: ['settings'],
     search: ['engines'],
     translate: ['from', 'to', 'appid', 'secret'],
+  }
+  if (kind === 'bilibili' && key.startsWith('legacyMigrated:')) {
+    // 旧站点偏好迁移标记只允许 B 站优化版已知配置键与布尔 true。
+    if (!keys.bilibili.includes(key.slice('legacyMigrated:'.length))) throw Error('该键不是组件配置，业务数据请使用独立接口')
+    if (value !== true) throw Error('组件偏好值类型无效')
+    return
   }
   if (keys[kind] && !keys[kind].includes(key)) throw Error('该键不是组件配置，业务数据请使用独立接口')
   const string = (item: Json) => typeof item === 'string'
@@ -179,7 +200,7 @@ function checkPreference(kind: string, key: string, value: Json): void {
   if (
     (kind === 'calendar' && !boolean(value)) ||
     (kind === 'translate' && !string(value)) ||
-    (kind === 'bilibili' && !(key === 'cardWidth' ? number(value) : string(value)))
+    (kind === 'bilibili' && !validBilibiliPreference(key, value))
   )
     throw Error('组件偏好值类型无效')
   if (
