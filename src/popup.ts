@@ -251,7 +251,6 @@ createApp({
       const errorText = actionError.value || loadError.value
       return h('div', { class: 'popup' }, [
         h('div', { class: 'popup-brand' }, [h('span', { class: 'brand-mark' }, 'x'), h('strong', 'xTab'), h('small', '新标签页')]),
-        h('p', '让每一次打开，都成为新的开始。'),
         h('section', { class: 'popup-plugins' }, [
           h('div', { class: 'popup-plugins-head' }, [
             h('strong', null, current ? `本页网页插件（${activeCount}）` : '本页网页插件'),
