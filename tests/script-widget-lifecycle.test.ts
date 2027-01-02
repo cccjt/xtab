@@ -1578,7 +1578,7 @@ it('天气静态入口沿用组件尺寸与深色加载底，不出现默认高�
     card.attrs.onClick({ type: 'click', stopPropagation() {} })
     await vi.advanceTimersByTimeAsync(10)
     expect(second.exposed.status().detail.options).toEqual({
-      width: 920, height: 600, radius: 22, background: '#101623', color: '#e9edf5', header: false,
+      width: 920, height: 600, radius: 22, background: '#101623', color: '#e9edf5', header: false, closeOnBackdrop: true,
     })
     const dialog = second.detail()
     expect(dialog.attrs.style['--script-detail-width']).toBe('920px')
@@ -1587,11 +1587,21 @@ it('天气静态入口沿用组件尺寸与深色加载底，不出现默认高�
     expect(dialog.attrs.style['--script-detail-color']).toBe('#e9edf5')
     expect(dialog.attrs.class).toContain('has-custom-header')
     expect(dialog.children[0].attrs.style.display).toBe('none')
-    await second.exposed.changeView('card')
+    // 点击详情窗口外的遮罩区域关闭天气详情。
+    second.detailElement.getBoundingClientRect = () => ({ left: 100, top: 100, width: 920, height: 600, right: 1020, bottom: 700 })
+    dialog.attrs.onClick({ clientX: 10, clientY: 10 })
+    await vi.advanceTimersByTimeAsync(10)
+    expect(second.detailElement.open).toBe(false)
+    expect(second.exposed.status().view).toBe('card')
 
-    // 旧版天气 open() 只传尺寸和圆角，同样补齐深色底，避免加载层保持白色。
+    // 旧版天气 open() 只传尺寸和圆角，同样补齐深色底与遮罩关闭，避免加载层保持白色。
     await second.exposed.changeView('detail', { options: { width: 920, height: 600, header: false, radius: 22 } })
-    expect(second.exposed.status().detail.options).toMatchObject({ width: 920, height: 600, background: '#101623', color: '#e9edf5' })
+    expect(second.exposed.status().detail.options).toMatchObject({
+      width: 920, height: 600, background: '#101623', color: '#e9edf5', closeOnBackdrop: true,
+    })
+    // 显式传入 false 时仍可关闭遮罩关闭能力。
+    await second.exposed.updateDetail({ closeOnBackdrop: false })
+    expect(second.exposed.status().detail.options.closeOnBackdrop).toBe(false)
     first.unmount(); second.unmount()
   } finally { vi.useRealTimers() }
 })

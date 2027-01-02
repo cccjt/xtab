@@ -30,8 +30,8 @@ function weatherOwnHeader(source){
  const text=typeof source==='string'?source:'';
  return /^\/\/[ \t]*@name[ \t]+天气[ \t]*(?:\r?\n|$)/m.test(text)&&(/^\/\/[ \t]*@author[ \t]+云创未来[ \t]*(?:\r?\n|$)/m.test(text)||text.includes('原版天气卡片与详情'))&&text.includes('wx-detail')&&text.includes('weather-icon');
 }
-// 官方天气详情自绘深色外框；静态入口沿用组件声明的尺寸与底色，避免默认高度留白和白色加载层。
-const WEATHER_PLUGIN_ID='p-7b98e5524bd64d52bbcb80bb',WEATHER_DETAIL_DEFAULTS={width:920,height:600,radius:22,background:'#101623',color:'#e9edf5'};
+// 官方天气详情自绘深色外框；静态入口沿用组件声明的尺寸与底色，避免默认高度留白和白色加载层，并支持点击遮罩关闭。
+const WEATHER_PLUGIN_ID='p-7b98e5524bd64d52bbcb80bb',WEATHER_DETAIL_DEFAULTS={width:920,height:600,radius:22,background:'#101623',color:'#e9edf5',closeOnBackdrop:true};
 /** 读取脚本头部版本号，用于避免旧插件包回源覆盖已升级的本地源码。 */
 function scriptVersion(source){try{return scriptMetadata(source).version||''}catch{return ''}}
 /** 仅当回源源码版本严格低于当前源码时返回 true；缺少版本信息时保持旧口径允许回源。 */
