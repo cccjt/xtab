@@ -72,6 +72,7 @@ beforeEach(() => {
         tabMessages.push({ tabId, message })
       },
       query: async () => [{ id: 1 }],
+      get: async (id: number) => ({ id, url: id === 1 ? 'https://a.test/home' : 'https://b.test/' }),
       create: async () => ({}),
     },
     storage: {
@@ -148,13 +149,54 @@ it('网页上下文不能安装或全局启停，只能处理本页状态', asyn
   ).rejects.toThrow('只能在扩展页面')
 })
 
-it('外观设置收敛到可用范围并广播给所有页面', async () => {
-  const settings = (await pagePluginService(
-    { type: 'pagePlugin', action: 'settings', params: { settings: { size: 999, opacity: 0, side: 'left' } } },
+it('扩展图标面板按标签页读取生效插件、设置菜单与错误，并可直接停用与执行设置', async () => {
+  await pagePluginService(
+    { type: 'pagePlugin', action: 'install', params: { id: 'p1', name: '页面脚本', version: '1.0.0', source } },
+    extensionSender,
+  )
+  const replies: any[] = []
+  const listeners: Array<(message: any) => void> = []
+  handlePagePluginPort({
+    name: 'xtab-page-plugin:p1',
+    sender: { tab: { id: 1 }, url: 'https://a.test/home' },
+    onMessage: { addListener: (fn: (message: any) => void) => listeners.push(fn) },
+    onDisconnect: { addListener() {} },
+    postMessage: (message: any) => replies.push(message),
+    disconnect() {},
+  })
+  listeners[0]!({
+    id: 1,
+    type: 'menu',
+    payload: {
+      command: 3,
+      label: '主题',
+      control: { type: 'select', value: 'light', options: [{ value: 'light', label: '浅色' }, { value: 'dark', label: '深色' }] },
+    },
+  })
+  await vi.waitFor(() => expect(replies).toHaveLength(1))
+  const popup = (await pagePluginService(
+    { type: 'pagePlugin', action: 'popupState', params: { tabId: 1 } },
     extensionSender,
   )) as any
-  expect(settings).toMatchObject({ size: 56, opacity: 0.4, side: 'left' })
-  expect(tabMessages.some(({ message }) => message.type === 'pagePlugin:settings')).toBe(true)
+  expect(popup).toMatchObject({ host: 'a.test', plugins: [{ id: 'p1', siteDisabled: false }] })
+  expect(popup.plugins[0].menus).toEqual([
+    { command: 3, label: '主题', control: { type: 'select', value: 'light', options: [{ value: 'light', label: '浅色' }, { value: 'dark', label: '深色' }] } },
+  ])
+  expect(popup.settings).toBeUndefined()
+  await pagePluginService(
+    { type: 'pagePlugin', action: 'command', params: { tabId: 1, pluginId: 'p1', command: 3, value: 'dark' } },
+    extensionSender,
+  )
+  expect(replies.at(-1)).toEqual({ type: 'command', command: 3, value: 'dark' })
+  const disabled = (await pagePluginService(
+    { type: 'pagePlugin', action: 'siteToggle', params: { id: 'p1', disabled: true, tabId: 1 } },
+    extensionSender,
+  )) as any
+  expect(disabled.plugins[0].siteDisabled).toBe(true)
+  await expect(
+    pagePluginService({ type: 'pagePlugin', action: 'popupState', params: { tabId: 1 } }, contentSender),
+  ).rejects.toThrow('只能在扩展页面')
+  await expect(pagePluginService({ type: 'pagePlugin', action: 'popupState' }, extensionSender)).rejects.toThrow('无法读取当前标签页')
 })
 
 it('未匹配当前页面的用户脚本连接无法调用宿主能力', async () => {
@@ -200,7 +242,8 @@ it('匹配页面的连接可以读写存储并登记菜单', async () => {
   expect(replies[1]).toMatchObject({ id: 2, ok: true, data: '杭州' })
   listeners[0]!({ id: 3, type: 'menu', payload: { command: 7, label: '打开设置' } })
   await vi.waitFor(() => expect(replies).toHaveLength(3))
-  expect(tabMessages.some(({ message }) => message.type === 'pagePlugin:menus' && message.items.length === 1)).toBe(true)
+  expect(sessionStore.get('pp:menu:1:p1')).toEqual([{ command: 7, label: '打开设置' }])
+  expect(tabMessages.some(({ message }) => message.type === 'pagePlugin:menus')).toBe(false)
   // 同一组件会一次登记多个设置，并在切换选项后批量移除、重新登记。
   listeners[0]!({ id: 4, type: 'menu', payload: { command: 8, label: '弹窗播放' } })
   listeners[0]!({ id: 5, type: 'menu', payload: { command: 9, label: '新页面打开' } })

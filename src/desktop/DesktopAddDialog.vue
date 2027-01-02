@@ -4392,7 +4392,7 @@ export default {
             webBlocked(item)
               ? h('p', { class: 'xtab-web-note' }, '该组件需要安装 xTab 扩展后才能使用，网页版暂不支持网页操作能力。')
               : extensionOnly(item)
-                ? h('p', { class: 'xtab-page-note' }, '该组件会在匹配的网页上运行，安装后可通过页面右侧的浮动球查看与停用。')
+                ? h('p', { class: 'xtab-page-note' }, '该组件会在匹配的网页上运行，安装后可通过扩展图标展开面板查看与停用。')
                 : null,
             item.owned && publication(item).status === 3 && item.reviewReason
               ? h('p', { class: 'xtab-review-reason' }, '驳回原因：' + item.reviewReason)

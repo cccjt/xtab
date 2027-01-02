@@ -826,7 +826,7 @@ export default {setup(){
   const size=sizeOf(item),supportSizes=(Array.isArray(item.sizes)?item.sizes:[]).filter(value=>value!==item.size);
   return h('div',{class:'xtab-detail-page'},[
    h('div',{class:'xtab-detail-hero'},[
-    h('div',null,[h('h2',null,[item.name,webBadge(item)]),h('p',null,item.description),ownerBadges(item),webBlocked(item)?h('p',{class:'xtab-web-note'},'该插件需要安装 xTab 扩展后才能使用，网页版暂不支持网页操作能力。'):extensionOnly(item)?h('p',{class:'xtab-page-note'},'该插件会在匹配的网页上运行，安装后可通过页面右侧的浮动球查看与停用。'):null,item.owned&&publication(item).status===3&&item.reviewReason?h('p',{class:'xtab-review-reason'},'驳回原因：'+item.reviewReason):null]),
+    h('div',null,[h('h2',null,[item.name,webBadge(item)]),h('p',null,item.description),ownerBadges(item),webBlocked(item)?h('p',{class:'xtab-web-note'},'该插件需要安装 xTab 扩展后才能使用，网页版暂不支持网页操作能力。'):extensionOnly(item)?h('p',{class:'xtab-page-note'},'该插件会在匹配的网页上运行，安装后可通过扩展图标展开面板查看与停用。'):null,item.owned&&publication(item).status===3&&item.reviewReason?h('p',{class:'xtab-review-reason'},'驳回原因：'+item.reviewReason):null]),
     h('div',{class:'xtab-detail-meta'},[
      h('span',{class:'author'},[h('i',null,authorInitial(item.author)),h('b',null,item.author||'匿名作者')]),
      item.builtin?null:h('span',{class:'sep'}),

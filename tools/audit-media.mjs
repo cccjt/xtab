@@ -27,7 +27,7 @@ function runtimeFiles() {
       if (candidate && !candidate.endsWith('.d.ts')) visit(candidate)
     }
   }
-  for (const entry of ['src/main.ts', 'src/popup.ts', 'src/plugin-page.ts', 'src/background.ts', 'src/content/page-ball.ts']) visit(entry)
+  for (const entry of ['src/main.ts', 'src/popup.ts', 'src/plugin-page.ts', 'src/background.ts']) visit(entry)
   return found
 }
 

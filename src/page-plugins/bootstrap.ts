@@ -33,7 +33,7 @@ function pagePluginRuntime(meta: RuntimeMeta) {
   let sequence = 0
   let commandId = 0
 
-  /** 运行错误同步给宿主，浮动球据此显示红点与错误摘要。 */
+  /** 运行错误同步给宿主，扩展面板据此显示错误摘要。 */
   function report(error: any) {
     const message = String((error && error.message) || error || '脚本运行失败')
     try {

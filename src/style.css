@@ -1451,8 +1451,9 @@ button:active {
   color: #c3d4c8;
 }
 .popup {
-  width: 310px;
-  padding: 25px;
+  width: 320px;
+  max-height: 600px;
+  padding: 18px 20px;
   background: #f7faf2;
   color: #405b39;
 }
@@ -1462,7 +1463,7 @@ button:active {
   align-items: center;
 }
 .popup-brand strong {
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 500;
 }
 .popup-brand small {
@@ -1473,7 +1474,7 @@ button:active {
 .popup > p {
   font-size: 11px;
   color: #95a489;
-  margin: 21px 0;
+  margin: 10px 0 12px;
 }
 .popup > .primary {
   width: 100%;
@@ -1487,8 +1488,187 @@ button:active {
 .popup .brand-mark {
   box-shadow: none;
 }
-.popup body {
-  width: 310px;
+.popup-plugins {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 10px;
+  border-radius: 12px;
+  background: #eef3e7;
+  max-height: 320px;
+  overflow: auto;
+}
+.popup-plugins-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.popup-plugins-head strong {
+  font-size: 12px;
+  font-weight: 600;
+  color: #405b39;
+}
+.popup-plugins-head small {
+  margin-left: auto;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  color: #9aa890;
+}
+.popup-plugin {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: #ffffff;
+}
+.popup-plugin-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.popup-plugin-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+.popup-plugin-title strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+}
+.popup-plugin-title em {
+  font-style: normal;
+  font-size: 10px;
+  color: #a2af98;
+  white-space: nowrap;
+}
+.popup-plugin-title::after {
+  content: '›';
+  margin-left: auto;
+  font-size: 15px;
+  color: #9aa890;
+  transform: rotate(0deg);
+}
+.popup-plugin-title[aria-expanded='true']::after {
+  transform: rotate(90deg);
+}
+.popup-plugin-off {
+  font-size: 10px;
+  color: #a2af98;
+  white-space: nowrap;
+}
+.popup-link {
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: #2f7a4f;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.popup-link:hover {
+  background: #edf2e6;
+}
+.popup-plugin-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 4px;
+  border-top: 1px solid #edf2e6;
+}
+.popup-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+  font-size: 11px;
+  line-height: 18px;
+}
+.popup-setting-row > span {
+  white-space: nowrap;
+}
+.popup-setting-row select {
+  min-width: 0;
+  width: 110px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid #dbe5d1;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #405b39;
+  font-size: 11px;
+}
+.popup-setting-number {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 110px;
+  color: #8a9a80;
+}
+.popup-setting-number input {
+  min-width: 0;
+  width: 82px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid #dbe5d1;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #405b39;
+  font-size: 11px;
+}
+.popup-menu-button {
+  align-self: flex-start;
+  padding: 5px 8px;
+  border: 1px solid #dbe5d1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #405b39;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: left;
+}
+.popup-menu-button:hover {
+  background: #f2f6ec;
+}
+.popup-empty {
+  margin: 0;
+  padding: 2px;
+  font-size: 11px;
+  color: #9aa890;
+}
+.popup-hint {
+  margin: 0;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: #fff6e6;
+  color: #8a5a12;
+  font-size: 10.5px;
+  line-height: 16px;
+}
+.popup-error {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 15px;
+  color: #c0392b;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 .modal,
 .drawer {

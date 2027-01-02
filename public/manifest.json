@@ -34,17 +34,6 @@
   "content_scripts": [
     {
       "matches": [
-        "http://*/*",
-        "https://*/*"
-      ],
-      "js": [
-        "content/page-ball.js"
-      ],
-      "run_at": "document_idle",
-      "all_frames": false
-    },
-    {
-      "matches": [
         "https://www.baidu.com/s*",
         "https://baidu.com/s*",
         "https://www.bing.com/search*",

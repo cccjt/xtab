@@ -13,6 +13,7 @@ import { prefetchAssets } from '../native/asset-store.js'
 import { createWebsiteIconRenderer, type WebsiteIconRequest } from './website-icon-renderer'
 import { createScriptPageRenderer, type ScriptRenderRequest } from './script-page-render'
 import { clearTabSession, handlePagePluginPort, pagePluginService, type PagePluginMessage } from './page-plugins/service'
+import { startPagePluginBadgeSync } from './page-plugins/badge'
 import { prepareInstalledComponents, startComponentPreparation } from './component-preparation'
 import { searchEnhanceService, type SearchEnhanceRequest } from './search-enhance/service'
 import { searchInstanceIds } from './search-enhance/settings'
@@ -170,8 +171,9 @@ chrome.runtime.onStartup.addListener(() => {
 void startUpdateScheduler().catch(() => undefined)
 // 后台被回收后重新拉起时恢复 AI 常连；未开启时只读一次设置。
 void ensureAiBridgeStarted().catch(() => undefined)
-// 网页插件的注册随 worker 重建恢复，避免浏览器回收后台后脚本失效。
+// 网页插件的注册随 worker 重建恢复，避免浏览器回收后台后脚本失效；同时同步工具栏图标提醒。
 startComponentPreparation()
+startPagePluginBadgeSync(chrome as unknown as Parameters<typeof startPagePluginBadgeSync>[0])
 // 浏览器标签栏右键“添加到”分组菜单：点击后直接写入桌面配置并沿用现有同步。
 startTabGroupMenu(chrome, {
   loadDesktop: async () => (await dispatch({ type: 'load', localOnly: true })).document.snapshot,

@@ -96,6 +96,28 @@ it('全部停用时只清理不注册，浏览器回收后台后可重复同步'
   expect(calls.unregister[0]).toEqual({ ids: ['xtab-page-old'] })
 })
 
+it('本站停用的站点写入排除范围，刷新后不再注入脚本', async () => {
+  state.set('pagePlugins', [
+    {
+      id: 'p1',
+      name: '页面脚本',
+      version: '1.0.0',
+      source,
+      enabled: true,
+      siteDisabled: ['a.test'],
+      installedAt: 1,
+      updatedAt: 1,
+    },
+  ])
+  const { api, calls } = apiOf()
+  await syncRegistrations({ userScripts: api })
+  expect(calls.register[0]![0].excludeMatches).toEqual([
+    'https://a.test/private/*',
+    'http://a.test/*',
+    'https://a.test/*',
+  ])
+})
+
 it('all_urls 展开为已授权的 http 与 https，注册失败原因会回传', async () => {
   state.set('pagePlugins', [
     {

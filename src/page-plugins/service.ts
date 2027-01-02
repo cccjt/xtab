@@ -4,17 +4,15 @@ import { syncRegistrations, userScriptCapability } from './register'
 import {
   clearSiteDisabled,
   installPagePlugin,
-  readBallSettings,
   readPagePlugins,
-  saveBallSettings,
   setPagePluginEnabled,
   setSiteDisabled,
   siteDisabled as siteOff,
   uninstallPagePlugin,
   restoreDesktopPagePlugin,
-  type BallSettings,
   type PagePlugin,
 } from './store'
+import { refreshPagePluginBadges } from './badge'
 import { scriptStorageService } from '../script-storage'
 import { getConfigLocation } from '../config-location'
 import { readStore, watchStore } from '../storage'
@@ -56,6 +54,7 @@ interface PluginView {
 
 const ACTIONS = new Set([
   'state',
+  'popupState',
   'list',
   'status',
   'retryRegistration',
@@ -65,7 +64,6 @@ const ACTIONS = new Set([
   'toggle',
   'siteToggle',
   'clearSites',
-  'settings',
   'openManage',
   'command',
 ])
@@ -84,7 +82,6 @@ let menuWrites: Promise<void> = Promise.resolve()
 function updateMenus(tabId: number, pluginId: string, update: (items: MenuItem[]) => MenuItem[]): Promise<void> {
   const task = menuWrites.then(async () => {
     await writeSession(MENU_PREFIX + tabId + ':' + pluginId, update(await menusOf(tabId, pluginId)))
-    await pushMenus(tabId, pluginId)
   })
   menuWrites = task.catch(() => undefined)
   return task
@@ -110,7 +107,10 @@ function pageUrl(sender: Sender): string {
 
 function siteHost(url: string): string {
   try {
-    return new URL(url).hostname.toLowerCase()
+    const target = new URL(url)
+    // 仅网页地址可作为站点标识，扩展页与浏览器内部页不参与站点停用。
+    if (!['http:', 'https:'].includes(target.protocol)) return ''
+    return target.hostname.toLowerCase()
   } catch {
     return ''
   }
@@ -148,26 +148,6 @@ async function writeSession(key: string, value: unknown): Promise<void> {
   }
 }
 
-async function notifyTab(tabId: number, message: unknown): Promise<void> {
-  try {
-    await chromeApi()?.tabs?.sendMessage(tabId, message)
-  } catch {
-    /* 标签页可能已关闭或不含内容脚本。 */
-  }
-}
-
-/** 设置变化后让所有已打开的页面重新拉取状态。 */
-async function broadcast(message: unknown): Promise<void> {
-  const api = chromeApi()
-  if (!api?.tabs?.query) return
-  try {
-    const tabs: Array<{ id?: number }> = await api.tabs.query({})
-    for (const tab of tabs) if (typeof tab.id === 'number') void api.tabs.sendMessage(tab.id, message).catch(() => undefined)
-  } catch {
-    /* 浏览器不允许遍历标签页时忽略。 */
-  }
-}
-
 /** 标签页关闭或跳转后清理旧的菜单与错误缓存。 */
 export async function clearTabSession(tabId: number): Promise<void> {
   const area = await sessionArea()
@@ -191,21 +171,12 @@ async function errorsOf(tabId: number, pluginId: string): Promise<RuntimeError[]
   return readSession<RuntimeError>(ERROR_PREFIX + tabId + ':' + pluginId)
 }
 
-async function pushMenus(tabId: number, pluginId: string): Promise<void> {
-  await notifyTab(tabId, { type: 'pagePlugin:menus', pluginId, items: await menusOf(tabId, pluginId) })
-}
-
-async function pushError(tabId: number, pluginId: string): Promise<void> {
-  const errors = await errorsOf(tabId, pluginId)
-  await notifyTab(tabId, { type: 'pagePlugin:error', pluginId, error: errors[errors.length - 1] || null, errors })
-}
-
 /** 当前地址上应当生效的插件；被站点停用的仍返回，便于在面板里恢复。 */
 async function matchedPlugins(url: string): Promise<PagePlugin[]> {
   return (await readPagePlugins()).filter((plugin) => plugin.enabled && rulesApply(plugin, url))
 }
 
-/** 内容脚本与商城共用的只读状态。 */
+/** 标签页当前状态：扩展图标面板与页面上下文共用同一份生效插件、设置菜单与错误。 */
 export async function pagePluginState(url: string, tabId?: number): Promise<unknown> {
   const host = siteHost(url)
   const plugins = url ? await matchedPlugins(url) : []
@@ -222,18 +193,16 @@ export async function pagePluginState(url: string, tabId?: number): Promise<unkn
     })
   return {
     capability: await userScriptCapability(),
-    settings: await readBallSettings(),
     host,
     plugins: views,
   }
 }
 
-/** 管理页与内容脚本共用的只读列表；只有扩展页面才能附带源码用于本机组件展示。 */
+/** 管理页共用的只读列表；只有扩展页面才能附带源码用于本机组件展示。 */
 async function listState(includeSource = false): Promise<unknown> {
   return {
     preparation: await readStore<PreparationStatus>(PREPARATION_KEY),
     capability: await userScriptCapability(),
-    settings: await readBallSettings(),
     plugins: (await readPagePlugins()).map((plugin) => ({
       id: plugin.id,
       name: plugin.name,
@@ -313,13 +282,13 @@ async function handleBridge(pluginId: string, tabId: number, url: string, messag
       },
     ].slice(-MAX_ERRORS)
     await writeSession(ERROR_PREFIX + tabId + ':' + pluginId, next)
-    await pushError(tabId, pluginId)
     return
   }
   if (typeof message.id !== 'number') return
   try {
     const plugin = (await readPagePlugins()).find((item) => item.id === pluginId)
-    if (!plugin || !plugin.enabled || !rulesApply(plugin, url)) throw Error('插件已停用或不再匹配当前页面')
+    if (!plugin || !plugin.enabled || !rulesApply(plugin, url) || siteOff(plugin, siteHost(url)))
+      throw Error('插件已停用或不再匹配当前页面')
     const payload = message.payload ?? {}
     let data: unknown
     if (message.type === 'storage') {
@@ -412,6 +381,26 @@ export function handlePagePluginPort(port: any): void {
   })
 }
 
+/** 解析当前操作对应的标签页：扩展面板按显式 tabId 读取，内容脚本取 sender.tab。 */
+async function targetTab(sender: Sender, tabIdParam: unknown): Promise<{ id: number; url: string } | null> {
+  if (extensionSender(sender) && tabIdParam !== undefined && tabIdParam !== null && tabIdParam !== '') {
+    const tabId = Number(tabIdParam)
+    if (!Number.isInteger(tabId) || tabId <= 0) return null
+    try {
+      const tab = await chromeApi()?.tabs?.get?.(tabId)
+      const url = typeof tab?.url === 'string' ? tab.url : typeof tab?.pendingUrl === 'string' ? tab.pendingUrl : ''
+      return url ? { id: tabId, url } : null
+    } catch {
+      return null
+    }
+  }
+  if (typeof sender.tab?.id === 'number') {
+    const url = pageUrl(sender)
+    return url ? { id: sender.tab.id, url } : null
+  }
+  return null
+}
+
 /** 内容脚本、插件商城与用户脚本共用的消息入口。 */
 export async function pagePluginService(message: PagePluginMessage, sender: Sender = {}): Promise<unknown> {
   const action = message?.action
@@ -425,6 +414,13 @@ export async function pagePluginService(message: PagePluginMessage, sender: Send
     return pagePluginState(url, sender.tab?.id)
   }
 
+  if (action === 'popupState') {
+    if (!extensionSender(sender)) throw Error('只能在扩展页面查看网页插件')
+    const target = await targetTab(sender, params.tabId)
+    if (!target) throw Error('无法读取当前标签页')
+    return pagePluginState(target.url, target.id)
+  }
+
   if (action === 'list' || action === 'status') return listState(extensionSender(sender))
 
   // 用户完成浏览器授权后恢复已安装脚本，内容脚本无权触发全局注册。
@@ -433,7 +429,7 @@ export async function pagePluginService(message: PagePluginMessage, sender: Send
     if (action === 'restoreDesktop') await restoreDesktopPagePlugin(String(params.id || ''), String(params.instanceId || ''))
     const preparation = await prepareInstalledComponents({ retry: action === 'retryRegistration' })
     const result = await syncRegistrations()
-    await broadcast({ type: 'pagePlugin:refresh' })
+    await refreshPagePluginBadges()
     return { ...((await syncedState(result)) as object), preparation }
   }
 
@@ -448,7 +444,7 @@ export async function pagePluginService(message: PagePluginMessage, sender: Send
       })
     } else await uninstallPagePlugin(String(params.id || ''))
     const result = await syncRegistrations()
-    await broadcast({ type: 'pagePlugin:refresh' })
+    await refreshPagePluginBadges()
     return syncedState(result)
   }
 
@@ -456,42 +452,37 @@ export async function pagePluginService(message: PagePluginMessage, sender: Send
     if (!extensionSender(sender)) throw Error('只能在扩展页面启用或停用网页插件')
     await setPagePluginEnabled(String(params.id || ''), params.enabled === true)
     const result = await syncRegistrations()
-    await broadcast({ type: 'pagePlugin:refresh' })
+    await refreshPagePluginBadges()
     return syncedState(result)
   }
 
   if (action === 'siteToggle') {
-    const tabId = sender.tab?.id
-    const url = pageUrl(sender)
-    if (typeof tabId !== 'number' || !url) throw Error('只能在网页中停用站点')
-    const host = siteHost(url)
+    const target = await targetTab(sender, params.tabId)
+    if (!target) throw Error('只能在网页中停用站点')
+    const host = siteHost(target.url)
     if (!host) throw Error('当前页面没有可停用的域名')
     await setSiteDisabled(String(params.id || ''), host, params.disabled === true)
-    // 站点停用不改变注册范围，只需让当前页面重新拉取状态。
-    await broadcast({ type: 'pagePlugin:refresh' })
-    return pagePluginState(url, tabId)
+    // 本站停用会更新排除范围并刷新图标提醒，页面刷新后不再注入脚本。
+    await syncRegistrations()
+    await refreshPagePluginBadges()
+    return pagePluginState(target.url, target.id)
   }
 
   if (action === 'clearSites') {
     if (!extensionSender(sender)) throw Error('只能在扩展页面恢复站点')
     await clearSiteDisabled(String(params.id || ''))
-    await broadcast({ type: 'pagePlugin:refresh' })
+    await syncRegistrations()
+    await refreshPagePluginBadges()
     return listState(true)
   }
 
-  if (action === 'settings') {
-    const patch = (params.settings ?? params.patch ?? {}) as Partial<BallSettings>
-    const settings = await saveBallSettings(patch)
-    await broadcast({ type: 'pagePlugin:settings', settings })
-    return settings
-  }
-
   if (action === 'command') {
-    const tabId = sender.tab?.id
-    if (typeof tabId !== 'number') throw Error('只能在网页中执行插件命令')
-    const port = bridges.get(tabId + ':' + String(params.pluginId || ''))
+    const target = await targetTab(sender, params.tabId)
+    if (!target) throw Error('只能在网页中执行插件命令')
+    const pluginId = String(params.pluginId || '')
+    const port = bridges.get(target.id + ':' + pluginId)
     if (!port) throw Error('插件尚未连接，请刷新页面')
-    const menu = (await menusOf(tabId, String(params.pluginId))).find((item) => item.command === Number(params.command))
+    const menu = (await menusOf(target.id, pluginId)).find((item) => item.command === Number(params.command))
     if (!menu) throw Error('设置已更新，请重试')
     if (menu.control?.type === 'select' && !menu.control.options.some((option) => option.value === params.value))
       throw Error('下拉设置值无效')

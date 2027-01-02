@@ -30,36 +30,11 @@ export interface PagePluginInput {
   source: string
 }
 
-/** 浮动球的用户外观设置；所有字段有固定范围，非法值回落到默认。 */
-export interface BallSettings {
-  side: 'left' | 'right'
-  offsetY: number
-  size: number
-  opacity: number
-  expand: 'hover' | 'click'
-  theme: 'auto' | 'light' | 'dark'
-  accent: string
-  badge: boolean
-}
-
 const PLUGINS_KEY = 'pagePlugins'
-const SETTINGS_KEY = 'pagePluginSettings'
 const KEY = /^[A-Za-z0-9_-]{1,64}$/
 const HOST = /^[a-z\d.-]{1,253}$/
-const COLOR = /^#[0-9a-f]{6}$/i
 export const MAX_PAGE_PLUGINS = 24
 const MAX_SITES = 200
-
-export const DEFAULT_BALL_SETTINGS: BallSettings = {
-  side: 'right',
-  offsetY: 50,
-  size: 48,
-  opacity: 0.92,
-  expand: 'hover',
-  theme: 'auto',
-  accent: '#1476e4',
-  badge: true,
-}
 
 /** 只接受有界文本；超长直接拒绝，不做静默截断。 */
 function text(value: unknown, max: number, required = false): string {
@@ -329,40 +304,6 @@ export async function clearSiteDisabled(id: string): Promise<PagePlugin | null> 
     if (!item) return null
     const next: PagePlugin = { ...item, siteDisabled: [], updatedAt: Date.now() }
     await write(list.map((row) => (row.id === id ? next : row)))
-    return next
-  })
-}
-
-function clamp(value: unknown, min: number, max: number, fallback: number): number {
-  const number = Number(value)
-  if (!Number.isFinite(number)) return fallback
-  return Math.min(max, Math.max(min, number))
-}
-
-/** 设置项统一收敛到可用范围，避免异常值把球放到屏幕外或完全透明。 */
-export function normalizeSettings(value: unknown): BallSettings {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return { ...DEFAULT_BALL_SETTINGS }
-  const row = value as Record<string, unknown>
-  return {
-    side: row.side === 'left' ? 'left' : 'right',
-    offsetY: Math.round(clamp(row.offsetY, 0, 100, DEFAULT_BALL_SETTINGS.offsetY)),
-    size: Math.round(clamp(row.size, 32, 56, DEFAULT_BALL_SETTINGS.size)),
-    opacity: Math.round(clamp(row.opacity, 0.4, 1, DEFAULT_BALL_SETTINGS.opacity) * 100) / 100,
-    expand: row.expand === 'click' ? 'click' : 'hover',
-    theme: row.theme === 'light' || row.theme === 'dark' ? row.theme : 'auto',
-    accent: typeof row.accent === 'string' && COLOR.test(row.accent) ? row.accent.toLowerCase() : DEFAULT_BALL_SETTINGS.accent,
-    badge: row.badge !== false,
-  }
-}
-
-export async function readBallSettings(): Promise<BallSettings> {
-  return normalizeSettings(await readStore<unknown>(SETTINGS_KEY))
-}
-
-export async function saveBallSettings(patch: Partial<BallSettings>): Promise<BallSettings> {
-  return withStoreLock(async () => {
-    const next = normalizeSettings({ ...(await readBallSettings()), ...patch })
-    await writeStore(SETTINGS_KEY, next)
     return next
   })
 }

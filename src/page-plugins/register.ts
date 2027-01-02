@@ -65,13 +65,22 @@ function patternsOf(values: string[]): string[] {
   return result
 }
 
+/** 用户排除规则与“本站停用”合并为浏览器排除范围，停用站点不再注入脚本。 */
+function excludedPatterns(plugin: PagePlugin): string[] {
+  const result = patternsOf(plugin.excludes)
+  for (const host of plugin.siteDisabled)
+    for (const pattern of [`http://${host}/*`, `https://${host}/*`]) if (!result.includes(pattern)) result.push(pattern)
+  return result
+}
+
 function registration(plugin: PagePlugin): RegistrationScript {
+  const excludeMatches = excludedPatterns(plugin)
   return {
     id: SCRIPT_PREFIX + plugin.id,
     matches: patternsOf(plugin.matches),
-    ...(plugin.excludes.length ? { excludeMatches: patternsOf(plugin.excludes) } : {}),
+    ...(excludeMatches.length ? { excludeMatches } : {}),
     runAt: plugin.runAt,
-    // 只注入主框架，避免同一页面多处浮动球与重复副作用。
+    // 只注入主框架，避免同一页面重复执行副作用。
     allFrames: false,
     js: [{ code: buildPagePluginCode({ ...plugin, description: '' }) }],
   }

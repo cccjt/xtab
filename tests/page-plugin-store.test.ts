@@ -1,13 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { readStore, writeStore } from '../src/storage'
 import {
-  DEFAULT_BALL_SETTINGS,
   clearSiteDisabled,
   installPagePlugin,
   MAX_PAGE_PLUGINS,
-  readBallSettings,
   readPagePlugins,
-  saveBallSettings,
   setPagePluginEnabled,
   setSiteDisabled,
   siteDisabled,
@@ -95,12 +92,4 @@ it('数量上限、重复标识与损坏记录都不会破坏已安装列表', a
   await expect(installPagePlugin({ id: 'extra', name: '超出', version: '1.0.0', source: pageSource() })).rejects.toThrow('最多')
   expect(await uninstallPagePlugin('p0')).toBe(true)
   expect(await uninstallPagePlugin('p0')).toBe(false)
-})
-
-it('外观设置只接受范围值，非法输入回落到默认', async () => {
-  expect(await readBallSettings()).toEqual(DEFAULT_BALL_SETTINGS)
-  const saved = await saveBallSettings({ side: 'left', size: 900, opacity: 0, expand: 'click', theme: 'dark', accent: 'red' })
-  expect(saved).toMatchObject({ side: 'left', size: 56, opacity: 0.4, expand: 'click', theme: 'dark', accent: DEFAULT_BALL_SETTINGS.accent })
-  const clamped = await saveBallSettings({ offsetY: -20, size: 2, badge: false })
-  expect(clamped).toMatchObject({ offsetY: 0, size: 32, badge: false, side: 'left' })
 })
