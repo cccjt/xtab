@@ -76,12 +76,10 @@ const css = `
 .static-tabs{display:flex;flex-direction:column;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;border-radius:inherit;background:#303744;color:#f5f7fa;font:inherit;line-height:1.5;container-type:inline-size}
 .toolbar{display:flex;flex:0 0 auto;min-width:0;min-height:0;max-height:45%;overflow:auto;scrollbar-width:none}
 .tabs{display:flex;flex:1 1 0;min-width:0;min-height:0;overflow:auto;gap:.33em;padding:.5em .67em 0;scrollbar-width:none;overscroll-behavior:contain}
-.detail{flex:0 0 auto;align-self:center;max-width:30%;min-width:0;margin:.25em .5em 0 0;padding:0 .25em;border:0;border-radius:.25em;background:transparent;color:#b4bac5;font:inherit;overflow-wrap:anywhere;cursor:pointer}
-.detail:hover{color:#fff;background:#ffffff15}
 .tab{flex:0 0 auto;max-width:100%;border:0;border-radius:.25em;background:transparent;color:#b4bac5;padding:0 .25em;font:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
 .tab[aria-selected="true"]{background:#ffffff15;color:#fff;font-weight:600}
 .tab:hover{background:#ffffff0d;color:#fff}
-.tab:focus-visible,.item:focus-visible,.panel:focus-visible,.detail:focus-visible{outline:2px solid #9bc3ff;outline-offset:-2px}
+.tab:focus-visible,.item:focus-visible,.panel:focus-visible{outline:2px solid #9bc3ff;outline-offset:-2px}
 .panel{flex:1 1 0;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;padding:.25em .67em 0}
 .list{margin:0;padding:0;list-style:none;height:100%;display:flex;flex-direction:column}
 .list>li{flex:0 0 25%;min-height:0;display:flex;align-items:center;overflow:hidden}
@@ -184,16 +182,24 @@ export function renderStaticTabs(root, data, { onOpen, onChange, onDetail } = {}
   });
   // 阻止卡片级详情/拖动/滚轮监听处理内部交互，但保留链接与滚动的默认行为。
   for (const type of ['click', 'dblclick', 'auxclick', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'keydown', 'keyup', 'wheel']) listen(wrapper, type, event => event.stopPropagation());
-  toolbar.append(tablist);
-  // 复杂交互仍从明确的详情按钮进入，列表空白和滚动不会隐式唤醒组件。
-  if (typeof onDetail === 'function') {
-    const detail = node('button', 'detail', '↗');
-    detail.type = 'button';
-    detail.setAttribute('aria-label', '打开详情');
-    detail.setAttribute('title', '打开详情');
-    listen(detail, 'click', event => { event.stopPropagation(); onDetail(event); });
-    toolbar.append(detail);
+  // 榜单标签与文章链接保留各自交互；点击卡片其余空白区域打开详情，文本选择或修饰键不触发。
+  function interactiveTarget(target) {
+    let node = target;
+    while (node && node !== wrapper) {
+      if (typeof node.closest === 'function' && node.closest('.tab,.item')) return true;
+      const classes = typeof node.className === 'string' ? node.className.split(/\s+/) : [];
+      if (classes.includes('tab') || classes.includes('item')) return true;
+      node = node.parentElement || node.parent;
+    }
+    return false;
   }
+  listen(wrapper, 'click', event => {
+    if (typeof onDetail !== 'function' || event.defaultPrevented || event.button > 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    if (interactiveTarget(event.target)) return;
+    if (String(doc.getSelection?.()?.toString?.() || '').trim()) return;
+    onDetail(event);
+  });
+  toolbar.append(tablist);
   wrapper.append(toolbar, panel);
   paint();
   root.replaceChildren(style, wrapper);

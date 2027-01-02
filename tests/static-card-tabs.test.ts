@@ -175,16 +175,38 @@ function fire(node: Element, type: string, props: Record<string, unknown> = {}) 
 }
 
 describe('冻结后的宿主榜单交互', () => {
-  it('详情入口仅调用宿主指定动作，不让按钮事件冒泡触发第二次详情', () => {
+  it('右上角详情箭头已移除，点击空白位置打开详情且不冒泡', () => {
     const detail = vi.fn()
     const ui = mount({ onDetail: detail })
-    const button = ui.all().find((node) => node.attributes['aria-label'] === '打开详情')!
-    expect(button).toBeDefined()
-    fire(button, 'click')
+    expect(ui.all().some((node) => node.attributes['aria-label'] === '打开详情' || node.textContent === '↗')).toBe(false)
+    fire(ui.panel(), 'click')
     expect(detail).toHaveBeenCalledTimes(1)
     expect(ui.detail).not.toHaveBeenCalled()
+    const panel = ui.panel()
+    fire(ui.all().find((node) => node.className === 'toolbar')!, 'click')
+    expect(detail).toHaveBeenCalledTimes(2)
     ui.clear()
-    fire(button, 'click')
+    fire(panel, 'click')
+    expect(detail).toHaveBeenCalledTimes(2)
+  })
+
+  it('文章链接、榜单标签、文本选择与滚轮交互不误触发详情', () => {
+    const detail = vi.fn(),
+      open = vi.fn()
+    const ui = mount({ onOpen: open, onDetail: detail })
+    const link = fire(ui.links()[0]!, 'click', { button: 0 })
+    expect(link.defaultPrevented).toBe(true)
+    expect(open).toHaveBeenCalledTimes(1)
+    fire(ui.tabs()[0]!, 'click')
+    expect(detail).not.toHaveBeenCalled()
+    const doc = ui.root.ownerDocument
+    doc.getSelection = () => ({ toString: () => '选中的标题' })
+    fire(ui.panel(), 'click')
+    expect(detail).not.toHaveBeenCalled()
+    doc.getSelection = () => ({ toString: () => '' })
+    fire(ui.panel(), 'click')
+    expect(detail).toHaveBeenCalledTimes(1)
+    for (const type of ['wheel', 'pointerdown', 'mousedown', 'touchstart', 'dblclick', 'auxclick']) fire(ui.panel(), type)
     expect(detail).toHaveBeenCalledTimes(1)
   })
 
@@ -204,7 +226,8 @@ describe('冻结后的宿主榜单交互', () => {
 
   it('悬停不切换榜单，聚焦和点击才切换并保留各榜滚动位置', () => {
     const change = vi.fn()
-    const ui = mount({ onChange: change })
+    const detail = vi.fn()
+    const ui = mount({ onChange: change, onDetail: detail })
     ui.panel().scrollTop = 99
     fire(ui.tabs()[1]!, 'mouseenter')
     expect(ui.links()).toHaveLength(1)
@@ -219,6 +242,7 @@ describe('冻结后的宿主榜单交互', () => {
     fire(ui.tabs()[1]!, 'click')
     expect(change.mock.calls.map((call) => call[0])).toEqual(['tech', 'news', 'tech'])
     expect(ui.detail).not.toHaveBeenCalled()
+    expect(detail).not.toHaveBeenCalled()
   })
 
   it('方向键循环切换，Home/End 定位并同步焦点和无障碍状态', () => {
@@ -259,6 +283,7 @@ describe('冻结后的宿主榜单交互', () => {
     expect(row).toContain('overflow:hidden')
     expect(css).toMatch(/\*::-webkit-scrollbar\{display:none/)
     expect(css).not.toContain('scrollbar-width:thin')
+    expect(css).not.toContain('.detail{')
   })
 
   it('标题字号随卡片宽度轻微缩小，限制在 12px 与 14px 之间', () => {
